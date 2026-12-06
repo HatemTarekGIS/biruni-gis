@@ -1,0 +1,80 @@
+/* Visitors map (assets/visitors-map.js). Colours come from the page's own variables when it has them. */
+#visitors[hidden] { display: none; }
+#visitors .vm-sum {
+  margin: 0 0 14px;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text, #1F2328);
+}
+#visitors .vm-tabs {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+#visitors .vm-tab {
+  background: var(--bg, #FFFFFF);
+  color: var(--text, #1F2328);
+  border: 1px solid var(--border, #D0D7DE);
+  border-radius: 6px;
+  padding: 5px 14px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+#visitors .vm-tab:hover { border-color: var(--accent, #0E7C74); color: var(--accent, #0E7C74); }
+#visitors .vm-tab[aria-pressed="true"] {
+  background: var(--accent, #0E7C74);
+  border-color: var(--accent, #0E7C74);
+  color: #FFFFFF;
+}
+#visitors .vm-map {
+  position: relative;
+  direction: ltr;
+  max-width: 1000px;
+}
+#visitors .vm-map img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+#visitors .vm-dots {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+#visitors .vm-city {
+  fill: var(--accent, #0E7C74);
+  fill-opacity: .5;
+  stroke: var(--accent, #0E7C74);
+  stroke-width: 1;
+}
+#visitors .vm-city:hover { fill-opacity: .8; }
+#visitors .vm-country {
+  fill: var(--accent, #0E7C74);
+  fill-opacity: .12;
+  stroke: var(--accent, #0E7C74);
+  stroke-width: 1;
+  stroke-dasharray: 3 2;
+}
+#visitors .vm-country:hover { fill-opacity: .3; }
+#visitors .vm-top {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  font-size: 15px;
+  color: var(--muted, #59636E);
+}
+#visitors .vm-note {
+  margin: 14px 0 0;
+  font-size: 14px;
+  color: var(--muted, #59636E);
+  max-width: 72ch;
+}
+@media (max-width: 600px) {
+  #visitors .vm-top { font-size: 14px; gap: 4px 16px; }
+}
