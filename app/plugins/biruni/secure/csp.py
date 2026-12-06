@@ -230,14 +230,20 @@ def site_policies():
     from ..field_photos import bridge
 
     br = tuple(bridge.connect_sources())
-    site_docs = {
+    # the home page and the privacy page use system fonts only: nothing is loaded from another site
+    site_docs = {"img": ("'self'",)}
+    # the statistics page still loads IBM Plex Sans Arabic from Google Fonts
+    site_fonts = {
         "style": ("https://fonts.googleapis.com",),
         "font": ("https://fonts.gstatic.com",),
         "img": ("'self'",),
     }
     return {
-        "index.html": dict(site_docs),
+        # the home page: the visitors map (assets/visitors-map.js and .css, same origin) reads /api/visitors.json
+        "index.html": dict(site_docs, script=("'self'",), style=("'self'",), connect=("'self'",)),
         "privacy.html": dict(site_docs),
+        # the statistics page reads /api/*.json and, for context, the download counts of the releases from GitHub
+        "stats/index.html": dict(site_fonts, connect=("'self'", "https://api.github.com")),
         "404.html": {},
         "p/index.html": {},
         "r/index.html": {},
