@@ -1,0 +1,20 @@
+name = "biruni-stats"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+workers_dev = false
+
+# In front of the Pages site. manifest.sig and updates/files/* never reach the Worker.
+routes = [
+  { pattern = "biruni-gis.com/api/*", zone_name = "biruni-gis.com" },
+  { pattern = "biruni-gis.com/updates/manifest.json*", zone_name = "biruni-gis.com" }
+]
+
+[triggers]
+crons = ["15 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "biruni-stats"
+# Filled in by the coordinator after "wrangler d1 create biruni-stats" (it is not a secret).
+database_id = "TO_FILL"
+migrations_dir = "migrations"

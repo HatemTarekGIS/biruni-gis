@@ -10,6 +10,7 @@ Run:  engine\\bin\\python-qgis.bat tests\\test_site_csp.py
 import base64
 from functools import partial
 import hashlib
+import json
 from html.parser import HTMLParser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import os
@@ -72,6 +73,21 @@ for name in ("index.html", "privacy.html"):
 
 rewritten = csp.apply_site(TMP)
 check(len(rewritten) >= 10, f"csp.apply_site() rewrote {len(rewritten)} HTML files")
+
+# the visitors map and the statistics page read /api/*.json: a fixture of what the Worker publishes stands in for it
+API_DIR = os.path.join(TMP, "api")
+os.makedirs(API_DIR, exist_ok=True)
+with open(os.path.join(API_DIR, "visitors.json"), "w", encoding="utf-8", newline="\n") as f:
+    f.write(json.dumps({"updated": "2026-12-06T10:15:00Z", "k": 5, "periods": {
+        "d30": {"total": 60, "countries": [["EG", 40], ["FR", 15], ["ZZ", 5]],
+                "cities": [["Cairo", "EG", 30.0, 31.2, 30], ["Paris", "FR", 48.9, 2.4, 9]]},
+        "all": {"total": 90, "countries": [["EG", 60], ["FR", 25], ["ZZ", 5]],
+                "cities": [["Cairo", "EG", 30.0, 31.2, 45], ["Paris", "FR", 48.9, 2.4, 15]]}}}))
+with open(os.path.join(API_DIR, "installs.json"), "w", encoding="utf-8", newline="\n") as f:
+    f.write(json.dumps({"updated": "2026-12-06T10:15:00Z",
+                        "daily": [{"day": "2026-12-05", "total": 4, "versions": {"0.3.0": 4}, "countries": {"EG": 3, "FR": 1}},
+                                  {"day": "2026-12-06", "total": 5, "versions": {"0.3.0": 4, "0.3.1": 1}, "countries": {"EG": 5}}],
+                        "monthly": [{"month": "2026-12", "total": 7, "versions": {"0.3.0": 6, "0.3.1": 1}, "countries": {"EG": 6, "FR": 1}}]}))
 
 PHOTOS = TMP + "-photos"
 HELPER_DIR = TMP + "-drive-helper"
@@ -211,6 +227,24 @@ def read_text(path):
     with open(path, "r", encoding="utf-8", newline="") as f:
         return f.read()
 
+
+# the visitors map and the statistics page (policies, not the exact markup: the page may be redesigned)
+_pol = csp.site_policies()
+check("'self'" in _pol["index.html"]["script"] and "'self'" in _pol["index.html"]["style"]
+      and _pol["index.html"]["connect"] == ("'self'",), "site_policies(): index.html lets its own script and style files load and connect to itself only")
+check("stats/index.html" in _pol and "'self'" in _pol["stats/index.html"]["connect"] and _pol["stats/index.html"]["img"] == ("'self'",)
+      and not _pol["stats/index.html"].get("style_attr"), "site_policies(): stats/index.html has its own entry (img 'self', connect 'self', no style attributes)")
+check(os.path.isfile(os.path.join(TMP, "stats", "index.html")), "the built site has stats/index.html")
+_home = read_text(os.path.join(TMP, "index.html"))
+_meta = re.search(r'<meta http-equiv="Content-Security-Policy" content="([^"]*)"', _home).group(1)
+_dm = {d.split()[0]: d.split()[1:] for d in _meta.split("; ")}
+check("'self'" in _dm["script-src"] and "'self'" in _dm["style-src"] and _dm.get("connect-src") == ["'self'"]
+      and "'unsafe-inline'" not in _meta and "style-src-attr" not in _meta,
+      f"home page policy: script/style 'self', connect 'self', still no unsafe-inline and no style attributes ({_meta[:160]}...)")
+check(re.search(r'<section[^>]*id="visitors"', _home) is not None, "the built home page has the visitors section")
+_stats_meta = re.search(r'<meta http-equiv="Content-Security-Policy" content="([^"]*)"', read_text(os.path.join(TMP, "stats", "index.html"))).group(1)
+check("connect-src 'self' https://api.github.com" in _stats_meta and "noindex" in read_text(os.path.join(TMP, "stats", "index.html")),
+      "stats page policy connects to itself and api.github.com only, and is noindex")
 
 check(
     read_text(os.path.join(TMP, "_headers")) == (
@@ -352,7 +386,7 @@ def run_js(page, expr):
 
 
 profile = QWebEngineProfile.defaultProfile()
-routes = [(BASE_URL, r, "site") for r in ("/", "/v/", "/s/", "/d/", "/portal/", "/privacy.html")]
+routes = [(BASE_URL, r, "site") for r in ("/", "/v/", "/s/", "/d/", "/portal/", "/privacy.html", "/stats/")]
 if has_paper:
     routes.append((BASE_URL, "/paper/", "site"))
 routes.extend((PHOTOS_URL, r, "photos") for r in ("/", "/p/", "/r/"))
@@ -380,6 +414,21 @@ for base, route, label in routes:
         run_js(pg, "typeof window._inj") == "undefined",
         f"dynamic {label} {route}: injected inline script blocked (window._inj undefined)",
     )
+    if label == "site" and route == "/":
+        info = run_js(pg, "var v=document.getElementById('visitors');"
+                          "JSON.stringify({shown: !!v && !v.hidden, dots: document.querySelectorAll('#visitors .vm-dots circle').length,"
+                          "sum: (document.querySelector('#visitors .vm-sum')||{}).textContent||''})")
+        info = json.loads(info) if info else {}
+        check(info.get("shown") and info.get("dots") == 4 and "60" in info.get("sum", ""),
+              f"dynamic site /: the visitors map shows from the fixture with its dots and no CSP error ({info})")
+        run_js(pg, "var b=document.querySelector('#visitors .vm-tab[data-p=all]'); if(b) b.click(); 1")
+        wait(lambda: False, 0.3)
+        check("90" in (run_js(pg, "document.querySelector('#visitors .vm-sum').textContent") or ""),
+              "dynamic site /: the all-time tab re-draws without CSP errors")
+    if label == "site" and route == "/stats/":
+        rows = run_js(pg, "document.querySelectorAll('#out table tr').length")
+        bars = run_js(pg, "document.querySelectorAll('#out svg.bars rect').length")
+        check((rows or 0) > 5 and bars == 2, f"dynamic site /stats/: tables ({rows}) and bars ({bars}) built from the fixture")
     if label == "photos" and route == "/p/":
         p5_dom_ok = run_js(pg, "!!document.getElementById('consSheet') && !!document.getElementById('trkPill') && typeof plTake==='function'")
         check(p5_dom_ok is True, "dynamic photos /p/: P5 consent sheet, trkPill and plTake present with zero CSP errors")

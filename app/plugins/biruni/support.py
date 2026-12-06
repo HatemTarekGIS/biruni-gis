@@ -35,6 +35,8 @@ from .version import UPDATE_KEY, UPDATE_URL
 CHECK_KEY = "biruni/check-updates"
 LAST_CHECK_KEY = "biruni/last-update-check"
 SKIP_KEY = "biruni/skip-version"
+COUNT_DAY_KEY = "biruni/last-count-day"        # the UTC day whose first check carried the version number (privacy.html#counting)
+COUNT_MONTH_KEY = "biruni/last-count-month"    # the UTC month of the last such check
 CHECK_EVERY_S = 6 * 3600     # how often the list of updates is read while Biruni stays open
 
 
@@ -124,20 +126,33 @@ class Support(QObject):
                     self.iface.messageBar().pushInfo(APP_NAME, tr("An update is being prepared…"))
                 return
             self._updating = True
-            threading.Thread(target=self._update_work, args=(manual,), daemon=True).start()
+            threading.Thread(target=self._update_work, args=(manual, self.count_mark()), daemon=True).start()
             return
         self.check_release(manual)
+
+    @staticmethod
+    def count_mark(now=None):
+        """(kind, UTC day) when this check is the first of the UTC day, else None. kind is "dm" when it is also the
+        first of the UTC month, else "d": the check then carries the version numbers (update/client.py count_query)
+        so the copies in use can be counted. Nothing at all when "Check for updates" is off."""
+        s = QgsSettings()
+        if not s.value(CHECK_KEY, True, type=bool):
+            return None
+        day = (now or dt.datetime.now(dt.timezone.utc)).strftime("%Y-%m-%d")
+        if str(s.value(COUNT_DAY_KEY, "") or "") == day:
+            return None
+        return ("dm" if str(s.value(COUNT_MONTH_KEY, "") or "") != day[:7] else "d", day)
 
     @staticmethod
     def running_folder():
         """The folder of the copy of Biruni that runs (the installed one, or an update in the user's folder)."""
         return importlib.import_module(__package__).__path__[0]
 
-    def _update_work(self, manual):
+    def _update_work(self, manual, count=None):
         from .update import client
 
         try:
-            m = client.check(UPDATE_URL, UPDATE_KEY, VERSION, Qgis.version())
+            m = client.check(UPDATE_URL, UPDATE_KEY, VERSION, Qgis.version(), count[0] if count else None)
             if m is None:
                 ev = {"kind": "none"}
             elif m.get("installer"):
@@ -152,10 +167,16 @@ class Support(QObject):
         except Exception as e:  # noqa: BLE001 - no network, the list refused, the disk full
             ev = {"kind": "error", "error": str(e)[:200]}
         ev["manual"] = manual
+        ev["count"] = count
         self.updateEvent.emit(ev)
 
     def _on_update(self, ev):
         self._updating = False
+        if ev.get("count") and ev["kind"] != "error":   # counted: the next check today carries nothing
+            s = QgsSettings()
+            s.setValue(COUNT_DAY_KEY, ev["count"][1])
+            if ev["count"][0] == "dm":
+                s.setValue(COUNT_MONTH_KEY, ev["count"][1][:7])
         bar, manual = self.iface.messageBar(), ev.get("manual")
         kind, m = ev["kind"], ev.get("manifest") or {}
         if kind == "none":

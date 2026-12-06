@@ -116,9 +116,69 @@ try:
     check(False, "a list checked with another key is refused")
 except client.UpdateError:
     check(True, "a list checked with another key is refused")
+
+# ---- counting the copies in use: the version numbers ride on the first list request of a day, never anywhere else ----
+asked.clear()
+client.check(URL, pub, "0.2.1", "4.2.3-Biruni")
+check(asked == ["/updates/manifest.json", "/updates/manifest.sig"],
+      f"an ordinary check carries no query at all: {asked}")
+asked.clear()
+client.check(URL, pub, "0.2.1", "4.2.3-Biruni", "d")
+check(asked == ["/updates/manifest.json?v=0.2.1&e=4.2&n=d", "/updates/manifest.sig"],
+      f"the first check of a day asks for the list with the version and the engine, the signature plain: {asked}")
+asked.clear()
+client.check(URL, pub, "0.2.1", "4.2.3-Biruni", "dm")
+check(asked[0] == "/updates/manifest.json?v=0.2.1&e=4.2&n=dm" and asked[1] == "/updates/manifest.sig",
+      f"the first check of a month says so (n=dm): {asked}")
+check(client.count_query("0.3", None, "d") == "?v=0.3.0&n=d" and client.count_query("v0.3.1-beta", "4.2", "dm") == "?v=0.3.1&e=4.2&n=dm",
+      "the query holds the version (always three numbers) and the engine's major.minor, nothing else")
+check(client.count_query("0.3.0", "4.2", "x") == "" and client.count_query("0.3.0", "4.2", None) == "",
+      "no query for anything but d and dm")
+COUNT_PROBE = r"""
+import json, os, sys, types, tempfile
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+sys.path.insert(0, {plugins!r}); sys.path.insert(1, {python!r})
+os.environ["QGIS_CUSTOM_CONFIG_PATH"] = tempfile.mkdtemp()
+import datetime as dt
+from qgis.core import QgsApplication, QgsSettings
+app = QgsApplication([], False)
+app.initQgis()
+from biruni import support
+S = support.Support
+s = QgsSettings()
+utc = lambda y, m, d: dt.datetime(y, m, d, 12, 0, tzinfo=dt.timezone.utc)
+out = {{}}
+out["first"] = S.count_mark(utc(2026, 12, 6))
+fake = types.SimpleNamespace(_updating=True, iface=None, _ready_shown=None)
+def done(kind, mark):
+    fake.iface = types.SimpleNamespace(messageBar=lambda: types.SimpleNamespace(pushSuccess=lambda *a: None, pushWarning=lambda *a: None))
+    S._on_update(fake, {{"kind": kind, "manual": False, "count": mark}})
+done("error", out["first"])
+out["after_error"] = S.count_mark(utc(2026, 12, 6))           # an error did not count: ask again
+done("none", out["first"])
+out["same_day"] = S.count_mark(utc(2026, 12, 6))               # counted today: nothing
+out["next_day"] = S.count_mark(utc(2026, 12, 7))               # tomorrow, same month: n=d
+done("none", out["next_day"])
+out["next_month"] = S.count_mark(utc(2027, 1, 1))              # a new month: n=dm
+s.setValue(support.CHECK_KEY, False)
+out["check_off"] = S.count_mark(utc(2030, 1, 1))               # "Check for updates" off: nothing is ever sent
+print("RESULT " + json.dumps(out))
+"""
+r = subprocess.run([sys.executable, "-c", COUNT_PROBE.format(plugins=os.path.join(ROOT, "app", "plugins"),
+                    python=os.path.join(ROOT, "app", "python"))], capture_output=True, text=True, timeout=180)
+line = next((x for x in r.stdout.splitlines() if x.startswith("RESULT ")), "")
+cnt = json.loads(line[7:]) if line else {}
+check(cnt.get("first") == ["dm", "2026-12-06"], f"the first check ever is the first of the day and of the month {cnt} {r.stderr[-300:]}")
+check(cnt.get("after_error") == ["dm", "2026-12-06"], "a check that failed does not count: the next one carries the numbers")
+check(cnt.get("same_day") is None, "after a counted check the other checks of that UTC day carry nothing")
+check(cnt.get("next_day") == ["d", "2026-12-07"], "the next UTC day in the same month: n=d")
+check(cnt.get("next_month") == ["dm", "2027-01-01"], "the first check of a new month: n=dm")
+check(cnt.get("check_off") is None, "with 'Check for updates' off nothing is sent")
+
 asked.clear()
 res = client.stage(m, URL, installed)
 got = [p for p in asked if "/files/" in p]
+check(got and not any("?" in p for p in asked), "the files are never asked with a query")
 check(res["downloaded"] == 3 and len(got) == 3 and res["copied"] == len(m["files"]) - 3,
       f"only what changed is downloaded: {res['downloaded']} files, {res['bytes']} bytes; {res['copied']} copied from this computer")
 copy = os.path.join(UPDATES, "0.2.1", "biruni")

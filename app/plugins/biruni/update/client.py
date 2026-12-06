@@ -14,7 +14,9 @@ import datetime as dt
 import hashlib
 import json
 import os
+import re
 import shutil
+import urllib.parse
 import urllib.request
 
 from . import boot
@@ -63,11 +65,28 @@ def verify(manifest_bytes, sig_hex, public_hex):
         return False
 
 
-def check(base_url, public_hex, running_version, engine_version=None):
+def count_query(running_version, engine_version, kind):
+    """The query of the first check of a UTC day (``kind`` "d") or of a UTC day that is also the first of its month
+    ("dm"): ``?v=0.3.0&e=4.2&n=dm``. Only the two version numbers and that mark; no install number, nothing else
+    (privacy.html#counting). "" for any other ``kind``."""
+    if kind not in ("d", "dm"):
+        return ""
+    q = {"v": ".".join(str(n) for n in boot.parse_version(running_version))}
+    m = re.match(r"\d{1,2}\.\d{1,2}", str(engine_version or ""))
+    if m:
+        q["e"] = m.group(0)
+    q["n"] = kind
+    return "?" + urllib.parse.urlencode(q)
+
+
+def check(base_url, public_hex, running_version, engine_version=None, count=None):
     """The signed list of the newest version when it is newer than ``running_version`` and fits this engine,
-    else None. UpdateError when the list cannot be trusted."""
+    else None. UpdateError when the list cannot be trusted.
+
+    ``count`` is "d" or "dm" on the first check of the UTC day / month: the version numbers ride on the request for
+    the list, so the number of copies in use can be counted. The signature and the files are never asked that way."""
     base = base_url.rstrip("/") + "/"
-    data = fetch(base + "manifest.json")
+    data = fetch(base + "manifest.json" + count_query(running_version, engine_version, count))
     sig = fetch(base + "manifest.sig").decode("ascii", "replace")
     if not verify(data, sig, public_hex):
         raise UpdateError("the update list is not signed by Biruni's key")
