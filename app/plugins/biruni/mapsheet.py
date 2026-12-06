@@ -374,7 +374,7 @@ def build_layout(project, opt):
         if opt.scalebar == "fixed" and seg <= 0:
             seg = fixed_segment_length(mp.scale(), bar_w)
         _scale_bar(layout, mp, metric, bar_x, y + 2, bar_w, "biruni-scalebar", segment_m=seg)
-        text_y, row_h = y + 13, 21
+        text_y, row_h = y + 14.8, 23
     scale_num = f"1:{int(round(mp.scale())):,}"
     scale_txt = _label(layout, tr("Scale {s}").format(s=ltr(digits(scale_num, True)) if ad else scale_num),
                        QRectF(bar_x, text_y, w - 18, 5), 8, False, color="#5B6670")
@@ -426,7 +426,7 @@ def build_layout(project, opt):
         table.setHeaderTextFormat(_text_format(6.5, True))
         table.setCellMargin(0.8)
         table.setIncludeTableHeader(True)
-        ratios = [0.09, 0.27, 0.29, 0.14, 0.21]
+        ratios = [0.12, 0.25, 0.26, 0.16, 0.21]
         if rtl:
             ratios = list(reversed(ratios))
         table.setColumnWidths([w * r - 1.7 for r in ratios])
@@ -469,6 +469,13 @@ def build_layout(project, opt):
                        QgsLegendStyle.Style.SymbolLabel):
                 leg.rstyle(st).setAlignment(Qt.AlignmentFlag.AlignRight)
         leg.setId("biruni-legend")
+        from qgis.core import QgsLegendStyle as _LS
+
+        # the legend's own default font has no Arabic (it fell back to a calligraphic face) and its default sizes
+        # rival the sheet title: use the sheet's font and a quiet hierarchy
+        for st, pt, bold in ((_LS.Style.Title, 10, True), (_LS.Style.Group, 9, True), (_LS.Style.Subgroup, 8.5, True),
+                             (_LS.Style.SymbolLabel, 8, False)):
+            leg.rstyle(st).setTextFormat(_text_format(pt, bold))
         if opt.legend_fit:
             from .cartography import fit_legend
 
