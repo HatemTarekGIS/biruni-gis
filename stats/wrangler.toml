@@ -16,5 +16,5 @@ crons = ["15 * * * *"]
 binding = "DB"
 database_name = "biruni-stats"
 # Filled in by the coordinator after "wrangler d1 create biruni-stats" (it is not a secret).
-database_id = "TO_FILL"
+database_id = "20915f29-6b07-43ba-8095-998b8ae859c3"
 migrations_dir = "migrations"
