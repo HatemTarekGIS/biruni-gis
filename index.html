@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" dir="ltr">
 <head>
-<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-7cZjEoAHCADCXxF055IwatBr7P1+RA+pqzC46foXCVE=' 'sha256-8Sj1YwooFb0tuNxY1tsrTfXoipz5CKlCF/7FfNZOBBo=' 'self'; style-src 'sha256-uFtKkuNkgFH/sWxTumM49Nvd518rfNCjojhM2mIvdhM=' 'self'; img-src 'self'; connect-src 'self'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-7cZjEoAHCADCXxF055IwatBr7P1+RA+pqzC46foXCVE=' 'sha256-8Sj1YwooFb0tuNxY1tsrTfXoipz5CKlCF/7FfNZOBBo=' 'self'; style-src 'sha256-Ffxgf7Wzv/FUZ2AoLEuPplfku/nLrQCS8INz25dkH10=' 'self'; img-src 'self'; connect-src 'self'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Biruni GIS · Free desktop GIS for Windows</title>
 <meta name="description" content="Biruni GIS is a free, open-source desktop GIS for Windows in English, Arabic and more. Open ArcGIS Pro and ArcMap projects, work offline, no account, no licence.">
@@ -313,6 +313,7 @@ table.hair tbody th { width: 30%; font-size: 17px; }
 [hidden] { display: none !important; }
 #visitors { padding-top: 0; }
 body:has(#visitors[hidden]) .nav a[href="#visitors"] { display: none; }
+.btn-soon,.btn-soon:hover{cursor:default;background:#E8F3F1;color:#0E6B60;border:1.5px dashed #0E6B60;box-shadow:none;transform:none}
 </style>
 <link rel="stylesheet" href="assets/visitors-map.css">
 </head>
@@ -327,7 +328,6 @@ body:has(#visitors[hidden]) .nav a[href="#visitors"] { display: none; }
       <a href="#arcgis"><span data-l="en">Coming from ArcGIS</span><span data-l="ar">قادم من ArcGIS</span></a>
       <a href="#visitors"><span data-l="en">Visitors</span><span data-l="ar">الزوّار</span></a>
       <a href="#faq"><span data-l="en">FAQ</span><span data-l="ar">أسئلة</span></a>
-      <a href="https://github.com/HatemTarekGIS/biruni-gis">GitHub</a>
     </nav>
     <div class="head-act">
       <button class="lang-btn" id="langBtn" type="button" lang="en" aria-label="Language"><span data-l="en">العربية</span><span data-l="ar">English</span></button>
@@ -343,13 +343,8 @@ body:has(#visitors[hidden]) .nav a[href="#visitors"] { display: none; }
         <p class="eyebrow"><span data-l="en">Free · Open source · GPL</span><span data-l="ar">مجاني · مفتوح المصدر · GPL</span></p>
         <h1><span data-l="en"><span class="h1-b">The desktop GIS</span><span class="h1-b">that speaks Arabic</span><span class="h1-b">and opens ArcGIS.</span></span><span data-l="ar"><span class="h1-b">نظام GIS لسطح المكتب</span><span class="h1-b">يتحدث العربية</span><span class="h1-b">ويفتح مشاريع ArcGIS.</span></span></h1>
         <p class="lead"><span data-l="en">A free, open-source desktop GIS for Windows with a ribbon interface, based on QGIS. It works offline, needs no sign-in, and the licence never runs out.</span><span data-l="ar">نظام معلومات جغرافية مجاني ومفتوح المصدر لويندوز، بواجهة شريطية ومبني على QGIS. يعمل دون إنترنت، ولا يحتاج إلى تسجيل دخول، ورخصته لا تنتهي.</span></p>
-        <a class="btn btn-lg" href="https://github.com/HatemTarekGIS/biruni-gis/releases/download/v0.2.0/Biruni-GIS-0.2.0-Setup.exe"><span data-l="en">Download Biruni GIS 0.2.0 for Windows</span><span data-l="ar">نزّل Biruni GIS 0.2.0 لويندوز</span></a>
+        <span class="btn btn-lg btn-soon" role="note"><span data-l="en">Available to download early next week</span><span data-l="ar">متاح للتنزيل أول الأسبوع القادم</span></span>
         <p class="hero-meta"><span data-l="en">Windows 10/11 · 64-bit · 500 MB · Free, GPL</span><span data-l="ar">ويندوز 10/11 · <span class="ltr">64-bit</span> · 500 ميجابايت · مجاني، GPL</span></p>
-        <div class="hero-links">
-          <a href="https://github.com/HatemTarekGIS/biruni-gis/releases"><span data-l="en">Other versions</span><span data-l="ar">إصدارات أخرى</span></a>
-          <a href="https://github.com/HatemTarekGIS/biruni-gis/releases/download/v0.2.0/Biruni-GIS-Guide-ar.pdf"><span data-l="en">Arabic guide (PDF, 2.8 MB)</span><span data-l="ar">دليل الاستخدام بالعربية (PDF، 2.8 ميجابايت)</span></a>
-          <a href="https://github.com/HatemTarekGIS/biruni-gis"><span data-l="en">Source code on GitHub</span><span data-l="ar">الكود المصدري على GitHub</span></a>
-        </div>
       </div>
       <div class="hero-media">
         <div class="frame"><picture><source media="(max-width: 600px)" srcset="assets/overview-crop.webp" width="600" height="430"><img src="assets/overview-1280.webp" srcset="assets/overview-800.webp 800w, assets/overview-1280.webp 1280w" sizes="(min-width: 900px) 820px, 100vw" width="1280" height="684" loading="eager" fetchpriority="high" decoding="async" alt="Biruni GIS main window with the ribbon, layers and a world map, shown in Arabic" data-alt-ar="النافذة الرئيسية في Biruni GIS: الشريط والطبقات وخريطة العالم، بالواجهة العربية"></picture></div>
@@ -494,22 +489,10 @@ body:has(#visitors[hidden]) .nav a[href="#visitors"] { display: none; }
   <section class="dl-band" id="download">
     <div class="wrap">
       <h2><span data-l="en">Download</span><span data-l="ar">التنزيل</span></h2>
-      <p class="sec-intro"><span data-l="en">Download the installer and run it. A SHA-256 checksum file and an Arabic PDF guide are attached to the release.</span><span data-l="ar">نزّل ملف التثبيت وشغّله. يتوفر مع الإصدار ملف تحقق SHA-256 ودليل استخدام PDF بالعربية.</span></p>
-      <a class="btn btn-lg" href="https://github.com/HatemTarekGIS/biruni-gis/releases/download/v0.2.0/Biruni-GIS-0.2.0-Setup.exe"><span data-l="en">Download Biruni GIS 0.2.0 for Windows</span><span data-l="ar">نزّل Biruni GIS 0.2.0 لويندوز</span></a>
+      <p class="sec-intro"><span data-l="en">The next version of Biruni GIS, with the phone link and team tracking, will be ready to download early next week, with an Arabic PDF guide.</span><span data-l="ar">الإصدار القادم من Biruni GIS، ومعه ربط الهاتف وتتبع الفريق، جاهز للتنزيل أول الأسبوع القادم، ومعه دليل استخدام PDF بالعربية.</span></p>
+      <span class="btn btn-lg btn-soon" role="note"><span data-l="en">Available to download early next week</span><span data-l="ar">متاح للتنزيل أول الأسبوع القادم</span></span>
       <p class="hero-meta"><span data-l="en">Windows 10/11 · 64-bit · 500 MB · Free, GPL</span><span data-l="ar">ويندوز 10/11 · <span class="ltr">64-bit</span> · 500 ميجابايت · مجاني، GPL</span></p>
       <p class="dl-one"><span data-l="en">Windows 10 or 11, 64-bit</span><span data-l="ar">ويندوز 10 أو 11، <span class="ltr">64-bit</span></span> · <span data-l="en">About 2.5 GB of free space</span><span data-l="ar">نحو 2.5 جيجابايت من المساحة</span> · <span data-l="en">Older laptops:</span><span data-l="ar">الحواسيب القديمة:</span> <span data-l="en">A light mode <span class="v03">(0.3)</span></span><span data-l="ar">وضع خفيف <span class="v03">(0.3)</span></span> · <span data-l="en">Keeps its own settings and never touches other GIS installs</span><span data-l="ar">إعداداته مستقلة، ولا يمس أي برنامج GIS آخر مثبت</span></p>
-      <p class="dl-one"><a href="https://github.com/HatemTarekGIS/biruni-gis/releases/latest"><span data-l="en">Latest release page</span><span data-l="ar">صفحة أحدث إصدار</span></a> · <a href="https://github.com/HatemTarekGIS/biruni-gis/releases"><span data-l="en">All releases</span><span data-l="ar">كل الإصدارات</span></a></p>
-      <div class="dl-narrow"><div class="tbl-wrap dl-table ">
-      <table class="plain files">
-        <thead><tr><th scope="col"><span data-l="en">File</span><span data-l="ar">الملف</span></th><th scope="col"><span data-l="en">Size</span><span data-l="ar">الحجم</span></th><th scope="col"><span data-l="en">Date</span><span data-l="ar">التاريخ</span></th><th scope="col"><span data-l="en">Link</span><span data-l="ar">الرابط</span></th></tr></thead>
-        <tbody>
-          <tr><td><span class="mono ltr fname">Biruni-GIS-0.2.0-Setup.exe</span><br><small><span data-l="en">Windows 64-bit installer</span><span data-l="ar">مثبّت ويندوز 64-bit</span></small></td><td><span data-l="en">500 MB (523,979,139 bytes)</span><span data-l="ar">500 ميجابايت (<span class="ltr">523,979,139</span> بايت)</span></td><td><span data-l="en">26 October 2026</span><span data-l="ar">26 أكتوبر 2026</span></td><td><a href="https://github.com/HatemTarekGIS/biruni-gis/releases/download/v0.2.0/Biruni-GIS-0.2.0-Setup.exe"><span data-l="en">Download</span><span data-l="ar">التنزيل</span></a></td></tr>
-          <tr><td><span class="mono ltr fname">Biruni-GIS-0.2.0-Setup.exe.sha256</span><br><small><span data-l="en">SHA-256 checksum</span><span data-l="ar">ملف تحقق SHA-256</span></small></td><td><span data-l="en">Checksum file</span><span data-l="ar">ملف تحقق</span></td><td><span data-l="en">26 October 2026</span><span data-l="ar">26 أكتوبر 2026</span></td><td><a href="https://github.com/HatemTarekGIS/biruni-gis/releases/download/v0.2.0/Biruni-GIS-0.2.0-Setup.exe.sha256"><span data-l="en">Download .sha256</span><span data-l="ar">تنزيل .sha256</span></a></td></tr>
-          <tr><td><span class="mono ltr fname">Biruni-GIS-Guide-ar.pdf</span><br><small><span data-l="en">Arabic user guide</span><span data-l="ar">دليل المستخدم بالعربية</span></small></td><td><span data-l="en">2.8 MB</span><span data-l="ar">2.8 ميجابايت</span></td><td><span data-l="en">26 October 2026</span><span data-l="ar">26 أكتوبر 2026</span></td><td><a href="https://github.com/HatemTarekGIS/biruni-gis/releases/download/v0.2.0/Biruni-GIS-Guide-ar.pdf"><span data-l="en">Download PDF</span><span data-l="ar">تنزيل PDF</span></a></td></tr>
-        </tbody>
-      </table>
-    </div></div>
-      <p class="note"><strong><span data-l="en">About the Windows warning</span><span data-l="ar">عن تحذير ويندوز</span>.</strong> <span data-l="en">The installer is not code-signed yet. Choose “More info”, then “Run anyway”. Signing is being set up with SignPath.</span><span data-l="ar">ملف التثبيت غير موقّع رقميًا بعد. اختر «More info» ثم «Run anyway». يجري إعداد التوقيع مع SignPath.</span></p>
     </div>
   </section>
 
@@ -521,7 +504,7 @@ body:has(#visitors[hidden]) .nav a[href="#visitors"] { display: none; }
       <details><summary><span data-l="en">Can it replace ArcGIS Pro for me?</span><span data-l="ar">هل يمكن أن يكون بديلًا لـ ArcGIS Pro عندي؟</span></summary><p><span data-l="en">For most daily mapping, editing, analysis and survey work, yes. Some ArcGIS-only data features (topology rules stored in a geodatabase, attribute rules, versioning) are not supported yet. Run the readiness scan on your own folders to see exactly what will work.</span><span data-l="ar">في معظم أعمال الخرائط والتحرير والتحليل والمساحة اليومية، نعم. بعض خصائص ArcGIS غير مدعومة بعد، مثل قواعد الطوبولوجيا المخزنة في الـ geodatabase، وقواعد الخصائص، والـ Versioning. شغّل فحص الجاهزية على مجلداتك لتعرف بدقة ما الذي سيعمل.</span></p></details>
       <details><summary><span data-l="en">Will it change my existing QGIS or ArcGIS?</span><span data-l="ar">هل سيغيّر شيئًا في QGIS أو ArcGIS لديّ؟</span></summary><p><span data-l="en">No. Biruni keeps its own profile in <span class="mono">%APPDATA%\Biruni GIS</span> and opens your ArcGIS files without changing them.</span><span data-l="ar">لا. يحفظ البيروني إعداداته في <span class="mono ltr">%APPDATA%\Biruni GIS</span> بشكل مستقل، ويفتح ملفات ArcGIS دون تعديلها.</span></p></details>
       <details><summary><span data-l="en">Why does Windows warn me when I run the installer?</span><span data-l="ar">لماذا يحذرني ويندوز عند تشغيل ملف التثبيت؟</span></summary><p><span data-l="en">The installer is not code-signed yet. Choose “More info”, then “Run anyway”. Signing is being set up with SignPath.</span><span data-l="ar">ملف التثبيت غير موقّع رقميًا بعد. اختر «More info» ثم «Run anyway». يجري إعداد التوقيع مع SignPath.</span></p></details>
-      <details><summary><span data-l="en">How can I help?</span><span data-l="ar">كيف أساعد؟</span></summary><p><span data-l="en">Report problems or ideas on <a href="https://github.com/HatemTarekGIS/biruni-gis/issues">GitHub Issues</a>, improve a translation, or tell a colleague.</span><span data-l="ar">أبلغ عن مشكلة أو فكرة على <a href="https://github.com/HatemTarekGIS/biruni-gis/issues">GitHub Issues</a>، أو حسّن ترجمة، أو أخبر زميلًا عنه.</span></p></details>
+      <details><summary><span data-l="en">How can I help?</span><span data-l="ar">كيف أساعد؟</span></summary><p><span data-l="en">Tell a colleague about it. Ways to report problems and improve a translation open with the release.</span><span data-l="ar">أخبر زميلًا عنه. وتُتاح طرق الإبلاغ عن المشكلات وتحسين الترجمة مع الإصدار.</span></p></details>
     </div>
   </div>
 </section>
@@ -530,9 +513,6 @@ body:has(#visitors[hidden]) .nav a[href="#visitors"] { display: none; }
 <footer class="site-footer">
   <div class="wrap foot-rows">
     <div class="foot-links">
-        <a href="https://github.com/HatemTarekGIS/biruni-gis">GitHub</a>
-        <a href="https://github.com/HatemTarekGIS/biruni-gis/releases"><span data-l="en">Releases</span><span data-l="ar">الإصدارات</span></a>
-        <a href="https://github.com/HatemTarekGIS/biruni-gis/issues"><span data-l="en">Report a problem</span><span data-l="ar">أبلغ عن مشكلة</span></a>
         <a href="privacy.html"><span data-l="en">Privacy policy</span><span data-l="ar">سياسة الخصوصية</span></a>
         <span class="foot-by"><span data-l="en">Made by Hatem Tarek</span><span data-l="ar">صنعه حاتم طارق</span></span>
     </div>
