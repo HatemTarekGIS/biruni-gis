@@ -29,6 +29,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from ..i18n import tr
 from ..local_server import ExclusiveServer
+from . import page_avg, page_nav, page_safe, page_scan
 from .capture import DEV_RE as CAP_DEV_RE, JOB_ID_RE, clean_cap
 
 PHOTO_PORT = 10112
@@ -1747,17 +1748,14 @@ def phone_texts(tr):
             "me": tr("Your name on the computer's map"), "share": tr("Show me on the computer's map"),
             "needName": tr("Write your name first so your photos carry it."),
             "blocked": tr("This phone has been blocked by the computer."),
-            "guide": tr("Guide from the computer"), "inside": tr("Inside - {d} from the edge"),
-            "outside": tr("Outside - {d} to the edge"), "near": tr("{d} from the line"),
-            "target": tr("{d} to {name}"), "point": tr("the point"),
-            "avg": tr("Average here (20 s)"), "stop": tr("Stop"),
-            "averaging": tr("Averaging… {n} readings - keep the phone still"),
-            "averaged": tr("Averaged from {n} readings, spread ± {s} m - used for the next photo"),
+            **page_nav.texts(tr),
+            **page_avg.texts(tr),
             # inside a building: the room code is the position
             "scanRoom": tr("Scan the room code"), "pickRoom": tr("Or choose the room"),
             "findRoom": tr("Room number or name"), "tapRoom": tr("Tap where you are in the room"),
             "level": tr("Level {n}"), "noRoom": tr("This code is not in the indoor map the computer sent."),
             "leaveRoom": tr("Outside the room"), "noCamera": tr("The camera cannot read codes here - choose the room."),
+            **page_scan.texts(tr),
             # without internet: photos handed to a teammate's phone
             "hand": tr("Without internet"), "handGiveBtn": tr("Give my photos to a teammate"),
             "handTakeBtn": tr("Take a teammate's photos"), "handCancel": tr("Cancel"), "handWait": tr("Getting ready…"),
@@ -1841,28 +1839,7 @@ def phone_texts(tr):
             "eodPending": tr("{n} items still waiting for 2 copies"),
             "eodDismiss": tr("Keep open & send now"),
             # iOS install gate, persistent storage, unsent banner & sealed export (phase P2)
-            "iosGateTitle": tr("Install to Home Screen first"),
-            "iosGateBody": tr("Safari on iPhone and iPad erases browser storage after 7 days. Add this page to your Home Screen before taking photos so your work is never lost."),
-            "iosStep1": tr("1. Tap the Share button in Safari."),
-            "iosStep2": tr("2. Choose “Add to Home Screen”, then tap Add."),
-            "iosCopyLink": tr("Copy link"),
-            "iosCopied": tr("Link copied. Open the installed app from your Home Screen."),
-            "iosPasteTitle": tr("Paste the office link"),
-            "iosPasteBody": tr("Paste the link you copied from Safari (or scan the office QR code again) to connect this installed app."),
-            "iosPasteHint": tr("https://photos.biruni-gis.com/p/#k=…"),
-            "iosPasteUse": tr("Use link"),
-            "iosPasteBad": tr("That link is not a valid Biruni field photos link."),
-            "androidInstall": tr("Install app to Home Screen for safer offline storage"),
-            "androidInstallBtn": tr("Install"),
-            "persistWarn": tr("Browser storage is not marked persistent. Keep this page open or export a backup bundle before closing."),
-            "spaceFree": tr("Free space on phone: {s}"),
-            "quotaStop": tr("Phone storage is full. Capture is stopped so queued items are not lost — connect to the office or export a backup bundle."),
-            "unsentBanner": tr("{n} items not protected for {d} days"),
-            "exportTitle": tr("Sealed backup bundle"),
-            "exportBtn": tr("Export sealed backup (.bfx)"),
-            "exporting": tr("Packing sealed backup…"),
-            "exportDone": tr("Exported {n} sealed items ({f} file(s)). Nothing was deleted from this phone."),
-            "exportEmpty": tr("No sealed items are waiting on this phone."),
+            **page_safe.texts(tr),
             # tracking modes & consent (phase P5)
             "consTitle": tr("Location sharing with the office"),
             "consBody": tr("The office requested location sharing in mode: {mode}. If you decline, you can still take photos and each photo keeps its own coordinates."),
@@ -2003,7 +1980,7 @@ def render_page(texts, lang="en", kinds=(), form=(), pckey="", brand=None):
             .replace("__PCKEY__", pckey or "").replace("__BRAND__", baked)).encode("utf-8")
 
 
-PAGE = r"""<!doctype html><html lang="__LANG__" dir="__DIR__"><head><meta charset="utf-8">
+_PAGE_TEMPLATE = r"""<!doctype html><html lang="__LANG__" dir="__DIR__"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#F4F6F8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0E1114" media="(prefers-color-scheme: dark)">
@@ -2184,7 +2161,7 @@ input.in:focus{border-color:var(--accent)}
  background:var(--bg);font-size:13px;color:var(--poor)}.cmiss ul{margin:6px 0 0;padding-inline-start:18px}
 .cpanel{max-height:86vh;overflow-y:auto}.cpath{font-weight:700;font-size:16px;padding:2px 4px 10px}
 .cbox{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}/*MODCSS*/
 </style></head><body>
 <header class="top">
  <div class="brand"><img id="brLogo" alt=""><span class="logo" id="biruniLogo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="11" r="3"/><path d="M17.66 16.66L13.41 20.9a2 2 0 0 1-2.83 0l-4.24-4.24a8 8 0 1 1 11.32 0z"/></svg></span><span class="brandcopy"><span class="brandline"><bdi id="title">Biruni GIS</bdi></span><span class="byline" id="byline">Biruni GIS</span></span></div>
@@ -2294,7 +2271,7 @@ input.in:focus{border-color:var(--accent)}
  <div class="dstate" id="consLimit"></div>
  <button class="primary cfin" id="consYes" type="button"></button>
  <button type="button" id="consNo"></button></div></div>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast"></div><!--MODHTML-->
 <script>
 let ALL=__TEXTS__,KINDS=__KINDS__,FORM=__FORM__,ROOM='',HASHL=null,GPSMODE=false,T={},LANG='en',PCKEY='__PCKEY__';const DEF='__DEFLANG__',BRAND64='__BRAND__',$=i=>document.getElementById(i);
 const NAMES={en:'English',ar:'العربية',es:'Español',pt_BR:'Português',fr:'Français',tr:'Türkçe',fa:'فارسی'};
@@ -2488,54 +2465,7 @@ function setGuide(g){if(!g||!Array.isArray(g.items))return;GUIDE=g;INDOOR=g.indo
   if(g.br&&typeof brTake==='function')brTake(g.br);
  try{const j=JSON.stringify(g);if(j.length<250000)keep('biruni-guide-'+ROOM,j)}catch(e){}
  $('guideCard').classList.toggle('hide',!g.items.length);drawGuide();if(room)drawRoom()}
-function segDist(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy;let t=l?((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l:0;
- t=Math.max(0,Math.min(1,t));const x=a[0]+t*dx,y=a[1]+t*dy;return [Math.hypot(p[0]-x,p[1]-y),x,y]}
-function inRing(p,r){let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];
- if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])c=!c}return c}
-/* the nearest thing to the phone: {d metres, x/y of the nearest place, item, inside} */
-function nearest(P){let best=null;const me=[0,0];
- for(const it of GUIDE.items){let d=Infinity,x=0,y=0,ins=false;
-  if(it.k==='pt'){[x,y]=P(it.c[0],it.c[1]);d=Math.hypot(x,y)}
-  else{const parts=it.c.map(part=>part.map(c=>P(c[0],c[1])));
-   for(const part of parts){const n=part.length,closed=it.k==='poly';
-    for(let i=0;i<n-1+(closed?1:0);i++){const r=segDist(me,part[i],part[(i+1)%n]);if(r[0]<d)[d,x,y]=r}}
-   if(it.k==='poly')ins=parts.reduce((c,r)=>c!==inRing(me,r),false)}
-  const rank=ins?-1e9+d:d;if(!best||rank<best.rank)best={d:d,x:x,y:y,it:it,inside:ins,rank:rank}}
- return best}
-function drawGuide(){const cv=$('gmap');if($('guideCard').classList.contains('hide'))return;
- const W=cv.clientWidth||300,H=cv.clientHeight||190,dpr=window.devicePixelRatio||1;
- if(cv.width!==Math.round(W*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}
- const g=cv.getContext('2d'),css=getComputedStyle(document.documentElement),col=n=>css.getPropertyValue(n).trim();
- g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
- const c0=fix||(()=>{const it=GUIDE.items[0],c=it.k==='pt'?it.c:it.c[0][0];return {lat:c[1],lon:c[0]}})();
- const P=proj(c0.lat,c0.lon),shapes=GUIDE.items.map(it=>({it:it,xy:it.k==='pt'?[[P(it.c[0],it.c[1])]]:
-  it.c.map(part=>part.map(c=>P(c[0],c[1])))}));
- let x0=0,y0=0,x1=0,y1=0;shapes.forEach(s=>s.xy.forEach(part=>part.forEach(([x,y])=>{x0=Math.min(x0,x);x1=Math.max(x1,x);
-  y0=Math.min(y0,y);y1=Math.max(y1,y)})));
- if(!fix){x0=x1=y0=y1=NaN;shapes.forEach(s=>s.xy.forEach(part=>part.forEach(([x,y])=>{x0=isNaN(x0)?x:Math.min(x0,x);
-  x1=isNaN(x1)?x:Math.max(x1,x);y0=isNaN(y0)?y:Math.min(y0,y);y1=isNaN(y1)?y:Math.max(y1,y)})))}
- const pad=18,span=Math.max(x1-x0,y1-y0,20),k=Math.min((W-2*pad)/Math.max(x1-x0,span*.2),(H-2*pad)/Math.max(y1-y0,span*.2));
- const ox=W/2-k*(x0+x1)/2,oy=H/2+k*(y0+y1)/2,S=([x,y])=>[ox+k*x,oy-k*y];
- const acc=col('--accent');g.lineJoin='round';g.lineCap='round';
- shapes.forEach(s=>{if(s.it.k==='poly'){g.beginPath();s.xy.forEach(r=>r.forEach((p,i)=>{const[a,b]=S(p);i?g.lineTo(a,b):g.moveTo(a,b)}));
-   g.closePath();g.globalAlpha=.16;g.fillStyle=acc;g.fill('evenodd');g.globalAlpha=1;g.strokeStyle=acc;g.lineWidth=2;g.stroke()}
-  else if(s.it.k==='line'){g.strokeStyle=acc;g.lineWidth=3;s.xy.forEach(part=>{g.beginPath();
-   part.forEach((p,i)=>{const[a,b]=S(p);i?g.lineTo(a,b):g.moveTo(a,b)});g.stroke()})}
-  else{const[a,b]=S(s.xy[0][0]);g.fillStyle=acc;g.beginPath();g.arc(a,b,6,0,7);g.fill();
-   if(s.it.n){g.fillStyle=col('--text');g.font='600 12px system-ui,sans-serif';g.textAlign='center';g.fillText(s.it.n,a,b-10)}}});
- const t=$('gtext');if(!fix){t.textContent=T.waiting;t.className='gtext';return}
- const n=nearest(P);if(!n){t.textContent='—';return}
- const[mx,my]=S([0,0]),[nx,ny]=S([n.x,n.y]);g.setLineDash([5,5]);g.strokeStyle=col('--dim');g.lineWidth=1.5;g.beginPath();
- g.moveTo(mx,my);g.lineTo(nx,ny);g.stroke();g.setLineDash([]);
- g.fillStyle='rgba(43,127,255,.18)';g.beginPath();g.arc(mx,my,Math.max(8,Math.min(60,k*(fix.acc||0))),0,7);g.fill();
- g.fillStyle='#2B7FFF';g.strokeStyle='#fff';g.lineWidth=3;g.beginPath();g.arc(mx,my,7,0,7);g.fill();g.stroke();
- const name=n.it.n||T.point,d=fmtD(n.d);
- t.textContent=n.it.k==='poly'?(n.it.n?n.it.n+': ':'')+(n.inside?T.inside:T.outside).replace('{d}',d):
-  n.it.k==='line'?(n.it.n?n.it.n+': ':'')+T.near.replace('{d}',d):T.target.replace('{d}',d).replace('{name}',name);
- t.className='gtext'+(n.it.k==='poly'?(n.inside?' in':' out'):'');
- const brg=Math.atan2(n.x,n.y)*180/Math.PI,heading=compass!=null?compass:0;
- $('garrow').style.transform='rotate('+Math.round(brg-heading)+'deg)';$('garrow').parentNode.classList.toggle('hide',n.d<1)}
-window.addEventListener('resize',()=>drawGuide());
+/*MOD:nav*/
 /* inside a building the GPS cannot help: the code on the room's door says where the phone is,
    and a tap on the room's plan says where in the room */
 let INDOOR=null,room=null,indoorFix=null,scanStream=null,scanTimer=null,rplan=null;
@@ -2586,46 +2516,12 @@ function roomList(){const q=$('roomFind').value.trim().toLowerCase(),box=$('room
  (INDOOR?INDOOR.units:[]).filter(u=>u.cat!=='corridor'&&(!q||(u.num+' '+u.n+' '+u.id).toLowerCase().includes(q)))
   .slice(0,60).forEach(u=>{const b=document.createElement('button');b.type='button';
    b.textContent=roomLabel(u)+' · '+levelName(u.lv);b.onclick=()=>{closeScan();setRoom(u)};box.appendChild(b)})}
-async function openScan(){$('lPick').textContent=T.pickRoom;$('roomFind').placeholder=T.findRoom;$('roomFind').value='';
- roomList();$('scanSheet').classList.remove('hide');const can='BarcodeDetector' in window&&navigator.mediaDevices;
- $('scanBox').classList.toggle('hide',!can);if(!can){toast(T.noCamera);return}
- try{const det=new BarcodeDetector({formats:['qr_code']});
-  scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
-  const v=$('scanVideo');v.srcObject=scanStream;await v.play();
-  scanTimer=setInterval(async()=>{try{const c=await det.detect(v);if(c.length&&roomFromText(c[0].rawValue))closeScan()}
-   catch(e){}},350)}catch(e){$('scanBox').classList.add('hide');toast(T.noCamera)}}
-function closeScan(){clearInterval(scanTimer);scanTimer=null;if(scanStream){scanStream.getTracks().forEach(t=>t.stop());
- scanStream=null}$('scanSheet').classList.add('hide')}
+/*MOD:scan*/
 /* a room code read by the phone's camera app opens the room page (same site): it leaves the room here */
 function roomFromStore(){try{const r=JSON.parse(kept('biruni-room')||'null');
  if(r&&r.u&&Date.now()-r.t<180000&&INDOOR){keep('biruni-room',null);roomFromText(r.u)}}catch(e){}}
 window.addEventListener('storage',e=>{if(e.key==='biruni-room')roomFromStore()});
-/* the averaged position: many readings while the phone stays still, odd ones left out */
-const AVG_MS=20000;let avg=null,avgFix=null;
-function average(pts){const accs=pts.map(p=>p.acc).sort((a,b)=>a-b),med=accs[accs.length>>1];
- let use=pts.filter(p=>p.acc<=2*med);
- const mean=a=>{let w=0,x=0,y=0;a.forEach(p=>{const k=1/Math.max(p.acc,1)**2;w+=k;x+=k*p.lon;y+=k*p.lat});return {lon:x/w,lat:y/w}};
- let m=mean(use);const P=proj(m.lat,m.lon),d=use.map(p=>Math.hypot(...P(p.lon,p.lat)));
- const rms=Math.sqrt(d.reduce((s,v)=>s+v*v,0)/d.length)||0,kept=use.filter((p,i)=>d[i]<=Math.max(2.5*rms,.5));
- if(kept.length>=3){use=kept;m=mean(use)}
- const P2=proj(m.lat,m.lon),sd=Math.sqrt(use.reduce((s,p)=>{const v=P2(p.lon,p.lat);return s+v[0]*v[0]+v[1]*v[1]},0)/use.length);
- const ua=use.map(p=>p.acc).sort((a,b)=>a-b);
- return {lat:m.lat,lon:m.lon,n:use.length,sd:sd,acc:ua[ua.length>>1]}}
-function tickAvg(){if(!avg)return;const n=avg.pts.length,f=Math.min(1,(Date.now()-avg.t0)/AVG_MS);
- $('avgFill').style.width=Math.max(4,f*100)+'%';$('avgInfo').textContent=T.averaging.replace('{n}',n);
- if(f>=1&&n>=3){const r=average(avg.pts);avg=null;$('avgBar').classList.add('hide');$('avgBtn').classList.remove('on');
-  $('avgBtn').textContent=T.avg;avgFix={lat:r.lat,lon:r.lon,acc:r.acc,alt:fix&&fix.alt,heading:fix&&fix.heading,
-   t:Date.now(),n:r.n,sd:r.sd};$('avgInfo').textContent=T.averaged.replace('{n}',r.n).replace('{s}','\u2066'+r.sd.toFixed(1)+'\u2069');
-  if(navigator.vibrate)navigator.vibrate([30,50,30])}}
-function toggleAvg(){if(avg){avg=null;$('avgBar').classList.add('hide');$('avgBtn').classList.remove('on');
-  $('avgBtn').textContent=T.avg;$('avgInfo').textContent='';return}
- avg={pts:[],t0:Date.now()};avgFix=null;$('avgBar').classList.remove('hide');$('avgBtn').classList.add('on');
- $('avgBtn').textContent=T.stop;tickAvg()}
-setInterval(tickAvg,500);
-/* the averaged position is used when it is recent and the phone has not moved away from it */
-function shotFix(){if(room&&indoorFix)return indoorFix;if(avgFix&&fix&&Date.now()-avgFix.t<120000&&meters(avgFix,fix)<Math.max(15,2*(fix.acc||0))){
-  const a=avgFix;avgFix=null;$('avgInfo').textContent='';return a}if(fix)return fix;
- if(typeof capFallbackFix==='function')return capFallbackFix();return null}
+/*MOD:avg*/
 /* photos not yet on the PC wait in the phone's browser storage, sealed with the PC's key (ECDH P-256 + AES-GCM) */
 /* a photo is kept at 5 MB at most (Hatem's choice): one plain upload carries it to Drive and the line sends it in
    one go; a bigger one is saved again as JPEG, first only a little more compressed, then smaller, until it fits.
@@ -3541,182 +3437,7 @@ $('langBtn').onclick=()=>{const box=$('langs');box.textContent='';Object.keys(AL
  b.onclick=()=>{keep('biruni-lang',k);setLang(k);$('sheet').classList.add('hide')};box.appendChild(b)});
  $('sheet').classList.remove('hide')};
 $('sheet').onclick=e=>{if(e.target===$('sheet'))$('sheet').classList.add('hide')};
-/* ---- Phase P2: iOS install gate, persistent storage, unsent banner & sealed export (.bfx) ---- */
-const HEADROOM_BYTES=15*1024*1024,BFX_MAX_CHUNK=200*1024*1024;
-var iosBlocked=false,persistRefused=false,quotaStopped=false,spaceFreeBytes=null,deferredPrompt=null;
-function isIos(){const u=String(window.BIRUNI_UA!=null?window.BIRUNI_UA:(navigator.userAgent||''));
- const p=String(window.BIRUNI_PLATFORM!=null?window.BIRUNI_PLATFORM:(navigator.platform||''));
- const mt=window.BIRUNI_MAX_TOUCH!=null?window.BIRUNI_MAX_TOUCH:(navigator.maxTouchPoints||0);
- return /iPad|iPhone|iPod/.test(u)||(p==='MacIntel'&&mt>1)}
-function isStandalone(){if(window.BIRUNI_STANDALONE!=null)return !!window.BIRUNI_STANDALONE;
- if(typeof navigator.standalone==='boolean')return navigator.standalone;
- return !!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)}
-function hasBridgeKey(){return typeof KEYB==='string'&&/^[A-Za-z0-9_-]{43}$/.test(KEYB)}
-function validateBridgeLink(raw){
- const s=String(raw||'').trim();if(!s)return null;
- let frag='';
- try{if(/^https?:\/\//i.test(s)){const u=new URL(s);
-   if(u.origin!==location.origin&&!/^https:\/\/(photos\.)?biruni-gis\.com$/i.test(u.origin))return null;
-   frag=(u.hash||'').replace(/^#/,'')}
-  else if(s.startsWith('#'))frag=s.slice(1);
-  else if(s.includes('#')){const idx=s.indexOf('#'),pre=s.slice(0,idx).trim();
-   if(pre&&!/^(https:\/\/(photos\.)?biruni-gis\.com)?(\/p\/?)?$/i.test(pre))return null;
-   frag=s.slice(idx+1)}
-  else if(/^k=[A-Za-z0-9_-]{43}(&|$)/.test(s))frag=s;
-  else return null}catch(e){return null}
- const hp=new URLSearchParams(frag),k=hp.get('k')||'';
- if(!/^[A-Za-z0-9_-]{43}$/.test(k))return null;
- const i=hp.get('i')||'';if(i&&!/^[A-Za-z0-9_-]{22}$/.test(i))return null;
- const pk=hp.get('pk')||'';if(pk&&!/^[\w-]{81,99}$/.test(pk))return null;
- const o=(hp.get('o')||'').trim().toLowerCase();if(o&&!/^[a-z0-9-]{1,63}\.[a-z0-9-]{1,63}\.workers\.dev$/.test(o))return null;
- const t=hp.get('t')||'';if(t&&!/^[a-z0-9-]{3,80}$/.test(t))return null;
- return {hash:'#'+frag,k:k,i:i,pk:pk,d:hp.get('d')==='1',o:o,t:t,l:hp.get('l')||'',sk:hp.get('sk')||'',sn:hp.get('sn')||''}}
-async function applyBridgeLink(raw){
- const v=validateBridgeLink(raw);
- const err=$('iosPasteErr');
- if(!v){if(err)err.textContent=T.iosPasteBad||'That link is not a valid Biruni field photos link.';
-  if($('iosPaste')){$('iosPaste').classList.remove('bad');void $('iosPaste').offsetWidth;$('iosPaste').classList.add('bad')}
-  return false}
- if(err)err.textContent='';
- if($('iosPaste'))$('iosPaste').classList.remove('bad');
- try{history.replaceState(null,'',v.hash)}catch(e){try{location.hash=v.hash}catch(x){}}
- keep('biruni-last-link',location.origin+location.pathname+v.hash);
- ROOM=v.k.slice(0,12);
- if(v.pk&&v.d){PCKEY=v.pk;keep('biruni-pckey-'+ROOM,v.pk)}
- if(v.o)keep('biruni-org-'+ROOM,v.o);
- if(v.t)keep('biruni-tun-'+ROOM,v.t);
- if(v.sk){keep('biruni-sk-'+ROOM,v.sk);if(v.sn){keep('biruni-sn-'+ROOM,v.sn);keep('biruni-me',v.sn);if($('me')){$('me').value=v.sn;$('me').readOnly=true}}}
- if(v.l&&pick(v.l))setLang(pick(v.l));
- if(typeof startBridge==='function')await startBridge(v.k);
- checkIosGate();
- return true}
-function checkIosGate(){
- const ios=isIos(),sa=isStandalone(),bridgeMode=typeof KEYB!=='undefined',needKey=bridgeMode&&!hasBridgeKey();
- const blockInstall=ios&&!sa;
- const blockPaste=bridgeMode&&sa&&needKey;
- iosBlocked=blockInstall||blockPaste;
- if($('iosGate'))$('iosGate').classList.toggle('hide',!blockInstall);
- if($('iosPaste'))$('iosPaste').classList.toggle('hide',!blockPaste);
- if($('intro'))$('intro').classList.toggle('hide',started||iosBlocked);
- if($('work'))$('work').classList.toggle('hide',!started||iosBlocked);
- if($('bar'))$('bar').classList.toggle('hide',!started||iosBlocked);
- if($('go'))$('go').disabled=iosBlocked||quotaStopped||(bridgeMode&&(!hasBridgeKey()||!window.isSecureContext||!window.RTCPeerConnection));
- if($('shot'))$('shot').disabled=iosBlocked||quotaStopped||!shotFix();
- if($('capShoot'))$('capShoot').disabled=iosBlocked||quotaStopped;
- return !iosBlocked}
-async function copyCurrentLink(){
- const u=location.href;
- try{if(navigator.clipboard&&navigator.clipboard.writeText)await navigator.clipboard.writeText(u);
-  else{const ta=document.createElement('textarea');ta.value=u;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove()}}catch(e){}
- toast(T.iosCopied||'Link copied. Open the installed app from your Home Screen.');return u}
-if($('iosCopyBtn'))$('iosCopyBtn').onclick=copyCurrentLink;
-if($('iosPasteBtn'))$('iosPasteBtn').onclick=()=>applyBridgeLink($('iosPasteIn')&&$('iosPasteIn').value);
-window.addEventListener('beforeinstallprompt',e=>{
- if(isIos()||isStandalone())return;
- e.preventDefault();deferredPrompt=e;
- if($('androidBar'))$('androidBar').classList.remove('hide')});
-if($('androidBtn'))$('androidBtn').onclick=async()=>{
- if(!deferredPrompt)return;const p=deferredPrompt;deferredPrompt=null;
- try{await p.prompt()}catch(e){}
- if($('androidBar'))$('androidBar').classList.add('hide')};
-function fmtBytes(b){if(!(typeof b==='number'&&isFinite(b)&&b>=0))return '';
- if(b>=1073741824)return '\u2066'+(b/1073741824).toFixed(1)+' GB\u2069';
- return '\u2066'+Math.max(0,Math.round(b/1048576))+' MB\u2069'}
-function updatePersistBanner(){const b=$('persistWarn');if(!b)return;
- b.textContent=T.persistWarn||'Browser storage is not marked persistent. Keep this page open or export a backup bundle before closing.';
- b.classList.toggle('hide',!persistRefused)}
-function updateQuotaBanner(){const b=$('quotaWarn');if(!b)return;
- b.textContent='⚠ '+(T.quotaStop||'Phone storage is full. Capture is stopped so queued items are not lost — connect to the office or export a backup bundle.');
- b.classList.toggle('red',quotaStopped);
- b.classList.toggle('hide',!quotaStopped)}
-function updateSpaceInfo(){const el=$('spaceInfo');if(!el)return;
- el.textContent=spaceFreeBytes!=null?(T.spaceFree||'Free space on phone: {s}').replace('{s}',fmtBytes(spaceFreeBytes)):''}
-function setQuotaStopped(on){quotaStopped=!!on;updateQuotaBanner();
- const blk=iosBlocked||quotaStopped;
- if($('shot'))$('shot').disabled=blk||!shotFix();
- if($('shotHint'))$('shotHint').textContent=quotaStopped?(T.quotaStop||''):shotFix()?T.shoot:T.waiting;
- if($('capShoot'))$('capShoot').disabled=blk;
- if(quotaStopped)toast(T.quotaStop||'Phone storage is full.')}
-async function checkPersist(){
- let ok=true;
- if(window.BIRUNI_PERSISTED!=null){ok=!!window.BIRUNI_PERSISTED}
- else if(navigator.storage){
-  try{if(typeof navigator.storage.persist==='function')await navigator.storage.persist()}catch(e){}
-  try{if(typeof navigator.storage.persisted==='function')ok=!!await navigator.storage.persisted()}catch(e){ok=false}}
- persistRefused=!ok;updatePersistBanner();return ok}
-async function checkStorageSpace(needBytes){
- needBytes=+needBytes||0;
- if(!navigator.storage||typeof navigator.storage.estimate!=='function')return !quotaStopped;
- try{const e=await navigator.storage.estimate();
-  if(e&&typeof e.quota==='number'&&e.quota>0){
-   const u=typeof e.usage==='number'?e.usage:0,free=Math.max(0,e.quota-u);
-   spaceFreeBytes=free;updateSpaceInfo();
-   if(free<HEADROOM_BYTES+needBytes){setQuotaStopped(true);return false}
-   if(quotaStopped&&free>=HEADROOM_BYTES*2)setQuotaStopped(false)}}catch(e){}
- return !quotaStopped}
-async function updateUnsentBanner(){
- const b=$('unsentWarn');if(!b)return {n:0,days:0,level:''};
- const a=(await all()).filter(x=>{const s=itemSt(x);return s<3||s===9});
- if(!a.length){b.classList.add('hide');b.classList.remove('amber','red');return {n:0,days:0,level:''}}
- const now=NOW();let oldest=now;
- for(const x of a){const t=+(x.t0||(x.meta&&x.meta.t)||x.at||now);if(t>0&&t<oldest)oldest=t}
- const days=Math.floor(Math.max(0,now-oldest)/86400000);
- if(days<3){b.classList.add('hide');b.classList.remove('amber','red');return {n:a.length,days:days,level:''}}
- const level=days>=5?'red':'amber';
- b.textContent='⚠ '+(T.unsentBanner||'{n} items not protected for {d} days').replace('{n}',a.length).replace('{d}',days);
- b.classList.remove('hide','amber','red');b.classList.add(level);
- return {n:a.length,days:days,level:level}}
-async function buildBundles(maxChunkBytes){
- const maxB=+maxChunkBytes||BFX_MAX_CHUNK;
- await sealWaiting();
- const raw=(await all()).filter(x=>x&&x.blob&&(itemSt(x)<3||itemSt(x)===9));
- const ready=[];
- for(const x of raw){let it=x;
-  if(!(it.meta&&it.meta.sealed)){if(!PCKEY)continue;it=await put(it)}
-  if(!(it.meta&&it.meta.sealed)||!it.blob)continue;
-  const buf=new Uint8Array(await it.blob.arrayBuffer());
-  const h=it.h||await blobSha(new Blob([buf]));
-  ready.push({id:String(it.id),size:buf.length,sha:h,st:itemSt(it),bytes:buf})}
- if(!ready.length)return [];
- const groups=[];let cur=[],curBytes=0;
- for(const r of ready){
-  if(cur.length&&curBytes+r.size+256>maxB){groups.push(cur);cur=[];curBytes=0}
-  cur.push(r);curBytes+=r.size+128}
- if(cur.length)groups.push(cur);
- const ts=new Date(NOW()).toISOString().slice(0,10).replace(/-/g,'');
- const out=[];
- for(let i=0;i<groups.length;i++){
-  const g=groups[i];
-  const idx={v:1,items:g.map(r=>({id:r.id,size:r.size,sha:r.sha,st:r.st}))};
-  const jb=new TextEncoder().encode(JSON.stringify(idx));
-  const hdr=new Uint8Array(8);
-  hdr.set([0x42,0x46,0x58,0x31],0);
-  new DataView(hdr.buffer).setUint32(4,jb.length,false);
-  const parts=[hdr,jb,...g.map(r=>r.bytes)];
-  const name=groups.length>1?('biruni-'+ts+'-'+(i+1)+'.bfx'):('biruni-'+ts+'.bfx');
-  out.push({name:name,blob:new Blob(parts,{type:'application/octet-stream'}),count:g.length,index:idx})}
- return out}
-async function exportBundles(){
- const info=$('exportInfo'),links=$('exportLinks'),btn=$('exportBtn');
- if(btn)btn.disabled=true;
- if(info)info.textContent=T.exporting||'Packing sealed backup…';
- if(links)links.textContent='';
- try{const bundles=await buildBundles(BFX_MAX_CHUNK);
-  if(!bundles.length){if(info)info.textContent=T.exportEmpty||'No sealed items are waiting on this phone.';
-   toast(T.exportEmpty||'No sealed items are waiting on this phone.');return []}
-  const total=bundles.reduce((s,b)=>s+b.count,0);
-  if(links){for(const b of bundles){const a=document.createElement('a');
-   a.href=URL.createObjectURL(b.blob);a.download=b.name;a.textContent='⬇ '+b.name+' ('+b.count+')';
-   links.appendChild(a)}}
-  let shared=false;
-  if(typeof File==='function'&&navigator.share&&navigator.canShare){
-   try{const files=bundles.map(b=>new File([b.blob],b.name,{type:'application/octet-stream'}));
-    if(navigator.canShare({files:files})){await navigator.share({files:files,title:T.exportTitle||'Biruni backup'});shared=true}}catch(e){}}
-  if(!shared&&links&&links.firstChild&&!window.BIRUNI_NO_AUTODL){try{links.firstChild.click()}catch(e){}}
-  const msg=(T.exportDone||'Exported {n} sealed items ({f} file(s)). Nothing was deleted from this phone.').replace('{n}',total).replace('{f}',bundles.length);
-  if(info)info.textContent=msg;toast(msg);return bundles}
- finally{if(btn)btn.disabled=false}}
-if($('exportBtn'))$('exportBtn').onclick=exportBundles;
+/*MOD:safe*/
 setLang(pick(kept('biruni-lang'))||pick(HASHL)||pick(DEF)||pick(navigator.language)||'en');
 if(typeof brBoot==='function')brBoot();
 checkIosGate();
@@ -3725,3 +3446,23 @@ try{const g=JSON.parse(kept('biruni-guide-'+ROOM)||'null');if(g)setGuide(g)}catc
 {const e=document.createElement('div');e.className='empty';e.textContent=T.none;$('list').appendChild(e)}
 (async()=>{probeSkew();db=await openDb();await checkPrivate();await checkPersist();await checkStorageSpace(0);await ensureSkTag();if(typeof plUpdateUi==='function')plUpdateUi(true);await sealWaiting();if(typeof driveStart==='function')driveStart();if(typeof mbStart==='function')mbStart();const w=await all();w.filter(it=>!it.carried&&!it.cap).slice(-9).forEach(it=>thumb(it,badgeFor(it)));await count();flush()})();
 </script></body></html>"""
+
+
+_PAGE_MODULES = (page_nav, page_scan, page_avg, page_safe)
+
+
+def _compose_page():
+    mod_css = "".join(("\n" + m.CSS) if m.CSS else "" for m in _PAGE_MODULES)
+    mod_html = "".join(("\n" + m.HTML) if m.HTML else "" for m in _PAGE_MODULES)
+    return (
+        _PAGE_TEMPLATE
+        .replace("/*MODCSS*/", mod_css, 1)
+        .replace("<!--MODHTML-->", mod_html, 1)
+        .replace("/*MOD:nav*/", page_nav.JS, 1)
+        .replace("/*MOD:scan*/", page_scan.JS, 1)
+        .replace("/*MOD:avg*/", page_avg.JS, 1)
+        .replace("/*MOD:safe*/", page_safe.JS, 1)
+    )
+
+
+PAGE = _compose_page()
