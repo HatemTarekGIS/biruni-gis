@@ -257,6 +257,19 @@ try:
         f"mixed bundle across two office keys imports this office's item and reports 1 unseal_failed ({res_mixed})",
     )
 
+    # A v2 envelope sealed for this office but changed after sealing is reported as damaged, not as "other keys"
+    # (a v1 blob cannot tell the two apart: AES-GCM fails the same way, so it stays under unseal_failed)
+    from biruni.field_photos import envelope
+    v2 = bytearray(envelope.seal([hk.public], {"id": "bfx-v2-0001", "lat": 30.0, "lon": 31.0, "t": 1763370120000},
+                                 b"\xff\xd8\xff\xd9"))
+    v2[-20] ^= 0x55
+    tampered_pack = bundle.pack([("bfx-v2-0001", bytes(v2), 0), ("bfx-photo-0002", parsed[1][1], 9)])[0]
+    tampered_store = server.PhotoStore(os.path.join(work, "tampered_store"))
+    res_t = bundle.import_bundle(tampered_pack, tampered_store, hk)
+    check(res_t["damaged"] == 1 and res_t["unseal_failed"] == 0 and res_t["imported"] == 1
+          and "bfx-v2-0001" not in tampered_store.records,
+          f"a changed item counts as damaged, the intact one still imports ({ {k: res_t[k] for k in ('damaged', 'unseal_failed', 'imported', 'refused')} })")
+
     # Index containing disallowed metadata field (e.g., "lat" or "name") -> refused by parse()
     sneaky_idx = {"v": 1, "items": [dict(idx["items"][0], name="Leak")]}
     sneaky_jb = json.dumps(sneaky_idx).encode("utf-8")

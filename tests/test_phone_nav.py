@@ -152,7 +152,7 @@ try:
     # make the page testable: stub vibrate and toast, and let the card live outside the hidden work area
     js("window.__vib=[];navigator.vibrate=p=>{window.__vib.push(p);return true};"
        "window.__toasts=[];const _t=toast;toast=s=>{window.__toasts.push(s);try{_t(s)}catch(e){}};"
-       "try{localStorage.removeItem('biruni-nav-pin');localStorage.removeItem('biruni-nav-note')}catch(e){}"
+       "try{localStorage.removeItem(navPinKey());localStorage.removeItem('biruni-nav-note')}catch(e){}"
        "NAV.pin=null;fix=null;compass=null;")
 
     # ---- 1. maths ----------------------------------------------------------------------------------------------
@@ -210,7 +210,7 @@ try:
     check(r is True, "the GPS course is ignored when standing still")
 
     # ---- 5. arrival -----------------------------------------------------------------------------------------------
-    r = jj("window.__vib=[];window.__toasts=[];NAV.arr='';fix={lat:%r,lon:%r,acc:4,speed:0,heading:null,t:Date.now()};"
+    r = jj("window.__vib=[];window.__toasts=[];NAV.arrived={};fix={lat:%r,lon:%r,acc:4,speed:0,heading:null,t:Date.now()};"
            "navDraw();navDraw();return {arr:!$('navArr').classList.contains('hide'),txt:$('navArr').textContent,"
            "vib:window.__vib.length,toasts:window.__toasts.filter(s=>s==='You have arrived').length}"
            % (T_LAT + 0.00005, T_LON))  # about 5.5 m away
@@ -224,18 +224,38 @@ try:
            "return {arr:!$('navArr').classList.contains('hide'),vib:window.__vib.length}"
            % (T_LAT + 0.001, T_LON, T_LAT, T_LON))
     check(r and r["arr"] and r["vib"] == 1, f"after walking away and back, arrival buzzes again ({r})")
+    r = jj("window.__vib=[];NAV.arrived={};fix={lat:%r,lon:%r,acc:80,speed:0,heading:null,t:Date.now()};navDraw();"
+           "return {arr:!$('navArr').classList.contains('hide'),vib:window.__vib.length}" % (T_LAT + 0.00005, T_LON))
+    check(r and not r["arr"] and r["vib"] == 0, f"a fix worse than 50 m never announces arrival ({r})")
+    r = jj("window.__vib=[];NAV.arrived={};fix={lat:%r,lon:%r,acc:200,speed:0,heading:null,t:Date.now()};navDraw();"
+           "return {arr:!$('navArr').classList.contains('hide'),vib:window.__vib.length}" % (T_LAT + 0.0004, T_LON))
+    check(r and not r["arr"] and r["vib"] == 0, f"a 45 m distance is never 'arrived', whatever the accuracy ({r})")
+    r = jj("window.__vib=[];NAV.arrived={};fix={lat:%r,lon:%r,acc:4,speed:0,heading:null,t:Date.now()};navDraw();"
+           "fix={lat:%r,lon:%r,acc:4,speed:0,heading:null,t:Date.now()};navDraw();"
+           "fix={lat:%r,lon:%r,acc:4,speed:0,heading:null,t:Date.now()};navDraw();return window.__vib.length"
+           % (T_LAT + 0.00005, T_LON, T_LAT + 0.0002, T_LON, T_LAT, T_LON))
+    check(r == 1, f"stepping 22 m out and back does not buzz again ({r})")
 
     # ---- 6. pin ---------------------------------------------------------------------------------------------------
     r = jj("fix={lat:%r,lon:%r,acc:6,speed:0,heading:null,t:Date.now()};navDraw();const b0=$('navPin').textContent;"
-           "$('navPin').click();const k=JSON.parse(localStorage.getItem('biruni-nav-pin')||'null');"
+           "$('navPin').click();const k=JSON.parse(localStorage.getItem(navPinKey())||'null');"
            "navJob(null);navDraw();return {b0:b0,b1:$('navPin').textContent,k:k,hid:$('navCard').classList.contains('hide'),"
            "to:$('navTo').textContent}" % ME)
     check(r and r["b0"] == "Guide me here" and r["b1"] == "Stop guiding" and r["k"] and abs(r["k"]["lat"] - T_LAT) < 1e-9
           and not r["hid"] and r["to"] == "Target: Pump station 7",
           f"'Guide me here' pins the target, keeps it, and it stays without a job ({r})")
     r = jj("$('navPin').click();setGuide({v:8,items:[]});navDraw();return {hid:$('navCard').classList.contains('hide'),"
-           "k:localStorage.getItem('biruni-nav-pin')}")
+           "k:localStorage.getItem(navPinKey())}")
     check(r and r["hid"] and not r["k"], f"'Stop guiding' clears the pin ({r})")
+    r = jj("navJob({id:'jA',title:'A',loc:[%r,%r]});NAV.pin=null;navSave();$('navPin').click();const p1=!!NAV.pin;"
+           "navJob({id:'jA',title:'A',loc:[%r,%r]});const p2=!!NAV.pin;navJob({id:'jB',title:'B',loc:[%r,%r]});"
+           "return {p1:p1,p2:p2,p3:!!NAV.pin,k:localStorage.getItem(navPinKey())}" % (T_LON, T_LAT, T_LON, T_LAT, T_LON + 0.01, T_LAT))
+    check(r and r["p1"] and r["p2"] and not r["p3"] and not r["k"],
+          f"a pin stays while its job is open and is dropped when another job opens ({r})")
+    r = jj("navJob({id:'jC',title:'Tank $& $1',loc:[%r,%r]});fix={lat:%r,lon:%r,acc:6,speed:0,heading:null,t:Date.now()};"
+           "navDraw();return {to:$('navTo').textContent,tx:$('navText').textContent}" % (T_LON, T_LAT, T_LAT + 0.01, T_LON))
+    check(r and r["to"] == "Target: Tank $& $1" and "Tank $& $1" in r["tx"], f"names with $ patterns show as typed ({r})")
+    js("navJob(null);NAV.pin=null;navSave();")
 
     # ---- 7. maps links --------------------------------------------------------------------------------------------
     r = jj("navJob({id:'j1',title:'Pump station 7',loc:[%r,%r]});navDraw();const before=$('navLinks').classList.contains('hide')"
@@ -248,6 +268,12 @@ try:
     check(r and r["before"] and r["shown"], f"no link exists until the button is tapped ({r and r['before']})")
     check(gl and gl[0]["h"] == "https://www.google.com/maps/dir/?api=1&destination=" + ll and gl[0]["tg"] == "_blank",
           f"the Google Maps link carries the destination coordinates ({gl})")
+    r2 = jj("navJob({id:'j2',title:'Other',loc:[%r,%r]});navDraw();const box=$('navLinks');"
+           "return {shown:!box.classList.contains('hide'),g:[...box.querySelectorAll('a')].map(a=>a.getAttribute('href')).filter(h=>h.indexOf('google')>0)}"
+           % (T_LON + 0.01, T_LAT))
+    ll2 = "%.6f,%.6f" % (T_LAT, T_LON + 0.01)
+    check(r2 and (not r2["shown"] or (r2["g"] and r2["g"][0].endswith(ll2))), f"open links follow a new target ({r2})")
+    js("navJob({id:'j1',title:'Pump station 7',loc:[%r,%r]});navDraw();" % (T_LON, T_LAT))
     check(r and all(x["rel"] == "noopener noreferrer" for x in r["links"]) and all("Pump" not in x["h"] for x in r["links"]),
           "every link is rel=noopener noreferrer and carries no name, only coordinates")
     check(r and r["note"] == en["navNote"], f"the first time, the privacy note is shown ({r and r['note']})")

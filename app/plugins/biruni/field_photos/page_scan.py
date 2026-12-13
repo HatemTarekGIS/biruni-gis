@@ -37,11 +37,12 @@ JS = r"""/* ---- Feature 3: shared barcode/QR scanner (native BarcodeDetector or
 const SCAN_FORMATS=['qr_code','data_matrix','code_128','code_39','ean_13','ean_8','upc_a','upc_e','itf'];
 const SCAN_MAX_W=640,SCAN_INTERVAL_MS=170;
 let scanActive=null,scanSeqId=0,scanWorker=null,scanWorkerSha='',scanWasmCache=null,scanCanvas=null,scanCtx=null;
+let scanWorkerP=null,scanWorkerDead=false,scanFid=0;
 const scanFreeSeen=new Set();
 
 function scanClean(v){
  if(v==null||v==='')return '';
- return String(v).replace(/[\x00-\x1f\x7f-\x9f]/g,' ').trim().slice(0,250);
+ return String(v).replace(/[\x00-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,' ').trim().slice(0,250);
 }
 function scanAssetUrl(name){
  try{
@@ -86,6 +87,7 @@ async function scanCan(){
 }
 function scanResetWorker(){
  if(scanWorker){try{scanWorker.terminate()}catch(e){}scanWorker=null;scanWorkerSha=''}
+ scanWorkerDead=false;
 }
 async function scanLoadWasm(){
  const expected=scanExpectedSha();
@@ -102,18 +104,34 @@ async function scanLoadWasm(){
  scanWasmCache={sha:expected,buf:buf};
  return buf;
 }
-async function scanEnsureWorker(){
+/* one worker at a time: a second call while the first is loading waits for the same one (no leaked worker,
+   no second download); the worker must say {ready:true} within 15 s, or it is dropped and typing is offered */
+function scanEnsureWorker(){
  const expected=scanExpectedSha();
- if(!expected||!/^[0-9a-f]{64}$/.test(expected)){scanResetWorker();throw new Error('scan_sha_missing')}
- if(scanWorker&&scanWorkerSha===expected)return scanWorker;
+ if(!expected||!/^[0-9a-f]{64}$/.test(expected)){scanResetWorker();return Promise.reject(new Error('scan_sha_missing'))}
+ if(scanWorker&&scanWorkerSha===expected&&!scanWorkerDead)return Promise.resolve(scanWorker);
+ if(scanWorkerP)return scanWorkerP;
  scanResetWorker();
- const buf=await scanLoadWasm();
- const w=new Worker(scanAssetUrl('scan.js'));
- const copy=buf.slice(0);
- w.postMessage({wasm:copy},[copy]);
- scanWorker=w;
- scanWorkerSha=expected;
- return w;
+ scanWorkerP=(async()=>{
+  try{
+   const buf=await scanLoadWasm();
+   const w=new Worker(scanAssetUrl('scan.js'));
+   try{
+    await new Promise((res,rej)=>{
+     const to=setTimeout(()=>rej(new Error('scan_worker_timeout')),15000);
+     w.onerror=()=>{clearTimeout(to);rej(new Error('scan_worker_error'))};
+     w.onmessage=ev=>{const d=ev&&ev.data;
+      if(d&&d.ready){clearTimeout(to);res()}else if(d&&d.error){clearTimeout(to);rej(new Error('scan_worker_init'))}};
+     const copy=buf.slice(0);
+     w.postMessage({wasm:copy},[copy]);
+    });
+   }catch(e){try{w.terminate()}catch(_){}throw e}
+   w.onmessage=null;w.onerror=()=>{scanWorkerDead=true};
+   scanWorker=w;scanWorkerSha=expected;scanWorkerDead=false;
+   return w;
+  }finally{scanWorkerP=null}
+ })();
+ return scanWorkerP;
 }
 function scanStop(keepStream){
  const s=scanActive;
@@ -183,6 +201,7 @@ async function scanStart(a,b,c,d){
   try{det=new BarcodeDetector({formats:formats})}catch(e){det=null}
  }
  if(!det){
+  if(typeof Worker!=='function'||typeof WebAssembly!=='object'||!WebAssembly){scanFailLoad(sess);return}
   const prep=T.scanPreparing||'Preparing the code reader…';
   if(mode==='full'&&$('scanFullStatus')){$('scanFullStatus').textContent=prep;$('scanFullStatus').classList.remove('hide')}
   else if(!scanWorker&&typeof toast==='function')toast(prep);
@@ -268,7 +287,8 @@ async function scanStart(a,b,c,d){
    const img=scanCtx.getImageData(0,0,cw,ch);
    sess.busy=true;
    lastSent=Date.now();
-   worker.postMessage({image:img,formats:formats});
+   sess.fid=++scanFid;
+   worker.postMessage({image:img,formats:formats,fid:sess.fid});
   }catch(e){
    sess.timer=setTimeout(sendFrame,SCAN_INTERVAL_MS);
   }
@@ -279,6 +299,8 @@ async function scanStart(a,b,c,d){
  };
  worker.onmessage=async ev=>{
   if(!scanActive||scanActive.id!==sid)return;
+  const dd=ev&&ev.data;
+  if(dd&&dd.fid!==undefined&&dd.fid!==sess.fid)return;   /* a reply to a frame of an earlier session */
   sess.busy=false;
   if(mode==='full'&&$('scanFullStatus'))$('scanFullStatus').classList.add('hide');
   const data=ev&&ev.data;

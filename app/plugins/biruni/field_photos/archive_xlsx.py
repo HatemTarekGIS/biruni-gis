@@ -14,6 +14,7 @@ Formula-injection guard (SECURITY):
   ``read_global_index()``. Real numeric values (``int``/``float``, excluding ``bool``) bypass the
   string guard so negative numbers such as ``-5`` or southern/western coordinates remain numeric.
 """
+import re
 import math
 import os
 
@@ -51,6 +52,17 @@ def guard_csv_text(value):
     if is_formula_trigger(value):
         return "'" + value
     return value
+
+
+_PLAIN_NUMBER = re.compile(r"[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?")
+
+
+def guard_csv_cell(value):
+    """CSV cell guard: strings are guarded like `guard_csv_text`, except plain numbers such as "-0.12"
+    (a spreadsheet reads them as numbers, never as a formula); other types pass through."""
+    if not isinstance(value, str) or _PLAIN_NUMBER.fullmatch(value):
+        return value
+    return guard_csv_text(value)
 
 
 def set_safe_cell(cell, value):

@@ -446,7 +446,7 @@ try:
          class FakeWorker{{
           constructor(url){{this.url=url;this.onmessage=null;this.onerror=null;}}
           postMessage(msg){{
-           if(msg&&msg.wasm){{wasmPostCount++;return;}}
+           if(msg&&msg.wasm){{wasmPostCount++;setTimeout(()=>this.onmessage&&this.onmessage({{data:{{ready:true}}}}),0);return;}}
            if(msg&&msg.image){{
             imageWidths.push(msg.image.width);
             setTimeout(()=>{{

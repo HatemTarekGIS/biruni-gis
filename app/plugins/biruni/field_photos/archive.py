@@ -195,8 +195,9 @@ def _report_basis_fingerprint(job, merged_state, model):
     job_basis.pop("st", None)
     photos = []
     report_fields = ("k", "section", "path_label", "taken", "lat", "lon", "acc", "note",
-                     "answers", "preview", "extra", "surveyor",
-                     "avg_n", "avg_sd", "avg_best", "avg_dur", "avg_m", "avg_ok")
+                     "answers", "preview", "extra", "surveyor")
+    # fields added later join the fingerprint only when set, so archives sealed before them still match
+    optional_fields = ("avg_n", "avg_sd", "avg_best", "avg_dur", "avg_m", "avg_ok")
     for photo in list(model.get("photos") or ()) + list(model.get("extra_photos") or ()):
         item = {"id": str(photo.get("id") or "")}
         path = str(photo.get("photo_path") or "")
@@ -207,6 +208,7 @@ def _report_basis_fingerprint(job, merged_state, model):
                 stat = os.stat(path)
                 item["file"] = {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns}
         item["report"] = {key: photo.get(key) for key in report_fields}
+        item["report"].update({key: photo.get(key) for key in optional_fields if photo.get(key) is not None})
         photos.append(item)
     photos.sort(key=lambda item: (item["id"], json.dumps(item, ensure_ascii=False, sort_keys=True, default=str)))
     basis = {"job": job_basis, "state": merged_state or {}, "photos": photos}

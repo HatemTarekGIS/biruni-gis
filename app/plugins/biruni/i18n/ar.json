@@ -8975,5 +8975,8 @@
  "Barcode or QR code": "باركود أو رمز QR",
  "GPS averaging:": "متوسط GPS:",
  "This job has no location": "لا يوجد موقع لهذه المهمة",
- "Support Biruni (donate)…": "ادعم بيروني (تبرّع)…"
+ "Support Biruni (donate)…": "ادعم بيروني (تبرّع)…",
+ "The backup is ready but was not saved yet. Tap a file below to save it.": "النسخة الاحتياطية جاهزة لكنها لم تُحفظ بعد. اضغط على أحد الملفات أدناه لحفظه.",
+ "{n} items were changed or damaged after sealing and were not imported": "{n} عنصرًا تغيّر أو تلف بعد الختم ولم يُستورد",
+ "{n} items were refused": "رُفض {n} عنصرًا"
 }

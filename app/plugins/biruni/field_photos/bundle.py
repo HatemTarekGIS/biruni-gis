@@ -171,17 +171,23 @@ def import_bundle(source, store, handover):
     The outer bundle structure and all SHA-256 hashes are verified atomically first. Individual items
     that cannot be unsealed with this office's keys are refused while the remaining items are imported.
 
-    Returns `{"total": int, "imported": int, "skipped": int, "unseal_failed": int, "refused": [(id, reason)], "records": [rec]}`.
+    Returns `{"total": int, "imported": int, "skipped": int, "unseal_failed": int, "damaged": int, "refused": [(id, reason)],
+    "records": [rec]}`. `unseal_failed` counts items sealed for other computers only; `damaged` counts items that this
+    office could have opened but that were changed or broken on the way (a possible tampering sign).
     """
     _idx, parsed = parse(source)
     opened = []
     refused = []
     unseal_failed = 0
+    damaged = 0
     for entry, sealed_blob in parsed:
         try:
             meta, payload = handover.open(sealed_blob)
         except ValueError as e:
-            unseal_failed += 1
+            if str(e) == "sealed for another computer":
+                unseal_failed += 1
+            else:
+                damaged += 1
             refused.append((entry["id"], str(e)))
             continue
         if not isinstance(meta, dict) or str(meta.get("id") or "") != entry["id"]:
@@ -232,6 +238,7 @@ def import_bundle(source, store, handover):
         "imported": imported,
         "skipped": skipped,
         "unseal_failed": unseal_failed,
+        "damaged": damaged,
         "refused": refused,
         "records": records,
     }

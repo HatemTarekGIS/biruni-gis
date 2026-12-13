@@ -8975,5 +8975,8 @@
  "Barcode or QR code": "Code-barres ou code QR",
  "GPS averaging:": "Moyenne GPS :",
  "This job has no location": "Cette tâche n'a pas d'emplacement",
- "Support Biruni (donate)…": "Soutenir Biruni (faire un don)…"
+ "Support Biruni (donate)…": "Soutenir Biruni (faire un don)…",
+ "The backup is ready but was not saved yet. Tap a file below to save it.": "La sauvegarde est prête mais n'a pas encore été enregistrée. Touchez un fichier ci-dessous pour l'enregistrer.",
+ "{n} items were changed or damaged after sealing and were not imported": "{n} éléments ont été modifiés ou endommagés après le scellement et n'ont pas été importés",
+ "{n} items were refused": "{n} éléments ont été refusés"
 }

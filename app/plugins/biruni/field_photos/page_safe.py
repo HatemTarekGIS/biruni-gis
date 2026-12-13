@@ -573,11 +573,20 @@ async function exportBundles(){
   if(links){for(const b of bundles){const a=document.createElement('a');
    a.href=URL.createObjectURL(b.blob);a.download=b.name;a.textContent='⬇ '+b.name+' ('+b.count+')';
    links.appendChild(a)}}
-  let shared=false;
+  let shared=false,cancelled=false,clicked=false;
   if(typeof File==='function'&&navigator.share&&navigator.canShare){
    try{const files=bundles.map(b=>new File([b.blob],b.name,{type:'application/octet-stream'}));
-    if(navigator.canShare({files:files})){await navigator.share({files:files,title:T.exportTitle||'Biruni backup'});shared=true}}catch(e){}}
-  if(!shared&&links&&links.firstChild&&!window.BIRUNI_NO_AUTODL){try{links.firstChild.click()}catch(e){}}
+    if(navigator.canShare({files:files})){await navigator.share({files:files,title:T.exportTitle||'Biruni backup'});shared=true}}
+   catch(e){cancelled=!!(e&&e.name==='AbortError')}}
+  if(!shared&&!cancelled&&links&&links.firstChild){
+   if(window.BIRUNI_NO_AUTODL)clicked=true;/* tests: count as downloaded without clicking */
+   else{try{links.firstChild.click();clicked=true}catch(e){}}}
+  /* only count the backup as made when it actually left the page (shared or downloaded);
+     a cancelled share leaves the download links on screen and records nothing */
+  if(!shared&&!clicked){
+   const m=T.exportPending||'The backup is ready but was not saved yet. Tap a file below to save it.';
+   if(info)info.textContent=notes.length?(m+' · '+notes.join(' · ')):m;
+   toast(m);return bundles}
   const nowTs=NOW();
   keep('biruni-last-export-'+ROOM,String(nowTs));
   keep('biruni-last-export',String(nowTs));
@@ -592,6 +601,7 @@ if($('exportBtn'))$('exportBtn').onclick=exportBundles;"""
 
 def texts(tr):
     return {
+        "exportPending": tr("The backup is ready but was not saved yet. Tap a file below to save it."),
         "iosGateTitle": tr("Install to Home Screen first"),
         "iosGateBody": tr("Safari on iPhone and iPad erases browser storage after 7 days. Add this page to your Home Screen before taking photos so your work is never lost."),
         "iosStep1": tr("1. Tap the Share button in Safari."),

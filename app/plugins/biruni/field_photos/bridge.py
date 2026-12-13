@@ -1086,11 +1086,13 @@ self.onmessage=async function(e){
    ?new Uint8Array(d.wasm.buffer,d.wasm.byteOffset,d.wasm.byteLength)
    :d.wasm;
   ready=ZXingWASM.prepareZXingModule({overrides:{wasmBinary},fireImmediately:true});
-  ready.catch(function(){});
+  /* tell the page whether the reader started: it gives up (and offers typing) instead of scanning forever */
+  Promise.resolve(ready).then(function(){self.postMessage({ready:true})},function(){self.postMessage({error:'init'})});
   return;
  }
- if(!d.image||!ready){self.postMessage({none:true});return}
- if(busy){self.postMessage({none:true});return}
+ const fid=d.fid;
+ if(!d.image||!ready){self.postMessage({none:true,fid:fid});return}
+ if(busy){self.postMessage({none:true,fid:fid});return}
  busy=true;
  try{
   await ready;
@@ -1099,12 +1101,12 @@ self.onmessage=async function(e){
    :FORMATS;
   const res=await ZXingWASM.readBarcodes(d.image,{formats:fmts,tryHarder:true,maxNumberOfSymbols:1});
   if(res&&res.length&&res[0]&&res[0].isValid!==false&&typeof res[0].text==='string'&&res[0].text.length){
-   self.postMessage({text:res[0].text,format:res[0].format||''});
+   self.postMessage({text:res[0].text,format:res[0].format||'',fid:fid});
   }else{
-   self.postMessage({none:true});
+   self.postMessage({none:true,fid:fid});
   }
  }catch(err){
-  self.postMessage({none:true});
+  self.postMessage({none:true,fid:fid});
  }finally{
   busy=false;
  }

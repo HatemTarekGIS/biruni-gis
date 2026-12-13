@@ -444,11 +444,14 @@ class ExportPhotos(BiruniAlgorithm):
 
     @staticmethod
     def _write_index(path, header, rows):
+        from ..field_photos.archive_xlsx import append_safe_row, guard_csv_cell
+
         if path.lower().endswith(".csv"):
+            # layer text (often typed on a phone) must never become a spreadsheet formula
             with open(path, "w", encoding="utf-8-sig", newline="") as f:
                 w = csv.writer(f)
-                w.writerow(header)
-                w.writerows(rows)
+                w.writerow([guard_csv_cell(h) for h in header])
+                w.writerows([[guard_csv_cell(v) for v in r] for r in rows])
             return
         from openpyxl import Workbook
 
@@ -458,9 +461,9 @@ class ExportPhotos(BiruniAlgorithm):
         ws = wb.active
         ws.title = tr("Files")[:31]
         ws.sheet_view.rightToLeft = i18n.is_rtl()
-        ws.append(header)
+        append_safe_row(ws, header)
         for r in rows:
-            ws.append(r)
+            append_safe_row(ws, r)
         ws.freeze_panes = "A2"
         for col, name in zip(ws.columns, header):
             width = max([len(str(name))] + [len(str(c.value or "")) for c in col[:200]])

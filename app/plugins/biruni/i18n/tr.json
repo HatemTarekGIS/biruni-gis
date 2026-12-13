@@ -8975,5 +8975,8 @@
  "Barcode or QR code": "Barkod veya QR kod",
  "GPS averaging:": "GPS ortalaması:",
  "This job has no location": "Bu işin konumu yok",
- "Support Biruni (donate)…": "Biruni'yi destekle (bağış)…"
+ "Support Biruni (donate)…": "Biruni'yi destekle (bağış)…",
+ "The backup is ready but was not saved yet. Tap a file below to save it.": "Yedek hazır ancak henüz kaydedilmedi. Kaydetmek için aşağıdaki bir dosyaya dokunun.",
+ "{n} items were changed or damaged after sealing and were not imported": "{n} öğe mühürlendikten sonra değiştirildi veya bozuldu ve içe aktarılmadı",
+ "{n} items were refused": "{n} öğe reddedildi"
 }

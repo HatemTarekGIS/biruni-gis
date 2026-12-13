@@ -286,6 +286,8 @@ def indoor_payload(levels, units):
 
 # ---- the form: questions the user designs on the PC, answered on the phone with each photo ----
 FIELD_TYPES = ("text", "number", "integer", "choice", "multi", "yesno", "date", "barcode")
+# the barcode reader worker (scan.js): runs wasm, fetches nothing (same as the photos site _headers)
+SCAN_WORKER_CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'none'"
 MAX_FIELDS, MAX_CHOICES = 30, 50
 # columns the photos layer has already (dock.FIELDS) - a question never takes one of these names
 RESERVED = {"fid", "geom", "geometry", "photo_id", "photo", "taken", "kind", "note", "accuracy_m", "altitude",
@@ -1203,9 +1205,11 @@ class PhotoServer:
                     return None, parts
                 return "/".join(bits[1:]), parts
 
-            def _send(self, code, body=b"", ctype="application/json", cors=False):
+            def _send(self, code, body=b"", ctype="application/json", cors=False, csp=""):
                 self.send_response(code)
                 self.send_header("Content-Type", ctype)
+                if csp:
+                    self.send_header("Content-Security-Policy", csp)
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Cache-Control", "no-store")
                 if cors:
@@ -1292,7 +1296,8 @@ class PhotoServer:
                     ctype = "application/javascript; charset=utf-8" if route == "scan.js" else "application/wasm"
                     try:
                         with open(zpath, "rb") as f:
-                            self._send(200, f.read(), ctype)
+                            # the barcode worker gets the same strict policy as on photos.biruni-gis.com
+                            self._send(200, f.read(), ctype, csp=SCAN_WORKER_CSP if route == "scan.js" else "")
                     except OSError:
                         self._send(404)
                 elif route == "bridge" and self._local():
@@ -2478,7 +2483,7 @@ function checkForm(form,vmap,box){const out={};let first=null,why='';const root=
    if(digits(v)===''||!isFinite(n)||(f.type==='integer'&&!Number.isInteger(n))||(f.min!=null&&n<f.min)||(f.max!=null&&n>f.max)){
     ok=false;why=why||'bad'}else out[f.name]=n}
   else if(f.type==='text')out[f.name]=String(v).trim().slice(0,250);
-  else if(f.type==='barcode'){const s=String(v).replace(/[\x00-\x1f\x7f-\x9f]/g,' ').trim().slice(0,250);
+  else if(f.type==='barcode'){const s=String(v).replace(/[\x00-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,' ').trim().slice(0,250);
    if(!s){if(f.req){ok=false;why=why||'need'}}else out[f.name]=s}
   else out[f.name]=v;
   const e=root.querySelector('.fld[data-name="'+f.name+'"]');
@@ -3178,7 +3183,7 @@ function capSyncShutter(){const sf=shotFix(),blk=(typeof iosBlocked!=='undefined
 function capCleanVal(q,val){if(val==null||val===''||(Array.isArray(val)&&!val.length))return undefined;
  const t=q.type;
  if(t==='text'){const s=String(val).trim().slice(0,250);return s||undefined}
- if(t==='barcode'){const s=String(val).replace(/[\x00-\x1f\x7f-\x9f]/g,' ').trim().slice(0,250);return s||undefined}
+ if(t==='barcode'){const s=String(val).replace(/[\x00-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,' ').trim().slice(0,250);return s||undefined}
  if(t==='number'||t==='integer'){if(typeof val==='boolean')return undefined;
   const raw=typeof val==='number'?String(val):digits(val),n=Number(raw);
   if(!raw||!isFinite(n)||(t==='integer'&&!Number.isInteger(n))||(q.min!=null&&n<q.min)||(q.max!=null&&n>q.max))return undefined;

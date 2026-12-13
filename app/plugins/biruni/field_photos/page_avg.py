@@ -332,8 +332,11 @@ function toggleAvg(){
  tickAvg();
 }
 setInterval(tickAvg,500);
+/* a required-averaging result belongs to the next photo only, and only for a short time */
+function avgReqFresh(){return !!avgReqResult&&Date.now()-avgReqResult.at<60000}
 function avgGate(cb){
  if(typeof cb!=='function')return;
+ avgReqResult=null;
  if(room&&indoorFix){cb();return}
  const cfg=avgConfig();
  if(cfg.avg==='off'||cfg.avg==='opt'){avgPendingAuto=null;cb();return}
@@ -349,6 +352,7 @@ function avgGate(cb){
 }
 function avgMeta(p){
  if((room&&indoorFix)||(p&&p.unit))return null;
+ if(avgReqResult&&!avgReqFresh())avgReqResult=null;
  if(avgReqResult){
   const rr=avgReqResult;avgReqResult=null;
   const am={avg_m:'r',avg_ok:!!rr.avg_ok};
@@ -389,7 +393,7 @@ function avgMeta(p){
 /* the averaged position is used when it is recent and the phone has not moved away from it */
 function shotFix(){
  if(room&&indoorFix)return indoorFix;
- if(avgReqResult&&avgReqResult.r){
+ if(avgReqResult&&avgReqResult.r&&avgReqFresh()){
   const r=avgReqResult.r;
   return {lat:r.lat,lon:r.lon,acc:r.best,alt:r.alt!=null?r.alt:(fix&&fix.alt),heading:fix&&fix.heading,
    t:Date.now(),n:r.n,sd:r.sd};

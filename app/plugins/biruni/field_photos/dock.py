@@ -1515,15 +1515,22 @@ class FieldPhotosDock(QDockWidget):
             self._active_folder(), self.form(), mirror_folder=self._mirror_folder()
         )
         hk = self.server.handover if self.server is not None else HandoverKey(self._cert_folder())
-        total = imported = skipped = unseal_failed = 0
+        total = imported = skipped = unseal_failed = damaged = 0
         refused = []
         new_records = []
+        failed_files = []
+        # each file on its own: a broken second file must not hide what the first one already imported
         for p in paths or ():
-            res = bundle.import_bundle(p, store, hk)
+            try:
+                res = bundle.import_bundle(p, store, hk)
+            except (bundle.BfxError, OSError, ValueError) as e:
+                failed_files.append((os.path.basename(str(p)), str(e)))
+                continue
             total += res["total"]
             imported += res["imported"]
             skipped += res["skipped"]
             unseal_failed += int(res.get("unseal_failed") or 0)
+            damaged += int(res.get("damaged") or 0)
             refused.extend(res["refused"])
             new_records.extend(res["records"])
         if new_records:
@@ -1536,8 +1543,10 @@ class FieldPhotosDock(QDockWidget):
             "imported": imported,
             "skipped": skipped,
             "unseal_failed": unseal_failed,
+            "damaged": damaged,
             "refused": refused,
             "records": new_records,
+            "failed_files": failed_files,
         }
 
     def _import_bundle_dialog(self):
@@ -1557,11 +1566,22 @@ class FieldPhotosDock(QDockWidget):
         msg = tr("Imported {n} items from bundle ({s} already present).").format(
             n=res["imported"], s=res["skipped"]
         )
+        notes = []
         unseal_n = int(res.get("unseal_failed") or 0)
         if unseal_n > 0:
-            note = tr("{n} items could not be opened with this office's keys").format(n=unseal_n)
-            msg = f"{msg} {note}"
-            QMessageBox.warning(self, tr("Import bundle…"), msg)
+            notes.append(tr("{n} items could not be opened with this office's keys").format(n=unseal_n))
+        damaged_n = int(res.get("damaged") or 0)
+        if damaged_n > 0:
+            notes.append(tr("{n} items were changed or damaged after sealing and were not imported").format(n=damaged_n))
+        other_n = len(res.get("refused") or ()) - unseal_n - damaged_n
+        if other_n > 0:
+            notes.append(tr("{n} items were refused").format(n=other_n))
+        for name, err in res.get("failed_files") or ():
+            notes.append(tr("The bundle could not be imported: {e}").format(e=f"{name}: {err}"))
+        if notes:
+            details = [f"{i}: {why}" for i, why in (res.get("refused") or ())[:8]]
+            QMessageBox.warning(self, tr("Import bundle…"), "\n".join([msg] + notes + details))
+            msg = f"{msg} " + " ".join(notes)
         self.state.setText(msg)
 
     def _refresh_jobs_views(self):
@@ -2512,13 +2532,17 @@ class FieldPhotosDock(QDockWidget):
         return {"path": out_path, "photos_dir": photos_dir, "count": len(copied_feats)}
 
     def _write_csv_export(self, out_path, fields, feats):
+        from .archive_xlsx import guard_csv_cell
+
         names = [fields.at(i).name() for i in range(fields.count())]
         with open(out_path, "w", encoding="utf-8-sig", newline="") as f:
             w = csv.writer(f)
             w.writerow(["lon", "lat"] + names)
             for feat in feats:
                 pt = feat.geometry().asPoint() if not feat.geometry().isEmpty() else QgsPointXY(0, 0)
-                w.writerow([pt.x(), pt.y()] + [feat[n] if feat[n] is not None else "" for n in names])
+                # phone text must never become a spreadsheet formula (=, +, -, @ ...); numbers stay numbers
+                w.writerow([pt.x(), pt.y()] + [guard_csv_cell(v)
+                                               for v in (feat[n] if feat[n] is not None else "" for n in names)])
 
     def unify_surveyor_name(self, new_name, device_id=None, old_names=()):
         """Unify surveyor name across the GeoPackage layer, photos.jsonl, and the live team table."""

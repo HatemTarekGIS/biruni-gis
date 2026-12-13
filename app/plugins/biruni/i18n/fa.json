@@ -8975,5 +8975,8 @@
  "Barcode or QR code": "بارکد یا کد QR",
  "GPS averaging:": "میانگین‌گیری GPS:",
  "This job has no location": "این کار مکانی ندارد",
- "Support Biruni (donate)…": "حمایت از Biruni (کمک مالی)…"
+ "Support Biruni (donate)…": "حمایت از Biruni (کمک مالی)…",
+ "The backup is ready but was not saved yet. Tap a file below to save it.": "پشتیبان آماده است اما هنوز ذخیره نشده است. برای ذخیره، روی یکی از فایل‌های زیر بزنید.",
+ "{n} items were changed or damaged after sealing and were not imported": "{n} مورد پس از مهر شدن تغییر کرده یا آسیب دیده و وارد نشد",
+ "{n} items were refused": "{n} مورد رد شد"
 }

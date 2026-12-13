@@ -81,7 +81,7 @@ function drawGuide(){const cv=$('gmap');if($('guideCard').classList.contains('hi
 window.addEventListener('resize',()=>drawGuide());
 /* ---- directions: a target (the job's place, a guide point, or a pinned one), its distance and direction,
    arrival, and links to the phone's maps app (opened only when tapped; only the coordinates leave) ---- */
-const NAV={job:null,pin:null,arr:'',cal:false};
+const NAV={job:null,pin:null,pinRoom:null,arrived:{},cal:false,linksKey:''};
 function navOk(){return !(typeof GUIDE==='object'&&GUIDE&&GUIDE.opt&&GUIDE.opt.nav===false)}
 function navRad(d){return d*Math.PI/180}
 function navValid(t){return !!t&&isFinite(t.lat)&&isFinite(t.lon)&&Math.abs(t.lat)<=90&&Math.abs(t.lon)<=180}
@@ -97,7 +97,10 @@ function navScreenAngle(){try{if(screen.orientation&&typeof screen.orientation.a
 function navHeading(){if(typeof compass!=='undefined'&&compass!=null)return ((compass+navScreenAngle())%360+360)%360;
  if(typeof fix!=='undefined'&&fix&&fix.speed!=null&&fix.speed>0.7&&fix.heading!=null&&!isNaN(fix.heading))return (fix.heading%360+360)%360;
  return null}
-function navJob(j){const l=j&&j.loc;
+function navJob(j){const l=j&&j.loc;navLoadPin();
+ /* a pin made for another job (or a map point) gives way when a different job is opened */
+ if(j&&NAV.pin&&NAV.pin.job!==String(j.id||'')){NAV.pin=null;navSave()}
+ NAV.jobId=j?String(j.id||''):'';
  NAV.job=Array.isArray(l)&&l.length===2&&isFinite(l[0])&&isFinite(l[1])?{lat:+l[1],lon:+l[0],name:String(j.title||j.id||'').slice(0,120)}:null;
  if(NAV.job&&!navValid(NAV.job))NAV.job=null;navDraw()}
 function navActive(){return false}
@@ -108,31 +111,38 @@ function navGuidePt(){if(typeof GUIDE!=='object'||!GUIDE||!Array.isArray(GUIDE.i
   const d=navDist(fix,p);if(d<bd){bd=d;best=p}}
  return best}
 function navCand(){return NAV.job||navGuidePt()}
-function navTarget(){return NAV.pin||navCand()}
+function navTarget(){navLoadPin();return NAV.pin||navCand()}
 function navName(t){return t.name||T.point||'the point'}
-function navSave(){keep('biruni-nav-pin',NAV.pin?JSON.stringify(NAV.pin):'')}
-try{const s=kept('biruni-nav-pin');if(s){const p=JSON.parse(s),q={lat:+p.lat,lon:+p.lon,name:String(p.name||'').slice(0,120)};
- if(navValid(q))NAV.pin=q}}catch(e){}
+/* the pin is kept per link (room), so a pin from one office link never guides work for another */
+function navPinKey(){return 'biruni-nav-pin-'+(typeof ROOM==='string'?ROOM:'')}
+function navSave(){NAV.pinRoom=typeof ROOM==='string'?ROOM:'';keep(navPinKey(),NAV.pin?JSON.stringify(NAV.pin):'')}
+function navLoadPin(){const r=typeof ROOM==='string'?ROOM:'';if(NAV.pinRoom===r)return;NAV.pinRoom=r;NAV.pin=null;
+ try{const s=kept(navPinKey());if(s){const p=JSON.parse(s),q={lat:+p.lat,lon:+p.lon,name:String(p.name||'').slice(0,120),
+  job:String(p.job||'').slice(0,120)};if(navValid(q))NAV.pin=q}}catch(e){}}
 function navIOS(){return /iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)}
 function navLinksFor(t){const ll=t.lat.toFixed(6)+','+t.lon.toFixed(6),out=[];
  if(/Android/i.test(navigator.userAgent))out.push(['geo:'+ll+'?q='+ll,T.navOpen||'Open in the maps app']);
  if(navIOS())out.push(['https://maps.apple.com/?daddr='+ll+'&dirflg=d','Apple Maps']);
  out.push(['https://www.google.com/maps/dir/?api=1&destination='+ll,'Google Maps']);
  return out}
+function navTKey(t){return t?t.lat.toFixed(6)+','+t.lon.toFixed(6):''}
 function navShowLinks(){const box=$('navLinks'),t=navTarget();if(!box)return;
  if(!box.classList.contains('hide')||!t||!navOk()){box.classList.add('hide');return}
+ navFillLinks(box,t);box.classList.remove('hide')}
+function navFillLinks(box,t){NAV.linksKey=navTKey(t);
  box.textContent='';
  if(!kept('biruni-nav-note')){const n=document.createElement('div');n.className='navnote';
   n.textContent=T.navNote||'Opening a maps app shares the destination with that app. Biruni sends nothing else.';box.appendChild(n)}
  for(const [href,label] of navLinksFor(t)){const a=document.createElement('a');a.href=href;a.textContent=label;
   a.rel='noopener noreferrer';if(href.indexOf('https:')===0)a.target='_blank';
-  a.addEventListener('click',()=>{keep('biruni-nav-note','1');setTimeout(()=>box.classList.add('hide'),300)});box.appendChild(a)}
- box.classList.remove('hide')}
+  a.addEventListener('click',()=>{keep('biruni-nav-note','1');setTimeout(()=>box.classList.add('hide'),300)});box.appendChild(a)}}
 function navDraw(){const card=$('navCard');if(!card)return;const t=navTarget();
  if(!t){card.classList.add('hide');if($('navLinks'))$('navLinks').classList.add('hide');return}
  card.classList.remove('hide');
  $('navLbl').textContent=T.navDir||'Getting there';
- $('navTo').textContent=(T.navTarget||'Target: {name}').replace('{name}',navName(t));
+ $('navTo').textContent=(T.navTarget||'Target: {name}').replace('{name}',()=>navName(t));
+ /* open links always point at the current target */
+ const lb=$('navLinks');if(lb&&!lb.classList.contains('hide')&&NAV.linksKey!==navTKey(t))navFillLinks(lb,t);
  $('navPin').textContent=NAV.pin?(T.navUnpin||'Stop guiding'):(T.navPin||'Guide me here');
  $('navOpen').textContent=T.navOpen||'Open in the maps app';$('navOpen').classList.toggle('hide',!navOk());
  if(!navOk())$('navLinks').classList.add('hide');
@@ -142,19 +152,21 @@ function navDraw(){const card=$('navCard');if(!card)return;const t=navTarget();
  if(typeof fix==='undefined'||!fix){txt.textContent=T.waiting||'';arw.parentNode.classList.add('hide');
   $('navArr').classList.add('hide');$('navCal').classList.add('hide');return}
  const d=navDist(fix,t),b=navBrg(fix,t),h=navHeading(),fd=typeof fmtD==='function'?fmtD(d):Math.round(d)+' m';
- let s=(T.target||'{d} to {name}').replace('{d}',fd).replace('{name}',navName(t));
+ let s=(T.target||'{d} to {name}').replace('{d}',()=>fd).replace('{name}',()=>navName(t));
  if(h==null&&d>=1)s+=' · '+Math.round(b)+'°';
  txt.textContent=s;
  arw.parentNode.classList.toggle('hide',h==null||d<1);if(h!=null)arw.style.transform='rotate('+Math.round(b-h)+'deg)';
- const near=Math.max(10,+fix.acc||0),key=t.lat.toFixed(6)+','+t.lon.toFixed(6);
- if(d<=near){if(NAV.arr!==key){NAV.arr=key;if(navigator.vibrate)navigator.vibrate([120,60,120]);
+ /* arrival: within the GPS accuracy (10 to 30 m); a fix worse than 50 m never counts as arrived.
+    Each target announces once, and again only after the phone has gone well away from it */
+ const acc=+fix.acc||0,near=Math.min(30,Math.max(10,acc)),key=navTKey(t),here=d<=near&&acc<=50;
+ if(here){if(!NAV.arrived[key]){NAV.arrived[key]=1;if(navigator.vibrate)navigator.vibrate([120,60,120]);
    if(typeof toast==='function')toast(T.navArrived||'You have arrived')}}
- else if(d>near*2&&NAV.arr===key)NAV.arr='';
- $('navArr').classList.toggle('hide',d>near);
+ else if(d>Math.max(60,near*3)&&NAV.arrived[key])delete NAV.arrived[key];
+ $('navArr').classList.toggle('hide',!here);
  $('navCal').classList.toggle('hide',!NAV.cal||h==null&&typeof compass!=='undefined'&&compass==null)}
 (function(){const nc=$('navCard'),cc=$('capCard');if(!nc)return;
  if(cc&&cc.parentNode)cc.parentNode.insertBefore(nc,cc.nextSibling);
- $('navPin').addEventListener('click',()=>{if(NAV.pin)NAV.pin=null;else{const c=navCand();if(c)NAV.pin={lat:c.lat,lon:c.lon,name:c.name}}
+ $('navPin').addEventListener('click',()=>{if(NAV.pin)NAV.pin=null;else{const c=navCand();if(c)NAV.pin={lat:c.lat,lon:c.lon,name:c.name,job:c===NAV.job?NAV.jobId:''}}
   navSave();navDraw()});
  $('navOpen').addEventListener('click',navShowLinks);
  /* iOS tells how good the compass is; Android may ask for a calibration */
