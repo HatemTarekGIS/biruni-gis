@@ -34,18 +34,19 @@
   "d/index.html": "5f7f5ea5db7873cbb199084a22514c0fdf95c2f0b5df41660c8d0501cf091bc4",
   "guides/Biruni-Field-Data-Guide-ar.pdf": "5974d66f8f66dfe0744592a5a396dd8f7c4701fab924d2dfadde8536d964f202",
   "guides/Biruni-Field-Data-Guide-en.pdf": "7dde0271a48fbd7d4e2c41df4e0a603cf93b673045a9ee8ba5aecf11164ad595",
-  "index.html": "be0530d429440c519fb3ca6f7dc321e08a23b8a2ff3a3804e856aca12a390af6",
+  "index.html": "c2f33a1e8174f64ebee3672993f491dc407cf7c69f6a46193a9fac34699226b4",
   "m/index.html": "72cc2203a3511823356cb1a2f682166ab945ea817f90318f8172a800e0eb009a",
   "p/index.html": "42441af7db24a9d7eda5bbe108a9c9d30432ba379484b7b9d865266a5d912774",
   "p/sw.js": "f1ed9e33fa6a6d27b10c12db6c860c0decdde03509cf8479e950c8e321f2f52d",
   "paper/index.html": "0da5e47029e6ef9ef6ba940d9afde780b97da01c06fb7158a023f5d833f3843b",
   "portal/index.html": "86aec4c888101b478cddc07018d5cf8555d17b629341cd71d415036b841ae020",
-  "privacy.html": "38a8f19128c7e4cc27c144271048cef37e80767e6eed25afbead826c83f33620",
+  "privacy.html": "04bd0c6a633158a4aebb825c40f5d7941dab79288c0b18ffe1812be339a34e7b",
   "r/index.html": "41fbddc8bee3117c9c546de178f1971214caf1d5927cd670d41acc01ea1ddbed",
   "s/index.html": "a41e438d2f332914871c44a816e27b008d9aa6177202f0c4864f7c9866a618d1",
   "stats/index.html": "8abc0181b528e2e06fb1f5cdbc4dba191058e5b0f77ce4386bde4f87cfd02000",
+  "thanks.html": "858fe2bdc0deb5f0128d99356088491827346260c33a5f3dff6a91eb4d8c5b77",
   "v/index.html": "01402f2d5602633693ce775c829950b3962d70b092cd5a9885bc51cdff6eaa81"
  },
  "format": "biruni-release",
- "version": "2026-12-13T15:33:38Z"
+ "version": "2026-12-13T17:48:45Z"
 }
