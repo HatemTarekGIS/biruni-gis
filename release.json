@@ -1,5 +1,7 @@
 {
  "files": {
+  ".nojekyll": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  ".well-known/assetlinks.json": "051bbadbf0a225248e064cb017cd4518e8ef18c63f4a1b1c77c7832f11a8d320",
   "404.html": "a8281351950491edb476a4772814d8de63cb43140a7e0d8a21c5e6aa1aa112c8",
   "_headers": "4cb5868c7d767b8f7569f732894dfbed4934ff656651964d2878cfcc5ee6ca5b",
   "index.html": "cd6ffa4fd15904e68fdf63c82dc20a6e4c0cd4e05bf9db07cc4643b5f1bd9f21",
@@ -13,5 +15,5 @@
   "r/index.html": "bc88d37aed46375c3d889cec40b697ebbcce6551f3e6fa17503e1443561e31c0"
  },
  "format": "biruni-release",
- "version": "2026-12-13T21:23:06Z"
+ "version": "2026-12-13T21:57:20Z"
 }

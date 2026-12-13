@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.biruni_gis.field",
+      "sha256_cert_fingerprints": [
+        "F7:DE:2A:25:24:A6:BA:F0:98:26:0C:13:8C:23:72:D4:58:C9:8D:94:E5:D2:28:8D:1A:38:71:5A:49:CD:08:EE"
+      ]
+    }
+  }
+]
