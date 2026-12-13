@@ -14,12 +14,12 @@ from qgis.core import (Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCo
                        QgsEditorWidgetSetup, QgsFeature, QgsField, QgsFields, QgsGeometry, QgsPointXY,
                        QgsProject, QgsProperty, QgsRectangle, QgsSettings, QgsSimpleMarkerSymbolLayer, QgsSymbolLayer,
                        QgsVectorFileWriter, QgsVectorLayer)
-from qgis.PyQt.QtCore import QMetaType, Qt, QTimer, QUrl
+from qgis.PyQt.QtCore import QEvent, QMetaType, QObject, Qt, QTimer, QUrl
 from qgis.PyQt.QtGui import QColor, QDesktopServices, QPixmap
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDockWidget,
-                                 QFileDialog, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
-                                 QListWidget, QMenu, QMessageBox, QPushButton, QSpinBox, QTreeWidget, QTreeWidgetItem,
-                                 QVBoxLayout, QWidget)
+                                 QFileDialog, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
+                                 QListWidget, QMenu, QMessageBox, QPushButton, QScrollArea, QSpinBox, QTabWidget,
+                                 QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..i18n import is_rtl, lang, tr
 from .server import read_surveyor_keys
@@ -896,6 +896,38 @@ def room_labels_pdf(units, path, per_row=3, per_col=5):
 
 
 # ---- the panel ---------------------------------------------------------------
+TAB_IDS = ("photos", "team", "setup", "safety")
+
+
+def _fp_qss(t):
+    """Extra rules for the field photos panel: the fixed header and the section titles."""
+    return ("#BiruniGps QFrame#FpHeader {{ border-bottom: 1px solid {b}; }}"
+            "#BiruniGps QLabel#FpSection {{ font-weight: bold; color: {c}; }}"
+            "#BiruniGps QTabWidget::pane {{ border: none; }}").format(b=t.get("border", "#888"),
+                                                                       c=t.get("text", "#000"))
+
+
+class _WheelGuard(QObject):
+    """A combo or spin box that has no focus lets the wheel scroll the page instead of changing its value."""
+
+    def eventFilter(self, obj, ev):
+        if ev.type() == QEvent.Type.Wheel and not obj.hasFocus():
+            ev.ignore()
+            return True
+        return False
+
+
+def _grid(buttons, cols=2):
+    g = QGridLayout()
+    g.setHorizontalSpacing(6)
+    g.setVerticalSpacing(6)
+    for i, b in enumerate(buttons):
+        g.addWidget(b, i // cols, i % cols)
+    for c in range(cols):
+        g.setColumnStretch(c, 1)
+    return g
+
+
 class FieldPhotosDock(QDockWidget):
     def __init__(self, plugin):
         super().__init__(tr("Field Photos"), plugin.iface.mainWindow())
@@ -928,15 +960,52 @@ class FieldPhotosDock(QDockWidget):
 
     def _build(self):
         s = QgsSettings()
-        body = QWidget()
-        body.setObjectName("BiruniGps")
-        v = QVBoxLayout(body)
-        v.setContentsMargins(10, 8, 10, 8)
-        v.setSpacing(8)
+        root = QWidget()
+        root.setObjectName("BiruniGps")
+        rv = QVBoxLayout(root)
+        rv.setContentsMargins(0, 0, 0, 0)
+        rv.setSpacing(0)
+        self.header = QFrame()
+        self.header.setObjectName("FpHeader")
+        hv = QVBoxLayout(self.header)
+        hv.setContentsMargins(10, 8, 10, 8)
+        hv.setSpacing(6)
+        rv.addWidget(self.header)
+        self.tabs = QTabWidget()
+        self.tabs.setObjectName("FpTabs")
+        self.tabs.setDocumentMode(True)
+        rv.addWidget(self.tabs, 1)
+        self.pages = {}
+        pl = {}
+        for tid, title in (("photos", tr("Photos")), ("team", tr("Team")),
+                           ("setup", tr("Setup")), ("safety", tr("Safety"))):
+            area = QScrollArea()
+            area.setFrameShape(QFrame.Shape.NoFrame)
+            area.setWidgetResizable(True)
+            area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+            page = QWidget()
+            page.setObjectName("FpPage")
+            lay = QVBoxLayout(page)
+            lay.setContentsMargins(10, 8, 10, 8)
+            lay.setSpacing(8)
+            area.setWidget(page)
+            self.tabs.addTab(area, title)
+            self.pages[tid] = area
+            pl[tid] = lay
 
-        card = QFrame()
-        card.setObjectName("GpsCard")
-        cv = QVBoxLayout(card)
+        def card_in(tid, title=None):
+            c = QFrame()
+            c.setObjectName("GpsCard")
+            lay = QVBoxLayout(c)
+            lay.setSpacing(6)
+            if title:
+                t = QLabel(title)
+                t.setObjectName("FpSection")
+                lay.addWidget(t)
+            pl[tid].addWidget(c)
+            return lay
+
+        cv = hv
         self.mode = QComboBox()
         self.mode.addItem(tr("Phone nearby (same Wi-Fi or the phone's hotspot)"), "local")
         self.mode.addItem(tr("Phone anywhere - Biruni bridge (direct, nothing to set up)"), "bridge")
@@ -960,6 +1029,8 @@ class FieldPhotosDock(QDockWidget):
         ov.addWidget(self.own_host)
         ov.addWidget(how)
         cv.addWidget(self.own)
+        conn = card_in("setup", tr("Connection"))
+        cv = conn
         self.new_code = QPushButton(tr("New code"))
         self.new_code.setToolTip(tr("Makes a new code for the bridge. Phones that scanned the old one can no longer "
                                     "send to this computer."))
@@ -973,6 +1044,7 @@ class FieldPhotosDock(QDockWidget):
         self.brand_btn.setToolTip(tr("Set your company name, welcome line, logo and accent colour for phones and reports."))
         self.brand_btn.clicked.connect(self._open_brand)
         cv.addWidget(self.brand_btn)
+        cv = card_in("photos")
         self.mb_state = QLabel()
         self.mb_state.setObjectName("GpsHint")
         self.mb_state.setWordWrap(True)
@@ -995,6 +1067,8 @@ class FieldPhotosDock(QDockWidget):
         qmrow.addWidget(self.surveyor_qr_btn, 1)
         qmrow.addWidget(self.shared_qr_btn)
         cv.addLayout(qmrow)
+        phone = card_in("setup", tr("Phone options"))
+        cv = phone
         self.kinds = QLineEdit(s.value(KEY + "kinds", ""))
         self.kinds.setPlaceholderText(tr("Kinds to choose on the phone, separated by commas (optional)"))
         cv.addWidget(self.kinds)
@@ -1014,11 +1088,9 @@ class FieldPhotosDock(QDockWidget):
         self.import_bundle_btn.setToolTip(tr("Import a sealed backup bundle (.bfx) exported from a phone."))
         self.import_bundle_btn.clicked.connect(self._import_bundle_dialog)
         frow.addWidget(self.form_info, 1)
-        frow.addWidget(self.form_btn)
-        frow.addWidget(self.jobs_btn)
-        frow.addWidget(self.tracking_btn)
-        frow.addWidget(self.import_bundle_btn)
         cv.addLayout(frow)
+        cv.addLayout(_grid([self.form_btn, self.jobs_btn, self.tracking_btn, self.import_bundle_btn]))
+        cv = card_in("setup", tr("Folders"))
         row = QHBoxLayout()
         self.folder = QLineEdit()
         self.folder.setReadOnly(True)
@@ -1075,11 +1147,9 @@ class FieldPhotosDock(QDockWidget):
         erow.addWidget(self.eod_spin)
         erow.addStretch(1)
         cv.addLayout(erow)
-        popt = QGroupBox(tr("Phone options"))
-        pv = QVBoxLayout(popt)
-        pv.setContentsMargins(8, 6, 8, 6)
-        pv.setSpacing(4)
-        prow = QHBoxLayout()
+        pv = phone
+        prow = QVBoxLayout()
+        prow.setSpacing(2)
         prow.addWidget(QLabel(tr("GPS averaging for free photos:")))
         self.gps_avg_box = QComboBox()
         for key, text in (("off", tr("Off")), ("opt", tr("Optional")),
@@ -1095,9 +1165,8 @@ class FieldPhotosDock(QDockWidget):
         self.nav_maps_box.setChecked(s.value(KEY + "nav-maps", True, type=bool))
         self.nav_maps_box.toggled.connect(self._on_phone_options_changed)
         pv.addWidget(self.nav_maps_box)
-        cv.addWidget(popt)
         # no-loss P3: the keys that keep the field work openable if this computer is lost
-        cv.addWidget(QLabel(tr("Keys and recipients")))
+        cv = card_in("safety", tr("Keys and recipients"))
         kr1 = QHBoxLayout()
         self.keys_backup_btn = QPushButton(tr("Back up keys…"))
         self.keys_backup_btn.setToolTip(tr("One file, locked with a strong password, that brings this office back on "
@@ -1121,12 +1190,13 @@ class FieldPhotosDock(QDockWidget):
         self.health_btn.clicked.connect(self._open_system_health)
         kr2.addWidget(self.emergency_btn)
         kr2.addWidget(self.recipients_btn)
-        kr2.addWidget(self.health_btn)
         cv.addLayout(kr2)
+        cv.addWidget(self.health_btn)
         self.keys_hint = QLabel()
         self.keys_hint.setObjectName("GpsHint")
         self.keys_hint.setWordWrap(True)
         cv.addWidget(self.keys_hint)
+        cv = card_in("safety")
         self.drive_box = QCheckBox(tr("Receive photos through Google Drive (this project)"))
         self.drive_box.toggled.connect(self._on_drive_toggled)
         cv.addWidget(self.drive_box)
@@ -1195,6 +1265,7 @@ class FieldPhotosDock(QDockWidget):
         dv.addWidget(self.key_hint)
         self.drive_frame.hide()
         cv.addWidget(self.drive_frame)
+        cv = hv
         self.start_btn = QPushButton(tr("Start"))
         self.start_btn.setObjectName("GpsPrimary")
         self.start_btn.clicked.connect(self.toggle)
@@ -1203,7 +1274,6 @@ class FieldPhotosDock(QDockWidget):
         self.state.setObjectName("GpsHint")
         self.state.setWordWrap(True)
         cv.addWidget(self.state)
-        v.addWidget(card)
 
         qr_card = QFrame()
         qr_card.setObjectName("GpsCard")
@@ -1221,7 +1291,7 @@ class FieldPhotosDock(QDockWidget):
         qv.addWidget(self.qr)
         qv.addWidget(self.url)
         qv.addWidget(self.hint)
-        v.addWidget(qr_card)
+        pl["photos"].addWidget(qr_card)
 
         last = QFrame()
         last.setObjectName("GpsCard")
@@ -1242,7 +1312,7 @@ class FieldPhotosDock(QDockWidget):
                                      "by pairs of points - for a sketch drawn on paper or a photographed plan."))
         self.place_btn.clicked.connect(self._place_photo)
         lv.addWidget(self.place_btn)
-        v.addWidget(last)
+        pl["photos"].addWidget(last)
 
         team = QFrame()
         team.setObjectName("GpsCard")
@@ -1263,9 +1333,10 @@ class FieldPhotosDock(QDockWidget):
         self.team_list.itemDoubleClicked.connect(self._go_to_phone)
         self.team_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.team_list.customContextMenuRequested.connect(self._team_menu)
-        self.team_list.setMaximumHeight(190)
+        self.team_list.setMinimumHeight(140)
+        self.team_list.itemSelectionChanged.connect(self._update_member_box)
         self.team_list.hide()
-        tv.addWidget(self.team_list)
+        tv.addWidget(self.team_list, 100)
         srow1 = QHBoxLayout()
         self.filter_surveyor_btn = QPushButton(tr("Show only their photos"))
         self.filter_surveyor_btn.clicked.connect(self._filter_selected_surveyor)
@@ -1276,9 +1347,6 @@ class FieldPhotosDock(QDockWidget):
         self.today_btn = QPushButton(tr("Today's work"))
         self.today_btn.setCheckable(True)
         self.today_btn.clicked.connect(self._toggle_today_filter)
-        for b in (self.filter_surveyor_btn, self.show_all_btn, self.zoom_surveyor_btn, self.today_btn):
-            srow1.addWidget(b)
-        tv.addLayout(srow1)
         srow2 = QHBoxLayout()
         self.export_surveyor_btn = QPushButton(tr("Export their work…"))
         self.export_surveyor_btn.clicked.connect(self._export_selected_surveyor)
@@ -1288,9 +1356,17 @@ class FieldPhotosDock(QDockWidget):
         self.block_dev_btn.clicked.connect(self._block_selected_device)
         self.report_btn = QPushButton(tr("Daily report…"))
         self.report_btn.clicked.connect(self._save_daily_report_dialog)
-        for b in (self.export_surveyor_btn, self.unify_name_btn, self.block_dev_btn, self.report_btn):
-            srow2.addWidget(b)
-        tv.addLayout(srow2)
+        self.member_box = QFrame()
+        mv = QVBoxLayout(self.member_box)
+        mv.setContentsMargins(0, 4, 0, 4)
+        self.member_title = QLabel()
+        self.member_title.setObjectName("FpSection")
+        mv.addWidget(self.member_title)
+        mv.addLayout(_grid([self.filter_surveyor_btn, self.zoom_surveyor_btn, self.export_surveyor_btn,
+                            self.unify_name_btn, self.block_dev_btn]))
+        self.member_box.hide()
+        tv.addWidget(self.member_box)
+        tv.addLayout(_grid([self.today_btn, self.show_all_btn, self.report_btn]))
         self._team_tick = QTimer(self)
         self._team_tick.setInterval(5000)
         self._team_tick.timeout.connect(self._show_team)
@@ -1317,10 +1393,22 @@ class FieldPhotosDock(QDockWidget):
         irow.addWidget(self.indoor_btn, 1)
         irow.addWidget(self.labels_btn)
         tv.addLayout(irow)
-        v.addWidget(team)
-        v.addStretch(1)
-        self.setWidget(body)
+        tv.addStretch(1)  # no phone yet (list hidden): the spare space goes below the buttons
+        pl["team"].addWidget(team, 1)
+        for tid in TAB_IDS:
+            if tid != "team":
+                pl[tid].addStretch(1)
+        self.setWidget(root)
         self.setMinimumWidth(300)
+        guard = self._wheel_guard = _WheelGuard(self)
+        for w in root.findChildren(QComboBox) + root.findChildren(QSpinBox):
+            w.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+            w.installEventFilter(guard)
+        for c in (self.mode, self.qr_mode, self.gps_avg_box, self.drive_clean_box):
+            self._fit_combo(c)
+        want = str(s.value(KEY + "tab", "photos") or "photos")
+        self.tabs.setCurrentIndex(TAB_IDS.index(want) if want in TAB_IDS else 0)
+        self.tabs.currentChanged.connect(self._on_tab_changed)
         self.mode.currentIndexChanged.connect(self._show_hint)
         self._show_hint()
         self._show_form()
@@ -1334,7 +1422,38 @@ class FieldPhotosDock(QDockWidget):
     def refresh_theme(self):
         from ..tracking import panel_qss
 
-        self.widget().setStyleSheet(panel_qss(self.plugin.theme.tokens()))
+        t = self.plugin.theme.tokens()
+        self.widget().setStyleSheet(panel_qss(t) + _fp_qss(t))
+
+    @staticmethod
+    def _fit_combo(combo):
+        """Long choices: the box keeps a sensible width and the list opens wide enough to read them."""
+        combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        combo.setMinimumContentsLength(14)
+        fm = combo.fontMetrics()
+        widest = max((fm.horizontalAdvance(combo.itemText(i)) for i in range(combo.count())), default=0)
+        combo.view().setMinimumWidth(widest + 40)
+        combo.setToolTip(combo.currentText())
+        combo.currentIndexChanged.connect(lambda _i, c=combo: c.setToolTip(c.currentText()))
+
+    def _on_tab_changed(self, i):
+        if 0 <= i < len(TAB_IDS):
+            QgsSettings().setValue(KEY + "tab", TAB_IDS[i])
+
+    def show_tab(self, name):
+        if name in TAB_IDS:
+            self.tabs.setCurrentIndex(TAB_IDS.index(name))
+
+    def _update_member_box(self):
+        items = self.team_list.selectedItems()
+        if not items:
+            self.member_box.hide()
+            return
+        if len(items) == 1:
+            self.member_title.setText(tr("Field member: {name}").format(name=items[0].text(0)))
+        else:
+            self.member_title.setText(tr("{n} field members selected").format(n=len(items)))
+        self.member_box.show()
 
     def _folder(self):
         return QgsSettings().value(KEY + "folder", "") or default_folder()
@@ -1715,6 +1834,7 @@ class FieldPhotosDock(QDockWidget):
         self.received = 0
         self.count.setText(tr("Photos received: {n}").format(n=0))
         self.start_btn.setText(tr("Stop"))
+        self.show_tab("photos")
         self.mode.setEnabled(False)
         self.own.setEnabled(False)
         self.new_code.setEnabled(False)
@@ -2345,6 +2465,9 @@ class FieldPhotosDock(QDockWidget):
         else:
             self.team_info.setText(tr("Field team: {n} phones, {k} connected now").format(n=len(rows), k=on))
         self.team_list.setVisible(bool(rows))
+        keep = {it.data(0, Qt.ItemDataRole.UserRole) for it in self.team_list.selectedItems()}
+        scroll = self.team_list.verticalScrollBar().value()
+        self.team_list.blockSignals(True)
         self.team_list.clear()
         for r in rows:
             p = r["pos"]
@@ -2388,8 +2511,13 @@ class FieldPhotosDock(QDockWidget):
                 for c in range(it.columnCount()):
                     it.setForeground(c, QColor("#8A8F98"))
             self.team_list.addTopLevelItem(it)
+            if r["key"] in keep:
+                it.setSelected(True)
         for c in range(self.team_list.columnCount()):
             self.team_list.resizeColumnToContents(c)
+        self.team_list.verticalScrollBar().setValue(scroll)
+        self.team_list.blockSignals(False)
+        self._update_member_box()
 
     def _go_to_phone(self, item, _col):
         key = item.data(0, Qt.ItemDataRole.UserRole)
@@ -2926,6 +3054,7 @@ class FieldPhotosDock(QDockWidget):
         if ok and name.strip():
             info = self.issue_surveyor_qr(name.strip(), surveyor_id=sid, rotate=False)
             self.state.setText(tr("QR code ready for {who}.").format(who=info["name"]))
+            self.show_tab("photos")
 
     def _replace_selected_surveyor_qr(self):
         sel = self._selected_surveyors()

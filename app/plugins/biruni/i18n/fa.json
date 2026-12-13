@@ -9011,5 +9011,8 @@
  "Allow notifications to start a shift.": "برای شروع شیفت، اعلان‌ها را مجاز کنید.",
  "Allow location for Biruni to start a shift.": "برای شروع شیفت، به Biruni اجازهٔ دسترسی به موقعیت بدهید.",
  "The app could not start the shift.": "برنامه نتوانست شیفت را شروع کند.",
- "Keep Biruni running: allow it in the battery settings.": "Biruni را فعال نگه دارید: در تنظیمات باتری به آن اجازه دهید."
+ "Keep Biruni running: allow it in the battery settings.": "Biruni را فعال نگه دارید: در تنظیمات باتری به آن اجازه دهید.",
+ "Setup": "تنظیمات",
+ "Safety": "ایمنی",
+ "{n} field members selected": "{n} عضو میدانی انتخاب شده"
 }

@@ -9011,5 +9011,8 @@
  "Allow notifications to start a shift.": "Autorisez les notifications pour commencer un service.",
  "Allow location for Biruni to start a shift.": "Autorisez Biruni à accéder à la position pour commencer un service.",
  "The app could not start the shift.": "L'application n'a pas pu commencer le service.",
- "Keep Biruni running: allow it in the battery settings.": "Gardez Biruni actif : autorisez-le dans les réglages de la batterie."
+ "Keep Biruni running: allow it in the battery settings.": "Gardez Biruni actif : autorisez-le dans les réglages de la batterie.",
+ "Setup": "Réglages",
+ "Safety": "Sécurité",
+ "{n} field members selected": "{n} membres de terrain sélectionnés"
 }

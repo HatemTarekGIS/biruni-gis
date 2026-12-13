@@ -16,6 +16,7 @@ Pages added to `out` later (the showcase `paper/` page) need: build_bridge_page.
 usage: engine\bin\python-qgis.bat scripts\build_bridge_page.py [out folder]   (default build\bridge-page)
        engine\bin\python-qgis.bat scripts\build_bridge_page.py --sign-only [out folder]
 """
+import json
 import os
 import shutil
 import sys
@@ -151,6 +152,15 @@ _write(os.path.join(photos, "r", "index.html"), room_page())
 _write(os.path.join(photos, "index.html"), PHOTOS_INDEX_HTML)
 _write(os.path.join(photos, "404.html"), NOT_FOUND_HTML)
 _write(os.path.join(photos, "_headers"), PHOTOS_HEADERS)
+# Biruni's Android app (android/): a QR link to /p/ opens the app, verified by its release certificate.
+# The fingerprint is public (it is in every APK); the key itself stays in _secrets.
+ANDROID_CERT_SHA256 = ("F7:DE:2A:25:24:A6:BA:F0:98:26:0C:13:8C:23:72:D4:"
+                       "58:C9:8D:94:E5:D2:28:8D:1A:38:71:5A:49:CD:08:EE")
+_write(os.path.join(photos, ".well-known", "assetlinks.json"), json.dumps([{
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {"namespace": "android_app", "package_name": "com.biruni_gis.field",
+               "sha256_cert_fingerprints": [ANDROID_CERT_SHA256]}}], indent=2) + "\n")
+_write(os.path.join(photos, ".nojekyll"), "")   # GitHub Pages would skip the .well-known folder
 
 # ---- main site (https://biruni-gis.com/) -------------------------------------------------------------------------
 _write(os.path.join(out, "p", "index.html"), bridge.moved_page("https://photos.biruni-gis.com/p/"))

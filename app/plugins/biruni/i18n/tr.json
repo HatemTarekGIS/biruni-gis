@@ -9011,5 +9011,8 @@
  "Allow notifications to start a shift.": "Vardiya başlatmak için bildirimlere izin verin.",
  "Allow location for Biruni to start a shift.": "Vardiya başlatmak için Biruni'nin konuma erişmesine izin verin.",
  "The app could not start the shift.": "Uygulama vardiyayı başlatamadı.",
- "Keep Biruni running: allow it in the battery settings.": "Biruni'yi çalışır tutun: pil ayarlarında izin verin."
+ "Keep Biruni running: allow it in the battery settings.": "Biruni'yi çalışır tutun: pil ayarlarında izin verin.",
+ "Setup": "Ayarlar",
+ "Safety": "Güvenlik",
+ "{n} field members selected": "{n} saha üyesi seçildi"
 }

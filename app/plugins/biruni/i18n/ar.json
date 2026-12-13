@@ -9011,5 +9011,8 @@
  "Allow notifications to start a shift.": "اسمح بالإشعارات لبدء الوردية.",
  "Allow location for Biruni to start a shift.": "اسمح لبيروني بالوصول إلى الموقع لبدء الوردية.",
  "The app could not start the shift.": "تعذّر على التطبيق بدء الوردية.",
- "Keep Biruni running: allow it in the battery settings.": "أبقِ بيروني يعمل: اسمح له في إعدادات البطارية."
+ "Keep Biruni running: allow it in the battery settings.": "أبقِ بيروني يعمل: اسمح له في إعدادات البطارية.",
+ "Setup": "الإعداد",
+ "Safety": "الأمان",
+ "{n} field members selected": "تم اختيار {n} من الأعضاء الميدانيين"
 }
