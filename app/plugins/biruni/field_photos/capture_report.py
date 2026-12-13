@@ -88,7 +88,7 @@ def _format_coords(lat, lon, acc=None):
     return _lri(c_txt)
 
 
-def _format_answer_value(val):
+def _format_answer_value(val, q_type=None):
     if val is True:
         return tr("Yes")
     if val is False:
@@ -97,7 +97,10 @@ def _format_answer_value(val):
         return ", ".join(str(x) for x in val if x not in (None, ""))
     if isinstance(val, float) and val == int(val):
         return str(int(val))
-    return str(val)
+    s = str(val)
+    if q_type == "barcode" and s:
+        return _lri(s)
+    return s
 
 
 def _format_item_answers(q_defs, answers):
@@ -109,11 +112,90 @@ def _format_item_answers(q_defs, answers):
         qname = q["name"]
         if qname in answers and answers[qname] not in (None, "", []):
             seen.add(qname)
-            out.append((q["label"], _format_answer_value(answers[qname])))
+            out.append((q["label"], _format_answer_value(answers[qname], q.get("type"))))
     for qname, val in answers.items():
         if qname not in seen and val not in (None, "", []):
             out.append((qname, _format_answer_value(val)))
     return out
+
+
+def _avg_num(val, lo=None):
+    if val is None or isinstance(val, bool):
+        return None
+    try:
+        f = float(val)
+    except (TypeError, ValueError):
+        return None
+    if math.isnan(f) or math.isinf(f) or (lo is not None and f < lo):
+        return None
+    return f
+
+
+def _extract_avg(rec):
+    """Extract optional GPS averaging metadata from a photo record, or None when not averaged."""
+    if not isinstance(rec, dict):
+        return None
+    raw_n = _avg_num(rec.get("avg_n"), 0)
+    avg_n = int(round(raw_n)) if raw_n is not None else None
+    avg_sd = _avg_num(rec.get("avg_sd"), 0)
+    avg_best = _avg_num(rec.get("avg_best"), 0)
+    avg_dur = _avg_num(rec.get("avg_dur"), 0)
+    raw_raw = _avg_num(rec.get("avg_raw"), 0)
+    avg_raw = int(round(raw_raw)) if raw_raw is not None else None
+    avg_m = rec.get("avg_m") if rec.get("avg_m") in ("m", "a", "r") else None
+    raw_ok = rec.get("avg_ok")
+    avg_ok = raw_ok if isinstance(raw_ok, bool) else None
+
+    has_avg = (
+        (avg_n is not None and avg_n > 0)
+        or (avg_sd is not None)
+        or (avg_best is not None)
+        or (avg_dur is not None)
+        or (avg_m is not None)
+    )
+    if not has_avg:
+        return None
+    return {
+        "avg_n": avg_n,
+        "avg_sd": avg_sd,
+        "avg_best": avg_best,
+        "avg_dur": avg_dur,
+        "avg_raw": avg_raw,
+        "avg_m": avg_m,
+        "avg_ok": True if avg_ok is None else avg_ok,
+    }
+
+
+def _format_dur_s(val):
+    if val is None:
+        return "—"
+    return str(int(val)) if val == int(val) else f"{val:.1f}"
+
+
+def _format_avg_caption(avg):
+    """Short caption line for averaged positions; spread is repeatability, never accuracy."""
+    if not avg:
+        return ""
+    n_txt = str(avg["avg_n"]) if avg.get("avg_n") is not None else "—"
+    s_txt = f"{avg['avg_sd']:.1f}" if avg.get("avg_sd") is not None else "—"
+    b_txt = f"{avg['avg_best']:.1f}" if avg.get("avg_best") is not None else "—"
+    t_txt = _format_dur_s(avg.get("avg_dur"))
+    line = tr("Averaged: {n} readings, spread ±{s} m, best ±{b} m, {t} s").format(
+        n=n_txt, s=s_txt, b=b_txt, t=t_txt,
+    )
+    if avg.get("avg_ok") is False:
+        line = f"{line} {tr('(not completed)')}"
+    return line
+
+
+def _avg_mode_label(mode_code):
+    if mode_code == "m":
+        return tr("Manual")
+    if mode_code == "a":
+        return tr("Automatic")
+    if mode_code == "r":
+        return tr("Required")
+    return "—"
 
 
 def _resolve_photo_path(rec, folder=""):
@@ -265,7 +347,7 @@ def report_model(job, merged_state, records=(), folder="", brand_folder=None):
     for q in schema.get("job") or ():
         qname = q["name"]
         val = job_data.get(qname)
-        sval = _format_answer_value(val) if val not in (None, "", []) else "—"
+        sval = _format_answer_value(val, q.get("type")) if val not in (None, "", []) else "—"
         if qname == "job_no" and val not in (None, ""):
             job_no = str(val)
         elif qname == "client" and val not in (None, ""):
@@ -333,6 +415,8 @@ def report_model(job, merged_state, records=(), folder="", brand_folder=None):
         ans_txt = " · ".join(f"{lbl}: {val}" for lbl, val in ans_pairs)
         is_preview = bool(rec.get("preview"))
         img_path = _resolve_photo_path(rec, folder)
+        avg = _extract_avg(rec)
+        avg_caption = _format_avg_caption(avg)
 
         caption_lines = [path_lbl]
         if is_preview:
@@ -340,6 +424,8 @@ def report_model(job, merged_state, records=(), folder="", brand_folder=None):
         meta_parts = [x for x in ( _lri(local_time) if local_time else "", coords_txt) if x]
         if meta_parts:
             caption_lines.append(" · ".join(meta_parts))
+        if avg_caption:
+            caption_lines.append(avg_caption)
         if ans_txt:
             caption_lines.append(ans_txt)
         if note_txt:
@@ -356,6 +442,14 @@ def report_model(job, merged_state, records=(), folder="", brand_folder=None):
             "lon": lon,
             "acc": acc,
             "coords_text": coords_txt,
+            "avg_n": avg["avg_n"] if avg else None,
+            "avg_sd": avg["avg_sd"] if avg else None,
+            "avg_best": avg["avg_best"] if avg else None,
+            "avg_dur": avg["avg_dur"] if avg else None,
+            "avg_raw": avg["avg_raw"] if avg else None,
+            "avg_m": avg["avg_m"] if avg else None,
+            "avg_ok": avg["avg_ok"] if avg else None,
+            "avg_caption": avg_caption,
             "note": note_txt,
             "answers": ans_pairs,
             "answers_text": ans_txt,
@@ -527,6 +621,25 @@ def report_model(job, merged_state, records=(), folder="", brand_folder=None):
     total_section_photos = sum(st_info["section_photos"].values())
     total_all_photos = total_section_photos + st_info["extra_photos"]
 
+    position_quality_rows = []
+    for ph in list(ordered_photos) + list(extra_photos):
+        if not ph.get("avg_caption"):
+            continue
+        ok = ph.get("avg_ok") is not False
+        position_quality_rows.append({
+            "photo_id": ph["id"],
+            "k": ph["k"],
+            "item": ph["path_label"] or ph["id"],
+            "mode_code": ph["avg_m"],
+            "mode": _avg_mode_label(ph["avg_m"]),
+            "readings": ph["avg_n"],
+            "spread": ph["avg_sd"],
+            "best_accuracy": ph["avg_best"],
+            "duration": ph["avg_dur"],
+            "completed": ok,
+            "completed_label": tr("Yes") if ok else tr("No"),
+        })
+
     # Missing & skipped table rows: both skipped items with reasons AND items still missing without a reason
     missing_and_skipped = []
     for sk in st_info["skipped"]:
@@ -610,6 +723,7 @@ def report_model(job, merged_state, records=(), folder="", brand_folder=None):
             "choice_rows": choice_rows,
             "number_rows": number_rows,
             "section_photo_rows": section_photo_rows,
+            "position_quality_rows": position_quality_rows,
             "skipped": list(st_info["skipped"]),
             "missing": list(miss_list),
             "missing_and_skipped": missing_and_skipped,
@@ -1007,6 +1121,12 @@ def _build_stats_pages(model):
     sec_rows.append({"label": tr("Total"), "count": st["total_photos"]})
     blocks.append(("section_photos", sec_rows))
 
+    pq_rows = st.get("position_quality_rows") or []
+    if pq_rows:
+        pq_chunk_size = 18
+        for i in range(0, len(pq_rows), pq_chunk_size):
+            blocks.append(("position_quality", pq_rows[i:i + pq_chunk_size]))
+
     ms_rows = st["missing_and_skipped"]
     if ms_rows:
         chunk_size = 16
@@ -1067,6 +1187,38 @@ def _draw_stats_page(painter, pen, model, blocks, page_no, total_pages, rtl=True
             t_rows = [(r["label"], _lri(str(r["count"]))) for r in rows]
             y = _draw_table(pen, x0, y, w, [tr("Section"), tr("Photos")], t_rows, [0.72, 0.28],
                             rtl=rtl, row_h=6.0, size=8.2, rtl_cols=[rtl, False], accent=accent) + 4
+        elif kind == "position_quality":
+            pen.text(x0, y, w, 6, tr("Position quality"), 9.5, True, align, accent, rtl=rtl)
+            y += 6.2
+            t_rows = [
+                (
+                    r["item"],
+                    r["mode"],
+                    _lri(str(r["readings"])) if r["readings"] is not None else "—",
+                    _lri(f"±{r['spread']:.1f}") if r["spread"] is not None else "—",
+                    _lri(f"±{r['best_accuracy']:.1f}") if r["best_accuracy"] is not None else "—",
+                    _lri(_format_dur_s(r["duration"])) if r["duration"] is not None else "—",
+                    r["completed_label"],
+                )
+                for r in rows
+            ]
+            y = _draw_table(
+                pen, x0, y, w,
+                [
+                    tr("Item"),
+                    tr("Mode"),
+                    tr("Readings"),
+                    tr("Spread (m)"),
+                    tr("Best accuracy (m)"),
+                    tr("Duration (s)"),
+                    tr("Completed"),
+                ],
+                t_rows,
+                [0.28, 0.13, 0.10, 0.13, 0.15, 0.11, 0.10],
+                rtl=rtl, row_h=6.8, size=7.4,
+                rtl_cols=[rtl, rtl, False, False, False, False, rtl],
+                accent=accent,
+            ) + 4
         elif kind == "missing":
             pen.text(x0, y, w, 6, tr("Missing and skipped items"), 9.5, True, align, accent, rtl=rtl)
             y += 6.2
@@ -1158,6 +1310,12 @@ def _draw_photo_grid_page(painter, pen, model, heading, photos, page_no, total_p
         if time_coords:
             pen.text(cx + 2, line_y, cell_w - 4, 4.6, time_coords, 6.8, False, align, MUTED, rtl=rtl)
             line_y += 4.6
+
+        if ph.get("avg_caption"):
+            avg_color = WARN_INK if ph.get("avg_ok") is False else MUTED
+            avg_h = 6.0 if len(ph["avg_caption"]) > 56 else 4.2
+            pen.text(cx + 2, line_y, cell_w - 4, avg_h, ph["avg_caption"], 6.4, False, align, avg_color, rtl=rtl)
+            line_y += avg_h
 
         details = []
         if ph.get("answers_text"):

@@ -2,13 +2,96 @@
 
 Uses bundled `openpyxl` (same styling pattern as `activity_report.py:99`), with RTL sheets when the UI
 language is Arabic/RTL.
+
+Formula-injection guard (SECURITY):
+  Every string cell starting with ``=``, ``+``, ``-``, ``@``, tab (``\\t``), carriage return (``\\r``),
+  or leading whitespace followed by ``=``/``+``/``-``/``@`` is written with explicit OOXML string
+  typing (``cell.data_type = "s"``, which emits ``t="inlineStr"`` with no ``<f>`` formula node),
+  Excel's native quote-prefix style flag (``cell.quotePrefix = True`` -> ``quotePrefix="1"`` in
+  ``xl/styles.xml``), and the Text number format (``"@"`` / ``numFmtId="49"``). This prevents Excel,
+  LibreOffice Calc, and Google Sheets from executing field data as formulas on open or re-edit while
+  keeping visible text unchanged (no spurious extra apostrophe) and allowing lossless round-trips in
+  ``read_global_index()``. Real numeric values (``int``/``float``, excluding ``bool``) bypass the
+  string guard so negative numbers such as ``-5`` or southern/western coordinates remain numeric.
 """
+import math
 import os
 
 from ..i18n import is_rtl, tr
 
 ACCENT = "0E7C74"
 ACCENT_SOFT = "DDF0EE"
+
+_FORMULA_TRIGGERS = ("=", "+", "-", "@", "\t", "\r", "\n")
+_FORMULA_LEAD_CHARS = ("=", "+", "-", "@")
+_BIDI_ISOLATES = ("\u2066", "\u2069")
+
+
+def strip_bidi_isolate(value):
+    """Remove Unicode LRI/PDI isolate markers (U+2066/U+2069) used in PDF RTL rendering."""
+    if not isinstance(value, str):
+        return value
+    if "\u2066" not in value and "\u2069" not in value:
+        return value
+    return value.replace("\u2066", "").replace("\u2069", "")
+
+
+def is_formula_trigger(value):
+    """Return True if a string cell could be interpreted as a spreadsheet formula."""
+    if not isinstance(value, str) or not value:
+        return False
+    if value[0] in _FORMULA_TRIGGERS:
+        return True
+    stripped = value.lstrip(" \t\r\n")
+    return bool(stripped) and stripped[0] in _FORMULA_LEAD_CHARS
+
+
+def guard_csv_text(value):
+    """Guard plain-text/CSV output by prefixing a single quote when `value` starts with a formula trigger."""
+    if is_formula_trigger(value):
+        return "'" + value
+    return value
+
+
+def set_safe_cell(cell, value):
+    """Write `value` into an openpyxl cell without allowing string data to become a formula.
+
+    Numeric values (int/float, not bool) stay numeric (`data_type == "n"`).
+    Trigger strings are stored as explicit string cells (`data_type = "s"`) with OOXML
+    `quotePrefix = True` and Text number format `"@"`, keeping visible text intact.
+    """
+    if isinstance(value, str):
+        value = strip_bidi_isolate(value)
+        if is_formula_trigger(value):
+            cell.value = value
+            cell.data_type = "s"
+            cell.quotePrefix = True
+            cell.number_format = "@"
+            return cell
+    cell.value = value
+    return cell
+
+
+def append_safe_row(ws, values):
+    """Append a row to `ws` using `set_safe_cell` on every cell; returns the 1-based row index."""
+    row_idx = (ws.max_row + 1) if ws._cells else 1
+    for col_idx, val in enumerate(values, start=1):
+        set_safe_cell(ws.cell(row=row_idx, column=col_idx), val)
+    return row_idx
+
+
+def _clean_num(val, as_int=False):
+    if val is None or isinstance(val, bool):
+        return None
+    try:
+        f = float(val)
+    except (TypeError, ValueError):
+        return None
+    if math.isnan(f) or math.isinf(f):
+        return None
+    if as_int:
+        return int(round(f))
+    return int(f) if f == int(f) else f
 
 
 def _extract_job_fields(job, model):
@@ -22,7 +105,7 @@ def _extract_job_fields(job, model):
                 return str(v)
             v2 = q_by_name.get(n)
             if v2 not in (None, "", "—"):
-                return str(v2)
+                return strip_bidi_isolate(str(v2))
         return ""
 
     job_id = str(model.get("job_id") or job.get("id") or "").strip()
@@ -94,7 +177,7 @@ def write_job_xlsx(path, job, model, archived_photos, rtl=None):
         ws.title = title[:31]
         ws.sheet_view.rightToLeft = bool(rtl)
         if headers:
-            ws.append(list(headers))
+            append_safe_row(ws, list(headers))
             for c in ws[1]:
                 c.font = head_font
                 c.fill = head_fill
@@ -131,11 +214,18 @@ def write_job_xlsx(path, job, model, archived_photos, rtl=None):
     ]
     for q in model.get("job_questions") or ():
         if q.get("name") not in known_q_names:
-            kv_rows.append((q.get("label") or q.get("name"), str(q.get("value") or "—")))
+            raw_v = q.get("raw_value")
+            if isinstance(raw_v, (int, float)) and not isinstance(raw_v, bool):
+                val = raw_v
+            elif raw_v not in (None, "", []):
+                val = strip_bidi_isolate(str(q.get("value") or ""))
+            else:
+                val = "—"
+            kv_rows.append((q.get("label") or q.get("name"), val))
 
     for idx, (k, v) in enumerate(kv_rows, start=2):
-        c1 = ws_job.cell(row=idx, column=1, value=k)
-        c2 = ws_job.cell(row=idx, column=2, value=v)
+        c1 = set_safe_cell(ws_job.cell(row=idx, column=1), k)
+        c2 = set_safe_cell(ws_job.cell(row=idx, column=2), v)
         c1.font = Font(bold=True)
         c1.border = box
         c2.border = box
@@ -190,16 +280,20 @@ def write_job_xlsx(path, job, model, archived_photos, rtl=None):
         ans_dict = it.get("answers_dict") or {}
         q_values = []
         for qn, qlbl in q_cols:
-            if qlbl in ans_by_label:
-                q_values.append(ans_by_label[qlbl])
-            elif qn in ans_dict:
+            if qn in ans_dict and ans_dict[qn] not in (None, "", []):
                 val = ans_dict[qn]
                 if val is True:
                     q_values.append(tr("Yes"))
                 elif val is False:
                     q_values.append(tr("No"))
+                elif isinstance(val, (int, float)):
+                    q_values.append(val)
+                elif isinstance(val, (list, tuple)):
+                    q_values.append(", ".join(str(x) for x in val if x not in (None, "")))
                 else:
                     q_values.append(str(val))
+            elif qlbl in ans_by_label:
+                q_values.append(strip_bidi_isolate(ans_by_label[qlbl]))
             else:
                 q_values.append("")
 
@@ -210,7 +304,7 @@ def write_job_xlsx(path, job, model, archived_photos, rtl=None):
             int(it.get("photo_count") or 0),
             it.get("note") or "",
         ] + q_values
-        ws_items.append(row)
+        append_safe_row(ws_items, row)
 
     if items:
         ws_items.auto_filter.ref = f"A1:{get_column_letter(len(item_headers))}{len(items) + 1}"
@@ -226,12 +320,22 @@ def write_job_xlsx(path, job, model, archived_photos, rtl=None):
         tr("Note"),
         tr("Answers"),
         tr("Original SHA-256"),
+        tr("Averaged readings"),
+        tr("Spread (m)"),
+        tr("Best accuracy (m)"),
+        tr("Averaging duration (s)"),
     ]
-    photo_widths = [34, 38, 15, 15, 14, 22, 28, 32, 66]
+    photo_widths = [34, 38, 15, 15, 14, 22, 28, 32, 66, 18, 14, 18, 22]
     ws_photos = make_sheet(tr("Photos"), headers=photo_headers, widths=photo_widths)
 
     for r_idx, ph in enumerate(archived_photos or (), start=2):
         rel_link = (ph.get("archive_rel_path") or ph.get("archive_name") or "").replace("\\", "/")
+        avg_n = _clean_num(ph.get("avg_n"), as_int=True)
+        if avg_n is not None and avg_n <= 0:
+            avg_n = None
+        avg_sd = _clean_num(ph.get("avg_sd"))
+        avg_best = _clean_num(ph.get("avg_best"))
+        avg_dur = _clean_num(ph.get("avg_dur"))
         row = [
             ph.get("archive_name") or "",
             ph.get("path_label") or "",
@@ -240,10 +344,14 @@ def write_job_xlsx(path, job, model, archived_photos, rtl=None):
             ph.get("acc") if ph.get("acc") is not None else "",
             ph.get("time") or "",
             ph.get("note") or "",
-            ph.get("answers") or "",
+            strip_bidi_isolate(ph.get("answers") or ""),
             ph.get("orig_sha") or ph.get("sha") or "",
+            avg_n,
+            avg_sd,
+            avg_best,
+            avg_dur,
         ]
-        ws_photos.append(row)
+        append_safe_row(ws_photos, row)
         cell = ws_photos.cell(row=r_idx, column=1)
         if rel_link:
             cell.hyperlink = rel_link
@@ -261,13 +369,13 @@ def write_job_xlsx(path, job, model, archived_photos, rtl=None):
     st = model.get("stats") or {}
 
     for r in st.get("repeat_rows") or ():
-        ws_stats.append([tr("Instances per repeating item"), r["label"], r["count"], r["id"]])
+        append_safe_row(ws_stats, [tr("Instances per repeating item"), r["label"], r["count"], r["id"]])
 
     for r in st.get("choice_rows") or ():
-        ws_stats.append([tr("Choice and yes/no tallies"), r["label"], r["summary"], r["key"]])
+        append_safe_row(ws_stats, [tr("Choice and yes/no tallies"), r["label"], r["summary"], r["key"]])
 
     for r in st.get("number_rows") or ():
-        ws_stats.append([
+        append_safe_row(ws_stats, [
             tr("Sums and averages"),
             r["label"],
             r["sum"],
@@ -275,13 +383,13 @@ def write_job_xlsx(path, job, model, archived_photos, rtl=None):
         ])
 
     for r in st.get("section_photo_rows") or ():
-        ws_stats.append([tr("Photos per section"), r["label"], r["count"], ""])
+        append_safe_row(ws_stats, [tr("Photos per section"), r["label"], r["count"], ""])
     if st.get("extra_photos"):
-        ws_stats.append([tr("Photos per section"), tr("Extra photo for this job"), st["extra_photos"], "*"])
-    ws_stats.append([tr("Photos per section"), tr("Total"), st.get("total_photos", 0), ""])
+        append_safe_row(ws_stats, [tr("Photos per section"), tr("Extra photo for this job"), st["extra_photos"], "*"])
+    append_safe_row(ws_stats, [tr("Photos per section"), tr("Total"), st.get("total_photos", 0), ""])
 
     for r in st.get("missing_and_skipped") or ():
-        ws_stats.append([
+        append_safe_row(ws_stats, [
             tr("Missing and skipped items"),
             r.get("path_label") or "",
             r.get("status_label") or r.get("status") or "",
@@ -402,7 +510,7 @@ def update_global_index(index_path, job, model, job_dir, rtl=None):
     head_fill = PatternFill("solid", fgColor=ACCENT)
     link_font = Font(color="0563C1", underline="single")
 
-    ws.append(headers)
+    append_safe_row(ws, headers)
     for c in ws[1]:
         c.font = head_font
         c.fill = head_fill
@@ -411,7 +519,7 @@ def update_global_index(index_path, job, model, job_dir, rtl=None):
 
     for row_idx, r in enumerate(merged_rows, start=2):
         folder_val = r.get("folder") or ""
-        ws.append([
+        append_safe_row(ws, [
             r.get("code") or "",
             r.get("title") or "",
             r.get("client") or "",

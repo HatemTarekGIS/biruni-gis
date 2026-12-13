@@ -195,7 +195,8 @@ def _report_basis_fingerprint(job, merged_state, model):
     job_basis.pop("st", None)
     photos = []
     report_fields = ("k", "section", "path_label", "taken", "lat", "lon", "acc", "note",
-                     "answers", "preview", "extra", "surveyor")
+                     "answers", "preview", "extra", "surveyor",
+                     "avg_n", "avg_sd", "avg_best", "avg_dur", "avg_m", "avg_ok")
     for photo in list(model.get("photos") or ()) + list(model.get("extra_photos") or ()):
         item = {"id": str(photo.get("id") or "")}
         path = str(photo.get("photo_path") or "")
@@ -297,7 +298,7 @@ def build_job_archive(
     Returns a dictionary summarizing the archive location, copied/skipped photo counts, Excel paths,
     PDF path, and photo rows.
     """
-    from .archive_xlsx import update_global_index, write_job_xlsx
+    from .archive_xlsx import strip_bidi_isolate, update_global_index, write_job_xlsx
     from .capture_jobs import resolve_job_schema
     from .capture_report import report_model
     from .server import read_log
@@ -415,9 +416,15 @@ def build_job_archive(
                 "acc": rec.get("acc") if rec.get("acc") is not None else mp.get("acc"),
                 "time": mp.get("local_time") or str(rec.get("taken") or ""),
                 "note": mp.get("note") or rec.get("note") or slot_item.get("note") or "",
-                "answers": mp.get("answers_text") or "",
+                "answers": strip_bidi_isolate(mp.get("answers_text") or ""),
                 "surveyor": mp.get("surveyor") or rec.get("surveyor") or rec.get("by") or "",
                 "extra": False,
+                "avg_n": rec.get("avg_n") if rec.get("avg_n") is not None else mp.get("avg_n"),
+                "avg_sd": rec.get("avg_sd") if rec.get("avg_sd") is not None else mp.get("avg_sd"),
+                "avg_best": rec.get("avg_best") if rec.get("avg_best") is not None else mp.get("avg_best"),
+                "avg_dur": rec.get("avg_dur") if rec.get("avg_dur") is not None else mp.get("avg_dur"),
+                "avg_m": rec.get("avg_m") if rec.get("avg_m") is not None else mp.get("avg_m"),
+                "avg_ok": rec.get("avg_ok") if isinstance(rec.get("avg_ok"), bool) else mp.get("avg_ok"),
             })
 
     def _walk_node(node, sec_folder_name, instance_folders):
@@ -487,6 +494,12 @@ def build_job_archive(
                 "answers": "",
                 "surveyor": mp.get("surveyor") or rec.get("surveyor") or rec.get("by") or "",
                 "extra": True,
+                "avg_n": rec.get("avg_n") if rec.get("avg_n") is not None else mp.get("avg_n"),
+                "avg_sd": rec.get("avg_sd") if rec.get("avg_sd") is not None else mp.get("avg_sd"),
+                "avg_best": rec.get("avg_best") if rec.get("avg_best") is not None else mp.get("avg_best"),
+                "avg_dur": rec.get("avg_dur") if rec.get("avg_dur") is not None else mp.get("avg_dur"),
+                "avg_m": rec.get("avg_m") if rec.get("avg_m") is not None else mp.get("avg_m"),
+                "avg_ok": rec.get("avg_ok") if isinstance(rec.get("avg_ok"), bool) else mp.get("avg_ok"),
             })
 
     # Copy or build the sealed PDF report
