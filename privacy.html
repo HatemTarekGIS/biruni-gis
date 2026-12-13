@@ -257,7 +257,7 @@ html[lang="ar"] .pv section[lang="en"], html[lang="en"] .pv section[lang="ar"] {
 <main id="main" class="pv">
 <section lang="en" dir="ltr">
 <h1>Privacy policy</h1>
-<p class="dim">Last updated: 6 December 2026</p>
+<p class="dim">Last updated: 13 December 2026</p>
 
 <p>Biruni GIS is a free, open-source desktop GIS for Windows, published by Hatem Tarek. This page explains what happens to your data when you use Biruni GIS, its phone pages, and its optional Google Drive link.</p>
 
@@ -270,6 +270,7 @@ html[lang="ar"] .pv section[lang="en"], html[lang="en"] .pv section[lang="ar"] {
 
 <h2>The desktop program</h2>
 <p>Biruni GIS works offline. Your projects and data are processed on your computer and are not sent to us. When the program checks for updates, it downloads a small signed file from this site, which is hosted on Cloudflare Pages; Cloudflare, as the host, can see your IP address, as with any web request. From version 0.3 that first check of each day also carries the version number, so that copies in use can be counted; see <a href="#counting">Counting without tracking</a>.</p>
+<p><strong>Checking for updates is your choice.</strong> The installer shows this choice on its own page, &ldquo;Privacy&rdquo;, with a link to this policy and a box &ldquo;Check for updates automatically&rdquo; that is ticked by default. If you clear the box, Biruni GIS does not check for updates by itself and sends nothing to us until you choose Check for Updates yourself; that check then carries no version numbers and no mark for counting. Silent installs can clear it with the option <code>/NOUPDATECHECK</code>. You can change the choice at any time in the program: tick or clear &ldquo;Check for updates automatically&rdquo; in the Help menu, or in the small menu next to Check for Updates (View tab, Help group).</p>
 
 <h2>Phone pages (field photos, live dashboard)</h2>
 <p>When you scan a Biruni QR code, your phone opens a web page on this site. To reach your computer without a server of ours, the page and the program exchange short messages through public relays (Nostr relays and ntfy.sh) and use public STUN services (Google, Cloudflare) to open a direct connection. Every message is encrypted end to end with a key that only your phone and your computer hold; the relays see only unreadable data, its size and timing, and the IP addresses that connect to them. Photos and data then travel directly between your phone and your computer, or through a teammate's device, still encrypted.</p>
@@ -293,7 +294,7 @@ html[lang="ar"] .pv section[lang="en"], html[lang="en"] .pv section[lang="ar"] {
 <h2 id="counting">Counting without tracking</h2>
 <p>We count two things and publish the totals on the <a href="stats/">statistics page</a>.</p>
 <p><strong>Website.</strong> When the home page opens, it tells our counter "one visit". The counter adds one to that day's total for the country and city that Cloudflare estimates from the IP address. A city appears on the map only when at least 5 visitors came from it in the period. No cookies are set and the counter stores nothing in your browser. Browsers that send Do Not Track or Global Privacy Control are not counted.</p>
-<p><strong>Program (from version 0.3).</strong> The first update check of each day carries Biruni's version number, the engine version, and a mark that it is the first check of the day or month. We add one to the count for that version and country. There is no install number, and nothing about your computer, projects or data. Turn off "Check for updates" in Settings and nothing is sent.</p>
+<p><strong>Program (from version 0.3).</strong> The first update check of each day carries Biruni's version number, the engine version, and a mark that it is the first check of the day or month. We add one to the count for that version and country. There is no install number, and nothing about your computer, projects or data. Clear &ldquo;Check for updates automatically&rdquo; (in the installer, or later in the program) and nothing is sent.</p>
 <p><strong>IP addresses are not stored.</strong> To count a visitor once a day, the counter keeps a scrambled code made from the IP address and a random key that changes every day. The codes and the key are deleted within 48 hours and cannot be turned back into an address. Only the totals remain.</p>
 
 <h2>Changes and contact</h2>
@@ -302,7 +303,7 @@ html[lang="ar"] .pv section[lang="en"], html[lang="en"] .pv section[lang="ar"] {
 
 <section lang="ar" dir="rtl">
 <h1>سياسة الخصوصية</h1>
-<p class="dim">آخر تحديث: 6 ديسمبر 2026</p>
+<p class="dim">آخر تحديث: 13 ديسمبر 2026</p>
 
 <p>Biruni GIS برنامج نظم معلومات جغرافية مجاني ومفتوح المصدر لويندوز، ينشره حاتم طارق. توضّح هذه الصفحة ما يحدث لبياناتك عند استخدام البرنامج وصفحات الموبايل والربط الاختياري مع Google Drive.</p>
 
@@ -315,6 +316,7 @@ html[lang="ar"] .pv section[lang="en"], html[lang="en"] .pv section[lang="ar"] {
 
 <h2>برنامج سطح المكتب</h2>
 <p>يعمل البرنامج دون إنترنت، وتُعالَج مشاريعك وبياناتك على جهازك ولا تُرسل إلينا. عند البحث عن تحديثات يُنزّل البرنامج ملفاً صغيراً موقّعاً من هذا الموقع المستضاف على Cloudflare Pages، وترى Cloudflare عنوان الـ IP كما في أي طلب على الإنترنت. ومن الإصدار 0.3 يحمل أول تحقق في كل يوم رقم الإصدار أيضًا، لكي تُعدّ النسخ المستخدمة؛ انظر <a href="#counting-ar">العدّ دون تتبّع</a>.</p>
+<p><strong>البحث عن التحديثات اختيارك.</strong> يعرض المثبّت هذا الاختيار في صفحة مستقلة عنوانها «الخصوصية»، فيها رابط إلى هذه السياسة ومربع «البحث عن تحديثات تلقائياً» وهو مفعَّل افتراضياً. فإذا ألغيت تفعيله فلن يبحث البرنامج عن التحديثات من تلقاء نفسه ولن يرسل إلينا شيئاً حتى تختار «البحث عن تحديثات» بنفسك، وحينئذٍ لا يحمل الطلب أرقام إصدارات ولا علامة العدّ. ويمكن في التثبيت الصامت إلغاؤه بالخيار <code>/NOUPDATECHECK</code>. ويمكنك تغيير الاختيار في أي وقت من البرنامج: فعِّل «البحث عن تحديثات تلقائياً» أو ألغِ تفعيله من قائمة «مساعدة» (أيقونة المساعدة في أعلى الشريط)، أو من القائمة الصغيرة بجوار «البحث عن تحديثات» (علامة تبويب «عرض»، مجموعة «مساعدة»).</p>
 
 <h2>صفحات الموبايل (صور الموقع، اللوحة الحيّة)</h2>
 <p>عند مسح رمز QR من بيروني يفتح الموبايل صفحة على هذا الموقع. وللوصول إلى جهازك دون سيرفر خاص بنا، تتبادل الصفحة والبرنامج رسائل قصيرة عبر مرحّلات عامة (Nostr وntfy.sh)، وتستعمل خدمات STUN العامة (Google وCloudflare) لفتح اتصال مباشر. كل رسالة مشفّرة من الطرف للطرف بمفتاح لا يملكه إلا موبايلك وجهازك، فلا يرى المرحّل إلا بيانات غير مقروءة وحجمها وتوقيتها وعناوين الـ IP المتصلة به. ثم تنتقل الصور والبيانات مباشرة بين موبايلك وجهازك، أو عبر جهاز زميل، وهي مشفّرة أيضاً.</p>
@@ -338,7 +340,7 @@ html[lang="ar"] .pv section[lang="en"], html[lang="en"] .pv section[lang="ar"] {
 <h2 id="counting-ar">العدّ دون تتبّع</h2>
 <p>نعدّ أمرين وننشر المجاميع في <a href="stats/">صفحة الإحصاءات</a>.</p>
 <p><strong>الموقع.</strong> عند فتح الصفحة الرئيسية تُبلغ الصفحةُ عدّادَنا بزيارة واحدة، فيضيف العدّاد واحدًا إلى مجموع ذلك اليوم للدولة والمدينة اللتين تقدّرهما Cloudflare من عنوان الـ IP. لا تظهر مدينة على الخريطة إلا إذا جاء منها خمسة زوار على الأقل في الفترة. لا نستخدم ملفات تعريف الارتباط ولا يخزّن العدّاد شيئًا في متصفحك، ولا نعدّ المتصفحات التي ترسل إشارة «عدم التتبع» أو «التحكم العام في الخصوصية».</p>
-<p><strong>البرنامج (من الإصدار 0.3).</strong> يحمل أول تحقق من التحديثات في كل يوم رقم إصدار بيروني ورقم إصدار المحرّك وعلامة تفيد أنه أول تحقق في اليوم أو الشهر، فنضيف واحدًا إلى عدد ذلك الإصدار وتلك الدولة. لا يوجد رقم تعريف للنسخة، ولا يُرسل شيء عن جهازك أو مشاريعك أو بياناتك. وإذا أوقفت «التحقق من التحديثات» في الإعدادات فلن يُرسل شيء.</p>
+<p><strong>البرنامج (من الإصدار 0.3).</strong> يحمل أول تحقق من التحديثات في كل يوم رقم إصدار بيروني ورقم إصدار المحرّك وعلامة تفيد أنه أول تحقق في اليوم أو الشهر، فنضيف واحدًا إلى عدد ذلك الإصدار وتلك الدولة. لا يوجد رقم تعريف للنسخة، ولا يُرسل شيء عن جهازك أو مشاريعك أو بياناتك. وإذا ألغيت تفعيل «البحث عن تحديثات تلقائياً» (في المثبّت أو لاحقاً في البرنامج) فلن يُرسل شيء.</p>
 <p><strong>لا نخزّن عناوين الـ IP.</strong> لكي نعدّ الزائر مرة واحدة في اليوم يحتفظ العدّاد برمز مشوَّش مصنوع من عنوان الـ IP ومفتاح عشوائي يتغير كل يوم. تُحذف الرموز والمفتاح خلال 48 ساعة، ولا يمكن استرجاع العنوان منها، ولا يبقى إلا المجاميع.</p>
 
 <h2>التعديلات والتواصل</h2>

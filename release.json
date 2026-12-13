@@ -40,12 +40,12 @@
   "p/sw.js": "f1ed9e33fa6a6d27b10c12db6c860c0decdde03509cf8479e950c8e321f2f52d",
   "paper/index.html": "0da5e47029e6ef9ef6ba940d9afde780b97da01c06fb7158a023f5d833f3843b",
   "portal/index.html": "86aec4c888101b478cddc07018d5cf8555d17b629341cd71d415036b841ae020",
-  "privacy.html": "282c90a37c1570c4304d69dfcc4058555d62921fe0b1a9e830f313ed8e577ca9",
+  "privacy.html": "38a8f19128c7e4cc27c144271048cef37e80767e6eed25afbead826c83f33620",
   "r/index.html": "41fbddc8bee3117c9c546de178f1971214caf1d5927cd670d41acc01ea1ddbed",
   "s/index.html": "a41e438d2f332914871c44a816e27b008d9aa6177202f0c4864f7c9866a618d1",
   "stats/index.html": "8abc0181b528e2e06fb1f5cdbc4dba191058e5b0f77ce4386bde4f87cfd02000",
   "v/index.html": "01402f2d5602633693ce775c829950b3962d70b092cd5a9885bc51cdff6eaa81"
  },
  "format": "biruni-release",
- "version": "2026-12-13T14:50:13Z"
+ "version": "2026-12-13T15:06:25Z"
 }
