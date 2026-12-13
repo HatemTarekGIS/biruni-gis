@@ -8978,5 +8978,7 @@
  "Support Biruni (donate)…": "ادعم بيروني (تبرّع)…",
  "The backup is ready but was not saved yet. Tap a file below to save it.": "النسخة الاحتياطية جاهزة لكنها لم تُحفظ بعد. اضغط على أحد الملفات أدناه لحفظه.",
  "{n} items were changed or damaged after sealing and were not imported": "{n} عنصرًا تغيّر أو تلف بعد الختم ولم يُستورد",
- "{n} items were refused": "رُفض {n} عنصرًا"
+ "{n} items were refused": "رُفض {n} عنصرًا",
+ "Possibly missing photos: {name}": "صور قد تكون مفقودة: {name}",
+ "This is expected if the phone also sends to another office link, or if photos were deleted or refused here.": "هذا متوقَّع إذا كان الهاتف يرسل أيضًا إلى رابط مكتب آخر، أو إذا حُذفت صور أو رُفضت هنا."
 }

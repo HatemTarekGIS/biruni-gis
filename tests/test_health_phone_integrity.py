@@ -227,7 +227,7 @@ try:
     check(
         r_gap is not None
         and r_gap["level"] == "warn"
-        and r_gap["text"] == "2 photos from Kareem have not arrived (numbers 3-4)"
+        and r_gap["text"].startswith("2 photos from Kareem have not arrived (numbers 3-4)")
         and r_gap_rst is None,
         f"seq gap detected with exact message ({r_gap})",
     )
@@ -250,7 +250,7 @@ try:
     rows_seq2 = run(seq_ctx)
     r_gap2 = row_by_id(rows_seq2, "phone_seq_gap:dev_gap")
     check(
-        r_gap2 is not None and r_gap2["text"] == "1 photos from Kareem have not arrived (numbers 4-4)",
+        r_gap2 is not None and r_gap2["text"].startswith("1 photos from Kareem have not arrived (numbers 4-4)"),
         f"incremental cache updates gap after seq 3 arrives ({r_gap2})",
     )
     append_log(seq_dir, [

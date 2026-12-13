@@ -8978,5 +8978,7 @@
  "Support Biruni (donate)…": "حمایت از Biruni (کمک مالی)…",
  "The backup is ready but was not saved yet. Tap a file below to save it.": "پشتیبان آماده است اما هنوز ذخیره نشده است. برای ذخیره، روی یکی از فایل‌های زیر بزنید.",
  "{n} items were changed or damaged after sealing and were not imported": "{n} مورد پس از مهر شدن تغییر کرده یا آسیب دیده و وارد نشد",
- "{n} items were refused": "{n} مورد رد شد"
+ "{n} items were refused": "{n} مورد رد شد",
+ "Possibly missing photos: {name}": "عکس‌هایی که شاید نرسیده‌اند: {name}",
+ "This is expected if the phone also sends to another office link, or if photos were deleted or refused here.": "اگر گوشی به پیوند دفتر دیگری هم می‌فرستد، یا عکس‌هایی اینجا حذف یا رد شده‌اند، این طبیعی است."
 }

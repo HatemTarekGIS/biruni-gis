@@ -8978,5 +8978,7 @@
  "Support Biruni (donate)…": "Soutenir Biruni (faire un don)…",
  "The backup is ready but was not saved yet. Tap a file below to save it.": "La sauvegarde est prête mais n'a pas encore été enregistrée. Touchez un fichier ci-dessous pour l'enregistrer.",
  "{n} items were changed or damaged after sealing and were not imported": "{n} éléments ont été modifiés ou endommagés après le scellement et n'ont pas été importés",
- "{n} items were refused": "{n} éléments ont été refusés"
+ "{n} items were refused": "{n} éléments ont été refusés",
+ "Possibly missing photos: {name}": "Photos peut-être manquantes : {name}",
+ "This is expected if the phone also sends to another office link, or if photos were deleted or refused here.": "C'est normal si le téléphone envoie aussi vers un autre lien de bureau, ou si des photos ont été supprimées ou refusées ici."
 }

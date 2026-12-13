@@ -697,11 +697,13 @@ def _check_phone_sequences(ctx):
             out.append({
                 "id": f"phone_seq_gap:{dev}",
                 "group": grp,
-                "title": tr("Missing photos: {name}").format(name=device),
+                "title": tr("Possibly missing photos: {name}").format(name=device),
                 "level": "warn",
+                # the phone numbers every photo it takes, for every office link, so a gap is a hint, not proof
                 "text": tr("{n} photos from {device} have not arrived (numbers {a}-{b})").format(
                     n=st["gap_count"], device=device, a=st["gap_min"], b=st["gap_max"]
-                ),
+                ) + " " + tr("This is expected if the phone also sends to another office link, or if photos were "
+                             "deleted or refused here."),
                 "fix": "field_photos",
             })
         if st["reset"] is not None:

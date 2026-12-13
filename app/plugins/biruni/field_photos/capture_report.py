@@ -1123,9 +1123,17 @@ def _build_stats_pages(model):
 
     pq_rows = st.get("position_quality_rows") or []
     if pq_rows:
-        pq_chunk_size = 18
-        for i in range(0, len(pq_rows), pq_chunk_size):
-            blocks.append(("position_quality", pq_rows[i:i + pq_chunk_size]))
+        # chunk by the drawn height (long item paths wrap to up to 3 lines), not by a fixed row count
+        chunk, chunk_lines = [], 0
+        for r in pq_rows:
+            n = _pq_row_lines(r)
+            if chunk and chunk_lines + n > 18:
+                blocks.append(("position_quality", chunk))
+                chunk, chunk_lines = [], 0
+            chunk.append(r)
+            chunk_lines += n
+        if chunk:
+            blocks.append(("position_quality", chunk))
 
     ms_rows = st["missing_and_skipped"]
     if ms_rows:
@@ -1140,7 +1148,10 @@ def _build_stats_pages(model):
     cur_h = 0.0
     max_h = A4_H - 2 * MARGIN - 36.0
     for kind, rows in blocks:
-        est_h = 14.0 + max(1, len(rows)) * 6.8
+        if kind == "position_quality":
+            est_h = 14.0 + 6.8 + sum(_pq_row_lines(r) for r in rows) * 6.8
+        else:
+            est_h = 14.0 + max(1, len(rows)) * 6.8
         if cur_page and (cur_h + est_h > max_h):
             pages.append(cur_page)
             cur_page = [(kind, rows)]
@@ -1151,6 +1162,18 @@ def _build_stats_pages(model):
     if cur_page or not pages:
         pages.append(cur_page)
     return pages
+
+
+_PQ_WIDTHS = [0.28, 0.13, 0.10, 0.13, 0.15, 0.11, 0.10]
+_PQ_SIZE = 7.4
+
+
+def _pq_row_lines(r):
+    """How many text lines (1 to 3) a position-quality row takes, with the same wrap rule as _draw_table."""
+    w = A4_W - 2 * MARGIN
+    cells = ((r.get("item"), _PQ_WIDTHS[0]), (r.get("mode"), _PQ_WIDTHS[1]), (r.get("completed_label"), _PQ_WIDTHS[6]))
+    lines = max(math.ceil(len(str(v or "")) * _PQ_SIZE * 0.19 / max(f * w - 2, 1)) for v, f in cells)
+    return min(3, max(1, lines))
 
 
 def _draw_stats_page(painter, pen, model, blocks, page_no, total_pages, rtl=True):
@@ -1214,8 +1237,8 @@ def _draw_stats_page(painter, pen, model, blocks, page_no, total_pages, rtl=True
                     tr("Completed"),
                 ],
                 t_rows,
-                [0.28, 0.13, 0.10, 0.13, 0.15, 0.11, 0.10],
-                rtl=rtl, row_h=6.8, size=7.4,
+                _PQ_WIDTHS,
+                rtl=rtl, row_h=6.8, size=_PQ_SIZE,
                 rtl_cols=[rtl, rtl, False, False, False, False, rtl],
                 accent=accent,
             ) + 4

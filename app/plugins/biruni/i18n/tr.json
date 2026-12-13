@@ -8978,5 +8978,7 @@
  "Support Biruni (donate)…": "Biruni'yi destekle (bağış)…",
  "The backup is ready but was not saved yet. Tap a file below to save it.": "Yedek hazır ancak henüz kaydedilmedi. Kaydetmek için aşağıdaki bir dosyaya dokunun.",
  "{n} items were changed or damaged after sealing and were not imported": "{n} öğe mühürlendikten sonra değiştirildi veya bozuldu ve içe aktarılmadı",
- "{n} items were refused": "{n} öğe reddedildi"
+ "{n} items were refused": "{n} öğe reddedildi",
+ "Possibly missing photos: {name}": "Eksik olabilecek fotoğraflar: {name}",
+ "This is expected if the phone also sends to another office link, or if photos were deleted or refused here.": "Telefon başka bir ofis bağlantısına da gönderiyorsa veya burada fotoğraflar silindiyse ya da reddedildiyse bu beklenen bir durumdur."
 }

@@ -61,6 +61,11 @@ def test_schema_dialog_roundtrip():
         check(dlg.tpl_combo.currentText() == tpl["title"],
               f"built-in template picker hides internal ID for {tpl['id']}")
 
+    # a schema-wide GPS rule has no control in the editor; saving must keep it, not drop it
+    gps_tpl = dict(ct.shop_template(), gps={"avg": "req"})
+    err, built = cd.SchemaDialog(gps_tpl)._check()
+    check(err is None and built.get("gps") == {"avg": "req"}, f"the editor keeps a schema-wide gps rule ({built and built.get('gps')})")
+
     plain = cd.SchemaDialog(ct.shop_template())
     check(not plain.rep_min.isEnabled() and not plain.rep_max.isEnabled()
           and plain.rep_min.isHidden() and plain.rep_max.isHidden(),

@@ -537,7 +537,7 @@ class SchemaDialog(QDialog):
 
     def build_raw_schema(self):
         nodes = [self._collect_item(self.tree.topLevelItem(i)) for i in range(self.tree.topLevelItemCount())]
-        return {
+        raw = {
             "biruni_capture": 1,
             "id": self.id_edit.text().strip(),
             "rev": int(self.schema.get("rev", 1)),
@@ -545,6 +545,10 @@ class SchemaDialog(QDialog):
             "job": list(self._job_questions),
             "nodes": nodes,
         }
+        # settings this editor has no control for are kept as they came (a schema-wide GPS rule, for one)
+        if isinstance(self.schema.get("gps"), dict):
+            raw["gps"] = dict(self.schema["gps"])
+        return raw
 
     def _check(self):
         try:
