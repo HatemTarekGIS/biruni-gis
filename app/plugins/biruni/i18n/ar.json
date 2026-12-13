@@ -3637,7 +3637,7 @@
  "Roads and paths": "الطرق والممرات",
  "Roads and streets": "الطرق والشوارع",
  "Role": "الدور",
- "Room codes (PDF)…": "أكواد الغرف (PDF)…",
+ "Room codes (PDF)…": "رموز الغرف (PDF)…",
  "Room number or name": "رقم الغرفة أو اسمها",
  "Rooms and spaces": "الغرف والفراغات",
  "Rotate": "تدوير",
@@ -9017,5 +9017,11 @@
  "{n} field members selected": "تم اختيار {n} من الأعضاء الميدانيين",
  "Linking Google Drive was interrupted. Tap to try again.": "انقطع ربط Google Drive. انقر للمحاولة مجددًا.",
  "No browser was found to sign in to Google. Install Chrome, then try again.": "لم يُعثر على متصفح لتسجيل الدخول إلى Google. ثبّت Chrome ثم حاول مجددًا.",
- "Update the Biruni app to link Google Drive.": "حدّث تطبيق بيروني لربط Google Drive."
+ "Update the Biruni app to link Google Drive.": "حدّث تطبيق بيروني لربط Google Drive.",
+ "Phone connection:": "اتصال الهواتف:",
+ "Phones can send through Google Drive only with the Biruni bridge. Photos already in the office's folder are still received.": "لا ترسل الهواتف عبر Google Drive إلا مع جسر البيروني. أما الصور الموجودة في مجلد المكتب فتُستلم في كل الأحوال.",
+ "Send Indoor Map to Phones": "إرسال الخريطة الداخلية إلى الهواتف",
+ "Room Codes for Doors (PDF)…": "رموز الغرف للأبواب (PDF)…",
+ "Field Photos is not started. Press Start there, then send the indoor map again.": "لم تبدأ «صور ميدانية» بعد. اضغط «ابدأ» في لوحتها ثم أرسل الخريطة الداخلية من جديد.",
+ "This project has an indoor map. Its rooms are not on the phones yet.": "في هذا المشروع خريطة داخلية، وغرفها لم تُرسل إلى الهواتف بعد."
 }

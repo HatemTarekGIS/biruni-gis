@@ -171,6 +171,20 @@ d.drive_box.setChecked(True)
 check(confirm_calls[0] == 1 and d.drive_enabled(),
       "3b. untick then tick: notice not asked again")
 
+# 3c. The compatibility note: Drive on in a mode other than the bridge says phones cannot use it; bridge or off: hidden
+check(d.mode.currentData() == "local" and not d.drive_info.isHidden() and not d.drive_mode_note.isHidden()
+      and d.drive_setup_btn.text() and d.tabs.currentIndex() == 2,
+      "3c. Drive on in the nearby mode: the header shows its status and the note; Options opened Setup")
+d.mode.setCurrentIndex(d.mode.findData("bridge"))
+check(d.drive_mode_note.isHidden() and not d.drive_info.isHidden() and not d.drive_frame.isHidden(),
+      "3d. Drive on with the bridge: no note, the Drive card stays")
+d.mode.setCurrentIndex(d.mode.findData("local"))
+check(not d.drive_mode_note.isHidden(), "3e. back to the nearby mode: the note is back")
+d.drive_box.setChecked(False)
+check(d.drive_mode_note.isHidden() and d.drive_info.isHidden() and d.drive_frame.isHidden(),
+      "3f. Drive off: the note, the status and the card are hidden")
+d.drive_box.setChecked(True)
+
 # 4. Project cleared then on_project_changed: box off
 QgsProject.instance().clear()
 fd.on_project_changed(plugin)

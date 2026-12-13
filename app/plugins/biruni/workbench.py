@@ -65,7 +65,8 @@ WORKBENCHES = {
             "home/Learn/from_pro", "home/Inquiry/statistics",
             # data: the drawings, files and coordinates of the survey, not web services
             "add_postgis", "add_wms", "add_wfs", "add_xyz", "open_arcgis", "open_data", "osm_download",
-            "overture", "dem_download", "quick_align", "indoor_map", "indoor_route", "las_profile",
+            "overture", "dem_download", "quick_align", "indoor_map", "indoor_route", "indoor_send", "indoor_codes",
+            "las_profile",
             # edit
             "team_room",
             # analysis: the office's parcel and delivery tools only
@@ -100,7 +101,8 @@ WORKBENCHES = {
             "saved_selections", "home/Learn/from_pro", "home/Inquiry/statistics", "home/Inquiry/coords",
             # data
             "add_postgis", "add_wms", "add_wfs", "add_xyz", "open_arcgis", "open_data", "overture",
-            "dem_download", "indoor_map", "indoor_route", "import_track", "gnss_quality", "store_temporary",
+            "dem_download", "indoor_map", "indoor_route", "indoor_send", "indoor_codes", "import_track", "gnss_quality",
+            "store_temporary",
             # edit: the office draws and divides parcels; the field side stays with the surveyor
             "tracing", "add_ring", "add_part",
             "attribute_rules", "field_order", "highlight_table", "natural_sort",
@@ -142,7 +144,7 @@ WORKBENCHES = {
             # data: open data and tables, not CAD or company servers
             "add_postgis", "add_wfs", "open_arcgis", "cadastre_lookup",
             "cad_to_gis", "dwg_import", "cad_georef", "quick_align", "lines_to_plots", "scan_parcels",
-            "indoor_map", "indoor_route", "open_national", "cad_more",
+            "indoor_map", "indoor_route", "indoor_send", "indoor_codes", "open_national", "cad_more",
             "gnss_quality", "whatsapp_points", "store_temporary",
             # edit: simple drawing
             "team_room", "rotate", "cut", "copy", "paste", "offset", "trim_extend", "simplify", "add_ring",
@@ -177,7 +179,7 @@ WORKBENCHES = {
             "cadastre_lookup", "cad_georef", "georef_pdf", "quick_align", "lines_to_plots", "scan_parcels",
             "dwg_open", "dwg_save", "geoai_model", "basemap_pack", "site_preview", "dashboard_seal_check", "scrub_file",
             "team_pigeon", "light_send", "light_receive",      # field and air-gapped exchange: the surveyor's side
-            "indoor_map", "indoor_route", "open_national", "cad_more",
+            "indoor_map", "indoor_route", "indoor_send", "indoor_codes", "open_national", "cad_more",
             "export_mapx", "export_lyrx", "import_pagx", "arcgis_sync", "arcgis_signin",
             # edit
             "team_room", "highlight_table", "natural_sort",

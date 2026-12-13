@@ -148,8 +148,8 @@ try:
 finally:
     JobStore.payload = original_payload
 check(d.server._capture is None, "oversized open jobs clear the previously published capture payload")
-check("60" in d.state.text() and "open jobs" in d.state.text().lower(),
-      "oversized open jobs show the translated guide-limit warning on the dock")
+check("open jobs" not in d.state.text().lower(),
+      "oversized open jobs leave the state line to the session (the warning goes above the map)")
 check(any("60" in n and "open jobs" in n.lower() for n in Bar.notices),
       "oversized open jobs show the guide-limit warning in the message bar")
 
@@ -232,6 +232,9 @@ d.own_token.setText("cloudflared.exe service install " + tok)
 d.own_host.setText("")
 d.start()
 check(d.server is None and "address" in d.state.text().lower(), "no address: a clear message, nothing started")
+d.mode.setCurrentIndex(d.mode.findData("local"))
+check(d.state.text() == "Not started", "the failed-start message is cleared when the mode changes")
+d.mode.setCurrentIndex(d.mode.findData("own"))
 stored = QgsSettings().value(fd.KEY + "own-token", "")
 check(tok not in str(stored), "the token is never stored in clear")
 d.mode.setCurrentIndex(d.mode.findData("local"))
@@ -262,6 +265,77 @@ d.mode.setCurrentIndex(d.mode.findData("local"))
 
 check(d.photo_to_place() is not None and os.path.isfile(d.photo_to_place()),
       "the last photo can be placed on the map (Place Image on Map)")
+
+# ---- the regrouped panel: where the controls live, what the state line says ----------------------------------------
+from qgis.PyQt.QtWidgets import QFileDialog, QLabel  # noqa: E402
+
+check(d.mode_label.text() == "Phone connection:" and d.mode_label.buddy() is d.mode
+      and d.header.isAncestorOf(d.mode_label) and d.header.isAncestorOf(d.mode), "the header holds the labelled mode list")
+check(d.header.isAncestorOf(d.drive_box) and d.header.isAncestorOf(d.drive_state)
+      and d.header.isAncestorOf(d.drive_setup_btn), "the Google Drive tick, its status and Options are in the header")
+check(d.pages["setup"].isAncestorOf(d.drive_frame) and d.pages["setup"].isAncestorOf(d.drive_list),
+      "the Google Drive folders are a card in Setup")
+check(d.pages["safety"].isAncestorOf(d.key_restore_btn) and d.pages["safety"].isAncestorOf(d.keys_backup_btn),
+      "Back up keys and Restore key are together in Safety")
+check(d.pages["setup"].isAncestorOf(d.eod_spin) and d.pages["setup"].isAncestorOf(d.brand_btn),
+      "the end-of-day hour and Company identity are in Setup")
+check(not hasattr(d, "indoor_btn") and not hasattr(d, "labels_btn"), "the indoor buttons left the dock for the ribbon")
+check(d.mode.currentData() == "local" and d.conn_card.isHidden(), "the Connection card shows only in the bridge mode")
+d.mode.setCurrentIndex(d.mode.findData("bridge"))
+check(not d.conn_card.isHidden(), "the Connection card shows in the bridge mode")
+d.mode.setCurrentIndex(d.mode.findData("local"))
+before_state = d.state.text()
+Bar.notices.clear()
+d._say("x answer", "warn")
+check(Bar.notices == ["x answer"] and d.state.text() == before_state,
+      "a button's answer goes above the map and leaves the state line alone")
+d._filter_selected_surveyor()
+check(Bar.notices and "Select a field member" in Bar.notices[-1] and d.state.text() == before_state,
+      "a button with nothing selected answers above the map")
+
+# the ribbon's two indoor commands: the rooms layer is needed; Send needs a started panel; Room codes does not
+from qgis.core import QgsFeature, QgsField, QgsGeometry, QgsVectorLayer  # noqa: E402
+from qgis.PyQt.QtCore import QMetaType  # noqa: E402
+
+_open = fd.QDesktopServices.openUrl
+fd.QDesktopServices.openUrl = lambda *a, **k: True
+Bar.notices.clear()
+check(fd.send_indoor(plugin) is None and any("Open an indoor map first" in n for n in Bar.notices),
+      "Send Indoor Map: no rooms layer, a message above the map")
+Bar.notices.clear()
+check(fd.room_codes(plugin) is None and any("Open an indoor map first" in n for n in Bar.notices),
+      "Room Codes: no rooms layer, a message above the map")
+units = QgsVectorLayer("Polygon?crs=EPSG:4326&field=unit_id:string&field=level_id:integer&field=name:string"
+                       "&field=level:string", "indoor_units", "memory")
+f = QgsFeature(units.fields())
+f.setGeometry(QgsGeometry.fromWkt("POLYGON((31 30,31.001 30,31.001 30.001,31 30.001,31 30))"))
+f.setAttributes(["r1", 1, "Room 1", "L1"])
+units.dataProvider().addFeatures([f])
+units.updateExtents()
+_ul = fd.units_layer
+fd.units_layer = lambda project=None: units
+d.stop()
+check(d.server is None, "stopped before the indoor test")
+Bar.notices.clear()
+check(fd.send_indoor(plugin) is None and any("not started" in n for n in Bar.notices),
+      "Send Indoor Map: the panel is not started, a message with a button to open it")
+d.start()
+check(any("indoor map" in n and "not on the phones" in n for n in Bar.notices),
+      "Start offers to send the indoor map when the project has one")
+Bar.notices.clear()
+sent = fd.send_indoor(plugin)
+check(sent == 1 and any("1 rooms on" in n for n in Bar.notices) and d.server._indoor,
+      "Send Indoor Map: a started panel sends the rooms")
+pdf = os.path.join(work, "codes.pdf")
+_gs = QFileDialog.getSaveFileName
+QFileDialog.getSaveFileName = lambda *a, **k: (pdf, "")
+Bar.notices.clear()
+d.stop()
+check(fd.room_codes(plugin) == pdf and os.path.isfile(pdf) and any("room codes written" in n for n in Bar.notices),
+      "Room Codes: works with the panel stopped and writes the PDF")
+QFileDialog.getSaveFileName = _gs
+fd.units_layer = _ul
+fd.QDesktopServices.openUrl = _open
 
 # ---- the form designer (hidden: the rules are checked without clicking) -------------------------------------------
 from biruni.field_photos.form_dialog import FormDialog, example_form  # noqa: E402

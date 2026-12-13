@@ -611,6 +611,7 @@ class BiruniPlugin(QObject):
         g.smalls("dwg_open", "dwg_save")
         g.smalls("quick_align", "lines_to_plots", "scan_parcels")
         g.smalls("indoor_map", "indoor_route")
+        g.smalls("indoor_send", "indoor_codes")
         g.large("open_national")
         g.large("cad_more")
         g = r.group(data, "Point Clouds")

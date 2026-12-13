@@ -9017,5 +9017,11 @@
  "{n} field members selected": "{n} membros de campo selecionados",
  "Linking Google Drive was interrupted. Tap to try again.": "A vinculação do Google Drive foi interrompida. Toque para tentar de novo.",
  "No browser was found to sign in to Google. Install Chrome, then try again.": "Nenhum navegador foi encontrado para entrar no Google. Instale o Chrome e tente de novo.",
- "Update the Biruni app to link Google Drive.": "Atualize o app Biruni para vincular o Google Drive."
+ "Update the Biruni app to link Google Drive.": "Atualize o app Biruni para vincular o Google Drive.",
+ "Phone connection:": "Conexão dos telefones:",
+ "Phones can send through Google Drive only with the Biruni bridge. Photos already in the office's folder are still received.": "Os telefones só enviam pelo Google Drive com a ponte Biruni. As fotos que já estão na pasta do escritório continuam sendo recebidas.",
+ "Send Indoor Map to Phones": "Enviar mapa interno aos telefones",
+ "Room Codes for Doors (PDF)…": "Códigos das salas para as portas (PDF)…",
+ "Field Photos is not started. Press Start there, then send the indoor map again.": "O Fotos de campo não está iniciado. Toque em Iniciar e envie o mapa interno de novo.",
+ "This project has an indoor map. Its rooms are not on the phones yet.": "Este projeto tem um mapa interno. As salas ainda não estão nos telefones."
 }

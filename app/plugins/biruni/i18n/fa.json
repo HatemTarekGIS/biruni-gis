@@ -9017,5 +9017,11 @@
  "{n} field members selected": "{n} عضو میدانی انتخاب شده",
  "Linking Google Drive was interrupted. Tap to try again.": "اتصال Google Drive قطع شد. برای تلاش دوباره ضربه بزنید.",
  "No browser was found to sign in to Google. Install Chrome, then try again.": "مرورگری برای ورود به Google پیدا نشد. Chrome را نصب کنید و دوباره تلاش کنید.",
- "Update the Biruni app to link Google Drive.": "برای اتصال Google Drive برنامهٔ Biruni را به‌روز کنید."
+ "Update the Biruni app to link Google Drive.": "برای اتصال Google Drive برنامهٔ Biruni را به‌روز کنید.",
+ "Phone connection:": "اتصال تلفن‌ها:",
+ "Phones can send through Google Drive only with the Biruni bridge. Photos already in the office's folder are still received.": "تلفن‌ها فقط با پل Biruni می‌توانند از راه Google Drive بفرستند. عکس‌هایی که از پیش در پوشهٔ دفتر هستند همچنان دریافت می‌شوند.",
+ "Send Indoor Map to Phones": "فرستادن نقشهٔ داخلی به تلفن‌ها",
+ "Room Codes for Doors (PDF)…": "کدهای اتاق‌ها برای درها (PDF)…",
+ "Field Photos is not started. Press Start there, then send the indoor map again.": "عکس‌های میدانی شروع نشده است. آنجا «شروع» را بزنید، سپس نقشهٔ داخلی را دوباره بفرستید.",
+ "This project has an indoor map. Its rooms are not on the phones yet.": "این پروژه نقشهٔ داخلی دارد. اتاق‌های آن هنوز روی تلفن‌ها نیست."
 }

@@ -9017,5 +9017,11 @@
  "{n} field members selected": "{n} saha üyesi seçildi",
  "Linking Google Drive was interrupted. Tap to try again.": "Google Drive bağlantısı yarıda kaldı. Yeniden denemek için dokunun.",
  "No browser was found to sign in to Google. Install Chrome, then try again.": "Google'da oturum açmak için tarayıcı bulunamadı. Chrome'u yükleyip yeniden deneyin.",
- "Update the Biruni app to link Google Drive.": "Google Drive'ı bağlamak için Biruni uygulamasını güncelleyin."
+ "Update the Biruni app to link Google Drive.": "Google Drive'ı bağlamak için Biruni uygulamasını güncelleyin.",
+ "Phone connection:": "Telefon bağlantısı:",
+ "Phones can send through Google Drive only with the Biruni bridge. Photos already in the office's folder are still received.": "Telefonlar Google Drive üzerinden yalnızca Biruni köprüsüyle gönderebilir. Ofis klasöründe zaten bulunan fotoğraflar yine de alınır.",
+ "Send Indoor Map to Phones": "İç Mekân Haritasını Telefonlara Gönder",
+ "Room Codes for Doors (PDF)…": "Kapılar için Oda Kodları (PDF)…",
+ "Field Photos is not started. Press Start there, then send the indoor map again.": "Saha Fotoğrafları başlatılmadı. Orada Başlat'a basın, sonra iç mekân haritasını yeniden gönderin.",
+ "This project has an indoor map. Its rooms are not on the phones yet.": "Bu projede bir iç mekân haritası var. Odaları henüz telefonlarda değil."
 }

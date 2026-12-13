@@ -18,8 +18,8 @@ from qgis.PyQt.QtCore import QEvent, QMetaType, QObject, Qt, QTimer, QUrl
 from qgis.PyQt.QtGui import QColor, QDesktopServices, QPixmap
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDockWidget,
                                  QFileDialog, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
-                                 QListWidget, QMenu, QMessageBox, QPushButton, QScrollArea, QSpinBox, QTabWidget,
-                                 QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+                                 QListWidget, QMenu, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSpinBox,
+                                 QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..i18n import is_rtl, lang, tr
 from .server import read_surveyor_keys
@@ -953,6 +953,7 @@ class FieldPhotosDock(QDockWidget):
         self._last_photo = None
         self._jobs_dlg = None
         self._progress_dlg = None
+        self._status_problem = False
         self._poll = QTimer(self)
         self._poll.setInterval(400)
         self._poll.timeout.connect(self._read_events)
@@ -1012,6 +1013,9 @@ class FieldPhotosDock(QDockWidget):
         self.mode.addItem(tr("Phone anywhere (over the internet)"), "internet")
         self.mode.addItem(tr("Phone anywhere - my own Cloudflare tunnel (fixed address)"), "own")
         self.mode.setCurrentIndex(max(0, self.mode.findData(s.value(KEY + "mode", "local"))))
+        self.mode_label = QLabel(tr("Phone connection:"))
+        self.mode_label.setBuddy(self.mode)
+        cv.addWidget(self.mode_label)
         cv.addWidget(self.mode)
         from .tunnel import unprotect
 
@@ -1021,15 +1025,44 @@ class FieldPhotosDock(QDockWidget):
         self.own_token = QLineEdit(unprotect(s.value(KEY + "own-token", "")))
         self.own_token.setEchoMode(QLineEdit.EchoMode.Password)
         self.own_token.setPlaceholderText(tr("Tunnel token - paste the whole command Cloudflare shows, that is fine"))
+        self.own_token.setToolTip(self.own_token.placeholderText())
         self.own_host = QLineEdit(s.value(KEY + "own-host", ""))
         self.own_host.setPlaceholderText(tr("Its address, e.g. photos.mydomain.com"))
+        self.own_host.setToolTip(self.own_host.placeholderText())
         how = QPushButton(tr("How do I get these?"))
         how.clicked.connect(self._own_help)
         ov.addWidget(self.own_token)
         ov.addWidget(self.own_host)
         ov.addWidget(how)
         cv.addWidget(self.own)
+        self.drive_box = QCheckBox(tr("Receive photos through Google Drive (this project)"))
+        self.drive_box.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.drive_box.setToolTip(self.drive_box.text())
+        self.drive_box.toggled.connect(self._on_drive_toggled)
+        cv.addWidget(self.drive_box)
+        self.drive_info = QFrame()
+        div = QVBoxLayout(self.drive_info)
+        div.setContentsMargins(18, 0, 0, 0)
+        div.setSpacing(4)
+        dirow = QHBoxLayout()
+        self.drive_state = QLabel()
+        self.drive_state.setObjectName("GpsHint")
+        self.drive_state.setWordWrap(True)
+        self.drive_setup_btn = QPushButton(tr("Options…"))
+        self.drive_setup_btn.setToolTip(tr("Google Drive folders on this computer"))
+        self.drive_setup_btn.clicked.connect(self._open_drive_setup)
+        dirow.addWidget(self.drive_state, 1)
+        dirow.addWidget(self.drive_setup_btn, 0, Qt.AlignmentFlag.AlignTop)
+        div.addLayout(dirow)
+        self.drive_mode_note = QLabel(tr("Phones can send through Google Drive only with the Biruni bridge. Photos "
+                                         "already in the office's folder are still received."))
+        self.drive_mode_note.setObjectName("GpsHint")
+        self.drive_mode_note.setWordWrap(True)
+        div.addWidget(self.drive_mode_note)
+        self.drive_info.hide()
+        cv.addWidget(self.drive_info)
         conn = card_in("setup", tr("Connection"))
+        self.conn_card = conn.parentWidget()
         cv = conn
         self.new_code = QPushButton(tr("New code"))
         self.new_code.setToolTip(tr("Makes a new code for the bridge. Phones that scanned the old one can no longer "
@@ -1043,7 +1076,6 @@ class FieldPhotosDock(QDockWidget):
         self.brand_btn = QPushButton(tr("Company identity…"))
         self.brand_btn.setToolTip(tr("Set your company name, welcome line, logo and accent colour for phones and reports."))
         self.brand_btn.clicked.connect(self._open_brand)
-        cv.addWidget(self.brand_btn)
         cv = card_in("photos")
         self.mb_state = QLabel()
         self.mb_state.setObjectName("GpsHint")
@@ -1067,10 +1099,65 @@ class FieldPhotosDock(QDockWidget):
         qmrow.addWidget(self.surveyor_qr_btn, 1)
         qmrow.addWidget(self.shared_qr_btn)
         cv.addLayout(qmrow)
+        dv = card_in("setup", tr("Google Drive"))
+        self.drive_frame = dv.parentWidget()
+        lbl = QLabel(tr("Google Drive folders on this computer"))
+        lbl.setWordWrap(True)
+        dv.addWidget(lbl)
+        self.drive_list = QListWidget()
+        self.drive_list.setMaximumHeight(54)
+        dv.addWidget(self.drive_list)
+        drow = QHBoxLayout()
+        self.drive_add_btn = QPushButton(tr("Add…"))
+        self.drive_add_btn.clicked.connect(self._add_drive_root)
+        self.drive_remove_btn = QPushButton(tr("Remove"))
+        self.drive_remove_btn.clicked.connect(self._remove_drive_root)
+        drow.addWidget(self.drive_add_btn)
+        drow.addWidget(self.drive_remove_btn)
+        drow.addStretch(1)
+        dv.addLayout(drow)
+        self._office_path = None
+        self.drive_share = QLabel()
+        self.drive_share.setObjectName("GpsHint")
+        self.drive_share.setWordWrap(True)
+        self.drive_share.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.drive_share.hide()
+        dv.addWidget(self.drive_share)
+        orow = QHBoxLayout()
+        self.drive_show_btn = QPushButton(tr("Show folder"))
+        self.drive_show_btn.clicked.connect(self._show_office_folder)
+        self.drive_copy_btn = QPushButton(tr("Copy name"))
+        self.drive_copy_btn.clicked.connect(self._copy_office_name)
+        self.drive_make_btn = QPushButton(tr("Make the office folder"))
+        self.drive_make_btn.clicked.connect(self._make_office_folder)
+        for b in (self.drive_show_btn, self.drive_copy_btn, self.drive_make_btn):
+            b.hide()
+            orow.addWidget(b)
+        orow.addStretch(1)
+        dv.addLayout(orow)
+        clean_lbl = QLabel(tr("Once a photo is on this computer, its copy in the field member's Google Drive:"))
+        clean_lbl.setWordWrap(True)
+        dv.addWidget(clean_lbl)
+        self.drive_clean_box = QComboBox()
+        for key, text in (("keep", tr("is kept")),
+                          ("manual", tr("goes to the bin when the field member taps “Free space”")),
+                          ("auto", tr("goes to the bin at once"))):
+            self.drive_clean_box.addItem(text, key)
+        self.drive_clean_box.currentIndexChanged.connect(self._on_drive_clean_changed)
+        dv.addWidget(self.drive_clean_box)
+        self.key_backup_btn = QPushButton(tr("Back up keys…"))
+        self.key_backup_btn.clicked.connect(self._backup_key)
+        dv.addWidget(self.key_backup_btn)
+        self.key_hint = QLabel()
+        self.key_hint.setObjectName("GpsHint")
+        self.key_hint.setWordWrap(True)
+        dv.addWidget(self.key_hint)
+        self.drive_frame.hide()
         phone = card_in("setup", tr("Phone options"))
         cv = phone
         self.kinds = QLineEdit(s.value(KEY + "kinds", ""))
         self.kinds.setPlaceholderText(tr("Kinds to choose on the phone, separated by commas (optional)"))
+        self.kinds.setToolTip(self.kinds.placeholderText())
         cv.addWidget(self.kinds)
         frow = QHBoxLayout()
         self.form_info = QLabel()
@@ -1089,7 +1176,8 @@ class FieldPhotosDock(QDockWidget):
         self.import_bundle_btn.clicked.connect(self._import_bundle_dialog)
         frow.addWidget(self.form_info, 1)
         cv.addLayout(frow)
-        cv.addLayout(_grid([self.form_btn, self.jobs_btn, self.tracking_btn, self.import_bundle_btn]))
+        cv.addLayout(_grid([self.form_btn, self.jobs_btn, self.tracking_btn, self.import_bundle_btn,
+                            self.brand_btn]))
         cv = card_in("setup", tr("Folders"))
         row = QHBoxLayout()
         self.folder = QLineEdit()
@@ -1137,16 +1225,6 @@ class FieldPhotosDock(QDockWidget):
 
         self.drive_archive_box = DriveArchiveBox(self, self._folder())
         cv.addWidget(self.drive_archive_box)
-        erow = QHBoxLayout()
-        erow.addWidget(QLabel(tr("End-of-day reminder hour:")))
-        self.eod_spin = QSpinBox()
-        self.eod_spin.setRange(0, 23)
-        self.eod_spin.setSuffix(":00")
-        self.eod_spin.setValue(int(s.value(KEY + "eod-hour", 18) or 18))
-        self.eod_spin.valueChanged.connect(self._on_eod_hour_changed)
-        erow.addWidget(self.eod_spin)
-        erow.addStretch(1)
-        cv.addLayout(erow)
         pv = phone
         prow = QVBoxLayout()
         prow.setSpacing(2)
@@ -1165,20 +1243,27 @@ class FieldPhotosDock(QDockWidget):
         self.nav_maps_box.setChecked(s.value(KEY + "nav-maps", True, type=bool))
         self.nav_maps_box.toggled.connect(self._on_phone_options_changed)
         pv.addWidget(self.nav_maps_box)
+        erow = QHBoxLayout()
+        erow.addWidget(QLabel(tr("End-of-day reminder hour:")))
+        self.eod_spin = QSpinBox()
+        self.eod_spin.setRange(0, 23)
+        self.eod_spin.setSuffix(":00")
+        self.eod_spin.setValue(int(s.value(KEY + "eod-hour", 18) or 18))
+        self.eod_spin.valueChanged.connect(self._on_eod_hour_changed)
+        erow.addWidget(self.eod_spin)
+        erow.addStretch(1)
+        pv.addLayout(erow)
         # no-loss P3: the keys that keep the field work openable if this computer is lost
         cv = card_in("safety", tr("Keys and recipients"))
-        kr1 = QHBoxLayout()
         self.keys_backup_btn = QPushButton(tr("Back up keys…"))
         self.keys_backup_btn.setToolTip(tr("One file, locked with a strong password, that brings this office back on "
                                            "a new computer with the same QR codes."))
         self.keys_backup_btn.clicked.connect(self._backup_key)
+        self.key_restore_btn = QPushButton(tr("Restore key…"))
+        self.key_restore_btn.clicked.connect(self._restore_key)
         self.backup_pc_btn = QPushButton(tr("Backup PC…"))
         self.backup_pc_btn.setToolTip(tr("Another computer that can open the photos too."))
         self.backup_pc_btn.clicked.connect(self._backup_pc_dialog)
-        kr1.addWidget(self.keys_backup_btn)
-        kr1.addWidget(self.backup_pc_btn)
-        cv.addLayout(kr1)
-        kr2 = QHBoxLayout()
         self.emergency_btn = QPushButton(tr("Emergency key…"))
         self.emergency_btn.setToolTip(tr("A key split among 5 people: any 3 of them can open the photos."))
         self.emergency_btn.clicked.connect(self._emergency_dialog)
@@ -1188,83 +1273,12 @@ class FieldPhotosDock(QDockWidget):
         self.health_btn = QPushButton(tr("System health…"))
         self.health_btn.setToolTip(tr("Check keys, second copy, field member queues, account owners and print the emergency sheet."))
         self.health_btn.clicked.connect(self._open_system_health)
-        kr2.addWidget(self.emergency_btn)
-        kr2.addWidget(self.recipients_btn)
-        cv.addLayout(kr2)
-        cv.addWidget(self.health_btn)
+        cv.addLayout(_grid([self.keys_backup_btn, self.key_restore_btn, self.backup_pc_btn, self.emergency_btn,
+                            self.recipients_btn, self.health_btn]))
         self.keys_hint = QLabel()
         self.keys_hint.setObjectName("GpsHint")
         self.keys_hint.setWordWrap(True)
         cv.addWidget(self.keys_hint)
-        cv = card_in("safety")
-        self.drive_box = QCheckBox(tr("Receive photos through Google Drive (this project)"))
-        self.drive_box.toggled.connect(self._on_drive_toggled)
-        cv.addWidget(self.drive_box)
-        self.drive_frame = QFrame()
-        dv = QVBoxLayout(self.drive_frame)
-        dv.setContentsMargins(18, 2, 0, 4)
-        dv.setSpacing(4)
-        dv.addWidget(QLabel(tr("Google Drive folders on this computer")))
-        self.drive_list = QListWidget()
-        self.drive_list.setMaximumHeight(54)
-        dv.addWidget(self.drive_list)
-        drow = QHBoxLayout()
-        self.drive_add_btn = QPushButton(tr("Add…"))
-        self.drive_add_btn.clicked.connect(self._add_drive_root)
-        self.drive_remove_btn = QPushButton(tr("Remove"))
-        self.drive_remove_btn.clicked.connect(self._remove_drive_root)
-        drow.addWidget(self.drive_add_btn)
-        drow.addWidget(self.drive_remove_btn)
-        drow.addStretch(1)
-        dv.addLayout(drow)
-        self._office_path = None
-        self.drive_share = QLabel()
-        self.drive_share.setObjectName("GpsHint")
-        self.drive_share.setWordWrap(True)
-        self.drive_share.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.drive_share.hide()
-        dv.addWidget(self.drive_share)
-        orow = QHBoxLayout()
-        self.drive_show_btn = QPushButton(tr("Show folder"))
-        self.drive_show_btn.clicked.connect(self._show_office_folder)
-        self.drive_copy_btn = QPushButton(tr("Copy name"))
-        self.drive_copy_btn.clicked.connect(self._copy_office_name)
-        self.drive_make_btn = QPushButton(tr("Make the office folder"))
-        self.drive_make_btn.clicked.connect(self._make_office_folder)
-        for b in (self.drive_show_btn, self.drive_copy_btn, self.drive_make_btn):
-            b.hide()
-            orow.addWidget(b)
-        orow.addStretch(1)
-        dv.addLayout(orow)
-        self.drive_state = QLabel()
-        self.drive_state.setObjectName("GpsHint")
-        self.drive_state.setWordWrap(True)
-        dv.addWidget(self.drive_state)
-        clean_lbl = QLabel(tr("Once a photo is on this computer, its copy in the field member's Google Drive:"))
-        clean_lbl.setWordWrap(True)
-        dv.addWidget(clean_lbl)
-        self.drive_clean_box = QComboBox()
-        for key, text in (("keep", tr("is kept")),
-                          ("manual", tr("goes to the bin when the field member taps “Free space”")),
-                          ("auto", tr("goes to the bin at once"))):
-            self.drive_clean_box.addItem(text, key)
-        self.drive_clean_box.currentIndexChanged.connect(self._on_drive_clean_changed)
-        dv.addWidget(self.drive_clean_box)
-        krow = QHBoxLayout()
-        self.key_backup_btn = QPushButton(tr("Back up key…"))
-        self.key_backup_btn.clicked.connect(self._backup_key)
-        self.key_restore_btn = QPushButton(tr("Restore key…"))
-        self.key_restore_btn.clicked.connect(self._restore_key)
-        krow.addWidget(self.key_backup_btn)
-        krow.addWidget(self.key_restore_btn)
-        krow.addStretch(1)
-        dv.addLayout(krow)
-        self.key_hint = QLabel()
-        self.key_hint.setObjectName("GpsHint")
-        self.key_hint.setWordWrap(True)
-        dv.addWidget(self.key_hint)
-        self.drive_frame.hide()
-        cv.addWidget(self.drive_frame)
         cv = hv
         self.start_btn = QPushButton(tr("Start"))
         self.start_btn.setObjectName("GpsPrimary")
@@ -1381,31 +1395,22 @@ class FieldPhotosDock(QDockWidget):
         grow.addWidget(self.guide_btn, 1)
         grow.addWidget(self.guide_clear)
         tv.addLayout(grow)
-        irow = QHBoxLayout()
-        self.indoor_btn = QPushButton(tr("Send the indoor map"))
-        self.indoor_btn.setToolTip(tr("The rooms of the indoor map go to the phones: inside the building a phone scans "
-                                      "the code on a room's door, then taps where it is - the photo is placed in that "
-                                      "room, on its level, without GPS."))
-        self.indoor_btn.clicked.connect(self._send_indoor)
-        self.labels_btn = QPushButton(tr("Room codes (PDF)…"))
-        self.labels_btn.setToolTip(tr("Sheets of stickers with each room's code, to stick on the doors."))
-        self.labels_btn.clicked.connect(self._room_labels)
-        irow.addWidget(self.indoor_btn, 1)
-        irow.addWidget(self.labels_btn)
-        tv.addLayout(irow)
         tv.addStretch(1)  # no phone yet (list hidden): the spare space goes below the buttons
         pl["team"].addWidget(team, 1)
         for tid in TAB_IDS:
             if tid != "team":
                 pl[tid].addStretch(1)
         self.setWidget(root)
-        self.setMinimumWidth(300)
+        self.setMinimumWidth(340)
         guard = self._wheel_guard = _WheelGuard(self)
         for w in root.findChildren(QComboBox) + root.findChildren(QSpinBox):
             w.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
             w.installEventFilter(guard)
         for c in (self.mode, self.qr_mode, self.gps_avg_box, self.drive_clean_box):
             self._fit_combo(c)
+        for c in (self.drive_archive_box.fmt, self.drive_archive_box.level):   # side by side: each a little narrower
+            self._fit_combo(c)
+            c.setMinimumContentsLength(9)
         want = str(s.value(KEY + "tab", "photos") or "photos")
         self.tabs.setCurrentIndex(TAB_IDS.index(want) if want in TAB_IDS else 0)
         self.tabs.currentChanged.connect(self._on_tab_changed)
@@ -1520,7 +1525,7 @@ class FieldPhotosDock(QDockWidget):
         try:
             os.makedirs(folder, exist_ok=True)
         except OSError as e:
-            self.state.setText(tr("It could not be done: {e}").format(e=e))
+            self._say(tr("It could not be done: {e}").format(e=e), "warn")
             return
         QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
 
@@ -1581,7 +1586,7 @@ class FieldPhotosDock(QDockWidget):
             QgsSettings().setValue(KEY + "form", json.dumps(d.form, ensure_ascii=False))
             self._show_form()
             if self.server is not None:
-                self.state.setText(tr("The form is saved. Press Stop, then Start, to send it to the phone."))
+                self._say(tr("The form is saved. Press Stop, then Start, to send it to the phone."), "ok")
 
     def _publish_capture(self):
         from .capture import MAX_CAP
@@ -1596,7 +1601,6 @@ class FieldPhotosDock(QDockWidget):
                 kb=MAX_CAP // 1000
             )
             self.server.set_capture(None)
-            self.state.setText(message)
             if self.iface is not None:
                 from ..version import APP_NAME
 
@@ -1701,7 +1705,7 @@ class FieldPhotosDock(QDockWidget):
             details = [f"{i}: {why}" for i, why in (res.get("refused") or ())[:8]]
             QMessageBox.warning(self, tr("Import bundle…"), "\n".join([msg] + notes + details))
             msg = f"{msg} " + " ".join(notes)
-        self.state.setText(msg)
+        self._say(msg, "warn" if notes else "ok", 10 if notes else 6)
 
     def _refresh_jobs_views(self):
         from qgis.PyQt import sip
@@ -1712,8 +1716,32 @@ class FieldPhotosDock(QDockWidget):
         if self._progress_dlg is not None and not sip.isdeleted(self._progress_dlg):
             self._progress_dlg.set_records(recs)
 
+    def _status(self, text, problem=False):
+        """The session's status line: the only writer of self.state."""
+        self._status_problem = problem
+        self.state.setText(text)
+
+    def _say(self, text, level="info", secs=6):
+        """The answer to a button: shown above the map for a few seconds, then gone (the status line stays about
+        the session)."""
+        from ..version import APP_NAME
+
+        bar = self.iface.messageBar()
+        lv = {"ok": Qgis.MessageLevel.Success, "warn": Qgis.MessageLevel.Warning}.get(level, Qgis.MessageLevel.Info)
+        bar.pushWidget(bar.createMessage(APP_NAME, text), lv, secs)
+
+    def _show_drive_ui(self, on):
+        self.drive_frame.setVisible(on)
+        self.drive_info.setVisible(on)
+        self.drive_mode_note.setVisible(on and self.mode.currentData() != "bridge")
+
+    def _open_drive_setup(self):
+        self.show_tab("setup")
+        self.pages["setup"].ensureWidgetVisible(self.drive_frame)
+
     def _show_hint(self):
         self.own.setVisible(self.mode.currentData() == "own")
+        self.conn_card.setVisible(self.mode.currentData() == "bridge")
         self.new_code.setVisible(self.mode.currentData() == "bridge")
         self.org_relay_btn.setVisible(self.mode.currentData() == "bridge")
         if self.mode.currentData() == "bridge":
@@ -1736,6 +1764,10 @@ class FieldPhotosDock(QDockWidget):
             self.hint.setText(tr("The phone and this computer must be on the same Wi-Fi, or the computer connected to "
                                  "the phone's hotspot. Nothing leaves your network. The first time the phone warns "
                                  "that the connection is not private: choose Advanced, then Continue."))
+        self._show_drive_ui(self.drive_box.isChecked())
+        self.mode_label.setToolTip(self.hint.text())
+        if self._status_problem and self.server is None:
+            self._status(tr("Not started"))
 
     def _new_code(self):
         from .bridge import load_key
@@ -1747,7 +1779,7 @@ class FieldPhotosDock(QDockWidget):
             msg += "\n\n" + tr("Photos still waiting in Google Drive under the old code will not be received.")
         if QMessageBox.question(self, tr("New code"), msg) == QMessageBox.StandardButton.Yes:
             load_key(QgsSettings(), fresh=True)
-            self.state.setText(tr("A new code is made. Press Start to show it."))
+            self._say(tr("A new code is made. Press Start to show it."), "ok")
 
     def _own_help(self):
         from .server import PHOTO_PORT
@@ -1791,11 +1823,11 @@ class FieldPhotosDock(QDockWidget):
 
             token, host = tunnel.token_from(self.own_token.text()), tunnel.host_from(self.own_host.text())
             if token is None:
-                self.state.setText(tr("The tunnel token is not right. Copy the command Cloudflare shows again and "
-                                      "paste it."))
+                self._status(tr("The tunnel token is not right. Copy the command Cloudflare shows again and "
+                        "paste it."), problem=True)
                 return
             if host is None:
-                self.state.setText(tr("Write the tunnel's address, for example photos.mydomain.com."))
+                self._status(tr("Write the tunnel's address, for example photos.mydomain.com."), problem=True)
                 return
             self.own_token.setText(token)
             self.own_host.setText(host)
@@ -1814,7 +1846,7 @@ class FieldPhotosDock(QDockWidget):
             form_columns(self.layer, form, records)
             add_records(self.layer, records)  # photos saved while the map was not updated
         except OSError as e:
-            self.state.setText(tr("It could not be done: {e}").format(e=e))
+            self._status(tr("It could not be done: {e}").format(e=e), problem=True)
             return
         texts = all_phone_texts()
         kinds = [k for k in self.kinds.text().replace("،", ",").split(",") if k.strip()]
@@ -1829,7 +1861,7 @@ class FieldPhotosDock(QDockWidget):
             self._publish_capture()
             self._publish_options()
         except OSError as e:
-            self.state.setText(tr("Port {p} is busy ({e}).").format(p=PHOTO_PORT, e=e))
+            self._status(tr("Port {p} is busy ({e}).").format(p=PHOTO_PORT, e=e), problem=True)
             return
         self.received = 0
         self.count.setText(tr("Photos received: {n}").format(n=0))
@@ -1848,15 +1880,36 @@ class FieldPhotosDock(QDockWidget):
         else:
             ips = local_addresses()
             if not ips:
-                self.state.setText(tr("No network found. Connect this computer to the Wi-Fi or the phone's hotspot."))
+                self._status(tr("No network found. Connect this computer to the Wi-Fi or the phone's hotspot."))
             else:
                 self._base_qr_url = self.server.url(ips[0])
                 self._base_qr_tip = "\n".join(self.server.url(ip) for ip in ips)
                 self._show_qr(self._base_qr_url, self._base_qr_tip)
-                self.state.setText(tr("Scan the code with the phone's camera."))
+                self._status(tr("Scan the code with the phone's camera."))
         self.set_qr_mode(self.qr_mode.currentData() or "shared")
         self.plugin.activity.log("field_photos", "started", mode, mode, 1)
         self._nag_keys_once()
+        self._offer_indoor()
+
+    def _offer_indoor(self):
+        """A project with an indoor map: its rooms are not on the phones after every start, so offer to send them."""
+        if units_layer() is None:
+            return
+        from ..version import APP_NAME
+
+        bar = self.iface.messageBar()
+        item = bar.createMessage(APP_NAME, tr("This project has an indoor map. Its rooms are not on the phones yet."))
+        btn = QPushButton(tr("Send the indoor map"))
+        btn.clicked.connect(self._send_indoor_now)
+        item.layout().addWidget(btn)
+        bar.pushWidget(item, Qgis.MessageLevel.Info, 12)
+
+    def _send_indoor_now(self):
+        units = units_layer()
+        if self.server is None or units is None:
+            return
+        n, levels = self.send_indoor(units)
+        self._say(tr("{n} rooms on {l} levels sent to the phones.").format(n=n, l=levels), "ok")
 
     def _start_bridge(self):
         from . import bridge, ladder
@@ -1867,7 +1920,7 @@ class FieldPhotosDock(QDockWidget):
         try:
             self.bridge = bridge.BridgeHost(self.server.url("127.0.0.1") + "bridge#" + bridge.host_frag(key))
         except OSError as e:
-            self.state.setText(tr("It could not be done: {e}").format(e=e))
+            self._status(tr("It could not be done: {e}").format(e=e))
             return
         self._bridge_tunnel = ladder.TunnelLink(self.server.port)
         self._bridge_since = time.monotonic()
@@ -1880,13 +1933,13 @@ class FieldPhotosDock(QDockWidget):
             self._bridge_tunnel = None
             self.bridge.stop()
             self.bridge = None
-            self.state.setText(tr("The phone page could not be trusted: no link was shown."))
+            self._status(tr("The phone page could not be trusted: no link was shown."))
             return
         self._base_qr_url = url
         self._base_qr_tip = url
         self._show_qr(url, url)
         self.url.setText(bridge.PAGE_URL.split("://", 1)[1])
-        self.state.setText(tr("Connecting to the relays…"))
+        self._status(tr("Connecting to the relays…"))
 
     def _start_mailbox(self):
         from . import bridge, mailbox
@@ -1957,7 +2010,7 @@ class FieldPhotosDock(QDockWidget):
 
         exe = tunnel.find_exe()
         if exe is None:
-            self.state.setText(tr("Downloading the tunnel program (once)…"))
+            self._status(tr("Downloading the tunnel program (once)…"))
             box = {"done": None, "error": None, "pct": 0, "cancel": False}
             self._downloading = box
 
@@ -1974,9 +2027,9 @@ class FieldPhotosDock(QDockWidget):
             token, host = self._own or (None, None)
             self.tunnel = tunnel.Tunnel(exe, self.server.port, token, host)
         except OSError as e:
-            self.state.setText(tr("It could not be done: {e}").format(e=e))
+            self._status(tr("It could not be done: {e}").format(e=e))
             return
-        self.state.setText(tr("Opening the secure address…"))
+        self._status(tr("Opening the secure address…"))
 
     def stop(self):
         if self._presence is not None:
@@ -2015,8 +2068,8 @@ class FieldPhotosDock(QDockWidget):
         self.mode.setEnabled(True)
         self.own.setEnabled(True)
         self.new_code.setEnabled(True)
-        self.state.setText(tr("Stopped. {n} photos received - they are in the folder and on the map.")
-                           .format(n=self.received))
+        self._status(tr("Stopped. {n} photos received - they are in the folder and on the map.")
+                     .format(n=self.received))
 
     def shutdown(self):
         self.stop()
@@ -2039,10 +2092,10 @@ class FieldPhotosDock(QDockWidget):
                 self._start_tunnel()
             elif box["error"]:
                 self._downloading = None
-                self.state.setText(tr("The tunnel program could not be downloaded ({e}). Use \"Phone nearby\" "
-                                      "or try again.").format(e=box["error"]))
+                self._status(tr("The tunnel program could not be downloaded ({e}). Use \"Phone nearby\" "
+                                "or try again.").format(e=box["error"]))
             else:
-                self.state.setText(tr("Downloading the tunnel program (once)… {p}%").format(p=box["pct"]))
+                self._status(tr("Downloading the tunnel program (once)… {p}%").format(p=box["pct"]))
         if self.tunnel is not None:
             while not self.tunnel.events.empty():
                 kind, value = self.tunnel.events.get_nowait()
@@ -2050,24 +2103,24 @@ class FieldPhotosDock(QDockWidget):
                     self._base_qr_url = value + self.server.path()
                     self._base_qr_tip = self._base_qr_url
                     self._show_qr(self._base_qr_url)
-                    self.state.setText(tr("Ready. Scan the code with the phone's camera - it works on mobile data "
-                                          "too."))
+                    self._status(tr("Ready. Scan the code with the phone's camera - it works on mobile data "
+                                    "too."))
                     if self.tunnel.fixed:
                         self._check_own(value + self.server.path() + "ping")
                 elif kind == "check":
-                    self.state.setText(tr("The tunnel is connected but its address does not reach this computer. "
-                                          "In Cloudflare check the address, and that its service is HTTPS "
-                                          "localhost:{p} with \"No TLS Verify\" on.").format(p=self.server.port))
+                    self._status(tr("The tunnel is connected but its address does not reach this computer. "
+                                    "In Cloudflare check the address, and that its service is HTTPS "
+                                    "localhost:{p} with \"No TLS Verify\" on.").format(p=self.server.port))
                 elif kind == "error" and self.tunnel.fixed:
-                    self.state.setText(tr("Cloudflare did not accept the tunnel token. Copy it again from your "
-                                          "tunnel's page."))
+                    self._status(tr("Cloudflare did not accept the tunnel token. Copy it again from your "
+                                    "tunnel's page."))
                 elif kind == "error":
-                    self.state.setText(tr("The secure address could not be opened. Check the internet, or use "
-                                          "\"Phone nearby\"."))
+                    self._status(tr("The secure address could not be opened. Check the internet, or use "
+                                    "\"Phone nearby\"."))
                 elif kind == "ended" and self.server is not None:
                     self.qr.clear()
                     self.url.clear()
-                    self.state.setText(tr("The internet address closed. Press Stop, then Start, for a new one."))
+                    self._status(tr("The internet address closed. Press Stop, then Start, for a new one."))
         if self._bridge_tunnel is not None and self.server is not None and self.bridge is not None:
             from . import bridge
 
@@ -2089,11 +2142,11 @@ class FieldPhotosDock(QDockWidget):
                 if kind == "ended" and self.server is not None:
                     self.qr.clear()
                     self.url.clear()
-                    self.state.setText(tr("The bridge stopped ({e}). Press Stop, then Start.")
-                                       .format(e=(self.bridge.log or [str(value)])[-1][-160:]))
+                    self._status(tr("The bridge stopped ({e}). Press Stop, then Start.")
+                                 .format(e=(self.bridge.log or [str(value)])[-1][-160:]))
             if (self._relays_up == 0 and self.bridge is not None and self.bridge.running()
                     and time.monotonic() - self._bridge_since > 30):
-                self.state.setText(tr("No relay can be reached. Check this computer's internet connection."))
+                self._status(tr("No relay can be reached. Check this computer's internet connection."))
         if self.server is None:
             return
         photos = []
@@ -2101,7 +2154,7 @@ class FieldPhotosDock(QDockWidget):
         while not self.server.events.empty():
             kind, value = self.server.events.get_nowait()
             if kind == "phone":
-                self.state.setText(tr("A phone opened the page."))
+                self._status(tr("A phone opened the page."))
             elif kind == "photo":
                 photos.append(value)
             elif kind == "job":
@@ -2122,8 +2175,8 @@ class FieldPhotosDock(QDockWidget):
             elif kind == "mailbox":
                 self._on_mailbox(value)
             elif kind == "rejected":
-                self.state.setText(tr("Refused a photo from blocked device {d} ({r}).").format(
-                    d=value.get("device_id", ""), r=value.get("reason", "")))
+                self._say(tr("Refused a photo from blocked device {d} ({r}).").format(
+                    d=value.get("device_id", ""), r=value.get("reason", "")), "warn")
         if photos:
             self._on_photos(photos)
         if photos or job_events:
@@ -2138,17 +2191,17 @@ class FieldPhotosDock(QDockWidget):
             host_str = relay_pool.format_hosts(ev.get("hosts"))
             self.state.setToolTip(tr("Relays connected: {list}").format(list=host_str) if host_str else "")
             if self._relays_up and not was:
-                self.state.setText(tr("Ready. Scan the code with the phone's camera - it works on mobile data too."))
+                self._status(tr("Ready. Scan the code with the phone's camera - it works on mobile data too."))
             elif not self._relays_up:
-                self.state.setText(tr("Connecting to the relays…"))
+                self._status(tr("Connecting to the relays…"))
         elif t == "phone":
-            self.state.setText(tr("A phone is connected through the relays (previews now, originals on Wi-Fi).")
-                               if ev.get("relay") else
-                               tr("A phone is connected through a teammate's phone.") if ev.get("via")
-                               else tr("A phone is connected directly."))
+            self._status(tr("A phone is connected through the relays (previews now, originals on Wi-Fi).")
+                         if ev.get("relay") else
+                         tr("A phone is connected through a teammate's phone.") if ev.get("via")
+                         else tr("A phone is connected directly."))
         elif t == "p2pfail":
-            self.state.setText(tr("A phone's network blocked a direct link: receiving encrypted previews over the "
-                                  "relays; full originals wait for Wi-Fi."))
+            self._status(tr("A phone's network blocked a direct link: receiving encrypted previews over the "
+                            "relays; full originals wait for Wi-Fi."))
 
     def _check_own(self, url):
         """Your own tunnel works only when its address leads here: try it once from this computer."""
@@ -2812,18 +2865,18 @@ class FieldPhotosDock(QDockWidget):
     def _filter_selected_surveyor(self):
         sel = self._selected_surveyors()
         if not sel:
-            self.state.setText(tr("Select a field member in the list first."))
+            self._say(tr("Select a field member in the list first."), "warn")
             return
         self.filter_by_surveyor(sel[0])
-        self.state.setText(tr("Showing only photos from {who}.").format(who=sel[0]["name"]))
+        self._say(tr("Showing only photos from {who}.").format(who=sel[0]["name"]))
 
     def _zoom_selected_surveyor(self):
         sel = self._selected_surveyors()
         if not sel:
-            self.state.setText(tr("Select a field member in the list first."))
+            self._say(tr("Select a field member in the list first."), "warn")
             return
         if self.zoom_to_surveyor(sel[0]) is None:
-            self.state.setText(tr("No photos on the map for {who}.").format(who=sel[0]["name"]))
+            self._say(tr("No photos on the map for {who}.").format(who=sel[0]["name"]), "warn")
 
     def _toggle_today_filter(self, checked=False):
         self.filter_today(bool(checked))
@@ -2831,7 +2884,7 @@ class FieldPhotosDock(QDockWidget):
     def _export_selected_surveyor(self):
         sel = self._selected_surveyors()
         if not sel:
-            self.state.setText(tr("Select a field member in the list first."))
+            self._say(tr("Select a field member in the list first."), "warn")
             return
         who = sel[0]["name"]
         safe = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in who).strip("_") or "surveyor"
@@ -2842,12 +2895,12 @@ class FieldPhotosDock(QDockWidget):
         )
         if path:
             res = self.export_surveyor_work(sel[0], path)
-            self.state.setText(tr("Exported {n} photos for {who}.").format(n=res["count"], who=who))
+            self._say(tr("Exported {n} photos for {who}.").format(n=res["count"], who=who), "ok")
 
     def _unify_selected_surveyor(self):
         sel = self._selected_surveyors()
         if not sel:
-            self.state.setText(tr("Select a field member in the list first."))
+            self._say(tr("Select a field member in the list first."), "warn")
             return
         names = set()
         dev_id = sel[0].get("device_id") or None
@@ -2859,25 +2912,25 @@ class FieldPhotosDock(QDockWidget):
                                             text=sel[0]["name"])
         if ok and new_name.strip():
             n = self.unify_surveyor_name(new_name.strip(), device_id=dev_id, old_names=names)
-            self.state.setText(tr("Unified name to {who} ({n} photos).").format(who=new_name.strip(), n=n))
+            self._say(tr("Unified name to {who} ({n} photos).").format(who=new_name.strip(), n=n), "ok")
 
     def _block_selected_device(self):
         sel = self._selected_surveyors()
         if not sel or not sel[0].get("device_id"):
-            self.state.setText(tr("Select a field member with a device ID in the list first."))
+            self._say(tr("Select a field member with a device ID in the list first."), "warn")
             return
         r = sel[0]
         if r.get("blocked"):
             self.unblock_device(r["device_id"])
-            self.state.setText(tr("Device {d} is unblocked.").format(d=r["device_id"]))
+            self._say(tr("Device {d} is unblocked.").format(d=r["device_id"]), "ok")
             return
         reason, ok = QInputDialog.getText(self, tr("Block device…"),
                                           tr("Reason for blocking {who}:").format(who=r["name"]),
                                           text=tr("Lost phone or left the team"))
         if ok:
             self.block_device(r["device_id"], reason=reason.strip(), name=r["name"])
-            self.state.setText(tr("Blocked device {d} ({who}). Existing photos are kept.").format(
-                d=r["device_id"], who=r["name"]))
+            self._say(tr("Blocked device {d} ({who}). Existing photos are kept.").format(
+                d=r["device_id"], who=r["name"]), "ok")
 
     def _save_daily_report_dialog(self):
         day = dt.datetime.now().astimezone().strftime("%Y-%m-%d")
@@ -2888,7 +2941,7 @@ class FieldPhotosDock(QDockWidget):
         )
         if path:
             self.save_daily_report(path, day=day)
-            self.state.setText(tr("Daily report saved: {p}").format(p=path))
+            self._say(tr("Daily report saved: {p}").format(p=path), "ok")
             QDesktopServices.openUrl(QUrl.fromLocalFile(path))
 
     def _team_menu(self, pos):
@@ -2937,7 +2990,7 @@ class FieldPhotosDock(QDockWidget):
     def _on_qr_mode_changed(self):
         mode = self.set_qr_mode(self.qr_mode.currentData() or "shared")
         if mode == "per_surveyor":
-            self.state.setText(tr("Per-member QR mode: each field member needs their own QR code (Field member QR code…)."))
+            self._say(tr("Per-member QR mode: each field member needs their own QR code (Field member QR code…)."))
         else:
             self.show_shared_qr()
         self._drive_retry()
@@ -3010,7 +3063,7 @@ class FieldPhotosDock(QDockWidget):
         base = self._current_base_url()
         if base:
             self._show_qr(base, self._base_qr_tip or base)
-            self.state.setText(tr("Showing the shared team QR code."))
+            self._say(tr("Showing the shared team QR code."))
         return base
 
     def issue_surveyor_qr(self, name, surveyor_id=None, rotate=False):
@@ -3053,18 +3106,18 @@ class FieldPhotosDock(QDockWidget):
         name, ok = QInputDialog.getText(self, tr("Field member QR code…"), tr("Field member name:"), text=default_name)
         if ok and name.strip():
             info = self.issue_surveyor_qr(name.strip(), surveyor_id=sid, rotate=False)
-            self.state.setText(tr("QR code ready for {who}.").format(who=info["name"]))
+            self._say(tr("QR code ready for {who}.").format(who=info["name"]), "ok")
             self.show_tab("photos")
 
     def _replace_selected_surveyor_qr(self):
         sel = self._selected_surveyors()
         if not sel or not sel[0].get("name"):
-            self.state.setText(tr("Select a field member in the list first."))
+            self._say(tr("Select a field member in the list first."), "warn")
             return
         r = sel[0]
         sid = r.get("device_id") if str(r.get("device_id") or "").startswith("srv_") else None
         info = self.issue_surveyor_qr(r["name"], surveyor_id=sid, rotate=True)
-        self.state.setText(tr("Issued a new QR code for {who}; their old QR code is now invalid.").format(who=info["name"]))
+        self._say(tr("Issued a new QR code for {who}; their old QR code is now invalid.").format(who=info["name"]), "ok")
 
 
     def photo_to_place(self):
@@ -3081,57 +3134,39 @@ class FieldPhotosDock(QDockWidget):
 
         path = self.photo_to_place()
         if path is None:
-            self.state.setText(tr("Select a photo on the map, or take one first."))
+            self._say(tr("Select a photo on the map, or take one first."), "warn")
             return
         quick_align.start(self.plugin, path)
 
     def _send_guide(self):
         lyr = self.iface.activeLayer()
         if self.server is None:
-            self.state.setText(tr("Press Start first."))
+            self._say(tr("Press Start first."), "warn")
             return
         if not isinstance(lyr, QgsVectorLayer) or not lyr.isSpatial():
-            self.state.setText(tr("Choose a layer of points, lines or polygons in the Layers panel first."))
+            self._say(tr("Choose a layer of points, lines or polygons in the Layers panel first."), "warn")
             return
         feats = list(lyr.getSelectedFeatures())
         if not feats:
             if lyr.featureCount() > MAX_GUIDE_FEATURES:
-                self.state.setText(tr("Select the features to send (at most {n}).").format(n=MAX_GUIDE_FEATURES))
+                self._say(tr("Select the features to send (at most {n}).").format(n=MAX_GUIDE_FEATURES), "warn")
                 return
             feats = list(lyr.getFeatures())
         self._set_guide(guide_items(lyr, feats), None)
 
-    def _send_indoor(self):
+    def send_indoor(self, units):
+        """The rooms of the indoor map go to the phones (needs a started session): (rooms sent, levels)."""
         from .server import indoor_payload
 
-        if self.server is None:
-            self.state.setText(tr("Press Start first."))
-            return
-        units = units_layer()
-        if units is None:
-            self.state.setText(tr("Open an indoor map first (Floor plan to indoor map) - its rooms layer is needed."))
-            return
         levels, rooms = indoor_items(units)
         n = self.server.set_indoor(indoor_payload(levels, rooms))
-        self.state.setText(tr("{n} rooms on {l} levels sent to the phones.").format(n=n, l=len(levels)))
-
-    def _room_labels(self):
-        units = units_layer()
-        if units is None:
-            self.state.setText(tr("Open an indoor map first (Floor plan to indoor map) - its rooms layer is needed."))
-            return
-        path, _ = QFileDialog.getSaveFileName(self, tr("Room codes (PDF)…"), os.path.join(self._folder(),
-                                                                                      "room_codes.pdf"), "PDF (*.pdf)")
-        if path:
-            n = room_labels_pdf(units, path)
-            self.state.setText(tr("{n} room codes written. Print them and stick each on its room's door.").format(n=n))
-            QDesktopServices.openUrl(QUrl.fromLocalFile(path))
+        return n, len(levels)
 
     def _set_guide(self, items, message):
         if self.server is None:
             return
         n = self.server.set_guide(items)
-        self.state.setText(message or tr("{n} features sent to the phones' guide.").format(n=n))
+        self._say(message or tr("{n} features sent to the phones' guide.").format(n=n), "ok")
 
     def _answers(self, r):
         labels = {f["name"]: f["label"] for f in (self.server.store.form if self.server is not None else [])}
@@ -3145,7 +3180,7 @@ class FieldPhotosDock(QDockWidget):
         try:
             os.makedirs(folder, exist_ok=True)
         except OSError as e:
-            self.state.setText(tr("It could not be done: {e}").format(e=e))
+            self._say(tr("It could not be done: {e}").format(e=e), "warn")
             return
         QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
 
@@ -3180,13 +3215,13 @@ class FieldPhotosDock(QDockWidget):
                 self.layer = lyr = open_layer(self._folder() if self.server is None else self.server.store.folder)
                 form_columns(lyr, self.server.store.form if self.server is not None else self.form())
             except OSError as e:
-                self.state.setText(tr("It could not be done: {e}").format(e=e))
+                self._say(tr("It could not be done: {e}").format(e=e), "warn")
                 return
         try:
             form_columns(lyr, self.server.store.form if self.server is not None else [], records)
             added = add_records(lyr, records)
         except OSError as e:
-            self.state.setText(tr("Photo saved, but not added to the map ({e}). It is added next time.").format(e=e))
+            self._say(tr("Photo saved, but not added to the map ({e}). It is added next time.").format(e=e), "warn")
             return
         seen_ids = getattr(self, "_seen_photo_ids", None)
         if seen_ids is None:
@@ -3435,7 +3470,9 @@ class FieldPhotosDock(QDockWidget):
             roots = self._drive_roots()
             self.drive_list.clear()
             self.drive_list.addItems(roots)
-            self.drive_frame.setVisible(True)
+            self._show_drive_ui(True)
+            if self.server is None:
+                self._open_drive_setup()
             self._show_key_state()
             if not self._is_key_backed_up():
                 self._nudge_backup()
@@ -3454,7 +3491,7 @@ class FieldPhotosDock(QDockWidget):
         else:
             proj.removeEntry(P_SCOPE, P_DRIVE)
             proj.setDirty(True)
-            self.drive_frame.setVisible(False)
+            self._show_drive_ui(False)
             self._stop_drive()
             self._office_folder_state(create=False)
         self._refresh_drive_link()
@@ -3553,7 +3590,7 @@ class FieldPhotosDock(QDockWidget):
         self.drive_box.blockSignals(True)
         self.drive_box.setChecked(on)
         self.drive_box.blockSignals(False)
-        self.drive_frame.setVisible(on)
+        self._show_drive_ui(on)
         roots = self._drive_roots()
         self.drive_list.clear()
         self.drive_list.addItems(roots)
@@ -3728,6 +3765,7 @@ class FieldPhotosDock(QDockWidget):
         if not self.drive_enabled():
             return
         info = self._key_backup_info()
+        self.key_backup_btn.setVisible(info.get("kid") != self._pc_kid())
         if info.get("kid") == self._pc_kid():
             self.key_hint.setText(tr("Key backed up on {date}.").format(date=info.get("at") or ""))
         else:
@@ -3819,7 +3857,7 @@ class FieldPhotosDock(QDockWidget):
         self._record_key_backup(drive.key_id(pub))
         self._show_key_state()
         self._show_keys_state()
-        self.drive_state.setText(tr("Key backed up."))
+        self._say(tr("Key backed up."), "ok")
 
     def _restore_key(self):
         from . import drive, handover
@@ -3861,7 +3899,7 @@ class FieldPhotosDock(QDockWidget):
         self._record_key_backup(drive.key_id(pub), v=info.get("v") or 1)
         self._show_key_state()
         self._show_keys_state()
-        self.drive_state.setText(tr("Key restored."))
+        self._say(tr("Key restored."), "ok")
 
 
 _DOCK = {}
@@ -3884,6 +3922,59 @@ def open_dock(plugin):
     d.show()
     d.raise_()
     return d
+
+
+def _indoor_units(plugin):
+    """The rooms layer of the open indoor map, or None after telling the user to open one."""
+    units = units_layer()
+    if units is None:
+        from ..version import APP_NAME
+
+        plugin.iface.messageBar().pushWarning(
+            APP_NAME, tr("Open an indoor map first (Floor plan to indoor map) - its rooms layer is needed."))
+    return units
+
+
+def send_indoor(plugin):
+    """Ribbon: send the indoor map to the phones. Without a started session the message bar offers to open the panel."""
+    from ..version import APP_NAME
+
+    units = _indoor_units(plugin)
+    if units is None:
+        return None
+    bar = plugin.iface.messageBar()
+    d = _DOCK.get(id(plugin))
+    if d is None or d.server is None:
+        item = bar.createMessage(APP_NAME, tr("Field Photos is not started. Press Start there, then send the indoor "
+                                              "map again."))
+        btn = QPushButton(tr("Open Field Photos"))
+        btn.clicked.connect(lambda: open_dock(plugin))
+        item.layout().addWidget(btn)
+        bar.pushWidget(item, Qgis.MessageLevel.Warning, 10)
+        return None
+    n, levels = d.send_indoor(units)
+    bar.pushSuccess(APP_NAME, tr("{n} rooms on {l} levels sent to the phones.").format(n=n, l=levels))
+    return n
+
+
+def room_codes(plugin):
+    """Ribbon: the sheets of room codes (PDF) to stick on the doors; needs only the rooms layer."""
+    from ..version import APP_NAME
+
+    units = _indoor_units(plugin)
+    if units is None:
+        return None
+    d = _DOCK.get(id(plugin))
+    folder = d._folder() if d is not None else QgsSettings().value(KEY + "folder", "") or default_folder()
+    path, _ = QFileDialog.getSaveFileName(plugin.iface.mainWindow(), tr("Room codes (PDF)…"),
+                                          os.path.join(folder, "room_codes.pdf"), "PDF (*.pdf)")
+    if not path:
+        return None
+    n = room_labels_pdf(units, path)
+    plugin.iface.messageBar().pushSuccess(
+        APP_NAME, tr("{n} room codes written. Print them and stick each on its room's door.").format(n=n))
+    QDesktopServices.openUrl(QUrl.fromLocalFile(path))
+    return path
 
 
 def close_dock(plugin):
