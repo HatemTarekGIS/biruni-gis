@@ -71,7 +71,7 @@ class BrandDialog(QDialog):
 
         self.name_edit = QLineEdit(self._doc.get("n") or "")
         self.name_edit.setMaxLength(brand.MAX_NAME)
-        self.name_edit.setPlaceholderText(tr("e.g. Al-Noor Surveying Office"))
+        self.name_edit.setPlaceholderText(tr("e.g. Al-Waha Distribution Co."))
         self.name_edit.textChanged.connect(self._on_draft_changed)
         form.addRow(tr("Company name:"), self.name_edit)
 
