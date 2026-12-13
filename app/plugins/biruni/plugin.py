@@ -1008,6 +1008,11 @@ class BiruniPlugin(QObject):
         auto.setChecked(self.support.auto_enabled())
         auto.triggered.connect(lambda checked=False: self.support.set_auto(checked))
         m.addSeparator()
+        from .version import SPONSOR_URL
+        if SPONSOR_URL:
+            t0 = self.theme.tokens()
+            d = m.addAction(icons.icon("heart", t0["icon"]), tr("Support Biruni (donate)…"))
+            d.triggered.connect(lambda: QDesktopServices.openUrl(QUrl(SPONSOR_URL)))
         self._cmd_action(m, "about")
         t = self.theme.tokens()
         # the engine's own "About" stays one click away inside Biruni's About window (with the credit to QGIS)

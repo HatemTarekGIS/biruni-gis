@@ -18,6 +18,11 @@ DEFAULT_CLASSIC_TOOLBARS = [
     "mHelpToolBar", "mLabelToolBar", "mVectorToolBar", "mWebToolBar", "mDataSourceManagerToolBar",
     "mSelectionToolBar",
 ]
+# engine Help menu entries that speak for the QGIS project, not for Biruni (see Shell._tidy_help_menu)
+HIDDEN_HELP_ACTIONS = frozenset((
+    "mActionDonate", "mActionSponsors", "mActionHelpSponsors", "mActionNeedSupport", "mActionQgisHomePage",
+    "mActionCheckQgisVersion", "mActionGetInvolved", "mActionReportaBug", "mActionAbout", "mActionHelpAbout",
+))
 
 
 class Shell(QObject):
@@ -44,11 +49,13 @@ class Shell(QObject):
         else:
             self.mw.addToolBar(Qt.ToolBarArea.TopToolBarArea, self.bar)
         self._install_view_menu_toggle()
+        self._tidy_help_menu()
         self.mw.installEventFilter(self)
         self.apply()
 
     def unload(self):
         self.mw.removeEventFilter(self)
+        self._untidy_help_menu()
         self._restore_classic()
         for a in self._bound_actions:
             self.mw.removeAction(a)
@@ -59,6 +66,47 @@ class Shell(QObject):
         if self.bar is not None:
             self.mw.removeToolBar(self.bar)
             self.bar.deleteLater()
+
+    # ---- the engine's Help menu (classic menus) --------------------------
+    def _tidy_help_menu(self):
+        """The engine's Help menu speaks for QGIS: donate to QGIS, its sponsors, commercial support, its home
+        page, a check for new QGIS versions, its bug tracker and its About box. In Biruni these mislead (a bug
+        report would go to QGIS, a "new version" to an engine Biruni does not update that way), so they are
+        hidden and Biruni's own Help entries (report a problem, updates, About with the credit to QGIS) take
+        their place. The developer manuals stay. Nothing is deleted: unload shows them again."""
+        self._help_hidden, self._help_added, self._help_holder = [], [], None
+        menu = next(iter(self.mw.findChildren(QMenu, "mHelpMenu")), None)
+        if menu is None:
+            return
+        for a in menu.actions():
+            if a.objectName() in HIDDEN_HELP_ACTIONS and a.isVisible():
+                a.setVisible(False)
+                self._help_hidden.append(a)
+        holder = QMenu(self.mw)
+        self.plugin.fill_help_menu(holder)
+        first = next((a for a in menu.actions() if a.isVisible()), None)
+        engine_dupes = (tr("Full Reference Manual (online)"), tr("Keyboard Shortcuts"))   # already in this menu
+        for a in holder.actions():
+            if a.text() in engine_dupes:
+                continue
+            menu.insertAction(first, a)
+            self._help_added.append(a)
+        sep = menu.insertSeparator(first) if first is not None else menu.addSeparator()
+        self._help_added.append(sep)
+        self._help_holder = holder   # keeps the moved actions alive
+
+    def _untidy_help_menu(self):
+        menu = next(iter(self.mw.findChildren(QMenu, "mHelpMenu")), None)
+        for a in getattr(self, "_help_added", ()):
+            if menu is not None and not sip.isdeleted(a):
+                menu.removeAction(a)
+        for a in getattr(self, "_help_hidden", ()):
+            if not sip.isdeleted(a):
+                a.setVisible(True)
+        self._help_hidden, self._help_added = [], []
+        if getattr(self, "_help_holder", None) is not None:
+            self._help_holder.deleteLater()
+            self._help_holder = None
 
     # ---- mode ----------------------------------------------------------
     def is_classic(self):

@@ -5,6 +5,9 @@ VERSION = "0.3.0"
 REPO = "HatemTarekGIS/biruni-gis"
 # Public project page.
 HOMEPAGE = f"https://github.com/{REPO}" if REPO else ""
+# Voluntary donations to Biruni (GitHub Sponsors). Empty hides the "Support Biruni" entries until the
+# sponsors profile is approved; Biruni stays free either way.
+SPONSOR_URL = ""
 # Updates of Biruni's own code (update/client.py, scripts/publish_update.py): where the signed list is, and the
 # public half of the key that signs it. A list signed with any other key is refused.
 UPDATE_URL = "https://biruni-gis.com/updates/"
