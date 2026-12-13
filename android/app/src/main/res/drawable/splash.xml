@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 8-11 launch window: brand teal with the mark in the middle (the page replaces it once loaded). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/brand" />
+    <item android:drawable="@mipmap/ic_launcher" android:gravity="center"
+        android:width="112dp" android:height="112dp" />
+</layer-list>

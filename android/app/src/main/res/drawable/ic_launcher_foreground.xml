@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adaptive icon foreground: al-Biruni's mountain method. A peak, the horizon of the earth, the level sight
+     line from the summit (dotted) and the dip line to the horizon (gold). Key shapes stay inside the 66dp safe
+     circle centred at 54,54. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- the peak; its foot is covered by the earth below -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M40,40 L57,77 L23,77 Z" />
+    <!-- the earth and its horizon -->
+    <path android:fillColor="#FF1A9488" android:pathData="M-10,78 Q54,60 118,78 L118,118 L-10,118 Z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round"
+        android:fillColor="#00000000" android:pathData="M-10,78 Q54,60 118,78" />
+    <!-- the level sight line -->
+    <path android:fillColor="#E6FFFFFF"
+        android:pathData="M50,40m-1.1,0a1.1,1.1 0,1 0,2.2 0a1.1,1.1 0,1 0,-2.2 0
+                          M56,40m-1.1,0a1.1,1.1 0,1 0,2.2 0a1.1,1.1 0,1 0,-2.2 0
+                          M62,40m-1.1,0a1.1,1.1 0,1 0,2.2 0a1.1,1.1 0,1 0,-2.2 0
+                          M68,40m-1.1,0a1.1,1.1 0,1 0,2.2 0a1.1,1.1 0,1 0,-2.2 0
+                          M74,40m-1.1,0a1.1,1.1 0,1 0,2.2 0a1.1,1.1 0,1 0,-2.2 0
+                          M80,40m-1.1,0a1.1,1.1 0,1 0,2.2 0a1.1,1.1 0,1 0,-2.2 0" />
+    <!-- the dip line to the horizon -->
+    <path android:strokeColor="#FFF5B400" android:strokeWidth="3" android:strokeLineCap="round"
+        android:fillColor="#00000000" android:pathData="M40,40 L77,71" />
+    <!-- the observer on the summit -->
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M40,40m-4.4,0a4.4,4.4 0,1 0,8.8 0a4.4,4.4 0,1 0,-8.8 0" />
+    <path android:fillColor="#FFF29100"
+        android:pathData="M40,40m-2.8,0a2.8,2.8 0,1 0,5.6 0a2.8,2.8 0,1 0,-5.6 0" />
+</vector>

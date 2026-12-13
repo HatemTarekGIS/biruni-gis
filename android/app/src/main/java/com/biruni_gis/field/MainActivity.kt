@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.window.OnBackInvokedDispatcher
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
@@ -24,6 +25,8 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import java.io.File
@@ -56,7 +59,18 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun makeWeb(savedInstanceState: Bundle?) {
         web = WebView(this)
-        setContentView(web)
+        // Android 15+ draws apps edge to edge: the page sits inside the system bars, which show the brand teal
+        val frame = FrameLayout(this)
+        frame.setBackgroundColor(getColor(R.color.brand))
+        frame.addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT))
+        ViewCompat.setOnApplyWindowInsetsListener(frame) { v, insets ->
+            val b = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime()
+                or WindowInsetsCompat.Type.displayCutout())
+            v.setPadding(b.left, b.top, b.right, b.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+        setContentView(frame)
         web.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
