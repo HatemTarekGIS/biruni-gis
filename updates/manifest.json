@@ -869,8 +869,8 @@
 2869
 ],
 "field_photos/SPEC.md": [
-"5bedab49cdd4b61e22e06774acd9ed2ef47296ff58dcad8fc916502b11987a6e",
-42405
+"91f934d6333713e3b8d4990a0539d6d414fc6afc21029da61e35c4957082520d",
+44957
 ],
 "field_photos/__init__.py": [
 "95bea81249c6e1b279b02f8feca4558c4e5c3da018e597bdd0c282d5a0061660",
@@ -905,8 +905,8 @@
 15702
 ],
 "field_photos/bridge.py": [
-"110d5f7f2945a5d04f29ed6e5b4ccdd8186946ebfa402308c090c566b738218d",
-82625
+"ef14216fb3ab6f840f9cd1557962ee008659bac3ec6b57a295d9bf6e714ff25c",
+82957
 ],
 "field_photos/bridge_host.py": [
 "1ba5253cf2f56de0bbcfbe6383c80a420922153a1f95b84d44bc1c4755515757",
@@ -945,8 +945,8 @@
 12137
 ],
 "field_photos/dock.py": [
-"1ffc7e8b58e351b0c60dfda09ba2ca31cc513b8dd03fc685403665beb5a36f37",
-167920
+"59cde232e7cdf872833c09f01b0e0ceaeb8df8e10912deecfb40e84822dc2ac7",
+170723
 ],
 "field_photos/drive.py": [
 "77b55059d29e093bc4393caf06e868567e8a24740acf73fa30854b2c7a6ea0ce",
@@ -977,12 +977,12 @@
 16144
 ],
 "field_photos/ladder.py": [
-"8aa0245a2da8d952e2e23f957fb53f0eff161d20ada0a6212dac759dc5efd174",
-11933
+"fa094b3b56f7490b2c59d35cf04c8dc3371c547291c57917e5bb39335c24063a",
+13357
 ],
 "field_photos/ladder_page.py": [
-"98a3438665d77c4e35548bceba286886571cd869c7dfb68e6af3d76391e29262",
-16322
+"0919f07fd20b1826978eda540f61a81dc47a7384d4a8571620740eb785f679f4",
+16700
 ],
 "field_photos/mailbox.py": [
 "592a40a5aec238ff03eaafd9b7c6ce18f3069a27cc03c4fbe594ba5bef275af3",
@@ -1024,6 +1024,10 @@
 "5e2df357995bd7803afd6b60ac8f72808f982519272104a373bf246d0537ae47",
 19804
 ],
+"field_photos/page_shift.py": [
+"a5e876639892a762b5beb76a2fc4916df7707a026a8d0299e2ee5f2376a13b98",
+19275
+],
 "field_photos/phone_preview.py": [
 "bda7adc37ded2ca49b632a9bb8cefc1f2ebbc9d3fcd8ed64a7dad87c4b5030a1",
 31596
@@ -1037,8 +1041,8 @@
 14151
 ],
 "field_photos/presence.py": [
-"801e2dc9407da7d0b5be775d7d190a1131234b2bf730ae62f6428e27e7dea9d5",
-9320
+"b6123cf568b4bcc72694c2e7106901e6afbfc7b8bdecbe72d06005b46dc4d840",
+9326
 ],
 "field_photos/recipients.py": [
 "8f09139d1024eba3a33f0ed67cfd4a21b9c717fa407ad7ad147eb5eaa1a4e583",
@@ -1053,12 +1057,20 @@
 4203
 ],
 "field_photos/server.py": [
-"cd7aa13d4d1e7f9f15c8a3760202fd81bbb18e781e43e81a23b8272ccddbbb95",
-228237
+"a6c873103dfd781a2a26fd6d6b5849ee05f53cea647685720c364b07a373c3f6",
+232064
+],
+"field_photos/shift_layer.py": [
+"0fa76fd37c39e0c10ae22144f35beeaee41801c2f724c6eddb2e0c5dd27f06dc",
+5602
+],
+"field_photos/shift_tracks.py": [
+"89cf6b61369b9962141fae30cfbcffaa73e294a9e08ac7878f4ea6680f6c6413",
+10985
 ],
 "field_photos/tracking_dialog.py": [
-"f7ba1982c5d7c3a065ee37a2826ceafc7774777aa6d98a2e16419a88c8d021fb",
-11917
+"a825c78f39a8ddfeba25dd81c50a3b2eeaa94644c20d095e13c41e154b29f917",
+12545
 ],
 "field_photos/tunnel.py": [
 "04c9ddcc5e8dec2fea1bd9b134f040ee919266b9a476452805e53de8858e28af",
@@ -1297,32 +1309,32 @@
 7710
 ],
 "i18n/ar.json": [
-"acd7da0a6b945258a6935322f7817cf33067c413337ef7c0c7ee6e3a69934e10",
-1027179
+"b353190cabda8856b44678e2e9a6bb369d6997c5a677304134452e1b23026f94",
+1030314
 ],
 "i18n/es.json": [
-"bb6e0a0979b43c2c0a88320bedbf3a13fbd2de583e18d27b38ebb96a231ce82a",
-883795
+"f070f94e2bed42360b3037886da14d935c7891bb8d7ae10567f540e6f8580cae",
+886514
 ],
 "i18n/fa.json": [
-"4473031617ab90578e2d5df0b0d512c8c5ea46fea9fa3b94ed17e50a4fb8390f",
-1081013
+"00fbb4c0fddf021e6c641670aeb729c0d99ac25fa49dcd3e97e146efe358be04",
+1084318
 ],
 "i18n/fr.json": [
-"3ac19f13c5cbf66ce3cf9fda4d465e3bb2b05febb0c1b4b40376c8f19337a888",
-911088
+"054daf4d1e612bf0e3356a0830ed7c2c1415ad1c52fb568db5904389584b3a5e",
+913883
 ],
 "i18n/pt_BR.json": [
-"f340f12579467a9a32d04d2fb5ad368ebd417ccb1a3bee6002cb8078d61035ce",
-878472
+"703e1e1430bd1671e5b133af43696ef5365e588b3dee7ec94c31e2242b642c8a",
+881136
 ],
 "i18n/synonyms/ar.json": [
 "5ba9a81ee4d0654c36ab3511b4d4c6906382837a45b9c546aaae3ca4819a3ae0",
 89553
 ],
 "i18n/tr.json": [
-"b49285f12e71d107aba2d6665f23838faec4d064a1a0d73eacc3263191aa9db3",
-871177
+"2698d47bb9b55b961550121f343b097d9a4c6a0395197d4ec2b309b63c0b667f",
+873750
 ],
 "icons.py": [
 "be7be684527ece7141202e166a8cee25ddf2e9a27a49868a9495bbde4d09c779",
@@ -1837,8 +1849,8 @@
 1548
 ],
 "resources/branding/splash.png": [
-"669793d26e08d4a4a346dffec537bf6c94a80699bf37d65347d01a3a60da81f3",
-145503
+"810d12fd9c2986ed7995d9976c28dafadbecbaa3f4a6d9a7322186c3c2450021",
+143627
 ],
 "resources/data/sample_points.xlsx": [
 "da8744adea13a5024215479987d60f70dbb342e4548bb24fe2bfd8b711f85b17",
@@ -4597,7 +4609,7 @@
 724
 ],
 "version.py": [
-"714bf6d745a7bc1f7ca8c7dee871913b03e1c248e1e3f8a1584c2cf4b9d0538e",
+"aa846892747c3dac02002fc7046504c72b76cd7de561b4f583abd603f43e5b3a",
 799
 ],
 "watermark/__init__.py": [
@@ -4627,9 +4639,9 @@
 },
 "format": "biruni-update",
 "notes": {
-"ar": "صفحة الهاتف: مسح الباركود ورمز QR، ومتوسط قراءات GPS لدقة أعلى، واتجاهات إلى موقع المهمة، وحماية أقوى للصور غير المرسلة ونسخة احتياطية مختومة. المكتب: محرر الاستمارات يدعم حقل الباركود وإعداد متوسط GPS، وحماية ملفات Excel وCSV المصدّرة من الصيغ الخبيثة، وقائمة المساعدة صارت خاصة ببيروني. وإصلاحات أخرى.",
-"en": "Phone page: barcode and QR scanning, GPS averaging for better accuracy, directions to the job site, stronger protection of unsent photos and a sealed backup. Office: the form editor supports barcode fields and GPS averaging, exported Excel and CSV files are protected from formula injection, and the Help menu is now Biruni's own. Plus other fixes."
+"ar": "وضع الوردية: مسار يوم العمل كاملًا لكل عضو في فريق الميدان، مع تعليم كل فجوة على الخريطة ومدتها. ومواقع الفريق صارت مشفّرة لحاسوب المكتب وحده. وإعداد جديد لمدة حفظ مسارات الورديات.",
+"en": "Shift mode: a full working-day track for each field team member, with every gap marked on the map with its length. Team positions are now sealed for the office computer only. New setting: how long to keep shift tracks."
 },
-"published": "2026-12-13T19:17:14+00:00",
-"version": "0.3.1"
+"published": "2026-12-13T21:20:33+00:00",
+"version": "0.3.2"
 }
