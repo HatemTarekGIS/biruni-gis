@@ -9,7 +9,7 @@ from qgis.PyQt.QtWidgets import (QComboBox, QDialog, QFileDialog, QFormLayout, Q
                                  QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMessageBox,
                                  QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
-from ..i18n import tr
+from ..i18n import is_rtl, tr
 from . import checks, owners, runbook
 
 LEVEL_BADGE = {
@@ -236,7 +236,7 @@ def someone_left_dialog(parent, cert_folder):
 
     left_map = doc.get("left") or {}
     if left_map:
-        prev_txt = "، ".join(f"{k} ({d})" for k, d in left_map.items())
+        prev_txt = ("، " if is_rtl() else ", ").join(f"{k} ({d})" for k, d in left_map.items())
         prev_lbl = QLabel(tr("Previously marked as left: {names}").format(names=prev_txt))
         prev_lbl.setWordWrap(True)
         prev_lbl.setObjectName("GpsHint")

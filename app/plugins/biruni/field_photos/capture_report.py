@@ -36,6 +36,15 @@ MISS_INK = QColor("#b42318")
 OK_INK = QColor("#0f7b55")
 
 
+def _is_builtin(schema):
+    """Shipped templates show only their name; office templates keep id@rev for audit."""
+    try:
+        from .capture_templates import is_builtin_template
+        return bool(schema) and is_builtin_template(schema)
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _lri(text):
     """Wrap LTR text (coordinates, ISO dates, IDs) in Unicode LRI/PDI isolation so digits are never reversed in RTL."""
     return f"{LRI}{text}{PDI}"
@@ -571,6 +580,7 @@ def report_model(job, merged_state, records=(), folder="", brand_folder=None):
         "title": job.get("title") or job_no or job_id,
         "template_title": schema.get("title") or "",
         "schema_ref": job.get("s") or schema_key(schema),
+        "builtin_template": _is_builtin(schema),
         "schema": schema,
         "status": job.get("st") or "open",
         "job_no": job_no,
@@ -860,7 +870,8 @@ def _draw_cover_page(painter, pen, model, page_no, total_pages, rtl=True):
     )
     meta_pairs = [
         (tr("Job title:"), model.get("title") or "—"),
-        (tr("Template:"), f"{model.get('template_title') or '—'} ({_lri(model.get('schema_ref') or '')})"),
+        (tr("Template:"), (model.get('template_title') or '—') if model.get("builtin_template") or not model.get("schema_ref")
+         else f"{model.get('template_title') or '—'} ({_lri(model.get('schema_ref'))})"),
         (tr("Job number"), _lri(model.get("job_no") or model.get("job_id") or "—")),
         (tr("Client / owner"), model.get("client") or "—"),
         (tr("First photo"), _lri(model.get("first_photo") or "—")),

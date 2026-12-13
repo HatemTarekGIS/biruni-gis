@@ -5,7 +5,7 @@ import json
 import os
 import time
 
-from ..i18n import tr
+from ..i18n import is_rtl, tr
 from . import owners
 
 LEVELS = ("ok", "warn", "bad", "na")
@@ -358,7 +358,7 @@ def _check_emergency_key(ctx):
         "group": grp,
         "title": title,
         "level": "ok",
-        "text": (tr("Emergency key holders: {names}.").format(names="، ".join(holders))
+        "text": (tr("Emergency key holders: {names}.").format(names=("، " if is_rtl() else ", ").join(holders))
                  if holders else tr("Emergency key is active.")),
         "fix": None,
     }]
