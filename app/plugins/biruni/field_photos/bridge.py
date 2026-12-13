@@ -224,6 +224,9 @@ def phone_url(key, lang="en", drive_pk=None):
     oh = org_host()
     if oh:
         url += f"&o={oh}"
+    from . import brand
+
+    url += brand.fragment()
     return url + f"&d=1&pk={drive_pk}" if drive_pk else url
 
 
@@ -633,6 +636,7 @@ if(!KEYB){const _kl=kept('biruni-last-link')||'';if(_kl){const _fi=_kl.indexOf('
  const _hp=new URLSearchParams(_fi>=0?_kl.slice(_fi+1):_kl),_k=_hp.get('k')||'';
  if(/^[A-Za-z0-9_-]{43}$/.test(_k)){HP=_hp;KEYB=_k}}}
 HASHL=HP.get('l');ROOM=KEYB.slice(0,12);
+const BRAND_N=HP.get('bn')||'',BRAND_C=HP.get('bc')||'';
 if(KEYB&&/^[A-Za-z0-9_-]{43}$/.test(KEYB)&&location.hash)keep('biruni-last-link',location.href);
 const _TH=HP.get('t')||'';
 const TUNH=/^[a-z0-9-]{3,80}$/.test(_TH)?(keep('biruni-tun-'+ROOM,_TH),_TH):(kept('biruni-tun-'+ROOM)||'');
@@ -728,6 +732,7 @@ async function handleAck(m){const f=acks.get(m.id);if(!f)return;
  else f.resolve(m.status===200&&f.kind==='preview'?202:m.status)}
 /* what the PC says, however it comes */
 function fromPc(m){SIG.notePc();if(m.t==='hello')hello(m);else if(m.t==='guide')setGuide(m.g);
+ else if(m.t==='brl'&&typeof brLogoTake==='function')brLogoTake(m.h,m.d);
  else if(m.t==='ack')handleAck(m);else if(m.t==='cgot')handleCopyGot(m);
  else if(m.t==='dgot'&&typeof driveGot==='function')driveGot(m);
  else if(m.t==='la'&&typeof m.s==='string')SIG.arrived(m.s,'direct');
@@ -872,7 +877,7 @@ async function startBridge(k){
   $('go').disabled=true;status(false,!KEYB?'nokey':'insecure');
   if(!KEYB&&typeof checkIosGate==='function')checkIosGate();return false}
  if(typeof checkIosGate==='function')checkIosGate();
- await bridgeKey(KEYB);SIG.start(onSignal,n=>{if(n&&!linking&&!lineOpen()){backoff=4000;connect()}});
+  await bridgeKey(KEYB);if(typeof brBoot==='function')await brBoot();SIG.start(onSignal,n=>{if(n&&!linking&&!lineOpen()){backoff=4000;connect()}});
  if(typeof LAD==='object')LAD.init();
  return true}
 (async()=>{await startBridge(KEYB);
@@ -883,10 +888,14 @@ async function startBridge(k){
 RECV_JS = r"""
 const HP=new URLSearchParams(location.hash.slice(1)),peers=new Map(),rphotos=new Map();let CFG={kinds:[],lang:'en',form:[]};
 function tell(ev){fetch('bridge-event',{method:'POST',body:JSON.stringify(ev)}).catch(()=>{})}
-const ports=new Set();let GUIDE_TXT='{"v":0,"items":[]}',GV=0;   /* every phone: on its own channel, or carried */
+const ports=new Set();let GUIDE_TXT='{"v":0,"items":[]}',GV=0,BRL_MSG='';   /* every phone: on its own channel, or carried */
+async function brandLogo(g){let h='';try{const b=g&&g.br&&JSON.parse(g.br.l);h=b&&b.lg&&b.lg.h||''}catch(e){}
+ if(!h){BRL_MSG='';return}if(BRL_MSG){try{if(JSON.parse(BRL_MSG).h===h)return}catch(e){}}
+ try{const r=await fetch('brand.png',{cache:'no-store'});if(!r.ok)return;const a=new Uint8Array(await r.arrayBuffer());let s='';for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));
+  BRL_MSG=JSON.stringify({t:'brl',h:h,d:btoa(s)});for(const p of ports)try{p.send(BRL_MSG)}catch(e){}}catch(e){}}
 setInterval(async()=>{try{const txt=await (await fetch('guide',{cache:'no-store'})).text(),g=JSON.parse(txt);
  if(g.v!==GV){GV=g.v;GUIDE_TXT=txt;for(const p of ports)try{p.send('{"t":"guide","g":'+txt+'}')}catch(e){}
-  SIG.send({t:'rguide',g:g},true)}}catch(e){}},3000);
+   brandLogo(g);SIG.send({t:'rguide',g:g},true)}}catch(e){}},3000);
 async function onOffer(o){if(o.t!=='offer'||!o.sid||peers.has(o.sid))return;
  const pc=new RTCPeerConnection({iceServers:BR.ice});peers.set(o.sid,pc);
  const end=()=>{peers.delete(o.sid);try{pc.close()}catch(e){}};
@@ -985,14 +994,14 @@ function serve(ch,end,pc){ch.binaryType='arraybuffer';const P={send:s=>ch.send(s
      const g=await IDSIGN('BRH1|'+m.e+'|'+kp.pub)||{};
      ch.send(JSON.stringify({t:'fwd',to:v.id,m:JSON.stringify({t:'hello',kinds:CFG.kinds,lang:CFG.lang,
       form:CFG.form||[],pk:CFG.pk||'',rl:CFG.rl||null,pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',org:CFG.org||'',nl:1,hs:1,now:Date.now(),eod:CFG.eod??18,e:kp.pub,ip:g.pub,is:g.sig})}));
-     tell({type:'phone',ua:String(m.ua||'').slice(0,160),via:true});if(GV)v.P.send('{"t":"guide","g":'+GUIDE_TXT+'}')}
+      tell({type:'phone',ua:String(m.ua||'').slice(0,160),via:true});if(GV)v.P.send('{"t":"guide","g":'+GUIDE_TXT+'}');if(BRL_MSG)v.P.send(BRL_MSG)}
     return}
    if(!v.key)return;const p=await E2E.open(v.key,data);
    if(p[0]===0)await handle(v.P,dec.decode(p.slice(1)));else await handle(v.P,p.slice(1).buffer)}).catch(()=>{})};
  const gone=id=>{const v=carried.get(id);if(v){ports.delete(v.P);carried.delete(id)}};
  ch.onopen=()=>{ports.add(P);ch.send(JSON.stringify({t:'hello',kinds:CFG.kinds,lang:CFG.lang,form:CFG.form||[],
   pk:CFG.pk||'',rl:CFG.rl||null,pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',org:CFG.org||'',nl:1,hs:1,now:Date.now(),eod:CFG.eod??18}));
-  if(GV)ch.send('{"t":"guide","g":'+GUIDE_TXT+'}')};
+   if(GV)ch.send('{"t":"guide","g":'+GUIDE_TXT+'}');if(BRL_MSG)ch.send(BRL_MSG)};
  ch.onclose=()=>{ports.delete(P);for(const id of [...carried.keys()])gone(id);end()};
  ch.onmessage=e=>{
   if(typeof e.data!=='string'){const v=nextBin;nextBin=null;
@@ -1105,7 +1114,8 @@ def phone_page(all_texts):
     page = page.replace("/*BOOT*/", BOOT_JS)
     return (page.replace("__LANG__", "en").replace("__DEFLANG__", "").replace("__DIR__", "ltr")
             .replace("__TEXTS__", json.dumps(all_texts, ensure_ascii=False, sort_keys=True).replace("</", "<\\/"))
-            .replace("__KINDS__", "[]").replace("__FORM__", "[]").replace("__PCKEY__", ""))
+            .replace("__KINDS__", "[]").replace("__FORM__", "[]").replace("__PCKEY__", "")
+            .replace("__BRAND__", ""))
 
 
 def _origin(url):

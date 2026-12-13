@@ -12,6 +12,7 @@ gps/browser.py); from anywhere it goes through a temporary tunnel (tunnel.py) th
 passes the bytes through. A random token in the address keeps everyone else out.
 """
 from collections import deque
+import base64
 import datetime as dt
 import hashlib
 import json
@@ -1124,7 +1125,14 @@ class PhotoServer:
         self.pl = None   # the signed tracking policy (policy.py): set with the bridge key in set_ladder
         self.mb = None   # the signed cloud mailbox descriptor (mailbox.py)
         self.eod_hour = int(eod_hour) if isinstance(eod_hour, int) and 0 <= eod_hour <= 23 else 18
-        self.page = render_page(page_texts, lang, kinds, self.store.form, self.handover.public)
+        self._page_args = (page_texts, lang, tuple(kinds), self.store.form, self.handover.public)
+        from . import brand
+
+        self.brand_doc = brand.load(self.cert_folder)
+        self.brand_logo = brand.load_logo(self.cert_folder) if self.brand_doc.get("lg") else None
+        self.brand_icons = None
+        self.br = None
+        self.page = render_page(*self._page_args, brand=dict(self.brand_doc, _logo=self.brand_logo or b""))
         # the bridge (bridge.py) runs a hidden receiver page on this PC that hands the photos in here
         self.bridge_config = json.dumps({"lang": lang,
                                          "kinds": [k for k in (s.strip() for s in kinds) if k][:24],
@@ -1223,15 +1231,34 @@ class PhotoServer:
                     self._send(200, json.dumps({"ok": True, "nl": 1, "hs": 1, "now": int(time.time() * 1000),
                                                 "eod": server.eod_hour}).encode("utf-8"))
                 elif route == "manifest.webmanifest":
-                    self._send(200, b'{"name":"Biruni GIS","short_name":"Biruni GIS","display":"standalone"}',
+                    name = (server.brand_doc.get("n") if isinstance(server.brand_doc, dict) else "") or "Biruni GIS"
+                    self._send(200, json.dumps({"name": name, "short_name": name, "display": "standalone"},
+                                               ensure_ascii=False, separators=(",", ":")).encode("utf-8"),
                                "application/manifest+json; charset=utf-8")
                 elif route in ("icon.png", "icon-512.png"):
+                    size = 512 if route == "icon-512.png" else 192
+                    if isinstance(server.brand_doc, dict) and any(server.brand_doc.get(k) for k in ("n", "w", "ac", "lg")):
+                        try:
+                            if server.brand_icons is None:
+                                from . import brand
+                                server.brand_icons = brand.make_icons((192, 512), folder=server.cert_folder)
+                            data = server.brand_icons.get(size)
+                            if data:
+                                self._send(200, data, "image/png")
+                                return
+                        except Exception:  # noqa: BLE001 - keep the stock icon if branded rendering is unavailable
+                            pass
                     icon_src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "resources", "branding",
                                             "logo-1024.png" if route == "icon-512.png" else "logo-256.png")
                     try:
                         with open(icon_src, "rb") as f:
                             self._send(200, f.read(), "image/png")
                     except OSError:
+                        self._send(404)
+                elif route == "brand.png":
+                    if server.brand_logo:
+                        self._send(200, server.brand_logo, "image/png")
+                    else:
                         self._send(404)
                 elif route == "sw.js":
                     self._send(200, b"/* sw */", "application/javascript")
@@ -1509,6 +1536,7 @@ class PhotoServer:
         self._rl_key = key
         self.refresh_recipients()
         self.refresh_policy()
+        self.refresh_brand()
         self.xin = queue.Queue()
         self.xout = deque(maxlen=64)
         self.tunnel_host = ""
@@ -1541,6 +1569,22 @@ class PhotoServer:
             self.pl = None
         self._publish_guide()
         return self.pl
+
+    def refresh_brand(self):
+        """Cache the signed company identity and phone logo, then republish it."""
+        from . import brand
+
+        key = getattr(self, "_rl_key", None)
+        self.brand_doc = brand.load(self.cert_folder)
+        self.brand_logo = brand.load_logo(self.cert_folder) if self.brand_doc.get("lg") else None
+        self.brand_icons = None
+        try:
+            self.br = brand.signed(key, folder=self.cert_folder) if key else None
+        except Exception:  # noqa: BLE001 - a bad identity must never stop field photos
+            self.br = None
+        self.page = render_page(*self._page_args, brand=dict(self.brand_doc, _logo=self.brand_logo or b""))
+        self._publish_guide()
+        return self.br
 
     def take_env(self, s, via):
         """Process a sealed ladder envelope; queue positions and ladder info, return sealed ack."""
@@ -1620,7 +1664,8 @@ class PhotoServer:
         rl = getattr(self, "rl", None)
         pl = getattr(self, "pl", None)
         mb = getattr(self, "mb", None)
-        if indoor or cap or rl or pl or mb:
+        br = getattr(self, "br", None)
+        if indoor or cap or rl or pl or mb or br:
             g = json.loads(self.guide)
             if indoor:
                 g["indoor"] = indoor
@@ -1632,6 +1677,8 @@ class PhotoServer:
                 g["pl"] = pl
             if mb:
                 g["mb"] = mb
+            if br:
+                g["br"] = br
             self.guide = json.dumps(g, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         return n
 
@@ -1663,6 +1710,7 @@ def _read(stream, n):
 def phone_texts(tr):
     """The phone page's texts in one language (tr: the translation of an English text)."""
     return {"title": tr("Biruni GIS - field photos"),
+            "brandFrom": tr("From your office:"), "brandBy": tr("Biruni GIS"),
             "intro": tr("Allow the location when asked. Each photo appears on the computer's map at once and "
                         "is saved there. Keep this page open."),
             "start": tr("Start"), "waiting": tr("Waiting for the location…"), "shoot": tr("Take a photo"),
@@ -1932,15 +1980,27 @@ def all_phone_texts():
     return out
 
 
-def render_page(texts, lang="en", kinds=(), form=(), pckey=""):
+def render_page(texts, lang="en", kinds=(), form=(), pckey="", brand=None):
     """texts: {language: phone_texts(...)}; lang: the language the page opens in (the phone can switch)."""
     kinds = [k for k in (s.strip() for s in kinds) if k][:24]
+    baked = ""
+    if isinstance(brand, dict):
+        from . import brand as brand_mod
+
+        if brand_mod.has_brand(brand):
+            doc = {k: brand.get(k, "") for k in ("n", "w", "ac")}
+            logo = brand.get("_logo") if isinstance(brand.get("_logo"), (bytes, bytearray)) else None
+            if logo is None and brand.get("lg"):
+                logo = brand_mod.load_logo()
+            payload = json.dumps({"d": doc, "l": base64.b64encode(logo).decode("ascii") if logo else ""},
+                                 ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            baked = base64.b64encode(payload).decode("ascii")
     return (PAGE.replace("__LANG__", lang.replace("_", "-")).replace("__DEFLANG__", lang)
             .replace("__DIR__", "rtl" if lang in ("ar", "fa") else "ltr")
             .replace("__TEXTS__", json.dumps(texts, ensure_ascii=False).replace("</", "<\\/"))
             .replace("__KINDS__", json.dumps(kinds, ensure_ascii=False).replace("</", "<\\/"))
             .replace("__FORM__", json.dumps(clean_form(list(form)), ensure_ascii=False).replace("</", "<\\/"))
-            .replace("__PCKEY__", pckey or "")).encode("utf-8")
+            .replace("__PCKEY__", pckey or "").replace("__BRAND__", baked)).encode("utf-8")
 
 
 PAGE = r"""<!doctype html><html lang="__LANG__" dir="__DIR__"><head><meta charset="utf-8">
@@ -1967,8 +2027,12 @@ svg{width:1em;height:1em;flex:none}
 button{font:inherit;cursor:pointer}
 .top{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:10px;
  padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:var(--bg)}
-.brand{display:flex;flex:none;align-items:center;gap:9px;font-weight:700;font-size:17px;letter-spacing:-.01em}
+.brand{display:flex;min-width:0;align-items:center;gap:9px;font-weight:700;font-size:17px;letter-spacing:-.01em}
+.brandcopy{min-width:0;line-height:1.12}.brandline{display:flex;align-items:center;min-width:0;gap:7px}
+#title{display:block;min-width:0;max-width:34vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.byline{display:block;margin-top:2px;font-size:10px;font-weight:600;letter-spacing:.02em;color:var(--dim);white-space:nowrap}
 .logo{width:30px;height:30px;border-radius:10px;background:var(--accent);color:var(--ink);display:grid;place-items:center;font-size:18px}
+#brLogo{display:none;width:30px;height:30px;object-fit:contain;border-radius:8px;flex:none}
 .tools{display:flex;gap:8px;align-items:center;min-width:0}
 #waitPill{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis}   /* a long count never widens the page */
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:6px 11px;border-radius:999px;
@@ -2001,6 +2065,8 @@ main{max-width:520px;margin:0 auto;padding:10px 16px 16px}
  color:var(--ink);display:grid;place-items:center;font-size:24px;border:4px solid var(--bg)}
 h1{font-size:27px;line-height:1.2;margin:0 0 10px;letter-spacing:-.02em}
 .intro p{color:var(--dim);margin:0 auto 26px;max-width:32ch}
+.brandwelcome{margin:-12px auto 20px;max-width:34ch;color:var(--text)}
+.brandwelcome .lbl{display:block;margin-bottom:2px}.brandwelcome bdi{display:block;font-weight:700}
 .primary{width:100%;padding:16px;border:0;border-radius:16px;background:var(--accent);color:var(--ink);font-size:17px;
  font-weight:700;box-shadow:var(--shadow);transition:transform .12s}
 .primary:active{transform:scale(.98)}.primary:disabled{opacity:.45}
@@ -2021,7 +2087,7 @@ h1{font-size:27px;line-height:1.2;margin:0 0 10px;letter-spacing:-.02em}
 .kinds::-webkit-scrollbar{display:none}
 .kinds button{flex:none;font-size:15px;font-weight:600;padding:8px 15px;border-radius:999px;border:1px solid var(--line);
  background:var(--bg);color:var(--text);transition:background .15s,color .15s,border-color .15s}
-.kinds button.sel{background:var(--accent);border-color:var(--accent);color:#fff}
+.kinds button.sel{background:var(--accent);border-color:var(--accent);color:var(--ink)}
 input.in{width:100%;font:inherit;padding:12px 14px;border-radius:13px;border:1px solid var(--line);
  background:var(--bg);color:var(--text);outline:none;transition:border-color .15s;min-height:48px}
 input.in:focus{border-color:var(--accent)}
@@ -2062,7 +2128,7 @@ input.in:focus{border-color:var(--accent)}
 .panel .lbl{padding:0 12px 6px}
 .panel button{display:flex;justify-content:space-between;align-items:center;width:100%;font-size:17px;padding:13px 12px;
  border:0;border-radius:13px;background:transparent;color:var(--text);text-align:start}
-.panel button.sel{background:var(--soft);font-weight:700}.panel button.sel::after{content:"✓";color:var(--accent)}
+.panel button.sel{background:var(--soft);color:var(--text);font-weight:700}.panel button.sel::after{content:"✓";color:var(--accent)}
 @keyframes up{from{transform:translateY(48px);opacity:0}}@keyframes fade{from{opacity:0}}
 .toast{position:fixed;left:50%;bottom:calc(126px + env(safe-area-inset-bottom));z-index:8;transform:translate(-50%,16px);
  opacity:0;background:var(--text);color:var(--bg);padding:10px 18px;border-radius:999px;font-size:14px;font-weight:600;
@@ -2121,7 +2187,7 @@ input.in:focus{border-color:var(--accent)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
 <header class="top">
- <div class="brand"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="11" r="3"/><path d="M17.66 16.66L13.41 20.9a2 2 0 0 1-2.83 0l-4.24-4.24a8 8 0 1 1 11.32 0z"/></svg></span><span id="title">Biruni GIS</span></div>
+ <div class="brand"><img id="brLogo" alt=""><span class="logo" id="biruniLogo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="11" r="3"/><path d="M17.66 16.66L13.41 20.9a2 2 0 0 1-2.83 0l-4.24-4.24a8 8 0 1 1 11.32 0z"/></svg></span><span class="brandcopy"><span class="brandline"><bdi id="title">Biruni GIS</bdi></span><span class="byline" id="byline">Biruni GIS</span></span></div>
  <div class="tools"><button class="pill hide" id="trkPill" type="button"></button><span class="pill warn hide" id="waitPill"></span><span class="pill" id="chip"><i class="dot wait" id="dot"></i><span id="chipText"></span></span>
  <button class="pill" id="langBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M11.5 3a17 17 0 0 0 0 18M12.5 3a17 17 0 0 1 0 18"/></svg><span id="langCode"></span></button></div>
 </header>
@@ -2148,7 +2214,7 @@ input.in:focus{border-color:var(--accent)}
 <section id="intro" class="intro">
  <div class="hero"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h1a2 2 0 0 0 2-2a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2"/><circle cx="12" cy="13" r="3"/></svg>
  <span class="pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="11" r="3"/><path d="M17.66 16.66L13.41 20.9a2 2 0 0 1-2.83 0l-4.24-4.24a8 8 0 1 1 11.32 0z"/></svg></span></div>
- <h1 id="hero"></h1><p id="introText"></p><button class="primary" id="go" type="button"></button>
+ <h1 id="hero"></h1><p id="introText"></p><div class="brandwelcome hide" id="brWelcome"><span class="lbl" id="brFrom"></span><bdi id="brWelcomeText"></bdi></div><button class="primary" id="go" type="button"></button>
 </section>
 <section id="work" class="hide">
  <div class="card hide" id="guideCard">
@@ -2230,12 +2296,54 @@ input.in:focus{border-color:var(--accent)}
  <button type="button" id="consNo"></button></div></div>
 <div class="toast" id="toast"></div>
 <script>
-let ALL=__TEXTS__,KINDS=__KINDS__,FORM=__FORM__,ROOM='',HASHL=null,GPSMODE=false,T={},LANG='en',PCKEY='__PCKEY__';const DEF='__DEFLANG__',$=i=>document.getElementById(i);
+let ALL=__TEXTS__,KINDS=__KINDS__,FORM=__FORM__,ROOM='',HASHL=null,GPSMODE=false,T={},LANG='en',PCKEY='__PCKEY__';const DEF='__DEFLANG__',BRAND64='__BRAND__',$=i=>document.getElementById(i);
 const NAMES={en:'English',ar:'العربية',es:'Español',pt_BR:'Português',fr:'Français',tr:'Türkçe',fa:'فارسی'};
 function pick(l){if(!l)return null;l=String(l).replace('-','_');if(ALL[l])return l;const b=l.split('_')[0].toLowerCase();
  return Object.keys(ALL).find(k=>k.split('_')[0].toLowerCase()===b)||null}
 function keep(k,v){try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}}
 function kept(k){try{return localStorage.getItem(k)}catch(e){return null}}
+/*BRAND{*/
+try{
+var BRP='.,:;!?\'"-–—/()&+#@%_،؛؟«»¿¡‘’“”·',BRD={room:null,doc:null,env:null,logo:'',url:''};
+function brErr(s){throw new Error(s)}
+function brText(v,n,field){if(v==null)v='';if(typeof v!=='string')brErr('bad_type');let s=v.normalize('NFC'),o='';
+ for(const ch of s){if('\r\n\t\u2028\u2029'.includes(ch)){o+=' ';continue}if(/[\p{Cc}\p{Cf}]/u.test(ch))continue;
+  if(/\p{Zs}/u.test(ch)){o+=' ';continue}if(/[\p{L}\p{M}\p{Nd}]/u.test(ch)||BRP.includes(ch))o+=ch}
+ o=o.replace(/ +/g,' ').trim();const low=o.toLocaleLowerCase('und');if(low.includes('://')||low.includes('www.'))brErr('url_not_allowed');
+ const folded=low.normalize('NFD').replace(/\p{Mn}|ـ/gu,'');if(folded.includes('biruni')||folded.includes('بيروني')||folded.includes('بيرونى'))brErr('reserved_name');
+ if([...o].length>n)brErr(field==='n'?'name_too_long':'welcome_too_long');return o}
+function brClean(d){if(d==null)d={};if(typeof d!=='object'||Array.isArray(d))brErr('bad_type');let ac=d.ac==null?'':d.ac;
+ if(typeof ac!=='string')brErr('invalid_accent');ac=ac.trim();if(ac.startsWith('#'))ac=ac.slice(1);if(ac&&!/^[0-9a-f]{6}$/i.test(ac))brErr('invalid_accent');
+ return {n:brText(d.n,40,'n'),w:brText(d.w,120,'w'),ac:ac.toUpperCase()}}
+function brVars(ac){ac=brClean({ac:ac}).ac||'12A594';const rgb=h=>[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)),hex=a=>'#'+a.map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase();
+ const mix=(a,b,p)=>a.map((x,i)=>Math.floor((x*(100-p)+b[i]*p+50)/100)),lin=c=>{const s=c/255;return s<=.04045?s/12.92:Math.pow((s+.055)/1.055,2.4)},lum=a=>.2126*lin(a[0])+.7152*lin(a[1])+.0722*lin(a[2]),con=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)},step=(a,to,bg,min)=>{for(let i=0;i<14;i++){const p=i===13?100:i*8,c=p?mix(a,to,p):a;if(con(c,bg)>=min)return c}return to};
+ const b=rgb(ac),z=[0,0,0],w=[255,255,255],dark=[23,27,32],light=step(b,z,w,3),dk=step(b,w,dark,4.5),pr=step(b,z,w,4.5),ink=con(light,z)>con(light,w)?z:w;
+ return {light:hex(light),dark:hex(dk),print:hex(pr),ink:hex(ink),soft:hex(mix(light,w,85)),adjusted:light.some((x,i)=>x!==b[i])||dk.some((x,i)=>x!==b[i])}}
+function brResetLogo(){if(BRD.url){try{URL.revokeObjectURL(BRD.url)}catch(e){}BRD.url=''}BRD.logo='';$('brLogo').removeAttribute('src');$('brLogo').style.display='none';$('biruniLogo').style.display='grid'}
+function brPaint(doc,keepLogo){let d=null;try{d=doc?brClean(doc):null}catch(e){d=null}BRD.doc=d;
+ const root=document.documentElement.style;if(!d){for(const k of ['--accent','--ink','--soft'])root.removeProperty(k)}else{const v=brVars(d.ac),dark=matchMedia&&matchMedia('(prefers-color-scheme:dark)').matches;root.setProperty('--accent',dark?v.dark:v.light);root.setProperty('--ink',v.ink);root.setProperty('--soft',v.soft)}
+ const name=d&&d.n?d.n:'Biruni GIS',welcome=d&&d.w?d.w:'';$('title').textContent=name;document.title=d&&d.n?d.n+' - '+(T.hero||'Field photos'):(T.title||'Biruni GIS - field photos');
+ $('brFrom').textContent=T.brandFrom||'From your office:';$('brWelcomeText').textContent=welcome;$('brWelcome').classList.toggle('hide',!welcome);if(!keepLogo)brResetLogo();return d}
+async function brLogoTake(h,d){try{if(typeof h!=='string'||!/^[0-9a-f]{64}$/.test(h)||typeof d!=='string'||!d)return false;
+ const raw=Uint8Array.from(atob(d),c=>c.charCodeAt(0)),got=hhex(await crypto.subtle.digest('SHA-256',raw));if(got!==h)return false;
+ brResetLogo();const u=URL.createObjectURL(new Blob([raw],{type:'image/png'}));BRD.url=u;BRD.logo=h;$('brLogo').src=u;$('brLogo').style.display='block';$('biruniLogo').style.display='none';keep('biruni-brl-'+ROOM,JSON.stringify({h:h,d:d}));return true}catch(e){return false}}
+function brGet(){if(BRD.room!==ROOM){BRD.room=ROOM;BRD.env=null}const pin=typeof ID==='object'&&ID&&ID.pin?ID.pin:null;
+ if(!BRD.env&&pin)try{const c=JSON.parse(kept('biruni-br-'+ROOM)||'null');if(c&&c.lst&&c.lst.room===ROOM)BRD.env=c}catch(e){}return BRD.env}
+function brBad(){if(typeof SIG==='object'&&SIG)SIG.refused=(SIG.refused||0)+1;return false}
+async function brTake(br){try{if(!br||typeof br.l!=='string'||typeof br.ip!=='string'||typeof br.is!=='string'||new TextEncoder().encode(br.l).length>1500)return false;
+ const pin=typeof ID==='object'&&ID&&ID.pin?ID.pin:null;if(!pin||!ROOM)return false;const cur=brGet(),text='BRBR1|'+hhex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(br.l)));
+ if(typeof IDOK!=='function'||!await IDOK(br.ip,br.is,text))return brBad();const d=JSON.parse(br.l);if(!d||d.v!==1||!Number.isInteger(d.seq)||d.seq<1||d.room!==ROOM||!Number.isInteger(d.made)||d.made<0)return brBad();
+ const c=brClean(d);if(c.n!==d.n||c.w!==d.w||c.ac!==d.ac)return brBad();if(d.lg!=null){const x=d.lg;if(!x||typeof x!=='object'||!(/^[0-9a-f]{64}$/.test(x.h))||!Number.isInteger(x.n)||x.n<1||x.n>16384||!Array.isArray(x.px)||x.px.length!==2||x.px.some(v=>!Number.isInteger(v)||v<1||v>192))return brBad()}
+ if(cur&&d.seq<=cur.lst.seq)return brBad();const v={l:br.l,lst:d};keep('biruni-br-'+ROOM,JSON.stringify(v));BRD.env=v;const has=!!(c.n||c.w||c.ac||d.lg);brPaint(has?c:null,!!d.lg);
+ if(d.lg){let q=null;try{q=JSON.parse(kept('biruni-brl-'+ROOM)||'null')}catch(e){}if(q&&q.h===d.lg.h)await brLogoTake(q.h,q.d);else brResetLogo()}else{keep('biruni-brl-'+ROOM,null);brResetLogo()}return true}catch(e){return brBad()}}
+function brApply(doc,logoB64){const d=doc?brClean(doc):null;brPaint(d,false);if(d&&logoB64){try{const raw=Uint8Array.from(atob(logoB64),c=>c.charCodeAt(0));const u=URL.createObjectURL(new Blob([raw],{type:'image/png'}));BRD.url=u;$('brLogo').src=u;$('brLogo').style.display='block';$('biruniLogo').style.display='none'}catch(e){}}return !!d}
+async function brBoot(){let cur=brGet();if(cur&&cur.lst){const x=cur.lst,has=!!(x.n||x.w||x.ac||x.lg);brPaint(has?x:null,!!x.lg);if(x.lg){let q=null;try{q=JSON.parse(kept('biruni-brl-'+ROOM)||'null')}catch(e){}if(q&&q.h===x.lg.h)await brLogoTake(q.h,q.d)}return}
+ if(BRAND64&&BRAND64.charAt(0)!=='_'){try{const p=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(BRAND64),c=>c.charCodeAt(0))));brApply(p.d,p.l||'');return}catch(e){}}
+ const hp=typeof HP!=='undefined'?HP:new URLSearchParams(location.hash.slice(1)),bn=typeof BRAND_N!=='undefined'?BRAND_N:(hp.get('bn')||''),bc=typeof BRAND_C!=='undefined'?BRAND_C:(hp.get('bc')||'');let f=null;
+ if(bn||bc){try{f=brClean({n:bn,w:'',ac:bc});keep('biruni-br0-'+ROOM,JSON.stringify(f))}catch(e){f=null}}else try{f=JSON.parse(kept('biruni-br0-'+ROOM)||'null');if(f)f=brClean(f)}catch(e){f=null}if(f)brPaint(f,false)}
+Object.assign(window,{brClean:brClean,brVars:brVars,brPaint:brPaint,brLogoTake:brLogoTake,brTake:brTake,brApply:brApply,brBoot:brBoot});
+}catch(e){}
+/*}BRAND*/
 var SKEW=0,SKEW_OK=false;
 function NOW(){return Date.now()+SKEW}
 function noteTime(ms){if(typeof ms==='number'&&isFinite(ms)&&ms>1700000000000){SKEW=Math.round(ms-Date.now());SKEW_OK=true}}
@@ -2255,7 +2363,7 @@ if(!PCKEY||PCKEY.charAt(0)==='_')PCKEY=kept('biruni-pckey-'+ROOM)||'';else keep(
 let fix=null,compass=null,kind='',sent=0,db=null,mem=[],busy=false,pending=null,lastSt=null,started=false,privMode=false;
 const dev=((navigator.userAgentData&&navigator.userAgentData.platform)||navigator.platform||'').slice(0,40);
 const bare=s=>String(s||'').replace(/\s*[:：]\s*$/,'');
-function label(){document.title=T.title;$('hero').textContent=T.hero;$('introText').textContent=T.intro;
+function label(){document.title=T.title;$('hero').textContent=T.hero;$('introText').textContent=T.intro;$('byline').textContent=T.brandBy||'Biruni GIS';
  $('go').textContent=T.start;$('note').placeholder=T.note;$('lPos').textContent=T.position;$('lDir').textContent=T.direction;
  $('lKind').textContent=T.kind;$('lRecent').textContent=T.recent;$('lLang').textContent=T.language;
  $('lGuide').textContent=T.guide;$('lMe').textContent=T.me;
@@ -2288,7 +2396,7 @@ function label(){document.title=T.title;$('hero').textContent=T.hero;$('introTex
  if(typeof updateSpaceInfo==='function')updateSpaceInfo();
  if(typeof count==='function')count();
  if(typeof plUpdateUi==='function')plUpdateUi(false);
- if(typeof driveLabel==='function')driveLabel();if(typeof capLabel==='function')capLabel()}
+ if(typeof driveLabel==='function')driveLabel();if(typeof capLabel==='function')capLabel();if(typeof brPaint==='function')brPaint(BRD.doc,true)}
 function setLang(l){LANG=l;T=Object.assign({},ALL.en||{},ALL[l]||{});const h=document.documentElement;
  h.lang=l.replace('_','-');h.dir=(l==='ar'||l==='fa')?'rtl':'ltr';label();drawKinds();drawForm();if(typeof capDraw==='function')capDraw();
  if(lastSt)status(lastSt[0],lastSt[1]);else chip('wait')}
@@ -2377,6 +2485,7 @@ function setGuide(g){if(!g||!Array.isArray(g.items))return;GUIDE=g;INDOOR=g.indo
  if(g.rl&&typeof rlTake==='function')rlTake(g.rl).then(ok=>{if(ok)sealWaiting()});
  if(g.pl&&typeof plTake==='function')plTake(g.pl);
  if(g.mb&&typeof mbTake==='function')mbTake(g.mb);
+  if(g.br&&typeof brTake==='function')brTake(g.br);
  try{const j=JSON.stringify(g);if(j.length<250000)keep('biruni-guide-'+ROOM,j)}catch(e){}
  $('guideCard').classList.toggle('hide',!g.items.length);drawGuide();if(room)drawRoom()}
 function segDist(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy;let t=l?((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l:0;
@@ -3517,7 +3626,7 @@ function updatePersistBanner(){const b=$('persistWarn');if(!b)return;
  b.textContent=T.persistWarn||'Browser storage is not marked persistent. Keep this page open or export a backup bundle before closing.';
  b.classList.toggle('hide',!persistRefused)}
 function updateQuotaBanner(){const b=$('quotaWarn');if(!b)return;
- b.textContent=T.quotaStop||'Phone storage is full. Capture is stopped so queued items are not lost — connect to the office or export a backup bundle.';
+ b.textContent='⚠ '+(T.quotaStop||'Phone storage is full. Capture is stopped so queued items are not lost — connect to the office or export a backup bundle.');
  b.classList.toggle('red',quotaStopped);
  b.classList.toggle('hide',!quotaStopped)}
 function updateSpaceInfo(){const el=$('spaceInfo');if(!el)return;
@@ -3554,7 +3663,7 @@ async function updateUnsentBanner(){
  const days=Math.floor(Math.max(0,now-oldest)/86400000);
  if(days<3){b.classList.add('hide');b.classList.remove('amber','red');return {n:a.length,days:days,level:''}}
  const level=days>=5?'red':'amber';
- b.textContent=(T.unsentBanner||'{n} items not protected for {d} days').replace('{n}',a.length).replace('{d}',days);
+ b.textContent='⚠ '+(T.unsentBanner||'{n} items not protected for {d} days').replace('{n}',a.length).replace('{d}',days);
  b.classList.remove('hide','amber','red');b.classList.add(level);
  return {n:a.length,days:days,level:level}}
 async function buildBundles(maxChunkBytes){
@@ -3609,6 +3718,7 @@ async function exportBundles(){
  finally{if(btn)btn.disabled=false}}
 if($('exportBtn'))$('exportBtn').onclick=exportBundles;
 setLang(pick(kept('biruni-lang'))||pick(HASHL)||pick(DEF)||pick(navigator.language)||'en');
+if(typeof brBoot==='function')brBoot();
 checkIosGate();
 try{const c=JSON.parse(kept('biruni-cap-'+ROOM)||'null');if(c)capSet(c)}catch(e){}
 try{const g=JSON.parse(kept('biruni-guide-'+ROOM)||'null');if(g)setGuide(g)}catch(e){}

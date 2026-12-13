@@ -543,6 +543,7 @@
  "Binary DXF and DWG files are not supported: save the drawing as an ASCII DXF, or use DWG / DXF Import.": "فایل‌های DXF دودویی و DWG پشتیبانی نمی‌شوند: نقشه را به‌صورت DXF متنی (ASCII) ذخیره کنید یا از ورود DWG / DXF استفاده کنید.",
  "Binary DXF files are not supported: save the drawing as an ASCII DXF.": "فایل‌های DXF دودویی پشتیبانی نمی‌شوند: نقشه را به‌صورت DXF متنی (ASCII) ذخیره کنید.",
  "Biruni": "Biruni",
+ "Biruni GIS": "Biruni GIS",
  "Biruni GIS - field photos": "Biruni GIS - عکس‌های میدانی",
  "Biruni GIS - phone location": "Biruni GIS - موقعیت تلفن",
  "Biruni GIS is a free and open-source desktop GIS for surveyors, engineers and everyone who works with maps.": "Biruni GIS یک GIS رومیزی رایگان و متن‌باز برای نقشه‌برداران، مهندسان و همه کسانی است که با نقشه کار می‌کنند.",
@@ -1822,6 +1823,7 @@
  "From the largest feature": "از بزرگ‌ترین عارضه",
  "From the list: {v}": "از فهرست: {v}",
  "From the names field or the stops": "از فیلد نام‌ها یا ایستگاه‌ها",
+ "From your office:": "از دفتر شما:",
  "From {a} to {b}, middle value {m}.": "از {a} تا {b}، مقدار میانی {m}.",
  "Front": "جلو",
  "Front setback (m)": "عقب‌نشینی جلو (متر)",
@@ -8863,5 +8865,9 @@
  "Beverages": "نوشیدنی‌ها",
  "Snacks": "تنقلات",
  "Dairy": "لبنیات",
- "The job is closed, but its archive could not be built: {error}": "مأموریت بسته شد، اما بایگانی آن ساخته نشد: {error}"
+ "The job is closed, but its archive could not be built: {error}": "مأموریت بسته شد، اما بایگانی آن ساخته نشد: {error}",
+ "Live preview is turned off.": "پیش‌نمایش زنده خاموش است.",
+ "Starting the preview…": "در حال آغاز پیش‌نمایش…",
+ "Live preview is not available on this computer.": "پیش‌نمایش زنده روی این رایانه در دسترس نیست.",
+ "Cannot preview this draft yet": "هنوز نمی‌توان این پیش‌نویس را پیش‌نمایش کرد"
 }

@@ -101,8 +101,9 @@ m = re.search(r'<meta http-equiv="Content-Security-Policy" content="([^"]*)"', h
 policy = m.group(1) if m else ""
 check(bool(policy) and "connect-src" not in policy and "img-src blob:" in policy and "default-src 'none'" in policy,
       "the CSP has no connect-src, img-src is blob: and the default is none")
-check(not re.search(r"<link[^>]*rel=\"(?:manifest|icon|apple-touch-icon)\"", html) and "<img" not in html,
-      "the page has no manifest / icon links or images to fetch")
+check(not re.search(r"<link[^>]*rel=\"(?:manifest|icon|apple-touch-icon)\"", html)
+      and not re.search(r"<img[^>]+src=", html),
+      "the page has no manifest / icon links or image sources to fetch")
 check("location.hash" in html and "#k=" not in html.split("<script>")[0],
       "there is no connection key (the page reads #k from its address, and the address has none)")
 check(html.count("<script>") == 1 and html.count("<style>") == 1, "the page keeps one script and one style")
@@ -253,7 +254,7 @@ check(not csp_lines(host), "no 'Content Security Policy' line on the helper's st
 live = ev(host, "[%s]" % ",".join(f"typeof {s}" for s in pp.PAGE_SYMBOLS))
 check(isinstance(live, list) and len(live) == len(pp.PAGE_SYMBOLS) and "undefined" not in live,
       "every page symbol the driver uses exists in the running page " + str(live))
-check(ev(host, "typeof brApply") == "undefined", "brApply is not in this page yet (the driver skips it)")
+check(ev(host, "typeof brApply") == "function", "brApply is available to the preview driver")
 
 # an error inside the page is reported, and the next apply still works
 r = apply(host, {"lang": "en", "mode": "form", "form": [None]})

@@ -83,8 +83,9 @@ bridge_html = bridge.with_csp(bridge_raw)
 
 check(lan_html.count("<script>") == 1 and lan_html.count("<style>") == 1, "LAN page keeps one script and one style")
 check(bridge_html.count("<script>") == 1 and bridge_html.count("<style>") == 1, "Bridge CSP page keeps one script and one style")
-check(".kinds button.sel{background:var(--accent);border-color:var(--accent);color:#fff}" in lan_html,
-      "selected choice labels use high-contrast white text in both color schemes")
+check(".kinds button.sel{background:var(--accent);border-color:var(--accent);color:var(--ink)}" in lan_html
+      and ".panel button.sel{background:var(--soft);color:var(--text);font-weight:700}" in lan_html,
+      "selected choices: ink on the accent fill, normal text on the soft sheet fill (readable light and dark)")
 
 node = shutil.which("node") or next((p for p in (r"C:\Program Files\nodejs\node.exe",) if os.path.isfile(p)), None)
 if node:

@@ -543,6 +543,7 @@
  "Binary DXF and DWG files are not supported: save the drawing as an ASCII DXF, or use DWG / DXF Import.": "ملفات DXF الثنائية وDWG غير مدعومة: احفظ الرسم بصيغة DXF نصية (ASCII)، أو استخدم «استيراد DWG / DXF».",
  "Binary DXF files are not supported: save the drawing as an ASCII DXF.": "ملفات DXF الثنائية غير مدعومة: احفظ الرسم بصيغة DXF نصية (ASCII).",
  "Biruni": "Biruni",
+ "Biruni GIS": "بيروني GIS",
  "Biruni GIS - field photos": "Biruni GIS - صور ميدانية",
  "Biruni GIS - phone location": "Biruni GIS - موقع الهاتف",
  "Biruni GIS is a free and open-source desktop GIS for surveyors, engineers and everyone who works with maps.": "برنامج Biruni GIS نظام معلومات جغرافية مكتبي مجاني ومفتوح المصدر، للمساحين والمهندسين ولكل من يعمل بالخرائط.",
@@ -1822,6 +1823,7 @@
  "From the largest feature": "من أكبر عنصر",
  "From the list: {v}": "من القائمة: {v}",
  "From the names field or the stops": "من حقل الأسماء أو المحطات",
+ "From your office:": "من مكتبك:",
  "From {a} to {b}, middle value {m}.": "من {a} إلى {b}، والقيمة الوسطى {m}.",
  "Front": "أمامي",
  "Front setback (m)": "الارتداد الأمامي (م)",
@@ -8863,5 +8865,9 @@
  "Beverages": "مشروبات",
  "Snacks": "وجبات خفيفة",
  "Dairy": "ألبان",
- "The job is closed, but its archive could not be built: {error}": "أُغلقت المهمة، لكن تعذّر إنشاء أرشيفها: {error}"
+ "The job is closed, but its archive could not be built: {error}": "أُغلقت المهمة، لكن تعذّر إنشاء أرشيفها: {error}",
+ "Live preview is turned off.": "المعاينة الحية متوقفة.",
+ "Starting the preview…": "جارٍ تشغيل المعاينة…",
+ "Live preview is not available on this computer.": "المعاينة الحية غير متاحة على هذا الحاسوب.",
+ "Cannot preview this draft yet": "لا يمكن معاينة هذه المسودة بعد"
 }

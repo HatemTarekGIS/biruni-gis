@@ -543,6 +543,7 @@
  "Binary DXF and DWG files are not supported: save the drawing as an ASCII DXF, or use DWG / DXF Import.": "İkili DXF ve DWG dosyaları desteklenmez: çizimi ASCII DXF olarak kaydedin veya DWG / DXF İçe Aktar'ı kullanın.",
  "Binary DXF files are not supported: save the drawing as an ASCII DXF.": "İkili DXF dosyaları desteklenmiyor: çizimi ASCII DXF olarak kaydedin.",
  "Biruni": "Biruni",
+ "Biruni GIS": "Biruni GIS",
  "Biruni GIS - field photos": "Biruni GIS - saha fotoğrafları",
  "Biruni GIS - phone location": "Biruni GIS - telefon konumu",
  "Biruni GIS is a free and open-source desktop GIS for surveyors, engineers and everyone who works with maps.": "Biruni GIS; haritacılar, mühendisler ve haritalarla çalışan herkes için ücretsiz ve açık kaynaklı bir masaüstü CBS'dir.",
@@ -1822,6 +1823,7 @@
  "From the largest feature": "En büyük detaydan",
  "From the list: {v}": "Listeden: {v}",
  "From the names field or the stops": "Ad alanından veya duraklardan",
+ "From your office:": "Ofisinizden:",
  "From {a} to {b}, middle value {m}.": "{a} ile {b} arası, orta değer {m}.",
  "Front": "Ön",
  "Front setback (m)": "Ön bahçe mesafesi (m)",
@@ -8863,5 +8865,9 @@
  "Beverages": "İçecekler",
  "Snacks": "Atıştırmalıklar",
  "Dairy": "Süt ürünleri",
- "The job is closed, but its archive could not be built: {error}": "İş kapatıldı, ancak arşivi oluşturulamadı: {error}"
+ "The job is closed, but its archive could not be built: {error}": "İş kapatıldı, ancak arşivi oluşturulamadı: {error}",
+ "Live preview is turned off.": "Canlı önizleme kapalı.",
+ "Starting the preview…": "Önizleme başlatılıyor…",
+ "Live preview is not available on this computer.": "Canlı önizleme bu bilgisayarda kullanılamıyor.",
+ "Cannot preview this draft yet": "Bu taslak henüz önizlenemiyor"
 }

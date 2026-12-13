@@ -543,6 +543,7 @@
  "Binary DXF and DWG files are not supported: save the drawing as an ASCII DXF, or use DWG / DXF Import.": "Arquivos DXF binários e DWG não são suportados: salve o desenho como DXF ASCII ou use Importar DWG / DXF.",
  "Binary DXF files are not supported: save the drawing as an ASCII DXF.": "Arquivos DXF binários não são suportados: salve o desenho como DXF ASCII.",
  "Biruni": "Biruni",
+ "Biruni GIS": "Biruni GIS",
  "Biruni GIS - field photos": "Biruni GIS - fotos de campo",
  "Biruni GIS - phone location": "Biruni GIS - localização do celular",
  "Biruni GIS is a free and open-source desktop GIS for surveyors, engineers and everyone who works with maps.": "Biruni GIS é um SIG desktop livre e de código aberto para agrimensores, engenheiros e todos que trabalham com mapas.",
@@ -1822,6 +1823,7 @@
  "From the largest feature": "Da maior feição",
  "From the list: {v}": "Da lista: {v}",
  "From the names field or the stops": "Do campo de nomes ou das paradas",
+ "From your office:": "Do seu escritório:",
  "From {a} to {b}, middle value {m}.": "De {a} a {b}, valor médio {m}.",
  "Front": "Frente",
  "Front setback (m)": "Recuo frontal (m)",
@@ -8863,5 +8865,9 @@
  "Beverages": "Bebidas",
  "Snacks": "Salgadinhos",
  "Dairy": "Laticínios",
- "The job is closed, but its archive could not be built: {error}": "O trabalho foi fechado, mas não foi possível criar seu arquivo: {error}"
+ "The job is closed, but its archive could not be built: {error}": "O trabalho foi fechado, mas não foi possível criar seu arquivo: {error}",
+ "Live preview is turned off.": "A pré-visualização ao vivo está desativada.",
+ "Starting the preview…": "Iniciando a pré-visualização…",
+ "Live preview is not available on this computer.": "A pré-visualização ao vivo não está disponível neste computador.",
+ "Cannot preview this draft yet": "Ainda não é possível pré-visualizar este rascunho"
 }
