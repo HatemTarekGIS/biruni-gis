@@ -232,7 +232,7 @@ svg.bars line{stroke:#D0D7DE;stroke-width:1}
   });
 
   function getJson(url) {
-    return fetch(url, { credentials: "omit" }).then(function (r) {
+    return fetch(url, { credentials: "omit", cache: "no-cache" }).then(function (r) {
       if (!r.ok) throw new Error(String(r.status));
       return r.json();
     }).catch(function () { return null; });
