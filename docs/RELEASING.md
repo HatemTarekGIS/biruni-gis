@@ -19,6 +19,16 @@ Free for open-source projects through the **SignPath Foundation**
 3. Apply at https://signpath.org/apply and connect the repository.
 4. Signing then runs in CI on the built installer.
 
+### Building in CI (GitHub Actions)
+
+`.github/workflows/build-installer.yml` builds the installer on a GitHub-hosted Windows runner (manual run, or a
+pushed `v*` tag whose number equals `VERSION`). It runs `scripts/fetch_build_inputs.ps1` (downloads the QGIS
+MSI, the tool zips, the Shapely wheel and Inno Setup, each checked against a pinned sha256) and then
+`scripts/build.ps1`, and uploads the unsigned `Setup.exe` + `.sha256` as a workflow artifact. The SignPath step is
+a commented placeholder in that file. The same fetch script works locally:
+`powershell -ExecutionPolicy Bypass -File scripts\fetch_build_inputs.ps1`. To move to another QGIS release, change
+the `$Msi` block at the top of the fetch script.
+
 For a local certificate instead, set `BIRUNI_SIGN_CMD` before building, e.g.
 
 ```powershell

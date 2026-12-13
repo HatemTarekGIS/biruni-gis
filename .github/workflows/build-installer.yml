@@ -1,0 +1,126 @@
+# Builds the Windows installer (Biruni-GIS-<version>-Setup.exe + .sha256) from this repository.
+#
+# Same build as on a developer PC: scripts/fetch_build_inputs.ps1 downloads and sha256-verifies everything that
+# is not in git (QGIS MSI, tool zips of scripts/engine-tools.txt, Shapely wheel, Inno Setup), then
+# scripts/build.ps1 does the build. The result is uploaded UNSIGNED as a workflow artifact; signing by SignPath
+# Foundation is added at the marked place below once the application is approved.
+#
+# Triggers: manual run (Actions tab -> "Build installer" -> Run workflow) and version tags (v*).
+# It never runs on ordinary pushes or pull requests. It publishes nothing (no release, no tag, no upload anywhere
+# but the artifact of this run).
+#
+# Expected: about 30-60 minutes, about 6-8 GB of disk (MSI 0.6 GB, extracted engine/stage about 2.6 GB,
+# installer 0.55 GB, tools, temporary compression files); a standard windows-latest runner has far more free space than that.
+name: Build installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+# Least privilege: the build only reads the repository. (SignPath will need nothing more than this plus the
+# secret below; see the placeholder step.)
+permissions:
+  contents: read
+
+concurrency:
+  group: build-installer-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # build.ps1 calls "python -I" for fix_qm.py, patch_engine.py and add_tools.py (standard library only)
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Read the version (and check it against the tag)
+        id: ver
+        run: |
+          $line = Select-String -Path app\plugins\biruni\version.py -Pattern '^VERSION\s*=\s*"([^"]+)"'
+          $version = $line.Matches[0].Groups[1].Value
+          Write-Host "Biruni GIS $version"
+          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "tag $env:GITHUB_REF_NAME does not match VERSION $version in app\plugins\biruni\version.py"
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Disk space before the build
+        run: Get-PSDrive -PSProvider FileSystem | Format-Table Name, @{n="FreeGB";e={[math]::Round($_.Free/1GB,1)}}, @{n="UsedGB";e={[math]::Round($_.Used/1GB,1)}}
+
+      # QGIS MSI (official download server), tool zips, Shapely wheel, Inno Setup 6.7.3: every file is checked
+      # against a sha256 pinned in the repository, a mismatch fails the job.
+      - name: Download and verify the build inputs
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\fetch_build_inputs.ps1
+
+      - name: Build the installer
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build.ps1
+
+      # The licence-restricted components must not be in what we ship (scripts/engine-exclude.txt), and the
+      # installer must exist, be a sensible size and match its .sha256 file.
+      - name: Check the result
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          $setup = "dist\Biruni-GIS-$v-Setup.exe"
+          if (-not (Test-Path $setup)) { throw "missing $setup" }
+          $mb = (Get-Item $setup).Length / 1MB
+          Write-Host ("{0}: {1:N0} MB" -f $setup, $mb)
+          if ($mb -lt 300 -or $mb -gt 1500) { throw "installer size $mb MB is outside the expected range" }
+          $want = ((Get-Content "$setup.sha256" -Raw).Trim() -split "\s+")[0]
+          $got = (Get-FileHash $setup -Algorithm SHA256).Hash
+          if ($want -ne $got) { throw ".sha256 file ($want) does not match the installer ($got)" }
+          $bad = Get-Content scripts\engine-exclude.txt | Where-Object { $_ -and -not $_.StartsWith("#") } |
+                 ForEach-Object { Join-Path "dist\stage\engine" ($_ -replace "/", "\") } | Where-Object { Test-Path $_ }
+          if ($bad) { throw "non-redistributable files are in the build: $($bad -join ', ')" }
+          Write-Host "SHA256 $got"
+
+      # The installer is already compressed, so compression-level 0 saves time. Unsigned.
+      - name: Upload the installer (unsigned)
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Biruni-GIS-${{ steps.ver.outputs.version }}-Setup-unsigned
+          path: |
+            dist/Biruni-GIS-${{ steps.ver.outputs.version }}-Setup.exe
+            dist/Biruni-GIS-${{ steps.ver.outputs.version }}-Setup.exe.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      # ---- PLACEHOLDER: SignPath code signing (not active) --------------------------------------------------
+      # Enable after SignPath Foundation approves the project and the SignPath side is set up (trusted build
+      # system = GitHub, this repository, an artifact configuration for the single Setup.exe, a signing policy).
+      # Then: uncomment, pin the action to a full commit SHA of a release you reviewed, check the input names
+      # against that release's README, add the repository secret SIGNPATH_API_TOKEN, and add the organisation id.
+      # The .sha256 file made by build.ps1 is of the UNSIGNED file: recompute it from the signed one afterwards
+      # (Get-FileHash) and publish only the signed pair.
+      #
+      # - name: Sign the installer with SignPath
+      #   uses: signpath/github-action-submit-signing-request@<full-commit-sha>  # pin a reviewed release
+      #   with:
+      #     api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+      #     organization-id: "<SignPath organisation id>"
+      #     project-slug: "biruni-gis"
+      #     signing-policy-slug: "release-signing"
+      #     github-artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      #     wait-for-completion: true
+      #     output-artifact-directory: signed
+      #
+      # - name: Upload the signed installer
+      #   uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      #   with:
+      #     name: Biruni-GIS-${{ steps.ver.outputs.version }}-Setup-signed
+      #     path: signed/
