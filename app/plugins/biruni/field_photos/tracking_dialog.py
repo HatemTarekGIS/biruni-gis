@@ -9,11 +9,11 @@ and shows the fixed honesty note about web page tracking limitations.
 """
 from qgis.PyQt.QtCore import QTime, Qt
 from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QFormLayout, QGridLayout, QGroupBox,
-                                 QHBoxLayout, QHeaderView, QLabel, QPushButton, QTableWidget, QTableWidgetItem,
-                                 QTimeEdit, QVBoxLayout)
+                                 QHBoxLayout, QHeaderView, QLabel, QPushButton, QSpinBox, QTableWidget,
+                                 QTableWidgetItem, QTimeEdit, QVBoxLayout)
 
 from ..i18n import tr
-from . import policy
+from . import policy, shift_tracks
 
 DAY_NAMES = (
     "Sunday",
@@ -130,6 +130,16 @@ class TrackingDialog(QDialog):
         self.jobs_table.setMaximumHeight(140)
         jv.addWidget(self.jobs_table)
         v.addWidget(self.jobs_box)
+
+        # How long the office keeps the day tracks of shifts (the consent text says they are kept)
+        keep_row = QHBoxLayout()
+        keep_row.addWidget(QLabel(tr("Keep shift tracks for (days)")))
+        self.keep_spin = QSpinBox()
+        self.keep_spin.setRange(1, 3650)
+        self.keep_spin.setValue(shift_tracks.keep_days(self._photos_folder()))
+        keep_row.addWidget(self.keep_spin)
+        keep_row.addStretch(1)
+        v.addLayout(keep_row)
 
         self.status_lbl = QLabel()
         self.status_lbl.setWordWrap(True)
@@ -286,6 +296,10 @@ class TrackingDialog(QDialog):
         )
         if getattr(self.dock, "server", None) is not None:
             self.dock.server.refresh_policy()
+        try:
+            shift_tracks.set_keep_days(self._photos_folder(), self.keep_spin.value())
+        except OSError:
+            pass
         self.status_lbl.setText(tr("Active policy sequence: {seq}.").format(seq=doc["seq"]))
         if hasattr(self.dock, "_show_team"):
             self.dock._show_team()

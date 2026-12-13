@@ -12,7 +12,7 @@ import time
 FILE = "team_seen.json"
 SAVE_INTERVAL = 30.0
 MODES = ("", "off", "photo", "1", "5", "15", "live")
-HS_INT_KEYS = ("mem", "bd", "orph", "ct", "rv", "ex")
+HS_INT_KEYS = ("mem", "bd", "orph", "ct", "rv", "ex", "sf")
 
 
 def _clean_nonneg_int(v):

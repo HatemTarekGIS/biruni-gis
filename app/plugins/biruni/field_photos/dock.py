@@ -69,8 +69,8 @@ def _fields(spec=FIELDS):
     return f
 
 
-def _gpkg_layer(path, layer, spec, title):
-    """A point layer of the field photos GeoPackage (made when missing; columns added later are added here)."""
+def _gpkg_layer(path, layer, spec, title, wkb=None):
+    """A point (or wkb) layer of the field photos GeoPackage (made when missing; columns added later are added here)."""
     uri = f"{path}|layername={layer}"
     for lyr in QgsProject.instance().mapLayers().values():
         if isinstance(lyr, QgsVectorLayer) and os.path.normcase(lyr.source()) == os.path.normcase(uri):
@@ -85,7 +85,7 @@ def _gpkg_layer(path, layer, spec, title):
         opts.layerName = layer
         if os.path.exists(path):
             opts.actionOnExistingFile = QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteLayer
-        w = QgsVectorFileWriter.create(path, _fields(spec), Qgis.WkbType.Point, WGS84,
+        w = QgsVectorFileWriter.create(path, _fields(spec), wkb or Qgis.WkbType.Point, WGS84,
                                        QgsProject.instance().transformContext(), opts)
         err = w.hasError()
         del w
@@ -1991,6 +1991,10 @@ class FieldPhotosDock(QDockWidget):
             elif kind == "pos":
                 self._get_presence().note_pos(value)
                 self._on_pos(value)
+                if value.get("sh"):
+                    self._shift_store("add_pos", value)
+            elif kind in ("gap", "shev"):
+                self._shift_store("add_gap" if kind == "gap" else "add_event", value)
             elif kind == "hs":
                 self._on_hs(value)
             elif kind == "drive":
@@ -2082,6 +2086,54 @@ class FieldPhotosDock(QDockWidget):
     # a phone sends a position or coordinate-free `hs` beat every 60 s while its page is open
     LOST_AFTER = 150
 
+    def _shift_store(self, what, item):
+        """Keep a shift record (position, gap or start/end) in the day's track file of this folder."""
+        from .shift_tracks import TrackStore, keep_days
+
+        folder = self.server.store.folder
+        st = getattr(self, "_tracks", None)
+        if st is None or st.folder != folder:
+            st = self._tracks = TrackStore(folder)
+            st.purge(keep_days(folder))     # days past the office's retention setting go first
+        try:
+            if not getattr(st, what)(item):
+                return
+        except (OSError, KeyError, TypeError, ValueError):
+            return
+        from .shift_tracks import _day
+
+        dirty = self.__dict__.setdefault("_shift_dirty", {})
+        dirty[(item["id"], _day(item["t"]))] = item.get("name") or ""
+        if not hasattr(self, "_shift_timer"):
+            self._shift_timer = QTimer(self)
+            self._shift_timer.setSingleShot(True)
+            self._shift_timer.setInterval(5000)     # a burst of positions redraws once
+            self._shift_timer.timeout.connect(self._redraw_shifts)
+        if not self._shift_timer.isActive():
+            self._shift_timer.start()
+
+    def _redraw_shifts(self):
+        """Redraw each device-day that got shift records since the last redraw."""
+        from qgis.PyQt import sip
+
+        from .shift_layer import photo_anchors, redraw, shift_layer
+
+        dirty, self._shift_dirty = getattr(self, "_shift_dirty", {}), {}
+        if not dirty or self.server is None:
+            return
+        folder = self.server.store.folder
+        try:
+            lyr = getattr(self, "_shift_lyr", None)
+            if (lyr is None or sip.isdeleted(lyr) or QgsProject.instance().mapLayer(lyr.id()) is None
+                    or getattr(self, "_shift_lyr_folder", None) != folder):
+                lyr = self._shift_lyr = shift_layer(os.path.join(folder, GPKG), _gpkg_layer)
+                self._shift_lyr_folder = folder
+            photos = self._live_layer()
+            for (dev, day), name in dirty.items():
+                redraw(lyr, self._tracks, dev, day, name, photo_anchors(photos, dev, day))
+        except (OSError, RuntimeError) as e:
+            self.team_info.setText(tr("It could not be done: {e}").format(e=e))
+
     def _get_presence(self):
         from .presence import Presence
 
@@ -2147,6 +2199,7 @@ class FieldPhotosDock(QDockWidget):
                 "pos_at": pr.get("pos_at"),
                 "tm": pr.get("tm") or "",
                 "cs": pr.get("cs"),
+                "sf": pr.get("sf") or 0,
                 "route": "",
                 "today_count": 0, "total_count": 0, "waiting_originals": 0,
                 "accs": [pr["acc"]] if pr.get("acc") is not None else [],
@@ -2169,6 +2222,7 @@ class FieldPhotosDock(QDockWidget):
                 "pos_at": pr.get("pos_at"),
                 "tm": pr.get("tm") or "",
                 "cs": pr.get("cs"),
+                "sf": pr.get("sf") or 0,
                 "route": "",
                 "today_count": 0, "total_count": 0, "waiting_originals": 0,
                 "accs": [pr["acc"]] if pr.get("acc") is not None else [],
@@ -2193,6 +2247,7 @@ class FieldPhotosDock(QDockWidget):
                 "pos_at": pos_at,
                 "tm": tm_val,
                 "cs": pr.get("cs"),
+                "sf": pr.get("sf") or 0,
                 "route": p.get("route") or "",
                 "today_count": 0, "total_count": 0, "waiting_originals": 0,
                 "accs": [], "last_photo": "",
@@ -2308,6 +2363,8 @@ class FieldPhotosDock(QDockWidget):
                 seen_iso = r["last_photo"]
             acc_txt = _lri("± {m} m".format(m=round(r["avg_acc"]))) if r["avg_acc"] is not None else "—"
             trk_txt = _tracking_mode_text(r.get("tm"), policy_active=r.get("policy_active", False), heard=bool(r["at"]))
+            if r.get("sf") in (1, 2) and r["connected"]:
+                trk_txt += " · " + (tr("Shift (screen on)") if r["sf"] == 1 else tr("Shift (app)"))
             age_txt = _pos_age_text(r.get("pos_at"), now)
             it = QTreeWidgetItem([
                 r["name"],

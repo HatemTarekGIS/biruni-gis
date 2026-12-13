@@ -29,7 +29,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from ..i18n import tr
 from ..local_server import ExclusiveServer
-from . import page_avg, page_nav, page_safe, page_scan
+from . import page_avg, page_nav, page_safe, page_scan, page_shift
 from .capture import DEV_RE as CAP_DEV_RE, JOB_ID_RE, _barcode, clean_cap, clean_gps
 
 PHOTO_PORT = 10112
@@ -173,7 +173,63 @@ def clean_pos(m):
             "down": _num(m.get("down"), 0, 10000), "ping": _num(m.get("ping"), 0, 120000),
             "crtt": _num(m.get("crtt"), 0, 60000),
             "route": route if route in ("lan", "direct", "relay", "peer", "mqtt", "org", "own", "tunnel", "drive", "r2") else "",
-            "bat": _num(m.get("bat"), 0, 1), "chg": m.get("chg") is True}
+            "bat": _num(m.get("bat"), 0, 1), "chg": m.get("chg") is True,
+            # shift mode (page_shift.py): the shift this position belongs to, and whether a browser or the app sent it
+            "sh": _shift_id(m.get("sh")), "src": m.get("src") if m.get("src") in ("web", "app") else ""}
+
+
+SH_RE = re.compile(r"^[A-Za-z0-9_-]{6,16}$")
+GAP_WHY = ("hidden", "nofix", "denied", "gpsoff", "killed", "silent")
+SHIFT_EVS = ("start", "end", "pause", "resume")
+SHIFT_WHY = ("user", "hours", "cap", "consent", "perm", "killed")
+
+
+def _shift_id(v):
+    return v if isinstance(v, str) and SH_RE.match(v) else ""
+
+
+def _marker_base(m):
+    if not isinstance(m, dict) or not DEV_RE.match(str(m.get("id", ""))):
+        return None
+    sh = _shift_id(m.get("sh"))
+    t = _num(m.get("t"), 1)
+    if not sh or not t:
+        return None
+    return {"id": m["id"], "name": _text(m.get("name"), 40), "sk": _text(m.get("sk"), 64), "sh": sh, "t": int(t),
+            "src": m.get("src") if m.get("src") in ("web", "app") else ""}
+
+
+def clean_gap(m):
+    """A shift gap reported by the phone: from t - dur to t no position could be taken."""
+    out = _marker_base(m)
+    dur = _num(m.get("dur"), 1, 13 * 3600 * 1000) if out else None
+    if out is None or dur is None:
+        return None
+    out.update(k="gap", dur=int(dur), why=m.get("why") if m.get("why") in GAP_WHY else "silent")
+    return out
+
+
+def clean_event(m):
+    """A shift event: started, ended, paused or resumed, and why."""
+    out = _marker_base(m)
+    if out is None or m.get("ev") not in SHIFT_EVS:
+        return None
+    out.update(k="shev", ev=m["ev"], why=m.get("why") if m.get("why") in SHIFT_WHY else "user")
+    return out
+
+
+def clean_track(m):
+    """One item of a phone's position stream: a position, a gap marker (g=1) or a shift event (g=2)."""
+    if isinstance(m, dict) and m.get("g") == 1:
+        return clean_gap(m)
+    if isinstance(m, dict) and m.get("g") == 2:
+        return clean_event(m)
+    return clean_pos(m)
+
+
+def track_event(item):
+    """The server event kind for a cleaned item of the position stream."""
+    return {"gap": "gap", "shev": "shev"}.get(item.get("k"), "pos")
 
 
 HS_MODES = ("off", "photo", "1", "5", "15", "live")
@@ -224,6 +280,9 @@ def clean_hs(m):
         v = _int(m.get(k), 0, 1_000_000_000)
         if v is not None:
             out[k] = v
+    sf = _int(m.get("sf"), 0, 2)   # shift: 0 none, 1 in the browser (screen on), 2 in the app
+    if sf is not None:
+        out["sf"] = sf
     return out
 
 
@@ -1257,7 +1316,7 @@ class PhotoServer:
                         server.events.put(("phone", agent))
                     self._send(200, server.page, "text/html; charset=utf-8")
                 elif route == "ping":
-                    self._send(200, json.dumps({"ok": True, "nl": 1, "hs": 1, "pe": 1, "now": int(time.time() * 1000),
+                    self._send(200, json.dumps({"ok": True, "nl": 1, "hs": 1, "pe": 1, "sm": 1, "now": int(time.time() * 1000),
                                                 "eod": server.eod_hour}).encode("utf-8"))
                 elif route == "manifest.webmanifest":
                     name = (server.brand_doc.get("n") if isinstance(server.brand_doc, dict) else "") or "Biruni GIS"
@@ -1474,7 +1533,7 @@ class PhotoServer:
                 if route == "pos":
                     try:
                         n = min(int(self.headers.get("Content-Length") or 0), 2048)
-                        pos = clean_pos(json.loads(_read(self.rfile, n) or b"{}"))
+                        pos = clean_track(json.loads(_read(self.rfile, n) or b"{}"))
                     except ValueError:
                         pos = None
                     if pos is not None:
@@ -1482,7 +1541,7 @@ class PhotoServer:
                     if pos is None:
                         self._send(400)
                         return
-                    server.events.put(("pos", pos))
+                    server.events.put((track_event(pos), pos))
                     self._send(200, b'{"ok":true}')
                     return
                 if route == "hs":
@@ -1636,9 +1695,9 @@ class PhotoServer:
             self.store.ledger.mark(pos_id, "office", ssha=hashlib.sha256(s.encode("utf-8")).hexdigest())
             if self.store.ledger.write_mirror_bytes(pos_id, os.path.join("positions", f"{pos_id}.lpos"), s.encode("utf-8")):
                 mirror_ok = True
-        positions, ack = self.ladder.take(s, via, clean_pos, self.store.resolve_pos, mirror_ok=mirror_ok)
+        positions, ack = self.ladder.take(s, via, clean_track, self.store.resolve_pos, mirror_ok=mirror_ok)
         for pos in positions:
-            self.events.put(("pos", pos))
+            self.events.put((track_event(pos), pos))
         if self.ladder.last_info is not None:
             info = dict(self.ladder.last_info, via=via, at=time.time())
             hs = info.get("hs")
@@ -1812,6 +1871,7 @@ def phone_texts(tr):
             "level": tr("Level {n}"), "noRoom": tr("This code is not in the indoor map the computer sent."),
             "leaveRoom": tr("Outside the room"), "noCamera": tr("The camera cannot read codes here - choose the room."),
             **page_scan.texts(tr),
+            **page_shift.texts(tr),
             # without internet: photos handed to a teammate's phone
             "hand": tr("Without internet"), "handGiveBtn": tr("Give my photos to a teammate"),
             "handTakeBtn": tr("Take a teammate's photos"), "handCancel": tr("Cancel"), "handWait": tr("Getting ready…"),
@@ -2512,12 +2572,13 @@ async function tellPos(force,why){const f=room&&indoorFix?indoorFix:fix;if(!f)re
  if(tm==='1'||tm==='5'||tm==='15'){
   const iv=(+tm)*60000;
   if(lastPos&&(now-lastPos.at)<iv)return;
- }else if(!force&&lastPos&&(GPSMODE?now-lastPos.at<1000:now-lastPos.at<15000&&meters(lastPos,f)<10))return;
+ }else{const sh=typeof shiftActive==='function'&&shiftActive();   /* a shift follows movement more closely */
+  if(!force&&lastPos&&(GPSMODE?now-lastPos.at<1000:sh?(now-lastPos.at<10000&&meters(lastPos,f)<5):(now-lastPos.at<15000&&meters(lastPos,f)<10)))return}
  lastPos={lat:f.lat,lon:f.lon,at:now};
- try{await sendPos(Object.assign({id:DEVID,name:(SURVNAME||$('me').value).trim().slice(0,40),
+ try{await sendPos((typeof shiftTag==='function'?shiftTag:x=>x)(Object.assign({id:DEVID,name:(SURVNAME||$('me').value).trim().slice(0,40),
   sk:SURVKEY||undefined,lat:f.lat,lon:f.lon,acc:f.acc,alt:f.alt,speed:f.speed,
   heading:compass!=null?compass:f.heading,cog:f.heading,t:f.t,level:f.level,unit:f.unit,tm:tm},
-  netInfo()),force||tm!=='live')}catch(e){}}
+  netInfo())),force||tm!=='live')}catch(e){}}
 /* for the computer's list of the team: Wi-Fi or mobile data (Android tells it, iPhone does not), the battery, and
    how long the last message took to reach the computer and come back (the browser gives no signal bars) */
 let PING=null,BAT=null;
@@ -2761,7 +2822,7 @@ async function sendItem(it){const m=Object.assign({},it.meta);
  if(r.status!==200&&j&&j.reason)return {status:r.status,reason:j.reason};
  return r.status}
 async function alive(){try{const r=await fetch('ping',{cache:'no-store',signal:within(15000)});if(!r.ok)return false;
- try{const j=await r.json();if(j&&j.nl===1)setNl(true);if(j&&j.hs===1)setHsCap(true);if(j&&j.pe===1)setPeCap(true);if(j&&typeof j.now==='number')noteTime(j.now);
+ try{const j=await r.json();if(j&&j.nl===1)setNl(true);if(j&&j.hs===1)setHsCap(true);if(j&&j.pe===1)setPeCap(true);if(j&&j.sm===1&&typeof setSmCap==='function')setSmCap(true);if(j&&typeof j.now==='number')noteTime(j.now);
   if(j&&typeof j.eod==='number')setEodHour(j.eod)}catch(e){}
  return true}catch(e){return false}}
 async function sendHs(h){if(!h)return;try{await fetch('hs',{method:'POST',body:JSON.stringify(h),
@@ -2985,6 +3046,7 @@ async function buildHs(){if(!ROOM)return null;
  const who=(SURVNAME||($('me')&&$('me').value)||kept('biruni-me')||'').trim().slice(0,40);
  const h={d:DEVID,n:who,sk:SURVKEY||undefined,q:q,old:old,lp:lp,tm:tm,cs:cs,ps:!persistRefused,t:NOW()};
  if(typeof safeHs==='function'){const ex=await safeHs();if(ex&&typeof ex==='object')Object.assign(h,ex)}
+ if(typeof shiftHs==='function')Object.assign(h,shiftHs());
  return h}
 async function reportHs(){if(!HS_CAP||typeof sendHs!=='function')return null;
  try{const h=await buildHs();if(h)await sendHs(h);return h}catch(e){return null}}
@@ -3463,7 +3525,7 @@ function thumb(it,s){const e=$('list').querySelector('.empty');if(e)e.remove();
  const l=document.createElement('img');l.src=u;l.alt='';$('last').replaceChildren(l)}
 function onFix(p){const c=p.coords,first=!fix;fix={lat:c.latitude,lon:c.longitude,acc:c.accuracy,alt:c.altitude,
  heading:c.heading,speed:c.speed,t:p.timestamp};if(!room)showFix();const a=Math.round(c.accuracy),q=a<=8?'good':a<=20?'fair':'poor';
- if(typeof avgOnFix==='function')avgOnFix(p);else if(avg)avg.pts.push({lat:c.latitude,lon:c.longitude,acc:c.accuracy});tellPos();drawGuide();
+ if(typeof avgOnFix==='function')avgOnFix(p);else if(avg)avg.pts.push({lat:c.latitude,lon:c.longitude,acc:c.accuracy});if(typeof shiftOnFix==='function')shiftOnFix();tellPos();drawGuide();
  $('accBar').className=q;$('accBar').style.width=Math.max(6,Math.min(100,100-(a-3)*2.2))+'%';
  if(compass==null&&c.heading!=null&&!isNaN(c.heading))showDir(c.heading);
  const blk=(typeof iosBlocked!=='undefined'&&iosBlocked)||(typeof quotaStopped!=='undefined'&&quotaStopped);
@@ -3474,7 +3536,7 @@ function showDir(h){$('arrow').style.transform='rotate('+Math.round(h)+'deg)';$(
  if(Date.now()-gdraw>250){gdraw=Date.now();drawGuide()}}
 function onCompass(e){let h=null;if(typeof e.webkitCompassHeading==='number')h=e.webkitCompassHeading;
  else if(e.absolute&&e.alpha!=null)h=(360-e.alpha)%360;if(h!=null){compass=Math.round(h)%360;showDir(compass)}}
-async function wake(){try{await navigator.wakeLock.request('screen')}catch(e){}}
+async function wake(){if(typeof shiftWake==='function'&&SHIFT.on)return shiftWake();try{await navigator.wakeLock.request('screen')}catch(e){}}
 async function start(){if(typeof iosBlocked!=='undefined'&&iosBlocked)return;
  if(!window.isSecureContext||!navigator.geolocation){status(false,'insecure');return}
  try{if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission)await DeviceOrientationEvent.requestPermission()}catch(e){}
@@ -3484,7 +3546,7 @@ async function start(){if(typeof iosBlocked!=='undefined'&&iosBlocked)return;
  $('intro').classList.add('hide');$('work').classList.remove('hide');$('bar').classList.remove('hide');flush();pollGuide();drawGuide()}
 setInterval(()=>tellPos(true),30000);
 setInterval(()=>{if(typeof reportHs==='function')reportHs()},60000);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(started)wake();flush();tellPos(true);if(typeof reportHs==='function')reportHs()}else{if(typeof reportHs==='function')reportHs();checkEod(true)}});
+document.addEventListener('visibilitychange',()=>{if(typeof shiftOnVis==='function')shiftOnVis();if(document.visibilityState==='visible'){if(started)wake();flush();tellPos(true);if(typeof reportHs==='function')reportHs()}else{if(typeof reportHs==='function')reportHs();checkEod(true)}});
 if($('consYes'))$('consYes').onclick=()=>recordConsent(true);
 if($('consNo'))$('consNo').onclick=()=>recordConsent(false);
 if($('trkPill'))$('trkPill').onclick=()=>plOpenConsent(true);
@@ -3539,6 +3601,7 @@ $('langBtn').onclick=()=>{const box=$('langs');box.textContent='';Object.keys(AL
  b.onclick=()=>{keep('biruni-lang',k);setLang(k);$('sheet').classList.add('hide')};box.appendChild(b)});
  $('sheet').classList.remove('hide')};
 $('sheet').onclick=e=>{if(e.target===$('sheet'))$('sheet').classList.add('hide')};
+/*MOD:shift*/
 /*MOD:safe*/
 setLang(pick(kept('biruni-lang'))||pick(HASHL)||pick(DEF)||pick(navigator.language)||'en');
 if(typeof brBoot==='function')brBoot();
@@ -3550,7 +3613,7 @@ try{const g=JSON.parse(kept('biruni-guide-'+ROOM)||'null');if(g)setGuide(g)}catc
 </script></body></html>"""
 
 
-_PAGE_MODULES = (page_nav, page_scan, page_avg, page_safe)
+_PAGE_MODULES = (page_nav, page_scan, page_avg, page_shift, page_safe)
 
 
 def _compose_page():
@@ -3563,6 +3626,7 @@ def _compose_page():
         .replace("/*MOD:nav*/", page_nav.JS, 1)
         .replace("/*MOD:scan*/", page_scan.JS, 1)
         .replace("/*MOD:avg*/", page_avg.JS, 1)
+        .replace("/*MOD:shift*/", page_shift.JS, 1)
         .replace("/*MOD:safe*/", page_safe.JS, 1)
     )
 

@@ -163,9 +163,11 @@ const LAD=(()=>{
    this.seq++;keep('biruni-lad-q-'+ROOM,String(this.seq));
    const item={q:this.seq,t:p.t||Date.now(),p:p};
    const iv=typeof plMode==='function'&&['photo','1','5','15'].includes(plMode());
-   if(GPSMODE||iv){
+   /* a shift keeps the whole track, not just the newest; its markers (pause, end) too, even once it is paused */
+   const sh=(typeof shiftActive==='function'&&shiftActive())||!!(p&&p.g);
+   if(GPSMODE||iv||sh){
     this._items.push(item);
-    const cap=GPSMODE?50000:2000;
+    const cap=GPSMODE?50000:sh?20000:2000;
     if(this._items.length>cap){
      const drop=this._items.splice(0,this._items.length-cap);
      if(this.db){try{await this._tx('readwrite',s=>{for(const x of drop)s.delete(keyFor(x.q))})}catch(e){}}
@@ -174,7 +176,7 @@ const LAD=(()=>{
      try{await this._tx('readwrite',s=>s.put(item,keyFor(item.q)))}catch(e){}
      this._pushes++;if(this._pushes%100===0)await this._prune();
     }else if(this._items.length>(GPSMODE?600:2000))this._items.splice(0,this._items.length-(GPSMODE?600:2000));
-   }else{this._items=[item]}
+   }else{this._items=this._items.filter(x=>x.p&&x.p.sh).concat([item])}   /* unsent shift items stay */
    this.drawPill();this.tick();
   },
   _markSent(c,now){

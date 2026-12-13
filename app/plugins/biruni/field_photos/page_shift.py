@@ -1,0 +1,180 @@
+"""Phone page module: shift mode (وضع الوردية).
+
+A web page cannot read the position while the screen is off, on any phone. Shift mode is the honest answer for a
+browser: the worker starts a shift, the page keeps the screen on (Wake Lock) behind a black, low-power cover, and
+every time the position stops arriving (screen turned off, page hidden, GPS silent) the page says so with an explicit
+gap marker. The computer draws recorded parts as a solid line and gaps as dashed, never as invented movement.
+
+Items sent while a shift is on (all through sendPos, so they are sealed and queued like positions):
+  position  {..., "sh": shift id, "src": "web"}
+  gap       {"g": 1, "id", "name", "sk", "t": gap end ms, "dur": ms, "why": "hidden|nofix|killed", "sh", "src"}
+  event     {"g": 2, "id", "name", "sk", "t", "ev": "start|end|pause|resume", "why": "user|hours|cap|consent|killed",
+             "sh", "src"}
+Markers go only to a computer that said it understands them (sm:1); an older computer gets plain positions.
+The shift follows the office's tracking policy: it starts only when positions may be sent, pauses outside the work
+hours (plMode() is 'off' then) and ends by itself after 12 hours.
+"""
+
+CSS = (
+    "#shiftCard .shrow{display:flex;align-items:center;justify-content:space-between;gap:10px}"
+    "#shiftCard .shstate{margin-top:6px;font-variant-numeric:tabular-nums}"
+    "#shiftCard .shwarn{margin-top:6px;font-size:13px;color:var(--warn,#b26a00)}"
+    "#shiftCard .shnote{margin-top:6px;font-size:13px;color:var(--dim)}"
+    "#shiftCard .shbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}"
+    "#shiftCard .shbtns button{flex:1 1 140px}"
+    "#shiftDim{position:fixed;inset:0;background:#000;z-index:9000;color:#555;display:flex;align-items:flex-start;"
+    "justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none}"
+    "#shiftDim.hide{display:none}"
+    "#shiftDim .shdimtxt{font-size:14px;margin-top:20vh;text-align:center;line-height:1.6;transition:margin-top 1s}"
+)
+
+HTML = (
+    '<div class="card hide" id="shiftCard">'
+    '<div class="shrow"><span class="lbl" id="shiftLbl"></span></div>'
+    '<div class="shstate" id="shiftState"></div>'
+    '<div class="shwarn hide" id="shiftWarn"></div>'
+    '<div class="shnote hide" id="shiftNote"></div>'
+    '<div class="shbtns"><button id="shiftBtn" type="button"></button>'
+    '<button class="ghost hide" id="shiftDimBtn" type="button"></button></div>'
+    '</div>'
+    '<div class="hide" id="shiftDim" role="button" tabindex="0"><div class="shdimtxt" id="shiftDimTxt"></div></div>'
+)
+
+JS = r"""/* ---- shift mode (see page_shift.py) ---- */
+const SHIFT_GAP_NOFIX=60000,SHIFT_GAP_HIDDEN=15000,SHIFT_CAM_GRACE=120000,SHIFT_MAX=12*3600000,SHIFT_IDLE=30000;
+const SHIFT={on:false,sh:'',since:0,lastFix:0,hidAt:0,cam:false,n:0,g:0,paused:false,lock:null,idleT:0,room:null};
+let SM_CAP=false;
+function setSmCap(on){if(on){SM_CAP=true;if(ROOM)keep('biruni-sm-'+ROOM,'1')}}   /* sticky per link, like pe/hs */
+function shiftKey(){return 'biruni-shift-'+ROOM}
+function shiftLoad(){if(SHIFT.room===ROOM)return;SHIFT.room=ROOM;SM_CAP=!!ROOM&&kept('biruni-sm-'+ROOM)==='1';
+ try{const s=JSON.parse(kept(shiftKey())||'null');
+  if(s&&s.on&&typeof s.sh==='string'&&/^[\w-]{6,16}$/.test(s.sh)){
+   Object.assign(SHIFT,{sh:s.sh,since:+s.since||0,lastFix:+s.lastFix||0,n:+s.n||0,g:+s.g||0,interrupted:true})}}catch(e){}}
+function shiftSave(){if(!ROOM)return;
+ keep(shiftKey(),SHIFT.on||SHIFT.interrupted?JSON.stringify({on:1,sh:SHIFT.sh,since:SHIFT.since,lastFix:SHIFT.lastFix,
+  n:SHIFT.n,g:SHIFT.g}):'')}
+function shiftActive(){return SHIFT.on&&!SHIFT.paused}
+function shiftAllowed(){const m=typeof plMode==='function'?plMode():'off';return m==='live'||m==='1'||m==='5'||m==='15'}
+function shiftWho(){return (SURVNAME||($('me')&&$('me').value)||kept('biruni-me')||'').trim().slice(0,40)}
+/* a marker: sealed and queued like a position, but only for a computer that understands it */
+function shiftSend(o){if(!SM_CAP||typeof sendPos!=='function')return;
+ const b=Object.assign({id:DEVID,name:shiftWho(),sk:SURVKEY||undefined,sh:SHIFT.sh,src:'web',t:NOW()},o);
+ try{Promise.resolve(sendPos(b,true)).catch(()=>{})}catch(e){}}
+function shiftGap(endMs,dur,why){dur=Math.round(dur);if(!(dur>0))return;SHIFT.g++;
+ shiftSend({g:1,t:endMs,dur:dur,why:why});shiftSave();shiftDraw()}
+function shiftEvent(ev,why){shiftSend({g:2,ev:ev,why:why})}
+function shiftId(){const a=crypto.getRandomValues(new Uint8Array(6));return H64.enc(a)}
+function shiftWarn(txt){const w=$('shiftWarn');if(!w)return;w.textContent=txt||'';w.classList.toggle('hide',!txt)}
+/* keep the screen on; the browser drops the lock whenever the page is hidden, so it is asked again on return */
+async function shiftWake(){if(!navigator.wakeLock){if(SHIFT.on)shiftWarn(T.shiftNoLock||'');return}
+ if(SHIFT.lock&&!SHIFT.lock.released)return;
+ try{const l=await navigator.wakeLock.request('screen');SHIFT.lock=l;if(SHIFT.on)shiftWarn('');
+  l.addEventListener('release',()=>{if(SHIFT.lock===l)SHIFT.lock=null;
+   if(SHIFT.on&&document.visibilityState==='visible')setTimeout(shiftWake,500)})}
+ catch(e){SHIFT.lock=null;if(SHIFT.on)shiftWarn(T.shiftLockRefused||'')}}
+function shiftStart(resume){shiftLoad();
+ if(!shiftAllowed()){toast(T.shiftNotAllowed||'');shiftDraw();return false}
+ const now=NOW();
+ if(resume&&SHIFT.interrupted&&SHIFT.sh){
+  if(SHIFT.lastFix&&now>SHIFT.lastFix)shiftGap(now,now-SHIFT.lastFix,'killed');
+  SHIFT.interrupted=false;SHIFT.on=true;shiftEvent('resume','killed');
+ }else{
+  Object.assign(SHIFT,{sh:shiftId(),since:now,n:0,g:0,interrupted:false,on:true});shiftEvent('start','user');
+ }
+ SHIFT.lastFix=now;SHIFT.paused=false;SHIFT.hidAt=0;shiftSave();
+ /* a shift started before the location was switched on starts it (start() asks for the lock too) */
+ if(typeof started!=='undefined'&&!started&&typeof start==='function')start();else shiftWake();
+ if(typeof tellPos==='function')tellPos(true);
+ const nb=$('shiftNote');if(nb){nb.textContent=T.shiftCharge||'';nb.classList.remove('hide')}
+ shiftDraw();shiftDim(true);return true}
+function shiftStop(why){if(!SHIFT.on&&!SHIFT.interrupted)return;
+ shiftEvent('end',why||'user');   /* also for a shift a reload interrupted: the office closes it */
+ Object.assign(SHIFT,{on:false,interrupted:false,paused:false});shiftSave();
+ try{if(SHIFT.lock)SHIFT.lock.release()}catch(e){}SHIFT.lock=null;
+ if(typeof wake==='function'&&typeof started!=='undefined'&&started)wake();
+ shiftDim(false);shiftWarn('');const nb=$('shiftNote');if(nb)nb.classList.add('hide');shiftDraw()}
+/* the policy decides: outside the work hours (or consent withdrawn) the shift pauses, and resumes by itself */
+function shiftPolicyTick(now){if(!SHIFT.on)return;
+ if(now-SHIFT.since>=SHIFT_MAX){shiftStop('cap');toast(T.shiftCapped||'');return}
+ const ok=shiftAllowed();
+ if(!ok&&!SHIFT.paused){SHIFT.paused=true;shiftEvent('pause',plWhy());shiftWarn(T.shiftHours||'');shiftDraw()}
+ else if(ok&&SHIFT.paused){SHIFT.paused=false;SHIFT.lastFix=now;shiftEvent('resume',plWhy());shiftWarn('');shiftDraw()}}
+function plWhy(){const v=typeof plGet==='function'?plGet():null,l=v&&v.lst;
+ if(l&&typeof plInHours==='function'&&!plInHours(l.hours,l.tz,NOW()))return 'hours';return 'consent'}
+function shiftOnFix(){shiftLoad();if(!SHIFT.on)return;const now=NOW();shiftPolicyTick(now);if(!SHIFT.on||SHIFT.paused)return;
+ if(SHIFT.lastFix&&now-SHIFT.lastFix>SHIFT_GAP_NOFIX)shiftGap(now,now-SHIFT.lastFix,'nofix');
+ SHIFT.lastFix=now;SHIFT.n++;if(SHIFT.n%20===0)shiftSave();shiftDraw()}
+function shiftOnVis(){shiftLoad();if(!SHIFT.on)return;const now=NOW();
+ if(document.visibilityState==='hidden'){SHIFT.hidAt=now;SHIFT.cam=typeof pending!=='undefined'&&!!pending;shiftSave();return}
+ if(SHIFT.hidAt){const dur=now-SHIFT.hidAt,cam=SHIFT.cam;SHIFT.hidAt=0;SHIFT.cam=false;
+  /* a photo hides the page while the camera is open: that is work, not a gap */
+  if(!SHIFT.paused&&dur>SHIFT_GAP_HIDDEN&&!(cam&&dur<SHIFT_CAM_GRACE)){shiftGap(now,dur,'hidden');SHIFT.lastFix=now}}
+ shiftPolicyTick(now);shiftWake();shiftDim(true)}
+/* positions of a shift carry its id; while a shift is on, the live cadence follows movement more closely */
+function shiftTag(p){if(SHIFT.on&&!SHIFT.paused&&p&&typeof p==='object'){p.sh=SHIFT.sh;p.src='web'}return p}
+function shiftHs(){return SHIFT.on?{sf:1}:{sf:0}}
+/* the black cover: the screen stays on but shows (almost) nothing; a tap shows the page, which covers itself again
+   after 30 s without a touch. Its small text moves every minute so nothing stays lit in one place. */
+function shiftDim(on){const d=$('shiftDim');if(!d)return;clearTimeout(SHIFT.idleT);
+ if(on&&SHIFT.on){SHIFT.idleT=setTimeout(()=>{if(SHIFT.on){d.classList.remove('hide');shiftDimText()}},SHIFT_IDLE)}
+ else d.classList.add('hide')}
+function shiftDimText(){const t=$('shiftDimTxt');if(!t)return;
+ const mins=Math.max(0,Math.round((NOW()-SHIFT.since)/60000)),h=Math.floor(mins/60),m=mins%60;
+ const bat=(typeof BAT==='object'&&BAT&&typeof BAT.l==='number')?(' · '+Math.round(BAT.l*100)+'%'+(BAT.c?' ⚡':'')):'';
+ t.textContent=(T.shiftDimTxt||'Shift on · tap to show the page').replace('{t}',()=>'⁦'+h+':'+String(m).padStart(2,'0')+'⁩')+bat;
+ t.style.marginTop=(10+Math.floor(Math.random()*60))+'vh'}
+function shiftTouch(){if(SHIFT.on)shiftDim(true)}
+function shiftDraw(){shiftLoad();const card=$('shiftCard');if(!card)return;
+ const can=shiftAllowed();card.classList.toggle('hide',!SHIFT.on&&!SHIFT.interrupted&&!can);
+ $('shiftLbl').textContent=T.shiftTitle||'Shift';
+ const st=$('shiftState'),btn=$('shiftBtn'),db=$('shiftDimBtn');
+ if(SHIFT.interrupted&&!SHIFT.on){
+  const d=new Date(SHIFT.lastFix||SHIFT.since);
+  st.textContent=(T.shiftInterrupted||'The shift was interrupted at {t}. Resume?').replace('{t}',()=>d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}));
+  btn.textContent=T.shiftResume||'Resume';db.textContent=T.shiftEnd||'End shift';db.classList.remove('hide');return}
+ if(SHIFT.on){
+  const d=new Date(SHIFT.since);
+  st.textContent=(T.shiftOn||'Shift on since {t}').replace('{t}',()=>d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}))
+   +' · '+(T.shiftCounts||'{n} points · {g} gaps').replace('{n}',()=>SHIFT.n).replace('{g}',()=>SHIFT.g);
+  btn.textContent=T.shiftEnd||'End shift';db.textContent=T.shiftDimNow||'Dim the screen';db.classList.remove('hide')}
+ else{st.textContent=T.shiftHint||'';btn.textContent=T.shiftStart||'Start shift';db.classList.add('hide')}
+ if(SHIFT.on&&typeof BAT==='object'&&BAT&&typeof BAT.l==='number'&&BAT.l<0.2&&!BAT.c)
+  shiftWarn((T.shiftBattery||'Battery low ({p}%). Plug in to keep recording.').replace('{p}',()=>Math.round(BAT.l*100)))}
+(function(){const sc=$('shiftCard'),anchor=$('navCard')||$('capCard');if(!sc)return;
+ if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(sc,anchor.nextSibling);
+ $('shiftBtn').addEventListener('click',()=>{shiftLoad();
+  if(SHIFT.interrupted&&!SHIFT.on)shiftStart(true);else if(SHIFT.on)shiftStop('user');else shiftStart(false)});
+ $('shiftDimBtn').addEventListener('click',()=>{shiftLoad();
+  if(SHIFT.interrupted&&!SHIFT.on){shiftStop('killed');return}
+  const d=$('shiftDim');if(d){d.classList.remove('hide');shiftDimText()}});
+ const d=$('shiftDim');if(d)d.addEventListener('click',()=>{d.classList.add('hide');shiftDim(true)});
+ ['touchstart','click','keydown'].forEach(ev=>document.addEventListener(ev,shiftTouch,{passive:true,capture:true}));
+ setInterval(()=>{if(SHIFT.on){shiftPolicyTick(NOW());
+  /* no fix for a while while visible: the GPS went silent (in a building, switched off) */
+  const now=NOW();if(!SHIFT.paused&&document.visibilityState==='visible'&&SHIFT.lastFix&&now-SHIFT.lastFix>SHIFT_GAP_NOFIX*3){
+   shiftGap(now,now-SHIFT.lastFix,'nofix');SHIFT.lastFix=now}
+  shiftDraw();if(!$('shiftDim').classList.contains('hide'))shiftDimText()}},60000);
+ setTimeout(()=>{shiftLoad();shiftDraw()},0)})();"""
+
+
+def texts(tr):
+    return {
+        "shiftTitle": tr("Shift"),
+        "shiftStart": tr("Start shift"),
+        "shiftEnd": tr("End shift"),
+        "shiftResume": tr("Resume"),
+        "shiftHint": tr("For a full track of the working day: the page keeps the screen on and marks every gap."),
+        "shiftOn": tr("Shift on since {t}"),
+        "shiftCounts": tr("{n} points · {g} gaps"),
+        "shiftCharge": tr("Shift mode keeps the screen on. Connect a charger or a power bank."),
+        "shiftDimNow": tr("Dim the screen"),
+        "shiftDimTxt": tr("Shift on for {t} · tap to show the page"),
+        "shiftNoLock": tr("This browser cannot keep the screen on. Recording stops when the screen turns off."),
+        "shiftLockRefused": tr("The phone refused to keep the screen on (battery saver?). Recording stops when the "
+                               "screen turns off."),
+        "shiftBattery": tr("Battery low ({p}%). Plug in to keep recording."),
+        "shiftInterrupted": tr("The shift was interrupted at {t}. Resume?"),
+        "shiftHours": tr("Outside work hours: recording paused."),
+        "shiftNotAllowed": tr("Location sharing is off for this link, so a shift cannot start."),
+        "shiftCapped": tr("The shift ended by itself after 12 hours."),
+    }
