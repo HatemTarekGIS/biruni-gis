@@ -32,8 +32,9 @@
   "assets/visitors-map.js": "a00adcc3f064ce4b10044fc23844c315047f93c9f63a71b928a2386b1929c136",
   "assets/world.svg": "81b5beeb67992ae2e2d8090b64f94c5a2d6c8434230fe24d9bbc7a2853dd4fef",
   "d/index.html": "5f7f5ea5db7873cbb199084a22514c0fdf95c2f0b5df41660c8d0501cf091bc4",
-  "guides/Biruni-Field-Data-Guide-ar.pdf": "8b4268bed6d72bc99d3e1ed8c73ddcb723ce6a4f24724bac77a67b5b42226425",
-  "index.html": "d0d5621c8484c841972c3cec38fb3ea29efc881622a1f23e739cda999c96f4d9",
+  "guides/Biruni-Field-Data-Guide-ar.pdf": "5974d66f8f66dfe0744592a5a396dd8f7c4701fab924d2dfadde8536d964f202",
+  "guides/Biruni-Field-Data-Guide-en.pdf": "7dde0271a48fbd7d4e2c41df4e0a603cf93b673045a9ee8ba5aecf11164ad595",
+  "index.html": "1b9d7257f3d248e45b0eb5ae4a733b37b2033d1f6403dcd5d37d17ff68e86125",
   "m/index.html": "72cc2203a3511823356cb1a2f682166ab945ea817f90318f8172a800e0eb009a",
   "p/index.html": "42441af7db24a9d7eda5bbe108a9c9d30432ba379484b7b9d865266a5d912774",
   "p/sw.js": "f1ed9e33fa6a6d27b10c12db6c860c0decdde03509cf8479e950c8e321f2f52d",
@@ -46,5 +47,5 @@
   "v/index.html": "83a557a440724f4fb1ede0a1e8d83cab7e4c683b4adc54688a463b95b6463f53"
  },
  "format": "biruni-release",
- "version": "2026-12-13T14:04:17Z"
+ "version": "2026-12-13T14:07:25Z"
 }
