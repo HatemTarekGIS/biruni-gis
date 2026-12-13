@@ -377,7 +377,7 @@ try:
     }
     check(
         job_kv.get(i18n.tr("Job number")) == "BLD-2026-408"
-        and job_kv.get(i18n.tr("Deed number")) == "410209887312"
+        and job_kv.get(i18n.tr("Reference no.")) == "410209887312"
         and job_kv.get(i18n.tr("District")) == "حي العليا",
         f"job data sheet contains number, client, deed no, district, surveyors, dates, percent: {job_kv}",
     )

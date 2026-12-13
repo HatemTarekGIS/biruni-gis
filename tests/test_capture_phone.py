@@ -217,7 +217,7 @@ def test_checklist_renders_ar_rtl_and_old_form_hidden():
 
     check(js("$('capCard').classList.contains('hide')") is False,
           "checklist_renders_ar_rtl: #capCard is visible when open job arrives")
-    check(js("document.documentElement.dir") == "rtl" and js("$('lCap').textContent") == "معاملة التصوير",
+    check(js("document.documentElement.dir") == "rtl" and js("$('lCap').textContent") == "مهمة التصوير",
           f"checklist_renders_ar_rtl: Arabic header rendered ({js('$(\"lCap\").textContent')})")
     check(js("$('capJob').value") == "JTEST101" and "معاملة-101" in (js("$('capJob').selectedOptions[0].textContent") or ""),
           "checklist_renders_ar_rtl: job picker selects the active job")

@@ -13,11 +13,16 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QCo
                                  QLabel, QLineEdit, QMessageBox, QProgressDialog, QPushButton, QSpinBox, QTreeWidget,
                                  QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from ..i18n import tr
+from ..i18n import is_rtl, tr
 from .capture import (DEV_RE, JOB_ID_RE, MAX_CAP, NODE_ID_RE, cap_payload, clean_cap, clean_schema, clean_state,
                       merge_states, new_job, progress_counts, schema_key, stats)
 
 ITEM_ID_RE = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
+
+
+def _lri(text):
+    """Wrap a Latin/ID display run in LRI/PDI when the UI is RTL."""
+    return f"\u2066{text}\u2069" if is_rtl() else text
 
 
 def resolve_job_schema(store, job_id, merged=None, records=()):
@@ -491,7 +496,8 @@ class NewJobDialog(QDialog):
         top = QFormLayout()
         self.tpl_combo = QComboBox()
         for s in self.schemas:
-            self.tpl_combo.addItem(f"{s['title']} ({s['id']}@{s['rev']})", s)
+            ref = _lri(f"({s['id']}@{s['rev']})")
+            self.tpl_combo.addItem(f"{s['title']} {ref}", s)
         self.tpl_combo.currentIndexChanged.connect(self._rebuild_questions)
         top.addRow(tr("Template:"), self.tpl_combo)
 
@@ -695,10 +701,11 @@ class JobsDialog(QDialog):
             detail = tr("Complete") if miss_n == 0 else tr("{n} missing").format(n=miss_n)
             prog = f"{pct}% ({detail})"
             status_txt = tr("In progress") if j.get("st", "open") == "open" else tr("Closed")
+            tpl_ref = _lri(f"({j['s']})")
             it = QTreeWidgetItem([
                 j["id"],
                 j.get("title") or j["id"],
-                f"{j['schema']['title']} ({j['s']})",
+                f"{j['schema']['title']} {tpl_ref}",
                 status_txt,
                 prog,
                 j.get("to") or "—",
@@ -715,10 +722,12 @@ class JobsDialog(QDialog):
             detail = tr("Complete") if miss_n == 0 else tr("{n} missing").format(n=miss_n)
             prog = f"{pct}% ({detail})"
             s_ref = merged.get("s") or f"{schema['id']}@{schema['rev']}"
+            ujid_ref = _lri(f"({ujid})")
+            s_lbl = _lri(f"({s_ref})")
             it = QTreeWidgetItem([
                 ujid,
-                f"{tr('Unknown job')} ({ujid})",
-                f"{schema['title']} ({s_ref})",
+                f"{tr('Unknown job')} {ujid_ref}",
+                f"{schema['title']} {s_lbl}",
                 tr("Unknown job"),
                 prog,
                 "—",

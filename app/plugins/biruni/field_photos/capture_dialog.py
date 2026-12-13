@@ -10,7 +10,7 @@ from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox
                                  QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QSpinBox,
                                  QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
-from ..i18n import tr
+from ..i18n import is_rtl, tr
 from .capture import MAX_DEPTH, MAX_NODES, MAX_PHOTOS, MAX_REPEAT, NODE_ID_RE, clean_questions, clean_schema
 from .capture_templates import builtin_templates
 from .form_dialog import FormDialog
@@ -234,9 +234,17 @@ class SchemaDialog(QDialog):
         if not d.get("req", True):
             lbl += f" ({tr('optional')})"
         rep = d.get("repeat")
-        rep_txt = f"⟲ {rep['min']}..{rep['max']}" if isinstance(rep, dict) else "—"
+        if isinstance(rep, dict):
+            rng = f"{rep['min']}..{rep['max']}"
+            rep_txt = f"⟲ \u2066{rng}\u2069" if is_rtl() else f"⟲ {rng}"
+        else:
+            rep_txt = "—"
         ph = d.get("photos")
-        ph_txt = f"{ph[0]}..{ph[1]}" if isinstance(ph, (list, tuple)) and len(ph) == 2 else "—"
+        if isinstance(ph, (list, tuple)) and len(ph) == 2:
+            ph_rng = f"{ph[0]}..{ph[1]}"
+            ph_txt = f"\u2066{ph_rng}\u2069" if is_rtl() else ph_rng
+        else:
+            ph_txt = "—"
         q_txt = str(len(d.get("q") or ())) if d.get("q") else "—"
         it.setText(0, lbl)
         it.setText(1, rep_txt)

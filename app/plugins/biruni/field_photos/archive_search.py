@@ -252,11 +252,11 @@ class ArchiveSearchDialog(QDialog):
         self.client_edit.setPlaceholderText(tr("Client / owner"))
         self.client_edit.textChanged.connect(self.run_search)
         self.deed_edit = QLineEdit()
-        self.deed_edit.setPlaceholderText(tr("Deed number"))
+        self.deed_edit.setPlaceholderText(tr("Reference no."))
         self.deed_edit.textChanged.connect(self.run_search)
         row1.addWidget(QLabel(tr("Client / owner") + ":"))
         row1.addWidget(self.client_edit, 1)
-        row1.addWidget(QLabel(tr("Deed number") + ":"))
+        row1.addWidget(QLabel(tr("Reference no.") + ":"))
         row1.addWidget(self.deed_edit, 1)
         v.addLayout(row1)
 
@@ -302,7 +302,7 @@ class ArchiveSearchDialog(QDialog):
             tr("Job number"),
             tr("Job title:"),
             tr("Client / owner"),
-            tr("Deed number"),
+            tr("Reference no."),
             tr("District"),
             tr("Dates"),
             tr("Field member"),

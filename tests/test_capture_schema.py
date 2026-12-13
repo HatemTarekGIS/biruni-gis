@@ -109,12 +109,16 @@ def test_templates_valid_and_translated():
         again = cap.clean_schema(t)
         check(again == t, f"clean_schema is idempotent on {t['id']} (en)")
 
-    i18n.init("ar")
-    ar_tpls = ct.builtin_templates()
-    for en_t, ar_t in zip(en_tpls, ar_tpls):
-        check(cap.clean_schema(ar_t) == ar_t, f"clean_schema is idempotent on {ar_t['id']} (ar)")
-        check(ar_t["title"] != en_t["title"] and any("\u0600" <= c <= "\u06ff" for c in ar_t["title"]),
-              f"template {ar_t['id']} title is translated to Arabic: {ar_t['title']}")
+    for code in ("ar", "es", "fa", "fr", "pt_BR", "tr"):
+        i18n.init(code)
+        loc_tpls = ct.builtin_templates()
+        for en_t, loc_t in zip(en_tpls, loc_tpls):
+            check(cap.clean_schema(loc_t) == loc_t, f"clean_schema is idempotent on {loc_t['id']} ({code})")
+            check(loc_t["title"] != en_t["title"],
+                  f"template {loc_t['id']} title is translated ({code}): {loc_t['title']}")
+            if code == "ar":
+                check(any("\u0600" <= c <= "\u06ff" for c in loc_t["title"]),
+                      f"template {loc_t['id']} title has Arabic script: {loc_t['title']}")
     i18n.init("en_US")
 
 

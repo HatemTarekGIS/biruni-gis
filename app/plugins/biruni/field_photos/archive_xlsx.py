@@ -29,7 +29,7 @@ def _extract_job_fields(job, model):
     job_no = _pick("job_no", "number", "code") or str(model.get("job_no") or job.get("title") or job_id)
     title = str(job.get("title") or model.get("title") or job_no or job_id).strip()
     client = _pick("client", "owner") or str(model.get("client") or "")
-    deed_no = _pick("deed_no", "deed", "instrument_no")
+    deed_no = _pick("ref_no", "deed_no", "deed", "instrument_no")
     district = _pick("district", "neighborhood", "area")
 
     surveyors_list = list(model.get("surveyors") or ())
@@ -113,13 +113,13 @@ def write_job_xlsx(path, job, model, archived_photos, rtl=None):
         widths=[32, 48],
         first=True,
     )
-    known_q_names = {"job_no", "client", "deed_no", "district"}
+    known_q_names = {"job_no", "client", "deed_no", "ref_no", "district"}
     kv_rows = [
         (tr("Job ID"), info["job_id"]),
         (tr("Job number"), info["job_no"]),
         (tr("Job title:"), info["title"]),
         (tr("Client / owner"), info["client"] or "—"),
-        (tr("Deed number"), info["deed_no"] or "—"),
+        (tr("Reference no."), info["deed_no"] or "—"),
         (tr("District"), info["district"] or "—"),
         (tr("Field member"), info["surveyors"] or "—"),
         (tr("First photo"), model.get("first_photo") or "—"),
@@ -388,7 +388,7 @@ def update_global_index(index_path, job, model, job_dir, rtl=None):
         tr("Job number"),
         tr("Job title:"),
         tr("Client / owner"),
-        tr("Deed number"),
+        tr("Reference no."),
         tr("District"),
         tr("Dates"),
         tr("Field member"),

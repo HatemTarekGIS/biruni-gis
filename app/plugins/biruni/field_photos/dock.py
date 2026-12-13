@@ -21,7 +21,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QCo
                                  QMenu, QMessageBox, QPushButton, QSpinBox, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
                                  QWidget)
 
-from ..i18n import lang, tr
+from ..i18n import is_rtl, lang, tr
 from .server import read_surveyor_keys
 
 KEY = "biruni/field-photos/"
@@ -495,12 +495,19 @@ def link_quality(ping):
     return 4 if ping < 150 else 3 if ping < 400 else 2 if ping < 1000 else 1
 
 
+def _lri(text):
+    """Wrap a Latin/numeric display run in LRI/PDI when the UI is RTL."""
+    return f"\u2066{text}\u2069" if is_rtl() else text
+
+
 def _link_text(p):
     q = link_quality(p.get("ping"))
     if q is None:
         return "—"
     word = {4: tr("Strong"), 3: tr("Good"), 2: tr("Weak"), 1: tr("Very weak")}[q]
-    return "▮" * q + "▯" * (4 - q) + " " + word + " · {ms} ms".format(ms=round(p["ping"]))
+    bars = _lri("▮" * q + "▯" * (4 - q))
+    ms_txt = _lri("{ms} ms".format(ms=round(p["ping"])))
+    return bars + " " + word + " · " + ms_txt
 
 
 def _link_tip(p):
@@ -694,7 +701,7 @@ def write_daily_report(path, records, day=None):
     esc = html_mod.escape
     trs = []
     for r in rep["surveyors"]:
-        acc_txt = f"± {r['avg_accuracy_m']:.1f} m" if r["avg_accuracy_m"] is not None else "—"
+        acc_txt = _lri(f"± {r['avg_accuracy_m']:.1f} m") if r["avg_accuracy_m"] is not None else "—"
         trs.append(
             f"<tr><td><b>{esc(r['surveyor'])}</b></td><td><code>{esc(r['device_id'] or '—')}</code></td>"
             f"<td>{r['today_count']}</td><td>{r['total_count']}</td><td>{esc(r['first_photo'])}</td>"
@@ -2199,7 +2206,7 @@ class FieldPhotosDock(QDockWidget):
                     seen_iso = r["last_photo"]
             else:
                 seen_iso = r["last_photo"]
-            acc_txt = "± {m} m".format(m=round(r["avg_acc"])) if r["avg_acc"] is not None else "—"
+            acc_txt = _lri("± {m} m".format(m=round(r["avg_acc"]))) if r["avg_acc"] is not None else "—"
             trk_txt = _tracking_mode_text(r.get("tm"), policy_active=r.get("policy_active", False), heard=bool(r["at"]))
             age_txt = _pos_age_text(r.get("pos_at"), now)
             it = QTreeWidgetItem([
@@ -2918,7 +2925,7 @@ class FieldPhotosDock(QDockWidget):
         if not pm.isNull():
             self.thumb.setPixmap(pm.scaled(280, 200, Qt.AspectRatioMode.KeepAspectRatio,
                                            Qt.TransformationMode.SmoothTransformation))
-        acc = f" · ± {r['acc']:.0f} m" if r.get("acc") is not None else ""
+        acc = (" · " + _lri(f"± {r['acc']:.0f} m")) if r.get("acc") is not None else ""
         prev_tag = (" · " + tr("preview")) if r.get("preview") else ""
         self.last_info.setText(" · ".join(x for x in (r.get("kind"), r.get("taken", "").replace("T", " ")[:19]) if x)
                                + acc + prev_tag + (f"\n{r['note']}" if r.get("note") else "") + self._answers(r))
