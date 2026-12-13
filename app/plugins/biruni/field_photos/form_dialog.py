@@ -26,7 +26,7 @@ def example_form():
         {"label": tr("Height (m)"), "type": "number", "min": 0, "max": 40},
         {"label": tr("Lamps"), "type": "integer", "min": 1, "max": 8},
         {"label": tr("Safe to reach?"), "type": "yesno"},
-        {"label": tr("Surveyor"), "type": "text", "keep": True},
+        {"label": tr("Field member"), "type": "text", "keep": True},
     ])
 
 

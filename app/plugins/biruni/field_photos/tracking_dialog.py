@@ -70,7 +70,7 @@ class TrackingDialog(QDialog):
 
         self.note_lbl = QLabel(
             tr("A web page cannot send positions while the phone is locked or the page is closed. "
-               "You will see the time each surveyor was last seen.")
+               "You will see the time each field member was last seen.")
         )
         self.note_lbl.setWordWrap(True)
         self.note_lbl.setObjectName("GpsHint")
@@ -108,10 +108,10 @@ class TrackingDialog(QDialog):
         v.addWidget(self.hours_box)
 
         # Per-surveyor overrides
-        self.surv_box = QGroupBox(tr("Per-surveyor overrides (personal QR codes)"))
+        self.surv_box = QGroupBox(tr("Per-member overrides (personal QR codes)"))
         sv = QVBoxLayout(self.surv_box)
         self.surv_table = QTableWidget(0, 2)
-        self.surv_table.setHorizontalHeaderLabels([tr("Surveyor"), tr("Tracking mode")])
+        self.surv_table.setHorizontalHeaderLabels([tr("Field member"), tr("Tracking mode")])
         self.surv_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.surv_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         self.surv_table.setMaximumHeight(140)

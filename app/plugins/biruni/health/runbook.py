@@ -36,7 +36,7 @@ def _org_name(ctx, own_doc):
             return s
     except Exception:  # noqa: BLE001
         pass
-    return tr("Engineering Office")
+    return tr("Office")
 
 
 def _format_owner(entry):
@@ -82,7 +82,7 @@ def runbook_model(ctx):
     domain_owner = _format_owner(srvs.get("domain"))
     steps = [
         tr("1. Install Biruni GIS on the replacement office computer."),
-        tr("2. Open Field Photos → Restore key… and choose the key backup file (.biruni-key), then enter its password. The replacement PC now has the same office identity and QR codes, so surveyors do not need to scan a new code."),
+        tr("2. Open Field Photos → Restore key… and choose the key backup file (.biruni-key), then enter its password. The replacement PC now has the same office identity and QR codes, so field members do not need to scan a new code."),
         tr("3. Connect the second copy disk (or sync the office Google Drive folder) and set the photos folder and second copy folder in Field Photos."),
         tr("4. If both the office computer and the key backup password are lost, gather any 3 of the 5 emergency key holders below with their .bek share files, then click Emergency key… → Open photos with 3 parts…."),
         tr("5. Open System Health in Biruni GIS to verify that all checks are green before resuming field work."),

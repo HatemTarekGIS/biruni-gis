@@ -572,7 +572,7 @@ class PhotoStore:
         t = _text(target, 64)
         if not t:
             return None
-        reason_txt = _text(reason, 200) or tr("Surveyor QR code revoked")
+        reason_txt = _text(reason, 200) or tr("Field member QR code revoked")
         now_iso = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
         with self.lock:
             self.surveyor_keys = read_surveyor_keys(self.folder)
@@ -741,7 +741,7 @@ class PhotoStore:
                     matched_srv = s
                     break
             if matched_srv is None:
-                reason = tr("Invalid or replaced surveyor QR code")
+                reason = tr("Invalid or replaced field member QR code")
                 dev_id = rec.get("device_id") or "invalid_qr"
                 entry = {
                     "at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
@@ -759,7 +759,7 @@ class PhotoStore:
             rec["by"] = matched_srv["name"]
             rec["device_id"] = matched_srv["id"]
             if matched_srv.get("revoked"):
-                reason = matched_srv.get("reason") or tr("Surveyor QR code revoked")
+                reason = matched_srv.get("reason") or tr("Field member QR code revoked")
                 entry = {
                     "at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
                     "id": rec["id"],
@@ -772,7 +772,7 @@ class PhotoStore:
                     rf.flush()
                 raise BlockedDeviceError(matched_srv["id"], reason)
         elif mode == "per_surveyor":
-            reason = tr("Each surveyor must use their own personal QR code")
+            reason = tr("Each field member must use their own personal QR code")
             dev_id = rec.get("device_id") or "unregistered_qr"
             entry = {
                 "at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),

@@ -509,7 +509,7 @@ def _link_tip(p):
              "relay": tr("Through a relay on the internet (the phone's network does not allow a direct link)."),
              "tunnel": tr("Through the tunnel on the internet."),
              "peer": tr("Carried by a teammate's phone (this phone's network allows no direct link)."),
-             "drive": tr("Through the surveyor's own Google Drive, synced to this computer.")}.get(
+             "drive": tr("Through the field member's own Google Drive, synced to this computer.")}.get(
         p.get("route"), "")
     parts = [route] if route else []
     if p.get("ping") is not None:
@@ -648,7 +648,7 @@ def write_daily_report(path, records, day=None):
                          int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), summary)
         y += 10 * mm
         cols = [
-            (tr("Surveyor"), 0.24),
+            (tr("Field member"), 0.24),
             (tr("Device ID"), 0.18),
             (tr("Today"), 0.10),
             (tr("Total"), 0.10),
@@ -715,7 +715,7 @@ code{{font-size:13px;color:#5F6B76}}
 <h1>{esc(title)}</h1>
 <div class="meta">{esc(tr("Photos today: {n}").format(n=rep["total_today"]))} · {esc(tr("Total photos: {n}").format(n=rep["total_all"]))} · {esc(tr("Waiting originals: {n}").format(n=rep["waiting_originals"]))}</div>
 <table><thead><tr>
-<th>{esc(tr("Surveyor"))}</th><th>{esc(tr("Device ID"))}</th><th>{esc(tr("Today"))}</th><th>{esc(tr("Total"))}</th>
+<th>{esc(tr("Field member"))}</th><th>{esc(tr("Device ID"))}</th><th>{esc(tr("Today"))}</th><th>{esc(tr("Total"))}</th>
 <th>{esc(tr("First photo"))}</th><th>{esc(tr("Last photo"))}</th><th>{esc(tr("Waiting originals"))}</th><th>{esc(tr("Accuracy"))}</th>
 </tr></thead><tbody>{"".join(trs)}</tbody></table>
 </div></body></html>"""
@@ -950,15 +950,15 @@ class FieldPhotosDock(QDockWidget):
         self.mb_state.hide()
         cv.addWidget(self.mb_state)
         self.qr_mode = QComboBox()
-        self.qr_mode.addItem(tr("One QR code for all surveyors (each writes their name)"), "shared")
-        self.qr_mode.addItem(tr("Separate QR code per surveyor (verified identity & instant revoke)"), "per_surveyor")
+        self.qr_mode.addItem(tr("One QR code for all field members (each writes their name)"), "shared")
+        self.qr_mode.addItem(tr("Separate QR code per field member (verified identity & instant revoke)"), "per_surveyor")
         init_qrm = read_surveyor_keys(self._folder()).get("qr_mode", s.value(KEY + "qr-mode", "shared"))
         self.qr_mode.setCurrentIndex(max(0, self.qr_mode.findData(init_qrm)))
         self.qr_mode.currentIndexChanged.connect(self._on_qr_mode_changed)
         cv.addWidget(self.qr_mode)
         qmrow = QHBoxLayout()
-        self.surveyor_qr_btn = QPushButton(tr("Surveyor QR code…"))
-        self.surveyor_qr_btn.setToolTip(tr("Create or show a personal QR code with a secret key for one surveyor."))
+        self.surveyor_qr_btn = QPushButton(tr("Field member QR code…"))
+        self.surveyor_qr_btn.setToolTip(tr("Create or show a personal QR code with a secret key for one field member."))
         self.surveyor_qr_btn.clicked.connect(self._surveyor_qr_dialog)
         self.shared_qr_btn = QPushButton(tr("Team QR code"))
         self.shared_qr_btn.setToolTip(tr("Show the shared team QR code."))
@@ -979,7 +979,7 @@ class FieldPhotosDock(QDockWidget):
         self.jobs_btn.setToolTip(tr("Create and manage capture jobs and checklist templates sent to the phones."))
         self.jobs_btn.clicked.connect(self._open_jobs)
         self.tracking_btn = QPushButton(tr("Tracking…"))
-        self.tracking_btn.setToolTip(tr("Set tracking mode, work hours, and per-surveyor or per-job tracking rules."))
+        self.tracking_btn.setToolTip(tr("Set tracking mode, work hours, and per-member or per-job tracking rules."))
         self.tracking_btn.clicked.connect(self._open_tracking)
         self.import_bundle_btn = QPushButton(tr("Import bundle…"))
         self.import_bundle_btn.setToolTip(tr("Import a sealed backup bundle (.bfx) exported from a phone."))
@@ -1067,7 +1067,7 @@ class FieldPhotosDock(QDockWidget):
         self.recipients_btn.setToolTip(tr("Who can open what the phones send."))
         self.recipients_btn.clicked.connect(self._recipients_dialog)
         self.health_btn = QPushButton(tr("System health…"))
-        self.health_btn.setToolTip(tr("Check keys, second copy, surveyor queues, account owners and print the emergency sheet."))
+        self.health_btn.setToolTip(tr("Check keys, second copy, field member queues, account owners and print the emergency sheet."))
         self.health_btn.clicked.connect(self._open_system_health)
         kr2.addWidget(self.emergency_btn)
         kr2.addWidget(self.recipients_btn)
@@ -1120,12 +1120,12 @@ class FieldPhotosDock(QDockWidget):
         self.drive_state.setObjectName("GpsHint")
         self.drive_state.setWordWrap(True)
         dv.addWidget(self.drive_state)
-        clean_lbl = QLabel(tr("Once a photo is on this computer, its copy in the surveyor's Google Drive:"))
+        clean_lbl = QLabel(tr("Once a photo is on this computer, its copy in the field member's Google Drive:"))
         clean_lbl.setWordWrap(True)
         dv.addWidget(clean_lbl)
         self.drive_clean_box = QComboBox()
         for key, text in (("keep", tr("is kept")),
-                          ("manual", tr("goes to the bin when the surveyor taps “Free space”")),
+                          ("manual", tr("goes to the bin when the field member taps “Free space”")),
                           ("auto", tr("goes to the bin at once"))):
             self.drive_clean_box.addItem(text, key)
         self.drive_clean_box.currentIndexChanged.connect(self._on_drive_clean_changed)
@@ -2516,7 +2516,7 @@ class FieldPhotosDock(QDockWidget):
     def _filter_selected_surveyor(self):
         sel = self._selected_surveyors()
         if not sel:
-            self.state.setText(tr("Select a surveyor in the list first."))
+            self.state.setText(tr("Select a field member in the list first."))
             return
         self.filter_by_surveyor(sel[0])
         self.state.setText(tr("Showing only photos from {who}.").format(who=sel[0]["name"]))
@@ -2524,7 +2524,7 @@ class FieldPhotosDock(QDockWidget):
     def _zoom_selected_surveyor(self):
         sel = self._selected_surveyors()
         if not sel:
-            self.state.setText(tr("Select a surveyor in the list first."))
+            self.state.setText(tr("Select a field member in the list first."))
             return
         if self.zoom_to_surveyor(sel[0]) is None:
             self.state.setText(tr("No photos on the map for {who}.").format(who=sel[0]["name"]))
@@ -2535,7 +2535,7 @@ class FieldPhotosDock(QDockWidget):
     def _export_selected_surveyor(self):
         sel = self._selected_surveyors()
         if not sel:
-            self.state.setText(tr("Select a surveyor in the list first."))
+            self.state.setText(tr("Select a field member in the list first."))
             return
         who = sel[0]["name"]
         safe = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in who).strip("_") or "surveyor"
@@ -2551,7 +2551,7 @@ class FieldPhotosDock(QDockWidget):
     def _unify_selected_surveyor(self):
         sel = self._selected_surveyors()
         if not sel:
-            self.state.setText(tr("Select a surveyor in the list first."))
+            self.state.setText(tr("Select a field member in the list first."))
             return
         names = set()
         dev_id = sel[0].get("device_id") or None
@@ -2559,7 +2559,7 @@ class FieldPhotosDock(QDockWidget):
             names.update(r.get("names") or ())
             if r.get("name"):
                 names.add(r["name"])
-        new_name, ok = QInputDialog.getText(self, tr("Unify name…"), tr("Unified surveyor name:"),
+        new_name, ok = QInputDialog.getText(self, tr("Unify name…"), tr("Unified field member name:"),
                                             text=sel[0]["name"])
         if ok and new_name.strip():
             n = self.unify_surveyor_name(new_name.strip(), device_id=dev_id, old_names=names)
@@ -2568,7 +2568,7 @@ class FieldPhotosDock(QDockWidget):
     def _block_selected_device(self):
         sel = self._selected_surveyors()
         if not sel or not sel[0].get("device_id"):
-            self.state.setText(tr("Select a surveyor with a device ID in the list first."))
+            self.state.setText(tr("Select a field member with a device ID in the list first."))
             return
         r = sel[0]
         if r.get("blocked"):
@@ -2608,8 +2608,8 @@ class FieldPhotosDock(QDockWidget):
         act_today.setChecked(self._active_today_filter)
         act_today.triggered.connect(self._toggle_today_filter)
         m.addSeparator()
-        m.addAction(tr("Surveyor QR code…"), self._surveyor_qr_dialog)
-        m.addAction(tr("New QR code for this surveyor"), self._replace_selected_surveyor_qr)
+        m.addAction(tr("Field member QR code…"), self._surveyor_qr_dialog)
+        m.addAction(tr("New QR code for this field member"), self._replace_selected_surveyor_qr)
         m.addSeparator()
         m.addAction(tr("Export their work…"), self._export_selected_surveyor)
         m.addAction(tr("Unify name…"), self._unify_selected_surveyor)
@@ -2641,7 +2641,7 @@ class FieldPhotosDock(QDockWidget):
     def _on_qr_mode_changed(self):
         mode = self.set_qr_mode(self.qr_mode.currentData() or "shared")
         if mode == "per_surveyor":
-            self.state.setText(tr("Per-surveyor QR mode: each surveyor needs their own QR code (Surveyor QR code…)."))
+            self.state.setText(tr("Per-member QR mode: each field member needs their own QR code (Field member QR code…)."))
         else:
             self.show_shared_qr()
         self._drive_retry()
@@ -2748,7 +2748,7 @@ class FieldPhotosDock(QDockWidget):
         sel = self._selected_surveyors()
         default_name = sel[0]["name"] if sel and sel[0].get("name") not in (None, "", tr("Unknown"), tr("(no name)")) else ""
         sid = sel[0].get("device_id") if sel and str(sel[0].get("device_id") or "").startswith("srv_") else None
-        name, ok = QInputDialog.getText(self, tr("Surveyor QR code…"), tr("Surveyor name:"), text=default_name)
+        name, ok = QInputDialog.getText(self, tr("Field member QR code…"), tr("Field member name:"), text=default_name)
         if ok and name.strip():
             info = self.issue_surveyor_qr(name.strip(), surveyor_id=sid, rotate=False)
             self.state.setText(tr("QR code ready for {who}.").format(who=info["name"]))
@@ -2756,7 +2756,7 @@ class FieldPhotosDock(QDockWidget):
     def _replace_selected_surveyor_qr(self):
         sel = self._selected_surveyors()
         if not sel or not sel[0].get("name"):
-            self.state.setText(tr("Select a surveyor in the list first."))
+            self.state.setText(tr("Select a field member in the list first."))
             return
         r = sel[0]
         sid = r.get("device_id") if str(r.get("device_id") or "").startswith("srv_") else None
@@ -3062,9 +3062,9 @@ class FieldPhotosDock(QDockWidget):
         if path:
             self._office_path = path
             self.drive_share.setText(tr(
-                "Office folder: {path}. Share it with each surveyor's Google account as Editor "
+                "Office folder: {path}. Share it with each field member's Google account as Editor "
                 "(right-click → Google Drive → Share, or from drive.google.com). "
-                "The surveyor then chooses it once on the phone."
+                "The field member then chooses it once on the phone."
             ).format(path=path))
             self.drive_share.show()
             self.drive_show_btn.show()
@@ -3170,7 +3170,7 @@ class FieldPhotosDock(QDockWidget):
                 "hidden.\n\n"
                 "The encrypted files are kept in the Google account the phone signs in to, on Google's servers, which "
                 "may be outside Saudi Arabia. Photos are stored in the office's folder, but each file is owned by, and "
-                "counts against the storage of, the surveyor's Google account. If this project's data must stay in the "
+                "counts against the storage of, the field member's Google account. If this project's data must stay in the "
                 "Kingdom (GEOSA rules), get approval from whoever is responsible first.\n\n"
                 "This is for this project only; it stays off for every other project."
             )
@@ -3381,7 +3381,7 @@ class FieldPhotosDock(QDockWidget):
         box.setWindowTitle(tr("Back up keys…"))
         box.setText(tr(
             "This computer's keys are not backed up. If Windows is reinstalled or the disk fails, photos still on "
-            "their way can never be opened and every surveyor must scan a new code. The backup is one small file "
+            "their way can never be opened and every field member must scan a new code. The backup is one small file "
             "locked with a strong password; keep it away from this computer."))
         now_btn = box.addButton(tr("Back up now…"), QMessageBox.ButtonRole.AcceptRole)
         box.addButton(tr("Later"), QMessageBox.ButtonRole.RejectRole)

@@ -500,7 +500,7 @@ class NewJobDialog(QDialog):
         top.addRow(tr("Job title:"), self.title_edit)
 
         self.to_edit = QLineEdit()
-        self.to_edit.setPlaceholderText(tr("Any surveyor"))
+        self.to_edit.setPlaceholderText(tr("Any field member"))
         top.addRow(tr("Assigned to:"), self.to_edit)
 
         lrow = QHBoxLayout()

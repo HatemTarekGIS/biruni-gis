@@ -111,7 +111,7 @@ def owners_dialog(parent, folder, focus_sid=None):
     org_box = QGroupBox(tr("Organisation"))
     org_form = QFormLayout(org_box)
     org_edit = QLineEdit(doc.get("org") or "")
-    org_edit.setPlaceholderText(tr("Engineering office or organisation name"))
+    org_edit.setPlaceholderText(tr("Office or organisation name"))
     org_form.addRow(tr("Organisation name:"), org_edit)
     v.addWidget(org_box)
 

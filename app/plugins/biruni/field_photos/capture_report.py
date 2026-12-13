@@ -663,7 +663,7 @@ def _draw_header_banner(pen, model, title_txt, subtitle_txt="", rtl=True):
     pen.box(x0, y, w, 20, fill=LIGHT, color=ACCENT, width=0.4)
     align_start = "right" if rtl else "left"
     align_end = "left" if rtl else "right"
-    office_txt = model.get("office") or tr("Engineering survey office")
+    office_txt = model.get("office") or tr("Office")
     job_badge = f"{tr('Job ID')}: {_lri(model.get('job_id') or '—')}"
 
     if rtl:
@@ -758,7 +758,7 @@ def _draw_cover_page(painter, pen, model, page_no, total_pages, rtl=True):
         (tr("Client / owner"), model.get("client") or "—"),
         (tr("First photo"), _lri(model.get("first_photo") or "—")),
         (tr("Last photo"), _lri(model.get("last_photo") or "—")),
-        (tr("Surveyor"), surveyors_txt),
+        (tr("Field member"), surveyors_txt),
         (tr("Office"), model.get("office") or "—"),
         (tr("Status"), tr("Closed") if model.get("status") == "closed" else tr("In progress")),
         (tr("Completion"), f"{_lri(str(pct) + '%')} ({_lri(str(model.get('done_count', 0)) + '/' + str(model.get('total_count', 0)))})"),
@@ -1068,7 +1068,7 @@ def _draw_signatures_page(painter, pen, model, page_no, total_pages, rtl=True):
              f"{tr('Total photos: {n}').format(n=_lri(model['stats']['total_photos']))}",
              8.5, False, align, INK, rtl=rtl)
     pen.text(x0 + 3, y + 16, w - 6, 6,
-             f"{tr('Surveyor')}: {surveyors_txt}  ·  {tr('Office')}: {model.get('office') or '—'}",
+             f"{tr('Field member')}: {surveyors_txt}  ·  {tr('Office')}: {model.get('office') or '—'}",
              8.5, False, align, MUTED, rtl=rtl)
     y += 32
 
@@ -1078,7 +1078,7 @@ def _draw_signatures_page(painter, pen, model, page_no, total_pages, rtl=True):
     box_h = 65.0
     today_str = _lri(dt.date.today().isoformat())
     boxes = [
-        (tr("Surveyor"), surveyors_txt),
+        (tr("Field member"), surveyors_txt),
         (tr("Reviewer"), ""),
         (tr("Office stamp"), model.get("office") or ""),
     ]

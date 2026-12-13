@@ -384,7 +384,7 @@ _check_emergency_key.check_title = "Emergency key (3 of 5)"
 
 
 def _check_surveyors(ctx):
-    grp = tr("Surveyors")
+    grp = tr("Field members")
     if not ctx.photos_folder:
         return []
     from ..field_photos.presence import Presence
@@ -414,7 +414,7 @@ def _check_surveyors(ctx):
     for dev in sorted(p_rows, key=lambda d: ((p_rows[d].get("name") or "~").lower(), d)):
         r = p_rows[dev]
         name = r.get("name") or dev
-        title = tr("Surveyor: {name}").format(name=name)
+        title = tr("Field member: {name}").format(name=name)
         cid = f"surveyor:{dev}"
         q = r.get("q")
         old_ms = r.get("old")
@@ -479,8 +479,8 @@ def _check_surveyors(ctx):
 
 
 _check_surveyors.check_id = "surveyors"
-_check_surveyors.check_group = "Surveyors"
-_check_surveyors.check_title = "Surveyors"
+_check_surveyors.check_group = "Field members"
+_check_surveyors.check_title = "Field members"
 
 
 SERVICE_TITLES = {

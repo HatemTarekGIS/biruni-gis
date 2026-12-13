@@ -151,7 +151,7 @@ class SchemaDialog(QDialog):
         self.node_req_box.toggled.connect(self._apply_panel_to_item)
         form.addRow("", self.node_req_box)
 
-        self.repeat_box = QCheckBox(tr("Repeating item (surveyor adds in the field)"))
+        self.repeat_box = QCheckBox(tr("Repeating item (added in the field)"))
         self.repeat_box.toggled.connect(self._on_repeat_toggled)
         form.addRow("", self.repeat_box)
 

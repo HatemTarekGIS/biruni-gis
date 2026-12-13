@@ -265,11 +265,11 @@ class ArchiveSearchDialog(QDialog):
         self.district_edit.setPlaceholderText(tr("District"))
         self.district_edit.textChanged.connect(self.run_search)
         self.surveyor_edit = QLineEdit()
-        self.surveyor_edit.setPlaceholderText(tr("Surveyor"))
+        self.surveyor_edit.setPlaceholderText(tr("Field member"))
         self.surveyor_edit.textChanged.connect(self.run_search)
         row2.addWidget(QLabel(tr("District") + ":"))
         row2.addWidget(self.district_edit, 1)
-        row2.addWidget(QLabel(tr("Surveyor") + ":"))
+        row2.addWidget(QLabel(tr("Field member") + ":"))
         row2.addWidget(self.surveyor_edit, 1)
         v.addLayout(row2)
 
@@ -305,7 +305,7 @@ class ArchiveSearchDialog(QDialog):
             tr("Deed number"),
             tr("District"),
             tr("Dates"),
-            tr("Surveyor"),
+            tr("Field member"),
             tr("Completion"),
             tr("Status"),
         ])
