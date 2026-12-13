@@ -17,6 +17,7 @@ usage: python scripts\patch_engine.py [engine folder]   (default: engine\ next t
 """
 import os
 import sys
+import shutil
 
 MARK = "# biruni: geopandas is imported when as_geopandas() is called (scripts/patch_engine.py)"
 
