@@ -5,7 +5,7 @@
   var els = document.querySelectorAll("[data-dl-count]");
   if (!els.length || !window.fetch) return;
   function fmt(n, lang) {
-    try { return new Intl.NumberFormat(lang === "ar" ? "ar-EG" : "en-US").format(n); } catch (e) { return String(n); }
+    try { return new Intl.NumberFormat("en-US").format(n); } catch (e) { return String(n); }
   }
   fetch("/api/installs.json", { credentials: "omit" })
     .then(function (r) { return r.ok ? r.json() : null; })
