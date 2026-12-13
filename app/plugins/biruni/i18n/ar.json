@@ -8909,5 +8909,8 @@
  "Welcome line:": "عبارة الترحيب:",
  "Welcome screen": "شاشة الترحيب",
  "Work screen": "شاشة العمل",
- "e.g. Al-Waha Distribution Co.": "مثل: شركة الواحة للتوزيع"
+ "e.g. Al-Waha Distribution Co.": "مثل: شركة الواحة للتوزيع",
+ "Check for updates automatically": "البحث عن تحديثات تلقائياً",
+ "Automatic update checks are on.": "البحث التلقائي عن تحديثات مفعَّل.",
+ "Automatic update checks are off. Nothing is sent to Biruni's website until you choose Check for Updates.": "البحث التلقائي عن تحديثات متوقف. لا يُرسَل شيء إلى موقع بيروني حتى تختار «البحث عن تحديثات»."
 }

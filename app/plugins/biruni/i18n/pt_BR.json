@@ -8909,5 +8909,8 @@
  "Welcome line:": "Mensagem de boas-vindas:",
  "Welcome screen": "Tela de boas-vindas",
  "Work screen": "Tela de trabalho",
- "e.g. Al-Waha Distribution Co.": "ex.: Distribuidora Al-Waha"
+ "e.g. Al-Waha Distribution Co.": "ex.: Distribuidora Al-Waha",
+ "Check for updates automatically": "Verificar atualizações automaticamente",
+ "Automatic update checks are on.": "A verificação automática de atualizações está ativada.",
+ "Automatic update checks are off. Nothing is sent to Biruni's website until you choose Check for Updates.": "A verificação automática de atualizações está desativada. Nada é enviado ao site do Biruni até você escolher Verificar atualizações."
 }

@@ -53,6 +53,27 @@ english.PreparingEngine=Preparing the map engine (this takes a moment)...
 arabic.PreparingEngine=جارٍ تجهيز محرك الخرائط (قد يستغرق ذلك لحظات)...
 english.ProjectFile=QGIS project
 arabic.ProjectFile=مشروع QGIS
+; the privacy page (see [Code]): what the update check sends, and the choice to turn it off
+english.PrivacyTitle=Privacy
+arabic.PrivacyTitle=الخصوصية
+english.PrivacyDesc=What Biruni GIS sends when it checks for updates
+arabic.PrivacyDesc=ما يرسله بيروني عند البحث عن التحديثات
+english.PrivacyText1=Biruni GIS can check by itself for a newer version when it starts and every few hours. This sends a request to biruni-gis.com that carries only the version numbers of Biruni GIS and of its map engine, and an anonymous mark once a day or once a month so that the copies in use can be counted.
+arabic.PrivacyText1=يستطيع بيروني أن يبحث بنفسه عن إصدار أحدث عند بدء التشغيل وكل بضع ساعات. يُرسَل بذلك طلب إلى biruni-gis.com يحمل رقمَي إصدار بيروني ومحرك الخرائط فقط، وعلامة مجهولة مرة في اليوم أو مرة في الشهر ليُحصى عدد النسخ المستعملة.
+english.PrivacyText2=No personal data, files, projects or location are sent, and no installation number. If you turn this off, nothing is sent until you choose Check for Updates yourself. You can change this at any time inside the program.
+arabic.PrivacyText2=لا تُرسَل أي بيانات شخصية ولا ملفات ولا مشاريع ولا موقع جغرافي، ولا رقم تثبيت. وإن عطّلت هذا الخيار فلن يُرسَل شيء حتى تختار «البحث عن تحديثات» بنفسك. ويمكنك تغيير ذلك في أي وقت من داخل البرنامج.
+english.PrivacyLink=Read the privacy policy
+arabic.PrivacyLink=قراءة سياسة الخصوصية
+english.PrivacyUrl=https://biruni-gis.com/privacy.html?lang=en
+arabic.PrivacyUrl=https://biruni-gis.com/privacy.html?lang=ar
+english.UpdateCheckBox=Check for updates automatically
+arabic.UpdateCheckBox=البحث عن تحديثات تلقائياً
+english.MemoUpdateCheck=Automatic update check:
+arabic.MemoUpdateCheck=البحث التلقائي عن تحديثات:
+english.MemoOn=on
+arabic.MemoOn=مفعَّل
+english.MemoOff=off (nothing is sent until you check by hand)
+arabic.MemoOff=متوقف (لا يُرسَل شيء حتى تبحث بنفسك)
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -63,6 +84,14 @@ Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs c
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "{#AppName}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "{#AppName}"; Tasks: desktopicon
+
+[INI]
+; The choice of the privacy page. It goes into the engine's global settings file, which the launcher passes with
+; --globalsettingsfile: a default that a value in the user's own profile overrides, so the program's own switch
+; (support.py: "Check for updates automatically") keeps working. The stamp changes only when the choice changes;
+; the program then drops an older value of its own (support.apply_installer_choice).
+Filename: "{app}\app\config\qgis_global_settings.ini"; Section: "biruni"; Key: "check-updates"; String: "{code:UpdateCheckValue}"
+Filename: "{app}\app\config\qgis_global_settings.ini"; Section: "biruni"; Key: "installer-choice"; String: "{code:UpdateCheckStamp}"
 
 [Registry]
 ; Offer Biruni GIS in "Open with" for QGIS projects without taking over the default app.
@@ -94,3 +123,120 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=
 ; files generated after installation (engine environment, Python caches)
 Type: filesandordirs; Name: "{app}\engine"
 Type: filesandordirs; Name: "{app}\app"
+
+[Code]
+{ Privacy page. SignPath Foundation's terms: software that sends data to systems the user did not name must describe
+  it in a privacy policy, show the policy during installation, and offer an installation option to turn it off.
+  The only thing Biruni GIS sends by itself is the update check (update/client.py). Silent installs: /NOUPDATECHECK
+  turns it off, /UPDATECHECK turns it on; with neither the choice of the earlier installation is kept (on at first). }
+var
+  PrivacyPage: TWizardPage;
+  UpdateCheckBox: TNewCheckBox;
+  StampText: String;
+
+function SwitchGiven(const Name: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), Name) = 0 then
+      Result := True;
+end;
+
+function InitialUpdateCheck: Boolean;
+begin
+  if SwitchGiven('/NOUPDATECHECK') then
+    Result := False
+  else if SwitchGiven('/UPDATECHECK') then
+    Result := True
+  else
+    Result := GetPreviousData('UpdateCheck', 'yes') <> 'no';
+end;
+
+function UpdateCheckOn: Boolean;
+begin
+  Result := UpdateCheckBox.Checked;
+end;
+
+function UpdateCheckValue(Param: String): String;
+begin
+  if UpdateCheckOn then Result := 'true' else Result := 'false';
+end;
+
+function UpdateCheckStamp(Param: String): String;
+var
+  Choice, Before: String;
+begin
+  if StampText = '' then begin
+    Choice := 'no';
+    if UpdateCheckOn then Choice := 'yes';
+    Before := GetPreviousData('UpdateCheck', '');
+    StampText := GetPreviousData('UpdateCheckStamp', '');
+    if (Before <> Choice) or (StampText = '') then
+      StampText := GetDateTimeString('yyyymmddhhnnss', #0, #0);
+  end;
+  Result := StampText;
+end;
+
+procedure RegisterPreviousData(PreviousDataKey: Integer);
+begin
+  if UpdateCheckOn then
+    SetPreviousData(PreviousDataKey, 'UpdateCheck', 'yes')
+  else
+    SetPreviousData(PreviousDataKey, 'UpdateCheck', 'no');
+  SetPreviousData(PreviousDataKey, 'UpdateCheckStamp', UpdateCheckStamp(''));
+end;
+
+procedure OpenPrivacyPolicy(Sender: TObject);
+var
+  ErrorCode: Integer;
+begin
+  ShellExec('open', CustomMessage('PrivacyUrl'), '', '', SW_SHOWNORMAL, ewNoWait, ErrorCode);
+end;
+
+function NewText(const Caption: String; Top: Integer): TNewStaticText;
+begin
+  Result := TNewStaticText.Create(PrivacyPage);
+  Result.Parent := PrivacyPage.Surface;
+  Result.Left := 0;
+  Result.Top := Top;
+  Result.Width := PrivacyPage.SurfaceWidth;
+  Result.AutoSize := True;
+  Result.WordWrap := True;
+  Result.Caption := Caption;
+end;
+
+procedure InitializeWizard;
+var
+  Text1, Text2, Link: TNewStaticText;
+begin
+  PrivacyPage := CreateCustomPage(wpSelectTasks, CustomMessage('PrivacyTitle'), CustomMessage('PrivacyDesc'));
+  Text1 := NewText(CustomMessage('PrivacyText1'), 0);
+  Text2 := NewText(CustomMessage('PrivacyText2'), Text1.Top + Text1.Height + ScaleY(10));
+  Link := NewText(CustomMessage('PrivacyLink'), Text2.Top + Text2.Height + ScaleY(10));
+  Link.Font.Style := [fsUnderline];
+  Link.Font.Color := clBlue;
+  Link.Cursor := crHand;
+  Link.OnClick := @OpenPrivacyPolicy;
+  UpdateCheckBox := TNewCheckBox.Create(PrivacyPage);
+  UpdateCheckBox.Parent := PrivacyPage.Surface;
+  UpdateCheckBox.Left := 0;
+  UpdateCheckBox.Top := Link.Top + Link.Height + ScaleY(18);
+  UpdateCheckBox.Width := PrivacyPage.SurfaceWidth;
+  UpdateCheckBox.Caption := CustomMessage('UpdateCheckBox');
+  UpdateCheckBox.Checked := InitialUpdateCheck;
+end;
+
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo, MemoComponentsInfo,
+  MemoGroupInfo, MemoTasksInfo: String): String;
+var
+  S: String;
+begin
+  S := '';
+  if MemoDirInfo <> '' then S := S + MemoDirInfo + NewLine + NewLine;
+  if MemoTasksInfo <> '' then S := S + MemoTasksInfo + NewLine + NewLine;
+  S := S + CustomMessage('MemoUpdateCheck') + NewLine + Space;
+  if UpdateCheckOn then S := S + CustomMessage('MemoOn') else S := S + CustomMessage('MemoOff');
+  Result := S;
+end;

@@ -1,6 +1,10 @@
 """Staying in touch with users: update notices and problem reports.
 
 * Updates: at start and every few hours Biruni reads the signed list of its newest code (update/client.py).
+  That is the only thing Biruni sends to its own website by itself, and the user can turn it off: in the
+  installer (its value is a default in the engine's global settings file, see ``apply_installer_choice``) and
+  later from the "Check for Updates" button's menu or the Help menu. When it is off nothing is sent until the
+  user presses "Check for Updates".
   A newer version is built in the user's folder from the files that changed only, and runs from the next start;
   the message bar says so, with a button to restart now. A version that needs a newer engine is the whole
   program again: then a Download button opens the release page, as before.
@@ -35,6 +39,8 @@ from .version import UPDATE_KEY, UPDATE_URL
 CHECK_KEY = "biruni/check-updates"
 LAST_CHECK_KEY = "biruni/last-update-check"
 SKIP_KEY = "biruni/skip-version"
+INSTALLER_KEY = "biruni/installer-choice"          # written by the installer into the global settings file (a stamp)
+INSTALLER_APPLIED_KEY = "biruni/installer-choice-applied"   # the stamp this user's profile has taken in
 COUNT_DAY_KEY = "biruni/last-count-day"        # the UTC day whose first check carried the version number (privacy.html#counting)
 COUNT_MONTH_KEY = "biruni/last-count-month"    # the UTC month of the last such check
 CHECK_EVERY_S = 6 * 3600     # how often the list of updates is read while Biruni stays open
@@ -64,7 +70,7 @@ class Support(QObject):
         self.updateEvent.connect(self._on_update)
         self._timer = QTimer(self)
         self._timer.setInterval(CHECK_EVERY_S * 1000)
-        self._timer.timeout.connect(lambda: self.check(manual=False))
+        self._timer.timeout.connect(lambda: self.check(manual=False))   # check() does nothing by itself when it is off
 
     @staticmethod
     def _signal():
@@ -104,7 +110,47 @@ class Support(QObject):
         crashlog.note(line)
 
     # ---- updates ---------------------------------------------------------
+    @staticmethod
+    def auto_enabled():
+        """True when Biruni may check for updates by itself (the default). The value of the user's profile wins; when
+        the profile has none, the installer's choice (global settings file) or True."""
+        return QgsSettings().value(CHECK_KEY, True, type=bool)
+
+    @staticmethod
+    def apply_installer_choice():
+        """The installer's choice is a default in the engine's global settings file ([biruni] check-updates), which
+        a value in the user's profile overrides. When the installer is run again with a different choice it also
+        writes a new stamp ([biruni] installer-choice); the first start after that drops the profile's own value, so
+        the newer choice of the installer is not hidden behind an older one made inside the program."""
+        s = QgsSettings()
+        stamp = str(s.value(INSTALLER_KEY, "") or "")
+        if stamp and stamp != str(s.value(INSTALLER_APPLIED_KEY, "") or ""):
+            s.remove(CHECK_KEY)
+            s.setValue(INSTALLER_APPLIED_KEY, stamp)
+
+    def set_auto(self, on):
+        """The user's choice inside the program (the menu of "Check for Updates", the Help menu)."""
+        self.apply_installer_choice()    # an older choice of the installer must not drop this one later
+        QgsSettings().setValue(CHECK_KEY, bool(on))
+        if on:
+            self.auto_check()
+        else:
+            self._timer.stop()
+        self.iface.messageBar().pushInfo(APP_NAME, tr("Automatic update checks are on.") if on else
+                                         tr("Automatic update checks are off. Nothing is sent to Biruni's website "
+                                            "until you choose Check for Updates."))
+
+    def fill_menu(self, menu):
+        """The menu of the "Check for Updates" button: check now, and the switch for the automatic checks."""
+        menu.addAction(tr("Check for Updates")).triggered.connect(lambda _=False: self.check(manual=True))
+        act = menu.addAction(tr("Check for updates automatically"))
+        act.setCheckable(True)
+        act.setChecked(self.auto_enabled())
+        act.triggered.connect(lambda checked=False: self.set_auto(checked))
+        return act
+
     def auto_check(self):
+        self.apply_installer_choice()
         s = QgsSettings()
         if not UPDATE_URL or not s.value(CHECK_KEY, True, type=bool):
             return
@@ -119,7 +165,10 @@ class Support(QObject):
         self.check(manual=False)
 
     def check(self, manual=True):
-        """Read the list of updates in the background; a newer version is built from the files that changed."""
+        """Read the list of updates in the background; a newer version is built from the files that changed.
+        An automatic check (``manual`` False) does nothing when the user turned automatic checks off."""
+        if not manual and not self.auto_enabled():
+            return
         if UPDATE_URL and UPDATE_KEY:
             if self._updating:
                 if manual:
