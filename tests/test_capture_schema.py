@@ -100,25 +100,72 @@ def test_clean_schema_rejects():
 
 
 # ---- test_templates_valid_and_translated ----------------------------------------------------------------
+def _walk_template(schema):
+    """Yield (node_id, label, questions) for the job header and every node in depth-first order."""
+    yield ("__job__", schema["title"], schema.get("job") or [])
+
+    def _visit(nodes):
+        for n in nodes:
+            yield (n["id"], n["label"], n.get("q") or [])
+            yield from _visit(n.get("nodes") or [])
+
+    yield from _visit(schema.get("nodes") or [])
+
+
 def test_templates_valid_and_translated():
+    expected_ids = [
+        "building", "villa", "vacant_land", "shop",
+        "outlet_census", "asset_audit", "visit_proof", "work_order", "utility_inspect",
+    ]
     i18n.init("en_US")
     en_tpls = ct.builtin_templates()
-    check([t["id"] for t in en_tpls] == ["building", "villa", "vacant_land", "shop"],
-          "all four built-in templates exist in order")
+    check([t["id"] for t in en_tpls] == expected_ids,
+          f"all nine built-in templates exist in order ({[t['id'] for t in en_tpls]})")
     for t in en_tpls:
         again = cap.clean_schema(t)
         check(again == t, f"clean_schema is idempotent on {t['id']} (en)")
+        job_names = {q["name"] for q in t["job"]}
+        check({"job_no", "client", "district"}.issubset(job_names),
+              f"template {t['id']} job questions include job_no, client, district")
 
-    for code in ("ar", "es", "fa", "fr", "pt_BR", "tr"):
+    for code in ("en_US", "ar", "es", "fa", "fr", "pt_BR", "tr"):
         i18n.init(code)
         loc_tpls = ct.builtin_templates()
         for en_t, loc_t in zip(en_tpls, loc_tpls):
-            check(cap.clean_schema(loc_t) == loc_t, f"clean_schema is idempotent on {loc_t['id']} ({code})")
-            check(loc_t["title"] != en_t["title"],
-                  f"template {loc_t['id']} title is translated ({code}): {loc_t['title']}")
-            if code == "ar":
-                check(any("\u0600" <= c <= "\u06ff" for c in loc_t["title"]),
-                      f"template {loc_t['id']} title has Arabic script: {loc_t['title']}")
+            tid = loc_t["id"]
+            check(cap.clean_schema(loc_t) == loc_t, f"clean_schema is idempotent on {tid} ({code})")
+            check(len(loc_t["title"]) < 80, f"template {tid} title under 80 chars ({code})")
+            if code != "en_US":
+                check(loc_t["title"] != en_t["title"],
+                      f"template {tid} title is translated ({code}): {loc_t['title']}")
+                if code == "ar":
+                    check(any("\u0600" <= c <= "\u06ff" for c in loc_t["title"]),
+                          f"template {tid} title has Arabic script: {loc_t['title']}")
+            en_walk = list(_walk_template(en_t))
+            loc_walk = list(_walk_template(loc_t))
+            check(len(en_walk) == len(loc_walk), f"template {tid} structure matches English ({code})")
+            seen_ids = set()
+            for (en_nid, _en_lbl, en_qs), (nid, lbl, qs) in zip(en_walk, loc_walk):
+                if nid != "__job__":
+                    check(nid not in seen_ids, f"template {tid} node id {nid} unique ({code})")
+                    seen_ids.add(nid)
+                    check(len(lbl) < 60, f"template {tid} node {nid} label under 60 chars ({code}): {lbl}")
+                q_labels = []
+                for eq, lq in zip(en_qs, qs):
+                    check(lq["name"].isascii() and lq["name"] not in cap.RESERVED,
+                          f"template {tid} q {lq['name']} ASCII and not reserved ({code})")
+                    check(len(lq["label"]) < 60,
+                          f"template {tid} q {lq['name']} label under 60 chars ({code}): {lq['label']}")
+                    q_labels.append(lq["label"])
+                    if eq["type"] in ("choice", "multi"):
+                        en_ch = eq.get("choices") or []
+                        loc_ch = lq.get("choices") or []
+                        check(len(loc_ch) == len(en_ch),
+                              f"template {tid} q {lq['name']} choice count matches en ({code}): {len(loc_ch)}/{len(en_ch)}")
+                        check(all("," not in c and "،" not in c for c in loc_ch),
+                              f"template {tid} q {lq['name']} choices have no commas ({code}): {loc_ch}")
+                check(len(q_labels) == len(set(q_labels)),
+                      f"template {tid} {nid} has no duplicate question labels ({code}): {q_labels}")
     i18n.init("en_US")
 
 
