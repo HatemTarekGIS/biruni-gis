@@ -237,7 +237,21 @@ async function buildInstalls(env, now) {
     tally(e.countries, r.country, r.n);
     monthly.set(r.month, e);
   }
+  for (const e of [...daily.values(), ...monthly.values()]) e.countries = smallToOther(e.countries);
   return { updated: new Date(now).toISOString(), daily: [...daily.values()], monthly: [...monthly.values()] };
+}
+
+// A country with fewer than 5 copies could point at one person: published only inside "ZZ" (other or unknown).
+const MIN_COUNTRY = 5;
+function smallToOther(countries) {
+  const out = {};
+  let rest = 0;
+  for (const [k, n] of Object.entries(countries)) {
+    if (k !== "ZZ" && n >= MIN_COUNTRY) out[k] = n;
+    else rest += n;
+  }
+  if (rest) out.ZZ = rest;
+  return out;
 }
 
 // Installer downloads from the GitHub releases (all releases, .exe assets only). Any failure keeps the last numbers.
