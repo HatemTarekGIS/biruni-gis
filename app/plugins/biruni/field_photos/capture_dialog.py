@@ -8,12 +8,14 @@ from qgis.core import QgsApplication
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
                                  QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QSpinBox,
-                                 QTreeWidget, QTreeWidgetItem, QVBoxLayout)
+                                 QSplitter, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..i18n import is_rtl, tr
+from . import brand
 from .capture import MAX_DEPTH, MAX_NODES, MAX_PHOTOS, MAX_REPEAT, NODE_ID_RE, clean_questions, clean_schema
 from .capture_templates import builtin_templates, is_builtin_template
 from .form_dialog import FormDialog
+from .phone_preview import PhonePreviewPanel
 
 
 def library_folder(settings_dir=None):
@@ -88,7 +90,7 @@ class SchemaDialog(QDialog):
     def __init__(self, schema=None, parent=None):
         super().__init__(parent)
         self.setWindowTitle(tr("Capture template"))
-        self.resize(880, 560)
+        self.resize(1160, 600)
         self._updating = False
         self._cur_item = None
 
@@ -112,10 +114,12 @@ class SchemaDialog(QDialog):
         top.addWidget(QLabel(tr("ID:")))
         self.id_edit = QLineEdit(self.schema["id"])
         self.id_edit.setMaximumWidth(130)
+        self.id_edit.textChanged.connect(self._schedule_preview)
         top.addWidget(self.id_edit)
 
         top.addWidget(QLabel(tr("Title:")))
         self.title_edit = QLineEdit(self.schema["title"])
+        self.title_edit.textChanged.connect(self._schedule_preview)
         top.addWidget(self.title_edit, 1)
 
         self.job_q_btn = QPushButton()
@@ -123,8 +127,9 @@ class SchemaDialog(QDialog):
         top.addWidget(self.job_q_btn)
         v.addLayout(top)
 
-        mid = QHBoxLayout()
-        left = QVBoxLayout()
+        left_w = QWidget()
+        left = QVBoxLayout(left_w)
+        left.setContentsMargins(0, 0, 0, 0)
         self.tree = QTreeWidget()
         self.tree.setHeaderLabels([tr("Checklist item"), tr("Repeat"), tr("Photos"), tr("Questions")])
         self.tree.currentItemChanged.connect(self._on_item_selected)
@@ -145,7 +150,6 @@ class SchemaDialog(QDialog):
             tbtns.addWidget(b)
         tbtns.addStretch(1)
         left.addLayout(tbtns)
-        mid.addLayout(left, 3)
 
         self.panel = QFrame()
         form = QFormLayout(self.panel)
@@ -199,8 +203,35 @@ class SchemaDialog(QDialog):
         self.node_q_btn.clicked.connect(self._edit_node_questions)
         form.addRow(tr("Questions:"), self.node_q_btn)
 
-        mid.addWidget(self.panel, 2)
-        v.addLayout(mid, 1)
+        preview_w = QWidget()
+        pv = QVBoxLayout(preview_w)
+        pv.setContentsMargins(0, 0, 0, 0)
+        phdr = QHBoxLayout()
+        phdr.addWidget(QLabel(tr("Phone preview")))
+        phdr.addStretch(1)
+        self.preview_dark_btn = QPushButton(tr("Dark"))
+        self.preview_dark_btn.setCheckable(True)
+        phdr.addWidget(self.preview_dark_btn)
+        pv.addLayout(phdr)
+        self.preview = PhonePreviewPanel(self)
+        self.preview_dark_btn.toggled.connect(self.preview.set_theme)
+        self._apply_saved_brand()
+        pv.addWidget(self.preview, 1)
+        self.preview_err = QLabel()
+        self.preview_err.setWordWrap(True)
+        self.preview_err.setStyleSheet("color: #b42318;")
+        self.preview_err.hide()
+        pv.addWidget(self.preview_err)
+
+        self.splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.splitter.addWidget(left_w)
+        self.splitter.addWidget(self.panel)
+        self.splitter.addWidget(preview_w)
+        self.splitter.setStretchFactor(0, 3)
+        self.splitter.setStretchFactor(1, 2)
+        self.splitter.setStretchFactor(2, 2)
+        self.splitter.setSizes([460, 340, 320])
+        v.addWidget(self.splitter, 1)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self._ok)
@@ -208,6 +239,26 @@ class SchemaDialog(QDialog):
         v.addWidget(buttons)
 
         self._load_schema(self.schema)
+
+    def _apply_saved_brand(self):
+        try:
+            bdoc = brand.load()
+            if brand.has_brand(bdoc):
+                logo = brand.load_logo() if bdoc.get("lg") else None
+                self.preview.set_brand(bdoc, logo)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _schedule_preview(self, *_a):
+        if self._updating:
+            return
+        ok = self.preview.set_schema(self.build_raw_schema())
+        if ok:
+            self.preview_err.clear()
+            self.preview_err.hide()
+        else:
+            self.preview_err.setText(self.preview.error)
+            self.preview_err.setVisible(bool(self.preview.error and self.preview.fallback))
 
     def _update_job_q_btn(self):
         self.job_q_btn.setText(tr("Job questions ({n})…").format(n=len(self._job_questions)))
@@ -227,6 +278,8 @@ class SchemaDialog(QDialog):
             self.tree.setCurrentItem(self.tree.topLevelItem(0))
         else:
             self._set_panel_item(None)
+            self.preview.show_item(None)
+        self._schedule_preview()
 
     def _make_tree_item(self, node):
         d = copy.deepcopy(node)
@@ -263,6 +316,9 @@ class SchemaDialog(QDialog):
 
     def _on_item_selected(self, cur, _prev):
         self._set_panel_item(cur)
+        if not self._updating:
+            nid = (cur.data(0, Qt.ItemDataRole.UserRole) or {}).get("id") if cur is not None else None
+            self.preview.show_item(nid or None)
 
     def _set_panel_item(self, it):
         self._updating = True
@@ -316,6 +372,7 @@ class SchemaDialog(QDialog):
         if self._updating or self._cur_item is None:
             return
         d = dict(self._cur_item.data(0, Qt.ItemDataRole.UserRole) or {})
+        old_id = d.get("id", "")
         d["id"] = self.node_id_edit.text().strip()
         d["label"] = self.node_label_edit.text().strip()
         d["req"] = self.node_req_box.isChecked()
@@ -329,6 +386,9 @@ class SchemaDialog(QDialog):
             d.pop("photos", None)
         self._cur_item.setData(0, Qt.ItemDataRole.UserRole, d)
         self._refresh_item_text(self._cur_item)
+        self._schedule_preview()
+        if d["id"] != old_id and d["id"]:
+            self.preview.show_item(d["id"])
 
     def _all_node_ids(self):
         out = set()
@@ -373,6 +433,7 @@ class SchemaDialog(QDialog):
         self.tree.setCurrentItem(it)
         self.node_label_edit.setFocus()
         self.node_label_edit.selectAll()
+        self._schedule_preview()
 
     def _remove_node(self):
         cur = self.tree.currentItem()
@@ -384,11 +445,13 @@ class SchemaDialog(QDialog):
             self.tree.takeTopLevelItem(idx)
         else:
             p.removeChild(cur)
+        self._schedule_preview()
 
     def _move_node(self, step):
         cur = self.tree.currentItem()
         if cur is None:
             return
+        moved = False
         p = cur.parent()
         if p is None:
             idx = self.tree.indexOfTopLevelItem(cur)
@@ -397,6 +460,7 @@ class SchemaDialog(QDialog):
                 self.tree.takeTopLevelItem(idx)
                 self.tree.insertTopLevelItem(nxt, cur)
                 self.tree.setCurrentItem(cur)
+                moved = True
         else:
             idx = p.indexOfChild(cur)
             nxt = idx + step
@@ -404,19 +468,23 @@ class SchemaDialog(QDialog):
                 p.takeChild(idx)
                 p.insertChild(nxt, cur)
                 self.tree.setCurrentItem(cur)
+                moved = True
+        if moved:
+            self._schedule_preview()
 
     def _edit_job_questions(self):
-        dlg = FormDialog(self._job_questions, self, keep=False, title=True)
+        dlg = FormDialog(self._job_questions, self, keep=False, title=True, preview=None)
         dlg.setWindowTitle(tr("Job questions"))
         if dlg.exec():
             self._job_questions = clean_questions(dlg.form, keep=False, title=True)
             self._update_job_q_btn()
+            self._schedule_preview()
 
     def _edit_node_questions(self):
         if self._cur_item is None:
             return
         d = dict(self._cur_item.data(0, Qt.ItemDataRole.UserRole) or {})
-        dlg = FormDialog(d.get("q") or [], self, keep=False, title=True)
+        dlg = FormDialog(d.get("q") or [], self, keep=False, title=True, preview="sheet")
         dlg.setWindowTitle(tr("Questions for {item}").format(item=d.get("label") or d.get("id") or ""))
         if dlg.exec():
             qs = clean_questions(dlg.form, keep=False, title=True)
@@ -427,6 +495,7 @@ class SchemaDialog(QDialog):
             self._cur_item.setData(0, Qt.ItemDataRole.UserRole, d)
             self._refresh_item_text(self._cur_item)
             self._set_panel_item(self._cur_item)
+            self._schedule_preview()
 
     def _on_template_picked(self, idx):
         if self._updating or idx < 0:

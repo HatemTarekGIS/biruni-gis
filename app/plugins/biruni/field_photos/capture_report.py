@@ -18,6 +18,7 @@ from .. import i18n
 from ..i18n import tr
 from ..seal.core import office as seal_office, seal_file
 from ..survey.report_pdf import A4_H, A4_W, ACCENT, GRID, INK, LIGHT, MARGIN, _Pen, _table, font_family
+from . import brand as _brand
 from .capture import clean_cap, clean_schema, missing, progress_counts, schema_key, stats, tree
 
 LRI = "\u2066"
@@ -149,7 +150,72 @@ def decode_report_image(path, max_long_side=MAX_IMAGE_LONG_SIDE):
     return img, ""
 
 
-def report_model(job, merged_state, records=(), folder=""):
+def _load_brand_info(brand_folder=None):
+    bdoc = _brand.load(brand_folder)
+    if not _brand.has_brand(bdoc):
+        return None
+    ac = bdoc.get("ac") or ""
+    print_ac = _brand.derive(ac)["print"] if ac else ""
+    logo_png = _brand.load_logo_src(brand_folder) if bdoc.get("lg") else None
+    return {
+        "name": bdoc.get("n") or "",
+        "welcome": bdoc.get("w") or "",
+        "accent": ac,
+        "print": print_ac,
+        "logo_png": logo_png,
+    }
+
+
+def _model_accent(model):
+    b = model.get("brand") if isinstance(model, dict) else None
+    if isinstance(b, dict):
+        pr = b.get("print") or ""
+        if pr:
+            return QColor(pr)
+        ac = b.get("accent") or b.get("ac") or ""
+        if ac:
+            try:
+                return QColor(_brand.derive(ac)["print"])
+            except Exception:  # noqa: BLE001
+                pass
+    return ACCENT
+
+
+def _brand_name(model):
+    b = model.get("brand") if isinstance(model, dict) else None
+    if isinstance(b, dict):
+        return str(b.get("name") or b.get("n") or "").strip()
+    return ""
+
+
+def _brand_welcome(model):
+    b = model.get("brand") if isinstance(model, dict) else None
+    if isinstance(b, dict):
+        return str(b.get("welcome") or b.get("w") or "").strip()
+    return ""
+
+
+def _brand_logo_image(model):
+    b = model.get("brand") if isinstance(model, dict) else None
+    raw = (b.get("logo_png") or b.get("logo")) if isinstance(b, dict) else None
+    if not raw:
+        return None
+    img = QImage()
+    if img.loadFromData(bytes(raw), "PNG") and not img.isNull():
+        return img
+    return None
+
+
+def _draw_logo_in_box(painter, pen, img, x, y, w, h):
+    target = pen.r(x, y, w, h)
+    scaled = img.scaled(max(1, int(round(target.width()))), max(1, int(round(target.height()))),
+                        Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+    ox = target.x() + (target.width() - scaled.width()) / 2.0
+    oy = target.y() + (target.height() - scaled.height()) / 2.0
+    painter.drawImage(QPointF(ox, oy), scaled)
+
+
+def report_model(job, merged_state, records=(), folder="", brand_folder=None):
     """Build pure-data model for a capture job report: ordered sections/items, captions, stats, missing items."""
     job = job if isinstance(job, dict) else {}
     raw_schema = job.get("schema")
@@ -498,6 +564,8 @@ def report_model(job, merged_state, records=(), folder=""):
         except (TypeError, ValueError):
             pass
 
+    brand_info = _load_brand_info(brand_folder)
+
     return {
         "job_id": job_id,
         "title": job.get("title") or job_no or job_id,
@@ -512,6 +580,7 @@ def report_model(job, merged_state, records=(), folder=""):
         "last_photo": last_dt,
         "surveyors": surveyors,
         "office": job.get("office") or seal_office() or "",
+        "brand": brand_info,
         "percent": pc["percent"],
         "done_count": pc["done"],
         "total_count": pc["total"],
@@ -606,11 +675,12 @@ def render_location_map(model, iface=None, project=None, width_px=1200, height_p
         job.waitForFinished()
 
         m2p = ms.mapToPixel()
+        accent = _model_accent(model)
         for idx, (pt, pinfo) in enumerate(proj_pts, 1):
             px_pt = m2p.transform(pt)
             qpt = QPointF(px_pt.x(), px_pt.y())
             painter.setPen(QPen(QColor("#ffffff"), 3.0))
-            painter.setBrush(QColor("#d97706") if pinfo.get("extra") else ACCENT)
+            painter.setBrush(QColor("#d97706") if pinfo.get("extra") else accent)
             painter.drawEllipse(qpt, 8.0, 8.0)
     finally:
         painter.end()
@@ -635,23 +705,25 @@ def _col_layout(x, w, widths, rtl):
     return xs
 
 
-def _draw_table(pen, x, y, w, header, rows, widths, rtl=True, row_h=6.2, size=8.2, rtl_cols=None):
+def _draw_table(pen, x, y, w, header, rows, widths, rtl=True, row_h=6.2, size=8.2, rtl_cols=None, accent=None):
     """Draw a table using survey/report_pdf._table in RTL, or mirrored column order in LTR."""
-    if rtl:
+    hdr_color = accent if accent is not None else ACCENT
+    if rtl and hdr_color == ACCENT:
         return _table(pen, x, y, w, header, rows, widths, row_h=row_h, size=size, rtl_cols=rtl_cols)
-    rtl_cols = rtl_cols or [False] * len(header)
-    xs = _col_layout(x, w, widths, rtl=False)
-    pen.box(x, y, w, row_h, fill=ACCENT, color=ACCENT)
+    rtl_cols = rtl_cols or ([True] * len(header) if rtl else [False] * len(header))
+    xs = _col_layout(x, w, widths, rtl=rtl)
+    pen.box(x, y, w, row_h, fill=hdr_color, color=hdr_color)
     for (cx, cw), h in zip(xs, header):
-        pen.text(cx + 1, y, cw - 2, row_h, h, size, True, "center", QColor("white"), rtl=False)
+        pen.text(cx + 1, y, cw - 2, row_h, h, size, True, "center", QColor("white"), rtl=rtl)
     y += row_h
     for i, row in enumerate(rows):
         lines = max(1, max(math.ceil(len(str(v)) * size * 0.19 / max(cw - 2, 1)) for v, (_, cw) in zip(row, xs)))
         rh = row_h * min(lines, 3)
         pen.box(x, y, w, rh, fill=LIGHT if i % 2 else None)
         for (cx, cw), v, col_rtl in zip(xs, row, rtl_cols):
-            pen.text(cx + 1, y, cw - 2, rh, v, size, False, "right" if col_rtl else "left", rtl=col_rtl)
-        for cx, _ in xs[1:]:
+            cell_align = ("right" if col_rtl else "center") if rtl else ("right" if col_rtl else "left")
+            pen.text(cx + 1, y, cw - 2, rh, v, size, False, cell_align, rtl=col_rtl)
+        for cx, _ in (xs[:-1] if rtl else xs[1:]):
             pen.line(cx, y, cx, y + rh)
         y += rh
     return y
@@ -660,24 +732,37 @@ def _draw_table(pen, x, y, w, header, rows, widths, rtl=True, row_h=6.2, size=8.
 def _draw_header_banner(pen, model, title_txt, subtitle_txt="", rtl=True):
     x0, w = MARGIN, A4_W - 2 * MARGIN
     y = MARGIN
-    pen.box(x0, y, w, 20, fill=LIGHT, color=ACCENT, width=0.4)
+    accent = _model_accent(model)
+    logo_img = _brand_logo_image(model)
+    company_name = _brand_name(model)
+    pen.box(x0, y, w, 20, fill=LIGHT, color=accent, width=0.4)
     align_start = "right" if rtl else "left"
     align_end = "left" if rtl else "right"
-    office_txt = model.get("office") or tr("Office")
+    office_txt = company_name or model.get("office") or tr("Office")
     job_badge = f"{tr('Job ID')}: {_lri(model.get('job_id') or '—')}"
 
     if rtl:
-        pen.text(x0 + w - 68, y + 2, 66, 8, office_txt, 10, True, "right", ACCENT, rtl=True)
-        pen.text(x0 + w - 68, y + 10.5, 66, 7, job_badge, 8, False, "right", INK, rtl=True)
-        pen.text(x0 + 2, y + 2, 50, 8, _lri(f"{model.get('percent', 0)}%"), 11, True, "left", ACCENT, rtl=False)
+        if logo_img is not None:
+            _draw_logo_in_box(pen.p, pen, logo_img, x0 + w - 17, y + 2.5, 15, 15)
+            pen.text(x0 + w - 68, y + 2, 49, 8, office_txt, 10, True, "right", accent, rtl=True)
+            pen.text(x0 + w - 68, y + 10.5, 49, 7, job_badge, 8, False, "right", INK, rtl=True)
+        else:
+            pen.text(x0 + w - 68, y + 2, 66, 8, office_txt, 10, True, "right", accent, rtl=True)
+            pen.text(x0 + w - 68, y + 10.5, 66, 7, job_badge, 8, False, "right", INK, rtl=True)
+        pen.text(x0 + 2, y + 2, 50, 8, _lri(f"{model.get('percent', 0)}%"), 11, True, "left", accent, rtl=False)
         pen.text(x0 + 2, y + 10.5, 50, 7, model.get("template_title") or "", 8, False, "left", MUTED, rtl=True)
         pen.text(x0 + 52, y + 2.5, w - 122, 9, title_txt, 13.5, True, "center", INK, rtl=True)
         if subtitle_txt:
             pen.text(x0 + 52, y + 11.5, w - 122, 7, subtitle_txt, 8.5, False, "center", MUTED, rtl=True)
     else:
-        pen.text(x0 + 2, y + 2, 66, 8, office_txt, 10, True, align_start, ACCENT, rtl=False)
-        pen.text(x0 + 2, y + 10.5, 66, 7, job_badge, 8, False, align_start, INK, rtl=False)
-        pen.text(x0 + w - 52, y + 2, 50, 8, f"{model.get('percent', 0)}%", 11, True, align_end, ACCENT, rtl=False)
+        if logo_img is not None:
+            _draw_logo_in_box(pen.p, pen, logo_img, x0 + 2, y + 2.5, 15, 15)
+            pen.text(x0 + 19, y + 2, 49, 8, office_txt, 10, True, align_start, accent, rtl=False)
+            pen.text(x0 + 19, y + 10.5, 49, 7, job_badge, 8, False, align_start, INK, rtl=False)
+        else:
+            pen.text(x0 + 2, y + 2, 66, 8, office_txt, 10, True, align_start, accent, rtl=False)
+            pen.text(x0 + 2, y + 10.5, 66, 7, job_badge, 8, False, align_start, INK, rtl=False)
+        pen.text(x0 + w - 52, y + 2, 50, 8, f"{model.get('percent', 0)}%", 11, True, align_end, accent, rtl=False)
         pen.text(x0 + w - 52, y + 10.5, 50, 7, model.get("template_title") or "", 8, False, align_end, MUTED, rtl=False)
         pen.text(x0 + 70, y + 2.5, w - 122, 9, title_txt, 13.5, True, "center", INK, rtl=False)
         if subtitle_txt:
@@ -722,6 +807,7 @@ def _draw_key_value_grid(pen, x0, y, w, pairs, rtl=True, row_h=7.2, label_w=36.0
 
 def _draw_cover_page(painter, pen, model, page_no, total_pages, rtl=True):
     x0, w = MARGIN, A4_W - 2 * MARGIN
+    accent = _model_accent(model)
     y = _draw_header_banner(
         pen, model,
         tr("Capture Job Report"),
@@ -730,12 +816,33 @@ def _draw_cover_page(painter, pen, model, page_no, total_pages, rtl=True):
     )
     align = "right" if rtl else "left"
 
+    logo_img = _brand_logo_image(model)
+    company_name = _brand_name(model)
+    welcome_txt = _brand_welcome(model)
+    if logo_img is not None or company_name:
+        pen.box(x0, y, w, 16, fill=QColor("white"), color=accent, width=0.35)
+        if logo_img is not None:
+            lx = (x0 + w - 15.5) if rtl else (x0 + 2.5)
+            _draw_logo_in_box(painter, pen, logo_img, lx, y + 1.5, 13, 13)
+            tx = (x0 + 3) if rtl else (x0 + 18)
+            tw = w - 21
+        else:
+            tx = x0 + 3
+            tw = w - 6
+        heading_txt = company_name or model.get("office") or ""
+        if welcome_txt:
+            pen.text(tx, y + 1.5, tw, 7.5, heading_txt, 11.5, True, align, accent, rtl=rtl)
+            pen.text(tx, y + 9, tw, 6, welcome_txt, 8.5, False, align, MUTED, rtl=rtl)
+        else:
+            pen.text(tx, y + 2, tw, 12, heading_txt, 11.5, True, align, accent, rtl=rtl)
+        y += 19
+
     # Completion summary banner
     pct = model.get("percent", 0)
     complete = model.get("complete", False)
     miss_n = len((model.get("stats") or {}).get("missing") or ())
     status_word = tr("Complete") if complete else tr("{n} missing").format(n=miss_n)
-    pen.box(x0, y, w, 16, fill=LIGHT if complete else WARN_BG, color=ACCENT if complete else WARN_INK, width=0.35)
+    pen.box(x0, y, w, 16, fill=LIGHT if complete else WARN_BG, color=accent if complete else WARN_INK, width=0.35)
     pen.text(x0 + 3, y + 1, w - 6, 7,
              f"{tr('Job title:')} {model.get('title') or '—'}",
              11, True, align, INK, rtl=rtl)
@@ -746,7 +853,7 @@ def _draw_cover_page(painter, pen, model, page_no, total_pages, rtl=True):
     y += 20
 
     # Primary metadata table
-    pen.text(x0, y, w, 6, tr("Job details"), 10, True, align, ACCENT, rtl=rtl)
+    pen.text(x0, y, w, 6, tr("Job details"), 10, True, align, accent, rtl=rtl)
     y += 6.5
     surveyors_txt = "، ".join(model["surveyors"]) if (rtl and model.get("surveyors")) else (
         ", ".join(model.get("surveyors") or ()) or "—"
@@ -759,7 +866,7 @@ def _draw_cover_page(painter, pen, model, page_no, total_pages, rtl=True):
         (tr("First photo"), _lri(model.get("first_photo") or "—")),
         (tr("Last photo"), _lri(model.get("last_photo") or "—")),
         (tr("Field member"), surveyors_txt),
-        (tr("Office"), model.get("office") or "—"),
+        (tr("Office"), model.get("office") or company_name or "—"),
         (tr("Status"), tr("Closed") if model.get("status") == "closed" else tr("In progress")),
         (tr("Completion"), f"{_lri(str(pct) + '%')} ({_lri(str(model.get('done_count', 0)) + '/' + str(model.get('total_count', 0)))})"),
     ]
@@ -768,7 +875,7 @@ def _draw_cover_page(painter, pen, model, page_no, total_pages, rtl=True):
     # Job questions answered when creating the job
     job_qs = model.get("job_questions") or []
     if job_qs:
-        pen.text(x0, y, w, 6, tr("Job questions"), 10, True, align, ACCENT, rtl=rtl)
+        pen.text(x0, y, w, 6, tr("Job questions"), 10, True, align, accent, rtl=rtl)
         y += 6.5
         q_pairs = [(q["label"], str(q["value"])) for q in job_qs]
         y = _draw_key_value_grid(pen, x0, y, w, q_pairs, rtl=rtl, row_h=7.2, label_w=42.0) + 5
@@ -779,14 +886,14 @@ def _draw_cover_page(painter, pen, model, page_no, total_pages, rtl=True):
         sec_rows.append((tr("Extra photo for this job"), _lri(str(model["stats"]["extra_photos"]))))
     sec_rows.append((tr("Total"), _lri(str(model["stats"]["total_photos"]))))
     if sec_rows:
-        pen.text(x0, y, w, 6, tr("Photos per section"), 10, True, align, ACCENT, rtl=rtl)
+        pen.text(x0, y, w, 6, tr("Photos per section"), 10, True, align, accent, rtl=rtl)
         y += 6.5
         y = _draw_table(
             pen, x0, y, w,
             [tr("Section"), tr("Photos")],
             sec_rows,
             [0.72, 0.28],
-            rtl=rtl, row_h=6.5, size=8.5, rtl_cols=[rtl, False],
+            rtl=rtl, row_h=6.5, size=8.5, rtl_cols=[rtl, False], accent=accent,
         )
 
     _draw_footer(pen, page_no, total_pages, rtl=rtl)
@@ -820,11 +927,12 @@ def _draw_plain_points_frame(painter, pen, model, x, y, w, h, rtl=True):
     mid_lon = (min_lon + max_lon) / 2.0
     mid_lat = (min_lat + max_lat) / 2.0
 
+    accent = _model_accent(model)
     for idx, p in enumerate(pts, 1):
         px = cx + (p["lon"] - mid_lon) * s
         py = cy - (p["lat"] - mid_lat) * s
         pen.p.setPen(QPen(QColor("white"), 0.5 * pen.k))
-        pen.p.setBrush(QColor("#d97706") if p.get("extra") else ACCENT)
+        pen.p.setBrush(QColor("#d97706") if p.get("extra") else accent)
         pen.p.drawEllipse(pen.pt(px, py), 1.8 * pen.k, 1.8 * pen.k)
         pen.p.setBrush(Qt.BrushStyle.NoBrush)
         if len(pts) <= 40:
@@ -846,12 +954,13 @@ def _draw_plain_points_frame(painter, pen, model, x, y, w, h, rtl=True):
 
 def _draw_map_page(painter, pen, model, map_image, page_no, total_pages, rtl=True):
     x0, w = MARGIN, A4_W - 2 * MARGIN
+    accent = _model_accent(model)
     y = _draw_header_banner(pen, model, tr("Location map"), model.get("title") or "", rtl=rtl)
     align = "right" if rtl else "left"
     pts = model.get("points") or []
     pen.text(x0, y, w, 6,
              f"{tr('Photo locations')} ({_lri(str(len(pts)))})",
-             10, True, align, ACCENT, rtl=rtl)
+             10, True, align, accent, rtl=rtl)
     y += 7
 
     map_h = A4_H - MARGIN - 16 - y
@@ -915,6 +1024,7 @@ def _build_stats_pages(model):
 
 def _draw_stats_page(painter, pen, model, blocks, page_no, total_pages, rtl=True):
     x0, w = MARGIN, A4_W - 2 * MARGIN
+    accent = _model_accent(model)
     y = _draw_header_banner(pen, model, tr("Statistics"), model.get("title") or "", rtl=rtl)
     align = "right" if rtl else "left"
 
@@ -922,35 +1032,35 @@ def _draw_stats_page(painter, pen, model, blocks, page_no, total_pages, rtl=True
         if y > A4_H - MARGIN - 28:
             break
         if kind == "repeats":
-            pen.text(x0, y, w, 6, tr("Instances per repeating item"), 9.5, True, align, ACCENT, rtl=rtl)
+            pen.text(x0, y, w, 6, tr("Instances per repeating item"), 9.5, True, align, accent, rtl=rtl)
             y += 6.2
             t_rows = [(r["label"], _lri(str(r["count"]))) for r in rows]
             y = _draw_table(pen, x0, y, w, [tr("Item"), tr("Count")], t_rows, [0.72, 0.28],
-                            rtl=rtl, row_h=6.0, size=8.2, rtl_cols=[rtl, False]) + 4
+                            rtl=rtl, row_h=6.0, size=8.2, rtl_cols=[rtl, False], accent=accent) + 4
         elif kind == "choices":
-            pen.text(x0, y, w, 6, tr("Choice and yes/no tallies"), 9.5, True, align, ACCENT, rtl=rtl)
+            pen.text(x0, y, w, 6, tr("Choice and yes/no tallies"), 9.5, True, align, accent, rtl=rtl)
             y += 6.2
             t_rows = [(r["label"], r["summary"]) for r in rows]
             y = _draw_table(pen, x0, y, w, [tr("Question"), tr("Tallies")], t_rows, [0.42, 0.58],
-                            rtl=rtl, row_h=6.0, size=8.0, rtl_cols=[rtl, rtl]) + 4
+                            rtl=rtl, row_h=6.0, size=8.0, rtl_cols=[rtl, rtl], accent=accent) + 4
         elif kind == "numbers":
-            pen.text(x0, y, w, 6, tr("Sums and averages"), 9.5, True, align, ACCENT, rtl=rtl)
+            pen.text(x0, y, w, 6, tr("Sums and averages"), 9.5, True, align, accent, rtl=rtl)
             y += 6.2
             t_rows = [(r["label"], _lri(str(r["count"])), _lri(str(r["sum"])), _lri(str(r["avg"]))) for r in rows]
             y = _draw_table(pen, x0, y, w, [tr("Question"), tr("Count"), tr("Sum"), tr("Average")],
                             t_rows, [0.46, 0.18, 0.18, 0.18],
-                            rtl=rtl, row_h=6.0, size=8.0, rtl_cols=[rtl, False, False, False]) + 4
+                            rtl=rtl, row_h=6.0, size=8.0, rtl_cols=[rtl, False, False, False], accent=accent) + 4
         elif kind == "section_photos":
-            pen.text(x0, y, w, 6, tr("Photos per section"), 9.5, True, align, ACCENT, rtl=rtl)
+            pen.text(x0, y, w, 6, tr("Photos per section"), 9.5, True, align, accent, rtl=rtl)
             y += 6.2
             t_rows = [(r["label"], _lri(str(r["count"]))) for r in rows]
             y = _draw_table(pen, x0, y, w, [tr("Section"), tr("Photos")], t_rows, [0.72, 0.28],
-                            rtl=rtl, row_h=6.0, size=8.2, rtl_cols=[rtl, False]) + 4
+                            rtl=rtl, row_h=6.0, size=8.2, rtl_cols=[rtl, False], accent=accent) + 4
         elif kind == "missing":
-            pen.text(x0, y, w, 6, tr("Missing and skipped items"), 9.5, True, align, ACCENT, rtl=rtl)
+            pen.text(x0, y, w, 6, tr("Missing and skipped items"), 9.5, True, align, accent, rtl=rtl)
             y += 6.2
             if not rows:
-                pen.box(x0, y, w, 8, fill=LIGHT, color=ACCENT, width=0.25)
+                pen.box(x0, y, w, 8, fill=LIGHT, color=accent, width=0.25)
                 pen.text(x0 + 2, y + 1, w - 4, 6, tr("All required items are complete with no skipped items."),
                          8.5, False, align, OK_INK, rtl=rtl)
                 y += 11
@@ -958,7 +1068,7 @@ def _draw_stats_page(painter, pen, model, blocks, page_no, total_pages, rtl=True
                 t_rows = [(r["path_label"], r["status_label"], r["reason"]) for r in rows]
                 y = _draw_table(pen, x0, y, w, [tr("Path"), tr("State"), tr("Reason / details")],
                                 t_rows, [0.40, 0.22, 0.38],
-                                rtl=rtl, row_h=6.0, size=7.8, rtl_cols=[rtl, rtl, rtl]) + 4
+                                rtl=rtl, row_h=6.0, size=7.8, rtl_cols=[rtl, rtl, rtl], accent=accent) + 4
 
     _draw_footer(pen, page_no, total_pages, rtl=rtl)
 
@@ -966,6 +1076,7 @@ def _draw_stats_page(painter, pen, model, blocks, page_no, total_pages, rtl=True
 def _draw_photo_grid_page(painter, pen, model, heading, photos, page_no, total_pages, rtl=True):
     """Draw up to 6 photos (2 columns × 3 rows) on an A4 page, decoding one image at a time."""
     x0, w = MARGIN, A4_W - 2 * MARGIN
+    accent = _model_accent(model)
     y = _draw_header_banner(pen, model, heading, model.get("title") or "", rtl=rtl)
     avail_h = A4_H - MARGIN - 8 - y
     gap_x = 4.0
@@ -1005,14 +1116,14 @@ def _draw_photo_grid_page(painter, pen, model, heading, photos, page_no, total_p
             del img
         else:
             # Undecodable image (HEIC, etc.): framed placeholder with file name
-            pen.box(img_box_x, img_box_y, img_box_w, img_box_h, fill=LIGHT, color=ACCENT, width=0.35)
+            pen.box(img_box_x, img_box_y, img_box_w, img_box_h, fill=LIGHT, color=accent, width=0.35)
             pen.line(img_box_x, img_box_y, img_box_x + img_box_w, img_box_y + img_box_h, color=GRID, width=0.2)
             pen.line(img_box_x + img_box_w, img_box_y, img_box_x, img_box_y + img_box_h, color=GRID, width=0.2)
             fname = ph.get("file_name") or os.path.basename(ph.get("photo_path") or "") or ph.get("id") or "image"
             pen.box(img_box_x + 4, img_box_y + img_box_h / 2 - 7, img_box_w - 8, 14,
-                    fill=QColor("white"), color=ACCENT, width=0.25)
+                    fill=QColor("white"), color=accent, width=0.25)
             pen.text(img_box_x + 5, img_box_y + img_box_h / 2 - 6, img_box_w - 10, 6,
-                     tr("Image preview unavailable"), 7.5, True, "center", ACCENT, rtl=rtl)
+                     tr("Image preview unavailable"), 7.5, True, "center", accent, rtl=rtl)
             pen.text(img_box_x + 5, img_box_y + img_box_h / 2, img_box_w - 10, 6,
                      _lri(fname), 7.2, False, "center", INK, rtl=False)
 
@@ -1028,7 +1139,7 @@ def _draw_photo_grid_page(painter, pen, model, heading, photos, page_no, total_p
         path_title = ph.get("path_label") or ""
         if ph.get("preview"):
             path_title = f"{path_title} ({tr('Preview')})"
-        pen.text(cx + 2, cap_y, cell_w - 4, 5.2, path_title, 7.8, True, align, ACCENT, rtl=rtl)
+        pen.text(cx + 2, cap_y, cell_w - 4, 5.2, path_title, 7.8, True, align, accent, rtl=rtl)
 
         line_y = cap_y + 5.2
         time_coords = " · ".join(x for x in (_lri(ph["local_time"]) if ph.get("local_time") else "",
@@ -1051,14 +1162,16 @@ def _draw_photo_grid_page(painter, pen, model, heading, photos, page_no, total_p
 
 def _draw_signatures_page(painter, pen, model, page_no, total_pages, rtl=True):
     x0, w = MARGIN, A4_W - 2 * MARGIN
+    accent = _model_accent(model)
     y = _draw_header_banner(pen, model, tr("Signatures and approval"), model.get("title") or "", rtl=rtl)
     align = "right" if rtl else "left"
 
     # Brief summary box before signature boxes
-    pen.box(x0, y, w, 24, fill=LIGHT, color=ACCENT, width=0.35)
+    pen.box(x0, y, w, 24, fill=LIGHT, color=accent, width=0.35)
     surveyors_txt = "، ".join(model["surveyors"]) if (rtl and model.get("surveyors")) else (
         ", ".join(model.get("surveyors") or ()) or "—"
     )
+    office_disp = model.get("office") or _brand_name(model) or ""
     pen.text(x0 + 3, y + 2, w - 6, 6,
              f"{tr('Job title:')} {model.get('title') or '—'}  ·  {tr('Job ID')}: {_lri(model.get('job_id') or '—')}",
              9.5, True, align, INK, rtl=rtl)
@@ -1068,7 +1181,7 @@ def _draw_signatures_page(painter, pen, model, page_no, total_pages, rtl=True):
              f"{tr('Total photos: {n}').format(n=_lri(model['stats']['total_photos']))}",
              8.5, False, align, INK, rtl=rtl)
     pen.text(x0 + 3, y + 16, w - 6, 6,
-             f"{tr('Field member')}: {surveyors_txt}  ·  {tr('Office')}: {model.get('office') or '—'}",
+             f"{tr('Field member')}: {surveyors_txt}  ·  {tr('Office')}: {office_disp or '—'}",
              8.5, False, align, MUTED, rtl=rtl)
     y += 32
 
@@ -1080,13 +1193,13 @@ def _draw_signatures_page(painter, pen, model, page_no, total_pages, rtl=True):
     boxes = [
         (tr("Field member"), surveyors_txt),
         (tr("Reviewer"), ""),
-        (tr("Office stamp"), model.get("office") or ""),
+        (tr("Office stamp"), office_disp),
     ]
     for idx, (role_title, person_name) in enumerate(boxes):
         bx = (x0 + w - (idx + 1) * box_w - idx * gap) if rtl else (x0 + idx * (box_w + gap))
-        pen.box(bx, y, box_w, box_h, color=ACCENT, width=0.35)
-        pen.box(bx, y, box_w, 8.0, fill=LIGHT, color=ACCENT, width=0.3)
-        pen.text(bx + 2, y + 1, box_w - 4, 6, role_title, 9.5, True, "center", ACCENT, rtl=rtl)
+        pen.box(bx, y, box_w, box_h, color=accent, width=0.35)
+        pen.box(bx, y, box_w, 8.0, fill=LIGHT, color=accent, width=0.3)
+        pen.text(bx + 2, y + 1, box_w - 4, 6, role_title, 9.5, True, "center", accent, rtl=rtl)
         if idx < 2:
             pen.text(bx + 3, y + 12, box_w - 6, 6, f"{tr('Name')}: {person_name}", 8.5, False, align, INK, rtl=rtl)
             pen.text(bx + 3, y + 26, box_w - 6, 6, f"{tr('Signature')}: ........................", 8.5, False, align, INK, rtl=rtl)

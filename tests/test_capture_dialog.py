@@ -30,6 +30,7 @@ from biruni.field_photos import capture_dialog as cd  # noqa: E402
 from biruni.field_photos import capture_jobs as cj  # noqa: E402
 from biruni.field_photos import capture_templates as ct  # noqa: E402
 from biruni.field_photos import form_dialog as fmd  # noqa: E402
+from biruni.field_photos import phone_preview as pp  # noqa: E402
 from biruni.field_photos import server as fs  # noqa: E402
 from biruni.field_photos import tracking_dialog as td  # noqa: E402
 
@@ -220,12 +221,128 @@ def test_cap_over_limit_refused_with_message():
     check(store.list_jobs(status="open") == [], "refused job is not left open")
 
 
+# ---- test_preview_hooks_without_spawning ----------------------------------------------------------------
+def test_preview_hooks_without_spawning():
+    # Constructing dialogs offscreen (without show()) must NEVER spawn the shared preview host process
+    prev_env = os.environ.get("BIRUNI_NO_PREVIEW")
+    os.environ["BIRUNI_NO_PREVIEW"] = "1"
+    try:
+        fd_form = fmd.FormDialog([{"label": "Pole", "type": "text"}], preview="form")
+        check(fd_form.preview is not None and fd_form.splitter is not None,
+              "FormDialog(preview='form') builds QSplitter with PhonePreviewPanel")
+        check(pp._shared is None or not pp._shared.alive(),
+              "FormDialog construction does not spawn the preview host")
+
+        calls = []
+        orig_set_form = fd_form.preview.set_form
+
+        def spy_set_form(form, kinds=()):
+            calls.append([f["label"] for f in form])
+            return orig_set_form(form, kinds)
+
+        fd_form.preview.set_form = spy_set_form
+        # itemChanged
+        fd_form.table.item(0, 0).setText("Pole ID")
+        check(bool(calls) and calls[-1] == ["Pole ID"], "FormDialog itemChanged calls panel.set_form")
+        # add
+        calls.clear()
+        fd_form._add({"label": "Height", "type": "number"})
+        check(bool(calls) and calls[-1] == ["Pole ID", "Height"], "FormDialog _add calls panel.set_form")
+        # type combo change
+        calls.clear()
+        combo = fd_form.table.cellWidget(1, 1)
+        combo.setCurrentIndex(combo.findData("integer"))
+        check(bool(calls) and fd_form.preview.state["form"][1]["type"] == "integer",
+              "FormDialog type combo change calls panel.set_form")
+        # move
+        calls.clear()
+        fd_form.table.setCurrentCell(1, 0)
+        fd_form._move(-1)
+        check(bool(calls) and calls[-1] == ["Height", "Pole ID"], "FormDialog _move calls panel.set_form")
+        # remove
+        calls.clear()
+        fd_form.table.setCurrentCell(0, 0)
+        fd_form._remove()
+        check(bool(calls) and calls[-1] == ["Pole ID"], "FormDialog _remove calls panel.set_form")
+
+        fd_job = fmd.FormDialog([{"label": "Client", "type": "text"}], keep=False, title=True, preview=None)
+        check(fd_job.preview is None and fd_job.preview_note is not None and bool(fd_job.preview_note.text()),
+              "FormDialog(preview=None) shows an office note instead of PhonePreviewPanel")
+
+        sd = cd.SchemaDialog(ct.shop_template())
+        check(sd.preview is not None and sd.splitter is not None and sd.splitter.count() == 3,
+              "SchemaDialog places PhonePreviewPanel in a third splitter pane")
+        check(pp._shared is None or not pp._shared.alive(),
+              "SchemaDialog construction does not spawn the preview host")
+
+        sc_calls, show_calls = [], []
+        orig_set_schema = sd.preview.set_schema
+        orig_show_item = sd.preview.show_item
+
+        def spy_set_schema(s):
+            res = orig_set_schema(s)
+            sc_calls.append((s.get("title"), len(s.get("nodes") or ()), res))
+            return res
+
+        def spy_show_item(nid):
+            show_calls.append(nid)
+            return orig_show_item(nid)
+
+        sd.preview.set_schema = spy_set_schema
+        sd.preview.show_item = spy_show_item
+
+        # title edit -> set_schema
+        sd.title_edit.setText("Updated Shop")
+        check(bool(sc_calls) and sc_calls[-1][0] == "Updated Shop" and sc_calls[-1][2] is True,
+              "SchemaDialog title edit calls panel.set_schema")
+        # tree selection -> show_item
+        show_calls.clear()
+        if sd.tree.topLevelItemCount() >= 2:
+            sd.tree.setCurrentItem(sd.tree.topLevelItem(1))
+            d1 = sd.tree.topLevelItem(1).data(0, Qt.ItemDataRole.UserRole) or {}
+            check(bool(show_calls) and show_calls[-1] == d1.get("id"),
+                  "SchemaDialog tree.currentItemChanged calls panel.show_item(id)")
+        # _apply_panel_to_item -> set_schema
+        sc_calls.clear()
+        sd.node_label_edit.setText("Renamed Hall")
+        check(bool(sc_calls) and sc_calls[-1][2] is True,
+              "SchemaDialog _apply_panel_to_item calls panel.set_schema")
+        # _add_node / _move_node / _remove_node / _load_schema -> set_schema
+        sc_calls.clear()
+        sd._add_node(child=False)
+        n_after_add = sc_calls[-1][1] if sc_calls else 0
+        check(bool(sc_calls) and sc_calls[-1][2] is True, "SchemaDialog _add_node calls panel.set_schema")
+        sc_calls.clear()
+        sd._move_node(-1)
+        check(bool(sc_calls) and sc_calls[-1][2] is True, "SchemaDialog _move_node calls panel.set_schema")
+        sc_calls.clear()
+        sd._remove_node()
+        check(bool(sc_calls) and sc_calls[-1][1] == n_after_add - 1,
+              "SchemaDialog _remove_node calls panel.set_schema")
+        sc_calls.clear()
+        sd._load_schema(ct.building_template())
+        check(bool(sc_calls) and sc_calls[-1][2] is True, "SchemaDialog _load_schema calls panel.set_schema")
+
+        # invalid draft -> keeps last schema in panel state and shows clean_schema error text
+        last_cap = sd.preview.state.get("cap")
+        sd.id_edit.setText("BAD ID !!")
+        check(bool(sd.preview.error) and sd.preview_err.text() == sd.preview.error
+              and sd.preview.state.get("cap") is last_cap,
+              "SchemaDialog invalid draft keeps last preview state and shows clean_schema error")
+    finally:
+        if prev_env is None:
+            os.environ.pop("BIRUNI_NO_PREVIEW", None)
+        else:
+            os.environ["BIRUNI_NO_PREVIEW"] = prev_env
+
+
 test_schema_dialog_roundtrip()
 test_node_questions_use_form_dialog()
 test_work_hours_are_ltr()
 test_job_create_freezes_schema()
 test_guide_without_jobs_unchanged_and_carries_cap()
 test_cap_over_limit_refused_with_message()
+test_preview_hooks_without_spawning()
 
 shutil.rmtree(work, ignore_errors=True)
 print("ALL PASS" if not failures else f"{len(failures)} FAILED")

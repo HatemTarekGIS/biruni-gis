@@ -35,6 +35,7 @@ app = QgsApplication([], True)
 app.initQgis()
 
 from biruni import i18n  # noqa: E402
+from biruni.field_photos import brand as _brand  # noqa: E402
 from biruni.field_photos import capture as cap  # noqa: E402
 from biruni.field_photos import capture_jobs as cj  # noqa: E402
 from biruni.field_photos import capture_progress as cp  # noqa: E402
@@ -615,6 +616,89 @@ def test_perf_300_photos():
     i18n.init("en_US")
 
 
+# ---- 9. brand_cover_and_unbranded_unchanged --------------------------------------------------------------
+def test_brand_cover_and_unbranded_unchanged():
+    folder = os.path.join(work, "brand_report")
+    bf = os.path.join(work, "brand_cfg")
+    os.makedirs(folder, exist_ok=True)
+    os.makedirs(bf, exist_ok=True)
+    i18n.init("en_US")
+    tpl = ct.shop_template()
+    job = cap.new_job(tpl, data={"job_no": "SH-BR-1", "client": "Client X"}, job_id="JBRAND01")
+    job["office"] = "Office Default"
+    p1 = make_synthetic_jpeg(os.path.join(folder, "br1.jpg"), 400, 300, label="BR")
+    recs = [{
+        "id": "br-0001", "photo": p1, "lat": 24.71, "lon": 46.68, "acc": 3.0,
+        "taken": "2026-11-20T09:00:00+03:00", "surveyor": "Sami",
+        "cap": {"j": job["id"], "k": ":signboard", "pl": "Signboard", "ch": []},
+    }]
+    merged = cap.merge_states([], job["schema"])
+
+    # 1. Without brand: model["brand"] is None and cover uses default ACCENT
+    m_plain = cr.report_model(job, merged, recs, folder=folder, brand_folder=bf)
+    check(m_plain["brand"] is None and cr._model_accent(m_plain) == cr.ACCENT,
+          "brand_cover: without brand, model['brand'] is None and accent stays ACCENT")
+    plain_png = os.path.join(folder, "cover_plain.png")
+    cr.render_report_page_png(plain_png, m_plain, page_index=0, lang="en_US")
+    plain_img = QImage(plain_png)
+
+    # 2. With brand (name, welcome, custom accent, logo): cover draws logo + name + derived print accent
+    logo_src = os.path.join(folder, "acme_logo.png")
+    limg = QImage(128, 128, QImage.Format.Format_RGBA8888)
+    limg.fill(QColor("#D95D00"))
+    limg.save(logo_src, "PNG")
+    _brand.set_brand(
+        name="Al-Noor Surveying",
+        welcome="Field team portal",
+        accent="#D95D00",
+        logo_path_or_none=logo_src,
+        folder=bf,
+    )
+    want_print = _brand.derive("D95D00")["print"]
+    m_br = cr.report_model(job, merged, recs, folder=folder, brand_folder=bf)
+    check(isinstance(m_br["brand"], dict)
+          and m_br["brand"]["name"] == "Al-Noor Surveying"
+          and m_br["brand"]["print"] == want_print
+          and bool(m_br["brand"]["logo_png"]),
+          f"brand_cover: report_model attaches brand with print accent {want_print} and logo_src")
+
+    branded_png = os.path.join(folder, "cover_branded.png")
+    cr.render_report_page_png(branded_png, m_br, page_index=0, lang="en_US")
+    br_img = QImage(branded_png)
+    check(br_img != plain_img, "brand_cover: branded cover differs from unbranded cover")
+
+    # Verify derived print accent appears in rendered cover pixels
+    target_rgb = QColor(want_print).rgb() & 0x00FFFFFF
+    found_accent = False
+    for y in range(0, br_img.height(), 3):
+        for x in range(0, br_img.width(), 3):
+            if (br_img.pixel(x, y) & 0x00FFFFFF) == target_rgb:
+                found_accent = True
+                break
+        if found_accent:
+            break
+    check(found_accent, f"brand_cover: cover renders derived print accent colour {want_print}")
+
+    # Also test AR RTL branded cover + sealed PDF
+    branded_ar_png = os.path.join(folder, "cover_branded_ar.png")
+    cr.render_report_page_png(branded_ar_png, m_br, page_index=0, lang="ar")
+    check(image_non_white_ratio(branded_ar_png) > 0.03, "brand_cover: AR RTL branded cover renders cleanly")
+    br_pdf = os.path.join(folder, "branded_report.pdf")
+    res_br = cr.write_report(br_pdf, m_br, lang="en_US")
+    check(os.path.isfile(br_pdf) and res_br["pages"] >= 4
+          and seal_core.check_file(br_pdf)[0] == seal_core.UNCHANGED,
+          "brand_cover: branded PDF writes and seals cleanly")
+
+    # 3. After clearing brand: output returns pixel-identical to unbranded cover
+    _brand.clear_brand(bf)
+    m_after = cr.report_model(job, merged, recs, folder=folder, brand_folder=bf)
+    after_png = os.path.join(folder, "cover_after_clear.png")
+    cr.render_report_page_png(after_png, m_after, page_index=0, lang="en_US")
+    check(m_after["brand"] is None and QImage(after_png) == plain_img,
+          "brand_cover: cleared brand produces pixel-identical unbranded cover")
+    i18n.init("en_US")
+
+
 test_model_order_follows_tree()
 test_stats_counts_and_tallies()
 test_pdf_written_ar_rtl()
@@ -623,6 +707,7 @@ test_missing_table_lists_reasons()
 test_seal_unchanged()
 test_heic_placeholder()
 test_perf_300_photos()
+test_brand_cover_and_unbranded_unchanged()
 
 QgsProject.instance().removeAllMapLayers()
 shutil.rmtree(work, ignore_errors=True)

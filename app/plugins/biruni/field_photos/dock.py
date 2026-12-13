@@ -959,6 +959,10 @@ class FieldPhotosDock(QDockWidget):
         self.org_relay_btn.setToolTip(tr("Deploy or clear your own organization relay on Cloudflare."))
         self.org_relay_btn.clicked.connect(self._open_org_relay)
         cv.addWidget(self.org_relay_btn)
+        self.brand_btn = QPushButton(tr("Company identity…"))
+        self.brand_btn.setToolTip(tr("Set your company name, welcome line, logo and accent colour for phones and reports."))
+        self.brand_btn.clicked.connect(self._open_brand)
+        cv.addWidget(self.brand_btn)
         self.mb_state = QLabel()
         self.mb_state.setObjectName("GpsHint")
         self.mb_state.setWordWrap(True)
@@ -2727,6 +2731,12 @@ class FieldPhotosDock(QDockWidget):
         from .org_relay_dialog import OrgRelayDialog
 
         dlg = OrgRelayDialog(self, on_changed=self._refresh_org_link)
+        dlg.exec()
+
+    def _open_brand(self):
+        from .brand_dialog import BrandDialog
+
+        dlg = BrandDialog(self, self)
         dlg.exec()
 
     def show_shared_qr(self):

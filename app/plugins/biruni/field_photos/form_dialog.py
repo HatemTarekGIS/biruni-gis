@@ -3,10 +3,12 @@ import json
 
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
-                                 QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton, QTableWidget,
-                                 QTableWidgetItem, QVBoxLayout)
+                                 QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton, QSplitter,
+                                 QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ..i18n import tr
+from . import brand
+from .phone_preview import PhonePreviewPanel
 from .server import MAX_FIELDS, clean_form
 
 def type_names():
@@ -43,12 +45,14 @@ def _plain_text(text):
 
 
 class FormDialog(QDialog):
-    def __init__(self, form, parent=None, keep=True, title=False):
+    def __init__(self, form, parent=None, keep=True, title=False, preview="form"):
         super().__init__(parent)
         self._has_keep = bool(keep)
         self._has_title = bool(title)
+        self._preview_mode = preview if preview in ("form", "sheet") else None
+        self._updating = False
         self.setWindowTitle(tr("Form for the photos"))
-        self.resize(820, 440)
+        self.resize(1060 if self._preview_mode else 820, 500 if self._preview_mode else 440)
         v = QVBoxLayout(self)
         intro = QLabel(tr("The phone asks these questions with each photo; the answers become columns of the photos "
                           "layer. Required questions must be answered before the camera opens, numbers are checked "
@@ -70,7 +74,7 @@ class FormDialog(QDialog):
             h.setSectionResizeMode(c, QHeaderView.ResizeMode.ResizeToContents)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        v.addWidget(self.table, 1)
+        self.table.itemChanged.connect(self._on_table_changed)
         row = QHBoxLayout()
         for text, fn in ((tr("Add question"), lambda: self._add({"type": "text"}, edit=True)),
                          (tr("Remove"), self._remove), (tr("Up"), lambda: self._move(-1)),
@@ -80,13 +84,86 @@ class FormDialog(QDialog):
             b.clicked.connect(fn)
             row.addWidget(b)
         row.addStretch(1)
-        v.addLayout(row)
+        if self._preview_mode:
+            left = QWidget()
+            lv = QVBoxLayout(left)
+            lv.setContentsMargins(0, 0, 0, 0)
+            lv.addWidget(self.table, 1)
+            lv.addLayout(row)
+
+            right = QWidget()
+            rv = QVBoxLayout(right)
+            rv.setContentsMargins(0, 0, 0, 0)
+            phdr = QHBoxLayout()
+            phdr.addWidget(QLabel(tr("Phone preview")))
+            phdr.addStretch(1)
+            self.preview_dark_btn = QPushButton(tr("Dark"))
+            self.preview_dark_btn.setCheckable(True)
+            phdr.addWidget(self.preview_dark_btn)
+            rv.addLayout(phdr)
+            self.preview = PhonePreviewPanel(self)
+            self.preview_dark_btn.toggled.connect(self.preview.set_theme)
+            self._apply_saved_brand()
+            rv.addWidget(self.preview, 1)
+
+            self.splitter = QSplitter(Qt.Orientation.Horizontal)
+            self.splitter.addWidget(left)
+            self.splitter.addWidget(right)
+            self.splitter.setStretchFactor(0, 3)
+            self.splitter.setStretchFactor(1, 1)
+            self.splitter.setSizes([740, 300])
+            self.preview_note = None
+            v.addWidget(self.splitter, 1)
+        else:
+            self.splitter = None
+            self.preview = None
+            self.preview_dark_btn = None
+            v.addWidget(self.table, 1)
+            v.addLayout(row)
+            self.preview_note = QLabel(tr("Job questions are answered at the office when creating a job, "
+                                          "so they do not appear on the phone."))
+            self.preview_note.setObjectName("GpsHint")
+            self.preview_note.setWordWrap(True)
+            v.addWidget(self.preview_note)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self._ok)
         buttons.rejected.connect(self.reject)
         v.addWidget(buttons)
         self.form = self._clean(form)
         self._fill(self.form)
+
+    def _apply_saved_brand(self):
+        if self.preview is None:
+            return
+        try:
+            bdoc = brand.load()
+            if brand.has_brand(bdoc):
+                logo = brand.load_logo() if bdoc.get("lg") else None
+                self.preview.set_brand(bdoc, logo)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _preview_form(self):
+        raw = []
+        for f in self.rows():
+            if not f["label"]:
+                continue
+            item = dict(f)
+            if item["min"] == "bad":
+                item["min"] = None
+            if item["max"] == "bad":
+                item["max"] = None
+            raw.append(item)
+        return self._clean(raw)
+
+    def _schedule_preview(self):
+        if self.preview is None or self._updating:
+            return
+        self.preview.set_form(self._preview_form())
+
+    def _on_table_changed(self, _item):
+        if not self._updating:
+            self._schedule_preview()
 
     def _clean(self, raw):
         raw_list = list(raw) if isinstance(raw, (list, tuple)) else []
@@ -106,20 +183,32 @@ class FormDialog(QDialog):
 
     # ---- rows ------------------------------------------------------------------
     def _fill(self, form):
-        self.table.setRowCount(0)
-        for f in form:
-            self._add(f)
+        prev = self._updating
+        self._updating = True
+        try:
+            self.table.setRowCount(0)
+            for f in form:
+                self._add(f)
+        finally:
+            self._updating = prev
+        self._schedule_preview()
 
     def _add(self, f, edit=False):
         if self.table.rowCount() >= MAX_FIELDS:
             QMessageBox.information(self, self.windowTitle(), tr("A form has at most {n} questions.").format(n=MAX_FIELDS))
             return
         r = self.table.rowCount()
-        self.table.insertRow(r)
-        self._set_row(r, f)
+        prev = self._updating
+        self._updating = True
+        try:
+            self.table.insertRow(r)
+            self._set_row(r, f)
+        finally:
+            self._updating = prev
         if edit:
             self.table.setCurrentCell(r, 0)
             self.table.editItem(self.table.item(r, 0))
+        self._schedule_preview()
 
     def _set_row(self, r, f):
         label = QTableWidgetItem(f.get("label", ""))
@@ -142,9 +231,15 @@ class FormDialog(QDialog):
         self._enable(r)
 
     def _type_changed(self, widget):
-        for r in range(self.table.rowCount()):
-            if self.table.cellWidget(r, 1) is widget:
-                self._enable(r)
+        prev = self._updating
+        self._updating = True
+        try:
+            for r in range(self.table.rowCount()):
+                if self.table.cellWidget(r, 1) is widget:
+                    self._enable(r)
+        finally:
+            self._updating = prev
+        self._schedule_preview()
 
     def _enable(self, r):
         t = self.table.cellWidget(r, 1).currentData()
@@ -183,6 +278,7 @@ class FormDialog(QDialog):
         r = self.table.currentRow()
         if r >= 0:
             self.table.removeRow(r)
+            self._schedule_preview()
 
     def _move(self, step):
         r = self.table.currentRow()
