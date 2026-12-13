@@ -1,0 +1,130 @@
+{
+ "biruni_capture": 1,
+ "id": "proof_visit",
+ "rev": 1,
+ "title": "Proof of visit and shelf photos",
+ "job": [
+  {
+   "name": "job_no",
+   "label": "Visit no.",
+   "type": "text",
+   "req": true,
+   "keep": false,
+   "title": true
+  },
+  {
+   "name": "client",
+   "label": "Outlet name",
+   "type": "text",
+   "req": true,
+   "keep": false
+  },
+  {
+   "name": "district",
+   "label": "District",
+   "type": "text",
+   "req": false,
+   "keep": false
+  }
+ ],
+ "nodes": [
+  {
+   "id": "arrival",
+   "label": "Storefront on arrival",
+   "req": true,
+   "photos": [
+    1,
+    1
+   ]
+  },
+  {
+   "id": "shelves",
+   "label": "Shelf section",
+   "req": true,
+   "repeat": {
+    "min": 1,
+    "max": 8
+   },
+   "photos": [
+    1,
+    3
+   ],
+   "q": [
+    {
+     "name": "category",
+     "label": "Category",
+     "type": "choice",
+     "req": true,
+     "keep": false,
+     "choices": [
+      "Beverages",
+      "Snacks",
+      "Dairy",
+      "Other"
+     ],
+     "title": true
+    },
+    {
+     "name": "facings",
+     "label": "Facings",
+     "type": "integer",
+     "req": false,
+     "keep": false,
+     "min": 0.0,
+     "max": 100.0
+    },
+    {
+     "name": "out_of_stock",
+     "label": "Any out-of-stock item?",
+     "type": "yesno",
+     "req": false,
+     "keep": false
+    }
+   ]
+  },
+  {
+   "id": "display",
+   "label": "Promo display",
+   "req": false,
+   "photos": [
+    0,
+    2
+   ],
+   "q": [
+    {
+     "name": "display_ok",
+     "label": "Display matches the plan?",
+     "type": "yesno",
+     "req": false,
+     "keep": false
+    }
+   ]
+  },
+  {
+   "id": "result",
+   "label": "Visit result",
+   "req": true,
+   "q": [
+    {
+     "name": "outcome",
+     "label": "Outcome",
+     "type": "choice",
+     "req": true,
+     "keep": false,
+     "choices": [
+      "Order taken",
+      "No need now",
+      "Outlet closed"
+     ]
+    },
+    {
+     "name": "comment",
+     "label": "Comments",
+     "type": "text",
+     "req": false,
+     "keep": false
+    }
+   ]
+  }
+ ]
+}

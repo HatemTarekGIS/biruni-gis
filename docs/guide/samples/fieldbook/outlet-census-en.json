@@ -1,0 +1,133 @@
+{
+ "biruni_capture": 1,
+ "id": "outlet_census",
+ "rev": 1,
+ "title": "Outlet census",
+ "job": [
+  {
+   "name": "job_no",
+   "label": "Visit no.",
+   "type": "text",
+   "req": true,
+   "keep": false,
+   "title": true
+  },
+  {
+   "name": "client",
+   "label": "Outlet name",
+   "type": "text",
+   "req": true,
+   "keep": false
+  },
+  {
+   "name": "district",
+   "label": "District",
+   "type": "text",
+   "req": false,
+   "keep": false
+  }
+ ],
+ "nodes": [
+  {
+   "id": "storefront",
+   "label": "Storefront",
+   "req": true,
+   "photos": [
+    1,
+    2
+   ]
+  },
+  {
+   "id": "sign",
+   "label": "Shop sign",
+   "req": false,
+   "photos": [
+    0,
+    1
+   ]
+  },
+  {
+   "id": "profile",
+   "label": "Outlet profile",
+   "req": true,
+   "q": [
+    {
+     "name": "outlet_type",
+     "label": "Outlet type",
+     "type": "choice",
+     "req": true,
+     "keep": false,
+     "choices": [
+      "Grocery",
+      "Mini-market",
+      "Kiosk",
+      "Restaurant or cafe",
+      "Other"
+     ]
+    },
+    {
+     "name": "owner_present",
+     "label": "Owner present?",
+     "type": "yesno",
+     "req": true,
+     "keep": false
+    },
+    {
+     "name": "shelf_m",
+     "label": "Shelf length (m)",
+     "type": "number",
+     "req": false,
+     "keep": false,
+     "min": 0.0,
+     "max": 200.0
+    },
+    {
+     "name": "cold_drinks",
+     "label": "Sells cold drinks?",
+     "type": "yesno",
+     "req": false,
+     "keep": false
+    },
+    {
+     "name": "hours",
+     "label": "Opening hours",
+     "type": "text",
+     "req": false,
+     "keep": false
+    }
+   ]
+  },
+  {
+   "id": "shelves",
+   "label": "Shelves",
+   "req": true,
+   "photos": [
+    1,
+    4
+   ]
+  },
+  {
+   "id": "cooler",
+   "label": "Cooler, if any",
+   "req": false,
+   "photos": [
+    0,
+    2
+   ],
+   "q": [
+    {
+     "name": "cooler_brand",
+     "label": "Cooler owner",
+     "type": "choice",
+     "req": false,
+     "keep": false,
+     "choices": [
+      "Our company",
+      "Another company",
+      "Owned by the outlet"
+     ]
+    }
+   ]
+  }
+ ]
+}

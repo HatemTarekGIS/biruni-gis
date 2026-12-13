@@ -48,6 +48,12 @@ def wrap(text):
 
 def build_html(src_path, out_path):
     src = open(src_path, encoding="utf-8").read()
+    html_tag = re.search(r"<html\b[^>]*>", src, re.I)
+    if not (html_tag and re.search(r'\bdir\s*=\s*["\']?rtl\b', html_tag.group(0), re.I)):
+        # LTR book (English): nothing to isolate, the source is the built HTML
+        with open(out_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(src)
+        return
     head, body = src.split("<body>", 1)
     parts = re.split(r"(<[^>]+>)", body)
     stack, out = [], []
@@ -76,9 +82,10 @@ def find_chrome():
     raise SystemExit("Chrome or Edge not found - pass its path")
 
 
-def build_pdf(out_path, pdf_path, chrome):
+def build_pdf(out_path, pdf_path, chrome, outline=False):
     url = "file:///" + out_path.replace("\\", "/")
-    subprocess.run([chrome, "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
+    extra = ["--generate-pdf-document-outline"] if outline else []
+    subprocess.run([chrome, "--headless=new", "--disable-gpu", "--no-pdf-header-footer", *extra,
                     "--virtual-time-budget=60000", "--run-all-compositor-stages-before-draw",
                     f"--print-to-pdf={pdf_path}", url], check=True, capture_output=True)
 
@@ -88,6 +95,7 @@ def main(argv=None):
     ap.add_argument("chrome", nargs="?", help="Optional path to chrome.exe or msedge.exe")
     ap.add_argument("--src", default="guide-ar.src.html", help="Source HTML path")
     ap.add_argument("--pdf", default="Biruni-GIS-Guide-ar.pdf", help="Output PDF path")
+    ap.add_argument("--outline", action="store_true", help="Add PDF bookmarks from the headings (Chrome)")
     ap.add_argument("--html-only", action="store_true", help="Only build HTML, skip PDF")
     args = ap.parse_args(argv)
     src_path = _resolve(args.src)
@@ -97,7 +105,7 @@ def main(argv=None):
     if args.html_only:
         print(out_path)
         return
-    build_pdf(out_path, pdf_path, args.chrome or find_chrome())
+    build_pdf(out_path, pdf_path, args.chrome or find_chrome(), args.outline)
     print(pdf_path)
 
 

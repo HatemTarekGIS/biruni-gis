@@ -1,0 +1,130 @@
+{
+ "biruni_capture": 1,
+ "id": "proof_visit",
+ "rev": 1,
+ "title": "إثبات زيارة وصور الأرفف",
+ "job": [
+  {
+   "name": "job_no",
+   "label": "رقم الزيارة",
+   "type": "text",
+   "req": true,
+   "keep": false,
+   "title": true
+  },
+  {
+   "name": "client",
+   "label": "اسم نقطة البيع",
+   "type": "text",
+   "req": true,
+   "keep": false
+  },
+  {
+   "name": "district",
+   "label": "الحي",
+   "type": "text",
+   "req": false,
+   "keep": false
+  }
+ ],
+ "nodes": [
+  {
+   "id": "arrival",
+   "label": "واجهة المحل عند الوصول",
+   "req": true,
+   "photos": [
+    1,
+    1
+   ]
+  },
+  {
+   "id": "shelves",
+   "label": "قسم الأرفف",
+   "req": true,
+   "repeat": {
+    "min": 1,
+    "max": 8
+   },
+   "photos": [
+    1,
+    3
+   ],
+   "q": [
+    {
+     "name": "category",
+     "label": "الفئة",
+     "type": "choice",
+     "req": true,
+     "keep": false,
+     "choices": [
+      "مشروبات",
+      "وجبات خفيفة",
+      "ألبان",
+      "أخرى"
+     ],
+     "title": true
+    },
+    {
+     "name": "facings",
+     "label": "عدد الواجهات",
+     "type": "integer",
+     "req": false,
+     "keep": false,
+     "min": 0.0,
+     "max": 100.0
+    },
+    {
+     "name": "out_of_stock",
+     "label": "يوجد نفاد صنف؟",
+     "type": "yesno",
+     "req": false,
+     "keep": false
+    }
+   ]
+  },
+  {
+   "id": "display",
+   "label": "عرض ترويجي",
+   "req": false,
+   "photos": [
+    0,
+    2
+   ],
+   "q": [
+    {
+     "name": "display_ok",
+     "label": "العرض مطابق للخطة؟",
+     "type": "yesno",
+     "req": false,
+     "keep": false
+    }
+   ]
+  },
+  {
+   "id": "result",
+   "label": "نتيجة الزيارة",
+   "req": true,
+   "q": [
+    {
+     "name": "outcome",
+     "label": "النتيجة",
+     "type": "choice",
+     "req": true,
+     "keep": false,
+     "choices": [
+      "تم الطلب",
+      "لا حاجة الآن",
+      "المحل مغلق"
+     ]
+    },
+    {
+     "name": "comment",
+     "label": "ملاحظات",
+     "type": "text",
+     "req": false,
+     "keep": false
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,133 @@
+{
+ "biruni_capture": 1,
+ "id": "outlet_census",
+ "rev": 1,
+ "title": "حصر نقاط البيع",
+ "job": [
+  {
+   "name": "job_no",
+   "label": "رقم الزيارة",
+   "type": "text",
+   "req": true,
+   "keep": false,
+   "title": true
+  },
+  {
+   "name": "client",
+   "label": "اسم نقطة البيع",
+   "type": "text",
+   "req": true,
+   "keep": false
+  },
+  {
+   "name": "district",
+   "label": "الحي",
+   "type": "text",
+   "req": false,
+   "keep": false
+  }
+ ],
+ "nodes": [
+  {
+   "id": "storefront",
+   "label": "واجهة المحل",
+   "req": true,
+   "photos": [
+    1,
+    2
+   ]
+  },
+  {
+   "id": "sign",
+   "label": "اللافتة",
+   "req": false,
+   "photos": [
+    0,
+    1
+   ]
+  },
+  {
+   "id": "profile",
+   "label": "بيانات النقطة",
+   "req": true,
+   "q": [
+    {
+     "name": "outlet_type",
+     "label": "نوع النقطة",
+     "type": "choice",
+     "req": true,
+     "keep": false,
+     "choices": [
+      "بقالة",
+      "سوبرماركت صغير",
+      "كشك",
+      "مطعم أو كافيه",
+      "أخرى"
+     ]
+    },
+    {
+     "name": "owner_present",
+     "label": "المالك موجود؟",
+     "type": "yesno",
+     "req": true,
+     "keep": false
+    },
+    {
+     "name": "shelf_m",
+     "label": "طول الأرفف (م)",
+     "type": "number",
+     "req": false,
+     "keep": false,
+     "min": 0.0,
+     "max": 200.0
+    },
+    {
+     "name": "cold_drinks",
+     "label": "تبيع مشروبات باردة؟",
+     "type": "yesno",
+     "req": false,
+     "keep": false
+    },
+    {
+     "name": "hours",
+     "label": "ساعات العمل",
+     "type": "text",
+     "req": false,
+     "keep": false
+    }
+   ]
+  },
+  {
+   "id": "shelves",
+   "label": "الأرفف",
+   "req": true,
+   "photos": [
+    1,
+    4
+   ]
+  },
+  {
+   "id": "cooler",
+   "label": "الثلاجة إن وُجدت",
+   "req": false,
+   "photos": [
+    0,
+    2
+   ],
+   "q": [
+    {
+     "name": "cooler_brand",
+     "label": "جهة ملكية الثلاجة",
+     "type": "choice",
+     "req": false,
+     "keep": false,
+     "choices": [
+      "شركتنا",
+      "جهة أخرى",
+      "ملك المحل"
+     ]
+    }
+   ]
+  }
+ ]
+}

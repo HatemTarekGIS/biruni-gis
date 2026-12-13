@@ -1,0 +1,132 @@
+{
+ "biruni_capture": 1,
+ "id": "cooler_audit",
+ "rev": 1,
+ "title": "جرد الثلاجات",
+ "job": [
+  {
+   "name": "job_no",
+   "label": "رقم الجرد",
+   "type": "text",
+   "req": true,
+   "keep": false,
+   "title": true
+  },
+  {
+   "name": "client",
+   "label": "اسم نقطة البيع",
+   "type": "text",
+   "req": true,
+   "keep": false
+  },
+  {
+   "name": "district",
+   "label": "الحي",
+   "type": "text",
+   "req": false,
+   "keep": false
+  }
+ ],
+ "nodes": [
+  {
+   "id": "outlet_front",
+   "label": "واجهة النقطة",
+   "req": true,
+   "photos": [
+    1,
+    1
+   ]
+  },
+  {
+   "id": "coolers",
+   "label": "ثلاجة",
+   "req": true,
+   "repeat": {
+    "min": 1,
+    "max": 6
+   },
+   "photos": [
+    1,
+    3
+   ],
+   "q": [
+    {
+     "name": "asset_tag",
+     "label": "رقم الأصل",
+     "type": "text",
+     "req": true,
+     "keep": false,
+     "title": true
+    },
+    {
+     "name": "condition",
+     "label": "الحالة",
+     "type": "choice",
+     "req": true,
+     "keep": false,
+     "choices": [
+      "جيدة",
+      "تحتاج صيانة",
+      "معطلة"
+     ]
+    },
+    {
+     "name": "powered",
+     "label": "شغالة؟",
+     "type": "yesno",
+     "req": true,
+     "keep": false
+    },
+    {
+     "name": "temp_c",
+     "label": "درجة الحرارة (°م)",
+     "type": "number",
+     "req": false,
+     "keep": false,
+     "min": -30.0,
+     "max": 30.0
+    },
+    {
+     "name": "own_share",
+     "label": "نسبة منتجاتنا (٪)",
+     "type": "integer",
+     "req": false,
+     "keep": false,
+     "min": 0.0,
+     "max": 100.0
+    }
+   ],
+   "nodes": [
+    {
+     "id": "tag_photo",
+     "label": "ملصق الأصل",
+     "req": true,
+     "photos": [
+      1,
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "id": "audit_note",
+   "label": "ملاحظة الجرد",
+   "req": false,
+   "q": [
+    {
+     "name": "action",
+     "label": "الإجراء المطلوب",
+     "type": "choice",
+     "req": false,
+     "keep": false,
+     "choices": [
+      "لا شيء",
+      "صيانة",
+      "استبدال",
+      "سحب"
+     ]
+    }
+   ]
+  }
+ ]
+}

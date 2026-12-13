@@ -1,0 +1,132 @@
+{
+ "biruni_capture": 1,
+ "id": "cooler_audit",
+ "rev": 1,
+ "title": "Cooler audit",
+ "job": [
+  {
+   "name": "job_no",
+   "label": "Audit no.",
+   "type": "text",
+   "req": true,
+   "keep": false,
+   "title": true
+  },
+  {
+   "name": "client",
+   "label": "Outlet name",
+   "type": "text",
+   "req": true,
+   "keep": false
+  },
+  {
+   "name": "district",
+   "label": "District",
+   "type": "text",
+   "req": false,
+   "keep": false
+  }
+ ],
+ "nodes": [
+  {
+   "id": "outlet_front",
+   "label": "Outlet front",
+   "req": true,
+   "photos": [
+    1,
+    1
+   ]
+  },
+  {
+   "id": "coolers",
+   "label": "Cooler",
+   "req": true,
+   "repeat": {
+    "min": 1,
+    "max": 6
+   },
+   "photos": [
+    1,
+    3
+   ],
+   "q": [
+    {
+     "name": "asset_tag",
+     "label": "Asset tag",
+     "type": "text",
+     "req": true,
+     "keep": false,
+     "title": true
+    },
+    {
+     "name": "condition",
+     "label": "Condition",
+     "type": "choice",
+     "req": true,
+     "keep": false,
+     "choices": [
+      "Good",
+      "Needs service",
+      "Out of order"
+     ]
+    },
+    {
+     "name": "powered",
+     "label": "Powered on?",
+     "type": "yesno",
+     "req": true,
+     "keep": false
+    },
+    {
+     "name": "temp_c",
+     "label": "Temperature (°C)",
+     "type": "number",
+     "req": false,
+     "keep": false,
+     "min": -30.0,
+     "max": 30.0
+    },
+    {
+     "name": "own_share",
+     "label": "Our products (%)",
+     "type": "integer",
+     "req": false,
+     "keep": false,
+     "min": 0.0,
+     "max": 100.0
+    }
+   ],
+   "nodes": [
+    {
+     "id": "tag_photo",
+     "label": "Asset tag label",
+     "req": true,
+     "photos": [
+      1,
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "id": "audit_note",
+   "label": "Audit note",
+   "req": false,
+   "q": [
+    {
+     "name": "action",
+     "label": "Action needed",
+     "type": "choice",
+     "req": false,
+     "keep": false,
+     "choices": [
+      "None",
+      "Service",
+      "Replace",
+      "Remove"
+     ]
+    }
+   ]
+  }
+ ]
+}

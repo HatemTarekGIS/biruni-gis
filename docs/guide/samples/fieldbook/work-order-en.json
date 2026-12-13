@@ -1,0 +1,148 @@
+{
+ "biruni_capture": 1,
+ "id": "work_order",
+ "rev": 1,
+ "title": "Maintenance work order",
+ "job": [
+  {
+   "name": "job_no",
+   "label": "Work order no.",
+   "type": "text",
+   "req": true,
+   "keep": false,
+   "title": true
+  },
+  {
+   "name": "client",
+   "label": "Customer or site",
+   "type": "text",
+   "req": true,
+   "keep": false
+  },
+  {
+   "name": "district",
+   "label": "District",
+   "type": "text",
+   "req": false,
+   "keep": false
+  }
+ ],
+ "nodes": [
+  {
+   "id": "before",
+   "label": "Before the work",
+   "req": true,
+   "photos": [
+    1,
+    3
+   ]
+  },
+  {
+   "id": "fault",
+   "label": "Fault",
+   "req": true,
+   "q": [
+    {
+     "name": "fault_type",
+     "label": "Fault type",
+     "type": "choice",
+     "req": true,
+     "keep": false,
+     "choices": [
+      "Electrical",
+      "Cooling",
+      "Mechanical",
+      "Other"
+     ]
+    },
+    {
+     "name": "severity",
+     "label": "Priority",
+     "type": "choice",
+     "req": true,
+     "keep": false,
+     "choices": [
+      "Normal",
+      "Medium",
+      "Urgent"
+     ]
+    },
+    {
+     "name": "cause",
+     "label": "Likely cause",
+     "type": "text",
+     "req": false,
+     "keep": false
+    }
+   ]
+  },
+  {
+   "id": "parts",
+   "label": "Replaced part",
+   "req": false,
+   "repeat": {
+    "min": 0,
+    "max": 10
+   },
+   "photos": [
+    1,
+    2
+   ],
+   "q": [
+    {
+     "name": "part_name",
+     "label": "Part name",
+     "type": "text",
+     "req": true,
+     "keep": false,
+     "title": true
+    },
+    {
+     "name": "qty",
+     "label": "Quantity",
+     "type": "integer",
+     "req": false,
+     "keep": false,
+     "min": 1.0,
+     "max": 50.0
+    }
+   ]
+  },
+  {
+   "id": "after",
+   "label": "After the work",
+   "req": true,
+   "photos": [
+    1,
+    3
+   ]
+  },
+  {
+   "id": "signoff",
+   "label": "Customer sign-off",
+   "req": true,
+   "photos": [
+    0,
+    1
+   ],
+   "q": [
+    {
+     "name": "tested_ok",
+     "label": "Tested and working?",
+     "type": "yesno",
+     "req": true,
+     "keep": false
+    },
+    {
+     "name": "hours",
+     "label": "Hours worked",
+     "type": "number",
+     "req": false,
+     "keep": false,
+     "min": 0.0,
+     "max": 24.0
+    }
+   ]
+  }
+ ]
+}

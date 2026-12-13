@@ -1,0 +1,148 @@
+{
+ "biruni_capture": 1,
+ "id": "work_order",
+ "rev": 1,
+ "title": "أمر صيانة",
+ "job": [
+  {
+   "name": "job_no",
+   "label": "رقم أمر الشغل",
+   "type": "text",
+   "req": true,
+   "keep": false,
+   "title": true
+  },
+  {
+   "name": "client",
+   "label": "العميل أو الموقع",
+   "type": "text",
+   "req": true,
+   "keep": false
+  },
+  {
+   "name": "district",
+   "label": "الحي",
+   "type": "text",
+   "req": false,
+   "keep": false
+  }
+ ],
+ "nodes": [
+  {
+   "id": "before",
+   "label": "قبل الصيانة",
+   "req": true,
+   "photos": [
+    1,
+    3
+   ]
+  },
+  {
+   "id": "fault",
+   "label": "العطل",
+   "req": true,
+   "q": [
+    {
+     "name": "fault_type",
+     "label": "نوع العطل",
+     "type": "choice",
+     "req": true,
+     "keep": false,
+     "choices": [
+      "كهرباء",
+      "تبريد",
+      "ميكانيكا",
+      "أخرى"
+     ]
+    },
+    {
+     "name": "severity",
+     "label": "درجة الأهمية",
+     "type": "choice",
+     "req": true,
+     "keep": false,
+     "choices": [
+      "عادي",
+      "متوسط",
+      "عاجل"
+     ]
+    },
+    {
+     "name": "cause",
+     "label": "السبب المبدئي",
+     "type": "text",
+     "req": false,
+     "keep": false
+    }
+   ]
+  },
+  {
+   "id": "parts",
+   "label": "قطعة مستبدلة",
+   "req": false,
+   "repeat": {
+    "min": 0,
+    "max": 10
+   },
+   "photos": [
+    1,
+    2
+   ],
+   "q": [
+    {
+     "name": "part_name",
+     "label": "اسم القطعة",
+     "type": "text",
+     "req": true,
+     "keep": false,
+     "title": true
+    },
+    {
+     "name": "qty",
+     "label": "الكمية",
+     "type": "integer",
+     "req": false,
+     "keep": false,
+     "min": 1.0,
+     "max": 50.0
+    }
+   ]
+  },
+  {
+   "id": "after",
+   "label": "بعد الصيانة",
+   "req": true,
+   "photos": [
+    1,
+    3
+   ]
+  },
+  {
+   "id": "signoff",
+   "label": "تسليم العميل",
+   "req": true,
+   "photos": [
+    0,
+    1
+   ],
+   "q": [
+    {
+     "name": "tested_ok",
+     "label": "جُرّب بنجاح؟",
+     "type": "yesno",
+     "req": true,
+     "keep": false
+    },
+    {
+     "name": "hours",
+     "label": "ساعات العمل",
+     "type": "number",
+     "req": false,
+     "keep": false,
+     "min": 0.0,
+     "max": 24.0
+    }
+   ]
+  }
+ ]
+}
