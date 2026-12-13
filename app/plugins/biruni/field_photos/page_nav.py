@@ -1,8 +1,33 @@
 """Phone page module: guide card, compass arrow, and distance (navigation)."""
 
-CSS = ""
+CSS = (
+    "#navCard .navrow{display:flex;align-items:center;justify-content:space-between;gap:10px}"
+    "#navCard .navto{font-weight:600;overflow-wrap:anywhere}"
+    "#navCard .navtext{margin-top:6px;font-variant-numeric:tabular-nums}"
+    "#navCard .navarr{margin-top:6px;font-weight:700;color:var(--good)}"
+    "#navCard .navcal{margin-top:6px;font-size:13px;color:var(--dim)}"
+    "#navCard .navbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}"
+    "#navCard .navbtns button{flex:1 1 140px}"
+    "#navCard .navlinks{display:flex;flex-direction:column;gap:8px;margin-top:10px}"
+    "#navCard .navlinks a{display:block;padding:10px 12px;border:1px solid var(--line);border-radius:10px;"
+    "text-align:center;text-decoration:none;color:var(--text);font-weight:600}"
+    "#navCard .navnote{font-size:13px;color:var(--dim)}"
+)
 
-HTML = ""
+HTML = (
+    '<div class="card hide" id="navCard">'
+    '<div class="navrow"><span class="lbl" id="navLbl"></span>'
+    '<span class="dir hide"><svg id="navArrow" viewBox="0 0 24 24" fill="currentColor">'
+    '<path d="M12 2l7.5 19L12 16.8 4.5 21z"/></svg></span></div>'
+    '<div class="navto" id="navTo"></div>'
+    '<div class="navtext" id="navText"></div>'
+    '<div class="navarr hide" id="navArr"></div>'
+    '<div class="navcal hide" id="navCal"></div>'
+    '<div class="navbtns"><button class="ghost" id="navPin" type="button"></button>'
+    '<button class="ghost" id="navOpen" type="button"></button></div>'
+    '<div class="navlinks hide" id="navLinks"></div>'
+    '</div>'
+)
 
 JS = r"""function segDist(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy;let t=l?((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l:0;
  t=Math.max(0,Math.min(1,t));const x=a[0]+t*dx,y=a[1]+t*dy;return [Math.hypot(p[0]-x,p[1]-y),x,y]}
@@ -49,9 +74,93 @@ function drawGuide(){const cv=$('gmap');if($('guideCard').classList.contains('hi
  t.textContent=n.it.k==='poly'?(n.it.n?n.it.n+': ':'')+(n.inside?T.inside:T.outside).replace('{d}',d):
   n.it.k==='line'?(n.it.n?n.it.n+': ':'')+T.near.replace('{d}',d):T.target.replace('{d}',d).replace('{name}',name);
  t.className='gtext'+(n.it.k==='poly'?(n.inside?' in':' out'):'');
- const brg=Math.atan2(n.x,n.y)*180/Math.PI,heading=compass!=null?compass:0;
- $('garrow').style.transform='rotate('+Math.round(brg-heading)+'deg)';$('garrow').parentNode.classList.toggle('hide',n.d<1)}
-window.addEventListener('resize',()=>drawGuide());"""
+ const brg=Math.atan2(n.x,n.y)*180/Math.PI,heading=navHeading();
+ /* no compass and not moving: do not pretend the phone faces north - give the bearing as text instead */
+ if(heading==null){if(n.d>=1)t.textContent+=' · '+Math.round((brg+360)%360)+'°';$('garrow').parentNode.classList.add('hide')}
+ else{$('garrow').style.transform='rotate('+Math.round(brg-heading)+'deg)';$('garrow').parentNode.classList.toggle('hide',n.d<1)}}
+window.addEventListener('resize',()=>drawGuide());
+/* ---- directions: a target (the job's place, a guide point, or a pinned one), its distance and direction,
+   arrival, and links to the phone's maps app (opened only when tapped; only the coordinates leave) ---- */
+const NAV={job:null,pin:null,arr:'',cal:false};
+function navOk(){return !(typeof GUIDE==='object'&&GUIDE&&GUIDE.opt&&GUIDE.opt.nav===false)}
+function navRad(d){return d*Math.PI/180}
+function navValid(t){return !!t&&isFinite(t.lat)&&isFinite(t.lon)&&Math.abs(t.lat)<=90&&Math.abs(t.lon)<=180}
+function navDist(a,b){const f1=navRad(a.lat),f2=navRad(b.lat),df=f2-f1,dl=navRad(b.lon-a.lon);
+ const h=Math.sin(df/2)**2+Math.cos(f1)*Math.cos(f2)*Math.sin(dl/2)**2;return 2*6371008.8*Math.asin(Math.min(1,Math.sqrt(h)))}
+function navBrg(a,b){const f1=navRad(a.lat),f2=navRad(b.lat),dl=navRad(b.lon-a.lon);
+ const y=Math.sin(dl)*Math.cos(f2),x=Math.cos(f1)*Math.sin(f2)-Math.sin(f1)*Math.cos(f2)*Math.cos(dl);
+ return (Math.atan2(y,x)*180/Math.PI+360)%360}
+function navScreenAngle(){try{if(screen.orientation&&typeof screen.orientation.angle==='number')return screen.orientation.angle}catch(e){}
+ return typeof window.orientation==='number'?window.orientation:0}
+/* where the top of the screen points: the compass (corrected for a turned screen), else the GPS course while
+   walking, else null (unknown) */
+function navHeading(){if(typeof compass!=='undefined'&&compass!=null)return ((compass+navScreenAngle())%360+360)%360;
+ if(typeof fix!=='undefined'&&fix&&fix.speed!=null&&fix.speed>0.7&&fix.heading!=null&&!isNaN(fix.heading))return (fix.heading%360+360)%360;
+ return null}
+function navJob(j){const l=j&&j.loc;
+ NAV.job=Array.isArray(l)&&l.length===2&&isFinite(l[0])&&isFinite(l[1])?{lat:+l[1],lon:+l[0],name:String(j.title||j.id||'').slice(0,120)}:null;
+ if(NAV.job&&!navValid(NAV.job))NAV.job=null;navDraw()}
+function navActive(){return false}
+function navGuidePt(){if(typeof GUIDE!=='object'||!GUIDE||!Array.isArray(GUIDE.items)||typeof fix==='undefined'||!fix)return null;
+ let best=null,bd=Infinity;
+ for(const it of GUIDE.items){if(!it||it.k!=='pt'||!Array.isArray(it.c))continue;
+  const p={lat:+it.c[1],lon:+it.c[0],name:String(it.n||'').slice(0,120)};if(!navValid(p))continue;
+  const d=navDist(fix,p);if(d<bd){bd=d;best=p}}
+ return best}
+function navCand(){return NAV.job||navGuidePt()}
+function navTarget(){return NAV.pin||navCand()}
+function navName(t){return t.name||T.point||'the point'}
+function navSave(){keep('biruni-nav-pin',NAV.pin?JSON.stringify(NAV.pin):'')}
+try{const s=kept('biruni-nav-pin');if(s){const p=JSON.parse(s),q={lat:+p.lat,lon:+p.lon,name:String(p.name||'').slice(0,120)};
+ if(navValid(q))NAV.pin=q}}catch(e){}
+function navIOS(){return /iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)}
+function navLinksFor(t){const ll=t.lat.toFixed(6)+','+t.lon.toFixed(6),out=[];
+ if(/Android/i.test(navigator.userAgent))out.push(['geo:'+ll+'?q='+ll,T.navOpen||'Open in the maps app']);
+ if(navIOS())out.push(['https://maps.apple.com/?daddr='+ll+'&dirflg=d','Apple Maps']);
+ out.push(['https://www.google.com/maps/dir/?api=1&destination='+ll,'Google Maps']);
+ return out}
+function navShowLinks(){const box=$('navLinks'),t=navTarget();if(!box)return;
+ if(!box.classList.contains('hide')||!t||!navOk()){box.classList.add('hide');return}
+ box.textContent='';
+ if(!kept('biruni-nav-note')){const n=document.createElement('div');n.className='navnote';
+  n.textContent=T.navNote||'Opening a maps app shares the destination with that app. Biruni sends nothing else.';box.appendChild(n)}
+ for(const [href,label] of navLinksFor(t)){const a=document.createElement('a');a.href=href;a.textContent=label;
+  a.rel='noopener noreferrer';if(href.indexOf('https:')===0)a.target='_blank';
+  a.addEventListener('click',()=>{keep('biruni-nav-note','1');setTimeout(()=>box.classList.add('hide'),300)});box.appendChild(a)}
+ box.classList.remove('hide')}
+function navDraw(){const card=$('navCard');if(!card)return;const t=navTarget();
+ if(!t){card.classList.add('hide');if($('navLinks'))$('navLinks').classList.add('hide');return}
+ card.classList.remove('hide');
+ $('navLbl').textContent=T.navDir||'Getting there';
+ $('navTo').textContent=(T.navTarget||'Target: {name}').replace('{name}',navName(t));
+ $('navPin').textContent=NAV.pin?(T.navUnpin||'Stop guiding'):(T.navPin||'Guide me here');
+ $('navOpen').textContent=T.navOpen||'Open in the maps app';$('navOpen').classList.toggle('hide',!navOk());
+ if(!navOk())$('navLinks').classList.add('hide');
+ $('navCal').textContent=T.navCal||'Move the phone in a figure of eight to calibrate the compass';
+ $('navArr').textContent=T.navArrived||'You have arrived';
+ const txt=$('navText'),arw=$('navArrow');
+ if(typeof fix==='undefined'||!fix){txt.textContent=T.waiting||'';arw.parentNode.classList.add('hide');
+  $('navArr').classList.add('hide');$('navCal').classList.add('hide');return}
+ const d=navDist(fix,t),b=navBrg(fix,t),h=navHeading(),fd=typeof fmtD==='function'?fmtD(d):Math.round(d)+' m';
+ let s=(T.target||'{d} to {name}').replace('{d}',fd).replace('{name}',navName(t));
+ if(h==null&&d>=1)s+=' · '+Math.round(b)+'°';
+ txt.textContent=s;
+ arw.parentNode.classList.toggle('hide',h==null||d<1);if(h!=null)arw.style.transform='rotate('+Math.round(b-h)+'deg)';
+ const near=Math.max(10,+fix.acc||0),key=t.lat.toFixed(6)+','+t.lon.toFixed(6);
+ if(d<=near){if(NAV.arr!==key){NAV.arr=key;if(navigator.vibrate)navigator.vibrate([120,60,120]);
+   if(typeof toast==='function')toast(T.navArrived||'You have arrived')}}
+ else if(d>near*2&&NAV.arr===key)NAV.arr='';
+ $('navArr').classList.toggle('hide',d>near);
+ $('navCal').classList.toggle('hide',!NAV.cal||h==null&&typeof compass!=='undefined'&&compass==null)}
+(function(){const nc=$('navCard'),cc=$('capCard');if(!nc)return;
+ if(cc&&cc.parentNode)cc.parentNode.insertBefore(nc,cc.nextSibling);
+ $('navPin').addEventListener('click',()=>{if(NAV.pin)NAV.pin=null;else{const c=navCand();if(c)NAV.pin={lat:c.lat,lon:c.lon,name:c.name}}
+  navSave();navDraw()});
+ $('navOpen').addEventListener('click',navShowLinks);
+ /* iOS tells how good the compass is; Android may ask for a calibration */
+ window.addEventListener('deviceorientation',e=>{if(typeof e.webkitCompassAccuracy==='number'){const a=e.webkitCompassAccuracy;NAV.cal=a<0||a>=30}},{passive:true});
+ window.addEventListener('compassneedscalibration',()=>{NAV.cal=true;setTimeout(()=>{NAV.cal=false},20000)});
+ setInterval(navDraw,700);navDraw()})();"""
 
 
 def texts(tr):
@@ -62,4 +171,12 @@ def texts(tr):
         "near": tr("{d} from the line"),
         "target": tr("{d} to {name}"),
         "point": tr("the point"),
+        "navDir": tr("Getting there"),
+        "navOpen": tr("Open in the maps app"),
+        "navPin": tr("Guide me here"),
+        "navUnpin": tr("Stop guiding"),
+        "navTarget": tr("Target: {name}"),
+        "navArrived": tr("You have arrived"),
+        "navNote": tr("Opening a maps app shares the destination with that app. Biruni sends nothing else."),
+        "navCal": tr("Move the phone in a figure of eight to calibrate the compass"),
     }

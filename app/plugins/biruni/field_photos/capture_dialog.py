@@ -199,6 +199,14 @@ class SchemaDialog(QDialog):
         prow.addWidget(self.ph_max)
         form.addRow(tr("Photos count:"), prow)
 
+        # position: GPS averaging for the photos of this step ("Default" = the template's, else the office's)
+        self.gps_avg_combo = QComboBox()
+        for key, text in (("", tr("Default")), ("off", tr("Off")), ("opt", tr("Optional")),
+                          ("auto", tr("Automatic")), ("req", tr("Required"))):
+            self.gps_avg_combo.addItem(text, key)
+        self.gps_avg_combo.currentIndexChanged.connect(self._apply_panel_to_item)
+        form.addRow(tr("GPS averaging:"), self.gps_avg_combo)
+
         self.node_q_btn = QPushButton()
         self.node_q_btn.clicked.connect(self._edit_node_questions)
         form.addRow(tr("Questions:"), self.node_q_btn)
@@ -351,6 +359,9 @@ class SchemaDialog(QDialog):
         self.ph_max.setEnabled(has_ph)
         self.ph_min.setValue(ph[0] if has_ph else 1)
         self.ph_max.setValue(ph[1] if has_ph else 3)
+        g = d.get("gps") if isinstance(d.get("gps"), dict) else {}
+        gi = self.gps_avg_combo.findData(g.get("avg") or "")
+        self.gps_avg_combo.setCurrentIndex(gi if gi >= 0 else 0)
 
         n_q = len(d.get("q") or ())
         self.node_q_btn.setText(tr("Questions ({n})…").format(n=n_q) if n_q else tr("Questions…"))
@@ -384,6 +395,16 @@ class SchemaDialog(QDialog):
             d["photos"] = [self.ph_min.value(), self.ph_max.value()]
         else:
             d.pop("photos", None)
+        g = dict(d.get("gps")) if isinstance(d.get("gps"), dict) else {}
+        mode = self.gps_avg_combo.currentData() or ""
+        if mode:
+            g["avg"] = mode
+        else:
+            g.pop("avg", None)
+        if g:
+            d["gps"] = g
+        else:
+            d.pop("gps", None)
         self._cur_item.setData(0, Qt.ItemDataRole.UserRole, d)
         self._refresh_item_text(self._cur_item)
         self._schedule_preview()

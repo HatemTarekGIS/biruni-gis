@@ -169,6 +169,8 @@ def vacant_land_template():
                 "req": True,
                 "repeat": {"min": 3, "max": 30},
                 "photos": [1, 3],
+                # corners are surveyed points: average the fixes while the phone is still, without making anyone wait
+                "gps": {"avg": "auto"},
                 "q": [
                     {"name": "corner_id", "label": tr("Corner number"), "type": "text",
                      "req": True, "title": True},
@@ -319,7 +321,7 @@ def asset_audit_template():
                 "repeat": {"min": 1, "max": 200},
                 "photos": [1, 3],
                 "q": [
-                    {"name": "asset_tag", "label": tr("Asset tag"), "type": "text", "req": True, "title": True},
+                    {"name": "asset_tag", "label": tr("Asset tag"), "type": "barcode", "req": True, "title": True},
                     {"name": "site_name", "label": tr("Site or outlet name"), "type": "text", "req": True},
                     {"name": "condition", "label": tr("Condition"), "type": "choice", "req": True,
                      "choices": [tr("Good"), tr("Needs service"), tr("Out of order")]},
@@ -453,7 +455,7 @@ def utility_inspect_template():
                 "repeat": {"min": 1, "max": 200},
                 "photos": [1, 3],
                 "q": [
-                    {"name": "asset_code", "label": tr("Asset code"), "type": "text", "req": True, "title": True},
+                    {"name": "asset_code", "label": tr("Asset code"), "type": "barcode", "req": True, "title": True},
                     {"name": "asset_type", "label": tr("Asset type"), "type": "choice", "req": True,
                      "choices": [tr("Valve"), tr("Meter"), tr("Pump"), tr("Light pole"), tr("Manhole")]},
                     {"name": "condition", "label": tr("Condition"), "type": "choice", "req": True,

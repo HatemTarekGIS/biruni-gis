@@ -8963,5 +8963,16 @@
  "Type the code instead": "Escribir el código en su lugar",
  "Preparing the code reader…": "Preparando el lector de códigos…",
  "The code reader could not be loaded - type the code.": "No se pudo cargar el lector de códigos - escriba el código.",
- "This code was already scanned in this job.": "Este código ya se escaneó en este trabajo."
+ "This code was already scanned in this job.": "Este código ya se escaneó en este trabajo.",
+ "Open in the maps app": "Abrir en la app de mapas",
+ "Guide me here": "Guíame hasta aquí",
+ "Stop guiding": "Dejar de guiar",
+ "Target: {name}": "Destino: {name}",
+ "You have arrived": "Has llegado",
+ "Opening a maps app shares the destination with that app. Biruni sends nothing else.": "Abrir una app de mapas comparte el destino con esa app. Biruni no envía nada más.",
+ "Move the phone in a figure of eight to calibrate the compass": "Mueve el teléfono dibujando un ocho para calibrar la brújula",
+ "Getting there": "Cómo llegar",
+ "Barcode or QR code": "Código de barras o QR",
+ "GPS averaging:": "Promedio de GPS:",
+ "This job has no location": "Este trabajo no tiene ubicación"
 }

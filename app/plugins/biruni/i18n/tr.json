@@ -8963,5 +8963,16 @@
  "Type the code instead": "Bunun yerine kodu yazın",
  "Preparing the code reader…": "Kod okuyucu hazırlanıyor…",
  "The code reader could not be loaded - type the code.": "Kod okuyucu yüklenemedi - kodu yazın.",
- "This code was already scanned in this job.": "Bu kod bu görevde zaten tarandı."
+ "This code was already scanned in this job.": "Bu kod bu görevde zaten tarandı.",
+ "Open in the maps app": "Harita uygulamasında aç",
+ "Guide me here": "Beni buraya yönlendir",
+ "Stop guiding": "Yönlendirmeyi durdur",
+ "Target: {name}": "Hedef: {name}",
+ "You have arrived": "Vardınız",
+ "Opening a maps app shares the destination with that app. Biruni sends nothing else.": "Bir harita uygulamasını açmak, hedefi o uygulamayla paylaşır. Biruni başka hiçbir şey göndermez.",
+ "Move the phone in a figure of eight to calibrate the compass": "Pusulayı ayarlamak için telefonu sekiz çizer gibi hareket ettirin",
+ "Getting there": "Yol tarifi",
+ "Barcode or QR code": "Barkod veya QR kod",
+ "GPS averaging:": "GPS ortalaması:",
+ "This job has no location": "Bu işin konumu yok"
 }

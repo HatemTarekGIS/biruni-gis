@@ -726,6 +726,10 @@ class JobsDialog(QDialog):
             ])
             it.setData(0, Qt.ItemDataRole.UserRole, j["id"])
             it.setData(4, Qt.ItemDataRole.UserRole, pct)
+            loc = j.get("loc")
+            if not (isinstance(loc, (list, tuple)) and len(loc) == 2):
+                # the phone can give directions only to a job with a place
+                it.setToolTip(1, tr("This job has no location"))
             self.table.addTopLevelItem(it)
         for ujid in self.store.unknown_job_ids(self.records):
             merged = self.store.merged_state(ujid)

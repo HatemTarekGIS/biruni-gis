@@ -8963,5 +8963,16 @@
  "Type the code instead": "به‌جای آن کد را تایپ کنید",
  "Preparing the code reader…": "در حال آماده‌سازی کدخوان…",
  "The code reader could not be loaded - type the code.": "بارگذاری کدخوان ممکن نشد - کد را تایپ کنید.",
- "This code was already scanned in this job.": "این کد قبلاً در این کار اسکن شده است."
+ "This code was already scanned in this job.": "این کد قبلاً در این کار اسکن شده است.",
+ "Open in the maps app": "باز کردن در برنامهٔ نقشه",
+ "Guide me here": "مرا به اینجا راهنمایی کن",
+ "Stop guiding": "توقف راهنمایی",
+ "Target: {name}": "مقصد: {name}",
+ "You have arrived": "رسیدید",
+ "Opening a maps app shares the destination with that app. Biruni sends nothing else.": "باز کردن برنامهٔ نقشه، مقصد را با آن برنامه به اشتراک می‌گذارد. Biruni چیز دیگری نمی‌فرستد.",
+ "Move the phone in a figure of eight to calibrate the compass": "برای کالیبره کردن قطب‌نما، گوشی را به شکل عدد ۸ حرکت دهید",
+ "Getting there": "مسیریابی",
+ "Barcode or QR code": "بارکد یا کد QR",
+ "GPS averaging:": "میانگین‌گیری GPS:",
+ "This job has no location": "این کار مکانی ندارد"
 }

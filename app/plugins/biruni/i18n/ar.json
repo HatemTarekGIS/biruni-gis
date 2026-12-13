@@ -8963,5 +8963,16 @@
  "Type the code instead": "اكتب الرمز يدويًا",
  "Preparing the code reader…": "جارٍ تجهيز قارئ الرموز…",
  "The code reader could not be loaded - type the code.": "تعذّر تحميل قارئ الرموز - اكتب الرمز.",
- "This code was already scanned in this job.": "سبق مسح هذا الرمز في هذه المهمة."
+ "This code was already scanned in this job.": "سبق مسح هذا الرمز في هذه المهمة.",
+ "Open in the maps app": "افتح في تطبيق الخرائط",
+ "Guide me here": "أرشدني إلى هنا",
+ "Stop guiding": "أوقف الإرشاد",
+ "Target: {name}": "الهدف: {name}",
+ "You have arrived": "لقد وصلت",
+ "Opening a maps app shares the destination with that app. Biruni sends nothing else.": "فتح تطبيق الخرائط يشارك الوجهة مع ذلك التطبيق. لا يرسل بيروني أي شيء آخر.",
+ "Move the phone in a figure of eight to calibrate the compass": "حرِّك الهاتف على شكل الرقم 8 لمعايرة البوصلة",
+ "Getting there": "الاتجاهات",
+ "Barcode or QR code": "باركود أو رمز QR",
+ "GPS averaging:": "متوسط GPS:",
+ "This job has no location": "لا يوجد موقع لهذه المهمة"
 }

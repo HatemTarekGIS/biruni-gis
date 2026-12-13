@@ -14,7 +14,7 @@ from .server import MAX_FIELDS, clean_form
 def type_names():
     return (("text", tr("Text")), ("number", tr("Number")), ("integer", tr("Whole number")),
             ("choice", tr("One choice")), ("multi", tr("Several choices")), ("yesno", tr("Yes / No")),
-            ("date", tr("Date")))
+            ("date", tr("Date")), ("barcode", tr("Barcode or QR code")))
 
 
 def example_form():
