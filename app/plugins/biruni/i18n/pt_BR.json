@@ -8957,5 +8957,11 @@
  "Duration (s)": "Duração (s)",
  "Completed": "Concluído",
  "Averaged readings": "Leituras em média",
- "Averaging duration (s)": "Duração da média (s)"
+ "Averaging duration (s)": "Duração da média (s)",
+ "Scan code": "Escanear código",
+ "Point the camera at the barcode or QR code": "Aponte a câmera para o código de barras ou código QR",
+ "Type the code instead": "Digitar o código em vez disso",
+ "Preparing the code reader…": "Preparando o leitor de códigos…",
+ "The code reader could not be loaded - type the code.": "Não foi possível carregar o leitor de códigos - digite o código.",
+ "This code was already scanned in this job.": "Este código já foi escaneado neste trabalho."
 }

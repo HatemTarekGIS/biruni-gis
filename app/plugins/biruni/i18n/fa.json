@@ -8957,5 +8957,11 @@
  "Duration (s)": "مدت (ثانیه)",
  "Completed": "تکمیل‌شده",
  "Averaged readings": "قرائت‌های میانگین‌گیری‌شده",
- "Averaging duration (s)": "مدت میانگین‌گیری (ثانیه)"
+ "Averaging duration (s)": "مدت میانگین‌گیری (ثانیه)",
+ "Scan code": "اسکن کد",
+ "Point the camera at the barcode or QR code": "دوربین را به سمت بارکد یا کد QR بگیرید",
+ "Type the code instead": "به‌جای آن کد را تایپ کنید",
+ "Preparing the code reader…": "در حال آماده‌سازی کدخوان…",
+ "The code reader could not be loaded - type the code.": "بارگذاری کدخوان ممکن نشد - کد را تایپ کنید.",
+ "This code was already scanned in this job.": "این کد قبلاً در این کار اسکن شده است."
 }

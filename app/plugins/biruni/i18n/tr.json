@@ -8957,5 +8957,11 @@
  "Duration (s)": "Süre (sn)",
  "Completed": "Tamamlandı",
  "Averaged readings": "Ortalama okumalar",
- "Averaging duration (s)": "Ortalama süresi (sn)"
+ "Averaging duration (s)": "Ortalama süresi (sn)",
+ "Scan code": "Kodu tara",
+ "Point the camera at the barcode or QR code": "Kamerayı barkoda veya QR koda doğrultun",
+ "Type the code instead": "Bunun yerine kodu yazın",
+ "Preparing the code reader…": "Kod okuyucu hazırlanıyor…",
+ "The code reader could not be loaded - type the code.": "Kod okuyucu yüklenemedi - kodu yazın.",
+ "This code was already scanned in this job.": "Bu kod bu görevde zaten tarandı."
 }

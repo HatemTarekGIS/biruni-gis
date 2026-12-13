@@ -2007,6 +2007,15 @@ def all_phone_texts():
     return out
 
 
+def _scan_wasm_sha():
+    """sha256 of the vendored barcode reader wasm, baked into the page so it checks the bytes ('' if absent)."""
+    try:
+        from .bridge import scan_wasm_sha
+        return scan_wasm_sha()
+    except (OSError, ValueError):
+        return ""
+
+
 def render_page(texts, lang="en", kinds=(), form=(), pckey="", brand=None):
     """texts: {language: phone_texts(...)}; lang: the language the page opens in (the phone can switch)."""
     kinds = [k for k in (s.strip() for s in kinds) if k][:24]
@@ -2027,7 +2036,8 @@ def render_page(texts, lang="en", kinds=(), form=(), pckey="", brand=None):
             .replace("__TEXTS__", json.dumps(texts, ensure_ascii=False).replace("</", "<\\/"))
             .replace("__KINDS__", json.dumps(kinds, ensure_ascii=False).replace("</", "<\\/"))
             .replace("__FORM__", json.dumps(clean_form(list(form)), ensure_ascii=False).replace("</", "<\\/"))
-            .replace("__PCKEY__", pckey or "").replace("__BRAND__", baked)).encode("utf-8")
+            .replace("__PCKEY__", pckey or "").replace("__BRAND__", baked)
+            .replace("__SCAN_WASM_SHA__", _scan_wasm_sha())).encode("utf-8")
 
 
 _PAGE_TEMPLATE = r"""<!doctype html><html lang="__LANG__" dir="__DIR__"><head><meta charset="utf-8">
@@ -2323,6 +2333,7 @@ input.in:focus{border-color:var(--accent)}
  <button type="button" id="consNo"></button></div></div>
 <div class="toast" id="toast"></div><!--MODHTML-->
 <script>
+const SCAN_WASM_SHA='__SCAN_WASM_SHA__';
 let ALL=__TEXTS__,KINDS=__KINDS__,FORM=__FORM__,ROOM='',HASHL=null,GPSMODE=false,T={},LANG='en',PCKEY='__PCKEY__';const DEF='__DEFLANG__',BRAND64='__BRAND__',$=i=>document.getElementById(i);
 const NAMES={en:'English',ar:'العربية',es:'Español',pt_BR:'Português',fr:'Français',tr:'Türkçe',fa:'فارسی'};
 function pick(l){if(!l)return null;l=String(l).replace('-','_');if(ALL[l])return l;const b=l.split('_')[0].toLowerCase();

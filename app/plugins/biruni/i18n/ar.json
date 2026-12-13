@@ -8957,5 +8957,11 @@
  "Duration (s)": "المدة (ث)",
  "Completed": "مكتمل",
  "Averaged readings": "قراءات المتوسط",
- "Averaging duration (s)": "مدة حساب المتوسط (ث)"
+ "Averaging duration (s)": "مدة حساب المتوسط (ث)",
+ "Scan code": "امسح الرمز",
+ "Point the camera at the barcode or QR code": "وجِّه الكاميرا نحو الباركود أو رمز QR",
+ "Type the code instead": "اكتب الرمز يدويًا",
+ "Preparing the code reader…": "جارٍ تجهيز قارئ الرموز…",
+ "The code reader could not be loaded - type the code.": "تعذّر تحميل قارئ الرموز - اكتب الرمز.",
+ "This code was already scanned in this job.": "سبق مسح هذا الرمز في هذه المهمة."
 }

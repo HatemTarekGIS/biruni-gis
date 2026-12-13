@@ -123,6 +123,10 @@ Python libraries bundled in app\python
   hijridate 2.6.0 ........... MIT, Copyright (c) Mohammed Alshehri - Umm al-Qura
                               dates, 1343-1500 AH (https://github.com/dralshehri/hijridate)
   zxing-cpp 3.1.1 ............ Apache-2.0 (reading QR codes from the camera, light sync)
+                              The phone page reads barcodes with zxing-wasm 3.1.9 (MIT,
+                              Copyright (c) 2023 Ze-Zheng Wu), a WebAssembly build of
+                              zxing-cpp (Apache-2.0) - app/plugins/biruni/field_photos/
+                              vendor/zxing; see LICENSE-zxing-wasm.txt, LICENSE-zxing-cpp.txt
   onnxruntime 1.31.1 ........ MIT, Copyright (c) Microsoft Corporation
                               (runs the Smart Digitise model on the CPU)
 The licence texts are in each package's *.dist-info folder.

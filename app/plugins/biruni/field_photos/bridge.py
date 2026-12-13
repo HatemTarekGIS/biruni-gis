@@ -1064,6 +1064,86 @@ self.addEventListener('activate',e=>e.waitUntil(
 ));
 """
 
+# ---- barcode scanner worker (zxing-wasm reader glue + message loop) -----------------------------------------
+ZXING_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vendor", "zxing")
+SCAN_WASM_NAME = "zxing_reader.wasm"
+SCAN_GLUE_NAME = "zxing_reader.iife.js"
+SCAN_WORKER_JS = r"""/* Biruni GIS barcode worker loop (generated from vendored zxing-wasm glue). */
+(function(){
+'use strict';
+const FORMATS=['QRCode','DataMatrix','Code128','Code39','EAN13','EAN8','UPCA','UPCE','ITF'];
+const FMAP={qr_code:'QRCode',data_matrix:'DataMatrix',code_128:'Code128',code_39:'Code39',
+ ean_13:'EAN13',ean_8:'EAN8',upc_a:'UPCA',upc_e:'UPCE',itf:'ITF',
+ 'EAN-13':'EAN13','EAN-8':'EAN8','UPC-A':'UPCA','UPC-E':'UPCE'};
+let ready=null,busy=false;
+self.onmessage=async function(e){
+ const d=e&&e.data;
+ if(!d||typeof d!=='object')return;
+ if(d.wasm!==undefined){
+  if(ready)return;
+  if(!(d.wasm instanceof ArrayBuffer)&&!ArrayBuffer.isView(d.wasm))return;
+  const wasmBinary=ArrayBuffer.isView(d.wasm)
+   ?new Uint8Array(d.wasm.buffer,d.wasm.byteOffset,d.wasm.byteLength)
+   :d.wasm;
+  ready=ZXingWASM.prepareZXingModule({overrides:{wasmBinary},fireImmediately:true});
+  ready.catch(function(){});
+  return;
+ }
+ if(!d.image||!ready){self.postMessage({none:true});return}
+ if(busy){self.postMessage({none:true});return}
+ busy=true;
+ try{
+  await ready;
+  const fmts=Array.isArray(d.formats)&&d.formats.length
+   ?d.formats.map(function(f){return FMAP[f]||f})
+   :FORMATS;
+  const res=await ZXingWASM.readBarcodes(d.image,{formats:fmts,tryHarder:true,maxNumberOfSymbols:1});
+  if(res&&res.length&&res[0]&&res[0].isValid!==false&&typeof res[0].text==='string'&&res[0].text.length){
+   self.postMessage({text:res[0].text,format:res[0].format||''});
+  }else{
+   self.postMessage({none:true});
+  }
+ }catch(err){
+  self.postMessage({none:true});
+ }finally{
+  busy=false;
+ }
+};
+})();
+"""
+
+
+def scan_wasm_path():
+    return os.path.join(ZXING_DIR, SCAN_WASM_NAME)
+
+
+def scan_glue_path():
+    return os.path.join(ZXING_DIR, SCAN_GLUE_NAME)
+
+
+def scan_wasm_sha():
+    """SHA-256 hex digest of the vendored zxing_reader.wasm (verified against VERSION.json), or '' if absent."""
+    path = scan_wasm_path()
+    if not os.path.isfile(path):
+        return ""
+    with open(path, "rb") as f:
+        digest = hashlib.sha256(f.read()).hexdigest()
+    ver_path = os.path.join(ZXING_DIR, "VERSION.json")
+    if os.path.isfile(ver_path):
+        with open(ver_path, "r", encoding="utf-8") as vf:
+            meta = json.load(vf)
+        want = (meta.get("files") or {}).get(SCAN_WASM_NAME, {}).get("sha256")
+        if want and want != digest:
+            raise ValueError(f"{SCAN_WASM_NAME} sha256 mismatch: got {digest}, expected {want}")
+    return digest
+
+
+def scan_worker_js():
+    """Build scan.js from the unmodified vendored IIFE glue plus the worker message loop."""
+    with open(scan_glue_path(), "r", encoding="utf-8") as f:
+        glue = f.read()
+    return glue.replace("\r\n", "\n").rstrip("\n") + "\n" + SCAN_WORKER_JS
+
 
 def moved_page(target):
     """Tiny forwarding HTML page left at an old URL; preserves query and #fragment."""
@@ -1115,7 +1195,7 @@ def phone_page(all_texts):
     return (page.replace("__LANG__", "en").replace("__DEFLANG__", "").replace("__DIR__", "ltr")
             .replace("__TEXTS__", json.dumps(all_texts, ensure_ascii=False, sort_keys=True).replace("</", "<\\/"))
             .replace("__KINDS__", "[]").replace("__FORM__", "[]").replace("__PCKEY__", "")
-            .replace("__BRAND__", ""))
+            .replace("__BRAND__", "").replace("__SCAN_WASM_SHA__", scan_wasm_sha()))
 
 
 def _origin(url):

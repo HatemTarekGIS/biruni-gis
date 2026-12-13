@@ -260,8 +260,12 @@ check(
         "  Content-Security-Policy: frame-ancestors 'none'\n"
         "  X-Content-Type-Options: nosniff\n"
         "  Referrer-Policy: no-referrer\n"
+        "\n"
+        "/p/scan.js\n"
+        "  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'none'\n"
+        "  Content-Type: text/javascript\n"
     ),
-    "photos site _headers sets frame-ancestors 'none', nosniff, and no-referrer",
+    "photos site _headers sets frame-ancestors 'none', nosniff, no-referrer, and the barcode worker's own CSP",
 )
 check(
     read_text(os.path.join(HELPER_DIR, "_headers")) == (

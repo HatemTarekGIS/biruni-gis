@@ -62,6 +62,10 @@ PHOTOS_HEADERS = (
     "  Content-Security-Policy: frame-ancestors 'none'\n"
     "  X-Content-Type-Options: nosniff\n"
     "  Referrer-Policy: no-referrer\n"
+    "\n"
+    "/p/scan.js\n"
+    "  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'none'\n"
+    "  Content-Type: text/javascript\n"
 )
 MAIN_HEADERS = (
     "/*\n"
@@ -135,6 +139,8 @@ page = bridge.with_csp(page, connect=(_dp.API,), frames=(_dp.HELPER,))
 # ---- photos site (https://photos.biruni-gis.com/) ----------------------------------------------------------------
 _write(os.path.join(photos, "p", "index.html"), page)
 _write(os.path.join(photos, "p", "sw.js"), bridge.SW_JS)   # opens without internet
+_write(os.path.join(photos, "p", "scan.js"), bridge.scan_worker_js())
+_copy_icon(bridge.scan_wasm_path(), os.path.join(photos, "p", "zxing_reader.wasm"))
 _write(os.path.join(photos, "p", "manifest.webmanifest"), MANIFEST_JSON)
 _copy_icon(os.path.join(ROOT, "docs", "site", "assets", "logo.png"), os.path.join(photos, "p", "icon.png"))
 _copy_icon(
