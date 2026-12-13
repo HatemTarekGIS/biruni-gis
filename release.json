@@ -5,7 +5,7 @@
   "CNAME": "aea7a259185f7201e9cf40cf6219bc7014972a230c2bbf87c1fa30b151608b65",
   "_headers": "c7054e9038fe3a560fe7e43fe3822a466bdc35782030ef88291d3a5aa4b5ca57",
   "assets/countries.json": "488814b7e844d29ac7b149c7113affc173a513a7e9354f23bdfa3b707484b754",
-  "assets/downloads.js": "111e89ec04ccd35fad02196c589b32e1bff21dc9460db3b760be9e3744a0012a",
+  "assets/downloads.js": "ee1d868a0fe07cc242f395db6edda2ab09c33d866b5ddef900c0ab7e579462c5",
   "assets/logo.png": "68b27830ba203cd6c26f5ac42fb31e6f2d281e4ffaf3a605f606e98b8b0d0aa6",
   "assets/mapsheet-1600.webp": "9fc7ef226031c7273559840d025d59cd34bf9da795267af87fc8412c80e7ace7",
   "assets/mapsheet-800.webp": "232f197225205d6ab25b3a8a086828038d81ff65058e0c6f227a27b04c2361aa",
@@ -47,5 +47,5 @@
   "v/index.html": "01402f2d5602633693ce775c829950b3962d70b092cd5a9885bc51cdff6eaa81"
  },
  "format": "biruni-release",
- "version": "2026-12-13T15:32:19Z"
+ "version": "2026-12-13T15:33:38Z"
 }
