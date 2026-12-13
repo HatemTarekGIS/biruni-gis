@@ -197,7 +197,7 @@ const LAD=(()=>{
      const now=typeof NOW==='function'?NOW():Date.now(),loNow=this._items.length?this._items[0].q:lo,blNow=this._items.length||bl;
      const env={t:'lpos',v:1,d:DEVID,e:this.epoch,lo:loNow,bl:blNow,b:batch.map(x=>[x.q,x.p]),n:rid(),ts:now};
      if(typeof buildHs==='function'){try{const h=await buildHs();if(h)env.hs=h}catch(e){}}
-     const sealed=await seal(env,true);
+     const sealed=await seal(typeof lposInner==='function'?await lposInner(env):env,true);
      const name=pad(batch[0].q)+'-'+pad(batch[batch.length-1].q)+'-'+rid().slice(0,6)+'.bgp';
      driveSay('up');
      let j;
@@ -264,7 +264,7 @@ const LAD=(()=>{
     const live=CH.filter(c=>c.id!=='drive');
     const primary=this.primary(now),stalled=!!(primary&&this._waitSince&&(now-this._waitSince>=3000));
     let sealed=null;
-    const pack=async()=>{if(!sealed)sealed=await seal(env,true);return sealed};
+    const pack=async()=>{if(!sealed)sealed=await seal(typeof lposInner==='function'?await lposInner(env):env,true);return sealed};
     if(!primary||stalled){
      const targets=live.filter(c=>c.ready()&&now>=c.until);
      if(targets.length){

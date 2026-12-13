@@ -59,6 +59,9 @@ class Ladder:
         self._newest_t = {}
         self.last_info = None
         self.mirror_check = None
+        # lpos v2: the positions inside are sealed for the office computer(s) (handover.HandoverKey.open), so a
+        # teammate holding the team link cannot read them; None: v2 envelopes are not opened here
+        self.inner_open = None
 
     def open(self, s):
         """Decrypt and optionally inflate a sealed bridge message; None on any failure."""
@@ -114,6 +117,8 @@ class Ladder:
     def take(self, s, via, clean, resolve, mirror_ok=None):
         """Process a sealed `lpos` envelope; returns (accepted_positions, ack_sealed_or_None)."""
         env = self.open(s)
+        if isinstance(env, dict) and env.get("t") == "lpos" and env.get("v") == 2:
+            env = self._inner(env)   # None (no ack) when this computer's key cannot open it: kept on the phone
         max_batch = 300 if via == "drive" else 60
         now_ms = int(time.time() * 1000)
         if not self._valid_env(env, max_batch, now_ms=now_ms):
@@ -179,7 +184,7 @@ class Ladder:
                 if pt > 0 and newest is not None and pt < newest:
                     res["late"] = True
             upto = st["upto"]
-            info = {"d": d, "backlog": bl, "dups": dups}
+            info = {"d": d, "backlog": bl, "dups": dups, "sealed": bool(env.get("sealed"))}
             raw_hs = env.get("hs")
             if isinstance(raw_hs, dict):
                 from .server import clean_hs
@@ -205,6 +210,26 @@ class Ladder:
             "ip": ip, "is": is_sig, "is2": is2_sig,
         }
         return accepted, self.seal(ack)
+
+    def _inner(self, env):
+        """A v2 envelope with its sealed part opened: the outer routing fields (d, e, lo, bl, ts, n) are kept,
+        the batch and status come only from the sealed part; None when it cannot be opened."""
+        x = env.get("x")
+        if not callable(self.inner_open) or not isinstance(x, str) or not B64U_RE.match(x) or len(x) > 2 * MAX_INFLATE:
+            return None
+        try:
+            meta, _payload = self.inner_open(unb64u(x))
+        except Exception:  # noqa: BLE001 - sealed for another computer, damaged, or not a sealed item
+            return None
+        if not isinstance(meta, dict) or not isinstance(meta.get("b"), list):
+            return None
+        out = {k: v for k, v in env.items() if k not in ("x", "b", "hs")}
+        out["v"] = 1
+        out["b"] = meta["b"]
+        if isinstance(meta.get("hs"), dict):
+            out["hs"] = meta["hs"]
+        out["sealed"] = True
+        return out
 
     @staticmethod
     def _shape_ok(env, max_batch=60):

@@ -1257,7 +1257,7 @@ class PhotoServer:
                         server.events.put(("phone", agent))
                     self._send(200, server.page, "text/html; charset=utf-8")
                 elif route == "ping":
-                    self._send(200, json.dumps({"ok": True, "nl": 1, "hs": 1, "now": int(time.time() * 1000),
+                    self._send(200, json.dumps({"ok": True, "nl": 1, "hs": 1, "pe": 1, "now": int(time.time() * 1000),
                                                 "eod": server.eod_hour}).encode("utf-8"))
                 elif route == "manifest.webmanifest":
                     name = (server.brand_doc.get("n") if isinstance(server.brand_doc, dict) else "") or "Biruni GIS"
@@ -1571,6 +1571,7 @@ class PhotoServer:
         from .ladder import Ladder
 
         self.ladder = Ladder(key)
+        self.ladder.inner_open = self.handover.open   # lpos v2: positions sealed for this computer
         self._rl_key = key
         self.refresh_recipients()
         self.refresh_policy()
@@ -2395,6 +2396,8 @@ async function probeSkew(){try{const r=await fetch('sw.js',{method:'HEAD',cache:
 /*BOOT*/
 let NL=kept('biruni-nl-'+ROOM)==='1',HS_CAP=kept('biruni-hs-'+ROOM)==='1',EOD_HOUR=parseInt(kept('biruni-eod-'+ROOM)||'18',10);if(!(EOD_HOUR>=0&&EOD_HOUR<=23))EOD_HOUR=18;
 function setNl(on){if(on){NL=true;keep('biruni-nl-'+ROOM,'1')}}
+let PE_CAP=kept('biruni-pe-'+ROOM)==='1';
+function setPeCap(on){if(on){PE_CAP=true;keep('biruni-pe-'+ROOM,'1')}}   /* sticky: never back to v1 for this link */
 function setHsCap(on){if(on){const was=HS_CAP;HS_CAP=true;keep('biruni-hs-'+ROOM,'1');if(!was&&typeof reportHs==='function')setTimeout(reportHs,200)}}
 function setEodHour(h){if(typeof h==='number'&&h>=0&&h<=23){EOD_HOUR=Math.trunc(h);keep('biruni-eod-'+ROOM,String(EOD_HOUR))}}
 const _HP=new URLSearchParams(typeof location!=='undefined'?location.hash.slice(1):'');
@@ -2758,7 +2761,7 @@ async function sendItem(it){const m=Object.assign({},it.meta);
  if(r.status!==200&&j&&j.reason)return {status:r.status,reason:j.reason};
  return r.status}
 async function alive(){try{const r=await fetch('ping',{cache:'no-store',signal:within(15000)});if(!r.ok)return false;
- try{const j=await r.json();if(j&&j.nl===1)setNl(true);if(j&&j.hs===1)setHsCap(true);if(j&&typeof j.now==='number')noteTime(j.now);
+ try{const j=await r.json();if(j&&j.nl===1)setNl(true);if(j&&j.hs===1)setHsCap(true);if(j&&j.pe===1)setPeCap(true);if(j&&typeof j.now==='number')noteTime(j.now);
   if(j&&typeof j.eod==='number')setEodHour(j.eod)}catch(e){}
  return true}catch(e){return false}}
 async function sendHs(h){if(!h)return;try{await fetch('hs',{method:'POST',body:JSON.stringify(h),
@@ -3000,6 +3003,13 @@ async function sealFor2(pubs,bytes,fx){
   parts.push(await kid8(p),new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv:new Uint8Array(12)},kek,ck)))}
  const head=hcat(...parts),k=await crypto.subtle.importKey('raw',ck,'AES-GCM',false,['encrypt']);
  return hcat(head,iv,new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv:iv,additionalData:head},k,bytes)))}
+/* lpos v2: the positions and status inside a ladder envelope are sealed for the office computer(s) only, like photos;
+   the outer envelope (team key) keeps routing, order and acks. Only once the computer said it opens them (pe:1). */
+async function lposInner(env){if(!PE_CAP||!PCKEY||!env||!Array.isArray(env.b))return env;
+ const m=new TextEncoder().encode(JSON.stringify(env.hs?{b:env.b,hs:env.hs}:{b:env.b})),n=new Uint8Array(4);
+ new DataView(n.buffer).setUint32(0,m.length);const ps=rlFor('pos');
+ const x=ps?await sealFor2(ps,hcat(n,m)):await sealFor(PCKEY,hcat(n,m));
+ const o=Object.assign({},env,{v:2,x:H64.enc(x)});delete o.b;delete o.hs;return o}
 async function sealItem(it){if(it.meta&&it.meta.sealed)return it.blob;   /* already sealed for the PC: kept as it is */
  const m=new TextEncoder().encode(JSON.stringify(it.meta)),img=new Uint8Array(await it.blob.arrayBuffer()),n=new Uint8Array(4);
  new DataView(n.buffer).setUint32(0,m.length);const ps=rlFor(it.cap?'state':'photo');

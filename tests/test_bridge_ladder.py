@@ -81,6 +81,18 @@ srv = PhotoServer(os.path.join(work, "photos"), os.path.join(work, "cert"), text
                   "en", (), SRV_PORT, ["127.0.0.1"], bind="127.0.0.1")
 key = bridge.new_key()
 srv.set_ladder(key)
+_seen_sealed = []
+_orig_take = srv.ladder.take
+
+
+def _spy_take(*a, **k):
+    r = _orig_take(*a, **k)
+    if srv.ladder.last_info is not None:
+        _seen_sealed.append(srv.ladder.last_info.get("sealed"))
+    return r
+
+
+srv.ladder.take = _spy_take
 host = bridge.BridgeHost(srv.url("127.0.0.1") + "bridge#" + bridge.host_frag(key))
 evs = []
 
@@ -247,6 +259,8 @@ csp_page2 = bridge.with_csp(bridge.phone_page(texts))
 conn_src2 = csp_page2.split("connect-src", 1)[1].split(";", 1)[0]
 check(f"ws://127.0.0.1:{own_srv.port}" in conn_src2,
       f"CSP connect-src includes own relay origin ({conn_src2})")
+
+check(_seen_sealed and all(_seen_sealed), f"every position envelope from the phone was sealed for this computer (lpos v2): {_seen_sealed[:8]}")
 
 srv2 = PhotoServer(os.path.join(work, "photos2"), os.path.join(work, "cert"), texts,
                    "en", (), SRV_PORT2, ["127.0.0.1"], bind="127.0.0.1")
