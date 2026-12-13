@@ -236,6 +236,7 @@ def site_policies():
         # the home page: the visitors map (assets/visitors-map.js and .css, same origin) reads /api/visitors.json
         "index.html": dict(site_docs, script=("'self'",), style=("'self'",), connect=("'self'",)),
         "privacy.html": dict(site_docs),
+        "thanks.html": dict(site_docs),
         # the statistics page reads /api/*.json and, for context, the download counts of the releases from GitHub
         "stats/index.html": dict(site_docs, connect=("'self'", "https://api.github.com")),
         "404.html": {},
