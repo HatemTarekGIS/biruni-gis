@@ -94,11 +94,11 @@ class TrackingDialog(QDialog):
         for d_idx, day_name in enumerate(DAY_NAMES):
             chk = QCheckBox(tr(day_name))
             t_from = QTimeEdit(QTime(8, 0))
+            t_from.setLayoutDirection(Qt.LayoutDirection.LeftToRight)  # before the format: Qt reverses sections if RTL
             t_from.setDisplayFormat("HH:mm")
-            t_from.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
             t_to = QTimeEdit(QTime(17, 0))
+            t_to.setLayoutDirection(Qt.LayoutDirection.LeftToRight)  # before the format: Qt reverses sections if RTL
             t_to.setDisplayFormat("HH:mm")
-            t_to.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
             self.hours_grid.addWidget(chk, d_idx, 0)
             self.hours_grid.addWidget(QLabel(tr("From")), d_idx, 1)
             self.hours_grid.addWidget(t_from, d_idx, 2)

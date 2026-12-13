@@ -130,6 +130,9 @@ def test_work_hours_are_ltr():
               and end.layoutDirection() == Qt.LayoutDirection.LeftToRight
               for _day, _check, start, end in dlg.day_rows),
           "work-hours time editors stay LTR in RTL interfaces")
+    check(all(start.lineEdit().text() == "08:00" and end.lineEdit().text() == "17:00"
+              for _day, _check, start, end in dlg.day_rows),
+          "work-hours times read 08:00 / 17:00, not 00:08 / 00:17")
 
 
 # ---- test_job_create_freezes_schema ---------------------------------------------------------------------

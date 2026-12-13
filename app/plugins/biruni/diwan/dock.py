@@ -81,6 +81,7 @@ class DiwanDock(QDockWidget):
         row = QHBoxLayout()
         self.when = QDateTimeEdit(QDateTime.currentDateTime())
         self.when.setCalendarPopup(True)
+        self.when.setLayoutDirection(Qt.LayoutDirection.LeftToRight)  # before the format: Qt reverses sections if RTL
         self.when.setDisplayFormat("yyyy-MM-dd HH:mm")
         row.addWidget(self.when, 1)
         past = QPushButton(tr("Show"))
