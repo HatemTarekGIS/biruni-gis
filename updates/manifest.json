@@ -905,8 +905,8 @@
 15702
 ],
 "field_photos/bridge.py": [
-"ef14216fb3ab6f840f9cd1557962ee008659bac3ec6b57a295d9bf6e714ff25c",
-82957
+"3fb0451dd9d96081e1a2ef1fcc1ca6b1d8c49b95db02f7e3f8c3f7a8c4e11dbf",
+83068
 ],
 "field_photos/bridge_host.py": [
 "1ba5253cf2f56de0bbcfbe6383c80a420922153a1f95b84d44bc1c4755515757",
@@ -953,8 +953,12 @@
 24403
 ],
 "field_photos/drive_page.py": [
-"d0066a864c149c2567dca8875ce7baad404e23deee9610ed00b31caf978e373b",
-34766
+"eb0fceb5f254740ea4da333a366bc9a91f708c82470e8f719ae0465fa5a25c53",
+39126
+],
+"field_photos/drive_return.py": [
+"a14ba7e360ac7117e8a4bf7adead115e5522dce9471cea4a5f9b1d2ac4cfae5e",
+5684
 ],
 "field_photos/emergency.py": [
 "d8c46ef06f40f022ea38e0f0af34786cda432ff283e7a4dd8f1e2899cc42d6e6",
@@ -1025,8 +1029,8 @@
 19804
 ],
 "field_photos/page_shift.py": [
-"a5e876639892a762b5beb76a2fc4916df7707a026a8d0299e2ee5f2376a13b98",
-19275
+"9cc1afb4189d2dfd89a6d35ec69f96763fdca72fb232b8c91718322284afc911",
+19384
 ],
 "field_photos/phone_preview.py": [
 "bda7adc37ded2ca49b632a9bb8cefc1f2ebbc9d3fcd8ed64a7dad87c4b5030a1",
@@ -1057,8 +1061,8 @@
 4203
 ],
 "field_photos/server.py": [
-"a6c873103dfd781a2a26fd6d6b5849ee05f53cea647685720c364b07a373c3f6",
-232064
+"b30abca6728a7dd203aeccb4028a21eff109c1be13a04806829862b514654e53",
+232348
 ],
 "field_photos/shift_layer.py": [
 "0fa76fd37c39e0c10ae22144f35beeaee41801c2f724c6eddb2e0c5dd27f06dc",
@@ -1309,32 +1313,32 @@
 7710
 ],
 "i18n/ar.json": [
-"055e055c5894f6a482ddaa72d03d374d9cd57bd1e384ec6353303672d14ba924",
-1030466
+"b2a87937f150ba1cc51f6380b13322439cba5d356caf3eefb3dcc97c551248c4",
+1030909
 ],
 "i18n/es.json": [
-"1d4591c30a65ea18b571d5e053f8d5c26bf96210f0b4741f44189771846193b2",
-886629
+"73f89d4a9966a301d681e13e1aa539656a945a074995ce3de09b6b3227ef80a3",
+887057
 ],
 "i18n/fa.json": [
-"5f1bd29d00f5c4fed1c6e5cb068fb51c6249865cd8bfead46bf76591e43b2a4c",
-1084449
+"35c973fcb3220f705aecea13b5e322e6030f236f8ef1b2ab09f8dfa50b72fe44",
+1084943
 ],
 "i18n/fr.json": [
-"614364df34ef2e33e3c54ff8d154a7960dd5e5b0bc4f890caf05e67b60fcf085",
-914003
+"ab03b337e8d8f5fc605d9e9884e519d3abad7d93f244646960b4209ac2dcbb97",
+914431
 ],
 "i18n/pt_BR.json": [
-"058f1f9bdc80b4d452fa19d38ccc201e6e6dedd0eb7ec2e625252962bf70219f",
-881250
+"3c8d663a9bbe03418c34b991cb4b830dfcef9b05faf2053242937b0f24b5eb23",
+881663
 ],
 "i18n/synonyms/ar.json": [
 "5ba9a81ee4d0654c36ab3511b4d4c6906382837a45b9c546aaae3ca4819a3ae0",
 89553
 ],
 "i18n/tr.json": [
-"36c357cf5d55b772897ace9d6a8a9aef0955cca6d954feffa9aeb7e168f966bf",
-873854
+"d0dcacd1066408c988a75c09f6f214db90f4a578133e6f77d50ed80a400611d6",
+874282
 ],
 "icons.py": [
 "be7be684527ece7141202e166a8cee25ddf2e9a27a49868a9495bbde4d09c779",
@@ -1733,8 +1737,8 @@
 1481
 ],
 "plugin.py": [
-"35e36a1bfc742692e8bff6aeab8a3fe690632f41ab6c7bcf1c819627debd9ff4",
-46573
+"253d5efac0a377347b2f2c4ef3b904d7f7be21faae6b9a63bb7fbdea16161fad",
+46807
 ],
 "portal/SPEC.md": [
 "1480573e87da1c36fa812128475bee90eca964b12ab81de059ea011d5a1ff450",
@@ -4029,8 +4033,8 @@
 8764
 ],
 "secure/csp.py": [
-"8924e737eee129bc9b80352cc6e12c2969891dd4ba7abbcc14a881b3ba962905",
-11055
+"03f9a274d8bd2b85bd22000a8f1f8a0cb520f5e28f6a900c41318eb7de066939",
+11089
 ],
 "secure/dialogs.py": [
 "e210aecd7afc3e39915c4bc6640cdde77aa789d340d2655b8f5e4386fc4ad449",
@@ -4285,8 +4289,8 @@
 7154
 ],
 "support.py": [
-"53f4d705af0904df3749713f70f8c627f8a0f040f8684103b3907d20a11fa457",
-18836
+"a25b2524f904efbb5f9714e413e437b6e2f420d2a7d5486c5f63a921d48a0bc0",
+20052
 ],
 "survey/__init__.py": [
 "81bf26f5fdd602809308339aa39fc0b112b00d17507aea15b4464633432dfe35",
@@ -4609,7 +4613,7 @@
 724
 ],
 "version.py": [
-"fafeb80eab2b4fc7b133a8c6f9cca29347409219ac40fd6c7eebea5c7c99e202",
+"37d9ff3c2d0cdda3f3dff1433504ad8557cac1804d314da94623096cce075be4",
 799
 ],
 "watermark/__init__.py": [
@@ -4639,9 +4643,9 @@
 },
 "format": "biruni-update",
 "notes": {
-"ar": "لوحة الصور الميدانية أصبحت أوضح: شريط علوي ثابت فيه زر البدء والحالة، وأربعة تبويبات (الصور، الفريق، الإعداد، الأمان) لكل منها شريط تمرير فلا يُضغط أي صف. أزرار العضو الميداني تظهر عند اختياره، ويبقى اختياره عند تحديث القائمة.",
-"en": "The Field photos panel is clearer: a fixed top bar with Start and the status, and four scrolling tabs (Photos, Team, Setup, Safety), so no row is squeezed. Field member actions appear when a member is selected, and the selection survives list refreshes."
+"ar": "إصلاح: التحديث كان يعود بعد كل تشغيل لأن البرنامج يلغيه أثناء الإغلاق. وزر «أعد التشغيل الآن» لم يعد يُغلق البرنامج فجأة.",
+"en": "Fix: an update came back at every start because closing Biruni undid it. \"Restart now\" no longer crashes."
 },
-"published": "2026-12-13T22:08:39+00:00",
-"version": "0.3.3"
+"published": "2026-12-13T23:06:22+00:00",
+"version": "0.3.4"
 }
