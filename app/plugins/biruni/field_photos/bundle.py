@@ -11,7 +11,8 @@ Rules:
     It must NEVER hold surveyor names, coordinates, notes, timestamps or any unencrypted metadata.
   - Each chunk created by `pack()` is at most `max_chunk_bytes` (default 200 MB).
   - `parse()` and `import_bundle()` refuse truncated files, trailing garbage, non-strict index keys,
-    size mismatches, SHA-256 mismatches, or tampered sealed blobs.
+    size mismatches, or SHA-256 mismatches atomically. Items whose sealed envelope cannot be opened
+    with this office's keys are refused individually so the rest of a mixed bundle still imports.
   - Importing feeds `PhotoStore.save(..., ssha=sha)`, deduplicated by `id`, and records each imported item
     in the P1 `CopyLedger` like any received item.
 """
@@ -167,18 +168,22 @@ def parse(data):
 def import_bundle(source, store, handover):
     """Verify and import a `.bfx` bundle (bytes or file path) into `store` using `handover`.
 
-    All items in the bundle are parsed and verified (index + SHA-256 + sealed envelope opening)
-    before any item is written to `store`, so a truncated or tampered bundle is refused atomically.
+    The outer bundle structure and all SHA-256 hashes are verified atomically first. Individual items
+    that cannot be unsealed with this office's keys are refused while the remaining items are imported.
 
-    Returns `{"total": int, "imported": int, "skipped": int, "refused": [(id, reason)], "records": [rec]}`.
+    Returns `{"total": int, "imported": int, "skipped": int, "unseal_failed": int, "refused": [(id, reason)], "records": [rec]}`.
     """
     _idx, parsed = parse(source)
     opened = []
+    refused = []
+    unseal_failed = 0
     for entry, sealed_blob in parsed:
         try:
             meta, payload = handover.open(sealed_blob)
         except ValueError as e:
-            raise BfxError(f"cannot unseal item {entry['id']}: {e}") from e
+            unseal_failed += 1
+            refused.append((entry["id"], str(e)))
+            continue
         if not isinstance(meta, dict) or str(meta.get("id") or "") != entry["id"]:
             raise BfxError("sealed item id does not match bundle index")
         clean_m = dict(meta)
@@ -187,7 +192,6 @@ def import_bundle(source, store, handover):
 
     imported = 0
     skipped = 0
-    refused = []
     records = []
     state_ids = store.jobs.state_ids() | set(getattr(store, "consents", ()))
     for entry, meta, payload in opened:
@@ -224,9 +228,10 @@ def import_bundle(source, store, handover):
             else:
                 skipped += 1
     return {
-        "total": len(opened),
+        "total": len(parsed),
         "imported": imported,
         "skipped": skipped,
+        "unseal_failed": unseal_failed,
         "refused": refused,
         "records": records,
     }

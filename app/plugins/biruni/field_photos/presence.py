@@ -12,6 +12,13 @@ import time
 FILE = "team_seen.json"
 SAVE_INTERVAL = 30.0
 MODES = ("", "off", "photo", "1", "5", "15", "live")
+HS_INT_KEYS = ("mem", "bd", "orph", "ct", "rv", "ex")
+
+
+def _clean_nonneg_int(v):
+    if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0:
+        return int(v)
+    return None
 
 
 def _clean_row(r):
@@ -41,7 +48,7 @@ def _clean_row(r):
     tm = str(r.get("tm") or "")
     if tm not in MODES:
         tm = ""
-    return {
+    row = {
         "dev": str(r["dev"])[:64],
         "name": str(r.get("name") or "")[:40],
         "heard": heard,
@@ -55,6 +62,9 @@ def _clean_row(r):
         "lp": lp,
         "cs": cs,
     }
+    for k in HS_INT_KEYS:
+        row[k] = _clean_nonneg_int(r.get(k))
+    return row
 
 
 class Presence:
@@ -103,6 +113,12 @@ class Presence:
                 "old": None,
                 "lp": None,
                 "cs": None,
+                "mem": None,
+                "bd": None,
+                "orph": None,
+                "ct": None,
+                "rv": None,
+                "ex": None,
             }
             self._rows[dev] = row
         return row
@@ -171,6 +187,9 @@ class Presence:
             if "cs" in hs:
                 cs = hs.get("cs")
                 row["cs"] = max(0, int(cs)) if isinstance(cs, (int, float)) and not isinstance(cs, bool) else None
+            for k in HS_INT_KEYS:
+                if k in hs:
+                    row[k] = _clean_nonneg_int(hs.get(k))
             self._dirty = True
             self._maybe_save(now_s)
             return dict(row)

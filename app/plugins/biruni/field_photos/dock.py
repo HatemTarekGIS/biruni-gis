@@ -17,9 +17,9 @@ from qgis.core import (Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCo
 from qgis.PyQt.QtCore import QMetaType, Qt, QTimer, QUrl
 from qgis.PyQt.QtGui import QColor, QDesktopServices, QPixmap
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDockWidget,
-                                 QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
-                                 QMenu, QMessageBox, QPushButton, QSpinBox, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
-                                 QWidget)
+                                 QFileDialog, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
+                                 QListWidget, QMenu, QMessageBox, QPushButton, QSpinBox, QTreeWidget, QTreeWidgetItem,
+                                 QVBoxLayout, QWidget)
 
 from ..i18n import is_rtl, lang, tr
 from .server import read_surveyor_keys
@@ -43,7 +43,8 @@ FIELDS = (("photo_id", QMetaType.Type.QString), ("photo", QMetaType.Type.QString
           ("avg_n", QMetaType.Type.Int), ("avg_sd_m", QMetaType.Type.Double),
           ("level_id", QMetaType.Type.Int), ("unit_id", QMetaType.Type.QString),
           ("surveyor", QMetaType.Type.QString), ("device_id", QMetaType.Type.QString),
-          ("job_id", QMetaType.Type.QString), ("job_item", QMetaType.Type.QString))
+          ("job_id", QMetaType.Type.QString), ("job_item", QMetaType.Type.QString),
+          ("avg_best_m", QMetaType.Type.Double), ("avg_dur_s", QMetaType.Type.Double))
 ROOM_URL = "https://photos.biruni-gis.com/r/"
 TEAM_LAYER = "field_team_track"
 TEAM_FIELDS = (("device", QMetaType.Type.QString), ("name", QMetaType.Type.QString),
@@ -210,6 +211,8 @@ def add_records(lyr, records):
         d_idx = lyr.fields().indexOf("device_id")
         j_idx = lyr.fields().indexOf("job_id")
         ji_idx = lyr.fields().indexOf("job_item")
+        ab_idx = lyr.fields().indexOf("avg_best_m")
+        ad_idx = lyr.fields().indexOf("avg_dur_s")
         updates = {}
         for r in records:
             surveyor = r.get("surveyor") or r.get("by") or tr("Unknown")
@@ -217,6 +220,8 @@ def add_records(lyr, records):
             cap = r.get("cap") if isinstance(r.get("cap"), dict) else None
             job_id = (cap.get("j") or None) if cap else None
             job_item = (cap.get("k") or None) if cap else None
+            avg_best = r.get("avg_best")
+            avg_dur = r.get("avg_dur")
             if r["id"] in have:
                 old_f = existing.get(r["id"])
                 if old_f is not None:
@@ -231,6 +236,10 @@ def add_records(lyr, records):
                         chg[j_idx] = job_id
                     if ji_idx >= 0 and job_item and old_f["job_item"] != job_item:
                         chg[ji_idx] = job_item
+                    if ab_idx >= 0 and avg_best is not None and old_f["avg_best_m"] != avg_best:
+                        chg[ab_idx] = avg_best
+                    if ad_idx >= 0 and avg_dur is not None and old_f["avg_dur_s"] != avg_dur:
+                        chg[ad_idx] = avg_dur
                     if chg:
                         updates[old_f.id()] = chg
                 continue
@@ -244,7 +253,8 @@ def add_records(lyr, records):
                                 ("avg_n", r.get("avg_n")), ("avg_sd_m", r.get("avg_sd")),
                                 ("level_id", r.get("level")), ("unit_id", r.get("unit") or None),
                                 ("surveyor", surveyor), ("device_id", dev_id),
-                                ("job_id", job_id), ("job_item", job_item)):
+                                ("job_id", job_id), ("job_item", job_item),
+                                ("avg_best_m", avg_best), ("avg_dur_s", avg_dur)):
                 if f.fields().indexOf(name) >= 0:
                     f[name] = value
             for name, value in (r.get("fields") or {}).items():
@@ -1065,6 +1075,27 @@ class FieldPhotosDock(QDockWidget):
         erow.addWidget(self.eod_spin)
         erow.addStretch(1)
         cv.addLayout(erow)
+        popt = QGroupBox(tr("Phone options"))
+        pv = QVBoxLayout(popt)
+        pv.setContentsMargins(8, 6, 8, 6)
+        pv.setSpacing(4)
+        prow = QHBoxLayout()
+        prow.addWidget(QLabel(tr("GPS averaging for free photos:")))
+        self.gps_avg_box = QComboBox()
+        for key, text in (("off", tr("Off")), ("opt", tr("Optional")),
+                          ("auto", tr("Automatic")), ("req", tr("Required"))):
+            self.gps_avg_box.addItem(text, key)
+        init_avg = str(s.value(KEY + "gps-avg", "opt") or "opt")
+        avg_idx = self.gps_avg_box.findData(init_avg)
+        self.gps_avg_box.setCurrentIndex(avg_idx if avg_idx >= 0 else self.gps_avg_box.findData("opt"))
+        self.gps_avg_box.currentIndexChanged.connect(self._on_phone_options_changed)
+        prow.addWidget(self.gps_avg_box, 1)
+        pv.addLayout(prow)
+        self.nav_maps_box = QCheckBox(tr("Allow opening an external maps app for directions"))
+        self.nav_maps_box.setChecked(s.value(KEY + "nav-maps", True, type=bool))
+        self.nav_maps_box.toggled.connect(self._on_phone_options_changed)
+        pv.addWidget(self.nav_maps_box)
+        cv.addWidget(popt)
         # no-loss P3: the keys that keep the field work openable if this computer is lost
         cv.addWidget(QLabel(tr("Keys and recipients")))
         kr1 = QHBoxLayout()
@@ -1383,6 +1414,26 @@ class FieldPhotosDock(QDockWidget):
         if self.server is not None:
             self.server.eod_hour = h
 
+    def phone_options(self):
+        avg = self.gps_avg_box.currentData()
+        if avg not in ("off", "opt", "auto", "req"):
+            avg = "opt"
+        return {
+            "gps": {"avg": avg, "n": 10, "t": 20},
+            "nav": bool(self.nav_maps_box.isChecked()),
+        }
+
+    def _publish_options(self):
+        if self.server is not None:
+            self.server.set_options(self.phone_options())
+
+    def _on_phone_options_changed(self, *_a):
+        opts = self.phone_options()
+        s = QgsSettings()
+        s.setValue(KEY + "gps-avg", opts["gps"]["avg"])
+        s.setValue(KEY + "nav-maps", opts["nav"])
+        self._publish_options()
+
     def _pick_folder(self):
         d = QFileDialog.getExistingDirectory(self, tr("Folder for the field photos"), self._folder())
         if d:
@@ -1464,7 +1515,7 @@ class FieldPhotosDock(QDockWidget):
             self._active_folder(), self.form(), mirror_folder=self._mirror_folder()
         )
         hk = self.server.handover if self.server is not None else HandoverKey(self._cert_folder())
-        total = imported = skipped = 0
+        total = imported = skipped = unseal_failed = 0
         refused = []
         new_records = []
         for p in paths or ():
@@ -1472,6 +1523,7 @@ class FieldPhotosDock(QDockWidget):
             total += res["total"]
             imported += res["imported"]
             skipped += res["skipped"]
+            unseal_failed += int(res.get("unseal_failed") or 0)
             refused.extend(res["refused"])
             new_records.extend(res["records"])
         if new_records:
@@ -1483,6 +1535,7 @@ class FieldPhotosDock(QDockWidget):
             "total": total,
             "imported": imported,
             "skipped": skipped,
+            "unseal_failed": unseal_failed,
             "refused": refused,
             "records": new_records,
         }
@@ -1501,11 +1554,15 @@ class FieldPhotosDock(QDockWidget):
         except (bundle.BfxError, OSError, ValueError) as e:
             QMessageBox.warning(self, tr("Import bundle…"), tr("The bundle could not be imported: {e}").format(e=e))
             return
-        self.state.setText(
-            tr("Imported {n} items from bundle ({s} already present).").format(
-                n=res["imported"], s=res["skipped"]
-            )
+        msg = tr("Imported {n} items from bundle ({s} already present).").format(
+            n=res["imported"], s=res["skipped"]
         )
+        unseal_n = int(res.get("unseal_failed") or 0)
+        if unseal_n > 0:
+            note = tr("{n} items could not be opened with this office's keys").format(n=unseal_n)
+            msg = f"{msg} {note}"
+            QMessageBox.warning(self, tr("Import bundle…"), msg)
+        self.state.setText(msg)
 
     def _refresh_jobs_views(self):
         from qgis.PyQt import sip
@@ -1631,6 +1688,7 @@ class FieldPhotosDock(QDockWidget):
                                       mirror_folder=self._mirror_folder(), eod_hour=self.eod_hour())
             self.server.drive_clean = self.drive_clean()
             self._publish_capture()
+            self._publish_options()
         except OSError as e:
             self.state.setText(tr("Port {p} is busy ({e}).").format(p=PHOTO_PORT, e=e))
             return

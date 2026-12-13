@@ -289,7 +289,7 @@ FIELD_TYPES = ("text", "number", "integer", "choice", "multi", "yesno", "date", 
 MAX_FIELDS, MAX_CHOICES = 30, 50
 # columns the photos layer has already (dock.FIELDS) - a question never takes one of these names
 RESERVED = {"fid", "geom", "geometry", "photo_id", "photo", "taken", "kind", "note", "accuracy_m", "altitude",
-            "compass", "heading", "fix_age_s", "device", "avg_n", "avg_sd_m", "level_id", "unit_id",
+            "compass", "heading", "fix_age_s", "device", "avg_n", "avg_sd_m", "avg_best_m", "avg_dur_s", "level_id", "unit_id",
             "surveyor", "device_id", "job_id", "job_item"}
 NAME_RE = re.compile(r"^[^\W\d]\w{0,29}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")

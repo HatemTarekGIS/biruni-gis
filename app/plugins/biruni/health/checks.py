@@ -418,6 +418,12 @@ def _check_surveyors(ctx):
         cid = f"surveyor:{dev}"
         q = r.get("q")
         old_ms = r.get("old")
+        mem = r.get("mem")
+        bd = r.get("bd")
+        orph = r.get("orph")
+        ex = r.get("ex")
+        has_safe_hs = any(r.get(k) is not None for k in ("mem", "bd", "orph", "ct", "rv", "ex"))
+        age_days = ((now_ms - float(old_ms)) / (DAY_S * 1000.0)) if (old_ms and old_ms > 0) else 0.0
         if q is None and old_ms is None:
             out.append({
                 "id": cid,
@@ -427,53 +433,95 @@ def _check_surveyors(ctx):
                 "text": tr("Not reported yet — waiting for the phone to connect."),
                 "fix": "field_photos",
             })
-            continue
-        q_list = q if isinstance(q, list) and len(q) == 4 else [0, 0, 0, 0]
-        n0, n1, n2, n9 = q_list
-        pending = n0 + n1 + n2
-        age_days = ((now_ms - float(old_ms)) / (DAY_S * 1000.0)) if (old_ms and old_ms > 0) else 0.0
-        if age_days > 5.0:
-            out.append({
-                "id": cid,
-                "group": grp,
-                "title": title,
-                "level": "bad",
-                "text": tr("{name} has {n} items waiting for {d} days without two copies. Connect their phone or import a sealed bundle.").format(
-                    name=name, n=max(pending, 1), d=int(age_days)
-                ),
-                "fix": "field_photos",
-            })
-        elif age_days > 3.0:
-            out.append({
-                "id": cid,
-                "group": grp,
-                "title": title,
-                "level": "warn",
-                "text": tr("{name} has {n} items waiting for {d} days. Ask them to open the page on Wi-Fi.").format(
-                    name=name, n=max(pending, 1), d=int(age_days)
-                ),
-                "fix": "field_photos",
-            })
-        elif n9 > 0:
-            out.append({
-                "id": cid,
-                "group": grp,
-                "title": title,
-                "level": "warn",
-                "text": tr("{name} has {n} refused items kept on their phone. Check their QR code or import their sealed bundle.").format(
-                    name=name, n=n9
-                ),
-                "fix": "field_photos",
-            })
         else:
+            q_list = q if isinstance(q, list) and len(q) == 4 else [0, 0, 0, 0]
+            n0, n1, n2, n9 = q_list
+            pending = n0 + n1 + n2
+            if age_days > 5.0:
+                out.append({
+                    "id": cid,
+                    "group": grp,
+                    "title": title,
+                    "level": "bad",
+                    "text": tr("{name} has {n} items waiting for {d} days without two copies. Connect their phone or import a sealed bundle.").format(
+                        name=name, n=max(pending, 1), d=int(age_days)
+                    ),
+                    "fix": "field_photos",
+                })
+            elif age_days > 3.0:
+                out.append({
+                    "id": cid,
+                    "group": grp,
+                    "title": title,
+                    "level": "warn",
+                    "text": tr("{name} has {n} items waiting for {d} days. Ask them to open the page on Wi-Fi.").format(
+                        name=name, n=max(pending, 1), d=int(age_days)
+                    ),
+                    "fix": "field_photos",
+                })
+            elif n9 > 0:
+                out.append({
+                    "id": cid,
+                    "group": grp,
+                    "title": title,
+                    "level": "warn",
+                    "text": tr("{name} has {n} refused items kept on their phone. Check their QR code or import their sealed bundle.").format(
+                        name=name, n=n9
+                    ),
+                    "fix": "field_photos",
+                })
+            else:
+                out.append({
+                    "id": cid,
+                    "group": grp,
+                    "title": title,
+                    "level": "ok",
+                    "text": (tr("{name}: {n} pending items on the phone.").format(name=name, n=pending)
+                             if pending else tr("{name}: all items have 2 verified copies.").format(name=name)),
+                    "fix": None,
+                })
+
+        if isinstance(mem, int) and mem > 0:
             out.append({
-                "id": cid,
+                "id": f"phone_mem:{dev}",
                 "group": grp,
-                "title": title,
-                "level": "ok",
-                "text": (tr("{name}: {n} pending items on the phone.").format(name=name, n=pending)
-                         if pending else tr("{name}: all items have 2 verified copies.").format(name=name)),
-                "fix": None,
+                "title": tr("Memory-only photos: {name}").format(name=name),
+                "level": "bad",
+                "text": tr("{n} photos on {device} are held in memory only").format(n=mem, device=name),
+                "fix": "field_photos",
+            })
+        if isinstance(bd, int) and bd > 0:
+            out.append({
+                "id": f"phone_damaged:{dev}",
+                "group": grp,
+                "title": tr("Damaged items: {name}").format(name=name),
+                "level": "warn",
+                "text": tr("{n} damaged items on {device}. Export a sealed backup bundle from the phone.").format(
+                    n=bd, device=name
+                ),
+                "fix": "field_photos",
+            })
+        if isinstance(orph, int) and orph > 0:
+            out.append({
+                "id": f"phone_orphans:{dev}",
+                "group": grp,
+                "title": tr("Orphan items: {name}").format(name=name),
+                "level": "warn",
+                "text": tr("{n} items on {device} belong to another office link. Export them from the phone.").format(
+                    n=orph, device=name
+                ),
+                "fix": "field_photos",
+            })
+        if age_days > 3.0 and (ex == 0 or (ex is None and has_safe_hs)):
+            out.append({
+                "id": f"phone_no_export:{dev}",
+                "group": grp,
+                "title": tr("No backup export: {name}").format(name=name),
+                "level": "warn",
+                "text": tr("{device} has items waiting for {d} days with no backup export ever recorded. Ask them to export a sealed bundle.").format(
+                    device=name, d=int(age_days)
+                ),
+                "fix": "field_photos",
             })
     return out
 
@@ -481,6 +529,199 @@ def _check_surveyors(ctx):
 _check_surveyors.check_id = "surveyors"
 _check_surveyors.check_group = "Field members"
 _check_surveyors.check_title = "Field members"
+
+
+_SEQ_CACHE = {}
+
+
+def _analyze_device_seqs(items_by_id):
+    """Analyze one device's `{photo_id: (ord_idx, taken_ts, seq)}` for gaps and backwards resets."""
+    items = list(items_by_id.values())
+    if len(items) < 2:
+        return {"gap_count": 0, "gap_min": None, "gap_max": None, "reset": None}
+    if all(it[1] is not None for it in items):
+        items.sort(key=lambda it: (it[1], it[0]))
+    else:
+        items.sort(key=lambda it: it[0])
+
+    runs = []
+    cur = [items[0][2]]
+    reset = None
+    for _ord, _ts, seq in items[1:]:
+        prev = cur[-1]
+        if seq <= prev:
+            reset = (prev, seq)
+            runs.append(cur)
+            cur = [seq]
+        else:
+            cur.append(seq)
+    runs.append(cur)
+
+    gap_count = 0
+    gap_min = None
+    gap_max = None
+    for run in runs:
+        for a, b in zip(run, run[1:]):
+            if b > a + 1:
+                gap_count += (b - a - 1)
+                lo, hi = a + 1, b - 1
+                gap_min = lo if gap_min is None else min(gap_min, lo)
+                gap_max = hi if gap_max is None else max(gap_max, hi)
+    return {"gap_count": gap_count, "gap_min": gap_min, "gap_max": gap_max, "reset": reset}
+
+
+def _scan_photo_sequences(photos_folder):
+    """Incrementally scan `photos.jsonl` per device for `seq` gaps and resets (cached by file stat)."""
+    if not photos_folder:
+        return {}
+    log_path = os.path.join(photos_folder, "photos.jsonl")
+    key = os.path.normcase(os.path.abspath(log_path))
+    try:
+        st = os.stat(log_path)
+    except OSError:
+        _SEQ_CACHE.pop(key, None)
+        return {}
+
+    entry = _SEQ_CACHE.get(key)
+    if (entry is not None
+            and entry["ino"] == st.st_ino
+            and entry["size"] == st.st_size
+            and entry["mtime_ns"] == st.st_mtime_ns):
+        return entry["result"]
+
+    incremental = (
+        entry is not None
+        and entry["ino"] == st.st_ino
+        and st.st_size >= entry["offset"]
+    )
+    if incremental:
+        offset = entry["offset"]
+        next_ord = entry["next_ord"]
+        by_dev = entry["by_dev"]
+        dirty_devs = set()
+    else:
+        offset = 0
+        next_ord = 0
+        by_dev = {}
+        dirty_devs = set()
+
+    try:
+        with open(log_path, "rb") as f:
+            if offset:
+                f.seek(offset)
+            while True:
+                line_start = f.tell()
+                raw_line = f.readline()
+                if not raw_line:
+                    break
+                try:
+                    rec = json.loads(raw_line.decode("utf-8"))
+                except (UnicodeDecodeError, ValueError):
+                    if not raw_line.endswith(b"\n"):
+                        offset = line_start
+                        break
+                    offset = f.tell()
+                    continue
+                offset = f.tell()
+                if not isinstance(rec, dict):
+                    continue
+                seq = rec.get("seq")
+                if not isinstance(seq, int) or isinstance(seq, bool) or seq < 0:
+                    continue
+                dev = str(rec.get("device_id") or "").strip()
+                pid = str(rec.get("id") or "").strip()
+                if not dev or not pid:
+                    continue
+                d_info = by_dev.get(dev)
+                if d_info is None:
+                    d_info = {"name": "", "items": {}}
+                    by_dev[dev] = d_info
+                sname = str(rec.get("surveyor") or rec.get("by") or "").strip()
+                if sname:
+                    d_info["name"] = sname
+                taken_ts = _parse_date_ts(rec.get("taken"))
+                prev_item = d_info["items"].get(pid)
+                ord_idx = prev_item[0] if prev_item is not None else next_ord
+                if prev_item is None:
+                    next_ord += 1
+                d_info["items"][pid] = (ord_idx, taken_ts, seq)
+                dirty_devs.add(dev)
+    except OSError:
+        return {}
+
+    result = dict(entry["result"]) if incremental else {}
+    for dev in (dirty_devs if incremental else list(by_dev)):
+        d_info = by_dev[dev]
+        stats = _analyze_device_seqs(d_info["items"])
+        stats["name"] = d_info["name"]
+        result[dev] = stats
+
+    _SEQ_CACHE[key] = {
+        "ino": st.st_ino,
+        "size": st.st_size,
+        "mtime_ns": st.st_mtime_ns,
+        "offset": offset,
+        "next_ord": next_ord,
+        "by_dev": by_dev,
+        "result": result,
+    }
+    return result
+
+
+def _check_phone_sequences(ctx):
+    grp = tr("Field members")
+    if not ctx.photos_folder:
+        return []
+    seq_info = _scan_photo_sequences(ctx.photos_folder)
+    if not seq_info:
+        return []
+    names = {}
+    try:
+        from ..field_photos.presence import Presence
+        from ..field_photos.server import read_surveyor_keys
+
+        for r in Presence(ctx.photos_folder).rows(ctx.now):
+            if r.get("name"):
+                names[r["dev"]] = r["name"]
+        for sid, s in (read_surveyor_keys(ctx.photos_folder).get("surveyors") or {}).items():
+            if s.get("name") and sid not in names:
+                names[sid] = str(s["name"])
+    except Exception:  # noqa: BLE001
+        pass
+
+    out = []
+    for dev in sorted(seq_info, key=lambda d: ((names.get(d) or seq_info[d].get("name") or "~").lower(), d)):
+        st = seq_info[dev]
+        device = names.get(dev) or st.get("name") or dev
+        if st["gap_count"] > 0:
+            out.append({
+                "id": f"phone_seq_gap:{dev}",
+                "group": grp,
+                "title": tr("Missing photos: {name}").format(name=device),
+                "level": "warn",
+                "text": tr("{n} photos from {device} have not arrived (numbers {a}-{b})").format(
+                    n=st["gap_count"], device=device, a=st["gap_min"], b=st["gap_max"]
+                ),
+                "fix": "field_photos",
+            })
+        if st["reset"] is not None:
+            prev_seq, cur_seq = st["reset"]
+            out.append({
+                "id": f"phone_seq_reset:{dev}",
+                "group": grp,
+                "title": tr("Phone counter reset: {name}").format(name=device),
+                "level": "warn",
+                "text": tr("The photo counter on {device} went backwards (from {prev} to {cur}). The phone's browser storage may have been cleared.").format(
+                    device=device, prev=prev_seq, cur=cur_seq
+                ),
+                "fix": "field_photos",
+            })
+    return out
+
+
+_check_phone_sequences.check_id = "phone_sequences"
+_check_phone_sequences.check_group = "Field members"
+_check_phone_sequences.check_title = "Phone photo sequence"
 
 
 SERVICE_TITLES = {
@@ -567,4 +808,5 @@ register(_check_key_backup, order=10)
 register(_check_second_copy, order=20)
 register(_check_emergency_key, order=30)
 register(_check_surveyors, order=40)
+register(_check_phone_sequences, order=45)
 register(_check_owners, order=50)

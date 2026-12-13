@@ -3,7 +3,8 @@
 - JSON index holds only ids, sizes, hashes and states (no names, no coordinates, no notes);
 - round trip: PC `bundle.import_bundle` and `FieldPhotosDock.import_bundle_files` feed `PhotoStore.save` and record in `CopyLedger`;
 - importing the same bundle again is a no-op (deduplicated by id);
-- truncated, trailing-garbage, extra-index-field, hash-mismatched, or tampered bundles are refused atomically;
+- truncated, trailing-garbage, extra-index-field, or hash-mismatched bundles are refused atomically;
+- mixed bundles (some items unopenable with this office's keys) import the valid items and refuse only the unopenable ones;
 - chunking splits bundles over max_chunk_bytes.
 """
 import base64
@@ -209,14 +210,52 @@ try:
     tampered_blob[-10] ^= 0xFF
     expect_refused(bytes(tampered_blob), "flipped byte in sealed blob (SHA mismatch)")
 
-    # Tampered index with valid SHA of tampered ciphertext -> fails HandoverKey.open atomically
+    # Mixed bundle: valid container with one openable item + one item with tampered ciphertext ->
+    # refuses only the unopenable item and imports the valid one.
     bad_sealed = bytearray(parsed[1][1])
     bad_sealed[-5] ^= 0xFF
     bad_pack = bundle.pack_one([
         (parsed[0][0]["id"], parsed[0][1], 0),
         (parsed[1][0]["id"], bytes(bad_sealed), 0),
     ])
-    expect_refused(bad_pack, "second item has valid index SHA but tampered AES-GCM ciphertext (atomic rollback)")
+    mixed_store_1 = server.PhotoStore(os.path.join(work, "mixed_store_1"))
+    res_tampered = bundle.import_bundle(bad_pack, mixed_store_1, hk)
+    check(
+        res_tampered["total"] == 2
+        and res_tampered["imported"] == 1
+        and res_tampered["unseal_failed"] == 1
+        and len(res_tampered["refused"]) == 1
+        and res_tampered["refused"][0][0] == parsed[1][0]["id"]
+        and parsed[0][0]["id"] in mixed_store_1.records
+        and parsed[1][0]["id"] not in mixed_store_1.records,
+        f"mixed bundle with tampered ciphertext imports valid item and refuses only the bad one ({res_tampered})",
+    )
+
+    # Mixed bundle: one item sealed for this office key + one item sealed for a DIFFERENT office key
+    other_hk = handover.HandoverKey(os.path.join(work, "other_office_cert"))
+    other_jpg = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xd9"
+    other_sealed = handover.seal(
+        other_hk.public,
+        {"id": "bfx-other-off01", "lat": 30.05, "lon": 31.24, "acc": 5.0, "t": 1763370120000},
+        other_jpg,
+    )
+    mixed_keys_pack = bundle.pack_one([
+        (parsed[0][0]["id"], parsed[0][1], 0),
+        ("bfx-other-off01", other_sealed, 0),
+    ])
+    mixed_store_2 = server.PhotoStore(os.path.join(work, "mixed_store_2"))
+    res_mixed = bundle.import_bundle(mixed_keys_pack, mixed_store_2, hk)
+    check(
+        res_mixed["total"] == 2
+        and res_mixed["imported"] == 1
+        and res_mixed["skipped"] == 0
+        and res_mixed["unseal_failed"] == 1
+        and len(res_mixed["refused"]) == 1
+        and res_mixed["refused"][0][0] == "bfx-other-off01"
+        and parsed[0][0]["id"] in mixed_store_2.records
+        and "bfx-other-off01" not in mixed_store_2.records,
+        f"mixed bundle across two office keys imports this office's item and reports 1 unseal_failed ({res_mixed})",
+    )
 
     # Index containing disallowed metadata field (e.g., "lat" or "name") -> refused by parse()
     sneaky_idx = {"v": 1, "items": [dict(idx["items"][0], name="Leak")]}
