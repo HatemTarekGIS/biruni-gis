@@ -5,6 +5,7 @@
   "CNAME": "aea7a259185f7201e9cf40cf6219bc7014972a230c2bbf87c1fa30b151608b65",
   "_headers": "c7054e9038fe3a560fe7e43fe3822a466bdc35782030ef88291d3a5aa4b5ca57",
   "assets/countries.json": "488814b7e844d29ac7b149c7113affc173a513a7e9354f23bdfa3b707484b754",
+  "assets/downloads.js": "111e89ec04ccd35fad02196c589b32e1bff21dc9460db3b760be9e3744a0012a",
   "assets/logo.png": "68b27830ba203cd6c26f5ac42fb31e6f2d281e4ffaf3a605f606e98b8b0d0aa6",
   "assets/mapsheet-1600.webp": "9fc7ef226031c7273559840d025d59cd34bf9da795267af87fc8412c80e7ace7",
   "assets/mapsheet-800.webp": "232f197225205d6ab25b3a8a086828038d81ff65058e0c6f227a27b04c2361aa",
@@ -31,7 +32,8 @@
   "assets/visitors-map.js": "a00adcc3f064ce4b10044fc23844c315047f93c9f63a71b928a2386b1929c136",
   "assets/world.svg": "81b5beeb67992ae2e2d8090b64f94c5a2d6c8434230fe24d9bbc7a2853dd4fef",
   "d/index.html": "5f7f5ea5db7873cbb199084a22514c0fdf95c2f0b5df41660c8d0501cf091bc4",
-  "index.html": "d48ed804438a35784e4eb9bb9990e59922f2952a5d67098f87e28cc9ea2028da",
+  "guides/Biruni-Field-Data-Guide-ar.pdf": "8b4268bed6d72bc99d3e1ed8c73ddcb723ce6a4f24724bac77a67b5b42226425",
+  "index.html": "e2c013e7ac4c405e13ec41041d2f16d1c2a7bcd1cf2c99465f3badfff7d9a977",
   "m/index.html": "72cc2203a3511823356cb1a2f682166ab945ea817f90318f8172a800e0eb009a",
   "p/index.html": "42441af7db24a9d7eda5bbe108a9c9d30432ba379484b7b9d865266a5d912774",
   "p/sw.js": "f1ed9e33fa6a6d27b10c12db6c860c0decdde03509cf8479e950c8e321f2f52d",
@@ -44,5 +46,5 @@
   "v/index.html": "83a557a440724f4fb1ede0a1e8d83cab7e4c683b4adc54688a463b95b6463f53"
  },
  "format": "biruni-release",
- "version": "2026-12-06T15:22:35Z"
+ "version": "2026-12-13T14:01:17Z"
 }

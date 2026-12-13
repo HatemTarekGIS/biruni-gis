@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" dir="ltr">
 <head>
-<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-7cZjEoAHCADCXxF055IwatBr7P1+RA+pqzC46foXCVE=' 'sha256-8Sj1YwooFb0tuNxY1tsrTfXoipz5CKlCF/7FfNZOBBo=' 'self'; style-src 'sha256-Ffxgf7Wzv/FUZ2AoLEuPplfku/nLrQCS8INz25dkH10=' 'self'; img-src 'self'; connect-src 'self'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-7cZjEoAHCADCXxF055IwatBr7P1+RA+pqzC46foXCVE=' 'sha256-8Sj1YwooFb0tuNxY1tsrTfXoipz5CKlCF/7FfNZOBBo=' 'self'; style-src 'sha256-fPor5fE++cZQ5tGVQH2FuVq+WGFYxM044dUOkckKNIo=' 'self'; img-src 'self'; connect-src 'self'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Biruni GIS · Free desktop GIS for Windows</title>
 <meta name="description" content="Biruni GIS is a free, open-source desktop GIS for Windows in English, Arabic and more. Open ArcGIS Pro and ArcMap projects, work offline, no account, no licence.">
@@ -259,6 +259,7 @@ table.hair tbody th { width: 30%; font-size: 17px; }
 .else-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 56px; }
 .else-grid h3 { font-size: 21px; font-weight: 700; margin-bottom: 12px; color: var(--ink2); }
 .else-block { margin-bottom: 36px; }
+.guide-links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
 
 .dl-band { background: var(--bg-alt); border-top: 1px solid var(--border); padding: 88px 0; text-align: center; }
 .dl-band h2 { margin-bottom: 8px; }
@@ -345,6 +346,7 @@ body:has(#visitors[hidden]) .nav a[href="#visitors"] { display: none; }
         <p class="lead"><span data-l="en">A free, open-source desktop GIS for Windows with a ribbon interface, based on QGIS. It works offline, needs no sign-in, and the licence never runs out.</span><span data-l="ar">نظام معلومات جغرافية مجاني ومفتوح المصدر لويندوز، بواجهة شريطية ومبني على QGIS. يعمل دون إنترنت، ولا يحتاج إلى تسجيل دخول، ورخصته لا تنتهي.</span></p>
         <span class="btn btn-lg btn-soon" role="note"><span data-l="en">Available to download early next week</span><span data-l="ar">متاح للتنزيل أول الأسبوع القادم</span></span>
         <p class="hero-meta"><span data-l="en">Windows 10/11 · 64-bit · 500 MB · Free, GPL</span><span data-l="ar">ويندوز 10/11 · <span class="ltr">64-bit</span> · 500 ميجابايت · مجاني، GPL</span></p>
+        <p class="hero-meta dl-count" data-dl-count hidden><span data-l="en">Downloaded <b></b> times · <a href="stats/">statistics</a></span><span data-l="ar">عدد مرات التنزيل: <b></b> · <a href="stats/">الإحصاءات</a></span></p>
       </div>
       <div class="hero-media">
         <div class="frame"><picture><source media="(max-width: 600px)" srcset="assets/overview-crop.webp" width="600" height="430"><img src="assets/overview-1280.webp" srcset="assets/overview-800.webp 800w, assets/overview-1280.webp 1280w" sizes="(min-width: 900px) 820px, 100vw" width="1280" height="684" loading="eager" fetchpriority="high" decoding="async" alt="Biruni GIS main window with the ribbon, layers and a world map, shown in Arabic" data-alt-ar="النافذة الرئيسية في Biruni GIS: الشريط والطبقات وخريطة العالم، بالواجهة العربية"></picture></div>
@@ -444,6 +446,17 @@ body:has(#visitors[hidden]) .nav a[href="#visitors"] { display: none; }
     </div>
   </section>
 
+  <section class="sec sec-alt" id="guides">
+    <div class="wrap">
+      <h2><span data-l="en">Training book: field data collection</span><span data-l="ar">الكتاب التدريبي: جمع البيانات الميدانية</span></h2>
+      <p class="sec-intro"><span data-l="en">A step-by-step book for managers, office staff and field teams: sales visits, outlet census, asset audits, work orders and survey. Phones send photos, positions and checklists to the office PC through Google Drive, and the office gets sealed reports and an archive. About 140 A4 pages with screenshots.</span><span data-l="ar">كتاب خطوة بخطوة للمديرين وموظفي المكتب والفرق الميدانية: زيارات المبيعات، وحصر نقاط البيع، وجرد الأصول، وأوامر العمل، والمساحة. ترسل الهواتف الصور والمواقع وقوائم المهام إلى حاسوب المكتب عبر Google Drive، ويحصل المكتب على تقارير مختومة وأرشيف منظم. نحو 140 صفحة A4 بالصور.</span></p>
+      <p class="guide-links">
+        <a class="btn btn-lg" href="guides/Biruni-Field-Data-Guide-ar.pdf" target="_blank" rel="noopener"><span data-l="en">Arabic edition (PDF)</span><span data-l="ar">النسخة العربية (PDF)</span></a>
+        <span class="btn btn-lg btn-soon" role="note"><span data-l="en">English edition: coming soon</span><span data-l="ar">النسخة الإنجليزية: قريبًا</span></span>
+      </p>
+    </div>
+  </section>
+
   <section class="sec" id="compare">
     <div class="wrap">
       <h2><span data-l="en">Comparison</span><span data-l="ar">مقارنة</span></h2>
@@ -524,6 +537,7 @@ body:has(#visitors[hidden]) .nav a[href="#visitors"] { display: none; }
 </footer>
 
 <script src="assets/visitors-map.js" defer></script>
+<script src="assets/downloads.js" defer></script>
 <script>
 // One anonymous visit count per day (privacy.html#counting): no cookie, nothing stored here.
 // Skipped for automation, prerendering, and browsers that send Do Not Track or Global Privacy Control.
