@@ -945,8 +945,8 @@
 12137
 ],
 "field_photos/dock.py": [
-"59cde232e7cdf872833c09f01b0e0ceaeb8df8e10912deecfb40e84822dc2ac7",
-170723
+"2c3fae255f4b7010deb6a9679b682a5742a39098b2083c783c2bb49fced1d348",
+176144
 ],
 "field_photos/drive.py": [
 "77b55059d29e093bc4393caf06e868567e8a24740acf73fa30854b2c7a6ea0ce",
@@ -1309,32 +1309,32 @@
 7710
 ],
 "i18n/ar.json": [
-"b353190cabda8856b44678e2e9a6bb369d6997c5a677304134452e1b23026f94",
-1030314
+"055e055c5894f6a482ddaa72d03d374d9cd57bd1e384ec6353303672d14ba924",
+1030466
 ],
 "i18n/es.json": [
-"f070f94e2bed42360b3037886da14d935c7891bb8d7ae10567f540e6f8580cae",
-886514
+"1d4591c30a65ea18b571d5e053f8d5c26bf96210f0b4741f44189771846193b2",
+886629
 ],
 "i18n/fa.json": [
-"00fbb4c0fddf021e6c641670aeb729c0d99ac25fa49dcd3e97e146efe358be04",
-1084318
+"5f1bd29d00f5c4fed1c6e5cb068fb51c6249865cd8bfead46bf76591e43b2a4c",
+1084449
 ],
 "i18n/fr.json": [
-"054daf4d1e612bf0e3356a0830ed7c2c1415ad1c52fb568db5904389584b3a5e",
-913883
+"614364df34ef2e33e3c54ff8d154a7960dd5e5b0bc4f890caf05e67b60fcf085",
+914003
 ],
 "i18n/pt_BR.json": [
-"703e1e1430bd1671e5b133af43696ef5365e588b3dee7ec94c31e2242b642c8a",
-881136
+"058f1f9bdc80b4d452fa19d38ccc201e6e6dedd0eb7ec2e625252962bf70219f",
+881250
 ],
 "i18n/synonyms/ar.json": [
 "5ba9a81ee4d0654c36ab3511b4d4c6906382837a45b9c546aaae3ca4819a3ae0",
 89553
 ],
 "i18n/tr.json": [
-"2698d47bb9b55b961550121f343b097d9a4c6a0395197d4ec2b309b63c0b667f",
-873750
+"36c357cf5d55b772897ace9d6a8a9aef0955cca6d954feffa9aeb7e168f966bf",
+873854
 ],
 "icons.py": [
 "be7be684527ece7141202e166a8cee25ddf2e9a27a49868a9495bbde4d09c779",
@@ -4609,7 +4609,7 @@
 724
 ],
 "version.py": [
-"aa846892747c3dac02002fc7046504c72b76cd7de561b4f583abd603f43e5b3a",
+"fafeb80eab2b4fc7b133a8c6f9cca29347409219ac40fd6c7eebea5c7c99e202",
 799
 ],
 "watermark/__init__.py": [
@@ -4639,9 +4639,9 @@
 },
 "format": "biruni-update",
 "notes": {
-"ar": "وضع الوردية: مسار يوم العمل كاملًا لكل عضو في فريق الميدان، مع تعليم كل فجوة على الخريطة ومدتها. ومواقع الفريق صارت مشفّرة لحاسوب المكتب وحده. وإعداد جديد لمدة حفظ مسارات الورديات.",
-"en": "Shift mode: a full working-day track for each field team member, with every gap marked on the map with its length. Team positions are now sealed for the office computer only. New setting: how long to keep shift tracks."
+"ar": "لوحة الصور الميدانية أصبحت أوضح: شريط علوي ثابت فيه زر البدء والحالة، وأربعة تبويبات (الصور، الفريق، الإعداد، الأمان) لكل منها شريط تمرير فلا يُضغط أي صف. أزرار العضو الميداني تظهر عند اختياره، ويبقى اختياره عند تحديث القائمة.",
+"en": "The Field photos panel is clearer: a fixed top bar with Start and the status, and four scrolling tabs (Photos, Team, Setup, Safety), so no row is squeezed. Field member actions appear when a member is selected, and the selection survives list refreshes."
 },
-"published": "2026-12-13T21:20:33+00:00",
-"version": "0.3.2"
+"published": "2026-12-13T22:08:39+00:00",
+"version": "0.3.3"
 }
