@@ -1402,6 +1402,7 @@ class FieldPhotosDock(QDockWidget):
                 self.state.setText(tr("The form is saved. Press Stop, then Start, to send it to the phone."))
 
     def _publish_capture(self):
+        from .capture import MAX_CAP
         from .capture_jobs import JobStore
 
         if self.server is None:
@@ -1409,7 +1410,16 @@ class FieldPhotosDock(QDockWidget):
         try:
             payload = JobStore(self._active_folder()).payload()
         except ValueError:
-            payload = None
+            message = tr("Too many open jobs to send to the phones (exceeds {kb} KB). Close finished jobs first.").format(
+                kb=MAX_CAP // 1000
+            )
+            self.server.set_capture(None)
+            self.state.setText(message)
+            if self.iface is not None:
+                from ..version import APP_NAME
+
+                self.iface.messageBar().pushWarning(APP_NAME, message)
+            return
         if payload:
             self.server.set_capture(payload)
 

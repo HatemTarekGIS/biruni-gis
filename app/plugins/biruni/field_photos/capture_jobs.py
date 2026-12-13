@@ -5,7 +5,8 @@ import os
 import re
 import threading
 
-from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsPointXY, QgsProject
+from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsMessageLog, QgsPointXY,
+                       QgsProject)
 from qgis.PyQt.QtCore import QDate, Qt, QUrl
 from qgis.PyQt.QtGui import QDesktopServices
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDateEdit, QDialog,
@@ -156,6 +157,7 @@ class JobStore:
         self.jobs_dir = os.path.join(folder, "jobs")
         self.lock = threading.Lock()
         self.jobs = {}
+        self.last_archive_error = ""
         self.reload()
 
     def reload(self):
@@ -222,6 +224,7 @@ class JobStore:
 
     def close_job(self, job_id, build_archive=True, records=None, archive_root=None, ledger=None, iface=None):
         job = self.set_status(job_id, "closed")
+        self.last_archive_error = ""
         if build_archive:
             try:
                 from .archive import build_job_archive
@@ -237,8 +240,13 @@ class JobStore:
                 from .archive_drive import schedule_after_archive
 
                 schedule_after_archive(self, job_id, res, ledger)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as e:  # noqa: BLE001 - the job stays closed; callers show the recorded error
+                self.last_archive_error = str(e) or repr(e)
+                QgsMessageLog.logMessage(
+                    f"field photos: archive for {job_id} could not be built: {e!r}",
+                    "Biruni GIS",
+                    Qgis.MessageLevel.Warning,
+                )
         return job
 
     def reopen_job(self, job_id):
@@ -851,8 +859,15 @@ class JobsDialog(QDialog):
             return
         ledger = getattr(getattr(self.server, "store", None), "ledger", None)
         self.store.close_job(jid, records=self.records, ledger=ledger, iface=self.iface)
+        archive_error = self.store.last_archive_error
         self.publish()
         self.refresh()
+        if archive_error:
+            message = tr("The job is closed, but its archive could not be built: {error}").format(
+                error=archive_error
+            ) + f' ({tr("Build archive")})'
+            self.status_lbl.setText(message)
+            QMessageBox.warning(self, self.windowTitle(), message)
 
     def _reopen_selected(self):
         jid = self.selected_job_id()

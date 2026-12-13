@@ -8856,5 +8856,6 @@
  "Display matches the plan?": "Présentoir conforme au plan ?",
  "Beverages": "Boissons",
  "Snacks": "Snacks",
- "Dairy": "Produits laitiers"
+ "Dairy": "Produits laitiers",
+ "The job is closed, but its archive could not be built: {error}": "La mission est clôturée, mais son archive n’a pas pu être créée : {error}"
 }

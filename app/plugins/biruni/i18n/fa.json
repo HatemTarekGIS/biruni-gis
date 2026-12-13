@@ -8856,5 +8856,6 @@
  "Display matches the plan?": "چیدمان مطابق برنامه است؟",
  "Beverages": "نوشیدنی‌ها",
  "Snacks": "تنقلات",
- "Dairy": "لبنیات"
+ "Dairy": "لبنیات",
+ "The job is closed, but its archive could not be built: {error}": "مأموریت بسته شد، اما بایگانی آن ساخته نشد: {error}"
 }

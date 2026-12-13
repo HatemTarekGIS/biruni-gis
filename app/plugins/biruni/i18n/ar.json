@@ -8856,5 +8856,6 @@
  "Display matches the plan?": "هل العرض مطابق للخطة؟",
  "Beverages": "مشروبات",
  "Snacks": "وجبات خفيفة",
- "Dairy": "ألبان"
+ "Dairy": "ألبان",
+ "The job is closed, but its archive could not be built: {error}": "أُغلقت المهمة، لكن تعذّر إنشاء أرشيفها: {error}"
 }

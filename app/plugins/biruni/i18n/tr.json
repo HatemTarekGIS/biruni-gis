@@ -8856,5 +8856,6 @@
  "Display matches the plan?": "Stand plana uygun mu?",
  "Beverages": "İçecekler",
  "Snacks": "Atıştırmalıklar",
- "Dairy": "Süt ürünleri"
+ "Dairy": "Süt ürünleri",
+ "The job is closed, but its archive could not be built: {error}": "İş kapatıldı, ancak arşivi oluşturulamadı: {error}"
 }

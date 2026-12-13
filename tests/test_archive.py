@@ -245,6 +245,15 @@ try:
     # Also call build_job_archive to inspect the returned summary (and verify idempotence on immediate second call)
     res1 = arch.build_job_archive(jstore, job1["id"], ledger=store.ledger)
     job_dir = res1["job_dir"]
+    initial_pdf_sha = cp_mod.sha256_file(res1["pdf_path"])
+    initial_seal_mtime = os.stat(res1["pdf_path"] + seal_core.SEAL_EXT).st_mtime_ns
+    res_unchanged = arch.build_job_archive(jstore, job1["id"], ledger=store.ledger)
+    check(
+        cp_mod.sha256_file(res_unchanged["pdf_path"]) == initial_pdf_sha
+        and os.stat(res_unchanged["pdf_path"] + seal_core.SEAL_EXT).st_mtime_ns == initial_seal_mtime,
+        "unchanged report inputs reuse the sealed PDF without replacing its seal",
+    )
+    check(os.path.isfile(res1["pdf_path"] + arch.BASIS_EXT), "sealed PDF has a report-basis sidecar")
 
     check(
         os.path.isdir(job_dir)
@@ -323,7 +332,8 @@ try:
 
     # 7. Rebuild is idempotent (unchanged files are not recopied) and adds new photos
     mtimes_before = {p["id"]: os.path.getmtime(p["archive_path"]) for p in res1["photos"]}
-    # Add a new photo to `:right`
+    # Reopen the job, then add a new photo and state to `:right` before closing it again.
+    jstore.reopen_job(job1["id"])
     raw_new = make_jpeg_bytes(360, 260, "#114477", "#88ccaa", "ph-fac-right")
     orig_hashes["ph-fac-02"] = hashlib.sha256(raw_new).hexdigest()
     store.save(
@@ -341,10 +351,24 @@ try:
         },
         raw_new,
     )
+    st2 = dict(st1)
+    st2["rev"] = 6
+    st2["t"] = 1763621000000
+    st2["ph"] = dict(st1["ph"])
+    st2["ph"][":right"] = ["ph-fac-02"]
+    st2["ans"] = dict(st1["ans"])
+    st2["ans"][":right"] = {"condition": [i18n.tr("Good"), 140]}
+    jstore.take_state(job1["id"], "dev_ahmad_01", st2, item_id="js6-bld408")
+    jstore.close_job(job1["id"], ledger=store.ledger)
     res_rebuild = arch.build_job_archive(jstore, job1["id"], ledger=store.ledger)
     check(
-        res_rebuild["copied_count"] == 1 and res_rebuild["reused_count"] == 6,
-        f"rebuild is idempotent: copied_count={res_rebuild['copied_count']} (new photo), reused_count={res_rebuild['reused_count']} (unchanged files)",
+        cp_mod.sha256_file(res_rebuild["pdf_path"]) != initial_pdf_sha
+        and os.stat(res_rebuild["pdf_path"] + seal_core.SEAL_EXT).st_mtime_ns != initial_seal_mtime,
+        "reopened job with new photo and state regenerates the sealed PDF instead of reusing the stale report",
+    )
+    check(
+        res_rebuild["copied_count"] == 0 and res_rebuild["reused_count"] == 7,
+        f"rebuild after close is idempotent: copied_count={res_rebuild['copied_count']}, reused_count={res_rebuild['reused_count']}",
     )
     mtimes_after = {p["id"]: os.path.getmtime(p["archive_path"]) for p in res_rebuild["photos"] if p["id"] in mtimes_before}
     check(
@@ -460,6 +484,26 @@ try:
         "global index sheet is RTL and has clickable folder hyperlink",
     )
     wb_idx.close()
+
+    # 10. Archive failures are recorded without preventing the job from closing.
+    failure_job = jstore.create(ct.shop_template(), title="Archive failure", job_id="JFAIL001")
+    original_build_job_archive = arch.build_job_archive
+    try:
+        def _raise_archive_error(*_args, **_kwargs):
+            raise RuntimeError("archive test failure")
+
+        arch.build_job_archive = _raise_archive_error
+        closed_failure_job = jstore.close_job(failure_job["id"])
+    finally:
+        arch.build_job_archive = original_build_job_archive
+    check(
+        closed_failure_job["st"] == "closed" and jstore.get(failure_job["id"])["st"] == "closed",
+        "archive failure does not prevent the job from closing",
+    )
+    check(
+        "archive test failure" in jstore.last_archive_error,
+        "archive failure is recorded in JobStore.last_archive_error",
+    )
 
     # Print sample archive tree for DONE_P7.md
     sample_tree = format_tree(res_rebuild["archive_root"])

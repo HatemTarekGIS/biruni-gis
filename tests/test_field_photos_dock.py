@@ -47,7 +47,7 @@ class Bar:
     notices = []
 
     def pushWarning(self, *a):
-        pass
+        Bar.notices.append(a[-1] if a else "")
 
     def pushSuccess(self, title, text):
         Bar.notices.append(text)
@@ -118,6 +118,25 @@ check(d.url.text().startswith("https://") and str(PHOTO_PORT) in d.url.text(), "
 check(plugin.activity.logged and plugin.activity.logged[0][0] == "field_photos", "the start is in the activity log")
 lyr = d.layer
 check(lyr is not None and QgsProject.instance().mapLayer(lyr.id()) is not None, "the photos layer is on the map")
+
+# An oversized capture payload clears stale phone jobs and warns both in the dock and above the map.
+from biruni.field_photos.capture_jobs import JobStore  # noqa: E402
+
+original_payload = JobStore.payload
+d.server.set_capture({"jobs": [{"id": "stale"}]})
+try:
+    def _oversized_payload(self, limit=60_000):
+        raise ValueError("too large")
+
+    JobStore.payload = _oversized_payload
+    d._publish_capture()
+finally:
+    JobStore.payload = original_payload
+check(d.server._capture is None, "oversized open jobs clear the previously published capture payload")
+check("60" in d.state.text() and "open jobs" in d.state.text().lower(),
+      "oversized open jobs show the translated guide-limit warning on the dock")
+check(any("60" in n and "open jobs" in n.lower() for n in Bar.notices),
+      "oversized open jobs show the guide-limit warning in the message bar")
 
 ctx = ssl.create_default_context()
 ctx.check_hostname = False

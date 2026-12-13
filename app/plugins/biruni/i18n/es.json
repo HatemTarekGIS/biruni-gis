@@ -8856,5 +8856,6 @@
  "Display matches the plan?": "¿La exhibición coincide con el plan?",
  "Beverages": "Bebidas",
  "Snacks": "Aperitivos",
- "Dairy": "Lácteos"
+ "Dairy": "Lácteos",
+ "The job is closed, but its archive could not be built: {error}": "El trabajo está cerrado, pero no se pudo crear su archivo: {error}"
 }

@@ -11,6 +11,8 @@ Creates and updates the local office archive for a job on job close or via the "
   - Rebuilds are idempotent: unchanged files are not recopied, and newly arrived photos are added.
   - The sealed PDF report (`capture_report`) and `<job no>.xlsx` + `فهرس الأرشيف.xlsx` (`archive_xlsx`) are written.
 """
+import hashlib
+import json
 import os
 import re
 import time
@@ -26,6 +28,7 @@ DEFAULT_ARCHIVE_DIRNAME = "أرشيف بيروني"
 EXTRA_PHOTOS_DIRNAME = "99 صور إضافية"
 INDEX_FILENAME = "فهرس الأرشيف.xlsx"
 MAX_ARCHIVE_PATH = 235
+BASIS_EXT = ".basis.json"
 
 _WIN_UNSAFE_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]+')
 _WS_RE = re.compile(r"\s+")
@@ -186,7 +189,51 @@ def _copy_verified(src_path, dst_path, expected_sha=""):
     return True, dst_sha
 
 
-def _find_or_build_sealed_pdf(job_dir, store_folder, job, model, iface=None, pdf_source_path=None):
+def _report_basis_fingerprint(job, merged_state, model):
+    """Return a stable fingerprint of everything that can affect the PDF report."""
+    job_basis = dict(job or {})
+    job_basis.pop("st", None)
+    photos = []
+    report_fields = ("k", "section", "path_label", "taken", "lat", "lon", "acc", "note",
+                     "answers", "preview", "extra", "surveyor")
+    for photo in list(model.get("photos") or ()) + list(model.get("extra_photos") or ()):
+        item = {"id": str(photo.get("id") or "")}
+        path = str(photo.get("photo_path") or "")
+        if path and os.path.isfile(path):
+            try:
+                item["sha256"] = sha256_file(path)
+            except OSError:
+                stat = os.stat(path)
+                item["file"] = {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns}
+        item["report"] = {key: photo.get(key) for key in report_fields}
+        photos.append(item)
+    photos.sort(key=lambda item: (item["id"], json.dumps(item, ensure_ascii=False, sort_keys=True, default=str)))
+    basis = {"job": job_basis, "state": merged_state or {}, "photos": photos}
+    raw = json.dumps(basis, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _basis_matches(pdf_path, fingerprint):
+    try:
+        with open(pdf_path + BASIS_EXT, encoding="utf-8") as f:
+            basis = json.load(f)
+        return isinstance(basis, dict) and basis.get("fingerprint") == fingerprint
+    except (OSError, ValueError):
+        return False
+
+
+def _write_basis(pdf_path, fingerprint):
+    path = pdf_path + BASIS_EXT
+    part = path + ".part"
+    with open(part, "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps({"version": 1, "fingerprint": fingerprint}, ensure_ascii=False, indent=1) + "\n")
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(part, path)
+
+
+def _find_or_build_sealed_pdf(job_dir, store_folder, job, model, merged_state=None, iface=None,
+                              pdf_source_path=None):
     """Copy an existing sealed PDF report for the job into `job_dir`, or generate and seal one there."""
     from ..seal import core as seal_core
     from .capture_report import render_location_map, write_report
@@ -194,6 +241,7 @@ def _find_or_build_sealed_pdf(job_dir, store_folder, job, model, iface=None, pdf
     job_no, _title = job_number_and_title(job)
     safe_no = safe_win_name(job_no, fallback=job.get("id") or "report", max_len=40)
     dst_pdf = os.path.join(job_dir, f"{safe_no}.pdf")
+    fingerprint = _report_basis_fingerprint(job, merged_state, model)
 
     # 1. Check if caller supplied a pre-built sealed PDF or if one exists in jobs/<job_id>/
     cand_pdfs = []
@@ -210,15 +258,17 @@ def _find_or_build_sealed_pdf(job_dir, store_folder, job, model, iface=None, pdf
         cand_pdfs.extend(pdfs)
 
     for src_pdf in cand_pdfs:
-        if os.path.isfile(src_pdf + seal_core.SEAL_EXT):
+        if os.path.isfile(src_pdf + seal_core.SEAL_EXT) and _basis_matches(src_pdf, fingerprint):
             _copy_verified(src_pdf, dst_pdf)
             for ext in (seal_core.SEAL_EXT, seal_core.QR_EXT, seal_core.CERT_EXT):
                 if os.path.isfile(src_pdf + ext):
                     _copy_verified(src_pdf + ext, dst_pdf + ext)
+            _write_basis(dst_pdf, fingerprint)
             return dst_pdf
 
     # 2. If dst_pdf already exists and is sealed and unchanged, keep it if no new photos were copied
-    if os.path.isfile(dst_pdf) and os.path.isfile(dst_pdf + seal_core.SEAL_EXT):
+    if (os.path.isfile(dst_pdf) and os.path.isfile(dst_pdf + seal_core.SEAL_EXT)
+            and _basis_matches(dst_pdf, fingerprint)):
         try:
             st, _det = seal_core.check_file(dst_pdf)
             if st == seal_core.UNCHANGED:
@@ -229,6 +279,7 @@ def _find_or_build_sealed_pdf(job_dir, store_folder, job, model, iface=None, pdf
     # 3. Generate and seal the PDF directly inside the archive job folder
     map_img = render_location_map(model, iface=iface)
     write_report(dst_pdf, model, map_image=map_img)
+    _write_basis(dst_pdf, fingerprint)
     return dst_pdf
 
 
@@ -440,7 +491,7 @@ def build_job_archive(
 
     # Copy or build the sealed PDF report
     pdf_path = _find_or_build_sealed_pdf(
-        job_dir, store_folder, job, model, iface=iface, pdf_source_path=pdf_source_path
+        job_dir, store_folder, job, model, merged_state=st_in, iface=iface, pdf_source_path=pdf_source_path
     )
 
     # Write `<job no>.xlsx` and atomically update `فهرس الأرشيف.xlsx`
