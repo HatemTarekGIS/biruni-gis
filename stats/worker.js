@@ -240,6 +240,37 @@ async function buildInstalls(env, now) {
   return { updated: new Date(now).toISOString(), daily: [...daily.values()], monthly: [...monthly.values()] };
 }
 
+// Installer downloads from the GitHub releases (all releases, .exe assets only). Any failure keeps the last numbers.
+const GH_RELEASES = "https://api.github.com/repos/HatemTarekGIS/biruni-gis/releases?per_page=100";
+async function githubDownloads(env, now) {
+  try {
+    const r = await fetch(GH_RELEASES, { headers: { "User-Agent": "biruni-stats", Accept: "application/vnd.github+json" } });
+    if (!r.ok) return null;
+    const rel = await r.json();
+    if (!Array.isArray(rel)) return null;
+    const releases = [];
+    let total = 0;
+    for (const x of rel) {
+      let n = 0;
+      for (const a of x.assets || []) if (/\.exe$/i.test(a.name || "")) n += a.download_count | 0;
+      total += n;
+      releases.push({ tag: String(x.tag_name || "").slice(0, 40), n });
+    }
+    return { total, releases, checked: new Date(now).toISOString() };
+  } catch (e) {
+    return null;
+  }
+}
+
+async function previousDownloads(env) {
+  try {
+    const row = await env.DB.prepare("SELECT json FROM published WHERE name = 'installs'").first();
+    return row && row.json ? JSON.parse(row.json).downloads || null : null;
+  } catch (e) {
+    return null;
+  }
+}
+
 async function runCron(env, now = Date.now()) {
   const today = utcDay(now);
   // 1. the scrambled codes and keys of earlier days (they live at most about a day)
@@ -271,7 +302,7 @@ async function runCron(env, now = Date.now()) {
   const stamp = new Date(now).toISOString();
   const docs = [
     ["visitors", await buildVisitors(env, now)],
-    ["installs", await buildInstalls(env, now)],
+    ["installs", { ...(await buildInstalls(env, now)), downloads: (await githubDownloads(env, now)) || (await previousDownloads(env)) }],
   ];
   await env.DB.batch(
     docs.map(([name, doc]) =>
