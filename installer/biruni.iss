@@ -67,7 +67,7 @@ arabic.PrivacyLink=قراءة سياسة الخصوصية
 english.PrivacyUrl=https://biruni-gis.com/privacy.html?lang=en
 arabic.PrivacyUrl=https://biruni-gis.com/privacy.html?lang=ar
 english.UpdateCheckBox=Check for updates automatically
-arabic.UpdateCheckBox=البحث عن تحديثات تلقائياً
+arabic.UpdateCheckBox=البحث عن تحديثات تلقائيًا
 english.MemoUpdateCheck=Automatic update check:
 arabic.MemoUpdateCheck=البحث التلقائي عن تحديثات:
 english.MemoOn=on
