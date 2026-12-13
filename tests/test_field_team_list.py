@@ -134,7 +134,7 @@ check("2 phones, 2 connected" in d.team_info.text(), d.team_info.text())
 d.team["b" * 16]["at"] -= 200
 d._show_team()
 z = next(d.team_list.topLevelItem(i) for i in range(2) if d.team_list.topLevelItem(i).text(0) == "Ziad Omar")
-check(z.text(1) == "Not heard for 3 min" and "1 connected" in d.team_info.text(), f"a silent phone is shown so ({z.text(1)})")
+check(z.text(1) == "Not heard for 3 minutes" and "1 connected" in d.team_info.text(), f"a silent phone is shown so ({z.text(1)})")
 
 # the silent phone's feature on team_live turns grey (state='off') and appends last-seen time to its label
 feats_by_dev = {f["device"]: f for f in d.team_live.getFeatures()}

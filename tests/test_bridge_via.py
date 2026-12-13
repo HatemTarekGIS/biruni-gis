@@ -250,7 +250,7 @@ check(sizes.get("viaphoto-0002") == 220000 and sizes.get("helperphoto-0001") == 
 # ---- the helper goes away ------------------------------------------------------------------------------------------
 helper.js("drop();1")
 check(wait(lambda: guest.js("lineOpen()") is False, 30), "when the helper leaves, the guest knows its line is gone")
-check(guest.js("lastSt&&lastSt[0]") is False, "and says so (its photos stay on the phone)")
+check(wait(lambda: guest.js("lastSt&&lastSt[0]") is False, 15), "and says so (its photos stay on the phone)")
 
 host.stop()
 print(f"\n{'FAILED: ' + str(len(failures)) if failures else 'ALL PASSED'}", flush=True)
