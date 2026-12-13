@@ -24,6 +24,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, ".."))
 sys.path.insert(0, os.path.join(ROOT, "app", "plugins"))
 sys.path.insert(0, os.path.join(ROOT, "app", "python"))
+from biruni.version import VERSION  # noqa: E402
 
 failures = []
 
@@ -190,7 +191,7 @@ check(r.get("after_manual") == ["https://biruni-gis.com/updates/manifest.json"],
 # ---- on: the check as it was ---------------------------------------------------------------------------------------
 r = run("installer_on")
 check(r.get("enabled") is True and r.get("timer_running") is True, f"on: the timer runs {r}")
-check(len(r.get("after_start") or []) == 1 and (r["after_start"][0] or "").startswith("https://biruni-gis.com/updates/manifest.json?v=0.3.0&e=")
+check(len(r.get("after_start") or []) == 1 and (r["after_start"][0] or "").startswith("https://biruni-gis.com/updates/manifest.json?v=" + VERSION + "&e=")
       and r["after_start"][0].endswith("&n=dm"),
       f"on: the check at start carries the version numbers and the mark, as before: {r.get('after_start')}")
 check(r.get("count_mark_kind") == "dm", "on: the first check of a day/month is marked")
