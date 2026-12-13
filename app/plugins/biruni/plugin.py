@@ -3,7 +3,7 @@ import os
 
 from qgis.core import (QgsApplication, QgsCoordinateReferenceSystem, QgsDataSourceUri, QgsProject,
                        QgsRasterLayer, QgsRectangle, QgsSettings)
-from qgis.PyQt.QtCore import QObject, QProcess, QSize, Qt, QTimer, QUrl
+from qgis.PyQt.QtCore import QObject, QSize, Qt, QTimer, QUrl
 from qgis.PyQt.QtGui import QAction, QDesktopServices, QKeySequence
 from qgis.PyQt.QtWidgets import (QApplication, QDockWidget, QLabel, QMenu, QMessageBox, QToolBar,
                                  QToolButton, QWidgetAction)
@@ -463,8 +463,10 @@ class BiruniPlugin(QObject):
 
     def unload(self):
         from . import crashlog
+        from .support import quiet_updates
         from .thesis.methodology import uninstall_recorder
 
+        quiet_updates()   # first: a late import while closing must not touch the updates (support.quiet_updates)
         crashlog.stop()
         self._optional("backup", lambda: __import__("biruni.backup.schedule", fromlist=["x"]).stop(self))
 
@@ -1109,7 +1111,9 @@ class BiruniPlugin(QObject):
 
     def _spawn_launcher(self):
         if self._restart_cmd:
-            QProcess.startDetached(self._restart_cmd, [])
+            from .support import start_launcher   # without the closing process's no-updates mark
+
+            start_launcher(self._restart_cmd)
 
     def _cancel_restart(self):
         try:

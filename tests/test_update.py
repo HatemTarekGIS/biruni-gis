@@ -275,6 +275,32 @@ out = json.loads(r.stdout.strip().splitlines()[-1]) if r.stdout.strip() else {}
 check(installed in (out.get("from") or "") and out.get("marker") is None,
       "outside an installed Biruni (tests, development) no update is used " + (r.stdout + r.stderr).strip()[-200:])
 
+# ---- a closing Biruni leaves the updates alone; the Biruni it opens again does not ----------------------------------
+QUIET_PROBE = r'''
+import json, os, sys
+sys.path.insert(0, {plugins!r})
+os.environ["BIRUNI_HOME"] = {plugins!r}
+os.environ["LOCALAPPDATA"] = {lad!r}
+os.environ.pop("BIRUNI_UPDATES", None)
+os.environ.pop("BIRUNI_NO_UPDATES", None)
+from qgis.PyQt.QtCore import QProcessEnvironment
+from biruni.update import boot
+from biruni import support
+before = boot.root()
+support.quiet_updates()
+after = boot.root()
+env = QProcessEnvironment.systemEnvironment()
+env.remove(support.QUIET) if support._quiet["set"] else None
+print(json.dumps({{"before": before, "after": after, "child": env.contains(support.QUIET)}}))
+'''
+lad = tempfile.mkdtemp()
+r = subprocess.run([sys.executable, "-c", QUIET_PROBE.format(plugins=os.path.join(ROOT, "app", "plugins"), lad=lad)],
+                   capture_output=True, text=True, env=dict(os.environ))
+q = json.loads(r.stdout.strip().splitlines()[-1]) if r.stdout.strip() else {}
+check(bool(q.get("before")) and q.get("after") is None and q.get("child") is False,
+      "while closing, a late import does not put a staged copy on trial; the restarted Biruni still updates "
+      + (r.stdout + r.stderr).strip()[-200:])
+
 httpd.shutdown()
 print(f"\n{'FAILED: ' + str(len(failures)) if failures else 'ALL PASSED'}", flush=True)
 os._exit(1 if failures else 0)

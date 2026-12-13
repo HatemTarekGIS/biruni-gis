@@ -25,7 +25,7 @@ from collections import deque
 from urllib.parse import quote
 
 from qgis.core import Qgis, QgsApplication, QgsNetworkAccessManager, QgsProject, QgsSettings
-from qgis.PyQt.QtCore import QObject, QProcess, QTimer, QUrl, pyqtSignal
+from qgis.PyQt.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, QUrl, pyqtSignal
 from qgis.PyQt.QtGui import QDesktopServices
 from qgis.PyQt.QtNetwork import QNetworkReply, QNetworkRequest
 from qgis.PyQt.QtWidgets import (QDialog, QDialogButtonBox, QLabel, QMessageBox, QPlainTextEdit, QPushButton,
@@ -56,6 +56,33 @@ def is_newer(remote, local=VERSION):
     return parse_version(remote) > parse_version(local)
 
 
+QUIET = "BIRUNI_NO_UPDATES"
+_quiet = {"set": False}
+
+
+def quiet_updates():
+    """Biruni is closing: from now on this process leaves the updates alone. While it closes, the engine drops
+    Biruni's modules, and a late import ran biruni/__init__.py again - its boot.pick() then put the staged copy on
+    trial in the dying process, so the next start took that copy for broken and went back (the update came back
+    at every start)."""
+    if not os.environ.get(QUIET):
+        os.environ[QUIET] = "1"
+        _quiet["set"] = True
+
+
+def start_launcher(launcher):
+    """Open Biruni again, detached, without the closing process's QUIET mark."""
+    p = QProcess()
+    p.setProgram(launcher)
+    p.setArguments([])
+    env = QProcessEnvironment.systemEnvironment()
+    if _quiet["set"]:
+        env.remove(QUIET)
+    p.setProcessEnvironment(env)
+    r = p.startDetached()
+    return r[0] if isinstance(r, tuple) else bool(r)
+
+
 class Support(QObject):
     updateEvent = pyqtSignal(object)   # from the update thread to the window
 
@@ -83,6 +110,7 @@ class Support(QObject):
 
     def install(self):
         self._signal().connect(self._on_message)
+        QgsApplication.instance().aboutToQuit.connect(quiet_updates)
         # a copy that an update started on trial: it is kept once Biruni has run a while
         QTimer.singleShot(20000, self._healthy)
 
@@ -96,6 +124,7 @@ class Support(QObject):
             pass
 
     def unload(self):
+        quiet_updates()
         try:
             self._signal().disconnect(self._on_message)
         except TypeError:
@@ -252,7 +281,7 @@ class Support(QObject):
             item = bar.createMessage(APP_NAME, text)
             if os.environ.get("BIRUNI_LAUNCHER"):
                 b = QPushButton(tr("Restart now"))
-                b.clicked.connect(lambda: (bar.popWidget(item), self.restart()))
+                b.clicked.connect(lambda: QTimer.singleShot(0, lambda: (bar.popWidget(item), self.restart())))
                 item.layout().addWidget(b)
             bar.pushWidget(item, Qgis.MessageLevel.Success, 0)
 
@@ -262,7 +291,9 @@ class Support(QObject):
         launcher = os.environ.get("BIRUNI_LAUNCHER")
         if not launcher or not os.path.isfile(launcher):
             return False
-        QgsApplication.instance().aboutToQuit.connect(lambda: QProcess.startDetached(launcher, []))
+        if not getattr(self, "_restart_hooked", False):   # pressed again after a cancelled close: one start only
+            self._restart_hooked = True
+            QgsApplication.instance().aboutToQuit.connect(lambda: start_launcher(launcher))
         self.iface.actionExit().trigger()
         return True
 
