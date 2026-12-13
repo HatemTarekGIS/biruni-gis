@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Biruni Field</string>
+    <string name="channel_shift">Shift recording</string>
+    <string name="shift_title">Biruni is recording your location for this shift</string>
+    <string name="shift_text">Recording continues with the screen locked.</string>
+    <string name="shift_paused">Paused</string>
+    <string name="shift_pause">Pause</string>
+    <string name="shift_resume">Resume</string>
+    <string name="shift_stop">End shift</string>
+</resources>

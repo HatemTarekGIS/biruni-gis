@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">بيروني الميدان</string>
+    <string name="channel_shift">تسجيل الوردية</string>
+    <string name="shift_title">بيروني يسجّل موقعك في هذه الوردية</string>
+    <string name="shift_text">يستمر التسجيل والشاشة مقفلة.</string>
+    <string name="shift_paused">متوقف مؤقتًا</string>
+    <string name="shift_pause">إيقاف مؤقت</string>
+    <string name="shift_resume">استئناف</string>
+    <string name="shift_stop">أنهِ الوردية</string>
+</resources>

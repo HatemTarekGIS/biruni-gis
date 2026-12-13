@@ -1,0 +1,281 @@
+package com.biruni_gis.field
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.net.http.SslError
+import android.os.Build
+import android.os.Bundle
+import android.provider.MediaStore
+import android.view.ViewGroup
+import android.window.OnBackInvokedDispatcher
+import android.webkit.GeolocationPermissions
+import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.SslErrorHandler
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.core.content.FileProvider
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import java.io.File
+
+/**
+ * The app is Biruni's phone page in a WebView locked to https://photos.biruni-gis.com/p/, plus what a browser
+ * cannot do: record the shift's positions with the screen locked (ShiftService). The page and the app talk only
+ * through a WebMessageListener limited to that exact origin and the main frame; the app never holds the room key.
+ */
+class MainActivity : Activity() {
+    private lateinit var web: WebView
+    private var bridge: NativeBridge? = null
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private var shotFile: File? = null
+    private var pendingGeo: Pair<String, GeolocationPermissions.Callback>? = null
+    private var pendingCam: PermissionRequest? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+        if (Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
+                if (web.canGoBack()) web.goBack() else finish()
+            }
+        }
+        makeWeb(savedInstanceState)
+    }
+
+    /** Builds the WebView; called again with no state when its renderer died (low memory) instead of crashing. */
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun makeWeb(savedInstanceState: Bundle?) {
+        web = WebView(this)
+        setContentView(web)
+        web.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            setGeolocationEnabled(true)
+            mediaPlaybackRequiresUserGesture = true
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            setSupportMultipleWindows(false)
+            javaScriptCanOpenWindowsAutomatically = false
+        }
+        // a shift's page keeps running when the app is behind another one
+        web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+        web.webViewClient = Client()
+        web.webChromeClient = Chrome()
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            val b = NativeBridge(this)
+            bridge = b
+            WebViewCompat.addWebMessageListener(web, "BiruniNative", setOf(Origins.ORIGIN), b)
+        }
+        if (savedInstanceState == null) web.loadUrl(Origins.startUrl(intent?.dataString))
+        else web.restoreState(savedInstanceState)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val url = intent.dataString
+        if (Origins.isPage(url)) web.loadUrl(url!!)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        web.saveState(outState)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        web.onResume()
+        bridge?.onVisible()
+    }
+
+    override fun onPause() {
+        // the WebView is paused only when no shift runs: during a shift the page drains the queue in the background
+        if (!ShiftState.load(this).on) web.onPause()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        bridge?.close()
+        web.destroy()
+        super.onDestroy()
+    }
+
+    /** Android 8-12 only: from 13 the OnBackInvokedCallback registered in onCreate handles back and gestures. */
+    @SuppressLint("GestureBackNavigation")
+    @Deprecated("Activity back handling")
+    override fun onBackPressed() {
+        if (web.canGoBack()) web.goBack() else @Suppress("DEPRECATION") super.onBackPressed()
+    }
+
+    fun webView(): WebView = web
+
+    private inner class Client : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            val url = request.url.toString()
+            if (request.isForMainFrame && Origins.isPage(url)) return false
+            if (request.isForMainFrame) openOutside(request.url)
+            return true
+        }
+
+        @SuppressLint("WebViewClientOnReceivedSslError")
+        override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+            handler.cancel()    // never overridden
+        }
+
+        /** The page's renderer was killed (low memory) or crashed: build a fresh page instead of closing the app.
+         *  A running shift is not touched: ShiftService and its sealed queue live outside the WebView. */
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            if (view !== web) return true
+            bridge?.close()
+            bridge = null
+            (view.parent as? ViewGroup)?.removeView(view)
+            view.destroy()
+            makeWeb(null)
+            return true
+        }
+    }
+
+    private fun openOutside(uri: Uri) {
+        if (uri.scheme != "https" && uri.scheme != "http" && uri.scheme != "mailto" && uri.scheme != "tel") return
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
+        } catch (e: ActivityNotFoundException) {
+            // nothing can open it
+        }
+    }
+
+    private inner class Chrome : WebChromeClient() {
+        override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
+            if (!Origins.isOrigin(origin)) {
+                callback.invoke(origin, false, false)
+                return
+            }
+            if (has(Manifest.permission.ACCESS_FINE_LOCATION)) {
+                callback.invoke(origin, true, false)
+            } else {
+                pendingGeo = origin to callback
+                requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION), REQ_GEO)
+            }
+        }
+
+        override fun onPermissionRequest(request: PermissionRequest) {
+            // the camera for QR and barcode scanning, only for the page itself
+            val ok = Origins.isOrigin(request.origin.toString()) &&
+                request.resources.all { it == PermissionRequest.RESOURCE_VIDEO_CAPTURE }
+            if (!ok) {
+                request.deny()
+                return
+            }
+            if (has(Manifest.permission.CAMERA)) {
+                request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+            } else {
+                pendingCam = request
+                requestPermissions(arrayOf(Manifest.permission.CAMERA), REQ_CAM)
+            }
+        }
+
+        override fun onShowFileChooser(view: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+            fileCallback?.onReceiveValue(null)
+            fileCallback = cb
+            val wantsImage = params.acceptTypes.any { it.startsWith("image") }
+            if (wantsImage && params.isCaptureEnabled) {
+                if (!has(Manifest.permission.CAMERA)) {
+                    requestPermissions(arrayOf(Manifest.permission.CAMERA), REQ_SHOT_CAM)
+                    return true
+                }
+                return takePhoto()
+            }
+            return try {
+                @Suppress("DEPRECATION")
+                startActivityForResult(params.createIntent(), REQ_PICK)
+                true
+            } catch (e: ActivityNotFoundException) {
+                fileCallback = null
+                false
+            }
+        }
+    }
+
+    private fun takePhoto(): Boolean {
+        val dir = File(cacheDir, "shots").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }    // the page keeps its own copy once it has read one
+        val f = File(dir, "shot-${System.currentTimeMillis()}.jpg")
+        shotFile = f
+        val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
+        val i = Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, uri)
+            .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        return try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(i, REQ_SHOT)
+            true
+        } catch (e: ActivityNotFoundException) {
+            fileCallback?.onReceiveValue(null)
+            fileCallback = null
+            false
+        }
+    }
+
+    @Deprecated("Activity results")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        val cb = fileCallback ?: return
+        fileCallback = null
+        when (requestCode) {
+            REQ_SHOT -> {
+                val f = shotFile
+                cb.onReceiveValue(if (resultCode == RESULT_OK && f != null && f.length() > 0)
+                    arrayOf(FileProvider.getUriForFile(this, "$packageName.files", f)) else null)
+            }
+            REQ_PICK -> cb.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
+            else -> cb.onReceiveValue(null)
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+        when (requestCode) {
+            REQ_GEO -> pendingGeo?.let { (o, cb) -> cb.invoke(o, granted, false) }.also { pendingGeo = null }
+            REQ_CAM -> pendingCam?.let { if (granted) it.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) else it.deny() }
+                .also { pendingCam = null }
+            REQ_SHOT_CAM -> if (granted) takePhoto() else { fileCallback?.onReceiveValue(null); fileCallback = null }
+            REQ_NOTIFY -> bridge?.onNotifyPermission(granted)
+            REQ_SHIFT_GEO -> bridge?.onShiftLocationPermission(granted)
+        }
+    }
+
+    fun has(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+
+    fun askNotifications() {
+        if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFY)
+        else bridge?.onNotifyPermission(true)
+    }
+
+    fun askLocation() {
+        requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+            REQ_SHIFT_GEO)
+    }
+
+    companion object {
+        const val REQ_GEO = 11
+        const val REQ_CAM = 12
+        const val REQ_SHOT = 13
+        const val REQ_SHOT_CAM = 14
+        const val REQ_PICK = 15
+        const val REQ_NOTIFY = 16
+        const val REQ_SHIFT_GEO = 17
+    }
+}

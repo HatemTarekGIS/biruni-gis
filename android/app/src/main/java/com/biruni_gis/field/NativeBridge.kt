@@ -1,0 +1,223 @@
+package com.biruni_gis.field
+
+import android.annotation.SuppressLint
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
+import android.webkit.WebView
+import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.WebMessageCompat
+import androidx.webkit.WebViewCompat
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * The page's only way to the app: window.BiruniNative.postMessage(JSON) from https://photos.biruni-gis.com,
+ * main frame only. Requests are {v:1, id, op, ...}; replies {id, ok, ...}; the app also sends {ev:"tick", queued}.
+ *
+ *   hello                        -> {api, app, shift}
+ *   shiftStart {rt, sh, mode, hours, tz, maxMs, texts{title,text,pause,stop}}
+ *   shiftStop {why} · shiftPolicy {mode, hours, tz}
+ *   drain {rt, after, max}       -> {items:[{i, k, sh, b}]}     ack {rt, upto}
+ *   openSettings {what: "battery" | "app" | "location"}
+ */
+// Built only after MainActivity checked WebViewFeature.WEB_MESSAGE_LISTENER, so postMessage is always supported here.
+@SuppressLint("RequiresFeature")
+class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageListener {
+    private val main = Handler(Looper.getMainLooper())
+    private val queue by lazy { FixQueue(act) }
+    private var proxy: JavaScriptReplyProxy? = null
+    private var pendingStart: Pair<String, JSONObject>? = null
+    private var lastTick = 0L
+    private val ticker = object : Runnable {
+        override fun run() {
+            tickPage()
+            main.postDelayed(this, TICK_MS)
+        }
+    }
+
+    override fun onPostMessage(view: WebView, message: WebMessageCompat, sourceOrigin: Uri, isMainFrame: Boolean,
+                               replyProxy: JavaScriptReplyProxy) {
+        if (!isMainFrame || sourceOrigin.toString().trimEnd('/') != Origins.ORIGIN) return
+        val raw = message.data ?: return
+        if (raw.length > 64_000) return
+        val m = try { JSONObject(raw) } catch (e: Exception) { return }
+        if (m.optInt("v") != 1) return
+        val id = m.optString("id").take(40)
+        proxy = replyProxy
+        try {
+            handle(id, m)
+        } catch (e: Exception) {
+            reply(id, JSONObject().put("ok", false).put("err", "error"))
+        }
+    }
+
+    private fun handle(id: String, m: JSONObject) {
+        when (m.optString("op")) {
+            "hello" -> {
+                reply(id, JSONObject().put("ok", true).put("api", API).put("app", BuildConfig.VERSION_NAME)
+                    .put("shift", shiftJson()))
+                main.removeCallbacks(ticker)
+                main.postDelayed(ticker, TICK_MS)
+            }
+            "state" -> reply(id, JSONObject().put("ok", true).put("shift", shiftJson()))
+            "shiftStart" -> shiftStart(id, m)
+            "shiftStop" -> {
+                val why = m.optString("why").takeIf { it in Items.EVENT_WHY } ?: "user"
+                if (ShiftState.load(act).on) ShiftService.send(act, ShiftService.ACT_STOP) { it.putExtra("why", why) }
+                reply(id, JSONObject().put("ok", true))
+            }
+            "shiftPolicy" -> {
+                val s = ShiftState.load(act)
+                val mode = m.optString("mode")
+                if (s.on && mode in ShiftState.MODES) {
+                    s.copy(mode = mode, hours = hoursOf(m), tz = m.optInt("tz", s.tz)).save(act)
+                    ShiftService.send(act, ShiftService.ACT_POLICY)
+                }
+                reply(id, JSONObject().put("ok", true))
+            }
+            "drain" -> {
+                val rt = m.optString("rt")
+                if (!ShiftState.validRoom(rt)) return reply(id, JSONObject().put("ok", false).put("err", "rt"))
+                val rows = queue.drain(rt, m.optLong("after", 0), m.optInt("max", 200))
+                val items = JSONArray()
+                for (r in rows) items.put(JSONObject().put("i", r.i).put("k", r.k).put("sh", r.sh).put("b", r.body))
+                reply(id, JSONObject().put("ok", true).put("items", items))
+            }
+            "ack" -> {
+                val rt = m.optString("rt")
+                if (!ShiftState.validRoom(rt)) return reply(id, JSONObject().put("ok", false).put("err", "rt"))
+                val n = queue.ack(rt, m.optLong("upto", 0))
+                reply(id, JSONObject().put("ok", true).put("n", n))
+            }
+            "openSettings" -> {
+                openSettings(m.optString("what"))
+                reply(id, JSONObject().put("ok", true))
+            }
+            else -> reply(id, JSONObject().put("ok", false).put("err", "op"))
+        }
+    }
+
+    private fun hoursOf(m: JSONObject): String {
+        val a = m.optJSONArray("hours") ?: return "[]"
+        return a.toString().take(8000)     // HoursPolicy.parse keeps only valid rows when it is read
+    }
+
+    private fun shiftStart(id: String, m: JSONObject) {
+        val rt = m.optString("rt")
+        val sh = m.optString("sh")
+        val mode = m.optString("mode")
+        if (!ShiftState.validRoom(rt) || !ShiftState.validShift(sh) || mode !in ShiftState.MODES) {
+            return reply(id, JSONObject().put("ok", false).put("err", "args"))
+        }
+        if (!act.has(Manifest.permission.ACCESS_FINE_LOCATION)) {
+            pendingStart = id to m
+            act.askLocation()
+            return
+        }
+        // Hatem's decision: no notification, no shift (the worker must always see that it records)
+        if (Build.VERSION.SDK_INT >= 33 && !act.has(Manifest.permission.POST_NOTIFICATIONS)) {
+            pendingStart = id to m
+            act.askNotifications()
+            return
+        }
+        doStart(id, m)
+    }
+
+    private fun doStart(id: String, m: JSONObject) {
+        val texts = m.optJSONObject("texts") ?: JSONObject()
+        val now = System.currentTimeMillis()
+        val old = ShiftState.load(act)
+        val resume = old.on && old.sh == m.optString("sh") && old.rt == m.optString("rt")
+        val s = ShiftState(
+            on = true, rt = m.optString("rt"), sh = m.optString("sh"), mode = m.optString("mode"),
+            hours = hoursOf(m), tz = m.optInt("tz", 0).coerceIn(-840, 840),
+            since = if (resume) old.since else now,
+            maxMs = m.optLong("maxMs", 12 * 3_600_000L).coerceIn(60_000L, 12 * 3_600_000L),
+            lastFix = if (resume) old.lastFix else 0,
+            title = texts.optString("title").take(80), text = texts.optString("text").take(160),
+            pauseTxt = texts.optString("pause").take(30), stopTxt = texts.optString("stop").take(30),
+        )
+        s.save(act)
+        val q = queue
+        if (resume) {
+            if (old.lastFix > 0 && now > old.lastFix) Items.gap(now, now - old.lastFix, "killed")?.let { q.add(s.rt, s.sh, it) }
+            Items.event(now, "resume", "killed")?.let { q.add(s.rt, s.sh, it) }
+        } else {
+            Items.event(now, "start", "user")?.let { q.add(s.rt, s.sh, it) }
+        }
+        ShiftService.send(act, ShiftService.ACT_START)
+        reply(id, JSONObject().put("ok", true).put("shift", shiftJson()).put("battery", batteryFree()))
+    }
+
+    fun onNotifyPermission(granted: Boolean) {
+        val (id, m) = pendingStart ?: return
+        pendingStart = null
+        if (granted) doStart(id, m) else reply(id, JSONObject().put("ok", false).put("err", "notify"))
+    }
+
+    fun onShiftLocationPermission(granted: Boolean) {
+        val (id, m) = pendingStart ?: return
+        pendingStart = null
+        if (granted) shiftStart(id, m) else reply(id, JSONObject().put("ok", false).put("err", "location"))
+    }
+
+    private fun batteryFree(): Boolean {
+        val pm = act.getSystemService(PowerManager::class.java)
+        return pm.isIgnoringBatteryOptimizations(act.packageName)
+    }
+
+    private fun openSettings(what: String) {
+        val i = when (what) {
+            "battery" -> Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            "location" -> Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+            else -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + act.packageName))
+        }
+        try { act.startActivity(i) } catch (e: Exception) {
+            try { act.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + act.packageName))) }
+            catch (e2: Exception) {}
+        }
+    }
+
+    private fun shiftJson(): JSONObject {
+        val s = ShiftState.load(act)
+        val o = JSONObject().put("on", s.on).put("paused", s.paused).put("running", ShiftService.running)
+        if (s.on) o.put("rt", s.rt).put("sh", s.sh).put("since", s.since).put("lastFix", s.lastFix).put("mode", s.mode)
+        return o
+    }
+
+    /** Tell the page how much waits, at most every 5 s, so it relays even while the app is behind another one. */
+    private fun tickPage() {
+        val p = proxy ?: return
+        val s = ShiftState.load(act)
+        if (!s.on && lastTick > 0) return
+        val now = System.currentTimeMillis()
+        if (now - lastTick < 5_000) return
+        lastTick = now
+        val n = if (ShiftState.validRoom(s.rt)) queue.count(s.rt) else 0
+        try { p.postMessage(JSONObject().put("ev", "tick").put("queued", n).put("shift", shiftJson()).toString()) }
+        catch (e: Exception) {}
+    }
+
+    fun onVisible() { lastTick = 0; tickPage() }
+
+    fun close() {
+        main.removeCallbacks(ticker)
+        proxy = null
+    }
+
+    private fun reply(id: String, o: JSONObject) {
+        val p = proxy ?: return
+        try { p.postMessage(o.put("id", id).toString()) } catch (e: Exception) {}
+    }
+
+    companion object {
+        const val API = 1
+        private const val TICK_MS = 15_000L
+    }
+}

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- the camera writes each photo here; the page takes it and the file is deleted -->
+    <cache-path name="shots" path="shots/" />
+</paths>
