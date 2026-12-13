@@ -98,7 +98,7 @@ small.setPixelSize(22)
 p.setFont(small)
 p.setPen(QColor(255, 255, 255, 150))
 p.drawText(QRectF(96, H - 92, W - 192, 40), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-           f"Version {version}   ·   Free and open source   ·   Based on QGIS")
+           "Free and open source   ·   Based on QGIS")  # no version: updates never replace this picture
 p.end()
 img.save(os.path.join(out, "splash.png"))
 print("branding written to", out)
