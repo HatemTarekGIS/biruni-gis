@@ -214,6 +214,10 @@ h1, h2 { color: var(--ink2); }
 html[lang="ar"] .hero h1 { font-size: 48px; line-height: 1.35; }
 .hero .lead { margin: 24px 0 30px; font-size: 18px; max-width: 42ch; }
 .hero-meta { margin-top: 14px; font-size: 14.5px; color: var(--muted); }
+.dl-count:not([hidden]) { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; padding: 7px 16px; border-radius: 999px; background: #E8F3F1; border: 1px solid #BFDCD7; color: #0E3B36; font-size: 15px; }
+.dl-count:not([hidden])::before { content: "⬇"; font-size: 15px; color: #0E6B60; }
+.dl-count b { font-size: 21px; font-weight: 800; color: #0E6B60; }
+.dl-count a { font-size: 13.5px; }
 .hero-links { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 15px; }
 .hero-media { position: relative; margin-inline-end: calc(-1 * clamp(24px, calc((100vw - 1280px) / 2 + 24px), 104px)); }
 .hero-media .phone { position: absolute; bottom: -64px; inset-inline-start: 14px; box-shadow: 0 0 0 6px #fff; }
