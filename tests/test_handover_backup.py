@@ -237,6 +237,70 @@ check(mailbox.load_secret(mb_new_st) == mb_secret_val
       and mb_secret_val not in str(mb_new_st.value(mailbox.SECRET_KEY, "")),
       "key_backup_carries_mb_secret: restores mb_secret DPAPI-protected while keeping stored days")
 
+# ---- company identity (br) round trip & old backup without br -----------------------------------------------------
+from biruni.field_photos import brand  # noqa: E402
+from biruni.secure import crypto as _crypto  # noqa: E402
+from qgis.PyQt.QtGui import QColor, QImage  # noqa: E402
+
+br_dir = os.path.join(work, "v2-br-office")
+br_st = FakeSettings()
+_ = bridge.load_key(br_st)
+br_hk = HandoverKey(br_dir)
+br_logo_src = os.path.join(work, "br-logo.png")
+_im = QImage(96, 96, QImage.Format.Format_RGBA8888)
+_im.fill(QColor("#2563EB"))
+_im.save(br_logo_src, "PNG")
+br_saved = brand.set_brand("Delta Survey Co.", "Welcome team", "#2563eb", br_logo_src, folder=br_dir)
+br_logo_before = brand.load_logo(br_dir)
+bak_br = os.path.join(work, "office-br.biruni-key")
+check(handover.backup_v2(br_dir, bak_br, STRONG, br_st) == br_hk.public, "v2 backup with brand written")
+
+br_new_dir = os.path.join(work, "v2-br-restored")
+br_new_st = FakeSettings()
+check(handover.restore(br_new_dir, bak_br, STRONG, br_new_st) == br_hk.public, "v2 backup with brand restored")
+br_restored = brand.load(br_new_dir)
+check(
+    br_restored["n"] == "Delta Survey Co."
+    and br_restored["w"] == "Welcome team"
+    and br_restored["ac"] == "2563EB"
+    and br_restored["lg"] == br_saved["lg"]
+    and br_restored["seq"] > br_saved["seq"]
+    and brand.load_logo(br_new_dir) == br_logo_before,
+    "br round trip restores name, welcome, accent, logo bytes, and advances seq",
+)
+
+# Restoring an older backup keeps a newer brand on the target PC while raising seq
+br_newer = brand.set_brand("Newer Delta Co.", "Updated", "#16A34A", None, remove_logo=True, folder=br_new_dir)
+handover.restore(br_new_dir, bak_br, STRONG, br_new_st)
+br_after_old = brand.load(br_new_dir)
+check(
+    br_after_old["n"] == "Newer Delta Co."
+    and br_after_old["ac"] == "16A34A"
+    and br_after_old["lg"] is None
+    and br_after_old["seq"] > br_newer["seq"],
+    "br restore: older backup keeps newer brand and advances seq",
+)
+
+# Old v2 backup without a 'br' key still restores cleanly and leaves existing brand untouched
+legacy_doc = json.load(open(bak_br, encoding="utf-8"))
+legacy_body = json.loads(
+    _crypto.unseal(_crypto.derive(STRONG, legacy_doc["kdf"]), _crypto.unb64(legacy_doc["ct"]),
+                   handover._aad2(legacy_doc["pub"])).decode("utf-8")
+)
+legacy_body.pop("br", None)
+legacy_kdf = _crypto.new_kdf()
+legacy_ct = _crypto.seal(_crypto.derive(STRONG, legacy_kdf), json.dumps(legacy_body).encode("utf-8"),
+                         handover._aad2(legacy_doc["pub"]))
+legacy_bak = os.path.join(work, "office-legacy-no-br.biruni-key")
+with open(legacy_bak, "w", encoding="utf-8") as f:
+    json.dump(dict(legacy_doc, kdf=legacy_kdf, ct=_crypto.b64(legacy_ct)), f)
+
+legacy_dir = os.path.join(work, "v2-legacy-restored")
+legacy_st = FakeSettings()
+check(handover.restore(legacy_dir, legacy_bak, STRONG, legacy_st) == br_hk.public
+      and brand.load(legacy_dir)["seq"] == 0,
+      "old v2 backup without br restores cleanly")
+
 shutil.rmtree(work, ignore_errors=True)
 print(f"\n{'FAILED ' + str(len(failures)) if failures else 'ALL PASSED'}")
 sys.exit(1 if failures else 0)

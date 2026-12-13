@@ -1,0 +1,234 @@
+{
+  "version": 1,
+  "description": "Shared Python/JS test vectors for company identity text cleaning and WCAG colour derivation.",
+  "clean": [
+    {
+      "id": "empty",
+      "in": {"n": "", "w": "", "ac": ""},
+      "out": {"n": "", "w": "", "ac": ""}
+    },
+    {
+      "id": "english_plain_punct",
+      "in": {"n": "Nile Survey & GIS Co.", "w": "Welcome! Team A/B (08:00-17:00), #1", "ac": "#2563eb"},
+      "out": {"n": "Nile Survey & GIS Co.", "w": "Welcome! Team A/B (08:00-17:00), #1", "ac": "2563EB"}
+    },
+    {
+      "id": "arabic_plain_punct",
+      "in": {"n": "مكتب النيل للمساحة", "w": "أهلاً بكم، يرجى توثيق النقاط؟", "ac": "12a594"},
+      "out": {"n": "مكتب النيل للمساحة", "w": "أهلاً بكم، يرجى توثيق النقاط؟", "ac": "12A594"}
+    },
+    {
+      "id": "nfc_combining",
+      "in": {"n": "Ge\u0301ome\u0300tres Associe\u0301s", "w": "Cafe\u0301", "ac": ""},
+      "out": {"n": "G\u00e9om\u00e8tres Associ\u00e9s", "w": "Caf\u00e9", "ac": ""}
+    },
+    {
+      "id": "strip_bidi_controls",
+      "in": {"n": "Acme\u202e Survey\u202c\u2066\u2069\u061c", "w": "\u200eHello\u200f \u202dWorld\u202a", "ac": ""},
+      "out": {"n": "Acme Survey", "w": "Hello World", "ac": ""}
+    },
+    {
+      "id": "strip_zero_width",
+      "in": {"n": "Delta\u200b\u200c\u200d\ufeff\u2060 Co.", "w": "Hi\u00adthere\u200b!", "ac": ""},
+      "out": {"n": "Delta Co.", "w": "Hithere!", "ac": ""}
+    },
+    {
+      "id": "strip_unicode_tags",
+      "in": {"n": "Survey\udb40\udc01\udb40\udc41\udb40\udc7f Team", "w": "Tag\udb40\udc61test", "ac": ""},
+      "out": {"n": "Survey Team", "w": "Tagtest", "ac": ""}
+    },
+    {
+      "id": "multiline_and_cc_controls",
+      "in": {"n": "  Alpha\t\u0000Beta\u0007\u007f  ", "w": "Line 1\r\nLine 2\nLine 3\u2028Line 4", "ac": ""},
+      "out": {"n": "Alpha Beta", "w": "Line 1 Line 2 Line 3 Line 4", "ac": ""}
+    },
+    {
+      "id": "strip_disallowed_symbols_and_emoji",
+      "in": {"n": "Apex \ud83d\ude80 GIS <co>", "w": "Ready ~ [ok] {1}", "ac": ""},
+      "out": {"n": "Apex GIS co", "w": "Ready ok 1", "ac": ""}
+    },
+    {
+      "id": "max_lengths_ok",
+      "in": {
+        "n": "1234567890123456789012345678901234567890",
+        "w": "123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890",
+        "ac": "AABBCC"
+      },
+      "out": {
+        "n": "1234567890123456789012345678901234567890",
+        "w": "123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890",
+        "ac": "AABBCC"
+      }
+    },
+    {
+      "id": "name_too_long",
+      "in": {"n": "12345678901234567890123456789012345678901", "w": "", "ac": ""},
+      "error": "name_too_long"
+    },
+    {
+      "id": "welcome_too_long",
+      "in": {
+        "n": "Acme",
+        "w": "1234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901",
+        "ac": ""
+      },
+      "error": "welcome_too_long"
+    },
+    {
+      "id": "url_scheme_in_name",
+      "in": {"n": "https://evil.example", "w": "", "ac": ""},
+      "error": "url_not_allowed"
+    },
+    {
+      "id": "url_scheme_in_welcome",
+      "in": {"n": "Acme", "w": "See HTTP://example.com for help", "ac": ""},
+      "error": "url_not_allowed"
+    },
+    {
+      "id": "url_www_in_name",
+      "in": {"n": "www.acme-survey.eg", "w": "", "ac": ""},
+      "error": "url_not_allowed"
+    },
+    {
+      "id": "url_www_obfuscated_zwsp",
+      "in": {"n": "Acme", "w": "Visit W\u200bWW.evil.com", "ac": ""},
+      "error": "url_not_allowed"
+    },
+    {
+      "id": "url_scheme_obfuscated_zwsp",
+      "in": {"n": "ftp:\u200b//files.local", "w": "", "ac": ""},
+      "error": "url_not_allowed"
+    },
+    {
+      "id": "biruni_en_name",
+      "in": {"n": "Biruni Survey Office", "w": "", "ac": ""},
+      "error": "reserved_name"
+    },
+    {
+      "id": "biruni_en_upper_welcome",
+      "in": {"n": "Acme", "w": "Official BIRUNI partner", "ac": ""},
+      "error": "reserved_name"
+    },
+    {
+      "id": "biruni_en_obfuscated_zwsp",
+      "in": {"n": "bi\u200bruni office", "w": "", "ac": ""},
+      "error": "reserved_name"
+    },
+    {
+      "id": "biruni_en_obfuscated_rlo",
+      "in": {"n": "bi\u202eruni office", "w": "", "ac": ""},
+      "error": "reserved_name"
+    },
+    {
+      "id": "biruni_en_macrons",
+      "in": {"n": "Al-B\u012br\u016bn\u012b Survey", "w": "", "ac": ""},
+      "error": "reserved_name"
+    },
+    {
+      "id": "biruni_ar_name",
+      "in": {"n": "شركة بيروني للمساحة", "w": "", "ac": ""},
+      "error": "reserved_name"
+    },
+    {
+      "id": "biruni_ar_al_welcome",
+      "in": {"n": "شركة النيل", "w": "مكتب البيروني", "ac": ""},
+      "error": "reserved_name"
+    },
+    {
+      "id": "biruni_ar_tashkeel_tatweel",
+      "in": {"n": "بِـيرُونِي", "w": "", "ac": ""},
+      "error": "reserved_name"
+    },
+    {
+      "id": "accent_word",
+      "in": {"n": "Acme", "w": "", "ac": "red"},
+      "error": "invalid_accent"
+    },
+    {
+      "id": "accent_short_hex",
+      "in": {"n": "Acme", "w": "", "ac": "123"},
+      "error": "invalid_accent"
+    },
+    {
+      "id": "accent_bad_hex_chars",
+      "in": {"n": "Acme", "w": "", "ac": "GGGGGG"},
+      "error": "invalid_accent"
+    },
+    {
+      "id": "accent_double_hash",
+      "in": {"n": "Acme", "w": "", "ac": "##12A594"},
+      "error": "invalid_accent"
+    },
+    {
+      "id": "accent_seven_hex",
+      "in": {"n": "Acme", "w": "", "ac": "12A5940"},
+      "error": "invalid_accent"
+    }
+  ],
+  "derive": [
+    {
+      "ac": "",
+      "out": {"light": "#12A594", "dark": "#12A594", "print": "#0E7D70", "ink": "#000000", "soft": "#DBF2EF", "adjusted": false}
+    },
+    {
+      "ac": "12A594",
+      "out": {"light": "#12A594", "dark": "#12A594", "print": "#0E7D70", "ink": "#000000", "soft": "#DBF2EF", "adjusted": false}
+    },
+    {
+      "ac": "#12a594",
+      "out": {"light": "#12A594", "dark": "#12A594", "print": "#0E7D70", "ink": "#000000", "soft": "#DBF2EF", "adjusted": false}
+    },
+    {
+      "ac": "16A34A",
+      "out": {"light": "#16A34A", "dark": "#16A34A", "print": "#117C38", "ink": "#000000", "soft": "#DCF1E4", "adjusted": false}
+    },
+    {
+      "ac": "D97706",
+      "out": {"light": "#D97706", "dark": "#D97706", "print": "#A55A05", "ink": "#000000", "soft": "#F9EBDA", "adjusted": false}
+    },
+    {
+      "ac": "2563EB",
+      "out": {"light": "#2563EB", "dark": "#5988F0", "print": "#2563EB", "ink": "#FFFFFF", "soft": "#DEE8FC", "adjusted": true}
+    },
+    {
+      "ac": "DC2626",
+      "out": {"light": "#DC2626", "dark": "#E45A5A", "print": "#DC2626", "ink": "#FFFFFF", "soft": "#FADEDE", "adjusted": true}
+    },
+    {
+      "ac": "FFFF00",
+      "out": {"light": "#999900", "dark": "#FFFF00", "print": "#707000", "ink": "#000000", "soft": "#F0F0D9", "adjusted": true}
+    },
+    {
+      "ac": "FFFFFF",
+      "out": {"light": "#858585", "dark": "#FFFFFF", "print": "#707070", "ink": "#000000", "soft": "#EDEDED", "adjusted": true}
+    },
+    {
+      "ac": "000000",
+      "out": {"light": "#000000", "dark": "#8F8F8F", "print": "#000000", "ink": "#FFFFFF", "soft": "#D9D9D9", "adjusted": true}
+    },
+    {
+      "ac": "171B20",
+      "out": {"light": "#171B20", "dark": "#86888B", "print": "#171B20", "ink": "#FFFFFF", "soft": "#DCDDDE", "adjusted": true}
+    },
+    {
+      "ac": "7C3AED",
+      "out": {"light": "#7C3AED", "dark": "#9B69F1", "print": "#7C3AED", "ink": "#FFFFFF", "soft": "#EBE1FC", "adjusted": true}
+    },
+    {
+      "ac": "F59E0B",
+      "out": {"light": "#CE8509", "dark": "#F59E0B", "print": "#935F07", "ink": "#000000", "soft": "#F8EDDA", "adjusted": true}
+    },
+    {
+      "ac": "0EA5E9",
+      "out": {"light": "#0D98D6", "dark": "#0EA5E9", "print": "#0B7DB1", "ink": "#000000", "soft": "#DBF0F9", "adjusted": true}
+    },
+    {
+      "ac": "888888",
+      "out": {"light": "#888888", "dark": "#888888", "print": "#727272", "ink": "#000000", "soft": "#EDEDED", "adjusted": false}
+    },
+    {
+      "ac": "not-hex",
+      "error": "invalid_accent"
+    }
+  ]
+}
