@@ -50,6 +50,23 @@
      ]
     }
    ]
+  },
+  "asset_barcode": {
+   "biruni_capture": 1,
+   "id": "asset_barcode",
+   "rev": 1,
+   "title": "Asset scan",
+   "job": [],
+   "nodes": [
+    {
+     "id": "tag",
+     "label": "Asset tag",
+     "req": true,
+     "q": [
+      {"name": "asset_code", "label": "Asset code", "type": "barcode", "req": true, "keep": false}
+     ]
+    }
+   ]
   }
  },
  "vectors": [
@@ -183,6 +200,39 @@
    "records": [],
    "expected_missing_keys": [":floors"],
    "expected_complete": false
+  },
+  {
+   "name": "barcode_missing_when_unanswered",
+   "schema": "asset_barcode",
+   "state": {
+    "v": 1, "job": "J2000001", "dev": "dev00001", "rev": 1, "t": 1000,
+    "inst": {}, "ans": {}, "note": {}, "ph": {}, "skip": {}
+   },
+   "records": [],
+   "expected_missing_keys": [":tag"],
+   "expected_complete": false
+  },
+  {
+   "name": "barcode_control_chars_only_treated_as_missing",
+   "schema": "asset_barcode",
+   "state": {
+    "v": 1, "job": "J2000001", "dev": "dev00001", "rev": 2, "t": 2000,
+    "inst": {}, "ans": {":tag": {"asset_code": ["\t\r\n\u0000", 2000]}}, "note": {}, "ph": {}, "skip": {}
+   },
+   "records": [],
+   "expected_missing_keys": [":tag"],
+   "expected_complete": false
+  },
+  {
+   "name": "barcode_valid_value_completes_slot",
+   "schema": "asset_barcode",
+   "state": {
+    "v": 1, "job": "J2000001", "dev": "dev00001", "rev": 3, "t": 3000,
+    "inst": {}, "ans": {":tag": {"asset_code": ["AST\t0042\n", 3000]}}, "note": {}, "ph": {}, "skip": {}
+   },
+   "records": [],
+   "expected_missing_keys": [],
+   "expected_complete": true
   }
  ]
 }

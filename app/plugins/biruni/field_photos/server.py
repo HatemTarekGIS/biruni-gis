@@ -30,7 +30,7 @@ from urllib.parse import parse_qs, urlsplit
 from ..i18n import tr
 from ..local_server import ExclusiveServer
 from . import page_avg, page_nav, page_safe, page_scan
-from .capture import DEV_RE as CAP_DEV_RE, JOB_ID_RE, clean_cap
+from .capture import DEV_RE as CAP_DEV_RE, JOB_ID_RE, _barcode, clean_cap, clean_gps
 
 PHOTO_PORT = 10112
 MAX_PHOTO = 40 * 1024 * 1024
@@ -117,6 +117,23 @@ def clean_meta(m, form=()):
     cap = clean_cap(m.get("cap"))
     if cap is not None:
         out["cap"] = cap
+    avg_best = _num(m.get("avg_best"), 0, 100000)
+    if avg_best is not None:
+        out["avg_best"] = avg_best
+    avg_dur = _num(m.get("avg_dur"), 0, 86400)
+    if avg_dur is not None:
+        out["avg_dur"] = avg_dur
+    avg_raw = _int(m.get("avg_raw"), 0, 100000)
+    if avg_raw is not None:
+        out["avg_raw"] = avg_raw
+    avg_m = m.get("avg_m")
+    if isinstance(avg_m, str) and avg_m in ("m", "a", "r"):
+        out["avg_m"] = avg_m
+    if isinstance(m.get("avg_ok"), bool):
+        out["avg_ok"] = m["avg_ok"]
+    seq = _int(m.get("seq"), 0, 1_000_000_000)
+    if seq is not None:
+        out["seq"] = seq
     return out
 
 
@@ -188,7 +205,7 @@ def clean_hs(m):
     t = int(t) if t else int(time.time() * 1000)
     route = str(m.get("route") or "")
     route = route if route in ("lan", "direct", "relay", "peer", "mqtt", "org", "own", "tunnel", "drive", "r2") else ""
-    return {
+    out = {
         "id": d,
         "d": d,
         "name": _text(m.get("n") or m.get("name"), 40),
@@ -203,6 +220,11 @@ def clean_hs(m):
         "t": t,
         "route": route,
     }
+    for k in ("mem", "bd", "orph", "ct", "rv", "ex"):
+        v = _int(m.get(k), 0, 1_000_000_000)
+        if v is not None:
+            out[k] = v
+    return out
 
 
 NETS = ("wifi", "cellular", "ethernet", "bluetooth", "wimax", "none", "other", "unknown")
@@ -263,7 +285,7 @@ def indoor_payload(levels, units):
 
 
 # ---- the form: questions the user designs on the PC, answered on the phone with each photo ----
-FIELD_TYPES = ("text", "number", "integer", "choice", "multi", "yesno", "date")
+FIELD_TYPES = ("text", "number", "integer", "choice", "multi", "yesno", "date", "barcode")
 MAX_FIELDS, MAX_CHOICES = 30, 50
 # columns the photos layer has already (dock.FIELDS) - a question never takes one of these names
 RESERVED = {"fid", "geom", "geometry", "photo_id", "photo", "taken", "kind", "note", "accuracy_m", "altitude",
@@ -331,6 +353,8 @@ def clean_values(form, values):
             continue
         if t == "text":
             v = _text(v, 250)
+        elif t == "barcode":
+            v = _barcode(v)
         elif t in ("number", "integer"):
             v = _num(v, f.get("min"), f.get("max"))
             if v is None or (t == "integer" and v != int(v)):
@@ -1263,6 +1287,14 @@ class PhotoServer:
                         self._send(404)
                 elif route == "sw.js":
                     self._send(200, b"/* sw */", "application/javascript")
+                elif route in ("scan.js", "zxing_reader.wasm"):
+                    zpath = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vendor", "zxing", route)
+                    ctype = "application/javascript; charset=utf-8" if route == "scan.js" else "application/wasm"
+                    try:
+                        with open(zpath, "rb") as f:
+                            self._send(200, f.read(), ctype)
+                    except OSError:
+                        self._send(404)
                 elif route == "bridge" and self._local():
                     from .bridge import receiver_page
 
@@ -1657,6 +1689,21 @@ class PhotoServer:
         self._publish_guide()
         return len(payload.get("jobs", ())) if payload else 0
 
+    def set_options(self, options):
+        """Put office options into guide.opt (gps defaults for free photos, nav toggle)."""
+        if options is None:
+            self._options = None
+        elif isinstance(options, dict):
+            opt = {"nav": options["nav"] if isinstance(options.get("nav"), bool) else True}
+            g = clean_gps(options.get("gps"))
+            if g:
+                opt["gps"] = g
+            self._options = opt
+        else:
+            self._options = {"nav": True}
+        self._publish_guide()
+        return self._options
+
     def _publish_guide(self):
         self.guide_v += 1
         self.guide, n = guide_bytes(self.guide_v, getattr(self, "_guide_items", []))
@@ -1666,7 +1713,8 @@ class PhotoServer:
         pl = getattr(self, "pl", None)
         mb = getattr(self, "mb", None)
         br = getattr(self, "br", None)
-        if indoor or cap or rl or pl or mb or br:
+        opt = getattr(self, "_options", None)
+        if indoor or cap or rl or pl or mb or br or opt:
             g = json.loads(self.guide)
             if indoor:
                 g["indoor"] = indoor
@@ -1680,6 +1728,8 @@ class PhotoServer:
                 g["mb"] = mb
             if br:
                 g["br"] = br
+            if opt:
+                g["opt"] = opt
             self.guide = json.dumps(g, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         return n
 
@@ -2402,10 +2452,11 @@ function drawFormIn(box,form,vmap,onch){if(!box)return;box.textContent='';(form|
  if(['choice','multi','yesno'].includes(f.type)){const c=document.createElement('div');c.className='kinds';chips(f,c,vmap,onch);d.appendChild(c)}
  else{const i=document.createElement('input');i.className='in';i.autocomplete='off';i.enterKeyHint='next';
   i.type=f.type==='date'?'date':'text';if(f.type==='number')i.inputMode='decimal';if(f.type==='integer')i.inputMode='numeric';if(f.type!=='text')i.dir='ltr';
-  if(f.type==='text')i.maxLength=250;
+  if(f.type==='text'||f.type==='barcode')i.maxLength=250;
   if(f.min!=null||f.max!=null)i.placeholder=(f.min!=null?f.min:'')+' – '+(f.max!=null?f.max:'');
   i.value=vmap[f.name]!=null?vmap[f.name]:'';i.oninput=()=>{if(i.value==='')delete vmap[f.name];else vmap[f.name]=i.value;
-   d.classList.remove('bad');onch(f.name,vmap[f.name])};d.appendChild(i)}
+   d.classList.remove('bad');onch(f.name,vmap[f.name])};d.appendChild(i);
+  if(f.type==='barcode'&&typeof scanField==='function')scanField(d,f)}
  box.appendChild(d)})}
 function drawForm(){drawFormIn($('form'),FORM,vals,saveVals)}
 /* checked before the camera opens: null and the field marked when something is missing or wrong */
@@ -2416,6 +2467,8 @@ function checkForm(form,vmap,box){const out={};let first=null,why='';const root=
    if(digits(v)===''||!isFinite(n)||(f.type==='integer'&&!Number.isInteger(n))||(f.min!=null&&n<f.min)||(f.max!=null&&n>f.max)){
     ok=false;why=why||'bad'}else out[f.name]=n}
   else if(f.type==='text')out[f.name]=String(v).trim().slice(0,250);
+  else if(f.type==='barcode'){const s=String(v).replace(/[\x00-\x1f\x7f-\x9f]/g,' ').trim().slice(0,250);
+   if(!s){if(f.req){ok=false;why=why||'need'}}else out[f.name]=s}
   else out[f.name]=v;
   const e=root.querySelector('.fld[data-name="'+f.name+'"]');
   if(e){e.classList.remove('bad');if(!ok){void e.offsetWidth;e.classList.add('bad');first=first||e}}}
@@ -2464,7 +2517,7 @@ function setGuide(g){if(!g||!Array.isArray(g.items))return;GUIDE=g;INDOOR=g.indo
  if(g.mb&&typeof mbTake==='function')mbTake(g.mb);
   if(g.br&&typeof brTake==='function')brTake(g.br);
  try{const j=JSON.stringify(g);if(j.length<250000)keep('biruni-guide-'+ROOM,j)}catch(e){}
- $('guideCard').classList.toggle('hide',!g.items.length);drawGuide();if(room)drawRoom()}
+ $('guideCard').classList.toggle('hide',!g.items.length&&!(typeof navActive==='function'&&navActive()));drawGuide();if(room)drawRoom()}
 /*MOD:nav*/
 /* inside a building the GPS cannot help: the code on the room's door says where the phone is,
    and a tap on the room's plan says where in the room */
@@ -2586,7 +2639,10 @@ async function sealRecord(it){if(!it)return it;
 function openDb(){return new Promise(r=>{try{const q=indexedDB.open('biruni-photos',1);
  q.onupgradeneeded=()=>q.result.createObjectStore('q',{keyPath:'id'});q.onsuccess=()=>r(q.result);
  q.onerror=()=>r(null)}catch(e){r(null)}})}
-function tx(mode,fn){return new Promise((res,rej)=>{const t=db.transaction('q',mode),q=fn(t.objectStore('q'));
+function tx(mode,fn){return new Promise((res,rej)=>{let t;
+ if(mode==='readwrite'){try{t=db.transaction('q',mode,{durability:'strict'})}catch(e){t=db.transaction('q',mode)}}
+ else t=db.transaction('q',mode);
+ const q=fn(t.objectStore('q'));
  t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})}
 async function put(it){
  if(it&&it.meta&&!it.meta.sealed&&!it.carried){
@@ -2598,10 +2654,14 @@ async function put(it){
  if(it&&typeof it.st!=='number')it.st=0;
  if(it&&typeof it.c!=='number')it.c=0;
  if(it&&!it.at)it.at=NOW();
- it=await sealRecord(it);if(db){try{await tx('readwrite',s=>s.put(it));return it}catch(e){
+ it=await sealRecord(it);let putErr=null;
+ if(db){try{await tx('readwrite',s=>s.put(it));return it}catch(e){putErr=e;
   if(e&&(e.name==='QuotaExceededError'||e.code===22||/quota/i.test(String(e.message||e)))&&typeof setQuotaStopped==='function')setQuotaStopped(true)}}
- mem=mem.filter(x=>x.id!==it.id);mem.push(it);return it}
-async function all(){let a=[];if(db){try{a=await tx('readonly',s=>s.getAll())||[]}catch(e){}}
+ mem=mem.filter(x=>x.id!==it.id);mem.push(it);
+ if(typeof safePutFailed==='function')safePutFailed(it,putErr);
+ return it}
+async function all(){if(typeof allRooms==='function')return (await allRooms()).filter(x=>(x.room||'')===ROOM);
+ let a=[];if(db){try{a=await tx('readonly',s=>s.getAll())||[]}catch(e){}}
  return a.concat(mem).filter(x=>(x.room||'')===ROOM)}
 async function getItem(id){if(db){try{const x=await tx('readonly',s=>s.get(id));if(x)return x}catch(e){}}
  return mem.find(x=>x.id===id)||null}
@@ -2904,7 +2964,9 @@ async function buildHs(){if(!ROOM)return null;
  const lp=(typeof LAD==='object'&&Array.isArray(LAD._items))?LAD._items.length:0;
  const tm=plMode(),c=consGet(),cs=(c&&c.a)?c.seq:0;
  const who=(SURVNAME||($('me')&&$('me').value)||kept('biruni-me')||'').trim().slice(0,40);
- return {d:DEVID,n:who,sk:SURVKEY||undefined,q:q,old:old,lp:lp,tm:tm,cs:cs,ps:!persistRefused,t:NOW()}}
+ const h={d:DEVID,n:who,sk:SURVKEY||undefined,q:q,old:old,lp:lp,tm:tm,cs:cs,ps:!persistRefused,t:NOW()};
+ if(typeof safeHs==='function'){const ex=await safeHs();if(ex&&typeof ex==='object')Object.assign(h,ex)}
+ return h}
 async function reportHs(){if(!HS_CAP||typeof sendHs!=='function')return null;
  try{const h=await buildHs();if(h)await sendHs(h);return h}catch(e){return null}}
 /* envelope v2: 0x02 | n | eph(65) | n x [kid(8) | wrap(48)] | iv(12) | ct  (envelope.py; fx: the tests' fixed inputs) */
@@ -3002,19 +3064,22 @@ let HAND=null;   /* {role,pc,ch,stream,timer,onRead,deadline,done,n,got} */
 function handText(s){$('handStep').textContent=s}
 function handOpen(){$('handSheet').classList.remove('hide');$('handQr').classList.add('hide');$('handScan').classList.add('hide')}
 async function handCamera(){if(window.HAND_TEST)return true;
- if(!('BarcodeDetector' in window)||!navigator.mediaDevices)return false;
+ const can=typeof scanCan==='function'?await scanCan():(('BarcodeDetector' in window)&&!!navigator.mediaDevices);
+ if(!can)return false;
  /* the camera also lets the link use the phone's own address on the hotspot (not a hidden .local name) */
  try{HAND.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});return true}catch(e){return false}}
 async function handScan(onRead){const h=HAND;h.onRead=onRead;if(window.HAND_TEST||!h.stream)return;
  $('handScan').classList.remove('hide');const v=$('handVideo');v.srcObject=h.stream;try{await v.play()}catch(e){}
+ if(typeof scanStart==='function'){try{await scanStart(v,['qr_code'],val=>handRead(val),h.stream)}catch(e){}return}
  const det=new BarcodeDetector({formats:['qr_code']});clearInterval(h.timer);
  h.timer=setInterval(async()=>{try{const c=await det.detect(v);if(c.length)handRead(c[0].rawValue)}catch(e){}},300)}
 async function handRead(text){const h=HAND;if(!h||!h.onRead||h.reading)return false;h.reading=true;let ok=false;
  try{ok=await h.onRead(String(text||''))}catch(e){}h.reading=false;
- if(ok){h.onRead=null;clearInterval(h.timer);$('handScan').classList.add('hide')}
+ if(ok){h.onRead=null;clearInterval(h.timer);if(typeof scanStop==='function')scanStop(true);$('handScan').classList.add('hide')}
  else if(!h.warned){h.warned=true;toast(T.handBad)}return ok}
 function handShow(code){window._handCode=code;const c=$('handQr');drawQr(c,code);c.classList.remove('hide')}
-function handClose(){const h=HAND;HAND=null;if(!h)return;clearInterval(h.timer);clearTimeout(h.deadline);
+function handClose(){const h=HAND;HAND=null;if(!h)return;if(typeof scanStop==='function')scanStop();
+ clearInterval(h.timer);clearTimeout(h.deadline);
  if(h.stream)h.stream.getTracks().forEach(t=>t.stop());try{if(h.pc)h.pc.close()}catch(e){}$('handSheet').classList.add('hide')}
 function handFail(){if(HAND&&!HAND.done){HAND.done=true;handClose();toast(T.handFail)}}
 function handGathered(pc){return new Promise(r=>{if(pc.iceGatheringState==='complete')return r();const t=setTimeout(r,2500);
@@ -3102,6 +3167,7 @@ function capSyncShutter(){const sf=shotFix(),blk=(typeof iosBlocked!=='undefined
 function capCleanVal(q,val){if(val==null||val===''||(Array.isArray(val)&&!val.length))return undefined;
  const t=q.type;
  if(t==='text'){const s=String(val).trim().slice(0,250);return s||undefined}
+ if(t==='barcode'){const s=String(val).replace(/[\x00-\x1f\x7f-\x9f]/g,' ').trim().slice(0,250);return s||undefined}
  if(t==='number'||t==='integer'){if(typeof val==='boolean')return undefined;
   const raw=typeof val==='number'?String(val):digits(val),n=Number(raw);
   if(!raw||!isFinite(n)||(t==='integer'&&!Number.isInteger(n))||(q.min!=null&&n<q.min)||(q.max!=null&&n>q.max))return undefined;
@@ -3206,12 +3272,13 @@ function capProgress(t){let done=0,total=0;
  for(const r of t.roots)walk(r);return {done:done,total:total}}
 function capDraw(){const card=$('capCard');if(!card)return;
  const open=CAP&&Array.isArray(CAP.jobs)?CAP.jobs.filter(j=>j&&j.st!=='closed'):[];
- if(!open.length){card.classList.add('hide');$('formCard').classList.remove('hide');return}
+ if(!open.length){card.classList.add('hide');$('formCard').classList.remove('hide');if(typeof navJob==='function')navJob(null);return}
  card.classList.remove('hide');$('lCap').textContent=T.capJobs||'Capture job';
  const sel=$('capJob');sel.textContent='';
  const opt0=capEl('option','',T.capNoJob||'No job (free photos)');opt0.value='';sel.appendChild(opt0);
  open.forEach(j=>{const o=capEl('option','',j.title||j.id);o.value=j.id;sel.appendChild(o)});
- sel.value=capJobObj()?CAPJOB:'';
+ const curJob=capJobObj();sel.value=curJob?CAPJOB:'';
+ if(typeof navJob==='function')navJob(curJob);
  const s=capSchema(),treeBox=$('capTree'),finBtn=$('capFin'),prog=$('capProg');
  $('formCard').classList.toggle('hide',!!(capJobObj()&&s));
  if(!capJobObj()||!s||!CAPST){treeBox.textContent='';prog.textContent='';finBtn.classList.add('hide');$('capMiss').classList.add('hide');return}
@@ -3279,11 +3346,13 @@ function capShot(){if(!CAPSHEET||!CAPST||CAPSHEET.kind==='repeat')return;
   if(quotaStopped)toast(T.quotaStop||'Phone storage is full.');return}
  const sf=shotFix();if(!sf){toast(T.waiting);return}if(!requireName())return;
  const qDefs=CAPSHEET.q||[],checked=checkForm(qDefs,CAPSHEET.vmap||{},$('capForm'));if(!checked)return;
- const now=Date.now(),k=CAPSHEET.k;
- for(const q of qDefs)if(q.name in checked)(CAPST.ans[k]||(CAPST.ans[k]={}))[q.name]=[checked[q.name],now];
- const it=capFindItem(capTree(capSchema(),CAPST,[]),k)||CAPSHEET;
- CAPSEL={j:CAPJOB,k:k,pl:it.path_label,ch:it.ch||[]};if(navigator.vibrate)navigator.vibrate(25);
- pending={fix:sf,compass:compass,at:now,f:{},cap:CAPSEL,note:($('capNote').value||'').trim()};$('file').click()}
+ const k=CAPSHEET.k,noteTxt=($('capNote').value||'').trim();
+ const go=()=>{const now=Date.now(),s2=shotFix()||sf;
+  for(const q of qDefs)if(q.name in checked)(CAPST.ans[k]||(CAPST.ans[k]={}))[q.name]=[checked[q.name],now];
+  const it=capFindItem(capTree(capSchema(),CAPST,[]),k)||CAPSHEET;
+  CAPSEL={j:CAPJOB,k:k,pl:it.path_label,ch:it.ch||[]};if(navigator.vibrate)navigator.vibrate(25);
+  pending={fix:s2,compass:compass,at:now,f:{},cap:CAPSEL,note:noteTxt};$('file').click()};
+ if(typeof avgGate==='function')avgGate(go);else go()}
 function capNeedPhotos(n){n=Number(n)||0;
  if(LANG==='ar'){
   if(n===1)return T.capNeedPhotoOne||'needs one more photo';
@@ -3368,7 +3437,7 @@ function thumb(it,s){const e=$('list').querySelector('.empty');if(e)e.remove();
  const l=document.createElement('img');l.src=u;l.alt='';$('last').replaceChildren(l)}
 function onFix(p){const c=p.coords,first=!fix;fix={lat:c.latitude,lon:c.longitude,acc:c.accuracy,alt:c.altitude,
  heading:c.heading,speed:c.speed,t:p.timestamp};if(!room)showFix();const a=Math.round(c.accuracy),q=a<=8?'good':a<=20?'fair':'poor';
- if(avg)avg.pts.push({lat:c.latitude,lon:c.longitude,acc:c.accuracy});tellPos();drawGuide();
+ if(typeof avgOnFix==='function')avgOnFix(p);else if(avg)avg.pts.push({lat:c.latitude,lon:c.longitude,acc:c.accuracy});tellPos();drawGuide();
  $('accBar').className=q;$('accBar').style.width=Math.max(6,Math.min(100,100-(a-3)*2.2))+'%';
  if(compass==null&&c.heading!=null&&!isNaN(c.heading))showDir(c.heading);
  const blk=(typeof iosBlocked!=='undefined'&&iosBlocked)||(typeof quotaStopped!=='undefined'&&quotaStopped);
@@ -3415,21 +3484,28 @@ $('shot').onclick=()=>{if((typeof iosBlocked!=='undefined'&&iosBlocked)||(typeof
   if(quotaStopped)toast(T.quotaStop||'Phone storage is full.');return}
  const sf=shotFix();if(!sf)return;if(!requireName())return;
  const inJob=!!(capJobObj()&&capSchema());
- const f=inJob?{}:answers();if(!f)return;if(navigator.vibrate)navigator.vibrate(25);
- CAPSEL=inJob?{j:CAPJOB,k:'*',pl:'*',ch:[]}:null;
- pending={fix:sf,compass:compass,at:Date.now(),f:f,cap:CAPSEL};$('file').click()};
+ const f=inJob?{}:answers();if(!f)return;
+ const go=()=>{const s2=shotFix()||sf;if(navigator.vibrate)navigator.vibrate(25);
+  CAPSEL=inJob?{j:CAPJOB,k:'*',pl:'*',ch:[]}:null;
+  pending={fix:s2,compass:compass,at:Date.now(),f:f,cap:CAPSEL};$('file').click()};
+ if(typeof avgGate==='function')avgGate(go);else go()};
 $('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f||!pending)return;
- if((typeof iosBlocked!=='undefined'&&iosBlocked)||(typeof quotaStopped!=='undefined'&&quotaStopped)){pending=null;return}
+ if(typeof iosBlocked!=='undefined'&&iosBlocked){pending=null;return}
  const who=requireName();if(!who)return;
  const p=pending.fix,capBind=pending.cap||CAPSEL,pnote=pending.note!=null?pending.note:$('note').value.trim();
  const blob=await fitPhoto(new Blob([await f.arrayBuffer()],{type:f.type||'image/jpeg'}));
- if(typeof checkStorageSpace==='function'&&!await checkStorageSpace(blob.size*2)){pending=null;return}
+ if(typeof checkStorageSpace==='function')await checkStorageSpace(blob.size*2);
  const meta={id:uid(),lat:p.lat,lon:p.lon,acc:p.acc,alt:p.alt,heading:p.heading,compass:pending.compass,
   t:pending.at,fix_age:Math.max(0,Math.round((pending.at-p.t)/1000)),kind:kind,note:pnote,device:dev,device_id:DEVID,surveyor:who.slice(0,40),by:who.slice(0,40),sk:SURVKEY||undefined,f:pending.f,avg_n:p.n,avg_sd:p.sd,level:p.level,unit:p.unit};
+ if(typeof avgMeta==='function'){const am=avgMeta(p);if(am&&typeof am==='object')Object.assign(meta,am)}
+ if(typeof safeSeq==='function'){const sq=safeSeq();if(typeof sq==='number'&&isFinite(sq)&&sq>=0)meta.seq=Math.trunc(sq)}
  if(capBind){meta.cap=capBind;CAPLASTFIX={j:capBind.j,lat:p.lat,lon:p.lon,acc:p.acc};
   if(CAPST&&CAPST.job===capBind.j){const arr=CAPST.ph[capBind.k]||(CAPST.ph[capBind.k]=[]);
    if(!arr.includes(meta.id))arr.push(meta.id);capTouch();capDraw()}}
- const it={id:meta.id,blob:blob,meta:meta,room:ROOM};pending=null;CAPSEL=null;await put(it);thumb(it,'⏳');$('note').value='';if(!capBind)afterShot();
+ const it={id:meta.id,blob:blob,meta:meta,room:ROOM};pending=null;CAPSEL=null;
+ const saved=await put(it);
+ if(mem.some(x=>x.id===saved.id)&&typeof safeRescue==='function')safeRescue(saved);
+ thumb(it,'⏳');$('note').value='';if(!capBind)afterShot();
  tellPos(true,'shot');
  toast(T.kept);count();flush();if(typeof drivePump==='function')drivePump();if(typeof mbPump==='function')mbPump()};
 $('langBtn').onclick=()=>{const box=$('langs');box.textContent='';Object.keys(ALL).forEach(k=>{const b=document.createElement('button');

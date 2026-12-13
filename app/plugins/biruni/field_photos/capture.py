@@ -20,13 +20,15 @@ IID_RE = re.compile(r"^[a-z0-9]{4,16}$")
 DEV_RE = re.compile(r"^[A-Za-z0-9_-]{2,64}$")
 SCHEMA_REF_RE = re.compile(r"^[a-z][a-z0-9_]{0,23}@\d+$")
 
-FIELD_TYPES = ("text", "number", "integer", "choice", "multi", "yesno", "date")
+FIELD_TYPES = ("text", "number", "integer", "choice", "multi", "yesno", "date", "barcode")
+GPS_AVG_MODES = ("off", "opt", "auto", "req")
 MAX_FIELDS, MAX_CHOICES = 30, 50
 RESERVED = {"fid", "geom", "geometry", "photo_id", "photo", "taken", "kind", "note", "accuracy_m", "altitude",
             "compass", "heading", "fix_age_s", "device", "avg_n", "avg_sd_m", "level_id", "unit_id",
             "surveyor", "device_id", "job_id", "job_item"}
 NAME_RE = re.compile(r"^[^\W\d]\w{0,29}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+CTRL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
 
 def _num(v, lo=None, hi=None):
@@ -48,6 +50,35 @@ def _int(v, lo=None, hi=None):
 
 def _text(v, n):
     return str(v).strip()[:n] if v not in (None, "") else ""
+
+
+def _barcode(v):
+    if v in (None, ""):
+        return ""
+    return CTRL_RE.sub(" ", str(v)).strip()[:250]
+
+
+def clean_gps(raw):
+    """Validate and normalize an optional gps config object; returns None when empty or invalid."""
+    if not isinstance(raw, dict):
+        return None
+    out = {}
+    avg = raw.get("avg")
+    if isinstance(avg, str) and avg in GPS_AVG_MODES:
+        out["avg"] = avg
+    n = _int(raw.get("n"), 3, 60)
+    if n is not None:
+        out["n"] = n
+    t = _int(raw.get("t"), 5, 120)
+    if t is not None:
+        out["t"] = t
+    sd = _num(raw.get("sd"), 0, 1000)
+    if sd is not None and sd > 0:
+        out["sd"] = sd
+    acc = _num(raw.get("acc"), 0, 10000)
+    if acc is not None and acc > 0:
+        out["acc"] = acc
+    return out or None
 
 
 def _column_name(label, taken):
@@ -107,6 +138,8 @@ def clean_values(form, values):
             continue
         if t == "text":
             v = _text(v, 250)
+        elif t == "barcode":
+            v = _barcode(v)
         elif t in ("number", "integer"):
             v = _num(v, f.get("min"), f.get("max"))
             if v is None or (t == "integer" and v != int(v)):
@@ -193,6 +226,10 @@ def clean_schema(raw):
             qs = clean_questions(n.get("q"), keep=False, title=True)
             if qs:
                 out["q"] = qs
+        if n.get("gps") is not None:
+            g = clean_gps(n.get("gps"))
+            if g:
+                out["gps"] = g
         if n.get("nodes") is not None:
             ch = n.get("nodes")
             if not isinstance(ch, (list, tuple)):
@@ -207,6 +244,10 @@ def clean_schema(raw):
         raise ValueError("schema needs at least one node")
     nodes = [clean_node(n, 1) for n in raw_nodes]
     res = {"biruni_capture": 1, "id": sid, "rev": rev, "title": title, "job": job_q, "nodes": nodes}
+    if raw.get("gps") is not None:
+        g = clean_gps(raw.get("gps"))
+        if g:
+            res["gps"] = g
     if len(json.dumps(res, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) > MAX_SCHEMA_BYTES:
         raise ValueError("schema exceeds 48 KB")
     return res
