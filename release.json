@@ -34,7 +34,7 @@
   "d/index.html": "5f7f5ea5db7873cbb199084a22514c0fdf95c2f0b5df41660c8d0501cf091bc4",
   "guides/Biruni-Field-Data-Guide-ar.pdf": "5974d66f8f66dfe0744592a5a396dd8f7c4701fab924d2dfadde8536d964f202",
   "guides/Biruni-Field-Data-Guide-en.pdf": "7dde0271a48fbd7d4e2c41df4e0a603cf93b673045a9ee8ba5aecf11164ad595",
-  "index.html": "697b2a2e9f69dc159815044d02a2f94a82b9ea0592174a963bea62528ac94ac2",
+  "index.html": "be0530d429440c519fb3ca6f7dc321e08a23b8a2ff3a3804e856aca12a390af6",
   "m/index.html": "72cc2203a3511823356cb1a2f682166ab945ea817f90318f8172a800e0eb009a",
   "p/index.html": "42441af7db24a9d7eda5bbe108a9c9d30432ba379484b7b9d865266a5d912774",
   "p/sw.js": "f1ed9e33fa6a6d27b10c12db6c860c0decdde03509cf8479e950c8e321f2f52d",
@@ -47,5 +47,5 @@
   "v/index.html": "01402f2d5602633693ce775c829950b3962d70b092cd5a9885bc51cdff6eaa81"
  },
  "format": "biruni-release",
- "version": "2026-12-13T15:06:25Z"
+ "version": "2026-12-13T15:32:19Z"
 }
