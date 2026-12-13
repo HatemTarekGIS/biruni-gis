@@ -472,7 +472,15 @@ def _state_text(ago, lost_after):
     if ago < lost_after:
         return tr("Connected")
     mins = int(ago // 60)
-    return tr("Not heard for {m} min").format(m=mins) if mins else tr("Not heard for a minute")
+    if mins <= 1:
+        return tr("Not heard for a minute")
+    if lang() == "ar":
+        if mins == 2:
+            return tr("Not heard for two minutes")
+        if mins <= 10:
+            return tr("Not heard for {m} minutes").format(m=mins)
+        return tr("Not heard for {m} min").format(m=mins)
+    return tr("Not heard for {m} minutes").format(m=mins)
 
 
 def _net_text(p):

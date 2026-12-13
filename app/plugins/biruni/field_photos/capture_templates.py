@@ -493,6 +493,11 @@ def builtin_templates():
     ]
 
 
+def is_builtin_template(schema):
+    """True only for an unchanged shipped template, not an office override reusing its ID."""
+    return any(schema == template for template in builtin_templates())
+
+
 def template_by_id(template_id):
     for t in builtin_templates():
         if t["id"] == template_id:

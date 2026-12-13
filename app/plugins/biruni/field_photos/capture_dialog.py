@@ -12,7 +12,7 @@ from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox
 
 from ..i18n import is_rtl, tr
 from .capture import MAX_DEPTH, MAX_NODES, MAX_PHOTOS, MAX_REPEAT, NODE_ID_RE, clean_questions, clean_schema
-from .capture_templates import builtin_templates
+from .capture_templates import builtin_templates, is_builtin_template
 from .form_dialog import FormDialog
 
 
@@ -72,6 +72,16 @@ def _slug_id(label, taken):
     return cand
 
 
+def schema_display_name(schema):
+    """Hide implementation IDs for shipped templates; identify editable office versions."""
+    if is_builtin_template(schema):
+        return schema["title"]
+    ref = f"{schema['id']}@{schema['rev']}"
+    if is_rtl():
+        ref = f"\u2066{ref}\u2069"
+    return f"{schema['title']} ({ref})"
+
+
 class SchemaDialog(QDialog):
     """Editor for a capture schema tree, node properties, and job/node questions."""
 
@@ -93,7 +103,7 @@ class SchemaDialog(QDialog):
         top.addWidget(QLabel(tr("Template:")))
         self.tpl_combo = QComboBox()
         for t in templates:
-            self.tpl_combo.addItem(f"{t['title']} ({t['id']})", t)
+            self.tpl_combo.addItem(schema_display_name(t), t)
         idx = next((i for i, t in enumerate(templates) if t["id"] == self.schema["id"]), 0)
         self.tpl_combo.setCurrentIndex(idx)
         self.tpl_combo.currentIndexChanged.connect(self._on_template_picked)
@@ -273,6 +283,8 @@ class SchemaDialog(QDialog):
         self.repeat_box.setChecked(has_rep)
         self.rep_min.setEnabled(has_rep)
         self.rep_max.setEnabled(has_rep)
+        self.rep_min.setVisible(has_rep)
+        self.rep_max.setVisible(has_rep)
         self.rep_min.setValue(rep.get("min", 1) if has_rep else 1)
         self.rep_max.setValue(rep.get("max", 10) if has_rep else 10)
 
@@ -291,6 +303,8 @@ class SchemaDialog(QDialog):
     def _on_repeat_toggled(self, on):
         self.rep_min.setEnabled(on)
         self.rep_max.setEnabled(on)
+        self.rep_min.setVisible(on)
+        self.rep_max.setVisible(on)
         self._apply_panel_to_item()
 
     def _on_photos_toggled(self, on):

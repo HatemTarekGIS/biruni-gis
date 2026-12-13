@@ -42,6 +42,21 @@ def check(cond, msg):
         failures.append(msg)
 
 
+_real_lang, _real_tr = fd.lang, fd.tr
+fd.lang = lambda: "ar"
+fd.tr = lambda text: {
+    "Not heard for a minute": "لم يُسمع منه منذ دقيقة",
+    "Not heard for two minutes": "لم يُسمع منه منذ دقيقتين",
+    "Not heard for {m} minutes": "لم يُسمع منه منذ {m} دقائق",
+    "Not heard for {m} min": "لم يُسمع منه منذ {m} دقيقة",
+}.get(text, text)
+check([fd._state_text(n * 60, 30) for n in (1, 2, 7, 11)]
+      == ["لم يُسمع منه منذ دقيقة", "لم يُسمع منه منذ دقيقتين",
+          "لم يُسمع منه منذ 7 دقائق", "لم يُسمع منه منذ 11 دقيقة"],
+      "Arabic team status uses singular, dual, 3-10 plural, and 11+ singular minute forms")
+fd.lang, fd.tr = _real_lang, _real_tr
+
+
 class Bar:
     """The message bar: notices are kept so the test can read them."""
     notices = []

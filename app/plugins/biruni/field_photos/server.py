@@ -1771,7 +1771,11 @@ def phone_texts(tr):
             "capFinish": tr("Finish job"), "capReopen": tr("Reopen job"),
             "capClosed": tr("Job finished on this phone"), "capMissingTitle": tr("Missing required items:"),
             "capMissingNeed": tr("Complete every required item or give a reason before finishing."),
-            "capNeedPhotos": tr("needs {n} more photo(s)"), "capNeedQ": tr("missing required answers"),
+            "capNeedPhotoOne": tr("needs one more photo"),
+            "capNeedPhotoTwo": tr("needs two more photos"),
+            "capNeedPhotoFew": tr("needs {n} more photos"),
+            "capNeedPhotoMany": tr("needs {n} more photo"),
+            "capNeedQ": tr("missing required answers"),
             "capNeedInst": tr("needs {have}/{min}"), "capDone": tr("Done"), "capOpt": tr("Optional"),
             # no-loss item states, copy counts & end-of-day reminder (phase P1)
             "stPhone": tr("Saved on the phone"),
@@ -2017,7 +2021,7 @@ h1{font-size:27px;line-height:1.2;margin:0 0 10px;letter-spacing:-.02em}
 .kinds::-webkit-scrollbar{display:none}
 .kinds button{flex:none;font-size:15px;font-weight:600;padding:8px 15px;border-radius:999px;border:1px solid var(--line);
  background:var(--bg);color:var(--text);transition:background .15s,color .15s,border-color .15s}
-.kinds button.sel{background:var(--accent);border-color:var(--accent);color:var(--ink)}
+.kinds button.sel{background:var(--accent);border-color:var(--accent);color:#fff}
 input.in{width:100%;font:inherit;padding:12px 14px;border-radius:13px;border:1px solid var(--line);
  background:var(--bg);color:var(--text);outline:none;transition:border-color .15s;min-height:48px}
 input.in:focus{border-color:var(--accent)}
@@ -2815,7 +2819,8 @@ function plFmtMin(m){const h=Math.floor(m/60),mm=m%60;return String(h).padStart(
 function plHoursText(hrs){if(!Array.isArray(hrs)||!hrs.length)return '';
  let days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
  try{const f=new Intl.DateTimeFormat(LANG||'en',{weekday:'short',timeZone:'UTC'});days=days.map((_,i)=>f.format(new Date(Date.UTC(2023,0,1+i))))}catch(e){}
- const s=hrs.map(r=>(days[r[0]]||r[0])+' '+plFmtMin(r[1])+'–'+plFmtMin(r[2])).join(', ');
+ const sep=(LANG==='ar'||LANG==='fa')?'، ':', ';
+ const s=hrs.map(r=>(days[r[0]]||r[0])+' '+plFmtMin(r[1])+'–'+plFmtMin(r[2])).join(sep);
  return (T.trkHours||'Work hours: {h}').replace('{h}',s)}
 var CONS_REOPEN=false;
 function plOpenConsent(reopen){const v=plGet();if(!v||!v.lst||!$('consSheet'))return false;
@@ -3274,6 +3279,13 @@ function capShot(){if(!CAPSHEET||!CAPST||CAPSHEET.kind==='repeat')return;
  const it=capFindItem(capTree(capSchema(),CAPST,[]),k)||CAPSHEET;
  CAPSEL={j:CAPJOB,k:k,pl:it.path_label,ch:it.ch||[]};if(navigator.vibrate)navigator.vibrate(25);
  pending={fix:sf,compass:compass,at:now,f:{},cap:CAPSEL,note:($('capNote').value||'').trim()};$('file').click()}
+function capNeedPhotos(n){n=Number(n)||0;
+ if(LANG==='ar'){
+  if(n===1)return T.capNeedPhotoOne||'needs one more photo';
+  if(n===2)return T.capNeedPhotoTwo||'needs two more photos';
+  if(n>=3&&n<=10)return (T.capNeedPhotoFew||'needs {n} more photos').replace('{n}',n);
+  return (T.capNeedPhotoMany||'needs {n} more photo').replace('{n}',n)}
+ return n===1?(T.capNeedPhotoOne||'needs one more photo'):(T.capNeedPhotoFew||'needs {n} more photos').replace('{n}',n)}
 function capFinish(){const s=capSchema();if(!s||!CAPST)return false;const box=$('capMiss');
  if(CAPST.closed){CAPST.closed=null;box.classList.add('hide');capTouch();capDraw();return true}
  const miss=capMissing(s,CAPST,[]);
@@ -3282,7 +3294,7 @@ function capFinish(){const s=capSchema();if(!s||!CAPST)return false;const box=$(
   const ul=capEl('ul','');
   miss.forEach(m=>{const why=m.reason==='repeat_min'
    ?(T.capNeedInst||'needs {have}/{min}').replace('{have}',m.have).replace('{min}',m.min)
-   :[m.need_photos?(T.capNeedPhotos||'needs {n} more photo(s)').replace('{n}',m.need_photos):'',
+   :[m.need_photos?capNeedPhotos(m.need_photos):'',
      m.missing_q&&m.missing_q.length?(T.capNeedQ||'missing required answers'):''].filter(Boolean).join(', ');
    ul.appendChild(capEl('li','',m.path_label+(why?' — '+why:'')))});
   box.appendChild(ul);box.classList.remove('hide');toast(T.capMissingNeed||'Complete every required item or give a reason before finishing.');return false}

@@ -31,7 +31,15 @@ def example_form():
 
 
 def _num_text(v):
-    return "" if v is None else (str(int(v)) if float(v).is_integer() else str(v))
+    if v is None:
+        return ""
+    text = str(int(v)) if float(v).is_integer() else str(v)
+    return f"\u2066{text}\u2069"
+
+
+def _plain_text(text):
+    """Remove bidi isolates used only to keep signed numbers readable in RTL tables."""
+    return str(text or "").replace("\u2066", "").replace("\u2067", "").replace("\u2068", "").replace("\u2069", "")
 
 
 class FormDialog(QDialog):
@@ -147,7 +155,8 @@ class FormDialog(QDialog):
 
     def _row(self, r):
         def text(c):
-            return (self.table.item(r, c).text() if self.table.item(r, c) else "").strip()
+            raw = self.table.item(r, c).text() if self.table.item(r, c) else ""
+            return _plain_text(raw).strip()
 
         def num(c):
             try:

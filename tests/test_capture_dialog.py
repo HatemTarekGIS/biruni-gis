@@ -31,6 +31,7 @@ from biruni.field_photos import capture_jobs as cj  # noqa: E402
 from biruni.field_photos import capture_templates as ct  # noqa: E402
 from biruni.field_photos import form_dialog as fmd  # noqa: E402
 from biruni.field_photos import server as fs  # noqa: E402
+from biruni.field_photos import tracking_dialog as td  # noqa: E402
 
 failures = []
 
@@ -56,6 +57,16 @@ def test_schema_dialog_roundtrip():
         dlg = cd.SchemaDialog(tpl)
         err, built = dlg._check()
         check(err is None and built == tpl, f"SchemaDialog roundtrip preserves {tpl['id']} template")
+        check(dlg.tpl_combo.currentText() == tpl["title"],
+              f"built-in template picker hides internal ID for {tpl['id']}")
+
+    plain = cd.SchemaDialog(ct.shop_template())
+    check(not plain.rep_min.isEnabled() and not plain.rep_max.isEnabled()
+          and plain.rep_min.isHidden() and plain.rep_max.isHidden(),
+          "non-repeating node hides disabled repeat counts")
+    new_job = cj.NewJobDialog([ct.asset_audit_template()], parent=plain)
+    check(new_job.tpl_combo.currentText() == ct.asset_audit_template()["title"],
+          "new-job template picker hides built-in internal ID and revision")
 
     # Add a node, edit its properties in the side panel, save to office library
     dlg = cd.SchemaDialog(ct.shop_template())
@@ -98,6 +109,27 @@ def test_node_questions_use_form_dialog():
     q_res = fs.clean_form([{"label": "job_id", "type": "text"}, {"label": "job_item", "type": "text"}])
     check(q_res[0]["name"] == "job_id_2" and q_res[1]["name"] == "job_item_2",
           "server.RESERVED blocks job_id and job_item from being used as question column names")
+
+    fd_signed = fmd.FormDialog([{"label": "Offset", "type": "number", "min": -30, "max": 30}])
+    check(fd_signed.table.item(0, 3).text() == "\u2066-30\u2069"
+          and fd_signed._row(0)["min"] == -30,
+          "signed limits display in an LTR isolate and still parse as numbers")
+
+
+def test_work_hours_are_ltr():
+    class FakeDock:
+        def _cert_folder(self):
+            return os.path.join(work, "tracking_cert")
+
+        def _active_folder(self):
+            return os.path.join(work, "tracking_photos")
+
+    parent = cd.SchemaDialog(ct.shop_template())
+    dlg = td.TrackingDialog(FakeDock(), parent=parent)
+    check(all(start.layoutDirection() == Qt.LayoutDirection.LeftToRight
+              and end.layoutDirection() == Qt.LayoutDirection.LeftToRight
+              for _day, _check, start, end in dlg.day_rows),
+          "work-hours time editors stay LTR in RTL interfaces")
 
 
 # ---- test_job_create_freezes_schema ---------------------------------------------------------------------
@@ -157,6 +189,8 @@ def test_guide_without_jobs_unchanged_and_carries_cap():
         dlg = cj.JobsDialog(store, server=srv)
         job = dlg.create_job(ct.building_template(), data={"job_no": "BLD-1", "client": "Owner A"}, loc=[46.675, 24.713])
         check(job is not None, "JobsDialog.create_job created and published job")
+        check(dlg.table.topLevelItem(0).text(2) == ct.building_template()["title"],
+              "jobs list hides built-in template ID and revision")
         raw2 = get_guide()
         g2 = json.loads(raw2.decode("utf-8"))
         check("cap" in g2 and g2["cap"]["jobs"][0]["id"] == job["id"]
@@ -185,6 +219,7 @@ def test_cap_over_limit_refused_with_message():
 
 test_schema_dialog_roundtrip()
 test_node_questions_use_form_dialog()
+test_work_hours_are_ltr()
 test_job_create_freezes_schema()
 test_guide_without_jobs_unchanged_and_carries_cap()
 test_cap_over_limit_refused_with_message()

@@ -83,6 +83,8 @@ bridge_html = bridge.with_csp(bridge_raw)
 
 check(lan_html.count("<script>") == 1 and lan_html.count("<style>") == 1, "LAN page keeps one script and one style")
 check(bridge_html.count("<script>") == 1 and bridge_html.count("<style>") == 1, "Bridge CSP page keeps one script and one style")
+check(".kinds button.sel{background:var(--accent);border-color:var(--accent);color:#fff}" in lan_html,
+      "selected choice labels use high-contrast white text in both color schemes")
 
 node = shutil.which("node") or next((p for p in (r"C:\Program Files\nodejs\node.exe",) if os.path.isfile(p)), None)
 if node:
@@ -121,6 +123,15 @@ def js(expr, page=phone):
 
 check(wait(lambda: js("document.documentElement&&document.documentElement.dir") == "rtl", 20),
       "phone page loaded in Arabic RTL under strict CSP")
+check("، " in (js("plHoursText([[0,480,1020],[1,480,1020]])") or ""),
+      "Arabic consent work-hours list uses an Arabic comma")
+check(js("[capNeedPhotos(1),capNeedPhotos(2),capNeedPhotos(7),capNeedPhotos(11)]")
+      == ["يحتاج إلى صورة إضافية واحدة", "يحتاج إلى صورتين إضافيتين",
+          "يحتاج إلى 7 صور إضافية", "يحتاج إلى 11 صورة إضافية"],
+      "Arabic photo counts use singular, dual, 3-10 plural, and 11+ singular forms")
+check(js("(()=>{const old=LANG;setLang('en');const out=[capNeedPhotos(1),capNeedPhotos(2)];setLang(old);return out})()")
+      == ["needs one more photo", "needs 2 more photos"],
+      "English finish check uses singular and plural photo wording")
 
 
 # ---- 1. test_no_cap_no_ui ---------------------------------------------------------------------------------
@@ -363,7 +374,8 @@ def test_required_blocks_finish_until_reason():
     fin1 = js("capFinish()")
     miss_hidden = js("$('capMiss').classList.contains('hide')")
     miss_txt = js("$('capMiss').textContent") or ""
-    check(fin1 is False and miss_hidden is False and "الواجهة الأمامية" in miss_txt,
+    check(fin1 is False and miss_hidden is False and "الواجهة الأمامية" in miss_txt
+          and "يحتاج إلى صورة إضافية واحدة" in miss_txt,
           f"required_blocks_finish_until_reason: finish refused and lists missing ':front' ({miss_txt})")
 
     # Open ':front' and try a skip reason shorter than 3 characters ('لا' -> 2 chars)
