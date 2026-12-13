@@ -9004,5 +9004,12 @@
  "Field team - shift tracks": "تیم میدانی - مسیرهای شیفت",
  "Keep shift tracks for (days)": "مدت نگهداری مسیرهای شیفت (روز)",
  "Shift (screen on)": "شیفت (نمایشگر روشن)",
- "Shift (app)": "شیفت (برنامه)"
+ "Shift (app)": "شیفت (برنامه)",
+ "Biruni is recording your location for this shift": "Biruni موقعیت شما را در این شیفت ثبت می‌کند",
+ "Recording continues with the screen locked.": "ثبت با قفل بودن نمایشگر هم ادامه دارد.",
+ "Pause": "توقف موقت",
+ "Allow notifications to start a shift.": "برای شروع شیفت، اعلان‌ها را مجاز کنید.",
+ "Allow location for Biruni to start a shift.": "برای شروع شیفت، به Biruni اجازهٔ دسترسی به موقعیت بدهید.",
+ "The app could not start the shift.": "برنامه نتوانست شیفت را شروع کند.",
+ "Keep Biruni running: allow it in the battery settings.": "Biruni را فعال نگه دارید: در تنظیمات باتری به آن اجازه دهید."
 }

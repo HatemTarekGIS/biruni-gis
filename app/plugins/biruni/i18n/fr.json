@@ -9004,5 +9004,12 @@
  "Field team - shift tracks": "Équipe terrain - tracés des services",
  "Keep shift tracks for (days)": "Conserver les tracés des services (jours)",
  "Shift (screen on)": "Service (écran allumé)",
- "Shift (app)": "Service (application)"
+ "Shift (app)": "Service (application)",
+ "Biruni is recording your location for this shift": "Biruni enregistre votre position pendant ce service",
+ "Recording continues with the screen locked.": "L'enregistrement continue écran verrouillé.",
+ "Pause": "Pause",
+ "Allow notifications to start a shift.": "Autorisez les notifications pour commencer un service.",
+ "Allow location for Biruni to start a shift.": "Autorisez Biruni à accéder à la position pour commencer un service.",
+ "The app could not start the shift.": "L'application n'a pas pu commencer le service.",
+ "Keep Biruni running: allow it in the battery settings.": "Gardez Biruni actif : autorisez-le dans les réglages de la batterie."
 }

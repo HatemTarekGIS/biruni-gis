@@ -9004,5 +9004,12 @@
  "Field team - shift tracks": "Saha ekibi - vardiya izleri",
  "Keep shift tracks for (days)": "Vardiya izlerini sakla (gün)",
  "Shift (screen on)": "Vardiya (ekran açık)",
- "Shift (app)": "Vardiya (uygulama)"
+ "Shift (app)": "Vardiya (uygulama)",
+ "Biruni is recording your location for this shift": "Biruni bu vardiya boyunca konumunuzu kaydediyor",
+ "Recording continues with the screen locked.": "Ekran kilitliyken de kayıt sürer.",
+ "Pause": "Duraklat",
+ "Allow notifications to start a shift.": "Vardiya başlatmak için bildirimlere izin verin.",
+ "Allow location for Biruni to start a shift.": "Vardiya başlatmak için Biruni'nin konuma erişmesine izin verin.",
+ "The app could not start the shift.": "Uygulama vardiyayı başlatamadı.",
+ "Keep Biruni running: allow it in the battery settings.": "Biruni'yi çalışır tutun: pil ayarlarında izin verin."
 }

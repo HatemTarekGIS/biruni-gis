@@ -9004,5 +9004,12 @@
  "Field team - shift tracks": "Equipe de campo - trajetos dos turnos",
  "Keep shift tracks for (days)": "Manter os trajetos dos turnos por (dias)",
  "Shift (screen on)": "Turno (tela ligada)",
- "Shift (app)": "Turno (aplicativo)"
+ "Shift (app)": "Turno (aplicativo)",
+ "Biruni is recording your location for this shift": "O Biruni está registrando sua localização neste turno",
+ "Recording continues with the screen locked.": "A gravação continua com a tela bloqueada.",
+ "Pause": "Pausar",
+ "Allow notifications to start a shift.": "Permita as notificações para iniciar um turno.",
+ "Allow location for Biruni to start a shift.": "Permita que o Biruni acesse a localização para iniciar um turno.",
+ "The app could not start the shift.": "O aplicativo não conseguiu iniciar o turno.",
+ "Keep Biruni running: allow it in the battery settings.": "Mantenha o Biruni em execução: permita-o nas configurações de bateria."
 }

@@ -9004,5 +9004,12 @@
  "Field team - shift tracks": "فريق الميدان - مسارات الورديات",
  "Keep shift tracks for (days)": "مدة حفظ مسارات الورديات (بالأيام)",
  "Shift (screen on)": "وردية (الشاشة مضاءة)",
- "Shift (app)": "وردية (التطبيق)"
+ "Shift (app)": "وردية (التطبيق)",
+ "Biruni is recording your location for this shift": "بيروني يسجّل موقعك في هذه الوردية",
+ "Recording continues with the screen locked.": "يستمر التسجيل والشاشة مقفلة.",
+ "Pause": "إيقاف مؤقت",
+ "Allow notifications to start a shift.": "اسمح بالإشعارات لبدء الوردية.",
+ "Allow location for Biruni to start a shift.": "اسمح لبيروني بالوصول إلى الموقع لبدء الوردية.",
+ "The app could not start the shift.": "تعذّر على التطبيق بدء الوردية.",
+ "Keep Biruni running: allow it in the battery settings.": "أبقِ بيروني يعمل: اسمح له في إعدادات البطارية."
 }
