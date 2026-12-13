@@ -5,7 +5,7 @@
   "CNAME": "aea7a259185f7201e9cf40cf6219bc7014972a230c2bbf87c1fa30b151608b65",
   "_headers": "c7054e9038fe3a560fe7e43fe3822a466bdc35782030ef88291d3a5aa4b5ca57",
   "assets/countries.json": "488814b7e844d29ac7b149c7113affc173a513a7e9354f23bdfa3b707484b754",
-  "assets/downloads.js": "ee1d868a0fe07cc242f395db6edda2ab09c33d866b5ddef900c0ab7e579462c5",
+  "assets/downloads.js": "1e7220ab1b7bc56fe3b60a68c69ed34b0dc557aad5fab94c63d91097eeb79059",
   "assets/logo.png": "68b27830ba203cd6c26f5ac42fb31e6f2d281e4ffaf3a605f606e98b8b0d0aa6",
   "assets/mapsheet-1600.webp": "9fc7ef226031c7273559840d025d59cd34bf9da795267af87fc8412c80e7ace7",
   "assets/mapsheet-800.webp": "232f197225205d6ab25b3a8a086828038d81ff65058e0c6f227a27b04c2361aa",
@@ -38,15 +38,14 @@
   "m/index.html": "72cc2203a3511823356cb1a2f682166ab945ea817f90318f8172a800e0eb009a",
   "p/index.html": "42441af7db24a9d7eda5bbe108a9c9d30432ba379484b7b9d865266a5d912774",
   "p/sw.js": "f1ed9e33fa6a6d27b10c12db6c860c0decdde03509cf8479e950c8e321f2f52d",
-  "paper/index.html": "0da5e47029e6ef9ef6ba940d9afde780b97da01c06fb7158a023f5d833f3843b",
   "portal/index.html": "86aec4c888101b478cddc07018d5cf8555d17b629341cd71d415036b841ae020",
   "privacy.html": "04bd0c6a633158a4aebb825c40f5d7941dab79288c0b18ffe1812be339a34e7b",
   "r/index.html": "41fbddc8bee3117c9c546de178f1971214caf1d5927cd670d41acc01ea1ddbed",
   "s/index.html": "a41e438d2f332914871c44a816e27b008d9aa6177202f0c4864f7c9866a618d1",
-  "stats/index.html": "8abc0181b528e2e06fb1f5cdbc4dba191058e5b0f77ce4386bde4f87cfd02000",
+  "stats/index.html": "85ca687db903fc57a2325fabd4f1b1dc414d6bcd4f27e19b657f6e0c70c24f25",
   "thanks.html": "858fe2bdc0deb5f0128d99356088491827346260c33a5f3dff6a91eb4d8c5b77",
   "v/index.html": "01402f2d5602633693ce775c829950b3962d70b092cd5a9885bc51cdff6eaa81"
  },
  "format": "biruni-release",
- "version": "2026-12-13T17:48:45Z"
+ "version": "2026-12-13T20:22:40Z"
 }

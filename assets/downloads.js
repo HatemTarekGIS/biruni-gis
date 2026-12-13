@@ -7,7 +7,8 @@
   function fmt(n, lang) {
     try { return new Intl.NumberFormat("en-US").format(n); } catch (e) { return String(n); }
   }
-  fetch("/api/installs.json", { credentials: "omit" })
+  // no-cache: the browser asks again each visit (the zone would otherwise keep it 4 hours)
+  fetch("/api/installs.json", { credentials: "omit", cache: "no-cache" })
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (d) {
       var t = d && d.downloads && d.downloads.total;
