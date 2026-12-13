@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" dir="ltr">
 <head>
-<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-H4+fuiPOp7cLa4/mUNfg7154sCU6TTT7430sPQj69nI='; style-src 'sha256-virYX01W/MIbGUL4o+bXJ3E8mN+p5jgEafpXamRwYdY='; img-src 'self'; connect-src 'self' https://api.github.com; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-A+0mOdS78Hp5S8+NXFiGUtw6/jzFzUmgxmXEXnqcLfM='; style-src 'sha256-virYX01W/MIbGUL4o+bXJ3E8mN+p5jgEafpXamRwYdY='; img-src 'self'; connect-src 'self' https://api.github.com; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Statistics · Biruni GIS</title>
@@ -62,7 +62,8 @@ svg.bars line{stroke:#D0D7DE;stroke-width:1}
     en: {
       title: "Statistics · Biruni GIS",
       prog: "Programs in use",
-      progNote: "One count per copy per day or month, from the first update check, starting with version 0.3. Older versions are not counted.",
+      progNote: "Copies that actually ran: each copy counts once a day or month when it first checks for updates, starting with version 0.3 (older versions are not counted). It is normally well below the number of downloads: not everyone who downloads installs, and a copy counts only when it is opened.",
+      other: "Other countries (fewer than 5 each, or unknown)",
       today: "Active on the latest day", month: "Active this month", latest: "Latest day",
       daily: "Active copies per day (last 30 days)",
       versions: "Versions this month", countries: "Countries this month", monthly: "Month by month",
@@ -75,7 +76,8 @@ svg.bars line{stroke:#D0D7DE;stroke-width:1}
     ar: {
       title: "الإحصاءات · Biruni GIS",
       prog: "البرنامج قيد الاستخدام",
-      progNote: "نعدّ كل نسخة مرة واحدة في اليوم أو الشهر، من أول تحقق من التحديثات، ابتداءً من الإصدار 0.3. أما الإصدارات الأقدم فلا تُعدّ.",
+      progNote: "النسخ التي عملت فعلًا: تُعدّ كل نسخة مرة واحدة في اليوم أو الشهر عند أول تحقق من التحديثات، ابتداءً من الإصدار 0.3 (ولا تُعدّ الإصدارات الأقدم). ومن الطبيعي أن يكون هذا العدد أقل كثيرًا من عدد التنزيلات، فليس كل من ينزّل البرنامج يثبّته، ولا تُعدّ النسخة إلا عند فتحها.",
+      other: "دول أخرى (أقل من 5 لكل منها، أو غير معروفة)",
       today: "النسخ النشطة في آخر يوم", month: "النسخ النشطة هذا الشهر", latest: "آخر يوم",
       daily: "النسخ النشطة يوميًا (آخر 30 يومًا)",
       versions: "الإصدارات هذا الشهر", countries: "الدول هذا الشهر", monthly: "شهرًا بشهر",
@@ -106,7 +108,7 @@ svg.bars line{stroke:#D0D7DE;stroke-width:1}
     return e;
   }
   function cname(iso) {
-    if (iso === "ZZ") return t("unknown");
+    if (iso === "ZZ") return t("other");
     var c = data.names[iso];
     return c ? (lang() === "ar" && c[3] ? c[3] : c[2]) : iso;
   }
@@ -119,6 +121,14 @@ svg.bars line{stroke:#D0D7DE;stroke-width:1}
       var row = el("tr", null, null, body);
       r.forEach(function (c, i) { el("td", i === r.length - 1 || typeof c === "number" ? "n" : null, typeof c === "number" ? num(c) : c, row); });
     });
+  }
+  /* fewer than 5 from a country could point at one person: those are shown together as "other countries" */
+  var MIN_SHOWN = 5;
+  function grouped(rows) {
+    var out = [], rest = 0;
+    rows.forEach(function (r) { if (r[0] !== "ZZ" && r[1] >= MIN_SHOWN) out.push(r); else rest += r[1]; });
+    if (rest) out.push(["ZZ", rest]);
+    return out;
   }
   function sorted(obj) {
     return Object.keys(obj).map(function (k) { return [k, obj[k]]; }).sort(function (a, b) { return b[1] - a[1]; });
@@ -172,7 +182,7 @@ svg.bars line{stroke:#D0D7DE;stroke-width:1}
         return [r[0], r[1], Math.round(100 * r[1] / curMonth.total) + "%"];
       }));
       el("h3", null, t("countries"), b);
-      table(b, [t("country"), t("total"), t("share")], sorted(curMonth.countries).slice(0, 15).map(function (r) {
+      table(b, [t("country"), t("total"), t("share")], grouped(sorted(curMonth.countries)).slice(0, 15).map(function (r) {
         return [cname(r[0]), r[1], Math.round(100 * r[1] / curMonth.total) + "%"];
       }));
     }
@@ -192,7 +202,7 @@ svg.bars line{stroke:#D0D7DE;stroke-width:1}
       el("h3", null, t(key) + " · " + num(p.total), s);
       var cols = el("div", "cols", null, s);
       var a = el("div", null, null, cols), b = el("div", null, null, cols);
-      table(a, [t("country"), t("visits")], p.countries.slice(0, 15).map(function (r) { return [cname(r[0]), r[1]]; }));
+      table(a, [t("country"), t("visits")], grouped(p.countries.slice()).map(function (r) { return [cname(r[0]), r[1]]; }));
       if (p.cities.length) {
         table(b, [t("city"), t("country"), t("visits")], p.cities.slice(0, 15).map(function (r) { return [String(r[0]), cname(r[1]), r[4]]; }));
       }
