@@ -35,6 +35,7 @@ sys.path.insert(0, os.path.join(ROOT, "app", "plugins"))
 
 from biruni.field_photos import bridge  # noqa: E402
 from biruni.field_photos.room_page import room_page  # noqa: E402
+from biruni.field_photos.drive_return import return_page as drive_return_page  # noqa: E402
 from biruni.field_photos.server import all_phone_texts  # noqa: E402
 from biruni.live_share.viewer import public_page as share_page  # noqa: E402
 from biruni.living_paper import public_page as map_page  # noqa: E402
@@ -149,6 +150,8 @@ _copy_icon(
     os.path.join(photos, "p", "icon-512.png"),
 )
 _write(os.path.join(photos, "r", "index.html"), room_page())
+# where Google's sign-in comes back for Biruni's Android app (DriveAuth.kt); no network, never cached
+_write(os.path.join(photos, "p", "drive", "index.html"), drive_return_page())
 _write(os.path.join(photos, "index.html"), PHOTOS_INDEX_HTML)
 _write(os.path.join(photos, "404.html"), NOT_FOUND_HTML)
 _write(os.path.join(photos, "_headers"), PHOTOS_HEADERS)
@@ -190,7 +193,7 @@ except ImportError:
 print(f"{photos}: p/index.html ({len(page) // 1024} KB, {len(texts)} languages)")
 
 # ---- Google Drive link helper (https://drive.biruni-gis.com/) ----------------------------------------------------
-helper = _dp.helper_page()
+helper = _dp.helper_page(texts)
 assert ("https://www.googleapis.com" in helper and "https://accounts.google.com/gsi/client" in helper
         and "127.0.0.1" not in helper and "localhost" not in helper), "the link page must point at Google"
 assert "accounts.google.com" not in page, "the photo page must not load Google's script"

@@ -9014,5 +9014,8 @@
  "Keep Biruni running: allow it in the battery settings.": "Biruni'yi çalışır tutun: pil ayarlarında izin verin.",
  "Setup": "Ayarlar",
  "Safety": "Güvenlik",
- "{n} field members selected": "{n} saha üyesi seçildi"
+ "{n} field members selected": "{n} saha üyesi seçildi",
+ "Linking Google Drive was interrupted. Tap to try again.": "Google Drive bağlantısı yarıda kaldı. Yeniden denemek için dokunun.",
+ "No browser was found to sign in to Google. Install Chrome, then try again.": "Google'da oturum açmak için tarayıcı bulunamadı. Chrome'u yükleyip yeniden deneyin.",
+ "Update the Biruni app to link Google Drive.": "Google Drive'ı bağlamak için Biruni uygulamasını güncelleyin."
 }

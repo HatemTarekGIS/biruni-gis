@@ -32,6 +32,24 @@ class OriginsTest {
         assertEquals(link, Origins.startUrl(link))
     }
 
+    @Test fun driveReturnIsNeverThePage() {
+        val r = "https://photos.biruni-gis.com/p/drive/"
+        assertTrue(Origins.isDriveReturn(r))
+        assertTrue(Origins.isDriveReturn("$r#access_token=x&state=y"))
+        assertTrue(Origins.isDriveReturn("$r?folder=x"))
+        assertFalse(Origins.isPage(r))
+        assertFalse(Origins.isPage("$r#access_token=x"))
+        assertFalse(Origins.isPage("https://photos.biruni-gis.com/p/drive"))
+        assertEquals(Origins.HOME, Origins.startUrl("$r#access_token=x"))
+        assertFalse(Origins.isDriveReturn("http://photos.biruni-gis.com/p/drive/"))
+        assertFalse(Origins.isDriveReturn("https://photos.biruni-gis.com.evil.com/p/drive/"))
+        assertFalse(Origins.isDriveReturn("https://u@photos.biruni-gis.com/p/drive/"))
+        assertFalse(Origins.isDriveReturn("https://photos.biruni-gis.com:8443/p/drive/"))
+        assertFalse(Origins.isDriveReturn("https://photos.biruni-gis.com/p/drive"))
+        assertFalse(Origins.isDriveReturn("https://photos.biruni-gis.com/p/drive/x"))
+        assertFalse(Origins.isDriveReturn(null))
+    }
+
     @Test fun origin() {
         assertTrue(Origins.isOrigin("https://photos.biruni-gis.com/vendor/zxing/scan.js"))
         assertFalse(Origins.isOrigin("https://biruni-gis.com/"))

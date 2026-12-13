@@ -18,8 +18,8 @@ android {
         applicationId = "com.biruni_gis.field"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     signingConfigs {
@@ -60,6 +60,7 @@ android {
 dependencies {
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.webkit:webkit:1.18.0")
+    implementation("androidx.browser:browser:1.10.0")   // Auth Tab / Custom Tabs for Google Drive sign-in
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
 }

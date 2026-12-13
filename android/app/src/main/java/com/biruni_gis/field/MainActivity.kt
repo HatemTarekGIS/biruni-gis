@@ -24,12 +24,15 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.browser.auth.AuthTabIntent
+import androidx.browser.customtabs.CustomTabsClient
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import java.io.File
+import org.json.JSONObject
 
 /**
  * The app is Biruni's phone page in a WebView locked to https://photos.biruni-gis.com/p/, plus what a browser
@@ -43,6 +46,9 @@ class MainActivity : Activity() {
     private var shotFile: File? = null
     private var pendingGeo: Pair<String, GeolocationPermissions.Callback>? = null
     private var pendingCam: PermissionRequest? = null
+    private var drivePending: DriveAuth.Pending? = null
+    private var driveHeld: String? = null          // a Drive answer that came while the page was not listening
+    private var driveHeldAt = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,7 +58,11 @@ class MainActivity : Activity() {
                 if (web.canGoBack()) web.goBack() else finish()
             }
         }
+        drivePending = DriveAuth.Pending.fromLine(savedInstanceState?.getString(KEY_DRIVE))
+        val launch = intent?.dataString
+        if (Origins.isDriveReturn(launch)) intent.data = null   // the page opens at home; the answer goes to it
         makeWeb(savedInstanceState)
+        if (Origins.isDriveReturn(launch)) driveReturn(launch)
     }
 
     /** Builds the WebView; called again with no state when its renderer died (low memory) instead of crashing. */
@@ -97,20 +107,77 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        setIntent(intent)
         val url = intent.dataString
+        if (Origins.isDriveReturn(url)) {   // never loaded in the WebView: its fragment is a Google token
+            driveReturn(url)
+            return
+        }
+        setIntent(intent)
         if (Origins.isPage(url)) web.loadUrl(url!!)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         web.saveState(outState)
+        drivePending?.let { outState.putString(KEY_DRIVE, it.toLine()) }
     }
 
     override fun onResume() {
         super.onResume()
         web.onResume()
         bridge?.onVisible()
+        flushDrive()
+    }
+
+    // ---- Google Drive (DriveAuth) ----------------------------------------------------------------------------
+
+    /** Opens Google's sign-in (kind link) or the Drive helper's folder picker (kind pick) in the browser.
+     *  false = no browser could open it. */
+    fun driveStart(kind: String, name: String, token: String, exp: Long, lang: String): Boolean {
+        val state = DriveAuth.newState()
+        val url = if (kind == DriveAuth.KIND_LINK) DriveAuth.authUrl(state)
+        else DriveAuth.pickUrl(state, name, token, exp, lang) ?: return false
+        val i = AuthTabIntent.Builder().build().intent
+        i.data = Uri.parse(url)
+        i.putExtra(AuthTabIntent.EXTRA_HTTPS_REDIRECT_HOST, Origins.HOST)
+        i.putExtra(AuthTabIntent.EXTRA_HTTPS_REDIRECT_PATH, DriveAuth.RETURN_PATH)
+        CustomTabsClient.getPackageName(this, null)?.let { i.setPackage(it) }
+        drivePending = DriveAuth.Pending(state, kind, System.currentTimeMillis() + DriveAuth.TTL_MS, name)
+        return try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(i, REQ_DRIVE)
+            true
+        } catch (e: ActivityNotFoundException) {
+            drivePending = null
+            false
+        }
+    }
+
+    private fun driveReturn(url: String?) {
+        val r = DriveAuth.accept(drivePending, url, System.currentTimeMillis()) ?: return   // not ours: ignored
+        val kind = drivePending?.kind
+        drivePending = null
+        val o = JSONObject()
+        when (r) {
+            is DriveAuth.Result.Token -> o.put("ev", "driveToken").put("token", r.token).put("exp", r.expMs)
+            is DriveAuth.Result.Folder -> o.put("ev", "driveFolder").put("id", r.id).put("name", r.name)
+            is DriveAuth.Result.Error ->
+                o.put("ev", if (kind == DriveAuth.KIND_PICK) "driveFolder" else "driveToken").put("err", r.code)
+        }
+        sendDrive(o.toString())
+    }
+
+    private fun sendDrive(json: String) {
+        if (bridge?.postDrive(json) == true) return
+        driveHeld = json            // the page is loading: given to it on its hello (at most 2 minutes later)
+        driveHeldAt = System.currentTimeMillis()
+    }
+
+    /** Called on resume and on the page's hello. */
+    fun flushDrive() {
+        val held = driveHeld ?: return
+        if (System.currentTimeMillis() - driveHeldAt > 120_000L) { driveHeld = null; return }
+        if (bridge?.postDrive(held) == true) driveHeld = null
     }
 
     override fun onPause() {
@@ -137,9 +204,14 @@ class MainActivity : Activity() {
     private inner class Client : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url.toString()
+            if (Origins.isDriveReturn(url)) return true      // a token address never loads or leaves the app
             if (request.isForMainFrame && Origins.isPage(url)) return false
             if (request.isForMainFrame) openOutside(request.url)
             return true
+        }
+
+        override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+            if (view === web) bridge?.onPageStarted()     // a new page: replies wait for its hello
         }
 
         @SuppressLint("WebViewClientOnReceivedSslError")
@@ -245,6 +317,15 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_DRIVE) {
+            when (resultCode) {
+                AuthTabIntent.RESULT_OK -> driveReturn(data?.dataString)
+                AuthTabIntent.RESULT_VERIFICATION_FAILED, AuthTabIntent.RESULT_VERIFICATION_TIMED_OUT ->
+                    Unit    // the browser hands the address over as an App Link or through the return page instead
+                else -> Unit    // cancelled, or a plain Custom Tab that returns at once: the state simply expires
+            }
+            return
+        }
         val cb = fileCallback ?: return
         fileCallback = null
         when (requestCode) {
@@ -291,5 +372,7 @@ class MainActivity : Activity() {
         const val REQ_PICK = 15
         const val REQ_NOTIFY = 16
         const val REQ_SHIFT_GEO = 17
+        const val REQ_DRIVE = 18
+        const val KEY_DRIVE = "biruni-drive-pending"
     }
 }

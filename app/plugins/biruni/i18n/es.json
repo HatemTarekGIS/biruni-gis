@@ -9014,5 +9014,8 @@
  "Keep Biruni running: allow it in the battery settings.": "Mantén Biruni en marcha: permítelo en los ajustes de batería.",
  "Setup": "Ajustes",
  "Safety": "Seguridad",
- "{n} field members selected": "{n} miembros de campo seleccionados"
+ "{n} field members selected": "{n} miembros de campo seleccionados",
+ "Linking Google Drive was interrupted. Tap to try again.": "Se interrumpió la vinculación de Google Drive. Toque para intentarlo de nuevo.",
+ "No browser was found to sign in to Google. Install Chrome, then try again.": "No se encontró un navegador para iniciar sesión en Google. Instale Chrome e inténtelo de nuevo.",
+ "Update the Biruni app to link Google Drive.": "Actualice la app Biruni para vincular Google Drive."
 }

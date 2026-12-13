@@ -275,6 +275,7 @@ def photos_policies():
     return {
         "index.html": {},
         "r/index.html": {},
+        "p/drive/index.html": {},
         "404.html": {},
     }
 

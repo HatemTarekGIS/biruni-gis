@@ -25,6 +25,10 @@ import org.json.JSONObject
  *   shiftStop {why} · shiftPolicy {mode, hours, tz}
  *   drain {rt, after, max}       -> {items:[{i, k, sh, b}]}     ack {rt, upto}
  *   openSettings {what: "battery" | "app" | "location"}
+ *   driveLink {}                 -> {ok} | {ok:false, err:"browser"}       Google sign-in in the browser (DriveAuth)
+ *   drivePick {name, token, exp, lang} -> {ok} | {ok:false, err:"args"|"browser"}   the office folder, in the browser
+ * Events: {ev:"driveToken", token, exp} | {ev:"driveToken", err}  ·  {ev:"driveFolder", id, name} | {..., err}
+ *   err: denied | scope | lost | expired | cancel (folder choice) | other
  */
 // Built only after MainActivity checked WebViewFeature.WEB_MESSAGE_LISTENER, so postMessage is always supported here.
 @SuppressLint("RequiresFeature")
@@ -64,6 +68,7 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
                     .put("shift", shiftJson()))
                 main.removeCallbacks(ticker)
                 main.postDelayed(ticker, TICK_MS)
+                act.flushDrive()     // a Drive answer that came back while this page was loading
             }
             "state" -> reply(id, JSONObject().put("ok", true).put("shift", shiftJson()))
             "shiftStart" -> shiftStart(id, m)
@@ -98,6 +103,20 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
             "openSettings" -> {
                 openSettings(m.optString("what"))
                 reply(id, JSONObject().put("ok", true))
+            }
+            "driveLink" -> {
+                val ok = act.driveStart(DriveAuth.KIND_LINK, "", "", 0, "")
+                reply(id, if (ok) JSONObject().put("ok", true) else JSONObject().put("ok", false).put("err", "browser"))
+            }
+            "drivePick" -> {
+                val name = m.optString("name")
+                val token = m.optString("token")
+                val exp = m.optLong("exp", 0)
+                if (!DriveAuth.validFolderName(name) || !DriveAuth.validToken(token) || exp <= System.currentTimeMillis()) {
+                    return reply(id, JSONObject().put("ok", false).put("err", "args"))
+                }
+                val ok = act.driveStart(DriveAuth.KIND_PICK, name, token, exp, m.optString("lang").take(8))
+                reply(id, if (ok) JSONObject().put("ok", true) else JSONObject().put("ok", false).put("err", "browser"))
             }
             else -> reply(id, JSONObject().put("ok", false).put("err", "op"))
         }
@@ -205,6 +224,15 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
     }
 
     fun onVisible() { lastTick = 0; tickPage() }
+
+    /** A new page started loading: the old reply channel is gone until the new page says hello. */
+    fun onPageStarted() { proxy = null }
+
+    /** A Drive answer to the page. false = no page listens yet (MainActivity keeps it for the next hello). */
+    fun postDrive(json: String): Boolean {
+        val p = proxy ?: return false
+        return try { p.postMessage(json); true } catch (e: Exception) { false }
+    }
 
     fun close() {
         main.removeCallbacks(ticker)

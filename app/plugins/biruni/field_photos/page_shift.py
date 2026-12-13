@@ -96,7 +96,8 @@ async function appDrain(){if(!APP.ok)return;if(APP.busy){APP.again=true;return} 
 async function appHello(){if(typeof BiruniNative!=='object'||!BiruniNative)return;
  BiruniNative.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}
   if(m&&m.id&&APP.cb.has(m.id)){const f=APP.cb.get(m.id);APP.cb.delete(m.id);f(m);return}
-  if(m&&m.ev==='tick'){appSync(m.shift).then(appDrain)}};
+  if(m&&m.ev==='tick'){appSync(m.shift).then(appDrain)}
+  else if(m&&(m.ev==='driveToken'||m.ev==='driveFolder')&&typeof driveAppEvent==='function')driveAppEvent(m)};
  const r=await appCall('hello');
  if(!r||!r.ok||r.api!==1)return;
  APP.ok=true;APP.api=r.api;document.body.classList.add('inapp');

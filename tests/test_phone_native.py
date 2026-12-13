@@ -145,6 +145,8 @@ try:
       case 'shiftPolicy':return {ok:true};
       case 'drain':return {ok:true,items:F.q.filter(x=>x.i>m.after).slice(0,m.max)};
       case 'ack':F.acked=m.upto;F.ackAfterPush=window.PUSHED.length;F.q=F.q.filter(x=>x.i>m.upto);return {ok:true,n:1};
+      case 'driveLink':return F.linkErr?{ok:false,err:F.linkErr}:{ok:true};
+      case 'drivePick':return {ok:true};
       default:return {ok:false,err:'op'}}};
      window.BiruniNative={onmessage:null,postMessage(s){const m=JSON.parse(s);F.log.push(m);
       setTimeout(()=>{const r=F.handle(m);if(r&&this.onmessage)this.onmessage({data:JSON.stringify(Object.assign({id:m.id},r))})},5)},
@@ -220,6 +222,62 @@ try:
     r = ajs(r"""(async()=>{const keep=window.BiruniNative;delete window.BiruniNative;const out=await appCall('hello');
      window.BiruniNative=keep;return out})()""")
     check(r is None, "without the app, calls resolve to nothing")
+
+    # 9. Google Drive inside the app: the card asks the app (Google's sign-in opens in the browser), no helper frame
+    ev = r"""const EV=m=>BiruniNative.onmessage({data:JSON.stringify(m)});const SLEEP=ms=>new Promise(r=>setTimeout(r,ms));"""
+    r = ajs(r"""(async()=>{""" + ev + r"""
+     const old=$('driveCard');if(old)old.remove();
+     Object.assign(DRV,{on:false,frame:null,win:null,card:null,ready:false,tok:'',exp:0,fold:null,early:null,autoPick:false});
+     driveStart();for(let i=0;i<100&&!DRV.tag;i++)await SLEEP(50);
+     const c=DRV.card,pop=c.querySelector('.dpop');
+     const out={app:DRV.app,frame:!!c.querySelector('iframe'),pop:!pop.classList.contains('hide'),label:pop.textContent,
+      state:DRV.state,tag:!!DRV.tag};
+     F.log=[];pop.click();await SLEEP(60);out.req=F.log.filter(x=>x.op==='driveLink').map(x=>Object.keys(x).sort().join(','));
+     return out})()""")
+    check(isinstance(r, dict) and r["app"] and not r["frame"] and r["pop"] and r["label"] == "Link Google Drive"
+          and r["state"] == "unlinked" and r["tag"], f"in the app the Drive card has a link button, no helper frame ({r})")
+    check(isinstance(r, dict) and r["req"] == ["id,op,v"], f"the link button asks the app for driveLink only ({r})")
+
+    r = ajs(r"""(async()=>{""" + ev + r"""F.log=[];const exp=Date.now()+3600000;
+     EV({ev:'driveToken',token:'ya29.test-token',exp:exp});await SLEEP(900);
+     const p=F.log.filter(x=>x.op==='drivePick').pop()||{};
+     return {ok:DRV.ok(),state:DRV.state,name:p.name===DRV.fname(),token:p.token,exp:p.exp===exp,lang:p.lang,
+      label:DRV.card.querySelector('.dpop').textContent}})()""")
+    check(isinstance(r, dict) and r["ok"] and r["state"] == "pick" and r["label"] == "Link Google Drive again",
+          f"the app's token links Drive ({r})")
+    check(isinstance(r, dict) and r["name"] and r["token"] == "ya29.test-token" and r["exp"] and r["lang"] == "en",
+          f"with no office folder yet the folder choice follows at once, with the token ({r})")
+
+    r = ajs(r"""(async()=>{""" + ev + r"""const keep=drivePicked;window.PICKED=null;drivePicked=m=>{window.PICKED=m};
+     EV({ev:'driveFolder',id:'1AbC_def-123456',name:DRV.fname()});await SLEEP(30);const got=window.PICKED;
+     EV({ev:'driveFolder',err:'cancel'});await SLEEP(30);const cancel=DRV.state;
+     drivePicked=keep;return {got:got&&got.id==='1AbC_def-123456'&&got.name===DRV.fname(),cancel}})()""")
+    check(r == {"got": True, "cancel": "pick"}, f"the chosen folder reaches the page; a cancelled choice asks again ({r})")
+
+    r = ajs(r"""(async()=>{""" + ev + r"""const out={};
+     for(const e of ['lost','expired','denied','scope','other']){EV({ev:'driveToken',err:e});await SLEEP(20);out[e]=DRV.state}
+     DRV.tok='';DRV.exp=0;
+     EV({ev:'driveToken',token:'bad token<',exp:Date.now()+3600000});await SLEEP(20);out.badTok=DRV.ok();
+     EV({ev:'driveToken',token:'ya29.old',exp:Date.now()-1});await SLEEP(20);out.oldTok=DRV.ok();
+     F.linkErr='browser';driveAppLink();await SLEEP(60);out.browser=DRV.state;
+     F.linkErr='op';driveAppLink();await SLEEP(60);out.op=DRV.state;F.linkErr=null;
+     return out})()""")
+    check(r == {"lost": "lost", "expired": "lost", "denied": "denied", "scope": "denied", "other": "err",
+                "badTok": False, "oldTok": False, "browser": "nobrowser", "op": "oldapp"},
+          f"errors from the app are told plainly; bad or old tokens are refused ({r})")
+
+    r = ajs(r"""(async()=>{""" + ev + r"""const card=DRV.card;Object.assign(DRV,{on:false});
+     EV({ev:'driveToken',token:'ya29.early',exp:Date.now()+3600000});const held=!!DRV.early;
+     card.remove();Object.assign(DRV,{card:null,tok:'',exp:0});driveStart();await SLEEP(100);
+     return {held,ok:DRV.ok(),tok:DRV.tok}})()""")
+    check(r == {"held": True, "ok": True, "tok": "ya29.early"}, f"an answer that comes before the card is kept and used ({r})")
+
+    r = ajs(r"""(async()=>{F.log=[];driveDead();const st=DRV.state,label=DRV.card.querySelector('.dpop').textContent;
+     DRV.card.querySelector('.dpop').click();await new Promise(r=>setTimeout(r,60));
+     return {st,label,again:F.log.some(x=>x.op==='driveLink')}})()""")
+    check(isinstance(r, dict) and r["st"] == "auth" and r["again"] and r["label"] in ("Link Google Drive again",)
+          or (isinstance(r, dict) and r["st"] == "auth" and r["again"] and r["label"].startswith("Send photos")),
+          f"an expired token asks the app to link again ({r})")
     check(not csp_errors, f"no CSP violations ({csp_errors[:2]})")
 finally:
     shutil.rmtree(work, ignore_errors=True)

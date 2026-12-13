@@ -55,9 +55,20 @@ button:disabled{background:#e5e7eb;border-color:#d1d5db;color:#6b7280;cursor:def
 QR code instead.</p><p dir="rtl">هذه الصفحة تربط جوجل درايف بصفحة صور الموقع في بيروني. افتح صفحة الصور من رمز QR الخاص بالمكتب.</p></div>
 <script>
 const CID='__CID__',SCOPE='__SCOPE__',API='__API__',PARENT='__PARENT__',GSI='__GSI__',PICKER='__PICKER__',APPID='__APPID__';
+const TX=__TX__;
 const $=i=>document.getElementById(i);
 const TO=window.opener||(window.parent!==window?window.parent:null);
-const MODE=window.opener?'popup':(TO?'iframe':'alone');
+/* Biruni's Android app opens this page in the browser (Google's Picker cannot run in its WebView) with
+   #app=1&st=<state>&name=<folder>&l=<lang>&t=<token>&exp=<ms>; the answer goes back to the app through
+   PARENT/p/drive/#folder=..&name=..&state=.. (the app checks the state). The fragment is wiped at once. */
+const APPQ=(()=>{if(TO)return null;const h=new URLSearchParams(location.hash.slice(1));
+ const st=h.get('st')||'',name=h.get('name')||'',t=h.get('t')||'',exp=+h.get('exp');
+ if(h.get('app')!=='1'||!/^[0-9a-f]{32}$/.test(st)||!/^biruni-photos-[0-9a-f]{16}$/.test(name))return null;
+ try{history.replaceState(null,'',location.pathname)}catch(e){}
+ const l=h.get('l')||'en';return {st:st,name:name,t:t,exp:exp,tx:TX[l]||TX[l.split('_')[0]]||TX.en,
+  rtl:/^(ar|fa|he|ur)/.test(l)}})();
+const MODE=APPQ?'app':window.opener?'popup':(TO?'iframe':'alone');
+function appBack(q){location.replace(PARENT+'/p/drive/#'+q+'&state='+APPQ.st)}
 let nonce='',tc=null,gsiOk=false,gsiErr=false,pending=false,pick=null,tok=null,picking=false,autoPicked=false,pkLoad=null;
 function post(m){if(!TO)return;m.v=1;try{TO.postMessage(m,PARENT)}catch(e){}}
 function say(m){if(nonce){m.nonce=nonce;post(m)}}
@@ -81,14 +92,17 @@ async function openPicker(){if(picking||!pick||!tokOk(tok))return;picking=true;r
    .setMimeTypes(F).setMode(P.DocsViewMode.LIST).setQuery(pick.name);if(shared)v.setOwnedByMe(false);return v};
   new P.PickerBuilder().addView(view(true)).addView(view(false)).setOAuthToken(tok.t).setAppId(APPID)
    .setCallback(onPick).build().setVisible(true)}
- catch(e){picking=false;ready();say({type:'biruni-drive-error',code:'picker'})}}
+ catch(e){picking=false;ready();if(MODE==='app'){$('hint').textContent=APPQ.tx.err;return}
+  say({type:'biruni-drive-error',code:'picker'})}}
 function onPick(d){const P=google.picker,a=d[P.Response.ACTION];
  if(a===P.Action.PICKED){picking=false;ready();const doc=(d[P.Response.DOCUMENTS]||[])[0]||{};
   const id=doc[P.Document.ID],name=doc[P.Document.NAME],mt=doc[P.Document.MIME_TYPE];
   if(name===pick.name&&mt==='application/vnd.google-apps.folder'&&typeof id==='string'&&/^[\w-]{10,128}$/.test(id)){
-   $('hint').textContent='';say({type:'biruni-drive-folder',id:id,name:name});setTimeout(()=>window.close(),400)}
+   $('hint').textContent='';if(MODE==='app'){appBack('folder='+encodeURIComponent(id)+'&name='+name);return}
+   say({type:'biruni-drive-folder',id:id,name:name});setTimeout(()=>window.close(),400)}
   else $('hint').textContent=pick.wrong}
- else if(a===P.Action.CANCEL){picking=false;ready();say({type:'biruni-drive-error',code:'pick_cancel'})}}
+ else if(a===P.Action.CANCEL){picking=false;ready();if(MODE==='app'){appBack('error=pick_cancel');return}
+  say({type:'biruni-drive-error',code:'pick_cancel'})}}
 document.addEventListener('securitypolicyviolation',e=>{
  $('csp').textContent='CSP: '+e.effectiveDirective+' '+String(e.blockedURI||'').slice(0,100)});
 function fail(code){pending=false;ready();say({type:'biruni-drive-error',code:code})}
@@ -120,6 +134,11 @@ window.addEventListener('message',e=>{
  if(fresh){if(gsiErr)say({type:'biruni-drive-error',code:'gsi'});
   const c=cachedTok();if(c)say({type:'biruni-drive-token',token:c.t,exp:+c.exp,cached:true})}});
 if(MODE==='alone'){$('alone').hidden=false}
+else if(MODE==='app'){const x=APPQ.tx;document.documentElement.dir=APPQ.rtl?'rtl':'ltr';$('ui').hidden=false;
+ nonce=APPQ.st;pick={name:APPQ.name,wrong:String(x.wrong||'').replace('{name}',APPQ.name)};
+ $('hint').textContent=String(x.hint||'').replace('{name}',APPQ.name);$('go').textContent=x.pick||'Google Drive';
+ const t={t:APPQ.t,exp:APPQ.exp};if(/^[A-Za-z0-9._~-]{1,4096}$/.test(t.t)&&tokOk(t))tok=t;else $('hint').textContent=x.err;
+ ready();if(tok){autoPicked=true;openPicker()}}
 else{$('ui').hidden=false;showWho();post({type:'biruni-drive-ready',mode:MODE});
  const s=document.createElement('script');s.src=GSI;s.async=true;
  s.onload=()=>{try{tc=google.accounts.oauth2.initTokenClient({client_id:CID,scope:SCOPE,callback:onToken,
@@ -148,7 +167,8 @@ function driveSay(state){DRV.state=state;const c=DRV.card;if(!c)return;
  const isG=typeof GDRIVE!=='undefined'&&GDRIVE;
  const S={unlinked:T.driveUnlinked,auth:T.driveAuth,idle:isG?(T.driveGps||T.driveIdle):T.driveIdle,up:T.driveUp,
   wait:T.driveWait,full:T.driveFull,err:T.driveErr,denied:T.driveDenied,inapp:T.driveInApp,
-  blocked:T.drivePopupBlocked,pick:T.drivePickHint,ro:T.drivePickRO,gone:T.driveGone}[state]||'';
+  blocked:T.drivePopupBlocked,pick:T.drivePickHint,ro:T.drivePickRO,gone:T.driveGone,
+  lost:T.driveAppLost,nobrowser:T.driveAppNoBrowser,oldapp:T.driveAppOld}[state]||'';
  c.querySelector('.dstate').textContent=String(S||'').replace('{name}',DRV.fname());
  const linked=DRV.ok();c.querySelector('.dcount').classList.toggle('hide',!linked&&!DRV.n);
  c.querySelector('.dcount').textContent=(T.driveIn||'')+' '+DRV.n;
@@ -157,7 +177,8 @@ function driveSay(state){DRV.state=state;const c=DRV.card;if(!c)return;
  pk.classList.toggle('hide',!(linked&&DRV.tag&&(!f||f.own||state==='pick'||state==='gone'||state==='ro')));
  fo.textContent=f?((T.driveFolder||'')+' '+DRV.fname()+(f.own?' · '+(T.driveOwn||''):'')):'';
  fo.classList.toggle('hide',!f);
- const pop=c.querySelector('.dpop');pop.textContent=(state==='auth'&&dsendLabel())||T.driveOpen||'';
+ const pop=c.querySelector('.dpop');
+ pop.textContent=DRV.app?(driveBtnLabel()||''):((state==='auth'&&dsendLabel())||T.driveOpen||'');
  if(typeof dshowFree==='function'&&!DFREEING)dshowFree()}
 function dcache(){try{const c=JSON.parse(kept('biruni-drive-f-'+ROOM)||'null');
   if(c&&c.k===1&&c.t===DRV.tag&&typeof c.r==='string'&&(typeof c.p==='string'||typeof c.g==='string'))return c}
@@ -179,6 +200,22 @@ function driveFrame(){if(DRV.frame||!DRV.card)return;const f=document.createElem
  f.title='Google Drive';f.src=DRV.HELPER+'/link/';DRV.frame=f;DRV.card.querySelector('.dlink').appendChild(f);
  setTimeout(()=>{if(!DRV.ready)drivePopupButton()},8000)}
 function drivePopupButton(){if(DRV.card)DRV.card.querySelector('.dpop').classList.remove('hide')}
+/* ---- inside Biruni's Android app: Google refuses its sign-in in the app's WebView, so the app opens it (and the
+   office folder's Picker on the link page) in the browser and gives the answer back (driveToken / driveFolder) ---- */
+function driveInApp(){return typeof BiruniNative==='object'&&!!BiruniNative&&typeof appCall==='function'}
+function driveBtnLabel(){return DRV.ok()?T.driveRelink:(DRV.state==='auth'?dsendLabel()||T.driveRelink:T.driveLink)}
+function driveAppAnswer(r){if(r&&r.ok===false)driveSay(r.err==='browser'?'nobrowser':r.err==='op'?'oldapp':'err')}
+function driveAppLink(){DRV.autoPick=!DRV.fold;appCall('driveLink',{}).then(driveAppAnswer)}
+function driveAppPick(){if(!DRV.ok()){driveAppLink();return}DRV.wantPick=true;
+ appCall('drivePick',{name:DRV.fname(),token:DRV.tok,exp:DRV.exp,
+  lang:String(document.documentElement.lang||'en').replace('-','_')}).then(driveAppAnswer)}
+function driveAppEvent(m){if(!DRV.on||!DRV.card){DRV.early=m;return}
+ const e=String(m.err||''),st={denied:'denied',scope:'denied',lost:'lost',expired:'lost'}[e]||'err';
+ if(m.ev==='driveToken'){if(e){driveSay(st);return}
+  if(!/^[A-Za-z0-9._~-]{1,4096}$/.test(String(m.token||'')))return;driveToken({token:m.token,exp:+m.exp});
+  if(DRV.autoPick&&!DRV.fold&&DRV.tag){DRV.autoPick=false;setTimeout(driveAppPick,600)}}
+ else if(m.ev==='driveFolder'){if(e==='cancel'){driveSay(DRV.fold?'idle':'pick');return}
+  if(e){driveSay(st);return}drivePicked({id:m.id,name:m.name})}}
 function driveOpenWindow(){const w=window.open(DRV.HELPER+'/link/','biruni-drive','popup,width=480,height=640');
  if(!w){driveSay('blocked');return}DRV.win=w}
 function driveOpenPick(){DRV.wantPick=true;driveOpenWindow()}
@@ -212,16 +249,19 @@ function driveStart(){const useD=typeof DRIVE_ON!=='undefined'&&DRIVE_ON,useG=ty
  const c=driveEl('div','card dcard');c.id='driveCard';
  const r=driveEl('div','row');r.appendChild(driveEl('span','lbl dtitle'));r.appendChild(driveEl('span','dcount hide'));c.appendChild(r);
  c.appendChild(driveEl('div','dstate'));c.appendChild(driveEl('div','dfold hide'));c.appendChild(driveEl('div','dlink'));
- const kb=driveEl('button','dpick hide');kb.type='button';kb.onclick=driveOpenPick;c.appendChild(kb);
- const pb=driveEl('button','ghost dpop hide');pb.type='button';pb.onclick=driveOpenWindow;c.appendChild(pb);
+ const inApp=driveInApp();DRV.app=inApp;
+ const kb=driveEl('button','dpick hide');kb.type='button';kb.onclick=inApp?driveAppPick:driveOpenPick;c.appendChild(kb);
+ const pb=driveEl('button',(inApp?'':'ghost ')+'dpop hide');pb.type='button';pb.onclick=inApp?driveAppLink:driveOpenWindow;
+ c.appendChild(pb);
  const fb=driveEl('button','ghost dfree hide');fb.type='button';fb.onclick=()=>dfree();c.appendChild(fb);
  DRV.clean=kept('biruni-drive-clean-'+ROOM)||'keep';
  const w=$('work');w.insertBefore(c,w.firstChild);DRV.card=c;driveLabel();
  BFP.tag(KEYB).then(t=>{DRV.tag=t;DRV.fold=dcache();driveSay(DRV.ok()&&!DRV.fold?'pick':DRV.state);drivePump()},()=>{});
- if(ua.inapp){driveSay('inapp');return}
- driveSay('unlinked');if(ua.ios)drivePopupButton();else driveFrame();
+ if(!inApp&&ua.inapp){driveSay('inapp');return}
+ driveSay('unlinked');if(inApp)drivePopupButton();else if(ua.ios)drivePopupButton();else driveFrame();
  window.addEventListener('online',()=>{if(!DRV.ready&&DRV.frame){DRV.frame.src=DRV.HELPER+'/link/'}dsoon();drivePump()});
- setInterval(drivePump,15000);setInterval(dreceipts,120000);dshowFree()}
+ setInterval(drivePump,15000);setInterval(dreceipts,120000);dshowFree();
+ if(DRV.early){const m=DRV.early;DRV.early=null;setTimeout(()=>driveAppEvent(m),0)}}
 
 /* ---- the upload: one photo at a time, as one .bfp file (drive.py) in biruni-photos-<tag>/p-<device>/ ----
    Once linked with the office folder chosen, Google Drive carries EVERY original, even with the line to the computer
@@ -418,12 +458,29 @@ def _origin(url):
     return f"{p.scheme}://{p.netloc}"
 
 
-def helper_page():
+def helper_texts(texts):
+    """{lang: {pick, hint, wrong, err}} for the helper's app mode, from the phone page's texts ({lang: T})."""
+    import json
+
+    out = {}
+    for code, t in (texts or {}).items():
+        out[code] = {"pick": t.get("drivePick", ""), "hint": t.get("drivePickHint", ""),
+                     "wrong": t.get("drivePickWrong", ""), "err": t.get("driveErr", "")}
+    if "en" not in out:
+        out["en"] = {"pick": "Choose the office folder",
+                     "hint": "The office shared a folder named {name} with your Google account. Choose it once.",
+                     "wrong": "That is not the office's folder. Choose the one named {name}.",
+                     "err": "Google Drive did not answer. Try again."}
+    return json.dumps(out, ensure_ascii=False, sort_keys=True).replace("<", "\\u003c")
+
+
+def helper_page(texts=None):
     """The link page with its Content-Security-Policy: its own script and style (by SHA-256), Google's sign-in
-    script, and talking only to Google's sign-in and the Drive API."""
+    script, and talking only to Google's sign-in and the Drive API. texts: the phone page's texts ({lang: T}),
+    for the app mode's few lines."""
     page = (_HELPER_HTML.replace("__CID__", CLIENT_ID).replace("__SCOPE__", SCOPE).replace("__API__", API)
             .replace("__PARENT__", PARENT).replace("__GSI__", GSI).replace("__PICKER__", PICKER)
-            .replace("__APPID__", APP_ID))
+            .replace("__APPID__", APP_ID).replace("__TX__", helper_texts(texts)))
 
     def sha(tag):
         body = page.split(f"<{tag}>", 1)[1].split(f"</{tag}>", 1)[0]

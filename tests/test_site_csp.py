@@ -92,7 +92,7 @@ with open(os.path.join(API_DIR, "installs.json"), "w", encoding="utf-8", newline
 PHOTOS = TMP + "-photos"
 HELPER_DIR = TMP + "-drive-helper"
 rewritten_photos = csp.apply_site(PHOTOS, csp.photos_policies(), keep=("p/index.html",))
-check(len(rewritten_photos) == 3, f"csp.apply_site(photos) rewrote {len(rewritten_photos)} HTML files")
+check(len(rewritten_photos) == 4, f"csp.apply_site(photos) rewrote {len(rewritten_photos)} HTML files")
 
 
 # ---- static checks -------------------------------------------------------------------------------------------------
@@ -393,7 +393,8 @@ profile = QWebEngineProfile.defaultProfile()
 routes = [(BASE_URL, r, "site") for r in ("/", "/v/", "/s/", "/d/", "/portal/", "/privacy.html", "/stats/")]
 if has_paper:
     routes.append((BASE_URL, "/paper/", "site"))
-routes.extend((PHOTOS_URL, r, "photos") for r in ("/", "/p/", "/r/"))
+routes.extend((PHOTOS_URL, r, "photos") for r in ("/", "/p/", "/r/", "/p/drive/",
+                                                  "/p/drive/#access_token=ya29.x-y&expires_in=3599&state=" + "a" * 32))
 
 print("NOTE skipping /m/ in dynamic check (needs internet)", flush=True)
 
@@ -436,6 +437,17 @@ for base, route, label in routes:
     if label == "photos" and route == "/p/":
         p5_dom_ok = run_js(pg, "!!document.getElementById('consSheet') && !!document.getElementById('trkPill') && typeof plTake==='function'")
         check(p5_dom_ok is True, "dynamic photos /p/: P5 consent sheet, trkPill and plTake present with zero CSP errors")
+    if label == "photos" and route.startswith("/p/drive/"):
+        got = json.loads(run_js(pg, "JSON.stringify({href:document.getElementById('back').getAttribute('href'),"
+                                    "shown:!document.getElementById('back').classList.contains('hide'),"
+                                    "hash:location.hash,msg:document.getElementById('m').textContent})") or "{}")
+        if "#" in route:
+            href = got.get("href", "")
+            check(got.get("shown") and href.startswith("intent://photos.biruni-gis.com/p/drive/?access_token=ya29.x-y&")
+                  and "state=" + "a" * 32 in href and "package=com.biruni_gis.field" in href and got.get("hash") == "",
+                  f"dynamic photos /p/drive/ with an answer: a Return to Biruni intent link, address wiped ({got})")
+        else:
+            check(not got.get("shown") and got.get("msg"), f"dynamic photos /p/drive/ alone: only the explanation ({got})")
     pg.deleteLater()
 
 for src_path, want_target in (
