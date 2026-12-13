@@ -8909,5 +8909,8 @@
  "Welcome line:": "متن خوش‌آمدگویی:",
  "Welcome screen": "صفحه خوش‌آمدگویی",
  "Work screen": "صفحه کار",
- "e.g. Al-Waha Distribution Co.": "مثلاً: شرکت توزیع الواحه"
+ "e.g. Al-Waha Distribution Co.": "مثلاً: شرکت توزیع الواحه",
+ "Check for updates automatically": "بررسی خودکار به‌روزرسانی",
+ "Automatic update checks are on.": "بررسی خودکار به‌روزرسانی روشن است.",
+ "Automatic update checks are off. Nothing is sent to Biruni's website until you choose Check for Updates.": "بررسی خودکار به‌روزرسانی خاموش است. تا زمانی که «بررسی به‌روزرسانی» را انتخاب نکنید، چیزی به وب‌سایت Biruni فرستاده نمی‌شود."
 }

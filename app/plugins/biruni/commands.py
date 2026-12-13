@@ -408,7 +408,8 @@ CATALOG = {c.id: c for c in [
     _c("learn", "Learn", "school", dock="BiruniLearn"),
     _c("from_pro", "Coming from\nArcGIS Pro?", "arrows-exchange", run=lambda p: _mod("from_pro").open_dialog(p)),
     _c("report_problem", "Report a Problem", "bug", run=lambda p: p.support.report_problem()),
-    _c("check_updates", "Check for Updates", "refresh-alert", run=lambda p: p.support.check(manual=True)),
+    _c("check_updates", "Check for Updates", "refresh-alert", run=lambda p: p.support.check(manual=True),
+       menu=lambda p, m: p.support.fill_menu(m)),    # the menu holds the switch for the automatic checks
     # ---- added in 0.3 ------------------------------------------------------
     _c("office_tools", "Engineering\nOffice", "briefcase", run=lambda p: _toolbox_category(p, "office")),
     _c("guess_crs", "Which Coordinate\nSystem?", "zoom-question", alg="biruni:guesscrs"),
