@@ -121,8 +121,8 @@
 8009
 ],
 "algorithms/gnss_quality.py": [
-"9deef5bd56847299be5996bae0ebb48b4218c92d2dead3579bd33a09c11aaab8",
-18178
+"d33487471b84f27112755efa1e0ce0edcb7d4e157d4a4ef046b5583061b4644e",
+18285
 ],
 "algorithms/ground_grid.py": [
 "85448dd63bb0f20f0fa2f8b9c5b55785169bdd7913443d9580a9aa223b9ebcb3",
@@ -501,8 +501,8 @@
 17653
 ],
 "backup/tools.py": [
-"8e64c6bd7e222415d7cb475cbb1fae42a24ebdcc7f4b3a57a52c4d0a4c5b6129",
-7830
+"aa1c21a5878359fbfa234a4f316582b80ad2a3150b25cfa585b874ea9f707079",
+8322
 ],
 "bearings.py": [
 "2e23302cc534e3285b286c6096e687117c6856a2e0224ee8f0ddb64220707b01",
@@ -557,8 +557,8 @@
 9503
 ],
 "commands.py": [
-"824095437523004d127de83ec6c96e3ac914c89575d8f4056c3fb45dfc1510af",
-59426
+"63037d502c9f6faa87af0302f5f601a1c16e0351f499446d1643f84cbd4189ef",
+59688
 ],
 "conflate/__init__.py": [
 "07e2e240364679ea0e5f0b35acff602dc9f00adcc744654470dd27f966974576",
@@ -865,12 +865,12 @@
 43986
 ],
 "external_tools.py": [
-"48ae8e8d31f2ab319dc6bcf7b982e29403bfa45d4a73e414a58124f532812c7f",
-2869
+"14909b30e8b7c176225f2b83e71a5dad73612031a689bdf327deb95b7532e8d6",
+2914
 ],
 "field_photos/SPEC.md": [
-"91f934d6333713e3b8d4990a0539d6d414fc6afc21029da61e35c4957082520d",
-44957
+"6044d7ee28f4151b28a7fb477409844ebbe0649ae1795ad72d5972a2571f51d3",
+48097
 ],
 "field_photos/__init__.py": [
 "95bea81249c6e1b279b02f8feca4558c4e5c3da018e597bdd0c282d5a0061660",
@@ -917,8 +917,8 @@
 9784
 ],
 "field_photos/capture.py": [
-"5b72e3e2564dad660caf1505424a6ec157e8dd862e88968ae2c515ef5211167a",
-36064
+"eea7dc76a6fe69357dbf4e61765f3abb880bd956ff9508dca7b98df7a6d46173",
+36175
 ],
 "field_photos/capture_dialog.py": [
 "218e1f753df96a4a9fa468bcb45dd1259ac2f6d2a926aa5b3d22e42d145f7496",
@@ -945,8 +945,8 @@
 12137
 ],
 "field_photos/dock.py": [
-"2c3fae255f4b7010deb6a9679b682a5742a39098b2083c783c2bb49fced1d348",
-176144
+"80aadb2da2b006f84bbeead0e271cb06526429ad449f82d7aa5da9d7855b19d3",
+180975
 ],
 "field_photos/drive.py": [
 "77b55059d29e093bc4393caf06e868567e8a24740acf73fa30854b2c7a6ea0ce",
@@ -1013,8 +1013,12 @@
 18883
 ],
 "field_photos/page_avg.py": [
-"c1b52ff7520d4a1b8d17c3da3213a3fc5c3246b8e8b36495ca0cc0f74000b19b",
-19330
+"6ca3ccaf0739bb8fdb02f1d8ed2e9246b93747c3e38b41f495920c2ca1dc1a5e",
+21043
+],
+"field_photos/page_gnss.py": [
+"1d323dab5b7b90b311b3867cb61fb8e2de2b36dd659e4f3960ae1b1d1fd0ee9d",
+31209
 ],
 "field_photos/page_nav.py": [
 "7255f532c0d89d669f3d0eb50e4fe16685e9cadcca53377d8f18691dc287888e",
@@ -1029,8 +1033,8 @@
 19804
 ],
 "field_photos/page_shift.py": [
-"9cc1afb4189d2dfd89a6d35ec69f96763fdca72fb232b8c91718322284afc911",
-19384
+"269f99bfc5503856bb88c77d7c9cedd16b60590329e92ab550fc6d6ae8ccc24d",
+19667
 ],
 "field_photos/phone_preview.py": [
 "bda7adc37ded2ca49b632a9bb8cefc1f2ebbc9d3fcd8ed64a7dad87c4b5030a1",
@@ -1061,8 +1065,8 @@
 4203
 ],
 "field_photos/server.py": [
-"b30abca6728a7dd203aeccb4028a21eff109c1be13a04806829862b514654e53",
-232348
+"638aaa1dbe83e3539413951fbc7a6d4d19e38a8d048b8bc0ed9be685abe59c9b",
+234241
 ],
 "field_photos/shift_layer.py": [
 "0fa76fd37c39e0c10ae22144f35beeaee41801c2f724c6eddb2e0c5dd27f06dc",
@@ -1256,6 +1260,38 @@
 "5ef1b40b33f215c534009dcd148091cda7189b4001a8bdbf9a9b8ceec035f4b7",
 7993
 ],
+"gnsspp/__init__.py": [
+"1b66d482f9e4dfa8b7425084ff81f269b692cbb2e65f05d82720f1d492e53ae3",
+640
+],
+"gnsspp/gtime.py": [
+"f62c9ef6d2d25b5454718b3928e37546b771217c38a677aa89b9eda54938c5cd",
+4257
+],
+"gnsspp/presets.py": [
+"c0cec6e0543d73af78e8436a443e8264cc2ae8f3272a84c4079afa087f8b32fb",
+9247
+],
+"gnsspp/products.py": [
+"308d1878fdc18df170f9fb473089471960268e4cf343b7697d803b07158ac446",
+14712
+],
+"gnsspp/rawlog.py": [
+"281a2e2acf11dacb56582a67b5bf35166da7d551943cabb568e59ee798b5e040",
+10597
+],
+"gnsspp/rinex.py": [
+"1866723f40f6559a2c2f773587303787c57bf2df230f1756060863363f12ac7e",
+26569
+],
+"gnsspp/rtklib.py": [
+"a87506f8e3b590ff5b788a2d76ac90d396400dbe069ffcd06859bb7626064d25",
+7963
+],
+"gnsspp/solve.py": [
+"0be4f8cccb9e32bbb5fa9c005cd5e1357160ee8060e8ddcd715a6dbe18313c29",
+17424
+],
 "gps/__init__.py": [
 "e47fbd2dabb758391cc6854934b8918f920010a86c084a5ef7fe4644eb4e999a",
 159
@@ -1313,32 +1349,32 @@
 7710
 ],
 "i18n/ar.json": [
-"b2a87937f150ba1cc51f6380b13322439cba5d356caf3eefb3dcc97c551248c4",
-1030909
+"570b0f55212699e7037cbb80f93990648811d836085ff465c3416d76a7d902b1",
+1035672
 ],
 "i18n/es.json": [
-"73f89d4a9966a301d681e13e1aa539656a945a074995ce3de09b6b3227ef80a3",
-887057
+"c6675e30ab8e81dd772c84e13fa0743224f681c857d60f170136667671ac270d",
+891282
 ],
 "i18n/fa.json": [
-"35c973fcb3220f705aecea13b5e322e6030f236f8ef1b2ab09f8dfa50b72fe44",
-1084943
+"8b7e7e7501da0b073925196474e4d79cdf0b2acf19f0732f0c38a552735eb4b5",
+1090057
 ],
 "i18n/fr.json": [
-"ab03b337e8d8f5fc605d9e9884e519d3abad7d93f244646960b4209ac2dcbb97",
-914431
+"38d3b9df4401fc5e15bd95467587d4868f873444ef0ab968f3e9336c6118e481",
+918779
 ],
 "i18n/pt_BR.json": [
-"3c8d663a9bbe03418c34b991cb4b830dfcef9b05faf2053242937b0f24b5eb23",
-881663
+"aba81faf8046e938a4e0ea1bd23070f176d57bf193eb9b17261b5255f8e74b9a",
+885844
 ],
 "i18n/synonyms/ar.json": [
 "5ba9a81ee4d0654c36ab3511b4d4c6906382837a45b9c546aaae3ca4819a3ae0",
 89553
 ],
 "i18n/tr.json": [
-"d0dcacd1066408c988a75c09f6f214db90f4a578133e6f77d50ed80a400611d6",
-874282
+"4c1046bb340fccf24cce38eb423cae36076770c36366e0e150ced142b2f7eabb",
+878346
 ],
 "icons.py": [
 "be7be684527ece7141202e166a8cee25ddf2e9a27a49868a9495bbde4d09c779",
@@ -1737,8 +1773,8 @@
 1481
 ],
 "plugin.py": [
-"253d5efac0a377347b2f2c4ef3b904d7f7be21faae6b9a63bb7fbdea16161fad",
-46807
+"65cea84106d220430b0ef59cea779e16a70b700aae87cd2a7ecfcd51033653f5",
+46855
 ],
 "portal/SPEC.md": [
 "1480573e87da1c36fa812128475bee90eca964b12ab81de059ea011d5a1ff450",
@@ -4613,7 +4649,7 @@
 724
 ],
 "version.py": [
-"37d9ff3c2d0cdda3f3dff1433504ad8557cac1804d314da94623096cce075be4",
+"872a80db4d63c031f1d2019544deb9f451507305acc554633eb5f44430ba0a81",
 799
 ],
 "watermark/__init__.py": [
@@ -4637,15 +4673,15 @@
 1715
 ],
 "workbench.py": [
-"b2eaa2045e79eb5298b1e86f07dccf3686199f01da4cd3ea89b600ab867552d7",
-12972
+"bf5d3a5d73fae18abdfdf3d4cf84d0b35354c94e313cb3d1ba52ae845e10fdd5",
+13120
 ]
 },
 "format": "biruni-update",
 "notes": {
-"ar": "إصلاح: التحديث كان يعود بعد كل تشغيل لأن البرنامج يلغيه أثناء الإغلاق. وزر «أعد التشغيل الآن» لم يعد يُغلق البرنامج فجأة.",
-"en": "Fix: an update came back at every start because closing Biruni undid it. \"Restart now\" no longer crashes."
+"ar": "لوحة صور الميدان أوضح: «اتصال الهاتف» بعنوان، وGoogle Drive في رأس اللوحة، وأدوات الغرف في الشريط. أعمدة جديدة لجودة الموقع في كل صورة (فئة الهاتف، والأقمار، والخطأ المقدَّر). فحص استقبال الهاتف في صفحة الصور. أدوات المكتب لمعالجة قياسات GNSS.",
+"en": "Clearer Field Photos dock: labelled phone connection, Google Drive in the header, room tools on the ribbon. New location-quality columns on every photo (phone class, satellites, estimated error). Phone receiver check on the photos page. Office GNSS processing tools."
 },
-"published": "2026-12-13T23:06:22+00:00",
-"version": "0.3.4"
+"published": "2026-12-14T00:45:36+00:00",
+"version": "0.3.5"
 }

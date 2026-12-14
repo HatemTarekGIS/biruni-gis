@@ -1,0 +1,4687 @@
+{
+"files": {
+"__init__.py": [
+"daa72be6b7bc917c4355db40e16293ec753394afd11c6dc34c36f25bfb6e30cd",
+1238
+],
+"activity.py": [
+"b40d5243a331feaff622457f0107d1f77d80d2b4fe982c1d49c9926e36443dc4",
+13231
+],
+"activity_report.py": [
+"6953c55d0d319c5bd8593326a80b4a92fbeba6ab20c940bc4f4e8c1acde934e4",
+11998
+],
+"add_data/__init__.py": [
+"f2809d20e5a177612714c3f036c5fa39d8c2300bbd2e0326c1a378334c0a1bd6",
+1691
+],
+"add_data/browser.py": [
+"a972c452245c1867e241b6fd42a7f942994d2b50fc29a56fa114fff0016caea4",
+30003
+],
+"add_data/detect.py": [
+"63953d86d742a63c824e6b2fca51fbd6e768f7e4165819d69ae58cd36de87559",
+28900
+],
+"add_data/dialog.py": [
+"5528b44f439be66dec41e6af2b5c1293dd7f156915f2ef6dd985576132d998fa",
+48061
+],
+"add_data/kinds.py": [
+"cc0cc22481d0a0d4dc4d5d6a2056adf679f6ecb3ca262dfd5dd32c040bada0b8",
+2589
+],
+"algorithms/__init__.py": [
+"7ddae97adee15b3dad63df7c7054f71111585c02ca73aa5d9c46414826aa7989",
+1498
+],
+"algorithms/_scan_ocr.py": [
+"8f891d5e8ee901758f997fb221f37da220a51d1331a33c69eed8b7b5c373650a",
+17473
+],
+"algorithms/analyse_track.py": [
+"3aba82173dc9be33b21520850bdef444b265ac6445f507bce2ca2969d0db44fc",
+7291
+],
+"algorithms/arabic_join.py": [
+"36d25691e3337efabbe7afdce47941b6de549a22366c0839c4a06c3d5df4d30e",
+11576
+],
+"algorithms/arabic_text_tools.py": [
+"73993029c0c131eb3f17efeaea1e59b6e801d76a4b8901a2d12972b7a3490650",
+19328
+],
+"algorithms/base.py": [
+"06374c2b802590062d2380f498a2232a338d23fd25c983708d255e30e0ba97bf",
+1238
+],
+"algorithms/cad_to_gis.py": [
+"8090fbfa926c55bd64da48c03c54c868cfd83207b4d3d72249aece879cca88ce",
+22361
+],
+"algorithms/cadastre_lookup.py": [
+"7ca32f91a450a9cad2b61aeb95f41579cd3f248ac5ac034345da3b16fa0869f8",
+20099
+],
+"algorithms/clean_table.py": [
+"5e084ff36983ec4a556fc2ac1fc4b6d9ae3fcf0e96172a82e41ca18e56678e90",
+26190
+],
+"algorithms/compare_layers.py": [
+"c53fcca6e6c9f08e08058c96edf7f19256859a28b6848ad883469238a6c1292e",
+21792
+],
+"algorithms/convert_dates.py": [
+"5232e736aa229be7a36f337d5f0610921a30b499d6e240c83ba4abf6e92dbcf2",
+7274
+],
+"algorithms/deed_parcel.py": [
+"a5a9837ab7b55e26291b067164ff5f0c256e8ba7263922514058a00182593c8b",
+44170
+],
+"algorithms/delivery_check.py": [
+"6ffede5619e15651e696d9a06f8672a2c9bf238ca77e77d0241f8cb23460331d",
+39130
+],
+"algorithms/eudr_check.py": [
+"5949c3fa625d39ec19f26c51946752f4543db7139993d2cb30ac5722eeba2f86",
+19142
+],
+"algorithms/export_arcgis.py": [
+"822373a0417b2822d069b8d2e4f5e103681f4c8b805e416d7e008d44dec126fb",
+4610
+],
+"algorithms/export_layers.py": [
+"e6e0a85fd8045ea9bdd6607efe9aa17a5a7f1742201b17f7d7d5b03991213f8c",
+6677
+],
+"algorithms/export_photos.py": [
+"cb32c62f792ae2d5f37627830c06c009ef9fae6a950350f42344b61b7a47436e",
+21817
+],
+"algorithms/field_to_finish.py": [
+"e1636f0ec64ac03731d89c170db2e71ccd58c69cd06f61f96d24506949919249",
+23343
+],
+"algorithms/fix_text_encoding.py": [
+"8bbf92e5a9f40f0de98f29f48f1ebd884c4b35aacf9eb72f2344aa4200ae275d",
+12762
+],
+"algorithms/four_colors.py": [
+"b4f78a2e409e841e0a897c962ee5a335471bcbfb34a75c58b1d028df16eaa8f5",
+10232
+],
+"algorithms/geometry_attributes.py": [
+"8067efd7970d66aac6112db37d5a1e3dda96f78f9cc96c3a38e8d8d070fbf599",
+6082
+],
+"algorithms/georef_pdf.py": [
+"20b1cfc1f51e8f24f16259734e9cac0fb747e75dfcb215f39b091be407eb24ae",
+8009
+],
+"algorithms/gnss_quality.py": [
+"d33487471b84f27112755efa1e0ce0edcb7d4e157d4a4ef046b5583061b4644e",
+18285
+],
+"algorithms/ground_grid.py": [
+"85448dd63bb0f20f0fa2f8b9c5b55785169bdd7913443d9580a9aa223b9ebcb3",
+26020
+],
+"algorithms/guess_crs.py": [
+"12de386bff3183dd36f220b2b8bd2173ef75f4d49bc99954f414d0a391d7a936",
+33317
+],
+"algorithms/helmert_transform.py": [
+"3009fb8152c183b1c93662a543ca8fc330e1ec9b094e26401132ce791aa9a785",
+6951
+],
+"algorithms/hydrology.py": [
+"152187ecc1ffda027210903c7f42ffa94c3b13bf4ec38c5f90f1b539f51302ae",
+10498
+],
+"algorithms/indoor_map.py": [
+"c2319c6e93f53f5aad479abab1fbc0670016aeb672737195b371876b54c3e984",
+10319
+],
+"algorithms/indoor_route.py": [
+"17ab14301622b5376d87700cb874846811a3c1b78c99d96650b8ad176dd48393",
+4500
+],
+"algorithms/label_cluster.py": [
+"3ce4fdd1eca257a851faa243ee556d249a899c9c440b3aa495a2618a31f20d29",
+14870
+],
+"algorithms/landxml.py": [
+"81744368c99a8e144e7d156c554abe8957accf4da50efa9fa9d917cb3b658357",
+28620
+],
+"algorithms/lines_to_plots.py": [
+"c28909c283de9339327653d9a7e67551a0ddf50cdae643b68c27772e2dcfbd4f",
+25171
+],
+"algorithms/live_qr.py": [
+"5b7ff74b4589ad34b81c5a557124763444dcd1bda757a0da7164f8a40bb69808",
+3805
+],
+"algorithms/map_index.py": [
+"05a1cb04c339319fdaa35d3911eebb5ca29541dc91ed0e67e274dd44942af105",
+16161
+],
+"algorithms/mapbook.py": [
+"abfe2e40dc5a5029f9d613bfcaf99edd1d29a4beaa5f4a0812294b8e4804e327",
+10640
+],
+"algorithms/migration_scan.py": [
+"5a25f8571440537c7069fa033210f01a186ad301f4233c3cac83d41897454a9a",
+7969
+],
+"algorithms/multi_join.py": [
+"d796a0240df39af559da4b0e933eb95b028913887031f3913ee7059d4cbc7e86",
+9109
+],
+"algorithms/network_od.py": [
+"539675ecf1e4699498cf6c544e0206badf114a06b0dc02cbe4a22fbda4466d14",
+19233
+],
+"algorithms/number_features.py": [
+"591f41b942d6d3497dc2e15180021734b79e8f94d6b0dad3581d30b698264486",
+7814
+],
+"algorithms/open_data.py": [
+"d0c1354025070b11d21b96de636e1b0f158cc706323423f50e630f9976c7a174",
+31741
+],
+"algorithms/open_national_format.py": [
+"3a27fb1c3d1441beb9efc2f761c8a0bcbdb2a1d21a06fffd78546f600e529610",
+13508
+],
+"algorithms/ortho_tiles.py": [
+"a8aec35831df487e8d0f7b5b5fa4281f1181dd25f025e066b3abef59f16b0ac2",
+11161
+],
+"algorithms/overlaps_gaps.py": [
+"707ca5fcadb0a06752fe769ba86ae891a2f8d705667eb6919e790cbe6a155f7d",
+5967
+],
+"algorithms/overture.py": [
+"29aa4a64023d331d0050c405221ab82a7608138a2c9414cfb182703105577c0f",
+12424
+],
+"algorithms/parcel_atlas.py": [
+"82743392338b349d20e69689d18da587c228d5f1454a8ae040a58adced4dc479",
+21966
+],
+"algorithms/parcel_bundle.py": [
+"07f4ebb23fd3e6f0d3b694aa37332338278aa72741d9b0ccd0aa48b312ad39bf",
+30161
+],
+"algorithms/parcel_description.py": [
+"9325b12a5cb8cf526a1e53fb339b2c2a42227389650c07d9783f8d30e33da09b",
+36824
+],
+"algorithms/point_cloud.py": [
+"0fc2378b89a9a7b8a81f6425e52d0fb9a817bf79ccc6406358166cee33fa5493",
+40160
+],
+"algorithms/quantities.py": [
+"68ac11f7964f8e183f114f8d8a81be36245ac609cc7fc746ca94259323026ca9",
+25876
+],
+"algorithms/run_arcpy_script.py": [
+"d73aa86722e29787538839874dcca55efe8baa6968da61ada237ef0026f4cfa4",
+5571
+],
+"algorithms/scan_to_parcels.py": [
+"b71dd4ca3c3a7ea2204aac9ad4a456b9070164457b2b738b6a6d6e021749c7bf",
+40248
+],
+"algorithms/seal_files.py": [
+"50c89908853cdc0a527da42d7f0f875b58efdf801ff131fc5f6620580daf074a",
+8092
+],
+"algorithms/setback_check.py": [
+"c22bc86fb66f96e3e97ed60da1b0beaf51aaf4d8f9d6fa1eca5359418940250a",
+23169
+],
+"algorithms/spell_values.py": [
+"85b9d49424d631a1bbd6f3c8a125a9247fe491e9c46465a5b5f3d27de4984392",
+16655
+],
+"algorithms/ss_autocorr.py": [
+"92c2dade88c5d4fc1a55fe80d0eb88a281dc6ffdbe2a6bafadba7064a009c145",
+93777
+],
+"algorithms/ss_points.py": [
+"e6958f2d08532819be6061ac1a1f4a6a2448111154654cb078b99a45c18f7a4e",
+96887
+],
+"algorithms/ss_regression.py": [
+"9b43537935e7f90d1455b62b27f68cafcf6ba0d56313b57faf921dc87bd0c819",
+31971
+],
+"algorithms/subdivide_polygon.py": [
+"d2003b30658e7f0e6e31a55cefdd10f14367dc56be19c3f10e1c230f106883ca",
+10235
+],
+"algorithms/terrain_style.py": [
+"6223d4ac6a7413720f629bde753bd9362ced9dbc2ab24b759ae4d78ccaaade0b",
+9277
+],
+"algorithms/thesis_figures.py": [
+"e0bdb47b489dd654f2fc74fefe2ba902032567cf4da1a37c9ce4a35503a47360",
+5282
+],
+"algorithms/thesis_methodology.py": [
+"49a44207fcd5174c71279bc2ee718a54fc415268fa83da9eb71fd47f519e9f94",
+2557
+],
+"algorithms/thesis_starter.py": [
+"04415db1386680e71f2130ac14bae6d379f1735e1e34f23aa62f89b696822979",
+9850
+],
+"algorithms/topology_check.py": [
+"22a26b9dd36c16c9c7a3b11bf30461cd2fa7cb947a61422467f4a613dc0e99ff",
+9628
+],
+"algorithms/traverse.py": [
+"18df550b4fc886668c504c92e21e09d5bdad478420f49d072f93824fc5398de8",
+8381
+],
+"algorithms/whatsapp_locations.py": [
+"9782c390b061fe6b814a1fcfcc4a93e72ec8e4c75920c57e73ce6843c9b73634",
+15455
+],
+"algorithms/whitebox_hydro.py": [
+"adf999577f827110a2c7a4b09e4fd208657ff03165aa0cedea06a23bc90c6596",
+22066
+],
+"arabic_labels.py": [
+"841523f6adc6665343e025fa1b8bb88a1af07b085f0ee15bd2b76e20dc7a1441",
+1455
+],
+"arabic_text.py": [
+"acbb5a0e60c672f84a3609e540d93228a7d97039529b548049fdc993801a78f6",
+36728
+],
+"arcgis/__init__.py": [
+"e170edc604f0775fb63cb1923643a180168cd0ee1a570e2239426a9d4f54ebb3",
+320
+],
+"arcgis/cim.py": [
+"ffd76b1e68f108e693ff94a1496b715134c9f01293fb4aebf49b39abcfd5d1a6",
+35891
+],
+"arcgis/cim_write.py": [
+"223148157ed524ca40ecaca046a92a5ccb5f38277f0e00917fc9f3553a81ec93",
+35522
+],
+"arcgis/export_ui.py": [
+"583affa0e8bfb5b79a5d2c12a8582d4e905735e3cd309dba5cd80bc11fae8e13",
+8433
+],
+"arcgis/layouts.py": [
+"ce1ae27688b9f469f25215582fedb5a082737e48b04d7504b7f65cb28fce4f10",
+48613
+],
+"arcgis/mxd.py": [
+"d0742161e6337aa4baf8112c226f141254a9121c8e8bfc4e7588f9488c78836f",
+18146
+],
+"arcgis/mxd_symbols.py": [
+"ad7bfa6130341cebc3d78441af535ce0a56c7d5f5e49a3efda4b3444bcd33018",
+33831
+],
+"arcgis/reader.py": [
+"08bf1b8f5c9c92ac896e127863ee439dd08cce816cdf2db2adbb99d3c7bd9a18",
+30140
+],
+"arcgis/ui.py": [
+"2f5133120b399737a9eae9dad7c3a796fafd9d94a6895e4c8ad08f05a69d5625",
+8382
+],
+"arcgis/writer.py": [
+"03d367a9b25acb2dd34b812ab5fe652522eebf77cbec16e1cd40e942efcdbc55",
+32972
+],
+"arcgis_services/__init__.py": [
+"1367746d1d628556fba404a3716ed9706d12bf9a1b1871773f8afe0a9d1d308d",
+668
+],
+"arcgis_services/connections.py": [
+"e1c348f39e857f7c7457807469c7bb977e453f483853e11164080c8506ecd72b",
+5343
+],
+"arcgis_services/layers.py": [
+"cd3890af62ae5db3db0c179e629a1b092f8298d739a3df43aadf36f1b18a5ece",
+10843
+],
+"arcgis_services/offline.py": [
+"5245d904e9bde28f46567a68d4a6ea30c8841d072238f9ec49fa7674fdaf7d07",
+28263
+],
+"arcgis_services/rest.py": [
+"4e53ae64c181f6ca71a2298cc5d3eb6918814e5876dedc7e2039bfdaba248910",
+20248
+],
+"arcgis_services/ui.py": [
+"1601ceffb294aa7ee74d123ee8e85e26cd4cc202317929dd91384ffce388e24c",
+22894
+],
+"arcpy_compat/__init__.py": [
+"cf917e0b3bdfb0bcc67d081436ab24fc4211dafc61cdc259438ca152409ebc53",
+1788
+],
+"arcpy_compat/_arcpy.py": [
+"65d191ff10524503cc4fe84877afc5b2544f9f633d7e13a1636d59a22334cc89",
+5584
+],
+"arcpy_compat/_base.py": [
+"e5266d64b16c6cdd2dca4d4df95ea58526199c6286d4737e677733bef208f1e9",
+16496
+],
+"arcpy_compat/_legacy.py": [
+"bee076c090985f7fed75003cee158a9271265d3d4ba94612103d7194da57a1c7",
+8573
+],
+"arcpy_compat/_ops.py": [
+"caffea1c11a6be356a9591953c174417fd5a3a058b04aeff5363b7924a4b4621",
+16507
+],
+"arcpy_compat/analyse.py": [
+"4c9794a435d91971b8937e765dc967f72e7427ff081f24f3b20283d4587974ba",
+8654
+],
+"arcpy_compat/analysis.py": [
+"b2bc9b6074aa13500066ec52a4da2e2a37e7324d0b8cb4d234c5f74314d04dd1",
+22992
+],
+"arcpy_compat/conversion.py": [
+"81e968e93825730aba3fda0c9795ae66d5a0793f1daa86e3831f59570a5b5660",
+8217
+],
+"arcpy_compat/da.py": [
+"983229addc9a29fcafb2b30ef008b86d18b7663986e9d46403ea0649a06cf248",
+24678
+],
+"arcpy_compat/data.py": [
+"3c73dbc161115c0aa3fcee3364f9e1c0bfcf3827484bdf44294d6ec5502f214a",
+52867
+],
+"arcpy_compat/geometry.py": [
+"4910340c115e833d34ba8de5962ec56b648792ef56d47bd10f2796d812b957f4",
+50185
+],
+"arcpy_compat/management.py": [
+"f6799451a4e4c4b818c92f06a923054caecfa3a61aa172807683b65787144633",
+56146
+],
+"arcpy_compat/mp.py": [
+"30c621805878131902d23144f57889fe72bbdffc8db2e8e37ae047a487d09ba0",
+11898
+],
+"arcpy_compat/py2fix.py": [
+"f920718546e30801d735245880a3f255045ba281a66857b7737a2dac78ffa9dc",
+2921
+],
+"arcpy_compat/registry.py": [
+"08a474514511a1fa2e2bfdb27b83fdb2a355b57f1142875ef51e1aa00e76109f",
+12278
+],
+"arcpy_compat/runner.py": [
+"234dc5afc557d72443ed5dacdd107b633437f4db336b5e6f875e9188c581d544",
+5505
+],
+"arcpy_compat/sa.py": [
+"b59237bf5c36be12cf96ecbf149cfa13b00f1530fdc1b5c72ede9653e01c5d6d",
+25958
+],
+"astrolabe/__init__.py": [
+"23bbee2217124e581919ebe7dbcbd533e5a7a01b81634b93455485d4f5e11f5d",
+1991
+],
+"astrolabe/controller.py": [
+"d3e59a898e098452228410068b61f773ddc76462c10474e4e39d7c3ab18c77ef",
+31851
+],
+"astrolabe/disc.py": [
+"36646ce825d2c84965185f81280d68b16e79d125351172156a14bb7fd6221c11",
+17940
+],
+"astrolabe/engine.py": [
+"a100909aa049a9267cbe05eac48862c99fb880467947d62352270988858f121f",
+12884
+],
+"astrolabe/layers.py": [
+"6734b6c23044dd0c11b5da13fb75e10db980032b464e4fbddc84a53d07af3872",
+12645
+],
+"autosave.py": [
+"3faa33dc774950fcf083c8f20f91fb562ef2da444fe180ed1f29a6066e2fed6e",
+22162
+],
+"background.py": [
+"8a259fef6473ad77c3e01514025b3157591e1577bde63c4749ea00d2f3f23f18",
+1186
+],
+"backup/__init__.py": [
+"7dbb6bdae2492eb1fd44b161670ecbf5856ac7fc0aa486ac61500ff52b270242",
+581
+],
+"backup/dialog.py": [
+"4ec288c19194a0e82c03d57c14f9d21462a71a47551e977d689b300ddb90aa76",
+16336
+],
+"backup/engine.py": [
+"7ec3995cb220c9079c5269ac6c18b2fe4c17e4b6be519ecbcc5c50ec810bbb50",
+19433
+],
+"backup/health_rows.py": [
+"175c2c046b5d9c47d124993536636ccd4853b086d3fc8211a41d24669b664c08",
+10992
+],
+"backup/offsite.py": [
+"8dfe4b03ab303bf31c68dfcce745197e57ce38945b23e4c09ad8f25fea2604b5",
+8187
+],
+"backup/restic.py": [
+"4650e7860526839e1ab9c966afa3775856dae625d7c531199273c08ff03ea727",
+7494
+],
+"backup/schedule.py": [
+"2eeda4d0ec37bc6271e0c327a83128e626ba722e1c4bf96bacc1e1703748c735",
+6920
+],
+"backup/secret.py": [
+"803d1d0b675d5002d3def74b74415c44f07b37e22f9c29d5b35fd4e88f5169ef",
+1912
+],
+"backup/syncthing.py": [
+"ad3d81b9989224f369534e64abb32fdde7aaf911b3a72f3950adb3b6b3267b7f",
+17653
+],
+"backup/tools.py": [
+"aa1c21a5878359fbfa234a4f316582b80ad2a3150b25cfa585b874ea9f707079",
+8322
+],
+"bearings.py": [
+"2e23302cc534e3285b286c6096e687117c6856a2e0224ee8f0ddb64220707b01",
+8710
+],
+"branding.py": [
+"0fbba683e2444d947ed7ea7055fbf5c00c316637859507114a5952097cc040f8",
+5052
+],
+"calendars.py": [
+"6ea2504fa0db3a7b10976b9fdc227fbd73e714703c717fd0376810a4b48c10ce",
+15681
+],
+"cartography.py": [
+"672230c01cf3d2205e8d705b02c2d4dce7ace23e7da0a9049f55a952d0f8d6e7",
+24023
+],
+"centering.py": [
+"99287d5f74b760231fde9ff86c7792d7fd03d99ef9831d53652f1a335bbfbe82",
+3432
+],
+"charter/__init__.py": [
+"ed71617d9bf106ed2a1dba40bc573eec107f7700704df6a761adc1f128b0e01b",
+421
+],
+"charter/apply.py": [
+"7844d146493feb6f7b8c9630584c3f05c459a42b2a079311e615586439cfa867",
+30274
+],
+"charter/dialog.py": [
+"513cc8eed8c2577d3fae7fde659e66a174267f65ddeae04e43d555c7623ad1ec",
+69755
+],
+"charter/dictionary.py": [
+"54da847c3af5fb6d461837be613444e577e65682644ee8b35c94db39aea067f0",
+12082
+],
+"charter/health.py": [
+"ffe997ac4caf57a6a756b694d58255526d6f3aab05e72f722bbf6aeffb9b08e8",
+5955
+],
+"charter/learn.py": [
+"ffedc9be3cb253c3def21ca0a4ebb6724a56454bd81ba5914127cf32d1ccaa6a",
+19730
+],
+"charter/model.py": [
+"cd18878596620499beb2f4825a91ad28388da9009386a00722a714c7b71de171",
+15267
+],
+"charter/travel.py": [
+"22bdf688ea445c3a1ff336d4c21592a3917fbb3ca8f37096fd9695d0d7bb52a5",
+9503
+],
+"commands.py": [
+"63037d502c9f6faa87af0302f5f601a1c16e0351f499446d1643f84cbd4189ef",
+59688
+],
+"conflate/__init__.py": [
+"07e2e240364679ea0e5f0b35acff602dc9f00adcc744654470dd27f966974576",
+144
+],
+"conflate/fields.py": [
+"6b5033a743d57852a9699e7f7e7ed786bbc7dc26872cd7cd78caf415fca372af",
+10163
+],
+"conflate/match.py": [
+"a5ef4bcecc7694e9b63ad692f1d0fd81b1feb650d1d97e3b38ba4695417abc39",
+9649
+],
+"conflate/ui.py": [
+"9a9d3a62ad86a6ffaef108c45447f5aa320ecc4e8240ca03bc9fe36a8dd887df",
+9312
+],
+"coords.py": [
+"b1762304131fd8b031101840da3a5767f7c534444d4cae2176f38582c1f126df",
+7296
+],
+"coords_dock.py": [
+"15bd09a47adda40a1d5f24f0e758e25149fa779b6a914db6984b075718bbc952",
+8610
+],
+"coverage/__init__.py": [
+"ffb5802d43c9116ad2987963f49f3abf952e27cc3aa048056cb37e65049160dd",
+108
+],
+"coverage/core.py": [
+"372fab1187d19155c008dc2219bfacb60c872a7820c59eea580d312904fc4d3b",
+12736
+],
+"coverage/ui.py": [
+"9611f6897572f91742a7bedd2d5d6df3a509b305b2a0b08682e5cb497af1f550",
+9278
+],
+"crashlog.py": [
+"dc29d81ff714d111ffcab56963b6a55ea840f7789076049a3aeb027dee0f7248",
+4453
+],
+"crs_doctor.py": [
+"99f96f4901b1361859972157c8c86433c0d77e4333323767f6680ba17154712b",
+21424
+],
+"dashboard/SPEC.md": [
+"05fd93090dc0cfc7398ca0d593b02dc4dd7b7a12d981fda94e0b87cd345e26f6",
+19211
+],
+"dashboard/__init__.py": [
+"3d5285d28c51999152f5dbbf5a9a004a803df78ac986cfd3217b32a37ad093c9",
+322
+],
+"dashboard/accounts.py": [
+"b18af2b8c9a5ece180cb4995b460300cb8b7dca553659999971faa08fbdb3617",
+11491
+],
+"dashboard/accounts_ui.py": [
+"238b0a0a8783cda8c5a9bf8d9510d8a50426292b8947954ad431c72b02565f5e",
+9585
+],
+"dashboard/basemap.py": [
+"3ffba4362d58ecc2b1008b3c0c7096680cdbf99ab0e9767cde44f13871f22291",
+6965
+],
+"dashboard/builder.py": [
+"16dac9d44dceb363b79e80d062868268cdb5a9318ef86a938c2082be1c67ecbf",
+70813
+],
+"dashboard/cards.py": [
+"05b02ed719d7218c6a79c15f2845b3c4722dbc7e30ca4a08fac142ab3d228d87",
+4974
+],
+"dashboard/data.py": [
+"65fa4b022702366b1621e5d1ebef0980fa1e9d403139927efc9726dd6bbc3f43",
+42606
+],
+"dashboard/dock.py": [
+"75904329fdfba353cec05a6faa0c03286ba27058c474201b2951028756f863c1",
+33818
+],
+"dashboard/ext_accounts.py": [
+"fa68ff165b8d0b746bd9bd57dc69633b0b71b26391cf6a92b62ae12c52d6ecbf",
+23331
+],
+"dashboard/ext_guard.py": [
+"e61fe8345662fbed6b35fa019561872f5ef2f8545a87ef794548b3c7292677bc",
+3326
+],
+"dashboard/ext_link.py": [
+"118ac683b1003bdbe359d8bea2ccfe6c3d75f441a76689a49df1468c51ad1314",
+18555
+],
+"dashboard/ext_mesh.py": [
+"d1c6501364df2fafe748bf2f7d2849e2af578581e4a01004c53ce8e81862173d",
+14506
+],
+"dashboard/ext_multi.py": [
+"1a4091a159a10d25c7d3bb2cec22bcefd02b353133cb942e693ae129679ac187",
+22605
+],
+"dashboard/ext_paper.py": [
+"4a32496cb723fcfa0441b0dc95f59fafc10c6f2edbff2e7928838069a9ba218e",
+78930
+],
+"dashboard/ext_show.py": [
+"eb3d08daa7f5e2af1c98ef257ec8930a53b612de6ba4367309376d20da232ed4",
+57286
+],
+"dashboard/ext_sound.py": [
+"3070ffc0bb64b689ee0e31a7a14651320caa1e9fd958e781da0173790b5dc210",
+25955
+],
+"dashboard/film.py": [
+"a330db179a6e7c5aafa98319c760d37d1184062e2d84989558cf3f302c331011",
+7039
+],
+"dashboard/forecast.py": [
+"3b6c0cec83e8adaa6ca70c0ce0463dcba3f96579c1fb8b096eb47871717c5463",
+6312
+],
+"dashboard/guard.py": [
+"cb4da0cfe2ee073249af4f97677bf589faad7e6c3bed8334e83ec9c0fe1eb819",
+12573
+],
+"dashboard/host.py": [
+"8f1b2e1127fce2251ac6f6c4e8d9763e7b1c85f35ba6da450a9665ba86f5d788",
+4823
+],
+"dashboard/mapdata.py": [
+"477d08588fb1538c8833bf26a8fc81fdbc38e4ae9b220697287cf72d3e2f716c",
+18515
+],
+"dashboard/meeting.py": [
+"215f3d7ddb09c19f3b1dddd5c2c21748dce7cef525cfede721b0371e4fd3aecf",
+2845
+],
+"dashboard/model.py": [
+"9a92b41511cf9233e6fbe0fb385d06f42835fd7692a962e2702d14d91235cd65",
+15599
+],
+"dashboard/multi.py": [
+"c7e960c06f28ccfcb82010b7ce7deb3961525c6fd699f8f0de7b7898e16bbe61",
+6541
+],
+"dashboard/narrative.py": [
+"c478100b776e43c85db161ae1815b7c4dfa3b642a3b3e29d57621e90668476ec",
+9252
+],
+"dashboard/page.py": [
+"71e75467c57837e752f49bc6f1259ab8fcd547aecc7e13cc0a146a83e3594293",
+128862
+],
+"dashboard/paper.py": [
+"94bf2450bad325adb65c937f25895cb5b811f16aaf26968f8cd43544212f90a8",
+29855
+],
+"dashboard/seals.py": [
+"1fe1eaca1a0bba6112b9a3ac54b4e65afe03e000235d3f77d4d3bd89395084fd",
+6243
+],
+"dashboard/server.py": [
+"d9d1b1c17ca7f34b6c3642466b2e30b8e9868ac71a1cfb203e67a695b3a80501",
+19216
+],
+"dashboard/service.py": [
+"b1c0921214476f19bd060cbb1962c1e7818e3fddf4737f93c7541963ba52359d",
+17622
+],
+"dashboard/sharing.py": [
+"8b1bb84b391ac31dc7b0d50e59f9acf3cf3e9cc03b7ae48767e88414045aafda",
+4442
+],
+"dashboard/showkit.py": [
+"a772dc51db9d0783477912e1613fef45f4e4a227562226fd712ac80d38b4fa23",
+7661
+],
+"dashboard/snapshot.py": [
+"6b8912d30c7531c70352c2dcdcf70ce78144dae85d4207fc968db43fab611fa3",
+9060
+],
+"dashboard/sound_modem.py": [
+"1287665d11a96b52559395082e4abaa7acc90dfc52bb1a73d1570e23d9a11698",
+4598
+],
+"dashboard/wall.py": [
+"1e5cf7016537c85144cf888726feefe8e7ec3ba58d33c297937aae9235316152",
+4526
+],
+"deed_languages.py": [
+"b43cfa641ebe76b583a5f0e8fc99744dc4ead96349989205acc7911a41a2523c",
+38655
+],
+"devtools.py": [
+"ecd45d583344e23b43ae809dd7f7cb6ee45a32d08d54f5bec5f5b3bae2aeb2dc",
+17418
+],
+"diwan/SPEC.md": [
+"5bfaab9a3461c7128f9ac40ef413981c112ab11ac1bce0c0691b6c7ba03cca13",
+7602
+],
+"diwan/__init__.py": [
+"bfcd6eb0cf225325c121888e04a69e19b8d0aef809ffa23657e638ea9ac80657",
+151
+],
+"diwan/branch.py": [
+"11c92ed4f5cc36120eccced2a2bedcfa521397ae47867d9dc1e7556b899ec2b9",
+12640
+],
+"diwan/dock.py": [
+"5215262bfb7839fc531d53e4e15cf992466a5c5f753a3966161b1c85e6e88246",
+21435
+],
+"diwan/live.py": [
+"68b770117aff9ba25188fa56b38aa6a59cf442e0f8a5766e732e49e6f0afa9fe",
+3643
+],
+"diwan/store.py": [
+"3861eef69293086cea0b4c8a9e46b8ac54c222de8fc3d967f4dfa8e23794fd14",
+25570
+],
+"dwg/__init__.py": [
+"7b65626fbf6e3fbb0357071e8c6fdbf0b6d7b4bcccde8a61153410ee6dc0f232",
+95
+],
+"dwg/core.py": [
+"194449a62a6f1a42b403da40e7b7b286283236a3d041487a02c16d6f5bc4fec5",
+8389
+],
+"dwg/ui.py": [
+"b3e74582921b58a4729b6c06756360bfcdefc4f57ef4efe8f2f43d7581e8bdca",
+5439
+],
+"edit_guard.py": [
+"023f717f1a81df4122570e05134b12259142165075e6dccd91081a7cf1fc41c5",
+3968
+],
+"edit_journal.py": [
+"de7475e92d97edb9358eb0cb7157fcd92b71139a43f5dd5606c57edd5a372264",
+31245
+],
+"editing/__init__.py": [
+"8e3faa9c4fa201fa42a32bf8ba291c2941b579b51cda575f9fcce5595d1747fc",
+194
+],
+"editing/autoshape.py": [
+"677294b505ff458b8f634e5391f91bd39655eaef22293cbb309e501af04ea57b",
+6754
+],
+"editing/construct.py": [
+"70a9cd4c312bc241f79c543c3f7c2247f05a9df8b1845ea19d841bd298ebbf5c",
+52239
+],
+"editing/create_pane.py": [
+"e4a7255dddebfac257dd9685de044c35e1b03094811e76005ca60001ffab5c4c",
+24091
+],
+"editing/entry.py": [
+"df5d0d65cd4f2bbd25313d26a56b566c968caa1d37fad81d654b1981d21da170",
+7941
+],
+"editing/fill.py": [
+"f7ad8a21399b4e42dc2fc9d7112e68baae4247530e514a8fc2346fa0ce3b8be7",
+6879
+],
+"editing/hud.py": [
+"0780bdab09a4520d113f0803261d1f92e580d97e1fb074063553a4c1cdb0fc2e",
+8658
+],
+"editing/modify_geom.py": [
+"fd73384aaffd46b9686889f718948c51b3ea069a2e452d3195fea681cb9386a9",
+37150
+],
+"editing/modify_pane.py": [
+"b9c020f70b6215aeb7fb5de7874357db0b4ad74542e498f503c2be57cf38f056",
+48854
+],
+"editing/modify_tools.py": [
+"dabfe20b1368c71dd1b7112e45eece128c1d6289c6c07047d7bbe6dd58b92454",
+46530
+],
+"editing/review_save.py": [
+"974df2d1b5479cd4bedda24e998ad0c1317f7409ba68800ed3e2b21fe5817293",
+9664
+],
+"editing/review_save_dialog.py": [
+"c3f30d3615bef155ddd54d859f967eb110ebcb14ff592930af95e9ae7ab5234a",
+7331
+],
+"editing/strip.py": [
+"0449128aeb805e10511791f6570291c1db222a9c14e35f259b3db8c970c2cc7d",
+5025
+],
+"editing/templates.py": [
+"996e517fb978e04493436c6480957bee2c2c974634ee95aec57fd74f35778f8f",
+12297
+],
+"explain.py": [
+"b2059ad85b5c8b1d53ff585ff3f0def4c3dc5e1917f0dc93d748c207e97b0d8f",
+10984
+],
+"explain_rules.py": [
+"7552c0194ba715b1b1cdcb843bdfd09a165100b1faf02461a783edf9324e8ece",
+43986
+],
+"external_tools.py": [
+"14909b30e8b7c176225f2b83e71a5dad73612031a689bdf327deb95b7532e8d6",
+2914
+],
+"field_photos/SPEC.md": [
+"6044d7ee28f4151b28a7fb477409844ebbe0649ae1795ad72d5972a2571f51d3",
+48097
+],
+"field_photos/__init__.py": [
+"95bea81249c6e1b279b02f8feca4558c4e5c3da018e597bdd0c282d5a0061660",
+175
+],
+"field_photos/archive.py": [
+"dc29a7f1ff4e45ab36f8814916dc017e1701b5f87a04b66ecb5c92cf2ce9367d",
+23534
+],
+"field_photos/archive_drive.py": [
+"597ba914eabf667b67964adeb81f2c172460b2a6f3d6d11ab5fa032defdc9a9e",
+28837
+],
+"field_photos/archive_search.py": [
+"7ef6fcca0a5924d3267d2a9079e2f3a8ee8e06e4ffd861ba51ef227bcdfc46bf",
+16095
+],
+"field_photos/archive_xlsx.py": [
+"ee317954ae581fa95b902e72b4d3e2709316f6a72f4e3da8c985338742ca3072",
+21240
+],
+"field_photos/backup_intake.py": [
+"f102396ecf8e3e27fb018d25e2303ce1246b97199a7722f1347674ad8c22feb4",
+8144
+],
+"field_photos/brand.py": [
+"d1a8a2c8c2f5f41d6531f6543a5ba82ed7f8f9e855776c1aea8fb6e8b735906a",
+32313
+],
+"field_photos/brand_dialog.py": [
+"ca8a0492c2596865cf2a72d86d51141fa3d635079afb9d43424cec4c4b5863f4",
+15702
+],
+"field_photos/bridge.py": [
+"3fb0451dd9d96081e1a2ef1fcc1ca6b1d8c49b95db02f7e3f8c3f7a8c4e11dbf",
+83068
+],
+"field_photos/bridge_host.py": [
+"1ba5253cf2f56de0bbcfbe6383c80a420922153a1f95b84d44bc1c4755515757",
+1658
+],
+"field_photos/bundle.py": [
+"f1dfcc50f1db0e3a3e389442733d966fb844f70cc61515fe859a42a177e77440",
+9784
+],
+"field_photos/capture.py": [
+"eea7dc76a6fe69357dbf4e61765f3abb880bd956ff9508dca7b98df7a6d46173",
+36175
+],
+"field_photos/capture_dialog.py": [
+"218e1f753df96a4a9fa468bcb45dd1259ac2f6d2a926aa5b3d22e42d145f7496",
+22605
+],
+"field_photos/capture_jobs.py": [
+"887a8e06bf9faac11dcfc7e606c0864c4bac306c5a082e91ddee771346740885",
+36122
+],
+"field_photos/capture_progress.py": [
+"2343a6994044830f832ade5259011140e193537d0001fb65fac4c98e0ec3f098",
+19525
+],
+"field_photos/capture_report.py": [
+"87ea47f4d81b0c8f83d3cd2c89dd88fed2a4139b6110f7734b0584fefaa4eca0",
+64416
+],
+"field_photos/capture_templates.py": [
+"411fea898ce745c960a37a036dc4611f6919cf1be56237b83aca2444c2406faf",
+22107
+],
+"field_photos/copies.py": [
+"34c717d3b16ecbe998484a2cd49bf7b623939705ce195e018f3e43baeddc3d75",
+12137
+],
+"field_photos/dock.py": [
+"80aadb2da2b006f84bbeead0e271cb06526429ad449f82d7aa5da9d7855b19d3",
+180975
+],
+"field_photos/drive.py": [
+"77b55059d29e093bc4393caf06e868567e8a24740acf73fa30854b2c7a6ea0ce",
+24403
+],
+"field_photos/drive_page.py": [
+"eb0fceb5f254740ea4da333a366bc9a91f708c82470e8f719ae0465fa5a25c53",
+39126
+],
+"field_photos/drive_return.py": [
+"a14ba7e360ac7117e8a4bf7adead115e5522dce9471cea4a5f9b1d2ac4cfae5e",
+5684
+],
+"field_photos/emergency.py": [
+"d8c46ef06f40f022ea38e0f0af34786cda432ff283e7a4dd8f1e2899cc42d6e6",
+7378
+],
+"field_photos/envelope.py": [
+"9fd0bd89056ea61e6083d57761a1748a7f92de2338638ff67c8ac57cccc46d31",
+7046
+],
+"field_photos/form_dialog.py": [
+"95709b100ba45cdc309f0a02cc8c69b80cd920ce4dac6aca06f8d297e9b8447f",
+15688
+],
+"field_photos/handover.py": [
+"5487d7d043f44c877de5aeaa04606f42ecf8543ff7c28cceddee714198cdc206",
+17691
+],
+"field_photos/keys_dialogs.py": [
+"34d7e2c1e3b760c5d78d7bf0ac80561de035189934871eaad4dce3705d9b276e",
+16144
+],
+"field_photos/ladder.py": [
+"fa094b3b56f7490b2c59d35cf04c8dc3371c547291c57917e5bb39335c24063a",
+13357
+],
+"field_photos/ladder_page.py": [
+"0919f07fd20b1826978eda540f61a81dc47a7384d4a8571620740eb785f679f4",
+16700
+],
+"field_photos/mailbox.py": [
+"592a40a5aec238ff03eaafd9b7c6ce18f3069a27cc03c4fbe594ba5bef275af3",
+20890
+],
+"field_photos/mailbox_health.py": [
+"d7aae1f6b955b0b332723d4724bc79ded1629fbbd419266e7c25ada2f1de0d40",
+5937
+],
+"field_photos/mailbox_page.py": [
+"6de77a582d55e0a5ff8edf05586d02612564ac795a7b6f7af141024e476ea20d",
+8531
+],
+"field_photos/org_relay.py": [
+"54337ce7d30e75d67e4f309dcbcbb3d8d2dde56ea36583a412d587fa4123d5b9",
+14550
+],
+"field_photos/org_relay_dialog.py": [
+"2534da3ce59d126965a8023a1232603cfe7d319ded32608daedf466160f747ce",
+10939
+],
+"field_photos/org_relay_worker.js": [
+"e71a3cc50bfb0c516c34a19f01554bb40dad2b011619129ede606864acc11c68",
+18883
+],
+"field_photos/page_avg.py": [
+"6ca3ccaf0739bb8fdb02f1d8ed2e9246b93747c3e38b41f495920c2ca1dc1a5e",
+21043
+],
+"field_photos/page_gnss.py": [
+"1d323dab5b7b90b311b3867cb61fb8e2de2b36dd659e4f3960ae1b1d1fd0ee9d",
+31209
+],
+"field_photos/page_nav.py": [
+"7255f532c0d89d669f3d0eb50e4fe16685e9cadcca53377d8f18691dc287888e",
+14499
+],
+"field_photos/page_safe.py": [
+"fd96e54c8109f7f033200b5d6e1bb4555385ddf5fcca2a75833f0da06afa12a3",
+29752
+],
+"field_photos/page_scan.py": [
+"5e2df357995bd7803afd6b60ac8f72808f982519272104a373bf246d0537ae47",
+19804
+],
+"field_photos/page_shift.py": [
+"269f99bfc5503856bb88c77d7c9cedd16b60590329e92ab550fc6d6ae8ccc24d",
+19667
+],
+"field_photos/phone_preview.py": [
+"bda7adc37ded2ca49b632a9bb8cefc1f2ebbc9d3fcd8ed64a7dad87c4b5030a1",
+31596
+],
+"field_photos/phone_preview_host.py": [
+"c752524db86cb386e216e10c6c1daea4a5502911a54bd95728df1e723c8db37e",
+15495
+],
+"field_photos/policy.py": [
+"f0ae25b1e2de174ecd9f813dc9f66bc7e6b6236954692338ef970a53a1b79c15",
+14151
+],
+"field_photos/presence.py": [
+"b6123cf568b4bcc72694c2e7106901e6afbfc7b8bdecbe72d06005b46dc4d840",
+9326
+],
+"field_photos/recipients.py": [
+"8f09139d1024eba3a33f0ed67cfd4a21b9c717fa407ad7ad147eb5eaa1a4e583",
+15506
+],
+"field_photos/relay_pool.py": [
+"99ced8528d78ea9f3b1f7d0d8841fcf7851f6e262e36b6b0f7bcbad8cf5ec101",
+2205
+],
+"field_photos/room_page.py": [
+"8f087f992ec4858b497a5329b262f06e74e43031c6342d70dc8426bd2a6de8ab",
+4203
+],
+"field_photos/server.py": [
+"638aaa1dbe83e3539413951fbc7a6d4d19e38a8d048b8bc0ed9be685abe59c9b",
+234241
+],
+"field_photos/shift_layer.py": [
+"0fa76fd37c39e0c10ae22144f35beeaee41801c2f724c6eddb2e0c5dd27f06dc",
+5602
+],
+"field_photos/shift_tracks.py": [
+"89cf6b61369b9962141fae30cfbcffaa73e294a9e08ac7878f4ea6680f6c6413",
+10985
+],
+"field_photos/tracking_dialog.py": [
+"a825c78f39a8ddfeba25dd81c50a3b2eeaa94644c20d095e13c41e154b29f917",
+12545
+],
+"field_photos/tunnel.py": [
+"04c9ddcc5e8dec2fea1bd9b134f040ee919266b9a476452805e53de8858e28af",
+11015
+],
+"field_photos/vendor/zxing/LICENSE-zxing-cpp.txt": [
+"c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
+11358
+],
+"field_photos/vendor/zxing/LICENSE-zxing-wasm.txt": [
+"fb506e4ade12d7a9efa67c9d76a9a28c8e15d347ca49a69e48e29b40b34ad2ab",
+1068
+],
+"field_photos/vendor/zxing/VERSION.json": [
+"a89851201451303dc0e60667272d2a667ffabaff194f7e02a4b1bcade3adbedd",
+1600
+],
+"field_photos/vendor/zxing/scan.js": [
+"bab16b4551e9fcc4164d6cc4ec91c7e5efb89ef89573e6dd3e1c7cc1c1ec3e45",
+46111
+],
+"field_photos/vendor/zxing/zxing_reader.iife.js": [
+"456a27a109cfc6019695f19de634e8aac9e92b0b984757036de467a3c4f31057",
+44273
+],
+"field_photos/vendor/zxing/zxing_reader.wasm": [
+"98354cd653ca45dd875673c34ab4b0e995672f3eda758d6ab79a1ed8b77811f1",
+958792
+],
+"file_locks.py": [
+"b7e49680f1a50c1fa30d3a56c6bc3f3d30eb6de04438ea006fa8403b85d2f139",
+17926
+],
+"fingerprint/__init__.py": [
+"ee6406354070be6c2f175bcaf23e02fd49aad255a3c0776960a26fe35a61f3c5",
+107
+],
+"fingerprint/core.py": [
+"266fa987686b6f6b6916af355388c92b0549f2b6c17f3e47fbf9560e387819e3",
+32627
+],
+"fingerprint/disclose.py": [
+"57f89291557b5ff4932386e314b05c26de356b60c26be6e56738f201e6fa1814",
+9062
+],
+"fingerprint/disclose_ui.py": [
+"27e3412b9e5ae04efb308157deaf937cc7f6695219e5bca6155bd1a08a0b619a",
+9690
+],
+"fingerprint/passport.py": [
+"2137a1b229b34770062829c837bb7260e363fb189b74fbe998cf26fd4cd31308",
+3026
+],
+"fingerprint/proof.py": [
+"05c6c6465c42e2c84bad6eac983e934957ba6a074bcc7d484f4db067251e5155",
+8426
+],
+"fingerprint/proof_ui.py": [
+"9a0b43008435e5acba7644473fae82a84ad619bef7b7c527e630da0929cd4765",
+11267
+],
+"fingerprint/stamp.py": [
+"c8827ff9329830a146768dde31fb24f98001d9cf1daf1ea43d5f6aeb8305121e",
+10737
+],
+"fingerprint/stamp_ui.py": [
+"5a5bc3c28b8572ad363cbe7cc23f2fd0aec1c603822255b43e144d0f01c0063a",
+3833
+],
+"fingerprint/totals.py": [
+"78fd80b2b38db28bc7f5e79fd23507c1f5b9242180b09b2ca6296ae5f7084bb2",
+11441
+],
+"fingerprint/totals_ui.py": [
+"3ed9fd8ef74b9e176cec925a0fa855ba9769e3f9cf96bf79f742975e28b2a866",
+10786
+],
+"fingerprint/ui.py": [
+"dfd7090b8a9789ec03db292c8d16e00d7277b8d9a2d2fb04e233a3820b160827",
+19423
+],
+"formats/__init__.py": [
+"e2cd8c52f31fddb8382cb305b6f77e79fce385082ab30d8abe760acd97b1d9ef",
+2734
+],
+"formats/_ncz/__init__.py": [
+"21264ec8e6e3e31aa00390c00cb6c5c7ab93fbc6f56d3877da8e501dc1178a38",
+550
+],
+"formats/_ncz/attributes.py": [
+"cd6454d28aaf9301a26b6370bf80dcea3708c7283595199622321fbc33d9826d",
+9239
+],
+"formats/_ncz/binary.py": [
+"422d211986b4d9d23273020cea9500a2953514538b5a571c4d89eb5161f234a1",
+4341
+],
+"formats/_ncz/blocks.py": [
+"cca76a9ddcf987259f2061f9761efd52459b47d37c7415e1640ed2da6a0df5bf",
+7485
+],
+"formats/_ncz/geometry.py": [
+"5f69160008172f470e8aa193df008b06462091332f31be004bf1af33baefc5a9",
+24285
+],
+"formats/_ncz/parser.py": [
+"e9c8021d7ec3597e49072af3b32e4c5ef5a799041f9b4ee7d7dd84c012e85e79",
+8691
+],
+"formats/cadastral_xml.py": [
+"b23aa1739593314e1087d2b3977444e6f7ff44036714e60db062bf9e6bbdee0d",
+9117
+],
+"formats/catastro_gml.py": [
+"e63b7bddab6e2a92750c42658b46083924e4798b4176c8b44fe0b3105b8a60e8",
+7343
+],
+"formats/common.py": [
+"ebb6697b917733e0dce09e13ef7fcc561e90eb514c98d8093904153a794d0eed",
+5893
+],
+"formats/cxf.py": [
+"c9064abe8d2599f66185ef2dcb5c50d35e33c4edc15002c112e87e9880adb3ea",
+6297
+],
+"formats/dgn.py": [
+"b9fa2d40d40e23d701c181b3cbc836a20604502b9e3ccc9e51bd66840eaa9fc2",
+2516
+],
+"formats/ncz.py": [
+"7445e0d6f1ad5ec1a0fdee2d1521861b1048c3c86620d627d0b98f5534c3dc37",
+4969
+],
+"formats/sigef_ods.py": [
+"f69560a94b9100f79909725acb63c9d3bd8638afeedfb995a9e4078971373b32",
+7163
+],
+"formats/sima.py": [
+"9921cc967185fbf76e664c3217641081a200e192cbe2be59a02517e618213387",
+5250
+],
+"formats/sxf.py": [
+"18a71199494a3e1b51a4339530787643748ecd396f0af36dd9c20f62eecb9dc5",
+2702
+],
+"from_pro.py": [
+"e37fa527b08faf48b9950b834508655ea6d04a5215af8e1b00a0716a4baa3905",
+17711
+],
+"geoai/__init__.py": [
+"cd47cb148c8de35ed28915605bce4fb83f759c3c7407baf6008197f6af2a3c0e",
+104
+],
+"geoai/core.py": [
+"4f4ccde80cca15dfc6b4f92d85e3bde58ca77f11a5db6e56cb7e97ee564b12af",
+10003
+],
+"geoai/model.py": [
+"4a78ce2b5c269e4c0c02a7b1da84b6038af43cc3df385ac16aebdcb964d00f35",
+9800
+],
+"geoai/ui.py": [
+"32b4d841b7849a48146c557d34a057783454f5e0f67d94187d858dc534db7bca",
+17729
+],
+"georules/__init__.py": [
+"f45c111ee3082b54780ad01622c35a4599b4f0507d80bee7080719f725dc8246",
+99
+],
+"georules/core.py": [
+"433ae990bcdf9f2b871094abc70a9ba87c21e6f92913711575a7cf8467a69af2",
+17830
+],
+"georules/guard.py": [
+"3ee95c17b7d6eeabdff92f09e7f1afc2d2eff3417ed31d11a65c7219c46da3d8",
+10506
+],
+"georules/ui.py": [
+"5ef1b40b33f215c534009dcd148091cda7189b4001a8bdbf9a9b8ceec035f4b7",
+7993
+],
+"gnsspp/__init__.py": [
+"1b66d482f9e4dfa8b7425084ff81f269b692cbb2e65f05d82720f1d492e53ae3",
+640
+],
+"gnsspp/gtime.py": [
+"f62c9ef6d2d25b5454718b3928e37546b771217c38a677aa89b9eda54938c5cd",
+4257
+],
+"gnsspp/presets.py": [
+"c0cec6e0543d73af78e8436a443e8264cc2ae8f3272a84c4079afa087f8b32fb",
+9247
+],
+"gnsspp/products.py": [
+"308d1878fdc18df170f9fb473089471960268e4cf343b7697d803b07158ac446",
+14712
+],
+"gnsspp/rawlog.py": [
+"281a2e2acf11dacb56582a67b5bf35166da7d551943cabb568e59ee798b5e040",
+10597
+],
+"gnsspp/rinex.py": [
+"1866723f40f6559a2c2f773587303787c57bf2df230f1756060863363f12ac7e",
+26569
+],
+"gnsspp/rtklib.py": [
+"a87506f8e3b590ff5b788a2d76ac90d396400dbe069ffcd06859bb7626064d25",
+7963
+],
+"gnsspp/solve.py": [
+"0be4f8cccb9e32bbb5fa9c005cd5e1357160ee8060e8ddcd715a6dbe18313c29",
+17424
+],
+"gps/__init__.py": [
+"e47fbd2dabb758391cc6854934b8918f920010a86c084a5ef7fe4644eb4e999a",
+159
+],
+"gps/analysis.py": [
+"c884e6c424e1f22dc43cd54e568e49073660ac065c50da27684b0a2769d75615",
+3203
+],
+"gps/browser.py": [
+"648f729a6b90d6adb86c012bb7ae9261bd9e2d7a8702e4186f04b0a3f4944c26",
+8680
+],
+"gps/deadreckon.py": [
+"3ef51cc3367c09840ecf1d165bff9fe2f577fe595ae5831d384e53f342c88f6c",
+1111
+],
+"gps/nmea.py": [
+"5314951dd433cd0c8d0e19cfa50331633451b660c5a5b4feb20ca3bef6565115",
+7227
+],
+"gps/recorder.py": [
+"fd84175fa583b0aec5e41544b2f0b94775ada1836631834960d3325504b29f1a",
+12165
+],
+"gps/source.py": [
+"6bbc7e24ceded30fe2d029fa947c0ee0406464651c9805d8adc68c6fab2e302d",
+11251
+],
+"health/__init__.py": [
+"bf502b2e910bd713d52461dafd09a7269808579b89110b4f2ff77440efc671ca",
+1173
+],
+"health/checks.py": [
+"a3715030afd71d18599f348e0288673786fcb4321cf5c9ac887f172ae3c8437a",
+28948
+],
+"health/dialog.py": [
+"8f6af817765dec716d172ab90bd765001cd2315fe6657b4cb742445b003a9476",
+18357
+],
+"health/owners.py": [
+"f46c65389a24bb823fba68bd8cec454ffc477b335100fc33e5d53940a0d9f2d8",
+6460
+],
+"health/runbook.py": [
+"0f4e4679aea89f7a7eae082ef896f49a500967367c82480986133d3106497076",
+8637
+],
+"history.py": [
+"6741eda82d89cc8348a28d1542a2da7ae25a3ceb6c32bb5da35ac019eafc6baf",
+14150
+],
+"i18n.py": [
+"014fb0193c97a9f533e75372c9aef4642d6ce8a023702ded1319cf5fce5d98af",
+7710
+],
+"i18n/ar.json": [
+"570b0f55212699e7037cbb80f93990648811d836085ff465c3416d76a7d902b1",
+1035672
+],
+"i18n/es.json": [
+"c6675e30ab8e81dd772c84e13fa0743224f681c857d60f170136667671ac270d",
+891282
+],
+"i18n/fa.json": [
+"8b7e7e7501da0b073925196474e4d79cdf0b2acf19f0732f0c38a552735eb4b5",
+1090057
+],
+"i18n/fr.json": [
+"38d3b9df4401fc5e15bd95467587d4868f873444ef0ab968f3e9336c6118e481",
+918779
+],
+"i18n/pt_BR.json": [
+"aba81faf8046e938a4e0ea1bd23070f176d57bf193eb9b17261b5255f8e74b9a",
+885844
+],
+"i18n/synonyms/ar.json": [
+"5ba9a81ee4d0654c36ab3511b4d4c6906382837a45b9c546aaae3ca4819a3ae0",
+89553
+],
+"i18n/tr.json": [
+"4c1046bb340fccf24cce38eb423cae36076770c36366e0e150ced142b2f7eabb",
+878346
+],
+"icons.py": [
+"be7be684527ece7141202e166a8cee25ddf2e9a27a49868a9495bbde4d09c779",
+4400
+],
+"indoor/__init__.py": [
+"4efa72f546e12b673af743d1f45e55327a9a9d6af97eed6d339361dceb6c709c",
+655
+],
+"indoor/cad.py": [
+"3d31c648eb36b82f29bbddd07fcf36e069f8e20a02e714ea6a3c28425edb8693",
+18707
+],
+"indoor/graph.py": [
+"6f8139a30345d77c3b0572c8d2290b7f41118ca0611d1707b47a529d19ecc003",
+11703
+],
+"indoor/pipeline.py": [
+"71b2a484d7e995986310131a472db5f18fef618261c9d9682bdaef1be6ded88d",
+3077
+],
+"indoor/recognize.py": [
+"72557da4af3c755bd0e7104e54e5853b53aac798dd3f631bd9a0ea13e1e3903f",
+33038
+],
+"indoor/store.py": [
+"4a2015d795a53e9846b7f0d9461559e7cb37adb353c5b2b796472391c529a258",
+16949
+],
+"indoor/style.py": [
+"400e21e01aa3aae72c9c5ec2ad21f05f80769a858e5436d73f268f0f03ec100f",
+5407
+],
+"insight/__init__.py": [
+"49217925677049b64175e8ff79cce5545a01b9775fafc69ec7e1215f9999b26b",
+635
+],
+"insight/common.py": [
+"fb348e469c3e11920cd301f7e1fae65e21ffa6cee769a656d4de47ebb76d8e42",
+12425
+],
+"insight/learned.py": [
+"653757644e8cba2cbef34dee3554bc44588dfd7464913346498fdfab2c3f294a",
+29224
+],
+"insight/rules_dialog.py": [
+"7da91bd979e2b7edb2ece89b9fd5a757a866d96d4a8396b52fd7b0057908e6f6",
+9289
+],
+"insight/spell_dialog.py": [
+"f8445830738b32f18f0b9baf4fcd7523161b5b72074214c89a9ef5442e7bc537",
+10810
+],
+"insight/spellcheck.py": [
+"3fb14e7cc1e9d83faa6fec9570346c9c3a4938d9186c906dda3c7b5415cd02a5",
+22975
+],
+"layer_info.py": [
+"2b301d21690a952f5aaf79d944af65f7e3b70688c2ee414653df219982510655",
+9103
+],
+"layers_panel/__init__.py": [
+"abf65b8db92524e141ec5daadd5030c0cc3a421c769d78aeb7d8c517fe08c82d",
+2954
+],
+"layers_panel/arrange.py": [
+"3827d45be498b5ba46c38633cf3407a84a2b71341572e29b44566ed37293f4ef",
+8022
+],
+"layers_panel/empty_state.py": [
+"b623acea6321b9bbdcb4fb1b5ac3ff229fb54be928b5f06a80c5f52d5c87ec74",
+3476
+],
+"layers_panel/health.py": [
+"20ebd50422f790aa71610f67cdc7ff7d0c881e445c0a8b3e4d7225ac54602f54",
+19895
+],
+"layers_panel/origin.py": [
+"287fd5774b400262cca88e44f620af6b7b2f749ea8e2a5a9b3978b66e25e4116",
+6792
+],
+"layers_panel/panel.py": [
+"f03f0cc763d4dda4377c959c7a1eb065c161879c563ba4b7a279b6949f5d690a",
+13751
+],
+"layers_panel/search.py": [
+"135e193af8c1b3fc384f72a9cf5806cbb1adb75acef1ad5e3c7d8178edbabb12",
+5605
+],
+"layers_panel/solo.py": [
+"61f7d22e81a184d9f3450927db78350fad03002f9643886219e5309b0984bf7e",
+4213
+],
+"layers_panel/toolbar.py": [
+"a0959a5b18f9235bd457fed605d539a2f10e66abcb4c4945c60e980a165553e9",
+6385
+],
+"learn/__init__.py": [
+"a658c05781ea7fcb1ff8ee499b6aef12c90c2c592d3bd9eb565f893686ab9d71",
+123
+],
+"learn/dictionary.py": [
+"4faad1861fb922114a47c451b6361db666057ab8ba98f2c843fa3d21494f4bfa",
+10462
+],
+"learn/lessons.py": [
+"ea5da67a29e8e072ed230c1cafa1dc42082909b785d0399c285ec7dad95acad3",
+12203
+],
+"learn/locator.py": [
+"db48afc663ef5e8d06f6df7175506a670779325cccfad475d92d5d2fdf283878",
+4515
+],
+"learn/tasks.py": [
+"8513f99af71934e69776ee42aea5d75e40c2b8059c089921c3f07277e38fb99c",
+31380
+],
+"legacy_fonts.py": [
+"467394f008ec256b15a2e0ebb761d367a57077597e4885351bc217485075924e",
+17768
+],
+"lightsync/__init__.py": [
+"db4883a4cce94034a4a6d8eef418f4a298b594188eb8e4a954c9e2796b5e97b5",
+210
+],
+"lightsync/files.py": [
+"428d6277f46b98a2beb429f6e73e10d8e8b2ef39890bd39543c779bd14301ac7",
+2736
+],
+"lightsync/fountain.py": [
+"a0c15e5b68baea68d2bec8cfbabc135a0543f26081897f36a4432c7ed1a86dd6",
+5496
+],
+"lightsync/frames.py": [
+"27fb088e2428da1c52f20b838e0172ebec5cfab84d2595f7b217c9db0dd9c7cc",
+7188
+],
+"lightsync/ui.py": [
+"da7a91cc266ce163f3f27bdd68c35e56219395035b18c25282d5644571aeee07",
+18287
+],
+"live_share/__init__.py": [
+"62b28144e4c65d9819d73f217fbda51586afcffd7e0ee7773eadefeb15c721cb",
+177
+],
+"live_share/dock.py": [
+"5479ae4f35250038470dcaa066695e41753b9ea540a6ababf60c3192e58d83be",
+8990
+],
+"live_share/server.py": [
+"3dffb068d5f516e0ef48bb9ba8b0f4c22b3ede32f3635c34b6fbe43910c6fd3d",
+12186
+],
+"live_share/share.py": [
+"e20c0b052cd03f31c2ac5042662afa4c154eff3ba3c661418b471429391b1caf",
+14490
+],
+"live_share/viewer.py": [
+"c189ce198639a4e577104038bea858abb15a0cc9bb7f99918d15b28755e24884",
+38282
+],
+"living_paper/__init__.py": [
+"39fa9d1ed1a5c6a8f98f0e7f989062ffd5ad4db0cae3675ccf34343e19a24032",
+547
+],
+"living_paper/codec.py": [
+"55282448f89909b2cdeecf29bfbcd0d8284b4b4f6a8d1a6c60520b27868e470b",
+16277
+],
+"living_paper/layout.py": [
+"1652cb2613c2159410f5c0708884f8a61825dfe257d8db30c3c5c8e25cb2d999",
+13489
+],
+"living_paper/page.py": [
+"9a5a550f080aa651829b71dfe3e1bbf01f72bc21e1ac2b54d2cdbe7838530b70",
+37270
+],
+"local_server.py": [
+"486bd30b27c27315033be3bcd619a200916777f22b7607276addcba855a7d53b",
+903
+],
+"map_grid.py": [
+"69fe3c8152a4c0a702ce814fb68984a37c6eacdd5b6078316b3c63c1707d1aaa",
+18391
+],
+"map_studio/__init__.py": [
+"93a668f46ea5b2287c181455eaf238a6f80726f6b6e094f56901030e47899dfe",
+867
+],
+"map_studio/auto_layout.py": [
+"cc1ee488b704f180f015bfd98cbfe0ca47e5999499ce4052f7c35ea8584d9589",
+21390
+],
+"map_studio/captions.py": [
+"98dd6d9312cf348d55e87c4e9cdcbc862aeeb6733d9921bef8f8f71e52771a06",
+5748
+],
+"map_studio/color_dialog.py": [
+"cbb5b3435d82cfd909b36fee7a122224f6b77a04f9276d8b45ebc79e006672d9",
+8660
+],
+"map_studio/doctor.py": [
+"3fedacf469d1b0e63a401c3483469a0085446f8d1c3446a983e7e276df37213e",
+42332
+],
+"map_studio/intents.py": [
+"cb5406104996914fbe4fa675a64b0e9d96bb06a573a28d13dd7a9d9273fef054",
+7308
+],
+"map_studio/legends.py": [
+"d44729776946082c8f15acd3c8cb50d3435e8e579db7e36ce6dae30ede1e139b",
+9985
+],
+"map_studio/outputs.py": [
+"54a2dc01a2ca22cdfc7757dba2b2f0f452f4fdf78330c363e0e83f2c68d69c31",
+5339
+],
+"map_studio/palettes.py": [
+"98f2f6dcf2f8b1f93fce9b9715409e198a2629858c365acdd6a342a51bbc41d6",
+23640
+],
+"map_studio/placement.py": [
+"40b51ab7853440f91d676151c9c599230a95c5980a6445d6319d4c6a5c293e69",
+6541
+],
+"map_studio/products.py": [
+"920605df1dd008afa419b104cfd7aa0d7fe9539f6ddef613fa0ade4bef464368",
+21061
+],
+"map_studio/smart_labels.py": [
+"0e4fe876c6cef67b260e1c850bf953b16316367e277d9a94d0c8f35f382a8dbb",
+9376
+],
+"map_studio/studio_dialog.py": [
+"dbdc3bcefbb73d9093a6fe1afd615e15f6f5520040bb562b5fae1f6405c125d1",
+12450
+],
+"map_studio/symbols.py": [
+"d73abfd55b93988d7ea108ca3651c0a003a78279d281425836edfe4a3d80d83a",
+17442
+],
+"map_studio/thematic.py": [
+"e65e9a304ae99949d947cd7e357c1a1cb027c9a449fa796e60ab385ebcb5c8f6",
+36404
+],
+"map_studio/thematic_dialog.py": [
+"8831a1d0203df797fab204ffa12025b32b72058b8bf1cb4cb6fc644cacc89d73",
+9695
+],
+"map_studio/themes.py": [
+"e747b8fa61b3a2ae6bac6826493cd37fb7bcf43ffa07b39dfa11fb71d8c6d4fb",
+23348
+],
+"map_studio/tools_ui.py": [
+"7d2ac2d4ca5655c9a5d81bef6e8619622a358fddceeeeb5bc97118e541052e0b",
+10794
+],
+"mapbook/__init__.py": [
+"d055071962b4afe92293d485e0bacf52d7266b6717707c42d5d2db9901df4b92",
+579
+],
+"mapbook/book.py": [
+"1b6cbf0e7baa5b2c34804730193bfcef9a90f7aa78fa71324a60e38f757a23e9",
+17158
+],
+"mapbook/pages.py": [
+"95b7e182d9391e8ec9b235887232e435c1cbe489ecd109d3fad81ad66536061c",
+26360
+],
+"mapbook/panel.py": [
+"d96bb6ae0d05668c30b9263cd757499158bdec9c50dd82b096a50a55715d7af2",
+27656
+],
+"mapbook/pdf.py": [
+"4fea106512fa96c944f351d512b7d77bcb4d56023507223c57d0f5da944f0a60",
+9691
+],
+"mapbook/render.py": [
+"67f389eed10116c20ec8ef0a1b4f46a180294c4c4a1bf0d34556d278c1f56e49",
+47948
+],
+"mapservice/SPEC.md": [
+"91746aa51877b1f5253bae01025a38b62f014470b448cd28b804f29d1d353801",
+6828
+],
+"mapservice/__init__.py": [
+"36f05486ce551d14015017ca3c7608ccc90c81975aad03bee8c97473d2908782",
+684
+],
+"mapservice/core.py": [
+"3db99a6a3dd1c7ad2dcb8bd270d65a9b91a556401dc39b1965647dae166114a2",
+26992
+],
+"mapservice/dialog.py": [
+"5be424eb6bad8ccca05e60ccf9595fc7318702cfc25f4a84e88adc4e0cfc5b7f",
+10885
+],
+"mapservice/ogc.py": [
+"111742696c69d50c061f57520c5f0bcf5332854ff94155599afa4eb03c37ed61",
+7872
+],
+"mapservice/viewer.py": [
+"6f7a9c1985d08ed211674b394cfe5113604199826571e4dbfd3b66d1f7e99473",
+24938
+],
+"mapservice/web/LICENSE-flatgeobuf.txt": [
+"82b5250889974b120ef38428a73982e1d1054ea778e2b54312d8721ead5bfd93",
+1271
+],
+"mapservice/web/flatgeobuf-geojson.min.js": [
+"e650c7105ca96e3a44579a6d3e178fbdf86f2eae34a6ccda69541755841392a6",
+53620
+],
+"mapsheet.py": [
+"e8f9228c95b10a755da9c986945515dda5bb578e552febb07865adca284f3d5e",
+28396
+],
+"mapsheet_dialog.py": [
+"6647f665eb47e80be3da4e575d3ca2cc88613d1d7df98178784846fef9d7929f",
+14091
+],
+"metadata.txt": [
+"edf457ea368ff3e0e5cabd26cc24c69b7387e5bfb7df7eddee5c2b71cf6e2a7e",
+506
+],
+"migrate/__init__.py": [
+"12ed5a6cd20c238fc2133337bedc8031ce66c3225e72209db9e3f689fedcaae9",
+908
+],
+"migrate/dialog.py": [
+"93eaa376f1a67502033617a80523dc683ef57e55d00c66e5a657b8f6460795c3",
+17698
+],
+"migrate/modelbuilder.py": [
+"88a260a609e278a73526bbd43137cb13f911d67eea04e986bc9857267dd94905",
+57853
+],
+"migrate/report.py": [
+"26c670baeebf6bb558abec47429ff9dae960cb781ce91e50a9cae5862af27160",
+9925
+],
+"migrate/scanner.py": [
+"cd2539c1a7ead5f022704f6c895a86988256afc757a60bf4d54b7b50e9cc754f",
+33209
+],
+"peer_review/__init__.py": [
+"a361aac731807161fd8d3e4d80108407079991bbc0860b635d78fdea56ad0946",
+186
+],
+"peer_review/sampling.py": [
+"a07d3f50836c6620659e55086e218918558b9368cacaa650b2ac54c4f8e72fbb",
+7446
+],
+"peer_review/store.py": [
+"e6a97686851e742a26c557473ab26a8b10f4890ae00525dcf88d49c1977a2938",
+17769
+],
+"peer_review/ui.py": [
+"2bf9d6d23fee7f67278e71b03dd4d6254e7e95283c433cc3d2c9e8e45b03d4ed",
+31249
+],
+"performance.py": [
+"a1ab001b4fe97df6235e5779c965349d9e67c9ee26ad3709f5237c1fb20f77ee",
+16793
+],
+"phone_hub/__init__.py": [
+"dbdd2b1250134b989dce14d8927d628abf4f386643a0268bff612c3fa148d128",
+189
+],
+"phone_hub/dock.py": [
+"d00de7af79fd2a8d9c0eb14ad34d44d78e545749ec10d41ce2dcef6d7caab25a",
+11421
+],
+"phone_hub/features.py": [
+"014073dcdb4a521c95caad918919487f528deea814ffe8d94c195d9646845623",
+4855
+],
+"phone_hub/server.py": [
+"c0a585a227d1e5388492c7f0bf3d0468be6f98931e0a35fa552c6db7c3400df6",
+18445
+],
+"pigeon/__init__.py": [
+"4db0af9ad57e1de10ffb9b9317df336b3ae8f6611eb4f20030408a489fc1e762",
+705
+],
+"pigeon/core.py": [
+"06130cf49b555e19224f1535b37d4b1feed283cf09ba0d320a57ac243686745e",
+20888
+],
+"pigeon/ui.py": [
+"3c6f9e25866de7049e514e8f0c75daeddefae78abb3d78b1a1c19a08ff30eddc",
+7952
+],
+"places.py": [
+"667bddf9b31c78d29a74bdab2fff75a618256251cc905cc12ddaeb2f6f6f7213",
+1481
+],
+"plugin.py": [
+"65cea84106d220430b0ef59cea779e16a70b700aae87cd2a7ecfcd51033653f5",
+46855
+],
+"portal/SPEC.md": [
+"1480573e87da1c36fa812128475bee90eca964b12ab81de059ea011d5a1ff450",
+7193
+],
+"portal/__init__.py": [
+"2fa0186038ffff157ed2bc95a9f0a6bcee96e7adb798f883f256168de33e7e2d",
+548
+],
+"portal/core.py": [
+"f846d97dadc4a1830f16a7a1d4262097c5e6cf590f136e06f391a72fe88feb45",
+21540
+],
+"portal/crypto.py": [
+"95ba64103a9750932b7c310f479d5dc3354fecae0f04487d016268fc84610dc3",
+8700
+],
+"portal/dialog.py": [
+"092a0ed49d5ce0cf883d6a570587eda5d12f2ee588a4b52e86b12443d04979b0",
+25283
+],
+"portal/page.py": [
+"8202ec9e86c491d63961bd4d6a4a0c20b0b03c39f861ad98ab2e08038e83a174",
+32686
+],
+"portfolio.py": [
+"ecda274565dfc30dec4c054f1c67051c11673f461e40d9ea99054a34bd5924ac",
+6643
+],
+"proj_grids.py": [
+"2a9fbf2a64afdd4443781a188aff627548cf6c716b878ec0970c17083a8c7f84",
+6715
+],
+"project.py": [
+"bbcdb6a614513cb2e13b87c4932d0d435f158e516990222aa4d4213b3d0bb177",
+20603
+],
+"project_doctor.py": [
+"069b0b7f08a23bc4238156515354c405de6f24304e46d3d3cc87fba92d70a3f0",
+20877
+],
+"project_doctor_dialog.py": [
+"c4e0442e3250b7137d9213d3e1d059d4f0b32f46092153167fb9107fae35c39c",
+14971
+],
+"psi/__init__.py": [
+"95379d964c1776207b0b8657078fb0e3343a16eb44492b4783aa32712b47a88f",
+108
+],
+"psi/core.py": [
+"d5eb57613c8eab3e0421bcd0a05f4c629a3b7c21de2738d4c556892d82c97d25",
+15925
+],
+"psi/ui.py": [
+"b8f640d4bdd776eae2ea61c664853dd0e0096eb2368eb149ea18420e7d68f40c",
+14678
+],
+"quality/__init__.py": [
+"c7b68cec06021e77f562cded81a508d82cdc0a3958c32d42d3229141e93c5e0b",
+80
+],
+"quality/health.py": [
+"1c320b3ca48f5ad5e47ad16297c71dca420a2d644d08292c01a708ef01026bd4",
+14864
+],
+"quality/health_dialog.py": [
+"1189d055ccbce51da35701109aed78aab97a1cf2fa1a59e927c619da7f3d1eb1",
+13480
+],
+"quality/topology.py": [
+"3c1f6a2ca53ab9363bab5f02178cff61fe2af3246bbb27cb935bce54dacb773c",
+9209
+],
+"quick_align.py": [
+"aab6cc4ed0e0448f7b974166aa76fc1ba7938b14503cf288b1c4f54b5ca2e747",
+20255
+],
+"regional_crs.py": [
+"9fdf252ed3996cfdffb78938d6d8aa1519a7cae218abf81278dec64e6fe6ba85",
+31042
+],
+"regions/__init__.py": [
+"8719d18cd03d9fa3b6138ce75aef72248cd30cebcea142c6443f0d8e6fb10b4f",
+6136
+],
+"regions/countries.py": [
+"ed66c015673d925efb2e70d05f3f1b5ebcb82b42679a9a18e3c973ff7ddde2a9",
+14143
+],
+"regions/detect.py": [
+"cf321577853ccf547c4176744147327fac63b5ba553427665cdbece8363d1657",
+3322
+],
+"regions/region_dialog.py": [
+"ae5c7ed4d303e34d2139f5d1714bdd2443283a4a223dffacca6fbfe2b33d71bf",
+5788
+],
+"resources/branding/biruni.ico": [
+"bd56763a16bf5ac602b8106e04687852efc0c604480fc58f138be46a22a34b1c",
+32449
+],
+"resources/branding/logo-1024.png": [
+"475daad2f583f5dc72a806434e23c8655302656cc3607792aa4bd3c0d7d63154",
+109179
+],
+"resources/branding/logo-256.png": [
+"68b27830ba203cd6c26f5ac42fb31e6f2d281e4ffaf3a605f606e98b8b0d0aa6",
+15932
+],
+"resources/branding/logo.svg": [
+"c32114dd708984cc3e81a8f589f23348eb3e3c4a970ed05b674273f244efcf60",
+1548
+],
+"resources/branding/splash.png": [
+"810d12fd9c2986ed7995d9976c28dafadbecbaa3f4a6d9a7322186c3c2450021",
+143627
+],
+"resources/data/sample_points.xlsx": [
+"da8744adea13a5024215479987d60f70dbb342e4548bb24fe2bfd8b711f85b17",
+6852
+],
+"resources/data/world.gpkg": [
+"e6c434d972dc0eda9da64d1a59cf94338e6b244403cf69981cd5c5edea92b6bf",
+3362816
+],
+"resources/icons/LICENSE": [
+"b740a1d46122672da62833e97f7e7c8a13fa85cbc7445b584b297cc00dde93db",
+1073
+],
+"resources/icons/abc.svg": [
+"9a911b0fd3e64adb339dbd82ccb477fd39e6dc60ed24bb2d89a4e09e1998d9a7",
+514
+],
+"resources/icons/activity.svg": [
+"73df47b691a55224346158f5b4c791fa699de2fd91ff225508a0db27a6b63010",
+370
+],
+"resources/icons/adjustments-horizontal.svg": [
+"c07711c7f515e7707b97e32d9a18fed49bb200f1fcf0d1a987422f44e8ec8479",
+649
+],
+"resources/icons/adjustments.svg": [
+"588b6b3c7f787ffc4339fec0677de0e55d44a72ca4d899d60f4d74fbdae6bf9f",
+625
+],
+"resources/icons/alert-octagon.svg": [
+"274ab7696e03fb5733e4691e9eeab260af52173f8a867f25e0e5fef2dc0bf2bf",
+751
+],
+"resources/icons/alert-triangle.svg": [
+"92a951d8e90c1b1d986449e74a8b2e1c52982dc3dbe09b141ac11990420408f4",
+538
+],
+"resources/icons/alt.svg": [
+"93c4b775a12d1d3e106b37dee48fc44ca1af94fd0227fc5acac6f41eac670636",
+460
+],
+"resources/icons/anchor.svg": [
+"f293ad220eb030d830702de59ab99c615cd68d8cd5a1ae9472ebdb3b6f0b6830",
+439
+],
+"resources/icons/angle.svg": [
+"58097444946029d1685d77c0f80b813bba422302de99f768bca65acd02ac2559",
+498
+],
+"resources/icons/antenna.svg": [
+"efcc92bdc806353bf305a4c66361c43e44760b7e52a9196049c78990c995a987",
+473
+],
+"resources/icons/arrow-back-up.svg": [
+"f50453256d271a311cd614d98d8168a5a9f3dd4ee54e3e14e5592c72d59d13a0",
+409
+],
+"resources/icons/arrow-back.svg": [
+"0e01df0bcda56b0950f003b4ef0f821125c0fd73d0f41c092e001894fc9315ad",
+390
+],
+"resources/icons/arrow-bar-to-right.svg": [
+"33fef52f4b7a151a1ba34dd001a2c7fc5130ec8d2b65570ace988207d41cd481",
+450
+],
+"resources/icons/arrow-forward-up.svg": [
+"a17ac6aeba9ca74873cbdcd262c084ab09edafee1a78eb38f17b38fd0afe0c2b",
+414
+],
+"resources/icons/arrow-forward.svg": [
+"729a46660c0f987feb42de8189842929b57160f0fff5698ac9c4e090466015c8",
+393
+],
+"resources/icons/arrow-left.svg": [
+"cca229008bada786cf2f052b5374047478562cb3de0ca1fe7b2a3db61882a2c0",
+410
+],
+"resources/icons/arrow-right.svg": [
+"fbd84a5780a8b2c6d4efc5f3376675e999d11eb43fadf7b9cbf2848b3120a7da",
+412
+],
+"resources/icons/arrows-exchange.svg": [
+"7d1a55056bf11ae753ba7400ac986c4c7fcdc23ffc7a3192da41654d77ecc357",
+398
+],
+"resources/icons/arrows-join-2.svg": [
+"9b2a916ab5e2a2b8087db59a53d839742eacfc8bfde2a34b940ec5f0056fcd10",
+548
+],
+"resources/icons/arrows-join.svg": [
+"9cb495b585480fed25ece11164d96c3176c896c533abeda4cc48ef0f5622360b",
+431
+],
+"resources/icons/arrows-move-vertical.svg": [
+"7847d1c5fc3e13fb20fe788f56729482a45634b3ccf78b5c75ba7f77511bd1dc",
+452
+],
+"resources/icons/arrows-move.svg": [
+"45b5a5c95a430f7512b9b20d48a3fed70571f4cb31069da74000c94550c7ec4c",
+549
+],
+"resources/icons/background.svg": [
+"958e6be6c37a9a849e7114cdf1a34971a42fa20b90728f1a72f0620282d0f115",
+470
+],
+"resources/icons/bed.svg": [
+"1276000dcc6d0058315f1acce6525283069ea305b6d9b69e8d6eebbb5341502c",
+475
+],
+"resources/icons/blocks.svg": [
+"9024c74afc4d66d54943f123c0a9d7985d320dbfc305a337fae34f92041b8509",
+535
+],
+"resources/icons/bold.svg": [
+"37b67a345bd20913c3ff6fcceb80ac03ca213b4b45b0e60c4b97e3cd83fca715",
+423
+],
+"resources/icons/book.svg": [
+"4dabc6cd2e625790912e4e77d39488fdb9a13a7bd18f87e0b50c45f4f5d10dd5",
+501
+],
+"resources/icons/bookmark.svg": [
+"fc2b4785d0ecac0c8c45988e558d4a4fffcf051dc36f606de4d103f2a6d42152",
+401
+],
+"resources/icons/bookmarks.svg": [
+"3ecd17289e7a3668bfac87afe3e4106fcdf5cf8e5bfcb1d3132f80b6611edaba",
+443
+],
+"resources/icons/border-outer.svg": [
+"713fadfdd1fa071de0e98d7815969c34b61c3a3c463744fd676c708d4765eb74",
+569
+],
+"resources/icons/box-multiple.svg": [
+"cd7239b4f3975ea6db4731b23855f63010f387647cacfef5f01bb2cff8b57c62",
+511
+],
+"resources/icons/box.svg": [
+"317f48fbb3608b4edcffd99bb9f3a557435f42cc6a54ef663cdc7a10fe821077",
+469
+],
+"resources/icons/brand-instagram.svg": [
+"ffd33cb88a0bc417391df757d2d901d6da5bcc18a065290c3f93dcb1092bd192",
+519
+],
+"resources/icons/brand-whatsapp.svg": [
+"c94da02fe483ccd738a515c89f0664e9153c688af1b6a526b27134ce7347aaf4",
+506
+],
+"resources/icons/briefcase.svg": [
+"8a19072f902ab86d006c58fa89b7a7e2b4a0c14b10f43da293065e543241b024",
+548
+],
+"resources/icons/browser.svg": [
+"8b88500331d41f2e8424ddf527893bbe2ad87df7a306fce92e1bfeba3ae9711e",
+471
+],
+"resources/icons/brush.svg": [
+"456657551c85f1375531559c723b889fe84663e362abe7020996b02763fda26e",
+498
+],
+"resources/icons/bug.svg": [
+"d6a8da3de05b03dca5f9f9022afc0b6090c8ffe268156295357b108b411ccc63",
+635
+],
+"resources/icons/building-bank.svg": [
+"e1e0562364007ab878d2293bd51e7371c9a1f79cee1b3d2cc10f3114b912149b",
+547
+],
+"resources/icons/building-church.svg": [
+"04479a74f0f05149c3cfda832b99b0670a42cf614159129f0fb6cdd3edeb3dd9",
+501
+],
+"resources/icons/building-community.svg": [
+"1c4bbe2078ebb0b1ae5c913a3890d277b79993474f0bcb1a7e13f697d55fd7f7",
+543
+],
+"resources/icons/building-hospital.svg": [
+"cd1d508bb6f06ca7a5551587230d0d8e60da40ccbe115a5ab397396f5288ddf9",
+533
+],
+"resources/icons/building-mosque.svg": [
+"2c4ebaf0cacef0ebe493622dd769bce3e7de96453fa58fe63b7f51f8170eb20d",
+859
+],
+"resources/icons/building-skyscraper.svg": [
+"e7156119fc26c21765c9a5d3305315b381d3ef5d7e7a73be5afbc89ea2aac72d",
+540
+],
+"resources/icons/building-stadium.svg": [
+"bd078943f23ff74910b4c0e4b296daec2692678ca1d25eff80331cd994939d64",
+531
+],
+"resources/icons/building-store.svg": [
+"cd71cf844dcdf0ba2ce6f9df82d2619dc45e2225c84fa9bb70b6fb79aba0e112",
+578
+],
+"resources/icons/building.svg": [
+"0cda9851c753d44bfe5b2da46e2dfda74c471239438a2cbd515ccbb91cee9d14",
+568
+],
+"resources/icons/buildings.svg": [
+"240f08a248bf6e50f10a98a151570389a3208f75e946ca4346914c7ec84ac010",
+654
+],
+"resources/icons/bulb.svg": [
+"ecbb1219b1f096468aaeaf5095e71dadc75e37f23c5f91fb535c9cd2aa74095a",
+514
+],
+"resources/icons/bus.svg": [
+"ecdd8b973dc677f070fe5b66feeb048b9559fddb3a166472fa73f78ba80ca953",
+608
+],
+"resources/icons/calculator.svg": [
+"452f7882c856316e04ea281ca8ee54541d71a341fb1ca07b983a12f487a484e0",
+687
+],
+"resources/icons/calendar-repeat.svg": [
+"dd7a6ed0bcad3ad6cbfa98b945120da47612f2db6a8f3e0c25cea13954b64baa",
+586
+],
+"resources/icons/calendar.svg": [
+"349153065c0fcde52fbd0cab04220baa19be11fe53fb5454ebd6856a59af575c",
+542
+],
+"resources/icons/camera.svg": [
+"e2d695f97f075ccab08d13595aeb3e86c351d3736372cb88e69153cbaf233984",
+532
+],
+"resources/icons/cancel.svg": [
+"d4e16f766dbf7f040ab01849120a864e49d06739273b8c22a8a909e1885f2b3b",
+425
+],
+"resources/icons/cat.svg": [
+"e4c8c1c102d20351f9d6315fac5621205bf42fadeb142fa0d65b9b53f59dbf9b",
+616
+],
+"resources/icons/category.svg": [
+"23e96a76ff94067dbb91ed41d86fec126009579b52d03b09c525de1f408e8d4a",
+480
+],
+"resources/icons/cell.svg": [
+"86502bab7f37f4a15c523d0afbc9965edd19dbb9d0790413007897dd7786d9c4",
+452
+],
+"resources/icons/certificate.svg": [
+"2165d80e3433a00df743688ec6c8c9052f2237b8be29020ca300db3dcc81c8dd",
+607
+],
+"resources/icons/chart-area-line.svg": [
+"0c0cf562ec81e4febbf879b3753cc2e9703c8a6f57e3efed8a694b5ccbe6c093",
+426
+],
+"resources/icons/chart-bar.svg": [
+"a1d87c710350f12cbf7b31de29074bb719ea9ebbd308ee842067cf62c1eb4fae",
+638
+],
+"resources/icons/chart-dots-3.svg": [
+"48ebe1d9536f3f34745923955b5576d3a78d068f5f0f3c716f7ad24d2a24f03d",
+622
+],
+"resources/icons/check.svg": [
+"012d69548a769f4287e0af4c535b2cdf6e40457651de8078c4e588f0488952d6",
+360
+],
+"resources/icons/checks.svg": [
+"0ad64859491305e10ea24c3b5064e187e41e59722df42013baba3a8e117a86c2",
+396
+],
+"resources/icons/chevron-down.svg": [
+"a3a801faaeeb084e8a96897a5e2f355870b861e9606a1b50a89011b2718cc322",
+364
+],
+"resources/icons/chevron-up.svg": [
+"b832f0550c1d0ea213538fb55d1849e080a0c5e9c86063913b061d81b41fe31c",
+363
+],
+"resources/icons/circle-dashed.svg": [
+"8338e335c7cb7e950118a0d342f7bbfca6037c93fd38361844a828a9e76e9656",
+716
+],
+"resources/icons/circle-dot.svg": [
+"44b5b6f22bd53a7422198ae011439d8121ec764f5ddf58f501c3f364dc638230",
+436
+],
+"resources/icons/circle.svg": [
+"8f234c3a3e1b07ea1ba4da99e87896245125fdc5e784fb95417e9fe51b4a490e",
+381
+],
+"resources/icons/circles-relation.svg": [
+"66cec2decf01e4b902504b4f31984d7fdb169fbea6cef9a51ff50384e3d2d55e",
+443
+],
+"resources/icons/circles.svg": [
+"4a9c05a264c35bbb424bcb867bbf3fc7ae3e56a6ab590e356aca6037ca61029a",
+484
+],
+"resources/icons/clipboard-check.svg": [
+"f43472944dfc46b5b7e6d0bfb0af5ebad0d7a7d2f91bec2fbf39c1e1ca25e641",
+549
+],
+"resources/icons/clipboard.svg": [
+"1d5e10b6e69c84cebb883b7263bf2b4cc3ae19cfd07ff5d136a5a6f269c6d2f8",
+513
+],
+"resources/icons/clock-dollar.svg": [
+"99dd8c0f28b1250c0266d8a1a0cf4c05018c715aad2ee52324e2e1b282a5aa35",
+520
+],
+"resources/icons/clock-hour-4.svg": [
+"4d2ae0be8ffd37c03e7dfa37a8ce97e9fd8c65f37c408811bc472d04b43aee0a",
+436
+],
+"resources/icons/clock-play.svg": [
+"9edf95d5eb3e44c3ce06d205d04cce18d2932e2439e1f6b9c5c2dbc976319376",
+450
+],
+"resources/icons/code.svg": [
+"5346a2b3e357ae031abe7b4c256869099dfb63dcfc7866114fa2805c8a45deb3",
+413
+],
+"resources/icons/coffee.svg": [
+"49c0c32993ea538cca0135a80912dc84391c1d145d463f8cb4dab80c9333137d",
+694
+],
+"resources/icons/color-filter.svg": [
+"868c49e9dc3a29e353ba47b7f5d049110e7bb32c0210f3e736d63d5b6a052b76",
+643
+],
+"resources/icons/color-swatch.svg": [
+"1ae94ff6191a0bdaeed438c7f2a872003c01b21ec12584e2947ecd390b810b97",
+585
+],
+"resources/icons/columns-3.svg": [
+"22fa4bf44eab2f05b2483f36ce191ff30679c8b5aaabece335757cbb97a2086e",
+473
+],
+"resources/icons/columns.svg": [
+"da5a8a4791636b3b023d9290c3d8716d6306e035c90a44c67adc2e362e631aae",
+556
+],
+"resources/icons/compass.svg": [
+"a93466e7ab0d0aafc0c6a1ddbda029e7afb1c24705423be1a30e0cfed01bd357",
+525
+],
+"resources/icons/cone.svg": [
+"be8e2e70d8c9f6172f48e014e02f21836a1894527a02e2761dc3b0af3842d9b0",
+449
+],
+"resources/icons/contrast.svg": [
+"97769221bbb6f75d6f1f132bd719563680946a6d65ac78fdc179ebe57f7973a3",
+424
+],
+"resources/icons/copy-off.svg": [
+"5cd5b636506294634b8ba7fe6f70af40393ff428d1b26734393b723605acc713",
+595
+],
+"resources/icons/copy.svg": [
+"01da13d33d6163f37ee81f397e567832068d836af0307118156370716357be07",
+612
+],
+"resources/icons/cpu.svg": [
+"fa95fd59a92e13bde9cc50d996bf3e1d7583439d5aee980b01be944b5ba3b5a0",
+640
+],
+"resources/icons/credits.svg": [
+"d8efdd37ad75462a1b14d5903c6adf3cc52f3e512fdbaec9da9d36bb9da6143d",
+582
+],
+"resources/icons/crop.svg": [
+"2b29d40e99536b5f53c785a3caac370c5ae688eac971fc4455d75a64f6a7b9ba",
+407
+],
+"resources/icons/cross.svg": [
+"961f80af641f61587a944b1fd35f4506106723c8a6b4e468b9a580e526e0c393",
+382
+],
+"resources/icons/crosshair.svg": [
+"6fb3f32e6aa6424fce1fb6aba3a26acd38aa668f240e3952e12616675bdebe58",
+542
+],
+"resources/icons/csv.svg": [
+"e8143833b7d94e4741c995ad099969bc1dde86d9dd1d98875d68f5baff8e9cd5",
+533
+],
+"resources/icons/currency.svg": [
+"8b4aa3e9dda2279f89459c444cc4321e0043e7cfb4c3e2818fed6021a1c9b225",
+487
+],
+"resources/icons/current-location.svg": [
+"8fcf4469b5fd482927d2f0fd3f28ccf2823c44f4ec18370c3e4cce111b11117a",
+543
+],
+"resources/icons/cursor-text.svg": [
+"242eb31ad1c0cbf6a62bf175bc255a0ff7471f055c2a63ac1b4de64a9e444883",
+463
+],
+"resources/icons/cut.svg": [
+"6416ffc71f214b12267798860df50ee83c57462d052754d60cb2fc0d5b0c850e",
+497
+],
+"resources/icons/database-export.svg": [
+"8dc74e47086b93d9c6d935106fd3422a63b4f1a4fb290082c2bb6dcfa93f4a75",
+647
+],
+"resources/icons/database-import.svg": [
+"8d46a005e431888ac2ee957b27771a661cb9b99f5a7022300e646238c2d6fb63",
+638
+],
+"resources/icons/database-plus.svg": [
+"f2b90d6eaca758c7bea2b7562dcff8fa7514d006e4db197f0cbbfcf01d756d90",
+636
+],
+"resources/icons/database.svg": [
+"9e551f1fcd0ce935e07076576acb50b8197697525f23d5e354ed64402f054d1c",
+463
+],
+"resources/icons/decimal.svg": [
+"4618d2bb46571a0594aae6c0b792eb771520d74ba3fd621ac4874eb0a5392161",
+495
+],
+"resources/icons/deselect.svg": [
+"1f83cd55209f6dab9184376f48ab75f9c49f386e625ec133dc2d1acad4947d32",
+792
+],
+"resources/icons/details.svg": [
+"e088252e4295f305fbe07fa22fe2a8da7ac2a33aa72af067d366eba179d74da7",
+515
+],
+"resources/icons/device-desktop.svg": [
+"a18c2a33a20de14bacbff9df97b7896006fb166379da84eb12c304abbd803286",
+502
+],
+"resources/icons/device-floppy.svg": [
+"d58998beb9fff85444691e8ff7e5324bafbbdfc789257133d31ff5f18a44df65",
+506
+],
+"resources/icons/device-mobile-down.svg": [
+"324cf11285ab605088b6f0d8544fd975233243800bdda6f863bd0f9bacb137bb",
+529
+],
+"resources/icons/device-mobile-message.svg": [
+"8104012d44dd4d8e8029d3eb78534c60a4c5de02ff0595aa67d79fda6e8bc7c9",
+494
+],
+"resources/icons/device-mobile-pin.svg": [
+"06861f142f7eaff06d380602aa1dcbb0915eddff64bc2187f6541b502b2b90f7",
+617
+],
+"resources/icons/device-mobile-up.svg": [
+"2ce02e36c60fd8c4d7e02f84a914d44663c87391aa5cd8228968f97a102fcc45",
+528
+],
+"resources/icons/device-mobile.svg": [
+"a8157b4a51e1e85f5e082ff649787273f63cd6cab58c37b97c15a5adc80c585a",
+477
+],
+"resources/icons/diamond.svg": [
+"0f06eab5764346fa796ef1058a22345b38df476bd758954316f40efa4b28c584",
+434
+],
+"resources/icons/dice-5.svg": [
+"02127fe135b77e4edc4680bdf4f330421c8feaacdb505015bee0b77a8fa047e9",
+715
+],
+"resources/icons/dimensions.svg": [
+"a9c600b88bf320eaf42440cb4bd711f632a2412a7b6f5e906747371ef92196c7",
+599
+],
+"resources/icons/direction.svg": [
+"9ce845b40c38f0ddad40368d4f6a72615fb399b292ca92db4308cdc7b6f7305d",
+392
+],
+"resources/icons/dots-circle-horizontal.svg": [
+"8ecfb318972f126eacd635571d98e9fb7609be1c94e0392f28a6001b5880748e",
+480
+],
+"resources/icons/download.svg": [
+"cbd1714bda2ebd0fa70ab725a6845be0853ba908b2c05a7cadf2ba4fef41cbdf",
+445
+],
+"resources/icons/drone.svg": [
+"cf248a1f5a2366b30f10f6da0744b7062eac4b4e95cb618c5d0181a06808f9f6",
+682
+],
+"resources/icons/droplet.svg": [
+"89b0dc7bb91621af27adb3bdbe8a71644c9632777aa6e3126ea8807a15aa93e7",
+557
+],
+"resources/icons/duplicate.svg": [
+"1cd8074d65f1da1d6be16e5316ca89ccc066649819e4a9ca8352fd98a4981bfc",
+655
+],
+"resources/icons/edit.svg": [
+"0fd1284d4717637a5f3c5f3540377962bdf6079d275a848f51ce7f1abaf82ce6",
+511
+],
+"resources/icons/edit/align-edge.svg": [
+"23042be8384389d6556b1484f55bba12e229ba2e4101f82a197dda0e39a47ed7",
+709
+],
+"resources/icons/edit/buffer-edit.svg": [
+"994fc4d2df40ccbc742b9175cff91c1b530cbac014ad942950fc3c7525616dcc",
+458
+],
+"resources/icons/edit/change-values.svg": [
+"08d05349ef39b9d8af13b2325813693f05422f1a4cb116b1c5ac11de15dd99ed",
+433
+],
+"resources/icons/edit/clip.svg": [
+"7af5de029f00ef842c3e2cc7c9e4523939fa5d7b4969fd71a8f5f23f87a91cd3",
+394
+],
+"resources/icons/edit/close-gaps.svg": [
+"06e9a3114772f22c7da49c48605460bd0e21ef58ad2689881033c5469cbe034d",
+512
+],
+"resources/icons/edit/copy-parallel.svg": [
+"bc9fd8cb7ab687a9bf4e8bdf79688778fc013b4416f8adaa12ce4add85262c94",
+615
+],
+"resources/icons/edit/edit-vertices.svg": [
+"95fa7a5945c72c7c67193f81b46920184889c09d9428e94a8c8786351578f181",
+617
+],
+"resources/icons/edit/explode.svg": [
+"91ceab24c52ae6dbf6c6f5818428a27f4e0fbb805370f6282246e589577dbc26",
+361
+],
+"resources/icons/edit/extend-trim.svg": [
+"7538c0e67f2c11bce8430a9a4ee3a75bf0239f176d410fa306723a8da78d041c",
+735
+],
+"resources/icons/edit/favourite.svg": [
+"aaf2f8488adfd6beab3c5448e5c64342a97b68b6d5b1010d0eab2e3414a3c994",
+322
+],
+"resources/icons/edit/fillet.svg": [
+"329016ee49e14cca4f8250d64d73ee2f0b9e1c8ce126cb8408b5c1a96926325e",
+682
+],
+"resources/icons/edit/gap-fill.svg": [
+"18931bc6c6f8641f1132c76fe005780e9a8c86abd0e68138f338d906e612dbb7",
+419
+],
+"resources/icons/edit/generalize.svg": [
+"5b39b315c7ea3d9ec1c4bbceb654722ad460a30463be1ef6cd1fa0aa2d8d436f",
+584
+],
+"resources/icons/edit/merge.svg": [
+"52eba1ab4f705596bcb7d5456daa23110a60726e3f7252cb9313948dc11df9f8",
+730
+],
+"resources/icons/edit/modify-features.svg": [
+"ccc871733708ee243f3351bdcb94e1401256baada4b4f4b3a2e20b40e9e7f6e8",
+599
+],
+"resources/icons/edit/msg-info.svg": [
+"e408312469cef77df8adf5431cfc83ce5838124ff507c13e6d57586b6ed53763",
+279
+],
+"resources/icons/edit/msg-success.svg": [
+"acfc0eed1c901e8a120167cac00c04b2fbfc484c1f02ab20b2d34baaf1618b32",
+275
+],
+"resources/icons/edit/msg-warning.svg": [
+"88a31108572f0debe70932dae1f879364957131175d0193ffa908a0da555a322",
+327
+],
+"resources/icons/edit/planarize.svg": [
+"1de25982c1a1469a01f72d27044e33cd77711a6042545008efc6cd436ae344b9",
+597
+],
+"resources/icons/edit/points-along.svg": [
+"a84a2c279561763104a52cbb13e9f466c45fd034f1f05f8f6328bc56bf4ef23a",
+547
+],
+"resources/icons/edit/remove-duplicates.svg": [
+"f808a93b1cdfaa558c7233fa8f52f319e4ad9095f2c8801c26e6a9f75f5be2ce",
+760
+],
+"resources/icons/edit/remove-spikes.svg": [
+"9b6de40e54b5b3e635122a817900d7dd409593ed1779bedc1a2ed4f7e52d75bd",
+495
+],
+"resources/icons/edit/repeat-copy.svg": [
+"ee7591f8bf83cda4d1566032b106eaf92ea8bcfcbd3b8e13cdf1247d0d62cf9d",
+429
+],
+"resources/icons/edit/replace-geometry.svg": [
+"ea8a44bf49833cc8cf607618e1c0bf7ccb1db37e11486c632b8023f574edd788",
+635
+],
+"resources/icons/edit/reshape.svg": [
+"fd217bb13c7c1d8720afc1f9bfbc6a55c70fcd730f169995b3a82b66cbeaec60",
+751
+],
+"resources/icons/edit/select-feature.svg": [
+"f86e4c07cf5e5dec123303cb151c12ed0ac535ba644e84c055dc21c7d66a31e5",
+579
+],
+"resources/icons/edit/shared-edge.svg": [
+"7fcb46c21adf769e8cd05f1596e66c9ceb0b8f8064dfc5a032a31bbdf509c985",
+595
+],
+"resources/icons/edit/smooth.svg": [
+"cf291dedc3f5faadb7ab97bd58c35423f82da0459e50f8282790f8a66216ab37",
+505
+],
+"resources/icons/edit/split-line.svg": [
+"9864c0ac853857ffa3ce3213454ea3d4d6c0f9c27862ea21cdf2d4f60bc438ff",
+422
+],
+"resources/icons/edit/split-parts.svg": [
+"7736643190dd6753ee7bfb8d13f9cc2550b42e6621a5f2c9941de15c96f7e7be",
+503
+],
+"resources/icons/edit/split-point.svg": [
+"b142807f32fe65870ee4e586f0ccbb7f150725f3a34f27b77030f1c9376d5b79",
+635
+],
+"resources/icons/edit/transfer-attributes.svg": [
+"f2dd4e3453904ecce0268369972c32455b1f1ba5a0985e915db76c558d327a53",
+563
+],
+"resources/icons/edit/transform.svg": [
+"24279aa38e363577339197629a814f85ce5cb9078c5a633647e80bba9fe9bd73",
+670
+],
+"resources/icons/edit/two-point-cut.svg": [
+"944eaab3e52c4cfa25f2ce6799741d77f062949376aa68c0779dc8f4428785f6",
+446
+],
+"resources/icons/engine.svg": [
+"2c5c314146b58060112f6a6e17d8654a9b4a9225fd123887ec4476b25f0f4c21",
+625
+],
+"resources/icons/equal.svg": [
+"a1216a90cd5ee8409a2de867bc93784fa6101f1c6cf3ab55103a559bfecd0f11",
+376
+],
+"resources/icons/eye-off.svg": [
+"0b761c8c6d812f3e40068454614b49e372df1546d74f718988365b423ff9adac",
+619
+],
+"resources/icons/feather.svg": [
+"3d5f0c0f6cdf4772111a6100d45276915e4ec62c7fa66e1243515fd2ec25de80",
+530
+],
+"resources/icons/file-arrow-right.svg": [
+"4fc6eb9170cd3a6d681e0a1592d9f9b514e17c920c2d63dec15737561e06e5e5",
+531
+],
+"resources/icons/file-certificate.svg": [
+"7ca5444e15f984bcaebe12418b90190ec067f2bc5690ec347660a9cdc45b6490",
+544
+],
+"resources/icons/file-code.svg": [
+"021fe09791f12745e442e613a8a0d960e63e3be7269cfb3a33d69d1d6039ded7",
+518
+],
+"resources/icons/file-description.svg": [
+"755cf3cf9be7a851defe2d7fa52f9430bee608f68fb2a25122ad1eefce9171d0",
+509
+],
+"resources/icons/file-diff.svg": [
+"010c12c81eff6c5cf459f66a0af3686b85de7fab8029c0dac7f1e31255ce2b67",
+534
+],
+"resources/icons/file-dots.svg": [
+"bf851b1a84c7d7f67e8f0203f589145d7a82c02d5bd6a0d583869ea618432344",
+533
+],
+"resources/icons/file-export.svg": [
+"b95c4aa38b170a84c5685cb16d8f295cf689763e9eb5bde2b73ec9d3798607cc",
+467
+],
+"resources/icons/file-import.svg": [
+"65ade6013afc13783e2d5759719762b8996962ffc05772f9cebf19110589b6b3",
+466
+],
+"resources/icons/file-plus.svg": [
+"1eff9bff9313cbc70eff787c3a272807579fae392e90dbc2652c131d90f853b1",
+507
+],
+"resources/icons/file-search.svg": [
+"703a2820f489541236a766a3d4c30b15e717082ceae1f413fe1fc73a78e86287",
+538
+],
+"resources/icons/file-spreadsheet.svg": [
+"84246ebbaf7ea05c2fb22771ebabdd37aff34242f84c75f484d3fe7e59b86e3b",
+543
+],
+"resources/icons/file-text-shield.svg": [
+"3054ff74a29702e5c9bc13815012d927a19e978fdf31b362699d1ff0688a30cc",
+635
+],
+"resources/icons/file-text.svg": [
+"12e8c1a05fe3c14fb9f44e98145afa96c14ee0d9dddfdd69b75c53c31486cae8",
+530
+],
+"resources/icons/file-type-csv.svg": [
+"0fcc8c540e632c9db402067f1da2bf722039339134052677eb726d8f89b00350",
+667
+],
+"resources/icons/file-type-pdf.svg": [
+"fb26f0f0833ef4a37a757340d0145a42fdcf406e3496c54644a5dc5589f6e3c6",
+587
+],
+"resources/icons/file-vector.svg": [
+"2c0c1fb326e89de47ce70d647077e5894d12317548e25fa52c2ff5eb0c04ad46",
+627
+],
+"resources/icons/file-zip.svg": [
+"33cde4871a7696bede912c9c82e868bbfabb7dd3a9fbc67f5456ed97a8e1f7e6",
+671
+],
+"resources/icons/file.svg": [
+"5bc2f4793403e41bb0b0fa160d82f150199d8d0f97bbc6b4d4ca52227dc55984",
+451
+],
+"resources/icons/files.svg": [
+"7ee1d0ad1a3a4b5e637b628695f8ecfb2b5daedf6d0a2c46cd40d9729daeab3c",
+529
+],
+"resources/icons/filter-cog.svg": [
+"fdfd37d5ddffd238fd0a21689e1fdf9b078946939785bd8ee0f2f919e04baa39",
+716
+],
+"resources/icons/filter-off.svg": [
+"6ef91c287696777785c4a1e0ce20d714faf6c0e9290cb132f63eb5d2dbed0f09",
+485
+],
+"resources/icons/filter.svg": [
+"eb4cf4b099901c28fab2e13a70c52e3318cee10e918bd99c39373c2b19085deb",
+447
+],
+"resources/icons/filters.svg": [
+"b590b58a2ce30058f72a3fa3bb650375865d25856b4f6ba7226c8c4d2e791a96",
+477
+],
+"resources/icons/fingerprint.svg": [
+"bd49966e4cabcdf5b421f170527e3792a02fa0d51cd3c683dda0e66030951397",
+588
+],
+"resources/icons/first-aid-kit.svg": [
+"d2d88629bd8b30cf8ad6d4dc0f7126821675d6ebf8c7665a12db0fe878681c81",
+535
+],
+"resources/icons/flame.svg": [
+"79132f59cc962ad34e7cc863def86b8b1e425058dc80dd10dd231b2c02379b5e",
+591
+],
+"resources/icons/focus-2.svg": [
+"273346ebf838f75b31df81ce9d303ee5ef1e8c2f56f1f85cbcd6ef8d6ef8a482",
+561
+],
+"resources/icons/folder-down.svg": [
+"d175539d3b01eeb546a56bdfdb6b46747b3e9fb254e6ce69dde3ebbd87a64b6c",
+477
+],
+"resources/icons/folder-open.svg": [
+"428eb9fa42aaef3b75d4b7c7a825aa6e905a634cb314b99049c842e61781380a",
+519
+],
+"resources/icons/folder-plus.svg": [
+"add07c96cd278366823b4d028cb0a4cb135ce6f7d2d8b72bece4fd65dcd3e521",
+468
+],
+"resources/icons/folder-search.svg": [
+"6c9e7dc45ca23399ec4e4ac209157bc37396743987dc5b32ecc4aaf19fd05d74",
+507
+],
+"resources/icons/folder.svg": [
+"5b833a4f1806d54fcf41cb4324c31830c9045e495e6de50ff01c06035e33cf76",
+427
+],
+"resources/icons/folders.svg": [
+"a4f21ed1ce0bdbe104a361a52dc104b9f303ed4e176d430dbad46546d17c43ce",
+506
+],
+"resources/icons/forms.svg": [
+"43576b282199e387dfacda7462ebd4e24fc9ac484f34f5e6c1728abf2e043582",
+598
+],
+"resources/icons/gas-station.svg": [
+"0097bd28718d0d5abe6bb133f19299779eaa0f52b6894a66e67988e8fc99c6e4",
+551
+],
+"resources/icons/geometry.svg": [
+"9cfd51ec2979b845599f42f4b09468dc09958c7f5f9505a1c1d102bfff0e1389",
+540
+],
+"resources/icons/git-compare.svg": [
+"dadc6f273748a415d84c3d362a8f3e068aedaacbe748167b458b473b79dceca5",
+580
+],
+"resources/icons/gps.svg": [
+"776eee73c2e5af5f9571351cc19bd73521403d1780fa6908712fa6238d9fa9f6",
+422
+],
+"resources/icons/grave.svg": [
+"9768bc62e9036729be40640020144271e7043452a3a8f377f0211a4a60d8eca9",
+438
+],
+"resources/icons/grid-3x3.svg": [
+"227ee6a6e9e726218f9224a5fa0d0b6043fe31cc6de29b54b75dbe324f3fea44",
+425
+],
+"resources/icons/grid-pattern.svg": [
+"2ff5aafbec150bd2c03507df902ea82802c655b4b53680c087beca631e7181b0",
+523
+],
+"resources/icons/hand-move.svg": [
+"af954573c7c4cac61a090ad40b06265c40c086d4f39e68aa46b7598648ed8a45",
+797
+],
+"resources/icons/hand-stop.svg": [
+"b509df9b962e8a3d0b5694abacf619c3424092337d0ba58f89431a3b5573dff6",
+694
+],
+"resources/icons/heading.svg": [
+"1bd23cbe62db2d32fff4d5e63d13324652323e6f6ecc82790e18e0bcb02ce793",
+493
+],
+"resources/icons/heart-rate-monitor.svg": [
+"7b6d1c79a4733a184528bb0f7dc7db113379e3d5a2e9ad1965cbfdb248fcda5e",
+546
+],
+"resources/icons/heart.svg": [
+"691e906d4560810374a21cdc74122ff9f4899370cc9a1712e155fb5eea5d7486",
+421
+],
+"resources/icons/help-circle.svg": [
+"74ae26c8029b6aa824a688207a5c3cd54e08b611dc35e3faa593165cab48517b",
+484
+],
+"resources/icons/help.svg": [
+"c135ecaa738f25d050ba5c62a7e8933e28c21229a5806cdd19f16d8f6e957b67",
+472
+],
+"resources/icons/hexagon.svg": [
+"ddc51fa2d63376f08c88af678fff81b155f0d78ea5c846c6b0266d8a80254c08",
+598
+],
+"resources/icons/highlight.svg": [
+"e949cb45abb1dbd6820a82ac76813ac1a3353cb6588387867ec43b289f1e3d81",
+497
+],
+"resources/icons/history-toggle.svg": [
+"6edd6cc078219f1119cbdcc22354b0a44edd65efa7a61c6487551e3e059e8e3e",
+660
+],
+"resources/icons/history.svg": [
+"a0ade047b62f42441fdf3c157b751452cf7ee7ce92b336329eff20d8c44de8f8",
+409
+],
+"resources/icons/home-dollar.svg": [
+"522e72aba2628f85d7715202af1d99c76ff7f861f5054f2a97f0e7f420e9fcce",
+554
+],
+"resources/icons/home.svg": [
+"cb742a3b1aa0007ec0c3f26f898e5833c6e67476e136b8eae3c52e2f2c751b5c",
+482
+],
+"resources/icons/hospital.svg": [
+"3d6649946199e2e2400ef8597f3a9c88ba7788a3d495e073e6631d3aa492fcb3",
+499
+],
+"resources/icons/icons.svg": [
+"4b40508c776622af9b8998761887e363b8b9325dc85d964a6bc99dec79b8b5ce",
+509
+],
+"resources/icons/id-badge-2.svg": [
+"bb8eaad89e79d3f9db80940b16939063380a4bf9c553b1b77c17fb4549e3e25d",
+604
+],
+"resources/icons/id.svg": [
+"c7fd9e98a2323010ff57e5e35b5c254cd1270f31900ff19622d209092c5dd387",
+548
+],
+"resources/icons/info-circle.svg": [
+"bf4377dff0aaaddf1676a4bb7292f90f1102f19daaca7021331ba6a191317c1c",
+439
+],
+"resources/icons/info-square.svg": [
+"b329a07ace6ef61c5ac64dbf89b194ddc3fec6d599fcc97cfc0ac53c63bcbf0f",
+481
+],
+"resources/icons/italic.svg": [
+"f39e5c38361e824f0cc7a4b14cc85a0599cd9c029fc3dcc16155a81f80a05ffc",
+406
+],
+"resources/icons/jpg.svg": [
+"91a547b1ddcef45c5daed6190208e1e3f03ed8a929751045176b2ff753c14946",
+501
+],
+"resources/icons/json.svg": [
+"37a3f055bd00c464d81f098ad5c9703807df2c658e75e2ea67e93e63b454a029",
+602
+],
+"resources/icons/key.svg": [
+"c9717fe4286187ca9a0e8f81ba966d1d4daa08cf8da95623d215fec8afe60906",
+708
+],
+"resources/icons/keyboard.svg": [
+"2cc2bdc28c8bd4e20b136581491b423ae894886f5e57d378644bd90e1d9da453",
+619
+],
+"resources/icons/label.svg": [
+"e1f025b4288db087c342c1c2eee62d373630f0d6b4195723df53e01976b0b2fb",
+460
+],
+"resources/icons/language-hiragana.svg": [
+"d3f3fd7956a1809fc2eb35c862edf7831f9b1fde6d2e8a2b2d4d8d7da052dfae",
+584
+],
+"resources/icons/language.svg": [
+"4b7a401da9d36a30d780c257be2c21f18bc7ab3c4644372847d7eb64ac39eb87",
+549
+],
+"resources/icons/lasso-polygon.svg": [
+"2e07ba68f601e56b56f9c1acd8b26fe091e0b8d6bcfe7ab72939d3119e6a93bf",
+509
+],
+"resources/icons/lasso.svg": [
+"6a69f86418c9691dcba0839be16b79f28ff0209c220b83f8d05aa7d3fee5d548",
+573
+],
+"resources/icons/layers-difference.svg": [
+"4cd32efe9c3ea296db96fcf295474639d203266fc0c7d61d9cb3ee36d463ef35",
+591
+],
+"resources/icons/layers-intersect-2.svg": [
+"b7c1305a72cae95d95a757c368c045fc04e6d0474bed5b3168ff708c7a600daa",
+552
+],
+"resources/icons/layers-intersect.svg": [
+"d5e04801ab417901f74b16e976f3db732d920f4f9f73ebf0ca61643506d127fd",
+524
+],
+"resources/icons/layers-linked.svg": [
+"231b930487b5a538d2fb26a14798250078ff6ca2ef4336e6b90693eeb82e5afc",
+534
+],
+"resources/icons/layers-union.svg": [
+"1ca9b1f3ae6f27d10ba79e98d0ba4c31bea25a99d30864452105f7ae3f4d62f1",
+467
+],
+"resources/icons/layers/add-group.svg": [
+"64cad79e53d4d6bc2788ae4756dfdd594021c294618af413a08c21ef37ec1137",
+330
+],
+"resources/icons/layers/arrange-undo.svg": [
+"3902838930f7773be94b1844370a3e9ccf692d1ae23657e06db8d047e8cf1dde",
+419
+],
+"resources/icons/layers/arrange.svg": [
+"d8b952f8b9598bfb0041f8a39548bf1c217d16520e696d61e5f197865e47b1be",
+501
+],
+"resources/icons/layers/collapse.svg": [
+"aed6cfb0856d55326c15f91e8861386d8bfa4f34c675961eddedd539ca8c9840",
+323
+],
+"resources/icons/layers/empty-map.svg": [
+"b4aca4416acd3dc4209804a0ad93126b30b50c17bcf9c33bf912a946794e4a27",
+365
+],
+"resources/icons/layers/expand.svg": [
+"562ad1a7173393c7d7cacfe8e1ebff916ffd758c9a8d304c57910c92e05816a9",
+365
+],
+"resources/icons/layers/filter-expr.svg": [
+"422b8544557ffc8fb1d87d3f2dab83a2d280b0d99d4bbc1886e8dc46f8f4dc12",
+472
+],
+"resources/icons/layers/filter-map.svg": [
+"471c09c6be4708dab23f979e7fee068f9d9e3559f6f727c867d310b9662dd8c6",
+396
+],
+"resources/icons/layers/health-broken.svg": [
+"b12ae001bde9f6d1eb3278d85df702da21e17ed55f4fc8d3998b5590e8fb7bdb",
+391
+],
+"resources/icons/layers/health-crs.svg": [
+"94f143bbd3beec670ce03c165a41daafe8e627825b90f53efba9b002f13a7746",
+385
+],
+"resources/icons/layers/health-edits.svg": [
+"f02092f1ab49996e955ce904895564413537fe615f5d5f2cb5bae5e6db7763ba",
+340
+],
+"resources/icons/layers/health-empty.svg": [
+"97b61c031527376152fe60d6332e390757655cd4d3c27615965eabc0c7c4d135",
+288
+],
+"resources/icons/layers/health-slow.svg": [
+"4c385add57f574af0c56d8099da0a9c3c559a4f229521e344e0f5008636e6000",
+371
+],
+"resources/icons/layers/origin.svg": [
+"e5c67045823c8d3fd8d45dd0636f53219679474b051d983b85c3a1890b51f63e",
+351
+],
+"resources/icons/layers/remove.svg": [
+"b4e4d527dfcdd278039578d45cc3e268bc63c5cbb1a14c85c6237dc0933654b1",
+333
+],
+"resources/icons/layers/solo.svg": [
+"5edffa155a4c14788adc263a16522611abba17c02b1effe79c92a0a37622f54e",
+451
+],
+"resources/icons/layers/style.svg": [
+"decf32eb5f13d1542afe72a1352a50fab968514c22e922425f54ccd660cbe9ea",
+506
+],
+"resources/icons/layers/themes.svg": [
+"76f3624fcded5f90efcd3e756e3c0a6c8bd179926a90fb3368b661b28a22af2e",
+445
+],
+"resources/icons/layout-board.svg": [
+"30de6b928ffa8cce1e0796b393efd8e98dc70b60b34b2520823f83239f587c5f",
+501
+],
+"resources/icons/layout-dashboard.svg": [
+"94a13ff756f8f63300d7ec88e509d6c0ef9e6579444e71d62ec97b13a93ac61d",
+702
+],
+"resources/icons/layout-grid.svg": [
+"eedad40587cfc6420b3c4dd734fa591b552b2c1eb7348e415471c694e6d7dabe",
+706
+],
+"resources/icons/layout-list.svg": [
+"21b4ee1cd4284b9e0f5a9034c00f267d6269246bd8c2bce84cc87c69ab8c5b59",
+523
+],
+"resources/icons/layout-navbar.svg": [
+"8c9af83e08b3ef14bfcd0aaf8aa9f960846d10dda16ca7f696090420d33f066e",
+457
+],
+"resources/icons/layout-sidebar.svg": [
+"a29ff3a6d8e054913f7ea12464f357b09ba5cc0c72549a328cb97b9c3e1b09cc",
+458
+],
+"resources/icons/layout.svg": [
+"7259ff65781b74d2d923486682653900efb3de537517dfe9edd6bbe66e41671e",
+609
+],
+"resources/icons/leaf.svg": [
+"9c9eba21f9df39d3d24e821e99f131445e3ec569a85d9de25743e990e4fd1780",
+469
+],
+"resources/icons/license.svg": [
+"c2e322cf99a97371cb1c45e8517a9cd17d41fd1436e454d6fccb7d9f99856afe",
+490
+],
+"resources/icons/line-dashed.svg": [
+"38f82a1f06e01bc1753e0f1d66771c346bc97003b46e69ad3cf333ee38258965",
+405
+],
+"resources/icons/line.svg": [
+"6fb926e644c2826e734d805a00ed86dc2eefe0d6fd309b732fb6ec011982cfc8",
+457
+],
+"resources/icons/link.svg": [
+"63c88f996a6c8c3a1687b92f75ef11cab9a549a1408f9ed85d7baf78c7cad12d",
+516
+],
+"resources/icons/list-check.svg": [
+"d096b8a4a329dfef6a5325d1789860536bdadf9896a9189a60fcf594813d77a5",
+535
+],
+"resources/icons/list-details.svg": [
+"0962fc59e4cdd6933d1e242d94c1920a1a56ec8c55773df67ab46b27e97c79bf",
+614
+],
+"resources/icons/list-letters.svg": [
+"1de0f1f9d3587f06eb8bd49152a09a867a3018b52f54154f657fb5cf91ef4b81",
+555
+],
+"resources/icons/list-numbers.svg": [
+"979530bcf6db69ff4421a8ba8b916f8d2dab7ccc79b81e53d89cfac4827b373c",
+499
+],
+"resources/icons/list-search.svg": [
+"f85df67d8dced9bdffcac552fa6ca2ff6f4e6febcee954f10365d4ddf5536b80",
+488
+],
+"resources/icons/list-tree.svg": [
+"2934da3cf44bc3e74c8e4b67915f1d5eaa08098114bd2a07882030236db4cbd2",
+478
+],
+"resources/icons/list.svg": [
+"c1565949477ea4fbc1d7ca9c5839720584f25f5a080cc3a20958314a38ddcccf",
+484
+],
+"resources/icons/location.svg": [
+"3e02114a342e12711c8e80465133f02feccd8be4dee12e4f6ef6d0db7ec73556",
+422
+],
+"resources/icons/lock-search.svg": [
+"2334efba8b06e0624770e121508ab6eebea0310150602a235538f2f8a116b14d",
+525
+],
+"resources/icons/lock.svg": [
+"748ef36a7e3b7a4dc2b44a16576dc60123968a6c8184155015f85cfa442ce7d7",
+511
+],
+"resources/icons/logout.svg": [
+"8ecb5c05b9b0c7b21e43cac7a449c6c03c7c3834338944759186b6f8b79892c6",
+481
+],
+"resources/icons/magnet.svg": [
+"36f9fa6a15f646f553f5ca6a8bb993e7f1a311a00aad26bfcaa87a1f74d37b75",
+501
+],
+"resources/icons/mailbox.svg": [
+"2929037a9b03670a172bd551afa3fe2e18ff4e33a75b328931cc627de113def5",
+470
+],
+"resources/icons/map-2.svg": [
+"de2fe430df0a3a948b0a790b9ba6e2eca0f1e475813879bace09a4307fee720e",
+581
+],
+"resources/icons/map-check.svg": [
+"6053999142faa38b9c83f87365f43fa6a6bd9024b08ed49fa8e7fc6e60d7f3ff",
+462
+],
+"resources/icons/map-dollar.svg": [
+"df0a28f693dbf5d720949ae6318108d141549486dd8883a9935506c239a3eeb2",
+535
+],
+"resources/icons/map-pin-cog.svg": [
+"65064f61411b2407b0f731227de0477c538031f8e28fa2053c7a797b1717c712",
+743
+],
+"resources/icons/map-pin-plus.svg": [
+"e943efeea3337f9e92f94519b65809a0352806d8d7a92b39bc53176574bf1cee",
+523
+],
+"resources/icons/map-pin.svg": [
+"4ca0c252b79ea1dd51d6ad73e4187427a32db8b5d8b5225b40c3b5e132c4824c",
+475
+],
+"resources/icons/map-pins.svg": [
+"c0aea1eba731e775bc05a15f2e5462cdc4b7b2505fe940451c5d1029ca21d20b",
+532
+],
+"resources/icons/map-question.svg": [
+"f82d6a91a261d0c9086e4c732a9848075571d87c9ab5555c1f5dfe051634fb0c",
+544
+],
+"resources/icons/map-search.svg": [
+"9c6a7095280650eebda3ff2c75a3e8091027249b5e1c75a8bf846046893e556c",
+519
+],
+"resources/icons/map.svg": [
+"9906d1550ddd40ec75d282869966c0c5dfa5776f5f17bd99ef486a2f6b2f7329",
+430
+],
+"resources/icons/mapbook/map-book.svg": [
+"2ebbec3090c8e90f815b5475cfdd34c5da568684cc9c9f8c85a0794bc642f2c9",
+641
+],
+"resources/icons/mask.svg": [
+"495c7d90c156645a21640703a9beaba4dba0e17537186014e57063f19aac7e25",
+473
+],
+"resources/icons/maximize.svg": [
+"388e14ff64f74c351f2ab499b85b5913e56078885f2aca6b235975f3d221628a",
+491
+],
+"resources/icons/memory.svg": [
+"d58f6c676991dec7687930c19efcd3bdec8ea3749d2208e34c1babc78a476086",
+764
+],
+"resources/icons/menu-2.svg": [
+"a7630e8fc37c090e8d665c8739ea838566db4bcf79c7710a554ace3bf4733e04",
+406
+],
+"resources/icons/menu.svg": [
+"08553efdb055359335f7e322e683177b84f97b9d2f4dbba75989a129a44aa541",
+378
+],
+"resources/icons/mesh.svg": [
+"54ef84c53daecffcbe7ca5c3a681b6acf0edf6ab2bb1cda294821d43ff995f65",
+694
+],
+"resources/icons/message-2-down.svg": [
+"326090d8868078dfcd96d82c295c770edc12eb4f08dc5b7afdfa2f741e2536bb",
+536
+],
+"resources/icons/message-2-share.svg": [
+"63ad757cc51e7b844642877b8a63f93b45baca40d7bfa4eaacc4f4a47c0661ba",
+528
+],
+"resources/icons/message-2.svg": [
+"c17d3c91f77f51eaf9cf9174f724c6508fec8e7000cec32c3df8f57471fa8716",
+483
+],
+"resources/icons/message-plus.svg": [
+"8147640cb65bfb48bd6c0b72ba16857e834b40f3dc130f83f3c650b585005da9",
+530
+],
+"resources/icons/message.svg": [
+"de96c172cfdd0bf7b7e83759f54dd30acec8b4dd85bd6794c5f917fe91d77143",
+478
+],
+"resources/icons/messages.svg": [
+"226648ac88ba158762e9e5bea6bfe737dc30ff4deaec8660f9e6040de03e0707",
+483
+],
+"resources/icons/moon.svg": [
+"57372c0f83966692ec9c8dfea4c28503df2d5a260825d24a230fab86bcbb3bdb",
+427
+],
+"resources/icons/mosque.svg": [
+"4513750f736563c22deefd8fb738b388db6fb0e284019cf794929d2df0a6eb0e",
+591
+],
+"resources/icons/mountain.svg": [
+"82b26c817ab60207e28f225d184d0a9bdcbc04c779503890775da23d1b162d19",
+456
+],
+"resources/icons/network.svg": [
+"1770a651a8a42004866cd4c22a24324194b1f1c39937b3ea5fa9bd275e837a3c",
+649
+],
+"resources/icons/note.svg": [
+"4ff072caca4c74684cc845b135b07c796c4e39fc7d926653971cbcaac5fb4820",
+453
+],
+"resources/icons/notes.svg": [
+"6b9fbb63e9b9083710398a14a359027e9c54486be7c57501a2afbb7d61820247",
+498
+],
+"resources/icons/number.svg": [
+"d752e56c651af97f49b17a5d9f23ee3d87d93634cfc21fc5845caa14c8589e51",
+442
+],
+"resources/icons/old.svg": [
+"d0d3a306b0b2266e492b8c0e91b6db93a8255652a80964e186c858f868a22570",
+527
+],
+"resources/icons/package-export.svg": [
+"0cb68b99cec20f2c6960e4b4c07dd3a146b5c9dcf0bd763d2217f77ffa2cf8a7",
+525
+],
+"resources/icons/package-import.svg": [
+"f314cded170980101448e1fa2ffc9bd55c340e99b03a2f56f860ea803f00da02",
+526
+],
+"resources/icons/package.svg": [
+"2db62a21e2e2b3b016d0c7375c3d1dcef043d7b5db31087eae07d56173d85673",
+504
+],
+"resources/icons/paint.svg": [
+"0a2cb9a430b47cdee4ee0e0f983240b8a96333c71d99826184fa004d5003fda0",
+575
+],
+"resources/icons/palette.svg": [
+"0b462801eadbeeb017eb323aee44880c13336ea8b4ac2182afac81d79d58d45e",
+663
+],
+"resources/icons/parking.svg": [
+"6d2add8c5c4e60db35ba0fe4e9883a66cb7a9425319496c8c907277f7ac88c7d",
+505
+],
+"resources/icons/pdf.svg": [
+"be97f34d64503dd773fdc58bd1424ec3f6a39f71f8f6cb494fd71a79ed7407a5",
+481
+],
+"resources/icons/pencil.svg": [
+"61c3c827745d917f5fb153bd052209210f190af5f446284326421e5421cdbb25",
+429
+],
+"resources/icons/pentagon.svg": [
+"c7968e2496f2b8faef74edcb3889a87f7836255f0cb2933811858121a1c0b106",
+568
+],
+"resources/icons/phone.svg": [
+"e8e01c914ec201647affe477f597ac827e63d07b3a22b59043bd4adbdd48158b",
+444
+],
+"resources/icons/photo-down.svg": [
+"006d07727e8c62b58308dae0ae96218d41d7f753ee12fe60cec7bef63c578b0b",
+618
+],
+"resources/icons/photo-pin.svg": [
+"42d10873022201498d6201c854227897c9995a958922263d505d9601617bad13",
+649
+],
+"resources/icons/photo.svg": [
+"9aa0bd44bef46e1b80445220ea04499ca145fb3339005e13f1da1b17ad8ac159",
+562
+],
+"resources/icons/pill.svg": [
+"d060683cef839ed37d790daacf3948a9f1aa4fa0153ea9aef36429f0b07cde45",
+432
+],
+"resources/icons/pin.svg": [
+"137d96856e997231415860bb5e3192b1f02d750c4f642e4bce4d91b9ee3735fd",
+456
+],
+"resources/icons/pipeline.svg": [
+"bff0c19b67f15ba45f70bda48e3c73cb2e6811c32386d41631ad76b3ae353d01",
+509
+],
+"resources/icons/placeholder.svg": [
+"02fa35738d286ee39087c76acd1ff84c6975a28d70c81d379b68b13c318b8d2a",
+456
+],
+"resources/icons/plane-departure.svg": [
+"df35b828bac3b12832ac8178c3348213c9f0a4747872b9ad96e6ec4e57c81383",
+525
+],
+"resources/icons/plane.svg": [
+"af432676f0c0d005b470ac07434f5a58401afa78b6350d508685798450c03f3d",
+424
+],
+"resources/icons/plant-2.svg": [
+"252e9b32f01cf96b2e99073306e511828b9acf1c97e09d307f5d1d836a8be61d",
+540
+],
+"resources/icons/png.svg": [
+"fbd7722d5ea317b38661bf0c9c6038b6470c2655f23edace8b3ac18c6448400d",
+464
+],
+"resources/icons/point.svg": [
+"1df3450c937af91b25ffced5fb4694d2709cb8269525facfa3286c3317255d65",
+378
+],
+"resources/icons/pointer.svg": [
+"c3f00957eea16052a8cdc45b28144a56c6590429b5216f388c91027e903fdfc3",
+555
+],
+"resources/icons/polygon-off.svg": [
+"8724fd49fcc79d21965b0b332c9ee338dd84e2c2470d5231b92f4c848accafd1",
+719
+],
+"resources/icons/polygon.svg": [
+"b1a1bcae5673fa257e11d73ba9a041fa17740e4fa8c6cf86c0206951c6d8c317",
+654
+],
+"resources/icons/presentation-analytics.svg": [
+"db3682903cc0521152244b5a29a36f3e2ff15ae2a4d4bafd8513cf284765ae65",
+547
+],
+"resources/icons/presentation.svg": [
+"5f576c4442b1695076532cf4171f1772a876d4288c56f9192d88d61faeb6976a",
+505
+],
+"resources/icons/puzzle.svg": [
+"11b17e241ba0c6baa775871d2536bdf36576bd5a25a3960ff19f59b9220f1f5b",
+627
+],
+"resources/icons/receipt.svg": [
+"75b8f85d748ccde4a24ad6e550e3da61517e6d351582db9e29965623fd2ca960",
+445
+],
+"resources/icons/rectangle.svg": [
+"b35435f41cdf728c883a2e7239370aa371ca1636d9c22283d3f1e30db9ae595b",
+426
+],
+"resources/icons/refresh-alert.svg": [
+"e6271a57132880dfdf96d1abaa5132d82dc1de8ec65f62fb420853575f665377",
+498
+],
+"resources/icons/refresh.svg": [
+"9fc98696bf2fbdd64e4f258c615aec25462761c673a66ca88e9ce4f0184cab42",
+439
+],
+"resources/icons/replace.svg": [
+"34d6d1885dbcbbcc1f57b1391f93a52a6f029bc784f3a5d0174a1d09e6709c4e",
+628
+],
+"resources/icons/report-analytics.svg": [
+"474d966b7c42f620eb487c577af0b32fae66255400171f576f8ff53c4fe8eac9",
+594
+],
+"resources/icons/report.svg": [
+"c97adc30d263533c7b6152a328c254b1ed7b636cf4b87920041ff5db462d0be4",
+642
+],
+"resources/icons/rings.svg": [
+"579aa5d6e794d69f96d3625be941faacf0ef939fa3003d737e410544b3761a2a",
+503
+],
+"resources/icons/road.svg": [
+"e8498e3e2a0eeb23f175495ea8dbee1b4b6f65c1e3a89b7e434c1c72f41f51b2",
+454
+],
+"resources/icons/rosette-discount-check.svg": [
+"50fb90849ac807bdcc771ac280a89aaadbd4490f0825ffdeed07276a38e14032",
+848
+],
+"resources/icons/rotate.svg": [
+"27bd2a929eee1460da0948b24156194d65b0a33fb3ba356d6ee18572d4eb76b1",
+381
+],
+"resources/icons/route-2.svg": [
+"c8826cd932f363bec45b74d353b315e1c9d27b726068a73836f0658ce2588abd",
+484
+],
+"resources/icons/route.svg": [
+"f3221c089a05868154d9fed0251899ca39aaaf7fc5a200f318d1791b6e0e107a",
+499
+],
+"resources/icons/ruler-2.svg": [
+"eaea8382d4d7c21484fe5e430d0a30dce833f0a6a5325319be713a5c8564a812",
+501
+],
+"resources/icons/ruler-3.svg": [
+"e812c5a362ac7efb104abce5a948f166c90203479e9005f85b0a76834d865c83",
+606
+],
+"resources/icons/ruler-measure.svg": [
+"5908592a6a691268a0a64887884a4be793658a46eacb3d03c7911f7f37338666",
+686
+],
+"resources/icons/ruler.svg": [
+"b0a8086715f08547836075bd86b544104eedf496485cf19045eeec0fb8923d9d",
+603
+],
+"resources/icons/run.svg": [
+"6260dd6b2004b81df8a52a5096c81b9a757f1742fa378c3cb0bb2334093ff950",
+487
+],
+"resources/icons/satellite.svg": [
+"c8c90ac8f7bf2b23229edb359b83b1139932d96d0c365fc572b2c7b0645dad8b",
+670
+],
+"resources/icons/scale.svg": [
+"6f37bfb0358036ea914066675c455ffe6d181f7d5d4d942aa54db525fc6ecabc",
+502
+],
+"resources/icons/scan.svg": [
+"474c95a16e5ccaffa820030f8d6362b51fbfbe542c57dd409eb153da5b0e53bf",
+511
+],
+"resources/icons/schema.svg": [
+"cd9c58c7b91ed8b9593e6b217524c4304e4cb9c650b4de4475b0d1a2a640a2d4",
+534
+],
+"resources/icons/school.svg": [
+"bed5db477b9e4b857ae8eee4251e7d235814ee1b5abfcd1aa41786dbc4c53e75",
+423
+],
+"resources/icons/script.svg": [
+"2220a64f702e4a7d7f40d074183d473b05c4047b2fdcac4b69ef2fe57800f696",
+445
+],
+"resources/icons/search.svg": [
+"57e054b6c1508be40d5eba1ea434b702f5ff55dca04e28e5e3f22472c2f6176d",
+409
+],
+"resources/icons/section.svg": [
+"9f679bd1d0c770aa30a247e3b2aad2d44879a2cf3dc6c1c3c32c11794e733e70",
+677
+],
+"resources/icons/select.svg": [
+"6137a47cb4104e27a1ac00b08b9f4e17c1c97005d56feb2d0b1a4ec0ec999936",
+453
+],
+"resources/icons/send.svg": [
+"f113c08fed00aa7363586bb680216c88893b8782a3aa16a366b0009427c8a0bf",
+447
+],
+"resources/icons/settings.svg": [
+"f885061801bae8e3d0bcead9ee473f7831d8a5dfe78506a17f8202f7a1949505",
+919
+],
+"resources/icons/shadow.svg": [
+"9bb0167f38a63b1528cf0ed1b40c7c5066f8b58be610bdcd6807607592052780",
+499
+],
+"resources/icons/shape.svg": [
+"db859aac77d95c9be1681829121e21e226a0d421aed7d587b84f49c95e7a25dd",
+630
+],
+"resources/icons/share-2.svg": [
+"c0743c86ffd8c62154230877022f0a9fd82f17d2a9b09d634d070c2aa7dbf5ff",
+478
+],
+"resources/icons/share.svg": [
+"73577e440cd98afe46e07ec7eeec3068b42ada44cf1fc1c462147881e928df8b",
+546
+],
+"resources/icons/shield-check.svg": [
+"d689cd6c01d72a1bd0ebb2cf90dd34fce868aa6d49d397aee598f5106a344b27",
+480
+],
+"resources/icons/shield.svg": [
+"8f144d67b902fd2084d4a8dc2f8fd1f6264180ed65fa5d1537b0b6a0019ccbb8",
+428
+],
+"resources/icons/shopping-cart.svg": [
+"26d8fc190a20d614e1beafb2c2738bcb56ccc918ea8acf346a2490c97085934f",
+504
+],
+"resources/icons/slice.svg": [
+"7f6af75533aad6218404b6369f4a26baf95aca055517543dc3cc7a1a055d1051",
+387
+],
+"resources/icons/sort-ascending-numbers.svg": [
+"aeaa237066faea836a4f6ac44c5bcd8e0f4e06a1d07b618c2ef1e2996f0210d2",
+563
+],
+"resources/icons/sort-descending.svg": [
+"eac1e3871e37a3e9b7fe9cd1aa76a63ba39f3b85268360aa224e3c66d846fd62",
+469
+],
+"resources/icons/spaces.svg": [
+"f0eeb830dce59901d97d2c787b40182c3e524bdd31c68479ee1cac286364bd2c",
+502
+],
+"resources/icons/sparkles.svg": [
+"ffafcb1ef22c839851ebcda13a9c73c62b36615acc458faa2f158254edadf3b6",
+545
+],
+"resources/icons/sql.svg": [
+"144756c9c6dfacfddd9302fb5adcf371ba67a5f283365f634ebe5755686ff8aa",
+571
+],
+"resources/icons/square-plus-2.svg": [
+"467d0c5d1b4827007354cf469ee0d3eed3fcee01c810740ef487f7ae32e078a1",
+469
+],
+"resources/icons/square-plus.svg": [
+"dcf1a26d76bd90aaa677b83a76eed9b0b345ff692a3d4e867a6d4d621718daf8",
+474
+],
+"resources/icons/square-rounded-plus.svg": [
+"dc4f66e56c33e28ff5f1746c903972ee8ea571824de3f482a3e8ef1bb8d40fc2",
+485
+],
+"resources/icons/square-x.svg": [
+"6d79784dedaaefbb95dd96ded80d988c3950b1236fac1ecce1fb9bd9a00a08da",
+459
+],
+"resources/icons/square.svg": [
+"5b470dfa3b1fd4896af6c23fccb18c07fde0245078003abc31bc2593f1933851",
+423
+],
+"resources/icons/squares.svg": [
+"a6c043c4fdda66bf52f308473b360f5fb0a36ea094123762e2824c041edeb19b",
+499
+],
+"resources/icons/stack-2.svg": [
+"729d3e264f4e2e9670cd86f4531141baa78eb94e975198228a8167c8a1eb0572",
+431
+],
+"resources/icons/stack-push.svg": [
+"b57d27927f15022730b4e8687c92dd09169ed443a3679853b665029c52f6b6dc",
+459
+],
+"resources/icons/stack.svg": [
+"0f2242058221362547fa5c2ea0cab84135a4f88febb60b0a652555f0988ad75b",
+399
+],
+"resources/icons/star.svg": [
+"9903f4359966f48225710d78088db8fdfbc30eb82596a4bb28bc49b56399465d",
+461
+],
+"resources/icons/stethoscope.svg": [
+"cd5432b1a9ff065f4a9517f5478e2a232486e0bb62a1da1114f4e5b9864e4d3f",
+554
+],
+"resources/icons/stops/arrow-down.svg": [
+"d93ab1438f948f861b952e833662d14a34d940baff647fef1131e2f61c9babb7",
+411
+],
+"resources/icons/stops/arrow-up.svg": [
+"8df94a0c56f27d53a5126c78a4c46e87c58bf1709c8db2ab03f70660c763bb53",
+411
+],
+"resources/icons/stops/arrows-sort.svg": [
+"7a2f34451812e9a2e3c207f31193eadbef4da5ef99dadf234bbd62a1965a7470",
+413
+],
+"resources/icons/stops/chevron-left.svg": [
+"55836d95fec17c6eaafa376b1c203c79fd04baf32fe1cd528a6df6884e16e866",
+365
+],
+"resources/icons/stops/chevron-right.svg": [
+"0142561fc2fd1b6a18b2cb0c08959b6037643aecf6adc6612aefe16ec4f39f0f",
+365
+],
+"resources/icons/stops/copy-plus.svg": [
+"73f8ed86ea80546fd943015aeea9a48bcbc1294c80832a2c681c9bf0229a524f",
+657
+],
+"resources/icons/stops/dots.svg": [
+"3364a42cfd29d5c4d85da5850b9cb5d22afcf2a000dd543ca8d61faba1019107",
+479
+],
+"resources/icons/stops/eye.svg": [
+"d74739aaa5c3e99e9b6519cd70089e550593b9495d39ac586de601c49ceaa9a6",
+474
+],
+"resources/icons/stops/grip-vertical.svg": [
+"76b6dcfa66f4fbe284f6625174bbfbac6da0daf84bf5d40959a1fd103373c72f",
+637
+],
+"resources/icons/stops/map-route.svg": [
+"a8d7d6be534ee27d51340163c3b053f7ebef6a56baedb0d65c656795fa660c80",
+494
+],
+"resources/icons/stops/photo-up.svg": [
+"ac75b2e7ca29dade8ee15f382156549590ee4e46cb7cb09e738fc519b80ba21b",
+622
+],
+"resources/icons/stops/player-pause.svg": [
+"a797446af04bd77bfbf008bab59eaa51c3a45c879247b58299f8a97efc5c137c",
+524
+],
+"resources/icons/stops/player-play.svg": [
+"9726d5358929fbfe4a4cbd08131a5f1b4246ca01125f5108e7221b9c73e101ff",
+370
+],
+"resources/icons/stops/player-stop.svg": [
+"75f1904477cb0250c54ec6b47f361f66dc2c7162f25715546cf65cdc2dc891dc",
+430
+],
+"resources/icons/stops/player-track-next.svg": [
+"1697503cbd9489da7bec0bb8af39e7140b45995f0c50390f00900eef1ee8a8eb",
+409
+],
+"resources/icons/stops/player-track-prev.svg": [
+"ce4cc7d33489fbab6dbb30d080d91c98126e49aaf51e8a36a3d448b1730e8576",
+410
+],
+"resources/icons/stops/plus.svg": [
+"c273c746b4db19bebe87aaad5142f649c8e60cecfeb63d457ad4633d9907d17d",
+379
+],
+"resources/icons/stops/qrcode.svg": [
+"60d994e9203e44ebf9c6f683187f614202eaefd7e5a1c80cb0f81bdd9bf71f83",
+845
+],
+"resources/icons/sum.svg": [
+"8734d688383156858a60a0328aeff953e8bc58a24b7900d26c4caa8d8ea1377a",
+399
+],
+"resources/icons/sun-moon.svg": [
+"8d61924d381adff985c76f3ad011b0bcb0c0319801665bd43b9c69786fe1c259",
+576
+],
+"resources/icons/sun.svg": [
+"1753d34d4c09f4a0e32afbb417defeded055a88f8ac33963556570a53a76dfa9",
+482
+],
+"resources/icons/svg.svg": [
+"8ee9932e336c296d9da933ec9e6c4a141e05727a34cab4530177b17a6ef067e3",
+515
+],
+"resources/icons/swipe.svg": [
+"1ac37f1dec35062ea609775ffdce1889e3240412c09044448bd7ba05f214b1a2",
+668
+],
+"resources/icons/table-import.svg": [
+"517773934fe385c8e962a63abc9290665d17e50ff40ca35311b91d0fc3912673",
+520
+],
+"resources/icons/table-options.svg": [
+"d3b9753f69bbfe84b54816ed2e5828f4e31603f380ccbbb3078761991e6f8bb8",
+724
+],
+"resources/icons/table.svg": [
+"84e391f68fd2f93762366a6ee9cde7670abcea02736d0e46150fef8047c88a94",
+470
+],
+"resources/icons/tag.svg": [
+"4309c8b8115bfd5bebb59e18cd45df5b385a43c65176ab0952445a050a630ff4",
+555
+],
+"resources/icons/tags.svg": [
+"ba75bcaf1ba06dedbd5760c87f0a6cf90e98e4ff7c0c296f0bb5014e9cdbafe2",
+603
+],
+"resources/icons/target.svg": [
+"e7912f33b58fbc46a661fc92adc4a785772e026847b749139c47b453a62417e7",
+484
+],
+"resources/icons/template.svg": [
+"f3533b7cf7e5f3c065d9d14255956b85c1ee584e2d4f381e28ae8070560e7dea",
+596
+],
+"resources/icons/terminal-2.svg": [
+"355ab62eb9ab035d468444b02b9170600b7b7c424aee20dc90e42b839761d387",
+484
+],
+"resources/icons/text-caption.svg": [
+"7a2b369136ea764b16d1521d6feab17e18871229b0377ba9edccb06fe70215e4",
+475
+],
+"resources/icons/text-direction-rtl.svg": [
+"b1fdb4f8f7a274f470997b50c007dcc0a58bd3f2b8cc00d4e816eef56813f98d",
+496
+],
+"resources/icons/text-spellcheck.svg": [
+"6ee2134f577dec473fb0862877fde3cd8074acc17c0c2ef1ad62ebcf01d1ae8d",
+440
+],
+"resources/icons/tilde.svg": [
+"c073997e6a464da18c933425d767d87a72c44ab5f605e356422bdcd6069dde79",
+448
+],
+"resources/icons/tool.svg": [
+"1f7ac05376f788c16ac9d2569e232e8bebc2603a5d53a90f0d411cdaf9a166bc",
+426
+],
+"resources/icons/tools-kitchen-2.svg": [
+"d046087a6c57c06bf0f79eb79f18c41f8dc1af2c4d044875fc045e62c15b9c25",
+446
+],
+"resources/icons/tools.svg": [
+"f9212b654de71060756fc62ea8eca4b79bdebd90c00751b6f8e4c1d05f190d6e",
+549
+],
+"resources/icons/tooltip.svg": [
+"5876a2b4400d5997032ec0a77f310d45b8f73386776993d2c04d65a33e612a11",
+555
+],
+"resources/icons/topology-ring.svg": [
+"955169ce1e55c0941a331e5418551287db162c2f136ad0a15820487baf0806d9",
+657
+],
+"resources/icons/train.svg": [
+"abd59c1ab912f039d0d1885e1c78d4307d7c95bceb5e69a7d6e918603e38e7d6",
+541
+],
+"resources/icons/transfer.svg": [
+"21eab1df183822327622607d34e8923efef3ac2da34495ab8f36bb8348e43fee",
+395
+],
+"resources/icons/transform.svg": [
+"95afa21025a2c5dbb7efda5ff74250ab1606b0fb11e0a6979d1a2c8a277c22fb",
+544
+],
+"resources/icons/trash.svg": [
+"94176fd47075e845088ac13745104d722daae7fa8be94ae9665c143f8e2705a7",
+523
+],
+"resources/icons/trees.svg": [
+"58c3adc4205d2316dda2fc462f299e7e7c6296af7f1f0f33576a8f0d6363d156",
+653
+],
+"resources/icons/triangle.svg": [
+"b38d19daeb316ec80d3bde55c52e55923d94de25b5bc3e4c632fd36383a9b4f4",
+483
+],
+"resources/icons/txt.svg": [
+"89f8f20d87a6d65a52c5abfa5a7e71548530be395740c3b7e6fc407a1024b4ec",
+468
+],
+"resources/icons/user.svg": [
+"89eb991dd629ba6ad556608bf70528de1e1ca7801a3c9d5566d4f1506e4404c6",
+433
+],
+"resources/icons/users.svg": [
+"d101892f8e25d628d32a9011f75a7582878d917892c0a055ea1c80ffbf4b4340",
+519
+],
+"resources/icons/vault/vault.svg": [
+"a3534dd21aac2678e2210efc20912650e033afe142bbab0593785a4314fe421e",
+589
+],
+"resources/icons/vector-bezier-2.svg": [
+"3540b85edf88cdcafe51a882ffb96fc71c2c62e2fdb2db23d1cd3044c4fd0e5b",
+732
+],
+"resources/icons/vector-spline.svg": [
+"1a81b549b9e9991cefe7b3a48fbcf41cfd554f3047099c4f337f6cdd828f4507",
+569
+],
+"resources/icons/vector-triangle.svg": [
+"41af06132415f638c2dddebcf69823ae4fdcf5b8fb39c73c435bb66dd5afafd4",
+710
+],
+"resources/icons/vector.svg": [
+"524af223b381d52b8eee8345e4d5190ae34601d983e17728707ca9e27469a224",
+803
+],
+"resources/icons/wall.svg": [
+"5a2e9568e0ebcf8919f5b71d5df67c0892427ce3cf0c6bdffe9e367bdce28aee",
+612
+],
+"resources/icons/wand.svg": [
+"7c9150df5f3db346077d51dd0288152ba81c449f2daf4059324615c681e2fbc0",
+559
+],
+"resources/icons/wash-dry.svg": [
+"6d5d28ce01ada593a5f688e515c88533533bab33e4cde1ba5d50877c54504fc6",
+425
+],
+"resources/icons/wave-sine.svg": [
+"3121625e0464fa7d69c290b90e70b279a1b6d4356cc027566aa44fe5050e980e",
+507
+],
+"resources/icons/weight.svg": [
+"1029d260ab2cd3fcd0dd75b423f9009792d799c66f54b217fae6c4bd1f300dfa",
+519
+],
+"resources/icons/window.svg": [
+"d785e3d54042e669d7726924fc31aa25f57ceaf497446b584553989c895c7c00",
+489
+],
+"resources/icons/wood.svg": [
+"846bb418836e1fbb9a038c492b533f474f5a4d479a07b81b1c02fbe216d0779a",
+636
+],
+"resources/icons/world-cog.svg": [
+"b23e37af917d8c345f84471a561177f4cc698373da4380e909ac9694f280f335",
+784
+],
+"resources/icons/world-download.svg": [
+"442cf2039c1f5481db6ad9dc441bd639e0a0b9c3ac81331d1dba2ba3c856e689",
+560
+],
+"resources/icons/world-pin.svg": [
+"58264c8146a9368c5f7cca6ef69d8a1b612fa49ba1d9b5f5e371038c8fd817a3",
+680
+],
+"resources/icons/world-share.svg": [
+"259389888ce455685be2f9c9b12a9655eee407fbdd34d9ff468d8d5a3bd3d2f6",
+597
+],
+"resources/icons/world-upload.svg": [
+"2ed76b5a59c3601120d1abcbead9433fc36d90db76590dba5578fd1a2fe34882",
+559
+],
+"resources/icons/world.svg": [
+"25fd225860a3fefe84a028c0dc88b9335c9fca1d8e4b72f5f441f2e9c81c4a68",
+515
+],
+"resources/icons/writing.svg": [
+"a75f64c67ba19ea1553b5af11cc0b8ddae70a5e834ed2975f07fd1e0d8d10a5f",
+489
+],
+"resources/icons/x.svg": [
+"445e1b53563ad7e089f94dee923c2ef3444c63d45294a733687471a76a3c3b8d",
+378
+],
+"resources/icons/zoom-in-area.svg": [
+"3a606596c2ada6dc714eb9ed1fe47856f78768958e2cc621701e6d9460908e23",
+633
+],
+"resources/icons/zoom-in.svg": [
+"4926dec8d4d4f6b35b38ebcfe862d04fc608d583671050c208deb7a85e330ba9",
+460
+],
+"resources/icons/zoom-out.svg": [
+"a2c4969a99707b42fe81d603930172fe2ab1277c0f4dd06ba750d3b96ae677aa",
+436
+],
+"resources/icons/zoom-question.svg": [
+"6a8557f904c6e6065275fe4f51d5d68d7fec727be8ce02641d2bc87c140c4dc9",
+493
+],
+"resources/icons/zoom-scan.svg": [
+"569b8484c50c16e521e30a9ad17a15f5b83a5a9615db1bdd52a228deef2d461e",
+574
+],
+"resources/icons/zoom.svg": [
+"d838f733feed7f8e723914b78a13c9421ecd8f0deaffe1f0026806b4fba363b7",
+407
+],
+"resources/symbols/poi/airport.svg": [
+"eda7e4374c476e5dd89aa1d1e8398b82163de051da0a5861c901b302718c7db7",
+472
+],
+"resources/symbols/poi/bank.svg": [
+"31f96da825b133fc295c4c0d40d3cc7cd2b44ce1cbccecb371301527b9e21d1a",
+587
+],
+"resources/symbols/poi/bus.svg": [
+"4c8a62c15848028d55d3843460fd0133e7b7291ce15b336b43c1f275fa9d8a3f",
+658
+],
+"resources/symbols/poi/cafe.svg": [
+"1c972d2760a525eac683900e4792b1d5426c9c238fedeb7b50448f8ff000cb88",
+741
+],
+"resources/symbols/poi/church.svg": [
+"1f1f786c4ca0be40cfd0c7536e0b7ed8077eb948ca576c66ebb7fb5039b5c83c",
+539
+],
+"resources/symbols/poi/clinic.svg": [
+"c319c03c435ba1988bb341ae4cf39d9cc07807fb71aabef50117daa7ef09f09f",
+596
+],
+"resources/symbols/poi/fire.svg": [
+"62d1bfd92f676d843e0364b9e9d811eb00268a893b4ea7b013335a7274e7c56b",
+639
+],
+"resources/symbols/poi/fuel.svg": [
+"606ce5a83defff4dffc8f7e8f5f7a581169d0c0a368cf3ec0760fa5373f6d8a1",
+593
+],
+"resources/symbols/poi/government.svg": [
+"722e972c0088b621844f28f8fe26d8a81e423167cf42a1400b63cb43ca09326d",
+613
+],
+"resources/symbols/poi/hospital.svg": [
+"9f7c3351dc9bbcab5fdace0c0ab14f17733e1c6e68dd5a3a7429c08b0ad0dde7",
+569
+],
+"resources/symbols/poi/hotel.svg": [
+"1ecf89fb506ea1633b6453d01da753950f6a02eb1115c3c5012ffc1f001d5d75",
+525
+],
+"resources/symbols/poi/market.svg": [
+"a91f9edae98e6e85f434ee0465039a35fbce8f1c377d8629706bcfd5a22a1158",
+544
+],
+"resources/symbols/poi/mosque.svg": [
+"bf11a3187fb79e21a64cc24681f5c3b62878eb74b0a59ee69cd20459dfb5e1ec",
+897
+],
+"resources/symbols/poi/park.svg": [
+"6902de73756d65b896bd8e53c62a0dd0c34750781e43bb7107f4333bf984b662",
+701
+],
+"resources/symbols/poi/parking.svg": [
+"5f996cab6f92f64ab7b4556116c992e06f11c47bd85cbe458d4a93488d0b9a7f",
+551
+],
+"resources/symbols/poi/pharmacy.svg": [
+"7ab5e7b7994dba46f01a2d588b269d803f6741c88575235be5f510d808d02f1c",
+481
+],
+"resources/symbols/poi/pin.svg": [
+"1f6beaa330b687aaec454d593da49a11876a206bcbbc446e3cac43047f0f7b4f",
+521
+],
+"resources/symbols/poi/police.svg": [
+"16261a6f2a8bd8d6af015ced5c2cbf570f9ff0685c66a81f13df77afa0be7fd4",
+475
+],
+"resources/symbols/poi/port.svg": [
+"b64f7b034808404428a5d5fe93aa1a434b92118369d447b056ff15cff08a8f7d",
+486
+],
+"resources/symbols/poi/post.svg": [
+"32a9f7ff2493087b43dc21802d408302fc23b546f95704611395e6ab5d754ac2",
+516
+],
+"resources/symbols/poi/restaurant.svg": [
+"99c80eeda14cad49e17ade8f5c84072fcd3adc54be8683cbaa917a063f6385c4",
+484
+],
+"resources/symbols/poi/school.svg": [
+"eae18762cbe213e7b57ca173acd437a5ead4ba998298430f082efe104c474659",
+470
+],
+"resources/symbols/poi/shop.svg": [
+"8523244ff077e07459bf7c90dbc88783512c8703b6a0f9160916c3acbb0d3ad1",
+617
+],
+"resources/symbols/poi/stadium.svg": [
+"257a736881c99c3587a6996099a8ad7c0617b95c9a3556910a62754d49b379c6",
+568
+],
+"resources/symbols/poi/train.svg": [
+"1e300c82a039f8f0db847790c9fb1b808bc90c6cdec54c84519d64f12e8b2e91",
+589
+],
+"resources/symbols/poi/university.svg": [
+"f193b79669c170c5af136f7a8a4b3b0356508fa511eaa869568e484895586a06",
+550
+],
+"resources/symbols/poi/water.svg": [
+"c47c044490f5b7cdf29dc8cf82f0bcb7b7b4314fdada297674c74bea61b13be8",
+603
+],
+"resources/symbols/road/arrow_marking.svg": [
+"4344323cde5aae450b23975912bbaa10471c21676194e46d4103be1b5eb4a1ec",
+274
+],
+"resources/symbols/road/crossing.svg": [
+"6e22ac08cb1ff42ad622fcc6e423df70f9e9946c75f060a13a168f63a4aa35ac",
+354
+],
+"resources/symbols/road/give_way.svg": [
+"a0b0509facdb0adeabf800118a37d00624257cdd9149e7afc29c92c3a91f689d",
+262
+],
+"resources/symbols/road/no_entry.svg": [
+"feb6319566b6103aca787db1f1c115efc42e0edca1d370b1d6db5ee4ad9686e7",
+325
+],
+"resources/symbols/road/speed_limit.svg": [
+"dca9e23f82b9cecb19453f9ce2a0075f6a86a575f9930af48d3a148225e233b1",
+244
+],
+"resources/symbols/road/stop.svg": [
+"efc900abf06e0f640b9c6844e54866d2edb5b11cc22adc627afb615909064d47",
+275
+],
+"resources/symbols/survey/benchmark.svg": [
+"af3a381f7423321ef015c5f365e68ad15ed4211b695b69be78e7dfb27185d504",
+339
+],
+"resources/symbols/survey/boundary_marker.svg": [
+"f35ab756939d3affb3d946c3c3a448af3ba04d6887b424e91d378be3e5984a19",
+394
+],
+"resources/symbols/survey/control_point.svg": [
+"c42c2e4e9adb9ff9d936661d536699a0e83e4443ba2a413409b84a238d2fd633",
+456
+],
+"resources/symbols/survey/spot_height.svg": [
+"798db196d137dedf231b1bd4fbaace72265bbb2857007dfb9822124df2b32f3b",
+328
+],
+"resources/symbols/survey/traverse_station.svg": [
+"69eb3314d883f5c616b0227f0ae1a4d2a56dd2c3ba53d221d271b1a332529ce3",
+377
+],
+"resources/symbols/survey/well.svg": [
+"8d1b25662b272fab5666970289627af4009c84a99e8253f700b679cd0af448c2",
+384
+],
+"resources/symbols/utility/electric_pole.svg": [
+"ae7faaa8d23371cefa03e8839ecef4d8d23d7e7b6f01d08371601240fdb0e216",
+378
+],
+"resources/symbols/utility/hydrant.svg": [
+"7002108696b7100969d8e7f5656d1596d21d1db1412947a59538956d91cda1b3",
+395
+],
+"resources/symbols/utility/manhole.svg": [
+"d57b7beece61e60b28c5850520822f2f5faffdc7d31eccf7847bbf858d6faf67",
+386
+],
+"resources/symbols/utility/sewer.svg": [
+"34e9855091ebc05a27c38cb0902e7d8a52f8f21c51129241089c23b007e148fd",
+384
+],
+"resources/symbols/utility/telecom.svg": [
+"687afa805f9ae0b0202dff37af5177f8ed8b6a925921a1933044a976ba363563",
+422
+],
+"resources/symbols/utility/transformer.svg": [
+"3bf7ad669afb659bf2f46892eb6d64683248766a99ddeeaea206e776ffe8688e",
+399
+],
+"resources/symbols/utility/water_valve.svg": [
+"cd688047fb2eecd6db1011eabfc738ae2ddde35791ddb9e7f042731a3fca5f53",
+395
+],
+"resources/web/LEAFLET-LICENSE.txt": [
+"53e8dc25862014e4324741ca18fbe3611e11d42ef69f59f86ea8c5389647d4cb",
+1395
+],
+"resources/web/basemap/LICENSE.txt": [
+"74f975cfedd168098c43b5cfd6e587e40604684c4ffcec3e90d24b3b09c061b0",
+3289
+],
+"resources/web/basemap/protomaps-light-ar.json": [
+"8dbd83c225e3466d839c8b2bf53e116b0f80762de20c6be4c5009646c1bf8f04",
+66875
+],
+"resources/web/fonts/NotoSansArabic-Regular.ttf": [
+"252629ca0e87b6233851249b8cbf7b43445211a8caf199f1b306a19202251508",
+194176
+],
+"resources/web/fonts/OFL.txt": [
+"07fc70bfeb985cc1a87a8587d0a0c80bab11c86c9dc3fd95b6f0cb332f983e96",
+4382
+],
+"resources/web/layers-2x.png": [
+"066daca850d8ffbef007af00b06eac0015728dee279c51f3cb6c716df7c42edf",
+1259
+],
+"resources/web/layers.png": [
+"1dbbe9d028e292f36fcba8f8b3a28d5e8932754fc2215b9ac69e4cdecf5107c6",
+696
+],
+"resources/web/leaflet.css": [
+"b570abbda963c60b4de4b4ff4b26f9326f53fb2ccf1461fdf0955ca094fb2539",
+10879
+],
+"resources/web/leaflet.js": [
+"5c9aecfc30e4564519dbdcddcc53a418227dcc7568e619e9762ddcec7609ed47",
+147171
+],
+"resources/web/maplibre/LICENSE.txt": [
+"ee5fc05a0677eaf69601d2c7db0d9ecd6cc27c3abc1d0733bc9ed34707cf8ef2",
+5984
+],
+"resources/web/maplibre/maplibre-gl-worker.mjs": [
+"0bf06492bdb7ba3d4132b78e435621bfba60d5250967991c02b1a73affea8cd5",
+519372
+],
+"resources/web/maplibre/maplibre-gl.css": [
+"a90798a1953017790e590f7e1bd35ff103a8a4263972cb47290b78adf86f8c20",
+71596
+],
+"resources/web/maplibre/maplibre-gl.mjs": [
+"fbbdf8ddd9a48e49059a4be6795a4f214a711314bb5809f72d3730b48e7897e3",
+1108049
+],
+"resources/web/pmtiles/LICENSE.txt": [
+"0371c38f338835f7fc13ed71176f3d92144e22c8b736a31cced57adbbeb647b3",
+1713
+],
+"resources/web/pmtiles/pmtiles.js": [
+"caf981bc46f6327ee7e65d5dc964d89d38a69f60edca2bd4c5c890c21b554c6c",
+20229
+],
+"ribbon.py": [
+"97e132e0174b89416d6dd639bbd33d8c58cf7ce1f7b5243a425b76b93f5f4937",
+34129
+],
+"rules.py": [
+"899c75d4d8c755db9d26564f17a4e2ce081911f095660015622bca2ab293a9fc",
+14482
+],
+"samples.py": [
+"d2c21c40d353912fba32729f0f9cc166c8db95ec8c132eefde75819f9216053b",
+3568
+],
+"script_labels.py": [
+"f42a783ee842f9b1618db16fcc525a0c16f8fbda53ba9e0a0725aafdb29b1f62",
+39362
+],
+"scrub/SPEC.md": [
+"f959a6b27f89a180ee807c7810a0f994bd65de5e5ea089c3d293231236d364f1",
+3100
+],
+"scrub/__init__.py": [
+"5157a055accd1e49eb343e778507bfd130230cbbbbf409d508ed693a57c0c468",
+4256
+],
+"scrub/core.py": [
+"711f1cbc3a042b4095b0c9645ee546dbea7c59048364217d0b0e1b53fa1ec2ca",
+21733
+],
+"seal/__init__.py": [
+"8225319ed67c1161dbcb23f1ca66ba88058498923c399df401eaedd4546b7d71",
+109
+],
+"seal/core.py": [
+"8fe3f8750c8f2c9a629cdf71f5434ecbb5800cb2f64b25c45704fde50597ebda",
+15081
+],
+"seal/ed25519.py": [
+"1992c500b29c003011d6a68e2edaf48215d14e3d9a0550ef87c190cd28c7acf5",
+2738
+],
+"seal/page.py": [
+"e82e3f6cdf3fde5540a40fae4afd43e5dd709c4af14d1380149191d642b5e1c4",
+36625
+],
+"search_text.py": [
+"70c295217b3db7efef35fdfe7e39b62e83ae5808e7c9e6c75637aa2e4b14e795",
+1826
+],
+"secure/__init__.py": [
+"49b4739aac7a19929a4bcdb7536fdb06061372ebd2d57d5d2ed5b67748810d9b",
+796
+],
+"secure/common_passwords.txt": [
+"cd5b9b31dd8b5d8eeb2e966422e51c3b270e7bd1589e26dca283bdadd182de5f",
+8272
+],
+"secure/container.py": [
+"c7fad8d87e8592a860096c1793a353a708f7bb915431621145e5407696fc3ef4",
+46491
+],
+"secure/crypto.py": [
+"bff7a1bcf8c43f6a0ec28180e0434668972b4c670069b2b60eeff0ccf5239d81",
+8764
+],
+"secure/csp.py": [
+"03f9a274d8bd2b85bd22000a8f1f8a0cb520f5e28f6a900c41318eb7de066939",
+11089
+],
+"secure/dialogs.py": [
+"e210aecd7afc3e39915c4bc6640cdde77aa789d340d2655b8f5e4386fc4ad449",
+59958
+],
+"secure/door.py": [
+"1a5906521c644c6666249b6a315ce440ac8e9c4bd98eb0a4e93dbbfbb66407b3",
+11607
+],
+"secure/gpkg.py": [
+"6a0b1f1af313e7a92b4e453273f4189574ddc9280db690e4258a54a5f144803c",
+13407
+],
+"secure/handlers.py": [
+"8556502009d8f745d06f18f42678c25bdf65c14e4226b438f6b1a1622b6c30ad",
+2108
+],
+"secure/passwords.py": [
+"2e0327a0fc101d5aac9d273b942b8c7beb90e4b00ddc9e0211b5f065c4f2c905",
+2708
+],
+"secure/project_lock.py": [
+"9572435a7e9f1c2ec8e3a580c569e54688774de11f8f3a8978a2ff45ba27949f",
+13776
+],
+"secure/runtime.py": [
+"1c69f287eb36db69942bc8852c2086cd23fb23ea36d06a7a7f20293f26da51b7",
+16945
+],
+"secure/widgets.py": [
+"f200c3f71b19af41e7a99cbf3d36d79d00fe5821d1d0ced370e842e0e7b6f61f",
+7554
+],
+"selection_sets.py": [
+"99a7b315ac5a223ee7d253bb318da1f0caa78339471c3c28a8f09f6bf8dd340e",
+8311
+],
+"session_script.py": [
+"8ff2d8a54c52ea91259e0806cbb677a5b106ac8006793954e10996659b9b9cd0",
+15932
+],
+"share/__init__.py": [
+"684126b09a27033fc29be551b1562edd885b44a1354b9069ec07c73151914777",
+146
+],
+"share/kml_tour.py": [
+"6ad4345043ce443955858314eb0e5040c2a351436fb1c8c0e3c43b0b299b8182",
+14179
+],
+"share/kmz.py": [
+"9a9e972639d15476386fb93e7c932d03c0dc3e930646f470ddea353b42e509b0",
+5097
+],
+"share/offline_maps.py": [
+"26569d878c06c8733b395d8dc378c7391798b0f3c2c6518c00a3b6ecc6164f1c",
+15697
+],
+"share/offline_maps_ui.py": [
+"f1856893457764d7548074496d592c407707bf03643f4d34f940db8b2021832a",
+12995
+],
+"share/pages_publish.py": [
+"6c2cb3513c531c85436186f88e1ab4bf4a8ffe1d0ad74d431c247e5b1af98557",
+17741
+],
+"share/pmtiles.py": [
+"a2d1f193a04f2a73e30c0a7aad229176582f370eacba79b649d6e70c741024e9",
+21772
+],
+"share/qfield.py": [
+"859cb47a5bef780c7fc65a350bf3ee0040caf0a44c918e68ebc0fa68defe89d4",
+27587
+],
+"share/qfield_dialog.py": [
+"c82cc5bfcfbb0aba978f7bddb6f8040e000ea8f2517b326aab1fb00a753b19ed",
+14675
+],
+"share/review.py": [
+"8fae004067484f6121c1f3dc04a2945fd8ac41890728eea2a271a84bb1d16b69",
+56926
+],
+"share/review_dialog.py": [
+"038772f1b4948de515bd626b6f579b4a334db70d60988e15aa2a8025e27f7c42",
+11419
+],
+"share/sales_map.py": [
+"a62b402b0bf10ff23e7d854b40b8793651647d0212e5d40ee6b5e1bd7b0c06fd",
+47010
+],
+"share/sales_map_dialog.py": [
+"83301e28a81a585b7bd05dd1005eb5486ffef8d1f9d9d75fbccc148635b3274b",
+17223
+],
+"share/styles.py": [
+"e5b333656f0c486600d55ca164cb63bff28bed36546c210933eadb52615c2b72",
+7285
+],
+"share/webmap.py": [
+"dfb5a65fe22507fa9341bab20a6434c8a64b283f63aa6c586a0a99349f7db06f",
+13408
+],
+"share/webmap_dialog.py": [
+"f66f4f4e66522ff8eee791931086fba776542eac4df020096c972548a9bf40a2",
+7237
+],
+"share/widgets.py": [
+"81161a5ec81ad8befa56eb6989cf4431571026c97d7419138de71cb3df6f352a",
+3024
+],
+"sheet_presets.py": [
+"9c3ff8d292dc2ff455b1027f6017fbb9fe3ec1b9d5af4a685dead3d062c01610",
+10387
+],
+"shell.py": [
+"50f7b10912a243cac2f51a46229bdfe0f6262ea5dd82fe429ee7572af895aad5",
+10895
+],
+"shparc/SPEC.md": [
+"535574f5f7e18ff337b3d54fd215c57d1a5b04f0dd740353b1aa91cdbc8249ef",
+2614
+],
+"shparc/__init__.py": [
+"011e3ed7997b3049da67ba3746947e02352cfdd6cadd45ca22f6bdfbf70736f2",
+222
+],
+"shparc/arcs.py": [
+"cbc883e92bca87dd9e91d3ca06c4923506c29d193576dfb8dbd1636fd770c086",
+5518
+],
+"shparc/io.py": [
+"8974a8c1529911abb97cc4f228d0c5d7429fe093cfb2dd439fde3a46efbc7297",
+11673
+],
+"shparc/ui.py": [
+"4e9ea3db17ab96b6fa7bb62c99019d1600da2e84a0cc88b00d037bf10531aa63",
+5767
+],
+"smart_table.py": [
+"4906674f480ccf0053bd7343efd85b9239fadff9245844fd550700082e584c65",
+17391
+],
+"smart_table_dialog.py": [
+"3b3cae37763499798105e1fec0da98ecb09943db7d925d552430f133e00b74e0",
+15875
+],
+"spatial_filter.py": [
+"84ab0d31f2d614879581d2d80da3c42902be0f19e7565efe4568331737ee7fbf",
+11303
+],
+"spatial_stats/__init__.py": [
+"e6f152d2f938c4de984e8bc2bb4e7bc2914e65135012d9ef6235ab6dc7816901",
+198
+],
+"spatial_stats/advisor.py": [
+"7f4e1ad5a2c13f94501ba41bd2b3f689265216be57b1bd09a5360fed9e1de9ed",
+30477
+],
+"spatial_stats/advisor_dialog.py": [
+"f95c187325b8b157036f236eb59f1fd4b4f6a65cedf8e9cf45479539bb9ec3be",
+9342
+],
+"spatial_stats/autocorr.py": [
+"bdb5b318f35be16451ad4e511f4a51d8cbd4fdcdc7e5aff9e0a250e5a18362ab",
+18170
+],
+"spatial_stats/common.py": [
+"dadc8258a9f79f51924d8e7c8d46d433d777a37343a60b24db42608861000381",
+3277
+],
+"spatial_stats/distribution.py": [
+"721baa32d5a88bea470f0a82c137364189018acf03b8db400292aee8a4d56ce6",
+9306
+],
+"spatial_stats/gwr.py": [
+"7e36b0cfafa7a10b34bc03d0d875aa6c72b0d105aae79283bc98c473e6ba9824",
+17210
+],
+"spatial_stats/points.py": [
+"9bd561bb606d4eab7dce9d69591fe45fa9967475e2167a6dd018622d377e5a51",
+16932
+],
+"spatial_stats/rates.py": [
+"69b4ba9e906568e218932c4677dfae2e6597066262a5fe23718319d6a3d07f68",
+4905
+],
+"spatial_stats/regression.py": [
+"21538d2889144c95894ea04a464520493fff49673b1782624c6d56c0d745fe65",
+18436
+],
+"spatial_stats/report.py": [
+"3fbd8f01f0f846cabc61c9ff1c4414e15d111c89ee4a809526b06f43c8094a91",
+3271
+],
+"spatial_stats/scale.py": [
+"2a36e6bb801ff35e82cdda5be9f9651fab63cfc6c75ccb42b893726845522ed9",
+2348
+],
+"spatial_stats/spacetime.py": [
+"b0f255335cafe4337255bdc128e6d8febfd1856fa8a3c35b715ad324b28e295c",
+6121
+],
+"spatial_stats/weights.py": [
+"2592284eeb49fa5bab51cc884b2da211e2b15e736e762bc50a164acd5e9892e8",
+10915
+],
+"startpage.py": [
+"343bbd5b8c93bce207e64736bcb703d1720b7df03b5a32e37d9b3812e2ee2eaa",
+15388
+],
+"stops/__init__.py": [
+"7e9213befa18fb53615e2089d693b4f0eae03ac3d7bb9afd4d487573ed85c3c3",
+3054
+],
+"stops/actions.py": [
+"093cec9423ac0bd8fe8533c5d4add08fa7f0b3fb06f8c47e005f52a5a88136f8",
+15790
+],
+"stops/fly.py": [
+"b30d1042d03ea0017e1ed6550cd4e21f392f2429517788a0cb42eed676e5d41f",
+3555
+],
+"stops/formats.py": [
+"8a5be549f3cbf6b947f80be8bcaf43458eb5d2e9dd4c811567c27b448c8ef8d0",
+16671
+],
+"stops/gallery.py": [
+"ff4127a868c0d31202dc3f78a9b799976d35a4dba3dcc85218a01f98b30f9b97",
+9567
+],
+"stops/history.py": [
+"70785b3cdb667f461888357835d341b09e1db5cc669803e8df3a69fec8042c5a",
+3358
+],
+"stops/keys.py": [
+"961a225c52ab345da67350247ad906210364962dd605953ef8e6370e912cebce",
+3061
+],
+"stops/model.py": [
+"f7ad20c2267b26fa2f4d5bbdcd932db5e701887fb5648502b3deedffc9cab425",
+46166
+],
+"stops/pane.py": [
+"d5049aa49cae32623d25e77baa095a67a83e54daf9a47ef8afff7ca1487805a2",
+29353
+],
+"stops/stoplist.py": [
+"6f87633576528acf694bace699a0644d56f28545bdf5f6992bb5499386fe89c6",
+28740
+],
+"stops/tour.py": [
+"b811ae25e47c699f2663f386c322ba6ebfe39191d4802eac865a732287fc9e15",
+7154
+],
+"support.py": [
+"a25b2524f904efbb5f9714e413e437b6e2f420d2a7d5486c5f63a921d48a0bc0",
+20052
+],
+"survey/__init__.py": [
+"81bf26f5fdd602809308339aa39fc0b112b00d17507aea15b4464633432dfe35",
+51
+],
+"survey/cogo.py": [
+"9f69925ee1c1f6586fe1a808f00cbdf07805257648d043bffdaff6e3e80c3d6a",
+10112
+],
+"survey/cogo_dock.py": [
+"63ea768916f7e0a107979d6cdf3e8f951dc90ec450e9dca778a1fcda7d49159c",
+19151
+],
+"survey/cogo_geom.py": [
+"14dfc37ed13131312384b8386bf4de01fcf9e57f690743c82cfbb7670577c374",
+1191
+],
+"survey/dxf.py": [
+"0d0f28e41b128aa268be04420fbb3e0b5584af11b637bbcbd32252c162fbaadd",
+17436
+],
+"survey/report_pdf.py": [
+"6094d9d7a1083fe799186dfdfec747760ff3a6bec1eb0b0db5db37ebde28e15f",
+14835
+],
+"survey/transform.py": [
+"a09ff4cb892fd515dee82928fdc3d538327c26054d6bf79bf845c2feae129d6d",
+4585
+],
+"table_tools.py": [
+"232450d06461e5049fcd5143a335ee64e020137b9a83591e3453ce380cdb628d",
+27959
+],
+"table_tools_dialog.py": [
+"dc1580fa86d0845fea15202740e9042b02da340528415f9476a0ac7eacba8ae5",
+15036
+],
+"team/SPEC.md": [
+"8d3e9ed4bb2160662be52c6424713496ccdf664c0c0c32b3bd7c722d0454a14a",
+5448
+],
+"team/__init__.py": [
+"6d299cd0a15233cd82e58032b0f41eb1eaf958685db49692c3a41c0b708c6f85",
+2797
+],
+"team/area.py": [
+"5b45fa7de6a4e27f37d7c550df4ca3e3e91e38197147c69271c92ecd4ed6547a",
+3136
+],
+"team/cloudfs.py": [
+"431f4663eec8366f4001dbcb0c6376506046bfc144c17f8c751347c1ac00d00a",
+3248
+],
+"team/code.py": [
+"106f71bed36a632e7971a6af77eefa1cea700f89d2c4c9eb8071ccaada36eccb",
+2000
+],
+"team/dock.py": [
+"1149f5dc922f2f17d5cdfb8a64b3d8e0ddf3a6b4f5fe4ff09a540774a8001261",
+83911
+],
+"team/drive_ui.py": [
+"0dcc3b64ee57cb6abac91d5841109015e5b788ad5f9ba135baa9ee14b70f3c56",
+9961
+],
+"team/features.py": [
+"24ba395a30b6c93776c6ad2ee7508900f68e6f82d1131facc5e765a7e8290d88",
+6052
+],
+"team/folder.py": [
+"f0f1a01df4957d48fd8b6e85447a1a7c8c2a7360803ff99fd2cf8db7d1a801a0",
+80601
+],
+"team/hub.py": [
+"9d028a6a6be9a9cd2d3ada083a1b9d4aec9f73a8e31ad9c417ced098d0fed81f",
+76530
+],
+"team/link.py": [
+"4186ea0d991ea833370f3a079fbf68edf529812e0fa9a060c49de25bf1ffe1da",
+19370
+],
+"team/lww.py": [
+"00e98ee84eefc24d5f02523b669b915d6b3cf52cfb892c565f91eea7fcb966cd",
+5817
+],
+"team/merge.py": [
+"ebd4910ffb5638f99930865338a03f9f5902ae0cfa31b417b0418e5b331a7388",
+15438
+],
+"team/node.py": [
+"7240fa908ef17147571edbbe5bf0ae08101a16892758c1dc4eec06bad9e98d77",
+78176
+],
+"team/overlay.py": [
+"c07a90bafe36d0ae6bd9de14334dca7da738b22e351fb79cb2741a4c8503fa37",
+3501
+],
+"team/peer.py": [
+"e370aca8ab68838dc23b32c2ae93df46b1903f7c25eb3cf30c1d2b976492b4af",
+14325
+],
+"team/provenance.py": [
+"576dd33f012ab8f41420b3bd931db430a3a6193101aead3807ea9cc84455794c",
+6545
+],
+"team/rules.py": [
+"9e8850aeec9650eea4381dc1054f52b1353b31ccf4149302e2313800e3c4ffe8",
+14489
+],
+"team/rules_ui.py": [
+"facc36a66ccf8f426d637cf13541955ed1bb5a7cc342394b6f73cbfb45964257",
+12773
+],
+"team/session.py": [
+"ee619cf79f8573086f925646e4616df33cbac884225e5a8538c56526a13db397",
+21600
+],
+"team/snapshot.py": [
+"3cf097275af83a3abad0b8796a0f7e9fc4baa4e8afd1f1ce327713a4e6390572",
+6592
+],
+"team/store.py": [
+"509a3b7fa12f81effe373dd03fc702de753003c0ea14fb2ae080d41c79bc5e5c",
+17099
+],
+"team/timemachine.py": [
+"9e735117ecc3e5f9f9e325fc992daa47ce5ad69f8fa0701acd0fae1c2f9e36a3",
+11546
+],
+"team/wire.py": [
+"0da445eff5f73b447e5f0d8f1f0e064cf80944e0dbe7dec24c3789bdd01061c9",
+14379
+],
+"team_compute/__init__.py": [
+"44bdc5f807005ddf1217f1b0a7030951d2e4390ed100ae12491a244e74ef66ca",
+1113
+],
+"team_compute/compute.py": [
+"a26bdac369598674440681567dd2cfe1f7b1dee5c5eb92b6bd79ae8eea7b0b4b",
+6993
+],
+"team_compute/jobs.py": [
+"42675df314738173f682712c4d13a727383768f2511292bdb01aeac32a21a097",
+15840
+],
+"team_compute/owner.py": [
+"821bd59caa4082a18480f2ff1636c2090c442a047bc083b78dc823b6328285ae",
+12612
+],
+"team_compute/runner.py": [
+"c8a1deca919faa9d044c519adcb156e242fcb2cf7f956d629214de91d8ae26c2",
+2323
+],
+"team_compute/split.py": [
+"32b321e492def5c8dd8f8e90432ed08752a3ea752285adc4f46a575a35ecb9fc",
+9059
+],
+"team_compute/ui.py": [
+"dfc803307ee3da7989387b744bd12778d52e60e4a15bd9ba924beb6da3fc0fa2",
+17999
+],
+"team_compute/worker.py": [
+"ed17ba052310016c778e93df33091aca340888c4b721327081ffaadf007c14b5",
+9765
+],
+"team_vault/SPEC.md": [
+"73738b398bf42bd2b01cfe7d6b8542957e12b67615062082f8e0b97d9c505cd7",
+6330
+],
+"team_vault/__init__.py": [
+"4bf600bd424da1fb550ca3711bb7f28f6994dc337d1e6796acca67a66f302eea",
+4151
+],
+"team_vault/core.py": [
+"d641bcb6d65e6bd6a543885574e20961531eb6bf60593b198c16660b1605011f",
+31175
+],
+"team_vault/net.py": [
+"892d4b6992774baf873a48ec9a12f2c2cc89678cc50cd725a5c5b67325bbe65b",
+30616
+],
+"team_vault/rs.py": [
+"90fc90eb98a714e0b35ab24b4f60622181d4913a5e858614ee6de3883b59fc7d",
+4264
+],
+"team_vault/shamir.py": [
+"053771b94f6a1b502a6c5bae3a7bc47bc12ebc558fffc8abe94d76ba64b613c6",
+2292
+],
+"team_vault/store.py": [
+"f24008c316e288fe28e592b9fdbc11986c76215cf966236e0fb3ac5e1b1e40e2",
+5791
+],
+"team_vault/ui.py": [
+"e511f3cf23301a1f0a68fbb8192f06c89aeaaba79637e6d01259cb0513db8830",
+22946
+],
+"text_encoding.py": [
+"66ae28b7e2027f70bed4414712c2560413bf4b2ebbf2365f1fc849fb3c5ee9f5",
+30505
+],
+"theme.py": [
+"4e22196d3b9fbcb0ead3489015bbed85593cb06b3d84049c5049c5a71ad40765",
+8608
+],
+"thesis/__init__.py": [
+"4abdfd2e079381f136818aba74818c7db27f98a063947317bef78ff9130849e9",
+102
+],
+"thesis/defense.py": [
+"89fde3dc49abfb5180817d7bf6c24014887c2d8188435a8fe4ca3992009078b8",
+84581
+],
+"thesis/defense_dialog.py": [
+"88b600bc2a442afb3d1e7e8357eedfd887bba003113dce611e2ce877382b3489",
+14623
+],
+"thesis/figures.py": [
+"4157ff1750a333cf2a41e69fd62c41def6f30a16bcf91e90af627da223fbd89a",
+45024
+],
+"thesis/figures_dialog.py": [
+"f735bbb7827c16e370c7ac4d207b8944477cdecb8afc4a94df8475dac07ae21e",
+15250
+],
+"thesis/methodology.py": [
+"dc640383386f0ac42cfc46470893ed2fedb9cc9196fa00a85654781ccc459d67",
+93312
+],
+"thesis/methodology_dialog.py": [
+"b2d852dd3d0e14058e1b44a2de579a837df4ef13b1b6f6143d8e0d349f08c83a",
+11943
+],
+"thesis/starter.py": [
+"13240c32e30fdd3f602d0667fc9ae6b49c6a27648814ae9f59032d2536943f50",
+66026
+],
+"thesis/starter_dialog.py": [
+"3c4260e3287828eeb3a714f891a97a9ac68ae6c6960f3302cef7caa43260382d",
+15048
+],
+"thesis/starter_style.py": [
+"7be07b45e033a655298e10f38cf12b46422be89e0ec1f54c9cfa47cf1ca6971e",
+9530
+],
+"timesheet.py": [
+"24813e05e8bd94f4543b444ef7ae0abead2bc50ca050f36d361e31c2a0aa5106",
+12133
+],
+"toolbox.py": [
+"2473205568e614fd6372541eab0ea84d6bbd24d6ae0d9738b9439526f58b0db0",
+11842
+],
+"toolbox_catalog.py": [
+"cbe96703f28ec9d876b29421ce7d842507150198eed9e044ce4498d4048db226",
+29533
+],
+"tracking.py": [
+"038152fcdb354402860d5973986c415fcdbe9cba4fd62d6ba897c7c1fc18a661",
+30748
+],
+"trends_ui.py": [
+"9631b4b148fca9c68352ed06819c6164322f719f2b61b7eca8a52a71b805a7fd",
+7124
+],
+"units.py": [
+"07e511344a23f7ca2e863fa37278f6d3d4bf0d6bafb56bfe2397ee07bce0ed3a",
+9126
+],
+"update/__init__.py": [
+"c55b6b067f8c30a0013de74cc815cfa79136bf425a92b89b03f4254fb9709092",
+172
+],
+"update/boot.py": [
+"86306c02895e8be92e9884c8fedd2a99afc5af16bbe6ea8f962e960f8a4f82c5",
+5101
+],
+"update/client.py": [
+"ee1881181408bd232a8b5f6399f4157edb79e91a5ad62e7b256e1eef168f14fd",
+7304
+],
+"vault/__init__.py": [
+"f30e96c4436637f37c9dd1f2016b7842a09bd752a8ba4131b2078fa5d8016141",
+3033
+],
+"vault/catalog.py": [
+"64b64f0519da04502c7ef52b6cd941bb2e23872b0a3a92f1c7a931592e4038ca",
+18155
+],
+"vault/dock.py": [
+"86fb267b2ca41b4e0a1412c76c33da395d241a876996b157c24b1cd766f324bb",
+96904
+],
+"vault/kinds.py": [
+"186f98139e9cd0e0a222b7f68e5facc54db9d3d7b041439b3ccb2b6500882506",
+7257
+],
+"vault/preview.py": [
+"5d5fac9c5d615875169fd47e7e6f786464f74cbc2b0cfb25e140e17b8815a54d",
+12735
+],
+"vault/scan.py": [
+"43c02833bfcebb5b366b4200fb06fbb64159a19356f42915e261288f6f1a7ab0",
+12442
+],
+"vault/thumbs.py": [
+"7e1d4de67538efe491325174f5c9cad72c5f0dfe8064ef47a8d36927a9f0f737",
+10590
+],
+"vault/usage.py": [
+"9864c0bd02994d2cf2916a796070e49dffad409fe0ce1b8683e23283a7198ce1",
+5017
+],
+"vault/worker.py": [
+"9b231d7334f99eb03c3999524b844ddf9b59f6ff5b2547cdca7e6a8bc013dfed",
+2618
+],
+"vendor.py": [
+"41800a4d90c704d6213e101fe90af932f72682c98d1421d88454c005b0ab6f9b",
+724
+],
+"version.py": [
+"872a80db4d63c031f1d2019544deb9f451507305acc554633eb5f44430ba0a81",
+799
+],
+"watermark/__init__.py": [
+"236f9fdf8149de48eabf0bef3aa9f16efebd3f437c3d756d4ae2277fa8458248",
+103
+],
+"watermark/core.py": [
+"1386cc8b21440f435e91a05907c67c15d63f9fcd676288bd9ed84731a72dbede",
+7217
+],
+"watermark/ui.py": [
+"0d300db769e49e2a310ebade0a12bbc3f711d949f45ba4eb0253a39975285345",
+7934
+],
+"whitebox.py": [
+"c7a7d59a77c8c7979690836a58d13b75c5160da3876629a790b512f667c0ee15",
+1708
+],
+"widgets.py": [
+"c43bf9ddd0b795d383e25bda14790b2834608defa63fd80de323cc6bee46be2b",
+1715
+],
+"workbench.py": [
+"bf5d3a5d73fae18abdfdf3d4cf84d0b35354c94e313cb3d1ba52ae845e10fdd5",
+13120
+]
+},
+"format": "biruni-update",
+"notes": {
+"ar": "لوحة صور الميدان أوضح: «اتصال الهاتف» بعنوان، وGoogle Drive في رأس اللوحة، وأدوات الغرف في الشريط. أعمدة جديدة لجودة الموقع في كل صورة (فئة الهاتف، والأقمار، والخطأ المقدَّر). فحص استقبال الهاتف في صفحة الصور. أدوات المكتب لمعالجة قياسات GNSS.",
+"en": "Clearer Field Photos dock: labelled phone connection, Google Drive in the header, room tools on the ribbon. New location-quality columns on every photo (phone class, satellites, estimated error). Phone receiver check on the photos page. Office GNSS processing tools."
+},
+"published": "2026-12-14T00:45:36+00:00",
+"version": "0.3.5"
+}
