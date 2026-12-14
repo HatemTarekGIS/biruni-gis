@@ -1891,6 +1891,7 @@ def phone_texts(tr):
             "kind": tr("Kind (optional)"), "recent": tr("Recent photos"), "language": tr("Language"),
             "online": tr("Connected"), "offline": tr("Not connected"), "linking": tr("Connecting…"),
             "viaDrive": tr("Through Google Drive"),
+            "viaRelay": tr("Connected via relays"),
             "offDrive": tr("No direct line to the office computer right now, but Google Drive is linked: keep "
                            "working as usual. Your work reaches the office through it."),
             "kept": tr("Saved on the phone - sending…"), "none": tr("Your photos will appear here."),
@@ -2188,7 +2189,7 @@ button{font:inherit;cursor:pointer}
 .pill.warn{border-color:var(--fair);color:var(--fair);font-weight:700}
 .pill svg{font-size:15px}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--dim)}
-.dot.on{background:var(--good)}.dot.off{background:var(--poor)}.dot.drv{background:var(--fair)}.dot.wait{background:var(--fair);animation:pulse 1.2s infinite}
+.dot.on{background:var(--good)}.dot.off{background:var(--poor)}.dot.drv,.dot.relay{background:var(--fair)}.dot.wait{background:var(--fair);animation:pulse 1.2s infinite}
 @keyframes pulse{50%{opacity:.3}}
 .banner{margin:2px 16px 4px;padding:10px 13px;border-radius:14px;font-size:14px;line-height:1.45;
  background:var(--card);border:1px solid var(--line);border-inline-start:4px solid var(--fair)}
@@ -2826,15 +2827,17 @@ async function checkPrivate(){if(window.BIRUNI_INCOGNITO!=null){setPrivate(!!win
  setPrivate(false);return false}
 function drvLinked(){try{return typeof DRV==='object'&&DRV.go()}catch(e){return false}}
 function chip(state){if(state==='off'&&drvLinked())state='drv';$('dot').className='dot '+state;
- $('chipText').textContent=state==='on'?T.online:state==='wait'?T.linking:state==='drv'?(T.viaDrive||'Through Google Drive'):T.offline}
+ $('chipText').textContent=state==='on'?T.online:state==='wait'?T.linking:state==='drv'?(T.viaDrive||'Through Google Drive')
+  :state==='relay'?(T.viaRelay||'Connected via relays'):T.offline}
 /* Hatem 12-14: in the street the line often cannot open, but with Google Drive linked the work still reaches
    the office - say so, and keep the chip in step when Drive is linked or ends */
 setInterval(()=>{try{if(lastSt&&!lastSt[0])status(lastSt[0],lastSt[1])}catch(e){}},5000);
-function status(on,key){lastSt=[on,key];const b=$('st');chip(on?'on':key==='connecting'?'wait':'off');
+function status(on,key){lastSt=[on,key];const b=$('st');
+ chip(on?'on':key==='connecting'?'wait':(key==='relayMode'||key==='ladVia')?'relay':'off');
  if(on){b.classList.add('hide')}else{
   b.textContent=key==='ladVia'&&typeof LAD==='object'
    ?(T.ladVia||'Sending through: {name}').replace('{name}',LAD.viaName()):(T[key]||key);
-  if(key!=='connecting'&&key!=='ladVia'&&drvLinked())b.textContent=T.offDrive||b.textContent;
+  if(key!=='connecting'&&key!=='ladVia'&&key!=='relayMode'&&drvLinked())b.textContent=T.offDrive||b.textContent;
   b.classList.remove('hide')}}
 let tt=null;function toast(s){const t=$('toast');t.textContent=s;t.classList.add('show');clearTimeout(tt);
  tt=setTimeout(()=>t.classList.remove('show'),2200)}
