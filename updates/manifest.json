@@ -1349,8 +1349,8 @@
 7710
 ],
 "i18n/ar.json": [
-"570b0f55212699e7037cbb80f93990648811d836085ff465c3416d76a7d902b1",
-1035672
+"524b6b67b919960a12e804195ea04014b6096c42dc7476d7512dccfc34c231c6",
+1037015
 ],
 "i18n/es.json": [
 "c6675e30ab8e81dd772c84e13fa0743224f681c857d60f170136667671ac270d",
@@ -4325,8 +4325,8 @@
 7154
 ],
 "support.py": [
-"a25b2524f904efbb5f9714e413e437b6e2f420d2a7d5486c5f63a921d48a0bc0",
-20052
+"b610a24f40744a84b62f54fdc42601c7626d5498c0e1d984427fafe2ee0e50d0",
+20612
 ],
 "survey/__init__.py": [
 "81bf26f5fdd602809308339aa39fc0b112b00d17507aea15b4464633432dfe35",
@@ -4585,8 +4585,8 @@
 29533
 ],
 "tracking.py": [
-"038152fcdb354402860d5973986c415fcdbe9cba4fd62d6ba897c7c1fc18a661",
-30748
+"22d1a8ec6bc517b845f58f9de477cfea700ef70e8b56c042f1d5aded4f9de68f",
+32519
 ],
 "trends_ui.py": [
 "9631b4b148fca9c68352ed06819c6164322f719f2b61b7eca8a52a71b805a7fd",
@@ -4649,7 +4649,7 @@
 724
 ],
 "version.py": [
-"c115a91b9d5dae9a6c59b1e2e329df3824306e92ea9c42839f165217e769a553",
+"ada3cb29a9866505c40225c5ba8b575b35956123e387da06a287a4937abf98ee",
 799
 ],
 "watermark/__init__.py": [
@@ -4679,9 +4679,9 @@
 },
 "format": "biruni-update",
 "notes": {
-"ar": "إصلاح الإغلاق المفاجئ عند الضغط على «استرجاع» بعد انقطاع الكهرباء أو الإغلاق المفاجئ، وإصلاح عطل في علامات لوحة الطبقات عند إعادة فتح المشروع.",
-"en": "Fix: crash when pressing Restore after a power cut or sudden close; fix a crash in Layers panel badges when a project is read again."
+"ar": "لوحة «GPS الهاتف» بكلمات أوضح، وتفعيل الإرسال عبر Google Drive افتراضيًا احتياطًا إذا توقفت طرق الاتصال الأخرى.",
+"en": "Phone GPS panel in plainer words; Google Drive sending on by default as a backup when the other ways stop."
 },
-"published": "2026-12-14T16:46:59+00:00",
-"version": "0.3.7"
+"published": "2026-12-14T17:25:47+00:00",
+"version": "0.3.8"
 }
