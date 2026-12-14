@@ -457,8 +457,8 @@
 12645
 ],
 "autosave.py": [
-"3faa33dc774950fcf083c8f20f91fb562ef2da444fe180ed1f29a6066e2fed6e",
-22162
+"e4138a88c14a636227b68caa9fb0bd9c78858d0efd6f3f87453e7394ff352398",
+22463
 ],
 "background.py": [
 "8a259fef6473ad77c3e01514025b3157591e1577bde63c4749ea00d2f3f23f18",
@@ -4277,8 +4277,8 @@
 10915
 ],
 "startpage.py": [
-"343bbd5b8c93bce207e64736bcb703d1720b7df03b5a32e37d9b3812e2ee2eaa",
-15388
+"7be1316a1d80db0357089d568b384d3919c63182e632c8470a1615024dfd8a7a",
+16415
 ],
 "stops/__init__.py": [
 "7e9213befa18fb53615e2089d693b4f0eae03ac3d7bb9afd4d487573ed85c3c3",
@@ -4649,7 +4649,7 @@
 724
 ],
 "version.py": [
-"872a80db4d63c031f1d2019544deb9f451507305acc554633eb5f44430ba0a81",
+"5bdfaeaae261aabba2eac9d6357230bc40997c5199522dfb14b9cb485ce56d15",
 799
 ],
 "watermark/__init__.py": [
@@ -4679,9 +4679,9 @@
 },
 "format": "biruni-update",
 "notes": {
-"ar": "لوحة صور الميدان أوضح: «اتصال الهاتف» بعنوان، وGoogle Drive في رأس اللوحة، وأدوات الغرف في الشريط. أعمدة جديدة لجودة الموقع في كل صورة (فئة الهاتف، والأقمار، والخطأ المقدَّر). فحص استقبال الهاتف في صفحة الصور. أدوات المكتب لمعالجة قياسات GNSS.",
-"en": "Clearer Field Photos dock: labelled phone connection, Google Drive in the header, room tools on the ribbon. New location-quality columns on every photo (phone class, satellites, estimated error). Phone receiver check on the photos page. Office GNSS processing tools."
+"ar": "إصلاح: أزرار رسالة الاسترجاع بعد انقطاع الكهرباء أو الإغلاق المفاجئ (استرجاع، عرض التفاصيل، تجاهل) تعمل الآن.",
+"en": "Fix: the buttons of the recovery message after a power cut or a sudden close (Restore, Show details, Discard) work again."
 },
-"published": "2026-12-14T00:45:36+00:00",
-"version": "0.3.5"
+"published": "2026-12-14T16:13:36+00:00",
+"version": "0.3.6"
 }
