@@ -2,6 +2,14 @@
   Content-Security-Policy: frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
+  Strict-Transport-Security: max-age=15552000
+  Permissions-Policy: camera=(self), geolocation=(self), microphone=()
+
+/p/
+  Content-Security-Policy: default-src 'none'; script-src 'sha256-z/s8ANpXWfyNO8eUO/fwRtde8lGpfXxXJ66p83gH5RA='; style-src 'sha256-NfF3Eb7sQAq9ErN+eKuyl14gWSl/XyZ+R0MDSfsXgLo='; img-src 'self' blob:; media-src blob:; connect-src 'self' wss://nos.lol wss://relay.primal.net wss://nostr.mom wss://relay.snort.social wss://relay.nostr.net wss://offchain.pub wss://nostr.bitcoiner.social wss://yabu.me wss://nostr.red5d.dev wss://nostr.rblb.it https://ntfy.sh wss://ntfy.sh wss://broker.hivemq.com:8884 wss://broker.emqx.io:8084 wss://test.mosquitto.org:8081 wss://broker-cn.emqx.io:8084 wss://relay.biruni-gis.com https://*.trycloudflare.com wss://*.workers.dev https://*.workers.dev https://www.googleapis.com; worker-src 'self'; manifest-src 'self'; frame-src https://drive.biruni-gis.com; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types biruni
+
+/p/sw.js
+  Cache-Control: no-cache
 
 /p/scan.js
   Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'none'
