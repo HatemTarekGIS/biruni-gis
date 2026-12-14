@@ -869,8 +869,8 @@
 2914
 ],
 "field_photos/SPEC.md": [
-"6044d7ee28f4151b28a7fb477409844ebbe0649ae1795ad72d5972a2571f51d3",
-48097
+"582f4a6e028fe2739734d866101f1348fcd42920a4feaba673cfb810c69b0856",
+50030
 ],
 "field_photos/__init__.py": [
 "95bea81249c6e1b279b02f8feca4558c4e5c3da018e597bdd0c282d5a0061660",
@@ -1033,8 +1033,8 @@
 19804
 ],
 "field_photos/page_shift.py": [
-"269f99bfc5503856bb88c77d7c9cedd16b60590329e92ab550fc6d6ae8ccc24d",
-19667
+"0c2168329c594af6aa1ef8c535a7302d86119d43d766548f763b79a9d4e7110c",
+21388
 ],
 "field_photos/phone_preview.py": [
 "1c39c1bfd1a77d4bd59c7c9ebaea5e18350130ca514bea7011fc09fcecb091c6",
@@ -1065,8 +1065,8 @@
 4203
 ],
 "field_photos/server.py": [
-"96d357e26bacd1076433556de1ac9b374ac1aa27126ab05e4a6a8defd047db8c",
-236413
+"410a6b213e2e4bc3057e204025eef0d5761ba454a42c43595ce4f56e68004e34",
+236853
 ],
 "field_photos/shift_layer.py": [
 "0fa76fd37c39e0c10ae22144f35beeaee41801c2f724c6eddb2e0c5dd27f06dc",
@@ -1349,8 +1349,8 @@
 7710
 ],
 "i18n/ar.json": [
-"da7361a8b58871e013a58bc52431883b2d15225678090a772feafecc3b3e24a1",
-1038691
+"586e7d76422090e75fcf714e692f800f0117691e6e2cfe3df0bcdb03b96dd8bf",
+1038864
 ],
 "i18n/es.json": [
 "c6675e30ab8e81dd772c84e13fa0743224f681c857d60f170136667671ac270d",
@@ -4653,7 +4653,7 @@
 724
 ],
 "version.py": [
-"6be976f2c1e522c39f1740231cb9aad9c8bad5677d355e9d41a89f3faa5f3e21",
+"633d5c59df73244793c2465db55c6a016651be251980813a52c7773be14f56d1",
 800
 ],
 "watermark/__init__.py": [
@@ -4683,9 +4683,9 @@
 },
 "format": "biruni-update",
 "notes": {
-"ar": "صفحة الهاتف: تتابع العمل تلقائيًا إذا أغلق النظام التطبيق في الخلفية.",
-"en": "Phone page: resumes work by itself if the system closed the app in the background."
+"ar": "صفحة الهاتف: شريط علوي أوضح، ومتابعة الإرسال في الخلفية مع تطبيق أندرويد 0.4.0.",
+"en": "Phone page: clearer header; keeps sending in the background with Android app 0.4.0."
 },
-"published": "2026-12-14T19:29:00+00:00",
-"version": "0.3.12"
+"published": "2026-12-14T20:05:15+00:00",
+"version": "0.3.13"
 }
