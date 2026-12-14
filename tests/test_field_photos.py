@@ -306,6 +306,18 @@ check(ff["pole_number"] == "P-17" and ff["lamps"] == 3 and ff["safe"] is True, "
 again = fd.form_columns(flyr, fsrv.store.form)
 check(flyr.fields().count() == fl.count(), "opening again adds no column twice")
 check(flyr.fields().indexOf("avg_n") >= 0 and flyr.fields().indexOf("avg_sd_m") >= 0, "the averaged-position columns")
+gqrec = dict(frec, id="formphoto-gq01", photo="gq01.jpg",
+             gq={"v": 1, "src": "app", "cls": "A", "su": 14, "l5": 6, "cn": 33.5, "hd": 0.9, "r68": 2.4, "r95": 4.8,
+                 "fl": ["moved", "flat"]})
+fd.add_records(flyr, [gqrec, dict(frec, id="formphoto-gq02", photo="gq02.jpg")])
+gf = {f["photo_id"]: f for f in flyr.getFeatures()}
+g1, g2 = gf.get("formphoto-gq01"), gf.get("formphoto-gq02")
+check(g1 is not None and g1["gnss_class"] == "A" and g1["gnss_sats"] == 14 and g1["gnss_l5"] == 6
+      and g1["acc68_m"] == 2.4 and g1["acc95_m"] == 4.8 and g1["gnss_flags"] == "moved,flat",
+      "the location-quality columns are filled from the phone's record")
+check(g2 is not None and all(g2[n] in (None,) or str(g2[n]) == "NULL" for n in
+                             ("gnss_class", "gnss_sats", "acc68_m", "acc95_m", "gnss_flags")),
+      "a photo without a quality record leaves them empty")
 
 # ---- the team: positions from the phones -------------------------------------------------------------------
 check(fs.clean_pos({"id": "dev1234567", "lat": 24.7, "lon": 46.6, "name": "حاتم", "acc": 5})["name"] == "حاتم",

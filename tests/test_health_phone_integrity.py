@@ -266,7 +266,8 @@ try:
     field_names = [n for n, _t in fd.FIELDS]
     check(
         "avg_best_m" in field_names and "avg_dur_s" in field_names
-        and field_names[-2:] == ["avg_best_m", "avg_dur_s"],
+        and field_names.index("avg_dur_s") == field_names.index("avg_best_m") + 1
+        and field_names.index("avg_best_m") > field_names.index("job_item"),   # appended (location quality follows)
         f"dock.FIELDS appends avg_best_m and avg_dur_s ({field_names[-4:]})",
     )
 

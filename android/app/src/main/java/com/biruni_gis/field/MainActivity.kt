@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.FrameLayout
 import android.window.OnBackInvokedDispatcher
 import android.webkit.GeolocationPermissions
@@ -181,12 +182,15 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        // the satellite monitor never runs behind another app (full tracking is device-wide and costs battery)
+        bridge?.stopGnss("pause")
         // the WebView is paused only when no shift runs: during a shift the page drains the queue in the background
         if (!ShiftState.load(this).on) web.onPause()
         super.onPause()
     }
 
     override fun onDestroy() {
+        bridge?.stopGnss("destroy")
         bridge?.close()
         web.destroy()
         super.onDestroy()
@@ -200,6 +204,26 @@ class MainActivity : Activity() {
     }
 
     fun webView(): WebView = web
+
+    /** The screen stays on while the satellite monitor runs (a probe needs the phone still, upright and awake). */
+    fun keepScreen(on: Boolean) {
+        runOnUiThread {
+            if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    /** Hands a text (the GNSS report) to the phone's share sheet: text only, nothing else leaves the app. */
+    fun shareText(title: String, text: String): Boolean {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, title).putExtra(Intent.EXTRA_TEXT, text)
+        return try {
+            startActivity(Intent.createChooser(send, title.ifBlank { null }))
+            true
+        } catch (e: ActivityNotFoundException) {
+            false
+        }
+    }
 
     private inner class Client : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {

@@ -200,6 +200,14 @@ try:
         f"average() matches independent Python weighted mean within 1e-6 deg and is pure (js={r1}, py={py_exp})",
     )
 
+    # the location-quality keys ride along; the numbers above are exactly what they were
+    check(
+        all(k in r1 for k in ("r68", "r95", "ne", "rej", "drift"))
+        and r1["rej"] == 0 and r1["drift"] is False and 0 < r1["r68"] <= r1["r95"] and abs(r1["r95"] - 2 * r1["r68"]) < 0.02
+        and 1.0 <= r1["ne"] <= 8.0,
+        f"average() also returns the honest estimate (r68, r95, ne, rej, drift) ({ {k: r1.get(k) for k in ('r68', 'r95', 'ne', 'rej', 'drift')} })",
+    )
+
     # Point set without altitude returns alt: null
     no_alt_pts = [{k: v for k, v in p.items() if k != "alt"} for p in clean_pts[:5]]
     py_no_alt = py_weighted_average(no_alt_pts)

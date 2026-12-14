@@ -23,19 +23,20 @@ from .base import BiruniAlgorithm
 
 # role -> names (normalised: lower case, no spaces/underscores/dots), checked in order; Arabic too.
 # Vertical and per-axis roles come first so the generic "accuracy" cannot take them.
+# The photos layer's own columns (field_photos: acc95_m, gnss_sats) are tried first.
 ROLE_NAMES = {
     "v_acc": ["vrms", "verticalaccuracy", "vacc", "vaccuracy", "vertacc", "vprec", "verticalprecision",
               "vertprecision", "elevationrms", "heightrms", "sdu", "sigmau", "verticalerror",
               "الدقهالراسيه", "دقهراسيه"],
     "e_acc": ["eastingrms", "erms", "sde", "sigmae", "eastrms", "stdeast"],
     "n_acc": ["northingrms", "nrms", "sdn", "sigman", "northrms", "stdnorth"],
-    "h_acc": ["hrms", "horizontalaccuracy", "hacc", "haccuracy", "horizacc", "hprec", "horizontalprecision",
+    "h_acc": ["acc95m", "hrms", "horizontalaccuracy", "hacc", "haccuracy", "horizacc", "hprec", "horizontalprecision",
               "horizprecision", "hprecision", "posaccuracy", "accuracy", "horizontalerror", "herror", "sigmah",
               "الدقهالافقيه", "دقهافقيه", "الدقه"],
     "fix": ["solutionstatus", "solution", "fixtype", "fixquality", "fix", "gpsquality", "quality", "rtkstatus",
             "status", "solutiontype", "نوعالحل", "الحل"],
     "pdop": ["pdop", "dop", "gdop"],
-    "sats": ["satellites", "sats", "numsats", "numsat", "satellitesused", "nsat", "svs", "satellitecount",
+    "sats": ["gnsssats", "satellites", "sats", "numsats", "numsat", "satellitesused", "nsat", "svs", "satellitecount",
              "عددالاقمار", "الاقمار"],
     "antenna": ["antennaheight", "antheight", "antenna", "anth", "ارتفاعالهوائي"],
     "height": ["ellipsoidalheight", "ellipsoidheight", "ellheight", "hae", "heightellipsoid", "elevation", "height",

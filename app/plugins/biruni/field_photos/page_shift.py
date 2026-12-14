@@ -50,11 +50,11 @@ JS = r"""/* ---- shift mode (see page_shift.py) ---- */
 const SHIFT_GAP_NOFIX=60000,SHIFT_GAP_HIDDEN=15000,SHIFT_CAM_GRACE=120000,SHIFT_MAX=12*3600000,SHIFT_IDLE=30000;
 const SHIFT={on:false,sh:'',since:0,lastFix:0,hidAt:0,cam:false,n:0,g:0,paused:false,lock:null,idleT:0,room:null,app:false};
 /* ---- Biruni's Android app (B3): it records with the screen locked; the page only starts it and relays ---- */
-const APP={ok:false,api:0,n:0,cb:new Map(),busy:false,rt:'',rtRoom:null,mode:''};
+const APP={ok:false,api:0,caps:[],n:0,cb:new Map(),busy:false,rt:'',rtRoom:null,mode:''};
 function appCall(op,o){return new Promise(res=>{
  if(typeof BiruniNative!=='object'||!BiruniNative){res(null);return}
  const id='m'+(++APP.n);APP.cb.set(id,res);
- setTimeout(()=>{if(APP.cb.has(id)){APP.cb.delete(id);res(null)}},op==='shiftStart'?120000:15000);
+ setTimeout(()=>{if(APP.cb.has(id)){APP.cb.delete(id);res(null)}},(op==='shiftStart'||op==='gnssStart')?120000:15000);
  try{BiruniNative.postMessage(JSON.stringify(Object.assign({v:1,id:id,op:op},o||{})))}catch(e){APP.cb.delete(id);res(null)}})}
 async function appRt(){if(APP.rtRoom===ROOM)return APP.rt;APP.rtRoom=ROOM;APP.rt='';if(!ROOM)return '';
  const h=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('biruni-app-room-1:'+ROOM)));
@@ -97,10 +97,12 @@ async function appHello(){if(typeof BiruniNative!=='object'||!BiruniNative)retur
  BiruniNative.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}
   if(m&&m.id&&APP.cb.has(m.id)){const f=APP.cb.get(m.id);APP.cb.delete(m.id);f(m);return}
   if(m&&m.ev==='tick'){appSync(m.shift).then(appDrain)}
-  else if(m&&(m.ev==='driveToken'||m.ev==='driveFolder')&&typeof driveAppEvent==='function')driveAppEvent(m)};
+  else if(m&&(m.ev==='driveToken'||m.ev==='driveFolder')&&typeof driveAppEvent==='function')driveAppEvent(m)
+  else if(m&&(m.ev==='gnss'||m.ev==='gnssProbe'||m.ev==='gnssStop')&&typeof gqAppEvent==='function')gqAppEvent(m)};
  const r=await appCall('hello');
  if(!r||!r.ok||r.api!==1)return;
- APP.ok=true;APP.api=r.api;document.body.classList.add('inapp');
+ APP.ok=true;APP.api=r.api;APP.caps=Array.isArray(r.caps)?r.caps.filter(c=>typeof c==='string').slice(0,16):[];
+ document.body.classList.add('inapp');if(typeof gqAppReady==='function')gqAppReady(APP.caps);
  await appSync(r.shift);appDrain()}
 let SM_CAP=false;
 function setSmCap(on){if(on){SM_CAP=true;if(ROOM)keep('biruni-sm-'+ROOM,'1')}}   /* sticky per link, like pe/hs */

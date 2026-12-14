@@ -29,7 +29,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from ..i18n import tr
 from ..local_server import ExclusiveServer
-from . import page_avg, page_nav, page_safe, page_scan, page_shift
+from . import page_avg, page_gnss, page_nav, page_safe, page_scan, page_shift
 from .capture import DEV_RE as CAP_DEV_RE, JOB_ID_RE, _barcode, clean_cap, clean_gps
 
 PHOTO_PORT = 10112
@@ -134,6 +134,37 @@ def clean_meta(m, form=()):
     seq = _int(m.get("seq"), 0, 1_000_000_000)
     if seq is not None:
         out["seq"] = seq
+    gq = clean_gq(m.get("gq"))
+    if gq is not None:
+        out["gq"] = gq
+    return out
+
+
+GQ_CLASSES = ("A", "B", "C", "N")
+GQ_FLAGS = ("flat", "lowsky", "moved", "drift")
+
+
+def clean_gq(g):
+    """The location-quality record the phone sends with a photo (page_gnss.py), every figure bounds-checked; None when
+    it is not a version 1 record. Unknown keys are dropped, so an older computer ignores what a newer phone adds."""
+    if not isinstance(g, dict) or g.get("v") != 1 or g.get("src") not in ("app", "web"):
+        return None
+    out = {"v": 1, "src": g["src"]}
+    if g.get("cls") in GQ_CLASSES:
+        out["cls"] = g["cls"]
+    for key, hi in (("su", 200), ("sv", 200), ("l5", 200), ("rej", 100_000), ("tilt", 180)):
+        v = _int(g.get(key), 0, hi)
+        if v is not None:
+            out[key] = v
+    for key, hi in (("cn", 80), ("hd", 99), ("r68", 100_000), ("r95", 200_000), ("ne", 1000)):
+        v = _num(g.get(key), 0, hi)
+        if v is not None:
+            out[key] = round(v, 2)
+    if isinstance(g.get("ft"), bool):
+        out["ft"] = g["ft"]
+    fl = g.get("fl")
+    if isinstance(fl, list):
+        out["fl"] = [f for i, f in enumerate(fl) if isinstance(f, str) and f in GQ_FLAGS and f not in fl[:i]]
     return out
 
 
@@ -283,6 +314,9 @@ def clean_hs(m):
     sf = _int(m.get("sf"), 0, 2)   # shift: 0 none, 1 in the browser (screen on), 2 in the app
     if sf is not None:
         out["sf"] = sf
+    gc = _int(m.get("gc"), 0, 3)   # this phone's GNSS class from its own check: 0 N (no raw), 1 C, 2 B, 3 A; absent = unknown
+    if gc is not None:
+        out["gc"] = gc
     return out
 
 
@@ -351,7 +385,9 @@ MAX_FIELDS, MAX_CHOICES = 30, 50
 # columns the photos layer has already (dock.FIELDS) - a question never takes one of these names
 RESERVED = {"fid", "geom", "geometry", "photo_id", "photo", "taken", "kind", "note", "accuracy_m", "altitude",
             "compass", "heading", "fix_age_s", "device", "avg_n", "avg_sd_m", "avg_best_m", "avg_dur_s", "level_id", "unit_id",
-            "surveyor", "device_id", "job_id", "job_item"}
+            "surveyor", "device_id", "job_id", "job_item",
+            # location quality (dock.FIELDS, from the photo's gq record)
+            "gnss_class", "gnss_sats", "gnss_l5", "gnss_cn0", "gnss_hdop", "acc68_m", "acc95_m", "gnss_flags"}
 NAME_RE = re.compile(r"^[^\W\d]\w{0,29}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -1865,6 +1901,7 @@ def phone_texts(tr):
             "blocked": tr("This phone has been blocked by the computer."),
             **page_nav.texts(tr),
             **page_avg.texts(tr),
+            **page_gnss.texts(tr),
             # inside a building: the room code is the position
             "scanRoom": tr("Scan the room code"), "pickRoom": tr("Or choose the room"),
             "findRoom": tr("Room number or name"), "tapRoom": tr("Tap where you are in the room"),
@@ -2237,8 +2274,8 @@ input.in:focus{border-color:var(--accent)}
 .panel button.sel{background:var(--soft);color:var(--text);font-weight:700}.panel button.sel::after{content:"✓";color:var(--accent)}
 @keyframes up{from{transform:translateY(48px);opacity:0}}@keyframes fade{from{opacity:0}}
 .toast{position:fixed;left:50%;bottom:calc(126px + env(safe-area-inset-bottom));z-index:8;transform:translate(-50%,16px);
- opacity:0;background:var(--text);color:var(--bg);padding:10px 18px;border-radius:999px;font-size:14px;font-weight:600;
- transition:opacity .25s,transform .25s;pointer-events:none;white-space:nowrap;max-width:90vw;overflow:hidden;text-overflow:ellipsis}
+ opacity:0;background:var(--text);color:var(--bg);padding:10px 18px;border-radius:18px;font-size:14px;font-weight:600;
+ transition:opacity .25s,transform .25s;pointer-events:none;width:max-content;max-width:90vw;text-align:center;line-height:1.4}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 .ghost{font-size:14px;font-weight:600;padding:8px 13px;border-radius:12px;border:1px solid var(--accent);
  background:transparent;color:var(--accent)}
@@ -2657,6 +2694,7 @@ function roomList(){const q=$('roomFind').value.trim().toLowerCase(),box=$('room
 function roomFromStore(){try{const r=JSON.parse(kept('biruni-room')||'null');
  if(r&&r.u&&Date.now()-r.t<180000&&INDOOR){keep('biruni-room',null);roomFromText(r.u)}}catch(e){}}
 window.addEventListener('storage',e=>{if(e.key==='biruni-room')roomFromStore()});
+/*MOD:gnss*/
 /*MOD:avg*/
 /* photos not yet on the PC wait in the phone's browser storage, sealed with the PC's key (ECDH P-256 + AES-GCM) */
 /* a photo is kept at 5 MB at most (Hatem's choice): one plain upload carries it to Drive and the line sends it in
@@ -3050,6 +3088,7 @@ async function buildHs(){if(!ROOM)return null;
  const h={d:DEVID,n:who,sk:SURVKEY||undefined,q:q,old:old,lp:lp,tm:tm,cs:cs,ps:!persistRefused,t:NOW()};
  if(typeof safeHs==='function'){const ex=await safeHs();if(ex&&typeof ex==='object')Object.assign(h,ex)}
  if(typeof shiftHs==='function')Object.assign(h,shiftHs());
+ if(typeof gqHs==='function')Object.assign(h,gqHs());
  return h}
 async function reportHs(){if(!HS_CAP||typeof sendHs!=='function')return null;
  try{const h=await buildHs();if(h)await sendHs(h);return h}catch(e){return null}}
@@ -3534,7 +3573,7 @@ function onFix(p){const c=p.coords,first=!fix;fix={lat:c.latitude,lon:c.longitud
  const blk=(typeof iosBlocked!=='undefined'&&iosBlocked)||(typeof quotaStopped!=='undefined'&&quotaStopped);
  $('shot').disabled=blk;$('shotHint').textContent=quotaStopped?(T.quotaStop||''):T.shoot;if(first&&navigator.vibrate)navigator.vibrate(15)}
 let gdraw=0;function showFix(){if(!fix)return;const a=Math.round(fix.acc),q=a<=8?'good':a<=20?'fair':'poor';
- $('pos').classList.remove('inroom');$('pos').textContent=fix.lat.toFixed(6)+', '+fix.lon.toFixed(6);$('acc').textContent='± '+a+' m';$('acc').className='acc '+q}
+ $('pos').classList.remove('inroom');$('pos').textContent=fix.lat.toFixed(6)+', '+fix.lon.toFixed(6);$('acc').className='acc '+q;$('acc').textContent='± '+a+' m';if(typeof gqHead==='function')gqHead()}
 function showDir(h){$('arrow').style.transform='rotate('+Math.round(h)+'deg)';$('deg').textContent=Math.round(h)%360+'°';
  if(Date.now()-gdraw>250){gdraw=Date.now();drawGuide()}}
 function onCompass(e){let h=null;if(typeof e.webkitCompassHeading==='number')h=e.webkitCompassHeading;
@@ -3589,6 +3628,7 @@ $('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f
  const meta={id:uid(),lat:p.lat,lon:p.lon,acc:p.acc,alt:p.alt,heading:p.heading,compass:pending.compass,
   t:pending.at,fix_age:Math.max(0,Math.round((pending.at-p.t)/1000)),kind:kind,note:pnote,device:dev,device_id:DEVID,surveyor:who.slice(0,40),by:who.slice(0,40),sk:SURVKEY||undefined,f:pending.f,avg_n:p.n,avg_sd:p.sd,level:p.level,unit:p.unit};
  if(typeof avgMeta==='function'){const am=avgMeta(p);if(am&&typeof am==='object')Object.assign(meta,am)}
+ if(typeof gqMeta==='function'){const gq=gqMeta(p);if(gq&&typeof gq==='object')meta.gq=gq}
  if(typeof safeSeq==='function'){const sq=safeSeq();if(typeof sq==='number'&&isFinite(sq)&&sq>=0)meta.seq=Math.trunc(sq)}
  if(capBind){meta.cap=capBind;CAPLASTFIX={j:capBind.j,lat:p.lat,lon:p.lon,acc:p.acc};
   if(CAPST&&CAPST.job===capBind.j){const arr=CAPST.ph[capBind.k]||(CAPST.ph[capBind.k]=[]);
@@ -3616,7 +3656,7 @@ try{const g=JSON.parse(kept('biruni-guide-'+ROOM)||'null');if(g)setGuide(g)}catc
 </script></body></html>"""
 
 
-_PAGE_MODULES = (page_nav, page_scan, page_avg, page_shift, page_safe)
+_PAGE_MODULES = (page_nav, page_scan, page_gnss, page_avg, page_shift, page_safe)
 
 
 def _compose_page():
@@ -3628,6 +3668,7 @@ def _compose_page():
         .replace("<!--MODHTML-->", mod_html, 1)
         .replace("/*MOD:nav*/", page_nav.JS, 1)
         .replace("/*MOD:scan*/", page_scan.JS, 1)
+        .replace("/*MOD:gnss*/", page_gnss.JS, 1)
         .replace("/*MOD:avg*/", page_avg.JS, 1)
         .replace("/*MOD:shift*/", page_shift.JS, 1)
         .replace("/*MOD:safe*/", page_safe.JS, 1)

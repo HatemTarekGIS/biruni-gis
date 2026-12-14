@@ -44,7 +44,13 @@ FIELDS = (("photo_id", QMetaType.Type.QString), ("photo", QMetaType.Type.QString
           ("level_id", QMetaType.Type.Int), ("unit_id", QMetaType.Type.QString),
           ("surveyor", QMetaType.Type.QString), ("device_id", QMetaType.Type.QString),
           ("job_id", QMetaType.Type.QString), ("job_item", QMetaType.Type.QString),
-          ("avg_best_m", QMetaType.Type.Double), ("avg_dur_s", QMetaType.Type.Double))
+          ("avg_best_m", QMetaType.Type.Double), ("avg_dur_s", QMetaType.Type.Double),
+          # location quality (the phone's `gq` record, page_gnss.py): receiver class, satellites, L5 count, C/N0 and
+          # HDOP with the Biruni app; the honest 68% / 95% error estimate (uncalibrated) and flags
+          ("gnss_class", QMetaType.Type.QString), ("gnss_sats", QMetaType.Type.Int),
+          ("gnss_l5", QMetaType.Type.Int), ("gnss_cn0", QMetaType.Type.Double),
+          ("gnss_hdop", QMetaType.Type.Double), ("acc68_m", QMetaType.Type.Double),
+          ("acc95_m", QMetaType.Type.Double), ("gnss_flags", QMetaType.Type.QString))
 ROOM_URL = "https://photos.biruni-gis.com/r/"
 TEAM_LAYER = "field_team_track"
 TEAM_FIELDS = (("device", QMetaType.Type.QString), ("name", QMetaType.Type.QString),
@@ -222,6 +228,7 @@ def add_records(lyr, records):
             job_item = (cap.get("k") or None) if cap else None
             avg_best = r.get("avg_best")
             avg_dur = r.get("avg_dur")
+            gq = r.get("gq") if isinstance(r.get("gq"), dict) else {}   # location quality (page_gnss.py)
             if r["id"] in have:
                 old_f = existing.get(r["id"])
                 if old_f is not None:
@@ -254,7 +261,12 @@ def add_records(lyr, records):
                                 ("level_id", r.get("level")), ("unit_id", r.get("unit") or None),
                                 ("surveyor", surveyor), ("device_id", dev_id),
                                 ("job_id", job_id), ("job_item", job_item),
-                                ("avg_best_m", avg_best), ("avg_dur_s", avg_dur)):
+                                ("avg_best_m", avg_best), ("avg_dur_s", avg_dur),
+                                ("gnss_class", gq.get("cls") or None), ("gnss_sats", gq.get("su")),
+                                ("gnss_l5", gq.get("l5")), ("gnss_cn0", gq.get("cn")),
+                                ("gnss_hdop", gq.get("hd")), ("acc68_m", gq.get("r68")),
+                                ("acc95_m", gq.get("r95")),
+                                ("gnss_flags", ",".join(gq.get("fl") or ()) or None)):
                 if f.fields().indexOf(name) >= 0:
                     f[name] = value
             for name, value in (r.get("fields") or {}).items():

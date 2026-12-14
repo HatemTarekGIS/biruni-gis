@@ -3,10 +3,10 @@ r"""Phone page contract & seams tests (Task 00).
 Checks:
 - module split exports (JS, CSS, HTML, texts) and single inline <script> / <style>
 - CSP SHA-256 hash matches inline script and style
-- all 14 phone hooks appear guarded with typeof <name> === 'function'
+- all phone hooks (the 14 of the first modules, plus the location-quality ones) appear guarded with typeof <name> === 'function'
 - IndexedDB durability 'strict' and non-discarding capture on low space
 - barcode field type and cleaning in server.py and capture.py
-- new optional photo meta keys survive clean_meta and reach photos.jsonl
+- new optional photo meta keys (and the gq location-quality record) survive clean_meta and reach photos.jsonl
 - gps schema object accepted on root and nodes, invalid values dropped
 - PhotoServer.set_options reaches guide.opt (with nav defaulting to True)
 - clean_hs accepts mem, bd, orph, ct, rv, ex and ignores unknown/invalid values
@@ -37,6 +37,7 @@ from biruni.field_photos import (  # noqa: E402
     bridge,
     capture,
     page_avg,
+    page_gnss,
     page_nav,
     page_safe,
     page_scan,
@@ -61,6 +62,7 @@ def free_port():
 # ---- 1. Module exports & single script/style + CSP hash --------------------------------------------------
 for name, mod in (
     ("page_avg", page_avg),
+    ("page_gnss", page_gnss),
     ("page_scan", page_scan),
     ("page_nav", page_nav),
     ("page_safe", page_safe),
@@ -134,6 +136,18 @@ HOOKS = (
     "scanStop",
     "navJob",
     "navActive",
+    # location quality (page_gnss.py): called from the averaging, shift and photo code only when present
+    "gqMeta",
+    "gqHs",
+    "gqEstimate",
+    "gqSetEst",
+    "gqMoving",
+    "gqNoteMoved",
+    "gqNativeLive",
+    "gqRenderAvg",
+    "gqTick",
+    "gqAppEvent",
+    "gqAppReady",
 )
 page_js = server.PAGE.split("<script>", 1)[1].split("</script>", 1)[0]
 for hk in HOOKS:
@@ -188,6 +202,7 @@ try:
         "avg_m": "a",
         "avg_ok": False,
         "seq": 0,
+        "gq": {"v": 1, "src": "web", "r68": 3.2, "r95": 6.4, "ne": 1.0, "rej": 0, "tilt": 8, "fl": ["moved"]},
     }
     cleaned = server.clean_meta(good_meta)
     check(
@@ -198,6 +213,10 @@ try:
         and cleaned.get("avg_ok") is False
         and cleaned.get("seq") == 0,
         f"clean_meta preserves all 6 new optional photo meta keys ({cleaned})",
+    )
+    check(
+        cleaned.get("gq") == {"v": 1, "src": "web", "r68": 3.2, "r95": 6.4, "ne": 1.0, "rej": 0, "tilt": 8, "fl": ["moved"]},
+        f"clean_meta keeps the gq location-quality record ({cleaned.get('gq')})",
     )
 
     bad_meta = {
@@ -210,11 +229,12 @@ try:
         "avg_m": "z",
         "avg_ok": "yes",
         "seq": -1,
+        "gq": {"v": 7, "src": "app"},
     }
     cleaned_bad = server.clean_meta(bad_meta)
     check(
-        all(k not in cleaned_bad for k in ("avg_best", "avg_dur", "avg_raw", "avg_m", "avg_ok", "seq")),
-        "clean_meta drops invalid values for the 6 new meta keys",
+        all(k not in cleaned_bad for k in ("avg_best", "avg_dur", "avg_raw", "avg_m", "avg_ok", "seq", "gq")),
+        "clean_meta drops invalid values for the 6 new meta keys and an unknown gq version",
     )
 
     store = server.PhotoStore(os.path.join(work, "photos"))
@@ -228,8 +248,9 @@ try:
         and logged.get("avg_raw") == 14
         and logged.get("avg_m") == "a"
         and logged.get("avg_ok") is False
-        and logged.get("seq") == 0,
-        "new optional photo meta keys reach photos.jsonl",
+        and logged.get("seq") == 0
+        and logged.get("gq", {}).get("r68") == 3.2,
+        "new optional photo meta keys (and gq) reach photos.jsonl",
     )
 
     # ---- 5. gps schema cleaning --------------------------------------------------------------------------
@@ -282,6 +303,7 @@ try:
         "ct": 25,
         "rv": 2,
         "ex": 7,
+        "gc": 3,
         "unknown_key": 123,
     })
     check(
@@ -292,6 +314,7 @@ try:
         and hs_ok.get("ct") == 25
         and hs_ok.get("rv") == 2
         and hs_ok.get("ex") == 7
+        and hs_ok.get("gc") == 3
         and "unknown_key" not in hs_ok,
         f"clean_hs accepts new heartbeat keys and ignores unknown keys ({hs_ok})",
     )

@@ -132,7 +132,10 @@ function average(pts,opt){
  }
  const sd=Math.sqrt(sumSq/use.length);
  const dur=tCnt>=2?Math.max(0,(maxT-minT)/1000):0;
- return {lat:m.lat,lon:m.lon,alt:m.alt,n:use.length,sd:sd,best:best,dur:dur,raw:raw};
+ const out={lat:m.lat,lon:m.lon,alt:m.alt,n:use.length,sd:sd,best:best,dur:dur,raw:raw};
+ /* the honest estimate (r68, r95, ne, rej, drift): added next to the numbers above, which are unchanged */
+ if(typeof gqEstimate==='function'){const g=gqEstimate(out,use,raw);if(g)Object.assign(out,g)}
+ return out;
 }
 function avgStillCluster(cfg){
  if(avgBuf.length<AVG_AUTO_MIN_N)return null;
@@ -192,7 +195,7 @@ function drawAvgPlot(pts,res,cfg){
  g.globalAlpha=1;
  g.fillStyle=(avgReq&&avgReq.ready)?col('--good'):col('--text');
  g.beginPath();g.arc(cx,cy,4.5,0,Math.PI*2);g.fill();
- g.fillStyle=col('--dim');g.font='11px system-ui,sans-serif';g.textAlign='end';
+ g.fillStyle=col('--dim');g.font='11px system-ui,sans-serif';g.direction='ltr';g.textAlign='right';   /* explicit: 'end' follows the page direction and ran off the canvas in Arabic */
  g.fillText('± '+span.toFixed(1)+' m',W-8,H-6);
 }
 function avgReqRender(){
@@ -230,10 +233,12 @@ function avgReqRender(){
  }
  if($('avgCancelBtn'))$('avgCancelBtn').textContent=T.handCancel||'Cancel';
  drawAvgPlot(avgReq.pts,r,cfg);
+ if(typeof gqRenderAvg==='function')gqRenderAvg();
 }
 function avgReqClose(){
  avgReq=null;
  if($('avgSheet'))$('avgSheet').classList.add('hide');
+ if(typeof gqRenderAvg==='function')gqRenderAvg();
 }
 function avgReqProceed(ok){
  if(!avgReq||avgReq.done)return;
@@ -251,6 +256,7 @@ function avgReqOnFix(pt){
   if(meters(cm,pt)>Math.max(3,2*pt.acc)){
    avgReq.pts=(pt.speed!=null&&pt.speed>AVG_MAX_SPEED)?[]:[pt];
    avgReq.t0=Date.now();avgReq.res=null;avgReq.ready=false;avgReq.movedAt=Date.now();
+   if(typeof gqNoteMoved==='function')gqNoteMoved();
    if(navigator.vibrate)navigator.vibrate([40,60,40]);
    avgReqRender();return;
   }
@@ -263,9 +269,17 @@ function avgReqOnFix(pt){
  if(avgReq.ready&&!wasReady&&navigator.vibrate)navigator.vibrate([30,50,30]);
  avgReqRender();
 }
-function avgOnFix(pos){
+/* src 'app': a GNSS-only fix from Biruni's app; while those arrive the browser's own fixes are not mixed in */
+function avgOnFix(pos,src){
+ if(src!=='app'&&typeof gqNativeLive==='function'&&gqNativeLive())return;
  const pt=avgNormFix(pos);if(!pt)return;
+ const hadT=pt.t!=null;
  if(pt.t==null)pt.t=Date.now();
+ const prev=avgBuf[avgBuf.length-1];
+ /* the very same reading delivered twice (same time, place and accuracy) counts once */
+ if(hadT&&prev&&prev.t===pt.t&&prev.lat===pt.lat&&prev.lon===pt.lon&&prev.acc===pt.acc)return;
+ /* a reading taken while the phone moves (its own sensors say so) is dropped */
+ if(typeof gqMoving==='function'&&gqMoving()){if(typeof gqNoteMoved==='function')gqNoteMoved();return}
  avgBuf.push(pt);
  const cut=pt.t-AVG_BUF_MS;
  avgBuf=avgBuf.filter(x=>x.t>=cut&&x.t<=pt.t+5000);
@@ -275,6 +289,7 @@ function avgOnFix(pos){
    if(meters(cm,pt)>Math.max(3,2*pt.acc)){
     avg.pts=(pt.speed!=null&&pt.speed>AVG_MAX_SPEED)?[]:[pt];
     avg.t0=Date.now();avg.movedAt=Date.now();
+    if(typeof gqNoteMoved==='function')gqNoteMoved();
     if($('avgInfo'))$('avgInfo').textContent=T.avgMoved||'The phone moved - averaging restarted';
     if(navigator.vibrate)navigator.vibrate([40,60,40]);
     tickAvg();return;
@@ -312,9 +327,10 @@ function tickAvg(){
     avg=null;if($('avgBar'))$('avgBar').classList.add('hide');if($('avgBtn'))$('avgBtn').classList.remove('on');
     avgSyncUi();
     avgFix={lat:r.lat,lon:r.lon,acc:r.best,alt:r.alt!=null?r.alt:(fix&&fix.alt),heading:fix&&fix.heading,
-     t:Date.now(),n:r.n,sd:r.sd,best:r.best,dur:r.dur,raw:r.raw,avg_m:'m',avg_ok:true};
-    if($('avgInfo'))$('avgInfo').textContent=(T.averaged||'Averaged from {n} readings, spread ± {s} m - used for the next photo')
-     .replace('{n}',r.n).replace('{s}','\u2066'+r.sd.toFixed(1)+'\u2069');
+     t:Date.now(),n:r.n,sd:r.sd,best:r.best,dur:r.dur,raw:r.raw,avg_m:'m',avg_ok:true,
+     r68:r.r68,r95:r.r95,ne:r.ne,rej:r.rej,drift:r.drift};
+    if($('avgInfo'))$('avgInfo').textContent=(r.r68!=null&&T.averagedEst)?T.averagedEst.replace('{n}',r.n)   /* one headline error number: the spread stays out of the card */
+     :(T.averaged||'Averaged from {n} readings, spread ± {s} m - used for the next photo').replace('{n}',r.n).replace('{s}','\u2066'+r.sd.toFixed(1)+'\u2069');
     if(navigator.vibrate)navigator.vibrate([30,50,30]);
    }
   }
@@ -327,6 +343,7 @@ function toggleAvg(){
  if(avg){avg=null;if($('avgBar'))$('avgBar').classList.add('hide');if($('avgBtn'))$('avgBtn').classList.remove('on');
   avgSyncUi();if($('avgInfo'))$('avgInfo').textContent='';return}
  avg={pts:[],t0:Date.now(),cfg:cfg,movedAt:0};avgFix=null;
+ if(typeof gqTick==='function')gqTick();
  if($('avgBar'))$('avgBar').classList.remove('hide');
  if($('avgBtn')){$('avgBtn').classList.add('on');$('avgBtn').textContent=T.stop||'Stop'}
  tickAvg();
@@ -349,6 +366,7 @@ function avgGate(cb){
  avgReq={cb:cb,cfg:cfg,pts:[],t0:Date.now(),res:null,ready:false,done:false,movedAt:0};
  if($('avgSheet'))$('avgSheet').classList.remove('hide');
  avgReqRender();
+ if(typeof gqTick==='function')gqTick();    /* inside the app: the receiver's full tracking starts now */
 }
 function avgMeta(p){
  if((room&&indoorFix)||(p&&p.unit))return null;
@@ -356,6 +374,7 @@ function avgMeta(p){
  if(avgReqResult){
   const rr=avgReqResult;avgReqResult=null;
   const am={avg_m:'r',avg_ok:!!rr.avg_ok};
+  if(typeof gqSetEst==='function')gqSetEst(rr.r);
   if(rr.r){
    am.lat=rr.r.lat;am.lon=rr.r.lon;am.acc=rr.r.best;
    if(rr.r.alt!=null)am.alt=rr.r.alt;
@@ -367,6 +386,7 @@ function avgMeta(p){
  const cfg=avgConfig();
  if(cfg.avg==='off')return null;
  if(p&&p.avg_m==='m'){
+  if(typeof gqSetEst==='function')gqSetEst(p);
   if(avgFix===p){avgFix=null;if($('avgInfo'))$('avgInfo').textContent=''}
   return {avg_n:p.n,avg_sd:avgRound(p.sd,2),avg_best:avgRound(p.best,2),
    avg_dur:avgRound(p.dur,1),avg_raw:Math.trunc(p.raw),avg_m:'m',avg_ok:p.avg_ok!==false};
@@ -380,6 +400,7 @@ function avgMeta(p){
   }
   avgPendingAuto=null;
   if(!r)return null;
+  if(typeof gqSetEst==='function')gqSetEst(r);
   const am={lat:r.lat,lon:r.lon,acc:r.best,avg_n:r.n,avg_sd:avgRound(r.sd,2),
    avg_best:avgRound(r.best,2),avg_dur:avgRound(r.dur,1),avg_raw:Math.trunc(r.raw),avg_m:'a',avg_ok:true};
   if(r.alt!=null)am.alt=r.alt;
@@ -428,6 +449,7 @@ def texts(tr):
         "stop": tr("Stop"),
         "averaging": tr("Averaging… {n} readings - keep the phone still"),
         "averaged": tr("Averaged from {n} readings, spread ± {s} m - used for the next photo"),
+        "averagedEst": tr("Averaged from {n} readings - used for the next photo"),
         "avgLive": tr("{n} readings - spread ± {s} m - best ± {b} m - {t} s"),
         "avgReqTitle": tr("This item needs an averaged position: keep the phone still"),
         "avgMoved": tr("The phone moved - averaging restarted"),

@@ -135,9 +135,9 @@ try:
      window.PUSHED=[];window.LOCKS=0;
      Object.defineProperty(navigator,'wakeLock',{configurable:true,value:{request:async()=>{window.LOCKS++;
       const l=new EventTarget();l.released=false;l.release=async()=>{};return l}}});
-     const F={log:[],q:[],shift:{on:false,paused:false,running:false},startErr:null};window.F=F;
+     const F={log:[],q:[],shift:{on:false,paused:false,running:false},startErr:null,caps:['gnss1','share1','future9']};window.F=F;
      F.handle=m=>{switch(m.op){
-      case 'hello':return {ok:true,api:1,app:'0.1.0',shift:F.shift};
+      case 'hello':return {ok:true,api:1,app:'0.1.0',shift:F.shift,caps:F.caps};
       case 'shiftStart':if(F.startErr)return {ok:false,err:F.startErr};
        F.shift={on:true,paused:false,running:true,rt:m.rt,sh:m.sh,since:Date.now(),lastFix:0,mode:m.mode};
        return {ok:true,shift:F.shift,battery:false};
@@ -160,6 +160,9 @@ try:
      persist:getComputedStyle($('persistWarn')).display,hello:F.log[0]&&F.log[0].op,v:F.log[0]&&F.log[0].v}))()""")
     check(r == {"ok": True, "inapp": True, "persist": "none", "hello": "hello", "v": 1},
           f"the page finds the app and hides browser-only banners ({r})")
+    r = ajs(r"""(async()=>({api:APP.api,caps:APP.caps,gq:GQ.app,share:GQ.share}))()""")
+    check(r == {"api": 1, "caps": ["gnss1", "share1", "future9"], "gq": True, "share": True},
+          f"hello keeps api 1 and the page reads the app's caps (unknown ones are kept, ignored) ({r})")
 
     # 1. the app refuses (no notification permission): the shift does not start, the worker is told
     r = ajs(r"""(async()=>{F.startErr='notify';shiftStart(false);await new Promise(r=>setTimeout(r,80));

@@ -20,7 +20,7 @@ import org.json.JSONObject
  * The page's only way to the app: window.BiruniNative.postMessage(JSON) from https://photos.biruni-gis.com,
  * main frame only. Requests are {v:1, id, op, ...}; replies {id, ok, ...}; the app also sends {ev:"tick", queued}.
  *
- *   hello                        -> {api, app, shift}
+ *   hello                        -> {api, app, shift, caps:["gnss1","share1"]}   (api stays 1; new things are caps)
  *   shiftStart {rt, sh, mode, hours, tz, maxMs, texts{title,text,pause,stop}}
  *   shiftStop {why} · shiftPolicy {mode, hours, tz}
  *   drain {rt, after, max}       -> {items:[{i, k, sh, b}]}     ack {rt, upto}
@@ -29,6 +29,16 @@ import org.json.JSONObject
  *   drivePick {name, token, exp, lang} -> {ok} | {ok:false, err:"args"|"browser"}   the office folder, in the browser
  * Events: {ev:"driveToken", token, exp} | {ev:"driveToken", err}  ·  {ev:"driveFolder", id, name} | {..., err}
  *   err: denied | scope | lost | expired | cancel (folder choice) | other
+ *
+ * GNSS quality (cap "gnss1"; GnssMonitor, GnssQuality, Probe):
+ *   gnssInfo                     -> {ok, sdk, maker, model, soc, hw, year, meas, nav, adr, sig, ft, cls, probed}
+ *   gnssStart {mode:"live"|"probe", full, ms<=600000}
+ *                                -> {ok, full} | {ok:false, err:"location"|"off"|"unsupported"|"busy"|"args"}
+ *   gnssStop {keep?}             -> {ok}  (keep: a running check ends now and its partial report is sent as gnssProbe)
+ *   gnssReport                   -> {ok, report|null}  (the last probe, kept on the phone)
+ *   shareText {title, text<=20000} -> {ok} | {ok:false, err:"args"|"none"}      (cap "share1"; text only)
+ * Events once a second while it runs: {ev:"gnss", t, su, sv, l5, cn, cn4, hd, pd, ft, adr, slip, disc, hz, cons, fix|null}
+ *   {ev:"gnssProbe", report} when a probe ends · {ev:"gnssStop", why:"time"|"user"|"pause"|"page"|"destroy"} when it stopped
  */
 // Built only after MainActivity checked WebViewFeature.WEB_MESSAGE_LISTENER, so postMessage is always supported here.
 @SuppressLint("RequiresFeature")
@@ -36,7 +46,9 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
     private val main = Handler(Looper.getMainLooper())
     private val queue by lazy { FixQueue(act) }
     private var proxy: JavaScriptReplyProxy? = null
+    // a request waiting for a permission dialog: the request itself carries its op (shiftStart or gnssStart)
     private var pendingStart: Pair<String, JSONObject>? = null
+    private val gnss by lazy { GnssMonitor(act, { act.keepScreen(it) }, { postEvent(it) }) }
     private var lastTick = 0L
     private val ticker = object : Runnable {
         override fun run() {
@@ -65,7 +77,7 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
         when (m.optString("op")) {
             "hello" -> {
                 reply(id, JSONObject().put("ok", true).put("api", API).put("app", BuildConfig.VERSION_NAME)
-                    .put("shift", shiftJson()))
+                    .put("shift", shiftJson()).put("caps", JSONArray(CAPS)))
                 main.removeCallbacks(ticker)
                 main.postDelayed(ticker, TICK_MS)
                 act.flushDrive()     // a Drive answer that came back while this page was loading
@@ -118,9 +130,44 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
                 val ok = act.driveStart(DriveAuth.KIND_PICK, name, token, exp, m.optString("lang").take(8))
                 reply(id, if (ok) JSONObject().put("ok", true) else JSONObject().put("ok", false).put("err", "browser"))
             }
+            "gnssInfo" -> reply(id, gnss.info())
+            "gnssStart" -> gnssStart(id, m)
+            "gnssStop" -> {
+                gnss.stop(m.optBoolean("keep", false))
+                reply(id, JSONObject().put("ok", true))
+            }
+            "gnssReport" -> reply(id, JSONObject().put("ok", true).put("report", gnss.lastReport() ?: JSONObject.NULL))
+            "shareText" -> {
+                val text = m.optString("text")
+                if (text.isBlank() || text.length > MAX_SHARE) return reply(id, JSONObject().put("ok", false).put("err", "args"))
+                val ok = act.shareText(m.optString("title").take(80), text)
+                reply(id, if (ok) JSONObject().put("ok", true) else JSONObject().put("ok", false).put("err", "none"))
+            }
             else -> reply(id, JSONObject().put("ok", false).put("err", "op"))
         }
     }
+
+    private fun gnssStart(id: String, m: JSONObject) {
+        val mode = m.optString("mode")
+        if (mode != "live" && mode != "probe") return reply(id, JSONObject().put("ok", false).put("err", "args"))
+        if (!act.has(Manifest.permission.ACCESS_FINE_LOCATION)) {
+            pendingStart = id to m
+            act.askLocation()
+            return
+        }
+        val err = gnss.start(mode, m.optBoolean("full", false), m.optLong("ms", GnssTuning.LIVE_MAX_MS))
+        if (err != null) return reply(id, JSONObject().put("ok", false).put("err", err))
+        reply(id, JSONObject().put("ok", true).put("full", gnss.fullTracking))
+    }
+
+    /** An event for the page (the monitor's, once a second). */
+    private fun postEvent(o: JSONObject) {
+        val p = proxy ?: return
+        try { p.postMessage(o.toString()) } catch (e: Exception) {}
+    }
+
+    /** The app leaves the screen or the page goes away: the satellite monitor never keeps running behind it. */
+    fun stopGnss(why: String) { gnss.stopBecause(why) }
 
     private fun hoursOf(m: JSONObject): String {
         val a = m.optJSONArray("hours") ?: return "[]"
@@ -183,7 +230,8 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
     fun onShiftLocationPermission(granted: Boolean) {
         val (id, m) = pendingStart ?: return
         pendingStart = null
-        if (granted) shiftStart(id, m) else reply(id, JSONObject().put("ok", false).put("err", "location"))
+        if (!granted) return reply(id, JSONObject().put("ok", false).put("err", "location"))
+        if (m.optString("op") == "gnssStart") gnssStart(id, m) else shiftStart(id, m)
     }
 
     private fun batteryFree(): Boolean {
@@ -226,7 +274,10 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
     fun onVisible() { lastTick = 0; tickPage() }
 
     /** A new page started loading: the old reply channel is gone until the new page says hello. */
-    fun onPageStarted() { proxy = null }
+    fun onPageStarted() {
+        gnss.stop()      // the old page's request: no event goes to a page that did not ask
+        proxy = null
+    }
 
     /** A Drive answer to the page. false = no page listens yet (MainActivity keeps it for the next hello). */
     fun postDrive(json: String): Boolean {
@@ -235,6 +286,7 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
     }
 
     fun close() {
+        gnss.stop()
         main.removeCallbacks(ticker)
         proxy = null
     }
@@ -246,6 +298,9 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
 
     companion object {
         const val API = 1
+        /** What this app can do beyond api 1; an older page ignores it, an older app does not send it. */
+        val CAPS = listOf("gnss1", "share1")
+        private const val MAX_SHARE = 20_000
         private const val TICK_MS = 15_000L
     }
 }
