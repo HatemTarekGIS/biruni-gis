@@ -9071,5 +9071,9 @@
  "Also send through Google Drive (recommended)": "الإرسال أيضًا عبر Google Drive (يُنصح به)",
  "Keep it on: if the internet path and every relay stop, the positions still arrive through Google Drive (slower, but nothing is lost).": "أبقِه مفعّلًا: إذا توقّف الاتصال عبر الإنترنت وجميع خوادم الترحيل، تظل المواقع تصل عبر Google Drive (أبطأ، لكن لا يضيع شيء).",
  "Recommended: turn it on. Without it, the positions stop if the internet path and the relays stop.": "يُنصح بتفعيله؛ فبدونه تتوقف المواقع إذا توقّف الاتصال عبر الإنترنت وخوادم الترحيل.",
- "Not running": "متوقّفة"
+ "Not running": "متوقّفة",
+ "Who is responsible for the Google Drive account the office uses? It is kept on this computer only, so the team knows whom to ask if the account is locked or that person leaves. You can skip it.": "مَن المسؤول عن حساب Google Drive الذي يستخدمه المكتب؟ يُحفظ هذا على هذا الحاسوب فقط، ليعرف الفريق مَن يُراجَع إذا أُغلق الحساب أو ترك هذا الشخص العمل. يمكنك تخطّي هذه الخطوة.",
+ "Full name of the person responsible:": "الاسم الكامل للمسؤول (مثلًا: أحمد محمد):",
+ "The email of that Google Drive account. Better the organisation's email than a personal one, so the account stays with the office.": "البريد الإلكتروني لحساب Google Drive هذا. يُفضَّل بريد المؤسسة بدلًا من بريد شخصي، ليبقى الحساب ملكًا للمكتب.",
+ "Email:": "البريد الإلكتروني:"
 }

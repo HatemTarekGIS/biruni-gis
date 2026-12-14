@@ -3543,8 +3543,8 @@ class FieldPhotosDock(QDockWidget):
         name, ok = QInputDialog.getText(
             self,
             tr("Google Drive account owner"),
-            tr("Use the organisation's email for this account, not a personal one.")
-            + "\n\n" + tr("Owner's full name:"),
+            tr("Who is responsible for the Google Drive account the office uses? It is kept on this computer only, so the team knows whom to ask if the account is locked or that person leaves. You can skip it.")
+            + "\n\n" + tr("Full name of the person responsible:"),
             text=cur.get("owner") or "",
         )
         if not ok:
@@ -3552,8 +3552,9 @@ class FieldPhotosDock(QDockWidget):
         email, ok2 = QInputDialog.getText(
             self,
             tr("Google Drive account owner"),
-            tr("Use the organisation's email for this account, not a personal one.")
-            + "\n\n" + tr("Organisation email for this Google Drive account:"),
+            tr("The email of that Google Drive account. Better the organisation's email than a personal one, so the "
+               "account stays with the office.")
+            + "\n\n" + tr("Email:"),
             text=cur.get("email") or "",
         )
         if not ok2:
