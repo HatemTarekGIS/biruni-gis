@@ -869,8 +869,8 @@
 2914
 ],
 "field_photos/SPEC.md": [
-"582f4a6e028fe2739734d866101f1348fcd42920a4feaba673cfb810c69b0856",
-50030
+"7a6e885719a5dc9090b0c02f5a7e9ba5b2adf9d841a5511c8f640ac72129222c",
+53315
 ],
 "field_photos/__init__.py": [
 "95bea81249c6e1b279b02f8feca4558c4e5c3da018e597bdd0c282d5a0061660",
@@ -1025,16 +1025,16 @@
 14499
 ],
 "field_photos/page_safe.py": [
-"fd96e54c8109f7f033200b5d6e1bb4555385ddf5fcca2a75833f0da06afa12a3",
-29752
+"ac89832359514435d4f78d68e73e7a8845008c71bb91c8205a9767fe01f52346",
+33087
 ],
 "field_photos/page_scan.py": [
 "5e2df357995bd7803afd6b60ac8f72808f982519272104a373bf246d0537ae47",
 19804
 ],
 "field_photos/page_shift.py": [
-"0c2168329c594af6aa1ef8c535a7302d86119d43d766548f763b79a9d4e7110c",
-21388
+"d81a94f1d6092bd4ca55b8a4e1d4e20e4eaf948cecd62301763ec8c75a15db19",
+25845
 ],
 "field_photos/phone_preview.py": [
 "1c39c1bfd1a77d4bd59c7c9ebaea5e18350130ca514bea7011fc09fcecb091c6",
@@ -1349,8 +1349,8 @@
 7710
 ],
 "i18n/ar.json": [
-"586e7d76422090e75fcf714e692f800f0117691e6e2cfe3df0bcdb03b96dd8bf",
-1038864
+"4eb27afeb700e20c06fd6170aad45aba793c10681402c7ae3e1190b7603084af",
+1040315
 ],
 "i18n/es.json": [
 "c6675e30ab8e81dd772c84e13fa0743224f681c857d60f170136667671ac270d",
@@ -4329,8 +4329,8 @@
 7154
 ],
 "support.py": [
-"b610a24f40744a84b62f54fdc42601c7626d5498c0e1d984427fafe2ee0e50d0",
-20612
+"ff141ddcdccfa87fe40d3f93082394b5e1c4c47382cec002f474e27920a943a9",
+21759
 ],
 "survey/__init__.py": [
 "81bf26f5fdd602809308339aa39fc0b112b00d17507aea15b4464633432dfe35",
@@ -4653,7 +4653,7 @@
 724
 ],
 "version.py": [
-"633d5c59df73244793c2465db55c6a016651be251980813a52c7773be14f56d1",
+"e3c85d60a4b19b0d69f01dd628f784deb5ca203e2392c1bc12d60b4705fe1f9e",
 800
 ],
 "watermark/__init__.py": [
@@ -4683,9 +4683,9 @@
 },
 "format": "biruni-update",
 "notes": {
-"ar": "صفحة الهاتف: شريط علوي أوضح، ومتابعة الإرسال في الخلفية مع تطبيق أندرويد 0.4.0.",
-"en": "Phone page: clearer header; keeps sending in the background with Android app 0.4.0."
+"ar": "رسالة أوضح عند تعذّر البحث عن التحديثات مع زر «إعادة المحاولة»؛ وتصدير النسخة الاحتياطية من تطبيق أندرويد 0.4.1 يحفظها ويفتح المشاركة.",
+"en": "Clearer message with a Try again button when the update check fails; Android app 0.4.1 saves and shares the sealed backup."
 },
-"published": "2026-12-14T20:05:15+00:00",
-"version": "0.3.13"
+"published": "2026-12-14T20:58:06+00:00",
+"version": "0.3.14"
 }

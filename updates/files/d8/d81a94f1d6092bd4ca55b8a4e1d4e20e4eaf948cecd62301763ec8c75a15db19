@@ -1,0 +1,340 @@
+"""Phone page module: shift mode (وضع الوردية).
+
+A web page cannot read the position while the screen is off, on any phone. Shift mode is the honest answer for a
+browser: the worker starts a shift, the page keeps the screen on (Wake Lock) behind a black, low-power cover, and
+every time the position stops arriving (screen turned off, page hidden, GPS silent) the page says so with an explicit
+gap marker. The computer draws recorded parts as a solid line and gaps as dashed, never as invented movement.
+
+Items sent while a shift is on (all through sendPos, so they are sealed and queued like positions):
+  position  {..., "sh": shift id, "src": "web"}
+  gap       {"g": 1, "id", "name", "sk", "t": gap end ms, "dur": ms, "why": "hidden|nofix|killed", "sh", "src"}
+  event     {"g": 2, "id", "name", "sk", "t", "ev": "start|end|pause|resume", "why": "user|hours|cap|consent|killed",
+             "sh", "src"}
+Markers go only to a computer that said it understands them (sm:1); an older computer gets plain positions.
+
+Inside Biruni's Android app (window.BiruniNative), the app records instead: a foreground service keeps taking
+positions with the screen locked and queues them sealed on the phone; the page starts and stops it, relays the
+queue (drain -> LAD.push -> ack, only after the push) with src "app", and the heartbeat says sf: 2. No wake lock,
+no dim cover and no page-side gaps then: the app makes its own gap markers.
+The shift follows the office's tracking policy: it starts only when positions may be sent, pauses outside the work
+hours (plMode() is 'off' then) and ends by itself after 12 hours.
+
+The same app bridge also saves and sends backup files (cap file1, app 0.4.1): a WebView cannot download a blob, so the
+page hands a sealed backup (.bfx) or a rescued photo (.jpg) to the app in numbered chunks (appShareFiles: fileBegin,
+fileChunk or a binary frame, fileEnd, then one fileShare for all files). The app keeps a copy in Downloads/Biruni and
+opens the share sheet; page_safe.py counts a backup as made only when every file was saved.
+"""
+
+CSS = (
+    "#shiftCard .shrow{display:flex;align-items:center;justify-content:space-between;gap:10px}"
+    "#shiftCard .shstate{margin-top:6px;font-variant-numeric:tabular-nums}"
+    "#shiftCard .shwarn{margin-top:6px;font-size:13px;color:var(--warn,#b26a00)}"
+    "#shiftCard .shnote{margin-top:6px;font-size:13px;color:var(--dim)}"
+    "#shiftCard .shbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}"
+    "#shiftCard .shbtns button{flex:1 1 140px}"
+    "#shiftDim{position:fixed;inset:0;background:#000;z-index:9000;color:#555;display:flex;align-items:flex-start;"
+    "justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none}"
+    "#shiftDim.hide{display:none}"
+    "body.inapp #persistWarn,body.inapp #androidBar,body.inapp #shiftDimBtn{display:none!important}"
+    "#shiftDim .shdimtxt{font-size:14px;margin-top:20vh;text-align:center;line-height:1.6;transition:margin-top 1s}"
+)
+
+HTML = (
+    '<div class="card hide" id="shiftCard">'
+    '<div class="shrow"><span class="lbl" id="shiftLbl"></span></div>'
+    '<div class="shstate" id="shiftState"></div>'
+    '<div class="shwarn hide" id="shiftWarn"></div>'
+    '<div class="shnote hide" id="shiftNote"></div>'
+    '<div class="shbtns"><button id="shiftBtn" type="button"></button>'
+    '<button class="ghost hide" id="shiftDimBtn" type="button"></button></div>'
+    '</div>'
+    '<div class="hide" id="shiftDim" role="button" tabindex="0"><div class="shdimtxt" id="shiftDimTxt"></div></div>'
+)
+
+JS = r"""/* ---- shift mode (see page_shift.py) ---- */
+const SHIFT_GAP_NOFIX=60000,SHIFT_GAP_HIDDEN=15000,SHIFT_CAM_GRACE=120000,SHIFT_MAX=12*3600000,SHIFT_IDLE=30000;
+const SHIFT={on:false,sh:'',since:0,lastFix:0,hidAt:0,cam:false,n:0,g:0,paused:false,lock:null,idleT:0,room:null,app:false};
+/* ---- Biruni's Android app (B3): it records with the screen locked; the page only starts it and relays ---- */
+const APP={ok:false,api:0,caps:[],n:0,cb:new Map(),busy:false,rt:'',rtRoom:null,mode:''};
+function appCall(op,o){return new Promise(res=>{
+ if(typeof BiruniNative!=='object'||!BiruniNative){res(null);return}
+ const id='m'+(++APP.n);APP.cb.set(id,res);
+ setTimeout(()=>{if(APP.cb.has(id)){APP.cb.delete(id);res(null)}},(op==='shiftStart'||op==='gnssStart'||op==='fileEnd')?120000:15000);
+ try{BiruniNative.postMessage(JSON.stringify(Object.assign({v:1,id:id,op:op},o||{})))}catch(e){APP.cb.delete(id);res(null)}})}
+/* Saving and sending a file through the app (cap file1; NativeBridge, FileXfer): the page hands over a sealed backup
+   (.bfx) or a rescued photo (.jpg) in numbered chunks, stop and wait, then the app keeps a copy (Downloads/Biruni) and
+   opens one share sheet. A chunk is a binary frame when the app can take one, else base64; the app says which, and how
+   big. sum = chain of hashes over the chunks, c0 = 32 zero bytes, c(i+1) = SHA-256(c(i) || SHA-256(chunk i)). */
+function appFileOk(){return !!(APP.ok&&APP.caps.includes('file1'))}
+function appBin(id,buf){return new Promise(res=>{
+ if(typeof BiruniNative!=='object'||!BiruniNative){res(null);return}
+ APP.cb.set(id,res);
+ setTimeout(()=>{if(APP.cb.get(id)===res){APP.cb.delete(id);res(null)}},15000);
+ try{BiruniNative.postMessage(buf)}catch(e){if(APP.cb.get(id)===res)APP.cb.delete(id);res(null)}})}
+async function appSendOnce(blob,name,prog,bin){
+ const b=await appCall('fileBegin',{name:name,size:blob.size,bin:bin});
+ if(!b||!b.ok||!(b.x>0)||!(b.chunk>0))return {ok:false,err:b&&b.err?b.err:'none'};
+ const x=b.x,enc=(typeof b64u==='object'&&b64u&&b64u.enc)||H64.enc;
+ const fail=async(err,retry)=>{await appCall('fileAbort',{x:x});return {ok:false,err:err,retry:!!retry}};
+ try{let c=new Uint8Array(32),off=0,seq=0;
+  while(off<blob.size){
+   const u=new Uint8Array(await blob.slice(off,off+b.chunk).arrayBuffer());
+   if(!u.length)return await fail('js');
+   const h=new Uint8Array(await crypto.subtle.digest('SHA-256',u)),cc=new Uint8Array(64);cc.set(c,0);cc.set(h,32);
+   c=new Uint8Array(await crypto.subtle.digest('SHA-256',cc));
+   let r;
+   if(b.bin){const f=new Uint8Array(12+u.length);f.set([0x42,0x46,0x43,0x31],0);
+    const dv=new DataView(f.buffer);dv.setUint32(4,x,false);dv.setUint32(8,seq,false);f.set(u,12);
+    r=await appBin('f'+x+'-'+seq,f.buffer)}
+   else r=await appCall('fileChunk',{x:x,seq:seq,b:enc(u)});
+   if(!r||!r.ok||+r.got!==off+u.length)return await fail(r&&r.err?r.err:'none',seq===0&&b.bin);
+   off+=u.length;seq++;if(prog)prog(off/blob.size)}
+  const e=await appCall('fileEnd',{x:x,sum:Array.from(c,v=>v.toString(16).padStart(2,'0')).join('')});
+  if(!e||!e.ok)return await fail(e&&e.err?e.err:'none');
+  return {ok:true,x:x,saved:!!e.saved,where:e.where||''}}
+ catch(e){return await fail('js')}}
+/* one file; if the very first binary chunk fails the app may not take ArrayBuffers from this page: once more in base64 */
+async function appSendFile(blob,name,prog){
+ if(!(blob&&blob.size>0))return {ok:false,err:'args'};
+ let r=await appSendOnce(blob,name,prog,true);
+ if(!r.ok&&r.retry)r=await appSendOnce(blob,name,prog,false);
+ return r}
+/* files = [{blob,name}]: all of them are saved by the app, then one share sheet opens for the lot.
+   -> {ok, err, saved: every file has its kept copy, where: "downloads"|"app", shared: the share sheet opened} */
+async function appShareFiles(files,title,prog){
+ if(APP.fileBusy)return {ok:false,err:'busy'};
+ if(!appFileOk()||!Array.isArray(files)||!files.length||files.length>16)return {ok:false,err:'args'};
+ APP.fileBusy=true;const xs=[];
+ try{let total=0,sent=0,saved=true,where='downloads';for(const f of files)total+=(f.blob&&f.blob.size)||0;
+  for(const f of files){
+   const r=await appSendFile(f.blob,f.name,prog?(p=>prog((sent+p*f.blob.size)/total)):null);
+   if(!r.ok){for(const x of xs)await appCall('fileAbort',{x:x});return {ok:false,err:r.err}}
+   xs.push(r.x);sent+=f.blob.size;if(!r.saved)saved=false;if(r.where==='app')where='app'}
+  if(!saved){for(const x of xs)await appCall('fileAbort',{x:x});return {ok:true,saved:false,where:'',shared:false}}
+  const s=await appCall('fileShare',{xs:xs,title:String(title||'').slice(0,80)});
+  return {ok:true,saved:true,where:where,shared:!!(s&&s.ok),err:s&&!s.ok?s.err:''}}
+ catch(e){for(const x of xs){try{await appCall('fileAbort',{x:x})}catch(y){}}return {ok:false,err:'js'}}
+ finally{APP.fileBusy=false}}
+function appShareFile(blob,name){return appShareFiles([{blob:blob,name:name}],'',null)}
+async function appRt(){if(APP.rtRoom===ROOM)return APP.rt;APP.rtRoom=ROOM;APP.rt='';if(!ROOM)return '';
+ const h=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('biruni-app-room-1:'+ROOM)));
+ APP.rt=Array.from(h.slice(0,16),b=>b.toString(16).padStart(2,'0')).join('');return APP.rt}
+/* the app's view of the shift wins: it may have ended it (notification, 12 h) or been killed by the phone */
+async function appSync(st){if(!APP.ok||!st)return;const rt=await appRt();shiftLoad();
+ if(st.on&&st.rt===rt){Object.assign(SHIFT,{app:true,sh:st.sh,since:+st.since||SHIFT.since,lastFix:+st.lastFix||0,paused:!!st.paused});
+  if(st.running){SHIFT.on=true;SHIFT.interrupted=false}else{SHIFT.on=false;SHIFT.interrupted=true}}
+ else if(SHIFT.app&&(SHIFT.on||SHIFT.interrupted)){Object.assign(SHIFT,{on:false,interrupted:false,paused:false})}
+ shiftSave();shiftDraw()}
+async function appStart(resume){const rt=await appRt();if(!rt)return false;
+ const v=typeof plGet==='function'?plGet():null,l=v&&v.lst;
+ const sh=resume&&SHIFT.sh?SHIFT.sh:shiftId(),mode=typeof plMode==='function'?plMode():'live';
+ const r=await appCall('shiftStart',{rt:rt,sh:sh,mode:mode,hours:(l&&Array.isArray(l.hours))?l.hours:[],
+  tz:(l&&typeof l.tz==='number')?l.tz:0,maxMs:SHIFT_MAX,
+  texts:{title:T.shiftAppTitle||'',text:T.shiftAppText||'',pause:T.shiftPause||'',stop:T.shiftEnd||''}});
+ if(!r||!r.ok){const e=r&&r.err;toast(e==='notify'?(T.shiftNeedNotify||''):e==='location'?(T.shiftNeedLocation||''):(T.shiftAppFail||''));
+  shiftDraw();return false}
+ APP.mode=mode;Object.assign(SHIFT,{app:true,on:true,interrupted:false,paused:false,sh:sh});
+ if(!resume)Object.assign(SHIFT,{since:NOW(),n:0,g:0});
+ shiftSave();shiftWarn(r.battery===false?(T.shiftBatteryOpt||''):'');shiftDraw();appDrain();return true}
+/* relay what the app recorded: in order, into the page's own sealed queue, then tell the app it may forget it */
+async function appDrain(){if(!APP.ok)return;if(APP.busy){APP.again=true;return}   /* asked while relaying: once more after */
+ const rt=await appRt();if(!rt)return;APP.busy=true;APP.again=false;
+ try{for(let round=0;round<25;round++){
+  const r=await appCall('drain',{rt:rt,after:0,max:200});
+  if(!r||!r.ok||!Array.isArray(r.items)||!r.items.length)break;
+  let upto=0;
+  for(const it of r.items){const b=(it&&typeof it.b==='object'&&it.b)||{};
+   if(!(b.g&&!SM_CAP)){   /* an older office gets the positions only */
+    const item=Object.assign({id:DEVID,name:shiftWho(),sk:SURVKEY||undefined},b,{sh:String(it.sh||''),src:'app'});
+    if(typeof LAD==='object'&&LAD.cap)await LAD.push(item);else if(typeof sendPos==='function')await sendPos(item,true)}
+   if(b.g===1)SHIFT.g++;else if(!b.g)SHIFT.n++;
+   upto=Math.max(upto,+it.i||0)}
+  if(!upto)break;
+  await appCall('ack',{rt:rt,upto:upto});
+  if(r.items.length<200)break}}
+ catch(e){}finally{APP.busy=false;shiftSave();shiftDraw();if(APP.again)setTimeout(appDrain,0)}}
+/* Background sending (cap work1): tell the app what the phone still has, so it can keep the page alive behind another
+   app. n = items not yet safe (sent states 0-2 and the position queue; refused ones are not counted), s = those this
+   phone must still send itself. Called from count() before this script may have run (TDZ), so all of it is guarded.
+   ask: only from a real tap of Start (the app then asks for the notification permission). */
+async function appWork(force,ask){try{
+ if(!APP.ok||!APP.caps.includes('work1'))return;
+ const w=APP.wk||(APP.wk={t:0,on:null,n:-1,s:-1,ask:false,force:false,timer:0,warned:false});
+ if(ask)w.ask=true;if(force)w.force=true;
+ const gap=Date.now()-w.t;
+ if(gap<2000){if(!w.timer)w.timer=setTimeout(()=>{w.timer=0;appWork()},2000-gap+30);return}
+ const on=typeof started!=='undefined'&&!!started;
+ let n=0,s=0;for(const x of (await all()).filter(x=>!x.cap)){const st=itemSt(x);if(st===0){n++;s++}else if(st===1||st===2)n++}
+ const q=(typeof LAD==='object'&&LAD&&Array.isArray(LAD._items))?LAD._items.length:0;n+=q;s+=q;
+ if(!w.force&&!w.ask&&on===w.on&&n===w.n&&s===w.s&&Date.now()-w.t<15000)return;
+ const a=w.ask;w.ask=false;w.force=false;w.t=Date.now();w.on=on;w.n=n;w.s=s;
+ const r=await appCall('work',a?{on:on,n:n,s:s,ask:true}:{on:on,n:n,s:s});
+ if(r&&r.ok&&r.notify===false)appWorkNotify()}catch(e){}}
+function appWorkNotify(){const w=APP.wk;if(!w||w.warned||!w.on)return;w.warned=true;toast(T.workNeedNotify||'')}
+async function appHello(){if(typeof BiruniNative!=='object'||!BiruniNative)return;
+ BiruniNative.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}
+  if(m&&m.id&&APP.cb.has(m.id)){const f=APP.cb.get(m.id);APP.cb.delete(m.id);f(m);return}
+  if(m&&m.ev==='tick'){if(m.work&&typeof flush==='function')flush();appWork(true);appSync(m.shift).then(appDrain)}
+  else if(m&&m.ev==='work'){if(m.notify===false)appWorkNotify();appWork(true)}
+  else if(m&&(m.ev==='driveToken'||m.ev==='driveFolder')&&typeof driveAppEvent==='function')driveAppEvent(m)
+  else if(m&&(m.ev==='gnss'||m.ev==='gnssProbe'||m.ev==='gnssStop')&&typeof gqAppEvent==='function')gqAppEvent(m)};
+ const r=await appCall('hello');
+ if(!r||!r.ok||r.api!==1)return;
+ APP.ok=true;APP.api=r.api;APP.caps=Array.isArray(r.caps)?r.caps.filter(c=>typeof c==='string').slice(0,16):[];
+ document.body.classList.add('inapp');if(typeof gqAppReady==='function')gqAppReady(APP.caps);
+ await appSync(r.shift);appDrain();appWork(true)}
+let SM_CAP=false;
+function setSmCap(on){if(on){SM_CAP=true;if(ROOM)keep('biruni-sm-'+ROOM,'1')}}   /* sticky per link, like pe/hs */
+function shiftKey(){return 'biruni-shift-'+ROOM}
+function shiftLoad(){if(SHIFT.room===ROOM)return;SHIFT.room=ROOM;SM_CAP=!!ROOM&&kept('biruni-sm-'+ROOM)==='1';
+ try{const s=JSON.parse(kept(shiftKey())||'null');
+  if(s&&s.on&&typeof s.sh==='string'&&/^[\w-]{6,16}$/.test(s.sh)){
+   Object.assign(SHIFT,{sh:s.sh,since:+s.since||0,lastFix:+s.lastFix||0,n:+s.n||0,g:+s.g||0,interrupted:true,app:!!s.app})}}catch(e){}}
+function shiftSave(){if(!ROOM)return;
+ keep(shiftKey(),SHIFT.on||SHIFT.interrupted?JSON.stringify({on:1,sh:SHIFT.sh,since:SHIFT.since,lastFix:SHIFT.lastFix,
+  n:SHIFT.n,g:SHIFT.g,app:SHIFT.app?1:0}):'')}
+function shiftActive(){return SHIFT.on&&!SHIFT.paused}
+function shiftAllowed(){const m=typeof plMode==='function'?plMode():'off';return m==='live'||m==='1'||m==='5'||m==='15'}
+function shiftWho(){return (SURVNAME||($('me')&&$('me').value)||kept('biruni-me')||'').trim().slice(0,40)}
+/* a marker: sealed and queued like a position, but only for a computer that understands it */
+function shiftSend(o){if(!SM_CAP||typeof sendPos!=='function')return;
+ const b=Object.assign({id:DEVID,name:shiftWho(),sk:SURVKEY||undefined,sh:SHIFT.sh,src:'web',t:NOW()},o);
+ try{Promise.resolve(sendPos(b,true)).catch(()=>{})}catch(e){}}
+function shiftGap(endMs,dur,why){dur=Math.round(dur);if(!(dur>0))return;SHIFT.g++;
+ shiftSend({g:1,t:endMs,dur:dur,why:why});shiftSave();shiftDraw()}
+function shiftEvent(ev,why){shiftSend({g:2,ev:ev,why:why})}
+function shiftId(){const a=crypto.getRandomValues(new Uint8Array(6));return H64.enc(a)}
+function shiftWarn(txt){const w=$('shiftWarn');if(!w)return;w.textContent=txt||'';w.classList.toggle('hide',!txt)}
+/* keep the screen on; the browser drops the lock whenever the page is hidden, so it is asked again on return */
+async function shiftWake(){if(SHIFT.app)return;if(!navigator.wakeLock){if(SHIFT.on)shiftWarn(T.shiftNoLock||'');return}
+ if(SHIFT.lock&&!SHIFT.lock.released)return;
+ try{const l=await navigator.wakeLock.request('screen');SHIFT.lock=l;if(SHIFT.on)shiftWarn('');
+  l.addEventListener('release',()=>{if(SHIFT.lock===l)SHIFT.lock=null;
+   if(SHIFT.on&&document.visibilityState==='visible')setTimeout(shiftWake,500)})}
+ catch(e){SHIFT.lock=null;if(SHIFT.on)shiftWarn(T.shiftLockRefused||'')}}
+function shiftStart(resume){shiftLoad();
+ if(!shiftAllowed()){toast(T.shiftNotAllowed||'');shiftDraw();return false}
+ if(APP.ok){appStart(resume);return true}
+ const now=NOW();
+ if(resume&&SHIFT.interrupted&&SHIFT.sh){
+  if(SHIFT.lastFix&&now>SHIFT.lastFix)shiftGap(now,now-SHIFT.lastFix,'killed');
+  SHIFT.interrupted=false;SHIFT.on=true;shiftEvent('resume','killed');
+ }else{
+  Object.assign(SHIFT,{sh:shiftId(),since:now,n:0,g:0,interrupted:false,on:true});shiftEvent('start','user');
+ }
+ SHIFT.lastFix=now;SHIFT.paused=false;SHIFT.hidAt=0;shiftSave();
+ /* a shift started before the location was switched on starts it (start() asks for the lock too) */
+ if(typeof started!=='undefined'&&!started&&typeof start==='function')start();else shiftWake();
+ if(typeof tellPos==='function')tellPos(true);
+ const nb=$('shiftNote');if(nb){nb.textContent=T.shiftCharge||'';nb.classList.remove('hide')}
+ shiftDraw();shiftDim(true);return true}
+function shiftStop(why){if(!SHIFT.on&&!SHIFT.interrupted)return;
+ if(SHIFT.app){appCall('shiftStop',{why:why||'user'}).then(()=>setTimeout(appDrain,1500));
+  Object.assign(SHIFT,{on:false,interrupted:false,paused:false,app:false});shiftSave();shiftWarn('');shiftDraw();return}
+ shiftEvent('end',why||'user');   /* also for a shift a reload interrupted: the office closes it */
+ Object.assign(SHIFT,{on:false,interrupted:false,paused:false});shiftSave();
+ try{if(SHIFT.lock)SHIFT.lock.release()}catch(e){}SHIFT.lock=null;
+ if(typeof wake==='function'&&typeof started!=='undefined'&&started)wake();
+ shiftDim(false);shiftWarn('');const nb=$('shiftNote');if(nb)nb.classList.add('hide');shiftDraw()}
+/* the policy decides: outside the work hours (or consent withdrawn) the shift pauses, and resumes by itself */
+function shiftPolicyTick(now){if(!SHIFT.on)return;
+ if(SHIFT.app){   /* the app keeps the hours and the 12 h itself; the page passes on consent and mode changes */
+  const m=typeof plMode==='function'?plMode():'off';
+  if(!shiftAllowed()){if(plWhy()==='consent')shiftStop('consent');return}
+  if(m!==APP.mode){APP.mode=m;const v=typeof plGet==='function'?plGet():null,l=v&&v.lst;
+   appCall('shiftPolicy',{mode:m,hours:(l&&Array.isArray(l.hours))?l.hours:[],tz:(l&&typeof l.tz==='number')?l.tz:0})}
+  return}
+ if(now-SHIFT.since>=SHIFT_MAX){shiftStop('cap');toast(T.shiftCapped||'');return}
+ const ok=shiftAllowed();
+ if(!ok&&!SHIFT.paused){SHIFT.paused=true;shiftEvent('pause',plWhy());shiftWarn(T.shiftHours||'');shiftDraw()}
+ else if(ok&&SHIFT.paused){SHIFT.paused=false;SHIFT.lastFix=now;shiftEvent('resume',plWhy());shiftWarn('');shiftDraw()}}
+function plWhy(){const v=typeof plGet==='function'?plGet():null,l=v&&v.lst;
+ if(l&&typeof plInHours==='function'&&!plInHours(l.hours,l.tz,NOW()))return 'hours';return 'consent'}
+function shiftOnFix(){shiftLoad();if(!SHIFT.on||SHIFT.app)return;const now=NOW();shiftPolicyTick(now);if(!SHIFT.on||SHIFT.paused)return;
+ if(SHIFT.lastFix&&now-SHIFT.lastFix>SHIFT_GAP_NOFIX)shiftGap(now,now-SHIFT.lastFix,'nofix');
+ SHIFT.lastFix=now;SHIFT.n++;if(SHIFT.n%20===0)shiftSave();shiftDraw()}
+function shiftOnVis(){shiftLoad();if(SHIFT.app){if(document.visibilityState==='visible')appDrain();return}
+ if(!SHIFT.on)return;const now=NOW();
+ if(document.visibilityState==='hidden'){SHIFT.hidAt=now;SHIFT.cam=typeof pending!=='undefined'&&!!pending;shiftSave();return}
+ if(SHIFT.hidAt){const dur=now-SHIFT.hidAt,cam=SHIFT.cam;SHIFT.hidAt=0;SHIFT.cam=false;
+  /* a photo hides the page while the camera is open: that is work, not a gap */
+  if(!SHIFT.paused&&dur>SHIFT_GAP_HIDDEN&&!(cam&&dur<SHIFT_CAM_GRACE)){shiftGap(now,dur,'hidden');SHIFT.lastFix=now}}
+ shiftPolicyTick(now);shiftWake();shiftDim(true)}
+/* positions of a shift carry its id; while a shift is on, the live cadence follows movement more closely */
+function shiftTag(p){if(SHIFT.on&&!SHIFT.paused&&!SHIFT.app&&p&&typeof p==='object'){p.sh=SHIFT.sh;p.src='web'}return p}
+function shiftHs(){return SHIFT.on?{sf:SHIFT.app?2:1}:{sf:0}}
+/* the black cover: the screen stays on but shows (almost) nothing; a tap shows the page, which covers itself again
+   after 30 s without a touch. Its small text moves every minute so nothing stays lit in one place. */
+function shiftDim(on){const d=$('shiftDim');if(!d)return;clearTimeout(SHIFT.idleT);
+ if(on&&SHIFT.on&&!SHIFT.app){SHIFT.idleT=setTimeout(()=>{if(SHIFT.on){d.classList.remove('hide');shiftDimText()}},SHIFT_IDLE)}
+ else d.classList.add('hide')}
+function shiftDimText(){const t=$('shiftDimTxt');if(!t)return;
+ const mins=Math.max(0,Math.round((NOW()-SHIFT.since)/60000)),h=Math.floor(mins/60),m=mins%60;
+ const bat=(typeof BAT==='object'&&BAT&&typeof BAT.l==='number')?(' · '+Math.round(BAT.l*100)+'%'+(BAT.c?' ⚡':'')):'';
+ t.textContent=(T.shiftDimTxt||'Shift on · tap to show the page').replace('{t}',()=>'⁦'+h+':'+String(m).padStart(2,'0')+'⁩')+bat;
+ t.style.marginTop=(10+Math.floor(Math.random()*60))+'vh'}
+function shiftTouch(){if(SHIFT.on)shiftDim(true)}
+function shiftDraw(){shiftLoad();const card=$('shiftCard');if(!card)return;
+ const can=shiftAllowed();card.classList.toggle('hide',!SHIFT.on&&!SHIFT.interrupted&&!can);
+ $('shiftLbl').textContent=T.shiftTitle||'Shift';
+ const st=$('shiftState'),btn=$('shiftBtn'),db=$('shiftDimBtn');
+ if(SHIFT.interrupted&&!SHIFT.on){
+  const d=new Date(SHIFT.lastFix||SHIFT.since);
+  st.textContent=(T.shiftInterrupted||'The shift was interrupted at {t}. Resume?').replace('{t}',()=>d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}));
+  btn.textContent=T.shiftResume||'Resume';db.textContent=T.shiftEnd||'End shift';db.classList.remove('hide');return}
+ if(SHIFT.on){
+  const d=new Date(SHIFT.since);
+  st.textContent=(T.shiftOn||'Shift on since {t}').replace('{t}',()=>d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}))
+   +' · '+(T.shiftCounts||'{n} points · {g} gaps').replace('{n}',()=>SHIFT.n).replace('{g}',()=>SHIFT.g)
+   +(SHIFT.app?' · '+(T.shiftAppText||''):'');
+  btn.textContent=T.shiftEnd||'End shift';db.textContent=T.shiftDimNow||'Dim the screen';db.classList.remove('hide')}
+ else{st.textContent=T.shiftHint||'';btn.textContent=T.shiftStart||'Start shift';db.classList.add('hide')}
+ if(SHIFT.on&&typeof BAT==='object'&&BAT&&typeof BAT.l==='number'&&BAT.l<0.2&&!BAT.c)
+  shiftWarn((T.shiftBattery||'Battery low ({p}%). Plug in to keep recording.').replace('{p}',()=>Math.round(BAT.l*100)))}
+(function(){const sc=$('shiftCard'),anchor=$('navCard')||$('capCard');if(!sc)return;
+ if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(sc,anchor.nextSibling);
+ $('shiftBtn').addEventListener('click',()=>{shiftLoad();
+  if(SHIFT.interrupted&&!SHIFT.on)shiftStart(true);else if(SHIFT.on)shiftStop('user');else shiftStart(false)});
+ $('shiftDimBtn').addEventListener('click',()=>{shiftLoad();
+  if(SHIFT.interrupted&&!SHIFT.on){shiftStop('killed');return}
+  const d=$('shiftDim');if(d){d.classList.remove('hide');shiftDimText()}});
+ const d=$('shiftDim');if(d)d.addEventListener('click',()=>{d.classList.add('hide');shiftDim(true)});
+ ['touchstart','click','keydown'].forEach(ev=>document.addEventListener(ev,shiftTouch,{passive:true,capture:true}));
+ setInterval(()=>{if(SHIFT.on){shiftPolicyTick(NOW());
+  /* no fix for a while while visible: the GPS went silent (in a building, switched off) */
+  const now=NOW();if(!SHIFT.paused&&document.visibilityState==='visible'&&SHIFT.lastFix&&now-SHIFT.lastFix>SHIFT_GAP_NOFIX*3){
+   shiftGap(now,now-SHIFT.lastFix,'nofix');SHIFT.lastFix=now}
+  shiftDraw();if(!$('shiftDim').classList.contains('hide'))shiftDimText()}},60000);
+ setTimeout(()=>{shiftLoad();shiftDraw();appHello()},0);
+ setInterval(()=>{if(APP.ok&&document.visibilityState==='visible')appDrain()},30000)})();"""
+
+
+def texts(tr):
+    return {
+        "shiftTitle": tr("Shift"),
+        "shiftStart": tr("Start shift"),
+        "shiftEnd": tr("End shift"),
+        "shiftResume": tr("Resume"),
+        "shiftHint": tr("For a full track of the working day: the page keeps the screen on and marks every gap."),
+        "shiftOn": tr("Shift on since {t}"),
+        "shiftCounts": tr("{n} points · {g} gaps"),
+        "shiftCharge": tr("Shift mode keeps the screen on. Connect a charger or a power bank."),
+        "shiftDimNow": tr("Dim the screen"),
+        "shiftDimTxt": tr("Shift on for {t} · tap to show the page"),
+        "shiftNoLock": tr("This browser cannot keep the screen on. Recording stops when the screen turns off."),
+        "shiftLockRefused": tr("The phone refused to keep the screen on (battery saver?). Recording stops when the "
+                               "screen turns off."),
+        "shiftBattery": tr("Battery low ({p}%). Plug in to keep recording."),
+        "shiftInterrupted": tr("The shift was interrupted at {t}. Resume?"),
+        "shiftHours": tr("Outside work hours: recording paused."),
+        "shiftNotAllowed": tr("Location sharing is off for this link, so a shift cannot start."),
+        "shiftCapped": tr("The shift ended by itself after 12 hours."),
+        "shiftAppTitle": tr("Biruni is recording your location for this shift"),
+        "shiftAppText": tr("Recording continues with the screen locked."),
+        "shiftPause": tr("Pause"),
+        "shiftNeedNotify": tr("Allow notifications to start a shift."),
+        "shiftNeedLocation": tr("Allow location for Biruni to start a shift."),
+        "shiftAppFail": tr("The app could not start the shift."),
+        "shiftBatteryOpt": tr("Keep Biruni running: allow it in the battery settings."),
+        "workNeedNotify": tr("Allow notifications so Biruni keeps sending with the screen locked."),
+    }
