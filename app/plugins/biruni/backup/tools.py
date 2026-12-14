@@ -39,6 +39,14 @@ PINNED = {
         "exe_sha256": "acd80683e23151e93bbe0d6ffa74d26e542ec510332f630beecb9944f8d1a623",
         "member": "rclone-v1.76.0-windows-amd64/rclone.exe",
     },
+    # RTKLIB-EX (demo5) rnx2rtkp.exe for the office GNSS post-processing (gnsspp\rtklib.py); BSD-2-Clause.
+    "rtklib": {
+        "version": "2.5.1",
+        "url": "https://github.com/rtklibexplorer/RTKLIB/releases/download/v2.5.1/RTKLIB_EX_2.5.1.zip",
+        "zip_sha256": "0b20c940b1939b0701f0ee027daf5225221120dbff50c3f563f8705fd0b496f5",
+        "exe_sha256": "e3dcb3d7ebc57ed8fb3d48f6be2de70c0744b6ad56913846e4b303297a348926",
+        "member": "RTKLIB_EX_2.5.1/rnx2rtkp.exe",
+    },
 }
 
 

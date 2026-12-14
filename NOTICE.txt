@@ -62,6 +62,10 @@ unmodified official builds, each with its licence text in its folder):
                      https://rclone.org  source: https://github.com/rclone/rclone  (fetched on demand for
                      off-site backup copies, checked against the release's SHA256SUMS; see
                      scripts/tool-licenses/rclone/LICENSE.txt)
+  RTKLIB-EX 2.5.1 .. BSD-2-Clause, Copyright (c) 2007-2020, T. Takasu (demo5 fork by rtklibexplorer)
+                     https://github.com/rtklibexplorer/RTKLIB  (only rnx2rtkp.exe, the unmodified release
+                     build, for office post-processing of phone GNSS logs; see
+                     scripts/tool-licenses/rtklib/LICENSE.txt)
 
 Not included: the ERDAS ECW/JP2 SDK, the MrSID DSDK and the Oracle Instant
 Client that the QGIS installer ships are NOT redistributed with Biruni GIS,

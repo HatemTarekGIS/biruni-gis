@@ -49,6 +49,7 @@ $ToolUrls = @{
     "WhiteboxTools_win_amd64.zip"      = "https://www.whiteboxgeo.com/WBT_Windows/WhiteboxTools_win_amd64.zip"
     "libredwg-0.14-win64.zip"          = "https://github.com/LibreDWG/libredwg/releases/download/0.14/libredwg-0.14-win64.zip"
     "restic_0.20.0_windows_amd64.zip"  = "https://github.com/restic/restic/releases/download/v0.20.0/restic_0.20.0_windows_amd64.zip"
+    "RTKLIB_EX_2.5.1.zip"              = "https://github.com/rtklibexplorer/RTKLIB/releases/download/v2.5.1/RTKLIB_EX_2.5.1.zip"
 }
 # Shapely wheel that scripts\patch_engine.py installs into the engine (it silently skips it if the file is missing)
 $Wheel = @{

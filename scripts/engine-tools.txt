@@ -14,3 +14,7 @@ libredwg | libredwg-0.14-win64.zip | 1ad7e15344d20b3426c3435b078d82fb84b35062815
 #   zip sha256 is the line for restic_0.20.0_windows_amd64.zip in the release's SHA256SUMS; the program inside is
 #   2683eb2b061f11568b9132ac0242f183ba4b3a0ed7630f1186a57e889c82a0e2 (pinned again in app/plugins/biruni/backup/tools.py).
 restic | restic_0.20.0_windows_amd64.zip | bba9061c3dce081701ab353ec8cb73a78be73b71a538aad560f2d1067602b7fe | restic_0.20.0_windows_amd64.exe
+# RTKLIB-EX 2.5.1 (rtklibexplorer demo5), BSD-2-Clause - https://github.com/rtklibexplorer/RTKLIB/releases/tag/v2.5.1 (office GNSS post-processing, gnsspp\ package)
+#   Only rnx2rtkp.exe is taken (it needs only KERNEL32, USER32 and WINMM). Not the GUI apps, not convbin, and never wget.exe (GPL) or the 45 MB antenna file.
+#   The zip carries no licence file: the BSD-2 text of the repository's license.txt is in scripts/tool-licenses/rtklib/. The program is pinned again in app/plugins/biruni/backup/tools.py.
+rtklib | RTKLIB_EX_2.5.1.zip | 0b20c940b1939b0701f0ee027daf5225221120dbff50c3f563f8705fd0b496f5 | RTKLIB_EX_2.5.1/rnx2rtkp.exe

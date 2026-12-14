@@ -1,7 +1,7 @@
 """Where the command-line tools shipped beside the engine live, and how they are run.
 
 The release puts each in engine/tools/<name>/ (scripts/add_tools.py, from scripts/engine-tools.txt): the
-free and open WhiteboxTools core and LibreDWG. BIRUNI_TOOLS (a folder holding <name>/ folders) overrides it,
+free and open WhiteboxTools core, LibreDWG and RTKLIB's rnx2rtkp. BIRUNI_TOOLS (a folder holding <name>/ folders) overrides it,
 for a developer's copy.
 """
 import os
@@ -9,7 +9,7 @@ import re
 import shutil
 import subprocess
 
-TOOLS = {"whitebox": "whitebox_tools.exe", "libredwg": "dwg2dxf.exe"}
+TOOLS = {"whitebox": "whitebox_tools.exe", "libredwg": "dwg2dxf.exe", "rtklib": "rnx2rtkp.exe"}
 
 
 def engine_root():
