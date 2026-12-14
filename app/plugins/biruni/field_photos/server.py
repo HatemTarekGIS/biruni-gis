@@ -2179,12 +2179,19 @@ button{font:inherit;cursor:pointer}
  padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:var(--bg)}
 .brand{display:flex;min-width:0;align-items:center;gap:9px;font-weight:700;font-size:17px;letter-spacing:-.01em}
 .brandcopy{min-width:0;line-height:1.12}.brandline{display:flex;align-items:center;min-width:0;gap:7px}
-#title{display:block;min-width:0;max-width:34vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#title{display:block;min-width:0;max-width:62vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .byline{display:block;margin-top:2px;font-size:10px;font-weight:600;letter-spacing:.02em;color:var(--dim);white-space:nowrap}
 .logo{width:30px;height:30px;border-radius:10px;background:var(--accent);color:var(--ink);display:grid;place-items:center;font-size:18px}
 #brLogo{display:none;width:30px;height:30px;object-fit:contain;border-radius:8px;flex:none}
-.tools{display:flex;gap:8px;align-items:center;min-width:0}
-#waitPill{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis}   /* a long count never widens the page */
+.top{flex-wrap:wrap;row-gap:8px}
+.top::after{content:'';order:2;flex-basis:100%;height:0}   /* the break between the two rows */
+.tools{display:contents}
+.brand{order:0;flex:1 1 auto}
+#langBtn{order:1;flex:none}
+#chip{order:3;flex:none}
+#trkPill{order:4;flex:none}
+#waitPill{order:5;flex:1 1 0;display:block;min-width:0;overflow:hidden;text-overflow:ellipsis}   /* a long count never widens the page */
+#waitPill.hide,#trkPill.hide{display:none}
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:6px 11px;border-radius:999px;
  background:var(--card);border:1px solid var(--line);color:var(--dim);white-space:nowrap}
 .pill.warn{border-color:var(--fair);color:var(--fair);font-weight:700}
