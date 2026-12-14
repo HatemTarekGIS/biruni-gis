@@ -1065,8 +1065,8 @@
 4203
 ],
 "field_photos/server.py": [
-"cbcd285992ad42e51ed8bbf84bd198d2041a7c28b7f7880991c8ef8044dea103",
-236028
+"96d357e26bacd1076433556de1ac9b374ac1aa27126ab05e4a6a8defd047db8c",
+236413
 ],
 "field_photos/shift_layer.py": [
 "0fa76fd37c39e0c10ae22144f35beeaee41801c2f724c6eddb2e0c5dd27f06dc",
@@ -1349,8 +1349,8 @@
 7710
 ],
 "i18n/ar.json": [
-"ac2fb0df3dcac481ad461036290a0979dd34eddfb3ab4393b6d9e54f87b9145c",
-1038601
+"da7361a8b58871e013a58bc52431883b2d15225678090a772feafecc3b3e24a1",
+1038691
 ],
 "i18n/es.json": [
 "c6675e30ab8e81dd772c84e13fa0743224f681c857d60f170136667671ac270d",
@@ -4653,7 +4653,7 @@
 724
 ],
 "version.py": [
-"09e055b8e5882decee70c03176530620c1c4266b3c58d93fe4456a760afe5eac",
+"6be976f2c1e522c39f1740231cb9aad9c8bad5677d355e9d41a89f3faa5f3e21",
 800
 ],
 "watermark/__init__.py": [
@@ -4683,9 +4683,9 @@
 },
 "format": "biruni-update",
 "notes": {
-"ar": "صفحة الهاتف: حالة الاتصال أوضح (عبر خوادم الترحيل / عبر Google Drive)، وعدّاد «وصل إلى الحاسوب» يحتسب كل الصور.",
-"en": "Phone page: clearer link status (via relays / via Google Drive); 'Reached the computer' counter counts every photo."
+"ar": "صفحة الهاتف: تتابع العمل تلقائيًا إذا أغلق النظام التطبيق في الخلفية.",
+"en": "Phone page: resumes work by itself if the system closed the app in the background."
 },
-"published": "2026-12-14T18:30:59+00:00",
-"version": "0.3.11"
+"published": "2026-12-14T19:29:00+00:00",
+"version": "0.3.12"
 }
