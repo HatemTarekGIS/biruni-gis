@@ -85,6 +85,7 @@ class BiruniPlugin(QObject):
         self.history = ProjectHistory(self)
         self.support = Support(self)
         self._add_docks()
+        self._optional("panes", lambda: setattr(self, "pane_tabs", __import__("biruni.panes", fromlist=["x"]).PaneTabs(self)))
 
         self.theme.apply()
         self.branding.install()
@@ -471,6 +472,8 @@ class BiruniPlugin(QObject):
         self._optional("backup", lambda: __import__("biruni.backup.schedule", fromlist=["x"]).stop(self))
 
         uninstall_recorder()
+        if getattr(self, "pane_tabs", None) is not None:
+            self.pane_tabs.unload()
         try:
             self.iface.initializationCompleted.disconnect(self._on_initialized)
         except TypeError:
