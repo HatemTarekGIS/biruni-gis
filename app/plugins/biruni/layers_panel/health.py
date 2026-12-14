@@ -94,6 +94,7 @@ class Health(QObject):
         self.render_times = {}  # layer id -> seconds of its last drawing
         self.watched = {}  # layer id -> [(signal, slot)]
         self.pending = set()
+        self.retired = []  # badges taken off their layers, kept alive (see _retire)
         self.menu = None
         self.flag_added = False
         self.timer = QTimer(self)
@@ -151,7 +152,7 @@ class Health(QObject):
             self.render_times.pop(lid, None)
             ind = self.indicators.pop(lid, None)
             if ind is not None:
-                ind.deleteLater()
+                self._retire(lid, ind)
 
     def _tree_added(self, node, first, last):
         """Nodes added or moved (dragging a layer makes a new node): the badge goes on the new node."""
@@ -164,10 +165,23 @@ class Health(QObject):
                 for n in child.findLayers():
                     self.schedule(n.layerId())
 
+    def _retire(self, lid, ind):
+        """Take a badge off its layer without deleting it. The layer tree view keeps plain pointers to the
+        badges of each node and does not always forget them when a node goes (a project read again, a layer
+        removed); a deleted badge left there crashed Biruni the next time the view's badges were listed. Kept
+        here, a retired badge stays a valid object (it belongs to the view and goes with it)."""
+        try:
+            node = QgsProject.instance().layerTreeRoot().findLayer(lid)
+            if node is not None:
+                self.view.removeIndicator(node, ind)
+        except RuntimeError:
+            pass
+        self.retired.append(ind)
+
     def _project_read(self, *_args):
         self.render_times.clear()
-        for ind in self.indicators.values():
-            ind.deleteLater()
+        for lid, ind in self.indicators.items():
+            self._retire(lid, ind)
         self.indicators.clear()
         self.problems.clear()
         self.schedule_all()
@@ -221,6 +235,13 @@ class Health(QObject):
 
     # ---- badges ------------------------------------------------------------------------------------------------
     def flush(self):
+        from qgis.PyQt.QtWidgets import QApplication
+
+        if QApplication.activeModalWidget() is not None:
+            # a dialog's own event loop, e.g. QGIS asking about unavailable layers in the middle of reading a
+            # project: the layer tree is half built, so the badges wait until the dialog is closed
+            self.timer.start()
+            return
         project = QgsProject.instance()
         crs = project.crs()
         for lid in list(self.pending):
@@ -237,10 +258,8 @@ class Health(QObject):
         if not probs:
             self.problems.pop(lid, None)
             if ind is not None:
-                if node is not None:
-                    self.view.removeIndicator(node, ind)
                 self.indicators.pop(lid, None)
-                ind.deleteLater()
+                self._retire(lid, ind)
             return
         self.problems[lid] = probs
         if node is None:

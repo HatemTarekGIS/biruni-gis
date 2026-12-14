@@ -13,7 +13,9 @@ from .i18n import tr
 REMOTE = {"postgres", "oracle", "mssql", "hana", "db2", "wfs", "oapif", "arcgisfeatureserver", "arcgismapserver",
           "virtual", "sensorthings", "WFS"}
 ICON_COLOR = "#8a94a6"  # readable on light and dark themes
-_state = {"iface": None, "indicators": {}, "conns": [], "pending": set(), "timer": None}
+# "retired": badges taken off their layers but kept alive - the layer tree view keeps plain pointers to a node's
+# badges, and a badge deleted while still listed there crashed Biruni (a project read again, a crash restore)
+_state = {"iface": None, "indicators": {}, "conns": [], "pending": set(), "timer": None, "retired": []}
 
 
 def _sidecars(path):
@@ -208,9 +210,22 @@ def _layers_added(layers):
         _watch(layer)
 
 
+def _retire(lid, ind):
+    view = _view()
+    try:
+        node = QgsProject.instance().layerTreeRoot().findLayer(lid)
+        if view is not None and node is not None:
+            view.removeIndicator(node, ind)
+    except RuntimeError:
+        pass
+    _state["retired"].append(ind)
+
+
 def _layers_removed(ids):
     for lid in ids:
-        _state["indicators"].pop(lid, None)
+        ind = _state["indicators"].pop(lid, None)
+        if ind is not None:
+            _retire(lid, ind)
 
 
 def refresh_all():
@@ -221,6 +236,8 @@ def refresh_all():
 
 def _project_read(*_args):
     # the layer tree is rebuilt on reading a project: indicators of the old nodes are gone
+    for lid, ind in _state["indicators"].items():
+        _retire(lid, ind)
     _state["indicators"].clear()
     for lid, layer in QgsProject.instance().mapLayers().items():
         if isinstance(layer, QgsVectorLayer):
@@ -252,4 +269,4 @@ def uninstall():
             sig.disconnect(slot)
         except (TypeError, RuntimeError):
             pass
-    _state.update(iface=None, indicators={}, conns=[], pending=set())
+    _state.update(iface=None, indicators={}, conns=[], pending=set())  # retired badges stay referenced

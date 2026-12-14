@@ -39,7 +39,7 @@ import os
 import shutil
 
 from qgis.core import (Qgis, QgsMessageLog, QgsProject, QgsSettings, QgsVectorFileWriter, QgsVectorLayer)
-from qgis.PyQt.QtCore import QObject, QTimer
+from qgis.PyQt.QtCore import QObject, Qt, QTimer
 from qgis.PyQt.QtWidgets import QPushButton
 
 from .i18n import tr
@@ -383,7 +383,8 @@ class AutoSaver(QObject):
             bar.popWidget(item)
 
         # popping the message deletes the button, so never inside its own clicked signal
-        btn.clicked.connect(lambda: QTimer.singleShot(0, save))
+        btn.clicked.connect(save, Qt.ConnectionType.QueuedConnection)
+        self._remind_refs = (item, btn, save)
         item.layout().addWidget(btn)
         bar.pushWidget(item, Qgis.MessageLevel.Warning, 0)
 
@@ -462,10 +463,14 @@ class AutoSaver(QObject):
                 text = tr("Automatic project copy: {p}").format(p=rec) + ("\n\n" + text if text else "")
             QMessageBox.information(self.iface.mainWindow(), APP_NAME, text)
 
-        # popping the message deletes its buttons, so never inside their own clicked signal
-        yes.clicked.connect(lambda: QTimer.singleShot(0, restore_all))
-        no.clicked.connect(lambda: QTimer.singleShot(0, drop_all))
-        more.clicked.connect(lambda: QTimer.singleShot(0, show_details))
+        # popping the message deletes its buttons, so never inside their own clicked signal: a queued connection
+        # runs the action from the event loop once the click is over. The handlers and widgets are kept on the
+        # saver so nothing they use is collected while the message is up.
+        queued = Qt.ConnectionType.QueuedConnection
+        yes.clicked.connect(restore_all, queued)
+        no.clicked.connect(drop_all, queued)
+        more.clicked.connect(show_details, queued)
+        self._offer_refs = (item, yes, more, no, restore_all, drop_all, show_details)
         for b in (yes, more, no):
             item.layout().addWidget(b)
         bar.pushWidget(item, Qgis.MessageLevel.Warning, 0)

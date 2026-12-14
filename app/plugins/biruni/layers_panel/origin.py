@@ -59,6 +59,7 @@ class Origin(QObject):
         self.view = view
         self.recent = []  # (monotonic time, tool name, {result strings})
         self.indicators = {}  # layer id -> indicator
+        self.retired = []  # badges taken off their layers, kept alive (see _retire)
         self.pending = set()
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
@@ -107,7 +108,7 @@ class Origin(QObject):
         for lid in ids:
             ind = self.indicators.pop(lid, None)
             if ind is not None:
-                ind.deleteLater()
+                self._retire(lid, ind)
 
     def _tree_added(self, node, first, last):
         children = node.children()
@@ -119,9 +120,20 @@ class Origin(QObject):
                 if n.layerId() in self.indicators or origin_of(n.layer()):
                     self.schedule(n.layerId())
 
+    def _retire(self, lid, ind):
+        """Take a badge off its layer without deleting it: the layer tree view keeps plain pointers to a node's
+        badges, and a badge deleted while still listed there crashed Biruni (see layers_panel/health.py)."""
+        try:
+            node = QgsProject.instance().layerTreeRoot().findLayer(lid)
+            if node is not None:
+                self.view.removeIndicator(node, ind)
+        except RuntimeError:
+            pass
+        self.retired.append(ind)
+
     def _project_read(self, *_args):
-        for ind in self.indicators.values():
-            ind.deleteLater()
+        for lid, ind in self.indicators.items():
+            self._retire(lid, ind)
         self.indicators.clear()
         for lid, layer in QgsProject.instance().mapLayers().items():
             if origin_of(layer):
