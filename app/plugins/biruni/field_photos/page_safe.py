@@ -321,7 +321,12 @@ async function safeShareRescue(item){
   links.textContent='';
   const a=document.createElement('a');
   a.href=URL.createObjectURL(outBlob);a.download=name;a.textContent='⬇ '+name;
+  if(APP.ok)a.addEventListener('click',ev=>{ev.preventDefault();safeAppRescue(outBlob,name)});   /* a WebView cannot download a blob */
   links.appendChild(a);
+ }
+ if(APP.ok){   /* inside Biruni's app: the app saves the file and opens the share sheet; counted only when it was saved */
+  const saved=await safeAppRescue(outBlob,name);
+  return {name:name,blob:outBlob,shared:saved};
  }
  let shared=false,shareAttempted=false;
  if(typeof File==='function'&&navigator.share){
@@ -338,6 +343,23 @@ async function safeShareRescue(item){
  return {name:name,blob:outBlob,shared:shared};
 }
 if($('rescueBtn'))$('rescueBtn').onclick=()=>safeShareRescue();
+
+/* ---- Inside Biruni's Android app: the app saves the file on the phone and opens the share sheet (page_shift.py) ---- */
+function safeAppMsg(r){
+ if(!(r&&r.ok&&r.saved))return r&&r.err==='space'?(T.fileNoSpace||'Not enough free space on this phone to save the backup.')
+  :(T.fileFail||'The app could not save the backup. Try again.');
+ return r.where==='app'?(T.fileSavedApp||"Saved in the app's folder on this phone. Send it now to keep a copy outside the app.")
+  :(T.fileSavedDl||'Saved on this phone in Downloads/Biruni. Choose an app to send it.')}
+function safeAppProgress(info){return p=>{const m=(T.fileSaving||'Saving the backup on this phone… {p}%').replace('{p}',Math.round(Math.max(0,Math.min(1,p))*100));
+ if(info)info.textContent=m}}
+/* true = every file was saved on the phone (the share sheet was asked for too) */
+async function safeAppRescue(blob,name){
+ if(!appFileOk()){toast(T.fileOld||'This version of the app cannot save the backup. Update the Biruni app.');return false}
+ const r=await appShareFiles([{blob:blob,name:name}],T.exportTitle||'Biruni backup',null);
+ if(r&&r.err==='busy')return false;
+ toast(safeAppMsg(r));
+ if(!(r&&r.ok&&r.saved))return false;
+ safeCounterInc(SAFE_RV_KEY,'rv');return true}
 
 /* ---- Orphan & damaged banners ---- */
 async function updateOrphanBanner(){
@@ -552,6 +574,13 @@ async function buildBundles(maxChunkBytes){
  out.unsealed=unsealed;
  return out;
 }
+/* the backup counts as made: the time of it, the counter the office sees, the "newer items" note */
+async function safeMarkExported(){
+ const nowTs=NOW();
+ keep('biruni-last-export-'+ROOM,String(nowTs));
+ keep('biruni-last-export',String(nowTs));
+ safeCounterInc(SAFE_EX_KEY,'ex');
+ await updateLastExportInfo()}
 async function exportBundles(){
  const info=$('exportInfo'),links=$('exportLinks'),btn=$('exportBtn');
  if(btn)btn.disabled=true;
@@ -570,9 +599,20 @@ async function exportBundles(){
    return [];
   }
   const total=bundles.reduce((s,b)=>s+b.count,0);
+  /* inside Biruni's app a tapped link asks the app to save and share the files (a WebView cannot download a blob) */
+  const appRun=async()=>{const r=await appShareFiles(bundles.map(b=>({blob:b.blob,name:b.name})),T.exportTitle||'Biruni backup',safeAppProgress(info));
+   if(r&&r.err==='busy')return false;
+   const m0=safeAppMsg(r),m=notes.length?(m0+' · '+notes.join(' · ')):m0;if(info)info.textContent=m;toast(m);
+   if(!(r&&r.ok&&r.saved))return false;
+   await safeMarkExported();return true};
   if(links){for(const b of bundles){const a=document.createElement('a');
    a.href=URL.createObjectURL(b.blob);a.download=b.name;a.textContent='⬇ '+b.name+' ('+b.count+')';
+   if(APP.ok)a.addEventListener('click',ev=>{ev.preventDefault();if(appFileOk())appRun();else{const m=T.fileOld||'This version of the app cannot save the backup. Update the Biruni app.';if(info)info.textContent=m;toast(m)}});
    links.appendChild(a)}}
+  if(APP.ok){   /* the app saves the files and opens one share sheet; counted only when every file was saved */
+   if(!appFileOk()){const m=T.fileOld||'This version of the app cannot save the backup. Update the Biruni app.';
+    if(info)info.textContent=m;toast(m);return bundles}
+   await appRun();return bundles}
   let shared=false,cancelled=false,clicked=false;
   if(typeof File==='function'&&navigator.share&&navigator.canShare){
    try{const files=bundles.map(b=>new File([b.blob],b.name,{type:'application/octet-stream'}));
@@ -587,11 +627,7 @@ async function exportBundles(){
    const m=T.exportPending||'The backup is ready but was not saved yet. Tap a file below to save it.';
    if(info)info.textContent=notes.length?(m+' · '+notes.join(' · ')):m;
    toast(m);return bundles}
-  const nowTs=NOW();
-  keep('biruni-last-export-'+ROOM,String(nowTs));
-  keep('biruni-last-export',String(nowTs));
-  safeCounterInc(SAFE_EX_KEY,'ex');
-  await updateLastExportInfo();
+  await safeMarkExported();
   const baseMsg=(T.exportDone||'Exported {n} sealed items ({f} file(s)). Nothing was deleted from this phone.').replace('{n}',total).replace('{f}',bundles.length);
   const msg=notes.length?(baseMsg+' · '+notes.join(' · ')):baseMsg;
   if(info)info.textContent=msg;toast(msg);return bundles}
@@ -632,4 +668,10 @@ def texts(tr):
         "lastExportInfo": tr("Last backup file: {t} - {n} newer items are not in it"),
         "exportSkipped": tr("{n} items could not be read and were left out"),
         "exportUnsealed": tr("{n} items cannot be exported yet: this phone has not received the office key."),
+        "fileSaving": tr("Saving the backup on this phone… {p}%"),
+        "fileSavedDl": tr("Saved on this phone in Downloads/Biruni. Choose an app to send it."),
+        "fileSavedApp": tr("Saved in the app's folder on this phone. Send it now to keep a copy outside the app."),
+        "fileNoSpace": tr("Not enough free space on this phone to save the backup."),
+        "fileFail": tr("The app could not save the backup. Try again."),
+        "fileOld": tr("This version of the app cannot save the backup. Update the Biruni app."),
     }

@@ -6,6 +6,7 @@ the app followed by the page, and no CSP violations.
 Run:  engine\bin\python-qgis.bat tests\test_phone_native.py
 """
 import base64
+import hashlib
 import json
 import os
 import re
@@ -338,6 +339,212 @@ try:
      let err='';try{await appWork(true,true);await count();await start({})}catch(e){err=String(e)}
      window.BiruniNative=keep;all=window.__realAll;started=false;return {err}})()""")
     check(r == {"err": ""}, f"without the app nothing throws ({r})")
+
+    # 11. saving and sending a backup file through the app (cap file1): a fake app that checks every chunk like
+    #     FileXfer.kt does (strict seq, exact size, chained SHA-256), over binary frames and over base64
+    def chain_hex(chunks):
+        c = bytes(32)
+        for ch in chunks:
+            c = hashlib.sha256(c + hashlib.sha256(ch).digest()).digest()
+        return c.hex()
+
+    check(chain_hex([b"abc", b"def"]) == "f191db04b526f1e7a178d5da326687c0b27b531fbabde4f555ca7fdd6a239964"
+          and chain_hex([bytes(range(256)), b"\xff" * 5, b"z"])
+          == "ef08354f50eeb55c80b6a24373530f8421e68b451867311663b649f29be2075d",
+          "the hash chain gives the same sums as FileXferTest.kt")
+
+    ajs(r"""(async()=>{
+     const hex=u=>Array.from(u,v=>v.toString(16).padStart(2,'0')).join('');
+     const sha=async u=>new Uint8Array(await crypto.subtle.digest('SHA-256',u));
+     const FX={x:7000,open:null,finished:[],shares:[],aborts:[],log:[],chunk:64,binOk:true,failBin:false,failEnd:null,
+      beginErr:null,saved:true,where:'downloads',shareErr:null,frames:0,texts:0,lens:[]};window.FX=FX;
+     const dec=(typeof b64u==='object'?b64u:H64).dec;
+     FX.reset=()=>{Object.assign(FX,{open:null,finished:[],shares:[],aborts:[],log:[],binOk:true,failBin:false,failEnd:null,
+      beginErr:null,saved:true,where:'downloads',shareErr:null,frames:0,texts:0,lens:[]});F.log=[]};
+     FX.take=async(x,seq,u,frame)=>{const o=FX.open;if(!o||o.x!==x)return {ok:false,err:'gone'};
+      if(!u||o.bin!==frame||(frame&&FX.failBin))return {ok:false,err:'args'};
+      if(seq!==o.next)return {ok:false,err:'seq'};
+      if(u.length<1||u.length>FX.chunk||o.got+u.length>o.size)return {ok:false,err:'size'};
+      const cc=new Uint8Array(64);cc.set(o.c,0);cc.set(await sha(u),32);o.c=await sha(cc);
+      o.parts.push(u.slice());o.got+=u.length;o.next++;if(frame)FX.frames++;else FX.texts++;FX.lens.push(u.length);
+      return {ok:true,got:o.got}};
+     FX.ops={
+      fileBegin:async m=>{if(FX.beginErr)return {ok:false,err:FX.beginErr};
+       if(!/^[A-Za-z0-9._-]+\.(bfx|jpg)$/.test(m.name)||!(m.size>0))return {ok:false,err:'args'};
+       if(FX.open)return {ok:false,err:'busy'};
+       const bin=FX.binOk&&m.bin!==false;
+       FX.open={x:++FX.x,name:m.name,size:m.size,bin:bin,got:0,next:0,parts:[],c:new Uint8Array(32)};
+       return {ok:true,x:FX.open.x,bin:bin,chunk:FX.chunk}},
+      fileChunk:async m=>FX.take(m.x,m.seq,typeof m.b==='string'?dec(m.b):null,false),
+      fileEnd:async m=>{const o=FX.open;if(!o||o.x!==m.x)return {ok:false,err:'gone'};FX.open=null;
+       if(o.got!==o.size)return {ok:false,err:'size'};
+       if(m.sum!==hex(o.c))return {ok:false,err:'sum'};
+       if(FX.failEnd)return {ok:false,err:FX.failEnd};
+       const bytes=new Uint8Array(o.size);let p=0;for(const q of o.parts){bytes.set(q,p);p+=q.length}
+       FX.finished.push({x:o.x,name:o.name,sum:m.sum,bytes:bytes});
+       return {ok:true,saved:FX.saved,where:FX.saved?FX.where:''}},
+      fileShare:async m=>{FX.shares.push(m);return FX.shareErr?{ok:false,err:FX.shareErr}:{ok:true}},
+      fileAbort:async m=>{FX.aborts.push(m.x);if(FX.open&&FX.open.x===m.x)FX.open=null;return {ok:true}}};
+     BiruniNative.postMessage=function(s){
+      if(typeof s!=='string'){const dv=new DataView(s),x=dv.getUint32(4,false),seq=dv.getUint32(8,false);
+       FX.log.push({x:x,seq:seq,magic:String.fromCharCode(...new Uint8Array(s,0,4)),len:s.byteLength});
+       Promise.resolve().then(async()=>{const r=await FX.take(x,seq,new Uint8Array(s,12),true);
+        this.onmessage({data:JSON.stringify(Object.assign({id:'f'+x+'-'+seq},r))})});return}
+      const m=JSON.parse(s);F.log.push(m);   /* answered at once, not by a timer: a page nobody looks at throttles timers */
+      const send=r=>{if(r&&this.onmessage)this.onmessage({data:JSON.stringify(Object.assign({id:m.id},r))})};
+      if(FX.ops[m.op])Promise.resolve().then(async()=>send(await FX.ops[m.op](m)));
+      else setTimeout(()=>send(F.handle(m)),5)};
+     if(!APP.caps.includes('file1'))APP.caps=APP.caps.concat(['file1']);
+     window.BIRUNI_NO_AUTODL=true;window.CLICKS=0;document.addEventListener('click',()=>{window.CLICKS++},true);
+     for(const [n,k] of [['nat-photo-0001',1],['nat-photo-0002',5]]){
+      const jpg=new Uint8Array([0xff,0xd8,0xff,0xe0,0,16,74,70,73,70,0,1,k,2,3,4,0xff,0xd9]);
+      await put({id:n,blob:new Blob([jpg],{type:'image/jpeg'}),meta:{id:n,lat:30.04+k/1e4,lon:31.23,acc:4,t:1763370000000+k,
+       surveyor:'NatSecret',by:'NatSecret',note:'NatNote',kind:'Pole'},st:0,room:ROOM})}
+     return true})()""")
+
+    EXP_JS = r"""(async()=>{const tl=[],kt=toast;toast=s=>tl.push(s);
+     const before={ex:safeCounterGet(SAFE_EX_KEY,safeExMem),last:kept('biruni-last-export-'+ROOM)||''};
+     let bundles;try{bundles=await exportBundles()}finally{toast=kt}
+     while(APP.fileBusy)await new Promise(r=>setTimeout(r,20));
+     return {n:bundles.length,fin:FX.finished.map(f=>({x:f.x,name:f.name,sum:f.sum,b:b64u.enc(f.bytes)})),
+      shares:FX.shares,aborts:FX.aborts,frames:FX.frames,texts:FX.texts,maxLen:Math.max(0,...FX.lens),
+      magic:FX.log.every(f=>f.magic==='BFC1'),ops:F.log.map(x=>x.op).filter(o=>/^file/.test(o)),
+      begins:F.log.filter(x=>x.op==='fileBegin').map(x=>x.bin),
+      chunkKeys:F.log.filter(x=>x.op==='fileChunk').map(x=>Object.keys(x).sort().join(',')).filter((v,i,a)=>a.indexOf(v)===i),
+      ex:safeCounterGet(SAFE_EX_KEY,safeExMem)-before.ex,moved:(kept('biruni-last-export-'+ROOM)||'')!==before.last,
+      info:$('exportInfo').textContent,toast:tl,clicks:window.CLICKS}})()"""
+
+    def unb64(s):
+        return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+
+    SAVED_DL = "Saved on this phone in Downloads/Biruni. Choose an app to send it."
+    SAVED_APP = "Saved in the app's folder on this phone. Send it now to keep a copy outside the app."
+    FAIL = "The app could not save the backup. Try again."
+
+    # binary frames: the export reaches the app whole, the office imports it, and it counts as made
+    ajs(r"""(async()=>{FX.reset();FX.chunk=64;return true})()""")
+    r = ajs(EXP_JS)
+    fin = r.get("fin") if isinstance(r, dict) else []
+    raw1 = unb64(fin[0]["b"]) if fin else b""
+    check(isinstance(r, dict) and r["n"] == 1 and len(fin) == 1 and fin[0]["name"].endswith(".bfx")
+          and r["ops"] == ["fileBegin", "fileEnd", "fileShare"] and r["begins"] == [True],
+          f"in the app the export goes begin, binary chunks, end, one share ({r and r.get('ops')})")
+    check(isinstance(r, dict) and r["frames"] >= 2 and r["texts"] == 0 and r["maxLen"] <= 64 and r["magic"],
+          f"the chunks are binary frames with the BFC1 header, none above the size the app gave ({r and (r['frames'], r['maxLen'])})")
+    check(isinstance(r, dict) and len(r["shares"]) == 1 and r["shares"][0]["xs"] == [f["x"] for f in fin]
+          and bool(r["shares"][0]["title"]), f"one fileShare names the saved file ({r and r.get('shares')})")
+    check(bool(fin) and fin[0]["sum"] == chain_hex([raw1[i:i + 64] for i in range(0, len(raw1), 64)]),
+          "the sum the page sent is the chain of the chunks, recomputed in Python")
+    store = server.PhotoStore(os.path.join(work, "native_office"))
+    try:
+        res = bundle.import_bundle(raw1, store, hk)
+    except Exception as e:      # noqa: BLE001
+        res = {"error": str(e)}
+    check(res.get("total") == 2 and res.get("imported") == 2, f"the office imports what the app received ({res})")
+    check(isinstance(r, dict) and r["ex"] == 1 and r["moved"] and r["info"].startswith(SAVED_DL)
+          and r["toast"] and r["toast"][-1].startswith(SAVED_DL),
+          f"saved, so it counts as made and the worker is told where it is ({r and (r['ex'], r['info'])})")
+
+    # base64 (an app whose WebView takes no ArrayBuffer): the same bytes arrive
+    ajs(r"""(async()=>{FX.reset();FX.chunk=64;FX.binOk=false;return true})()""")
+    r = ajs(EXP_JS)
+    fin2 = r.get("fin") if isinstance(r, dict) else []
+    check(isinstance(r, dict) and r["frames"] == 0 and r["texts"] >= 2 and r["begins"] == [True]
+          and r["chunkKeys"] == ["b,id,op,seq,v,x"] and r["ex"] == 1,
+          f"without ArrayBuffer support the chunks go as base64 messages ({r and (r['frames'], r['texts'], r['chunkKeys'])})")
+    check(bool(fin2) and bool(fin) and fin2[0]["b"] == fin[0]["b"] and fin2[0]["sum"] == fin[0]["sum"],
+          "binary and base64 give the same file and the same sum")
+
+    # older phone: kept in the app's own folder, said honestly
+    ajs(r"""(async()=>{FX.reset();FX.chunk=64;FX.where='app';return true})()""")
+    r = ajs(EXP_JS)
+    check(isinstance(r, dict) and r["info"].startswith(SAVED_APP) and r["ex"] == 1,
+          f"Android 8-9: it says the file is in the app's folder ({r and r.get('info')})")
+
+    # the share sheet could not open (nothing to send to / the app went behind): the file is kept, the export counts
+    ajs(r"""(async()=>{FX.reset();FX.chunk=64;FX.shareErr='hidden';return true})()""")
+    r = ajs(EXP_JS)
+    check(isinstance(r, dict) and r["ex"] == 1 and r["aborts"] == [] and r["info"].startswith(SAVED_DL),
+          f"a refused share sheet keeps the saved file and counts it ({r and (r['ex'], r['aborts'])})")
+
+    # the app refuses at the end (sum), saves nothing (saved:false), or has no room: told, aborted, not counted
+    ajs(r"""(async()=>{FX.reset();FX.chunk=64;FX.failEnd='sum';return true})()""")
+    r = ajs(EXP_JS)
+    check(isinstance(r, dict) and r["ex"] == 0 and not r["moved"] and r["info"] == FAIL and r["toast"] == [FAIL]
+          and r["shares"] == [] and len(r["aborts"]) == 1 and r["ops"][-2:] == ["fileEnd", "fileAbort"],
+          f"fileEnd error: fileAbort, the failure text, no share, not counted ({r})")
+    ajs(r"""(async()=>{FX.reset();FX.chunk=64;FX.saved=false;return true})()""")
+    r = ajs(EXP_JS)
+    check(isinstance(r, dict) and r["ex"] == 0 and not r["moved"] and r["info"] == FAIL and r["shares"] == []
+          and len(r["aborts"]) == 1, f"a file that was not saved is not counted and not shared ({r})")
+    ajs(r"""(async()=>{FX.reset();FX.beginErr='space';return true})()""")
+    r = ajs(EXP_JS)
+    check(isinstance(r, dict) and r["ex"] == 0 and r["info"] == "Not enough free space on this phone to save the backup."
+          and r["ops"] == ["fileBegin"], f"no room on the phone is said plainly ({r and r.get('info')})")
+
+    # the first binary chunk fails: the page tries the same file once more in base64
+    ajs(r"""(async()=>{FX.reset();FX.chunk=64;FX.failBin=true;return true})()""")
+    r = ajs(EXP_JS)
+    check(isinstance(r, dict) and r["begins"] == [True, False] and r["ops"][:3] == ["fileBegin", "fileAbort", "fileBegin"]
+          and r["ex"] == 1 and r["texts"] >= 2 and len(r["fin"]) == 1,
+          f"a failing first binary chunk retries the file once with bin:false ({r and (r['begins'], r['ops'][:4])})")
+
+    # several files, one share sheet; a .jpg too; every file arrives whole and in order
+    r = ajs(r"""(async()=>{FX.reset();FX.chunk=64;const mk=n=>Uint8Array.from({length:n},(_,i)=>(i*7+n)&255);
+     const parts=[mk(1000),mk(130),mk(1)];window.PARTS=parts;
+     const kb=buildBundles;buildBundles=async()=>{lastBuildMeta={skipped:0,unsealed:0};
+      return parts.map((u,i)=>({name:'biruni-20261214-t-'+(i+1)+'.bfx',blob:new Blob([u]),count:1}))};
+     let out;try{out=await EXP_RUN()}finally{buildBundles=kb}return out})()""".replace("EXP_RUN()", EXP_JS))
+    eq = isinstance(r, dict) and len(r["fin"]) == 3 and [len(unb64(f["b"])) for f in r["fin"]] == [1000, 130, 1]
+    check(eq and r["ops"] == ["fileBegin", "fileEnd"] * 3 + ["fileShare"] and len(r["shares"]) == 1
+          and r["shares"][0]["xs"] == [f["x"] for f in r["fin"]] and r["ex"] == 1,
+          f"three files, one fileShare with all their numbers, in order ({r and (r['ops'], r['shares'])})")
+    check(eq and all(f["sum"] == chain_hex([unb64(f["b"])[i:i + 64] for i in range(0, len(unb64(f["b"])), 64)])
+                     for f in r["fin"]), "every file's sum matches its chunks (a one-byte file too)")
+    r = ajs(r"""(async()=>{FX.reset();FX.chunk=64;const u=Uint8Array.from({length:200},(_,i)=>i&255);
+     const a=await appShareFile(new Blob([u]),'biruni-rescue-abc.jpg');
+     const none=await appShareFiles([],'x',null);const big=await appShareFiles([{blob:new Blob([]),name:'a.bfx'}],'x',null);
+     return {a,none,big,name:FX.finished[0]&&FX.finished[0].name,len:FX.finished[0]&&FX.finished[0].bytes.length,
+      shares:FX.shares.length}})()""")
+    check(r == {"a": {"ok": True, "saved": True, "where": "downloads", "shared": True, "err": ""},
+                "none": {"ok": False, "err": "args"}, "big": {"ok": False, "err": "args"},
+                "name": "biruni-rescue-abc.jpg", "len": 200, "shares": 1},
+          f"a single .jpg goes the same way; nothing or an empty file is refused ({r})")
+
+    # a tapped link in the app asks the app (no browser download); the app without file1 gets the update hint
+    r = ajs(r"""(async()=>{FX.reset();FX.chunk=64;await exportBundles();
+     FX.shares=[];FX.finished=[];window.CLICKS=0;const before=safeCounterGet(SAFE_EX_KEY,safeExMem);
+     const a=$('exportLinks').firstChild;const prevented=!a.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));
+     for(let i=0;i<100&&!FX.shares.length;i++)await new Promise(r=>setTimeout(r,30));
+     while(APP.fileBusy)await new Promise(r=>setTimeout(r,20));
+     return {prevented,shares:FX.shares.length,fin:FX.finished.length,
+      ex:safeCounterGet(SAFE_EX_KEY,safeExMem)-before}})()""")
+    check(r == {"prevented": True, "shares": 1, "fin": 1, "ex": 1}, f"tapping the link in the app saves and shares ({r})")
+    ajs(r"""(async()=>{FX.reset();window.OLDCAPS=APP.caps;APP.caps=APP.caps.filter(c=>c!=='file1');window.CLICKS=0;return true})()""")
+    r = ajs(EXP_JS)
+    check(isinstance(r, dict) and r["ops"] == [] and r["ex"] == 0 and not r["moved"] and r["clicks"] == 0
+          and r["info"] == "This version of the app cannot save the backup. Update the Biruni app."
+          and r["toast"] == [r["info"]],
+          f"an app without file1: update hint, no click on the link, no file op, not counted ({r})")
+    ajs(r"""(async()=>{APP.caps=window.OLDCAPS;FX.reset();FX.chunk=64;return true})()""")
+
+    # a rescued photo goes the same way and the rescue counter follows the same rule
+    RES_JS = r"""(async()=>{const tl=[],kt=toast;toast=s=>tl.push(s);const before=safeCounterGet(SAFE_RV_KEY,safeRvMem);
+     const jpg=new Uint8Array([0xff,0xd8,0xff,0xe0,0,16,74,70,73,70,0,1,9,9,3,4,0xff,0xd9]);
+     let out;try{out=await safeShareRescue({id:'nat-r1',blob:new Blob([jpg],{type:'image/jpeg'}),
+      meta:{id:'nat-r1',t:1763370000999},st:0,room:ROOM})}finally{toast=kt}
+     return {name:out&&out.name,shared:out&&out.shared,rv:safeCounterGet(SAFE_RV_KEY,safeRvMem)-before,toast:tl,
+      fin:FX.finished.map(f=>f.name),shares:FX.shares.length,aborts:FX.aborts.length,clicks:window.CLICKS}})()"""
+    ajs(r"""(async()=>{FX.reset();FX.chunk=64;return true})()""")
+    r = ajs(RES_JS)
+    check(isinstance(r, dict) and re.fullmatch(r"biruni-rescue-nat-r1\.(bfx|jpg)", r["name"] or "") and r["shared"]
+          and r["rv"] == 1 and r["toast"] == [SAVED_DL] and r["fin"] == [r["name"]] and r["shares"] == 1 and r["clicks"] == 0,
+          f"a rescued photo is saved and shared by the app and counted ({r})")
+    ajs(r"""(async()=>{FX.reset();FX.chunk=64;FX.failEnd='io';return true})()""")
+    r = ajs(RES_JS)
+    check(isinstance(r, dict) and r["shared"] is False and r["rv"] == 0 and r["toast"] == [FAIL] and r["shares"] == 0
+          and r["aborts"] == 1, f"a rescue the app could not save is not counted ({r})")
+
     check(not csp_errors, f"no CSP violations ({csp_errors[:2]})")
 finally:
     shutil.rmtree(work, ignore_errors=True)

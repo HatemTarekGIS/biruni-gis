@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.NotificationManager
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -51,13 +52,16 @@ class MainActivity : Activity() {
     private var drivePending: DriveAuth.Pending? = null
     private var driveHeld: String? = null          // a Drive answer that came while the page was not listening
     private var driveHeldAt = 0L
-    private var resumed = false                    // in front of the user (between onResume and onPause)
+    var resumed = false                            // in front of the user (between onResume and onPause)
+        private set
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // the work service ended by itself (idle, timeout) while the app is behind: the page may rest now
         WorkService.onEnd = { if (!resumed && !ShiftService.running) web.onPause() }
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+        val now = System.currentTimeMillis()
+        Thread { try { FileStore.purge(applicationContext, now) } catch (e: Exception) {} }.start()   // old export copies
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
                 if (web.canGoBack()) web.goBack() else finish()
@@ -235,6 +239,27 @@ class MainActivity : Activity() {
             startActivity(Intent.createChooser(send, title.ifBlank { null }))
             true
         } catch (e: ActivityNotFoundException) {
+            false
+        }
+    }
+
+    /** One share sheet for the backup files the page sent (FileStore copies in the cache, read-only grant). */
+    fun shareFiles(title: String, files: List<File>): Boolean {
+        if (files.isEmpty()) return false
+        return try {
+            val uris = ArrayList(files.map { FileStore.uri(this, it) })
+            val types = files.map { FileXfer.mimeOf(it.name) }.toSet()
+            val send = if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
+            else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            send.setType(types.singleOrNull() ?: "*/*")
+            if (title.isNotBlank()) send.putExtra(Intent.EXTRA_SUBJECT, title)
+            val clip = ClipData.newRawUri(title, uris[0])
+            for (i in 1 until uris.size) clip.addItem(ClipData.Item(uris[i]))
+            send.clipData = clip
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivity(Intent.createChooser(send, title.ifBlank { null }))
+            true
+        } catch (e: Exception) {      // no app to send to, or a file outside the shared folder
             false
         }
     }

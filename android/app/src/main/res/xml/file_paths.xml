@@ -2,4 +2,6 @@
 <paths>
     <!-- the camera writes each photo here; the page takes it and the file is deleted -->
     <cache-path name="shots" path="shots/" />
+    <!-- backup files the page hands to the app: the copy the share sheet reads, deleted after 15 minutes -->
+    <cache-path name="export" path="export/" />
 </paths>

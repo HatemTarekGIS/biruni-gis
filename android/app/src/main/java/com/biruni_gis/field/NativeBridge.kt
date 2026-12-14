@@ -13,14 +13,21 @@ import android.webkit.WebView
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.io.OutputStream
+import java.security.SecureRandom
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 /**
  * The page's only way to the app: window.BiruniNative.postMessage(JSON) from https://photos.biruni-gis.com,
  * main frame only. Requests are {v:1, id, op, ...}; replies {id, ok, ...}; the app also sends {ev:"tick", queued}.
  *
- *   hello                        -> {api, app, shift, caps:["gnss1","share1","work1"]}   (api stays 1; new things are caps)
+ *   hello                        -> {api, app, shift, caps:["gnss1","share1","work1","file1"]}   (api stays 1; new things are caps)
  *   shiftStart {rt, sh, mode, hours, tz, maxMs, texts{title,text,pause,stop}}
  *   shiftStop {why} · shiftPolicy {mode, hours, tz}
  *   drain {rt, after, max}       -> {items:[{i, k, sh, b}]}     ack {rt, upto}
@@ -48,6 +55,19 @@ import org.json.JSONObject
  *   shareText {title, text<=20000} -> {ok} | {ok:false, err:"args"|"none"}      (cap "share1"; text only)
  * Events once a second while it runs: {ev:"gnss", t, su, sv, l5, cn, cn4, hd, pd, ft, adr, slip, disc, hz, cons, fix|null}
  *   {ev:"gnssProbe", report} when a probe ends · {ev:"gnssStop", why:"time"|"user"|"pause"|"page"|"destroy"} when it stopped
+ *
+ * Saving and sending a backup file (cap "file1"; FileXfer, FileStore): the page hands over a sealed backup (.bfx) or a
+ * rescued photo (.jpg) in numbered chunks, one transfer at a time, one answer per chunk (stop and wait). The app keeps
+ * a copy on the phone (Downloads/Biruni, or its own folder before Android 10) and opens one share sheet for all files.
+ *   fileBegin {name, size<=256 MiB, bin?} -> {ok, x, bin, chunk} | {ok:false, err:"args"|"big"|"space"|"busy"|"io"}
+ *     x: the transfer's number · bin: chunks go as binary frames (else base64) · chunk: the most raw bytes per chunk
+ *   fileChunk {x, seq, b}      -> {ok, got} | {ok:false, err:"seq"|"size"|"args"|"gone"|"io"}     b: base64url, no padding
+ *   binary frame "BFC1" + x (u32 BE) + seq (u32 BE) + bytes -> {id:"f<x>-<seq>", ok, got} | {..., ok:false, err}
+ *   fileEnd {x, sum}           -> {ok, saved, where:"downloads"|"app"|""} | {ok:false, err:"size"|"sum"|"gone"|"io"}
+ *     sum: hex of the hash chain over the chunks (FileXfer). saved:false = whole, but no kept copy could be made
+ *   fileShare {xs:[x...<=16], title} -> {ok} | {ok:false, err:"args"|"gone"|"none"|"hidden"}   hidden: the app is not in front
+ *   fileAbort {x}              -> {ok}     (an open transfer or a finished one: its files are deleted)
+ * Only the page's own messages reach here; the app never opens, reads or lists any other file for the page.
  */
 // Built only after MainActivity checked WebViewFeature.WEB_MESSAGE_LISTENER, so postMessage is always supported here.
 @SuppressLint("RequiresFeature")
@@ -59,6 +79,21 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
     private var pendingStart: Pair<String, JSONObject>? = null
     private val gnss by lazy { GnssMonitor(act, { act.keepScreen(it) }, { postEvent(it) }) }
     private var lastTick = 0L
+    // file transfer (cap file1): all the file work runs on one thread, in order; replies go back on the main thread
+    private val binaryOk by lazy { WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER) }
+    private var ioRef: ExecutorService? = null
+    private val io: ExecutorService
+        get() = ioRef ?: Executors.newSingleThreadExecutor { r -> Thread(r, "biruni-file").apply { isDaemon = true } }
+            .also { ioRef = it }
+    private var xfer: Xfer? = null                       // touched on the io thread only
+    private val done = LinkedHashMap<Int, Done>()        // finished transfers still on the phone, io thread only
+    private val rnd = SecureRandom()
+
+    private class Xfer(val x: Int, val name: String, val bin: Boolean, val slot: FileStore.Slot,
+                       val out: OutputStream, val asm: FileXfer.Assembler, var lastAt: Long)
+
+    private class Done(val file: File, val dir: File, val at: Long)
+
     /** What the page last said about the work it still has (memory only). missed counts ticks since it spoke. */
     var work = WorkPolicy.Work()
     private val ticker = object : Runnable {
@@ -73,9 +108,15 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
     override fun onPostMessage(view: WebView, message: WebMessageCompat, sourceOrigin: Uri, isMainFrame: Boolean,
                                replyProxy: JavaScriptReplyProxy) {
         if (!isMainFrame || sourceOrigin.toString().trimEnd('/') != Origins.ORIGIN) return
+        if (binaryOk && message.type == WebMessageCompat.TYPE_ARRAY_BUFFER) {    // a file chunk as a binary frame
+            proxy = replyProxy
+            fileFrame(message.arrayBuffer)
+            return
+        }
         val raw = message.data ?: return
-        if (raw.length > 64_000) return
+        if (raw.length > FileXfer.MAX_B64_MSG) return
         val m = try { JSONObject(raw) } catch (e: Exception) { return }
+        if (raw.length > 64_000 && m.optString("op") != "fileChunk") return    // only a file chunk may be big
         if (m.optInt("v") != 1) return
         val id = m.optString("id").take(40)
         proxy = replyProxy
@@ -167,8 +208,132 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
                 val ok = act.shareText(m.optString("title").take(80), text)
                 reply(id, if (ok) JSONObject().put("ok", true) else JSONObject().put("ok", false).put("err", "none"))
             }
+            "fileBegin" -> fileOp(id) { fileBegin(m) }
+            "fileChunk" -> {
+                val x = m.optInt("x", -1)
+                val seq = m.optInt("seq", -1)
+                val bytes = FileXfer.decode(m.optString("b"))
+                if (x <= 0 || seq < 0 || bytes == null) return reply(id, fail("args"))
+                fileOp(id) { fileChunk(x, seq, bytes, 0, bytes.size, false) }
+            }
+            "fileEnd" -> fileOp(id) { fileEnd(m.optInt("x", -1), m.optString("sum").take(64)) }
+            "fileShare" -> fileShare(id, m)
+            "fileAbort" -> fileOp(id) {
+                fileAbortNow(m.optInt("x", -1))
+                JSONObject().put("ok", true)
+            }
             else -> reply(id, JSONObject().put("ok", false).put("err", "op"))
         }
+    }
+
+    // ---- file transfer (cap file1) ----------------------------------------------------------------------------
+
+    private fun fail(err: String) = JSONObject().put("ok", false).put("err", err)
+
+    /** Runs a file step on the io thread and answers on the main thread. */
+    private fun fileOp(id: String, work: () -> JSONObject) {
+        try {
+            io.execute {
+                val r = try { work() } catch (e: Exception) { fail("io") }
+                main.post { reply(id, r) }
+            }
+        } catch (e: java.util.concurrent.RejectedExecutionException) {}     // the bridge is closed: nobody listens
+    }
+
+    /** A chunk as a binary frame; its answer carries the id f<x>-<seq>. A frame that is not one is dropped. */
+    private fun fileFrame(bytes: ByteArray) {
+        val f = FileXfer.parseFrame(bytes) ?: return
+        fileOp("f${f.x}-${f.seq}") { fileChunk(f.x, f.seq, bytes, f.off, bytes.size - f.off, true) }
+    }
+
+    private fun fileBegin(m: JSONObject): JSONObject {
+        val now = System.currentTimeMillis()
+        FileStore.purge(act, now)
+        for (k in done.filterValues { now - it.at > FileXfer.KEEP_MS }.keys) fileAbortNow(k)
+        val cur = xfer
+        if (cur != null) {
+            if (!FileXfer.stale(cur.lastAt, now)) return fail("busy")
+            fileAbortNow(cur.x)       // the page went away in the middle: its half file is replaced
+        }
+        val name = FileXfer.cleanName(m.optString("name")) ?: return fail("args")
+        val size = m.optLong("size", -1)
+        if (size < 1) return fail("args")
+        if (size > FileXfer.MAX_FILE) return fail("big")
+        if (act.cacheDir.usableSpace < FileXfer.need(size)) return fail("space")
+        while (done.size >= FileXfer.MAX_FILES * 2) fileAbortNow(done.keys.first())
+        var x: Int
+        do { x = rnd.nextInt() and 0x7fffffff } while (x == 0 || done.containsKey(x))
+        val slot = FileStore.open(act, x, name)
+        val out = FileOutputStream(slot.part)
+        val bin = binaryOk && m.optBoolean("bin", true)
+        xfer = Xfer(x, name, bin, slot, out, FileXfer.Assembler(size, out), now)
+        return JSONObject().put("ok", true).put("x", x).put("bin", bin).put("chunk", FileXfer.chunkFor(bin))
+    }
+
+    private fun fileChunk(x: Int, seq: Int, bytes: ByteArray, off: Int, len: Int, frame: Boolean): JSONObject {
+        val t = xfer?.takeIf { it.x == x } ?: return fail("gone")
+        if (t.bin != frame) return fail("args")           // a transfer uses the way it was opened with
+        if (len > FileXfer.chunkFor(t.bin)) return fail("size")
+        val err = t.asm.add(seq, bytes, off, len)
+        if (err == "io") fileAbortNow(x)                  // a half written file is no use
+        if (err != null) return fail(err)
+        t.lastAt = System.currentTimeMillis()
+        return JSONObject().put("ok", true).put("got", t.asm.got)
+    }
+
+    private fun fileEnd(x: Int, sum: String): JSONObject {
+        val t = xfer?.takeIf { it.x == x } ?: return fail("gone")
+        xfer = null
+        var err = try { t.asm.finish(sum) } catch (e: Exception) { "io" }
+        try { t.out.close() } catch (e: Exception) { if (err == null) err = "io" }
+        if (err != null || !t.slot.part.renameTo(t.slot.file)) {
+            t.slot.dir.deleteRecursively()
+            return fail(err ?: "io")
+        }
+        val where = FileStore.save(act, t.slot.file, t.name)
+        done[x] = Done(t.slot.file, t.slot.dir, System.currentTimeMillis())
+        return JSONObject().put("ok", true).put("saved", where.isNotEmpty()).put("where", where)
+    }
+
+    /** One share sheet for all the files; only while the app is in front (a hidden app may not open it). */
+    private fun fileShare(id: String, m: JSONObject) {
+        val a = m.optJSONArray("xs")
+        if (a == null || a.length() < 1 || a.length() > FileXfer.MAX_FILES) return reply(id, fail("args"))
+        val xs = ArrayList<Int>()
+        for (i in 0 until a.length()) {
+            val x = a.optInt(i, -1)
+            if (x <= 0 || x in xs) return reply(id, fail("args"))
+            xs.add(x)
+        }
+        val title = m.optString("title").take(80)
+        io.execute {
+            val files = xs.map { done[it]?.file?.takeIf { f -> f.isFile } }
+            main.post {
+                when {
+                    files.any { it == null } -> reply(id, fail("gone"))
+                    !act.resumed -> reply(id, fail("hidden"))
+                    act.shareFiles(title, files.filterNotNull()) -> reply(id, JSONObject().put("ok", true))
+                    else -> reply(id, fail("none"))
+                }
+            }
+        }
+    }
+
+    /** x: an open transfer or a finished one; its files are deleted. Every other x is nothing. */
+    private fun fileAbortNow(x: Int) {
+        val t = xfer
+        if (t != null && t.x == x) {
+            try { t.out.close() } catch (e: Exception) {}
+            t.slot.dir.deleteRecursively()
+            xfer = null
+        }
+        done.remove(x)?.dir?.deleteRecursively()
+    }
+
+    /** The page went away or the app closes: no half transfer stays on the phone. */
+    private fun fileAbortOpen() {
+        val ex = ioRef ?: return
+        try { ex.execute { xfer?.let { fileAbortNow(it.x) } } } catch (e: Exception) {}
     }
 
     private fun gnssStart(id: String, m: JSONObject) {
@@ -309,6 +474,7 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
     /** A new page started loading: the old reply channel is gone until the new page says hello. */
     fun onPageStarted() {
         gnss.stop()      // the old page's request: no event goes to a page that did not ask
+        fileAbortOpen()
         proxy = null
         work = WorkPolicy.Work()      // what the old page said does not hold for the new one
     }
@@ -322,6 +488,8 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
     fun close() {
         gnss.stop()
         main.removeCallbacks(ticker)
+        fileAbortOpen()
+        ioRef?.shutdown()      // what is queued still runs; the cache copies of finished files go with the 15-minute purge
         proxy = null
     }
 
@@ -333,7 +501,7 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
     companion object {
         const val API = 1
         /** What this app can do beyond api 1; an older page ignores it, an older app does not send it. */
-        val CAPS = listOf("gnss1", "share1", "work1")
+        val CAPS = listOf("gnss1", "share1", "work1", "file1")
         private const val MAX_SHARE = 20_000
         private const val TICK_MS = 15_000L
     }

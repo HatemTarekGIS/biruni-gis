@@ -18,6 +18,11 @@ queue (drain -> LAD.push -> ack, only after the push) with src "app", and the he
 no dim cover and no page-side gaps then: the app makes its own gap markers.
 The shift follows the office's tracking policy: it starts only when positions may be sent, pauses outside the work
 hours (plMode() is 'off' then) and ends by itself after 12 hours.
+
+The same app bridge also saves and sends backup files (cap file1, app 0.4.1): a WebView cannot download a blob, so the
+page hands a sealed backup (.bfx) or a rescued photo (.jpg) to the app in numbered chunks (appShareFiles: fileBegin,
+fileChunk or a binary frame, fileEnd, then one fileShare for all files). The app keeps a copy in Downloads/Biruni and
+opens the share sheet; page_safe.py counts a backup as made only when every file was saved.
 """
 
 CSS = (
@@ -54,8 +59,63 @@ const APP={ok:false,api:0,caps:[],n:0,cb:new Map(),busy:false,rt:'',rtRoom:null,
 function appCall(op,o){return new Promise(res=>{
  if(typeof BiruniNative!=='object'||!BiruniNative){res(null);return}
  const id='m'+(++APP.n);APP.cb.set(id,res);
- setTimeout(()=>{if(APP.cb.has(id)){APP.cb.delete(id);res(null)}},(op==='shiftStart'||op==='gnssStart')?120000:15000);
+ setTimeout(()=>{if(APP.cb.has(id)){APP.cb.delete(id);res(null)}},(op==='shiftStart'||op==='gnssStart'||op==='fileEnd')?120000:15000);
  try{BiruniNative.postMessage(JSON.stringify(Object.assign({v:1,id:id,op:op},o||{})))}catch(e){APP.cb.delete(id);res(null)}})}
+/* Saving and sending a file through the app (cap file1; NativeBridge, FileXfer): the page hands over a sealed backup
+   (.bfx) or a rescued photo (.jpg) in numbered chunks, stop and wait, then the app keeps a copy (Downloads/Biruni) and
+   opens one share sheet. A chunk is a binary frame when the app can take one, else base64; the app says which, and how
+   big. sum = chain of hashes over the chunks, c0 = 32 zero bytes, c(i+1) = SHA-256(c(i) || SHA-256(chunk i)). */
+function appFileOk(){return !!(APP.ok&&APP.caps.includes('file1'))}
+function appBin(id,buf){return new Promise(res=>{
+ if(typeof BiruniNative!=='object'||!BiruniNative){res(null);return}
+ APP.cb.set(id,res);
+ setTimeout(()=>{if(APP.cb.get(id)===res){APP.cb.delete(id);res(null)}},15000);
+ try{BiruniNative.postMessage(buf)}catch(e){if(APP.cb.get(id)===res)APP.cb.delete(id);res(null)}})}
+async function appSendOnce(blob,name,prog,bin){
+ const b=await appCall('fileBegin',{name:name,size:blob.size,bin:bin});
+ if(!b||!b.ok||!(b.x>0)||!(b.chunk>0))return {ok:false,err:b&&b.err?b.err:'none'};
+ const x=b.x,enc=(typeof b64u==='object'&&b64u&&b64u.enc)||H64.enc;
+ const fail=async(err,retry)=>{await appCall('fileAbort',{x:x});return {ok:false,err:err,retry:!!retry}};
+ try{let c=new Uint8Array(32),off=0,seq=0;
+  while(off<blob.size){
+   const u=new Uint8Array(await blob.slice(off,off+b.chunk).arrayBuffer());
+   if(!u.length)return await fail('js');
+   const h=new Uint8Array(await crypto.subtle.digest('SHA-256',u)),cc=new Uint8Array(64);cc.set(c,0);cc.set(h,32);
+   c=new Uint8Array(await crypto.subtle.digest('SHA-256',cc));
+   let r;
+   if(b.bin){const f=new Uint8Array(12+u.length);f.set([0x42,0x46,0x43,0x31],0);
+    const dv=new DataView(f.buffer);dv.setUint32(4,x,false);dv.setUint32(8,seq,false);f.set(u,12);
+    r=await appBin('f'+x+'-'+seq,f.buffer)}
+   else r=await appCall('fileChunk',{x:x,seq:seq,b:enc(u)});
+   if(!r||!r.ok||+r.got!==off+u.length)return await fail(r&&r.err?r.err:'none',seq===0&&b.bin);
+   off+=u.length;seq++;if(prog)prog(off/blob.size)}
+  const e=await appCall('fileEnd',{x:x,sum:Array.from(c,v=>v.toString(16).padStart(2,'0')).join('')});
+  if(!e||!e.ok)return await fail(e&&e.err?e.err:'none');
+  return {ok:true,x:x,saved:!!e.saved,where:e.where||''}}
+ catch(e){return await fail('js')}}
+/* one file; if the very first binary chunk fails the app may not take ArrayBuffers from this page: once more in base64 */
+async function appSendFile(blob,name,prog){
+ if(!(blob&&blob.size>0))return {ok:false,err:'args'};
+ let r=await appSendOnce(blob,name,prog,true);
+ if(!r.ok&&r.retry)r=await appSendOnce(blob,name,prog,false);
+ return r}
+/* files = [{blob,name}]: all of them are saved by the app, then one share sheet opens for the lot.
+   -> {ok, err, saved: every file has its kept copy, where: "downloads"|"app", shared: the share sheet opened} */
+async function appShareFiles(files,title,prog){
+ if(APP.fileBusy)return {ok:false,err:'busy'};
+ if(!appFileOk()||!Array.isArray(files)||!files.length||files.length>16)return {ok:false,err:'args'};
+ APP.fileBusy=true;const xs=[];
+ try{let total=0,sent=0,saved=true,where='downloads';for(const f of files)total+=(f.blob&&f.blob.size)||0;
+  for(const f of files){
+   const r=await appSendFile(f.blob,f.name,prog?(p=>prog((sent+p*f.blob.size)/total)):null);
+   if(!r.ok){for(const x of xs)await appCall('fileAbort',{x:x});return {ok:false,err:r.err}}
+   xs.push(r.x);sent+=f.blob.size;if(!r.saved)saved=false;if(r.where==='app')where='app'}
+  if(!saved){for(const x of xs)await appCall('fileAbort',{x:x});return {ok:true,saved:false,where:'',shared:false}}
+  const s=await appCall('fileShare',{xs:xs,title:String(title||'').slice(0,80)});
+  return {ok:true,saved:true,where:where,shared:!!(s&&s.ok),err:s&&!s.ok?s.err:''}}
+ catch(e){for(const x of xs){try{await appCall('fileAbort',{x:x})}catch(y){}}return {ok:false,err:'js'}}
+ finally{APP.fileBusy=false}}
+function appShareFile(blob,name){return appShareFiles([{blob:blob,name:name}],'',null)}
 async function appRt(){if(APP.rtRoom===ROOM)return APP.rt;APP.rtRoom=ROOM;APP.rt='';if(!ROOM)return '';
  const h=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('biruni-app-room-1:'+ROOM)));
  APP.rt=Array.from(h.slice(0,16),b=>b.toString(16).padStart(2,'0')).join('');return APP.rt}

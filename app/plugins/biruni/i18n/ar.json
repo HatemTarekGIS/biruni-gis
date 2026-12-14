@@ -9082,5 +9082,13 @@
  "Through Google Drive": "عبر Google Drive",
  "No direct line to the office computer right now, but Google Drive is linked: keep working as usual. Your work reaches the office through it.": "لا يوجد اتصال مباشر بحاسوب المكتب الآن، لكن Google Drive مربوط: واصل عملك كالمعتاد، وسيصل عملك إلى المكتب عبره.",
  "Connected via relays": "متصل عبر خوادم الترحيل",
- "Picked up where you left off.": "تمت متابعة عملك من حيث توقّف."
+ "Saving the backup on this phone… {p}%": "جارٍ حفظ النسخة الاحتياطية على هذا الهاتف… {p}%",
+ "Saved on this phone in Downloads/Biruni. Choose an app to send it.": "حُفظت النسخة الاحتياطية على هذا الهاتف في «التنزيلات/Biruni». اختر تطبيقًا لإرسالها.",
+ "Saved in the app's folder on this phone. Send it now to keep a copy outside the app.": "حُفظت النسخة الاحتياطية في مجلد التطبيق على هذا الهاتف. أرسلها الآن لتبقى نسخة منها خارج التطبيق.",
+ "Not enough free space on this phone to save the backup.": "لا توجد مساحة كافية على هذا الهاتف لحفظ النسخة الاحتياطية.",
+ "The app could not save the backup. Try again.": "تعذّر على التطبيق حفظ النسخة الاحتياطية. حاول مرة أخرى.",
+ "This version of the app cannot save the backup. Update the Biruni app.": "هذا الإصدار من التطبيق لا يستطيع حفظ النسخة الاحتياطية. حدِّث تطبيق بيروني.",
+ "Picked up where you left off.": "تمت متابعة عملك من حيث توقّف.",
+ "Could not reach the update server just now. Check the internet connection and try again.": "تعذّر الوصول إلى خادم التحديثات الآن. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.",
+ "Try again": "إعادة المحاولة"
 }
