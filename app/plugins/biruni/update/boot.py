@@ -133,7 +133,8 @@ def _ed25519(vendor_dir=None):
                 sys.path.append(vendor_dir)
             else:
                 break
-    _ED.append(mod)
+    if mod is not None:     # a failed import is tried again later (the vendor folder may be on the path by then)
+        _ED.append(mod)
     return mod
 
 
