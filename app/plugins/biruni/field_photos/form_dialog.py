@@ -75,6 +75,7 @@ class FormDialog(QDialog):
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.itemChanged.connect(self._on_table_changed)
+        self.table.currentCellChanged.connect(lambda *_: getattr(self, "preview", None) is not None and self._schedule_preview())  # show the selected question
         row = QHBoxLayout()
         for text, fn in ((tr("Add question"), lambda: self._add({"type": "text"}, edit=True)),
                          (tr("Remove"), self._remove), (tr("Up"), lambda: self._move(-1)),
@@ -159,7 +160,17 @@ class FormDialog(QDialog):
     def _schedule_preview(self):
         if self.preview is None or self._updating:
             return
-        self.preview.set_form(self._preview_form())
+        self.preview.set_form(self._preview_form(), focus=self._preview_focus())
+
+    def _preview_focus(self):
+        """The place of the selected question among the questions the phone shows (None: no question selected)."""
+        r = self.table.currentRow()
+        if r < 0:
+            return None
+        rows = self.rows()
+        if r >= len(rows) or not rows[r]["label"]:
+            return None
+        return sum(1 for f in rows[:r] if f["label"])
 
     def _on_table_changed(self, _item):
         if not self._updating:

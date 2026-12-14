@@ -2544,7 +2544,7 @@ function label(){document.title=T.title;$('hero').textContent=T.hero;$('introTex
  if(typeof plUpdateUi==='function')plUpdateUi(false);
  if(typeof driveLabel==='function')driveLabel();if(typeof capLabel==='function')capLabel();if(typeof brPaint==='function')brPaint(BRD.doc,true)}
 function setLang(l){LANG=l;T=Object.assign({},ALL.en||{},ALL[l]||{});const h=document.documentElement;
- h.lang=l.replace('_','-');h.dir=(l==='ar'||l==='fa')?'rtl':'ltr';label();drawKinds();drawForm();if(typeof capDraw==='function')capDraw();
+ h.lang=l.replace('_','-');h.dir=(l==='ar'||l==='fa')?'rtl':'ltr';label();drawKinds();drawForm();if(typeof capDraw==='function')capDraw();if(typeof shiftDraw==='function')shiftDraw();
  if(lastSt)status(lastSt[0],lastSt[1]);else chip('wait')}
 function uid(){const r=crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
  return r.replace(/[^A-Za-z0-9-]/g,'')}

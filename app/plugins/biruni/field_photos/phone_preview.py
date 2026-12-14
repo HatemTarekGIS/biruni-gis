@@ -168,7 +168,11 @@ function apply(s){
   checkIosGate();updatePersistBanner();
   try{status(true,'connected')}catch(e){}
   if(typeof brApply==='function'){try{brApply(s.brand||null,s.logo||'')}catch(e){out.warn.push('brApply: '+e)}}
-  if(!same){const c=el(mode==='cap'?'capCard':mode==='form'?'formCard':null);
+  /* the form: always show the question being edited (else the top of the form), never a stale scroll */
+  if(mode==='form'&&started){const c=el('formCard'),fl=el('form')?el('form').querySelectorAll('.fld'):[];
+   const i=typeof s.focus==='number'&&fl.length?Math.min(s.focus,fl.length-1):-1;window.scrollTo(0,0);
+   if(i>=0)fl[i].scrollIntoView({block:'center'});else if(c){c.scrollIntoView({block:'start'});window.scrollBy(0,-8)}}
+  else if(!same){const c=el(mode==='cap'?'capCard':mode==='form'?'formCard':null);
    window.scrollTo(0,0);if(c&&started){c.scrollIntoView({block:'start'});window.scrollBy(0,-8)}}
   else window.scrollTo(0,y);
   out.digest=digest();
@@ -535,13 +539,14 @@ class PhonePreviewPanel(QWidget):
         return self._host
 
     # -- what to show
-    def set_form(self, form, kinds=()):
+    def set_form(self, form, kinds=(), focus=None):
         try:
             from .server import clean_form
             if not isinstance(form, (list, tuple)):
                 raise ValueError("the form is not a list")
             self.state.update(mode="form", form=clean_form(list(form)),
-                              kinds=[k for k in (str(s).strip() for s in kinds or ()) if k][:24], cap=None, node=None)
+                              kinds=[k for k in (str(s).strip() for s in kinds or ()) if k][:24], cap=None, node=None,
+                              focus=focus if isinstance(focus, int) and focus >= 0 else None)
         except Exception as e:  # noqa: BLE001 - an unfinished draft: keep the last picture
             self._draft_error(e)
             return False
