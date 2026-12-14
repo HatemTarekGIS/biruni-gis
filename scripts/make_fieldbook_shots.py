@@ -29,7 +29,7 @@ MISSING_UI = os.path.join(SCRATCH, "missing_ui.txt")
 UNCAPTURED = os.path.join(SCRATCH, "UNCAPTURED.md")
 ISSUES = os.path.join(SCRATCH, "ISSUES.md")
 AR_JSON = os.path.join(PLUGIN_DIR, "i18n", "ar.json")
-GROUPS = ("probe", "tracking", "jobs", "dock", "drive", "reports", "protect", "channels", "analysis")
+GROUPS = ("probe", "tracking", "jobs", "dock", "drive", "reports", "protect", "channels", "analysis", "app")
 
 sys.path.insert(0, DEMO_DIR)
 os.makedirs(SCRATCH, exist_ok=True)
@@ -196,8 +196,8 @@ def _run_desktop(lang, only, platform):
     from qgis.PyQt.QtGui import QColor, QFont, QPixmap
     from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QGroupBox, QInputDialog, QLabel,
                                      QLineEdit, QListWidget, QMainWindow, QMenu, QMessageBox, QPushButton,
-                                     QRadioButton, QTableWidget, QTreeWidget)
-    from qgis.gui import QgsMapCanvas
+                                     QRadioButton, QTabWidget, QTableWidget, QTreeWidget)
+    from qgis.gui import QgsMapCanvas, QgsMessageBar
 
     if lang == "ar":
         _qt_tr = QTranslator(app)
@@ -294,6 +294,12 @@ def _run_desktop(lang, only, platform):
     drive.suggest_roots = lambda: [D["paths"]["drive"]]
 
     class Bar:
+        def createMessage(self, *_a, **_kw):
+            return None
+
+        def pushWidget(self, *_a, **_kw):
+            pass
+
         def pushWarning(self, *_a):
             pass
 
@@ -396,6 +402,9 @@ def _run_desktop(lang, only, platform):
                 add(ch.text())
         for ch in w.findChildren(QGroupBox):
             add(ch.title())
+        for tb_ in w.findChildren(QTabWidget):   # the dock's tab titles (Photos / Team / Setup / Safety)
+            for i_ in range(tb_.count()):
+                add(tb_.tabText(i_))
         for ch in w.findChildren(QComboBox):
             add(ch.currentText())
         for lw in w.findChildren(QListWidget):
@@ -464,6 +473,26 @@ def _run_desktop(lang, only, platform):
             from qgis.PyQt.QtWidgets import QWidget as _QW
             _QW.hide(widget)
         finish_grab(pm, name, part, texts)
+
+    def message_bar_shot(text, level, name, part, width=640):
+        """The answer to a dock button is now shown by the message bar above the map: build the real QgsMessageBar
+        with the dock's own text and grab it."""
+        from qgis.core import Qgis
+        from biruni.version import APP_NAME
+        bar = QgsMessageBar()
+        bar.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+        bar.resize(width, 44)
+        bar.show()
+        lv = {"ok": Qgis.MessageLevel.Success, "warn": Qgis.MessageLevel.Warning}.get(level, Qgis.MessageLevel.Info)
+        bar.pushWidget(bar.createMessage(APP_NAME, _scrub(text)), lv, 0)
+        for _ in range(12):
+            app.processEvents()
+            time.sleep(0.03)
+        bar.adjustSize()
+        bar.resize(width, max(bar.height(), 40))
+        app.processEvents()
+        finish_grab(bar.grab(), name, part, [APP_NAME, text])
+        bar.hide()
 
     def shown_dialog(dlg, width):
         """Lay a dialog out off-screen so that its children can be grabbed one by one."""
@@ -687,12 +716,16 @@ def _run_desktop(lang, only, platform):
         fake_qr(d, url)
         d.url.setText("photos.biruni-gis.com/p/")
         d.start_btn.setText(i18n.tr("Stop"))
-        d.state.setText(i18n.tr("Ready. Scan the code with the phone's camera - it works on mobile data too."))
+        d._status(i18n.tr("Ready. Scan the code with the phone's camera - it works on mobile data too."))
         d.count.setText(i18n.tr("Photos received: {n}").format(n=len(s["recs"])))
-        body = d.widget()
-        lay_out(body, 600)
-        bottom = d.archive_root.mapTo(body, QPoint(0, d.archive_root.height())).y() + 8
-        save_grab(body, "fb-dock-top", "probe", width=None, rect=QRect(0, 0, 600, bottom))
+        last = next((r for r in reversed(s["recs"]) if r.get("photo") and not r.get("preview")), None)
+        if last:   # the last photo, as the dock shows it after one arrives
+            pm = QPixmap(last["photo"])
+            if not pm.isNull():
+                d.thumb.setPixmap(pm.scaled(280, 200, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+            d.last_info.setText(" · ".join(x for x in (last.get("kind"), last.get("taken", "").replace("T", " ")[:19]) if x))
+        body = dock_body(d, 600, "photos")   # the fixed header and the Photos tab
+        save_grab(body, "fb-dock-top", "probe", width=None, rect=QRect(0, 0, 600, body.height()))
         d.shutdown()
 
     # =====================================================================================================
@@ -723,6 +756,9 @@ def _run_desktop(lang, only, platform):
                    "ping": ping, "bat": bat, "chg": chg, "route": route}
             pres.note_pos(dict(pos), now=now - ago)
             d.team[f["dev"]] = {"pos": pos, "at": now - ago}
+        # two phones on a shift: Sara in the browser (screen on, sf 1) and Huda in the Android app (sf 2)
+        for key, sf in (("sara", 1), ("huda", 2)):
+            pres.note_hs({"id": s["by_key"][key]["dev"], "sf": sf}, now=now - spec[key][7])
         return spec
 
     def shoot_tracking():
@@ -749,16 +785,11 @@ def _run_desktop(lang, only, platform):
 
         # team table (13 columns), wide
         d._show_team()
-        body = d.widget()
         d.team_list.setMaximumHeight(170)
-        lay_out(body, 1180)
+        body = dock_body(d, 1180, "team")
 
         def table_shot():
-            card = d.team_list.parentWidget()
-            top = d.team_info.mapTo(body, QPoint(0, 0)).y() - 6
-            bottom = d.team_list.mapTo(body, QPoint(0, d.team_list.height())).y() + 6
-            left = card.mapTo(body, QPoint(0, 0)).x()
-            save_grab(body, "fb-team-table", "tracking", width=None, rect=QRect(left, top, card.width(), bottom - top))
+            team_table_grab(d, "fb-team-table", "tracking")
         step("fb-team-table", table_shot)
 
         def map_shot():
@@ -906,19 +937,47 @@ def _run_desktop(lang, only, platform):
         y1 = min(body.height(), last.mapTo(body, QPoint(0, last.height())).y() + min(pad, 4))
         save_grab(body, name, part, width=None, rect=QRect(0, y0, body.width(), y1 - y0), extra_texts_from=body)
 
-    def dock_body(d, width=600):
+    def dock_body(d, width=600, tab=None):
+        """The dock body laid out at `width`. With `tab` ("photos" | "team" | "setup" | "safety") that tab is shown and
+        its scroll area is grown to the whole page (no scroll bars), so the crops of that tab are not cut."""
         body = getattr(d, "_fb_body", None) or d.widget()   # lay_out makes the body top-level: keep our own handle
         d._fb_body = body
+        for area in d.pages.values():
+            area.setMinimumHeight(0)
+        if tab is None:
+            lay_out(body, width)
+            return body
+        d.show_tab(tab)
+        area = d.pages[tab]
+        area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        lay_out(body, width)
+        page = area.widget()
+        vw = area.viewport().width() or width
+        lay = page.layout()
+        h = lay.heightForWidth(vw) if lay.hasHeightForWidth() else lay.sizeHint().height()
+        h = max(h, lay.sizeHint().height(), lay.minimumSize().height(), page.sizeHint().height())
+        area.setMinimumHeight(h + 2 * area.frameWidth() + 2)
         lay_out(body, width)
         return body
+
+    def tab_bottom(d, body, tab):
+        """The bottom (in `body` coordinates) of the last card of a tab: the empty space under it is not part of a shot."""
+        lay = d.pages[tab].widget().layout()
+        ys = [it.widget().mapTo(body, QPoint(0, it.widget().height())).y()
+              for it in (lay.itemAt(i) for i in range(lay.count())) if it.widget() is not None and it.widget().isVisible()]
+        return min(body.height(), max(ys) + 8)
 
     def team_table_grab(d, name, part, width=1180):
         d._show_team()
         d.team_list.setMaximumHeight(170)
-        body = dock_body(d, width)
+        body = dock_body(d, width, "team")
         card = d.team_list.parentWidget()
         top = d.team_info.mapTo(body, QPoint(0, 0)).y() - 6
-        bottom = d.team_list.mapTo(body, QPoint(0, d.team_list.height())).y() + 6
+        tl = d.team_list
+        last = tl.topLevelItem(tl.topLevelItemCount() - 1)   # crop under the last row, not under the empty rest of the table
+        row_bottom = tl.viewport().mapTo(body, QPoint(0, tl.visualItemRect(last).bottom())).y() if last is not None else 0
+        bottom = min(tl.mapTo(body, QPoint(0, tl.height())).y(), row_bottom + 14) + 6
         left = card.mapTo(body, QPoint(0, 0)).x()
         save_grab(body, name, part, width=None, rect=QRect(left, top, card.width(), bottom - top))
 
@@ -929,18 +988,58 @@ def _run_desktop(lang, only, platform):
         d._show_hint()
         fake_qr(d, demo_url())
         d.url.setText("photos.biruni-gis.com/p/")
-        d.state.setText(i18n.tr("Ready. Scan the code with the phone's camera - it works on mobile data too."))
+        d._status(i18n.tr("Ready. Scan the code with the phone's camera - it works on mobile data too."))
         d.start_btn.setText(i18n.tr("Stop"))
-        body = dock_body(d)
-        step("fb-dock-folders", lambda: dock_crop(
-            body, find_label(body, i18n.tr("Photos are saved in")), d.eod_spin, "fb-dock-folders", "dock"))
-        step("fb-dock-keys", lambda: dock_crop(
-            body, find_label(body, i18n.tr("Keys and recipients")), d.keys_hint, "fb-dock-keys", "dock"))
+        def folders_shot():
+            body = dock_body(d, 600, "setup")
+            dock_crop(body, find_label(body, i18n.tr("Photos are saved in")), d.drive_archive_box, "fb-dock-folders", "dock")
+        step("fb-dock-folders", folders_shot)
+
+        def keys_shot():
+            body = dock_body(d, 600, "safety")
+            dock_crop(body, find_label(body, i18n.tr("Keys and recipients")), d.keys_hint, "fb-dock-keys", "dock")
+        step("fb-dock-keys", keys_shot)
+
+        def tab_whole(tab, name, header=False):
+            def go():
+                body = dock_body(d, 600, tab)
+                top = 0 if header else d.tabs.mapTo(body, QPoint(0, 0)).y()
+                save_grab(body, name, "dock", width=None, rect=QRect(0, top, body.width(), tab_bottom(d, body, tab) - top))
+            return go
+        def setup_shot():
+            """The Setup tab down to the end of Phone options (the Folders card has its own shot, fb-dock-folders)."""
+            body = dock_body(d, 600, "setup")
+            top = d.tabs.mapTo(body, QPoint(0, 0)).y()
+            card = d.kinds.parentWidget()
+            bottom = card.mapTo(body, QPoint(0, card.height())).y() + 8
+            save_grab(body, "fb-dock-setup", "dock", width=None, rect=QRect(0, top, body.width(), bottom - top))
+        step("fb-dock-setup", setup_shot)
+        step("fb-dock-safety", tab_whole("safety", "fb-dock-safety"))
+
+        def options_shot():
+            body = dock_body(d, 600, "setup")
+            card = d.kinds.parentWidget()
+            tl = card.mapTo(body, QPoint(0, 0))
+            save_grab(body, "fb-dock-options", "dock", width=None,
+                      rect=QRect(0, tl.y() - 3, body.width(), card.height() + 6), extra_texts_from=body)
+        step("fb-dock-options", options_shot)
+
+        def team_tab_shot():
+            team_setup(d, s)
+            d._show_team()
+            d.team_list.setMaximumHeight(140)
+            d.team_list.clearSelection()
+            d.team_list.topLevelItem(0).setSelected(True)   # the member's own buttons appear with the selection
+            body = dock_body(d, 600, "team")
+            top = d.tabs.mapTo(body, QPoint(0, 0)).y()
+            save_grab(body, "fb-dock-team", "dock", width=None, rect=QRect(0, top, body.width(), tab_bottom(d, body, "team") - top))
+            d.team_list.clearSelection()
+        step("fb-dock-team", team_tab_shot)
 
         def qr_mode_shot():
             d.set_qr_mode("per_surveyor")
             d._on_qr_mode_changed()
-            b = dock_body(d)
+            b = dock_body(d, 600, "photos")
             dock_crop(b, d.qr_mode, d.shared_qr_btn, "fb-qr-mode", "dock")
         step("fb-qr-mode", qr_mode_shot)
 
@@ -950,9 +1049,9 @@ def _run_desktop(lang, only, platform):
             d.server = type("SrvStub", (), {"store": s["store"], "set_guide": lambda self, items: len(items),
                                             "set_indoor": lambda self, payload: 0, "stop": lambda self: None})()
             info = d.issue_surveyor_qr(D["field"][0]["name"], surveyor_id=D["field"][0]["srv"])
-            d.state.setText(i18n.tr("QR code ready for {who}.").format(who=info["name"]))
+            d._status(i18n.tr("Ready. Scan the code with the phone's camera - it works on mobile data too."))
             d.url.setText(f"{info['name']} ({info['id']})")
-            b = dock_body(d)
+            b = dock_body(d, 600, "photos")
             qr_card = d.qr.parentWidget()
             top = qr_card.mapTo(b, QPoint(0, 0)).y() - 4
             bottom = qr_card.mapTo(b, QPoint(0, qr_card.height())).y() + 4
@@ -998,12 +1097,16 @@ def _run_desktop(lang, only, platform):
             for lb in (d.drive_share, d.drive_state, d.key_hint):
                 lb.setText(re.sub(re.escape(d_root), lambda _m: gdrive, lb.text(), flags=re.I))
 
-        def drive_card(name, first, last):
-            body = dock_body(d, 640)
+        def drive_card(name, first, last, tab="setup"):
+            """A crop of the header (any tab shows it) or of the Setup tab's Google Drive card."""
+            body = dock_body(d, 640, tab)
             dock_crop(body, first, last, name, "drive")
 
+        d.mode.setCurrentIndex(d.mode.findData("bridge"))   # the book's recommended mode: no compatibility note
+        d._show_hint()
+        d._show_drive_ui(False)
         tidy()
-        step("fb-drive-off", lambda: drive_card("fb-drive-off", d.keys_hint, d.drive_box))
+        step("fb-drive-off", lambda: drive_card("fb-drive-off", d.mode_label, d.drive_box, "photos"))
 
         def confirm():
             modal_opts["msg_w"] = 560
@@ -1023,12 +1126,12 @@ def _run_desktop(lang, only, platform):
         d.drive_box.blockSignals(True)
         d.drive_box.setChecked(True)
         d.drive_box.blockSignals(False)
-        d.drive_frame.setVisible(True)
+        d._show_drive_ui(True)
         d.drive_list.clear()
         d.drive_list.addItem(d_root)
         d._office_folder_state(create=False)
         tidy()
-        step("fb-drive-on", lambda: drive_card("fb-drive-on", d.drive_box, d.drive_clean_box))
+        step("fb-drive-on", lambda: drive_card("fb-drive-on", d.drive_frame, d.drive_frame))
 
         def nudge():
             modal_opts["msg_w"] = 520
@@ -1052,7 +1155,6 @@ def _run_desktop(lang, only, platform):
             d._record_key_backup(kid, time.strftime("%Y-%m-%d"))
             d._show_key_state()
             d._show_keys_state()
-            d.drive_state.setText(i18n.tr("Key backed up."))
             tidy()
             drive_card("fb-key-backed", d.drive_clean_box, d.key_hint)
         step("fb-key-backed", backed)
@@ -1066,8 +1168,18 @@ def _run_desktop(lang, only, platform):
             d._drive_last = {"new": 0, "refused": 0, "reasons": []}
             d._on_drive({"new": 4, "refused": [], "folders": 1, "at": time.time()})
             tidy()
-            drive_card("fb-drive-status", d.drive_box, d.key_hint)
+            drive_card("fb-drive-status", d.drive_box, d.drive_info, "photos")
         step("fb-drive-status", status)
+
+        def mode_note():
+            d.mode.setCurrentIndex(d.mode.findData("local"))
+            d._show_hint()
+            d._show_drive_ui(True)
+            drive_card("fb-drive-mode-note", d.mode_label, d.drive_info, "photos")
+            d.mode.setCurrentIndex(d.mode.findData("bridge"))
+            d._show_hint()
+            d._show_drive_ui(True)
+        step("fb-drive-mode-note", mode_note)
         d.shutdown()
 
     # =====================================================================================================
@@ -1379,9 +1491,9 @@ def _run_desktop(lang, only, platform):
         # ---- a sealed bundle imported ---------------------------------------------------------------------
         def bundle():
             plugin2, d2, _s2 = make_dock()
-            d2.state.setText(i18n.tr("Imported {n} items from bundle ({s} already present).").format(n=12, s=0))
-            body = dock_body(d2, 640)
-            dock_crop(body, d2.start_btn, d2.state, "fb-bundle-imported", "protect")
+            message_bar_shot(i18n.tr("Imported {n} items from bundle ({s} already present).").format(n=12, s=0), "ok",
+                             "fb-bundle-imported", "protect")
+            d2.shutdown()
         step("fb-bundle-imported", bundle)
 
     # =====================================================================================================
@@ -1510,7 +1622,9 @@ def _run_desktop(lang, only, platform):
         def team_crop(name):
             d._show_team()
             d.team_list.setMaximumHeight(170)
-            body = dock_body(d, 1180)
+            d.team_list.clearSelection()
+            d.team_list.topLevelItem(0).setSelected(True)   # "Export their work" lives in the member box (a row selected)
+            body = dock_body(d, 1180, "team")
             card = d.team_list.parentWidget()
             top = d.team_info.mapTo(body, QPoint(0, 0)).y() - 6
             bottoms = [wd.mapTo(body, QPoint(0, wd.height())).y() for wd in (d.team_list, d.today_btn, d.export_surveyor_btn)]
@@ -1531,9 +1645,7 @@ def _run_desktop(lang, only, platform):
             sara = s["by_key"]["sara"]
             res = d.export_surveyor_work(sara["name"], os.path.join(out_dir_, "work.gpkg"))
             n = res["count"] if isinstance(res, dict) else 0
-            d.state.setText(i18n.tr("Exported {n} photos for {who}.").format(n=n, who=sara["name"]))
-            body = dock_body(d, 640)
-            dock_crop(body, d.start_btn, d.state, "fb-export-work", "analysis")
+            message_bar_shot(i18n.tr("Exported {n} photos for {who}.").format(n=n, who=sara["name"]), "ok", "fb-export-work", "analysis")
         step("fb-export-work", export_work)
         d.show_all_photos()
 
@@ -1764,7 +1876,7 @@ def _run_phone(lang, only, platform):
     from PyQt6.QtCore import QCoreApplication, Qt, QUrl
     QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
     from PyQt6.QtWidgets import QApplication
-    from PyQt6.QtWebEngineCore import (QWebEnginePage, QWebEngineProfile, QWebEngineSettings,
+    from PyQt6.QtWebEngineCore import (QWebEnginePage, QWebEngineProfile, QWebEngineScript, QWebEngineSettings,
                                        QWebEngineUrlRequestInterceptor)
     from PyQt6.QtWebEngineWidgets import QWebEngineView
 
@@ -1836,12 +1948,21 @@ def _run_phone(lang, only, platform):
             app.processEvents()
             time.sleep(0.02)
 
-    def open_page(html, url, ready_js="document.readyState === 'complete'", timeout=15.0, plain=False):
-        """A fresh private web profile and page (no leftovers from the shot before)."""
+    def open_page(html, url, ready_js="document.readyState === 'complete'", timeout=15.0, plain=False, pre_js=None):
+        """A fresh private web profile and page (no leftovers from the shot before).
+        `pre_js` runs in the page's own world before any page script (the app shots define a fake window.BiruniNative)."""
         prof = QWebEngineProfile(view)
         icpt = LocalOnlyInterceptor()
         prof.setUrlRequestInterceptor(icpt)
         pg = QuietPage(prof, view)
+        if pre_js:
+            sc = QWebEngineScript()
+            sc.setName("fb-pre")
+            sc.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
+            sc.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
+            sc.setRunsOnSubFrames(False)
+            sc.setSourceCode(pre_js)
+            pg.scripts().insert(sc)
         pg.settings().setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, False)
         S["profiles"].append((prof, icpt))
         S["page"] = pg
@@ -2137,9 +2258,9 @@ def _run_phone(lang, only, platform):
     # =====================================================================================================
     # DOCK group (phone)
     # =====================================================================================================
-    def work_page(pinned=True, name=None):
+    def work_page(pinned=True, name=None, pre_js=None):
         r = Room()
-        open_page(PAGE_HTML, r.url(pinned=pinned), READY)
+        open_page(PAGE_HTML, r.url(pinned=pinned), READY, pre_js=pre_js)
         enter_work(name or D["field"][0]["name"])
         return r
 
@@ -2421,8 +2542,124 @@ def _run_phone(lang, only, platform):
         hand("fbp-hand-give", "give")
         hand("fbp-hand-take", "take")
 
+    # =====================================================================================================
+    # APP group (phone): the same page inside Biruni Field, the Android app (a fake window.BiruniNative answers)
+    # =====================================================================================================
+    # the app's side of the bridge, as tests/test_phone_native.py fakes it: hello, shiftStart, shiftStop, drain, ack
+    FAKE_APP = r"""(()=>{const F={shift:{on:false,paused:false,running:false}};
+     window.BiruniNative={onmessage:null,postMessage(s){const m=JSON.parse(s);
+      setTimeout(()=>{let r;switch(m.op){
+       case 'hello':r={ok:true,api:1,app:'0.1.0',shift:F.shift};break;
+       case 'shiftStart':F.shift={on:true,paused:false,running:true,rt:m.rt,sh:m.sh,since:Date.now(),lastFix:Date.now(),mode:m.mode};
+        r={ok:true,shift:F.shift,battery:true};break;
+       case 'shiftStop':F.shift={on:false,paused:false,running:false};r={ok:true};break;
+       case 'shiftPolicy':case 'ack':r={ok:true,n:0};break;
+       case 'drain':r={ok:true,items:[]};break;
+       case 'driveLink':case 'drivePick':r={ok:true};break;
+       default:r={ok:false,err:'op'}}
+       if(this.onmessage)this.onmessage({data:JSON.stringify(Object.assign({id:m.id},r))})},5)},
+      tick(){this.onmessage({data:JSON.stringify({ev:'tick',queued:0,shift:F.shift})})}}})();"""
+
+    def shift_room(pre_js=None):
+        """A tracking-enabled page: a signed policy (every 5 minutes, no hour limits) and the worker's consent."""
+        r = Room()
+        open_page(PAGE_HTML, r.url(), READY, pre_js=pre_js)
+        wait_js("document.body.dataset.x='1';true")
+        name = json.dumps(D["field"][0]["name"], ensure_ascii=False)
+        ajs("""(async()=>{$('me').value=%s;keep('biruni-me',%s);await rlTake(%s);return true})()""" % (name, name, json.dumps(r.rl)))
+        enter_work()
+        ajs("plTake(%s)" % json.dumps(r.sign(10, "5")))
+        ajs("recordConsent(true)")
+        wait_js("document.getElementById('consSheet').classList.add('hide');plUpdateUi(false);window.scrollTo(0,0);true")
+        time.sleep(1.2)
+        settle(20)
+        calm()
+        return r
+
+    def shift_card():
+        """Scroll the shift card to the top of the screen and check that it is shown."""
+        if not wait_js("!!document.getElementById('shiftCard')&&!document.getElementById('shiftCard').classList.contains('hide')"):
+            raise Refused("the shift card is hidden (tracking mode does not allow a shift on this page)")
+        wait_js("(()=>{const e=document.getElementById('shiftCard');e.scrollIntoView({block:'start'});window.scrollBy(0,-4);return true})()")
+
+    def short_grab(name, height):
+        """A phone shot of the top `height` px of the screen only (a card, not the whole page)."""
+        view.setFixedSize(390, height)
+        settle(20)
+        wait_js("(()=>{try{const sh=new CSSStyleSheet();sh.replaceSync('#bar{display:none!important}');"
+                "document.adoptedStyleSheets=[...document.adoptedStyleSheets,sh]}catch(e){}return true})()")
+        try:
+            grab_phone(name, "app")
+        finally:
+            view.setFixedSize(390, 844)
+            settle(10)
+
+    def shoot_app():
+        def web_idle():
+            shift_room()
+            shift_card()
+            short_grab("fbp-shift-web", 330)
+        step("fbp-shift-web", web_idle)
+
+        def web_on():
+            shift_room()
+            wait_js("""(()=>{Object.assign(SHIFT,{on:true,sh:'k3Fq9aXb',since:Date.now()-47*60000,n:212,g:2,lastFix:Date.now(),
+              interrupted:false,paused:false});const nb=$('shiftNote');nb.textContent=T.shiftCharge||'';nb.classList.remove('hide');
+              shiftDraw();return true})()""")
+            shift_card()
+            short_grab("fbp-shift-on", 330)
+        step("fbp-shift-on", web_on)
+
+        def app_on():
+            shift_room(FAKE_APP)
+            if not wait_js("APP.ok===true"):
+                raise Refused("the page did not find the fake app")
+            wait_js("document.getElementById('shiftBtn').click();true")
+            time.sleep(0.8)
+            settle(20)
+            wait_js("(()=>{SHIFT.n=212;SHIFT.g=1;SHIFT.since=Date.now()-47*60000;shiftDraw();return true})()")
+            shift_card()
+            short_grab("fbp-shift-app", 330)
+        step("fbp-shift-app", app_on)
+
+        def drive_app():
+            work_page(pinned=True, pre_js=FAKE_APP)
+            wait_js("document.body.dataset.drv='1';true")
+            if not wait_js("!!document.getElementById('driveCard')"):
+                raise Refused("the Drive card did not appear (DRIVE_ON is off in this page)")
+            if not wait_js("APP.ok===true"):
+                raise Refused("the page did not find the fake app")
+            calm(hide_drive=False)
+            wait_js("DRV.tag='a1b2c3d4e5f60718';status(true,'connected');true")
+            wait_js("driveSay('unlinked');true")
+            settle(10)
+            scroll_to("#driveCard", 6)
+            short_grab("fbp-drive-app", 250)
+        step("fbp-drive-app", drive_app)
+
+        def drive_return():
+            from biruni.field_photos import drive_return as dret
+            state = "".join("0123456789abcdef"[(i * 7) % 16] for i in range(32))
+            frag = f"access_token=ya29.demo&token_type=Bearer&expires_in=3600&scope=drive.file&state={state}"
+            lang_js = "try{localStorage.setItem('biruni-lang',%s)}catch(e){};" % json.dumps(LCODE)
+            view.setFixedSize(390, 400)
+            settle(20)
+            try:
+                open_page(dret.return_page(), "https://photos.biruni-gis.com/p/drive/#" + frag,
+                          "!!document.getElementById('m')&&document.getElementById('m').textContent.length>0",
+                          plain=True, pre_js=lang_js)
+                if not wait_js("!document.getElementById('back').classList.contains('hide')"):
+                    raise Refused("the return button is not shown")
+                wait_js("(()=>{try{const sh=new CSSStyleSheet();sh.replaceSync('*::-webkit-scrollbar{display:none!important}"
+                        "html,body{overflow:hidden!important}');document.adoptedStyleSheets=[sh]}catch(e){}return true})()")
+                grab_phone("fbp-drive-return", "app")
+            finally:
+                view.setFixedSize(390, 844)
+                settle(10)
+        step("fbp-drive-return", drive_return)
+
     todo = GROUPS if only == "all" else (only,)
-    funcs = {"probe": shoot_probe, "tracking": shoot_tracking, "jobs": shoot_jobs, "dock": shoot_dock, "drive": shoot_drive, "reports": shoot_reports, "protect": shoot_protect, "channels": shoot_channels}
+    funcs = {"probe": shoot_probe, "tracking": shoot_tracking, "jobs": shoot_jobs, "dock": shoot_dock, "drive": shoot_drive, "reports": shoot_reports, "protect": shoot_protect, "channels": shoot_channels, "app": shoot_app}
     for g in todo:
         if g in funcs:
             step(f"group:{g}", funcs[g])
@@ -2436,13 +2673,13 @@ def _run_phone(lang, only, platform):
 def main():
     ap = argparse.ArgumentParser(description="Capture screenshots for the Biruni field-data book.")
     ap.add_argument("--lang", choices=["ar", "en"], required=True)
-    ap.add_argument("--only", default="all", help="probe | tracking | jobs | all")
+    ap.add_argument("--only", default="all", help=" | ".join(GROUPS) + " | all")
     ap.add_argument("--group", choices=["desktop", "phone", "both"], default="both")
     ap.add_argument("--worker", choices=["desktop", "phone"], help=argparse.SUPPRESS)
     ap.add_argument("--platform", default="offscreen", help=argparse.SUPPRESS)
     args = ap.parse_args()
     if args.only not in GROUPS + ("all",):
-        ap.error("--only must be one of probe, tracking, jobs, all")
+        ap.error("--only must be one of " + ", ".join(GROUPS) + ", all")
 
     if args.worker == "desktop":
         _run_desktop(args.lang, args.only, args.platform)

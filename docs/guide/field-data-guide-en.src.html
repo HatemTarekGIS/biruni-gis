@@ -180,7 +180,7 @@
     <p class="lead">A practical guide from phone to office to report, with no licence fees.</p>
     <div class="aud">
       <div class="lbl">Who this book is for</div>
-      <div class="chips"><span>Managers</span><span>Office administrator</span><span>Field team</span><span class="ver">Version 0.3.0</span></div>
+      <div class="chips"><span>Managers</span><span>Office administrator</span><span>Field team</span><span class="ver">Version 0.3.4</span></div>
     </div>
     <div class="hero">
 <svg viewBox="0 0 700 176" xmlns="http://www.w3.org/2000/svg" direction="ltr" style="font-family:'Cairo',sans-serif">
@@ -226,8 +226,8 @@
 
   <h2><span class="n">1</span>Who this book is for and what is inside</h2>
   <p class="lead">Biruni GIS is free geographic information system software for Windows. Built into it is the <span class="ui">Field Photos</span> tool, which turns your team's phones into field data collection devices: geo-tagged photos, form answers, job checklists and team locations on the map.</p>
-  <p>Nothing is installed on the phone; each field member opens a web page from a QR code. Photos are encrypted on the phone before they leave it, and only your office PC can open them. This edition recommends <b>Google Drive</b> as the main channel for companies, and explains the alternatives when Drive does not fit.</p>
-  <p>This edition is written for version 0.3.0 of the software. The book follows the real order of work: <b>phone, then office, then report</b>.</p>
+  <p>No app is required on the phone; each field member opens a web page from a QR code, and an optional Android app runs the same page (Part 3). Photos are encrypted on the phone before they leave it, and only your office PC can open them. This edition recommends <b>Google Drive</b> as the main channel for companies, and explains the alternatives when Drive does not fit.</p>
+  <p>This edition is written for version 0.3.4 of the software. The book follows the real order of work: <b>phone, then office, then report</b>.</p>
 
   <table class="who">
     <tr><th style="width:17%">Reader</th><th style="width:43%">What matters to you</th><th style="width:40%">Where to start</th></tr>
@@ -294,7 +294,7 @@
   <div class="sees">
     <h3>Three limits before any decision</h3>
     <ul>
-      <li><b>Locking the screen stops position updates.</b> The phone runs a web page, and the browser pauses that page when the screen is locked. The office sees when the phone was last seen, not a continuous all-day track. See Part 7 for details.</li>
+      <li><b>Locking the screen stops position updates from a web page.</b> A browser page, and every iPhone, stops sending when the screen locks. For a continuous track there is shift mode: in the browser it keeps the screen on and marks each gap, and in the optional Android app recording continues with the screen locked. Positions reach the office when the page relays them, so they may arrive later, in batches. See Part 7 for details.</li>
       <li><b>Not a sales system or ERP.</b> There are no orders, invoices or stock. It complements your sales system or ERP through Excel and CSV tables. See Parts 1 and 9.</li>
       <li><b>Not a route optimiser.</b> It does not sort the day's visits into the shortest sequence. It includes Shortest Path and Service Area, which are map analysis tools, not delivery dispatch. See Part 2.</li>
     </ul>
@@ -307,7 +307,7 @@
     <tr><td><b>Office PC</b></td><td>64-bit Windows 10 or 11, roughly 2.5 GB of disk space for the software, plus space for photos on the drive where you save them. The PC needs to stay on with Biruni GIS running, because intake from Google Drive runs only while the dock is open.</td></tr>
     <tr><td><b>Google Drive for desktop</b></td><td>Google's desktop app that syncs a Drive folder to the PC. Biruni reads the synced folder and does not sign into Google itself. Needed only if you use Google Drive as a photo channel (Part 4).</td></tr>
     <tr><td><b>Office Google account</b></td><td>Preferably a company email rather than a personal one. Each field member uses their own Google account and links to the office folder once.</td></tr>
-    <tr><td><b>Field member's phone</b></td><td>An Android phone with a current Chrome browser, or an iPhone with Safari. On iPhone, the page must be added to the Home Screen before taking photos (Part 3). No app-store install is needed.</td></tr>
+    <tr><td><b>Field member's phone</b></td><td>An Android phone with a current Chrome browser, or an iPhone with Safari. On iPhone, the page must be added to the Home Screen before taking photos (Part 3). No app is required. The optional "Biruni Field" app needs Android 8.0 or later.</td></tr>
     <tr><td><b>Cloudflare account</b></td><td>Optional. Needed only if you choose to deploy your organisation's own relay server or cloud mailbox (Part 11).</td></tr>
   </table>
 
@@ -459,8 +459,8 @@
   <p class="lead">To avoid surprises after rollout, here are the main limits; Part 16 lists every limit in one place.</p>
 
   <div class="honest" data-honest="lock">
-    <p><b>Locking the screen stops position updates.</b> The phone sends positions from a web page, and the browser pauses that page whenever the screen is locked or the page is closed. The office sees the phone's last known position and last-seen time, not a continuous all-day track.</p>
-    <p>If you need all-day vehicle tracking, use a dedicated vehicle GPS tracker or wait for a future native Android app (planned — do not base today's decision on it).</p>
+    <p><b>Locking the screen stops position updates from a web page.</b> A browser page, and every iPhone, stops sending positions when the screen locks. In shift mode the browser keeps the screen on and marks each gap, while the optional Android app keeps recording with the screen locked. Positions reach the office when the page relays them, so they may arrive later, in batches.</p>
+    <p>If you need all-day vehicle tracking, use a dedicated vehicle GPS tracker.</p>
   </div>
 
   <div class="honest" data-honest="erp">
@@ -469,7 +469,7 @@
 
   <ul>
     <li><b>No service-level agreement (SLA):</b> There is no vendor guaranteeing uptime or answering support calls within hours. Public relays and temporary Cloudflare tunnels come with no uptime guarantee, and maintaining the office PC is up to you.</li>
-    <li><b>No native phone app:</b> The phone runs a web page. That removes app-store installation, but imposes browser limits on background work, battery reporting and screen locking (Parts 7 and 13).</li>
+    <li><b>No app is required on the phone:</b> The phone runs a web page, and an optional Android app exists (Part 3). The web page alone is subject to browser limits on background work, battery reporting and screen locking; the app relaxes them on Android only (Parts 7 and 13).</li>
     <li><b>No automatic visit route ordering:</b> Part 2 explains the difference between the built-in path analysis tools and delivery route planning.</li>
   </ul>
 
@@ -622,7 +622,7 @@
   <p class="lead">Three limits define the system's boundaries clearly, and three more are detailed in their own parts.</p>
 
   <div class="honest" data-honest="lock">
-    <p><b>Locking the screen stops position updates.</b> The phone sends positions from a web page, and the browser pauses that page when the screen is locked or closed. The office sees the phone's last-seen time, not a continuous track. All-day vehicle tracking needs a dedicated GPS tracker or a future Android app (planned, not available today).</p>
+    <p><b>Locking the screen stops position updates from a web page.</b> A browser page, and every iPhone, stops sending when the screen locks. In shift mode the browser keeps the screen on and marks each gap, and the optional Android app keeps recording with the screen locked. Positions reach the office when the page relays them, so they may arrive later, in batches. All-day vehicle tracking needs a dedicated GPS tracker.</p>
   </div>
 
   <div class="honest" data-honest="erp">
@@ -661,7 +661,7 @@
   <table class="who">
     <tr><th style="width:5%">#</th><th style="width:28%">Stage</th><th style="width:44%">Where and what</th><th style="width:23%">Repeated?</th></tr>
     <tr><td>1</td><td><b>Set up Google Drive</b></td><td>Install Google Drive for desktop on the office PC and sign in with the office account.</td><td>Once</td></tr>
-    <tr><td>2</td><td><b>Start the dock</b></td><td>Open <span class="ui">Field Photos</span>, choose bridge mode and click <span class="ui">Start</span>.</td><td>Every morning</td></tr>
+    <tr><td>2</td><td><b>Start the dock</b></td><td>Open <span class="ui">Field Photos</span>, choose bridge mode from the list under <span class="ui">Phone connection:</span> and click <span class="ui">Start</span>.</td><td>Every morning</td></tr>
     <tr><td>3</td><td><b>Drive, folder and key</b></td><td>Enable Google Drive for the project, create and share the office folder, back up the key and set the second copy folder.</td><td>Once per project</td></tr>
     <tr><td>4</td><td><b>First phone</b></td><td>Scan the code, install the page on iPhone, enter a name, link Google Drive and pick the folder.</td><td>Once per phone</td></tr>
     <tr><td>5</td><td><b>First photo</b></td><td>Take a photo and watch its badge reach protected status.</td><td>Daily</td></tr>
@@ -682,38 +682,54 @@
   <h3>b. Open Field Photos and choose bridge mode</h3>
   <ol class="steps">
     <li>Open your project in Biruni GIS. On the <span class="ui">Data</span> tab in the <span class="ui">GPS</span> group, click <span class="ui">Field Photos</span>. A side dock opens.</li>
-    <li>Choose the connection mode <span class="ui">Phone anywhere - Biruni bridge (direct, nothing to set up)</span>. The default saved mode is <span class="ui">Phone nearby (same Wi-Fi or the phone's hotspot)</span>, which does not work for phones outside the office network.</li>
-    <li>Click <span class="ui">Start</span>. A QR code appears for phones to scan later. The code belongs to this PC and stays the same unless you click <span class="ui">New code</span>.</li>
+    <li>At the top of the dock, under the heading <span class="ui">Phone connection:</span>, choose the connection mode <span class="ui">Phone anywhere - Biruni bridge (direct, nothing to set up)</span>. The default saved mode is <span class="ui">Phone nearby (same Wi-Fi or the phone's hotspot)</span>, which does not work for phones outside the office network.</li>
+    <li>Click <span class="ui">Start</span>. A QR code appears for phones to scan later. The code belongs to this PC and stays the same unless you click <span class="ui">New code</span> (on the <span class="ui">Setup</span> tab).</li>
   </ol>
 
-  <figure><img src="images/fieldbook/en/fb-dock-top.png" alt="Top of the Field Photos dock showing connection mode, QR buttons, Form, Jobs, Tracking and save folders"><figcaption>Top of the dock: connection mode, QR mode options, <span class="ui">Form…</span>, <span class="ui">Jobs…</span> and <span class="ui">Tracking…</span> buttons, and save folders.</figcaption></figure>
+  <figure><img src="images/fieldbook/en/fb-dock-top.png" alt="The Field Photos dock: fixed header with the phone connection list, the Google Drive checkbox and Start, and the Photos tab below"><figcaption>The fixed header of the dock (connection mode, Google Drive checkbox, start button and state line) with the <span class="ui">Photos</span> tab below it.</figcaption></figure>
+
+  <p><b>A tour of the dock.</b> The dock has a fixed header that stays visible wherever you go, and four tabs below it. After you click <span class="ui">Start</span> the dock returns to the <span class="ui">Photos</span> tab so the code is in view.</p>
+  <table class="dense">
+    <tr><th style="width:18%">Where</th><th style="width:82%">What is in it</th></tr>
+    <tr><td><b>Fixed header</b></td><td>The connection mode list under <span class="ui">Phone connection:</span>, the <span class="ui">Receive photos through Google Drive (this project)</span> checkbox (once ticked: its status line and an <span class="ui">Options…</span> button), the <span class="ui">Start</span> button and the session state line. The answer to any button appears for a few seconds in the message bar above the map.</td></tr>
+    <tr><td><b>Photos</b></td><td>The QR mode, the personal and team QR codes, the code and address, the count of received photos and the last photo, and the button that places a photo on the map.</td></tr>
+    <tr><td><b>Team</b></td><td>The team table, the buttons for the selected member, <span class="ui">Today's work</span>, <span class="ui">Show all</span>, <span class="ui">Daily report…</span> and <span class="ui">Guide the phones to the selection</span>.</td></tr>
+    <tr><td><b>Setup</b></td><td>Connection (bridge mode only), the Google Drive card (once you turn Drive on), phone options and folders.</td></tr>
+    <tr><td><b>Safety</b></td><td>Keys and recipients.</td></tr>
+  </table>
+  <figure><img src="images/fieldbook/en/fb-dock-team.png" alt="The Team tab of the dock"><figcaption>The <span class="ui">Team</span> tab: the table, the buttons for the selected member and the buttons for the whole team.</figcaption></figure>
+  <figure><img src="images/fieldbook/en/fb-dock-safety.png" alt="The Safety tab of the dock"><figcaption>The <span class="ui">Safety</span> tab: the six keys and recipients buttons.</figcaption></figure>
+  <figure><img src="images/fieldbook/en/fb-dock-setup.png" alt="The Setup tab of the dock: connection, phone options and folders"><figcaption>The <span class="ui">Setup</span> tab: the <span class="ui">Connection</span> and <span class="ui">Phone options</span> cards, followed by the <span class="ui">Folders</span> card (step G). A Google Drive card is added once Drive is turned on.</figcaption></figure>
+  <div class="note">
+    <p><b>The indoor map is on the ribbon.</b> Sending the indoor map and printing its room codes are no longer in the dock. They are on the <span class="ui">Data</span> tab, in the <span class="ui">CAD &amp; Imagery</span> group: <span class="ui">Send Indoor Map to Phones</span> and <span class="ui">Room Codes for Doors (PDF)…</span>. If your project has an indoor map, <span class="ui">Start</span> offers to send it.</p>
+  </div>
 
   <div class="warn">
     <p><b>Do not click "New code" without a good reason.</b> A new code disconnects every phone that scanned the old one, forcing everyone to scan again. Photos still waiting in Google Drive under the old code will not be picked up by the office. The dock asks for confirmation before changing it.</p>
   </div>
 
   <h3>c. Choose the QR mode</h3>
-  <p>Below the connection mode is a two-option drop-down. The first (default) is <span class="ui">One QR code for all field members (each writes their name)</span>, which is fine for getting started. The second is <span class="ui">Separate QR code per field member (verified identity &amp; instant revoke)</span>; Part 5 explains the difference and how to issue personal QR codes. For this quick start, leave the default selected.</p>
+  <p>On the <span class="ui">Photos</span> tab is a two-option drop-down. The first (default) is <span class="ui">One QR code for all field members (each writes their name)</span>, which is fine for getting started. The second is <span class="ui">Separate QR code per field member (verified identity &amp; instant revoke)</span>; Part 5 explains the difference and how to issue personal QR codes. For this quick start, leave the default selected.</p>
   <figure><img src="images/fieldbook/en/fb-qr-mode.png" alt="QR code mode selector in the Field Photos dock"><figcaption>QR mode list: one shared team code or a personal code per field member.</figcaption></figure>
 
   <h3>d. Turn on Google Drive for this project</h3>
   <ol class="steps">
-    <li>Tick <span class="ui">Receive photos through Google Drive (this project)</span>. This setting is per project and stays off in other projects.</li>
-    <li>The <span class="ui">Google Drive for this project</span> confirmation window opens the first time only. Read it carefully: it asks for a company email rather than a personal one, notes that photos are encrypted on the phone for this PC so Google cannot open them, notes that file size, time and phone ID are visible, notes that files may be stored on Google servers outside your country, and notes that each file counts against the field member's own Drive quota. Then click <span class="ui">Turn on</span>.</li>
+    <li>In the dock header, under the connection mode list, tick <span class="ui">Receive photos through Google Drive (this project)</span>. This setting is per project and stays off in other projects. The checkbox works in every mode, but phones send through Google Drive only with the Biruni bridge; in any other mode a note under the checkbox says so.</li>
+    <li>The <span class="ui">Google Drive for this project</span> confirmation window opens the first time only. Read it carefully: it asks for a company email rather than a personal one, notes that photos are encrypted on the phone for this PC so Google cannot open them, notes that file size, time and phone ID are visible, notes that files may be stored on Google servers outside your country, and notes that each file counts against the field member's own Drive quota. Then click <span class="ui">Turn on</span>. If the dock has not been started, it then takes you to the Google Drive card on the <span class="ui">Setup</span> tab.</li>
     <li>The next dialog may ask for the Google Drive account owner's name and work email to record who owns the account. Fill them in and continue.</li>
   </ol>
   <div class="two">
-    <figure><img src="images/fieldbook/en/fb-drive-off.png" alt="Receive photos through Google Drive checkbox before enabling"><figcaption>The checkbox before enabling.</figcaption></figure>
+    <figure><img src="images/fieldbook/en/fb-drive-off.png" alt="Receive photos through Google Drive checkbox in the dock header before enabling"><figcaption>The checkbox in the header before enabling.</figcaption></figure>
     <figure><img src="images/fieldbook/en/fb-drive-confirm.png" alt="Confirmation dialog shown the first time Google Drive is enabled"><figcaption>The <span class="ui">Google Drive for this project</span> window.</figcaption></figure>
   </div>
 
   <h3>e. Create and share the office folder</h3>
   <ol class="steps">
-    <li>The dock lists <span class="ui">Google Drive folders on this computer</span>. If your synced folder is not listed, click <span class="ui">Add…</span> and pick, for example, <code>G:\My Drive</code>.</li>
+    <li>The Google Drive card on the <span class="ui">Setup</span> tab (the <span class="ui">Options…</span> button in the header opens it too) lists <span class="ui">Google Drive folders on this computer</span>. If your synced folder is not listed, click <span class="ui">Add…</span> and pick, for example, <code>G:\My Drive</code>.</li>
     <li>Click <span class="ui">Make the office folder</span>. Biruni creates a folder named <code>biruni-photos-</code> followed by 16 characters inside the first accepted synced folder and shows its path.</li>
     <li>Share that folder with each field member's Google account as an <b>Editor</b>: right-click the folder › Google Drive › <span class="gui">Share</span>, or use drive.google.com. If you share it for viewing only, the phone will report that it needs Editor access.</li>
   </ol>
-  <figure><img src="images/fieldbook/en/fb-drive-on.png" alt="Google Drive section of the dock after enabling, showing the office folder"><figcaption>The Google Drive box after enabling: synced folders and the office folder.</figcaption></figure>
+  <figure><img src="images/fieldbook/en/fb-drive-on.png" alt="The Google Drive card on the Setup tab after enabling, showing the office folder"><figcaption>The Google Drive card after enabling: synced folders and the office folder.</figcaption></figure>
   <div class="note">
     <p><b>Google Shared drives are not supported.</b> If your synced Google Drive folder sits under <code>G:\Shared drives</code>, Biruni refuses to create the office folder there. Use the account's own "My Drive".</p>
   </div>
@@ -721,9 +737,9 @@
   <h3>f. Back up the key</h3>
   <p>Photos uploaded to Google Drive are locked to this PC's key. If that key is lost — through reinstalling Windows, replacing the disk or switching to another Windows user account — nobody can ever open photos still waiting in Google Drive. For that reason, the dock displays a warning until a backup exists.</p>
   <ol class="steps">
-    <li>Click <span class="ui">Back up key…</span> inside the Google Drive box, or <span class="ui">Back up keys…</span> on the <span class="ui">Keys and recipients</span> row.</li>
+    <li>Click <span class="ui">Back up keys…</span> on the Google Drive card of the <span class="ui">Setup</span> tab (the button disappears there once the key is backed up), or in the <span class="ui">Keys and recipients</span> card of the <span class="ui">Safety</span> tab.</li>
     <li>Enter a strong password of at least 10 characters (common words and simple sequences are rejected), re-enter it, and click <span class="ui">Back up…</span>. The dialog warns: <span class="ui">Nobody can recover this password.</span></li>
-    <li>Store the resulting file away from this PC, and record the password in a safe place. The warning turns into <span class="ui">Key backed up on 13/12/2026.</span></li>
+    <li>Store the resulting file away from this PC, and record the password in a safe place. The warning on the card turns into <span class="ui">Key backed up on 13/12/2026.</span></li>
   </ol>
   <div class="two">
     <figure><img src="images/fieldbook/en/fb-key-nudge.png" alt="Warning banner shown when the office key has no backup"><figcaption>The warning shown until the key is backed up.</figcaption></figure>
@@ -734,11 +750,11 @@
 
   <h3>g. Second copy folder and end-of-day reminder</h3>
   <ol class="steps">
-    <li>Set <span class="ui">Second copy folder (another volume)</span> to a different drive or volume from the photos folder. Biruni refuses a folder on the same volume unless you override it. Without it, <span class="ui">System health…</span> shows a red warning.</li>
-    <li>If needed, adjust <span class="ui">End-of-day reminder hour:</span> (default 18, meaning 18:00), when phones display any photos that have not yet reached two copies.</li>
+    <li>In the <span class="ui">Folders</span> card on the <span class="ui">Setup</span> tab, set <span class="ui">Second copy folder (another volume)</span> to a different drive or volume from the photos folder. Biruni refuses a folder on the same volume unless you override it. Without it, <span class="ui">System health…</span> shows a red warning.</li>
+    <li>If needed, adjust <span class="ui">End-of-day reminder hour:</span> in the <span class="ui">Phone options</span> card (default 18, meaning 18:00), when phones display any photos that have not yet reached two copies.</li>
     <li>Save the project and leave the office PC on with Biruni open and <span class="ui">Start</span> active. Biruni checks the synced Google Drive folder every 15 seconds, and stops checking if you close the dock.</li>
   </ol>
-  <figure><img src="images/fieldbook/en/fb-dock-folders.png" alt="Dock folder settings showing photos folder, second copy, office archive and end-of-day hour"><figcaption>Photos folder, second copy folder, office archive folder and end-of-day reminder hour.</figcaption></figure>
+  <figure><img src="images/fieldbook/en/fb-dock-folders.png" alt="The Folders card: photos folder, second copy and office archive"><figcaption>The <span class="ui">Folders</span> card: photos folder, second copy folder and office archive folder.</figcaption></figure>
 
   <h2><span class="n">3</span>First phone</h2>
   <p class="lead">Pick one team member (say Sara) and walk through the entire flow on her phone before onboarding anyone else.</p>
@@ -749,6 +765,16 @@
     <li>Tap <span class="ui">Start</span> and grant location permission when prompted.</li>
     <li>Type your name in <span class="ui">Your name on the computer's map</span> (up to 40 characters). The phone will not take a photo until a name is entered, unless a personal QR code supplies the name automatically.</li>
   </ol>
+
+  <h3>The optional Android app, Biruni Field</h3>
+  <p>The team does not need an app; the page is enough. The app adds one thing the page cannot do: it keeps recording location while the screen is locked, which is what <b>shift mode</b> needs (Part 7). It runs on Android 8.0 or later.</p>
+  <ol class="steps">
+    <li>The office sends the installer file straight to the phone. Open it and allow installation from this source when asked.</li>
+    <li>Open <b>Biruni Field</b> and allow location, camera and notifications. The notification matters: it shows that recording is running and carries the <b>Pause</b> and <b>End shift</b> buttons.</li>
+    <li>Open the office link or scan the QR code. The app accepts bridge links only (<code>photos.biruni-gis.com</code>); local-network and own-tunnel links stay in the browser. Whether the phone opens the code in the app directly or in the browser depends on the phone and its version, so try it on one phone before rolling it out.</li>
+    <li>The remaining steps are as on the page: type your name and take photos. If you want Google Drive, link it from the card; Part 4 has the details.</li>
+  </ol>
+  <p>The app is entirely optional: anyone who does not install it works from the browser with nothing missing except shift recording while the screen is locked. There is no app for iPhone.</p>
 
   <h3>iPhone</h3>
   <p>Biruni does not allow taking photos on iPhone until the page is installed to the Home Screen, because Safari can wipe site storage after days of inactivity and erase waiting photos.</p>
@@ -841,7 +867,7 @@
   </div>
 
   <h2><span class="n">1</span>Why Google Drive</h2>
-  <p class="lead">Because it combines three rare advantages: no server to run, no app to install on phones, and photos arrive even when the office PC is switched off at the time of capture.</p>
+  <p class="lead">Because it combines three rare advantages: no server to run, no app required on phones, and photos arrive even when the office PC is switched off at the time of capture.</p>
   <table>
     <tr><th style="width:27%">Advantage</th><th style="width:73%">How it works</th></tr>
     <tr><td><b>No Biruni server</b></td><td>Photos travel from the field member's Google account into a folder shared by the office, and the office PC reads them from Drive for desktop. Biruni never stores your photos and has no way to read them.</td></tr>
@@ -849,7 +875,7 @@
     <tr><td><b>Originals via Drive, previews via the line</b></td><td>Once a phone is linked to Drive, <b>every</b> original photo goes through Drive even if the direct line is open. The direct line carries only a small preview (up to 720 px on the long side) so the photo shows on the map right away; when the original arrives from Drive, it replaces the preview in the same record.</td></tr>
     <tr><td><b>Encrypted on the phone</b></td><td>Every photo, together with its coordinates and notes, is sealed on the phone for the office PC. Neither Google nor anyone viewing the folder can open it.</td></tr>
     <tr><td><b>Narrow permission</b></td><td>The page requests only one scope, <code>drive.file</code>: Biruni can touch only files and folders it created or that the member explicitly chose — it never sees the rest of their Drive.</td></tr>
-    <tr><td><b>Works with every connection mode</b></td><td>The <span class="ui">Receive photos through Google Drive (this project)</span> checkbox is available in all four connection modes.</td></tr>
+    <tr><td><b>Ticked in any mode, sent with the bridge</b></td><td>The <span class="ui">Receive photos through Google Drive (this project)</span> checkbox in the dock header can be ticked in all four modes, and the office receives what is in the Google Drive folder in every mode. But phones send through Google Drive only with the Biruni bridge; in any other mode a note under the checkbox says so (picture in Section 11).</td></tr>
   </table>
   <figure class="concept">
 <svg viewBox="0 0 700 190" xmlns="http://www.w3.org/2000/svg" direction="ltr" style="font-family:'Cairo',sans-serif">
@@ -908,7 +934,7 @@
   <h2><span class="n">3</span>The link page and the <code>drive.file</code> scope</h2>
   <p class="lead">The phone's photo page loads no Google scripts of its own. Sign-in and folder selection happen on a separate helper page.</p>
   <ul>
-    <li><b>Separate page:</b> Google sign-in and the folder picker run on <code>drive.biruni-gis.com</code>. The photo page opens it in a frame on Android, or in a separate window on iPhone (or whenever the browser blocks framing), and receives the access token via origin-checked messaging in both directions.</li>
+    <li><b>Separate page:</b> Google sign-in and the folder picker run on <code>drive.biruni-gis.com</code>. The photo page opens it in a frame on Android, or in a separate window on iPhone (or whenever the browser blocks framing), and receives the access token via origin-checked messaging in both directions. In the optional Android app, Biruni Field, Google sign-in opens in the phone's browser, not inside the app, and the answer returns to the app afterwards (see "In the Android app" in Section 4).</li>
     <li><b>Access token, not refresh token:</b> Each token lasts roughly an hour. The page treats it as valid until five minutes before expiry, giving about 55 minutes of active use per tap.</li>
     <li><b>One tap to renew:</b> When the token expires, the button changes to <span class="ui">Send photos (3)</span> showing the waiting count. Browsers only allow opening a sign-in window from a user tap, so the token cannot be renewed silently. Meanwhile, originals travel over the direct line whenever the office is reachable.</li>
     <li><b>Reloading the page:</b> No fresh sign-in is needed as long as the saved token has more than 5 minutes left.</li>
@@ -952,6 +978,23 @@
     <figure class="phone"><img src="images/fieldbook/en/fbp-drive-auth.png" alt="Google Drive card showing expired link"><figcaption>Link expired.</figcaption></figure>
     <figure class="phone"><img src="images/fieldbook/en/fbp-drive-inapp.png" alt="Google Drive card warning about an in-app browser"><figcaption>In-app browser blocked.</figcaption></figure>
   </div>
+  <h3>In the Android app, Biruni Field</h3>
+  <p>The card is the same inside the app, but Google sign-in runs in the phone's browser rather than in a frame inside the app, because Google sign-in is meant for a real browser. The card appears in the app when the office has turned on Google Drive for this project.</p>
+  <ol class="steps">
+    <li>Tap <span class="ui">Link Google Drive</span>. A browser tab opens on Google's sign-in page; sign in with the account the office shared the folder with and approve the request.</li>
+    <li>The phone usually returns to the app by itself. If the page stays open in the browser, it shows a <b>Return to Biruni</b> button with the text <b>One more step: return to the Biruni app to finish linking Google Drive</b>; tap it.</li>
+    <li>Tap <span class="ui">Choose the office folder</span> and pick the <code>biruni-photos-</code> folder, as on the ordinary page.</li>
+  </ol>
+  <div class="phones">
+    <figure class="phone"><img src="images/fieldbook/en/fbp-drive-app.png" alt="Google Drive card inside the Biruni Field app"><figcaption>The card inside the app.</figcaption></figure>
+    <figure class="phone"><img src="images/fieldbook/en/fbp-drive-return.png" alt="Return page that sends the member back to the Biruni app after Google sign-in"><figcaption>The page that returns to the app.</figcaption></figure>
+  </div>
+  <table class="fix">
+    <tr><th style="width:36%">What the card says</th><th style="width:26%">What it means</th><th style="width:38%">What to do</th></tr>
+    <tr><td><span class="ui">Linking Google Drive was interrupted. Tap to try again.</span></td><td>The sign-in tab was closed, or the return to the app did not finish.</td><td>Tap the card, sign in again, and carry on until the phone returns to the app.</td></tr>
+    <tr><td><span class="ui">No browser was found to sign in to Google. Install Chrome, then try again.</span></td><td>The app cannot find a browser to open the sign-in page.</td><td>Install Chrome or enable a browser on the phone, then try again.</td></tr>
+    <tr><td><span class="ui">Update the Biruni app to link Google Drive.</span></td><td>The app version is too old to support linking.</td><td>Install the newer version the office sends you, or link from the photo page in the browser.</td></tr>
+  </table>
   <p>The page checks the office folder every 5 minutes. If it finds the folder deleted, trashed or unshared, it forgets the selection and shows the unreachable message — because Google Drive itself silently accepts uploads into a trashed folder without warning.</p>
 
   <h2><span class="n">5</span>Photo states and the two-copy rule</h2>
@@ -969,7 +1012,7 @@
 
   <h2><span class="n">6</span>Cleaning up the member's Drive space</h2>
   <p class="lead">Uploaded files are owned by the field member's Google account, so only their phone can remove them. The office chooses per project what happens after intake.</p>
-  <p>In the Google Drive box, under <span class="ui">Once a photo is on this computer, its copy in the field member's Google Drive:</span>, there are three options:</p>
+  <p>In the Google Drive card on the <span class="ui">Setup</span> tab (the <span class="ui">Options…</span> button in the dock header opens it), under <span class="ui">Once a photo is on this computer, its copy in the field member's Google Drive:</span>, there are three options:</p>
   <ul>
     <li><span class="ui">is kept</span>: the default. Nothing is moved.</li>
     <li><span class="ui">goes to the bin when the field member taps “Free space”</span>: the phone shows a button <span class="ui">Free space in Google Drive (12)</span> with the number of eligible files.</li>
@@ -981,7 +1024,7 @@
     <li><b>Direct line required too:</b> Cleanup receipts travel only over the direct line. A phone that uses Drive exclusively and never connects to the office never cleans up.</li>
     <li>The phone keeps a small log of cleared files and drops entries after 30 days.</li>
   </ul>
-  <figure><img src="images/fieldbook/en/fb-drive-status.png" alt="Google Drive section of the dock showing cleanup options and status line"><figcaption>The Google Drive box: cleanup option and check status line.</figcaption></figure>
+  <figure><img src="images/fieldbook/en/fb-drive-status.png" alt="The Google Drive checkbox in the dock header with the check status line and the Options button"><figcaption>The checkbox in the header after ticking: the check status line and the <span class="ui">Options…</span> button.</figcaption></figure>
 
   <h2><span class="n">7</span>Size cap and retries</h2>
 
@@ -1019,12 +1062,14 @@
   <ul>
     <li><b>Status line:</b> While scanning, <span class="ui">Checking Google Drive…</span>, followed by <span class="ui">Google Drive checked at 09:41:05. Received: 3. Refused: 0.</span> Any refusal reasons are logged in <code>rejected.jsonl</code>.</li>
     <li><b>Route column:</b> In the team table, the route shows <span class="ui">Google Drive</span> for items that arrived through Drive, distinguishing them from direct-line deliveries.</li>
-    <li><b>Key warning:</b> Until the key is backed up, the dock shows <span class="ui">This computer's key is not backed up. If it is lost, photos waiting in Google Drive can never be opened.</span></li>
+    <li><b>Key warning:</b> Until the key is backed up, the Google Drive card on the <span class="ui">Setup</span> tab shows <span class="ui">This computer's key is not backed up. If it is lost, photos waiting in Google Drive can never be opened.</span></li>
   </ul>
   <div class="two">
     <figure><img src="images/fieldbook/en/fb-team-route-drive.png" alt="Team table showing Google Drive in the Route column"><figcaption>The <span class="ui">Route</span> column shows how photos arrived.</figcaption></figure>
     <figure><img src="images/fieldbook/en/fb-key-nudge.png" alt="Warning shown while the office key is not backed up"><figcaption>Key warning shown until a backup exists.</figcaption></figure>
   </div>
+
+  <figure><img src="images/fieldbook/en/fb-drive-mode-note.png" alt="Google Drive ticked while the mode is local, with the note that phones send through Google Drive only with the bridge"><figcaption>When the mode is not the bridge, a note under the checkbox says phones can send through Google Drive only with the Biruni bridge.</figcaption></figure>
 
   <h2><span class="n">12</span>Common problems</h2>
   <table class="fix">
@@ -1082,7 +1127,7 @@
     </tr>
   </table>
   <div class="two">
-    <figure><img src="images/fieldbook/en/fb-qr-mode.png" alt="QR code mode drop-down in the dock"><figcaption>The QR mode selector in the dock.</figcaption></figure>
+    <figure><img src="images/fieldbook/en/fb-qr-mode.png" alt="QR code mode drop-down in the dock"><figcaption>The QR mode selector on the <span class="ui">Photos</span> tab.</figcaption></figure>
     <figure><img src="images/fieldbook/en/fb-surveyor-qr.png" alt="Field member QR code dialog"><figcaption>The <span class="ui">Field member QR code…</span> dialog.</figcaption></figure>
   </div>
   <p>Your choice is saved alongside the photos folder in <code>surveyor_keys.json</code>, so it persists when you reopen the project.</p>
@@ -1092,7 +1137,7 @@
     <li><b>How it works:</b> Every member scans the shared code and enters their name once in <span class="ui">Your name on the computer's map</span>. The phone will not take a photo until a name is filled in; trying displays <span class="ui">Write your name first so your photos carry it.</span> Names can be up to 40 characters.</li>
     <li><b>Device ID:</b> The browser gives each phone a random 16-character device ID. If a member clears browser data, the same phone gets a new ID and appears in the team table as a second row.</li>
     <li><b>Unifying names:</b> If the same person appears under slightly different spellings (Sara, Sara M., SARA), select one row, click <span class="ui">Unify name…</span> and enter the <span class="ui">Unified field member name:</span>. Biruni updates the layer, the photo log and the live table together.</li>
-    <li><b>New code:</b> Clicking <span class="ui">New code</span> disconnects every phone that scanned the previous code. The dock asks you to confirm first, because every phone must scan the new code and the office will not pick up photos still waiting in Google Drive under the old code.</li>
+    <li><b>New code:</b> Clicking <span class="ui">New code</span> (on the <span class="ui">Setup</span> tab, visible in bridge mode only) disconnects every phone that scanned the previous code. The dock asks you to confirm first, because every phone must scan the new code and the office will not pick up photos still waiting in Google Drive under the old code.</li>
   </ul>
   <div class="warn">
     <p><b>A typed name is not proof.</b> With a shared code, any member can type a colleague's name. Never tie accountability or bonuses to a typed name alone. If you need verified attribution, switch to personal QR codes.</p>
@@ -1164,11 +1209,11 @@
     <li><b>Guide the phones to the selection:</b> Select features in any map layer (points to reach, or lines and boundaries to follow) and click <span class="ui">Guide the phones to the selection</span>. Those targets reach every phone, showing distance and bearing from the phone's position under <span class="ui">Guide from the computer</span>. Click <span class="ui">Clear</span> to remove them.</li>
     <li><b>Limits:</b> At most 200 features — selecting more prompts you to narrow the selection. The whole guide is capped at 200 KB, and each feature label at 60 characters.</li>
     <li><b>Requires a line to the office:</b> Guides travel over an open line, a relay server or the local page — never through Google Drive. A Drive-only phone that never connects to the office will not receive them.</li>
-    <li><b>Indoor photography:</b> <span class="ui">Send the indoor map</span> pushes building rooms to phones so a member can scan a room's door QR code and tap their exact spot inside; <span class="ui">Room codes (PDF)…</span> prints sticker sheets for every room. Use this inside buildings where GPS cannot reach.</li>
+    <li><b>Indoor photography:</b> <span class="ui">Send Indoor Map to Phones</span> pushes building rooms to phones so a member can scan a room's door QR code and tap their exact spot inside; <span class="ui">Room Codes for Doors (PDF)…</span> prints sticker sheets for every room. Both are on the ribbon, on the <span class="ui">Data</span> tab in the <span class="ui">CAD &amp; Imagery</span> group, not in the dock. If the project has an indoor map, <span class="ui">Start</span> offers to send it. Use this inside buildings where GPS cannot reach.</li>
   </ul>
 
   <h2><span class="n">8</span>Team tools in the dock</h2>
-  <p>The team table puts per-member actions in both toolbar buttons and a right-click menu: <span class="ui">Show only their photos</span>, <span class="ui">Show all</span>, <span class="ui">Zoom to their work</span>, <span class="ui">Today's work</span>, <span class="ui">Export their work…</span>, <span class="ui">Unify name…</span>, <span class="ui">Block device…</span> and <span class="ui">Daily report…</span>. Filtering hides rows on the map layer without deleting anything. Part 7 explains the 13 table columns, last-seen status and grey markers; Part 8 covers the daily report and archive.</p>
+  <p>On the <span class="ui">Team</span> tab the team table puts per-member actions in both toolbar buttons and a right-click menu: <span class="ui">Show only their photos</span>, <span class="ui">Show all</span>, <span class="ui">Zoom to their work</span>, <span class="ui">Today's work</span>, <span class="ui">Export their work…</span>, <span class="ui">Unify name…</span>, <span class="ui">Block device…</span> and <span class="ui">Daily report…</span>. Filtering hides rows on the map layer without deleting anything. Part 7 explains the 13 table columns, last-seen status and grey markers; Part 8 covers the daily report and archive.</p>
 
   <h2><span class="n">9</span>Common problems</h2>
   <table class="fix">
@@ -1230,7 +1275,7 @@
     <li><b>Do not mix up two buttons:</b> <span class="ui">Form…</span> defines questions asked on every free photo; <span class="ui">Jobs…</span> opens structured checklists. Jobs are the subject of this part.</li>
   </ul>
 
-  <figure><img src="images/fieldbook/en/fb-dock-top.png" alt="Top of the Field Photos dock showing Form, Jobs, Tracking and Import bundle buttons"><figcaption>The <span class="ui">Form…</span>, <span class="ui">Jobs…</span>, <span class="ui">Tracking…</span> and <span class="ui">Import bundle…</span> buttons in the <span class="ui">Field Photos</span> dock.</figcaption></figure>
+  <figure><img src="images/fieldbook/en/fb-dock-options.png" alt="The Phone options card on the Setup tab with the Form, Jobs, Tracking and Import bundle buttons"><figcaption>The <span class="ui">Form…</span>, <span class="ui">Jobs…</span>, <span class="ui">Tracking…</span> and <span class="ui">Import bundle…</span> buttons in the <span class="ui">Phone options</span> card on the <span class="ui">Setup</span> tab of the <span class="ui">Field Photos</span> dock.</figcaption></figure>
 
   <h2><span class="n">2</span>The template: a tree of items</h2>
   <p class="lead">A template is a tree of items. Each item specifies how many photos it needs, may carry its own questions, may branch into sub-items, and may repeat so the field member adds as many instances as reality demands.</p>
@@ -1346,7 +1391,7 @@
   <p>All open jobs are sent to phones in one guide capped at 60 KB, holding one shared copy of each referenced template. A small job takes around 180 bytes and a small template around 1.3 KB, leaving room for a few hundred small open jobs at once. That is an estimate — long titles and large templates use more room. If open jobs exceed the cap:</p>
   <ul>
     <li>When creating or reopening a job, Biruni displays <span class="ui">Too many open jobs to send to the phones (exceeds 60 KB). Close finished jobs first.</span> and does not leave the offending job open.</li>
-    <li>When starting Field Photos, the same warning appears in the message bar and dock, and no jobs are sent to phones until finished jobs are closed.</li>
+    <li>When starting Field Photos, the same warning appears in the message bar, and no jobs are sent to phones until finished jobs are closed.</li>
   </ul>
 
   <h2><span class="n">6</span>On the phone: working through the checklist</h2>
@@ -1457,15 +1502,15 @@
   <p class="lead">Tracking in Biruni GIS is a policy chosen by the office and accepted by the field member, governed by a single digitally signed policy. Before setting anything, know the limits of what you will get.</p>
 
   <div class="honest" data-honest="lock">
-    <p><b>Locking the screen stops position updates.</b> The phone sends positions from a web page, and the browser pauses that page whenever the screen is locked or the page is closed. That is why the phone itself shows this warning when asking for consent: <span class="ui">A web page cannot send positions while the screen is locked or this page is closed. The office sees the time you were last seen.</span></p>
-    <p>In practice, the office sees the phone's last known position and last-seen time — not a continuous all-day track. If you need all-day vehicle tracking, use a dedicated vehicle GPS tracker or wait for a future native Android app (planned — do not base today's decision on it).</p>
+    <p><b>Locking the screen stops position updates from a web page.</b> A browser page, and every iPhone, stops sending positions when the screen locks or the page is closed. That is why the phone itself shows this warning when asking for consent: <span class="ui">A web page cannot send positions while the screen is locked or this page is closed. The office sees the time you were last seen.</span></p>
+    <p>In practice, without shift mode the office sees the phone's last known position and last-seen time, not a continuous all-day track. In shift mode the browser keeps the screen on and marks each gap, and the optional Android app keeps recording with the screen locked (section 11). Positions reach the office when the page relays them, so they may arrive later, in batches. If you need all-day vehicle tracking, use a dedicated vehicle GPS tracker.</p>
   </div>
 
   <table class="who">
     <tr><th style="width:18%">Stage</th><th style="width:41%">Office (on the PC)</th><th style="width:41%">Field member (on the phone)</th></tr>
     <tr>
       <td><b>Decision</b></td>
-      <td>Opens <span class="ui">Tracking…</span> in the <span class="ui">Field Photos</span> dock, picks the mode, work hours and overrides, and clicks <span class="ui">Save policy</span>.</td>
+      <td>Opens <span class="ui">Tracking…</span> from the <span class="ui">Setup</span> tab (<span class="ui">Phone options</span> card) of the <span class="ui">Field Photos</span> dock, picks the mode, work hours and overrides, and clicks <span class="ui">Save policy</span>.</td>
       <td>Cannot edit the policy. Once a tracking policy arrives, the phone's own location toggle disappears and a small pill displays the active mode instead.</td>
     </tr>
     <tr>
@@ -1476,7 +1521,7 @@
     <tr>
       <td><b>During work</b></td>
       <td>Monitors the table and map, reading <span class="ui">Last seen</span> and <span class="ui">Position age</span> for each phone.</td>
-      <td>Keeps the page open and screen awake where practical, and takes photos as usual; every photo carries its own coordinates even if location sharing was declined.</td>
+      <td>Keeps the page open and screen awake where practical, or starts a shift if the office needs a continuous track, and takes photos as usual; every photo carries its own coordinates even if location sharing was declined.</td>
     </tr>
     <tr>
       <td><b>After hours</b></td>
@@ -1544,14 +1589,14 @@
     <li><b>Live:</b> Sends a new position unless fewer than 15 seconds have elapsed and the phone moved less than 10 metres. The page forces a send every 30 seconds, upon taking a photo and when returning to the foreground.</li>
     <li><b>With photos only:</b> One position immediately after each photo; tightening from a broader mode to this mode does not re-prompt for consent.</li>
     <li><b>Presence beat:</b> Every 60 seconds, an open page sends a coordinate-free heartbeat carrying queue status and oldest waiting item. That is how the office knows a phone is alive even when tracking is <span class="ui">Off</span>.</li>
-    <li><b>Screen wake lock:</b> The page asks the browser to keep the screen awake while in the foreground; if the browser refuses, no error is shown. Wake lock never applies if the user switches apps or presses the power button.</li>
+    <li><b>Screen wake lock:</b> The page asks the browser to keep the screen awake while in the foreground; if the browser refuses, no error is shown. Wake lock never applies if the user switches apps or presses the power button. To keep the screen on in an orderly way and mark the gaps, use shift mode (section 11).</li>
     <li><b>When the page returns to view:</b> It re-requests wake lock, flushes queued items, and sends a position and heartbeat right away.</li>
     <li><b>Offline:</b> In timed modes the phone buffers up to 2000 positions and sends them when back in reach, dropping entries older than 10 days. In Live mode it keeps only the latest position. The phone displays <span class="ui">5 positions kept on the phone - they are sent when the computer is in reach.</span></li>
   </ul>
 
   <h2><span class="n">6</span>Configuring a policy step by step</h2>
   <ol class="steps">
-    <li>In the <span class="ui">Field Photos</span> dock, click <span class="ui">Tracking…</span>. The <span class="ui">Tracking policy</span> dialog opens without blocking the rest of Biruni, so you can keep it open while working.</li>
+    <li>In the <span class="ui">Field Photos</span> dock, open the <span class="ui">Setup</span> tab and, in the <span class="ui">Phone options</span> card, click <span class="ui">Tracking…</span>. The <span class="ui">Tracking policy</span> dialog opens without blocking the rest of Biruni, so you can keep it open while working.</li>
     <li>Under <span class="ui">Default tracking mode:</span>, choose the lightest mode that fits. If unsure, start with <span class="ui">With photos only</span> and step up after testing.</li>
     <li>Tick <span class="ui">Restrict tracking to office work hours</span> and set your workdays and hours. Verify that every end time is later than its start time.</li>
     <li>Where needed, assign a custom mode to a personal-QR member or an open job; leave everyone else on <span class="ui">Use default</span>.</li>
@@ -1593,7 +1638,7 @@
   </div>
 
   <h2><span class="n">8</span>The team table: all 13 columns</h2>
-  <p class="lead">The team table in the <span class="ui">Field Photos</span> dock shows one row per phone and refreshes automatically every 5 seconds.</p>
+  <p class="lead">The team table in the <span class="ui">Team</span> tab of the <span class="ui">Field Photos</span> dock shows one row per phone and refreshes automatically every 5 seconds.</p>
 
   <table>
     <tr><th style="width:17%">Column</th><th style="width:83%">Exact meaning</th></tr>
@@ -1608,16 +1653,16 @@
     <tr><td><span class="ui">Total</span></td><td>Total photos from this member.</td></tr>
     <tr><td><span class="ui">Waiting originals</span></td><td>Photos whose preview arrived while the full original is still waiting for a channel.</td></tr>
     <tr><td><span class="ui">Last seen</span></td><td>Time the office last heard from the phone. Saved on disk so it persists across Biruni GIS restarts.</td></tr>
-    <tr><td><span class="ui">Tracking</span></td><td>The mode currently active on the phone (Off, With photos only, Every N minutes, Live).</td></tr>
+    <tr><td><span class="ui">Tracking</span></td><td>The mode currently active on the phone (Off, With photos only, Every N minutes, Live). A connected phone that is on a shift gets the suffix <span class="ui">Shift (screen on)</span> or <span class="ui">Shift (app)</span>.</td></tr>
     <tr><td><span class="ui">Position age</span></td><td>How long ago the last position arrived: now, seconds, minutes or hours.</td></tr>
   </table>
 
-  <figure><img src="images/fieldbook/en/fb-team-table.png" alt="Team table showing all 13 columns"><figcaption>The team table inside the <span class="ui">Field Photos</span> dock.</figcaption></figure>
+  <figure><img src="images/fieldbook/en/fb-team-table.png" alt="Team table showing all 13 columns"><figcaption>The team table in the <span class="ui">Team</span> tab.</figcaption></figure>
 
-  <p>Right-clicking any row opens per-member actions: <span class="ui">Show only their photos</span>, <span class="ui">Show all</span>, <span class="ui">Zoom to their work</span>, <span class="ui">Today's work</span>, <span class="ui">Export their work…</span>, <span class="ui">Unify name…</span>, <span class="ui">Block device…</span> and <span class="ui">Daily report…</span>. Double-clicking a row highlights that phone on the map.</p>
+  <p>Right-clicking any row opens per-member actions: <span class="ui">Show only their photos</span>, <span class="ui">Show all</span>, <span class="ui">Zoom to their work</span>, <span class="ui">Today's work</span>, <span class="ui">Export their work…</span>, <span class="ui">Unify name…</span>, <span class="ui">Block device…</span> and <span class="ui">Daily report…</span>. The same buttons appear in the <span class="ui">Field member: {name}</span> box under the table once a row is selected. Double-clicking a row highlights that phone on the map.</p>
 
   <div class="honest" data-honest="ios">
-    <p><b>On iPhone, the Battery and Network columns stay blank.</b> Safari on iPhone and iPad does not expose battery level or network type to web pages, so <span class="ui">Battery</span> and <span class="ui">Network</span> show a dash instead of a value — this is not a configuration fault. The page must still be installed to the Home Screen before use, and the locked-screen limit applies just the same.</p>
+    <p><b>On iPhone, the Battery and Network columns stay blank.</b> Safari on iPhone and iPad does not expose battery level or network type to web pages, so <span class="ui">Battery</span> and <span class="ui">Network</span> show a dash instead of a value — this is not a configuration fault. The page must still be installed to the Home Screen before use, and the locked-screen limit applies just the same; the "Biruni Field" app is not available on iPhone.</p>
   </div>
 
   <h2><span class="n">9</span>Grey markers and last seen on the map</h2>
@@ -1649,14 +1694,31 @@
     <figure><img src="images/fieldbook/en/fb-gps-receiving.png" alt="Phone GPS dock receiving live readings (Arabic UI shot)"><figcaption>The dock while receiving live positions from the phone.</figcaption></figure>
   </div>
 
-  <h2><span class="n">11</span>Common messages and what to do</h2>
+  <h2><span class="n">11</span>Shift mode: the working day's track</h2>
+  <p class="lead">Shift mode is the honest answer to "I want a continuous track": in the browser it keeps the screen on and marks each gap, and in the optional Android app it records with the screen locked. In both cases the office never draws movement that did not happen.</p>
+
+  <div class="phones">
+    <figure class="phone"><img src="images/fieldbook/en/fbp-shift-web.png" alt="The Shift card in the browser before starting"><figcaption>The <span class="ui">Shift</span> card in the browser before starting.</figcaption></figure>
+    <figure class="phone"><img src="images/fieldbook/en/fbp-shift-on.png" alt="A running shift in the browser with the Dim the screen button"><figcaption>A shift running in the browser: the screen stays on.</figcaption></figure>
+    <figure class="phone"><img src="images/fieldbook/en/fbp-shift-app.png" alt="The same card inside the Android app"><figcaption>The same card inside the Android app: recording continues with the screen locked.</figcaption></figure>
+  </div>
+
+  <ul>
+    <li><b>When the card shows:</b> the <span class="ui">Shift</span> card appears on the phone when the policy allows positions to be sent (a timed mode or live), after the member consented, and inside the work hours. It does not appear in <span class="ui">Off</span> or <span class="ui">With photos only</span> mode.</li>
+    <li><b>In the browser:</b> the member taps <span class="ui">Start shift</span> and the screen stays on (<span class="ui">Shift mode keeps the screen on. Connect a charger or a power bank.</span>). After 30 seconds without a touch a dim black cover shows how long the shift has run, and a touch brings the page back; the member can also tap <span class="ui">Dim the screen</span>. Whenever positions stop arriving (screen turned off, page in the background, GPS silent) the page marks an explicit gap. The shift pauses outside the work hours and resumes inside them, and ends by itself after 12 hours. If it is interrupted (the page was closed, for example) the card offers <span class="ui">Resume</span>.</li>
+    <li><b>In the app:</b> the same <span class="ui">Start shift</span> button asks the app to start recording. A permanent notification appears, titled <span class="ui">Biruni is recording your location for this shift</span>, reading <span class="ui">Recording continues with the screen locked.</span>, with <span class="ui">Pause</span> and <span class="ui">End shift</span> buttons. A shift starts only when the member taps. If notifications or location are not allowed the app says so (<span class="ui">Allow notifications to start a shift.</span> or <span class="ui">Allow location for Biruni to start a shift.</span>), and it may ask to be allowed in the battery settings (<span class="ui">Keep Biruni running: allow it in the battery settings.</span>); the names of those settings differ from maker to maker.</li>
+    <li><b>At the office:</b> the <span class="ui">Tracking</span> column of the team table gets the suffix <span class="ui">Shift (screen on)</span> or <span class="ui">Shift (app)</span>. Shifts are drawn in the <span class="ui">Field team - shift tracks</span> layer: a solid line for the recorded parts, a dashed line for a gap with its length in minutes, and nothing where nothing was recorded. Tracks are kept for 30 days by default; change that with <span class="ui">Keep shift tracks for (days)</span> in the <span class="ui">Tracking…</span> dialog. An older computer that does not understand gap markers receives the positions only.</li>
+    <li><b>Honest limit:</b> positions reach the office when the page relays them. If the page is closed they stay on the phone, encrypted, and arrive when it is opened again, so they may be late and come in one batch. There is no app for iPhone.</li>
+  </ul>
+
+  <h2><span class="n">12</span>Common messages and what to do</h2>
   <table class="fix">
     <tr><th style="width:32%">Message as shown</th><th style="width:30%">Cause</th><th style="width:38%">Practical fix</th></tr>
     <tr><td><span class="ui">No policy saved yet — phones use their own location toggle.</span></td><td>The office has never clicked <span class="ui">Save policy</span> in this room, so phones still use their local switch.</td><td>Configure and save a policy as in Section 6, then confirm its sequence number appears.</td></tr>
     <tr><td><span class="ui">old page: the policy is not applied</span></td><td>The phone sent a heartbeat without a tracking mode because its cached page predates tracking policies.</td><td>Close the tab and reopen it from the office's current link, then check the column.</td></tr>
     <tr><td><span class="ui">Tracking: off</span> on the phone even though policy tracks</td><td>One of three causes: member declined consent, current time is outside work hours, or an Off override applies to the member or selected job.</td><td>Tap the pill to check consent, check the time against the weekly schedule, and review override precedence in Section 4.</td></tr>
-    <tr><td><span class="ui">No data for 18 s - check the phone app.</span></td><td>No reading has arrived for more than 10 seconds: screen locked, page backgrounded or weak signal.</td><td>Ask the member to bring the page back to the foreground. If it persists, check connectivity.</td></tr>
-    <tr><td><span class="ui">Last seen 14:32:10: the page is closed or the screen is locked.</span></td><td>More than 75 seconds without a reading. This is a web-browser limit, not a bug.</td><td>Do not wait for updates while the screen is locked; call the member or rely on last seen. Use a dedicated GPS unit for vehicles.</td></tr>
+    <tr><td><span class="ui">No data for 18 s - check the phone app.</span></td><td>No reading has arrived for more than 10 seconds: screen locked, page backgrounded or weak signal.</td><td>Ask the member to bring the page back to the foreground, or to start a shift if you need a continuous track. If it persists, check connectivity.</td></tr>
+    <tr><td><span class="ui">Last seen 14:32:10: the page is closed or the screen is locked.</span></td><td>More than 75 seconds without a reading. This is a web-browser limit, not a bug.</td><td>Do not wait for updates while the screen is locked; call the member or rely on last seen. In the Android app, recording inside a shift continues with the screen locked. Use a dedicated GPS unit for vehicles.</td></tr>
     <tr><td>Row is grey in the team table showing minutes of silence</td><td>150 seconds or more passed with no position or heartbeat: page closed or out of coverage.</td><td>Wait for the member to return to coverage; neither photos nor buffered positions on the phone are lost.</td></tr>
   </table>
 
@@ -1665,7 +1727,7 @@
     <p>"Al-Waha Distribution Co." is a fictional beverage distributor supplying neighbourhood shops. Mona leads field sales and Sami runs the office data desk, supporting field members working on foot and in company vans.</p>
     <p>Mona starts with a simple question: what do we actually need to know? She needs proof that each visit happened on site and a general picture of round progress — not second-by-second surveillance. In <span class="ui">Tracking policy</span>, Sami selects <span class="ui">Every 15 minutes</span> as the default, restricts tracking to Sunday through Thursday during company hours, and clicks <span class="ui">Save policy</span>.</p>
     <p>For a three-day cooler audit in East District (reference no. "C-EAST-014") covering closely spaced shops, Sami sets an override of <span class="ui">Every 5 minutes</span> under <span class="ui">Per-open-job overrides</span>. On the first morning Yusuf sees <span class="ui">Location sharing with the office</span>, reads it and taps <span class="ui">Allow location sharing</span>. His colleague Layla chooses <span class="ui">No, photos only</span>; her effective mode stays Off, she keeps shooting, and Sami still sees all of Layla's geo-tagged photos and her last-seen time in the table.</p>
-    <p>At midday Sami notices Yusuf's row has been grey for fifteen minutes. He does not call in alarm — he knows locking the screen pauses updates. He checks <span class="ui">Last seen</span>, sees it was right before lunch break, gives Yusuf a quick check-in call and asks him to reopen the page; the marker turns blue and buffered positions catch up.</p>
+    <p>At midday Sami notices Yusuf's row has been grey for fifteen minutes. He does not call in alarm — he knows locking the screen pauses a web page's updates. He checks <span class="ui">Last seen</span>, sees it was right before lunch break, gives Yusuf a quick check-in call and asks him to reopen the page; the marker turns blue and buffered positions catch up.</p>
     <p>When the weekend arrives, Sami sees everything automatically off on Friday outside work hours. For the delivery truck that truly needs continuous all-day tracking, Mona installs a dedicated vehicle GPS tracker rather than relying on a phone browser.</p>
   </div>
 
@@ -1692,16 +1754,16 @@
     <tr><td>Drive archive copy</td><td>After every build, if enabled.</td><td>A folder inside Google Drive on the PC.</td><td>No</td></tr>
   </table>
 
-  <p>Before any of this, configure three folders in the <span class="ui">Field Photos</span> dock: <span class="ui">Photos are saved in</span> where originals arrive, <span class="ui">Second copy folder (another volume)</span> (Part 10), and <span class="ui">Office archive folder</span>. If left at default, the archive folder is named <code><span lang="ar" dir="rtl">أرشيف بيروني</span></code> inside the photos folder (this default folder name stays in Arabic even when Biruni GIS runs in English); putting it on a separate drive is better.</p>
+  <p>Before any of this, configure three folders in the <span class="ui">Folders</span> card on the <span class="ui">Setup</span> tab of the <span class="ui">Field Photos</span> dock: <span class="ui">Photos are saved in</span> where originals arrive, <span class="ui">Second copy folder (another volume)</span> (Part 10), and <span class="ui">Office archive folder</span>. If left at default, the archive folder is named <code><span lang="ar" dir="rtl">أرشيف بيروني</span></code> inside the photos folder (this default folder name stays in Arabic even when Biruni GIS runs in English); putting it on a separate drive is better.</p>
 
-  <figure><img src="images/fieldbook/en/fb-dock-folders.png" alt="Photos, second copy and office archive folders plus end-of-day hour in the dock"><figcaption>Photos, second copy and office archive folders in the <span class="ui">Field Photos</span> dock, along with <span class="ui">End-of-day reminder hour:</span>.</figcaption></figure>
+  <figure><img src="images/fieldbook/en/fb-dock-folders.png" alt="The Folders card on the Setup tab: photos, second copy and office archive"><figcaption>The <span class="ui">Folders</span> card of the <span class="ui">Field Photos</span> dock: photos, second copy and office archive folders, then the option to archive to Google Drive. <span class="ui">End-of-day reminder hour:</span> is in the <span class="ui">Phone options</span> card.</figcaption></figure>
 
   <h2><span class="n">2</span>Daily report</h2>
   <p class="lead">A single-page summary of the day's work per phone, ready to hand a manager or client at close of business.</p>
   <ol class="steps">
     <li>In the team table, click <span class="ui">Daily report…</span> (or right-click any row and pick it).</li>
     <li>Choose PDF or HTML. The suggested file name is <code>daily_report_2026-12-13.pdf</code> in the photos folder.</li>
-    <li>The file opens once saved, and the dock shows <span class="ui">Daily report saved: …</span>.</li>
+    <li>The file opens once saved, and the message bar above the map shows <span class="ui">Daily report saved: …</span>.</li>
   </ol>
   <ul>
     <li><b>Today:</b> Uses the office PC's calendar date at save time; rows are sorted by today's photo count.</li>
@@ -1852,7 +1914,7 @@
   <p class="lead">An optional setting, off by default, that writes an extra copy of every archive into a folder synced by Google Drive for desktop on the office PC.</p>
 
   <ol class="steps">
-    <li>In the <span class="ui">Field Photos</span> dock, tick <span class="ui">Also archive to Google Drive</span>.</li>
+    <li>In the <span class="ui">Folders</span> card on the <span class="ui">Setup</span> tab of the <span class="ui">Field Photos</span> dock, tick <span class="ui">Also archive to Google Drive</span>.</li>
     <li>Under <span class="ui">Folder inside the Google Drive synced folder</span>, click <span class="ui">Change…</span> and pick a folder inside your synced Drive directory.</li>
     <li>Choose the format and quality level from the two drop-downs (tables below).</li>
     <li>If you pick <span class="ui">Encrypted ZIP file (password)</span>, a one-time <span class="ui">Archive password</span> notice appears. <b>Write it down immediately</b> — it is never shown again.</li>
@@ -1955,7 +2017,7 @@
 
   <div class="two">
     <figure><img src="images/fieldbook/en/fb-filter-today.png" alt="Photos layer with Today's work enabled"><figcaption>With <span class="ui">Today's work</span> enabled, only today's points remain visible.</figcaption></figure>
-    <figure><img src="images/fieldbook/en/fb-export-work.png" alt="Export their work dialog"><figcaption>The <span class="ui">Export their work…</span> dialog with its three formats.</figcaption></figure>
+    <figure><img src="images/fieldbook/en/fb-export-work.png" alt="Message bar after exporting a field member's work"><figcaption>After <span class="ui">Export their work…</span> (three formats), the message bar above the map reports how many photos were exported.</figcaption></figure>
   </div>
 
   <ol class="steps">
@@ -2089,12 +2151,12 @@
   <p class="lead">The simplest way to satisfy the rule is to pick a folder on a different disk from the one that holds your photos. Every incoming photo is written there as well, and its copy is verified by hash.</p>
 
   <ol class="steps">
-    <li>In the <span class="ui">Field Photos</span> dock, look at the field with the hint <span class="ui">Second copy folder on another disk or drive</span> below <span class="ui">Photos are saved in</span>.</li>
+    <li>In the <span class="ui">Folders</span> card on the <span class="ui">Setup</span> tab of the <span class="ui">Field Photos</span> dock, look at the field with the hint <span class="ui">Second copy folder on another disk or drive</span> below <span class="ui">Photos are saved in</span>.</li>
     <li>Click <span class="ui">Change…</span> and pick a folder on an external drive, a second internal disk, or a network share. Click <span class="ui">Clear</span> to remove it.</li>
     <li>Check that the yellow warning beneath the field disappears. If it still says the folder is on the same volume, both folders share one disk and fail together.</li>
   </ol>
 
-  <figure><img src="images/fieldbook/en/fb-dock-folders.png" alt="Photos, second copy and archive folders in the Field Photos dock"><figcaption>The photos folder, second copy folder and archive folder in the dock.</figcaption></figure>
+  <figure><img src="images/fieldbook/en/fb-dock-folders.png" alt="The Folders card: photos, second copy and archive folders"><figcaption>The photos folder, second copy folder and archive folder in the <span class="ui">Folders</span> card.</figcaption></figure>
 
   <div class="warn">
     <p><b>A second disk is not a second computer.</b> A folder on the same drive as the photos fails along with it. System health treats a missing or unreachable second copy folder as a critical issue, and a folder on the same disk as a warning.</p>
@@ -2118,27 +2180,27 @@
   <p class="lead">This is the most important step in the entire part and takes two minutes. Do it right after first setup and again whenever the recipients list changes.</p>
 
   <ol class="steps">
-    <li>In the dock, under <span class="ui">Keys and recipients</span>, click <span class="ui">Back up keys…</span>.</li>
+    <li>On the <span class="ui">Safety</span> tab, in the <span class="ui">Keys and recipients</span> card, click <span class="ui">Back up keys…</span>.</li>
     <li>Enter <span class="ui">Password</span> and then <span class="ui">Repeat the password</span>. Passwords must be at least ten characters long and common passwords are rejected. The window reminds you: <span class="ui">Nobody can recover this password.</span></li>
     <li>Click <span class="ui">Back up…</span> and choose where to save. The suggested name is <code>biruni-office-keys-…</code> with the <code>.biruni-key</code> extension. Biruni GIS also keeps a dated copy in its certificates folder.</li>
     <li>Move the file off the office PC (for example onto a USB stick in a safe, or into your organisation's Drive account) and store the password separately from the file.</li>
   </ol>
 
-  <figure><img src="images/fieldbook/en/fb-dock-keys.png" alt="Keys and recipients row in the Field Photos dock"><figcaption>The <span class="ui">Keys and recipients</span> row and its buttons in the dock.</figcaption></figure>
+  <figure><img src="images/fieldbook/en/fb-dock-keys.png" alt="The Keys and recipients card on the Safety tab with its six buttons"><figcaption>The <span class="ui">Keys and recipients</span> card with its six buttons on the <span class="ui">Safety</span> tab.</figcaption></figure>
 
   <p>The file contains the office keys, the recipients list, the tracking policy, and the Drive archive and backup secrets. System health warns if the backup is older than 180 days, if the recipients list changed after it was made, if it is from an older format, or if it belongs to a different office key.</p>
 
   <div class="sees">
     <h3>Restoring on a new computer</h3>
     <ul>
-      <li>Install Biruni GIS and stop Field Photos if it is running — <span class="ui">Restore key…</span> refuses to run while it is active: <span class="ui">Stop Field Photos first.</span></li>
+      <li>Install Biruni GIS and stop Field Photos if it is running — <span class="ui">Restore key…</span> (in the <span class="ui">Keys and recipients</span> card on the <span class="ui">Safety</span> tab) refuses to run while it is active: <span class="ui">Stop Field Photos first.</span></li>
       <li>Select the <code>.biruni-key</code> file and enter the password. If the key differs from the current computer's key, you are asked to confirm, and the existing key is preserved alongside it as a file.</li>
       <li>Reconnect the second copy disk or Drive folder, open System health, and confirm all rows are clear before the team resumes.</li>
     </ul>
   </div>
 
   <h2><span class="n">5</span>Recipients and Backup PC</h2>
-  <p class="lead">Recipients are the computers and keys that every new photo is sealed for. Click <span class="ui">Recipients</span> in the dock to open the list.</p>
+  <p class="lead">Recipients are the computers and keys that every new photo is sealed for. Click <span class="ui">Recipients</span> on the <span class="ui">Safety</span> tab to open the list.</p>
 
   <figure><img src="images/fieldbook/en/fb-recipients.png" alt="Recipients dialog"><figcaption>The <span class="ui">Recipients</span> dialog: who can open what.</figcaption></figure>
 
@@ -2181,7 +2243,7 @@
   </div>
 
   <h2><span class="n">7</span>System health: one screen that shows every risk</h2>
-  <p class="lead">Open it from the dock via <span class="ui">System health…</span>, or from the Home tab in the Project group with the same button. Whenever you open a project, Biruni GIS runs a check and — if anything is wrong — displays <span class="ui">One or more system health checks need attention.</span> with an <span class="ui">Open system health</span> button, at most once a day.</p>
+  <p class="lead">Open it from the <span class="ui">Safety</span> tab of the dock via <span class="ui">System health…</span>, or from the Home tab in the Project group with the same button. Whenever you open a project, Biruni GIS runs a check and — if anything is wrong — displays <span class="ui">One or more system health checks need attention.</span> with an <span class="ui">Open system health</span> button, at most once a day.</p>
 
   <figure><img src="images/fieldbook/en/fb-health.png" alt="System health window"><figcaption>The <span class="ui">System health</span> window: the worst status at the top, and one row per check below.</figcaption></figure>
 
@@ -2266,14 +2328,14 @@
   </table>
 
   <h3>End-of-day reminder</h3>
-  <p>At the configured hour (18:00 by default, changed via <span class="ui">End-of-day reminder hour:</span> in the dock), the phone displays the <span class="ui">Items not yet protected by 2 copies</span> sheet once a day if anything is still waiting, so the member can tap <span class="ui">Keep open &amp; send now</span>.</p>
+  <p>At the configured hour (18:00 by default, changed via <span class="ui">End-of-day reminder hour:</span> in the <span class="ui">Phone options</span> card on the <span class="ui">Setup</span> tab), the phone displays the <span class="ui">Items not yet protected by 2 copies</span> sheet once a day if anything is still waiting, so the member can tap <span class="ui">Keep open &amp; send now</span>.</p>
   <figure style="width:58mm"><img src="images/fieldbook/en/fbp-eod.png" alt="End-of-day reminder sheet on the phone"><figcaption>The end-of-day sheet on the phone.</figcaption></figure>
 
   <h3>No connection at all: a <code>.bfx</code> bundle</h3>
   <p>If a phone has no way to reach the office, the member taps <span class="ui">Export sealed backup (.bfx)</span> to create a sealed bundle file (up to 200 MB per file) and brings it to the office by any means. Exporting does not delete anything from the phone. At the office, click <span class="ui">Import bundle…</span> to import the photos straight into the office photos folder.</p>
   <div class="two">
     <figure><img src="images/fieldbook/en/fbp-export-bfx.png" alt="Exporting a sealed backup bundle from the phone"><figcaption>Exporting from the phone.</figcaption></figure>
-    <figure><img src="images/fieldbook/en/fb-bundle-imported.png" alt="Bundle imported confirmation at the office"><figcaption>Importing at the office.</figcaption></figure>
+    <figure><img src="images/fieldbook/en/fb-bundle-imported.png" alt="Bundle imported confirmation at the office"><figcaption>Importing at the office: the message bar reports how many items were imported.</figcaption></figure>
   </div>
 
   <h2><span class="n">10</span>When you see this</h2>
@@ -2305,7 +2367,7 @@
   </div>
 
   <h2><span class="n">1</span>The four connection modes</h2>
-  <p class="lead">At the top of the <span class="ui">Field Photos</span> dock, a menu sets how phones reach the office PC. Google Drive (Part 4) works in all four modes, whereas the cloud mailbox works only with the bridge.</p>
+  <p class="lead">In the header of the <span class="ui">Field Photos</span> dock, under <span class="ui">Phone connection:</span>, a menu sets how phones reach the office PC. Google Drive (Part 4) can be ticked in all four modes, but phones send through it only with the bridge; the cloud mailbox likewise works only with the bridge.</p>
   <table>
     <tr><th style="width:28%">Mode</th><th style="width:44%">How it works</th><th style="width:28%">When to choose it</th></tr>
     <tr>
@@ -2330,7 +2392,7 @@
     </tr>
   </table>
   <figure><img src="images/fieldbook/en/fb-modes.png" alt="The four connection modes menu in the dock"><figcaption>The menu of four connection modes.</figcaption></figure>
-  <p>The <span class="ui">New code</span> and <span class="ui">My organization's relay…</span> buttons appear only in bridge mode.</p>
+  <p>The <span class="ui">New code</span> and <span class="ui">My organization's relay…</span> buttons are in the <span class="ui">Connection</span> card on the <span class="ui">Setup</span> tab, and appear only in bridge mode.</p>
 
   <h2><span class="n">2</span>The bridge: direct line first</h2>
   <ul>
@@ -2378,7 +2440,7 @@
     <li>Create a free Cloudflare account at dash.cloudflare.com (the free plan is enough) and sign in.</li>
     <li>Create a custom API token: <span class="gui">My Profile</span> &rarr; <span class="gui">API Tokens</span> &rarr; <span class="gui">Create Token</span> &rarr; <span class="gui">Create Custom Token</span>.</li>
     <li>Set permissions: <code>Account · Workers Scripts · Edit</code> and <code>Account · Account Settings · Read</code>. For the cloud mailbox, also add <code>Account · Workers R2 Storage · Edit</code>. Restrict <span class="gui">Account Resources</span> to your account only.</li>
-    <li>In Biruni, click <span class="ui">My organization's relay…</span> in the dock. Fill in <span class="ui">Account owner's name</span> and company email, paste the token into <span class="ui">Cloudflare API token</span>, and click <span class="ui">Deploy</span>.</li>
+    <li>In Biruni, click <span class="ui">My organization's relay…</span> in the <span class="ui">Connection</span> card on the <span class="ui">Setup</span> tab of the dock. Fill in <span class="ui">Account owner's name</span> and company email, paste the token into <span class="ui">Cloudflare API token</span>, and click <span class="ui">Deploy</span>.</li>
     <li>You see <span class="ui">Deploying relay…</span> and then <span class="ui">Relay deployed and active: biruni-4f2a9c.example.workers.dev</span>. Links update to carry its host.</li>
     <li>Delete the API token in Cloudflare once deployment finishes. Biruni never saves it: it stays in memory only and is scrubbed from error messages.</li>
   </ol>
@@ -2616,7 +2678,7 @@
     <tr><td><b>Template</b></td><td><span class="ui">Proof of visit</span></td></tr>
     <tr><td><b>Job scope</b></td><td>One day's or one week's route, with visits repeated inside it.</td></tr>
     <tr><td><b>Job questions</b></td><td><span class="ui">Route number</span>, <span class="ui">Client</span>, <span class="ui">District</span> and <span class="ui">Reference no.</span></td></tr>
-    <tr><td><b>Tracking</b></td><td><span class="ui">Every 15 minutes</span> to cover the route, keeping the locked-screen limit in mind (Part 7).</td></tr>
+    <tr><td><b>Tracking</b></td><td><span class="ui">Every 15 minutes</span> to cover the route, keeping the web page's locked-screen limit in mind, and shift mode if you need a continuous track (Part 7).</td></tr>
   </table>
 
   <h3>What is inside the template</h3>
@@ -2917,13 +2979,14 @@
     <p>For the manager asked "where does our data go?", the IT security reviewer who wants to verify, and the administrator who wants to understand what is on screen. You do not need this part to operate Biruni GIS, but it explains why every screen behaves the way it does.</p>
   </div>
 
-  <h2><span class="n">1</span>The phone opens a web page, not an app</h2>
-  <p class="lead">There is nothing to download from an app store. The QR code the phone scans is a web address, and that page is the app.</p>
+  <h2><span class="n">1</span>The phone opens a web page, with an optional Android wrapper</h2>
+  <p class="lead">There is nothing you must download from an app store. The QR code the phone scans is a web address, and that page is the app.</p>
   <ul>
     <li><b>Static page:</b> served from <code>photos.biruni-gis.com/p/</code>, or directly from the office PC over HTTPS on the local network in nearby mode. The secret key sitting after the <code>#</code> fragment in the URL stays inside the browser and is never sent to the hosting server.</li>
     <li><b>Minimal web app:</b> the page carries a standalone manifest (<code>display: standalone</code>) with no fixed start URL, so an installed icon keeps its own link, plus a service worker. The installed copy remembers the last valid office link.</li>
     <li><b>Three hosts, built and signed by the official release script:</b> <code>biruni-gis.com</code>, <code>photos.biruni-gis.com</code> and <code>drive.biruni-gis.com</code>. The photos page enforces a strict Content Security Policy allowing only its own script (pinned by SHA-256 hash). Every office PC rejects any link pointing to an unofficial build.</li>
     <li><b>Separate Google page:</b> the photos page loads no Google scripts at all; signing in to Google and picking the folder happen on <code>drive.biruni-gis.com</code> (Part 4).</li>
+    <li><b>Optional Android wrapper:</b> the "Biruni Field" app shows the same page inside a frame that shows nothing else, and adds two things a web page cannot do: a recording service that keeps running with the screen locked behind an always-visible notification, and Google sign-in opened in the browser, because Google refuses it inside the frame. Photos, answers and encryption stay in the page, not in the app; the app keeps the shift's positions in an encrypted queue on the phone until the page relays them to the office. The app handles bridge-mode links only; local-network links and links through your own tunnel stay in the browser.</li>
   </ul>
 
   <h2><span class="n">2</span>What stays on the phone and what threatens it</h2>
@@ -3050,20 +3113,20 @@
 
   <div class="part-head">
     <div class="kicker">Part 14 · Field quick cards</div>
-    <h1>Six cards, one page each</h1>
-    <p>Print these pages and hand them to field members or send them to their phones: Android first day, iPhone first day, daily routine, working through a job checklist and finishing it, working with no signal, and end of day plus status badges. The wording is deliberately plain, one instruction per line.</p>
+    <h1>Seven cards, one page each</h1>
+    <p>Print these pages and hand them to field members or send them to their phones: Android first day, iPhone first day, daily routine, working through a job checklist and finishing it, working with no signal, end of day plus status badges, and the optional Android app. The wording is deliberately plain, one instruction per line.</p>
   </div>
 
   <!-- ============ A ============ -->
   <h2><span class="n">A</span>Android: first day</h2>
-  <p class="lead">Five minutes to set up the phone once — you will not have to repeat it.</p>
+  <p class="lead">Five minutes to set up the phone once — you will not have to repeat it. If the office gave you the "Biruni Field" app, see card G.</p>
 
   <ol class="steps">
     <li>Open the link the office sent you, or scan the QR code they show you. Never open a link from anyone else.</li>
     <li>Type your name into <span class="ui">Your name on the computer's map</span>, and switch on <span class="ui">Show me on the computer's map</span> if the office asked you to.</li>
     <li>Allow Camera and Location when the browser prompts. Do not tap Deny — the page will not work without them.</li>
     <li>Tap <span class="ui">Install</span> on the <span class="ui">Install app to Home Screen for safer offline storage</span> banner. From now on, always open the page from that Home Screen icon.</li>
-    <li>If the office told you to use Google Drive, tap <span class="ui">Link Google Drive</span>, then <span class="ui">Choose the office folder</span> once, and pick the folder the office shared with you.</li>
+    <li>If the office told you to use Google Drive, tap <span class="ui">Link Google Drive</span>, then <span class="ui">Choose the office folder</span> once, and pick the folder the office shared with you. (In the app, Google sign-in opens in a browser tab and then returns you to the app.)</li>
     <li>If the <span class="ui">Location sharing with the office</span> card appears, read it and choose <span class="ui">Allow location sharing</span> or <span class="ui">No, photos only</span>. You can withdraw consent later at any time.</li>
     <li>Take one test shot with <span class="ui">Take a photo</span> and ask the office to confirm it arrived.</li>
   </ol>
@@ -3122,7 +3185,7 @@
     </div>
     <div class="card">
       <h4>If something breaks</h4>
-      <p>Call the office. Never try to fix it by uninstalling the app or clearing browser data, because unsent photos live there.</p>
+      <p>Call the office. Never try to fix it by uninstalling the app (if you installed it) or clearing browser data, because unsent photos live there.</p>
     </div>
   </div>
 
@@ -3133,7 +3196,7 @@
   </div>
 
   <div class="honest" data-honest="lock">
-    <p><b>Locking the screen stops location updates.</b> The page runs inside the browser, so locking the screen or closing the page stops live location updates and leaves the office showing only your "last seen" time. Keep the screen awake and the page open when the office needs live updates. Every photo still carries its coordinates and uploads once you are back online. All-day vehicle tracking requires a dedicated GPS device, or a future Android app (planned).</p>
+    <p><b>Locking the screen stops location updates from a web page.</b> The page runs inside the browser, so locking the screen or closing the page stops live location updates and leaves the office showing only your "last seen" time; the same is true on iPhone. Keep the screen awake and the page open when the office needs live updates, or start a shift if the office asks for a continuous track: in the browser the screen stays on and every break is marked, and in the optional Android app recording continues with the screen locked (card G). Positions reach the office when the page relays them, so they may be late and arrive in batches. Every photo still carries its coordinates and uploads once you are back online. All-day vehicle tracking requires a dedicated GPS device.</p>
   </div>
 
   <!-- ============ D ============ -->
@@ -3208,6 +3271,25 @@
     <p><b>Before you go to sleep:</b> never clear browser data, uninstall the app, or open the link in private browsing while any photo on your phone is not yet <span class="ui">✓✓ Protected (2 copies)</span>.</p>
   </div>
 
+  <!-- ============ G ============ -->
+  <h2 style="break-before:page"><span class="n">G</span>Android app: install, start a shift, link Drive</h2>
+  <p class="lead">Optional. The web page works in the browser as it is; the "Biruni Field" app shows the same page and adds shift recording with the screen locked. It needs Android 8.0 or later.</p>
+
+  <ol class="steps">
+    <li><b>Install the app.</b> The office sends you the signed app file directly. Open it and allow installation from that source when the phone asks. The app is not on Google Play yet.</li>
+    <li><b>Open the office link.</b> Open the link or scan the QR code; if your phone opens office links in the app it opens there directly, otherwise ask the office (this differs from phone to phone). The app works only with a bridge-mode link; a local-network link or a link through your own tunnel stays in the browser.</li>
+    <li><b>Allow what the app asks for:</b> location, camera and notifications. Without notifications a shift cannot start.</li>
+    <li><b>Start the shift.</b> In the <span class="ui">Shift</span> card tap <span class="ui">Start shift</span>. A permanent notification appears with <span class="ui">Pause</span> and <span class="ui">End shift</span>. If the phone offers its battery settings, allow the app to run there.</li>
+    <li><b>Work as usual.</b> Take photos and answer as you do in the browser. The app records your track with the screen locked, and the page passes it to the office when it is open, so positions may arrive late, in batches.</li>
+    <li><b>End the shift</b> with <span class="ui">End shift</span> in the card or in the notification. It also ends by itself after 12 hours.</li>
+    <li><b>Link Google Drive</b> if the office asks: tap <span class="ui">Link Google Drive</span>, and a browser tab opens for Google sign-in. After you agree you return to the app on your own, or tap <b>Return to Biruni</b>. Then tap <span class="ui">Choose the office folder</span> and pick the folder the office shared with you.</li>
+  </ol>
+
+  <div class="phones">
+    <figure class="phone"><img src="images/fieldbook/en/fbp-shift-app.png" alt="The Shift card inside the app"><figcaption>A shift in the app.</figcaption></figure>
+    <figure class="phone"><img src="images/fieldbook/en/fbp-drive-app.png" alt="The Google Drive card inside the app"><figcaption>Linking Google Drive.</figcaption></figure>
+  </div>
+
 </section>
 
 <section class="part" data-part="checklists">
@@ -3243,7 +3325,7 @@
   <h2 style="break-before:page"><span class="n">2</span>Every day</h2>
   <p class="lead">Ten minutes at the end of the shift, run by whoever receives today's photos.</p>
   <ul style="list-style:none;padding:0;margin:2mm 0 3mm">
-    <li style="padding:1.2mm 0;border-bottom:1px dotted #cbd9e2"><span style="display:inline-block;width:3.2mm;height:3.2mm;border:1.2px solid #0b1f2a;border-radius:.6mm;margin-inline-end:2.5mm;vertical-align:-.3mm"></span>Open the <span class="ui">Field Photos</span> dock and check the team table: who is online, who has waiting items, and any refused or blocked devices. <span style="color:#5b6f76;font-size:8.8pt">(Part 7)</span></li>
+    <li style="padding:1.2mm 0;border-bottom:1px dotted #cbd9e2"><span style="display:inline-block;width:3.2mm;height:3.2mm;border:1.2px solid #0b1f2a;border-radius:.6mm;margin-inline-end:2.5mm;vertical-align:-.3mm"></span>Open the <span class="ui">Field Photos</span> dock and check the team table on the <span class="ui">Team</span> tab: who is online, who has waiting items, and any refused or blocked devices. <span style="color:#5b6f76;font-size:8.8pt">(Part 7)</span></li>
     <li style="padding:1.2mm 0;border-bottom:1px dotted #cbd9e2"><span style="display:inline-block;width:3.2mm;height:3.2mm;border:1.2px solid #0b1f2a;border-radius:.6mm;margin-inline-end:2.5mm;vertical-align:-.3mm"></span>Open <span class="ui">Jobs…</span> then <span class="ui">Progress…</span> on every open job to spot what is still missing. <span style="color:#5b6f76;font-size:8.8pt">(Part 6)</span></li>
     <li style="padding:1.2mm 0;border-bottom:1px dotted #cbd9e2"><span style="display:inline-block;width:3.2mm;height:3.2mm;border:1.2px solid #0b1f2a;border-radius:.6mm;margin-inline-end:2.5mm;vertical-align:-.3mm"></span>Close finished jobs with <span class="ui">Close job</span> so their archives are built. If you see <span class="ui">The job is closed, but its archive could not be built: …</span>, fix the cause and click <span class="ui">Build archive</span>. <span style="color:#5b6f76;font-size:8.8pt">(Part 8)</span></li>
     <li style="padding:1.2mm 0;border-bottom:1px dotted #cbd9e2"><span style="display:inline-block;width:3.2mm;height:3.2mm;border:1.2px solid #0b1f2a;border-radius:.6mm;margin-inline-end:2.5mm;vertical-align:-.3mm"></span>Save <span class="ui">Daily report…</span> if requested by a client (note: the daily report is unsealed). <span style="color:#5b6f76;font-size:8.8pt">(Part 8)</span></li>
@@ -3328,7 +3410,7 @@
   <h2><span class="n">1</span>What the software does not do</h2>
 
   <div class="honest" data-honest="lock">
-    <p><b>Locking the screen stops location updates.</b> The phone sends positions from a web page, which mobile browsers pause when the screen locks or the page closes. The office sees the phone's last-seen time rather than a continuous track. All-day vehicle tracking needs a dedicated GPS device or a future Android app (planned, not available today).</p>
+    <p><b>Locking the screen stops location updates from a web page.</b> A browser page, and every iPhone, stops sending when the screen locks or the page closes. In shift mode the browser keeps the screen on and marks each gap, and the optional Android app keeps recording with the screen locked. Positions reach the office when the page relays them, so they may arrive later, in batches. All-day vehicle tracking needs a dedicated GPS device.</p>
   </div>
 
   <div class="honest" data-honest="route">
@@ -3344,7 +3426,7 @@
   </div>
 
   <div class="honest" data-honest="ios">
-    <p><b>On iPhone, the page must be installed to the Home Screen before shooting,</b> and the <span class="ui">Battery</span> and <span class="ui">Network</span> columns stay blank because Safari does not expose those readings to web pages. Locked-screen tracking limits still apply.</p>
+    <p><b>On iPhone, the page must be installed to the Home Screen before shooting,</b> and the <span class="ui">Battery</span> and <span class="ui">Network</span> columns stay blank because Safari does not expose those readings to web pages. Locked-screen tracking limits still apply, and the optional app is not available on iPhone.</p>
   </div>
 
   <div class="honest" data-honest="free">
@@ -3364,6 +3446,9 @@
     <tr><td>Queued positions on phone</td><td>2000 positions, 10 days</td><td>600 positions in Phone GPS. Entries older than 10 days are dropped.</td></tr>
     <tr><td>Position averaging</td><td>20 s, 3 readings</td><td>At least 3 readings; averaged position applies to photos for up to 120 seconds.</td></tr>
     <tr><td>Field member name</td><td>40 characters</td><td>Device ID is 16 characters; office pin in the link is 22 characters.</td></tr>
+    <tr><td>Optional "Biruni Field" app</td><td>Android 8.0 or later</td><td>Not available for iPhone and not on Google Play yet; the office sends the signed file directly.</td></tr>
+    <tr><td>App links</td><td>Bridge mode only</td><td>A local-network link and a link through your own tunnel stay in the browser.</td></tr>
+    <tr><td>Shift</td><td>12 hours</td><td>Ends by itself and pauses outside the work hours. Its tracks are kept for 30 days by default at the office.</td></tr>
   </table>
 
   <h2><span class="n">3</span>Google Drive</h2>
@@ -3427,7 +3512,7 @@
   <h2><span class="n">7</span>Which limits matter to you</h2>
   <table class="who">
     <tr><th style="width:24%">Reader</th><th style="width:46%">Limits that concern you</th><th style="width:30%">Where to read them</th></tr>
-    <tr><td><b>Manager</b></td><td>What the software does not do: locked screens, no multi-stop routing, the office PC holding originals, and iPhone Home Screen installation.</td><td>Section 1 of this part.</td></tr>
+    <tr><td><b>Manager</b></td><td>What the software does not do: locked screens (the app eases this on Android only), no multi-stop routing, the office PC holding originals, and iPhone Home Screen installation.</td><td>Section 1 of this part.</td></tr>
     <tr><td><b>Office administrator</b></td><td>Google Drive rules, relays and cloud mailbox, photo size, and key backups.</td><td>Sections 2 to 4 and 6.</td></tr>
     <tr><td><b>Field member</b></td><td>5 MB per photo, kind and question counts, and phone storage limits.</td><td>Sections 2 and 5.</td></tr>
   </table>
@@ -3449,7 +3534,7 @@
 
   <p><b>Can I watch my team's route all day?</b></p>
   <div class="honest" data-honest="lock">
-    <p><b>Not when the screen is locked or the page is closed.</b> The phone sends positions from a web page, and mobile browsers suspend the page once the screen locks. The office sees the last reported spot and "last seen" time rather than a continuous track. If you need all-day vehicle tracking, use a dedicated GPS tracker, or wait for the planned Android app — do not base today's decision on a future app. (Part 7)</p>
+    <p><b>Not from a web page alone when the screen is locked or the page is closed.</b> A browser page, and every iPhone, stops sending when the screen locks, so the office sees the last reported spot and "last seen" time rather than a continuous track. In shift mode the browser keeps the screen on and marks each gap, and the optional Android app keeps recording with the screen locked. Positions reach the office when the page relays them, so they may arrive later, in batches. If you need all-day vehicle tracking, use a dedicated GPS tracker. (Part 7)</p>
   </div>
 
   <p><b>Does it connect to our sales system or ERP?</b></p>
@@ -3470,7 +3555,7 @@
   Yes, for phones to receive jobs and tracking policies, send live positions, and get signed receipts. If the PC is switched off, photos stay safely on phones or in the Google Drive mailbox (if enabled) and arrive once the PC is back on. New jobs, however, reach a phone only while it can contact the office PC. (Parts 4, 6 and 11)</p>
 
   <p><b>Does it work on iPhone?</b><br>
-  Yes, provided the page is installed to the Home Screen — Safari clears browser storage after about 7 days of inactivity according to Apple's behaviour in December 2026. iPhone browsers also leave the Battery and Network columns blank and stop sending positions when the screen locks. (Parts 10 and 14)</p>
+  Yes, provided the page is installed to the Home Screen — Safari clears browser storage after about 7 days of inactivity according to Apple's behaviour in December 2026. iPhone browsers also leave the Battery and Network columns blank and stop sending positions when the screen locks, and the "Biruni Field" app is not available for them. (Parts 10 and 14)</p>
 
   <p><b>Where is our data stored and who can read it?</b><br>
   Every photo is sealed on the phone so only authorised recipients can open it: your office PC, any Backup PCs you add, and your emergency key. Files live on your PC, your second copy folder, your backups and your Google Drive account. Anything crossing Google or relays is sealed. Bytes may pass through servers abroad; if your organisation forbids that, use local mode (Part 11).</p>
@@ -3519,7 +3604,13 @@
   <h2 style="break-before:page"><span class="n">3</span>Questions from field members</h2>
 
   <p><b>My screen is locked and the office cannot see me.</b><br>
-  That is expected: the page pauses whenever the screen locks. The office sees your last-seen time, and photos upload once you return. Keep the screen awake and the page open whenever the office needs live updates. (Part 14)</p>
+  That is expected: the page pauses whenever the screen locks. The office sees your last-seen time, and photos upload once you return. Keep the screen awake and the page open whenever the office needs live updates, or start a shift if it asks for a continuous track; in the optional Android app recording continues with the screen locked. (Parts 7 and 14)</p>
+
+  <p><b>Do I need the app?</b><br>
+  No. The page works in the browser with nothing to install. The "Biruni Field" app is optional, for Android 8.0 or later, and helps if the office wants a continuous track with the screen locked. It works only with a bridge-mode link, so a local-network link or a link through your own tunnel stays in the browser. It is not on Google Play yet; the office sends you the signed file directly. (Parts 3 and 14)</p>
+
+  <p><b>Does the app track me after my shift?</b><br>
+  No. The app records your track only while a shift is running, and a notification stays visible while it records. When you end the shift, when it ends by itself after 12 hours, or when your consent to share location is withdrawn, recording stops. It also pauses outside the work hours the office set. A shift starts only when you tap. (Part 7)</p>
 
   <p><b>Why are my battery and network blank in the office table?</b><br>
   On iPhone, the browser does not share those two figures with web pages. It has no effect on photo delivery. (Part 14)</p>
@@ -3550,7 +3641,7 @@
   <table class="dense">
     <tr><th style="width:21%">English</th><th style="width:21%">Arabic</th><th style="width:58%">Meaning in this book</th></tr>
     <tr><td><b>Office PC</b></td><td><span lang="ar" dir="rtl">المكتب، حاسوب المكتب</span></td><td>The Windows computer running Biruni with the dock open; holds the office key and the original of every photo.</td></tr>
-    <tr><td><b>Dock</b></td><td><span lang="ar" dir="rtl">اللوحة</span></td><td>The <span class="ui">Field Photos</span> panel inside Biruni: connection mode, QR code, team table, Drive box and keys.</td></tr>
+    <tr><td><b>Dock</b></td><td><span lang="ar" dir="rtl">اللوحة</span></td><td>The <span class="ui">Field Photos</span> panel inside Biruni: a fixed header (connection mode, Google Drive checkbox, start button) and four tabs: Photos, Team, Setup and Safety.</td></tr>
     <tr><td><b>Field member</b></td><td><span lang="ar" dir="rtl">العضو الميداني</span></td><td>A person with a phone that scanned the QR code — sales rep, technician, inspector or driver.</td></tr>
     <tr><td><b>Device ID</b></td><td><span lang="ar" dir="rtl">معرّف الجهاز</span></td><td>A random 16-character identifier saved in the phone's browser. Clearing browser data resets it.</td></tr>
     <tr><td><b>Room, room key</b></td><td><span lang="ar" dir="rtl">الغرفة، رمز الغرفة</span></td><td>The shared secret in the QR code, one per office PC. <span class="ui">New code</span> replaces it and invalidates old codes.</td></tr>
@@ -3577,7 +3668,9 @@
     <tr><td><b>Preview</b></td><td><span lang="ar" dir="rtl">المعاينة</span></td><td>A resized copy of a photo (up to 720 px) sent quickly while the full original travels over another channel.</td></tr>
     <tr><td><b>Drive for desktop</b></td><td><span lang="ar" dir="rtl">Google Drive for desktop</span></td><td>Google's desktop app that syncs Drive folders to your PC so Biruni can read arriving files.</td></tr>
     <tr><td><b>Tunnel</b></td><td><span lang="ar" dir="rtl">النفق</span></td><td>A public Cloudflare address reaching your office PC: temporary in internet mode, or permanent with your own tunnel.</td></tr>
-    <tr><td><b>Home Screen web app</b></td><td><span lang="ar" dir="rtl">تطبيق ويب على الشاشة الرئيسية</span></td><td>A web page added to the iPhone Home Screen so it runs standalone and avoids Safari's 7-day data eviction.</td></tr>
+    <tr><td><b>Home Screen web app</b></td><td><span lang="ar" dir="rtl">تطبيق ويب على الشاشة الرئيسية</span></td><td>A web page added to the iPhone Home Screen so it runs standalone and avoids Safari's 7-day data eviction. It is not the Android "Biruni Field" app.</td></tr>
+    <tr><td><b>Shift</b></td><td><span lang="ar" dir="rtl">الوردية</span></td><td>The track of a field member's working day: in the browser the screen stays on and every gap is marked; in the Android app recording continues with the screen locked (Part 7). It appears in the <span class="ui">Field team - shift tracks</span> layer as a solid and a dashed line.</td></tr>
+    <tr><td><b>Biruni Field</b></td><td><span lang="ar" dir="rtl">بيروني الميدان</span></td><td>The optional Android app. It shows the same phone page inside a frame and records the shift with the screen locked. It handles bridge-mode links only, the office sends its signed file directly, and it is not on Google Play yet (Part 3).</td></tr>
     <tr><td><b>System health</b></td><td><span lang="ar" dir="rtl">سلامة النظام</span></td><td>A single dashboard of checks (keys, copies, mailbox) showing green, amber or red rows.</td></tr>
   </table>
 

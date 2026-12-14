@@ -60,8 +60,9 @@ HONEST = {
     "consent": ["tracking"],
 }
 
-_DOCK = ["dock-top", "dock-folders", "dock-keys", "qr-mode", "surveyor-qr", "form"]
-_DRIVE = ["drive-off", "drive-confirm", "drive-on", "key-nudge", "key-password", "key-backed",
+_DOCK = ["dock-top", "dock-folders", "dock-keys", "qr-mode", "surveyor-qr", "form", "dock-team", "dock-setup",
+         "dock-safety", "dock-options"]
+_DRIVE = ["drive-mode-note", "drive-off", "drive-confirm", "drive-on", "key-nudge", "key-password", "key-backed",
           "team-route-drive", "drive-status"]
 _JOBS = ["jobs-list", "job-new", "tpl-editor", "tpl-node", "tpl-questions", "job-progress", "job-progress-missing"]
 _TRACK = ["track-dialog", "track-hours", "track-overrides", "team-table", "team-map"]
@@ -76,7 +77,7 @@ _PHONE = ["start", "name", "shoot", "states", "counts", "drive-unlinked", "drive
           "job-repeat", "job-finish-missing", "job-closed", "consent", "track-pill", "track-off",
           "consent-withdraw", "ios-gate", "ios-paste", "android-install", "eod", "unsent-amber", "unsent-red",
           "persist-warn", "quota-stop", "export-bfx", "relay-mode", "via", "hand-give", "hand-take", "pcoff",
-          "incognito", "blocked"]
+          "incognito", "blocked", "shift-web", "shift-on", "shift-app", "drive-app", "drive-return"]
 EXPECTED_SHOTS = ([f"fb-{n}" for n in _DOCK + _DRIVE + _JOBS + _TRACK + _REPORT + _PROTECT + _CHAN + _ANALYSIS]
                   + [f"fbp-{n}" for n in _PHONE])
 
