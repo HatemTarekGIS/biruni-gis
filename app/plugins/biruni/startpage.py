@@ -287,6 +287,9 @@ class StartPage(QWidget):
         central = self.mw.centralWidget()
         self.setParent(central)
         central.installEventFilter(self._filter)
+        bar = self.iface.messageBar()
+        if bar is not None:
+            bar.installEventFilter(self._filter)
         self.adopt_welcome()
         prj = QgsProject.instance()
         prj.layersAdded.connect(self._on_content)
@@ -306,6 +309,12 @@ class StartPage(QWidget):
         central = self.mw.centralWidget()
         if central is not None:
             central.removeEventFilter(self._filter)
+        try:
+            bar = self.iface.messageBar()
+            if bar is not None:
+                bar.removeEventFilter(self._filter)
+        except Exception:
+            pass
         if self.welcome is not None:
             self.welcome.removeEventFilter(self._filter)
         self.hide()
@@ -343,6 +352,18 @@ class StartPage(QWidget):
         self.refresh_recent()
         self.show()
         self.raise_()
+        self.raise_bar()
+
+    def raise_bar(self):
+        """Keep the message bar above the page: the page is see-through over it, so without this a message's
+        buttons (the crash-recovery Restore / Show details / Discard) are painted but every click lands on the
+        page."""
+        try:
+            bar = self.iface.messageBar()
+        except Exception:
+            return
+        if bar is not None and bar.parentWidget() is self.parentWidget():
+            bar.raise_()
 
     def hide_page(self):
         self.hide()
@@ -369,6 +390,9 @@ class _Filter(QObject):
             page.setGeometry(obj.rect())
         elif obj is central and ev.type() == QEvent.Type.ChildAdded and page.welcome is None:
             QTimer.singleShot(0, page.adopt_welcome)
+        elif ev.type() == QEvent.Type.Show and obj is not page.welcome and obj is not central \
+                and isinstance(obj, QWidget) and obj.metaObject().className() == "QgsMessageBar":
+            QTimer.singleShot(0, page.raise_bar)
         elif obj is page.welcome and ev.type() == QEvent.Type.Show:
             QTimer.singleShot(0, obj.hide)
             QTimer.singleShot(60, page.show_page)

@@ -382,7 +382,8 @@ class AutoSaver(QObject):
                     lyr.commitChanges(stopEditing=False)
             bar.popWidget(item)
 
-        btn.clicked.connect(save)
+        # popping the message deletes the button, so never inside its own clicked signal
+        btn.clicked.connect(lambda: QTimer.singleShot(0, save))
         item.layout().addWidget(btn)
         bar.pushWidget(item, Qgis.MessageLevel.Warning, 0)
 
@@ -461,9 +462,10 @@ class AutoSaver(QObject):
                 text = tr("Automatic project copy: {p}").format(p=rec) + ("\n\n" + text if text else "")
             QMessageBox.information(self.iface.mainWindow(), APP_NAME, text)
 
-        yes.clicked.connect(restore_all)
-        no.clicked.connect(drop_all)
-        more.clicked.connect(show_details)
+        # popping the message deletes its buttons, so never inside their own clicked signal
+        yes.clicked.connect(lambda: QTimer.singleShot(0, restore_all))
+        no.clicked.connect(lambda: QTimer.singleShot(0, drop_all))
+        more.clicked.connect(lambda: QTimer.singleShot(0, show_details))
         for b in (yes, more, no):
             item.layout().addWidget(b)
         bar.pushWidget(item, Qgis.MessageLevel.Warning, 0)
