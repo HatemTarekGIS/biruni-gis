@@ -1349,8 +1349,8 @@
 7710
 ],
 "i18n/ar.json": [
-"524b6b67b919960a12e804195ea04014b6096c42dc7476d7512dccfc34c231c6",
-1037015
+"4a59f602a92c508d95cc62556ae61927d4fd46a02df457981608cc85e1897cd3",
+1037049
 ],
 "i18n/es.json": [
 "c6675e30ab8e81dd772c84e13fa0743224f681c857d60f170136667671ac270d",
@@ -1720,6 +1720,10 @@
 "cd2539c1a7ead5f022704f6c895a86988256afc757a60bf4d54b7b50e9cc754f",
 33209
 ],
+"panes.py": [
+"6200d2c942b9e3a0c043d6a2c6f4a61b56c109439d018ab8adec00c5253aad66",
+6032
+],
 "peer_review/__init__.py": [
 "a361aac731807161fd8d3e4d80108407079991bbc0860b635d78fdea56ad0946",
 186
@@ -1745,8 +1749,8 @@
 189
 ],
 "phone_hub/dock.py": [
-"d00de7af79fd2a8d9c0eb14ad34d44d78e545749ec10d41ce2dcef6d7caab25a",
-11421
+"c405c1c41ae39d4bc3737891c1b4249a1b598e2203b55237cfc9caa61f6a4492",
+11742
 ],
 "phone_hub/features.py": [
 "014073dcdb4a521c95caad918919487f528deea814ffe8d94c195d9646845623",
@@ -1773,8 +1777,8 @@
 1481
 ],
 "plugin.py": [
-"65cea84106d220430b0ef59cea779e16a70b700aae87cd2a7ecfcd51033653f5",
-46855
+"a6097d5863723fd41c9e36699c3697d3337ab1f4f738d1c071a5f44757e0090a",
+47075
 ],
 "portal/SPEC.md": [
 "1480573e87da1c36fa812128475bee90eca964b12ab81de059ea011d5a1ff450",
@@ -4649,7 +4653,7 @@
 724
 ],
 "version.py": [
-"ada3cb29a9866505c40225c5ba8b575b35956123e387da06a287a4937abf98ee",
+"9d08325b837d3e2c82475f99ae0d45dbc90dfd1c37ca10c084b8a899a8bee8a7",
 799
 ],
 "watermark/__init__.py": [
@@ -4679,9 +4683,9 @@
 },
 "format": "biruni-update",
 "notes": {
-"ar": "لوحة «GPS الهاتف» بكلمات أوضح، وتفعيل الإرسال عبر Google Drive افتراضيًا احتياطًا إذا توقفت طرق الاتصال الأخرى.",
-"en": "Phone GPS panel in plainer words; Google Drive sending on by default as a backup when the other ways stop."
+"ar": "اللوحات على يمين الخريطة تُفتح الآن تبويبات، لكل منها أيقونة واسم؛ ترتيب أوضح للوحة «الهاتف»؛ وتقارير شاشة الأعطال الجديدة تُضاف إلى «الإبلاغ عن مشكلة».",
+"en": "Panes at the right of the map now open as tabs, each with its icon and name; a clearer Phone panel; problem reports include the new crash reporter's reports."
 },
-"published": "2026-12-14T17:25:47+00:00",
-"version": "0.3.8"
+"published": "2026-12-14T17:37:24+00:00",
+"version": "0.3.9"
 }
