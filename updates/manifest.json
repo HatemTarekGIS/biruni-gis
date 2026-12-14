@@ -1,4 +1,5 @@
 {
+"expires": 1801178259,
 "files": {
 "__init__.py": [
 "daa72be6b7bc917c4355db40e16293ec753394afd11c6dc34c36f25bfb6e30cd",
@@ -97,12 +98,12 @@
 6677
 ],
 "algorithms/export_photos.py": [
-"cb32c62f792ae2d5f37627830c06c009ef9fae6a950350f42344b61b7a47436e",
-21817
+"f7135d362c5842fdeb50b17bea10938b4ddfdd3a87fe1c9aa240728e6fb3abe1",
+22167
 ],
 "algorithms/field_to_finish.py": [
-"e1636f0ec64ac03731d89c170db2e71ccd58c69cd06f61f96d24506949919249",
-23343
+"9a84951b51294db4dc0eb4f6911937d327efccd9b217e7c339de06869327abf5",
+23406
 ],
 "algorithms/fix_text_encoding.py": [
 "8bbf92e5a9f40f0de98f29f48f1ebd884c4b35aacf9eb72f2344aa4200ae275d",
@@ -153,8 +154,8 @@
 14870
 ],
 "algorithms/landxml.py": [
-"81744368c99a8e144e7d156c554abe8957accf4da50efa9fa9d917cb3b658357",
-28620
+"46b26f6b55efc4929387e8674ed6778818e5a3cecfce6b0ec7013962a2dc5468",
+28678
 ],
 "algorithms/lines_to_plots.py": [
 "c28909c283de9339327653d9a7e67551a0ddf50cdae643b68c27772e2dcfbd4f",
@@ -221,8 +222,8 @@
 36824
 ],
 "algorithms/point_cloud.py": [
-"0fc2378b89a9a7b8a81f6425e52d0fb9a817bf79ccc6406358166cee33fa5493",
-40160
+"fdcc7af03eadb8db37859286c30a8f86a77a39df8a3c8912b133e5dd12fbe3cd",
+40203
 ],
 "algorithms/quantities.py": [
 "68ac11f7964f8e183f114f8d8a81be36245ac609cc7fc746ca94259323026ca9",
@@ -333,8 +334,8 @@
 33831
 ],
 "arcgis/reader.py": [
-"08bf1b8f5c9c92ac896e127863ee439dd08cce816cdf2db2adbb99d3c7bd9a18",
-30140
+"53830ecc6ea8c9d685687f900337eaf73a340035e2c03dae538ad1c3fc2db383",
+31259
 ],
 "arcgis/ui.py": [
 "2f5133120b399737a9eae9dad7c3a796fafd9d94a6895e4c8ad08f05a69d5625",
@@ -637,8 +638,8 @@
 42606
 ],
 "dashboard/dock.py": [
-"75904329fdfba353cec05a6faa0c03286ba27058c474201b2951028756f863c1",
-33818
+"1c51d8004e69fdc0cbba12515333e6c92f4f41d7916d025f69fe2c29796d2af3",
+33940
 ],
 "dashboard/ext_accounts.py": [
 "fa68ff165b8d0b746bd9bd57dc69633b0b71b26391cf6a92b62ae12c52d6ecbf",
@@ -721,16 +722,16 @@
 6243
 ],
 "dashboard/server.py": [
-"d9d1b1c17ca7f34b6c3642466b2e30b8e9868ac71a1cfb203e67a695b3a80501",
-19216
+"100258f64901e73156d881da5c025db617e31ebb88e2b0bcc04c762b210b2e4c",
+19323
 ],
 "dashboard/service.py": [
 "b1c0921214476f19bd060cbb1962c1e7818e3fddf4737f93c7541963ba52359d",
 17622
 ],
 "dashboard/sharing.py": [
-"8b1bb84b391ac31dc7b0d50e59f9acf3cf3e9cc03b7ae48767e88414045aafda",
-4442
+"a2bd6a162864f76ff1d388c6dfd228e392617cca33aa68bd32887d095ee1cc9d",
+4512
 ],
 "dashboard/showkit.py": [
 "a772dc51db9d0783477912e1613fef45f4e4a227562226fd712ac80d38b4fa23",
@@ -865,8 +866,8 @@
 43986
 ],
 "external_tools.py": [
-"14909b30e8b7c176225f2b83e71a5dad73612031a689bdf327deb95b7532e8d6",
-2914
+"83a46c8707d906c8ccd6b625c5e1ac67fbf2b119c638a76e3aea406f662a3f1f",
+4865
 ],
 "field_photos/SPEC.md": [
 "7a6e885719a5dc9090b0c02f5a7e9ba5b2adf9d841a5511c8f640ac72129222c",
@@ -881,8 +882,8 @@
 23534
 ],
 "field_photos/archive_drive.py": [
-"597ba914eabf667b67964adeb81f2c172460b2a6f3d6d11ab5fa032defdc9a9e",
-28837
+"77205be118176b7e220fb68de36c862ff6109d10b0d88e1b58ca74864c453304",
+29029
 ],
 "field_photos/archive_search.py": [
 "7ef6fcca0a5924d3267d2a9079e2f3a8ee8e06e4ffd861ba51ef227bcdfc46bf",
@@ -905,16 +906,16 @@
 15702
 ],
 "field_photos/bridge.py": [
-"3fb0451dd9d96081e1a2ef1fcc1ca6b1d8c49b95db02f7e3f8c3f7a8c4e11dbf",
-83068
+"083879eac9dbb122cf9e1b6e9fa4586e56f45b12306971519deab29b2380bbb9",
+99050
 ],
 "field_photos/bridge_host.py": [
 "1ba5253cf2f56de0bbcfbe6383c80a420922153a1f95b84d44bc1c4755515757",
 1658
 ],
 "field_photos/bundle.py": [
-"f1dfcc50f1db0e3a3e389442733d966fb844f70cc61515fe859a42a177e77440",
-9784
+"b79ec852c0b72964f5f5fe08ccdc71d92d4c12561fccd5c6f207fc1ade694502",
+10258
 ],
 "field_photos/capture.py": [
 "eea7dc76a6fe69357dbf4e61765f3abb880bd956ff9508dca7b98df7a6d46173",
@@ -937,24 +938,24 @@
 64416
 ],
 "field_photos/capture_templates.py": [
-"411fea898ce745c960a37a036dc4611f6919cf1be56237b83aca2444c2406faf",
-22107
+"3f3be9616d236779a225ae819ac38da8c9983f48ead999bccce679e8437d348b",
+29595
 ],
 "field_photos/copies.py": [
 "34c717d3b16ecbe998484a2cd49bf7b623939705ce195e018f3e43baeddc3d75",
 12137
 ],
 "field_photos/dock.py": [
-"a3c4644475142cdb299f4e45b9af6e9c87e2df6bc5e1bc9b88cf4e4d1ba64d76",
-181159
+"984831227bd292e0468d319302d826923b70752363288fc4c698e7aa45fa7bea",
+190938
 ],
 "field_photos/drive.py": [
 "77b55059d29e093bc4393caf06e868567e8a24740acf73fa30854b2c7a6ea0ce",
 24403
 ],
 "field_photos/drive_page.py": [
-"adc9e49444101836f723d0dd1e3793554cb1cf2f479aa96b94b364dfdd763f1d",
-39537
+"53d6a5da48d9a992d259ee4e016f27b851524939056fddef828e733d1bd38146",
+39581
 ],
 "field_photos/drive_return.py": [
 "a14ba7e360ac7117e8a4bf7adead115e5522dce9471cea4a5f9b1d2ac4cfae5e",
@@ -973,72 +974,72 @@
 16257
 ],
 "field_photos/handover.py": [
-"5487d7d043f44c877de5aeaa04606f42ecf8543ff7c28cceddee714198cdc206",
-17691
+"305eafc47081de22ad83f924a6554ab74c3a8b7960f6e9b2a1abf38dbeba3ed0",
+17777
 ],
 "field_photos/keys_dialogs.py": [
 "34d7e2c1e3b760c5d78d7bf0ac80561de035189934871eaad4dce3705d9b276e",
 16144
 ],
 "field_photos/ladder.py": [
-"fa094b3b56f7490b2c59d35cf04c8dc3371c547291c57917e5bb39335c24063a",
-13357
+"603cb8deecff6581a6962abca405c50b78ee666c1fce5915d784e7135da283ec",
+13762
 ],
 "field_photos/ladder_page.py": [
-"0919f07fd20b1826978eda540f61a81dc47a7384d4a8571620740eb785f679f4",
-16700
+"671978c9a5dacb77d0b166cdb74968b7725e9062fb06a6eeb28d5384b89b1627",
+16924
 ],
 "field_photos/mailbox.py": [
-"592a40a5aec238ff03eaafd9b7c6ce18f3069a27cc03c4fbe594ba5bef275af3",
-20890
+"92a5e137fa9d3c934c1df4054e84899e4ad507d5f50864f881d4fcb6b692d86a",
+21562
 ],
 "field_photos/mailbox_health.py": [
 "d7aae1f6b955b0b332723d4724bc79ded1629fbbd419266e7c25ada2f1de0d40",
 5937
 ],
 "field_photos/mailbox_page.py": [
-"6de77a582d55e0a5ff8edf05586d02612564ac795a7b6f7af141024e476ea20d",
-8531
+"60c85ec66c8440692803803ea5344ad100f38a8131ab646c77232480c7808a14",
+8790
 ],
 "field_photos/org_relay.py": [
-"54337ce7d30e75d67e4f309dcbcbb3d8d2dde56ea36583a412d587fa4123d5b9",
-14550
+"1ae63146c73d298342387259e175265d9fbe379ceeca0e985626a9a7a226a6d4",
+17168
 ],
 "field_photos/org_relay_dialog.py": [
-"2534da3ce59d126965a8023a1232603cfe7d319ded32608daedf466160f747ce",
-10939
+"1209af69f220beeec5a245b5bc80b3fc9caaabb91acf4daf37626b181633a156",
+14188
 ],
 "field_photos/org_relay_worker.js": [
-"e71a3cc50bfb0c516c34a19f01554bb40dad2b011619129ede606864acc11c68",
-18883
+"472a67cc2bc520aea2d1b84723743c0e013b55350baead43357714d214326316",
+33114
 ],
 "field_photos/page_avg.py": [
 "6ca3ccaf0739bb8fdb02f1d8ed2e9246b93747c3e38b41f495920c2ca1dc1a5e",
 21043
 ],
 "field_photos/page_gnss.py": [
-"1d323dab5b7b90b311b3867cb61fb8e2de2b36dd659e4f3960ae1b1d1fd0ee9d",
-31209
+"cf34fb5aaeb2b65ce13317d752e5195fc4e0b7d74cd92ce151ec4be4b4438a81",
+31232
 ],
 "field_photos/page_nav.py": [
 "7255f532c0d89d669f3d0eb50e4fe16685e9cadcca53377d8f18691dc287888e",
 14499
 ],
 "field_photos/page_safe.py": [
-"ac89832359514435d4f78d68e73e7a8845008c71bb91c8205a9767fe01f52346",
-33087
+"cc8911bf3196157129410c940d7295b24be7b73707479181fa66229195b3f043",
+39503
 ],
 "field_photos/page_scan.py": [
-"5e2df357995bd7803afd6b60ac8f72808f982519272104a373bf246d0537ae47",
-19804
+"27d149d860083ff57b3b0d87569b286363823cd5f29dd7eb6e902fa172a53701",
+19861
 ],
 "field_photos/page_shift.py": [
-"d81a94f1d6092bd4ca55b8a4e1d4e20e4eaf948cecd62301763ec8c75a15db19",
-25845
+"7d9fbbe4d64f71b8904851f1198fed764860f6955b97ba0f6c8e159075471622",
+27009
 ],
 "field_photos/phone_preview.py": [
-"1c39c1bfd1a77d4bd59c7c9ebaea5e18350130ca514bea7011fc09fcecb091c6",
-32140
+"56cf560c559bc1e5f876c62e544b9aca54a12e08db26d1866b4679691f11cd28",
+33706
 ],
 "field_photos/phone_preview_host.py": [
 "c752524db86cb386e216e10c6c1daea4a5502911a54bd95728df1e723c8db37e",
@@ -1065,8 +1066,8 @@
 4203
 ],
 "field_photos/server.py": [
-"410a6b213e2e4bc3057e204025eef0d5761ba454a42c43595ce4f56e68004e34",
-236853
+"47bbe80665d441d6c787ce5e1731ac10515870b1279560695a11aab15afb3e89",
+254359
 ],
 "field_photos/shift_layer.py": [
 "0fa76fd37c39e0c10ae22144f35beeaee41801c2f724c6eddb2e0c5dd27f06dc",
@@ -1081,8 +1082,8 @@
 12545
 ],
 "field_photos/tunnel.py": [
-"04c9ddcc5e8dec2fea1bd9b134f040ee919266b9a476452805e53de8858e28af",
-11015
+"d31071ae3a91327f1184621018abb1e76596042fbbf0db8fbd527ba9677aca1b",
+14090
 ],
 "field_photos/vendor/zxing/LICENSE-zxing-cpp.txt": [
 "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
@@ -1301,24 +1302,24 @@
 3203
 ],
 "gps/browser.py": [
-"648f729a6b90d6adb86c012bb7ae9261bd9e2d7a8702e4186f04b0a3f4944c26",
-8680
+"6cd0d7429104a34ee57b3d2b4de8888ac5c255608d1b640fad3e031d84b67b6c",
+10058
 ],
 "gps/deadreckon.py": [
 "3ef51cc3367c09840ecf1d165bff9fe2f577fe595ae5831d384e53f342c88f6c",
 1111
 ],
 "gps/nmea.py": [
-"5314951dd433cd0c8d0e19cfa50331633451b660c5a5b4feb20ca3bef6565115",
-7227
+"a35e885ba2381300177ab7dee14cd2cf374add0a4c442be58fa14d8901c7a663",
+7461
 ],
 "gps/recorder.py": [
 "fd84175fa583b0aec5e41544b2f0b94775ada1836631834960d3325504b29f1a",
 12165
 ],
 "gps/source.py": [
-"6bbc7e24ceded30fe2d029fa947c0ee0406464651c9805d8adc68c6fab2e302d",
-11251
+"b31e953d7c25ac702856cf696fd5681b8bc57e00c7754ce13a54afe230ab667c",
+11983
 ],
 "health/__init__.py": [
 "bf502b2e910bd713d52461dafd09a7269808579b89110b4f2ff77440efc671ca",
@@ -1349,32 +1350,32 @@
 7710
 ],
 "i18n/ar.json": [
-"4eb27afeb700e20c06fd6170aad45aba793c10681402c7ae3e1190b7603084af",
-1040315
+"ce452d0c8812de51fc8be3b599b07dbe3a4778fafdf2c0c30f73316563b17132",
+1053575
 ],
 "i18n/es.json": [
-"c6675e30ab8e81dd772c84e13fa0743224f681c857d60f170136667671ac270d",
-891282
+"f43451d2cc27235be9bb2e2b95dbd12f3fe33a2a4f64077c6ac347af2f569960",
+894010
 ],
 "i18n/fa.json": [
-"8b7e7e7501da0b073925196474e4d79cdf0b2acf19f0732f0c38a552735eb4b5",
-1090057
+"570f68f9c57f512fd130a4ae5a0a842fee74e1e7e8cf64add2ed86a29a404160",
+1093084
 ],
 "i18n/fr.json": [
-"38d3b9df4401fc5e15bd95467587d4868f873444ef0ab968f3e9336c6118e481",
-918779
+"cbc412919afcbf87a4949bb5fa32bd616bb1c378bec3b1a2a5fdf4d5b654acca",
+921465
 ],
 "i18n/pt_BR.json": [
-"aba81faf8046e938a4e0ea1bd23070f176d57bf193eb9b17261b5255f8e74b9a",
-885844
+"517a21c8e364e2ee41e9dea90d71b0010a97fde748dcaf750c729ae330049be3",
+888518
 ],
 "i18n/synonyms/ar.json": [
 "5ba9a81ee4d0654c36ab3511b4d4c6906382837a45b9c546aaae3ca4819a3ae0",
 89553
 ],
 "i18n/tr.json": [
-"4c1046bb340fccf24cce38eb423cae36076770c36366e0e150ced142b2f7eabb",
-878346
+"46694b60e50bd51dc0af92965131650dc68bb807edb44c68ac642e0b2c3e26d9",
+880908
 ],
 "icons.py": [
 "be7be684527ece7141202e166a8cee25ddf2e9a27a49868a9495bbde4d09c779",
@@ -1385,8 +1386,8 @@
 655
 ],
 "indoor/cad.py": [
-"3d31c648eb36b82f29bbddd07fcf36e069f8e20a02e714ea6a3c28425edb8693",
-18707
+"3362390812ee162edcfed16bfc68f0b0b8f52a012b2ea995c189be0f20b6d53c",
+18750
 ],
 "indoor/graph.py": [
 "6f8139a30345d77c3b0572c8d2290b7f41118ca0611d1707b47a529d19ecc003",
@@ -1553,8 +1554,8 @@
 37270
 ],
 "local_server.py": [
-"486bd30b27c27315033be3bcd619a200916777f22b7607276addcba855a7d53b",
-903
+"e45ac258c33844cae6b8a6f37b4e79cfedc795d6ea7ad1802d76d48eb9c14edf",
+3739
 ],
 "map_grid.py": [
 "69fe3c8152a4c0a702ce814fb68984a37c6eacdd5b6078316b3c63c1707d1aaa",
@@ -1749,16 +1750,16 @@
 189
 ],
 "phone_hub/dock.py": [
-"c405c1c41ae39d4bc3737891c1b4249a1b598e2203b55237cfc9caa61f6a4492",
-11742
+"56dbe596c3334942b085238429e8b2a008bd39e95cb5add12555b0bc1ae91bbd",
+12154
 ],
 "phone_hub/features.py": [
 "014073dcdb4a521c95caad918919487f528deea814ffe8d94c195d9646845623",
 4855
 ],
 "phone_hub/server.py": [
-"c0a585a227d1e5388492c7f0bf3d0468be6f98931e0a35fa552c6db7c3400df6",
-18445
+"75eeecdc5f0faca85966ef00a1ee6b96760b0ad769e5d8a56b409302aaa614c8",
+19172
 ],
 "pigeon/__init__.py": [
 "4db0af9ad57e1de10ffb9b9317df336b3ae8f6611eb4f20030408a489fc1e762",
@@ -1777,8 +1778,8 @@
 1481
 ],
 "plugin.py": [
-"a6097d5863723fd41c9e36699c3697d3337ab1f4f738d1c071a5f44757e0090a",
-47075
+"80ead407a569ce8fe076473afeb226cee2de42bf4e36a1edd2e23a8ee6952436",
+47206
 ],
 "portal/SPEC.md": [
 "1480573e87da1c36fa812128475bee90eca964b12ab81de059ea011d5a1ff450",
@@ -1817,12 +1818,12 @@
 20603
 ],
 "project_doctor.py": [
-"069b0b7f08a23bc4238156515354c405de6f24304e46d3d3cc87fba92d70a3f0",
-20877
+"aafb20b08fa98d9bfa00ad35d0027dc81342eb0a0d6742ac1c585cabee244bff",
+25839
 ],
 "project_doctor_dialog.py": [
-"c4e0442e3250b7137d9213d3e1d059d4f0b32f46092153167fb9107fae35c39c",
-14971
+"c339aec063c653e0c2eb78a2d56d343d48064d10caf79bdea6ebe8714c20dcaf",
+15255
 ],
 "psi/__init__.py": [
 "95379d964c1776207b0b8657078fb0e3343a16eb44492b4783aa32712b47a88f",
@@ -4016,6 +4017,10 @@
 "899c75d4d8c755db9d26564f17a4e2ce081911f095660015622bca2ab293a9fc",
 14482
 ],
+"safe_files.py": [
+"e561af9983f0acb8e0d101950889c53893b87f1ff55326e5ebf78e06e720c2b9",
+8823
+],
 "samples.py": [
 "d2c21c40d353912fba32729f0f9cc166c8db95ec8c132eefde75819f9216053b",
 3568
@@ -4065,24 +4070,24 @@
 8272
 ],
 "secure/container.py": [
-"c7fad8d87e8592a860096c1793a353a708f7bb915431621145e5407696fc3ef4",
-46491
+"b19d731a85fbb2f4467885192a2af5edc3e5b2d48f521f714a49189f3465f871",
+46710
 ],
 "secure/crypto.py": [
-"bff7a1bcf8c43f6a0ec28180e0434668972b4c670069b2b60eeff0ccf5239d81",
-8764
+"79f8043438609697f26ee669c23c71a828225d2849ba65d2d552d9c80ce9fae8",
+11504
 ],
 "secure/csp.py": [
-"03f9a274d8bd2b85bd22000a8f1f8a0cb520f5e28f6a900c41318eb7de066939",
-11089
+"82787ac3f9d354cf536690fbf46c91074ccafe51df810965bafc3340d285fcf8",
+11053
 ],
 "secure/dialogs.py": [
 "e210aecd7afc3e39915c4bc6640cdde77aa789d340d2655b8f5e4386fc4ad449",
 59958
 ],
 "secure/door.py": [
-"1a5906521c644c6666249b6a315ce440ac8e9c4bd98eb0a4e93dbbfbb66407b3",
-11607
+"e7ddfd635a483d5e2039719ce179a4a621f371bdc882b23d733c3a69188d07d6",
+17396
 ],
 "secure/gpkg.py": [
 "6a0b1f1af313e7a92b4e453273f4189574ddc9280db690e4258a54a5f144803c",
@@ -4097,8 +4102,8 @@
 2708
 ],
 "secure/project_lock.py": [
-"9572435a7e9f1c2ec8e3a580c569e54688774de11f8f3a8978a2ff45ba27949f",
-13776
+"e3ff739f405bda8bf130ad0990f463fe445114e16ca76cd3eaf86a2367188a3d",
+13829
 ],
 "secure/runtime.py": [
 "1c69f287eb36db69942bc8852c2086cd23fb23ea36d06a7a7f20293f26da51b7",
@@ -4129,8 +4134,8 @@
 5097
 ],
 "share/offline_maps.py": [
-"26569d878c06c8733b395d8dc378c7391798b0f3c2c6518c00a3b6ecc6164f1c",
-15697
+"15921fd37bc1e62236e1991beda57fdf0ae7160145ed4b4a712f3590f0834c4c",
+17882
 ],
 "share/offline_maps_ui.py": [
 "f1856893457764d7548074496d592c407707bf03643f4d34f940db8b2021832a",
@@ -4145,8 +4150,8 @@
 21772
 ],
 "share/qfield.py": [
-"859cb47a5bef780c7fc65a350bf3ee0040caf0a44c918e68ebc0fa68defe89d4",
-27587
+"d063191c294100ba1873c0be59eec927442c03a7dcac11c6c9e283a3e204a4df",
+27814
 ],
 "share/qfield_dialog.py": [
 "c82cc5bfcfbb0aba978f7bddb6f8040e000ea8f2517b326aab1fb00a753b19ed",
@@ -4297,8 +4302,8 @@
 3555
 ],
 "stops/formats.py": [
-"8a5be549f3cbf6b947f80be8bcaf43458eb5d2e9dd4c811567c27b448c8ef8d0",
-16671
+"cba34affd6a340ee66e7f5f548af6da126b5cb39dd99e3f1714662bdf525a13e",
+16674
 ],
 "stops/gallery.py": [
 "ff4127a868c0d31202dc3f78a9b799976d35a4dba3dcc85218a01f98b30f9b97",
@@ -4329,8 +4334,8 @@
 7154
 ],
 "support.py": [
-"ff141ddcdccfa87fe40d3f93082394b5e1c4c47382cec002f474e27920a943a9",
-21759
+"3bd23d7b28611729b8b94a733366646e871f7793ee6c8001a63325c2d5945a42",
+25805
 ],
 "survey/__init__.py": [
 "81bf26f5fdd602809308339aa39fc0b112b00d17507aea15b4464633432dfe35",
@@ -4405,8 +4410,8 @@
 80601
 ],
 "team/hub.py": [
-"9d028a6a6be9a9cd2d3ada083a1b9d4aec9f73a8e31ad9c417ced098d0fed81f",
-76530
+"1fa3f50e2e681353cc13f1d55f19e455fc8f6c15eb724f1bfd4de2c459c932ac",
+76829
 ],
 "team/link.py": [
 "4186ea0d991ea833370f3a079fbf68edf529812e0fa9a060c49de25bf1ffe1da",
@@ -4589,8 +4594,8 @@
 29533
 ],
 "tracking.py": [
-"22d1a8ec6bc517b845f58f9de477cfea700ef70e8b56c042f1d5aded4f9de68f",
-32519
+"9b6a12cae75ab121ae5359b6c272315e888aa1b7b787253130ce01a60f0431c5",
+32817
 ],
 "trends_ui.py": [
 "9631b4b148fca9c68352ed06819c6164322f719f2b61b7eca8a52a71b805a7fd",
@@ -4605,12 +4610,12 @@
 172
 ],
 "update/boot.py": [
-"86306c02895e8be92e9884c8fedd2a99afc5af16bbe6ea8f962e960f8a4f82c5",
-5101
+"96fdd251ca88c613355ec76275d77f92004b3e7d6d418e1f205250a87be72562",
+15672
 ],
 "update/client.py": [
-"ee1881181408bd232a8b5f6399f4157edb79e91a5ad62e7b256e1eef168f14fd",
-7304
+"e5e804f8693c1e2fad5394d8bc6f90532dce1680be485d05b71df8c6810b480c",
+16143
 ],
 "vault/__init__.py": [
 "f30e96c4436637f37c9dd1f2016b7842a09bd752a8ba4131b2078fa5d8016141",
@@ -4653,8 +4658,8 @@
 724
 ],
 "version.py": [
-"e3c85d60a4b19b0d69f01dd628f784deb5ca203e2392c1bc12d60b4705fe1f9e",
-800
+"7a785bad7fbc67584013daf379b1569bdd276eb162a9fb78dcc2926acc87b634",
+1735
 ],
 "watermark/__init__.py": [
 "236f9fdf8149de48eabf0bef3aa9f16efebd3f437c3d756d4ae2277fa8458248",
@@ -4683,9 +4688,10 @@
 },
 "format": "biruni-update",
 "notes": {
-"ar": "رسالة أوضح عند تعذّر البحث عن التحديثات مع زر «إعادة المحاولة»؛ وتصدير النسخة الاحتياطية من تطبيق أندرويد 0.4.1 يحفظها ويفتح المشاركة.",
-"en": "Clearer message with a Try again button when the update check fails; Android app 0.4.1 saves and shares the sealed backup."
+"ar": "تحديث أمني شامل: حماية من تبديل الغرفة عبر رابط، وتوقيعات أقوى بين الهاتف والحاسوب، ومفاتيح لكل جهاز، وتحقق أشد من التحديثات. أزرار لحفظ رمز QR ونسخه ومشاركته عبر واتساب. قالبان جديدان: حصر الإنارة العامة ومخالفات البناء.",
+"en": "Security update: a link can no longer switch the room silently, stronger phone-PC signatures, per-device keys, stricter update checks. Save, copy and WhatsApp buttons for the QR code. Two new templates: street lighting and building violations."
 },
-"published": "2026-12-14T20:58:06+00:00",
-"version": "0.3.14"
+"published": "2026-12-14T23:17:39+00:00",
+"seq": 1797290259,
+"version": "0.3.15"
 }

@@ -1,4 +1,4 @@
-<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-zBuDmdM4SiDZgvlmss118p7xwB/K7uT6Ajv/22oyNuk='; style-src 'sha256-e3k7ydv7d1yxEHQ8p2fgwng2Na+DzyKEGWn890Snntc='; img-src blob:; connect-src wss://nos.lol wss://relay.primal.net wss://nostr.mom wss://relay.snort.social wss://relay.nostr.net wss://offchain.pub wss://nostr.bitcoiner.social wss://yabu.me wss://nostr.red5d.dev wss://nostr.rblb.it https://ntfy.sh wss://ntfy.sh wss://broker.hivemq.com:8884 wss://broker.emqx.io:8084 wss://test.mosquitto.org:8081 wss://broker-cn.emqx.io:8084 wss://relay.biruni-gis.com; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-s4LGKf1sQJgtFdus3vP5aAaGJm1dNZZlP7mx05iuaTY='; style-src 'sha256-e3k7ydv7d1yxEHQ8p2fgwng2Na+DzyKEGWn890Snntc='; img-src blob:; connect-src wss://nos.lol wss://relay.primal.net wss://nostr.mom wss://relay.snort.social wss://relay.nostr.net wss://offchain.pub wss://nostr.bitcoiner.social wss://yabu.me wss://nostr.red5d.dev wss://nostr.rblb.it https://ntfy.sh wss://ntfy.sh wss://broker.hivemq.com:8884 wss://broker.emqx.io:8084 wss://test.mosquitto.org:8081 wss://broker-cn.emqx.io:8084 wss://relay.biruni-gis.com; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#F4F6F8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0E1114" media="(prefers-color-scheme: dark)">
@@ -132,13 +132,35 @@ const sha=async b=>new Uint8Array(await crypto.subtle.digest('SHA-256',b));
 const rid=()=>b64u.enc(crypto.getRandomValues(new Uint8Array(9)));
 var SKEW=typeof SKEW==='number'?SKEW:0,SKEW_OK=typeof SKEW_OK==='boolean'?SKEW_OK:false;
 function NOW(){return Date.now()+SKEW}
-function noteTime(ms){if(typeof ms==='number'&&isFinite(ms)&&ms>1700000000000){SKEW=Math.round(ms-Date.now());SKEW_OK=true}}
+/* The clock policy. Time moves the phone's clock only from a source that earns it: 'anchor' (the HTTPS Date header
+   of the page's own site), 'signed' (a v2 signature covers the time), 'chan' (said over the pinned direct channel
+   or the LAN) are taken; anything else is weak (a legacy ltime, an unsigned now, the mailbox clock): it is taken only
+   within 15 minutes of the anchor - with no anchor, only when not earlier than the highest time ever taken (minus 15
+   minutes), so a replayed old message cannot throw the clock back. */
+var CLK=typeof CLK==='object'?CLK:{anchor:null,at:0};
+function clkAnchor(){return CLK.anchor==null?null:CLK.anchor+(Date.now()-CLK.at)}
+function clkMax(){try{return Number(localStorage.getItem('biruni-tmax')||0)||0}catch(e){return 0}}
+function noteTime(ms,src){if(!(typeof ms==='number'&&isFinite(ms)&&ms>1700000000000))return false;
+ src=src||'weak';
+ if(src==='anchor'){CLK.anchor=ms;CLK.at=Date.now()}
+ else if(src==='weak'){const a=clkAnchor();
+  if(a!=null){if(Math.abs(ms-a)>15*60000)return false}
+  else{const tm=clkMax();if(tm&&ms<tm-15*60000)return false}}
+ SKEW=Math.round(ms-Date.now());SKEW_OK=true;
+ try{if(ms>clkMax())localStorage.setItem('biruni-tmax',String(Math.round(ms)))}catch(e){}
+ return true}
 /* the PC's identity (see bridge.py): the receiver signs with &s=, a phone checks against the pin &i= (kept per key,
    so a page that rebuilds its address keeps it). No pin: no check (older QR codes). */
-const ID={sk:null,pub:null,pin:null};
-async function idInit(k){const h=new URLSearchParams(typeof location!=='undefined'?location.hash.slice(1):''),s=h.get('s'),i=h.get('i'),slot='biruni-pin-'+String(k).slice(0,16);
- if(i&&/^[A-Za-z0-9_-]{22}$/.test(i)){ID.pin=i;try{localStorage.setItem(slot,i)}catch(e){}}
- else{try{const v=localStorage.getItem(slot);if(v&&/^[A-Za-z0-9_-]{22}$/.test(v))ID.pin=v}catch(e){}}
+const ID={sk:null,pub:null,pin:null,tofu:false,k16:'',k12:'',cv2link:false};
+/* A pin stored for this key is never replaced by a link (a link with another one goes through the page's
+   confirmation, which stores it); a stored pin that was only learnt from the first signer (tofu) yields to a link's. */
+async function idInit(k){const hs=String(typeof HASHX==='string'?HASHX:(typeof location!=='undefined'?location.hash:'')).replace(/^#/,''),
+  h=new URLSearchParams(hs),s=h.get('s'),i=h.get('i'),slot='biruni-pin-'+String(k).slice(0,16),tslot='biruni-tofu-'+String(k).slice(0,16);
+ const iOk=!!(i&&/^[A-Za-z0-9_-]{22}$/.test(i));let st=null,tofu=false;ID.k16=String(k).slice(0,16);ID.k12=String(k).slice(0,12);
+ try{const v=localStorage.getItem(slot);if(v&&/^[A-Za-z0-9_-]{22}$/.test(v)){st=v;tofu=localStorage.getItem(tslot)==='1'}}catch(e){}
+ if(st&&!(tofu&&iOk&&i!==st)){ID.pin=st;ID.tofu=tofu}
+ else if(iOk){ID.pin=i;ID.tofu=false;try{localStorage.setItem(slot,i);localStorage.removeItem(tslot)}catch(e){}}
+ ID.cv2link=!!(iOk&&h.get('c')==='2');
  if(s){try{ID.sk=await crypto.subtle.importKey('pkcs8',b64u.dec(s),{name:'ECDSA',namedCurve:'P-256'},true,['sign']);
    const j=await crypto.subtle.exportKey('jwk',ID.sk);ID.pub=b64u.enc(cat(new Uint8Array([4]),b64u.dec(j.x),b64u.dec(j.y)))}
   catch(e){ID.sk=null}}}
@@ -149,6 +171,23 @@ async function IDOK(pub,sig,text){if(!ID.pin)return true;
   if(raw.length!==65||b64u.enc(await sha(raw)).slice(0,22)!==ID.pin)return false;
   const k=await crypto.subtle.importKey('raw',raw,{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
   return await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},k,b64u.dec(sig),enc.encode(text))}catch(e){return false}}
+/* a link without a pin: the first computer that signs a message of this phone's own conversation becomes the pin
+   (marked tofu: it is only the first signer, the page says "not verified" until a link brings the real pin) */
+async function IDTOFU(pub,sig,text){if(ID.pin||!ID.k16||typeof pub!=='string'||typeof sig!=='string')return false;
+ try{const raw=b64u.dec(pub);if(raw.length!==65)return false;
+  const k=await crypto.subtle.importKey('raw',raw,{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+  if(!await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},k,b64u.dec(sig),enc.encode(text)))return false;
+  ID.pin=b64u.enc(await sha(raw)).slice(0,22);ID.tofu=true;
+  try{localStorage.setItem('biruni-pin-'+ID.k16,ID.pin);localStorage.setItem('biruni-tofu-'+ID.k16,'1')}catch(e){}
+  return true}catch(e){return false}}
+const shx=async s=>hex(await sha(enc.encode(String(s))));
+/* strict mode (protocol v2): both sides know a v2 signature always exists, so a stripped one is a downgrade attack */
+function strictOn(){if(!ID.pin)return false;
+ try{if(ID.k12&&localStorage.getItem('biruni-cv-'+ID.k12)==='2')return true}catch(e){}
+ return !!ID.cv2link}
+function strictSet(){try{if(ID.k12)localStorage.setItem('biruni-cv-'+ID.k12,'2')}catch(e){}}
+/* the body a v2 signature covers: the object as received, without the listed keys (insertion order is kept) */
+function sigBody(o,drop){const c=Object.assign({},o);for(const x of drop)delete c[x];return JSON.stringify(c)}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 /* BIP340 Schnorr signatures on secp256k1 - Nostr relays only take signed events.
    A new throwaway identity per page; the content is what the key protects. */
@@ -189,8 +228,20 @@ async function bridgeKey(k){const raw=b64u.dec(k);
  BK={k:await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']),
   topic:topic,order:order};await idInit(k);return BK}
 const canZ=typeof CompressionStream!=='undefined'&&typeof DecompressionStream!=='undefined';
+const ZMAX=2*1024*1024;   /* nothing a message inflates to is bigger: a small valid message cannot fill the memory */
 async function zz(d,pack){const s=new Blob([d]).stream().pipeThrough(pack?new CompressionStream('deflate-raw'):
- new DecompressionStream('deflate-raw'));return new Uint8Array(await new Response(s).arrayBuffer())}
+ new DecompressionStream('deflate-raw'));
+ if(pack)return new Uint8Array(await new Response(s).arrayBuffer());
+ const rd=s.getReader(),parts=[];let n=0;
+ for(;;){const r=await rd.read();if(r.done)break;n+=r.value.length;
+  if(n>ZMAX){try{await rd.cancel()}catch(e){}throw new Error('big')}parts.push(r.value)}
+ return cat(...parts)}
+async function readCapped(r,max){const rd=r.body&&r.body.getReader?r.body.getReader():null;
+ if(!rd){const t=await r.text();return t.length>max?'':t}
+ const parts=[];let n=0;
+ for(;;){const x=await rd.read();if(x.done)break;n+=x.value.length;
+  if(n>max){try{await rd.cancel()}catch(e){}return ''}parts.push(x.value)}
+ return dec.decode(cat(...parts))}
 async function seal(obj,z){let d=enc.encode(JSON.stringify(obj)),f=0;
  if(z&&canZ){const c=await zz(d,true);if(c.length<d.length){d=c;f=1}}
  const iv=crypto.getRandomValues(new Uint8Array(12));
@@ -255,8 +306,9 @@ class NtfyRelay{constructor(sig){this.kind='ntfy';this.url=BR.ntfy;this.sig=sig;
  open(){let ws;try{ws=new WebSocket(BR.ntfy.replace(/^http/,'ws')+BK.topic+'/ws')}catch(e){return this.later()}this.ws=ws;
   ws.onopen=()=>{this.up=true;this.wait=3000;this.sig.changed()};
   ws.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.event==='message'){
-   if(m.attachment&&m.attachment.url)
-    fetch(m.attachment.url).then(r=>r.ok?r.text():'').then(t=>{if(t)this.sig.arrived(t,'ntfy',this)}).catch(()=>{});
+   if(m.attachment&&m.attachment.url){
+    if(typeof m.attachment.size==='number'&&m.attachment.size>0&&m.attachment.size<=131072)
+     fetch(m.attachment.url).then(r=>r.ok?readCapped(r,131072):'').then(t=>{if(t)this.sig.arrived(t,'ntfy',this)}).catch(()=>{})}
    else if(m.message)this.sig.arrived(m.message,'ntfy',this)}}catch(x){}};
   ws.onclose=()=>{const was=this.up;this.up=false;if(was)this.sig.changed();this.later()};ws.onerror=()=>{try{ws.close()}catch(x){}}}
  later(){setTimeout(()=>this.open(),this.wait+Math.random()*1000);this.wait=Math.min(this.wait*2,60000)}
@@ -277,6 +329,7 @@ class MqttRelay{
   ws.onopen=()=>{this._touch(ws);try{ws.send(MQ.connect(this._cid()))}catch(x){try{ws.close()}catch(y){}}};
   ws.onmessage=e=>{this._touch(ws);
    const chunk=e.data instanceof ArrayBuffer?new Uint8Array(e.data):enc.encode(String(e.data||''));
+   if(this.buf.length+chunk.length>262144){this.buf=new Uint8Array(0);this._fail();try{ws.close()}catch(x){}return}
    this.buf=cat(this.buf,chunk);const {pk,rest}=MQ.parse(this.buf);this.buf=rest;
    for(const p of pk){
     if(p.type===2){if(p.body.length>=2&&p.body[1]===0){
@@ -433,12 +486,17 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
  changed(){if(this.onchange)this.onchange(this.up())},
  async _sign(obj){
   if(obj.t==='answer'&&ID.sk){const g=await IDSIGN('BRA1|'+obj.sid+'|'+obj.sdp);obj.ip=g.pub;obj.is=g.sig}
-  else if(obj.t==='rhello'&&ID.sk){const g=await IDSIGN('BRH0|'+obj.sid+'|'+(obj.pk||''));obj.ip=g.pub;obj.is=g.sig}
+  else if(obj.t==='rhello'&&ID.sk){const g=await IDSIGN('BRH0|'+obj.sid+'|'+(obj.pk||''));obj.ip=g.pub;obj.is=g.sig;
+   /* v2 (cv:2): one signature over every field, so a relay cannot change the form, the kinds, the tunnel host... */
+   if(obj.cv===2){const g2=await IDSIGN('BRH2|'+obj.sid+'|'+await shx(sigBody(obj,['n','ts','ip','is','is2'])));obj.is2=g2.sig}}
   else if(obj.t==='rack'&&ID.sk){
    const g=await IDSIGN('BRAK1|'+obj.id+'|'+obj.kind+'|'+obj.nonce);obj.ip=g.pub;obj.is=g.sig;
    if(obj.h!=null||obj.c!=null||obj.rt!=null){
     const g2=await IDSIGN('BRAK2|'+obj.id+'|'+obj.kind+'|'+obj.nonce+'|'+(obj.h||'')+'|'+(obj.c??0)+'|'+(obj.rt??0));
-    if(g2)obj.is2=g2.sig}}
+    if(g2)obj.is2=g2.sig}
+   const g3=await IDSIGN(await ackText3(obj));if(g3)obj.is3=g3.sig}
+  else if(obj.t==='rguide'&&ID.sk){obj.gt=Math.max(Date.now(),(this._gt||0)+1);this._gt=obj.gt;
+   const g=await IDSIGN('BRGD1|'+obj.gt+'|'+await shx(JSON.stringify(obj.g)));obj.ip=g.pub;obj.is=g.sig}
   else if(obj.t==='rcgot'&&ID.sk){
    const s=(obj.items||[]).map(x=>x[0]+':'+x[1]+':'+(x[2]||'')).join(',');
    const g=await IDSIGN('BRCP1|'+obj.nonce+'|'+(obj.rt||0)+'|'+s);obj.ip=g.pub;obj.is=g.sig}
@@ -469,32 +527,59 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
    pair.forEach(r=>tried.add(r));const res=await Promise.all(pair.map(r=>r.sendWait(ev,s)));
    if(res.some(Boolean))return true}
   const nr=this.relays.find(r=>r.kind==='ntfy');return nr?await nr.sendChunk(s):false},
- async arrived(s,kind,relay){const o=await unseal(s);if(!o||!o.n||this.seen.has(o.n))return;this.seen.add(o.n);
+ async arrived(s,kind,relay){
+  if(typeof s!=='string'||s.length>140000)return;   /* no relay frame is bigger: dropped before it is opened */
+  const o=await unseal(s);if(!o||typeof o!=='object'||!o.n||typeof o.n!=='string'||this.seen.has(o.n))return;this.seen.add(o.n);
   if(this.seen.size>4000)this.seen.delete(this.seen.values().next().value);
+  const bad=()=>{this.refused=(this.refused||0)+1};
   if(o.t==='ltime'){
-   if(ID.pin&&!await IDOK(o.ip,o.is,'BRLT1|'+o.now)){this.refused=(this.refused||0)+1;return}
-   noteTime(o.now);this.notePc();if(this.on)this.on(o,kind,s,relay);return}
+   const st=strictOn(),a=clkAnchor();let src='weak';
+   if(o.is2!=null&&o.rn!=null&&typeof SENTN!=='undefined'&&SENTN.includes(o.rn)&&await IDOK(o.ip,o.is2,'BRLT2|'+o.now+'|'+o.rn))
+    src='signed';   /* v2: signed, and bound to an envelope this page really sent: it cannot be replayed */
+   else if(st){bad();return}
+   else{if(ID.pin&&!await IDOK(o.ip,o.is,'BRLT1|'+o.now)){bad();return}
+    if(typeof o.ts==='number'&&a!=null&&Math.abs(o.ts-a)>15*60000)return}
+   if(!noteTime(o.now,src))return;
+   this.notePc();if(this.on)this.on(o,kind,s,relay);return}
   if(Math.abs(NOW()-(o.ts||0))>15*60000)return;
+  /* the first computer that signs the answer to this phone's own offer (or its relay hello) is the pin of a link with none */
+  if(!ID.pin&&o.t==='answer'&&typeof sid!=='undefined'&&o.sid===sid)await IDTOFU(o.ip,o.is,'BRA1|'+o.sid+'|'+o.sdp);
+  else if(!ID.pin&&o.t==='rhello'&&typeof rsid!=='undefined'&&o.sid===rsid)await IDTOFU(o.ip,o.is,'BRH0|'+o.sid+'|'+(o.pk||''));
+  const st=strictOn();
   /* answers and receipts to this phone must come from the PC (signed) */
-  if(o.t==='answer'&&ID.pin&&!this.loose.has(o.sid)&&!await IDOK(o.ip,o.is,'BRA1|'+o.sid+'|'+o.sdp)){
-   this.refused=(this.refused||0)+1;return}
-  if(o.t==='rhello'&&ID.pin&&!await IDOK(o.ip,o.is,'BRH0|'+o.sid+'|'+(o.pk||''))){
-   this.refused=(this.refused||0)+1;return}
-  if(o.t==='rack'&&ID.pin&&!await IDOK(o.ip,o.is,'BRAK1|'+o.id+'|'+o.kind+'|'+o.nonce)){
-   this.refused=(this.refused||0)+1;return}
+  if(o.t==='answer'&&ID.pin&&!this.loose.has(o.sid)&&!await IDOK(o.ip,o.is,'BRA1|'+o.sid+'|'+o.sdp)){bad();return}
+  if(o.t==='rhello'&&ID.pin){
+   if(!await IDOK(o.ip,o.is,'BRH0|'+o.sid+'|'+(o.pk||''))){bad();return}
+   if(o.is2!=null){
+    if(!await IDOK(o.ip,o.is2,'BRH2|'+o.sid+'|'+await shx(sigBody(o,['n','ts','ip','is','is2'])))){bad();return}
+    o.v2=true;strictSet();this._v2At=Date.now()}
+   else if(st){bad();this._legacyAt=this._legacyAt||Date.now();return}}
+  if(o.t==='rack'&&ID.pin){
+   if(!await IDOK(o.ip,o.is,'BRAK1|'+o.id+'|'+o.kind+'|'+o.nonce)){bad();return}
+   if(o.is3!=null){if(!await IDOK(o.ip,o.is3,await ackText3(o))){bad();return}o.v3=true}
+   else if(st){bad();this._legacyAt=this._legacyAt||Date.now();return}}
+  if(o.t==='rguide'&&ID.pin){
+   if(o.is!=null||o.gt!=null||st){
+    if(typeof o.gt!=='number'||!await IDOK(o.ip,o.is,'BRGD1|'+o.gt+'|'+await shx(JSON.stringify(o.g)))){bad();return}
+    const key='biruni-ggt-'+(ID.k12||''),prev=(()=>{try{return Number(localStorage.getItem(key)||0)||0}catch(e){return 0}})();
+    if(o.gt<=prev)return;   /* an older guide than one already taken: ignored */
+    try{localStorage.setItem(key,String(o.gt))}catch(e){}
+    o.signed=true}}
   if(o.t==='rcgot'&&ID.pin){
    const cs=(Array.isArray(o.items)?o.items:[]).map(x=>x[0]+':'+x[1]+':'+(x[2]||'')).join(',');
-   if(!await IDOK(o.ip,o.is,'BRCP1|'+o.nonce+'|'+(o.rt||0)+'|'+cs)){this.refused=(this.refused||0)+1;return}}
+   if(!await IDOK(o.ip,o.is,'BRCP1|'+o.nonce+'|'+(o.rt||0)+'|'+cs)){bad();return}}
   if(o.t==='lack'&&ID.pin){
-   if(!await IDOK(o.ip,o.is,'BRLA1|'+o.d+'|'+o.e+'|'+o.upto)){this.refused=(this.refused||0)+1;return}
-   if(o.is2!=null&&!await IDOK(o.ip,o.is2,'BRLA2|'+o.d+'|'+o.e+'|'+o.upto+'|'+(o.u2||0))){this.refused=(this.refused||0)+1;return}}
-  if(o.t==='tun'&&ID.pin&&!await IDOK(o.ip,o.is,'BRTN1|'+o.h)){
-   this.refused=(this.refused||0)+1;return}
-  if(o.t==='org'&&ID.pin&&!await IDOK(o.ip,o.is,'BROR1|'+o.h)){
-   this.refused=(this.refused||0)+1;return}
+   if(!await IDOK(o.ip,o.is,'BRLA1|'+o.d+'|'+o.e+'|'+o.upto)){bad();return}
+   if(o.is2!=null&&!await IDOK(o.ip,o.is2,'BRLA2|'+o.d+'|'+o.e+'|'+o.upto+'|'+(o.u2||0))){bad();return}}
+  if(o.t==='tun'&&ID.pin&&!await IDOK(o.ip,o.is,'BRTN1|'+o.h)){bad();return}
+  if(o.t==='org'&&ID.pin&&!await IDOK(o.ip,o.is,'BROR1|'+o.h)){bad();return}
   if(o.t==='answer'||o.t==='rhello'||o.t==='rguide'||o.t==='rack'||o.t==='rcgot'||o.t==='lack'||o.t==='tun'||o.t==='org'
    ||(typeof o.t==='string'&&o.t.startsWith('mesh_')))this.notePc();
   if(this.on)this.on(o,kind,s,relay)}};
+/* what a v3 acknowledgement signs: every field the phone acts on (reason by its hash) */
+async function ackText3(o){return 'BRAK3|'+o.id+'|'+(o.kind||'original')+'|'+(o.nonce||'')+'|'+(o.status??'')+'|'+(o.c??0)+'|'+(o.h||'')+'|'+(o.rt??0)+'|'+await shx(o.reason||'')}
+/* the nonces of the last envelopes this page sent: a v2 ltime must name one of them */
+const SENTN=[];function noteSentN(n){if(typeof n==='string'){SENTN.push(n);while(SENTN.length>64)SENTN.shift()}}
 /* a private line through a teammate's phone: the phone and the PC agree on a key of their own (ECDH on P-256),
    so the phone that carries the messages cannot read them. Every frame after the first is sealed; its first
    byte says what it is (0 a message, 1 a piece of a photo). */

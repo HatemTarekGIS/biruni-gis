@@ -1,3 +1,4 @@
 /*
   Content-Security-Policy: frame-ancestors 'self'
   X-Content-Type-Options: nosniff
+  Strict-Transport-Security: max-age=15552000
