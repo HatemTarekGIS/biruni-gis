@@ -38,6 +38,7 @@ LOG_NAME = "photos.jsonl"
 CONSENTS_NAME = "consents.jsonl"
 BLOCKED_NAME = "blocked_devices.json"
 REJECTED_NAME = "rejected.jsonl"
+DEVICES_NAME = "devices.json"   # the public key each member's (or device's) phone first signed with: {key: {...}}
 SURVEYOR_KEYS_NAME = "surveyor_keys.json"
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic", "image/heif": "heif"}
@@ -89,18 +90,20 @@ def clean_meta(m, form=()):
     if lat is None or lon is None:
         raise ValueError("no position")
     t = _num(m.get("t"), 0)
+    t_raw, shifted = t, False
     if t and m.get("tu") == 1:
         dt_corr = _num(m.get("dt"))
         if dt_corr is not None:
             dt_corr = max(-30.0 * 86400 * 1000, min(30.0 * 86400 * 1000, dt_corr))
             t = max(0.0, t + dt_corr)
+            shifted = abs(dt_corr) > 3600 * 1000   # a correction over an hour is shown, never silent
     when = dt.datetime.fromtimestamp(t / 1000, dt.timezone.utc) if t else dt.datetime.now(dt.timezone.utc)
     by = _text(m.get("surveyor") or m.get("by"), 40)
     dev_id = _text(m.get("device_id"), 64)
     if dev_id and not DEV_RE.match(dev_id):
         dev_id = ""
     route = str(m.get("route") or "")
-    route = route if route in ("lan", "direct", "relay", "peer", "drive", "r2") else ("relay" if m.get("preview") else "")
+    route = route if route in ("lan", "direct", "relay", "peer", "drive", "r2", "bundle") else ("relay" if m.get("preview") else "")
     out = {"id": m["id"], "lat": lat, "lon": lon, "acc": _num(m.get("acc"), 0),
            "alt": _num(m.get("alt")), "heading": _num(m.get("heading"), 0, 360),
            "compass": _num(m.get("compass"), 0, 360), "fix_age": _num(m.get("fix_age")),
@@ -117,6 +120,10 @@ def clean_meta(m, form=()):
     cap = clean_cap(m.get("cap"))
     if cap is not None:
         out["cap"] = cap
+    if shifted and t_raw:
+        # the time the phone's own clock gave, kept beside the corrected one
+        out["taken_raw"] = dt.datetime.fromtimestamp(t_raw / 1000, dt.timezone.utc).isoformat(timespec="seconds")
+        out["time_shift"] = True
     avg_best = _num(m.get("avg_best"), 0, 100000)
     if avg_best is not None:
         out["avg_best"] = avg_best
@@ -517,14 +524,30 @@ def read_rejected(folder):
 
 def read_surveyor_keys(folder):
     """Surveyor QR mode and per-surveyor secret keys:
-    {"qr_mode": "shared" | "per_surveyor", "surveyors": {srv_id: {"id", "name", "secret", "revoked", "reason", "at"}}}."""
+    {"qr_mode": "shared" | "per_surveyor", "surveyors": {srv_id: {"id", "name", "secret", "revoked", "reason", "at"}}}.
+    On disk a secret is kept as "secret_p", encrypted for this Windows user (DPAPI): the entries returned here carry
+    it as "secret". A file copied to another computer or user cannot be decrypted: its secrets come back empty
+    (nobody can sign in with a personal QR code until new ones are issued) and "lost" counts them."""
     try:
         with open(os.path.join(folder, SURVEYOR_KEYS_NAME), encoding="utf-8") as f:
             d = json.load(f)
             if isinstance(d, dict):
                 mode = d.get("qr_mode") if d.get("qr_mode") in ("shared", "per_surveyor") else "shared"
                 survs = d.get("surveyors") if isinstance(d.get("surveyors"), dict) else {}
-                return {"qr_mode": mode, "surveyors": survs}
+                lost = plain = 0
+                for e in survs.values():
+                    if not isinstance(e, dict):
+                        continue
+                    sp = e.get("secret_p")
+                    if sp and not e.get("secret"):
+                        from .tunnel import unprotect
+
+                        e["secret"] = unprotect(sp)
+                        if not e["secret"]:
+                            lost += 1
+                    elif e.get("secret"):
+                        plain += 1   # a file written before secrets were protected: the next write encrypts it
+                return {"qr_mode": mode, "surveyors": survs, "lost": lost, "plain": plain}
     except (OSError, ValueError):
         pass
     return {"qr_mode": "shared", "surveyors": {}}
@@ -534,11 +557,79 @@ def write_surveyor_keys(folder, data):
     os.makedirs(folder, exist_ok=True)
     path = os.path.join(folder, SURVEYOR_KEYS_NAME)
     part = path + ".part"
+    from .tunnel import protect
+
+    out = {k: v for k, v in data.items() if k not in ("lost", "plain")}
+    survs = {}
+    for sid, e in (data.get("surveyors") or {}).items():
+        if isinstance(e, dict):
+            e = dict(e)
+            sec = e.pop("secret", "")
+            if sec:
+                e["secret_p"] = protect(str(sec))   # never the plain secret on disk
+        survs[sid] = e
+    out["surveyors"] = survs
+    with open(part, "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False, indent=2)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(part, path)
+
+
+def read_devices(folder):
+    """The phones this folder has seen sign: {"devices": {key: {"pub", "first", "last", "name", "pending": [...]}}}.
+    `key` is the field member's id (personal QR code) or the device id. Public keys only: nothing secret."""
+    try:
+        with open(os.path.join(folder, DEVICES_NAME), encoding="utf-8") as f:
+            d = json.load(f)
+        if isinstance(d, dict) and isinstance(d.get("devices"), dict):
+            return {"v": 1, "devices": {k: v for k, v in d["devices"].items() if isinstance(v, dict)}}
+    except (OSError, ValueError):
+        pass
+    return {"v": 1, "devices": {}}
+
+
+def write_devices(folder, data):
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, DEVICES_NAME)
+    part = path + ".part"
     with open(part, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
         f.flush()
         os.fsync(f.fileno())
     os.replace(part, path)
+
+
+def device_text(meta, data):
+    """What a phone's device key signs for one item: BDK1|id|t|SHA-256 of the item's bytes (see sealItem)."""
+    t = meta.get("t")
+    t = str(t) if isinstance(t, int) and not isinstance(t, bool) else ""
+    return "BDK1|%s|%s|%s" % (meta.get("id", ""), t, hashlib.sha256(bytes(data)).hexdigest())
+
+
+def device_verify(dp, ds, text):
+    """True when `ds` (raw r||s, base64url) is an ECDSA P-256 signature of `text` by the public key `dp` (raw point)."""
+    try:
+        from ..vendor import ensure_vendor
+
+        ensure_vendor()
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+
+        def unb(x):
+            x = str(x)
+            return base64.urlsafe_b64decode(x + "=" * (-len(x) % 4))
+
+        raw, sig = unb(dp), unb(ds)
+        if len(raw) != 65 or raw[0] != 4 or len(sig) != 64:
+            return False
+        pk = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), raw)
+        pk.verify(encode_dss_signature(int.from_bytes(sig[:32], "big"), int.from_bytes(sig[32:], "big")),
+                  text.encode("utf-8"), ec.ECDSA(hashes.SHA256()))
+        return True
+    except Exception:  # noqa: BLE001 - any failure is "not signed"
+        return False
 
 
 def _places(*routes):
@@ -565,6 +656,13 @@ class PhotoStore:
         self.consents = {r["id"]: r for r in read_consents(folder)}
         self.blocked = read_blocked(folder)
         self.surveyor_keys = read_surveyor_keys(folder)
+        if self.surveyor_keys.get("plain"):
+            try:
+                write_surveyor_keys(folder, self.surveyor_keys)   # an older file: encrypt its secrets now
+            except OSError:
+                pass
+        # personal QR secrets that this computer could not decrypt (the file came from another computer or user)
+        self.secrets_lost = int(self.surveyor_keys.get("lost") or 0)
         self._jobs = None
         from .copies import CopyLedger
 
@@ -689,6 +787,34 @@ class PhotoStore:
         with self.lock:
             self.surveyor_keys = read_surveyor_keys(self.folder)
             return [dict(v) for v in self.surveyor_keys.get("surveyors", {}).values()]
+
+    def pending_devices(self):
+        """{key: pending public keys} of members whose phone signed with a key that is not the one on file."""
+        with self.lock:
+            return {k: list(e.get("pending") or []) for k, e in read_devices(self.folder)["devices"].items()
+                    if e.get("pending")}
+
+    def approve_device(self, key):
+        """The newest pending key of `key` (a member id or device id) becomes the one on file: True when there was one."""
+        with self.lock:
+            devs = read_devices(self.folder)
+            e = devs["devices"].get(str(key))
+            if not e or not e.get("pending"):
+                return False
+            e["pub"] = e["pending"][-1]["pub"]
+            e["pending"] = []
+            e["last"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+            write_devices(self.folder, devs)
+            return True
+
+    def forget_device(self, key):
+        """Drop the key on file for `key`: the next phone that signs becomes the first again."""
+        with self.lock:
+            devs = read_devices(self.folder)
+            if devs["devices"].pop(str(key), None) is None:
+                return False
+            write_devices(self.folder, devs)
+            return True
 
     def revoke_surveyor_key(self, target, reason=""):
         """Revoke a surveyor's personal QR key (by id, name or secret) without affecting any other surveyor."""
@@ -850,7 +976,59 @@ class PhotoStore:
                 write_surveyor_keys(self.folder, self.surveyor_keys)
         return changed
 
-    def _check_sender(self, rec, sk=""):
+    def has_room(self, need):
+        """False when the drive of the photo folder has less than `need` bytes free (a full disk must not be filled
+        to the last byte by a flood of photos); True when it cannot be told."""
+        try:
+            import shutil
+
+            return shutil.disk_usage(self.folder).free >= need
+        except OSError:
+            return True
+
+    def _check_device(self, rec, key, meta, data, per_surveyor):
+        """Device key continuity (the phone signs each item with a key of its own, ds/dp): the first key seen for
+        `key` is kept in devices.json; a later item with another key, or without a signature once one is on file, is a
+        new device. Personal-QR mode refuses it until the owner approves it in the team list; shared mode takes it
+        and marks it (no dev_ok, rec["dev_new"] True). rec["dev_ok"] is set (True) only for a verified signature
+        by the key on file; nothing is added to a record that is not verified (so old records read as before). Phones that do not sign yet (older pages) stay as they were: accepted, not verified."""
+        if not isinstance(meta, dict) or data is None or not key:
+            return
+        dp, ds = meta.get("dp"), meta.get("ds")
+        good = bool(isinstance(dp, str) and isinstance(ds, str) and len(dp) <= 100 and len(ds) <= 100
+                    and device_verify(dp, ds, device_text(meta, data)))
+        devs = read_devices(self.folder)
+        ent = devs["devices"].get(key)
+        now = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+        if ent is None:
+            if good:
+                devs["devices"][key] = {"pub": dp, "first": now, "last": now, "name": rec.get("surveyor") or ""}
+                write_devices(self.folder, devs)
+                rec["dev_ok"] = True
+            return
+        if good and ent.get("pub") == dp:
+            rec["dev_ok"] = True
+            if ent.get("last", "")[:13] != now[:13]:   # once an hour is enough
+                ent["last"] = now
+                write_devices(self.folder, devs)
+            return
+        # another key, or no signature at all while a key is on file
+        if good:
+            pend = [x for x in (ent.get("pending") or []) if isinstance(x, dict) and x.get("pub") != dp]
+            pend.append({"pub": dp, "at": now})
+            ent["pending"] = pend[-4:]
+            write_devices(self.folder, devs)
+        rec["dev_new"] = True
+        if per_surveyor:
+            reason = tr("New device for this member: approve it in the team list")
+            entry = {"at": now, "id": rec["id"], "device_id": rec.get("device_id") or key,
+                     "surveyor": rec.get("surveyor") or "", "reason": reason}
+            with open(os.path.join(self.folder, REJECTED_NAME), "a", encoding="utf-8") as rf:
+                rf.write(json.dumps(entry, ensure_ascii=False) + "\n")
+                rf.flush()
+            raise BlockedDeviceError(rec.get("device_id") or key, reason)
+
+    def _check_sender(self, rec, sk="", meta=None, data=None):
         """Verify device/sk/blocked rules for a photo or state item; binds verified surveyor into rec or raises BlockedDeviceError."""
         self.blocked = read_blocked(self.folder)
         self.surveyor_keys = read_surveyor_keys(self.folder)
@@ -923,6 +1101,8 @@ class PhotoStore:
                 rf.write(json.dumps(entry, ensure_ascii=False) + "\n")
                 rf.flush()
             raise BlockedDeviceError(dev_id, reason)
+        if meta is not None:
+            self._check_device(rec, matched_srv["id"] if matched_srv else dev_id, meta, data, mode == "per_surveyor")
 
     def _save_state_item(self, meta, data, ssha=""):
         if not isinstance(meta, dict) or not ID_RE.match(str(meta.get("id", ""))):
@@ -948,7 +1128,7 @@ class PhotoStore:
         }
         sk = _text(meta.get("sk"), 64)
         with self.lock:
-            self._check_sender(rec, sk)
+            self._check_sender(rec, sk, meta, raw_blob)
         cs = meta.get("cs")
         if not isinstance(cs, dict) or raw_blob[:4] != b"BCS1" or not isinstance(raw_state, dict):
             raise ValueError("bad state item")
@@ -1032,7 +1212,7 @@ class PhotoStore:
         }
         sk = _text(meta.get("sk"), 64)
         with self.lock:
-            self._check_sender(rec, sk)
+            self._check_sender(rec, sk, meta, raw_blob)
             if sk:
                 dev = rec["device_id"]
             else:
@@ -1097,7 +1277,7 @@ class PhotoStore:
         rec = clean_meta(meta, self.form)
         sk = _text(meta.get("sk"), 64) if isinstance(meta, dict) else ""
         with self.lock:
-            self._check_sender(rec, sk)
+            self._check_sender(rec, sk, meta if isinstance(meta, dict) else None, data)
             old = self.records.get(rec["id"])
             if old is not None:
                 if not old.get("preview") or rec.get("preview"):
@@ -1275,7 +1455,53 @@ class PhotoServer:
         self._x_fails = deque()
         self._x_block_until = 0.0
         self._stopping = False
+        # limits on what a remote client can make this server do (photo posts, wrong addresses)
+        self._rates = {}
+        self._tok_fails = {}
+        self._tok_block = {}
+        self._rate_lock = threading.Lock()
+        self.session_bytes = 0
+        self.session_photos = 0
         server = self
+
+        def _rate_hit(key, limit, window=60.0):
+            """True when `key` has made more than `limit` requests in the last `window` seconds (this one counted)."""
+            now = time.monotonic()
+            with server._rate_lock:
+                q = server._rates.get(key)
+                if q is None:
+                    if len(server._rates) > 4096:   # never grows without bound
+                        for k in [k for k, v in server._rates.items() if not v or now - v[-1] > window]:
+                            server._rates.pop(k, None)
+                    q = server._rates[key] = deque()
+                while q and now - q[0] > window:
+                    q.popleft()
+                q.append(now)
+                return len(q) > limit
+
+        server._rate_hit = _rate_hit
+
+        def _tok_fail(ip):
+            """A request with a wrong address token: 30 in a minute and this client gets 404 for a minute."""
+            now = time.monotonic()
+            with server._rate_lock:
+                q = server._tok_fails.setdefault(ip, deque())
+                while q and now - q[0] > 60.0:
+                    q.popleft()
+                q.append(now)
+                if len(q) >= 30:
+                    server._tok_block[ip] = now + 60.0
+                if len(server._tok_fails) > 4096:
+                    for k in [k for k, v in server._tok_fails.items() if not v or now - v[-1] > 60.0]:
+                        server._tok_fails.pop(k, None)
+                if len(server._tok_block) > 4096:
+                    for k in [k for k, v in server._tok_block.items() if v < now]:
+                        server._tok_block.pop(k, None)
+
+        def _tok_blocked(ip):
+            with server._rate_lock:
+                until = server._tok_block.get(ip, 0.0)
+            return time.monotonic() < until
 
         def _x_fail():
             now = time.monotonic()
@@ -1293,10 +1519,25 @@ class PhotoServer:
             def log_message(self, *_a):
                 pass
 
+            def _peer(self):
+                """Who is asking: the address, or behind the tunnel the address Cloudflare saw. '' for this computer."""
+                if self._local():
+                    return ""
+                ip = self.client_address[0]
+                if ip == "127.0.0.1":
+                    ip = (self.headers.get("Cf-Connecting-Ip") or ip)[:64]
+                return ip
+
             def _route(self):
                 parts = urlsplit(self.path)
                 bits = parts.path.strip("/").split("/")
+                ip = self._peer()
+                if ip and _tok_blocked(ip):
+                    self.close_connection = True
+                    return None, parts
                 if not bits or not secrets.compare_digest(bits[0], server.token):
+                    if ip:
+                        _tok_fail(ip)
                     return None, parts
                 return "/".join(bits[1:]), parts
 
@@ -1618,6 +1859,15 @@ class PhotoServer:
                     self.close_connection = True
                     self._send(413 if n > MAX_PHOTO else 400)
                     return
+                peer = self._peer()
+                if peer and _rate_hit(("ip", peer), 60):
+                    self.close_connection = True
+                    self._send(429)
+                    return
+                if not server.store.has_room(2 * 1024 ** 3):
+                    self.close_connection = True
+                    self._send(507)   # under 2 GB left on the photo folder's drive: the phone keeps the photo and retries
+                    return
                 data = _read(self.rfile, n)
                 if data is None:
                     self.close_connection = True
@@ -1633,6 +1883,11 @@ class PhotoServer:
                     else:
                         ssha = hashlib.sha256(data).hexdigest()
                         meta = raw_m
+                    dev_key = str(meta.get("device_id") or "")[:64] if isinstance(meta, dict) else ""
+                    if dev_key and _rate_hit(("dev", dev_key), 60):
+                        self.close_connection = True
+                        self._send(429)
+                        return
                     rec, new = server.store.save(meta, data, ssha=ssha)
                 except BlockedDeviceError as b:
                     server.events.put(("rejected", {"device_id": b.device_id, "reason": b.reason}))
@@ -1645,6 +1900,8 @@ class PhotoServer:
                     self._send(507)  # disk full / folder gone: the phone keeps the photo and retries
                     return
                 if new:
+                    server.session_bytes += len(data)
+                    server.session_photos += 1
                     server.events.put(("photo", rec))
                 c_cnt, h_hex, _h8 = server.store.ledger.receipt_info(rec["id"])
                 if not h_hex:
@@ -1863,6 +2120,8 @@ def phone_texts(tr):
     """The phone page's texts in one language (tr: the translation of an English text)."""
     return {"title": tr("Biruni GIS - field photos"),
             "brandFrom": tr("From your office:"), "brandBy": tr("Biruni GIS"),
+            "brUnver": tr("Name from the link: not verified"), "brVer": tr("Verified by your office"),
+            "brChanged": tr("The office's signed name replaced the one in the link: {n}"),
             "intro": tr("Allow the location when asked. Each photo appears on the computer's map at once and "
                         "is saved there. Keep this page open."),
             "start": tr("Start"), "waiting": tr("Waiting for the location…"), "shoot": tr("Take a photo"),
@@ -2146,9 +2405,9 @@ def render_page(texts, lang="en", kinds=(), form=(), pckey="", brand=None):
             baked = base64.b64encode(payload).decode("ascii")
     return (PAGE.replace("__LANG__", lang.replace("_", "-")).replace("__DEFLANG__", lang)
             .replace("__DIR__", "rtl" if lang in ("ar", "fa") else "ltr")
-            .replace("__TEXTS__", json.dumps(texts, ensure_ascii=False).replace("</", "<\\/"))
-            .replace("__KINDS__", json.dumps(kinds, ensure_ascii=False).replace("</", "<\\/"))
-            .replace("__FORM__", json.dumps(clean_form(list(form)), ensure_ascii=False).replace("</", "<\\/"))
+            .replace("__TEXTS__", json.dumps(texts, ensure_ascii=False).replace("</", "<\\/").replace("<!--", "<\\u0021--"))
+            .replace("__KINDS__", json.dumps(kinds, ensure_ascii=False).replace("</", "<\\/").replace("<!--", "<\\u0021--"))
+            .replace("__FORM__", json.dumps(clean_form(list(form)), ensure_ascii=False).replace("</", "<\\/").replace("<!--", "<\\u0021--"))
             .replace("__PCKEY__", pckey or "").replace("__BRAND__", baked)
             .replace("__SCAN_WASM_SHA__", _scan_wasm_sha())).encode("utf-8")
 
@@ -2180,6 +2439,7 @@ button{font:inherit;cursor:pointer}
 .brand{display:flex;min-width:0;align-items:center;gap:9px;font-weight:700;font-size:17px;letter-spacing:-.01em}
 .brandcopy{min-width:0;line-height:1.12}.brandline{display:flex;align-items:center;min-width:0;gap:7px}
 #title{display:block;min-width:0;max-width:62vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.brtag{display:block;margin-top:2px;font-size:10px;font-weight:600;color:var(--dim)}.brtag.ok{color:var(--accent)}
 .byline{display:block;margin-top:2px;font-size:10px;font-weight:600;letter-spacing:.02em;color:var(--dim);white-space:nowrap}
 .logo{width:30px;height:30px;border-radius:10px;background:var(--accent);color:var(--ink);display:grid;place-items:center;font-size:18px}
 #brLogo{display:none;width:30px;height:30px;object-fit:contain;border-radius:8px;flex:none}
@@ -2344,7 +2604,7 @@ input.in:focus{border-color:var(--accent)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}/*MODCSS*/
 </style></head><body>
 <header class="top">
- <div class="brand"><img id="brLogo" alt=""><span class="logo" id="biruniLogo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="11" r="3"/><path d="M17.66 16.66L13.41 20.9a2 2 0 0 1-2.83 0l-4.24-4.24a8 8 0 1 1 11.32 0z"/></svg></span><span class="brandcopy"><span class="brandline"><bdi id="title">Biruni GIS</bdi></span><span class="byline" id="byline">Biruni GIS</span></span></div>
+ <div class="brand"><img id="brLogo" alt=""><span class="logo" id="biruniLogo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="11" r="3"/><path d="M17.66 16.66L13.41 20.9a2 2 0 0 1-2.83 0l-4.24-4.24a8 8 0 1 1 11.32 0z"/></svg></span><span class="brandcopy"><span class="brandline"><bdi id="title">Biruni GIS</bdi></span><span class="byline" id="byline">Biruni GIS</span><span class="brtag hide" id="brTag"></span></span></div>
  <div class="tools"><button class="pill hide" id="trkPill" type="button"></button><span class="pill warn hide" id="waitPill"></span><span class="pill" id="chip"><i class="dot wait" id="dot"></i><span id="chipText"></span></span>
  <button class="pill" id="langBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M11.5 3a17 17 0 0 0 0 18M12.5 3a17 17 0 0 1 0 18"/></svg><span id="langCode"></span></button></div>
 </header>
@@ -2468,7 +2728,7 @@ function bumpSent(id){id=String(id);if(SENT_IDS.has(id))return;SENT_IDS.add(id);
 function kept(k){try{return localStorage.getItem(k)}catch(e){return null}}
 /*BRAND{*/
 try{
-var BRP='.,:;!?\'"-–—/()&+#@%_،؛؟«»¿¡‘’“”·',BRD={room:null,doc:null,env:null,logo:'',url:''};
+var BRP='.,:;!?\'"-–—/()&+#@%_،؛؟«»¿¡‘’“”·',BRD={room:null,doc:null,env:null,logo:'',url:'',src:''};
 function brErr(s){throw new Error(s)}
 function brText(v,n,field){if(v==null)v='';if(typeof v!=='string')brErr('bad_type');let s=v.normalize('NFC'),o='';
  for(const ch of s){if('\r\n\t\u2028\u2029'.includes(ch)){o+=' ';continue}if(/[\p{Cc}\p{Cf}]/u.test(ch))continue;
@@ -2484,8 +2744,9 @@ function brVars(ac){ac=brClean({ac:ac}).ac||'12A594';const rgb=h=>[0,2,4].map(i=
  const b=rgb(ac),z=[0,0,0],w=[255,255,255],dark=[23,27,32],light=step(b,z,w,3),dk=step(b,w,dark,4.5),pr=step(b,z,w,4.5),ink=con(light,z)>con(light,w)?z:w;
  return {light:hex(light),dark:hex(dk),print:hex(pr),ink:hex(ink),soft:hex(mix(light,w,85)),adjusted:light.some((x,i)=>x!==b[i])||dk.some((x,i)=>x!==b[i])}}
 function brResetLogo(){if(BRD.url){try{URL.revokeObjectURL(BRD.url)}catch(e){}BRD.url=''}BRD.logo='';$('brLogo').removeAttribute('src');$('brLogo').style.display='none';$('biruniLogo').style.display='grid'}
-function brPaint(doc,keepLogo){let d=null;try{d=doc?brClean(doc):null}catch(e){d=null}BRD.doc=d;
- const root=document.documentElement.style;if(!d){for(const k of ['--accent','--ink','--soft'])root.removeProperty(k)}else{const v=brVars(d.ac),dark=matchMedia&&matchMedia('(prefers-color-scheme:dark)').matches;root.setProperty('--accent',dark?v.dark:v.light);root.setProperty('--ink',v.ink);root.setProperty('--soft',v.soft)}
+function brPaint(doc,keepLogo,src){let d=null;try{d=doc?brClean(doc):null}catch(e){d=null}BRD.doc=d;if(src!==undefined)BRD.src=d?src:'';else if(!d)BRD.src='';
+ const tag=$('brTag');if(tag){const k=d&&d.n?BRD.src:'';tag.textContent=k==='link'?(T.brUnver||'Name from the link: not verified'):k==='signed'?'\u2713 '+(T.brVer||'Verified by your office'):'';tag.className='brtag'+(k==='signed'?' ok':'')+(k?'':' hide')}
+ const root=document.documentElement.style;if(!d||BRD.src==='link'){for(const k of ['--accent','--ink','--soft'])root.removeProperty(k)}else{const v=brVars(d.ac),dark=matchMedia&&matchMedia('(prefers-color-scheme:dark)').matches;root.setProperty('--accent',dark?v.dark:v.light);root.setProperty('--ink',v.ink);root.setProperty('--soft',v.soft)}
  const name=d&&d.n?d.n:'Biruni GIS',welcome=d&&d.w?d.w:'';$('title').textContent=name;document.title=d&&d.n?d.n+' - '+(T.hero||'Field photos'):(T.title||'Biruni GIS - field photos');
  $('brFrom').textContent=T.brandFrom||'From your office:';$('brWelcomeText').textContent=welcome;$('brWelcome').classList.toggle('hide',!welcome);if(!keepLogo)brResetLogo();return d}
 async function brLogoTake(h,d){try{if(typeof h!=='string'||!/^[0-9a-f]{64}$/.test(h)||typeof d!=='string'||!d)return false;
@@ -2498,21 +2759,25 @@ async function brTake(br){try{if(!br||typeof br.l!=='string'||typeof br.ip!=='st
  const pin=typeof ID==='object'&&ID&&ID.pin?ID.pin:null;if(!pin||!ROOM)return false;const cur=brGet(),text='BRBR1|'+hhex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(br.l)));
  if(typeof IDOK!=='function'||!await IDOK(br.ip,br.is,text))return brBad();const d=JSON.parse(br.l);if(!d||d.v!==1||!Number.isInteger(d.seq)||d.seq<1||d.room!==ROOM||!Number.isInteger(d.made)||d.made<0)return brBad();
  const c=brClean(d);if(c.n!==d.n||c.w!==d.w||c.ac!==d.ac)return brBad();if(d.lg!=null){const x=d.lg;if(!x||typeof x!=='object'||!(/^[0-9a-f]{64}$/.test(x.h))||!Number.isInteger(x.n)||x.n<1||x.n>16384||!Array.isArray(x.px)||x.px.length!==2||x.px.some(v=>!Number.isInteger(v)||v<1||v>192))return brBad()}
- if(cur&&d.seq<=cur.lst.seq)return brBad();const v={l:br.l,lst:d};keep('biruni-br-'+ROOM,JSON.stringify(v));BRD.env=v;const has=!!(c.n||c.w||c.ac||d.lg);brPaint(has?c:null,!!d.lg);
+ if(cur&&d.seq<=cur.lst.seq)return brBad();if(d.seq<sqFloor('br'))return brBad();const v={l:br.l,lst:d};keep('biruni-br-'+ROOM,JSON.stringify(v));BRD.env=v;const has=!!(c.n||c.w||c.ac||d.lg),was=BRD.src==='link'&&BRD.doc&&BRD.doc.n&&BRD.doc.n!==c.n;brPaint(has?c:null,!!d.lg,'signed');
+ if(was&&c.n&&typeof toast==='function')toast((T.brChanged||'The office\'s signed name replaced the one in the link: {n}').replace('{n}',c.n));
  if(d.lg){let q=null;try{q=JSON.parse(kept('biruni-brl-'+ROOM)||'null')}catch(e){}if(q&&q.h===d.lg.h)await brLogoTake(q.h,q.d);else brResetLogo()}else{keep('biruni-brl-'+ROOM,null);brResetLogo()}return true}catch(e){return brBad()}}
-function brApply(doc,logoB64){const d=doc?brClean(doc):null;brPaint(d,false);if(d&&logoB64){try{const raw=Uint8Array.from(atob(logoB64),c=>c.charCodeAt(0));const u=URL.createObjectURL(new Blob([raw],{type:'image/png'}));BRD.url=u;$('brLogo').src=u;$('brLogo').style.display='block';$('biruniLogo').style.display='none'}catch(e){}}return !!d}
-async function brBoot(){let cur=brGet();if(cur&&cur.lst){const x=cur.lst,has=!!(x.n||x.w||x.ac||x.lg);brPaint(has?x:null,!!x.lg);if(x.lg){let q=null;try{q=JSON.parse(kept('biruni-brl-'+ROOM)||'null')}catch(e){}if(q&&q.h===x.lg.h)await brLogoTake(q.h,q.d)}return}
+function brApply(doc,logoB64){const d=doc?brClean(doc):null;brPaint(d,false,'baked');if(d&&logoB64){try{const raw=Uint8Array.from(atob(logoB64),c=>c.charCodeAt(0));const u=URL.createObjectURL(new Blob([raw],{type:'image/png'}));BRD.url=u;$('brLogo').src=u;$('brLogo').style.display='block';$('biruniLogo').style.display='none'}catch(e){}}return !!d}
+async function brBoot(){let cur=brGet();if(cur&&cur.lst){const x=cur.lst,has=!!(x.n||x.w||x.ac||x.lg);brPaint(has?x:null,!!x.lg,'signed');if(x.lg){let q=null;try{q=JSON.parse(kept('biruni-brl-'+ROOM)||'null')}catch(e){}if(q&&q.h===x.lg.h)await brLogoTake(q.h,q.d)}return}
  if(BRAND64&&BRAND64.charAt(0)!=='_'){try{const p=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(BRAND64),c=>c.charCodeAt(0))));brApply(p.d,p.l||'');return}catch(e){}}
  const hp=typeof HP!=='undefined'?HP:new URLSearchParams(location.hash.slice(1)),bn=typeof BRAND_N!=='undefined'?BRAND_N:(hp.get('bn')||''),bc=typeof BRAND_C!=='undefined'?BRAND_C:(hp.get('bc')||'');let f=null;
- if(bn||bc){try{f=brClean({n:bn,w:'',ac:bc});keep('biruni-br0-'+ROOM,JSON.stringify(f))}catch(e){f=null}}else try{f=JSON.parse(kept('biruni-br0-'+ROOM)||'null');if(f)f=brClean(f)}catch(e){f=null}if(f)brPaint(f,false)}
+ if(bn||bc){try{f=brClean({n:bn,w:'',ac:bc});keep('biruni-br0-'+ROOM,JSON.stringify(f))}catch(e){f=null}}else try{f=JSON.parse(kept('biruni-br0-'+ROOM)||'null');if(f)f=brClean(f)}catch(e){f=null}if(f)brPaint(f,false,'link')}
 Object.assign(window,{brClean:brClean,brVars:brVars,brPaint:brPaint,brLogoTake:brLogoTake,brTake:brTake,brApply:brApply,brBoot:brBoot});
 }catch(e){}
 /*}BRAND*/
 var SKEW=0,SKEW_OK=false;
 function NOW(){return Date.now()+SKEW}
-function noteTime(ms){if(typeof ms==='number'&&isFinite(ms)&&ms>1700000000000){SKEW=Math.round(ms-Date.now());SKEW_OK=true}}
+/* this page talks to its own computer over the LAN (the bridge page has the full clock policy in its core) */
+function noteTime(ms,src){if(typeof ms==='number'&&isFinite(ms)&&ms>1700000000000){SKEW=Math.round(ms-Date.now());SKEW_OK=true;return true}return false}
+/* the HTTPS Date header of the page's own site is the anchor every weaker time source is measured against */
 async function probeSkew(){try{const r=await fetch('sw.js',{method:'HEAD',cache:'no-store'});
- const d=r&&r.headers&&r.headers.get('Date');if(d){const t=Date.parse(d);if(isFinite(t))noteTime(t)}}catch(e){}}
+ const d=r&&r.headers&&r.headers.get('Date');if(d){const t=Date.parse(d);if(isFinite(t))noteTime(t,'anchor')}}catch(e){}}
+setInterval(()=>probeSkew(),1800000);
 /*BOOT*/
 let NL=kept('biruni-nl-'+ROOM)==='1',HS_CAP=kept('biruni-hs-'+ROOM)==='1',EOD_HOUR=parseInt(kept('biruni-eod-'+ROOM)||'18',10);if(!(EOD_HOUR>=0&&EOD_HOUR<=23))EOD_HOUR=18;
 function setNl(on){if(on){NL=true;keep('biruni-nl-'+ROOM,'1')}}
@@ -2520,7 +2785,7 @@ let PE_CAP=kept('biruni-pe-'+ROOM)==='1';
 function setPeCap(on){if(on){PE_CAP=true;keep('biruni-pe-'+ROOM,'1')}}   /* sticky: never back to v1 for this link */
 function setHsCap(on){if(on){const was=HS_CAP;HS_CAP=true;keep('biruni-hs-'+ROOM,'1');if(!was&&typeof reportHs==='function')setTimeout(reportHs,200)}}
 function setEodHour(h){if(typeof h==='number'&&h>=0&&h<=23){EOD_HOUR=Math.trunc(h);keep('biruni-eod-'+ROOM,String(EOD_HOUR))}}
-const _HP=new URLSearchParams(typeof location!=='undefined'?location.hash.slice(1):'');
+const _HP=typeof HP==='object'&&HP?HP:new URLSearchParams(typeof location!=='undefined'?location.hash.slice(1):'');
 const _SK=_HP.get('sk')||'',_SN=_HP.get('sn')||'';
 if(_SK){keep('biruni-sk-'+ROOM,_SK);if(_SN){keep('biruni-sn-'+ROOM,_SN);keep('biruni-me',_SN)}}
 else if(_HP.get('k')||_HP.get('shared')){keep('biruni-sk-'+ROOM,null);keep('biruni-sn-'+ROOM,null)}
@@ -2585,6 +2850,25 @@ function chips(f,box,vmap,onch){vmap=vmap||vals;onch=onch||saveVals;
    else vmap[f.name]=on(v)?undefined:v;if(vmap[f.name]===undefined||(multi&&!vmap[f.name].length))delete vmap[f.name];
    [...box.children].forEach((x,i)=>x.classList.toggle('sel',on(opts[i][0])));box.parentNode.classList.remove('bad');onch(f.name,vmap[f.name])};
   box.appendChild(b)})}
+/* a form from the office is checked before this page uses it: names are plain column names, numbers are finite, the
+   sizes are bounded, and a question that does not fit is left out instead of breaking the others */
+function cleanForm(a){const out=[];if(!Array.isArray(a))return out;
+ for(const f of a){if(out.length>=30)break;
+  try{if(!f||typeof f!=='object'||Array.isArray(f))continue;
+   const name=typeof f.name==='string'?f.name:'',label=typeof f.label==='string'?f.label.trim().slice(0,60):'';
+   if(!/^[\p{L}_][\p{L}\p{N}_]{0,29}$/u.test(name)||!label)continue;
+   const type=['text','number','integer','date','choice','multi','yesno','barcode'].includes(f.type)?f.type:'text';
+   const o={name:name,label:label,type:type,req:!!f.req,keep:!!f.keep};
+   if(type==='choice'||type==='multi'){const ch=[];
+    for(const c of (Array.isArray(f.choices)?f.choices:[])){const t=String(c==null?'':c).trim().slice(0,60);if(t&&!ch.includes(t))ch.push(t);if(ch.length>=50)break}
+    if(!ch.length)continue;o.choices=ch}
+   else if(type==='number'||type==='integer'){
+    const nn=v=>(v!=null&&v!==''&&isFinite(Number(v))&&Math.abs(Number(v))<=1e12)?Number(v):null;let lo=nn(f.min),hi=nn(f.max);
+    if(lo!=null&&hi!=null&&lo>hi){const t=lo;lo=hi;hi=t}o.min=lo;o.max=hi}
+   out.push(o)}catch(e){}}
+ while(out.length&&JSON.stringify(out).length>20000)out.pop();
+ return out}
+function fldBox(root,name){for(const e of root.querySelectorAll('.fld'))if(e.dataset&&e.dataset.name===name)return e;return null}
 function drawFormIn(box,form,vmap,onch){if(!box)return;box.textContent='';(form||[]).forEach(f=>{const d=document.createElement('div');d.className='fld';
  d.dataset.name=f.name;const l=document.createElement('span');l.className='lbl';l.textContent=f.label;
  if(f.req){const r=document.createElement('span');r.className='req';r.textContent='*';r.title=T.required;l.appendChild(r)}d.appendChild(l);
@@ -2600,7 +2884,7 @@ function drawFormIn(box,form,vmap,onch){if(!box)return;box.textContent='';(form|
 function drawForm(){drawFormIn($('form'),FORM,vals,saveVals)}
 /* checked before the camera opens: null and the field marked when something is missing or wrong */
 function checkForm(form,vmap,box){const out={};let first=null,why='';const root=box||document;
- for(const f of form||[]){let v=vmap[f.name],ok=true;
+ for(const f of form||[]){try{let v=vmap[f.name],ok=true;
   if(v==null||v===''||(Array.isArray(v)&&!v.length)){if(f.req){ok=false;why=why||'need'}}
   else if(f.type==='number'||f.type==='integer'){const n=Number(digits(v));
    if(digits(v)===''||!isFinite(n)||(f.type==='integer'&&!Number.isInteger(n))||(f.min!=null&&n<f.min)||(f.max!=null&&n>f.max)){
@@ -2609,8 +2893,8 @@ function checkForm(form,vmap,box){const out={};let first=null,why='';const root=
   else if(f.type==='barcode'){const s=String(v).replace(/[\x00-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,' ').trim().slice(0,250);
    if(!s){if(f.req){ok=false;why=why||'need'}}else out[f.name]=s}
   else out[f.name]=v;
-  const e=root.querySelector('.fld[data-name="'+f.name+'"]');
-  if(e){e.classList.remove('bad');if(!ok){void e.offsetWidth;e.classList.add('bad');first=first||e}}}
+  const e=fldBox(root,f.name);
+  if(e){e.classList.remove('bad');if(!ok){void e.offsetWidth;e.classList.add('bad');first=first||e}}}catch(x){}}
  if(first){first.scrollIntoView({behavior:'smooth',block:'center'});toast(T[why]);if(navigator.vibrate)navigator.vibrate([40,60,40]);return null}
  return out}
 function answers(){return checkForm(FORM,vals,$('form'))}
@@ -2649,9 +2933,11 @@ try{navigator.getBattery().then(b=>{const u=()=>{BAT={l:b.level,c:b.charging}};u
 try{navigator.connection.addEventListener('change',()=>tellPos(true))}catch(e){}
 /* the guide: points to reach, lines and boundaries to walk, sent by the PC */
 let GUIDE={v:0,items:[]};
-function setGuide(g){if(!g||!Array.isArray(g.items))return;GUIDE=g;INDOOR=g.indoor&&Array.isArray(g.indoor.units)?g.indoor:null;
+function setGuide(g){if(!g||typeof g!=='object'||!Array.isArray(g.items))return;
+ try{if(JSON.stringify(g).length>250000)return}catch(e){return}   /* a guide is never bigger than this: ignored */
+ GUIDE=g;INDOOR=g.indoor&&Array.isArray(g.indoor.units)?g.indoor:null;
  showIndoor();if(room){const u=unitOf(room.id);if(u)room=u;else setRoom(null)}roomFromStore();
- if('cap' in g)capSet(g.cap);
+ if('cap' in g){try{if(JSON.stringify(g.cap).length<=120000)capSet(g.cap)}catch(e){}}
  if(g.rl&&typeof rlTake==='function')rlTake(g.rl).then(ok=>{if(ok)sealWaiting()});
  if(g.pl&&typeof plTake==='function')plTake(g.pl);
  if(g.mb&&typeof mbTake==='function')mbTake(g.mb);
@@ -2712,7 +2998,8 @@ function roomList(){const q=$('roomFind').value.trim().toLowerCase(),box=$('room
 /*MOD:scan*/
 /* a room code read by the phone's camera app opens the room page (same site): it leaves the room here */
 function roomFromStore(){try{const r=JSON.parse(kept('biruni-room')||'null');
- if(r&&r.u&&Date.now()-r.t<180000&&INDOOR){keep('biruni-room',null);roomFromText(r.u)}}catch(e){}}
+ if(r&&r.u&&typeof r.t==='number'&&Date.now()-r.t<120000&&INDOOR){keep('biruni-room',null);roomFromText(r.u);
+ if(room)toast((T.roomSet||'Room selected: {n}').replace('{n}',roomLabel(room)))}}catch(e){}}
 window.addEventListener('storage',e=>{if(e.key==='biruni-room')roomFromStore()});
 /*MOD:gnss*/
 /*MOD:avg*/
@@ -2883,7 +3170,7 @@ async function count(){if(!SENT_LOADED){SENT_LOADED=true;sent=Math.max(sent,sent
 /* every request has a time limit: a photo whose sending stalled (mobile data, the tunnel) waited for ever, the
    phone never tried again and said "Waiting to send" while the computer got nothing */
 function within(ms){const c=new AbortController();setTimeout(()=>c.abort(),ms);return c.signal}
-async function sendItem(it){const m=Object.assign({},it.meta);
+async function sendItem(it){const m=await devSigned(Object.assign({},it.meta),new Uint8Array(await it.blob.arrayBuffer()));
  if((it.tu||(it.meta&&it.meta.tu))&&SKEW_OK)m.dt=Math.max(-2592000000,Math.min(2592000000,SKEW));
  const r=await fetch('photo?m='+encodeURIComponent(JSON.stringify(m)),{method:'POST',
   body:it.blob,headers:{'Content-Type':it.blob.type||'image/jpeg'},signal:within(60000+it.blob.size/20)});
@@ -2962,6 +3249,7 @@ async function rlTake(rl,pk){try{
  if(offs.length!==1||offs[0].p!==want)return rlBad();                /* the office must be the key this phone seals for */
  const curOff=cur?(cur.lst.r.find(e=>e.role==='office')||{}).p:null;
  if(cur&&curOff===want&&lst.seq<cur.lst.seq)return rlBad();           /* a rollback: an older list for the same office */
+ if(lst.seq<sqFloor('rl'))return rlBad();
  const seen=new Set();
  for(const e of lst.r){if(!e||RL_ROLES.indexOf(e.role)<0||typeof e.p!=='string'||!/^[\w-]{87}$/.test(e.p))return rlBad();
   const raw=H64.dec(e.p);if(raw.length!==65||raw[0]!==4)return rlBad();
@@ -2970,8 +3258,11 @@ async function rlTake(rl,pk){try{
 /* a hello or guide brings a pk: with a list kept, only a signed list naming that key may change it */
 async function rlPk(pk,rl){const cur=rlGet();
  const curOff=cur?(cur.lst.r.find(e=>e.role==='office')||{}).p:null;
- if(!curOff||curOff===pk){if(rl)await rlTake(rl,pk);return true}
+ const pinned=typeof ID==='object'&&ID&&!!ID.pin;   /* a list that was supplied and does not verify stops the change */
+ if(!curOff||curOff===pk){if(rl){const ok=await rlTake(rl,pk);return !!ok||!pinned}return true}
  return !!(rl&&await rlTake(rl,pk))}
+/* the newest seq of a signed list the office announced in a v2-signed hello: nothing older is taken, even with no list kept */
+function sqFloor(f){try{const o=JSON.parse(kept('biruni-sq-'+ROOM)||'null'),v=o&&Number(o[f]);return Number.isInteger(v)&&v>0?v:0}catch(e){return 0}}
 /* the keys one kind of item ('photo', 'state', 'pos') is sealed for, office first; null: v1 */
 function rlFor(kind){const v=rlGet();if(!v||!PCKEY)return null;
  const off=v.lst.r.find(e=>e.role==='office');if(!off||off.p!==PCKEY)return null;   /* a list for another key: v1 */
@@ -3094,6 +3385,7 @@ async function plTake(pl){try{
  const lst=JSON.parse(pl.l);
  if(!lst||lst.v!==1||typeof lst.seq!=='number'||!Number.isInteger(lst.seq)||lst.seq<1||lst.room!==ROOM)return rlBad();
  if(cur&&cur.lst&&lst.seq<cur.lst.seq)return rlBad();
+ if(lst.seq<sqFloor('pl'))return rlBad();
  if(PL_MODES.indexOf(lst.mode)<0)return rlBad();
  if(!Array.isArray(lst.hours)||lst.hours.length>21)return rlBad();
  for(const h of lst.hours){if(!Array.isArray(h)||h.length!==3||!Number.isInteger(h[0])||!Number.isInteger(h[1])||!Number.isInteger(h[2]))return rlBad();
@@ -3144,8 +3436,15 @@ async function lposInner(env){if(!PE_CAP||!PCKEY||!env||!Array.isArray(env.b))re
  new DataView(n.buffer).setUint32(0,m.length);const ps=rlFor('pos');
  const x=ps?await sealFor2(ps,hcat(n,m)):await sealFor(PCKEY,hcat(n,m));
  const o=Object.assign({},env,{v:2,x:H64.enc(x)});delete o.b;delete o.hs;return o}
+/* the phone's own device key (the one .bfp files are signed with, drive_page.py) signs what it sends, so the computer can
+   tell a member's usual phone from another: dp is the public key, ds the signature of BDK1|id|t|SHA-256 of the bytes */
+async function devSigned(meta,img){try{if(typeof dkey!=='function'||!meta||typeof meta.id!=='string'||!crypto.subtle)return meta;
+ const k=await dkey();if(!k||!k.kp||!k.pub)return meta;
+ const text='BDK1|'+meta.id+'|'+(Number.isInteger(meta.t)?String(meta.t):'')+'|'+hex(await sha(img));
+ const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},k.kp.privateKey,enc.encode(text));
+ return Object.assign({},meta,{dp:k.pub,ds:b64u.enc(sig)})}catch(e){return meta}}
 async function sealItem(it){if(it.meta&&it.meta.sealed)return it.blob;   /* already sealed for the PC: kept as it is */
- const m=new TextEncoder().encode(JSON.stringify(it.meta)),img=new Uint8Array(await it.blob.arrayBuffer()),n=new Uint8Array(4);
+ const img=new Uint8Array(await it.blob.arrayBuffer()),m=new TextEncoder().encode(JSON.stringify(await devSigned(it.meta,img))),n=new Uint8Array(4);
  new DataView(n.buffer).setUint32(0,m.length);const ps=rlFor(it.cap?'state':'photo');
  return new Blob([ps?await sealFor2(ps,hcat(n,m,img)):await sealFor(PCKEY,hcat(n,m,img))],{type:'application/octet-stream'})}
 /* the link's offer and answer, short enough for a QR code: only what a direct link on one network needs */
@@ -3546,7 +3845,7 @@ async function flush(){if(busy)return;busy=true;
  let arrived=0;try{const allItems=(await all()).filter(x=>itemSt(x)<1).sort((a,b)=>a.meta.t-b.meta.t),
    rOnly=typeof relayOnly==='function'&&relayOnly(),items=rOnly?allItems.filter(x=>!x.prevSent&&!x.carried):allItems;
   let tried=0;for(const it of items){
-   const res=await sendItem(it),st=typeof res==='object'&&res?res.status:res;
+   const res=await sendItem(it),st=typeof res==='object'&&res?res.status:res,au=!(typeof res==='object'&&res&&res.auth===false);
    if(!st)continue;   /* 0: another way (Google Drive) is sending this one */
    tried++;
    if(st===200){
@@ -3556,15 +3855,15 @@ async function flush(){if(busy)return;busy=true;
     if(it.cap){if(!NL||rc>=2)await del(it.id);else await setState(it.id,2,rc)}
     else if(!NL||rc>=2){await del(it.id);bumpSent(it.id);arrived++;mark(it.id,NL?'✓✓':'✓')}
     else{await setState(it.id,2,rc);bumpSent(it.id);arrived++;if(typeof copyPoll==='function')setTimeout(copyPoll,1500)}}
-   else if(st===202){if(it.cap)await del(it.id);else if(await prevDone(it.id))mark(it.id,'◐')}
+   else if(st===202){if(it.cap){if(au)await del(it.id);else await setState(it.id,2,1)}else if(await prevDone(it.id))mark(it.id,'◐')}
    else if(st===403){
-    const why=(typeof res==='object'&&res&&res.reason)||T.blocked||'403';
-    if(it.cap||!NL){await del(it.id);if(!it.cap)mark(it.id,'✗',why)}
-    else await setState(it.id,9,0,why);
+    const why=String((typeof res==='object'&&res&&res.reason)||T.blocked||'403').slice(0,200);
+    if((it.cap||!NL)&&au){await del(it.id);if(!it.cap)mark(it.id,'✗',why)}
+    else await setState(it.id,9,0,why);   /* a refusal nobody signed is only a hint: the copy on this phone stays */
     status(false,'blocked')}
    else if(st===400||st===413||(st>=400&&st<500&&st!==429)){
-    const why=(typeof res==='object'&&res&&res.reason)||('HTTP '+st);
-    if(it.cap||!NL){await del(it.id);if(!it.cap)mark(it.id,'✗',why)}
+    const why=String((typeof res==='object'&&res&&res.reason)||('HTTP '+st)).slice(0,200);
+    if((it.cap||!NL)&&au){await del(it.id);if(!it.cap)mark(it.id,'✗',why)}
     else await setState(it.id,9,0,why)}
    else throw new Error(st);count()}
   const ok=tried?true:await alive();
@@ -3687,7 +3986,7 @@ checkIosGate();
 try{const c=JSON.parse(kept('biruni-cap-'+ROOM)||'null');if(c)capSet(c)}catch(e){}
 try{const g=JSON.parse(kept('biruni-guide-'+ROOM)||'null');if(g)setGuide(g)}catch(e){}
 {const e=document.createElement('div');e.className='empty';e.textContent=T.none;$('list').appendChild(e)}
-(async()=>{probeSkew();db=await openDb();await checkPrivate();await checkPersist();await checkStorageSpace(0);await ensureSkTag();if(typeof plUpdateUi==='function')plUpdateUi(true);await sealWaiting();if(typeof driveStart==='function')driveStart();if(typeof mbStart==='function')mbStart();const w=await all();w.filter(it=>!it.carried&&!it.cap).slice(-9).forEach(it=>thumb(it,badgeFor(it)));await count();flush()})();
+(async()=>{probeSkew();db=await openDb();if(typeof NEWLINK==='object'&&NEWLINK&&typeof linkConsider==='function')setTimeout(()=>linkConsider(NEWLINK.url),400);await checkPrivate();await checkPersist();await checkStorageSpace(0);await ensureSkTag();if(typeof plUpdateUi==='function')plUpdateUi(true);await sealWaiting();if(typeof driveStart==='function')driveStart();if(typeof mbStart==='function')mbStart();const w=await all();w.filter(it=>!it.carried&&!it.cap).slice(-9).forEach(it=>thumb(it,badgeFor(it)));await count();flush()})();
 </script></body></html>"""
 
 

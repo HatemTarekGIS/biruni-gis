@@ -281,7 +281,7 @@ check(wait(lambda: any(e[0] == "bridge" and e[1].get("type") == "relays"
       "hidden receiver connected to Biruni own relay with Nostr/MQTT dead")
 
 phone2 = Phone(profile)
-phone2.setHtml(csp_page2, QUrl(f"https://phone.invalid/p/#k={key2}&i={bridge.pin(key2)}&l=en&m=gps"))
+phone2.setHtml(csp_page2, QUrl(f"https://phone2.invalid/p/#k={key2}&i={bridge.pin(key2)}&l=en&m=gps"))
 
 
 def js2(expr):
@@ -395,7 +395,7 @@ check(wait(lambda: any(e[0] == "bridge" and e[1].get("type") == "relays"
 
 phone3 = Phone(profile)
 phone3.setHtml(csp_page3, QUrl(
-    f"https://phone.invalid/p/#k={key3}&i={bridge.pin(key3)}&l=en&p=2&o=biruni-relay.acme.workers.dev&m=gps"
+    f"https://phone3.invalid/p/#k={key3}&i={bridge.pin(key3)}&l=en&p=2&o=biruni-relay.acme.workers.dev&m=gps"
 ))
 
 
@@ -471,7 +471,7 @@ check(wait(lambda: any(e[0] == "bridge" and e[1].get("type") == "relays"
       "host4 connected to MQTT without org initially set")
 
 phone4 = Phone(profile)
-phone4.setHtml(csp_page3, QUrl(f"https://phone.invalid/p/#k={key4}&i={bridge.pin(key4)}&l=en&p=2&m=gps"))
+phone4.setHtml(csp_page3, QUrl(f"https://phone4.invalid/p/#k={key4}&i={bridge.pin(key4)}&l=en&p=2&m=gps"))
 
 
 def js4(expr):

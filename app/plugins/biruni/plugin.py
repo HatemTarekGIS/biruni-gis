@@ -64,6 +64,7 @@ class BiruniPlugin(QObject):
             devtools.profile_start(self)
         self._crashed_before = self._optional("crash log", self._start_crash_log)
         i18n.init()
+        self._optional("project trust default", lambda: __import__("biruni.project_doctor", fromlist=["x"]).apply_trust_default())
         self.runner = CommandRunner(self)
         self.theme = ThemeManager(self.mw)
         self.branding = Branding(self)

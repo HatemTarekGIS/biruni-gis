@@ -3,10 +3,13 @@
 The publisher (scripts/publish_update.py) puts on the web a list of every file of this folder with its SHA-256,
 signed with a key only the publisher holds (Ed25519), and each file once, named by its SHA-256. Here:
 
-  1. ``check`` reads the list and refuses it unless the signature is right and the version is newer.
+  1. ``check`` reads the list and refuses it unless a signature of a trusted key is right, the list is not older than
+     one seen before (``seq``) and the version is newer. ``beacon`` tells the site, in a request of its own, that
+     this version is in use (the counting the installer's privacy page describes).
   2. ``stage`` builds the new copy in the user's folder: a file this computer already has (same SHA-256) is
      copied from the copy that runs; only the others are downloaded, each checked against its SHA-256.
-  3. The copy is marked verified and set as ``next``: it runs from the next start (update/boot.py).
+  3. The copy gets the signed list inside it and is marked verified and set as ``next``: it runs from the next start
+     only if it proves itself again against that list (update/boot.py).
 
 Nothing here changes the running program, and nothing reaches the program's own folder.
 """
@@ -16,23 +19,39 @@ import json
 import os
 import re
 import shutil
+import threading
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
 from . import boot
 
-FORMAT = "biruni-update"
+FORMAT = boot.FORMAT
 SKIP = ("__pycache__",)
+VERSION_RE = boot.VERSION_RE
+MAX_SIGS = 64 * 1024            # the signature files are tiny
+MAX_FILE = 256 * 1024 * 1024    # one file of a copy
+MAX_TOTAL = 2 * 1024 ** 3       # all files of a copy
+WINDOWS_RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
+SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
 class UpdateError(Exception):
     pass
 
 
-def fetch(url, timeout=30):
+def fetch(url, timeout=30, limit=None):
+    """The bytes at ``url``; with ``limit``, more than that many bytes is an UpdateError (a hostile server cannot make
+    this program read for ever)."""
     req = urllib.request.Request(url, headers={"User-Agent": "BiruniGIS-update", "Cache-Control": "no-cache"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read()
+        if limit is None:
+            return r.read()
+        data = r.read(limit + 1)
+    if len(data) > limit:
+        raise UpdateError("an answer larger than it should be")
+    return data
 
 
 def sha256_file(path):
@@ -44,12 +63,13 @@ def sha256_file(path):
 
 
 def files_of(folder):
-    """{relative path with /: absolute path} of a copy of the plugin (compiled caches left out)."""
+    """{relative path with /: absolute path} of a copy of the plugin (compiled caches and the ``.biruni-*`` files an
+    update puts in a copy left out)."""
     out = {}
     for d, dirs, names in os.walk(folder):
         dirs[:] = [x for x in dirs if x not in SKIP]
         for n in names:
-            if n.endswith((".pyc", ".pyo")):
+            if n.endswith((".pyc", ".pyo")) or n.startswith(boot.KEEP_NAMES):
                 continue
             p = os.path.join(d, n)
             out[os.path.relpath(p, folder).replace(os.sep, "/")] = p
@@ -79,20 +99,139 @@ def count_query(running_version, engine_version, kind):
     return "?" + urllib.parse.urlencode(q)
 
 
-def check(base_url, public_hex, running_version, engine_version=None, count=None):
+def beacon_url(base_url, running_version, engine_version, kind):
+    """https://<site>/api/check?v=..&e=..&n=d|dm - the site's own counting address, beside the update folder. "" when
+    ``kind`` is not a counted one."""
+    q = count_query(running_version, engine_version, kind)
+    if not q:
+        return ""
+    p = urllib.parse.urlsplit(base_url)
+    return urllib.parse.urlunsplit((p.scheme, p.netloc, "/api/check", "", "")) + q
+
+
+def beacon(base_url, running_version, engine_version, kind, timeout=5):
+    """Tells the site, once the list was read well, that this version is in use (the first check of a UTC day / month,
+    ``kind`` "d" / "dm"). A separate request - the list and its files are never asked for with a query. Nothing waits
+    for it and any error is ignored."""
+    url = beacon_url(base_url, running_version, engine_version, kind)
+    if not url:
+        return None
+
+    def run():
+        try:
+            fetch(url, timeout=timeout, limit=1024)
+        except Exception:  # noqa: BLE001 - counting is never worth an error
+            pass
+
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    return t
+
+
+def _keys_of(public):
+    return [public.lower()] if isinstance(public, str) else [str(k).lower() for k in public or ()]
+
+
+def _default_revoked():
+    try:
+        from .. import version
+
+        return [str(k).lower() for k in getattr(version, "UPDATE_KEYS_REVOKED", ())]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _note_seq(seq, legacy):
+    """Remembers the highest sequence number of a list seen (state.json); a lower one later is a replay of an old list.
+    UpdateError when this list is older than one already seen."""
+    updates = boot.root()
+    if not updates:
+        return
+    state = boot.read_state(updates)
+    last = state.get("seq")
+    last = last if isinstance(last, int) and not isinstance(last, bool) else None
+    if legacy:
+        if last is not None:
+            raise UpdateError("an update list without a sequence number, after ones that had it")
+        return
+    if last is not None and seq < last:
+        raise UpdateError("an update list older than one already seen")
+    if last is None or seq > last:
+        state["seq"] = seq
+        try:
+            boot.write_state(updates, state)
+        except OSError:
+            pass
+
+
+def check(base_url, public_hex, running_version, engine_version=None, revoked=None, now=None):
     """The signed list of the newest version when it is newer than ``running_version`` and fits this engine,
     else None. UpdateError when the list cannot be trusted.
 
-    ``count`` is "d" or "dm" on the first check of the UTC day / month: the version numbers ride on the request for
-    the list, so the number of copies in use can be counted. The signature and the files are never asked that way."""
+    ``public_hex``: the public key (hex) or the keys (a list) that may sign the list; ``revoked`` (default:
+    version.UPDATE_KEYS_REVOKED) are never accepted. The list carries signatures in ``manifest.sigs`` (each over
+    ``biruni-update-1\\n`` + the list; any trusted key will do) and, as the first versions of Biruni's updater read
+    it, ``manifest.sig`` (the first key over the raw list). ``manifest.sigs`` is tried first and, when it is not there
+    (404) or does not verify, ``manifest.sig`` is. A list without ``seq`` is the old kind: it is accepted through
+    ``manifest.sig`` only, and not after lists with ``seq`` were seen. A list with ``seq`` is refused when ``seq`` is
+    lower than the highest seen (state.json). Past its ``expires`` the list still installs a newer version, flagged
+    ``stale``.
+
+    The returned list also carries ``_signed`` (the raw bytes and the signatures that verified) for ``stage``."""
+    keys, revoked = _keys_of(public_hex), [str(k).lower() for k in (_default_revoked() if revoked is None else revoked)]
     base = base_url.rstrip("/") + "/"
-    data = fetch(base + "manifest.json" + count_query(running_version, engine_version, count))
-    sig = fetch(base + "manifest.sig").decode("ascii", "replace")
-    if not verify(data, sig, public_hex):
-        raise UpdateError("the update list is not signed by Biruni's key")
-    m = json.loads(data.decode("utf-8"))
-    if m.get("format") != FORMAT or not isinstance(m.get("files"), dict):
+    data = fetch(base + "manifest.json", limit=boot.MAX_MANIFEST)
+    sigs_text, legacy_text, legacy_ok, via = "", "", False, None
+    try:
+        sigs_text = fetch(base + "manifest.sigs", limit=MAX_SIGS).decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise
+    if sigs_text:
+        via = boot.verify_manifest(data, sigs_text, "", keys, revoked)
+        if via is None:
+            sigs_text = ""
+
+    asked_legacy = []
+
+    def legacy():
+        nonlocal legacy_text, legacy_ok
+        if not asked_legacy:
+            asked_legacy.append(True)
+            try:
+                legacy_text = fetch(base + "manifest.sig", limit=MAX_SIGS).decode("ascii", "replace").strip()
+            except urllib.error.HTTPError as e:
+                if e.code != 404:
+                    raise
+            legacy_ok = bool(legacy_text) and boot.verify_manifest(data, "", legacy_text, keys, revoked) == "legacy"
+        return legacy_ok
+
+    if via is None:
+        if not legacy():
+            raise UpdateError("the update list is not signed by Biruni's key")
+        via = "legacy"
+    try:
+        m = json.loads(data.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError) as e:
+        raise UpdateError("not an update list") from e
+    if not isinstance(m, dict) or m.get("format") != FORMAT or not isinstance(m.get("files"), dict):
         raise UpdateError("not an update list")
+    if not VERSION_RE.match(str(m.get("version"))):
+        raise UpdateError("not a version number")
+    seq = m.get("seq")
+    if seq is None:
+        if via != "legacy" and not legacy():       # the amendment: a list without seq must carry the old signature
+            raise UpdateError("the update list is not signed by Biruni's key")
+        _note_seq(0, True)
+        m["legacy"] = True
+    else:
+        if not isinstance(seq, int) or isinstance(seq, bool) or seq < 0:
+            raise UpdateError("the update list has a wrong sequence number")
+        _note_seq(seq, False)
+    exp = m.get("expires")
+    if isinstance(exp, (int, float)) and not isinstance(exp, bool) and (now if now is not None else time.time()) > exp:
+        m["stale"] = True
+    m["_signed"] = {"manifest": data, "sigs": sigs_text if via == "sigs" else "", "sig": legacy_text if legacy_ok else ""}
     if boot.parse_version(m.get("version")) <= boot.parse_version(running_version):
         return None
     need = m.get("engine")
@@ -101,13 +240,51 @@ def check(base_url, public_hex, running_version, engine_version=None, count=None
     return m
 
 
+def valid_rel(rel):
+    """A file name of an update list that may be written below the new copy: forward slashes only, no drive, no empty or
+    dot-leading part (that also takes out ``..``, and the ``.biruni-*`` files of the copy itself), no Windows
+    reserved name, no character Windows refuses."""
+    if not isinstance(rel, str) or not rel or len(rel) > 240:
+        return False
+    if "\\" in rel or ":" in rel or rel.startswith("/") or any(ord(c) < 32 or c in '<>"|?*' for c in rel):
+        return False
+    for seg in rel.split("/"):
+        if not seg or seg.startswith(".") or seg != seg.rstrip(" ."):
+            return False
+        if seg.split(".")[0].strip().upper() in WINDOWS_RESERVED:
+            return False
+    return True
+
+
+def _target(dest, rel):
+    """The path of ``rel`` below ``dest``; UpdateError when it would leave it."""
+    p = os.path.abspath(os.path.join(dest, *rel.split("/")))
+    base = os.path.abspath(dest)
+    try:
+        inside = os.path.commonpath([base, p]) == base and p != base
+    except ValueError:      # another drive
+        inside = False
+    if not inside:
+        raise UpdateError(f"a bad file name in the update list: {rel}")
+    return p
+
+
 def plan(manifest, running_dir):
     """What an update needs: (files to copy from the running copy, files to download)."""
+    if not VERSION_RE.match(str(manifest.get("version"))):
+        raise UpdateError("not a version number")
     have = files_of(running_dir)
-    copy, get = {}, {}
-    for rel, (sha, size) in manifest["files"].items():
-        if ".." in rel.split("/") or rel.startswith("/") or ":" in rel:
+    copy, get, total = {}, {}, 0
+    for rel, ent in manifest["files"].items():
+        if not valid_rel(rel):
             raise UpdateError(f"a bad file name in the update list: {rel}")
+        if not (isinstance(ent, (list, tuple)) and len(ent) == 2 and isinstance(ent[0], str) and SHA_RE.match(ent[0])
+                and isinstance(ent[1], int) and not isinstance(ent[1], bool) and 0 <= ent[1] <= MAX_FILE):
+            raise UpdateError(f"a bad entry in the update list: {rel}")
+        sha, size = ent
+        total += size
+        if total > MAX_TOTAL:
+            raise UpdateError("the update list is larger than it should be")
         p = have.get(rel)
         if p is not None and os.path.getsize(p) == size and sha256_file(p) == sha:
             copy[rel] = p
@@ -117,12 +294,18 @@ def plan(manifest, running_dir):
 
 
 def stage(manifest, base_url, running_dir, updates=None, progress=None, cancelled=lambda: False):
-    """Build the new copy and set it to run from the next start.
+    """Build the new copy and set it to run from the next start. The signed list (and its signatures) is kept inside
+    the copy: update/boot.py proves the copy against it at every start.
     -> {"version", "downloaded", "bytes", "copied"}"""
     updates = updates or boot.root()
     if not updates:
         raise UpdateError("not an installed Biruni")
+    signed = manifest.get("_signed")
+    if not signed or not (signed.get("sigs") or signed.get("sig")):
+        raise UpdateError("the update list was not checked here")
     version = manifest["version"]
+    if not VERSION_RE.match(str(version)):
+        raise UpdateError("not a version number")
     copy, get = plan(manifest, running_dir)
     tmp = os.path.join(updates, f"_staging-{version}")
     shutil.rmtree(tmp, ignore_errors=True)
@@ -132,16 +315,19 @@ def stage(manifest, base_url, running_dir, updates=None, progress=None, cancelle
     done = total = 0
     try:
         for rel, src in copy.items():
-            p = os.path.join(dest, *rel.split("/"))
+            p = _target(dest, rel)
             os.makedirs(os.path.dirname(p), exist_ok=True)
             shutil.copy2(src, p)
         for i, (rel, (sha, size)) in enumerate(get.items(), 1):
             if cancelled():
                 raise UpdateError("cancelled")
-            data = fetch(f"{base}files/{sha[:2]}/{sha}", timeout=120)
+            try:
+                data = fetch(f"{base}files/{sha[:2]}/{sha}", timeout=120, limit=size)
+            except UpdateError:
+                raise UpdateError(f"{rel} did not arrive whole") from None
             if len(data) != size or hashlib.sha256(data).hexdigest() != sha:
                 raise UpdateError(f"{rel} did not arrive whole")
-            p = os.path.join(dest, *rel.split("/"))
+            p = _target(dest, rel)
             os.makedirs(os.path.dirname(p), exist_ok=True)
             with open(p, "wb") as f:
                 f.write(data)
@@ -151,6 +337,14 @@ def stage(manifest, base_url, running_dir, updates=None, progress=None, cancelle
                 progress(i, len(get))
         if boot.folder_version(dest) != version:
             raise UpdateError("the copy does not say the version of the list")
+        with open(os.path.join(dest, boot.MANIFEST), "wb") as f:
+            f.write(signed["manifest"])
+        if signed.get("sigs"):
+            with open(os.path.join(dest, boot.MANIFEST_SIGS), "w", encoding="utf-8", newline="") as f:
+                f.write(signed["sigs"])
+        if signed.get("sig"):
+            with open(os.path.join(dest, boot.MANIFEST_SIG), "w", encoding="ascii", newline="") as f:
+                f.write(signed["sig"])
         with open(os.path.join(dest, boot.MARK), "w", encoding="utf-8") as f:
             json.dump({"version": version, "verified": True, "files": len(manifest["files"]),
                        "staged": dt.datetime.now().isoformat(timespec="seconds")}, f)

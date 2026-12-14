@@ -1,0 +1,40 @@
+# Dependabot opens pull requests (it never merges anything). Every update is read and decided by the owner:
+# the actions are pinned to full commit SHAs, wrangler is pinned exactly in relay/ and stats/, and the Python packages
+# listed in requirements-vendor.txt are vendored in app/python.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "ci"
+
+  - package-ecosystem: "gradle"
+    directory: "/android"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "android"
+
+  - package-ecosystem: "npm"
+    directory: "/relay"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "relay"
+
+  - package-ecosystem: "npm"
+    directory: "/stats"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "stats"
+
+  # reads requirements-vendor.txt (the vendored Python packages of app/python)
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "vendor"

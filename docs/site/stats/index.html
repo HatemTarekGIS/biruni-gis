@@ -49,8 +49,8 @@ svg.bars line{stroke:#D0D7DE;stroke-width:1}
 <div class="wrap">
 <h1><span data-l="en">Statistics</span><span data-l="ar">الإحصاءات</span></h1>
 <p class="dim">
-<span data-l="en">Anonymous totals only: no IP addresses, no install numbers. <a href="../privacy.html#counting">How we count</a></span>
-<span data-l="ar">مجاميع مجهولة فقط: لا عناوين IP ولا أرقام تعريف للنسخ. <a href="../privacy.html#counting">كيف نعدّ</a></span>
+<span data-l="en">Anonymous totals only: no IP addresses, no install numbers. All numbers are approximate. <a href="../privacy.html#counting">How we count</a></span>
+<span data-l="ar">مجاميع مجهولة فقط: لا عناوين IP ولا أرقام تعريف للنسخ. وجميع الأرقام تقريبية. <a href="../privacy.html#counting">كيف نعدّ</a></span>
 </p>
 <div id="out"></div>
 </div>
@@ -70,7 +70,7 @@ svg.bars line{stroke:#D0D7DE;stroke-width:1}
       month1: "Month", total: "Total", version: "Version", country: "Country", share: "Share",
       site: "Website visits", siteNote: "One count per visitor per day. A city appears only when at least 5 visitors came from it.",
       d30: "Last 30 days", all: "All time", visits: "Visits", city: "City", cities: "Cities", none: "No data yet.", fail: "Not available right now.", wait: "Loading…",
-      gh: "Downloads from GitHub", ghNote: "Downloads of the installer, for context only: one person can download more than once, and updates are not downloads.",
+      gh: "Downloads from GitHub", ghNote: "Approximate downloads of the installer, for context only: one person can download more than once, and updates are not downloads. The numbers come from our counter, not from your browser (it does not contact GitHub).",
       release: "Release", unknown: "Unknown", others: "Other"
     },
     ar: {
@@ -84,11 +84,11 @@ svg.bars line{stroke:#D0D7DE;stroke-width:1}
       month1: "الشهر", total: "المجموع", version: "الإصدار", country: "الدولة", share: "النسبة",
       site: "زيارات الموقع", siteNote: "نعدّ كل زائر مرة واحدة في اليوم. لا تظهر مدينة إلا إذا جاء منها خمسة زوار على الأقل.",
       d30: "آخر 30 يومًا", all: "منذ البداية", visits: "الزيارات", city: "المدينة", cities: "المدن", none: "لا بيانات بعد.", fail: "غير متاح الآن.", wait: "جارٍ التحميل…",
-      gh: "التنزيلات من GitHub", ghNote: "عدد تنزيلات ملف التثبيت للاستئناس فقط: قد ينزّله الشخص أكثر من مرة، والتحديثات ليست تنزيلات.",
+      gh: "التنزيلات من GitHub", ghNote: "عدد تقريبي لتنزيلات ملف التثبيت للاستئناس فقط: قد ينزّله الشخص أكثر من مرة، والتحديثات ليست تنزيلات. تأتي الأرقام من عدّادنا، ولا يتصل متصفحك بـ GitHub.",
       release: "الإصدار", unknown: "غير معروف", others: "أخرى"
     }
   };
-  var data = { inst: null, vis: null, gh: null, names: {}, loaded: false };
+  var data = { inst: null, vis: null, names: {}, loaded: false };
 
   function lang() { return root.lang === "ar" ? "ar" : "en"; }
   function t(k) { return L[lang()][k]; }
@@ -209,15 +209,13 @@ svg.bars line{stroke:#D0D7DE;stroke-width:1}
     });
   }
 
+  /* the release download counts are published by our counter inside installs.json (downloads.releases) */
   function renderGithub(out) {
-    var rel = data.gh;
+    var d = data.inst && data.inst.downloads;
+    var rel = d && Array.isArray(d.releases) ? d.releases.slice(0, 8) : null;
     if (!rel || !rel.length) return;
     var s = section(out, t("gh"), t("ghNote"));
-    table(s, [t("release"), t("total")], rel.map(function (r) {
-      var n = 0;
-      (r.assets || []).forEach(function (a) { if (/\.exe$/i.test(a.name || "")) n += a.download_count | 0; });
-      return [String(r.tag_name || ""), n];
-    }));
+    table(s, [t("release"), t("total")], rel.map(function (r) { return [String((r && r.tag) || ""), (r && r.n) | 0]; }));
   }
 
   function render() {
@@ -251,10 +249,9 @@ svg.bars line{stroke:#D0D7DE;stroke-width:1}
   Promise.all([
     getJson("/api/installs.json"),
     getJson("/api/visitors.json"),
-    getJson("../assets/countries.json"),
-    getJson("https://api.github.com/repos/HatemTarekGIS/biruni-gis/releases?per_page=8")
+    getJson("../assets/countries.json")
   ]).then(function (r) {
-    data.loaded = true; data.inst = r[0]; data.vis = r[1]; data.names = r[2] || {}; data.gh = Array.isArray(r[3]) ? r[3] : null;
+    data.loaded = true; data.inst = r[0]; data.vis = r[1]; data.names = r[2] || {};
     render();
   });
 })();

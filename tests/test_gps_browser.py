@@ -62,6 +62,26 @@ try:
     check(False, "impossible position rejected")
 except urllib.error.HTTPError as e:
     check(e.code == 400, "impossible position rejected")
+# ---- LAN mode: fingerprint, token strength, constant-time compare (PC-F5)
+import base64  # noqa: E402
+import hashlib  # noqa: E402
+
+fp = browser.cert_fingerprint(cert)
+der = x509.load_pem_x509_certificate(open(cert, "rb").read()).public_bytes(
+    __import__("cryptography.hazmat.primitives.serialization", fromlist=["x"]).Encoding.DER)
+want = ":".join(f"{b:02X}" for b in hashlib.sha256(der).digest())
+check(fp == want and len(fp) == 95, "fingerprint is the certificate's SHA-256 as AA:BB:...")
+check(srv.fingerprint == fp, "the server carries the fingerprint for the dock")
+check(browser.cert_fingerprint(os.path.join(folder, "nope.pem")) == "", "no certificate -> empty fingerprint")
+check(len(srv.token) >= 16 and len(base64.urlsafe_b64decode(srv.token + "=" * (-len(srv.token) % 4))) == 12,
+      f"token has 12 random bytes ({len(srv.token)} characters)")
+check(browser.token_matches(srv.token, srv.token) and not browser.token_matches(srv.token[:-1], srv.token)
+      and not browser.token_matches("\u0627" * len(srv.token), srv.token) and not browser.token_matches(None, srv.token),
+      "token compare: exact only, odd input is just wrong")
+note = browser.lan_note(fp)
+check(fp in note and "trusted network" in note, "dock note names the trusted network and the fingerprint")
+check("trusted network" in browser.lan_note("") and "fingerprint" not in browser.lan_note("").lower(),
+      "dock note without a fingerprint")
 srv.stop()
 png = browser.qr_png(srv.url("192.168.1.33"))
 check(png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) > 300, "QR code image made")

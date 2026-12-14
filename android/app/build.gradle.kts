@@ -18,8 +18,8 @@ android {
         applicationId = "com.biruni_gis.field"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.4.1"
+        versionCode = 6
+        versionName = "0.4.2"
     }
 
     signingConfigs {
@@ -30,6 +30,7 @@ android {
                 keyAlias = keyProps.getProperty("keyAlias")
                 keyPassword = keyProps.getProperty("keyPassword") ?: keyProps.getProperty("storePassword")
                 storeType = "PKCS12"
+                enableV3Signing = true      // APK signature scheme v3 (supports key rotation); the key itself is never read here
             }
         }
     }
@@ -57,6 +58,8 @@ android {
     }
 }
 
+// Before each release: run a dependency vulnerability check (OSV scanner or `gradle dependencyUpdates`) over the
+// androidx.webkit / androidx.browser / core-ktx versions below, and re-read their release notes.
 dependencies {
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.webkit:webkit:1.18.0")

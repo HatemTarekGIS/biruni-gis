@@ -21,4 +21,9 @@
     <string name="work_wait_title">أُرسل. بانتظار تأكيد المكتب</string>
     <string name="work_ready">بيروني جاهز</string>
     <string name="work_ready_text">أُرسل كل عملك.</string>
+    <string name="link_title">هل تفتح هذا الرابط؟</string>
+    <string name="link_message">إن كان يعود إلى مشروع آخر، فسيغادر هذا الهاتف المشروع الحالي.</string>
+    <string name="link_open">افتح</string>
+    <string name="link_stay">ابقَ</string>
+    <string name="rescue_notice">الصور المُنقَذة في مجلد التنزيلات/Biruni يمكن لتطبيقات أخرى أن تراها.</string>
 </resources>

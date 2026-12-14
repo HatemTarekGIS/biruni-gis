@@ -2,7 +2,7 @@
  * Biruni relay Worker (Cloudflare Workers + Durable Objects Hibernation API).
  * Free-tier note: one hub object serves all rooms; at the limit, connections fail,
  * the client backs off for 10 minutes, and the other levels carry on.
- * No logging of topics or IPs.
+ * No logging of topics or IPs. Per-network limits use a keyed daily code of the caller's network, never the address.
  */
 import { Hub } from './hub.js';
 
@@ -36,15 +36,67 @@ function cors(origin) {
   return h;
 }
 
-function json(status, obj, origin) {
+function json(status, obj, origin, extra) {
   return new Response(JSON.stringify(obj), {
     status,
     headers: {
       'Content-Type': 'application/json',
       'Cache-Control': 'no-store',
+      ...(extra || {}),
       ...cors(origin),
     },
   });
+}
+
+// The declared body size: a plain number, or null (missing, chunked, or not a number).
+function declaredLength(request) {
+  const cl = request.headers.get('Content-Length');
+  if (cl === null || !/^\d{1,10}$/.test(cl)) return null;
+  return Number(cl);
+}
+
+// Reads at most `max` bytes of the body; null when there is more (the rest is not read).
+async function readCapped(request, max) {
+  if (!request.body) return new Uint8Array(0);
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      try { await reader.cancel(); } catch {}
+      return null;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.byteLength;
+  }
+  return out;
+}
+
+// Per-device and per-room limits of the mailbox (one bucket can be filled by anyone holding an upload token).
+const MB_DEV_MAX_OBJECTS = 1000;
+const MB_DEV_MAX_BYTES = 2147483648;
+const MB_ROOM_PAGE = 1000;
+
+async function mailboxFull(env, room, dev) {
+  const d = await env.MB.list({ prefix: `o/${room}/${dev}/`, limit: MB_DEV_MAX_OBJECTS });
+  const objs = d.objects || [];
+  let bytes = 0;
+  for (const o of objs) bytes += Number(o.size) || 0;
+  if (objs.length >= MB_DEV_MAX_OBJECTS || d.truncated || bytes > MB_DEV_MAX_BYTES) return true;
+  const r1 = await env.MB.list({ prefix: `o/${room}/`, limit: MB_ROOM_PAGE });
+  if (r1.truncated) {
+    const r2 = await env.MB.list({ prefix: `o/${room}/`, cursor: r1.cursor, limit: MB_ROOM_PAGE });
+    if (r2.truncated || (r2.objects || []).length >= MB_ROOM_PAGE) return true;
+  }
+  return false;
 }
 
 function b64uEnc(buf) {
@@ -120,7 +172,7 @@ async function mailbox(request, env, url) {
   const hasMb = !!(env && env.MB && env.MB_SECRET);
   if (path === '/v') {
     if (method !== 'GET') return json(405, { error: 'method' }, origin);
-    return json(200, { rel: 2, mb: hasMb }, origin);
+    return json(200, { rel: 3, mb: hasMb }, origin);
   }
   if (path === '/t') {
     if (method !== 'GET') return json(405, { error: 'method' }, origin);
@@ -137,8 +189,13 @@ async function mailbox(request, env, url) {
     if (method !== 'POST') return json(405, { error: 'method' }, origin);
     const bearer = getBearer(request);
     if (!bearer) return json(401, { error: 'no-auth' }, origin);
-    const raw = await request.text();
-    if (raw.length > 1024) return json(413, { error: 'too-large' }, origin);
+    // nothing is read before the declared size is known and small (the token needs the room, which is in the body)
+    const declared = declaredLength(request);
+    if (declared === null) return json(411, { error: 'length-required' }, origin);
+    if (declared > 1024) return json(413, { error: 'too-large' }, origin);
+    const rawBytes = await readCapped(request, 1024);
+    if (rawBytes === null) return json(413, { error: 'too-large' }, origin);
+    const raw = new TextDecoder().decode(rawBytes);
     let body;
     try {
       body = JSON.parse(raw);
@@ -162,6 +219,9 @@ async function mailbox(request, env, url) {
       return json(400, { error: 'bad-fields' }, origin);
     }
     if (size > max) return json(413, { error: 'too-large' }, origin);
+    if (await mailboxFull(env, room, dev)) {
+      return json(429, { error: 'quota' }, origin, { 'Retry-After': '3600' });
+    }
     const e = Math.floor(Date.now() / 1000) + URL_TTL;
     const key = `o/${room}/${dev}/${name}`;
     const hKey = await hmacKey(env);
@@ -294,10 +354,11 @@ async function mailbox(request, env, url) {
       if (!(await tokenOk(env, bearer, 'of', room))) {
         return json(403, { error: 'forbidden' }, origin);
       }
-      const buf = await request.arrayBuffer();
-      if (buf.byteLength > MB_MAX.rc) {
-        return json(413, { error: 'too-large' }, origin);
-      }
+      const declared = declaredLength(request);
+      if (declared === null) return json(411, { error: 'length-required' }, origin);
+      if (declared > MB_MAX.rc) return json(413, { error: 'too-large' }, origin);
+      const buf = await readCapped(request, MB_MAX.rc);
+      if (buf === null) return json(413, { error: 'too-large' }, origin);
       await env.MB.put(key, buf);
       return json(200, { ok: true }, origin);
     }
@@ -324,6 +385,16 @@ async function mailbox(request, env, url) {
   return json(404, { error: 'not-found' }, origin);
 }
 
+const SNAP_KEY = 'snap';
+const SALT_PREFIX = 'salt:';
+
+function hex(buf) {
+  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+// Keeps no timers (a Durable Object with a timer cannot hibernate). What must outlive a hibernation is the day's
+// message count and the blocked rooms (Hub.snapshot, a few hundred bytes, written every 256 messages, on a new day
+// and when a room is blocked) and the day's random key (for the per-network code; one key per UTC day, older ones deleted).
 export class HubDO {
   constructor(ctx, env) {
     this.ctx = ctx;
@@ -331,7 +402,71 @@ export class HubDO {
     this.hub = new Hub({ roomPerHour: +env.ROOM_PER_HOUR || 0, dayBudget: +env.DAY_BUDGET || 0 });
     this.ids = new WeakMap();
     this.sockets = new Map();
+    this.salt = null;
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('p', 'q'));
+    this._loadSnapshot();
+  }
+
+  // SQLite-backed objects have the synchronous kv API; otherwise the asynchronous one inside blockConcurrencyWhile.
+  _kv() {
+    const st = this.ctx.storage;
+    return st && st.kv && typeof st.kv.get === 'function' ? st.kv : null;
+  }
+
+  _loadSnapshot() {
+    try {
+      const kv = this._kv();
+      if (kv) {
+        this.hub.restore(kv.get(SNAP_KEY), Date.now());
+      } else if (this.ctx.storage && typeof this.ctx.blockConcurrencyWhile === 'function') {
+        this.ctx.blockConcurrencyWhile(async () => {
+          try {
+            this.hub.restore(await this.ctx.storage.get(SNAP_KEY), Date.now());
+          } catch {}
+        });
+      }
+    } catch {}
+  }
+
+  _flush() {
+    if (!this.hub.dirty) return;
+    this.hub.dirty = false;
+    try {
+      const kv = this._kv();
+      if (kv) kv.put(SNAP_KEY, this.hub.snapshot());
+      else if (this.ctx.storage) this.ctx.storage.put(SNAP_KEY, this.hub.snapshot()).catch(() => {});
+    } catch {}
+  }
+
+  async _daySalt(day) {
+    if (this.salt && this.salt.day === day) return this.salt.v;
+    const kv = this._kv();
+    const key = SALT_PREFIX + day;
+    let v = kv ? kv.get(key) : await this.ctx.storage.get(key);
+    if (typeof v !== 'string' || v.length < 32) {
+      v = hex(crypto.getRandomValues(new Uint8Array(16)));
+      if (kv) {
+        kv.put(key, v);
+        for (const [k] of kv.list({ prefix: SALT_PREFIX })) {
+          if (k !== key) kv.delete(k);
+        }
+      } else {
+        await this.ctx.storage.put(key, v);
+        const old = await this.ctx.storage.list({ prefix: SALT_PREFIX });
+        for (const k of old.keys()) {
+          if (k !== key) await this.ctx.storage.delete(k);
+        }
+      }
+    }
+    this.salt = { day, v };
+    return v;
+  }
+
+  // The address never gets here: only its network name, which becomes a short keyed code that changes every day.
+  async _ipKey(net, now) {
+    const day = String(Math.floor(now / 86400000));
+    const salt = await this._daySalt(day);
+    return hex(await crypto.subtle.digest('SHA-256', ENC.encode(salt + '|' + net))).slice(0, 16);
   }
 
   _ensureRoom(topic, now) {
@@ -342,7 +477,7 @@ export class HubDO {
       if (!att || !att.id) continue;
       this.ids.set(ws, att.id);
       this.sockets.set(att.id, ws);
-      this.hub.join(att.id, topic, now);
+      this.hub.join(att.id, topic, now, typeof att.ip === 'string' ? att.ip : '', true);
     }
   }
 
@@ -364,15 +499,21 @@ export class HubDO {
     if (!m) return new Response('Not found', { status: 404 });
     const topic = m[1];
     const now = Date.now();
+    const net = request.headers.get('X-Biruni-Ip') || '';
+    let ipKey = '';
+    if (net) {
+      try { ipKey = await this._ipKey(net, now); } catch {}
+    }
     this._ensureRoom(topic, now);
 
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     const id = crypto.randomUUID();
     this.ctx.acceptWebSocket(server, [topic]);
-    server.serializeAttachment({ id, topic });
+    server.serializeAttachment({ id, topic, ip: ipKey });
 
-    const res = this.hub.join(id, topic, now);
+    const res = this.hub.join(id, topic, now, ipKey);
+    this._flush();
     if (res.close) {
       try { server.close(res.close, ''); } catch {}
       return new Response(null, { status: 101, webSocket: client });
@@ -397,6 +538,7 @@ export class HubDO {
       return;
     }
     const res = this.hub.message(id, message, now);
+    this._flush();
     if (res.close) {
       this._drop(ws);
       try { ws.close(res.close, ''); } catch {}
@@ -435,7 +577,13 @@ export default {
     if (!originAllowed(request.headers.get('Origin') || '')) {
       return new Response('Forbidden', { status: 403 });
     }
+    // The hub gets the caller's network (IPv6 cut to its /64), never the address itself. A header from the caller is
+    // always thrown away. The hub turns it into a keyed daily code and stores nothing readable.
+    const headers = new Headers(request.headers);
+    headers.delete('X-Biruni-Ip');
+    const net = Hub.maskIp(request.headers.get('CF-Connecting-IP') || '');
+    if (net) headers.set('X-Biruni-Ip', net);
     const stub = env.HUB.get(env.HUB.idFromName('hub'));
-    return stub.fetch(request);
+    return stub.fetch(new Request(request, { headers }));
   },
 };

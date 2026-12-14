@@ -12,8 +12,17 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-API = os.environ.get("BIRUNI_CF_API") or "https://api.cloudflare.com/client/v4"
+CF_API = "https://api.cloudflare.com/client/v4"
+API = CF_API
+# BIRUNI_CF_API is for tests only: it is honoured when it points at this computer, never at another host
+_LOOPBACK_HOSTS = ("127.0.0.1", "localhost")
 TIMEOUT = 30
+# what the deployed relay should answer on /v (1013 backoff, per-network limits, bounded replay, persisted counters)
+CURRENT_REL = 3
+ROOM_PER_HOUR_DEFAULT = 1200
+DAY_BUDGET_DEFAULT = 1000000
+ROOM_PER_HOUR_RANGE = (300, 100000)
+DAY_BUDGET_RANGE = (50000, 100000000)
 BUCKET = "biruni-mailbox"
 MB_DAYS = (7, 14, 30)
 EXPIRE_EXTRA = 30
@@ -50,7 +59,44 @@ def _scrub(text, token):
 
 
 def _api_base():
-    return (os.environ.get("BIRUNI_CF_API") or API).rstrip("/")
+    override = (os.environ.get("BIRUNI_CF_API") or "").strip()
+    if override:
+        try:
+            parts = urllib.parse.urlsplit(override)
+            host = (parts.hostname or "").lower()
+            if parts.scheme in ("http", "https") and host in _LOOPBACK_HOSTS and not parts.username:
+                return override.rstrip("/")
+        except ValueError:
+            pass
+    return CF_API.rstrip("/")
+
+
+def clamp_limits(room_per_hour=None, day_budget=None):
+    """The relay's two budgets as integers inside sane bounds (anything unreadable becomes the default)."""
+    def one(value, default, lo_hi):
+        try:
+            n = int(str(value).strip())
+        except (TypeError, ValueError):
+            return default
+        return max(lo_hi[0], min(lo_hi[1], n))
+
+    return (
+        one(room_per_hour, ROOM_PER_HOUR_DEFAULT, ROOM_PER_HOUR_RANGE),
+        one(day_budget, DAY_BUDGET_DEFAULT, DAY_BUDGET_RANGE),
+    )
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect is an error: the Authorization header must never follow it to another address."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D102
+        err = OrgRelayError("Cloudflare answered with a redirect, which is refused (the token is sent to one address only).")
+        err.status = code
+        err.codes = []
+        raise err
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
 
 
 def _cf_error_codes(raw):
@@ -89,7 +135,7 @@ def _request(method, url, token, body=None, content_type=None):
         headers["Content-Type"] = content_type
     req = urllib.request.Request(url, data=body, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+        with _OPENER.open(req, timeout=TIMEOUT) as resp:
             raw = resp.read()
             status = resp.status
     except urllib.error.HTTPError as e:
@@ -174,6 +220,12 @@ def _probe_v(host):
     except Exception:  # noqa: BLE001
         pass
     return None
+
+
+def probe_rel(host):
+    """The relay version the live Worker reports on /v (an int), or None when it cannot be reached."""
+    pv = _probe_v(host)
+    return int(pv["rel"]) if pv else None
 
 
 def _r2_error_code(err):
@@ -269,8 +321,13 @@ def _poll_live(host, token):
             time.sleep(sleep_for)
 
 
-def deploy(token, account_id=None, progress=None, mailbox=None):
-    """Deploy biruni-relay to the user's Cloudflare account; returns {'host', 'account'} (plus mb fields when mailbox is given)."""
+def deploy(token, account_id=None, progress=None, mailbox=None, limits=None):
+    """Deploy biruni-relay to the user's Cloudflare account.
+
+    Returns {'host', 'account', 'rel'} (plus mb fields when mailbox is given); rel is what the live Worker answers
+    on /v (0 when it could not be asked). limits: {'room_per_hour': n, 'day_budget': n}, clamped to sane bounds;
+    the defaults keep an organization's Cloudflare account from carrying unlimited traffic.
+    """
     from . import bridge
 
     tok = str(token or "").strip()
@@ -327,6 +384,9 @@ def deploy(token, account_id=None, progress=None, mailbox=None):
         for s in (scripts_res.get("result") or [])
     )
 
+    lim = limits if isinstance(limits, dict) else {}
+    room_per_hour, day_budget = clamp_limits(lim.get("room_per_hour"), lim.get("day_budget"))
+
     mb_want = isinstance(mailbox, dict)
     mb_days = 7
     mb_secret = ""
@@ -344,7 +404,11 @@ def deploy(token, account_id=None, progress=None, mailbox=None):
     worker_bytes = _load_bundle_bytes()
 
     def upload(include_migrations):
-        bindings = [{"type": "durable_object_namespace", "name": "HUB", "class_name": "HubDO"}]
+        bindings = [
+            {"type": "durable_object_namespace", "name": "HUB", "class_name": "HubDO"},
+            {"type": "plain_text", "name": "ROOM_PER_HOUR", "text": str(room_per_hour)},
+            {"type": "plain_text", "name": "DAY_BUDGET", "text": str(day_budget)},
+        ]
         if mb_want and not mb_error:
             bindings.append({"type": "r2_bucket", "name": "MB", "bucket_name": BUCKET})
             bindings.append({"type": "secret_text", "name": "MB_SECRET", "text": mb_secret})
@@ -384,11 +448,12 @@ def deploy(token, account_id=None, progress=None, mailbox=None):
     # 7. Validate and return
     if not bridge.ORG_RE.fullmatch(host):
         raise OrgRelayError("Invalid worker hostname returned.")
+    pv = _probe_v(host)
+    rel = int(pv["rel"]) if pv else 0
     if not mb_want:
-        return {"host": host, "account": account_id}
+        return {"host": host, "account": account_id, "rel": rel}
     mb_ok = False
     if not mb_error:
-        pv = _probe_v(host)
         if pv and pv.get("mb"):
             mb_ok = True
         else:
@@ -397,6 +462,7 @@ def deploy(token, account_id=None, progress=None, mailbox=None):
     return {
         "host": host,
         "account": account_id,
+        "rel": rel,
         "mb": mb_ok,
         "mb_error": mb_error,
         "mb_secret": mb_secret if mb_ok else "",

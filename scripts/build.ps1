@@ -53,11 +53,13 @@ function New-VersionInfo([string]$Description) {
     return $tmp
 }
 
-function Build-Launcher([string]$OutExe) {
+function Build-Launcher([string]$OutExe, [switch]$DevBuild) {
     $fw = $FrameworkDir
     $tmp = New-VersionInfo "Biruni GIS - free and open-source desktop GIS"
     New-Item -ItemType Directory -Force (Split-Path $OutExe) | Out-Null
-    & "$fw\csc.exe" /nologo /target:winexe /optimize+ "/out:$OutExe" "/win32icon:$Icon" `
+    # only the development launcher (-Dev) reads biruni-dev.ini and keeps the developer environment variables
+    $define = @(); if ($DevBuild) { $define = @("/define:DEBUG") }
+    & "$fw\csc.exe" /nologo /target:winexe /optimize+ @define "/out:$OutExe" "/win32icon:$Icon" `
         "/win32manifest:$Root\launcher\app.manifest" "/r:$fw\System.Windows.Forms.dll" "/r:$fw\System.Drawing.dll" `
         "$Root\launcher\Launcher.cs" $tmp
     $code = $LASTEXITCODE
@@ -125,7 +127,7 @@ if ($Dev) {
     Repair-Translations (Join-Path $Root "engine")
     Patch-Engine (Join-Path $Root "engine")
     Add-Tools (Join-Path $Root "engine")
-    Build-Launcher $exe
+    Build-Launcher $exe -DevBuild
     Install-CrashHandler (Join-Path $Root "engine")
     "engine=$Root\engine`r`napp=$App" | Set-Content -Encoding ascii (Join-Path $Root "build\biruni-dev.ini")
     Write-Host "dev launcher: $exe"

@@ -3,18 +3,32 @@ import os
 import queue
 import threading
 
-from qgis.core import QgsApplication
+from qgis.core import QgsApplication, QgsSettings
 from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
-                                 QPushButton, QVBoxLayout)
+                                 QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
 from ..health import owners
 from ..i18n import tr
 from . import bridge, mailbox, org_relay
 
 
+LIMITS_KEY = "biruni/field_photos/org_relay_limits"   # "<messages per room per hour>,<messages per day>"
+
+
+def load_limits():
+    """The limits last used for this organization's relay (defaults when none or unreadable)."""
+    raw = str(QgsSettings().value(LIMITS_KEY, "") or "")
+    a, _sep, b = raw.partition(",")
+    return org_relay.clamp_limits(a, b)
+
+
 class OrgRelayDialog(QDialog):
     """Guides the user through creating a scoped Cloudflare token and deploys biruni-relay."""
+
+    @staticmethod
+    def _old_relay_text():
+        return tr("This relay is an older version. Press Deploy again to update it.")
 
     def __init__(self, parent=None, on_changed=None, cert_folder=None):
         super().__init__(parent)
@@ -40,6 +54,8 @@ class OrgRelayDialog(QDialog):
             tr("Account Resources: your account."),
             tr("Create it and paste it here."),
             tr("Delete the token afterwards; Biruni does not keep it."),
+            tr("Optional but wise: in Cloudflare open Manage Account → Notifications and set a usage notification, "
+               "so that you are told before the account's free limits are reached."),
         ]
         guide = QLabel("<ol>" + "".join(f"<li style='margin-bottom:4px'>{s}</li>" for s in steps) + "</ol>")
         guide.setTextFormat(Qt.TextFormat.RichText)
@@ -63,6 +79,32 @@ class OrgRelayDialog(QDialog):
         drow.addWidget(self.mb_days)
         drow.addStretch(1)
         v.addLayout(drow)
+
+        # advanced: the relay's two budgets (an organization's own account carries this traffic)
+        self.adv_btn = QPushButton(tr("Advanced: traffic limits"))
+        self.adv_btn.setCheckable(True)
+        self.adv_btn.setFlat(True)
+        v.addWidget(self.adv_btn)
+        self.adv_box = QWidget()
+        arow = QHBoxLayout(self.adv_box)
+        arow.setContentsMargins(0, 0, 0, 0)
+        rph, dbg = load_limits()
+        self.room_spin = QSpinBox()
+        self.room_spin.setRange(*org_relay.ROOM_PER_HOUR_RANGE)
+        self.room_spin.setSingleStep(100)
+        self.room_spin.setValue(rph)
+        self.day_spin = QSpinBox()
+        self.day_spin.setRange(*org_relay.DAY_BUDGET_RANGE)
+        self.day_spin.setSingleStep(50000)
+        self.day_spin.setValue(dbg)
+        arow.addWidget(QLabel(tr("Messages per room per hour:")))
+        arow.addWidget(self.room_spin)
+        arow.addWidget(QLabel(tr("Messages per day:")))
+        arow.addWidget(self.day_spin)
+        arow.addStretch(1)
+        self.adv_box.setVisible(False)
+        self.adv_btn.toggled.connect(self.adv_box.setVisible)
+        v.addWidget(self.adv_box)
 
         self.addr_lbl = QLabel()
         self.addr_lbl.setWordWrap(True)
@@ -104,6 +146,24 @@ class OrgRelayDialog(QDialog):
         v.addLayout(row)
 
         self._refresh_addr()
+        self._probe_open()
+
+    def _probe_open(self):
+        """Asks the live relay (in the background) which version it runs; an old one is offered a redeploy."""
+        host = bridge.org_host()
+        if not host:
+            return
+        q = self._q
+
+        def work(h=host):
+            try:
+                q.put(("rel", org_relay.probe_rel(h)))
+            except Exception:  # noqa: BLE001
+                q.put(("rel", None))
+
+        threading.Thread(target=work, daemon=True).start()
+        if not self._timer.isActive():
+            self._timer.start()
 
     def _refresh_addr(self):
         host = bridge.org_host()
@@ -120,6 +180,8 @@ class OrgRelayDialog(QDialog):
         self.token_edit.setEnabled(not busy)
         self.mb_check.setEnabled(not busy)
         self.mb_days.setEnabled((not busy) and self.mb_check.isChecked())
+        self.room_spin.setEnabled(not busy)
+        self.day_spin.setEnabled(not busy)
         self.stop_btn.setEnabled((not busy) and bool(bridge.org_host()))
 
     def _mailbox_arg(self):
@@ -140,6 +202,11 @@ class OrgRelayDialog(QDialog):
         self._save_owner()
         self._run_worker(tok, account_id=None, mb=self._mailbox_arg())
 
+    def _limits_arg(self):
+        limits = {"room_per_hour": self.room_spin.value(), "day_budget": self.day_spin.value()}
+        QgsSettings().setValue(LIMITS_KEY, f"{limits['room_per_hour']},{limits['day_budget']}")
+        return limits
+
     def _save_owner(self):
         name = self.owner_name_edit.text().strip()
         email = self.owner_email_edit.text().strip()
@@ -150,13 +217,14 @@ class OrgRelayDialog(QDialog):
         self._set_busy(True)
         self.status_lbl.setText(tr("Deploying relay…"))
         q = self._q
+        limits = self._limits_arg()
         if not self._timer.isActive():
             self._timer.start()
 
-        def work(secret=token, acc_id=account_id, mb_cfg=mb):
+        def work(secret=token, acc_id=account_id, mb_cfg=mb, lim=limits):
             try:
                 res = org_relay.deploy(
-                    secret, account_id=acc_id, progress=lambda m: q.put(("progress", m)), mailbox=mb_cfg
+                    secret, account_id=acc_id, progress=lambda m: q.put(("progress", m)), mailbox=mb_cfg, limits=lim
                 )
                 q.put(("done", res))
             except org_relay.ChooseAccount as ca:
@@ -186,6 +254,8 @@ class OrgRelayDialog(QDialog):
                     mailbox.set_enabled(False)
                 self._refresh_addr()
                 msg = tr("Relay deployed and active: {host}").format(host=res["host"])
+                if 0 < int(res.get("rel") or 0) < org_relay.CURRENT_REL:
+                    msg += "\n" + self._old_relay_text()
                 mb_err = res.get("mb_error") or ""
                 if mb_err == "r2_off":
                     msg += "\n" + tr(
@@ -207,6 +277,12 @@ class OrgRelayDialog(QDialog):
                 self.status_lbl.setText(msg)
                 if self._on_changed is not None:
                     self._on_changed()
+            elif kind == "rel":
+                if not self._busy:
+                    self._timer.stop()
+                rel = item[1]
+                if rel is not None and rel < org_relay.CURRENT_REL and not self._busy:
+                    self.status_lbl.setText(self._old_relay_text())
             elif kind == "choose":
                 accounts, retry_fn = item[1], item[2]
                 self._timer.stop()

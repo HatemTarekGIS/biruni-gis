@@ -116,11 +116,12 @@ def test_templates_valid_and_translated():
     expected_ids = [
         "building", "villa", "vacant_land", "shop",
         "outlet_census", "asset_audit", "visit_proof", "work_order", "utility_inspect",
+        "street_lights", "building_violations",
     ]
     i18n.init("en_US")
     en_tpls = ct.builtin_templates()
     check([t["id"] for t in en_tpls] == expected_ids,
-          f"all nine built-in templates exist in order ({[t['id'] for t in en_tpls]})")
+          f"all built-in templates exist in order ({[t['id'] for t in en_tpls]})")
     for t in en_tpls:
         again = cap.clean_schema(t)
         check(again == t, f"clean_schema is idempotent on {t['id']} (en)")

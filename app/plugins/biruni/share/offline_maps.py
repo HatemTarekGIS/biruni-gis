@@ -17,6 +17,7 @@ import functools
 import json
 import os
 import re
+import secrets
 import shutil
 import tempfile
 import threading
@@ -296,8 +297,46 @@ class _RangeHandler(SimpleHTTPRequestHandler):
         ".pmtiles": "application/octet-stream", ".ttf": "font/ttf", ".wasm": "application/wasm",
         ".css": "text/css", ".html": "text/html; charset=utf-8"})
 
+    token = None      # the random first part of every address this server answers (set in serve())
+
     def log_message(self, *_a):
         pass
+
+    def _gate(self):
+        """Only a request that names this server's own address and carries its random prefix gets a file: any
+        other web page open in the browser (a DNS-rebinding page, a guessed port) gets nothing. The prefix is
+        taken off, so the files are found as in the folder. Returns False when the answer is already sent."""
+        host = (self.headers.get("Host") or "").strip().lower()
+        if host != f"127.0.0.1:{self.server.server_address[1]}":
+            self.send_error(403)
+            return False
+        raw = self.path.split("#", 1)[0]
+        path, _q, query = raw.partition("?")
+        first, _s, rest = path.lstrip("/").partition("/")
+        if self.token is None or not _same(first, self.token):
+            self.send_error(404)
+            return False
+        inner = "/" + rest
+        if os.path.isdir(self.translate_path(inner)) and not inner.endswith("/"):
+            self.send_response(301)       # a folder without its closing slash: the prefix goes back on
+            self.send_header("Location", f"/{self.token}{inner}/" + (f"?{query}" if query else ""))
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return False
+        self.path = inner + (f"?{query}" if query else "")
+        return True
+
+    def do_GET(self):  # noqa: N802
+        if self._gate():
+            super().do_GET()
+
+    def do_HEAD(self):  # noqa: N802
+        if self._gate():
+            super().do_HEAD()
+
+    def list_directory(self, path):
+        self.send_error(404)       # a folder without index.html is not listed
+        return None
 
     def end_headers(self):
         self.send_header("Accept-Ranges", "bytes")
@@ -350,19 +389,30 @@ class _RangeHandler(SimpleHTTPRequestHandler):
         return None
 
 
+def _same(a, b):
+    try:
+        return secrets.compare_digest(a.encode("ascii"), b.encode("ascii"))
+    except UnicodeEncodeError:
+        return False
+
+
 _servers = {}
 
 
 def serve(folder):
-    """The address of a preview server for a site folder on this computer only (made once per folder)."""
+    """The address of a preview server for a site folder on this computer only (made once per folder). The
+    address holds a random part (http://127.0.0.1:<port>/<random>/): without it, and from any other host name,
+    the server answers nothing, and it never lists a folder."""
     folder = os.path.abspath(folder)
     if folder in _servers:
         return _servers[folder][1]
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(_RangeHandler, directory=folder))
+    token = secrets.token_urlsafe(8)
+    handler = type("_PreviewHandler", (_RangeHandler,), {"token": token})
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(handler, directory=folder))
     httpd.daemon_threads = True
     t = threading.Thread(target=httpd.serve_forever, name="biruni-site-preview", daemon=True)
     t.start()
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = f"http://127.0.0.1:{httpd.server_address[1]}/{token}/"
     _servers[folder] = (httpd, url)
     return url
 

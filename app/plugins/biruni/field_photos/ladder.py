@@ -130,6 +130,12 @@ class Ladder:
                     "n": b64u(secrets.token_bytes(9)), "ts": now_ms,
                     "ip": ip, "is": is_sig,
                 }
+                # v2: bound to the envelope that was off time (its nonce), so it cannot be replayed later; an old
+                # phone ignores the two new fields
+                rn = env.get("n") if isinstance(env, dict) else None
+                if isinstance(rn, str) and 0 < len(rn) <= 64:
+                    ltime["rn"] = rn
+                    ltime["is2"] = self.sign(f"BRLT2|{now_ms}|{rn}")[1]
                 return [], self.seal(ltime)
             return [], None
         d, e, bl = env["d"], env["e"], env.get("bl", 0)

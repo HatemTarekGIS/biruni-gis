@@ -5,10 +5,16 @@
 //   GET  /api/visitors.json    published aggregate (cache 900 s)
 //   GET  /api/installs.json    published aggregate (cache 900 s)
 //   GET  /api/ping             200 {"ok":true}, no database
-//   GET  /updates/manifest.json?v=..&e=..&n=d|dm   passed to the origin untouched, then counted
+//   GET|POST /api/check?v=..&e=..&n=d|dm   one program update check (sent by the program after a successful check); always 204
+//   GET  /updates/manifest.json?v=..&e=..&n=d|dm   old programs only: passed to the origin untouched, then counted
 // Cron (hourly): purge yesterday's scrambled codes, roll finished days, trim old rows, publish both documents.
 //
 // Never stored: IP address, user agent, referrer. Fails open: the origin answer never depends on the database.
+// The "scrambled code" of a visitor is HMAC-SHA-256(secret STATS_KEY, day | kind | network), cut to 96 bits. STATS_KEY is a
+// Worker secret: it is never in the database (nor in its Time Travel backups), so the codes cannot be turned back into
+// addresses by whoever reads the database. Without the secret nothing is counted (and nothing fails). IPv6 is cut to its
+// /64 before it is hashed. The test hooks (headers x-test-*, TEST_* variables) work only when the Worker is started with
+// TEST AND the request reaches 127.0.0.1 or localhost.
 
 const K = 5;                       // a city is published only when this many visitors came from it
 const MAX_CHECKS_PER_CODE = 20;    // counted update checks per scrambled code per day (NAT cap)
@@ -44,10 +50,6 @@ function hex(buf) {
   return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function sha256Hex(text) {
-  return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
-}
-
 // control characters, bidi marks and zero-width characters out; one space between words; 64 characters at most
 function cleanName(value) {
   let out = "";
@@ -70,11 +72,22 @@ function countryCode(value) {
   return /^[A-Z]{2}$/.test(c) && c !== "XX" ? c : "ZZ";   // XX, T1 (Tor), missing -> ZZ
 }
 
-// What Cloudflare knows of the request. The test headers exist only when the Worker is started with TEST.
+// The test hooks need TEST in the environment AND a request that came to this computer.
+function testMode(request, env) {
+  if (!env.TEST) return false;
+  try {
+    const host = new URL(request.url).hostname;
+    return host === "127.0.0.1" || host === "localhost";
+  } catch (e) {
+    return false;
+  }
+}
+
+// What Cloudflare knows of the request. The test headers work only in test mode.
 function placeOf(request, env) {
   const cf = request.cf || {};
   let country = cf.country, city = cf.city, region = cf.region, lat = cf.latitude, lon = cf.longitude;
-  if (env.TEST) {
+  if (testMode(request, env)) {
     const h = request.headers;
     if (h.has("x-test-country")) country = h.get("x-test-country");
     if (h.has("x-test-city")) city = h.get("x-test-city");
@@ -92,24 +105,64 @@ function placeOf(request, env) {
   };
 }
 
-function ipOf(request, env) {
-  if (env.TEST && request.headers.has("x-test-ip")) return request.headers.get("x-test-ip");
-  return request.headers.get("cf-connecting-ip") || "";
+// A caller's network: IPv4 as it is, IPv6 cut to its /64 (one household or office can hold billions of addresses),
+// IPv4 inside IPv6 as IPv4. "" when it cannot be read.
+function maskIp(raw) {
+  let s = String(raw || "").trim().toLowerCase();
+  if (!s) return "";
+  const pct = s.indexOf("%");
+  if (pct >= 0) s = s.slice(0, pct);
+  if (s.indexOf(":") < 0) {
+    return /^\d{1,3}(\.\d{1,3}){3}$/.test(s) && s.split(".").every((n) => Number(n) <= 255) ? s : "";
+  }
+  const colon = s.lastIndexOf(":");
+  if (s.indexOf(".", colon) >= 0) {
+    const v4 = s.slice(colon + 1);
+    if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(v4)) return "";
+    const p = v4.split(".").map(Number);
+    if (p.some((n) => n > 255)) return "";
+    s = s.slice(0, colon + 1) + ((p[0] << 8) | p[1]).toString(16) + ":" + ((p[2] << 8) | p[3]).toString(16);
+  }
+  let groups;
+  const dbl = s.indexOf("::");
+  if (dbl >= 0) {
+    if (s.indexOf("::", dbl + 1) >= 0) return "";
+    const head = s.slice(0, dbl) ? s.slice(0, dbl).split(":") : [];
+    const tail = s.slice(dbl + 2) ? s.slice(dbl + 2).split(":") : [];
+    const fill = 8 - head.length - tail.length;
+    if (fill < 1) return "";
+    groups = head.concat(new Array(fill).fill("0"), tail);
+  } else {
+    groups = s.split(":");
+  }
+  if (groups.length !== 8 || !groups.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return "";
+  const n = groups.map((g) => parseInt(g, 16));
+  if (n.slice(0, 5).every((x) => x === 0) && n[5] === 0xffff) {
+    return [n[6] >> 8, n[6] & 255, n[7] >> 8, n[7] & 255].join(".");
+  }
+  return "v6:" + groups.slice(0, 4).map((g) => g.padStart(4, "0")).join(":");
 }
 
-// ---- the day's random key -------------------------------------------------------------------------------------------
-let saltCache = { day: "", salt: "" };
+function ipOf(request, env) {
+  const raw = testMode(request, env) && request.headers.has("x-test-ip")
+    ? request.headers.get("x-test-ip")
+    : request.headers.get("cf-connecting-ip") || "";
+  return maskIp(raw);
+}
 
-async function saltOf(env, day) {
-  if (saltCache.day === day) return saltCache.salt;
-  let row = await env.DB.prepare("SELECT salt FROM salt WHERE day = ?1").bind(day).first();
-  if (!row) {
-    const fresh = hex(crypto.getRandomValues(new Uint8Array(32)));
-    await env.DB.prepare("INSERT OR IGNORE INTO salt(day, salt) VALUES(?1, ?2)").bind(day, fresh).run();
-    row = await env.DB.prepare("SELECT salt FROM salt WHERE day = ?1").bind(day).first();
+// ---- the scrambled code ---------------------------------------------------------------------------------------------
+let keyCache = { secret: "", key: null };
+
+// 24 hex characters, or "" when the Worker has no secret STATS_KEY (then nothing is counted).
+async function codeOf(env, day, kind, ip) {
+  const secret = String(env.STATS_KEY || "");
+  if (!secret) return "";
+  if (keyCache.secret !== secret) {
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    keyCache = { secret, key };
   }
-  saltCache = { day, salt: row.salt };
-  return row.salt;
+  const sig = await crypto.subtle.sign("HMAC", keyCache.key, new TextEncoder().encode(`${day}|${kind}|${ip}`));
+  return hex(sig).slice(0, 24);
 }
 
 // ---- counting -------------------------------------------------------------------------------------------------------
@@ -117,7 +170,8 @@ async function countVisit(request, env) {
   const ip = ipOf(request, env);
   if (!ip) return;
   const day = utcDay(Date.now());
-  const h = (await sha256Hex((await saltOf(env, day)) + "v" + ip)).slice(0, 24);
+  const h = await codeOf(env, day, "v", ip);
+  if (!h) return;
   const first = await env.DB.prepare("INSERT OR IGNORE INTO seen(day, kind, h, n) VALUES(?1, 'v', ?2, 1)").bind(day, h).run();
   if (!first.meta.changes) return;   // a repeat today: nothing else is written
   const p = placeOf(request, env);
@@ -147,26 +201,25 @@ async function countInstall(request, env, chk) {
   const ip = ipOf(request, env);
   if (!ip) return;
   const day = utcDay(Date.now());
-  const h = (await sha256Hex((await saltOf(env, day)) + "i" + ip)).slice(0, 24);
+  const h = await codeOf(env, day, "i", ip);
+  if (!h) return;
   const first = await env.DB
     .prepare("INSERT INTO seen(day, kind, h, n) VALUES(?1, 'i', ?2, 1) ON CONFLICT(day, kind, h) DO UPDATE SET n = n + 1 WHERE n < ?3")
     .bind(day, h, MAX_CHECKS_PER_CODE)
     .run();
   if (!first.meta.changes) return;   // this code already made its share of checks today
   const { country } = placeOf(request, env);
-  let version = chk.version;
-  const known = await env.DB
-    .prepare("SELECT COUNT(DISTINCT version) AS c, COALESCE(MAX(version = ?2), 0) AS has FROM installs WHERE day = ?1 AND period = 'd'")
-    .bind(day, version)
-    .first();
-  if (known && !known.has && known.c >= MAX_VERSIONS_PER_DAY) version = "other";
+  // One statement decides the version label and counts, so two checks at the same moment cannot both squeeze in
+  // a 31st version: a version not yet seen in this period is counted as "other" once MAX_VERSIONS_PER_DAY are there.
   const up = (period, key) =>
     env.DB
       .prepare(
-        "INSERT INTO installs(day, period, version, engine, country, n) VALUES(?1, ?2, ?3, ?4, ?5, 1) " +
-          "ON CONFLICT(day, period, version, engine, country) DO UPDATE SET n = n + 1",
+        "INSERT INTO installs(day, period, version, engine, country, n) " +
+          "SELECT ?1, ?2, CASE WHEN EXISTS (SELECT 1 FROM installs WHERE day = ?1 AND period = ?2 AND version = ?3) " +
+          "OR (SELECT COUNT(DISTINCT version) FROM installs WHERE day = ?1 AND period = ?2) < ?6 THEN ?3 ELSE 'other' END, ?4, ?5, 1 " +
+          "WHERE true ON CONFLICT(day, period, version, engine, country) DO UPDATE SET n = n + 1",
       )
-      .bind(key, period, version, chk.engine, country);
+      .bind(key, period, chk.version, chk.engine, country, MAX_VERSIONS_PER_DAY);
   const stmts = [up("d", day)];
   if (chk.month) stmts.push(up("m", day.slice(0, 7)));
   await env.DB.batch(stmts);
@@ -186,7 +239,10 @@ async function visitorPeriod(env, where, binds) {
     )
     .bind(...binds)
     .all();
-  const countries = totals.results.map((r) => [r.country, r.n]);
+  // a country with fewer than 5 is published only inside ZZ (other or unknown), like installs.json
+  const folded = {};
+  for (const r of totals.results) folded[r.country] = (folded[r.country] || 0) + r.n;
+  const countries = Object.entries(smallToOther(folded)).sort((a, b) => b[1] - a[1]);
   return {
     total: countries.reduce((s, r) => s + r[1], 0),
     countries,
@@ -287,10 +343,11 @@ async function previousDownloads(env) {
 
 async function runCron(env, now = Date.now()) {
   const today = utcDay(now);
-  // 1. the scrambled codes and keys of earlier days (they live at most about a day)
+  // 1. the scrambled codes of earlier days (they live at most about a day). The salt table is no longer written
+  //    (the key is the Worker secret STATS_KEY): whatever an older version left in it goes now.
   await env.DB.batch([
     env.DB.prepare("DELETE FROM seen WHERE day < ?1").bind(today),
-    env.DB.prepare("DELETE FROM salt WHERE day < ?1").bind(today),
+    env.DB.prepare("DELETE FROM salt"),
   ]);
   // 2. finished days into the all-time totals, in one transaction with the marker
   const rolled = (await env.DB.prepare("SELECT v FROM meta WHERE k = 'rolled'").first())?.v || "";
@@ -335,7 +392,7 @@ const JSON_HEADERS = {
 };
 
 async function servePublished(request, env, ctx, name) {
-  const cache = env.TEST ? null : caches.default;
+  const cache = testMode(request, env) ? null : caches.default;
   const key = new Request(new URL(`/api/${name}.json`, request.url).toString());
   if (cache) {
     const hit = await cache.match(key);
@@ -360,7 +417,7 @@ async function handleHit(request, env, ctx) {
     return new Response(null, { status: 405, headers: { Allow: "POST", "Cache-Control": "no-store" } });
   }
   const origin = request.headers.get("origin");
-  const want = env.TEST && env.TEST_SITE_ORIGIN ? env.TEST_SITE_ORIGIN : SITE_ORIGIN;
+  const want = testMode(request, env) && env.TEST_SITE_ORIGIN ? env.TEST_SITE_ORIGIN : SITE_ORIGIN;
   if (origin !== want) return done();
   const site = request.headers.get("sec-fetch-site");
   if (site !== null && site !== "same-origin") return done();
@@ -370,11 +427,28 @@ async function handleHit(request, env, ctx) {
   return done();
 }
 
-// The origin's answer is returned untouched; counting happens afterwards and can only fail silently.
+// The program's own check report: GET or POST with the same query as the old manifest request. Always 204; counting
+// happens afterwards and can only fail silently.
+async function handleCheck(request, env, ctx) {
+  const done = () => new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+  if (request.method !== "GET" && request.method !== "POST") {
+    return new Response(null, { status: 405, headers: { Allow: "GET, POST", "Cache-Control": "no-store" } });
+  }
+  try {
+    const chk = validCheck(new URL(request.url));
+    if (chk) ctx.waitUntil(countInstall(request, env, chk).catch(() => {}));
+  } catch (e) {
+    // never let counting touch the answer
+  }
+  return done();
+}
+
+// Old programs (before they report on /api/check) still carry the counting query on the manifest request. The origin's
+// answer is returned untouched; counting happens afterwards and can only fail silently.
 async function handleManifest(request, env, ctx) {
   ctx.passThroughOnException();
   let res;
-  if (env.TEST && env.TEST_ORIGIN) {
+  if (testMode(request, env) && env.TEST_ORIGIN) {
     const u = new URL(request.url);
     res = await fetch(new Request(env.TEST_ORIGIN + u.pathname + u.search, request));
   } else {
@@ -398,6 +472,7 @@ export default {
     const path = url.pathname;
     if (path.startsWith("/updates/")) return handleManifest(request, env, ctx);
     if (path === "/api/hit") return handleHit(request, env, ctx);
+    if (path === "/api/check") return handleCheck(request, env, ctx);
     if (path === "/api/ping" && (request.method === "GET" || request.method === "HEAD")) {
       return new Response('{"ok":true}', { status: 200, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
     }

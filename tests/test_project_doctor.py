@@ -554,5 +554,107 @@ al.save(outp)
 check(os.path.exists(outp) and QgsProject.instance().mapLayersByName("final") and al.layer is None,
       "saved as GeoTIFF, added to the map, the see-through copy removed")
 
+# ---- projects that carry code; projects of unknown trust never run it (security review 12-14, PC-F4) -----------------
+import zipfile  # noqa: E402
+
+from qgis.core import Qgis, QgsAction, QgsSettings  # noqa: E402
+
+CODE_DIR = tempfile.mkdtemp(prefix="biruni_code_")
+
+
+def make_project(name, macro=False, expression=False, action=False, form=False):
+    prj = QgsProject()
+    lyr = QgsVectorLayer("Point?crs=EPSG:4326&field=a:int", "pts", "memory")
+    prj.addMapLayer(lyr)
+    if macro:
+        prj.writeEntry("Macros", "/pythonCode", "def openProject():\n    print(1)\n")
+    if expression:
+        prj.writeEntry("ExpressionFunctions", "/pythonCode", "from qgis.core import *\n")
+    if action:
+        lyr.actions().addAction(QgsAction(Qgis.AttributeActionType.GenericPython, "doit", "print(1)"))
+    if form:
+        cfg = lyr.editFormConfig()
+        cfg.setInitCodeSource(Qgis.AttributeFormPythonInitCodeSource.Dialog)
+        cfg.setInitCode("def f(d, l, ft):\n    pass\n")
+        cfg.setInitFunction("f")
+        lyr.setEditFormConfig(cfg)
+    path = os.path.join(CODE_DIR, name)
+    assert prj.write(path), name
+    return path
+
+
+clean = make_project("clean.qgz")
+check(doc.project_code(clean) == [], "a project without code reports none")
+kinds = lambda found: sorted(x["kind"] for x in found)  # noqa: E731
+check(kinds(doc.project_code(make_project("m.qgz", macro=True))) == ["macro"], "a project macro is reported")
+check(kinds(doc.project_code(make_project("e.qgz", expression=True))) == ["expression"], "project expression functions are reported")
+found = doc.project_code(make_project("a.qgz", action=True))
+check(kinds(found) == ["action"] and found[0]["where"] == "pts", "a layer action is reported, with its layer")
+found = doc.project_code(make_project("f.qgz", form=True))
+check(kinds(found) == ["form"] and found[0]["where"] == "pts", "attribute-form init code is reported, with its layer")
+allc = doc.project_code(make_project("all.qgz", macro=True, expression=True, action=True, form=True))
+check(kinds(allc) == ["action", "expression", "form", "macro"], "all four kinds at once")
+check(doc.code_summary(allc), "the report line names them: " + doc.code_summary(allc))
+# nothing is run or loaded by looking: the project file is only read as text
+check(doc.project_code(os.path.join(CODE_DIR, "none.qgz")) == [], "a missing file reports none")
+evil = os.path.join(CODE_DIR, "evil.qgs")
+with open(evil, "w", encoding="utf-8") as fh:
+    fh.write('<!DOCTYPE qgis [<!ENTITY x "boom">]><qgis><properties name="Macros">'
+                                         '<properties name="pythonCode" type="QString">&x;</properties></properties></qgis>')
+check(doc.project_code(evil) == [], "a project file with its own DOCTYPE/ENTITY is not parsed")
+text_qgs = zipfile.ZipFile(make_project("m2.qgz", macro=True)).read("m2.qgs").decode("utf-8")
+check(text_qgs.lstrip().startswith("<!DOCTYPE qgis PUBLIC"), "(a QGIS project file does start with its standard DOCTYPE line)")
+rep = doc.health_report(project=QgsProject.instance())
+check("code" in rep and rep["code"] == [], "the health report has a 'code' entry")
+# the real project of this test run, saved with a macro, is reported by the health report
+prj_now = QgsProject.instance()
+prj_now.writeEntry("Macros", "/pythonCode", "def openProject():\n    pass\n")
+saved_now = os.path.join(CODE_DIR, "now.qgz")
+prj_now.write(saved_now)
+check(kinds(doc.health_report(project=prj_now)["code"]) == ["macro"], "the health report of the open project says it contains code")
+prj_now.removeEntry("Macros", "/pythonCode")
+prj_now.setFileName("")
+
+# the default: QGIS' own key, Never; a choice that exists is never overwritten
+st = QgsSettings()
+check(doc.TRUST_KEY == "core/code-execution-behavior-undetermined-projects", "the key is QGIS 4.2's own")
+check(st.value(doc.TRUST_KEY, None) is None and doc.trust_setting() == "Ask", "a fresh profile has no choice (QGIS' default is Ask)")
+check(doc.apply_trust_default() is True and st.value(doc.TRUST_KEY) == "Never" and doc.trust_setting() == "Never",
+      "at start Biruni stores Never when there is no choice")
+check(doc.apply_trust_default() is False, "… only once")
+st.setValue(doc.TRUST_KEY, "Ask")
+check(doc.apply_trust_default() is False and st.value(doc.TRUST_KEY) == "Ask", "a choice the user made is left alone")
+st.setValue(doc.TRUST_KEY, "NeverAsk")
+check(doc.apply_trust_default() is False and doc.trust_setting() == "NeverAsk", "… whatever it is")
+st.remove(doc.TRUST_KEY)
+
+# the shipped global settings file carries the same value; QGIS' own entry ignores the global file, so the start-up
+# hook is what makes it effective (checked in a fresh process with that very file)
+ini = os.path.join(HERE, "..", "app", "config", "qgis_global_settings.ini")
+with open(ini, encoding="utf-8") as fh:
+    ini_text = fh.read()
+check("[core]\ncode-execution-behavior-undetermined-projects=Never" in ini_text, "the global settings file ships Never")
+PROBE = r"""
+import os, sys, tempfile
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+os.environ["QGIS_CUSTOM_CONFIG_PATH"] = tempfile.mkdtemp()
+sys.path.insert(0, sys.argv[2])
+from qgis.core import QgsApplication, QgsSettings
+QgsSettings.setGlobalSettingsPath(sys.argv[1])
+app = QgsApplication([], False); app.initQgis()
+from biruni import project_doctor as pd
+before = pd.trust_setting()
+wrote = pd.apply_trust_default()
+print("RESULT", before, wrote, pd.trust_setting(), flush=True)
+os._exit(0)
+"""
+r = subprocess.run([sys.executable, "-c", PROBE, os.path.abspath(ini), os.path.abspath(os.path.join(HERE, "..", "app", "plugins"))],
+                   capture_output=True, text=True, timeout=180)
+check("RESULT Ask True Never" in r.stdout,
+      f"with the shipped file in place the engine still says Ask until the start-up hook runs, then Never: {r.stdout.strip()[-80:]} {r.stderr[-200:]}")
+src = open(os.path.join(HERE, "..", "app", "plugins", "biruni", "project_doctor.py"), encoding="utf-8").read()
+check("setTemporarilyTrustedProjectsFolders(" not in src.replace("never calls QgsApplication.setTemporarilyTrustedProjectsFolders", ""),
+      "Biruni never trusts a folder for the user")
+
 print("ALL PASS" if not failures else f"{len(failures)} failure(s)")
 sys.exit(1 if failures else 0)

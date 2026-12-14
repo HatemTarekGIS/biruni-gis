@@ -207,7 +207,7 @@ function drivePopupButton(){if(DRV.card)DRV.card.querySelector('.dpop').classLis
    office folder's Picker on the link page) in the browser and gives the answer back (driveToken / driveFolder) ---- */
 function driveInApp(){return typeof BiruniNative==='object'&&!!BiruniNative&&typeof appCall==='function'}
 function driveBtnLabel(){return DRV.ok()?T.driveRelink:(DRV.state==='auth'?dsendLabel()||T.driveRelink:T.driveLink)}
-function driveAppAnswer(r){if(r&&r.ok===false)driveSay(r.err==='browser'?'nobrowser':r.err==='op'?'oldapp':'err')}
+function driveAppAnswer(r){if(r&&r.ok===false&&r.err==='hidden')return;if(r&&r.ok===false)driveSay(r.err==='browser'?'nobrowser':r.err==='op'?'oldapp':'err')}
 function driveAppLink(){DRV.autoPick=!DRV.fold;appCall('driveLink',{}).then(driveAppAnswer)}
 function driveAppPick(){if(!DRV.ok()){driveAppLink();return}DRV.wantPick=true;
  appCall('drivePick',{name:DRV.fname(),token:DRV.tok,exp:DRV.exp,

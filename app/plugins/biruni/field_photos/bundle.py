@@ -194,10 +194,12 @@ def import_bundle(source, store, handover):
             raise BfxError("sealed item id does not match bundle index")
         clean_m = dict(meta)
         clean_m.pop("preview", None)
+        clean_m["route"] = "bundle"   # a file somebody handed over, not a live line: the record says so
         opened.append((entry, clean_m, payload))
 
     imported = 0
     skipped = 0
+    unverified = 0   # imported items whose sender no device signature vouches for (an older phone, a copied file)
     records = []
     state_ids = store.jobs.state_ids() | set(getattr(store, "consents", ()))
     for entry, meta, payload in opened:
@@ -220,6 +222,8 @@ def import_bundle(source, store, handover):
             continue
         if new:
             imported += 1
+            if not (isinstance(rec, dict) and rec.get("dev_ok") is True):
+                unverified += 1
             if isinstance(rec, dict) and rec.get("photo"):
                 records.append(rec)
         else:
@@ -230,6 +234,8 @@ def import_bundle(source, store, handover):
             )
             if is_state and item_id not in state_ids:
                 imported += 1
+                if not (isinstance(rec, dict) and rec.get("dev_ok") is True):
+                    unverified += 1
                 state_ids.add(item_id)
             else:
                 skipped += 1
@@ -241,4 +247,5 @@ def import_bundle(source, store, handover):
         "damaged": damaged,
         "refused": refused,
         "records": records,
+        "unverified": unverified,
     }

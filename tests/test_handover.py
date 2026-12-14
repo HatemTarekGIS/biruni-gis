@@ -250,7 +250,8 @@ sw_path = os.path.join(photos, "p", "sw.js")
 sw = open(sw_path, encoding="utf-8").read() if os.path.isfile(sw_path) else ""
 sw_gone_path = os.path.join(out, "p", "sw.js")
 sw_gone = open(sw_gone_path, encoding="utf-8").read() if os.path.isfile(sw_gone_path) else ""
-check("caches.match" in sw and "serviceWorker.register('sw.js')" in bridge_page,
+check("caches.match" in sw and ("serviceWorker.register('sw.js')" in bridge_page
+                                 or "serviceWorker.register(ttUrl('sw.js'))" in bridge_page),
       "the phone page keeps itself on the phone, to open in the field without internet")
 check("unregister" in sw_gone, "the old p/sw.js unregisters itself")
 if node and sw:

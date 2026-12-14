@@ -243,35 +243,57 @@ check("'self'" in _dm["script-src"] and "'self'" in _dm["style-src"] and _dm.get
       f"home page policy: script/style 'self', connect 'self', still no unsafe-inline and no style attributes ({_meta[:160]}...)")
 check(re.search(r'<section[^>]*id="visitors"', _home) is not None, "the built home page has the visitors section")
 _stats_meta = re.search(r'<meta http-equiv="Content-Security-Policy" content="([^"]*)"', read_text(os.path.join(TMP, "stats", "index.html"))).group(1)
-check("connect-src 'self' https://api.github.com" in _stats_meta and "noindex" in read_text(os.path.join(TMP, "stats", "index.html")),
-      "stats page policy connects to itself and api.github.com only, and is noindex")
+check("connect-src 'self'" in _stats_meta and "api.github.com" not in _stats_meta
+      and "noindex" in read_text(os.path.join(TMP, "stats", "index.html")),
+      "stats page policy connects to itself only (no api.github.com), and is noindex")
 
 check(
     read_text(os.path.join(TMP, "_headers")) == (
         "/*\n"
         "  Content-Security-Policy: frame-ancestors 'self'\n"
         "  X-Content-Type-Options: nosniff\n"
+        "  Strict-Transport-Security: max-age=15552000\n"
     ),
-    "main site _headers sets frame-ancestors 'self' and nosniff",
+    "main site _headers sets frame-ancestors 'self', nosniff and HSTS (six months)",
 )
+_ph = read_text(os.path.join(PHOTOS, "_headers"))
 check(
-    read_text(os.path.join(PHOTOS, "_headers")) == (
+    _ph.startswith(
         "/*\n"
         "  Content-Security-Policy: frame-ancestors 'none'\n"
         "  X-Content-Type-Options: nosniff\n"
         "  Referrer-Policy: no-referrer\n"
-        "\n"
+        "  Strict-Transport-Security: max-age=15552000\n"
+        "  Permissions-Policy: camera=(self), geolocation=(self), microphone=()\n"
+        "\n")
+    and "/p/sw.js\n  Cache-Control: no-cache\n" in _ph
+    and _ph.endswith(
         "/p/scan.js\n"
         "  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'none'\n"
-        "  Content-Type: text/javascript\n"
-    ),
-    "photos site _headers sets frame-ancestors 'none', nosniff, no-referrer, and the barcode worker's own CSP",
+        "  Content-Type: text/javascript\n"),
+    "photos site _headers: frame-ancestors 'none', nosniff, no-referrer, HSTS, Permissions-Policy, sw.js no-cache, the barcode worker's own CSP",
 )
+_pm = re.search(r'<meta http-equiv="Content-Security-Policy" content="([^"]+)"', read_text(os.path.join(PHOTOS, "p", "index.html")))
+check(_pm is not None and "require-trusted-types-for 'script'" in _pm.group(1) and "trusted-types biruni" in _pm.group(1),
+      "the phone page's policy asks for Trusted Types (one policy: biruni)")
+_sw = read_text(os.path.join(PHOTOS, "p", "sw.js"))
+_idx = open(os.path.join(PHOTOS, "p", "index.html"), "rb").read()
+import hashlib as _hl  # noqa: E402
+_bid = _hl.sha256(_idx).hexdigest()[:12]
+check(f"const C='biruni-p-{_bid}';" in _sw and "k.startsWith('biruni-p-')&&k!==C" in _sw
+      and "ignoreSearch:nav" in _sw and "@BUILD@" not in _sw,
+      "the offline worker has one cache per release (named by the page's hash), drops the older ones, and ignores the query only for pages")
+check(all(n in _sw for n in ("'index.html'", "'scan.js'", "'zxing_reader.wasm'", "'manifest.webmanifest'", "'icon.png'", "'icon-512.png'"))
+      and "/p/drive/" not in _sw,
+      "the offline worker keeps only the page and its own files (an allow-list), never the Drive return page")
+check(("/p/\n  Content-Security-Policy: " + _pm.group(1) + "\n") in _ph if len(_pm.group(1)) < 2000 else "/p/\n  Content-Security-Policy" not in _ph,
+      "the page's own policy is also a header when it fits a header line (%d chars)" % len(_pm.group(1)))
 check(
     read_text(os.path.join(HELPER_DIR, "_headers")) == (
         "/*\n"
         "  Content-Security-Policy: frame-ancestors https://photos.biruni-gis.com\n"
         "  X-Content-Type-Options: nosniff\n"
+        "  Strict-Transport-Security: max-age=15552000\n"
     ),
     "drive helper _headers sets frame-ancestors https://photos.biruni-gis.com and nosniff",
 )

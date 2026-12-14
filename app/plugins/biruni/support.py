@@ -34,7 +34,7 @@ from qgis.PyQt.QtWidgets import (QDialog, QDialogButtonBox, QLabel, QMessageBox,
 from . import crashlog, i18n
 from .i18n import tr
 from .version import APP_NAME, HOMEPAGE, REPO, VERSION
-from .version import UPDATE_KEY, UPDATE_URL
+from .version import UPDATE_KEY, UPDATE_KEYS, UPDATE_URL
 
 CHECK_KEY = "biruni/check-updates"
 LAST_CHECK_KEY = "biruni/last-update-check"
@@ -81,6 +81,49 @@ def start_launcher(launcher):
     p.setProcessEnvironment(env)
     r = p.startDetached()
     return r[0] if isinstance(r, tuple) else bool(r)
+
+
+_USER_PATH = re.compile(r"[A-Za-z]:[\\/]Users[\\/][^\\/\r\n\"<>|]+", re.I)
+_SECRET = re.compile(r"(token|key|apikey|api_key|password|access_token|sig)=[\"']?[^&\s\"']+", re.I)
+_PAGE_KEY = re.compile(r"(?<![A-Za-z0-9_])k=[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])")
+
+
+def redact(text):
+    """A report may be sent to other people: the user's folder, the user's name and anything that looks like a
+    secret in an address (token=..., key=..., k=<43 characters>, password=..., sig=...) are replaced."""
+    if not text:
+        return text
+    text = str(text)
+    home = os.path.expanduser("~")
+    if home and home != "~" and len(home) > 3:
+        for form in {home, home.replace("\\", "/"), home.replace("/", "\\")}:
+            text = re.sub(re.escape(form), lambda _m: "%USERPROFILE%", text, flags=re.I)
+    text = _USER_PATH.sub("%USERPROFILE%", text)
+    names = {n for n in (os.environ.get("USERNAME"), os.environ.get("USER"), _login()) if n and len(n) >= 3}
+    for n in sorted(names, key=len, reverse=True):
+        text = re.sub(r"(?<![A-Za-z0-9_])" + re.escape(n) + r"(?![A-Za-z0-9_])", lambda _m: "<user>", text, flags=re.I)
+    text = _SECRET.sub(lambda m: m.group(1) + "=***", text)
+    return _PAGE_KEY.sub("k=***", text)
+
+
+def _preview_sandbox():
+    """'on' / 'OFF - reinstall Biruni' / 'not started': the browser sandbox of the phone preview page."""
+    try:
+        from .field_photos.phone_preview import SANDBOX
+
+        state = SANDBOX["sandboxed"]
+    except Exception:  # noqa: BLE001 - a report is written even when this part is missing
+        return "unknown"
+    return "not started" if state is None else "on" if state else "OFF - reinstall Biruni"
+
+
+def _login():
+    try:
+        import getpass
+
+        return getpass.getuser()
+    except Exception:  # noqa: BLE001 - no login name here: nothing more to hide
+        return ""
 
 
 class Support(QObject):
@@ -211,8 +254,8 @@ class Support(QObject):
     @staticmethod
     def count_mark(now=None):
         """(kind, UTC day) when this check is the first of the UTC day, else None. kind is "dm" when it is also the
-        first of the UTC month, else "d": the check then carries the version numbers (update/client.py count_query)
-        so the copies in use can be counted. Nothing at all when "Check for updates" is off."""
+        first of the UTC month, else "d": a request of its own then carries the version numbers to the site's counting
+        address (update/client.py beacon) so the copies in use can be counted. Nothing at all when "Check for updates" is off."""
         s = QgsSettings()
         if not s.value(CHECK_KEY, True, type=bool):
             return None
@@ -233,7 +276,7 @@ class Support(QObject):
             m = None
             for attempt in (1, 2):   # a slow or dropped line once (a read timeout) is tried again before failing
                 try:
-                    m = client.check(UPDATE_URL, UPDATE_KEY, VERSION, Qgis.version(), count[0] if count else None)
+                    m = client.check(UPDATE_URL, list(UPDATE_KEYS) or [UPDATE_KEY], VERSION, Qgis.version())
                     break
                 except (OSError, ConnectionError) as e:   # timeouts and URLError are OSError; a bad signature is not
                     if attempt == 2:
@@ -254,6 +297,10 @@ class Support(QObject):
             ev = {"kind": "error", "error": str(e)[:200], "net": isinstance(e, (OSError, ConnectionError))}
         ev["manual"] = manual
         ev["count"] = count
+        if count and ev["kind"] != "error":
+            # the list was read well: say so to the site's counting address, in a request of its own (the list and its
+            # files are never asked for with a query). Nothing waits for it, and an error is ignored.
+            client.beacon(UPDATE_URL, VERSION, Qgis.version(), count[0], timeout=5)
         self.updateEvent.emit(ev)
 
     def _on_update(self, ev):
@@ -339,9 +386,16 @@ class Support(QObject):
             reply.deleteLater()
         self.handle_release(info, manual)
 
+    @staticmethod
+    def release_url(info):
+        """The page the Download button opens: the release's own address when it is on GitHub, else the project page
+        (an address that arrived from the web is never opened as it is)."""
+        url = str((info or {}).get("html_url") or "")
+        return url if url.startswith("https://github.com/") else HOMEPAGE
+
     def handle_release(self, info, manual=True):
         tag = info.get("tag_name") or ""
-        url = info.get("html_url") or HOMEPAGE
+        url = self.release_url(info)
         if not is_newer(tag):
             if manual:
                 self.iface.messageBar().pushSuccess(APP_NAME, tr("{app} is up to date ({v}).").format(
@@ -373,6 +427,7 @@ class Support(QObject):
             "machine": platform.machine(),
             "language": i18n.current_code(),
             "theme": QgsSettings().value("biruni/theme", "system"),
+            "preview_sandbox": _preview_sandbox(),
             "plugins": sorted(qgis.utils.active_plugins),
             "project_saved": bool(prj.fileName()),
             "project_crs": prj.crs().authid(),
@@ -382,15 +437,32 @@ class Support(QObject):
                        for lyr in prj.mapLayers().values()],
         }
 
+    @staticmethod
+    def _text_of(path):
+        with open(path, "rb") as f:
+            return redact(f.read(4_000_000).decode("utf-8", errors="replace"))
+
+    def report_files(self):
+        """The names inside the report file, for the dialog and for the check before sending."""
+        names = ["description.txt", "system.json", "messages.log"]
+        names += ["crashes/" + os.path.basename(p) for p in crashlog.kept_logs()[:3]]
+        try:
+            where = crashlog.folder()
+            names += ["crashes/" + n for n in sorted((n for n in os.listdir(where) if n.startswith("handler-")
+                                                      and n.endswith(".txt")), reverse=True)[:3]]
+        except OSError:
+            pass
+        return names
+
     def write_report(self, path, description=""):
         info = self.system_info()
         with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
-            z.writestr("description.txt", description or "")
-            z.writestr("system.json", json.dumps(info, ensure_ascii=False, indent=1))
-            z.writestr("messages.log", "\n".join(self.log))
+            z.writestr("description.txt", redact(description or ""))
+            z.writestr("system.json", redact(json.dumps(info, ensure_ascii=False, indent=1)))
+            z.writestr("messages.log", redact("\n".join(self.log)))
             for p in crashlog.kept_logs()[:3]:  # the sessions that closed by themselves
                 try:
-                    z.write(p, "crashes/" + os.path.basename(p))
+                    z.writestr("crashes/" + os.path.basename(p), self._text_of(p))
                 except OSError:
                     pass
             # the reports of Biruni's own crash reporter (text only: the memory dumps stay on this computer)
@@ -402,13 +474,13 @@ class Support(QObject):
                 names = []
             for n in names:
                 try:
-                    z.write(os.path.join(where, n), "crashes/" + n)
+                    z.writestr("crashes/" + n, self._text_of(os.path.join(where, n)))
                 except OSError:
                     pass
         return path
 
     def report_problem(self):
-        dlg = ReportDialog(self.iface.mainWindow())
+        dlg = ReportDialog(self.iface.mainWindow(), self.report_files())
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return None
         desktop = os.path.join(os.path.expanduser("~"), "Desktop")
@@ -417,18 +489,19 @@ class Support(QObject):
         self.write_report(path, dlg.text())
         QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
         if REPO:
-            body = (f"{dlg.text()}\n\n---\n{APP_NAME} {VERSION} · QGIS {Qgis.version()} · {platform.system()} "
+            body = (f"{redact(dlg.text())}\n\n---\n{APP_NAME} {VERSION} · QGIS {Qgis.version()} · {platform.system()} "
                     f"{platform.release()}\n\n" + tr("Please attach the report file: {f}").format(
                         f=os.path.basename(path)))
-            title = (dlg.text().splitlines() or ["Problem report"])[0][:80]
+            title = (redact(dlg.text()).splitlines() or ["Problem report"])[0][:80]
             QDesktopServices.openUrl(QUrl(f"https://github.com/{REPO}/issues/new?title={quote(title)}"
                                           f"&body={quote(body)}"))
-        self.iface.messageBar().pushSuccess(APP_NAME, tr("The report was saved: {p}").format(p=path))
+        self.iface.messageBar().pushSuccess(APP_NAME, tr("The report was saved: {p}").format(p=path) + " " +
+                                            tr("Open the folder to review before sending."))
         return path
 
 
 class ReportDialog(QDialog):
-    def __init__(self, parent):
+    def __init__(self, parent, files=()):
         super().__init__(parent)
         self.setWindowTitle(tr("Report a problem"))
         self.setMinimumWidth(520)
@@ -443,6 +516,11 @@ class ReportDialog(QDialog):
         self.edit.setPlaceholderText(tr("For example: I clicked Export and nothing happened…"))
         self.edit.setMinimumHeight(140)
         v.addWidget(self.edit)
+        self.files_label = QLabel(tr("The report holds these files: {files}. Your name and folder, and anything that "
+                                     "looks like a password or key in an address, are hidden in them. Open the folder "
+                                     "to review before sending.").format(files=", ".join(files) or "-"))
+        self.files_label.setWordWrap(True)
+        v.addWidget(self.files_label)
         bb = QDialogButtonBox()
         bb.addButton(tr("Save report"), QDialogButtonBox.ButtonRole.AcceptRole)
         bb.addButton(QDialogButtonBox.StandardButton.Cancel)

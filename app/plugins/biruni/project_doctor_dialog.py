@@ -139,6 +139,9 @@ class ProjectDoctorDialog(QDialog):
             item(rep["outside"], tr("All data is inside the project folder."),
                  tr("{n} layers are stored outside the project folder")),
             item(rep["big"], tr("No very large layers."), tr("{n} very large layers may make the map slow")),
+            ("<li>⚠ " + tr("This project contains code ({what}). Biruni does not run it unless you trust the project.")
+             .format(what=doc.code_summary(rep["code"])) + "</li>") if rep.get("code")
+            else "<li>✔ " + tr("No code inside the project.") + "</li>",
         ]) + "</ul>"
         if not QgsProject.instance().fileName():
             html = "<p>" + tr("This map is not saved as a project yet.") + "</p>" + html

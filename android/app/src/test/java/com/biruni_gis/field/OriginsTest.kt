@@ -12,6 +12,27 @@ class OriginsTest {
         assertTrue(Origins.isPage("https://photos.biruni-gis.com:443/p/?x=1"))
     }
 
+    @Test fun acceptsOnlyThePageItselfWithQueryAndFragment() {
+        assertTrue(Origins.isPage("https://photos.biruni-gis.com/p/index.html"))
+        assertTrue(Origins.isPage("https://photos.biruni-gis.com/p/index.html#k=abc&i=def"))
+        assertTrue(Origins.isPage("https://photos.biruni-gis.com/p/?x=1#k=abc"))
+        assertTrue(Origins.isPage("https://photos.biruni-gis.com/p/#k=a%2e%2e/b"))   // % in the fragment is the page's own business
+    }
+
+    @Test fun refusesPathTricks() {
+        val h = "https://photos.biruni-gis.com"
+        for (p in listOf("/p/./drive/", "/p/../r/", "/p/%2e/", "/p/%2E%2E/r/", "/p//", "/p/;x", "/p/x", "/p/index.html/",
+            "/p/index.htm", "/p/./", "/p/../p/", "/p/drive/", "/p/drive", "/p", "/p/%2fdrive/", "/p/%5cdrive/",
+            "//p/", "/p//index.html", "/p/index.html;a=b", "/P/", "/p/index.html%00")) {
+            assertFalse(p, Origins.isPage(h + p))
+            assertFalse(p + " with a fragment", Origins.isPage("$h$p#k=abc"))
+        }
+        assertFalse(Origins.isPage("$h/p/\\drive/"))      // a backslash: not a URI at all
+        assertFalse(Origins.isPage("$h/p/ "))
+        assertEquals(Origins.HOME, Origins.startUrl("$h/p/./drive/#access_token=x"))
+        assertEquals(Origins.HOME, Origins.reloadUrl("$h/p/../r/", null))
+    }
+
     @Test fun refusesLookAlikes() {
         assertFalse(Origins.isPage("http://photos.biruni-gis.com/p/"))
         assertFalse(Origins.isPage("https://photos.biruni-gis.com.evil.com/p/"))
@@ -60,6 +81,10 @@ class OriginsTest {
         assertFalse(Origins.isDriveReturn("https://photos.biruni-gis.com:8443/p/drive/"))
         assertFalse(Origins.isDriveReturn("https://photos.biruni-gis.com/p/drive"))
         assertFalse(Origins.isDriveReturn("https://photos.biruni-gis.com/p/drive/x"))
+        assertFalse(Origins.isDriveReturn("https://photos.biruni-gis.com/p/./drive/"))
+        assertFalse(Origins.isDriveReturn("https://photos.biruni-gis.com/p/drive//"))
+        assertFalse(Origins.isDriveReturn("https://photos.biruni-gis.com/p/drive/./"))
+        assertFalse(Origins.isDriveReturn("https://photos.biruni-gis.com/p/%64rive/"))
         assertFalse(Origins.isDriveReturn(null))
     }
 

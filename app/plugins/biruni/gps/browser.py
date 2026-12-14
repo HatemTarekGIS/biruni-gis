@@ -93,6 +93,40 @@ def ensure_certificate(folder, addresses):
     return cert, key
 
 
+def cert_fingerprint(cert_path):
+    """SHA-256 of the certificate (DER) as AA:BB:..., for comparing on the phone.
+    Empty text when the file cannot be read."""
+    import base64
+    import hashlib
+
+    try:
+        with open(cert_path, "r", encoding="ascii") as f:
+            body = "".join(l.strip() for l in f if "-----" not in l)
+        digest = hashlib.sha256(base64.b64decode(body)).hexdigest().upper()
+    except (OSError, ValueError):
+        return ""
+    return ":".join(digest[i:i + 2] for i in range(0, len(digest), 2))
+
+
+def lan_note(fingerprint):
+    """The note the docks show beside a phone address on this network: trusted networks only, and the
+    certificate fingerprint to compare on the phone's warning screen."""
+    from ..i18n import tr
+
+    text = tr("For a trusted network only: use it on your own Wi-Fi or hotspot, never on a public one.")
+    if fingerprint:
+        text += "\n" + tr("Certificate fingerprint (compare it on the phone): {fp}").format(fp=fingerprint)
+    return text
+
+
+def token_matches(given, wanted):
+    """Constant-time token compare (a wrong-length or non-ASCII guess is simply wrong)."""
+    try:
+        return secrets.compare_digest(given.encode("ascii"), wanted.encode("ascii"))
+    except (UnicodeEncodeError, AttributeError):
+        return False
+
+
 def fix_from_json(d):
     t = d.get("t")
     when = dt.datetime.fromtimestamp(t / 1000, dt.timezone.utc) if t else dt.datetime.now(dt.timezone.utc)
@@ -112,10 +146,11 @@ class BrowserServer:
     """HTTPS server in a background thread; positions are queued for the GUI."""
 
     def __init__(self, cert_folder, page_texts, lang="en", port=BROWSER_PORT, addresses=()):
-        self.token = secrets.token_urlsafe(9)
+        self.token = secrets.token_urlsafe(12)
         self.port = port
         self.positions = queue.Queue()
         self.cert, self.key = ensure_certificate(cert_folder, list(addresses))
+        self.fingerprint = cert_fingerprint(self.cert)
         self.page = PAGE.format(lang=lang, dir="rtl" if lang == "ar" else "ltr", title=page_texts["title"],
                                 intro=page_texts["intro"], start=page_texts["start"],
                                 texts=json.dumps(page_texts, ensure_ascii=False)).encode("utf-8")
@@ -126,7 +161,7 @@ class BrowserServer:
                 pass
 
             def _ok(self, path):
-                return path.split("?")[0].strip("/").split("/")[0] == server.token
+                return token_matches(path.split("?")[0].strip("/").split("/")[0], server.token)
 
             def do_GET(self):  # noqa: N802
                 if not self._ok(self.path):

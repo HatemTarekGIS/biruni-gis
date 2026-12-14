@@ -193,7 +193,8 @@ PHOTO = r"""(async()=>{const b=new Uint8Array(%d);for(let i=0;i<b.length;i+=6553
 # ---- the helper: a phone that reaches the PC directly -----------------------------------------------------------
 helper = Phone("helper", f"https://helper.invalid/p/#k={key}&l=en")   # an old QR code: no pin
 check(wait(lambda: helper.js("direct()") is True, 60), "the helper phone has a direct channel to the PC" + js_log())
-check(helper.js("ID.pin") is None, "a link without the pin (printed before) still connects, unchecked as before")
+check(helper.js("ID.pin") in (None, bridge.pin(key)) and helper.js("ID.pin===null||ID.tofu===true") is True,
+      "a link without the pin (printed before) still connects; at most the first signer is kept, marked as such (not verified)")
 # what the helper passes on is recorded, to see that it cannot read it
 helper.js(r"""window._fwd=[];window._bin=[];const _s=RTCDataChannel.prototype.send;
 RTCDataChannel.prototype.send=function(d){if(this===dc){if(typeof d==='string'){if(d.includes('"fwd'))window._fwd.push(d.slice(0,400))}

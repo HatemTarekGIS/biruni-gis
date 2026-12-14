@@ -198,6 +198,7 @@ const LAD=(()=>{
      const batch=todo.slice(off,off+300);
      const now=typeof NOW==='function'?NOW():Date.now(),loNow=this._items.length?this._items[0].q:lo,blNow=this._items.length||bl;
      const env={t:'lpos',v:1,d:DEVID,e:this.epoch,lo:loNow,bl:blNow,b:batch.map(x=>[x.q,x.p]),n:rid(),ts:now};
+     if(typeof noteSentN==='function')noteSentN(env.n);
      if(typeof buildHs==='function'){try{const h=await buildHs();if(h)env.hs=h}catch(e){}}
      const sealed=await seal(typeof lposInner==='function'?await lposInner(env):env,true);
      const name=pad(batch[0].q)+'-'+pad(batch[batch.length-1].q)+'-'+rid().slice(0,6)+'.bgp';
@@ -262,6 +263,7 @@ const LAD=(()=>{
     const pick=items.length<=60?items:items.slice(0,50).concat(items.slice(-10));
     const env={t:'lpos',v:1,d:DEVID,e:this.epoch,lo:items[0].q,bl:items.length,
      b:pick.map(x=>[x.q,x.p]),n:rid(),ts:now};
+    if(typeof noteSentN==='function')noteSentN(env.n);
     if(typeof buildHs==='function'){try{const h=await buildHs();if(h)env.hs=h}catch(e){}}
     const live=CH.filter(c=>c.id!=='drive');
     const primary=this.primary(now),stalled=!!(primary&&this._waitSince&&(now-this._waitSince>=3000));
@@ -315,6 +317,7 @@ const LAD=(()=>{
    if(ID.pin&&!await IDOK(o.ip,o.is,'BRLA1|'+o.d+'|'+o.e+'|'+o.upto))return;
    if(ID.pin&&o.is2!=null&&!await IDOK(o.ip,o.is2,'BRLA2|'+o.d+'|'+o.e+'|'+o.upto+'|'+(o.u2||0)))return;
    const u=+o.upto||0,u2=+o.u2||0;
+   if(u>this.seq||u2>this.seq)return;   /* an acknowledgement of positions this phone never numbered: ignored */
    if(u2>this.u2){this.u2=u2;keep('biruni-lad-u2-'+ROOM,String(this.u2))}
    if(u>this.upto){
     this.upto=u;keep('biruni-lad-u-'+ROOM,String(this.upto));

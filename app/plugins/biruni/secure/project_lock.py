@@ -210,8 +210,8 @@ class LockedProject:
         fam = self.header["family"]
         try:
             kek = crypto.derive(password, self.header["kdf"])
-            self.dk = crypto.unb64(crypto.unseal_json(kek, self.header["wrap"], f"{fam}|wrap".encode())["dk"])
-            data = crypto.unseal(self.dk, body, f"{fam}|project".encode())
+            self.dk = crypto.unb64(crypto.unseal_json(kek, self.header["wrap"], f"{fam}|wrap".encode(), max_size=crypto.MAX_SMALL)["dk"])
+            data = crypto.unseal(self.dk, body, f"{fam}|project".encode(), max_size=crypto.MAX_BLOB)
         except crypto.CryptoError as e:
             raise ProjectLockError("wrong_password") from e
         self.folder = gpkg.private_name()

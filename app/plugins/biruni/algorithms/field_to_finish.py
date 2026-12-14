@@ -15,6 +15,7 @@ from qgis.core import (Qgis, QgsCircularString, QgsCompoundCurve, QgsCoordinateR
                        QgsProcessingParameterFileDestination)
 from qgis.PyQt.QtCore import QMetaType
 
+from .. import safe_files
 from ..i18n import tr
 from ..survey.cogo import normalize_digits
 from .base import BiruniAlgorithm
@@ -96,7 +97,7 @@ def _strip_ns(root):
 
 
 def read_jobxml(data):
-    root = _strip_ns(ET.fromstring(data))
+    root = _strip_ns(safe_files.safe_xml_bytes(data))
 
     def coords(rec):
         grid = rec.find("Grid") if rec.find("Grid") is not None else rec.find("ComputedGrid")
@@ -414,7 +415,7 @@ class FieldToFinish(BiruniAlgorithm):
             raise QgsProcessingException(tr("Choose the survey point file."))
         try:
             points, kind = read_points(path, self.parameterAsEnum(parameters, self.FORMAT, context))
-        except ET.ParseError as e:
+        except (ET.ParseError, safe_files.UnsafeFile) as e:
             raise QgsProcessingException(tr("The XML file could not be read: {e}").format(e=e))
         if not points:
             raise QgsProcessingException(tr("No survey points were found in this file."))

@@ -31,6 +31,7 @@ SIGN_PREFIX = "BRMB1|"
 VALID_DAYS = (7, 14, 30)
 INTERVAL = 120
 TIMEOUT = 30
+RECEIPT_REFRESH = 24 * 3600   # a receipt is written again at least this often (its `rt` shows it is fresh)
 OBJ_KEY_RE = re.compile(r"^o/([0-9a-f]{16})/([A-Za-z0-9_-]{1,64})/(\d{6}-[0-9a-f]{12}\.bfp)$")
 
 
@@ -315,6 +316,7 @@ class MailboxIntake:
         self._ut, self._ot = tokens(self.secret, self.room)
         self.seen_path = os.path.join(store.folder, SEEN_NAME)
         self.objects, self.rc_hashes = self._load_seen()
+        self.rc_times = {}   # device -> when its receipt was written last (monotonic): rewritten at least daily
         self._stop = threading.Event()
         self._lock = threading.Lock()
         self.thread = None
@@ -507,8 +509,12 @@ class MailboxIntake:
             items_hash = hashlib.sha256(items_canon.encode("utf-8")).hexdigest()[:24]
             with self._lock:
                 prev_hash = self.rc_hashes.get(dev)
-            if prev_hash == items_hash:
-                continue
+            with self._lock:
+                last_put = self.rc_times.get(dev)
+                if last_put is None and prev_hash == items_hash:
+                    self.rc_times[dev] = last_put = time.monotonic()   # as on the server since the last run
+            if prev_hash == items_hash and time.monotonic() - last_put < RECEIPT_REFRESH:
+                continue   # unchanged, and written less than a day ago; after that it is signed again with a new `rt`
             rc_doc = sign_receipt(self.k, dev, rows)
             rc_bytes = json.dumps(rc_doc, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             try:
@@ -517,6 +523,7 @@ class MailboxIntake:
                 continue
             with self._lock:
                 self.rc_hashes[dev] = items_hash
+                self.rc_times[dev] = time.monotonic()
             changed = True
 
         if changed:

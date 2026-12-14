@@ -16,6 +16,7 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
                        QgsProcessingParameterString)
 from qgis.PyQt.QtCore import QMetaType
 
+from .. import safe_files
 from ..i18n import tr
 from .base import BiruniAlgorithm
 
@@ -45,7 +46,7 @@ def read_landxml(path):
     """{'units', 'epsg', 'points': [(name, code, desc, n, e, z)], 'surfaces': [{name,
     points:{id:(n,e,z)}, faces:[(a,b,c)], hidden}], 'parcels': [{name, area, ring:
     [(n,e)]}]}"""
-    root = _strip_ns(ET.parse(path).getroot())
+    root = _strip_ns(safe_files.safe_xml_parse(path))
     out = {"units": "", "epsg": "", "points": [], "surfaces": [], "parcels": []}
     units = root.find("Units")
     if units is not None and len(units):
@@ -225,7 +226,7 @@ class LandXmlImport(BiruniAlgorithm):
             raise QgsProcessingException(tr("Choose the LandXML file."))
         try:
             data = read_landxml(path)
-        except ET.ParseError as e:
+        except (ET.ParseError, safe_files.UnsafeFile) as e:
             raise QgsProcessingException(tr("The XML file could not be read: {e}").format(e=e))
         crs = self.parameterAsCrs(parameters, self.CRS, context)
         if not crs.isValid() and data["epsg"]:

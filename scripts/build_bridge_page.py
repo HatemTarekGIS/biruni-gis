@@ -43,6 +43,8 @@ from biruni.seal.page import public_page as seal_page  # noqa: E402
 from biruni.secure import csp, door  # noqa: E402
 
 KEY = os.path.join(ROOT, "_secrets", "update-signing.key")
+# further keys that also sign the release lists (release.sigs) once they exist: a spare key, or a key made for the site
+MORE_KEYS = [os.path.join(ROOT, "_secrets", n) for n in ("site-signing.key", "update-signing-spare.key")]
 args = [a for a in sys.argv[1:] if a != "--sign-only"]
 out = args[0] if args else os.path.join(ROOT, "build", "bridge-page")
 photos = os.path.normpath(out) + "-photos"
@@ -59,11 +61,17 @@ NOT_FOUND_HTML = (
     "<title>Biruni GIS</title></head>"
     "<body><p>Page not found.</p></body></html>"
 )
+HSTS = "Strict-Transport-Security: max-age=15552000"   # six months, no includeSubDomains / preload
 PHOTOS_HEADERS = (
     "/*\n"
     "  Content-Security-Policy: frame-ancestors 'none'\n"
     "  X-Content-Type-Options: nosniff\n"
     "  Referrer-Policy: no-referrer\n"
+    "  " + HSTS + "\n"
+    "  Permissions-Policy: camera=(self), geolocation=(self), microphone=()\n"
+    "\n"
+    "/p/sw.js\n"
+    "  Cache-Control: no-cache\n"
     "\n"
     "/p/scan.js\n"
     "  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'none'\n"
@@ -73,11 +81,13 @@ MAIN_HEADERS = (
     "/*\n"
     "  Content-Security-Policy: frame-ancestors 'self'\n"
     "  X-Content-Type-Options: nosniff\n"
+    "  " + HSTS + "\n"
 )
 HELPER_HEADERS = (
     "/*\n"
     "  Content-Security-Policy: frame-ancestors https://photos.biruni-gis.com\n"
     "  X-Content-Type-Options: nosniff\n"
+    "  " + HSTS + "\n"
 )
 
 
@@ -107,12 +117,24 @@ MANIFEST_JSON = (
 )
 
 
+def photos_headers(page):
+    """_headers of the photos site. The page's own policy is also sent as a header (so it holds before any HTML is
+    parsed) when it fits in a header line; the <meta> stays either way. A header cannot be longer than the host allows."""
+    import re
+    m = re.search(r'<meta http-equiv="Content-Security-Policy" content="([^"]+)"', page)
+    head = PHOTOS_HEADERS
+    if m and len(m.group(1)) < 2000:
+        extra = "/p/\n  Content-Security-Policy: " + m.group(1) + "\n\n"
+        head = head.replace("/p/sw.js\n", extra + "/p/sw.js\n", 1)
+    return head
+
+
 def sign(folder):
     if not os.path.isfile(KEY):
         print("NOT signed: no", KEY, "- every office PC will refuse links to these pages")
         return
-    rel = door.sign_folder(folder, KEY)
-    print(f"signed {folder}/release.json: {len(rel['files'])} files, version {rel['version']}")
+    rel = door.sign_folder(folder, KEY, MORE_KEYS)
+    print(f"signed {folder}/release.json: {len(rel['files'])} files, version {rel['version']}, seq {rel['seq']}")
 
 
 if "--sign-only" in sys.argv[1:]:
@@ -140,7 +162,7 @@ page = bridge.with_csp(page, connect=(_dp.API,), frames=(_dp.HELPER,))
 
 # ---- photos site (https://photos.biruni-gis.com/) ----------------------------------------------------------------
 _write(os.path.join(photos, "p", "index.html"), page)
-_write(os.path.join(photos, "p", "sw.js"), bridge.SW_JS)   # opens without internet
+_write(os.path.join(photos, "p", "sw.js"), bridge.sw_js(bridge.sw_build_id(page)))   # opens without internet; one cache per release
 _write(os.path.join(photos, "p", "scan.js"), bridge.scan_worker_js())
 _copy_icon(bridge.scan_wasm_path(), os.path.join(photos, "p", "zxing_reader.wasm"))
 _write(os.path.join(photos, "p", "manifest.webmanifest"), MANIFEST_JSON)
@@ -154,7 +176,7 @@ _write(os.path.join(photos, "r", "index.html"), room_page())
 _write(os.path.join(photos, "p", "drive", "index.html"), drive_return_page())
 _write(os.path.join(photos, "index.html"), PHOTOS_INDEX_HTML)
 _write(os.path.join(photos, "404.html"), NOT_FOUND_HTML)
-_write(os.path.join(photos, "_headers"), PHOTOS_HEADERS)
+_write(os.path.join(photos, "_headers"), photos_headers(page))
 # Biruni's Android app (android/): a QR link to /p/ opens the app, verified by its release certificate.
 # The fingerprint is public (it is in every APK); the key itself stays in _secrets.
 ANDROID_CERT_SHA256 = ("F7:DE:2A:25:24:A6:BA:F0:98:26:0C:13:8C:23:72:D4:"

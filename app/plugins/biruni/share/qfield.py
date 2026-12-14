@@ -29,6 +29,7 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
                        QgsVectorLayerUtils)
 from qgis.PyQt.QtCore import QMetaType
 
+from .. import safe_files
 from ..i18n import tr
 from .webmap import json_value
 
@@ -462,8 +463,11 @@ def _resolve(returned):
         folder = returned
     elif returned.lower().endswith(".zip"):
         folder = os.path.join(tempfile.mkdtemp(prefix="biruni-field-"))
-        with zipfile.ZipFile(returned) as z:
-            z.extractall(folder)
+        try:
+            safe_files.safe_extract(returned, folder)
+        except (safe_files.UnsafeFile, OSError) as e:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise ValueError(tr("This archive cannot be opened safely: {why}").format(why=e)) from None
         for root, _dirs, files in os.walk(folder):
             if MANIFEST in files:
                 folder = root

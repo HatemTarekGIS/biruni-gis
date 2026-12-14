@@ -1,1 +1,8 @@
-{"private":true,"type":"module"}
+{
+  "name": "biruni-relay",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "wrangler": "4.172.1"
+  }
+}

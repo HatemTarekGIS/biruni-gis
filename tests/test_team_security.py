@@ -119,6 +119,41 @@ except wire.WireError:
     check(True, "an old token stops working")
 token = r4["member"]["token"]
 
+# ---- 1b. a refused message gets the same empty 403, whatever the reason (PC-F20) -------------------------------
+import http.client  # noqa: E402
+import time as _time  # noqa: E402
+
+from biruni.secure import crypto as _crypto  # noqa: E402
+
+
+def raw_post(body, path="hello"):
+    def go():
+        c = http.client.HTTPConnection("127.0.0.1", host.hub.port, timeout=10)
+        c.request("POST", "/" + path, body=body, headers={"Content-Type": "application/octet-stream"})
+        r = c.getresponse()
+        out = (r.status, r.read(), r.getheader("Content-Length"))
+        c.close()
+        return out
+    return in_thread(go)
+
+
+good = wire.Sealer(keys.key)
+old = _crypto.seal(keys.key, _crypto.canonical({"ts": _time.time() - 3600, "n": "ab" * 8, "m": {}}), wire.AAD, compress=True)
+wrong_key = wire.Sealer(b"\x07" * 32).seal({"x": 1})
+once = good.seal({"id": "q" * 32, "name": "Q", "pub": "00" * 32})
+for what, body in (("a wrong room key", wrong_key), ("a message that is too old", old), ("random bytes", os.urandom(80))):
+    st, data, ln = raw_post(body)
+    check(st == 403 and data == b"" and ln == "0", f"{what}: 403 with an empty body ({st}, {len(data)} bytes)")
+st1, data1, _l = raw_post(once)
+st2, data2, ln2 = raw_post(once)
+check(st1 != 403 or data1 == b"", "the first copy of a good message is read")
+check(st2 == 403 and data2 == b"" and ln2 == "0", f"the same message sent again: 403 with an empty body ({st2}, {len(data2)} bytes)")
+try:
+    in_thread(lambda: wire.Client(wire.Sealer(b"\x07" * 32), addr).call("hello", {}))
+    check(False, "the joining side gets an error for a wrong room key")
+except wire.WireError as e:
+    check("403" in str(e), f"the joining side still shows a plain error for the empty 403 ({e})")
+
 
 # ---- 2. forged replays and forged authors -----------------------------------------------------------------------
 def op(kind="del", fid=1, author=None, seed=None, replay=False, **extra):

@@ -12,6 +12,7 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
                        QgsProcessingParameterString, QgsProcessingParameterVectorLayer, QgsProject)
 from qgis.PyQt.QtCore import QByteArray, QDate, QDateTime, QMetaType
 
+from .. import safe_files
 from ..i18n import tr
 from .base import BiruniAlgorithm
 
@@ -201,6 +202,7 @@ def write_image(data_or_path, dest, ext, max_px=0, quality=90, gps=None):
         from PIL import Image, ImageOps
     except ImportError:
         return False
+    safe_files.image_limits()      # a picture that would need more memory than a photo ever does is copied as it is
     src = io.BytesIO(data_or_path) if isinstance(data_or_path, (bytes, bytearray)) else data_or_path
     try:
         img = Image.open(src)
@@ -208,6 +210,13 @@ def write_image(data_or_path, dest, ext, max_px=0, quality=90, gps=None):
         img = ImageOps.exif_transpose(img)
     except Exception:  # noqa: BLE001 - not an image Pillow reads: copy it unchanged
         return False
+    try:
+        return _encode(img, exif, dest, ext, max_px, quality, gps, Image)
+    except safe_files.bomb_errors():
+        return False
+
+
+def _encode(img, exif, dest, ext, max_px, quality, gps, Image):
     if max_px and max(img.size) > max_px:
         img.thumbnail((max_px, max_px), Image.Resampling.LANCZOS)
     if 0x0112 in exif:

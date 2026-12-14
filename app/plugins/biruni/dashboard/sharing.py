@@ -68,6 +68,7 @@ class Sharing:
         out = {"lan": [], "anywhere": None}
         if self.lan is not None:
             out["lan"] = [self.lan.url(ip, card, self.lang, tv) for ip in self.addresses()]
+            out["fingerprint"] = getattr(self.lan, "fingerprint", "")
         if self.anywhere is not None and self.anywhere.running():
             out["anywhere"] = self.anywhere.url(card, self.lang, tv)
         return out

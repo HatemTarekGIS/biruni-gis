@@ -4,6 +4,15 @@ compatibility_date = "2026-01-01"
 workers_dev = false
 
 # In front of the Pages site. manifest.sig and updates/files/* never reach the Worker.
+#
+# The second route (/updates/manifest.json*) exists only to count the update checks of OLD programs, which attach the
+# counting query to the manifest request. From the program version that reports on /api/check instead, nothing needs
+# this route, and it is a risk: if the account's request quota runs out, a route in "fail closed" mode would also stop
+# the update file. REMOVE THE SECOND ROUTE once >= 0.3.15 is the norm (check /stats/ for the versions in use). Until then
+# set both routes to "Fail open" in the Cloudflare dashboard (Workers Routes -> failure mode). It is not removed now.
+#
+# Secret (not in this file, never in the database): STATS_KEY = any long random text,
+#   npx --no-install wrangler secret put STATS_KEY      (deploy_stats.ps1 refuses to deploy without it)
 routes = [
   { pattern = "biruni-gis.com/api/*", zone_name = "biruni-gis.com" },
   { pattern = "biruni-gis.com/updates/manifest.json*", zone_name = "biruni-gis.com" }

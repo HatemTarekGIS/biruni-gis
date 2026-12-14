@@ -183,7 +183,8 @@ try:
 
     # ---- 1. tokens_match_worker ------------------------------------------------------------------------------------
     pv = mailbox.probe(host)
-    check(pv == {"rel": 2, "mb": True}, f"probe returns rel:2, mb:True ({pv})")
+    check(isinstance(pv, dict) and isinstance(pv.get("rel"), int) and pv["rel"] >= 2 and pv.get("mb") is True,
+          f"probe returns rel>=2, mb:True ({pv})")
 
     cert_dir = os.path.join(work, "cert")
     photos_dir = os.path.join(work, "photos")
@@ -268,6 +269,21 @@ try:
           and recipients.pin_of(rc_doc["ip"]) == pin
           and rc_items == [["mb-photo-0001", c1, ssha1[:8]]],
           f"receipt_written ({rc_doc})")
+
+    # ---- 4b. a receipt that did not change is written again at least daily (a fresh `rt`) -----------------------------
+    intake.scan()
+    _s, raw_same = http_call("GET", f"/mb/rc/{room}/dev_01.json", token=ut)
+    rt_same = json.loads(raw_same.decode("utf-8")).get("rt")
+    time.sleep(0.01)
+    mailbox.RECEIPT_REFRESH = 0
+    try:
+        intake.scan()
+    finally:
+        mailbox.RECEIPT_REFRESH = 24 * 3600
+    _s, raw_new = http_call("GET", f"/mb/rc/{room}/dev_01.json", token=ut)
+    rt_new = json.loads(raw_new.decode("utf-8")).get("rt")
+    check(rt_same == rc_doc.get("rt") and isinstance(rt_new, int) and rt_new > rt_same,
+          f"an unchanged receipt is left alone, then signed again with a newer rt when it is a day old ({rt_same} -> {rt_new})")
 
     # ---- 5. already_at_office --------------------------------------------------------------------------------------
     # Photo arrives first over direct bridge; later its .bfp is in R2 -> pull marks r2, no duplicate photo event

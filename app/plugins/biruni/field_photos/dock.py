@@ -1316,6 +1316,36 @@ class FieldPhotosDock(QDockWidget):
         self.hint.setWordWrap(True)
         qv.addWidget(self.qr)
         qv.addWidget(self.url)
+        # the QR code leaves this computer as a picture: saved, copied, or sent over WhatsApp
+        self.qr_actions = QWidget()
+        qa = QHBoxLayout(self.qr_actions)
+        qa.setContentsMargins(0, 0, 0, 0)
+        qa.setSpacing(6)
+        self.qr_save_btn = QPushButton(tr("Save image"))
+        self.qr_save_btn.setToolTip(tr("Save the QR code as a picture on this computer"))
+        self.qr_save_btn.clicked.connect(self._qr_save)
+        self.qr_copy_btn = QPushButton(tr("Copy image"))
+        self.qr_copy_btn.setToolTip(tr("Copy the QR code picture, then paste it in any chat or document"))
+        self.qr_copy_btn.clicked.connect(self._qr_copy)
+        self.qr_wa_btn = QPushButton(tr("Share on WhatsApp"))
+        self.qr_wa_btn.setToolTip(tr("Opens WhatsApp with the link written; the picture is copied - paste it "
+                                     "in the chat if you want it too"))
+        self.qr_wa_btn.clicked.connect(self._qr_whatsapp)
+        try:
+            from .. import icons
+
+            for b, n in ((self.qr_save_btn, "device-floppy"), (self.qr_copy_btn, "copy"),
+                         (self.qr_wa_btn, "brand-whatsapp")):
+                if icons.exists(n):
+                    b.setIcon(icons.icon(n, "#5b6470"))
+        except Exception:  # noqa: BLE001 - a missing icon never blocks the buttons
+            pass
+        for b in (self.qr_save_btn, self.qr_copy_btn, self.qr_wa_btn):
+            qa.addWidget(b, 1)
+        self.qr_actions.setVisible(False)
+        self._qr_url = ""
+        self._qr_who = ""
+        qv.addWidget(self.qr_actions)
         qv.addWidget(self.hint)
         pl["photos"].addWidget(qr_card)
 
@@ -1650,7 +1680,7 @@ class FieldPhotosDock(QDockWidget):
             self._active_folder(), self.form(), mirror_folder=self._mirror_folder()
         )
         hk = self.server.handover if self.server is not None else HandoverKey(self._cert_folder())
-        total = imported = skipped = unseal_failed = damaged = 0
+        total = imported = skipped = unseal_failed = damaged = unverified = 0
         refused = []
         new_records = []
         failed_files = []
@@ -1666,6 +1696,7 @@ class FieldPhotosDock(QDockWidget):
             skipped += res["skipped"]
             unseal_failed += int(res.get("unseal_failed") or 0)
             damaged += int(res.get("damaged") or 0)
+            unverified += int(res.get("unverified") or 0)
             refused.extend(res["refused"])
             new_records.extend(res["records"])
         if new_records:
@@ -1679,6 +1710,7 @@ class FieldPhotosDock(QDockWidget):
             "skipped": skipped,
             "unseal_failed": unseal_failed,
             "damaged": damaged,
+            "unverified": unverified,
             "refused": refused,
             "records": new_records,
             "failed_files": failed_files,
@@ -1708,6 +1740,9 @@ class FieldPhotosDock(QDockWidget):
         damaged_n = int(res.get("damaged") or 0)
         if damaged_n > 0:
             notes.append(tr("{n} items were changed or damaged after sealing and were not imported").format(n=damaged_n))
+        unver_n = int(res.get("unverified") or 0)
+        if unver_n > 0:
+            notes.append(tr("{n} items: sender not verified").format(n=unver_n))
         other_n = len(res.get("refused") or ()) - unseal_n - damaged_n
         if other_n > 0:
             notes.append(tr("{n} items were refused").format(n=other_n))
@@ -1896,9 +1931,23 @@ class FieldPhotosDock(QDockWidget):
             else:
                 self._base_qr_url = self.server.url(ips[0])
                 self._base_qr_tip = "\n".join(self.server.url(ip) for ip in ips)
+                try:   # the certificate's fingerprint, to compare with what the phone's warning shows (optional)
+                    from ..gps import browser as _gb
+
+                    fpf = getattr(_gb, "cert_fingerprint", None)
+                    fp = fpf(self.server.cert) if callable(fpf) else ""
+                    if fp:
+                        self._base_qr_tip += "\n" + tr("Certificate SHA-256: {f}").format(f=fp)
+                except Exception:  # noqa: BLE001 - only a hint
+                    pass
                 self._show_qr(self._base_qr_url, self._base_qr_tip)
                 self._status(tr("Scan the code with the phone's camera."))
         self.set_qr_mode(self.qr_mode.currentData() or "shared")
+        lost = int(getattr(self.server.store, "secrets_lost", 0) or 0)
+        if lost and not getattr(self, "_told_secrets_lost", False):
+            self._told_secrets_lost = True   # once: the personal QR codes came from another computer or user
+            self._say(tr("The personal QR codes of {n} field members cannot be read on this computer (the list came "
+                         "from another computer). Issue new ones in the team list.").format(n=lost), "warn", 15)
         self.plugin.activity.log("field_photos", "started", mode, mode, 1)
         self._nag_keys_once()
         self._offer_indoor()
@@ -1927,6 +1976,11 @@ class FieldPhotosDock(QDockWidget):
         from . import bridge, ladder
 
         key = bridge.load_key(QgsSettings())
+        age = bridge.key_age_days(QgsSettings())
+        if age is not None and age >= bridge.KEY_OLD_DAYS and not getattr(self, "_told_key_old", False):
+            self._told_key_old = True
+            self._say(tr("The phone code is {n} days old. Make a new code for everyone (New code) so that old copies of "
+                         "the QR code stop working.").format(n=age), "warn", 15)
         self.server.set_ladder(key)
         self.server.org_host = bridge.org_host()
         try:
@@ -1934,6 +1988,10 @@ class FieldPhotosDock(QDockWidget):
         except OSError as e:
             self._status(tr("It could not be done: {e}").format(e=e))
             return
+        if not getattr(self.bridge, "sandboxed", True) and not getattr(self, "_told_no_sandbox", False):
+            self._told_no_sandbox = True   # once: the engine lacks the sandbox libraries (an older installation)
+            self._say(tr("This installation runs the phone link without the browser sandbox. Reinstall Biruni to fix it."),
+                      "warn", 15)
         self._bridge_tunnel = ladder.TunnelLink(self.server.port)
         self._bridge_since = time.monotonic()
         self._relays_up = 0
@@ -1951,6 +2009,11 @@ class FieldPhotosDock(QDockWidget):
         self._base_qr_tip = url
         self._show_qr(url, url)
         self.url.setText(bridge.PAGE_URL.split("://", 1)[1])
+        from ..secure import door as _door
+
+        if (_door.LAST.get("p/index.html") or {}).get("state") == "offline":
+            self._say(tr("The phone page could not be checked (no internet): the link is shown without the check."),
+                      "warn", 10)
         self._status(tr("Connecting to the relays…"))
 
     def _start_mailbox(self):
@@ -2070,8 +2133,7 @@ class FieldPhotosDock(QDockWidget):
             except OSError:
                 pass
             self.server = None
-        self.qr.clear()
-        self.url.clear()
+        self._clear_qr()
         self.start_btn.setText(tr("Start"))
         self.team = {}
         self._photo_records = {}
@@ -2094,6 +2156,95 @@ class FieldPhotosDock(QDockWidget):
         self.qr.setPixmap(pm)
         self.url.setText(url)
         self.url.setToolTip(tooltip or url)
+        self._qr_url = url
+        self._qr_who = ""
+        self.qr_actions.setVisible(True)
+
+    def _clear_qr(self):
+        self.qr.clear()
+        self.url.clear()
+        self._qr_url = ""
+        self._qr_who = ""
+        self.qr_actions.setVisible(False)
+
+    def _qr_card(self):
+        """The QR code as a clean picture to hand on: title, the member's name if it is personal, the code,
+        and one line saying what to do with it."""
+        from qgis.PyQt.QtCore import QRectF
+        from qgis.PyQt.QtGui import QFont, QImage, QPainter
+
+        from ..gps.browser import qr_png
+
+        code = QImage.fromData(qr_png(self._qr_url, 12))
+        w = max(760, code.width() + 120)
+        top, gap = 150 if self._qr_who else 110, 30
+        h = top + code.height() + gap + 120
+        img = QImage(w, h, QImage.Format.Format_RGB32)
+        img.fill(QColor("#ffffff"))
+        p = QPainter(img)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+        p.fillRect(QRectF(0, 0, w, 8), QColor("#1f6f5c"))
+        f = QFont("Segoe UI")
+        f.setPixelSize(38)
+        f.setBold(True)
+        p.setFont(f)
+        p.setPen(QColor("#111111"))
+        center = int(Qt.AlignmentFlag.AlignCenter)
+        p.drawText(QRectF(20, 30, w - 40, 56), center, tr("Biruni - field photos"))
+        if self._qr_who:
+            f.setPixelSize(28)
+            f.setBold(False)
+            p.setFont(f)
+            p.setPen(QColor("#1f6f5c"))
+            p.drawText(QRectF(20, 88, w - 40, 44), center, self._qr_who)
+        p.drawImage(int((w - code.width()) / 2), top, code)
+        f.setPixelSize(24)
+        f.setBold(False)
+        p.setFont(f)
+        p.setPen(QColor("#444444"))
+        p.drawText(QRectF(30, top + code.height() + gap, w - 60, 80), center | int(Qt.TextFlag.TextWordWrap),
+                   tr("Scan this code with the phone's camera to send photos to the office."))
+        p.end()
+        return img
+
+    def _qr_save(self):
+        if not self._qr_url:
+            return
+        pics = os.path.join(os.path.expanduser("~"), "Pictures")
+        name = "Biruni-QR" + ("-" + "".join(c for c in self._qr_who if c.isalnum() or c in " -_").strip()
+                              if self._qr_who else "") + ".png"
+        path, _ = QFileDialog.getSaveFileName(self, tr("Save the QR code"),
+                                              os.path.join(pics if os.path.isdir(pics) else "", name),
+                                              tr("PNG image (*.png)"))
+        if not path:
+            return
+        if not path.lower().endswith(".png"):
+            path += ".png"
+        if self._qr_card().save(path, "PNG"):
+            self._say(tr("The QR code was saved: {p}").format(p=path))
+        else:
+            self._say(tr("The picture could not be saved there. Choose another folder."), "warning")
+
+    def _qr_copy(self, quiet=False):
+        if not self._qr_url:
+            return False
+        QApplication.clipboard().setImage(self._qr_card())
+        if not quiet:
+            self._say(tr("The QR code picture is copied. Paste it (Ctrl+V) in the chat or document."))
+        return True
+
+    def _qr_whatsapp(self):
+        if not self._qr_url:
+            return
+        self._qr_copy(quiet=True)
+        text = tr("Open this link on your phone to join the Biruni field team:") + "\n" + self._qr_url
+        q = quote(text, safe="")
+        # the WhatsApp program on this computer if there is one, otherwise WhatsApp in the browser
+        if not QDesktopServices.openUrl(QUrl("whatsapp://send?text=" + q)):
+            QDesktopServices.openUrl(QUrl("https://wa.me/?text=" + q))
+        self._say(tr("WhatsApp opens with the link written. The QR picture is copied too: paste it (Ctrl+V) "
+                     "in the chat if you want to send it."), secs=10)
 
     # ---- events ----------------------------------------------------------------
     def _read_events(self):
@@ -2130,8 +2281,7 @@ class FieldPhotosDock(QDockWidget):
                     self._status(tr("The secure address could not be opened. Check the internet, or use "
                                     "\"Phone nearby\"."))
                 elif kind == "ended" and self.server is not None:
-                    self.qr.clear()
-                    self.url.clear()
+                    self._clear_qr()
                     self._status(tr("The internet address closed. Press Stop, then Start, for a new one."))
         if self._bridge_tunnel is not None and self.server is not None and self.bridge is not None:
             from . import bridge
@@ -2152,8 +2302,7 @@ class FieldPhotosDock(QDockWidget):
             while not self.bridge.events.empty():
                 kind, value = self.bridge.events.get_nowait()
                 if kind == "ended" and self.server is not None:
-                    self.qr.clear()
-                    self.url.clear()
+                    self._clear_qr()
                     self._status(tr("The bridge stopped ({e}). Press Stop, then Start.")
                                  .format(e=(self.bridge.log or [str(value)])[-1][-160:]))
             if (self._relays_up == 0 and self.bridge is not None and self.bridge.running()
@@ -2944,6 +3093,37 @@ class FieldPhotosDock(QDockWidget):
             self._say(tr("Blocked device {d} ({who}). Existing photos are kept.").format(
                 d=r["device_id"], who=r["name"]), "ok")
 
+    def _device_store(self):
+        from .server import PhotoStore
+
+        if self.server is not None and hasattr(self.server.store, "approve_device"):
+            return self.server.store
+        return PhotoStore(self._active_folder(), self.form())
+
+    def _approve_selected_device(self):
+        sel = self._selected_surveyors()
+        key = str(sel[0].get("device_id") or "") if sel else ""
+        if not key:
+            self._say(tr("Select a field member in the list first."), "warn")
+            return
+        if self._device_store().approve_device(key):
+            self._say(tr("{who}: the new phone is approved. Their photos are accepted again.").format(
+                who=sel[0].get("name") or key), "ok")
+        else:
+            self._say(tr("{who}: no new phone is waiting for approval.").format(who=sel[0].get("name") or key), "info")
+
+    def _forget_selected_device(self):
+        sel = self._selected_surveyors()
+        key = str(sel[0].get("device_id") or "") if sel else ""
+        if not key:
+            self._say(tr("Select a field member in the list first."), "warn")
+            return
+        if self._device_store().forget_device(key):
+            self._say(tr("{who}: the phone key is forgotten. The next phone that signs becomes the member's phone.").format(
+                who=sel[0].get("name") or key), "ok")
+        else:
+            self._say(tr("{who}: no phone key was kept.").format(who=sel[0].get("name") or key), "info")
+
     def _save_daily_report_dialog(self):
         day = dt.datetime.now().astimezone().strftime("%Y-%m-%d")
         path, _ = QFileDialog.getSaveFileName(
@@ -2971,6 +3151,8 @@ class FieldPhotosDock(QDockWidget):
         m.addSeparator()
         m.addAction(tr("Field member QR code…"), self._surveyor_qr_dialog)
         m.addAction(tr("New QR code for this field member"), self._replace_selected_surveyor_qr)
+        m.addAction(tr("Approve this member's new phone"), self._approve_selected_device)
+        m.addAction(tr("Forget this member's phone key"), self._forget_selected_device)
         m.addSeparator()
         m.addAction(tr("Export their work…"), self._export_selected_surveyor)
         m.addAction(tr("Unify name…"), self._unify_selected_surveyor)
@@ -3094,6 +3276,7 @@ class FieldPhotosDock(QDockWidget):
         frag = f"sk={entry['secret']}&sn={quote(entry['name'])}"
         url = f"{base}&{frag}" if "#" in base else f"{base}#{frag}"
         self._show_qr(url, f"{entry['name']} — {url}")
+        self._qr_who = entry["name"]
         self.url.setText(f"{entry['name']} ({entry['id']})")
         self._show_team(include_disk=True)
         self._drive_retry()
@@ -3109,6 +3292,9 @@ class FieldPhotosDock(QDockWidget):
         else:
             res = PhotoStore(self._active_folder(), self.form()).revoke_surveyor_key(key, reason=reason)
         self._show_team(include_disk=True)
+        if res:
+            self._say(tr("To end access completely, also make a new code for everyone (New code) once you stop."),
+                      "warn", 12)
         return res
 
     def _surveyor_qr_dialog(self):
@@ -3257,6 +3443,9 @@ class FieldPhotosDock(QDockWidget):
         self._show_team()
         self.received += len(new_recs)
         self.count.setText(tr("Photos received: {n}").format(n=self.received))
+        if self.server is not None:   # how much this session has taken (the drive can fill up)
+            mb = getattr(self.server, "session_bytes", 0) / (1024 * 1024)
+            self.count.setToolTip(tr("Received in this session: {s} MB").format(s=f"{mb:.0f}"))
         # a full original replacing its preview is the same photo: told once, when the first copy came
         if new_recs:
             senders = sorted({r.get("by") or r.get("device") or tr("a phone") for r in new_recs})

@@ -66,7 +66,7 @@ class WorkService : Service() {
             end()
             return
         }
-        holdLock(WorkPolicy.wake(w, now))
+        holdLock(WorkPolicy.wake(w, now, startedAt))
         val kind = WorkPolicy.kind(w)
         val count = if (kind == WorkPolicy.Kind.SENDING) w.s else 0
         if (kind != shownKind || count != shownCount) {

@@ -542,9 +542,20 @@ namespace Biruni.Crash
         static readonly Regex UserPath = new Regex(@"[A-Za-z]:[\\/]Users[\\/][^\\/\r\n""<>|]+", RegexOptions.IgnoreCase);
 
         // the user's name is not part of a report that may be shared
+        static readonly Regex Secret = new Regex(@"(token|key|apikey|api_key|password|access_token|sig)=[""']?[^&\s""']+", RegexOptions.IgnoreCase);
+        static readonly Regex PageKey = new Regex(@"(?<![A-Za-z0-9_])k=[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])");
+
+        // the same rules as redact() in support.py: the user's folder and name, and secrets in addresses
         public static string Redact(string text)
         {
-            return UserPath.Replace(text, "%USERPROFILE%");
+            if (string.IsNullOrEmpty(text)) return text;
+            text = UserPath.Replace(text, "%USERPROFILE%");
+            string name = Environment.UserName;
+            if (!string.IsNullOrEmpty(name) && name.Length >= 3)
+                text = Regex.Replace(text, "(?<![A-Za-z0-9_])" + Regex.Escape(name) + "(?![A-Za-z0-9_])", "<user>",
+                                     RegexOptions.IgnoreCase);
+            text = Secret.Replace(text, "$1=***");
+            return PageKey.Replace(text, "k=***");
         }
 
         static void Add(StringBuilder sb, string line)

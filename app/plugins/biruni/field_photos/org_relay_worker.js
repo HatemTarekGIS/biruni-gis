@@ -3,13 +3,28 @@ const FRAME_RE = /^[A-Za-z0-9_-]{24,90000}$/;
 const MAX_ROOMS = 2000;
 const MAX_ROOM_SOCKETS = 64;
 const REPLAY_WINDOW_MS = 60000;
-const REPLAY_MAX = 20;
+const REPLAY_MAX = 8;
+const REPLAY_ROOM_BYTES = 262144;      // replay kept for one room
+const REPLAY_HUB_BYTES = 25165824;     // replay kept for the whole hub (24 MB); the oldest goes first
 const RATE_PER_SEC = 5;
 const BURST = 20;
 const MAX_FRAME_LEN = 90000;
 const ROOM_BLOCK_MS = 600000;
 const HOUR_MS = 3600000;
 const DAY_MS = 86400000;
+
+// Per network (the caller gives a keyed, daily code, never the address itself)
+const IP_MAX_SOCKETS = 48;
+const IP_MAX_NEW_ROOMS_PER_HOUR = 30;
+const IP_DAY_SHARE = 16;               // one network may use at most 1/16 of the day budget
+const MAX_IPS = 20000;
+// Budget kept for rooms that already exist: new rooms are refused from this share of the day budget on
+const NEW_ROOM_RESERVE = 0.85;
+// One socket inside a room may use at most half of the room's hourly share (and never less than this many)
+const SOCKET_HOUR_MIN = 300;
+// A room's hourly share grows with its sockets: one share per 4 sockets, at most 8 shares
+const ROOM_SCALE_MAX = 8;
+const PRUNE_STEP = 20;                 // rooms looked at per call
 
 class Hub {
   constructor({ roomPerHour = 0, dayBudget = 0 } = {}) {
@@ -19,68 +34,235 @@ class Hub {
     this.dayBudget = Number(dayBudget) || 0;
     this.day = null;
     this.dayCount = 0;
+    this.ips = new Map();
+    this.fifo = [];                    // every replay message, oldest first (dead ones are skipped)
+    this.fifoHead = 0;
+    this.replayBytes = 0;
+    this.dirty = false;                // the owner should write snapshot() to storage
+    this._pruneIt = null;
+  }
+
+  // An address becomes a network name: IPv4 as it is, IPv6 cut to its /64. '' when it cannot be read.
+  static maskIp(raw) {
+    let s = String(raw || '').trim().toLowerCase();
+    if (!s) return '';
+    const pct = s.indexOf('%');
+    if (pct >= 0) s = s.slice(0, pct);
+    if (s.indexOf(':') < 0) {
+      return /^\d{1,3}(\.\d{1,3}){3}$/.test(s) && s.split('.').every((n) => Number(n) <= 255) ? s : '';
+    }
+    const colon = s.lastIndexOf(':');
+    if (s.indexOf('.', colon) >= 0) {
+      const v4 = s.slice(colon + 1);
+      if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(v4)) return '';
+      const p = v4.split('.').map(Number);
+      if (p.some((n) => n > 255)) return '';
+      s = s.slice(0, colon + 1) + ((p[0] << 8) | p[1]).toString(16) + ':' + ((p[2] << 8) | p[3]).toString(16);
+    }
+    let groups;
+    const dbl = s.indexOf('::');
+    if (dbl >= 0) {
+      if (s.indexOf('::', dbl + 1) >= 0) return '';
+      const head = s.slice(0, dbl) ? s.slice(0, dbl).split(':') : [];
+      const tail = s.slice(dbl + 2) ? s.slice(dbl + 2).split(':') : [];
+      const fill = 8 - head.length - tail.length;
+      if (fill < 1) return '';
+      groups = head.concat(new Array(fill).fill('0'), tail);
+    } else {
+      groups = s.split(':');
+    }
+    if (groups.length !== 8 || !groups.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return '';
+    const n = groups.map((g) => parseInt(g, 16));
+    if (n.slice(0, 5).every((x) => x === 0) && n[5] === 0xffff) {
+      return [n[6] >> 8, n[6] & 255, n[7] >> 8, n[7] & 255].join('.');   // IPv4 inside IPv6
+    }
+    return 'v6:' + groups.slice(0, 4).map((g) => g.padStart(4, '0')).join(':');
+  }
+
+  // The few numbers that must outlive a hibernation of the owner: the day's count and the blocked rooms.
+  snapshot() {
+    const blocked = {};
+    for (const [topic, room] of this.rooms) {
+      if (room.blockedUntil) blocked[topic] = room.blockedUntil;
+    }
+    return { day: this.day, dayCount: this.dayCount, blocked };
+  }
+
+  restore(obj, now = Date.now()) {
+    if (!obj || typeof obj !== 'object') return false;
+    if (Number.isInteger(obj.day) && obj.day >= 0) {
+      this.day = obj.day;
+      const c = Math.floor(Number(obj.dayCount));
+      this.dayCount = Number.isFinite(c) && c > 0 ? c : 0;
+    }
+    const blocked = obj.blocked && typeof obj.blocked === 'object' ? Object.entries(obj.blocked) : [];
+    for (const [topic, until] of blocked.slice(0, MAX_ROOMS)) {
+      const u = Number(until);
+      if (!TOPIC_RE.test(topic) || !Number.isFinite(u) || u <= now) continue;
+      let room = this.rooms.get(topic);
+      if (!room) {
+        room = this._newRoom(now);
+        this.rooms.set(topic, room);
+      }
+      room.blockedUntil = u;
+    }
+    return true;
+  }
+
+  _newRoom(now) {
+    return { sockets: new Set(), msgs: [], bytes: 0, tokens: this.roomPerHour, maxScale: 1, lastRefill: now, blockedUntil: 0 };
   }
 
   _syncDay(now) {
     const d = Math.floor(now / DAY_MS);
     if (d !== this.day) {
+      if (this.day !== null) this.dirty = true;
       this.day = d;
       this.dayCount = 0;
+      for (const [key, e] of this.ips) {
+        e.msgs = 0;
+        if (e.sockets === 0) this.ips.delete(key);
+      }
+    }
+  }
+
+  _ipEntry(key, now) {
+    let e = this.ips.get(key);
+    if (!e) {
+      if (this.ips.size >= MAX_IPS) {
+        for (const [k, x] of this.ips) {
+          if (x.sockets === 0) this.ips.delete(k);
+          if (this.ips.size < MAX_IPS) break;
+        }
+      }
+      e = { sockets: 0, roomsStart: now, rooms: 0, msgs: 0 };
+      this.ips.set(key, e);
+    }
+    return e;
+  }
+
+  _dropMsg(m) {
+    if (m.dead) return;
+    m.dead = true;
+    this.replayBytes -= m.text.length;
+    const room = m.room;
+    const i = room.msgs.indexOf(m);
+    if (i >= 0) room.msgs.splice(i, 1);
+    room.bytes -= m.text.length;
+  }
+
+  _expire(room, now) {
+    for (const m of room.msgs.slice()) {
+      if (now - m.ts > REPLAY_WINDOW_MS) this._dropMsg(m);
+    }
+  }
+
+  // The hub-wide replay budget: the oldest message of any room goes first.
+  _evict() {
+    while (this.replayBytes > REPLAY_HUB_BYTES && this.fifoHead < this.fifo.length) {
+      this._dropMsg(this.fifo[this.fifoHead]);
+      this.fifoHead += 1;
+    }
+    this._compactFifo();
+  }
+
+  _compactFifo() {
+    while (this.fifoHead < this.fifo.length && this.fifo[this.fifoHead].dead) this.fifoHead += 1;
+    if (this.fifoHead > 1024 && this.fifoHead * 2 > this.fifo.length) {
+      this.fifo = this.fifo.slice(this.fifoHead);
+      this.fifoHead = 0;
     }
   }
 
   _prune(now) {
     for (const [topic, room] of this.rooms) {
-      room.msgs = room.msgs.filter((m) => now - m.ts <= REPLAY_WINDOW_MS);
-      if (room.blockedUntil && now >= room.blockedUntil) {
-        room.blockedUntil = 0;
-      }
-      if (room.sockets.size === 0 && room.msgs.length === 0 && !room.blockedUntil) {
-        this.rooms.delete(topic);
-      }
+      this._pruneRoom(topic, room, now);
+    }
+    this._compactFifo();
+  }
+
+  _pruneRoom(topic, room, now) {
+    this._expire(room, now);
+    if (room.blockedUntil && now >= room.blockedUntil) {
+      room.blockedUntil = 0;
+    }
+    if (room.sockets.size === 0 && room.msgs.length === 0 && !room.blockedUntil) {
+      this.rooms.delete(topic);
     }
   }
 
-  join(id, topic, now = Date.now()) {
+  // A little housekeeping on every call (at most PRUNE_STEP rooms, round robin), so nothing needs a timer.
+  _pruneSome(now) {
+    if (!this._pruneIt) this._pruneIt = this.rooms.entries();
+    for (let i = 0; i < PRUNE_STEP; i++) {
+      const step = this._pruneIt.next();
+      if (step.done) {
+        this._pruneIt = null;
+        break;
+      }
+      this._pruneRoom(step.value[0], step.value[1], now);
+    }
+    this._compactFifo();
+  }
+
+  // ip: the caller's keyed network code ('' = unknown: the per-network rules are off).
+  // restore: true when a socket that survived a hibernation is entered again (no limits, nothing counted as new).
+  join(id, topic, now = Date.now(), ip = '', restore = false) {
     if (typeof topic !== 'string' || !TOPIC_RE.test(topic)) {
       return { close: 1008 };
     }
     this._syncDay(now);
-    if (this.dayBudget > 0 && this.dayCount >= this.dayBudget) {
+    if (!restore && this.dayBudget > 0 && this.dayCount >= this.dayBudget) {
       return { close: 1013 };
     }
     if (this.sockets.has(id)) {
       this.leave(id);
     }
+    this._pruneSome(now);
     let room = this.rooms.get(topic);
-    if (room && room.blockedUntil > now) {
+    if (!restore && room && room.blockedUntil > now) {
       return { close: 1013 };
     }
     if (room && room.blockedUntil && now >= room.blockedUntil) {
       room.blockedUntil = 0;
     }
-    if (!room && this.rooms.size >= MAX_ROOMS) {
-      this._prune(now);
-      if (this.rooms.size >= MAX_ROOMS) {
-        return { close: 1013 };
-      }
+    const net = ip ? this._ipEntry(ip, now) : null;
+    if (!restore && net && net.sockets >= IP_MAX_SOCKETS) {
+      return { close: 1013 };
     }
     if (!room) {
-      room = {
-        sockets: new Set(),
-        msgs: [],
-        tokens: this.roomPerHour,
-        lastRefill: now,
-        blockedUntil: 0,
-      };
+      if (!restore) {
+        if (this.dayBudget > 0 && this.dayCount >= NEW_ROOM_RESERVE * this.dayBudget) {
+          return { close: 1013 };
+        }
+        if (net) {
+          if (now - net.roomsStart >= HOUR_MS || now < net.roomsStart) {
+            net.roomsStart = now;
+            net.rooms = 0;
+          }
+          if (net.rooms >= IP_MAX_NEW_ROOMS_PER_HOUR) {
+            return { close: 1013 };
+          }
+        }
+        if (this.rooms.size >= MAX_ROOMS) {
+          this._prune(now);
+          if (this.rooms.size >= MAX_ROOMS) {
+            return { close: 1013 };
+          }
+        }
+      }
+      if (net && !restore) net.rooms += 1;
+      room = this._newRoom(now);
       this.rooms.set(topic, room);
     }
     if (!room.sockets.has(id) && room.sockets.size >= MAX_ROOM_SOCKETS) {
       return { close: 1013 };
     }
     room.sockets.add(id);
-    this.sockets.set(id, { topic, tokens: BURST, lastRefill: now });
-    room.msgs = room.msgs.filter((m) => now - m.ts <= REPLAY_WINDOW_MS);
+    const hourCap = this.roomPerHour > 0 ? Math.max(SOCKET_HOUR_MIN, this.roomPerHour / 2) : 0;
+    this.sockets.set(id, { topic, tokens: BURST, lastRefill: now, ip: net ? ip : '', hTokens: hourCap, hRefill: now });
+    if (net) net.sockets += 1;
+    this._expire(room, now);
     return { to: [], replay: room.msgs.map((m) => m.text) };
   }
 
@@ -112,6 +294,11 @@ class Hub {
     if (room.blockedUntil && now >= room.blockedUntil) {
       room.blockedUntil = 0;
     }
+    this._pruneSome(now);
+    const net = sock.ip ? this.ips.get(sock.ip) : null;
+    if (net && this.dayBudget > 0 && net.msgs >= Math.ceil(this.dayBudget / IP_DAY_SHARE)) {
+      return { close: 1013 };
+    }
     const elapsed = Math.max(0, now - sock.lastRefill);
     sock.tokens = Math.min(BURST, sock.tokens + (elapsed * RATE_PER_SEC) / 1000);
     sock.lastRefill = now;
@@ -119,25 +306,49 @@ class Hub {
       return { close: 1013 };
     }
     if (this.roomPerHour > 0) {
+      // this socket's own share of the hour: when it is used up only this socket is closed
+      const hourCap = Math.max(SOCKET_HOUR_MIN, this.roomPerHour / 2);
+      const hElapsed = Math.max(0, now - sock.hRefill);
+      sock.hTokens = Math.min(hourCap, sock.hTokens + (hElapsed * hourCap) / HOUR_MS);
+      sock.hRefill = now;
+      if (sock.hTokens < 1) {
+        return { close: 1013 };
+      }
+      const scale = Math.min(ROOM_SCALE_MAX, Math.max(1, Math.ceil(room.sockets.size / 4)));
+      if (scale > room.maxScale) {
+        // a bigger team gets its bigger share at once, once per size reached (leaving and rejoining gives nothing)
+        room.tokens += this.roomPerHour * (scale - room.maxScale);
+        room.maxScale = scale;
+      }
+      const roomCap = this.roomPerHour * scale;
       const rElapsed = Math.max(0, now - room.lastRefill);
-      room.tokens = Math.min(this.roomPerHour, room.tokens + (rElapsed * this.roomPerHour) / HOUR_MS);
+      room.tokens = Math.min(roomCap, room.tokens + (rElapsed * roomCap) / HOUR_MS);
       room.lastRefill = now;
       if (room.tokens < 1) {
         room.blockedUntil = now + ROOM_BLOCK_MS;
+        this.dirty = true;
         return { close: 1013 };
       }
       room.tokens -= 1;
+      sock.hTokens -= 1;
     }
     sock.tokens -= 1;
     if (this.dayBudget > 0) {
       this.dayCount += 1;
+      if (this.dayCount % 256 === 0) this.dirty = true;
     }
+    if (net) net.msgs += 1;
 
-    room.msgs = room.msgs.filter((m) => now - m.ts <= REPLAY_WINDOW_MS);
-    room.msgs.push({ text, ts: now });
-    if (room.msgs.length > REPLAY_MAX) {
-      room.msgs.splice(0, room.msgs.length - REPLAY_MAX);
+    this._expire(room, now);
+    const m = { text, ts: now, room, dead: false };
+    room.msgs.push(m);
+    room.bytes += text.length;
+    this.fifo.push(m);
+    this.replayBytes += text.length;
+    while (room.msgs.length > REPLAY_MAX || room.bytes > REPLAY_ROOM_BYTES) {
+      this._dropMsg(room.msgs[0]);
     }
+    this._evict();
     const to = [];
     for (const sid of room.sockets) {
       if (sid !== id) {
@@ -153,6 +364,8 @@ class Hub {
       return { to: [], replay: [] };
     }
     this.sockets.delete(id);
+    const net = sock.ip ? this.ips.get(sock.ip) : null;
+    if (net && net.sockets > 0) net.sockets -= 1;
     const room = this.rooms.get(sock.topic);
     if (room) {
       room.sockets.delete(id);
@@ -168,7 +381,7 @@ class Hub {
  * Biruni relay Worker (Cloudflare Workers + Durable Objects Hibernation API).
  * Free-tier note: one hub object serves all rooms; at the limit, connections fail,
  * the client backs off for 10 minutes, and the other levels carry on.
- * No logging of topics or IPs.
+ * No logging of topics or IPs. Per-network limits use a keyed daily code of the caller's network, never the address.
  */
 
 const PATH_RE = /^\/r\/(biruni[0-9a-f]{40})$/;
@@ -201,15 +414,67 @@ function cors(origin) {
   return h;
 }
 
-function json(status, obj, origin) {
+function json(status, obj, origin, extra) {
   return new Response(JSON.stringify(obj), {
     status,
     headers: {
       'Content-Type': 'application/json',
       'Cache-Control': 'no-store',
+      ...(extra || {}),
       ...cors(origin),
     },
   });
+}
+
+// The declared body size: a plain number, or null (missing, chunked, or not a number).
+function declaredLength(request) {
+  const cl = request.headers.get('Content-Length');
+  if (cl === null || !/^\d{1,10}$/.test(cl)) return null;
+  return Number(cl);
+}
+
+// Reads at most `max` bytes of the body; null when there is more (the rest is not read).
+async function readCapped(request, max) {
+  if (!request.body) return new Uint8Array(0);
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      try { await reader.cancel(); } catch {}
+      return null;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.byteLength;
+  }
+  return out;
+}
+
+// Per-device and per-room limits of the mailbox (one bucket can be filled by anyone holding an upload token).
+const MB_DEV_MAX_OBJECTS = 1000;
+const MB_DEV_MAX_BYTES = 2147483648;
+const MB_ROOM_PAGE = 1000;
+
+async function mailboxFull(env, room, dev) {
+  const d = await env.MB.list({ prefix: `o/${room}/${dev}/`, limit: MB_DEV_MAX_OBJECTS });
+  const objs = d.objects || [];
+  let bytes = 0;
+  for (const o of objs) bytes += Number(o.size) || 0;
+  if (objs.length >= MB_DEV_MAX_OBJECTS || d.truncated || bytes > MB_DEV_MAX_BYTES) return true;
+  const r1 = await env.MB.list({ prefix: `o/${room}/`, limit: MB_ROOM_PAGE });
+  if (r1.truncated) {
+    const r2 = await env.MB.list({ prefix: `o/${room}/`, cursor: r1.cursor, limit: MB_ROOM_PAGE });
+    if (r2.truncated || (r2.objects || []).length >= MB_ROOM_PAGE) return true;
+  }
+  return false;
 }
 
 function b64uEnc(buf) {
@@ -285,7 +550,7 @@ async function mailbox(request, env, url) {
   const hasMb = !!(env && env.MB && env.MB_SECRET);
   if (path === '/v') {
     if (method !== 'GET') return json(405, { error: 'method' }, origin);
-    return json(200, { rel: 2, mb: hasMb }, origin);
+    return json(200, { rel: 3, mb: hasMb }, origin);
   }
   if (path === '/t') {
     if (method !== 'GET') return json(405, { error: 'method' }, origin);
@@ -302,8 +567,13 @@ async function mailbox(request, env, url) {
     if (method !== 'POST') return json(405, { error: 'method' }, origin);
     const bearer = getBearer(request);
     if (!bearer) return json(401, { error: 'no-auth' }, origin);
-    const raw = await request.text();
-    if (raw.length > 1024) return json(413, { error: 'too-large' }, origin);
+    // nothing is read before the declared size is known and small (the token needs the room, which is in the body)
+    const declared = declaredLength(request);
+    if (declared === null) return json(411, { error: 'length-required' }, origin);
+    if (declared > 1024) return json(413, { error: 'too-large' }, origin);
+    const rawBytes = await readCapped(request, 1024);
+    if (rawBytes === null) return json(413, { error: 'too-large' }, origin);
+    const raw = new TextDecoder().decode(rawBytes);
     let body;
     try {
       body = JSON.parse(raw);
@@ -327,6 +597,9 @@ async function mailbox(request, env, url) {
       return json(400, { error: 'bad-fields' }, origin);
     }
     if (size > max) return json(413, { error: 'too-large' }, origin);
+    if (await mailboxFull(env, room, dev)) {
+      return json(429, { error: 'quota' }, origin, { 'Retry-After': '3600' });
+    }
     const e = Math.floor(Date.now() / 1000) + URL_TTL;
     const key = `o/${room}/${dev}/${name}`;
     const hKey = await hmacKey(env);
@@ -459,10 +732,11 @@ async function mailbox(request, env, url) {
       if (!(await tokenOk(env, bearer, 'of', room))) {
         return json(403, { error: 'forbidden' }, origin);
       }
-      const buf = await request.arrayBuffer();
-      if (buf.byteLength > MB_MAX.rc) {
-        return json(413, { error: 'too-large' }, origin);
-      }
+      const declared = declaredLength(request);
+      if (declared === null) return json(411, { error: 'length-required' }, origin);
+      if (declared > MB_MAX.rc) return json(413, { error: 'too-large' }, origin);
+      const buf = await readCapped(request, MB_MAX.rc);
+      if (buf === null) return json(413, { error: 'too-large' }, origin);
       await env.MB.put(key, buf);
       return json(200, { ok: true }, origin);
     }
@@ -489,6 +763,16 @@ async function mailbox(request, env, url) {
   return json(404, { error: 'not-found' }, origin);
 }
 
+const SNAP_KEY = 'snap';
+const SALT_PREFIX = 'salt:';
+
+function hex(buf) {
+  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+// Keeps no timers (a Durable Object with a timer cannot hibernate). What must outlive a hibernation is the day's
+// message count and the blocked rooms (Hub.snapshot, a few hundred bytes, written every 256 messages, on a new day
+// and when a room is blocked) and the day's random key (for the per-network code; one key per UTC day, older ones deleted).
 export class HubDO {
   constructor(ctx, env) {
     this.ctx = ctx;
@@ -496,7 +780,71 @@ export class HubDO {
     this.hub = new Hub({ roomPerHour: +env.ROOM_PER_HOUR || 0, dayBudget: +env.DAY_BUDGET || 0 });
     this.ids = new WeakMap();
     this.sockets = new Map();
+    this.salt = null;
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('p', 'q'));
+    this._loadSnapshot();
+  }
+
+  // SQLite-backed objects have the synchronous kv API; otherwise the asynchronous one inside blockConcurrencyWhile.
+  _kv() {
+    const st = this.ctx.storage;
+    return st && st.kv && typeof st.kv.get === 'function' ? st.kv : null;
+  }
+
+  _loadSnapshot() {
+    try {
+      const kv = this._kv();
+      if (kv) {
+        this.hub.restore(kv.get(SNAP_KEY), Date.now());
+      } else if (this.ctx.storage && typeof this.ctx.blockConcurrencyWhile === 'function') {
+        this.ctx.blockConcurrencyWhile(async () => {
+          try {
+            this.hub.restore(await this.ctx.storage.get(SNAP_KEY), Date.now());
+          } catch {}
+        });
+      }
+    } catch {}
+  }
+
+  _flush() {
+    if (!this.hub.dirty) return;
+    this.hub.dirty = false;
+    try {
+      const kv = this._kv();
+      if (kv) kv.put(SNAP_KEY, this.hub.snapshot());
+      else if (this.ctx.storage) this.ctx.storage.put(SNAP_KEY, this.hub.snapshot()).catch(() => {});
+    } catch {}
+  }
+
+  async _daySalt(day) {
+    if (this.salt && this.salt.day === day) return this.salt.v;
+    const kv = this._kv();
+    const key = SALT_PREFIX + day;
+    let v = kv ? kv.get(key) : await this.ctx.storage.get(key);
+    if (typeof v !== 'string' || v.length < 32) {
+      v = hex(crypto.getRandomValues(new Uint8Array(16)));
+      if (kv) {
+        kv.put(key, v);
+        for (const [k] of kv.list({ prefix: SALT_PREFIX })) {
+          if (k !== key) kv.delete(k);
+        }
+      } else {
+        await this.ctx.storage.put(key, v);
+        const old = await this.ctx.storage.list({ prefix: SALT_PREFIX });
+        for (const k of old.keys()) {
+          if (k !== key) await this.ctx.storage.delete(k);
+        }
+      }
+    }
+    this.salt = { day, v };
+    return v;
+  }
+
+  // The address never gets here: only its network name, which becomes a short keyed code that changes every day.
+  async _ipKey(net, now) {
+    const day = String(Math.floor(now / 86400000));
+    const salt = await this._daySalt(day);
+    return hex(await crypto.subtle.digest('SHA-256', ENC.encode(salt + '|' + net))).slice(0, 16);
   }
 
   _ensureRoom(topic, now) {
@@ -507,7 +855,7 @@ export class HubDO {
       if (!att || !att.id) continue;
       this.ids.set(ws, att.id);
       this.sockets.set(att.id, ws);
-      this.hub.join(att.id, topic, now);
+      this.hub.join(att.id, topic, now, typeof att.ip === 'string' ? att.ip : '', true);
     }
   }
 
@@ -529,15 +877,21 @@ export class HubDO {
     if (!m) return new Response('Not found', { status: 404 });
     const topic = m[1];
     const now = Date.now();
+    const net = request.headers.get('X-Biruni-Ip') || '';
+    let ipKey = '';
+    if (net) {
+      try { ipKey = await this._ipKey(net, now); } catch {}
+    }
     this._ensureRoom(topic, now);
 
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     const id = crypto.randomUUID();
     this.ctx.acceptWebSocket(server, [topic]);
-    server.serializeAttachment({ id, topic });
+    server.serializeAttachment({ id, topic, ip: ipKey });
 
-    const res = this.hub.join(id, topic, now);
+    const res = this.hub.join(id, topic, now, ipKey);
+    this._flush();
     if (res.close) {
       try { server.close(res.close, ''); } catch {}
       return new Response(null, { status: 101, webSocket: client });
@@ -562,6 +916,7 @@ export class HubDO {
       return;
     }
     const res = this.hub.message(id, message, now);
+    this._flush();
     if (res.close) {
       this._drop(ws);
       try { ws.close(res.close, ''); } catch {}
@@ -600,7 +955,13 @@ export default {
     if (!originAllowed(request.headers.get('Origin') || '')) {
       return new Response('Forbidden', { status: 403 });
     }
+    // The hub gets the caller's network (IPv6 cut to its /64), never the address itself. A header from the caller is
+    // always thrown away. The hub turns it into a keyed daily code and stores nothing readable.
+    const headers = new Headers(request.headers);
+    headers.delete('X-Biruni-Ip');
+    const net = Hub.maskIp(request.headers.get('CF-Connecting-IP') || '');
+    if (net) headers.set('X-Biruni-Ip', net);
     const stub = env.HUB.get(env.HUB.idFromName('hub'));
-    return stub.fetch(request);
+    return stub.fetch(new Request(request, { headers }));
   },
 };

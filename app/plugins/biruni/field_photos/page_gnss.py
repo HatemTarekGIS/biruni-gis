@@ -281,7 +281,7 @@ async function gqEnsure(){if(!gqApp()||GQ.busy||GQ.probe.on||GQ.probe.starting)r
  GQ.busy=true;
  try{const r=await appCall('gnssStart',{mode:'live',full:full,ms:GQC.LIVE_MS});
   if(r&&r.ok){GQ.act=true;GQ.actFull=full;GQ.evAt=gqNow();GQ.err=''}
-  else{GQ.act=false;GQ.err=(r&&r.err)||'';GQ.retryAt=gqNow()+(GQ.err==='location'?GQC.RETRY_DENIED_MS:GQC.RETRY_MS)}}
+  else{GQ.act=false;GQ.err=(r&&r.err&&r.err!=='hidden')?r.err:'';GQ.retryAt=gqNow()+(GQ.err==='location'?GQC.RETRY_DENIED_MS:GQC.RETRY_MS)}}
  finally{GQ.busy=false}}
 function gqTick(){gqMotionSync();gqEnsure();if(GQ.probe.on)gqProbeUi()}
 /* ---- the check of this phone's receiver (app only) ---- */

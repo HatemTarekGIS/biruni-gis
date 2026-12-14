@@ -1,0 +1,8 @@
+{
+  "name": "biruni-stats",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "wrangler": "4.172.1"
+  }
+}

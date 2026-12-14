@@ -14,6 +14,12 @@ HTML = (
     '<div class="banner amber hide" id="lowSpaceWarn"></div>'
     '<div class="banner amber hide" id="orphanWarn"></div>'
     '<div class="banner red hide" id="damagedWarn"></div>'
+    '<div class="banner amber hide" id="trustNote"></div>'
+    '<div class="sheet hide" id="linkSheet"><div class="panel"><div class="grab"></div>'
+    '<div class="cpath" id="linkTitle"></div><div class="dstate" id="linkBody"></div>'
+    '<div class="dstate hide" id="linkBrand"></div><div class="dstate hide" id="linkWarn"></div>'
+    '<button class="primary cfin" id="linkStay" type="button"></button>'
+    '<button type="button" id="linkGo"></button></div></div>'
     '<div class="dstate hide" id="lastExportInfo"></div>'
 )
 
@@ -32,7 +38,7 @@ var lastBuildMeta={skipped:0,unsealed:0};
  const anchor=$('unsentWarn');
  if(anchor&&anchor.parentNode){
   let after=anchor;
-  for(const id of ['memWarn','rescueWarn','lowSpaceWarn','orphanWarn','damagedWarn']){
+  for(const id of ['memWarn','rescueWarn','lowSpaceWarn','orphanWarn','damagedWarn','trustNote']){
    const el=$(id);
    if(el){after.parentNode.insertBefore(el,after.nextSibling);after=el}
   }
@@ -91,6 +97,56 @@ function validateBridgeLink(raw){
  const o=(hp.get('o')||'').trim().toLowerCase();if(o&&!/^[a-z0-9-]{1,63}\.[a-z0-9-]{1,63}\.workers\.dev$/.test(o))return null;
  const t=hp.get('t')||'';if(t&&!/^[a-z0-9-]{3,80}$/.test(t))return null;
  return {hash:'#'+frag,k:k,i:i,pk:pk,d:hp.get('d')==='1',o:o,t:t,l:hp.get('l')||'',sk:hp.get('sk')||'',sn:hp.get('sn')||''}}
+/* ---- a link for another project or another office computer is never taken without asking ---- */
+let LINK_PEND=null;
+function linkCur(){return typeof HP==='object'&&HP?HP:new URLSearchParams('')}
+/* 'bad' | 'same' | 'ask' (the sheet is open and decides) */
+function linkConsider(raw){
+ const v=validateBridgeLink(raw);if(!v)return 'bad';
+ const np=new URLSearchParams(v.hash.slice(1)),d=typeof linkDiff==='function'?linkDiff(np,linkCur()):'same';
+ if(d==='same')return 'same';
+ LINK_PEND={v:v,diff:d};linkSheetShow();return 'ask'}
+async function linkSheetShow(){const p=LINK_PEND;if(!p||!$('linkSheet'))return;
+ const v=p.v,np=new URLSearchParams(v.hash.slice(1));
+ $('linkTitle').textContent=T.linkTitle||'A different link was opened';
+ let body=p.diff==='room'?(T.linkRoom||'This link belongs to another project. If you switch, this phone leaves the project it is working on now.')
+  :(T.linkOffice||'This link points to another office computer for the same project.');
+ if(v.o)body+=' '+(T.linkRelay||'Relay host: {h}').replace('{h}',v.o);
+ $('linkBody').textContent=body;
+ let bn='';try{bn=typeof brClean==='function'?brClean({n:np.get('bn')||'',w:'',ac:''}).n:''}catch(e){bn=''}
+ $('linkBrand').textContent=bn?(T.linkSays||'The link says: {n} (not verified)').replace('{n}',bn):'';$('linkBrand').classList.toggle('hide',!bn);
+ const w=[];try{if(typeof shiftActive==='function'&&shiftActive())w.push(T.linkShift||'A shift is running on this phone.');
+  const n=(await all()).filter(x=>!x.cap&&itemSt(x)<3).length;
+  if(n)w.push((T.linkWait||'{n} items are still waiting to be sent from this phone.').replace('{n}',n))}catch(e){}
+ $('linkWarn').textContent=w.join(' ');$('linkWarn').classList.toggle('hide',!w.length);
+ $('linkStay').textContent=T.linkStay||'Stay where I am';$('linkGo').textContent=T.linkGo||'Switch to the new link';
+ $('linkSheet').classList.remove('hide');try{$('linkStay').focus()}catch(e){}}
+function linkStay(){LINK_PEND=null;if($('linkSheet'))$('linkSheet').classList.add('hide')}
+function linkSwitch(){const p=LINK_PEND;LINK_PEND=null;if($('linkSheet'))$('linkSheet').classList.add('hide');if(!p)return;
+ const v=p.v;
+ if(v.i){keep('biruni-pin-'+v.k.slice(0,16),v.i);keep('biruni-tofu-'+v.k.slice(0,16),null)}
+ if(v.o)keep('biruni-org-'+v.k.slice(0,12),v.o);
+ keep('biruni-last-link',location.origin+location.pathname+v.hash);
+ try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+ try{location.reload()}catch(e){}}
+/* the app hands over a link it was opened with (cap link1): the same question, no reload when it is the same link */
+function linkFromApp(url){const r=linkConsider(url);if(r==='bad')toast(T.iosPasteBad||'That link is not a valid Biruni field photos link.');
+ else if(r==='same'){const v=validateBridgeLink(url);if(v&&v.k===KEYB)keep('biruni-last-link',location.origin+location.pathname+v.hash)}}
+window.addEventListener('hashchange',()=>{const h=location.hash;if(!h||h.length<2)return;
+ const u=location.origin+location.pathname+h;try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+ if(typeof KEYB==='string')linkFromApp(u)});
+if($('linkStay'))$('linkStay').onclick=linkStay;if($('linkGo'))$('linkGo').onclick=linkSwitch;
+if($('linkSheet'))$('linkSheet').onclick=e=>{if(e.target===$('linkSheet'))linkStay()};
+/* what the page cannot tell the worker about the office: no pin, a pin only learnt from the first signer, refused messages */
+function trustDraw(){const el=$('trustNote');if(!el||typeof ID!=='object'||typeof KEYB!=='string'||!KEYB)return;const parts=[];
+ if(!ID.pin)parts.push(T.trustNone||'Office computer not verified');
+ else if(ID.tofu)parts.push(T.trustTofu||'Office computer recognised by its first message, not by the link');
+ const n=(typeof SIG==='object'&&SIG&&SIG.refused)||0;if(n)parts.push((T.trustRefused||'{n} messages refused').replace('{n}',n));
+ if(typeof SIG==='object'&&SIG&&SIG._legacyAt&&(!SIG._v2At||SIG._v2At<SIG._legacyAt)&&Date.now()-SIG._legacyAt>=60000)
+  parts.push(T.trustOld||'The office computer needs updating');
+ el.textContent=parts.join(' · ');el.classList.toggle('hide',!parts.length);
+ const c=$('chip');if(c){if(parts.length)c.title=parts.join(' · ');else c.removeAttribute('title')}}
+setInterval(()=>{try{trustDraw()}catch(e){}},3000);
 async function applyBridgeLink(raw){
  const v=validateBridgeLink(raw);
  const err=$('iosPasteErr');
@@ -99,6 +155,8 @@ async function applyBridgeLink(raw){
   return false}
  if(err)err.textContent='';
  if($('iosPaste'))$('iosPaste').classList.remove('bad');
+ if(linkConsider(raw)==='ask')return false;   /* another project or office computer: the sheet asks first */
+ HASHX=v.hash;
  try{history.replaceState(null,'',v.hash)}catch(e){try{location.hash=v.hash}catch(x){}}
  keep('biruni-last-link',location.origin+location.pathname+v.hash);
  ROOM=v.k.slice(0,12);
@@ -125,12 +183,14 @@ function checkIosGate(){
  if($('capShoot'))$('capShoot').disabled=iosBlocked||quotaStopped;
  return !iosBlocked}
 async function copyCurrentLink(){
- const u=location.href;
+ const u=kept('biruni-last-link')||location.href;   /* the address bar no longer holds the key */
  try{if(navigator.clipboard&&navigator.clipboard.writeText)await navigator.clipboard.writeText(u);
   else{const ta=document.createElement('textarea');ta.value=u;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove()}}catch(e){}
  toast(T.iosCopied||'Link copied. Open the installed app from your Home Screen.');return u}
 if($('iosCopyBtn'))$('iosCopyBtn').onclick=copyCurrentLink;
-if($('iosPasteBtn'))$('iosPasteBtn').onclick=()=>applyBridgeLink($('iosPasteIn')&&$('iosPasteIn').value);
+if($('iosPasteBtn'))$('iosPasteBtn').onclick=()=>applyBridgeLink($('iosPasteIn')&&$('iosPasteIn').value).then(ok=>{
+ if(ok){try{navigator.clipboard.writeText('').catch(()=>{})}catch(e){}   /* the key does not stay on the clipboard (best effort) */
+  if($('iosPasteIn'))$('iosPasteIn').value=''}});
 window.addEventListener('beforeinstallprompt',e=>{
  if(isIos()||isStandalone())return;
  e.preventDefault();deferredPrompt=e;
@@ -346,9 +406,10 @@ if($('rescueBtn'))$('rescueBtn').onclick=()=>safeShareRescue();
 
 /* ---- Inside Biruni's Android app: the app saves the file on the phone and opens the share sheet (page_shift.py) ---- */
 function safeAppMsg(r){
+ if(r&&r.ok&&!r.saved&&r.why==='quota')return T.fileQuota||'The limit for copies saved on this phone is reached, so no copy was kept. You can still send the file now: choose an app.';
  if(!(r&&r.ok&&r.saved))return r&&r.err==='space'?(T.fileNoSpace||'Not enough free space on this phone to save the backup.')
   :(T.fileFail||'The app could not save the backup. Try again.');
- return r.where==='app'?(T.fileSavedApp||"Saved in the app's folder on this phone. Send it now to keep a copy outside the app.")
+ return r.where==='app'?(T.fileSavedApp||"Kept inside the app on this phone. Send it now to keep a copy outside the app.")
   :(T.fileSavedDl||'Saved on this phone in Downloads/Biruni. Choose an app to send it.')}
 function safeAppProgress(info){return p=>{const m=(T.fileSaving||'Saving the backup on this phone… {p}%').replace('{p}',Math.round(Math.max(0,Math.min(1,p))*100));
  if(info)info.textContent=m}}
@@ -670,7 +731,22 @@ def texts(tr):
         "exportUnsealed": tr("{n} items cannot be exported yet: this phone has not received the office key."),
         "fileSaving": tr("Saving the backup on this phone… {p}%"),
         "fileSavedDl": tr("Saved on this phone in Downloads/Biruni. Choose an app to send it."),
-        "fileSavedApp": tr("Saved in the app's folder on this phone. Send it now to keep a copy outside the app."),
+        "fileSavedApp": tr("Kept inside the app on this phone. Send it now to keep a copy outside the app."),
+        "fileQuota": tr("The limit for copies saved on this phone is reached, so no copy was kept. You can still send the file now: choose an app."),
+        "roomSet": tr("Room selected: {n}"),
+        "linkTitle": tr("A different link was opened"),
+        "linkRoom": tr("This link belongs to another project. If you switch, this phone leaves the project it is working on now."),
+        "linkOffice": tr("This link points to another office computer for the same project."),
+        "linkRelay": tr("Relay host: {h}"),
+        "linkSays": tr("The link says: {n} (not verified)"),
+        "linkShift": tr("A shift is running on this phone."),
+        "linkWait": tr("{n} items are still waiting to be sent from this phone."),
+        "linkStay": tr("Stay where I am"),
+        "linkGo": tr("Switch to the new link"),
+        "trustNone": tr("Office computer not verified"),
+        "trustTofu": tr("Office computer recognised by its first message, not by the link"),
+        "trustRefused": tr("{n} messages refused"),
+        "trustOld": tr("The office computer needs updating"),
         "fileNoSpace": tr("Not enough free space on this phone to save the backup."),
         "fileFail": tr("The app could not save the backup. Try again."),
         "fileOld": tr("This version of the app cannot save the backup. Update the Biruni app."),

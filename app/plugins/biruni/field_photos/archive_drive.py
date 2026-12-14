@@ -37,6 +37,7 @@ import zlib
 
 from qgis.core import QgsApplication, QgsSettings
 
+from .. import safe_files
 from ..i18n import tr
 from .archive import safe_code_token, safe_win_name
 from .copies import CopyLedger, sha256_file
@@ -353,8 +354,11 @@ def compress_jpeg(data, level="original"):
     if not spec or data[:2] != b"\xff\xd8":
         return data
     quality, max_px = spec
+    safe_files.image_limits()      # Pillow's pixel limit and Qt's allocation limit: a bomb is kept as it is
     try:
         out = _reencode_pil(data, quality, max_px) if _HAVE_PIL else _reencode_qt(data, quality, max_px)
+    except safe_files.bomb_errors():
+        return data
     except Exception:  # noqa: BLE001
         try:
             out = _reencode_qt(data, quality, max_px)

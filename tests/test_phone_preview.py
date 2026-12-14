@@ -439,6 +439,40 @@ os.environ.pop("BIRUNI_NO_PREVIEW")
 # the shared host is a single one
 check(pp.shared_host() is pp.shared_host(), "one shared helper per session")
 
+# ---- the sandbox warning (PC-F8)
+check(host.sandboxed in (True, False) and pp.SANDBOX["sandboxed"] is host.sandboxed,
+      f"the helper knows whether it runs in the browser sandbox ({host.sandboxed})")
+saved_state = dict(pp.SANDBOX)
+pp.SANDBOX.update(sandboxed=True, told=False)
+check(pp.sandbox_warning() == "", "no warning when the sandbox is on")
+pp.SANDBOX.update(sandboxed=False, told=False)
+check("without the browser sandbox" in pp.sandbox_warning() and "Reinstall" in pp.sandbox_warning(),
+      "the warning says the page runs without the sandbox and to reinstall")
+logged = []
+from qgis.core import QgsMessageLog as _ML  # noqa: E402
+
+_real_log = _ML.logMessage
+_ML.logMessage = staticmethod(lambda m, *a, **k: logged.append(m))
+try:
+    pp._tell_no_sandbox()
+    pp._tell_no_sandbox()
+finally:
+    _ML.logMessage = _real_log
+check(sum("without the browser sandbox" in m for m in logged) == 1, "the warning is given once, not at every start")
+from biruni import support as _support  # noqa: E402
+
+check(_support._preview_sandbox() == "OFF - reinstall Biruni", "the problem report says the sandbox is off")
+pp.SANDBOX.update(sandboxed=True)
+check(_support._preview_sandbox() == "on", "...and on when it is on")
+pp.SANDBOX.update(sandboxed=None)
+check(_support._preview_sandbox() == "not started", "...and not started before the helper runs")
+pp.SANDBOX.update(saved_state)
+bat = open(os.path.join(HERE, "..", "scripts", "build.ps1"), encoding="utf-8-sig").read()
+check(bat.count("patch_engine.py") >= 1 and "Patch-Engine (Join-Path $Root \"engine\")" in bat
+      and bat.index("Patch-Engine (Join-Path $Root \"engine\")") < bat.index("Build-Launcher $exe")
+      and bat.index('Patch-Engine (Join-Path $Stage "engine")') < bat.index("Build-Launcher (Join-Path $Stage"),
+      "build.ps1 still runs patch_engine.py (the sandbox's libraries) for the dev build and the release")
+
 # clean up
 host.stop()
 panel_host.stop()

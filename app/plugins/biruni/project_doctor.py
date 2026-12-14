@@ -13,6 +13,7 @@ import zipfile
 
 from qgis.core import Qgis, QgsProject, QgsProviderRegistry, QgsSettings
 
+from . import safe_files
 from .i18n import tr
 
 SKIP_DIRS = {".history", "$recycle.bin", "system volume information", "node_modules", ".git", "__pycache__",
@@ -208,8 +209,8 @@ def project_layers(project_path):
     """(layer name, provider, data source, file path) of every layer in a project file."""
     try:
         text = read_project_xml(project_path)
-        root = ET.fromstring(text.encode("utf-8"))
-    except (OSError, zipfile.BadZipFile, ET.ParseError, KeyError):
+        root = safe_files.safe_xml_bytes(text, qgis_doctype=True)
+    except (OSError, zipfile.BadZipFile, ET.ParseError, KeyError, safe_files.UnsafeFile):
         return []
     out = []
     for ml in root.iter("maplayer"):
@@ -454,6 +455,110 @@ def rename_open_project(iface, new_name, wait=2.0):
     return new
 
 
+# ---- projects that carry code (security review 12-14, PC-F4) ------------------------------------------
+# QGIS 4.2 keeps this setting in the "core" part of the settings tree (checked in the engine: QgsSettingsTree, entry
+# "code-execution-behavior-undetermined-projects", values of Qgis.EmbeddedScriptMode written as text: Never, Ask,
+# NeverAsk, Always). It decides what happens to a project whose trust is not known yet (not in the trusted or the
+# untrusted list of folders). QGIS' own default is Ask; Biruni ships Never. Biruni never calls
+# QgsApplication.setTemporarilyTrustedProjectsFolders and offers no "trust this folder" of its own.
+TRUST_NODE = "core"
+TRUST_NAME = "code-execution-behavior-undetermined-projects"
+TRUST_KEY = f"{TRUST_NODE}/{TRUST_NAME}"
+TRUST_DEFAULT = "Never"
+
+
+def _trust_entry():
+    """QGIS' settings entry for the key above, or None. The entry (not QgsSettings.value) is what QGIS itself reads, and
+    it does not read a default from the global settings file: only a value in the user's profile counts for it."""
+    try:
+        from qgis.core import QgsSettingsTree
+
+        return QgsSettingsTree.node(TRUST_NODE).childSetting(TRUST_NAME)
+    except Exception:  # noqa: BLE001 - another engine version
+        return None
+
+
+def apply_trust_default():
+    """Once, at start: when the user's profile holds no choice for projects of unknown trust, store "Never" (the
+    scripts embedded in a project do not run). A choice that exists - made in Settings > Options > Project trust - is
+    left alone. -> True when it wrote the default."""
+    entry = _trust_entry()
+    if entry is not None:
+        if entry.exists():
+            return False
+        entry.setVariantValue(TRUST_DEFAULT)
+        return True
+    s = QgsSettings()
+    if s.contains(TRUST_KEY):
+        return False
+    s.setValue(TRUST_KEY, TRUST_DEFAULT)
+    return True
+
+
+def trust_setting():
+    """The value in force for projects of unknown trust (text); "Ask" is QGIS' own default."""
+    entry = _trust_entry()
+    if entry is not None:
+        return str(entry.valueAsVariant())
+    value = QgsSettings().value(TRUST_KEY, None)
+    return str(value) if value not in (None, "") else "Ask"
+
+
+def _entry_code(root, group):
+    """The text of ``<properties name=group><properties name="pythonCode">`` of a project's XML (the project's own
+    macros and expression functions), "" when there is none."""
+    texts = []
+    for el in root.iter("properties"):
+        if el.get("name") == group:
+            for sub in el.iter("properties"):
+                if sub.get("name") == "pythonCode" and (sub.text or "").strip():
+                    texts.append(sub.text.strip())
+    return "\n".join(texts)
+
+
+def embedded_code(root):
+    """What a project's XML (``root``, read with safe_files.safe_xml_bytes) carries that QGIS would run: a list of
+    {"kind": "macro" | "expression" | "action" | "form", "where": layer name or ""}. Reading only: nothing runs."""
+    out = []
+    if _entry_code(root, "Macros"):
+        out.append({"kind": "macro", "where": ""})
+    if _entry_code(root, "ExpressionFunctions"):
+        out.append({"kind": "expression", "where": ""})
+    for ml in root.iter("maplayer"):
+        name = (ml.findtext("layername") or "").strip()
+        for act in ml.iter("actionsetting"):
+            if (act.get("action") or "").strip():
+                out.append({"kind": "action", "where": name})
+                break
+        form_src = (ml.findtext("editforminitcodesource") or "0").strip()
+        if form_src == "2" and (ml.findtext("editforminitcode") or "").strip():
+            out.append({"kind": "form", "where": name})
+        elif form_src in ("1", "3") and ((ml.findtext("editforminitfilepath") or "").strip()
+                                         or (ml.findtext("editforminit") or "").strip()):
+            out.append({"kind": "form", "where": name})
+    return out
+
+
+def project_code(project_path):
+    """``embedded_code`` of a project file (.qgz / .qgs); [] when it cannot be read."""
+    try:
+        root = safe_files.safe_xml_bytes(read_project_xml(project_path), qgis_doctype=True)
+    except (OSError, zipfile.BadZipFile, ET.ParseError, KeyError, safe_files.UnsafeFile):
+        return []
+    return embedded_code(root)
+
+
+def code_summary(found):
+    """One line for the doctor's report (English; the dialog translates the pieces)."""
+    names = {"macro": tr("macros"), "expression": tr("expression functions"), "action": tr("layer actions"),
+             "form": tr("form code")}
+    kinds = []
+    for item in found:
+        if item["kind"] not in kinds:
+            kinds.append(item["kind"])
+    return ", ".join(names[k] for k in kinds)
+
+
 # ---- health ------------------------------------------------------------------------------------------
 def raster_has_overviews(layer):
     try:
@@ -466,7 +571,10 @@ def health_report(project=None, project_folder=None):
     """What may need attention in the open project."""
     project = project or QgsProject.instance()
     rep = {"broken": [], "no_crs": [], "temporary": [], "big": [], "outside": [],
-           "relative": project.filePathStorage() == Qgis.FilePathType.Relative}
+           "relative": project.filePathStorage() == Qgis.FilePathType.Relative, "code": []}
+    path = project.fileName()
+    if path and os.path.isfile(path):          # the file as it was saved: macros, expression functions, actions, form code
+        rep["code"] = project_code(path)
     for lyr in project.mapLayers().values():
         if is_broken(lyr):
             rep["broken"].append(lyr.name())

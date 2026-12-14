@@ -58,6 +58,7 @@ class NmeaSource(QObject):
         self._retry.timeout.connect(self._reconnect)
         self.bytes = 0
         self.browser = None
+        self._udp_peer = None       # the first address that sent to the UDP port in this session
         self.bridge = self.bridge_server = self.tunnel = None
         self._bridge_url = ""
         self._poll = QTimer(self)
@@ -68,6 +69,7 @@ class NmeaSource(QObject):
     def listen(self, port=DEFAULT_PORT):
         self.stop()
         self.mode = MODE_LISTEN
+        self._udp_peer = None
         self._udp = QUdpSocket(self)
         ok_udp = self._udp.bind(QHostAddress(QHostAddress.SpecialAddress.AnyIPv4), port,
                                 QUdpSocket.BindFlag.ShareAddress | QUdpSocket.BindFlag.ReuseAddressHint)
@@ -79,7 +81,8 @@ class NmeaSource(QObject):
             self.status.emit(f"port {port} is busy", False)
             self.stop()
             return False
-        self.status.emit("listening", True)
+        # nothing on this port proves who is sending: the screen says so
+        self.status.emit("listening open", True)
         return True
 
     def connect_to(self, host, port=DEFAULT_PORT):
@@ -228,6 +231,7 @@ class NmeaSource(QObject):
                 pass
         self._udp = self._server = self._client = self._serial = None
         self._clients = []
+        self._udp_peer = None
         was = self.mode
         self.mode = None
         self.parser = NmeaParser()
@@ -241,6 +245,10 @@ class NmeaSource(QObject):
     def _accept(self):
         while self._server and self._server.hasPendingConnections():
             s = self._server.nextPendingConnection()
+            if any(c.state() == QAbstractSocket.SocketState.ConnectedState for c in self._clients):
+                s.close()           # one phone at a time: a second sender is turned away
+                s.deleteLater()
+                continue
             s.readyRead.connect(lambda s=s: self._read_stream(s))
             s.disconnected.connect(lambda s=s: self._clients.remove(s) if s in self._clients else None)
             self._clients.append(s)
@@ -254,6 +262,11 @@ class NmeaSource(QObject):
     def _read_udp(self):
         while self._udp is not None and self._udp.hasPendingDatagrams():
             dg = self._udp.receiveDatagram()
+            who = dg.senderAddress().toString()
+            if self._udp_peer is None:
+                self._udp_peer = who        # the first sender owns the port until it is stopped
+            elif who != self._udp_peer:
+                continue
             self._handle(bytes(dg.data()))
 
     def _read_stream(self, dev):

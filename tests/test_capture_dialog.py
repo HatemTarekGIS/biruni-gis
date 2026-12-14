@@ -241,9 +241,9 @@ def test_preview_hooks_without_spawning():
         calls = []
         orig_set_form = fd_form.preview.set_form
 
-        def spy_set_form(form, kinds=()):
+        def spy_set_form(form, kinds=(), **kw):
             calls.append([f["label"] for f in form])
-            return orig_set_form(form, kinds)
+            return orig_set_form(form, kinds, **kw)
 
         fd_form.preview.set_form = spy_set_form
         # itemChanged

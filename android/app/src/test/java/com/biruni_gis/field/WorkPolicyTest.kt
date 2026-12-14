@@ -52,7 +52,7 @@ class WorkPolicyTest {
 
     @Test fun keepStaysWhileSendingThenExpires() {
         val sending = Work(on = true, n = 3, s = 3, changed = t0)
-        assertTrue(WorkPolicy.keep(sending, hiddenAt = t0, now = t0 + 3 * 3_600_000L))   // never idle-expires
+        assertTrue(WorkPolicy.keep(sending, hiddenAt = t0, now = t0 + 90 * 60_000L))     // never idle-expires
         val waiting = Work(on = true, n = 3, s = 0, changed = t0)
         assertTrue(WorkPolicy.keep(waiting, t0, t0 + WorkPolicy.IDLE_MS - 1))
         assertFalse(WorkPolicy.keep(waiting, t0, t0 + WorkPolicy.IDLE_MS))
@@ -60,6 +60,26 @@ class WorkPolicyTest {
         assertTrue(WorkPolicy.keep(waiting, hiddenAt = t0 + 500_000, now = t0 + WorkPolicy.IDLE_MS + 400_000))
         assertTrue(WorkPolicy.keep(waiting.copy(changed = t0 + 900_000), t0, t0 + WorkPolicy.IDLE_MS + 800_000))
         assertFalse(WorkPolicy.keep(waiting.copy(changed = t0 + 900_000), t0, t0 + 900_000 + WorkPolicy.IDLE_MS))
+    }
+
+    @Test fun twoHoursIsTheCeilingWhateverThePageSays() {
+        val sending = Work(on = true, n = 3, s = 3, changed = t0)
+        assertEquals(7_200_000L, WorkPolicy.MAX_KEEP_MS)
+        assertTrue(WorkPolicy.keep(sending, t0, t0 + WorkPolicy.MAX_KEEP_MS))
+        assertFalse(WorkPolicy.keep(sending, t0, t0 + WorkPolicy.MAX_KEEP_MS + 1))
+        // a page that keeps changing its counts (so `changed` keeps moving) still ends at the ceiling
+        val moving = sending.copy(changed = t0 + WorkPolicy.MAX_KEEP_MS)
+        assertFalse(WorkPolicy.keep(moving, t0, t0 + WorkPolicy.MAX_KEEP_MS + 1))
+        val waiting = Work(on = true, n = 3, s = 0, changed = t0 + 7_000_000L)
+        assertFalse(WorkPolicy.keep(waiting, t0, t0 + WorkPolicy.MAX_KEEP_MS + 1))
+    }
+
+    @Test fun wakeLockStopsAtTheCeilingToo() {
+        val w = Work(on = true, n = 4, s = 4, changed = t0 + WorkPolicy.MAX_KEEP_MS)
+        val now = t0 + WorkPolicy.MAX_KEEP_MS + 1
+        assertTrue(WorkPolicy.wake(w, now))                      // no hidden time given: only the count's own rule
+        assertFalse(WorkPolicy.wake(w, now, hiddenAt = t0))      // 2 h behind: released even though the count moved
+        assertTrue(WorkPolicy.wake(w, t0 + WorkPolicy.MAX_KEEP_MS, hiddenAt = t0))
     }
 
     @Test fun silentPageEndsEvenWhileSending() {

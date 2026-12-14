@@ -55,12 +55,13 @@ class HubServer:
     the page. set_features() changes what the page shows; the page asks again every few seconds."""
 
     def __init__(self, cert_folder, page_texts, lang="en", port=HUB_PORT, addresses=(), bind="0.0.0.0", tries=1):
-        from ..gps.browser import ensure_certificate
+        from ..gps.browser import cert_fingerprint, ensure_certificate
 
         self.token = secrets.token_urlsafe(12)
         self.events = queue.Queue()
         self.cert, self.key = ensure_certificate(cert_folder, list(addresses))
-        self.page = render_page(page_texts, lang)
+        self.fingerprint = cert_fingerprint(self.cert)
+        self.page = render_page(page_texts, lang, self.fingerprint)
         self._phones = set()
         self.version = 0
         self.state = b""
@@ -169,6 +170,8 @@ def phone_texts(tr):
             "lost": tr("Not reaching the computer - check the Wi-Fi. This page keeps trying."),
             "warn": tr("The first time, a tool may warn that the connection is not private: choose Advanced, then "
                        "Continue - the connection stays inside your network."),
+            "trusted": tr("For a trusted network only: use this page on your own Wi-Fi or hotspot, never on a public one."),
+            "fp": tr("Certificate fingerprint - it must match the one shown on the computer:"),
             "back": tr("Come back to this page to open another tool."), "language": tr("Language")}
 
 
@@ -187,11 +190,12 @@ def all_phone_texts():
     return out
 
 
-def render_page(texts, lang="en"):
+def render_page(texts, lang="en", fingerprint=""):
     """texts: {language: phone_texts(...)}; lang: the language the page opens in (the phone can switch)."""
     lang = re.sub(r"[^A-Za-z_]", "", lang or "en")[:8] or "en"
     return (PAGE.replace("__LANG__", lang.replace("_", "-")).replace("__DEFLANG__", lang)
             .replace("__DIR__", "rtl" if lang in ("ar", "fa") else "ltr")
+            .replace("__FP__", re.sub(r"[^0-9A-Fa-f:]", "", fingerprint or ""))
             .replace("__TEXTS__", json.dumps(texts, ensure_ascii=False).replace("</", "<\\/"))
             ).encode("utf-8")
 
@@ -241,6 +245,7 @@ h1{font-size:26px;line-height:1.2;margin:14px 0 6px;letter-spacing:-.02em}
 .txt em{display:block;font-style:normal;font-size:13px;font-weight:600;color:var(--fair);margin-top:3px}
 a.go{flex:none;text-decoration:none;font-weight:700;padding:11px 18px;border-radius:14px;background:var(--accent);color:var(--ink)}
 .note{font-size:13px;color:var(--dim);margin:14px 4px 0}
+.note code{word-break:break-all;font-size:12px}
 .sheet{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.4);display:flex;align-items:flex-end}
 .panel{width:100%;background:var(--card);border-radius:22px 22px 0 0;padding:12px 16px calc(18px + env(safe-area-inset-bottom))}
 .grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 12px}
@@ -259,11 +264,13 @@ a.go{flex:none;text-decoration:none;font-weight:700;padding:11px 18px;border-rad
 <main>
  <h1 id="hero"></h1><p class="intro" id="introText"></p>
  <div id="list"></div>
- <p class="note" id="warn"></p><p class="note" id="back"></p>
+ <p class="note" id="trusted"></p><p class="note" id="warn"></p>
+ <p class="note" id="fpRow"><span id="fpLbl"></span><br><code id="fpVal" dir="ltr"></code></p>
+ <p class="note" id="back"></p>
 </main>
 <div class="sheet hide" id="sheet"><div class="panel"><div class="grab"></div><div class="lbl" id="lLang"></div><div id="langs"></div></div></div>
 <script>
-const ALL=__TEXTS__,DEF='__DEFLANG__',$=i=>document.getElementById(i);let T={},LANG='en',STATE=null,OK=null;
+const ALL=__TEXTS__,DEF='__DEFLANG__',FP='__FP__',$=i=>document.getElementById(i);let T={},LANG='en',STATE=null,OK=null;
 const NAMES={en:'English',ar:'العربية',es:'Español',pt_BR:'Português',fr:'Français',tr:'Türkçe',fa:'فارسی'};
 const ICONS={gps:'<circle cx="12" cy="11" r="3"/><path d="M17.66 16.66L13.41 20.9a2 2 0 0 1-2.83 0l-4.24-4.24a8 8 0 1 1 11.32 0z"/>',
  photos:'<path d="M5 7h1a2 2 0 0 0 2-2a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2"/><circle cx="12" cy="13" r="3"/>',
@@ -291,7 +298,7 @@ function chip(){const d=$('dot');d.className='dot '+(OK===null?'wait':OK?'on':'o
  $('chipText').textContent=OK===null?T.linking:OK?T.online:T.offline;
  $('st').textContent=T.lost;$('st').classList.toggle('hide',OK!==false)}
 function label(){document.title=T.title;$('hero').textContent=T.hero;$('introText').textContent=T.intro;
- $('warn').textContent=T.warn;$('back').textContent=T.back;$('lLang').textContent=T.language;
+ $('warn').textContent=T.warn;$('trusted').textContent=T.trusted;$('fpLbl').textContent=T.fp;$('fpVal').textContent=FP;$('fpRow').classList.toggle('hide',!FP);$('back').textContent=T.back;$('lLang').textContent=T.language;
  $('langBtn').setAttribute('aria-label',T.language);$('langCode').textContent=LANG.split('_')[0].toUpperCase();chip();draw()}
 function setLang(l){LANG=l;T=Object.assign({},ALL.en||{},ALL[l]||{});const h=document.documentElement;
  h.lang=l.replace('_','-');h.dir=(l==='ar'||l==='fa')?'rtl':'ltr';label()}

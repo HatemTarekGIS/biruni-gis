@@ -282,8 +282,11 @@ class LinksDialog(QDialog):
         self.texts = []
         items = []
         if links.get("lan"):
+            from ..gps.browser import lan_note
+
             items.append((tr("On this network"), links["lan"][0],
-                          tr("For phones on the same Wi-Fi as this PC. Nothing goes out to the internet.")))
+                          tr("For phones on the same Wi-Fi as this PC. Nothing goes out to the internet.")
+                          + "\n" + lan_note(links.get("fingerprint", ""))))
         if links.get("anywhere"):
             items.append((tr("From anywhere"), links["anywhere"],
                           tr("For phones anywhere: a direct encrypted link to this PC, through public relays that "

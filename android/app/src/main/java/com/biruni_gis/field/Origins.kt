@@ -8,11 +8,13 @@ object Origins {
     const val ORIGIN = "https://$HOST"
     const val HOME = "$ORIGIN/p/"
 
-    /** True for https://photos.biruni-gis.com/p/... (no user info, no other port, no other scheme). */
+    /** True for https://photos.biruni-gis.com/p/ and /p/index.html exactly (no user info, no other port, no other
+     *  scheme). The path is compared as written: anything with a dot segment, %, ;, a backslash or a double slash
+     *  differs from these two and fails, so the browser's own normalising (/p/./drive/, /p/../r/) never leads the
+     *  WebView to another page of the host. The Drive return address (a token in its fragment) is never a page. */
     fun isPage(url: String?): Boolean {
         val path = pathOf(url) ?: return false
-        // the Google Drive return address carries a token in its fragment: never shown in the WebView (DriveAuth)
-        return path.startsWith("/p/") && !path.startsWith("/p/drive")
+        return path == "/p/" || path == "/p/index.html"
     }
 
     /** https://photos.biruni-gis.com/p/drive/ exactly: where Google's sign-in and the Drive helper come back. */

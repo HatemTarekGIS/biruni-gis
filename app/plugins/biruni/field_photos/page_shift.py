@@ -56,7 +56,13 @@ const SHIFT_GAP_NOFIX=60000,SHIFT_GAP_HIDDEN=15000,SHIFT_CAM_GRACE=120000,SHIFT_
 const SHIFT={on:false,sh:'',since:0,lastFix:0,hidAt:0,cam:false,n:0,g:0,paused:false,lock:null,idleT:0,room:null,app:false};
 /* ---- Biruni's Android app (B3): it records with the screen locked; the page only starts it and relays ---- */
 const APP={ok:false,api:0,caps:[],n:0,cb:new Map(),busy:false,rt:'',rtRoom:null,mode:''};
-function appCall(op,o){return new Promise(res=>{
+/* The app answers err:"busy" when its work queue is full: the same call again a little later (a few times). An
+   answer err:"hidden" (the app was not in front) is a normal answer: the caller shows nothing scary and asks again later. */
+async function appCall(op,o){let r=null;
+ for(let i=0;i<6;i++){r=await appCall1(op,o);if(!(r&&r.ok===false&&r.err==='busy'))return r;
+  await new Promise(x=>setTimeout(x,150*(i+1)*(i+1)))}
+ return r}
+function appCall1(op,o){return new Promise(res=>{
  if(typeof BiruniNative!=='object'||!BiruniNative){res(null);return}
  const id='m'+(++APP.n);APP.cb.set(id,res);
  setTimeout(()=>{if(APP.cb.has(id)){APP.cb.delete(id);res(null)}},(op==='shiftStart'||op==='gnssStart'||op==='fileEnd')?120000:15000);
@@ -66,7 +72,11 @@ function appCall(op,o){return new Promise(res=>{
    opens one share sheet. A chunk is a binary frame when the app can take one, else base64; the app says which, and how
    big. sum = chain of hashes over the chunks, c0 = 32 zero bytes, c(i+1) = SHA-256(c(i) || SHA-256(chunk i)). */
 function appFileOk(){return !!(APP.ok&&APP.caps.includes('file1'))}
-function appBin(id,buf){return new Promise(res=>{
+async function appBin(id,buf){let r=null;
+ for(let i=0;i<6;i++){r=await appBin1(id,buf);if(!(r&&r.ok===false&&r.err==='busy'))return r;
+  await new Promise(x=>setTimeout(x,150*(i+1)*(i+1)))}
+ return r}
+function appBin1(id,buf){return new Promise(res=>{
  if(typeof BiruniNative!=='object'||!BiruniNative){res(null);return}
  APP.cb.set(id,res);
  setTimeout(()=>{if(APP.cb.get(id)===res){APP.cb.delete(id);res(null)}},15000);
@@ -91,7 +101,7 @@ async function appSendOnce(blob,name,prog,bin){
    off+=u.length;seq++;if(prog)prog(off/blob.size)}
   const e=await appCall('fileEnd',{x:x,sum:Array.from(c,v=>v.toString(16).padStart(2,'0')).join('')});
   if(!e||!e.ok)return await fail(e&&e.err?e.err:'none');
-  return {ok:true,x:x,saved:!!e.saved,where:e.where||''}}
+  return {ok:true,x:x,saved:!!e.saved,where:e.where||'',why:typeof e.why==='string'?e.why:''}}
  catch(e){return await fail('js')}}
 /* one file; if the very first binary chunk fails the app may not take ArrayBuffers from this page: once more in base64 */
 async function appSendFile(blob,name,prog){
@@ -106,12 +116,15 @@ async function appShareFiles(files,title,prog){
  if(!appFileOk()||!Array.isArray(files)||!files.length||files.length>16)return {ok:false,err:'args'};
  APP.fileBusy=true;const xs=[];
  try{let total=0,sent=0,saved=true,where='downloads';for(const f of files)total+=(f.blob&&f.blob.size)||0;
+  let quota=false;
   for(const f of files){
    const r=await appSendFile(f.blob,f.name,prog?(p=>prog((sent+p*f.blob.size)/total)):null);
    if(!r.ok){for(const x of xs)await appCall('fileAbort',{x:x});return {ok:false,err:r.err}}
-   xs.push(r.x);sent+=f.blob.size;if(!r.saved)saved=false;if(r.where==='app')where='app'}
-  if(!saved){for(const x of xs)await appCall('fileAbort',{x:x});return {ok:true,saved:false,where:'',shared:false}}
+   xs.push(r.x);sent+=f.blob.size;if(!r.saved){saved=false;if(r.why==='quota')quota=true}if(r.where==='app')where='app'}
+  /* the app's limit for saved copies: no copy is kept, but the file can still be sent from the share sheet */
+  if(!saved&&!quota){for(const x of xs)await appCall('fileAbort',{x:x});return {ok:true,saved:false,where:'',shared:false}}
   const s=await appCall('fileShare',{xs:xs,title:String(title||'').slice(0,80)});
+  if(!saved)return {ok:true,saved:false,where:'',why:'quota',shared:!!(s&&s.ok),err:s&&!s.ok?s.err:''}
   return {ok:true,saved:true,where:where,shared:!!(s&&s.ok),err:s&&!s.ok?s.err:''}}
  catch(e){for(const x of xs){try{await appCall('fileAbort',{x:x})}catch(y){}}return {ok:false,err:'js'}}
  finally{APP.fileBusy=false}}
@@ -131,7 +144,8 @@ async function appStart(resume){const rt=await appRt();if(!rt)return false;
  const r=await appCall('shiftStart',{rt:rt,sh:sh,mode:mode,hours:(l&&Array.isArray(l.hours))?l.hours:[],
   tz:(l&&typeof l.tz==='number')?l.tz:0,maxMs:SHIFT_MAX,
   texts:{title:T.shiftAppTitle||'',text:T.shiftAppText||'',pause:T.shiftPause||'',stop:T.shiftEnd||''}});
- if(!r||!r.ok){const e=r&&r.err;toast(e==='notify'?(T.shiftNeedNotify||''):e==='location'?(T.shiftNeedLocation||''):(T.shiftAppFail||''));
+ if(!r||!r.ok){const e=r&&r.err;if(e==='hidden'){shiftDraw();return false}   /* the app was not in front: nothing to say, the next tap works */
+ toast(e==='notify'?(T.shiftNeedNotify||''):e==='location'?(T.shiftNeedLocation||''):(T.shiftAppFail||''));
   shiftDraw();return false}
  APP.mode=mode;Object.assign(SHIFT,{app:true,on:true,interrupted:false,paused:false,sh:sh});
  if(!resume)Object.assign(SHIFT,{since:NOW(),n:0,g:0});
@@ -174,11 +188,12 @@ function appWorkNotify(){const w=APP.wk;if(!w||w.warned||!w.on)return;w.warned=t
 async function appHello(){if(typeof BiruniNative!=='object'||!BiruniNative)return;
  BiruniNative.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}
   if(m&&m.id&&APP.cb.has(m.id)){const f=APP.cb.get(m.id);APP.cb.delete(m.id);f(m);return}
-  if(m&&m.ev==='tick'){if(m.work&&typeof flush==='function')flush();appWork(true);appSync(m.shift).then(appDrain)}
+  if(m&&m.ev==='link'){if(typeof linkFromApp==='function')linkFromApp(m.url)}
+  else if(m&&m.ev==='tick'){if(m.work&&typeof flush==='function')flush();appWork(true);appSync(m.shift).then(appDrain)}
   else if(m&&m.ev==='work'){if(m.notify===false)appWorkNotify();appWork(true)}
   else if(m&&(m.ev==='driveToken'||m.ev==='driveFolder')&&typeof driveAppEvent==='function')driveAppEvent(m)
   else if(m&&(m.ev==='gnss'||m.ev==='gnssProbe'||m.ev==='gnssStop')&&typeof gqAppEvent==='function')gqAppEvent(m)};
- const r=await appCall('hello');
+ const r=await appCall('hello',{caps:['link1']});
  if(!r||!r.ok||r.api!==1)return;
  APP.ok=true;APP.api=r.api;APP.caps=Array.isArray(r.caps)?r.caps.filter(c=>typeof c==='string').slice(0,16):[];
  document.body.classList.add('inapp');if(typeof gqAppReady==='function')gqAppReady(APP.caps);

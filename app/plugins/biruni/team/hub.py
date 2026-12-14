@@ -1463,6 +1463,8 @@ class _Server(ExclusiveServer):
     """The host's server: each connection on its own thread - but not without end, and none waits forever (a
     connection that sends nothing would otherwise keep its thread: a few hundred of them stop the host)."""
 
+    max_connections = 0            # this server counts its own (ExclusiveServer's cap is off)
+
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
         self._slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
@@ -1528,12 +1530,13 @@ class _Handler(BaseHTTPRequestHandler):
         hub.stats["requests"] += 1
         try:
             msg = hub.sealer.open(blob) or {}
-        except wire.WireError as e:
-            body = str(e).encode()
-            self.send_response(e.status or 403)
-            self.send_header("Content-Length", str(len(body)))
+        except wire.WireError:
+            # the same empty 403 for a wrong key, an old message and a repeat: the text would tell anyone on the
+            # network that a Biruni host listens here, and what its clock says. The member's side shows its own
+            # generic text for an empty 403 (wire.Client.call: "HTTP 403").
+            self.send_response(403)
+            self.send_header("Content-Length", "0")
             self.end_headers()
-            self.wfile.write(body)
             return
         path = self.path.strip("/").split("?")[0]
         try:

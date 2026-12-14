@@ -17,4 +17,9 @@
     <string name="work_wait_title">Sent. Waiting for the office to confirm</string>
     <string name="work_ready">Biruni is ready</string>
     <string name="work_ready_text">All your work has been sent.</string>
+    <string name="link_title">Open this link?</string>
+    <string name="link_message">If it belongs to another project, this phone leaves the current one.</string>
+    <string name="link_open">Open</string>
+    <string name="link_stay">Stay</string>
+    <string name="rescue_notice">Rescued photos in Downloads/Biruni can be seen by other apps.</string>
 </resources>

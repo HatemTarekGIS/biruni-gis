@@ -199,17 +199,17 @@ try:
      window._sentPos=[];
      lastPos=null;
      const t0=1764000000000;
-     noteTime(t0);
+     noteTime(t0,'anchor');
      fix={lat:30.0444,lon:31.2357,acc:4,t:NOW()};
      await tellPos(true);
      const n1=window._sentPos.length;
      /* 2 minutes later: must not send even with force=true */
-     noteTime(t0+2*60000);
+     noteTime(t0+2*60000,'anchor');
      fix={lat:30.0450,lon:31.2360,acc:4,t:NOW()};
      await tellPos(true);
      const n2=window._sentPos.length;
      /* 5 minutes later: sends */
-     noteTime(t0+5*60000);
+     noteTime(t0+5*60000,'anchor');
      fix={lat:30.0460,lon:31.2370,acc:4,t:NOW()};
      await tellPos(false);
      const n3=window._sentPos.length;
@@ -266,11 +266,11 @@ try:
     sun_out_ms = int(dt.datetime(2026, 11, 22, 16, 0, tzinfo=dt.timezone.utc).timestamp() * 1000)
     hrs_res = ajs(f"""(async()=>{{
      window._sentPos=[];lastPos=null;
-     noteTime({sun_out_ms});
+     noteTime({sun_out_ms},'anchor');
      const modeOutside=plMode();
      await tellPos(true);
      const sentOutside=window._sentPos.length;
-     noteTime({sun_in_ms});
+     noteTime({sun_in_ms},'anchor');
      const modeInside=plMode();
      await tellPos(true);
      const sentInside=window._sentPos.length;
@@ -339,7 +339,7 @@ try:
     sk_np, _ = bridge.identity(key_nopin)
     rm_np = key_nopin[:12]
     pg_np, js_np, ajs_np = load_phone_page(
-        raw_page, f"https://photos.biruni-gis.com/p/#k={key_nopin}&l=en"
+        raw_page, f"https://phone-np.invalid/p/#k={key_nopin}&l=en"
     )
     check(wait(lambda: js_np("!!BK && !!db && !ID.pin") is True, 10),
           "pinless page initialized without ID.pin")
@@ -361,7 +361,7 @@ try:
     sk_gps, pin_gps = bridge.identity(key_gps)
     rm_gps = key_gps[:12]
     pg_gps, js_gps, ajs_gps = load_phone_page(
-        raw_page, f"https://photos.biruni-gis.com/p/#k={key_gps}&i={pin_gps}&m=gps&l=en"
+        raw_page, f"https://phone-gps.invalid/p/#k={key_gps}&i={pin_gps}&m=gps&l=en"
     )
     check(wait(lambda: js_gps("!!BK && GPSMODE===true") is True, 10),
           "m=gps page initialized")

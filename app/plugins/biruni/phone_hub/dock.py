@@ -58,6 +58,12 @@ class PhoneHubDock(QDockWidget):
         self.url.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.url.setAlignment(Qt.AlignmentFlag.AlignCenter)
         cv.addWidget(self.url)
+        self.fp = QLabel()
+        self.fp.setObjectName("GpsHint")
+        self.fp.setWordWrap(True)
+        self.fp.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.fp.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        cv.addWidget(self.fp)
         self.start_btn = QPushButton(tr("Show the phone code"))
         self.start_btn.setObjectName("GpsPrimary")
         self.start_btn.clicked.connect(self.toggle)
@@ -178,6 +184,9 @@ class PhoneHubDock(QDockWidget):
             self.qr.setPixmap(pm)
             self.url.setText(url)
             self.url.setToolTip("\n".join(self.server.url(ip) for ip in ips))
+            from ..gps.browser import lan_note
+
+            self.fp.setText(lan_note(self.server.fingerprint))
             self.state.setText(tr("Scan the code with the phone's camera. The first time the phone warns that the "
                                   "connection is not private: choose Advanced, then Continue."))
         self.refresh()
@@ -196,6 +205,7 @@ class PhoneHubDock(QDockWidget):
         self.qr.clear()
         self.url.clear()
         self.url.setToolTip("")
+        self.fp.clear()
         self.start_btn.setText(tr("Show the phone code"))
         self.state.setText(tr("Stopped. The code no longer works; the tools keep running until you stop them."))
 

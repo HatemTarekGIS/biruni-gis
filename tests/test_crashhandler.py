@@ -333,12 +333,20 @@ def test_standalone():
     with open(os.path.join(crash_dir, "session.log"), "w", encoding="utf-8") as f:
         f.write("Biruni GIS 9.9.9 - test session\n12:00:00 opened C:\\Users\\Zed\\Documents\\wadi.qgz\n"
                 "Windows fatal exception: access violation\n\nCurrent thread 0x000011a4 (most recent call first):\n"
-                '  File "C:\\Users\\Zed\\Documents\\plugin.py", line 7 in do_the_thing\n')
+                '  File "C:\\Users\\Zed\\Documents\\plugin.py", line 7 in do_the_thing\n'
+                f"12:00:01 GET https://x.example/p?token=SECRETVALUE1&k={'A1b2C3d4' * 5}abc&lang=ar sig=ZZZSIGZZZ\n"
+                f"12:00:02 user {os.environ.get('USERNAME', 'nobody')} logged in\n")
     set_ini(gini, "[locale]\noverrideFlag=true\nuserLocale=en_US\n")
     rc, res, rep = run_handler(info, os.path.join(outs, "session"))
     check("Biruni: Biruni GIS 9.9.9" in rep, "the Biruni version comes from the first line of session.log")
     check("do_the_thing" in rep and "Windows fatal exception" in rep, "the Python stack is in the report")
     check("Zed" not in rep and "%USERPROFILE%" in rep, "the user name is replaced by %USERPROFILE%")
+    check("SECRETVALUE1" not in rep and "ZZZSIGZZZ" not in rep and "token=***" in rep and "sig=***" in rep,
+          "token=... and sig=... in an address are hidden")
+    check("A1b2C3d4A1b2" not in rep and "k=***" in rep and "lang=ar" in rep, "k=<43 characters> is hidden, other parts stay")
+    uname = os.environ.get("USERNAME", "")
+    check(len(uname) < 3 or (uname.lower() not in rep.lower().replace("%userprofile%", "") and "<user>" in rep),
+          "the Windows user name is replaced by <user>")
     left = sorted(n for n in os.listdir(crash_dir) if n.startswith("handler-") and n.endswith(".txt"))
     check(len(left) == 5 and any(n.startswith("handler-2026") for n in left),
           f"only the last 5 reports are kept ({len(left)}: newest kept)")

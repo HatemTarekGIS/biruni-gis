@@ -354,12 +354,13 @@ def restore(folder, path, password, settings=None):
     try:
         if doc["v"] == 2:
             body = json.loads(crypto.unseal(crypto.derive(password, doc["kdf"]), crypto.unb64(doc["ct"]),
-                                            _aad2(doc["pub"])).decode("utf-8"))
+                                            _aad2(doc["pub"]), max_size=crypto.MAX_SMALL).decode("utf-8"))
             if not isinstance(body, dict) or not isinstance(body.get("handover"), str):
                 raise ValueError("not a key backup")
             pem = body["handover"].encode("ascii")
         else:
-            pem = crypto.unseal(crypto.derive(password, doc["kdf"]), crypto.unb64(doc["ct"]), _aad(doc["pub"]))
+            pem = crypto.unseal(crypto.derive(password, doc["kdf"]), crypto.unb64(doc["ct"]), _aad(doc["pub"]),
+                                max_size=crypto.MAX_SMALL)
         key = serialization.load_pem_private_key(pem, None)
     except (crypto.CryptoError, ValueError, TypeError, KeyError) as e:
         raise ValueError("wrong password or a changed file") from e

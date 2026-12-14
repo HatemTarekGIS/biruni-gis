@@ -413,6 +413,75 @@ check(dlg.table.rowCount() == 3 and dlg.apply_btn.isEnabled(), "bring-back dialo
 check("already applied" in dlg.note.text(), "bring-back dialog warns that the changes were applied")
 check([e[1] for e in Activity.events] == ["web_map", "kmz", "field_sent"], f"activity logged {Activity.events}")
 
+# ---- the field copy as a zip that is not safe is refused (PC-F16) -----------------------------------------
+evil = os.path.join(tmp, "evil.zip")
+with zipfile.ZipFile(evil, "w") as zf:
+    zf.writestr("Demo/manifest.json", "{}")
+    zf.writestr("../../escaped.txt", "x")
+try:
+    qfield.compare_field_copy(prj, evil)
+    check(False, "a field copy zip with a name that climbs out is refused")
+except ValueError as e:
+    check("safely" in str(e), f"a field copy zip with a name that climbs out is refused ({e})")
+check(not os.path.exists(os.path.join(tmp, "escaped.txt")) and not os.path.exists(os.path.join(os.path.dirname(tmp), "escaped.txt")),
+      "...and nothing was written outside")
+
+# ---- the website preview server (PC-F17) -------------------------------------------------------------------
+import http.client  # noqa: E402
+
+from biruni.share import offline_maps as om  # noqa: E402
+
+site = os.path.join(tmp, "site")
+os.makedirs(os.path.join(site, "data"))
+os.makedirs(os.path.join(site, "empty"))
+open(os.path.join(site, "index.html"), "w").write("<html>home</html>")
+open(os.path.join(site, "data", "a.json"), "w").write('{"a": 1}')
+open(os.path.join(site, "secret.txt"), "w").write("not for other pages")
+base = om.serve(site)
+check(re.fullmatch(r"http://127\.0\.0\.1:\d+/[A-Za-z0-9_-]{11}/", base) is not None, f"the preview address holds a random part ({base})")
+check(om.serve(site) == base, "the same folder keeps its address")
+host, _, rest = base[len("http://"):].partition("/")
+port = int(host.split(":")[1])
+token = rest.strip("/")
+
+
+def get(path, headers=None, method="GET"):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    c.request(method, path, headers=headers if headers is not None else {})
+    r = c.getresponse()
+    body = r.read()
+    out = (r.status, body, r.getheader("Location"))
+    c.close()
+    return out
+
+
+check(get(f"/{token}/")[:2] == (200, b"<html>home</html>"), "the folder's index.html is served under the random part")
+check(get(f"/{token}/data/a.json")[:2] == (200, b'{"a": 1}'), "a file below it is served")
+check(get(f"/{token}/index.html", method="HEAD")[0] == 200, "HEAD works")
+check(get("/index.html")[0] == 404 and get("/")[0] == 404 and get("/secret.txt")[0] == 404, "without the random part: nothing")
+check(get("/wrongtoken123/index.html")[0] == 404 and get(f"/{token[:-1]}x/index.html")[0] == 404, "a wrong random part: nothing")
+c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+c.putrequest("GET", f"/{token}/index.html", skip_host=True)
+c.putheader("Host", "evil.example.com:%d" % port)
+c.endheaders()
+r = c.getresponse()
+check(r.status == 403, f"another host name in the request is refused ({r.status})")
+c.close()
+c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+c.putrequest("GET", f"/{token}/index.html", skip_host=True)
+c.putheader("Host", "localhost:%d" % port)
+c.endheaders()
+check(c.getresponse().status == 403, "localhost is not the preview's address either")
+c.close()
+check(get(f"/{token}/empty/")[0] == 404 and get(f"/{token}/data/")[0] == 404, "a folder without index.html is not listed")
+st, _b, loc = get(f"/{token}/data")
+check(st == 301 and loc == f"/{token}/data/", f"a folder without its slash is sent back with the random part ({st} {loc})")
+st, body, _l = get(f"/{token}/%2e%2e/%2e%2e/boot.ini")
+check(st == 404, "climbing out of the folder finds nothing")
+r2 = get(f"/{token}/data/a.json", {"Range": "bytes=0-3"})
+check(r2[0] == 206 and r2[1] == b'{"a"', "range requests still work for the tiles")
+om.stop_all()
+
 prj.clear()
 print("\nALL PASSED" if not failures else f"\n{len(failures)} FAILED")
 app.exitQgis()

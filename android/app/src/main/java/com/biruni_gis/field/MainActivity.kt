@@ -3,18 +3,23 @@ package com.biruni_gis.field
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.Toast
 import android.widget.FrameLayout
 import android.window.OnBackInvokedDispatcher
 import android.webkit.GeolocationPermissions
@@ -52,8 +57,11 @@ class MainActivity : Activity() {
     private var drivePending: DriveAuth.Pending? = null
     private var driveHeld: String? = null          // a Drive answer that came while the page was not listening
     private var driveHeldAt = 0L
-    var resumed = false                            // in front of the user (between onResume and onPause)
+    @Volatile var resumed = false                  // in front of the user (between onResume and onPause)
         private set
+    private val handler = Handler(Looper.getMainLooper())
+    private var linkDialog: AlertDialog? = null    // "Open this link?" for a page that cannot ask itself
+    private var shotCleanup: Runnable? = null      // deletes the camera's temp file two minutes after the page took it
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,7 +69,12 @@ class MainActivity : Activity() {
         WorkService.onEnd = { if (!resumed && !ShiftService.running) web.onPause() }
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         val now = System.currentTimeMillis()
-        Thread { try { FileStore.purge(applicationContext, now) } catch (e: Exception) {} }.start()   // old export copies
+        Thread {
+            try { FileStore.purge(applicationContext, now) } catch (e: Exception) {}   // old export copies
+            FileStore.cleanPending(applicationContext, now)                              // unfinished rows of ours in Downloads
+        }.start()
+        // the recents thumbnail would show photos, positions and room names
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
                 if (web.canGoBack()) web.goBack() else finish()
@@ -71,7 +84,7 @@ class MainActivity : Activity() {
         val launch = intent?.dataString
         if (Origins.isDriveReturn(launch)) intent.data = null   // the page opens at home; the answer goes to it
         makeWeb(savedInstanceState)
-        if (Origins.isDriveReturn(launch)) driveReturn(launch)
+        if (Origins.isDriveReturn(launch)) driveReturn(launch, false)     // a launch link: not the browser's own answer
     }
 
     /** Builds the WebView; called again with no state when its renderer died (low memory) instead of crashing.
@@ -119,11 +132,38 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         val url = intent.dataString
         if (Origins.isDriveReturn(url)) {   // never loaded in the WebView: its fragment is a Google token
-            driveReturn(url)
+            driveReturn(url, false)
             return
         }
-        setIntent(intent)
-        if (Origins.isPage(url)) web.loadUrl(url!!)
+        // a link can carry another project's room, relay and computer key: it never replaces the page unasked
+        when (LinkGuard.decide(url, Origins.isPage(web.url), bridge?.pageCaps)) {
+            LinkGuard.Action.IGNORE -> {}
+            LinkGuard.Action.LOAD -> { setIntent(intent); web.loadUrl(url!!) }
+            LinkGuard.Action.FORWARD -> if (bridge?.sendLink(url!!) != true) askLink(intent, url!!)
+            LinkGuard.Action.ASK -> askLink(intent, url!!)
+        }
+    }
+
+    /** For a page that cannot ask itself: Stay is the default; the link loads only on Open. */
+    private fun askLink(intent: Intent, url: String) {
+        linkDialog?.dismiss()
+        val d = AlertDialog.Builder(this)
+            .setTitle(R.string.link_title)
+            .setMessage(R.string.link_message)
+            .setNegativeButton(R.string.link_stay, null)
+            .setPositiveButton(R.string.link_open) { _, _ -> setIntent(intent); web.loadUrl(url) }
+            .create()
+        d.setOnDismissListener { if (linkDialog === d) linkDialog = null }
+        linkDialog = d
+        d.show()
+        // a button under another app's overlay does not take the touch (tapjacking); Stay has the focus
+        d.getButton(AlertDialog.BUTTON_POSITIVE)?.filterTouchesWhenObscured = true
+        d.getButton(AlertDialog.BUTTON_NEGATIVE)?.apply { filterTouchesWhenObscured = true; requestFocus() }
+    }
+
+    /** The one-time notice that a rescued photo in Downloads/Biruni is visible to other apps (Android 10+). */
+    fun toastRescue() {
+        Toast.makeText(this, R.string.rescue_notice, Toast.LENGTH_LONG).show()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -155,6 +195,7 @@ class MainActivity : Activity() {
         i.putExtra(AuthTabIntent.EXTRA_HTTPS_REDIRECT_PATH, DriveAuth.RETURN_PATH)
         CustomTabsClient.getPackageName(this, null)?.let { i.setPackage(it) }
         drivePending = DriveAuth.Pending(state, kind, System.currentTimeMillis() + DriveAuth.TTL_MS, name)
+        driveFlowAt(System.currentTimeMillis())      // a launch link may report "lost" only while a flow of ours is recent
         return try {
             @Suppress("DEPRECATION")
             startActivityForResult(i, REQ_DRIVE)
@@ -165,10 +206,22 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun driveReturn(url: String?) {
-        val r = DriveAuth.accept(drivePending, url, System.currentTimeMillis()) ?: return   // not ours: ignored
+    /** When the last Drive flow began (0 = none): one number, never the token. */
+    private fun driveFlowAt(set: Long? = null): Long {
+        val p = getSharedPreferences("biruni-drive", Context.MODE_PRIVATE)
+        if (set != null) { p.edit().putLong("flowAt", set).apply(); return set }
+        return p.getLong("flowAt", 0)
+    }
+
+    /** trusted: the browser's own answer (onActivityResult). A launch or an intent's address is not: it can only
+     *  complete a flow that is waiting, and says "lost" only if a flow of ours began in the last 10 minutes. */
+    private fun driveReturn(url: String?, trusted: Boolean) {
+        val now = System.currentTimeMillis()
+        val lostOk = DriveAuth.lostAllowed(trusted, driveFlowAt(), now)
+        val r = DriveAuth.accept(drivePending, url, now, lostOk) ?: return   // not ours: ignored
         val kind = drivePending?.kind
         drivePending = null
+        driveFlowAt(0)
         val o = JSONObject()
         when (r) {
             is DriveAuth.Result.Token -> o.put("ev", "driveToken").put("token", r.token).put("exp", r.expMs)
@@ -206,6 +259,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        linkDialog?.dismiss()
+        dropShot(true)
         WorkService.onEnd = null
         WorkService.stop()
         bridge?.stopGnss("destroy")
@@ -361,9 +416,19 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Deletes the camera's temp photo (and the folder's others). now = at once; else it was handed to the page and goes
+     *  with the timer. A new shot or the app closing ends the timer first. */
+    private fun dropShot(now: Boolean) {
+        shotCleanup?.let { handler.removeCallbacks(it) }
+        shotCleanup = null
+        if (!now) return
+        File(cacheDir, "shots").listFiles()?.forEach { it.delete() }
+        shotFile = null
+    }
+
     private fun takePhoto(): Boolean {
+        dropShot(true)                              // the page keeps its own copy once it has read one
         val dir = File(cacheDir, "shots").apply { mkdirs() }
-        dir.listFiles()?.forEach { it.delete() }    // the page keeps its own copy once it has read one
         val f = File(dir, "shot-${System.currentTimeMillis()}.jpg")
         shotFile = f
         val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
@@ -385,8 +450,9 @@ class MainActivity : Activity() {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_DRIVE) {
+            if (resultCode != AuthTabIntent.RESULT_OK) driveFlowAt(0)     // any result ends the flow's clock
             when (resultCode) {
-                AuthTabIntent.RESULT_OK -> driveReturn(data?.dataString)
+                AuthTabIntent.RESULT_OK -> driveReturn(data?.dataString, true)
                 AuthTabIntent.RESULT_VERIFICATION_FAILED, AuthTabIntent.RESULT_VERIFICATION_TIMED_OUT ->
                     Unit    // the browser hands the address over as an App Link or through the return page instead
                 else -> Unit    // cancelled, or a plain Custom Tab that returns at once: the state simply expires
@@ -398,8 +464,16 @@ class MainActivity : Activity() {
         when (requestCode) {
             REQ_SHOT -> {
                 val f = shotFile
-                cb.onReceiveValue(if (resultCode == RESULT_OK && f != null && f.length() > 0)
-                    arrayOf(FileProvider.getUriForFile(this, "$packageName.files", f)) else null)
+                val ok = resultCode == RESULT_OK && f != null && f.length() > 0
+                val uri = f?.let { FileProvider.getUriForFile(this, "$packageName.files", it) }
+                // the camera app's write grant ends with its answer
+                if (uri != null) revokeUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                cb.onReceiveValue(if (ok && uri != null) arrayOf(uri) else null)
+                if (ok) {       // the page has two minutes to read it; then it goes from the cache
+                    val r = Runnable { dropShot(true) }
+                    shotCleanup = r
+                    handler.postDelayed(r, SHOT_KEEP_MS)
+                } else dropShot(true)
             }
             REQ_PICK -> cb.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
             else -> cb.onReceiveValue(null)
@@ -452,5 +526,6 @@ class MainActivity : Activity() {
         const val REQ_DRIVE = 18
         const val REQ_WORK_NOTIFY = 19
         const val KEY_DRIVE = "biruni-drive-pending"
+        const val SHOT_KEEP_MS = 120_000L
     }
 }

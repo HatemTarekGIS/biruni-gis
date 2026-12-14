@@ -40,7 +40,10 @@ namespace Biruni
             string engine = Path.Combine(root, "engine");
             string app = Path.Combine(root, "app");
 
-            // Development layout: biruni-dev.ini next to the exe points elsewhere.
+#if DEBUG
+            // Development layout: biruni-dev.ini next to the exe points elsewhere. Only a development build
+            // (scripts\build.ps1 -Dev) reads it: a released launcher never takes the engine or the app from a
+            // file that could be dropped beside it.
             string devIni = Path.Combine(root, "biruni-dev.ini");
             if (File.Exists(devIni))
             {
@@ -55,6 +58,7 @@ namespace Biruni
                     else if (key == "app") app = val;
                 }
             }
+#endif
 
             string qgis = Path.Combine(engine, "bin", "qgis-bin.exe");
             if (!File.Exists(qgis))
@@ -73,6 +77,11 @@ namespace Biruni
             psi.EnvironmentVariables["BIRUNI_HOME"] = app;
             psi.EnvironmentVariables["BIRUNI_ROOT"] = root;
             psi.EnvironmentVariables["BIRUNI_LAUNCHER"] = exe;
+            // Programs are found in their own folders, never in the folder the program happens to run in.
+            psi.EnvironmentVariables["NoDefaultCurrentDirectoryInExePath"] = "1";
+#if !DEBUG
+            StripDeveloperSettings(psi.EnvironmentVariables);
+#endif
 
             var qargs = new List<string> {
                 "--profiles-path", profiles,
@@ -91,6 +100,28 @@ namespace Biruni
                 Application.Run(new Splash(splash, proc));
             }
             return 0;
+        }
+
+        // Settings that point the program at other servers, tools or test modes are for developers: a released
+        // launcher does not pass them on, so a variable set by something else on the machine cannot redirect
+        // the updates, the helper tools or the phone links. BIRUNI_NO_UPDATES (a way to turn updates off),
+        // BIRUNI_NO_SPLASH and BIRUNI_PROFILES_PATH stay.
+        static readonly string[] DeveloperNames = {
+            "BIRUNI_UPDATES", "BIRUNI_TOOLS", "BIRUNI_TEAM_NTFY", "BIRUNI_CF_API", "BIRUNI_SELFTEST",
+            "BIRUNI_PROFILE_START", "BIRUNI_MB_BASE" };
+        static readonly string[] DeveloperPrefixes = { "BIRUNI_BRIDGE_", "BIRUNI_DRIVE_" };
+
+        internal static void StripDeveloperSettings(System.Collections.Specialized.StringDictionary env)
+        {
+            var drop = new List<string>();
+            foreach (string key in env.Keys)
+            {
+                string k = key.ToUpperInvariant();
+                if (Array.IndexOf(DeveloperNames, k) >= 0) { drop.Add(key); continue; }
+                foreach (string prefix in DeveloperPrefixes)
+                    if (k.StartsWith(prefix, StringComparison.Ordinal)) { drop.Add(key); break; }
+            }
+            foreach (string key in drop) env.Remove(key);
         }
 
         // The engine's bin\qgis-bin.env holds absolute paths written at install

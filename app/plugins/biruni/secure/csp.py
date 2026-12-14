@@ -237,8 +237,8 @@ def site_policies():
         "index.html": dict(site_docs, script=("'self'",), style=("'self'",), connect=("'self'",)),
         "privacy.html": dict(site_docs),
         "thanks.html": dict(site_docs),
-        # the statistics page reads /api/*.json and, for context, the download counts of the releases from GitHub
-        "stats/index.html": dict(site_docs, connect=("'self'", "https://api.github.com")),
+        # the statistics page reads /api/*.json only (the release download counts come from there too)
+        "stats/index.html": dict(site_docs, connect=("'self'",)),
         "404.html": {},
         "p/index.html": {},
         "r/index.html": {},

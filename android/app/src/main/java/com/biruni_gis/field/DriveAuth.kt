@@ -107,14 +107,25 @@ object DriveAuth {
         MessageDigest.isEqual(a.toByteArray(Charsets.US_ASCII), b.toByteArray(Charsets.US_ASCII))
 
     /**
-     * What a return address means for the pending flow. null = not ours (no or wrong state): ignore it and keep the
-     * flow. The caller ends the flow on any non-null result.
+     * Whether "lost" (an answer came but no flow is waiting) may be reported to the page. The browser's own result
+     * (trusted: it came back through onActivityResult) always may; an address that merely arrived as an intent or a
+     * launch link may only when a flow was started in the last TTL_MS (flowStartedAt, 0 = none). Otherwise any link
+     * or app could make the page show a fake "Drive link lost" error.
      */
-    fun accept(p: Pending?, url: String?, now: Long): Result? {
-        val m = params(url) ?: return if (p == null) Result.Error("lost") else null
+    fun lostAllowed(trusted: Boolean, flowStartedAt: Long, now: Long): Boolean =
+        trusted || (flowStartedAt > 0 && now >= flowStartedAt && now - flowStartedAt <= TTL_MS)
+
+    /**
+     * What a return address means for the pending flow. null = not ours (no or wrong state): ignore it and keep the
+     * flow. The caller ends the flow on any non-null result. lostOk: see lostAllowed; false = no pending flow means
+     * ignore (null) instead of "lost".
+     */
+    fun accept(p: Pending?, url: String?, now: Long, lostOk: Boolean = true): Result? {
+        val lost = if (lostOk) Result.Error("lost") else null
+        val m = params(url) ?: return if (p == null) lost else null
         val st = m["state"] ?: return null
         if (!HEX32.matches(st)) return null
-        if (p == null) return Result.Error("lost")
+        if (p == null) return lost
         if (!sameState(st, p.state)) return null
         if (now > p.until) return Result.Error("expired")
         m["error"]?.let { return Result.Error(when (it) { "access_denied" -> "denied"; "pick_cancel" -> "cancel"; else -> "other" }) }

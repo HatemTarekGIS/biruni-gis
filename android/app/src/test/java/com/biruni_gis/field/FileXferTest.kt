@@ -70,6 +70,14 @@ class FileXferTest {
         assertTrue((FileXfer.CHUNK_B64 + 2) / 3 * 4 + 120 < FileXfer.MAX_B64_MSG)
     }
 
+    @Test fun spaceNeededAtTheEndIsTheKeptCopyOnly() {
+        // begin needs the cache copy and the kept copy; at the end the cache copy exists, so only the kept one is left
+        val size = 10L * 1024 * 1024
+        assertEquals(size * 2 + 8L * 1024 * 1024, FileXfer.need(size))
+        assertEquals(size + 8L * 1024 * 1024, SaveQuota.needAtEnd(size))
+        assertTrue(SaveQuota.needAtEnd(size) < FileXfer.need(size))
+    }
+
     @Test fun parseFrame() {
         val f = FileXfer.parseFrame(frame(0x01020304, 7, b("hello")))!!
         assertEquals(0x01020304, f.x)

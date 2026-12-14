@@ -2,6 +2,8 @@ package com.biruni_gis.field
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.fail
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -55,6 +57,70 @@ class DriveAuthTest {
     @Test fun nothingPendingIsLost() {
         assertEquals("lost", (DriveAuth.accept(null, "$ret#access_token=abc&state=$st", now) as DriveAuth.Result.Error).code)
         assertEquals("lost", (DriveAuth.accept(null, ret, now) as DriveAuth.Result.Error).code)
+    }
+
+    @Test fun fakeLostIsIgnoredWithoutARecentFlow() {
+        // an address that merely arrived (intent or launch link) and no flow of ours: nothing is shown to the page
+        assertNull(DriveAuth.accept(null, "$ret#state=$st", now, lostOk = false))
+        assertNull(DriveAuth.accept(null, "$ret#access_token=abc&state=$st", now, lostOk = false))
+        assertNull(DriveAuth.accept(null, ret, now, lostOk = false))
+        // a pending flow is unaffected by the switch
+        assertTrue(DriveAuth.accept(link(), "$ret#access_token=abc&state=$st", now, lostOk = false) is DriveAuth.Result.Token)
+        assertNull(DriveAuth.accept(link(), "$ret#access_token=abc&state=ffffffffffffffffffffffffffffffff", now, lostOk = false))
+        // default stays "lost"
+        assertEquals("lost", (DriveAuth.accept(null, "$ret#state=$st", now) as DriveAuth.Result.Error).code)
+    }
+
+    @Test fun lostIsAllowedOnlyForTrustedOrRecentFlows() {
+        assertTrue(DriveAuth.lostAllowed(true, 0, now))                                       // the browser's own answer
+        assertFalse(DriveAuth.lostAllowed(false, 0, now))                                     // no flow ever started
+        assertTrue(DriveAuth.lostAllowed(false, now - 60_000, now))
+        assertTrue(DriveAuth.lostAllowed(false, now - DriveAuth.TTL_MS, now))
+        assertFalse(DriveAuth.lostAllowed(false, now - DriveAuth.TTL_MS - 1, now))            // older than 10 minutes
+        assertFalse(DriveAuth.lostAllowed(false, now + 5_000, now))                           // a clock that went backwards
+    }
+
+    @Test fun theTokenIsNeverWrittenToSavedStateOrPrefs() {
+        // the only thing saved across a process death is the pending line: state, kind, deadline, folder name
+        val tok = "ya29.SECRET-token_value~1"
+        val pick = DriveAuth.Pending(st, DriveAuth.KIND_PICK, now + 60_000, folder)
+        for (p in listOf(link(), pick)) {
+            val line = p.toLine()
+            assertFalse(line.contains(tok))
+            assertEquals(4, line.split("|").size)
+            val back = DriveAuth.Pending.fromLine(line)!!
+            assertEquals(p.state, back.state)
+            assertEquals(p.kind, back.kind)
+        }
+        // a Pending has no field that could hold a token
+        val names = DriveAuth.Pending::class.java.declaredFields.map { it.name.lowercase() }
+        assertFalse(names.any { "token" in it || "access" in it })
+        // a token that arrived is handed over as a result and nothing remembers it
+        val r = DriveAuth.accept(link(), "$ret#access_token=$tok&state=$st", now) as DriveAuth.Result.Token
+        assertEquals(tok, r.token)
+        assertFalse(link().toLine().contains(r.token))
+    }
+
+    @Test fun noSourceFileStoresATokenInPrefsOrState() {
+        // AND-F3: the Drive token lives in memory and in the message to the page only
+        val root = listOf(java.io.File("src/main/java/com/biruni_gis/field"),
+            java.io.File("app/src/main/java/com/biruni_gis/field")).firstOrNull { it.isDirectory }
+        assertNotNull("sources not found from " + java.io.File(".").absolutePath, root)
+        val files = root!!.listFiles { f -> f.name.endsWith(".kt") }!!
+        assertTrue(files.size > 10)
+        val store = Regex("""(putString|putStringSet|putExtra|putCharSequence|writeText|write\()""")
+        for (f in files) {
+            for ((i, line) in f.readLines().withIndex()) {
+                if (line.trimStart().startsWith("//") || line.trimStart().startsWith("*")) continue
+                if (store.containsMatchIn(line) && Regex("(?i)token|access").containsMatchIn(line)) {
+                    fail("${f.name}:${i + 1} stores something token-like: $line")
+                }
+            }
+        }
+        // the Drive flow's only prefs value is one timestamp
+        val main = java.io.File(root, "MainActivity.kt").readText()
+        assertTrue(main.contains("putLong(\"flowAt\""))
+        assertFalse(main.contains("putString(\"flow"))
     }
 
     @Test fun expiredAndDenied() {

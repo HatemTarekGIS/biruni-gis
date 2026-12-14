@@ -101,6 +101,10 @@ st, page = req(port, "GET", srv.path())
 html = page.decode("utf-8")
 check(st == 200 and 'dir="rtl"' in html and 'lang="ar"' in html, "the page opens with the token, in Arabic")
 check("</script><b>" not in html and "<\\/script><b>" in html, "texts cannot close the page's script")
+check(srv.fingerprint and f"FP='{srv.fingerprint}'" in html and "trusted" in html and "fpVal" in html,
+      "the first screen carries the certificate fingerprint and the trusted-network line")
+check("FP=''" in hs.render_page(texts, "ar").decode("utf-8") and "FP='x\"</script>'" not in
+      hs.render_page(texts, "ar", 'x"</script>').decode("utf-8"), "a fingerprint with odd characters cannot break the page")
 check(srv.events.get_nowait()[0] == "phone", "the panel hears that a phone opened the page")
 check(req(port, "GET", "/")[0] == 404, "no page without the token")
 check(req(port, "GET", "/wrong-token/")[0] == 404 and req(port, "GET", "/wrong-token/state")[0] == 404,
@@ -218,6 +222,8 @@ check(d is hd.open_dock(plugin), "one panel per window")
 check(d.server is not None and d.server.port == hport, "opening the panel starts the hub")
 check(d.qr.pixmap() is not None and not d.qr.pixmap().isNull(), "the one code is shown")
 check(d.url.text() == f"https://127.0.0.1:{hport}/{d.server.token}/", "the code's address has the token")
+check(d.server.fingerprint in d.fp.text() and "trusted network" in d.fp.text(),
+      "the panel shows the fingerprint and the trusted-network line")
 check(plugin.activity.logged and plugin.activity.logged[0][0] == "phone_hub", "the start is in the activity log")
 token = d.server.token
 st, s = state(hport, token)
@@ -240,7 +246,7 @@ check(not fakes[1].on and {f["id"]: f for f in s["features"]}["photos"]["link"] 
 d.show_feature(fakes[0])
 check(fakes[0].shown == 1, "the tool's own panel opens from the hub")
 d.toggle()
-check(d.server is None and not d.url.text() and (d.qr.pixmap() is None or d.qr.pixmap().isNull()),
+check(d.server is None and not d.url.text() and not d.fp.text() and (d.qr.pixmap() is None or d.qr.pixmap().isNull()),
       "the hub stops and its code is gone")
 d.toggle()
 check(d.server is not None and d.server.token != token, "started again, the code is new")

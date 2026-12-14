@@ -13,3 +13,9 @@ __pycache__/
 
 # the key that signs updates (scripts/publish_update.py): never in the repository
 /_secrets/
+
+# agent worktrees (full copies of the code): never commit them
+/.claude/
+
+# npm packages of relay/ and stats/ (installed by "npm ci --ignore-scripts" before a deploy)
+node_modules/

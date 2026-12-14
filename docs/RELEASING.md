@@ -61,3 +61,20 @@ day and shows a *Download* notice when the tag (`v<version>`) is newer.
 The installer carries the full QGIS engine (~500 MB compressed). ECW, MrSID and
 the Oracle client are removed (`scripts/engine-exclude.txt`) because their
 licences do not allow redistribution.
+
+## Security notes
+
+* **Secrets on the PC use Windows DPAPI.** The bridge key, the own-tunnel token, the mailbox secret, the handover
+  private key, the ArcGIS password/API key, the dashboard seed and the room keys are wrapped with
+  `CryptProtectData` (`field_photos/tunnel.py: protect`). That keeps them from other Windows users and from a
+  copied profile, but any program running as the same Windows user can unwrap them: this is the normal trade-off
+  of DPAPI, not a defect. Do not keep a secret in a project folder that is mirrored or synced. Off Windows
+  `protect()` falls back to plain base64 (the engine is Windows-only, so this only matters in tests).
+* **Update signing.** `scripts/publish_update.py` signs the manifest with every `--key` given; the default is the
+  existing key file. Rotation rules are in that script's docstring: the pinned public keys live in
+  `app/plugins/biruni/version.py` (`UPDATE_KEYS`, `UPDATE_KEYS_REVOKED`). `--protect-key` seals the key file with a
+  passphrase (scrypt + AES-GCM); an unprotected hex key file still works with no prompt.
+* **cloudflared** is pinned by version and SHA-256 in `field_photos/tunnel.py` (`PINNED`). To move to a newer
+  version: download it, check its Cloudflare signature, then change the version, size and hash together.
+* **Developer settings** (`BIRUNI_UPDATES`, `BIRUNI_TOOLS`, `BIRUNI_BRIDGE_*`, `BIRUNI_DRIVE_*` and others) are not
+  passed on by the released launcher; they work only in the development launcher (`scripts\build.ps1 -Dev`).

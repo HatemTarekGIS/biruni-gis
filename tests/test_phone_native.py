@@ -418,7 +418,7 @@ try:
         return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
 
     SAVED_DL = "Saved on this phone in Downloads/Biruni. Choose an app to send it."
-    SAVED_APP = "Saved in the app's folder on this phone. Send it now to keep a copy outside the app."
+    SAVED_APP = "Kept inside the app on this phone. Send it now to keep a copy outside the app."
     FAIL = "The app could not save the backup. Try again."
 
     # binary frames: the export reaches the app whole, the office imports it, and it counts as made

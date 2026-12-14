@@ -31,7 +31,9 @@ def pdal_exe():
     exe = os.path.normpath(os.path.join(QgsApplication.prefixPath(), "..", "..", "bin", "pdal.exe"))
     if os.path.exists(exe):
         return exe
-    found = shutil.which("pdal")
+    from ..external_tools import safe_which
+
+    found = safe_which("pdal")
     if not found:
         raise QgsProcessingException(tr("PDAL, the point cloud engine, was not found."))
     return found

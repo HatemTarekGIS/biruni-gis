@@ -495,7 +495,9 @@ class TrackingDock(QDockWidget):
         pm.loadFromData(qr_png(urls[0], 5))
         self.qr.setPixmap(pm)
         self._qr_shown(True)
-        self.qr_url.setText(urls[0])
+        from .gps.browser import lan_note
+
+        self.qr_url.setText(urls[0] + "\n" + lan_note(getattr(self.source.browser, "fingerprint", "")))
         self.qr_url.setToolTip("\n".join(urls))
         return True
 
@@ -521,7 +523,9 @@ class TrackingDock(QDockWidget):
         self._clear_marker()
 
     def _on_status(self, message, connected):
-        texts = {"listening": tr("Waiting for the phone…"), "connected": tr("Connected - waiting for a position…"),
+        texts = {"listening": tr("Waiting for the phone…"),
+                 "listening open": tr("Waiting for the phone… Positions on this port are not authenticated: use it "
+                                      "on a trusted network only."), "connected": tr("Connected - waiting for a position…"),
                  "phone connected": tr("Phone connected - waiting for a position…"),
                  "disconnected": tr("Connection lost - retrying…"), "unreachable": tr("Phone not reachable - retrying…"),
                  "stopped": tr("Not connected")}

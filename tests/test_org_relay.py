@@ -10,6 +10,7 @@ import io
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -59,6 +60,8 @@ class FakeCloudflareState:
         self.lock_body = None
         self.lifecycle_body = None
         self.v_mb = True
+        self.v_rel = 3
+        self.redirect_to = None
 
 
 STATE = FakeCloudflareState()
@@ -100,7 +103,13 @@ class FakeCfHandler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         if path == "/v":
-            self._send_json(200, {"rel": 2, "mb": bool(STATE.v_mb)})
+            self._send_json(200, {"rel": STATE.v_rel, "mb": bool(STATE.v_mb)})
+            return
+        if STATE.redirect_to and path.startswith("/client/v4/"):
+            self.send_response(302)
+            self.send_header("Location", STATE.redirect_to)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
             return
 
         STATE.calls.append((method, path, auth))
@@ -203,6 +212,25 @@ class FakeCfHandler(BaseHTTPRequestHandler):
         self._handle("POST")
 
 
+TRAP_SEEN = []
+
+
+class TrapHandler(BaseHTTPRequestHandler):
+    """Another address that a redirect might point at: it records every request, with its Authorization header."""
+
+    def log_message(self, *_args):
+        pass
+
+    def do_GET(self):  # noqa: N802
+        TRAP_SEEN.append((self.path, self.headers.get("Authorization", "")))
+        self.send_response(200)
+        self.send_header("Content-Length", "2")
+        self.end_headers()
+        self.wfile.write(b"{}")
+
+
+trap = ThreadingHTTPServer(("127.0.0.1", 0), TrapHandler)
+threading.Thread(target=trap.serve_forever, daemon=True).start()
 srv = ThreadingHTTPServer(("127.0.0.1", 0), FakeCfHandler)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 os.environ["BIRUNI_CF_API"] = f"http://127.0.0.1:{srv.server_address[1]}/client/v4"
@@ -287,8 +315,8 @@ def run_captured(fn):
 # 5a. Fresh deploy: call order, Authorization header, multipart metadata + bundle, subdomain POST
 STATE.reset()
 res1 = run_captured(lambda: org_relay.deploy(SENTINEL))
-check(res1 == {"host": "biruni-relay.myorg.workers.dev", "account": "acc1"},
-      f"fresh deploy returns expected host and account ({res1})")
+check(res1 == {"host": "biruni-relay.myorg.workers.dev", "account": "acc1", "rel": 3},
+      f"fresh deploy returns expected host, account and the relay version it answers ({res1})")
 expected_order = [
     ("GET", "/client/v4/accounts"),
     ("GET", "/client/v4/accounts/acc1/workers/subdomain"),
@@ -305,10 +333,14 @@ parts1 = STATE.multipart_parts[0]
 meta1 = json.loads(parts1["metadata"]["payload"].decode("utf-8"))
 check(meta1.get("main_module") == "worker.js"
       and meta1.get("compatibility_date") == "2026-01-01"
-      and meta1.get("bindings") == [{"type": "durable_object_namespace", "name": "HUB", "class_name": "HubDO"}]
+      and meta1.get("bindings") == [
+          {"type": "durable_object_namespace", "name": "HUB", "class_name": "HubDO"},
+          {"type": "plain_text", "name": "ROOM_PER_HOUR", "text": "1200"},
+          {"type": "plain_text", "name": "DAY_BUDGET", "text": "1000000"},
+      ]
       and meta1.get("migrations") == {"new_tag": "v1", "new_sqlite_classes": ["HubDO"]}
       and "vars" not in meta1,
-      f"fresh upload metadata fields match spec without vars ({meta1})")
+      f"fresh upload metadata: the hub plus the default budgets 1200 per room per hour and 1000000 per day ({meta1})")
 check(parts1["worker.js"]["content_type"] == "application/javascript+module"
       and parts1["worker.js"]["payload"] == shipped_bundle.encode("utf-8"),
       "worker.js multipart part has application/javascript+module and exact bundle body")
@@ -380,8 +412,12 @@ expected_mb_order = [
     ("POST", "/client/v4/accounts/acc1/workers/scripts/biruni-relay/subdomain"),
 ]
 meta_mb1 = json.loads(STATE.multipart_parts[0]["metadata"]["payload"].decode("utf-8"))
-expected_bindings_1 = [
+BASE_BINDINGS = [
     {"type": "durable_object_namespace", "name": "HUB", "class_name": "HubDO"},
+    {"type": "plain_text", "name": "ROOM_PER_HOUR", "text": "1200"},
+    {"type": "plain_text", "name": "DAY_BUDGET", "text": "1000000"},
+]
+expected_bindings_1 = BASE_BINDINGS + [
     {"type": "r2_bucket", "name": "MB", "bucket_name": "biruni-mailbox"},
     {"type": "secret_text", "name": "MB_SECRET", "text": mb_sec1},
 ]
@@ -406,7 +442,7 @@ check(res_mb2.get("mb") is True
       and res_mb2.get("mb_secret") == mb_sec1
       and res_mb2.get("mb_days") == 30
       and not any(m == "POST" and p.endswith("/r2/buckets") for m, p, _ in STATE.calls)
-      and meta_mb2.get("bindings")[2]["text"] == mb_sec1,
+      and meta_mb2.get("bindings")[4]["text"] == mb_sec1,
       f"mb_redeploy_keeps_secret ({res_mb2})")
 
 # mb_r2_off
@@ -417,7 +453,7 @@ meta_r2_off = json.loads(STATE.multipart_parts[0]["metadata"]["payload"].decode(
 check(res_r2_off.get("mb") is False
       and res_r2_off.get("mb_error") == "r2_off"
       and res_r2_off.get("mb_secret") == ""
-      and meta_r2_off.get("bindings") == [{"type": "durable_object_namespace", "name": "HUB", "class_name": "HubDO"}],
+      and meta_r2_off.get("bindings") == BASE_BINDINGS,
       f"mb_r2_off ({res_r2_off})")
 
 # mb_no_perm
@@ -427,7 +463,7 @@ res_no_perm = run_captured(lambda: org_relay.deploy(SENTINEL, mailbox={"days": 7
 meta_no_perm = json.loads(STATE.multipart_parts[0]["metadata"]["payload"].decode("utf-8"))
 check(res_no_perm.get("mb") is False
       and res_no_perm.get("mb_error") == "r2_perm"
-      and meta_no_perm.get("bindings") == [{"type": "durable_object_namespace", "name": "HUB", "class_name": "HubDO"}],
+      and meta_no_perm.get("bindings") == BASE_BINDINGS,
       f"mb_no_perm ({res_no_perm})")
 
 # mb_lock_fails
@@ -437,8 +473,57 @@ res_lock_fail = run_captured(lambda: org_relay.deploy(SENTINEL, mailbox={"days":
 meta_lock_fail = json.loads(STATE.multipart_parts[0]["metadata"]["payload"].decode("utf-8"))
 check(res_lock_fail.get("mb") is False
       and res_lock_fail.get("mb_error") == "r2_fail"
-      and meta_lock_fail.get("bindings") == [{"type": "durable_object_namespace", "name": "HUB", "class_name": "HubDO"}],
+      and meta_lock_fail.get("bindings") == BASE_BINDINGS,
       f"mb_lock_fails ({res_lock_fail})")
+
+# 5y. Budgets: defaults above; custom values are clamped to sane bounds; unreadable values fall back to the defaults
+def plain_vars(res_index=0):
+    meta = json.loads(STATE.multipart_parts[res_index]["metadata"]["payload"].decode("utf-8"))
+    return {b["name"]: b["text"] for b in meta["bindings"] if b["type"] == "plain_text"}
+
+
+for label, lim, want in (
+    ("too low and too high", {"room_per_hour": 100, "day_budget": 10 ** 12}, {"ROOM_PER_HOUR": "300", "DAY_BUDGET": "100000000"}),
+    ("unreadable", {"room_per_hour": "abc", "day_budget": None}, {"ROOM_PER_HOUR": "1200", "DAY_BUDGET": "1000000"}),
+    ("valid", {"room_per_hour": 2400, "day_budget": 2000000}, {"ROOM_PER_HOUR": "2400", "DAY_BUDGET": "2000000"}),
+    ("not a dict", "x", {"ROOM_PER_HOUR": "1200", "DAY_BUDGET": "1000000"}),
+):
+    STATE.reset()
+    run_captured(lambda: org_relay.deploy(SENTINEL, limits=lim))
+    check(plain_vars() == want, f"limits {label}: {plain_vars()}")
+check(org_relay.clamp_limits(None, None) == (1200, 1000000) and org_relay.clamp_limits("5000", "60000") == (5000, 60000),
+      "clamp_limits defaults and numeric strings")
+
+# 5z. BIRUNI_CF_API (a test aid) is honoured for this computer only; a redirect never carries the token elsewhere
+good_api = os.environ["BIRUNI_CF_API"]
+for bad_api in (
+    "http://evil.example/client/v4",
+    "https://127.0.0.1.evil.example/client/v4",
+    "http://127.0.0.1@evil.example/client/v4",
+    "http://user:pw@127.0.0.1:9/client/v4",
+    "ftp://127.0.0.1/client/v4",
+    "http://[::1]:9/client/v4",
+    "file:///C:/x",
+    "//localhost/x",
+):
+    os.environ["BIRUNI_CF_API"] = bad_api
+    check(org_relay._api_base() == "https://api.cloudflare.com/client/v4", f"BIRUNI_CF_API {bad_api!r} is ignored")
+os.environ["BIRUNI_CF_API"] = "http://localhost:9999/client/v4/"
+check(org_relay._api_base() == "http://localhost:9999/client/v4", "BIRUNI_CF_API on localhost is honoured")
+os.environ["BIRUNI_CF_API"] = good_api
+check(org_relay._api_base() == good_api, "BIRUNI_CF_API on 127.0.0.1 is honoured")
+
+STATE.reset()
+STATE.redirect_to = f"http://127.0.0.1:{trap.server_address[1]}/stolen"
+redir_msg = None
+try:
+    run_captured(lambda: org_relay.deploy(SENTINEL))
+except org_relay.OrgRelayError as e:
+    redir_msg = str(e)
+check(redir_msg is not None and "redirect" in redir_msg and SENTINEL not in redir_msg,
+      f"a redirect from the API is an error ({redir_msg})")
+check(TRAP_SEEN == [], f"the redirect target received nothing, so no Authorization header followed it ({TRAP_SEEN})")
+STATE.redirect_to = None
 
 # ---- 6. Dialog + QgsSettings + phone_url + sentinel leak scan -------------------------------------
 from qgis.core import QgsApplication, QgsSettings  # noqa: E402
@@ -464,7 +549,8 @@ check(bridge.org_host() == "biruni-relay.myorg.workers.dev" and changed_hits == 
       f"dialog sets org_host and triggers QR refresh callback ({bridge.org_host()})")
 k_test = bridge.new_key()
 pu = bridge.phone_url(k_test, "en")
-check(f"&p=2&o=biruni-relay.myorg.workers.dev" in pu, f"phone_url appends &o=<host> after &p=2 ({pu})")
+check(re.search(r"&p=2(?:&[a-z]=[^&]*)*&o=biruni-relay\.myorg\.workers\.dev", pu) is not None,
+      f"phone_url appends &o=<host> after &p=2 ({pu})")
 
 dlg.stop_using()
 check(bridge.org_host() == "" and changed_hits[-1] == "" and "dash.cloudflare.com" in dlg.status_lbl.text(),
@@ -504,6 +590,55 @@ check(bridge.org_host() == "biruni-relay.myorg.workers.dev"
       f"dialog with R2 off disables mailbox and shows R2 message ({dlg_r2.status_lbl.text()})")
 dlg_r2.stop_using()
 dlg_r2.close()
+
+# Dialog: usage-notification advice, advanced limits row, version probe on open and after deploy
+from qgis.PyQt.QtWidgets import QLabel  # noqa: E402
+from biruni.field_photos import org_relay_dialog  # noqa: E402
+
+STATE.reset()
+bridge.set_org_host("")
+dlg_adv = OrgRelayDialog()
+texts = " ".join(lbl.text() for lbl in dlg_adv.findChildren(QLabel))
+check("usage notification" in texts, "the dialog tells the owner to set a Cloudflare usage notification")
+check(dlg_adv.adv_box.isHidden() and dlg_adv.room_spin.value() == 1200 and dlg_adv.day_spin.value() == 1000000,
+      "the advanced limits row is hidden and starts at 1200 / 1000000")
+dlg_adv.adv_btn.setChecked(True)
+check(not dlg_adv.adv_box.isHidden(), "the advanced button shows the limits row")
+check(dlg_adv.room_spin.minimum() == 300 and dlg_adv.day_spin.minimum() == 50000, "the limits row has sane minimums")
+dlg_adv.room_spin.setValue(2400)
+dlg_adv.day_spin.setValue(2000000)
+dlg_adv.mb_check.setChecked(False)
+dlg_adv.token_edit.setText(SENTINEL)
+STATE.multipart_parts.clear()
+STATE.v_rel = 2
+run_captured(dlg_adv.start_deploy)
+deadline = time.monotonic() + 10
+while time.monotonic() < deadline and dlg_adv._busy:
+    qapp.processEvents()
+    time.sleep(0.02)
+check(plain_vars() == {"ROOM_PER_HOUR": "2400", "DAY_BUDGET": "2000000"}
+      and org_relay_dialog.load_limits() == (2400, 2000000),
+      f"the dialog sends the chosen limits and remembers them ({plain_vars()})")
+check("older version" in dlg_adv.status_lbl.text(), f"after a deploy that answers rel 2 the dialog offers a redeploy ({dlg_adv.status_lbl.text()})")
+dlg_adv.close()
+
+dlg_old = OrgRelayDialog()      # org host is set now: the open probe asks /v (rel 2)
+deadline = time.monotonic() + 10
+while time.monotonic() < deadline and "older version" not in dlg_old.status_lbl.text():
+    qapp.processEvents()
+    time.sleep(0.02)
+check("older version" in dlg_old.status_lbl.text(),
+      f"opening the dialog on an old relay says so ({dlg_old.status_lbl.text()})")
+check(dlg_old.room_spin.value() == 2400, "the dialog opens with the limits used last")
+dlg_old.close()
+STATE.v_rel = 3
+dlg_new = OrgRelayDialog()
+for _ in range(60):
+    qapp.processEvents()
+    time.sleep(0.02)
+check("older version" not in dlg_new.status_lbl.text(), "a current relay gets no redeploy notice")
+dlg_new.close()
+bridge.set_org_host("")
 
 # Verify sentinel and mb_secret appear nowhere in clear in QgsSettings, temp profile folder, stdout, stderr, or logging
 st = QgsSettings()

@@ -6,7 +6,6 @@ for a developer's copy.
 """
 import os
 import re
-import shutil
 import subprocess
 
 TOOLS = {"whitebox": "whitebox_tools.exe", "libredwg": "dwg2dxf.exe", "rtklib": "rnx2rtkp.exe"}
@@ -28,6 +27,50 @@ def tool_dir(name):
     return None
 
 
+_RUNNABLE = (".exe", ".com", ".cmd", ".bat")
+
+
+def _with_ext(base):
+    """The names a program may have on disk: the name as given if it has an extension, else with each."""
+    return [base] if os.path.splitext(base)[1].lower() in _RUNNABLE else [base + e for e in _RUNNABLE]
+
+
+def safe_which(name):
+    """Where a program is installed, never in the folder Biruni happens to be running in.
+
+    shutil.which looks in the current folder first on Windows, so a planted ODAFileConverter.exe or pdal.exe
+    next to a project would run when a command needs it. Here: the program folders first (Program Files,
+    <name>\\<name>.exe or one level down), then PATH entries that are absolute folders - never ".", an empty
+    entry, a relative one or the current folder. Returns the full path or None."""
+    if not name or os.path.basename(name) != name:       # a name, not a path
+        return None
+    names = _with_ext(name)
+    cwd = os.path.normcase(os.path.abspath(os.getcwd()))
+    tried = []
+    for root in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)")):
+        if not root or not os.path.isabs(root):
+            continue
+        stem = os.path.splitext(name)[0]
+        for folder in (os.path.join(root, stem), os.path.join(root, stem, "bin")):
+            tried.append(folder)
+        try:
+            tried += [os.path.join(root, d) for d in sorted(os.listdir(root))]
+        except OSError:
+            pass
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        entry = entry.strip().strip('"')
+        if entry and os.path.isabs(entry) and os.path.splitdrive(entry)[0]:
+            tried.append(entry)
+    for folder in tried:
+        if os.path.normcase(os.path.abspath(folder)) == cwd:
+            continue        # the current folder is not a place programs are installed
+        for n in names:
+            p = os.path.join(folder, n)
+            if os.path.isfile(p):
+                return os.path.abspath(p)
+    return None
+
+
 def exe(name, program=None):
     """The full path of a program of a shipped tool (its main one by default), or None."""
     d = tool_dir(name)
@@ -36,8 +79,7 @@ def exe(name, program=None):
     p = os.path.join(d, program or TOOLS.get(name, name))
     if os.path.isfile(p):
         return p
-    found = shutil.which(program or TOOLS.get(name, name))
-    return found
+    return safe_which(program or TOOLS.get(name, name))
 
 
 class ToolError(Exception):

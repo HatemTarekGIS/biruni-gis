@@ -288,6 +288,9 @@ class LanServer:
         self.hub = hub
         self.token = secrets.token_urlsafe(12)
         self.cert, self.key = ensure_certificate(cert_folder, list(addresses))
+        from ..gps.browser import cert_fingerprint
+
+        self.fingerprint = cert_fingerprint(self.cert)
         self._page_fn = page_fn
         self._page = None
         self._host_page_fn = host_page_fn

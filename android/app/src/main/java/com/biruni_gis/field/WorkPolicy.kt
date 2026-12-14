@@ -11,6 +11,7 @@ import org.json.JSONObject
 object WorkPolicy {
     const val IDLE_MS = 600_000L        // nothing left to send: stay this long after the last change, then stop
     const val PROGRESS_MS = 600_000L    // the wake lock drops after this long without the count moving
+    const val MAX_KEEP_MS = 7_200_000L  // the service never outlives this long behind another app (2 h), whatever the page says
     const val STALE = 12                // ticks (15 s each) without a word from the page
     const val MAX_COUNT = 99_999
 
@@ -33,12 +34,15 @@ object WorkPolicy {
     fun start(w: Work, shiftRunning: Boolean, notify: Boolean): Boolean =
         !shiftRunning && notify && w.missed < STALE && (w.on || w.n > 0)
 
-    /** Whether a running service stays. hiddenAt: when the app went behind (the idle time counts from the later one). */
+    /** Whether a running service stays. hiddenAt: when the app went behind (the idle time counts from the later one).
+     *  Never longer than MAX_KEEP_MS after hiddenAt, however the page's counts move. */
     fun keep(w: Work, hiddenAt: Long, now: Long): Boolean =
-        w.missed < STALE && (w.s > 0 || now - maxOf(hiddenAt, w.changed) < IDLE_MS)
+        now - hiddenAt <= MAX_KEEP_MS && w.missed < STALE && (w.s > 0 || now - maxOf(hiddenAt, w.changed) < IDLE_MS)
 
-    /** The partial wake lock is held only while the count is still moving. */
-    fun wake(w: Work, now: Long): Boolean = w.s > 0 && now - w.changed < PROGRESS_MS
+    /** The partial wake lock is held only while the count is still moving, and never past MAX_KEEP_MS after hiddenAt
+     *  (omitted = no cap from the hidden time). */
+    fun wake(w: Work, now: Long, hiddenAt: Long = now): Boolean =
+        now - hiddenAt <= MAX_KEEP_MS && w.s > 0 && now - w.changed < PROGRESS_MS
 
     fun kind(w: Work): Kind = if (w.s > 0) Kind.SENDING else if (w.n > 0) Kind.WAITING else Kind.READY
 }

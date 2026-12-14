@@ -115,6 +115,8 @@ def unseal(key, blob, aad=b"", max_size=None):
     except InvalidTag as e:
         raise CryptoError("wrong key or altered data") from e
     if body[:1] != b"\x01":
+        if max_size is not None and len(body) - 1 > max_size:
+            raise CryptoError("too large")
         return body[1:]
     if max_size is None:
         return zlib.decompress(body[1:])
@@ -129,8 +131,15 @@ def seal_json(key, obj, aad=b""):
     return b64(seal(key, canonical(obj), aad, compress=True))
 
 
-def unseal_json(key, text, aad=b""):
-    return json.loads(unseal(key, unb64(text), aad).decode("utf-8"))
+def unseal_json(key, text, aad=b"", max_size=None):
+    return json.loads(unseal(key, unb64(text), aad, max_size=max_size).decode("utf-8"))
+
+
+# Largest sizes (once decompressed) that locked files of the user's own may hold: a few compressed megabytes must not
+# fill the memory of this computer (PC-F16). Messages from others have their own, smaller caps (team/wire.py).
+MAX_BLOB = 2 * 1024 ** 3        # one layer's data, a project's contents
+MAX_META = 64 * 1024 ** 2       # a table of records, a layer's description
+MAX_SMALL = 1024 ** 2           # a key, a wrapped key
 
 
 # ---- signatures -----------------------------------------------------------------------------------------
@@ -159,6 +168,56 @@ def verify(pub, sig, msg):
         return True
     except Exception:  # noqa: BLE001 - any failure is "not valid"
         return False
+
+
+# ---- signing key files ------------------------------------------------------------------------------------------
+BKS1 = "BKS1"
+
+
+def protect_seed(seed, passphrase):
+    """The text of a protected signing-key file (BKS1): the 32-byte seed sealed with AES-256-GCM under a key made from
+    the passphrase with scrypt (N=2^17, r=8). Nothing else of the seed is in the file."""
+    if len(seed) != 32:
+        raise CryptoError("a signing seed has 32 bytes")
+    if not passphrase:
+        raise CryptoError("a passphrase is needed")
+    kdf = dict(SCRYPT, salt=b64(os.urandom(16)))
+    blob = seal(derive(passphrase, kdf), bytes(seed), BKS1.encode("ascii"))
+    return BKS1 + "\n" + json.dumps({"kdf": kdf, "blob": b64(blob)}, sort_keys=True) + "\n"
+
+
+def is_protected_seed(text):
+    return str(text or "").lstrip().startswith(BKS1)
+
+
+def load_signing_seed(path, passphrase=None, ask=None):
+    """The 32-byte signing seed in the key file ``path``: the plain hex file the publisher has used until now (64 hex
+    characters, no question asked), or a protected one (BKS1, see protect_seed) whose passphrase is ``passphrase`` or,
+    when that is None, asked with ``ask`` (getpass). CryptoError for a wrong passphrase or a file that is neither."""
+    with open(path, encoding="ascii", errors="replace") as f:
+        text = f.read().strip()
+    if is_protected_seed(text):
+        body = text[len(BKS1):].strip()
+        try:
+            info = json.loads(body)
+            kdf, blob = info["kdf"], unb64(info["blob"])
+        except (ValueError, KeyError, TypeError) as e:
+            raise CryptoError("not a protected signing key file") from e
+        if passphrase is None:
+            if ask is None:
+                import getpass
+
+                ask = getpass.getpass
+            passphrase = ask("Passphrase of the signing key: ")
+        seed = unseal(derive(passphrase, kdf), blob, BKS1.encode("ascii"))
+    else:
+        try:
+            seed = bytes.fromhex(text)
+        except ValueError as e:
+            raise CryptoError("not a signing key file") from e
+    if len(seed) != 32:
+        raise CryptoError("not a signing key file")
+    return seed
 
 
 def fingerprint(pub):

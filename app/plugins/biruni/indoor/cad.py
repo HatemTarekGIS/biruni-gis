@@ -311,7 +311,9 @@ def read_dxf(path, encoding="", feedback=None):
 
 # ---- DWG -----------------------------------------------------------------------------------------------
 def find_oda_converter():
-    exe = shutil.which("ODAFileConverter")
+    from ..external_tools import safe_which
+
+    exe = safe_which("ODAFileConverter")
     if exe:
         return exe
     for root in (os.environ.get("ProgramFiles", r"C:\Program Files"), os.environ.get("ProgramFiles(x86)", "")):

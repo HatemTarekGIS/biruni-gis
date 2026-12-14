@@ -1,4 +1,4 @@
-"""Built-in capture templates: property surveys and five sector templates."""
+"""Built-in capture templates: property surveys, sector templates and two worked examples (street lights, building violations)."""
 from ..i18n import tr
 from .capture import clean_schema
 
@@ -480,8 +480,133 @@ def utility_inspect_template():
     })
 
 
+def street_lights_template():
+    """Street lighting poles survey: a worked example of every template feature (all eight question types,
+    repeats inside repeats, photo ranges, optional parts, and a precise GPS rule per pole)."""
+    return clean_schema({
+        "biruni_capture": 1,
+        "id": "street_lights",
+        "rev": 1,
+        "title": tr("Street lighting survey"),
+        "gps": {"avg": "auto"},
+        "job": [
+            {"name": "job_no", "label": tr("Contract number"), "type": "text", "req": True, "title": True},
+            {"name": "client", "label": tr("Contracting authority"), "type": "text", "req": True},
+            {"name": "district", "label": tr("District"), "type": "text", "req": True},
+            {"name": "street", "label": tr("Street name"), "type": "text"},
+        ],
+        "nodes": [
+            {
+                "id": "poles",
+                "label": tr("Lighting pole"),
+                "req": True,
+                "repeat": {"min": 1, "max": 200},
+                "gps": {"avg": "req", "n": 10, "acc": 5},
+                "q": [
+                    {"name": "pole_tag", "label": tr("Pole tag or number"), "type": "barcode", "req": True,
+                     "title": True},
+                    {"name": "pole_type", "label": tr("Pole material"), "type": "choice", "req": True,
+                     "choices": [tr("Steel"), tr("Concrete"), tr("Decorative"), tr("Wood")]},
+                    {"name": "height_m", "label": tr("Pole height (m)"), "type": "number", "min": 3, "max": 30},
+                    {"name": "arms", "label": tr("Number of arms"), "type": "integer", "min": 1, "max": 6},
+                    {"name": "lamp_type", "label": tr("Lamp type"), "type": "choice", "req": True,
+                     "choices": [tr("LED"), tr("Sodium"), tr("Mercury"), tr("Metal halide"), tr("Other")]},
+                    {"name": "lamp_on", "label": tr("Lamp works at night?"), "type": "yesno", "req": True},
+                    {"name": "faults", "label": tr("Faults found"), "type": "multi",
+                     "choices": [tr("Broken lamp"), tr("Damaged pole"), tr("Exposed wires"), tr("Leaning pole"),
+                                 tr("Missing base cover"), tr("Rust")]},
+                    {"name": "last_service", "label": tr("Last maintenance date"), "type": "date"},
+                    {"name": "priority", "label": tr("Priority"), "type": "choice", "req": True,
+                     "choices": [tr("Urgent"), tr("Normal"), tr("No action")]},
+                ],
+                "nodes": [
+                    {"id": "whole_pole", "label": tr("Whole pole"), "photos": [1, 2], "req": True},
+                    {"id": "lamp_head", "label": tr("Lamp head"), "photos": [1, 2], "req": True},
+                    {"id": "pole_base", "label": tr("Base and cable door"), "photos": [1, 2], "req": True},
+                    {"id": "fault_close", "label": tr("Fault close-up"), "photos": [0, 4], "req": False},
+                ],
+            },
+            {
+                "id": "cabinets",
+                "label": tr("Control cabinet"),
+                "req": False,
+                "repeat": {"min": 0, "max": 50},
+                "photos": [1, 3],
+                "q": [
+                    {"name": "cabinet_no", "label": tr("Cabinet number"), "type": "barcode", "req": True,
+                     "title": True},
+                    {"name": "cabinet_safe", "label": tr("Cabinet locked and safe?"), "type": "yesno", "req": True},
+                    {"name": "meter_kwh", "label": tr("Meter reading (kWh)"), "type": "number", "min": 0},
+                ],
+            },
+        ],
+    })
+
+
+def building_violations_template():
+    """Building violation inspection: one building per item, with its violations repeated inside it."""
+    return clean_schema({
+        "biruni_capture": 1,
+        "id": "building_violations",
+        "rev": 1,
+        "title": tr("Building violations inspection"),
+        "gps": {"avg": "auto"},
+        "job": [
+            {"name": "job_no", "label": tr("Campaign number"), "type": "text", "req": True, "title": True},
+            {"name": "client", "label": tr("Municipality or directorate"), "type": "text", "req": True},
+            {"name": "district", "label": tr("District"), "type": "text", "req": True},
+            {"name": "inspector", "label": tr("Inspector name"), "type": "text", "req": True},
+        ],
+        "nodes": [
+            {
+                "id": "buildings",
+                "label": tr("Inspected building"),
+                "req": True,
+                "repeat": {"min": 1, "max": 200},
+                "gps": {"avg": "req", "n": 8, "acc": 8},
+                "q": [
+                    {"name": "case_no", "label": tr("Case number"), "type": "text", "req": True, "title": True},
+                    {"name": "owner", "label": tr("Owner name"), "type": "text"},
+                    {"name": "has_permit", "label": tr("Has a building permit?"), "type": "yesno", "req": True},
+                    {"name": "permit_no", "label": tr("Permit number"), "type": "text"},
+                    {"name": "floors_ok", "label": tr("Permitted floors"), "type": "integer", "min": 0, "max": 60},
+                    {"name": "floors_now", "label": tr("Actual floors"), "type": "integer", "req": True,
+                     "min": 0, "max": 60},
+                    {"name": "occupied", "label": tr("Building occupied?"), "type": "yesno", "req": True},
+                    {"name": "found_on", "label": tr("Date detected"), "type": "date", "req": True},
+                    {"name": "work_state", "label": tr("Construction status"), "type": "choice", "req": True,
+                     "choices": [tr("Under construction"), tr("Completed"), tr("Work stopped")]},
+                ],
+                "nodes": [
+                    {"id": "main_facade", "label": tr("Main facade"), "photos": [2, 4], "req": True},
+                    {"id": "permit_board", "label": tr("Permit board"), "photos": [0, 1], "req": False},
+                    {
+                        "id": "violations",
+                        "label": tr("Violation"),
+                        "req": False,
+                        "repeat": {"min": 0, "max": 20},
+                        "photos": [1, 4],
+                        "q": [
+                            {"name": "v_type", "label": tr("Violation type"), "type": "choice", "req": True,
+                             "title": True,
+                             "choices": [tr("Extra floor"), tr("Encroachment on the street"), tr("Setback breach"),
+                                         tr("Change of use"), tr("Unlicensed annex"), tr("Other")]},
+                            {"name": "v_area", "label": tr("Violation area (m²)"), "type": "number",
+                             "min": 0, "max": 5000},
+                            {"name": "v_desc", "label": tr("Description"), "type": "text"},
+                            {"name": "v_action", "label": tr("Recommended action"), "type": "choice", "req": True,
+                             "choices": [tr("Stop the work"), tr("Fine"), tr("Removal"), tr("Legalise")]},
+                        ],
+                    },
+                    {"id": "documents", "label": tr("Permit and deed documents"), "photos": [0, 6], "req": False},
+                ],
+            },
+        ],
+    })
+
+
 def builtin_templates():
-    """Return all nine built-in templates in order."""
+    """Return all built-in templates in order."""
     return [
         building_template(),
         villa_template(),
@@ -492,6 +617,8 @@ def builtin_templates():
         visit_proof_template(),
         work_order_template(),
         utility_inspect_template(),
+        street_lights_template(),
+        building_violations_template(),
     ]
 
 

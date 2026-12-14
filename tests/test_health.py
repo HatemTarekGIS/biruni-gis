@@ -131,7 +131,7 @@ try:
     # ---- 3. owners_persist & personal_email_warns ------------------------------------------------------------------
     owners.set_org(cert_dir, "مكتب البيروني للمساحة")
     set_owner(cert_dir, "drive", "أحمد محمود", "it@biruni-office.sa", at="2026-11-24")
-    set_owner(cert_dir, "cloudflare", "خالد سعيد", "khalid.personal@gmail.com", at="2026-11-24")
+    set_owner(cert_dir, "cloudflare", "خالد سعيد", "someone@gmail.example", at="2026-11-24")
     set_owner(cert_dir, "domain", "منى عادل", "domains@biruni-office.sa", at="2026-11-24")
     set_key_backup(cert_dir, holder="أحمد محمود", where="خزنة المكتب الرئيسية")
 
@@ -142,7 +142,7 @@ try:
           and loaded_doc["key_backup"]["where"] == "خزنة المكتب الرئيسية",
           f"owners_persist ({loaded_doc})")
 
-    check(is_personal("khalid.personal@gmail.com") is True
+    check(is_personal("someone@gmail.example") is True
           and is_personal("user@hotmail.com") is True
           and is_personal("it@biruni-office.sa") is False,
           "is_personal detects personal vs organisation emails")

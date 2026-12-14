@@ -58,8 +58,13 @@ SITE = f"http://127.0.0.1:{srv.server_address[1]}/"
 PAGE = SITE + "p/#k=abc&i=pin&l=ar"
 
 
+SEQ_TEST = [False]
+door.USE_SETTINGS = False   # the highest seq stays in memory: a test must not leave one in the user's settings
+
+
 def run(url=PAGE, **kw):
     door.forget()
+    door._seq_mem.clear() if not SEQ_TEST[0] else None
     return door.check_door(url, site=SITE, public_hex=PUB, timeout=3, **kw)
 
 
@@ -113,9 +118,75 @@ check(run()["state"] == "unsigned", "a list edited after signing is refused")
 # ---- no signature at all --------------------------------------------------------------------------------------------
 door.write_release(SITE_DIR, SEED, version="t5")
 os.remove(os.path.join(SITE_DIR, "release.sig"))
+os.remove(os.path.join(SITE_DIR, "release.sigs"))
 check(run()["state"] == "unsigned", "a site with no signature is refused")
 os.remove(os.path.join(SITE_DIR, "release.json"))
 check(run()["state"] == "unsigned", "a site with no release list is refused")
+
+# ---- release.sigs: the second key, a spare, and a list that only has release.sigs ---------------------------------------
+SPARE = os.urandom(32)
+SPARE_PUB = crypto.public_key(SPARE).hex()
+rel_a = door.write_release(SITE_DIR, SEED, version="t6", more_seeds=[SPARE])
+sigs = json.load(open(os.path.join(SITE_DIR, "release.sigs"), encoding="ascii"))["sigs"]
+check(len(sigs) == 2 and isinstance(rel_a["seq"], int) and rel_a["seq"] > 0, "release.sigs has a signature per key, and the list a seq")
+check(door.check_door(PAGE, site=SITE, public_hex=[SPARE_PUB], timeout=3, fresh=True)["state"] == "ok"
+      and door.check_door(PAGE, site=SITE, public_hex=[PUB], timeout=3, fresh=True)["state"] == "ok",
+      "a list signed by two keys passes with either key")
+os.remove(os.path.join(SITE_DIR, "release.sig"))
+check(run()["state"] == "ok", "release.sigs alone is enough")
+door.write_release(SITE_DIR, SEED, version="t7")
+check(run()["state"] == "ok", "release.sig alone (an older site's pair) is enough too")
+os.remove(os.path.join(SITE_DIR, "release.sigs"))
+check(run()["state"] == "ok", "a site with only release.sig still passes")
+check(door.check_door(PAGE, site=SITE, public_hex=[OTHER_PUB := crypto.public_key(OTHER).hex()], timeout=3, fresh=True)["state"]
+      == "unsigned", "another key refuses it")
+
+SEQ_TEST[0] = True
+# ---- seq only goes up -----------------------------------------------------------------------------------------------
+door._seq_mem.clear()
+door.write_release(SITE_DIR, SEED, version="t8")
+seq8 = json.load(open(os.path.join(SITE_DIR, "release.json"), encoding="utf-8"))["seq"]
+seq8b = door.write_release(SITE_DIR, SEED, version="t8b")["seq"]
+check(seq8b > seq8, "write_release never repeats or lowers the seq of the list that was there")
+check(run()["state"] == "ok" and door.seq_seen(SITE) == seq8b, "a good check remembers the highest seq")
+old_list = open(os.path.join(SITE_DIR, "release.json"), "rb").read()
+old_sigs = open(os.path.join(SITE_DIR, "release.sigs"), "rb").read()
+door.write_release(SITE_DIR, SEED, version="t8c")
+check(run()["state"] == "ok", "a newer list passes")
+open(os.path.join(SITE_DIR, "release.json"), "wb").write(old_list)
+open(os.path.join(SITE_DIR, "release.sigs"), "wb").write(old_sigs)
+v = run()
+check(v["state"] == "changed" and "older" in v["why"], "an older (validly signed) list served again is refused (%s)" % v)
+door._seq_mem.clear()
+door.write_release(SITE_DIR, SEED, version="t8d")
+
+SEQ_TEST[0] = False
+# ---- the page's group: sw.js, scan.js, wasm, manifest ----------------------------------------------------------------
+for n in ("sw.js", "scan.js", "zxing_reader.wasm", "manifest.webmanifest"):
+    with open(os.path.join(SITE_DIR, "p", n), "wb") as f:
+        f.write(b"released " + n.encode())
+door.write_release(SITE_DIR, SEED, version="t9")
+door._seq_mem.clear()
+check(run()["state"] == "ok", "a page with its group of files passes")
+with open(os.path.join(SITE_DIR, "p", "sw.js"), "ab") as f:
+    f.write(b" // changed")
+v = run()
+check(v["state"] == "changed" and "sw.js" in v["why"], "a changed offline worker beside a good page is caught (%s)" % v)
+with open(os.path.join(SITE_DIR, "p", "sw.js"), "wb") as f:
+    f.write(b"released sw.js")
+door.write_release(SITE_DIR, SEED, version="t9b")
+door._seq_mem.clear()
+os.remove(os.path.join(SITE_DIR, "p", "scan.js"))
+check(run()["state"] == "changed", "a scanner worker missing from the site is caught")
+with open(os.path.join(SITE_DIR, "p", "scan.js"), "wb") as f:
+    f.write(b"x")
+check(run()["state"] == "changed", "a changed scanner worker is caught")
+check(door.check_door(SITE + "d/", site=SITE, public_hex=PUB, timeout=3, fresh=True)["state"] != "offline",
+      "a page without a group is checked alone")
+for n in ("sw.js", "scan.js", "zxing_reader.wasm", "manifest.webmanifest"):
+    os.remove(os.path.join(SITE_DIR, "p", n))
+door.write_release(SITE_DIR, SEED, version="t9c")
+door._seq_mem.clear()
 
 # ---- offline ---------------------------------------------------------------------------------------------------------
 s = socket.socket()
@@ -135,6 +206,7 @@ check(door.site_of("https://biruni-gis.com/d/#x=1") == door.SITE
 
 # ---- two-site check (door.SITES picks the right release.json per origin) -------------------------------------------
 door.write_release(SITE_DIR, SEED, version="main-t1")
+door._seq_mem.clear()
 PHOTOS_DIR = os.path.join(TMP, "photos")
 os.makedirs(os.path.join(PHOTOS_DIR, "p"))
 with open(os.path.join(PHOTOS_DIR, "p", "index.html"), "w", encoding="utf-8") as f:

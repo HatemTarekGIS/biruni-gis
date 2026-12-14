@@ -12,12 +12,12 @@ Import functions return plain dicts that StopsStore.add() takes (see to_store)."
 import json
 import math
 import os
-import xml.etree.ElementTree as ET
 import zipfile
 from xml.sax.saxutils import escape
 
 from qgis.core import QgsBookmarkManager, QgsCoordinateReferenceSystem, QgsProject, QgsRectangle
 
+from .. import safe_files
 from .model import Frame, thumb_b64, thumb_bytes
 
 WGS84 = "EPSG:4326"
@@ -321,7 +321,7 @@ def read_kml(path):
     else:
         with open(path, "rb") as f:
             text = f.read()
-    root = ET.fromstring(text)
+    root = safe_files.safe_xml_bytes(text)
     wgs = QgsCoordinateReferenceSystem(WGS84)
     out = []
 

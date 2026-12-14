@@ -44,6 +44,37 @@ READY_TIMEOUT = 8.0
 IDLE_SECONDS = 600.0
 DEBOUNCE_MS = 150
 
+# Whether the page runs inside the browser's sandbox (None: not started yet). An engine installed before
+# scripts/patch_engine.py placed the sandbox's libraries runs the page without it: our own page only, but it is
+# said once on the screen and written in the problem report (support.system_info).
+SANDBOX = {"sandboxed": None, "told": False}
+
+
+def sandbox_warning():
+    """The one-time warning text when the preview page runs without the sandbox, else ''."""
+    return tr("This installation runs the preview page without the browser sandbox. Reinstall Biruni to fix it.") \
+        if SANDBOX["sandboxed"] is False else ""
+
+
+def _tell_no_sandbox():
+    if SANDBOX["sandboxed"] is not False or SANDBOX["told"]:
+        return
+    SANDBOX["told"] = True
+    text = sandbox_warning()
+    try:
+        from qgis.core import Qgis, QgsMessageLog
+
+        QgsMessageLog.logMessage(text, "Biruni", Qgis.MessageLevel.Warning)
+    except Exception:  # noqa: BLE001 - the log is only a record
+        pass
+    try:
+        from qgis.utils import iface
+
+        if iface is not None:
+            iface.messageBar().pushWarning("Biruni", text)
+    except Exception:  # noqa: BLE001 - no window (a test, a batch run): the log line is enough
+        pass
+
 # the page's own names that DRIVER_JS uses; the test makes sure each one is still declared in the page
 PAGE_SYMBOLS = ("setLang", "drawKinds", "drawForm", "setGuide", "capSelectJob", "capOpen", "capCloseSheet", "capDraw",
                 "capSchema", "capTree", "capEnsureMin", "capStateKey", "checkIosGate", "updatePersistBanner",
@@ -216,6 +247,7 @@ class PreviewHost:
         self.idle, self.ready_timeout, self.test = idle, ready_timeout, test
         self.html = html   # the tests give a page of their own (for example one without the CSP)
         self.proc = None
+        self.sandboxed = None      # True / False once the helper was started
         self.ready = False
         self.failed = False
         self.error = ""
@@ -267,7 +299,9 @@ class PreviewHost:
             env.pop("QTWEBENGINE_DISABLE_SANDBOX", None)
             if self.test:
                 env["BIRUNI_PREVIEW_TEST"] = "1"
-            if not sandbox_ready(exe):
+            self.sandboxed = bool(sandbox_ready(exe))
+            SANDBOX["sandboxed"] = self.sandboxed
+            if not self.sandboxed:
                 env["QTWEBENGINE_CHROMIUM_FLAGS"] = flags + " --no-sandbox"
                 env["QTWEBENGINE_DISABLE_SANDBOX"] = "1"
             try:
@@ -638,6 +672,8 @@ class PhonePreviewPanel(QWidget):
             if not host.start():
                 self._fallback_text()
                 return
+            if host.sandboxed is False:
+                _tell_no_sandbox()
             self._watch.start()
             return   # when `ready` arrives the draft goes out
         if st == "starting":
@@ -664,6 +700,8 @@ class PhonePreviewPanel(QWidget):
         if not host.start():
             self._fallback_text()
             return
+        if host.sandboxed is False:
+            _tell_no_sandbox()
         self._watch.start()
         if host.status() == "ready":
             self._dirty = True

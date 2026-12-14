@@ -31,6 +31,7 @@ async function mbTake(mb){try{
  if(!d||d.v!==1||d.room!==ROOM||typeof d.seq!=='number'||!Number.isInteger(d.seq))return mbBad();
  const cur=mbGet();
  if(cur&&cur.d&&typeof cur.d.seq==='number'&&d.seq<cur.d.seq)return mbBad();
+ if(d.seq<sqFloor('mb'))return mbBad();
  const tag=await BFP.tag(KEYB);
  if(d.tag!==tag)return mbBad();
  if(typeof d.h!=='string'||(d.h!==''&&!_ORG_RE.test(d.h)))return mbBad();
@@ -128,6 +129,8 @@ async function mbReceipts(){const d=mbActive();if(!d||!ID.pin)return;
  if(!m||m.v!==1||m.room!==tag||m.dev!==DEVID||m.nonce!=='mb.'+DEVID||!Array.isArray(m.items)||m.items.length>1000)return;
  const cs=m.items.map(x=>Array.isArray(x)?(x[0]+':'+x[1]+':'+(x[2]||'')):'').join(',');
  if(!await IDOK(m.ip,m.is,'BRCP1|'+m.nonce+'|'+(m.rt||0)+'|'+cs)){SIG.refused=(SIG.refused||0)+1;return}
+ /* a receipt older than one already accepted is a replayed copy: ignored (rt only goes up) */
+ const rt=Number(m.rt)||0,rk='biruni-mbrt-'+ROOM,last=Number(kept(rk))||0;if(rt<last)return;if(rt>last)keep(rk,String(rt));
  await copyRows(m.items,null)}
 function mbStart(){mbGet();
  setInterval(mbPump,20000);setInterval(mbReceipts,120000);

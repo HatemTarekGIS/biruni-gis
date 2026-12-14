@@ -24,6 +24,15 @@ import uuid
 from . import crypto
 from . import gpkg
 
+
+def _unseal(key, blob, aad=b""):
+    """crypto.unseal with the largest size a layer's data may have once decompressed."""
+    return crypto.unseal(key, blob, aad, max_size=crypto.MAX_BLOB)
+
+
+def _unseal_json(key, text, aad=b""):
+    return crypto.unseal_json(key, text, aad, max_size=crypto.MAX_META)
+
 MAGIC = b"BIRUNI-LOCKED\x00\x01\x00"
 SIG_PREFIX = b"BIRUNI-LOCKED-MANIFEST\x00"
 ENV_PREFIX = b"BIRUNI-LOCKED-RECORD\x00"
@@ -222,7 +231,7 @@ class LockedFile:
             raise LockError("disabled")
         kek = crypto.derive(password, rec["kdf"])
         try:
-            wrap = crypto.unseal_json(kek, rec["wrap"], _aad(self.family, "wrap", rec["uid"]))
+            wrap = _unseal_json(kek, rec["wrap"], _aad(self.family, "wrap", rec["uid"]))
         except crypto.CryptoError as e:
             raise LockError("wrong_password") from e
         if wrap.get("admin_pub") != self.manifest["admin_pub"]:
@@ -238,7 +247,7 @@ class LockedFile:
         self._check_signature()
         try:
             key = crypto.recovery_key(code, self.family)
-            wrap = crypto.unseal_json(key, self.manifest["recovery"]["wrap"], _aad(self.family, "recovery"))
+            wrap = _unseal_json(key, self.manifest["recovery"]["wrap"], _aad(self.family, "recovery"))
         except (crypto.CryptoError, KeyError) as e:
             raise LockError("bad_recovery") from e
         if wrap.get("admin_pub") != self.manifest["admin_pub"]:
@@ -278,13 +287,13 @@ class Session:
             self.mk = crypto.unb64(wrap["mk"])
             self.box_priv = crypto.unb64(wrap["box_priv"])
             self.m = copy.deepcopy(lf.manifest)
-            self.akeys = crypto.unseal_json(self.mk, self.m["admin_keys"], _aad(self.family, "admin"))
+            self.akeys = _unseal_json(self.mk, self.m["admin_keys"], _aad(self.family, "admin"))
             self.keys = {lid: crypto.unb64(v["key"]) for lid, v in self.akeys["layers"].items()}
             self.rights = {lid: RIGHTS for lid in self.keys}
         else:
             self.m = lf.manifest
             uk = crypto.unb64(wrap["uk"])
-            grants = crypto.unseal_json(uk, rec["grants"], _aad(self.family, "grants", self.uid)) \
+            grants = _unseal_json(uk, rec["grants"], _aad(self.family, "grants", self.uid)) \
                 if rec.get("grants") else {"keys": {}, "fkeys": {}}
             self.keys = {lid: crypto.unb64(k) for lid, k in grants.get("keys", {}).items()}
             self.fkeys = {lid: {f: crypto.unb64(k) for f, k in d.items()} for lid, d in grants.get("fkeys", {}).items()}
@@ -306,7 +315,7 @@ class Session:
             lid = x["id"]
             if lid not in self.keys or lid not in self.rights:
                 continue
-            meta = crypto.unseal_json(self.keys[lid], x["meta"], _aad(self.family, "meta", lid))
+            meta = _unseal_json(self.keys[lid], x["meta"], _aad(self.family, "meta", lid))
             fields = list(meta.get("fields", []))
             if self.is_admin:
                 fields += [n for n in self.akeys["layers"][lid].get("protected", []) if n not in fields]
@@ -323,7 +332,7 @@ class Session:
         if x is None:
             return False
         try:
-            crypto.unseal(key, self.lf.blob(x["blob"], x["hash"]), _aad(self.family, "blob", x["blob"]))
+            _unseal(key, self.lf.blob(x["blob"], x["hash"]), _aad(self.family, "blob", x["blob"]))
             return True
         except crypto.CryptoError:
             return False
@@ -340,7 +349,7 @@ class Session:
                 key = k
             if key is None:
                 continue
-            payload = json.loads(crypto.unseal(key, self.lf.blob(fe["blob"], fe["hash"]),
+            payload = json.loads(_unseal(key, self.lf.blob(fe["blob"], fe["hash"]),
                                                _aad(self.family, "blob", fe["blob"])).decode("utf-8"))
             out[payload["name"]] = payload
         return out
@@ -348,8 +357,8 @@ class Session:
     def _materialize(self, lid, folder):
         """The layer decrypted into memory, with the protected fields this session may see put back."""
         x = self._layer_entry(lid)
-        data = crypto.unseal(self.keys[lid], self.lf.blob(x["blob"], x["hash"]), _aad(self.family, "blob", x["blob"]))
-        meta = crypto.unseal_json(self.keys[lid], x["meta"], _aad(self.family, "meta", lid))
+        data = _unseal(self.keys[lid], self.lf.blob(x["blob"], x["hash"]), _aad(self.family, "blob", x["blob"]))
+        meta = _unseal_json(self.keys[lid], x["meta"], _aad(self.family, "meta", lid))
         path = gpkg.new_path(folder, meta["name"])
         gpkg.mem_write(path, data)
         del data
@@ -384,7 +393,7 @@ class Session:
             if not self.lf.record_signature_ok(env, users):
                 continue
             try:
-                changes = crypto.unseal_json(self.keys[lid], env["ct"], _aad(self.family, "changes", lid, self.uid))
+                changes = _unseal_json(self.keys[lid], env["ct"], _aad(self.family, "changes", lid, self.uid))
             except crypto.CryptoError:
                 continue
             gpkg.apply(path, name, changes, fid_map)
@@ -718,7 +727,7 @@ class Session:
             return []
         akey = crypto.hkdf(self.mk, self.family.encode("ascii"), b"biruni-locked-archive")
         try:
-            return json.loads(crypto.unseal(akey, lf.blob(a["blob"], a["hash"]),
+            return json.loads(_unseal(akey, lf.blob(a["blob"], a["hash"]),
                                             _aad(self.family, "blob", "AUDIT")).decode("utf-8"))["entries"]
         except (crypto.CryptoError, LockError, KeyError, ValueError):
             return []
@@ -771,7 +780,7 @@ class Session:
             raise LockError("other_family")
         if not src.signature_ok() or src.manifest["admin_pub"] != self.m["admin_pub"]:
             raise LockError("tampered", "copy manifest")
-        src_akeys = crypto.unseal_json(self.mk, src.manifest["admin_keys"], _aad(self.family, "admin"))
+        src_akeys = _unseal_json(self.mk, src.manifest["admin_keys"], _aad(self.family, "admin"))
         src_users = src.users()
         merged = self.akeys.setdefault("merged", [])
         fidmaps = self.akeys.setdefault("fidmap", {})
@@ -779,7 +788,7 @@ class Session:
         lnames = {}
         for x in self.lf.manifest["layers"]:
             try:
-                lnames[x["id"]] = crypto.unseal_json(self.keys[x["id"]], x["meta"],
+                lnames[x["id"]] = _unseal_json(self.keys[x["id"]], x["meta"],
                                                      _aad(self.family, "meta", x["id"]))["name"]
             except (crypto.CryptoError, KeyError):
                 pass
@@ -799,7 +808,7 @@ class Session:
                 add(uname, lname, "all", 1, False, "signature")
                 continue
             try:
-                changes = crypto.unseal_json(crypto.unb64(src_akeys["layers"][lid]["key"]), env["ct"],
+                changes = _unseal_json(crypto.unb64(src_akeys["layers"][lid]["key"]), env["ct"],
                                              _aad(self.family, "changes", lid, uid))
             except (crypto.CryptoError, KeyError):
                 add(uname, lname, "all", 1, False, "unreadable")

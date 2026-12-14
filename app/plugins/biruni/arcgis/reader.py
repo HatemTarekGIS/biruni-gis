@@ -15,12 +15,15 @@ enterprise (SDE) connections are reported as skipped, never silently dropped."""
 import json
 import os
 import re
+import shutil
+import tempfile
 import zipfile
 from dataclasses import dataclass, field
 
 from qgis.core import (QgsCoordinateReferenceSystem, QgsDataSourceUri, QgsLayerTreeGroup, QgsProject,
                        QgsRasterLayer, QgsRectangle, QgsReferencedRectangle, QgsVectorLayer, QgsVectorTileLayer)
 
+from .. import safe_files
 from ..i18n import tr
 from .cim import Converter, crs_from_spatial_reference
 from .mxd import MXD_EXTENSIONS, MxdError, package_candidates, read_mxd
@@ -296,15 +299,33 @@ def list_maps(path):
 
 
 # ---- packages ---------------------------------------------------------------
+_UNPACKED = {}      # (package path, modified, size) -> the folder it was unpacked into in this session
+
+
 def _unpack(path):
-    """ZIP-based package -> path of the main document inside (unpacked next to
-    the package so the data stays available). None when not unpackable."""
+    """ZIP-based package -> path of the main document inside (unpacked into a new folder beside the package so the
+    data stays available; a folder that exists already is never reused - one left there by someone else would be
+    read as if it were the package). None when not unpackable; ArcGISError when the archive is not safe to open."""
     if not zipfile.is_zipfile(path):
         return None
-    dest = os.path.splitext(path)[0] + "_unpacked"
-    if not os.path.isdir(dest):
-        with zipfile.ZipFile(path) as z:
-            z.extractall(dest)
+    try:
+        key = (os.path.abspath(path), os.path.getmtime(path), os.path.getsize(path))
+    except OSError:
+        key = None
+    dest = _UNPACKED.get(key) if key else None
+    if not dest or not os.path.isdir(dest):
+        stem = os.path.splitext(os.path.basename(path))[0]
+        try:
+            dest = tempfile.mkdtemp(prefix=stem + "_unpacked_", dir=os.path.dirname(os.path.abspath(path)))
+        except OSError:                              # a folder that cannot be written to: the temporary folder
+            dest = tempfile.mkdtemp(prefix=stem + "_unpacked_")
+        try:
+            safe_files.safe_extract(path, dest)
+        except (safe_files.UnsafeFile, OSError, zipfile.BadZipFile) as e:
+            shutil.rmtree(dest, ignore_errors=True)
+            raise ArcGISError(tr("This package cannot be opened safely: {why}").format(why=e)) from None
+        if key:
+            _UNPACKED[key] = dest
     found = []
     for root, _dirs, files in os.walk(dest):
         for f in files:

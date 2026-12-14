@@ -1,0 +1,11 @@
+# The Python packages that are copied (as wheels, unpacked) into app/python and shipped in the installer.
+# NOTHING installs this file. It exists so that GitHub Dependabot can warn when one of these exact versions has a
+# known vulnerability (the repository vendors them, so Dependabot would otherwise not see them).
+# When app/python changes, change this file to the same versions (see the *.dist-info folders in app/python).
+cryptography==50.0.2
+cffi==2.1.1
+pycparser==3.12
+onnxruntime==1.31.1
+segno==1.6.6
+hijridate==2.6.0
+zxing-cpp==3.1.1

@@ -115,7 +115,7 @@ function scanEnsureWorker(){
  scanWorkerP=(async()=>{
   try{
    const buf=await scanLoadWasm();
-   const w=new Worker(scanAssetUrl('scan.js'));
+   const w=new Worker(typeof ttUrl==='function'?ttUrl(scanAssetUrl('scan.js')):scanAssetUrl('scan.js'));
    try{
     await new Promise((res,rej)=>{
      const to=setTimeout(()=>rej(new Error('scan_worker_timeout')),15000);

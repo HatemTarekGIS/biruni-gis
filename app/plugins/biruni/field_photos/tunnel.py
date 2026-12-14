@@ -16,6 +16,7 @@ same way. The token is kept encrypted for this Windows user (DPAPI).
 """
 import base64
 import binascii
+import hashlib
 import json
 import os
 import queue
@@ -25,7 +26,17 @@ import sys
 import threading
 import urllib.request
 
-DOWNLOAD = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe"
+# The one build Biruni runs, pinned like the backup tools (backup/tools.py): a version URL (never "latest"), its size
+# and its SHA-256 (the digest GitHub shows for the official release asset). Moving to a newer cloudflared is a
+# change of these three lines in a release of Biruni.
+PINNED = {
+    "version": "2026.12.0",
+    "sha256": "d0e5ea55d46d0d28e5b55029f5a960b08751594634eb75e43652aeeb0082bcba",
+    "size": 55584112,
+}
+DOWNLOAD = ("https://github.com/cloudflare/cloudflared/releases/download/%s/cloudflared-windows-amd64.exe"
+            % PINNED["version"])
+SIGNER = "Cloudflare, Inc."      # the certificate's own name (its CN), compared whole - not a part of it
 EXE = "cloudflared.exe"
 URL_RE = re.compile(r"https://[-a-z0-9]+\.trycloudflare\.com")
 READY_RE = re.compile(r"Registered tunnel connection|Connection [0-9a-f-]+ registered", re.I)
@@ -101,22 +112,65 @@ def tools_folder():
     return os.path.join(QgsApplication.qgisSettingsDirPath(), "biruni", "tools")
 
 
-def find_exe(folder=None):
-    """cloudflared shipped with Biruni (app/tools) or downloaded before, else None."""
+def shipped_path():
     here = os.path.dirname(os.path.abspath(__file__))
-    for path in (os.path.normpath(os.path.join(here, "..", "..", "..", "tools", EXE)),
-                 os.path.join(folder or tools_folder(), EXE)):
-        if os.path.isfile(path):
+    return os.path.normpath(os.path.join(here, "..", "..", "..", "tools", EXE))
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def matches_pin(path):
+    """True when the file is exactly the pinned build (size, then SHA-256)."""
+    try:
+        return os.path.getsize(path) == PINNED["size"] and sha256_file(path) == PINNED["sha256"]
+    except OSError:
+        return False
+
+
+def verified(path):
+    """True when ``path`` may be run: the pinned build, or - for the copy the installer put next to the program -
+    a file with a valid Cloudflare signature (a newer installer may ship a newer cloudflared than this table).
+    The copy in the user's own folder is never trusted by its signature alone: it must be the pinned build."""
+    if not path or not os.path.isfile(path):
+        return False
+    if matches_pin(path):
+        return True
+    try:
+        is_shipped = os.path.normcase(os.path.abspath(path)) == os.path.normcase(shipped_path())
+    except (OSError, ValueError):
+        is_shipped = False
+    return is_shipped and signed_by_cloudflare(path)
+
+
+def find_exe(folder=None):
+    """A cloudflared that may be run: shipped with Biruni (app/tools) or downloaded before, else None. A copy in
+    the user's folder that is not the pinned build is removed (a user-writable file is never trusted as it is)."""
+    shipped = shipped_path()
+    if os.path.isfile(shipped) and verified(shipped):
+        return shipped
+    path = os.path.join(folder or tools_folder(), EXE)
+    if os.path.isfile(path):
+        if verified(path):
             return path
+        _remove(path)
     return None
 
 
 def signed_by_cloudflare(path):
-    """True when Windows says the file carries a valid Cloudflare code signature."""
+    """True when Windows says the file carries a valid code signature of Cloudflare, Inc. (the certificate's own
+    name is compared whole: "NotCloudflare Ltd" or "Cloudflare Fan Club" do not pass)."""
     if sys.platform != "win32":
         return True
     ps = ("$s=Get-AuthenticodeSignature -LiteralPath $env:BIRUNI_SIGNED; "
-          "if($s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -match 'Cloudflare'){'ok'}else{$s.Status}")
+          "if($s.Status -eq 'Valid' -and $s.SignerCertificate -and "
+          "$s.SignerCertificate.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName,$false) "
+          "-ceq $env:BIRUNI_SIGNER){'ok'}else{$s.Status}")
     # by its full path: the engine's environment replaces PATH, and a bare "powershell" is then not found
     # (the check failed and every download was refused)
     exe = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0",
@@ -126,22 +180,27 @@ def signed_by_cloudflare(path):
     try:
         out = subprocess.run([exe, "-NoProfile", "-NonInteractive", "-Command", ps],
                              capture_output=True, text=True, timeout=60, creationflags=NO_WINDOW,
-                             env=dict(os.environ, BIRUNI_SIGNED=path))
+                             env=dict(os.environ, BIRUNI_SIGNED=path, BIRUNI_SIGNER=SIGNER))
     except (OSError, subprocess.SubprocessError):
         return False
     return out.stdout.strip() == "ok"
 
 
 def download(folder=None, progress=None, cancelled=lambda: False):
-    """Download and check cloudflared; returns its path. Raises RuntimeError with a reason."""
+    """Download the pinned cloudflared, check it, and return its path. Raises RuntimeError with a reason.
+    Order: size cap while reading, then the pinned SHA-256, then the Cloudflare signature."""
     folder = folder or tools_folder()
     os.makedirs(folder, exist_ok=True)
     final = os.path.join(folder, EXE)
     part = final + ".part"
+    cap = int(PINNED["size"])
+    h = hashlib.sha256()
     req = urllib.request.Request(DOWNLOAD, headers={"User-Agent": "Biruni-GIS"})
     try:
         with urllib.request.urlopen(req, timeout=60) as r, open(part, "wb") as f:
             total = int(r.headers.get("Content-Length") or 0)
+            if total > cap:
+                raise RuntimeError("the downloaded file is larger than the pinned build")
             done = 0
             while True:
                 if cancelled():
@@ -149,8 +208,11 @@ def download(folder=None, progress=None, cancelled=lambda: False):
                 b = r.read(1 << 16)
                 if not b:
                     break
-                f.write(b)
                 done += len(b)
+                if done > cap:
+                    raise RuntimeError("the downloaded file is larger than the pinned build")
+                h.update(b)
+                f.write(b)
                 if progress and total:
                     progress(done, total)
     except OSError as e:
@@ -159,6 +221,9 @@ def download(folder=None, progress=None, cancelled=lambda: False):
     except RuntimeError:
         _remove(part)
         raise
+    if done != cap or h.hexdigest() != PINNED["sha256"]:
+        _remove(part)
+        raise RuntimeError("the downloaded file is not the pinned cloudflared build")
     if not signed_by_cloudflare(part):
         _remove(part)
         raise RuntimeError("the downloaded file is not signed by Cloudflare")
@@ -225,6 +290,8 @@ class Tunnel:
 
     def __init__(self, exe, port, token=None, host=None, scheme="https"):
         global _JOB
+        if not verified(exe):    # the file may have been swapped since find_exe / the download
+            raise OSError("cloudflared is not the build Biruni pinned: it is not started")
         self.events = queue.Queue()
         self.url = None
         self.fixed = f"https://{host}" if token else None

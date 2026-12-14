@@ -83,6 +83,9 @@ def _time(hhmmss, date):
         return None
 
 
+MAX_PENDING = 4096   # characters kept while waiting for the end of a line (an NMEA line is under 100)
+
+
 class NmeaParser:
     def __init__(self):
         self._buffer = ""
@@ -98,6 +101,8 @@ class NmeaParser:
         self._buffer += text
         out = []
         *lines, self._buffer = self._buffer.replace("\r", "\n").split("\n")
+        if len(self._buffer) > MAX_PENDING:   # no line end in sight: not NMEA, do not let it grow
+            self._buffer = ""
         for line in lines:
             line = line.strip()
             if line.startswith(("$", "!")) and checksum_ok(line):

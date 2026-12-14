@@ -143,12 +143,20 @@ for i, v in enumerate(vectors["derive"]):
 
 # Fragment fallback, refusal cases, signed priority and rollback.
 check(js(page, "$('title').textContent") == "Fragment Office", "fragment fallback paints the header title")
+check(js(page, "$('brTag').textContent") == "Name from the link: not verified" and js(page, "$('brTag').classList.contains('hide')") is False
+      and js(page, "document.documentElement.style.getPropertyValue('--accent')") == "",
+      "a name from the link is tagged not verified and does not repaint the colours")
 env1 = signed(sk, 101, key[:12])
 bad = dict(env1)
 bad["is"] = ("A" if env1["is"][0] != "A" else "B") + env1["is"][1:]
 check(async_js(page, f"brTake({json.dumps(bad)})") is False, "brTake refuses a bad signature")
 check(async_js(page, f"brTake({json.dumps(env1)})") is True
       and js(page, "$('title').textContent") == "Signed Survey", "valid signed brand overrides the fragment")
+check(js(page, "$('brTag').textContent").endswith("Verified by your office") and js(page, "$('brTag').classList.contains('ok')") is True
+      and js(page, "document.documentElement.style.getPropertyValue('--accent')") != "",
+      "the signed brand shows the verified mark and its colours")
+check("Signed Survey" in (js(page, "$('toast').textContent") or ""),
+      "the office's signed name replacing the link's name is told once (toast)")
 check(async_js(page, f"brTake({json.dumps(env1)})") is False, "brTake refuses a rollback/equal sequence")
 
 other_room = signed(sk, 102, "other-room12")

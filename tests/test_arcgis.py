@@ -459,8 +459,23 @@ with zipfile.ZipFile(pkg, "w") as z:
         for fn in files:
             z.write(os.path.join(root_dir, fn), os.path.join("p30", "data", "test.gdb", fn))
 prj, rep = open_one(pkg)
-check(len(rep.added) == 3 and os.path.isdir(os.path.join(tmp, "pkg", "survey_unpacked")),
-      "zip map package unpacked next to it and opened")
+import glob  # noqa: E402
+
+unpacked = glob.glob(os.path.join(tmp, "pkg", "survey_unpacked_*"))
+check(len(rep.added) == 3 and len(unpacked) == 1 and os.path.isdir(unpacked[0]),
+      "zip map package unpacked into a fresh folder next to it and opened")
+check(not os.path.exists(os.path.join(tmp, "pkg", "survey_unpacked")), "...never into a fixed <package>_unpacked folder")
+# a package whose entry climbs out of the folder is refused
+evil_pkg = os.path.join(tmp, "pkg", "evil.mpkx")
+with zipfile.ZipFile(evil_pkg, "w") as z:
+    z.writestr("p30/a.mapx", "{}")
+    z.writestr("../../outside.txt", "x")
+try:
+    open_one(evil_pkg)
+    check(False, "a package with a name that climbs out is refused")
+except ArcGISError as e:
+    check("safely" in str(e), f"a package with a name that climbs out is refused ({e})")
+check(not os.path.exists(os.path.join(tmp, "outside.txt")), "...and nothing was written outside")
 
 # ---- File Geodatabase export -------------------------------------------------
 ctx = QgsProcessingContext()

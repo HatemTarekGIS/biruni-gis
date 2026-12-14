@@ -449,6 +449,48 @@ codes = os.path.join(work, "room_codes.pdf")
 n_codes = fd.room_labels_pdf(units_lyr, codes)
 check(n_codes > 0 and os.path.getsize(codes) > 5000, f"room codes printed for the plan's rooms ({n_codes})")
 
+# ---- a program planted in the working folder is never run (PC-F14) ----------------------------------------
+from biruni import external_tools  # noqa: E402
+
+planted = tempfile.mkdtemp(prefix="planted_")
+installed = tempfile.mkdtemp(prefix="installed_")
+for nm in ("ODAFileConverter.exe", "pdal.exe"):
+    open(os.path.join(planted, nm), "wb").write(b"MZ")
+saved = (os.getcwd(), os.environ.get("PATH"), os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"))
+try:
+    os.chdir(planted)
+    os.environ["ProgramFiles"] = installed
+    os.environ["ProgramFiles(x86)"] = installed
+    os.environ["PATH"] = os.pathsep.join(["", ".", "relative_dir", planted])
+    check(external_tools.safe_which("ODAFileConverter") is None, "safe_which: a program in the working folder is not found")
+    check(cad.find_oda_converter() is None, "find_oda_converter: a planted ODAFileConverter.exe is not found")
+    check(external_tools.safe_which(os.path.join(planted, "pdal")) is None, "safe_which: a path is not a name")
+    os.environ["PATH"] = os.pathsep.join([".", installed])
+    os.makedirs(os.path.join(installed, "sub", "deeper"))
+    open(os.path.join(installed, "sub", "deeper", "pdal.exe"), "wb").write(b"MZ")
+    check(external_tools.safe_which("pdal") is None, "safe_which: only the program's own folder is searched, not deeper ones")
+    real = tempfile.mkdtemp(prefix="onpath_")
+    open(os.path.join(real, "pdal.exe"), "wb").write(b"MZ")
+    os.environ["PATH"] = os.pathsep.join([".", real])
+    check(external_tools.safe_which("pdal") == os.path.join(real, "pdal.exe"), "safe_which: an absolute PATH folder is used")
+    pf = os.path.join(installed, "ODA", "ODAFileConverter 26")
+    os.makedirs(pf)
+    open(os.path.join(pf, "ODAFileConverter.exe"), "wb").write(b"MZ")
+    os.environ["PATH"] = ""
+    check(cad.find_oda_converter() == os.path.join(pf, "ODAFileConverter.exe"), "the installed converter (Program Files\\ODA) is still found")
+    os.chdir(real)
+    os.environ["PATH"] = real
+    check(external_tools.safe_which("pdal") is None, "safe_which: the working folder is skipped even when it is on PATH")
+finally:
+    os.chdir(saved[0])
+    for k, v in zip(("PATH", "ProgramFiles", "ProgramFiles(x86)"), saved[1:]):
+        if v is None:
+            os.environ.pop(k, None)
+        else:
+            os.environ[k] = v
+    for d in (planted, installed):
+        shutil.rmtree(d, ignore_errors=True)
+
 QgsProject.instance().clear()
 if not os.environ.get("INDOOR_KEEP"):
     shutil.rmtree(work, ignore_errors=True)

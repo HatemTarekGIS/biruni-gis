@@ -19,6 +19,7 @@ cached a bad page, or that opens the page later after a new change, is not prote
 served differently to one phone than to this PC is not seen; and whoever holds the update-signing key can sign a
 bad page (protecting that key from one person is idea G12, which was dropped).
 """
+import concurrent.futures
 import hashlib
 import json
 import os
@@ -31,7 +32,11 @@ import urllib.request
 SITE = "https://biruni-gis.com/"
 SITES = (SITE, "https://photos.biruni-gis.com/")
 FORMAT = "biruni-release"
-RELEASE, SIG = "release.json", "release.sig"
+RELEASE, SIG, SIGS = "release.json", "release.sig", "release.sigs"
+SIG_PREFIX = b"biruni-release-1\n"   # what release.sigs signs, in front of release.json (as manifest.sigs does)
+# files that belong to a page and are checked with it, in parallel (the phone page and its offline worker, scanner
+# worker, scanner wasm and manifest): a site changed under a good index.html is seen too
+GROUPS = {"p/index.html": ("p/sw.js", "p/scan.js", "p/zxing_reader.wasm", "p/manifest.webmanifest")}
 TTL = 300                 # a verdict is reused this many seconds
 TIMEOUT = 6
 SKIP_DIRS = ("__pycache__", ".git")
@@ -52,32 +57,57 @@ def list_files(folder):
         dirs[:] = sorted(x for x in dirs if x not in SKIP_DIRS)
         for n in sorted(names):
             rel = os.path.relpath(os.path.join(d, n), folder).replace(os.sep, "/")
-            if rel in (RELEASE, SIG) or n == ".git":   # a git worktree's pointer file is not part of the site
+            if rel in (RELEASE, SIG, SIGS) or n == ".git":   # a git worktree's pointer file is not part of the site
                 continue
             with open(os.path.join(d, n), "rb") as f:
                 out[rel] = sha256_bytes(f.read())
     return out
 
 
-def write_release(folder, seed, version=None):
-    """Write folder/release.json (every file and its SHA-256) and folder/release.sig. -> the release dict"""
+def _previous_seq(folder):
+    try:
+        with open(os.path.join(folder, RELEASE), "rb") as f:
+            return int(json.loads(f.read().decode("utf-8")).get("seq") or 0)
+    except (OSError, ValueError, TypeError, AttributeError):
+        return 0
+
+
+def write_release(folder, seed, version=None, more_seeds=()):
+    """Write folder/release.json (every file and its SHA-256, and a ``seq`` that only goes up), folder/release.sig (the
+    first key over the raw list: what PCs of today check) and folder/release.sigs (every key over SIG_PREFIX + list).
+    -> the release dict"""
     from . import crypto
 
+    seeds = [seed, *more_seeds]
     rel = {"format": FORMAT, "version": version or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+           "seq": max(int(time.time()), _previous_seq(folder) + 1),   # a copy of the list that is older is refused
            "files": list_files(folder)}
     data = json.dumps(rel, ensure_ascii=False, sort_keys=True, indent=1).encode("utf-8")
     with open(os.path.join(folder, RELEASE), "wb") as f:
         f.write(data)
     with open(os.path.join(folder, SIG), "w", encoding="ascii") as f:
         f.write(crypto.sign(seed, data).hex())
+    sigs = {"sigs": [{"k": crypto.public_key(sd).hex()[:16], "s": crypto.sign(sd, SIG_PREFIX + data).hex()}
+                     for sd in seeds]}
+    with open(os.path.join(folder, SIGS), "w", encoding="ascii") as f:
+        json.dump(sigs, f, indent=0)
     return rel
 
 
-def sign_folder(folder, key_path):
-    """Sign a built site with the update-signing key file (hex seed). -> the release dict"""
-    with open(key_path, encoding="ascii") as f:
-        seed = bytes.fromhex(f.read().strip())
-    return write_release(folder, seed)
+def sign_folder(folder, key_path, more_key_paths=()):
+    """Sign a built site with the update-signing key file (a plain hex seed as before, or a protected one: asks for
+    its passphrase) and with every further key file that exists. -> the release dict"""
+    from . import crypto
+
+    def seed_of(path):
+        loader = getattr(crypto, "load_signing_seed", None)
+        if loader is not None:
+            return loader(path)
+        with open(path, encoding="ascii") as f:
+            return bytes.fromhex(f.read().strip())
+
+    more = [seed_of(p) for p in more_key_paths if os.path.isfile(p)]
+    return write_release(folder, seed_of(key_path), more_seeds=more)
 
 
 # ---- the check (PC side) ------------------------------------------------------------------------------------------
@@ -88,6 +118,58 @@ def shipped_key():
         return UPDATE_KEY
     except Exception:  # noqa: BLE001
         return ""
+
+
+def shipped_keys():
+    """The public keys that may sign the sites: version.SITE_KEYS when there are any, else UPDATE_KEYS (then the one
+    UPDATE_KEY); keys in UPDATE_KEYS_REVOKED never."""
+    try:
+        from .. import version
+
+        keys = [str(k).lower() for k in (getattr(version, "SITE_KEYS", ()) or getattr(version, "UPDATE_KEYS", ()) or ())]
+        revoked = {str(k).lower() for k in getattr(version, "UPDATE_KEYS_REVOKED", ())}
+    except Exception:  # noqa: BLE001
+        keys, revoked = [], set()
+    if not keys and shipped_key():
+        keys = [shipped_key().lower()]
+    return [k for k in keys if k and k not in revoked]
+
+
+def _keys_of(public_hex):
+    if public_hex is None:
+        return shipped_keys()
+    if isinstance(public_hex, str):
+        return [public_hex] if public_hex else []
+    return [k for k in public_hex if k]
+
+
+# the highest ``seq`` seen for each site: a release list with a lower one was served from an old copy
+_seq_mem = {}
+USE_SETTINGS = True   # the highest seq is kept in QgsSettings (tests keep it in memory only)
+
+
+def seq_seen(site):
+    try:
+        if not USE_SETTINGS:
+            raise ImportError
+        from qgis.core import QgsSettings
+
+        v = QgsSettings().value("biruni/door/seq/" + site, 0)
+        return max(int(v or 0), _seq_mem.get(site, 0))
+    except Exception:  # noqa: BLE001 - no QGIS (a build script, a test)
+        return _seq_mem.get(site, 0)
+
+
+def seq_remember(site, seq):
+    _seq_mem[site] = max(_seq_mem.get(site, 0), int(seq))
+    try:
+        if not USE_SETTINGS:
+            return
+        from qgis.core import QgsSettings
+
+        QgsSettings().setValue("biruni/door/seq/" + site, _seq_mem[site])
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def site_of(url):
@@ -129,18 +211,46 @@ def _verify(data, sig_hex, public_hex):
         return False
 
 
+def _verified(data, sig_hex, sigs_text, keys):
+    """True when release.sigs (any entry, over SIG_PREFIX + list) or release.sig (over the raw list) is by one of ``keys``."""
+    if sigs_text:
+        try:
+            entries = json.loads(sigs_text)["sigs"]
+        except (ValueError, KeyError, TypeError):
+            entries = []
+        for e in (entries if isinstance(entries, list) else [])[:8]:
+            if not isinstance(e, dict):
+                continue
+            k, sg = str(e.get("k") or "").lower(), str(e.get("s") or "")
+            if len(k) >= 16 and any(pub.lower().startswith(k) and _verify(SIG_PREFIX + data, sg, pub) for pub in keys):
+                return True
+    return bool(sig_hex) and any(_verify(data, sig_hex, pub) for pub in keys)
+
+
 def _release(site, public_hex, fetch, timeout):
-    """The site's signed release list -> dict; raises _Unsigned / _Offline."""
+    """The site's signed release list -> dict; raises _Unsigned / _Offline. ``public_hex``: a key or a list of keys."""
+    keys = _keys_of(public_hex)
     try:
         data = fetch(site + RELEASE, timeout)
-        sig = fetch(site + SIG, timeout).decode("ascii", "replace")
+        try:
+            sigs = fetch(site + SIGS, timeout).decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:   # a site that only has the one signature (an older release)
+            if e.code != 404:
+                raise
+            sigs = ""
+        try:
+            sig = fetch(site + SIG, timeout).decode("ascii", "replace")
+        except urllib.error.HTTPError as e:
+            if e.code != 404 or not sigs:
+                raise
+            sig = ""
     except urllib.error.HTTPError as e:
         if e.code == 404:
             raise _Unsigned("the site has no signed release list") from e
         raise _Offline(str(e)) from e
     except Exception as e:  # noqa: BLE001 - no network, DNS, timeout
         raise _Offline(str(e)) from e
-    if not _verify(data, sig, public_hex):
+    if not _verified(data, sig, sigs, keys):
         raise _Unsigned("the release list is not signed by Biruni's key")
     try:
         rel = json.loads(data.decode("utf-8"))
@@ -156,6 +266,10 @@ class _Unsigned(Exception):
 
 
 class _Offline(Exception):
+    pass
+
+
+class _Changed(Exception):
     pass
 
 
@@ -175,7 +289,6 @@ def check_door(page_url, site=None, public_hex=None, timeout=TIMEOUT, fetch=None
         if hit and not fresh and now - hit[0] < TTL:
             return dict(hit[1])
     fetch = fetch or _fetch
-    public_hex = shipped_key() if public_hex is None else public_hex
     v = {"state": "ok", "page": rel, "why": "", "version": None}
     try:
         with _lock:
@@ -187,19 +300,43 @@ def check_door(page_url, site=None, public_hex=None, timeout=TIMEOUT, fetch=None
             with _lock:
                 _rel_cache[site] = (now, rel_list)
         v["version"] = rel_list.get("version")
+        seq = rel_list.get("seq")
+        if isinstance(seq, int) and not isinstance(seq, bool) and seq < seq_seen(site):
+            raise _Changed("the release list is older than one seen before (an old copy of the site)")
         # Cloudflare Pages answers /p/index.html with a 308 redirect; fetch the directory URL instead.
-        fetch_rel = rel[:-len("index.html")] if rel == "index.html" or rel.endswith("/index.html") else rel
-        try:
-            page = fetch(site + fetch_rel, timeout)
-        except urllib.error.HTTPError as e:
-            raise _Offline(str(e)) if e.code != 404 else _Unsigned("the page is not on the site") from e
-        except Exception as e:  # noqa: BLE001
-            raise _Offline(str(e)) from e
-        want = rel_list["files"].get(rel)
+        def fetch_one(name):
+            fetch_rel = name[:-len("index.html")] if name == "index.html" or name.endswith("/index.html") else name
+            try:
+                return fetch(site + fetch_rel, timeout)
+            except urllib.error.HTTPError as e:
+                if e.code != 404:
+                    raise _Offline(str(e)) from e
+                return None
+            except Exception as e:  # noqa: BLE001
+                raise _Offline(str(e)) from e
+
+        listed = rel_list["files"]
+        group = [g for g in GROUPS.get(rel, ()) if g in listed]
+        names = [rel, *group]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(names)) as ex:
+            bodies = dict(zip(names, ex.map(fetch_one, names)))
+        page = bodies[rel]
+        if page is None:
+            raise _Unsigned("the page is not on the site")
+        want = listed.get(rel)
         if want is None:
             v.update(state="changed", why="the page is not in the signed release list")
         elif want != sha256_bytes(page):
             v.update(state="changed", why="the page differs from the released one")
+        else:
+            for g in group:
+                if bodies[g] is None or listed[g] != sha256_bytes(bodies[g]):
+                    v.update(state="changed", why="a file of the page (%s) differs from the released one" % g)
+                    break
+        if v["state"] == "ok" and isinstance(seq, int) and not isinstance(seq, bool):
+            seq_remember(site, seq)
+    except _Changed as e:
+        v.update(state="changed", why=str(e))
     except _Unsigned as e:
         v.update(state="unsigned", why=str(e))
     except _Offline as e:

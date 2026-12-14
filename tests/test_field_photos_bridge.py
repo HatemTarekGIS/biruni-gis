@@ -94,7 +94,7 @@ else:
 k = bridge.new_key()
 check(len(k) == 43 and bridge.new_key() != k, "a new random key each time")
 u = bridge.phone_url(k, "ar")
-check(u.startswith(bridge.PAGE_URL) and u.split("#", 1)[1] == f"k={k}&i={bridge.pin(k)}&l=ar&p=2",
+check(u.startswith(bridge.PAGE_URL) and u.split("#", 1)[1] == f"k={k}&i={bridge.pin(k)}&l=ar&p=2&c=2",
       "the key and the PC's pin are after # (never sent)")
 check(len(bridge.pin(k)) == 22 and bridge.pin(k) == bridge.identity(k)[1] and bridge.pin(bridge.new_key()) != bridge.pin(k),
       "each key has its own identity, and the same key keeps its pin")
@@ -661,8 +661,9 @@ check(c.getresponse().status == 404, "the receiver page needs the token")
 c.close()
 
 check(not CSP_REFUSED, "the whole trip ran under the page's CSP, nothing refused " + " | ".join(CSP_REFUSED)[:400])
-js("(()=>{const s=document.createElement('script');s.textContent='window._injected=1';document.head.append(s);return 1})()")
-check(wait(lambda: CSP_REFUSED, 5) and js("window._injected===1") is False, "… and a script slipped into the page is refused")
+inj = js("(()=>{try{const s=document.createElement('script');s.textContent='window._injected=1';document.head.append(s);return 'ran'}catch(e){return 'blocked:'+e.name}})()")
+check(js("window._injected===1") is False and (inj == "blocked:TypeError" or wait(lambda: CSP_REFUSED, 5)),
+      "… and a script slipped into the page is refused (Trusted Types or the policy: %s)" % inj)
 host.stop()
 check(wait(lambda: not host.running(), 10), "the hidden receiver ends when the photos stop")
 srv.stop()
