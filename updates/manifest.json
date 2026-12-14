@@ -1065,8 +1065,8 @@
 4203
 ],
 "field_photos/server.py": [
-"55b5af3d917574b0909ebedb29bf8c325f0d6b0d1112be8b65438e1410e24609",
-234386
+"cbcd285992ad42e51ed8bbf84bd198d2041a7c28b7f7880991c8ef8044dea103",
+236028
 ],
 "field_photos/shift_layer.py": [
 "0fa76fd37c39e0c10ae22144f35beeaee41801c2f724c6eddb2e0c5dd27f06dc",
@@ -1349,8 +1349,8 @@
 7710
 ],
 "i18n/ar.json": [
-"6432b1d86c3f92ce505bf7f286ca246dc01effdb734d09a07de4ee531d0505d2",
-1038143
+"ac2fb0df3dcac481ad461036290a0979dd34eddfb3ab4393b6d9e54f87b9145c",
+1038601
 ],
 "i18n/es.json": [
 "c6675e30ab8e81dd772c84e13fa0743224f681c857d60f170136667671ac270d",
@@ -4653,7 +4653,7 @@
 724
 ],
 "version.py": [
-"1179da5e7ad6f83eb6d4ec81d69b00e31641c2cb188aac60b3bd594c9caf7444",
+"09e055b8e5882decee70c03176530620c1c4266b3c58d93fe4456a760afe5eac",
 800
 ],
 "watermark/__init__.py": [
@@ -4683,9 +4683,9 @@
 },
 "format": "biruni-update",
 "notes": {
-"ar": "معاينة الهاتف في «نموذج الصور» تعرض السؤال الذي تعدّله؛ نافذة مالك حساب Google Drive أوضح ويمكن تخطّيها؛ كارت الوردية على الهاتف يظهر بلغة الصفحة؛ وتبويبات اختيار مجلد Google Drive أوضح.",
-"en": "The phone preview in the photo form shows the question you edit; a clearer, skippable Google Drive owner prompt; the shift card follows the phone page language; clearer Google Drive folder picker tabs."
+"ar": "صفحة الهاتف: حالة الاتصال أوضح (عبر خوادم الترحيل / عبر Google Drive)، وعدّاد «وصل إلى الحاسوب» يحتسب كل الصور.",
+"en": "Phone page: clearer link status (via relays / via Google Drive); 'Reached the computer' counter counts every photo."
 },
-"published": "2026-12-14T18:05:44+00:00",
-"version": "0.3.10"
+"published": "2026-12-14T18:30:59+00:00",
+"version": "0.3.11"
 }
