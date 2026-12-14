@@ -945,16 +945,16 @@
 12137
 ],
 "field_photos/dock.py": [
-"80aadb2da2b006f84bbeead0e271cb06526429ad449f82d7aa5da9d7855b19d3",
-180975
+"a3c4644475142cdb299f4e45b9af6e9c87e2df6bc5e1bc9b88cf4e4d1ba64d76",
+181159
 ],
 "field_photos/drive.py": [
 "77b55059d29e093bc4393caf06e868567e8a24740acf73fa30854b2c7a6ea0ce",
 24403
 ],
 "field_photos/drive_page.py": [
-"eb0fceb5f254740ea4da333a366bc9a91f708c82470e8f719ae0465fa5a25c53",
-39126
+"adc9e49444101836f723d0dd1e3793554cb1cf2f479aa96b94b364dfdd763f1d",
+39537
 ],
 "field_photos/drive_return.py": [
 "a14ba7e360ac7117e8a4bf7adead115e5522dce9471cea4a5f9b1d2ac4cfae5e",
@@ -969,8 +969,8 @@
 7046
 ],
 "field_photos/form_dialog.py": [
-"95709b100ba45cdc309f0a02cc8c69b80cd920ce4dac6aca06f8d297e9b8447f",
-15688
+"c3fd28dc34722a27536d1d17f8d31a656adcf89cd6a6086dbb334840086e7fdd",
+16257
 ],
 "field_photos/handover.py": [
 "5487d7d043f44c877de5aeaa04606f42ecf8543ff7c28cceddee714198cdc206",
@@ -1037,8 +1037,8 @@
 19667
 ],
 "field_photos/phone_preview.py": [
-"bda7adc37ded2ca49b632a9bb8cefc1f2ebbc9d3fcd8ed64a7dad87c4b5030a1",
-31596
+"1c39c1bfd1a77d4bd59c7c9ebaea5e18350130ca514bea7011fc09fcecb091c6",
+32140
 ],
 "field_photos/phone_preview_host.py": [
 "c752524db86cb386e216e10c6c1daea4a5502911a54bd95728df1e723c8db37e",
@@ -1065,8 +1065,8 @@
 4203
 ],
 "field_photos/server.py": [
-"638aaa1dbe83e3539413951fbc7a6d4d19e38a8d048b8bc0ed9be685abe59c9b",
-234241
+"55b5af3d917574b0909ebedb29bf8c325f0d6b0d1112be8b65438e1410e24609",
+234386
 ],
 "field_photos/shift_layer.py": [
 "0fa76fd37c39e0c10ae22144f35beeaee41801c2f724c6eddb2e0c5dd27f06dc",
@@ -1349,8 +1349,8 @@
 7710
 ],
 "i18n/ar.json": [
-"4a59f602a92c508d95cc62556ae61927d4fd46a02df457981608cc85e1897cd3",
-1037049
+"6432b1d86c3f92ce505bf7f286ca246dc01effdb734d09a07de4ee531d0505d2",
+1038143
 ],
 "i18n/es.json": [
 "c6675e30ab8e81dd772c84e13fa0743224f681c857d60f170136667671ac270d",
@@ -4653,8 +4653,8 @@
 724
 ],
 "version.py": [
-"9d08325b837d3e2c82475f99ae0d45dbc90dfd1c37ca10c084b8a899a8bee8a7",
-799
+"1179da5e7ad6f83eb6d4ec81d69b00e31641c2cb188aac60b3bd594c9caf7444",
+800
 ],
 "watermark/__init__.py": [
 "236f9fdf8149de48eabf0bef3aa9f16efebd3f437c3d756d4ae2277fa8458248",
@@ -4683,9 +4683,9 @@
 },
 "format": "biruni-update",
 "notes": {
-"ar": "اللوحات على يمين الخريطة تُفتح الآن تبويبات، لكل منها أيقونة واسم؛ ترتيب أوضح للوحة «الهاتف»؛ وتقارير شاشة الأعطال الجديدة تُضاف إلى «الإبلاغ عن مشكلة».",
-"en": "Panes at the right of the map now open as tabs, each with its icon and name; a clearer Phone panel; problem reports include the new crash reporter's reports."
+"ar": "معاينة الهاتف في «نموذج الصور» تعرض السؤال الذي تعدّله؛ نافذة مالك حساب Google Drive أوضح ويمكن تخطّيها؛ كارت الوردية على الهاتف يظهر بلغة الصفحة؛ وتبويبات اختيار مجلد Google Drive أوضح.",
+"en": "The phone preview in the photo form shows the question you edit; a clearer, skippable Google Drive owner prompt; the shift card follows the phone page language; clearer Google Drive folder picker tabs."
 },
-"published": "2026-12-14T17:37:24+00:00",
-"version": "0.3.9"
+"published": "2026-12-14T18:05:44+00:00",
+"version": "0.3.10"
 }
