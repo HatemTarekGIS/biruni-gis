@@ -85,6 +85,13 @@ jobs:
           $bad = Get-Content scripts\engine-exclude.txt | Where-Object { $_ -and -not $_.StartsWith("#") } |
                  ForEach-Object { Join-Path "dist\stage\engine" ($_ -replace "/", "\") } | Where-Object { Test-Path $_ }
           if ($bad) { throw "non-redistributable files are in the build: $($bad -join ', ')" }
+          # QGIS's own crash handler talks to symbol servers: ours must have taken its place, and have no network code
+          $ch = "dist\stage\engine\apps\qgis\qgiscrashhandler.exe"
+          if (-not (Test-Path $ch)) { throw "missing $ch" }
+          $product = (Get-Item $ch).VersionInfo.ProductName
+          if ($product -ne "Biruni GIS") { throw "the staged qgiscrashhandler.exe is not Biruni's own (ProductName '$product')" }
+          $net = Select-String -Path "crashhandler\*.cs" -Pattern 'System\.Net|http'
+          if ($net) { throw "network code or web addresses in the crash reporter sources: $($net | ForEach-Object { $_.Line.Trim() })" }
           Write-Host "SHA256 $got"
 
       # The installer is already compressed, so compression-level 0 saves time. Unsigned.

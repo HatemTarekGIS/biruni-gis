@@ -9,6 +9,9 @@
               may not redistribute), app payload, launcher, then the Inno Setup
               installer in dist\.
 
+  -CrashHandlerOnly <exe> : build only the crash reporter to that path and stop (used by
+              tests\test_crashhandler.py; touches nothing in engine\).
+
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Dev
   powershell -ExecutionPolicy Bypass -File scripts\build.ps1
@@ -16,7 +19,8 @@
 param(
     [switch]$Dev,
     [string]$Msi = "",
-    [string]$Iscc = ""
+    [string]$Iscc = "",
+    [string]$CrashHandlerOnly = ""
 )
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
@@ -28,28 +32,65 @@ $verLine = Select-String -Path (Join-Path $App "plugins\biruni\version.py") -Pat
 $Version = $verLine.Matches[0].Groups[1].Value
 Write-Host "Biruni GIS $Version"
 
-function Build-Launcher([string]$OutExe) {
-    $fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
+$FrameworkDir = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
+
+# the version-info source shared by the launcher and the crash reporter (same product name and version)
+function New-VersionInfo([string]$Description) {
     $parts = $Version.Split(".") + @("0", "0", "0")
     $v4 = ($parts[0..3] -join ".")
     $info = @"
 [assembly: System.Reflection.AssemblyTitle("Biruni GIS")]
 [assembly: System.Reflection.AssemblyProduct("Biruni GIS")]
-[assembly: System.Reflection.AssemblyDescription("Biruni GIS - free and open-source desktop GIS")]
+[assembly: System.Reflection.AssemblyDescription("$Description")]
 [assembly: System.Reflection.AssemblyCompany("Biruni GIS contributors")]
 [assembly: System.Reflection.AssemblyCopyright("GNU GPL v2 or later")]
 [assembly: System.Reflection.AssemblyVersion("$v4")]
 [assembly: System.Reflection.AssemblyFileVersion("$v4")]
 [assembly: System.Reflection.AssemblyInformationalVersion("$Version")]
 "@
-    $tmp = Join-Path $env:TEMP "biruni-versioninfo.cs"
+    $tmp = Join-Path $env:TEMP ("biruni-versioninfo-" + [guid]::NewGuid().ToString("N") + ".cs")
     [System.IO.File]::WriteAllText($tmp, $info)
+    return $tmp
+}
+
+function Build-Launcher([string]$OutExe) {
+    $fw = $FrameworkDir
+    $tmp = New-VersionInfo "Biruni GIS - free and open-source desktop GIS"
     New-Item -ItemType Directory -Force (Split-Path $OutExe) | Out-Null
     & "$fw\csc.exe" /nologo /target:winexe /optimize+ "/out:$OutExe" "/win32icon:$Icon" `
         "/win32manifest:$Root\launcher\app.manifest" "/r:$fw\System.Windows.Forms.dll" "/r:$fw\System.Drawing.dll" `
         "$Root\launcher\Launcher.cs" $tmp
-    if ($LASTEXITCODE -ne 0) { throw "launcher compilation failed" }
-    Remove-Item $tmp
+    $code = $LASTEXITCODE
+    Remove-Item $tmp -ErrorAction SilentlyContinue
+    if ($code -ne 0) { throw "launcher compilation failed" }
+}
+
+# Biruni's own crash reporter (crashhandler\*.cs). QGIS runs <prefix>\qgiscrashhandler.exe when the program dies
+# from a native error; the name and place are fixed in qgis_app.dll, so ours takes its place there. It has no
+# network code (the original asks Microsoft's and OSGeo's symbol servers). x64, like the engine.
+function Build-CrashHandler([string]$OutExe) {
+    $fw = $FrameworkDir
+    $src = Join-Path $Root "crashhandler"
+    $logo = Join-Path $App "plugins\biruni\resources\branding\logo-256.png"
+    foreach ($f in @($Icon, $logo, "$src\CrashHandler.cs", "$src\CrashForm.cs", "$src\Native.cs", "$src\app.manifest")) {
+        if (-not (Test-Path $f)) { throw "crash reporter input not found: $f" }
+    }
+    $tmp = New-VersionInfo "Biruni GIS crash reporter"
+    New-Item -ItemType Directory -Force (Split-Path $OutExe) | Out-Null
+    & "$fw\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$OutExe" "/win32icon:$Icon" `
+        "/win32manifest:$src\app.manifest" "/resource:$logo,Biruni.logo.png" `
+        "/r:$fw\System.Windows.Forms.dll" "/r:$fw\System.Drawing.dll" `
+        "$src\CrashHandler.cs" "$src\CrashForm.cs" "$src\Native.cs" $tmp
+    $code = $LASTEXITCODE
+    Remove-Item $tmp -ErrorAction SilentlyContinue
+    if ($code -ne 0) { throw "crash reporter compilation failed" }
+}
+
+# the reporter goes over the engine's own qgiscrashhandler.exe, which must be there (the engine is what names it)
+function Install-CrashHandler($engine) {
+    $target = Join-Path $engine "apps\qgis\qgiscrashhandler.exe"
+    if (-not (Test-Path $target)) { throw "the engine has no apps\qgis\qgiscrashhandler.exe to replace: $target" }
+    Build-CrashHandler $target
 }
 
 function Repair-Translations($engine) {
@@ -73,12 +114,19 @@ function Add-Tools($engine) {
     if ($LASTEXITCODE -ne 0) { throw "add_tools.py failed" }
 }
 
+if ($CrashHandlerOnly) {
+    Build-CrashHandler $CrashHandlerOnly
+    Write-Host "crash reporter: $CrashHandlerOnly"
+    return
+}
+
 if ($Dev) {
     $exe = Join-Path $Root "build\Biruni GIS.exe"
     Repair-Translations (Join-Path $Root "engine")
     Patch-Engine (Join-Path $Root "engine")
     Add-Tools (Join-Path $Root "engine")
     Build-Launcher $exe
+    Install-CrashHandler (Join-Path $Root "engine")
     "engine=$Root\engine`r`napp=$App" | Set-Content -Encoding ascii (Join-Path $Root "build\biruni-dev.ini")
     Write-Host "dev launcher: $exe"
     return
@@ -123,8 +171,9 @@ if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE)" }
 Copy-Item (Join-Path $Root "LICENSE") (Join-Path $Stage "LICENSE.txt")
 Copy-Item (Join-Path $Root "NOTICE.txt") (Join-Path $Stage "NOTICE.txt")
 
-Write-Host "4/5 building the launcher"
+Write-Host "4/5 building the launcher and the crash reporter"
 Build-Launcher (Join-Path $Stage "Biruni GIS.exe")
+Install-CrashHandler (Join-Path $Stage "engine")
 
 Write-Host "5/5 building the installer (this takes a while)"
 & $Iscc /Q "/DAppVersion=$Version" "/DStageDir=$Stage" "/DOutDir=$Dist" (Join-Path $Root "installer\biruni.iss")

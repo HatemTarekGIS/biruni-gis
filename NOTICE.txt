@@ -13,6 +13,12 @@ Biruni GIS runs on an unmodified build of QGIS 4.2.3 (https://qgis.org), as
 packaged for Windows by the OSGeo4W project (https://trac.osgeo.org/osgeo4w/).
 QGIS is licensed under the GNU GPL version 2 or later.
 
+The engine's own crash reporter (qgiscrashhandler.exe) is not shipped. Biruni GIS
+puts a program of its own in its place (source: the crashhandler folder of the
+Biruni GIS repository, GNU GPL v2 or later). It writes a report and a memory dump
+on the user's computer, sends nothing over the internet, and does not contact the
+symbol servers the original one asked.
+
 "QGIS" is a trademark of QGIS.org. Biruni GIS is an independent derivative
 product; it is not the official QGIS release and is not endorsed by the QGIS
 project.

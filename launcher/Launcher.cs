@@ -224,7 +224,10 @@ namespace Biruni
                 if (proc.HasExited)
                 {
                     timer.Stop();
-                    if (proc.ExitCode != 0 && (DateTime.Now - started).TotalSeconds < 120)
+                    // a native crash (exit code = NTSTATUS, 0xC0000000 and up) has been reported by the crash
+                    // reporter already: no second message on top of it
+                    if (proc.ExitCode != 0 && (uint)proc.ExitCode < 0xC0000000u &&
+                        (DateTime.Now - started).TotalSeconds < 120)
                         MessageBox.Show("Biruni GIS stopped while starting (exit code " + proc.ExitCode + ").",
                                         "Biruni GIS", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     Close();

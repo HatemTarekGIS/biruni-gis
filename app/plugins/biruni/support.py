@@ -377,6 +377,18 @@ class Support(QObject):
                     z.write(p, "crashes/" + os.path.basename(p))
                 except OSError:
                     pass
+            # the reports of Biruni's own crash reporter (text only: the memory dumps stay on this computer)
+            try:
+                where = crashlog.folder()
+                names = sorted((n for n in os.listdir(where) if n.startswith("handler-") and n.endswith(".txt")),
+                               reverse=True)[:3]
+            except OSError:
+                names = []
+            for n in names:
+                try:
+                    z.write(os.path.join(where, n), "crashes/" + n)
+                except OSError:
+                    pass
         return path
 
     def report_problem(self):

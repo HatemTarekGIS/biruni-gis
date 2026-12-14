@@ -159,8 +159,15 @@ approved; until then installers are unsigned).
 - Committers and reviewers: the repository owner (HatemTarekGIS) and collaborators they add.
 - Approvers: the repository owner.
 - Privacy: Biruni GIS sends nothing anywhere by itself. It connects to the internet only
-  for what you ask for (basemaps, open-data downloads, services you add) and, once a day,
-  to the GitHub releases page to see whether a newer version exists.
+  for what you ask for (basemaps, open-data downloads, services you add) and for the
+  update check: a signed update list from biruni-gis.com (it carries only the version
+  numbers of Biruni and of its map engine, and an anonymous mark once a day or once a
+  month so that the copies in use can be counted; you can turn it off during installation
+  or inside the program), and, when a whole new version is needed, the GitHub releases page.
+  If the program ever closes by itself, its own crash reporter (not the one of QGIS, which
+  asks Microsoft's and OSGeo's symbol servers) saves a short report and a memory dump in
+  your profile folder (`biruni\crash`); nothing is sent, and the report leaves your
+  computer only if you share it yourself.
 
 ---
 
