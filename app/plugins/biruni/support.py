@@ -24,7 +24,7 @@ import zipfile
 from collections import deque
 from urllib.parse import quote
 
-from qgis.core import Qgis, QgsApplication, QgsNetworkAccessManager, QgsProject, QgsSettings
+from qgis.core import Qgis, QgsApplication, QgsMessageLog, QgsNetworkAccessManager, QgsProject, QgsSettings
 from qgis.PyQt.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, QUrl, pyqtSignal
 from qgis.PyQt.QtGui import QDesktopServices
 from qgis.PyQt.QtNetwork import QNetworkReply, QNetworkRequest
@@ -230,7 +230,15 @@ class Support(QObject):
         from .update import client
 
         try:
-            m = client.check(UPDATE_URL, UPDATE_KEY, VERSION, Qgis.version(), count[0] if count else None)
+            m = None
+            for attempt in (1, 2):   # a slow or dropped line once (a read timeout) is tried again before failing
+                try:
+                    m = client.check(UPDATE_URL, UPDATE_KEY, VERSION, Qgis.version(), count[0] if count else None)
+                    break
+                except (OSError, ConnectionError) as e:   # timeouts and URLError are OSError; a bad signature is not
+                    if attempt == 2:
+                        raise
+                    time.sleep(3)
             if m is None:
                 ev = {"kind": "none"}
             elif m.get("installer"):
@@ -243,7 +251,7 @@ class Support(QObject):
                 r = client.stage(m, UPDATE_URL, self.running_folder())
                 ev = {"kind": "ready", "manifest": m, "result": r}
         except Exception as e:  # noqa: BLE001 - no network, the list refused, the disk full
-            ev = {"kind": "error", "error": str(e)[:200]}
+            ev = {"kind": "error", "error": str(e)[:200], "net": isinstance(e, (OSError, ConnectionError))}
         ev["manual"] = manual
         ev["count"] = count
         self.updateEvent.emit(ev)
@@ -262,7 +270,15 @@ class Support(QObject):
                 bar.pushSuccess(APP_NAME, tr("{app} is up to date ({v}).").format(app=APP_NAME, v=VERSION))
         elif kind == "error":
             if manual:
-                bar.pushWarning(APP_NAME, tr("Could not check for updates.") + " " + ev["error"])
+                # the technical reason goes to the log, the user reads what to do; one tap tries again
+                QgsMessageLog.logMessage("update check: " + ev["error"], APP_NAME, Qgis.MessageLevel.Warning)
+                text = (tr("Could not reach the update server just now. Check the internet connection and try again.")
+                        if ev.get("net") else tr("Could not check for updates.") + " " + ev["error"])
+                item = bar.createMessage(APP_NAME, text)
+                b = QPushButton(tr("Try again"))
+                b.clicked.connect(lambda: QTimer.singleShot(0, lambda: (bar.popWidget(item), self.check(manual=True))))
+                item.layout().addWidget(b)
+                bar.pushWidget(item, Qgis.MessageLevel.Warning, 15)
         elif kind == "installer":
             self.check_release(manual)
         elif kind == "bad":
