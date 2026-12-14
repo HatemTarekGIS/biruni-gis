@@ -1890,6 +1890,9 @@ def phone_texts(tr):
             "hero": tr("Field photos"), "position": tr("Position"), "direction": tr("Direction"),
             "kind": tr("Kind (optional)"), "recent": tr("Recent photos"), "language": tr("Language"),
             "online": tr("Connected"), "offline": tr("Not connected"), "linking": tr("Connecting…"),
+            "viaDrive": tr("Through Google Drive"),
+            "offDrive": tr("No direct line to the office computer right now, but Google Drive is linked: keep "
+                           "working as usual. Your work reaches the office through it."),
             "kept": tr("Saved on the phone - sending…"), "none": tr("Your photos will appear here."),
             "arrived": tr("✓ Arrived on the computer ({n})"),
             # the form
@@ -2185,7 +2188,7 @@ button{font:inherit;cursor:pointer}
 .pill.warn{border-color:var(--fair);color:var(--fair);font-weight:700}
 .pill svg{font-size:15px}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--dim)}
-.dot.on{background:var(--good)}.dot.off{background:var(--poor)}.dot.wait{background:var(--fair);animation:pulse 1.2s infinite}
+.dot.on{background:var(--good)}.dot.off{background:var(--poor)}.dot.drv{background:var(--fair)}.dot.wait{background:var(--fair);animation:pulse 1.2s infinite}
 @keyframes pulse{50%{opacity:.3}}
 .banner{margin:2px 16px 4px;padding:10px 13px;border-radius:14px;font-size:14px;line-height:1.45;
  background:var(--card);border:1px solid var(--line);border-inline-start:4px solid var(--fair)}
@@ -2447,6 +2450,12 @@ const NAMES={en:'English',ar:'العربية',es:'Español',pt_BR:'Português',f
 function pick(l){if(!l)return null;l=String(l).replace('-','_');if(ALL[l])return l;const b=l.split('_')[0].toLowerCase();
  return Object.keys(ALL).find(k=>k.split('_')[0].toLowerCase()===b)||null}
 function keep(k,v){try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}}
+const SENT_IDS=new Set();
+function sentDay(){return new Date(NOW()).toISOString().slice(0,10)}
+function sentLoad(){try{const o=JSON.parse(kept('biruni-sent-'+ROOM)||'null');
+ if(o&&o.d===sentDay()&&Array.isArray(o.ids)){o.ids.forEach(i=>SENT_IDS.add(String(i)));return o.ids.length}}catch(e){}return 0}
+function bumpSent(id){id=String(id);if(SENT_IDS.has(id))return;SENT_IDS.add(id);sent++;
+ try{keep('biruni-sent-'+ROOM,JSON.stringify({d:sentDay(),ids:[...SENT_IDS].slice(-500)}))}catch(e){}}
 function kept(k){try{return localStorage.getItem(k)}catch(e){return null}}
 /*BRAND{*/
 try{
@@ -2791,7 +2800,7 @@ async function getItem(id){if(db){try{const x=await tx('readonly',s=>s.get(id));
 async function setState(id,st,c,why){
  const x=await getItem(id);if(!x)return null;
  const nc=Math.max(x.c||0,typeof c==='number'?c:0);
- if(st===3||nc>=2){await del(id);mark(id,'✓✓');await count();return {id:id,st:3,c:Math.max(2,nc)}}
+ if(st===3||nc>=2){await del(id);bumpSent(id);mark(id,'✓✓');await count();return {id:id,st:3,c:Math.max(2,nc)}}
  x.st=st;x.c=nc;x.at=NOW();
  if(why!=null)x.why=String(why);
  if(st>=1){x.prev=null;x.prevSent=true}
@@ -2815,18 +2824,25 @@ async function checkPrivate(){if(window.BIRUNI_INCOGNITO!=null){setPrivate(!!win
   try{const e=await navigator.storage.estimate();if(e&&e.quota&&e.quota<120*1024*1024){setPrivate(true);return true}}
   catch(e){setPrivate(true);return true}}
  setPrivate(false);return false}
-function chip(state){$('dot').className='dot '+state;$('chipText').textContent=state==='on'?T.online:state==='wait'?T.linking:T.offline}
+function drvLinked(){try{return typeof DRV==='object'&&DRV.go()}catch(e){return false}}
+function chip(state){if(state==='off'&&drvLinked())state='drv';$('dot').className='dot '+state;
+ $('chipText').textContent=state==='on'?T.online:state==='wait'?T.linking:state==='drv'?(T.viaDrive||'Through Google Drive'):T.offline}
+/* Hatem 12-14: in the street the line often cannot open, but with Google Drive linked the work still reaches
+   the office - say so, and keep the chip in step when Drive is linked or ends */
+setInterval(()=>{try{if(lastSt&&!lastSt[0])status(lastSt[0],lastSt[1])}catch(e){}},5000);
 function status(on,key){lastSt=[on,key];const b=$('st');chip(on?'on':key==='connecting'?'wait':'off');
  if(on){b.classList.add('hide')}else{
   b.textContent=key==='ladVia'&&typeof LAD==='object'
    ?(T.ladVia||'Sending through: {name}').replace('{name}',LAD.viaName()):(T[key]||key);
+  if(key!=='connecting'&&key!=='ladVia'&&drvLinked())b.textContent=T.offDrive||b.textContent;
   b.classList.remove('hide')}}
 let tt=null;function toast(s){const t=$('toast');t.textContent=s;t.classList.add('show');clearTimeout(tt);
  tt=setTimeout(()=>t.classList.remove('show'),2200)}
 function mark(id,s,why){const e=document.querySelector('[data-id="'+id+'"] .badge');if(!e)return;e.textContent=s;
  e.className='badge'+((s==='✓'||s==='✓✓')?' ok':s==='✗'?' bad':s==='☁️'?' cloud':'');
  if(why)e.title=String(why);else e.removeAttribute('title')}
-async function count(){const a=(await all()).filter(x=>!x.cap),
+let SENT_LOADED=false;
+async function count(){if(!SENT_LOADED){SENT_LOADED=true;sent=Math.max(sent,sentLoad())}const a=(await all()).filter(x=>!x.cap),
   a0=a.filter(x=>itemSt(x)===0),a1=a.filter(x=>itemSt(x)===1),a2=a.filter(x=>itemSt(x)===2),a9=a.filter(x=>itemSt(x)===9),
   n0=a0.length,n1=a1.length,n2=a2.length,n9=a9.length,n=n0+n1+n2,p=a0.filter(x=>x.prevSent).length,c=a.filter(x=>x.carried&&itemSt(x)<3).length;
  $('nSent').textContent=sent;$('nWait').textContent=n;
@@ -3526,8 +3542,8 @@ async function flush(){if(busy)return;busy=true;
     const rh=(typeof res==='object'&&res&&res.h)||'';
     if(NL&&rh&&it.h&&rh!==it.h){continue}
     if(it.cap){if(!NL||rc>=2)await del(it.id);else await setState(it.id,2,rc)}
-    else if(!NL||rc>=2){await del(it.id);sent++;arrived++;mark(it.id,NL?'✓✓':'✓')}
-    else{await setState(it.id,2,rc);sent++;arrived++;if(typeof copyPoll==='function')setTimeout(copyPoll,1500)}}
+    else if(!NL||rc>=2){await del(it.id);bumpSent(it.id);arrived++;mark(it.id,NL?'✓✓':'✓')}
+    else{await setState(it.id,2,rc);bumpSent(it.id);arrived++;if(typeof copyPoll==='function')setTimeout(copyPoll,1500)}}
    else if(st===202){if(it.cap)await del(it.id);else if(await prevDone(it.id))mark(it.id,'◐')}
    else if(st===403){
     const why=(typeof res==='object'&&res&&res.reason)||T.blocked||'403';

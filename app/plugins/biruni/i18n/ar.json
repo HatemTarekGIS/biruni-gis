@@ -9077,5 +9077,7 @@
  "The email of that Google Drive account. Better the organisation's email than a personal one, so the account stays with the office.": "البريد الإلكتروني لحساب Google Drive هذا. يُفضَّل بريد المؤسسة بدلًا من بريد شخصي، ليبقى الحساب ملكًا للمكتب.",
  "Email:": "البريد الإلكتروني:",
  "Shared with me": "تمت مشاركتها معي",
- "All folders": "كل المجلدات"
+ "All folders": "كل المجلدات",
+ "Through Google Drive": "عبر Google Drive",
+ "No direct line to the office computer right now, but Google Drive is linked: keep working as usual. Your work reaches the office through it.": "لا يوجد اتصال مباشر بحاسوب المكتب الآن، لكن Google Drive مربوط: واصل عملك كالمعتاد، وسيصل عملك إلى المكتب عبره."
 }
