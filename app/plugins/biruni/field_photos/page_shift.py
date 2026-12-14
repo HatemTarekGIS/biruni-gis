@@ -93,17 +93,36 @@ async function appDrain(){if(!APP.ok)return;if(APP.busy){APP.again=true;return} 
   await appCall('ack',{rt:rt,upto:upto});
   if(r.items.length<200)break}}
  catch(e){}finally{APP.busy=false;shiftSave();shiftDraw();if(APP.again)setTimeout(appDrain,0)}}
+/* Background sending (cap work1): tell the app what the phone still has, so it can keep the page alive behind another
+   app. n = items not yet safe (sent states 0-2 and the position queue; refused ones are not counted), s = those this
+   phone must still send itself. Called from count() before this script may have run (TDZ), so all of it is guarded.
+   ask: only from a real tap of Start (the app then asks for the notification permission). */
+async function appWork(force,ask){try{
+ if(!APP.ok||!APP.caps.includes('work1'))return;
+ const w=APP.wk||(APP.wk={t:0,on:null,n:-1,s:-1,ask:false,force:false,timer:0,warned:false});
+ if(ask)w.ask=true;if(force)w.force=true;
+ const gap=Date.now()-w.t;
+ if(gap<2000){if(!w.timer)w.timer=setTimeout(()=>{w.timer=0;appWork()},2000-gap+30);return}
+ const on=typeof started!=='undefined'&&!!started;
+ let n=0,s=0;for(const x of (await all()).filter(x=>!x.cap)){const st=itemSt(x);if(st===0){n++;s++}else if(st===1||st===2)n++}
+ const q=(typeof LAD==='object'&&LAD&&Array.isArray(LAD._items))?LAD._items.length:0;n+=q;s+=q;
+ if(!w.force&&!w.ask&&on===w.on&&n===w.n&&s===w.s&&Date.now()-w.t<15000)return;
+ const a=w.ask;w.ask=false;w.force=false;w.t=Date.now();w.on=on;w.n=n;w.s=s;
+ const r=await appCall('work',a?{on:on,n:n,s:s,ask:true}:{on:on,n:n,s:s});
+ if(r&&r.ok&&r.notify===false)appWorkNotify()}catch(e){}}
+function appWorkNotify(){const w=APP.wk;if(!w||w.warned||!w.on)return;w.warned=true;toast(T.workNeedNotify||'')}
 async function appHello(){if(typeof BiruniNative!=='object'||!BiruniNative)return;
  BiruniNative.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}
   if(m&&m.id&&APP.cb.has(m.id)){const f=APP.cb.get(m.id);APP.cb.delete(m.id);f(m);return}
-  if(m&&m.ev==='tick'){appSync(m.shift).then(appDrain)}
+  if(m&&m.ev==='tick'){if(m.work&&typeof flush==='function')flush();appWork(true);appSync(m.shift).then(appDrain)}
+  else if(m&&m.ev==='work'){if(m.notify===false)appWorkNotify();appWork(true)}
   else if(m&&(m.ev==='driveToken'||m.ev==='driveFolder')&&typeof driveAppEvent==='function')driveAppEvent(m)
   else if(m&&(m.ev==='gnss'||m.ev==='gnssProbe'||m.ev==='gnssStop')&&typeof gqAppEvent==='function')gqAppEvent(m)};
  const r=await appCall('hello');
  if(!r||!r.ok||r.api!==1)return;
  APP.ok=true;APP.api=r.api;APP.caps=Array.isArray(r.caps)?r.caps.filter(c=>typeof c==='string').slice(0,16):[];
  document.body.classList.add('inapp');if(typeof gqAppReady==='function')gqAppReady(APP.caps);
- await appSync(r.shift);appDrain()}
+ await appSync(r.shift);appDrain();appWork(true)}
 let SM_CAP=false;
 function setSmCap(on){if(on){SM_CAP=true;if(ROOM)keep('biruni-sm-'+ROOM,'1')}}   /* sticky per link, like pe/hs */
 function shiftKey(){return 'biruni-shift-'+ROOM}
@@ -257,4 +276,5 @@ def texts(tr):
         "shiftNeedLocation": tr("Allow location for Biruni to start a shift."),
         "shiftAppFail": tr("The app could not start the shift."),
         "shiftBatteryOpt": tr("Keep Biruni running: allow it in the battery settings."),
+        "workNeedNotify": tr("Allow notifications so Biruni keeps sending with the screen locked."),
     }

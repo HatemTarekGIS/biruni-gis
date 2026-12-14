@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- No ACCESS_BACKGROUND_LOCATION: a shift is started by a tap while the app is open, and runs as a
          foreground service with a notification the worker always sees. -->
 
@@ -61,6 +63,12 @@
             android:name=".ShiftService"
             android:exported="false"
             android:foregroundServiceType="location" />
+
+        <!-- sends the phone's queue while the app is behind another one (never alongside a shift) -->
+        <service
+            android:name=".WorkService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

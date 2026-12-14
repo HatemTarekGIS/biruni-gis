@@ -20,15 +20,24 @@ import org.json.JSONObject
  * The page's only way to the app: window.BiruniNative.postMessage(JSON) from https://photos.biruni-gis.com,
  * main frame only. Requests are {v:1, id, op, ...}; replies {id, ok, ...}; the app also sends {ev:"tick", queued}.
  *
- *   hello                        -> {api, app, shift, caps:["gnss1","share1"]}   (api stays 1; new things are caps)
+ *   hello                        -> {api, app, shift, caps:["gnss1","share1","work1"]}   (api stays 1; new things are caps)
  *   shiftStart {rt, sh, mode, hours, tz, maxMs, texts{title,text,pause,stop}}
  *   shiftStop {why} · shiftPolicy {mode, hours, tz}
  *   drain {rt, after, max}       -> {items:[{i, k, sh, b}]}     ack {rt, upto}
- *   openSettings {what: "battery" | "app" | "location"}
+ *   openSettings {what: "battery" | "app" | "location" | "notify"}
  *   driveLink {}                 -> {ok} | {ok:false, err:"browser"}       Google sign-in in the browser (DriveAuth)
  *   drivePick {name, token, exp, lang} -> {ok} | {ok:false, err:"args"|"browser"}   the office folder, in the browser
  * Events: {ev:"driveToken", token, exp} | {ev:"driveToken", err}  ·  {ev:"driveFolder", id, name} | {..., err}
  *   err: denied | scope | lost | expired | cancel (folder choice) | other
+ *
+ * Background sending (cap "work1"; WorkPolicy, WorkService): the app keeps itself alive while it is hidden and the
+ * phone still has something to send.
+ *   work {on, n, s, ask?}        -> {ok, notify: true|false|null, keep}
+ *     on: the page is working · n: items not yet safe (refused ones excluded) · s: items this phone must still send
+ *     ask: only from a real tap of Start; asks for the notification permission (notify null = the dialog is showing)
+ *     keep: the app would keep the page alive if it were hidden now
+ *   Events: {ev:"work", notify} after that dialog · {ev:"tick", queued, shift, work} where work = the service runs
+ *   The page says it again at least every tick (15 s); after 12 ticks of silence the service ends.
  *
  * GNSS quality (cap "gnss1"; GnssMonitor, GnssQuality, Probe):
  *   gnssInfo                     -> {ok, sdk, maker, model, soc, hw, year, meas, nav, adr, sig, ft, cls, probed}
@@ -50,9 +59,13 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
     private var pendingStart: Pair<String, JSONObject>? = null
     private val gnss by lazy { GnssMonitor(act, { act.keepScreen(it) }, { postEvent(it) }) }
     private var lastTick = 0L
+    /** What the page last said about the work it still has (memory only). missed counts ticks since it spoke. */
+    var work = WorkPolicy.Work()
     private val ticker = object : Runnable {
         override fun run() {
             tickPage()
+            work = work.copy(missed = work.missed + 1)
+            WorkService.live?.evaluate(work)
             main.postDelayed(this, TICK_MS)
         }
     }
@@ -129,6 +142,17 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
                 }
                 val ok = act.driveStart(DriveAuth.KIND_PICK, name, token, exp, m.optString("lang").take(8))
                 reply(id, if (ok) JSONObject().put("ok", true) else JSONObject().put("ok", false).put("err", "browser"))
+            }
+            "work" -> {
+                work = WorkPolicy.parse(m, work, System.currentTimeMillis())
+                if (m.optBoolean("ask", false) && Build.VERSION.SDK_INT >= 33 && !act.has(Manifest.permission.POST_NOTIFICATIONS)) {
+                    act.askWorkNotifications()
+                    reply(id, JSONObject().put("ok", true).put("notify", JSONObject.NULL).put("keep", false))
+                } else {
+                    val notify = act.notificationsOn()
+                    reply(id, JSONObject().put("ok", true).put("notify", notify)
+                        .put("keep", WorkPolicy.start(work, ShiftService.running, notify)))
+                }
             }
             "gnssInfo" -> reply(id, gnss.info())
             "gnssStart" -> gnssStart(id, m)
@@ -227,6 +251,11 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
         if (granted) doStart(id, m) else reply(id, JSONObject().put("ok", false).put("err", "notify"))
     }
 
+    /** The notification dialog the page's Start tap asked for was answered. */
+    fun onWorkNotify(granted: Boolean) {
+        postEvent(JSONObject().put("ev", "work").put("notify", granted))
+    }
+
     fun onShiftLocationPermission(granted: Boolean) {
         val (id, m) = pendingStart ?: return
         pendingStart = null
@@ -243,6 +272,7 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
         val i = when (what) {
             "battery" -> Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
             "location" -> Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+            "notify" -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, act.packageName)
             else -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + act.packageName))
         }
         try { act.startActivity(i) } catch (e: Exception) {
@@ -262,12 +292,15 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
     private fun tickPage() {
         val p = proxy ?: return
         val s = ShiftState.load(act)
-        if (!s.on && lastTick > 0) return
+        if (!s.on && !WorkService.running && lastTick > 0) return
         val now = System.currentTimeMillis()
         if (now - lastTick < 5_000) return
         lastTick = now
         val n = if (ShiftState.validRoom(s.rt)) queue.count(s.rt) else 0
-        try { p.postMessage(JSONObject().put("ev", "tick").put("queued", n).put("shift", shiftJson()).toString()) }
+        try {
+            p.postMessage(JSONObject().put("ev", "tick").put("queued", n).put("shift", shiftJson())
+                .put("work", WorkService.running).toString())
+        }
         catch (e: Exception) {}
     }
 
@@ -277,6 +310,7 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
     fun onPageStarted() {
         gnss.stop()      // the old page's request: no event goes to a page that did not ask
         proxy = null
+        work = WorkPolicy.Work()      // what the old page said does not hold for the new one
     }
 
     /** A Drive answer to the page. false = no page listens yet (MainActivity keeps it for the next hello). */
@@ -299,7 +333,7 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
     companion object {
         const val API = 1
         /** What this app can do beyond api 1; an older page ignores it, an older app does not send it. */
-        val CAPS = listOf("gnss1", "share1")
+        val CAPS = listOf("gnss1", "share1", "work1")
         private const val MAX_SHARE = 20_000
         private const val TICK_MS = 15_000L
     }

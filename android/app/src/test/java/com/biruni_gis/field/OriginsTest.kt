@@ -32,6 +32,19 @@ class OriginsTest {
         assertEquals(link, Origins.startUrl(link))
     }
 
+    @Test fun reloadUrl() {
+        val page = "https://photos.biruni-gis.com/p/?x=1#k=abc&i=def&l=ar"
+        assertEquals(page, Origins.reloadUrl(page, "https://photos.biruni-gis.com/p/#k=old"))   // hash and query kept
+        val link = "https://photos.biruni-gis.com/p/#k=launch"
+        assertEquals(link, Origins.reloadUrl(null, link))
+        assertEquals(link, Origins.reloadUrl("https://photos.biruni-gis.com/p/drive/#access_token=x", link))
+        assertEquals(link, Origins.reloadUrl("https://evil.com/p/#k=abc", link))
+        assertEquals(link, Origins.reloadUrl("https://photos.biruni-gis.com.evil.com/p/", link))
+        assertEquals(link, Origins.reloadUrl("http://photos.biruni-gis.com/p/", link))
+        assertEquals(Origins.HOME, Origins.reloadUrl(null, null))
+        assertEquals(Origins.HOME, Origins.reloadUrl("https://evil.com/", "https://evil.com/p/"))
+    }
+
     @Test fun driveReturnIsNeverThePage() {
         val r = "https://photos.biruni-gis.com/p/drive/"
         assertTrue(Origins.isDriveReturn(r))

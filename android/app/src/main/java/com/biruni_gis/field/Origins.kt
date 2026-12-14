@@ -34,4 +34,8 @@ object Origins {
 
     /** The link to open at start: the office's link the app was opened with, else the page (which restores the last one). */
     fun startUrl(intentUrl: String?): String = if (isPage(intentUrl)) intentUrl!! else HOME
+
+    /** Where a rebuilt WebView goes after its renderer died: the page it was showing (kept in memory only, its
+     *  address carries the room key), else the launch link, else home. */
+    fun reloadUrl(current: String?, launch: String?): String = if (isPage(current)) current!! else startUrl(launch)
 }

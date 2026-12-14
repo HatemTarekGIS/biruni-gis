@@ -2876,7 +2876,8 @@ async function count(){if(!SENT_LOADED){SENT_LOADED=true;sent=Math.max(sent,sent
  $('handInfo').textContent=c?T.handCarry.replace('{n}',c):'';
  $('waitBox').classList.toggle('warn',hasPending);
  if(typeof updateUnsentBanner==='function')await updateUnsentBanner();
- if(typeof checkStorageSpace==='function')checkStorageSpace()}
+ if(typeof checkStorageSpace==='function')checkStorageSpace();
+ if(typeof appWork==='function')appWork()}
 /*SEND{*/
 /* the phone talks to the PC's own server: one request per photo */
 /* every request has a time limit: a photo whose sending stalled (mobile data, the tunnel) waited for ever, the
@@ -3610,12 +3611,13 @@ function onCompass(e){let h=null;if(typeof e.webkitCompassHeading==='number')h=e
 async function wake(){if(typeof shiftWake==='function'&&SHIFT.on)return shiftWake();try{await navigator.wakeLock.request('screen')}catch(e){}}
 const RUNK='biruni-run-'+ROOM,RUN_MS=12*3600e3;
 function runMark(){try{keep(RUNK,String(Date.now()))}catch(e){}}
-async function start(){if(typeof iosBlocked!=='undefined'&&iosBlocked)return;runMark();
+async function start(ev){if(typeof iosBlocked!=='undefined'&&iosBlocked)return;runMark();
  if(!window.isSecureContext||!navigator.geolocation){status(false,'insecure');return}
  try{if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission)await DeviceOrientationEvent.requestPermission()}catch(e){}
  window.addEventListener('deviceorientationabsolute',onCompass);window.addEventListener('deviceorientation',onCompass);
  navigator.geolocation.watchPosition(onFix,e=>status(false,T.denied+' ('+e.message+')'),
   {enableHighAccuracy:true,maximumAge:0,timeout:30000});wake();started=true;document.body.classList.add('working');
+ if(typeof appWork==='function')appWork(true,!!ev);   /* a click passes its event: only a real tap may ask for notifications */
  $('intro').classList.add('hide');$('work').classList.remove('hide');$('bar').classList.remove('hide');flush();pollGuide();drawGuide()}
 setInterval(()=>{tellPos(true);if(started)runMark()},30000);
 setInterval(()=>{if(typeof reportHs==='function')reportHs()},60000);

@@ -3,6 +3,7 @@ package com.biruni_gis.field
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -50,9 +51,12 @@ class MainActivity : Activity() {
     private var drivePending: DriveAuth.Pending? = null
     private var driveHeld: String? = null          // a Drive answer that came while the page was not listening
     private var driveHeldAt = 0L
+    private var resumed = false                    // in front of the user (between onResume and onPause)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // the work service ended by itself (idle, timeout) while the app is behind: the page may rest now
+        WorkService.onEnd = { if (!resumed && !ShiftService.running) web.onPause() }
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
@@ -66,9 +70,10 @@ class MainActivity : Activity() {
         if (Origins.isDriveReturn(launch)) driveReturn(launch)
     }
 
-    /** Builds the WebView; called again with no state when its renderer died (low memory) instead of crashing. */
+    /** Builds the WebView; called again with no state when its renderer died (low memory) instead of crashing.
+     *  url: where to open instead of the launch link (the page it was showing; memory only). */
     @SuppressLint("SetJavaScriptEnabled")
-    private fun makeWeb(savedInstanceState: Bundle?) {
+    private fun makeWeb(savedInstanceState: Bundle?, url: String? = null) {
         web = WebView(this)
         // Android 15+ draws apps edge to edge: the page sits inside the system bars, which show the brand teal
         val frame = FrameLayout(this)
@@ -102,8 +107,8 @@ class MainActivity : Activity() {
             bridge = b
             WebViewCompat.addWebMessageListener(web, "BiruniNative", setOf(Origins.ORIGIN), b)
         }
-        if (savedInstanceState == null) web.loadUrl(Origins.startUrl(intent?.dataString))
-        else web.restoreState(savedInstanceState)
+        val restored = savedInstanceState != null && web.restoreState(savedInstanceState) != null
+        if (!restored) web.loadUrl(url ?: Origins.startUrl(intent?.dataString))
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -125,6 +130,8 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        resumed = true
+        WorkService.stop()      // in front again: the page sends by itself
         web.onResume()
         bridge?.onVisible()
         flushDrive()
@@ -182,14 +189,21 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        resumed = false
         // the satellite monitor never runs behind another app (full tracking is device-wide and costs battery)
         bridge?.stopGnss("pause")
+        // while the phone still has work to send, the work service keeps the page running (never alongside a shift)
+        val kept = ShiftService.running || (!isFinishing &&
+            WorkPolicy.start(bridge?.work ?: WorkPolicy.Work(), ShiftService.running, notificationsOn()) &&
+            WorkService.start(this, bridge?.work ?: WorkPolicy.Work()))
         // the WebView is paused only when no shift runs: during a shift the page drains the queue in the background
-        if (!ShiftState.load(this).on) web.onPause()
+        if (!kept && !ShiftState.load(this).on) web.onPause()
         super.onPause()
     }
 
     override fun onDestroy() {
+        WorkService.onEnd = null
+        WorkService.stop()
         bridge?.stopGnss("destroy")
         bridge?.close()
         web.destroy()
@@ -247,11 +261,15 @@ class MainActivity : Activity() {
          *  A running shift is not touched: ShiftService and its sealed queue live outside the WebView. */
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
             if (view !== web) return true
+            // the page it was showing, read before it is destroyed: the launch link may be a stale one. Memory only.
+            val last = view.url
             bridge?.close()
             bridge = null
             (view.parent as? ViewGroup)?.removeView(view)
             view.destroy()
-            makeWeb(null)
+            makeWeb(null, Origins.reloadUrl(last, intent?.dataString))
+            // a page that is rebuilt behind another app rests, unless a shift or the work service needs it running
+            if (!resumed && !ShiftService.running && !WorkService.running) web.onPause()
             return true
         }
     }
@@ -373,10 +391,20 @@ class MainActivity : Activity() {
             REQ_SHOT_CAM -> if (granted) takePhoto() else { fileCallback?.onReceiveValue(null); fileCallback = null }
             REQ_NOTIFY -> bridge?.onNotifyPermission(granted)
             REQ_SHIFT_GEO -> bridge?.onShiftLocationPermission(granted)
+            REQ_WORK_NOTIFY -> bridge?.onWorkNotify(granted)
         }
     }
 
     fun has(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+
+    /** Notifications may be shown: the permission (Android 13+) and the app's switch in the phone's settings. */
+    fun notificationsOn(): Boolean = getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+
+    /** Asked only after a real tap of Start in the page, never when it resumes by itself. */
+    fun askWorkNotifications() {
+        if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_WORK_NOTIFY)
+        else bridge?.onWorkNotify(true)
+    }
 
     fun askNotifications() {
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFY)
@@ -397,6 +425,7 @@ class MainActivity : Activity() {
         const val REQ_NOTIFY = 16
         const val REQ_SHIFT_GEO = 17
         const val REQ_DRIVE = 18
+        const val REQ_WORK_NOTIFY = 19
         const val KEY_DRIVE = "biruni-drive-pending"
     }
 }

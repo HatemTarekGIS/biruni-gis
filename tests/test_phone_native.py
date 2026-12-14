@@ -135,7 +135,8 @@ try:
      window.PUSHED=[];window.LOCKS=0;
      Object.defineProperty(navigator,'wakeLock',{configurable:true,value:{request:async()=>{window.LOCKS++;
       const l=new EventTarget();l.released=false;l.release=async()=>{};return l}}});
-     const F={log:[],q:[],shift:{on:false,paused:false,running:false},startErr:null,caps:['gnss1','share1','future9']};window.F=F;
+     const F={log:[],q:[],shift:{on:false,paused:false,running:false},startErr:null,notify:true,
+      caps:['gnss1','share1','future9']};window.F=F;
      F.handle=m=>{switch(m.op){
       case 'hello':return {ok:true,api:1,app:'0.1.0',shift:F.shift,caps:F.caps};
       case 'shiftStart':if(F.startErr)return {ok:false,err:F.startErr};
@@ -147,10 +148,11 @@ try:
       case 'ack':F.acked=m.upto;F.ackAfterPush=window.PUSHED.length;F.q=F.q.filter(x=>x.i>m.upto);return {ok:true,n:1};
       case 'driveLink':return F.linkErr?{ok:false,err:F.linkErr}:{ok:true};
       case 'drivePick':return {ok:true};
+      case 'work':F.work=m;return {ok:true,notify:F.notify,keep:true};
       default:return {ok:false,err:'op'}}};
      window.BiruniNative={onmessage:null,postMessage(s){const m=JSON.parse(s);F.log.push(m);
       setTimeout(()=>{const r=F.handle(m);if(r&&this.onmessage)this.onmessage({data:JSON.stringify(Object.assign({id:m.id},r))})},5)},
-      tick(){this.onmessage({data:JSON.stringify({ev:'tick',queued:F.q.length,shift:F.shift})})}};
+      tick(x){this.onmessage({data:JSON.stringify(Object.assign({ev:'tick',queued:F.q.length,shift:F.shift},x||{}))})}};
      await LAD.init();LAD.db=null;LAD._items=[];LAD.tick=()=>{};LAD.cap=true;
      const realPush=LAD.push.bind(LAD);LAD.push=async p=>{window.PUSHED.push(JSON.parse(JSON.stringify(p)));await realPush(p)};
      SHIFT.room=null;SM_CAP=false;APP.ok=false;APP.rtRoom=null;
@@ -281,6 +283,61 @@ try:
     check(isinstance(r, dict) and r["st"] == "auth" and r["again"] and r["label"] in ("Link Google Drive again",)
           or (isinstance(r, dict) and r["st"] == "auth" and r["again"] and r["label"].startswith("Send photos")),
           f"an expired token asks the app to link again ({r})")
+    # 10. background sending (cap work1): the page tells the app what the phone still has to send
+    wk = r"""const SLEEP=ms=>new Promise(r=>setTimeout(r,ms));
+     const wlog=()=>F.log.filter(x=>x.op==='work');
+     const fresh=()=>{if(APP.wk){clearTimeout(APP.wk.timer);APP.wk=undefined}F.log=[]};
+     Object.defineProperty(window,'isSecureContext',{configurable:true,value:true});
+     Object.defineProperty(navigator,'geolocation',{configurable:true,value:{watchPosition(){return 1},clearWatch(){}}});
+     if(!window.__realAll){window.__realAll=all;window.__realFlush=flush}
+     window.ITEMS=[];all=async()=>window.ITEMS;"""
+    r = ajs(r"""(async()=>{""" + wk + r"""fresh();started=false;LAD._items=[];   // the earlier relays left queued positions
+     await appWork(true);await SLEEP(50);const none=wlog().length;       // this app has no work1
+     APP.caps=APP.caps.concat(['work1']);fresh();
+     await start();await SLEEP(100);const a=wlog()[0]||{};                // the auto-resume: no ask
+     APP.wk.t=0;await start({});await SLEEP(100);const b=wlog().pop()||{};   // a tap: asks
+     return {none,a:[a.on,a.n,a.s,'ask' in a,a.v,a.op],b:[b.on,b.ask]}})()""")
+    check(isinstance(r, dict) and r["none"] == 0, f"without work1 the page sends no work op ({r})")
+    check(isinstance(r, dict) and r["a"] == [True, 0, 0, False, 1, "work"] and r["b"] == [True, True],
+          f"start() tells the app it works; only a tap (an event) asks for notifications ({r})")
+
+    r = ajs(r"""(async()=>{""" + wk + r"""fresh();started=true;LAD._items=[{q:1}];
+     window.ITEMS=[{st:0},{st:1},{st:2},{st:3},{st:9},{id:'c',cap:true,st:0},{}];   // sent, refused and capability rows do not count
+     await appWork(true);await SLEEP(60);const m=wlog().pop()||{};LAD._items=[];
+     return {on:m.on,n:m.n,s:m.s}})()""")
+    check(r == {"on": True, "n": 5, "s": 3},
+          f"queued items raise n and s; a refused item and a sent one are not counted ({r})")
+
+    r = ajs(r"""(async()=>{""" + wk + r"""fresh();started=true;window.ITEMS=[{st:0}];
+     await appWork();await SLEEP(60);const first=wlog().length;
+     await appWork();await SLEEP(60);const same=wlog().length;          // unchanged and under 15 s: nothing
+     window.ITEMS=[{st:0},{st:0}];APP.wk.t=Date.now()-2500;await appWork();await SLEEP(60);const changed=wlog().length;
+     await appWork();await SLEEP(60);const burst=wlog().length;         // under 2 s since the last one: waits
+     return {first,same,changed,burst}})()""")
+    check(r == {"first": 1, "same": 1, "changed": 2, "burst": 2}, f"unchanged work is not repeated; a burst waits ({r})")
+
+    r = ajs(r"""(async()=>{""" + wk + r"""fresh();started=true;let fl=0;flush=async()=>{fl++};
+     BiruniNative.tick();await SLEEP(80);const plain=fl;
+     BiruniNative.tick({work:true});await SLEEP(80);const withWork=fl;const sent=wlog().length;
+     flush=window.__realFlush;return {plain,withWork,sent}})()""")
+    check(isinstance(r, dict) and r["plain"] == 0 and r["withWork"] == 1 and r["sent"] >= 1,
+          f"a tick with work: true flushes the page, and every tick repeats the state ({r})")
+
+    r = ajs(r"""(async()=>{""" + wk + r"""fresh();started=true;F.notify=false;const tl=[],keepToast=toast;toast=s=>tl.push(s);
+     await appWork(true);await SLEEP(60);APP.wk.t=0;await appWork(true);await SLEEP(60);
+     BiruniNative.onmessage({data:JSON.stringify({ev:'work',notify:false})});await SLEEP(60);
+     const once=tl.slice();
+     fresh();F.notify=null;tl.length=0;started=true;await appWork(true);await SLEEP(60);const dialog=tl.length;
+     F.notify=true;fresh();await appWork(true);await SLEEP(60);const ok=tl.length;
+     toast=keepToast;return {once,dialog,ok,txt:T.workNeedNotify}})()""")
+    check(isinstance(r, dict) and r["once"] == [r["txt"]] and r["txt"].startswith("Allow notifications so Biruni keeps")
+          and r["dialog"] == 0 and r["ok"] == 0,
+          f"no notifications: one hint per page load; none while the dialog shows or when allowed ({r})")
+
+    r = ajs(r"""(async()=>{""" + wk + r"""fresh();started=true;const keep=window.BiruniNative;delete window.BiruniNative;
+     let err='';try{await appWork(true,true);await count();await start({})}catch(e){err=String(e)}
+     window.BiruniNative=keep;all=window.__realAll;started=false;return {err}})()""")
+    check(r == {"err": ""}, f"without the app nothing throws ({r})")
     check(not csp_errors, f"no CSP violations ({csp_errors[:2]})")
 finally:
     shutil.rmtree(work, ignore_errors=True)

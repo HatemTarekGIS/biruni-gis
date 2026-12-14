@@ -8,4 +8,13 @@
     <string name="shift_pause">Pause</string>
     <string name="shift_resume">Resume</string>
     <string name="shift_stop">End shift</string>
+    <string name="channel_work">Background sending</string>
+    <string name="work_title">Biruni is sending your work</string>
+    <plurals name="work_left">
+        <item quantity="one">%d item left to send</item>
+        <item quantity="other">%d items left to send</item>
+    </plurals>
+    <string name="work_wait_title">Sent. Waiting for the office to confirm</string>
+    <string name="work_ready">Biruni is ready</string>
+    <string name="work_ready_text">All your work has been sent.</string>
 </resources>
