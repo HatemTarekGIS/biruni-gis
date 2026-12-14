@@ -8,7 +8,7 @@
   "p/drive/index.html": "c825e006673ed696e150edbafd004483dfbde32e6ca64f0e5febc6842e29cb56",
   "p/icon-512.png": "475daad2f583f5dc72a806434e23c8655302656cc3607792aa4bd3c0d7d63154",
   "p/icon.png": "68b27830ba203cd6c26f5ac42fb31e6f2d281e4ffaf3a605f606e98b8b0d0aa6",
-  "p/index.html": "df8edebaf90fcd784ea15b7650e9953e0ad50661683294768bcee2e75798b413",
+  "p/index.html": "fcce46e228d157c0a1633761982896541ff21173ad94f6390d4401d99dd362c2",
   "p/manifest.webmanifest": "013174cc46871acaac896554a987b895e1c5683d1c503259836ed5c509c12727",
   "p/scan.js": "bab16b4551e9fcc4164d6cc4ec91c7e5efb89ef89573e6dd3e1c7cc1c1ec3e45",
   "p/sw.js": "1449fdcc29baf0458019f6e4cc5ffc7ad9a70c41f6a747dea01a0c64545f0ff5",
@@ -16,5 +16,5 @@
   "r/index.html": "bc88d37aed46375c3d889cec40b697ebbcce6551f3e6fa17503e1443561e31c0"
  },
  "format": "biruni-release",
- "version": "2026-12-14T19:29:01Z"
+ "version": "2026-12-14T20:05:17Z"
 }
