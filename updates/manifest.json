@@ -457,8 +457,8 @@
 12645
 ],
 "autosave.py": [
-"e4138a88c14a636227b68caa9fb0bd9c78858d0efd6f3f87453e7394ff352398",
-22463
+"4c1cdbb6c05a707a492b1490f368189cd6cac69a201c4e0c656bfaf76af24bbc",
+22797
 ],
 "background.py": [
 "8a259fef6473ad77c3e01514025b3157591e1577bde63c4749ea00d2f3f23f18",
@@ -1433,8 +1433,8 @@
 22975
 ],
 "layer_info.py": [
-"2b301d21690a952f5aaf79d944af65f7e3b70688c2ee414653df219982510655",
-9103
+"05196c51493f7cacfa0c437f2df9aad29856230df0c909b9cdc1209fe38b868f",
+9802
 ],
 "layers_panel/__init__.py": [
 "abf65b8db92524e141ec5daadd5030c0cc3a421c769d78aeb7d8c517fe08c82d",
@@ -1449,12 +1449,12 @@
 3476
 ],
 "layers_panel/health.py": [
-"20ebd50422f790aa71610f67cdc7ff7d0c881e445c0a8b3e4d7225ac54602f54",
-19895
+"89215fb18ada69db70d9917b12f1feef497422c59d353e01a3e88918572c5284",
+20981
 ],
 "layers_panel/origin.py": [
-"287fd5774b400262cca88e44f620af6b7b2f749ea8e2a5a9b3978b66e25e4116",
-6792
+"bcfe8886480118c4e7af2b121159610c44744aacb1b0adbea6c0564ac98dbb6d",
+7396
 ],
 "layers_panel/panel.py": [
 "f03f0cc763d4dda4377c959c7a1eb065c161879c563ba4b7a279b6949f5d690a",
@@ -4649,7 +4649,7 @@
 724
 ],
 "version.py": [
-"5bdfaeaae261aabba2eac9d6357230bc40997c5199522dfb14b9cb485ce56d15",
+"c115a91b9d5dae9a6c59b1e2e329df3824306e92ea9c42839f165217e769a553",
 799
 ],
 "watermark/__init__.py": [
@@ -4679,9 +4679,9 @@
 },
 "format": "biruni-update",
 "notes": {
-"ar": "إصلاح: أزرار رسالة الاسترجاع بعد انقطاع الكهرباء أو الإغلاق المفاجئ (استرجاع، عرض التفاصيل، تجاهل) تعمل الآن.",
-"en": "Fix: the buttons of the recovery message after a power cut or a sudden close (Restore, Show details, Discard) work again."
+"ar": "إصلاح الإغلاق المفاجئ عند الضغط على «استرجاع» بعد انقطاع الكهرباء أو الإغلاق المفاجئ، وإصلاح عطل في علامات لوحة الطبقات عند إعادة فتح المشروع.",
+"en": "Fix: crash when pressing Restore after a power cut or sudden close; fix a crash in Layers panel badges when a project is read again."
 },
-"published": "2026-12-14T16:13:36+00:00",
-"version": "0.3.6"
+"published": "2026-12-14T16:46:59+00:00",
+"version": "0.3.7"
 }
