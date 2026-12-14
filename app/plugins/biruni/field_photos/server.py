@@ -1892,6 +1892,7 @@ def phone_texts(tr):
             "online": tr("Connected"), "offline": tr("Not connected"), "linking": tr("Connecting…"),
             "viaDrive": tr("Through Google Drive"),
             "viaRelay": tr("Connected via relays"),
+            "resumed": tr("Picked up where you left off."),
             "offDrive": tr("No direct line to the office computer right now, but Google Drive is linked: keep "
                            "working as usual. Your work reaches the office through it."),
             "kept": tr("Saved on the phone - sending…"), "none": tr("Your photos will appear here."),
@@ -3600,14 +3601,16 @@ function showDir(h){$('arrow').style.transform='rotate('+Math.round(h)+'deg)';$(
 function onCompass(e){let h=null;if(typeof e.webkitCompassHeading==='number')h=e.webkitCompassHeading;
  else if(e.absolute&&e.alpha!=null)h=(360-e.alpha)%360;if(h!=null){compass=Math.round(h)%360;showDir(compass)}}
 async function wake(){if(typeof shiftWake==='function'&&SHIFT.on)return shiftWake();try{await navigator.wakeLock.request('screen')}catch(e){}}
-async function start(){if(typeof iosBlocked!=='undefined'&&iosBlocked)return;
+const RUNK='biruni-run-'+ROOM,RUN_MS=12*3600e3;
+function runMark(){try{keep(RUNK,String(Date.now()))}catch(e){}}
+async function start(){if(typeof iosBlocked!=='undefined'&&iosBlocked)return;runMark();
  if(!window.isSecureContext||!navigator.geolocation){status(false,'insecure');return}
  try{if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission)await DeviceOrientationEvent.requestPermission()}catch(e){}
  window.addEventListener('deviceorientationabsolute',onCompass);window.addEventListener('deviceorientation',onCompass);
  navigator.geolocation.watchPosition(onFix,e=>status(false,T.denied+' ('+e.message+')'),
   {enableHighAccuracy:true,maximumAge:0,timeout:30000});wake();started=true;document.body.classList.add('working');
  $('intro').classList.add('hide');$('work').classList.remove('hide');$('bar').classList.remove('hide');flush();pollGuide();drawGuide()}
-setInterval(()=>tellPos(true),30000);
+setInterval(()=>{tellPos(true);if(started)runMark()},30000);
 setInterval(()=>{if(typeof reportHs==='function')reportHs()},60000);
 document.addEventListener('visibilitychange',()=>{if(typeof shiftOnVis==='function')shiftOnVis();if(document.visibilityState==='visible'){if(started)wake();flush();tellPos(true);if(typeof reportHs==='function')reportHs()}else{if(typeof reportHs==='function')reportHs();checkEod(true)}});
 if($('consYes'))$('consYes').onclick=()=>recordConsent(true);
@@ -3615,7 +3618,9 @@ if($('consNo'))$('consNo').onclick=()=>recordConsent(false);
 if($('trkPill'))$('trkPill').onclick=()=>plOpenConsent(true);
 if($('eodBtn'))$('eodBtn').onclick=()=>{if($('eodSheet'))$('eodSheet').classList.add('hide');flush();if(typeof copyPoll==='function')copyPoll();if(typeof drivePump==='function')drivePump()};
 if($('eodSheet'))$('eodSheet').onclick=e=>{if(e.target===$('eodSheet'))$('eodSheet').classList.add('hide')};
-$('go').onclick=start;$('giveBtn').onclick=handGive;$('takeBtn').onclick=handTake;
+$('go').onclick=start;
+setTimeout(()=>{try{const t=+kept(RUNK)||0;if(!started&&t&&Date.now()-t<RUN_MS){start();
+ setTimeout(()=>toast(T.resumed||'Picked up where you left off.'),600)}}catch(e){}},400);$('giveBtn').onclick=handGive;$('takeBtn').onclick=handTake;
 $('handCancel').onclick=()=>{if(HAND)HAND.done=true;handClose()};if(!window.RTCPeerConnection)$('handCard').classList.add('hide');$('roomBtn').onclick=openScan;$('roomOff').onclick=()=>setRoom(null);
 $('roomFind').oninput=roomList;$('scanSheet').onclick=e=>{if(e.target===$('scanSheet'))closeScan()};
 window.addEventListener('resize',()=>drawRoom());$('avgBtn').onclick=toggleAvg;
