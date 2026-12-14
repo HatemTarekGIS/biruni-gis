@@ -9075,5 +9075,7 @@
  "Who is responsible for the Google Drive account the office uses? It is kept on this computer only, so the team knows whom to ask if the account is locked or that person leaves. You can skip it.": "مَن المسؤول عن حساب Google Drive الذي يستخدمه المكتب؟ يُحفظ هذا على هذا الحاسوب فقط، ليعرف الفريق مَن يُراجَع إذا أُغلق الحساب أو ترك هذا الشخص العمل. يمكنك تخطّي هذه الخطوة.",
  "Full name of the person responsible:": "الاسم الكامل للمسؤول (مثلًا: أحمد محمد):",
  "The email of that Google Drive account. Better the organisation's email than a personal one, so the account stays with the office.": "البريد الإلكتروني لحساب Google Drive هذا. يُفضَّل بريد المؤسسة بدلًا من بريد شخصي، ليبقى الحساب ملكًا للمكتب.",
- "Email:": "البريد الإلكتروني:"
+ "Email:": "البريد الإلكتروني:",
+ "Shared with me": "تمت مشاركتها معي",
+ "All folders": "كل المجلدات"
 }

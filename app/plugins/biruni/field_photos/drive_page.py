@@ -89,7 +89,10 @@ function loadPicker(){if(!pkLoad){pkLoad=new Promise((ok,no)=>{
 async function openPicker(){if(picking||!pick||!tokOk(tok))return;picking=true;ready();
  try{await loadPicker();const P=google.picker,F='application/vnd.google-apps.folder';
   const view=shared=>{const v=new P.DocsView(P.ViewId.FOLDERS).setSelectFolderEnabled(true).setIncludeFolders(true)
-   .setMimeTypes(F).setMode(P.DocsViewMode.LIST).setQuery(pick.name);if(shared)v.setOwnedByMe(false);return v};
+   .setMimeTypes(F).setMode(P.DocsViewMode.LIST).setQuery(pick.name);if(shared)v.setOwnedByMe(false);
+   /* two tabs Google would both call "Folders": name them */
+   const lx=(APPQ&&APPQ.tx)||TX[String(navigator.language||'en').split('-')[0]]||TX.en||{};
+   try{v.setLabel(shared?(lx.shared||'Shared with me'):(lx.all||'All folders'))}catch(e){}return v};
   new P.PickerBuilder().addView(view(true)).addView(view(false)).setOAuthToken(tok.t).setAppId(APPID)
    .setCallback(onPick).build().setVisible(true)}
  catch(e){picking=false;ready();if(MODE==='app'){$('hint').textContent=APPQ.tx.err;return}
@@ -465,12 +468,14 @@ def helper_texts(texts):
     out = {}
     for code, t in (texts or {}).items():
         out[code] = {"pick": t.get("drivePick", ""), "hint": t.get("drivePickHint", ""),
-                     "wrong": t.get("drivePickWrong", ""), "err": t.get("driveErr", "")}
+                     "wrong": t.get("drivePickWrong", ""), "err": t.get("driveErr", ""),
+                     "shared": t.get("drivePickShared", ""), "all": t.get("drivePickAll", "")}
     if "en" not in out:
         out["en"] = {"pick": "Choose the office folder",
                      "hint": "The office shared a folder named {name} with your Google account. Choose it once.",
                      "wrong": "That is not the office's folder. Choose the one named {name}.",
-                     "err": "Google Drive did not answer. Try again."}
+                     "err": "Google Drive did not answer. Try again.",
+                     "shared": "Shared with me", "all": "All folders"}
     return json.dumps(out, ensure_ascii=False, sort_keys=True).replace("<", "\\u003c")
 
 

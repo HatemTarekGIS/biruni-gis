@@ -1949,6 +1949,8 @@ def phone_texts(tr):
             "drivePick": tr("Choose the office folder"),
             "drivePickHint": tr("The office shared a folder named {name} with your Google account. Choose it once."),
             "drivePickWrong": tr("That is not the office's folder. Choose the one named {name}."),
+            "drivePickShared": tr("Shared with me"),
+            "drivePickAll": tr("All folders"),
             "drivePickRO": tr("The folder is shared for viewing only. Ask the office to make you an Editor."),
             "driveGone": tr("The office folder can no longer be reached. Ask the office to share it again, then choose it."),
             "driveOwn": tr("in your own Google Drive. If the office uses another account, choose the folder it shared."),
