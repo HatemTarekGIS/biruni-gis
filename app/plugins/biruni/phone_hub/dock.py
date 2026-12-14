@@ -78,7 +78,10 @@ class PhoneHubDock(QDockWidget):
         grid.setColumnStretch(1, 1)
         for i, f in enumerate(self.features):
             icon = QLabel()
-            name = QLabel(f.title())
+            # a title that starts with a Latin word ("GPS الهاتف") is laid out left-to-right and sits on the
+            # wrong side in Arabic: a right-to-left mark keeps it with the other titles
+            title = f.title()
+            name = QLabel(("\u200f" + title) if self.layoutDirection() == Qt.LayoutDirection.RightToLeft else title)
             name.setObjectName("GpsValue")
             on = QLabel()
             on.setObjectName("GpsHint")
@@ -220,7 +223,7 @@ class PhoneHubDock(QDockWidget):
             if on is None:
                 label.setText(tr("Not available"))
             elif not on:
-                label.setText(tr("Off"))
+                label.setText(tr("Not running"))
             elif link is None:
                 label.setText(tr("On - not on the phone page"))
             else:

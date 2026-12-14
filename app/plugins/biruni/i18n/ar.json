@@ -9070,5 +9070,6 @@
  "Every reading: a finer path, uses more data": "كل قراءة: مسار أدق، ويستهلك بيانات أكثر",
  "Also send through Google Drive (recommended)": "الإرسال أيضًا عبر Google Drive (يُنصح به)",
  "Keep it on: if the internet path and every relay stop, the positions still arrive through Google Drive (slower, but nothing is lost).": "أبقِه مفعّلًا: إذا توقّف الاتصال عبر الإنترنت وجميع خوادم الترحيل، تظل المواقع تصل عبر Google Drive (أبطأ، لكن لا يضيع شيء).",
- "Recommended: turn it on. Without it, the positions stop if the internet path and the relays stop.": "يُنصح بتفعيله؛ فبدونه تتوقف المواقع إذا توقّف الاتصال عبر الإنترنت وخوادم الترحيل."
+ "Recommended: turn it on. Without it, the positions stop if the internet path and the relays stop.": "يُنصح بتفعيله؛ فبدونه تتوقف المواقع إذا توقّف الاتصال عبر الإنترنت وخوادم الترحيل.",
+ "Not running": "متوقّفة"
 }
