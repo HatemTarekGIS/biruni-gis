@@ -10,7 +10,7 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
 from qgis.gui import QgsRubberBand, QgsVertexMarker
 from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtGui import QColor
-from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDockWidget, QFormLayout, QFrame, QGridLayout, QHBoxLayout,
+from qgis.PyQt.QtWidgets import (QSizePolicy, QCheckBox, QComboBox, QDockWidget, QFormLayout, QFrame, QGridLayout, QHBoxLayout,
                                  QLabel, QLineEdit, QPushButton, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
 
 from . import icons
@@ -122,8 +122,8 @@ class TrackingDock(QDockWidget):
         self.mode = QComboBox()
         # Hatem 11-18: only ways that work from anywhere - the phone's browser over the bridge (Wi-Fi or mobile
         # data), or a receiver on Bluetooth / USB. The same-Wi-Fi ways (listen, connect, local QR) are gone.
-        self.mode.addItem(tr("Phone browser from anywhere - no warning (Biruni bridge)"), "bridge")
-        self.mode.addItem(tr("Bluetooth / USB (COM port)"), "serial")
+        self.mode.addItem(tr("Phone over the internet (scan a code, no app needed)"), "bridge")
+        self.mode.addItem(tr("External GNSS receiver (Bluetooth / USB)"), "serial")
         self.mode.setCurrentIndex(max(0, self.mode.findData(s.value(KEY + "mode", "bridge"))))
         cv.addWidget(self.mode)
         self.pages = QStackedWidget()
@@ -204,18 +204,36 @@ class TrackingDock(QDockWidget):
         self.hint4 = hint4
         hint4.setObjectName("GpsHint")
         hint4.setWordWrap(True)
+        self.qr.hide()
+        self.qr_url.hide()
         f4.addWidget(self.qr)
         f4.addWidget(self.qr_url)
         f4.addWidget(hint4)
-        self.drive_box = QCheckBox(tr("Also send through Google Drive when nothing else works (slow)"))
-        self.drive_box.setChecked(s.value(KEY + "drive", False, type=bool))
-        self.drive_box.toggled.connect(lambda on: QgsSettings().setValue(KEY + "drive", bool(on)))
+        # Hatem 12-14: nudge every user to keep Google Drive on as the last way through - on by default
+        self.drive_box = QCheckBox(tr("Also send through Google Drive (recommended)"))
+        self.drive_box.setChecked(s.value(KEY + "drive", True, type=bool))
+        self.drive_tip = QLabel(tr("Keep it on: if the internet path and every relay stop, the positions still "
+                                   "arrive through Google Drive (slower, but nothing is lost)."))
+        self.drive_tip.setObjectName("GpsHint")
+        self.drive_tip.setWordWrap(True)
+
+        def drive_toggled(on):
+            QgsSettings().setValue(KEY + "drive", bool(on))
+            self.drive_tip.setText(tr("Keep it on: if the internet path and every relay stop, the positions "
+                                      "still arrive through Google Drive (slower, but nothing is lost).") if on else
+                                   tr("Recommended: turn it on. Without it, the positions stop if the internet "
+                                      "path and the relays stop."))
+            self.drive_tip.setStyleSheet("" if on else "color: #B45309;")
+
+        self.drive_box.toggled.connect(drive_toggled)
         f4.addWidget(self.drive_box)
+        f4.addWidget(self.drive_tip)
+        drive_toggled(self.drive_box.isChecked())
         detail_row = QHBoxLayout()
-        detail_row.addWidget(QLabel(tr("Detail")))
+        detail_row.addWidget(QLabel(tr("Sending positions")))
         self.detail = QComboBox()
-        self.detail.addItem(tr("Normal"), "normal")
-        self.detail.addItem(tr("Full (every position)"), "full")
+        self.detail.addItem(tr("Smart: when the direction or speed changes, and every 30 s (saves data)"), "normal")
+        self.detail.addItem(tr("Every reading: a finer path, uses more data"), "full")
         self.detail.setCurrentIndex(max(0, self.detail.findData(s.value(KEY + "detail", "normal"))))
         self.detail.currentIndexChanged.connect(
             lambda *_: QgsSettings().setValue(KEY + "detail", self.detail.currentData()))
@@ -295,6 +313,10 @@ class TrackingDock(QDockWidget):
     def refresh_theme(self):
         self.widget().setStyleSheet(panel_qss(self.plugin.theme.tokens()))
 
+    def _qr_shown(self, on):
+        self.qr.setVisible(on)
+        self.qr_url.setVisible(on)
+
     def _fill_ports(self):
         self.com.clear()
         for name, desc in serial_ports():
@@ -303,6 +325,11 @@ class TrackingDock(QDockWidget):
     def _mode_changed(self):
         bridge = self.mode.currentData() == "bridge"
         self.pages.setCurrentIndex(3 if bridge else 2)   # the stack keeps its old pages: 2 = serial, 3 = the QR
+        # only the shown page takes room (the stack is otherwise as tall as its tallest hidden page)
+        for i in range(self.pages.count()):
+            pol = QSizePolicy.Policy.Preferred if i == self.pages.currentIndex() else QSizePolicy.Policy.Ignored
+            self.pages.widget(i).setSizePolicy(pol, pol)
+        self.pages.adjustSize()
         self.org_relay_btn.setVisible(bridge)
         if bridge:
             self.hint4.setText(tr("Press Connect, then scan the code with the phone's camera. The page opens from "
@@ -402,6 +429,7 @@ class TrackingDock(QDockWidget):
         pm = QPixmap()
         pm.loadFromData(qr_png(url, 5))
         self.qr.setPixmap(pm)
+        self._qr_shown(True)
         self.qr_url.setText(url.split("://", 1)[1].split("#", 1)[0])
         self.qr_url.setToolTip(url)
         from .field_photos import bridge
@@ -432,6 +460,7 @@ class TrackingDock(QDockWidget):
         pm = QPixmap()
         pm.loadFromData(qr_png(url, 5))
         self.qr.setPixmap(pm)
+        self._qr_shown(True)
         self.qr_url.setText(url.split("://", 1)[1].split("#", 1)[0])
         self.qr_url.setToolTip(url)
 
@@ -465,6 +494,7 @@ class TrackingDock(QDockWidget):
         pm = QPixmap()
         pm.loadFromData(qr_png(urls[0], 5))
         self.qr.setPixmap(pm)
+        self._qr_shown(True)
         self.qr_url.setText(urls[0])
         self.qr_url.setToolTip("\n".join(urls))
         return True
@@ -478,6 +508,7 @@ class TrackingDock(QDockWidget):
         self.source.stop()
         if hasattr(self, "qr"):
             self.qr.clear()
+            self._qr_shown(False)
             self.qr_url.clear()
         self._link_info = {}
         self.link_lbl.clear()
@@ -508,6 +539,7 @@ class TrackingDock(QDockWidget):
             pm = QPixmap()
             pm.loadFromData(qr_png(url, 5))
             self.qr.setPixmap(pm)
+            self._qr_shown(True)
             self.qr_url.setText(url.split("://", 1)[1].split("#", 1)[0])
             self.qr_url.setToolTip(url)
         if "tunnel" in ev or "qr" in ev or "tunnel_error" in ev:

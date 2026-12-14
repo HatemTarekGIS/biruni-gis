@@ -9062,5 +9062,13 @@
  "Two frequencies, no carrier phase": "ترددان دون طور الموجة",
  "Single frequency": "تردد واحد",
  "Gives no raw measurements": "لا يعطي قياسات خام",
- "Averaged from {n} readings - used for the next photo": "متوسط {n} قراءة - سيُؤخذ للصورة التالية"
+ "Averaged from {n} readings - used for the next photo": "متوسط {n} قراءة - سيُؤخذ للصورة التالية",
+ "Phone over the internet (scan a code, no app needed)": "الهاتف عبر الإنترنت (امسح الرمز، دون تثبيت أي تطبيق)",
+ "External GNSS receiver (Bluetooth / USB)": "جهاز GNSS خارجي (بلوتوث / USB)",
+ "Sending positions": "إرسال المواقع",
+ "Smart: when the direction or speed changes, and every 30 s (saves data)": "ذكي: عند تغيّر الاتجاه أو السرعة، وكل 30 ثانية (يوفّر البيانات)",
+ "Every reading: a finer path, uses more data": "كل قراءة: مسار أدق، ويستهلك بيانات أكثر",
+ "Also send through Google Drive (recommended)": "الإرسال أيضًا عبر Google Drive (يُنصح به)",
+ "Keep it on: if the internet path and every relay stop, the positions still arrive through Google Drive (slower, but nothing is lost).": "أبقِه مفعّلًا: إذا توقّف الاتصال عبر الإنترنت وجميع خوادم الترحيل، تظل المواقع تصل عبر Google Drive (أبطأ، لكن لا يضيع شيء).",
+ "Recommended: turn it on. Without it, the positions stop if the internet path and the relays stop.": "يُنصح بتفعيله؛ فبدونه تتوقف المواقع إذا توقّف الاتصال عبر الإنترنت وخوادم الترحيل."
 }
