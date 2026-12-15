@@ -381,7 +381,16 @@ CATALOG = {c.id: c for c in [
     _c("boundaries_download", "Administrative Boundaries…", "border-outer", alg="biruni:downloadboundaries"),
     _c("sample_data", "Sample World Data", "world", run=lambda p: _samples(p)),
     _c("coords", "Coordinates", "current-location", dock="BiruniCoords"),
-    _c("cad_to_gis", "CAD to\nGIS", "file-vector", alg="biruni:cadtogis"),
+    _c("cad_to_gis", "CAD to\nGIS", "file-vector", run=lambda p: _mod("dwg.ui").import_cad_ui(p),
+       tip="Inspect CAD layers inside a DXF or DWG drawing, choose which layers to import, and convert them to "
+           "GeoPackage (arcs and Arabic texts kept)."),
+    _c("import_fieldbook", "Survey\nField Book", "table-import",
+       run=lambda p: _mod("survey.fieldbook_dialog").open_dialog(p),
+       tip="Import total-station points with code and description from Leica GSI (8/16), Trimble JobXML, "
+           "Topcon GTS-7, Sokkia SDR33, or CSV/TXT with a column picker."),
+    _c("dwg_save_dxf", "Save as DXF", "file-export", run=lambda p: _mod("dwg.ui").save_dxf_ui(p),
+       tip="Save chosen vector layers as an AutoCAD DXF (Windows-1256 so Arabic layer names and labels keep their "
+           "letters)."),
     _c("indoor_map", "Floor Plan to Indoor Map", "building", alg="biruni:floorplantoindoor"),
     _c("indoor_route", "Route Between Rooms", "route", alg="biruni:indoorroute"),
     _c("indoor_send", "Send Indoor Map to Phones", "device-mobile-up",
@@ -465,7 +474,9 @@ CATALOG = {c.id: c for c in [
     _c("clean_table", "Clean My\nTable", "brush", alg="biruni:cleantable"),
     _c("spell_values", "Spelling\nVariants", "text-spellcheck", alg="biruni:spellvalues"),
     _c("export_photos", "Export\nPhotos", "photo-down", alg="biruni:exportphotos"),
-    _c("georef_pdf", "Georeference\nPDF", "file-type-pdf", alg="biruni:georefpdf"),
+    _c("georef_pdf", "Georeference\nPDF", "file-type-pdf", run=lambda p: _mod("georef_pdf_ui").start(p),
+       tip="Pick control points by clicking on a PDF page and the map, fit an affine or projective transform with a "
+           "live residual table, and save as GeoTIFF."),
     _c("spatial_filter", "Show Only\nInside Area", "filter-cog", run=lambda p: _spatial_filter(p, True)),
     _c("spatial_filter_clear", "Show Everything", "filter-off", run=lambda p: _spatial_filter(p, False)),
     _c("feature_counts", "Feature Counts in Layers", "list-numbers", run=lambda p: _feature_counts()),
@@ -578,8 +589,18 @@ CATALOG = {c.id: c for c in [
     _c("export_national", "Save in a National Format", "file-export", alg="biruni:exportnationalformat"),
     _c("convert_dates", "Convert Dates (Calendars)", "calendar-repeat", alg="biruni:convertdates"),
     _c("fix_text_encoding", "Fix Text\nEncoding", "file-text-shield", alg="biruni:fixtextencoding"),
-    _c("las_volume", "Volume (Cut / Fill)", "cone", alg="biruni:lasvolume"),
-    _c("las_profile", "Elevation Profile", "chart-area-line", alg="biruni:lasprofile"),
+    _c("las_volume", "Volume (Cut / Fill)", "cone", alg="biruni:lasvolume",
+       tip="Compute cut and fill volumes between an elevation raster and a base or second surface, with unchanged "
+           "tolerance and a styled difference map."),
+    _c("las_profile", "Elevation Profile", "chart-area-line", alg="biruni:lasprofile",
+       tip="Sample an elevation raster along lines and save profile points, CSV for Excel, or a profile chart as "
+           "PNG / PDF."),
+    _c("profile_chart", "Profile Chart", "report-analytics", run=lambda p: _mod("profile_chart").open_for_layer(p),
+       tip="Draw the profile points of the active layer as a chart, and save it as PNG or PDF."),
+    _c("dem_contours_slope", "Contours &\nSlope", "wave-sine",
+       run=lambda p: _mod("dem_derivatives_ui").open_dialog(p),
+       tip="Generate styled contour lines and a classified slope raster from any elevation raster (DEM), optionally "
+           "clipped to a boundary polygon."),
 ]}
 
 

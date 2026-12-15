@@ -20,11 +20,13 @@ def page_path(path, page):
 def pdf_page_count(path, dpi=72):
     from osgeo import gdal
 
-    ds = gdal.OpenEx(path, gdal.OF_RASTER, open_options=[f"DPI={int(dpi)}"])
-    if ds is None:
-        return 0
-    subs = ds.GetSubDatasets()
-    return max(1, len(subs))
+    with gdal.ExceptionMgr(useExceptions=False):
+        ds = gdal.OpenEx(path, gdal.OF_RASTER, open_options=[f"DPI={int(dpi)}"])
+        if ds is None:
+            return 0
+        subs = ds.GetSubDatasets()
+        ds = None
+        return max(1, len(subs))
 
 
 def open_page(path, page, dpi):
@@ -32,10 +34,69 @@ def open_page(path, page, dpi):
 
     name = page_path(path, page)
     opts = [f"DPI={int(dpi)}"] if path.lower().endswith(".pdf") else []
-    ds = gdal.OpenEx(name, gdal.OF_RASTER, open_options=opts)
+    with gdal.ExceptionMgr(useExceptions=False):
+        ds = gdal.OpenEx(name, gdal.OF_RASTER, open_options=opts)
     if ds is None:
         raise QgsProcessingException(tr("The image could not be opened: {p}").format(p=name))
     return ds, name, opts
+
+
+def fit_control_points(pairs, kind="auto", width=None, height=None):
+    """Fit similarity, affine or projective transform to control points and compute per-point residuals.
+
+    ``pairs`` can be ``[((px, py), (mx, my)), ...]`` or ``[(px, py, mx, my), ...]``.
+    Returns ``{"model", "kind", "rms", "pixel_size", "rows"}``.
+    Raises ValueError when too few points or collinear.
+    """
+    pts = []
+    for item in pairs:
+        if len(item) == 2:
+            (px, py), (mx, my) = item
+        else:
+            px, py, mx, my = item[:4]
+        pts.append((float(px), float(py), float(mx), float(my)))
+    model = PlanTransform.fit(pts, kind)
+    cx = (width / 2.0) if width else float(np.mean([p[0] for p in pts]))
+    cy = (height / 2.0) if height else float(np.mean([p[1] for p in pts]))
+    pix = model.pixel_size(cx, cy)
+    if pix <= 0 or not np.isfinite(pix):
+        raise ValueError("collinear")
+    rows = []
+    for i, ((px, py, mx, my), r) in enumerate(zip(pts, model.residuals), 1):
+        gx, gy = model.apply(px, py)
+        res = float(r)
+        rows.append({
+            "index": i,
+            "px": px,
+            "py": py,
+            "mx": mx,
+            "my": my,
+            "dx": float(gx - mx),
+            "dy": float(gy - my),
+            "residual": res,
+            "outlier": len(pts) > PlanTransform.MIN_POINTS[model.kind] and res > 5.0 * pix,
+        })
+    return {"model": model, "kind": model.kind, "rms": float(model.rms), "pixel_size": float(pix), "rows": rows}
+
+
+def georef_file(path, page, dpi, pairs, kind, crs, dest):
+    """Georeference a PDF page or image using control points and write a GeoTIFF at ``dest``."""
+    from osgeo import gdal
+
+    if not path or not os.path.exists(path):
+        raise ValueError(tr("Choose the PDF or the image."))
+    if path.lower().endswith(".pdf"):
+        pages = pdf_page_count(path)
+        if page > pages:
+            raise ValueError(tr("The PDF has {n} pages.").format(n=pages))
+    ds, name, opts = open_page(path, page, dpi)
+    try:
+        fit = fit_control_points(pairs, kind=kind, width=ds.RasterXSize, height=ds.RasterYSize)
+        with gdal.ExceptionMgr(useExceptions=True):
+            ScanToParcels._write_raster(dest, name, opts, ds, fit["model"], crs)
+    finally:
+        ds = None
+    return fit
 
 
 class GeorefPdf(BiruniAlgorithm):

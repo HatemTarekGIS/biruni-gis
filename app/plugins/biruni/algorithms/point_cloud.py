@@ -14,7 +14,8 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
                        QgsProcessingParameterFileDestination, QgsProcessingParameterNumber,
                        QgsProcessingParameterPointCloudDestination, QgsProcessingParameterPointCloudLayer,
                        QgsProcessingParameterRasterDestination, QgsProcessingParameterRasterLayer,
-                       QgsProcessingParameterVectorDestination, QgsUnitTypes, QgsWkbTypes)
+                       QgsProcessingParameterString, QgsProcessingParameterVectorDestination, QgsRectangle,
+                       QgsUnitTypes, QgsWkbTypes)
 from qgis.PyQt.QtCore import QMetaType
 
 from ..i18n import tr
@@ -144,37 +145,129 @@ def fill_gaps(path, max_distance=10):
     """Fill small empty cells of a raster from their neighbours (in place)."""
     from osgeo import gdal
 
-    gdal.UseExceptions()
-    ds = gdal.Open(path, gdal.GA_Update)
-    band = ds.GetRasterBand(1)
-    gdal.FillNodata(band, None, max_distance, 0)
-    band.FlushCache()
-    ds = None
+    with gdal.ExceptionMgr(useExceptions=True):
+        ds = gdal.Open(path, gdal.GA_Update)
+        band = ds.GetRasterBand(1)
+        gdal.FillNodata(band, None, max_distance, 0)
+        band.FlushCache()
+        ds = None
 
 
 def raster_difference(top, bottom, out, floor=None):
     """out = top - bottom on the same grid; empty where either is empty."""
     from osgeo import gdal
 
-    gdal.UseExceptions()
-    a = gdal.Open(top)
-    b = gdal.Open(bottom)
-    za = a.GetRasterBand(1).ReadAsArray().astype("float64")
-    zb = b.GetRasterBand(1).ReadAsArray().astype("float64")
-    na, nb = a.GetRasterBand(1).GetNoDataValue(), b.GetRasterBand(1).GetNoDataValue()
-    diff = za - zb
-    if floor is not None:
-        diff[diff < floor] = floor
-    empty = (za == na) | (zb == nb)
-    diff[empty] = NODATA
-    drv = gdal.GetDriverByName("GTiff")
-    ds = drv.Create(out, a.RasterXSize, a.RasterYSize, 1, gdal.GDT_Float32, ["COMPRESS=DEFLATE", "TILED=YES"])
-    ds.SetGeoTransform(a.GetGeoTransform())
-    ds.SetProjection(a.GetProjection())
-    band = ds.GetRasterBand(1)
-    band.SetNoDataValue(NODATA)
-    band.WriteArray(diff)
-    ds = None
+    with gdal.ExceptionMgr(useExceptions=True):
+        a = gdal.Open(top)
+        b = gdal.Open(bottom)
+        za = a.GetRasterBand(1).ReadAsArray().astype("float64")
+        zb = b.GetRasterBand(1).ReadAsArray().astype("float64")
+        na, nb = a.GetRasterBand(1).GetNoDataValue(), b.GetRasterBand(1).GetNoDataValue()
+        diff = za - zb
+        if floor is not None:
+            diff[diff < floor] = floor
+        empty = (za == na) | (zb == nb)
+        diff[empty] = NODATA
+        drv = gdal.GetDriverByName("GTiff")
+        ds = drv.Create(out, a.RasterXSize, a.RasterYSize, 1, gdal.GDT_Float32, ["COMPRESS=DEFLATE", "TILED=YES"])
+        ds.SetGeoTransform(a.GetGeoTransform())
+        ds.SetProjection(a.GetProjection())
+        band = ds.GetRasterBand(1)
+        band.SetNoDataValue(NODATA)
+        band.WriteArray(diff)
+        ds = None
+
+
+def write_cut_fill_style(path, tolerance=0.0, vmin=None, vmax=None):
+    """Save a default discrete cut / unchanged / fill legend (.qml) beside a difference GeoTIFF."""
+    from qgis.core import (QgsColorRampShader, QgsMapLayer, QgsRasterLayer, QgsRasterShader,
+                           QgsSingleBandPseudoColorRenderer)
+    from qgis.PyQt.QtGui import QColor
+
+    lyr = QgsRasterLayer(path, "cut_fill")
+    if not lyr.isValid():
+        return False
+    tol = max(0.0, float(tolerance))
+    eps = 1e-9
+    tol_lo = -tol - eps
+    tol_hi = tol if tol > 0 else eps
+    peak = max(abs(vmin or 0.0), abs(vmax or 0.0))
+    step = nice_step(peak / 2.0) if peak > max(tol * 2.5, 0.2) else 0.0
+    if step > tol * 1.5 and step > 0:
+        if tol > 0:
+            entries = [
+                (-step, "#B42318", tr("Deep cut (< -{s:g} m)").format(s=step)),
+                (tol_lo, "#EF6C57", tr("Cut / below (-{s:g} to -{t:g} m)").format(s=step, t=tol)),
+                (tol_hi, "#E5E7EB", tr("Unchanged (±{t:g} m)").format(t=tol)),
+                (step, "#4CAF7D", tr("Fill / above (+{t:g} to +{s:g} m)").format(t=tol, s=step)),
+                (float("inf"), "#1B6E4B", tr("Deep fill (> +{s:g} m)").format(s=step)),
+            ]
+        else:
+            entries = [
+                (-step, "#B42318", tr("Deep cut (< -{s:g} m)").format(s=step)),
+                (tol_lo, "#EF6C57", tr("Cut / below (-{s:g} to 0 m)").format(s=step)),
+                (tol_hi, "#E5E7EB", tr("Unchanged (0 m)")),
+                (step, "#4CAF7D", tr("Fill / above (0 to +{s:g} m)").format(s=step)),
+                (float("inf"), "#1B6E4B", tr("Deep fill (> +{s:g} m)").format(s=step)),
+            ]
+    else:
+        if tol > 0:
+            entries = [
+                (tol_lo, "#D9483B", tr("Cut / below (< -{t:g} m)").format(t=tol)),
+                (tol_hi, "#E5E7EB", tr("Unchanged (±{t:g} m)").format(t=tol)),
+                (float("inf"), "#1E8E64", tr("Fill / above (> +{t:g} m)").format(t=tol)),
+            ]
+        else:
+            entries = [
+                (tol_lo, "#D9483B", tr("Cut / below (< 0 m)")),
+                (tol_hi, "#E5E7EB", tr("Unchanged (0 m)")),
+                (float("inf"), "#1E8E64", tr("Fill / above (> 0 m)")),
+            ]
+    ramp = QgsColorRampShader()
+    ramp.setColorRampType(QgsColorRampShader.Type.Discrete)
+    ramp.setColorRampItemList([QgsColorRampShader.ColorRampItem(v, QColor(c), lab) for v, c, lab in entries])
+    shader = QgsRasterShader()
+    shader.setRasterShaderFunction(ramp)
+    renderer = QgsSingleBandPseudoColorRenderer(lyr.dataProvider(), 1, shader)
+    lyr.setRenderer(renderer)
+    lyr.saveDefaultStyle(QgsMapLayer.StyleCategory.AllStyleCategories)
+    return True
+
+
+def cut_fill_stats(diff_path, tolerance=0.0):
+    """Compute cut, fill and unchanged volumes and areas directly from a difference raster."""
+    import numpy as np
+    from osgeo import gdal
+
+    tol = max(0.0, float(tolerance))
+    with gdal.ExceptionMgr(useExceptions=True):
+        ds = gdal.Open(diff_path)
+        if ds is None:
+            raise OSError(diff_path)
+        gt = ds.GetGeoTransform()
+        cell = abs(gt[1] * gt[5])
+        band = ds.GetRasterBand(1)
+        nodata = band.GetNoDataValue()
+        arr = band.ReadAsArray().astype("float64")
+        ds = None
+    valid = np.isfinite(arr)
+    if nodata is not None:
+        valid &= (arr != nodata)
+    above_m = valid & (arr > tol)
+    below_m = valid & (arr < -tol)
+    unchanged_m = valid & (arr >= -tol) & (arr <= tol)
+    above_v = float(arr[above_m].sum() * cell)
+    below_v = float((-arr[below_m]).sum() * cell)
+    return {
+        "above_m3": above_v,
+        "below_m3": below_v,
+        "net_m3": above_v - below_v,
+        "above_area_m2": float(above_m.sum() * cell),
+        "below_area_m2": float(below_m.sum() * cell),
+        "unchanged_area_m2": float(unchanged_m.sum() * cell),
+        "valid_cells": int(valid.sum()),
+        "cell_area": cell,
+    }
 
 
 def _source_path(layer):
@@ -197,6 +290,10 @@ class GroundFromPoints(BiruniAlgorithm):
             "classified copy of the points. The cell size can be left at 0 to choose it from the point density. "
             "Works in the coordinate system of the points, which should be projected (metres); a file without one "
             "can be given its system here. Runs on PDAL.")
+
+    def flags(self):
+        # Biruni is not a point cloud program: not offered anywhere, kept only for saved models that call it
+        return super().flags() | Qgis.ProcessingAlgorithmFlag.HideFromToolbox | Qgis.ProcessingAlgorithmFlag.HideFromModeler
 
     INPUT, MODE, NOISE, RESOLUTION, CRS, INTERVAL = "INPUT", "MODE", "NOISE", "RESOLUTION", "CRS", "INTERVAL"
     DTM, DSM, NDSM, HILLSHADE, CONTOURS, CLASSIFIED = "DTM", "DSM", "NDSM", "HILLSHADE", "CONTOURS", "CLASSIFIED"
@@ -387,16 +484,17 @@ class GroundFromPoints(BiruniAlgorithm):
 class ElevationProfile(BiruniAlgorithm):
     ID = "lasprofile"
     NAME = "Elevation profile along lines"
-    GROUP = "Point clouds & drones"
-    GROUP_ID = "pointcloud"
-    HELP = ("Samples a terrain or surface model (DTM, DSM or any DEM) along lines - roads, canals, cross-sections - "
+    GROUP = "Raster & terrain"
+    GROUP_ID = "raster"
+    HELP = ("Samples an elevation raster (DTM, DSM or any DEM) along lines - roads, canals, cross-sections - "
             "every given distance. Outputs points with the distance from the start of the line and the elevation, "
-            "and optionally a CSV file ready for a chart in Excel. Use 'selected features only' for one section.")
+            "an optional CSV table for Excel, and an optional profile chart saved as PNG or PDF. Use 'selected "
+            "features only' for one section.")
 
-    INPUT, LINES, STEP, OUTPUT, CSV = "INPUT", "LINES", "STEP", "OUTPUT", "CSV"
+    INPUT, LINES, STEP, OUTPUT, CSV, CHART, TITLE = "INPUT", "LINES", "STEP", "OUTPUT", "CSV", "CHART", "TITLE"
 
     def initAlgorithm(self, config=None):  # noqa: N802
-        self.addParameter(QgsProcessingParameterRasterLayer(self.INPUT, tr("Elevation (DTM / DSM)")))
+        self.addParameter(QgsProcessingParameterRasterLayer(self.INPUT, tr("Elevation (DEM / DTM / DSM)")))
         self.addParameter(QgsProcessingParameterFeatureSource(
             self.LINES, tr("Lines"), [Qgis.ProcessingSourceType.VectorLine]))
         self.addParameter(QgsProcessingParameterNumber(
@@ -405,6 +503,11 @@ class ElevationProfile(BiruniAlgorithm):
             self.OUTPUT, tr("Profile points"), Qgis.ProcessingSourceType.VectorPoint))
         self.addParameter(QgsProcessingParameterFileDestination(
             self.CSV, tr("Profile table (CSV for Excel)"), "CSV (*.csv)", optional=True, createByDefault=False))
+        self.addParameter(QgsProcessingParameterFileDestination(
+            self.CHART, tr("Profile chart (PNG or PDF)"), "PNG (*.png);;PDF (*.pdf)", optional=True,
+            createByDefault=False))
+        self.addParameter(QgsProcessingParameterString(
+            self.TITLE, tr("Chart title (optional)"), defaultValue="", optional=True))
 
     def processAlgorithm(self, parameters, context, feedback):  # noqa: N802
         dem = self.parameterAsRasterLayer(parameters, self.INPUT, context)
@@ -413,6 +516,8 @@ class ElevationProfile(BiruniAlgorithm):
         lines = self.parameterAsSource(parameters, self.LINES, context)
         if lines is None:
             raise QgsProcessingException(self.invalidSourceError(parameters, self.LINES))
+        if lines.featureCount() == 0:
+            raise QgsProcessingException(tr("The lines layer has no features."))
         rcrs = dem.crs()
         if rcrs.isGeographic():
             ext = dem.extent()
@@ -443,6 +548,8 @@ class ElevationProfile(BiruniAlgorithm):
             fields.append(QgsField(name, typ))
         sink, sid = self.parameterAsSink(parameters, self.OUTPUT, context, fields, Qgis.WkbType.Point, rcrs)
         provider = dem.dataProvider()
+        label_field = next((fld.name() for fld in lines.fields() if fld.type() == QMetaType.Type.QString), None)
+        line_names = {}
         rows = []
         stats = {"min": None, "max": None, "length": 0.0}
         total = lines.featureCount() or 1
@@ -452,6 +559,8 @@ class ElevationProfile(BiruniAlgorithm):
             geom = QgsGeometry(f.geometry())
             if geom.isEmpty():
                 continue
+            if label_field and f[label_field] not in (None, ""):
+                line_names[f.id()] = str(f[label_field])
             geom.transform(to_work)
             parts = geom.asGeometryCollection() if geom.isMultipart() else [geom]
             offset = 0.0
@@ -480,7 +589,11 @@ class ElevationProfile(BiruniAlgorithm):
                 offset += length
             stats["length"] += offset / per_metre
             feedback.setProgress(100 * (n + 1) / total)
+        if not rows:
+            raise QgsProcessingException(tr("The lines layer has no valid line geometry."))
         csv = self.parameterAsFileOutput(parameters, self.CSV, context)
+        chart = self.parameterAsFileOutput(parameters, self.CHART, context)
+        title = (self.parameterAsString(parameters, self.TITLE, context) or "").strip()
         results = {self.OUTPUT: sid, "POINT_COUNT": len(rows), "MIN_ELEVATION": stats["min"],
                    "MAX_ELEVATION": stats["max"], "LENGTH": stats["length"]}
         if csv:
@@ -492,31 +605,46 @@ class ElevationProfile(BiruniAlgorithm):
                 for lid, dist, elev in rows:
                     w.writerow([lid, f"{dist:.3f}", "" if elev is None else f"{elev:.3f}"])
             results[self.CSV] = csv
+        if chart:
+            if stats["min"] is None:
+                raise QgsProcessingException(tr("No valid elevation values were found along the lines to plot."))
+            from .. import profile_chart as pchart
+
+            chart_title = title or dem.name()
+            if chart.lower().endswith(".pdf"):
+                pchart.save_profile_pdf(chart, rows, title=chart_title, names=line_names)
+            else:
+                pchart.save_profile_png(chart, rows, title=chart_title, names=line_names)
+            results[self.CHART] = chart
         if stats["min"] is not None:
             feedback.pushInfo(tr("{n} points along {l:.1f} m, elevation {a:.2f} to {b:.2f} m.").format(
                 n=len(rows), l=stats["length"], a=stats["min"], b=stats["max"]))
+        else:
+            feedback.pushWarning(tr("None of the sample points fell on valid elevation cells."))
         return results
 
 
 class StockpileVolume(BiruniAlgorithm):
     ID = "lasvolume"
     NAME = "Stockpile and cut / fill volume"
-    GROUP = "Point clouds & drones"
-    GROUP_ID = "pointcloud"
-    HELP = ("Measures the volume between a surface (a DSM or DTM from a drone or LiDAR survey, or any DEM) and a "
-            "base inside each polygon - a stockpile, a pit, an earthwork area. The base can be the lowest point "
-            "on the polygon's edge, the mean of its edge, a fixed level or another surface (for example the "
-            "ground before the works). Gives the volume above the base (material, fill), below it (holes, cut) "
-            "and the net, in cubic metres, with the area. The surface must be in a projected system (metres).")
+    GROUP = "Raster & terrain"
+    GROUP_ID = "raster"
+    HELP = ("Measures the cut and fill volume between an elevation raster (DEM, DSM or DTM) and a base inside each "
+            "polygon - or directly between two elevation surfaces across their overlap. The base can be the lowest "
+            "point on the polygon's edge, the mean of its edge, a fixed level or another surface (for example a "
+            "before-works survey). Optionally sets an unchanged tolerance (± m) and writes a styled cut / fill "
+            "difference map (GeoTIFF with legend) whose cell volumes match the reported volumes. The surface must "
+            "be in a projected system (metres).")
 
     INPUT, POLYGONS, BASE, LEVEL, BASE_SURFACE, OUTPUT = "INPUT", "POLYGONS", "BASE", "LEVEL", "BASE_SURFACE", "OUTPUT"
-    SIGMA_Z, REPORT = "SIGMA_Z", "REPORT"
+    SIGMA_Z, REPORT, TOLERANCE, DIFF_RASTER = "SIGMA_Z", "REPORT", "TOLERANCE", "DIFF_RASTER"
     BASES = ["Lowest point of the edge", "Mean of the edge", "A fixed level", "Another surface"]
 
     def initAlgorithm(self, config=None):  # noqa: N802
-        self.addParameter(QgsProcessingParameterRasterLayer(self.INPUT, tr("Surface (DSM / DTM)")))
+        self.addParameter(QgsProcessingParameterRasterLayer(self.INPUT, tr("Surface (DEM / DSM / DTM)")))
         self.addParameter(QgsProcessingParameterFeatureSource(
-            self.POLYGONS, tr("Areas (polygons)"), [Qgis.ProcessingSourceType.VectorPolygon]))
+            self.POLYGONS, tr("Areas (polygons, optional when comparing two surfaces)"),
+            [Qgis.ProcessingSourceType.VectorPolygon], optional=True))
         self.addParameter(QgsProcessingParameterEnum(
             self.BASE, tr("Base"), [tr(b) for b in self.BASES], defaultValue=0))
         self.addParameter(QgsProcessingParameterNumber(
@@ -524,10 +652,15 @@ class StockpileVolume(BiruniAlgorithm):
         self.addParameter(QgsProcessingParameterRasterLayer(
             self.BASE_SURFACE, tr("Base surface (before the works)"), optional=True))
         self.addParameter(QgsProcessingParameterNumber(
+            self.TOLERANCE, tr("Unchanged tolerance (m, ± value treated as unchanged)"),
+            Qgis.ProcessingNumberParameterType.Double, 0.0, minValue=0.0))
+        self.addParameter(QgsProcessingParameterNumber(
             self.SIGMA_Z, tr("Vertical accuracy of the surface (m, one standard deviation)"),
             Qgis.ProcessingNumberParameterType.Double, 0.05, minValue=0.0))
         self.addParameter(QgsProcessingParameterFeatureSink(
             self.OUTPUT, tr("Volumes"), Qgis.ProcessingSourceType.VectorPolygon))
+        self.addParameter(QgsProcessingParameterRasterDestination(
+            self.DIFF_RASTER, tr("Cut / fill difference map (GeoTIFF)"), optional=True, createByDefault=False))
         self.addParameter(QgsProcessingParameterFileDestination(
             self.REPORT, tr("Volume report"), tr("Excel workbook") + " (*.xlsx);;PDF (*.pdf)", optional=True,
             createByDefault=False))
@@ -575,25 +708,56 @@ class StockpileVolume(BiruniAlgorithm):
         gdal.RasterizeLayer(ds, [1], lyr, burn_values=[1])
         return ds.GetRasterBand(1).ReadAsArray().astype(bool)
 
+    @staticmethod
+    def _write_diff_raster(path, arr, gt, xoff, yoff, wkt, tolerance):
+        """Write Float32 difference GeoTIFF and its cut / unchanged / fill default legend."""
+        import numpy as np
+        from osgeo import gdal
+
+        h, w = arr.shape
+        drv = gdal.GetDriverByName("GTiff")
+        out_ds = drv.Create(path, w, h, 1, gdal.GDT_Float32, ["COMPRESS=DEFLATE", "TILED=YES"])
+        if out_ds is None:
+            raise QgsProcessingException(tr("Could not write the cut / fill map: {p}").format(p=path))
+        out_ds.SetGeoTransform((gt[0] + xoff * gt[1], gt[1], 0, gt[3] + yoff * gt[5], 0, gt[5]))
+        if wkt:
+            out_ds.SetProjection(wkt)
+        band = out_ds.GetRasterBand(1)
+        band.SetNoDataValue(NODATA)
+        band.WriteArray(arr.astype("float32"))
+        out_ds = None
+        valid = arr != NODATA
+        vmin = float(arr[valid].min()) if valid.any() else 0.0
+        vmax = float(arr[valid].max()) if valid.any() else 0.0
+        write_cut_fill_style(path, tolerance=tolerance, vmin=vmin, vmax=vmax)
+
     def processAlgorithm(self, parameters, context, feedback):  # noqa: N802
         import numpy as np
         from osgeo import gdal
 
-        gdal.UseExceptions()
+        with gdal.ExceptionMgr(useExceptions=True):
+            return self._process(parameters, context, feedback, np, gdal)
+
+    def _process(self, parameters, context, feedback, np, gdal):
         surf = self.parameterAsRasterLayer(parameters, self.INPUT, context)
         if surf is None:
             raise QgsProcessingException(self.invalidRasterError(parameters, self.INPUT))
         if surf.crs().isGeographic():
             raise QgsProcessingException(tr("The surface is in degrees: reproject it to a projected system "
                                             "(metres) first."))
-        polys = self.parameterAsSource(parameters, self.POLYGONS, context)
-        if polys is None:
-            raise QgsProcessingException(self.invalidSourceError(parameters, self.POLYGONS))
         base = self.parameterAsEnum(parameters, self.BASE, context)
         level = self.parameterAsDouble(parameters, self.LEVEL, context)
         base_layer = self.parameterAsRasterLayer(parameters, self.BASE_SURFACE, context)
         if base == 3 and base_layer is None:
             raise QgsProcessingException(tr("Choose the base surface."))
+        polys = self.parameterAsSource(parameters, self.POLYGONS, context)
+        if polys is None and base != 3:
+            raise QgsProcessingException(tr("Choose the areas (polygons) layer."))
+        if polys is not None and polys.featureCount() == 0:
+            raise QgsProcessingException(tr("The polygons layer has no features."))
+
+        tol = max(0.0, float(self.parameterAsDouble(parameters, self.TOLERANCE, context)))
+        diff_path = self.parameterAsOutputLayer(parameters, self.DIFF_RASTER, context)
 
         ds = gdal.Open(surf.source())
         if ds is None:
@@ -605,16 +769,89 @@ class StockpileVolume(BiruniAlgorithm):
         nodata = band.GetNoDataValue()
         cell = abs(gt[1] * gt[5])
         wkt = ds.GetProjection()
-        to_r = QgsCoordinateTransform(polys.sourceCrs(), surf.crs(), context.transformContext())
-
-        fields = QgsFields(polys.fields())
         sigma_z = self.parameterAsDouble(parameters, self.SIGMA_Z, context)
         cell_side = math.sqrt(cell)
+
         names = [("area_m2", QMetaType.Type.Double), ("base_level", QMetaType.Type.Double),
                  ("above_m3", QMetaType.Type.Double), ("below_m3", QMetaType.Type.Double),
                  ("net_m3", QMetaType.Type.Double), ("surface_min", QMetaType.Type.Double),
                  ("surface_max", QMetaType.Type.Double), ("covered_pct", QMetaType.Type.Double),
                  ("uncert_m3", QMetaType.Type.Double), ("uncert95_m3", QMetaType.Type.Double)]
+
+        if polys is None:
+            # Two-surface cut/fill directly over their common overlap
+            base_ext = base_layer.extent()
+            if base_layer.crs() != surf.crs():
+                to_surf = QgsCoordinateTransform(base_layer.crs(), surf.crs(), context.transformContext())
+                base_ext = to_surf.transformBoundingBox(base_ext)
+            overlap = surf.extent().intersect(base_ext)
+            if overlap.isEmpty():
+                raise QgsProcessingException(tr("The two elevation surfaces do not overlap."))
+            xoff, yoff, w, h = self._window(ds, overlap)
+            if w <= 0 or h <= 0:
+                raise QgsProcessingException(tr("The two elevation surfaces do not overlap."))
+            z = band.ReadAsArray(xoff, yoff, w, h).astype("float64")
+            bz = self._resample(base_layer.source(), gt, xoff, yoff, w, h, wkt)
+            valid = (z != nodata) & np.isfinite(z) if nodata is not None else np.isfinite(z)
+            valid &= np.isfinite(bz)
+            if not valid.any():
+                raise QgsProcessingException(tr("No overlapping valid elevation cells were found between the two surfaces."))
+            raw_diff = np.where(valid, z - bz, NODATA)
+            above_m = valid & (raw_diff > tol)
+            below_m = valid & (raw_diff < -tol)
+            unchanged_m = valid & (raw_diff >= -tol) & (raw_diff <= tol)
+            above = float(raw_diff[above_m].sum() * cell)
+            below = float((-raw_diff[below_m]).sum() * cell)
+            above_area = float(above_m.sum() * cell)
+            below_area = float(below_m.sum() * cell)
+            unchanged_area = float(unchanged_m.sum() * cell)
+            area = float(valid.sum() * cell)
+            base_value = float(bz[valid].mean())
+            zv = z[valid]
+            thickness = float(np.abs(raw_diff[valid]).mean())
+            ov_geom = QgsGeometry.fromRect(overlap)
+            sigma_v, sigma_e = self.uncertainty_parts(area, ov_geom.constGet().perimeter(), cell_side,
+                                                      sigma_z, thickness)
+            sigma = math.hypot(sigma_v, sigma_e)
+            fields = QgsFields()
+            fields.append(QgsField("name", QMetaType.Type.QString))
+            for n, t in names:
+                fields.append(QgsField(n, t))
+            sink, sid = self.parameterAsSink(parameters, self.OUTPUT, context, fields,
+                                             Qgis.WkbType.MultiPolygon, surf.crs())
+            out = QgsFeature(fields)
+            out.setGeometry(ov_geom)
+            out.setAttributes([tr("Overlap"), round(area, 3), round(base_value, 3), round(above, 3), round(below, 3),
+                               round(above - below, 3), round(float(zv.min()), 3), round(float(zv.max()), 3),
+                               round(100.0 * valid.sum() / max(w * h, 1), 1), round(sigma, 3), round(1.96 * sigma, 3)])
+            sink.addFeature(out, QgsFeatureSink.Flag.FastInsert)
+            report_rows = [{
+                "name": tr("Overlap"), "area": area, "base": base_value, "above": above, "below": below,
+                "net": above - below, "sigma": sigma, "sigma95": 1.96 * sigma,
+                "sigma_v": sigma_v, "sigma_e": sigma_e, "covered": 100.0 * valid.sum() / max(w * h, 1)}]
+            if diff_path:
+                self._write_diff_raster(diff_path, raw_diff, gt, xoff, yoff, wkt, tol)
+            feedback.pushInfo(tr("Above the base: {a:,.2f} m³ · below: {b:,.2f} m³ · net: {n:,.2f} m³.").format(
+                a=above, b=below, n=above - below))
+            results = {self.OUTPUT: sid, "ABOVE_M3": above, "BELOW_M3": below, "NET_M3": above - below,
+                       "ABOVE_AREA_M2": above_area, "BELOW_AREA_M2": below_area,
+                       "UNCHANGED_AREA_M2": unchanged_area, "TOLERANCE": tol}
+            if diff_path:
+                results[self.DIFF_RASTER] = diff_path
+            report = self.parameterAsFileOutput(parameters, self.REPORT, context)
+            if report:
+                meta = {"surface": surf.name(), "base": tr(self.BASES[base]),
+                        "cell": cell_side, "sigma_z": sigma_z, "crs": surf.crs().authid()}
+                if report.lower().endswith(".pdf"):
+                    write_volume_pdf(report, report_rows, meta)
+                else:
+                    write_volume_xlsx(report, report_rows, meta)
+                results[self.REPORT] = report
+            feedback.setProgress(100)
+            return results
+
+        to_r = QgsCoordinateTransform(polys.sourceCrs(), surf.crs(), context.transformContext())
+        fields = QgsFields(polys.fields())
         report_rows = []
         label_field = next((fld.name() for fld in polys.fields() if fld.type() == QMetaType.Type.QString), None)
         for n, t in names:
@@ -623,9 +860,26 @@ class StockpileVolume(BiruniAlgorithm):
             fields.append(QgsField(n, t))
         sink, sid = self.parameterAsSink(parameters, self.OUTPUT, context, fields,
                                          QgsWkbTypes.multiType(polys.wkbType()), polys.sourceCrs())
-        totals = {"above": 0.0, "below": 0.0}
-        total = polys.featureCount() or 1
-        for i, f in enumerate(polys.getFeatures()):
+
+        feats = list(polys.getFeatures())
+        diff_grid = None
+        gx0 = gy0 = gw = gh = 0
+        if diff_path:
+            union_rect = QgsRectangle()
+            for f in feats:
+                g = QgsGeometry(f.geometry())
+                if not g.isEmpty():
+                    g.transform(to_r)
+                    union_rect.combineExtentWith(g.boundingBox())
+            if not union_rect.isEmpty():
+                gx0, gy0, gw, gh = self._window(ds, union_rect)
+                if gw > 0 and gh > 0:
+                    diff_grid = np.full((gh, gw), NODATA, dtype="float64")
+
+        totals = {"above": 0.0, "below": 0.0, "above_area": 0.0, "below_area": 0.0, "unchanged_area": 0.0}
+        total = len(feats) or 1
+        any_valid = False
+        for i, f in enumerate(feats):
             if feedback.isCanceled():
                 return {}
             geom = QgsGeometry(f.geometry())
@@ -651,11 +905,21 @@ class StockpileVolume(BiruniAlgorithm):
                     base_value = (min(edge) if base == 0 else sum(edge) / len(edge)) if edge else None
                     ref = base_value
                 if base_value is not None and valid.any():
+                    any_valid = True
                     diff = np.where(valid, z - ref, 0.0)
-                    above = float(diff[diff > 0].sum() * cell)
-                    below = float(-diff[diff < 0].sum() * cell)
+                    above_m = valid & (diff > tol)
+                    below_m = valid & (diff < -tol)
+                    unchanged_m = valid & (diff >= -tol) & (diff <= tol)
+                    above = float(diff[above_m].sum() * cell)
+                    below = float((-diff[below_m]).sum() * cell)
                     totals["above"] += above
                     totals["below"] += below
+                    totals["above_area"] += float(above_m.sum() * cell)
+                    totals["below_area"] += float(below_m.sum() * cell)
+                    totals["unchanged_area"] += float(unchanged_m.sum() * cell)
+                    if diff_grid is not None:
+                        sub = diff_grid[yoff - gy0:yoff - gy0 + h, xoff - gx0:xoff - gx0 + w]
+                        sub[valid] = diff[valid]
                     zv = z[valid]
                     area = n_in * cell
                     thickness = float(np.abs(diff[valid]).mean())
@@ -676,10 +940,18 @@ class StockpileVolume(BiruniAlgorithm):
             out.setAttributes(list(f.attributes()) + vals)
             sink.addFeature(out, QgsFeatureSink.Flag.FastInsert)
             feedback.setProgress(100 * (i + 1) / total)
+        if not any_valid:
+            raise QgsProcessingException(tr("None of the polygons overlapped valid elevation cells."))
+        if diff_path and diff_grid is not None:
+            self._write_diff_raster(diff_path, diff_grid, gt, gx0, gy0, wkt, tol)
         feedback.pushInfo(tr("Above the base: {a:,.2f} m³ · below: {b:,.2f} m³ · net: {n:,.2f} m³.").format(
             a=totals["above"], b=totals["below"], n=totals["above"] - totals["below"]))
         results = {self.OUTPUT: sid, "ABOVE_M3": totals["above"], "BELOW_M3": totals["below"],
-                   "NET_M3": totals["above"] - totals["below"]}
+                   "NET_M3": totals["above"] - totals["below"],
+                   "ABOVE_AREA_M2": totals["above_area"], "BELOW_AREA_M2": totals["below_area"],
+                   "UNCHANGED_AREA_M2": totals["unchanged_area"], "TOLERANCE": tol}
+        if diff_path and diff_grid is not None:
+            results[self.DIFF_RASTER] = diff_path
         report = self.parameterAsFileOutput(parameters, self.REPORT, context)
         if report:
             meta = {"surface": surf.name(), "base": tr(self.BASES[base]) + (f" ({level:g} m)" if base == 2 else ""),

@@ -61,39 +61,89 @@ def _chosen(plugin):
     return sel
 
 
-def export_layers_dxf(layers, path, crs=None):
-    """The layers as an AutoCAD 2000 DXF (Windows-1256, so Arabic attributes and labels keep their letters)."""
-    from qgis.core import QgsDxfExport, QgsMapSettings, QgsProject
+def _fix_dxf_codepage(path, codepage="ANSI_1256", encoding="cp1256"):
+    """Ensure the DXF file is encoded in ``encoding`` (Windows-1256 for Arabic) and declares ``codepage`` in
+    its header. Qt6's QgsDxfExport may write UTF-8 bytes even when asked for cp1256; re-encoding keeps Arabic
+    layer names and text labels readable in every AutoCAD version."""
+    import codecs
+    import re
+
+    with open(path, "rb") as fh:
+        raw = fh.read()
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        text = raw.decode(encoding, "replace")
+    nl = "\r\n" if "\r\n" in text else "\n"
+    if re.search(r"\$DWGCODEPAGE\s*\r?\n\s*3\s*\r?\n", text):
+        text = re.sub(r"(\$DWGCODEPAGE\s*\r?\n\s*3\s*\r?\n)[^\r\n]*",
+                      lambda m: m.group(1) + codepage, text, count=1)
+    else:
+        text = re.sub(r"(\$ACADVER\s*\r?\n\s*1\s*\r?\nAC\d{4})",
+                      lambda m: m.group(1) + f"{nl}  9{nl}$DWGCODEPAGE{nl}  3{nl}{codepage}", text, count=1)
+    codecs.register_error("biruni_dxf", lambda e: (
+        "".join(f"\\U+{ord(ch):04X}" for ch in e.object[e.start:e.end]), e.end))
+    with open(path, "wb") as fh:
+        fh.write(text.encode(encoding, "biruni_dxf"))
+
+
+def export_layers_dxf(layers, path, crs=None, include_labels=True, symbology_scale=1000.0):
+    """The layers as an AutoCAD 2000 DXF (Windows-1256, so Arabic layer names, attributes and labels keep their
+    letters). Written to a temporary sibling file first and replaced on success."""
+    from qgis.core import QgsCoordinateTransform, QgsDxfExport, QgsMapSettings, QgsProject
     from qgis.PyQt.QtCore import QFile, QIODevice
+
+    layers = [l for l in (layers or []) if isinstance(l, QgsVectorLayer) and l.isValid()]
+    if not layers:
+        raise core.DwgError("no layers")
+    if not any(l.featureCount() > 0 for l in layers):
+        raise core.DwgError("empty layers")
+    target_crs = crs if (crs is not None and crs.isValid()) else layers[0].crs()
 
     ex = QgsDxfExport()
     ms = QgsMapSettings()
     ms.setLayers(layers)
-    ms.setDestinationCrs(crs or layers[0].crs())
+    ms.setDestinationCrs(target_crs)
     ext = None
     for l in layers:
         e = l.extent()
-        if crs is not None and l.crs() != crs:
-            from qgis.core import QgsCoordinateTransform
-
-            e = QgsCoordinateTransform(l.crs(), crs, QgsProject.instance()).transformBoundingBox(e)
-        if ext is None:
-            ext = e
-        else:
-            ext.combineExtentWith(e)
-    ms.setExtent(ext)
+        if e.isEmpty():
+            continue
+        if target_crs.isValid() and l.crs().isValid() and l.crs() != target_crs:
+            e = QgsCoordinateTransform(l.crs(), target_crs, QgsProject.instance()).transformBoundingBox(e)
+        ext = e if ext is None else (ext.combineExtentWith(e) or ext)
+    if ext is not None:
+        ms.setExtent(ext)
     ex.setMapSettings(ms)
-    ex.setDestinationCrs(crs or layers[0].crs())
+    ex.setDestinationCrs(target_crs)
+    ex.setSymbologyExport(Qgis.FeatureSymbologyExport.PerFeature if include_labels
+                          else Qgis.FeatureSymbologyExport.NoSymbology)
+    ex.setSymbologyScale(float(symbology_scale or 1000.0))
     ex.addLayers([QgsDxfExport.DxfLayer(l) for l in layers])
-    f = QFile(path)
+
+    part = os.path.splitext(path)[0] + ".biruni-part.dxf"
+    f = QFile(part)
     if not f.open(QIODevice.OpenModeFlag.WriteOnly | QIODevice.OpenModeFlag.Truncate):
-        raise OSError(path)
+        raise OSError(part)
     try:
         res = ex.writeToFile(f, "cp1256")
     finally:
         f.close()
     if res != QgsDxfExport.ExportResult.Success:
+        try:
+            os.remove(part)
+        except OSError:
+            pass
         raise core.DwgError(f"failed: DXF export {res}")
+    try:
+        _fix_dxf_codepage(part, "ANSI_1256")
+        os.replace(part, path)
+    finally:
+        if os.path.exists(part):
+            try:
+                os.remove(part)
+            except OSError:
+                pass
     return path
 
 
@@ -203,3 +253,52 @@ def save_ui(plugin, out=None, dxf=None):
         text += " " + tr("{n} characters with no code page were written as \\U+ codes.").format(n=res["escaped"])
     _bar(plugin, text, seconds=12)
     return out
+
+
+def save_dxf_ui(plugin, out=None, layers=None, crs=None, include_labels=True):
+    """Save chosen vector layers as an AutoCAD DXF (Windows-1256, Arabic texts kept)."""
+    from qgis.core import QgsProject
+
+    if out is not None:
+        chosen = layers if layers is not None else _chosen(plugin)
+        if not chosen:
+            _bar(plugin, tr("Select one or more vector layers to save as DXF."), Qgis.MessageLevel.Warning, 8)
+            return None
+        if not out.lower().endswith(".dxf"):
+            out += ".dxf"
+        _remember(out)
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            export_layers_dxf(chosen, out, crs=crs, include_labels=include_labels)
+        except (core.DwgError, OSError) as e:
+            why = str(e)
+            if why == "empty layers":
+                _bar(plugin, tr("The selected layers have no features to save."), Qgis.MessageLevel.Warning, 8)
+            else:
+                _bar(plugin, tr("The DXF could not be written: {e}").format(e=why[:300]), Qgis.MessageLevel.Critical, 0)
+            return None
+        finally:
+            QApplication.restoreOverrideCursor()
+        _bar(plugin, tr("Saved «{f}» as DXF ({n} layer(s), Arabic text kept).").format(
+            f=os.path.basename(out), n=len(chosen)), seconds=10)
+        return out
+
+    vec_layers = [l for l in QgsProject.instance().mapLayers().values() if isinstance(l, QgsVectorLayer)]
+    if not vec_layers:
+        _bar(plugin, tr("Add a vector layer to the map before saving as DXF."), Qgis.MessageLevel.Warning, 8)
+        return None
+    from .import_dialog import SaveDxfDialog
+
+    dlg = SaveDxfDialog(plugin, selected=layers if layers is not None else _chosen(plugin))
+    if dlg.exec():
+        return dlg.saved_path
+    return None
+
+
+def import_cad_ui(plugin, path=None):
+    """Open the CAD to GIS dialog with CAD layer selection before import."""
+    from .import_dialog import CadImportDialog
+
+    dlg = CadImportDialog(plugin, path=path)
+    dlg.exec()
+    return dlg

@@ -174,6 +174,7 @@ NEEDS = {
     "wbt_floodzone": ("raster",),
     "dwg_open": (),
     "dwg_save": (),
+    "dwg_save_dxf": ("vector",),
     "geoai_digitise": ("raster",),
     "geoai_model": (),
     "offline_basemap": (),
@@ -275,6 +276,7 @@ NEEDS = {
     "sample_data": (),
     "coords": (),
     "cad_to_gis": (),
+    "import_fieldbook": (),
     "indoor_map": (),
     "indoor_route": (),
     "indoor_send": ("vector",),
@@ -431,7 +433,9 @@ NEEDS = {
     "export_national": ("vector",),
     "convert_dates": ("vector",),
     "fix_text_encoding": ("vector",),
-    "las_volume": ("raster", "vector"),
+    "las_volume": ("raster",),
+    "profile_chart": ("vector",),
+    "dem_contours_slope": ("raster",),
     "las_profile": ("raster", "vector"),
 }
 

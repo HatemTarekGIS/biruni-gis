@@ -30,7 +30,7 @@ CATEGORIES = [
     ]),
     ("survey", "Survey & CAD", "compass", [
         "cmd:create_features", "cmd:modify_features", "cmd:cogo", "biruni:deedtoparcel", "biruni:deedvssurvey", "biruni:parceldescription", "biruni:parcelbundle",
-        "biruni:fieldtofinish", "biruni:groundgrid", "biruni:localization", "biruni:landxmlimport",
+        "biruni:importfieldbook", "biruni:fieldtofinish", "biruni:groundgrid", "biruni:localization", "biruni:landxmlimport",
         "biruni:landxmlexport", "biruni:orthotiles", "biruni:traverse", "biruni:subdividepolygon",
         "biruni:similaritytransform", "biruni:cadtogis", "biruni:floorplantoindoor", "biruni:indoorroute",
         "cmd:coords", "biruni:geometryattributes", "biruni:numberfeatures", "cmd:map_sheet",
@@ -81,7 +81,7 @@ CATEGORIES = [
         "native:deleteholes",
     ]),
     ("raster", "Raster & terrain", "mountain", [
-        "biruni:terrainstyle", "native:slope", "native:aspect", "native:hillshade", "gdal:contour", "gdal:viewshed", "biruni:georefpdf",
+        "biruni:terrainstyle", "biruni:demcontoursslope", "native:slope", "native:aspect", "native:hillshade", "gdal:contour", "gdal:viewshed", "biruni:georefpdf",
         "gdal:cliprasterbymasklayer", "gdal:cliprasterbyextent", "gdal:warpreproject", "gdal:merge",
         "native:reclassifybytable", "native:zonalstatisticsfb", "native:rastersampling", "gdal:fillnodata",
         "gdal:polygonize", "gdal:rasterize", "qgis:idwinterpolation", "qgis:tininterpolation", "biruni:lasvolume",

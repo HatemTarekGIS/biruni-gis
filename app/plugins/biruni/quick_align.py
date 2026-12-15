@@ -22,9 +22,9 @@ from qgis.PyQt.QtWidgets import (QDialog, QDoubleSpinBox, QFileDialog, QFormLayo
                                  QMessageBox, QPushButton, QSlider, QVBoxLayout)
 
 from .i18n import tr
+from .theme import TOKENS
 from .version import APP_NAME
-
-gdal.UseExceptions()
+from .widgets import panel_qss, rtl_labels
 
 
 class Placement:
@@ -123,37 +123,39 @@ def prepare_image(path, page=1, dpi=200, out_dir=None):
     """A raster GDAL can read for the image: PDF pages are drawn to a GeoTIFF first.
     Returns (raster path, width, height)."""
     src = path
-    if path.lower().endswith(".pdf"):
-        own = out_dir is None
-        out_dir = out_dir or tempfile.mkdtemp(prefix="biruni_align_")
-        try:
-            tif = os.path.join(out_dir, os.path.splitext(os.path.basename(path))[0] + f"_p{page}.tif")
-            name = path if page == 1 else f"PDF:{page}:{path}"
-            ds = gdal.OpenEx(name, open_options=[f"DPI={dpi}"])
-            gdal.Translate(tif, ds, format="GTiff", creationOptions=["COMPRESS=DEFLATE"])
-            ds = None
-            tif_ds = gdal.Open(tif, gdal.GA_Update)  # drop any georeference of a GeoPDF: we place it by hand
-            tif_ds.SetGeoTransform((0, 1, 0, 0, 0, 1))
-            tif_ds = None
-        except BaseException:
-            if own:
-                shutil.rmtree(out_dir, ignore_errors=True)
-            raise
-        src = tif
-    ds = gdal.Open(src)
-    w, h = ds.RasterXSize, ds.RasterYSize
-    ds = None
+    with gdal.ExceptionMgr(useExceptions=True):
+        if path.lower().endswith(".pdf"):
+            own = out_dir is None
+            out_dir = out_dir or tempfile.mkdtemp(prefix="biruni_align_")
+            try:
+                tif = os.path.join(out_dir, os.path.splitext(os.path.basename(path))[0] + f"_p{page}.tif")
+                name = path if page == 1 else f"PDF:{page}:{path}"
+                ds = gdal.OpenEx(name, open_options=[f"DPI={dpi}"])
+                gdal.Translate(tif, ds, format="GTiff", creationOptions=["COMPRESS=DEFLATE"])
+                ds = None
+                tif_ds = gdal.Open(tif, gdal.GA_Update)  # drop any georeference of a GeoPDF: we place it by hand
+                tif_ds.SetGeoTransform((0, 1, 0, 0, 0, 1))
+                tif_ds = None
+            except BaseException:
+                if own:
+                    shutil.rmtree(out_dir, ignore_errors=True)
+                raise
+            src = tif
+        ds = gdal.Open(src)
+        w, h = ds.RasterXSize, ds.RasterYSize
+        ds = None
     return src, w, h
 
 
 def write_vrt(src, placement, crs_wkt, vrt_path):
     """A VRT over the image with the placement's geotransform (fast: no pixels are copied)."""
-    gdal.Translate(vrt_path, src, format="VRT")
-    ds = gdal.Open(vrt_path, gdal.GA_Update)
-    ds.SetGeoTransform(placement.geotransform())
-    if crs_wkt:
-        ds.SetProjection(crs_wkt)
-    ds = None
+    with gdal.ExceptionMgr(useExceptions=True):
+        gdal.Translate(vrt_path, src, format="VRT")
+        ds = gdal.Open(vrt_path, gdal.GA_Update)
+        ds.SetGeoTransform(placement.geotransform())
+        if crs_wkt:
+            ds.SetProjection(crs_wkt)
+        ds = None
     return vrt_path
 
 
@@ -162,13 +164,15 @@ def export_geotiff(src, placement, crs_wkt, out_path, north_up=True, world_file=
     image otherwise needs a rotated geotransform, which CAD programs ignore)."""
     tmp = tempfile.mkdtemp(prefix="biruni_align_")
     try:
-        vrt = write_vrt(src, placement, crs_wkt, os.path.join(tmp, "placed.vrt"))
-        co = ["COMPRESS=DEFLATE", "TILED=YES"]
-        if north_up and abs(placement.a.imag) > 1e-12 * abs(placement.a):
-            gdal.Warp(out_path, vrt, format="GTiff", dstSRS=crs_wkt or None, dstAlpha=True, resampleAlg="bilinear",
-                      creationOptions=co + (["TFW=YES"] if world_file else []))
-        else:
-            gdal.Translate(out_path, vrt, format="GTiff", creationOptions=co + (["TFW=YES"] if world_file else []))
+        with gdal.ExceptionMgr(useExceptions=True):
+            vrt = write_vrt(src, placement, crs_wkt, os.path.join(tmp, "placed.vrt"))
+            co = ["COMPRESS=DEFLATE", "TILED=YES"]
+            if north_up and abs(placement.a.imag) > 1e-12 * abs(placement.a):
+                gdal.Warp(out_path, vrt, format="GTiff", dstSRS=crs_wkt or None, dstAlpha=True, resampleAlg="bilinear",
+                          creationOptions=co + (["TFW=YES"] if world_file else []))
+            else:
+                gdal.Translate(out_path, vrt, format="GTiff",
+                               creationOptions=co + (["TFW=YES"] if world_file else []))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     return out_path
@@ -189,8 +193,25 @@ class AlignTool(QgsMapTool):
         self.pending = None   # image pixel waiting for its map point
         self.two_point = False
 
-    def set_two_point(self, on):
+    def set_two_point(self, on, reset=True):
         self.two_point = on
+        if reset:
+            self.pairs, self.pending = [], None
+        else:
+            self.pending = None
+        self.aligner.show_pairs(self.pairs, self.pending)
+
+    def remove_pair(self, index):
+        if 0 <= index < len(self.pairs):
+            self.pairs.pop(index)
+            if len(self.pairs) >= 2:
+                try:
+                    self.aligner.fit_pairs(self.pairs)
+                except ValueError:
+                    pass
+            self.aligner.show_pairs(self.pairs, self.pending)
+
+    def clear_pairs(self):
         self.pairs, self.pending = [], None
         self.aligner.show_pairs(self.pairs, None)
 
@@ -261,13 +282,16 @@ class AlignTool(QgsMapTool):
 class QuickAligner(QObject):
     """Keeps the see-through image layer, the outline and the tool in step."""
 
-    def __init__(self, iface, image_path, page=1, quiet_ids=None):
+    def __init__(self, iface, image_path, page=1, quiet_ids=None, dpi=200):
         super().__init__()
         self.iface = iface
+        self.image_path = image_path
+        self.page = int(page)
+        self.dpi = int(dpi)
         # ids the project manager should not offer to copy into the project (the preview lives in a temp folder)
         self.quiet_ids = quiet_ids
         self.canvas = iface.mapCanvas()
-        self.src, w, h = prepare_image(image_path, page)
+        self.src, w, h = prepare_image(image_path, page, dpi=self.dpi)
         # a PDF page is drawn into a work folder of its own: it goes when the placement ends
         self._page_dir = os.path.dirname(self.src) if os.path.abspath(self.src) != os.path.abspath(image_path) \
             else None
@@ -391,6 +415,7 @@ class AlignPanel(QDialog):
         super().__init__(parent)
         self.aligner = aligner
         aligner.panel = self
+        self.setObjectName("BiruniAlignPanel")
         self.setWindowTitle(tr("Place the image on the map"))
         self.setModal(False)
         v = QVBoxLayout(self)
@@ -430,6 +455,7 @@ class AlignPanel(QDialog):
         v.addWidget(self.pairs_label)
         row = QHBoxLayout()
         save = QPushButton(tr("Save as GeoTIFF…"))
+        save.setObjectName("Primary")
         save.setDefault(True)
         save.clicked.connect(self._save)
         cancel = QPushButton(tr("Cancel"))
@@ -438,6 +464,12 @@ class AlignPanel(QDialog):
         row.addWidget(cancel)
         v.addLayout(row)
         self.sync()
+        self.refresh_theme()
+
+    def refresh_theme(self):
+        dark = self.palette().window().color().lightness() < 128
+        self.setStyleSheet(panel_qss(TOKENS["dark" if dark else "light"], "BiruniAlignPanel"))
+        rtl_labels(self)
 
     def sync(self):
         pl = self.aligner.placement

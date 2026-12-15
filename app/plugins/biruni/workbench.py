@@ -106,7 +106,7 @@ WORKBENCHES = {
             "team_pigeon", "light_send", "light_receive", "team_compute", "team_compute_share", "team_vault",
             "traverse_table", "field_to_finish", "ground_grid", "localization", "deed_survey",
             # analysis
-            "qgis_toolbox", "centroids", "multi_join", "las_profile",
+            "qgis_toolbox", "centroids", "multi_join", "las_profile", "profile_chart",
             # quality
             "charter_health", "convert_dates", "hijri_dates", "spell_values", "remove_duplicates",
             "remove_null",
@@ -146,7 +146,7 @@ WORKBENCHES = {
             "add_part", "topological", "tracing", "snapping_options",
             "attribute_rules", "field_order", "highlight_table", "natural_sort",
             # analysis
-            "multi_join", "session_script", "las_volume", "las_profile",
+            "multi_join", "session_script", "las_volume", "las_profile", "profile_chart", "dem_contours_slope", "import_fieldbook",
             # quality
             "charter_health", "delivery_check", "delivery_spec", "compare_layers", "convert_dates",
             "hijri_dates",
@@ -172,7 +172,7 @@ WORKBENCHES = {
             "history_versions", "activity_report", "project_doctor", "who_locks",
             # data: services and files, no survey or CAD drawing tools
             "cad_georef", "georef_pdf", "quick_align", "lines_to_plots", "scan_parcels",
-            "dwg_open", "dwg_save", "geoai_model", "basemap_pack", "site_preview", "dashboard_seal_check", "scrub_file",
+            "dwg_open", "dwg_save", "dwg_save_dxf", "geoai_model", "basemap_pack", "site_preview", "dashboard_seal_check", "scrub_file",
             "team_pigeon", "light_send", "light_receive",      # field and air-gapped exchange: the surveyor's side
             "indoor_map", "indoor_route", "indoor_send", "indoor_codes", "cad_more",
             "export_mapx", "export_lyrx", "import_pagx", "arcgis_sync", "arcgis_signin",
@@ -180,7 +180,7 @@ WORKBENCHES = {
             "team_room", "highlight_table", "natural_sort",
             "charter_learn", "charter_fields", "charter_lists", "charter_kinds", "charter_rules",
             "charter_links", "charter_dictionary",
-            "las_volume", "las_profile",
+            "las_volume", "las_profile", "profile_chart", "dem_contours_slope", "import_fieldbook",
             # quality
             "convert_dates", "hijri_dates", "delivery_check", "delivery_spec",
             # share

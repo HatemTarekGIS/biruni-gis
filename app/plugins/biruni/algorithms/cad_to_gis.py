@@ -1,3 +1,4 @@
+import json
 import math
 import os
 import re
@@ -7,8 +8,9 @@ from qgis.core import (Qgis, QgsAbstractGeometry, QgsCircularString, QgsCompound
                        QgsField, QgsFields, QgsGeometry, QgsLineString, QgsPoint, QgsPointXY,
                        QgsProcessingContext, QgsProcessingException, QgsProcessingParameterBoolean,
                        QgsProcessingParameterCrs, QgsProcessingParameterEnum, QgsProcessingParameterFile,
-                       QgsProcessingParameterFileDestination, QgsProcessingParameterNumber, QgsSpatialIndex,
-                       QgsVectorFileWriter, QgsVectorLayer, QgsWkbTypes)
+                       QgsProcessingParameterFileDestination, QgsProcessingParameterNumber,
+                       QgsProcessingParameterString, QgsSpatialIndex, QgsVectorFileWriter, QgsVectorLayer,
+                       QgsWkbTypes)
 from qgis.PyQt.QtCore import QMetaType
 
 from ..i18n import tr
@@ -125,6 +127,90 @@ def safe_table(name):
     return s or "layer"
 
 
+def parse_layer_filter(raw):
+    """Parse SELECTED_LAYERS into a list of layer names, or None when all layers should be imported."""
+    if raw is None:
+        return None
+    if isinstance(raw, (list, tuple, set)):
+        names = [str(x).strip() for x in raw if str(x).strip()]
+        return names or None
+    text = str(raw).strip()
+    if not text:
+        return None
+    if text.startswith("["):
+        try:
+            data = json.loads(text)
+            if isinstance(data, list):
+                names = [str(x).strip() for x in data if str(x).strip()]
+                return names or None
+        except ValueError:
+            pass
+    parts = [p.strip() for p in re.split(r"[\r\n,;]+", text) if p.strip()]
+    return parts or None
+
+
+def scan_cad_layers(path, encoding="", close_tol=0.001, feedback=None):
+    """Inspect a DXF or DWG drawing and return per-CAD-layer entity counts before import."""
+    if not path or not os.path.exists(path):
+        raise ValueError(tr("Could not read {p}").format(p=path))
+    temp_dir = None
+    src = path
+    try:
+        if path.lower().endswith(".dwg"):
+            from ..dwg import core as dwg
+
+            src = dwg.to_dxf(path, feedback=feedback)
+            temp_dir = os.path.dirname(src)
+        drawing = dxfmod.read(src, encoding)
+        by_layer = {}
+        for idx, e in enumerate(drawing.entities):
+            if feedback is not None and idx % 1000 == 0 and feedback.isCanceled():
+                return None
+            r = entity_geometry(e, close_tol)
+            if r is None:
+                continue
+            kind = r[0]
+            rec = by_layer.setdefault(e.layer, {"name": e.layer, "total": 0, "polygons": 0, "lines": 0,
+                                                "points": 0, "blocks": 0, "texts": 0, "other": 0})
+            rec[kind] += 1
+            rec["total"] += 1
+        if drawing.other_handles:
+            from osgeo import gdal
+
+            with gdal.ExceptionMgr(useExceptions=True):
+                old = gdal.GetConfigOption("DXF_INLINE_BLOCKS")
+                gdal.SetConfigOption("DXF_INLINE_BLOCKS", "FALSE")
+                try:
+                    ds = gdal.OpenEx(src, gdal.OF_VECTOR)
+                    lyr = ds.GetLayerByName("entities") or ds.GetLayer(0) if ds is not None else None
+                    if lyr is not None:
+                        for f in lyr:
+                            h = (f.GetField("EntityHandle") or "").upper()
+                            if h not in drawing.other_handles:
+                                continue
+                            cname = f.GetField("Layer") or "0"
+                            rec = by_layer.setdefault(cname, {"name": cname, "total": 0, "polygons": 0, "lines": 0,
+                                                              "points": 0, "blocks": 0, "texts": 0, "other": 0})
+                            rec["other"] += 1
+                            rec["total"] += 1
+                    ds = None
+                except RuntimeError:
+                    pass
+                finally:
+                    gdal.SetConfigOption("DXF_INLINE_BLOCKS", old)
+        layers = sorted(by_layer.values(), key=lambda x: (-x["total"], x["name"].lower()))
+        return {
+            "version": drawing.version or "R12",
+            "encoding": drawing.encoding,
+            "total_entities": sum(x["total"] for x in layers),
+            "skipped_paper": drawing.skipped_paper,
+            "layers": layers,
+        }
+    finally:
+        if temp_dir:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+
+
 class CadToGis(BiruniAlgorithm):
     ID = "cadtogis"
     NAME = "CAD to GIS"
@@ -138,8 +224,9 @@ class CadToGis(BiruniAlgorithm):
             "SHX fonts (xarb), are decoded. AutoCAD DWG drawings (R13 to 2018) are read too: they are turned "
             "into DXF first with LibreDWG, shipped with the program.")
 
-    INPUT, CRS, SPLIT, LABELS, BUILD, CURVES, CLOSE_TOL, ENCODING, OUTPUT = (
-        "INPUT", "CRS", "SPLIT", "LABELS", "BUILD_POLYGONS", "KEEP_CURVES", "CLOSE_TOLERANCE", "ENCODING", "OUTPUT")
+    INPUT, CRS, SPLIT, LABELS, BUILD, CURVES, CLOSE_TOL, ENCODING, SELECTED_LAYERS, OUTPUT = (
+        "INPUT", "CRS", "SPLIT", "LABELS", "BUILD_POLYGONS", "KEEP_CURVES", "CLOSE_TOLERANCE", "ENCODING",
+        "SELECTED_LAYERS", "OUTPUT")
 
     def initAlgorithm(self, config=None):  # noqa: N802
         self.addParameter(QgsProcessingParameterFile(
@@ -149,6 +236,8 @@ class CadToGis(BiruniAlgorithm):
                                                     "ProjectCrs"))
         self.addParameter(QgsProcessingParameterEnum(self.SPLIT, tr("Layers"), [tr(s) for s in SPLIT],
                                                      defaultValue=0))
+        self.addParameter(QgsProcessingParameterString(
+            self.SELECTED_LAYERS, tr("CAD layers to import (empty = all layers)"), defaultValue="", optional=True))
         self.addParameter(QgsProcessingParameterBoolean(
             self.LABELS, tr("Put the texts inside each polygon into its 'label' field"), defaultValue=True))
         self.addParameter(QgsProcessingParameterBoolean(
@@ -209,30 +298,31 @@ class CadToGis(BiruniAlgorithm):
         out = []
         if not handles:
             return out
-        gdal.UseExceptions()
-        old = gdal.GetConfigOption("DXF_INLINE_BLOCKS")
-        gdal.SetConfigOption("DXF_INLINE_BLOCKS", "FALSE")
-        try:
-            ds = gdal.OpenEx(path, gdal.OF_VECTOR)
-            lyr = ds.GetLayerByName("entities") or ds.GetLayer(0)
-            for f in lyr:
-                h = (f.GetField("EntityHandle") or "").upper()
-                if h not in handles:
-                    continue
-                g = f.GetGeometryRef()
-                if g is None:
-                    continue
-                qg = QgsGeometry()
-                qg.fromWkb(bytes(g.ExportToIsoWkb()))
-                if qg.isNull():
-                    continue
-                qg.get().dropZValue()
-                sub = f.GetField("SubClasses") or ""
-                out.append((f.GetField("Layer") or "0", h, qg, sub))
-        except RuntimeError as e:
-            feedback.pushWarning(str(e))
-        finally:
-            gdal.SetConfigOption("DXF_INLINE_BLOCKS", old)
+        with gdal.ExceptionMgr(useExceptions=True):
+            old = gdal.GetConfigOption("DXF_INLINE_BLOCKS")
+            gdal.SetConfigOption("DXF_INLINE_BLOCKS", "FALSE")
+            try:
+                ds = gdal.OpenEx(path, gdal.OF_VECTOR)
+                lyr = ds.GetLayerByName("entities") or ds.GetLayer(0)
+                for f in lyr:
+                    h = (f.GetField("EntityHandle") or "").upper()
+                    if h not in handles:
+                        continue
+                    g = f.GetGeometryRef()
+                    if g is None:
+                        continue
+                    qg = QgsGeometry()
+                    qg.fromWkb(bytes(g.ExportToIsoWkb()))
+                    if qg.isNull():
+                        continue
+                    qg.get().dropZValue()
+                    sub = f.GetField("SubClasses") or ""
+                    out.append((f.GetField("Layer") or "0", h, qg, sub))
+                ds = None
+            except RuntimeError as e:
+                feedback.pushWarning(str(e))
+            finally:
+                gdal.SetConfigOption("DXF_INLINE_BLOCKS", old)
         return out
 
     # ---- main ------------------------------------------------------------
@@ -254,6 +344,8 @@ class CadToGis(BiruniAlgorithm):
         curves = self.parameterAsBool(parameters, self.CURVES, context)
         close_tol = self.parameterAsDouble(parameters, self.CLOSE_TOL, context)
         encoding = dxfmod.ENCODINGS[self.parameterAsEnum(parameters, self.ENCODING, context)][0]
+        selected_names = parse_layer_filter(self.parameterAsString(parameters, self.SELECTED_LAYERS, context))
+        selected_set = {n.casefold() for n in selected_names} if selected_names else None
         out_path = self.parameterAsFileOutput(parameters, self.OUTPUT, context)
         if not path or not os.path.exists(path):
             raise QgsProcessingException(tr("Could not read {p}").format(p=path))
@@ -270,15 +362,23 @@ class CadToGis(BiruniAlgorithm):
         # records: kind -> list of dicts(geometry, cad_layer, values)
         recs = {k: [] for k in KINDS}
         attr_tags = {}      # cad layer (or "") -> ordered tags
+        skipped_layer_entities = 0
+        all_layers = set()
+        kept_layers = set()
         n_entities = max(len(drawing.entities), 1)
         for k, e in enumerate(drawing.entities):
             if k % 500 == 0:
                 if feedback.isCanceled():
                     return {}
                 feedback.setProgress(40.0 * k / n_entities)
+            all_layers.add(e.layer)
+            if selected_set is not None and e.layer.casefold() not in selected_set:
+                skipped_layer_entities += 1
+                continue
             r = entity_geometry(e, close_tol)
             if r is None:
                 continue
+            kept_layers.add(e.layer)
             kind, g, source = r
             vals = {"cad_layer": e.layer, "handle": e.handle, "color": e.color}
             if kind == "polygons":
@@ -299,6 +399,11 @@ class CadToGis(BiruniAlgorithm):
             recs[kind].append({"g": g, "v": vals})
 
         for layer, handle, g, sub in self._gdal_others(path, drawing.other_handles, feedback):
+            all_layers.add(layer)
+            if selected_set is not None and layer.casefold() not in selected_set:
+                skipped_layer_entities += 1
+                continue
+            kept_layers.add(layer)
             vals = {"cad_layer": layer, "handle": handle, "color": None}
             gt = QgsWkbTypes.geometryType(g.wkbType())
             name = sub.split(":")[-1].replace("AcDb", "").upper() or "OTHER"
@@ -308,6 +413,12 @@ class CadToGis(BiruniAlgorithm):
             elif gt == Qgis.GeometryType.Line:
                 vals["entity"] = name
                 recs["lines"].append({"g": g, "v": vals})
+
+        if selected_set is not None:
+            if not any(recs.values()):
+                raise QgsProcessingException(tr("None of the chosen CAD layers were found in the drawing."))
+            feedback.pushInfo(tr("Imported {k} of {m} CAD layers ({n} entities skipped from other layers).").format(
+                k=len(kept_layers), m=len(all_layers), n=skipped_layer_entities))
 
         if build:
             self._build_polygons(recs, per_layer, feedback)
@@ -359,7 +470,8 @@ class CadToGis(BiruniAlgorithm):
         summary = ", ".join(f"{display}: {count}" for _t, display, count in tables)
         feedback.pushInfo(summary)
         counts = {k: len(v) for k, v in recs.items()}
-        return {self.OUTPUT: out_path, "LAYERS": [t[0] for t in tables], **{k.upper(): n for k, n in counts.items()}}
+        return {self.OUTPUT: out_path, "LAYERS": [t[0] for t in tables], "SKIPPED_ENTITIES": skipped_layer_entities,
+                **{k.upper(): n for k, n in counts.items()}}
 
     def _build_polygons(self, recs, per_layer, feedback):
         groups = {}
