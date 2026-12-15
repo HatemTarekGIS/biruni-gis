@@ -219,7 +219,7 @@ def someone_left_dialog(parent, cert_folder):
     dlg.setWindowTitle(tr("Someone left…"))
     v = QVBoxLayout(dlg)
     hint = QLabel(tr(
-        "Choose or type the name of the person who left the organisation. System Health will flag every service "
+        "Choose or type the name of the person who left the organisation. Office safety check will flag every service "
         "account or emergency key share they held so you can replace it."
     ))
     hint.setWordWrap(True)
@@ -283,7 +283,7 @@ class HealthDialog(QDialog):
         self._ctx_factory = ctx_factory or make_ctx
         self.rows = []
         self.setObjectName("BiruniSystemHealth")
-        self.setWindowTitle(tr("System health"))
+        self.setWindowTitle(tr("Office safety check"))
         self.setMinimumSize(QSize(680, 460))
 
         v = QVBoxLayout(self)
@@ -346,7 +346,7 @@ class HealthDialog(QDialog):
         elif w == "ok":
             headline = tr("All system health checks passed ({n} OK).").format(n=counts["ok"])
         else:
-            headline = tr("System health checked ({ok} OK, {na} not reported yet).").format(
+            headline = tr("Office safety check checked ({ok} OK, {na} not reported yet).").format(
                 ok=counts["ok"], na=counts["na"]
             )
         self.summary.setText(f"<span style='color:{color};font-weight:700'>{badge} {headline}</span>")
@@ -473,9 +473,9 @@ def check_on_startup(plugin, ctx=None, today=None):
 
         bad_rows = [r for r in rows if r.get("level") == "bad"]
         first_txt = bad_rows[0]["text"] if bad_rows else tr("One or more system health checks need attention.")
-        msg = tr("System health: {text}").format(text=first_txt)
+        msg = tr("Office safety check: {text}").format(text=first_txt)
         item = bar.createMessage(APP_NAME, msg)
-        btn = QPushButton(tr("Open system health"))
+        btn = QPushButton(tr("Open the office safety check"))
         btn.clicked.connect(lambda: open_health_dialog(plugin))
         item.layout().addWidget(btn)
         bar.pushWidget(item, Qgis.MessageLevel.Warning, 0)

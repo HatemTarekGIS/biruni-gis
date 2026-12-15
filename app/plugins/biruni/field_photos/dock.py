@@ -467,13 +467,13 @@ def _tracking_mode_text(tm, policy_active=False, heard=False):
             return tr("old page: the policy is not applied")
         return "—"
     if tm == "off":
-        return tr("Off")
+        return tr("No tracking")
     if tm == "photo":
-        return tr("With photos only")
+        return tr("Only with each photo")
     if tm in ("1", "5", "15"):
         return tr("Every {m} min").format(m=tm)
     if tm == "live":
-        return tr("Live")
+        return tr("Live (continuous)")
     return "—"
 
 
@@ -564,7 +564,7 @@ def _battery_text(p):
 
 def _route_text(route):
     return {
-        "direct": tr("Direct"),
+        "direct": tr("Direct link"),
         "relay": tr("Relay"),
         "peer": tr("Teammate"),
         "lan": tr("Local network"),
@@ -680,18 +680,18 @@ def write_daily_report(path, records, day=None):
         painter.setFont(font)
         summary = (tr("Photos today: {n}").format(n=rep["total_today"]) + " · "
                    + tr("Total photos: {n}").format(n=rep["total_all"]) + " · "
-                   + tr("Waiting originals: {n}").format(n=rep["waiting_originals"]))
+                   + tr("Originals on the phone: {n}").format(n=rep["waiting_originals"]))
         painter.drawText(QRectF(0, y, page_w, 7 * mm),
                          int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), summary)
         y += 10 * mm
         cols = [
             (tr("Field member"), 0.24),
             (tr("Device ID"), 0.18),
-            (tr("Today"), 0.10),
-            (tr("Total"), 0.10),
+            (tr("Photos today"), 0.10),
+            (tr("Photos in total"), 0.10),
             (tr("First photo"), 0.14),
             (tr("Last photo"), 0.14),
-            (tr("Waiting originals"), 0.10),
+            (tr("Originals on the phone"), 0.10),
         ]
         font.setBold(True)
         painter.setFont(font)
@@ -750,10 +750,10 @@ th{{background:#F4F6F8;font-weight:700}}
 code{{font-size:13px;color:#5F6B76}}
 </style></head><body><div class="card">
 <h1>{esc(title)}</h1>
-<div class="meta">{esc(tr("Photos today: {n}").format(n=rep["total_today"]))} · {esc(tr("Total photos: {n}").format(n=rep["total_all"]))} · {esc(tr("Waiting originals: {n}").format(n=rep["waiting_originals"]))}</div>
+<div class="meta">{esc(tr("Photos today: {n}").format(n=rep["total_today"]))} · {esc(tr("Total photos: {n}").format(n=rep["total_all"]))} · {esc(tr("Originals on the phone: {n}").format(n=rep["waiting_originals"]))}</div>
 <table><thead><tr>
-<th>{esc(tr("Field member"))}</th><th>{esc(tr("Device ID"))}</th><th>{esc(tr("Today"))}</th><th>{esc(tr("Total"))}</th>
-<th>{esc(tr("First photo"))}</th><th>{esc(tr("Last photo"))}</th><th>{esc(tr("Waiting originals"))}</th><th>{esc(tr("Accuracy"))}</th>
+<th>{esc(tr("Field member"))}</th><th>{esc(tr("Device ID"))}</th><th>{esc(tr("Photos today"))}</th><th>{esc(tr("Photos in total"))}</th>
+<th>{esc(tr("First photo"))}</th><th>{esc(tr("Last photo"))}</th><th>{esc(tr("Originals on the phone"))}</th><th>{esc(tr("Accuracy"))}</th>
 </tr></thead><tbody>{"".join(trs)}</tbody></table>
 </div></body></html>"""
     with open(path, "w", encoding="utf-8") as f:
@@ -1021,9 +1021,9 @@ class FieldPhotosDock(QDockWidget):
         cv = hv
         self.mode = QComboBox()
         self.mode.addItem(tr("Phone nearby (same Wi-Fi or the phone's hotspot)"), "local")
-        self.mode.addItem(tr("Phone anywhere - Biruni bridge (direct, nothing to set up)"), "bridge")
-        self.mode.addItem(tr("Phone anywhere (over the internet)"), "internet")
-        self.mode.addItem(tr("Phone anywhere - my own Cloudflare tunnel (fixed address)"), "own")
+        self.mode.addItem(tr("Phone anywhere - fixed code, nothing to set up (Biruni bridge)"), "bridge")
+        self.mode.addItem(tr("Phone anywhere - temporary address each time (Cloudflare)"), "internet")
+        self.mode.addItem(tr("Phone anywhere - my own fixed address (Cloudflare tunnel)"), "own")
         self.mode.setCurrentIndex(max(0, self.mode.findData(s.value(KEY + "mode", "local"))))
         self.mode_label = QLabel(tr("Phone connection:"))
         self.mode_label.setBuddy(self.mode)
@@ -1036,10 +1036,10 @@ class FieldPhotosDock(QDockWidget):
         ov.setContentsMargins(0, 0, 0, 0)
         self.own_token = QLineEdit(unprotect(s.value(KEY + "own-token", "")))
         self.own_token.setEchoMode(QLineEdit.EchoMode.Password)
-        self.own_token.setPlaceholderText(tr("Tunnel token - paste the whole command Cloudflare shows, that is fine"))
+        self.own_token.setPlaceholderText(tr("Cloudflare tunnel token (you can paste the whole command)"))
         self.own_token.setToolTip(self.own_token.placeholderText())
         self.own_host = QLineEdit(s.value(KEY + "own-host", ""))
-        self.own_host.setPlaceholderText(tr("Its address, e.g. photos.mydomain.com"))
+        self.own_host.setPlaceholderText(tr("Tunnel address, e.g. photos.mydomain.com"))
         self.own_host.setToolTip(self.own_host.placeholderText())
         how = QPushButton(tr("How do I get these?"))
         how.clicked.connect(self._own_help)
@@ -1060,7 +1060,7 @@ class FieldPhotosDock(QDockWidget):
         self.drive_state = QLabel()
         self.drive_state.setObjectName("GpsHint")
         self.drive_state.setWordWrap(True)
-        self.drive_setup_btn = QPushButton(tr("Options…"))
+        self.drive_setup_btn = QPushButton(tr("Drive folders…"))
         self.drive_setup_btn.setToolTip(tr("Google Drive folders on this computer"))
         self.drive_setup_btn.clicked.connect(self._open_drive_setup)
         dirow.addWidget(self.drive_state, 1)
@@ -1076,16 +1076,16 @@ class FieldPhotosDock(QDockWidget):
         conn = card_in("setup", tr("Connection"))
         self.conn_card = conn.parentWidget()
         cv = conn
-        self.new_code = QPushButton(tr("New code"))
+        self.new_code = QPushButton(tr("Replace QR code"))
         self.new_code.setToolTip(tr("Makes a new code for the bridge. Phones that scanned the old one can no longer "
                                     "send to this computer."))
         self.new_code.clicked.connect(self._new_code)
         cv.addWidget(self.new_code)
-        self.org_relay_btn = QPushButton(tr("My organization's relay…"))
+        self.org_relay_btn = QPushButton(tr("My organization's relay server…"))
         self.org_relay_btn.setToolTip(tr("Deploy or clear your own organization relay on Cloudflare."))
         self.org_relay_btn.clicked.connect(self._open_org_relay)
         cv.addWidget(self.org_relay_btn)
-        self.brand_btn = QPushButton(tr("Company identity…"))
+        self.brand_btn = QPushButton(tr("Company name and logo…"))
         self.brand_btn.setToolTip(tr("Set your company name, welcome line, logo and accent colour for phones and reports."))
         self.brand_btn.clicked.connect(self._open_brand)
         cv = card_in("photos")
@@ -1096,7 +1096,7 @@ class FieldPhotosDock(QDockWidget):
         cv.addWidget(self.mb_state)
         self.qr_mode = QComboBox()
         self.qr_mode.addItem(tr("One QR code for all field members (each writes their name)"), "shared")
-        self.qr_mode.addItem(tr("Separate QR code per field member (verified identity & instant revoke)"), "per_surveyor")
+        self.qr_mode.addItem(tr("Separate QR code per field member (name verified, one code can be cancelled alone)"), "per_surveyor")
         init_qrm = read_surveyor_keys(self._folder()).get("qr_mode", s.value(KEY + "qr-mode", "shared"))
         self.qr_mode.setCurrentIndex(max(0, self.qr_mode.findData(init_qrm)))
         self.qr_mode.currentIndexChanged.connect(self._on_qr_mode_changed)
@@ -1140,7 +1140,7 @@ class FieldPhotosDock(QDockWidget):
         self.drive_show_btn.clicked.connect(self._show_office_folder)
         self.drive_copy_btn = QPushButton(tr("Copy name"))
         self.drive_copy_btn.clicked.connect(self._copy_office_name)
-        self.drive_make_btn = QPushButton(tr("Make the office folder"))
+        self.drive_make_btn = QPushButton(tr("Create the office folder in Google Drive"))
         self.drive_make_btn.clicked.connect(self._make_office_folder)
         for b in (self.drive_show_btn, self.drive_copy_btn, self.drive_make_btn):
             b.hide()
@@ -1176,16 +1176,16 @@ class FieldPhotosDock(QDockWidget):
         frow = QHBoxLayout()
         self.form_info = QLabel()
         self.form_info.setObjectName("GpsHint")
-        self.form_btn = QPushButton(tr("Form…"))
+        self.form_btn = QPushButton(tr("Photo questions…"))
         self.form_btn.setToolTip(tr("Questions the phone asks with each photo: choices, numbers, yes / no, dates."))
         self.form_btn.clicked.connect(self._edit_form)
-        self.jobs_btn = QPushButton(tr("Jobs…"))
+        self.jobs_btn = QPushButton(tr("Jobs and templates…"))
         self.jobs_btn.setToolTip(tr("Create and manage capture jobs and checklist templates sent to the phones."))
         self.jobs_btn.clicked.connect(self._open_jobs)
-        self.tracking_btn = QPushButton(tr("Tracking…"))
+        self.tracking_btn = QPushButton(tr("Location tracking…"))
         self.tracking_btn.setToolTip(tr("Set tracking mode, work hours, and per-member or per-job tracking rules."))
         self.tracking_btn.clicked.connect(self._open_tracking)
-        self.import_bundle_btn = QPushButton(tr("Import bundle…"))
+        self.import_bundle_btn = QPushButton(tr("Import phone backup…"))
         self.import_bundle_btn.setToolTip(tr("Import a sealed backup bundle (.bfx) exported from a phone."))
         self.import_bundle_btn.clicked.connect(self._import_bundle_dialog)
         frow.addWidget(self.form_info, 1)
@@ -1211,7 +1211,8 @@ class FieldPhotosDock(QDockWidget):
         self.mirror_folder.setPlaceholderText(tr("Second copy folder on another disk or drive"))
         self.mirror_pick_btn = QPushButton(tr("Change…"))
         self.mirror_pick_btn.clicked.connect(self._pick_mirror_folder)
-        self.mirror_clear_btn = QPushButton(tr("Clear"))
+        self.mirror_clear_btn = QPushButton(tr("Stop second copy"))
+        self.mirror_clear_btn.setToolTip(tr("Forget this folder. New photos are no longer copied to it; the copies already there stay."))
         self.mirror_clear_btn.clicked.connect(self._clear_mirror_folder)
         mrow.addWidget(self.mirror_folder, 1)
         mrow.addWidget(self.mirror_pick_btn)
@@ -1230,6 +1231,7 @@ class FieldPhotosDock(QDockWidget):
         self.archive_pick_btn.clicked.connect(self._pick_archive_root)
         self.archive_open_btn = QPushButton(tr("Open"))
         self.archive_open_btn.clicked.connect(self._open_archive_root)
+        self.archive_root.setToolTip(tr("Where «Build job archive» puts each job: its photos sorted by section, the PDF report and an Excel index."))
         arow.addWidget(self.archive_root, 1)
         arow.addWidget(self.archive_pick_btn)
         arow.addWidget(self.archive_open_btn)
@@ -1242,15 +1244,16 @@ class FieldPhotosDock(QDockWidget):
         pv = phone
         prow = QVBoxLayout()
         prow.setSpacing(2)
-        prow.addWidget(QLabel(tr("GPS averaging for free photos:")))
+        prow.addWidget(QLabel(tr("Improve photo position (several readings):")))
         self.gps_avg_box = QComboBox()
-        for key, text in (("off", tr("Off")), ("opt", tr("Optional")),
-                          ("auto", tr("Automatic")), ("req", tr("Required"))):
+        for key, text in (("off", tr("No: one quick reading")), ("opt", tr("The field member chooses (Average button)")),
+                          ("auto", tr("Automatic when standing still")), ("req", tr("Before every photo (the report notes a skip)"))):
             self.gps_avg_box.addItem(text, key)
         init_avg = str(s.value(KEY + "gps-avg", "opt") or "opt")
         avg_idx = self.gps_avg_box.findData(init_avg)
         self.gps_avg_box.setCurrentIndex(avg_idx if avg_idx >= 0 else self.gps_avg_box.findData("opt"))
         self.gps_avg_box.currentIndexChanged.connect(self._on_phone_options_changed)
+        self.gps_avg_box.setToolTip(tr("How the phone fixes the position of a photo. With several readings it records them while it stays still and uses their average, which is steadier than one reading.\n- No: one reading per photo.\n- The field member chooses: the phone shows an Average button.\n- Automatic: when the phone has already been still for a few seconds, the average is used without asking.\n- Before every photo: the phone asks to hold still until the average is ready. The photo can still be taken at once, and the report notes it.\nThis is the default; a template or an item can set its own."))
         prow.addWidget(self.gps_avg_box, 1)
         pv.addLayout(prow)
         self.nav_maps_box = QCheckBox(tr("Allow opening an external maps app for directions"))
@@ -1258,12 +1261,13 @@ class FieldPhotosDock(QDockWidget):
         self.nav_maps_box.toggled.connect(self._on_phone_options_changed)
         pv.addWidget(self.nav_maps_box)
         erow = QHBoxLayout()
-        erow.addWidget(QLabel(tr("End-of-day reminder hour:")))
+        erow.addWidget(QLabel(tr("Remind phones to send photos at:")))
         self.eod_spin = QSpinBox()
         self.eod_spin.setRange(0, 23)
         self.eod_spin.setSuffix(":00")
         self.eod_spin.setValue(int(s.value(KEY + "eod-hour", 18) or 18))
         self.eod_spin.valueChanged.connect(self._on_eod_hour_changed)
+        self.eod_spin.setToolTip(tr("At this hour, a phone that still holds photos not yet safe on this computer shows a reminder to keep the page open or connect to Wi-Fi."))
         erow.addWidget(self.eod_spin)
         erow.addStretch(1)
         pv.addLayout(erow)
@@ -1273,28 +1277,29 @@ class FieldPhotosDock(QDockWidget):
         self.keys_backup_btn.setToolTip(tr("One file, locked with a strong password, that brings this office back on "
                                            "a new computer with the same QR codes."))
         self.keys_backup_btn.clicked.connect(self._backup_key)
-        self.key_restore_btn = QPushButton(tr("Restore key…"))
+        self.key_restore_btn = QPushButton(tr("Restore keys from backup…"))
+        self.key_restore_btn.setToolTip(tr("Brings back this office's keys from a file made with «Back up keys». Phones must scan the QR code again."))
         self.key_restore_btn.clicked.connect(self._restore_key)
-        self.backup_pc_btn = QPushButton(tr("Backup PC…"))
+        self.backup_pc_btn = QPushButton(tr("Backup computer…"))
         self.backup_pc_btn.setToolTip(tr("Another computer that can open the photos too."))
         self.backup_pc_btn.clicked.connect(self._backup_pc_dialog)
         self.emergency_btn = QPushButton(tr("Emergency key…"))
         self.emergency_btn.setToolTip(tr("A key split among 5 people: any 3 of them can open the photos."))
         self.emergency_btn.clicked.connect(self._emergency_dialog)
-        self.recipients_btn = QPushButton(tr("Recipients"))
+        self.recipients_btn = QPushButton(tr("Who can open the photos"))
         self.recipients_btn.setToolTip(tr("Who can open what the phones send."))
         self.recipients_btn.clicked.connect(self._recipients_dialog)
-        self.health_btn = QPushButton(tr("System health…"))
+        self.health_btn = QPushButton(tr("Office safety check…"))
         self.health_btn.setToolTip(tr("Check keys, second copy, field member queues, account owners and print the emergency sheet."))
         self.health_btn.clicked.connect(self._open_system_health)
         cv.addLayout(_grid([self.keys_backup_btn, self.key_restore_btn, self.backup_pc_btn, self.emergency_btn,
-                            self.recipients_btn, self.health_btn]))
+                            self.recipients_btn, self.health_btn], 1))
         self.keys_hint = QLabel()
         self.keys_hint.setObjectName("GpsHint")
         self.keys_hint.setWordWrap(True)
         cv.addWidget(self.keys_hint)
         cv = hv
-        self.start_btn = QPushButton(tr("Start"))
+        self.start_btn = QPushButton(tr("Start receiving photos"))
         self.start_btn.setObjectName("GpsPrimary")
         self.start_btn.clicked.connect(self.toggle)
         cv.addWidget(self.start_btn)
@@ -1383,11 +1388,17 @@ class FieldPhotosDock(QDockWidget):
         self.team_list.setRootIsDecorated(False)
         self.team_list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.team_list.setHeaderLabels([
-            tr("Name"), tr("State"), tr("Network"), tr("Link"), tr("Location"),
-            tr("Battery"), tr("Route"), tr("Today"), tr("Total"),
-            tr("Waiting originals"), tr("Last seen"), tr("Tracking"), tr("Position age"),
+            tr("Name"), tr("State"), tr("Network type"), tr("Link quality"), tr("GPS accuracy"),
+            tr("Battery"), tr("Arrives via"), tr("Photos today"), tr("Photos in total"),
+            tr("Originals on the phone"), tr("Last seen"), tr("Tracking"), tr("Last position"),
         ])
         self.team_list.setToolTip(tr("Double-click a phone to see it on the map."))
+        for col, text in (
+            (3, tr("How quickly a message goes from the phone to this computer and back. Four bars: strong, good, weak, very weak.")),
+            (4, tr("Average error, in metres, of the positions of this member's photos (smaller is better).")),
+            (9, tr("Photos for which this computer received only the small preview. The full-size original is still on the phone and arrives when it reaches Wi-Fi or this computer.")),
+            (12, tr("How long ago the last position of this phone arrived on this computer."))):
+            self.team_list.headerItem().setToolTip(col, text)
         self.team_list.itemDoubleClicked.connect(self._go_to_phone)
         self.team_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.team_list.customContextMenuRequested.connect(self._team_menu)
@@ -1396,19 +1407,19 @@ class FieldPhotosDock(QDockWidget):
         self.team_list.hide()
         tv.addWidget(self.team_list, 100)
         srow1 = QHBoxLayout()
-        self.filter_surveyor_btn = QPushButton(tr("Show only their photos"))
+        self.filter_surveyor_btn = QPushButton(tr("Show only this member's photos"))
         self.filter_surveyor_btn.clicked.connect(self._filter_selected_surveyor)
-        self.show_all_btn = QPushButton(tr("Show all"))
+        self.show_all_btn = QPushButton(tr("Show all photos"))
         self.show_all_btn.clicked.connect(self.show_all_photos)
-        self.zoom_surveyor_btn = QPushButton(tr("Zoom to their work"))
+        self.zoom_surveyor_btn = QPushButton(tr("Zoom to this member's photos"))
         self.zoom_surveyor_btn.clicked.connect(self._zoom_selected_surveyor)
-        self.today_btn = QPushButton(tr("Today's work"))
+        self.today_btn = QPushButton(tr("Only today's photos"))
         self.today_btn.setCheckable(True)
         self.today_btn.clicked.connect(self._toggle_today_filter)
         srow2 = QHBoxLayout()
-        self.export_surveyor_btn = QPushButton(tr("Export their work…"))
+        self.export_surveyor_btn = QPushButton(tr("Export this member's photos…"))
         self.export_surveyor_btn.clicked.connect(self._export_selected_surveyor)
-        self.unify_name_btn = QPushButton(tr("Unify name…"))
+        self.unify_name_btn = QPushButton(tr("Merge name spellings…"))
         self.unify_name_btn.clicked.connect(self._unify_selected_surveyor)
         self.block_dev_btn = QPushButton(tr("Block device…"))
         self.block_dev_btn.clicked.connect(self._block_selected_device)
@@ -1434,7 +1445,7 @@ class FieldPhotosDock(QDockWidget):
                                      "lines and boundaries to walk. The phone shows them with its own position, the "
                                      "distance and the direction."))
         self.guide_btn.clicked.connect(self._send_guide)
-        self.guide_clear = QPushButton(tr("Clear"))
+        self.guide_clear = QPushButton(tr("Stop guiding"))
         self.guide_clear.clicked.connect(lambda: self._set_guide([], tr("The phones' guide is cleared.")))
         grow.addWidget(self.guide_btn, 1)
         grow.addWidget(self.guide_clear)
@@ -1623,7 +1634,7 @@ class FieldPhotosDock(QDockWidget):
 
     def _show_form(self):
         n = len(self.form())
-        self.form_info.setText(tr("Form: {n} questions").format(n=n) if n else tr("No form - photo, kind and note only"))
+        self.form_info.setText(tr("Photo questions: {n}").format(n=n) if n else tr("No questions - photo, kind and note only"))
 
     def _edit_form(self):
         from .form_dialog import FormDialog
@@ -1725,7 +1736,7 @@ class FieldPhotosDock(QDockWidget):
         from . import bundle
 
         paths, _ = QFileDialog.getOpenFileNames(
-            self, tr("Import bundle…"), self._active_folder(),
+            self, tr("Import phone backup…"), self._active_folder(),
             tr("Biruni sealed bundle (*.bfx);;All files (*)"),
         )
         if not paths:
@@ -1733,7 +1744,7 @@ class FieldPhotosDock(QDockWidget):
         try:
             res = self.import_bundle_files(paths)
         except (bundle.BfxError, OSError, ValueError) as e:
-            QMessageBox.warning(self, tr("Import bundle…"), tr("The bundle could not be imported: {e}").format(e=e))
+            QMessageBox.warning(self, tr("Import phone backup…"), tr("The bundle could not be imported: {e}").format(e=e))
             return
         msg = tr("Imported {n} items from bundle ({s} already present).").format(
             n=res["imported"], s=res["skipped"]
@@ -1755,7 +1766,7 @@ class FieldPhotosDock(QDockWidget):
             notes.append(tr("The bundle could not be imported: {e}").format(e=f"{name}: {err}"))
         if notes:
             details = [f"{i}: {why}" for i, why in (res.get("refused") or ())[:8]]
-            QMessageBox.warning(self, tr("Import bundle…"), "\n".join([msg] + notes + details))
+            QMessageBox.warning(self, tr("Import phone backup…"), "\n".join([msg] + notes + details))
             msg = f"{msg} " + " ".join(notes)
         self._say(msg, "warn" if notes else "ok", 10 if notes else 6)
 
@@ -1829,7 +1840,7 @@ class FieldPhotosDock(QDockWidget):
         msg = self.new_code.toolTip()
         if self.drive_enabled():
             msg += "\n\n" + tr("Photos still waiting in Google Drive under the old code will not be received.")
-        if QMessageBox.question(self, tr("New code"), msg) == QMessageBox.StandardButton.Yes:
+        if QMessageBox.question(self, tr("Replace QR code"), msg) == QMessageBox.StandardButton.Yes:
             load_key(QgsSettings(), fresh=True)
             self._say(tr("A new code is made. Press Start to show it."), "ok")
 
@@ -1917,7 +1928,7 @@ class FieldPhotosDock(QDockWidget):
             return
         self.received = 0
         self.count.setText(tr("Photos received: {n}").format(n=0))
-        self.start_btn.setText(tr("Stop"))
+        self.start_btn.setText(tr("Stop receiving photos"))
         self.show_tab("photos")
         self.mode.setEnabled(False)
         self.own.setEnabled(False)
@@ -1984,7 +1995,7 @@ class FieldPhotosDock(QDockWidget):
         age = bridge.key_age_days(QgsSettings())
         if age is not None and age >= bridge.KEY_OLD_DAYS and not getattr(self, "_told_key_old", False):
             self._told_key_old = True
-            self._say(tr("The phone code is {n} days old. Make a new code for everyone (New code) so that old copies of "
+            self._say(tr("The phone code is {n} days old. Make a new code for everyone (Replace QR code) so that old copies of "
                          "the QR code stop working.").format(n=age), "warn", 15)
         self.server.set_ladder(key)
         self.server.org_host = bridge.org_host()
@@ -2139,7 +2150,7 @@ class FieldPhotosDock(QDockWidget):
                 pass
             self.server = None
         self._clear_qr()
-        self.start_btn.setText(tr("Start"))
+        self.start_btn.setText(tr("Start receiving photos"))
         self.team = {}
         self._photo_records = {}
         self._team_tick.stop()
@@ -2706,7 +2717,7 @@ class FieldPhotosDock(QDockWidget):
             acc_txt = _lri("± {m} m".format(m=round(r["avg_acc"]))) if r["avg_acc"] is not None else "—"
             trk_txt = _tracking_mode_text(r.get("tm"), policy_active=r.get("policy_active", False), heard=bool(r["at"]))
             if r.get("sf") in (1, 2) and r["connected"]:
-                trk_txt += " · " + (tr("Shift (screen on)") if r["sf"] == 1 else tr("Shift (app)"))
+                trk_txt += " · " + (tr("Shift recording (page, screen on)") if r["sf"] == 1 else tr("Shift recording (Biruni app)"))
             age_txt = _pos_age_text(r.get("pos_at"), now)
             it = QTreeWidgetItem([
                 r["name"],
@@ -3055,7 +3066,7 @@ class FieldPhotosDock(QDockWidget):
         who = sel[0]["name"]
         safe = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in who).strip("_") or "surveyor"
         path, _ = QFileDialog.getSaveFileName(
-            self, tr("Export their work…"),
+            self, tr("Export this member's photos…"),
             os.path.join(self._active_folder(), f"{safe}.gpkg"),
             "GeoPackage (*.gpkg);;CSV / Excel (*.csv *.xlsx)",
         )
@@ -3074,7 +3085,7 @@ class FieldPhotosDock(QDockWidget):
             names.update(r.get("names") or ())
             if r.get("name"):
                 names.add(r["name"])
-        new_name, ok = QInputDialog.getText(self, tr("Unify name…"), tr("Unified field member name:"),
+        new_name, ok = QInputDialog.getText(self, tr("Merge name spellings…"), tr("Unified field member name:"),
                                             text=sel[0]["name"])
         if ok and new_name.strip():
             n = self.unify_surveyor_name(new_name.strip(), device_id=dev_id, old_names=names)
@@ -3146,10 +3157,10 @@ class FieldPhotosDock(QDockWidget):
         if it is not None and not it.isSelected():
             it.setSelected(True)
         m = QMenu(self)
-        m.addAction(tr("Show only their photos"), self._filter_selected_surveyor)
-        m.addAction(tr("Show all"), self.show_all_photos)
-        m.addAction(tr("Zoom to their work"), self._zoom_selected_surveyor)
-        act_today = m.addAction(tr("Today's work"))
+        m.addAction(tr("Show only this member's photos"), self._filter_selected_surveyor)
+        m.addAction(tr("Show all photos"), self.show_all_photos)
+        m.addAction(tr("Zoom to this member's photos"), self._zoom_selected_surveyor)
+        act_today = m.addAction(tr("Only today's photos"))
         act_today.setCheckable(True)
         act_today.setChecked(self._active_today_filter)
         act_today.triggered.connect(self._toggle_today_filter)
@@ -3157,10 +3168,10 @@ class FieldPhotosDock(QDockWidget):
         m.addAction(tr("Field member QR code…"), self._surveyor_qr_dialog)
         m.addAction(tr("New QR code for this field member"), self._replace_selected_surveyor_qr)
         m.addAction(tr("Approve this member's new phone"), self._approve_selected_device)
-        m.addAction(tr("Forget this member's phone key"), self._forget_selected_device)
+        m.addAction(tr("Reset this member's registered phone"), self._forget_selected_device)
         m.addSeparator()
-        m.addAction(tr("Export their work…"), self._export_selected_surveyor)
-        m.addAction(tr("Unify name…"), self._unify_selected_surveyor)
+        m.addAction(tr("Export this member's photos…"), self._export_selected_surveyor)
+        m.addAction(tr("Merge name spellings…"), self._unify_selected_surveyor)
         m.addAction(tr("Block device…"), self._block_selected_device)
         m.addSeparator()
         m.addAction(tr("Daily report…"), self._save_daily_report_dialog)
@@ -3298,7 +3309,7 @@ class FieldPhotosDock(QDockWidget):
             res = PhotoStore(self._active_folder(), self.form()).revoke_surveyor_key(key, reason=reason)
         self._show_team(include_disk=True)
         if res:
-            self._say(tr("To end access completely, also make a new code for everyone (New code) once you stop."),
+            self._say(tr("To end access completely, also make a new code for everyone (Replace QR code) once you stop."),
                       "warn", 12)
         return res
 
@@ -4077,27 +4088,27 @@ class FieldPhotosDock(QDockWidget):
         from ..secure import widgets
 
         if self.server is not None:
-            QMessageBox.warning(self, tr("Restore key…"), tr("Stop Field Photos first."))
+            QMessageBox.warning(self, tr("Restore keys from backup…"), tr("Stop Field Photos first."))
             return
         docs = os.path.join(os.path.expanduser("~"), "Documents")
         base_dir = docs if os.path.isdir(docs) else os.path.expanduser("~")
         path, _ = QFileDialog.getOpenFileName(
-            self, tr("Restore key…"), base_dir, tr("Biruni key backup (*.biruni-key);;All files (*)")
+            self, tr("Restore keys from backup…"), base_dir, tr("Biruni key backup (*.biruni-key);;All files (*)")
         )
         if not path:
             return
         try:
             info = handover.backup_info(path)
         except ValueError:
-            QMessageBox.warning(self, tr("Restore key…"), tr("Wrong password, or not a Biruni key backup."))
+            QMessageBox.warning(self, tr("Restore keys from backup…"), tr("Wrong password, or not a Biruni key backup."))
             return
-        pw = widgets.ask_password(self, tr("Restore key…"), os.path.basename(path), self._secure_plugin())
+        pw = widgets.ask_password(self, tr("Restore keys from backup…"), os.path.basename(path), self._secure_plugin())
         if pw is None:
             return
         cur_pub = handover.HandoverKey(self._cert_folder()).public
         if info["pub"] != cur_pub:
             ans = QMessageBox.question(
-                self, tr("Restore key…"),
+                self, tr("Restore keys from backup…"),
                 tr("This replaces this computer's key. Phones must scan the code again; the present key is kept "
                    "beside it as a file.")
             )
@@ -4106,7 +4117,7 @@ class FieldPhotosDock(QDockWidget):
         try:
             pub = handover.restore(self._cert_folder(), path, pw)
         except ValueError:
-            QMessageBox.warning(self, tr("Restore key…"), tr("Wrong password, or not a Biruni key backup."))
+            QMessageBox.warning(self, tr("Restore keys from backup…"), tr("Wrong password, or not a Biruni key backup."))
             return
         drive.forget_refused(self._active_folder())
         self._record_key_backup(drive.key_id(pub), v=info.get("v") or 1)

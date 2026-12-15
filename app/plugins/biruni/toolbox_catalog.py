@@ -181,7 +181,7 @@ COMMANDS = {
                         "polygons, transfer attributes and clean-up (spikes, duplicate vertices, small gaps). Each "
                         "apply is checked first and is one Undo step.", "modify_features"),
     "map_book": ("Map Book (map series / atlas)", "mapbook/map-book",
-                 "A book of map pages in one PDF: pages from an automatic grid that keeps only the cells with data, an index layer, strips along a road, one page per feature or your Map Stops - each at the largest scale that fits, with a key map, arrows to the next pages and a QR code; a cover, contents and a name index; bookmarks and arrows that jump to their pages.",
+                 "A book of map pages in one PDF: pages from an automatic grid that keeps only the cells with data, an index layer, strips along a road, one page per feature or your Saved Views - each at the largest scale that fits, with a key map, arrows to the next pages and a QR code; a cover, contents and a name index; bookmarks and arrows that jump to their pages.",
                  "map_book"),
     "map_stops": ("Map stops (saved views with pictures)", "stops/map-route",
                   "Saves the places on the map you come back to - the view with its rotation and scale, the layers that were on, the time, a note, a colour and a picture - in the project or for all your projects. Alt+1…9 go to the first nine, Alt+← / Alt+→ go back and forward through the views you visited, and the stops play as a tour or go to a phone as a QR code. Every stop is also a spatial bookmark; export for ArcGIS Pro, Google Earth and other GIS programs.",

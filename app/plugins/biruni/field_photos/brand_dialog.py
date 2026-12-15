@@ -49,7 +49,7 @@ class BrandDialog(QDialog):
         else:
             self._folder = None
 
-        self.setWindowTitle(tr("Company identity"))
+        self.setWindowTitle(tr("Company name and logo"))
         self.resize(920, 560)
 
         self._doc = brand.load(self._folder)

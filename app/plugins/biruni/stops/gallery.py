@@ -91,7 +91,7 @@ class Gallery(QWidget):
         v.setSpacing(6)
         head = QHBoxLayout()
         head.setSpacing(6)
-        title = QLabel(tr("Map Stops"))
+        title = QLabel(tr("Saved Views"))
         title.setObjectName("GalTitle")
         head.addWidget(title)
         head.addStretch(1)
@@ -109,7 +109,7 @@ class Gallery(QWidget):
         self.filter_btn.setMenu(fm)
         head.addWidget(self.filter_btn)
         self.search = QLineEdit()
-        self.search.setPlaceholderText(tr("Search stops"))
+        self.search.setPlaceholderText(tr("Search saved views"))
         self.search.setClearButtonEnabled(True)
         self.search.setFixedWidth(170)
         self.search.textChanged.connect(self.refresh)
@@ -166,10 +166,9 @@ class Gallery(QWidget):
         self.empty.setVisible(not has)
         if not has:
             if self.search.text():
-                self.empty.setText(tr("No stop matches «{q}».").format(q=self.search.text()))
+                self.empty.setText(tr("No saved view matches «{q}».").format(q=self.search.text()))
             else:
-                self.empty.setText(tr("No stops yet. Save what the map shows now with New stop (Ctrl+Shift+B) - "
-                                      "it keeps the place, the scale and a picture."))
+                self.empty.setText(tr("No saved views yet. Save what the map shows now with Save this view (Ctrl+Shift+B) - it keeps the place, the scale and a picture."))
         # the height: whole rows, at most about two and a half (more scroll)
         n_tiles = len(stops)
         headers = len({s.group for s in stops}) if any(s.group for s in stops) and \
@@ -216,12 +215,12 @@ def fill_menu(plugin, menu):
     from . import (export_stops, go_back, go_forward, import_stops, new_stop, open_manager, options, play_tour,
                    send_to_phone)
 
-    add("map-pin-plus", tr("New stop - save this view"), new_stop, NEW_STOP_KEY)
+    add("map-pin-plus", tr("Save this view - save this view"), new_stop, NEW_STOP_KEY)
     h = view_history(plugin)
     add("arrow-back", tr("Back to the previous view"), go_back, "Alt+←", h.can_go(-1))
     add("arrow-forward", tr("Forward to the next view"), go_forward, "Alt+→", h.can_go(1))
     menu.addSeparator()
-    add("list-details", tr("Manage stops…"), open_manager)
+    add("list-details", tr("Manage saved views…"), open_manager)
     add("stops/player-play", tr("Play as a tour"), play_tour, enabled=bool(gal.store.stops()))
     add("device-mobile-pin", tr("Send this view to a phone…"), lambda p: send_to_phone(p, None))
     menu.addSeparator()

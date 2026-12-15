@@ -942,7 +942,7 @@ class JobsDialog(QDialog):
         if archive_error:
             message = tr("The job is closed, but its archive could not be built: {error}").format(
                 error=archive_error
-            ) + f' ({tr("Build archive")})'
+            ) + f' ({tr("Build job archive")})'
             self.status_lbl.setText(message)
             QMessageBox.warning(self, self.windowTitle(), message)
 

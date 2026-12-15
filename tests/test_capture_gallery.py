@@ -68,9 +68,9 @@ sec = g.section_ids()
 check(sec["ready"] == [t["id"] for t in built if t["id"] != B["id"]] and set(sec["mine"]) == {B["id"], "my_tpl", "zz_other"},
       f"two sections: the pristine built-ins, then office templates and office versions ({sec})")
 check(g.card_ids() == [t["id"] for t in built] + ["my_tpl", "zz_other"], "card_ids are in library order")
-check(g.ready.title.text() == "Ready templates" and g.mine.title.text() == "My templates", "section titles")
+check(g.ready.title.text() == "Built-in templates" and g.mine.title.text() == "My templates", "section titles")
 chips = {c.entry["id"]: c.chip.text() for c in g._cards.values()}
-check(chips["my_tpl"].startswith("Custom v") and chips[B["id"]] == "Office version", f"origin chips ({chips})")
+check(chips["my_tpl"].startswith("Custom v") and chips[B["id"]] == "Built-in, edited", f"origin chips ({chips})")
 from qgis.PyQt.QtWidgets import QPushButton  # noqa: E402
 
 check(not [b for b in g.findChildren(QPushButton) if b.isCheckable()], "no category chips: only two sections and a search box")
@@ -113,13 +113,13 @@ pristine = [t["id"] for t in built if t["id"] != B["id"]]
 pid = pristine[0] if pristine else None
 if pid:
     texts = g._cards[pid].more.actionTexts()
-    check("Delete" not in texts and "Restore the shipped version" not in texts, f"a built-in has no delete ({texts})")
+    check("Delete" not in texts and "Restore the original built-in version" not in texts, f"a built-in has no delete ({texts})")
     check(texts[1] == "Customise a copy", "a built-in offers «Customise a copy»")
     check(g.delete_template(pid) is False and any(t["id"] == pid for t in lib.entries(sd)), "delete_template refuses a built-in")
 texts = g._cards["my_tpl"].more.actionTexts()
 check(texts[:2] == ["Use in a new job", "Edit"] and "Duplicate" in texts and "Export…" in texts and "Version history…" in texts and "Delete" in texts,
       f"an office template offers use, edit, duplicate, export, history, delete ({texts})")
-check("Restore the shipped version" in g._cards[B["id"]].more.actionTexts(), "an office version of a built-in offers to restore the shipped one")
+check("Restore the original built-in version" in g._cards[B["id"]].more.actionTexts(), "an office version of a built-in offers to restore the shipped one")
 
 # ---- signals ----------------------------------------------------------------------------------------------------------
 used, edited, new_req, changed = [], [], [], []

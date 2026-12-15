@@ -55,7 +55,7 @@ class ShareDialog(QDialog):
         self.out.setWordWrap(True)
         v.addWidget(self.out)
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        self.go = QPushButton(tr("Make the Copy"))
+        self.go = QPushButton(tr("Make the Copy Without These Fields"))
         bb.addButton(self.go, QDialogButtonBox.ButtonRole.ActionRole)
         bb.rejected.connect(self.reject)
         self.go.clicked.connect(lambda: self.make())

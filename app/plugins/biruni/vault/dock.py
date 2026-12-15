@@ -704,7 +704,7 @@ class TodayStrip(QWidget):
 # ---- the pane -------------------------------------------------------------------------------------------------
 class VaultDock(QDockWidget):
     def __init__(self, plugin):
-        super().__init__(tr("Vault"), plugin.iface.mainWindow())
+        super().__init__(tr("Project Catalog"), plugin.iface.mainWindow())
         self.plugin = plugin
         self.iface = plugin.iface
         self.setObjectName("BiruniVault")
@@ -1088,7 +1088,7 @@ class VaultDock(QDockWidget):
             if score is None:
                 score = self._scores.get(e.data.get("layer_id"))
             if score is not None:
-                out.append((tr("Health {n}%").format(n=score), "good" if score >= 90 else (
+                out.append((tr("Data health {n}%").format(n=score), "good" if score >= 90 else (
                     "warn" if score >= 60 else "bad")))
         if e.data.get("sealed") or (e.path and os.path.isfile(e.path) and os.path.exists(e.path + ".seal.json")):
             out.append((tr("Sealed"), "sealed"))
@@ -1101,7 +1101,7 @@ class VaultDock(QDockWidget):
             ch = [ly for ly in lyrs if has_charter(ly)]
             if ch:
                 s = self._scores.get(ch[0].id())
-                out.append(((tr("Charter {n}%").format(n=s) if s is not None else tr("Data Charter")),
+                out.append(((tr("Data health {n}%").format(n=s) if s is not None else tr("Data Charter")),
                             "good" if s is None or s >= 90 else ("warn" if s >= 60 else "bad")))
             if lyrs:
                 out.append((tr("On the map"), "info"))
@@ -1111,7 +1111,7 @@ class VaultDock(QDockWidget):
             lyr = QgsProject.instance().mapLayer(e.data["layer_id"])
             if lyr is not None and has_charter(lyr):
                 s = self._scores.get(lyr.id())
-                out.append(((tr("Charter {n}%").format(n=s) if s is not None else tr("Data Charter")),
+                out.append(((tr("Data health {n}%").format(n=s) if s is not None else tr("Data Charter")),
                             "good" if s is None or s >= 90 else ("warn" if s >= 60 else "bad")))
         return out
 
@@ -1272,8 +1272,7 @@ class VaultDock(QDockWidget):
                         self._pix[key] = pm
                 e.thumb = self._pix.get(key)
         if not g.children:
-            g.add(catalog.empty("stop:empty", "stop", tr("Save the view you are looking at as a stop and come back "
-                                                         "to it with one click."), tr("New stop"), "new_stop"))
+            g.add(catalog.empty("stop:empty", "stop", tr("Save the view you are looking at and come back to it with one click."), tr("Save this view"), "new_stop"))
         return g
 
     def _photo_thumbs(self, g):
@@ -1701,7 +1700,7 @@ class VaultDock(QDockWidget):
         today = datetime.date.today().isoformat()
         stops = [s for s in getattr(self, "_stops", []) if (s.created or "").startswith(today)]
         if stops:
-            out.append(("grp:stop", "map-pin", tr("{n} new stops").format(n=format_number(len(stops), 0))))
+            out.append(("grp:stop", "map-pin", tr("{n} new saved views").format(n=format_number(len(stops), 0))))
         new_files = [r for r in self._files or [] if catalog.today_stamp(r.get("ctime"))]
         if new_files:
             out.append(("sec:folder", "file-plus", tr("{n} new files").format(n=format_number(len(new_files), 0))))
@@ -2033,7 +2032,7 @@ class VaultDock(QDockWidget):
                     lambda: self.run_action("new_project"))
 
     def ask_folder(self):
-        d = QFileDialog.getExistingDirectory(self, tr("A folder to keep in the Vault"), self._folder or "")
+        d = QFileDialog.getExistingDirectory(self, tr("A folder to keep in the Project Catalog"), self._folder or "")
         if d:
             self.add_folder(d)
 
@@ -2115,7 +2114,7 @@ class VaultDock(QDockWidget):
         if k == "layout" or (k in ("figure", "mapbook") and e.data.get("layout")):
             act("layout-board", tr("Open layout"), lambda: self.open_layout(e.data["layout"]), True)
         if k == "stop":
-            act("map-pin", tr("Go to this stop"), lambda: self.go_to_stop(e), True)
+            act("map-pin", tr("Go to this view"), lambda: self.go_to_stop(e), True)
         if k == "theme":
             act("stack-2", tr("Show this map theme"), lambda: self.show_theme(e.data["theme"]), True)
         if k == "charter":
@@ -2150,17 +2149,17 @@ class VaultDock(QDockWidget):
             if os.path.exists(e.path + ".seal.json"):
                 act("shield-check", tr("Check the seal"), lambda: self.check_seal(e))
             else:
-                act("file-text-shield", tr("Seal…"), lambda: self.seal(e))
+                act("file-text-shield", tr("Add a verification seal…"), lambda: self.seal(e))
             if not e.table:
                 m.addSeparator()
                 act("pencil", tr("Rename…"), lambda: self.rename(e))
                 act("trash", tr("Delete…"), lambda: self.delete(e))
         if e.data.get("user_folder"):
             m.addSeparator()
-            act("x", tr("Remove from the Vault"), lambda: self.remove_folder(e.path))
+            act("x", tr("Remove from the list (nothing is deleted)"), lambda: self.remove_folder(e.path))
         if e.data.get("user_db"):
             m.addSeparator()
-            act("x", tr("Remove from the Vault"), lambda: self.remove_database(e.path))
+            act("x", tr("Remove from the list (nothing is deleted)"), lambda: self.remove_database(e.path))
         return m
 
     # -- small things --------------------------------------------------------------------------------------------
@@ -2175,7 +2174,7 @@ class VaultDock(QDockWidget):
         try:
             from qgis.core import Qgis
 
-            bar.pushMessage(tr("Vault"), text, Qgis.MessageLevel.Warning if warn else Qgis.MessageLevel.Info, 5)
+            bar.pushMessage(tr("Project Catalog"), text, Qgis.MessageLevel.Warning if warn else Qgis.MessageLevel.Info, 5)
         except Exception:  # noqa: BLE001
             pass
 

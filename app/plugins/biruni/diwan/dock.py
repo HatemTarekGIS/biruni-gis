@@ -84,7 +84,7 @@ class DiwanDock(QDockWidget):
         self.when.setLayoutDirection(Qt.LayoutDirection.LeftToRight)  # before the format: Qt reverses sections if RTL
         self.when.setDisplayFormat("yyyy-MM-dd HH:mm")
         row.addWidget(self.when, 1)
-        past = QPushButton(tr("Show"))
+        past = QPushButton(tr("Show the layer at this time"))
         past.clicked.connect(self.show_past)
         row.addWidget(past)
         v.addLayout(row)
@@ -98,7 +98,7 @@ class DiwanDock(QDockWidget):
         self.branch_btn.setToolTip(tr("A copy for a field laptop or a colleague. Both sides go on working; one sync "
                                       "brings each side the other's work."))
         self.branch_btn.clicked.connect(self.make_branch)
-        self.sync_btn = QPushButton(tr("Sync…"))
+        self.sync_btn = QPushButton(tr("Sync with a branch…"))
         self.sync_btn.clicked.connect(self.sync)
         row.addWidget(self.branch_btn)
         row.addWidget(self.sync_btn)

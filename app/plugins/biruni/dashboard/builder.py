@@ -304,7 +304,7 @@ def map_template(d, main, zones, layers):
         k = new_widget(d, "kpi", main, tr("Done"))
         k["measure"] = {"op": "count", "field": None, "where": f'"{status}" = {_quote(done)}'}
         _place(k, 8, 2, 4, 2)
-        g = new_widget(d, "gauge", main, tr("Share done"))
+        g = new_widget(d, "gauge", main, tr("Percent done"))
         g["measure"] = {"op": "ratio", "field": None, "where": f'"{status}" = {_quote(done)}',
                         "denominator": {"op": "count", "field": None, "where": ""}}
         g["style"]["unit"] = "%"
@@ -360,7 +360,7 @@ def template(name, layers=None):
         add("kpi", tr("All features"))
         if status and done is not None:
             add("kpi", tr("Done"), measure={"op": "count", "field": None, "where": f'"{status}" = {_quote(done)}'})
-            g = add("gauge", tr("Share done"), measure={"op": "ratio", "field": None,
+            g = add("gauge", tr("Percent done"), measure={"op": "ratio", "field": None,
                                                          "where": f'"{status}" = {_quote(done)}',
                                                          "denominator": {"op": "count", "field": None, "where": ""}})
             g["style"]["unit"] = "%"
@@ -1461,7 +1461,7 @@ class BuilderDialog(QDialog):
         self.k_min.setToolTip(tr("Groups with fewer features than this are hidden from viewers, so no one can be "
                                  "picked out of a small group."))
         self.k_min.valueChanged.connect(self._settings)
-        top.addWidget(QLabel(tr("Hide groups under")))
+        top.addWidget(QLabel(tr("Hide groups with fewer features than")))
         top.addWidget(self.k_min)
         flt = QPushButton(tr("Filters…"))
         flt.clicked.connect(self._filters)

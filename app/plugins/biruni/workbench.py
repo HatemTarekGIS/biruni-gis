@@ -137,7 +137,7 @@ WORKBENCHES = {
             "edit/Precision", "edit/Data Charter", "edit/Protect", "edit/Survey",
             "analysis/Engineering Office",
             "quality/Topology", "quality/Peer Review",
-            "share/Review", "share/Field work", "share/Reports", "edit/Teamwork", "edit/Enterprise",
+            "share/Review", "share/Field work", "share/Reports", "edit/Teamwork", "edit/Map Services",
         ),
         buttons=_LEAN + (
             "history_versions", "activity_report", "project_doctor", "who_locks", "saved_selections",

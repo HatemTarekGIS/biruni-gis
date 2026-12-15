@@ -26,12 +26,12 @@ DAY_NAMES = (
 )
 
 MODE_CHOICES = (
-    ("off", "Off"),
-    ("photo", "With photos only"),
+    ("off", "No tracking"),
+    ("photo", "Only with each photo"),
     ("15", "Every 15 minutes"),
     ("5", "Every 5 minutes"),
     ("1", "Every 1 minute"),
-    ("live", "Live"),
+    ("live", "Live (continuous)"),
 )
 
 
@@ -80,7 +80,8 @@ class TrackingDialog(QDialog):
         self.mode_combo = QComboBox()
         for code, text in MODE_CHOICES:
             self.mode_combo.addItem(tr(text), code)
-        top_form.addRow(tr("Default tracking mode:"), self.mode_combo)
+        top_form.addRow(tr("How often phones report their position:"), self.mode_combo)
+        self.mode_combo.setToolTip(tr("The default for every member. Below you can make exceptions for one member or one open job."))
         v.addLayout(top_form)
 
         # 7-row work hours table
@@ -110,7 +111,7 @@ class TrackingDialog(QDialog):
         v.addWidget(self.hours_box)
 
         # Per-surveyor overrides
-        self.surv_box = QGroupBox(tr("Per-member overrides (personal QR codes)"))
+        self.surv_box = QGroupBox(tr("Exceptions for one field member (personal QR codes only)"))
         sv = QVBoxLayout(self.surv_box)
         self.surv_table = QTableWidget(0, 2)
         self.surv_table.setHorizontalHeaderLabels([tr("Field member"), tr("Tracking mode")])
@@ -121,7 +122,7 @@ class TrackingDialog(QDialog):
         v.addWidget(self.surv_box)
 
         # Per-open-job overrides
-        self.jobs_box = QGroupBox(tr("Per-open-job overrides"))
+        self.jobs_box = QGroupBox(tr("Exceptions for one open job"))
         jv = QVBoxLayout(self.jobs_box)
         self.jobs_table = QTableWidget(0, 2)
         self.jobs_table.setHorizontalHeaderLabels([tr("Capture job"), tr("Tracking mode")])

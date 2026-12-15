@@ -70,7 +70,7 @@ class ItemDialog(QDialog):
         self.days.setDecimals(1)
         self.days.setSpecialValueText(tr("Never"))
         f.addRow(tr("Expires after (days)"), self.days)
-        self.rotate = QCheckBox(tr("Auto-rotate: on expiry, take it out and replace its groups' keys"))
+        self.rotate = QCheckBox(tr("When it expires: remove it and renew its groups' keys"))
         f.addRow("", self.rotate)
         self.scope = QLineEdit()
         self.scope.setPlaceholderText(tr("e.g. for review only, not for construction"))
@@ -303,9 +303,11 @@ class PortalDialog(QDialog):
         left.addWidget(QLabel(tr("Groups (each group is a key)")))
         left.addWidget(self.glist, 1)
         for label, fn in ((tr("New group…"), self._new_group), (tr("Delete group"), self._del_group),
-                          (tr("Replace the group key"), self._rotate)):
+                          (tr("Renew the group key"), self._rotate)):
             b = QPushButton(label)
             b.clicked.connect(fn)
+            if fn == self._rotate:
+                b.setToolTip(tr("Gives the group a new key and re-encrypts its items, so a removed member can no longer open them. Do it after removing a member."))
             left.addWidget(b)
         h.addLayout(left, 1)
         right = QVBoxLayout()

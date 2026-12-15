@@ -80,7 +80,7 @@ def fill_menu(menu):
     group = QActionGroup(menu)
     current = minutes()
     for n in CHOICES:
-        act = menu.addAction(tr("Off") if n == 0 else tr("Every {n} minutes").format(n=n))
+        act = menu.addAction(tr("No recovery copies") if n == 0 else tr("Write a recovery copy every {n} minutes").format(n=n))
         act.setCheckable(True)
         act.setChecked(n == current)
         act.triggered.connect(lambda _=False, n=n: set_minutes(n))

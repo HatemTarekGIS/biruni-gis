@@ -64,7 +64,7 @@ class PhoneHubDock(QDockWidget):
         self.fp.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.fp.setAlignment(Qt.AlignmentFlag.AlignCenter)
         cv.addWidget(self.fp)
-        self.start_btn = QPushButton(tr("Show the phone code"))
+        self.start_btn = QPushButton(tr("Show the QR code for phones"))
         self.start_btn.setObjectName("GpsPrimary")
         self.start_btn.clicked.connect(self.toggle)
         cv.addWidget(self.start_btn)
@@ -93,7 +93,7 @@ class PhoneHubDock(QDockWidget):
             on.setObjectName("GpsHint")
             btn = QPushButton(tr("Start"))
             btn.clicked.connect(lambda _=False, f=f: self.toggle_feature(f))
-            panel = QPushButton(tr("Panel"))
+            panel = QPushButton(tr("Open panel"))
             panel.setToolTip(tr("Opens this tool's own panel, with its settings."))
             panel.clicked.connect(lambda _=False, f=f: self.show_feature(f))
             names = QVBoxLayout()
@@ -177,7 +177,7 @@ class PhoneHubDock(QDockWidget):
             self.state.setText(tr("Port {p} is busy ({e}).").format(p=port, e=e))
             return
         self.phones = 0
-        self.start_btn.setText(tr("Stop the phone code"))
+        self.start_btn.setText(tr("Stop phone access"))
         if not ips:
             self.state.setText(tr("No network found. Connect this computer to the Wi-Fi or the phone's hotspot."))
         else:
@@ -209,7 +209,7 @@ class PhoneHubDock(QDockWidget):
         self.url.clear()
         self.url.setToolTip("")
         self.fp.clear()
-        self.start_btn.setText(tr("Show the phone code"))
+        self.start_btn.setText(tr("Show the QR code for phones"))
         self.state.setText(tr("Stopped. The code no longer works; the tools keep running until you stop them."))
 
     def shutdown(self):
@@ -238,9 +238,9 @@ class PhoneHubDock(QDockWidget):
             elif not on:
                 label.setText(tr("Not running"))
             elif link is None:
-                label.setText(tr("On - not on the phone page"))
+                label.setText(tr("Running - not ready for the phone yet"))
             else:
-                label.setText(tr("On - on the phone page"))
+                label.setText(tr("Running - available on the phone page"))
             btn.setText(tr("Stop") if on else tr("Start"))
             items.append({"id": f.id, "on": bool(on), "link": link})
         if self.server is not None:

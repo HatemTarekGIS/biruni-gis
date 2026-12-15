@@ -132,7 +132,7 @@ TERMS = [
     ("Detect Feature Changes", "biruni:comparelayers", ""),
     ("Feature Compare", "biruni:comparelayers", ""),
     ("Validate Data (Data Reviewer checks)", "biruni:deliverycheck", "The rules come from an Excel spec sheet."),
-    ("Attribute Rules", "attribute_rules", ""),
+    ("Field Rules", "attribute_rules", ""),
     ("Domains", "attribute_rules", "Lists of allowed values and ranges are set per field."),
     ("Editor Tracking", "activity_report", "Biruni records the work on the whole project, with an Excel report."),
     ("Closest Facility", "biruni:closestfacility", ""),

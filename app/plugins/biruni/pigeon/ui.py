@@ -63,7 +63,7 @@ class PigeonDialog(QDialog):
     def __init__(self, plugin, node):
         super().__init__(plugin.iface.mainWindow())
         self.plugin, self.node = plugin, node
-        self.setWindowTitle(tr("Carrier Pigeon"))
+        self.setWindowTitle(tr("Carrier Pigeon - sync without a network"))
         self.setMinimumWidth(520)
         v = QVBoxLayout(self)
         intro = QLabel(tr("Where there is no network: give your pack to anyone of the room (a USB stick, a phone over "
@@ -89,10 +89,10 @@ class PigeonDialog(QDialog):
             b.setEnabled(light is not None)
             if light is None:
                 b.setToolTip(tr("Light sync is not available on this computer."))
-        g.addWidget(QLabel(tr("Give")), 0, 0)
+        g.addWidget(QLabel(tr("Hand over a pack")), 0, 0)
         g.addWidget(self.save_btn, 0, 1)
         g.addWidget(self.show_btn, 0, 2)
-        g.addWidget(QLabel(tr("Take")), 1, 0)
+        g.addWidget(QLabel(tr("Receive a pack")), 1, 0)
         g.addWidget(self.open_btn, 1, 1)
         g.addWidget(self.read_btn, 1, 2)
         v.addLayout(g)

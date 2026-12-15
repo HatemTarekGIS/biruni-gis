@@ -381,7 +381,7 @@ class ShareDialog(QDialog):
         intro.setWordWrap(True)
         v.addWidget(intro)
         on, limit = worker.load_share(worker.room_id(node))
-        self.on = QCheckBox(tr("Share my computer with this room"))
+        self.on = QCheckBox(tr("Lend my computer's processing power to this room"))
         self.on.setChecked(on and worker.sharing(node) is not None)
         v.addWidget(self.on)
         form = QFormLayout()
@@ -389,7 +389,7 @@ class ShareDialog(QDialog):
         for k in worker.LIMITS:
             self.limit.addItem(tr(LIMIT_TEXT[k]), k)
         self.limit.setCurrentIndex(worker.LIMITS.index(limit))
-        form.addRow(tr("How much"), self.limit)
+        form.addRow(tr("How much of this computer to share"), self.limit)
         v.addLayout(form)
         self.status = QLabel("")
         v.addWidget(self.status)

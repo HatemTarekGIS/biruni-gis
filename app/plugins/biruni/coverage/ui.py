@@ -76,7 +76,7 @@ class CoverageDialog(QDialog):
                            ("min_index", tr("the first parcel"))):
             self.merge.addItem(label, key)
         ff.addRow(tr("An overlap goes to"), self.merge)
-        self.clean_b = QPushButton(tr("Clean"))
+        self.clean_b = QPushButton(tr("Close Gaps and Overlaps"))
         self.clean_b.clicked.connect(lambda: self.clean())
         ff.addRow("", self.clean_b)
         self.tol = _metres(0.1, 3, 100.0)
@@ -85,7 +85,7 @@ class CoverageDialog(QDialog):
         srow = QHBoxLayout()
         srow.addWidget(self.tol)
         srow.addWidget(self.keep)
-        ff.addRow(tr("Simplify by"), srow)
+        ff.addRow(tr("Simplification tolerance"), srow)
         self.simp_b = QPushButton(tr("Simplify Keeping Shared Sides"))
         self.simp_b.clicked.connect(lambda: self.simplify())
         ff.addRow("", self.simp_b)

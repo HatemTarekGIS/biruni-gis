@@ -180,11 +180,13 @@ class OpenDialog(QDialog):
         self.me = QLineEdit(session.my_name())
         form.addRow(tr("Your name"), self.me)
         self.rights = QComboBox()
-        self.rights.addItem(tr("Can edit"), "edit")
-        self.rights.addItem(tr("Can edit, not delete"), "nodelete")
-        self.rights.addItem(tr("Data entry only"), "data")
+        self.rights.addItem(tr("Full editing: add, change, delete"), "edit")
+        self.rights.addItem(tr("Add and change, but not delete"), "nodelete")
+        self.rights.addItem(tr("Change attribute values only"), "data")
         self.rights.addItem(tr("Can only view"), "view")
-        form.addRow(tr("New members"), self.rights)
+        self.rights.setItemData(2, tr("Cannot add or delete features and cannot change their shapes: only the values in the attribute table."), Qt.ItemDataRole.ToolTipRole)
+        form.addRow(tr("Rights of new members"), self.rights)
+        self.rights.setToolTip(tr("What a member may do in the shared layers when he joins. You can change it later for each member and layer: right-click the member in the Team tab."))
         v.addLayout(form)
         self.approve = QCheckBox(tr("I approve each new member"))
         self.approve.setChecked(True)
@@ -246,7 +248,7 @@ class JoinDialog(QDialog):
         row = QHBoxLayout()
         row.addWidget(self.folder, 1)
         row.addWidget(pick)
-        form.addRow(tr("Keep the room's map in"), row)
+        form.addRow(tr("Folder for the room's map on this computer"), row)
         v.addLayout(form)
         self.drive_box = QFrame()
         dv = QVBoxLayout(self.drive_box)
@@ -291,7 +293,7 @@ class JoinDialog(QDialog):
                                   "itself."))
 
     def _pick(self):
-        d = QFileDialog.getExistingDirectory(self, tr("Keep the room's map in"), self.folder.text())
+        d = QFileDialog.getExistingDirectory(self, tr("Folder for the room's map on this computer"), self.folder.text())
         if d:
             self.folder.setText(d)
 
@@ -740,7 +742,7 @@ class TeamDock(QDockWidget):
                  ("conflicts", tr("need a decision")), ("apply", tr("average write time")),
                  ("queue", tr("waiting to be written")), ("traffic", tr("traffic in / out")),
                  ("uptime", tr("server running for")), ("size", tr("shared data")),
-                 ("epoch", tr("host changes")), ("next", tr("takes over if this computer stops")))
+                 ("epoch", tr("times the host changed")), ("next", tr("next host if this computer stops")))
         for i, (k, title) in enumerate(specs):
             t = Tile(title)
             self.tiles[k] = t
@@ -819,7 +821,7 @@ class TeamDock(QDockWidget):
         bv.addLayout(msg)
         tools = QGridLayout()
         for i, (text, fn) in enumerate(((tr("Back up now"), self._backup), (tr("Export the change log"), self._export),
-                                        (tr("Map of today's work"), self._heat), (tr("Test the network"), self._probe),
+                                        (tr("Map of today's work"), self._heat), (tr("Check that members can find the room"), self._probe),
                                         (tr("Change the room code"), self._change_code))):
             b = QPushButton(text)
             b.clicked.connect(fn)
@@ -1519,16 +1521,16 @@ class TeamDock(QDockWidget):
         menu = QMenu(self)
         for key, lyr in n.layers.items():
             sub = menu.addMenu(lyr.name())
-            for right, label in (("edit", tr("Can edit")), ("nodelete", tr("Can edit, not delete")),
-                                 ("data", tr("Data entry only")), ("view", tr("Can only view"))):
+            for right, label in (("edit", tr("Full editing: add, change, delete")), ("nodelete", tr("Add and change, but not delete")),
+                                 ("data", tr("Change attribute values only")), ("view", tr("Can only view"))):
                 a = sub.addAction(label)
                 a.setCheckable(True)
                 a.setChecked((m.get("rights") or {}).get(key, "edit") == right)
                 a.triggered.connect(lambda _=False, k=key, r=right: n.hub.set_rights(m["id"], k, r))
         zone = menu.addMenu(tr("Area of work"))
-        a = zone.addAction(tr("The selected features"))
+        a = zone.addAction(tr("Limit to the selected features"))
         a.triggered.connect(lambda: self._set_area(m))
-        a = zone.addAction(tr("Anywhere"))
+        a = zone.addAction(tr("No limit (anywhere)"))
         a.setCheckable(True)
         a.setChecked(area.of(m.get("rights")) is None)
         a.triggered.connect(lambda: (n.hub.set_area(m["id"], None), self._show_areas()))

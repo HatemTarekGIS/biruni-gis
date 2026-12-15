@@ -390,7 +390,7 @@ def _source_chip(entry):
     if src == "builtin":
         return tr("Built-in"), "neutral"
     if src == "modified":
-        return tr("Office version"), "accent"
+        return tr("Built-in, edited"), "accent"
     return tr("Custom v{n}").format(n=entry["rev"]), "accent"
 
 
@@ -520,7 +520,7 @@ class TemplateGallery(QWidget):
             QShortcut(QKeySequence("Ctrl+F"), self, activated=self.search.setFocus)
         v.addLayout(bar)
 
-        self.ready = _Section(tr("Ready templates"))
+        self.ready = _Section(tr("Built-in templates"))
         self.mine = _Section(tr("My templates"))
         self.grid = self.ready.grid  # the first grid (older code and tests ask for `grid`)
         holder = QWidget()
@@ -698,7 +698,7 @@ class TemplateGallery(QWidget):
         more.add(tr("Export…"), lambda: self.export_template(sid), "file-export")
         more.add(tr("Version history…"), lambda: self.show_history(sid), "history")
         if e["source"] != "builtin":
-            more.add(tr("Restore the shipped version") if e["source"] == "modified" else tr("Delete"),
+            more.add(tr("Restore the original built-in version") if e["source"] == "modified" else tr("Delete"),
                      lambda: self.delete_template(sid), "trash", danger=True, separator_before=True)
 
     # -- data ------------------------------------------------------------------------------------------------------
@@ -865,7 +865,7 @@ class TemplateGallery(QWidget):
         if e is None or e["source"] == "builtin":
             return False
         if e["source"] == "modified":
-            ok = self._confirm(tr("Restore the shipped version"),
+            ok = self._confirm(tr("Restore the original built-in version"),
                                tr("Return «{title}» to the shipped version? Your changes stay in the version history.").format(title=e["title"]))
         else:
             ok = self._confirm(tr("Delete"), tr("Delete the template «{title}»? Jobs already created keep their own copy.").format(title=e["title"]))

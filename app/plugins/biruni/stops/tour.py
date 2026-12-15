@@ -42,10 +42,10 @@ class Caption(QFrame):
         ctl = QHBoxLayout()
         ctl.setSpacing(2)
         rtl = QApplication.layoutDirection() == Qt.LayoutDirection.RightToLeft
-        self.prev_btn = self._btn("stops/player-track-next" if rtl else "stops/player-track-prev", tr("Previous stop"),
+        self.prev_btn = self._btn("stops/player-track-next" if rtl else "stops/player-track-prev", tr("Previous view"),
                                   tour.previous)
         self.pause_btn = self._btn("stops/player-pause", tr("Pause (Space)"), tour.toggle_pause)
-        self.next_btn = self._btn("stops/player-track-prev" if rtl else "stops/player-track-next", tr("Next stop"),
+        self.next_btn = self._btn("stops/player-track-prev" if rtl else "stops/player-track-next", tr("Next view"),
                                   tour.next)
         hint = QLabel(tr("Esc ends the tour"))
         hint.setObjectName("CapCount")

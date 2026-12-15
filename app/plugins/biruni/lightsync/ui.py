@@ -26,8 +26,8 @@ def _preset():
 
 
 def _preset_names():
-    return [("weak", tr("Weak camera (slow, large squares)")), ("normal", tr("Normal")),
-            ("strong", tr("Sharp camera, big screen (fast)"))]
+    return [("weak", tr("Slow: for a weak camera (large squares)")), ("normal", tr("Normal")),
+            ("strong", tr("Fast: needs a sharp camera and a big screen"))]
 
 
 def _size(n):
@@ -381,8 +381,7 @@ class SendFileDialog(QDialog):
         pick.clicked.connect(self._pick)
         row.addWidget(pick)
         v.addLayout(row)
-        self.seal = QCheckBox(tr("Seal it with a passphrase (anyone who films the screen sees only unreadable "
-                                 "bytes)"))
+        self.seal = QCheckBox(tr("Encrypt it with a passphrase (anyone who films the screen sees only unreadable bytes)"))
         self.seal.setChecked(True)
         v.addWidget(self.seal)
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)

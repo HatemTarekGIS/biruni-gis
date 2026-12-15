@@ -68,7 +68,7 @@ def job_actions(row):
         return out
     out += [("map", tr("Show on the map"), "map-pin", False, False),
             ("duplicate", tr("Duplicate as a new job"), "copy", False, False),
-            ("archive", tr("Build archive"), "file-zip", False, False)]
+            ("archive", tr("Build job archive"), "file-zip", False, False)]
     if row["status"] == "closed":
         out.append(("reopen", tr("Reopen job"), "refresh", False, True))
     else:
@@ -767,7 +767,7 @@ class SchemaOutlineDialog(QDialog):
         head.setObjectName("Title")
         v.addWidget(head)
         self.tree = QTreeWidget()
-        self.tree.setHeaderLabels([tr("Item"), tr("Kind"), tr("Photos")])
+        self.tree.setHeaderLabels([tr("Item"), tr("Type"), tr("Photos")])
         self.tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         v.addWidget(self.tree, 1)
         t = tokens(self)
@@ -1004,7 +1004,7 @@ class JobDetail(QWidget):
             self._close_key = "close"
         self.more.clearActions()
         if not row["unknown"]:
-            self.more.add(tr("Build archive"), lambda: self.actionRequested.emit("archive", self.job_id), "file-zip")
+            self.more.add(tr("Build job archive"), lambda: self.actionRequested.emit("archive", self.job_id), "file-zip")
             self.more.add(tr("Search archive…"), lambda: self.actionRequested.emit("search_archive", self.job_id),
                           "search")
             self.more.add(tr("Open the job folder"), lambda: self.actionRequested.emit("folder", self.job_id),

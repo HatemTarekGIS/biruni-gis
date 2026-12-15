@@ -655,7 +655,8 @@ class DriveArchiveBox(QWidget):
         self.start_dir = start_dir
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
-        self.enable = QCheckBox(tr("Also archive to Google Drive"))
+        self.enable = QCheckBox(tr("Also copy each job archive to Google Drive"))
+        self.enable.setToolTip(tr("The two boxes below choose the format (plain folder, ZIP, or ZIP locked with a password) and the photo size (original, high quality, compact)."))
         v.addWidget(self.enable)
         row = QHBoxLayout()
         self.target = QLineEdit()
@@ -663,11 +664,11 @@ class DriveArchiveBox(QWidget):
         self.pick_btn = QPushButton(tr("Change…"))
         row.addWidget(self.target, 1)
         row.addWidget(self.pick_btn)
-        v.addWidget(QLabel(tr("Folder inside the Google Drive synced folder")))
+        v.addWidget(QLabel(tr("Folder that Google Drive syncs on this computer")))
         v.addLayout(row)
         row2 = QHBoxLayout()
         self.fmt = QComboBox()
-        for key, label in (("folder", tr("Open folder")), ("zip", tr("ZIP file")),
+        for key, label in (("folder", tr("Normal folder (no ZIP)")), ("zip", tr("ZIP file")),
                            ("aes", tr("Encrypted ZIP file (password)"))):
             self.fmt.addItem(label, key)
         self.level = QComboBox()
@@ -716,7 +717,7 @@ class DriveArchiveBox(QWidget):
             self._password_once()
 
     def _pick(self):
-        d = QFileDialog.getExistingDirectory(self, tr("Folder inside the Google Drive synced folder"),
+        d = QFileDialog.getExistingDirectory(self, tr("Folder that Google Drive syncs on this computer"),
                                              self.target.text() or self.start_dir)
         if d:
             set_config(target=d)

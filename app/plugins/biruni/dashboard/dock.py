@@ -159,7 +159,8 @@ class CardDialog(QDialog):
         gl.addWidget(self.widgets)
         lay.addWidget(g)
 
-        g = QGroupBox(tr("Fields kept back (never leave this PC)"))
+        g = QGroupBox(tr("Hidden fields (they never leave this PC)"))
+        g.setToolTip(tr("Tick the fields this card must not show."))
         gl = QVBoxLayout(g)
         self.hide = QListWidget()
         for name in all_fields(d):
@@ -198,7 +199,7 @@ class CardDialog(QDialog):
             lay.addWidget(g)
 
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        bb.button(QDialogButtonBox.StandardButton.Ok).setText(tr("Make the card"))
+        bb.button(QDialogButtonBox.StandardButton.Ok).setText(tr("Create the access card"))
         bb.accepted.connect(self._ok)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
@@ -383,7 +384,7 @@ def _when(ts):
 class SealDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle(tr("Check a seal"))
+        self.setWindowTitle(tr("Check a number's seal"))
         lay = QVBoxLayout(self)
         lay.addWidget(QLabel(tr("Every number of a Biruni dashboard carries a seal. Paste its code (as on the "
                                 "screenshot) or its seal text to see whether the number is genuine.")))
@@ -508,7 +509,8 @@ class DashboardDock(QDockWidget):
         self.state.setWordWrap(True)
         gl.addWidget(self.state)
         row = QHBoxLayout()
-        self.share_b = QPushButton(tr("Give someone a card…"))
+        self.share_b = QPushButton(tr("Give someone an access card…"))
+        self.share_b.setToolTip(tr("An access card is a personal link that shows only the widgets, fields and area you choose, for a limited time."))
         self.share_b.clicked.connect(self.share)
         self.tv_b = QPushButton(tr("Big screen on this PC"))
         self.tv_b.clicked.connect(self.tv)
@@ -517,7 +519,7 @@ class DashboardDock(QDockWidget):
         gl.addLayout(row)
         lay.addWidget(g)
 
-        g = QGroupBox(tr("Cards (who sees what)"))
+        g = QGroupBox(tr("Access cards (who sees what)"))
         gl = QVBoxLayout(g)
         self.cards = QListWidget()
         gl.addWidget(self.cards)
@@ -532,7 +534,7 @@ class DashboardDock(QDockWidget):
         lay.addWidget(g)
 
         row = QHBoxLayout()
-        seal = QPushButton(tr("Check a seal…"))
+        seal = QPushButton(tr("Check a number's seal…"))
         seal.clicked.connect(lambda: SealDialog(self).exec())
         row.addWidget(seal)
         more = self._more_button()
@@ -704,7 +706,7 @@ class DashboardDock(QDockWidget):
             if p.get("zone"):
                 extra.append(tr("zone"))
             if p.get("hide"):
-                extra.append(tr("{n} fields kept back").format(n=len(p["hide"])))
+                extra.append(tr("{n} hidden fields").format(n=len(p["hide"])))
             if p.get("widgets") != "*":
                 extra.append(tr("{n} widgets").format(n=len(p.get("widgets") or [])))
             it = QListWidgetItem(f"{p.get('name') or p['id']}  ·  {state}" + (f"  ·  {', '.join(extra)}" if extra else ""))

@@ -640,14 +640,14 @@ def print_ui(plugin, dock=None):
     parent = dock if dock is not None else getattr(getattr(plugin, "iface", None), "mainWindow", lambda: None)()
     d = dock.current() if dock is not None and hasattr(dock, "current") else None
     if d is None:
-        QMessageBox.information(parent, tr("Live paper"), tr("Choose a dashboard in the list first."))
+        QMessageBox.information(parent, tr("Live printed map"), tr("Choose a dashboard in the list first."))
         return None
     maps = map_widgets(d)
     if not maps:
-        QMessageBox.information(parent, tr("Live paper"), tr("This dashboard has no map to print."))
+        QMessageBox.information(parent, tr("Live printed map"), tr("This dashboard has no map to print."))
         return None
     dlg = QDialog(parent)
-    dlg.setWindowTitle(tr("Print a live paper"))
+    dlg.setWindowTitle(tr("Print a live map"))
     form = QFormLayout(dlg)
     form.addRow(QLabel(tr("A map printed with markers: point a phone at it and the parcels come alive with the "
                           "dashboard's live state.")))
@@ -698,7 +698,7 @@ def print_ui(plugin, dock=None):
         p = make_paper(d, wbox.currentData(), sbox.currentData(), obox.currentData(), pdf_path=path, lang=lang,
                        url_fn=url_fn)
     except ValueError as e:
-        QMessageBox.warning(parent, tr("Live paper"), str(e))
+        QMessageBox.warning(parent, tr("Live printed map"), str(e))
         return None
     QDesktopServices.openUrl(QUrl.fromLocalFile(path))
     return p

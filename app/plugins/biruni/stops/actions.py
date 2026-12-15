@@ -21,7 +21,7 @@ def _bar(plugin):
 
 def _info(plugin, text, level=None, duration=4):
     try:
-        _bar(plugin).pushMessage(tr("Map Stops"), text, level if level is not None else Qgis.MessageLevel.Info,
+        _bar(plugin).pushMessage(tr("Saved Views"), text, level if level is not None else Qgis.MessageLevel.Info,
                                  duration)
     except (AttributeError, TypeError):
         pass
@@ -38,7 +38,7 @@ def new_stop(plugin, name=None, scope=None):
     canvas = plugin.iface.mapCanvas()
     stop = store.capture(canvas, name=name, scope=scope)
     if stop is None:
-        _warn(plugin, tr("The stop could not be saved."))
+        _warn(plugin, tr("The view could not be saved."))
         return None
     where = tr("all my projects") if stop.scope == USER else tr("this project")
     _info(plugin, tr("Saved «{name}» in {where}.").format(name=stop.name, where=where), Qgis.MessageLevel.Success, 3)
@@ -79,7 +79,7 @@ def jump_to_number(plugin, n):
     stops = store_for(plugin).stops()
     if 1 <= n <= len(stops):
         return go_to(plugin, stops[n - 1])
-    _info(plugin, tr("There is no stop {n} yet.").format(n=n))
+    _info(plugin, tr("There is no saved view {n} yet.").format(n=n))
     return False
 
 
@@ -129,7 +129,7 @@ def play_tour(plugin, ids=None):
     stops = [store.get(i) for i in ids] if ids else store.stops()
     stops = [s for s in stops if s is not None]
     if not stops:
-        _info(plugin, tr("Save a few stops first - the tour plays them in order."))
+        _info(plugin, tr("Save a few views first - the tour plays them in order."))
         return None
     return start_tour(plugin, stops)
 
@@ -248,7 +248,7 @@ def _keep(plugin, dlg):
 
 # ---- export / import -------------------------------------------------------------------------------------------
 def _filters():
-    return ";;".join([tr("Biruni stops, with pictures (*.stops)"), tr("Spatial bookmarks (*.xml)"),
+    return ";;".join([tr("Biruni saved views, with pictures (*.stops)"), tr("Spatial bookmarks (*.xml)"),
                       tr("ArcGIS Pro bookmarks (*.bkmx)"), tr("Google Earth, with pictures (*.kmz)"),
                       tr("Google Earth (*.kml)")])
 
@@ -265,10 +265,10 @@ def export_dialog(plugin, ids=None):
     stops = [store.get(i) for i in ids] if ids else store.stops()
     stops = [s for s in stops if s is not None]
     if not stops:
-        _info(plugin, tr("There are no stops to export yet."))
+        _info(plugin, tr("There are no saved views to export yet."))
         return None
-    path, chosen = QFileDialog.getSaveFileName(plugin.iface.mainWindow(), tr("Export stops"),
-                                               os.path.join(_last_dir(), tr("Map stops") + ".stops"), _filters())
+    path, chosen = QFileDialog.getSaveFileName(plugin.iface.mainWindow(), tr("Export saved views"),
+                                               os.path.join(_last_dir(), tr("Saved views") + ".stops"), _filters())
     if not path:
         return None
     if not os.path.splitext(path)[1]:
@@ -280,7 +280,7 @@ def export_dialog(plugin, ids=None):
     except (OSError, ValueError) as e:
         _warn(plugin, tr("Could not export: {e}").format(e=e))
         return None
-    _info(plugin, tr("Exported {n} stops to {file}.").format(n=n, file=os.path.basename(path)),
+    _info(plugin, tr("Exported {n} saved views to {file}.").format(n=n, file=os.path.basename(path)),
           Qgis.MessageLevel.Success)
     return path
 
@@ -288,8 +288,8 @@ def export_dialog(plugin, ids=None):
 def import_dialog(plugin):
     from .formats import import_into
 
-    all_types = tr("All stop files (*.stops *.xml *.bkmx *.kmz *.kml)")
-    path, _f = QFileDialog.getOpenFileName(plugin.iface.mainWindow(), tr("Import stops"), _last_dir(),
+    all_types = tr("All saved view files (*.stops *.xml *.bkmx *.kmz *.kml)")
+    path, _f = QFileDialog.getOpenFileName(plugin.iface.mainWindow(), tr("Import saved views"), _last_dir(),
                                            all_types + ";;" + _filters())
     if not path:
         return None
@@ -300,7 +300,7 @@ def import_dialog(plugin):
     except (OSError, ValueError, KeyError) as e:
         _warn(plugin, tr("Could not import {file}: {e}").format(file=os.path.basename(path), e=e))
         return None
-    _info(plugin, tr("Imported {n} stops from {file}.").format(n=len(added), file=os.path.basename(path)),
+    _info(plugin, tr("Imported {n} saved views from {file}.").format(n=len(added), file=os.path.basename(path)),
           Qgis.MessageLevel.Success)
     return added
 
@@ -310,10 +310,10 @@ class OptionsDialog(QDialog):
     def __init__(self, plugin, parent=None):
         super().__init__(parent or plugin.iface.mainWindow())
         self.plugin = plugin
-        self.setWindowTitle(tr("Map Stops - Options"))
+        self.setWindowTitle(tr("Saved Views - Options"))
         v = QVBoxLayout(self)
         form = QFormLayout()
-        self.fly = QCheckBox(tr("Fly smoothly to a stop"))
+        self.fly = QCheckBox(tr("Fly smoothly to a saved view"))
         self.fly.setChecked(setting("fly"))
         self.fly_s = QDoubleSpinBox()
         self.fly_s.setRange(0.2, 3.0)
@@ -332,21 +332,21 @@ class OptionsDialog(QDialog):
         self.pause.setRange(1, 60)
         self.pause.setSuffix(" " + tr("s"))
         self.pause.setValue(setting("tour_pause"))
-        form.addRow(tr("Tour: stay at each stop"), self.pause)
+        form.addRow(tr("Tour: stay at each view"), self.pause)
         self.keys = QComboBox()
         for key, text in (("alt", tr("Alt+1 … Alt+9")), ("ctrl_alt", tr("Ctrl+Alt+1 … Ctrl+Alt+9")),
                           ("off", tr("None"))):
             self.keys.addItem(text, key)
         self.keys.setCurrentIndex(max(0, self.keys.findData(setting("jump_keys"))))
-        self.keys.setToolTip(tr("Ctrl+1 … Ctrl+9 already open panels, so stops use Alt."))
-        form.addRow(tr("Go to the first nine stops with"), self.keys)
+        self.keys.setToolTip(tr("Ctrl+1 … Ctrl+9 already open panels, so saved views use Alt."))
+        form.addRow(tr("Go to the first nine saved views with"), self.keys)
         self.keep_scale = QCheckBox(tr("Keep the saved scale (else the whole saved area is shown)"))
         self.keep_scale.setChecked(setting("keep_scale"))
         form.addRow(self.keep_scale)
-        self.layers = QCheckBox(tr("New stops remember which layers are on"))
+        self.layers = QCheckBox(tr("New saved views remember which layers are on"))
         self.layers.setChecked(setting("remember_layers"))
         form.addRow(self.layers)
-        self.names = QCheckBox(tr("Name new stops after the place under the map centre"))
+        self.names = QCheckBox(tr("Name new saved views after the place under the map centre"))
         self.names.setChecked(setting("place_names"))
         form.addRow(self.names)
         where = QHBoxLayout()
@@ -359,11 +359,11 @@ class OptionsDialog(QDialog):
         where.addWidget(self.in_project)
         where.addWidget(self.in_user)
         where.addStretch(1)
-        form.addRow(tr("Save new stops in"), where)
+        form.addRow(tr("Keep new saved views in"), where)
         v.addLayout(form)
         qgis_row = QHBoxLayout()
         qgis_btn = QPushButton(tr("Spatial bookmark manager…"))
-        qgis_btn.setToolTip(tr("Every stop is also a spatial bookmark - the Spatial Bookmarks panel shows them too."))
+        qgis_btn.setToolTip(tr("Every saved view is also a spatial bookmark - the Spatial Bookmarks panel shows them too."))
         qgis_btn.clicked.connect(self._qgis_manager)
         qgis_row.addWidget(qgis_btn)
         qgis_row.addStretch(1)

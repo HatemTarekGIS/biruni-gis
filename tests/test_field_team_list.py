@@ -277,7 +277,7 @@ check({"dev_ahmed_000001", "dev_sara_0000002", "dev_omar_0000003"}.issubset(set(
       f"all 3 surveyors appear in the table ({list(s_rows)})")
 ahmed_it = s_rows["dev_ahmed_000001"]
 sara_it = s_rows["dev_sara_0000002"]
-check(ahmed_it.text(4) == "± 5 m" and ahmed_it.text(6) == "Direct"
+check(ahmed_it.text(4) == "± 5 m" and ahmed_it.text(6) == "Direct link"
       and ahmed_it.text(7) == "2" and ahmed_it.text(8) == "2" and ahmed_it.text(9) == "0",
       f"Ahmed stats: avg acc ± 5 m, Direct, 2 today, 2 total, 0 previews ({[ahmed_it.text(c) for c in range(11)]})")
 check(sara_it.text(4) == "± 8 m" and sara_it.text(6) == "Relay"

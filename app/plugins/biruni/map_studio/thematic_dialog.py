@@ -75,7 +75,7 @@ class ThematicDialog(QDialog):
         self.second_box.setFilters(QgsFieldProxyModel.Filter.Numeric)
         form.addRow(tr("Layer"), self.layer_box)
         form.addRow(tr("Field"), self.field_box)
-        form.addRow(tr("Second field (optional)"), self.second_box)
+        form.addRow(tr("Second field (optional, for two variables)"), self.second_box)
         root.addLayout(form)
         self.kind = QLabel()
         self.kind.setWordWrap(True)
@@ -92,8 +92,10 @@ class ThematicDialog(QDialog):
         self.classes.setRange(2, 9)
         self.classes.setValue(5)
         self.palette = QComboBox()
-        for name in ("ylgnbu", "viridis", "blues", "magma", "cividis", "greys"):
-            self.palette.addItem(name, name)
+        for name, text in (("ylgnbu", tr("Yellow to blue")), ("viridis", tr("Viridis (colour-blind safe)")),
+                           ("blues", tr("Blues")), ("magma", tr("Magma (black to yellow)")),
+                           ("cividis", tr("Cividis (colour-blind safe)")), ("greys", tr("Greys"))):
+            self.palette.addItem(text, name)
         self.normalise = QComboBox()
         self.normalise.addItem(tr("As it is"), "")
         self.normalise.addItem(tr("Per km²"), "area")
@@ -101,7 +103,7 @@ class ThematicDialog(QDialog):
         opts.addWidget(self.classes)
         opts.addWidget(QLabel(tr("Colours")))
         opts.addWidget(self.palette)
-        opts.addWidget(QLabel(tr("Divide by")))
+        opts.addWidget(QLabel(tr("Show values")))
         opts.addWidget(self.normalise, 1)
         root.addLayout(opts)
         self.status = QLabel()

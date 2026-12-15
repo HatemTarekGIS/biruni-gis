@@ -158,7 +158,7 @@ def options(tid):
                         Opt("dx", tr("Step X"), "length", 10.0, -1e9, 1e9),
                         Opt("dy", tr("Step Y"), "length", 0.0, -1e9, 1e9),
                         Opt("dangle", tr("Step angle (clockwise)"), "angle", 0.0, -360, 360, decimals=4),
-                        Opt("pivot", tr("Turn around"), "choice", "each", choices=pivots)],
+                        Opt("pivot", tr("Rotate around"), "choice", "each", choices=pivots)],
         "copy_parallel": [Opt("distance", tr("Distance"), "length", 5.0, 0.0001, 1e7),
                           Opt("side", tr("Which side"), "choice", "both",
                               choices=[("left", tr("Left (outside for polygons)")),
@@ -186,8 +186,8 @@ def options(tid):
                             choices=[("extend", tr("Extend")), ("trim", tr("Trim"))])],
         "edit_vertices": [Opt("vertices", "", "vertices")],
         "generalize": [Opt("tolerance", tr("Tolerance"), "length", 1.0, 0.0001, 1e7)],
-        "smooth": [Opt("iterations", tr("Iterations"), "int", 3, 1, 10),
-                   Opt("offset", tr("Corner cut"), "number", 0.25, 0.01, 0.5, decimals=2)],
+        "smooth": [Opt("iterations", tr("Smoothing passes"), "int", 3, 1, 10),
+                   Opt("offset", tr("Corner cut (share of each side)"), "number", 0.25, 0.01, 0.5, decimals=2)],
         "merge": [Opt("main", tr("Keep the attributes of"), "feature"), Opt("rules", "", "rules")],
         "clip": [Opt("keep", tr("Keep the part"), "choice", "inside",
                      choices=[("inside", tr("The part inside (clip)")), ("outside", tr("The part outside (erase)"))])],
@@ -196,7 +196,7 @@ def options(tid):
         "change_values": [Opt("field", tr("Field"), "field"), Opt("value", tr("Value"), "text", ""),
                           Opt("empty", tr("Make it empty"), "bool", False)],
         "remove_spikes": [Opt("angle", tr("Sharper than"), "angle", 10.0, 0.01, 90, decimals=2)],
-        "remove_duplicates": [Opt("tolerance", tr("Shorter than"), "length", 0.01, 0.0, 1e6, decimals=4)],
+        "remove_duplicates": [Opt("tolerance", tr("Vertices closer than"), "length", 0.01, 0.0, 1e6, decimals=4)],
         "close_gaps": [Opt("tolerance", tr("Gap tolerance"), "length", 0.1, 0.0001, 1e6, decimals=4)],
     }.get(tid, [])
 

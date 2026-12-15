@@ -154,7 +154,7 @@ class DrawDialog(QDialog):
             self.layer.setCurrentIndex(self.layer.findData(act.id()))
         form.addRow(tr("Layer to review"), self.layer)
         self.by_room = QRadioButton(tr("The team room's record (who last changed each feature)"))
-        self.by_field = QRadioButton(tr("A field"))
+        self.by_field = QRadioButton(tr("A field that holds the author's name"))
         self.by_one = QRadioButton(tr("The whole layer is one person's work"))
         self.grp = QButtonGroup(self)
         for b in (self.by_room, self.by_field, self.by_one):
@@ -176,17 +176,17 @@ class DrawDialog(QDialog):
         form.addRow(tr("Reviewers"), self.reviewers)
         self.aql = self._rate(1.0)
         self.aql.setToolTip(tr("Work with this error rate or less is accepted almost always (95 times in 100)."))
-        form.addRow(tr("Acceptable error rate"), self.aql)
+        form.addRow(tr("Acceptable error rate (up to)"), self.aql)
         self.ltpd = self._rate(5.0)
         self.ltpd.setToolTip(tr("Work with this error rate or more is rejected almost always (90 times in 100)."))
-        form.addRow(tr("Rejected error rate"), self.ltpd)
+        form.addRow(tr("Unacceptable error rate (from)"), self.ltpd)
         v.addLayout(form)
-        self.plan_btn = QPushButton(tr("1. Seal the data"))
+        self.plan_btn = QPushButton(tr("1. Fix the data and make the commitment"))
+        self.plan_btn.setToolTip(tr("Records a fingerprint of the data, the plan and the reviewers. After that nobody can change the data or choose the sample to favour anyone."))
         self.plan_btn.clicked.connect(self.seal)
         v.addWidget(self.plan_btn)
         self.table = QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels([tr("Person"), tr("Features"), tr("To review"), tr("Accepted with "
-                                                                                                 "at most")])
+        self.table.setHorizontalHeaderLabels([tr("Person"), tr("Features"), tr("To review"), tr("Most errors accepted")])
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setFixedHeight(130)
@@ -207,7 +207,7 @@ class DrawDialog(QDialog):
         v.addWidget(note)
         sr = QHBoxLayout()
         self.salt = QLineEdit()
-        self.salt.setPlaceholderText(tr("The salt given by the team"))
+        self.salt.setPlaceholderText(tr("A random word from the team (the salt)"))
         sr.addWidget(self.salt, 1)
         self.draw_btn = QPushButton(tr("2. Draw"))
         self.draw_btn.setEnabled(False)
@@ -317,7 +317,7 @@ class DrawDialog(QDialog):
         store.write_draw(rev, drw, d, lyr)
         style(rev)
         alone = sum(1 for it in d["sample"] if not it[3])
-        msg = tr("{n} features were drawn and given to the reviewers. Each reviewer opens «Review my share».").format(
+        msg = tr("{n} features were drawn and given to the reviewers. Each reviewer opens «Review my features».").format(
             n=len(d["sample"]))
         if alone:
             msg += "\n" + tr("{n} could not be given: their author is the only reviewer.").format(n=alone)
@@ -345,7 +345,7 @@ def draw_ui(plugin):
 # ---- reviewing --------------------------------------------------------------------------------------------------
 class ReviewDock(QDockWidget):
     def __init__(self, plugin):
-        super().__init__(tr("Review my share"), plugin.iface.mainWindow())
+        super().__init__(tr("Review my features"), plugin.iface.mainWindow())
         self.setObjectName("BiruniPeerReview")
         self.plugin = plugin
         self.rows, self.i = [], 0
@@ -355,7 +355,7 @@ class ReviewDock(QDockWidget):
         self.draw = QComboBox()
         form.addRow(tr("Draw"), self.draw)
         self.me = QComboBox()
-        form.addRow(tr("I am"), self.me)
+        form.addRow(tr("Reviewer (me)"), self.me)
         v.addLayout(form)
         self.where = QLabel()
         self.where.setWordWrap(True)
@@ -480,7 +480,7 @@ class ReviewDock(QDockWidget):
         r.update(verdict=verdict, changed=int(changed))
         if changed:
             self.plugin.iface.messageBar().pushMessage(
-                tr("Review my share"), tr("This feature changed after the draw: the verdict is kept with that "
+                tr("Review my features"), tr("This feature changed after the draw: the verdict is kept with that "
                                           "note."), Qgis.MessageLevel.Warning, 6)
         self.note.clear()
         nxt = next((k for k in range(self.i + 1, len(self.rows)) if not self.rows[k]["verdict"]), None)
@@ -495,7 +495,7 @@ _DOCK = [None]
 def review_ui(plugin):
     rev, drw = tables()
     if rev is None or not store.draws_in(drw):
-        QMessageBox.information(plugin.iface.mainWindow(), tr("Review my share"),
+        QMessageBox.information(plugin.iface.mainWindow(), tr("Review my features"),
                                 tr("There is no draw on this map yet. Make one with «Peer Review Lottery», or open "
                                    "the map's GeoPackage that holds the reviews."))
         return None

@@ -193,11 +193,11 @@ def _format_avg_caption(avg):
 
 def _avg_mode_label(mode_code):
     if mode_code == "m":
-        return tr("Manual")
+        return tr("Chosen by the field member")
     if mode_code == "a":
-        return tr("Automatic")
+        return tr("Automatic (phone still)")
     if mode_code == "r":
-        return tr("Required")
+        return tr("Required before the photo")
     return "—"
 
 
@@ -1261,7 +1261,7 @@ def _draw_stats_page(painter, pen, model, blocks, page_no, total_pages, rtl=True
                 pen, x0, y, w,
                 [
                     tr("Item"),
-                    tr("Mode"),
+                    tr("Averaging mode"),
                     tr("Readings"),
                     tr("Spread (m)"),
                     tr("Best accuracy (m)"),

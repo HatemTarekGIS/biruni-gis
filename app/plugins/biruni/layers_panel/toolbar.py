@@ -52,11 +52,11 @@ def tip(key):
         "collapse": (tr("Collapse all"), tr("Close every group and every legend.")),
         "remove": (tr("Remove layer or group"),
                    tr("Take the selected layers or groups off the map. The files themselves are not deleted.")),
-        "solo": (tr("Solo peek"), tr("Show only the selected layers on the map; click again to bring the others "
+        "solo": (tr("Show only selected"), tr("Show only the selected layers on the map; click again to bring the others "
                                      "back exactly as they were. Tip: Alt+click a layer.")),
-        "arrange": (tr("Smart arrange"), tr("Group the layers by kind so points draw above lines, lines above "
+        "arrange": (tr("Arrange by layer type"), tr("Group the layers by kind so points draw above lines, lines above "
                                             "areas and areas above images. Shows a preview first.")),
-        "arrange_undo": (tr("Undo arrange"), tr("Bring back the groups and order from before Smart arrange.")),
+        "arrange_undo": (tr("Undo arrange"), tr("Bring back the groups and order from before Arrange by layer type.")),
     }[key]
     return f"<b>{title}</b><br>{line}"
 

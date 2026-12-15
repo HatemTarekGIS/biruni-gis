@@ -49,11 +49,15 @@ class BackupDialog(QDialog):
         self._log_tab()
         row = QHBoxLayout()
         self.btns = {}
-        for key, label, fn in (("now", tr("Back up now"), self.back_up_now), ("verify", tr("Verify now"), self.verify_now),
-                               ("test", tr("Test a restore"), self.test_restore), ("restore", tr("Restore…"), self.restore),
-                               ("prune", tr("Free space (administrator)…"), self.free_space)):
+        tips = {"verify": tr("Reads the backup and checks that nothing in it is damaged. Nothing is restored."),
+                "test": tr("Restores a few random files into a temporary folder and compares them with the originals, to prove the backup can really be used."),
+                "prune": tr("Frees disk space by deleting old backups permanently. It asks for the organisation's name first. Biruni never does this by itself.")}
+        for key, label, fn in (("now", tr("Back up now"), self.back_up_now), ("verify", tr("Check the backup now"), self.verify_now),
+                               ("test", tr("Test restoring a sample"), self.test_restore), ("restore", tr("Restore…"), self.restore),
+                               ("prune", tr("Delete old backups (administrator)…"), self.free_space)):
             b = QPushButton(label)
             b.clicked.connect(lambda _=False, f=fn: f())
+            b.setToolTip(tips.get(key, ""))
             row.addWidget(b)
             self.btns[key] = b
         v.addLayout(row)
@@ -73,7 +77,7 @@ class BackupDialog(QDialog):
         self.kind = QComboBox()
         for k, label in KINDS:
             self.kind.addItem(tr(label), k)
-        f.addRow(tr("Kind"), self.kind)
+        f.addRow(tr("Type of backup location"), self.kind)
         r = QHBoxLayout()
         self.repo = QLineEdit()
         self.repo.setPlaceholderText(tr("A folder on another disk"))
@@ -93,7 +97,7 @@ class BackupDialog(QDialog):
         f.addRow(_hint(tr(
             "Biruni never deletes old backups by itself. A program that runs as you could delete them too, so keep a "
             "second disk and swap the two every week.")))
-        self.tabs.addTab(w, tr("Target"))
+        self.tabs.addTab(w, tr("Backup destination"))
 
     def _schedule_tab(self):
         w = QWidget()
@@ -101,11 +105,13 @@ class BackupDialog(QDialog):
         self.spins = {}
         for key, label, lo, hi in (("backup-hours", tr("Back up every (hours)"), 1, 168),
                                    ("check-days", tr("Check the backup every (days)"), 1, 90),
-                                   ("restore-days", tr("Test a restore every (days)"), 1, 365),
-                                   ("vault-days", tr("Snapshot the keys every (days)"), 1, 90)):
+                                   ("restore-days", tr("Test restoring a sample every (days)"), 1, 365),
+                                   ("vault-days", tr("Back up the photo encryption keys every (days)"), 1, 90)):
             sp = QDoubleSpinBox()
             sp.setDecimals(0)
             sp.setRange(lo, hi)
+            if key == "vault-days":
+                sp.setToolTip(tr("The keys that open the encrypted field photos are cut into pieces and handed to the team vault, so losing this computer does not lose them."))
             f.addRow(label, sp)
             self.spins[key] = sp
         f.addRow(_hint(tr("Backups run only while Biruni is open. The health screen shows how old the last one is.")))
@@ -156,7 +162,7 @@ class BackupDialog(QDialog):
         f = QFormLayout(w)
         self.offsite_remote = QLineEdit()
         self.offsite_remote.setPlaceholderText(tr("Remote name and folder (for example: office-cloud:biruni-backup)"))
-        f.addRow(tr("Cloud remote"), self.offsite_remote)
+        f.addRow(tr("Cloud destination (rclone)"), self.offsite_remote)
         br = QHBoxLayout()
         cfg_btn = QPushButton(tr("Configure cloud remote…"))
         cfg_btn.clicked.connect(self.configure_offsite)
@@ -264,11 +270,11 @@ class BackupDialog(QDialog):
 
     def verify_now(self):
         eng = self._engine()
-        self._run(tr("Verify now"), eng.run_check)
+        self._run(tr("Check the backup now"), eng.run_check)
 
     def test_restore(self):
         eng = self._engine()
-        self._run(tr("Test a restore"), eng.run_restore_test)
+        self._run(tr("Test restoring a sample"), eng.run_restore_test)
 
     def restore(self):
         target = QFileDialog.getExistingDirectory(self, tr("Restore…"), os.path.expanduser("~"))
@@ -289,15 +295,15 @@ class BackupDialog(QDialog):
 
     def free_space(self):
         eng = self._engine()
-        text, ok = QInputDialog.getText(self, tr("Free space (administrator)…"), tr(
+        text, ok = QInputDialog.getText(self, tr("Delete old backups (administrator)…"), tr(
             "This deletes old backups for good. Type the organisation's name to go on:"))
         if not ok:
             return
         if not eng.org_name() or text.strip() != eng.org_name():
-            QMessageBox.warning(self, tr("Free space (administrator)…"), tr("The name does not match; nothing was deleted."))
+            QMessageBox.warning(self, tr("Delete old backups (administrator)…"), tr("The name does not match; nothing was deleted."))
             return
         policy = {"keep-daily": 30, "keep-weekly": 26, "keep-monthly": 24}
-        self._run(tr("Free space (administrator)…"), lambda: eng.admin_prune(policy, text))
+        self._run(tr("Delete old backups (administrator)…"), lambda: eng.admin_prune(policy, text))
 
     def download_tool(self, name):
         self._run(name, lambda: tools.download(name))

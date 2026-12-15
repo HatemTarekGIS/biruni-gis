@@ -23,6 +23,17 @@ TIPS = {
     "boundaries_download": "Administrative boundaries of a country from geoBoundaries; the licence of each level is "
                            "stored in the layer.",
     "cadastre_lookup": "Official cadastre services of France, the Netherlands, Spain, Italy and Poland only.",
+    "light_mode": "For slow computers: lighter drawing, less memory and less frequent autosave. It does not change the light or dark theme (use Theme for that).",
+    "vault": "Everything in this project in one panel: its maps, layouts, data files, databases and favourite folders, with a quick look at each.",
+    "panel_vault": "Everything in this project in one panel: its maps, layouts, data files, databases and favourite folders, with a quick look at each.",
+    "panel_vault": "Everything in this project in one panel: its maps, layouts, data files, databases and favourite folders, with a quick look at each.",
+    "charter_health": "Checks every feature of the layer against its charter - required fields, list values, ranges, subtypes and rules - and gives a health score. Check My Data is different: it looks for technical problems in all layers.",
+    "system_health": "Checks that the office keys are backed up, a second copy exists, the emergency key has holders, the field members' photos are complete and every account has an owner; lists what to fix.",
+    "map_stops": "Save what the map shows now with a small picture, come back to it in one click, and play your saved views as a tour.",
+    "spatial_filter": "In every vector layer, shows only the features that touch the selected polygon (or the map view when nothing is selected). The data is not changed; Show Everything brings it all back.",
+    "feature_counts": "Shows or hides the number of features after each layer name in the Layers panel.",
+    "attribute_rules": "For each field: required, unique, allowed values, number range, and values the field fills by itself (area, length, date, user, next number).",
+    "data_charter": "Everything a layer must follow in one place: field names and types, value lists, subtypes, rules and linked choices. Kept in the project and used in the forms, with a health score and a data dictionary.",
 }
 
 

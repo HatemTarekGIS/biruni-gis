@@ -70,7 +70,7 @@ def _swatch_icon(colour, size=16):
 
 class StopsPane(QDockWidget):
     def __init__(self, plugin):
-        super().__init__(tr("Map Stops"), plugin.iface.mainWindow())
+        super().__init__(tr("Saved Views"), plugin.iface.mainWindow())
         self.plugin = plugin
         self.store = store_for(plugin)
         self.setObjectName("BiruniMapStops")
@@ -106,7 +106,7 @@ class StopsPane(QDockWidget):
         top = QHBoxLayout()
         top.setSpacing(4)
         self.search = QLineEdit()
-        self.search.setPlaceholderText(tr("Search stops"))
+        self.search.setPlaceholderText(tr("Search saved views"))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.refresh)
         top.addWidget(self.search, 1)
@@ -132,7 +132,7 @@ class StopsPane(QDockWidget):
 
         acts = QHBoxLayout()
         acts.setSpacing(4)
-        self.new_btn = QPushButton(tr("New stop"))
+        self.new_btn = QPushButton(tr("Save this view"))
         self.new_btn.setObjectName("GpsPrimary")
         self.new_btn.setToolTip(tr("Save what the map shows now (Ctrl+Shift+B)"))
         self.new_btn.clicked.connect(self.new_stop)
@@ -261,13 +261,12 @@ class StopsPane(QDockWidget):
         sw.addStretch(1)
         c.addLayout(sw)
         self.note = QPlainTextEdit()
-        self.note.setPlaceholderText(tr("Note - shown when you hover the stop and as the caption of the tour"))
+        self.note.setPlaceholderText(tr("Note - shown when you hover the saved view and as the caption of the tour"))
         self.note.setFixedHeight(58)
         self.note.textChanged.connect(lambda: None if self._loading else self._note_timer.start())
         c.addWidget(self.note)
         self.layers = QCheckBox(tr("Also show the layers that were on"))
-        self.layers.setToolTip(tr("Going to the stop switches the layers (and their styles) back to how they were "
-                                  "when it was saved - a map theme of the project."))
+        self.layers.setToolTip(tr("Going to the saved view switches the layers (and their styles) back to how they were when it was saved - a map theme of the project."))
         self.layers.toggled.connect(self._save_layers)
         c.addWidget(self.layers)
         row = QHBoxLayout()
@@ -286,11 +285,10 @@ class StopsPane(QDockWidget):
         self.go_btn.setObjectName("GpsPrimary")
         self.go_btn.clicked.connect(lambda: self.go(self.current_id()))
         self.update_btn = QPushButton(tr("Update to current view"))
-        self.update_btn.setToolTip(tr("The stop takes what the map shows now: place, scale, rotation, time, "
-                                      "layers and picture."))
+        self.update_btn.setToolTip(tr("The saved view takes what the map shows now: place, scale, rotation, time, layers and picture."))
         self.update_btn.clicked.connect(self.update_view)
         self.pic_btn = QPushButton(tr("New picture"))
-        self.pic_btn.setToolTip(tr("Draw the stop's picture again from the map as it is now"))
+        self.pic_btn.setToolTip(tr("Draw the saved view's picture again from the map as it is now"))
         self.pic_btn.clicked.connect(self.update_picture)
         b1.addWidget(self.go_btn)
         b1.addWidget(self.update_btn, 1)
@@ -436,9 +434,8 @@ class StopsPane(QDockWidget):
         self.tour_btn.setEnabled(has_any)
         self.empty.setVisible(not stops)
         if not stops:
-            self.empty.setText(tr("No stop matches «{q}».").format(q=self.search.text()) if self.search.text()
-                               else tr("No stops yet. «New stop» saves what the map shows now - the place, the "
-                                       "scale and a picture."))
+            self.empty.setText(tr("No saved view matches «{q}».").format(q=self.search.text()) if self.search.text()
+                               else tr("No saved views yet. «Save this view» saves what the map shows now - the place, the scale and a picture."))
         self._selection()
 
     def current_id(self):
@@ -450,7 +447,7 @@ class StopsPane(QDockWidget):
         self.card.setVisible(len(ids) == 1)
         self.multi.setVisible(len(ids) > 1)
         if len(ids) > 1:
-            self.multi_title.setText(tr("{n} stops selected").format(n=native_digits(str(len(ids)))))
+            self.multi_title.setText(tr("{n} saved views selected").format(n=native_digits(str(len(ids)))))
             self._fill_groups(self.multi_group, "")
         if len(ids) != 1:
             return
@@ -589,7 +586,7 @@ class StopsPane(QDockWidget):
             return
         self._undo = snaps
         text = tr("Deleted «{name}».").format(name=names[0]) if len(snaps) == 1 else \
-            tr("Deleted {n} stops.").format(n=native_digits(str(len(snaps))))
+            tr("Deleted {n} saved views.").format(n=native_digits(str(len(snaps))))
         self.undo_text.setText(text)
         self.undo_bar.show()
         self._undo_timer.start(12000)

@@ -817,7 +817,7 @@ class StopsStore(QObject):
 
     # ---- map themes ---------------------------------------------------------------------------------------------
     def _theme_name(self, name, sid):
-        base = tr("Stop · {name}").format(name=name)
+        base = tr("Saved view · {name}").format(name=name)
         themes = self.project.mapThemeCollection()
         stops = self.extras(PROJECT)["stops"]
         others = {x.get("theme") for k, x in stops.items() if k != sid}
@@ -1089,7 +1089,7 @@ def auto_name(store, canvas):
         except Exception:  # noqa: BLE001 - a view that cannot be put on the globe
             place = None
     if not place:
-        place = tr("Stop {n}").format(n=len(store.stops()) + 1)
+        place = tr("View {n}").format(n=len(store.stops()) + 1)
     name = f"{place} — {sc}" if sc else place
     taken = {s.name for s in store.stops()}
     if name in taken:

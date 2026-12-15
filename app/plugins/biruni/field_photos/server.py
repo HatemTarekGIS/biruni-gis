@@ -2180,7 +2180,7 @@ def phone_texts(tr):
             **page_scan.texts(tr),
             **page_shift.texts(tr),
             # without internet: photos handed to a teammate's phone
-            "hand": tr("Without internet"), "handGiveBtn": tr("Give my photos to a teammate"),
+            "hand": tr("Hand over photos without internet"), "handGiveBtn": tr("Give my photos to a teammate"),
             "handTakeBtn": tr("Take a teammate's photos"), "handCancel": tr("Cancel"), "handWait": tr("Getting ready…"),
             "handGive1": tr("Let your teammate scan this code, then scan the code that appears on their phone."),
             "handTake1": tr("Scan the code on your teammate's phone."),
@@ -2234,14 +2234,14 @@ def phone_texts(tr):
             "chOrg": tr("your organization's relay"),
             "chOwn": tr("Biruni relay"),
             # capture jobs and checklist (phase C)
-            "capJobs": tr("Capture job"), "capNoJob": tr("No job (free photos)"),
+            "capJobs": tr("Capture job"), "capNoJob": tr("No job (photo outside any job)"),
             "capDoneOf": tr("{done} of {total}"), "capAdd": tr("+ Add {name}"),
             "capRemove": tr("Remove"), "capMinWarn": tr("At least {n} required"),
             "capMaxWarn": tr("At most {n} allowed"), "capTake": tr("Take a photo"),
             "capTakeN": tr("Take a photo ({have}/{min})"), "capPhotosN": tr("{have}/{min} photos"),
             "capExtra": tr("Extra photo for this job"), "capCannot": tr("Cannot do this item"),
             "capReason": tr("Reason (at least 3 characters)"), "capReasonNeed": tr("Write a reason of at least 3 characters."),
-            "capClearSkip": tr("Clear skip"), "capSkipped": tr("Skipped: {r}"),
+            "capClearSkip": tr("Undo skip"), "capSkipped": tr("Skipped: {r}"),
             "capFinish": tr("Finish job"), "capReopen": tr("Reopen job"),
             "capClosed": tr("Job finished on this phone"), "capMissingTitle": tr("Missing required items:"),
             "capMissingNeed": tr("Complete every required item or give a reason before finishing."),
@@ -2292,8 +2292,8 @@ def phone_texts(tr):
             "consYes": tr("Allow location sharing"),
             "consNo": tr("No, photos only"),
             "consWithdraw": tr("Withdraw consent"),
-            "trkOff": tr("Tracking: off"),
-            "trkPhoto": tr("📍 With photos only"),
+            "trkOff": tr("Location sharing: off"),
+            "trkPhoto": tr("📍 Only with each photo"),
             "trkEvery": tr("📍 Every {m} min"),
             "trkLive": tr("📍 Live"),
             "trkHours": tr("Work hours: {h}")}
@@ -2307,8 +2307,8 @@ _PHONE_I18N_P5 = {
         "consYes": "السماح بمشاركة الموقع",
         "consNo": "لا، الصور فقط",
         "consWithdraw": "سحب الموافقة",
-        "trkOff": "التتبع: متوقف",
-        "trkPhoto": "📍 مع الصور فقط",
+        "trkOff": "مشاركة الموقع: متوقفة",
+        "trkPhoto": "📍 مع كل صورة فقط",
         "trkEvery": "📍 كل {m} د",
         "trkLive": "📍 مباشر",
         "trkHours": "ساعات العمل: {h}",
@@ -2320,8 +2320,8 @@ _PHONE_I18N_P5 = {
         "consYes": "Permitir compartir ubicación",
         "consNo": "No, solo fotos",
         "consWithdraw": "Retirar consentimiento",
-        "trkOff": "Seguimiento: desactivado",
-        "trkPhoto": "📍 Solo con fotos",
+        "trkOff": "Compartir ubicación: desactivado",
+        "trkPhoto": "📍 Solo con cada foto",
         "trkEvery": "📍 Cada {m} min",
         "trkLive": "📍 En vivo",
         "trkHours": "Horario laboral: {h}",
@@ -2333,8 +2333,8 @@ _PHONE_I18N_P5 = {
         "consYes": "اجازهٔ اشتراک‌گذاری موقعیت",
         "consNo": "نه، فقط عکس‌ها",
         "consWithdraw": "لغو رضایت",
-        "trkOff": "ردیابی: خاموش",
-        "trkPhoto": "📍 فقط همراه عکس‌ها",
+        "trkOff": "اشتراک‌گذاری موقعیت: خاموش",
+        "trkPhoto": "📍 فقط همراه هر عکس",
         "trkEvery": "📍 هر {m} دقیقه",
         "trkLive": "📍 زنده",
         "trkHours": "ساعات کاری: {h}",
@@ -2346,8 +2346,8 @@ _PHONE_I18N_P5 = {
         "consYes": "Autoriser le partage de position",
         "consNo": "Non, photos uniquement",
         "consWithdraw": "Retirer le consentement",
-        "trkOff": "Suivi : désactivé",
-        "trkPhoto": "📍 Avec les photos uniquement",
+        "trkOff": "Partage de position : désactivé",
+        "trkPhoto": "📍 Seulement avec chaque photo",
         "trkEvery": "📍 Toutes les {m} min",
         "trkLive": "📍 En direct",
         "trkHours": "Heures de travail : {h}",
@@ -2359,8 +2359,8 @@ _PHONE_I18N_P5 = {
         "consYes": "Permitir compartilhamento de localização",
         "consNo": "Não, apenas fotos",
         "consWithdraw": "Retirar consentimento",
-        "trkOff": "Rastreamento: desligado",
-        "trkPhoto": "📍 Apenas com fotos",
+        "trkOff": "Compartilhamento de localização: desligado",
+        "trkPhoto": "📍 Só com cada foto",
         "trkEvery": "📍 A cada {m} min",
         "trkLive": "📍 Ao vivo",
         "trkHours": "Horário de trabalho: {h}",
@@ -2372,8 +2372,8 @@ _PHONE_I18N_P5 = {
         "consYes": "Konum paylaşımına izin ver",
         "consNo": "Hayır, yalnızca fotoğraflar",
         "consWithdraw": "Onayı geri çek",
-        "trkOff": "İzleme: kapalı",
-        "trkPhoto": "📍 Yalnızca fotoğraflarla",
+        "trkOff": "Konum paylaşımı: kapalı",
+        "trkPhoto": "📍 Yalnızca her fotoğrafla",
         "trkEvery": "📍 Her {m} dk",
         "trkLive": "📍 Canlı",
         "trkHours": "Çalışma saatleri: {h}",
@@ -3516,10 +3516,10 @@ function plMode(){if(GPSMODE)return 'live';
  if(!plHasConsent(lst,rawM))return 'off';
  if(!plInHours(lst.hours,lst.tz,NOW()))return 'off';
  return rawM}
-function plModeText(m){if(m==='photo')return T.trkPhoto||'📍 With photos only';
+function plModeText(m){if(m==='photo')return T.trkPhoto||'📍 Only with each photo';
  if(m==='1'||m==='5'||m==='15')return (T.trkEvery||'📍 Every {m} min').replace('{m}',m);
  if(m==='live')return T.trkLive||'📍 Live';
- return T.trkOff||'Tracking: off'}
+ return T.trkOff||'Location sharing: off'}
 function plFmtMin(m){const h=Math.floor(m/60),mm=m%60;return String(h).padStart(2,'0')+':'+String(mm).padStart(2,'0')}
 function plHoursText(hrs){if(!Array.isArray(hrs)||!hrs.length)return '';
  let days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
@@ -3547,7 +3547,7 @@ function plUpdateUi(promptIfNeed){
  if(!v||!v.lst){if(pill)pill.classList.add('hide');return}
  const lst=v.lst,rawM=plRawMode(lst),effM=plMode();
  if(pill){
-  if(rawM==='off'&&effM==='off'){pill.textContent=T.trkOff||'Tracking: off';pill.classList.remove('hide')}
+  if(rawM==='off'&&effM==='off'){pill.textContent=T.trkOff||'Location sharing: off';pill.classList.remove('hide')}
   else{pill.textContent=plModeText(effM);pill.classList.remove('hide')}
  }
  if(promptIfNeed&&rawM!=='off'&&plNeedsConsent(lst,rawM))plOpenConsent(false)}
@@ -4022,7 +4022,7 @@ function capDraw(){const card=$('capCard');if(!card)return;
  if(!open.length){card.classList.add('hide');$('formCard').classList.remove('hide');if(typeof navJob==='function')navJob(null);return}
  card.classList.remove('hide');$('lCap').textContent=T.capJobs||'Capture job';
  const sel=$('capJob');sel.textContent='';
- const opt0=capEl('option','',T.capNoJob||'No job (free photos)');opt0.value='';sel.appendChild(opt0);
+ const opt0=capEl('option','',T.capNoJob||'No job (photo outside any job)');opt0.value='';sel.appendChild(opt0);
  const ord=capOrdered(open);let grp=null;
  ord.list.forEach((j,ix)=>{if(ord.mine&&ord.mine<ord.list.length&&(ix===0||ix===ord.mine)){
    grp=document.createElement('optgroup');grp.label=ix===0?(T.capMine||'My jobs'):(T.capOthers||'Other jobs');sel.appendChild(grp)}
@@ -4085,7 +4085,7 @@ function capRefreshSheet(t){if(!CAPSHEET||!CAPST)return;const s=capSchema();if(!
  if(it.kind==='repeat')shBtn.classList.add('hide');
  else{shBtn.classList.remove('hide');const pmin=it.photos[0]||0,have=it.photo_count||0;
   shBtn.textContent=pmin>0?(T.capTakeN||'Take a photo ({have}/{min})').replace('{have}',have).replace('{min}',pmin):(T.capTake||T.shoot||'Take a photo')}
- $('capSkipBtn').textContent=it.own_skip?(T.capClearSkip||'Clear skip'):(T.capCannot||'Cannot do this item')}
+ $('capSkipBtn').textContent=it.own_skip?(T.capClearSkip||'Undo skip'):(T.capCannot||'Cannot do this item')}
 function capOpen(k){const s=capSchema();if(!s||!CAPST)return;
  const t=capTree(s,CAPST,[]),it=capFindItem(t,k);if(!it)return;CAPSHEET=it;
  const vmap={},qDefs=it.qAll||[],curAns=(CAPST.ans&&CAPST.ans[k])||{},refs=capCondRefs(s);

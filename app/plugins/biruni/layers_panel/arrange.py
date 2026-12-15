@@ -152,7 +152,7 @@ def preview_dialog(steps, parent=None):
 
     dlg = QDialog(parent)
     dlg.setObjectName("biruniArrangePreview")
-    dlg.setWindowTitle(tr("Smart arrange"))
+    dlg.setWindowTitle(tr("Arrange by layer type"))
     lay = QVBoxLayout(dlg)
     total = sum(len(nodes) for _k, nodes in steps)
     intro = QLabel(tr("{n} layers will be put into groups by kind, so points draw above lines, lines above areas "

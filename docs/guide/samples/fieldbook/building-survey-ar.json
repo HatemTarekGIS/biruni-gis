@@ -1,0 +1,241 @@
+{
+ "biruni_capture": 1,
+ "id": "building",
+ "rev": 1,
+ "title": "مسح مبنى",
+ "job": [
+  {
+   "name": "job_no",
+   "label": "رقم المهمة",
+   "type": "text",
+   "req": true,
+   "keep": false,
+   "title": true
+  },
+  {
+   "name": "client",
+   "label": "العميل / المالك",
+   "type": "text",
+   "req": true,
+   "keep": false
+  },
+  {
+   "name": "deed_no",
+   "label": "رقم الصك",
+   "type": "text",
+   "req": false,
+   "keep": false
+  },
+  {
+   "name": "district",
+   "label": "الحي",
+   "type": "text",
+   "req": false,
+   "keep": false
+  }
+ ],
+ "nodes": [
+  {
+   "id": "facades",
+   "label": "الواجهات",
+   "req": true,
+   "nodes": [
+    {
+     "id": "front",
+     "label": "الواجهة الأمامية",
+     "req": true,
+     "photos": [
+      1,
+      3
+     ]
+    },
+    {
+     "id": "right",
+     "label": "الواجهة اليمنى",
+     "req": true,
+     "photos": [
+      1,
+      3
+     ]
+    },
+    {
+     "id": "left",
+     "label": "الواجهة اليسرى",
+     "req": true,
+     "photos": [
+      1,
+      3
+     ]
+    },
+    {
+     "id": "back",
+     "label": "الواجهة الخلفية",
+     "req": true,
+     "photos": [
+      1,
+      3
+     ]
+    }
+   ]
+  },
+  {
+   "id": "entrance",
+   "label": "المدخل",
+   "req": true,
+   "photos": [
+    1,
+    4
+   ]
+  },
+  {
+   "id": "stairs",
+   "label": "الدرج",
+   "req": true,
+   "photos": [
+    1,
+    4
+   ]
+  },
+  {
+   "id": "roof",
+   "label": "السطح",
+   "req": false,
+   "photos": [
+    1,
+    6
+   ]
+  },
+  {
+   "id": "floors",
+   "label": "طابق",
+   "req": true,
+   "repeat": {
+    "min": 1,
+    "max": 60
+   },
+   "q": [
+    {
+     "name": "floor_name",
+     "label": "رقم / اسم الطابق",
+     "type": "text",
+     "req": false,
+     "keep": false,
+     "title": true
+    }
+   ],
+   "nodes": [
+    {
+     "id": "apts",
+     "label": "شقة",
+     "req": true,
+     "repeat": {
+      "min": 0,
+      "max": 40
+     },
+     "q": [
+      {
+       "name": "apt_no",
+       "label": "رقم الشقة",
+       "type": "text",
+       "req": true,
+       "keep": false,
+       "title": true
+      },
+      {
+       "name": "use",
+       "label": "الاستخدام",
+       "type": "choice",
+       "req": true,
+       "keep": false,
+       "choices": [
+        "سكني",
+        "تجاري",
+        "المكتب"
+       ]
+      },
+      {
+       "name": "condition",
+       "label": "الحالة",
+       "type": "choice",
+       "req": true,
+       "keep": false,
+       "choices": [
+        "سليم",
+        "مقبولة",
+        "رديء"
+       ]
+      },
+      {
+       "name": "rooms_count",
+       "label": "عدد الغرف",
+       "type": "integer",
+       "req": false,
+       "keep": false,
+       "min": 1.0,
+       "max": 30.0
+      }
+     ],
+     "nodes": [
+      {
+       "id": "rooms",
+       "label": "غرفة",
+       "req": true,
+       "repeat": {
+        "min": 1,
+        "max": 30
+       },
+       "photos": [
+        2,
+        10
+       ],
+       "q": [
+        {
+         "name": "room_type",
+         "label": "نوع الغرفة",
+         "type": "choice",
+         "req": true,
+         "keep": false,
+         "choices": [
+          "غرفة نوم",
+          "غرفة معيشة",
+          "مطبخ",
+          "دورة مياه",
+          "استقبال",
+          "شرفة",
+          "أخرى"
+         ],
+         "title": true
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "services",
+   "label": "الخدمات",
+   "req": false,
+   "nodes": [
+    {
+     "id": "elec_meter",
+     "label": "عداد الكهرباء",
+     "req": false,
+     "photos": [
+      1,
+      3
+     ]
+    },
+    {
+     "id": "water_meter",
+     "label": "عداد المياه",
+     "req": false,
+     "photos": [
+      1,
+      3
+     ]
+    }
+   ]
+  }
+ ]
+}

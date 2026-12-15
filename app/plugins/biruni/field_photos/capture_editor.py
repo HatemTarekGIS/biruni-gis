@@ -106,8 +106,8 @@ class GpsBox(QWidget):
         f = QFormLayout(self)
         f.setContentsMargins(0, 0, 0, 0)
         self.mode = QComboBox()
-        for key, text in (("", tr("Default")), ("off", tr("Off")), ("opt", tr("Optional")),
-                          ("auto", tr("Automatic")), ("req", tr("Required"))):
+        for key, text in (("", tr("Default")), ("off", tr("No: one quick reading")), ("opt", tr("The field member chooses (Average button)")),
+                          ("auto", tr("Automatic when standing still")), ("req", tr("Before every photo (the report notes a skip)"))):
             self.mode.addItem(text, key)
         self.n = QSpinBox()
         self.n.setRange(2, 60)
@@ -126,11 +126,16 @@ class GpsBox(QWidget):
         self.acc.setDecimals(1)
         self.acc.setSpecialValueText(tr("Default"))
         self.acc.setSuffix(" " + tr("m"))
-        f.addRow(tr("GPS averaging:"), self.mode)
-        f.addRow(tr("Readings"), self.n)
-        f.addRow(tr("Seconds"), self.t)
-        f.addRow(tr("Spread"), self.sd)
-        f.addRow(tr("Accuracy"), self.acc)
+        f.addRow(tr("Improve photo position (several readings):"), self.mode)
+        self.mode.setToolTip(tr("Default uses the setting of the whole template, or the one in Field Photos > Setup. The fields below change how many readings are taken and how strict the average is."))
+        f.addRow(tr("Readings to average"), self.n)
+        self.n.setToolTip(tr("The average is not ready before at least this many readings are taken."))
+        f.addRow(tr("Minimum time"), self.t)
+        self.t.setToolTip(tr("The average is not ready before this many seconds have passed."))
+        f.addRow(tr("Largest spread allowed"), self.sd)
+        self.sd.setToolTip(tr("How much the readings may scatter around their average (root mean square, in metres). Leave on Default for no limit."))
+        f.addRow(tr("Ignore readings worse than"), self.acc)
+        self.acc.setToolTip(tr("A reading whose accuracy reported by the phone is worse than this (in metres) is not used."))
         self._loading = False
         for w in (self.mode,):
             w.currentIndexChanged.connect(self._edited)
@@ -1199,7 +1204,8 @@ class TemplateEditor(QDialog):
         sl.addWidget(self.n_bearing)
         sl.addWidget(self.n_tol)
         sl.addWidget(self.n_orient)
-        adv.form.addRow(tr("Photo direction"), sh)
+        adv.form.addRow(tr("Camera direction"), sh)
+        sh.setToolTip(tr("Optional guide for the phone: the bearing the camera should face (0-359° from north), how far it may be off (±), and whether to hold the phone sideways or upright. Any means no requirement."))
         self._gate("shot", adv.form, sh)
         self.n_cond = CondBox()
         self.n_cond.changed.connect(lambda c: self._loading or self._set_node("if", c))
@@ -1225,7 +1231,8 @@ class TemplateEditor(QDialog):
         self.q_req = QCheckBox(tr("Required"))
         self.q_req.toggled.connect(lambda on: self._loading or self._set_q("req", on))
         f.addRow(self.q_req)
-        self.q_title = QCheckBox(tr("Names the item"))
+        self.q_title = QCheckBox(tr("Use the answer as the name"))
+        self.q_title.setToolTip(tr("For a repeating group or a job: what is answered here titles each copy, for example the name of the floor or of the job."))
         self.q_title.toggled.connect(lambda on: self._loading or self._set_q("title", on))
         f.addRow(self.q_title)
         self.q_choices = ChoicesEditor()

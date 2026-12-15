@@ -31,7 +31,7 @@ def link_text(info):
         return ""
     names = {
         "lan": tr("Local network"),
-        "direct": tr("Direct"),
+        "direct": tr("Direct link"),
         "peer": tr("Teammate"),
         "tunnel": tr("Direct address (tunnel)"),
         "org": tr("Your organization's relay"),
@@ -174,7 +174,7 @@ class TrackingDock(QDockWidget):
         refresh.clicked.connect(self._fill_ports)
         row.addWidget(self.com, 1)
         row.addWidget(refresh)
-        f3.addRow(tr("Port"), row)
+        f3.addRow(tr("COM port"), row)
         self.baud = QComboBox()
         for b in (4800, 9600, 19200, 38400, 57600, 115200):
             self.baud.addItem(str(b), b)
@@ -210,19 +210,16 @@ class TrackingDock(QDockWidget):
         f4.addWidget(self.qr_url)
         f4.addWidget(hint4)
         # Hatem 12-14: nudge every user to keep Google Drive on as the last way through - on by default
-        self.drive_box = QCheckBox(tr("Also send through Google Drive (recommended)"))
+        self.drive_box = QCheckBox(tr("Also send positions through Google Drive (backup route)"))
         self.drive_box.setChecked(s.value(KEY + "drive", True, type=bool))
-        self.drive_tip = QLabel(tr("Keep it on: if the internet path and every relay stop, the positions still "
-                                   "arrive through Google Drive (slower, but nothing is lost)."))
+        self.drive_tip = QLabel(tr("Keep it on: if the phone cannot reach this computer over the internet, positions still arrive through Google Drive (slower, but nothing is lost)."))
         self.drive_tip.setObjectName("GpsHint")
         self.drive_tip.setWordWrap(True)
 
         def drive_toggled(on):
             QgsSettings().setValue(KEY + "drive", bool(on))
-            self.drive_tip.setText(tr("Keep it on: if the internet path and every relay stop, the positions "
-                                      "still arrive through Google Drive (slower, but nothing is lost).") if on else
-                                   tr("Recommended: turn it on. Without it, the positions stop if the internet "
-                                      "path and the relays stop."))
+            self.drive_tip.setText(tr("Keep it on: if the phone cannot reach this computer over the internet, positions still arrive through Google Drive (slower, but nothing is lost).") if on else
+                                   tr("Recommended: turn it on. Without it, positions stop arriving when the phone cannot reach this computer over the internet."))
             self.drive_tip.setStyleSheet("" if on else "color: #B45309;")
 
         self.drive_box.toggled.connect(drive_toggled)
@@ -239,7 +236,7 @@ class TrackingDock(QDockWidget):
             lambda *_: QgsSettings().setValue(KEY + "detail", self.detail.currentData()))
         detail_row.addWidget(self.detail, 1)
         f4.addLayout(detail_row)
-        self.org_relay_btn = QPushButton(tr("My organization's relay…"))
+        self.org_relay_btn = QPushButton(tr("My organization's relay server…"))
         self.org_relay_btn.clicked.connect(self._open_org_relay)
         f4.addWidget(self.org_relay_btn)
         self.pages.addWidget(p4)

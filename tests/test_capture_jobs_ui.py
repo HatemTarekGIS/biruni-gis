@@ -221,7 +221,7 @@ menu_actions = {a.text(): a for a in target.more.menu().actions() if not a.isSep
 menu_actions["Report (PDF)…"].trigger()
 menu_actions["Show on the map"].trigger()
 menu_actions["Duplicate as a new job"].trigger()
-menu_actions["Build archive"].trigger()
+menu_actions["Build job archive"].trigger()
 menu_actions["Close job"].trigger()
 check([c[0] for c in called] == ["_export_report", "_zoom_to_job", "_duplicate_selected", "_build_archive_selected",
                                  "_close_selected"] and all(c[1] == j_act["id"] for c in called),
@@ -299,7 +299,7 @@ check(tabs[0] == "Items" and tabs[1].startswith("Missing (") and tabs[2].startsw
 check(d.view.missing_tree.topLevelItemCount() == len(d.view.missing_items) == 1, "detail: the Missing tab lists what is missing")
 check(d.view.activity_tree.topLevelItemCount() >= 2, "detail: the Activity tab lists the job's events")
 check(d.close_btn.text() == "Close job" and d._close_key == "close", "detail: «Close job» for an open job")
-check(d.more.actionTexts()[:3] == ["Build archive", "Search archive…", "Open the job folder"], f"detail: menu {d.more.actionTexts()}")
+check(d.more.actionTexts()[:3] == ["Build job archive", "Search archive…", "Open the job folder"], f"detail: menu {d.more.actionTexts()}")
 check(not d.zoom_btn.isEnabled() and d.map_holder.count() == 1, "detail: a job without a place has no map and a disabled zoom button")
 placed = store.create(MINI, data={"no": "5"}, title="Placed job", loc=[46.7, 24.7], area=[46.69, 24.69, 46.71, 24.71])
 dlg.refresh()

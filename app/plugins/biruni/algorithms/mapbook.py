@@ -24,7 +24,7 @@ class MapBook(BiruniAlgorithm):
     GROUP_ID = "cartography"
     HELP = ("A book of map pages in one PDF, like a street atlas: pages from an automatic grid that keeps only the "
             "cells with data and uses the fewest pages, from an index layer, from strips along a road, pipe or "
-            "river (each page turned along it), one page per feature, or the project's Map Stops. Every page gets "
+            "river (each page turned along it), one page per feature, or the project's Saved Views. Every page gets "
             "the largest standard scale that fits (or one scale for the book), its number and name, a key map "
             "with the page shown, arrows with the numbers of the next pages, a legend of what it shows, an "
             "optional table of its features, the coordinate grid and a QR code that opens its area on a phone. "
@@ -46,7 +46,7 @@ class MapBook(BiruniAlgorithm):
             self.SOURCE, tr("Pages from"),
             [tr("An automatic grid over the data"), tr("An index layer (one page per polygon)"),
              tr("Strips along a line (road, pipe, river)"), tr("One page per feature (parcels…)"),
-             tr("The project's Map Stops")], defaultValue=0))
+             tr("The project's Saved Views")], defaultValue=0))
         self.addParameter(QgsProcessingParameterVectorLayer(
             self.LAYER, tr("Layer (index polygons, route lines or features)"), optional=True))
         self.addParameter(QgsProcessingParameterField(
@@ -62,7 +62,7 @@ class MapBook(BiruniAlgorithm):
             self.SCALE, tr("Scale 1: (0 = chosen for you)"), Qgis.ProcessingNumberParameterType.Integer, 0,
             minValue=0))
         self.addParameter(QgsProcessingParameterNumber(
-            self.MAX_PAGES, tr("At most (pages)"), Qgis.ProcessingNumberParameterType.Integer, 24, minValue=1))
+            self.MAX_PAGES, tr("Maximum number of pages"), Qgis.ProcessingNumberParameterType.Integer, 24, minValue=1))
         self.addParameter(QgsProcessingParameterNumber(
             self.OVERLAP, tr("Overlap with the next page (%)"), Qgis.ProcessingNumberParameterType.Integer, 8,
             minValue=0, maxValue=45))

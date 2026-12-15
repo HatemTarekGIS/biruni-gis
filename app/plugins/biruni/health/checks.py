@@ -68,7 +68,7 @@ def _norm_row(r, fallback_id="check"):
         lvl = "na"
     return {
         "id": str(r.get("id") or fallback_id),
-        "group": str(r.get("group") or tr("System health")),
+        "group": str(r.get("group") or tr("Office safety check")),
         "title": str(r.get("title") or r.get("id") or fallback_id),
         "level": lvl,
         "text": str(r.get("text") or ""),
@@ -81,7 +81,7 @@ def run(ctx):
     rows = []
     for _order, fn in list(_CHECKS):
         cid = getattr(fn, "check_id", None) or getattr(fn, "__name__", "check").lstrip("_")
-        grp = getattr(fn, "check_group", None) or tr("System health")
+        grp = getattr(fn, "check_group", None) or tr("Office safety check")
         ttl = getattr(fn, "check_title", None) or cid
         try:
             res = fn(ctx)

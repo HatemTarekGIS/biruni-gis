@@ -27,8 +27,8 @@ READONLY = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
 def section_names():
     """(key, label, icon) of the sections, in order."""
     return (("fields", tr("Fields"), "columns-3"), ("lists", tr("Value lists"), "list-details"),
-            ("kinds", tr("Kinds"), "category"), ("rules", tr("Rules"), "list-check"),
-            ("links", tr("Linked choices"), "list-tree"), ("learn", tr("Learn from the data"), "sparkles"),
+            ("kinds", tr("Subtypes"), "category"), ("rules", tr("Validation Rules"), "list-check"),
+            ("links", tr("Linked choices"), "list-tree"), ("learn", tr("Build the charter from the data"), "sparkles"),
             ("health", tr("Health"), "heart-rate-monitor"), ("share", tr("Dictionary and sharing"), "book"),
             ("log", tr("Change log"), "history"))
 
@@ -560,16 +560,16 @@ class KindsPage(Page):
     key = "kinds"
 
     def __init__(self, win):
-        super().__init__(win, tr("Kinds"), tr("Choose the field that says what kind each feature is. Each kind can "
+        super().__init__(win, tr("Subtypes"), tr("Choose the field that says what kind each feature is. Each kind can "
                                                "have its own default values, its own allowed values per field, its "
                                                "own required fields and its own symbol - in every edit form and in "
                                                "QField."))
         top = QHBoxLayout()
-        top.addWidget(QLabel(tr("Kind field")))
+        top.addWidget(QLabel(tr("Subtype field")))
         self.field = QComboBox()
         self.field.activated.connect(self._field_changed)
         top.addWidget(self.field, 1)
-        self.symbols = QCheckBox(tr("A symbol per kind on the map"))
+        self.symbols = QCheckBox(tr("A symbol for each subtype on the map"))
         top.addWidget(self.symbols)
         self.v.addLayout(top)
         split = QSplitter(Qt.Orientation.Vertical)
@@ -580,7 +580,7 @@ class KindsPage(Page):
         self.kinds.currentCellChanged.connect(self._kind_changed)
         self.kinds.cellDoubleClicked.connect(self._pick_colour)
         uv.addWidget(self.kinds, 1)
-        row, _b = _buttons((tr("Add kind"), self.add_kind), (tr("Remove kind"), self.remove_kind),
+        row, _b = _buttons((tr("Add subtype"), self.add_kind), (tr("Remove subtype"), self.remove_kind),
                            (tr("From the field's values"), self.from_values))
         uv.addLayout(row)
         split.addWidget(up)
@@ -739,12 +739,12 @@ class RulesPage(Page):
     key = "rules"
 
     def __init__(self, win):
-        super().__init__(win, tr("Rules"), tr("Required, unique, ranges and automatic values are set in Fields and "
+        super().__init__(win, tr("Validation Rules"), tr("Required, unique, ranges and automatic values are set in Fields and "
                                                "Value lists (Biruni's attribute rules). Here: rules across fields - "
                                                "an expression that must be true, with a message in Arabic and "
                                                "English. Errors stop the save in the form; warnings only show."))
         self.table = _table([tr("Rule (expression that must be true)"), tr("Arabic message"), tr("English message"),
-                             tr("Level"), tr("Field"), tr("Breaking it")], stretch=(0, 1, 2))
+                             tr("When broken"), tr("Field"), tr("Features breaking it")], stretch=(0, 1, 2))
         self.v.addWidget(self.table, 1)
         row, _b = _buttons((tr("Add rule"), self.add_rule), (tr("Remove rule"), self.remove_rule),
                            (tr("Expression…"), self.edit_expression), (tr("Count features"), self.count))
@@ -757,8 +757,8 @@ class RulesPage(Page):
         self.table.setItem(row, 1, _item(r.get("ar"), arabic=True))
         self.table.setItem(row, 2, _item(r.get("en")))
         lv = QComboBox()
-        lv.addItem(tr("Error"), "error")
-        lv.addItem(tr("Warning"), "warning")
+        lv.addItem(tr("Stops the save"), "error")
+        lv.addItem(tr("Warns only"), "warning")
         lv.setCurrentIndex(max(0, lv.findData(r.get("level") or "error")))
         self.table.setCellWidget(row, 3, lv)
         fc = QComboBox()
@@ -983,7 +983,7 @@ class LearnPage(Page):
     key = "learn"
 
     def __init__(self, win):
-        super().__init__(win, tr("Learn from the data"), tr("Biruni reads the layer and proposes a charter: value "
+        super().__init__(win, tr("Build the charter from the data"), tr("Biruni reads the layer and proposes a charter: value "
                                                              "lists, one spelling for each value, ranges with "
                                                              "suspicious numbers, required and unique fields, kinds "
                                                              "and linked choices. Tick what you accept."))

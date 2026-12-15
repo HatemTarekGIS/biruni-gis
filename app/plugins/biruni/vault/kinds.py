@@ -92,7 +92,7 @@ def kind_title(kind):
     if kind == "mapbook":
         return tr("Map Books")
     if kind == "stop":
-        return tr("Map Stops")
+        return tr("Saved Views")
     if kind == "charter":
         return tr("Data Charters")
     if kind == "photos":

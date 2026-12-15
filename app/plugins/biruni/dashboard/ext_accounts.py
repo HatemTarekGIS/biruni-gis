@@ -162,7 +162,7 @@ def new_paper_address_ui(plugin, dock):
     from ..i18n import tr
 
     ans = QMessageBox.question(
-        dock, tr("New paper address"),
+        dock, tr("New address for live printed maps"),
         tr("Live papers carry this computer's address in their QR code, and it stays the same so that printed "
            "papers keep working.\n\nMake a new address if a paper was lost or reached the wrong people. Every "
            "paper printed before will stop showing live data; print them again after this.\n\nMake a new address?"))
@@ -176,7 +176,7 @@ def new_paper_address_ui(plugin, dock):
             sharing.start_anywhere()
     except Exception:  # noqa: BLE001 - the new address is used at the next start
         pass
-    QMessageBox.information(dock, tr("New paper address"),
+    QMessageBox.information(dock, tr("New address for live printed maps"),
                             tr("Done. Papers printed from now on use the new address; stop and start sharing on "
                                "this network for the new LAN address.") if done else
                             tr("There was no paper address yet: the first paper you print makes one."))

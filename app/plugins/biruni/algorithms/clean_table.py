@@ -248,7 +248,7 @@ class CleanTable(BiruniAlgorithm):
         self.addParameter(QgsProcessingParameterBoolean(
             self.LETTERS, tr("Unify Arabic letter forms (أ إ آ → ا, ة → ه, ى → ي) - changes the spelling"), False))
         self.addParameter(QgsProcessingParameterEnum(
-            self.CASE, tr("Latin letters"), [tr(m) for m in MODES], defaultValue=0))
+            self.CASE, tr("Letter case (Latin text)"), [tr(m) for m in MODES], defaultValue=0))
         self.addParameter(QgsProcessingParameterBoolean(
             self.PLACEHOLDERS, tr("Empty texts and placeholders (-, N/A, null, لا يوجد) to empty (NULL)"), True))
         self.addParameter(QgsProcessingParameterBoolean(self.ZERO, tr("Zero (0) to empty (NULL)"), False))

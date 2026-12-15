@@ -50,7 +50,7 @@ class SpatialRulesDialog(QDialog):
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         self.learn_btn = QPushButton(tr("Learn from the Data"))
         self.check_btn = QPushButton(tr("Check the Layer Now"))
-        self.save_btn = QPushButton(tr("Keep the Ticked Rules"))
+        self.save_btn = QPushButton(tr("Use the Ticked Rules on This Layer"))
         for b in (self.learn_btn, self.check_btn, self.save_btn):
             bb.addButton(b, QDialogButtonBox.ButtonRole.ActionRole)
         bb.rejected.connect(self.reject)

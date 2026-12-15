@@ -168,7 +168,7 @@ class MapBookPanel(QDockWidget):
                           ("index", tr("An index layer (one page per polygon)")),
                           ("strips", tr("Strips along a line (road, pipe, river)")),
                           ("features", tr("One page per feature (parcels…)")),
-                          ("stops", tr("The project's Map Stops"))):
+                          ("stops", tr("The project's Saved Views"))):
             self.source.addItem(text, key)
         self.source.currentIndexChanged.connect(self._source_changed)
         f.addRow(tr("Source"), self.source)
@@ -204,7 +204,7 @@ class MapBookPanel(QDockWidget):
         f.addRow("", self.scale)
         self.max_pages = QSpinBox()
         self.max_pages.setRange(1, 999)
-        f.addRow(tr("At most (pages)"), self.max_pages)
+        f.addRow(tr("Maximum number of pages"), self.max_pages)
         self.overlap = QSpinBox()
         self.overlap.setRange(0, 45)
         self.overlap.setSuffix(" %")
@@ -222,7 +222,7 @@ class MapBookPanel(QDockWidget):
         f.addRow(tr("Page order"), self.order)
         self.naming = QComboBox()
         for key, text in (("number", tr("Page numbers")), ("grid", tr("Grid letters (A1, B1…)")),
-                          ("given", tr("From the names field or the stops"))):
+                          ("given", tr("From the names field or the saved views"))):
             self.naming.addItem(text, key)
         f.addRow(tr("Page names"), self.naming)
         self.title = QLineEdit()
@@ -254,7 +254,7 @@ class MapBookPanel(QDockWidget):
             self.opt[key] = cb
             v.addWidget(cb)
         row = QHBoxLayout()
-        row.addWidget(QLabel(tr("Table of")))
+        row.addWidget(QLabel(tr("Table of features from")))
         self.table_layer = QgsMapLayerComboBox()
         self.table_layer.setFilters(QgsMapLayerProxyModel.Filter.VectorLayer)
         self.table_layer.setAllowEmptyLayer(True)

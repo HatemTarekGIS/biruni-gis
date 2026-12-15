@@ -91,7 +91,7 @@ def open_dialog(plugin):
 
     mw = plugin.iface.mainWindow() if plugin is not None and getattr(plugin, "iface", None) else None
     flt = tr("Files Biruni can clean") + " (*.gpkg *.shp *.dxf *.kml *.kmz *.xlsx *.csv *.pdf *.geojson *.json)"
-    path, _f = QFileDialog.getOpenFileName(mw, tr("Clean a File for Sending"), "", flt)
+    path, _f = QFileDialog.getOpenFileName(mw, tr("Remove Hidden Details Before Sending"), "", flt)
     if not path:
         return None
     stem, ext = os.path.splitext(path)
@@ -99,17 +99,17 @@ def open_dialog(plugin):
     try:
         rc = scrub_file(path, out)
     except Exception as e:  # noqa: BLE001
-        QMessageBox.warning(mw, tr("Clean a File for Sending"), tr("The file could not be cleaned: {e}").format(e=e))
+        QMessageBox.warning(mw, tr("Remove Hidden Details Before Sending"), tr("The file could not be cleaned: {e}").format(e=e))
         return None
     box = QMessageBox(mw)
-    box.setWindowTitle(tr("Clean a File for Sending"))
+    box.setWindowTitle(tr("Remove Hidden Details Before Sending"))
     if rc.removed:
         box.setText(tr("A clean copy was written: {name}\n{n} leftovers were removed.").format(
             name=os.path.basename(out), n=rc.removed))
     else:
         box.setText(tr("A clean copy was written: {name}\nNothing needed removing.").format(name=os.path.basename(out)))
     box.setDetailedText(rc.as_text())
-    cb = QCheckBox(tr("Also save the receipt beside the file"))
+    cb = QCheckBox(tr("Also save a list of what was removed, beside the file"))
     box.setCheckBox(cb)
     box.exec()
     if cb.isChecked():

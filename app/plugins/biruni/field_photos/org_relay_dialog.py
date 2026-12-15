@@ -32,7 +32,7 @@ class OrgRelayDialog(QDialog):
 
     def __init__(self, parent=None, on_changed=None, cert_folder=None):
         super().__init__(parent)
-        self.setWindowTitle(tr("My organization's relay"))
+        self.setWindowTitle(tr("My organization's relay server"))
         self.resize(520, 440)
         self._on_changed = on_changed
         self._cert_folder = cert_folder or os.path.join(QgsApplication.qgisSettingsDirPath(), "biruni")
@@ -135,7 +135,7 @@ class OrgRelayDialog(QDialog):
         self.deploy_btn = QPushButton(tr("Deploy"))
         self.deploy_btn.setObjectName("GpsPrimary")
         self.deploy_btn.clicked.connect(self.start_deploy)
-        self.stop_btn = QPushButton(tr("Stop using it"))
+        self.stop_btn = QPushButton(tr("Stop using my relay server"))
         self.stop_btn.clicked.connect(self.stop_using)
         self.close_btn = QPushButton(tr("Close"))
         self.close_btn.clicked.connect(self.close)

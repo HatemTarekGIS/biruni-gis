@@ -22,11 +22,11 @@ class MarkDialog(QDialog):
     def __init__(self, plugin):
         super().__init__(plugin.iface.mainWindow())
         self.plugin = plugin
-        self.setWindowTitle(tr("Marked Copy"))
+        self.setWindowTitle(tr("Watermarked Copy"))
         self.setMinimumWidth(460)
         v = QVBoxLayout(self)
         intro = QLabel(tr("A copy marked with who it is for, hidden in its coordinates (a fortieth of a millimetre): "
-                          "it is still the certified data, but if it turns up where it should not, «Whose Copy?» "
+                          "it is still the certified data, but if it turns up where it should not, «Trace a Copy» "
                           "tells whom it was given to. The secret of the mark stays on this computer."))
         intro.setWordWrap(True)
         v.addWidget(intro)
@@ -124,7 +124,7 @@ class WhoDialog(QDialog):
     def __init__(self, plugin):
         super().__init__(plugin.iface.mainWindow())
         self.plugin = plugin
-        self.setWindowTitle(tr("Whose Copy?"))
+        self.setWindowTitle(tr("Trace a Copy"))
         self.setMinimumWidth(460)
         v = QVBoxLayout(self)
         row = QHBoxLayout()

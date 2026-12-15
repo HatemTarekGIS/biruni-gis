@@ -23,12 +23,12 @@ def _busy(fn, *a, **k):
 def stamp_ui(plugin, path=None, ask=True, fetch=st.http):
     mw = plugin.iface.mainWindow()
     if path is None:
-        path, _f = QFileDialog.getOpenFileName(mw, tr("Stamp the Date"), _dir(), tr("Certificate or proof") + f" ({FILES})")
+        path, _f = QFileDialog.getOpenFileName(mw, tr("Date-Stamp a File"), _dir(), tr("Certificate or proof") + f" ({FILES})")
         if not path:
             return None
     _remember(path)
     if ask and QMessageBox.question(
-            mw, tr("Stamp the Date"),
+            mw, tr("Date-Stamp a File"),
             tr("Only a fingerprint of the file (32 bytes, from which nothing of it can be read) is sent to the free "
                "public OpenTimestamps calendars. Within a few hours it is in a Bitcoin block, and then the file is "
                "proved to have existed before that block's time, without trusting anyone. Send it?")) \
@@ -43,8 +43,7 @@ def stamp_ui(plugin, path=None, ask=True, fetch=st.http):
     except OSError as e:
         _bar(plugin, str(e), Qgis.MessageLevel.Warning, 10)
         return None
-    text = tr("Stamped by {n} calendars: «{f}» beside the file. In a few hours «Check the Date» completes it with "
-              "the Bitcoin block; keep the two files together.").format(n=took, f=os.path.basename(path) + st.SUFFIX)
+    text = tr("Stamped by {n} calendars: «{f}» beside the file. In a few hours «Check a File's Date Stamp» completes it with the Bitcoin block; keep the two files together.").format(n=took, f=os.path.basename(path) + st.SUFFIX)
     _bar(plugin, text, seconds=0)
     return took
 
@@ -52,7 +51,7 @@ def stamp_ui(plugin, path=None, ask=True, fetch=st.http):
 def check_ui(plugin, path=None, quiet=False, fetch=st.http):
     mw = plugin.iface.mainWindow()
     if path is None:
-        path, _f = QFileDialog.getOpenFileName(mw, tr("Check the Date"), _dir(),
+        path, _f = QFileDialog.getOpenFileName(mw, tr("Check a File's Date Stamp"), _dir(),
                                                tr("Stamp") + f" (*{st.SUFFIX});;" + tr("Certificate or proof") + f" ({FILES})")
         if not path:
             return None
@@ -80,6 +79,6 @@ def check_ui(plugin, path=None, quiet=False, fetch=st.http):
                 "block": tr("The stamp does not lead to its block: it is not a true stamp."),
             }.get(r.why, tr("This is not a stamp file."))
     if not quiet:
-        (QMessageBox.information if r.ok else QMessageBox.warning)(mw, tr("Check the Date"), text)
+        (QMessageBox.information if r.ok else QMessageBox.warning)(mw, tr("Check a File's Date Stamp"), text)
     r.text = text
     return r

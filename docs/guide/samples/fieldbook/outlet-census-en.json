@@ -6,7 +6,7 @@
  "job": [
   {
    "name": "job_no",
-   "label": "Visit no.",
+   "label": "Job number",
    "type": "text",
    "req": true,
    "keep": false,
@@ -14,7 +14,7 @@
   },
   {
    "name": "client",
-   "label": "Outlet name",
+   "label": "Client",
    "type": "text",
    "req": true,
    "keep": false
@@ -25,32 +25,33 @@
    "type": "text",
    "req": false,
    "keep": false
+  },
+  {
+   "name": "ref_no",
+   "label": "Reference no.",
+   "type": "text",
+   "req": false,
+   "keep": false
   }
  ],
  "nodes": [
   {
-   "id": "storefront",
-   "label": "Storefront",
+   "id": "outlets",
+   "label": "Outlet",
    "req": true,
-   "photos": [
-    1,
-    2
-   ]
-  },
-  {
-   "id": "sign",
-   "label": "Shop sign",
-   "req": false,
-   "photos": [
-    0,
-    1
-   ]
-  },
-  {
-   "id": "profile",
-   "label": "Outlet profile",
-   "req": true,
+   "repeat": {
+    "min": 1,
+    "max": 200
+   },
    "q": [
+    {
+     "name": "outlet_name",
+     "label": "Outlet name",
+     "type": "text",
+     "req": true,
+     "keep": false,
+     "title": true
+    },
     {
      "name": "outlet_type",
      "label": "Outlet type",
@@ -59,15 +60,15 @@
      "keep": false,
      "choices": [
       "Grocery",
-      "Mini-market",
+      "Supermarket",
       "Kiosk",
-      "Restaurant or cafe",
+      "Pharmacy",
       "Other"
      ]
     },
     {
-     "name": "owner_present",
-     "label": "Owner present?",
+     "name": "outlet_open",
+     "label": "Open at the time of the visit?",
      "type": "yesno",
      "req": true,
      "keep": false
@@ -87,44 +88,25 @@
      "type": "yesno",
      "req": false,
      "keep": false
+    }
+   ],
+   "nodes": [
+    {
+     "id": "storefront",
+     "label": "Storefront and sign",
+     "req": true,
+     "photos": [
+      1,
+      3
+     ]
     },
     {
-     "name": "hours",
-     "label": "Opening hours",
-     "type": "text",
+     "id": "outlet_inside",
+     "label": "Inside the outlet",
      "req": false,
-     "keep": false
-    }
-   ]
-  },
-  {
-   "id": "shelves",
-   "label": "Shelves",
-   "req": true,
-   "photos": [
-    1,
-    4
-   ]
-  },
-  {
-   "id": "cooler",
-   "label": "Cooler, if any",
-   "req": false,
-   "photos": [
-    0,
-    2
-   ],
-   "q": [
-    {
-     "name": "cooler_brand",
-     "label": "Cooler owner",
-     "type": "choice",
-     "req": false,
-     "keep": false,
-     "choices": [
-      "Our company",
-      "Another company",
-      "Owned by the outlet"
+     "photos": [
+      0,
+      4
      ]
     }
    ]

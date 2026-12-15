@@ -6,7 +6,7 @@
  "job": [
   {
    "name": "job_no",
-   "label": "Work order no.",
+   "label": "Work order number",
    "type": "text",
    "req": true,
    "keep": false,
@@ -14,7 +14,7 @@
   },
   {
    "name": "client",
-   "label": "Customer or site",
+   "label": "Client",
    "type": "text",
    "req": true,
    "keep": false
@@ -22,6 +22,13 @@
   {
    "name": "district",
    "label": "District",
+   "type": "text",
+   "req": false,
+   "keep": false
+  },
+  {
+   "name": "ref_no",
+   "label": "Reference no.",
    "type": "text",
    "req": false,
    "keep": false

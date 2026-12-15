@@ -295,8 +295,8 @@ try:
     pq_rows = model_avg["stats"]["position_quality_rows"]
     check(
         len(pq_rows) == 2
-        and pq_rows[0]["photo_id"] == "ph-avg1" and pq_rows[0]["mode"] == "Automatic" and pq_rows[0]["completed"] is True
-        and pq_rows[1]["photo_id"] == "ph-avg2" and pq_rows[1]["mode"] == "Required" and pq_rows[1]["completed"] is False,
+        and pq_rows[0]["photo_id"] == "ph-avg1" and pq_rows[0]["mode"] == "Automatic (phone still)" and pq_rows[0]["completed"] is True
+        and pq_rows[1]["photo_id"] == "ph-avg2" and pq_rows[1]["mode"] == "Required before the photo" and pq_rows[1]["completed"] is False,
         f"Position quality table includes only the 2 averaged photos with modes and completed flags: {pq_rows}",
     )
 
@@ -315,8 +315,8 @@ try:
     check(
         "Position quality" in txt_avg
         and "Spread (m)" in txt_avg
-        and "Automatic" in txt_avg
-        and "Required" in txt_avg,
+        and "Automatic (phone still)" in txt_avg
+        and "Required before the photo" in txt_avg,
         "PDF text includes Position quality table with Spread (m) and modes",
     )
     check(

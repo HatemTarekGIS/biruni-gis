@@ -2348,5 +2348,124 @@
   "كرر آخر أمر",
   "عيد الأمر",
   "تكرار"
+ ],
+ "Date-Stamp a File": [
+  "اختم التاريخ",
+  "Stamp the Date"
+ ],
+ "Check a File's Date Stamp": [
+  "تحقّق من التاريخ",
+  "Check the Date"
+ ],
+ "Remove Hidden Details Before Sending": [
+  "تنظيف ملف قبل إرساله",
+  "Clean a File for Sending"
+ ],
+ "Low-Resource\nMode": [
+  "الوضع الخفيف",
+  "Light Mode"
+ ],
+ "Project\nCatalog": [
+  "الخزانة",
+  "Vault"
+ ],
+ "Subtypes": [
+  "الأنواع",
+  "Kinds"
+ ],
+ "Check by\nCharter": [
+  "صحة البيانات",
+  "Data Health"
+ ],
+ "Office Safety\nCheck": [
+  "سلامة النظام",
+  "System Health"
+ ],
+ "Saved\nViews": [
+  "محطات",
+  "Map Stops"
+ ],
+ "Save This View": [
+  "محطة جديدة",
+  "New Stop"
+ ],
+ "Manage Saved Views": [
+  "إدارة المحطات",
+  "Manage Stops"
+ ],
+ "Play Saved Views as a Tour": [
+  "شغّل المحطات كجولة",
+  "Play Stops as a Tour"
+ ],
+ "Diwan\nHistory": [
+  "الديوان",
+  "Diwan"
+ ],
+ "Astrolabe\nCommand Dial": [
+  "الأسطرلاب",
+  "Astrolabe",
+  "الاسطرلاب",
+  "القرص",
+  "العجلة",
+  "الحلقات",
+  "الدايرة",
+  "اسطرلاب"
+ ],
+ "Clear Selection": [
+  "إلغاء التحديد",
+  "Clear"
+ ],
+ "Open Project Folder": [
+  "مجلد المشروع",
+  "Project Folder"
+ ],
+ "Tool History": [
+  "السجل",
+  "History"
+ ],
+ "Feature Counts in Layers": [
+  "عدد العناصر",
+  "Feature Counts",
+  "عدد المعالم"
+ ],
+ "Field\nRules": [
+  "قواعد الخصائص",
+  "Attribute Rules"
+ ],
+ "Validation Rules": [
+  "القواعد",
+  "Rules"
+ ],
+ "Charter from\nData": [
+  "استنتج من البيانات",
+  "Learn from Data"
+ ],
+ "EU Deforestation\nCheck": [
+  "فحص EUDR",
+  "EUDR Check"
+ ],
+ "Scan ArcGIS\nFolders": [
+  "فحص الجاهزية",
+  "Readiness Scan"
+ ],
+ "Parcel Boundary\nDescription": [
+  "نص الحدود",
+  "Boundaries Text"
+ ],
+ "Parcel Delivery\nPackage": [
+  "ملفات القطعة",
+  "Parcel Files"
+ ],
+ "Compare &\nSync Copies": [
+  "مقارنة النسخ",
+  "Compare Copies"
+ ],
+ "Watermarked Copy": [
+  "نسخة موسومة",
+  "Marked Copy"
+ ],
+ "Trace a Copy": [
+  "نسخة من؟",
+  "Whose Copy?"
  ]
 }

@@ -129,7 +129,7 @@ class GroundGrid(BiruniAlgorithm):
         self.addParameter(QgsProcessingParameterFeatureSource(
             self.INPUT, tr("Layer"), [Qgis.ProcessingSourceType.VectorAnyGeometry]))
         self.addParameter(QgsProcessingParameterEnum(
-            self.DIRECTION, tr("Direction"), [tr(d) for d in self.DIRECTIONS], defaultValue=0))
+            self.DIRECTION, tr("Convert coordinates"), [tr(d) for d in self.DIRECTIONS], defaultValue=0))
         self.addParameter(QgsProcessingParameterEnum(
             self.FACTOR_MODE, tr("Scale factor"), [tr(m) for m in self.MODES], defaultValue=0))
         self.addParameter(QgsProcessingParameterNumber(
@@ -142,7 +142,7 @@ class GroundGrid(BiruniAlgorithm):
             self.GEOID, tr("Geoid undulation N (m; ellipsoid height = height + N)"),
             Qgis.ProcessingNumberParameterType.Double, 0.0, minValue=-120, maxValue=120))
         self.addParameter(QgsProcessingParameterEnum(
-            self.ORIGIN_MODE, tr("Scale about"), [tr("0, 0"), tr("Centre of the layer"), tr("A point I choose")], defaultValue=0))
+            self.ORIGIN_MODE, tr("Scale about"), [tr("The origin (0, 0)"), tr("Centre of the layer"), tr("A point I choose")], defaultValue=0))
         self.addParameter(QgsProcessingParameterPoint(self.ORIGIN, tr("Origin point"), optional=True))
         self.addParameter(QgsProcessingParameterNumber(
             self.ROTATION, tr("Rotation (degrees, counter-clockwise)"), Qgis.ProcessingNumberParameterType.Double,
@@ -376,7 +376,7 @@ class Localization(BiruniAlgorithm):
         self.addParameter(QgsProcessingParameterEnum(
             self.VERTICAL, tr("Heights"), [tr("No height correction"), tr("Height shift"), tr("Inclined plane (3+ points)")], defaultValue=0))
         self.addParameter(QgsProcessingParameterEnum(
-            self.DIRECTION, tr("Direction"), [tr(d) for d in self.DIRECTIONS], defaultValue=0))
+            self.DIRECTION, tr("Convert coordinates"), [tr(d) for d in self.DIRECTIONS], defaultValue=0))
         self.addParameter(QgsProcessingParameterCrs(self.CRS, tr("Coordinate system of the output"),
                                                     optional=True))
         self.addParameter(QgsProcessingParameterFileDestination(

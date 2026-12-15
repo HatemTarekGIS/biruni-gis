@@ -6,7 +6,7 @@
  "job": [
   {
    "name": "job_no",
-   "label": "رقم أمر الشغل",
+   "label": "رقم أمر الصيانة",
    "type": "text",
    "req": true,
    "keep": false,
@@ -14,7 +14,7 @@
   },
   {
    "name": "client",
-   "label": "العميل أو الموقع",
+   "label": "العميل",
    "type": "text",
    "req": true,
    "keep": false
@@ -22,6 +22,13 @@
   {
    "name": "district",
    "label": "الحي",
+   "type": "text",
+   "req": false,
+   "keep": false
+  },
+  {
+   "name": "ref_no",
+   "label": "رقم المرجع",
    "type": "text",
    "req": false,
    "keep": false
@@ -49,27 +56,27 @@
      "req": true,
      "keep": false,
      "choices": [
-      "كهرباء",
+      "كهربائي",
       "تبريد",
-      "ميكانيكا",
+      "ميكانيكي",
       "أخرى"
      ]
     },
     {
      "name": "severity",
-     "label": "درجة الأهمية",
+     "label": "الأولوية",
      "type": "choice",
      "req": true,
      "keep": false,
      "choices": [
       "عادي",
-      "متوسط",
-      "عاجل"
+      "متوسطة",
+      "عاجلة"
      ]
     },
     {
      "name": "cause",
-     "label": "السبب المبدئي",
+     "label": "السبب المرجّح",
      "type": "text",
      "req": false,
      "keep": false
@@ -128,7 +135,7 @@
    "q": [
     {
      "name": "tested_ok",
-     "label": "جُرّب بنجاح؟",
+     "label": "جُرّب ويعمل بنجاح؟",
      "type": "yesno",
      "req": true,
      "keep": false

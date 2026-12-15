@@ -193,7 +193,7 @@ class RulesDialog(QDialog):
         super().__init__(plugin.iface.mainWindow())
         self.plugin = plugin
         self.layer = layer
-        self.setWindowTitle(tr("Attribute Rules") + f" - {layer.name()}")
+        self.setWindowTitle(tr("Field Rules") + f" - {layer.name()}")
         self.resize(940, 520)
         v = QVBoxLayout(self)
         v.setContentsMargins(18, 14, 18, 12)

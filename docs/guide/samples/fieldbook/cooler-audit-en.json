@@ -1,12 +1,12 @@
 {
  "biruni_capture": 1,
- "id": "cooler_audit",
+ "id": "asset_audit",
  "rev": 1,
- "title": "Cooler audit",
+ "title": "Asset audit",
  "job": [
   {
    "name": "job_no",
-   "label": "Audit no.",
+   "label": "Audit number",
    "type": "text",
    "req": true,
    "keep": false,
@@ -14,7 +14,7 @@
   },
   {
    "name": "client",
-   "label": "Outlet name",
+   "label": "Client",
    "type": "text",
    "req": true,
    "keep": false
@@ -25,25 +25,23 @@
    "type": "text",
    "req": false,
    "keep": false
+  },
+  {
+   "name": "ref_no",
+   "label": "Reference no.",
+   "type": "text",
+   "req": false,
+   "keep": false
   }
  ],
  "nodes": [
   {
-   "id": "outlet_front",
-   "label": "Outlet front",
-   "req": true,
-   "photos": [
-    1,
-    1
-   ]
-  },
-  {
-   "id": "coolers",
-   "label": "Cooler",
+   "id": "assets",
+   "label": "Asset",
    "req": true,
    "repeat": {
     "min": 1,
-    "max": 6
+    "max": 200
    },
    "photos": [
     1,
@@ -53,10 +51,17 @@
     {
      "name": "asset_tag",
      "label": "Asset tag",
-     "type": "text",
+     "type": "barcode",
      "req": true,
      "keep": false,
      "title": true
+    },
+    {
+     "name": "site_name",
+     "label": "Site or outlet name",
+     "type": "text",
+     "req": true,
+     "keep": false
     },
     {
      "name": "condition",
@@ -94,6 +99,19 @@
      "keep": false,
      "min": 0.0,
      "max": 100.0
+    },
+    {
+     "name": "action",
+     "label": "Required action",
+     "type": "choice",
+     "req": false,
+     "keep": false,
+     "choices": [
+      "None",
+      "Maintenance",
+      "Replace asset",
+      "Withdraw asset"
+     ]
     }
    ],
    "nodes": [
@@ -105,25 +123,14 @@
       1,
       1
      ]
-    }
-   ]
-  },
-  {
-   "id": "audit_note",
-   "label": "Audit note",
-   "req": false,
-   "q": [
+    },
     {
-     "name": "action",
-     "label": "Action needed",
-     "type": "choice",
+     "id": "outlet_front",
+     "label": "Site front",
      "req": false,
-     "keep": false,
-     "choices": [
-      "None",
-      "Service",
-      "Replace",
-      "Remove"
+     "photos": [
+      0,
+      2
      ]
     }
    ]

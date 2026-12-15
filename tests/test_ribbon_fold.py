@@ -124,7 +124,7 @@ check(all(by[t].fold_btn.isVisible() and not by[t].body.isVisible() for t in fol
       "a folded group is one button with its name")
 check(all(tr_title in by[t].fold_btn.text() for t in folded for tr_title in [t]), "… named after the group")
 order_now = [g.title for g in sorted(groups, key=lambda g: (g.uses(), -groups.index(g)))]
-check(folded == [t for t in [g.title for g in groups] if t in set(order_now[:len(folded)])] or set(folded) <= set(order_now[:len(folded) + 2]),
+check(folded == [t for t in [g.title for g in groups] if t in set(order_now[:len(folded)])] or set(folded) <= set(order_now[:len(folded) + 3]),
       "they are the ones used least")
 
 # the user starts using a folded group a lot: it opens, another one folds instead

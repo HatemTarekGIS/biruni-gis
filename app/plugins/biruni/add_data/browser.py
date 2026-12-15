@@ -180,7 +180,7 @@ class Browser(QWidget):
         self.places.itemClicked.connect(self._place_clicked)
         sl.addWidget(self.places, 1)
         self.add_folder_button = QPushButton(icons.icon("folder-plus", t["icon"]), tr("Add folder"))
-        self.add_folder_button.setToolTip(tr("Add a folder to these places (also shown in the Vault)"))
+        self.add_folder_button.setToolTip(tr("Add a folder to these places (also shown in the Project Catalog)"))
         self.add_folder_button.clicked.connect(self.choose_place)
         sl.addWidget(self.add_folder_button)
         split.addWidget(side)

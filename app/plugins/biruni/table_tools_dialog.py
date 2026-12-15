@@ -28,7 +28,7 @@ class TableToolsDialog(QDialog):
         self.tabs = QTabWidget()
         self.tabs.addTab(self._fields_tab(), tr("Fields order and names"))
         self.tabs.addTab(self._highlight_tab(), tr("Highlight"))
-        self.tabs.addTab(self._sort_tab(), tr("Sort and typing"))
+        self.tabs.addTab(self._sort_tab(), tr("Sorting and type-ahead"))
         self.tabs.setCurrentIndex(tab)
         v.addWidget(self.tabs)
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)

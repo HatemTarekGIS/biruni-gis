@@ -51,7 +51,7 @@ class FormDialog(QDialog):
         self._has_title = bool(title)
         self._preview_mode = preview if preview in ("form", "sheet") else None
         self._updating = False
-        self.setWindowTitle(tr("Form for the photos"))
+        self.setWindowTitle(tr("Questions for each photo"))
         self.resize(1060 if self._preview_mode else 820, 500 if self._preview_mode else 440)
         v = QVBoxLayout(self)
         intro = QLabel(tr("The phone asks these questions with each photo; the answers become columns of the photos "
@@ -61,10 +61,11 @@ class FormDialog(QDialog):
         v.addWidget(intro)
         self.table = QTableWidget(0, 8 if self._has_title else 7)
         headers = [tr("Question"), tr("Type"), tr("Choices (separated by commas)"),
-                   tr("Min"), tr("Max"), tr("Required"), tr("Keep")]
+                   tr("Min"), tr("Max"), tr("Required"), tr("Keep for next photo")]
         if self._has_title:
             headers.append(tr("Title"))
         self.table.setHorizontalHeaderLabels(headers)
+        self.table.horizontalHeaderItem(6).setToolTip(tr("Tick it when the answer is usually the same from one photo to the next: it stays filled in instead of being cleared."))
         if not self._has_keep:
             self.table.setColumnHidden(6, True)
         h = self.table.horizontalHeader()

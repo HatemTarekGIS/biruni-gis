@@ -1,12 +1,12 @@
 {
  "biruni_capture": 1,
- "id": "proof_visit",
+ "id": "visit_proof",
  "rev": 1,
- "title": "إثبات زيارة وصور الأرفف",
+ "title": "إثبات الزيارة",
  "job": [
   {
    "name": "job_no",
-   "label": "رقم الزيارة",
+   "label": "رقم المسار",
    "type": "text",
    "req": true,
    "keep": false,
@@ -14,7 +14,7 @@
   },
   {
    "name": "client",
-   "label": "اسم نقطة البيع",
+   "label": "العميل",
    "type": "text",
    "req": true,
    "keep": false
@@ -25,104 +25,125 @@
    "type": "text",
    "req": false,
    "keep": false
+  },
+  {
+   "name": "ref_no",
+   "label": "رقم المرجع",
+   "type": "text",
+   "req": false,
+   "keep": false
   }
  ],
  "nodes": [
   {
-   "id": "arrival",
-   "label": "واجهة المحل عند الوصول",
-   "req": true,
-   "photos": [
-    1,
-    1
-   ]
-  },
-  {
-   "id": "shelves",
-   "label": "قسم الأرفف",
+   "id": "visits",
+   "label": "زيارة",
    "req": true,
    "repeat": {
     "min": 1,
-    "max": 8
+    "max": 200
    },
-   "photos": [
-    1,
-    3
-   ],
    "q": [
     {
-     "name": "category",
-     "label": "الفئة",
-     "type": "choice",
+     "name": "outlet_name",
+     "label": "اسم نقطة البيع",
+     "type": "text",
      "req": true,
      "keep": false,
-     "choices": [
-      "مشروبات",
-      "وجبات خفيفة",
-      "ألبان",
-      "أخرى"
-     ],
      "title": true
     },
     {
-     "name": "facings",
-     "label": "عدد الواجهات",
-     "type": "integer",
-     "req": false,
-     "keep": false,
-     "min": 0.0,
-     "max": 100.0
-    },
-    {
-     "name": "out_of_stock",
-     "label": "يوجد نفاد صنف؟",
-     "type": "yesno",
-     "req": false,
-     "keep": false
-    }
-   ]
-  },
-  {
-   "id": "display",
-   "label": "عرض ترويجي",
-   "req": false,
-   "photos": [
-    0,
-    2
-   ],
-   "q": [
-    {
-     "name": "display_ok",
-     "label": "العرض مطابق للخطة؟",
-     "type": "yesno",
-     "req": false,
-     "keep": false
-    }
-   ]
-  },
-  {
-   "id": "result",
-   "label": "نتيجة الزيارة",
-   "req": true,
-   "q": [
-    {
      "name": "outcome",
-     "label": "النتيجة",
+     "label": "نتيجة الزيارة",
      "type": "choice",
      "req": true,
      "keep": false,
      "choices": [
-      "تم الطلب",
+      "تم تسجيل طلب",
       "لا حاجة الآن",
       "المحل مغلق"
      ]
     },
     {
      "name": "comment",
-     "label": "ملاحظات",
+     "label": "الملاحظات",
      "type": "text",
      "req": false,
      "keep": false
+    }
+   ],
+   "nodes": [
+    {
+     "id": "arrival",
+     "label": "واجهة المحل عند الوصول",
+     "req": true,
+     "photos": [
+      1,
+      1
+     ]
+    },
+    {
+     "id": "shelves",
+     "label": "قسم الأرفف",
+     "req": true,
+     "repeat": {
+      "min": 1,
+      "max": 8
+     },
+     "photos": [
+      1,
+      3
+     ],
+     "q": [
+      {
+       "name": "category",
+       "label": "الفئة",
+       "type": "choice",
+       "req": true,
+       "keep": false,
+       "choices": [
+        "مشروبات",
+        "وجبات خفيفة",
+        "ألبان",
+        "أخرى"
+       ],
+       "title": true
+      },
+      {
+       "name": "facings",
+       "label": "عدد الواجهات",
+       "type": "integer",
+       "req": false,
+       "keep": false,
+       "min": 0.0,
+       "max": 100.0
+      },
+      {
+       "name": "out_of_stock",
+       "label": "هل يوجد صنف نافد؟",
+       "type": "yesno",
+       "req": false,
+       "keep": false
+      }
+     ]
+    },
+    {
+     "id": "display",
+     "label": "العرض الترويجي",
+     "req": false,
+     "photos": [
+      0,
+      2
+     ],
+     "q": [
+      {
+       "name": "display_ok",
+       "label": "هل العرض مطابق للخطة؟",
+       "type": "yesno",
+       "req": false,
+       "keep": false
+      }
+     ]
     }
    ]
   }

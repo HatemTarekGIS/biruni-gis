@@ -285,7 +285,7 @@ data[:] = [d for d in data if d["id"] != "t_2"]
 g.reload()
 check(g.current() is None, "Gallery: reload drops a selection that no longer exists")
 chips = {c.entry["id"]: c.chip.text() for c in g._cards.values()}
-check(chips["t_1"] == "Built-in" and chips["t_3"] == "Office version", f"Gallery: origin chips ({chips})")
+check(chips["t_1"] == "Built-in" and chips["t_3"] == "Built-in, edited", f"Gallery: origin chips ({chips})")
 
 gm = gal.TemplateGallery("manage", entries_fn=lambda: data)
 gm.useRequested.connect(used.append)

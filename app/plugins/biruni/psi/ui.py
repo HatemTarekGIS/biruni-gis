@@ -123,7 +123,7 @@ class PrivateMatchDialog(QDialog):
         self.s_cell.setValue(1.0)
         self.s_cell.setSuffix(" " + tr("m"))
         self.s_cell.setToolTip(tr("Two centres closer than half of this meet; farther than this they never do."))
-        f.addRow(tr("Grid"), self.s_cell)
+        f.addRow(tr("Matching distance (grid size)"), self.s_cell)
         self.s_only = QCheckBox(tr("Only the selected features"))
         f.addRow("", self.s_only)
         go = QPushButton(tr("Make File 1…"))
@@ -283,7 +283,7 @@ class PrivateMatchDialog(QDialog):
     def _finish_tab(self):
         w = QWidget()
         f = QFormLayout(w)
-        self.f_tell = QCheckBox(tr("Make file 3 too, so they find theirs in common"))
+        self.f_tell = QCheckBox(tr("Also make File 3, so the other side sees which of its features match"))
         f.addRow("", self.f_tell)
         go = QPushButton(tr("Open File 2 or 3…"))
         go.clicked.connect(lambda: self.finish())

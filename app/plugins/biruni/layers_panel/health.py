@@ -280,7 +280,7 @@ class Health(QObject):
             self.view.addIndicator(node, ind)
 
     def tooltip(self, layer, probs, project_crs):
-        lines = [f"<b>{tr('Layer pulse')}</b>"]
+        lines = [f"<b>{tr('Layer status')}</b>"]
         for key in probs:
             lines.append(f"<span style='color:{_COLOURS[key]}'>●</span> "
                          + describe(key, layer, self.render_times.get(layer.id()), project_crs))

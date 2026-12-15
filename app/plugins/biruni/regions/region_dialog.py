@@ -16,8 +16,8 @@ ROLE = Qt.ItemDataRole.UserRole
 
 
 def _notation(key):
-    return {"azimuth": tr("Azimuths from north (0-360°)"), "azimuth_decimal": tr("Azimuths in decimal degrees"),
-            "wcb": tr("Whole-circle bearings"), "quadrant": tr("Quadrant bearings (N 45°30' E)"),
+    return {"azimuth": tr("Azimuth (45°30'15\")"), "azimuth_decimal": tr("Azimuth in decimal degrees (45.5042°)"),
+            "wcb": tr("Whole-circle bearing (045°30'15\")"), "quadrant": tr("Quadrant bearings (N 45°30' E)"),
             "quadrant_ph": tr("Quadrant bearings, Philippine style"), "gon": tr("Grads (gon)")}.get(key, key)
 
 

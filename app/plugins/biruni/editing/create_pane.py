@@ -235,12 +235,12 @@ class CreateFeaturesPane(QDockWidget):
         self.autoshape.setChecked(bool(self.options.get("autoshape", True)))
         self.autoshape.toggled.connect(lambda x: self._set("autoshape", x))
         self.rows = {}
-        for key, label, w in (("segment", tr("Segment"), self.segment), ("radius", tr("Arc radius"), self.radius),
+        for key, label, w in (("segment", tr("Segment type"), self.segment), ("radius", tr("Arc radius"), self.radius),
                               ("along", tr("Points"), self.along), ("spacing", tr("Distance"), self.spacing),
                               ("parts", tr("Parts"), self.parts), ("ends", "", self.ends),
                               ("sides", tr("Sides"), self.sides), ("gap", tr("Gap tolerance"), self.gap),
                               ("chord", tr("Arc accuracy"), self.chord),
-                              ("convention", tr("Directions"), self.convention), ("dms", "", self.dms),
+                              ("convention", tr("Direction measured as"), self.convention), ("dms", "", self.dms),
                               ("autoshape", "", self.autoshape)):
             self.opts_form.addRow(label, w)
             self.rows[key] = w

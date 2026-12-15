@@ -58,13 +58,13 @@ def recipients_dialog(dock):
     folder = dock._cert_folder()
     hk = _office(dock)
     dlg = QDialog(dock)
-    dlg.setWindowTitle(tr("Recipients"))
+    dlg.setWindowTitle(tr("Computers that can open the photos"))
     v = QVBoxLayout(dlg)
     v.addWidget(_hint(tr(
         "Each photo is sealed on the phone so that only the computers below can open it. Add a backup computer and "
         "an emergency key so that losing this computer never loses the field work.")))
     table = QTableWidget(0, 3)
-    table.setHorizontalHeaderLabels([tr("Who"), tr("Opens"), tr("Added")])
+    table.setHorizontalHeaderLabels([tr("Computer"), tr("Can open"), tr("Added")])
     table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
     table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
     table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -99,7 +99,7 @@ def recipients_dialog(dock):
         p = it.data(Qt.ItemDataRole.UserRole) if it else ""
         if not p:
             return
-        if QMessageBox.question(dlg, tr("Recipients"), tr(
+        if QMessageBox.question(dlg, tr("Computers that can open the photos"), tr(
                 "Remove this recipient? Photos already sealed for it stay openable by it; new photos will not be.")) \
                 != QMessageBox.StandardButton.Yes:
             return
@@ -126,7 +126,7 @@ def backup_pc_dialog(dock):
     folder = dock._cert_folder()
     hk = _office(dock)
     dlg = QDialog(dock)
-    dlg.setWindowTitle(tr("Backup PC"))
+    dlg.setWindowTitle(tr("Backup computer"))
     v = QVBoxLayout(dlg)
     v.addWidget(QLabel("<b>" + tr("Add a backup computer to this office") + "</b>"))
     v.addWidget(_hint(tr(
@@ -155,7 +155,7 @@ def backup_pc_dialog(dock):
     copyb = QPushButton(tr("Copy"))
     saveb = QPushButton(tr("Save to file…"))
     packb = QPushButton(tr("Open the office pack…"))
-    filesb = QPushButton(tr("Open sealed files…"))
+    filesb = QPushButton(tr("Open encrypted photo files…"))
     for b in (copyb, saveb, packb, filesb):
         r2.addWidget(b)
     v.addLayout(r2)
@@ -200,7 +200,7 @@ def backup_pc_dialog(dock):
             return
         _changed(dock)
         state.setText(tr("Added. Phones seal for it from the next photo."))
-        if QMessageBox.question(dlg, tr("Backup PC"), tr(
+        if QMessageBox.question(dlg, tr("Backup computer"), tr(
                 "Save the office pack for this backup computer? It lets that computer read this office's Google Drive "
                 "folder and positions. It opens only on that computer.")) == QMessageBox.StandardButton.Yes:
             save_pack(pub.text().strip())
@@ -218,7 +218,7 @@ def backup_pc_dialog(dock):
         keys = {n: k for n, k in keys.items() if len(k) == 43}
         if not keys:
             keys = {BRIDGE_KEYS[0]: bridge.load_key(st)}
-        path, _ = QFileDialog.getSaveFileName(dlg, tr("Backup PC"), os.path.join(
+        path, _ = QFileDialog.getSaveFileName(dlg, tr("Backup computer"), os.path.join(
             _docs(), "biruni-office-pack-" + recipients.kid_hex(bpub) + ".biruni-pack"),
             tr("Biruni office pack (*.biruni-pack)"))
         if not path:
@@ -256,7 +256,7 @@ def backup_pc_dialog(dock):
             return
         if QMessageBox.question(dlg, tr("Open the office pack…"), tr(
                 "This pack says it is from the office whose id is {id}. Compare it with the id shown on the office "
-                "computer (Recipients) and keep it only if they are the same.").format(
+                "computer (Who can open the photos) and keep it only if they are the same.").format(
                 id=meta.get("office") or "?")) != QMessageBox.StandardButton.Yes:
             return
         os.makedirs(folder, exist_ok=True)
@@ -272,7 +272,7 @@ def backup_pc_dialog(dock):
                 pack = recipients.open_office_pack(hk, base64.b64decode(unprotect(f.read().strip()) or ""))
         except (OSError, ValueError):
             pack = None
-        paths, _ = QFileDialog.getOpenFileNames(dlg, tr("Open sealed files…"), _docs(),
+        paths, _ = QFileDialog.getOpenFileNames(dlg, tr("Open encrypted photo files…"), _docs(),
                                                 tr("Sealed photos (*.bfp *.bfx);;All files (*)"))
         if not paths:
             return

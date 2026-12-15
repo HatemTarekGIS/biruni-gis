@@ -6,7 +6,7 @@
  "job": [
   {
    "name": "job_no",
-   "label": "رقم الزيارة",
+   "label": "رقم المهمة",
    "type": "text",
    "req": true,
    "keep": false,
@@ -14,7 +14,7 @@
   },
   {
    "name": "client",
-   "label": "اسم نقطة البيع",
+   "label": "العميل",
    "type": "text",
    "req": true,
    "keep": false
@@ -25,49 +25,50 @@
    "type": "text",
    "req": false,
    "keep": false
+  },
+  {
+   "name": "ref_no",
+   "label": "رقم المرجع",
+   "type": "text",
+   "req": false,
+   "keep": false
   }
  ],
  "nodes": [
   {
-   "id": "storefront",
-   "label": "واجهة المحل",
+   "id": "outlets",
+   "label": "نقطة بيع",
    "req": true,
-   "photos": [
-    1,
-    2
-   ]
-  },
-  {
-   "id": "sign",
-   "label": "اللافتة",
-   "req": false,
-   "photos": [
-    0,
-    1
-   ]
-  },
-  {
-   "id": "profile",
-   "label": "بيانات النقطة",
-   "req": true,
+   "repeat": {
+    "min": 1,
+    "max": 200
+   },
    "q": [
     {
+     "name": "outlet_name",
+     "label": "اسم نقطة البيع",
+     "type": "text",
+     "req": true,
+     "keep": false,
+     "title": true
+    },
+    {
      "name": "outlet_type",
-     "label": "نوع النقطة",
+     "label": "نوع نقطة البيع",
      "type": "choice",
      "req": true,
      "keep": false,
      "choices": [
       "بقالة",
-      "سوبرماركت صغير",
+      "سوبرماركت",
       "كشك",
-      "مطعم أو كافيه",
+      "صيدلية",
       "أخرى"
      ]
     },
     {
-     "name": "owner_present",
-     "label": "المالك موجود؟",
+     "name": "outlet_open",
+     "label": "مفتوحة وقت الزيارة؟",
      "type": "yesno",
      "req": true,
      "keep": false
@@ -87,44 +88,25 @@
      "type": "yesno",
      "req": false,
      "keep": false
+    }
+   ],
+   "nodes": [
+    {
+     "id": "storefront",
+     "label": "الواجهة واللافتة",
+     "req": true,
+     "photos": [
+      1,
+      3
+     ]
     },
     {
-     "name": "hours",
-     "label": "ساعات العمل",
-     "type": "text",
+     "id": "outlet_inside",
+     "label": "داخل نقطة البيع",
      "req": false,
-     "keep": false
-    }
-   ]
-  },
-  {
-   "id": "shelves",
-   "label": "الأرفف",
-   "req": true,
-   "photos": [
-    1,
-    4
-   ]
-  },
-  {
-   "id": "cooler",
-   "label": "الثلاجة إن وُجدت",
-   "req": false,
-   "photos": [
-    0,
-    2
-   ],
-   "q": [
-    {
-     "name": "cooler_brand",
-     "label": "جهة ملكية الثلاجة",
-     "type": "choice",
-     "req": false,
-     "keep": false,
-     "choices": [
-      "شركتنا",
-      "جهة أخرى",
-      "ملك المحل"
+     "photos": [
+      0,
+      4
      ]
     }
    ]
