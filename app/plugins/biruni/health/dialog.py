@@ -344,7 +344,7 @@ class HealthDialog(QDialog):
         elif w == "warn":
             headline = tr("Attention needed: {w} warning(s), no critical issues.").format(w=counts["warn"])
         elif w == "ok":
-            headline = tr("All system health checks passed ({n} OK).").format(n=counts["ok"])
+            headline = tr("All office safety checks passed ({n} OK).").format(n=counts["ok"])
         else:
             headline = tr("Office safety check checked ({ok} OK, {na} not reported yet).").format(
                 ok=counts["ok"], na=counts["na"]
@@ -472,7 +472,7 @@ def check_on_startup(plugin, ctx=None, today=None):
         from ..version import APP_NAME
 
         bad_rows = [r for r in rows if r.get("level") == "bad"]
-        first_txt = bad_rows[0]["text"] if bad_rows else tr("One or more system health checks need attention.")
+        first_txt = bad_rows[0]["text"] if bad_rows else tr("One or more office safety checks need attention.")
         msg = tr("Office safety check: {text}").format(text=first_txt)
         item = bar.createMessage(APP_NAME, msg)
         btn = QPushButton(tr("Open the office safety check"))

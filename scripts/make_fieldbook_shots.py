@@ -463,9 +463,13 @@ def _run_desktop(lang, only, platform):
             if width and not isinstance(widget, QMessageBox):
                 widget.setFixedWidth(width)
             widget.adjustSize()
+            if widget.hasHeightForWidth():   # wrapped text needs its full height
+                widget.resize(width, max(widget.height(), widget.heightForWidth(width)))
         elif width and not isinstance(widget, QMainWindow):
             widget.setFixedWidth(width)
             widget.adjustSize()
+            if widget.hasHeightForWidth():   # wrapped text needs its full height
+                widget.resize(width, max(widget.height(), widget.heightForWidth(width)))
         app.processEvents()
         texts = collect_texts(extra_texts_from or widget)
         pm = widget.grab(rect) if rect is not None else widget.grab()
@@ -882,11 +886,30 @@ def _run_desktop(lang, only, platform):
         ed = cedit.TemplateEditor(sch, None, lib_dir, None)
         ed.resize(1280, 780)
         ed.select(edoc.node_ref(sch["nodes"][0]["id"]))
-        step("fb-tpl-editor", lambda: save_grab(ed, "fb-tpl-editor", "jobs", width=1280))
+
+        def wait_preview(timeout=40.0):
+            """Show the editor (off screen) until its phone preview has drawn the latest state."""
+            from biruni.field_photos.phone_preview import PhonePreviewPanel
+            ed.show()
+            pv = ed.findChild(PhonePreviewPanel)
+            end = time.time() + timeout
+            while pv is not None and time.time() < end:
+                app.processEvents()
+                time.sleep(0.05)
+                if pv.frames and not pv._ids and not pv._dirty:
+                    break
+            for _ in range(10):
+                app.processEvents()
+                time.sleep(0.05)
+
+        def editor_shot():
+            wait_preview()
+            save_grab(ed, "fb-tpl-editor", "jobs", width=1280)
+        step("fb-tpl-editor", editor_shot)
 
         def node_shot():
             ed.select(edoc.node_ref("tag_photo"))   # an item with photos, its instructions and its rules
-            app.processEvents()
+            wait_preview()
             save_grab(ed, "fb-tpl-node", "jobs", width=1280)
         step("fb-tpl-node", node_shot)
 
@@ -894,7 +917,7 @@ def _run_desktop(lang, only, platform):
             # the questions are no longer a separate dialog: the editor shows them under their item
             q0 = sch["nodes"][0]["q"][0]["name"]
             ed.select(edoc.q_ref(sch["nodes"][0]["id"], q0))   # the repeated "assets" item, its first question open
-            app.processEvents()
+            wait_preview()
             save_grab(ed, "fb-tpl-questions", "jobs", width=1280)
         step("fb-tpl-questions", questions_shot)
 
@@ -1053,6 +1076,11 @@ def _run_desktop(lang, only, platform):
             shown_dialog(fdlg, 740)
             fdlg.resize(740, 430)
             app.processEvents()
+            from biruni.field_photos.phone_preview import PhonePreviewPanel
+            pv, end = fdlg.findChild(PhonePreviewPanel), time.time() + 40
+            while pv is not None and time.time() < end and not (pv.frames and not pv._ids and not pv._dirty):
+                app.processEvents()
+                time.sleep(0.05)
             finish_grab(fdlg.grab(), "fb-form", "dock", collect_texts(fdlg))
             from qgis.PyQt.QtWidgets import QWidget as _QW
             _QW.hide(fdlg)
@@ -1810,6 +1838,7 @@ def _run_desktop(lang, only, platform):
             pm.loadFromData(qr_png("https://photos.biruni-gis.com/p/#k=%s&m=gps&l=%s" % (
                 new_secret(24), "ar" if lang == "ar" else "en"), 5))
             td.qr.setPixmap(pm)
+            td._qr_shown(True)
             td.qr_url.setText("photos.biruni-gis.com/p/")
             td.connect_btn.setText(i18n.tr("Disconnect"))
             td.state.setText(i18n.tr("Waiting for the phone…"))
@@ -1825,7 +1854,7 @@ def _run_desktop(lang, only, platform):
             td._last_data = _dt.datetime.now()
             td._refresh_clock()
             td._on_link({"via": "direct", "backlog": 0})
-            save_grab(td.widget(), "fb-gps-receiving", "tracking", width=420)
+            save_grab(td.body, "fb-gps-receiving", "tracking", width=420)
         step("fb-gps-receiving", receiving)
         td.close()
 
@@ -2216,6 +2245,8 @@ def _run_phone(lang, only, platform):
             wait_js("""CAPST.ans[window.__a+':assets']={asset_tag:['CL-2201',Date.now()],site_name:[%s,Date.now()],condition:[%s,Date.now()],
               powered:[true,Date.now()],temp_c:[4,Date.now()],own_share:[70,Date.now()],action:[%s,Date.now()]};
               capDraw();capOpen(window.__a+':assets');true""" % (J(D["outlets"][21]["name"]), J(cond[0]), J(act[0])))
+            time.sleep(0.8)   # the sheet slides in
+            settle(10)
             grab_phone("fbp-job-item", "jobs")
         step("fbp-job-item", item)
 
@@ -2304,10 +2335,8 @@ def _run_phone(lang, only, platform):
     # =====================================================================================================
     # DRIVE group (phone)
     # =====================================================================================================
-    LINK_BTN = "<!doctype html><html><body><div class='w'><button>Google Drive</button></div></body></html>"
-    LINK_CSS = ("html,body{margin:0;background:#fff;font:15px system-ui,'Segoe UI',Arial,sans-serif}.w{padding:8px}"
-                "button{display:block;width:100%;min-height:44px;border:1px solid #0f766e;border-radius:6px;background:#0f766e;"
-                "color:#fff;font:inherit;font-weight:600}")
+    LINK_CSS = ("display:block;width:100%;min-height:44px;margin-top:8px;border:1px solid #0f766e;border-radius:6px;"
+                "background:#0f766e;color:#fff;font-weight:600")
 
     def drive_page():
         r = work_page(pinned=True)
@@ -2327,10 +2356,9 @@ def _run_phone(lang, only, platform):
     def shoot_drive():
         def unlinked():
             drive_page()
-            wait_js("(()=>{const f=DRV.frame;if(f){f.removeAttribute('src');f.srcdoc=%s}return true})()" % json.dumps(LINK_BTN))
-            time.sleep(0.6)
-            wait_js("(()=>{try{const d=DRV.frame.contentDocument,sh=new DRV.frame.contentWindow.CSSStyleSheet();"
-                    "sh.replaceSync(%s);d.adoptedStyleSheets=[sh]}catch(e){}return true})()" % json.dumps(LINK_CSS))
+            # the helper's frame holds one button; the page's policy lets no other document in, so draw the button here
+            wait_js("(()=>{const f=DRV.frame;if(f){f.removeAttribute('src');f.style.height='0';const b=document.createElement('button');"
+                    "b.textContent='Google Drive';b.style.cssText=%s;f.before(b)}return true})()" % json.dumps(LINK_CSS))
             drive_state("driveSay('unlinked');true", "fbp-drive-unlinked")
         step("fbp-drive-unlinked", unlinked)
         states = [

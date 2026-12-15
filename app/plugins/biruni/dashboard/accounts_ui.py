@@ -126,7 +126,7 @@ class AccountsDialog(QDialog):
         self.project = QgsProject.instance()
         self.setWindowTitle(tr("Accounts and visitors") + " — " + (d.get("title") or ""))
         lay = QVBoxLayout(self)
-        lay.addWidget(QLabel(tr("Whoever scans a live paper's QR code (or opens its link) is asked to carry on as a "
+        lay.addWidget(QLabel(tr("Whoever scans a live printed map's QR code (or opens its link) is asked to carry on as a "
                                 "visitor or to sign in. Each account sees only its own part.")))
         g = QGroupBox(tr("Visitors"))
         gl = QVBoxLayout(g)

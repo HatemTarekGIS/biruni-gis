@@ -905,7 +905,7 @@ class TemplateEditor(QDialog):
         body.setStretchFactor(1, 2)
         body.setStretchFactor(2, 2)
         body.setStretchFactor(3, 2)
-        body.setSizes([170, 360, 340, 340])
+        body.setSizes([165, 325, 400, 320])
         root.addWidget(body, 1)
         self._build_bottom(root)
         self._shortcuts()
@@ -1053,7 +1053,7 @@ class TemplateEditor(QDialog):
         hl.addWidget(self.pages)
         hl.addStretch(1)
         scroll.setWidget(holder)
-        scroll.setMinimumWidth(300)
+        scroll.setMinimumWidth(360)
         return scroll
 
     @staticmethod

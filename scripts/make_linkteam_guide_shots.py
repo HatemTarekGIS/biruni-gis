@@ -282,9 +282,13 @@ def _run_desktop(only_part, platform):
             if width and not isinstance(widget, QMessageBox):
                 widget.setFixedWidth(width)
             widget.adjustSize()
+            if widget.hasHeightForWidth():   # wrapped text needs its full height
+                widget.resize(width, max(widget.height(), widget.heightForWidth(width)))
         elif width and not isinstance(widget, QMainWindow):
             widget.setFixedWidth(width)
             widget.adjustSize()
+            if widget.hasHeightForWidth():   # wrapped text needs its full height
+                widget.resize(width, max(widget.height(), widget.heightForWidth(width)))
         app.processEvents()
         texts = collect_texts(widget)
         for t in texts:
@@ -742,7 +746,7 @@ def _run_desktop(only_part, platform):
         td._dr_timer.stop()
 
         # 1. gps-bridge
-        save_grab(td.widget(), "gps-bridge", "gps", width=420)
+        save_grab(td.body, "gps-bridge", "gps", width=420)
 
         # 2. gps-serial
         td.mode.setCurrentIndex(td.mode.findData("serial"))
@@ -755,6 +759,7 @@ def _run_desktop(only_part, platform):
         pm = QPixmap()
         pm.loadFromData(qr_png("https://photos.biruni-gis.com/p/#k=ExampleGpsKey00000000000000000000000000000&m=gps&l=ar", 5))
         td.qr.setPixmap(pm)
+        td._qr_shown(True)
         td.qr_url.setText("photos.biruni-gis.com/p/")
         td.connect_btn.setText(i18n.tr("Disconnect"))
         td.state.setText(i18n.tr("Waiting for the phone…"))
@@ -768,12 +773,12 @@ def _run_desktop(only_part, platform):
         td._last_data = _dt.datetime.now()
         td._refresh_clock()
         td._on_link({"via": "direct", "backlog": 0})
-        save_grab(td.widget(), "gps-receiving", "gps", width=420)
+        save_grab(td.body, "gps-receiving", "gps", width=420)
 
         # 5. gps-catching-up
         td._on_link({"via": "own", "backlog": 48, "hosts": ["relay.biruni-gis.com"]})
-        td.widget().setFixedWidth(420)
-        td.widget().adjustSize()
+        td.body.setFixedWidth(420)
+        td.body.adjustSize()
         app.processEvents()
         save_grab(td.mode.parentWidget(), "gps-catching-up", "gps", width=420)
 
@@ -798,7 +803,7 @@ def _run_desktop(only_part, platform):
         # 8. gps-no-data
         td._last_data = _dt.datetime.now() - _dt.timedelta(seconds=18)
         td._refresh_clock()
-        save_grab(td.widget(), "gps-no-data", "gps", width=420)
+        save_grab(td.body, "gps-no-data", "gps", width=420)
         td.disconnect_source()
 
     if only_part in ("channels", "all"):

@@ -45,7 +45,7 @@ HTML = (
     '<div class="shstate" id="shiftState"></div>'
     '<div class="shwarn hide" id="shiftWarn"></div>'
     '<div class="shnote hide" id="shiftNote"></div>'
-    '<div class="shbtns"><button id="shiftBtn" type="button"></button>'
+    '<div class="shbtns"><button class="ghost" id="shiftBtn" type="button"></button>'
     '<button class="ghost hide" id="shiftDimBtn" type="button"></button></div>'
     '</div>'
     '<div class="hide" id="shiftDim" role="button" tabindex="0"><div class="shdimtxt" id="shiftDimTxt"></div></div>'

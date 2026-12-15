@@ -249,9 +249,9 @@ def font_family():
 
 
 TEXTS = {
-    "ar": {"hint": "وجّه كاميرا الهاتف إلى هذه الورقة لتراها حيّة", "kind": "ورقة حيّة من Biruni GIS",
+    "ar": {"hint": "وجّه كاميرا الهاتف إلى هذه الورقة لتراها حيّة", "kind": "خريطة مطبوعة حيّة من Biruni GIS",
            "check": "رمز التحقق"},
-    "en": {"hint": "Point a phone camera at this paper to see it live", "kind": "A live paper from Biruni GIS",
+    "en": {"hint": "Point a phone camera at this paper to see it live", "kind": "A live printed map from Biruni GIS",
            "check": "Check code"},
 }
 
@@ -507,7 +507,7 @@ def render_pdf(p, layers, path, lang="ar", basemap=None, dpi=300):
     ps = QPageSize(QSizeF(w, h), QPageSize.Unit.Millimeter, "", QPageSize.SizeMatchPolicy.ExactMatch)
     pdf.setPageLayout(QPageLayout(ps, QPageLayout.Orientation.Portrait, QMarginsF(0, 0, 0, 0),
                                   QPageLayout.Unit.Millimeter))
-    pdf.setTitle(p.get("title") or "Biruni live paper")
+    pdf.setTitle(p.get("title") or "Biruni live printed map")
     pdf.setCreator("Biruni GIS")
     painter = QPainter(pdf)
     draw(painter, p, layers, dpi / 25.4, lang, basemap)
@@ -603,7 +603,7 @@ def paper_url(where, sharing=None, lang="ar", lan_ip=None):
 
 def make_paper(d, widget_id=None, size="A4", orient="landscape", project=None, pdf_path=None, png_path=None,
                lang="ar", with_basemap=True, url_fn=None):
-    """Print a live paper of dashboard d: compute its map widget, sign and keep the passport, write the PDF
+    """Print a live map of dashboard d: compute its map widget, sign and keep the passport, write the PDF
     (and a PNG). -> the passport."""
     from . import data
 
@@ -675,7 +675,7 @@ def print_ui(plugin, dock=None):
     form.addRow(bb)
     if dlg.exec() != QDialog.DialogCode.Accepted:
         return None
-    path, _f = QFileDialog.getSaveFileName(parent, tr("Save the live paper"),
+    path, _f = QFileDialog.getSaveFileName(parent, tr("Save the live printed map"),
                                            (d.get("title") or "live-paper") + ".pdf", "PDF (*.pdf)")
     if not path:
         return None

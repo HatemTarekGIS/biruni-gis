@@ -114,7 +114,7 @@ class BackupDialog(QDialog):
                 sp.setToolTip(tr("The keys that open the encrypted field photos are cut into pieces and handed to the team vault, so losing this computer does not lose them."))
             f.addRow(label, sp)
             self.spins[key] = sp
-        f.addRow(_hint(tr("Backups run only while Biruni is open. The health screen shows how old the last one is.")))
+        f.addRow(_hint(tr("Backups run only while Biruni is open. The office safety check shows how old the last one is.")))
         self.tabs.addTab(w, tr("Schedule"))
 
     def _sync_tab(self):

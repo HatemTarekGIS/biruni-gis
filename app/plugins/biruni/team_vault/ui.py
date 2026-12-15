@@ -75,7 +75,8 @@ class SnapshotDialog(QDialog):
         kn.addWidget(self.n)
         kn.addStretch(1)
         form.addRow(tr("Pieces needed to restore: any … of …"), kn)
-        kn.setToolTip(tr("The snapshot is cut into the second number of pieces and spread over the team's computers. Restoring needs only the first number of them, so the others can be lost."))
+        for box in (self.k, self.n):
+            box.setToolTip(tr("The snapshot is cut into the second number of pieces and spread over the team's computers. Restoring needs only the first number of them, so the others can be lost."))
         self.pw = QLineEdit()
         self.pw.setEchoMode(QLineEdit.EchoMode.Password)
         self.pw.setPlaceholderText(tr("Optional - recommended"))

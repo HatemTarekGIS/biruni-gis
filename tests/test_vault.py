@@ -413,10 +413,10 @@ dem_e = d.find(path=DEM, title="dem.tif")
 check(any(b == ("Sealed", "sealed") for b in dem_e.badges), "badge: sealed ✓")
 check(dem_e.facts.get("width") == 80 and dem_e.facts.get("crs") == "EPSG:32638", "raster card: size in pixels, CRS")
 charter_e = kids("grp:charter")[0]
-check(charter_e.facts.get("score") == 75 and any(b[0] == "Health 75%" for b in charter_e.badges),
+check(charter_e.facts.get("score") == 75 and any(b[0] == "Data health 75%" for b in charter_e.badges),
       f"Data Charter card: its health score (3 of 4 parcels named) {charter_e.badges}")
 parcels_e = d.find(key=f"layer:{parcels.id()}")
-check(any(b[0].startswith("Charter 75") for b in parcels_e.badges), "a map layer shows its charter health")
+check(any(b[0].startswith("Data health 75") for b in parcels_e.badges), "a map layer shows its charter health")
 dxf_e = d.find(path=DXF, title="plan.dxf")
 check(dxf_e.facts.get("layers", [{}])[0].get("count") == 4, "the DXF drawing's entities are counted")
 
@@ -649,7 +649,7 @@ texts = [a.text() for a in d.build_menu(d.find(path=ROADS, title="roads.shp")).a
 check({"Add to map", "Quick look", "Open its folder", "Copy path", "Properties", "Where is this used?",
        "Find duplicates", "Data Charter…", "Rename…", "Delete…"} <= set(texts), f"a file's menu ({texts})")
 texts = [a.text() for a in d.build_menu(kids("grp:stop")[0]).actions()]
-check("Go to this stop" in texts, "a stop's menu")
+check("Go to this view" in texts, "a stop's menu")
 texts = [a.text() for a in d.build_menu(kids("grp:layout")[0]).actions()]
 check("Open layout" in texts, "a layout's menu")
 d.default_action(kids("grp:layout")[0])

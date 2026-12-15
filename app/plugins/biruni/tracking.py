@@ -11,7 +11,7 @@ from qgis.gui import QgsRubberBand, QgsVertexMarker
 from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (QSizePolicy, QCheckBox, QComboBox, QDockWidget, QFormLayout, QFrame, QGridLayout, QHBoxLayout,
-                                 QLabel, QLineEdit, QPushButton, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
+                                 QLabel, QLineEdit, QPushButton, QSpinBox, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 
 from . import icons
 from .field_photos import relay_pool
@@ -301,8 +301,17 @@ class TrackingDock(QDockWidget):
         imp.clicked.connect(lambda: self.plugin.runner.open_algorithm("biruni:analysetrack"))
         v.addWidget(imp)
         v.addStretch(1)
-        self.setWidget(body)
+        # scrolls on a short screen: without it the QR code was cut, or the main window grew past the screen
+        self.body = body
+        area = QScrollArea()
+        area.setFrameShape(QFrame.Shape.NoFrame)
+        area.setWidgetResizable(True)
+        area.setWidget(body)
+        self.setWidget(area)
         self.setMinimumWidth(300)
+        for box in (self.mode, self.detail):   # a long choice must not set the panel's width
+            box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            box.setMinimumContentsLength(12)
         self.mode.currentIndexChanged.connect(self._mode_changed)
         self._fill_ports()
         self._mode_changed()
@@ -314,6 +323,7 @@ class TrackingDock(QDockWidget):
         self.widget().setStyleSheet(panel_qss(self.plugin.theme.tokens()))
 
     def _qr_shown(self, on):
+        self.qr.setMinimumHeight(self.qr.pixmap().height() if on else 0)   # never squeezed: a cut code cannot be scanned
         self.qr.setVisible(on)
         self.qr_url.setVisible(on)
 

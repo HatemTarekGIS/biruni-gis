@@ -163,7 +163,7 @@ def new_paper_address_ui(plugin, dock):
 
     ans = QMessageBox.question(
         dock, tr("New address for live printed maps"),
-        tr("Live papers carry this computer's address in their QR code, and it stays the same so that printed "
+        tr("Live printed maps carry this computer's address in their QR code, and it stays the same so that printed "
            "papers keep working.\n\nMake a new address if a paper was lost or reached the wrong people. Every "
            "paper printed before will stop showing live data; print them again after this.\n\nMake a new address?"))
     if ans != QMessageBox.StandardButton.Yes:
