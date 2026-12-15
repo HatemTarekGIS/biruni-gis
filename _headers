@@ -1,0 +1,6 @@
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  X-Robots-Tag: noindex
+  Referrer-Policy: strict-origin
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://www.googleapis.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
