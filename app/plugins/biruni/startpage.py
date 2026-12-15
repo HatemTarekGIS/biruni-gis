@@ -3,7 +3,7 @@ welcome screen (which is hidden whenever QGIS wants to show it)."""
 import os
 
 from qgis.core import Qgis, QgsProject
-from qgis.PyQt.QtCore import QEvent, QObject, QSize, Qt, QTimer
+from qgis.PyQt.QtCore import QEvent, QObject, QSize, Qt, QTimer, QUrl
 from qgis.PyQt.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QMenu, QPushButton,
                                  QScrollArea, QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
@@ -95,6 +95,7 @@ class StartPage(QWidget):
         self.setObjectName("BiruniStart")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.welcome = None
+        self._welcome_source = None
         self.cards = []
         self._filter = _Filter(self)
         self._build()
@@ -317,6 +318,8 @@ class StartPage(QWidget):
             pass
         if self.welcome is not None:
             self.welcome.removeEventFilter(self._filter)
+            if self._welcome_source is not None:
+                self.welcome.setProperty("source", self._welcome_source)
         self.hide()
         self.setParent(None)
         self.deleteLater()
@@ -333,6 +336,11 @@ class StartPage(QWidget):
                     w.hide()
                     if self.project_is_empty():
                         self.show_page()
+                # it goes on animating while hidden: some 60 wake-ups a second for as long as the program is open
+                source = w.property("source")
+                if source is not None and not source.isEmpty():
+                    self._welcome_source = source
+                    w.setProperty("source", QUrl())
                 break
 
     def project_is_empty(self):

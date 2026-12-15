@@ -47,7 +47,7 @@ def install(plugin):
     if not any(a.shortcut() == seq for a in mw.findChildren(QAction)):   # the key is free
         key = QAction(mw)
         key.setShortcut(seq)
-        key.setShortcutContext(Qt.ShortcutContext.ApplicationShortcut)
+        key.setShortcutContext(Qt.ShortcutContext.WindowShortcut)
         key.triggered.connect(lambda _=False: toggle(plugin))
         mw.addAction(key)
 

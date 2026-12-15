@@ -1,0 +1,1982 @@
+{
+"layer_pt": [
+{
+"text": "&Zoom to Layer(s)"
+},
+{
+"text": "Zoom to &Selection",
+"off": 1
+},
+{
+"text": "Show in &Overview"
+},
+{
+"text": "Show Feature &Count"
+},
+{
+"text": "Show &Labels"
+},
+{
+"text": "Copy Layer(s)"
+},
+{
+"text": "Re&name Layer"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerSeparator"
+},
+{
+"text": "&Duplicate Layer"
+},
+{
+"text": "&Remove Layer…"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerActionSeparator"
+},
+{
+"text": "Move to &Top"
+},
+{
+"text": "Move to &Bottom"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "ActionPositionSeparator"
+},
+{
+"text": "Open &Attribute Table"
+},
+{
+"text": "Toggle &Editing",
+"shared": 1,
+"obj": "mActionToggleEditing"
+},
+{
+"text": "&Filter…"
+},
+{
+"text": "C&hange Data Source…"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "ActionPositionSeparator"
+},
+{
+"text": "Set Layer Scale &Visibility…"
+},
+{
+"text": "Layer CRS",
+"menu": [
+{
+"text": "EPSG:32636 - WGS 84 / UTM zone 36N",
+"off": 1
+},
+{
+"text": "Set &Project CRS from Layer"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "SetLayerCrsSeparator"
+},
+{
+"text": "Set &Layer CRS…"
+}
+]
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerCrsSeparator"
+},
+{
+"text": "Make Permanent…"
+},
+{
+"text": "E&xport",
+"menu": [
+{
+"text": "Save Features &As…"
+},
+{
+"text": "Save &Selected Features As…",
+"off": 1
+},
+{
+"text": "Save as Layer &Definition File…"
+},
+{
+"text": "Save as &QGIS Layer Style File…"
+}
+]
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerSpecificSeparator"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "StyleSeparator"
+},
+{
+"text": "Styles",
+"menu": [
+{
+"text": "Copy Style",
+"menu": [
+{
+"text": "All Style Categories"
+},
+{
+"text": "All Symbology and Labeling Categories"
+},
+{
+"text": "All Fields and Attribute Form Categories"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "CopyStyleSeparator"
+},
+{
+"text": "Layer Configuration"
+},
+{
+"text": "Symbology"
+},
+{
+"text": "3D Symbology"
+},
+{
+"text": "Labels"
+},
+{
+"text": "Fields"
+},
+{
+"text": "Attribute Form"
+},
+{
+"text": "Actions"
+},
+{
+"text": "Map Tips"
+},
+{
+"text": "Diagrams"
+},
+{
+"text": "Attribute Table Configuration"
+},
+{
+"text": "Rendering"
+},
+{
+"text": "Custom Properties"
+},
+{
+"text": "Geometry Options"
+},
+{
+"text": "Relations"
+},
+{
+"text": "Temporal Properties"
+},
+{
+"text": "Legend Settings"
+},
+{
+"text": "Elevation Properties"
+},
+{
+"text": "Notes"
+}
+]
+},
+{
+"text": "",
+"sep": 1,
+"obj": "MenuStyleSeparator"
+},
+{
+"text": "Add…"
+},
+{
+"text": "Rename Current…"
+},
+{
+"text": "",
+"sep": 1
+},
+{
+"text": "default",
+"off": 1
+},
+{
+"text": "",
+"sep": 1,
+"obj": "SymbolSeparator"
+},
+{
+"text": ""
+},
+{
+"text": "",
+"off": 1
+},
+{
+"text": "",
+"sep": 1,
+"obj": "SymbolColorSeparator"
+},
+{
+"text": "Edit Symbol…"
+},
+{
+"text": "Copy Symbol"
+},
+{
+"text": "Paste Symbol",
+"off": 1
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LoadSaveStyleSeparator"
+},
+{
+"text": "Load Style…"
+},
+{
+"text": "Save Style…"
+}
+]
+},
+{
+"text": "Add Layer Notes…"
+},
+{
+"text": "&Properties…"
+}
+],
+"layer_ln": [
+{
+"text": "&Zoom to Layer(s)"
+},
+{
+"text": "Zoom to &Selection",
+"off": 1
+},
+{
+"text": "Show in &Overview"
+},
+{
+"text": "Show Feature &Count"
+},
+{
+"text": "Show &Labels"
+},
+{
+"text": "Copy Layer(s)"
+},
+{
+"text": "Re&name Layer"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerSeparator"
+},
+{
+"text": "&Duplicate Layer"
+},
+{
+"text": "&Remove Layer…"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerActionSeparator"
+},
+{
+"text": "Move to &Top"
+},
+{
+"text": "Move to &Bottom"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "ActionPositionSeparator"
+},
+{
+"text": "Open &Attribute Table"
+},
+{
+"text": "Toggle &Editing",
+"shared": 1,
+"obj": "mActionToggleEditing"
+},
+{
+"text": "&Filter…"
+},
+{
+"text": "C&hange Data Source…"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "ActionPositionSeparator"
+},
+{
+"text": "Set Layer Scale &Visibility…"
+},
+{
+"text": "Layer CRS",
+"menu": [
+{
+"text": "EPSG:32636 - WGS 84 / UTM zone 36N",
+"off": 1
+},
+{
+"text": "Set &Project CRS from Layer"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "SetLayerCrsSeparator"
+},
+{
+"text": "Set &Layer CRS…"
+}
+]
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerCrsSeparator"
+},
+{
+"text": "Make Permanent…"
+},
+{
+"text": "E&xport",
+"menu": [
+{
+"text": "Save Features &As…"
+},
+{
+"text": "Save &Selected Features As…",
+"off": 1
+},
+{
+"text": "Save as Layer &Definition File…"
+},
+{
+"text": "Save as &QGIS Layer Style File…"
+}
+]
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerSpecificSeparator"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "StyleSeparator"
+},
+{
+"text": "Styles",
+"menu": [
+{
+"text": "Copy Style",
+"menu": [
+{
+"text": "All Style Categories"
+},
+{
+"text": "All Symbology and Labeling Categories"
+},
+{
+"text": "All Fields and Attribute Form Categories"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "CopyStyleSeparator"
+},
+{
+"text": "Layer Configuration"
+},
+{
+"text": "Symbology"
+},
+{
+"text": "3D Symbology"
+},
+{
+"text": "Labels"
+},
+{
+"text": "Fields"
+},
+{
+"text": "Attribute Form"
+},
+{
+"text": "Actions"
+},
+{
+"text": "Map Tips"
+},
+{
+"text": "Diagrams"
+},
+{
+"text": "Attribute Table Configuration"
+},
+{
+"text": "Rendering"
+},
+{
+"text": "Custom Properties"
+},
+{
+"text": "Geometry Options"
+},
+{
+"text": "Relations"
+},
+{
+"text": "Temporal Properties"
+},
+{
+"text": "Legend Settings"
+},
+{
+"text": "Elevation Properties"
+},
+{
+"text": "Notes"
+}
+]
+},
+{
+"text": "",
+"sep": 1,
+"obj": "MenuStyleSeparator"
+},
+{
+"text": "Add…"
+},
+{
+"text": "Rename Current…"
+},
+{
+"text": "",
+"sep": 1
+},
+{
+"text": "default",
+"off": 1
+},
+{
+"text": "",
+"sep": 1,
+"obj": "SymbolSeparator"
+},
+{
+"text": ""
+},
+{
+"text": "",
+"off": 1
+},
+{
+"text": "",
+"sep": 1,
+"obj": "SymbolColorSeparator"
+},
+{
+"text": "Edit Symbol…"
+},
+{
+"text": "Copy Symbol"
+},
+{
+"text": "Paste Symbol",
+"off": 1
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LoadSaveStyleSeparator"
+},
+{
+"text": "Load Style…"
+},
+{
+"text": "Save Style…"
+}
+]
+},
+{
+"text": "Add Layer Notes…"
+},
+{
+"text": "&Properties…"
+}
+],
+"layer_pg": [
+{
+"text": "&Zoom to Layer(s)"
+},
+{
+"text": "Zoom to &Selection",
+"off": 1
+},
+{
+"text": "Show in &Overview"
+},
+{
+"text": "Show Feature &Count"
+},
+{
+"text": "Show &Labels"
+},
+{
+"text": "Copy Layer(s)"
+},
+{
+"text": "Re&name Layer"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerSeparator"
+},
+{
+"text": "&Duplicate Layer"
+},
+{
+"text": "&Remove Layer…"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerActionSeparator"
+},
+{
+"text": "Move to &Top"
+},
+{
+"text": "Move to &Bottom"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "ActionPositionSeparator"
+},
+{
+"text": "Open &Attribute Table"
+},
+{
+"text": "Toggle &Editing",
+"shared": 1,
+"obj": "mActionToggleEditing"
+},
+{
+"text": "&Filter…"
+},
+{
+"text": "C&hange Data Source…"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "ActionPositionSeparator"
+},
+{
+"text": "Set Layer Scale &Visibility…"
+},
+{
+"text": "Layer CRS",
+"menu": [
+{
+"text": "EPSG:32636 - WGS 84 / UTM zone 36N",
+"off": 1
+},
+{
+"text": "Set &Project CRS from Layer"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "SetLayerCrsSeparator"
+},
+{
+"text": "Set &Layer CRS…"
+}
+]
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerCrsSeparator"
+},
+{
+"text": "Make Permanent…"
+},
+{
+"text": "E&xport",
+"menu": [
+{
+"text": "Save Features &As…"
+},
+{
+"text": "Save &Selected Features As…",
+"off": 1
+},
+{
+"text": "Save as Layer &Definition File…"
+},
+{
+"text": "Save as &QGIS Layer Style File…"
+}
+]
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerSpecificSeparator"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "StyleSeparator"
+},
+{
+"text": "Styles",
+"menu": [
+{
+"text": "Copy Style",
+"menu": [
+{
+"text": "All Style Categories"
+},
+{
+"text": "All Symbology and Labeling Categories"
+},
+{
+"text": "All Fields and Attribute Form Categories"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "CopyStyleSeparator"
+},
+{
+"text": "Layer Configuration"
+},
+{
+"text": "Symbology"
+},
+{
+"text": "3D Symbology"
+},
+{
+"text": "Labels"
+},
+{
+"text": "Fields"
+},
+{
+"text": "Attribute Form"
+},
+{
+"text": "Actions"
+},
+{
+"text": "Map Tips"
+},
+{
+"text": "Diagrams"
+},
+{
+"text": "Attribute Table Configuration"
+},
+{
+"text": "Rendering"
+},
+{
+"text": "Custom Properties"
+},
+{
+"text": "Geometry Options"
+},
+{
+"text": "Relations"
+},
+{
+"text": "Temporal Properties"
+},
+{
+"text": "Legend Settings"
+},
+{
+"text": "Elevation Properties"
+},
+{
+"text": "Notes"
+}
+]
+},
+{
+"text": "",
+"sep": 1,
+"obj": "MenuStyleSeparator"
+},
+{
+"text": "Add…"
+},
+{
+"text": "Rename Current…"
+},
+{
+"text": "",
+"sep": 1
+},
+{
+"text": "default",
+"off": 1
+},
+{
+"text": "",
+"sep": 1,
+"obj": "SymbolSeparator"
+},
+{
+"text": ""
+},
+{
+"text": "",
+"off": 1
+},
+{
+"text": "",
+"sep": 1,
+"obj": "SymbolColorSeparator"
+},
+{
+"text": "Edit Symbol…"
+},
+{
+"text": "Copy Symbol"
+},
+{
+"text": "Paste Symbol",
+"off": 1
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LoadSaveStyleSeparator"
+},
+{
+"text": "Load Style…"
+},
+{
+"text": "Save Style…"
+}
+]
+},
+{
+"text": "Add Layer Notes…"
+},
+{
+"text": "&Properties…"
+}
+],
+"layer_xyz": [
+{
+"text": "&Zoom to Layer(s)"
+},
+{
+"text": "Show in &Overview"
+},
+{
+"text": "Show &Labels"
+},
+{
+"text": "Copy Layer(s)"
+},
+{
+"text": "Re&name Layer"
+},
+{
+"text": "Zoom to Nat&ive Resolution (100%)"
+},
+{
+"text": "&Stretch Using Current Extent"
+},
+{
+"text": "Load Raster Attribute Table from VAT.DBF"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerSeparator"
+},
+{
+"text": "&Duplicate Layer"
+},
+{
+"text": "&Remove Layer…"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerActionSeparator"
+},
+{
+"text": "Move to &Top"
+},
+{
+"text": "Move to &Bottom"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "ActionPositionSeparator"
+},
+{
+"text": "C&hange Data Source…"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "ActionPositionSeparator"
+},
+{
+"text": "Set Layer Scale &Visibility…"
+},
+{
+"text": "Layer CRS",
+"menu": [
+{
+"text": "EPSG:3857 - WGS 84 / Pseudo-Mercator",
+"off": 1
+},
+{
+"text": "Set &Project CRS from Layer"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "SetLayerCrsSeparator"
+},
+{
+"text": "Set &Layer CRS…"
+}
+]
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerCrsSeparator"
+},
+{
+"text": "E&xport",
+"menu": [
+{
+"text": "Save &As…"
+},
+{
+"text": "Save as Layer &Definition File…"
+},
+{
+"text": "Save as &QGIS Layer Style File…"
+}
+]
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerSpecificSeparator"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "StyleSeparator"
+},
+{
+"text": "Styles",
+"menu": [
+{
+"text": "Copy Style",
+"menu": [
+{
+"text": "All Style Categories"
+},
+{
+"text": "All Symbology and Labeling Categories"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "CopyStyleSeparator"
+},
+{
+"text": "Layer Configuration"
+},
+{
+"text": "Symbology"
+},
+{
+"text": "Labels"
+},
+{
+"text": "Map Tips"
+},
+{
+"text": "Rendering"
+},
+{
+"text": "Custom Properties"
+},
+{
+"text": "Temporal Properties"
+},
+{
+"text": "Elevation Properties"
+},
+{
+"text": "Attribute Table Configuration"
+},
+{
+"text": "Notes"
+},
+{
+"text": "Legend Settings"
+}
+]
+},
+{
+"text": "",
+"sep": 1,
+"obj": "MenuStyleSeparator"
+},
+{
+"text": "Add…"
+},
+{
+"text": "Rename Current…"
+},
+{
+"text": "",
+"sep": 1
+},
+{
+"text": "default",
+"off": 1
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LoadSaveStyleSeparator"
+},
+{
+"text": "Load Style…"
+},
+{
+"text": "Save Style…"
+}
+]
+},
+{
+"text": "Add Layer Notes…"
+},
+{
+"text": "&Properties…"
+}
+],
+"layer_tbl": [
+{
+"text": "Show Feature &Count"
+},
+{
+"text": "Show &Labels"
+},
+{
+"text": "Copy Layer(s)"
+},
+{
+"text": "Re&name Layer"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerSeparator"
+},
+{
+"text": "&Duplicate Layer"
+},
+{
+"text": "&Remove Layer…"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerActionSeparator"
+},
+{
+"text": "Move to &Bottom"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "ActionPositionSeparator"
+},
+{
+"text": "Open &Attribute Table"
+},
+{
+"text": "Toggle &Editing",
+"shared": 1,
+"obj": "mActionToggleEditing"
+},
+{
+"text": "&Filter…"
+},
+{
+"text": "C&hange Data Source…"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "ActionPositionSeparator"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerCrsSeparator"
+},
+{
+"text": "Make Permanent…"
+},
+{
+"text": "E&xport",
+"menu": [
+{
+"text": "Save Features &As…"
+},
+{
+"text": "Save &Selected Features As…",
+"off": 1
+},
+{
+"text": "Save as Layer &Definition File…"
+}
+]
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerSpecificSeparator"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "StyleSeparator"
+},
+{
+"text": "Styles",
+"menu": [
+{
+"text": "Copy Style",
+"menu": [
+{
+"text": "All Style Categories"
+},
+{
+"text": "All Symbology and Labeling Categories"
+},
+{
+"text": "All Fields and Attribute Form Categories"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "CopyStyleSeparator"
+},
+{
+"text": "Layer Configuration"
+},
+{
+"text": "Symbology"
+},
+{
+"text": "3D Symbology"
+},
+{
+"text": "Labels"
+},
+{
+"text": "Fields"
+},
+{
+"text": "Attribute Form"
+},
+{
+"text": "Actions"
+},
+{
+"text": "Map Tips"
+},
+{
+"text": "Diagrams"
+},
+{
+"text": "Attribute Table Configuration"
+},
+{
+"text": "Rendering"
+},
+{
+"text": "Custom Properties"
+},
+{
+"text": "Geometry Options"
+},
+{
+"text": "Relations"
+},
+{
+"text": "Temporal Properties"
+},
+{
+"text": "Legend Settings"
+},
+{
+"text": "Elevation Properties"
+},
+{
+"text": "Notes"
+}
+]
+},
+{
+"text": "",
+"sep": 1,
+"obj": "MenuStyleSeparator"
+},
+{
+"text": "Add…"
+},
+{
+"text": "Rename Current…"
+},
+{
+"text": "",
+"sep": 1
+},
+{
+"text": "default",
+"off": 1
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LoadSaveStyleSeparator"
+},
+{
+"text": "Load Style…"
+},
+{
+"text": "Save Style…"
+}
+]
+},
+{
+"text": "Add Layer Notes…"
+},
+{
+"text": "&Properties…"
+}
+],
+"point_selected": [
+{
+"text": "&Zoom to Layer(s)"
+},
+{
+"text": "Zoom to &Selection"
+},
+{
+"text": "Show in &Overview"
+},
+{
+"text": "Show Feature &Count"
+},
+{
+"text": "Show &Labels"
+},
+{
+"text": "Copy Layer(s)"
+},
+{
+"text": "Re&name Layer"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerSeparator"
+},
+{
+"text": "&Duplicate Layer"
+},
+{
+"text": "&Remove Layer…"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerActionSeparator"
+},
+{
+"text": "Move to &Top"
+},
+{
+"text": "Move to &Bottom"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "ActionPositionSeparator"
+},
+{
+"text": "Open &Attribute Table"
+},
+{
+"text": "Toggle &Editing",
+"shared": 1,
+"obj": "mActionToggleEditing"
+},
+{
+"text": "&Filter…"
+},
+{
+"text": "C&hange Data Source…"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "ActionPositionSeparator"
+},
+{
+"text": "Set Layer Scale &Visibility…"
+},
+{
+"text": "Layer CRS",
+"menu": [
+{
+"text": "EPSG:32636 - WGS 84 / UTM zone 36N",
+"off": 1
+},
+{
+"text": "Set &Project CRS from Layer"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "SetLayerCrsSeparator"
+},
+{
+"text": "Set &Layer CRS…"
+}
+]
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerCrsSeparator"
+},
+{
+"text": "Make Permanent…"
+},
+{
+"text": "E&xport",
+"menu": [
+{
+"text": "Save Features &As…"
+},
+{
+"text": "Save &Selected Features As…"
+},
+{
+"text": "Save as Layer &Definition File…"
+},
+{
+"text": "Save as &QGIS Layer Style File…"
+}
+]
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerSpecificSeparator"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "StyleSeparator"
+},
+{
+"text": "Styles",
+"menu": [
+{
+"text": "Copy Style",
+"menu": [
+{
+"text": "All Style Categories"
+},
+{
+"text": "All Symbology and Labeling Categories"
+},
+{
+"text": "All Fields and Attribute Form Categories"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "CopyStyleSeparator"
+},
+{
+"text": "Layer Configuration"
+},
+{
+"text": "Symbology"
+},
+{
+"text": "3D Symbology"
+},
+{
+"text": "Labels"
+},
+{
+"text": "Fields"
+},
+{
+"text": "Attribute Form"
+},
+{
+"text": "Actions"
+},
+{
+"text": "Map Tips"
+},
+{
+"text": "Diagrams"
+},
+{
+"text": "Attribute Table Configuration"
+},
+{
+"text": "Rendering"
+},
+{
+"text": "Custom Properties"
+},
+{
+"text": "Geometry Options"
+},
+{
+"text": "Relations"
+},
+{
+"text": "Temporal Properties"
+},
+{
+"text": "Legend Settings"
+},
+{
+"text": "Elevation Properties"
+},
+{
+"text": "Notes"
+}
+]
+},
+{
+"text": "",
+"sep": 1,
+"obj": "MenuStyleSeparator"
+},
+{
+"text": "Add…"
+},
+{
+"text": "Rename Current…"
+},
+{
+"text": "",
+"sep": 1
+},
+{
+"text": "default",
+"off": 1
+},
+{
+"text": "",
+"sep": 1,
+"obj": "SymbolSeparator"
+},
+{
+"text": ""
+},
+{
+"text": "",
+"off": 1
+},
+{
+"text": "",
+"sep": 1,
+"obj": "SymbolColorSeparator"
+},
+{
+"text": "Edit Symbol…"
+},
+{
+"text": "Copy Symbol"
+},
+{
+"text": "Paste Symbol",
+"off": 1
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LoadSaveStyleSeparator"
+},
+{
+"text": "Load Style…"
+},
+{
+"text": "Save Style…"
+}
+]
+},
+{
+"text": "Add Layer Notes…"
+},
+{
+"text": "&Properties…"
+}
+],
+"point_editing": [
+{
+"text": "&Zoom to Layer(s)"
+},
+{
+"text": "Zoom to &Selection"
+},
+{
+"text": "Show in &Overview"
+},
+{
+"text": "Show Feature &Count"
+},
+{
+"text": "Show &Labels"
+},
+{
+"text": "Copy Layer(s)"
+},
+{
+"text": "Re&name Layer"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerSeparator"
+},
+{
+"text": "&Duplicate Layer"
+},
+{
+"text": "&Remove Layer…"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerActionSeparator"
+},
+{
+"text": "Move to &Top"
+},
+{
+"text": "Move to &Bottom"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "ActionPositionSeparator"
+},
+{
+"text": "Open &Attribute Table"
+},
+{
+"text": "Toggle &Editing",
+"shared": 1,
+"obj": "mActionToggleEditing"
+},
+{
+"text": "Current Edits",
+"menu": [
+{
+"text": "Save for Selected Layer(s)",
+"shared": 1,
+"obj": "mActionSaveEdits",
+"off": 1
+},
+{
+"text": "Rollback for Selected Layer(s)",
+"shared": 1,
+"obj": "mActionRollbackEdits",
+"off": 1
+},
+{
+"text": "Cancel for Selected Layer(s)",
+"shared": 1,
+"obj": "mActionCancelEdits"
+},
+{
+"text": "",
+"sep": 1
+},
+{
+"text": "Save for All Layers",
+"shared": 1,
+"obj": "mActionSaveAllEdits",
+"off": 1
+},
+{
+"text": "Rollback for All Layers",
+"shared": 1,
+"obj": "mActionRollbackAllEdits",
+"off": 1
+},
+{
+"text": "Cancel for All Layers",
+"shared": 1,
+"obj": "mActionCancelAllEdits"
+}
+],
+"shared": 1,
+"obj": "mActionAllEdits"
+},
+{
+"text": "&Filter…",
+"off": 1
+},
+{
+"text": "C&hange Data Source…",
+"off": 1
+},
+{
+"text": "Actions on Selection (1)",
+"menu": [
+{
+"text": "Duplicate Feature"
+},
+{
+"text": "Duplicate Feature and Digitize"
+}
+]
+},
+{
+"text": "",
+"sep": 1,
+"obj": "ActionPositionSeparator"
+},
+{
+"text": "Set Layer Scale &Visibility…"
+},
+{
+"text": "Layer CRS",
+"menu": [
+{
+"text": "EPSG:32636 - WGS 84 / UTM zone 36N",
+"off": 1
+},
+{
+"text": "Set &Project CRS from Layer"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "SetLayerCrsSeparator"
+},
+{
+"text": "Set &Layer CRS…"
+}
+]
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerCrsSeparator"
+},
+{
+"text": "Make Permanent…"
+},
+{
+"text": "E&xport",
+"menu": [
+{
+"text": "Save Features &As…"
+},
+{
+"text": "Save &Selected Features As…"
+},
+{
+"text": "Save as Layer &Definition File…"
+},
+{
+"text": "Save as &QGIS Layer Style File…"
+}
+]
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerSpecificSeparator"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "StyleSeparator"
+},
+{
+"text": "Styles",
+"menu": [
+{
+"text": "Copy Style",
+"menu": [
+{
+"text": "All Style Categories"
+},
+{
+"text": "All Symbology and Labeling Categories"
+},
+{
+"text": "All Fields and Attribute Form Categories"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "CopyStyleSeparator"
+},
+{
+"text": "Layer Configuration"
+},
+{
+"text": "Symbology"
+},
+{
+"text": "3D Symbology"
+},
+{
+"text": "Labels"
+},
+{
+"text": "Fields"
+},
+{
+"text": "Attribute Form"
+},
+{
+"text": "Actions"
+},
+{
+"text": "Map Tips"
+},
+{
+"text": "Diagrams"
+},
+{
+"text": "Attribute Table Configuration"
+},
+{
+"text": "Rendering"
+},
+{
+"text": "Custom Properties"
+},
+{
+"text": "Geometry Options"
+},
+{
+"text": "Relations"
+},
+{
+"text": "Temporal Properties"
+},
+{
+"text": "Legend Settings"
+},
+{
+"text": "Elevation Properties"
+},
+{
+"text": "Notes"
+}
+]
+},
+{
+"text": "",
+"sep": 1,
+"obj": "MenuStyleSeparator"
+},
+{
+"text": "Add…"
+},
+{
+"text": "Rename Current…"
+},
+{
+"text": "",
+"sep": 1
+},
+{
+"text": "default",
+"off": 1
+},
+{
+"text": "",
+"sep": 1,
+"obj": "SymbolSeparator"
+},
+{
+"text": ""
+},
+{
+"text": "",
+"off": 1
+},
+{
+"text": "",
+"sep": 1,
+"obj": "SymbolColorSeparator"
+},
+{
+"text": "Edit Symbol…"
+},
+{
+"text": "Copy Symbol"
+},
+{
+"text": "Paste Symbol",
+"off": 1
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LoadSaveStyleSeparator"
+},
+{
+"text": "Load Style…"
+},
+{
+"text": "Save Style…"
+}
+]
+},
+{
+"text": "Add Layer Notes…"
+},
+{
+"text": "&Properties…"
+}
+],
+"group": [
+{
+"text": "&Zoom to Group"
+},
+{
+"text": "Co&py Group"
+},
+{
+"text": "Re&name Group"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "RenameGroupOrLayerSeparator"
+},
+{
+"text": "&Add Group"
+},
+{
+"text": "&Remove Group…"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "RemoveSeparator"
+},
+{
+"text": "Set Group &CRS…"
+},
+{
+"text": "Set Group &WMS Properties…"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "WmsSeparator"
+},
+{
+"text": "&Mutually Exclusive Group"
+},
+{
+"text": "Uncheck and All its Children (Ctrl-click)"
+},
+{
+"text": "Move to &Top"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "ExclusionSeparator"
+},
+{
+"text": "&Group Selected"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "GroupSeparator"
+},
+{
+"text": "E&xport",
+"menu": [
+{
+"text": "Save as Layer &Definition File…"
+}
+]
+}
+],
+"multi": [
+{
+"text": "&Zoom to Layer(s)"
+},
+{
+"text": "Zoom to &Selection"
+},
+{
+"text": "Show in &Overview"
+},
+{
+"text": "Show Feature &Count"
+},
+{
+"text": "Show &Labels"
+},
+{
+"text": "Copy Layer(s)"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerSeparator"
+},
+{
+"text": "&Duplicate Layer"
+},
+{
+"text": "&Remove Layer…"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerActionSeparator"
+},
+{
+"text": "Move to &Top"
+},
+{
+"text": "Move to &Bottom"
+},
+{
+"text": "&Group Selected"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "ActionPositionSeparator"
+},
+{
+"text": "Toggle &Editing",
+"shared": 1,
+"obj": "mActionToggleEditing"
+},
+{
+"text": "",
+"sep": 1,
+"obj": "ActionPositionSeparator"
+},
+{
+"text": "Set Layer Scale &Visibility…"
+},
+{
+"text": "Layer CRS",
+"menu": [
+{
+"text": "Mixed CRS",
+"off": 1
+},
+{
+"text": "",
+"sep": 1,
+"obj": "SetLayerCrsSeparator"
+},
+{
+"text": "Set &Layer CRS…"
+}
+]
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerCrsSeparator"
+},
+{
+"text": "E&xport",
+"menu": [
+{
+"text": "Save as Layer &Definition File…"
+},
+{
+"text": "Save as &QGIS Layer Style File…"
+}
+]
+},
+{
+"text": "",
+"sep": 1,
+"obj": "LayerSpecificSeparator"
+}
+]
+}

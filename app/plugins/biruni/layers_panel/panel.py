@@ -26,13 +26,14 @@ class LayersPanel(QObject):
             raise RuntimeError("no layer tree view")
         self.toolbar = self.dock.findChild(QToolBar) if self.dock is not None else None
         self.look = self.search = self.search_edit = self.no_match = self.empty = None
-        self.health = self.origin = self.solo = self.alt_click = None
+        self.health = self.origin = self.menu = self.solo = self.alt_click = None
         self.own_actions = []
         self.arrange_snapshot = None
         self._parts = []  # (name, teardown) of what was installed
         for name, fn in (("toolbar icons", self._install_look), ("own buttons", self._install_actions),
                          ("search", self._install_search), ("empty state", self._install_empty),
-                         ("health", self._install_health), ("origin", self._install_origin)):
+                         ("health", self._install_health), ("origin", self._install_origin),
+                         ("menu", self._install_menu)):
             try:
                 fn()
             except Exception as e:  # noqa: BLE001 - each part is optional
@@ -136,9 +137,21 @@ class LayersPanel(QObject):
 
         self.origin = Origin(self.view)
 
+    def _install_menu(self):
+        from .menu import LayerMenu
+
+        self.menu = LayerMenu(self)
+
+    def _teardown_menu(self):
+        if self.menu is not None:
+            self.menu.teardown()
+            self.menu = None
+
     # ---- behaviour ---------------------------------------------------------------------------------------------
     def refresh_theme(self):
         color = self._icon_color()
+        if self.menu is not None:
+            self.menu.refresh_theme()
         if self.look is not None:
             self.look.apply(color)
         for key, attr in (("solo", "solo_action"), ("arrange", "arrange_action"), ("arrange_undo", "undo_action")):
@@ -216,13 +229,13 @@ class LayersPanel(QObject):
         except Exception:  # noqa: BLE001
             pass
 
-    def toggle_solo(self):
+    def toggle_solo(self, layers=None):
         if self.solo is None:
             return False
         if self.solo.active():
             self.solo.restore()
             return False
-        layers = self.view.selectedLayers() or ([self.view.currentLayer()] if self.view.currentLayer() else [])
+        layers = layers or self.view.selectedLayers() or ([self.view.currentLayer()] if self.view.currentLayer() else [])
         if not layers:
             self.solo_action.setChecked(False)
             self._say(tr("Select the layer (or layers) to peek at first."))
@@ -304,7 +317,7 @@ class LayersPanel(QObject):
         listeners = getattr(theme, "_listeners", None)
         if listeners is not None and self.refresh_theme in listeners:
             listeners.remove(self.refresh_theme)
-        for name, fn in (("solo", self._teardown_solo), ("search", self._teardown_search),
+        for name, fn in (("menu", self._teardown_menu), ("solo", self._teardown_solo), ("search", self._teardown_search),
                          ("empty", self._teardown_empty), ("health", lambda: self.health and self.health.teardown()),
                          ("origin", lambda: self.origin and self.origin.teardown()),
                          ("buttons", self._teardown_actions), ("icons", lambda: self.look and self.look.restore())):

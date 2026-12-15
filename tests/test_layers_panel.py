@@ -191,6 +191,7 @@ original_tips = {k: (b.toolTip()) for k, b in iface.buttons.items()}
 undo = layers_panel.install(plugin, defer=False)
 panel = layers_panel.live_panel(plugin)
 check(panel is not None, "the panel additions are built")
+check(panel.menu is not None and panel.menu.parent() is iface.view, "the layer menu belongs to the view")
 colour = plugin.theme.colour
 for key, target in iface.buttons.items():
     expected = icons.icon("layers/" + toolbar._ICON_FILES[key], colour)
@@ -340,7 +341,7 @@ project.addMapLayer(broken)
 settle()
 check(health.problems.get(broken.id()) == ["broken"] and badge(broken) is not None, "a missing source gets a badge")
 check("not found" in badge(broken).toolTip(), "its tooltip says what is wrong")
-check([label for label, _fn in health.fixes(broken, ["broken"])] == ["Repair data source…"], "and offers the repair")
+check(health.fixes(broken, ["broken"]) == [("Repair data source…", "repair")], "and offers the repair")
 os.makedirs(os.path.dirname(missing))
 with open(missing, "w", encoding="utf-8") as f:
     json.dump({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"a": 1},
@@ -378,7 +379,7 @@ check(health.problems.get(polys.id()) == ["slow"] and "2.5" in badge(polys).tool
 iface.canvas.setExtent(polys.extent())
 labels = [label for label, _fn in health.fixes(polys, ["slow"])]
 check(len(labels) == 2 and "1:" in labels[0], f"slow layer fixes: {labels}")
-health.fixes(polys, ["slow"])[0][1]()
+health.run_fix(polys.id(), health.fixes(polys, ["slow"])[0][1])
 check(polys.hasScaleBasedVisibility() and polys.minimumScale() > 0, "one click limits it to closer zooms")
 polys.setScaleBasedVisibility(False)
 health.note_render_times({polys.id(): 0.02})
@@ -515,6 +516,7 @@ check(panel.empty.isHidden(), "and a new layer hides it")
 
 undo()
 check(layers_panel.live_panel(plugin) is None, "unloaded")
+check(panel.menu is None, "the layer menu is detached")
 check(all(b.toolTip() == original_tips[k] for k, b in iface.buttons.items()), "the stock icons and tips are back")
 check(not [a for a in iface.toolbar.actions() if a.objectName().startswith("biruniLayers")], "our buttons are gone")
 pump(50)

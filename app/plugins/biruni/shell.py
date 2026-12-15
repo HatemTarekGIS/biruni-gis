@@ -34,6 +34,11 @@ class Shell(QObject):
         self.ribbon = None
         self.bar = None
         self._bound_actions = []
+        self._known_bars = []
+        self._catch_up_timer = QTimer(self)
+        self._catch_up_timer.setSingleShot(True)
+        self._catch_up_timer.setInterval(200)
+        self._catch_up_timer.timeout.connect(self._catch_up)
         self._classic_action = None
         self._locator_placeholder = None
 
@@ -55,10 +60,12 @@ class Shell(QObject):
 
     def unload(self):
         self.mw.removeEventFilter(self)
+        self._catch_up_timer.stop()
         self._untidy_help_menu()
         self._restore_classic()
         for a in self._bound_actions:
-            self.mw.removeAction(a)
+            if not sip.isdeleted(a):
+                self.mw.removeAction(a)
         self._bound_actions = []
         if self._classic_action is not None:
             for m in self.mw.findChildren(QMenu, "mViewMenu"):
@@ -113,7 +120,10 @@ class Shell(QObject):
         return QgsSettings().value(CLASSIC_KEY, False, type=bool)
 
     def set_classic(self, classic):
+        leaving = self.is_classic() and not classic
         QgsSettings().setValue(CLASSIC_KEY, bool(classic))
+        if leaving:   # what the user sees now is what classic mode shows next time
+            QgsSettings().setValue(CLASSIC_TOOLBARS_KEY, [])
         self.apply()
 
     def apply(self):
@@ -138,6 +148,7 @@ class Shell(QObject):
             if tb.isVisible() and tb.objectName():
                 hidden.add(tb.objectName())
             tb.setVisible(False)
+        self._known_bars = self._main_toolbars()
         if hidden:
             QgsSettings().setValue(CLASSIC_TOOLBARS_KEY, sorted(hidden))
         self.bar.setVisible(True)
@@ -228,18 +239,26 @@ class Shell(QObject):
 
     # ---- plugin toolbars that appear later -----------------------------
     def eventFilter(self, obj, ev):
-        if obj is self.mw and ev.type() == QEvent.Type.ChildAdded:
-            child = ev.child()
-            if isinstance(child, QToolBar) and child is not self.bar:
-                QTimer.singleShot(0, lambda c=child: self._late_toolbar(c))
+        # (the child is not looked at: it is still being made, so it is not yet known as a toolbar or an action)
+        if obj is self.mw and ev.type() == QEvent.Type.ChildAdded and not self._catch_up_timer.isActive():
+            self._catch_up_timer.start()
         return False
 
-    def _late_toolbar(self, tb):
-        try:
-            if tb.parent() is self.mw and not self.is_classic():
-                tb.setVisible(False)
-        except RuntimeError:  # deleted meanwhile
-            pass
+    def _catch_up(self):
+        """A plugin switched on after start: its new toolbar goes to the ribbon's Plugins tab, and the shortcuts
+        of its menu entries work although the menu bar is hidden. A toolbar that the user shows stays."""
+        if self.is_classic() or self.bar is None:
+            return
+        known = [t for t in self._known_bars if not sip.isdeleted(t)]
+        late = [t for t in self._main_toolbars() if t is not self.bar and t not in known]
+        names = {t.objectName() for t in late if t.isVisible() and t.objectName()}
+        for tb in late:
+            tb.setVisible(False)
+        self._known_bars = known + late
+        if names:
+            s = QgsSettings()
+            s.setValue(CLASSIC_TOOLBARS_KEY, sorted(names | set(s.value(CLASSIC_TOOLBARS_KEY, [], type=list) or [])))
+        self._bind_shortcuts()
 
     # ---- way back from classic mode ------------------------------------
     def _install_view_menu_toggle(self):

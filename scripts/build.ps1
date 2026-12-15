@@ -116,6 +116,12 @@ function Add-Tools($engine) {
     if ($LASTEXITCODE -ne 0) { throw "add_tools.py failed" }
 }
 
+function Trim-Engine($engine) {
+    # debug files, test suites, developer files, the GRASS manual and languages Biruni does not offer (release only)
+    python -I (Join-Path $PSScriptRoot "trim_engine.py") $engine
+    if ($LASTEXITCODE -ne 0) { throw "trim_engine.py failed" }
+}
+
 if ($CrashHandlerOnly) {
     Build-CrashHandler $CrashHandlerOnly
     Write-Host "crash reporter: $CrashHandlerOnly"
@@ -166,6 +172,7 @@ Remove-Item (Join-Path $Stage "engine\include") -Recurse -Force -ErrorAction Sil
 Repair-Translations (Join-Path $Stage "engine")
 Patch-Engine (Join-Path $Stage "engine")
 Add-Tools (Join-Path $Stage "engine")
+Trim-Engine (Join-Path $Stage "engine")
 
 Write-Host "3/5 copying the Biruni app payload"
 robocopy $App (Join-Path $Stage "app") /E /XD __pycache__ /XF *.pyc /NFL /NDL /NJH /NJS /NP | Out-Null

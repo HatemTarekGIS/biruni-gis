@@ -206,9 +206,16 @@ def _snapshot(keys):
     return {k: [s.contains(k), s.value(k)] for k in keys}
 
 
+def _same(a, b):
+    """Settings come back from the file as text: True and "true", 4 and "4" are the same."""
+    return str(a).lower() == str(b).lower()
+
+
 def _restore(saved):
     s = QgsSettings()
-    for k, (present, value) in saved.items():
+    for k, (present, value, *written) in saved.items():
+        if written and not _same(s.value(k), written[0]):
+            continue  # changed in Options while light mode was on: the user's newer choice stays
         if present:
             s.setValue(k, value)
         else:
@@ -221,7 +228,7 @@ def apply(iface, on):
     settings = light_settings()
     if on:
         if not is_on():  # keep the user's own values only once
-            s.setValue(SAVED_KEY, json.dumps(_snapshot(settings)))
+            s.setValue(SAVED_KEY, json.dumps({k: v + [settings[k]] for k, v in _snapshot(settings).items()}))
         for k, v in settings.items():
             s.setValue(k, v)
         s.setValue(ON_KEY, True)

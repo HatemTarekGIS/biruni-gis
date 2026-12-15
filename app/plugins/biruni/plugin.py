@@ -63,8 +63,10 @@ class BiruniPlugin(QObject):
 
             devtools.profile_start(self)
         self._crashed_before = self._optional("crash log", self._start_crash_log)
+        self._optional("message bar", lambda: __import__("biruni.bar_guard", fromlist=["x"]).hold(self.iface))  # first: see there
         i18n.init()
         self._optional("project trust default", lambda: __import__("biruni.project_doctor", fromlist=["x"]).apply_trust_default())
+        self._optional("engine defaults", lambda: __import__("biruni.engine_defaults", fromlist=["x"]).apply())
         self.runner = CommandRunner(self)
         self.theme = ThemeManager(self.mw)
         self.branding = Branding(self)
@@ -217,6 +219,11 @@ class BiruniPlugin(QObject):
             QgsMessageLog.logMessage(f"{what}: {e}", APP_NAME)
             return None
 
+    def open_layer_charter(self):
+        from .charter.dialog import open_charter
+
+        open_charter(self, None, self.iface.activeLayer())
+
     def _install_extras(self):
         """Layer facts in the Layers panel, autosave, the area filter banner and error explanations."""
         from qgis.core import QgsProject
@@ -278,20 +285,6 @@ class BiruniPlugin(QObject):
 
             explainer.install(self)
             return explainer.uninstall
-
-        def charter_menu():
-            import importlib
-
-            from qgis.core import Qgis
-            from qgis.PyQt.QtGui import QAction
-
-            from . import icons
-
-            act = QAction(icons.icon("license", "#0E7C74"), i18n.tr("Data Charter…"), self.iface.mainWindow())
-            act.triggered.connect(lambda: importlib.import_module(f"{__package__}.charter.dialog")
-                                  .open_charter(self, None, self.iface.activeLayer()))
-            self.iface.addCustomActionForLayerType(act, "", Qgis.LayerType.Vector, True)
-            return lambda: self.iface.removeCustomActionForLayerType(act)
 
         def centred_windows():
             from . import centering
@@ -406,7 +399,7 @@ class BiruniPlugin(QObject):
         parts = (("layer facts", layer_facts), ("autosave", autosave), ("area filter", area_filter),
                  ("explain", explain), ("arabic labels", arabic), ("selection sets", selections),
                  ("table functions", table_functions), ("edit guard", edit_guard), ("spatial rules", spatial_rules),
-                 ("data charter", charter_menu), ("charter language", charter_language),
+                 ("charter language", charter_language),
                  ("map stops", map_stops), ("centred windows", centred_windows), ("vault", vault),
                  ("layers panel", layers_panel), ("locked files", locked_files),
                  ("service sign-in", service_sign_in), ("team rooms", team_rooms), ("diwan", diwan),
@@ -438,12 +431,17 @@ class BiruniPlugin(QObject):
         for qgis_name, key, fn in (("mActionNewProject", "Ctrl+N", self.project.new_project),
                                    ("mActionSaveProject", "Ctrl+S", self.project.save)):
             qa = self.runner.qaction(qgis_name)
+            seq = QKeySequence(key)
             if qa is not None:
                 self._shortcut_backup[qa] = qa.shortcut()
+                if not qa.shortcut().isEmpty():
+                    seq = qa.shortcut()   # the user's own key for it
                 qa.setShortcut(QKeySequence())
             own = QAction(self.mw)
-            own.setShortcut(QKeySequence(key))
-            own.setShortcutContext(Qt.ShortcutContext.ApplicationShortcut)
+            own.setShortcut(seq)
+            # the main window only: an application-wide Ctrl+S makes the same key of the layout, model and
+            # georeferencer windows ambiguous, and Qt then runs neither
+            own.setShortcutContext(Qt.ShortcutContext.WindowShortcut)
             own.triggered.connect(lambda _=False, f=fn: f())
             self.mw.addAction(own)
             self._own_actions.append(own)
@@ -451,10 +449,15 @@ class BiruniPlugin(QObject):
         # Tab through its buttons, Esc back to the map
         f10 = QAction(self.mw)
         f10.setShortcut(QKeySequence("F10"))
-        f10.setShortcutContext(Qt.ShortcutContext.ApplicationShortcut)
+        f10.setShortcutContext(Qt.ShortcutContext.WindowShortcut)
         f10.triggered.connect(lambda: self.shell.ribbon.focus_tabs() if self.shell and self.shell.ribbon else None)
         self.mw.addAction(f10)
         self._own_actions.append(f10)
+        # a hidden engine action without a job of its own holds Ctrl+M too, so New Map View never opened
+        catch = self.mw.findChild(QAction, "actionActionCatchForCustomization")
+        if catch is not None and not catch.shortcut().isEmpty():
+            self._shortcut_backup[catch] = catch.shortcut()
+            catch.setShortcut(QKeySequence())
 
     def _start_crash_log(self):
         from . import crashlog
@@ -483,6 +486,7 @@ class BiruniPlugin(QObject):
             qa.setShortcut(seq)
         for a in getattr(self, "_own_actions", []):
             self.mw.removeAction(a)
+            a.deleteLater()
         for undo in reversed(getattr(self, "_extra_unloads", [])):
             self._optional("unload", undo)
         for part in (self.activity, self.start, self.shell, self.branding, self.project, self.history,
@@ -590,8 +594,6 @@ class BiruniPlugin(QObject):
         g.large("measure")
         g.large("attribute_table")
         g.smalls("statistics", "map_tips", "coords")
-        g = r.group(home, "My Country")
-        g.large("my_country")
         g = r.group(home, "Learn")
         g.large("learn")
         g.large("from_pro")

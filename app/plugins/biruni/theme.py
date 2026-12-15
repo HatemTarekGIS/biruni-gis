@@ -22,20 +22,24 @@ TOKENS = {
         "tooltip": "#1E252B", "tooltip_text": "#F3F5F7",
         "border": "#DDE2E7", "panel": "#FFFFFF", "ribbon": "#FFFFFF",
         "hover": "#EDF2F5", "pressed": "#E0E7EC", "icon": "#33414C", "icon_disabled": "#B5BDC4",
-        "caption": "#7B8791", "scroll": "#C5CDD4", "scroll_hover": "#A7B1BA", "menu": "#FFFFFF",
-        "start_bg": "#F3F5F7", "card": "#FFFFFF", "card_hover": "#F4FAF9", "amber": "#D97706",
+        "caption": "#66717B", "scroll": "#C5CDD4", "scroll_hover": "#A7B1BA", "menu": "#FFFFFF",
+        "start_bg": "#F3F5F7", "card": "#FFFFFF", "card_hover": "#F4FAF9", "amber": "#C2410C",
+        "brass": "#9A6E12", "brass_text": "#7A560C", "umber": "#4A3520", "parchment": "#F4EDDD",
+        "warning": "#C2410C", "danger": "#B42318", "success": "#23763B", "info": "#1D5FA8",
     },
     "dark": {
         "window": "#1B1F24", "base": "#14171B", "alt_base": "#191D21", "button": "#262B31",
         "text": "#E4E8EC", "text_dim": "#A2ACB6", "text_disabled": "#5E6770", "placeholder": "#6F7983",
         "light": "#3A4047", "midlight": "#31363C", "mid": "#23272C", "dark": "#15181B", "shadow": "#0B0D0F",
-        "highlight": "#13968B", "highlight_text": "#FFFFFF",
+        "highlight": "#0F857B", "highlight_text": "#FFFFFF",
         "accent": "#2CC5B4", "accent_hover": "#4FD6C7", "accent_soft": "#173A3B", "accent_text": "#0B1F1D",
         "tooltip": "#E4E8EC", "tooltip_text": "#14171B",
         "border": "#2E343B", "panel": "#20252B", "ribbon": "#20252B",
         "hover": "#2B3138", "pressed": "#353C44", "icon": "#D3D9DF", "icon_disabled": "#5A636C",
         "caption": "#8892A0", "scroll": "#3B434B", "scroll_hover": "#505A64", "menu": "#22272D",
-        "start_bg": "#16191D", "card": "#20252B", "card_hover": "#252C33", "amber": "#F59E0B",
+        "start_bg": "#16191D", "card": "#20252B", "card_hover": "#252C33", "amber": "#FF8A3D",
+        "brass": "#DDB25C", "brass_text": "#E6C27A", "umber": "#E8DFCE", "parchment": "#2A241B",
+        "warning": "#FF8A3D", "danger": "#FF8A7A", "success": "#6CCB7A", "info": "#7DB7F0",
     },
 }
 
@@ -198,9 +202,10 @@ class ThemeManager:
         # Setting the application stylesheet re-polishes every widget, which is
         # what makes stylesheet-styled QGIS panels pick up the new palette.
         app.setStyleSheet(qss)
-        ss = self.mw.styleSheet()
-        marker = "/* biruni-theme */"
-        self.mw.setStyleSheet(ss.replace(marker, "") if marker in ss else ss + marker)
+        if old != new:   # with the same colours this would only polish the whole window a second time
+            ss = self.mw.styleSheet()
+            marker = "/* biruni-theme */"
+            self.mw.setStyleSheet(ss.replace(marker, "") if marker in ss else ss + marker)
         for fn in list(self._listeners):
             fn()
 

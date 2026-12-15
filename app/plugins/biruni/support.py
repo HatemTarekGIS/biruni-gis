@@ -355,11 +355,22 @@ class Support(QObject):
         launcher = os.environ.get("BIRUNI_LAUNCHER")
         if not launcher or not os.path.isfile(launcher):
             return False
+        self._restart_with = launcher
         if not getattr(self, "_restart_hooked", False):   # pressed again after a cancelled close: one start only
             self._restart_hooked = True
-            QgsApplication.instance().aboutToQuit.connect(lambda: start_launcher(launcher))
+            QgsApplication.instance().aboutToQuit.connect(self._start_again)
         self.iface.actionExit().trigger()
+        # runs only when the program is still there, so when closing was cancelled: a later normal exit must not
+        # open Biruni again
+        QTimer.singleShot(2000, self._restart_cancelled)
         return True
+
+    def _start_again(self):
+        if getattr(self, "_restart_with", None):
+            start_launcher(self._restart_with)
+
+    def _restart_cancelled(self):
+        self._restart_with = None
 
     def check_release(self, manual=True):
         """A version that needs the whole program again: the release page on GitHub."""

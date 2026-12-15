@@ -208,9 +208,13 @@ def guard(lyr, notify=None):
         return
     box = [notify]
 
-    def started():
+    def started(first=r):
+        # never refers to lyr: a layer made by the engine would be held only by this function, and Python's cycle
+        # collector clears such a circle while the layer still lives (a crash when editing starts)
         if box[0] is not None:
-            box[0](rights_text(lyr), 0 if all((r["add"], r["update"], r["delete"])) else 1)
+            now = QgsProject.instance().mapLayer(lid)
+            can = first if now is None else rights(now)
+            box[0](describe_rights(can), 0 if all(can[k] for k in ("add", "update", "delete")) else 1)
 
     lyr.editingStarted.connect(started)
     lyr.willBeDeleted.connect(lambda: _GUARDS.pop(lid, None))

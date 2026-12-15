@@ -1198,7 +1198,7 @@ async function linkCheck(){
   await waitProof(3000);
   _wantProbe=false;
   if(PC_PROOF_N!==p0){if(!lineOpen()&&!linking&&!RELAY)connect();return}
-  RELAY=false;
+  RELAY=false;PC_PROOF_AT=0;   /* two questions unanswered: an older answer no longer counts as "reached" */
   if(pc||dc)drop();
   if(VIA)dropVia();
   say(false,'pcoff');

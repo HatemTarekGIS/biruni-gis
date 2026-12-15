@@ -60,6 +60,7 @@ class Origin(QObject):
         self.recent = []  # (monotonic time, tool name, {result strings})
         self.indicators = {}  # layer id -> indicator
         self.retired = []  # badges taken off their layers, kept alive (see _retire)
+        self.closed = False
         self.pending = set()
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
@@ -131,6 +132,13 @@ class Origin(QObject):
             pass
         self.retired.append(ind)
 
+    def _strangers_off(self, node, own=None):
+        """A new layer's tree node can get the address of one that went, and with it the badge the view still lists
+        for that address: take off every badge of ours that is not this layer's."""
+        for ind in self.view.indicators(node):
+            if ind.objectName() == "biruniLayerOrigin" and ind is not own:
+                self.view.removeIndicator(node, ind)
+
     def _project_read(self, *_args):
         for lid, ind in self.indicators.items():
             self._retire(lid, ind)
@@ -140,10 +148,14 @@ class Origin(QObject):
                 self.schedule(lid)
 
     def schedule(self, lid):
+        if self.closed:
+            return
         self.pending.add(lid)
         self.timer.start()
 
     def flush(self):
+        if self.closed:
+            return
         project = QgsProject.instance()
         root = project.layerTreeRoot()
         for lid in list(self.pending):
@@ -151,9 +163,11 @@ class Origin(QObject):
             layer = project.mapLayer(lid)
             data = origin_of(layer)
             node = root.findLayer(lid)
+            ind = self.indicators.get(lid)
+            if node is not None:
+                self._strangers_off(node, ind)
             if data is None or node is None:
                 continue
-            ind = self.indicators.get(lid)
             if ind is None:
                 from qgis.gui import QgsLayerTreeViewIndicator
 
@@ -168,19 +182,15 @@ class Origin(QObject):
                 self.view.addIndicator(node, ind)
 
     def teardown(self):
+        self.closed = True      # a late signal must not put a badge on the stock panel
         self.timer.stop()
         for sig, slot in self.conns:
             try:
                 sig.disconnect(slot)
             except (TypeError, RuntimeError):
                 pass
-        root = QgsProject.instance().layerTreeRoot()
         for lid, ind in self.indicators.items():
-            node = root.findLayer(lid)
-            try:
-                if node is not None:
-                    self.view.removeIndicator(node, ind)
-                ind.deleteLater()
-            except RuntimeError:
-                pass
+            self._retire(lid, ind)      # not deleted: see _retire
         self.indicators.clear()
+        for node in QgsProject.instance().layerTreeRoot().findLayers():
+            self._strangers_off(node)

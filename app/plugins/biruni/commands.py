@@ -405,6 +405,8 @@ CATALOG = {c.id: c for c in [
     _c("web_map", "Web\nMap", "world-share", run=lambda p: _dialog(p, "share.webmap_dialog", "WebMapDialog")),
     _c("export_kmz", "Google Earth (KMZ)", "world-pin",
        run=lambda p: _dialog(p, "share.webmap_dialog", "KmzDialog")),
+    _c("layer_menu_style", "Toggle classic layer menu", "menu-2",
+       run=lambda p: _mod("layers_panel.menu.controller").toggle_style()),
     _c("qfield_send", "Send to\nField", "device-mobile-up",
        run=lambda p: _dialog(p, "share.qfield_dialog", "SendToFieldDialog")),
     _c("qfield_back", "Bring Back from Field", "device-mobile-down",

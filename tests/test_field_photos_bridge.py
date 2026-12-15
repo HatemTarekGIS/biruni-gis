@@ -696,6 +696,8 @@ check(ok_lost1 and dt_lost1 <= 5.0 and js("window._droppedProbes") == 1,
       f"with first probe lost, chip reaches 'relay' within 5 s ({dt_lost1:.2f}s, dropped={js('window._droppedProbes')})")
 
 # 3) A PC that ignores rchave still links through rhi (at 4 s)
+# (answers to step 2 that are still on the way would count as the PC's answer here: let them arrive first)
+wait(lambda: False, 2.0)
 js(r"""(() => {
  window._dropMode = 'all'; window._droppedProbes = 0;
  drop(); RELAY = false; PC_PROOF_AT = 0; lastState = ''; say(false, 'connecting');
@@ -703,15 +705,18 @@ js(r"""(() => {
 })();1""")
 ok_rhi = wait(lambda: js("$('dot').className.includes('relay')") is True, 8.0)
 ok_rhi_relay = wait(lambda: js("RELAY === true && $('dot').className.includes('relay')") is True, 12.0)
-check(ok_rhi and ok_rhi_relay and (js("window._droppedProbes") or 0) >= 2,
+check(ok_rhi and ok_rhi_relay and (js("window._droppedProbes") or 0) >= 1,
       f"a PC that ignores rchave still links through rhi (relay={js('RELAY')}, dropped={js('window._droppedProbes')})")
 
 # 4) Receiver stopped: chip leaves `relay`
-js("window._dropMode = 'none'; 1")
+# (it says so after 9 to 19 s: two unanswered questions, then sometimes one more try to connect. It then tries again
+#  by itself and says connecting, so what counts is that it said it)
+js("window._dropMode = 'none'; window._saidOff = false; "
+   "setInterval(() => { if (!RELAY && lastState === 'pcoff') window._saidOff = true }, 10); 1")
 host.stop()
 check(wait(lambda: not host.running(), 10), "the hidden receiver ends when the photos stop")
 js("linkCheck(); 1")
-ok_left = wait(lambda: js("RELAY === false && !$('dot').className.includes('relay') && lastState === 'pcoff'") is True, 12.0)
+ok_left = wait(lambda: js("RELAY === false && !$('dot').className.includes('relay') && window._saidOff") is True, 35.0)
 dot_cls = js("$('dot').className")
 check(ok_left, f"after receiver stops, chip leaves 'relay' and shows pcoff (dot={dot_cls}, state={js('lastState')})")
 

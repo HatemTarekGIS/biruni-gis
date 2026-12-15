@@ -365,6 +365,7 @@ def schedule(plugin):
                 from qgis.core import QgsProject
 
                 QgsProject.instance().setDirty(False)
+                QgsProject.instance().clear()   # layers still open when the window goes crash the engine
                 QTimer.singleShot(200, QApplication.instance().quit)
                 return
             log(f"done {kind}")

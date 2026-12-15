@@ -10,11 +10,12 @@ from qgis.PyQt.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPainterPath
 from qgis.PyQt.QtWidgets import QWidget
 
 from ..i18n import tr
+from ..theme import TOKENS
 
 BANDS = ((50, 94), (96, 142), (144, 190))   # inner and outer radius of each ring, in the disc's own 400 units
 HUB = 46
 GHOST = {"light": "#D4491A", "dark": "#FF8552"}
-BRASS = {"light": "#9A6E12", "dark": "#DDB25C"}
+BRASS = {m: TOKENS[m]["brass"] for m in ("light", "dark")}
 
 
 def norm(a):
@@ -92,7 +93,7 @@ class Disc(QWidget):
         self.focus_ring = 2
         self.dark = False
         self.tokens = {"text": "#1E252B", "text_dim": "#5B6670", "accent": "#0E7C74", "accent_text": "#FFFFFF",
-                       "panel": "#FFFFFF", "border": "#DDE2E7"}
+                       "panel": "#FFFFFF", "border": "#DDE2E7", "brass": BRASS["light"]}
         self._drag = None
         self._anims = {}
         self._typed = ""
@@ -324,11 +325,12 @@ class Disc(QWidget):
     # ---- painting ----------------------------------------------------------------------------------------------
     def colours(self):
         t, mode = self.tokens, "dark" if self.dark else "light"
+        brass = t.get("brass", BRASS[mode])
         return {"plate": QColor(t["panel"]), "line": QColor(t["border"]), "ink": QColor(t["text"]),
                 "dim": QColor(t["text_dim"]), "accent": QColor(t["accent"]), "on_accent": QColor(t["accent_text"]),
-                "brass": QColor(BRASS[mode]),
+                "brass": QColor(brass),
                 "bands": (mix(t["panel"], t["accent"], .16), mix(t["panel"], t["text"], .05),
-                          mix(t["panel"], BRASS[mode], .2))}
+                          mix(t["panel"], brass, .2))}
 
     @staticmethod
     def _pt(r, deg):

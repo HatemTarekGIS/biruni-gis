@@ -368,7 +368,7 @@ class EditJournal(QObject):
         self.temp_dir = temp_dir
         self.max_wait = max_wait
         self.states = {}           # layer id -> _LayerState
-        self.hooked = {}           # layer id -> [(signal, slot)]
+        self.hooked = {}           # layer id -> its connections
         self.file = None           # JournalFile written in this session
         self.written = set()       # journal paths this session created
         self.first_dirty = None
@@ -441,16 +441,12 @@ class EditJournal(QObject):
             (lyr.afterRollBack, lambda l=lyr: self._ended(l)),
             (lyr.editingStopped, lambda l=lyr: self._ended(l)),
         ]
-        for sig, slot in pairs:
-            sig.connect(slot)
-        self.hooked[lid] = pairs
+        self.hooked[lid] = [sig.connect(slot) for sig, slot in pairs]
 
     def _unhook(self, lid):
-        for sig, slot in self.hooked.pop(lid, []):
-            try:
-                sig.disconnect(slot)
-            except (TypeError, RuntimeError):
-                pass
+        # by connection, not by signal: "signal.disconnect(slot)" of a layer that is already gone is a crash in PyQt
+        for conn in self.hooked.pop(lid, []):
+            QObject.disconnect(conn)
 
     def _on_layer_removed(self, lid):
         self._unhook(lid)

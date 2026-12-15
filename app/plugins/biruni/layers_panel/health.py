@@ -92,9 +92,10 @@ class Health(QObject):
         self.indicators = {}  # layer id -> QgsLayerTreeViewIndicator
         self.problems = {}  # layer id -> [problem keys]
         self.render_times = {}  # layer id -> seconds of its last drawing
-        self.watched = {}  # layer id -> [(signal, slot)]
+        self.watched = {}  # layer id -> its connections
         self.pending = set()
         self.retired = []  # badges taken off their layers, kept alive (see _retire)
+        self.closed = False
         self.menu = None
         self.flag_added = False
         self.timer = QTimer(self)
@@ -128,16 +129,13 @@ class Health(QObject):
         conns = []
         for sig in sigs:
             slot = (lambda *_a, lid=lid: self.schedule(lid))
-            sig.connect(slot)
-            conns.append((sig, slot))
+            conns.append(sig.connect(slot))
         self.watched[lid] = conns
 
     def _unwatch(self, lid):
-        for sig, slot in self.watched.pop(lid, []):
-            try:
-                sig.disconnect(slot)
-            except (TypeError, RuntimeError):
-                pass
+        # by connection, not by signal: "signal.disconnect(slot)" of a layer that is already gone is a crash in PyQt
+        for conn in self.watched.pop(lid, []):
+            QObject.disconnect(conn)
 
     def _layers_added(self, layers):
         for layer in layers:
@@ -178,6 +176,13 @@ class Health(QObject):
             pass
         self.retired.append(ind)
 
+    def _strangers_off(self, node, own=None):
+        """A new layer's tree node can get the address of one that went, and with it the badge the view still lists
+        for that address: take off every badge of ours that is not this layer's."""
+        for ind in self.view.indicators(node):
+            if ind.objectName() == "biruniLayerHealth" and ind is not own:
+                self.view.removeIndicator(node, ind)
+
     def _project_read(self, *_args):
         self.render_times.clear()
         for lid, ind in self.indicators.items():
@@ -194,6 +199,8 @@ class Health(QObject):
         self.problems.clear()
 
     def schedule(self, lid):
+        if self.closed:
+            return
         self.pending.add(lid)
         self.timer.start()
 
@@ -237,6 +244,8 @@ class Health(QObject):
     def flush(self):
         from qgis.PyQt.QtWidgets import QApplication
 
+        if self.closed:
+            return
         if QApplication.activeModalWidget() is not None:
             # a dialog's own event loop, e.g. QGIS asking about unavailable layers in the middle of reading a
             # project: the layer tree is half built, so the badges wait until the dialog is closed
@@ -255,6 +264,8 @@ class Health(QObject):
         probs = problems_of(layer, project_crs, self.render_times.get(lid)) if layer is not None else []
         node = QgsProject.instance().layerTreeRoot().findLayer(lid)
         ind = self.indicators.get(lid)
+        if node is not None:
+            self._strangers_off(node, ind)
         if not probs:
             self.problems.pop(lid, None)
             if ind is not None:
@@ -269,7 +280,8 @@ class Health(QObject):
 
             ind = QgsLayerTreeViewIndicator(self.view)
             ind.setObjectName("biruniLayerHealth")
-            ind.clicked.connect(lambda _idx, lid=lid: self.on_click(lid))
+            ind.setProperty("layerId", lid)
+            ind.clicked.connect(self._indicator_clicked)
             self.indicators[lid] = ind
         from .. import icons
 
@@ -288,6 +300,7 @@ class Health(QObject):
         return "<br>".join(lines)
 
     def teardown(self):
+        self.closed = True      # a late signal must not put a badge on the stock panel
         self.timer.stop()
         for sig, slot in self.conns:
             try:
@@ -296,16 +309,11 @@ class Health(QObject):
                 pass
         for lid in list(self.watched):
             self._unwatch(lid)
-        root = QgsProject.instance().layerTreeRoot()
         for lid, ind in self.indicators.items():
-            node = root.findLayer(lid)
-            try:
-                if node is not None:
-                    self.view.removeIndicator(node, ind)
-                ind.deleteLater()
-            except RuntimeError:
-                pass
+            self._retire(lid, ind)      # not deleted: see _retire
         self.indicators.clear()
+        for node in QgsProject.instance().layerTreeRoot().findLayers():
+            self._strangers_off(node)
         if self.flag_added and self.canvas is not None:
             try:
                 self.canvas.setMapSettingsFlags(self.canvas.mapSettings().flags()
@@ -315,29 +323,57 @@ class Health(QObject):
 
     # ---- fixes -------------------------------------------------------------------------------------------------
     def fixes(self, layer, probs):
-        """[(label, callable)] - the one-click fixes offered for these problems."""
+        """[(label, key)] - the one-click fixes offered for these problems."""
         out = []
         for key in probs:
             if key == "broken":
-                out.append((tr("Repair data source…"), lambda: self.repair_source(layer)))
+                out.append((tr("Repair data source…"), "repair"))
             elif key == "edits":
-                out.append((tr("Save the edits now"), lambda: self.save_edits(layer)))
+                out.append((tr("Save the edits now"), "save"))
             elif key == "slow":
                 scale = self.scale_limit()
                 out.append((tr("Draw it only when zoomed in closer than 1:{scale}").format(scale=f"{scale:,}"),
-                            lambda s=scale: self.limit_scale(layer, s)))
+                            "scale"))
                 if isinstance(layer, QgsVectorLayer):
                     out.append((tr("Simplify its drawing (faster, looks nearly the same)"),
-                                lambda: self.simplify(layer)))
+                                "simplify"))
                 elif isinstance(layer, QgsRasterLayer):
-                    out.append((tr("Build overviews for faster drawing…"), self.build_overviews))
+                    out.append((tr("Build overviews for faster drawing…"), "overviews"))
             elif key == "empty":
                 if isinstance(layer, QgsVectorLayer) and layer.isSpatial():
-                    out.append((tr("Start adding features"), lambda: self.start_adding(layer)))
-                out.append((tr("Remove it from the map"), lambda: QgsProject.instance().removeMapLayer(layer.id())))
+                    out.append((tr("Start adding features"), "add"))
+                out.append((tr("Remove it from the map"), "remove"))
             elif key == "crs":
-                out.append((tr("What does this mean?"), lambda: self.explain_crs(layer)))
+                out.append((tr("What does this mean?"), "crs"))
         return out
+
+    def run_fix(self, layer_id, key):
+        project = QgsProject.instance()
+        layer = project.mapLayer(layer_id)
+        if layer is None:
+            self._say(tr("Layer no longer available."), success=False)
+        elif key == "repair":
+            self.repair_source(layer)
+        elif key == "save":
+            self.save_edits(layer)
+        elif key == "scale":
+            self.limit_scale(layer, self.scale_limit())
+        elif key == "simplify":
+            self.simplify(layer)
+        elif key == "overviews":
+            self.build_overviews()
+        elif key == "add":
+            self.start_adding(layer)
+        elif key == "remove":
+            project.removeMapLayer(layer_id)
+        elif key == "crs":
+            self.explain_crs(layer)
+
+    def _indicator_clicked(self):
+        self.on_click(self.sender().property("layerId"))
+
+    def _fix_clicked(self):
+        self.run_fix(*self.sender().data())
 
     def on_click(self, lid):
         from qgis.PyQt.QtGui import QCursor
@@ -353,8 +389,10 @@ class Health(QObject):
             info = menu.addAction(describe(key, layer, self.render_times.get(lid), crs))
             info.setEnabled(False)
         menu.addSeparator()
-        for label, fn in self.fixes(layer, probs):
-            menu.addAction(label).triggered.connect(lambda _=False, f=fn: f())
+        for label, fix in self.fixes(layer, probs):
+            action = menu.addAction(label)
+            action.setData((lid, fix))
+            action.triggered.connect(self._fix_clicked)
         self.menu = menu
         menu.popup(QCursor.pos())
 

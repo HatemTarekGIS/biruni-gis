@@ -128,7 +128,8 @@ class ToolboxDock(QDockWidget):
         try:  # the tools of the user's country (regions/), shown as their own category
             from . import regions
 
-            self.country_entries = regions.toolbox_entries()
+            # only for a country the user chose: a guess (the computer's settings) is not shown to everyone
+            self.country_entries = regions.toolbox_entries(regions.detect.saved() or "")
             self.country_name = regions.region().name
         except Exception:  # noqa: BLE001 - the toolbox works without it
             pass

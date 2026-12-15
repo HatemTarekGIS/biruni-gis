@@ -7,7 +7,7 @@ the engine's handler for ours for a few seconds and ALWAYS puts the original bac
 1. standalone fake arguments: real leftover info files, missing / empty / 3-line / BOM+LF files, a live process
    that is not qgis-bin (must stay alive), project / launcher / profile / language / recovery resolution,
    old reports are pruned, the user name is removed, no network code in the sources;
-2. a real native crash of qgis-bin.exe (offscreen), reported by the handler;
+2. a real native crash of qgis-bin.exe (on a hidden desktop), reported by the handler;
 3. dialog-ar.png and dialog-en.png in the scratch folder.
 """
 import hashlib
@@ -28,6 +28,8 @@ ENG_HANDLER = os.path.join(ENG, "apps", "qgis", "qgiscrashhandler.exe")
 BAK_SUFFIX = ".qgis-orig"
 SYM = os.path.join(ENG, "apps", "qgis", "sym")
 NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+sys.path.insert(0, os.path.join(ROOT, "scripts", "dev"))
+from hidden_app import HiddenApp, on_screen  # noqa: E402
 POWERSHELL = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
 
 failures = []
@@ -393,7 +395,7 @@ QTimer.singleShot(6000, biruni_crash_stub)
 
 
 def test_real_crash():
-    print("real crash of qgis-bin.exe (offscreen)", flush=True)
+    print("real crash of qgis-bin.exe (hidden desktop)", flush=True)
     bak = ENG_HANDLER + BAK_SUFFIX
     if os.path.exists(bak):
         print(f"  SKIPPED: {bak} exists (a swap was left over); restore it by hand first")
@@ -434,17 +436,17 @@ def test_real_crash():
         swapped = True
         shutil.copy2(EXE, ENG_HANDLER)
         t0 = time.time()
-        proc = subprocess.Popen(cmd, env=env, cwd=work, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                creationflags=NOWIN)
-        try:
-            rc = proc.wait(timeout=150)
-        except subprocess.TimeoutExpired:
-            kill_tree(proc.pid)
-            rc = None
+        proc = HiddenApp(cmd, env=env, cwd=work)
+        shown, rc = [], None
+        while rc is None and time.time() - t0 < 150:
+            shown += on_screen(proc.pid)
+            rc = proc.wait(0.1)
+        check(not shown, f"no window reached the user's screen {shown[:2]}")
         print(f"  qgis-bin exit code {rc if rc is None else hex(rc & 0xFFFFFFFF)} after {time.time() - t0:.0f} s")
     finally:
-        if proc is not None and proc.poll() is None:
-            kill_tree(proc.pid)
+        if proc is not None:
+            time.sleep(3)  # close() ends the handler too: let it finish its own clean-up
+            proc.close()
         if swapped:
             for attempt in range(20):
                 try:
