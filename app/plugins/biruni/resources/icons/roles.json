@@ -156,6 +156,452 @@
     ],
     "role": "brass"
   },
+  "biruni/add-data": {
+    "accent": [
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/astrolabe": {
+    "accent": [
+      2,
+      3,
+      4
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/attribute-table": {
+    "accent": [
+      1,
+      3
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/buffer": {
+    "accent": [
+      1
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/clip": {
+    "accent": [
+      2
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/cogo-traverse": {
+    "accent": [
+      2,
+      3,
+      4
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/coordinates": {
+    "accent": [
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/crs": {
+    "accent": [
+      3,
+      4
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/data-database": {
+    "accent": [
+      0
+    ],
+    "by_hand": true,
+    "fill": 0,
+    "role": "teal"
+  },
+  "biruni/data-group": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/data-line": {
+    "accent": [
+      1,
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/data-mesh": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/data-point": {
+    "accent": [
+      0,
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/data-pointcloud": {
+    "accent": [
+      0,
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/data-polygon": {
+    "accent": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "by_hand": true,
+    "fill": 0,
+    "role": "teal"
+  },
+  "biruni/data-raster": {
+    "accent": [
+      1,
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/data-table": {
+    "accent": [
+      1
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/data-tiles": {
+    "accent": [
+      3
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/difference": {
+    "accent": [
+      1
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/dissolve": {
+    "accent": [
+      0
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/field-phone": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/file-csv": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/file-export": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass",
+    "rtl": true
+  },
+  "biruni/file-import": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass",
+    "rtl": true
+  },
+  "biruni/file-jpg": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/file-json": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/file-pdf": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/file-png": {
+    "accent": [
+      3,
+      4
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/file-sql": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/file-svg": {
+    "accent": [
+      2,
+      3,
+      4
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/file-txt": {
+    "accent": [
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/georeference": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/gps-fix": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/identify": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/intersect": {
+    "accent": [
+      2
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/layout": {
+    "accent": [
+      1
+    ],
+    "by_hand": true,
+    "fill": 1,
+    "role": "teal"
+  },
+  "biruni/map-book": {
+    "accent": [
+      3
+    ],
+    "by_hand": true,
+    "fill": 3,
+    "role": "teal"
+  },
+  "biruni/map-grid": {
+    "accent": [
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/measure-angle": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/measure-area": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/measure-bearing": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/measure-line": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/north": {
+    "accent": [
+      1
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/publish-map": {
+    "accent": [
+      3,
+      4
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/scale-bar": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/select-click": {
+    "accent": [
+      0
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/select-freehand": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/select-polygon": {
+    "accent": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/select-radius": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/start-arcgis": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass",
+    "rtl": true
+  },
+  "biruni/start-new-project": {
+    "accent": [
+      1
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/start-open-project": {
+    "accent": [
+      1
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/start-temp-map": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/team-room": {
+    "accent": [
+      4
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/union": {
+    "accent": [
+      0
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/vault": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
   "blocks": {
     "accent": [
       0

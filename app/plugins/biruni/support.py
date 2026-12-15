@@ -212,13 +212,16 @@ class Support(QObject):
                                          tr("Automatic update checks are off. Nothing is sent to Biruni's website "
                                             "until you choose Check for Updates."))
 
+    def _manual_check(self):
+        self.check(manual=True)
+
     def fill_menu(self, menu):
         """The menu of the "Check for Updates" button: check now, and the switch for the automatic checks."""
-        menu.addAction(tr("Check for Updates")).triggered.connect(lambda _=False: self.check(manual=True))
+        menu.addAction(tr("Check for Updates")).triggered.connect(self._manual_check)
         act = menu.addAction(tr("Check for updates automatically"))
         act.setCheckable(True)
         act.setChecked(self.auto_enabled())
-        act.triggered.connect(lambda checked=False: self.set_auto(checked))
+        act.triggered.connect(self.set_auto)
         return act
 
     def auto_check(self):

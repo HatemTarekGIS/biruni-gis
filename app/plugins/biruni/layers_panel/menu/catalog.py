@@ -1,9 +1,5 @@
 """Match native action names without changing shared or unrecognised actions."""
-import re
-from functools import lru_cache
-
-from qgis.PyQt.QtCore import QCoreApplication
-
+from ...menus.classify import ActionCatalog, normalize
 from ... import i18n
 
 SECTIONS = ("Next for this layer", "Look", "Edit", "Data", "Hand over", "Add-ons", "Layer")
@@ -63,25 +59,9 @@ ROWS = {
 }
 
 
-def normalize(text):
-    return re.sub(r"\([\d, .\u202f]+\)", "(%1)", text.replace("&", "").replace("…", "...").strip())
-
-
-@lru_cache(maxsize=1)
-def reverse_map():
-    result = {}
-    for key, (_, source, _) in ROWS.items():
-        for variant in {source, source.replace("&", ""), source.replace("…", "...")}:
-            result[normalize(variant)] = key
-            for context in CONTEXTS:
-                translated = QCoreApplication.translate(context, variant)
-                if translated:
-                    result[normalize(translated)] = key
-    return result
-
-
-def classify(action):
-    return OBJECTS.get(action.objectName()) or reverse_map().get(normalize(action.text()))
+_catalog = ActionCatalog(ROWS, CONTEXTS, OBJECTS, SECTIONS)
+reverse_map = _catalog.reverse_map
+classify = _catalog.classify
 
 
 def label(key, stock, selected=False):

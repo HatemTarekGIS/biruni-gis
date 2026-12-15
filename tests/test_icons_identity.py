@@ -245,7 +245,7 @@ checked_accented = 0
 for mode_name in ("light", "dark"):
     t = TOKENS[mode_name]
     for name in all_svgs:
-        ent = roles[name]
+        ent = roles[icons.resolve_alias(name)]
         role = ent.get("role")
         if role is None:
             continue
@@ -376,6 +376,83 @@ _ = ic_miss2.pixmap(QSize(24, 24))
 logged_after_2 = len(icons._logged_once)
 check(_has_visible_pixels(im_miss) and logged_after_1 == logged_before + 1 and logged_after_2 == logged_after_1,
       "missing icon file falls back to placeholder.svg without raising and logs once per name")
+
+# ---- 10. Hand-drawn Biruni icons & aliases.json ---------------------------------------------------
+biruni_svgs = [n for n in all_svgs if n.startswith("biruni/")]
+hex_re = re.compile(r"#[0-9a-fA-F]{3,8}")
+num_re = re.compile(r"[-+]?(?:\d*\.\d+|\d+)")
+bad_drawn = []
+for name in biruni_svgs:
+    raw = open(os.path.join(icons.ICON_DIR, name + ".svg"), encoding="utf-8").read()
+    if hex_re.search(raw):
+        bad_drawn.append(f"{name}: literal hex colour")
+        continue
+    root = ET.fromstring(raw)
+    if root.attrib.get("viewBox") != "0 0 24 24" or root.attrib.get("stroke-width") != "2":
+        bad_drawn.append(f"{name}: bad viewBox/stroke-width")
+    if root.attrib.get("stroke-linecap") != "round" or root.attrib.get("stroke-linejoin") != "round":
+        bad_drawn.append(f"{name}: caps/joins not round")
+    nd = _count_drawables(name)
+    if nd < 1 or nd > 7:
+        bad_drawn.append(f"{name}: {nd} elements (must be 1..7)")
+    ent = roles.get(name, {})
+    if ent.get("by_hand") is not True or ent.get("role") not in ("brass", "teal"):
+        bad_drawn.append(f"{name}: missing by_hand/role in roles.json")
+    for el in root:
+        for attr, val in el.attrib.items():
+            if attr in ("d", "x", "y", "cx", "cy", "r", "rx", "ry", "width", "height", "x1", "y1", "x2", "y2"):
+                for v in (float(x) for x in num_re.findall(val)):
+                    if abs(v * 2 - round(v * 2)) > 1e-6:
+                        bad_drawn.append(f"{name}: non-half-unit {v} in {attr}")
+                        break
+
+check(len(biruni_svgs) >= 45 and not bad_drawn,
+      f"all {len(biruni_svgs)} hand-drawn biruni/* icons meet grid/stroke/<=7/half-unit/by_hand rules (bad={bad_drawn[:5]})")
+
+with open(icons.ALIASES_PATH, encoding="utf-8") as f:
+    aliases = json.load(f)
+
+bad_aliases = []
+for src, dst in aliases.items():
+    if not icons.exists(src) or not icons.exists(dst):
+        bad_aliases.append(f"{src}->{dst}")
+check(len(aliases) > 0 and not bad_aliases,
+      f"aliases.json maps {len(aliases)} existing Tabler icons to existing drawn icons (bad={bad_aliases[:5]})")
+
+# Aliased icon renders pixel-identical to its drawn target when duotone is ON
+os.environ["BIRUNI_ICONS"] = "duo"
+icons.reload_duotone()
+app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+alias_diffs = []
+for src, dst in list(aliases.items())[:10]:
+    im_src = icons.icon(src, t_light["icon"]).pixmap(QSize(32, 32)).toImage()
+    im_dst = icons.icon(dst, t_light["icon"]).pixmap(QSize(32, 32)).toImage()
+    if _img_bytes(im_src) != _img_bytes(im_dst):
+        alias_diffs.append(f"{src}->{dst}")
+check(not alias_diffs, f"aliased icons render identical to drawn targets when ON (diff={alias_diffs})")
+
+# Missing alias target falls back cleanly to the Tabler icon; broken aliases.json never raises
+alias_tmp = tempfile.mkdtemp()
+try:
+    miss_json = os.path.join(alias_tmp, "miss_alias.json")
+    with open(miss_json, "w", encoding="utf-8") as f:
+        json.dump({"zoom-in": "biruni/does-not-exist-xyz"}, f)
+    icons.reload_aliases(miss_json)
+    check(icons.resolve_alias("zoom-in") == "zoom-in",
+          "missing alias target falls back to the Tabler icon")
+    im_fb_al = icons.icon("zoom-in", t_light["icon"]).pixmap(QSize(32, 32)).toImage()
+    check(_has_visible_pixels(im_fb_al) and _pixel_matches_color(im_fb_al, t_light["brass"]),
+          "missing alias target still renders the duotone Tabler icon")
+
+    bad_al_json = os.path.join(alias_tmp, "bad_alias.json")
+    with open(bad_al_json, "w", encoding="utf-8") as f:
+        f.write("{broken json")
+    icons.reload_aliases(bad_al_json)
+    check(icons.resolve_alias("crop") == "crop",
+          "broken aliases.json does not raise and falls back to Tabler icons")
+finally:
+    icons.reload_aliases()
+    shutil.rmtree(alias_tmp, ignore_errors=True)
 
 shutil.rmtree(SETTINGS_DIR, ignore_errors=True)
 print(f"\n{'FAILED: ' + str(len(failures)) if failures else 'ALL PASSED'}", flush=True)

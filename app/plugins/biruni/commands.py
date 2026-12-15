@@ -2,6 +2,10 @@
 backed by a QGIS action (by objectName), a dock panel, a Processing algorithm or
 a Python callable. Buttons never duplicate QGIS logic - they drive QGIS."""
 import time
+from importlib import import_module
+from pathlib import Path
+
+from qgis.PyQt import sip
 
 from qgis.core import QgsApplication
 from qgis.PyQt.QtCore import Qt
@@ -26,6 +30,19 @@ class Command:
 
 def _c(*a, **k):
     return Command(*a, **k)
+
+
+class MenuBuilder:
+    """Callable for catalogue consumers that request a plain menu."""
+
+    def __init__(self, key):
+        self.key = key
+
+    def __call__(self, plugin, menu):
+        if self.key == "map_stops":
+            return _mod("stops").fill_menu(plugin, menu)
+        from .menus.built import fill_plain
+        return fill_plain(plugin, menu, self.key)
 
 
 CATALOG = {c.id: c for c in [
@@ -119,7 +136,7 @@ CATALOG = {c.id: c for c in [
     _c("new_bookmark", "New Bookmark", "bookmark", action="mActionNewBookmark"),
     _c("bookmarks", "Bookmarks", "bookmarks", action="mActionShowBookmarks"),
     # ---- map stops (stops/): saved views with pictures, history, tours ----
-    _c("map_stops", "Saved\nViews", "stops/map-route", menu=lambda p, m: _mod("stops").fill_menu(p, m)),
+    _c("map_stops", "Saved\nViews", "stops/map-route", menu=MenuBuilder("map_stops")),
     _c("new_stop", "Save This View", "map-pin-plus", run=lambda p: _mod("stops").new_stop(p)),
     _c("manage_stops", "Manage Saved Views", "list-details", run=lambda p: _mod("stops").open_manager(p)),
     _c("stops_tour", "Play Saved Views as a Tour", "stops/player-play", run=lambda p: _mod("stops").play_tour(p)),
@@ -160,7 +177,7 @@ CATALOG = {c.id: c for c in [
     _c("add_wms", "WMS / WMTS", "world-download", action="mActionAddWmsLayer"),
     _c("add_xyz", "XYZ Tiles", "grid-3x3", action="mActionAddXyzLayer"),
     _c("add_wfs", "WFS / OGC API", "world-share", action="mActionAddWfsLayer"),
-    _c("basemap", "Basemap", "map-2", menu=lambda p, m: p.fill_basemap_menu(m)),
+    _c("basemap", "Basemap", "map-2", menu=MenuBuilder("basemap")),
     _c("new_layer", "New\nLayer", "square-rounded-plus",
        menu=["new_gpkg", "new_shp", "new_scratch", "new_spatialite", "new_virtual"]),
     _c("new_gpkg", "GeoPackage Layer…", "package", action="mActionNewGeoPackageLayer"),
@@ -328,8 +345,8 @@ CATALOG = {c.id: c for c in [
     _c("python", "Python\nConsole", "terminal-2", action="mActionShowPythonDialog"),
     _c("shortcuts", "Keyboard Shortcuts", "keyboard", action="mActionConfigureShortcuts"),
     _c("style_manager", "Style Manager", "brush", action="mActionStyleManager"),
-    _c("theme", "Theme", "sun-moon", menu=lambda p, m: p.fill_theme_menu(m)),
-    _c("language", "Language", "language", menu=lambda p, m: p.fill_language_menu(m)),
+    _c("theme", "Theme", "sun-moon", menu=MenuBuilder("theme")),
+    _c("language", "Language", "language", menu=MenuBuilder("language")),
     _c("classic", "Classic\nMenus", "layout-navbar", run=lambda p: p.shell.set_classic(True)),
     _c("about", "About", "info-circle", run=lambda p: p.branding.show_about()),
     # ---- added in 0.2 ------------------------------------------------------
@@ -418,7 +435,7 @@ CATALOG = {c.id: c for c in [
     _c("from_pro", "Coming from\nArcGIS Pro?", "arrows-exchange", run=lambda p: _mod("from_pro").open_dialog(p)),
     _c("report_problem", "Report a Problem", "bug", run=lambda p: p.support.report_problem()),
     _c("check_updates", "Check for Updates", "refresh-alert", run=lambda p: p.support.check(manual=True),
-       menu=lambda p, m: p.support.fill_menu(m)),    # the menu holds the switch for the automatic checks
+       menu=MenuBuilder("check_updates")),    # the menu holds the switch for the automatic checks
     # ---- added in 0.3 ------------------------------------------------------
     _c("office_tools", "Engineering\nOffice", "briefcase", run=lambda p: _toolbox_category(p, "office")),
     _c("guess_crs", "Which Coordinate\nSystem?", "zoom-question", alg="biruni:guesscrs"),
@@ -448,7 +465,7 @@ CATALOG = {c.id: c for c in [
     _c("four_colors", "4-Colour\nMap", "color-swatch", alg="biruni:fourcolors"),
     _c("light_mode", "Low-Resource\nMode", "feather", run=lambda p: _light_mode(p)),
     _c("free_memory", "Free Memory", "memory", run=lambda p: _mod("performance").free_memory_command(p)),
-    _c("autosave", "Autosave", "clock-play", menu=lambda p, m: _autosave_menu(m)),
+    _c("autosave", "Autosave", "clock-play", menu=MenuBuilder("autosave")),
     _c("cad_more", "More\nTools", "dots-circle-horizontal",
        menu=["guess_crs", "wrong_place", "ortho_tiles", "landxml_in", "landxml_out", "field_to_finish",
              "ground_grid", "localization", "s2_download", "landcover_download", "boundaries_download"]),
@@ -497,7 +514,7 @@ CATALOG = {c.id: c for c in [
     _c("multi_join", "Join by Several Fields", "arrows-join-2", alg="biruni:multijoin"),
     _c("select_previous", "Select Previous", "arrow-back", run=lambda p: _selsets().select_previous(p)),
     _c("select_next", "Select Next", "arrow-forward", run=lambda p: _selsets().select_next(p)),
-    _c("saved_selections", "Saved\nSelections", "bookmarks", menu=lambda p, m: _selsets().fill_menu(p, m)),
+    _c("saved_selections", "Saved\nSelections", "bookmarks", menu=MenuBuilder("saved_selections")),
     _c("arabic_labels_fix", "Fix Arabic\nLabels", "text-direction-rtl", run=lambda p: _arabic_fix(p)),
     _c("arabic_text_doctor", "Fix Arabic\nText", "language", alg="biruni:arabictextdoctor"),
     _c("hijri_dates", "Hijri Dates", "calendar", alg="biruni:hijridates"),
@@ -506,7 +523,7 @@ CATALOG = {c.id: c for c in [
     _c("color_preview", "Check Map Colours", "color-filter",
        run=lambda p: _mod("map_studio.color_dialog").open_color_preview(p)),
     _c("terrain_style", "Terrain Colours and Hillshade", "mountain", alg="biruni:terrainstyle"),
-    _c("map_products", "Ready\nMaps", "files", menu=lambda p, m: _mod("map_studio.tools_ui").products_menu(p, m)),
+    _c("map_products", "Ready\nMaps", "files", menu=MenuBuilder("map_products")),
     _c("place_icons", "Icons from Names", "map-pins", run=lambda p: _mod("map_studio.tools_ui").place_icons(p)),
     _c("symbols_by_scale", "Symbols by Scale", "zoom-scan",
        run=lambda p: _mod("map_studio.tools_ui").symbols_by_scale(p)),
@@ -547,7 +564,7 @@ CATALOG = {c.id: c for c in [
        run=lambda p: _dialog(p, "thesis.defense_dialog", "DefenseDialog")),
     _c("parcel_atlas", "Route Parcels\nAtlas", "road", alg="biruni:parcelatlas"),
     _c("eudr_check", "EU Deforestation\nCheck", "leaf", alg="biruni:eudrcheck"),
-    _c("my_country", "My\nCountry", "world-pin", menu=lambda p, m: _mod("regions").ribbon_menu(p, m)),
+    _c("my_country", "My\nCountry", "world-pin", menu=MenuBuilder("my_country")),
     _c("choose_country", "Choose My Country…", "world-pin", run=lambda p: _mod("regions").open_dialog(p)),
     _c("cadastre_lookup", "Find Parcel in\nCadastre", "map-search", alg="biruni:cadastrelookup"),
     _c("open_national", "Open National\nFile", "file-import", alg="biruni:opennationalformat"),
@@ -558,6 +575,20 @@ CATALOG = {c.id: c for c in [
     _c("las_volume", "Volume\n(Cut / Fill)", "cone", alg="biruni:lasvolume"),
     _c("las_profile", "Elevation Profile", "chart-area-line", alg="biruni:lasprofile"),
 ]}
+
+
+def _load_menu_commands():
+    for source in sorted(Path(__file__).with_name("menus").joinpath("extra").glob("*.py")):
+        if source.stem.startswith("_"):
+            continue
+        module = import_module(".menus.extra." + source.stem, __package__)
+        for command in module.commands(Command):
+            if command.id in CATALOG:
+                raise ValueError(command.id)
+            CATALOG[command.id] = command
+
+
+_load_menu_commands()
 
 
 def _toolbox_category(p, key):
@@ -696,12 +727,6 @@ def _light_mode(p):
     from . import performance
 
     performance.toggle(p)
-
-
-def _autosave_menu(m):
-    from . import autosave
-
-    autosave.fill_menu(m)
 
 
 def _feature_counts():
@@ -845,8 +870,15 @@ class CommandRunner:
         self.plugin = plugin
         self.mw = plugin.iface.mainWindow()
         self._actions = {}
+        self._misses = {}
         self._indexed = -1e9  # when the actions were last indexed (time.monotonic)
         self._dialogs = []
+
+    def register_action(self, action):
+        """Make a newly installed shortcut immediately visible even during the index cooldown."""
+        name = action.objectName()
+        self._misses.pop(name, None)
+        self._actions[name] = action
 
     def qaction(self, name):
         """The QGIS action with this object name. All actions are indexed in one pass (searching the
@@ -854,14 +886,20 @@ class CommandRunner:
         only when the last one is more than a second old - plugins add actions while QGIS starts."""
         a = self._actions.get(name)
         if a is not None:
-            return a
+            if not sip.isdeleted(a):
+                return a
+            del self._actions[name]
         now = time.monotonic()
+        if now < self._misses.get(name, 0):
+            return None
         if now - self._indexed > 1.0:
             self._indexed = now
             for act in self.mw.findChildren(QAction):
                 n = act.objectName()
                 if n and n not in self._actions:
                     self._actions[n] = act
+        if name not in self._actions:
+            self._misses[name] = now + 5
         return self._actions.get(name)
 
     def dock(self, name):

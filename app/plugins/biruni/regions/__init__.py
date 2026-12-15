@@ -140,23 +140,8 @@ def toolbox_entries(cc=None, include_pending=False):
 
 
 def ribbon_menu(plugin, menu):
-    """Fill a "My country" ribbon menu: the country (opens the region window) and its tools."""
-    from qgis.core import QgsApplication
-
-    from .. import icons
-
-    menu.clear()
-    cc = current_country()
-    r = region(cc) if cc else None
-    title = (tr("My country: {c}").format(c=r.name) if r else tr("Choose my country…"))
-    menu.addAction(icons.icon("world-pin", plugin.theme.tokens()["icon"]), title, lambda: open_dialog(plugin))
-    if r is None:
-        return
-    menu.addSeparator()
-    reg = QgsApplication.processingRegistry()
-    for tid in toolbox_entries(cc):
-        alg = reg.algorithmById(tid)
-        menu.addAction(alg.icon(), alg.displayName(), lambda _=False, t=tid: plugin.runner.open_algorithm(t))
+    from ..menus.built import fill_plain
+    fill_plain(plugin, menu, "my_country")
 
 
 def open_dialog(plugin):

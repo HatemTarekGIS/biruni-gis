@@ -83,8 +83,13 @@ def fill_menu(menu):
         act = menu.addAction(tr("No recovery copies") if n == 0 else tr("Write a recovery copy every {n} minutes").format(n=n))
         act.setCheckable(True)
         act.setChecked(n == current)
-        act.triggered.connect(lambda _=False, n=n: set_minutes(n))
+        act.setData(n)
         group.addAction(act)
+    group.triggered.connect(_choose_interval)
+
+
+def _choose_interval(action):
+    set_minutes(action.data())
 
 
 def temporary_dir():

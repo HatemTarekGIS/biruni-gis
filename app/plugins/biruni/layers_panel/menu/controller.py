@@ -1,10 +1,10 @@
 """Reorder the provider's populated QMenu without taking ownership of its actions."""
-from qgis.core import Qgis, QgsLayerTreeGroup, QgsMessageLog, QgsProject, QgsSettings, QgsVectorLayer
-from qgis.PyQt.QtCore import QObject, Qt, QTimer
-from qgis.PyQt.QtGui import QAction, QCursor, QGuiApplication
+from qgis.core import Qgis, QgsLayerTreeGroup, QgsProject, QgsSettings, QgsVectorLayer
+from qgis.PyQt.QtGui import QAction
 
-from ... import icons, theme
-from ...astrolabe.disc import BRASS
+from ... import icons
+from ...menus import plate as shared
+from ...menus.hook import EngineMenuHook, screen_height, shift_pressed
 from ...commands import CATALOG
 from ...i18n import tr
 from ..health import describe
@@ -23,15 +23,6 @@ def classic():
 
 def toggle_style():
     QgsSettings().setValue(SETTING, not classic())
-
-
-def shift_pressed():
-    return bool(QGuiApplication.keyboardModifiers() & Qt.KeyboardModifier.ShiftModifier)
-
-
-def screen_height():
-    screen = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
-    return screen.availableGeometry().height() if screen is not None else 1080
 
 
 def compact_screen():
@@ -59,17 +50,12 @@ def folded(sections, height, keep=()):
     return out
 
 
-class LayerMenu(QObject):
+class LayerMenu(EngineMenuHook):
     def __init__(self, panel):
         super().__init__(panel.view)
         self.panel = panel
         self.view = panel.view
         self.actions = {}
-        self.pending = []
-        self.ids = ()
-        self.open_menu = None
-        self.failures = 0
-        self.closed = False
         catalog.reverse_map()
         for key in (*OWN, *FIXES):
             action = QAction(self)
@@ -83,7 +69,6 @@ class LayerMenu(QObject):
         if self.registered:
             panel.iface.addCustomActionForLayerType(self.actions["charter"], "", Qgis.LayerType.Vector, True)
         self.view.contextMenuAboutToShow.connect(self.prepare)
-        QgsProject.instance().layersWillBeRemoved.connect(self._removing)
 
     def refresh_theme(self):
         colours = self._colours()
@@ -104,18 +89,13 @@ class LayerMenu(QObject):
         self.open_menu = None
         self._reset_charter()
 
-    def _removing(self, ids):
-        if self.open_menu is not None and set(self.ids).intersection(ids):
-            self.open_menu.close()
-
     def _triggered(self):
         key = self.sender().data()
         ids = self.ids
         if key == "charter" and (self.failures >= 3 or len(ids) != 1):
             current = self.view.currentLayer()
             ids = (current.id(),) if current is not None else ()
-        self.pending.append((key, ids))
-        QTimer.singleShot(0, self._run_pending)
+        self.defer(key, ids)
 
     def _run_pending(self):
         if self.closed or not self.pending:
@@ -140,69 +120,34 @@ class LayerMenu(QObject):
                 self.panel.plugin.runner.execute(CATALOG[key])
 
     def teardown(self):
-        self.closed = True
-        self.pending.clear()
+        super().teardown()
         self.view.contextMenuAboutToShow.disconnect(self.prepare)
-        QgsProject.instance().layersWillBeRemoved.disconnect(self._removing)
-        if self.open_menu is not None:
-            self.open_menu.close()
         if self.registered:
             self.panel.iface.removeCustomActionForLayerType(self.actions["charter"])
         self.setParent(None)
         self.deleteLater()
 
-    def prepare(self, menu):
-        if self.closed or self.failures >= 3:
+    def populate(self, menu):
+        node = self.view.currentNode()
+        group = node if isinstance(node, QgsLayerTreeGroup) else None
+        layers = self.view.selectedLayers() or []
+        current = self.view.currentLayer()
+        if group is not None:
+            self.ids = tuple(child.layerId() for child in group.findLayers())
+        else:
+            if current is not None and current not in layers:
+                layers = [current]
+            self.ids = tuple(layer.id() for layer in layers)
+        if shift_pressed():
             return
-        snapshot = None
-        try:
-            state = menu.styleSheet(), menu.accessibleName(), menu.separatorsCollapsible()
-            snapshot = [(action, action.text(), action.icon()) for action in menu.actions()]
-            node = self.view.currentNode()
-            group = node if isinstance(node, QgsLayerTreeGroup) else None
-            layers = self.view.selectedLayers() or []
-            current = self.view.currentLayer()
-            if group is not None:
-                self.ids = tuple(child.layerId() for child in group.findLayers())
-            else:
-                if current is not None and current not in layers:
-                    layers = [current]
-                self.ids = tuple(layer.id() for layer in layers)
-            self.open_menu = menu
-            menu.aboutToHide.connect(self._hidden)
-            menu.destroyed.connect(self._hidden)
-            if shift_pressed():
-                return
-            if classic():
-                self.actions["style"].setText(tr("Biruni menu"))
-                menu.addAction(self.actions["style"])
-            elif layers or group is not None:
-                self._arrange(menu, layers, group)
-        except Exception as error:  # noqa: BLE001
-            self.failures += 1
-            if snapshot is not None:
-                for action in menu.actions():
-                    menu.removeAction(action)
-                for action, text, icon in snapshot:
-                    if action.text() != text:
-                        action.setText(text)
-                    if action.icon().cacheKey() != icon.cacheKey():
-                        action.setIcon(icon)
-                    menu.addAction(action)
-                menu.setStyleSheet(state[0])
-                menu.setAccessibleName(state[1])
-                menu.setSeparatorsCollapsible(state[2])
-            if self.failures == 1:
-                QgsMessageLog.logMessage(f"Layer menu: {error!r}", "Biruni", Qgis.MessageLevel.Warning)
+        if classic():
+            self.actions["style"].setText(tr("Biruni menu"))
+            menu.addAction(self.actions["style"])
+        elif layers or group is not None:
+            self._arrange(menu, layers, group)
 
     def _colours(self):
-        manager = getattr(self.panel.plugin, "theme", None)
-        tokens = dict(theme.TOKENS["light"])
-        if manager:
-            tokens.update(manager.tokens())
-        dark = tokens["menu"] == theme.TOKENS["dark"]["menu"]
-        return dict(tokens, brass=BRASS["dark" if dark else "light"],
-                    plate=tokens["window" if dark else "alt_base"])
+        return shared.colours(getattr(self.panel.plugin, "theme", None))
 
     def _arrange(self, menu, layers, group):
         colours = self._colours()
@@ -253,14 +198,7 @@ class LayerMenu(QObject):
             for key in ("qfield_send", "copies_certificate"):
                 if key in CATALOG:
                     sections["Hand over"].append(self.actions[key])
-        menu.setStyleSheet("""
-            QMenu {{ menu-scrollable: 1; font-family: "Segoe UI"; font-size:14px;
-                     background:{menu}; color:{text}; border:1px solid {border}; padding:0 0 4px; }}
-            QMenu::item {{ padding:5px 26px 5px 12px; }}
-            QMenu::icon {{ padding:0 12px; }}
-            QMenu::item:selected {{ background:{accent_soft}; color:{text}; }}
-            QMenu::item:disabled {{ color:{text_disabled}; }}
-        """.format(**colours))
+        shared.style(menu, colours)
         plate.header(menu, info, colours, compact, self.glyphs)
         health = self.panel.health
         if layer is not None and health is not None:

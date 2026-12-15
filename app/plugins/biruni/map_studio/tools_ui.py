@@ -164,18 +164,14 @@ def atlas(p):
 
 
 PRODUCT_CALLS = {"land_use": land_use, "topographic": topographic, "subdivision": subdivision, "swipe": swipe,
-                 "atlas": atlas}
+                 "stat_atlas": atlas}
 
 
-def products_menu(p, menu):
-    from .products import PRODUCTS
-
-    for pid, label in PRODUCTS.items():
-        if pid in PRODUCT_CALLS:
-            menu.addAction(tr(label)).triggered.connect(lambda _=False, f=PRODUCT_CALLS[pid]: f(p))
+def products_menu(plugin, menu):
+    from ..menus.built import fill_plain
+    fill_plain(plugin, menu, "map_products")
 
 
-# ---- symbols and labels -----------------------------------------------------------------------------------------
 def place_icons(p):
     from . import symbols
 

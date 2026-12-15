@@ -22,6 +22,7 @@ from .theme import TOKENS
 ICON_DIR = os.path.join(os.path.dirname(__file__), "resources", "icons")
 BRANDING_DIR = os.path.join(os.path.dirname(__file__), "resources", "branding")
 ROLES_PATH = os.path.join(ICON_DIR, "roles.json")
+ALIASES_PATH = os.path.join(ICON_DIR, "aliases.json")
 PLACEHOLDER_PATH = os.path.join(ICON_DIR, "placeholder.svg")
 _SIZES = (16, 20, 24, 28, 32, 40, 48, 64, 96)
 _SVG_NS = "http://www.w3.org/2000/svg"
@@ -51,6 +52,9 @@ _duotone = None
 _roles = None
 _roles_ok = False
 _roles_gen = 0
+_aliases = None
+_aliases_gen = 0
+_alias_resolved = {}
 
 ET.register_namespace("", _SVG_NS)
 
@@ -129,6 +133,52 @@ def reload_roles(path=None):
     _roles_gen += 1
     _duo_templates.clear()
     return _load_roles(path)
+
+
+def _load_aliases(path=None):
+    global _aliases
+    target = ALIASES_PATH if path is None else path
+    if not os.path.exists(target):
+        _aliases = {}
+        return _aliases
+    try:
+        with open(target, encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict):
+            raise ValueError("aliases manifest root must be a JSON object")
+        _aliases = data
+    except Exception as exc:
+        _warn_once(f"aliases:{target}", f"icon aliases manifest could not be loaded ({exc!r}); ignoring aliases")
+        _aliases = {}
+    return _aliases
+
+
+def _get_aliases():
+    if _aliases is None:
+        _load_aliases()
+    return _aliases
+
+
+def reload_aliases(path=None):
+    """Re-read ``aliases.json`` (or ``path``) and clear cached alias resolutions."""
+    global _aliases_gen
+    _aliases_gen += 1
+    _alias_resolved.clear()
+    return _load_aliases(path)
+
+
+def resolve_alias(name):
+    """Return the drawn icon target for ``name`` if aliased and present on disk, else ``name``."""
+    cached = _alias_resolved.get(name)
+    if cached is not None:
+        return cached
+    target = _get_aliases().get(name)
+    if isinstance(target, str) and target and os.path.exists(os.path.join(ICON_DIR, target + ".svg")):
+        resolved = target
+    else:
+        resolved = name
+    _alias_resolved[name] = resolved
+    return resolved
 
 
 def _placeholder_disk():
@@ -454,17 +504,19 @@ def _build_mono_engine(name, color, disabled, active):
 def icon(name, color, disabled=None, active=None):
     """QIcon for ``name`` drawn in ``color`` (+ optional disabled/active colours)."""
     duo = duotone_enabled()
+    resolved = resolve_alias(name) if duo else name
     rtl = _is_rtl()
     theme_mode = _INK_TO_MODE.get((color or "").lower()) if duo else None
     use_duo = theme_mode is not None
-    key = (name, color, disabled, active, use_duo, rtl if use_duo else False, _roles_gen if use_duo else 0)
+    key = (name, color, disabled, active, use_duo, rtl if use_duo else False,
+           _roles_gen if use_duo else 0, _aliases_gen if duo else 0)
     if key in _cache:
         return _cache[key]
 
     engine = None
     if use_duo:
         try:
-            prep = _prepare_duotone(name, rtl)
+            prep = _prepare_duotone(resolved, rtl)
             if prep is not None:
                 template, role = prep
                 t = TOKENS[theme_mode]
@@ -473,11 +525,11 @@ def icon(name, color, disabled=None, active=None):
                 disabled_c = disabled or t["icon_disabled"]
                 engine = _DuotoneEngine(template, color, accent_c, active_c, disabled_c)
         except Exception as exc:
-            _warn_once(f"duo:{name}", f"duotone build failed for '{name}' ({exc!r}); using monochrome fallback")
+            _warn_once(f"duo:{resolved}", f"duotone build failed for '{resolved}' ({exc!r}); using monochrome fallback")
             engine = None
 
     if engine is None:
-        engine = _build_mono_engine(name, color, disabled, active)
+        engine = _build_mono_engine(resolved, color, disabled, active)
 
     ic = QIcon(engine)
     _cache[key] = ic

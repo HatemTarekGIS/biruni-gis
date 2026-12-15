@@ -98,15 +98,21 @@ class RibbonButton(QToolButton):
             self.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Preferred)
         else:
             self.setSizePolicy(QSizePolicy.Policy.MinimumExpanding, QSizePolicy.Policy.Fixed)
-        self._action = runner.qaction(cmd.action) if cmd.action else None
-        self._dock = runner.dock(cmd.dock) if cmd.dock else None
-        if self._action is not None:
-            self._action.changed.connect(self.sync)
-        if self._dock is not None:
-            self._dock.visibilityChanged.connect(self._dock_visibility)
+        primary = runner.qaction(cmd.action) if cmd.action else None
+        dock = runner.dock(cmd.dock) if cmd.dock else None
+        if primary is not None:
+            primary.changed.connect(self.sync)
+        if dock is not None:
+            dock.visibilityChanged.connect(self._dock_visibility)
             self.setCheckable(True)
         if cmd.menu:
-            self.setMenu(ribbon.build_menu(cmd))
+            self.setMenu(ribbon.build_menu(cmd, self))
+            if cmd.id in ("select", "measure"):
+                self.menu().host.variant_changed.connect(self.sync)
+                for cid in cmd.menu[1:]:
+                    action = runner.qaction(CATALOG[cid].action)
+                    if action is not None:
+                        action.changed.connect(self.sync)
             if cmd.action or cmd.alg or cmd.run:
                 self.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
             else:
@@ -148,12 +154,20 @@ class RibbonButton(QToolButton):
         self.ribbon.note_use(self.cmd.id)
         if self.cmd.menu and not (self.cmd.action or self.cmd.alg or self.cmd.run):
             return
-        self.ribbon.runner.execute(self.cmd)
+        self.ribbon.runner.execute(self.variant())
         self.sync()
 
+    def variant(self):
+        if self.cmd.id in ("select", "measure"):
+            return CATALOG[self.menu().host.variants.get(self.cmd.id, self.cmd.id)]
+        return self.cmd
+
     def sync(self):
-        a = self._action
-        tip = tr(self.cmd.label).replace("\n", " ")
+        cmd = self.variant()
+        a = self.ribbon.runner.qaction(cmd.action) if cmd.action else None
+        if self.cmd.id in ("select", "measure"):
+            self.refresh_icon(self.ribbon.plugin.theme.tokens())
+        tip = tr(cmd.label).replace("\n", " ")
         if a is not None:
             self.setEnabled(a.isEnabled())
             self.setCheckable(a.isCheckable())
@@ -161,12 +175,13 @@ class RibbonButton(QToolButton):
                 self.setChecked(a.isChecked())
             if a.shortcut().toString():
                 tip += f"  ({a.shortcut().toString()})"
-        elif self._dock is not None:
-            self.setChecked(self._dock.isVisible())
-        self.setToolTip(button_tooltip(tip, tr(tip_for(self.cmd)) if tip_for(self.cmd) else ""))
+        elif cmd.dock:
+            dock = self.ribbon.runner.dock(cmd.dock)
+            self.setChecked(dock is not None and dock.isVisible())
+        self.setToolTip(button_tooltip(tip, tr(tip_for(cmd)) if tip_for(cmd) else ""))
 
     def refresh_icon(self, t):
-        self.setIcon(icons.icon(self.cmd.icon, t["icon"], t["icon_disabled"], t["accent"]))
+        self.setIcon(icons.icon(self.variant().icon, t["icon"], t["icon_disabled"], t["accent"]))
 
 
 def button_tooltip(title, sentence=""):
@@ -229,7 +244,7 @@ class RibbonGroup(QFrame):
         b.setText(tr(self.title).replace("&", "&&") + " ▾")
         b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         b.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding)
-        b.clicked.connect(lambda _=False: self.open_panel())
+        b.clicked.connect(self.open_panel)
         self.layout().addWidget(b)
         self.fold_btn = b
         self.refresh_icon(self.ribbon.plugin.theme.tokens())
@@ -392,10 +407,13 @@ class _PageScroller(QScrollArea):
             b.setAutoRaise(True)
             b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             b.setFixedWidth(18)
-            b.clicked.connect(lambda _=False, side=len(self.arrows): self._step(self._towards(side)))
+            b.clicked.connect(self._arrow_clicked)
             self.arrows.append(b)
-        self.horizontalScrollBar().rangeChanged.connect(lambda *_: self._place_arrows())
-        self.horizontalScrollBar().valueChanged.connect(lambda *_: self._place_arrows())
+        self.horizontalScrollBar().rangeChanged.connect(self._place_arrows)
+        self.horizontalScrollBar().valueChanged.connect(self._place_arrows)
+
+    def _arrow_clicked(self):
+        self._step(self._towards(self.arrows.index(self.sender())))
 
     def _towards(self, side):
         """+1 (towards the end of the page) or -1 for the arrow on the left (0) or the right (1). In a
@@ -520,7 +538,9 @@ class Ribbon(QWidget):
         self.file_btn.setObjectName("RibbonFile")
         self.file_btn.setText(tr("File"))
         self.file_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self.file_btn.setMenu(plugin.build_file_menu())
+        file_menu = plugin.build_file_menu()
+        file_menu.setParent(self.file_btn, file_menu.windowFlags())
+        self.file_btn.setMenu(file_menu)
         h.addWidget(self.file_btn, 0, Qt.AlignmentFlag.AlignVCenter)
 
         self.tab_bar = QHBoxLayout()
@@ -537,13 +557,12 @@ class Ribbon(QWidget):
 
         self.workbench_btn = self._header_icon("layout-board", tr("Workspace"),
                                                getattr(plugin, "fill_workbench_menu", None))
-        self.theme_btn = self._header_icon("sun-moon", tr("Theme"), plugin.fill_theme_menu)
         self.lang_btn = self._header_icon("language", tr("Language"), plugin.fill_language_menu)
         self.help_btn = self._header_icon("help-circle", tr("Help"), plugin.fill_help_menu)
         self.all_btn = self._header_icon("menu-2", tr("All Menus"), plugin.fill_all_menus)
         self.collapse_btn = self._header_icon("chevron-up", tr("Collapse the ribbon"), None)
         self.collapse_btn.clicked.connect(self.toggle_collapsed)
-        for b in (self.workbench_btn, self.theme_btn, self.lang_btn, self.help_btn, self.all_btn,
+        for b in (self.workbench_btn, self.lang_btn, self.help_btn, self.all_btn,
                   self.collapse_btn):
             h.addWidget(b, 0, Qt.AlignmentFlag.AlignVCenter)
         self._workbench_tip()
@@ -570,8 +589,9 @@ class Ribbon(QWidget):
         b.setAccessibleName(tip)
         b._icon_name = icon_name
         if fill is not None:
-            m = QMenu(b)
-            m.aboutToShow.connect(lambda m=m, fill=fill: (m.clear(), fill(m)))
+            from .menus.built import BuiltMenu, FILL_NAMES
+
+            m = BuiltMenu(self.plugin, FILL_NAMES[fill.__name__], b)
             b.setMenu(m)
             b.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.header_icons.append(b)
@@ -671,23 +691,10 @@ class Ribbon(QWidget):
                         self.buttons.remove(b)
                 w.deleteLater()
 
-    def build_menu(self, cmd):
-        """Dropdown for a command; filled on every show so icons follow the theme."""
-        menu = QMenu(self)
-        if callable(cmd.menu):
-            menu.aboutToShow.connect(lambda m=menu, c=cmd: (m.clear(), c.menu(self.plugin, m)))
-        else:
-            menu.aboutToShow.connect(lambda m=menu, c=cmd: (m.clear(), self._fill_command_menu(m, c)))
-        return menu
+    def build_menu(self, cmd, parent=None):
+        from .menus.built import BuiltMenu
 
-    def _fill_command_menu(self, menu, cmd):
-        t = self.plugin.theme.tokens()
-        for cid in cmd.menu:
-            sub = CATALOG[cid]
-            if not self.runner.available(sub):
-                continue
-            act = menu.addAction(icons.icon(sub.icon, t["icon"]), tr(sub.label).replace("\n", " "))
-            act.triggered.connect(lambda _=False, s=sub: self.runner.execute(s))
+        return BuiltMenu(self.plugin, cmd.id, parent or self)
 
     # ---- behaviour -----------------------------------------------------
     def _tab_clicked(self, idx):

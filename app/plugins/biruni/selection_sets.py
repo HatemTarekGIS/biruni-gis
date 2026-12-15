@@ -212,30 +212,8 @@ def save_selection(plugin):
 
 
 def fill_menu(plugin, menu):
-    """The Saved selections menu of the ribbon."""
-    menu.clear()
-    layer = plugin.iface.activeLayer()
-    menu.addAction(tr("Save the current selection…"), lambda: save_selection(plugin))
-    prev = menu.addAction(tr("Select previous"), lambda: select_previous(plugin))
-    nxt = menu.addAction(tr("Select next"), lambda: select_next(plugin))
-    prev.setEnabled(isinstance(layer, QgsVectorLayer) and can_go(layer, -1))
-    nxt.setEnabled(isinstance(layer, QgsVectorLayer) and can_go(layer, 1))
-    if not isinstance(layer, QgsVectorLayer):
-        return
-    items = sets(layer)
-    if not items:
-        return
-    menu.addSeparator()
-    labels = {"replace": tr("Select these"), "add": tr("Add to the selection"),
-              "remove": tr("Remove from the selection"), "intersect": tr("Keep only the common ones")}
-    for s in items:
-        n = len(s.get("fids", [])) if not s.get("expression") else None
-        title = s["name"] + (f"  ({n})" if n is not None else "  (" + tr("expression") + ")")
-        sub = menu.addMenu(title)
-        for op in OPS:
-            sub.addAction(labels[op], lambda op=op, name=s["name"]: _restore(plugin, layer, name, op))
-        sub.addSeparator()
-        sub.addAction(tr("Delete this saved selection"), lambda name=s["name"]: delete_set(layer, name))
+    from .menus.built import fill_plain
+    fill_plain(plugin, menu, "saved_selections")
 
 
 def _restore(plugin, layer, name, op):

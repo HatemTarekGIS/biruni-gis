@@ -3,8 +3,8 @@ import os
 
 from qgis.core import (QgsApplication, QgsCoordinateReferenceSystem, QgsDataSourceUri, QgsProject,
                        QgsRasterLayer, QgsRectangle, QgsSettings)
-from qgis.PyQt.QtCore import QObject, QSize, Qt, QTimer, QUrl
-from qgis.PyQt.QtGui import QAction, QDesktopServices, QKeySequence
+from qgis.PyQt.QtCore import QObject, QSize, Qt, QTimer
+from qgis.PyQt.QtGui import QAction, QKeySequence
 from qgis.PyQt.QtWidgets import (QApplication, QDockWidget, QLabel, QMenu, QMessageBox, QToolBar,
                                  QToolButton, QWidgetAction)
 
@@ -18,7 +18,9 @@ from .project import ProjectManager
 from .ribbon import CORE_TOOLBARS, PLUGIN_HOST_TOOLBARS
 from .shell import Shell
 from .startpage import StartPage
-from .theme import MODES, ThemeManager
+from .theme import ThemeManager
+from .menus.built import BuiltMenu, fill_plain
+from .menus.host import host_for
 from .toolbox import ToolboxDock
 from .tracking import TrackingDock
 from .history import ProjectHistory
@@ -396,7 +398,7 @@ class BiruniPlugin(QObject):
             return undo
 
         skip = set(filter(None, os.environ.get("BIRUNI_SKIP_EXTRAS", "").split(",")))  # for tracking down issues
-        parts = (("layer facts", layer_facts), ("autosave", autosave), ("area filter", area_filter),
+        parts = (("menus", self._install_menus), ("layer facts", layer_facts), ("autosave", autosave), ("area filter", area_filter),
                  ("explain", explain), ("arabic labels", arabic), ("selection sets", selections),
                  ("table functions", table_functions), ("edit guard", edit_guard), ("spatial rules", spatial_rules),
                  ("charter language", charter_language),
@@ -438,6 +440,7 @@ class BiruniPlugin(QObject):
                     seq = qa.shortcut()   # the user's own key for it
                 qa.setShortcut(QKeySequence())
             own = QAction(self.mw)
+            own.setObjectName("BiruniNew" if key == "Ctrl+N" else "BiruniSave")
             own.setShortcut(seq)
             # the main window only: an application-wide Ctrl+S makes the same key of the layout, model and
             # georeferencer windows ambiguous, and Qt then runs neither
@@ -445,6 +448,7 @@ class BiruniPlugin(QObject):
             own.triggered.connect(lambda _=False, f=fn: f())
             self.mw.addAction(own)
             self._own_actions.append(own)
+            self.runner.register_action(own)
         # F10 (as in Windows programs): the keyboard goes to the ribbon - ← / → tabs, Enter into the page,
         # Tab through its buttons, Esc back to the map
         f10 = QAction(self.mw)
@@ -565,7 +569,7 @@ class BiruniPlugin(QObject):
         g = r.group(home, "Project")
         g.large("new_project")
         g.smalls("open", "save", "project_folder")
-        g.smalls("history_versions", "activity_report")
+        g.smalls("history_versions")
         g.smalls("project_doctor", "system_health", "who_locks", "rename_project")
         g = r.group(home, "Navigate")
         for cid in ("pan", "zoom_in", "zoom_out", "full_extent", "zoom_layer"):
@@ -602,6 +606,7 @@ class BiruniPlugin(QObject):
         g = r.group(data, "Add")
         g.large("add_data")
         g.large("smart_table")
+        g.large("my_country")
         g.smalls("add_vector", "add_raster", "add_csv")
         g.smalls("add_postgis", "add_wms", "add_wfs")
         g.smalls("add_xyz", "open_arcgis", "import_kml")
@@ -837,9 +842,6 @@ class BiruniPlugin(QObject):
         g = r.group(view, "Display")
         g.large("full_screen")
         g.large("map_only")
-        g = r.group(view, "Appearance")
-        g.large("theme")
-        g.large("language")
         g = r.group(view, "Performance")
         g.large("light_mode")
         g.smalls("autosave", "feature_counts", "free_memory")
@@ -898,101 +900,17 @@ class BiruniPlugin(QObject):
             self.build_plugins_tab()
 
     # ---- menus ---------------------------------------------------------
-    def _cmd_action(self, menu, cid):
-        cmd = CATALOG[cid]
-        if not self.runner.available(cmd):
-            return None
-        t = self.theme.tokens()
-        text = tr(cmd.label).replace("\n", " ")
-        qa = self.runner.qaction(cmd.action) if cmd.action else None
-        if qa is not None and not qa.shortcut().isEmpty():
-            text += "\t" + qa.shortcut().toString(QKeySequence.SequenceFormat.NativeText)
-        act = menu.addAction(icons.icon(cmd.icon, t["icon"], t["icon_disabled"]), text)
-        if qa is not None:
-            act.setEnabled(qa.isEnabled())
-        act.triggered.connect(lambda _=False, c=cmd: self.runner.execute(c))
-        return act
-
-    def _qgis_submenu(self, menu, object_name, label, icon_name):
-        sub = self.mw.findChild(QMenu, object_name)
-        if sub is None:
-            return
-        t = self.theme.tokens()
-        a = menu.addMenu(sub)
-        a.setText(label)
-        a.setIcon(icons.icon(icon_name, t["icon"]))
+    def _install_menus(self):
+        return host_for(self).teardown
 
     def build_file_menu(self):
-        m = QMenu(self.mw)
-        m.aboutToShow.connect(lambda: (m.clear(), self._fill_file_menu(m)))
-        return m
-
-    def _fill_file_menu(self, m):
-        a = self._cmd_action(m, "new_project")
-        if a is not None:
-            a.setText(a.text() + "\tCtrl+N")
-        self._qgis_submenu(m, "mProjectFromTemplateMenu", tr("New from Template"), "template")
-        self._cmd_action(m, "open")
-        self._qgis_submenu(m, "mRecentProjectsMenu", tr("Open Recent"), "clock-hour-4")
-        a = self._cmd_action(m, "save")
-        if a is not None:
-            a.setText(a.text() + "\tCtrl+S")
-        self._cmd_action(m, "save_as_folder")
-        self._cmd_action(m, "save_as")
-        self._cmd_action(m, "close")
-        m.addSeparator()
-        for cid in ("project_folder", "history_versions", "system_health", "backup_sync", "store_temporary", "consolidate", "package",
-                    "activity_report", "timesheet"):
-            self._cmd_action(m, cid)
-        rec = m.addAction(tr("Record project activity"))
-        rec.setCheckable(True)
-        rec.setChecked(self.activity.enabled())
-        rec.toggled.connect(self.activity.set_enabled)
-        m.addSeparator()
-        self._cmd_action(m, "project_props")
-        self._cmd_action(m, "open_arcgis")
-        self._cmd_action(m, "smart_table")
-        self._qgis_submenu(m, "menuImport_Export", tr("Import / Export"), "transfer")
-        self._qgis_submenu(m, "mLayoutsMenu", tr("Print Layouts"), "layout-board")
-        m.addSeparator()
-        self._cmd_action(m, "options")
-        self._cmd_action(m, "plugins")
-        m.addSeparator()
-        self._cmd_action(m, "about")
-        ex = self.runner.qaction("mActionExit")
-        if ex is not None:
-            t = self.theme.tokens()
-            a = m.addAction(icons.icon("logout", t["icon"]), tr("Exit") + "\t" +
-                            ex.shortcut().toString(QKeySequence.SequenceFormat.NativeText))
-            a.triggered.connect(ex.trigger)
+        return BuiltMenu(self, "file", self.mw)
 
     def fill_theme_menu(self, m):
-        t = self.theme.tokens()
-        labels = {"system": (tr("Follow Windows"), "device-desktop"), "light": (tr("Light"), "sun"),
-                  "dark": (tr("Dark"), "moon")}
-        cur = self.theme.mode()
-        for mode in MODES:
-            text, ic = labels[mode]
-            a = m.addAction(icons.icon(ic, t["icon"]), text)
-            a.setCheckable(True)
-            a.setChecked(mode == cur)
-            a.triggered.connect(lambda _=False, md=mode: self.theme.set_mode(md))
+        fill_plain(self, m, "theme")
 
     def fill_workbench_menu(self, m):
-        """The workspaces (workbench.py): each shows only the part of the ribbon its kind of user needs."""
-        from . import workbench
-
-        t = self.theme.tokens()
-        cur = self.shell.ribbon.workbench if self.shell and self.shell.ribbon else workbench.current()
-        for name, wb in workbench.WORKBENCHES.items():
-            a = m.addAction(icons.icon(wb.icon, t["icon"]), tr(wb.title))
-            a.setToolTip(tr(wb.tip))
-            a.setCheckable(True)
-            a.setChecked(name == cur)
-            a.triggered.connect(lambda _=False, n=name: self.choose_workbench(n))
-        m.setToolTipsVisible(True)
-        m.addSeparator()
-        m.addAction(tr("Hidden buttons are still found by the search box")).setEnabled(False)
+        fill_plain(self, m, "workspace")
 
     def choose_workbench(self, name):
         """Rebuild the ribbon at once with the workspace ``name``, and remember it."""
@@ -1006,63 +924,16 @@ class BiruniPlugin(QObject):
         r.refresh_theme()
 
     def fill_language_menu(self, m):
-        cur = i18n.current_code()
-        for code, name in i18n.LANGUAGES:
-            a = m.addAction(name)
-            a.setCheckable(True)
-            a.setChecked(code == cur)
-            a.triggered.connect(lambda _=False, c=code: self.change_language(c))
-        m.addSeparator()
-        m.addAction(tr("Help translate Biruni…")).triggered.connect(
-            lambda: QDesktopServices.openUrl(QUrl(i18n.HELP_TRANSLATE_URL)))
+        fill_plain(self, m, "language")
 
     def fill_help_menu(self, m):
-        self._cmd_action(m, "learn")
-        self._cmd_action(m, "report_problem")
-        self._cmd_action(m, "check_updates")
-        auto = m.addAction(tr("Check for updates automatically"))
-        auto.setCheckable(True)
-        auto.setChecked(self.support.auto_enabled())
-        auto.triggered.connect(lambda checked=False: self.support.set_auto(checked))
-        m.addSeparator()
-        from .version import SPONSOR_URL
-        if SPONSOR_URL:
-            t0 = self.theme.tokens()
-            d = m.addAction(icons.icon("heart", t0["icon"]), tr("Support Biruni (donate)…"))
-            d.triggered.connect(lambda: QDesktopServices.openUrl(QUrl(SPONSOR_URL)))
-        self._cmd_action(m, "about")
-        t = self.theme.tokens()
-        # the engine's own "About" stays one click away inside Biruni's About window (with the credit to QGIS)
-        for name, label, ic in (("mActionHelpContents", tr("Full Reference Manual (online)"), "book"),
-                                ("mActionConfigureShortcuts", tr("Keyboard Shortcuts"), "keyboard")):
-            qa = self.runner.qaction(name)
-            if qa is not None:
-                a = m.addAction(icons.icon(ic, t["icon"]), label)
-                a.triggered.connect(qa.trigger)
+        fill_plain(self, m, "help")
 
     def fill_all_menus(self, m):
-        for a in self.mw.menuBar().actions():
-            if a.menu() is not None:
-                m.addAction(a)
-        m.addSeparator()
-        t = self.theme.tokens()
-        c = m.addAction(icons.icon("layout-navbar", t["icon"]), tr("Switch to Classic Menus"))
-        c.triggered.connect(lambda: self.shell.set_classic(True))
+        fill_plain(self, m, "all")
 
     def fill_basemap_menu(self, m):
-        t = self.theme.tokens()
-        for key, name, *_ in BASEMAPS:
-            a = m.addAction(icons.icon("map-2", t["icon"]), name)
-            a.triggered.connect(lambda _=False, k=key: self.add_basemap(k))
-        m.addSeparator()
-        off = CATALOG["offline_basemap"]
-        if self.runner.available(off):
-            a = m.addAction(icons.icon(off.icon, t["icon"]), tr("Offline basemap (PMTiles)…"))
-            a.triggered.connect(lambda: self.runner.execute(off))
-        xyz = CATALOG["add_xyz"]
-        if self.runner.available(xyz):
-            a = m.addAction(icons.icon(xyz.icon, t["icon"]), tr("Other XYZ / WMTS service…"))
-            a.triggered.connect(lambda: self.runner.execute(xyz))
+        fill_plain(self, m, "basemap")
 
     # ---- basemaps ------------------------------------------------------
     def add_basemap(self, key, zoom_world=False):

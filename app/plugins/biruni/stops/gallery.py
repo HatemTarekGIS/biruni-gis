@@ -1,6 +1,7 @@
 """The ribbon dropdown of Map Stops: a filter (All / This project / All my projects / a group) and a search box,
-the gallery of pictures (click = fly there), then the actions. Built each time the menu opens."""
+the gallery of pictures (click = fly there), then the actions. Refreshed on open."""
 from qgis.core import QgsSettings
+from qgis.PyQt.QtGui import QAction
 from qgis.PyQt.QtCore import QSize, Qt, QTimer
 from qgis.PyQt.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QMenu, QToolButton, QVBoxLayout, QWidget,
                                  QWidgetAction)
@@ -105,7 +106,7 @@ class Gallery(QWidget):
         self.filter_btn.setIcon(icons.icon("chevron-down", t["text_dim"]))
         self.filter_btn.setIconSize(QSize(12, 12))
         fm = QMenu(self.filter_btn)
-        fm.aboutToShow.connect(lambda: (fm.clear(), self._fill_filter(fm)))
+        fm.aboutToShow.connect(self._fill_filter)
         self.filter_btn.setMenu(fm)
         head.addWidget(self.filter_btn)
         self.search = QLineEdit()
@@ -118,7 +119,7 @@ class Gallery(QWidget):
         v.addLayout(head)
         from .actions import jump_hint
 
-        self.list = StopListWidget(lambda: _tokens(plugin), grid=True, editable=False, single_click=True)
+        self.list = StopListWidget(self.tokens, grid=True, editable=False, single_click=True)
         self.list.jump_hint = jump_hint()
         self.list.activated_stop.connect(self._go)
         v.addWidget(self.list)
@@ -133,13 +134,21 @@ class Gallery(QWidget):
         self.refresh()
         QTimer.singleShot(0, self.search.setFocus)
 
-    def _fill_filter(self, m):
+    def tokens(self):
+        return _tokens(self.plugin)
+
+    def _fill_filter(self):
+        m = self.filter_btn.menu()
+        if m.isVisible():
+            return
+        m.clear()
         options = [("all", tr("All")), ("project", tr("This project")), ("user", tr("All my projects"))]
         for value, text in options:
             a = m.addAction(text)
             a.setCheckable(True)
             a.setChecked(self.value == value)
-            a.triggered.connect(lambda _=False, val=value: self.set_filter(val))
+            a.setData(value)
+            a.triggered.connect(self._filtered)
         groups = self.store.groups()
         if groups:
             m.addSeparator()
@@ -147,7 +156,15 @@ class Gallery(QWidget):
                 a = m.addAction(g)
                 a.setCheckable(True)
                 a.setChecked(self.value == "group:" + g)
-                a.triggered.connect(lambda _=False, val="group:" + g: self.set_filter(val))
+                a.setData("group:" + g)
+                a.triggered.connect(self._filtered)
+
+    def _filtered(self):
+        self.pending_filter = self.sender().data()
+        QTimer.singleShot(0, self._apply_filter)
+
+    def _apply_filter(self):
+        self.set_filter(self.pending_filter)
 
     def set_filter(self, value):
         self.value = value
@@ -168,7 +185,7 @@ class Gallery(QWidget):
             if self.search.text():
                 self.empty.setText(tr("No saved view matches «{q}».").format(q=self.search.text()))
             else:
-                self.empty.setText(tr("No saved views yet. Save what the map shows now with Save this view (Ctrl+Shift+B) - it keeps the place, the scale and a picture."))
+                self.empty.setText(tr("No saved views yet. «Save this view» saves what the map shows now - the place, the scale and a picture."))
         # the height: whole rows, at most about two and a half (more scroll)
         n_tiles = len(stops)
         headers = len({s.group for s in stops}) if any(s.group for s in stops) and \
@@ -189,42 +206,64 @@ class Gallery(QWidget):
     def _go(self, sid):
         if self.menu is not None:
             self.menu.close()
+        self.pending_stop = sid
+        QTimer.singleShot(0, self._go_pending)
+
+    def _go_pending(self):
         from .actions import go_to
 
-        go_to(self.plugin, sid)
+        go_to(self.plugin, self.pending_stop)
+
+    def refresh_actions(self):
+        from . import view_history
+        from ..menus.keys import mnemonic, shortcut
+
+        history = view_history(self.plugin)
+        has_stops = bool(self.store.stops())
+        enabled = {"go_back": history.can_go(-1), "go_forward": history.can_go(1),
+                   "play_tour": has_stops, "export_stops": has_stops}
+        used = set()
+        for action in self.rows:
+            row = action.menu_row
+            native = self.plugin.iface.mainWindow().findChild(QAction, row.native) if row.native else None
+            active = enabled.get(row.key, True)
+            label = mnemonic(row.text, used)
+            if not active:
+                reason = tr("No saved views") if row.key in ("play_tour", "export_stops") else tr("No view history")
+                label += "  ·  " + reason
+            action.setText(label + shortcut(native))
+            action.setEnabled(active)
 
 
 def fill_menu(plugin, menu):
+    from ..menus.host import host_for
+    from ..menus.spec import Row
+
+    if menu.isVisible():
+        return
     t = _tokens(plugin)
     gal = Gallery(plugin, menu)
     wa = QWidgetAction(menu)
     wa.setDefaultWidget(gal)
     menu.addAction(wa)
-    menu.addSeparator()
-    from . import view_history
-    from .keys import NEW_STOP_KEY
-
-    def add(icon, text, fn, key="", enabled=True):
-        # the key between left-to-right marks, or an Arabic menu shows "←+Alt"
-        a = menu.addAction(icons.icon(icon, t["icon"], t["icon_disabled"]),
-                           text + ("\t‎" + key + "‎" if key else ""))
-        a.setEnabled(enabled)
-        a.triggered.connect(lambda _=False: fn(plugin))
-        return a
-
-    from . import (export_stops, go_back, go_forward, import_stops, new_stop, open_manager, options, play_tour,
-                   send_to_phone)
-
-    add("map-pin-plus", tr("Save this view - save this view"), new_stop, NEW_STOP_KEY)
-    h = view_history(plugin)
-    add("arrow-back", tr("Back to the previous view"), go_back, "Alt+←", h.can_go(-1))
-    add("arrow-forward", tr("Forward to the next view"), go_forward, "Alt+→", h.can_go(1))
-    menu.addSeparator()
-    add("list-details", tr("Manage saved views…"), open_manager)
-    add("stops/player-play", tr("Play as a tour"), play_tour, enabled=bool(gal.store.stops()))
-    add("device-mobile-pin", tr("Send this view to a phone…"), lambda p: send_to_phone(p, None))
-    menu.addSeparator()
-    add("file-export", tr("Export…"), export_stops, enabled=bool(gal.store.stops()))
-    add("file-import", tr("Import…"), import_stops)
-    add("settings", tr("Options…"), options)
+    gal.rows = []
+    host = host_for(plugin)
+    for op, icon, label, native in (
+            ("new_stop", "map-pin-plus", "Save this view", "BiruniNewStop"),
+            ("go_back", "arrow-back", "Back to the previous view", "BiruniViewBack"),
+            ("go_forward", "arrow-forward", "Forward to the next view", "BiruniViewForward"),
+            ("open_manager", "list-details", "Manage saved views…", ""),
+            ("play_tour", "stops/player-play", "Play as a tour", ""),
+            ("send_to_phone", "device-mobile-pin", "Send this view to a phone…", ""),
+            ("export_stops", "file-export", "Export…", ""),
+            ("import_stops", "file-import", "Import…", ""),
+            ("options", "settings", "Options…", "")):
+        if op in ("new_stop", "open_manager", "export_stops"):
+            menu.addSeparator()
+        action = menu.addAction(icons.icon(icon, t["icon"], t["icon_disabled"]), tr(label))
+        action.setData(("map_stops", op))
+        action.menu_row = Row(op, tr(label), run="stop", args=(op,), native=native)
+        action.triggered.connect(host._on_triggered)
+        gal.rows.append(action)
+    gal.refresh_actions()
     return gal
