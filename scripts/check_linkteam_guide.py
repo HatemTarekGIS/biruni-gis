@@ -58,7 +58,7 @@ EXPECTED_SHOTS = {
     "show": [
         "show-map-off", "show-map-on", "show-dash-share", "show-dash-card",
         "show-dash-links", "show-liveqr", "show-field-send", "show-field-back",
-        "ps-map", "ps-dash", "ps-paper", "ps-seal-ok", "ps-seal-changed",
+        "ps-map", "ps-map-ask", "ps-map-code", "ps-dash", "ps-paper", "ps-seal-ok", "ps-seal-changed",
     ],
     "room": [
         "tm-start", "tm-open-room", "tm-join-net", "tm-dock-host", "tm-dock-member",

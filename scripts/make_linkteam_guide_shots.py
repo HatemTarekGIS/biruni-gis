@@ -902,7 +902,7 @@ def _run_desktop(only_part, platform):
         plug_ls = PluginStub()
         lsd = LiveShareDock(plug_ls)
         lsd.refresh_theme()
-        save_grab(lsd.widget(), "show-map-off", "show", width=420)
+        save_grab(lsd.widget().widget(), "show-map-off", "show", width=420)
 
         sample_url = "https://biruni-gis.com/s/#k=ExampleLiveShareKey0000000000000000000000&l=ar&p=2"
         pm_ls = QPixmap()
@@ -910,11 +910,26 @@ def _run_desktop(only_part, platform):
         lsd.link = sample_url
         lsd.qr.setPixmap(pm_ls)
         lsd.url.setText(sample_url)
-        lsd.viewers.setText(i18n.tr("Watching now: {n}").format(n=2))
+        from biruni.live_share.gate import Gate as _Gate
+        import time as _time
+        import types as _types
+        g_ls = _Gate("approve")
+        _ios = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605"
+        g_ls.join("v1", did="1", ua=_ios, name="سارة الحربي", pv=2)
+        g_ls.join("v2", did="2", ua="Mozilla/5.0 (Windows NT 10.0; Win64; x64)", name="مدير المشروع", pv=2)
+        g_ls.join("v3", did="3", ua="Mozilla/5.0 (Linux; Android 15)", name="عمر", pv=2)
+        g_ls.approve("v2")
+        g_ls.approve("v3")
+        lsd._sign = lambda *_a, **_k: None   # the stub has no status bar
+        lsd.share = _types.SimpleNamespace(gate=g_ls, server=_types.SimpleNamespace(ends=(0, _time.time() + 86400)))
+        lsd._refresh_people()
+        lsd._show_until()
+        lsd.people.setVisible(True)
         lsd.qr_card.setVisible(True)
         lsd.start_btn.setText(i18n.tr("Stop sharing"))
         lsd.state.setText(i18n.tr("Ready. Send the link, or let someone scan the code."))
-        save_grab(lsd.widget(), "show-map-on", "show", width=440)
+        save_grab(lsd.widget().widget(), "show-map-on", "show", width=440)
+        lsd.share = None
         lsd.close()
 
         # 3. show-dash-dock, 4. show-dash-card, 5. show-dash-links, 6. show-seal-pc
@@ -2836,6 +2851,11 @@ def _run_phone(only_part, platform):
                 true;
             """)
             captured["ps-map-offline"] = grab_phone("ps-map-offline", "show")
+            load_and_wait(u_s, "typeof onGate === 'function' && !!T.title")
+            wait_js("onGate({s:'ask',tag:'931'}); true;")
+            captured["ps-map-ask"] = grab_phone("ps-map-ask", "show")
+            wait_js("onGate({s:'code',left:3}); true;")
+            captured["ps-map-code"] = grab_phone("ps-map-code", "show")
 
             u_lp, _rep = _lp_codec.encode(
                 "مخطط حي النخيل",
