@@ -13,53 +13,10 @@ from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox
 from ..i18n import is_rtl, tr
 from . import brand
 from .capture import MAX_DEPTH, MAX_NODES, MAX_PHOTOS, MAX_REPEAT, NODE_ID_RE, clean_questions, clean_schema
+from .capture_library import library_folder, load_office_schemas, save_office_schema  # noqa: F401 - re-exported: old imports keep working
 from .capture_templates import builtin_templates, is_builtin_template
 from .form_dialog import FormDialog
 from .phone_preview import PhonePreviewPanel
-
-
-def library_folder(settings_dir=None):
-    base = settings_dir or QgsApplication.qgisSettingsDirPath()
-    return os.path.join(base, "biruni", "capture_schemas")
-
-
-def load_office_schemas(settings_dir=None):
-    """Return all schemas saved in the office library, or built-in templates merged with office overrides."""
-    by_id = {t["id"]: t for t in builtin_templates()}
-    folder = library_folder(settings_dir)
-    if os.path.isdir(folder):
-        for name in sorted(os.listdir(folder)):
-            if not name.endswith(".json"):
-                continue
-            try:
-                with open(os.path.join(folder, name), encoding="utf-8") as f:
-                    s = clean_schema(json.load(f))
-                by_id[s["id"]] = s
-            except (OSError, ValueError):
-                continue
-    return list(by_id.values())
-
-
-def save_office_schema(schema, settings_dir=None):
-    """Validate and save a schema into `<qgisSettingsDir>/biruni/capture_schemas/<id>.json`."""
-    s = clean_schema(schema)
-    folder = library_folder(settings_dir)
-    os.makedirs(folder, exist_ok=True)
-    path = os.path.join(folder, f"{s['id']}.json")
-    if os.path.isfile(path):
-        try:
-            old = clean_schema(json.load(open(path, encoding="utf-8")))
-            if old != s and s["rev"] <= old["rev"]:
-                s = dict(s, rev=old["rev"] + 1)
-        except (OSError, ValueError):
-            pass
-    part = path + ".part"
-    with open(part, "w", encoding="utf-8") as f:
-        json.dump(s, f, ensure_ascii=False, indent=1)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(part, path)
-    return s
 
 
 def _slug_id(label, taken):

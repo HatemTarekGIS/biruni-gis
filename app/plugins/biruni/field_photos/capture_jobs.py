@@ -4,6 +4,7 @@ import json
 import os
 import re
 import threading
+import time
 
 from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsMessageLog, QgsPointXY,
                        QgsProject)
@@ -16,7 +17,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QCo
 
 from ..i18n import is_rtl, tr
 from .capture import (DEV_RE, JOB_ID_RE, MAX_CAP, NODE_ID_RE, cap_payload, clean_cap, clean_schema, clean_state,
-                      merge_states, new_job, progress_counts, schema_key, stats)
+                      job_extras, merge_states, new_job, progress_counts, schema_key, stats)
 from .capture_templates import is_builtin_template
 
 ITEM_ID_RE = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
@@ -199,9 +200,11 @@ class JobStore:
             os.fsync(f.fileno())
         os.replace(part, path)
 
-    def create(self, schema, data=None, title="", loc=None, to="", job_id=None):
-        """Create a job with a frozen schema snapshot and write `jobs/<jobId>/job.json`."""
-        job = new_job(copy.deepcopy(schema), data=data, title=title, loc=loc, to=to, job_id=job_id)
+    def create(self, schema, data=None, title="", loc=None, to="", job_id=None, **extras):
+        """Create a job with a frozen schema snapshot and write `jobs/<jobId>/job.json`.
+
+        `extras` are the optional job keys of capture.new_job: due, area, team, note, tpl."""
+        job = new_job(copy.deepcopy(schema), data=data, title=title, loc=loc, to=to, job_id=job_id, **extras)
         with self.lock:
             self._write_job(job)
             self.jobs[job["id"]] = job
@@ -226,9 +229,48 @@ class JobStore:
             job = self.jobs.get(job_id)
             if job is None:
                 raise KeyError(job_id)
+            if st != job.get("st"):
+                if st == "closed":
+                    job["closed_at"] = int(time.time() * 1000)
+                else:
+                    job.pop("closed_at", None)
             job["st"] = st
             self._write_job(job)
             return copy.deepcopy(job)
+
+    def update(self, job_id, **changes):
+        """Change the office-side fields of a job: title, to, due, area, team, note (the schema stays frozen)."""
+        with self.lock:
+            job = self.jobs.get(job_id)
+            if job is None:
+                raise KeyError(job_id)
+            if "title" in changes and str(changes["title"] or "").strip():
+                job["title"] = str(changes["title"]).strip()[:80]
+            if "to" in changes:
+                job["to"] = str(changes["to"] or "").strip()[:64]
+            keys = ("due", "area", "team", "note")
+            if any(k in changes for k in keys):
+                cur = {k: job.get(k) for k in keys}
+                cur.update({k: changes[k] for k in keys if k in changes})
+                for k in keys:
+                    job.pop(k, None)
+                extras = job_extras(cur["due"], cur["area"], cur["team"], cur["note"])
+                job.update(extras)
+                if extras.get("team"):
+                    job["to"] = extras["team"][0]["n"][:64]
+            self._write_job(job)
+            return copy.deepcopy(job)
+
+    def duplicate(self, job_id, title=None):
+        """A new open job with the same frozen schema, answers, place, assignees and due date (no photos or progress)."""
+        with self.lock:
+            src = self.jobs.get(job_id)
+            src = copy.deepcopy(src) if src else None
+        if src is None:
+            raise KeyError(job_id)
+        return self.create(src["schema"], data=src.get("data"), title=title or src.get("title") or "",
+                           loc=src.get("loc"), to=src.get("to") or "", due=src.get("due"), area=src.get("area"),
+                           team=src.get("team"), note=src.get("note") or "", tpl=src.get("tpl"))
 
     def close_job(self, job_id, build_archive=True, records=None, archive_root=None, ledger=None, iface=None):
         job = self.set_status(job_id, "closed")

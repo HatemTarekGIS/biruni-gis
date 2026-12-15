@@ -1,5 +1,6 @@
 """Capture schema model: dynamic trees of what the field surveyor photographs and answers (no Qt)."""
 import datetime as dt
+import hashlib
 import json
 import re
 import secrets
@@ -20,7 +21,22 @@ IID_RE = re.compile(r"^[a-z0-9]{4,16}$")
 DEV_RE = re.compile(r"^[A-Za-z0-9_-]{2,64}$")
 SCHEMA_REF_RE = re.compile(r"^[a-z][a-z0-9_]{0,23}@\d+$")
 
-FIELD_TYPES = ("text", "number", "integer", "choice", "multi", "yesno", "date", "barcode")
+FIELD_TYPES = ("text", "number", "integer", "choice", "multi", "yesno", "date", "barcode", "time", "longtext", "info")
+NEW_TYPES = ("time", "longtext", "info")  # Tier B: an older phone page or PC shows these as plain text
+COND_OPS = ("eq", "ne", "in", "gt", "ge", "lt", "le", "set", "unset")
+MAX_COND = 3
+MAX_IN_VALUES = 20
+TEXT_PATTERNS = {  # presets, not free regex: the phone and the PC must agree
+    "digits": r"^\d+$",
+    "phone_eg": r"^(?:\+20|0020|0)?1[0125]\d{8}$",
+    "phone_sa": r"^(?:\+966|00966|0)?5\d{8}$",
+    "nid_eg": r"^[23]\d{13}$",
+    "nid_sa": r"^[12]\d{9}$",
+    "email": r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
+    "plate": r"^[\w\- ]{3,12}$",
+}
+TIME_RE = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+MAX_TEAM = 12
 GPS_AVG_MODES = ("off", "opt", "auto", "req")
 MAX_FIELDS, MAX_CHOICES = 30, 50
 RESERVED = {"fid", "geom", "geometry", "photo_id", "photo", "taken", "kind", "note", "accuracy_m", "altitude",
@@ -59,6 +75,21 @@ def _barcode(v):
     return CTRL_RE.sub(" ", str(v)).strip()[:250]
 
 
+def clean_shot(raw):
+    """Photo guidance {dir: [bearing, tolerance], orient: l|p}; None when empty or invalid."""
+    if not isinstance(raw, dict):
+        return None
+    out = {}
+    d = raw.get("dir")
+    if isinstance(d, (list, tuple)) and len(d) == 2:
+        b, tol = _num(d[0], 0, 360), _num(d[1], 1, 180)
+        if b is not None and tol is not None:
+            out["dir"] = [round(b % 360, 1) if b != int(b) else int(b) % 360, round(tol, 1) if tol != int(tol) else int(tol)]
+    if raw.get("orient") in ("l", "p"):
+        out["orient"] = raw["orient"]
+    return out or None
+
+
 def clean_gps(raw):
     """Validate and normalize an optional gps config object; returns None when empty or invalid."""
     if not isinstance(raw, dict):
@@ -94,8 +125,154 @@ def _column_name(label, taken):
     return n
 
 
-def clean_questions(form, keep=False, title=True):
-    """Questions for a job or node: server.clean_form rules, plus optional title flag."""
+def _scalar(v):
+    """A condition operand: bool, number or short text; None when it is none of these."""
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)):
+        n = _num(v)
+        if n is None:
+            return None
+        return int(n) if n == int(n) else n
+    t = _text(v, 60) if isinstance(v, str) else ""
+    return t or None
+
+
+def clean_cond(raw, known=None):
+    """Validate a visibility condition {mode: all/any, c: [{q, op, v}]} (up to 3 clauses).
+
+    `known` is the set of question names a clause may refer to (None: any valid name).
+    Returns None when nothing valid is left, so the item is simply always shown."""
+    if not isinstance(raw, dict) or not isinstance(raw.get("c"), (list, tuple)):
+        return None
+    out = []
+    for c in raw["c"]:
+        if not isinstance(c, dict):
+            continue
+        q, op = _text(c.get("q"), 30), c.get("op")
+        if not NAME_RE.match(q) or (known is not None and q not in known) or op not in COND_OPS:
+            continue
+        d = {"q": q, "op": op}
+        if op == "in":
+            vals = []
+            for x in c.get("v") if isinstance(c.get("v"), (list, tuple)) else ():
+                x = _scalar(x)
+                if x is not None and x not in vals:
+                    vals.append(x)
+            if not vals:
+                continue
+            d["v"] = vals[:MAX_IN_VALUES]
+        elif op in ("gt", "ge", "lt", "le"):
+            v = _scalar(c.get("v"))
+            if v is None or isinstance(v, bool):
+                continue
+            d["v"] = v
+        elif op in ("eq", "ne"):
+            v = _scalar(c.get("v"))
+            if v is None:
+                continue
+            d["v"] = v
+        out.append(d)
+        if len(out) == MAX_COND:
+            break
+    if not out:
+        return None
+    return {"mode": "any" if raw.get("mode") == "any" else "all", "c": out}
+
+
+def _items(a):
+    """The chosen items of a multi answer ('a; b' or a list); a single value gives itself."""
+    if isinstance(a, (list, tuple)):
+        return [str(x).strip() for x in a]
+    if isinstance(a, str) and ";" in a:
+        return [x.strip() for x in a.split(";") if x.strip()]
+    return None
+
+
+def _same(a, v):
+    if isinstance(a, (list, tuple)):
+        return any(_same(x, v) for x in a)
+    if isinstance(a, bool) or isinstance(v, bool):
+        return isinstance(a, bool) and isinstance(v, bool) and a == v
+    if isinstance(a, (int, float)) and isinstance(v, (int, float)):
+        return float(a) == float(v)
+    if isinstance(a, str) and isinstance(v, str):
+        return a == v or v in (_items(a) or ())
+    if isinstance(a, (int, float)) and isinstance(v, str):
+        n = _num(v)
+        return n is not None and n == float(a)
+    return False
+
+
+def _order(a, v):
+    """-1/0/1 for numbers (or same-format date/time text); None when they cannot be compared."""
+    if isinstance(a, bool) or isinstance(v, bool):
+        return None
+    if isinstance(a, (int, float)) and isinstance(v, (int, float)):
+        return (a > v) - (a < v)
+    if isinstance(a, str) and isinstance(v, str) and (DATE_RE.match(a) and DATE_RE.match(v)
+                                                       or TIME_RE.match(a) and TIME_RE.match(v)):
+        return (a > v) - (a < v)
+    if isinstance(a, str) and isinstance(v, (int, float)):
+        n = _num(a)
+        return None if n is None else (n > v) - (n < v)
+    return None
+
+
+def _clause_ok(c, a):
+    op, v = c["op"], c.get("v")
+    empty = a is None or a == "" or a == []
+    if op == "set":
+        return not empty
+    if op == "unset":
+        return empty
+    if empty:
+        return op == "ne"
+    if op == "eq":
+        return _same(a, v)
+    if op == "ne":
+        return not _same(a, v)
+    if op == "in":
+        return any(_same(a, x) for x in v) or any(_same(i, x) for i in (_items(a) or ()) for x in v)
+    o = _order(a, v)
+    if o is None:
+        return False
+    return {"gt": o > 0, "ge": o >= 0, "lt": o < 0, "le": o <= 0}[op]
+
+
+def cond_ok(cond, lookup):
+    """True when the item is shown. `lookup` is {question name: answer} or a function name -> answer (None: no answer).
+
+    No condition (or an unusable one) means shown."""
+    if not isinstance(cond, dict) or not cond.get("c"):
+        return True
+    get = lookup if callable(lookup) else (lambda n: (lookup or {}).get(n))
+    res = [_clause_ok(c, get(c["q"])) for c in cond["c"]]
+    return any(res) if cond.get("mode") == "any" else all(res)
+
+
+def _clean_default(d, raw):
+    """The `def` of a question, cleaned like an answer; absent when it does not fit the type."""
+    t = d["type"]
+    if t == "info" or raw in (None, ""):
+        return None
+    checked = clean_values([d], {d["name"]: raw}).get(d["name"])
+    if checked is None:
+        return None
+    if t == "choice" and checked not in d["choices"]:
+        return None
+    if t == "multi":
+        parts = [x for x in (_items(checked) or [checked]) if x in d["choices"]]
+        checked = "; ".join(parts)
+        return checked or None
+    return checked
+
+
+def clean_questions(form, keep=False, title=True, scope=()):
+    """Questions for a job or node: server.clean_form rules, plus optional title flag.
+
+    Tier A/B keys (all optional): hint, unit, dec, def, if, len, pat, other. `scope` holds the names of
+    questions in ancestor nodes that an `if` clause may also refer to."""
     out, taken = [], set()
     for f in form if isinstance(form, (list, tuple)) else ():
         if not isinstance(f, dict) or not _text(f.get("label"), 60):
@@ -106,7 +283,7 @@ def clean_questions(form, keep=False, title=True):
             name = _column_name(_text(f.get("label"), 60), taken)
         taken.add(name)
         d = {"name": name, "label": _text(f.get("label"), 60), "type": t,
-             "req": bool(f.get("req")), "keep": bool(f.get("keep")) if keep else False}
+             "req": bool(f.get("req")) and t != "info", "keep": bool(f.get("keep")) if keep else False}
         if t in ("choice", "multi"):
             choices = []
             for c in f.get("choices") or ():
@@ -121,8 +298,39 @@ def clean_questions(form, keep=False, title=True):
             if lo is not None and hi is not None and lo > hi:
                 lo, hi = hi, lo
             d["min"], d["max"] = lo, hi
-        if title and f.get("title"):
+        if title and f.get("title") and t != "info":
             d["title"] = True
+        # ---- Tier A/B extras: each is written only when present, so an old question comes out unchanged ----
+        hint = _text(f.get("hint"), 120) if isinstance(f.get("hint"), str) else ""
+        if hint:
+            d["hint"] = hint
+        if t in ("number", "integer"):
+            unit = _text(f.get("unit"), 12) if isinstance(f.get("unit"), str) else ""
+            if unit:
+                d["unit"] = unit
+        if t == "number":
+            dec = _int(f.get("dec"), 0, 6)
+            if dec is not None:
+                d["dec"] = dec
+        if t in ("text", "longtext"):
+            ln = f.get("len")
+            if isinstance(ln, (list, tuple)) and len(ln) == 2:
+                cap_n = 2000 if t == "longtext" else 250
+                lmin, lmax = _int(ln[0], 0, cap_n), _int(ln[1], 0, cap_n)
+                if lmin is not None and lmax is not None and lmin <= lmax and (lmin, lmax) != (0, cap_n):
+                    d["len"] = [lmin, lmax]
+        if t == "text" and f.get("pat") in TEXT_PATTERNS:
+            d["pat"] = f.get("pat")
+        if t == "choice" and f.get("other") is True:
+            d["other"] = True
+        if "def" in f:
+            dv = _clean_default(d, f.get("def"))
+            if dv is not None:
+                d["def"] = dv
+        if f.get("if") is not None:
+            cond = clean_cond(f.get("if"), {x["name"] for x in out} | set(scope or ()))
+            if cond:
+                d["if"] = cond
         out.append(d)
         if len(out) == MAX_FIELDS:
             break
@@ -137,8 +345,16 @@ def clean_values(form, values):
         v, t = values.get(f["name"]), f["type"]
         if v is None or v == "" or v == []:
             continue
+        if t == "info":
+            continue
         if t == "text":
             v = _text(v, 250)
+        elif t == "longtext":
+            v = _text(v, 2000)
+        elif t == "time":
+            v = _text(v, 5)
+            if not TIME_RE.match(v):
+                continue
         elif t == "barcode":
             v = _barcode(v)
         elif t in ("number", "integer"):
@@ -186,7 +402,7 @@ def clean_schema(raw):
     seen_ids = set()
     counts = [0]
 
-    def clean_node(n, depth):
+    def clean_node(n, depth, scope=frozenset()):
         if depth > MAX_DEPTH:
             raise ValueError("schema depth exceeds 6")
         if not isinstance(n, dict):
@@ -223,19 +439,32 @@ def clean_schema(raw):
             if pmin is None or pmax is None or pmin > pmax:
                 raise ValueError(f"bad photos range on {nid}")
             out["photos"] = [pmin, pmax]
+        qs = []
         if n.get("q"):
-            qs = clean_questions(n.get("q"), keep=False, title=True)
+            qs = clean_questions(n.get("q"), keep=False, title=True, scope=scope)
             if qs:
                 out["q"] = qs
         if n.get("gps") is not None:
             g = clean_gps(n.get("gps"))
             if g:
                 out["gps"] = g
+        # ---- Tier B node keys: written only when present ----
+        hint = _text(n.get("hint"), 160) if isinstance(n.get("hint"), str) else ""
+        if hint:
+            out["hint"] = hint
+        shot = clean_shot(n.get("shot"))
+        if shot:
+            out["shot"] = shot
+        if n.get("if") is not None:
+            cond = clean_cond(n.get("if"), scope)
+            if cond:
+                out["if"] = cond
         if n.get("nodes") is not None:
             ch = n.get("nodes")
             if not isinstance(ch, (list, tuple)):
                 raise ValueError(f"bad child nodes on {nid}")
-            cleaned_ch = [clean_node(c, depth + 1) for c in ch]
+            child_scope = frozenset(scope) | {q["name"] for q in qs}
+            cleaned_ch = [clean_node(c, depth + 1, child_scope) for c in ch]
             if cleaned_ch:
                 out["nodes"] = cleaned_ch
         return out
@@ -249,6 +478,9 @@ def clean_schema(raw):
         g = clean_gps(raw.get("gps"))
         if g:
             res["gps"] = g
+    ui = raw.get("ui")
+    if isinstance(ui, dict) and ui.get("pages") is True:
+        res["ui"] = {"pages": True}
     if len(json.dumps(res, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) > MAX_SCHEMA_BYTES:
         raise ValueError("schema exceeds 48 KB")
     return res
@@ -428,7 +660,105 @@ def new_job_id():
     return "J" + "".join(secrets.choice(alphabet) for _ in range(7))
 
 
-def new_job(schema, data=None, title="", loc=None, to="", job_id=None):
+def clean_due(v):
+    """A due date 'YYYY-MM-DD' (a date object is accepted); None when empty or not a real date."""
+    if isinstance(v, dt.datetime):
+        v = v.date()
+    if isinstance(v, dt.date):
+        return v.isoformat()
+    v = _text(v, 10) if isinstance(v, str) else ""
+    if not DATE_RE.match(v):
+        return None
+    try:
+        dt.date.fromisoformat(v)
+    except ValueError:
+        return None
+    return v
+
+
+def clean_area(v):
+    """A job extent [minLon, minLat, maxLon, maxLat] (reversed corners are swapped); None when invalid."""
+    if not isinstance(v, (list, tuple)) or len(v) != 4:
+        return None
+    x0, y0, x1, y1 = (_num(v[0], -180, 180), _num(v[1], -90, 90), _num(v[2], -180, 180), _num(v[3], -90, 90))
+    if None in (x0, y0, x1, y1):
+        return None
+    return [round(min(x0, x1), 7), round(min(y0, y1), 7), round(max(x0, x1), 7), round(max(y0, y1), 7)]
+
+
+def clean_team(v):
+    """Up to 12 assignees [{id, n}] (a plain name is accepted); [] when empty."""
+    out, seen = [], set()
+    for m in v if isinstance(v, (list, tuple)) else ():
+        if isinstance(m, str):
+            m = {"n": m}
+        if not isinstance(m, dict):
+            continue
+        n, i = _text(m.get("n"), 64), _text(m.get("id"), 64)
+        if not n and not i:
+            continue
+        key = i or n
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append({"id": i, "n": n or i})
+        if len(out) == MAX_TEAM:
+            break
+    return out
+
+
+def clean_tpl(v):
+    """Template reference kept on a job {id, rev, title, builtin, base}; None when invalid."""
+    if not isinstance(v, dict):
+        return None
+    tid = _text(v.get("id"), 24)
+    rev = _int(v.get("rev"), 1, 1_000_000)
+    if not NODE_ID_RE.match(tid) or rev is None:
+        return None
+    out = {"id": tid, "rev": rev, "title": _text(v.get("title"), 80), "builtin": bool(v.get("builtin"))}
+    base = _text(v.get("base"), 24)
+    if base and NODE_ID_RE.match(base):
+        out["base"] = base
+    return out
+
+
+def job_extras(due=None, area=None, team=None, note="", tpl=None):
+    """The optional job.json keys (due, area, team, note, tpl) that are present and valid, cleaned."""
+    out = {}
+    d = clean_due(due)
+    if d:
+        out["due"] = d
+    a = clean_area(area)
+    if a:
+        out["area"] = a
+    t = clean_team(team)
+    if t:
+        out["team"] = t
+    n = _text(note, 300) if isinstance(note, str) else ""
+    if n:
+        out["note"] = n
+    p = clean_tpl(tpl)
+    if p:
+        out["tpl"] = p
+    return out
+
+
+def header_values(job_questions, data):
+    """Answers to the job-header questions: defaults fill the gaps, then questions hidden by a condition drop out."""
+    data = dict(data) if isinstance(data, dict) else {}
+    qs = job_questions or ()
+    for q in qs:
+        if "def" in q and data.get(q["name"]) in (None, ""):
+            data[q["name"]] = q["def"]
+    cleaned = clean_values(qs, data)
+    for q in qs:
+        if q.get("if") and not cond_ok(q["if"], cleaned):
+            cleaned.pop(q["name"], None)
+    return cleaned
+
+
+def new_job(schema, data=None, title="", loc=None, to="", job_id=None, due=None, area=None, team=None, note="",
+            tpl=None):
     """Create a job record with a frozen cleaned schema snapshot."""
     s = clean_schema(schema)
     if job_id is not None:
@@ -439,7 +769,9 @@ def new_job(schema, data=None, title="", loc=None, to="", job_id=None):
         jid = new_job_id()
     if not JOB_ID_RE.fullmatch(jid):
         raise ValueError("bad job id")
-    cleaned_data = clean_values(s.get("job") or (), data or {})
+    cleaned_data = (header_values(s.get("job"), data) if any(("def" in q or "if" in q) for q in s.get("job") or ())
+                    else clean_values(s.get("job") or (), data or {}))
+    extras = job_extras(due, area, team, note, tpl)
     if not title:
         for q in s.get("job") or ():
             if q.get("title") and cleaned_data.get(q["name"]):
@@ -452,7 +784,10 @@ def new_job(schema, data=None, title="", loc=None, to="", job_id=None):
         lon, lat = _num(loc[0], -180, 180), _num(loc[1], -90, 90)
         if lon is not None and lat is not None:
             loc_out = [round(lon, 7), round(lat, 7)]
-    return {
+    to_out = _text(to, 64)
+    if extras.get("team"):
+        to_out = _text(extras["team"][0]["n"], 64)  # `to` stays the first name for older readers
+    job = {
         "biruni_job": 1,
         "id": jid,
         "title": _text(title, 80),
@@ -460,10 +795,12 @@ def new_job(schema, data=None, title="", loc=None, to="", job_id=None):
         "schema": s,
         "data": cleaned_data,
         "loc": loc_out,
-        "to": _text(to, 64),
+        "to": to_out,
         "st": "open",
         "created": int(time.time() * 1000),
     }
+    job.update(extras)
+    return job
 
 
 def merge_states(states, schema=None):
@@ -565,6 +902,32 @@ def _question_answered(q, q_vals):
     return q["name"] in checked
 
 
+def _answer_of(q, q_vals):
+    """The cleaned answer of a question (None when unanswered or invalid)."""
+    raw = q_vals.get(q["name"])
+    val = raw[0] if isinstance(raw, (list, tuple)) else raw
+    if val is None or val == "" or val == []:
+        return None
+    return clean_values([q], {q["name"]: val}).get(q["name"])
+
+
+def has_conditions(schema):
+    """True when any question or node of the schema carries an `if` condition."""
+    def walk(nodes):
+        for n in nodes or ():
+            if n.get("if") or any(q.get("if") for q in n.get("q") or ()) or walk(n.get("nodes")):
+                return True
+        return False
+    return any(q.get("if") for q in schema.get("job") or ()) or walk(schema.get("nodes"))
+
+
+def _subtree_ids(node):
+    ids = {node["id"]}
+    for c in node.get("nodes") or ():
+        ids |= _subtree_ids(c)
+    return ids
+
+
 def tree(schema, state=None, records=()):
     """Build the evaluated checklist tree from schema, state, and received photo records."""
     s = clean_schema(schema) if not (isinstance(schema, dict) and schema.get("biruni_capture") == 1) else schema
@@ -602,9 +965,14 @@ def tree(schema, state=None, records=()):
         txt = str(txt or "").strip()
         return txt if len(txt) >= MIN_SKIP_LEN else ""
 
-    def _eval_slot(node, iid, path_parts, chain, inherited_skip, order=None):
+    hidden_nids = set()
+    shown_keys = set()
+    use_cond = has_conditions(s)
+
+    def _eval_slot(node, iid, path_parts, chain, inherited_skip, order=None, ctx=()):
         nid = node["id"]
         k = f"{iid}:{nid}"
+        shown_keys.add(k)
         req = bool(node.get("req", True))
         own_skip = _skip_reason(k, "")
         skip_reason = inherited_skip or own_skip
@@ -616,10 +984,35 @@ def tree(schema, state=None, records=()):
         all_pids = list(dict.fromkeys(rec_ids + state_pids))
         pending_pids = [pid for pid in state_pids if pid not in all_rec_ids]
 
-        q_defs = node.get("q") or ()
+        q_all = node.get("q") or ()
         q_vals = ans_map.get(k) or {}
         answers = {}
         missing_q = []
+        q_defs = q_all
+        hidden_q, hidden_answers, typed = [], {}, {}
+        if use_cond:
+            own_names = {q["name"] for q in q_all}
+
+            def _look(name):
+                if name in own_names:
+                    return typed.get(name)
+                for d in reversed(ctx):
+                    if name in d:
+                        return d[name]
+                return None
+
+            q_defs = []
+            for q in q_all:
+                answered = _question_answered(q, q_vals)
+                if q.get("if") and not cond_ok(q["if"], _look):
+                    hidden_q.append(q["name"])
+                    if answered:  # never lose an answer the phone accepted: keep it beside the hidden question
+                        raw_v = q_vals[q["name"]]
+                        hidden_answers[q["name"]] = raw_v[0] if isinstance(raw_v, (list, tuple)) else raw_v
+                    continue
+                q_defs.append(q)
+                if answered:
+                    typed[q["name"]] = _answer_of(q, q_vals)
         for q in q_defs:
             if _question_answered(q, q_vals):
                 raw_v = q_vals[q["name"]]
@@ -630,12 +1023,14 @@ def tree(schema, state=None, records=()):
         note_pair = note_map.get(k)
         note_txt = (note_pair[0] if isinstance(note_pair, (list, tuple)) else note_pair) if note_pair else ""
 
-        children = [_eval_node(ch, iid, path_parts, chain, skip_reason) for ch in (node.get("nodes") or ())]
+        child_ctx = ctx + (typed,) if use_cond else ctx
+        children = [c for c in (_eval_node(ch, iid, path_parts, chain, skip_reason, child_ctx)
+                                for ch in (node.get("nodes") or ())) if c is not None]
         own_photos_ok = len(all_pids) >= pmin
         own_q_ok = len(missing_q) == 0
         children_ok = all(c["done"] or c["skipped"] or not c["req"] for c in children)
         done = own_photos_ok and own_q_ok and children_ok
-        return {
+        item = {
             "kind": "instance" if order is not None else "node",
             "id": nid,
             "iid": iid,
@@ -663,12 +1058,27 @@ def tree(schema, state=None, records=()):
             "done": done,
             "children": children,
         }
+        if hidden_q:
+            item["hidden_q"] = hidden_q
+        if hidden_answers:
+            item["hidden_answers"] = hidden_answers
+        return item
 
-    def _eval_node(node, parent_iid, parent_path, parent_chain, inherited_skip):
+    def _eval_node(node, parent_iid, parent_path, parent_chain, inherited_skip, ctx=()):
         nid = node["id"]
+        if node.get("if"):
+            def _look_up(name):
+                for d in reversed(ctx):
+                    if name in d:
+                        return d[name]
+                return None
+
+            if not cond_ok(node["if"], _look_up):
+                hidden_nids.update(_subtree_ids(node))
+                return None
         rep = node.get("repeat")
         if not rep:
-            return _eval_slot(node, parent_iid, parent_path + [node["label"]], parent_chain, inherited_skip)
+            return _eval_slot(node, parent_iid, parent_path + [node["label"]], parent_chain, inherited_skip, ctx=ctx)
 
         k = f"{parent_iid}:{nid}"
         req = bool(node.get("req", True))
@@ -684,7 +1094,8 @@ def tree(schema, state=None, records=()):
             order = info.get("o") or idx
             inst_k = f"{iid}:{nid}"
             title = _instance_title(node, inst_k, ans_map, order)
-            inst_item = _eval_slot(node, iid, parent_path + [title], parent_chain + [[nid, iid, order]], skip_reason, order=order)
+            inst_item = _eval_slot(node, iid, parent_path + [title], parent_chain + [[nid, iid, order]], skip_reason,
+                                   order=order, ctx=ctx)
             instances.append(inst_item)
 
         count_ok = len(instances) >= rmin
@@ -710,14 +1121,25 @@ def tree(schema, state=None, records=()):
             "done": done,
         }
 
-    roots = [_eval_node(n, "", [], [], "") for n in (s.get("nodes") or ())]
-    return {
+    roots = [r for r in (_eval_node(n, "", [], [], "") for n in (s.get("nodes") or ())) if r is not None]
+    extra_ph = list(ph_map.get("*") or ())
+    if hidden_nids:
+        # photos taken before an item became hidden stay visible as extra photos, never lost
+        for hk, recs in rec_by_slot.items():
+            if hk not in shown_keys and hk.split(":", 1)[1] in hidden_nids:
+                extra_records.extend(recs)
+        extra_ph += [pid for hk, ids in ph_map.items() if hk != "*" and hk not in shown_keys
+                     and hk.split(":", 1)[1] in hidden_nids for pid in ids]
+    res = {
         "schema": s,
         "job": job_id,
         "roots": roots,
         "extra_records": extra_records,
-        "extra_photo_ids": list(dict.fromkeys([r["id"] for r in extra_records] + list(ph_map.get("*") or ()))),
+        "extra_photo_ids": list(dict.fromkeys([r["id"] for r in extra_records] + extra_ph)),
     }
+    if hidden_nids:
+        res["hidden"] = sorted(hidden_nids)
+    return res
 
 
 def missing(schema, state=None, records=()):
@@ -950,6 +1372,26 @@ def duplicate_instances(schema, state=None, records=()):
     return dups
 
 
+def schema_digest(schema, n=12):
+    """First n hex characters of a digest of the cleaned schema (content identity, independent of key order)."""
+    s = clean_schema(schema)
+    raw = json.dumps(s, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()[:n]
+
+
+def payload_schema_key(s, schemas):
+    """The key a cleaned schema gets in a phone payload: `id@rev`, or `id@rev.<hex>` when another schema with
+    different content already holds `id@rev` (at most 40 characters, which clean_state allows)."""
+    key = schema_key(s)
+    if key not in schemas or schemas[key] == s:
+        return key
+    for n in (4, 5, 6, 7):
+        alt = f"{key}.{schema_digest(s, n)}"
+        if alt not in schemas or schemas[alt] == s:
+            return alt
+    raise ValueError(f"schema key collision for {key}")
+
+
 def cap_payload(jobs, limit=MAX_CAP):
     """Build the guide.cap dictionary for open jobs; raises ValueError if it exceeds limit bytes."""
     schemas = {}
@@ -958,9 +1400,9 @@ def cap_payload(jobs, limit=MAX_CAP):
         if not isinstance(j, dict) or j.get("st", "open") != "open":
             continue
         s = clean_schema(j["schema"])
-        skey = schema_key(s)
+        skey = payload_schema_key(s, schemas)
         schemas[skey] = s
-        job_list.append({
+        entry = {
             "id": j["id"],
             "title": _text(j.get("title"), 80) or j["id"],
             "s": skey,
@@ -968,7 +1410,14 @@ def cap_payload(jobs, limit=MAX_CAP):
             "loc": j.get("loc"),
             "to": _text(j.get("to"), 64),
             "st": "open",
-        })
+        }
+        due = clean_due(j.get("due"))
+        if due:
+            entry["due"] = due
+        names = [m["n"] for m in clean_team(j.get("team"))]
+        if names:
+            entry["team"] = names
+        job_list.append(entry)
     if not job_list:
         return None
     payload = {"v": 1, "schemas": schemas, "jobs": job_list}
@@ -976,3 +1425,154 @@ def cap_payload(jobs, limit=MAX_CAP):
     if len(raw) > limit:
         raise ValueError(f"capture payload ({len(raw)} bytes) exceeds limit ({limit} bytes)")
     return payload
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Review marks, summaries and the derived job status (all pure: the office UI only draws them)
+
+def review_items(schema, state=None, records=()):
+    """Answers the phone accepted that break a question's own length or pattern: [{k, path_label, q, why}].
+
+    The office flags them («للمراجعة») and never changes or drops the answer."""
+    t = tree(schema, state, records) if not (isinstance(schema, dict) and "roots" in schema) else schema
+    out = []
+
+    def slot(item):
+        for q in item.get("q") or ():
+            if q["name"] not in item["answers"] or not (q.get("len") or q.get("pat")):
+                continue
+            val = str(item["answers"][q["name"]])
+            ln = q.get("len")
+            if ln and not ln[0] <= len(val) <= ln[1]:
+                out.append({"k": item["k"], "path_label": item["path_label"], "q": q["name"], "why": "len"})
+            elif q.get("pat") and not pattern_ok(q["pat"], val):
+                out.append({"k": item["k"], "path_label": item["path_label"], "q": q["name"], "why": "pat"})
+        for ch in item.get("children") or ():
+            walk(ch)
+
+    def walk(item):
+        if item["kind"] == "repeat":
+            for it in item["instances"]:
+                slot(it)
+        else:
+            slot(item)
+
+    for r in t["roots"]:
+        walk(r)
+    return out
+
+
+_ARABIC_DIGITS = {ord(c): str(i) for i, c in enumerate("٠١٢٣٤٥٦٧٨٩")}
+_ARABIC_DIGITS.update({ord(c): str(i) for i, c in enumerate("۰۱۲۳۴۵۶۷۸۹")})
+
+
+def pattern_ok(preset, text):
+    """True when `text` matches a TEXT_PATTERNS preset (Arabic digits and spaces/dashes are tolerated)."""
+    rx = TEXT_PATTERNS.get(preset)
+    if rx is None:
+        return True
+    t = str(text).strip().translate(_ARABIC_DIGITS)
+    if preset in ("digits", "phone_eg", "phone_sa", "nid_eg", "nid_sa"):
+        t = re.sub(r"[\s\-]", "", t)
+    return bool(re.match(rx, t))
+
+
+def schema_features(schema):
+    """Sorted names of the phone-side features a schema uses (what an older phone page would not honour).
+
+    hint, unit, dec, default, cond, len, pat, other, node_hint, shot, pages, new_types."""
+    s = clean_schema(schema) if not (isinstance(schema, dict) and schema.get("biruni_capture") == 1) else schema
+    f = set()
+
+    def qs(lst):
+        for q in lst or ():
+            for key, name in (("hint", "hint"), ("unit", "unit"), ("dec", "dec"), ("def", "default"), ("if", "cond"),
+                              ("len", "len"), ("pat", "pat"), ("other", "other")):
+                if key in q:
+                    f.add(name)
+            if q.get("type") in NEW_TYPES:
+                f.add("new_types")
+
+    def walk(nodes):
+        for n in nodes or ():
+            qs(n.get("q"))
+            for key, name in (("hint", "node_hint"), ("shot", "shot"), ("if", "cond")):
+                if key in n:
+                    f.add(name)
+            walk(n.get("nodes"))
+
+    qs(s.get("job"))
+    walk(s.get("nodes"))
+    if (s.get("ui") or {}).get("pages"):
+        f.add("pages")
+    return sorted(f)
+
+
+def schema_summary(schema):
+    """Numbers for a gallery card or a lint: nodes, leaves, repeats, questions, photo range, depth, bytes, features."""
+    s = clean_schema(schema) if not (isinstance(schema, dict) and schema.get("biruni_capture") == 1) else schema
+    c = {"nodes": 0, "leaves": 0, "repeats": 0, "questions": 0, "required_questions": 0, "depth": 0,
+         "required_nodes": 0}
+
+    def walk(nodes, depth, mult_min, mult_max):
+        pmin = pmax = 0
+        for n in nodes:
+            c["nodes"] += 1
+            c["depth"] = max(c["depth"], depth)
+            c["required_nodes"] += 1 if n.get("req", True) else 0
+            rep = n.get("repeat")
+            mn, mx = mult_min, mult_max
+            if rep:
+                c["repeats"] += 1
+                mn, mx = mult_min * rep["min"], mult_max * rep["max"]
+            if not n.get("nodes"):
+                c["leaves"] += 1
+            for q in n.get("q") or ():
+                if q["type"] != "info":
+                    c["questions"] += 1
+                    c["required_questions"] += 1 if q.get("req") else 0
+            ph = n.get("photos") or (0, 0)
+            pmin += ph[0] * mn
+            pmax += ph[1] * mx
+            a, b = walk(n.get("nodes") or (), depth + 1, mn, mx)
+            pmin, pmax = pmin + a, pmax + b
+        return pmin, pmax
+
+    pmin, pmax = walk(s.get("nodes") or (), 1, 1, 1)
+    return {"nodes": c["nodes"], "leaves": c["leaves"], "repeats": c["repeats"], "depth": c["depth"],
+            "questions": c["questions"], "required_questions": c["required_questions"],
+            "job_questions": len([q for q in s.get("job") or () if q["type"] != "info"]),
+            "required_nodes": c["required_nodes"], "photos_min": pmin, "photos_max": pmax,
+            "bytes": len(json.dumps(s, ensure_ascii=False, separators=(",", ":")).encode("utf-8")),
+            "features": schema_features(s)}
+
+
+JOB_STATES = ("not_started", "active", "ready", "late", "closed", "unknown")
+
+
+def job_status(job, counts=None, today=None):
+    """The derived state of a job: not_started, active, ready (to close), late, closed or unknown.
+
+    `counts` is progress_counts() output; add "photos" (and/or "answers") with the real counts so that an item that is
+    optional from the start does not make an untouched job look started. None when there is no readable progress.
+    Order: closed, unknown, ready (nothing missing and something done), late (open, past due), not_started, active."""
+    if not isinstance(job, dict) or job.get("unknown"):
+        return "unknown"
+    if job.get("st") == "closed":
+        return "closed"
+    if not isinstance(counts, dict):
+        return "unknown"
+    if "photos" in counts or "answers" in counts:  # real activity beats `done` (optional items count as done at once)
+        started = bool(counts.get("photos") or counts.get("answers"))
+    else:
+        started = bool(counts.get("done"))
+    if started and not counts.get("missing"):
+        return "ready"
+    due = clean_due(job.get("due"))
+    if due:
+        if today is None:
+            today = dt.date.today()
+        today = clean_due(today)
+        if today and due < today:
+            return "late"
+    return "active" if started else "not_started"
