@@ -47,6 +47,9 @@ FIX_LEVELS = ["Any fix", "DGPS or better", "RTK float or better", "RTK fixed onl
 FIX_NAMES = {"unknown": "Unknown", "single": "Single (autonomous)", "dgps": "DGPS / SBAS",
              "float": "RTK float", "fixed": "RTK fixed"}
 LEVEL_MIN = ["unknown", "dgps", "float", "fixed"]
+# the columns this tool writes: a layer that went through it before has them, and they are made again
+OWN_FIELDS = ("gnss_ok", "gnss_reasons", "h_acc_m", "v_acc_m", "fix_class", "pdop_value", "satellites_n", "geoid_n",
+              "ortho_h")
 
 
 def key(name):
@@ -124,6 +127,20 @@ def to_metres(value, field_name=""):
     return v
 
 
+def looks_like_fix(values, sample=300, share=0.5):
+    """True when most of the filled cells of a column read as a receiver solution (fixed, float, DGPS, single or an
+    NMEA quality number). A column called "status" or "quality" often holds something else (approved, checked...)."""
+    seen = known = 0
+    for v in values:
+        if v is None or (isinstance(v, str) and not v.strip()) or (hasattr(v, "isNull") and v.isNull()):
+            continue
+        seen += 1
+        known += fix_class(v) != "unknown"
+        if seen >= sample:
+            break
+    return seen > 0 and known / seen >= share
+
+
 def check_point(q, max_h, max_v, min_fix, max_pdop, min_sats):
     """q: dict with h_acc, v_acc, fix, pdop, sats -> (ok, [reasons])."""
     reasons = []
@@ -183,8 +200,20 @@ class GnssQuality(BiruniAlgorithm):
         src = self.parameterAsSource(parameters, "INPUT", context)
         if src is None:
             raise QgsProcessingException(self.invalidSourceError(parameters, "INPUT"))
-        names = src.fields().names()
+        names = [n for n in src.fields().names() if n not in OWN_FIELDS]   # not the verdicts of an earlier run
         roles = detect_fields(names)
+        if "fix" in roles and not self.parameterAsString(parameters, "FIX_FIELD", context):
+            fix_name = roles["fix"]
+            seen = []
+            for k, f in enumerate(src.getFeatures()):
+                seen.append(f[fix_name])
+                if k >= 300:
+                    break
+            if not looks_like_fix(seen):
+                feedback.pushWarning(tr("The column '{c}' does not hold a receiver solution (fixed, float, DGPS, "
+                                        "single), so it is not used and the required solution is not checked. "
+                                        "Choose the solution column yourself if there is one.").format(c=fix_name))
+                roles.pop("fix")
         for role, param in (("h_acc", "H_FIELD"), ("v_acc", "V_FIELD"), ("fix", "FIX_FIELD"),
                             ("height", "HEIGHT_FIELD")):
             chosen = self.parameterAsString(parameters, param, context)
@@ -209,13 +238,18 @@ class GnssQuality(BiruniAlgorithm):
         if geoid is not None:
             xf = QgsCoordinateTransform(src.sourceCrs(), geoid.crs(), context.transformContext())
 
-        fields = QgsFields(src.fields())
         new = [("gnss_ok", QMetaType.Type.Bool), ("gnss_reasons", QMetaType.Type.QString),
                ("h_acc_m", QMetaType.Type.Double), ("v_acc_m", QMetaType.Type.Double),
                ("fix_class", QMetaType.Type.QString), ("pdop_value", QMetaType.Type.Double),
                ("satellites_n", QMetaType.Type.Int)]
         if geoid is not None:
             new += [("geoid_n", QMetaType.Type.Double), ("ortho_h", QMetaType.Type.Double)]
+        # a layer that already holds these columns (a second run on the output) gets them replaced, not kept
+        replaced = {n for n, _t in new}
+        keep = [i for i, fld in enumerate(src.fields()) if fld.name() not in replaced]
+        fields = QgsFields()
+        for i in keep:
+            fields.append(src.fields()[i])
         for n, t in new:
             fields.append(QgsField(n, t))
         sink, dest = self.parameterAsSink(parameters, "OUTPUT", context, fields, src.wkbType(), src.sourceCrs())
@@ -241,7 +275,8 @@ class GnssQuality(BiruniAlgorithm):
                 q["sats"] = None if s is None else int(s)
             ok, reasons = check_point(q, max_h, max_v, min_fix if "fix" in roles else "unknown", max_pdop,
                                       min_sats)
-            vals = list(f.attributes()) + [ok, "; ".join(reasons) or None, q.get("h_acc"), q.get("v_acc"),
+            attrs = f.attributes()
+            vals = [attrs[i] for i in keep] + [ok, "; ".join(reasons) or None, q.get("h_acc"), q.get("v_acc"),
                                            tr(FIX_NAMES[q["fix"]]), q.get("pdop"), q.get("sats")]
             if geoid is not None:
                 n_val = h_val = None

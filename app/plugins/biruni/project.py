@@ -14,17 +14,19 @@ point it becomes a project folder too.
 """
 import os
 import re
-import shutil
 import zipfile
 
-from qgis.core import (Qgis, QgsFeature, QgsProject, QgsRasterLayer, QgsProviderRegistry, QgsSettings, QgsVectorFileWriter,
-                       QgsVectorLayer)
+from qgis.core import (Qgis, QgsFeature, QgsProject, QgsSettings, QgsVectorFileWriter, QgsVectorLayer)
 from qgis.PyQt.QtCore import QObject, Qt, QUrl
 from qgis.PyQt.QtGui import QDesktopServices
-from qgis.PyQt.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout,
-                                 QLabel, QLineEdit, QMessageBox, QPushButton, QRadioButton, QVBoxLayout)
+from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
+                                 QHBoxLayout, QLabel, QLineEdit, QMessageBox, QProgressDialog, QPushButton,
+                                 QRadioButton, QVBoxLayout)
 
+from . import project_package as pkg
 from .i18n import tr
+from .project_package import (copy_vector_into_gpkg, inside as _inside, layer_file as _layer_file,  # noqa: F401
+                              _unique_table)
 from .version import APP_NAME, VERSION
 
 SUBFOLDERS = ("data", "outputs", "exports")
@@ -86,48 +88,6 @@ def create_folder_structure(parent, name):
     return root, os.path.join(root, name + ".qgz"), gpkg
 
 
-def _unique_table(gpkg, base):
-    existing = set()
-    if os.path.exists(gpkg):
-        md = QgsProviderRegistry.instance().providerMetadata("ogr")
-        existing = {d.name().lower() for d in md.querySublayers(gpkg)}
-    name = re.sub(r"[^\w]+", "_", base, flags=re.UNICODE).strip("_") or "layer"
-    cand, k = name, 2
-    while cand.lower() in existing:
-        cand, k = f"{name}_{k}", k + 1
-    return cand
-
-
-def copy_vector_into_gpkg(layer, gpkg):
-    """Write a vector layer into the project database and repoint the layer."""
-    table = _unique_table(gpkg, layer.name())
-    opts = QgsVectorFileWriter.SaveVectorOptions()
-    opts.driverName = "GPKG"
-    opts.layerName = table
-    opts.fileEncoding = "UTF-8"
-    opts.actionOnExistingFile = (QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteLayer
-                                 if os.path.exists(gpkg) else QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteFile)
-    err, msg, *_ = QgsVectorFileWriter.writeAsVectorFormatV3(
-        layer, gpkg, QgsProject.instance().transformContext(), opts)
-    if err != QgsVectorFileWriter.WriterError.NoError:
-        raise RuntimeError(msg)
-    layer.setDataSource(f"{gpkg}|layername={table}", layer.name(), "ogr")
-    return table
-
-
-def _layer_file(layer):
-    parts = QgsProviderRegistry.instance().decodeUri(layer.providerType(), layer.source())
-    path = parts.get("path") or ""
-    return path if path and os.path.exists(path) else None
-
-
-def _inside(path, folder):
-    try:
-        return os.path.commonpath([os.path.abspath(path), os.path.abspath(folder)]) == os.path.abspath(folder)
-    except ValueError:  # different drives
-        return False
-
-
 class ProjectManager(QObject):
     def __init__(self, plugin):
         super().__init__()
@@ -136,6 +96,9 @@ class ProjectManager(QObject):
         self._offered = set()
 
     def install(self):
+        from .external_tools import sweep_stale_temp_later
+
+        sweep_stale_temp_later()   # work folders of tools that were stopped in the middle (older than a day)
         prj = QgsProject.instance()
         prj.readProject.connect(self._on_project_changed)
         prj.projectSaved.connect(self._on_project_changed)
@@ -253,17 +216,13 @@ class ProjectManager(QObject):
         gpkg = gpkg or (self._require_folder() and project_gpkg())
         if not gpkg:
             return 0
-        temps = [lyr for lyr in QgsProject.instance().mapLayers().values()
-                 if isinstance(lyr, QgsVectorLayer) and lyr.providerType() == "memory"]
-        done = 0
-        for lyr in temps:
-            if lyr.isEditable():
-                lyr.commitChanges()
-            try:
-                copy_vector_into_gpkg(lyr, gpkg)
-                done += 1
-            except RuntimeError as e:
-                self.iface.messageBar().pushWarning(APP_NAME, f"{lyr.name()}: {e}")
+        results = pkg.store_memory_layers(list(QgsProject.instance().mapLayers().values()), gpkg)
+        done = sum(r.status == "copied" for r in results)
+        for r in results:
+            if r.status == "failed":
+                self.iface.messageBar().pushWarning(
+                    APP_NAME, tr("{name} could not be saved into the project database: {why}").format(
+                        name=r.name, why=r.detail))
         if not quiet:
             msg = (tr("{n} temporary layers were saved into the project database.").format(n=done) if done
                    else tr("There are no temporary layers."))
@@ -280,75 +239,83 @@ class ProjectManager(QObject):
         os.makedirs(data_dir, exist_ok=True)
         layers = [lyr for lid, lyr in QgsProject.instance().mapLayers().items()
                   if layer_ids is None or lid in layer_ids]
-        done, skipped = 0, []
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
-            for lyr in layers:
-                path = _layer_file(lyr)
-                if isinstance(lyr, QgsVectorLayer) and lyr.providerType() == "memory":
-                    copy_vector_into_gpkg(lyr, gpkg)
-                    done += 1
-                elif path is None or _inside(path, folder):
-                    continue
-                elif isinstance(lyr, QgsVectorLayer):
-                    copy_vector_into_gpkg(lyr, gpkg)
-                    done += 1
-                elif isinstance(lyr, QgsRasterLayer) and lyr.providerType() == "gdal":
-                    new = self._copy_with_sidecars(path, data_dir)
-                    lyr.setDataSource(new, lyr.name(), "gdal")
-                    done += 1
-                else:
-                    skipped.append(lyr.name())
-        except Exception as e:
-            self.iface.messageBar().pushCritical(APP_NAME, str(e))
+            results = pkg.consolidate_layers(layers, folder, gpkg, data_dir)
         finally:
             QApplication.restoreOverrideCursor()
+        self.last_results = results
         QgsProject.instance().setDirty(True)
+        done = sum(r.status in ("copied", "reused") for r in results)
+        failed = [r for r in results if r.status == "failed"]
+        external = [r.name for r in results if r.status == "external"]
+        live = [r.name for r in results if r.status == "live"]
+        bar = self.iface.messageBar()
         msg = tr("{n} layers were copied into the project folder.").format(n=done)
-        if skipped:
-            msg += " " + tr("Not copied: {names}").format(names=", ".join(skipped))
-        self.iface.messageBar().pushSuccess(APP_NAME, msg)
+        if external:
+            msg += " " + tr("Not copied: {names}").format(names=", ".join(external))
+        if live:
+            msg += " " + tr("Kept where they are, because the program keeps writing to them: {names}").format(
+                names=", ".join(live))
+        if failed:
+            bar.pushWarning(APP_NAME, tr("These layers could not be copied and were left as they were: {names}").format(
+                names="; ".join(f"{r.name} ({r.detail})" for r in failed)))
+        (bar.pushInfo if failed else bar.pushSuccess)(APP_NAME, msg)
         return done
 
     @staticmethod
     def _copy_with_sidecars(path, dest_dir):
-        """Copy a raster with its sidecar files (.tfw, .aux.xml, .ovr, .prj …)."""
-        src_dir, fname = os.path.split(path)
-        stem = os.path.splitext(fname)[0]
-        for f in os.listdir(src_dir):
-            if f == fname or f.startswith(stem + "."):
-                target = os.path.join(dest_dir, f)
-                if not os.path.exists(target):
-                    shutil.copy2(os.path.join(src_dir, f), target)
-        return os.path.join(dest_dir, fname)
+        """Copy a raster with its own files (.tfw, .aux.xml, .ovr, .prj …); returns the path of the copy. A
+        different raster with the same name gets a numbered name instead of being mistaken for it."""
+        return pkg.copy_with_sidecars(path, dest_dir)[0]
 
-    def package(self):
-        """Consolidate, save, and zip the whole project folder for sharing."""
+    def package(self, zip_path=None, include_field=None, confirm=True):
+        """Make a ZIP of the project for sharing. The ZIP is made from a temporary copy: the project that is open
+        is not changed. Asks for the ZIP first, then shows what will be in it."""
         folder = self._require_folder()
         if not folder:
             return None
-        self.consolidate()
-        QgsProject.instance().write()
-        default = os.path.join(os.path.dirname(folder), os.path.basename(folder) + ".zip")
-        path, _ = QFileDialog.getSaveFileName(self.iface.mainWindow(), tr("Package project"), default,
-                                              "ZIP (*.zip)")
-        if not path:
+        win = self.iface.mainWindow()
+        if not zip_path:
+            default = os.path.join(os.path.dirname(folder), os.path.basename(folder) + ".zip")
+            zip_path, _ = QFileDialog.getSaveFileName(win, tr("Package project"), default, "ZIP (*.zip)")
+            if not zip_path:
+                return None
+        prj = QgsProject.instance()
+        project_file = prj.fileName()
+        layers = list(prj.mapLayers().values())
+        sc = pkg.scan(folder, zip_path)
+        save_first = False
+        if confirm:
+            dlg = PackageDialog(win, sc, layers, folder, prj.isDirty(),
+                                sum(1 for lyr in layers if getattr(lyr, "isEditable", lambda: False)()))
+            if dlg.exec() != QDialog.DialogCode.Accepted:
+                return None
+            include_field, save_first = dlg.include_photos(), dlg.save_first()
+        if save_first and not prj.write():
+            QMessageBox.critical(win, APP_NAME, prj.error() or tr("The project could not be saved."))
             return None
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        progress = _DialogProgress(win)
+        QApplication.processEvents()
         try:
-            with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
-                for root, dirs, files in os.walk(folder):
-                    # project versions and crash-recovery journals stay local
-                    dirs[:] = [d for d in dirs if d not in (".history", ".biruni")]
-                    for f in files:
-                        full = os.path.join(root, f)
-                        if os.path.abspath(full) == os.path.abspath(path) or ".autosave." in f:
-                            continue  # the ZIP itself and autosave recovery copies
-                        z.write(full, os.path.relpath(full, os.path.dirname(folder)))
+            res = pkg.build_package(folder, zip_path, project_file, layers, bool(include_field), progress, sc)
+        except pkg.PackageCancelled:
+            self.iface.messageBar().pushInfo(APP_NAME, tr("Packaging was cancelled. No file was written."))
+            return None
+        except (pkg.PackageError, OSError, zipfile.BadZipFile, RuntimeError) as e:
+            QMessageBox.critical(win, APP_NAME, tr("The project could not be packaged: {e}").format(e=e))
+            return None
         finally:
-            QApplication.restoreOverrideCursor()
-        self.iface.messageBar().pushSuccess(APP_NAME, tr("Project packaged: {p}").format(p=path))
-        return path
+            progress.close()
+        self.last_package = res
+        msg = tr("Project packaged: {p}").format(p=zip_path)
+        if res["dropped"]:
+            msg += " " + tr("Left out, because their data is not in the package: {names}").format(
+                names=", ".join(res["dropped"]))
+        if res["external"] or res["live"]:
+            msg += " " + tr("Stay outside the package: {names}").format(names=", ".join(res["external"] + res["live"]))
+        self.iface.messageBar().pushSuccess(APP_NAME, msg)
+        return zip_path
 
     def activity_report(self):
         """Export the project's activity log with statistics to Excel."""
@@ -391,6 +358,124 @@ class ProjectManager(QObject):
             QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
         else:
             self.iface.messageBar().pushInfo(APP_NAME, tr("The map has not been saved yet."))
+
+
+class _DialogProgress(pkg.Progress):
+    """A progress window with a Cancel button for the ZIP being made."""
+
+    def __init__(self, parent):
+        self._cancel = False
+        self._text = None
+        self.dlg = QProgressDialog(tr("Preparing the package…"), tr("Cancel"), 0, 100, parent)
+        self.dlg.setWindowTitle(tr("Package project"))
+        self.dlg.setWindowModality(Qt.WindowModality.WindowModal)
+        self.dlg.setMinimumDuration(0)
+        self.dlg.setAutoClose(False)
+        self.dlg.setAutoReset(False)
+        self.dlg.canceled.connect(self._on_cancel)
+        self.dlg.show()
+
+    def _on_cancel(self):
+        self._cancel = True
+        self.dlg.setLabelText(tr("Cancelling…"))
+
+    def update(self, done, total, text=""):
+        if text and text != self._text and not self._cancel:
+            self._text = text
+            self.dlg.setLabelText(text)
+        self.dlg.setValue(min(99, int(100 * done / max(total, 1))))
+        QApplication.processEvents()
+
+    def cancelled(self):
+        return self._cancel
+
+    def close(self):
+        self.dlg.close()
+        self.dlg.deleteLater()
+
+
+class PackageDialog(QDialog):
+    """What the ZIP will contain, before it is made: the files, the data copied in, what stays out, and the choice
+    to include the field photos (never the keys)."""
+
+    def __init__(self, parent, sc, layers, folder, dirty=False, editing=0):
+        super().__init__(parent)
+        self.sc, self.layers, self.folder = sc, layers, folder
+        self.setWindowTitle(tr("Package project"))
+        self.setMinimumWidth(580)
+        v = QVBoxLayout(self)
+        v.setContentsMargins(22, 18, 22, 16)
+        v.setSpacing(10)
+        intro = QLabel(tr("The ZIP is made from a temporary copy of the project: the project that is open is not "
+                          "changed. This is what it will contain."))
+        intro.setWordWrap(True)
+        v.addWidget(intro)
+        self.body = QLabel()
+        self.body.setWordWrap(True)
+        self.body.setTextFormat(Qt.TextFormat.RichText)
+        v.addWidget(self.body)
+        self.photos = None
+        if sc.field:
+            self.photos = QCheckBox(tr("Include the field photos ({n} photos, {size})").format(
+                n=sc.field_photo_count(), size=pkg.format_bytes(sc.field_bytes)))
+            v.addWidget(self.photos)
+            note = QLabel(tr("Only the photos, their layer and their log. The team's keys, consent records and "
+                             "device lists are never included."))
+            note.setWordWrap(True)
+            v.addWidget(note)
+            self.photos.toggled.connect(self.refresh)
+        self.save = None
+        if dirty:
+            self.save = QCheckBox(tr("Save the project first, so that the ZIP has my latest changes"))
+            self.save.setChecked(True)
+            v.addWidget(self.save)
+        if editing:
+            warn = QLabel(tr("{n} layers are being edited: save their edits first, or the ZIP will not have them.")
+                          .format(n=editing))
+            warn.setWordWrap(True)
+            v.addWidget(warn)
+        buttons = QDialogButtonBox()
+        buttons.addButton(tr("Create the ZIP"), QDialogButtonBox.ButtonRole.AcceptRole)
+        buttons.addButton(QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        v.addWidget(buttons)
+        self.refresh()
+
+    def include_photos(self):
+        return bool(self.photos is not None and self.photos.isChecked())
+
+    def save_first(self):
+        return bool(self.save is not None and self.save.isChecked())
+
+    def lines(self):
+        """The text of the summary (also what the tests read)."""
+        include = self.include_photos()
+        sc = self.sc
+        plans = pkg.plan_layers(self.layers, self.folder, sc.excluded(include))
+        files = sc.files(include)
+        out = [tr("Project files: {n} ({size})").format(n=len(files), size=pkg.format_bytes(sum(e.size for e in files)))]
+        copy = [p for p in plans if p.action.startswith("copy")]
+        if copy:
+            out.append(tr("Data copied in from outside the project: {names} ({size})").format(
+                names=", ".join(p.name for p in copy), size=pkg.format_bytes(sum(p.size() for p in copy))))
+        stay = [p for p in plans if p.action in ("external", "live")]
+        if stay:
+            out.append(tr("Stay where they are and will not open on another computer: {names}").format(
+                names=", ".join(p.name for p in stay)))
+        dropped = [p for p in plans if p.action == "drop"]
+        if dropped:
+            out.append(tr("Left out, because their data is not in the package: {names}").format(
+                names=", ".join(p.name for p in dropped)))
+        out.append(tr("Never included: the field team's keys, consent records and device lists, and the project's "
+                      "version history."))
+        return out
+
+    def refresh(self, *_):
+        import html
+
+        self.body.setText("<ul style='margin-left:-18px'>" + "".join(f"<li>{html.escape(t)}</li>" for t in self.lines())
+                          + "</ul>")
 
 
 class ProjectDialog(QDialog):

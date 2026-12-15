@@ -79,7 +79,10 @@ class OpenNationalFormat(BiruniAlgorithm):
         crs = self.parameterAsCrs(parameters, self.CRS, context)
         crs_text = crs.toWkt() if crs.isValid() else dataset.crs
         out = self.parameterAsFileOutput(parameters, self.OUTPUT, context)
-        written = write_gpkg(dataset, out, crs_text)
+        try:
+            written = write_gpkg(dataset, out, crs_text)
+        except FormatError as e:
+            raise QgsProcessingException(str(e)) from e
         for note in dataset.notes:
             feedback.pushInfo(note)
         if not crs_text:

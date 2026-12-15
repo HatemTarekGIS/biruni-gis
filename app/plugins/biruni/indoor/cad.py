@@ -3,8 +3,9 @@
 DXF goes through Biruni's own reader (survey/dxf.py: encodings, MTEXT, xarb.shx Arabic keyboard fonts,
 R12 polylines, attributes); block contents are read from the BLOCKS section with the same reader and
 placed at every insert, so door blocks give their swing arcs. Hatches come from GDAL, as in CAD to GIS.
-DWG is converted to DXF with the ODA File Converter when it is installed, else read through GDAL's CAD
-driver (AutoCAD 2000 DWG only, arcs approximated).
+DWG is converted to DXF with LibreDWG (shipped, AutoCAD R13 to 2018, the same as CAD to GIS), else with the ODA
+File Converter when the user has it installed, else read through GDAL's CAD driver (AutoCAD 2000 DWG only, arcs
+approximated).
 """
 import glob
 import math
@@ -14,6 +15,7 @@ import subprocess
 import tempfile
 from dataclasses import dataclass, field
 
+from ..i18n import tr
 from ..survey import dxf as dxfmod
 
 # $INSUNITS -> metres
@@ -324,18 +326,24 @@ def find_oda_converter():
     return None
 
 
-def dwg_to_dxf(path, exe):
-    """Converts one DWG with the ODA File Converter; returns the DXF path (in a temporary folder)."""
+def dwg_to_dxf(path, exe, work=None):
+    """Converts one DWG with the ODA File Converter; returns the DXF path (in a temporary folder). Folders it
+    made are added to ``work`` (a list) so the caller can delete them."""
     src = tempfile.mkdtemp(prefix="biruni_dwg_")
     out = tempfile.mkdtemp(prefix="biruni_dxf_")
+    if work is not None:
+        work += [src, out]
     shutil.copy2(path, src)
     name = os.path.basename(path)
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    subprocess.run([exe, src, out, "ACAD2018", "DXF", "0", "1", name], timeout=300, creationflags=flags,
-                   capture_output=True)
+    try:
+        subprocess.run([exe, src, out, "ACAD2018", "DXF", "0", "1", name], timeout=300, creationflags=flags,
+                       capture_output=True)
+    except subprocess.TimeoutExpired:
+        raise OSError(tr("The ODA File Converter did not finish in 5 minutes."))
     dxf = os.path.join(out, os.path.splitext(name)[0] + ".dxf")
     if not os.path.exists(dxf):
-        raise OSError("the ODA File Converter made no DXF")
+        raise OSError(tr("The ODA File Converter made no DXF."))
     return dxf
 
 
@@ -366,8 +374,12 @@ def read_with_gdal(path):
     gdal.SetConfigOption("DXF_INLINE_BLOCKS", "TRUE")
     try:
         ds = gdal.OpenEx(path, gdal.OF_VECTOR)
+    except RuntimeError:
+        ds = None
     finally:
         gdal.SetConfigOption("DXF_INLINE_BLOCKS", old)
+    if ds is None:
+        raise OSError(tr("This DWG drawing could not be opened: save it as DXF and try again."))
 
     def get(f, *names):
         for n in names:
@@ -459,19 +471,44 @@ def scale_plan(plan, s):
     return plan
 
 
+def _dwg_via_libredwg(path, work, feedback=None):
+    """The DXF of a DWG made by the LibreDWG shipped with the program (the reader CAD to GIS uses), or None when
+    it is not there or cannot read this drawing."""
+    from ..dwg import core as dwg
+
+    if not dwg.available():
+        return None
+    try:
+        out = dwg.to_dxf(path, feedback=feedback)
+    except dwg.DwgError as e:
+        if str(e) in ("cancelled", "timeout"):
+            raise OSError(tr("Reading the DWG drawing was stopped before it finished."))
+        return None
+    work.append(os.path.dirname(out))
+    return out
+
+
 def read_plan(path, units=0.0, encoding="", feedback=None):
     """A Plan in metres. units: metres per drawing unit, 0 = automatic."""
     low = path.lower()
-    if low.endswith(".dwg"):
-        exe = find_oda_converter()
-        if exe:
-            plan = read_dxf(dwg_to_dxf(path, exe), encoding, feedback)
-            plan.path = path
+    work = []                      # temporary folders of this read, removed at the end
+    try:
+        if low.endswith(".dwg"):
+            dxf = _dwg_via_libredwg(path, work, feedback)
+            exe = None if dxf else find_oda_converter()
+            if dxf is None and exe:
+                dxf = dwg_to_dxf(path, exe, work)
+            if dxf is not None:
+                plan = read_dxf(dxf, encoding, feedback)
+                plan.path = path
+            else:
+                plan = read_with_gdal(path)
+                plan.warnings.append(tr("This DWG drawing was read through GDAL, which reads AutoCAD 2000 format "
+                                        "only and no block attributes. For best results save the drawing as DXF."))
         else:
-            plan = read_with_gdal(path)
-            plan.warnings.append("DWG read through GDAL (AutoCAD 2000 format only; no block attributes). "
-                                 "For best results save the drawing as DXF.")
-    else:
-        plan = read_dxf(path, encoding, feedback)
+            plan = read_dxf(path, encoding, feedback)
+    finally:
+        for folder in work:
+            shutil.rmtree(folder, ignore_errors=True)
     s = units if units and units > 0 else guess_scale(plan)
     return scale_plan(plan, s)

@@ -89,9 +89,17 @@ class ToolError(Exception):
 _PERCENT = re.compile(r"(\d{1,3}(?:\.\d+)?)\s*%")
 
 
+class RunOutput(str):
+    """The text a tool printed. ``timed_out`` is True when the process was stopped because ``timeout`` ran out
+    (as opposed to the user cancelling); the code returned with it is None in both cases."""
+
+    timed_out = False
+
+
 def run(args, cwd=None, feedback=None, progress=None, timeout=None, env=None):
     """Run a command line; returns (code, output). Lines with a percentage move ``progress(p)``; cancelling the
-    feedback (or passing ``timeout`` seconds) stops the process (code None)."""
+    feedback (or passing ``timeout`` seconds) stops the process (code None). When it was the timeout,
+    ``output.timed_out`` is True."""
     import time
 
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -116,12 +124,56 @@ def run(args, cwd=None, feedback=None, progress=None, timeout=None, env=None):
     th.start()
     while proc.poll() is None:
         th.join(0.2)
-        if (feedback is not None and feedback.isCanceled()) or (timeout and time.time() - start > timeout):
+        cancelled = feedback is not None and feedback.isCanceled()
+        timed_out = bool(timeout) and time.time() - start > timeout
+        if cancelled or timed_out:
             proc.kill()
             proc.wait()
             th.join(1)
             proc.stdout.close()
-            return None, "".join(out)
+            text = RunOutput("".join(out))
+            text.timed_out = timed_out and not cancelled
+            return None, text
     th.join(2)
     proc.stdout.close()
-    return proc.returncode, "".join(out)
+    return proc.returncode, RunOutput("".join(out))
+
+
+# folders the tools of this program make in the temporary folder; a crash or a forced close leaves them behind
+STALE_TEMP_PREFIXES = ("biruni_dwg_", "biruni_dxf_", "biruni_pdal_", "biruni_ground_", "biruni_align_", "biruni_pkg_")
+STALE_TEMP_DAYS = 1
+
+
+def sweep_stale_temp(max_age_days=STALE_TEMP_DAYS, base=None, prefixes=STALE_TEMP_PREFIXES):
+    """Delete the leftover work folders of the tools above that are older than ``max_age_days``. Only folders of
+    the temporary folder whose names start with one of the known prefixes are touched. Returns how many went."""
+    import shutil
+    import tempfile
+    import time
+
+    base = base or tempfile.gettempdir()
+    limit = time.time() - max_age_days * 86400
+    removed = 0
+    try:
+        names = os.listdir(base)
+    except OSError:
+        return 0
+    for name in names:
+        if not name.startswith(tuple(prefixes)):
+            continue
+        path = os.path.join(base, name)
+        try:
+            if os.path.islink(path) or not os.path.isdir(path) or os.path.getmtime(path) > limit:
+                continue
+            shutil.rmtree(path, ignore_errors=True)
+            removed += not os.path.exists(path)
+        except OSError:
+            continue
+    return removed
+
+
+def sweep_stale_temp_later():
+    """The same sweep on a background thread (a drone-cloud work folder holds gigabytes): called once at start-up."""
+    import threading
+
+    threading.Thread(target=sweep_stale_temp, name="biruni-temp-sweep", daemon=True).start()

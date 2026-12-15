@@ -81,7 +81,13 @@ def safe_name(name, used):
 def write_gpkg(dataset, path, crs=None):
     """Write every non-empty layer to the GeoPackage at path (replaced). Returns [(table, kind, count)]."""
     if os.path.exists(path):
-        os.remove(path)
+        try:
+            os.remove(path)
+        except OSError:
+            from ..i18n import tr
+
+            raise FormatError(tr("Cannot replace {p} - is it open in the project or in another program? Close it "
+                                 "or choose another file name.").format(p=path))
     drv = ogr.GetDriverByName("GPKG")
     ds = drv.CreateDataSource(path)
     if ds is None:

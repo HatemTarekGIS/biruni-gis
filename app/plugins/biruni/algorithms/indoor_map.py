@@ -1,4 +1,5 @@
 import os
+import subprocess
 
 from qgis.core import (Qgis, QgsProcessingContext, QgsProcessingException, QgsProcessingLayerPostProcessorInterface,
                        QgsProcessingParameterCrs, QgsProcessingParameterEnum, QgsProcessingParameterFile,
@@ -122,6 +123,9 @@ class FloorPlanToIndoorMap(BiruniAlgorithm):
                 raise QgsProcessingException(tr("Binary DXF files are not supported: save the drawing as an ASCII "
                                                 "DXF."))
             raise QgsProcessingException(str(e))
+        except subprocess.TimeoutExpired:
+            raise QgsProcessingException(tr("The converter did not finish in time: save the drawing as DXF and "
+                                            "try again."))
         except OSError as e:
             raise QgsProcessingException(tr("Could not read {p}").format(p=str(e)))
         gpkg = result["gpkg"]

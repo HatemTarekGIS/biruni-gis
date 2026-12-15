@@ -9,7 +9,7 @@ import uuid
 from qgis.core import (QgsCoordinateReferenceSystem, QgsFeature, QgsField, QgsFields, QgsGeometry, QgsLineSymbol,
                        QgsMarkerSymbol, QgsPointXY, QgsProject, QgsSingleSymbolRenderer, QgsVectorFileWriter,
                        QgsVectorLayer)
-from qgis.PyQt.QtCore import QMetaType
+from qgis.PyQt.QtCore import QDate, QDateTime, QMetaType, Qt, QTime
 
 from ..i18n import tr
 from .analysis import analyse, distance_area
@@ -20,17 +20,18 @@ WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
 
 LAYERS = {  # role: (table, geometry, [(field, type)])
     "points": ("gps_points", "Point", [
-        ("track_id", "s"), ("time", "s"), ("lat", "d"), ("lon", "d"), ("alt", "d"), ("speed_kmh", "d"),
+        ("track_id", "s"), ("time", "t"), ("lat", "d"), ("lon", "d"), ("alt", "d"), ("speed_kmh", "d"),
         ("course", "d"), ("satellites", "i"), ("hdop", "d"), ("accuracy_m", "d")]),
     "tracks": ("gps_tracks", "LineString", [
-        ("track_id", "s"), ("name", "s"), ("start", "s"), ("end", "s"), ("duration_min", "d"),
+        ("track_id", "s"), ("name", "s"), ("start", "t"), ("end", "t"), ("duration_min", "d"),
         ("moving_min", "d"), ("distance_km", "d"), ("avg_kmh", "d"), ("moving_avg_kmh", "d"),
         ("max_kmh", "d"), ("points", "i"), ("stops", "i"), ("source", "s")]),
     "stops": ("gps_stops", "Point", [
-        ("track_id", "s"), ("start", "s"), ("end", "s"), ("minutes", "d"), ("lat", "d"), ("lon", "d")]),
+        ("track_id", "s"), ("start", "t"), ("end", "t"), ("minutes", "d"), ("lat", "d"), ("lon", "d")]),
 }
 TITLES = {"points": "GPS points", "tracks": "GPS tracks", "stops": "GPS stops"}
-_TYPES = {"s": QMetaType.Type.QString, "d": QMetaType.Type.Double, "i": QMetaType.Type.Int}
+_TYPES = {"s": QMetaType.Type.QString, "d": QMetaType.Type.Double, "i": QMetaType.Type.Int,
+          "t": QMetaType.Type.QDateTime}
 
 
 def _fields(spec):
@@ -44,18 +45,38 @@ def _iso(t):
     return t.astimezone().replace(microsecond=0).isoformat(sep=" ") if t else ""
 
 
+def to_qdatetime(t):
+    """A datetime as a QDateTime in UTC (a naive one is taken as UTC), or None."""
+    if t is None:
+        return None
+    if t.tzinfo is not None:
+        t = t.astimezone(dt.timezone.utc)
+    return QDateTime(QDate(t.year, t.month, t.day), QTime(t.hour, t.minute, t.second), Qt.TimeSpec.UTC)
+
+
+def _cell(layer, name, value):
+    """A value ready for the field: times go as date-times in UTC into the date-time fields the layers are made
+    with, and as the text they always were into the text fields of a project database from an older version."""
+    if isinstance(value, dt.datetime) or (value is None and name in ("time", "start", "end")):
+        idx = layer.fields().indexOf(name)
+        if idx >= 0 and layer.fields().at(idx).type() == QMetaType.Type.QDateTime:
+            return to_qdatetime(value)
+        return _iso(value)
+    return value
+
+
 def _feature(layer, geometry, values):
     """Feature with attributes set by field name (GeoPackage layers start with an "fid" field)."""
     f = QgsFeature(layer.fields())
     f.setGeometry(geometry)
     for name, value in values.items():
-        f.setAttribute(name, value)
+        f.setAttribute(name, _cell(layer, name, value))
     return f
 
 
 def _named(layer, values):
     fields = layer.fields()
-    return {fields.indexOf(k): v for k, v in values.items() if fields.indexOf(k) >= 0}
+    return {fields.indexOf(k): _cell(layer, k, v) for k, v in values.items() if fields.indexOf(k) >= 0}
 
 
 def _style(role, layer, accent="#0E7C74"):
@@ -153,7 +174,7 @@ class TrackRecorder:
     def _add_point_feature(self, fix):
         lyr = self.layers["points"]
         f = _feature(lyr, QgsGeometry.fromPointXY(QgsPointXY(fix.lon, fix.lat)), {
-            "track_id": self.track_id, "time": _iso(fix.time), "lat": fix.lat, "lon": fix.lon, "alt": fix.alt,
+            "track_id": self.track_id, "time": fix.time, "lat": fix.lat, "lon": fix.lon, "alt": fix.alt,
             "speed_kmh": fix.speed_kmh, "course": fix.course, "satellites": fix.satellites, "hdop": fix.hdop,
             "accuracy_m": fix.accuracy_m})
         ok, out = lyr.dataProvider().addFeatures([f])
@@ -225,7 +246,7 @@ class TrackRecorder:
             return
         lyr = self.layers["tracks"]
         st = stats or analyse(self.points)
-        attrs = {"track_id": self.track_id, "name": self.name, "start": _iso(st.start), "end": _iso(st.end),
+        attrs = {"track_id": self.track_id, "name": self.name, "start": st.start, "end": st.end,
                  "duration_min": round(st.duration_s / 60, 1), "moving_min": round(st.moving_s / 60, 1),
                  "distance_km": round(st.distance_m / 1000, 3), "avg_kmh": st.avg_kmh,
                  "moving_avg_kmh": st.moving_avg_kmh, "max_kmh": st.max_kmh, "points": st.points,
@@ -254,7 +275,7 @@ class TrackRecorder:
             feats = []
             for s in st.stops:
                 feats.append(_feature(lyr, QgsGeometry.fromPointXY(QgsPointXY(s.lon, s.lat)), {
-                    "track_id": self.track_id, "start": _iso(s.start), "end": _iso(s.end), "minutes": s.minutes,
+                    "track_id": self.track_id, "start": s.start, "end": s.end, "minutes": s.minutes,
                     "lat": s.lat, "lon": s.lon}))
             if feats:
                 ok, out = lyr.dataProvider().addFeatures(feats)

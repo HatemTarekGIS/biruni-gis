@@ -1,6 +1,7 @@
 import math
 import os
 import re
+import shutil
 
 from qgis.core import (Qgis, QgsAbstractGeometry, QgsCircularString, QgsCompoundCurve, QgsCurvePolygon, QgsFeature,
                        QgsField, QgsFields, QgsGeometry, QgsLineString, QgsPoint, QgsPointXY,
@@ -167,8 +168,8 @@ class CadToGis(BiruniAlgorithm):
         try:
             drawing = dxfmod.read(path, encoding)
         except ValueError:
-            raise QgsProcessingException(tr("Binary DXF and DWG files are not supported: save the drawing as an "
-                                            "ASCII DXF, or use DWG / DXF Import."))
+            raise QgsProcessingException(tr("Binary DXF files are not supported: save the drawing as an ASCII "
+                                            "DXF, or use DWG / DXF Import."))
         except OSError as e:
             raise QgsProcessingException(tr("Could not read {p}").format(p=f"{path}: {e}"))
         return drawing
@@ -191,7 +192,13 @@ class CadToGis(BiruniAlgorithm):
                 raise QgsProcessingException(tr("DWG drawings older than R13 cannot be read: save it as DXF."))
             if why == "cancelled":
                 raise QgsProcessingException(tr("Cancelled."))
+            if why == "timeout":
+                raise QgsProcessingException(tr("LibreDWG did not finish reading the drawing in time: save it as "
+                                                "DXF, or use DWG / DXF Import."))
             raise QgsProcessingException(tr("The DWG drawing could not be read: {e}").format(e=why))
+        if not hasattr(self, "_temp"):
+            self._temp = []
+        self._temp.append(os.path.dirname(out))   # the DXF's own work folder: removed when the run ends
         feedback.pushInfo(tr("DWG drawing (AutoCAD {v}) read with LibreDWG.").format(v=dwg.NAMES.get(ver, ver)))
         return out
 
@@ -230,6 +237,15 @@ class CadToGis(BiruniAlgorithm):
 
     # ---- main ------------------------------------------------------------
     def processAlgorithm(self, parameters, context, feedback):  # noqa: N802
+        self._temp = []
+        try:
+            return self._process(parameters, context, feedback)
+        finally:
+            for folder in self._temp:
+                shutil.rmtree(folder, ignore_errors=True)
+            self._temp = []
+
+    def _process(self, parameters, context, feedback):
         path = self.parameterAsFile(parameters, self.INPUT, context)
         crs = self.parameterAsCrs(parameters, self.CRS, context)
         per_layer = self.parameterAsEnum(parameters, self.SPLIT, context) == 1
@@ -254,7 +270,12 @@ class CadToGis(BiruniAlgorithm):
         # records: kind -> list of dicts(geometry, cad_layer, values)
         recs = {k: [] for k in KINDS}
         attr_tags = {}      # cad layer (or "") -> ordered tags
-        for e in drawing.entities:
+        n_entities = max(len(drawing.entities), 1)
+        for k, e in enumerate(drawing.entities):
+            if k % 500 == 0:
+                if feedback.isCanceled():
+                    return {}
+                feedback.setProgress(40.0 * k / n_entities)
             r = entity_geometry(e, close_tol)
             if r is None:
                 continue
@@ -306,6 +327,19 @@ class CadToGis(BiruniAlgorithm):
                         r["g"] = QgsGeometry(r["g"].constGet().segmentize(
                             0.0001, QgsAbstractGeometry.SegmentationToleranceType.MaximumDifference))
 
+        if crs.isValid() and crs.isGeographic():
+            reach = 0.0
+            for kind in recs:
+                for r in recs[kind]:
+                    bb = r["g"].boundingBox()
+                    reach = max(reach, abs(bb.xMinimum()), abs(bb.xMaximum()), abs(bb.yMinimum()), abs(bb.yMaximum()))
+            if reach > 360:
+                feedback.pushWarning(tr("The coordinate system is in degrees, but the drawing's coordinates reach "
+                                        "{v:,.0f}: it is probably in metres. Choose a projected coordinate system "
+                                        "(for example the UTM zone of the site), or the layers will be in the wrong "
+                                        "place.").format(v=reach))
+        if feedback.isCanceled():
+            return {}
         tables = self._write(recs, attr_tags, per_layer, crs, out_path, context, feedback)
         if not tables:
             raise QgsProcessingException(tr("Nothing to convert was found in the drawing."))

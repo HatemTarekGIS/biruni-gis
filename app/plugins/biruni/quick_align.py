@@ -10,6 +10,7 @@ moving, turning, scaling and fitting to point pairs are one line each.
 import cmath
 import math
 import os
+import shutil
 import tempfile
 
 from osgeo import gdal
@@ -123,15 +124,21 @@ def prepare_image(path, page=1, dpi=200, out_dir=None):
     Returns (raster path, width, height)."""
     src = path
     if path.lower().endswith(".pdf"):
+        own = out_dir is None
         out_dir = out_dir or tempfile.mkdtemp(prefix="biruni_align_")
-        tif = os.path.join(out_dir, os.path.splitext(os.path.basename(path))[0] + f"_p{page}.tif")
-        name = path if page == 1 else f"PDF:{page}:{path}"
-        ds = gdal.OpenEx(name, open_options=[f"DPI={dpi}"])
-        gdal.Translate(tif, ds, format="GTiff", creationOptions=["COMPRESS=DEFLATE"])
-        ds = None
-        tif_ds = gdal.Open(tif, gdal.GA_Update)  # drop any georeference of a GeoPDF: we place it by hand
-        tif_ds.SetGeoTransform((0, 1, 0, 0, 0, 1))
-        tif_ds = None
+        try:
+            tif = os.path.join(out_dir, os.path.splitext(os.path.basename(path))[0] + f"_p{page}.tif")
+            name = path if page == 1 else f"PDF:{page}:{path}"
+            ds = gdal.OpenEx(name, open_options=[f"DPI={dpi}"])
+            gdal.Translate(tif, ds, format="GTiff", creationOptions=["COMPRESS=DEFLATE"])
+            ds = None
+            tif_ds = gdal.Open(tif, gdal.GA_Update)  # drop any georeference of a GeoPDF: we place it by hand
+            tif_ds.SetGeoTransform((0, 1, 0, 0, 0, 1))
+            tif_ds = None
+        except BaseException:
+            if own:
+                shutil.rmtree(out_dir, ignore_errors=True)
+            raise
         src = tif
     ds = gdal.Open(src)
     w, h = ds.RasterXSize, ds.RasterYSize
@@ -154,13 +161,16 @@ def export_geotiff(src, placement, crs_wkt, out_path, north_up=True, world_file=
     """Write the placed image as a GeoTIFF. ``north_up`` resamples it so every program reads it (a turned
     image otherwise needs a rotated geotransform, which CAD programs ignore)."""
     tmp = tempfile.mkdtemp(prefix="biruni_align_")
-    vrt = write_vrt(src, placement, crs_wkt, os.path.join(tmp, "placed.vrt"))
-    co = ["COMPRESS=DEFLATE", "TILED=YES"]
-    if north_up and abs(placement.a.imag) > 1e-12 * abs(placement.a):
-        gdal.Warp(out_path, vrt, format="GTiff", dstSRS=crs_wkt or None, dstAlpha=True, resampleAlg="bilinear",
-                  creationOptions=co + (["TFW=YES"] if world_file else []))
-    else:
-        gdal.Translate(out_path, vrt, format="GTiff", creationOptions=co + (["TFW=YES"] if world_file else []))
+    try:
+        vrt = write_vrt(src, placement, crs_wkt, os.path.join(tmp, "placed.vrt"))
+        co = ["COMPRESS=DEFLATE", "TILED=YES"]
+        if north_up and abs(placement.a.imag) > 1e-12 * abs(placement.a):
+            gdal.Warp(out_path, vrt, format="GTiff", dstSRS=crs_wkt or None, dstAlpha=True, resampleAlg="bilinear",
+                      creationOptions=co + (["TFW=YES"] if world_file else []))
+        else:
+            gdal.Translate(out_path, vrt, format="GTiff", creationOptions=co + (["TFW=YES"] if world_file else []))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
     return out_path
 
 
@@ -258,6 +268,9 @@ class QuickAligner(QObject):
         self.quiet_ids = quiet_ids
         self.canvas = iface.mapCanvas()
         self.src, w, h = prepare_image(image_path, page)
+        # a PDF page is drawn into a work folder of its own: it goes when the placement ends
+        self._page_dir = os.path.dirname(self.src) if os.path.abspath(self.src) != os.path.abspath(image_path) \
+            else None
         self.name = os.path.splitext(os.path.basename(image_path))[0]
         ext = self.canvas.extent()
         self.placement = Placement.fit_extent(w, h, ext.xMinimum(), ext.yMinimum(), ext.xMaximum(), ext.yMaximum())
@@ -350,6 +363,9 @@ class QuickAligner(QObject):
         return out_path
 
     def close(self):
+        if getattr(self, "_closed", False):
+            return
+        self._closed = True
         self.outline.reset(Qgis.GeometryType.Polygon)
         self.links.reset(Qgis.GeometryType.Line)
         self.canvas.scene().removeItem(self.outline)
@@ -362,6 +378,10 @@ class QuickAligner(QObject):
         if self.panel is not None:
             panel, self.panel = self.panel, None
             panel.close()
+        for folder in (self.tmp, self._page_dir):   # the see-through preview files and the PDF page picture
+            if folder:
+                shutil.rmtree(folder, ignore_errors=True)
+        self.tmp = self._page_dir = None
 
 
 class AlignPanel(QDialog):
@@ -484,8 +504,26 @@ class AlignPanel(QDialog):
         super().closeEvent(e)
 
 
-def start(plugin, path=None, page=1):
-    """Ask for an image (unless given) and start placing it."""
+def ask_page(parent, path):
+    """The page of a PDF to place: 1 for a one-page file, else the number the user picks (None = cancelled)."""
+    from osgeo import gdal as _gdal
+
+    try:
+        ds = _gdal.OpenEx(path, _gdal.OF_RASTER, open_options=["DPI=72"])
+        pages = max(1, len(ds.GetSubDatasets())) if ds is not None else 1
+    except RuntimeError:
+        pages = 1
+    if pages <= 1:
+        return 1
+    from qgis.PyQt.QtWidgets import QInputDialog
+
+    page, ok = QInputDialog.getInt(parent, tr("Place the image on the map"),
+                                   tr("Page of the PDF (1 to {n})").format(n=pages), 1, 1, pages)
+    return page if ok else None
+
+
+def start(plugin, path=None, page=None):
+    """Ask for an image (unless given) and start placing it. A PDF with several pages asks which page."""
     iface = plugin.iface
     if not path:
         path, _ = QFileDialog.getOpenFileName(iface.mainWindow(), tr("Choose a scan, a PDF or a photo"), "",
@@ -493,6 +531,17 @@ def start(plugin, path=None, page=1):
                                                                      "*.gif *.pdf)")
         if not path:
             return None
+    if page is None:
+        page = ask_page(iface.mainWindow(), path) if path.lower().endswith(".pdf") else 1
+        if page is None:
+            return None
+    previous = getattr(plugin, "_quick_align", None)
+    if previous is not None:    # a second start must not leave the first one's outline, tool and layer behind
+        try:
+            previous.close()
+        except Exception:  # noqa: BLE001 - it may already be closed
+            pass
+        plugin._quick_align = None
     try:
         aligner = QuickAligner(iface, path, page, getattr(getattr(plugin, "project", None), "_offered", None))
     except Exception as e:  # noqa: BLE001

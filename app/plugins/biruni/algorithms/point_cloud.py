@@ -14,7 +14,7 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
                        QgsProcessingParameterFileDestination, QgsProcessingParameterNumber,
                        QgsProcessingParameterPointCloudDestination, QgsProcessingParameterPointCloudLayer,
                        QgsProcessingParameterRasterDestination, QgsProcessingParameterRasterLayer,
-                       QgsProcessingParameterVectorDestination, QgsWkbTypes)
+                       QgsProcessingParameterVectorDestination, QgsUnitTypes, QgsWkbTypes)
 from qgis.PyQt.QtCore import QMetaType
 
 from ..i18n import tr
@@ -39,6 +39,16 @@ def pdal_exe():
     return found
 
 
+def _keep_window_alive():
+    """Let the progress window repaint and its Cancel button work while PDAL runs on the main thread (an
+    algorithm that cannot run in a thread would otherwise leave the window frozen for minutes)."""
+    from qgis.PyQt.QtCore import QCoreApplication, QThread
+
+    app = QCoreApplication.instance()
+    if app is not None and QThread.currentThread() is app.thread():
+        app.processEvents()
+
+
 def run_pdal(args, feedback=None):
     """Run pdal with arguments; returns stdout. Cancelling stops the process."""
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -53,6 +63,7 @@ def run_pdal(args, feedback=None):
                 proc.kill()
                 proc.communicate()
                 return None
+            _keep_window_alive()
     if proc.returncode != 0:
         raise QgsProcessingException(tr("PDAL failed: {e}").format(e=(err or out).strip()[-600:]))
     return out
@@ -61,19 +72,22 @@ def run_pdal(args, feedback=None):
 def run_pipeline(stages, feedback=None, metadata=False):
     """Run a PDAL pipeline (list of stages); returns its metadata when asked."""
     work = tempfile.mkdtemp(prefix="biruni_pdal_")
-    path = os.path.join(work, "pipeline.json")
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump({"pipeline": stages}, f)
-    args = ["pipeline", path]
-    meta = os.path.join(work, "metadata.json")
-    if metadata:
-        args += ["--metadata", meta]
-    if run_pdal(args, feedback) is None:
-        return None
-    if metadata:
-        with open(meta, encoding="utf-8") as f:
-            return json.load(f)
-    return {}
+    try:
+        path = os.path.join(work, "pipeline.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"pipeline": stages}, f)
+        args = ["pipeline", path]
+        meta = os.path.join(work, "metadata.json")
+        if metadata:
+            args += ["--metadata", meta]
+        if run_pdal(args, feedback) is None:
+            return None
+        if metadata:
+            with open(meta, encoding="utf-8") as f:
+                return json.load(f)
+        return {}
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
 
 
 def summary(path, feedback=None):
@@ -219,6 +233,15 @@ class GroundFromPoints(BiruniAlgorithm):
         return super().flags() | Qgis.ProcessingAlgorithmFlag.NoThreading
 
     def processAlgorithm(self, parameters, context, feedback):  # noqa: N802
+        # the classified cloud and the surface model of every run live in this folder (gigabytes on a drone
+        # cloud): it goes when the run ends, however it ends
+        work = tempfile.mkdtemp(prefix="biruni_ground_")
+        try:
+            return self._run(parameters, context, feedback, work)
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+
+    def _run(self, parameters, context, feedback, work):
         import processing
 
         layer = self.parameterAsPointCloudLayer(parameters, self.INPUT, context)
@@ -230,7 +253,6 @@ class GroundFromPoints(BiruniAlgorithm):
         mode = self.parameterAsEnum(parameters, self.MODE, context)
         noise = self.parameterAsBool(parameters, self.NOISE, context)
         crs = self.parameterAsCrs(parameters, self.CRS, context)
-        work = tempfile.mkdtemp(prefix="biruni_ground_")
 
         feedback.pushInfo(tr("Reading the point cloud…"))
         info = summary(src, feedback)
@@ -401,8 +423,13 @@ class ElevationProfile(BiruniAlgorithm):
             work_crs = rcrs
         to_work = QgsCoordinateTransform(lines.sourceCrs(), work_crs, context.transformContext())
         to_dem = QgsCoordinateTransform(work_crs, rcrs, context.transformContext())
+        # the lines are measured in the units of the working system (feet for a DEM in feet): the step and the
+        # distances written are in metres, so they are converted from and to those units
+        per_metre = QgsUnitTypes.fromUnitToUnitFactor(Qgis.DistanceUnit.Meters, work_crs.mapUnits()) or 1.0
         step = self.parameterAsDouble(parameters, self.STEP, context)
-        if not step:
+        if step:
+            step *= per_metre
+        else:
             step = dem.rasterUnitsPerPixelX()
             if rcrs.isGeographic():
                 da = QgsDistanceArea()
@@ -432,15 +459,18 @@ class ElevationProfile(BiruniAlgorithm):
                 length = part.length()
                 d = 0.0
                 while True:
+                    if len(rows) % 2000 == 0 and feedback.isCanceled():
+                        return {}
                     p = part.interpolate(min(d, length)).asPoint()
                     pd = QgsPointXY(to_dem.transform(p))
                     value, ok = provider.sample(pd, 1)
                     elev = float(value) if ok and value == value else None
                     feat = QgsFeature(fields)
                     feat.setGeometry(QgsGeometry.fromPointXY(pd))
-                    feat.setAttributes([f.id(), round(offset + min(d, length), 3), elev])
+                    metres = (offset + min(d, length)) / per_metre
+                    feat.setAttributes([f.id(), round(metres, 3), elev])
                     sink.addFeature(feat, QgsFeatureSink.Flag.FastInsert)
-                    rows.append((f.id(), offset + min(d, length), elev))
+                    rows.append((f.id(), metres, elev))
                     if elev is not None:
                         stats["min"] = elev if stats["min"] is None else min(stats["min"], elev)
                         stats["max"] = elev if stats["max"] is None else max(stats["max"], elev)
@@ -448,7 +478,7 @@ class ElevationProfile(BiruniAlgorithm):
                         break
                     d += step
                 offset += length
-            stats["length"] += offset
+            stats["length"] += offset / per_metre
             feedback.setProgress(100 * (n + 1) / total)
         csv = self.parameterAsFileOutput(parameters, self.CSV, context)
         results = {self.OUTPUT: sid, "POINT_COUNT": len(rows), "MIN_ELEVATION": stats["min"],
@@ -503,13 +533,16 @@ class StockpileVolume(BiruniAlgorithm):
             createByDefault=False))
 
     @staticmethod
+    def uncertainty_parts(area, perimeter, cell_side, sigma_z, mean_thickness):
+        """(vertical, edge) one-sigma parts of the volume uncertainty (m³): the surface's vertical error over the
+        whole area (fully correlated inside the area, so conservative) and the edge error of cells half in, half
+        out of the polygon."""
+        return sigma_z * area, perimeter * cell_side * abs(mean_thickness) / 4.0
+
+    @staticmethod
     def uncertainty(area, perimeter, cell_side, sigma_z, mean_thickness):
-        """One-sigma volume uncertainty (m³): the surface's vertical error over the
-        whole area (fully correlated, so conservative) combined with the edge
-        error of cells half in, half out of the polygon."""
-        vertical = sigma_z * area
-        edge = perimeter * cell_side * abs(mean_thickness) / 4.0
-        return math.hypot(vertical, edge)
+        """One-sigma volume uncertainty (m³) of one area: the two parts of uncertainty_parts combined."""
+        return math.hypot(*StockpileVolume.uncertainty_parts(area, perimeter, cell_side, sigma_z, mean_thickness))
 
     @staticmethod
     def _window(ds, rect):
@@ -626,7 +659,9 @@ class StockpileVolume(BiruniAlgorithm):
                     zv = z[valid]
                     area = n_in * cell
                     thickness = float(np.abs(diff[valid]).mean())
-                    sigma = self.uncertainty(area, geom.constGet().perimeter(), cell_side, sigma_z, thickness)
+                    sigma_v, sigma_e = self.uncertainty_parts(area, geom.constGet().perimeter(), cell_side,
+                                                              sigma_z, thickness)
+                    sigma = math.hypot(sigma_v, sigma_e)
                     vals = [round(area, 3), round(base_value, 3), round(above, 3), round(below, 3),
                             round(above - below, 3), round(float(zv.min()), 3), round(float(zv.max()), 3),
                             round(100.0 * valid.sum() / max(n_in, 1), 1), round(sigma, 3), round(1.96 * sigma, 3)]
@@ -634,6 +669,7 @@ class StockpileVolume(BiruniAlgorithm):
                         "name": str(f[label_field]) if label_field and f[label_field] not in (None, "") else
                         str(f.id()), "area": area, "base": base_value, "above": above, "below": below,
                         "net": above - below, "sigma": sigma, "sigma95": 1.96 * sigma,
+                        "sigma_v": sigma_v, "sigma_e": sigma_e,
                         "covered": 100.0 * valid.sum() / max(n_in, 1)})
             out = QgsFeature(fields)
             out.setGeometry(f.geometry())
@@ -696,19 +732,30 @@ class StockpileVolume(BiruniAlgorithm):
 def _report_headers():
     return [tr("Area name"), tr("Area (m²)"), tr("Base level (m)"), tr("Above the base / fill (m³)"),
             tr("Below the base / cut (m³)"), tr("Net (m³)"), tr("Uncertainty ±1σ (m³)"), tr("Uncertainty 95% (m³)"),
-            tr("Covered (%)")]
+            tr("Covered (%)"), tr("Vertical part ±1σ (m³)"), tr("Edge part ±1σ (m³)")]
 
 
 def _report_values(r):
     return [r["name"], round(r["area"], 2), round(r["base"], 3), round(r["above"], 2), round(r["below"], 2),
-            round(r["net"], 2), round(r["sigma"], 2), round(r["sigma95"], 2), round(r["covered"], 1)]
+            round(r["net"], 2), round(r["sigma"], 2), round(r["sigma95"], 2), round(r["covered"], 1),
+            round(r.get("sigma_v", r["sigma"]), 2), round(r.get("sigma_e", 0.0), 2)]
+
+
+def total_uncertainty(rows):
+    """One-sigma uncertainty (m³) of the summed volume of several areas from the same surface: the vertical errors
+    are the same surface error, so they add linearly; the edge errors are independent and add in quadrature."""
+    vertical = sum(r.get("sigma_v", r["sigma"]) for r in rows)
+    edge = math.sqrt(sum(r.get("sigma_e", 0.0) ** 2 for r in rows))
+    return math.hypot(vertical, edge)
 
 
 def _report_notes(meta):
     return [(tr("Surface"), meta["surface"]), (tr("Coordinate system"), meta["crs"]),
             (tr("Base"), meta["base"]), (tr("Cell size (m)"), f"{meta['cell']:.3f}"),
             (tr("Vertical accuracy σz (m)"), f"{meta['sigma_z']:.3f}"),
-            (tr("Uncertainty"), tr("σz × area (fully correlated) combined with the edge cells; 95% = 1.96σ."))]
+            (tr("Uncertainty"), tr("σz × area (fully correlated) combined with the edge cells; 95% = 1.96σ.")),
+            (tr("Uncertainty of the total"), tr("The vertical parts of all areas add up (they come from the same "
+                                                  "surface); the edge parts add as independent errors."))]
 
 
 def write_volume_xlsx(path, rows, meta):
@@ -739,10 +786,12 @@ def write_volume_xlsx(path, rows, meta):
     if rows:
         ws.append([tr("Total"), f"=SUM(B{first}:B{last})", "", f"=SUM(D{first}:D{last})",
                    f"=SUM(E{first}:E{last})", f"=SUM(F{first}:F{last})",
-                   f"=SQRT(SUMSQ(G{first}:G{last}))", f"=SQRT(SUMSQ(H{first}:H{last}))", ""])
+                   f"=SQRT(SUM(J{first}:J{last})^2+SUMSQ(K{first}:K{last}))",
+                   f"=1.96*SQRT(SUM(J{first}:J{last})^2+SUMSQ(K{first}:K{last}))", "",
+                   f"=SUM(J{first}:J{last})", f"=SQRT(SUMSQ(K{first}:K{last}))"])
         for c in ws[ws.max_row]:
             c.font = Font(bold=True)
-    for col, width in zip("ABCDEFGHI", (24, 12, 13, 18, 18, 14, 16, 16, 11)):
+    for col, width in zip("ABCDEFGHIJK", (24, 12, 13, 18, 18, 14, 16, 16, 11, 16, 16)):
         ws.column_dimensions[col].width = width
     wb.save(path)
 
@@ -764,8 +813,9 @@ def write_volume_pdf(path, rows, meta):
     if rows:
         total = [tr("Total"), round(sum(r["area"] for r in rows), 2), "", round(sum(r["above"] for r in rows), 2),
                  round(sum(r["below"] for r in rows), 2), round(sum(r["net"] for r in rows), 2),
-                 round(math.sqrt(sum(r["sigma"] ** 2 for r in rows)), 2),
-                 round(math.sqrt(sum(r["sigma95"] ** 2 for r in rows)), 2), ""]
+                 round(total_uncertainty(rows), 2), round(1.96 * total_uncertainty(rows), 2), "",
+                 round(sum(r.get("sigma_v", r["sigma"]) for r in rows), 2),
+                 round(math.sqrt(sum(r.get("sigma_e", 0.0) ** 2 for r in rows)), 2)]
         body += "<tr>" + "".join(f"<td><b>{h.escape(str(v))}</b></td>" for v in total) + "</tr>"
     doc = QTextDocument()
     doc.setHtml(f"""<html><body dir="{direction}" style="font-family:'Segoe UI',Tahoma,Arial">

@@ -1,5 +1,6 @@
 """WhatsApp chat locations to points: the locations a field team sent in a chat,
 with who sent them, when, and what they said about them."""
+import math
 import os
 import re
 import zipfile
@@ -7,7 +8,8 @@ from datetime import datetime
 from urllib.parse import unquote
 
 from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsFeature, QgsFeatureSink, QgsField, QgsFields,
-                       QgsGeometry, QgsPointXY, QgsProcessingException, QgsProcessingParameterDateTime,
+                       QgsGeometry, QgsPointXY, QgsProcessingException, QgsProcessingParameterBoolean,
+                       QgsProcessingParameterDateTime,
                        QgsProcessingParameterEnum, QgsProcessingParameterFeatureSink, QgsProcessingParameterFile,
                        QgsProcessingParameterString)
 from qgis.PyQt.QtCore import QDate, QDateTime, QMetaType, QTime
@@ -24,6 +26,8 @@ _TIME = r"(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?\s*([AaPp]\.?\s?[Mm]\.?|ص|م)?"
 IOS_RE = re.compile(rf"^\s*\[{_DATE},?\s*{_TIME}\]\s*(.*)$")
 ANDROID_RE = re.compile(rf"^\s*{_DATE},?\s*{_TIME}\s*[-–]\s(.*)$")
 SENDER_RE = re.compile(r"^([^:]{1,80}?):\s(.*)$", re.S)
+# a system line that has a colon in it ('You changed the subject to "Site: North"') is not "sender: message"
+QUOTE_RE = re.compile('["“”«»]')
 URL_RE = re.compile(r"(?:https?://|geo:)\S+", re.I)
 SHORT_RE = re.compile(r"https?://(?:maps\.app\.goo\.gl|goo\.gl/maps|g\.co/kgs)/\S*", re.I)
 LIVE_RE = re.compile(r"live location|الموقع المباشر|موقعي المباشر|موقع مباشر", re.I)
@@ -40,6 +44,14 @@ DMS_TEXT_RE = re.compile(r"(\d{1,3}\s*°[^°\n]{0,18}?[NSns])[\s,]*(\d{1,3}\s*°
 LABEL_RE = re.compile(r"^\s*(?:location|الموقع|موقع)\s*:\s*", re.I)
 
 AUTO, DAY_FIRST, MONTH_FIRST = 0, 1, 2
+
+
+def is_system_sender(name):
+    """True when the text before the first colon of a line is a sentence of WhatsApp itself, not a person."""
+    if QUOTE_RE.search(name):
+        return True
+    words = name.split()
+    return len(words) >= 3 and words[0].lower() in ("you", "أنت")
 
 
 def clean(line):
@@ -88,6 +100,8 @@ def parse_messages(text):
             continue
         body = line[m.start(8):]
         sm = SENDER_RE.match(body)
+        if sm and is_system_sender(sm.group(1)):
+            sm = None
         sender, msg = (sm.group(1).strip(), sm.group(2)) if sm else ("", body)
         ampm = (m.group(7) or "").replace(".", "").replace(" ", "").lower()
         messages.append({"line": no, "date": (int(m.group(1)), int(m.group(2)), int(m.group(3))),
@@ -198,10 +212,31 @@ def context_for(messages, i):
     return ""
 
 
-def extract(text, order=AUTO, sender_filter="", date_from=None, date_to=None):
+def swap_suspects(points):
+    """Typed coordinates that look written longitude first: [point] among ``points``. The positions given as map
+    links are trusted: a typed pair that lies far from them, but close to them when its two numbers are swapped,
+    is a suspect. Without any link there is nothing to compare with."""
+    ref = sorted((p["lat"], p["lon"]) for p in points if not p.get("typed"))
+    if not ref:
+        return []
+    mlat = sorted(r[0] for r in ref)[len(ref) // 2]
+    mlon = sorted(r[1] for r in ref)[len(ref) // 2]
+    out = []
+    for p in points:
+        if not p.get("typed"):
+            continue
+        read = math.hypot(p["lat"] - mlat, p["lon"] - mlon)
+        swapped = math.hypot(p["lon"] - mlat, p["lat"] - mlon)
+        if abs(p["lon"]) <= 90 and abs(p["lat"]) <= 180 and read > 5 and swapped < read / 5:
+            out.append(p)
+    return out
+
+
+def extract(text, order=AUTO, sender_filter="", date_from=None, date_to=None, lon_first=False):
     """Locations of a chat: (points, info). points: [{lat, lon, sender, sent_at,
-    message, context, link, line}]; info: counts, short links, live locations,
-    date order used."""
+    message, context, link, line, typed}]; info: counts, short links, live locations,
+    date order used, typed pairs that look swapped. ``lon_first`` reads the coordinates typed in messages as
+    longitude, latitude."""
     messages = parse_messages(text)
     found = date_order(messages)
     if order == DAY_FIRST:
@@ -228,11 +263,17 @@ def extract(text, order=AUTO, sender_filter="", date_from=None, date_to=None):
             live.append((m["line"], m["sender"]))
             continue
         lat, lon, link, line = loc
+        typed = not link
+        if typed and lon_first:
+            lat, lon = lon, lat
+            if not _valid(lat, lon):
+                continue
         points.append({"lat": lat, "lon": lon, "sender": m["sender"], "sent_at": when,
                        "message": LABEL_RE.sub("", line) or line, "context": context_for(messages, i),
-                       "link": link, "line": m["line"]})
+                       "link": link, "line": m["line"], "typed": typed})
     info = {"messages": len(messages), "short": short, "live": live, "order": used,
-            "order_guessed": found is None and order == AUTO}
+            "order_guessed": found is None and order == AUTO,
+            "swap_suspects": [] if lon_first else swap_suspects(points)}
     return points, info
 
 
@@ -251,8 +292,8 @@ class WhatsAppLocations(BiruniAlgorithm):
             "(maps.app.goo.gl) do not contain the position and live locations are not saved in the export: "
             "both are listed in the log so they can be asked for again.")
 
-    INPUT, DATE_ORDER, SENDER, DATE_FROM, DATE_TO, OUTPUT = (
-        "INPUT", "DATE_ORDER", "SENDER", "DATE_FROM", "DATE_TO", "OUTPUT")
+    INPUT, DATE_ORDER, SENDER, DATE_FROM, DATE_TO, LON_FIRST, OUTPUT = (
+        "INPUT", "DATE_ORDER", "SENDER", "DATE_FROM", "DATE_TO", "LON_FIRST", "OUTPUT")
     ORDERS = ["Automatic", "Day first (31/12/2024)", "Month first (12/31/2024)"]
 
     def initAlgorithm(self, config=None):  # noqa: N802
@@ -267,6 +308,8 @@ class WhatsAppLocations(BiruniAlgorithm):
             self.DATE_FROM, tr("From date"), Qgis.ProcessingDateTimeParameterDataType.Date, optional=True))
         self.addParameter(QgsProcessingParameterDateTime(
             self.DATE_TO, tr("To date"), Qgis.ProcessingDateTimeParameterDataType.Date, optional=True))
+        self.addParameter(QgsProcessingParameterBoolean(
+            self.LON_FIRST, tr("Typed coordinates are written longitude first (x, y)"), defaultValue=False))
         self.addParameter(QgsProcessingParameterFeatureSink(
             self.OUTPUT, tr("Chat locations"), Qgis.ProcessingSourceType.VectorPoint))
 
@@ -290,7 +333,8 @@ class WhatsAppLocations(BiruniAlgorithm):
         points, info = extract(text, self.parameterAsEnum(parameters, self.DATE_ORDER, context),
                                self.parameterAsString(parameters, self.SENDER, context),
                                self._date(parameters, self.DATE_FROM, context),
-                               self._date(parameters, self.DATE_TO, context))
+                               self._date(parameters, self.DATE_TO, context),
+                               self.parameterAsBool(parameters, self.LON_FIRST, context))
         if not info["messages"]:
             raise QgsProcessingException(tr("This file does not look like an exported WhatsApp chat."))
 
@@ -314,6 +358,13 @@ class WhatsAppLocations(BiruniAlgorithm):
         if info["order_guessed"]:
             feedback.pushWarning(tr("The dates could be day/month or month/day; read as day first. Choose the "
                                     "order of the dates if they look wrong."))
+        if info["swap_suspects"]:
+            feedback.pushWarning(tr("{n} typed coordinates are far from the map links of the chat but close to "
+                                    "them when latitude and longitude are swapped (longitude first?). Run again "
+                                    "with the longitude-first option if they are:").format(
+                                        n=len(info["swap_suspects"])))
+            for p in info["swap_suspects"][:20]:
+                feedback.pushWarning(f"  {tr('line')} {p['line']} - {p['sender']}: {p['lat']}, {p['lon']}")
         if info["short"]:
             feedback.pushWarning(tr("{n} short map links (maps.app.goo.gl) have no position inside them - open "
                                     "them or ask for the location again:").format(n=len(info["short"])))

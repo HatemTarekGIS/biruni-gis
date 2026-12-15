@@ -1,9 +1,12 @@
 """The DWG buttons: open a DWG drawing as GIS layers (through CAD to GIS), and save layers or a DXF as a DWG."""
 import os
+import shutil
+import tempfile
+import threading
 
 from qgis.core import Qgis, QgsSettings, QgsVectorLayer
 from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtWidgets import QApplication, QFileDialog
+from qgis.PyQt.QtWidgets import QApplication, QFileDialog, QProgressDialog
 
 from ..i18n import tr
 from ..version import APP_NAME
@@ -94,6 +97,54 @@ def export_layers_dxf(layers, path, crs=None):
     return path
 
 
+class _Cancel:
+    """What the command-line runner asks (``isCanceled``) while the work is on its own thread."""
+
+    def __init__(self):
+        self.cancelled = False
+
+    def isCanceled(self):  # noqa: N802
+        return self.cancelled
+
+
+def run_with_cancel(parent, text, work):
+    """Run ``work(feedback)`` on a worker thread while a progress window with a Cancel button keeps the program
+    responsive. Returns work's result; what it raised is raised here."""
+    fb = _Cancel()
+    box = {}
+
+    def target():
+        try:
+            box["res"] = work(fb)
+        except BaseException as e:  # noqa: BLE001 - handed to the caller's thread
+            box["err"] = e
+
+    th = threading.Thread(target=target, name="biruni-dwg-write", daemon=True)
+    th.start()
+    dlg = QProgressDialog(text, tr("Cancel"), 0, 0, parent)
+    dlg.setWindowTitle(APP_NAME)
+    dlg.setWindowModality(Qt.WindowModality.WindowModal)
+    dlg.setMinimumDuration(300)
+    dlg.setAutoClose(False)
+    dlg.setAutoReset(False)
+
+    def _cancel():
+        fb.cancelled = True
+        dlg.setLabelText(tr("Cancelling…"))
+
+    dlg.canceled.connect(_cancel)
+    try:
+        while th.is_alive():
+            QApplication.processEvents()
+            th.join(0.05)
+    finally:
+        dlg.close()
+        dlg.deleteLater()
+    if "err" in box:
+        raise box["err"]
+    return box.get("res")
+
+
 def save_ui(plugin, out=None, dxf=None):
     """The layers selected in the Layers panel (or a DXF file, when none is) saved as an AutoCAD 2000 DWG."""
     if not core.available():
@@ -118,24 +169,34 @@ def save_ui(plugin, out=None, dxf=None):
     if many > 10000:     # LibreDWG's writer slows down with the size: 2,000 features take a second, 20,000 a minute
         _bar(plugin, tr("Writing {n} features as a DWG takes a few minutes.").format(n=many), Qgis.MessageLevel.Info, 8)
         QApplication.processEvents()
-    QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+    work_dir = None
     try:
         if layers:
-            import tempfile
-
-            dxf = export_layers_dxf(layers, os.path.join(tempfile.mkdtemp(prefix="biruni_dwg_"), "layers.dxf"))
-        res = core.to_dwg(dxf, out)
+            work_dir = tempfile.mkdtemp(prefix="biruni_dwg_")
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            try:
+                dxf = export_layers_dxf(layers, os.path.join(work_dir, "layers.dxf"))
+            finally:
+                QApplication.restoreOverrideCursor()
+        res = run_with_cancel(mw, tr("Writing the DWG drawing…"), lambda fb: core.to_dwg(dxf, out, fb))
     except (core.DwgError, OSError) as e:
-        QApplication.restoreOverrideCursor()
         why = str(e)
-        if why.startswith("lost"):
-            text = tr("LibreDWG could not write the whole drawing ({e} entities would be missing): save it as DXF "
-                      "instead.").format(e=why[5:])
+        if why == "cancelled":
+            _bar(plugin, tr("Writing the DWG was cancelled. The file that was there before is unchanged."),
+                 Qgis.MessageLevel.Info, 8)
+        elif why == "timeout":
+            _bar(plugin, tr("LibreDWG did not finish in {m} minutes, so nothing was written. The file that was "
+                            "there before is unchanged: save the drawing as DXF instead.").format(
+                                m=core.WRITE_TIMEOUT // 60), Qgis.MessageLevel.Critical, 0)
+        elif why.startswith("lost"):
+            _bar(plugin, tr("LibreDWG could not write the whole drawing ({e} entities would be missing): save it as "
+                            "DXF instead.").format(e=why[5:]), Qgis.MessageLevel.Critical, 0)
         else:
-            text = tr("The DWG could not be written: {e}").format(e=why[:300])
-        _bar(plugin, text, Qgis.MessageLevel.Critical, 0)
+            _bar(plugin, tr("The DWG could not be written: {e}").format(e=why[:300]), Qgis.MessageLevel.Critical, 0)
         return None
-    QApplication.restoreOverrideCursor()
+    finally:
+        if work_dir:
+            shutil.rmtree(work_dir, ignore_errors=True)
     text = tr("Saved «{f}» as an AutoCAD 2000 drawing (opens in every AutoCAD since 2000).").format(
         f=os.path.basename(out))
     if res["escaped"]:

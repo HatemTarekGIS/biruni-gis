@@ -11,6 +11,7 @@ written as \\U+XXXX, which AutoCAD shows.
 """
 import os
 import re
+import shutil
 import tempfile
 
 from .. import external_tools as xt
@@ -48,7 +49,8 @@ def _lines(out):
 
 
 def to_dxf(path, out=None, feedback=None):
-    """The DXF of a DWG (written to ``out``, or beside it in a new temporary folder). Returns its path."""
+    """The DXF of a DWG (written to ``out``, or beside it in a new temporary folder). Returns its path; when no
+    ``out`` is given the caller removes the folder of the returned file when it is done with it."""
     exe = xt.exe(TOOL, "dwg2dxf.exe")
     if exe is None:
         raise DwgError("missing")
@@ -57,15 +59,21 @@ def to_dxf(path, out=None, feedback=None):
         raise DwgError("not dwg")
     if ver < "AC1012":
         raise DwgError("too old")
+    made = None
     if out is None:
-        out = os.path.join(tempfile.mkdtemp(prefix="biruni_dwg_"),
-                           os.path.splitext(os.path.basename(path))[0] + ".dxf")
-    code, text = xt.run([exe, "-y", "-o", out, path], cwd=os.path.dirname(exe), feedback=feedback,
-                        timeout=READ_TIMEOUT)
-    if code is None:
-        raise DwgError("cancelled")
-    if code != 0 or not os.path.isfile(out) or os.path.getsize(out) < 100:
-        raise DwgError("failed: " + _lines(text))
+        made = tempfile.mkdtemp(prefix="biruni_dwg_")
+        out = os.path.join(made, os.path.splitext(os.path.basename(path))[0] + ".dxf")
+    try:
+        code, text = xt.run([exe, "-y", "-o", out, path], cwd=os.path.dirname(exe), feedback=feedback,
+                            timeout=READ_TIMEOUT)
+        if code is None:
+            raise DwgError("timeout" if getattr(text, "timed_out", False) else "cancelled")
+        if code != 0 or not os.path.isfile(out) or os.path.getsize(out) < 100:
+            raise DwgError("failed: " + _lines(text))
+    except BaseException:
+        if made:
+            shutil.rmtree(made, ignore_errors=True)
+        raise
     return out
 
 
@@ -176,29 +184,41 @@ def prepare_dxf(path_in, path_out):
 
 
 def to_dwg(dxf_path, out, feedback=None):
-    """Write the DXF as an AutoCAD 2000 DWG at ``out``. Returns {"codepage", "escaped"}."""
+    """Write the DXF as an AutoCAD 2000 DWG at ``out``. Returns {"codepage", "escaped"}.
+
+    The drawing is written beside ``out`` first and only moved over it when it is complete and read back whole, so
+    a failure, a timeout or a cancel never costs the user the DWG that was there. Raises DwgError("cancelled") or
+    DwgError("timeout") when the tool was stopped."""
     exe = xt.exe(TOOL, "dxf2dwg.exe")
     if exe is None:
         raise DwgError("missing")
-    tmp = os.path.join(tempfile.mkdtemp(prefix="biruni_dwg_"), "drawing.dxf")
-    cp, escaped = prepare_dxf(dxf_path, tmp)
-    if os.path.exists(out):
-        os.remove(out)
-    code, text = xt.run([exe, "-y", "--as", "r2000", "-o", out, tmp], cwd=os.path.dirname(exe), feedback=feedback,
-                        timeout=WRITE_TIMEOUT)
-    if code is None:
-        if os.path.exists(out):
-            os.remove(out)
-        raise DwgError("cancelled")
-    if code != 0 or version_of(out) != "AC1015":
-        raise DwgError("failed: " + _lines(text))
-    # read back: a DWG that lost entities is not handed over as if it were the drawing
-    from ..survey import dxf as dxfmod
+    work = tempfile.mkdtemp(prefix="biruni_dwg_")
+    part = os.path.splitext(out)[0] + ".biruni-part.dwg"
+    try:
+        tmp = os.path.join(work, "drawing.dxf")
+        cp, escaped = prepare_dxf(dxf_path, tmp)
+        if os.path.exists(part):
+            os.remove(part)
+        code, text = xt.run([exe, "-y", "--as", "r2000", "-o", part, tmp], cwd=os.path.dirname(exe),
+                            feedback=feedback, timeout=WRITE_TIMEOUT)
+        if code is None:
+            raise DwgError("timeout" if getattr(text, "timed_out", False) else "cancelled")
+        if code != 0 or version_of(part) != "AC1015":
+            raise DwgError("failed: " + _lines(text))
+        # read back: a DWG that lost entities is not handed over as if it were the drawing
+        from ..survey import dxf as dxfmod
 
-    want = len(dxfmod.read(tmp).entities)
-    back = to_dxf(out, os.path.join(os.path.dirname(tmp), "back.dxf"), feedback)
-    got = len(dxfmod.read(back).entities)
-    if got < want:
-        os.remove(out)
-        raise DwgError(f"lost {want - got} of {want}")
+        want = len(dxfmod.read(tmp).entities)
+        back = to_dxf(part, os.path.join(work, "back.dxf"), feedback)
+        got = len(dxfmod.read(back).entities)
+        if got < want:
+            raise DwgError(f"lost {want - got} of {want}")
+        os.replace(part, out)
+    finally:
+        if os.path.exists(part):
+            try:
+                os.remove(part)
+            except OSError:
+                pass
+        shutil.rmtree(work, ignore_errors=True)
     return {"codepage": cp, "escaped": escaped, "entities": got}
