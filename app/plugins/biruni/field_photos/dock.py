@@ -1167,9 +1167,11 @@ class FieldPhotosDock(QDockWidget):
         self.drive_frame.hide()
         phone = card_in("setup", tr("Phone options"))
         cv = phone
+        cv.addWidget(QLabel(tr("Kinds of things to photograph (optional):")))
         self.kinds = QLineEdit(s.value(KEY + "kinds", ""))
-        self.kinds.setPlaceholderText(tr("Kinds to choose on the phone, separated by commas (optional)"))
-        self.kinds.setToolTip(self.kinds.placeholderText())
+        self.kinds.setPlaceholderText(tr("Example: light pole, manhole, valve"))
+        self.kinds.setToolTip(tr("Write them with a comma between them. Each one becomes a button on the phone, and the "
+                                 "one that was pressed is saved with the photo. It applies the next time you press Start."))
         cv.addWidget(self.kinds)
         frow = QHBoxLayout()
         self.form_info = QLabel()

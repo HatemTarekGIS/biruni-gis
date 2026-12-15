@@ -11,10 +11,13 @@ import time
 from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsCsException, QgsExpression,
                        QgsExpressionContext, QgsExpressionContextUtils, QgsFeatureRequest, QgsGeometry,
                        QgsMapRendererParallelJob, QgsMapSettings, QgsPointXY, QgsProject,
-                       QgsRasterLayer, QgsRectangle, QgsVectorLayer)
+                       QgsRasterLayer, QgsRectangle, QgsRenderContext, QgsVectorLayer,
+                       QgsVectorLayerTemporalContext)
+from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QBuffer, QByteArray, QIODevice, QObject, QSize, QTimer
 
 from ..field_photos import bridge
+from .gate import APPROVE, Gate
 from .server import SHARE_PORT, ShareServer
 
 MERC = QgsCoordinateReferenceSystem("EPSG:3857")
@@ -23,6 +26,8 @@ MAX_FEATURES = 8       # features listed for one tap
 MAX_FIELDS = 40        # attributes shown per feature
 MAX_TEXT = 300         # characters per value
 RUNNING = 2            # map images drawn at once
+TAP_S = 0.15           # the longest one tap may search, in seconds
+REST = 3               # after a piece of work for the viewers, Biruni has this many times as long for its user
 PLAIN = ("", "TextEdit", "Range", "Hidden")  # widgets whose value is shown as it is
 CHANGED = ("repaintRequested", "styleChanged", "rendererChanged", "dataChanged", "layerModified",
            "subsetStringChanged", "nameChanged")
@@ -37,7 +42,11 @@ class MapService(QObject):
         self.renders = 0
         self._running = []
         self._pending = []
+        self._drawn = []      # finished images that are not packed yet
+        self._rest_until = 0.0
         self._links = []
+        self._layer_links = []
+        self._leaving = set()  # ids of layers the project is about to delete
         self._last_bump = 0.0
         self._timer = QTimer(self)
         self._timer.setInterval(30)
@@ -49,8 +58,8 @@ class MapService(QObject):
 
     def start(self):
         project = QgsProject.instance()
-        for sig, slot in ((project.layersAdded, self._layers_changed), (project.layersRemoved, self._layers_changed),
-                          (self.canvas.layersChanged, self._layers_changed)):
+        for sig, slot in ((project.layersAdded, self._layers_changed), (project.layersWillBeRemoved, self._layers_leave),
+                          (project.layersRemoved, self._layers_left), (self.canvas.layersChanged, self._layers_changed)):
             sig.connect(slot)
             self._links.append((sig, slot))
         self._watch()
@@ -76,25 +85,40 @@ class MapService(QObject):
         for job in self._pending:
             job.finish(503)
         self._pending = []
+        for job, _img, _ms in self._drawn:
+            job.finish(503)
+        self._drawn = []
 
     # ---- what changes the map --------------------------------------------------------
     def _watch(self):
         self._unwatch()
-        self._layer_links = []
         for lyr in self.canvas.layers():
+            if lyr.id() in self._leaving:
+                continue
             for name in CHANGED:
                 sig = getattr(lyr, name, None)
                 if sig is not None and hasattr(sig, "connect"):
                     sig.connect(self.changed)
-                    self._layer_links.append(sig)
+                    self._layer_links.append((lyr, sig))
 
     def _unwatch(self):
-        for sig in getattr(self, "_layer_links", ()):
+        for lyr, sig in self._layer_links:
+            if sip.isdeleted(lyr):
+                continue
             try:
                 sig.disconnect(self.changed)
             except (TypeError, RuntimeError):
                 pass
         self._layer_links = []
+
+    def _layers_leave(self, layers):
+        """Let go of the layers while they still exist: touching a deleted layer's signal ends Biruni."""
+        self._leaving.update(x if isinstance(x, str) else x.id() for x in layers)
+        self._unwatch()
+
+    def _layers_left(self, *_a):
+        self._leaving.clear()
+        self._layers_changed()
 
     def _layers_changed(self, *_a):
         self._watch()
@@ -112,19 +136,44 @@ class MapService(QObject):
 
     # ---- the requests ------------------------------------------------------------------
     def _drain(self):
+        """One piece of the viewers' work at a time, then a rest: however much they ask, Biruni stays usable."""
+        now = time.monotonic()
+        if now < self._rest_until and not self.server.stopping:
+            return
+        if self._step():
+            self._rest_until = time.monotonic() + min(1.5, REST * (time.monotonic() - now))
+
+    def _step(self):
         while not self.server.jobs.empty():
             job = self.server.jobs.get_nowait()
-            if job.kind == "render":
-                self._pending.append(job)
+            if self.server.stopping:
+                job.finish(503)
+            elif job.cancelled:
                 continue
-            try:
-                body = self.info() if job.kind == "info" else self.identify(**job.args)
-                job.finish(200, json.dumps(body, ensure_ascii=False).encode("utf-8"))
-            except Exception as e:  # noqa: BLE001 - a viewer's request never stops Biruni
-                job.finish(500, str(e).encode("utf-8", "replace")[:200], "text/plain")
+            elif job.kind == "render":
+                # only the newest view of a viewer is worth drawing
+                for old in [j for j in self._pending if job.vid and j.vid == job.vid]:
+                    old.finish(503)
+                    self._pending.remove(old)
+                self._pending.append(job)
+            else:
+                try:
+                    body = self.info() if job.kind == "info" else self.identify(**job.args)
+                    job.finish(200, json.dumps(body, ensure_ascii=False).encode("utf-8"))
+                except Exception as e:  # noqa: BLE001 - a viewer's request never stops Biruni
+                    job.finish(500, str(e).encode("utf-8", "replace")[:200], "text/plain")
+                return True
+        if self._drawn:
+            self._pack(*self._drawn.pop(0))
+            return True
         self._pending = [j for j in self._pending if not j.cancelled]
-        while self._pending and len(self._running) < RUNNING:
-            self._render(self._pending.pop(0))
+        busy = {j.vid for j, _r in self._running if j.vid}
+        nxt = next((j for j in self._pending if j.vid not in busy), None)
+        if nxt is not None and len(self._running) < RUNNING:
+            self._pending.remove(nxt)
+            self._render(nxt)
+            return True
+        return False
 
     def map_settings(self, a):
         ms = QgsMapSettings(self.canvas.mapSettings())
@@ -135,6 +184,9 @@ class MapService(QObject):
         ms.setOutputDpi(96 * a["d"])  # symbols and labels as big as on a normal screen
         ms.setOutputSize(QSize(a["pw"], a["ph"]))
         ms.setExtent(QgsRectangle(a["x0"], a["y0"], a["x1"], a["y1"]))
+        ctx = QgsExpressionContext(QgsExpressionContextUtils.globalProjectLayerScopes(None))
+        ctx.appendScope(QgsExpressionContextUtils.mapSettingsScope(ms))   # @map_scale is the viewer's, not this PC's
+        ms.setExpressionContext(ctx)
         return ms
 
     def _render(self, job):
@@ -148,7 +200,11 @@ class MapService(QObject):
         self._running = [(j, r) for j, r in self._running if j is not job]
         if job.cancelled or job.done.is_set():
             return
-        img = rj.renderedImage()
+        self._drawn.append((job, rj.renderedImage(), ms))
+
+    def _pack(self, job, img, ms):
+        if job.cancelled:
+            return
         photo = any(isinstance(lyr, QgsRasterLayer) for lyr in ms.layers())
         data = QByteArray()
         buf = QBuffer(data)
@@ -184,33 +240,70 @@ class MapService(QObject):
             return [-MERC_MAX, -MERC_MAX / 2, MERC_MAX, MERC_MAX / 2]
         return [max(-MERC_MAX, vals[0]), max(-MERC_MAX, vals[1]), min(MERC_MAX, vals[2]), min(MERC_MAX, vals[3])]
 
-    def identify(self, x, y, r):
-        """The features near a point (EPSG:3857) in the shown vector layers, top layer first."""
+    def identify(self, x, y, r, s=None):
+        """The features near a point (EPSG:3857) that the viewer's map really draws, top layer first: nothing of a
+        layer outside its scale range, nor of a category, rule or time that is switched off."""
         if not self.attributes:
             return {"off": True, "features": []}
         project = QgsProject.instance()
+        s = s or max(r / 12, 1e-4)
+        half = 128 * s   # a 256-pixel piece of the viewer's map: the same scale as its image
+        ms = self.map_settings({"x0": x - half, "y0": y - half, "x1": x + half, "y1": y + half,
+                                "pw": 256, "ph": 256, "d": 1})
+        scale = ms.scale()
+        restyled = ms.layerStyleOverrides()
         probe = QgsGeometry.fromPointXY(QgsPointXY(x, y))
         area = QgsRectangle(x - r, y - r, x + r, y + r)
+        end = time.monotonic() + TAP_S
         out, more = [], False
-        for lyr in self.canvas.layers():
+        for lyr in ms.layers():
             if not isinstance(lyr, QgsVectorLayer) or not lyr.isSpatial() or not lyr.isValid():
                 continue
+            if not lyr.isInScaleRange(scale) or lyr.opacity() <= 0 or lyr.id() in restyled:
+                continue
+            if lyr.renderer() is None or lyr.renderer().type() == "nullSymbol":
+                continue
+            if time.monotonic() > end:
+                more = True
+                break
             try:
                 there = QgsCoordinateTransform(MERC, lyr.crs(), project).transformBoundingBox(area)
             except QgsCsException:
                 continue
             back = QgsCoordinateTransform(lyr.crs(), MERC, project)
-            hits = []
-            req = QgsFeatureRequest().setFilterRect(there).setLimit(200)
-            for f in lyr.getFeatures(req):
-                g = QgsGeometry(f.geometry())
-                try:
-                    g.transform(back)
-                except QgsCsException:
+            req = QgsFeatureRequest().setFilterRect(there)
+            times = lyr.temporalProperties()
+            if ms.isTemporal() and times is not None and times.isActive():
+                tc = QgsVectorLayerTemporalContext()
+                tc.setLayer(lyr)
+                if not times.isVisibleInTemporalRange(ms.temporalRange()):
                     continue
-                d = g.distance(probe)
-                if 0 <= d <= r:
-                    hits.append((d, f))
+                when = times.createFilterString(tc, ms.temporalRange())
+                if when:
+                    req.setFilterExpression(when)
+            rc = QgsRenderContext.fromMapSettings(ms)
+            rc.expressionContext().appendScope(QgsExpressionContextUtils.layerScope(lyr))
+            drawn = lyr.renderer().clone()
+            drawn.startRender(rc, lyr.fields())
+            hits = []
+            try:
+                for f in lyr.getFeatures(req):
+                    if time.monotonic() > end:
+                        more = True
+                        break
+                    rc.expressionContext().setFeature(f)
+                    if not drawn.willRenderFeature(f, rc):
+                        continue
+                    g = QgsGeometry(f.geometry())
+                    try:
+                        g.transform(back)
+                    except QgsCsException:
+                        continue
+                    d = g.distance(probe)
+                    if 0 <= d <= r:
+                        hits.append((d, f))
+            finally:
+                drawn.stopRender(rc)
             hits.sort(key=lambda t: t[0])
             for _d, f in hits:
                 if len(out) == MAX_FEATURES:
@@ -265,20 +358,23 @@ class LiveShare:
     """One share: its own new key (the link dies with it), the server, the hidden host and
     the map service. poll() reads what the host page reports."""
 
-    def __init__(self, canvas, cert_folder, attributes=True, port=SHARE_PORT):
+    def __init__(self, canvas, cert_folder, attributes=True, port=SHARE_PORT, entry=APPROVE, seconds=None):
+        self.gate = Gate(entry)
+        self.seconds = seconds   # how long the link works; None: until it is stopped
         self.canvas = canvas
         self.cert_folder = cert_folder
         self.port = port
         self.attributes = attributes
         self.server = self.host = self.maps = None
         self.key = None
-        self.viewers = 0
         self.relays_up = 0
+        self.project_closed = False
+        self._bye = False
         self.started = 0.0
 
     def start(self):
         """Raises OSError when the port is busy or the hidden page cannot run."""
-        self.server = ShareServer(self.cert_folder, self.port)
+        self.server = ShareServer(self.cert_folder, self.port, self.gate, self.seconds)
         try:
             self.maps = MapService(self.canvas, self.server, self.attributes)
             self.maps.start()
@@ -287,8 +383,16 @@ class LiveShare:
         except Exception:
             self.stop()
             raise
+        QgsProject.instance().aboutToBeCleared.connect(self._project_closing)
         self.started = time.monotonic()
-        self.viewers = self.relays_up = 0
+        self.relays_up = 0
+
+    def _project_closing(self):
+        """The link was given out for this project: it never shows the next one. Nothing is answered from here on,
+        and the panel ends the share at its next poll."""
+        self.project_closed = True
+        if self.server is not None:
+            self.server.announce_stop("project")
 
     def url(self, lang="en"):
         from .viewer import share_url
@@ -300,6 +404,18 @@ class LiveShare:
         if self.maps is not None:
             self.maps.attributes = self.attributes
 
+    @property
+    def viewers(self):
+        return self.gate.watching() if self.server is not None else 0
+
+    def set_lifetime(self, seconds):
+        self.seconds = seconds
+        if self.server is not None:
+            self.server.set_lifetime(seconds)
+
+    def expired(self):
+        return self.server is not None and self.server.over()
+
     def running(self):
         return self.server is not None
 
@@ -310,9 +426,9 @@ class LiveShare:
             while not self.server.events.empty():
                 kind, ev = self.server.events.get_nowait()
                 t = ev.get("type")
-                if t == "viewers":
-                    self.viewers = max(0, int(ev.get("n") or 0))
-                elif t == "relays":
+                if t == "bye":
+                    self._bye = True
+                if t == "relays":
                     self.relays_up = int(ev.get("up") or 0)
                 out.append((kind, ev))
         if self.host is not None:
@@ -324,8 +440,12 @@ class LiveShare:
 
     def stop(self, wait=2.0):
         """Tells the viewers that sharing ended, then ends the host, the server and the map service."""
-        if self.server is not None and self.host is not None and self.host.running():
-            self.server.announce_stop()
+        try:
+            QgsProject.instance().aboutToBeCleared.disconnect(self._project_closing)
+        except (TypeError, RuntimeError):
+            pass
+        if self.server is not None and self.host is not None and self.host.running() and not self._bye:
+            self.server.announce_stop("expired" if self.server.over() else "stopped")
             end = time.monotonic() + wait
             said = False
             while time.monotonic() < end and not said and self.host.running():
@@ -347,5 +467,4 @@ class LiveShare:
             except OSError:
                 pass
             self.server = None
-        self.viewers = 0
         self.key = None

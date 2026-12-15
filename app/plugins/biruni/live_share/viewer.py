@@ -138,6 +138,131 @@ TEXTS = {
            "busy": "رایانه مشغول است - تلاش دوباره…"},
 }
 
+# the ways in (gate.py): the texts of waiting, the code and being turned away
+for _l, _t in {
+    "en": (
+        "Many people are watching this map now. Trying again shortly…",
+        "Waiting to be let in",
+        "Tell the owner of the map this number:",
+        "Your name (so they know who asks)",
+        "Send",
+        "Type the code of this map",
+        "The owner of the map gives it to you.",
+        "Open",
+        "The code is not right. Tries left: {n}",
+        "Too many wrong codes. Try again in {n} seconds.",
+        "The owner of the map did not let you in.",
+        "The owner of the map ended your access.",
+        "Nobody answered the request. Open the link again to ask once more.",
+        "Too many wrong codes. Ask for the code, then open the link again.",
+        "The time of this link is over. Ask for a new link.",
+    ),
+    "ar": (
+        "بلغ عدد المشاهدين الحد الأقصى. ستُعاد المحاولة بعد قليل…",
+        "بانتظار السماح لك بالدخول",
+        "أخبر صاحب الخريطة بهذا الرقم:",
+        "اسمك (ليعرف من يطلب الدخول)",
+        "إرسال",
+        "اكتب رمز هذه الخريطة",
+        "يعطيك إياه صاحب الخريطة.",
+        "فتح",
+        "الرمز غير صحيح. المحاولات المتبقية: {n}",
+        "رموز خاطئة كثيرة. حاول مجددًا بعد {n} ثانية.",
+        "لم يسمح لك صاحب الخريطة بالدخول.",
+        "أنهى صاحب الخريطة وصولك إليها.",
+        "لم يُجب أحد على الطلب. افتح الرابط مرة أخرى لإعادة الطلب.",
+        "رموز خاطئة كثيرة. اطلب الرمز ثم افتح الرابط من جديد.",
+        "انتهت مدة هذا الرابط. اطلب رابطًا جديدًا.",
+    ),
+    "es": (
+        "Hay muchas personas viendo este mapa. Se reintentará en breve…",
+        "Esperando permiso para entrar",
+        "Diga este número al dueño del mapa:",
+        "Su nombre (para que sepan quién lo pide)",
+        "Enviar",
+        "Escriba el código de este mapa",
+        "Se lo da el dueño del mapa.",
+        "Abrir",
+        "El código no es correcto. Intentos restantes: {n}",
+        "Demasiados códigos erróneos. Inténtelo en {n} segundos.",
+        "El dueño del mapa no le permitió entrar.",
+        "El dueño del mapa terminó su acceso.",
+        "Nadie respondió a la solicitud. Abra el enlace otra vez para volver a pedirlo.",
+        "Demasiados códigos erróneos. Pida el código y abra el enlace de nuevo.",
+        "El tiempo de este enlace terminó. Pida un enlace nuevo.",
+    ),
+    "pt_BR": (
+        "Muitas pessoas estão vendo este mapa. Nova tentativa em instantes…",
+        "Aguardando permissão para entrar",
+        "Diga este número ao dono do mapa:",
+        "Seu nome (para saberem quem pede)",
+        "Enviar",
+        "Digite o código deste mapa",
+        "O dono do mapa informa o código.",
+        "Abrir",
+        "O código não está certo. Tentativas restantes: {n}",
+        "Muitos códigos errados. Tente de novo em {n} segundos.",
+        "O dono do mapa não permitiu a sua entrada.",
+        "O dono do mapa encerrou o seu acesso.",
+        "Ninguém respondeu ao pedido. Abra o link de novo para pedir outra vez.",
+        "Muitos códigos errados. Peça o código e abra o link de novo.",
+        "O prazo deste link acabou. Peça um novo link.",
+    ),
+    "fr": (
+        "Beaucoup de personnes regardent cette carte. Nouvel essai dans un instant…",
+        "En attente d’autorisation",
+        "Donnez ce numéro au propriétaire de la carte :",
+        "Votre nom (pour savoir qui demande)",
+        "Envoyer",
+        "Saisissez le code de cette carte",
+        "Le propriétaire de la carte vous le donne.",
+        "Ouvrir",
+        "Le code n’est pas bon. Essais restants : {n}",
+        "Trop de codes erronés. Réessayez dans {n} secondes.",
+        "Le propriétaire de la carte ne vous a pas laissé entrer.",
+        "Le propriétaire de la carte a mis fin à votre accès.",
+        "Personne n’a répondu à la demande. Rouvrez le lien pour redemander.",
+        "Trop de codes erronés. Demandez le code, puis rouvrez le lien.",
+        "La durée de ce lien est terminée. Demandez un nouveau lien.",
+    ),
+    "tr": (
+        "Bu haritayı şu anda çok kişi izliyor. Birazdan yeniden denenecek…",
+        "Girişe izin verilmesi bekleniyor",
+        "Haritanın sahibine bu numarayı söyleyin:",
+        "Adınız (kimin istediğini bilsinler)",
+        "Gönder",
+        "Bu haritanın kodunu yazın",
+        "Kodu haritanın sahibi verir.",
+        "Aç",
+        "Kod doğru değil. Kalan deneme: {n}",
+        "Çok fazla yanlış kod. {n} saniye sonra yeniden deneyin.",
+        "Haritanın sahibi girişinize izin vermedi.",
+        "Haritanın sahibi erişiminizi sonlandırdı.",
+        "İsteğe kimse yanıt vermedi. Yeniden istemek için bağlantıyı tekrar açın.",
+        "Çok fazla yanlış kod. Kodu isteyin, sonra bağlantıyı yeniden açın.",
+        "Bu bağlantının süresi doldu. Yeni bir bağlantı isteyin.",
+    ),
+    "fa": (
+        "افراد زیادی در حال دیدن این نقشه هستند. کمی بعد دوباره تلاش می‌شود…",
+        "در انتظار اجازهٔ ورود",
+        "این شماره را به صاحب نقشه بگویید:",
+        "نام شما (تا بدانند چه کسی درخواست کرده)",
+        "ارسال",
+        "کد این نقشه را بنویسید",
+        "صاحب نقشه آن را به شما می‌دهد.",
+        "باز کردن",
+        "کد درست نیست. تلاش‌های باقی‌مانده: {n}",
+        "کدهای نادرست زیاد بود. {n} ثانیهٔ دیگر دوباره تلاش کنید.",
+        "صاحب نقشه اجازهٔ ورود نداد.",
+        "صاحب نقشه دسترسی شما را پایان داد.",
+        "کسی به درخواست پاسخ نداد. برای درخواست دوباره، پیوند را باز کنید.",
+        "کدهای نادرست زیاد بود. کد را بخواهید و پیوند را دوباره باز کنید.",
+        "مدت این پیوند تمام شد. پیوند تازه‌ای بخواهید.",
+    ),
+}.items():
+    TEXTS[_l].update(zip(("full", "asking", "yournum", "name", "send", "codeask", "codehint", "codego",
+                          "codebad", "codewait", "refused", "removed", "late", "codeout", "expired"), _t))
+
 
 def public_page():
     """The complete static page for GitHub Pages (…/s/index.html)."""
@@ -200,6 +325,18 @@ button{font:inherit;cursor:pointer}
 .waitbox{position:absolute;inset:0;display:grid;place-items:center;z-index:2;pointer-events:none}
 .waitbox div{display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:18px;
  padding:12px 18px;color:var(--dim);font-weight:600;box-shadow:var(--shadow)}
+.gate{position:absolute;inset:0;z-index:6;display:grid;place-items:center;padding:16px;background:var(--bg);overflow:auto}
+.gate>div{width:100%;max-width:380px;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:24px 20px;
+ text-align:center;box-shadow:var(--shadow)}
+.gate h2{margin:0 0 6px;font-size:20px;line-height:1.35}.gate p{margin:0;color:var(--dim);font-size:15px}
+.gate .num{direction:ltr;font-size:46px;font-weight:800;letter-spacing:.12em;color:var(--accent);margin:8px 0 14px;
+ font-variant-numeric:tabular-nums}
+.gate input{width:100%;font:inherit;font-size:17px;padding:12px 14px;margin:14px 0 10px;border-radius:13px;text-align:center;
+ border:1px solid var(--line);background:var(--bg);color:var(--text);outline:none}
+.gate input:focus{border-color:var(--accent)}
+.gate input.code{direction:ltr;font-size:28px;font-weight:700;letter-spacing:.3em}
+.gate button{width:100%;font-weight:700;font-size:17px;padding:13px;border:0;border-radius:13px;background:var(--accent);color:var(--ink)}
+.gate button:disabled{opacity:.5}.gate .bad{color:var(--poor);font-weight:600;min-height:1.5em;margin-top:8px}
 .spin{width:18px;height:18px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--accent);animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .fabs{position:absolute;inset-inline-end:12px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:4;display:flex;
@@ -249,6 +386,8 @@ dt{color:var(--dim);word-break:break-word}dd{margin:0;word-break:break-word;font
  <div class="load" id="load"><i></i></div>
  <div class="waitbox" id="wait"><div><span class="spin"></span><span id="waitText"></span></div></div>
  <div class="banner hide" id="st"></div>
+ <div class="gate hide" id="gate"><div><h2 id="gTitle"></h2><p id="gText"></p><div class="num" id="gNum"></div>
+  <input id="gIn" maxlength="40" autocomplete="off"><button id="gGo" type="button"></button><p class="bad" id="gBad" role="status"></p></div></div>
  <div class="fabs">
   <div class="grp"><button class="fab" id="layersBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l8 4-8 4-8-4z"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/></svg></button>
    <button class="fab" id="home" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/></svg></button></div>
@@ -280,10 +419,10 @@ function label(){const t=INFO&&INFO.title?INFO.title:T.title;document.title=t+' 
  [['zin','zoomin'],['zout','zoomout'],['home','home'],['layersBtn','layers'],['locBtn','locate'],['langBtn','language']]
   .forEach(([i,k])=>{$(i).title=T[k];$(i).setAttribute('aria-label',T[k])});drawLayers()}
 function setLang(l){LANG=l;T=Object.assign({},ALL.en,ALL[l]||{});const h=document.documentElement;
- h.lang=l.replace('_','-');h.dir=(l==='ar'||l==='fa')?'rtl':'ltr';label();if(ST)say(ST)}
+ h.lang=l.replace('_','-');h.dir=(l==='ar'||l==='fa')?'rtl':'ltr';label();drawGate();if(ST)say(ST)}
 function chip(s){$('dot').className='dot '+s;$('chipText').textContent=s==='on'?T.online:s==='wait'?T.linking:T.offline}
 function say(key){ST=key;const on=key==='connected',b=$('st');chip(on?'on':(key==='connecting'||key==='lost')?'wait':'off');
- if(on)b.classList.add('hide');else{b.textContent=T[key]||key;b.classList.toggle('end',key==='ended');b.classList.remove('hide')}}
+ if(on)b.classList.add('hide');else{b.textContent=T[key]||key;b.classList.toggle('end',done);b.classList.remove('hide')}}
 let tt=null;function toast(s){const t=$('toast');t.textContent=s;t.classList.add('show');clearTimeout(tt);
  tt=setTimeout(()=>t.classList.remove('show'),2200)}
 function busy(on){$('load').classList.toggle('on',!!on)}
@@ -323,10 +462,37 @@ async function show(c){const q=pend.get(c.id);pend.delete(c.id);if(!q||c.id<show
 function onInfo(d){const first=!INFO;INFO=d;HOME=Array.isArray(d.extent)&&d.extent.length===4?d.extent:[-R,-R/2,R,R/2];
  if(/^#[0-9a-fA-F]{6}$/.test(d.bg||''))$('map').style.background=d.bg;label();if(first&&!V)fit(HOME);request()}
 function askInfo(){send({t:'info',id:0})}
+/* ---- the way in: the computer lets this page in, asks for a code, or turns it away (gate.py) ---- */
+let GATE=null,gateTm=null;
+/* what this link gave this browser: kept for the last link only, so nothing can follow a person from map to map */
+function mine(o){const k=KEYB.slice(0,12);let m=null;try{m=JSON.parse(kept('biruni-see')||'null')}catch(e){}
+ if(!m||m.k!==k||typeof m.d!=='string')m=MINE&&MINE.k===k?MINE:{k:k,d:rid()};
+ MINE=Object.assign(m,o||{});keep('biruni-see',JSON.stringify(MINE));return MINE}
+let MINE=null;
+function hi(){const m=mine();send({t:'hi',ua:String(navigator.userAgent||'').slice(0,160),pv:2,did:m.d,name:m.n||'',pass:m.p||''})}
+function drawGate(){const g=GATE,on=!!g&&(g.s==='ask'||g.s==='code');$('gate').classList.toggle('hide',!on);if(!on)return;
+ const code=g.s==='code',inp=$('gIn'),wait=g.until?Math.ceil((g.until-Date.now())/1000):0;
+ $('gTitle').textContent=code?T.codeask:T.asking;$('gText').textContent=code?T.codehint:T.yournum;
+ $('gNum').textContent=code?'':String(g.tag||'');$('gNum').classList.toggle('hide',code);
+ inp.className=code?'code':'';inp.inputMode=code?'numeric':'text';inp.placeholder=code?'':T.name;inp.setAttribute('aria-label',code?T.codeask:T.name);
+ $('gGo').textContent=code?T.codego:T.send;$('gGo').disabled=wait>0;
+ $('gBad').textContent=wait>0?T.codewait.replace('{n}',wait):g.bad?T.codebad.replace('{n}',g.left):'';
+ clearTimeout(gateTm);if(wait>0)gateTm=setTimeout(drawGate,1000)}
+const WHY={refused:'refused',removed:'removed',late:'late',code:'codeout',expired:'expired'};
+function onGate(m){const was=GATE&&GATE.s;GATE=m;if(m.wait)m.until=Date.now()+m.wait*1000;
+ if(m.s==='in'){mine({p:m.pass});drawGate();say('connected');askInfo();return}
+ if(m.s==='full'){drawGate();drop();say('full');backoff=30000;later();return}
+ if(m.s==='no'){drawGate();ended(WHY[m.why]||'refused');return}
+ if(was!==m.s)$('gIn').value=m.s==='ask'?(mine().n||''):'';else if(m.bad)$('gIn').value='';
+ $('st').classList.add('hide');drawGate();if(m.s==='code')$('gIn').focus()}
+function gateGo(){if(!GATE||$('gGo').disabled)return;const x=$('gIn').value.trim();if(!x)return;
+ if(GATE.s==='code')send({t:'code',c:x});else{mine({n:x.slice(0,40)});send({t:'name',name:x.slice(0,40)});$('gGo').disabled=true;
+  setTimeout(drawGate,1500)}}
+$('gGo').onclick=gateGo;$('gIn').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();gateGo()}});
 /* ---- a tap: what is here ---- */
 function identify(p){if(!live()||!V)return;if(INFO&&INFO.attrs===false){toast(T.noattrs);return}
  const m=toMap(p[0],p[1]);PIN=m;$('pin').classList.remove('hide');place();
- send({t:'identify',id:++identId,x:m[0],y:m[1],r:V.res*12})}
+ send({t:'identify',id:++identId,x:m[0],y:m[1],r:V.res*12,s:V.res})}
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function onIdent(d){IDENT=d;if(!d||d.off||!Array.isArray(d.features)||!d.features.length){PIN=null;$('pin').classList.add('hide');
   toast(!d?T.busy:d.off?T.noattrs:T.nothing);return}
@@ -347,7 +513,7 @@ const live=()=>!!(dc&&dc.readyState==='open');
 function send(o){if(live())try{dc.send(JSON.stringify(o))}catch(e){}}
 function drop(){const p=pc;pc=null;dc=null;linking=false;cur=null;busy(false);if(p)try{p.close()}catch(e){}}
 function later(){if(done)return;clearTimeout(retry);retry=setTimeout(connect,backoff);backoff=Math.min(backoff*2,60000)}
-function ended(){done=true;clearTimeout(retry);drop();say('ended')}
+function ended(why){done=true;clearTimeout(retry);GATE=null;drawGate();$('wait').classList.add('hide');drop();say(why||'ended')}
 function onMsg(e){if(typeof e.data!=='string'){if(cur){cur.parts.push(e.data);cur.got+=e.data.byteLength;if(cur.got>cur.size)cur=null}return}
  let m;try{m=JSON.parse(e.data)}catch(x){return}if(!m||typeof m!=='object')return;
  if(m.t==='img'){cur=null;if(m.status===200&&m.size>0)cur={id:m.id,size:m.size,type:String(m.type||'image/png'),ext:m.ext,parts:[],got:0};
@@ -356,13 +522,14 @@ function onMsg(e){if(typeof e.data!=='string'){if(cur){cur.parts.push(e.data);cu
  else if(m.t==='info'){if(m.status===200&&m.data)onInfo(m.data)}
  else if(m.t==='ident'){if(m.id===identId)onIdent(m.status===200?m.data:null)}
  else if(m.t==='changed'){CHANGED++;toast(T.updated);askInfo()}
- else if(m.t==='bye')ended()}
-async function connect(){if(done||!BK||linking||live())return;
+ else if(m.t==='gate')onGate(m)
+ else if(m.t==='bye')ended(m.why==='expired'?'expired':'ended')}
+async function connect(){if(done||!BK||linking||live())return;GATE=null;drawGate();
  if(!SIG.up()){if(ST!=='lost')say('connecting');return later()}
- linking=true;if(ST!=='lost'&&ST!=='p2pfail'&&ST!=='pcoff')say('connecting');const my=sid=rid();
+ linking=true;if(ST!=='lost'&&ST!=='p2pfail'&&ST!=='pcoff'&&ST!=='full')say('connecting');const my=sid=rid();
  try{pc=new RTCPeerConnection({iceServers:BR.ice});const ch=dc=pc.createDataChannel('map',{ordered:true}),me=pc;
   ch.binaryType='arraybuffer';
-  ch.onopen=()=>{linking=false;backoff=4000;send({t:'hi',ua:String(navigator.userAgent||'').slice(0,160)});say('connected');askInfo()};
+  ch.onopen=()=>{linking=false;backoff=4000;hi();say('connected');askInfo()};
   ch.onclose=()=>{if(pc===me){drop();if(!done){say('lost');later()}}};
   ch.onmessage=onMsg;
   pc.oniceconnectionstatechange=()=>{if(pc!==me)return;if(me.iceConnectionState==='failed'){drop();say('p2pfail');later()}};
@@ -372,7 +539,10 @@ async function connect(){if(done||!BK||linking||live())return;
   await sleep(20000);
   if(pc===me&&linking&&me.signalingState==='have-local-offer'){drop();say('pcoff');later()}
  }catch(e){drop();say('lost');later()}}
-async function onSignal(o){if(o.t==='answer'&&o.sid===sid&&pc&&pc.signalingState==='have-local-offer'){
+async function onSignal(o){
+ /* this many already watch: said by the computer itself (signed), so nobody else can send a viewer away */
+ if(o.t==='full'&&o.sid===sid&&linking&&await IDOK(o.ip,o.is,'BLSF1|'+o.sid)){drop();say('full');backoff=30000;later();return}
+ if(o.t==='answer'&&o.sid===sid&&pc&&pc.signalingState==='have-local-offer'){
  try{await pc.setRemoteDescription({type:'answer',sdp:o.sdp})}catch(e){drop();later()}}}
 /* ---- gestures: the image moves at once, the computer draws when the gesture ends ---- */
 const map=$('map'),P=new Map();let G=null,tapT=null,lastTap=null;

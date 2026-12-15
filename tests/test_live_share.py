@@ -98,81 +98,7 @@ else:
 
 
 # ---- a Nostr relay on this PC (a minimal WebSocket server in a thread) ------------------------------------
-class Relay:
-    def __init__(self, port):
-        self.sock = socket.socket()
-        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.sock.bind(("127.0.0.1", port))
-        self.sock.listen(16)
-        self.subs = {}
-        self.events = []
-        self.lock = threading.Lock()
-        threading.Thread(target=self._accept, daemon=True).start()
-
-    def _accept(self):
-        while True:
-            c, _ = self.sock.accept()
-            threading.Thread(target=self._serve, args=(c,), daemon=True).start()
-
-    def _serve(self, c):
-        f = c.makefile("rb")
-        head = b""
-        while not head.endswith(b"\r\n\r\n"):
-            b = f.read(1)
-            if not b:
-                return
-            head += b
-        k = [ln.split(b":", 1)[1].strip() for ln in head.split(b"\r\n")
-             if ln.lower().startswith(b"sec-websocket-key")][0]
-        acc = base64.b64encode(hashlib.sha1(k + b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest())
-        c.sendall(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-                  b"Sec-WebSocket-Accept: " + acc + b"\r\n\r\n")
-        with self.lock:
-            self.subs[c] = []
-        try:
-            while True:
-                b0, b1 = f.read(2)
-                n = b1 & 127
-                if n == 126:
-                    n = struct.unpack(">H", f.read(2))[0]
-                elif n == 127:
-                    n = struct.unpack(">Q", f.read(8))[0]
-                mask = f.read(4) if b1 & 128 else bytes(4)
-                data = bytes(x ^ mask[i % 4] for i, x in enumerate(f.read(n)))
-                op = b0 & 15
-                if op == 8:
-                    break
-                if op == 1:
-                    self._msg(c, json.loads(data.decode("utf-8")))
-        except (OSError, ValueError):
-            pass
-        with self.lock:
-            self.subs.pop(c, None)
-
-    def _send(self, c, obj):
-        d = json.dumps(obj).encode("utf-8")
-        h = bytes([0x81]) + (bytes([len(d)]) if len(d) < 126 else
-                             bytes([126]) + struct.pack(">H", len(d)) if len(d) < 65536 else
-                             bytes([127]) + struct.pack(">Q", len(d)))
-        try:
-            c.sendall(h + d)
-        except OSError:
-            pass
-
-    def _msg(self, c, msg):
-        if msg[0] == "REQ":
-            with self.lock:
-                self.subs[c].append((msg[1], set(msg[2].get("#t", []))))
-        elif msg[0] == "EVENT":
-            ev = msg[1]
-            self.events.append(ev)
-            self._send(c, ["OK", ev["id"], True, ""])
-            topics = {t[1] for t in ev["tags"] if t[0] == "t"}
-            with self.lock:
-                targets = [(o, sid) for o, subs in self.subs.items() for sid, want in subs if want & topics]
-            for o, sid in targets:
-                self._send(o, ["EVENT", sid, ev])
-
+from live_share_relay import Relay  # noqa: E402
 
 relay = Relay(RELAY_PORT)
 
@@ -203,7 +129,7 @@ canvas.setExtent(view)
 canvas.setCanvasColor(Qt.GlobalColor.white)
 
 # ---- share it ------------------------------------------------------------------------------------------------
-share = LiveShare(canvas, os.path.join(work, "cert"), attributes=True, port=SHARE_PORT)
+share = LiveShare(canvas, os.path.join(work, "cert"), attributes=True, port=SHARE_PORT, entry="open")
 share.start()
 key = share.key
 check(len(key) == 43, "a new key for this share")
@@ -323,10 +249,10 @@ ctx.check_hostname = False
 ctx.verify_mode = ssl.CERT_NONE
 
 
-def get(path):
+def get(path, body=None):
     conn = http.client.HTTPSConnection("127.0.0.1", SHARE_PORT, context=ctx, timeout=10)
     try:
-        conn.request("GET", path)
+        conn.request("GET" if body is None else "POST", path, None if body is None else json.dumps(body))
         r = conn.getresponse()
         return r.status, r.read()
     finally:
@@ -338,9 +264,12 @@ tok = share.server.token
 check(get(f"/{tok}/render?x0=0&y0=0&x1=10&y1=10&w=4000&h=100&d=1")[0] == 400, "an image too big is refused")
 check(get(f"/{tok}/render?x0=10&y0=0&x1=0&y1=10&w=100&h=100&d=1")[0] == 400, "a wrong extent is refused")
 check(get(f"/{tok}/host")[0] == 200, "the host page is served to this PC with the token")
+area = f"x0={ce.xMinimum()}&y0={ce.yMinimum()}&x1={ce.xMaximum()}&y1={ce.yMaximum()}&w=300&h=200&d=2"
+check(get(f"/{tok}/render?{area}")[0] == 403 and get(f"/{tok}/info")[0] == 403 and get(f"/{tok}/info?v=guess")[0] == 403,
+      "a question that names no viewer who was let in is refused")
+check(json.loads(get(f"/{tok}/join", {"vid": "t1", "pv": 2})[1])["s"] == "in", "a viewer joins")
 got = {}
-threading.Thread(target=lambda: got.update(r=get(f"/{tok}/render?x0={ce.xMinimum()}&y0={ce.yMinimum()}"
-                                                f"&x1={ce.xMaximum()}&y1={ce.yMaximum()}&w=300&h=200&d=2"))).start()
+threading.Thread(target=lambda: got.update(r=get(f"/{tok}/render?v=t1&{area}"))).start()
 wait(lambda: "r" in got, 30)
 st, png = got.get("r", (0, b""))
 check(st == 200 and png[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", png[16:24]) == (600, 400),
@@ -406,6 +335,8 @@ class Plugin:
 
 
 plugin = Plugin()
+from qgis.core import QgsSettings as _S  # noqa: E402
+_S().setValue(ld.KEY + "entry", "open")
 d = ld.open_dock(plugin)
 check(d is ld.open_dock(plugin), "one panel per window")
 check(d.qr_card.isHidden() and d.attrs.isChecked(), "nothing shared yet; feature details on by default")
