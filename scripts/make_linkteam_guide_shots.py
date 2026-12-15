@@ -806,7 +806,7 @@ def _run_desktop(only_part, platform):
         td.body.setFixedWidth(420)
         td.body.adjustSize()
         app.processEvents()
-        save_grab(td.mode.parentWidget(), "gps-catching-up", "gps", width=420)
+        save_grab(td.body, "gps-catching-up", "gps", width=420)
 
         # 6. gps-recording
         td.toggle_recording()
