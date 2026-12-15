@@ -803,6 +803,7 @@ class BiruniPlugin(QObject):
         g.large("web_map")
         g.large("publish_site")
         g.large("live_share")
+        g.large("publish_map")
         g.large("dashboard")
         g.smalls("export_kmz", "portfolio", "earth_tour")
         g.smalls("basemap_pack", "site_preview", "dashboard_seal_check")

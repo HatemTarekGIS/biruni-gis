@@ -44,6 +44,9 @@ CATALOG = {c.id: c for c in [
     _c("phone_gps", "Phone\nGPS", "device-mobile-pin", dock="BiruniGps"),
     _c("field_photos", "Field\nPhotos", "camera", run=lambda p: _mod("field_photos.dock").open_dock(p)),
     _c("live_share", "See My\nMap", "antenna", run=lambda p: _mod("live_share.dock").open_dock(p)),
+    _c("publish_map", "Publish\nMy Map", "file-export", run=lambda p: _mod("pubmap.dialog").open_dialog(p),
+       tip="Makes one encrypted file of your map with its link: it opens in any browser while your computer is off, "
+           "and only those who have the link can open it."),
     _c("team_room", "Team\nRoom", "users", run=lambda p: _mod("team.dock").open_dock(p)),
     _c("dashboard", "Live\nDashboard", "presentation-analytics", run=lambda p: _mod("dashboard.dock").open_ui(p),
        tip="A live dashboard of your layers on phones, tablets and big screens - straight from this computer, no "

@@ -126,7 +126,7 @@ def _hidden_for(layer, hide):
 
 
 # ---- one layer: what the map draws and what the queries read ---------------------------------------------------
-def _collect(layer, project, hide):
+def _collect(layer, project, hide, max_labels=None):
     """The features of a layer in WGS 84 as drawn by its style.
     -> dict(kind, fields, styles, legend, tiles: [GeoJSON features for the tiles], full: [... with the fields],
             bounds: QgsRectangle)"""
@@ -166,7 +166,7 @@ def _collect(layer, project, hide):
                 props[name] = json_value(f.attribute(i))
             full.append({"type": "Feature", "id": fid, "properties": props, "geometry": gj})
             tp = {"_s": s, "_fid": fid}
-            if label_of.expr is not None and n_labels < MAX_LABELS:
+            if label_of.expr is not None and n_labels < (max_labels or MAX_LABELS):
                 lbl = label_of(f)
                 if lbl:
                     tp["_l"] = str(lbl)
