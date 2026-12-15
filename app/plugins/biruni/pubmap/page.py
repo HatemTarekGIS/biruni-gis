@@ -1,6 +1,8 @@
 """The static site of the viewer (https://map.biruni-gis.com/): written to a folder that the host serves as it is.
 Nothing runs on the server and nothing is asked of any Biruni server, so a crowd of readers costs nothing."""
+import hashlib
 import os
+import re
 import shutil
 
 from ..share import offline_maps as om
@@ -26,6 +28,17 @@ def headers_file():
     return "/*\n" + "".join(f"  {k}: {v}\n" for k, v in HEADERS.items())
 
 
+def _versioned(out):
+    """index.html with the content's hash in the address of its scripts and styles: the host lets browsers keep those
+    for hours, and a new page must never run with an old script."""
+    def tag(m):
+        with open(os.path.join(out, *m.group(2).split("/")), "rb") as f:
+            return f'{m.group(1)}{m.group(2)}?v={hashlib.sha256(f.read()).hexdigest()[:10]}"'
+
+    with open(os.path.join(WEB, "index.html"), encoding="utf-8") as f:
+        return re.sub(r'((?:src|href)=")([\w/.-]+\.(?:js|css))"', tag, f.read())
+
+
 def write_site(out):
     """-> the relative paths written"""
     om.copy_web_assets(out)
@@ -34,7 +47,7 @@ def write_site(out):
         shutil.copyfile(os.path.join(WEB, n), os.path.join(out, n))
         done.append(n)
     shutil.copyfile(LOGO, os.path.join(out, "logo.svg"))
-    for name, text in (("_headers", headers_file()), ("404.html", (
+    for name, text in (("index.html", _versioned(out)), ("_headers", headers_file()), ("404.html", (
             '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex">'
             "<title>Biruni GIS</title></head><body><p>Page not found.</p></body></html>\n"))):
         with open(os.path.join(out, name), "w", encoding="utf-8", newline="\n") as f:

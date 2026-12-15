@@ -289,6 +289,8 @@ pack.MAX_FILE = old
 site = os.path.join(root, "site")
 page.write_site(site)
 check("default-src 'none'" in page.headers_file() and "unsafe" not in page.headers_file(), "a strict policy")
+html = open(os.path.join(site, "index.html"), encoding="utf-8").read()
+check(html.count("?v=") == 4 and '.js"' not in html and '.css"' not in html, "scripts and styles carry their version")
 texts = json.load(open(os.path.join(page.WEB, "texts.json"), encoding="utf-8"))
 check(len({tuple(sorted(t)) for t in texts.values()}) == 1 and all(all(t.values()) for t in texts.values()), "every language has every text")
 
