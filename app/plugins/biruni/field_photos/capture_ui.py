@@ -616,6 +616,11 @@ class MoreButton(QToolButton):
         self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.setStyleSheet("QToolButton::menu-indicator { image: none; width: 0px; }")  # the dots are the whole look: no arrow
         self._menu = QMenu(self)
+        self._menu.aboutToShow.connect(self._prepare_menu)
+        self._menu.aboutToHide.connect(self._menu_hidden)
+        self._interacting = False
+        self._pending = []
+        self._clear_pending = False
         self.setMenu(self._menu)
         self.setFixedSize(30, 28)
         self._set_icon()
@@ -623,17 +628,57 @@ class MoreButton(QToolButton):
     def _set_icon(self):
         self.setIcon(_icon("dots", tokens(self)["icon"]))
 
+    def _prepare_menu(self):
+        from ..menus import plate
+
+        self._interacting = True
+        t = tokens(self)
+        plate.style(self._menu, t)
+        for action in self._menu.actions():
+            if not action.isSeparator():
+                action.setIcon(_icon(action.menu_row.icon, t["err" if action.danger else "icon"]))
+
+    def _menu_hidden(self):
+        QTimer.singleShot(0, self._finish_menu)
+
+    def _finish_menu(self):
+        if self._menu.isVisible():
+            return
+        self._interacting = False
+        if self._clear_pending:
+            self.clearActions()
+        pending, self._pending = self._pending, []
+        for callback in pending:
+            callback()
+
+    def _chosen(self):
+        callback = self.sender().callback
+        if self._interacting:
+            self._pending.append(callback)
+            QTimer.singleShot(0, self._finish_menu)
+        else:
+            # A programmatic activation on a closed button has no popup to unwind.
+            callback()
+
     def add(self, text, callback=None, icon=None, danger=False, separator_before=False):
+        from ..menus.spec import Row
+
         if separator_before and self._menu.actions():
             self._menu.addSeparator()
         t = tokens(self)
-        act = self._menu.addAction(_icon(icon, t["err" if danger else "icon"]) if icon else QIcon(), text)
+        row = Row(str(len(self._menu.actions())), text, icon or ("trash" if danger else "tools"))
+        act = self._menu.addAction(_icon(row.icon, t["err" if danger else "icon"]), text)
+        act.menu_row = row
+        act.danger = danger
         if callback is not None:
-            act.triggered.connect(lambda _=False, cb=callback: cb())
+            act.callback = callback
+            act.triggered.connect(self._chosen)
         return act
 
     def clearActions(self):  # noqa: N802
-        self._menu.clear()
+        self._clear_pending = self._menu.isVisible()
+        if not self._clear_pending:
+            self._menu.clear()
 
     def actionTexts(self):  # noqa: N802
         return [a.text() for a in self._menu.actions() if not a.isSeparator()]

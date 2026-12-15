@@ -8,8 +8,13 @@ from qgis.PyQt.QtCore import QEvent, QObject, Qt, QTimer
 from qgis.PyQt.QtGui import QAction
 from qgis.PyQt.QtWidgets import QLineEdit, QMenu, QToolBar, QWidget
 
+from .command_tips import tip_for
+from .commands import CATALOG
 from .i18n import is_rtl, tr
 from .ribbon import Ribbon, RibbonBar
+from .menus import table
+from .menus.host import host_for
+from .menus.specs import shell as shell_menus
 
 CLASSIC_KEY = "biruni/classic"
 CLASSIC_TOOLBARS_KEY = "biruni/classic-toolbars"
@@ -55,11 +60,15 @@ class Shell(QObject):
             self.mw.addToolBar(Qt.ToolBarArea.TopToolBarArea, self.bar)
         self._install_view_menu_toggle()
         self._tidy_help_menu()
+        host_for(self.plugin).owners["shell"] = self
+        self._undo_table = table.install(self.plugin)
         self.mw.installEventFilter(self)
         self.apply()
 
     def unload(self):
         self.mw.removeEventFilter(self)
+        self._undo_table()
+        self.plugin.menu_host.owners.pop("shell", None)
         self._catch_up_timer.stop()
         self._untidy_help_menu()
         self._restore_classic()
@@ -237,8 +246,42 @@ class Shell(QObject):
                 fw.setAnchorPoint(A.BottomLeft)
                 fw.setAnchorWidgetPoint(A.TopLeft)
 
+    def explain(self, cid):
+        """The sentence of the tooltip, long enough on the screen to be read; Learn when there is none."""
+        cmd = CATALOG[cid]
+        tip = tip_for(cmd)
+        if tip:
+            self.iface.messageBar().pushInfo(tr(cmd.label).replace("\n", " "), tr(tip))
+        else:
+            self.plugin.runner.execute(CATALOG["learn"])
+
+    def hide_button(self, cid):
+        self.ribbon.hidden_buttons.add(cid)
+        self._save_buttons()
+
+    def restore_buttons(self):
+        self.ribbon.hidden_buttons.clear()
+        self._save_buttons()
+
+    def _save_buttons(self):
+        QgsSettings().setValue(shell_menus.HIDDEN, sorted(self.ribbon.hidden_buttons))
+        self.plugin.choose_workbench(self.ribbon.workbench)
+
+    def toggle_ribbon(self):
+        self.ribbon.toggle_collapsed()
+
+    def panel(self, name, title):
+        for dock in shell_menus.docks(self.mw):
+            if dock.objectName() == name and (name or dock.windowTitle() == title):
+                dock.toggleViewAction().trigger()
+                return
+        self.iface.messageBar().pushInfo("Biruni", tr("Unavailable"))
+
     # ---- plugin toolbars that appear later -----------------------------
     def eventFilter(self, obj, ev):
+        if obj is self.mw and ev.type() == QEvent.Type.ContextMenu and not self.is_classic():
+            shell_menus.popup(self.plugin, ev.globalPos())
+            return True
         # (the child is not looked at: it is still being made, so it is not yet known as a toolbar or an action)
         if obj is self.mw and ev.type() == QEvent.Type.ChildAdded and not self._catch_up_timer.isActive():
             self._catch_up_timer.start()

@@ -1467,9 +1467,11 @@ class BuilderDialog(QDialog):
         flt.clicked.connect(self._filters)
         top.addWidget(flt)
         tpl = QPushButton(tr("Templates"))
+        from ..menus.panels import fill
+        from ..menus.specs.panels import templates
+
         menu = QMenu(tpl)
-        for name in TEMPLATES:
-            menu.addAction(tr(name), lambda n=name: self.apply_template(n))
+        fill(menu, self, templates(TEMPLATES))
         tpl.setMenu(menu)
         top.addWidget(tpl)
         self.undo_b = QToolButton()

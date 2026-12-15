@@ -15,7 +15,7 @@ from qgis.PyQt.QtCore import QObject, QPointF, QRectF, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QIcon, QKeySequence, QPainter, QPainterPath, QPen, QPixmap
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
                                  QDockWidget, QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout,
-                                 QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu,
+                                 QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                  QMessageBox, QPushButton, QRadioButton, QScrollArea, QShortcut,
                                  QStackedWidget, QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
@@ -1518,31 +1518,35 @@ class TeamDock(QDockWidget):
         m = it.data(0, Qt.ItemDataRole.UserRole)
         if m.get("host"):
             return
-        menu = QMenu(self)
-        for key, lyr in n.layers.items():
-            sub = menu.addMenu(lyr.name())
-            for right, label in (("edit", tr("Full editing: add, change, delete")), ("nodelete", tr("Add and change, but not delete")),
-                                 ("data", tr("Change attribute values only")), ("view", tr("Can only view"))):
-                a = sub.addAction(label)
-                a.setCheckable(True)
-                a.setChecked((m.get("rights") or {}).get(key, "edit") == right)
-                a.triggered.connect(lambda _=False, k=key, r=right: n.hub.set_rights(m["id"], k, r))
-        zone = menu.addMenu(tr("Area of work"))
-        a = zone.addAction(tr("Limit to the selected features"))
-        a.triggered.connect(lambda: self._set_area(m))
-        a = zone.addAction(tr("No limit (anywhere)"))
-        a.setCheckable(True)
-        a.setChecked(area.of(m.get("rights")) is None)
-        a.triggered.connect(lambda: (n.hub.set_area(m["id"], None), self._show_areas()))
-        menu.addSeparator()
-        back = menu.addMenu(tr("Take back this member's work"))
-        for label, secs in ((tr("of the last hour"), 3600), (tr("of today"), None), (tr("all of it"), 0)):
-            a = back.addAction(label)
-            a.triggered.connect(lambda _=False, s=secs: self._revert_member(m, s))
-        menu.addSeparator()
-        rm = menu.addAction(tr("Remove from the room"))
-        rm.triggered.connect(lambda: n.hub.remove_member(m["id"]))
-        menu.exec(self.members.viewport().mapToGlobal(pos))
+        from ..menus.panels import Popup
+        from ..menus.specs.panels import member_spec
+
+        layers = tuple((key, layer.name()) for key, layer in n.layers.items())
+        menu = Popup(self, member_spec(m, layers, area.of(m.get("rights")) is None))
+        menu.popup(self.members.viewport().mapToGlobal(pos))
+
+    def _member_action(self, mid, op, *args):
+        n = self.node
+        if n is None or n.role != "host":
+            return
+        member = next((m for m in n.roster if m["id"] == mid and m.get("state") != "out"), None)
+        if not member or member.get("host") or mid == n.me_id:
+            self._bar(tr("Unavailable"), 0)
+            return
+        if op == "rights":
+            if args[0] in n.layers:
+                n.hub.set_rights(mid, *args)
+            else:
+                self._bar(tr("Layer no longer available."), 0)
+        elif op == "limit":
+            self._set_area(member)
+        elif op == "clear":
+            n.hub.set_area(mid, None)
+            self._show_areas()
+        elif op == "back":
+            self._revert_member(member, *args)
+        elif op == "remove":
+            n.hub.remove_member(mid)
 
     def _revert_member(self, m, secs):
         n = self.node

@@ -14,7 +14,7 @@ from qgis.PyQt.QtCore import QMimeData, QPoint, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QDrag, QKeySequence, QShortcut
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout,
                                  QFrame, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget,
-                                 QListWidgetItem, QMenu, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSpinBox,
+                                 QListWidgetItem, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSpinBox,
                                  QSplitter, QStackedWidget, QTabWidget, QToolButton, QTreeWidget, QTreeWidgetItem,
                                  QVBoxLayout, QWidget)
 
@@ -1669,19 +1669,20 @@ class TemplateEditor(QDialog):
             return
         if ref != self._ref and ref in self._items:
             self.select(ref)
-        m = QMenu(self)
-        t = tokens(self)
+        from ..menus.panels import Popup
+        from ..menus.specs.panels import tree_spec
+
         if ref[0] in ("node", "q"):
-            m.addAction(ic("copy", t["icon"]), tr("Duplicate"), self.duplicate)
-            m.addAction(ic("chevron-up", t["icon"]), tr("Move up"), lambda: self.shift(-1))
-            m.addAction(ic("chevron-down", t["icon"]), tr("Move down"), lambda: self.shift(1))
-        if ref[0] == "node":
-            m.addAction(tr("Move out of its group"), self.outdent)
-            m.addAction(tr("Move into the item above"), self.indent)
-        if ref[0] in ("node", "q"):
-            m.addSeparator()
-            m.addAction(ic("trash", t["err"]), tr("Remove"), self.remove_selected)
-        m.exec(self.tree.viewport().mapToGlobal(pos))
+            menu = Popup(self, tree_spec(ref))
+            menu.popup(self.tree.viewport().mapToGlobal(pos))
+
+    def _tree_action(self, ref, op):
+        if ref != self._ref or ref not in self._items:
+            return
+        if op in ("up", "down"):
+            self.shift(-1 if op == "up" else 1)
+        else:
+            getattr(self, op)()
 
     # ---- drag and drop ------------------------------------------------------------------------------------------
     def apply_drop(self, source, target, pos):

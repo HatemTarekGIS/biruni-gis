@@ -4,7 +4,7 @@ import html
 
 from qgis.core import QgsApplication, QgsSettings
 from qgis.PyQt.QtCore import QSize, Qt
-from qgis.PyQt.QtWidgets import (QAbstractItemView, QDockWidget, QHBoxLayout, QLabel, QLineEdit, QMenu,
+from qgis.PyQt.QtWidgets import (QAbstractItemView, QDockWidget, QHBoxLayout, QLabel, QLineEdit,
                                  QPushButton, QSplitter, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from . import icons, search_text
@@ -227,12 +227,11 @@ class ToolboxDock(QDockWidget):
         key = item.data(0, ROLE) if item else None
         if not key:
             return
-        m = QMenu(self)
-        m.addAction(tr("Open tool"), lambda: self.run(key))
-        fav = key in self._favorites()
-        m.addAction(tr("Remove from favorites") if fav else tr("Add to favorites"),
-                    lambda: self.toggle_favorite(key))
-        m.exec(self.tree.viewport().mapToGlobal(pos))
+        from .menus.panels import Popup
+        from .menus.specs.panels import tool_spec
+
+        menu = Popup(self, tool_spec(key, key in self._favorites()))
+        menu.popup(self.tree.viewport().mapToGlobal(pos))
 
     def _show_qgis_toolbox(self):
         d = self.plugin.runner.dock("ProcessingToolbox")

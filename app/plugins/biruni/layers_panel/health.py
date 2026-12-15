@@ -372,29 +372,22 @@ class Health(QObject):
     def _indicator_clicked(self):
         self.on_click(self.sender().property("layerId"))
 
-    def _fix_clicked(self):
-        self.run_fix(*self.sender().data())
-
     def on_click(self, lid):
         from qgis.PyQt.QtGui import QCursor
-        from qgis.PyQt.QtWidgets import QMenu
+        from ..menus.panels import Popup
+        from ..menus.specs.panels import health_spec
 
         layer = QgsProject.instance().mapLayer(lid)
         probs = self.problems.get(lid) or []
         if layer is None or not probs:
             return
-        menu = QMenu(self.view)
         crs = QgsProject.instance().crs()
-        for key in probs:
-            info = menu.addAction(describe(key, layer, self.render_times.get(lid), crs))
-            info.setEnabled(False)
-        menu.addSeparator()
-        for label, fix in self.fixes(layer, probs):
-            action = menu.addAction(label)
-            action.setData((lid, fix))
-            action.triggered.connect(self._fix_clicked)
-        self.menu = menu
-        menu.popup(QCursor.pos())
+        problems = [(describe(key, layer, self.render_times.get(lid), crs), self.fixes(layer, [key]))
+                    for key in probs if key != "empty"]
+        if "empty" in probs:
+            problems.append((describe("empty", layer, self.render_times.get(lid), crs), self.fixes(layer, ["empty"])))
+        self.menu = Popup(self, health_spec(lid, problems), self.view)
+        self.menu.popup(QCursor.pos())
 
     def _say(self, text, success=True):
         try:

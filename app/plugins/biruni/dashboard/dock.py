@@ -562,22 +562,22 @@ class DashboardDock(QDockWidget):
         b = QToolButton()
         b.setText(tr("More"))
         b.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        menu = QMenu(b)
-        for act in acts:
-            try:
-                _aid, label, icon_name, fn = act[:4]
-            except ValueError:
-                continue
-            a = menu.addAction(tr(label))
-            try:
-                from .. import icons
+        from ..menus.panels import fill
+        from ..menus.specs.panels import extensions as extension_spec
 
-                a.setIcon(icons.icon(icon_name, self.palette().text().color().name()))
-            except Exception:  # noqa: BLE001 - an icon never stops the menu
-                pass
-            a.triggered.connect(lambda _c=False, f=fn: self._run_action(f))
+        menu = QMenu(b)
+        fill(menu, self, extension_spec(acts))
         b.setMenu(menu)
         return b
+
+    def _extension(self, key):
+        from .page import extensions
+
+        for mod in extensions():
+            for action in getattr(mod, "ACTIONS", None) or ():
+                if len(action) >= 4 and action[0] == key:
+                    self._run_action(action[3])
+                    return
 
     def _run_action(self, fn):
         try:

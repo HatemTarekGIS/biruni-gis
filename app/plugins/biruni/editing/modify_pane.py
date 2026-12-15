@@ -17,7 +17,7 @@ from qgis.PyQt.QtCore import QSize, Qt, QTimer
 from qgis.PyQt.QtGui import QFont
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDockWidget, QDoubleSpinBox,
                                  QFormLayout, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
-                                 QListWidget, QListWidgetItem, QMenu, QPushButton, QScrollArea,
+                                 QListWidget, QListWidgetItem, QPushButton, QScrollArea,
                                  QSpinBox, QStackedWidget, QTableWidget, QTableWidgetItem, QToolButton,
                                  QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
@@ -407,11 +407,11 @@ class ModifyFeaturesPane(QDockWidget):
         tid = it.data(0, ROLE_TOOL) if it is not None else None
         if not tid:
             return
-        m = QMenu(self)
-        fav = tid in favourites()
-        a = m.addAction(tr("Remove from favourites") if fav else tr("Add to favourites"))
-        a.triggered.connect(lambda: self.toggle_favourite(tid))
-        m.exec(self.list.viewport().mapToGlobal(pos))
+        from ..menus.panels import Popup
+        from ..menus.specs.panels import tool_spec
+
+        menu = Popup(self, tool_spec(tid, tid in favourites(), modify=True))
+        menu.popup(self.list.viewport().mapToGlobal(pos))
 
     def toggle_favourite(self, tid):
         favs = favourites()

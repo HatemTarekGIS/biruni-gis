@@ -125,6 +125,9 @@ def add_row(menu, host, key, row, tokens, used, plain=False):
         action.triggered.connect(host._on_triggered)
     action.setIcon(glyph(icon, tokens))
     action.setData((key, row.key))
+    # A native popup can lose its Python wrappers between the provider signal and exec().
+    if key in ("canvas", "table"):
+        action.setProperty("biruniMenuRow", row)
     action.menu_row = row
     update(action, host.plugin, used, plain)
     return action

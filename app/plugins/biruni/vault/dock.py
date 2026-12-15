@@ -10,7 +10,7 @@ import subprocess
 import sys
 from collections import defaultdict, deque
 
-from qgis.core import QgsMimeDataUtils, QgsProject, QgsSettings
+from qgis.core import QgsMimeDataUtils, QgsProject, QgsSettings, QgsVectorLayer
 from qgis.PyQt.QtCore import (QFileSystemWatcher, QModelIndex, QObject, QPointF, QRect, QRectF, QSize,
                               QSortFilterProxyModel, Qt, QTimer, QUrl, pyqtSignal)
 from qgis.PyQt.QtGui import (QBrush, QColor, QCursor, QDesktopServices, QFont, QFontMetrics, QIcon, QLinearGradient,
@@ -20,6 +20,8 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QDockWidget, Q
                                  QToolButton, QTreeView, QVBoxLayout, QWidget)
 
 from .. import icons
+from ..menus.panels import Popup, fill
+from ..menus.specs.vault import add_spec, item_spec, warm_icons
 from ..i18n import format_number, is_rtl, tr
 from . import RECENT_KEY, catalog, scan, thumbs
 from .catalog import Entry, search_words, walk
@@ -837,6 +839,7 @@ class VaultDock(QDockWidget):
 
         rtl_labels(self)
         t = self.tokens()
+        warm_icons(t)
         self.widget().setStyleSheet(vault_qss(t))
         for b in (self.btn_cards, self.btn_list, self.btn_refresh):
             b.setIcon(icons.icon(b.property("vault_icon"), t["icon"]))
@@ -1090,7 +1093,10 @@ class VaultDock(QDockWidget):
             if score is not None:
                 out.append((tr("Data health {n}%").format(n=score), "good" if score >= 90 else (
                     "warn" if score >= 60 else "bad")))
-        if e.data.get("sealed") or (e.path and os.path.isfile(e.path) and os.path.exists(e.path + ".seal.json")):
+        if e.path and "sealed" not in e.data:
+            e.data["is_file"] = os.path.isfile(e.path)
+            e.data["sealed"] = e.data["is_file"] and os.path.exists(e.path + ".seal.json")
+        if e.data.get("sealed"):
             out.append((tr("Sealed"), "sealed"))
         if e.path and e.kind in DATA_KINDS + ("database",) and not e.data.get("layer_id"):
             lyrs = self._used().get(norm(e.path), [])
@@ -2021,15 +2027,7 @@ class VaultDock(QDockWidget):
 
     # -- adding things -------------------------------------------------------------------------------------------
     def _fill_add_menu(self):
-        m = self.add_menu
-        m.clear()
-        t = self.tokens()
-        m.addAction(icons.icon("folder-plus", t["icon"]), tr("Add a folder…"), self.ask_folder)
-        m.addAction(icons.icon("database-plus", t["icon"]), tr("Add a database…"), self.ask_database)
-        m.addAction(icons.icon("database", t["icon"]), tr("New GeoPackage…"), self.ask_new_gpkg)
-        m.addSeparator()
-        m.addAction(icons.icon("folder-open", t["icon"]), tr("New project folder…"),
-                    lambda: self.run_action("new_project"))
+        fill(self.add_menu, self, add_spec())
 
     def ask_folder(self):
         d = QFileDialog.getExistingDirectory(self, tr("A folder to keep in the Project Catalog"), self._folder or "")
@@ -2089,78 +2087,80 @@ class VaultDock(QDockWidget):
     def _context_menu(self, pos):
         ix = self.tree.indexAt(pos)
         e = ix.data(ENTRY_ROLE) if ix.isValid() else None
-        if e is None or e.row != "item":
-            if e is not None and e.key == "sec:folders" or (e is not None and e.key == "grp:fav"):
-                m = QMenu(self)
-                m.addAction(tr("Add a folder…"), self.ask_folder)
-                m.exec(self.tree.viewport().mapToGlobal(pos))
+        if e is not None and e.row == "item":
+            menu = self.build_menu(e)
+        elif e is not None and e.key in ("sec:folders", "grp:fav"):
+            menu = Popup(self, add_spec(True))
+        else:
             return
-        m = self.build_menu(e)
-        m.exec(self.tree.viewport().mapToGlobal(pos))
+        menu.popup(self.tree.viewport().mapToGlobal(pos))
 
     def build_menu(self, e):
-        t = self.tokens()
-        m = QMenu(self)
+        selected = tuple(x.key for x in self.selected_entries() if x.droppable())
+        active = self.iface.activeLayer() if hasattr(self.iface, "activeLayer") else None
+        lid = active.id() if isinstance(active, QgsVectorLayer) and active.isValid() else ""
+        return Popup(self, item_spec(e, selected if e.key in selected else (e.key,), lid), exact=True)
 
-        def act(icon, text, fn, bold=False):
-            a = m.addAction(icons.icon(icon, t["icon"]) if icon else QIcon(), text, fn)
-            if bold:
-                f = a.font()
-                f.setBold(True)
-                a.setFont(f)
-            return a
+    def _entry_action(self, key, method, *args):
+        e = self.find(key=key)
+        if e is None:
+            self._say(tr("Unavailable"), warn=True)
+            return
+        if method in ("add_to_map", "group"):
+            self._add_entries(args[0], method == "group")
+        elif method == "compare":
+            self._compare(e, args[0])
+        elif method in ("remove_folder", "remove_database"):
+            getattr(self, method)(e.path)
+        elif method == "open_layout":
+            self.open_layout(e.data["layout"])
+        elif method == "show_theme":
+            self.show_theme(e.data["theme"])
+        elif method == "run_action":
+            self.run_action("field_photos")
+        else:
+            getattr(self, method)(e)
 
-        k = e.kind
-        if k == "layout" or (k in ("figure", "mapbook") and e.data.get("layout")):
-            act("layout-board", tr("Open layout"), lambda: self.open_layout(e.data["layout"]), True)
-        if k == "stop":
-            act("map-pin", tr("Go to this view"), lambda: self.go_to_stop(e), True)
-        if k == "theme":
-            act("stack-2", tr("Show this map theme"), lambda: self.show_theme(e.data["theme"]), True)
-        if k == "charter":
-            act("license", tr("Open the Data Charter"), lambda: self.open_charter(e), True)
-        if k == "photos":
-            act("camera", tr("Open Field Photos"), lambda: self.run_action("field_photos"), True)
-        if e.data.get("alg"):
-            act("player-play" if icons.exists("player-play") else "tools", tr("Run"),
-                lambda: self.default_action(e), True)
-        if e.droppable():
-            act("square-plus", tr("Add to map"), lambda: [self.add_to_map(x) for x in (self.selected_entries() or [e])
-                                                           if x.droppable()], k not in ("charter", "photos"))
-            act("stops/eye", tr("Quick look"), lambda: self.quick_look(e))
-        if e.kind == "style" and e.path:
-            act("palette", tr("Apply to the selected layer"), lambda: self.apply_style(e), True)
-        if e.path and (k in DATA_KINDS + ("database", "indoor", "photos") or e.layer_type):
-            if k != "charter" and e.layer_type == "vector":
-                act("license", tr("Data Charter…"), lambda: self.open_charter(e))
-        m.addSeparator()
-        if e.path:
-            act("folder-open", tr("Open its folder"), lambda: self.open_folder(e))
-            act("copy", tr("Copy path"), lambda: self.copy_path(e))
-        if e.path or e.layer_type:
-            act("info-circle", tr("Properties"), lambda: self.properties(e))
-        is_file = bool(e.path) and os.path.isfile(e.path) and not e.data.get("layer_id") and k not in (
-            "photos", "connection")
-        if e.path and k not in ("folder", "photos", "connection"):
-            act("map-search", tr("Where is this used?"), lambda: self.show_where_used(e))
-        if is_file:
-            act("copy", tr("Find duplicates"), lambda: self.find_duplicates(e))
-            m.addSeparator()
-            if os.path.exists(e.path + ".seal.json"):
-                act("shield-check", tr("Check the seal"), lambda: self.check_seal(e))
+    def _add_entries(self, keys, grouped):
+        from .preview import make_layer
+
+        project = QgsProject.instance()
+        group = None
+        for key in keys:
+            entry = self.find(key=key)
+            if entry is None or not entry.droppable():
+                self._say(tr("Unavailable"), warn=True)
+            elif not grouped:
+                self.add_to_map(entry)
             else:
-                act("file-text-shield", tr("Add a verification seal…"), lambda: self.seal(e))
-            if not e.table:
-                m.addSeparator()
-                act("pencil", tr("Rename…"), lambda: self.rename(e))
-                act("trash", tr("Delete…"), lambda: self.delete(e))
-        if e.data.get("user_folder"):
-            m.addSeparator()
-            act("x", tr("Remove from the list (nothing is deleted)"), lambda: self.remove_folder(e.path))
-        if e.data.get("user_db"):
-            m.addSeparator()
-            act("x", tr("Remove from the list (nothing is deleted)"), lambda: self.remove_database(e.path))
-        return m
+                layer = make_layer(entry)
+                if layer is None:
+                    self._say(tr("«{name}» cannot be opened.").format(name=entry.title), warn=True)
+                    continue
+                if group is None:
+                    group = project.layerTreeRoot().addGroup(tr("Project Catalog"))
+                project.addMapLayer(layer, False)
+                group.addLayer(layer)
+
+    def _compare(self, entry, lid):
+        import processing
+        from .preview import make_layer
+
+        layer = QgsProject.instance().mapLayer(lid)
+        if not isinstance(layer, QgsVectorLayer):
+            self._say(tr("Layer no longer available."), warn=True)
+            return
+        source = make_layer(entry)
+        if source is None:
+            self._say(tr("«{name}» cannot be opened.").format(name=entry.title), warn=True)
+            return
+        dlg = processing.createAlgorithmDialog("biruni:comparelayers", {"OLD": source.source(), "NEW": lid})
+        if dlg is not None:
+            dlg.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            self._keep(dlg)
+            dlg.show()
+        else:
+            self._say(tr("Unavailable"), warn=True)
 
     # -- small things --------------------------------------------------------------------------------------------
     def _keep(self, dlg):

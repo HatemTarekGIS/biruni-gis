@@ -11,6 +11,7 @@ from . import icons, workbench
 from .command_tips import tip_for
 from .commands import CATALOG
 from .i18n import tr
+from .menus.specs import shell as shell_menus
 
 LARGE_ICON = 28
 SMALL_ICON = 16
@@ -119,6 +120,10 @@ class RibbonButton(QToolButton):
                 self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.clicked.connect(self._clicked)
         self.sync()
+
+    def contextMenuEvent(self, event):  # noqa: N802
+        shell_menus.popup(self.ribbon.plugin, event.globalPos(), self.cmd.id)
+        event.accept()
 
     def sizeHint(self):  # noqa: N802 - at least 50 px wide, and never narrower than the label
         # (a min-width in the style sheet would let the layout squeeze the label: "Saved Sel...ons")
@@ -327,7 +332,7 @@ class RibbonGroup(QFrame):
 
     def _shown(self, cid):
         """The button is made: the command can run here and the workspace does not hide it."""
-        return (self.ribbon.runner.available(CATALOG[cid])
+        return (cid not in self.ribbon.hidden_buttons and self.ribbon.runner.available(CATALOG[cid])
                 and not self.ribbon.hidden.button(self.tab, self.title, cid))
 
     def _place(self):
@@ -519,6 +524,7 @@ class Ribbon(QWidget):
             self.uses = {str(k): int(v) for k, v in json.loads(QgsSettings().value(USES_KEY, "{}") or "{}").items()}
         except (ValueError, TypeError, AttributeError):
             self.uses = {}
+        self.hidden_buttons = shell_menus.hidden_buttons()
         self.workbench = workbench.current()
         self.hidden = workbench.Hidden(self.workbench)
         self.setObjectName("BiruniRibbon")
@@ -812,7 +818,11 @@ class RibbonBar(QToolBar):
         self.setObjectName("BiruniRibbonBar")
         self.setMovable(False)
         self.setFloatable(False)
-        self.setContextMenuPolicy(Qt.ContextMenuPolicy.PreventContextMenu)
         self.setStyleSheet("QToolBar#BiruniRibbonBar { border: none; padding: 0; margin: 0; spacing: 0; }")
         self.toggleViewAction().setVisible(False)
         self.addWidget(ribbon)
+        self.ribbon = ribbon
+
+    def contextMenuEvent(self, event):  # noqa: N802
+        shell_menus.popup(self.ribbon.plugin, event.globalPos(), "")
+        event.accept()

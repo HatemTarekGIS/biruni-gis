@@ -18,7 +18,7 @@ from qgis.PyQt.QtCore import QEvent, QMetaType, QObject, Qt, QTimer, QUrl
 from qgis.PyQt.QtGui import QColor, QDesktopServices, QPixmap
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDockWidget,
                                  QFileDialog, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
-                                 QListWidget, QMenu, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSpinBox,
+                                 QListWidget, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSpinBox,
                                  QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..i18n import is_rtl, lang, tr
@@ -3156,26 +3156,22 @@ class FieldPhotosDock(QDockWidget):
         it = self.team_list.itemAt(pos)
         if it is not None and not it.isSelected():
             it.setSelected(True)
-        m = QMenu(self)
-        m.addAction(tr("Show only this member's photos"), self._filter_selected_surveyor)
-        m.addAction(tr("Show all photos"), self.show_all_photos)
-        m.addAction(tr("Zoom to this member's photos"), self._zoom_selected_surveyor)
-        act_today = m.addAction(tr("Only today's photos"))
-        act_today.setCheckable(True)
-        act_today.setChecked(self._active_today_filter)
-        act_today.triggered.connect(self._toggle_today_filter)
-        m.addSeparator()
-        m.addAction(tr("Field member QR code…"), self._surveyor_qr_dialog)
-        m.addAction(tr("New QR code for this field member"), self._replace_selected_surveyor_qr)
-        m.addAction(tr("Approve this member's new phone"), self._approve_selected_device)
-        m.addAction(tr("Reset this member's registered phone"), self._forget_selected_device)
-        m.addSeparator()
-        m.addAction(tr("Export this member's photos…"), self._export_selected_surveyor)
-        m.addAction(tr("Merge name spellings…"), self._unify_selected_surveyor)
-        m.addAction(tr("Block device…"), self._block_selected_device)
-        m.addSeparator()
-        m.addAction(tr("Daily report…"), self._save_daily_report_dialog)
-        m.exec(self.team_list.viewport().mapToGlobal(pos))
+        from ..menus.panels import Popup
+        from ..menus.specs.panels import field_spec
+
+        menu = Popup(self, field_spec(self._field_subjects(), self._active_today_filter))
+        menu.popup(self.team_list.viewport().mapToGlobal(pos))
+
+    def _field_subjects(self):
+        return tuple((r.get("device_id") or "", r.get("name") or "") for r in self._selected_surveyors())
+
+    def _field_action(self, subjects, method, checked):
+        if method == "_toggle_today_filter":
+            self._toggle_today_filter(checked)
+        elif method in ("show_all_photos", "_save_daily_report_dialog") or subjects == self._field_subjects():
+            getattr(self, method)()
+        else:
+            self._say(tr("Select a field member in the list first."), "warn")
 
     def qr_mode_value(self):
         return self.qr_mode.currentData() or "shared"

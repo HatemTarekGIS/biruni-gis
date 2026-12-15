@@ -138,33 +138,10 @@ class Gallery(QWidget):
         return _tokens(self.plugin)
 
     def _fill_filter(self):
-        m = self.filter_btn.menu()
-        if m.isVisible():
-            return
-        m.clear()
-        options = [("all", tr("All")), ("project", tr("This project")), ("user", tr("All my projects"))]
-        for value, text in options:
-            a = m.addAction(text)
-            a.setCheckable(True)
-            a.setChecked(self.value == value)
-            a.setData(value)
-            a.triggered.connect(self._filtered)
-        groups = self.store.groups()
-        if groups:
-            m.addSeparator()
-            for g in groups:
-                a = m.addAction(g)
-                a.setCheckable(True)
-                a.setChecked(self.value == "group:" + g)
-                a.setData("group:" + g)
-                a.triggered.connect(self._filtered)
+        from ..menus.panels import fill
+        from ..menus.specs.stops import filter_spec
 
-    def _filtered(self):
-        self.pending_filter = self.sender().data()
-        QTimer.singleShot(0, self._apply_filter)
-
-    def _apply_filter(self):
-        self.set_filter(self.pending_filter)
+        fill(self.filter_btn.menu(), self, filter_spec(self.value, self.store.groups()))
 
     def set_filter(self, value):
         self.value = value

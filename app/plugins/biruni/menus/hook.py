@@ -3,7 +3,7 @@ import os
 from weakref import ref
 
 from qgis.core import Qgis, QgsMessageLog, QgsProject, QgsSettings
-from qgis.PyQt.QtCore import QObject, Qt, QTimer
+from qgis.PyQt.QtCore import QObject, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QCursor, QGuiApplication
 
 
@@ -21,6 +21,12 @@ def shift_pressed():
 
 
 class EngineMenuHook(QObject):
+    # For C++-owned popups the Python wrapper can disappear before the menu closes.
+    close_native = pyqtSignal()
+
+    def guard_native(self, menu):
+        self.close_native.connect(menu.close)
+
     @property
     def open_menu(self):
         return self._menu() if self._menu else None
@@ -42,6 +48,7 @@ class EngineMenuHook(QObject):
         self.open_menu = None
 
     def teardown(self):
+        self.close_native.emit()
         self.closed = True
         self.pending.clear()
         QgsProject.instance().layersWillBeRemoved.disconnect(self._removing)
@@ -53,6 +60,8 @@ class EngineMenuHook(QObject):
         QTimer.singleShot(0, self._run_pending)
 
     def _removing(self, ids):
+        if set(self.ids).intersection(ids):
+            self.close_native.emit()
         if self.open_menu is not None and set(self.ids).intersection(ids):
             self.open_menu.close()
 

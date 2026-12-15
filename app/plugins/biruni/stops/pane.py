@@ -10,6 +10,9 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDockW
                                  QToolButton, QVBoxLayout, QWidget)
 
 from .. import icons
+from ..menus.panels import Popup, fill
+from ..menus.plate import isolate
+from ..menus.specs.stops import NAMES, filter_spec, item_spec, more_spec
 from ..i18n import native_digits, tr
 from .gallery import filter_label, filtered
 from .model import PROJECT, USER, store_for
@@ -119,7 +122,7 @@ class StopsPane(QDockWidget):
                                            if self.layoutDirection() == Qt.LayoutDirection.LeftToRight
                                            else Qt.LayoutDirection.LeftToRight)  # the arrow after the text
         fm = QMenu(self.filter_btn)
-        fm.aboutToShow.connect(lambda: (fm.clear(), self._fill_filter(fm)))
+        fm.aboutToShow.connect(self._fill_filter)
         self.filter_btn.setMenu(fm)
         top.addWidget(self.filter_btn)
         self.list_btn = self._tool("layout-list", tr("List"), checkable=True)
@@ -143,7 +146,7 @@ class StopsPane(QDockWidget):
         acts.addStretch(1)
         self.more_btn = self._tool("stops/dots", tr("More"))
         mm = QMenu(self.more_btn)
-        mm.aboutToShow.connect(lambda: (mm.clear(), self._fill_more(mm)))
+        mm.aboutToShow.connect(self._fill_more)
         self.more_btn.setMenu(mm)
         self.more_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         acts.addWidget(self.more_btn)
@@ -253,7 +256,7 @@ class StopsPane(QDockWidget):
             b.setIcon(_swatch_icon(col))
             b.setIconSize(QSize(16, 16))
             b.setFixedSize(QSize(22, 22))
-            b.setToolTip(tr("No colour") if not col else col)
+            b.setToolTip(tr(NAMES[(("",) + COLOURS).index(col)]))
             b.clicked.connect(lambda _=False, colour=col: self._save_colour(colour))
             b._colour = col
             self.swatches.append(b)
@@ -343,6 +346,7 @@ class StopsPane(QDockWidget):
             b.setIcon(_swatch_icon(col))
             b.setIconSize(QSize(16, 16))
             b.setFixedSize(QSize(22, 22))
+            b.setToolTip(tr(NAMES[(("",) + COLOURS).index(col)]))
             b.clicked.connect(lambda _=False, colour=col: [self.store.update(i, color=colour)
                                                             for i in self.list.selected_ids()])
             sw.addWidget(b)
@@ -377,37 +381,11 @@ class StopsPane(QDockWidget):
         self.list.viewport().update()
 
     # ---- filling ------------------------------------------------------------------------------------------------
-    def _fill_filter(self, m):
-        for value, text in (("all", tr("All")), ("project", tr("This project")), ("user", tr("All my projects"))):
-            a = m.addAction(text)
-            a.setCheckable(True)
-            a.setChecked(self.value == value)
-            a.triggered.connect(lambda _=False, val=value: self.set_filter(val))
-        groups = self.store.groups()
-        if groups:
-            m.addSeparator()
-            for g in groups:
-                a = m.addAction(g)
-                a.setCheckable(True)
-                a.setChecked(self.value == "group:" + g)
-                a.triggered.connect(lambda _=False, val="group:" + g: self.set_filter(val))
+    def _fill_filter(self):
+        fill(self.filter_btn.menu(), self, filter_spec(self.value, self.store.groups()))
 
-    def _fill_more(self, m):
-        t = self._tokens()
-
-        def add(icon, text, fn, enabled=True):
-            a = m.addAction(icons.icon(icon, t["icon"], t["icon_disabled"]), text)
-            a.setEnabled(enabled)
-            a.triggered.connect(lambda _=False: fn())
-
-        has = bool(self.store.stops())
-        add("file-export", tr("Export all…"), lambda: self._export(None), has)
-        add("file-export", tr("Export selected…"), lambda: self._export(self.list.selected_ids()),
-            bool(self.list.selected_ids()))
-        add("file-import", tr("Import…"), self._import)
-        m.addSeparator()
-        add("device-mobile-pin", tr("Send this view to a phone…"), lambda: self._send(None))
-        add("settings", tr("Options…"), self._options)
+    def _fill_more(self):
+        fill(self.more_btn.menu(), self, more_spec(bool(self.store.stops()), tuple(self.list.selected_ids())))
 
     def set_filter(self, value):
         self.value = value
@@ -630,41 +608,46 @@ class StopsPane(QDockWidget):
             self.list.clearSelection()
             it.setSelected(True)
         ids = self.list.selected_ids()
-        sid = it.data(ROLE_STOP).id
-        t = self._tokens()
-        m = QMenu(self)
+        stops = [self.store.get(sid) for sid in ids]
+        if not stops or not all(stops):
+            return
+        menu = self._view_menu(stops)
+        menu.popup(self.list.viewport().mapToGlobal(pos))
 
-        def add(icon, text, fn, enabled=True):
-            a = m.addAction(icons.icon(icon, t["icon"], t["icon_disabled"]) if icon else QIcon(), text)
-            a.setEnabled(enabled)
-            a.triggered.connect(lambda _=False: fn())
-            return a
+    def _view_menu(self, stops):
+        menu = Popup(self, item_spec(stops, self.store.groups(), COLOURS))
+        hints = {"rename": "F2", "up": "Ctrl+↑", "down": "Ctrl+↓", "delete": "Del"}
+        for action in menu.actions():
+            if not hasattr(action, "menu_row"):
+                continue
+            key = action.menu_row.key
+            if key in hints:
+                action.setText(action.text() + "\t" + isolate(hints[key]))
+            if key == "colours":
+                for swatch in action.menu().actions():
+                    swatch.setIcon(_swatch_icon(swatch.menu_row.args[-1]))
+        return menu
 
-        one = len(ids) == 1
-        add("focus-2", tr("Go"), lambda: self.go(sid), one)
-        add("pencil", tr("Rename") + "\tF2", lambda: self.list.editItem(it), one)
-        add("refresh", tr("Update to current view"), self.update_view, one)
-        add("photo", tr("New picture"), self.update_picture, one)
-        add("stops/copy-plus", tr("Duplicate"), lambda: self.store.duplicate(sid), one)
-        add("device-mobile-pin", tr("Send to a phone…"), lambda: self._send(sid), one)
-        m.addSeparator()
-        gm = m.addMenu(icons.icon("folder", t["icon"]), tr("Put in group"))
-        for g in self.store.groups():
-            a = gm.addAction(g)
-            a.triggered.connect(lambda _=False, g=g: self.store.set_group(ids, g))
-        gm.addSeparator()
-        gm.addAction(tr("New group…")).triggered.connect(lambda: self._new_group(ids))
-        gm.addAction(tr("No group")).triggered.connect(lambda: self.store.set_group(ids, ""))
-        cm = m.addMenu(icons.icon("palette", t["icon"]), tr("Colour"))
-        for col in ("",) + COLOURS:
-            a = cm.addAction(_swatch_icon(col), tr("No colour") if not col else col)
-            a.triggered.connect(lambda _=False, c=col: [self.store.update(i, color=c) for i in ids])
-        add("stops/arrow-up", tr("Move up") + "\tCtrl+↑", lambda: self.move_selected(-1))
-        add("stops/arrow-down", tr("Move down") + "\tCtrl+↓", lambda: self.move_selected(1))
-        m.addSeparator()
-        add("stops/player-play", tr("Tour of these"), lambda: self.play(ids), len(ids) > 1)
-        add("trash", tr("Delete") + "\tDel", self.delete_selected)
-        m.exec(self.list.viewport().mapToGlobal(pos))
+    def _view_action(self, ids, op, *args):
+        if not all(self.store.get(sid) for sid in ids):
+            return
+        sid = ids[0]
+        if op == "group":
+            self.store.set_group(ids, args[0])
+        elif op == "colour":
+            for key in ids:
+                self.store.update(key, color=args[0])
+        elif op == "duplicate":
+            self.store.duplicate(sid)
+        elif op in ("go", "_send"):
+            getattr(self, op)(sid)
+        elif op == "rename":
+            for item in self.list.stop_items():
+                if item.data(ROLE_STOP).id == sid:
+                    self.list.editItem(item)
+                    break
+        elif tuple(self.list.selected_ids()) == ids:
+            getattr(self, op)(*args)
 
     def _new_group(self, ids):
         name, ok = QInputDialog.getText(self, tr("New group"), tr("Group name"))

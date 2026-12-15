@@ -86,6 +86,8 @@ class MenuHost(QObject):
     def _on_triggered(self, checked=False):
         action = self.sender()
         menu, _ = action.data()
+        if not hasattr(action, "menu_row"):
+            action.menu_row = action.property("biruniMenuRow")
         row = action.menu_row
         self.pending.append((menu, row, checked))
         QTimer.singleShot(0, self._dispatch)

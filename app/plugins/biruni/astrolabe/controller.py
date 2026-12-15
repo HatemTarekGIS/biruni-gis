@@ -10,7 +10,7 @@ from qgis.core import Qgis, QgsCoordinateTransform, QgsPointXY, QgsProject, QgsV
 from qgis.gui import QgsMapCanvasItem, QgsRubberBand
 from qgis.PyQt.QtCore import QObject, QPoint, QPointF, QRectF, Qt, QTimer
 from qgis.PyQt.QtGui import QColor, QCursor, QFont, QPainterPath, QPen, QTextDocument
-from qgis.PyQt.QtWidgets import QApplication, QLabel, QMenu, QPushButton, QToolButton
+from qgis.PyQt.QtWidgets import QApplication, QLabel, QPushButton, QToolButton
 
 from ..i18n import tr
 from . import engine
@@ -701,13 +701,25 @@ class Astrolabe(QObject):
 
     # ---- small things --------------------------------------------------------------------------------------------
     def _history_menu(self):
-        m = QMenu(self.canvas)
-        if not self.history:
-            m.addAction(tr("No command yet")).setEnabled(False)
-        for steps, text in reversed(self.history[-8:]):
-            a = m.addAction(text if len(text) < 90 else text[:88] + "…")
-            a.triggered.connect(lambda _=False, s=steps: self.load(s))
-        m.exec(self.hist_btn.mapToGlobal(QPoint(0, self.hist_btn.height())))
+        from ..menus.panels import Popup
+        from ..menus.specs.panels import history_spec
+
+        menu = Popup(self, history_spec(self.history), self.canvas)
+        menu.popup(self.hist_btn.mapToGlobal(QPoint(0, self.hist_btn.height())))
+
+    def _history_action(self, index, text):
+        if index < len(self.history):
+            steps, label = self.history[-1 - index]
+            if label == text:
+                self.load(steps)
+
+    def _undo_message(self):
+        item = self.sender().parentWidget()
+        self.undo_last()
+        try:
+            self.iface.messageBar().popWidget(item)
+        except RuntimeError:
+            pass
 
     def _message(self, text, level, undo=False):
         bar = self.iface.messageBar() if hasattr(self.iface, "messageBar") else None
@@ -717,13 +729,7 @@ class Astrolabe(QObject):
         if undo:
             b = QPushButton(tr("Undo"))
 
-            def back(_=False):
-                self.undo_last()
-                try:
-                    bar.popWidget(item)
-                except RuntimeError:
-                    pass
-            b.clicked.connect(back)
+            b.clicked.connect(self._undo_message)
             item.layout().addWidget(b)
         bar.pushWidget(item, level, 12 if level == Qgis.MessageLevel.Success else 8)
 
