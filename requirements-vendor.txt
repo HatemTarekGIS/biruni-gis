@@ -2,7 +2,7 @@
 # NOTHING installs this file. It exists so that GitHub Dependabot can warn when one of these exact versions has a
 # known vulnerability (the repository vendors them, so Dependabot would otherwise not see them).
 # When app/python changes, change this file to the same versions (see the *.dist-info folders in app/python).
-cryptography==50.0.2
+cryptography==51.0.1
 cffi==2.1.1
 pycparser==3.12
 onnxruntime==1.31.1
