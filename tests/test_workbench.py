@@ -37,7 +37,7 @@ def check(cond, msg):
 
 
 # ---- the definitions ---------------------------------------------------------------------------------------
-TABS = ("home", "data", "edit", "analysis", "quality", "share", "thesis", "view", "plugins")
+TABS = ("home", "data", "edit", "analysis", "quality", "share", "team", "thesis", "view", "plugins")
 for name, wb in workbench.WORKBENCHES.items():
     unknown = sorted(c for c in workbench.command_ids(name) if c not in CATALOG)
     check(not unknown, f"{name}: every command it names is in the catalog {unknown or ''}")
@@ -156,8 +156,8 @@ for name, wb in workbench.WORKBENCHES.items():
     widths[name] = {k: rib.pages[k].sizeHint().width() for k in now}
     total = sum(widths[name].values())
     # (0.62: the astrolabe and the shapefile with arcs are on every workspace's ribbon - with them the office
-    # workspace is 60-61 % of the full ribbon, still about half)
-    check(total < 0.62 * total_all, f"{name}: the ribbon is about half as wide ({total} of {total_all} px, "
+    # workspace is 60-61 % of the full ribbon; 0.67 since every command has one place and the full ribbon got narrower)
+    check(total < 0.67 * total_all, f"{name}: the ribbon is about half as wide ({total} of {total_all} px, "
                                    f"{len(rib.buttons)} of {full_buttons} buttons)")
     print("     " + "  ".join(f"{k} {w}" for k, w in widths[name].items()), flush=True)
 

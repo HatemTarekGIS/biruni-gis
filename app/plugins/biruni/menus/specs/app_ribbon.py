@@ -139,7 +139,9 @@ def ribbon_spec(plugin, key):
             algorithm = registry.algorithmById(tid)
             if algorithm is not None:
                 rows.append(Row(tid, algorithm.displayName(), "settings", run="algorithm", args=(tid,)))
-        return simple(*rows)
+        # tools that only serve some countries: here, not between the buttons of everybody
+        return MenuSpec((Section("", tuple(rows)), Section(tr("National services"), commands(
+            ("open_national", "export_national", "cadastre_lookup", "eudr_check")))))
     if key == "basemap":
         return basemaps()
     ids = CATALOG[key].menu

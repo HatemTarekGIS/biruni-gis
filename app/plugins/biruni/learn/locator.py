@@ -33,7 +33,10 @@ def search_commands(text, n=8):
         if all(w in hay for w in words):
             out.append((cid, shown, 0.9 if own.startswith(words[0]) else 0.7))
     out.sort(key=lambda x: (-x[2], len(x[1])))
-    return out[:n]
+    first = {}      # one command may have two entries (its button and its panel's): one line is enough
+    for item in out:
+        first.setdefault(item[1], item)
+    return list(first.values())[:n]
 
 
 class ArcGISNamesFilter(QgsLocatorFilter):
