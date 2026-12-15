@@ -32,8 +32,8 @@
   "assets/visitors-map.js": "a00adcc3f064ce4b10044fc23844c315047f93c9f63a71b928a2386b1929c136",
   "assets/world.svg": "81b5beeb67992ae2e2d8090b64f94c5a2d6c8434230fe24d9bbc7a2853dd4fef",
   "d/index.html": "3a0a3a2fb896c1bf0c4b49db959e076a53527623b45f453547611f738d8520d2",
-  "guides/Biruni-Field-Data-Guide-ar.pdf": "3f017d23187b3291967a3e85bb21a127a3e8d14d2364d9310f0bd43a4218f0a2",
-  "guides/Biruni-Field-Data-Guide-en.pdf": "826d72bd7fcb4c1d11b819ea159e460cc12e4f452bbc05dafd14739efb65959a",
+  "guides/Biruni-Field-Data-Guide-ar.pdf": "38ac18de10973b75174c14c59b9d2f809bad239edfa18088d2b247fc395ce5fa",
+  "guides/Biruni-Field-Data-Guide-en.pdf": "df33c38d7464a86ff6fb502b5b77ce310e360c7b4e661e111f49baece4b5a9e7",
   "guides/templates/building-survey-ar.json": "8e269e66e1463ff228181436e3d34411b75abf273e5c7793dad487b5c5c2ef84",
   "guides/templates/building-survey-en.json": "35931fae820a092dbf33ad190c75202db0efe50d0e6d538ff2f3d57c45d45384",
   "guides/templates/cooler-audit-ar.json": "86e3683ec387fc8a6bba0b17782a6b39d4956b575ff7e98b854546a83345bc59",
@@ -1587,6 +1587,6 @@
   "v/index.html": "01402f2d5602633693ce775c829950b3962d70b092cd5a9885bc51cdff6eaa81"
  },
  "format": "biruni-release",
- "seq": 1797333078,
- "version": "2026-12-15T11:11:18Z"
+ "seq": 1797333274,
+ "version": "2026-12-15T11:14:34Z"
 }
