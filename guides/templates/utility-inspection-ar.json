@@ -1,0 +1,139 @@
+{
+ "biruni_capture": 1,
+ "id": "utility_inspect",
+ "rev": 1,
+ "title": "فحص أصول المرافق",
+ "job": [
+  {
+   "name": "job_no",
+   "label": "رقم الفحص",
+   "type": "text",
+   "req": true,
+   "keep": false,
+   "title": true
+  },
+  {
+   "name": "client",
+   "label": "العميل",
+   "type": "text",
+   "req": true,
+   "keep": false
+  },
+  {
+   "name": "district",
+   "label": "الحي",
+   "type": "text",
+   "req": false,
+   "keep": false
+  },
+  {
+   "name": "ref_no",
+   "label": "رقم المرجع",
+   "type": "text",
+   "req": false,
+   "keep": false
+  }
+ ],
+ "nodes": [
+  {
+   "id": "site",
+   "label": "موقع الفحص",
+   "req": true,
+   "photos": [
+    1,
+    2
+   ]
+  },
+  {
+   "id": "assets",
+   "label": "أصل",
+   "req": true,
+   "repeat": {
+    "min": 1,
+    "max": 200
+   },
+   "photos": [
+    1,
+    3
+   ],
+   "q": [
+    {
+     "name": "asset_code",
+     "label": "رمز الأصل",
+     "type": "barcode",
+     "req": true,
+     "keep": false,
+     "title": true
+    },
+    {
+     "name": "asset_type",
+     "label": "نوع الأصل",
+     "type": "choice",
+     "req": true,
+     "keep": false,
+     "choices": [
+      "محبس",
+      "عدّاد",
+      "مضخة",
+      "عمود إنارة",
+      "غرفة تفتيش (منهول)"
+     ]
+    },
+    {
+     "name": "condition",
+     "label": "الحالة",
+     "type": "choice",
+     "req": true,
+     "keep": false,
+     "choices": [
+      "سليم",
+      "يحتاج صيانة",
+      "متهالك"
+     ]
+    },
+    {
+     "name": "leak",
+     "label": "هل يوجد تسرب؟",
+     "type": "yesno",
+     "req": false,
+     "keep": false
+    }
+   ],
+   "nodes": [
+    {
+     "id": "nameplate",
+     "label": "لوحة البيانات",
+     "req": false,
+     "photos": [
+      0,
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hazards",
+   "label": "المخاطر",
+   "req": false,
+   "photos": [
+    0,
+    3
+   ],
+   "q": [
+    {
+     "name": "hazard",
+     "label": "نوع الخطر",
+     "type": "multi",
+     "req": false,
+     "keep": false,
+     "choices": [
+      "حفرة مكشوفة",
+      "كابلات مكشوفة",
+      "تسرب",
+      "لا شيء"
+     ]
+    }
+   ]
+  }
+ ]
+}

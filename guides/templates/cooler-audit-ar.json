@@ -1,0 +1,139 @@
+{
+ "biruni_capture": 1,
+ "id": "asset_audit",
+ "rev": 1,
+ "title": "جرد الأصول",
+ "job": [
+  {
+   "name": "job_no",
+   "label": "رقم الجرد",
+   "type": "text",
+   "req": true,
+   "keep": false,
+   "title": true
+  },
+  {
+   "name": "client",
+   "label": "العميل",
+   "type": "text",
+   "req": true,
+   "keep": false
+  },
+  {
+   "name": "district",
+   "label": "الحي",
+   "type": "text",
+   "req": false,
+   "keep": false
+  },
+  {
+   "name": "ref_no",
+   "label": "رقم المرجع",
+   "type": "text",
+   "req": false,
+   "keep": false
+  }
+ ],
+ "nodes": [
+  {
+   "id": "assets",
+   "label": "أصل",
+   "req": true,
+   "repeat": {
+    "min": 1,
+    "max": 200
+   },
+   "photos": [
+    1,
+    3
+   ],
+   "q": [
+    {
+     "name": "asset_tag",
+     "label": "رقم الأصل",
+     "type": "barcode",
+     "req": true,
+     "keep": false,
+     "title": true
+    },
+    {
+     "name": "site_name",
+     "label": "اسم الموقع أو نقطة البيع",
+     "type": "text",
+     "req": true,
+     "keep": false
+    },
+    {
+     "name": "condition",
+     "label": "الحالة",
+     "type": "choice",
+     "req": true,
+     "keep": false,
+     "choices": [
+      "سليم",
+      "يحتاج صيانة",
+      "معطّل"
+     ]
+    },
+    {
+     "name": "powered",
+     "label": "متصل بالكهرباء ويعمل؟",
+     "type": "yesno",
+     "req": true,
+     "keep": false
+    },
+    {
+     "name": "temp_c",
+     "label": "درجة الحرارة (°م)",
+     "type": "number",
+     "req": false,
+     "keep": false,
+     "min": -30.0,
+     "max": 30.0
+    },
+    {
+     "name": "own_share",
+     "label": "نسبة منتجاتنا (%)",
+     "type": "integer",
+     "req": false,
+     "keep": false,
+     "min": 0.0,
+     "max": 100.0
+    },
+    {
+     "name": "action",
+     "label": "الإجراء المطلوب",
+     "type": "choice",
+     "req": false,
+     "keep": false,
+     "choices": [
+      "لا شيء",
+      "صيانة",
+      "استبدال الأصل",
+      "سحب الأصل"
+     ]
+    }
+   ],
+   "nodes": [
+    {
+     "id": "tag_photo",
+     "label": "ملصق رقم الأصل",
+     "req": true,
+     "photos": [
+      1,
+      1
+     ]
+    },
+    {
+     "id": "outlet_front",
+     "label": "واجهة الموقع",
+     "req": false,
+     "photos": [
+      0,
+      2
+     ]
+    }
+   ]
+  }
+ ]
+}

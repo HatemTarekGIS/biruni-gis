@@ -1,0 +1,193 @@
+{
+ "biruni_capture": 1,
+ "id": "vacant_land",
+ "rev": 1,
+ "title": "Vacant land survey",
+ "job": [
+  {
+   "name": "job_no",
+   "label": "Job number",
+   "type": "text",
+   "req": true,
+   "keep": false,
+   "title": true
+  },
+  {
+   "name": "client",
+   "label": "Client / owner",
+   "type": "text",
+   "req": true,
+   "keep": false
+  },
+  {
+   "name": "deed_no",
+   "label": "Deed number",
+   "type": "text",
+   "req": false,
+   "keep": false
+  },
+  {
+   "name": "district",
+   "label": "District",
+   "type": "text",
+   "req": false,
+   "keep": false
+  },
+  {
+   "name": "plot_no",
+   "label": "Plot number",
+   "type": "text",
+   "req": true,
+   "keep": false
+  },
+  {
+   "name": "plan_no",
+   "label": "Plan number",
+   "type": "text",
+   "req": false,
+   "keep": false
+  }
+ ],
+ "nodes": [
+  {
+   "id": "corners",
+   "label": "Corner",
+   "req": true,
+   "repeat": {
+    "min": 3,
+    "max": 30
+   },
+   "photos": [
+    1,
+    3
+   ],
+   "q": [
+    {
+     "name": "corner_id",
+     "label": "Corner number",
+     "type": "text",
+     "req": true,
+     "keep": false,
+     "title": true
+    },
+    {
+     "name": "marker_type",
+     "label": "Boundary marker",
+     "type": "choice",
+     "req": true,
+     "keep": false,
+     "choices": [
+      "Iron peg",
+      "Concrete monument",
+      "Wall corner",
+      "Paint mark",
+      "Unmarked"
+     ]
+    }
+   ],
+   "gps": {
+    "avg": "auto"
+   }
+  },
+  {
+   "id": "boundaries",
+   "label": "Boundaries",
+   "req": true,
+   "nodes": [
+    {
+     "id": "north_bound",
+     "label": "North boundary",
+     "req": true,
+     "photos": [
+      1,
+      3
+     ]
+    },
+    {
+     "id": "east_bound",
+     "label": "East boundary",
+     "req": true,
+     "photos": [
+      1,
+      3
+     ]
+    },
+    {
+     "id": "south_bound",
+     "label": "South boundary",
+     "req": true,
+     "photos": [
+      1,
+      3
+     ]
+    },
+    {
+     "id": "west_bound",
+     "label": "West boundary",
+     "req": true,
+     "photos": [
+      1,
+      3
+     ]
+    }
+   ]
+  },
+  {
+   "id": "access_road",
+   "label": "Access road",
+   "req": true,
+   "photos": [
+    1,
+    4
+   ],
+   "q": [
+    {
+     "name": "road_type",
+     "label": "Road surface",
+     "type": "choice",
+     "req": true,
+     "keep": false,
+     "choices": [
+      "Paved",
+      "Unpaved",
+      "No road"
+     ]
+    },
+    {
+     "name": "road_width",
+     "label": "Road width (m)",
+     "type": "number",
+     "req": false,
+     "keep": false,
+     "min": 0.0,
+     "max": 200.0
+    }
+   ]
+  },
+  {
+   "id": "encroachments",
+   "label": "Encroachments",
+   "req": false,
+   "photos": [
+    0,
+    10
+   ],
+   "q": [
+    {
+     "name": "has_encroachment",
+     "label": "Encroachment present?",
+     "type": "yesno",
+     "req": false,
+     "keep": false
+    },
+    {
+     "name": "encroachment_desc",
+     "label": "Encroachment details",
+     "type": "text",
+     "req": false,
+     "keep": false
+    }
+   ]
+  }
+ ]
+}

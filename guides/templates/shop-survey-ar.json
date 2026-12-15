@@ -1,0 +1,149 @@
+{
+ "biruni_capture": 1,
+ "id": "shop",
+ "rev": 1,
+ "title": "مسح محل تجاري",
+ "job": [
+  {
+   "name": "job_no",
+   "label": "رقم المهمة",
+   "type": "text",
+   "req": true,
+   "keep": false,
+   "title": true
+  },
+  {
+   "name": "client",
+   "label": "العميل / المالك",
+   "type": "text",
+   "req": true,
+   "keep": false
+  },
+  {
+   "name": "deed_no",
+   "label": "رقم الصك",
+   "type": "text",
+   "req": false,
+   "keep": false
+  },
+  {
+   "name": "district",
+   "label": "الحي",
+   "type": "text",
+   "req": false,
+   "keep": false
+  }
+ ],
+ "nodes": [
+  {
+   "id": "signboard",
+   "label": "الواجهة واللوحة",
+   "req": true,
+   "photos": [
+    1,
+    4
+   ],
+   "q": [
+    {
+     "name": "shop_name",
+     "label": "الاسم التجاري",
+     "type": "text",
+     "req": true,
+     "keep": false,
+     "title": true
+    },
+    {
+     "name": "activity",
+     "label": "النشاط",
+     "type": "text",
+     "req": true,
+     "keep": false
+    },
+    {
+     "name": "frontage_m",
+     "label": "عرض الواجهة (م)",
+     "type": "number",
+     "req": false,
+     "keep": false,
+     "min": 0.5,
+     "max": 200.0
+    }
+   ]
+  },
+  {
+   "id": "hall",
+   "label": "الصالة الرئيسية",
+   "req": true,
+   "photos": [
+    2,
+    8
+   ],
+   "q": [
+    {
+     "name": "area_m2",
+     "label": "المساحة التقريبية (م²)",
+     "type": "number",
+     "req": false,
+     "keep": false,
+     "min": 1.0,
+     "max": 50000.0
+    },
+    {
+     "name": "condition",
+     "label": "الحالة",
+     "type": "choice",
+     "req": true,
+     "keep": false,
+     "choices": [
+      "سليم",
+      "مقبولة",
+      "رديء"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "mezzanine",
+   "label": "الميزانين",
+   "req": false,
+   "photos": [
+    1,
+    4
+   ]
+  },
+  {
+   "id": "storage",
+   "label": "المستودع / الغرفة الخلفية",
+   "req": false,
+   "photos": [
+    1,
+    4
+   ]
+  },
+  {
+   "id": "safety",
+   "label": "السلامة والخدمات",
+   "req": true,
+   "photos": [
+    1,
+    4
+   ],
+   "q": [
+    {
+     "name": "fire_ext",
+     "label": "هل تتوفر طفاية حريق؟",
+     "type": "yesno",
+     "req": true,
+     "keep": false
+    },
+    {
+     "name": "license_shown",
+     "label": "هل الرخصة معروضة؟",
+     "type": "yesno",
+     "req": false,
+     "keep": false
+    }
+   ]
+  }
+ ]
+}

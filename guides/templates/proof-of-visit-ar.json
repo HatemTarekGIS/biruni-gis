@@ -1,0 +1,151 @@
+{
+ "biruni_capture": 1,
+ "id": "visit_proof",
+ "rev": 1,
+ "title": "إثبات الزيارة",
+ "job": [
+  {
+   "name": "job_no",
+   "label": "رقم المسار",
+   "type": "text",
+   "req": true,
+   "keep": false,
+   "title": true
+  },
+  {
+   "name": "client",
+   "label": "العميل",
+   "type": "text",
+   "req": true,
+   "keep": false
+  },
+  {
+   "name": "district",
+   "label": "الحي",
+   "type": "text",
+   "req": false,
+   "keep": false
+  },
+  {
+   "name": "ref_no",
+   "label": "رقم المرجع",
+   "type": "text",
+   "req": false,
+   "keep": false
+  }
+ ],
+ "nodes": [
+  {
+   "id": "visits",
+   "label": "زيارة",
+   "req": true,
+   "repeat": {
+    "min": 1,
+    "max": 200
+   },
+   "q": [
+    {
+     "name": "outlet_name",
+     "label": "اسم نقطة البيع",
+     "type": "text",
+     "req": true,
+     "keep": false,
+     "title": true
+    },
+    {
+     "name": "outcome",
+     "label": "نتيجة الزيارة",
+     "type": "choice",
+     "req": true,
+     "keep": false,
+     "choices": [
+      "تم تسجيل طلب",
+      "لا حاجة الآن",
+      "المحل مغلق"
+     ]
+    },
+    {
+     "name": "comment",
+     "label": "الملاحظات",
+     "type": "text",
+     "req": false,
+     "keep": false
+    }
+   ],
+   "nodes": [
+    {
+     "id": "arrival",
+     "label": "واجهة المحل عند الوصول",
+     "req": true,
+     "photos": [
+      1,
+      1
+     ]
+    },
+    {
+     "id": "shelves",
+     "label": "قسم الأرفف",
+     "req": true,
+     "repeat": {
+      "min": 1,
+      "max": 8
+     },
+     "photos": [
+      1,
+      3
+     ],
+     "q": [
+      {
+       "name": "category",
+       "label": "الفئة",
+       "type": "choice",
+       "req": true,
+       "keep": false,
+       "choices": [
+        "مشروبات",
+        "وجبات خفيفة",
+        "ألبان",
+        "أخرى"
+       ],
+       "title": true
+      },
+      {
+       "name": "facings",
+       "label": "عدد الواجهات",
+       "type": "integer",
+       "req": false,
+       "keep": false,
+       "min": 0.0,
+       "max": 100.0
+      },
+      {
+       "name": "out_of_stock",
+       "label": "هل يوجد صنف نافد؟",
+       "type": "yesno",
+       "req": false,
+       "keep": false
+      }
+     ]
+    },
+    {
+     "id": "display",
+     "label": "العرض الترويجي",
+     "req": false,
+     "photos": [
+      0,
+      2
+     ],
+     "q": [
+      {
+       "name": "display_ok",
+       "label": "هل العرض مطابق للخطة؟",
+       "type": "yesno",
+       "req": false,
+       "keep": false
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
