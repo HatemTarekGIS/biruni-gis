@@ -544,9 +544,16 @@ class BiruniPlugin(QObject):
             self.toolbox.refresh_theme()
         if self.tracking:
             self.tracking.refresh_theme()
-        for dock in self.docks:
-            if hasattr(dock, "refresh_theme"):
-                dock.refresh_theme()
+        # every panel, also the ones that open later and are not in self.docks (Field Photos, Phone, Team...): they
+        # kept their light cards under the dark theme's pale text
+        from qgis.PyQt.QtWidgets import QDockWidget
+
+        done = {id(self.toolbox), id(self.tracking), id(self.start)}
+        for dock in list(self.docks) + self.mw.findChildren(QDockWidget):
+            if id(dock) in done or not hasattr(dock, "refresh_theme"):
+                continue
+            done.add(id(dock))
+            self._optional("theme", dock.refresh_theme)
 
     # ---- ribbon layout -------------------------------------------------
     def build_ribbon(self, r):

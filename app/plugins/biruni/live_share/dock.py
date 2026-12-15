@@ -95,6 +95,9 @@ class LiveShareDock(QDockWidget):
         self.setMinimumWidth(300)
 
     def refresh_theme(self):
+        from ..widgets import rtl_labels
+
+        rtl_labels(self)
         from ..tracking import panel_qss
 
         self.widget().setStyleSheet(panel_qss(self.plugin.theme.tokens()))

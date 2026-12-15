@@ -76,6 +76,18 @@ def files_of(folder):
     return out
 
 
+def _need_ed25519():
+    """Make the signature library usable before any list is judged. The engine itself does not have it: it is in
+    Biruni's own python folder, which is put on the path on first need only. Without this, the first check after a
+    start found no library and called a good list "not signed" (0.3.15 and 0.3.16). A missing library is an error of
+    its own, never "not signed"."""
+    from .. import vendor
+
+    vendor.ensure_vendor()
+    if boot._ed25519(vendor.VENDOR) is None:
+        raise UpdateError("the signature library could not be loaded, so the update list was not checked")
+
+
 def verify(manifest_bytes, sig_hex, public_hex):
     from ..secure import crypto
 
@@ -178,6 +190,7 @@ def check(base_url, public_hex, running_version, engine_version=None, revoked=No
     ``stale``.
 
     The returned list also carries ``_signed`` (the raw bytes and the signatures that verified) for ``stage``."""
+    _need_ed25519()
     keys, revoked = _keys_of(public_hex), [str(k).lower() for k in (_default_revoked() if revoked is None else revoked)]
     base = base_url.rstrip("/") + "/"
     data = fetch(base + "manifest.json", limit=boot.MAX_MANIFEST)

@@ -366,6 +366,9 @@ class StopsPane(QDockWidget):
         return card
 
     def refresh_theme(self):
+        from ..widgets import rtl_labels
+
+        rtl_labels(self)
         from ..tracking import panel_qss
 
         t = self._tokens()

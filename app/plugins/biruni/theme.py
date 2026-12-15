@@ -40,10 +40,26 @@ TOKENS = {
 }
 
 
+def _dark_boxes(t):
+    """An empty check box or radio button in dark: the style draws its frame from the window colour, so it
+    vanished on a dark panel. Only the empty state is drawn here; the ticked one stays the style's own."""
+    if t is not TOKENS["dark"]:
+        return ""
+    boxes = ("QCheckBox", "QGroupBox", "QAbstractItemView")
+
+    def rule(widgets, state, radius, colour):
+        names = ", ".join(f"{w}::indicator:unchecked{state}" for w in widgets)
+        return (f"{names} {{ width: 13px; height: 13px; border: 1px solid {colour}; border-radius: {radius}px; "
+                f"background: {t['base']}; }}\n")
+
+    return "".join(rule(w, state, r, c) for w, r in ((boxes, 2), (("QRadioButton",), 7))
+                   for state, c in (("", t["text_dim"]), (":disabled", t["text_disabled"])))
+
+
 def app_qss(t):
     """Global chrome only - widget colours come from the palette so QGIS dialogs
     and custom widgets keep their native behaviour."""
-    return f"""
+    return _dark_boxes(t) + f"""
 QMainWindow::separator {{ background: {t['border']}; width: 1px; height: 1px; }}
 QMainWindow::separator:hover {{ background: {t['accent']}; }}
 QDockWidget {{ font-weight: 600; }}

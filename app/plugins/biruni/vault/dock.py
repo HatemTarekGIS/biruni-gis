@@ -833,6 +833,9 @@ class VaultDock(QDockWidget):
         return b
 
     def refresh_theme(self):
+        from ..widgets import rtl_labels
+
+        rtl_labels(self)
         t = self.tokens()
         self.widget().setStyleSheet(vault_qss(t))
         for b in (self.btn_cards, self.btn_list, self.btn_refresh):

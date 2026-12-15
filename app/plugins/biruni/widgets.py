@@ -2,6 +2,7 @@
 
 Give the panel's root widget an objectName and call ``panel_qss(tokens, name)``
 from its refresh_theme(); then use the objectNames below on child widgets."""
+from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import QFrame, QLabel, QVBoxLayout
 
 
@@ -22,6 +23,18 @@ def panel_qss(t, root):
 {r} QToolButton#Flat {{ border: none; padding: 3px; border-radius: 4px; }}
 {r} QToolButton#Flat:hover {{ background: {t['hover']}; }}
 """
+
+
+def rtl_labels(root):
+    """In a right-to-left panel every label starts at the right, whatever its words are.
+
+    Qt places a label by the direction of its own text, so a title such as "Google Drive" went to the left between
+    Arabic titles. Centred labels, labels placed on purpose and left-to-right parts of a panel stay as they are."""
+    side = Qt.AlignmentFlag
+    for lab in ([root] if isinstance(root, QLabel) else root.findChildren(QLabel)):
+        a = lab.alignment()
+        if lab.isRightToLeft() and not a & (side.AlignRight | side.AlignHCenter | side.AlignJustify | side.AlignAbsolute):
+            lab.setAlignment(side.AlignRight | side.AlignAbsolute | (a & side.AlignVertical_Mask))
 
 
 def card(parent_layout=None):

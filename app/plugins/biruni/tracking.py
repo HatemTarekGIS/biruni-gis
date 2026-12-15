@@ -311,6 +311,9 @@ class TrackingDock(QDockWidget):
         self._mode_changed()
 
     def refresh_theme(self):
+        from .widgets import rtl_labels
+
+        rtl_labels(self)
         self.widget().setStyleSheet(panel_qss(self.plugin.theme.tokens()))
 
     def _qr_shown(self, on):

@@ -229,6 +229,9 @@ class LearnDock(QDockWidget):
         self._fill_terms()
 
     def refresh_theme(self):
+        from ..widgets import rtl_labels
+
+        rtl_labels(self)
         self.widget().setStyleSheet(panel_qss(self.plugin.theme.tokens(), "BiruniLearnBody"))
 
     def _lesson_page(self, k):

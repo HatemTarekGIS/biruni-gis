@@ -273,6 +273,9 @@ class CreateFeaturesPane(QDockWidget):
         return s
 
     def refresh_theme(self):
+        from ..widgets import rtl_labels
+
+        rtl_labels(self)
         from ..tracking import panel_qss
 
         self._body.setStyleSheet(panel_qss(self.plugin.theme.tokens()))

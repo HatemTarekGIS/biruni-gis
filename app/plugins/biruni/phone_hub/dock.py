@@ -140,6 +140,9 @@ class PhoneHubDock(QDockWidget):
         self.setMinimumWidth(300)
 
     def refresh_theme(self):
+        from ..widgets import rtl_labels
+
+        rtl_labels(self)
         from .. import icons
         from ..tracking import panel_qss
 

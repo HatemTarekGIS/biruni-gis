@@ -1467,6 +1467,9 @@ class FieldPhotosDock(QDockWidget):
         self._show_keys_state()
 
     def refresh_theme(self):
+        from ..widgets import rtl_labels
+
+        rtl_labels(self)
         from ..tracking import panel_qss
 
         t = self.plugin.theme.tokens()
@@ -3503,6 +3506,15 @@ class FieldPhotosDock(QDockWidget):
                 out.append(p)
         return out
 
+    def _fill_drive_list(self, roots):
+        """The folders of Google Drive: a path reads from left to right, at the panel's own side."""
+        self.drive_list.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        self.drive_list.clear()
+        self.drive_list.addItems(roots)
+        if is_rtl():
+            for i in range(self.drive_list.count()):
+                self.drive_list.item(i).setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+
     def _set_drive_roots(self, roots):
         out, seen = [], set()
         for p in roots or ():
@@ -3514,8 +3526,7 @@ class FieldPhotosDock(QDockWidget):
                 seen.add(key)
                 out.append(p)
         QgsSettings().setValue(DRIVE_ROOTS, json.dumps(out))
-        self.drive_list.clear()
-        self.drive_list.addItems(out)
+        self._fill_drive_list(out)
         if self.drive is not None:
             self.drive.roots = list(out)
         if not out:
@@ -3604,7 +3615,7 @@ class FieldPhotosDock(QDockWidget):
                 "Office folder: {path}. Share it with each field member's Google account as Editor "
                 "(right-click → Google Drive → Share, or from drive.google.com). "
                 "The field member then chooses it once on the phone."
-            ).format(path=path))
+            ).format(path=_lri(path)))
             self.drive_share.show()
             self.drive_show_btn.show()
             self.drive_copy_btn.show()
@@ -3669,8 +3680,7 @@ class FieldPhotosDock(QDockWidget):
                 if suggested:
                     self._set_drive_roots(suggested)
             roots = self._drive_roots()
-            self.drive_list.clear()
-            self.drive_list.addItems(roots)
+            self._fill_drive_list(roots)
             self._show_drive_ui(True)
             if self.server is None:
                 self._open_drive_setup()
@@ -3794,8 +3804,7 @@ class FieldPhotosDock(QDockWidget):
         self.drive_box.blockSignals(False)
         self._show_drive_ui(on)
         roots = self._drive_roots()
-        self.drive_list.clear()
-        self.drive_list.addItems(roots)
+        self._fill_drive_list(roots)
         if on:
             self._show_key_state()
         self._office_folder_state(create=False)

@@ -283,6 +283,9 @@ class ModifyFeaturesPane(QDockWidget):
 
     # ---- theme ----------------------------------------------------------------------------------------
     def refresh_theme(self):
+        from ..widgets import rtl_labels
+
+        rtl_labels(self)
         t = _tokens(self.plugin)
         self._body.setStyleSheet(pane_qss(t))
         self.strips.set_theme(_is_dark(self.plugin))

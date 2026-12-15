@@ -316,9 +316,10 @@ class Support(QObject):
             if manual:
                 bar.pushSuccess(APP_NAME, tr("{app} is up to date ({v}).").format(app=APP_NAME, v=VERSION))
         elif kind == "error":
+            # the technical reason goes to the log (of an automatic check too: it fails without a word otherwise)
+            QgsMessageLog.logMessage("update check: " + str(ev.get("error", "")), APP_NAME, Qgis.MessageLevel.Warning)
             if manual:
-                # the technical reason goes to the log, the user reads what to do; one tap tries again
-                QgsMessageLog.logMessage("update check: " + ev["error"], APP_NAME, Qgis.MessageLevel.Warning)
+                # the user reads what to do; one tap tries again
                 text = (tr("Could not reach the update server just now. Check the internet connection and try again.")
                         if ev.get("net") else tr("Could not check for updates.") + " " + ev["error"])
                 item = bar.createMessage(APP_NAME, text)

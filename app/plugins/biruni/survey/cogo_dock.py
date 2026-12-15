@@ -210,6 +210,9 @@ class CogoDock(QDockWidget):
         self._update_crs()
 
     def refresh_theme(self):
+        from ..widgets import rtl_labels
+
+        rtl_labels(self)
         self.widget().setStyleSheet(panel_qss(self.plugin.theme.tokens()))
         if self.band is not None:
             self._style_band()
