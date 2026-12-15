@@ -7,3 +7,6 @@
   Cross-Origin-Opener-Policy: same-origin
   Permissions-Policy: geolocation=(self), camera=(), microphone=()
   Strict-Transport-Security: max-age=15552000
+
+/demo/*
+  Content-Disposition: attachment; filename="biruni-demo.bmap"
