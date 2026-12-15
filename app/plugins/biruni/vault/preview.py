@@ -139,16 +139,14 @@ def used_html(used, t):
 
 def _badge_bg(level, t):
     level = "good" if level == "sealed" else level
-    dark = QColor(t["base"]).lightness() < 128
-    return {"bad": "#5A1D1D" if dark else "#FDE2E1", "warn": "#4A3410" if dark else "#FEF3C7",
-            "good": "#123D2A" if dark else "#DCFCE7"}.get(level, t["accent_soft"])
+    return {"bad": t["danger_soft"], "warn": t["warning_soft"],
+            "good": t["success_soft"]}.get(level, t["accent_soft"])
 
 
 def _badge_fg(level, t):
     level = "good" if level == "sealed" else level
-    dark = QColor(t["base"]).lightness() < 128
-    return {"bad": "#FF9B9B" if dark else "#B42318", "warn": "#FCD34D" if dark else "#92400E",
-            "good": "#6EE7B7" if dark else "#166534"}.get(level, t["accent"])
+    return {"bad": t["danger"], "warn": t["warning"],
+            "good": t["success"]}.get(level, t["accent"])
 
 
 class _Header(QWidget):

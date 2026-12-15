@@ -60,7 +60,6 @@ class SendDialog(QDialog):
         self.data = bytes(data)
         self.setWindowTitle(tr("Light Sync - Sending"))
         self.setMinimumSize(560, 640)
-        self.setStyleSheet("QDialog { background: #ffffff; } QLabel { color: #111111; }")
         v = QVBoxLayout(self)
         self.title = QLabel(title or tr("Sending by light"))
         self.title.setWordWrap(True)
@@ -205,7 +204,9 @@ class ReceiveDialog(QDialog):
         self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.preview.setMinimumSize(320, 240)
         self.preview.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.preview.setStyleSheet("background: #202020; color: #dddddd;")
+        from ..theme import TOKENS
+
+        self.preview.setStyleSheet(f"background: {TOKENS['dark']['base']}; color: {TOKENS['dark']['text']};")
         v.addWidget(self.preview, 1)
         self.bar = QProgressBar()
         self.bar.setRange(0, 1000)

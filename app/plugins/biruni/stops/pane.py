@@ -22,9 +22,12 @@ KEY = "biruni/stops/pane/"
 
 
 def pane_qss(t):
+    from ..theme import TOKENS
+
+    undo_accent = TOKENS["dark"]["accent"] if QColor(t["tooltip"]).lightness() < 128 else TOKENS["light"]["accent"]
     return f"""
 #StopsPane QLineEdit, #StopsPane QPlainTextEdit, #StopsPane QComboBox {{
-    border: 1px solid {t['border']}; border-radius: 6px; padding: 4px 7px; background: {t['base']}; color: {t['text']};
+    border: 1px solid {t['control_border']}; border-radius: 6px; padding: 4px 7px; background: {t['base']}; color: {t['text']};
 }}
 #StopsPane QLineEdit:focus, #StopsPane QPlainTextEdit:focus, #StopsPane QComboBox:focus {{ border-color: {t['accent']}; }}
 #StopsPane QListWidget#StopList {{ background: {t['base']}; border: 1px solid {t['border']}; border-radius: 8px;
@@ -33,28 +36,28 @@ def pane_qss(t):
 #StopsPane QToolButton#PaneTool:hover {{ background: {t['hover']}; }}
 #StopsPane QToolButton#PaneTool:checked {{ background: {t['accent_soft']}; border-color: {t['accent_soft']}; }}
 #StopsPane QToolButton#PaneTool::menu-indicator {{ image: none; width: 0; }}
-#StopsPane QToolButton#PaneFilter {{ border: 1px solid {t['border']}; border-radius: 6px; padding: 4px 8px;
+#StopsPane QToolButton#PaneFilter {{ border: 1px solid {t['control_border']}; border-radius: 6px; padding: 4px 8px;
     background: {t['base']}; color: {t['text']}; }}
 #StopsPane QToolButton#PaneFilter::menu-indicator {{ image: none; width: 0; }}
-#StopsPane QPushButton {{ border: 1px solid {t['border']}; border-radius: 6px; padding: 5px 10px; background: {t['button']};
+#StopsPane QPushButton {{ border: 1px solid {t['control_border']}; border-radius: 6px; padding: 5px 10px; background: {t['button']};
     color: {t['text']}; }}
 #StopsPane QPushButton:hover {{ border-color: {t['accent']}; }}
 #StopsPane QPushButton:disabled {{ color: {t['text_disabled']}; }}
 #StopsPane QPushButton#GpsPrimary {{ background: {t['accent']}; color: {t['accent_text']}; border: none; font-weight: 600; }}
 #StopsPane QPushButton#GpsPrimary:hover {{ background: {t['accent_hover']}; }}
-#StopsPane QPushButton#Danger:hover {{ border-color: #D64545; color: #D64545; }}
+#StopsPane QPushButton#Danger:hover {{ border-color: {t['danger']}; color: {t['danger']}; }}
 #StopsPane QLabel#CardTitle {{ font-weight: 600; color: {t['text']}; }}
 #StopsPane QLabel#FieldKey {{ color: {t['text_dim']}; }}
 #StopsPane QFrame#UndoBar {{ background: {t['tooltip']}; border-radius: 8px; }}
 #StopsPane QFrame#UndoBar QLabel {{ color: {t['tooltip_text']}; }}
-#StopsPane QFrame#UndoBar QPushButton {{ background: transparent; border: none; color: {t['accent_hover']};
+#StopsPane QFrame#UndoBar QPushButton {{ background: transparent; border: none; color: {undo_accent};
     font-weight: 600; padding: 3px 8px; }}
 #StopsPane QToolButton#Swatch {{ border: 2px solid transparent; border-radius: 10px; padding: 0; }}
 #StopsPane QToolButton#Swatch:checked {{ border-color: {t['text']}; }}
 """
 
 
-def _swatch_icon(colour, size=16):
+def _swatch_icon(colour, size=16, ring=None):
     pm = QPixmap(size, size)
     pm.fill(Qt.GlobalColor.transparent)
     p = QPainter(pm)
@@ -64,7 +67,9 @@ def _swatch_icon(colour, size=16):
         p.setPen(Qt.PenStyle.NoPen)
         p.drawEllipse(1, 1, size - 2, size - 2)
     else:  # "no colour": a ring with a slash
-        p.setPen(QColor("#8A949D"))
+        from ..theme import TOKENS
+
+        p.setPen(QColor(ring or TOKENS["light"]["control_border"]))
         p.drawEllipse(2, 2, size - 4, size - 4)
         p.drawLine(4, size - 4, size - 4, 4)
     p.end()
@@ -378,6 +383,9 @@ class StopsPane(QDockWidget):
         for b in (self.list_btn, self.grid_btn, self.more_btn):
             b.setIcon(icons.icon(b._icon_name, t["icon"]))
         self.filter_btn.setIcon(icons.icon("chevron-down", t["text_dim"]))
+        for b in self.swatches:
+            if not b._colour:
+                b.setIcon(_swatch_icon("", ring=t["control_border"]))
         self.list.viewport().update()
 
     # ---- filling ------------------------------------------------------------------------------------------------

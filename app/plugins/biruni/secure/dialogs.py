@@ -752,7 +752,7 @@ class UsersDialog(QDialog):
         v.addWidget(self.utable, 1)
         row = QHBoxLayout()
         add = primary(tr("Add a user…"))
-        add.setIcon(icon("user", self.plugin, "#FFFFFF"))
+        add.setIcon(icon("user", self.plugin, tokens(self.plugin)["accent_text"]))
         reset = QPushButton(icon("key", self.plugin), tr("Reset password…"))
         ends = QPushButton(icon("calendar", self.plugin), tr("Access ends…"))
         dis = QPushButton(tr("Disable"))
@@ -966,7 +966,7 @@ class UsersDialog(QDialog):
         self.only_visible.setChecked(True)
         cv.addWidget(self.only_visible)
         b = primary(tr("Write the copy…"))
-        b.setIcon(icon("send", self.plugin, "#FFFFFF"))
+        b.setIcon(icon("send", self.plugin, tokens(self.plugin)["accent_text"]))
         b.clicked.connect(self._send)
         cv.addWidget(b, 0, Qt.AlignmentFlag.AlignLeading)
         v.addWidget(c)
@@ -1024,7 +1024,7 @@ class UsersDialog(QDialog):
             self.report.addItem(tr("Nothing new to merge in this file."))
         for r in rep:
             it = QListWidgetItem(icon("shield-check" if r["ok"] else "shield", self.plugin,
-                                      t["accent"] if r["ok"] else "#D64545"), report_line(r))
+                                      t["accent"] if r["ok"] else t["danger"]), report_line(r))
             self.report.addItem(it)
 
     # ---- activity ---------------------------------------------------------------------------------------------------------
@@ -1057,7 +1057,7 @@ class UsersDialog(QDialog):
                 it = QTableWidgetItem(val)
                 if c == 4:
                     it.setIcon(icon("shield-check" if sig_ok else "shield", self.plugin,
-                                    t["accent"] if sig_ok else "#D64545"))
+                                    t["accent"] if sig_ok else t["danger"]))
                 self.atable.setItem(r, c, it)
         self.atable.resizeColumnsToContents()
         self.atable.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)

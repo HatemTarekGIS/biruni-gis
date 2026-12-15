@@ -5,9 +5,10 @@ from qgis.PyQt.QtGui import QAction
 from qgis.PyQt.QtWidgets import QDockWidget, QLabel, QToolBar
 
 from ..i18n import tr
+from ..theme import TOKENS
 from .toolbar import OWN_PREFIX, ToolbarLook, icon_for, tip
 
-_DEFAULT_ICON = "#33414C"
+_DEFAULT_ICON = TOKENS["light"]["icon"]
 
 
 def _log(text):
@@ -152,6 +153,8 @@ class LayersPanel(QObject):
         color = self._icon_color()
         if self.menu is not None:
             self.menu.refresh_theme()
+        if self.health is not None:
+            self.health.refresh_theme()
         if self.look is not None:
             self.look.apply(color)
         for key, attr in (("solo", "solo_action"), ("arrange", "arrange_action"), ("arrange_undo", "undo_action")):
@@ -166,7 +169,12 @@ class LayersPanel(QObject):
             except Exception:  # noqa: BLE001
                 self.empty.refresh_theme(None)
         if self.no_match is not None:
-            self.no_match.setStyleSheet("color: #D97706; padding: 2px 4px;")
+            theme = getattr(self.plugin, "theme", None)
+            try:
+                warn = theme.tokens().get("warning", TOKENS["light"]["warning"]) if theme is not None else TOKENS["light"]["warning"]
+            except Exception:  # noqa: BLE001
+                warn = TOKENS["light"]["warning"]
+            self.no_match.setStyleSheet(f"color: {warn}; padding: 2px 4px;")
 
     def is_empty(self):
         return not QgsProject.instance().layerTreeRoot().children()

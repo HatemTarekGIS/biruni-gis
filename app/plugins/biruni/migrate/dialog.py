@@ -12,6 +12,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, Q
                                  QVBoxLayout, QWidget)
 
 from ..i18n import tr
+from ..theme import TOKENS
 from ..version import APP_NAME
 from . import scanner
 
@@ -19,7 +20,8 @@ _FOLDERS_KEY = "biruni/migrate/folders"
 _LIMIT_KEY = "biruni/migrate/time-limit"
 _LAST_DIR = "biruni/migrate/last-dir"
 _STATUS_ORDER = {"needs": 0, "fails": 1, "changes": 2, "unknown": 3, "ok": 4}
-_COLOURS = {"ok": "#15803d", "changes": "#b45309", "needs": "#b91c1c", "fails": "#6b7280", "unknown": "#475569"}
+_STATUS_TOKEN = {"ok": "success", "changes": "warning", "needs": "danger", "fails": "text_dim", "unknown": "text_dim"}
+_COLOURS = {k: TOKENS["light"][v] for k, v in _STATUS_TOKEN.items()}
 
 
 def default_folders():
@@ -221,12 +223,13 @@ class MigrateDialog(QDialog):
         t = self.table
         t.setSortingEnabled(False)
         t.setRowCount(len(result.items))
+        tok = TOKENS["dark" if self.palette().window().color().lightness() < 128 else "light"]
         for r, it in enumerate(result.items):
             cells = [_Item(scanner.kind_label(it.kind)), _Item(it.name, it.name.lower()),
                      _Item(scanner.status_label(it.status), _STATUS_ORDER.get(it.status, 9)),
                      _Item(it.score, it.score), _Item(it.note), _Item(os.path.dirname(it.path), it.path.lower())]
             cells[0].setData(Qt.ItemDataRole.UserRole + 1, r)
-            cells[2].setForeground(QColor(_COLOURS.get(it.status, "#000")))
+            cells[2].setForeground(QColor(tok[_STATUS_TOKEN.get(it.status, "text")]))
             cells[5].setToolTip(it.path)
             for c, cell in enumerate(cells):
                 t.setItem(r, c, cell)

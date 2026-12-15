@@ -41,7 +41,7 @@ def is_dark(t):
 def vault_qss(t):
     return f"""
 #BiruniVault {{ background: {t['window']}; }}
-#BiruniVault QLineEdit#VaultSearch {{ border: 1px solid {t['border']}; border-radius: 9px; padding: 6px 10px;
+#BiruniVault QLineEdit#VaultSearch {{ border: 1px solid {t['control_border']}; border-radius: 9px; padding: 6px 10px;
     background: {t['base']}; color: {t['text']}; }}
 #BiruniVault QLineEdit#VaultSearch:focus {{ border-color: {t['accent']}; }}
 #BiruniVault QToolButton#VaultTool {{ border: 1px solid transparent; border-radius: 8px; padding: 4px;
@@ -73,13 +73,12 @@ def _mix(a, b, k):
 
 
 def badge_colors(level, t):
-    dark = is_dark(t)
     if level == "bad":
-        return (QColor("#4C1D1D") if dark else QColor("#FDE4E2")), QColor("#FF9F9A" if dark else "#B42318")
+        return QColor(t["danger_soft"]), QColor(t["danger"])
     if level == "warn":
-        return (QColor("#45330F") if dark else QColor("#FEF1C7")), QColor("#FCD34D" if dark else "#8A4B07")
+        return QColor(t["warning_soft"]), QColor(t["warning"])
     if level in ("good", "sealed"):
-        return (QColor("#113A28") if dark else QColor("#DCF7E6")), QColor("#6EE7B7" if dark else "#11673A")
+        return QColor(t["success_soft"]), QColor(t["success"])
     return QColor(t["accent_soft"]), QColor(t["accent"])
 
 
@@ -522,7 +521,7 @@ class VaultDelegate(QStyledItemDelegate):
         stripe = QRect(r.x() + 1, r.y() + 12, 3, r.height() - 24)
         sv = self._vr(option, stripe)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor("#E5484D") if bad else QColor(tint(e.kind, dark)))
+        p.setBrush(QColor(t["danger"]) if bad else QColor(tint(e.kind, dark)))
         p.drawRoundedRect(QRectF(sv), 1.5, 1.5)
         side = 54
         top = r.y() + 9 if e.kind == "photos" and e.data.get("strip_paths") else r.y() + (r.height() - side) // 2

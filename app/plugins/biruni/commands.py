@@ -571,8 +571,7 @@ CATALOG = {c.id: c for c in [
     _c("export_national", "Save in a National Format", "file-export", alg="biruni:exportnationalformat"),
     _c("convert_dates", "Convert Dates (Calendars)", "calendar-repeat", alg="biruni:convertdates"),
     _c("fix_text_encoding", "Fix Text\nEncoding", "file-text-shield", alg="biruni:fixtextencoding"),
-    _c("las_ground", "Ground from\nPoint Cloud", "drone", alg="biruni:lasground"),
-    _c("las_volume", "Volume\n(Cut / Fill)", "cone", alg="biruni:lasvolume"),
+    _c("las_volume", "Volume (Cut / Fill)", "cone", alg="biruni:lasvolume"),
     _c("las_profile", "Elevation Profile", "chart-area-line", alg="biruni:lasprofile"),
 ]}
 

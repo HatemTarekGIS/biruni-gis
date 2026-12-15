@@ -31,7 +31,7 @@ PLUGIN_HOST_TOOLBARS = ("mPluginToolBar", "mVectorToolBar", "mRasterToolBar", "m
 def ribbon_qss(t):
     return f"""
 #BiruniRibbon, #RibbonHeader {{ background: {t['ribbon']}; }}
-#RibbonBody {{ background: {t['ribbon']}; border-bottom: 1px solid {t['border']}; }}
+#RibbonBody {{ background: {t['ribbon']}; border-bottom: 1px solid {t['brass']}; }}
 #RibbonBody > QWidget {{ background: {t['ribbon']}; }}
 QToolButton#RibbonTab {{
     border: none; border-bottom: 2px solid transparent; background: transparent;
@@ -63,7 +63,7 @@ QToolButton#RibbonLarge::menu-indicator, QToolButton#RibbonSmall::menu-indicator
     image: none; width: 0;
 }}
 QToolButton#RibbonLarge::menu-button {{ border: none; width: 12px; }}
-QLabel#RibbonCaption {{ color: {t['caption']}; padding-top: 1px; }}
+QLabel#RibbonCaption {{ color: {t['brass_text']}; padding-top: 1px; }}
 QFrame#RibbonSep {{ background: {t['border']}; border: none; }}
 QFrame#RibbonFoldPanel {{ background: {t['ribbon']}; border: 1px solid {t['border']}; border-radius: 8px; }}
 QFrame#RibbonFoldPanel QWidget {{ background: {t['ribbon']}; }}
@@ -71,7 +71,7 @@ QToolButton#RibbonIcon {{ border: none; border-radius: 5px; padding: 4px; backgr
 QToolButton#RibbonIcon:hover {{ background: {t['hover']}; }}
 QToolButton#RibbonIcon::menu-indicator {{ image: none; width: 0; }}
 #RibbonSearch QLineEdit {{
-    border: 1px solid {t['border']}; border-radius: 6px; padding: 4px 8px;
+    border: 1px solid {t['control_border']}; border-radius: 6px; padding: 4px 8px;
     background: {t['base']}; color: {t['text']}; min-height: 18px;
 }}
 #RibbonSearch QLineEdit:focus {{ border: 1px solid {t['accent']}; }}

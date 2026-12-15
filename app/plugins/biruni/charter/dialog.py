@@ -1084,7 +1084,7 @@ class HealthPage(Page):
             self.summary.setText("")
             return
         self.score.setText(f"{rep.score}%")
-        self.score.setStyleSheet(f"color: {score_colour(rep.score)};")
+        self.score.setStyleSheet(f"color: {score_colour(rep.score, self.win._tokens())};")
         self.summary.setText(tr("{e} of {n} features break a rule, {w} more only a warning.").format(
             e=rep.bad_errors, n=rep.total, w=rep.bad_warnings) + ("\n" + "; ".join(rep.errors[:2]) if rep.errors else ""))
         for it in rep.items:
@@ -1093,7 +1093,8 @@ class HealthPage(Page):
             self.table.setItem(r, 0, _item(it.title, READONLY))
             self.table.setItem(r, 1, _item(it.field, READONLY))
             lv = _item(tr("Error") if it.level == "error" else tr("Warning"), READONLY)
-            lv.setForeground(QColor("#DC2626" if it.level == "error" else "#D97706"))
+            t = self.win._tokens()
+            lv.setForeground(QColor(t["danger"] if it.level == "error" else t["warning"]))
             self.table.setItem(r, 2, lv)
             self.table.setItem(r, 3, _item(it.count, READONLY))
 
@@ -1109,8 +1110,11 @@ class HealthPage(Page):
                 pass
 
 
-def score_colour(score):
-    return "#0E9F6E" if score >= 90 else ("#D97706" if score >= 70 else "#DC2626")
+def score_colour(score, tokens=None):
+    from ..theme import TOKENS
+
+    t = tokens or TOKENS["light"]
+    return t["success"] if score >= 90 else (t["warning"] if score >= 70 else t["danger"])
 
 
 # ---- Dictionary and sharing ---------------------------------------------------------------------------------------
@@ -1521,7 +1525,7 @@ class CharterWindow(QDialog):
 
     def say(self, text, error=False):
         self.status.setText(text)
-        self.status.setStyleSheet("color: #DC2626;" if error else "")
+        self.status.setStyleSheet(f"color: {self._tokens()['danger']};" if error else "")
 
     # -- apply -----------------------------------------------------------------------------------------------------
     def apply(self, section=None, quiet=False):
@@ -1589,7 +1593,7 @@ class CharterWindow(QDialog):
             self.badge.setStyleSheet("")
             return
         self.badge.setText(tr("Health {s}%").format(s=rep.score))
-        self.badge.setStyleSheet(f"color: {score_colour(rep.score)};")
+        self.badge.setStyleSheet(f"color: {score_colour(rep.score, self._tokens())};")
         self.badge.setToolTip(tr("{n} problems").format(n=sum(it.count for it in rep.items)))
 
     def closeEvent(self, e):  # noqa: N802
@@ -1634,6 +1638,10 @@ def layer_menu_action(plugin):
 
     act = QAction(tr("Data Charter…"), plugin.iface.mainWindow())
     if icons.exists("license"):
-        act.setIcon(icons.icon("license", "#0E7C74"))
+        from ..theme import TOKENS
+
+        th = getattr(plugin, "theme", None)
+        col = th.tokens()["accent"] if th is not None else TOKENS["light"]["accent"]
+        act.setIcon(icons.icon("license", col))
     act.triggered.connect(lambda: open_charter(plugin, None, plugin.iface.activeLayer()))
     return act

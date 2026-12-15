@@ -25,7 +25,9 @@ ROLE_TEMPLATE = Qt.ItemDataRole.UserRole + 1
 
 
 def _icon(name, plugin=None):
-    color = "#475569"
+    from ..theme import TOKENS
+
+    color = TOKENS["light"]["icon"]
     try:
         color = plugin.theme.tokens().get("icon", color)
     except Exception:  # noqa: BLE001 - a missing theme only changes the colour
@@ -167,6 +169,7 @@ class CreateFeaturesPane(QDockWidget):
         v.addWidget(self.tree, 2)
 
         row = QHBoxLayout()
+        self._action_btns = []
         for icon, tip, fn in (("square-plus", tr("New template"), self.new_template),
                               ("palette", tr("Make templates from the layer's symbology"), self.from_symbology),
                               ("pencil", tr("Edit the template"), self.edit_template),
@@ -177,6 +180,7 @@ class CreateFeaturesPane(QDockWidget):
             b.setToolTip(tip)
             b.clicked.connect(fn)
             row.addWidget(b)
+            self._action_btns.append((b, icon))
         row.addStretch(1)
         v.addLayout(row)
 
@@ -279,6 +283,15 @@ class CreateFeaturesPane(QDockWidget):
         from ..tracking import panel_qss
 
         self._body.setStyleSheet(panel_qss(self.plugin.theme.tokens()))
+        for b, ic in getattr(self, "_action_btns", ()):
+            b.setIcon(_icon(ic, self.plugin))
+        for i, (_sid, _label, ic) in enumerate(construct.segment_kinds()):
+            if i < self.segment.count():
+                self.segment.setItemIcon(i, _icon(ic, self.plugin))
+        for b in self.tool_buttons.values():
+            ic = b.property("biruni_icon")
+            if ic:
+                b.setIcon(_icon(ic, self.plugin))
 
     # -- options --
     def _load_options(self):
@@ -431,6 +444,7 @@ class CreateFeaturesPane(QDockWidget):
             b.setObjectName("Flat")
             b.setCheckable(True)
             b.setIcon(_icon(icon, self.plugin))
+            b.setProperty("biruni_icon", icon)
             b.setIconSize(QSize(22, 22))
             b.setToolTip(label)
             b.clicked.connect(lambda _=False, x=tid: self.start_tool(x))

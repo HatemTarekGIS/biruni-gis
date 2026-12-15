@@ -366,18 +366,22 @@ class StopDelegate(QStyledItemDelegate):
     def helpEvent(self, event, view, option, index):  # noqa: N802
         """Hover: the note and the scale."""
         if event.type() == QEvent.Type.ToolTip and index.data(ROLE_KIND) == "stop":
+            from ..theme import TOKENS
+
             s = index.data(ROLE_STOP)
+            t = self.view.tokens()
+            tip_dim = TOKENS["dark"]["text_dim"] if QColor(t["tooltip"]).lightness() < 128 else TOKENS["light"]["text_dim"]
             lines = [f"<b>{_html(s.name)}</b>"]
             sc = format_scale(s.scale)
             meta = [x for x in (sc, s.group, tr("All my projects") if s.scope == USER else tr("This project")) if x]
-            lines.append(f"<span style='color:#888'>{_html(' · '.join(meta))}</span>")
+            lines.append(f"<span style='color:{tip_dim}'>{_html(' · '.join(meta))}</span>")
             if s.note:
                 lines.append(_html(s.note).replace("\n", "<br>"))
             if s.remembers_layers():
                 lines.append(f"<i>{_html(tr('Also shows the layers that were on'))}</i>")
             n = index.data(ROLE_NUMBER)
             if n and self.view.jump_hint:
-                lines.append(f"<span style='color:#888'>{_html(self.view.jump_hint.format(n=n))}</span>")
+                lines.append(f"<span style='color:{tip_dim}'>{_html(self.view.jump_hint.format(n=n))}</span>")
             QToolTip.showText(event.globalPos(), "<br>".join(lines), view)
             return True
         return super().helpEvent(event, view, option, index)

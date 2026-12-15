@@ -93,13 +93,6 @@ CATEGORIES = [
         "sagang:strahlerorder", "sagang:watershedbasins", "grass:r.water.outlet", "sagang:sinkdrainageroutedetection",
         "sagang:topographicwetnessindexonestep", "sagang:lsfactoronestep", "grass:r.lake",
     ]),
-    ("pointcloud", "Point clouds & drones", "drone", [
-        "biruni:lasground", "biruni:lasprofile", "biruni:lasvolume",
-        "pdal:info", "pdal:classifyground", "pdal:filternoisestatistical", "pdal:heightabovegroundtriangulation",
-        "pdal:exportrastertin", "pdal:exportraster", "pdal:clip", "pdal:thinbyradius", "pdal:merge",
-        "pdal:reproject", "pdal:assignprojection", "pdal:createcopc", "pdal:boundary", "pdal:density",
-        "pdal:compare", "pdal:virtualpointcloud",
-    ]),
     ("network", "Networks", "route", [
         "biruni:closestfacility", "biruni:odmatrix", "native:shortestpathpointtopoint", "native:shortestpathpointtolayer", "native:serviceareafrompoint",
     ]),
@@ -144,16 +137,6 @@ LABELS = {
     "sagang:sinkdrainageroutedetection": "Sink drainage routes (SAGA)",
     "sagang:topographicwetnessindexonestep": "Topographic wetness index - TWI (SAGA)",
     "sagang:lsfactoronestep": "LS factor - soil erosion (SAGA)",
-    "pdal:info": "Point cloud information",
-    "pdal:classifyground": "Classify ground points (PDAL)",
-    "pdal:filternoisestatistical": "Remove noise points",
-    "pdal:heightabovegroundtriangulation": "Height above ground",
-    "pdal:exportrastertin": "Point cloud to raster (triangulated)",
-    "pdal:exportraster": "Point cloud to raster",
-    "pdal:thinbyradius": "Thin points (by distance)",
-    "pdal:createcopc": "Convert to COPC (fast viewing)",
-    "pdal:compare": "Compare two point clouds (change)",
-    "pdal:virtualpointcloud": "Join tiles into one virtual point cloud",
 }
 
 # Project commands shown in the toolbox: name -> (label, icon, help, ProjectManager method)

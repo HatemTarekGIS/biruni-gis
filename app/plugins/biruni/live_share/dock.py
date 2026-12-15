@@ -2,7 +2,7 @@
 import os
 import time
 
-from qgis.core import Qgis, QgsApplication, QgsSettings
+from qgis.core import Qgis, QgsApplication, QgsProject, QgsSettings
 from qgis.PyQt.QtCore import Qt, QTimer, QUrl
 from qgis.PyQt.QtGui import QDesktopServices, QPixmap
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDockWidget, QFrame, QGridLayout, QHBoxLayout,
@@ -86,6 +86,14 @@ class LiveShareDock(QDockWidget):
             grid.addWidget(QLabel(text), i, 0)
             grid.addWidget(box, i, 1)
         cv.addLayout(grid)
+        self.what = QPushButton(tr("Choose what they see…"))
+        self.what.setToolTip(tr("The layers, their columns, and the part of the map."))
+        self.what.clicked.connect(self.choose)
+        cv.addWidget(self.what)
+        self.what_hint = QLabel()
+        self.what_hint.setObjectName("GpsHint")
+        self.what_hint.setWordWrap(True)
+        cv.addWidget(self.what_hint)
         self.start_btn = QPushButton(tr("Share map live"))
         self.start_btn.setObjectName("GpsPrimary")
         self.start_btn.clicked.connect(self.toggle)
@@ -133,8 +141,8 @@ class LiveShareDock(QDockWidget):
         self.code_hint.setWordWrap(True)
         self.until = QLabel()
         self.until.setObjectName("GpsHint")
-        hint = QLabel(tr("Only the layers shown on the map are shared, all of them and not only the part on your "
-                         "screen. Stopping, or closing the project, ends the link for everyone. A few networks block "
+        hint = QLabel(tr("Only layers that are on the map are shared, and only those you chose if you made a choice. "
+                         "Stopping, or closing the project, ends the link for everyone. A few networks block "
                          "direct links; a viewer on one of them can try another network or Wi-Fi."))
         hint.setObjectName("GpsHint")
         hint.setWordWrap(True)
@@ -175,6 +183,9 @@ class LiveShareDock(QDockWidget):
         area.setWidget(body)
         self.setWidget(area)
         self.setMinimumWidth(300)
+        self._show_scope()
+        for sig in (QgsProject.instance().readProject, QgsProject.instance().cleared):
+            sig.connect(self._show_scope)
 
     def refresh_theme(self):
         from ..widgets import rtl_labels
@@ -207,6 +218,31 @@ class LiveShareDock(QDockWidget):
         self.until.setVisible(ends is not None)
         if ends is not None:
             self.until.setText(tr("The link ends at {t}").format(t=time.strftime("%H:%M  %d/%m/%Y", time.localtime(ends[1]))))
+
+    # ---- what they see ----------------------------------------------------------
+    def choose(self):
+        from .scope import ScopeDialog
+        from .share import MapService
+
+        canvas = self.iface.mapCanvas()
+        probe = MapService(canvas, None)
+        probe.scope.area = None       # the view itself, not the part chosen before
+        if ScopeDialog(canvas, probe.extent(), self).exec():
+            self._show_scope()
+            if self.share is not None:
+                self.share.rescope()
+
+    def _show_scope(self, *_a):
+        from .scope import Scope
+
+        s = Scope.load()
+        parts = []
+        if s.layers is not None:
+            parts.append(tr("{n} layers chosen").format(n=len(s.layers)))
+        if s.area is not None:
+            parts.append(tr("one part of the map"))
+        self.what_hint.setText(tr("They see: {what}").format(what=", ".join(parts)) if parts
+                               else tr("They see every layer that is on the map."))
 
     def _new_link(self):
         self.stop()

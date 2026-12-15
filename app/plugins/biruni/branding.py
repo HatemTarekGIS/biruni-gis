@@ -5,7 +5,7 @@ import sys
 from qgis.core import Qgis, QgsMessageLog
 from qgis.PyQt.QtCore import Qt, QUrl
 from qgis.PyQt.QtGui import QDesktopServices
-from qgis.PyQt.QtWidgets import QApplication, QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
+from qgis.PyQt.QtWidgets import QApplication, QDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
 from . import icons
 from .i18n import tr
@@ -94,6 +94,10 @@ class AboutDialog(QDialog):
         head.addSpacing(10)
         head.addLayout(tv, 1)
         v.addLayout(head)
+        sight = QFrame()
+        sight.setFixedHeight(1)
+        sight.setStyleSheet(f"background: {t['brass']}; border: none;")
+        v.addWidget(sight)
 
         engine = Qgis.version()
         body = QLabel(

@@ -6,7 +6,7 @@ from qgis.PyQt.QtWidgets import (QColorDialog, QComboBox, QDialog, QDialogButton
 
 from ..i18n import tr
 from ..seal import core as seal_core
-from . import brand
+from . import brand, capture_ui
 from .phone_preview import PhonePreviewPanel
 
 
@@ -129,7 +129,7 @@ class BrandDialog(QDialog):
 
         self.error_lbl = QLabel()
         self.error_lbl.setWordWrap(True)
-        self.error_lbl.setStyleSheet("color: #b42318;")
+        self.error_lbl.setStyleSheet(f"color: {capture_ui.tokens(self)['danger']};")
         self.error_lbl.hide()
         lv.addWidget(self.error_lbl)
 
@@ -232,7 +232,8 @@ class BrandDialog(QDialog):
             self.accent_edit.setText(picked.name().upper())
 
     def _update_swatch(self, hex_color):
-        self.swatch.setStyleSheet(f"background-color: {hex_color}; border: 1px solid #9aa9b8; border-radius: 3px;")
+        b = capture_ui.tokens(self)["control_border"]
+        self.swatch.setStyleSheet(f"background-color: {hex_color}; border: 1px solid {b}; border-radius: 3px;")
 
     def _show_error(self, msg):
         self.error_lbl.setText(msg)

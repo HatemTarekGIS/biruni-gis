@@ -187,7 +187,10 @@ class PhoneDialog(QDialog):
         self.qr.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.qr.setPixmap(qr_pixmap(url))
         v.addWidget(self.qr)
-        name = QLabel(f"<b>{stop.name}</b>  <span style='color:#888'>{format_scale(stop.scale)}</span>")
+        from ..theme import TOKENS
+
+        dim = TOKENS["dark" if self.palette().window().color().lightness() < 128 else "light"]["text_dim"]
+        name = QLabel(f"<b>{stop.name}</b>  <span style='color:{dim}'>{format_scale(stop.scale)}</span>")
         name.setAlignment(Qt.AlignmentFlag.AlignCenter)
         v.addWidget(name)
         row = QHBoxLayout()

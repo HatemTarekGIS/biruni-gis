@@ -87,9 +87,12 @@ class DriveRoomDialog(QDialog):
         self.node = node
         self.setWindowTitle(tr("Team over Google Drive"))
         self._lay = QVBoxLayout(self)
+        from ..theme import TOKENS
+
+        t = TOKENS["dark" if self.palette().window().color().lightness() < 128 else "light"]
         self.warning_label = QLabel(offline_warning_text())
         self.warning_label.setWordWrap(True)
-        self.warning_label.setStyleSheet("color: #B45309; font-weight: bold;")
+        self.warning_label.setStyleSheet(f"color: {t['warning']}; font-weight: bold;")
         self.left_out_label = QLabel()
         self.left_out_label.setWordWrap(True)
 

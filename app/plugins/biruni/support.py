@@ -340,7 +340,7 @@ class Support(QObject):
             note = notes.get(i18n.lang()) or notes.get("en") or ""
             text = tr("Biruni {v} is ready: it opens with the next start.").format(v=m.get("version"))
             r = ev.get("result")
-            if r:
+            if r and manual:
                 text += " " + tr("{n} files changed ({kb} KB downloaded).").format(
                     n=r["downloaded"], kb=max(1, round(r["bytes"] / 1024)))
             if note:
@@ -350,7 +350,8 @@ class Support(QObject):
                 b = QPushButton(tr("Restart now"))
                 b.clicked.connect(lambda: QTimer.singleShot(0, lambda: (bar.popWidget(item), self.restart())))
                 item.layout().addWidget(b)
-            bar.pushWidget(item, Qgis.MessageLevel.Success, 0)
+            # nobody asked: it says so once and goes; the update opens with the next start either way
+            bar.pushWidget(item, Qgis.MessageLevel.Success, 0 if manual else 12)
 
     def restart(self):
         """Close Biruni (it asks to save as always) and open it again: the update runs. Nothing opens again if

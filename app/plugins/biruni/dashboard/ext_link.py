@@ -209,10 +209,13 @@ def _dialog(plugin, dock):
         lab.setWordWrap(True)
         lay.addWidget(lab)
     if res["warn"]:
+        from ..theme import TOKENS
+
         w = QLabel(tr("The link is long: some chat apps cut long messages. Send it as a file or by e-mail if it "
                       "does not open."))
         w.setWordWrap(True)
-        w.setStyleSheet("color:#b26a00")
+        t = TOKENS["dark" if w.palette().window().color().lightness() < 128 else "light"]
+        w.setStyleSheet(f"color:{t['warning']}")
         lay.addWidget(w)
     lay.addWidget(QLabel(tr("Key fingerprint: {k}").format(k=res["fingerprint"])))
     box = QPlainTextEdit(res["link"])

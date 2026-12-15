@@ -230,6 +230,12 @@ check(abs(out["BELOW_M3"] - cone_v) / cone_v < 0.03 and abs(out["NET_M3"] + out[
 # ---- the other tools still load ------------------------------------------------------------------------
 ids = {a.id() for a in provider.algorithms()}
 check({"biruni:lasground", "biruni:lasprofile", "biruni:lasvolume"} <= ids, "tools registered")
+from biruni.commands import CATALOG  # noqa: E402
+from biruni import toolbox_catalog  # noqa: E402
+
+check("las_ground" not in CATALOG and "pdal:" not in open(toolbox_catalog.__file__, encoding="utf-8").read()
+      and "biruni:lasground" not in open(toolbox_catalog.__file__, encoding="utf-8").read(),
+      "point clouds are offered nowhere (the program is not made for them)")
 
 print("ALL PASS" if not failures else f"{len(failures)} failure(s)")
 sys.exit(1 if failures else 0)

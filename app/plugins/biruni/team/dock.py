@@ -701,9 +701,12 @@ class TeamDock(QDockWidget):
         self.folder_state = QLabel()
         self.folder_state.setWordWrap(True)
         rv.addWidget(self.folder_state)
+        from ..theme import TOKENS
+
         self.folder_warning = QLabel(drive_ui.offline_warning_text())
         self.folder_warning.setWordWrap(True)
-        self.folder_warning.setStyleSheet("color: #B45309; font-weight: bold;")
+        warn = self.plugin.theme.tokens().get("warning", TOKENS["light"]["warning"])
+        self.folder_warning.setStyleSheet(f"color: {warn}; font-weight: bold;")
         self.folder_warning.setVisible(False)
         rv.addWidget(self.folder_warning)
         self.folder_table = QTreeWidget()
@@ -841,7 +844,13 @@ class TeamDock(QDockWidget):
         rtl_labels(self)
         from ..tracking import panel_qss
 
-        self.widget().setStyleSheet(panel_qss(self.plugin.theme.tokens()))
+        from ..theme import TOKENS
+
+        t = self.plugin.theme.tokens()
+        self.widget().setStyleSheet(panel_qss(t))
+        if hasattr(self, "folder_warning"):
+            warn = t.get("warning", TOKENS["light"]["warning"])
+            self.folder_warning.setStyleSheet(f"color: {warn}; font-weight: bold;")
 
     # ---- following a room -------------------------------------------------------------------------------
     def attach(self, node):

@@ -381,12 +381,12 @@ class ReviewDock(QDockWidget):
         self.note = QLineEdit()
         f2.addRow(tr("Note"), self.note)
         v.addLayout(f2)
-        blind = QLabel(tr("You do not see whose work this is: judge the feature, not the person."))
-        blind.setWordWrap(True)
-        blind.setStyleSheet("color: palette(mid);")
-        v.addWidget(blind)
+        self._blind = QLabel(tr("You do not see whose work this is: judge the feature, not the person."))
+        self._blind.setWordWrap(True)
+        v.addWidget(self._blind)
         v.addStretch(1)
         self.setWidget(w)
+        self.refresh_theme()
         self.draw.currentIndexChanged.connect(self._fill_me)
         self.me.currentIndexChanged.connect(self._load)
         self.prev_b.clicked.connect(lambda: self._go(self.i - 1))
@@ -395,6 +395,13 @@ class ReviewDock(QDockWidget):
         self.ok_b.clicked.connect(lambda: self._verdict("ok"))
         self.err_b.clicked.connect(lambda: self._verdict("error"))
         self.refresh()
+
+    def refresh_theme(self):
+        from ..theme import TOKENS
+
+        th = getattr(self.plugin, "theme", None)
+        t = th.tokens() if th is not None else TOKENS["dark" if self.palette().window().color().lightness() < 128 else "light"]
+        self._blind.setStyleSheet(f"color: {t['text_dim']};")
 
     def refresh(self):
         self.rev, self.drw = tables()

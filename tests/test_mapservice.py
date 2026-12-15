@@ -6,6 +6,7 @@ on the disk and over http), hidden fields that never leave the PC, the dialog, a
 
 Run:  engine\\bin\\python-qgis.bat tests\\test_mapservice.py
 """
+import gzip
 import json
 import os
 import shutil
@@ -234,6 +235,33 @@ check(any(l["rel"] == "next" and l["href"].endswith("collections/layer1/items-2.
 check(all("owner_id" not in f["properties"] for f in p1["features"]), "OGC items: the hidden field never leaves the PC")
 raw = open(os.path.join(out, "data", "map.pmtiles"), "rb").read() + open(os.path.join(out, "index.html"), "rb").read()
 check(b"SECRET-" not in raw, "the hidden values are nowhere in the tiles or the page")
+
+# ---- a hidden column does not come back as a label or a legend text; no label is dropped in silence ------------------
+from qgis.core import QgsPalLayerSettings, QgsVectorLayerSimpleLabeling  # noqa: E402
+
+
+def labelled(layer, field):
+    pal = QgsPalLayerSettings()
+    pal.fieldName = field
+    layer.setLabeling(QgsVectorLayerSimpleLabeling(pal))
+    layer.setLabelsEnabled(True)
+
+
+labelled(parcels, "owner_id")
+out2 = os.path.join(root, "svc2")
+i2 = core.publish([parcels], out2, "t", {"hide": {"القطع": ["owner_id", "الحالة"]}})
+raw = b"".join(open(os.path.join(b, n), "rb").read() for b, _d, ns in os.walk(os.path.join(out2, "data")) for n in ns)
+svc = open(os.path.join(out2, "service.json"), encoding="utf-8").read()
+got = pm.read_all(os.path.join(out2, "data", "map.pmtiles"))
+got = got[0] if isinstance(got, tuple) else got
+tiles2 = b"".join(gzip.decompress(t) if t[:2] == b"\x1f\x8b" else t for t in got.values())
+check(tiles2 and b"SECRET-" not in tiles2 and b"SECRET-" not in raw, "labels of a hidden column are not in the tiles")
+check(all(w not in svc for w in STATUS), "nor is its legend in the service file")
+check(sum("left out" in w for w in i2["warnings"]) == 2, "and the user is told both: %s" % i2["warnings"])
+labelled(parcels, "رقم القطعة")
+d2 = core._collect(parcels, prj, None, max_labels=10 ** 9)
+check(sum("_l" in f["properties"] for f in d2["tiles"]) == 2500, "all 2,500 labels are published, not the first 2,000")
+parcels.setLabelsEnabled(False)
 
 # ---- the signature on the disk --------------------------------------------------------------------------------
 v = core.verify(out)

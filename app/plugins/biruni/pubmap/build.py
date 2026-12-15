@@ -12,10 +12,11 @@ import re
 import shutil
 import tempfile
 
-from qgis.core import QgsExpression, QgsFeatureRequest, QgsProject, QgsRectangle, QgsRenderContext, QgsVectorLayer
+from qgis.core import QgsProject, QgsRectangle, QgsVectorLayer
 
 from ..i18n import tr
 from ..mapservice import core as ms
+from ..share.columns import labels_allowed, legend_allowed
 from ..version import APP_NAME
 from . import pack
 
@@ -34,12 +35,6 @@ _PERSONAL = re.compile(
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _LONG_NUMBER = re.compile(r"^\+?\d{9,15}$")
 _SAMPLE = 200
-# expression functions that can read a column, or another layer, without naming the column
-_INDIRECT = {"eval", "eval_template", "attribute", "attributes", "represent_attributes", "represent_value",
-             "display_expression", "maptip", "get_feature", "get_feature_by_id", "$currentfeature", "aggregate",
-             "relation_aggregate", "overlay_intersects", "overlay_contains", "overlay_crosses", "overlay_equals",
-             "overlay_touches", "overlay_disjoint", "overlay_within", "overlay_nearest", "raster_value", "from_json",
-             "json_to_map", "decode_uri", "layer_property", "lookup", "@feature"}
 
 
 class BuildError(Exception):
@@ -71,42 +66,6 @@ def fields_of(layer):
 
 def default_fields(layer):
     return [d["name"] for d in fields_of(layer) if not d["personal"]]
-
-
-def _columns(expression, layer):
-    """The columns an expression reads, or None when that cannot be told (then nothing of it is published)."""
-    e = QgsExpression(expression)
-    if e.hasParserError():
-        return None
-    cols = set(e.referencedColumns())
-    if QgsFeatureRequest.ALL_ATTRIBUTES in cols or _INDIRECT & set(e.referencedFunctions()) or \
-            {"feature", "current_feature", "current_parent_feature"} & set(e.referencedVariables()):
-        return None
-    names = {f.name().lower(): f.name() for f in layer.fields()}
-    return {names.get(c.lower(), c) for c in cols}
-
-
-def _labels_allowed(layer, chosen):
-    from ..share.styles import label_expression
-
-    text = label_expression(layer)
-    if not text:
-        return True
-    cols = _columns(text, layer)
-    return cols is not None and cols <= chosen
-
-
-def _legend_allowed(layer, chosen):
-    r = layer.renderer()
-    if r is None:
-        return True
-    cols = set()
-    for a in r.usedAttributes(QgsRenderContext()):
-        c = {a} if layer.fields().lookupField(a) >= 0 else _columns(a, layer)
-        if c is None:
-            return False
-        cols |= c
-    return cols <= chosen
 
 
 def _walk(c, b):
@@ -157,14 +116,14 @@ def collect(layers, fields, project, say):
             warnings.append(tr("{name}: nothing to publish (no features drawn).").format(name=lyr.name()))
             continue
         lid = f"l{i}"
-        if not _labels_allowed(lyr, chosen):
+        if not labels_allowed(lyr, chosen):
             for f in d["tiles"]:
                 f["properties"].pop("_l", None)
             warnings.append(tr("{name}: the labels show a column that is not published, so they were left out.")
                             .format(name=lyr.name()))
         legend = [{"label": x.get("label") or "", "color": (x.get("style") or {}).get("fillColor")
                    or (x.get("style") or {}).get("color") or "#3388ff"} for x in d["legend"] or []]
-        if len(legend) > 1 and not _legend_allowed(lyr, chosen):
+        if len(legend) > 1 and not legend_allowed(lyr, chosen):
             legend = []
             warnings.append(tr("{name}: the colours follow a column that is not published, so the legend was left "
                                "out.").format(name=lyr.name()))

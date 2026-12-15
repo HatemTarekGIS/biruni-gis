@@ -14,10 +14,12 @@ from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, Qgs
                        QgsRasterLayer, QgsRectangle, QgsRenderContext, QgsVectorLayer,
                        QgsVectorLayerTemporalContext)
 from qgis.PyQt import sip
-from qgis.PyQt.QtCore import QBuffer, QByteArray, QIODevice, QObject, QSize, QTimer
+from qgis.PyQt.QtCore import QBuffer, QByteArray, QIODevice, QObject, QRectF, QSize, QTimer
+from qgis.PyQt.QtGui import QImage, QPainter
 
 from ..field_photos import bridge
 from .gate import APPROVE, Gate
+from .scope import Scope
 from .server import SHARE_PORT, ShareServer
 
 MERC = QgsCoordinateReferenceSystem("EPSG:3857")
@@ -39,6 +41,7 @@ class MapService(QObject):
         self.canvas = canvas
         self.server = server
         self.attributes = attributes
+        self.scope = Scope.load()     # the layers, columns and area the user chose for the viewers
         self.renders = 0
         self._running = []
         self._pending = []
@@ -126,6 +129,7 @@ class MapService(QObject):
 
     def changed(self, *_a):
         """Something on the map changed: viewers redraw, at most every 1.5 s."""
+        self.scope.restyle()
         if not self._debounce.isActive():
             self._debounce.setInterval(max(700, int(1500 - (time.monotonic() - self._last_bump) * 1000)))
             self._debounce.start()
@@ -175,8 +179,20 @@ class MapService(QObject):
             return True
         return False
 
+    def rescope(self):
+        self.scope = Scope.load()
+        self.changed()
+
+    def layers(self):
+        return [lyr for lyr in self.canvas.layers() if self.scope.allows(lyr)]
+
     def map_settings(self, a):
         ms = QgsMapSettings(self.canvas.mapSettings())
+        layers = [lyr for lyr in ms.layers() if self.scope.allows(lyr)]
+        ms.setLayers(layers)
+        quiet = self.scope.overrides(layers)
+        if quiet:
+            ms.setLayerStyleOverrides({**ms.layerStyleOverrides(), **quiet})
         ms.setDestinationCrs(MERC)
         ms.setRotation(0)
         ms.setMagnificationFactor(1.0)
@@ -206,21 +222,36 @@ class MapService(QObject):
         if job.cancelled:
             return
         photo = any(isinstance(lyr, QgsRasterLayer) for lyr in ms.layers())
+        e = ms.visibleExtent()
+        if self.scope.area:
+            img = self._only_area(img, e, ms)
         data = QByteArray()
         buf = QBuffer(data)
         buf.open(QIODevice.OpenModeFlag.WriteOnly)
         img.save(buf, "JPG" if photo else "PNG", 82 if photo else -1)
         buf.close()
-        e = ms.visibleExtent()
         self.renders += 1
         job.finish(200, bytes(data), "image/jpeg" if photo else "image/png",
                    {"X-Extent": ",".join(f"{v:.3f}" for v in (e.xMinimum(), e.yMinimum(), e.xMaximum(),
                                                                e.yMaximum()))})
 
+    def _only_area(self, img, e, ms):
+        """The picture with everything outside the chosen area painted over."""
+        r = self.scope.rect()
+        kx, ky = img.width() / e.width(), img.height() / e.height()
+        keep = QRectF((r.xMinimum() - e.xMinimum()) * kx, (e.yMaximum() - r.yMaximum()) * ky, r.width() * kx, r.height() * ky)
+        out = QImage(img.size(), img.format())
+        out.fill(ms.backgroundColor())
+        p = QPainter(out)
+        p.setClipRect(keep.intersected(QRectF(0, 0, img.width(), img.height())))
+        p.drawImage(0, 0, img)
+        p.end()
+        return out
+
     def info(self):
         project = QgsProject.instance()
         title = project.title() or project.baseName() or ""
-        layers = [lyr.name() for lyr in self.canvas.layers()]
+        layers = [lyr.name() for lyr in self.layers()]
         return {"title": title[:120], "extent": self.extent(), "layers": layers[:200], "v": self.server.version,
                 "attrs": bool(self.attributes), "bg": self.canvas.mapSettings().backgroundColor().name()}
 
@@ -236,6 +267,10 @@ class MapService(QObject):
         except QgsCsException:
             out = QgsRectangle()
         vals = [out.xMinimum(), out.yMinimum(), out.xMaximum(), out.yMaximum()]
+        if self.scope.area:      # they start inside the part that was chosen
+            inside = out.intersect(self.scope.rect()) if all(math.isfinite(v) for v in vals) else QgsRectangle()
+            return list(self.scope.area) if inside.isEmpty() else [inside.xMinimum(), inside.yMinimum(),
+                                                                   inside.xMaximum(), inside.yMaximum()]
         if out.isEmpty() or not all(math.isfinite(v) for v in vals):
             return [-MERC_MAX, -MERC_MAX / 2, MERC_MAX, MERC_MAX / 2]
         return [max(-MERC_MAX, vals[0]), max(-MERC_MAX, vals[1]), min(MERC_MAX, vals[2]), min(MERC_MAX, vals[3])]
@@ -251,7 +286,10 @@ class MapService(QObject):
         ms = self.map_settings({"x0": x - half, "y0": y - half, "x1": x + half, "y1": y + half,
                                 "pw": 256, "ph": 256, "d": 1})
         scale = ms.scale()
-        restyled = ms.layerStyleOverrides()
+        restyled = self.canvas.mapSettings().layerStyleOverrides()
+        limit = self.scope.rect()
+        if limit is not None and not limit.contains(QgsPointXY(x, y)):
+            return {"features": [], "more": False}
         probe = QgsGeometry.fromPointXY(QgsPointXY(x, y))
         area = QgsRectangle(x - r, y - r, x + r, y + r)
         end = time.monotonic() + TAP_S
@@ -299,6 +337,8 @@ class MapService(QObject):
                         g.transform(back)
                     except QgsCsException:
                         continue
+                    if limit is not None and not g.intersects(limit):
+                        continue
                     d = g.distance(probe)
                     if 0 <= d <= r:
                         hits.append((d, f))
@@ -320,7 +360,7 @@ class MapService(QObject):
         ctx = QgsExpressionContext(QgsExpressionContextUtils.globalProjectLayerScopes(lyr))
         ctx.setFeature(f)
         title = ""
-        if lyr.displayExpression():
+        if lyr.displayExpression() and self.scope.title_allowed(lyr):
             v = QgsExpression(lyr.displayExpression()).evaluate(ctx)
             title = "" if v is None else _text(v)
         attrs = []
@@ -329,7 +369,7 @@ class MapService(QObject):
             if len(attrs) == MAX_FIELDS:
                 break
             setup = lyr.editorWidgetSetup(idx)
-            if setup.type() == "Hidden":
+            if setup.type() == "Hidden" or not self.scope.column(lyr, field.name()):
                 continue
             value = f.attribute(idx)
             if isinstance(value, (bytes, bytearray, QByteArray)):
@@ -403,6 +443,10 @@ class LiveShare:
         self.attributes = bool(on)
         if self.maps is not None:
             self.maps.attributes = self.attributes
+
+    def rescope(self):
+        if self.maps is not None:
+            self.maps.rescope()
 
     @property
     def viewers(self):

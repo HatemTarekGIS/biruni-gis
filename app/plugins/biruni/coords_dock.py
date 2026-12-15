@@ -70,13 +70,13 @@ class CoordinatesDock(QDockWidget):
         self.rows = []
 
         btns = QHBoxLayout()
-        go = QPushButton(icons.icon("focus-2", t["icon"]), tr("Go to"))
-        go.setObjectName("Primary")
-        go.clicked.connect(self.go_to)
-        keep = QPushButton(icons.icon("map-pin-plus", t["icon"]), tr("Add as point"))
-        keep.clicked.connect(self.add_point)
-        btns.addWidget(go)
-        btns.addWidget(keep)
+        self._go_btn = QPushButton(icons.icon("focus-2", t["accent_text"]), tr("Go to"))
+        self._go_btn.setObjectName("Primary")
+        self._go_btn.clicked.connect(self.go_to)
+        self._keep_btn = QPushButton(icons.icon("map-pin-plus", t["icon"]), tr("Add as point"))
+        self._keep_btn.clicked.connect(self.add_point)
+        btns.addWidget(self._go_btn)
+        btns.addWidget(self._keep_btn)
         btns.addStretch(1)
         v.addLayout(btns)
         v.addStretch(1)
@@ -89,7 +89,11 @@ class CoordinatesDock(QDockWidget):
         from .widgets import rtl_labels
 
         rtl_labels(self)
-        self.widget().setStyleSheet(panel_qss(self.plugin.theme.tokens(), "BiruniCoordsBody"))
+        t = self.plugin.theme.tokens()
+        self.widget().setStyleSheet(panel_qss(t, "BiruniCoordsBody"))
+        self.pick.setIcon(icons.icon("crosshair", t["icon"]))
+        self._go_btn.setIcon(icons.icon("focus-2", t["accent_text"]))
+        self._keep_btn.setIcon(icons.icon("map-pin-plus", t["icon"]))
 
     # ---- conversion --------------------------------------------------------------
     def convert(self, quiet=False):

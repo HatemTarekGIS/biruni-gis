@@ -4,10 +4,9 @@ from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import QFrame, QLabel, QPushButton, QVBoxLayout
 
 from ..i18n import tr
+from ..theme import TOKENS
 
-_DEFAULT_TOKENS = {"text": "#1E252B", "text_dim": "#5B6670", "accent": "#0E7C74", "accent_text": "#FFFFFF",
-                   "accent_hover": "#0A635D", "border": "#DDE2E7", "card": "#FFFFFF", "hover": "#EDF2F5",
-                   "icon": "#33414C"}
+_DEFAULT_TOKENS = TOKENS["light"]
 
 
 class EmptyState(QFrame):
@@ -60,6 +59,6 @@ class EmptyState(QFrame):
             f" border-radius: 6px; padding: 5px 14px; font-weight: 600; }}"
             f"#biruniLayersEmptyAdd:hover {{ background: {t['accent_hover']}; }}"
             f"#biruniLayersEmptyVault {{ background: transparent; color: {t['accent']};"
-            f" border: 1px solid {t['border']}; border-radius: 6px; padding: 5px 14px; }}"
+            f" border: 1px solid {t['control_border']}; border-radius: 6px; padding: 5px 14px; }}"
             f"#biruniLayersEmptyVault:hover {{ background: {t['hover']}; }}"
             f"#biruniLayersEmptyHint {{ font-size: 8pt; }}")

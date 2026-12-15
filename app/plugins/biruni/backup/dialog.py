@@ -20,9 +20,14 @@ ROLES = (("office", "Office or branch (send only)"), ("center", "Main centre (re
 
 
 def _hint(text):
+    from qgis.PyQt.QtWidgets import QApplication
+    from ..theme import TOKENS
+
+    app = QApplication.instance()
+    dark = bool(app is not None and app.palette().window().color().lightness() < 128)
     lab = QLabel(text)
     lab.setWordWrap(True)
-    lab.setStyleSheet("color:#6c7680")
+    lab.setStyleSheet(f"color:{TOKENS['dark' if dark else 'light']['text_dim']}")
     return lab
 
 

@@ -24,13 +24,13 @@ def qss(t):
     return f"""
 QDialog#BiruniSecure {{ background: {t['window']}; }}
 #BiruniSecure QFrame#SecCard {{ background: {t['panel']}; border: 1px solid {t['border']}; border-radius: 10px; }}
-#BiruniSecure QFrame#SecWarn {{ background: {'#3A2A10' if t['window'].startswith('#1') else '#FFF6E5'};
-    border: 1px solid {t['amber']}; border-radius: 10px; }}
+#BiruniSecure QFrame#SecWarn {{ background: {t['warning_soft']};
+    border: 1px solid {t['warning']}; border-radius: 10px; }}
 #BiruniSecure QFrame#SecHonest {{ background: {t['accent_soft']}; border: none; border-radius: 10px; }}
 #BiruniSecure QLabel#SecTitle {{ font-size: 15pt; font-weight: 700; color: {t['text']}; }}
 #BiruniSecure QLabel#SecSub {{ font-size: 11pt; font-weight: 600; color: {t['text']}; }}
 #BiruniSecure QLabel#SecHint {{ color: {t['text_dim']}; }}
-#BiruniSecure QLabel#SecError {{ color: #D64545; font-weight: 600; }}
+#BiruniSecure QLabel#SecError {{ color: {t['danger']}; font-weight: 600; }}
 #BiruniSecure QLabel#SecOk {{ color: {t['accent']}; font-weight: 600; }}
 #BiruniSecure QLabel#SecStep {{ color: {t['caption']}; padding: 2px 8px; }}
 #BiruniSecure QLabel#SecStepOn {{ color: {t['accent_text']}; background: {t['accent']}; border-radius: 9px;
@@ -42,7 +42,7 @@ QDialog#BiruniSecure {{ background: {t['window']}; }}
     font-weight: 600; }}
 #BiruniSecure QPushButton#SecPrimary:hover {{ background: {t['accent_hover']}; }}
 #BiruniSecure QPushButton#SecPrimary:disabled {{ background: {t['mid']}; color: {t['text_disabled']}; }}
-#BiruniSecure QPushButton#SecDanger {{ color: #C23B3B; }}
+#BiruniSecure QPushButton#SecDanger {{ color: {t['danger']}; }}
 #BiruniSecure QToolButton#SecRight {{ border: 1px solid transparent; border-radius: 5px; padding: 2px; }}
 #BiruniSecure QToolButton#SecRight:checked {{ background: {t['accent_soft']}; border-color: {t['accent']}; }}
 #BiruniSecure QProgressBar {{ border: none; background: {t['midlight']}; border-radius: 3px; max-height: 6px; }}
@@ -152,9 +152,12 @@ class StrengthMeter(QWidget):
         self.update_for("")
 
     def update_for(self, pw):
+        from ..theme import TOKENS
+
         s = passwords.score(pw) if pw else 0
         self.bar.setValue(max(s, 1 if pw else 0))
-        color = ("#D64545", "#D64545", "#D97706", "#2E9E6B", "#0E7C74")[s]
+        t = TOKENS["dark" if self.palette().window().color().lightness() < 128 else "light"]
+        color = (t["danger"], t["danger"], t["warning"], t["success"], t["accent"])[s]
         self.bar.setStyleSheet(f"QProgressBar::chunk {{ background: {color}; border-radius: 3px; }}")
         word = (tr("Very weak"), tr("Weak"), tr("Fair"), tr("Good"), tr("Strong"))[s]
         why = passwords.problem(pw, self.minimum) if pw else ""

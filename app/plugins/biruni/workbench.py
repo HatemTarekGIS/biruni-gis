@@ -87,7 +87,7 @@ WORKBENCHES = {
         tabs=("thesis",),
         groups=_LEAN_GROUPS + (
             "home/Area Filter",
-            "data/From ArcGIS", "data/Point Clouds",
+            "data/From ArcGIS",
             "edit/Data Charter", "team/Protect",
             "analysis/Spatial Statistics", "analysis/Networks", "analysis/Raster", "analysis/Automation",
             "quality/Topology",
@@ -105,7 +105,7 @@ WORKBENCHES = {
             "team_pigeon", "light_send", "light_receive", "team_compute", "team_compute_share", "team_vault",
             "traverse_table", "field_to_finish", "ground_grid", "localization", "deed_survey",
             # analysis
-            "qgis_toolbox", "centroids", "multi_join",
+            "qgis_toolbox", "centroids", "multi_join", "las_profile",
             # quality
             "charter_health", "convert_dates", "hijri_dates", "spell_values", "remove_duplicates",
             "remove_null",
@@ -127,7 +127,7 @@ WORKBENCHES = {
         tabs=(),
         groups=_LEAN_GROUPS + (
             "home/Area Filter",
-            "data/From ArcGIS", "data/Point Clouds",
+            "data/From ArcGIS",
             "edit/Precision", "edit/Data Charter", "team/Protect", "edit/Survey",
             "analysis/Engineering Office",
             "quality/Topology", "quality/Peer Review",
@@ -145,7 +145,7 @@ WORKBENCHES = {
             "add_part", "topological", "tracing", "snapping_options",
             "attribute_rules", "field_order", "highlight_table", "natural_sort",
             # analysis
-            "multi_join", "session_script",
+            "multi_join", "session_script", "las_volume", "las_profile",
             # quality
             "charter_health", "delivery_check", "delivery_spec", "compare_layers", "convert_dates",
             "hijri_dates",
@@ -162,7 +162,7 @@ WORKBENCHES = {
         tabs=("thesis",),
         groups=_LEAN_GROUPS + (
             "home/Area Filter",
-            "data/Point Clouds", "data/Field work",
+            "data/Field work",
             "edit/Precision", "team/Protect", "edit/Survey",
             "analysis/Engineering Office",
             "team/Review", "share/Reports",
@@ -179,6 +179,7 @@ WORKBENCHES = {
             "team_room", "highlight_table", "natural_sort",
             "charter_learn", "charter_fields", "charter_lists", "charter_kinds", "charter_rules",
             "charter_links", "charter_dictionary",
+            "las_volume", "las_profile",
             # quality
             "convert_dates", "hijri_dates", "delivery_check", "delivery_spec",
             # share

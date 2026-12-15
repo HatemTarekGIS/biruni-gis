@@ -913,10 +913,13 @@ TAB_IDS = ("photos", "team", "setup", "safety")
 
 def _fp_qss(t):
     """Extra rules for the field photos panel: the fixed header and the section titles."""
+    from ..theme import TOKENS
+
     return ("#BiruniGps QFrame#FpHeader {{ border-bottom: 1px solid {b}; }}"
             "#BiruniGps QLabel#FpSection {{ font-weight: bold; color: {c}; }}"
-            "#BiruniGps QTabWidget::pane {{ border: none; }}").format(b=t.get("border", "#888"),
-                                                                       c=t.get("text", "#000"))
+            "#BiruniGps QTabWidget::pane {{ border: none; }}").format(
+        b=t.get("border", TOKENS["light"]["border"]),
+        c=t.get("brass_text", t.get("text", TOKENS["light"]["brass_text"])))
 
 
 class _WheelGuard(QObject):
@@ -1340,11 +1343,13 @@ class FieldPhotosDock(QDockWidget):
         self.qr_wa_btn.clicked.connect(self._qr_whatsapp)
         try:
             from .. import icons
+            from ..theme import TOKENS
 
+            ic_col = self.plugin.theme.tokens().get("icon", TOKENS["light"]["icon"])
             for b, n in ((self.qr_save_btn, "device-floppy"), (self.qr_copy_btn, "copy"),
                          (self.qr_wa_btn, "brand-whatsapp")):
                 if icons.exists(n):
-                    b.setIcon(icons.icon(n, "#5b6470"))
+                    b.setIcon(icons.icon(n, ic_col))
         except Exception:  # noqa: BLE001 - a missing icon never blocks the buttons
             pass
         for b in (self.qr_save_btn, self.qr_copy_btn, self.qr_wa_btn):
@@ -1487,6 +1492,17 @@ class FieldPhotosDock(QDockWidget):
 
         t = self.plugin.theme.tokens()
         self.widget().setStyleSheet(panel_qss(t) + _fp_qss(t))
+        try:
+            from .. import icons
+            from ..theme import TOKENS
+
+            ic_col = t.get("icon", TOKENS["light"]["icon"])
+            for b, n in ((self.qr_save_btn, "device-floppy"), (self.qr_copy_btn, "copy"),
+                         (self.qr_wa_btn, "brand-whatsapp")):
+                if icons.exists(n):
+                    b.setIcon(icons.icon(n, ic_col))
+        except Exception:  # noqa: BLE001
+            pass
 
     @staticmethod
     def _fit_combo(combo):
@@ -2738,8 +2754,11 @@ class FieldPhotosDock(QDockWidget):
             it.setData(0, Qt.ItemDataRole.UserRole + 1, r)
             it.setToolTip(3, _link_tip(p))
             if not r["connected"]:
+                from ..theme import TOKENS
+
+                dim = QColor(self.plugin.theme.tokens().get("text_dim", TOKENS["light"]["text_dim"]))
                 for c in range(it.columnCount()):
-                    it.setForeground(c, QColor("#8A8F98"))
+                    it.setForeground(c, dim)
             self.team_list.addTopLevelItem(it)
             if r["key"] in keep:
                 it.setSelected(True)

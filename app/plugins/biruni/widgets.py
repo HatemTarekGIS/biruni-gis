@@ -15,7 +15,7 @@ def panel_qss(t, root):
 {r} QLabel#Value {{ font-weight: 600; color: {t['text']}; }}
 {r} QLabel#Big {{ font-size: 12pt; font-weight: 700; color: {t['accent']}; }}
 {r} QLabel#Title {{ font-size: 11pt; font-weight: 700; color: {t['text']}; }}
-{r} QLabel#Error {{ color: #DC2626; }}
+{r} QLabel#Error {{ color: {t['danger']}; }}
 {r} QPushButton#Primary {{ background: {t['accent']}; color: {t['accent_text']}; border: none;
     border-radius: 6px; padding: 7px 14px; font-weight: 600; }}
 {r} QPushButton#Primary:hover {{ background: {t['accent_hover']}; }}

@@ -24,7 +24,7 @@ def panel_qss(t):
     return f"""
 #BiruniCogo QLabel#CogoHint {{ color: {t['text_dim']}; }}
 #BiruniCogo QLabel#CogoResult {{ font-weight: 600; color: {t['text']}; }}
-#BiruniCogo QLabel#CogoBad {{ font-weight: 600; color: #D64545; }}
+#BiruniCogo QLabel#CogoBad {{ font-weight: 600; color: {t['danger']}; }}
 #BiruniCogo QFrame#CogoCard {{ background: {t['panel']}; border: 1px solid {t['border']}; border-radius: 8px; }}
 #BiruniCogo QPushButton#CogoPrimary {{ background: {t['accent']}; color: {t['accent_text']}; border: none;
     border-radius: 6px; padding: 7px 14px; font-weight: 600; }}

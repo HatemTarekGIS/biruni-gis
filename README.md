@@ -73,7 +73,7 @@ versioning, and some field mappings. The readiness scan lists them for your own 
 | Data | Shapefile, GeoPackage, File Geodatabase, DXF/DWG, CSV/Excel, GeoTIFF, PostGIS, WMS/WMTS/WFS, XYZ tiles · **Excel to points** that finds the coordinate columns itself · **open data**: OpenStreetMap, Sentinel-2, 30 m elevation, land cover, boundaries · **0.3:** a new Add Data window that recognises the data as soon as you add it and shows what is inside a .gdb |
 | CAD and survey | DXF to GIS with texts, blocks, true arcs and Arabic SHX fonts · 2-point / Helmert / affine fit · COGO · subdivide parcels · coordinate converter |
 | Quality | **Check my data** with safe fixes · topology rules · attribute rules · **0.3:** plain explanations of errors, data charter |
-| Analysis | ~1,370 tools (GDAL, GRASS, SAGA) in a task-based toolbox · network analysis · hydrology in one click · **0.3:** spatial statistics with an advisor, LiDAR / drone ground surfaces and volumes |
+| Analysis | ~1,370 tools (GDAL, GRASS, SAGA) in a task-based toolbox · network analysis · hydrology in one click · **0.3:** spatial statistics with an advisor, cut / fill volumes and elevation profiles |
 | Engineering office (0.3) | What coordinate system is this? · delivery spec and check · compare two versions · bill of quantities · deed text to parcel · setbacks · parcels from a scanned plan |
 | Maps and sharing | Map sheet in one click · web map in one HTML file · KMZ · QField · **0.3:** map review by a client with no account, sealed deliverables, living QR codes on printed maps |
 | Field and phone (0.3) | Phone GPS, field photos and forms, team on the map and live map sharing from any phone browser, with no app and no cloud account |

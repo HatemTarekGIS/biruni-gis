@@ -4,21 +4,32 @@ from qgis.core import QgsFieldProxyModel, QgsMapLayerProxyModel, QgsProject
 from qgis.gui import QgsFieldComboBox, QgsMapLayerComboBox
 from qgis.PyQt.QtCore import QRectF, Qt
 from qgis.PyQt.QtGui import QColor, QPainter
-from qgis.PyQt.QtWidgets import (QComboBox, QDialog, QFormLayout, QHBoxLayout, QLabel, QListWidget,
+from qgis.PyQt.QtWidgets import (QApplication, QComboBox, QDialog, QFormLayout, QHBoxLayout, QLabel, QListWidget,
                                  QListWidgetItem, QMessageBox, QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
 from ..i18n import format_number, is_rtl, tr
+from ..theme import TOKENS
 from . import thematic
 
-ACCENT = "#2563EB"
-WARN = "#B45309"
+
+def _tokens(plugin=None):
+    th = getattr(plugin, "theme", None)
+    if th is not None:
+        try:
+            return th.tokens()
+        except Exception:  # noqa: BLE001
+            pass
+    app = QApplication.instance()
+    dark = bool(app is not None and app.palette().window().color().lightness() < 128)
+    return TOKENS["dark" if dark else "light"]
 
 
 class Histogram(QWidget):
     """A small bar chart of the values (20 bins), with the class breaks as vertical lines when known."""
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, plugin=None):
         super().__init__(parent)
+        self.plugin = plugin
         self.setMinimumHeight(110)
         self.counts, self.lo, self.hi, self.breaks = [], 0.0, 1.0, []
 
@@ -33,28 +44,31 @@ class Histogram(QWidget):
         self.update()
 
     def paintEvent(self, _):  # noqa: N802
+        t = _tokens(self.plugin)
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         w, h = self.width(), self.height() - 16
-        p.fillRect(self.rect(), QColor("#FFFFFF"))
+        p.fillRect(self.rect(), QColor(t["base"]))
         if not self.counts:
-            p.setPen(QColor("#9CA3AF"))
+            p.setPen(QColor(t["text_dim"]))
             p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, tr("No numbers to chart"))
             return
         top = max(self.counts)
         bw = w / len(self.counts)
         for i, c in enumerate(self.counts):
             bh = (h - 4) * c / top
-            p.fillRect(QRectF(i * bw + 1, h - bh, bw - 2, bh), QColor(ACCENT))
+            p.fillRect(QRectF(i * bw + 1, h - bh, bw - 2, bh), QColor(t["accent"]))
         span = (self.hi - self.lo) or 1.0
-        p.setPen(QColor("#DC2626"))
+        p.setPen(QColor(t["danger"]))
         for b in self.breaks:
             if self.lo < b < self.hi:
                 x = (b - self.lo) / span * w
                 p.drawLine(int(x), 0, int(x), h)
-        p.setPen(QColor("#374151"))
-        p.drawText(QRectF(0, h, w / 2, 16), Qt.AlignmentFlag.AlignLeft, format_number(self.lo))
-        p.drawText(QRectF(w / 2, h, w / 2, 16), Qt.AlignmentFlag.AlignRight, format_number(self.hi))
+        p.setPen(QColor(t["text"]))
+        p.drawText(QRectF(0, h, w / 2, 16), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignAbsolute,
+                   format_number(self.lo))
+        p.drawText(QRectF(w / 2, h, w / 2, 16), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignAbsolute,
+                   format_number(self.hi))
 
 
 class ThematicDialog(QDialog):
@@ -80,7 +94,7 @@ class ThematicDialog(QDialog):
         self.kind = QLabel()
         self.kind.setWordWrap(True)
         root.addWidget(self.kind)
-        self.hist = Histogram()
+        self.hist = Histogram(self, plugin)
         root.addWidget(self.hist)
         root.addWidget(QLabel(tr("Recommended map types")))
         self.cards = QListWidget()
@@ -168,13 +182,14 @@ class ThematicDialog(QDialog):
         else:
             self.hist.set_values([])
         self.kind.setText(text)
+        warn_col = QColor(_tokens(self.plugin)["warning"])
         for r in recs:
             lines = [f"★ {r['label']}" if r is recs[0] else r["label"], r["reason"]]
             lines += [f"⚠ {w}" for w in r["warnings"]]
             item = QListWidgetItem("\n".join(lines))
             item.setData(Qt.ItemDataRole.UserRole, r["type"])
             if r["warnings"]:
-                item.setForeground(QColor(WARN))
+                item.setForeground(warn_col)
             self.cards.addItem(item)
         if recs:
             self.cards.setCurrentRow(0)

@@ -55,7 +55,11 @@ def hue_gap(a, b):
     return min(d, 360.0 - d)
 
 
-REQUIRED = ("brass", "brass_text", "umber", "parchment", "warning", "danger", "success", "info", "amber")
+REQUIRED = (
+    "brass", "brass_text", "umber", "parchment",
+    "warning", "danger", "success", "info", "amber",
+    "control_border", "warning_soft", "danger_soft", "success_soft", "info_soft",
+)
 for mode in ("light", "dark"):
     t = TOKENS[mode]
     missing = [k for k in REQUIRED if k not in t]
@@ -86,8 +90,15 @@ for mode in ("light", "dark"):
     check(r_hl >= 4.5, f"{mode} highlight_text on highlight ({t['highlight']}): {r_hl:.2f} >= 4.5")
     r_acc = contrast(t["accent_text"], t["accent"])
     check(r_acc >= 4.5, f"{mode} accent_text ({t['accent_text']}) on accent ({t['accent']}): {r_acc:.2f} >= 4.5")
+    r_dng = contrast(t["accent_text"], t["danger"])
+    check(r_dng >= 4.5, f"{mode} accent_text ({t['accent_text']}) on danger ({t['danger']}): {r_dng:.2f} >= 4.5")
+    # Soft status / accent badge pairs (>= 4.5)
+    for fk, bk in (("accent", "accent_soft"), ("warning", "warning_soft"), ("danger", "danger_soft"),
+                   ("success", "success_soft"), ("info", "info_soft")):
+        r_soft = contrast(t[fk], t[bk])
+        check(r_soft >= 4.5, f"{mode} soft {fk} ({t[fk]}) on {bk} ({t[bk]}): {r_soft:.2f} >= 4.5")
 
-# Icon / graphic contrast pairs (>= 3.0)
+# Icon / graphic / control border contrast pairs (>= 3.0)
 for mode in ("light", "dark"):
     t = TOKENS[mode]
     icon_keys = ("icon", "brass", "accent", "warning", "danger", "success", "info")
@@ -95,6 +106,9 @@ for mode in ("light", "dark"):
         for gk in ("panel", "window"):
             ratio = contrast(t[fk], t[gk])
             check(ratio >= 3.0, f"{mode} icon {fk} ({t[fk]}) on {gk} ({t[gk]}): {ratio:.2f} >= 3.0")
+    for gk in ("panel", "window", "base", "button"):
+        r_cb = contrast(t["control_border"], t[gk])
+        check(r_cb >= 3.0, f"{mode} control_border ({t['control_border']}) on {gk} ({t[gk]}): {r_cb:.2f} >= 3.0")
     r_bp = contrast(t["brass"], t["parchment"])
     check(r_bp >= 3.0, f"{mode} icon brass ({t['brass']}) on parchment ({t['parchment']}): {r_bp:.2f} >= 3.0")
     r_sel = contrast("#FFFFFF", t["highlight"])
@@ -106,6 +120,30 @@ for mode in ("light", "dark"):
     gap = hue_gap(t["warning"], t["brass"])
     check(gap >= 15.0,
           f"{mode} warning ({t['warning']}, {hue_deg(t['warning']):.1f}°) vs brass ({t['brass']}, {hue_deg(t['brass']):.1f}°): gap {gap:.1f}° >= 15°")
+
+# Chrome QSS and status strip / badge helpers stay on theme tokens
+from biruni.editing import strip as edit_strip  # noqa: E402
+from biruni.ribbon import ribbon_qss  # noqa: E402
+from biruni.startpage import start_qss  # noqa: E402
+from biruni.tracking import panel_qss as gps_qss  # noqa: E402
+from biruni.widgets import panel_qss as shared_panel_qss  # noqa: E402
+
+for mode in ("light", "dark"):
+    t = TOKENS[mode]
+    sq = start_qss(t)
+    check(t["brass_text"] in sq and t["brass"] in sq and t["accent"] in sq,
+          f"{mode} start_qss uses brass_text, brass and accent tokens")
+    rq = ribbon_qss(t)
+    check(f"border-bottom: 1px solid {t['brass']}" in rq and f"color: {t['brass_text']}" in rq,
+          f"{mode} ribbon_qss uses brass hairline and brass_text captions")
+    check(t["control_border"] in rq, f"{mode} ribbon_qss uses control_border for search input")
+    check(t["danger"] in shared_panel_qss(t, "Root"), f"{mode} widgets.panel_qss uses danger token")
+    check(t["danger"] in gps_qss(t) and t["control_border"] in gps_qss(t),
+          f"{mode} tracking.panel_qss uses danger and control_border tokens")
+    for kind in (edit_strip.SUCCESS, edit_strip.INFO, edit_strip.WARNING, edit_strip.ERROR):
+        bg, _bd, fg, _ic = edit_strip.colours(kind, dark=(mode == "dark"))
+        r_st = contrast(fg, bg)
+        check(r_st >= 4.5, f"{mode} strip {kind} ({fg} on {bg}): {r_st:.2f} >= 4.5")
 
 print(f"\n{'FAILED: ' + str(len(failures)) if failures else 'ALL PASSED'}", flush=True)
 sys.exit(1 if failures else 0)

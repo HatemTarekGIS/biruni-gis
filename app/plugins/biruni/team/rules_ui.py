@@ -48,7 +48,10 @@ class RulesDialog(QDialog):
                 'This room uses "newest save wins" for every field; these rules apply only when that is off.'
             ))
             pnote.setWordWrap(True)
-            pnote.setStyleSheet("color: #B45309; font-weight: bold;")
+            from ..theme import TOKENS
+
+            t = TOKENS["dark" if self.palette().window().color().lightness() < 128 else "light"]
+            pnote.setStyleSheet(f"color: {t['warning']}; font-weight: bold;")
             lay.addWidget(pnote)
         self.layer = QComboBox()
         for key in sorted(node.layers):

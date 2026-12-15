@@ -69,14 +69,14 @@ def pane_qss(t):
 #BiruniGps QLabel#ModifyTitle {{ font-weight: 600; font-size: 10.5pt; color: {t['text']}; }}
 #BiruniGps QFrame#ModifySelRow {{ border: none; border-bottom: 1px solid {t['border']}; }}
 #BiruniGps QLabel#ModifySelTitle {{ font-weight: 600; color: {t['text']}; }}
-#BiruniGps QLabel#ModifySection {{ font-weight: 600; color: {t['text_dim']}; background: {t['hover']};
+#BiruniGps QLabel#ModifySection {{ font-weight: 600; color: {t['brass_text']}; background: {t['hover']};
     padding: 0px 8px; }}
 #BiruniGps QFrame#ModifyButtons {{ border: none; border-top: 1px solid {t['border']}; }}
 #BiruniGps QPushButton#ModifySecondary {{ background: {t['button']}; color: {t['text']}; border: 1px solid
-    {t['border']}; border-radius: 6px; padding: 6px 14px; }}
+    {t['control_border']}; border-radius: 6px; padding: 6px 14px; }}
 #BiruniGps QPushButton#ModifySecondary:hover {{ background: {t['hover']}; }}
 #BiruniGps QPushButton#GpsPrimary:disabled {{ background: {t['mid']}; color: {t['text_disabled']}; }}
-#BiruniGps QLineEdit#ModifySearch {{ border: 1px solid {t['border']}; border-radius: 6px; padding: 5px 6px;
+#BiruniGps QLineEdit#ModifySearch {{ border: 1px solid {t['control_border']}; border-radius: 6px; padding: 5px 6px;
     background: {t['base']}; }}
 #BiruniGps QLineEdit#ModifySearch:focus {{ border-color: {t['accent']}; }}
 #BiruniGps QToolButton#ModifyFlat {{ border: none; border-radius: 4px; background: transparent; padding: 2px; }}
@@ -124,8 +124,10 @@ class ModifyFeaturesPane(QDockWidget):
 
     # ---- building -------------------------------------------------------------------------------------
     def _icon(self, name, colour=None):
+        from ..theme import TOKENS
+
         t = _tokens(self.plugin)
-        colour = colour or t.get("icon", "#33414C")
+        colour = colour or t.get("icon", TOKENS["light"]["icon"])
         return icons.icon(name, colour) if icons.exists(name) else icons.icon("point", colour)
 
     def _build(self):
@@ -327,7 +329,7 @@ class ModifyFeaturesPane(QDockWidget):
             it.setData(0, ROLE_TOOL, tool_.id)
             it.setToolTip(0, tool_.hint or tool_.name)
             fav = tool_.id in favs
-            it.setIcon(1, self._icon("edit/favourite") if fav else self._icon("star", t.get("border")))
+            it.setIcon(1, self._icon("edit/favourite") if fav else self._icon("star", t.get("control_border", t.get("text_dim"))))
             it.setToolTip(1, tr("Remove from favourites") if fav else tr("Add to favourites"))
             it.setSizeHint(0, QSize(0, 30))
             parent.addChild(it)

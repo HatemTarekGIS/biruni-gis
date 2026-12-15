@@ -9976,5 +9976,19 @@
  "Layer rights": "Katman izinleri",
  "Access": "Erişim",
  "Live Work": "Canlı çalışma",
- "National services": "Ulusal hizmetler"
+ "National services": "Ulusal hizmetler",
+ "What they can see": "Neleri görebilirler",
+ "Choose what they see…": "Ne göreceklerini seç…",
+ "The layers, their columns, and the part of the map.": "Katmanlar, sütunları ve haritanın bölümü.",
+ "Choose the layers, and the columns that show when a feature is tapped. Columns that look personal are not ticked at first. Labels that use a column you leave out are not drawn. A layer you add to the map later stays out until you tick it here.": "Katmanları ve bir öğeye dokununca görünecek sütunları seçin. Kişisel görünen sütunlar başta işaretli değildir. Çıkardığınız bir sütunu kullanan etiketler çizilmez. Haritaya sonradan eklediğiniz bir katman, burada işaretlenene kadar görünmez.",
+ "Layers and columns they can see": "Görebilecekleri katmanlar ve sütunlar",
+ "Only the part that is on my screen now": "Yalnızca şu an ekranımdaki bölüm",
+ "The part I chose before": "Daha önce seçtiğim bölüm",
+ "(looks personal)": "(kişisel görünüyor)",
+ "{n} layers chosen": "{n} katman seçildi",
+ "one part of the map": "haritanın bir bölümü",
+ "They see: {what}": "Gördükleri: {what}",
+ "They see every layer that is on the map.": "Haritadaki her katmanı görürler.",
+ "Only layers that are on the map are shared, and only those you chose if you made a choice. Stopping, or closing the project, ends the link for everyone. A few networks block direct links; a viewer on one of them can try another network or Wi-Fi.": "Yalnızca haritadaki katmanlar, seçim yaptıysanız yalnızca seçtikleriniz paylaşılır. Durdurmak veya projeyi kapatmak bağlantıyı herkes için bitirir. Bazı ağlar doğrudan bağlantıları engeller; izleyici başka bir ağı veya Wi-Fi'yi deneyebilir.",
+ "Volume (Cut / Fill)": "Hacim (kazı / dolgu)"
 }

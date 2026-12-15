@@ -337,10 +337,16 @@ class MapBookPanel(QDockWidget):
         scroll.setWidgetResizable(True)
         scroll.setWidget(inner)
         self.setWidget(scroll)
+        self._inner = inner
+        self.refresh_theme()
+
+    def refresh_theme(self):
         try:
             from ..tracking import panel_qss
+            from ..widgets import rtl_labels
 
-            inner.setStyleSheet(panel_qss(self.plugin.theme.tokens()))
+            rtl_labels(self)
+            self._inner.setStyleSheet(panel_qss(self.plugin.theme.tokens()))
         except Exception:  # noqa: BLE001 - no theme in tests and scripts
             pass
 

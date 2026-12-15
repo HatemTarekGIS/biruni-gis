@@ -17,12 +17,14 @@ from ..i18n import is_rtl, tr
 from ..theme import TOKENS
 from ..widgets import panel_qss
 
-# status colours the plugin theme has no tokens for: (foreground, soft background) per mode
+# status colour aliases backed by the plugin theme tokens
 _STATUS = {
-    "light": {"ok": "#17784B", "ok_soft": "#DCF3E7", "warn": "#9A5B00", "warn_soft": "#FCEBCF",
-              "err": "#B42318", "err_soft": "#FDE4E4"},
-    "dark": {"ok": "#4BDB97", "ok_soft": "#17352A", "warn": "#F5B34A", "warn_soft": "#3B2D12",
-             "err": "#FF8A80", "err_soft": "#3D1D1F"},
+    mode: {
+        "ok": t["success"], "ok_soft": t["success_soft"],
+        "warn": t["warning"], "warn_soft": t["warning_soft"],
+        "err": t["danger"], "err_soft": t["danger_soft"],
+    }
+    for mode, t in TOKENS.items()
 }
 CHIP_KINDS = ("neutral", "accent", "ok", "warn", "err")
 _PICTO_RE = re.compile("[←-⇿⌀-⏿■-➿⤀-⥿⬀-⯿️‍"
@@ -86,7 +88,7 @@ def qss(t=None, root=None):
 {r}QFrame#CapCard:focus {{ border: 2px solid {t['accent']}; }}
 {r}QPushButton#Link {{ border: none; background: transparent; color: {t['accent']}; padding: 6px 8px; }}
 {r}QPushButton#Link:hover {{ text-decoration: underline; }}
-{r}QLineEdit#CapSearch {{ background: {t['base']}; border: 1px solid {t['border']}; border-radius: 8px; padding: 6px 8px; }}
+{r}QLineEdit#CapSearch {{ background: {t['base']}; border: 1px solid {t['control_border']}; border-radius: 8px; padding: 6px 8px; }}
 {r}QLineEdit#CapSearch:focus {{ border-color: {t['accent']}; }}
 {r}QToolButton#Flat::menu-indicator {{ image: none; width: 0px; }}
 """

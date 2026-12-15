@@ -72,8 +72,6 @@ TERMS = [
     ("Watershed", "grass:r.water.outlet", ""),
     ("Basin", "biruni:streamsbasins", "Biruni draws the streams with their Strahler order in one step."),
     ("Sink", "sagang:sinkdrainageroutedetection", ""),
-    ("LAS Dataset To Raster", "biruni:lasground", "Ground surface (DTM), hillshade and contours in one step."),
-    ("Classify LAS Ground", "pdal:classifyground", ""),
     ("Surface Volume", "biruni:lasvolume", ""),
     ("Cut Fill", "biruni:lasvolume", ""),
     ("Stack Profile", "biruni:lasprofile", ""),

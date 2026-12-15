@@ -11,13 +11,14 @@ from qgis.PyQt.QtWidgets import (QApplication, QDialog, QFileDialog, QHBoxLayout
 
 from .. import icons
 from ..i18n import tr
+from ..theme import TOKENS
 from . import health
 
 ROLE = Qt.ItemDataRole.UserRole
-SEVERITY = {  # severity -> (icon, light colour, dark colour)
-    "error": ("alert-triangle", "#C93636", "#F27474"),
-    "warning": ("alert-triangle", "#B86E00", "#F5A524"),
-    "info": ("info-circle", "#2F6FB3", "#7FB2EA"),
+SEVERITY = {  # severity -> (icon, theme token)
+    "error": ("alert-triangle", "danger"),
+    "warning": ("alert-triangle", "warning"),
+    "info": ("info-circle", "info"),
 }
 
 
@@ -100,9 +101,7 @@ class HealthDialog(QDialog):
     # ---- theme -----------------------------------------------------------
     def _tokens(self):
         theme = getattr(self.plugin, "theme", None)
-        return theme.tokens() if theme is not None else {
-            "border": "#DDE2E7", "base": "#FFFFFF", "text": "#1E252B", "text_dim": "#5B6670", "accent": "#0E7C74",
-            "accent_text": "#FFFFFF", "accent_hover": "#0A635D", "mid": "#C9D0D6", "icon": "#33414C"}
+        return theme.tokens() if theme is not None else TOKENS["light"]
 
     def _dark(self):
         theme = getattr(self.plugin, "theme", None)
@@ -176,9 +175,9 @@ class HealthDialog(QDialog):
                 top.setData(0, ROLE, None)
                 top.setExpanded(True)
                 groups[issue.layer_id] = top
-            name, light, darkc = SEVERITY[issue.severity]
+            name, key = SEVERITY[issue.severity]
             child = QTreeWidgetItem(top, [issue.text()])
-            child.setIcon(0, icons.icon(name, darkc if dark else light))
+            child.setIcon(0, icons.icon(name, t[key]))
             child.setToolTip(0, issue.text())
             child.setData(0, ROLE, self.issues.index(issue))
         self.tree.setCurrentItem(self.tree.topLevelItem(0))

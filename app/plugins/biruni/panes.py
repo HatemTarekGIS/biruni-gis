@@ -118,12 +118,12 @@ class PaneTabs(QObject):
 
     # ---- tab icons ---------------------------------------------------------
     def icons(self):
-        from . import icons
+        from . import icons, theme
 
         try:
             color = self.plugin.theme.tokens()["icon"]
         except Exception:  # noqa: BLE001
-            color = "#0F766E"
+            color = theme.TOKENS["light"]["icon"]
         by_title = {}
         for d in self.mw.findChildren(QDockWidget):
             name = ICONS.get(d.objectName())

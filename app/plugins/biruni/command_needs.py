@@ -428,7 +428,6 @@ NEEDS = {
     "export_national": ("vector",),
     "convert_dates": ("vector",),
     "fix_text_encoding": ("vector",),
-    "las_ground": (),
     "las_volume": ("raster", "vector"),
     "las_profile": ("raster", "vector"),
 }

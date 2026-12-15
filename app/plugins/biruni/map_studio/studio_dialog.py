@@ -7,18 +7,30 @@ import os
 from qgis.core import QgsLayoutExporter, QgsProject, QgsSettings
 from qgis.PyQt.QtCore import QSize, Qt
 from qgis.PyQt.QtGui import QPixmap
-from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QGridLayout, QHBoxLayout, QLabel,
-                                 QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QStackedWidget,
-                                 QToolButton, QVBoxLayout, QWidget)
+from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QGridLayout, QHBoxLayout,
+                                 QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton,
+                                 QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
 from .. import icons
 from ..i18n import tr
+from ..theme import TOKENS
 from . import auto_layout, intents, optional, outputs
 
-ACCENT = "#2563EB"
 PREVIEW_PX = 460
 DIR_KEY = "biruni/studio/folder"
 OUTPUTS_KEY = "biruni/studio/outputs"
+
+
+def _tokens(plugin=None):
+    th = getattr(plugin, "theme", None)
+    if th is not None:
+        try:
+            return th.tokens()
+        except Exception:  # noqa: BLE001
+            pass
+    app = QApplication.instance()
+    dark = bool(app is not None and app.palette().window().color().lightness() < 128)
+    return TOKENS["dark" if dark else "light"]
 
 
 class StudioDialog(QDialog):
@@ -48,10 +60,12 @@ class StudioDialog(QDialog):
         self.stack.addWidget(self._page_export())
         body.addWidget(self.stack, 3)
         side = QVBoxLayout()
+        t = _tokens(self.plugin)
         self.preview = QLabel(tr("Choose what the map is for to see it here."))
         self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.preview.setMinimumSize(PREVIEW_PX, int(PREVIEW_PX * 0.72))
-        self.preview.setStyleSheet("QLabel { background: #F3F5F7; border: 1px solid #D6DBE0; }")
+        self.preview.setStyleSheet(f"QLabel {{ background: {t['window']}; color: {t['text_dim']}; "
+                                   f"border: 1px solid {t['border']}; }}")
         side.addWidget(self.preview, 1)
         self.info = QLabel()
         self.info.setWordWrap(True)
@@ -93,7 +107,7 @@ class StudioDialog(QDialog):
             b.setText(tr(intent.label))
             b.setToolTip(tr(intent.help))
             try:
-                b.setIcon(icons.icon(intent.icon, ACCENT))
+                b.setIcon(icons.icon(intent.icon, _tokens(self.plugin)["accent"]))
             except OSError:  # icon not collected into resources yet
                 pass
             b.setIconSize(QSize(34, 34))
@@ -180,9 +194,10 @@ class StudioDialog(QDialog):
         if index > 0 and self.layout is None:
             index = 0
         self.stack.setCurrentIndex(index)
+        t = _tokens(self.plugin)
         for k, s in enumerate(self.steps):
             s.setStyleSheet(f"font-weight: {'bold' if k == index else 'normal'}; "
-                            f"color: {ACCENT if k == index else '#6B7580'}; padding: 2px 10px;")
+                            f"color: {t['accent'] if k == index else t['text_dim']}; padding: 2px 10px;")
         self.back_btn.setEnabled(index > 0)
         self.next_btn.setEnabled(index < 2 and self.layout is not None)
         self.designer_btn.setEnabled(self.layout is not None)

@@ -574,8 +574,11 @@ class ColorButton(QPushButton):
         self.setFixedWidth(64)
 
     def set_color(self, c):
+        from ..theme import TOKENS
+
         self.color = c or "#1565c0"
-        self.setStyleSheet(f"background:{self.color}; border:1px solid #888; border-radius:4px; min-height:20px")
+        b = TOKENS["dark" if self.palette().window().color().lightness() < 128 else "light"]["control_border"]
+        self.setStyleSheet(f"background:{self.color}; border:1px solid {b}; border-radius:4px; min-height:20px")
 
     def _pick(self):
         c = QColorDialog.getColor(QColor(self.color), self, tr("Colour"))
@@ -1534,9 +1537,15 @@ class BuilderDialog(QDialog):
         split.setSizes([200, 760, 320])
         root.addWidget(split, 1)
 
+        from qgis.PyQt.QtWidgets import QApplication
+        from ..theme import TOKENS
+
         self.problems = QLabel()
         self.problems.setWordWrap(True)
-        self.problems.setStyleSheet("color:#c62828")
+        app = QApplication.instance()
+        dark = bool(app is not None and app.palette().window().color().lightness() < 128)
+        d = TOKENS["dark" if dark else "light"]["danger"]
+        self.problems.setStyleSheet(f"color:{d}")
         root.addWidget(self.problems)
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Close)
         bb.accepted.connect(self.save)

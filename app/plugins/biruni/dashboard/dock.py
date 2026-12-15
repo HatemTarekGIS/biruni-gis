@@ -419,13 +419,16 @@ class SealDialog(QDialog):
         r = check_seal_text(self.input.toPlainText())
         self.statement = r.get("statement") if r["ok"] else None
         self.again.setEnabled(self.statement is not None)
+        from ..theme import TOKENS
+
+        t = TOKENS["dark" if self.palette().window().color().lightness() < 128 else "light"]
         if r["ok"]:
             self.result.setText("✔ " + tr("Genuine: signed by the computer that showed it.") + "\n\n"
                                 + "\n".join(describe_statement(r["statement"])))
-            self.result.setStyleSheet("color:#2e7d32")
+            self.result.setStyleSheet(f"color:{t['success']}")
         else:
             self.result.setText("✘ " + r["why"])
-            self.result.setStyleSheet("color:#c62828")
+            self.result.setStyleSheet(f"color:{t['danger']}")
         return r
 
     def _from_image(self):

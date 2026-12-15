@@ -19,7 +19,9 @@ def start_qss(t):
 #BiruniStart QLabel {{ background: transparent; color: {t['text']}; }}
 #StartTitle {{ font-size: 22pt; font-weight: 700; }}
 #StartSubtitle, #StartFooter {{ color: {t['text_dim']}; }}
-#StartSection {{ font-size: 11pt; font-weight: 600; padding-top: 6px; }}
+QFrame#StartSightLine {{ background: {t['brass']}; border: none; }}
+#BiruniStart QLabel#StartSection {{ font-size: 10.5pt; font-weight: 700; color: {t['brass_text']}; }}
+QFrame#StartRule {{ background: {t['border']}; border: none; }}
 QFrame#StartCard {{
     background: {t['card']}; border: 1px solid {t['border']}; border-radius: 10px;
 }}
@@ -34,9 +36,9 @@ QPushButton#RecentItem {{
 QPushButton#RecentItem:hover {{ background: {t['hover']}; }}
 QPushButton#RecentItem:disabled {{ color: {t['text_disabled']}; }}
 QPushButton#StartLink {{
-    border: none; background: transparent; color: {t['text_dim']}; padding: 4px 8px; border-radius: 5px;
+    border: none; background: transparent; color: {t['accent']}; padding: 4px 8px; border-radius: 5px; font-weight: 600;
 }}
-QPushButton#StartLink:hover {{ color: {t['accent']}; background: {t['hover']}; }}
+QPushButton#StartLink:hover {{ color: {t['accent_hover']}; background: {t['hover']}; }}
 QPushButton#StartLink:checked {{ color: {t['accent']}; font-weight: 600; }}
 QScrollArea#StartScroll, QScrollArea#StartScroll > QWidget > QWidget {{ background: transparent; border: none; }}
 """
@@ -49,7 +51,7 @@ class Card(QFrame):
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setMinimumHeight(136)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
         self._on_click = on_click
         self.icon_name = icon_name
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)  # Tab reaches the card, Enter / Space opens it
@@ -145,11 +147,27 @@ class StartPage(QWidget):
         from_pro.clicked.connect(lambda: self.plugin.runner.execute(CATALOG["from_pro"]))
         head.addWidget(from_pro, 0, Qt.AlignmentFlag.AlignVCenter)
         v.addLayout(head)
-        v.addSpacing(18)
+        sight = QFrame()
+        sight.setObjectName("StartSightLine")
+        sight.setFixedHeight(1)
+        v.addSpacing(6)
+        v.addWidget(sight)
+        v.addSpacing(12)
 
-        sec = QLabel(tr("Start"))
-        sec.setObjectName("StartSection")
-        v.addWidget(sec)
+        def _section_heading(text):
+            row = QHBoxLayout()
+            row.setContentsMargins(0, 4, 0, 2)
+            row.setSpacing(10)
+            lab = QLabel(text)
+            lab.setObjectName("StartSection")
+            rule = QFrame()
+            rule.setObjectName("StartRule")
+            rule.setFixedHeight(1)
+            row.addWidget(lab)
+            row.addWidget(rule, 1, Qt.AlignmentFlag.AlignVCenter)
+            return row
+
+        v.addLayout(_section_heading(tr("Start")))
         grid = QGridLayout()
         grid.setHorizontalSpacing(12)
         grid.setVerticalSpacing(12)
@@ -184,9 +202,7 @@ class StartPage(QWidget):
         v.addLayout(grid)
         v.addSpacing(14)
 
-        rs = QLabel(tr("Recent projects"))
-        rs.setObjectName("StartSection")
-        v.addWidget(rs)
+        v.addLayout(_section_heading(tr("Recent projects")))
         self.recent_box = QFrame()
         self.recent_box.setObjectName("StartRecent")
         self.recent_layout = QVBoxLayout(self.recent_box)
@@ -256,6 +272,9 @@ class StartPage(QWidget):
             self.recent_layout.addWidget(b)
 
     def refresh_theme(self):
+        from .widgets import rtl_labels
+
+        rtl_labels(self)
         t = self.plugin.theme.tokens()
         self.setStyleSheet(start_qss(t) + "QToolButton#RibbonIcon { border: none; border-radius: 5px; padding: 4px; }"
                            f"QToolButton#RibbonIcon:hover {{ background: {t['hover']}; }}"

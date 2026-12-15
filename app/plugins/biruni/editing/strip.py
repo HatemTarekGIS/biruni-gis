@@ -9,26 +9,19 @@ from qgis.PyQt.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy, QToolB
 
 from .. import icons
 from ..i18n import tr
+from ..theme import TOKENS
 
 SUCCESS, INFO, WARNING, ERROR = "success", "info", "warning", "error"
 
-# (background, border, text, icon) per kind and theme
-_COLOURS = {
-    False: {SUCCESS: ("#E7F5EC", "#B9E0C6", "#1D5131", "#1E8E3E"),
-            INFO: ("#E8F1FC", "#BCD4F3", "#1C4A86", "#1A6FDB"),
-            WARNING: ("#FEF5E6", "#F5D8A6", "#7A4300", "#D97706"),
-            ERROR: ("#FDECEC", "#F3C1C1", "#7F1D1D", "#D64545")},
-    True: {SUCCESS: ("#16301F", "#2A5A3B", "#BDEBCB", "#4ADE80"),
-           INFO: ("#152A43", "#29496F", "#C0D9F8", "#60A5FA"),
-           WARNING: ("#37280F", "#6A4A17", "#F7DAA8", "#F59E0B"),
-           ERROR: ("#3A1717", "#6E2B2B", "#F6C4C4", "#F87171")},
-}
+_KEY = {SUCCESS: "success", INFO: "info", WARNING: "warning", ERROR: "danger"}
 _ICON = {SUCCESS: "edit/msg-success", INFO: "edit/msg-info", WARNING: "edit/msg-warning",
          ERROR: "edit/msg-warning"}
 
 
 def colours(kind, dark=False):
-    return _COLOURS[bool(dark)].get(kind, _COLOURS[bool(dark)][INFO])
+    t = TOKENS["dark" if dark else "light"]
+    k = _KEY.get(kind, "info")
+    return (t[k + "_soft"], t[k], t[k], t[k])
 
 
 class MessageStrip(QFrame):

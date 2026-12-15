@@ -10,14 +10,30 @@ from qgis.PyQt.QtWidgets import (QComboBox, QDialog, QFileDialog, QFormLayout, Q
                                  QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
 from ..i18n import is_rtl, tr
+from ..theme import TOKENS
 from . import checks, owners, runbook
 
+_LEVEL_TOKEN = {"ok": "success", "warn": "warning", "bad": "danger", "na": "text_dim"}
 LEVEL_BADGE = {
-    "ok": ("🟢", "OK", "#0f7b55"),
-    "warn": ("🟡", "Attention", "#b86e00"),
-    "bad": ("🔴", "Action needed", "#c93636"),
-    "na": ("⚪", "Not reported", "#6c7680"),
+    "ok": ("🟢", "OK", TOKENS["light"]["success"]),
+    "warn": ("🟡", "Attention", TOKENS["light"]["warning"]),
+    "bad": ("🔴", "Action needed", TOKENS["light"]["danger"]),
+    "na": ("⚪", "Not reported", TOKENS["light"]["text_dim"]),
 }
+
+
+def _tokens(widget=None):
+    from qgis.PyQt.QtWidgets import QApplication
+
+    app = QApplication.instance()
+    pal = widget.palette() if widget is not None else (app.palette() if app is not None else None)
+    dark = bool(pal is not None and pal.window().color().lightness() < 128)
+    return TOKENS["dark" if dark else "light"]
+
+
+def _level_color(level, widget=None):
+    t = _tokens(widget)
+    return t[_LEVEL_TOKEN.get(level, "text_dim")]
 
 
 def make_ctx(now=None):
@@ -62,7 +78,7 @@ def prompt_service_owner(parent, cert_folder, sid, service_label):
 
     warn_lbl = QLabel()
     warn_lbl.setWordWrap(True)
-    warn_lbl.setStyleSheet("color: #b86e00; font-weight: 600;")
+    warn_lbl.setStyleSheet(f"color: {_tokens(dlg)['warning']}; font-weight: 600;")
     warn_lbl.hide()
     v.addWidget(warn_lbl)
 
@@ -336,7 +352,8 @@ class HealthDialog(QDialog):
         counts = {"bad": 0, "warn": 0, "ok": 0, "na": 0}
         for r in self.rows:
             counts[r["level"]] = counts.get(r["level"], 0) + 1
-        badge, _lbl, color = LEVEL_BADGE.get(w, LEVEL_BADGE["na"])
+        badge, _lbl, _color = LEVEL_BADGE.get(w, LEVEL_BADGE["na"])
+        color = _level_color(w, self)
         if w == "bad":
             headline = tr("Action needed: {b} critical issue(s), {w} warning(s).").format(
                 b=counts["bad"], w=counts["warn"]
@@ -353,10 +370,10 @@ class HealthDialog(QDialog):
 
         self.tree.clear()
         for r in self.rows:
-            b_ico, b_txt, b_col = LEVEL_BADGE.get(r["level"], LEVEL_BADGE["na"])
+            b_ico, b_txt, _b_col = LEVEL_BADGE.get(r["level"], LEVEL_BADGE["na"])
             state_str = f"{b_ico} {tr(b_txt)}"
             it = QTreeWidgetItem([state_str, r["title"], r["text"], ""])
-            it.setForeground(0, QColor(b_col))
+            it.setForeground(0, QColor(_level_color(r["level"], self)))
             it.setToolTip(1, r["group"])
             it.setToolTip(2, r["text"])
             it.setData(0, Qt.ItemDataRole.UserRole, r)

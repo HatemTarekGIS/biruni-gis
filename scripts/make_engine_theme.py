@@ -61,7 +61,7 @@ THEME_ICONS = {
     "mIndicatorEmbedded.svg": ("link", None),
     "mIndicatorLowAccuracy.svg": ("alert-triangle", "warning"),
     "mIconEditableEdits.svg": ("pencil", None),
-    # ---- Browser / files / databases / services (16) ----
+    # ---- Browser / files / databases / services (25) ----
     "mIconFolder.svg": ("folder", None),
     "mIconFolderOpen.svg": ("folder-open", None),
     "mIconFolderHome.svg": ("home", None),
@@ -78,6 +78,15 @@ THEME_ICONS = {
     "mIconWms.svg": ("world-download", None),
     "mIconWfs.svg": ("world-share", None),
     "mIconXyz.svg": ("grid-3x3", None),
+    "mIconMssql.svg": ("biruni/data-database", None),
+    "mIconOracle.svg": ("biruni/data-database", None),
+    "mIconHana.svg": ("biruni/data-database", None),
+    "mIconAfs.svg": ("world-pin", None),
+    "mIconAms.svg": ("world-pin", None),
+    "mIconWcs.svg": ("world", None),
+    "mIconStac.svg": ("stack-2", None),
+    "mIconSensorThings.svg": ("antenna", None),
+    "mItemBookmark.svg": ("bookmark", None),
     # ---- Message levels & common engine glyphs (7) ----
     "mIconInfo.svg": ("info-circle", "info"),
     "mIconWarning.svg": ("alert-triangle", "warning"),

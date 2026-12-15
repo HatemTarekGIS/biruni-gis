@@ -21,7 +21,7 @@ def toolbox_qss(t):
     return f"""
 #BiruniToolbox QTreeWidget {{ border: none; background: {t['base']}; }}
 #BiruniToolbox QTreeWidget::item {{ padding: 3px 2px; }}
-#BiruniToolbox QLineEdit {{ border: 1px solid {t['border']}; border-radius: 6px; padding: 5px 8px;
+#BiruniToolbox QLineEdit {{ border: 1px solid {t['control_border']}; border-radius: 6px; padding: 5px 8px;
                            background: {t['base']}; }}
 #BiruniToolbox QLineEdit:focus {{ border-color: {t['accent']}; }}
 #ToolboxInfo {{ background: {t['panel']}; border-top: 1px solid {t['border']}; }}

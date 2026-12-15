@@ -317,6 +317,7 @@ def publish(layers, out_dir, title="", options=None, project=None, progress=None
     -> dict(index, folder, layers: [dict(id, name, count, fgb, collection)], raster, files: [(path, bytes)],
             signed, pub, fingerprint, link_suffix, warnings, bounds, ogc, tilejson)"""
     from ..share import offline_maps as om
+    from ..share.columns import labels_allowed, legend_allowed
     from ..share.pages_publish import _cut_basemap, _labels, _paint
     from . import ogc as ogc_mod
     from . import viewer
@@ -353,10 +354,23 @@ def publish(layers, out_dir, title="", options=None, project=None, progress=None
         n = max(1, len(layers))
         for i, lyr in enumerate(layers):
             say(int(5 + 45 * i / n), lyr.name())
-            d = _collect(lyr, project, o.get("hide"))
+            d = _collect(lyr, project, o.get("hide"), max_labels=10 ** 9)
             if not d["full"]:
                 warnings.append(tr("{name}: nothing to publish (no features drawn).").format(name=lyr.name()))
                 continue
+            hidden = _hidden_for(lyr, o.get("hide"))
+            if hidden:               # a label or a legend text must not show what the fields no longer do
+                shown = {f.name() for k, f in enumerate(lyr.fields())
+                         if f.name() not in hidden and lyr.attributeDisplayName(k) not in hidden}
+                if not labels_allowed(lyr, shown):
+                    for f in d["tiles"]:
+                        f["properties"].pop("_l", None)
+                    warnings.append(tr("{name}: the labels show a column that is not published, so they were left out.")
+                                    .format(name=lyr.name()))
+                if len(d["legend"] or ()) > 1 and not legend_allowed(lyr, shown):
+                    d["legend"] = []
+                    warnings.append(tr("{name}: the colours follow a column that is not published, so the legend was "
+                                       "left out.").format(name=lyr.name()))
             lid = _slug(lyr.name(), used, i)
             bounds.combineExtentWith(d["bounds"])
             tj = os.path.join(tmp, lid + "_tiles.geojson")

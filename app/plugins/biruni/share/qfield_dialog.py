@@ -131,7 +131,10 @@ class SendToFieldDialog(QDialog):
         mb = n * TILE_KB / 1024
         text = tr("≈ {n} tiles, {mb} MB").format(n=f"{n:,}", mb=f"{mb:.0f}" if mb >= 1 else f"{mb:.1f}")
         if n > qfield.MAX_TILES:
-            text = "<span style='color:#c0392b'>" + text + " - " + tr("too many") + "</span>"
+            from ..theme import TOKENS
+
+            d = TOKENS["dark" if self.palette().window().color().lightness() < 128 else "light"]["danger"]
+            text = f"<span style='color:{d}'>" + text + " - " + tr("too many") + "</span>"
         self.estimate.setText(text)
 
     def _ensure_saved(self):
