@@ -290,6 +290,117 @@ const ack = (extra) => Object.assign({t: 'rack', id: 'p1', kind: 'original', non
     }
     for k, text in names.items():
         check(R.get(k) is True, f"{text} [{k}={R.get(k)}]")
+
+    # ---- 7. rcgot proof (unsigned / replayed refused) and brTake resend (same seq vs lower/diff) ----
+    brand_js = server.PAGE.split("/*BRAND{*/", 1)[1].split("/*}BRAND*/", 1)[0]
+    script2 = os.path.join(work, "sigv2_phase1.js")
+    with open(script2, "w", encoding="utf-8") as f:
+        f.write("const crypto = require('crypto').webcrypto; globalThis.crypto = crypto;\n")
+        f.write("globalThis.location = {hostname:'example.com', pathname:'/p/', search:'', hash:''};\n")
+        f.write("const store = {}; globalThis.localStorage = {getItem:k=>(k in store?store[k]:null), setItem:(k,v)=>{store[k]=String(v)}, removeItem:k=>{delete store[k]}};\n")
+        f.write("globalThis.keep = (k,v)=>{if(v==null)delete store[k];else store[k]=String(v)};\n")
+        f.write("globalThis.kept = k=>(k in store?store[k]:null);\n")
+        f.write("globalThis.ROOM = '" + key[:12] + "';\nglobalThis.DEVID = 'dev_v2_000001';\nglobalThis.GPSMODE = false;\n")
+        f.write("globalThis.KEYB = '" + key + "';\nglobalThis.VIAONLY = false;\nglobalThis.PCKEY = '';\nglobalThis.BRAND64 = '';\n")
+        f.write("globalThis.T = {};\nglobalThis.KINDS = [];\nglobalThis.FORM = [];\nglobalThis.dev = 'test';\n")
+        f.write("globalThis.DRV = {on:false, HOLD:new Map(), go:()=>false, holds:()=>false};\n")
+        f.write("const el = () => ({style:{}, classList:{toggle(){},add(){},remove(){}}, removeAttribute(){}, setAttribute(){}, textContent:'', className:''});\n")
+        f.write("globalThis.$ = el; globalThis.document = {hidden:false, documentElement:{style:{removeProperty(){},setProperty(){}}}, title:'', addEventListener(){}};\n")
+        f.write("globalThis.window = globalThis; globalThis.isSecureContext = true; globalThis.addEventListener = () => {}; globalThis.matchMedia = () => ({matches:false});\n")
+        f.write("globalThis.hhex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2,'0')).join('');\n")
+        f.write("globalThis.sqFloor = () => 0; globalThis.status = () => {}; globalThis.toast = () => {};\n")
+        f.write("globalThis.drawKinds = () => {}; globalThis.drawForm = () => {}; globalThis.sealWaiting = () => {};\n")
+        f.write("globalThis.setGuide = () => {}; globalThis.flush = () => {}; globalThis.tellPos = () => {}; globalThis.drivePump = () => {};\n")
+        f.write("globalThis.all = async () => []; globalThis.put = async x => x;\n")
+        f.write("globalThis.WebSocket = class { close(){} send(){} }; globalThis.fetch = async () => ({ok:false});\n")
+        f.write(bridge._core() + "\n")
+        f.write(brand_js + "\n")
+        f.write(bridge.PHONE_JS.replace("(async()=>{await startBridge(KEYB);", "(async()=>{return;await startBridge(KEYB);") + "\n")
+        f.write("const KEY=" + json.dumps(key) + ", SK=" + json.dumps(sk_b64) + ", PIN=" + json.dumps(pin) + ";\n")
+        f.write(r"""
+(async () => {
+  const R2 = {};
+  location.hash = '#k=' + KEY + '&i=' + PIN + '&c=2&s=' + SK;
+  await bridgeKey(KEY);
+  SIG.on = onSignal;
+  SIG.relays = [{kind:'nostr', up:true, backoffUntil:0, send(){}}];
+
+  // Send one real probe so PROBES holds its nonce
+  const beforeProofN = PC_PROOF_N;
+  await probe();
+  const nonce = [...PROBES.keys()][0];
+  R2.probe_recorded = typeof nonce === 'string' && nonce.length > 0;
+
+  // 1. Unsigned rcgot gives no proof and is refused
+  const rf0 = SIG.refused || 0;
+  const unsigned = {t:'rcgot', nonce:nonce, rt:Date.now(), items:[], n:rid(), ts:NOW()};
+  await SIG.arrived(await seal(unsigned, true), 'nostr');
+  await sleep(30);
+  R2.rcgot_unsigned_no_proof = PC_PROOF_N === beforeProofN && (SIG.refused || 0) === rf0 + 1;
+
+  // 2. Signed rcgot with matching nonce gives proof once
+  const signed1 = {t:'rcgot', nonce:nonce, rt:Date.now(), items:[], n:rid(), ts:NOW()};
+  await SIG._sign(signed1);
+  await SIG.arrived(await seal(signed1, true), 'nostr');
+  await sleep(30);
+  R2.rcgot_signed_ok = PC_PROOF_N === beforeProofN + 1 && PC_PROOF_AT > 0;
+
+  // 3. Replayed rcgot (same nonce and valid signature, fresh envelope id n) gives NO second proof
+  const replay = Object.assign({}, signed1, {n:rid(), ts:NOW()});
+  const after1 = PC_PROOF_N;
+  await SIG.arrived(await seal(replay, true), 'nostr');
+  await sleep(30);
+  R2.rcgot_replay_no_proof = PC_PROOF_N === after1;
+
+  // 4. Signed rcgot for a nonce this page never sent gives no proof
+  const foreign = {t:'rcgot', nonce:'never-sent-nonce', rt:Date.now(), items:[], n:rid(), ts:NOW()};
+  await SIG._sign(foreign);
+  await SIG.arrived(await seal(foreign, true), 'nostr');
+  await sleep(30);
+  R2.rcgot_foreign_no_proof = PC_PROOF_N === after1;
+
+  // 5. brTake: initial seq=5 accepted; resent identical seq=5 returns true and NOT refused;
+  //    same seq=5 with different text refused; lower seq=4 refused.
+  async function mkBrand(seq, name) {
+    const l = JSON.stringify({v:1, seq:seq, room:ROOM, made:1700000000, n:name, w:'', ac:'12A594'});
+    const text = 'BRBR1|' + hhex(await crypto.subtle.digest('SHA-256', enc.encode(l)));
+    const g = await IDSIGN(text);
+    return {l:l, ip:g.pub, is:g.sig};
+  }
+  SIG.refused = 0;
+  const b5 = await mkBrand(5, 'Survey Office');
+  const okFirst = await brTake(b5);
+  const okResend = await brTake({l:b5.l, ip:b5.ip, is:b5.is});
+  R2.br_resend_same_ok = okFirst === true && okResend === true && (SIG.refused || 0) === 0;
+
+  const b5diff = await mkBrand(5, 'Other Office');
+  const okDiff = await brTake(b5diff);
+  R2.br_same_seq_diff_refused = okDiff === false && (SIG.refused || 0) === 1;
+
+  const b4 = await mkBrand(4, 'Survey Office');
+  const okLower = await brTake(b4);
+  R2.br_lower_seq_refused = okLower === false && (SIG.refused || 0) === 2;
+
+  console.log(JSON.stringify(R2));
+  process.exit(0);
+})();
+""")
+    proc2 = subprocess.run([node, script2], capture_output=True, text=True, timeout=60)
+    check(proc2.returncode == 0, f"Phase 1 sig Node simulation ran (rc={proc2.returncode}, err={proc2.stderr.strip()[:300]})")
+    out2 = proc2.stdout.strip().splitlines()
+    R2 = json.loads(out2[-1]) if out2 else {}
+    names2 = {
+        "probe_recorded": "probe() records a fresh nonce",
+        "rcgot_unsigned_no_proof": "unsigned rcgot gives no proof and is refused",
+        "rcgot_signed_ok": "signed rcgot for matching fresh nonce gives proof",
+        "rcgot_replay_no_proof": "replayed rcgot (same nonce, new envelope n) gives no second proof",
+        "rcgot_foreign_no_proof": "signed rcgot for an unknown nonce gives no proof",
+        "br_resend_same_ok": "brand resent with same seq and identical br.l returns true and is not counted as refused",
+        "br_same_seq_diff_refused": "brand with same seq and different text is refused and counted",
+        "br_lower_seq_refused": "brand with lower seq is refused and counted",
+    }
+    for k, text in names2.items():
+        check(R2.get(k) is True, f"{text} [{k}={R2.get(k)}]")
 finally:
     shutil.rmtree(work, ignore_errors=True)
 

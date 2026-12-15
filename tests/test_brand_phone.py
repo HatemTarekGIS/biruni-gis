@@ -157,7 +157,15 @@ check(js(page, "$('brTag').textContent").endswith("Verified by your office") and
       "the signed brand shows the verified mark and its colours")
 check("Signed Survey" in (js(page, "$('toast').textContent") or ""),
       "the office's signed name replacing the link's name is told once (toast)")
-check(async_js(page, f"brTake({json.dumps(env1)})") is False, "brTake refuses a rollback/equal sequence")
+# the office sends its signed identity with every greeting: the very same one again is no refused message
+n0 = js(page, "SIG.refused||0")
+check(async_js(page, f"brTake({json.dumps(env1)})") is True and js(page, "SIG.refused||0") == n0,
+      "the same signed brand sent again is taken quietly")
+for label, env in (("a lower sequence", signed(sk, 100, key[:12])),
+                   ("the same sequence with another text", signed(sk, 101, key[:12], "Other Survey"))):
+    check(async_js(page, f"brTake({json.dumps(env)})") is False and js(page, "SIG.refused||0") == n0 + 1
+          and js(page, "$('title').textContent") == "Signed Survey", f"brTake refuses {label}, and counts it")
+    n0 += 1
 
 other_room = signed(sk, 102, "other-room12")
 check(async_js(page, f"brTake({json.dumps(other_room)})") is False, "brTake refuses another room")

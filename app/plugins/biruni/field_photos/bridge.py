@@ -410,25 +410,37 @@ const MQ={
 /* the relays: control messages go to all; preview chunks go to at most 2 healthy relays with rate limiting */
 class NostrRelay{constructor(url,sig){this.kind='nostr';this.url=url;this.sig=sig;this.up=false;this.wait=3000;
   this.fails=0;this.backoffUntil=0;this.oks=new Map();this.notices=[];this.closed=false;this._tm=null;
-  this.openedAt=Date.now();this.open()}
+  this.openedAt=Date.now();this.lastRx=Date.now();this._eoseTm=null;this._eoseId='';this.open()}
  open(){if(this.closed)return;this.openedAt=Date.now();let ws;
   try{ws=new WebSocket(this.url)}catch(e){return this.later()}this.ws=ws;
-  ws.onopen=()=>{this.up=true;this.wait=3000;ws.send(JSON.stringify(['REQ','b'+rid(),
+  ws.onopen=()=>{this.up=true;this.wait=3000;this.lastRx=Date.now();ws.send(JSON.stringify(['REQ','b'+rid(),
    {kinds:[BR.kind],'#t':[BK.topic],since:Math.floor(Date.now()/1000)-60}]));this.sig.changed()};
-  ws.onmessage=e=>{try{const m=JSON.parse(e.data);
+  ws.onmessage=e=>{this.lastRx=Date.now();if(this._eoseTm){clearTimeout(this._eoseTm);this._eoseTm=null}   /* any answer, even a refusal: alive */
+   try{const m=JSON.parse(e.data);
    if(m[0]==='EVENT'&&m[2]&&typeof m[2].content==='string')this.sig.arrived(m[2].content,'nostr',this);
+   else if(m[0]==='EOSE'&&typeof m[1]==='string'&&m[1]===this._eoseId){clearTimeout(this._eoseTm);
+    this._eoseTm=null;this._eoseId='';try{ws.send(JSON.stringify(['CLOSE',m[1]]))}catch(x){}}
    else if(m[0]==='OK'&&typeof m[1]==='string'){const ok=!!m[2];
     if(!ok){this.fails++;this.backoffUntil=Date.now()+Math.min(60000,4000*Math.pow(2,this.fails-1))}
     else{this.fails=0;this.backoffUntil=0}
     const cb=this.oks.get(m[1]);if(cb){this.oks.delete(m[1]);cb(ok)}}
    else if(m[0]==='NOTICE'){const w=String(m[1]||'');this.notices.push(w);
     if(/rate|limit|slow|quota|ban|block|too/i.test(w)){this.fails++;this.backoffUntil=Date.now()+15000}}}catch(x){}};
-  ws.onclose=()=>{const was=this.up;this.up=false;for(const [,cb] of this.oks)cb(false);this.oks.clear();
+  ws.onclose=()=>{clearTimeout(this._eoseTm);this._eoseTm=null;this._eoseId='';const was=this.up;this.up=false;
+   for(const [,cb] of this.oks)cb(false);this.oks.clear();
    if(was)this.sig.changed();if(!this.closed){this.openedAt=Date.now();this.later()}};
   ws.onerror=()=>{try{ws.close()}catch(x){}}}
+ checkAlive(){if(!this.up||this.closed||!this.ws||this._eoseTm)return false;
+  const id='p'+rid(),ws=this.ws;this._eoseId=id;
+  this._eoseTm=setTimeout(()=>{this._eoseTm=null;this._eoseId='';
+   if(this.ws===ws&&!this.closed)try{ws.close()}catch(x){}},4000);
+  try{ws.send(JSON.stringify(['REQ',id,{kinds:[BR.kind],'#t':[BK.topic],limit:0}]))}
+  catch(x){clearTimeout(this._eoseTm);this._eoseTm=null;this._eoseId='';try{ws.close()}catch(y){}return false}
+  return true}
  later(){if(this.closed)return;clearTimeout(this._tm);
   this._tm=setTimeout(()=>this.open(),this.wait+Math.random()*1000);this.wait=Math.min(this.wait*2,60000)}
- close(){this.closed=true;clearTimeout(this._tm);const was=this.up;this.up=false;
+ close(){this.closed=true;clearTimeout(this._tm);clearTimeout(this._eoseTm);this._eoseTm=null;this._eoseId='';
+  const was=this.up;this.up=false;
   for(const [,cb] of this.oks)cb(false);this.oks.clear();
   try{if(this.ws)this.ws.close()}catch(x){}if(was)this.sig.changed()}
  send(s,ev){if(this.up&&ev&&Date.now()>=this.backoffUntil)try{this.ws.send(JSON.stringify(['EVENT',ev]))}catch(e){}}
@@ -438,18 +450,22 @@ class NostrRelay{constructor(url,sig){this.kind='nostr';this.url=url;this.sig=si
    this.oks.set(ev.id,ok=>{clearTimeout(t);r(ok)});
    try{this.ws.send(JSON.stringify(['EVENT',ev]))}catch(e){clearTimeout(t);this.oks.delete(ev.id);r(false)}})}}
 NostrRelay.prototype.kind='nostr';
-class NtfyRelay{constructor(sig){this.kind='ntfy';this.url=BR.ntfy;this.sig=sig;this.up=false;this.wait=3000;this.open()}
- open(){let ws;try{ws=new WebSocket(BR.ntfy.replace(/^http/,'ws')+BK.topic+'/ws')}catch(e){return this.later()}this.ws=ws;
+class NtfyRelay{constructor(sig){this.kind='ntfy';this.url=BR.ntfy;this.sig=sig;this.up=false;this.wait=3000;
+  this.closed=false;this._tm=null;this.open()}
+ open(){if(this.closed)return;let ws;try{ws=new WebSocket(BR.ntfy.replace(/^http/,'ws')+BK.topic+'/ws')}catch(e){return this.later()}this.ws=ws;
   ws.onopen=()=>{this.up=true;this.wait=3000;this.sig.changed()};
   ws.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.event==='message'){
    if(m.attachment&&m.attachment.url){
     if(typeof m.attachment.size==='number'&&m.attachment.size>0&&m.attachment.size<=131072)
      fetch(m.attachment.url).then(r=>r.ok?readCapped(r,131072):'').then(t=>{if(t)this.sig.arrived(t,'ntfy',this)}).catch(()=>{})}
    else if(m.message)this.sig.arrived(m.message,'ntfy',this)}}catch(x){}};
-  ws.onclose=()=>{const was=this.up;this.up=false;if(was)this.sig.changed();this.later()};ws.onerror=()=>{try{ws.close()}catch(x){}}}
- later(){setTimeout(()=>this.open(),this.wait+Math.random()*1000);this.wait=Math.min(this.wait*2,60000)}
- send(s){if(s.length<=4000)fetch(BR.ntfy+BK.topic+'?cache=no&firebase=no',{method:'POST',body:s}).catch(()=>{})}
- async sendChunk(s){try{const u=BR.ntfy+BK.topic+(s.length<=4000?'?cache=no&firebase=no':'?firebase=no'),
+  ws.onclose=()=>{const was=this.up;this.up=false;if(was)this.sig.changed();if(!this.closed)this.later()};ws.onerror=()=>{try{ws.close()}catch(x){}}}
+ later(){if(this.closed)return;clearTimeout(this._tm);
+  this._tm=setTimeout(()=>this.open(),this.wait+Math.random()*1000);this.wait=Math.min(this.wait*2,60000)}
+ close(){this.closed=true;clearTimeout(this._tm);const was=this.up;this.up=false;
+  try{if(this.ws)this.ws.close()}catch(x){}if(was)this.sig.changed()}
+ send(s){if(!this.closed&&s.length<=4000)fetch(BR.ntfy+BK.topic+'?cache=no&firebase=no',{method:'POST',body:s}).catch(()=>{})}
+ async sendChunk(s){if(this.closed)return false;try{const u=BR.ntfy+BK.topic+(s.length<=4000?'?cache=no&firebase=no':'?firebase=no'),
    h=s.length>4000?{'Filename':'p.bin'}:{};return (await fetch(u,{method:'POST',body:s,headers:h})).ok}catch(e){return false}}}
 class MqttRelay{
  constructor(url,sig){this.kind='mqtt';this.url=url;this.sig=sig;this.up=false;this.wait=3000;this.fails=0;
@@ -527,7 +543,8 @@ class TunnelRelay{
  close(){this.closed=true;clearInterval(this._timer);const was=this.up;this.up=false;if(was)this.sig.changed()}}
 class OwnRelay{
  constructor(sig,url=BR.own,kind='own'){this.kind=kind;this.url=url;this.sig=sig;this.up=false;this.wait=3000;
-  this.fails=0;this._bo=0;this.backoffUntil=0;this._ping=null;this._opened=false;this._tm=0;this.closed=false;this.open()}
+  this.fails=0;this._bo=0;this.backoffUntil=0;this._ping=null;this._opened=false;this._tm=0;this.closed=false;
+  this._missed=0;this.lastQ=0;this.open()}
  _backoff(){this._bo=this._bo?Math.min(600000,this._bo*2):60000;this.backoffUntil=Date.now()+this._bo}
  open(){if(this.closed||!this.url)return;const left=this.backoffUntil-Date.now();
   if(left>0){clearTimeout(this._tm);this._tm=setTimeout(()=>this.open(),left);return}
@@ -535,11 +552,15 @@ class OwnRelay{
   let ws;try{ws=new WebSocket(base+BK.topic)}catch(e){this.fails++;
    if(this.fails>=3)this._backoff();return this.later()}
   this.ws=ws;this._opened=false;
-  ws.onopen=()=>{this._opened=true;this.up=true;this.wait=3000;this.fails=0;this._bo=0;this.backoffUntil=0;
+  ws.onopen=()=>{this._opened=true;this.up=true;this.wait=3000;this.fails=0;this._bo=0;this.backoffUntil=0;this._missed=0;
    clearInterval(this._ping);const pingMs=this.kind==='own'?55000:25000;
-   this._ping=setInterval(()=>{if(this.ws===ws&&ws.readyState===1)try{ws.send('p')}catch(x){}},pingMs);
+   this._ping=setInterval(()=>{if(this.ws===ws&&ws.readyState===1){
+     if(!HOSTSIDE&&this._missed>=2){try{ws.close()}catch(x){}return}
+     if(!HOSTSIDE)this._missed++;
+     try{ws.send('p')}catch(x){}}},pingMs);
    this.sig.changed()};
-  ws.onmessage=e=>{if(typeof e.data==='string'&&e.data!=='q')this.sig.arrived(e.data,this.kind,this)};
+  ws.onmessage=e=>{this._missed=0;if(e.data==='q'){this.lastQ=Date.now();return}
+   if(typeof e.data==='string')this.sig.arrived(e.data,this.kind,this)};
   ws.onclose=e=>{clearInterval(this._ping);const was=this.up;this.up=false;if(was)this.sig.changed();
    if(this.closed)return;
    if(e&&e.code===1013)this._backoff();
@@ -555,17 +576,64 @@ class OwnRelay{
  sendWait(ev,s){if(typeof ev==='string'&&typeof s!=='string')s=ev;
   if(!this.up||Date.now()<this.backoffUntil||typeof s!=='string'||s.length>90000)return Promise.resolve(false);
   try{this.ws.send(s);return Promise.resolve(this.up)}catch(e){return Promise.resolve(false)}}}
+/* Local-only per-network memory (phone side, never sent): relays that delivered, direct verdict, own relay need. */
+const NETM={srflx:'',_slot(){const r=typeof ROOM==='string'&&ROOM?ROOM:'';return r?'biruni-net-'+r:''},
+ key(){const ct=(typeof navigator!=='undefined'&&navigator.connection&&navigator.connection.type)||'unknown';
+  return ct+'|'+(this.srflx||'')},
+ _load(){if(HOSTSIDE)return {};const k=this._slot();if(!k)return {};
+  try{const raw=localStorage.getItem(k),d=raw?JSON.parse(raw):{};
+   if(!d||typeof d!=='object'||Array.isArray(d))return {};
+   const cut=Date.now()-7*86400000,out={};
+   for(const [ek,v] of Object.entries(d))if(v&&typeof v==='object'&&(v.at||0)>=cut)out[ek]=v;
+   return out}catch(e){return {}}},
+ _save(d){if(HOSTSIDE)return;const k=this._slot();if(!k)return;
+  const cut=Date.now()-7*86400000;
+  const ents=Object.entries(d).filter(([,v])=>v&&typeof v==='object'&&(v.at||0)>=cut)
+   .sort((a,b)=>(b[1].at||0)-(a[1].at||0)).slice(0,8);
+  const out={};for(const [ek,v] of ents)out[ek]=v;
+  try{localStorage.setItem(k,JSON.stringify(out))}catch(e){}},
+ get(){if(HOSTSIDE)return null;const d=this._load();return d[this.key()]||null},
+ _upd(fn){if(HOSTSIDE)return;const d=this._load(),ek=this.key();
+  const e=d[ek]||{at:0,df:0,do:false,own:false,relays:{nostr:[],mqtt:[]}};
+  if(!e.relays||typeof e.relays!=='object')e.relays={nostr:[],mqtt:[]};
+  fn(e);e.at=Date.now();d[ek]=e;this._save(d)},
+ noteSrflx(sdp){if(HOSTSIDE||!sdp)return false;
+  const m=String(sdp).match(/candidate:\S+ \d+ \S+ \d+ (\S+) \d+ typ srflx/i);if(!m)return false;
+  const ip=m[1];let p='';
+  if(/^\d{1,3}(\.\d{1,3}){3}$/.test(ip))p=ip.split('.').slice(0,2).join('.');
+  else if(ip.includes(':'))p=ip.split(':').slice(0,2).join(':');
+  if(!p||p===this.srflx)return false;this.srflx=p;return true},
+ noteDirect(ok){this._upd(e=>{if(ok){e.do=true;e.df=0}else e.df=(e.df||0)+1})},
+ noteRelay(r){if(!r)return;
+  if(r.kind==='own')this._upd(e=>{e.own=true});
+  else if((r.kind==='nostr'||r.kind==='mqtt')&&r.url)this._upd(e=>{
+   const a=(e.relays[r.kind]||[]).filter(u=>u!==r.url);a.unshift(r.url);e.relays[r.kind]=a.slice(0,5)})},
+ fastRelay(){const e=this.get();return !!(e&&!e.do&&(e.df||0)>=2)},
+ ownNeeded(){const e=this.get();return !!(e&&e.own)},
+ relays(kind){const e=this.get();return (e&&e.relays&&Array.isArray(e.relays[kind]))?e.relays[kind]:[]}};
 const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastChunk:0,_tun:null,_org:null,_own:null,
- _hc:null,_lazyTm:null,_startedAt:0,_lastPcAt:0,_pcHeard:false,_goodSince:0,_tried:null,
- notePc(){this._pcHeard=true;this._lastPcAt=Date.now()},
+ _hc:null,_lazyTm:null,_startedAt:0,_lastPcAt:0,_pcHeard:false,_goodSince:0,_tried:null,_lastRestart:0,_heardOther:false,
+ notePc(relay){this._pcHeard=true;this._lastPcAt=Date.now();if(HOSTSIDE||!relay)return;
+  /* our own relay is remembered as needed only where no other one brought the PC's word (free quota) */
+  if(relay.kind==='own'){if(!this._heardOther)NETM.noteRelay(relay)}else{this._heardOther=true;NETM.noteRelay(relay)}},
+ _hostSet(kind){
+  const pool=(BK&&BK.order&&BK.order[kind])||(kind==='nostr'?BR.relays:BR.mqtt)||[];
+  const leg=(kind==='nostr'?BR.legacyRelays:BR.legacyMqtt)||[];
+  const cfg=(BR.poolK&&BR.poolK[kind])||{phone:3,host:5,scan:8};
+  const top=pool.slice(0,cfg.host),ls=new Set(leg),anc=pool.find(u=>ls.has(u))||leg[0];
+  if(anc&&!top.includes(anc))top.push(anc);return top},
  _pick(kind){
   const pool=(BK&&BK.order&&BK.order[kind])||(kind==='nostr'?BR.relays:BR.mqtt)||[];
   const leg=(kind==='nostr'?BR.legacyRelays:BR.legacyMqtt)||[];
   const cfg=(BR.poolK&&BR.poolK[kind])||{phone:3,host:5,scan:8};
-  if(HOSTSIDE){const top=pool.slice(0,cfg.host),ls=new Set(leg),anc=pool.find(u=>ls.has(u))||leg[0];
-   if(anc&&!top.includes(anc))top.push(anc);return top}
-  if(POOLV)return pool.slice(0,cfg.phone);
-  return leg.slice()},
+  if(HOSTSIDE)return this._hostSet(kind);
+  const base=POOLV?pool.slice(0,cfg.phone):leg.slice();
+  const allow=new Set(POOLV?this._hostSet(kind):leg);
+  const pref=NETM.relays(kind).filter(u=>allow.has(u));
+  if(!pref.length)return base;
+  const out=pref.slice();for(const u of base)if(!out.includes(u))out.push(u);
+  return out.slice(0,base.length)},
+ _ownDelay(){return (!HOSTSIDE&&NETM.ownNeeded())?0:(BR.ownLazyMs!=null?BR.ownLazyMs:10000)},
  _checkOwn(){if(HOSTSIDE||!BR.own)return;const now=Date.now();
   const p=typeof LAD==='object'&&LAD.primary?LAD.primary(now):null;
   const good=!!(p&&(p.id==='direct'||p.id==='tunnel'||p.id==='org'));
@@ -573,13 +641,15 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
    if(this._own&&(now-this._goodSince)>=60000){this._own.close();this.relays=this.relays.filter(r=>r!==this._own);this._own=null}
    return}
   this._goodSince=0;if(this._own)return;
-  const lm=BR.ownLazyMs!=null?BR.ownLazyMs:10000;
+  const lm=this._ownDelay();
   if(typeof lineOpen==='function'&&lineOpen())return;
   if((!this._pcHeard&&(now-this._startedAt)>=lm)||(typeof LAD==='object'&&(now-this._lastPcAt)>=lm)){
    this._own=new OwnRelay(this,BR.own,'own');this.relays.push(this._own)}},
  _health(){const now=Date.now();
   for(let i=0;i<this.relays.length;i++){const r=this.relays[i];
    if(r.kind!=='nostr'&&r.kind!=='mqtt')continue;
+   if(!HOSTSIDE&&r.kind==='nostr'&&r.up&&!r._eoseTm&&(now-(r.lastRx||0))>=55000
+    &&!(typeof lineOpen==='function'&&lineOpen())&&!(typeof document!=='undefined'&&document.hidden))r.checkAlive();
    if(!((!r.up&&(now-(r.openedAt||0))>=8000)||(r.fails||0)>=2))continue;
    const pool=(BK&&BK.order&&BK.order[r.kind])||(r.kind==='nostr'?BR.relays:BR.mqtt)||[];
    const scan=((BR.poolK&&BR.poolK[r.kind])||{}).scan||pool.length;
@@ -589,19 +659,44 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
    tried.add(nextUrl);r.close();
    this.relays[i]=r.kind==='nostr'?new NostrRelay(nextUrl,this):new MqttRelay(nextUrl,this)}
   this._checkOwn()},
- start(onMsg,onChange){this.on=onMsg;this.onchange=onChange;clearInterval(this._hc);clearTimeout(this._lazyTm);
-  if(this._own){this._own.close();this._own=null}
-  if(this._org){this._org.close();this._org=null}
-  if(this._tun){this._tun.close();this._tun=null}
-  this._startedAt=Date.now();this._lastPcAt=this._startedAt;this._pcHeard=false;this._goodSince=0;
+ _closeAll(keepLocal){
+  clearInterval(this._hc);clearTimeout(this._lazyTm);
+  const kept=[];
+  for(const r of this.relays){
+   if(keepLocal&&typeof LocalRelay==='function'&&r instanceof LocalRelay){kept.push(r);continue}
+   try{if(r&&typeof r.close==='function')r.close()}catch(e){}}
+  if(this._own){try{this._own.close()}catch(e){}this._own=null}
+  if(this._org){try{this._org.close()}catch(e){}this._org=null}
+  if(this._tun){try{this._tun.close()}catch(e){}this._tun=null}
+  this.relays=kept},
+ start(onMsg,onChange){this.on=onMsg;this.onchange=onChange;this._lastRestart=0;this._closeAll(false);
+  this._startedAt=Date.now();this._lastPcAt=this._startedAt;this._pcHeard=false;this._heardOther=false;this._goodSince=0;
   const nUrls=this._pick('nostr'),mUrls=this._pick('mqtt');
   this._tried={nostr:new Set(nUrls),mqtt:new Set(mUrls)};
   this.relays=nUrls.map(u=>new NostrRelay(u,this)).concat([new NtfyRelay(this)])
    .concat(mUrls.map(u=>new MqttRelay(u,this)));
   if(HOSTSIDE&&BR.own){this._own=new OwnRelay(this,BR.own,'own');this.relays.push(this._own)}
-  else if(!HOSTSIDE&&BR.own){const lm=BR.ownLazyMs!=null?BR.ownLazyMs:10000;
+  else if(!HOSTSIDE&&BR.own){const lm=this._ownDelay();
    this._lazyTm=setTimeout(()=>this._checkOwn(),lm)}
   this._hc=setInterval(()=>this._health(),4000)},
+ restart(){const now=Date.now();
+  if(this._lastRestart&&(now-this._lastRestart)<20000)return false;
+  if(!this.on&&!this.onchange)return false;
+  this._lastRestart=now;
+  const orgH=this._org&&!this._org.closed?this._org.h:'',tunH=this._tun&&!this._tun.closed?this._tun.h:'';
+  this._closeAll(true);const kept=this.relays;
+  this._startedAt=now;this._lastPcAt=now;this._pcHeard=false;this._heardOther=false;this._goodSince=0;
+  const nUrls=this._pick('nostr'),mUrls=this._pick('mqtt');
+  this._tried={nostr:new Set(nUrls),mqtt:new Set(mUrls)};
+  this.relays=nUrls.map(u=>new NostrRelay(u,this)).concat([new NtfyRelay(this)])
+   .concat(mUrls.map(u=>new MqttRelay(u,this))).concat(kept);
+  if(orgH)this.org(orgH);
+  if(tunH)this.tunnel(tunH);
+  if(HOSTSIDE&&BR.own){this._own=new OwnRelay(this,BR.own,'own');this.relays.push(this._own)}
+  else if(!HOSTSIDE&&BR.own){const lm=this._ownDelay();
+   this._lazyTm=setTimeout(()=>this._checkOwn(),lm)}
+  this._hc=setInterval(()=>this._health(),4000);
+  this.changed();return true},
  tunnel(h){if(!BR.tun||!/^[a-z0-9-]{3,80}$/.test(String(h||'')))return null;
   if(this._tun&&this._tun.h===h&&!this._tun.closed)return this._tun;
   if(this._tun){this._tun.close();this.relays=this.relays.filter(r=>r!==this._tun)}
@@ -676,7 +771,7 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
    else{if(ID.pin&&!await IDOK(o.ip,o.is,'BRLT1|'+o.now)){bad();return}
     if(typeof o.ts==='number'&&a!=null&&Math.abs(o.ts-a)>15*60000)return}
    if(!noteTime(o.now,src))return;
-   this.notePc();if(this.on)this.on(o,kind,s,relay);return}
+   this.notePc(relay);if(this.on)this.on(o,kind,s,relay);return}
   if(Math.abs(NOW()-(o.ts||0))>15*60000)return;
   /* the first computer that signs the answer to this phone's own offer (or its relay hello) is the pin of a link with none */
   if(!ID.pin&&o.t==='answer'&&typeof sid!=='undefined'&&o.sid===sid)await IDTOFU(o.ip,o.is,'BRA1|'+o.sid+'|'+o.sdp);
@@ -710,7 +805,7 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
   if(o.t==='tun'&&ID.pin&&!await IDOK(o.ip,o.is,'BRTN1|'+o.h)){bad();return}
   if(o.t==='org'&&ID.pin&&!await IDOK(o.ip,o.is,'BROR1|'+o.h)){bad();return}
   if(o.t==='answer'||o.t==='rhello'||o.t==='rguide'||o.t==='rack'||o.t==='rcgot'||o.t==='lack'||o.t==='tun'||o.t==='org'
-   ||(typeof o.t==='string'&&o.t.startsWith('mesh_')))this.notePc();
+   ||(typeof o.t==='string'&&o.t.startsWith('mesh_')))this.notePc(relay);
   if(this.on)this.on(o,kind,s,relay)}};
 /* what a v3 acknowledgement signs: every field the phone acts on (reason by its hash) */
 async function ackText3(o){return 'BRAK3|'+o.id+'|'+(o.kind||'original')+'|'+(o.nonce||'')+'|'+(o.status??'')+'|'+(o.c??0)+'|'+(o.h||'')+'|'+(o.rt??0)+'|'+await shx(o.reason||'')}
@@ -833,7 +928,25 @@ function hello(m,how){if(!m||typeof m!=='object')return;const trusted=!ID.pin||!
  if(typeof LAD==='object')LAD.onCap(trusted?m:{lad:m.lad});
  if(!kept('biruni-lang')&&!HASHL&&pick(m.lang))setLang(pick(m.lang));
  if(trusted){try{const j=JSON.stringify({kinds:KINDS,form:FORM});if(j.length<30000)keep('biruni-hello-'+ROOM,j)}catch(e){}}}
-let COPY_REQ=null;
+let COPY_REQ=null,PC_PROOF_AT=0,PC_PROOF_N=0,_lastProbeAt=0,_lastUp=0,_bootAt=Date.now(),_checking=false,_lastCheckAt=Date.now(),_wantProbe=false,_chkWake=null,connRhello=false;
+const PROBES=new Map(),_probeTms=[];
+function clearProbes(){for(const t of _probeTms)clearTimeout(t);_probeTms.length=0}
+function pcProof(at){
+ const t=typeof at==='number'?at:Date.now();
+ if(t>PC_PROOF_AT)PC_PROOF_AT=t;PC_PROOF_N++;
+ SIG.notePc();if(_chkWake)_chkWake();
+ if(lineOpen()){if(lastState==='connecting')say(true,'connected');return}
+ if(RELAY){if(lastState==='connecting'||lastState==='pcoff'||lastState==='lost')say(false,'relayMode')}
+ else if(lastState!=='ladVia'&&lastState!=='driveMode')say(false,'relayUp')}
+async function probe(){
+ const now=Date.now();
+ for(const [k,t] of PROBES)if(now-t>60000)PROBES.delete(k);
+ while(PROBES.size>=32)PROBES.delete(PROBES.keys().next().value);
+ if(lineOpen()){const nonce=rid();PROBES.set(nonce,now);_lastProbeAt=now;
+  try{lineText(JSON.stringify({t:'chave',nonce:nonce,ids:[]}));return true}catch(e){return false}}
+ if(SIG.up()){const nonce=rid();PROBES.set(nonce,now);_lastProbeAt=now;
+  try{await SIG.send({t:'rchave',nonce:nonce,ids:[]},true);return true}catch(e){return false}}
+ return false}
 async function copyPoll(){
  const a=(await all()).filter(x=>{const s=typeof itemSt==='function'?itemSt(x):(x.st||0);return s===1||s===2}).slice(0,100);
  if(!a.length)return;
@@ -850,11 +963,14 @@ async function copyRows(items,ids){
   if(c>=2&&typeof setState==='function')await setState(id,3,c);
   else if(c===1&&typeof setState==='function'&&(typeof itemSt==='function'?itemSt(it)<2:(it.st||0)<2))await setState(id,2,1)}}
 async function handleCopyGot(m){
- const q=COPY_REQ;if(!q||!m||m.nonce!==q.nonce||!Array.isArray(m.items))return;
+ if(!m||typeof m.nonce!=='string'||!Array.isArray(m.items))return;
+ const isP=PROBES.has(m.nonce),q=COPY_REQ&&m.nonce===COPY_REQ.nonce?COPY_REQ:null;
+ if(!isP&&!q)return;
  const cs=m.items.map(x=>Array.isArray(x)?(x[0]+':'+x[1]+':'+(x[2]||'')):'').join(',');
  if(ID.pin&&!await IDOK(m.ip,m.is,'BRCP1|'+m.nonce+'|'+(m.rt||0)+'|'+cs)){SIG.refused=(SIG.refused||0)+1;return}
- COPY_REQ=null;if(typeof m.rt==='number')noteTime(m.rt);
- await copyRows(m.items,q.ids)}
+ if(isP&&PROBES.has(m.nonce)){const t=PROBES.get(m.nonce);PROBES.delete(m.nonce);if(Date.now()-t<=60000)pcProof()}
+ if(q&&COPY_REQ===q){COPY_REQ=null;pcProof();if(typeof m.rt==='number')noteTime(m.rt);await copyRows(m.items,q.ids)}
+ else if(typeof m.rt==='number')noteTime(m.rt)}
 /* line: the acknowledgement came over a line the PC authenticated (the direct channel, a teammate's phone, the LAN);
    otherwise it came over a relay, where only a v3 signature says it is the PC's (and what it says). Without that, a
    refusal is only a hint: the photo is kept, never deleted on it. */
@@ -870,8 +986,10 @@ async function handleAck(m,line){const f=m&&typeof m==='object'&&typeof m.id==='
   if(k==='original'&&(m.is2!=null||m.h!=null||m.c!=null)){
    if(m.is2!=null&&!await IDOK(m.ip,m.is2,'BRAK2|'+m.id+'|'+k+'|'+n+'|'+(m.h||'')+'|'+(m.c??0)+'|'+(m.rt??0))){bad();return}
    if(f.h&&m.h&&f.h!==m.h){bad();return}
+   pcProof();
    if(typeof m.rt==='number')noteTime(m.rt,(ID.pin&&m.is2!=null)||v3?'signed':line&&ID.pin?'chan':'weak');
    acks.delete(m.id);f.resolve({status:200,c:typeof m.c==='number'?m.c:1,h:m.h||'',rt:m.rt||0,nl:true});return}}
+ pcProof();
  acks.delete(m.id);
  const au=v3||!!line,why=m.reason?String(m.reason).slice(0,200):'';
  if(m.status!==200&&(why||!au))f.resolve(au?{status:m.status,reason:why}:{status:m.status,reason:why,auth:false});
@@ -889,19 +1007,40 @@ function fromPc(m){if(!m||typeof m!=='object')return;SIG.notePc();if(m.t==='hell
   if(!ID.pin)LAD.onOrg(m.h);
   else IDOK(m.ip,m.is,'BROR1|'+m.h).then(ok=>{if(ok)LAD.onOrg(m.h);else SIG.refused=(SIG.refused||0)+1})}}
 function failAcks(){for(const [id,f] of acks)if(f.kind==='original'||f.line){acks.delete(id);f.reject(new Error('closed'))}}
-function drop(){const p=pc;pc=null;dc=null;linking=false;if(p)try{p.close()}catch(e){}
+function drop(){clearProbes();const p=pc;pc=null;dc=null;linking=false;if(p&&p._wake)p._wake();if(p)try{p.close()}catch(e){}
  for(const [k,c] of carried){try{if(c)c.close()}catch(e){}}carried.clear();if(!lineOpen())failAcks()}
 function dropVia(){const v=VIA;VIA=null;if(v&&v.pc)try{v.pc.close()}catch(e){}if(!lineOpen())failAcks()}
 function later(){clearTimeout(retry);retry=setTimeout(connect,backoff);
  const cap=typeof LAD==='object'&&LAD.primary()?300000:60000;backoff=Math.min(backoff*2,cap)}
-function startRelay(){if(lineOpen()||!SIG.up())return;SIG.send({t:'rhi',sid:rsid,ua:dev},true)}
+let _rhiTm=null;
+/* asked again twice at most (the PC answers each with the whole guide), and only while nothing came back */
+function startRelay(again=0){clearTimeout(_rhiTm);if(lineOpen()||!SIG.up())return;SIG.send({t:'rhi',sid:rsid,ua:dev},true);
+ if(again<2)_rhiTm=setTimeout(()=>{if(!RELAY&&!connRhello&&!lineOpen())startRelay(again+1)},3000)}
 async function connect(){if(!BK||linking||lineOpen())return;
  if(!SIG.up()){say(false,'connecting');return later()}
  if(VIAONLY){say(false,'connecting');help();return later()}
- linking=true;if(!RELAY)say(false,'connecting');const my=sid=rid();
+ linking=true;connRhello=false;clearProbes();
+ const fresh=!!(PC_PROOF_AT&&(Date.now()-PC_PROOF_AT)<=30000);
+ const noKey=!kept('biruni-pckey-'+ROOM),fastR=NETM.fastRelay();
+ if(fastR&&backoff<60000)backoff=60000;
+ if(!RELAY)say(false,fresh?'relayUp':'connecting');
+ const my=sid=rid(),p0=PC_PROOF_N;let sentRhi=false;
+ if(!fresh){
+  if(noKey){sentRhi=true;startRelay()}
+  else{probe();if(fastR){sentRhi=true;startRelay()}}
+  _probeTms.push(setTimeout(()=>{if(sid===my&&linking&&!lineOpen()&&PC_PROOF_N===p0)probe()},1500));
+  _probeTms.push(setTimeout(()=>{if(sid===my&&linking&&!lineOpen()&&PC_PROOF_N===p0){sentRhi=true;startRelay()}},4000));
+ }else if(noKey){sentRhi=true;startRelay()}
  try{pc=new RTCPeerConnection({iceServers:BR.ice});const ch=dc=pc.createDataChannel('photos',{ordered:true});
-  ch.binaryType='arraybuffer';const me=pc;
-  ch.onopen=()=>{linking=false;RELAY=false;backoff=4000;dropVia();ch.send(JSON.stringify({t:'hi',ua:dev}));say(true,'connected');
+  ch.binaryType='arraybuffer';const me=pc;let opened=false,capTm=null,ansTm=null,doneWait=null;
+  const finishWait=()=>{clearTimeout(capTm);clearTimeout(ansTm);if(doneWait){const r=doneWait;doneWait=null;r()}};
+  me._ansAt=0;me._wake=finishWait;
+  me._onAns=()=>{me._ansAt=Date.now();if(!ansTm&&doneWait)ansTm=setTimeout(finishWait,5000)};
+  me.onicecandidate=e=>{if(e&&e.candidate&&e.candidate.candidate&&NETM.noteSrflx(e.candidate.candidate)){
+   SIG._checkOwn();
+   if(NETM.fastRelay()){if(backoff<60000)backoff=60000;if(pc===me&&!direct()&&!sentRhi){sentRhi=true;startRelay()}}}};
+  ch.onopen=()=>{opened=true;linking=false;RELAY=false;backoff=4000;clearProbes();finishWait();NETM.noteDirect(true);
+   dropVia();ch.send(JSON.stringify({t:'hi',ua:dev}));pcProof();say(true,'connected');
    lineFresh();flush();if(typeof drivePump==='function')drivePump();tellPos(true)};
   ch.onclose=()=>{if(pc===me){drop();say(false,RELAY?'relayMode':'lost');later()}};
   ch.onmessage=e=>{if(typeof e.data!=='string')return;let m;try{m=JSON.parse(e.data)}catch(x){return}
@@ -909,13 +1048,26 @@ async function connect(){if(!BK||linking||lineOpen())return;
     if(c&&c.readyState==='open')try{c.send(m.b?b64u.dec(m.b):m.m)}catch(x){}}
    else fromPc(m)};
   pc.oniceconnectionstatechange=()=>{if(pc!==me)return;const s=me.iceConnectionState;
-   if(s==='failed'||s==='disconnected'){drop();say(false,RELAY?'relayMode':'p2pfail');startRelay();help();later()}};
+   if(s==='failed'||s==='disconnected'){if(!opened){NETM.noteDirect(false);if(NETM.fastRelay()&&backoff<60000)backoff=60000}
+    drop();
+    if(connRhello){RELAY=true;say(false,'relayMode');flush();tellPos(true);help()}
+    else{say(false,RELAY?'relayMode':'p2pfail');startRelay();help()}
+    later()}};
   await me.setLocalDescription(await me.createOffer());await gathered(me,3000);
   if(pc!==me)return;
+  if(me.localDescription&&NETM.noteSrflx(me.localDescription.sdp)){
+   SIG._checkOwn();if(NETM.fastRelay()&&backoff<60000)backoff=60000}
   await SIG.send({t:'offer',sid:my,sdp:me.localDescription.sdp,z:canZ},true);
-  await sleep(BR.directMs||10000);
-  if(pc===me&&!direct()){const gotAns=me.signalingState!=='have-local-offer';drop();
-   if(gotAns){say(false,'relayMode');startRelay();help()}
+  if(pc!==me)return;
+  await new Promise(r=>{if(pc!==me||direct())return r();doneWait=r;
+   capTm=setTimeout(finishWait,BR.directMs||10000);
+   if(me._ansAt){const left=Math.max(0,5000-(Date.now()-me._ansAt));ansTm=setTimeout(finishWait,left)}});
+  if(pc===me&&!direct()){const gotAns=me.signalingState!=='have-local-offer';
+   if(gotAns){NETM.noteDirect(false);if(NETM.fastRelay()&&backoff<60000)backoff=60000}
+   drop();
+   if(connRhello){RELAY=true;say(false,'relayMode');flush();tellPos(true);if(gotAns)help()}
+   else if(gotAns){say(false,'relayMode');startRelay();help()}
+   else if(PC_PROOF_AT&&(Date.now()-PC_PROOF_AT)<=30000){say(false,'relayUp');startRelay();help()}
    else{say(false,RELAY?'relayMode':'pcoff');startRelay()}
    later()}
  }catch(e){drop();say(false,RELAY?'relayMode':'lost');startRelay();later()}}
@@ -935,7 +1087,7 @@ async function help(){if(VIA||direct()||!SIG.up())return;
         SIG.refused=(SIG.refused||0)+1;if(VIA===v)dropVia();return}
        if(ID.pin){how='signed';strictSet()}}
       else if(strictOn()){SIG.refused=(SIG.refused||0)+1;SIG._legacyAt=SIG._legacyAt||Date.now();if(VIA===v)dropVia();return}
-      v.key=await E2E.key(v.kp.kp,m.e);v.ready=true;backoff=4000;hello(m,how);
+      v.key=await E2E.key(v.kp.kp,m.e);v.ready=true;backoff=4000;hello(m,how);pcProof();
       say(true,'connected');if(T.via)toast(T.via);lineFresh();flush();if(typeof drivePump==='function')drivePump();
       tellPos(true)}return}
     if(!v.key)return;const p=await E2E.open(v.key,e.data);if(p[0]===0)fromPc(JSON.parse(dec.decode(p.slice(1))))}).catch(()=>{})};
@@ -965,11 +1117,16 @@ async function carry(o){if(typeof o.sid!=='string'||!/^[A-Za-z0-9_-]{1,64}$/.tes
   await gathered(p,3000);await SIG.send({t:'answer',sid:o.sid,sdp:p.localDescription.sdp},!!o.z)}catch(e){end()}}
 async function onSignal(o,kind){
  if(o.t==='answer'&&o.sid===sid&&pc&&pc.signalingState==='have-local-offer'){
-  try{await pc.setRemoteDescription({type:'answer',sdp:o.sdp})}catch(e){drop();later()}}
+  const target=pc;
+  try{await target.setRemoteDescription({type:'answer',sdp:o.sdp});if(pc===target&&target._onAns)target._onAns()}
+  catch(e){drop();later()}}
  else if(o.t==='answer'&&VIA&&o.sid===VIA.sid&&VIA.pc&&VIA.pc.signalingState==='have-local-offer'){
   try{await VIA.pc.setRemoteDescription({type:'answer',sdp:o.sdp})}catch(e){dropVia()}}   /* the first teammate to answer */
  else if(o.t==='help')carry(o);
- else if(o.t==='rhello'&&(!o.sid||o.sid===rsid)){hello(o,o.v2&&ID.pin?'signed':undefined);if(!lineOpen()){RELAY=true;say(false,'relayMode');flush();tellPos(true)}}
+ else if(o.t==='rhello'&&(!o.sid||o.sid===rsid)){hello(o,o.v2&&ID.pin?'signed':undefined);
+  if(o.sid===rsid)pcProof();
+  if(!lineOpen()){if(linking&&!NETM.fastRelay()){if(o.sid===rsid)connRhello=true}   /* a network known to block direct: previews go at once */
+   else{RELAY=true;say(false,'relayMode');flush();tellPos(true)}}}
  else if(o.t==='rguide')setGuide(o.g);
  else if(o.t==='rack')handleAck(o,false);
  else if(o.t==='rcgot')handleCopyGot(o);
@@ -1022,11 +1179,37 @@ async function sendItem1(it){
  if(RELAY&&SIG.up())return await sendRelayPreview(it);
  throw new Error('closed')}
 async function alive(){if(lineOpen())return true;if(RELAY&&SIG.up())return true;connect();return false}
+async function linkCheck(){
+ if(!BK||_checking)return;
+ /* a photo is on the open line: the PC answers after it, so silence proves nothing (ICE itself notices a dead line) */
+ if(lineOpen()&&(lineBuffered()>0||[...acks.values()].some(f=>f.line))){probe();return}
+ _checking=true;_lastCheckAt=Date.now();
+ const p0=PC_PROOF_N,old=!PC_PROOF_AT||(Date.now()-PC_PROOF_AT)>30000;
+ const waitProof=ms=>new Promise(r=>{const t=setTimeout(()=>{_chkWake=null;r()},ms);
+  _chkWake=()=>{clearTimeout(t);_chkWake=null;r()}});
+ try{
+  if(old)say(false,'connecting');
+  probe();
+  await waitProof(3000);
+  if(PC_PROOF_N!==p0){if(!lineOpen()&&!linking&&!RELAY)connect();return}
+  _wantProbe=true;
+  const restarted=SIG.restart();
+  if(!restarted||SIG.up()){_wantProbe=false;probe()}
+  await waitProof(3000);
+  _wantProbe=false;
+  if(PC_PROOF_N!==p0){if(!lineOpen()&&!linking&&!RELAY)connect();return}
+  RELAY=false;
+  if(pc||dc)drop();
+  if(VIA)dropVia();
+  say(false,'pcoff');
+  backoff=4000;clearTimeout(retry);retry=setTimeout(connect,backoff);
+ }finally{_checking=false;_wantProbe=false;_chkWake=null}}
 function offline(){if(lineOpen())return;drivePump();
  if(typeof LAD==='object'&&LAD.statusText()){say(false,'ladVia');return}
  if(DRV.on&&DRV.go()&&(typeof GDRIVE==='undefined'||!GDRIVE)){say(false,'driveMode');connect();return}
  if(RELAY&&SIG.up()){say(false,'relayMode');return}
- if(lastState==='connected'||!lastState||lastState==='driveMode')say(false,'connecting');else say(false,lastState);connect()}
+ if(PC_PROOF_AT&&(Date.now()-PC_PROOF_AT)<=30000&&SIG.up()){say(false,'relayUp');connect();return}
+ if(lastState==='connected'||!lastState||lastState==='driveMode'||lastState==='relayUp')say(false,'connecting');else say(false,lastState);connect()}
 async function startBridge(k){
  if(k&&k!==KEYB){KEYB=k;ROOM=KEYB.slice(0,12)}
  if(!KEYB||KEYB.length!==43||!window.isSecureContext||!window.RTCPeerConnection){
@@ -1036,11 +1219,29 @@ async function startBridge(k){
   await bridgeKey(KEYB);
  /* the key is read: it leaves the address bar (history, tab sync, screenshots); a reload boots from the stored link */
  try{if(location.hash)history.replaceState(null,'',location.pathname+location.search)}catch(e){}
- if(typeof brBoot==='function')await brBoot();SIG.start(onSignal,n=>{if(n&&!linking&&!lineOpen()){backoff=4000;connect()}});
+ if(typeof brBoot==='function')await brBoot();
+ _bootAt=Date.now();_lastCheckAt=_bootAt;_lastUp=0;
+ SIG.start(onSignal,n=>{
+  const rose=n>_lastUp;_lastUp=n;
+  if(!n)return;
+  if(_checking){if(_wantProbe&&rose){_wantProbe=false;probe()}return}
+  if(!linking&&!lineOpen()){backoff=NETM.fastRelay()?60000:4000;connect()}
+  else if(rose&&!lineOpen()&&!(typeof document!=='undefined'&&document.hidden)
+   &&(!PC_PROOF_AT||Date.now()-PC_PROOF_AT>30000)&&Date.now()-_lastProbeAt>=1000)probe()});
  if(typeof LAD==='object')LAD.init();
  return true}
 (async()=>{await startBridge(KEYB);
- window.addEventListener('online',()=>{backoff=4000;connect()})})();
+ const vis=()=>!(typeof document!=='undefined'&&document.hidden);
+ if(typeof window!=='undefined'){
+  window.addEventListener('online',()=>{NETM.srflx='';backoff=4000;if(vis())linkCheck()});
+  window.addEventListener('pageshow',e=>{if(vis()&&((e&&e.persisted)||Date.now()-_bootAt>2000))linkCheck()})}
+ if(typeof document!=='undefined')document.addEventListener('visibilitychange',()=>{if(vis())linkCheck()});
+ if(typeof navigator!=='undefined'&&navigator.connection&&navigator.connection.addEventListener)
+  navigator.connection.addEventListener('change',()=>{NETM.srflx='';if(vis())linkCheck()});
+ setInterval(()=>{
+  if(!BK||_checking||linking||lineOpen()||!vis())return;
+  const now=Date.now();
+  if((!PC_PROOF_AT||(now-PC_PROOF_AT)>60000)&&(now-Math.max(_lastCheckAt,_lastProbeAt))>=60000)linkCheck()},5000)})();
 """
 
 # ---- the PC: a hidden page that answers phones and hands their photos to the photo server ----

@@ -318,6 +318,7 @@ const LAD=(()=>{
    if(ID.pin&&o.is2!=null&&!await IDOK(o.ip,o.is2,'BRLA2|'+o.d+'|'+o.e+'|'+o.upto+'|'+(o.u2||0)))return;
    const u=+o.upto||0,u2=+o.u2||0;
    if(u>this.seq||u2>this.seq)return;   /* an acknowledgement of positions this phone never numbered: ignored */
+   if(typeof pcProof==='function')pcProof();
    if(u2>this.u2){this.u2=u2;keep('biruni-lad-u2-'+ROOM,String(this.u2))}
    if(u>this.upto){
     this.upto=u;keep('biruni-lad-u-'+ROOM,String(this.upto));

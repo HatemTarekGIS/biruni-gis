@@ -2136,6 +2136,7 @@ def phone_texts(tr):
             "previewSent": tr("{n} arrived as preview, original waiting for Wi-Fi"),
             "relayMode": tr("Direct link blocked by the mobile network - sending encrypted previews over the relays; "
                             "full originals wait for Wi-Fi."),
+            "relayUp": tr("Computer reached. Opening the direct link…"),
             "incognito": tr("Private browsing is on: closing this page will erase waiting photos. Open the link in a "
                             "normal browser tab."),
             "connected": tr("Connected to the computer"),
@@ -2913,7 +2914,7 @@ async function brTake(br){try{if(!br||typeof br.l!=='string'||typeof br.ip!=='st
  const pin=typeof ID==='object'&&ID&&ID.pin?ID.pin:null;if(!pin||!ROOM)return false;const cur=brGet(),text='BRBR1|'+hhex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(br.l)));
  if(typeof IDOK!=='function'||!await IDOK(br.ip,br.is,text))return brBad();const d=JSON.parse(br.l);if(!d||d.v!==1||!Number.isInteger(d.seq)||d.seq<1||d.room!==ROOM||!Number.isInteger(d.made)||d.made<0)return brBad();
  const c=brClean(d);if(c.n!==d.n||c.w!==d.w||c.ac!==d.ac)return brBad();if(d.lg!=null){const x=d.lg;if(!x||typeof x!=='object'||!(/^[0-9a-f]{64}$/.test(x.h))||!Number.isInteger(x.n)||x.n<1||x.n>16384||!Array.isArray(x.px)||x.px.length!==2||x.px.some(v=>!Number.isInteger(v)||v<1||v>192))return brBad()}
- if(cur&&d.seq<=cur.lst.seq)return brBad();if(d.seq<sqFloor('br'))return brBad();const v={l:br.l,lst:d};keep('biruni-br-'+ROOM,JSON.stringify(v));BRD.env=v;const has=!!(c.n||c.w||c.ac||d.lg),was=BRD.src==='link'&&BRD.doc&&BRD.doc.n&&BRD.doc.n!==c.n;brPaint(has?c:null,!!d.lg,'signed');
+ if(d.seq<sqFloor('br'))return brBad();if(cur){if(d.seq===cur.lst.seq&&cur.l===br.l)return true;if(d.seq<=cur.lst.seq)return brBad()}const v={l:br.l,lst:d};keep('biruni-br-'+ROOM,JSON.stringify(v));BRD.env=v;const has=!!(c.n||c.w||c.ac||d.lg),was=BRD.src==='link'&&BRD.doc&&BRD.doc.n&&BRD.doc.n!==c.n;brPaint(has?c:null,!!d.lg,'signed');
  if(was&&c.n&&typeof toast==='function')toast((T.brChanged||'The office\'s signed name replaced the one in the link: {n}').replace('{n}',c.n));
  if(d.lg){let q=null;try{q=JSON.parse(kept('biruni-brl-'+ROOM)||'null')}catch(e){}if(q&&q.h===d.lg.h)await brLogoTake(q.h,q.d);else brResetLogo()}else{keep('biruni-brl-'+ROOM,null);brResetLogo()}return true}catch(e){return brBad()}}
 function brApply(doc,logoB64){const d=doc?brClean(doc):null;brPaint(d,false,'baked');if(d&&logoB64){try{const raw=Uint8Array.from(atob(logoB64),c=>c.charCodeAt(0));const u=URL.createObjectURL(new Blob([raw],{type:'image/png'}));BRD.url=u;$('brLogo').src=u;$('brLogo').style.display='block';$('biruniLogo').style.display='none'}catch(e){}}return !!d}
@@ -3328,11 +3329,11 @@ function chip(state){if(state==='off'&&drvLinked())state='drv';$('dot').classNam
    the office - say so, and keep the chip in step when Drive is linked or ends */
 setInterval(()=>{try{if(lastSt&&!lastSt[0])status(lastSt[0],lastSt[1])}catch(e){}},5000);
 function status(on,key){lastSt=[on,key];const b=$('st');
- chip(on?'on':key==='connecting'?'wait':(key==='relayMode'||key==='ladVia')?'relay':'off');
+ chip(on?'on':key==='connecting'?'wait':(key==='relayMode'||key==='ladVia'||key==='relayUp')?'relay':'off');
  if(on){b.classList.add('hide')}else{
   b.textContent=key==='ladVia'&&typeof LAD==='object'
    ?(T.ladVia||'Sending through: {name}').replace('{name}',LAD.viaName()):(T[key]||key);
-  if(key!=='connecting'&&key!=='ladVia'&&key!=='relayMode'&&drvLinked())b.textContent=T.offDrive||b.textContent;
+  if(key!=='connecting'&&key!=='ladVia'&&key!=='relayMode'&&key!=='relayUp'&&drvLinked())b.textContent=T.offDrive||b.textContent;
   b.classList.remove('hide')}}
 let tt=null;function toast(s){const t=$('toast');t.textContent=s;t.classList.add('show');clearTimeout(tt);
  tt=setTimeout(()=>t.classList.remove('show'),2200)}

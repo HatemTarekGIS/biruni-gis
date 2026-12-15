@@ -531,6 +531,216 @@ check(od.get("ackOrder") == ["org:0", "org:1", "mqtt:0", "mqtt:2", "nostr:0", "o
 check(od.get("ownAt1s") is True and od.get("ownAt61s") is False,
       f"viewer closes own relay after org has been primary for 60 s ({od})")
 
+# ---- 7. Fast probe/rhi schedule, honest linkCheck, SIG.restart, dead sockets, network memory --
+PHASE1_JS = r"""
+let fakeNow=100000,nextTid=1;
+const timers=new Map();
+globalThis.Date=class extends Date{constructor(...a){super(...(a.length?a:[fakeNow]))}static now(){return fakeNow}};
+globalThis.setTimeout=(fn,ms)=>{const id=nextTid++;timers.set(id,{fn,at:fakeNow+(ms||0),iv:0});return id};
+globalThis.clearTimeout=id=>timers.delete(id);
+globalThis.setInterval=(fn,ms)=>{const id=nextTid++;timers.set(id,{fn,at:fakeNow+(ms||0),iv:ms||0});return id};
+globalThis.clearInterval=id=>timers.delete(id);
+async function flush(){for(let i=0;i<25;i++)await Promise.resolve()}
+async function advance(ms){
+ const end=fakeNow+ms;
+ while(true){
+  let pick=null;
+  for(const [id,t] of timers)if(t.at<=end&&(!pick||t.at<pick.t.at))pick={id,t};
+  if(!pick)break;
+  fakeNow=pick.t.at;
+  if(pick.t.iv)pick.t.at=fakeNow+pick.t.iv;else timers.delete(pick.id);
+  try{pick.t.fn()}catch(e){}
+  await flush();
+ }
+ fakeNow=end;
+}
+const store={};
+globalThis.localStorage={getItem:k=>(k in store?store[k]:null),setItem:(k,v)=>{store[k]=String(v)},removeItem:k=>{delete store[k]}};
+globalThis.keep=(k,v)=>{if(v==null)delete store[k];else store[k]=String(v)};
+globalThis.kept=k=>(k in store?store[k]:null);
+globalThis.location={hostname:'photos.biruni-gis.com',pathname:'/p/',search:'',hash:''};
+globalThis.document={hidden:false,addEventListener(){}};
+globalThis.window={isSecureContext:true,addEventListener(){}};
+globalThis.navigator={connection:{type:'cellular',addEventListener(){}}};
+globalThis.fetch=async()=>({ok:false});
+const wsLog=[],wsSent=[];
+globalThis.WebSocket=class{
+ constructor(url,proto){this.url=url;this.proto=proto;this.readyState=1;wsLog.push(this)}
+ send(d){wsSent.push({t:fakeNow,url:this.url,data:d})}
+ close(){this.readyState=3;if(this.onclose)this.onclose({})}
+};
+let rtcCount=0;const events=[];
+globalThis.RTCPeerConnection=class{
+ constructor(){this.id=++rtcCount;this.iceConnectionState='new';this.signalingState='stable';
+  this.iceGatheringState='complete';events.push({t:fakeNow,ev:'rtc'})}
+ createDataChannel(){return {readyState:'connecting',bufferedAmount:0,send(){},close(){}}}
+ async createOffer(){return {type:'offer',sdp:'v=0\r\na=candidate:1 1 udp 1 198.51.100.7 12345 typ srflx\r\n'}}
+ async setLocalDescription(d){this.localDescription=d;this.signalingState='have-local-offer'}
+ async setRemoteDescription(){this.signalingState='stable'}
+ addEventListener(){}
+ close(){}
+};
+const dev='testdev',T={},KINDS=[],FORM=[],DRV={on:false,HOLD:new Map(),go:()=>false,holds:()=>false};
+const $=()=>({disabled:false});
+const status=(on,key)=>{events.push({t:fakeNow,ev:'st',on,key})};
+const drawKinds=()=>{},drawForm=()=>{},sealWaiting=()=>{},setGuide=()=>{},flushQ=()=>{},tellPos=()=>{},drivePump=()=>{};
+const all=async()=>[],put=async x=>x;
+let KEYB=process.argv[2],ROOM=KEYB.slice(0,12),GPSMODE=false,VIAONLY=false,PCKEY='';
+const hash='#k='+KEYB+'&p=2';location.hash=hash;
+""" + bridge._core() + "\n" + bridge.PHONE_JS.replace("(async()=>{await startBridge(KEYB);", "(async()=>{/*boot skipped for unit test*/return;await startBridge(KEYB);") + r"""
+(async()=>{
+ await bridgeKey(KEYB);
+ store['biruni-pckey-'+ROOM]='stored_pk_value_1234567890';
+ const sent=[];
+ const origSend=SIG.send.bind(SIG);
+ SIG.send=async(obj,z)=>{sent.push({t:fakeNow,obj:JSON.parse(JSON.stringify(obj))});events.push({t:fakeNow,ev:obj.t});return await origSend(obj,z)};
+
+ // 7a. probe at 0 (before RTCPeerConnection) and 1.5 s, rhi at 4 s
+ SIG.start(onSignal,()=>{});
+ for(const r of SIG.relays)if(r.ws&&r.ws.onopen)r.ws.onopen();
+ await flush();
+ const t0=fakeNow;
+ const cP=connect();
+ await advance(4500);
+ const rchaves=sent.filter(x=>x.obj.t==='rchave').map(x=>x.t-t0);
+ const rhis=sent.filter(x=>x.obj.t==='rhi').map(x=>x.t-t0);
+ const firstRchaveIdx=events.findIndex(x=>x.ev==='rchave');
+ const firstRtcIdx=events.findIndex(x=>x.ev==='rtc');
+ drop();await cP;
+
+ // 7b. RELAY false after silence via linkCheck()
+ RELAY=true;PC_PROOF_AT=fakeNow-65000;lastState='relayMode';backoff=32000;
+ const stBefore=events.length;
+ const lcP=linkCheck();
+ await flush();
+ const lcStatesStart=events.slice(stBefore).filter(x=>x.ev==='st').map(x=>x.key);
+ await advance(6500);
+ await lcP;
+ const relayAfterSilence=RELAY,stateAfterSilence=lastState,backoffAfterSilence=backoff;
+
+ // 7c. SIG.restart leaves no old socket, reopens own only via _checkOwn, and is throttled (20 s)
+ fakeNow+=30000;
+ SIG.start(onSignal,()=>{});
+ const oldWs=SIG.relays.map(r=>r.ws).filter(Boolean);
+ const oldRelays=SIG.relays.slice();
+ const r1=SIG.restart();
+ const allOldClosed=oldWs.every(w=>w.readyState===3)&&oldRelays.every(r=>r.closed===true);
+ const newWs=SIG.relays.map(r=>r.ws).filter(Boolean);
+ const noOldSocketKept=newWs.length>0&&newWs.every(w=>!oldWs.includes(w));
+ const noOwnRightAfterRestart=!SIG.relays.some(r=>r.kind==='own');
+ fakeNow+=5000;
+ const r2=SIG.restart();
+ fakeNow+=16000;
+ const r3=SIG.restart();
+
+ // 7d. Own relay lazy at 10 s normally, 0 s if network needed it before
+ fakeNow+=30000;
+ delete store['biruni-net-'+ROOM];NETM.srflx='';
+ SIG.start(onSignal,()=>{});
+ const ownAt0=SIG.relays.some(r=>r.kind==='own');
+ fakeNow+=5000;SIG._checkOwn();
+ const ownAt5=SIG.relays.some(r=>r.kind==='own');
+ fakeNow+=5000;SIG._checkOwn();
+ const ownAt10=SIG.relays.some(r=>r.kind==='own');
+ // Record that own relay delivered a PC message on this network
+ NETM.noteRelay({kind:'own'});
+ SIG.start(onSignal,()=>{});
+ const ownDelayWhenNeeded=SIG._ownDelay();
+ SIG._checkOwn();
+ const ownAt0WhenNeeded=SIG.relays.some(r=>r.kind==='own');
+
+ // 7e. Dead-socket checks: NostrRelay REQ limit 0 closes after 4 s without EOSE; OwnRelay closes after 2 missed pings
+ const nr=new NostrRelay('wss://dead-nostr.example',SIG);
+ nr.ws.onopen();wsSent.length=0;
+ nr.checkAlive();
+ const reqMsg=wsSent.find(x=>String(x.data).includes('"REQ"')&&String(x.data).includes('"limit":0'));
+ const nrOpenAt2s=(await advance(2000),nr.ws.readyState===1);
+ const nrClosedAt4s=(await advance(2100),nr.ws.readyState===3);
+ nr.close();
+ const nr2=new NostrRelay('wss://grumpy-nostr.example',SIG);nr2.ws.onopen();nr2.checkAlive();
+ nr2.ws.onmessage({data:JSON.stringify(['CLOSED','x','unsupported'])});await advance(5000);
+ const nrRefusalAlive=nr2.ws.readyState===1;nr2.close();
+ // a photo on the open line: coming back to the page must not cut it
+ const pcBusy={close(){this.cut=true}};pc=pcBusy;dc={readyState:'open',bufferedAmount:500000,send(){},close(){}};
+ acks.set('big',{kind:'original',line:true,nonce:'n',resolve(){},reject(){}});PC_PROOF_AT=fakeNow-65000;
+ const lcBusy=linkCheck();await advance(8000);await lcBusy;
+ const busyKept=!pcBusy.cut&&direct()&&acks.has('big');acks.clear();pc=null;dc=null;
+ // our own relay is remembered only where nothing else brought the PC's word
+ delete store['biruni-net-'+ROOM];SIG._heardOther=false;SIG.notePc({kind:'nostr',url:'wss://x'});SIG.notePc({kind:'own'});
+ const ownNotNeeded=!NETM.ownNeeded();SIG._heardOther=false;SIG.notePc({kind:'own'});const ownNeeded=NETM.ownNeeded();
+
+ const ow=new OwnRelay(SIG,'wss://dead-own.example/r/','own');
+ ow.ws.onopen();
+ ow.ws.onmessage({data:'q'});
+ const qNoted=ow.lastQ>0&&ow._missed===0;
+ await advance(55000);const owAfter1=ow.ws.readyState===1;
+ await advance(55000);const owAfter2=ow.ws.readyState===1;
+ await advance(55000);const owAfter3=ow.ws.readyState===3;
+ ow.close();
+
+ // 7f. Network memory: relays that delivered go first within hostSet only; fastRelay after 2 fails; never in sent messages
+ delete store['biruni-net-'+ROOM];NETM.srflx='';
+ NETM.noteSrflx('a=candidate:1 1 udp 1 198.51.100.7 12345 typ srflx');
+ const hostSet=SIG._hostSet('nostr');
+ const inHost=hostSet[hostSet.length-1];
+ const outOfHost='wss://not-in-host-set.example';
+ NETM.noteRelay({kind:'nostr',url:inHost});
+ NETM.noteRelay({kind:'nostr',url:outOfHost});
+ const pickedNostr=SIG._pick('nostr');
+ const prefInHostFirst=pickedNostr[0]===inHost&&!pickedNostr.includes(outOfHost);
+ NETM.noteDirect(false);NETM.noteDirect(false);
+ const fastR=NETM.fastRelay();
+ sent.length=0;wsSent.length=0;backoff=4000;PC_PROOF_AT=0;RELAY=false;
+ SIG.start(onSignal,()=>{});for(const r of SIG.relays)if(r.ws&&r.ws.onopen)r.ws.onopen();
+ const cP2=connect();await flush();
+ const fastRhiAt0=sent.some(x=>x.obj.t==='rhi')&&backoff>=60000;
+ drop();await cP2;
+ const allWire=JSON.stringify(sent)+JSON.stringify(wsSent);
+ const nonOfferWire=JSON.stringify(sent.filter(x=>x.obj.t!=='offer'));
+ const memLeaked=allWire.includes('biruni-net')||allWire.includes('cellular|')||allWire.includes('not-in-host-set')
+  ||nonOfferWire.includes('198.51')||allWire.includes('fastRelay')||allWire.includes('ownNeeded');
+
+ console.log(JSON.stringify({
+  rchaves,rhis,probeBeforeRtc:firstRchaveIdx>=0&&firstRchaveIdx<firstRtcIdx,
+  lcStatesStart,relayAfterSilence,stateAfterSilence,backoffAfterSilence,
+  r1,r2,r3,allOldClosed,noOldSocketKept,noOwnRightAfterRestart,
+  ownAt0,ownAt5,ownAt10,ownDelayWhenNeeded,ownAt0WhenNeeded,
+  nrRefusalAlive,busyKept,ownNotNeeded,ownNeeded,reqLimit0:!!reqMsg,nrOpenAt2s,nrClosedAt4s,qNoted,owAfter1,owAfter2,owAfter3,
+  prefInHostFirst,fastR,fastRhiAt0,memLeaked
+ }));
+ process.exit(0);
+})();
+"""
+p_p1 = os.path.join(work, "phase1.js")
+with open(p_p1, "w", encoding="utf-8") as fh:
+    fh.write(PHASE1_JS)
+rp1 = subprocess.run([node, p_p1, k_test], capture_output=True, text=True, encoding="utf-8", timeout=30)
+check(rp1.returncode == 0, f"phase 1 Node script exited cleanly: {rp1.stderr[-300:]}")
+p1 = json.loads(rp1.stdout.strip().splitlines()[-1]) if rp1.returncode == 0 and rp1.stdout.strip() else {}
+check(p1.get("probeBeforeRtc") is True and p1.get("rchaves") == [0, 1500] and p1.get("rhis") == [4000],
+      f"connect() probes at 0 (before RTCPeerConnection) and 1.5 s, sends rhi at 4 s ({p1.get('rchaves')}, {p1.get('rhis')})")
+check("connecting" in (p1.get("lcStatesStart") or []) and p1.get("relayAfterSilence") is False
+      and p1.get("stateAfterSilence") == "pcoff" and p1.get("backoffAfterSilence") == 4000,
+      f"linkCheck() shows connecting and drops RELAY to false / pcoff / backoff=4000 after 6 s silence ({p1})")
+check(p1.get("r1") is True and p1.get("r2") is False and p1.get("r3") is True
+      and p1.get("allOldClosed") is True and p1.get("noOldSocketKept") is True
+      and p1.get("noOwnRightAfterRestart") is True,
+      f"SIG.restart() closes all old sockets, reopens own lazily only, and throttles to 20 s ({p1})")
+check(p1.get("ownAt0") is False and p1.get("ownAt5") is False and p1.get("ownAt10") is True
+      and p1.get("ownDelayWhenNeeded") == 0 and p1.get("ownAt0WhenNeeded") is True,
+      f"own relay stays lazy at 10 s unless this network needed it before (0 s) ({p1})")
+check(p1.get("reqLimit0") is True and p1.get("nrOpenAt2s") is True and p1.get("nrClosedAt4s") is True
+      and p1.get("qNoted") is True and p1.get("owAfter1") is True and p1.get("owAfter2") is True
+      and p1.get("owAfter3") is True,
+      f"dead-socket checks: NostrRelay REQ limit 0 closes at 4 s; OwnRelay notes 'q' and closes after 2 missed pings")
+check(p1.get("nrRefusalAlive") is True, "a relay that refuses the question is alive: its socket stays")
+check(p1.get("busyKept") is True, "linkCheck() never cuts a line that is carrying a photo")
+check(p1.get("ownNotNeeded") is True and p1.get("ownNeeded") is True,
+      "our own relay is remembered only where no other relay brought the PC's word")
+check(p1.get("prefInHostFirst") is True and p1.get("fastR") is True and p1.get("fastRhiAt0") is True
+      and p1.get("memLeaked") is False,
+      f"network memory prioritizes host-set relays, fast-relays after 2 direct fails at 60 s backoff, and never leaks on wire")
+
 shutil.rmtree(work, ignore_errors=True)
 print("ALL PASS" if not failures else f"{len(failures)} FAILED", flush=True)
 sys.exit(1 if failures else 0)

@@ -648,6 +648,73 @@ check(rec5_orig.get("preview") is False and orig_size == 8000,
 check(wait(lambda: js("(async()=>{window._afterOrig=(await all()).length})();window._afterOrig") == 0, 10),
       "after the signed original ack, the phone deletes the original from its waiting queue")
 
+# ---- phase 1: fast relay reachability (default directMs), lost probe retry, rhi fallback, honest link ----
+# 1) Direct blocked + default directMs (10 s): chip becomes `relay` within 3 s
+js(r"""(() => {
+ BR.ice = []; BR.directMs = 10000;
+ window._blockP2P = true;
+ window._dropMode = 'none'; window._droppedProbes = 0;
+ const scrubSdp = s => String(s || '').replace(/a=candidate:(\S+) (\d+) udp (\d+) \S+ \d+ typ host/gi,
+  'a=candidate:$1 $2 udp $3 192.0.2.1 9 typ host');
+ if (!window._origSigSend2) window._origSigSend2 = SIG.send.bind(SIG);
+ SIG.send = async (obj, z) => {
+  if (obj && obj.t === 'rchave') {
+   if (window._dropMode === 'first' && window._droppedProbes === 0) { window._droppedProbes++; return; }
+   if (window._dropMode === 'all') { window._droppedProbes++; return; }
+  }
+  if (window._blockP2P && obj && obj.t === 'offer' && obj.sdp) obj = Object.assign({}, obj, {sdp: scrubSdp(obj.sdp)});
+  return await window._origSigSend2(obj, z);
+ };
+ window.RTCPeerConnection = function() {
+  const p = new window._origRTC({iceServers: []});
+  const origSetRemote = p.setRemoteDescription.bind(p);
+  p.setRemoteDescription = async (desc) => {
+   const sdp = window._blockP2P ? scrubSdp(desc.sdp) : desc.sdp;
+   return await origSetRemote({type: desc.type, sdp: sdp});
+  };
+  return p;
+ };
+ drop(); RELAY = false; PC_PROOF_AT = 0; lastState = ''; say(false, 'connecting');
+ connect();
+})();1""")
+t0 = time.monotonic()
+ok_fast = wait(lambda: js("$('dot').className.includes('relay')") is True, 3.0)
+dt_fast = time.monotonic() - t0
+check(ok_fast and dt_fast <= 3.0,
+      f"with direct blocked and default directMs, chip reaches 'relay' within 3 s ({dt_fast:.2f}s, state={js('lastState')})")
+
+# 2) First probe lost: chip still reaches `relay` within 5 s (second probe at 1.5 s)
+js(r"""(() => {
+ window._dropMode = 'first'; window._droppedProbes = 0;
+ drop(); RELAY = false; PC_PROOF_AT = 0; lastState = ''; say(false, 'connecting');
+ connect();
+})();1""")
+t0 = time.monotonic()
+ok_lost1 = wait(lambda: js("$('dot').className.includes('relay')") is True, 5.0)
+dt_lost1 = time.monotonic() - t0
+check(ok_lost1 and dt_lost1 <= 5.0 and js("window._droppedProbes") == 1,
+      f"with first probe lost, chip reaches 'relay' within 5 s ({dt_lost1:.2f}s, dropped={js('window._droppedProbes')})")
+
+# 3) A PC that ignores rchave still links through rhi (at 4 s)
+js(r"""(() => {
+ window._dropMode = 'all'; window._droppedProbes = 0;
+ drop(); RELAY = false; PC_PROOF_AT = 0; lastState = ''; say(false, 'connecting');
+ connect();
+})();1""")
+ok_rhi = wait(lambda: js("$('dot').className.includes('relay')") is True, 8.0)
+ok_rhi_relay = wait(lambda: js("RELAY === true && $('dot').className.includes('relay')") is True, 12.0)
+check(ok_rhi and ok_rhi_relay and (js("window._droppedProbes") or 0) >= 2,
+      f"a PC that ignores rchave still links through rhi (relay={js('RELAY')}, dropped={js('window._droppedProbes')})")
+
+# 4) Receiver stopped: chip leaves `relay`
+js("window._dropMode = 'none'; 1")
+host.stop()
+check(wait(lambda: not host.running(), 10), "the hidden receiver ends when the photos stop")
+js("linkCheck(); 1")
+ok_left = wait(lambda: js("RELAY === false && !$('dot').className.includes('relay') && lastState === 'pcoff'") is True, 12.0)
+dot_cls = js("$('dot').className")
+check(ok_left, f"after receiver stops, chip leaves 'relay' and shows pcoff (dot={dot_cls}, state={js('lastState')})")
+
 # ---- the receiver page is for this PC only -------------------------------------------------------------
 import http.client  # noqa: E402
 import ssl  # noqa: E402
@@ -664,8 +731,6 @@ check(not CSP_REFUSED, "the whole trip ran under the page's CSP, nothing refused
 inj = js("(()=>{try{const s=document.createElement('script');s.textContent='window._injected=1';document.head.append(s);return 'ran'}catch(e){return 'blocked:'+e.name}})()")
 check(js("window._injected===1") is False and (inj == "blocked:TypeError" or wait(lambda: CSP_REFUSED, 5)),
       "… and a script slipped into the page is refused (Trusted Types or the policy: %s)" % inj)
-host.stop()
-check(wait(lambda: not host.running(), 10), "the hidden receiver ends when the photos stop")
 srv.stop()
 shutil.rmtree(work, ignore_errors=True)
 print("ALL PASS" if not failures else f"{len(failures)} FAILED", flush=True)
