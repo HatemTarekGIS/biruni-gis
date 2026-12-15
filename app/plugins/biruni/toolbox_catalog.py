@@ -18,7 +18,7 @@ CATEGORIES = [
         "biruni:scantoparcels", "biruni:arabicjoin", "biruni:whatsapplocations",
     ]),
     ("opendata", "Free open data", "world-download", [
-        "biruni:downloadosm", "biruni:downloadoverture", "biruni:cadastrelookup", "biruni:downloadsentinel2", "biruni:downloaddem", "biruni:downloadlandcover",
+        "biruni:downloadosm", "biruni:downloadoverture", "biruni:cadastrelookup", "biruni:downloadsentinel2", "biruni:downloaddem", "biruni:downloadlandcover", "biruni:peopleinpolygons", "biruni:exportgdb",
         "biruni:downloadboundaries", "cmd:sample_data",
     ]),
     ("import", "Import", "table-import", [

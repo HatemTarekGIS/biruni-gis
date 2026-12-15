@@ -9,10 +9,11 @@ import os
 from qgis.core import QgsProject, QgsProviderRegistry, QgsVectorLayer
 
 from .i18n import tr
+from .theme import TOKENS
 
 REMOTE = {"postgres", "oracle", "mssql", "hana", "db2", "wfs", "oapif", "arcgisfeatureserver", "arcgismapserver",
           "virtual", "sensorthings", "WFS"}
-ICON_COLOR = "#8a94a6"  # readable on light and dark themes
+ICON_COLOR = TOKENS["light"]["control_border"]  # >= 3:1 on both light and dark themes
 # "retired": badges taken off their layers but kept alive - the layer tree view keeps plain pointers to a node's
 # badges, and a badge deleted while still listed there crashed Biruni (a project read again, a crash restore)
 _state = {"iface": None, "indicators": {}, "conns": [], "pending": set(), "timer": None, "retired": []}

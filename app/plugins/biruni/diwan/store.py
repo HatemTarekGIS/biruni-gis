@@ -264,6 +264,41 @@ class Diwan:
                 out[r[0]] = {"geom": r[2], "attrs": json.loads(r[3]) if r[3] else {}, "at": r[4]}
         return out
 
+    def deleted_features(self, table):
+        """Features of ``table`` whose latest logged state is a deletion, newest deletion first.
+
+        Returns [{uid, deleted_seq, deleted_at, deleted_who, deleted_how, last_seq, geom, attrs, summary}].
+        """
+        rows = self.con.execute(
+            "SELECT uid, seq, at, who, how FROM diwan_log WHERE op='delete' AND seq IN "
+            "(SELECT MAX(seq) FROM diwan_log WHERE table_name=? GROUP BY uid) ORDER BY seq DESC", (table,)).fetchall()
+        out = []
+        for uid, del_seq, del_at, del_who, del_how in rows:
+            prev = self.con.execute(
+                "SELECT seq, geom, attrs FROM diwan_log WHERE table_name=? AND uid=? AND seq<? AND op!='delete' "
+                "ORDER BY seq DESC LIMIT 1", (table, uid, del_seq)).fetchone()
+            if prev is None:
+                continue
+            attrs = json.loads(prev[2]) if prev[2] else {}
+            parts = []
+            for k, v in attrs.items():
+                if v not in (None, "") and not isinstance(v, dict):
+                    parts.append(f"{k}={v}")
+                    if len(parts) >= 3:
+                        break
+            out.append({
+                "uid": uid,
+                "deleted_seq": del_seq,
+                "deleted_at": del_at,
+                "deleted_who": del_who or "",
+                "deleted_how": del_how or "",
+                "last_seq": prev[0],
+                "geom": prev[1],
+                "attrs": attrs,
+                "summary": " · ".join(parts),
+            })
+        return out
+
     def changes(self, table=None, since=None, limit=200):
         """The last versions logged, newest first (for a "what happened" list)."""
         sql = "SELECT seq, table_name, uid, op, at, who, how FROM diwan_log WHERE how != 'initial'"

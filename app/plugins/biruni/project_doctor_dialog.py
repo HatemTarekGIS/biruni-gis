@@ -1,7 +1,7 @@
 """Project doctor window: overview, broken data paths, where data is used, renaming the project."""
 import os
 
-from qgis.core import QgsProject
+from qgis.core import QgsProject, QgsSettings
 from qgis.PyQt.QtCore import Qt, QUrl
 from qgis.PyQt.QtGui import QDesktopServices
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
@@ -9,9 +9,17 @@ from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QD
                                  QMessageBox, QPushButton, QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
                                  QWidget)
 
-from . import project_doctor as doc
+from . import project_doctor as doc, theme, widgets
 from .i18n import tr
 from .version import APP_NAME
+
+
+def _tokens(plugin=None):
+    tm = getattr(plugin, "theme", None) if plugin is not None else None
+    if tm is not None and hasattr(tm, "tokens"):
+        return tm.tokens()
+    mode = QgsSettings().value(theme.SETTING, "system")
+    return theme.TOKENS["dark" if (mode == "dark" or (mode == "system" and theme.system_is_dark())) else "light"]
 
 
 def _default_folders():
@@ -68,6 +76,7 @@ class ProjectDoctorDialog(QDialog):
     def __init__(self, plugin, tab="overview", parent=None):
         super().__init__(parent or (plugin.iface.mainWindow() if plugin else None))
         self.plugin = plugin
+        self.setObjectName("BiruniProjectDoctor")
         self.setWindowTitle(tr("Project doctor"))
         self.resize(820, 560)
         v = QVBoxLayout(self)
@@ -81,7 +90,12 @@ class ProjectDoctorDialog(QDialog):
         bb.rejected.connect(self.reject)
         v.addWidget(bb)
         self.tabs.setCurrentIndex(self.TABS.index(tab) if tab in self.TABS else 0)
+        self.refresh_theme()
         self.refresh_overview()
+
+    def refresh_theme(self):
+        self.setStyleSheet(widgets.panel_qss(_tokens(self.plugin), "BiruniProjectDoctor"))
+        widgets.rtl_labels(self)
 
     # ---- overview ------------------------------------------------------------------------------------
     def _overview_tab(self):
@@ -105,6 +119,9 @@ class ProjectDoctorDialog(QDialog):
         row.addWidget(b)
         b = QPushButton(tr("Copy all data into the project folder"))
         b.clicked.connect(self._consolidate)
+        row.addWidget(b)
+        b = QPushButton(tr("Before packaging…"))
+        b.clicked.connect(self._open_package_health)
         row.addWidget(b)
         b = QPushButton(tr("Check again"))
         b.clicked.connect(self.refresh_overview)
@@ -138,6 +155,12 @@ class ProjectDoctorDialog(QDialog):
                  tr("{n} temporary layers will be lost when Biruni closes")),
             item(rep["outside"], tr("All data is inside the project folder."),
                  tr("{n} layers are stored outside the project folder")),
+            item(rep["web_services"], tr("No online / database layers."),
+                 tr("{n} web or database layers need a live connection")),
+            item(rep["fonts"], tr("Only standard fonts are used."),
+                 tr("{n} non-standard fonts may not be installed on another computer")),
+            item(rep["svgs"], tr("No external SVG symbols or pictures."),
+                 tr("{n} external SVG files will not travel unless embedded")),
             item(rep["big"], tr("No very large layers."), tr("{n} very large layers may make the map slow")),
             ("<li>⚠ " + tr("This project contains code ({what}). Biruni does not run it unless you trust the project.")
              .format(what=doc.code_summary(rep["code"])) + "</li>") if rep.get("code")
@@ -150,6 +173,18 @@ class ProjectDoctorDialog(QDialog):
     def _store_temporary(self):
         self.plugin.project.store_temporary_layers()
         self.refresh_overview()
+
+    def _open_package_health(self):
+        try:
+            from .project import project_folder
+
+            pf = project_folder()
+        except Exception:  # noqa: BLE001
+            pf = None
+        dlg = PackageHealthDialog(self.plugin, folder=pf, parent=self)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            if self.plugin is not None and getattr(self.plugin, "project", None) is not None:
+                self.plugin.project.package()
 
     def _consolidate(self):
         self.plugin.project.consolidate()
@@ -353,6 +388,92 @@ class ProjectDoctorDialog(QDialog):
             return
         self.cur_name.setText(name)
         self.plugin.iface.messageBar().pushSuccess(APP_NAME, tr("The project is now {p}").format(p=new))
+
+
+def _fill_travel_tree(tree, health):
+    tree.clear()
+    groups = [
+        (tr("Web and database services ({n})"),
+         [(w["name"], tr("Provider: {p} — needs a live connection").format(p=w["provider"]))
+          for w in health.get("web_services", [])]),
+        (tr("Files outside the project folder ({n})"),
+         [(f["name"], (tr("Will be copied into the ZIP: {p}") if f.get("will_copy")
+                       else tr("Cannot be copied into the ZIP: {p}")).format(p=f["path"]))
+          for f in health.get("files_outside", [])]),
+        (tr("Missing data sources ({n})"),
+         [(b["name"], b["path"] or tr("File not found")) for b in health.get("broken", [])]),
+        (tr("Non-standard fonts ({n})"),
+         [(f["font"], tr("Used in: {w}").format(w=", ".join(f["where"]))) for f in health.get("fonts", [])]),
+        (tr("External SVG files ({n})"),
+         [(os.path.basename(s["path"]),
+           (tr("Missing file — used in {w}: {p}") if s.get("missing")
+            else tr("Used in {w} (embed or copy into project): {p}")).format(w=s["where"], p=s["path"]))
+          for s in health.get("svgs", [])]),
+    ]
+    for title_tpl, entries in groups:
+        if not entries:
+            continue
+        top = QTreeWidgetItem([title_tpl.format(n=len(entries)), "", ""])
+        for name, detail in entries:
+            QTreeWidgetItem(top, ["", name, detail])
+        tree.addTopLevelItem(top)
+        top.setExpanded(True)
+    tree.resizeColumnToContents(0)
+    tree.resizeColumnToContents(1)
+
+
+def _travel_summary(health):
+    if not health.get("has_issues"):
+        return tr("Everything in this project is ready to travel in a ZIP package.")
+    total = (len(health.get("web_services", [])) + len(health.get("files_outside", []))
+             + len(health.get("broken", [])) + len(health.get("fonts", [])) + len(health.get("svgs", [])))
+    return tr("{n} item(s) will not travel or need attention before packaging.").format(n=total)
+
+
+class PackageHealthDialog(QDialog):
+    """Pre-package health check shown before writing a project ZIP."""
+
+    def __init__(self, plugin=None, folder=None, parent=None, health=None):
+        win = parent or (plugin.iface.mainWindow() if plugin and getattr(plugin, "iface", None) else None)
+        super().__init__(win)
+        self.plugin = plugin
+        self.health = health if health is not None else doc.travel_health(project_folder=folder)
+        self.setObjectName("BiruniPackageHealth")
+        self.setWindowTitle(tr("Project Health Before Packaging"))
+        self.resize(740, 480)
+
+        v = QVBoxLayout(self)
+        v.setContentsMargins(16, 14, 16, 12)
+        v.setSpacing(10)
+        v.addWidget(widgets.title(tr("Project Health Before Packaging")))
+        v.addWidget(widgets.hint(tr(
+            "Review what will not travel in the ZIP (web services, files outside the project folder, missing data, "
+            "non-standard fonts and external SVG files) before writing the archive.")))
+
+        self.tree = QTreeWidget()
+        self.tree.setHeaderLabels([tr("Category"), tr("Item"), tr("Detail")])
+        self.tree.setRootIsDecorated(True)
+        self.tree.header().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        _fill_travel_tree(self.tree, self.health)
+        v.addWidget(self.tree, 1)
+
+        self.summary = QLabel(_travel_summary(self.health))
+        self.summary.setObjectName("Value")
+        self.summary.setWordWrap(True)
+        v.addWidget(self.summary)
+
+        bb = QDialogButtonBox()
+        self.proceed = bb.addButton(tr("Continue to Package…"), QDialogButtonBox.ButtonRole.AcceptRole)
+        self.proceed.setObjectName("Primary")
+        bb.addButton(tr("Cancel"), QDialogButtonBox.ButtonRole.RejectRole)
+        bb.accepted.connect(self.accept)
+        bb.rejected.connect(self.reject)
+        v.addWidget(bb)
+        self.refresh_theme()
+
+    def refresh_theme(self):
+        self.setStyleSheet(widgets.panel_qss(_tokens(self.plugin), "BiruniPackageHealth"))
+        widgets.rtl_labels(self)
 
 
 def open_dialog(plugin, tab="overview"):

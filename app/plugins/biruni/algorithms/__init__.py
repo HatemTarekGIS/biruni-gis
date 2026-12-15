@@ -27,6 +27,11 @@ def algorithm_classes():
         for _name, cls in inspect.getmembers(module, inspect.isclass):
             if issubclass(cls, BiruniAlgorithm) and cls.ID and cls.__module__ == module.__name__:
                 found.append(cls)
+    try:                                   # lives beside its window, outside this package
+        from ..export_gdb import ExportToFileGdb
+        found.append(ExportToFileGdb)
+    except Exception as e:
+        QgsMessageLog.logMessage(f"export_gdb: {e}", "Biruni GIS")
     return found
 
 

@@ -1,18 +1,20 @@
 """The Diwan panel: turn a GeoPackage into a Diwan, see the history of the selected feature (and put an old version
 back as an ordinary, undoable edit), the layer as it was at any moment, and the round trip through other formats
 (export with the identities, bring the edited copy back)."""
+import base64
 import datetime as dt
 import json
 import os
 
-from qgis.core import QgsFeature, QgsGeometry, QgsProject, QgsVectorLayer, QgsWkbTypes
+from qgis.core import QgsFeature, QgsGeometry, QgsProject, QgsSettings, QgsVectorLayer, QgsWkbTypes
 from qgis.gui import QgsRubberBand
-from qgis.PyQt.QtCore import QDateTime, Qt
+from qgis.PyQt.QtCore import QByteArray, QDateTime, Qt
 from qgis.PyQt.QtGui import QColor
-from qgis.PyQt.QtWidgets import (QDateTimeEdit, QDockWidget, QFileDialog, QHBoxLayout, QInputDialog, QLabel,
-                                 QListWidget, QListWidgetItem, QMessageBox, QPushButton, QVBoxLayout, QWidget)
+from qgis.PyQt.QtWidgets import (QAbstractItemView, QDateTimeEdit, QDockWidget, QFileDialog, QHBoxLayout,
+                                 QInputDialog, QLabel, QListWidget, QListWidgetItem, QMessageBox, QPushButton,
+                                 QVBoxLayout, QWidget)
 
-from .. import background
+from .. import background, theme, widgets
 from ..i18n import tr
 from ..version import APP_NAME
 from . import branch, live
@@ -77,6 +79,19 @@ class DiwanDock(QDockWidget):
         self.restore_btn.clicked.connect(self.restore)
         v.addWidget(self.restore_btn)
 
+        v.addWidget(QLabel("<b>" + tr("Deleted features") + "</b>"))
+        self.deleted_list = QListWidget()
+        self.deleted_list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.deleted_list.setMaximumHeight(130)
+        self.deleted_list.itemSelectionChanged.connect(self._on_deleted_selection)
+        v.addWidget(self.deleted_list)
+        self.undelete_btn = QPushButton(tr("Restore deleted feature(s)"))
+        self.undelete_btn.setToolTip(tr("Brings the chosen deleted features back as an ordinary undoable edit: "
+                                        "undo with Ctrl+Z, save to keep them."))
+        self.undelete_btn.setEnabled(False)
+        self.undelete_btn.clicked.connect(lambda: self.restore_deleted())
+        v.addWidget(self.undelete_btn)
+
         v.addWidget(QLabel("<b>" + tr("The layer as it was") + "</b>"))
         row = QHBoxLayout()
         self.when = QDateTimeEdit(QDateTime.currentDateTime())
@@ -135,7 +150,18 @@ class DiwanDock(QDockWidget):
         self._layer = None
         if self.iface is not None:
             self.iface.currentLayerChanged.connect(self.refresh)
+        self.refresh_theme()
         self.refresh()
+
+    def refresh_theme(self):
+        tm = getattr(self.plugin, "theme", None) if self.plugin is not None else None
+        if tm is not None and hasattr(tm, "tokens"):
+            tok = tm.tokens()
+        else:
+            mode = QgsSettings().value(theme.SETTING, "system")
+            tok = theme.TOKENS["dark" if (mode == "dark" or (mode == "system" and theme.system_is_dark())) else "light"]
+        self.setStyleSheet(widgets.panel_qss(tok, "BiruniDiwan"))
+        widgets.rtl_labels(self)
 
     # -- what is selected --
     def layer(self):
@@ -175,6 +201,7 @@ class DiwanDock(QDockWidget):
         self.enable_btn.setVisible(path is not None and found is None)
         self._fill_branches(found)
         self._fill_versions()
+        self._fill_deleted(found)
 
     def _forget(self):
         if self._layer is not None:
@@ -239,6 +266,90 @@ class DiwanDock(QDockWidget):
             return
         self.iface.messageBar().pushSuccess(APP_NAME, tr("The Diwan is on: {n} features registered.").format(n=n))
         self.refresh()
+
+    def _fill_deleted(self, found):
+        self.deleted_list.clear()
+        self.undelete_btn.setEnabled(False)
+        if found is None:
+            return
+        with Diwan(found[0]) as d:
+            deleted = d.deleted_features(found[1])
+        if not deleted:
+            self.deleted_list.addItem(tr("No deleted features."))
+            return
+        for item in deleted:
+            label = f"{local_time(item['deleted_at'])}"
+            if item["summary"]:
+                label += f" · {item['summary']}"
+            if item["deleted_who"]:
+                label += f" · {item['deleted_who']}"
+            it = QListWidgetItem(label)
+            it.setData(ROLE, item)
+            self.deleted_list.addItem(it)
+
+    def _on_deleted_selection(self):
+        chosen = [it.data(ROLE) for it in self.deleted_list.selectedItems() if it.data(ROLE)]
+        self.undelete_btn.setEnabled(bool(chosen))
+        if self.band is None:
+            return
+        self.band.reset()
+        if not chosen or self.layer() is None:
+            return
+        geom = None
+        for item in chosen:
+            if not item.get("geom"):
+                continue
+            g = QgsGeometry()
+            g.fromWkb(wkb_of(item["geom"]))
+            if not g.isNull():
+                geom = g if geom is None else geom.combine(g)
+        if geom is not None and not geom.isNull():
+            self.band.setToGeometry(geom, self.layer())
+
+    def restore_deleted(self, items=None, layer=None):
+        """Restore the chosen deleted features as an ordinary undoable edit on the layer."""
+        lyr = layer if layer is not None else self.layer()
+        chosen = list(items) if items is not None else [
+            it.data(ROLE) for it in self.deleted_list.selectedItems() if it.data(ROLE)]
+        if not chosen or lyr is None:
+            return 0
+        if not lyr.isEditable() and not lyr.startEditing():
+            QMessageBox.warning(self, APP_NAME, tr("The layer cannot be edited."))
+            return 0
+        fields = lyr.fields()
+        pk = set(lyr.primaryKeyAttributes())
+        lyr.beginEditCommand(tr("Restore {n} deleted feature(s)").format(n=len(chosen)))
+        added = 0
+        for item in chosen:
+            f = QgsFeature(fields)
+            if lyr.isSpatial() and item.get("geom"):
+                g = QgsGeometry()
+                g.fromWkb(wkb_of(item["geom"]))
+                if not g.isNull():
+                    f.setGeometry(g)
+            for name, value in (item.get("attrs") or {}).items():
+                idx = fields.indexOf(name)
+                if idx < 0 or idx in pk:
+                    continue
+                if isinstance(value, dict) and "base64" in value:
+                    value = QByteArray(base64.b64decode(value["base64"]))
+                f.setAttribute(idx, value)
+            if lyr.addFeature(f):
+                added += 1
+        if added:
+            lyr.endEditCommand()
+            lyr.triggerRepaint()
+            if self.band is not None:
+                self.band.reset()
+            if self.iface is not None:
+                self.iface.messageBar().pushInfo(
+                    APP_NAME, tr("{n} deleted feature(s) restored as an edit: save the layer to keep them, or undo "
+                                 "with Ctrl+Z.").format(n=added))
+        else:
+            lyr.destroyEditCommand()
+            if self.iface is not None:
+                self.iface.messageBar().pushWarning(APP_NAME, tr("The deleted features could not be restored."))
+        return added
 
     def restore(self):
         """The chosen version becomes an edit of the layer (undoable, not saved yet)."""

@@ -9,7 +9,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QD
                                  QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
                                  QTableWidget, QTableWidgetItem, QVBoxLayout)
 
-from . import smart_table as st
+from . import smart_table as st, theme, widgets
 from .i18n import tr
 from .project import copy_vector_into_gpkg, project_folder, project_gpkg
 from .version import APP_NAME
@@ -22,10 +22,11 @@ EXTENSIONS = (".xlsx", ".xlsm", ".xls", ".ods", ".csv", ".txt", ".tsv")
 
 class SmartTableDialog(QDialog):
     def __init__(self, plugin, path=None):
-        super().__init__(plugin.iface.mainWindow())
+        super().__init__(plugin.iface.mainWindow() if plugin and getattr(plugin, "iface", None) else None)
         self.plugin = plugin
-        self.iface = plugin.iface
+        self.iface = plugin.iface if plugin is not None else None
         self.headers, self.data, self.det = [], [], st.Detection()
+        self.setObjectName("BiruniSmartTable")
         self.setWindowTitle(tr("Add Points from a Table"))
         self.resize(820, 620)
         v = QVBoxLayout(self)
@@ -38,11 +39,15 @@ class SmartTableDialog(QDialog):
         self.path.editingFinished.connect(lambda: self.load(self.path.text()))
         browse = QPushButton(tr("Browse…"))
         browse.clicked.connect(self._browse)
+        self.paste_btn = QPushButton(tr("Paste from clipboard"))
+        self.paste_btn.setToolTip(tr("Paste cells copied from Excel, WKT geometries, 'lat, lon' lines or Google Maps links"))
+        self.paste_btn.clicked.connect(self.paste_clipboard)
         self.sheet = QComboBox()
         self.sheet.setMinimumWidth(140)
         self.sheet.currentIndexChanged.connect(lambda *_: self._read_sheet())
         row.addWidget(self.path, 1)
         row.addWidget(browse)
+        row.addWidget(self.paste_btn)
         row.addWidget(self.sheet)
         v.addLayout(row)
 
@@ -66,7 +71,7 @@ class SmartTableDialog(QDialog):
         cols = QHBoxLayout()
         self.xcol, self.ycol = QComboBox(), QComboBox()
         self.xlabel, self.ylabel = QLabel(), QLabel()
-        swap = QPushButton("⇄")
+        swap = QPushButton("↔")
         swap.setToolTip(tr("Swap the two columns"))
         swap.setFixedWidth(36)
         swap.clicked.connect(self._swap)
@@ -96,18 +101,65 @@ class SmartTableDialog(QDialog):
 
         bb = QDialogButtonBox()
         self.ok = bb.addButton(tr("Add to map"), QDialogButtonBox.ButtonRole.AcceptRole)
-        bb.addButton(QDialogButtonBox.StandardButton.Cancel)
+        self.ok.setObjectName("Primary")
+        bb.addButton(tr("Cancel"), QDialogButtonBox.ButtonRole.RejectRole)
         bb.accepted.connect(self._add)
         bb.rejected.connect(self.reject)
         v.addWidget(bb)
         self._busy = False
         self.layer = None
+        self.refresh_theme()
         if path:
             self.load(path)
         else:
             self._refresh_summary()
 
+    def _tokens(self):
+        tm = getattr(self.plugin, "theme", None) if self.plugin is not None else None
+        if tm is not None and hasattr(tm, "tokens"):
+            return tm.tokens()
+        mode = QgsSettings().value(theme.SETTING, "system")
+        return theme.TOKENS["dark" if (mode == "dark" or (mode == "system" and theme.system_is_dark())) else "light"]
+
+    def refresh_theme(self):
+        self.setStyleSheet(widgets.panel_qss(self._tokens(), "BiruniSmartTable"))
+        widgets.rtl_labels(self)
+
     # ---- loading -------------------------------------------------------------
+    def paste_clipboard(self):
+        cb = QApplication.clipboard()
+        text = cb.text() if cb is not None else ""
+        if not text or not text.strip():
+            self.summary.setText(f"<span style='color:{self._tokens()['warning']}'>"
+                                 + tr("The clipboard is empty. Copy cells from Excel, WKT, coordinates or Google Maps "
+                                      "links first.") + "</span>")
+            return False
+        return self.load_text(text)
+
+    def load_text(self, text, name=None):
+        """Load pasted text (Excel cells, WKT, 'lat, lon' lines, Google Maps links) into the dialog."""
+        try:
+            rows = st.read_text_rows(text)
+        except ValueError as e:
+            QMessageBox.warning(self, APP_NAME, str(e))
+            return False
+        if not rows:
+            self.headers, self.data, self.det = [], [], st.Detection()
+            self._fill_table()
+            self.summary.setText(f"<span style='color:{self._tokens()['warning']}'>"
+                                 + tr("No rows were found in the pasted text.") + "</span>")
+            self.ok.setEnabled(False)
+            return False
+        self._busy = True
+        self.path.clear()
+        self.sheet.clear()
+        self.sheet.setVisible(False)
+        self._busy = False
+        self.name.setText(name or tr("Pasted points"))
+        self.headers, self.data = st.split_header(rows)
+        self.det = st.detect(self.headers, self.data)
+        self._apply_detection()
+        return True
     def _browse(self):
         start = QgsSettings().value(DIR_KEY, os.path.expanduser("~"))
         path, _ = QFileDialog.getOpenFileName(self, tr("Add Points from a Table"), start, FILTER)
@@ -179,14 +231,15 @@ class SmartTableDialog(QDialog):
         saved = QgsSettings().value(CRS_KEY, "")
         if saved:
             return QgsCoordinateReferenceSystem(saved)
-        canvas = self.iface.mapCanvas()
-        ext = canvas.extent()
-        if canvas.layerCount() and ext.width() > 0:
-            wgs = QgsCoordinateReferenceSystem("EPSG:4326")
-            tr_ = QgsCoordinateTransform(canvas.mapSettings().destinationCrs(), wgs, QgsProject.instance())
-            c = tr_.transform(ext.center())
-            if abs(c.y()) < 84 and ext.width() < 2e6:
-                return QgsCoordinateReferenceSystem(f"EPSG:{st.utm_epsg(c.x(), c.y())}")
+        if self.iface is not None:
+            canvas = self.iface.mapCanvas()
+            ext = canvas.extent()
+            if canvas.layerCount() and ext.width() > 0:
+                wgs = QgsCoordinateReferenceSystem("EPSG:4326")
+                tr_ = QgsCoordinateTransform(canvas.mapSettings().destinationCrs(), wgs, QgsProject.instance())
+                c = tr_.transform(ext.center())
+                if abs(c.y()) < 84 and ext.width() < 2e6:
+                    return QgsCoordinateReferenceSystem(f"EPSG:{st.utm_epsg(c.x(), c.y())}")
         return QgsCoordinateReferenceSystem()
 
     # ---- manual corrections ------------------------------------------------------
@@ -217,7 +270,9 @@ class SmartTableDialog(QDialog):
         self.table.setHorizontalHeaderLabels(self.headers)
         hot = {self.xcol.currentIndex()} | ({self.ycol.currentIndex()} if self.mode.currentData() in
                                             (st.GEOGRAPHIC, st.PROJECTED) else set())
-        tint = QBrush(QColor(37, 99, 235, 40))
+        acc = QColor(self._tokens()["accent"])
+        acc.setAlpha(45)
+        tint = QBrush(acc)
         for r, row in enumerate(shown):
             for c in range(len(self.headers)):
                 v = row[c] if c < len(row) else None
@@ -235,8 +290,9 @@ class SmartTableDialog(QDialog):
         self.ylabel.setText(tr("Latitude") if mode == st.GEOGRAPHIC else tr("Northing (Y)"))
         self.ylabel.setEnabled(two)
         if not self.headers:
-            self.summary.setText(tr("Choose an Excel or CSV file. Biruni GIS finds the coordinate columns by itself "
-                                    "- degrees, degrees-minutes-seconds, UTM, map links or WKT."))
+            self.summary.setText(tr("Choose an Excel or CSV file, or paste from the clipboard. Biruni GIS finds the "
+                                    "coordinate columns by itself - degrees, degrees-minutes-seconds, UTM, map links "
+                                    "or WKT."))
             self.ok.setEnabled(False)
             return
         if not self.det.mode:
@@ -252,8 +308,8 @@ class SmartTableDialog(QDialog):
         if self.det.swapped:
             parts.append(tr("The columns were named the other way round - Biruni GIS swapped them."))
         if mode == st.PROJECTED and not self.crs.crs().isValid():
-            parts.append("<span style='color:#d97706'>" + tr("Choose the coordinate system of the easting/northing "
-                                                             "values.") + "</span>")
+            parts.append(f"<span style='color:{self._tokens()['warning']}'>"
+                         + tr("Choose the coordinate system of the easting/northing values.") + "</span>")
         where = self._where(located)
         if where:
             parts.append(where)
@@ -282,11 +338,11 @@ class SmartTableDialog(QDialog):
             t = QgsCoordinateTransform(self.crs.crs(), QgsCoordinateReferenceSystem("EPSG:4326"), QgsProject.instance())
             c = t.transform(QgsPointXY(cx, cy))
         except Exception:
-            return "<span style='color:#dc2626'>" + tr("These values do not fit the chosen coordinate system.") + \
-                "</span>"
+            return f"<span style='color:{self._tokens()['danger']}'>" + tr(
+                "These values do not fit the chosen coordinate system.") + "</span>"
         if not (abs(c.y()) <= 90 and abs(c.x()) <= 180):
-            return "<span style='color:#dc2626'>" + tr("These values do not fit the chosen coordinate system.") + \
-                "</span>"
+            return f"<span style='color:{self._tokens()['danger']}'>" + tr(
+                "These values do not fit the chosen coordinate system.") + "</span>"
         place = ""
         try:
             from .places import country_at
@@ -319,14 +375,15 @@ class SmartTableDialog(QDialog):
         if self.det.mode == st.PROJECTED:
             QgsSettings().setValue(CRS_KEY, self.crs.crs().authid())
         self.layer = layer
-        canvas = self.iface.mapCanvas()
-        t = QgsCoordinateTransform(layer.crs(), canvas.mapSettings().destinationCrs(), QgsProject.instance())
-        ext = t.transformBoundingBox(layer.extent())
-        ext.scale(1.2)
-        if ext.width() == 0:
-            ext.grow(500 if not canvas.mapSettings().destinationCrs().isGeographic() else 0.005)
-        canvas.setExtent(ext)
-        canvas.refresh()
+        if self.iface is not None:
+            canvas = self.iface.mapCanvas()
+            t = QgsCoordinateTransform(layer.crs(), canvas.mapSettings().destinationCrs(), QgsProject.instance())
+            ext = t.transformBoundingBox(layer.extent())
+            ext.scale(1.2)
+            if ext.width() == 0:
+                ext.grow(500 if not canvas.mapSettings().destinationCrs().isGeographic() else 0.005)
+            canvas.setExtent(ext)
+            canvas.refresh()
         msg = tr("{n} points were added.").format(n=layer.featureCount())
         if located.failed:
             rows = ", ".join(str(k + 2) for k in located.failed[:12]) + ("…" if len(located.failed) > 12 else "")
@@ -334,10 +391,11 @@ class SmartTableDialog(QDialog):
         if not gpkg:
             msg += " " + tr("The layer is temporary: it is lost when the project closes unless you save it "
                             "(right-click the layer, Export, Save Features As).")
-        if located.failed or not gpkg:
-            self.iface.messageBar().pushWarning(APP_NAME, msg)
-        else:
-            self.iface.messageBar().pushSuccess(APP_NAME, msg)
+        if self.iface is not None:
+            if located.failed or not gpkg:
+                self.iface.messageBar().pushWarning(APP_NAME, msg)
+            else:
+                self.iface.messageBar().pushSuccess(APP_NAME, msg)
         self.accept()
 
 

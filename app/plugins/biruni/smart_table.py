@@ -8,6 +8,7 @@ column, WKT, and projected coordinates (UTM and local grids). Pure Python
 except the reading of .xls/.ods files (GDAL) - testable headless.
 """
 import csv
+import io
 import math
 import os
 import re
@@ -23,8 +24,11 @@ LAT_NAMES = ("lat", "latitude", "y", "northing", "north", "n", "y_coord", "ycoor
 PAIR_NAMES = ("coordinates", "coordinate", "coords", "location", "latlon", "latlng", "lat_lon", "lat/lon", "position",
               "gps", "link", "map", "maps", "url", "الموقع", "الإحداثيات", "الاحداثيات", "اللوكيشن", "رابط", "الرابط")
 WKT_RE = re.compile(r"^\s*(MULTI)?(POINT|LINESTRING|POLYGON)\s*(Z|M|ZM)?\s*\(", re.I)
-LINK_RE = re.compile(r"(?:[?&](?:q|query|ll|daddr|destination)=|@|/place/)(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)")
+LINK_3D4D_RE = re.compile(r"!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)")
+LINK_RE = re.compile(r"(?:[?&](?:q|query|ll|daddr|destination)=(?:loc:)?|@|/place/|geo:)(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)")
 PAIR_RE = re.compile(r"^\s*\(?\s*(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*\)?\s*$")
+MAX_CLIPBOARD_BYTES = 20 * 1024 * 1024
+MAX_CLIPBOARD_ROWS = 200_000
 
 
 def normalise_text(value):
@@ -130,11 +134,11 @@ def parse_angle(value):
 
 
 def parse_pair(value):
-    """(lat, lon) from a map link, 'lat, lon' text or None."""
+    """(lat, lon) from a map link (coordinates in the URL only, no network), 'lat, lon' text, or None."""
     s = normalise_text(value)
     if not s:
         return None
-    m = LINK_RE.search(s)
+    m = LINK_3D4D_RE.search(s) or LINK_RE.search(s)
     if m is None:
         m = PAIR_RE.match(s)
     if m is None:
@@ -166,6 +170,21 @@ def list_sheets(path):
     return [""]
 
 
+def _read_csv_text(text, limit=None):
+    sample = text[:20000]
+    try:
+        dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
+        delim = dialect.delimiter
+    except csv.Error:
+        delim = max(",;\t|", key=sample.count)
+    rows = []
+    for row in csv.reader(io.StringIO(text, newline=""), delimiter=delim):
+        rows.append(row)
+        if limit and len(rows) >= limit:
+            break
+    return rows
+
+
 def _read_csv(path):
     raw = open(path, "rb").read()
     for enc in ("utf-8-sig", "cp1256", "latin-1"):
@@ -174,13 +193,66 @@ def _read_csv(path):
             break
         except UnicodeDecodeError:
             continue
-    sample = text[:20000]
-    try:
-        dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
-        delim = dialect.delimiter
-    except csv.Error:
-        delim = max(",;\t|", key=sample.count)
-    return [row for row in csv.reader(text.splitlines(), delimiter=delim)]
+    return _read_csv_text(text)
+
+
+def read_text_rows(text, limit=MAX_CLIPBOARD_ROWS):
+    """Parse pasted clipboard text into rows (lists of cell values).
+
+    Handles cells copied from Excel/Sheets (tab-separated), plain WKT lines,
+    'lat, lon' lines, Google Maps links (coordinates inside the URL only, no
+    network), and delimited CSV/text. Raises ValueError if text exceeds size limits.
+    """
+    if not text or not str(text).strip():
+        return []
+    text = str(text)
+    if len(text.encode("utf-8", "ignore")) > MAX_CLIPBOARD_BYTES:
+        raise ValueError("Clipboard text is too large (over 20 MB).")
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    if not lines:
+        return []
+    sample = lines[:50]
+
+    # 1. Tab-separated cells (Excel / Google Sheets copy)
+    if sum(1 for ln in sample if "\t" in ln) >= max(1, 0.5 * len(sample)):
+        rows = []
+        for row in csv.reader(io.StringIO(text, newline=""), delimiter="\t"):
+            rows.append(row)
+            if limit and len(rows) >= limit:
+                break
+        return rows
+
+    # 2. Pure WKT lines (protect commas inside WKT geometries from CSV splitting)
+    wkt_hits = sum(1 for ln in sample if WKT_RE.match(normalise_text(ln)))
+    if wkt_hits >= max(1, 0.6 * len(sample)):
+        body = lines[:limit] if limit else lines
+        if WKT_RE.match(normalise_text(body[0])):
+            return [["wkt"]] + [[ln] for ln in body]
+        return [[body[0]]] + [[ln] for ln in body[1:]]
+
+    # 3. Map links or plain 'lat, lon' lines (protect commas in URLs and preserve lat, lon order)
+    def _is_link_line(ln):
+        n = normalise_text(ln)
+        return bool(LINK_3D4D_RE.search(n) or LINK_RE.search(n) or re.search(r"https?://", n, re.I))
+
+    link_hits = sum(1 for ln in sample if _is_link_line(ln))
+    pair_hits = sum(1 for ln in sample if PAIR_RE.match(normalise_text(ln)))
+    if link_hits >= max(1, 0.6 * len(sample)) or pair_hits >= max(1, 0.6 * len(sample)):
+        body = lines[:limit] if limit else lines
+        # Check if lines are "label  https://..."
+        labeled = [re.match(r"^(.*?)\s+(https?://\S+)$", ln) for ln in body]
+        if link_hits and sum(1 for m in labeled if m and m.group(1).strip()) >= max(1, 0.5 * len(body)):
+            rows = [["label", "location"]]
+            for ln, m in zip(body, labeled):
+                rows.append([m.group(1).strip(), m.group(2).strip()] if m and m.group(1).strip() else ["", ln])
+            return rows
+        first_is_data = _is_link_line(body[0]) or bool(PAIR_RE.match(normalise_text(body[0])))
+        if first_is_data:
+            return [["location"]] + [[ln] for ln in body]
+        return [[body[0]]] + [[ln] for ln in body[1:]]
+
+    # 4. General delimited CSV/text
+    return _read_csv_text(text, limit=limit)
 
 
 def read_rows(path, sheet=None, limit=None):
@@ -330,7 +402,8 @@ def detect(headers, data):
         if sum(1 for v in vals if WKT_RE.match(normalise_text(v))) >= 0.8 * len(vals):
             det.mode, det.x = WKT, i
             return det
-        if sum(1 for v in vals if parse_pair(v)) >= 0.8 * len(vals) and not all(
+        pair_thresh = 0.5 if _name_score(h, PAIR_NAMES) > 0 else 0.8
+        if sum(1 for v in vals if parse_pair(v)) >= max(1, pair_thresh * len(vals)) and not all(
                 parse_number(v) is not None for v in vals):
             det.mode, det.x = PAIR, i
             return det

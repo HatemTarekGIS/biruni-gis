@@ -18,13 +18,15 @@ import os
 import re
 import shutil
 import tempfile
+import urllib.parse
 
-from qgis.core import (QgsBlockingNetworkRequest, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeature,
-                       QgsFeatureSink, QgsField, QgsFields, QgsProcessing, QgsProcessingException,
+from qgis.core import (QgsBlockingNetworkRequest, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsDistanceArea,
+                       QgsFeature, QgsFeatureSink, QgsField, QgsFields, QgsProcessing, QgsProcessingException,
                        QgsProcessingParameterBoolean, QgsProcessingParameterEnum, QgsProcessingParameterExtent,
-                       QgsProcessingParameterFeatureSink, QgsProcessingParameterNumber,
-                       QgsProcessingParameterRasterDestination, QgsProcessingParameterString, QgsProject,
-                       QgsRectangle, QgsVectorLayer, QgsWkbTypes)
+                       QgsProcessingParameterFeatureSink, QgsProcessingParameterFeatureSource,
+                       QgsProcessingParameterNumber, QgsProcessingParameterRasterDestination,
+                       QgsProcessingParameterRasterLayer, QgsProcessingParameterString, QgsProject, QgsRectangle,
+                       QgsVectorLayer, QgsWkbTypes)
 from qgis.PyQt.QtCore import QMetaType, QUrl
 from qgis.PyQt.QtNetwork import QNetworkRequest
 
@@ -44,6 +46,8 @@ DEM_URL = ("https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_{n
 WORLDCOVER_URL = ("https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/"
                   "ESA_WorldCover_10m_2021_v200_{ns}{lat:02d}{ew}{lon:03d}_Map.tif")
 GEOBOUNDARIES = "https://www.geoboundaries.org/api/current/gbOpen/{iso}/ADM{level}/"
+HTTP_TIMEOUT = 200               # seconds without a byte: Overpass may work for 180 s before it answers
+HTTP_MAX_BYTES = 400 * 1024 * 1024
 
 WORLDCOVER_CLASSES = [
     (10, "Tree cover", "#006400"), (20, "Shrubland", "#ffbb22"), (30, "Grassland", "#ffff4c"),
@@ -54,9 +58,13 @@ TITLES = [c[1] for c in WORLDCOVER_CLASSES]
 
 
 # ---- helpers ----------------------------------------------------------------
-def http(url, feedback=None, post=None, content_type="application/json"):
+def http(url, feedback=None, post=None, content_type="application/json", timeout=HTTP_TIMEOUT,
+         max_bytes=HTTP_MAX_BYTES):
+    if urllib.parse.urlparse(url).scheme.lower() != "https":
+        raise QgsProcessingException(tr("Only https:// downloads are allowed."))
     req = QNetworkRequest(QUrl(url))
     req.setRawHeader(b"User-Agent", USER_AGENT)
+    req.setTransferTimeout(int(timeout * 1000))
     br = QgsBlockingNetworkRequest()
     if post is not None:
         req.setHeader(QNetworkRequest.KnownHeaders.ContentTypeHeader, content_type)
@@ -65,7 +73,11 @@ def http(url, feedback=None, post=None, content_type="application/json"):
         err = br.get(req, True, feedback)
     if err != QgsBlockingNetworkRequest.ErrorCode.NoError:
         raise QgsProcessingException(tr("Download failed: {e}").format(e=br.errorMessage()))
-    return bytes(br.reply().content())
+    body = bytes(br.reply().content())
+    if max_bytes and len(body) > max_bytes:
+        raise QgsProcessingException(tr("Download exceeded the size limit ({m} MB).").format(
+            m=max_bytes // (1024 * 1024)))
+    return body
 
 
 def bbox_wgs84(alg, parameters, context, name="EXTENT"):
@@ -715,28 +727,187 @@ class DownloadBoundaries(RightsMixin, BiruniAlgorithm):
         url = info.get("gjDownloadURL") or info.get("simplifiedGeometryGeoJSON")
         feedback.pushInfo(f"{info.get('boundaryName', iso)} · {info.get('boundaryType', '')} · "
                           f"{info.get('boundarySource', '')} · {info.get('boundaryLicense', '')}")
-        tmp = os.path.join(tempfile.mkdtemp(prefix="biruni_gb_"), "boundaries.geojson")
-        with open(tmp, "wb") as f:
-            f.write(http(url, feedback))
-        src = QgsVectorLayer(tmp, "gb", "ogr")
-        if not src.isValid():
-            raise QgsProcessingException(tr("The answer could not be read."))
-        rights = data_rights.boundaries_rights(info, iso)
-        fields = QgsFields(src.fields())
-        for name in ("boundary_source", "boundary_licence"):
-            if fields.indexOf(name) < 0:
-                fields.append(QgsField(name, QMetaType.Type.QString))
-        sink, dest = self.parameterAsSink(parameters, "OUTPUT", context, fields, QgsWkbTypes.Type.MultiPolygon,
-                                          src.crs())
-        self.credit(dest, rights)
-        extra = [info.get("boundarySource") or "", info.get("boundaryLicense") or ""]
-        n = 0
-        for f in src.getFeatures():
-            g = f.geometry()
-            g.convertToMultiType()
-            out = QgsFeature(fields)
-            out.setGeometry(g)
-            out.setAttributes(list(f.attributes()) + extra)
-            sink.addFeature(out, QgsFeatureSink.Flag.FastInsert)
-            n += 1
+        work = tempfile.mkdtemp(prefix="biruni_gb_")
+        tmp = os.path.join(work, "boundaries.geojson")
+        try:
+            with open(tmp, "wb") as f:
+                f.write(http(url, feedback))
+            src = QgsVectorLayer(tmp, "gb", "ogr")
+            if not src.isValid():
+                raise QgsProcessingException(tr("The answer could not be read."))
+            rights = data_rights.boundaries_rights(info, iso)
+            fields = QgsFields(src.fields())
+            for name in ("boundary_source", "boundary_licence"):
+                if fields.indexOf(name) < 0:
+                    fields.append(QgsField(name, QMetaType.Type.QString))
+            sink, dest = self.parameterAsSink(parameters, "OUTPUT", context, fields, QgsWkbTypes.Type.MultiPolygon,
+                                              src.crs())
+            self.credit(dest, rights)
+            extra = [info.get("boundarySource") or "", info.get("boundaryLicense") or ""]
+            n = 0
+            for f in src.getFeatures():
+                g = f.geometry()
+                g.convertToMultiType()
+                out = QgsFeature(fields)
+                out.setGeometry(g)
+                out.setAttributes(list(f.attributes()) + extra)
+                sink.addFeature(out, QgsFeatureSink.Flag.FastInsert)
+                n += 1
+            del sink, src
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
         return {"OUTPUT": dest, "COUNT": n, "COUNTRY": iso, "LICENCE": info.get("boundaryLicense") or ""}
+
+
+# ---- people inside polygons -----------------------------------------------------------------------------------
+def people_in_polygons(raster_path, polygon_source, feedback=None, project=None):
+    """Count people inside each polygon feature from a population-count raster (people per pixel).
+
+    Uses pixel-centre rasterisation on each polygon's local window so sums are exact
+    and memory use stays small. Returns (list of per-feature result dicts, total_people).
+    """
+    import numpy as np
+    from osgeo import gdal, ogr, osr
+
+    project = project or QgsProject.instance()
+    with plain_gdal():
+        ds = gdal.Open(raster_path)
+    if ds is None:
+        raise QgsProcessingException(tr("The population raster could not be opened: {p}").format(p=raster_path))
+    try:
+        gt = ds.GetGeoTransform()
+        w, h = ds.RasterXSize, ds.RasterYSize
+        band = ds.GetRasterBand(1)
+        nodata = band.GetNoDataValue()
+        proj_wkt = ds.GetProjection()
+        r_crs = QgsCoordinateReferenceSystem()
+        if proj_wkt:
+            r_crs.createFromWkt(proj_wkt)
+        if not r_crs.isValid():
+            r_crs = WGS84
+        srs = osr.SpatialReference()
+        if proj_wkt:
+            srs.ImportFromWkt(proj_wkt)
+        else:
+            srs.ImportFromEPSG(4326)
+
+        src_crs = polygon_source.sourceCrs() if hasattr(polygon_source, "sourceCrs") else polygon_source.crs()
+        to_raster = QgsCoordinateTransform(src_crs, r_crs, project) if src_crs != r_crs else None
+        da = QgsDistanceArea()
+        da.setSourceCrs(src_crs, project.transformContext())
+        da.setEllipsoid(src_crs.ellipsoidAcronym() or "EPSG:7019")
+
+        inv_gt = gdal.InvGeoTransform(gt)
+        mem_drv = ogr.GetDriverByName("MEM") or ogr.GetDriverByName("Memory")
+        gdal_mem = gdal.GetDriverByName("MEM")
+        results = []
+        total_people = 0.0
+        feats = list(polygon_source.getFeatures())
+        n_feats = max(len(feats), 1)
+
+        for idx, feat in enumerate(feats):
+            if feedback is not None:
+                if feedback.isCanceled():
+                    raise QgsProcessingException(tr("Cancelled."))
+                feedback.setProgress(int(100 * idx / n_feats))
+            geom = feat.geometry()
+            if geom is None or geom.isNull() or geom.isEmpty():
+                results.append({"fid": feat.id(), "feature": feat, "population": 0.0, "people_est": 0,
+                                "area_km2": 0.0, "density_km2": 0.0, "pixels": 0})
+                continue
+            area_km2_val = max(0.0, da.measureArea(geom) / 1e6)
+            g_r = geom
+            if to_raster is not None:
+                g_r = geom.__class__(geom)
+                g_r.transform(to_raster)
+            bb = g_r.boundingBox()
+            c0, r0 = gdal.ApplyGeoTransform(inv_gt, bb.xMinimum(), bb.yMaximum())
+            c1, r1 = gdal.ApplyGeoTransform(inv_gt, bb.xMaximum(), bb.yMinimum())
+            x0 = max(0, int(math.floor(min(c0, c1))))
+            y0 = max(0, int(math.floor(min(r0, r1))))
+            x1 = min(w, int(math.ceil(max(c0, c1))))
+            y1 = min(h, int(math.ceil(max(r0, r1))))
+            if x1 <= x0 or y1 <= y0:
+                results.append({"fid": feat.id(), "feature": feat, "population": 0.0, "people_est": 0,
+                                "area_km2": round(area_km2_val, 4), "density_km2": 0.0, "pixels": 0})
+                continue
+
+            sub_w, sub_h = x1 - x0, y1 - y0
+            arr = band.ReadAsArray(x0, y0, sub_w, sub_h).astype("float64")
+            # Rasterise polygon onto local sub-window mask
+            sub_gt = (gt[0] + x0 * gt[1] + y0 * gt[2], gt[1], gt[2],
+                      gt[3] + x0 * gt[4] + y0 * gt[5], gt[4], gt[5])
+            mask_ds = gdal_mem.Create("", sub_w, sub_h, 1, gdal.GDT_Byte)
+            mask_ds.SetGeoTransform(sub_gt)
+            mask_ds.SetProjection(srs.ExportToWkt())
+            mask_ds.GetRasterBand(1).Fill(0)
+            vds = mem_drv.CreateDataSource("poly")
+            vlyr = vds.CreateLayer("p", srs, ogr.wkbUnknown)
+            of = ogr.Feature(vlyr.GetLayerDefn())
+            of.SetGeometry(ogr.CreateGeometryFromWkb(bytes(g_r.asWkb())))
+            vlyr.CreateFeature(of)
+            gdal.RasterizeLayer(mask_ds, [1], vlyr, burn_values=[1])
+            mask = mask_ds.GetRasterBand(1).ReadAsArray() == 1
+            vds = mask_ds = None
+
+            valid = mask & np.isfinite(arr) & (arr >= 0)
+            if nodata is not None and math.isfinite(nodata):
+                valid &= (arr != nodata)
+            pop = float(arr[valid].sum()) if valid.any() else 0.0
+            n_px = int(valid.sum())
+            dens = (pop / area_km2_val) if area_km2_val > 0 else 0.0
+            total_people += pop
+            results.append({
+                "fid": feat.id(),
+                "feature": feat,
+                "population": round(pop, 1),
+                "people_est": int(round(pop)),
+                "area_km2": round(area_km2_val, 4),
+                "density_km2": round(dens, 1),
+                "pixels": n_px,
+            })
+        return results, round(total_people, 1)
+    finally:
+        ds = None
+
+
+class PeopleInPolygons(BiruniAlgorithm):
+    ID = "peopleinpolygons"
+    NAME = "People Inside Polygons (from Population Raster)"
+    GROUP = "Open data"
+    GROUP_ID = "opendata"
+    HELP = ("Sums a population-count raster inside each polygon of a layer, "
+            "adding estimated population, area (km²) and density (people/km²).")
+
+    def initAlgorithm(self, config=None):  # noqa: N802
+        self.addParameter(QgsProcessingParameterRasterLayer("RASTER", tr("Population raster (people per pixel)")))
+        self.addParameter(QgsProcessingParameterFeatureSource(
+            "POLYGONS", tr("Polygons"), [QgsProcessing.SourceType.TypeVectorPolygon]))
+        self.addParameter(QgsProcessingParameterFeatureSink(
+            "OUTPUT", tr("People inside polygons"), QgsProcessing.SourceType.TypeVectorPolygon))
+
+    def processAlgorithm(self, parameters, context, feedback):  # noqa: N802
+        raster = self.parameterAsRasterLayer(parameters, "RASTER", context)
+        poly_src = self.parameterAsSource(parameters, "POLYGONS", context)
+        if raster is None or not raster.isValid():
+            raise QgsProcessingException(tr("Choose a valid population raster."))
+        if poly_src is None or poly_src.featureCount() == 0:
+            raise QgsProcessingException(tr("The polygon layer has no features."))
+        rows, total = people_in_polygons(raster.source(), poly_src, feedback=feedback, project=context.project())
+        fields = QgsFields(poly_src.fields())
+        for fname, ftype in (("population", QMetaType.Type.Double), ("people_est", QMetaType.Type.LongLong),
+                             ("area_km2", QMetaType.Type.Double), ("density_km2", QMetaType.Type.Double)):
+            name, n = fname, 2
+            while fields.lookupField(name) >= 0:    # the layer has a field of that name: keep it, add ours beside it
+                name, n = f"{fname}_{n}", n + 1
+            fields.append(QgsField(name, ftype))
+        sink, dest = self.parameterAsSink(parameters, "OUTPUT", context, fields, poly_src.wkbType(), poly_src.sourceCrs())
+        for row in rows:
+            f = QgsFeature(fields)
+            f.setGeometry(row["feature"].geometry())
+            f.setAttributes(list(row["feature"].attributes())
+                            + [row["population"], row["people_est"], row["area_km2"], row["density_km2"]])
+            sink.addFeature(f, QgsFeatureSink.Flag.FastInsert)
+        feedback.pushInfo(tr("Total estimated population inside {n} polygon(s): {p:,.0f}").format(
+            n=len(rows), p=total))
+        return {"OUTPUT": dest, "TOTAL_PEOPLE": total, "COUNT": len(rows)}

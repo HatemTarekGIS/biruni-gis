@@ -64,6 +64,7 @@ WORKBENCHES = {
             "history_versions", "activity_report", "project_doctor", "who_locks", "saved_selections",
             "home/Inquiry/statistics",
             # data: the drawings, files and coordinates of the survey, not web services
+            "public_services", "custom_cadastre", "package_health", "repair_sources",
             "add_postgis", "add_wms", "add_wfs", "add_xyz", "open_arcgis", "open_data", "osm_download",
             "overture", "dem_download", "quick_align", "indoor_map", "indoor_route", "indoor_send", "indoor_codes",
             "las_profile",
@@ -95,7 +96,7 @@ WORKBENCHES = {
         buttons=_LEAN + (
             "saved_selections", "home/Inquiry/statistics", "home/Inquiry/coords",
             # data
-            "add_postgis", "add_wms", "add_wfs", "add_xyz", "open_arcgis", "open_data", "overture",
+            "add_postgis", "add_wms", "add_wfs", "add_xyz", "open_arcgis", "open_data", "overture", "public_services", "package_health",
             "dem_download", "indoor_map", "indoor_route", "indoor_send", "indoor_codes", "import_track", "gnss_quality",
             "export_track", "gnss_post",
             "store_temporary",
@@ -137,7 +138,7 @@ WORKBENCHES = {
         buttons=_LEAN + (
             "history_versions", "activity_report", "project_doctor", "who_locks", "saved_selections",
             # data: open data and tables, not CAD or company servers
-            "add_postgis", "add_wfs", "open_arcgis",
+            "add_postgis", "add_wfs", "open_arcgis", "custom_cadastre", "repair_sources", "export_gdb", "package_health",
             "cad_to_gis", "dwg_import", "cad_georef", "quick_align", "lines_to_plots", "scan_parcels",
             "indoor_map", "indoor_route", "indoor_send", "indoor_codes", "cad_more",
             "gnss_quality", "gnss_post", "export_track", "whatsapp_points", "store_temporary", "qfield_send", "qfield_back",
@@ -171,6 +172,7 @@ WORKBENCHES = {
         buttons=_LEAN + (
             "history_versions", "activity_report", "project_doctor", "who_locks",
             # data: services and files, no survey or CAD drawing tools
+            "custom_cadastre",
             "cad_georef", "georef_pdf", "quick_align", "lines_to_plots", "scan_parcels",
             "dwg_open", "dwg_save", "dwg_save_dxf", "geoai_model", "basemap_pack", "site_preview", "dashboard_seal_check", "scrub_file",
             "team_pigeon", "light_send", "light_receive",      # field and air-gapped exchange: the surveyor's side

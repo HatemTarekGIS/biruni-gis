@@ -20,10 +20,12 @@ from qgis.core import (Qgis, QgsApplication, QgsLayerTree, QgsMessageLog, QgsPro
 from qgis.PyQt.QtCore import QCoreApplication, QObject, Qt, QTimer
 
 from ..i18n import tr
+from ..theme import TOKENS
 
 SLOW_SECONDS = 1.0  # a layer taking at least this long to draw gets the "slow" badge
 SEVERITY = ("broken", "edits", "slow", "empty", "crs")  # the most serious first: its icon is the badge's
-_COLOURS = {"broken": "#E5484D", "edits": "#D97706", "slow": "#E5732A", "empty": "#8A94A6", "crs": "#3E7BFA"}
+_TOKEN_KEY = {"broken": "danger", "edits": "warning", "slow": "warning", "empty": "text_dim", "crs": "info"}
+_COLOURS = {k: TOKENS["light"][v] for k, v in _TOKEN_KEY.items()}
 _REMOTE = {"postgres", "oracle", "mssql", "hana", "db2", "wfs", "WFS", "oapif", "arcgisfeatureserver",
            "arcgismapserver", "virtual", "sensorthings"}
 _ID_ROLE = Qt.ItemDataRole.UserRole + 5
@@ -286,15 +288,36 @@ class Health(QObject):
         from .. import icons
 
         worst = probs[0]
-        ind.setIcon(icons.icon("layers/health-" + worst, _COLOURS[worst]))
+        ind.setIcon(icons.icon("layers/health-" + worst, self._colour(worst)))
         ind.setToolTip(self.tooltip(layer, probs, project_crs))
         if ind not in self.view.indicators(node):
             self.view.addIndicator(node, ind)
 
+    def _colour(self, key):
+        th = getattr(self.plugin, "theme", None)
+        try:
+            t = th.tokens() if th is not None else TOKENS["light"]
+        except Exception:  # noqa: BLE001
+            t = TOKENS["light"]
+        tk = _TOKEN_KEY.get(key, "text_dim")
+        return t.get(tk, TOKENS["light"][tk])
+
+    def refresh_theme(self):
+        project = QgsProject.instance()
+        crs = project.crs()
+        for lid, probs in list(self.problems.items()):
+            layer = project.mapLayer(lid)
+            ind = self.indicators.get(lid)
+            if layer is not None and ind is not None and probs:
+                from .. import icons
+
+                ind.setIcon(icons.icon("layers/health-" + probs[0], self._colour(probs[0])))
+                ind.setToolTip(self.tooltip(layer, probs, crs))
+
     def tooltip(self, layer, probs, project_crs):
         lines = [f"<b>{tr('Layer status')}</b>"]
         for key in probs:
-            lines.append(f"<span style='color:{_COLOURS[key]}'>●</span> "
+            lines.append(f"<span style='color:{self._colour(key)}'>●</span> "
                          + describe(key, layer, self.render_times.get(layer.id()), project_crs))
         lines.append(f"<i>{tr('Click for a fix.')}</i>")
         return "<br>".join(lines)

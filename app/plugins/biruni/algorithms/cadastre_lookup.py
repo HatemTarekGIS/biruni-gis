@@ -20,6 +20,7 @@ from ..i18n import tr
 from .base import BiruniAlgorithm
 
 TIMEOUT = 30
+MAX_RESPONSE_BYTES = 10 * 1024 * 1024
 USER_AGENT = "BiruniGIS (free desktop GIS; https://github.com/HatemTarekGIS/biruni-gis)"
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
 
@@ -31,6 +32,8 @@ class CadastreError(Exception):
 def fetch(url, timeout=TIMEOUT, feedback=None):
     """GET a URL and return the body (bytes); raises CadastreError with a readable message. Goes through the QGIS
     network stack, so the proxy, authentication and certificate settings of QGIS apply (as for the open-data tools)."""
+    if urllib.parse.urlparse(url).scheme.lower() != "https":
+        raise CadastreError(tr("Only https:// cadastre services are allowed."))
     req = QNetworkRequest(QUrl(url))
     req.setRawHeader(b"User-Agent", USER_AGENT.encode())
     req.setTransferTimeout(int(timeout * 1000))
@@ -40,7 +43,11 @@ def fetch(url, timeout=TIMEOUT, feedback=None):
         host = urllib.parse.urlparse(url).netloc
         raise CadastreError(tr("The cadastre service {h} did not answer ({e}). Check the internet connection or try "
                               "again later.").format(h=host, e=br.errorMessage()))
-    return bytes(br.reply().content())
+    body = bytes(br.reply().content())
+    if len(body) > MAX_RESPONSE_BYTES:
+        raise CadastreError(tr("The cadastre response exceeded the {m} MB size limit.").format(
+            m=MAX_RESPONSE_BYTES // (1024 * 1024)))
+    return body
 
 
 def _g(get):
@@ -361,19 +368,31 @@ def connectors_for(cc):
 
 
 def available_connectors():
-    return [c for c in CONNECTORS if c.available]
+    out = [c for c in CONNECTORS if c.available]
+    try:
+        from ..regions import custom_cadastre
+
+        out.extend(custom_cadastre.custom_connectors())
+    except Exception:  # noqa: BLE001
+        pass
+    return out
 
 
 def _default_service():
-    """Index (in available_connectors) of the connector of the user's own country, or None."""
+    """Index (in available_connectors) of the connector of the user's own country, or the first saved custom
+    office service when the user's country has no built-in connector, else None."""
+    avail = available_connectors()
     try:
         from .. import regions
 
         cc = regions.current_country()
     except Exception:  # noqa: BLE001 - no country known: nothing is pre-selected
-        return None
-    for i, c in enumerate(available_connectors()):
+        cc = ""
+    for i, c in enumerate(avail):
         if c.cc == (cc or "").upper():
+            return i
+    for i, c in enumerate(avail):
+        if c.cc == "CUSTOM":
             return i
     return None
 
@@ -398,20 +417,21 @@ class CadastreLookup(BiruniAlgorithm):
     NAME = "Find a parcel in the official cadastre"
     GROUP = "Engineering office"
     GROUP_ID = "office"
-    HELP = ("Brings a parcel boundary from an official, public cadastre service into the project - by its "
-            "reference (for example 75056 AB 0001 in France, ASD05 G 1542 in the Netherlands, a referencia "
-            "catastral in Spain, a TERYT id in Poland) or by a point clicked on the map. Connected now: France, "
-            "the Netherlands, Spain, Italy (by point) and Poland. Other countries, including Egypt, Saudi Arabia "
-            "and the rest of the Arab world, are not connected yet. The official area is kept next to the "
-            "measured one. Nothing is sent except the reference or the point.")
+    HELP = ("Brings a parcel boundary from an official, public cadastre service or your office's saved HTTPS "
+            "ArcGIS REST / WFS parcel service into the project - by its reference (for example 75056 AB 0001 in "
+            "France, ASD05 G 1542 in the Netherlands, a referencia catastral in Spain, a TERYT id in Poland) or by "
+            "a point clicked on the map. Built-in open services: France, the Netherlands, Spain, Italy (by point) "
+            "and Poland. For other countries, save your office's own service in Office Cadastre Services. The "
+            "official area is kept next to the measured one. Nothing is sent except the reference or the point.")
 
     SERVICE, REFERENCE, POINT, OUTPUT = "SERVICE", "REFERENCE", "POINT", "OUTPUT"
 
     def initAlgorithm(self, config=None):  # noqa: N802
-        # no country is assumed: the user's own country when it is connected, otherwise nothing is pre-selected
+        # no country is assumed: the user's own country when it is connected, or a saved custom service
+        avail = available_connectors()
         self.addParameter(QgsProcessingParameterEnum(
-            self.SERVICE, tr("Cadastre service (France, Netherlands, Spain, Italy, Poland)"),
-            [c.name() for c in available_connectors()], defaultValue=_default_service(), optional=True))
+            self.SERVICE, tr("Cadastre service (built-in or saved office service)"),
+            [c.name() for c in avail], defaultValue=_default_service(), optional=True))
         self.addParameter(QgsProcessingParameterString(
             self.REFERENCE, tr("Parcel reference (leave empty to use the point)"), optional=True))
         self.addParameter(QgsProcessingParameterPoint(self.POINT, tr("Or a point inside the parcel"), optional=True))
@@ -419,11 +439,15 @@ class CadastreLookup(BiruniAlgorithm):
             self.OUTPUT, tr("Parcels from the cadastre"), Qgis.ProcessingSourceType.VectorPolygon))
 
     def processAlgorithm(self, parameters, context, feedback):  # noqa: N802
+        avail = available_connectors()
         if parameters.get(self.SERVICE) in (None, ""):
-            raise QgsProcessingException(tr("Choose the cadastre service. Only France, the Netherlands, Spain, "
-                                            "Italy and Poland are connected; no service is connected for other "
-                                            "countries."))
-        con = available_connectors()[self.parameterAsEnum(parameters, self.SERVICE, context)]
+            raise QgsProcessingException(tr("Choose the cadastre service. Built-in services cover France, the "
+                                            "Netherlands, Spain, Italy and Poland; save your office's own HTTPS "
+                                            "ArcGIS REST or WFS service for other countries."))
+        idx = self.parameterAsEnum(parameters, self.SERVICE, context)
+        if not (0 <= idx < len(avail)):
+            raise QgsProcessingException(tr("The chosen cadastre service is no longer available."))
+        con = avail[idx]
         ref = (self.parameterAsString(parameters, self.REFERENCE, context) or "").strip()
         try:
             if ref:

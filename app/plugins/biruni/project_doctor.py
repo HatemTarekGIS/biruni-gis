@@ -11,7 +11,9 @@ import time
 import xml.etree.ElementTree as ET
 import zipfile
 
-from qgis.core import Qgis, QgsProject, QgsProviderRegistry, QgsSettings
+from qgis.core import (Qgis, QgsApplication, QgsLayoutItemLabel, QgsLayoutItemLegend, QgsLayoutItemPicture,
+                       QgsLayoutItemScaleBar, QgsProject, QgsProviderRegistry, QgsRenderContext,
+                       QgsRuleBasedLabeling, QgsSettings, QgsVectorLayer, QgsVectorLayerSimpleLabeling)
 
 from . import safe_files
 from .i18n import tr
@@ -567,11 +569,220 @@ def raster_has_overviews(layer):
         return True
 
 
+_WEB_PROVIDERS = frozenset({
+    "wms", "wmts", "wfs", "wcs", "xyz", "arcgisfeatureserver", "arcgismapserver", "vectortile",
+    "postgres", "mssql", "oracle", "hana", "oapif", "sensorthings", "afs", "ams",
+})
+
+# Standard fonts shipped on Windows (unlikely to be missing on another Windows machine)
+STANDARD_FONTS = frozenset({
+    "", "arial", "tahoma", "segoe ui", "calibri", "cambria", "times new roman", "courier new", "verdana",
+    "georgia", "trebuchet ms", "consolas", "microsoft sans serif", "ms shell dlg 2", "simplified arabic",
+    "traditional arabic", "arabic typesetting", "sakkal majalla", "sans-serif", "serif", "monospace",
+})
+
+
+def _is_inside_dir(path, folder):
+    if not path or not folder:
+        return False
+    try:
+        return os.path.commonpath([_norm(path), _norm(folder)]) == _norm(folder)
+    except ValueError:
+        return False
+
+
+def project_fonts(project=None):
+    """Fonts used in layer labels and print layouts -> [{'font', 'where', 'standard'}]."""
+    project = project or QgsProject.instance()
+    used = {}  # lower family -> {"font": original, "where": set()}
+
+    def record(family, where):
+        fam = (family or "").strip()
+        if not fam:
+            return
+        entry = used.setdefault(fam.lower(), {"font": fam, "where": []})
+        if where not in entry["where"]:
+            entry["where"].append(where)
+
+    for lyr in project.mapLayers().values():
+        if not isinstance(lyr, QgsVectorLayer) or not lyr.labelsEnabled():
+            continue
+        lab = lyr.labeling()
+        if isinstance(lab, QgsVectorLayerSimpleLabeling):
+            record(lab.settings().format().font().family(), lyr.name())
+        elif isinstance(lab, QgsRuleBasedLabeling):
+            root = lab.rootRule()
+            stack = [root] if root is not None else []
+            while stack:
+                rule = stack.pop()
+                if rule.settings() is not None:
+                    record(rule.settings().format().font().family(), lyr.name())
+                stack.extend(rule.children())
+
+    mgr = project.layoutManager()
+    if mgr is not None:
+        for layout in mgr.layouts():
+            lname = layout.name()
+            for item in layout.items():
+                if isinstance(item, QgsLayoutItemLabel):
+                    record(item.textFormat().font().family(), lname)
+                elif isinstance(item, QgsLayoutItemScaleBar):
+                    record(item.textFormat().font().family(), lname)
+                elif isinstance(item, QgsLayoutItemLegend):
+                    try:
+                        from qgis.core import QgsLegendStyle
+
+                        for st in (QgsLegendStyle.Style.Title, QgsLegendStyle.Style.Group,
+                                   QgsLegendStyle.Style.Subgroup, QgsLegendStyle.Style.SymbolLabel):
+                            record(item.style(st).textFormat().font().family(), lname)
+                    except Exception:  # noqa: BLE001
+                        pass
+
+    out = []
+    for low, info in sorted(used.items()):
+        out.append({"font": info["font"], "where": info["where"], "standard": low in STANDARD_FONTS})
+    return out
+
+
+def _builtin_svg_dirs():
+    dirs = []
+    try:
+        dirs.extend(QgsApplication.svgPaths() or [])
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        pkg_svg = os.path.join(QgsApplication.pkgDataPath(), "svg")
+        if os.path.isdir(pkg_svg):
+            dirs.append(pkg_svg)
+    except Exception:  # noqa: BLE001
+        pass
+    return [os.path.abspath(d) for d in dirs if d and os.path.isdir(d)]
+
+
+def _symbol_svgs(symbol):
+    """Extract SVG file paths referenced by a QgsSymbol and any nested sub-symbols."""
+    out = []
+    if symbol is None:
+        return out
+    for i in range(symbol.symbolLayerCount()):
+        sl = symbol.symbolLayer(i)
+        if sl is None:
+            continue
+        for attr in ("path", "svgFilePath"):
+            fn = getattr(sl, attr, None)
+            if callable(fn):
+                val = (fn() or "").strip()
+                if val and val.lower().endswith(".svg") and not val.lower().startswith("base64:"):
+                    out.append(val)
+        props = sl.properties() if hasattr(sl, "properties") else {}
+        for k in ("name", "svgFile"):
+            val = (props.get(k) or "").strip() if isinstance(props, dict) else ""
+            if val and val.lower().endswith(".svg") and not val.lower().startswith("base64:") and val not in out:
+                out.append(val)
+        sub = sl.subSymbol() if hasattr(sl, "subSymbol") else None
+        if sub is not None:
+            out.extend(_symbol_svgs(sub))
+    return out
+
+
+def project_svgs(project=None, project_folder=None):
+    """External SVG files referenced by layer symbols or layout pictures that will not travel automatically.
+
+    Skips embedded base64 SVGs, QGIS built-in SVGs, and SVGs already inside ``project_folder``.
+    Returns [{'path', 'where', 'missing'}].
+    """
+    project = project or QgsProject.instance()
+    builtin = _builtin_svg_dirs()
+    seen = {}  # (norm_path, where) -> dict
+
+    def check_svg(raw_path, where):
+        p = (raw_path or "").strip()
+        if not p or p.lower().startswith("base64:"):
+            return
+        if not p.lower().endswith(".svg"):
+            return
+        # Resolve relative SVG paths against project folder if present
+        resolved = p
+        if not os.path.isabs(p):
+            if project_folder and os.path.exists(os.path.join(project_folder, p)):
+                return   # inside project folder: travels with the folder
+            for bd in builtin:
+                if os.path.exists(os.path.join(bd, p)):
+                    return  # QGIS built-in SVG: available on every install
+            resolved = os.path.join(project_folder, p) if project_folder else p
+        else:
+            if project_folder and _is_inside_dir(p, project_folder):
+                return
+            if any(_is_inside_dir(p, bd) for bd in builtin):
+                return
+        key = (_norm(resolved) if os.path.isabs(resolved) else resolved.lower(), where)
+        if key not in seen:
+            seen[key] = {"path": p, "where": where, "missing": not os.path.exists(resolved)}
+
+    ctx = QgsRenderContext()
+    for lyr in project.mapLayers().values():
+        if not isinstance(lyr, QgsVectorLayer):
+            continue
+        rend = lyr.renderer()
+        if rend is None:
+            continue
+        try:
+            syms = rend.symbols(ctx)
+        except Exception:  # noqa: BLE001
+            syms = []
+        for sym in syms:
+            for sp in _symbol_svgs(sym):
+                check_svg(sp, lyr.name())
+
+    mgr = project.layoutManager()
+    if mgr is not None:
+        for layout in mgr.layouts():
+            lname = layout.name()
+            for item in layout.items():
+                if isinstance(item, QgsLayoutItemPicture):
+                    check_svg(item.picturePath(), lname)
+
+    return sorted(seen.values(), key=lambda d: (d["where"].lower(), d["path"].lower()))
+
+
+def travel_health(project=None, project_folder=None):
+    """Everything in the open project that will not travel cleanly in a ZIP package:
+    web services, files outside the project folder, broken layers, non-standard fonts, and external SVGs."""
+    project = project or QgsProject.instance()
+    web_services, files_outside, broken = [], [], []
+    for lyr in project.mapLayers().values():
+        if is_broken(lyr):
+            broken.append({"name": lyr.name(), "path": source_path(lyr)})
+            continue
+        prov = (lyr.providerType() or "").lower()
+        path = source_path(lyr)
+        if prov in _WEB_PROVIDERS or (not path and prov not in ("memory", "")):
+            web_services.append({"name": lyr.name(), "provider": lyr.providerType()})
+            continue
+        if project_folder and path and os.path.exists(path) and not _is_inside_dir(path, project_folder):
+            copyable = (lyr.type() == Qgis.LayerType.Vector) or (
+                lyr.type() == Qgis.LayerType.Raster and prov == "gdal")
+            files_outside.append({"name": lyr.name(), "path": path, "will_copy": copyable, "provider": prov})
+    all_fonts = project_fonts(project)
+    custom_fonts = [f for f in all_fonts if not f["standard"]]
+    svgs = project_svgs(project, project_folder)
+    return {
+        "web_services": sorted(web_services, key=lambda x: x["name"].lower()),
+        "files_outside": sorted(files_outside, key=lambda x: x["name"].lower()),
+        "broken": sorted(broken, key=lambda x: x["name"].lower()),
+        "fonts": custom_fonts,
+        "all_fonts": all_fonts,
+        "svgs": svgs,
+        "has_issues": bool(web_services or files_outside or broken or custom_fonts or svgs),
+    }
+
+
 def health_report(project=None, project_folder=None):
     """What may need attention in the open project."""
     project = project or QgsProject.instance()
     rep = {"broken": [], "no_crs": [], "temporary": [], "big": [], "outside": [],
-           "relative": project.filePathStorage() == Qgis.FilePathType.Relative, "code": []}
+           "relative": project.filePathStorage() == Qgis.FilePathType.Relative, "code": [],
+           "web_services": [], "fonts": [], "svgs": []}
     path = project.fileName()
     if path and os.path.isfile(path):          # the file as it was saved: macros, expression functions, actions, form code
         rep["code"] = project_code(path)
@@ -591,12 +802,12 @@ def health_report(project=None, project_folder=None):
             rep["big"].append(lyr.name())
         path = source_path(lyr)
         if project_folder and path and os.path.exists(path):
-            try:
-                inside = os.path.commonpath([_norm(path), _norm(project_folder)]) == _norm(project_folder)
-            except ValueError:
-                inside = False
-            if not inside:
+            if not _is_inside_dir(path, project_folder):
                 rep["outside"].append(lyr.name())
+    th = travel_health(project, project_folder)
+    rep["web_services"] = [w["name"] for w in th["web_services"]]
+    rep["fonts"] = [f["font"] for f in th["fonts"]]
+    rep["svgs"] = [os.path.basename(s["path"]) for s in th["svgs"]]
     return rep
 
 

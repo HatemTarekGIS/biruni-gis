@@ -8,9 +8,12 @@ from qgis.PyQt.QtWidgets import (QDialog, QDialogButtonBox, QFileDialog, QHBoxLa
                                  QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
 from .i18n import tr
+from .theme import TOKENS
 from .version import APP_NAME
 
-SEVERITY_COLOURS = {"error": "#d64545", "warning": "#d99a1e", "info": "#3b82c4"}
+SEVERITY_COLOURS = {"error": TOKENS["light"]["danger"], "warning": TOKENS["light"]["warning"],
+                    "info": TOKENS["light"]["info"]}
+_SEVERITY_KEYS = {"error": "danger", "warning": "warning", "info": "info"}
 
 
 def _layers(p):
@@ -56,8 +59,10 @@ class CrsDoctorDialog(QDialog):
         lay = QVBoxLayout(body)
         if not findings:
             lay.addWidget(QLabel(tr("No problems found: every layer has a coordinate system and they line up.")))
+        th = getattr(self.plugin, "theme", None)
+        t = th.tokens() if th is not None else TOKENS["dark" if self.palette().window().color().lightness() < 128 else "light"]
         for f in findings:
-            colour = SEVERITY_COLOURS.get(f.severity, "#888")
+            colour = t.get(_SEVERITY_KEYS.get(f.severity, "text_dim"), t["text_dim"])
             box = QLabel(f"<b style='color:{colour}'>{html.escape(f.title)}</b>"
                          f"{' — ' + html.escape(f.layer_name) if f.layer_name else ''}<br>"
                          f"<span>{html.escape(f.detail)}</span>")

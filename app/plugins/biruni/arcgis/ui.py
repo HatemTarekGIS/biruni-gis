@@ -7,8 +7,9 @@ from qgis.core import QgsCoordinateTransform, QgsProject, QgsRectangle, QgsSetti
 from qgis.gui import QgsCustomDropHandler, QgsCustomProjectOpenHandler
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QDialog, QDialogButtonBox, QFileDialog, QLabel,
-                                 QListWidget, QListWidgetItem, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
+                                 QListWidget, QListWidgetItem, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
+from .. import relink, theme, widgets
 from ..i18n import tr
 from ..version import APP_NAME
 from .reader import ARCGIS_EXTENSIONS, ArcGISError, list_maps, open_arcgis_file
@@ -63,8 +64,11 @@ class MapPicker(QDialog):
 class ResultDialog(QDialog):
     """What was added, what was skipped and why."""
 
-    def __init__(self, parent, report):
+    def __init__(self, parent, report, plugin=None):
         super().__init__(parent)
+        self.plugin = plugin
+        self.report = report
+        self.setObjectName("BiruniArcGISResult")
         self.setWindowTitle(tr("ArcGIS Pro file opened"))
         self.resize(640, 420)
         lay = QVBoxLayout(self)
@@ -90,10 +94,28 @@ class ResultDialog(QDialog):
             top.setExpanded(True)
         tree.resizeColumnToContents(0)
         lay.addWidget(tree)
-        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        bb = QDialogButtonBox()
+        bb.addButton(tr("Close"), QDialogButtonBox.ButtonRole.RejectRole)
+        self.repair_btn = None
+        if relink.has_missing_data(report):
+            self.repair_btn = QPushButton(tr("Repair Data Sources…"))
+            self.repair_btn.setObjectName("Primary")
+            self.repair_btn.clicked.connect(self._open_repair)
+            bb.addButton(self.repair_btn, QDialogButtonBox.ButtonRole.ActionRole)
         bb.rejected.connect(self.reject)
         bb.accepted.connect(self.accept)
         lay.addWidget(bb)
+        tm = getattr(plugin, "theme", None) if plugin is not None else None
+        if tm is not None and hasattr(tm, "tokens"):
+            tok = tm.tokens()
+        else:
+            mode = QgsSettings().value(theme.SETTING, "system")
+            tok = theme.TOKENS["dark" if (mode == "dark" or (mode == "system" and theme.system_is_dark())) else "light"]
+        self.setStyleSheet(widgets.panel_qss(tok, "BiruniArcGISResult"))
+        widgets.rtl_labels(self)
+
+    def _open_repair(self):
+        relink.open_relink_dialog(self.plugin, parent=self)
 
 
 def open_path(plugin, path, maps=None):
@@ -134,8 +156,10 @@ def open_path(plugin, path, maps=None):
         if not rect.isEmpty():
             canvas.setExtent(rect)
         canvas.refresh()
+    if relink.has_missing_data(report):
+        relink.remember_arcgis_report(report)
     if report.skipped or report.warnings:
-        ResultDialog(mw, report).exec()
+        ResultDialog(mw, report, plugin=plugin).exec()
     else:
         plugin.iface.messageBar().pushSuccess(APP_NAME, tr("{n} layers were added from {file}.").format(
             n=len(report.added), file=os.path.basename(path)) + _layouts_note(report))

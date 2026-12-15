@@ -12,10 +12,11 @@ from qgis.core import QgsApplication, QgsLayerTree, QgsProject
 from qgis.PyQt.QtCore import QDateTime, QObject, QTimer
 
 from ..i18n import tr
+from ..theme import TOKENS
 
 KEY = "biruni/origin"
 _KEEP_SECONDS = 120
-ICON_COLOR = "#8A94A6"
+ICON_COLOR = TOKENS["light"]["control_border"]
 
 
 def _norm(path):

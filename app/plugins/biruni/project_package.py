@@ -581,6 +581,66 @@ class Summary:
     def copy_bytes(self):
         return sum(p.size() for p in self.plans)
 
+    def summary_lines(self, health=None):
+        """Readable lines describing what will not travel in a package (web services, outside files, fonts, SVGs)."""
+        return preflight_lines(health) if health is not None else []
+
+
+def preflight_health(folder=None, project=None):
+    """Check everything in the open project that will not travel cleanly in a ZIP package:
+    web services, files outside the project folder, broken layers, non-standard fonts, and external SVGs."""
+    from . import project_doctor as doc
+
+    return doc.travel_health(project=project, project_folder=folder)
+
+
+def preflight_lines(health):
+    """Human-readable list of everything in ``health`` that will not travel."""
+    if not health:
+        return []
+    lines = []
+    if health.get("web_services"):
+        names = ", ".join(f"{w['name']} ({w['provider']})" for w in health["web_services"])
+        lines.append(tr("Web / database services (need a live connection and do not travel offline): {names}").format(
+            names=names))
+    not_copied = [f for f in health.get("files_outside", []) if not f.get("will_copy")]
+    copied_in = [f for f in health.get("files_outside", []) if f.get("will_copy")]
+    if not_copied:
+        lines.append(tr("Files outside the project that cannot be copied into the ZIP: {names}").format(
+            names=", ".join(f["name"] for f in not_copied)))
+    if copied_in:
+        lines.append(tr("Files outside the project (will be copied into the ZIP): {names}").format(
+            names=", ".join(f["name"] for f in copied_in)))
+    if health.get("broken"):
+        lines.append(tr("Missing data sources (will stay broken on another computer): {names}").format(
+            names=", ".join(b["name"] for b in health["broken"])))
+    if health.get("fonts"):
+        fonts = ", ".join(f"{f['font']} ({', '.join(f['where'][:2])})" for f in health["fonts"])
+        lines.append(tr("Non-standard fonts (may fall back on another computer): {fonts}").format(fonts=fonts))
+    if health.get("svgs"):
+        svgs = ", ".join(f"{os.path.basename(s['path'])} ({s['where']})" for s in health["svgs"])
+        lines.append(tr("External SVG files (will not travel unless embedded or copied): {svgs}").format(svgs=svgs))
+    return lines
+
+
+def open_package_health_dialog(plugin, folder=None, parent=None):
+    """Show the pre-package health check dialog before packaging; returns True if the user chooses to continue."""
+    from . import project_doctor_dialog as pdd
+
+    dlg = pdd.PackageHealthDialog(plugin, folder=folder, parent=parent)
+    return dlg.exec() == 1
+
+
+def package_with_health(plugin):
+    """Run the pre-package health check first, then proceed to Package as ZIP when the user confirms."""
+    from . import project as bp
+
+    folder = bp.project_folder()
+    if open_package_health_dialog(plugin, folder=folder):
+        if plugin is not None and getattr(plugin, "project", None) is not None:
+            return plugin.project.package()
+    return None
+
 
 def format_bytes(n):
     for unit in ("B", "KB", "MB", "GB", "TB"):
