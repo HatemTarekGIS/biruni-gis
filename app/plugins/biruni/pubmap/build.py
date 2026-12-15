@@ -5,6 +5,7 @@ that was not chosen they are left out (the drawing itself stays).
 """
 import datetime
 import gzip
+import hashlib
 import json
 import os
 import re
@@ -124,6 +125,11 @@ def _bbox(g):
     return [round(x, 6) for x in b]
 
 
+def _mark(g):
+    """A short fingerprint of a shape: the reader's page finds what changed between two versions with it."""
+    return hashlib.sha256(json.dumps(g, separators=(",", ":")).encode()).hexdigest()[:8]
+
+
 def _short(v):
     return v[:MAX_TEXT] if isinstance(v, str) else v
 
@@ -165,7 +171,8 @@ def collect(layers, fields, project, say):
         bounds.combineExtentWith(d["bounds"])
         # hidden columns that share a chosen column's display name are gone; keep the order of the form
         table[lid] = {"fields": d["fields"], "rows": [
-            [f["id"], _bbox(f["geometry"])] + [_short(f["properties"].get(n)) for n in d["fields"]] for f in d["full"]]}
+            [f["id"], _bbox(f["geometry"])] + [_short(f["properties"].get(n)) for n in d["fields"]] for f in d["full"]],
+            "g": [_mark(f["geometry"]) for f in d["full"]]}
         tiles[lid] = d["tiles"]
         entries.append({"id": lid, "name": lyr.name(), "kind": d["kind"], "count": len(d["full"]),
                         "legend": legend[:60], "paint": _paint(d["kind"], d["styles"], lid) + [_labels(d["kind"], lid)]})

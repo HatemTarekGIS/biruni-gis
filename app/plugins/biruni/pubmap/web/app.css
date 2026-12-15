@@ -20,7 +20,12 @@ main{flex:1;min-height:0;position:relative}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:24px;max-width:440px;width:100%}
 .card h2{margin:0 0 8px;font-size:20px}.card p{margin:0 0 16px;color:var(--dim)}
 .btn{display:block;width:100%;min-height:48px;border:0;border-radius:12px;background:var(--accent);color:var(--ink);font-weight:600;padding:10px 16px}
-.btn+.btn{margin-top:10px}
+.btn:not([hidden])~.btn{margin-top:10px}a.btn{text-align:center;text-decoration:none;line-height:28px}
+.btn.two{background:var(--soft);color:var(--text)}
+#bar{width:100%;height:8px;accent-color:var(--accent);margin:0 0 14px}
+#note button{border:0;background:none;color:var(--accent);font-weight:600;min-height:32px;padding:2px 8px;margin-inline-start:4px}
+.chg{display:block;width:100%;text-align:start;border:1px solid var(--line);border-radius:12px;background:var(--soft);min-height:46px;padding:9px 12px;margin-bottom:8px}
+td small{display:block;color:var(--dim)}
 #spin{width:34px;height:34px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--accent);animation:r 1s linear infinite;margin:4px auto 14px}
 @keyframes r{to{transform:rotate(1turn)}}@media (prefers-reduced-motion:reduce){#spin{animation-duration:4s}}
 #view,#map{position:absolute;inset:0}#map{direction:ltr}

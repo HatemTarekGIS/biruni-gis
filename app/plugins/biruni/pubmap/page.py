@@ -10,8 +10,9 @@ from ..share import offline_maps as om
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 LOGO = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "resources", "branding", "logo.svg")
 OSM = "https://tile.openstreetmap.org"
+DRIVE = "https://www.googleapis.com"         # published maps are read from their publisher's Google Drive
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; font-src 'self'; "
-       f"worker-src 'self'; connect-src 'self' {OSM}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+       f"worker-src 'self'; connect-src 'self' {OSM} {DRIVE}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 HEADERS = {
     "Content-Security-Policy": CSP,
     "X-Content-Type-Options": "nosniff",
@@ -26,6 +27,17 @@ HEADERS = {
 
 def headers_file():
     return "/*\n" + "".join(f"  {k}: {v}\n" for k, v in HEADERS.items())
+
+
+# The key that reads link-shared files stays out of this public repository: the host holds it as a variable and runs
+# this script (its "build command"). blocked.txt, kept by hand: SHA-256 of the Drive ids of maps that were reported.
+BUILD_SH = r"""#!/bin/sh
+key="$DRIVE_KEY"; on="${DRIVE_ENABLED:-true}"
+case "$key" in *[!A-Za-z0-9_-]*) key="";; esac
+[ "$on" = "true" ] || on=false
+list=$(grep -E '^[0-9a-f]{64}$' blocked.txt 2>/dev/null | sed 's/.*/"&"/' | paste -sd, -)
+printf '{"key":"%s","driveEnabled":%s,"blocked":[%s]}\n' "$key" "$on" "$list" > config.json
+"""
 
 
 def _versioned(out):
@@ -47,9 +59,9 @@ def write_site(out):
         shutil.copyfile(os.path.join(WEB, n), os.path.join(out, n))
         done.append(n)
     shutil.copyfile(LOGO, os.path.join(out, "logo.svg"))
-    for name, text in (("index.html", _versioned(out)), ("_headers", headers_file()), ("404.html", (
+    for name, text in (("index.html", _versioned(out)), ("_headers", headers_file()), ("build.sh", BUILD_SH), ("404.html", (
             '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex">'
             "<title>Biruni GIS</title></head><body><p>Page not found.</p></body></html>\n"))):
         with open(os.path.join(out, name), "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
-    return done + ["logo.svg", "_headers", "404.html"]
+    return done + ["logo.svg", "_headers", "build.sh", "404.html"]
