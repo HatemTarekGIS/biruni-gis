@@ -253,8 +253,8 @@ function driveStart(){const useD=typeof DRIVE_ON!=='undefined'&&DRIVE_ON,useG=ty
  const r=driveEl('div','row');r.appendChild(driveEl('span','lbl dtitle'));r.appendChild(driveEl('span','dcount hide'));c.appendChild(r);
  c.appendChild(driveEl('div','dstate'));c.appendChild(driveEl('div','dfold hide'));c.appendChild(driveEl('div','dlink'));
  const inApp=driveInApp();DRV.app=inApp;
- const kb=driveEl('button','dpick hide');kb.type='button';kb.onclick=inApp?driveAppPick:driveOpenPick;c.appendChild(kb);
- const pb=driveEl('button',(inApp?'':'ghost ')+'dpop hide');pb.type='button';pb.onclick=inApp?driveAppLink:driveOpenWindow;
+ const kb=driveEl('button','ghost dpick hide');kb.type='button';kb.onclick=inApp?driveAppPick:driveOpenPick;c.appendChild(kb);
+ const pb=driveEl('button','ghost dpop hide');pb.type='button';pb.onclick=inApp?driveAppLink:driveOpenWindow;
  c.appendChild(pb);
  const fb=driveEl('button','ghost dfree hide');fb.type='button';fb.onclick=()=>dfree();c.appendChild(fb);
  DRV.clean=kept('biruni-drive-clean-'+ROOM)||'keep';

@@ -296,6 +296,10 @@ def _run_desktop(only_part, platform):
             if widget.hasHeightForWidth():   # wrapped text needs its full height
                 widget.resize(width, max(widget.height(), widget.heightForWidth(width)))
         app.processEvents()
+        if width and not isinstance(widget, (QDialog, QMessageBox, QMainWindow)) and widget.layout() is not None:
+            widget.layout().activate()                       # a card inside a panel: the panel may have squeezed it
+            widget.resize(width, max(widget.sizeHint().height(), widget.heightForWidth(width)))
+            widget.layout().activate()
         texts = collect_texts(widget)
         for t in texts:
             low = t.lower()
@@ -370,10 +374,10 @@ def _run_desktop(only_part, platform):
         d = hd.open_dock(plugin, features=fakes, port=free_port(), bind="127.0.0.1", addresses=["192.168.1.25"])
         d.url.setText(f"https://192.168.1.25:10115/{d.server.token}/")
         d.refresh()
-        save_grab(d.widget(), "hub-on", "hub" if only_part != "probe" else "probe", width=420)
+        save_grab(d.body, "hub-on", "hub" if only_part != "probe" else "probe", width=420)
         if only_part in ("hub", "all"):
             d.toggle()
-            save_grab(d.widget(), "hub-off", "hub", width=420)
+            save_grab(d.body, "hub-off", "hub", width=420)
 
             # Busy port state
             blocker = _sock.socket()
@@ -382,7 +386,7 @@ def _run_desktop(only_part, platform):
             busy_p = blocker.getsockname()[1]
             d.port = busy_p
             d.start()
-            save_grab(d.widget(), "hub-busy-port", "hub", width=420)
+            save_grab(d.body, "hub-busy-port", "hub", width=420)
             blocker.close()
             hd.close_dock(plugin)
 
@@ -396,7 +400,7 @@ def _run_desktop(only_part, platform):
             d2 = hd.open_dock(plugin, features=mixed, port=free_port(), bind="127.0.0.1", addresses=["192.168.1.25"])
             d2.url.setText(f"https://192.168.1.25:10115/{d2.server.token}/")
             d2.refresh()
-            save_grab(d2.widget(), "hub-tools-mixed", "hub", width=420)
+            save_grab(d2.body, "hub-tools-mixed", "hub", width=420)
             hd.close_dock(plugin)
 
             # Door checks
@@ -492,7 +496,7 @@ def _run_desktop(only_part, platform):
         d.own_token.setText("eyJhIjoiZXhhbXBsZS10b2tlbiJ9")
         d.own_host.setText("photos.example.org")
         d.state.setText(i18n.tr("Not started"))
-        d.start_btn.setText(i18n.tr("Start"))
+        d.start_btn.setText(i18n.tr("Start receiving photos"))
         save_grab(d.mode.parentWidget(), "fp-own-tunnel", "photos", width=420, temp_paths=(p_work, p_folder))
 
         # 5. fp-tunnel-help
@@ -1592,8 +1596,8 @@ def _run_desktop(only_part, platform):
 
         # 1. tr-rights-menu, 2. tr-area-menu
         m_rights = _QM()
-        for r_key, r_lbl in (("edit", i18n.tr("Can edit")), ("nodelete", i18n.tr("Can edit, not delete")),
-                             ("data", i18n.tr("Data entry only")), ("view", i18n.tr("Can only view"))):
+        for r_key, r_lbl in (("edit", i18n.tr("Full editing: add, change, delete")), ("nodelete", i18n.tr("Add and change, but not delete")),
+                             ("data", i18n.tr("Change attribute values only")), ("view", i18n.tr("Can only view"))):
             act_r = m_rights.addAction(r_lbl)
             act_r.setCheckable(True)
             act_r.setChecked(r_key == "nodelete")
@@ -1604,8 +1608,8 @@ def _run_desktop(only_part, platform):
         m_rights.hide()
 
         m_area = _QM()
-        m_area.addAction(i18n.tr("The selected features"))
-        act_any = m_area.addAction(i18n.tr("Anywhere"))
+        m_area.addAction(i18n.tr("Limit to the selected features"))
+        act_any = m_area.addAction(i18n.tr("No limit (anywhere)"))
         act_any.setCheckable(True)
         act_any.setChecked(False)
         m_area.addSeparator()
@@ -2464,7 +2468,7 @@ def _run_phone(only_part, platform):
                 window.scrollTo(0, 0);
                 $('avgBar').classList.remove('hide');
                 $('avgFill').style.width = '100%';
-                $('avgBtn').textContent = T.avg;
+                $('avgBtn').textContent = T.avg.replace('{t}', 20);
                 $('avgInfo').textContent = T.averaged.replace('{n}', 14).replace('{s}', '1.8');
                 $('avgBtn').scrollIntoView({block:'center'});
                 true;

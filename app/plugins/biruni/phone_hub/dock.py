@@ -8,8 +8,8 @@ import os
 from qgis.core import QgsApplication
 from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtGui import QPixmap
-from qgis.PyQt.QtWidgets import (QDockWidget, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
-                                 QWidget)
+from qgis.PyQt.QtWidgets import (QDockWidget, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea,
+                                 QVBoxLayout, QWidget)
 
 from ..i18n import lang, tr
 
@@ -136,7 +136,13 @@ class PhoneHubDock(QDockWidget):
             self.more[cid] = b
         v.addWidget(more)
         v.addStretch(1)
-        self.setWidget(body)
+        # scrolls on a short screen: without it the QR code was cut and could not be scanned
+        self.body = body
+        area = QScrollArea()
+        area.setFrameShape(QFrame.Shape.NoFrame)
+        area.setWidgetResizable(True)
+        area.setWidget(body)
+        self.setWidget(area)
         self.setMinimumWidth(300)
 
     def refresh_theme(self):
@@ -185,6 +191,7 @@ class PhoneHubDock(QDockWidget):
             pm = QPixmap()
             pm.loadFromData(qr_png(url, 5))
             self.qr.setPixmap(pm)
+            self.qr.setMinimumHeight(pm.height())   # never squeezed: a cut code cannot be scanned
             self.url.setText(url)
             self.url.setToolTip("\n".join(self.server.url(ip) for ip in ips))
             from ..gps.browser import lan_note
@@ -206,6 +213,7 @@ class PhoneHubDock(QDockWidget):
                 pass
             self.server = None
         self.qr.clear()
+        self.qr.setMinimumHeight(0)
         self.url.clear()
         self.url.setToolTip("")
         self.fp.clear()
