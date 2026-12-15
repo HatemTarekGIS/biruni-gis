@@ -600,8 +600,21 @@ def _run_desktop(only_part, platform):
             upr.addFeatures([uf])
         units.updateExtents()
         QgsProject.instance().addMapLayer(units)
-        d._send_indoor()
-        save_grab(d.indoor_btn.parentWidget(), "fp-indoor", "photos", width=480, temp_paths=(p_work, p_folder))
+        n_rooms, n_levels = d.send_indoor(units)   # the answer is shown by the message bar above the map
+        from qgis.core import Qgis
+        from qgis.gui import QgsMessageBar
+        from biruni.version import APP_NAME
+        mb_in = QgsMessageBar()
+        mb_in.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+        mb_in.resize(640, 44)
+        mb_in.show()
+        mb_in.pushWidget(mb_in.createMessage(APP_NAME, i18n.tr("{n} rooms on {l} levels sent to the phones.").format(
+            n=n_rooms, l=n_levels)), Qgis.MessageLevel.Success, 0)
+        for _ in range(12):
+            app.processEvents()
+            time.sleep(0.03)
+        save_grab(mb_in, "fp-indoor", "photos", width=640, temp_paths=(p_work, p_folder))
+        mb_in.hide()
 
         pdf_rooms = os.path.join(p_work, "room_codes.pdf")
         fd.room_labels_pdf(units, pdf_rooms)
@@ -873,7 +886,7 @@ def _run_desktop(only_part, platform):
                 fpd.widget().adjustSize()
                 app.processEvents()
             card_ch.setFixedHeight(card_ch.sizeHint().height() + 6)
-            save_grab(card_ch, "ch-relays-connected", "channels", width=440, temp_paths=[d_root, d_ch])
+            save_grab(card_ch, "ch-relays-connected", "channels", width=440, temp_paths=[d_ch])
 
             card_ch.setMinimumHeight(0)
             card_ch.setMaximumHeight(16777215)

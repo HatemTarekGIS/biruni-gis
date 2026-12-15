@@ -2707,6 +2707,8 @@ input.in:focus{border-color:var(--accent)}
 .handStep{font-size:16px;font-weight:600;line-height:1.45;padding:2px 12px 12px;text-align:center}
 #handQr{display:block;width:min(78vw,300px);height:auto;margin:0 auto 12px;border-radius:12px;image-rendering:pixelated}
 #handScan{max-width:260px;margin:0 auto 12px}.panel button#handCancel{justify-content:center}
+.panel button.primary{justify-content:center;text-align:center;background:var(--accent);color:var(--ink);font-weight:700}
+.panel button.ghost{width:auto;justify-content:center;text-align:center;font-size:15px;font-weight:600;border:1px solid var(--accent);color:var(--accent)}
 .hide{display:none!important}
 .dframe{display:block;width:100%;height:84px;border:0;margin-top:8px;background:transparent}
 .dstate{font-size:14px;color:var(--dim);margin-top:4px}.dcount{font-weight:700;font-variant-numeric:tabular-nums}

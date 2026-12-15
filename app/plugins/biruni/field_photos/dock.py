@@ -1171,7 +1171,7 @@ class FieldPhotosDock(QDockWidget):
         self.kinds = QLineEdit(s.value(KEY + "kinds", ""))
         self.kinds.setPlaceholderText(tr("Example: light pole, manhole, valve"))
         self.kinds.setToolTip(tr("Write them with a comma between them. Each one becomes a button on the phone, and the "
-                                 "one that was pressed is saved with the photo. It applies the next time you press Start."))
+                                 "one that was pressed is saved with the photo. It applies the next time you press «Start receiving photos»."))
         cv.addWidget(self.kinds)
         frow = QHBoxLayout()
         self.form_info = QLabel()
@@ -1644,7 +1644,7 @@ class FieldPhotosDock(QDockWidget):
             QgsSettings().setValue(KEY + "form", json.dumps(d.form, ensure_ascii=False))
             self._show_form()
             if self.server is not None:
-                self._say(tr("The form is saved. Press Stop, then Start, to send it to the phone."), "ok")
+                self._say(tr("The form is saved. Press Stop, then «Start receiving photos», to send it to the phone."), "ok")
 
     def _publish_capture(self):
         from .capture import MAX_CAP
@@ -1842,7 +1842,7 @@ class FieldPhotosDock(QDockWidget):
             msg += "\n\n" + tr("Photos still waiting in Google Drive under the old code will not be received.")
         if QMessageBox.question(self, tr("Replace QR code"), msg) == QMessageBox.StandardButton.Yes:
             load_key(QgsSettings(), fresh=True)
-            self._say(tr("A new code is made. Press Start to show it."), "ok")
+            self._say(tr("A new code is made. Press «Start receiving photos» to show it."), "ok")
 
     def _own_help(self):
         from .server import PHOTO_PORT
@@ -1855,8 +1855,8 @@ class FieldPhotosDock(QDockWidget):
                  tr("Go on to the public hostname (application route): choose a name such as photos and your "
                     "domain. Service type HTTPS, URL localhost:{p}.").format(p=PHOTO_PORT),
                  tr("In its TLS settings turn on \"No TLS Verify\", then save."),
-                 tr("Write the address (for example photos.mydomain.com) here and press Start. That is all - "
-                    "next time just press Start.")]
+                 tr("Write the address (for example photos.mydomain.com) here and press «Start receiving photos». That is all - "
+                    "next time just press «Start receiving photos».")]
         box = QMessageBox(self)
         box.setWindowTitle(tr("My own Cloudflare tunnel"))
         box.setTextFormat(Qt.TextFormat.RichText)
@@ -2298,7 +2298,7 @@ class FieldPhotosDock(QDockWidget):
                                     "\"Phone nearby\"."))
                 elif kind == "ended" and self.server is not None:
                     self._clear_qr()
-                    self._status(tr("The internet address closed. Press Stop, then Start, for a new one."))
+                    self._status(tr("The internet address closed. Press Stop, then «Start receiving photos», for a new one."))
         if self._bridge_tunnel is not None and self.server is not None and self.bridge is not None:
             from . import bridge
 
@@ -2319,7 +2319,7 @@ class FieldPhotosDock(QDockWidget):
                 kind, value = self.bridge.events.get_nowait()
                 if kind == "ended" and self.server is not None:
                     self._clear_qr()
-                    self._status(tr("The bridge stopped ({e}). Press Stop, then Start.")
+                    self._status(tr("The bridge stopped ({e}). Press Stop, then «Start receiving photos».")
                                  .format(e=(self.bridge.log or [str(value)])[-1][-160:]))
             if (self._relays_up == 0 and self.bridge is not None and self.bridge.running()
                     and time.monotonic() - self._bridge_since > 30):
@@ -3355,7 +3355,7 @@ class FieldPhotosDock(QDockWidget):
     def _send_guide(self):
         lyr = self.iface.activeLayer()
         if self.server is None:
-            self._say(tr("Press Start first."), "warn")
+            self._say(tr("Press «Start receiving photos» first."), "warn")
             return
         if not isinstance(lyr, QgsVectorLayer) or not lyr.isSpatial():
             self._say(tr("Choose a layer of points, lines or polygons in the Layers panel first."), "warn")
@@ -4169,7 +4169,7 @@ def send_indoor(plugin):
     bar = plugin.iface.messageBar()
     d = _DOCK.get(id(plugin))
     if d is None or d.server is None:
-        item = bar.createMessage(APP_NAME, tr("Field Photos is not started. Press Start there, then send the indoor "
+        item = bar.createMessage(APP_NAME, tr("Field Photos is not started. Press «Start receiving photos» there, then send the indoor "
                                               "map again."))
         btn = QPushButton(tr("Open Field Photos"))
         btn.clicked.connect(lambda: open_dock(plugin))
