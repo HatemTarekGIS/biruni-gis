@@ -9,16 +9,17 @@ import time
 from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsMessageLog, QgsPointXY,
                        QgsProject)
 from qgis.PyQt.QtCore import QDate, Qt, QUrl
-from qgis.PyQt.QtGui import QDesktopServices
-from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDateEdit, QDialog,
-                                 QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QHeaderView,
-                                 QLabel, QLineEdit, QMessageBox, QProgressDialog, QPushButton, QSpinBox, QTreeWidget,
-                                 QTreeWidgetItem, QVBoxLayout, QWidget)
+from qgis.PyQt.QtGui import QDesktopServices, QKeySequence, QShortcut
+from qgis.PyQt.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox,
+                                 QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+                                 QMessageBox, QProgressDialog, QPushButton, QSpinBox, QStackedWidget, QVBoxLayout,
+                                 QWidget)
 
 from ..i18n import is_rtl, tr
 from .capture import (DEV_RE, JOB_ID_RE, MAX_CAP, NODE_ID_RE, cap_payload, clean_cap, clean_schema, clean_state,
-                      job_extras, merge_states, new_job, progress_counts, schema_key, stats)
+                      job_extras, merge_states, new_job, schema_key)
 from .capture_templates import is_builtin_template
+from .capture_ui import MeterBar
 
 ITEM_ID_RE = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
 
@@ -239,7 +240,7 @@ class JobStore:
             return copy.deepcopy(job)
 
     def update(self, job_id, **changes):
-        """Change the office-side fields of a job: title, to, due, area, team, note (the schema stays frozen)."""
+        """Change the office-side fields of a job: title, to, loc, due, area, team, note (the schema stays frozen)."""
         with self.lock:
             job = self.jobs.get(job_id)
             if job is None:
@@ -248,6 +249,12 @@ class JobStore:
                 job["title"] = str(changes["title"]).strip()[:80]
             if "to" in changes:
                 job["to"] = str(changes["to"] or "").strip()[:64]
+            if "loc" in changes:
+                loc = changes["loc"]
+                ok = (isinstance(loc, (list, tuple)) and len(loc) == 2
+                      and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in loc)
+                      and -180 <= loc[0] <= 180 and -90 <= loc[1] <= 90)
+                job["loc"] = [round(float(loc[0]), 7), round(float(loc[1]), 7)] if ok else None
             keys = ("due", "area", "team", "note")
             if any(k in changes for k in keys):
                 cur = {k: job.get(k) for k in keys}
@@ -674,12 +681,23 @@ class NewJobDialog(QDialog):
 
 
 class JobsDialog(QDialog):
-    """Manage office jobs: list, create from template, edit templates, close/reopen, and publish to phones."""
+    """The field jobs window: jobs home (cards or list), job detail, templates, and the new-job wizard.
+
+    It stays the shell the dock opens: `JobsDialog(store, server=, iface=, records=, on_changed=, parent=)`, `.exec()` and
+    `.set_records()`. The list of jobs is still `self.table`, and the handlers `_export_report`, `_close_selected`,
+    `_build_archive_selected`, `_open_archive_search` and `create_job` keep their behaviour."""
+
+    GEOMETRY_KEY = "biruni/capture_jobs/geometry"
 
     def __init__(self, store, server=None, iface=None, records=(), on_changed=None, parent=None):
         super().__init__(parent)
-        self.setWindowTitle(tr("Capture jobs"))
-        self.resize(780, 460)
+        from .capture_home import JobDetail, JobsHome, jobs_qss
+        from .capture_ui import tokens
+
+        self.setObjectName("CapJobs")
+        self.setWindowTitle(tr("Field jobs"))
+        self.resize(1120, 720)
+        self._restore_geometry()
         self.store = store
         self.server = server
         self.iface = iface
@@ -687,55 +705,155 @@ class JobsDialog(QDialog):
         self.on_changed = on_changed
         self.last_error = ""
         self.progress_dlg = None
+        self._rows = {}
+        self.gallery = None
 
         v = QVBoxLayout(self)
-        intro = QLabel(tr("Create field jobs from a capture template. Open jobs are sent to the phones with the guide; "
-                          "each job keeps its own frozen copy of the template."))
+        v.setSpacing(10)
+        head = QHBoxLayout()
+        title_box = QVBoxLayout()
+        title_box.setSpacing(2)
+        self.title_lbl = QLabel(tr("Field jobs"))
+        self.title_lbl.setObjectName("DetailTitle")
+        intro = QLabel(tr("A template says what to capture. A job sends it to a place and a surveyor."))
+        intro.setObjectName("Hint")
         intro.setWordWrap(True)
-        v.addWidget(intro)
+        title_box.addWidget(self.title_lbl)
+        title_box.addWidget(intro)
+        head.addLayout(title_box, 1)
+        self.tab_jobs = QPushButton(tr("Jobs"))
+        self.tab_templates = QPushButton(tr("Templates"))
+        self.tab_group = QButtonGroup(self)
+        for b in (self.tab_jobs, self.tab_templates):
+            b.setObjectName("SegTab")
+            b.setCheckable(True)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.tab_group.addButton(b)
+            head.addWidget(b)
+        self.tab_jobs.setChecked(True)
+        self.tab_jobs.clicked.connect(self._show_home)
+        self.tab_templates.clicked.connect(self._show_templates)
+        head.addSpacing(12)
+        self.new_btn = QPushButton(tr("New job"))
+        self.new_btn.setObjectName("Primary")
+        self.new_btn.setShortcut("Ctrl+N")
+        self.new_btn.setToolTip(f"{tr('New job')} (Ctrl+N)")
+        self.new_btn.clicked.connect(lambda: self._new_job())
+        head.addWidget(self.new_btn)
+        v.addLayout(head)
 
-        self.table = QTreeWidget()
-        self.table.setRootIsDecorated(False)
-        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.table.setHeaderLabels([tr("ID"), tr("Title"), tr("Template"), tr("Status"), tr("Progress"), tr("Assigned to")])
-        self.table.header().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        self.table.itemDoubleClicked.connect(lambda *_: self._open_progress())
-        v.addWidget(self.table, 1)
+        self.pages = QStackedWidget()
+        self.home = JobsHome()
+        self.detail = JobDetail(store, iface, self.records)
+        self.pages.addWidget(self.home)
+        self.pages.addWidget(self.detail)
+        self.tpl_page = None
+        v.addWidget(self.pages, 1)
+        self.table = self.home.table
 
-        row = QHBoxLayout()
-        self.new_btn = QPushButton(tr("New job…"))
-        self.new_btn.clicked.connect(self._new_job)
-        self.tpl_btn = QPushButton(tr("Templates…"))
-        self.tpl_btn.clicked.connect(self._edit_templates)
-        self.prog_btn = QPushButton(tr("Progress…"))
-        self.prog_btn.clicked.connect(self._open_progress)
-        self.report_btn = QPushButton(tr("Report (PDF)…"))
-        self.report_btn.clicked.connect(self._export_report)
-        self.archive_btn = QPushButton(tr("Build archive"))
-        self.archive_btn.clicked.connect(self._build_archive_selected)
-        self.search_archive_btn = QPushButton(tr("Search archive…"))
-        self.search_archive_btn.clicked.connect(self._open_archive_search)
-        self.close_btn = QPushButton(tr("Close job"))
-        self.close_btn.clicked.connect(self._close_selected)
-        self.reopen_btn = QPushButton(tr("Reopen job"))
-        self.reopen_btn.clicked.connect(self._reopen_selected)
-        for b in (self.new_btn, self.tpl_btn, self.prog_btn, self.report_btn,
-                  self.archive_btn, self.search_archive_btn, self.close_btn, self.reopen_btn):
-            row.addWidget(b)
-        row.addStretch(1)
-        v.addLayout(row)
+        self.home.openRequested.connect(self._open_detail)
+        self.home.newRequested.connect(lambda: self._new_job())
+        self.home.templatesRequested.connect(self._show_templates)
+        self.home.actionRequested.connect(self._do_action)
+        self.detail.backRequested.connect(self._show_home)
+        self.detail.actionRequested.connect(self._do_action)
 
+        foot = QHBoxLayout()
         self.status_lbl = QLabel()
         self.status_lbl.setWordWrap(True)
-        v.addWidget(self.status_lbl)
-
+        foot.addWidget(self.status_lbl, 1)
+        self.send_lbl = QLabel()
+        self.send_lbl.setObjectName("Hint")
+        self.send_meter = MeterBar(0, MAX_CAP)
+        self.send_meter.setFixedWidth(140)
+        foot.addWidget(self.send_lbl)
+        foot.addWidget(self.send_meter)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.accept)
         buttons.accepted.connect(self.accept)
-        v.addWidget(buttons)
+        foot.addWidget(buttons)
+        v.addLayout(foot)
 
+        QShortcut(QKeySequence("Ctrl+F"), self, activated=self._focus_search)
+        QShortcut(QKeySequence("F5"), self, activated=self.refresh)
+        self.setStyleSheet(jobs_qss(tokens(self), "CapJobs"))
         self.refresh()
 
+    # -- window state ---------------------------------------------------------------------------------------------
+    def _restore_geometry(self):
+        try:
+            from qgis.core import QgsSettings
+
+            raw = QgsSettings().value(self.GEOMETRY_KEY)
+            if raw:
+                self.restoreGeometry(raw)
+        except Exception:  # noqa: BLE001 - a bad saved geometry must not stop the window
+            pass
+
+    def done(self, r):
+        try:
+            from qgis.core import QgsSettings
+
+            QgsSettings().setValue(self.GEOMETRY_KEY, self.saveGeometry())
+        except Exception:  # noqa: BLE001
+            pass
+        super().done(r)
+
+    def keyPressEvent(self, e):  # noqa: N802
+        if e.key() == Qt.Key.Key_Escape and self.pages.currentIndex() != 0:
+            self._show_home()
+            e.accept()
+            return
+        super().keyPressEvent(e)
+
+    # -- pages ----------------------------------------------------------------------------------------------------
+    def _show_home(self):
+        self.pages.setCurrentWidget(self.home)
+        self.tab_jobs.setChecked(True)
+
+    def _focus_search(self):
+        self._show_home()
+        self.home.focus_search()
+
+    def _open_detail(self, jid=None):
+        jid = jid if isinstance(jid, str) and jid else self.selected_job_id()
+        row = self._rows.get(jid)
+        if row is None:
+            return None
+        self.home.select(jid)
+        self.detail.show_job(row, self.records)
+        self.pages.setCurrentWidget(self.detail)
+        self.tab_jobs.setChecked(True)
+        return self.detail
+
+    def _show_templates(self):
+        if self.tpl_page is None:
+            from .capture_gallery import TemplateGallery
+
+            page = QWidget()
+            pv = QVBoxLayout(page)
+            pv.setContentsMargins(0, 0, 0, 0)
+            bar = QHBoxLayout()
+            lab = QLabel(tr("Templates"))
+            lab.setObjectName("Title")
+            bar.addWidget(lab)
+            bar.addStretch(1)
+            self.tpl_btn = QPushButton(tr("Template editor…"))
+            self.tpl_btn.clicked.connect(self._edit_templates)
+            bar.addWidget(self.tpl_btn)
+            pv.addLayout(bar)
+            self.gallery = TemplateGallery(mode="manage")
+            self.gallery.useRequested.connect(lambda sid: self._new_job(template_id=sid))
+            self.gallery.editRequested.connect(self._edit_template)
+            pv.addWidget(self.gallery, 1)
+            self.tpl_page = page
+            self.pages.addWidget(page)
+        else:
+            self.gallery.reload()
+        self.pages.setCurrentWidget(self.tpl_page)
+        self.tab_templates.setChecked(True)
+
+    # -- data -----------------------------------------------------------------------------------------------------
     def set_records(self, records):
         self.records = list(records or ())
         self.refresh()
@@ -746,65 +864,56 @@ class JobsDialog(QDialog):
                 self.progress_dlg = None
 
     def refresh(self):
-        cur_jid = self.selected_job_id()
-        self.table.clear()
-        self.store.reload()
-        for j in self.store.list_jobs():
-            merged = self.store.merged_state(j["id"])
-            st_info = stats(j["schema"], merged, self.records)
-            pc = progress_counts(j["schema"], merged, self.records)
-            miss_n = len(st_info["missing"])
-            pct = pc["percent"]
-            detail = tr("Complete") if miss_n == 0 else tr("{n} missing").format(n=miss_n)
-            prog = f"{pct}% ({detail})"
-            status_txt = tr("In progress") if j.get("st", "open") == "open" else tr("Closed")
-            it = QTreeWidgetItem([
-                j["id"],
-                j.get("title") or j["id"],
-                _schema_label(j["schema"]),
-                status_txt,
-                prog,
-                j.get("to") or "—",
-            ])
-            it.setData(0, Qt.ItemDataRole.UserRole, j["id"])
-            it.setData(4, Qt.ItemDataRole.UserRole, pct)
-            loc = j.get("loc")
-            if not (isinstance(loc, (list, tuple)) and len(loc) == 2):
-                # the phone can give directions only to a job with a place
-                it.setToolTip(1, tr("This job has no location"))
-            self.table.addTopLevelItem(it)
-        for ujid in self.store.unknown_job_ids(self.records):
-            merged = self.store.merged_state(ujid)
-            schema, _ = resolve_job_schema(self.store, ujid, merged, self.records)
-            pc = progress_counts(schema, merged, self.records)
-            miss_n = pc["missing"]
-            pct = pc["percent"]
-            detail = tr("Complete") if miss_n == 0 else tr("{n} missing").format(n=miss_n)
-            prog = f"{pct}% ({detail})"
-            s_ref = merged.get("s") or f"{schema['id']}@{schema['rev']}"
-            ujid_ref = _lri(f"({ujid})")
-            s_lbl = _lri(f"({s_ref})")
-            it = QTreeWidgetItem([
-                ujid,
-                f"{tr('Unknown job')} {ujid_ref}",
-                f"{schema['title']} {s_lbl}",
-                tr("Unknown job"),
-                prog,
-                "—",
-            ])
-            it.setData(0, Qt.ItemDataRole.UserRole, ujid)
-            it.setData(4, Qt.ItemDataRole.UserRole, pct)
-            self.table.addTopLevelItem(it)
-        if self.table.topLevelItemCount() > 0:
-            picked = self.table.topLevelItem(0)
-            if cur_jid:
-                for i in range(self.table.topLevelItemCount()):
-                    cand = self.table.topLevelItem(i)
-                    if cand.data(0, Qt.ItemDataRole.UserRole) == cur_jid:
-                        picked = cand
-                        break
-            self.table.setCurrentItem(picked)
+        from .capture_home import job_rows
 
+        self.store.reload()
+        rows = job_rows(self.store, self.records)
+        self._rows = {r["id"]: r for r in rows}
+        self.home.set_rows(rows)
+        self._update_footer()
+        if self.pages.currentWidget() is self.detail:
+            row = self._rows.get(self.detail.job_id)
+            if row is None:
+                self._show_home()
+            else:
+                self.detail.show_job(row, self.records)
+
+    def _update_footer(self):
+        from .capture_home import payload_size, size_text
+
+        open_jobs = self.store.list_jobs(status="open")
+        size = payload_size(open_jobs)
+        if self.server is None:
+            self.send_lbl.setText(tr("Receiving is off: start receiving photos to send jobs to the phones."))
+        elif open_jobs:
+            self.send_lbl.setText(tr("{n} open jobs sent to the phones").format(n=len(open_jobs)))
+        else:
+            self.send_lbl.setText(tr("No open jobs."))
+        self.send_meter.setValue(size or 0)
+        self.send_meter.setToolTip(size_text(size, MAX_CAP) if size is not None else tr("This job cannot be sent to the phones. Check the template."))
+        if size:
+            self.send_lbl.setText(f"{self.send_lbl.text()}   {size_text(size, MAX_CAP)}")
+
+    def selected_job_id(self):
+        if self.pages.currentWidget() is self.detail and self.detail.job_id:
+            return self.detail.job_id
+        return self.home.selected()
+
+    def _do_action(self, key, jid=None):
+        """One entry for every menu: select the job, then call the same handler a button would."""
+        if jid:
+            self.home.select(jid)
+        name = {"open": "_open_detail", "report": "_export_report", "map": "_zoom_to_job",
+                "duplicate": "_duplicate_selected", "archive": "_build_archive_selected",
+                "close": "_close_selected", "reopen": "_reopen_selected", "search_archive": "_open_archive_search",
+                "refresh": "refresh", "folder": "_open_job_folder", "edit": "_edit_job",
+                "template": "_view_template"}.get(key)
+        if name is None:
+            return None
+        handler = getattr(self, name)
+        return handler()
+
+    # -- actions --------------------------------------------------------------------------------------------------
     def _open_progress(self):
         jid = self.selected_job_id()
         if not jid:
@@ -827,10 +936,6 @@ class JobsDialog(QDialog):
             self.status_lbl.setText(tr("Saved: {p}").format(p=res["pdf"]))
         return res
 
-    def selected_job_id(self):
-        it = self.table.currentItem()
-        return it.data(0, Qt.ItemDataRole.UserRole) if it is not None else None
-
     def publish(self, limit=MAX_CAP):
         """Send open jobs to the server guide; refuse and restore if over the 60 KB limit."""
         try:
@@ -850,9 +955,11 @@ class JobsDialog(QDialog):
         self.status_lbl.setText(tr("{n} open jobs ready for the phones.").format(n=n) if n else tr("No open jobs."))
         return True
 
-    def create_job(self, schema, data=None, title="", loc=None, to="", limit=MAX_CAP):
-        """Programmatic job creation that checks the cap payload limit before keeping the job open."""
-        job = self.store.create(schema, data=data, title=title, loc=loc, to=to)
+    def create_job(self, schema, data=None, title="", loc=None, to="", limit=MAX_CAP, **extras):
+        """Programmatic job creation that checks the cap payload limit before keeping the job open.
+
+        `extras` are the optional job keys: due, area, team, note, tpl."""
+        job = self.store.create(schema, data=data, title=title, loc=loc, to=to, **extras)
         if not self.publish(limit=limit):
             self.store.close_job(job["id"], build_archive=False)
             self.refresh()
@@ -860,21 +967,21 @@ class JobsDialog(QDialog):
         self.refresh()
         return job
 
-    def _new_job(self):
-        from .capture_dialog import load_office_schemas
+    def _new_job(self, template_id=None):
+        from .capture_wizard import NewJobWizard
 
-        schemas = load_office_schemas()
-        dlg = NewJobDialog(schemas, iface=self.iface, parent=self)
-        if dlg.exec():
-            job = self.create_job(
-                dlg.current_schema(),
-                data=dlg.values(),
-                title=dlg.title_edit.text().strip(),
-                loc=dlg.location(),
-                to=dlg.to_edit.text().strip(),
-            )
-            if job is None and self.last_error:
+        dlg = NewJobWizard(self.store, self.iface, self.records, self.parent(), template_id=template_id, parent=self)
+        if not dlg.exec():
+            return None
+        job = self.create_job(**dlg.spec())
+        if job is None:
+            if self.last_error:
                 QMessageBox.warning(self, self.windowTitle(), self.last_error)
+            return None
+        self._show_home()
+        self.home.select(job["id"])
+        self.home.show_notice(tr("The job was created and sent to the phones."), job["id"])
+        return job
 
     def _edit_templates(self):
         from .capture_dialog import SchemaDialog, load_office_schemas
@@ -882,6 +989,86 @@ class JobsDialog(QDialog):
         schemas = load_office_schemas()
         dlg = SchemaDialog(schemas[0] if schemas else None, self)
         dlg.exec()
+        if self.gallery is not None:
+            self.gallery.reload()
+
+    def _edit_template(self, sid):
+        from .capture_dialog import SchemaDialog
+
+        e = self.gallery.entry(sid) if self.gallery is not None else None
+        if e is None:
+            return None
+        dlg = SchemaDialog(e["schema"], self)
+        dlg.exec()
+        self.gallery.reload()
+        return dlg
+
+    def _zoom_to_job(self):
+        from .capture_home import job_extent, zoom_canvas_to
+
+        jid = self.selected_job_id()
+        row = self._rows.get(jid) if jid else None
+        if row is None:
+            return False
+        ok = zoom_canvas_to(self.iface, job_extent(row.get("job")))
+        if not ok:
+            self.status_lbl.setText(tr("This job has no location"))
+        return ok
+
+    def _duplicate_selected(self):
+        jid = self.selected_job_id()
+        if not jid or jid not in self._rows or self._rows[jid]["unknown"]:
+            return None
+        job = self.store.duplicate(jid)
+        if not self.publish():
+            self.store.close_job(job["id"], build_archive=False)
+            self.refresh()
+            if self.last_error:
+                QMessageBox.warning(self, self.windowTitle(), self.last_error)
+            return None
+        self.refresh()
+        self._show_home()
+        self.home.select(job["id"])
+        self.home.show_notice(tr("The job was duplicated and sent to the phones."), job["id"])
+        return job
+
+    def _edit_job(self):
+        from .capture_wizard import JobEditDialog
+
+        jid = self.selected_job_id()
+        job = self.store.get(jid) if jid else None
+        if job is None:
+            return None
+        dlg = JobEditDialog(self.store, job, self.iface, self)
+        if dlg.exec():
+            self.store.update(jid, **dlg.changes())
+            self.publish()
+            self.refresh()
+        return dlg
+
+    def _view_template(self):
+        from .capture_home import SchemaOutlineDialog
+
+        jid = self.selected_job_id()
+        row = self._rows.get(jid) if jid else None
+        if row is None:
+            return None
+        dlg = SchemaOutlineDialog(row["schema"], self)
+        dlg.exec()
+        return dlg
+
+    def _open_job_folder(self):
+        from .capture_home import open_folder
+
+        jid = self.selected_job_id()
+        if not jid:
+            return False
+        try:
+            _jid, jdir = self.store._safe_job_dir(jid)
+        except ValueError:
+            return False
+        os.makedirs(jdir, exist_ok=True)
+        return open_folder(jdir)
 
     def _build_archive_selected(self):
         jid = self.selected_job_id()
