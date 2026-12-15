@@ -201,7 +201,7 @@ class FakeSources:
         crs, x0, y1, nx, ny = utm_box(rect, 10)
         rng = np.random.default_rng(1)
         paths = {}
-        for b, base in (("red", 900), ("green", 1000), ("blue", 800), ("nir", 2700)):
+        for b, base in (("red", 1900), ("green", 2000), ("blue", 1800), ("nir", 3700)):  # +1000: Sentinel-2 L2A digital numbers carry the -0.1 offset since baseline 04.00
             a = (base + rng.integers(0, 200, (ny, nx))).astype("uint16")
             paths[b] = write_raster(os.path.join(folder, f"{b}.tif"), a, (x0, 10, 0, y1, 0, -10),
                                     int(crs.authid().split(":")[1]), 0, gdal.GDT_UInt16)

@@ -78,7 +78,7 @@ check(r.returncode == 0 and "version 0.2.1" in r.stdout, "the update is publishe
 m_file = os.path.join(site, "updates", "manifest.json")
 man = json.load(open(m_file, encoding="utf-8"))
 blobs = sum(len(f) for _d, _s, f in os.walk(os.path.join(site, "updates", "files")))
-check(man["version"] == "0.2.1" and len(man["files"]) == blobs and man["notes"]["ar"] == "إصلاحات",
+check(man["version"] == "0.2.1" and len({v[0] for v in man["files"].values()}) == blobs and man["notes"]["ar"] == "إصلاحات",
       f"the list: {len(man['files'])} files, each stored once by its fingerprint")
 check(publish(newer).returncode != 0, "the same version is not published twice (bump the version first)")
 wrong = os.path.join(work, "wrong.txt")
