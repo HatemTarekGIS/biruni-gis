@@ -761,6 +761,7 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
  async arrived(s,kind,relay){
   if(typeof s!=='string'||s.length>140000)return;   /* no relay frame is bigger: dropped before it is opened */
   const o=await unseal(s);if(!o||typeof o!=='object'||!o.n||typeof o.n!=='string'||this.seen.has(o.n))return;this.seen.add(o.n);
+  delete o.v2;delete o.v3;delete o.signed;   /* what this function finds out; never what a message says of itself */
   if(this.seen.size>4000)this.seen.delete(this.seen.values().next().value);
   const bad=()=>{this.refused=(this.refused||0)+1};
   if(o.t==='ltime'){
@@ -866,7 +867,10 @@ const ORGH=_ORG_RE.test(_OK)?_OK:'';
 GPSMODE=HP.get('m')==='gps';const VIAONLY=HP.get('v')==='1',GDRIVE=GPSMODE&&HP.get('g')==='1',DRFULL=HP.get('f')==='1';
 /* d=1&pk=: this project takes photos through Google Drive; pk is the computer's key, so photos are sealed for it
    before the phone ever reaches the computer (drive_page.py) */
-const DPK=HP.get('pk')||'',DRIVE_ON=HP.get('d')==='1'&&/^[\w-]{81,99}$/.test(DPK)&&!GPSMODE;if(DRIVE_ON)PCKEY=DPK;
+const DPK=HP.get('pk')||'',PK_RE=/^[\w-]{81,99}$/;
+let DRIVE_ON=HP.get('d')==='1'&&PK_RE.test(DPK)&&!GPSMODE;if(DRIVE_ON){PCKEY=DPK;keep('biruni-dr-'+ROOM,'1');keep('biruni-pckey-'+ROOM,DPK)}
+/* a phone whose code has no d=1 (an older code): the office said so itself before, over its pinned line (driveOffer) */
+else if(!GPSMODE&&kept('biruni-dr-'+ROOM)==='1'&&PK_RE.test(kept('biruni-pckey-'+ROOM)||'')){DRIVE_ON=true;PCKEY=kept('biruni-pckey-'+ROOM)}
 if('serviceWorker' in navigator&&location.protocol==='https:'&&/(^|\.)biruni-gis\.com$|\.github\.io$/.test(location.hostname))
  navigator.serviceWorker.register(ttUrl('sw.js')).catch(()=>{});   /* opens again in the field without internet *//* v=1: never direct, always through a teammate (to try it) */
 try{const c=JSON.parse(kept('biruni-hello-'+ROOM)||'null');if(c&&Array.isArray(c.kinds))KINDS=c.kinds.map(x=>String(x).slice(0,60)).slice(0,24);
@@ -906,6 +910,15 @@ function pollGuide(){}
 function sqStore(sq){try{const cur=JSON.parse(kept('biruni-sq-'+ROOM)||'{}')||{},o={};
  for(const f of ['rl','pl','mb','br']){const v=Number(sq[f]);o[f]=Math.max(Number(cur[f])||0,Number.isInteger(v)&&v>0?v:0)}
  keep('biruni-sq-'+ROOM,JSON.stringify(o))}catch(e){}}
+/* dr: whether this project takes photos through Google Drive (1) or not (0); no dr: an older computer, nothing changes.
+   Believed only from the pinned computer, over its own channel or under its signature. It only offers the link of
+   Google Drive: nothing goes there before the surveyor signs in and chooses the folder, and then sealed for PCKEY. */
+function driveOffer(dr,how){if((dr!==0&&dr!==1)||GPSMODE||!ID.pin||(how!=='chan'&&how!=='signed'))return;
+ const off=dr===0;if(typeof DRV==='object')DRV.off=off;
+ if(off){if(HP.get('d')!=='1')keep('biruni-dr-'+ROOM,null)}
+ else if(PK_RE.test(PCKEY||'')){keep('biruni-dr-'+ROOM,'1');if(!DRIVE_ON){DRIVE_ON=true;sealWaiting()}
+  if(typeof driveStart==='function')driveStart()}
+ if(typeof driveGuide==='function')driveGuide()}
 function hello(m,how){if(!m||typeof m!=='object')return;const trusted=!ID.pin||!!how;
  if(how==='signed'&&m.sq&&typeof m.sq==='object')sqStore(m.sq);
  if(Array.isArray(m.kinds))KINDS=m.kinds.map(x=>String(x).slice(0,60)).slice(0,24);drawKinds();
@@ -913,7 +926,7 @@ function hello(m,how){if(!m||typeof m!=='object')return;const trusted=!ID.pin||!
   /* with a signed list kept, an unsigned hello cannot move the office key: only a list naming the new key can */
   (typeof rlPk==='function'?rlPk(npk,m.rl||null):Promise.resolve(true)).then(ok=>{
    if(!ok){if(typeof SIG==='object'&&SIG)SIG.refused=(SIG.refused||0)+1;return}
-   PCKEY=npk;keep('biruni-pckey-'+ROOM,npk);sealWaiting()})}
+   PCKEY=npk;keep('biruni-pckey-'+ROOM,npk);sealWaiting();driveOffer(m.dr,how)})}
  else if(m.rl&&typeof rlTake==='function')rlTake(m.rl).then(ok=>{if(ok)sealWaiting()});
  if(m&&m.pl&&typeof plTake==='function')plTake(m.pl);
  if(m&&m.mb&&typeof mbTake==='function')mbTake(m.mb);
@@ -1254,9 +1267,11 @@ function seqOf(x){try{const d=JSON.parse(x&&x.l);return Number.isInteger(d.seq)&
 /* the v2 fields of a hello: it says it is signed over everything (cv) and the newest seq of every signed list (sq) */
 function v2Fields(){let br=0;try{br=seqOf(JSON.parse(GUIDE_TXT).br)}catch(e){}
  return {cv:2,sq:{rl:seqOf(CFG.rl),pl:seqOf(CFG.pl),mb:seqOf(CFG.mb),br:br}}}
+/* Google Drive on or off for the open project; nothing until the panel has said which (drive_on is None) */
+const drOf=()=>CFG.dr===1||CFG.dr===0?{dr:CFG.dr}:{};
 function rhelloObj(sid){const v=v2Fields();
  return {t:'rhello',sid:sid,kinds:CFG.kinds,lang:CFG.lang,form:CFG.form||[],pk:CFG.pk||'',rl:CFG.rl||null,
-  pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,now:Date.now(),eod:CFG.eod??18,cv:v.cv,sq:v.sq}}
+  pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,...drOf(),now:Date.now(),eod:CFG.eod??18,cv:v.cv,sq:v.sq}}
 const ports=new Set();let GUIDE_TXT='{"v":0,"items":[]}',GV=0,BRL_MSG='';   /* every phone: on its own channel, or carried */
 async function brandLogo(g){let h='';try{const b=g&&g.br&&JSON.parse(g.br.l);h=b&&b.lg&&b.lg.h||''}catch(e){}
  if(!h){BRL_MSG='';return}if(BRL_MSG){try{if(JSON.parse(BRL_MSG).h===h)return}catch(e){}}
@@ -1372,7 +1387,7 @@ function serve(ch,end,pc){ch.binaryType='arraybuffer';const P={send:s=>ch.send(s
     if(m.t==='hi'&&typeof m.e==='string'&&m.e.length<200&&!v.key){const kp=await E2E.pair();v.key=await E2E.key(kp.kp,m.e);ports.add(v.P);
      const g=await IDSIGN('BRH1|'+m.e+'|'+kp.pub)||{};
      const v2=v2Fields(),ho={t:'hello',kinds:CFG.kinds,lang:CFG.lang,
-      form:CFG.form||[],pk:CFG.pk||'',rl:CFG.rl||null,pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,now:Date.now(),eod:CFG.eod??18,cv:v2.cv,sq:v2.sq,e:kp.pub};
+      form:CFG.form||[],pk:CFG.pk||'',rl:CFG.rl||null,pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,...drOf(),now:Date.now(),eod:CFG.eod??18,cv:v2.cv,sq:v2.sq,e:kp.pub};
      const g3=await IDSIGN('BRH3|'+m.e+'|'+kp.pub+'|'+await shx(JSON.stringify(ho)))||{};
      ch.send(JSON.stringify({t:'fwd',to:v.id,m:JSON.stringify(Object.assign(ho,{ip:g.pub,is:g.sig,is3:g3.sig}))}));
       tell({type:'phone',ua:String(m.ua||'').slice(0,160),via:true});if(GV)v.P.send('{"t":"guide","g":'+GUIDE_TXT+'}');if(BRL_MSG)v.P.send(BRL_MSG)}
@@ -1381,7 +1396,7 @@ function serve(ch,end,pc){ch.binaryType='arraybuffer';const P={send:s=>ch.send(s
    if(p[0]===0)await handle(v.P,dec.decode(p.slice(1)));else await handle(v.P,p.slice(1).buffer)}).catch(()=>{})};
  const gone=id=>{const v=carried.get(id);if(v){ports.delete(v.P);carried.delete(id)}};
  ch.onopen=()=>{ports.add(P);ch.send(JSON.stringify({t:'hello',kinds:CFG.kinds,lang:CFG.lang,form:CFG.form||[],
-  pk:CFG.pk||'',rl:CFG.rl||null,pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,now:Date.now(),eod:CFG.eod??18}));
+  pk:CFG.pk||'',rl:CFG.rl||null,pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,...drOf(),now:Date.now(),eod:CFG.eod??18}));
    if(GV)ch.send('{"t":"guide","g":'+GUIDE_TXT+'}');if(BRL_MSG)ch.send(BRL_MSG)};
  ch.onclose=()=>{ports.delete(P);for(const id of [...carried.keys()])gone(id);end()};
  ch.onmessage=e=>{
@@ -1405,7 +1420,9 @@ class LocalRelay{
 let LAST_TUN='',LAST_ORG='';
 setInterval(async()=>{try{
  const c=await (await fetch('bridge-config',{cache:'no-store'})).json();
- if(c&&typeof c==='object'){CFG=c;
+ if(c&&typeof c==='object'){const dr0=CFG.dr;CFG=c;
+  /* turned on or off while phones are connected: they hear it now, not at their next visit */
+  if(CFG.dr!==dr0&&CFG.pk&&drOf().dr!==undefined)for(const p of ports)try{p.send(JSON.stringify({t:'hello',pk:CFG.pk,rl:CFG.rl||null,dr:CFG.dr}))}catch(e){}
   if(CFG.tun&&CFG.tun!==LAST_TUN){LAST_TUN=CFG.tun;
    await SIG.send({t:'tun',h:CFG.tun},true);
    const g=await IDSIGN('BRTN1|'+CFG.tun)||{};

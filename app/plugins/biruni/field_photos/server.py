@@ -1450,6 +1450,7 @@ class PhotoServer:
         self._phones = set()
         self.guide_v = 0
         self.drive_clean = "keep"   # the office's choice for the surveyors' Drive copies: keep / manual / auto
+        self.drive_on = None   # Google Drive for the open project: True / False, None until the panel says (dock.py)
         self.guide = guide_bytes(0, [])[0]
         self.ladder = None
         self.xin = None
@@ -2024,6 +2025,8 @@ class PhotoServer:
     def _bridge_config_bytes(self):
         d = json.loads(self.bridge_config.decode("utf-8"))
         d["eod"] = self.eod_hour
+        if self.drive_on is not None:
+            d["dr"] = 1 if self.drive_on else 0
         if getattr(self, "rl", None):
             d["rl"] = self.rl
         if getattr(self, "pl", None):
@@ -2225,6 +2228,11 @@ def phone_texts(tr):
             "drivePickRO": tr("The folder is shared for viewing only. Ask the office to make you an Editor."),
             "driveGone": tr("The office folder can no longer be reached. Ask the office to share it again, then choose it."),
             "driveOwn": tr("in your own Google Drive. If the office uses another account, choose the folder it shared."),
+            "driveStep1": tr("Sign in with the Google account the office shared the folder with."),
+            "driveStep2": tr("Choose the office folder, once."),
+            "driveStep3": tr("Photos then go to the office by themselves."),
+            "driveStrip": tr("Google Drive is not linked."), "driveLater": tr("Later"),
+            "driveOfficeOff": tr("The office has not turned on Google Drive. Photos go straight to the office computer."),
             "drivePickAgain": tr("Choose another folder"), "driveFolder": tr("Folder:"),
             # fallback ladder (ladder_page.py)
             "ladKeep": tr("{n} positions kept on the phone - they are sent when the computer is in reach."),
@@ -2713,6 +2721,16 @@ input.in:focus{border-color:var(--accent)}
 .hide{display:none!important}
 .dframe{display:block;width:100%;height:84px;border:0;margin-top:8px;background:transparent}
 .dstate{font-size:14px;color:var(--dim);margin-top:4px}.dcount{font-weight:700;font-variant-numeric:tabular-nums}
+.dstrip{order:9;flex:1 1 100%;display:flex;align-items:center;gap:10px;padding:6px 12px;border-radius:13px;
+ background:var(--soft);font-size:13px;font-weight:600;line-height:1.35}.dstrip span{flex:1;min-width:0}
+.dstrip button{flex:none;min-height:44px;padding:8px 14px;border:0;border-radius:11px;background:var(--accent);color:var(--ink);
+ font-size:14px;font-weight:700;max-width:60%}
+.dsheetT{font-size:19px;font-weight:700;padding:2px 12px 4px}.dsheetB{font-size:14px;line-height:1.5;color:var(--dim);padding:0 12px 10px}
+.dsteps{list-style:none;margin:0 0 12px;padding:0 12px}.dsteps li{display:flex;align-items:center;gap:12px;padding:8px 0;font-size:15px;line-height:1.4}
+.dsteps i{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font:700 14px/1 system-ui,sans-serif;
+ border:1.5px solid var(--accent);color:var(--accent)}.dsteps .ok i{background:var(--accent);color:var(--ink)}.dsteps .ok span{color:var(--dim)}
+.panel button.dlater{justify-content:center;text-align:center;margin-top:6px;min-height:44px;font-size:15px;font-weight:600;color:var(--dim)}
+.doff{font-size:13px;line-height:1.45;color:var(--dim);padding:4px 4px 12px}
 .dpop,.dpick{margin-top:8px}.dfold{font-size:13px;color:var(--dim);margin-top:4px;overflow-wrap:anywhere}
 .csel{width:100%;font:inherit;font-weight:600;padding:10px 12px;border-radius:13px;border:1px solid var(--line);
  background:var(--bg);color:var(--text);margin:8px 0 10px;min-height:44px}

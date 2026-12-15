@@ -222,7 +222,7 @@ check(d is hd.open_dock(plugin), "one panel per window")
 check(d.server is not None and d.server.port == hport, "opening the panel starts the hub")
 check(d.qr.pixmap() is not None and not d.qr.pixmap().isNull(), "the one code is shown")
 check(d.url.text() == f"https://127.0.0.1:{hport}/{d.server.token}/", "the code's address has the token")
-check(d.server.fingerprint in d.fp.text() and "trusted network" in d.fp.text(),
+check(d.server.fingerprint in d.fp.text().replace("\n", "") and "trusted network" in d.fp.text(),
       "the panel shows the fingerprint and the trusted-network line")
 check(plugin.activity.logged and plugin.activity.logged[0][0] == "phone_hub", "the start is in the activity log")
 token = d.server.token

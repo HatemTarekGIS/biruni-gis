@@ -74,6 +74,20 @@ class PhoneHubDock(QDockWidget):
         cv.addWidget(self.state)
         v.addWidget(card)
 
+        # the office works through Google Drive first: photos then arrive even when this computer is off
+        self.drive_row = QFrame()
+        self.drive_row.setObjectName("GpsCard")
+        dr = QHBoxLayout(self.drive_row)
+        self.drive_note = QLabel(tr("Photos can reach the office through Google Drive even when this computer is off."))
+        self.drive_note.setObjectName("GpsHint")
+        self.drive_note.setWordWrap(True)
+        self.drive_btn = QPushButton(tr("Set up"))
+        self.drive_btn.clicked.connect(self._open_drive_guide)
+        dr.addWidget(self.drive_note, 1)
+        dr.addWidget(self.drive_btn)
+        self.drive_row.hide()
+        v.addWidget(self.drive_row)
+
         tools = QFrame()
         tools.setObjectName("GpsCard")
         tv = QVBoxLayout(tools)
@@ -144,6 +158,19 @@ class PhoneHubDock(QDockWidget):
         area.setWidget(body)
         self.setWidget(area)
         self.setMinimumWidth(300)
+
+    def _photos(self):
+        return next((f for f in self.features if f.id == "photos"), None)
+
+    def _open_drive_guide(self):
+        from qgis.core import QgsSettings
+
+        from ..field_photos.drive_guide import LATER
+
+        QgsSettings().remove(LATER)   # asked for here: the guide opens in full
+        f = self._photos()
+        if f is not None:
+            f.show(self.plugin)
 
     def refresh_theme(self):
         from ..widgets import rtl_labels
@@ -235,6 +262,9 @@ class PhoneHubDock(QDockWidget):
             return False, None
 
     def refresh(self):
+        from ..field_photos.drive_guide import project_on
+
+        self.drive_row.setVisible(self._photos() is not None and not project_on())
         items = []
         for f in self.features:
             on, link = self._state(f)

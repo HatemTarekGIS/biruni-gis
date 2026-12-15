@@ -155,7 +155,7 @@ else{$('ui').hidden=false;showWho();post({type:'biruni-drive-ready',mode:MODE});
 DRIVE_JS = r"""
 /* ---- Google Drive: the card, the link (a frame or a window of the link page), the token in memory only ---- */
 const DRV={on:false,tok:'',exp:0,state:'',nonce:'',frame:null,win:null,card:null,ready:false,n:0,tag:'',fold:null,bad:0,
- HELPER:'__DRIVE_HELPER__',API:'__DRIVE_API__',HOLD:new Map(),
+ HELPER:'__DRIVE_HELPER__',API:'__DRIVE_API__',HOLD:new Map(),CALM:5000,off:false,
  ok(){return !!this.tok&&Date.now()<this.exp-300000},
  go(){return this.ok()&&!!this.fold},
  fname(){return 'biruni-photos-'+this.tag},
@@ -182,7 +182,50 @@ function driveSay(state){DRV.state=state;const c=DRV.card;if(!c)return;
  fo.classList.toggle('hide',!f);
  const pop=c.querySelector('.dpop');
  pop.textContent=DRV.app?(driveBtnLabel()||''):((state==='auth'&&dsendLabel())||T.driveOpen||'');
- if(typeof dshowFree==='function'&&!DFREEING)dshowFree()}
+ if(typeof dshowFree==='function'&&!DFREEING)dshowFree();driveGuide()}
+/* ---- the guidance: until Google Drive is linked a strip stays under the title, and a sheet with the steps opens by
+   itself once for each room, when the page is idle. The hour of the sign-in ending shows the strip only. Nothing
+   waits for this: photos go over the line as before ---- */
+const driveWants=()=>DRV.on&&!DRV.off&&!DRV.go();
+function driveGo(){if(DRV.app){if(DRV.ok())driveAppPick();else driveAppLink();return}
+ if(!DRV.fold)DRV.wantPick=true;driveOpenWindow()}   /* one window: the sign-in, then the folder */
+const driveStuck=()=>DRV.state==='inapp'||DRV.state==='oldapp';
+function driveBtn(){return (DRV.ok()?T.drivePick:DRV.fold?(dsendLabel()||T.driveRelink):T.driveLink)||'Google Drive'}
+function driveGuide(){try{driveOffLine();driveStrip();driveSheetDraw();driveSheetSoon()}catch(e){}}
+function driveOffLine(){let e=$('driveOff');const show=!!DRV.off&&!GPSMODE;if(!show){if(e)e.remove();return}
+ const w=$('work');if(!w)return;if(!e){e=driveEl('div','doff');e.id='driveOff';w.appendChild(e)}e.textContent=T.driveOfficeOff||''}
+function driveStrip(){let e=$('driveStrip');const show=driveWants()&&!!DRV.calm;   /* calm: a kept sign-in had its time to answer */
+ if(!show){if(e)e.remove();return}
+ const top=document.querySelector('.top');if(!top)return;
+ if(!e){e=driveEl('div','dstrip');e.id='driveStrip';e.setAttribute('role','status');e.appendChild(driveEl('span'));const b=driveEl('button');
+  b.type='button';b.onclick=()=>{if(DRV.fold)driveGo();else driveSheetOpen()};e.appendChild(b);top.appendChild(e)}
+ const own={inapp:T.driveInApp,oldapp:T.driveAppOld,full:T.driveFull,ro:T.drivePickRO,gone:T.driveGone,denied:T.driveDenied}[DRV.state];
+ e.firstChild.textContent=own||(DRV.fold?T.driveAuth:T.driveStrip)||'';
+ e.lastChild.textContent=driveBtn();e.lastChild.classList.toggle('hide',driveStuck())}
+function driveSheetDraw(){const s=$('driveSheet');if(!s)return;if(!driveWants()){s.remove();return}
+ s.querySelector('.dsheetT').textContent=T.driveLink||'Google Drive';
+ const own={inapp:T.driveInApp,oldapp:T.driveAppOld,ro:T.drivePickRO,gone:T.driveGone,denied:T.driveDenied,err:T.driveErr,
+  blocked:T.drivePopupBlocked,lost:T.driveAppLost,nobrowser:T.driveAppNoBrowser}[DRV.state];
+ s.querySelector('.dsheetB').textContent=own||(GPSMODE?'':T.driveUnlinked)||'';
+ const st=[[T.driveStep1,DRV.ok()],[T.driveStep2,!!DRV.fold]];if(!GPSMODE)st.push([T.driveStep3,false]);
+ const ul=s.querySelector('.dsteps');ul.textContent='';
+ st.forEach((x,i)=>{const li=driveEl('li',x[1]?'ok':'');li.appendChild(driveEl('i','',x[1]?'✓':String(i+1)));li.appendChild(driveEl('span','',x[0]||''));ul.appendChild(li)});
+ const b=s.querySelector('.primary');b.textContent=driveBtn();b.classList.toggle('hide',driveStuck());
+ s.querySelector('.dlater').textContent=T.driveLater||''}
+function driveSheetOpen(){if($('driveSheet')||!driveWants())return;keep('biruni-drive-seen-'+ROOM,'1');
+ const s=driveEl('div','sheet');s.id='driveSheet';const p=driveEl('div','panel');s.appendChild(p);
+ p.appendChild(driveEl('div','grab'));p.appendChild(driveEl('div','dsheetT'));p.appendChild(driveEl('div','dsheetB'));p.appendChild(driveEl('ul','dsteps'));
+ const b=driveEl('button','primary');b.type='button';b.onclick=driveGo;p.appendChild(b);
+ const l=driveEl('button','dlater');l.type='button';l.onclick=()=>s.remove();p.appendChild(l);
+ s.onclick=e=>{if(e.target===s)s.remove()};document.body.appendChild(s);driveSheetDraw()}
+/* idle: the main view is shown and in front, nothing is open over it (camera, sheets, shift screen) and nobody is writing */
+function driveIdleView(){const w=$('work');if(!w||w.classList.contains('hide')||document.visibilityState!=='visible')return false;
+ const a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))return false;
+ return ![...document.querySelectorAll('.scanFull,#shiftDim,.sheet,.igate')].some(x=>x.getClientRects().length>0)}
+function driveSheetSoon(){if(DRV.sheetTm||!driveWants()||DRV.fold||kept('biruni-drive-seen-'+ROOM)==='1')return;
+ DRV.idleN=0;DRV.sheetTm=setInterval(()=>{
+  if(!driveWants()||DRV.fold||kept('biruni-drive-seen-'+ROOM)==='1'){clearInterval(DRV.sheetTm);DRV.sheetTm=0;return}
+  DRV.idleN=DRV.calm&&driveIdleView()?DRV.idleN+1:0;if(DRV.idleN>=3)driveSheetOpen()},1000)}
 function dcache(){try{const c=JSON.parse(kept('biruni-drive-f-'+ROOM)||'null');
   if(c&&c.k===1&&c.t===DRV.tag&&typeof c.r==='string'&&(typeof c.p==='string'||typeof c.g==='string'))return c}
  catch(e){}return null}
@@ -248,6 +291,7 @@ window.addEventListener('message',e=>{
   else if(c==='denied'||c==='scope')driveSay('denied');else if(c!=='closed')driveSay('err')}});
 function driveStart(){const useD=typeof DRIVE_ON!=='undefined'&&DRIVE_ON,useG=typeof GDRIVE!=='undefined'&&GDRIVE;
  if(DRV.on||(!useD&&!useG)||!DRV.ORIGIN)return;DRV.on=true;
+ DRV.calm=false;setTimeout(()=>{DRV.calm=true;driveGuide()},DRV.CALM);
  DRV.nonce=rid();DRV.n=+kept('biruni-drive-c-'+ROOM)||0;const ua=driveUA();
  const c=driveEl('div','card dcard');c.id='driveCard';
  const r=driveEl('div','row');r.appendChild(driveEl('span','lbl dtitle'));r.appendChild(driveEl('span','dcount hide'));c.appendChild(r);
@@ -354,7 +398,8 @@ function dfits(it){const st=typeof itemSt==='function'?itemSt(it):(it&&typeof it
  return !!(typeof DRIVE_ON!=='undefined'&&DRIVE_ON&&it&&st<1&&it.meta&&it.meta.sealed&&!it.carried
  &&!(it.cap&&typeof lineOpen==='function'&&lineOpen())&&it.blob&&it.blob.size<=DMAX&&!DSKIP.has(it.id))}
 function deligible(it){return dfits(it)&&!DRV.HOLD.has(it.id)}
-function driveFirst(it){return DRV.on&&DRV.go()&&!(DRV.bad&&(DRV.bad===1||Date.now()-DRV.bad>DFALL))&&dfits(it)}
+/* off: the office said this project no longer takes photos through Google Drive, so nobody looks there: the line first */
+function driveFirst(it){return DRV.on&&!DRV.off&&DRV.go()&&!(DRV.bad&&(DRV.bad===1||Date.now()-DRV.bad>DFALL))&&dfits(it)}
 async function dstill(id){return (await all()).some(x=>x.id===id&&(typeof itemSt==='function'?itemSt(x)<1:!(x.st>=1)))}
 async function dupload(it){const tag=await BFP.tag(KEYB),k=await dkey();let rec=await dget(it.id);
  if(rec&&rec.room===tag&&rec.st==='done')return rec;   /* sent before; only leaving the queue was missed */

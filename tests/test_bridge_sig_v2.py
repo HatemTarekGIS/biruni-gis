@@ -101,6 +101,12 @@ const ack = (extra) => Object.assign({t: 'rack', id: 'p1', kind: 'original', non
   R.h2_tamper_form = r.acc === null && r.refused === 1;
   r = await deliver(hello(), {after: o => { o.tun = 'evil.example.com'; }});
   R.h2_tamper_added = r.acc === null && r.refused === 1;
+  r = await deliver(hello({dr: 1}));
+  R.h2_dr_ok = !!(r.acc && r.acc.v2 === true && r.acc.dr === 1) && r.refused === 0;
+  r = await deliver(hello({dr: 0}), {after: o => { o.dr = 1; }});
+  R.h2_dr_tamper = r.acc === null && r.refused === 1;
+  r = await deliver(hello(), {after: o => { o.dr = 1; }});
+  R.h2_dr_added = r.acc === null && r.refused === 1;
   r = await deliver(hello({cv: undefined}), {after: o => { delete o.is2; }});
   R.h2_stripped_strict = r.acc === null && r.refused === 1;
   /* a hello of an old PC (no cv, no is2, BRH0 only) is refused in strict mode: that is the downgrade */
@@ -119,6 +125,9 @@ const ack = (extra) => Object.assign({t: 'rack', id: 'p1', kind: 'original', non
   /* a page that restarts keeps strict (the link has no c=2, the page remembers) */
   await setup('#k=' + KEY + '&i=' + PIN + '&s=' + SK, true);
   R.strict_kept = strictOn() === true;
+  await setup('#k=' + KEY + '&i=' + PIN + '&s=' + SK);
+  r = await deliver(hello({cv: undefined, sq: undefined, v2: true, dr: 1}));
+  R.claimed_v2 = !!r.acc && r.acc.v2 !== true && strictOn() === false;
   /* no pin at all: never strict */
   await setup('#k=' + KEY + '&s=' + SK);
   store['biruni-cv-' + KEY.slice(0, 12)] = '2';
@@ -252,6 +261,10 @@ const ack = (extra) => Object.assign({t: 'rack', id: 'p1', kind: 'original', non
         "h2_tamper_sq": "BRH2: a changed `sq` after signing is refused",
         "h2_tamper_form": "BRH2: a changed form is refused",
         "h2_tamper_added": "BRH2: an added field (tunnel host) is refused",
+        "h2_dr_ok": "BRH2: a hello that says dr (Google Drive) is taken",
+        "h2_dr_tamper": "BRH2: a changed dr is refused",
+        "h2_dr_added": "BRH2: an added dr is refused",
+        "claimed_v2": "a legacy hello that calls itself v2 is not believed",
         "h2_stripped_strict": "BRH2: a hello without is2 is refused in strict mode",
         "legacy_at": "the page notes that the PC only speaks the old protocol (so it can say the computer needs updating)",
         "strict_off": "a link without c=2 and no stored v2 is not strict",

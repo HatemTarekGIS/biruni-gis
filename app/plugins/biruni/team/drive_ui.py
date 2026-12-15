@@ -7,7 +7,7 @@ from qgis.PyQt.QtGui import QDesktopServices, QPixmap
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFileDialog,
                                  QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout)
 
-from ..field_photos import drive
+from ..field_photos import drive, drive_guide
 from ..i18n import tr
 from ..project import safe_name
 from . import folder as rf
@@ -118,6 +118,10 @@ class DriveRoomDialog(QDialog):
         self.no_drive_label.setWordWrap(True)
         self.no_drive_label.setVisible(False)
         self._lay.addWidget(self.no_drive_label)
+        self.get_drive_btn = QPushButton(tr("Get Google Drive for desktop"))
+        self.get_drive_btn.clicked.connect(lambda: drive_guide.open_download())
+        self.get_drive_btn.setVisible(False)
+        self._lay.addWidget(self.get_drive_btn)
 
         self.choose_btn = QPushButton(tr("Choose a Folder…"))
         self.choose_btn.clicked.connect(self._choose_host_folder)
@@ -182,9 +186,11 @@ class DriveRoomDialog(QDialog):
         roots = drive.suggest_roots()
         if not roots:
             self.no_drive_label.setVisible(True)
+            self.get_drive_btn.setVisible(True)
             self.choose_btn.setVisible(True)
             return None
         self.no_drive_label.setVisible(False)
+        self.get_drive_btn.setVisible(False)
         self.choose_btn.setVisible(False)
         try:
             return self._setup_host_parent(roots[0])

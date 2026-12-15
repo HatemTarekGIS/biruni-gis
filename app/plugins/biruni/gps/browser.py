@@ -115,6 +115,7 @@ def lan_note(fingerprint):
 
     text = tr("For a trusted network only: use it on your own Wi-Fi or hotspot, never on a public one.")
     if fingerprint:
+        fingerprint = "\n" + fingerprint[:48] + "\n" + fingerprint[48:]   # one unbroken line made narrow panels cut their text
         text += "\n" + tr("Certificate fingerprint (compare it on the phone): {fp}").format(fp=fingerprint)
     return text
 

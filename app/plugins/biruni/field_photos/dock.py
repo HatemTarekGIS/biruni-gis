@@ -1050,6 +1050,14 @@ class FieldPhotosDock(QDockWidget):
         ov.addWidget(self.own_host)
         ov.addWidget(how)
         cv.addWidget(self.own)
+        from .drive_guide import DriveGuide
+
+        self.drive_guide = None   # _refresh_guide may be asked for before the panel is whole
+        guide = DriveGuide(self._guide_state, {
+            "desktop": self._guide_desktop, "on": lambda: self.drive_box.setChecked(True),
+            "roots": self._add_drive_root, "office": self._make_office_folder, "shared": self._show_office_folder,
+            "bridge": self._guide_bridge}, self._guide_shared)
+        cv.addWidget(guide)
         self.drive_box = QCheckBox(tr("Receive photos through Google Drive (this project)"))
         self.drive_box.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.drive_box.setToolTip(self.drive_box.text())
@@ -1167,6 +1175,7 @@ class FieldPhotosDock(QDockWidget):
         self.key_hint.setObjectName("GpsHint")
         self.key_hint.setWordWrap(True)
         dv.addWidget(self.key_hint)
+        self.drive_guide = guide
         self.drive_frame.hide()
         phone = card_in("setup", tr("Phone options"))
         cv = phone
@@ -1814,11 +1823,54 @@ class FieldPhotosDock(QDockWidget):
         self.drive_info.setVisible(on)
         self.drive_mode_note.setVisible(on and self.mode.currentData() != "bridge")
 
+    # ---- the guide to Google Drive (drive_guide.py) --------------------------------------------------------
+    def _room_tag(self):
+        from . import bridge, drive
+
+        k = bridge.load_key(QgsSettings())
+        return drive.room_tag(k) if k else ""
+
+    def _guide_state(self):
+        from . import drive, drive_guide
+
+        roots, office = self._drive_roots(), getattr(self, "_office_path", None)
+        office = office if office and os.path.isdir(office) else None
+        return {"desktop": drive.desktop_found(roots), "on": self.drive_enabled(), "roots": bool(roots),
+                "office": bool(office), "shared": bool(office) and drive_guide.is_shared(office, self._room_tag()),
+                "bridge": self.mode.currentData() == "bridge"}
+
+    def _guide_desktop(self):
+        from .drive_guide import open_download
+
+        open_download()
+
+    def _guide_shared(self):
+        from .drive_guide import set_shared
+
+        set_shared(self._room_tag())
+
+    def _guide_bridge(self):
+        if self.server is not None:
+            self._say(tr("Stop receiving photos first, then change the phone connection."), "warn")
+            return
+        self.mode.setCurrentIndex(self.mode.findData("bridge"))
+
+    def _refresh_guide(self):
+        if getattr(self, "drive_guide", None) is not None:
+            self.drive_guide.refresh()
+
+    def _tell_drive(self):
+        """Phones hear over the authenticated line whether this project takes photos through Google Drive."""
+        if self.server is not None:
+            self.server.drive_on = bool(self.drive_enabled() and self._drive_roots())
+        self._refresh_guide()
+
     def _open_drive_setup(self):
         self.show_tab("setup")
         self.pages["setup"].ensureWidgetVisible(self.drive_frame)
 
     def _show_hint(self):
+        self._refresh_guide()
         self.own.setVisible(self.mode.currentData() == "own")
         self.conn_card.setVisible(self.mode.currentData() == "bridge")
         self.new_code.setVisible(self.mode.currentData() == "bridge")
@@ -1937,6 +1989,7 @@ class FieldPhotosDock(QDockWidget):
                                       bind="127.0.0.1" if bridged else "0.0.0.0", form=form,
                                       mirror_folder=self._mirror_folder(), eod_hour=self.eod_hour())
             self.server.drive_clean = self.drive_clean()
+            self._tell_drive()
             self._publish_capture()
             self._publish_options()
         except OSError as e:
@@ -3247,6 +3300,7 @@ class FieldPhotosDock(QDockWidget):
         """The bridge link with or without &d=1&pk= after the box changes, while the bridge is up."""
         from . import bridge
 
+        self._tell_drive()
         if self.bridge is None or not self._base_qr_url.startswith(bridge.PAGE_URL):
             return
         url = bridge.phone_url(bridge.load_key(QgsSettings()), lang(), self._drive_pk())
@@ -3564,6 +3618,7 @@ class FieldPhotosDock(QDockWidget):
             self.drive_state.setText(tr("Google Drive is checked while Field Photos is started."))
             self.drive_state.setToolTip("")
         self._office_folder_state(create=False)
+        self._tell_drive()
 
     def _add_drive_root(self):
         d = QFileDialog.getExistingDirectory(self, tr("Google Drive folder on this computer"), os.path.expanduser("~"))
@@ -3688,6 +3743,7 @@ class FieldPhotosDock(QDockWidget):
             k = bridge.load_key(QgsSettings())
             if k:
                 self._record_drive_made(drive.room_tag(k))
+        self._refresh_guide()
 
     def _on_drive_toggled(self, on):
         proj = QgsProject.instance()
@@ -3894,6 +3950,8 @@ class FieldPhotosDock(QDockWidget):
             self._drive_last = {"new": 0, "refused": 0, "reasons": []}
         st = self._drive_last
         st["new"] += int(ev.get("new") or 0)
+        if ev.get("new"):
+            self._refresh_guide()   # a phone wrote into the office folder: it is shared
         refused = ev.get("refused") or []
         st["refused"] += len(refused)
         for item in refused:

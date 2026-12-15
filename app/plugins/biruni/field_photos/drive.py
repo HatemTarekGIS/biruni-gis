@@ -273,6 +273,15 @@ def _volumes():
     return out
 
 
+DESKTOP_URL = "https://www.google.com/drive/download/"
+
+
+def desktop_found(roots=()):
+    """Whether Google Drive for desktop seems to be on this PC: a folder it syncs, or one the user chose. Looks at
+    local disks only."""
+    return bool(suggest_roots()) or any(p and os.path.isdir(p) for p in roots or ())
+
+
 def suggest_roots(volumes=None, home=None):
     """Folders Google Drive for desktop syncs on this PC, to offer when Drive is turned on: the folders at the top
     of a drive labelled "Google Drive" (its "My Drive" has a name in the user's language), then the mirror folders

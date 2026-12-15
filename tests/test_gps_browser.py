@@ -79,7 +79,7 @@ check(browser.token_matches(srv.token, srv.token) and not browser.token_matches(
       and not browser.token_matches("\u0627" * len(srv.token), srv.token) and not browser.token_matches(None, srv.token),
       "token compare: exact only, odd input is just wrong")
 note = browser.lan_note(fp)
-check(fp in note and "trusted network" in note, "dock note names the trusted network and the fingerprint")
+check(fp in note.replace("\n", "") and "trusted network" in note, "dock note names the trusted network and the fingerprint")
 check("trusted network" in browser.lan_note("") and "fingerprint" not in browser.lan_note("").lower(),
       "dock note without a fingerprint")
 srv.stop()
