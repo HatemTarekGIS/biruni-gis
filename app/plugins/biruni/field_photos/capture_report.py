@@ -88,7 +88,10 @@ def _format_coords(lat, lon, acc=None):
     return _lri(c_txt)
 
 
-def _format_answer_value(val, q_type=None):
+def _format_answer_value(val, q_type=None, unit=""):
+    unit = str(unit or "").strip()
+    if unit and q_type in ("number", "integer") and val not in (None, "", []) and not isinstance(val, (bool, list, tuple)):
+        return f"{_format_answer_value(val, q_type)} {unit}"
     if val is True:
         return tr("Yes")
     if val is False:
@@ -112,7 +115,7 @@ def _format_item_answers(q_defs, answers):
         qname = q["name"]
         if qname in answers and answers[qname] not in (None, "", []):
             seen.add(qname)
-            out.append((q["label"], _format_answer_value(answers[qname], q.get("type"))))
+            out.append((q["label"], _format_answer_value(answers[qname], q.get("type"), q.get("unit"))))
     for qname, val in answers.items():
         if qname not in seen and val not in (None, "", []):
             out.append((qname, _format_answer_value(val)))
@@ -462,8 +465,22 @@ def report_model(job, merged_state, records=(), folder="", brand_folder=None):
             "caption": "\n".join(caption_lines),
         }
 
+    hidden_rows = []
+
     def _walk_slot(item, sec):
         ans_pairs = _format_item_answers(item.get("q") or (), item.get("answers") or {})
+        # questions hidden by a condition are left out of the item; an answer given before they were hidden is
+        # never dropped silently, it goes to the appendix table (plan 3.2: the office flags, it does not discard)
+        hid_pairs = []
+        if item.get("hidden_answers"):
+            hq = {q["name"]: q for q in (node_map.get(item["id"]) or {}).get("q") or ()}
+            for qname, val in item["hidden_answers"].items():
+                q = hq.get(qname) or {}
+                if val in (None, "", []):
+                    continue
+                hid_pairs.append((q.get("label") or qname, _format_answer_value(val, q.get("type"), q.get("unit"))))
+            hidden_rows.extend({"k": item["k"], "path_label": item["path_label"], "label": lbl, "value": v}
+                               for lbl, v in hid_pairs)
         for q in item.get("q") or ():
             qname, qtype = q["name"], q["type"]
             if qtype in ("number", "integer") and qname in (item.get("answers") or {}):
@@ -493,6 +510,7 @@ def report_model(job, merged_state, records=(), folder="", brand_folder=None):
             "own_skip": item["own_skip"],
             "note": item["note"],
             "answers": ans_pairs,
+            "hidden_answers": hid_pairs,
             "answers_dict": dict(item.get("answers") or {}),
             "missing_q": list(item.get("missing_q") or ()),
             "photo_count": item["photo_count"],
@@ -692,6 +710,7 @@ def report_model(job, merged_state, records=(), folder="", brand_folder=None):
         "job_id": job_id,
         "title": job.get("title") or job_no or job_id,
         "template_title": schema.get("title") or "",
+        "template_rev": schema.get("rev"),
         "schema_ref": job.get("s") or schema_key(schema),
         "builtin_template": _is_builtin(schema),
         "schema": schema,
@@ -727,6 +746,7 @@ def report_model(job, merged_state, records=(), folder="", brand_folder=None):
             "skipped": list(st_info["skipped"]),
             "missing": list(miss_list),
             "missing_and_skipped": missing_and_skipped,
+            "hidden_answer_rows": hidden_rows,
         },
         "sections": sections,
         "items": ordered_items,
@@ -929,6 +949,15 @@ def _draw_key_value_grid(pen, x0, y, w, pairs, rtl=True, row_h=7.2, label_w=36.0
     return y
 
 
+def _cover_template_text(model):
+    """Template title and revision for the cover; an office template also keeps its id@rev for audit."""
+    title = model.get("template_title") or "—"
+    if not (model.get("builtin_template") or not model.get("schema_ref")):
+        return f"{title} ({_lri(model.get('schema_ref'))})"
+    rev = model.get("template_rev")
+    return f"{title} · {tr('Revision {n}').format(n=_lri(rev))}" if rev else title
+
+
 def _draw_cover_page(painter, pen, model, page_no, total_pages, rtl=True):
     x0, w = MARGIN, A4_W - 2 * MARGIN
     accent = _model_accent(model)
@@ -984,8 +1013,7 @@ def _draw_cover_page(painter, pen, model, page_no, total_pages, rtl=True):
     )
     meta_pairs = [
         (tr("Job title:"), model.get("title") or "—"),
-        (tr("Template:"), (model.get('template_title') or '—') if model.get("builtin_template") or not model.get("schema_ref")
-         else f"{model.get('template_title') or '—'} ({_lri(model.get('schema_ref'))})"),
+        (tr("Template:"), _cover_template_text(model)),
         (tr("Job number"), _lri(model.get("job_no") or model.get("job_id") or "—")),
         (tr("Client / owner"), model.get("client") or "—"),
         (tr("First photo"), _lri(model.get("first_photo") or "—")),
@@ -1135,6 +1163,10 @@ def _build_stats_pages(model):
         if chunk:
             blocks.append(("position_quality", chunk))
 
+    ha_rows = st.get("hidden_answer_rows") or []
+    for i in range(0, len(ha_rows), 16):
+        blocks.append(("hidden_answers", ha_rows[i:i + 16]))
+
     ms_rows = st["missing_and_skipped"]
     if ms_rows:
         chunk_size = 16
@@ -1242,6 +1274,12 @@ def _draw_stats_page(painter, pen, model, blocks, page_no, total_pages, rtl=True
                 rtl_cols=[rtl, rtl, False, False, False, False, rtl],
                 accent=accent,
             ) + 4
+        elif kind == "hidden_answers":
+            pen.text(x0, y, w, 6, tr("Answers to questions hidden by a condition"), 9.5, True, align, accent, rtl=rtl)
+            y += 6.2
+            t_rows = [(r["path_label"], r["label"], r["value"]) for r in rows]
+            y = _draw_table(pen, x0, y, w, [tr("Path"), tr("Question"), tr("Answer")], t_rows, [0.40, 0.30, 0.30],
+                            rtl=rtl, row_h=6.0, size=7.8, rtl_cols=[rtl, rtl, rtl], accent=accent) + 4
         elif kind == "missing":
             pen.text(x0, y, w, 6, tr("Missing and skipped items"), 9.5, True, align, accent, rtl=rtl)
             y += 6.2

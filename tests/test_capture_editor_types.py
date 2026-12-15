@@ -47,7 +47,11 @@ box = dlg.table.cellWidget(0, 1) if hasattr(dlg, "table") else None
 check(box is None or box.findData("barcode") >= 0, "the type list in the designer row includes the barcode type")
 
 # ---- templates ----------------------------------------------------------------------------------------------------
-tpls = {t["id"]: t for t in ct.builtin_templates()}
+# every template function, not only the two that ship as built-ins
+tpls = {t["id"]: t for t in [f() for f in [
+        ct.building_template, ct.villa_template, ct.vacant_land_template, ct.shop_template, ct.outlet_census_template,
+        ct.asset_audit_template, ct.visit_proof_template, ct.work_order_template, ct.utility_inspect_template,
+        ct.street_lights_template, ct.building_violations_template]]}
 
 
 def find_q(node_list, name):

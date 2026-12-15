@@ -1,4 +1,8 @@
-"""Built-in capture templates: property surveys, sector templates and two worked examples (street lights, building violations)."""
+"""Capture templates. Only street lights and building violations are offered as built-ins (builtin_templates());
+the property-survey and sector template functions stay here for tests, fixtures and the byte-identical guard."""
+import copy
+
+from .. import i18n
 from ..i18n import tr
 from .capture import clean_schema
 
@@ -605,30 +609,37 @@ def building_violations_template():
     })
 
 
+#: The shipped list. The other template functions in this file stay importable (tests and fixtures use them), but
+#: only these two are offered; jobs keep a frozen copy of their schema and office overrides of any other id still
+#: load from the library as office templates.
+BUILTIN_FUNCS = (street_lights_template, building_violations_template)
+
+_cache = {}  # UI language code -> (strings object it was built from, templates)
+
+
+def _shared():
+    """The cached list for the current UI language (internal: callers must not change it)."""
+    code = i18n._code
+    hit = _cache.get(code)
+    if hit is None or hit[0] is not i18n._strings:
+        hit = _cache[code] = (i18n._strings, [f() for f in BUILTIN_FUNCS])
+    return hit[1]
+
+
 def builtin_templates():
-    """Return all built-in templates in order."""
-    return [
-        building_template(),
-        villa_template(),
-        vacant_land_template(),
-        shop_template(),
-        outlet_census_template(),
-        asset_audit_template(),
-        visit_proof_template(),
-        work_order_template(),
-        utility_inspect_template(),
-        street_lights_template(),
-        building_violations_template(),
-    ]
+    """The built-in templates in order: street lights, building violations.
+
+    Built once per UI language (the i18n code) and handed out as deep copies, so a caller can edit its copy."""
+    return copy.deepcopy(_shared())
 
 
 def is_builtin_template(schema):
     """True only for an unchanged shipped template, not an office override reusing its ID."""
-    return any(schema == template for template in builtin_templates())
+    return any(schema == template for template in _shared())
 
 
 def template_by_id(template_id):
-    for t in builtin_templates():
+    for t in _shared():
         if t["id"] == template_id:
-            return t
+            return copy.deepcopy(t)
     return None

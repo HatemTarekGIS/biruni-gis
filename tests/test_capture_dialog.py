@@ -54,12 +54,17 @@ def free_port():
 
 # ---- test_schema_dialog_roundtrip -----------------------------------------------------------------------
 def test_schema_dialog_roundtrip():
-    for tpl in ct.builtin_templates():
+    # every template function, not only the two that ship as built-ins
+    for tpl in [f() for f in [
+        ct.building_template, ct.villa_template, ct.vacant_land_template, ct.shop_template, ct.outlet_census_template,
+        ct.asset_audit_template, ct.visit_proof_template, ct.work_order_template, ct.utility_inspect_template,
+        ct.street_lights_template, ct.building_violations_template]]:
         dlg = cd.SchemaDialog(tpl)
         err, built = dlg._check()
         check(err is None and built == tpl, f"SchemaDialog roundtrip preserves {tpl['id']} template")
-        check(dlg.tpl_combo.currentText() == tpl["title"],
-              f"built-in template picker hides internal ID for {tpl['id']}")
+        if ct.is_builtin_template(tpl):  # a template that is no longer shipped has no entry in the picker
+            check(dlg.tpl_combo.currentText() == tpl["title"],
+                  f"built-in template picker hides internal ID for {tpl['id']}")
 
     # a schema-wide GPS rule has no control in the editor; saving must keep it, not drop it
     gps_tpl = dict(ct.shop_template(), gps={"avg": "req"})
@@ -70,8 +75,8 @@ def test_schema_dialog_roundtrip():
     check(not plain.rep_min.isEnabled() and not plain.rep_max.isEnabled()
           and plain.rep_min.isHidden() and plain.rep_max.isHidden(),
           "non-repeating node hides disabled repeat counts")
-    new_job = cj.NewJobDialog([ct.asset_audit_template()], parent=plain)
-    check(new_job.tpl_combo.currentText() == ct.asset_audit_template()["title"],
+    new_job = cj.NewJobDialog([ct.street_lights_template()], parent=plain)
+    check(new_job.tpl_combo.currentText() == ct.street_lights_template()["title"],
           "new-job template picker hides built-in internal ID and revision")
 
     # Add a node, edit its properties in the side panel, save to office library
@@ -196,14 +201,14 @@ def test_guide_without_jobs_unchanged_and_carries_cap():
         # 2. When a job is created and published, guide carries 'cap' alongside guide items
         store = cj.JobStore(folder)
         dlg = cj.JobsDialog(store, server=srv)
-        job = dlg.create_job(ct.building_template(), data={"job_no": "BLD-1", "client": "Owner A"}, loc=[46.675, 24.713])
+        job = dlg.create_job(ct.building_violations_template(), data={"job_no": "BLD-1", "client": "Owner A"}, loc=[46.675, 24.713])
         check(job is not None, "JobsDialog.create_job created and published job")
-        check(dlg.table.topLevelItem(0).text(2) == ct.building_template()["title"],
+        check(dlg.table.topLevelItem(0).text(2) == ct.building_violations_template()["title"],
               "jobs list hides built-in template ID and revision")
         raw2 = get_guide()
         g2 = json.loads(raw2.decode("utf-8"))
         check("cap" in g2 and g2["cap"]["jobs"][0]["id"] == job["id"]
-              and "building@1" in g2["cap"]["schemas"] and g2["items"][0]["n"] == "P1",
+              and "building_violations@1" in g2["cap"]["schemas"] and g2["items"][0]["n"] == "P1",
               "guide carries 'cap' with open job and schema while preserving guide items")
 
         # 3. Closing all jobs removes 'cap' so guide is byte-identical to guide_bytes again

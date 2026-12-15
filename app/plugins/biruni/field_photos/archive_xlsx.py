@@ -223,6 +223,7 @@ def write_job_xlsx(path, job, model, archived_photos, rtl=None):
         (tr("Completion"), f"{info['percent']}% ({model.get('done_count', 0)}/{model.get('total_count', 0)})"),
         (tr("Status"), info["status_label"]),
         (tr("Template:"), f"{model.get('template_title') or ''} ({model.get('schema_ref') or ''})"),
+        (tr("Template revision"), model.get("template_rev") or "—"),
     ]
     for q in model.get("job_questions") or ():
         if q.get("name") not in known_q_names:
@@ -249,6 +250,7 @@ def write_job_xlsx(path, job, model, archived_photos, rtl=None):
     # Collect all distinct question columns in schema order across items
     items = model.get("items") or []
     q_cols = []
+    q_units = {}
     seen_q = set()
     schema = model.get("schema") or {}
 
@@ -259,6 +261,8 @@ def write_job_xlsx(path, job, model, archived_photos, rtl=None):
                 if qn not in seen_q:
                     seen_q.add(qn)
                     q_cols.append((qn, q.get("label") or qn))
+                    if q.get("unit") and q.get("type") in ("number", "integer"):
+                        q_units[qn] = str(q["unit"])  # the unit goes into the column header; cells stay numbers
             if n.get("nodes"):
                 _collect_schema_q(n["nodes"])
 
@@ -274,7 +278,7 @@ def write_job_xlsx(path, job, model, archived_photos, rtl=None):
         tr("State"),
         tr("Photos"),
         tr("Note"),
-    ] + [qlbl for _qn, qlbl in q_cols]
+    ] + [f"{qlbl} ({q_units[qn]})" if qn in q_units else qlbl for qn, qlbl in q_cols]
     item_widths = [42, 14, 30, 12, 28] + [20] * len(q_cols)
     ws_items = make_sheet(tr("Items"), headers=item_headers, widths=item_widths)
 
@@ -406,6 +410,14 @@ def write_job_xlsx(path, job, model, archived_photos, rtl=None):
             r.get("path_label") or "",
             r.get("status_label") or r.get("status") or "",
             r.get("reason") or "",
+        ])
+
+    for r in st.get("hidden_answer_rows") or ():
+        append_safe_row(ws_stats, [
+            tr("Answers to questions hidden by a condition"),
+            r.get("path_label") or "",
+            strip_bidi_isolate(r.get("value") or ""),
+            r.get("label") or "",
         ])
 
     _atomic_save_workbook(wb, path)

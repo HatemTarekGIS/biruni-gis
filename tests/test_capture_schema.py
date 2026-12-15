@@ -112,16 +112,30 @@ def _walk_template(schema):
     yield from _visit(schema.get("nodes") or [])
 
 
+ALL_TEMPLATE_FUNCS = [
+    ct.building_template, ct.villa_template, ct.vacant_land_template, ct.shop_template,
+    ct.outlet_census_template, ct.asset_audit_template, ct.visit_proof_template, ct.work_order_template,
+    ct.utility_inspect_template, ct.street_lights_template, ct.building_violations_template,
+]
+
+
+def _all_templates():
+    """Every template function in the module (the shipped list is only two of them, but all must stay valid)."""
+    return [f() for f in ALL_TEMPLATE_FUNCS]
+
+
 def test_templates_valid_and_translated():
+    check([t["id"] for t in ct.builtin_templates()] == ["street_lights", "building_violations"],
+          "the shipped built-in list is street lights then building violations")
     expected_ids = [
         "building", "villa", "vacant_land", "shop",
         "outlet_census", "asset_audit", "visit_proof", "work_order", "utility_inspect",
         "street_lights", "building_violations",
     ]
     i18n.init("en_US")
-    en_tpls = ct.builtin_templates()
+    en_tpls = _all_templates()
     check([t["id"] for t in en_tpls] == expected_ids,
-          f"all built-in templates exist in order ({[t['id'] for t in en_tpls]})")
+          f"all template functions exist in order ({[t['id'] for t in en_tpls]})")
     for t in en_tpls:
         again = cap.clean_schema(t)
         check(again == t, f"clean_schema is idempotent on {t['id']} (en)")
@@ -131,7 +145,7 @@ def test_templates_valid_and_translated():
 
     for code in ("en_US", "ar", "es", "fa", "fr", "pt_BR", "tr"):
         i18n.init(code)
-        loc_tpls = ct.builtin_templates()
+        loc_tpls = _all_templates()
         for en_t, loc_t in zip(en_tpls, loc_tpls):
             tid = loc_t["id"]
             check(cap.clean_schema(loc_t) == loc_t, f"clean_schema is idempotent on {tid} ({code})")

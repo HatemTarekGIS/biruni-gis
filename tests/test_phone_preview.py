@@ -190,7 +190,7 @@ px_l, px_d = decode(r_l[1]).pixelColor(4, 4).lightness(), decode(r_d[1]).pixelCo
 check(px_l > 200 and px_d < 60, f"light and dark themes are forced (corner lightness {px_l} / {px_d})")
 
 # the checklist and the item sheet
-shop = cap.clean_schema(ctpl.template_by_id("shop"))
+shop = cap.clean_schema(ctpl.shop_template())
 payload = cap.cap_payload([cap.new_job(shop, job_id="PREVIEW1")])
 r = apply(host, {"lang": "en", "mode": "cap", "cap": payload})
 d = digest_of(r)
@@ -200,7 +200,7 @@ check(d["counts"]["rows"] == len(shop["nodes"]) and d["counts"]["ok"] + d["count
       "the checklist counts match the template")
 check(d.get("sheet") is None, "no item sheet until an item is asked for")
 
-audit = cap.clean_schema(ctpl.template_by_id("asset_audit"))
+audit = cap.clean_schema(ctpl.asset_audit_template())
 payload_a = cap.cap_payload([cap.new_job(audit, job_id="PREVIEW1")])
 r = apply(host, {"lang": "en", "mode": "cap", "cap": payload_a})
 d = digest_of(r)
@@ -216,7 +216,7 @@ check(bool(digest_of(r).get("sheet")) and "Asset tag label" in digest_of(r)["she
 r = apply(host, {"lang": "en", "mode": "cap", "cap": payload_a})
 check(digest_of(r).get("sheet") is None, "applying without a node closes the sheet")
 
-building = cap.clean_schema(ctpl.template_by_id("building"))
+building = cap.clean_schema(ctpl.building_template())
 payload_b = cap.cap_payload([cap.new_job(building, job_id="PREVIEW1")])
 apts = next(n for n in building["nodes"] if n["id"] == "floors")["nodes"][0]
 r = apply(host, {"lang": "ar", "mode": "cap", "cap": payload_b, "node": "apts"})
