@@ -236,9 +236,37 @@ class Host(QObject):
         self.run_js("(()=>{try{return JSON.stringify(window.__pv?window.__pv.digest():null)}catch(e){return null}})()",
                     got)
 
+    def marked(self, then):
+        """The picture of what the page shows now. The view hands out its last composed frame, which on a busy computer
+        is an older one: so the page paints a small corner mark in a new colour, and the frame that has it is taken."""
+        self.mark = (getattr(self, "mark", 0) + 1) % 200
+        want = (20 + self.mark, 255 - self.mark, (self.mark * 37) % 256)
+        end = time.monotonic() + 1.5
+
+        def look():
+            img = self.view.grab().toImage()
+            c = img.pixelColor(1, 1)
+            seen = all(abs(x - y) <= 2 for x, y in zip((c.red(), c.green(), c.blue()), want))
+            if not seen and time.monotonic() < end:
+                QTimer.singleShot(25, look)
+                return
+            if seen:   # the mark itself is not part of the picture
+                for y in range(5):
+                    near = img.pixelColor(6, y)
+                    for x in range(5):
+                        img.setPixelColor(x, y, near)
+            self.run_js("{const m=document.getElementById('__pvm');if(m)m.remove()}0", lambda _v: then(img))
+
+        self.run_js("{let m=document.getElementById('__pvm');if(!m){m=document.createElement('i');m.id='__pvm';"
+                    "document.documentElement.appendChild(m)}const s=m.style;s.position='fixed';s.left='0';s.top='0';"
+                    "s.width='4px';s.height='4px';s.zIndex='2147483647';s.pointerEvents='none';"
+                    "s.background='rgb(%d,%d,%d)'}0" % want, lambda _v: look())
+
     def snap(self, rid, meta, tries=0):
         def painted():
-            img = self.view.grab().toImage()
+            self.marked(lambda img: ready(img))
+
+        def ready(img):
             if flat(img) and tries < 1:
                 QTimer.singleShot(250, lambda: self.snap(rid, meta, tries + 1))
                 return

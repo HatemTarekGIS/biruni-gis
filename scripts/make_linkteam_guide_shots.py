@@ -156,6 +156,12 @@ def _run_desktop(only_part, platform):
     drive.suggest_roots = lambda: [r"G:\My Drive"]
 
     class Bar:
+        def createMessage(self, *_a, **_kw):
+            return None
+
+        def pushWidget(self, *_a, **_kw):
+            pass
+
         def pushWarning(self, *_a):
             pass
 
@@ -309,6 +315,9 @@ def _run_desktop(only_part, platform):
                     print(line, flush=True)
                     missing_lines.append(line)
         pm = widget.grab(rect) if rect is not None else widget.grab()
+        if width and not isinstance(widget, (QDialog, QMessageBox, QMainWindow)):   # the next shot may hold this one's card
+            widget.setMinimumWidth(0)
+            widget.setMaximumWidth(16777215)
         if isinstance(widget, (QDialog, QMessageBox)):
             from qgis.PyQt.QtWidgets import QWidget as _QW
             _QW.hide(widget)

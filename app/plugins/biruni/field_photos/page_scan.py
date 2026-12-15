@@ -4,6 +4,8 @@ CSS = (
     ".scanRow{display:flex;gap:8px;align-items:stretch}"
     ".scanRow input.in{flex:1;min-width:0}"
     ".scanBtn{flex:none;white-space:nowrap}"
+    ".panel .scanRow .scanBtn{width:auto;display:inline-block;font-size:15px;padding:0 14px;border:1px solid var(--accent);"
+    "border-radius:12px;color:var(--accent);text-align:center}.panel .scanRow .in{flex:1 1 0;min-width:0}"
     ".scanDup{margin-top:6px;font-size:13px;font-weight:600;color:var(--fair)}"
     ".scanErr{margin-top:6px;font-size:13px;font-weight:600;color:var(--poor)}"
     ".scanFull{position:fixed;inset:0;z-index:15;background:#000;color:#fff;display:flex;flex-direction:column}"

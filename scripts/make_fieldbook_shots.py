@@ -473,6 +473,9 @@ def _run_desktop(lang, only, platform):
         app.processEvents()
         texts = collect_texts(extra_texts_from or widget)
         pm = widget.grab(rect) if rect is not None else widget.grab()
+        if width and not isinstance(widget, (QDialog, QMessageBox, QMainWindow)):   # the next shot may hold this one's card
+            widget.setMinimumWidth(0)
+            widget.setMaximumWidth(16777215)
         if isinstance(widget, (QDialog, QMessageBox)):
             from qgis.PyQt.QtWidgets import QWidget as _QW
             _QW.hide(widget)
