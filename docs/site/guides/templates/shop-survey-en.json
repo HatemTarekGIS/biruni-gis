@@ -1,0 +1,149 @@
+{
+ "biruni_capture": 1,
+ "id": "shop",
+ "rev": 1,
+ "title": "Shop survey",
+ "job": [
+  {
+   "name": "job_no",
+   "label": "Job number",
+   "type": "text",
+   "req": true,
+   "keep": false,
+   "title": true
+  },
+  {
+   "name": "client",
+   "label": "Client / owner",
+   "type": "text",
+   "req": true,
+   "keep": false
+  },
+  {
+   "name": "deed_no",
+   "label": "Deed number",
+   "type": "text",
+   "req": false,
+   "keep": false
+  },
+  {
+   "name": "district",
+   "label": "District",
+   "type": "text",
+   "req": false,
+   "keep": false
+  }
+ ],
+ "nodes": [
+  {
+   "id": "signboard",
+   "label": "Facade & signboard",
+   "req": true,
+   "photos": [
+    1,
+    4
+   ],
+   "q": [
+    {
+     "name": "shop_name",
+     "label": "Commercial name",
+     "type": "text",
+     "req": true,
+     "keep": false,
+     "title": true
+    },
+    {
+     "name": "activity",
+     "label": "Activity",
+     "type": "text",
+     "req": true,
+     "keep": false
+    },
+    {
+     "name": "frontage_m",
+     "label": "Frontage width (m)",
+     "type": "number",
+     "req": false,
+     "keep": false,
+     "min": 0.5,
+     "max": 200.0
+    }
+   ]
+  },
+  {
+   "id": "hall",
+   "label": "Main hall",
+   "req": true,
+   "photos": [
+    2,
+    8
+   ],
+   "q": [
+    {
+     "name": "area_m2",
+     "label": "Approximate area (m²)",
+     "type": "number",
+     "req": false,
+     "keep": false,
+     "min": 1.0,
+     "max": 50000.0
+    },
+    {
+     "name": "condition",
+     "label": "Condition",
+     "type": "choice",
+     "req": true,
+     "keep": false,
+     "choices": [
+      "Good",
+      "Fair",
+      "Poor"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "mezzanine",
+   "label": "Mezzanine",
+   "req": false,
+   "photos": [
+    1,
+    4
+   ]
+  },
+  {
+   "id": "storage",
+   "label": "Storage / back room",
+   "req": false,
+   "photos": [
+    1,
+    4
+   ]
+  },
+  {
+   "id": "safety",
+   "label": "Safety & services",
+   "req": true,
+   "photos": [
+    1,
+    4
+   ],
+   "q": [
+    {
+     "name": "fire_ext",
+     "label": "Fire extinguisher present?",
+     "type": "yesno",
+     "req": true,
+     "keep": false
+    },
+    {
+     "name": "license_shown",
+     "label": "License displayed?",
+     "type": "yesno",
+     "req": false,
+     "keep": false
+    }
+   ]
+  }
+ ]
+}

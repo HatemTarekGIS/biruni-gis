@@ -1,0 +1,193 @@
+{
+ "biruni_capture": 1,
+ "id": "vacant_land",
+ "rev": 1,
+ "title": "مسح أرض فضاء",
+ "job": [
+  {
+   "name": "job_no",
+   "label": "رقم المهمة",
+   "type": "text",
+   "req": true,
+   "keep": false,
+   "title": true
+  },
+  {
+   "name": "client",
+   "label": "العميل / المالك",
+   "type": "text",
+   "req": true,
+   "keep": false
+  },
+  {
+   "name": "deed_no",
+   "label": "رقم الصك",
+   "type": "text",
+   "req": false,
+   "keep": false
+  },
+  {
+   "name": "district",
+   "label": "الحي",
+   "type": "text",
+   "req": false,
+   "keep": false
+  },
+  {
+   "name": "plot_no",
+   "label": "رقم القطعة",
+   "type": "text",
+   "req": true,
+   "keep": false
+  },
+  {
+   "name": "plan_no",
+   "label": "رقم المخطط",
+   "type": "text",
+   "req": false,
+   "keep": false
+  }
+ ],
+ "nodes": [
+  {
+   "id": "corners",
+   "label": "ركن",
+   "req": true,
+   "repeat": {
+    "min": 3,
+    "max": 30
+   },
+   "photos": [
+    1,
+    3
+   ],
+   "q": [
+    {
+     "name": "corner_id",
+     "label": "رقم الركن",
+     "type": "text",
+     "req": true,
+     "keep": false,
+     "title": true
+    },
+    {
+     "name": "marker_type",
+     "label": "علامة الحد",
+     "type": "choice",
+     "req": true,
+     "keep": false,
+     "choices": [
+      "وتد حديدي",
+      "معلم خرساني",
+      "زاوية جدار",
+      "علامة طلاء",
+      "غير معلّم"
+     ]
+    }
+   ],
+   "gps": {
+    "avg": "auto"
+   }
+  },
+  {
+   "id": "boundaries",
+   "label": "الحدود",
+   "req": true,
+   "nodes": [
+    {
+     "id": "north_bound",
+     "label": "الحد الشمالي",
+     "req": true,
+     "photos": [
+      1,
+      3
+     ]
+    },
+    {
+     "id": "east_bound",
+     "label": "الحد الشرقي",
+     "req": true,
+     "photos": [
+      1,
+      3
+     ]
+    },
+    {
+     "id": "south_bound",
+     "label": "الحد الجنوبي",
+     "req": true,
+     "photos": [
+      1,
+      3
+     ]
+    },
+    {
+     "id": "west_bound",
+     "label": "الحد الغربي",
+     "req": true,
+     "photos": [
+      1,
+      3
+     ]
+    }
+   ]
+  },
+  {
+   "id": "access_road",
+   "label": "طريق الوصول",
+   "req": true,
+   "photos": [
+    1,
+    4
+   ],
+   "q": [
+    {
+     "name": "road_type",
+     "label": "سطح الطريق",
+     "type": "choice",
+     "req": true,
+     "keep": false,
+     "choices": [
+      "مُعبّد",
+      "غير مُعبّد",
+      "لا يوجد طريق"
+     ]
+    },
+    {
+     "name": "road_width",
+     "label": "عرض الطريق (م)",
+     "type": "number",
+     "req": false,
+     "keep": false,
+     "min": 0.0,
+     "max": 200.0
+    }
+   ]
+  },
+  {
+   "id": "encroachments",
+   "label": "التعديات",
+   "req": false,
+   "photos": [
+    0,
+    10
+   ],
+   "q": [
+    {
+     "name": "has_encroachment",
+     "label": "هل يوجد تعدٍّ؟",
+     "type": "yesno",
+     "req": false,
+     "keep": false
+    },
+    {
+     "name": "encroachment_desc",
+     "label": "تفاصيل التعدي",
+     "type": "text",
+     "req": false,
+     "keep": false
+    }
+   ]
+  }
+ ]
+}

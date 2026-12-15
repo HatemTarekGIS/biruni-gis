@@ -1,0 +1,115 @@
+{
+ "biruni_capture": 1,
+ "id": "outlet_census",
+ "rev": 1,
+ "title": "حصر نقاط البيع",
+ "job": [
+  {
+   "name": "job_no",
+   "label": "رقم المهمة",
+   "type": "text",
+   "req": true,
+   "keep": false,
+   "title": true
+  },
+  {
+   "name": "client",
+   "label": "العميل",
+   "type": "text",
+   "req": true,
+   "keep": false
+  },
+  {
+   "name": "district",
+   "label": "الحي",
+   "type": "text",
+   "req": false,
+   "keep": false
+  },
+  {
+   "name": "ref_no",
+   "label": "رقم المرجع",
+   "type": "text",
+   "req": false,
+   "keep": false
+  }
+ ],
+ "nodes": [
+  {
+   "id": "outlets",
+   "label": "نقطة بيع",
+   "req": true,
+   "repeat": {
+    "min": 1,
+    "max": 200
+   },
+   "q": [
+    {
+     "name": "outlet_name",
+     "label": "اسم نقطة البيع",
+     "type": "text",
+     "req": true,
+     "keep": false,
+     "title": true
+    },
+    {
+     "name": "outlet_type",
+     "label": "نوع نقطة البيع",
+     "type": "choice",
+     "req": true,
+     "keep": false,
+     "choices": [
+      "بقالة",
+      "سوبرماركت",
+      "كشك",
+      "صيدلية",
+      "أخرى"
+     ]
+    },
+    {
+     "name": "outlet_open",
+     "label": "مفتوحة وقت الزيارة؟",
+     "type": "yesno",
+     "req": true,
+     "keep": false
+    },
+    {
+     "name": "shelf_m",
+     "label": "طول الأرفف (م)",
+     "type": "number",
+     "req": false,
+     "keep": false,
+     "min": 0.0,
+     "max": 200.0
+    },
+    {
+     "name": "cold_drinks",
+     "label": "تبيع مشروبات باردة؟",
+     "type": "yesno",
+     "req": false,
+     "keep": false
+    }
+   ],
+   "nodes": [
+    {
+     "id": "storefront",
+     "label": "الواجهة واللافتة",
+     "req": true,
+     "photos": [
+      1,
+      3
+     ]
+    },
+    {
+     "id": "outlet_inside",
+     "label": "داخل نقطة البيع",
+     "req": false,
+     "photos": [
+      0,
+      4
+     ]
+    }
+   ]
+  }
+ ]
+}

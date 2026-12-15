@@ -1,0 +1,139 @@
+{
+ "biruni_capture": 1,
+ "id": "asset_audit",
+ "rev": 1,
+ "title": "Asset audit",
+ "job": [
+  {
+   "name": "job_no",
+   "label": "Audit number",
+   "type": "text",
+   "req": true,
+   "keep": false,
+   "title": true
+  },
+  {
+   "name": "client",
+   "label": "Client",
+   "type": "text",
+   "req": true,
+   "keep": false
+  },
+  {
+   "name": "district",
+   "label": "District",
+   "type": "text",
+   "req": false,
+   "keep": false
+  },
+  {
+   "name": "ref_no",
+   "label": "Reference no.",
+   "type": "text",
+   "req": false,
+   "keep": false
+  }
+ ],
+ "nodes": [
+  {
+   "id": "assets",
+   "label": "Asset",
+   "req": true,
+   "repeat": {
+    "min": 1,
+    "max": 200
+   },
+   "photos": [
+    1,
+    3
+   ],
+   "q": [
+    {
+     "name": "asset_tag",
+     "label": "Asset tag",
+     "type": "barcode",
+     "req": true,
+     "keep": false,
+     "title": true
+    },
+    {
+     "name": "site_name",
+     "label": "Site or outlet name",
+     "type": "text",
+     "req": true,
+     "keep": false
+    },
+    {
+     "name": "condition",
+     "label": "Condition",
+     "type": "choice",
+     "req": true,
+     "keep": false,
+     "choices": [
+      "Good",
+      "Needs service",
+      "Out of order"
+     ]
+    },
+    {
+     "name": "powered",
+     "label": "Powered on?",
+     "type": "yesno",
+     "req": true,
+     "keep": false
+    },
+    {
+     "name": "temp_c",
+     "label": "Temperature (°C)",
+     "type": "number",
+     "req": false,
+     "keep": false,
+     "min": -30.0,
+     "max": 30.0
+    },
+    {
+     "name": "own_share",
+     "label": "Our products (%)",
+     "type": "integer",
+     "req": false,
+     "keep": false,
+     "min": 0.0,
+     "max": 100.0
+    },
+    {
+     "name": "action",
+     "label": "Required action",
+     "type": "choice",
+     "req": false,
+     "keep": false,
+     "choices": [
+      "None",
+      "Maintenance",
+      "Replace asset",
+      "Withdraw asset"
+     ]
+    }
+   ],
+   "nodes": [
+    {
+     "id": "tag_photo",
+     "label": "Asset tag label",
+     "req": true,
+     "photos": [
+      1,
+      1
+     ]
+    },
+    {
+     "id": "outlet_front",
+     "label": "Site front",
+     "req": false,
+     "photos": [
+      0,
+      2
+     ]
+    }
+   ]
+  }
+ ]
+}

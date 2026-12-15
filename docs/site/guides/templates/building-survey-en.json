@@ -1,0 +1,241 @@
+{
+ "biruni_capture": 1,
+ "id": "building",
+ "rev": 1,
+ "title": "Building survey",
+ "job": [
+  {
+   "name": "job_no",
+   "label": "Job number",
+   "type": "text",
+   "req": true,
+   "keep": false,
+   "title": true
+  },
+  {
+   "name": "client",
+   "label": "Client / owner",
+   "type": "text",
+   "req": true,
+   "keep": false
+  },
+  {
+   "name": "deed_no",
+   "label": "Deed number",
+   "type": "text",
+   "req": false,
+   "keep": false
+  },
+  {
+   "name": "district",
+   "label": "District",
+   "type": "text",
+   "req": false,
+   "keep": false
+  }
+ ],
+ "nodes": [
+  {
+   "id": "facades",
+   "label": "Facades",
+   "req": true,
+   "nodes": [
+    {
+     "id": "front",
+     "label": "Front facade",
+     "req": true,
+     "photos": [
+      1,
+      3
+     ]
+    },
+    {
+     "id": "right",
+     "label": "Right facade",
+     "req": true,
+     "photos": [
+      1,
+      3
+     ]
+    },
+    {
+     "id": "left",
+     "label": "Left facade",
+     "req": true,
+     "photos": [
+      1,
+      3
+     ]
+    },
+    {
+     "id": "back",
+     "label": "Back facade",
+     "req": true,
+     "photos": [
+      1,
+      3
+     ]
+    }
+   ]
+  },
+  {
+   "id": "entrance",
+   "label": "Entrance",
+   "req": true,
+   "photos": [
+    1,
+    4
+   ]
+  },
+  {
+   "id": "stairs",
+   "label": "Stairs",
+   "req": true,
+   "photos": [
+    1,
+    4
+   ]
+  },
+  {
+   "id": "roof",
+   "label": "Roof",
+   "req": false,
+   "photos": [
+    1,
+    6
+   ]
+  },
+  {
+   "id": "floors",
+   "label": "Floor",
+   "req": true,
+   "repeat": {
+    "min": 1,
+    "max": 60
+   },
+   "q": [
+    {
+     "name": "floor_name",
+     "label": "Floor number / name",
+     "type": "text",
+     "req": false,
+     "keep": false,
+     "title": true
+    }
+   ],
+   "nodes": [
+    {
+     "id": "apts",
+     "label": "Apartment",
+     "req": true,
+     "repeat": {
+      "min": 0,
+      "max": 40
+     },
+     "q": [
+      {
+       "name": "apt_no",
+       "label": "Apartment number",
+       "type": "text",
+       "req": true,
+       "keep": false,
+       "title": true
+      },
+      {
+       "name": "use",
+       "label": "Use",
+       "type": "choice",
+       "req": true,
+       "keep": false,
+       "choices": [
+        "Residential",
+        "Commercial",
+        "Office"
+       ]
+      },
+      {
+       "name": "condition",
+       "label": "Condition",
+       "type": "choice",
+       "req": true,
+       "keep": false,
+       "choices": [
+        "Good",
+        "Fair",
+        "Poor"
+       ]
+      },
+      {
+       "name": "rooms_count",
+       "label": "Rooms count",
+       "type": "integer",
+       "req": false,
+       "keep": false,
+       "min": 1.0,
+       "max": 30.0
+      }
+     ],
+     "nodes": [
+      {
+       "id": "rooms",
+       "label": "Room",
+       "req": true,
+       "repeat": {
+        "min": 1,
+        "max": 30
+       },
+       "photos": [
+        2,
+        10
+       ],
+       "q": [
+        {
+         "name": "room_type",
+         "label": "Room type",
+         "type": "choice",
+         "req": true,
+         "keep": false,
+         "choices": [
+          "Bedroom",
+          "Living room",
+          "Kitchen",
+          "Bathroom",
+          "Reception",
+          "Balcony",
+          "Other"
+         ],
+         "title": true
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "services",
+   "label": "Services",
+   "req": false,
+   "nodes": [
+    {
+     "id": "elec_meter",
+     "label": "Electricity meter",
+     "req": false,
+     "photos": [
+      1,
+      3
+     ]
+    },
+    {
+     "id": "water_meter",
+     "label": "Water meter",
+     "req": false,
+     "photos": [
+      1,
+      3
+     ]
+    }
+   ]
+  }
+ ]
+}

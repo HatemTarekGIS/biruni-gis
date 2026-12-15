@@ -1,0 +1,179 @@
+{
+ "biruni_capture": 1,
+ "id": "villa",
+ "rev": 1,
+ "title": "مسح فيلا",
+ "job": [
+  {
+   "name": "job_no",
+   "label": "رقم المهمة",
+   "type": "text",
+   "req": true,
+   "keep": false,
+   "title": true
+  },
+  {
+   "name": "client",
+   "label": "العميل / المالك",
+   "type": "text",
+   "req": true,
+   "keep": false
+  },
+  {
+   "name": "deed_no",
+   "label": "رقم الصك",
+   "type": "text",
+   "req": false,
+   "keep": false
+  },
+  {
+   "name": "district",
+   "label": "الحي",
+   "type": "text",
+   "req": false,
+   "keep": false
+  }
+ ],
+ "nodes": [
+  {
+   "id": "exterior",
+   "label": "الخارج والفناء",
+   "req": true,
+   "nodes": [
+    {
+     "id": "street_view",
+     "label": "منظر الشارع والبوابة",
+     "req": true,
+     "photos": [
+      1,
+      4
+     ]
+    },
+    {
+     "id": "yard",
+     "label": "الفناء / الحديقة",
+     "req": true,
+     "photos": [
+      1,
+      4
+     ]
+    },
+    {
+     "id": "parking",
+     "label": "موقف السيارات / المرآب",
+     "req": false,
+     "photos": [
+      1,
+      3
+     ]
+    },
+    {
+     "id": "annex",
+     "label": "ملحق خارجي",
+     "req": false,
+     "photos": [
+      1,
+      4
+     ]
+    }
+   ]
+  },
+  {
+   "id": "v_floors",
+   "label": "طابق",
+   "req": true,
+   "repeat": {
+    "min": 1,
+    "max": 6
+   },
+   "q": [
+    {
+     "name": "level_name",
+     "label": "طابق",
+     "type": "choice",
+     "req": true,
+     "keep": false,
+     "choices": [
+      "القبو",
+      "الطابق الأرضي",
+      "الطابق الأول",
+      "الملحق العلوي",
+      "السطح"
+     ],
+     "title": true
+    }
+   ],
+   "nodes": [
+    {
+     "id": "v_rooms",
+     "label": "غرفة",
+     "req": true,
+     "repeat": {
+      "min": 1,
+      "max": 25
+     },
+     "photos": [
+      2,
+      8
+     ],
+     "q": [
+      {
+       "name": "room_type",
+       "label": "نوع الغرفة",
+       "type": "choice",
+       "req": true,
+       "keep": false,
+       "choices": [
+        "استقبال",
+        "غرفة معيشة",
+        "غرفة نوم",
+        "مطبخ",
+        "دورة مياه",
+        "شرفة",
+        "أخرى"
+       ],
+       "title": true
+      },
+      {
+       "name": "condition",
+       "label": "الحالة",
+       "type": "choice",
+       "req": false,
+       "keep": false,
+       "choices": [
+        "سليم",
+        "مقبولة",
+        "رديء"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "v_services",
+   "label": "الخدمات",
+   "req": false,
+   "nodes": [
+    {
+     "id": "v_elec",
+     "label": "عداد الكهرباء",
+     "req": false,
+     "photos": [
+      1,
+      2
+     ]
+    },
+    {
+     "id": "v_water",
+     "label": "عداد المياه",
+     "req": false,
+     "photos": [
+      1,
+      2
+     ]
+    }
+   ]
+  }
+ ]
+}
