@@ -339,7 +339,16 @@ def package_candidates(workspace, factory, doc_dir):
 
 def read_mxd(path, symbols=True):
     """ArcMap document or layer file -> [MxdMap] (data frames in document order; a layer file gives one
-    frame named after the file). symbols: read renderers and labels too. Raises MxdError."""
+    frame named after the file). symbols: read renderers and labels too. Raises MxdError; a damaged or cut-off
+    file (whatever part of it is wrong) is an MxdError too, never a raw struct or index error."""
+    try:
+        return _read_mxd(path, symbols)
+    except (struct.error, IndexError, ValueError, OverflowError, MemoryError, UnicodeError, KeyError,
+            RecursionError) as e:
+        raise MxdError("the file is damaged or incomplete") from e
+
+
+def _read_mxd(path, symbols=True):
     try:
         with open(path, "rb") as f:
             data = f.read()

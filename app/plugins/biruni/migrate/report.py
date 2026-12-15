@@ -157,8 +157,21 @@ def write_excel(result, path):
     for i, (cat, key, files, times) in enumerate(scanner.top_missing(result.items, 500), 1):
         ws.append([i, key, scanner.category_label(cat), files, times])
     ws.auto_filter.ref = ws.dimensions
+    _guard_formulas(wb)
     wb.save(path)
     return path
+
+
+def _guard_formulas(wb):
+    """File names, paths and notes come from the scanned computers: a name such as =1+1.mxd must not become a formula
+    (it is kept as visible text, flagged as a string cell, as in the photo archive workbooks)."""
+    from ..field_photos.archive_xlsx import is_formula_trigger, set_safe_cell
+
+    for ws in wb.worksheets:
+        for row in ws.iter_rows():
+            for cell in row:
+                if isinstance(cell.value, str) and is_formula_trigger(cell.value):
+                    set_safe_cell(cell, cell.value)
 
 
 # ---- model conversion report --------------------------------------------------------------------------------------

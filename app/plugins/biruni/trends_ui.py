@@ -124,8 +124,33 @@ def import_kml(p):
         return
     s.setValue("biruni/earth-tour/dir", os.path.dirname(path))
     layers = kml_tour.import_kml(path)
+    if not layers:   # an empty or damaged file is not a success
+        p.iface.messageBar().pushWarning(APP_NAME, tr("No layer could be opened from {f}: the file has no features "
+                                                      "or it is damaged.").format(f=os.path.basename(path)))
+        return
+    _zoom_to(p, layers)
     p.iface.messageBar().pushSuccess(APP_NAME, tr("{n} layer(s) opened from {f}.").format(
         n=len(layers), f=os.path.basename(path)))
+
+
+def _zoom_to(p, layers):
+    """Show the opened layers: their combined extent in the map's coordinate system."""
+    from qgis.core import QgsCoordinateTransform, QgsRectangle
+
+    canvas = p.iface.mapCanvas()
+    box = QgsRectangle()
+    box.setNull()
+    for lyr in layers:
+        if lyr.extent().isNull():
+            continue
+        t = QgsCoordinateTransform(lyr.crs(), canvas.mapSettings().destinationCrs(), QgsProject.instance())
+        box.combineExtentWith(t.transformBoundingBox(lyr.extent()))
+    if not box.isNull():
+        if box.width() == 0 or box.height() == 0:   # one point: a small window around it
+            box.grow(0.005 if canvas.mapSettings().destinationCrs().isGeographic() else 500)
+        box.scale(1.1)
+        canvas.setExtent(box)
+        canvas.refresh()
 
 
 # ---- website ----------------------------------------------------------------------------------

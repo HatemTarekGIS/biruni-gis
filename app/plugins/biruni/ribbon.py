@@ -8,6 +8,7 @@ from qgis.PyQt.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QLabel, QMen
                                  QStackedWidget, QToolBar, QToolButton, QVBoxLayout, QWidget)
 
 from . import icons, workbench
+from .command_tips import tip_for
 from .commands import CATALOG
 from .i18n import tr
 
@@ -162,10 +163,20 @@ class RibbonButton(QToolButton):
                 tip += f"  ({a.shortcut().toString()})"
         elif self._dock is not None:
             self.setChecked(self._dock.isVisible())
-        self.setToolTip(tip)
+        self.setToolTip(button_tooltip(tip, tr(tip_for(self.cmd)) if tip_for(self.cmd) else ""))
 
     def refresh_icon(self, t):
         self.setIcon(icons.icon(self.cmd.icon, t["icon"], t["icon_disabled"], t["accent"]))
+
+
+def button_tooltip(title, sentence=""):
+    """The button's name, and under it the one-sentence explanation of the command when it has one (the text of
+    ``Command.tip`` or command_tips.TIPS). Without a sentence the tooltip is the plain name, as before."""
+    if not sentence:
+        return title
+    import html
+
+    return (f"<table width='300'><tr><td><b>{html.escape(title)}</b><br>{html.escape(sentence)}</td></tr></table>")
 
 
 class RibbonGroup(QFrame):

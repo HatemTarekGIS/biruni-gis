@@ -263,7 +263,10 @@ def kml_sublayers(path):
     from osgeo import gdal, ogr
 
     with gdal.config_options({"LIBKML_RESOLVE_STYLE": "YES"}):
-        ds = ogr.Open(path)
+        try:
+            ds = ogr.Open(path)
+        except RuntimeError:   # GDAL exceptions switched on elsewhere: an unreadable file is just "no layers"
+            return []
         if ds is None:
             return []
         names = [ds.GetLayer(i).GetName() for i in range(ds.GetLayerCount())

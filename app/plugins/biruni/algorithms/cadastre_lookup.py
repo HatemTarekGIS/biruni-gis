@@ -6,16 +6,15 @@ PDOK), Spain (Dirección General del Catastro, INSPIRE), Italy (Agenzia delle En
 (GUGiK ULDK). Other countries are listed with the reason they are not connected."""
 import json
 import re
-import ssl
 import urllib.parse
-import urllib.request
 import uuid
 
-from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsDistanceArea, QgsFeature, QgsFeatureSink, QgsField,
-                       QgsFields, QgsGeometry, QgsPointXY, QgsProcessingException, QgsProcessingParameterEnum,
-                       QgsProcessingParameterFeatureSink, QgsProcessingParameterPoint, QgsProcessingParameterString,
-                       QgsProject)
-from qgis.PyQt.QtCore import QMetaType
+from qgis.core import (Qgis, QgsBlockingNetworkRequest, QgsCoordinateReferenceSystem, QgsDistanceArea, QgsFeature,
+                       QgsFeatureSink, QgsField, QgsFields, QgsGeometry, QgsPointXY, QgsProcessingException,
+                       QgsProcessingParameterEnum, QgsProcessingParameterFeatureSink, QgsProcessingParameterPoint,
+                       QgsProcessingParameterString, QgsProject)
+from qgis.PyQt.QtCore import QMetaType, QUrl
+from qgis.PyQt.QtNetwork import QNetworkRequest
 
 from ..i18n import tr
 from .base import BiruniAlgorithm
@@ -29,16 +28,19 @@ class CadastreError(Exception):
     """A problem the user should read (wrong reference, service down …)."""
 
 
-def fetch(url, timeout=TIMEOUT):
-    """GET a URL and return the body (bytes); raises CadastreError with a readable message."""
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout, context=ssl.create_default_context()) as r:
-            return r.read()
-    except Exception as e:  # noqa: BLE001 - every network failure becomes one readable message
+def fetch(url, timeout=TIMEOUT, feedback=None):
+    """GET a URL and return the body (bytes); raises CadastreError with a readable message. Goes through the QGIS
+    network stack, so the proxy, authentication and certificate settings of QGIS apply (as for the open-data tools)."""
+    req = QNetworkRequest(QUrl(url))
+    req.setRawHeader(b"User-Agent", USER_AGENT.encode())
+    req.setTransferTimeout(int(timeout * 1000))
+    br = QgsBlockingNetworkRequest()
+    err = br.get(req, True, feedback)
+    if err != QgsBlockingNetworkRequest.ErrorCode.NoError:
         host = urllib.parse.urlparse(url).netloc
         raise CadastreError(tr("The cadastre service {h} did not answer ({e}). Check the internet connection or try "
-                              "again later.").format(h=host, e=e)) from e
+                              "again later.").format(h=host, e=br.errorMessage()))
+    return bytes(br.reply().content())
 
 
 def _g(get):
@@ -88,12 +90,12 @@ def parse_gml(data):
     """[(QgsGeometry, attributes)] and the CRS authid of a WFS GML answer, read with OGR (no schema download)."""
     from osgeo import gdal, ogr
 
-    gdal.UseExceptions()
     path = f"/vsimem/biruni_cadastre_{uuid.uuid4().hex}.gml"
     gdal.FileFromMemBuffer(path, data if isinstance(data, bytes) else data.encode("utf-8"))
     out, authid = [], ""
     try:
-        ds = gdal.OpenEx(path, gdal.OF_VECTOR, open_options=["DOWNLOAD_SCHEMA=NO", "SKIP_RESOLVE_ELEMS=ALL"])
+        with gdal.ExceptionMgr(useExceptions=True):   # only here: the switch is not left on for the whole process
+            ds = gdal.OpenEx(path, gdal.OF_VECTOR, open_options=["DOWNLOAD_SCHEMA=NO", "SKIP_RESOLVE_ELEMS=ALL"])
         if ds is None:
             return out, authid
         for i in range(ds.GetLayerCount()):
@@ -362,6 +364,20 @@ def available_connectors():
     return [c for c in CONNECTORS if c.available]
 
 
+def _default_service():
+    """Index (in available_connectors) of the connector of the user's own country, or None."""
+    try:
+        from .. import regions
+
+        cc = regions.current_country()
+    except Exception:  # noqa: BLE001 - no country known: nothing is pre-selected
+        return None
+    for i, c in enumerate(available_connectors()):
+        if c.cc == (cc or "").upper():
+            return i
+    return None
+
+
 def _number(v):
     try:
         return float(v)
@@ -385,14 +401,17 @@ class CadastreLookup(BiruniAlgorithm):
     HELP = ("Brings a parcel boundary from an official, public cadastre service into the project - by its "
             "reference (for example 75056 AB 0001 in France, ASD05 G 1542 in the Netherlands, a referencia "
             "catastral in Spain, a TERYT id in Poland) or by a point clicked on the map. Connected now: France, "
-            "the Netherlands, Spain, Italy (by point) and Poland. The official area is kept next to the measured "
-            "one. Nothing is sent except the reference or the point.")
+            "the Netherlands, Spain, Italy (by point) and Poland. Other countries, including Egypt, Saudi Arabia "
+            "and the rest of the Arab world, are not connected yet. The official area is kept next to the "
+            "measured one. Nothing is sent except the reference or the point.")
 
     SERVICE, REFERENCE, POINT, OUTPUT = "SERVICE", "REFERENCE", "POINT", "OUTPUT"
 
     def initAlgorithm(self, config=None):  # noqa: N802
+        # no country is assumed: the user's own country when it is connected, otherwise nothing is pre-selected
         self.addParameter(QgsProcessingParameterEnum(
-            self.SERVICE, tr("Cadastre service"), [c.name() for c in available_connectors()], defaultValue=0))
+            self.SERVICE, tr("Cadastre service (France, Netherlands, Spain, Italy, Poland)"),
+            [c.name() for c in available_connectors()], defaultValue=_default_service(), optional=True))
         self.addParameter(QgsProcessingParameterString(
             self.REFERENCE, tr("Parcel reference (leave empty to use the point)"), optional=True))
         self.addParameter(QgsProcessingParameterPoint(self.POINT, tr("Or a point inside the parcel"), optional=True))
@@ -400,6 +419,10 @@ class CadastreLookup(BiruniAlgorithm):
             self.OUTPUT, tr("Parcels from the cadastre"), Qgis.ProcessingSourceType.VectorPolygon))
 
     def processAlgorithm(self, parameters, context, feedback):  # noqa: N802
+        if parameters.get(self.SERVICE) in (None, ""):
+            raise QgsProcessingException(tr("Choose the cadastre service. Only France, the Netherlands, Spain, "
+                                            "Italy and Poland are connected; no service is connected for other "
+                                            "countries."))
         con = available_connectors()[self.parameterAsEnum(parameters, self.SERVICE, context)]
         ref = (self.parameterAsString(parameters, self.REFERENCE, context) or "").strip()
         try:

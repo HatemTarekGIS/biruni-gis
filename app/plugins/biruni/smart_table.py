@@ -40,18 +40,47 @@ def parse_number(value):
         return None
     if isinstance(value, (int, float)):
         return float(value) if math.isfinite(value) else None
-    s = normalise_text(value).replace(" ", "")
+    s = normalise_text(value).replace(" ", "").replace("\u00a0", "").replace("\u202f", "").replace("'", "")
     if not s:
         return None
-    if s.count(",") == 1 and "." not in s and len(s.split(",")[1]) != 3:
-        s = s.replace(",", ".")          # decimal comma
-    elif "," in s and "." in s:
-        s = s.replace(",", "")           # thousands separators
+    s = _plain_number_text(s)
+    if s is None:
+        return None
     try:
         v = float(s)
     except ValueError:
         return None
     return v if math.isfinite(v) else None
+
+
+_GROUPS_COMMA = re.compile(r"\d{1,3}(?:,\d{3})+")
+_GROUPS_DOT = re.compile(r"\d{1,3}(?:\.\d{3})+")
+
+
+def _plain_number_text(s):
+    """Number text with thousands separators and decimal commas turned into what float() reads, or None when the
+    separators are ambiguous ('1,234' may be 1234 or 1.234) or make no sense."""
+    sign = ""
+    if s[:1] in "+-":
+        sign, s = s[0], s[1:]
+    has_comma, has_dot = "," in s, "." in s
+    if has_comma and has_dot:                       # the last separator is the decimal one: 1,234.5 and 1.234,5
+        dec = "," if s.rfind(",") > s.rfind(".") else "."
+        thou = "." if dec == "," else ","
+        head, _, tail = s.rpartition(dec)
+        if dec in head or thou in tail:
+            return None
+        return sign + head.replace(thou, "") + "." + tail
+    if has_comma:
+        if s.count(",") > 1:                        # 1,234,567: grouping
+            return sign + s.replace(",", "") if _GROUPS_COMMA.fullmatch(s) else None
+        head, tail = s.split(",")
+        if len(tail) == 3 and not head.startswith("0") and head:
+            return None                             # 1,234: thousands or decimals? not guessed
+        return sign + head + "." + tail             # decimal comma: 12,5 and 0,123
+    if s.count(".") > 1:                            # 1.234.567: grouping the European way
+        return sign + s.replace(".", "") if _GROUPS_DOT.fullmatch(s) else None
+    return sign + s
 
 
 _HEMI = {"n": 1, "s": -1, "e": 1, "w": -1, "ش": 1, "ج": -1, "ق": 1, "غ": -1}
@@ -209,7 +238,43 @@ def split_header(rows):
         k = seen.get(h.lower(), 0)
         seen[h.lower()] = k + 1
         unique.append(h if k == 0 else f"{h}_{k + 1}")
-    return unique, data
+    return unique, fix_number_grouping(data)
+
+
+_NUMBER_SHAPE = re.compile(r"[+-]?\d{1,3}(?:[,.]\d{3})*(?:[.,]\d+)?|[+-]?\d+(?:[.,]\d+)?")
+
+
+def _separator_style(s):
+    """'thousands' / 'decimal' when this number text shows how its column writes numbers, else ''."""
+    s = s.lstrip("+-")
+    if "," in s and "." in s:
+        return "thousands" if s.rfind(",") < s.rfind(".") else "decimal"
+    if s.count(",") > 1:
+        return "thousands" if _GROUPS_COMMA.fullmatch(s) else ""
+    if s.count(",") == 1:
+        head, tail = s.split(",")
+        return "decimal" if len(tail) != 3 or head.startswith("0") else ""
+    return "decimal" if s.count(".") > 1 and _GROUPS_DOT.fullmatch(s) else ""
+
+
+def fix_number_grouping(data):
+    """A single comma with three digits after it ('500,123', '31,234') could be thousands or decimals. When the other
+    numbers of the same column show which it is (1,234,567 or 1,234.5: thousands; 12,5: decimal comma), those
+    cells are read the same way. A column without such evidence is left as it is (the cells then have no number)."""
+    if not data:
+        return data
+    rows = [list(r) for r in data]
+    for i in range(max(len(r) for r in rows)):
+        cells = [(r, normalise_text(r[i]).replace(" ", "")) for r in rows if i < len(r) and isinstance(r[i], str)]
+        cells = [(r, s) for r, s in cells if _NUMBER_SHAPE.fullmatch(s)]
+        styles = {_separator_style(s) for _r, s in cells} - {""}
+        if len(styles) != 1:
+            continue
+        style = styles.pop()
+        for r, s in cells:
+            if _separator_style(s) == "" and s.count(",") == 1 and "." not in s:   # the ambiguous ones
+                r[i] = s.replace(",", "") if style == "thousands" else s.replace(",", ".")
+    return rows
 
 
 # ---- detection ------------------------------------------------------------

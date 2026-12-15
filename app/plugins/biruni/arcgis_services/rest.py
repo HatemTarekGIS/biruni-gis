@@ -35,6 +35,27 @@ class RestError(Exception):
         return f"{text} ({extra})" if extra else text
 
 
+class NeedsConfirmation(RestError):
+    """The password would be sent somewhere the user has not agreed to: the sign-in address is not https, is on a
+    different server than the connection, or the server certificate is not being checked. The window asks the user;
+    after a yes it calls Client.approve_token_url(e.url) and repeats the request. ``problems`` is a list of
+    "insecure", "host", "certificate"."""
+
+    def __init__(self, url, problems):
+        super().__init__("The sign-in needs your confirmation before the password is sent.", 499)
+        self.url, self.problems = url, list(problems)
+
+
+def _is_local(host):
+    return (host or "").lower() in ("127.0.0.1", "localhost", "::1")
+
+
+def _same_family(a, b):
+    """Same server, or both inside arcgis.com (ArcGIS Online signs in on one host and serves on others)."""
+    a, b = (a or "").lower(), (b or "").lower()
+    return a == b or (a.endswith("arcgis.com") and b.endswith("arcgis.com"))
+
+
 AUTH_NONE, AUTH_TOKEN, AUTH_APIKEY, AUTH_OAUTH = "none", "token", "apikey", "oauth"
 TOKEN_CODES = (498, 499)        # invalid / expired token, token required
 
@@ -157,6 +178,7 @@ class Client:
         token = self.ensure_token()
         if token:
             params["token"] = token
+            post = True    # a token or API key goes in the request body, not in the address (proxy and server logs)
         try:
             return self.raw(url, params, post)
         except RestError as e:
@@ -165,7 +187,7 @@ class Client:
                 token = self.ensure_token(force=True)
                 if token:
                     params["token"] = token
-                    return self.raw(url, params, post)
+                    return self.raw(url, params, True)
             if e.code in TOKEN_CODES and self.conn.auth == AUTH_NONE:
                 raise RestError("This service needs a sign-in: edit the connection and enter a user name and "
                                 "password (or an API key).", e.code) from e
@@ -205,6 +227,30 @@ class Client:
         self._token_url = url
         return url
 
+    def approve_token_url(self, url):
+        """The user agreed to send the password to this sign-in address (kept for this session only)."""
+        self.conn.extra.setdefault("approved_token_urls", []).append(url)
+
+    def check_token_url(self, url):
+        """Raise NeedsConfirmation before a password goes to a sign-in address that is not https, is on another
+        server than the connection, or is reached without checking the certificate. This computer itself is fine."""
+        if url in (self.conn.extra.get("approved_token_urls") or []):
+            return
+        t = urllib.parse.urlparse(url)
+        host = (t.hostname or "").lower()
+        base = (urllib.parse.urlparse(self.portal_url() if self.conn.is_portal else self.root).hostname or "").lower()
+        if _is_local(host) and _is_local(base):
+            return
+        problems = []
+        if t.scheme.lower() != "https":
+            problems.append("insecure")
+        if not _same_family(host, base):
+            problems.append("host")
+        if not self.conn.verify_ssl:
+            problems.append("certificate")
+        if problems:
+            raise NeedsConfirmation(url, problems)
+
     def generate_token(self):
         c = self.conn
         if not c.username or not c.password:
@@ -214,8 +260,10 @@ class Client:
             params.update(client="referer", referer=c.referer)
         else:
             params["client"] = "requestip"
+        url = self.token_url()
+        self.check_token_url(url)
         try:
-            d = self.raw(self.token_url(), params, post=True)
+            d = self.raw(url, params, post=True)
         except RestError as e:
             if e.code in (400, 498, 499) or "invalid" in str(e).lower():
                 raise RestError("The user name or password is wrong.", e.code, e.details) from e
@@ -272,9 +320,10 @@ class Client:
             self.conn.username = d["username"]
         return self.conn.token
 
-    def oauth_login(self, open_browser, wait=300):
-        """Whole browser sign-in: a one-shot listener on 127.0.0.1 receives the redirect.
-        open_browser(url) opens the address (webbrowser.open in the app)."""
+    def oauth_login(self, open_browser, wait=300, cancelled=None):
+        """Whole browser sign-in: a listener on 127.0.0.1 receives the redirect.
+        open_browser(url) opens the address (webbrowser.open in the app). ``cancelled()`` (optional) returns True
+        when the user gave up: the listener is closed and RestError is raised."""
         import http.server
         import threading
 
@@ -296,12 +345,29 @@ class Client:
         srv = http.server.HTTPServer(("127.0.0.1", 0), Handler)
         redirect = f"http://127.0.0.1:{srv.server_address[1]}/biruni-oauth"
         url, state = self.oauth_start(redirect)
-        t = threading.Thread(target=srv.handle_request, daemon=True)
-        srv.timeout = wait
+        stop = threading.Event()
+        srv.timeout = 0.3
+
+        def serve():
+            end = time.time() + wait
+            while not stop.is_set() and time.time() < end and not (got.get("code") or got.get("error")):
+                srv.handle_request()   # a stray request (the browser asking for an icon) does not end the wait
+
+        t = threading.Thread(target=serve, daemon=True)
         t.start()
-        open_browser(url)
-        t.join(wait)
-        srv.server_close()
+        try:
+            open_browser(url)
+            while t.is_alive():
+                t.join(0.2)
+                if cancelled is not None and cancelled():
+                    stop.set()
+                    t.join(2)
+                    srv.server_close()
+                    raise RestError("The sign-in was cancelled.")
+        finally:
+            stop.set()
+            t.join(2)
+            srv.server_close()
         if got.get("error"):
             raise RestError(got.get("error_description") or got["error"])
         if not got.get("code") or got.get("state") != state:

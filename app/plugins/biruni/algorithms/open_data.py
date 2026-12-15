@@ -5,16 +5,18 @@
   true colour, false colour or NDVI, least-cloudy scene of a period
 * Elevation: Copernicus DEM GLO-30 (30 m), optional hillshade
 * Land cover: ESA WorldCover 10 m 2021 (CC BY 4.0), with area per class
-* Administrative boundaries: geoBoundaries (CC BY 4.0), any country and level
+* Administrative boundaries: geoBoundaries (the licence differs per country and level and is stored in the layer)
 
 Everything downloads only the requested area. Sources are streamed with GDAL
 (/vsicurl/) or fetched through QGIS' network stack (proxy settings apply).
 """
+import contextlib
 import datetime as dt
 import json
 import math
 import os
 import re
+import shutil
 import tempfile
 
 from qgis.core import (QgsBlockingNetworkRequest, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeature,
@@ -28,7 +30,9 @@ from qgis.PyQt.QtNetwork import QNetworkRequest
 
 from ..i18n import tr
 from ..version import APP_NAME, VERSION
+from . import data_rights
 from .base import BiruniAlgorithm
+from .data_rights import RightsMixin
 
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
 USER_AGENT = f"BiruniGIS/{VERSION} (+desktop GIS)".encode()
@@ -87,6 +91,21 @@ def utm_for(r):
     return QgsCoordinateReferenceSystem(f"EPSG:{(32600 if lat >= 0 else 32700) + zone}")
 
 
+@contextlib.contextmanager
+def plain_gdal():
+    """GDAL calls inside the block answer None / an error code instead of raising, whatever the rest of the
+    application switched on (several tools call gdal.UseExceptions() for the whole process). A missing elevation
+    tile or an unreadable file is then a normal "skip it" answer. The previous state is restored afterwards."""
+    from osgeo import gdal, ogr, osr
+
+    with contextlib.ExitStack() as stack:
+        for mod in (gdal, ogr, osr):
+            mgr = getattr(mod, "ExceptionMgr", None)
+            if mgr is not None:
+                stack.enter_context(mgr(useExceptions=False))
+        yield
+
+
 def gdal_progress(feedback, start=0, span=100):
     def cb(complete, _msg, _data):
         if feedback is not None:
@@ -128,7 +147,7 @@ TITLES += [s[1] for s in OSM_SETS]
 POI_KEYS = ("amenity", "shop", "tourism", "office", "healthcare", "leisure", "craft")
 
 
-class DownloadOsm(BiruniAlgorithm):
+class DownloadOsm(RightsMixin, BiruniAlgorithm):
     ID = "downloadosm"
     NAME = "Download OpenStreetMap Data"
     GROUP = "Open data"
@@ -175,12 +194,19 @@ class DownloadOsm(BiruniAlgorithm):
                                                else head[:200].decode("utf-8", "replace")))
         if data is None or feedback.isCanceled():
             raise QgsProcessingException(tr("OpenStreetMap did not answer. Try again in a minute."))
-        tmp = os.path.join(tempfile.mkdtemp(prefix="biruni_osm_"), "data.osm")
+        work = tempfile.mkdtemp(prefix="biruni_osm_")
+        tmp = os.path.join(work, "data.osm")
         with open(tmp, "wb") as f:
             f.write(data)
         from osgeo import gdal
 
-        gdal.SetConfigOption("OSM_USE_CUSTOM_INDEXING", "NO")
+        with gdal.config_options({"OSM_USE_CUSTOM_INDEXING": "NO"}):
+            try:
+                return self._read_osm(parameters, context, feedback, tmp, layer_name, key, extra)
+            finally:
+                shutil.rmtree(work, ignore_errors=True)
+
+    def _read_osm(self, parameters, context, feedback, tmp, layer_name, key, extra):
         src = QgsVectorLayer(f"{tmp}|layername={layer_name}", "osm", "ogr")
         if not src.isValid():
             raise QgsProcessingException(tr("The answer could not be read."))
@@ -190,6 +216,7 @@ class DownloadOsm(BiruniAlgorithm):
         wkb = {"multipolygons": QgsWkbTypes.Type.MultiPolygon, "lines": QgsWkbTypes.Type.LineString,
                "points": QgsWkbTypes.Type.Point}[layer_name]
         sink, dest = self.parameterAsSink(parameters, "OUTPUT", context, fields, wkb, WGS84)
+        self.credit(dest, data_rights.OSM)
         src_names = src.fields().names()
         n = 0
         for f in src.getFeatures():
@@ -224,6 +251,7 @@ class DownloadOsm(BiruniAlgorithm):
             if feedback.isCanceled():
                 break
         feedback.pushInfo(tr("{n} features downloaded.").format(n=n))
+        del sink, src  # close the files before their folder is removed
         return {"OUTPUT": dest, "COUNT": n}
 
 
@@ -273,8 +301,6 @@ def _geojson_to_wkt(g):
 def _warp(urls, out, r, crs, res, feedback, resample="bilinear", nodata=0, out_type=None, progress=(0, 100)):
     from osgeo import gdal
 
-    gdal.SetConfigOption("GDAL_DISABLE_READDIR_ON_OPEN", "EMPTY_DIR")
-    gdal.SetConfigOption("CPL_VSIL_CURL_ALLOWED_EXTENSIONS", ".tif,.TIF,.tiff")
     t = QgsCoordinateTransform(WGS84, crs, QgsProject.instance())
     b = t.transformBoundingBox(r)
     opts = gdal.WarpOptions(format="GTiff", outputBounds=(b.xMinimum(), b.yMinimum(), b.xMaximum(), b.yMaximum()),
@@ -282,13 +308,21 @@ def _warp(urls, out, r, crs, res, feedback, resample="bilinear", nodata=0, out_t
                             dstNodata=nodata, multithread=True, outputType=out_type or gdal.GDT_Unknown,
                             creationOptions=["COMPRESS=DEFLATE", "TILED=YES", "BIGTIFF=IF_SAFER"],
                             callback=gdal_progress(feedback, *progress))
-    ds = gdal.Warp(out, ["/vsicurl/" + u for u in urls], options=opts)
+    with plain_gdal(), gdal.config_options({"GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR",
+                                            "CPL_VSIL_CURL_ALLOWED_EXTENSIONS": ".tif,.TIF,.tiff"}):
+        try:
+            ds = gdal.Warp(out, ["/vsicurl/" + u for u in urls], options=opts)
+        except (RuntimeError, TypeError):   # a source that cannot be opened ends up here in some GDAL versions
+            ds = None
+        message = gdal.GetLastErrorMsg()
     if ds is None:
-        raise QgsProcessingException(tr("The imagery could not be read: {e}").format(e=gdal.GetLastErrorMsg()))
+        if feedback is not None and feedback.isCanceled():
+            raise QgsProcessingException(tr("The download was cancelled."))
+        raise QgsProcessingException(tr("The imagery could not be read: {e}").format(e=message))
     ds = None
 
 
-class DownloadSentinel2(BiruniAlgorithm):
+class DownloadSentinel2(RightsMixin, BiruniAlgorithm):
     ID = "downloadsentinel2"
     NAME = "Download Satellite Image (Sentinel-2)"
     GROUP = "Open data"
@@ -319,6 +353,7 @@ class DownloadSentinel2(BiruniAlgorithm):
             res = math.ceil(math.sqrt(km2 * 1e6 / 400e6) / 10) * 10
             feedback.pushWarning(tr("Large area: the pixel size was raised to {r} m.").format(r=res))
         out = self.parameterAsOutputLayer(parameters, "OUTPUT", context)
+        self.credit(out, data_rights.SENTINEL2)
         items = stac_search(r, self.parameterAsInt(parameters, "DAYS", context),
                             self.parameterAsInt(parameters, "CLOUD", context), feedback)
         scenes = pick_scenes(items, r)
@@ -330,25 +365,38 @@ class DownloadSentinel2(BiruniAlgorithm):
                 id=s["id"], date=p.get("datetime", "")[:10], c=f"{p.get('eo:cloud_cover', 0):.1f}"))
         crs = utm_for(r)
         order = list(reversed(scenes))  # the best scene is drawn last (on top)
-        if product in (0, 1):
-            bands = ("red", "green", "blue") if product == 0 else ("nir", "red", "green")
-            tmp = tempfile.mkdtemp(prefix="biruni_s2_")
-            parts = []
-            for k, band in enumerate(bands):
-                part = os.path.join(tmp, f"{band}.tif")
-                _warp([s["assets"][band]["href"] for s in order], part, r, crs, res, feedback,
-                      progress=(k * 30, 30))
-                parts.append(part)
-            _stack_rgb(parts, out)
-        else:
-            tmp = tempfile.mkdtemp(prefix="biruni_s2_")
-            red, nir = os.path.join(tmp, "red.tif"), os.path.join(tmp, "nir.tif")
-            _warp([s["assets"]["red"]["href"] for s in order], red, r, crs, res, feedback, progress=(0, 45))
-            _warp([s["assets"]["nir"]["href"] for s in order], nir, r, crs, res, feedback, progress=(45, 45))
-            _ndvi(red, nir, out)
-            _ndvi_style(out)
-        feedback.setProgress(100)
         meta = {"scenes": [s["id"] for s in scenes]}
+        tmp = tempfile.mkdtemp(prefix="biruni_s2_")
+        try:
+            if product in (0, 1):
+                bands = ("red", "green", "blue") if product == 0 else ("nir", "red", "green")
+                parts = []
+                for k, band in enumerate(bands):
+                    part = os.path.join(tmp, f"{band}.tif")
+                    _warp([s["assets"][band]["href"] for s in order], part, r, crs, res, feedback,
+                          progress=(k * 30, 30))
+                    parts.append(part)
+                _stack_rgb(parts, out)
+            else:
+                # the stored numbers are not reflectance: DN * scale + offset (the offset is -0.1 since processing
+                # baseline 04.00). Scenes with different calibration are warped one by one.
+                groups = calibration_groups(order)
+                span = 90 / len(groups)
+                tiles = []
+                for k, (red_cal, nir_cal, group) in enumerate(groups):
+                    red, nir = os.path.join(tmp, f"red{k}.tif"), os.path.join(tmp, f"nir{k}.tif")
+                    _warp([s["assets"]["red"]["href"] for s in group], red, r, crs, res, feedback,
+                          progress=(k * span, span / 2))
+                    _warp([s["assets"]["nir"]["href"] for s in group], nir, r, crs, res, feedback,
+                          progress=(k * span + span / 2, span / 2))
+                    tiles.append((red, nir, red_cal, nir_cal))
+                _ndvi_groups(tiles, out)
+                _ndvi_style(out)
+                meta["reflectance"] = {"scale": groups[0][0][0], "offset": groups[0][0][1],
+                                       "calibrations": len(groups)}
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        feedback.setProgress(100)
         feedback.pushInfo(json.dumps(meta))
         return {"OUTPUT": out}
 
@@ -380,24 +428,79 @@ def _stack_rgb(parts, out):
     dst = None
 
 
-def _ndvi(red, nir, out):
+S2_DEFAULT_CALIBRATION = (0.0001, -0.1)    # baseline 04.00 and later; older baselines have offset 0
+NDVI_NODATA = -9999
+
+
+def scene_calibration(item, band):
+    """(scale, offset) that turn the stored numbers (DN) of a band of a Sentinel-2 L2A scene into reflectance:
+    reflectance = DN * scale + offset. Taken from the scene's STAC metadata (raster:bands); when that is missing, from
+    the processing baseline."""
+    for rb in ((item.get("assets") or {}).get(band) or {}).get("raster:bands") or []:
+        if isinstance(rb, dict) and rb.get("scale") is not None:
+            try:
+                return float(rb["scale"]), float(rb.get("offset") or 0.0)
+            except (TypeError, ValueError):
+                break
+    baseline = str((item.get("properties") or {}).get("s2:processing_baseline") or "")
+    try:
+        return 0.0001, (-0.1 if float(baseline) >= 4.0 else 0.0)
+    except ValueError:
+        return S2_DEFAULT_CALIBRATION
+
+
+def calibration_groups(scenes):
+    """[(red calibration, nir calibration, [scenes])]: one group when all scenes share the calibration (they are then
+    mosaicked in one go), otherwise one group per scene, in the same order."""
+    cals = [(scene_calibration(s, "red"), scene_calibration(s, "nir")) for s in scenes]
+    if len(set(cals)) <= 1:
+        return [(cals[0][0], cals[0][1], list(scenes))]
+    return [(c[0], c[1], [s]) for c, s in zip(cals, scenes)]
+
+
+def ndvi_array(red_dn, nir_dn, red_cal=S2_DEFAULT_CALIBRATION, nir_cal=S2_DEFAULT_CALIBRATION):
+    """NDVI of two arrays of stored numbers: reflectance = DN * scale + offset (never below 0), then
+    (nir - red) / (nir + red). DN 0 is "no data"; so is a pixel where both reflectances are 0."""
     import numpy as np
+
+    r = np.asarray(red_dn, dtype="float32")
+    n = np.asarray(nir_dn, dtype="float32")
+    refl_r = np.clip(r * np.float32(red_cal[0]) + np.float32(red_cal[1]), 0, None)
+    refl_n = np.clip(n * np.float32(nir_cal[0]) + np.float32(nir_cal[1]), 0, None)
+    total = refl_r + refl_n
+    ok = (r > 0) & (n > 0) & (total > 0)
+    v = np.full(r.shape, NDVI_NODATA, dtype="float32")
+    v[ok] = (refl_n[ok] - refl_r[ok]) / total[ok]
+    return v
+
+
+def _ndvi_groups(tiles, out):
+    """tiles = [(red file, nir file, red calibration, nir calibration)], later ones are drawn on top."""
     from osgeo import gdal
 
-    r_ds, n_ds = gdal.Open(red), gdal.Open(nir)
-    r = r_ds.GetRasterBand(1).ReadAsArray().astype("float32")
-    n = n_ds.GetRasterBand(1).ReadAsArray().astype("float32")
-    with np.errstate(divide="ignore", invalid="ignore"):
-        v = (n - r) / (n + r)
-    v[(r <= 0) | (n <= 0) | ~np.isfinite(v)] = -9999
-    dst = gdal.GetDriverByName("GTiff").Create(out, r_ds.RasterXSize, r_ds.RasterYSize, 1, gdal.GDT_Float32,
+    first = gdal.Open(tiles[0][0])
+    v = None
+    for red, nir, red_cal, nir_cal in tiles:
+        r_ds, n_ds = gdal.Open(red), gdal.Open(nir)
+        part = ndvi_array(r_ds.GetRasterBand(1).ReadAsArray(), n_ds.GetRasterBand(1).ReadAsArray(), red_cal, nir_cal)
+        if v is None:
+            v = part
+        else:
+            have = part != NDVI_NODATA
+            v[have] = part[have]
+        r_ds = n_ds = None
+    dst = gdal.GetDriverByName("GTiff").Create(out, first.RasterXSize, first.RasterYSize, 1, gdal.GDT_Float32,
                                                ["COMPRESS=DEFLATE", "TILED=YES"])
-    dst.SetGeoTransform(r_ds.GetGeoTransform())
-    dst.SetProjection(r_ds.GetProjection())
+    dst.SetGeoTransform(first.GetGeoTransform())
+    dst.SetProjection(first.GetProjection())
     b = dst.GetRasterBand(1)
     b.WriteArray(v)
-    b.SetNoDataValue(-9999)
+    b.SetNoDataValue(NDVI_NODATA)
     dst = None
+
+
+def _ndvi(red, nir, out, red_cal=S2_DEFAULT_CALIBRATION, nir_cal=S2_DEFAULT_CALIBRATION):
+    _ndvi_groups([(red, nir, red_cal, nir_cal)], out)
 
 
 def _write_default_style(path, renderer_fn):
@@ -419,8 +522,8 @@ def _ndvi_style(path):
         ramp.setColorRampType(QgsColorRampShader.Type.Interpolated)
         ramp.setColorRampItemList([QgsColorRampShader.ColorRampItem(v, QColor(c), lab) for v, c, lab in (
             (-0.2, "#2b83ba", tr("Water")), (0.05, "#d7c49e", tr("Bare soil / built-up")),
-            (0.2, "#f4f070", tr("Sparse vegetation")), (0.45, "#91cf60", tr("Moderate vegetation")),
-            (0.9, "#1a9641", tr("Dense vegetation")))])
+            (0.2, "#f4f070", tr("Sparse vegetation")), (0.4, "#91cf60", tr("Moderate vegetation")),
+            (0.7, "#1a9641", tr("Dense vegetation")))])
         shader = QgsRasterShader()
         shader.setRasterShaderFunction(ramp)
         return QgsSingleBandPseudoColorRenderer(lyr.dataProvider(), 1, shader)
@@ -439,27 +542,32 @@ def dem_tiles(r):
 
 
 def _existing(urls, feedback):
+    """The tiles that exist on the server; a missing tile (sea, gap in the coverage) is skipped, not an error."""
     from osgeo import gdal
 
-    gdal.SetConfigOption("GDAL_DISABLE_READDIR_ON_OPEN", "EMPTY_DIR")
     ok = []
-    for u in urls:
-        if feedback.isCanceled():
-            break
-        ds = gdal.Open("/vsicurl/" + u)
-        if ds is not None:
-            ok.append(u)
-        ds = None
+    with plain_gdal(), gdal.config_options({"GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR"}):
+        for u in urls:
+            if feedback.isCanceled():
+                break
+            try:
+                ds = gdal.Open("/vsicurl/" + u)
+            except RuntimeError:
+                ds = None
+            if ds is not None:
+                ok.append(u)
+            ds = None
     return ok
 
 
-class DownloadDem(BiruniAlgorithm):
+class DownloadDem(RightsMixin, BiruniAlgorithm):
     ID = "downloaddem"
     NAME = "Download Elevation (DEM 30 m)"
     GROUP = "Open data"
     GROUP_ID = "opendata"
-    HELP = ("Downloads ground elevation for the chosen area from the Copernicus DEM GLO-30 (30 m, worldwide) in "
-            "metres, in the UTM zone of the area, ready for slope, contours, profiles and viewsheds. Optionally "
+    HELP = ("Downloads surface elevation for the chosen area from the Copernicus DEM GLO-30 (30 m, worldwide) in "
+            "metres above the EGM2008 geoid, in the UTM zone of the area. It is a surface model: tree and building "
+            "tops are included, not bare ground. Ready for slope, contours, profiles and viewsheds. Optionally "
             "also a hillshade. © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided "
             "under COPERNICUS by the European Union and ESA.")
 
@@ -480,6 +588,10 @@ class DownloadDem(BiruniAlgorithm):
         if not urls:
             raise QgsProcessingException(tr("There is no elevation data here (sea or outside the coverage)."))
         out = self.parameterAsOutputLayer(parameters, "OUTPUT", context)
+        self.credit(out, data_rights.COPERNICUS_DEM)
+        if len(urls) < len(dem_tiles(r)):
+            feedback.pushWarning(tr("Some elevation tiles do not exist here (sea or outside the coverage) and were "
+                                    "left empty."))
         _warp(urls, out, r, utm_for(r), 30, feedback, nodata=-32767, out_type=gdal.GDT_Float32, progress=(0, 85))
         results = {"OUTPUT": out}
         if self.parameterAsBoolean(parameters, "HILLSHADE", context):
@@ -502,7 +614,7 @@ def worldcover_tiles(r):
     return urls
 
 
-class DownloadLandCover(BiruniAlgorithm):
+class DownloadLandCover(RightsMixin, BiruniAlgorithm):
     ID = "downloadlandcover"
     NAME = "Download Land Cover (10 m)"
     GROUP = "Open data"
@@ -526,6 +638,7 @@ class DownloadLandCover(BiruniAlgorithm):
         if not urls:
             raise QgsProcessingException(tr("There is no land cover data here."))
         out = self.parameterAsOutputLayer(parameters, "OUTPUT", context)
+        self.credit(out, data_rights.WORLDCOVER)
         _warp(urls, out, r, utm_for(r), 10, feedback, resample="near", nodata=0, out_type=gdal.GDT_Byte,
               progress=(0, 90))
         ds = gdal.Open(out)
@@ -553,14 +666,16 @@ def _worldcover_style(path):
 
 
 # ---- administrative boundaries ------------------------------------------------------
-class DownloadBoundaries(BiruniAlgorithm):
+class DownloadBoundaries(RightsMixin, BiruniAlgorithm):
     ID = "downloadboundaries"
     NAME = "Download Administrative Boundaries"
     GROUP = "Open data"
     GROUP_ID = "opendata"
-    HELP = ("Downloads the administrative boundaries of a country (geoBoundaries, CC BY 4.0): level 0 is the "
+    HELP = ("Downloads the administrative boundaries of a country from geoBoundaries: level 0 is the "
             "country, 1 the first level (governorates, provinces, regions…), 2 the next one, and so on. Leave the "
-            "country code empty to use the country in the middle of the chosen area.")
+            "country code empty to use the country in the middle of the chosen area. The licence differs per "
+            "country and level (for example ODbL, CC BY or public domain): it is written in the layer's metadata "
+            "and in the fields boundary_source and boundary_licence.")
     LEVELS = ["0 - Country", "1 - First level (provinces / governorates)", "2 - Second level (districts)",
               "3 - Third level"]
 
@@ -606,13 +721,22 @@ class DownloadBoundaries(BiruniAlgorithm):
         src = QgsVectorLayer(tmp, "gb", "ogr")
         if not src.isValid():
             raise QgsProcessingException(tr("The answer could not be read."))
-        sink, dest = self.parameterAsSink(parameters, "OUTPUT", context, src.fields(), QgsWkbTypes.Type.MultiPolygon,
+        rights = data_rights.boundaries_rights(info, iso)
+        fields = QgsFields(src.fields())
+        for name in ("boundary_source", "boundary_licence"):
+            if fields.indexOf(name) < 0:
+                fields.append(QgsField(name, QMetaType.Type.QString))
+        sink, dest = self.parameterAsSink(parameters, "OUTPUT", context, fields, QgsWkbTypes.Type.MultiPolygon,
                                           src.crs())
+        self.credit(dest, rights)
+        extra = [info.get("boundarySource") or "", info.get("boundaryLicense") or ""]
         n = 0
         for f in src.getFeatures():
             g = f.geometry()
             g.convertToMultiType()
-            f.setGeometry(g)
-            sink.addFeature(f, QgsFeatureSink.Flag.FastInsert)
+            out = QgsFeature(fields)
+            out.setGeometry(g)
+            out.setAttributes(list(f.attributes()) + extra)
+            sink.addFeature(out, QgsFeatureSink.Flag.FastInsert)
             n += 1
-        return {"OUTPUT": dest, "COUNT": n, "COUNTRY": iso}
+        return {"OUTPUT": dest, "COUNT": n, "COUNTRY": iso, "LICENCE": info.get("boundaryLicense") or ""}

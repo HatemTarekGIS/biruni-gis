@@ -1,13 +1,33 @@
+import hashlib
 import json
 import os
 import shlex
 
 from qgis.core import (Qgis, QgsProcessingContext, QgsProcessingException, QgsProcessingOutputString,
                        QgsProcessingParameterBoolean, QgsProcessingParameterFile, QgsProcessingParameterString,
-                       QgsRasterLayer, QgsVectorLayer)
+                       QgsRasterLayer, QgsSettings, QgsVectorLayer)
 
 from ..i18n import tr
 from .base import BiruniAlgorithm
+
+TRUST_KEY = "biruni/arcpy-trusted"   # <key>/<sha256 of the script> = path it had when it was trusted
+
+
+def script_fingerprint(path):
+    """SHA-256 of the script's bytes: a changed script is a different script."""
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def is_trusted(fingerprint):
+    return QgsSettings().contains(f"{TRUST_KEY}/{fingerprint}")
+
+
+def remember_trusted(fingerprint, path):
+    QgsSettings().setValue(f"{TRUST_KEY}/{fingerprint}", path)
 
 
 def split_arguments(text):
@@ -34,9 +54,11 @@ class RunArcpyScript(BiruniAlgorithm):
             "the script with a clear message naming it. Script arguments are what the script reads with "
             "GetParameterAsText (one per line, or separated by spaces with quotes around paths that contain "
             "spaces). Messages, warnings and errors of the script appear in the log. Old ArcGIS 10 (Python 2) "
-            "scripts are converted on the fly for print statements and similar old syntax.")
+            "scripts are converted on the fly for print statements and similar old syntax. A script runs with all "
+            "your rights on this computer: run only scripts you trust. Biruni asks you to confirm each script "
+            "once and remembers its fingerprint; if the file changes it asks again.")
 
-    SCRIPT, ARGS, WORKSPACE, ADD = "SCRIPT", "ARGS", "WORKSPACE", "ADD_OUTPUTS"
+    SCRIPT, ARGS, WORKSPACE, ADD, TRUSTED = "SCRIPT", "ARGS", "WORKSPACE", "ADD_OUTPUTS", "TRUSTED"
     OUTPUTS, CREATED = "OUTPUTS", "CREATED"
 
     def flags(self):
@@ -53,6 +75,8 @@ class RunArcpyScript(BiruniAlgorithm):
             Qgis.ProcessingFileParameterBehavior.Folder, optional=True))
         self.addParameter(QgsProcessingParameterBoolean(
             self.ADD, tr("Add the datasets the script creates to the map"), True))
+        self.addParameter(QgsProcessingParameterBoolean(
+            self.TRUSTED, tr("I trust this script: it runs with all my rights on this computer"), False))
         self.addOutput(QgsProcessingOutputString(self.OUTPUTS, tr("Output parameters")))
         self.addOutput(QgsProcessingOutputString(self.CREATED, tr("Created datasets")))
 
@@ -65,6 +89,14 @@ class RunArcpyScript(BiruniAlgorithm):
         args = split_arguments(self.parameterAsString(parameters, self.ARGS, context))
         workspace = self.parameterAsFile(parameters, self.WORKSPACE, context) or None
         add = self.parameterAsBoolean(parameters, self.ADD, context)
+        fingerprint = script_fingerprint(path)
+        if not is_trusted(fingerprint):
+            if not self.parameterAsBoolean(parameters, self.TRUSTED, context):
+                raise QgsProcessingException(tr(
+                    "This script has not been confirmed on this computer yet. It would run with all your rights, "
+                    "so run only scripts you trust. Tick \"I trust this script\" to run it; Biruni then remembers "
+                    "this exact file and does not ask again unless the script changes."))
+            remember_trusted(fingerprint, path)
 
         def on_message(sev, text):
             if sev == 2:

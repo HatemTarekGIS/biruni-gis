@@ -5,14 +5,15 @@ import webbrowser
 
 from qgis.core import Qgis, QgsProject, QgsVectorLayer
 from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
+from qgis.PyQt.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
                                  QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
                                  QRadioButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
 from ..i18n import tr
 from . import connections, layers, offline
-from .rest import (AUTH_APIKEY, AUTH_NONE, AUTH_OAUTH, AUTH_TOKEN, Client, Connection, RestError, edit_rights,
-                   split_service_url)
+from .busy import Cancelled, run_in_thread
+from .rest import (AUTH_APIKEY, AUTH_NONE, AUTH_OAUTH, AUTH_TOKEN, Client, Connection, NeedsConfirmation, RestError,
+                   edit_rights, split_service_url)
 
 ROLE_KIND, ROLE_URL, ROLE_LOADED, ROLE_ROOT = (Qt.ItemDataRole.UserRole, Qt.ItemDataRole.UserRole + 1,
                                               Qt.ItemDataRole.UserRole + 2, Qt.ItemDataRole.UserRole + 3)
@@ -21,14 +22,32 @@ _AUTH = ((AUTH_NONE, "Anonymous (no sign-in)"), (AUTH_TOKEN, "User name and pass
          (AUTH_APIKEY, "API key"), (AUTH_OAUTH, "Sign in with an ArcGIS account (Portal / ArcGIS Online)"))
 
 
-def _busy(fn):
-    def wrap(*a, **k):
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-        try:
-            return fn(*a, **k)
-        finally:
-            QApplication.restoreOverrideCursor()
-    return wrap
+def _confirm_token_url(parent, e):
+    """Ask whether the password may go to a sign-in address that is not https, or on another server."""
+    reasons = []
+    if "insecure" in e.problems:
+        reasons.append(tr("The address does not use https, so the password would travel unencrypted."))
+    if "host" in e.problems:
+        reasons.append(tr("The address is on a different server than this connection."))
+    if "certificate" in e.problems:
+        reasons.append(tr("The server's security certificate is not being checked."))
+    box = QMessageBox(QMessageBox.Icon.Warning, tr("Confirm the sign-in"),
+                      tr("Your password would be sent to:") + "\n" + e.url + "\n\n" + "\n".join(reasons) + "\n\n" +
+                      tr("Send it anyway?"),
+                      QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, parent)
+    box.setDefaultButton(QMessageBox.StandardButton.No)
+    return box.exec() == QMessageBox.StandardButton.Yes
+
+
+def with_approval(parent, client, call):
+    """Run call(); when the sign-in needs the user's say (see rest.NeedsConfirmation) ask, then repeat once."""
+    try:
+        return call()
+    except NeedsConfirmation as e:
+        if not _confirm_token_url(parent, e):
+            raise RestError("The sign-in was cancelled: the password was not sent.") from e
+        client.approve_token_url(e.url)
+        return call()
 
 
 # ---- a connection ---------------------------------------------------------------------------------------------------
@@ -120,33 +139,44 @@ class ConnectionDialog(QDialog):
         c.token, c.token_expires, c.refresh_token = self._token
         return c
 
-    @_busy
     def run_test(self):
         c = self.connection()
-        try:
-            client = Client(c)
+        client = Client(c)
+
+        def job(ctl):
             if c.is_portal:
-                servers = client.portal_servers()
-                text = tr("Connected. {n} servers found on the portal.").format(n=len(servers))
-            else:
-                cat = client.catalog()
-                text = tr("Connected: {f} folders and {s} services.").format(f=len(cat["folders"]),
-                                                                           s=len(cat["services"]))
-            self._token = (c.token, c.token_expires, c.refresh_token)
-            self.status.setText(text)
-            return True
+                return len(client.portal_servers())
+            cat = client.catalog()
+            return len(cat["folders"]), len(cat["services"])
+
+        try:
+            found = with_approval(self, client, lambda: run_in_thread(self, tr("Contacting the server…"), job))
+        except Cancelled:
+            self.status.setText(tr("Cancelled."))
+            return False
         except RestError as e:
             self.status.setText(tr("Not connected: {e}").format(e=tr(str(e))))
             return False
+        if c.is_portal:
+            text = tr("Connected. {n} servers found on the portal.").format(n=found)
+        else:
+            text = tr("Connected: {f} folders and {s} services.").format(f=found[0], s=found[1])
+        self._token = (c.token, c.token_expires, c.refresh_token)
+        self.status.setText(text)
+        return True
 
     def run_signin(self):
         c = self.connection()
         try:
-            Client(c).oauth_login(webbrowser.open)
+            run_in_thread(self, tr("Waiting for the sign-in in your browser. Finish it there, or press Cancel."),
+                          lambda ctl: Client(c).oauth_login(webbrowser.open, cancelled=ctl.cancelled),
+                          title=tr("Sign in with an ArcGIS account"))
             self._token = (c.token, c.token_expires, c.refresh_token)
             self.status.setText(tr("Signed in as {user}.").format(user=c.username or "?"))
+        except Cancelled:
+            self.status.setText(tr("Cancelled."))
         except RestError as e:
-            self.status.setText(tr("Not signed in: {e}").format(e=e))
+            self.status.setText(tr("Not signed in: {e}").format(e=tr(str(e))))
 
     def _accept(self):
         if not self.url.text().strip():
@@ -245,7 +275,10 @@ class ServicesBrowser(QDialog):
         roots = [self.client.root] if not conn.is_portal else []
         if conn.is_portal:
             try:
-                roots = self.client.portal_servers()
+                roots = with_approval(self, self.client, lambda: run_in_thread(
+                    self, tr("Contacting the server…"), lambda ctl: self.client.portal_servers()))
+            except Cancelled:
+                self.info.setText(tr("Cancelled."))
             except RestError as e:
                 self.info.setText(tr(str(e)))
         for r in roots:
@@ -268,7 +301,10 @@ class ServicesBrowser(QDialog):
         self.use(c)
 
     # -- tree --
-    @_busy
+    def _network(self, text, fn, cancellable=True):
+        """fn(ctl) in a thread with a Cancel box (the window stays alive); a sign-in that needs a yes asks first."""
+        return with_approval(self, self.client, lambda: run_in_thread(self, text, fn, cancellable=cancellable))
+
     def expand(self, item):
         if item.data(0, ROLE_LOADED) or self.client is None:
             return
@@ -277,7 +313,7 @@ class ServicesBrowser(QDialog):
         try:
             if kind in ("root", "folder"):
                 root = item.data(0, ROLE_ROOT)
-                d = self.client.request(url)
+                d = self._network(tr("Reading the list of services…"), lambda ctl: self.client.request(url))
                 for f in d.get("folders") or []:
                     self._child(item, f.rsplit("/", 1)[-1], tr("Folder"), "folder", f"{root}/{f}", True, root)
                 for sv in d.get("services") or []:
@@ -286,7 +322,7 @@ class ServicesBrowser(QDialog):
                     surl = f"{root}/{sv['name']}/{sv['type']}"
                     self._child(item, sv["name"].rsplit("/", 1)[-1], sv["type"], "service", surl, True, root)
             elif kind == "service":
-                found, _info = self.client.layers(url)
+                found, _info = self._network(tr("Reading the layers…"), lambda ctl: self.client.layers(url))
                 if url.endswith("/MapServer") or url.endswith("/ImageServer"):
                     self._child(item, tr("Whole map (as an image)"), tr("Map image"), "image", url, False)
                 for lyr in found:
@@ -294,6 +330,8 @@ class ServicesBrowser(QDialog):
                     self._child(item, lyr["name"], t, "layer", f"{url}/{lyr['id']}", False)
                 if not found and url.endswith("/FeatureServer"):
                     self._child(item, tr("(no layers)"), "", "error", "", False)
+        except Cancelled:
+            item.setData(0, ROLE_LOADED, False)   # cancelled: it is read again the next time it is opened
         except RestError as e:
             self._child(item, tr(str(e)), tr("Error"), "error", "", False)
 
@@ -317,7 +355,6 @@ class ServicesBrowser(QDialog):
             stack += [it.child(i) for i in range(it.childCount())]
         return out
 
-    @_busy
     def selected(self, item, _prev=None):
         if item is None:
             return
@@ -325,23 +362,35 @@ class ServicesBrowser(QDialog):
         self.add_btn.setEnabled(kind in ("layer", "image"))
         self.offline_btn.setEnabled(kind == "layer" and "/FeatureServer/" in (item.data(0, ROLE_URL) or ""))
         if kind == "layer" and self.client is not None:
+            url = item.data(0, ROLE_URL)
             try:
-                info = self.client.info(item.data(0, ROLE_URL))
+                info = self._network(tr("Reading the layer…"), lambda ctl: self.client.info(url))
                 self.info.setText(layers.describe_rights(edit_rights(info))
-                                  if "/FeatureServer/" in item.data(0, ROLE_URL)
+                                  if "/FeatureServer/" in url
                                   else tr("Map service layer: read-only."))
+            except Cancelled:
+                self.info.setText(tr("Cancelled."))
             except RestError as e:
                 self.info.setText(tr(str(e)))
 
     # -- actions --
-    @_busy
     def add_selected(self, item=None):
         item = item or self.tree.currentItem()
         if item is None or item.data(0, ROLE_KIND) not in ("layer", "image") or self.client is None:
             return None
+        url, is_layer = item.data(0, ROLE_URL), item.data(0, ROLE_KIND) == "layer"
+
+        def prefetch(ctl):   # the network part (sign-in and layer information) off the window thread
+            self.client.ensure_token()
+            return self.client.info(url) if is_layer else None
+
         try:
-            lyr = layers.add_to_project(self.client, item.data(0, ROLE_URL), self.project, item.text(0)
-                                        if item.data(0, ROLE_KIND) == "layer" else None)
+            info = self._network(tr("Contacting the server…"), prefetch)
+            lyr = layers.add_to_project(self.client, url, self.project, item.text(0) if is_layer else None,
+                                        info=info)
+        except Cancelled:
+            self.info.setText(tr("Cancelled."))
+            return None
         except RestError as e:
             self.info.setText(tr(str(e)))
             return None
@@ -362,14 +411,25 @@ class ServicesBrowser(QDialog):
             if not path:
                 return None
         return take_offline_to_map(self.client, item.data(0, ROLE_URL), path, self.project, item.text(0),
-                                   self.info.setText)
+                                   self.info.setText, parent=self)
 
 
-@_busy
-def take_offline_to_map(client, url, path, project=None, name=None, say=None):
-    """Download the layer into the GeoPackage and add the copy to the map."""
+def take_offline_to_map(client, url, path, project=None, name=None, say=None, parent=None):
+    """Download the layer into the GeoPackage and add the copy to the map. The download runs in a thread with a
+    progress box and Cancel; a copy that holds edits not sent yet is never replaced (offline.take_offline refuses)."""
+    def job(ctl):
+        def progress(n):
+            ctl.say(tr("Downloading features… {n}").format(n=n))
+            ctl.check()
+        return offline.take_offline(client, url, path, progress=progress)
+
     try:
-        table = offline.take_offline(client, url, path)
+        table = with_approval(parent, client, lambda: run_in_thread(
+            parent, tr("Downloading the layer…"), job, title=tr("Take Offline")))
+    except Cancelled:
+        if say:
+            say(tr("The download was cancelled. Nothing was changed."))
+        return None
     except (RestError, offline.OfflineError) as e:
         if say:
             say(tr("The layer could not be taken offline: {e}").format(e=tr(str(e))))
@@ -443,14 +503,18 @@ class SyncDialog(QDialog):
             a=len(p.adds), c=len(p.updates), d=len(p.deletes)))
         return p
 
-    @_busy
     def run(self):
         if self.conn is None:
             self.result.setText(tr("No saved connection for this service: add one in the ArcGIS services browser."))
             return None
         policy = self.policy.checkedButton().property("policy")
+        client = Client(self.conn)
         try:
-            rep = offline.sync(Client(self.conn), self.path, self.table, policy=policy)
+            # sending edits cannot be stopped half way: the progress box has no Cancel button
+            rep = with_approval(self, client, lambda: run_in_thread(
+                self, tr("Sending your edits to the service…"),
+                lambda ctl: offline.sync(client, self.path, self.table, policy=policy), cancellable=False,
+                title=tr("Sync with the service")))
         except (RestError, offline.OfflineError) as e:
             self.result.setText(tr("Sync failed: {e}").format(e=tr(str(e))))
             return None
@@ -500,11 +564,57 @@ def sync_active_layer(plugin):
                                 tr("Select an offline copy of a service layer in the Layers panel first "
                                    "(made with Take Offline in the ArcGIS services browser)."))
         return
-    if lyr.isEditable() and lyr.isModified():
-        lyr.commitChanges()
+    if lyr.isEditable() and lyr.isModified() and not lyr.commitChanges():
+        QMessageBox.warning(_parent(plugin), tr("Sync with the service"),
+                            tr("The edits of this layer could not be saved, so nothing was sent: {e}").format(
+                                e="; ".join(lyr.commitErrors())))
+        return
     SyncDialog(_parent(plugin), *src).exec()
 
 
-def refresh_service_tokens(plugin=None):
-    """Sign service layers in again (e.g. after opening a project)."""
-    return layers.refresh_tokens()
+def refresh_service_tokens(plugin=None, project=None, say=None, open_browser=webbrowser.open):
+    """Sign the project's service layers in again (e.g. after opening a project) and say what happened.
+    Connections that sign in with an ArcGIS account (OAuth) and have no sign-in yet in this session need the
+    browser: the user is asked, the browser opens, and the wait can be cancelled. ``say(text, level)`` shows the
+    result (the message bar in the app). Returns the number of service layers when the work is done in the
+    background (the result is then told through ``say``)."""
+    project = project or QgsProject.instance()
+    parent = _parent(plugin)
+    say = say or _notify(plugin) or (lambda text, level: QMessageBox.information(
+        parent, tr("Sign In to Services Again"), text))
+    targets = layers._service_layers(project)
+    if not targets:
+        say(tr("This project has no ArcGIS service layers to sign in."), 0)
+        return 0
+    need_browser = []
+    for conn in {id(c): c for _l, _u, c in targets}.values():
+        if conn.auth == AUTH_OAUTH and not (conn.refresh_token or conn.token):
+            if QMessageBox.question(parent, tr("Sign In to Services Again"),
+                                    tr("The connection {name} signs in with an ArcGIS account. Open the browser to "
+                                       "sign in now?").format(name=conn.name)) != QMessageBox.StandardButton.Yes:
+                need_browser.append(conn)
+                continue
+            try:
+                run_in_thread(parent, tr("Waiting for the sign-in in your browser. Finish it there, or press Cancel."),
+                              lambda ctl, c=conn: Client(c).oauth_login(open_browser, cancelled=ctl.cancelled),
+                              title=tr("Sign in with an ArcGIS account"))
+                connections.remember_token(conn)
+            except (Cancelled, RestError):
+                need_browser.append(conn)
+
+    def finish(n):
+        total = len(targets)
+        if n == total:
+            say(tr("All {n} service layers are signed in.").format(n=n), 0)
+            return
+        text = tr("{n} of {total} service layers are signed in.").format(n=n, total=total)
+        if need_browser:
+            text += " " + tr("Sign in with your ArcGIS account in the browser for: {names}.").format(
+                names=", ".join(c.name for c in need_browser))
+        else:
+            text += " " + tr("For the others, check the user name and password of the connection "
+                             "(ArcGIS Services, Edit).")
+        say(text, 1)
+
+    layers.refresh_tokens(project, background=True, done=finish)
+    return len(targets)

@@ -80,9 +80,12 @@ class SmartTableDialog(QDialog):
         form.addRow(tr("Coordinate system"), self.crs)
         self.name = QLineEdit()
         form.addRow(tr("Layer name"), self.name)
-        self.into_project = QCheckBox(tr("Save into the project database"))
-        self.into_project.setChecked(project_folder() is not None)
-        self.into_project.setEnabled(project_folder() is not None)
+        if project_folder() is not None:
+            self.into_project = QCheckBox(tr("Save into the project database"))
+        else:   # no project folder: without a file the points would vanish when the project closes
+            self.into_project = QCheckBox(tr("Save to a GeoPackage file (otherwise the points are lost when the "
+                                             "project closes)"))
+        self.into_project.setChecked(True)
         form.addRow("", self.into_project)
         v.addLayout(form)
 
@@ -257,6 +260,17 @@ class SmartTableDialog(QDialog):
         self.summary.setText(" ".join(parts))
         self.ok.setEnabled(n_ok > 0 and self.crs.crs().isValid())
 
+    def _target_gpkg(self, name):
+        """The GeoPackage the points are saved in: the project database, or a file the user picks (None = none)."""
+        if project_gpkg():
+            return project_gpkg()
+        start = QgsSettings().value(DIR_KEY, os.path.expanduser("~")) or os.path.expanduser("~")
+        path, _ = QFileDialog.getSaveFileName(self, tr("Save the points as a GeoPackage"),
+                                              os.path.join(start, name + ".gpkg"), "GeoPackage (*.gpkg)")
+        if path and not path.lower().endswith(".gpkg"):
+            path += ".gpkg"
+        return path or None
+
     def _where(self, located):
         """Where the points fall, in degrees - a quick sanity check for the CRS."""
         pts = [(x, y) for _, x, y, w in located.rows if w is None][:500]
@@ -286,11 +300,16 @@ class SmartTableDialog(QDialog):
     # ---- result ----------------------------------------------------------------
     def _add(self):
         name = self.name.text().strip() or tr("Points")
+        gpkg = None
+        if self.into_project.isChecked():
+            gpkg = self._target_gpkg(name)
+            if gpkg is None:    # no file chosen: stay in the dialog, nothing is added
+                return
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             layer, located = st.build_layer(self.headers, self.data, self.det, self.crs.crs(), name)
-            if self.into_project.isChecked() and project_gpkg():
-                copy_vector_into_gpkg(layer, project_gpkg())
+            if gpkg:
+                copy_vector_into_gpkg(layer, gpkg)
             QgsProject.instance().addMapLayer(layer)
         except Exception as e:
             QApplication.restoreOverrideCursor()
@@ -312,6 +331,10 @@ class SmartTableDialog(QDialog):
         if located.failed:
             rows = ", ".join(str(k + 2) for k in located.failed[:12]) + ("…" if len(located.failed) > 12 else "")
             msg += " " + tr("Rows without a location: {rows}").format(rows=rows)
+        if not gpkg:
+            msg += " " + tr("The layer is temporary: it is lost when the project closes unless you save it "
+                            "(right-click the layer, Export, Save Features As).")
+        if located.failed or not gpkg:
             self.iface.messageBar().pushWarning(APP_NAME, msg)
         else:
             self.iface.messageBar().pushSuccess(APP_NAME, msg)

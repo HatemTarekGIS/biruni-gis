@@ -15,8 +15,10 @@ from qgis.core import (Qgis, QgsFeature, QgsFeatureSink, QgsField, QgsFields, Qg
 from qgis.PyQt.QtCore import QMetaType
 
 from ..i18n import tr
+from . import data_rights
 from .base import BiruniAlgorithm
-from .open_data import WGS84, area_km2, bbox_wgs84, http
+from .data_rights import RightsMixin
+from .open_data import WGS84, area_km2, bbox_wgs84, http, plain_gdal
 
 STAC_ROOT = "https://stac.overturemaps.org"
 GDAL_OPTIONS = {"GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR", "GDAL_HTTP_MAX_RETRY": "3",
@@ -131,9 +133,10 @@ def _first_text(value):
     return s
 
 
-def read_features(paths, bbox, dataset, limit, feedback=None):
-    """Yield (QgsGeometry, [id, name, name_ar, name_en, extra...]) for features of `paths` (GDAL-readable
-    GeoParquet files, local or /vsicurl/) inside bbox (WGS 84)."""
+def read_features(paths, bbox, dataset, limit, feedback=None, failed=None):
+    """Yield (QgsGeometry, [id, name, name_ar, name_en, extra..., source]) for features of `paths` (GDAL-readable
+    GeoParquet files, local or /vsicurl/) inside bbox (WGS 84). A file that cannot be opened or read is skipped
+    (a warning is shown) and added to `failed` when a list is given; the other files go on."""
     from osgeo import gdal, ogr
 
     key, _title, _theme, _typ, kind, _limit, extra = dataset
@@ -142,13 +145,18 @@ def read_features(paths, bbox, dataset, limit, feedback=None):
     want = {"polygon": Qgis.GeometryType.Polygon, "line": Qgis.GeometryType.Line,
             "point": Qgis.GeometryType.Point}[kind]
     n = 0
-    with gdal.config_options(GDAL_OPTIONS):
+    with plain_gdal(), gdal.config_options(GDAL_OPTIONS):
         for p in paths:
             if feedback is not None and feedback.isCanceled():
                 return
             src = p if p.startswith("/vsi") or not p.startswith("http") else "/vsicurl/" + p
-            ds = ogr.Open(src)
+            try:
+                ds = ogr.Open(src)
+            except RuntimeError:
+                ds = None
             if ds is None:
+                if failed is not None:
+                    failed.append(p)
                 if feedback is not None:
                     feedback.pushWarning(tr("Could not open {p}").format(p=p))
                 continue
@@ -157,30 +165,41 @@ def read_features(paths, bbox, dataset, limit, feedback=None):
             have = {defn.GetFieldDefn(i).GetName() for i in range(defn.GetFieldCount())}
             cols = [next((c for c in sources if c in have), None) for _f, _t, sources in extra]
             lyr.SetSpatialFilterRect(*bbox)
-            for f in lyr:
-                g = f.GetGeometryRef()
-                if g is None:
-                    continue
-                qg = QgsGeometry()
-                qg.fromWkb(bytes(g.ExportToIsoWkb()))
-                if qg.isNull() or qg.type() != want:
-                    continue
-                if not qg.intersects(rect):
-                    continue
-                names = _names(f.GetField("names.common")) if "names.common" in have else {}
-                primary = f.GetField("names.primary") if "names.primary" in have else None
-                vals = [f.GetField("id") if "id" in have else None, primary,
-                        names.get("ar") or (primary if _is_arabic(primary) else None), names.get("en")]
-                for (fname, ftype, _src), col in zip(extra, cols):
-                    v = None if col is None else f.GetField(col)
-                    if ftype == S:
-                        v = _first_text(v)
-                    vals.append(v)
-                yield qg, vals
-                n += 1
-                if n >= limit:
-                    return
+            rows = []  # a failure half way through a file keeps what was read before it
+            try:
+                for f in lyr:
+                    g = f.GetGeometryRef()
+                    if g is None:
+                        continue
+                    qg = QgsGeometry()
+                    qg.fromWkb(bytes(g.ExportToIsoWkb()))
+                    if qg.isNull() or qg.type() != want:
+                        continue
+                    if not qg.intersects(rect):
+                        continue
+                    names = _names(f.GetField("names.common")) if "names.common" in have else {}
+                    primary = f.GetField("names.primary") if "names.primary" in have else None
+                    vals = [f.GetField("id") if "id" in have else None, primary,
+                            names.get("ar") or (primary if _is_arabic(primary) else None), names.get("en")]
+                    for (fname, ftype, _src), col in zip(extra, cols):
+                        v = None if col is None else f.GetField(col)
+                        if ftype == S:
+                            v = _first_text(v)
+                        vals.append(v)
+                    vals.append(data_rights.overture_sources(f.GetField("sources")) if "sources" in have else None)
+                    rows.append((qg, vals))
+                    n += 1
+                    if n >= limit:
+                        break
+            except RuntimeError as e:
+                if failed is not None:
+                    failed.append(p)
+                if feedback is not None:
+                    feedback.pushWarning(tr("Could not read {p}: {e}").format(p=p, e=e))
             ds = None  # noqa: F841 - close the file before the next one
+            yield from rows
+            if n >= limit:
+                return
 
 
 def _is_arabic(text):
@@ -193,10 +212,11 @@ def output_fields(dataset):
         fields.append(QgsField(name, S))
     for fname, ftype, _src in dataset[6]:
         fields.append(QgsField(fname, ftype))
+    fields.append(QgsField("source", S))  # the datasets this feature was built from (each has its own licence)
     return fields
 
 
-class DownloadOverture(BiruniAlgorithm):
+class DownloadOverture(RightsMixin, BiruniAlgorithm):
     ID = "downloadoverture"
     NAME = "Download Overture Maps data"
     GROUP = "Open data"
@@ -206,7 +226,8 @@ class DownloadOverture(BiruniAlgorithm):
             "their names in Arabic and English when available. Overture merges OpenStreetMap, Microsoft and Google "
             "building footprints, Meta and Microsoft places and other open sources, so it often has buildings "
             "and shops that are missing elsewhere. Only the needed parts of the latest release are read. Data © "
-            "Overture Maps Foundation and contributors; check the licence of each theme (ODbL or CDLA).")
+            "Overture Maps Foundation and contributors; check the licence of each theme (ODbL or CDLA). "
+            "The source field of each feature names the datasets it comes from.")
 
     def initAlgorithm(self, config=None):  # noqa: N802
         self.addParameter(QgsProcessingParameterExtent("EXTENT", tr("Area")))
@@ -232,10 +253,12 @@ class DownloadOverture(BiruniAlgorithm):
             raise QgsProcessingException(tr("Overture has no {t} here.").format(t=tr(ds[1])))
         fields = output_fields(ds)
         sink, dest = self.parameterAsSink(parameters, "OUTPUT", context, fields, WKB[ds[4]], WGS84)
+        self.credit(dest, data_rights.OVERTURE)
         n = 0
+        failed = []
         for k, url in enumerate(urls):
             feedback.setProgress(100 * k / len(urls))
-            for g, vals in read_features([url], bbox, ds, limit - n, feedback):
+            for g, vals in read_features([url], bbox, ds, limit - n, feedback, failed):
                 if ds[4] != "point":
                     g.convertToMultiType()
                 out = QgsFeature(fields)
@@ -247,5 +270,12 @@ class DownloadOverture(BiruniAlgorithm):
                 break
         if n >= limit:
             feedback.pushWarning(tr("Stopped at {n} features - raise the limit or choose a smaller area.").format(n=n))
+        if failed:
+            names = ", ".join(u.rsplit("/", 1)[-1] for u in failed)
+            if n == 0 and len(failed) == len(urls):
+                raise QgsProcessingException(tr("None of the {t} Overture file(s) could be read. Check the "
+                                                "connection and try again.").format(t=len(urls)))
+            feedback.pushWarning(tr("{n} of {t} Overture file(s) could not be read and were skipped, so the layer "
+                                    "may be incomplete: {names}").format(n=len(failed), t=len(urls), names=names))
         feedback.pushInfo(tr("{n} features downloaded.").format(n=n))
         return {"OUTPUT": dest, "COUNT": n, "RELEASE": release}

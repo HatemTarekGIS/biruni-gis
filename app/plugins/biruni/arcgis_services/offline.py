@@ -199,6 +199,8 @@ def _open(path, update=True):
     gdal.PushErrorHandler("CPLQuietErrorHandler")
     try:
         ds = ogr.Open(path, 1 if update else 0)
+    except RuntimeError:   # GDAL exceptions switched on elsewhere in the application
+        ds = None
     finally:
         gdal.PopErrorHandler()
     if ds is None:
@@ -277,10 +279,12 @@ def take_offline(client, layer_url, path, table=None, where="1=1", progress=None
     if not oid:
         raise OfflineError("This layer has no object id field.")
     wkid = _server_wkid(info)
-    feats = client.query_all(layer_url, where=where, out_sr=wkid, info=info, progress=progress)
     table = table or _safe(info.get("name") or "layer")
-    gtype = _GEOM.get(info.get("geometryType"), ogr.wkbNone)
     exists = os.path.exists(path)
+    if exists:
+        _refuse_if_unsafe_to_replace(path, table)   # before the download: nothing is lost, nothing is wasted
+    feats = client.query_all(layer_url, where=where, out_sr=wkid, info=info, progress=progress)
+    gtype = _GEOM.get(info.get("geometryType"), ogr.wkbNone)
     drv = ogr.GetDriverByName("GPKG")
     ds = _open(path) if exists else drv.CreateDataSource(path)
     if ds.GetLayerByName(table) is not None:
@@ -337,6 +341,22 @@ def take_offline(client, layer_url, path, table=None, where="1=1", progress=None
     server = {feat["attributes"].get(oid): feat for feat in feats if (feat.get("attributes") or {}).get(oid) is not None}
     _snapshot(path, table, server)
     return table
+
+
+def _refuse_if_unsafe_to_replace(path, table):
+    """Taking a layer offline again rebuilds its table. That must never throw away work: refuse when the table has
+    edits that were not sent to the service yet, or when it is not an offline copy at all (someone else's data)."""
+    ds = _open(path, update=False)
+    present = ds.GetLayerByName(table) is not None
+    ds = None
+    if not present:
+        return
+    if table not in offline_layers(path):
+        raise OfflineError("This file already has a table with this name that is not an offline copy. "
+                           "Choose another file or another name.")
+    if pending(path, table).count:
+        raise OfflineError("This file holds an offline copy of this layer with edits that were not sent yet. "
+                           "Sync it first, or choose another file.")
 
 
 def _safe(name):

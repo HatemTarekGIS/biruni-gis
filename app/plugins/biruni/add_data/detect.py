@@ -16,6 +16,7 @@ An item:
     count, geometry, crs, size, inside (layers in the file), container ("archive"), xy (CSV columns), note
     page        for services: the stock Data Source Manager page that adds them
 """
+import contextlib
 import csv
 import os
 import re
@@ -46,16 +47,23 @@ SNIFF_ROWS = 500
 DRAW_ORDER = {"web": 0, "image": 1, "elevation": 2, "mesh": 3, "scene": 3, "pointcloud": 4, "vectortile": 5,
               "areas": 6, "shapes": 7, "cad": 7, "lines": 8, "gps": 9, "points": 10, "table": 11, "spreadsheet": 11}
 
-_gdal_ready = []
-
-
 def _gdal():
     from osgeo import gdal, ogr, osr
 
-    if not _gdal_ready:
-        gdal.UseExceptions()
-        _gdal_ready.append(True)
     return gdal, ogr, osr
+
+
+@contextlib.contextmanager
+def _raising():
+    """GDAL raises errors inside the block, and only inside it: the switch is never left on for the rest of the
+    application (the open-data downloaders, for one, expect a missing file to answer None)."""
+    gdal, ogr, osr = _gdal()
+    with contextlib.ExitStack() as stack:
+        for mod in (gdal, ogr, osr):
+            mgr = getattr(mod, "ExceptionMgr", None)
+            if mgr is not None:
+                stack.enter_context(mgr(useExceptions=True))
+        yield
 
 
 def is_url(text):
@@ -244,17 +252,18 @@ def _ogr_facts(dataset):
     """{layer name: crs name} of a vector dataset (one GDAL open)."""
     gdal, _ogr, _osr = _gdal()
     out = {}
-    try:
-        ds = gdal.OpenEx(dataset, gdal.OF_VECTOR | gdal.OF_READONLY)
-    except RuntimeError:
-        return out
-    if ds is None:
-        return out
-    for i in range(ds.GetLayerCount()):
-        lyr = ds.GetLayer(i)
-        if lyr is None:
-            continue
-        out[lyr.GetName()] = _srs_name(lyr.GetSpatialRef())
+    with _raising():
+        try:
+            ds = gdal.OpenEx(dataset, gdal.OF_VECTOR | gdal.OF_READONLY)
+        except RuntimeError:
+            return out
+        if ds is None:
+            return out
+        for i in range(ds.GetLayerCount()):
+            lyr = ds.GetLayer(i)
+            if lyr is None:
+                continue
+            out[lyr.GetName()] = _srs_name(lyr.GetSpatialRef())
     return out
 
 
@@ -279,25 +288,26 @@ def _srs_name(srs):
 def raster_facts(path):
     """(bands, data type name, crs name, width, height) of a raster, or None."""
     gdal, _ogr, osr = _gdal()
-    try:
-        ds = gdal.Open(path)
-    except RuntimeError:
-        return None
-    if ds is None:
-        return None
-    wkt = ds.GetProjection()
-    crs = ""
-    if wkt:
-        srs = osr.SpatialReference()
+    with _raising():
         try:
-            srs.ImportFromWkt(wkt)
-            crs = _srs_name(srs)
+            ds = gdal.Open(path)
         except RuntimeError:
-            crs = ""
-    dtype = ""
-    if ds.RasterCount:
-        dtype = gdal.GetDataTypeName(ds.GetRasterBand(1).DataType) or ""
-    return ds.RasterCount, dtype, crs, ds.RasterXSize, ds.RasterYSize
+            return None
+        if ds is None:
+            return None
+        wkt = ds.GetProjection()
+        crs = ""
+        if wkt:
+            srs = osr.SpatialReference()
+            try:
+                srs.ImportFromWkt(wkt)
+                crs = _srs_name(srs)
+            except RuntimeError:
+                crs = ""
+        dtype = ""
+        if ds.RasterCount:
+            dtype = gdal.GetDataTypeName(ds.GetRasterBand(1).DataType) or ""
+        return ds.RasterCount, dtype, crs, ds.RasterXSize, ds.RasterYSize
 
 
 def raster_kind(path, bands, dtype):
