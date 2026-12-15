@@ -6,19 +6,15 @@ import re
 import threading
 import time
 
-from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsMessageLog, QgsPointXY,
-                       QgsProject)
-from qgis.PyQt.QtCore import QDate, Qt, QUrl
+from qgis.core import Qgis, QgsMessageLog
+from qgis.PyQt.QtCore import Qt, QUrl
 from qgis.PyQt.QtGui import QDesktopServices, QKeySequence, QShortcut
-from qgis.PyQt.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox,
-                                 QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
-                                 QMessageBox, QProgressDialog, QPushButton, QSpinBox, QStackedWidget, QVBoxLayout,
-                                 QWidget)
+from qgis.PyQt.QtWidgets import (QApplication, QButtonGroup, QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QLabel,
+                                 QMessageBox, QProgressDialog, QPushButton, QStackedWidget, QVBoxLayout)
 
 from ..i18n import is_rtl, tr
 from .capture import (DEV_RE, JOB_ID_RE, MAX_CAP, NODE_ID_RE, cap_payload, clean_cap, clean_schema, clean_state,
                       job_extras, merge_states, new_job, schema_key)
-from .capture_templates import is_builtin_template
 from .capture_ui import MeterBar
 
 ITEM_ID_RE = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
@@ -29,16 +25,17 @@ def _lri(text):
     return f"\u2066{text}\u2069" if is_rtl() else text
 
 
-def _schema_label(schema):
-    if is_builtin_template(schema):
-        return schema["title"]
-    ref = _lri(f"({schema['id']}@{schema['rev']})")
-    return f"{schema['title']} {ref}"
+def _schema_label(schema, tpl=None):
+    """The template name of a job: what the office named it when the job was made (`job["tpl"]["title"]`), else the title
+    of the job's own frozen copy. Never «title (id@rev)»: a template that is gone (a removed built-in, a deleted
+    office template) must read like any other."""
+    title = str((tpl or {}).get("title") or "").strip()
+    return title or str((schema or {}).get("title") or "").strip() or str((schema or {}).get("id") or "")
 
 
 def resolve_job_schema(store, job_id, merged=None, records=()):
     """Return the frozen schema for a known job, or resolve/synthesize one for an unknown job."""
-    from .capture_dialog import load_office_schemas
+    from .capture_library import load_office_schemas
 
     job = store.get(job_id) if store is not None else None
     if job and isinstance(job.get("schema"), dict):
@@ -526,160 +523,6 @@ def export_job_report_dialog(store, job_id, records=(), iface=None, parent=None,
     return res
 
 
-def _canvas_center_wgs84(iface):
-    if iface is None or not hasattr(iface, "mapCanvas") or iface.mapCanvas() is None:
-        return None
-    canvas = iface.mapCanvas()
-    ext = canvas.extent()
-    if ext.isEmpty():
-        return None
-    c = ext.center()
-    crs = canvas.mapSettings().destinationCrs()
-    wgs84 = QgsCoordinateReferenceSystem("EPSG:4326")
-    if crs.isValid() and crs != wgs84:
-        try:
-            c = QgsCoordinateTransform(crs, wgs84, QgsProject.instance()).transform(QgsPointXY(c.x(), c.y()))
-        except Exception:  # noqa: BLE001
-            return None
-    if -180 <= c.x() <= 180 and -90 <= c.y() <= 90:
-        return [round(c.x(), 7), round(c.y(), 7)]
-    return None
-
-
-class NewJobDialog(QDialog):
-    """Dialog to create a new job from a template, fill in job questions, and pick its location."""
-
-    def __init__(self, schemas, iface=None, parent=None):
-        super().__init__(parent)
-        self.setWindowTitle(tr("New job"))
-        self.resize(500, 420)
-        self.iface = iface
-        self.schemas = list(schemas)
-        self._q_widgets = {}
-
-        v = QVBoxLayout(self)
-        top = QFormLayout()
-        self.tpl_combo = QComboBox()
-        for s in self.schemas:
-            self.tpl_combo.addItem(_schema_label(s), s)
-        self.tpl_combo.currentIndexChanged.connect(self._rebuild_questions)
-        top.addRow(tr("Template:"), self.tpl_combo)
-
-        self.title_edit = QLineEdit()
-        self.title_edit.setPlaceholderText(tr("Optional — defaults to the title question or job ID"))
-        top.addRow(tr("Job title:"), self.title_edit)
-
-        self.to_edit = QLineEdit()
-        self.to_edit.setPlaceholderText(tr("Any field member"))
-        top.addRow(tr("Assigned to:"), self.to_edit)
-
-        lrow = QHBoxLayout()
-        self.loc_box = QCheckBox(tr("Include location (lon, lat):"))
-        self.lon_spin = QDoubleSpinBox()
-        self.lon_spin.setRange(-180.0, 180.0)
-        self.lon_spin.setDecimals(6)
-        self.lat_spin = QDoubleSpinBox()
-        self.lat_spin.setRange(-90.0, 90.0)
-        self.lat_spin.setDecimals(6)
-        map_btn = QPushButton(tr("From map"))
-        map_btn.clicked.connect(self._take_from_map)
-        lrow.addWidget(self.loc_box)
-        lrow.addWidget(self.lon_spin)
-        lrow.addWidget(self.lat_spin)
-        lrow.addWidget(map_btn)
-        top.addRow(tr("Location:"), lrow)
-        v.addLayout(top)
-
-        self.q_container = QWidget()
-        self.q_form = QFormLayout(self.q_container)
-        v.addWidget(self.q_container, 1)
-
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        buttons.accepted.connect(self._ok)
-        buttons.rejected.connect(self.reject)
-        v.addWidget(buttons)
-
-        self._take_from_map()
-        self._rebuild_questions()
-
-    def _take_from_map(self):
-        loc = _canvas_center_wgs84(self.iface)
-        if loc:
-            self.loc_box.setChecked(True)
-            self.lon_spin.setValue(loc[0])
-            self.lat_spin.setValue(loc[1])
-
-    def current_schema(self):
-        return self.tpl_combo.currentData()
-
-    def _rebuild_questions(self, *_a):
-        while self.q_form.rowCount():
-            self.q_form.removeRow(0)
-        self._q_widgets = {}
-        s = self.current_schema() or {}
-        for q in s.get("job") or ():
-            t = q["type"]
-            lbl = q["label"] + (" *" if q.get("req") else "")
-            if t == "choice":
-                w = QComboBox()
-                if not q.get("req"):
-                    w.addItem("", "")
-                for c in q.get("choices") or ():
-                    w.addItem(c, c)
-            elif t == "integer":
-                w = QSpinBox()
-                w.setRange(int(q.get("min") if q.get("min") is not None else -1_000_000),
-                           int(q.get("max") if q.get("max") is not None else 1_000_000))
-            elif t == "number":
-                w = QDoubleSpinBox()
-                w.setRange(float(q.get("min") if q.get("min") is not None else -1e9),
-                           float(q.get("max") if q.get("max") is not None else 1e9))
-                w.setDecimals(2)
-            elif t == "yesno":
-                w = QCheckBox()
-            elif t == "date":
-                w = QDateEdit(QDate.currentDate())
-                w.setDisplayFormat("yyyy-MM-dd")
-                w.setCalendarPopup(True)
-            else:
-                w = QLineEdit()
-            self._q_widgets[q["name"]] = (q, w)
-            self.q_form.addRow(lbl, w)
-
-    def values(self):
-        out = {}
-        for name, (q, w) in self._q_widgets.items():
-            t = q["type"]
-            if t == "choice":
-                v = w.currentData()
-            elif t in ("integer", "number"):
-                v = w.value()
-            elif t == "yesno":
-                v = w.isChecked()
-            elif t == "date":
-                v = w.date().toString("yyyy-MM-dd")
-            elif t == "multi":
-                v = [x.strip() for x in w.text().replace("،", ",").split(",") if x.strip()]
-            else:
-                v = w.text().strip()
-            if v not in ("", None, []):
-                out[name] = v
-        return out
-
-    def location(self):
-        return [round(self.lon_spin.value(), 7), round(self.lat_spin.value(), 7)] if self.loc_box.isChecked() else None
-
-    def _ok(self):
-        vals = self.values()
-        s = self.current_schema() or {}
-        for q in s.get("job") or ():
-            if q.get("req") and vals.get(q["name"]) in (None, "", []):
-                QMessageBox.warning(self, self.windowTitle(),
-                                    tr("Please fill in \"{q}\".").format(q=q["label"]))
-                return
-        self.accept()
-
-
 class JobsDialog(QDialog):
     """The field jobs window: jobs home (cards or list), job detail, templates, and the new-job wizard.
 
@@ -768,9 +611,9 @@ class JobsDialog(QDialog):
         self.send_meter.setFixedWidth(140)
         foot.addWidget(self.send_lbl)
         foot.addWidget(self.send_meter)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons = QDialogButtonBox()
+        buttons.addButton(tr("Close"), QDialogButtonBox.ButtonRole.RejectRole)  # tr(): the standard Close button is not translated
         buttons.rejected.connect(self.accept)
-        buttons.accepted.connect(self.accept)
         foot.addWidget(buttons)
         v.addLayout(foot)
 
@@ -830,24 +673,13 @@ class JobsDialog(QDialog):
         if self.tpl_page is None:
             from .capture_gallery import TemplateGallery
 
-            page = QWidget()
-            pv = QVBoxLayout(page)
-            pv.setContentsMargins(0, 0, 0, 0)
-            bar = QHBoxLayout()
-            lab = QLabel(tr("Templates"))
-            lab.setObjectName("Title")
-            bar.addWidget(lab)
-            bar.addStretch(1)
-            self.tpl_btn = QPushButton(tr("Template editor…"))
-            self.tpl_btn.clicked.connect(self._edit_templates)
-            bar.addWidget(self.tpl_btn)
-            pv.addLayout(bar)
             self.gallery = TemplateGallery(mode="manage")
             self.gallery.useRequested.connect(lambda sid: self._new_job(template_id=sid))
             self.gallery.editRequested.connect(self._edit_template)
-            pv.addWidget(self.gallery, 1)
-            self.tpl_page = page
-            self.pages.addWidget(page)
+            self.gallery.newRequested.connect(lambda: self._edit_template(None))
+            self.gallery.libraryChanged.connect(self._library_changed)
+            self.tpl_page = self.gallery
+            self.pages.addWidget(self.tpl_page)
         else:
             self.gallery.reload()
         self.pages.setCurrentWidget(self.tpl_page)
@@ -983,25 +815,31 @@ class JobsDialog(QDialog):
         self.home.show_notice(tr("The job was created and sent to the phones."), job["id"])
         return job
 
-    def _edit_templates(self):
-        from .capture_dialog import SchemaDialog, load_office_schemas
+    def jobs_using(self, sid):
+        """How many jobs (open or closed) were made from the template `sid`."""
+        n = 0
+        for j in self.store.list_jobs():
+            tpl = j.get("tpl") or {}
+            if (tpl.get("id") or (j.get("schema") or {}).get("id")) == sid:
+                n += 1
+        return n
 
-        schemas = load_office_schemas()
-        dlg = SchemaDialog(schemas[0] if schemas else None, self)
-        dlg.exec()
+    def _library_changed(self):
+        """The template library changed (import, duplicate, delete, restore, a saved version): redraw both pages."""
         if self.gallery is not None:
             self.gallery.reload()
+        self.refresh()
 
-    def _edit_template(self, sid):
-        from .capture_dialog import SchemaDialog
+    def _edit_template(self, sid=None):
+        """Open the template editor: a new blank template (`sid` None), an office template, or a copy of a built-in
+        (the editor never writes to a built-in). Returns the id that was saved, or None."""
+        from . import capture_editor
 
-        e = self.gallery.entry(sid) if self.gallery is not None else None
-        if e is None:
-            return None
-        dlg = SchemaDialog(e["schema"], self)
-        dlg.exec()
-        self.gallery.reload()
-        return dlg
+        saved = capture_editor.edit_template(sid, parent=self, jobs_using=self.jobs_using(sid) if sid else None)
+        self._library_changed()
+        if saved and self.gallery is not None:
+            self.gallery.select(saved)
+        return saved
 
     def _zoom_to_job(self):
         from .capture_home import job_extent, zoom_canvas_to

@@ -551,15 +551,17 @@ def _run_desktop(lang, only, platform):
             log_issue(lang, name, f"{type(e).__name__}: {e} @ {tb[-3].strip() if len(tb) >= 3 else ''}")
 
     # ---- shared seeding: surveyors, jobs, states, photos, recipes ------------------------------------------
-    from biruni.field_photos import capture as cap, capture_dialog as cdlg, capture_jobs as cj, dock as fd
+    from biruni.field_photos import capture as cap, capture_jobs as cj, dock as fd
     from biruni.field_photos import policy, server as fs
     from biruni.gps.browser import qr_png
 
     state = {}
 
-    def builtin(tid):
+    def sector_template(tid):
+        """A sector template by id. The sector templates (outlet census, asset audit, ...) are template functions only:
+        they are no longer built in, so the library does not list them and `template_by_id` does not find them."""
         from biruni.field_photos import capture_templates as ct
-        return ct.template_by_id(tid)
+        return getattr(ct, f"{tid}_template")()
 
     def seed():
         if state:
@@ -573,8 +575,8 @@ def _run_desktop(lang, only, platform):
         QgsSettings().setValue(fd.KEY + "mode", "bridge")
         QgsSettings().setValue(fd.KEY + "kinds", "، ".join(D["kinds"]) if lang == "ar" else ", ".join(D["kinds"]))
         QgsSettings().setValue(fd.KEY + "qr-mode", "shared")
-        # built-in sector templates only: a fresh profile has no office-library overrides
-        recipes = {"outlet_census": builtin("outlet_census"), "asset_audit": builtin("asset_audit")}
+        # the sector templates straight from their functions: a job freezes its own copy, so the shots need no library
+        recipes = {"outlet_census": sector_template("outlet_census"), "asset_audit": sector_template("asset_audit")}
         store = fs.PhotoStore(folder)
         by_key = {f["key"]: f for f in D["field"]}
         for f in D["field"]:
@@ -849,64 +851,51 @@ def _run_desktop(lang, only, platform):
         plugin, d, s = make_dock()
         from biruni.field_photos import capture_progress as cp
         store, recs = s["store"], s["recs"]
-        schemas = cdlg.load_office_schemas()   # fresh profile: the nine built-in templates
+        from biruni.field_photos import capture_editdoc as edoc, capture_editor as cedit, capture_library as clib
+        from biruni.field_photos import capture_wizard as cwiz
 
+        # the jobs home (cards), and the same jobs as a list
         jdlg = cj.JobsDialog(store.jobs, records=recs)
         jdlg.table.setColumnWidth(2, 300)
-        step("fb-jobs-list", lambda: save_grab(jdlg, "fb-jobs-list", "jobs", width=980))
+        step("fb-jobs-list", lambda: save_grab(jdlg, "fb-jobs-list", "jobs", width=1180))
+
+        # a profile library that holds the one template this shot needs (the sector templates are no longer built in)
+        lib_dir = os.path.join(work, "template_library")
+        os.makedirs(lib_dir, exist_ok=True)
+        clib.save_office_schema(sector_template("outlet_census"), lib_dir)
+        clib.save_office_schema(sector_template("asset_audit"), lib_dir)
 
         def new_job_shot():
-            dlg = cj.NewJobDialog(schemas)
-            dlg.tpl_combo.setCurrentIndex(max(0, next((i for i, x in enumerate(schemas) if x["id"] == "outlet_census"), 0)))
+            # the new-job wizard on its second step: the job's data, its place and its due date
+            dlg = cwiz.NewJobWizard(store.jobs, None, recs, None, template_id="outlet_census", settings_dir=lib_dir)
             o = D["outlets"][15]
+            dlg.form.set_value("job_no", "V-0143")
+            dlg.form.set_value("client", o["name"])
+            dlg.form.set_value("district", o["district"])
             dlg.title_edit.setText(o["name"])
-            dlg.to_edit.setText(D["field"][0]["name"])
-            dlg.loc_box.setChecked(True)
-            dlg.lon_spin.setValue(o["lon"])
-            dlg.lat_spin.setValue(o["lat"])
-            for name, (q, w) in dlg._q_widgets.items():
-                if name == "job_no":
-                    w.setText("V-0143")
-                elif name == "client":
-                    w.setText(o["name"])
-                elif name == "district":
-                    w.setText(o["district"])
-            save_grab(dlg, "fb-job-new", "jobs", width=620)
+            dlg.place.set_point(o["lon"], o["lat"])
+            dlg.go(1)
+            save_grab(dlg, "fb-job-new", "jobs", width=1040)
         step("fb-job-new", new_job_shot)
 
         sch = s["recipes"]["asset_audit"]
-        ed = cdlg.SchemaDialog(sch)
-        ed.tpl_combo.blockSignals(True)
-        ed.tpl_combo.setCurrentIndex(max(0, ed.tpl_combo.findText(f"{sch['title']} ({sch['id']})")))
-        ed.tpl_combo.blockSignals(False)
-        ed.tree.setColumnWidth(0, 300)
-        step("fb-tpl-editor", lambda: save_grab(ed, "fb-tpl-editor", "jobs", width=980))
+        ed = cedit.TemplateEditor(sch, None, lib_dir, None)
+        ed.resize(1280, 780)
+        ed.select(edoc.node_ref(sch["nodes"][0]["id"]))
+        step("fb-tpl-editor", lambda: save_grab(ed, "fb-tpl-editor", "jobs", width=1280))
 
         def node_shot():
-            tree_ = ed.tree
-            target = None
-            stack = [tree_.topLevelItem(i) for i in range(tree_.topLevelItemCount())]
-            while stack:
-                it = stack.pop(0)
-                if (it.data(0, Qt.ItemDataRole.UserRole) or {}).get("id") == "tag_photo":
-                    target = it
-                    break
-                stack.extend(it.child(k) for k in range(it.childCount()))
-            if target is not None:
-                tree_.setCurrentItem(target)
+            ed.select(edoc.node_ref("tag_photo"))   # an item with photos, its instructions and its rules
             app.processEvents()
-            save_grab(ed, "fb-tpl-node", "jobs", width=980)
+            save_grab(ed, "fb-tpl-node", "jobs", width=1280)
         step("fb-tpl-node", node_shot)
 
         def questions_shot():
-            ed.tree.setCurrentItem(ed.tree.topLevelItem(0))   # the repeated "assets" node, with its seven questions
+            # the questions are no longer a separate dialog: the editor shows them under their item
+            q0 = sch["nodes"][0]["q"][0]["name"]
+            ed.select(edoc.q_ref(sch["nodes"][0]["id"], q0))   # the repeated "assets" item, its first question open
             app.processEvents()
-            modal_opts["min_h"] = 560
-            grab_queue.append(("fb-tpl-questions", "jobs", 700, ()))
-            ed._edit_node_questions()
-            if grab_queue:
-                grab_queue.clear()
-                raise Refused("the questions dialog did not open")
+            save_grab(ed, "fb-tpl-questions", "jobs", width=1280)
         step("fb-tpl-questions", questions_shot)
 
         def progress_shot(jid, name, missing_only):
@@ -2162,7 +2151,7 @@ def _run_phone(lang, only, platform):
 
     # ---- jobs --------------------------------------------------------------------------------------------
     def jobs_page():
-        census, cooler = ctpl.template_by_id("outlet_census"), ctpl.template_by_id("asset_audit")
+        census, cooler = ctpl.outlet_census_template(), ctpl.asset_audit_template()   # no longer built in: the functions
         jobs = []
         for j in D["jobs"]:
             if j["st"] != "open":

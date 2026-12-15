@@ -24,7 +24,7 @@ _STATUS = {
     "dark": {"ok": "#4BDB97", "ok_soft": "#17352A", "warn": "#F5B34A", "warn_soft": "#3B2D12",
              "err": "#FF8A80", "err_soft": "#3D1D1F"},
 }
-KINDS = ("neutral", "accent", "ok", "warn", "err")
+CHIP_KINDS = ("neutral", "accent", "ok", "warn", "err")
 _PICTO_RE = re.compile("[←-⇿⌀-⏿■-➿⤀-⥿⬀-⯿️‍"
                        "\U0001f000-\U0001faff]")
 # arrows and the plain geometric bullets are ordinary typography; the rest of those blocks are pictographs
@@ -88,6 +88,7 @@ def qss(t=None, root=None):
 {r}QPushButton#Link:hover {{ text-decoration: underline; }}
 {r}QLineEdit#CapSearch {{ background: {t['base']}; border: 1px solid {t['border']}; border-radius: 8px; padding: 6px 8px; }}
 {r}QLineEdit#CapSearch:focus {{ border-color: {t['accent']}; }}
+{r}QToolButton#Flat::menu-indicator {{ image: none; width: 0px; }}
 """
 
 
@@ -124,7 +125,7 @@ class Chip(_Themed, QFrame):
     def __init__(self, text="", kind="neutral", icon=None, parent=None):
         super().__init__(parent)
         self.setObjectName("CapChip")
-        self._kind = kind if kind in KINDS else "neutral"
+        self._kind = kind if kind in CHIP_KINDS else "neutral"
         self._icon = icon
         lay = QHBoxLayout(self)
         lay.setContentsMargins(8, 2, 8, 2)
@@ -148,7 +149,7 @@ class Chip(_Themed, QFrame):
         return self._kind
 
     def setKind(self, kind):
-        kind = kind if kind in KINDS else "neutral"
+        kind = kind if kind in CHIP_KINDS else "neutral"
         if kind != self._kind:
             self._kind = kind
             self.refresh_theme()
@@ -206,7 +207,7 @@ class MeterBar(QWidget):
         return max(0.0, min(1.0, self._value / self._max))
 
     def setKind(self, kind):
-        self._kind = kind if kind in KINDS else None
+        self._kind = kind if kind in CHIP_KINDS else None
         self.update()
 
     def kind(self):
@@ -246,7 +247,7 @@ class IconBadge(_Themed, QLabel):
 
     def __init__(self, name, size=40, kind="accent", parent=None):
         super().__init__(parent)
-        self._name, self._size, self._kind = name, int(size), kind if kind in KINDS else "accent"
+        self._name, self._size, self._kind = name, int(size), kind if kind in CHIP_KINDS else "accent"
         self.setObjectName("CapBadge")
         self.setFixedSize(self._size, self._size)
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -613,6 +614,7 @@ class MoreButton(QToolButton):
         self.setToolTip(tr("More actions"))
         self.setAccessibleName(tr("More actions"))
         self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.setStyleSheet("QToolButton::menu-indicator { image: none; width: 0px; }")  # the dots are the whole look: no arrow
         self._menu = QMenu(self)
         self.setMenu(self._menu)
         self.setFixedSize(30, 28)

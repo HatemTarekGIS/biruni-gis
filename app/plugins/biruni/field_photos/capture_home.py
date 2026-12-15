@@ -115,7 +115,7 @@ def _row_for(job_id, job, schema, merged, records, today):
     row = {
         "id": job_id, "job": job, "unknown": unknown, "schema": schema, "status": status,
         "title": (job.get("title") if job else None) or job_id,
-        "template": _schema_label(schema), "pct": pc["percent"], "done": pc["done"], "total": pc["total"],
+        "template": _schema_label(schema, tpl), "pct": pc["percent"], "done": pc["done"], "total": pc["total"],
         "missing": pc["missing"], "photos": len(pids), "answers": answers, "team": names,
         "to": (job or {}).get("to") or "", "due": due, "days": days, "created": (job or {}).get("created") or 0,
         "closed_at": (job or {}).get("closed_at") or 0, "loc": (job or {}).get("loc"), "area": (job or {}).get("area"),

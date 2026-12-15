@@ -8,7 +8,7 @@ import copy
 import time
 
 from qgis.core import Qgis, QgsGeometry
-from qgis.PyQt.QtCore import QDate, QTime, Qt, QTimer, pyqtSignal
+from qgis.PyQt.QtCore import QDate, QTime, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QKeySequence, QShortcut
 from qgis.PyQt.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout,
                                  QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit,
@@ -636,16 +636,10 @@ class NewJobWizard(QDialog):
         QShortcut(QKeySequence("Ctrl+Return"), self, activated=self.next_step)
 
         self.setStyleSheet(jobs_qss(tokens(self), "CapWizard"))
-        self._poll = QTimer(self)
-        self._poll.setInterval(200)
-        self._poll.timeout.connect(self._poll_selection)
-        self._poll.start()
-        if hasattr(self.gallery, "currentChanged"):
-            self.gallery.currentChanged.connect(lambda *_a: self._poll_selection())
+        self.gallery.currentChanged.connect(self._selection_changed)
         self.go(0)
         if template_id and self.gallery.entry(template_id) is not None:
             self.gallery.select(template_id)
-            self._poll_selection()
             self.go(1)
 
     # -- pages ----------------------------------------------------------------------------------------------------
@@ -797,11 +791,12 @@ class NewJobWizard(QDialog):
 
     # -- template -------------------------------------------------------------------------------------------------
     def _picked(self, sid):
-        self._poll_selection()
+        self._selection_changed()
         if self.step() == 0 and self.can_next():
             self.next_step()
 
-    def _poll_selection(self):
+    def _selection_changed(self, *_a):
+        """The gallery's selection changed (a click, a key, `select()`): show that template's summary and update the buttons."""
         sid = self.gallery.current()
         if sid != self._seen:
             self._seen = sid
@@ -1012,11 +1007,6 @@ class NewJobWizard(QDialog):
         self._size = size
         self.size_meter.setValue(size or 0)
         self.size_lbl.setText(size_text(size, MAX_CAP) if size is not None else "")
-
-    def done(self, r):
-        self._poll.stop()
-        super().done(r)
-
 
 # ---- editing a job ---------------------------------------------------------------------------------------------------
 

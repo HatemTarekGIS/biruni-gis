@@ -18,9 +18,7 @@ os.environ["QGIS_CUSTOM_CONFIG_PATH"] = tempfile.mkdtemp()
 app = QgsApplication([], True)
 app.initQgis()
 
-from qgis.PyQt.QtCore import Qt  # noqa: E402
 from biruni.field_photos import capture as cap  # noqa: E402
-from biruni.field_photos import capture_dialog as cd  # noqa: E402
 from biruni.field_photos import capture_templates as ct  # noqa: E402
 from biruni.field_photos import form_dialog as fmd  # noqa: E402
 from biruni.field_photos import server as fs  # noqa: E402
@@ -79,35 +77,47 @@ corners = next((n for n in (land or {}).get("nodes", []) if n.get("id") == "corn
 check(corners is not None and corners.get("gps") == {"avg": "auto"}, f"land plot corners average automatically ({corners and corners.get('gps')})")
 check(all(t == cap.clean_schema(t) for t in tpls.values()), "every built-in template is already clean (clean_schema keeps it unchanged)")
 
-# ---- the step editor's GPS averaging combo ----------------------------------------------------------------------
-sd = cd.SchemaDialog(land)
-items = [sd.tree.topLevelItem(i) for i in range(sd.tree.topLevelItemCount())]
-ci = next((it for it in items if (it.data(0, Qt.ItemDataRole.UserRole) or {}).get("id") == "corners"), None)
-check(ci is not None, "the corners step is in the editor tree")
-if ci is not None:
-    sd.tree.setCurrentItem(ci)
-    check(sd.gps_avg_combo.currentData() == "auto", f"selecting the corners step shows 'Automatic' ({sd.gps_avg_combo.currentData()})")
-    ci.setData(0, Qt.ItemDataRole.UserRole, dict(ci.data(0, Qt.ItemDataRole.UserRole), gps={"avg": "auto", "n": 12}))
-    sd._set_panel_item(ci)
-    sd.gps_avg_combo.setCurrentIndex(sd.gps_avg_combo.findData("req"))
-    g = (ci.data(0, Qt.ItemDataRole.UserRole) or {}).get("gps")
-    check(g == {"avg": "req", "n": 12}, f"choosing 'Required' sets the mode and keeps the other settings ({g})")
-    sd.gps_avg_combo.setCurrentIndex(sd.gps_avg_combo.findData(""))
-    g = (ci.data(0, Qt.ItemDataRole.UserRole) or {}).get("gps")
-    check(g == {"n": 12}, f"'Default' removes only the mode ({g})")
-    ci.setData(0, Qt.ItemDataRole.UserRole, dict(ci.data(0, Qt.ItemDataRole.UserRole), gps={"avg": "off"}))
-    sd._set_panel_item(ci)
-    sd.gps_avg_combo.setCurrentIndex(0)
-    check("gps" not in (ci.data(0, Qt.ItemDataRole.UserRole) or {}), "'Default' with nothing else drops the gps block")
-    sd.gps_avg_combo.setCurrentIndex(sd.gps_avg_combo.findData("opt"))
-    err, built = sd._check()
-    bc = next((n for n in (built or {}).get("nodes", []) if n.get("id") == "corners"), {})
-    check(err is None and bc.get("gps") == {"avg": "opt"}, f"the saved template carries the chosen mode ({err}, {bc.get('gps')})")
-    other = next((it for it in items if it is not ci), None)
-    if other is not None:
-        sd.tree.setCurrentItem(other)
-        want = ((other.data(0, Qt.ItemDataRole.UserRole) or {}).get("gps") or {}).get("avg") or ""
-        check(sd.gps_avg_combo.currentData() == want, "moving to another step shows that step's own mode")
+# ---- the editor's GPS averaging box (the old step editor's combo, now `n_gps` of the template editor) --------------------
+from biruni.field_photos import capture_editdoc as ed  # noqa: E402
+from biruni.field_photos import capture_editor as ce  # noqa: E402
+
+def reselect(editor, nid):
+    """Select another row and come back, so the property panel reloads the item from the document."""
+    other_ref = next(ed.node_ref(n["id"]) for n in editor.doc.nodes if n["id"] != nid)
+    editor.select(other_ref)
+    editor.select(ed.node_ref(nid))
+
+
+ew = ce.TemplateEditor(land, None, tempfile.mkdtemp(), None)
+ew.show()
+app.processEvents()
+check(ew.doc.node("corners") is not None, "the corners step is in the editor outline")
+ew.n_adv.set_open(True)
+ew.select(ed.node_ref("corners"))
+check(ew.n_gps.mode.currentData() == "auto", f"selecting the corners step shows 'Automatic' ({ew.n_gps.mode.currentData()})")
+ew.doc.set_node("corners", "gps", {"avg": "auto", "n": 12})
+reselect(ew, "corners")
+ew.n_gps.mode.setCurrentIndex(ew.n_gps.mode.findData("req"))
+g = ew.doc.node("corners").get("gps")
+check(g == {"avg": "req", "n": 12}, f"choosing 'Required' sets the mode and keeps the other settings ({g})")
+ew.n_gps.mode.setCurrentIndex(ew.n_gps.mode.findData(""))
+g = ew.doc.node("corners").get("gps")
+check(g == {"n": 12}, f"'Default' removes only the mode ({g})")
+ew.doc.set_node("corners", "gps", {"avg": "off"})
+reselect(ew, "corners")
+ew.n_gps.mode.setCurrentIndex(0)
+check("gps" not in ew.doc.node("corners"), "'Default' with nothing else drops the gps block")
+ew.n_gps.mode.setCurrentIndex(ew.n_gps.mode.findData("opt"))
+built = ew.doc.to_schema()
+bc = next((n for n in built.get("nodes", []) if n.get("id") == "corners"), {})
+check(bc.get("gps") == {"avg": "opt"} and cap.clean_schema(built) == built, f"the saved template carries the chosen mode ({bc.get('gps')})")
+other = next((n["id"] for n in ew.doc.nodes if n["id"] != "corners"), None)
+if other is not None:
+    ew.select(ed.node_ref(other))
+    want = (ew.doc.node(other).get("gps") or {}).get("avg") or ""
+    check(ew.n_gps.mode.currentData() == want, "moving to another step shows that step's own mode")
+ew._ask_unsaved = lambda: "discard"
+ew.close()
 
 print("ALL PASS" if not failures else f"{len(failures)} FAILED", flush=True)
 sys.exit(1 if failures else 0)

@@ -64,6 +64,9 @@ _DOCK = ["dock-top", "dock-folders", "dock-keys", "qr-mode", "surveyor-qr", "for
          "dock-safety", "dock-options"]
 _DRIVE = ["drive-mode-note", "drive-off", "drive-confirm", "drive-on", "key-nudge", "key-password", "key-backed",
           "team-route-drive", "drive-status"]
+# The job shots keep their names but show the redesigned screens (make_fieldbook_shots.py shoot_jobs): jobs-list = the jobs
+# home, job-new = the new-job wizard (step 2), tpl-editor / tpl-node / tpl-questions = the template editor with the first
+# item, a photo item and a question selected (the questions are no longer a separate dialog).
 _JOBS = ["jobs-list", "job-new", "tpl-editor", "tpl-node", "tpl-questions", "job-progress", "job-progress-missing"]
 _TRACK = ["track-dialog", "track-hours", "track-overrides", "team-table", "team-map"]
 _REPORT = ["daily-report", "report-p1", "report-p2", "report-p3", "report-p4", "seal-verify", "archive-search",

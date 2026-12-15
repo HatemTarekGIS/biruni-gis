@@ -488,8 +488,9 @@ class OutlineTree(QTreeWidget):
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         h = self.header()
         h.setStretchLastSection(False)
-        h.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        h.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        # the name is never squeezed away by a long detail: the name takes what it needs, the detail takes the rest
+        h.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        h.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         h.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
 
     def mimeTypes(self):  # noqa: N802
@@ -1006,7 +1007,7 @@ class TemplateEditor(QDialog):
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(4)
         bar = QHBoxLayout()
-        title = QLabel(tr("Outline"))
+        title = QLabel(tr("Template structure"))
         title.setObjectName("Title")
         bar.addWidget(title)
         bar.addStretch(1)
