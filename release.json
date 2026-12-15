@@ -3,19 +3,19 @@
   ".nojekyll": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   ".well-known/assetlinks.json": "051bbadbf0a225248e064cb017cd4518e8ef18c63f4a1b1c77c7832f11a8d320",
   "404.html": "a8281351950491edb476a4772814d8de63cb43140a7e0d8a21c5e6aa1aa112c8",
-  "_headers": "997bfa9ef1aaecef883721f9b62b292cc9976ff801a6d071cf3e16e70120483a",
+  "_headers": "579ba3cb7d0d50a9c05ff9c22170756114d8874c54e9a39ba0c0f152918a7939",
   "index.html": "cd6ffa4fd15904e68fdf63c82dc20a6e4c0cd4e05bf9db07cc4643b5f1bd9f21",
   "p/drive/index.html": "c825e006673ed696e150edbafd004483dfbde32e6ca64f0e5febc6842e29cb56",
   "p/icon-512.png": "475daad2f583f5dc72a806434e23c8655302656cc3607792aa4bd3c0d7d63154",
   "p/icon.png": "68b27830ba203cd6c26f5ac42fb31e6f2d281e4ffaf3a605f606e98b8b0d0aa6",
-  "p/index.html": "3672cfeb815725148c4302e85afeb5beece3b91bc6d3ed82074c4b5f1cdb23e9",
+  "p/index.html": "3f108f5d9c6febc5b4099bcc8c39c79a97baea4807ac7e753c6c309fd1701f5f",
   "p/manifest.webmanifest": "013174cc46871acaac896554a987b895e1c5683d1c503259836ed5c509c12727",
   "p/scan.js": "bab16b4551e9fcc4164d6cc4ec91c7e5efb89ef89573e6dd3e1c7cc1c1ec3e45",
-  "p/sw.js": "94c9ba2d6c19811fc920db7dc458cb90733b7d10b9b0f6e9d943df45e6e363d9",
+  "p/sw.js": "adb608cfbec798bbfd234a8d3c0d8968847af7d7353605c592f5e4a13d4b75fe",
   "p/zxing_reader.wasm": "98354cd653ca45dd875673c34ab4b0e995672f3eda758d6ab79a1ed8b77811f1",
   "r/index.html": "bc88d37aed46375c3d889cec40b697ebbcce6551f3e6fa17503e1443561e31c0"
  },
  "format": "biruni-release",
- "seq": 1797290529,
- "version": "2026-12-14T23:22:09Z"
+ "seq": 1797306651,
+ "version": "2026-12-15T03:50:51Z"
 }
