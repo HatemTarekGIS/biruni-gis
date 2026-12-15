@@ -120,6 +120,13 @@ CATALOG = {c.id: c for c in [
        tip="One code for the phone: it opens the phone GPS, field photos and your live map on the phone, without "
            "scanning another code."),
     _c("import_track", "Import GPS Track", "route-2", alg="biruni:analysetrack"),
+    _c("export_track", "Export Track\n(GPX / KML)", "file-export", alg="biruni:exporttrack",
+       tip="Export a recorded GPS track or any point/line layer with times to GPX or KML."),
+    _c("photos_to_points", "Photos to\nPoints", "photo-pin", alg="biruni:photostopoints",
+       tip="Read EXIF GPS position, time, direction and altitude from a folder of photos or a WhatsApp ZIP export."),
+    _c("gnss_post", "GNSS\nPost-Process", "antenna", run=lambda p: _mod("gnsspp.dialog").open_dialog(p),
+       tip="Post-process raw phone GNSS logs or RINEX files with RTKLIB-EX into a static point with an honest "
+           "accuracy estimate."),
     _c("activity_report", "Activity Report", "report-analytics", run=lambda p: p.project.activity_report()),
     _c("close", "Close", "square-x", action="mActionCloseProject"),
     _c("project_props", "Properties", "adjustments-horizontal", action="mActionProjectProperties"),

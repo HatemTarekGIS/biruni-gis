@@ -8,18 +8,30 @@ geoid model (raster of N in metres) turns ellipsoidal heights into orthometric
 heights H = h - N.
 """
 import math
+import os
 import re
 
 from qgis.core import (Qgis, QgsCoordinateTransform, QgsFeature, QgsFeatureSink, QgsField, QgsFields,
                        QgsProcessing, QgsProcessingException, QgsProcessingParameterEnum,
                        QgsProcessingParameterFeatureSink, QgsProcessingParameterFeatureSource,
                        QgsProcessingParameterField, QgsProcessingParameterFileDestination,
-                       QgsProcessingParameterNumber, QgsProcessingParameterRasterLayer, QgsPointXY, QgsWkbTypes)
+                       QgsProcessingParameterNumber, QgsProcessingParameterRasterLayer, QgsPointXY,
+                       QgsRasterLayer, QgsWkbTypes)
 from qgis.PyQt.QtCore import QMetaType
 
+from .. import proj_grids
 from ..arabic_text import light_normalise, normalise
 from ..i18n import is_rtl, tr
 from .base import BiruniAlgorithm
+
+EGM2008_GRID = "us_nga_egm08_25.tif"
+EGM2008_LICENCE = "Public domain (Disclaimed, US National Geospatial-Intelligence Agency, via OSGeo PROJ-data)"
+GEOID_MODES = [
+    "EGM2008 (PROJ-data, 2.5' global, downloads once)",
+    "Custom geoid raster (chosen below)",
+    "None (keep ellipsoidal heights)",
+]
+GEOID_EGM2008, GEOID_CUSTOM, GEOID_NONE = 0, 1, 2
 
 # role -> names (normalised: lower case, no spaces/underscores/dots), checked in order; Arabic too.
 # Vertical and per-axis roles come first so the generic "accuracy" cannot take them.
@@ -157,6 +169,41 @@ def check_point(q, max_h, max_v, min_fix, max_pdop, min_sats):
     return not reasons, reasons
 
 
+def ensure_egm2008_geoid(feedback=None, fetch=None, target=None):
+    """Return the local path of PROJ-data's EGM2008 2.5' geoid grid (us_nga_egm08_25.tif),
+    downloading it once through proj_grids.download() when missing. Returns (path_or_None, message)."""
+    if target is None:
+        installed = proj_grids.installed_grids()
+        if EGM2008_GRID in installed and os.path.isfile(installed[EGM2008_GRID]):
+            return installed[EGM2008_GRID], ""
+    else:
+        cand = os.path.join(target, EGM2008_GRID)
+        if os.path.isfile(cand):
+            return cand, ""
+    if fetch is None and os.environ.get("BIRUNI_NO_LIVE") == "1":
+        return None, tr("EGM2008 grid is not installed locally and live downloads are disabled.")
+    res = proj_grids.download([EGM2008_GRID], feedback=feedback, fetch=fetch, target=target)
+    got = res.get(EGM2008_GRID, "")
+    if got and os.path.isfile(got):
+        return got, ""
+    return None, got or tr("EGM2008 grid could not be downloaded.")
+
+
+def sample_geoid(geoid_layer, xf, pt):
+    """Sample geoid undulation N (metres) at QgsPointXY ``pt``, handling 0..360 global grids (like EGM2008)."""
+    p = xf.transform(pt)
+    x, y = p.x(), p.y()
+    ext = geoid_layer.extent()
+    if ext.xMinimum() >= -1e-6 and ext.xMaximum() > 180.0 and x < 0.0:
+        x += 360.0
+    elif ext.xMaximum() <= 180.0 + 1e-6 and x > 180.0:
+        x -= 360.0
+    v, okv = geoid_layer.dataProvider().sample(QgsPointXY(x, y), 1)
+    if okv and math.isfinite(v):
+        return float(v)
+    return None
+
+
 class GnssQuality(BiruniAlgorithm):
     ID = "gnssquality"
     NAME = "GNSS quality check"
@@ -165,10 +212,14 @@ class GnssQuality(BiruniAlgorithm):
     HELP = ("Checks surveyed GNSS points against the accuracy the job needs: horizontal and vertical precision, "
             "solution type (RTK fixed, float, DGPS, single), PDOP and number of satellites. The columns are found "
             "by themselves in exports from Emlid, Trimble, Leica, Topcon, QField, SW Maps and others, with English "
-            "or Arabic headers; you can also pick them. Every point gets a verdict and the reasons, and an Excel "
-            "report summarises the job. With a geoid model (a raster of geoid heights N in metres) the "
-            "ellipsoidal heights are also turned into orthometric heights (H = h - N), minus the antenna height "
-            "when the export did not remove it.")
+            "or Arabic headers; you can also pick them. Easting and Northing RMS are combined with hypot(E, N) at "
+            "the same confidence level as the input columns. Every point gets a verdict and the reasons, and an "
+            "Excel report summarises the job. When ellipsoidal heights (or Z values) are present, the default "
+            "geoid model is EGM2008 (2.5-minute worldwide grid, us_nga_egm08_25.tif) downloaded once from "
+            "OSGeo PROJ-data (cdn.proj.org) to compute orthometric heights H = h - N (minus antenna height). "
+            "EGM2008 grid licence: Public domain (Disclaimed, US National Geospatial-Intelligence Agency / NGA, "
+            "distributed via OSGeo PROJ-data). You can also choose a custom geoid raster or turn geoid "
+            "correction off.")
 
     def initAlgorithm(self, config=None):  # noqa: N802
         self.addParameter(QgsProcessingParameterFeatureSource(
@@ -188,7 +239,9 @@ class GnssQuality(BiruniAlgorithm):
                             ("HEIGHT_FIELD", tr("Ellipsoidal height field"))):
             self.addParameter(QgsProcessingParameterField(role, label + " " + tr("(empty = find it)"),
                                                           parentLayerParameterName="INPUT", optional=True))
-        self.addParameter(QgsProcessingParameterRasterLayer("GEOID", tr("Geoid model (N in metres, optional)"),
+        self.addParameter(QgsProcessingParameterEnum("GEOID_MODE", tr("Geoid model"),
+                                                     [tr(x) for x in GEOID_MODES], defaultValue=GEOID_EGM2008))
+        self.addParameter(QgsProcessingParameterRasterLayer("GEOID", tr("Custom geoid raster (N in metres, optional)"),
                                                             optional=True))
         self.addParameter(QgsProcessingParameterNumber("ANTENNA", tr("Subtract antenna height (m, 0 = none)"),
                                                        Qgis.ProcessingNumberParameterType.Double, 0, minValue=0))
@@ -232,8 +285,29 @@ class GnssQuality(BiruniAlgorithm):
         min_fix = LEVEL_MIN[self.parameterAsEnum(parameters, "MIN_FIX", context)]
         max_pdop = self.parameterAsDouble(parameters, "MAX_PDOP", context)
         min_sats = self.parameterAsInt(parameters, "MIN_SATS", context)
-        geoid = self.parameterAsRasterLayer(parameters, "GEOID", context)
+        geoid_mode = self.parameterAsEnum(parameters, "GEOID_MODE", context)
+        custom_geoid = self.parameterAsRasterLayer(parameters, "GEOID", context)
         antenna = self.parameterAsDouble(parameters, "ANTENNA", context)
+
+        geoid = None
+        geoid_name = ""
+        has_heights = ("height" in roles) or QgsWkbTypes.hasZ(src.wkbType())
+        if custom_geoid is not None and geoid_mode != GEOID_NONE:
+            geoid = custom_geoid
+            geoid_name = custom_geoid.name() or "custom"
+        elif geoid_mode == GEOID_EGM2008 and has_heights:
+            path, err = ensure_egm2008_geoid(feedback=feedback)
+            if path:
+                lyr = QgsRasterLayer(path, "EGM2008", "gdal")
+                if lyr.isValid():
+                    geoid = lyr
+                    geoid_name = "EGM2008 (us_nga_egm08_25.tif)"
+                    feedback.pushInfo(tr("Geoid model: EGM2008 (us_nga_egm08_25.tif, NGA Public Domain via PROJ-data)."))
+                else:
+                    feedback.pushWarning(tr("Could not open EGM2008 geoid grid at {p}.").format(p=path))
+            elif err:
+                feedback.pushWarning(tr("EGM2008 geoid was not applied: {e}").format(e=err))
+
         xf = None
         if geoid is not None:
             xf = QgsCoordinateTransform(src.sourceCrs(), geoid.crs(), context.transformContext())
@@ -256,8 +330,10 @@ class GnssQuality(BiruniAlgorithm):
 
         rows, stats = [], {"total": 0, "ok": 0, "by_fix": {}, "reasons": {}}
         total = src.featureCount() or 1
+        cancelled = False
         for k, f in enumerate(src.getFeatures()):
             if feedback.isCanceled():
+                cancelled = True
                 break
             q = {}
             if "h_acc" in roles:
@@ -283,10 +359,7 @@ class GnssQuality(BiruniAlgorithm):
                 g = f.geometry()
                 if not g.isNull():
                     try:
-                        p = xf.transform(g.asPoint())
-                        v, okv = geoid.dataProvider().sample(QgsPointXY(p), 1)
-                        if okv and math.isfinite(v):
-                            n_val = v
+                        n_val = sample_geoid(geoid, xf, g.asPoint())
                     except Exception:  # noqa: BLE001 - outside the model
                         n_val = None
                     h = None
@@ -309,17 +382,26 @@ class GnssQuality(BiruniAlgorithm):
                 stats["reasons"][kind] = stats["reasons"].get(kind, 0) + 1
             rows.append((f.id(), ok, reasons, q))
             feedback.setProgress(100 * k / total)
+        if cancelled:
+            feedback.pushWarning(tr("Cancelled after {n} points; the result is incomplete.").format(n=stats["total"]))
+            return {}
         bad = stats["total"] - stats["ok"]
         feedback.pushInfo(tr("{ok} of {n} points meet the requirement; {bad} do not.").format(
             ok=stats["ok"], n=stats["total"], bad=bad))
         report = self.parameterAsFileOutput(parameters, "REPORT", context)
         if report:
-            write_report(report, rows, stats, roles, (max_h, max_v, min_fix, max_pdop, min_sats))
+            write_report(report, rows, stats, roles, (max_h, max_v, min_fix, max_pdop, min_sats), geoid_name=geoid_name)
         return {"OUTPUT": dest, "REPORT": report or None, "TOTAL": stats["total"], "PASSED": stats["ok"],
-                "FAILED": bad}
+                "FAILED": bad, "GEOID_USED": geoid_name or None}
 
 
-def write_report(path, rows, stats, roles, limits):
+def _safe_cell(v):
+    if isinstance(v, str) and len(v) > 1 and v[0] in ("=", "+", "-", "@"):
+        return "'" + v
+    return v
+
+
+def write_report(path, rows, stats, roles, limits, geoid_name=""):
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
 
@@ -332,14 +414,19 @@ def write_report(path, rows, stats, roles, limits):
     ws.append([tr("GNSS quality check")])
     ws["A1"].font = Font(bold=True, size=14)
     ws.append([])
-    for label, value in ((tr("Points"), stats["total"]), (tr("Meet the requirement"), stats["ok"]),
-                         (tr("Do not meet it"), stats["total"] - stats["ok"]),
-                         (tr("Share meeting it (%)"), round(100 * stats["ok"] / max(stats["total"], 1), 1)),
-                         (tr("Required horizontal accuracy (m)"), max_h or "-"),
-                         (tr("Required vertical accuracy (m)"), max_v or "-"),
-                         (tr("Required solution"), tr(FIX_NAMES[min_fix]) if min_fix != "unknown" else "-"),
-                         (tr("Maximum PDOP"), max_pdop or "-"), (tr("Minimum satellites"), min_sats or "-")):
-        ws.append([label, value])
+    summary_rows = [
+        (tr("Points"), stats["total"]), (tr("Meet the requirement"), stats["ok"]),
+        (tr("Do not meet it"), stats["total"] - stats["ok"]),
+        (tr("Share meeting it (%)"), round(100 * stats["ok"] / max(stats["total"], 1), 1)),
+        (tr("Required horizontal accuracy (m)"), max_h or "-"),
+        (tr("Required vertical accuracy (m)"), max_v or "-"),
+        (tr("Required solution"), tr(FIX_NAMES[min_fix]) if min_fix != "unknown" else "-"),
+        (tr("Maximum PDOP"), max_pdop or "-"), (tr("Minimum satellites"), min_sats or "-"),
+    ]
+    if geoid_name:
+        summary_rows.append((tr("Geoid model"), geoid_name))
+    for label, value in summary_rows:
+        ws.append([_safe_cell(label), _safe_cell(value)])
         ws.cell(ws.max_row, 1).font = bold
     ws.append([])
     ws.append([tr("Solution"), tr("Points")])
@@ -347,7 +434,7 @@ def write_report(path, rows, stats, roles, limits):
         if stats["by_fix"].get(fx):
             ws.append([tr(FIX_NAMES[fx]), stats["by_fix"][fx]])
     ws.append([])
-    ws.append([tr("Columns used"), ", ".join(f"{r}={n}" for r, n in roles.items())])
+    ws.append([tr("Columns used"), _safe_cell(", ".join(f"{r}={n}" for r, n in roles.items()))])
     ws.column_dimensions["A"].width = 38
     ws.column_dimensions["B"].width = 22
     d = wb.create_sheet(tr("Points")[:31])
@@ -359,7 +446,7 @@ def write_report(path, rows, stats, roles, limits):
     red = PatternFill("solid", fgColor="F8D7DA")
     for fid, ok, reasons, q in rows:
         d.append([fid, tr("Yes") if ok else tr("No"), q.get("h_acc"), q.get("v_acc"), tr(FIX_NAMES[q["fix"]]),
-                  q.get("pdop"), q.get("sats"), "; ".join(reasons)])
+                  q.get("pdop"), q.get("sats"), _safe_cell("; ".join(reasons))])
         if not ok:
             for c in d[d.max_row]:
                 c.fill = red

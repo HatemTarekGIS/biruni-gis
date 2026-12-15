@@ -63,16 +63,23 @@ def link_text(info):
 
 
 def panel_qss(t):
+    from .theme import TOKENS
+
+    cb = t.get("control_border", t.get("border", TOKENS["light"]["control_border"]))
+    danger = t.get("danger", TOKENS["light"]["danger"])
     return f"""
 #BiruniGps QLabel#GpsValue {{ font-size: 11pt; font-weight: 600; color: {t['text']}; }}
 #BiruniGps QLabel#GpsKey {{ color: {t['text_dim']}; }}
 #BiruniGps QLabel#GpsHint {{ color: {t['text_dim']}; }}
 #BiruniGps QLabel#GpsAddress {{ font-size: 12pt; font-weight: 700; color: {t['accent']}; }}
 #BiruniGps QFrame#GpsCard {{ background: {t['panel']}; border: 1px solid {t['border']}; border-radius: 8px; }}
+#BiruniGps QLineEdit {{ border: 1px solid {cb}; border-radius: 5px; padding: 3px 6px;
+    background: {t.get('base', t['panel'])}; color: {t['text']}; }}
+#BiruniGps QLineEdit:focus {{ border-color: {t['accent']}; }}
 #BiruniGps QPushButton#GpsPrimary {{ background: {t['accent']}; color: {t['accent_text']}; border: none;
     border-radius: 6px; padding: 7px 14px; font-weight: 600; }}
 #BiruniGps QPushButton#GpsPrimary:hover {{ background: {t['accent_hover']}; }}
-#BiruniGps QPushButton#GpsRecord {{ background: #D64545; color: white; border: none; border-radius: 6px;
+#BiruniGps QPushButton#GpsRecord {{ background: {danger}; color: {t['accent_text']}; border: none; border-radius: 6px;
     padding: 7px 14px; font-weight: 600; }}
 #BiruniGps QPushButton#GpsRecord:disabled {{ background: {t['mid']}; }}
 """
@@ -169,11 +176,11 @@ class TrackingDock(QDockWidget):
         f3.setContentsMargins(0, 0, 0, 0)
         row = QHBoxLayout()
         self.com = QComboBox()
-        refresh = QPushButton(icons.icon("refresh", self.plugin.theme.tokens()["icon"]), "")
-        refresh.setToolTip(tr("Refresh"))
-        refresh.clicked.connect(self._fill_ports)
+        self.refresh_ports_btn = QPushButton(icons.icon("refresh", self.plugin.theme.tokens()["icon"]), "")
+        self.refresh_ports_btn.setToolTip(tr("Refresh"))
+        self.refresh_ports_btn.clicked.connect(self._fill_ports)
         row.addWidget(self.com, 1)
-        row.addWidget(refresh)
+        row.addWidget(self.refresh_ports_btn)
         f3.addRow(tr("COM port"), row)
         self.baud = QComboBox()
         for b in (4800, 9600, 19200, 38400, 57600, 115200):
@@ -220,7 +227,10 @@ class TrackingDock(QDockWidget):
             QgsSettings().setValue(KEY + "drive", bool(on))
             self.drive_tip.setText(tr("Keep it on: if the phone cannot reach this computer over the internet, positions still arrive through Google Drive (slower, but nothing is lost).") if on else
                                    tr("Recommended: turn it on. Without it, positions stop arriving when the phone cannot reach this computer over the internet."))
-            self.drive_tip.setStyleSheet("" if on else "color: #B45309;")
+            from .theme import TOKENS
+
+            warn = self.plugin.theme.tokens().get("warning", TOKENS["light"]["warning"])
+            self.drive_tip.setStyleSheet("" if on else f"color: {warn};")
 
         self.drive_box.toggled.connect(drive_toggled)
         f4.addWidget(self.drive_box)
@@ -296,10 +306,14 @@ class TrackingDock(QDockWidget):
         rv.addLayout(opts)
         v.addWidget(rec)
 
-        imp = QPushButton(icons.icon("file-import", self.plugin.theme.tokens()["icon"]),
-                          tr("Import a recorded track (GPX)…"))
-        imp.clicked.connect(lambda: self.plugin.runner.open_algorithm("biruni:analysetrack"))
-        v.addWidget(imp)
+        self.imp_btn = QPushButton(icons.icon("file-import", self.plugin.theme.tokens()["icon"]),
+                                   tr("Import a recorded track (GPX / NMEA / CSV / TCX)…"))
+        self.imp_btn.clicked.connect(lambda: self.plugin.runner.open_algorithm("biruni:analysetrack"))
+        v.addWidget(self.imp_btn)
+        self.exp_btn = QPushButton(icons.icon("file-export", self.plugin.theme.tokens()["icon"]),
+                                   tr("Export track (GPX / KML)…"))
+        self.exp_btn.clicked.connect(lambda: self.plugin.runner.open_algorithm("biruni:exporttrack"))
+        v.addWidget(self.exp_btn)
         v.addStretch(1)
         # scrolls on a short screen: without it the QR code was cut, or the main window grew past the screen
         self.body = body
@@ -320,7 +334,19 @@ class TrackingDock(QDockWidget):
         from .widgets import rtl_labels
 
         rtl_labels(self)
-        self.widget().setStyleSheet(panel_qss(self.plugin.theme.tokens()))
+        from .theme import TOKENS
+
+        t = self.plugin.theme.tokens()
+        self.widget().setStyleSheet(panel_qss(t))
+        if hasattr(self, "refresh_ports_btn"):
+            self.refresh_ports_btn.setIcon(icons.icon("refresh", t.get("icon", TOKENS["light"]["icon"])))
+        if hasattr(self, "imp_btn"):
+            self.imp_btn.setIcon(icons.icon("file-import", t.get("icon", TOKENS["light"]["icon"])))
+        if hasattr(self, "exp_btn"):
+            self.exp_btn.setIcon(icons.icon("file-export", t.get("icon", TOKENS["light"]["icon"])))
+        if hasattr(self, "drive_tip") and hasattr(self, "drive_box"):
+            warn = t.get("warning", TOKENS["light"]["warning"])
+            self.drive_tip.setStyleSheet("" if self.drive_box.isChecked() else f"color: {warn};")
 
     def _qr_shown(self, on):
         self.qr.setMinimumHeight(self.qr.pixmap().height() if on else 0)   # never squeezed: a cut code cannot be scanned

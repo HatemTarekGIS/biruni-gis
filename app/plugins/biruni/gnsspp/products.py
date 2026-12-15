@@ -26,6 +26,7 @@ from . import gtime
 
 USER_AGENT = "BiruniGIS-gnsspp/1"      # a name only: no contact details, nothing about the user
 TIMEOUT_S = 40
+MAX_BYTES = 120 * 1024 * 1024          # refuse anything larger than this (igs20.atx is ~45 MB)
 BRDC_BASE = "https://igs.bkg.bund.de/root_ftp/IGS/BRDC"
 ATX_URLS = ["https://igs.bkg.bund.de/root_ftp/IGS/station/general/igs20.atx",
             "https://files.igs.org/pub/station/general/igs20.atx"]
@@ -138,9 +139,11 @@ def _open(url, opener=None):
     return (opener or urllib.request.urlopen)(req, timeout=TIMEOUT_S)
 
 
-def _download(url, dest, opener=None, progress=None, cancelled=None, min_bytes=64):
+def _download(url, dest, opener=None, progress=None, cancelled=None, min_bytes=64, max_bytes=MAX_BYTES):
     """Download to ``dest`` atomically. ProductError (404 etc.) / Offline (network down). The file is checked to be a
     gzip when its name says so (a mirror's HTML error page must not be taken for data)."""
+    if not str(url).lower().startswith("https://"):
+        raise ProductError("only https URLs are allowed: %s" % url)
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     fd, part = tempfile.mkstemp(prefix=os.path.basename(dest) + ".", suffix=".part", dir=os.path.dirname(dest))
     os.close(fd)
@@ -148,6 +151,8 @@ def _download(url, dest, opener=None, progress=None, cancelled=None, min_bytes=6
         try:
             with _open(url, opener) as r, open(part, "wb") as f:
                 total = int(getattr(r, "length", 0) or 0)
+                if max_bytes and total > max_bytes:
+                    raise ProductError("%s: file is larger than %d MB" % (url, max_bytes // (1024 * 1024)))
                 done = 0
                 while True:
                     if cancelled is not None and cancelled():
@@ -155,8 +160,10 @@ def _download(url, dest, opener=None, progress=None, cancelled=None, min_bytes=6
                     buf = r.read(1 << 18)
                     if not buf:
                         break
-                    f.write(buf)
                     done += len(buf)
+                    if max_bytes and done > max_bytes:
+                        raise ProductError("%s: download exceeded %d MB limit" % (url, max_bytes // (1024 * 1024)))
+                    f.write(buf)
                     if progress is not None:
                         progress(done, total)
         except urllib.error.HTTPError as e:

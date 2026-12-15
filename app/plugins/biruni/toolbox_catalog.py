@@ -97,7 +97,7 @@ CATEGORIES = [
         "biruni:closestfacility", "biruni:odmatrix", "native:shortestpathpointtopoint", "native:shortestpathpointtolayer", "native:serviceareafrompoint",
     ]),
     ("gps", "GPS & field", "device-mobile-pin", [
-        "cmd:phone_gps", "cmd:field_photos", "biruni:analysetrack", "biruni:gnssquality", "biruni:whatsapplocations", "cmd:qfield_send", "cmd:qfield_back", "native:importphotos",
+        "cmd:phone_gps", "cmd:field_photos", "cmd:gnss_post", "biruni:analysetrack", "biruni:exporttrack", "biruni:photostopoints", "biruni:gnssquality", "biruni:whatsapplocations", "cmd:qfield_send", "cmd:qfield_back", "native:importphotos",
     ]),
     ("spatialstats", "Spatial statistics", "chart-dots-3", [
         "cmd:ss_advisor",

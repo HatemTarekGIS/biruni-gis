@@ -97,6 +97,7 @@ WORKBENCHES = {
             # data
             "add_postgis", "add_wms", "add_wfs", "add_xyz", "open_arcgis", "open_data", "overture",
             "dem_download", "indoor_map", "indoor_route", "indoor_send", "indoor_codes", "import_track", "gnss_quality",
+            "export_track", "gnss_post",
             "store_temporary",
             # edit: the office draws and divides parcels; the field side stays with the surveyor
             "tracing", "add_ring", "add_part",
@@ -139,7 +140,7 @@ WORKBENCHES = {
             "add_postgis", "add_wfs", "open_arcgis",
             "cad_to_gis", "dwg_import", "cad_georef", "quick_align", "lines_to_plots", "scan_parcels",
             "indoor_map", "indoor_route", "indoor_send", "indoor_codes", "cad_more",
-            "gnss_quality", "whatsapp_points", "store_temporary", "qfield_send", "qfield_back",
+            "gnss_quality", "gnss_post", "export_track", "whatsapp_points", "store_temporary", "qfield_send", "qfield_back",
             # edit: simple drawing
             "team_room", "rotate", "cut", "copy", "paste", "offset", "trim_extend", "simplify", "add_ring",
             "add_part", "topological", "tracing", "snapping_options",

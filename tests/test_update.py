@@ -563,7 +563,8 @@ m = client.check(URL, [pub], "0.2.0")
 client.stage(m, URL, installed)
 copy = os.path.join(UPDATES, "0.2.1", "biruni")
 pins = boot.installed_pins(installed)
-check(pins["keys"] == [pub] and pins["revoked"] == [], "the keys are read from the INSTALLED version.py")
+check(pins["keys"][0] == pub and len(pins["keys"]) == 2 and pins["revoked"] == [],
+      "the keys are read from the INSTALLED version.py (the signing key and the spare)")
 check(all(os.path.isfile(os.path.join(copy, n)) for n in (".biruni-manifest.json", ".biruni-manifest.sigs", ".biruni-update.json")),
       "the staged copy holds the signed list, its signatures and the mark")
 t0 = time.perf_counter()

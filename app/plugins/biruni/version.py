@@ -1,5 +1,5 @@
 APP_NAME = "Biruni GIS"
-VERSION = "0.3.18"
+VERSION = "0.4.0"
 # GitHub "owner/name" of the public repository; empty disables update checks
 # and problem-report links until the repository is published.
 REPO = "HatemTarekGIS/biruni-gis"
@@ -19,7 +19,7 @@ UPDATE_KEY = "ece4cf1d6f94010b495c5f537698205a7e83f56397508223d1e9047e5bf0c461"
 # update/boot.py reads this file as text to know which keys to trust before anything of Biruni is imported.
 UPDATE_KEYS = (
     UPDATE_KEY,
-    # "<64 hex characters: the public half of the spare key>",
+    "f920067c96005baf8fefbeef7258569ae52feecd15dfce051cb253fda6dd222a",   # the spare, kept off this computer
 )
 # Public halves of keys that were lost or leaked: a list signed by one of them is refused whatever else signed it.
 UPDATE_KEYS_REVOKED = (
