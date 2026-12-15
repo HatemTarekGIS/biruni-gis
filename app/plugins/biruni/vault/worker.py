@@ -5,6 +5,7 @@ import itertools
 import queue
 import threading
 
+from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QThread, pyqtSignal
 
 URGENT, NORMAL, LOW = 0, 5, 9
@@ -21,6 +22,7 @@ class Worker(QThread):
         self._outstanding = 0                 # asked for and not answered yet (waiting or running)
         self.generation = 0
         self.ran = 0
+        self.closed = False
         self.done.connect(self._answered)     # first slot: runs on the main thread before the pane's
 
     def _count(self, k):
@@ -31,6 +33,8 @@ class Worker(QThread):
         self._count(-1)
 
     def submit(self, job_id, fn, *args, priority=NORMAL):
+        if self.closed:     # a late refresh of a pane being removed would start the thread again
+            return
         self._count(1)
         self._q.put((priority, next(self._n), job_id, fn, args, self.generation))
         if not self.isRunning():
@@ -67,8 +71,13 @@ class Worker(QThread):
             self.ran += 1
             self.done.emit(job_id, result, gen)
 
-    def stop(self):
+    def stop(self, wait_ms=4000):
+        """For good. Destroying a QThread that still runs ends the whole program, so one that is stuck in a slow read
+        (a network drive) is left to itself: it belongs to nobody and goes with the process."""
+        self.closed = True
         self.new_generation()
         if self.isRunning():
             self._q.put((-1, -1, "", None, (), self.generation))
-            self.wait(4000)
+            if not self.wait(wait_ms):
+                self.setParent(None)
+                sip.transferto(self, None)

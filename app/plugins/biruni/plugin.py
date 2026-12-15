@@ -8,7 +8,7 @@ from qgis.PyQt.QtGui import QAction, QKeySequence
 from qgis.PyQt.QtWidgets import (QApplication, QDockWidget, QLabel, QMenu, QMessageBox, QToolBar,
                                  QToolButton, QWidgetAction)
 
-from . import i18n, icons
+from . import engine_icons, i18n, icons
 from .activity import ActivityLogger
 from .algorithms import BiruniProvider
 from .branding import Branding
@@ -122,6 +122,7 @@ class BiruniPlugin(QObject):
         # theme because QGIS resets the application stylesheet during startup.
         self.build_ribbon(self.shell.ribbon)
         self.theme.apply()
+        self._optional("engine icon theme", engine_icons.keep_theme)    # QGIS resets this one too
         self.shell.apply()
         self.start.sync()
         self.toolbox.load()
@@ -398,7 +399,8 @@ class BiruniPlugin(QObject):
             return undo
 
         skip = set(filter(None, os.environ.get("BIRUNI_SKIP_EXTRAS", "").split(",")))  # for tracking down issues
-        parts = (("menus", self._install_menus), ("layer facts", layer_facts), ("autosave", autosave), ("area filter", area_filter),
+        parts = (("engine icon theme", engine_icons.install_theme), ("engine icons", self._install_engine_icons),
+                 ("menus", self._install_menus), ("layer facts", layer_facts), ("autosave", autosave), ("area filter", area_filter),
                  ("explain", explain), ("arabic labels", arabic), ("selection sets", selections),
                  ("table functions", table_functions), ("edit guard", edit_guard), ("spatial rules", spatial_rules),
                  ("charter language", charter_language),
@@ -900,6 +902,9 @@ class BiruniPlugin(QObject):
             self.build_plugins_tab()
 
     # ---- menus ---------------------------------------------------------
+    def _install_engine_icons(self):
+        return engine_icons.install(self)
+
     def _install_menus(self):
         return host_for(self).teardown
 
