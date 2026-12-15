@@ -80,6 +80,12 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; over an older installation: takes the files this engine no longer carries out of the old one (see [Run])
+Source: "..\scripts\trim_engine.py"; DestDir: "{tmp}"; Flags: deleteafterinstall
+
+[InstallDelete]
+; Biruni's own code is replaced whole: a tool that is no longer part of it must not stay from an older version
+Type: filesandordirs; Name: "{app}\app\plugins\biruni"
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "{#AppName}"
@@ -106,6 +112,7 @@ Root: HKA; Subkey: "Software\Classes\.mapx\OpenWithProgids"; ValueType: none; Va
 Root: HKA; Subkey: "Software\Classes\.lyrx\OpenWithProgids"; ValueType: none; ValueName: "BiruniGIS.Project"; Flags: uninsdeletevalue
 
 [Run]
+Filename: "{app}\engine\apps\Python312\python.exe"; Parameters: "-I ""{tmp}\trim_engine.py"" ""{app}\engine"""; StatusMsg: "{cm:PreparingEngine}"; Flags: runhidden waituntilterminated; Check: OldEngineHere
 Filename: "{cmd}"; Parameters: "/c """"{app}\app\scripts\engine-postinstall.bat"" ""{app}\engine"""""; StatusMsg: "{cm:PreparingEngine}"; Flags: runhidden waituntilterminated
 ; Phone GPS: let phones on the network reach Biruni on the NMEA port only (UDP + TCP 10110).
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""Biruni GIS GPS (UDP)"" dir=in action=allow protocol=UDP profile=private,domain localport=10110 program=""{app}\engine\bin\qgis-bin.exe"""; Flags: runhidden waituntilterminated; Check: IsAdminInstallMode
@@ -133,6 +140,13 @@ var
   PrivacyPage: TWizardPage;
   UpdateCheckBox: TNewCheckBox;
   StampText: String;
+
+{ The engine of 0.3.x carried Python's own test suite; the lighter one does not. Its folder still being here means
+  the installation went over an older one. }
+function OldEngineHere: Boolean;
+begin
+  Result := DirExists(ExpandConstant('{app}\engine\apps\Python312\Lib\test'));
+end;
 
 function SwitchGiven(const Name: String): Boolean;
 var
