@@ -1,5 +1,5 @@
 {
-"expires": 1801194647,
+"expires": 1801196956,
 "files": {
 "__init__.py": [
 "daa72be6b7bc917c4355db40e16293ec753394afd11c6dc34c36f25bfb6e30cd",
@@ -594,8 +594,8 @@
 7296
 ],
 "coords_dock.py": [
-"15bd09a47adda40a1d5f24f0e758e25149fa779b6a914db6984b075718bbc952",
-8610
+"233c098cc6f9b3c203d95467cc95cddc4d83184ef9027d53479b393148227574",
+8676
 ],
 "coverage/__init__.py": [
 "ffb5802d43c9116ad2987963f49f3abf952e27cc3aa048056cb37e65049160dd",
@@ -826,8 +826,8 @@
 52239
 ],
 "editing/create_pane.py": [
-"e4a7255dddebfac257dd9685de044c35e1b03094811e76005ca60001ffab5c4c",
-24091
+"c9c211a475539c0254f687dba02cda38e7d5afabac2177cac0ba859ac55a03a5",
+24158
 ],
 "editing/entry.py": [
 "df5d0d65cd4f2bbd25313d26a56b566c968caa1d37fad81d654b1981d21da170",
@@ -846,8 +846,8 @@
 37150
 ],
 "editing/modify_pane.py": [
-"b9c020f70b6215aeb7fb5de7874357db0b4ad74542e498f503c2be57cf38f056",
-48854
+"5aed7c8b65f0281c59770d1584e175deb73955bfcb63ab9acd2285c5dd626633",
+48921
 ],
 "editing/modify_tools.py": [
 "dabfe20b1368c71dd1b7112e45eece128c1d6289c6c07047d7bbe6dd58b92454",
@@ -990,8 +990,8 @@
 12137
 ],
 "field_photos/dock.py": [
-"984831227bd292e0468d319302d826923b70752363288fc4c698e7aa45fa7bea",
-190938
+"ac42a2042519c91aee2d9adf2d8a2aa2fd2c70e8812157d16de14164072d26f5",
+191382
 ],
 "field_photos/drive.py": [
 "77b55059d29e093bc4393caf06e868567e8a24740acf73fa30854b2c7a6ea0ce",
@@ -1526,8 +1526,8 @@
 10462
 ],
 "learn/lessons.py": [
-"ea5da67a29e8e072ed230c1cafa1dc42082909b785d0399c285ec7dad95acad3",
-12203
+"c6411368ea245584a3fbad71ca3161f4a980078545981174ac67c8fb6f298c06",
+12270
 ],
 "learn/locator.py": [
 "db48afc663ef5e8d06f6df7175506a670779325cccfad475d92d5d2fdf283878",
@@ -1566,8 +1566,8 @@
 177
 ],
 "live_share/dock.py": [
-"5479ae4f35250038470dcaa066695e41753b9ea540a6ababf60c3192e58d83be",
-8990
+"5c5ce5346e346cb43087609186c77f05425d871b190589ee4214a4b6aa1cdfa6",
+9057
 ],
 "live_share/server.py": [
 "3dffb068d5f516e0ef48bb9ba8b0f4c22b3ede32f3635c34b6fbe43910c6fd3d",
@@ -1794,8 +1794,8 @@
 189
 ],
 "phone_hub/dock.py": [
-"56dbe596c3334942b085238429e8b2a008bd39e95cb5add12555b0bc1ae91bbd",
-12154
+"b26b461b72e93272c18be303219f8d873d5b814fe098685d8810ff8a96c7a0b9",
+12221
 ],
 "phone_hub/features.py": [
 "014073dcdb4a521c95caad918919487f528deea814ffe8d94c195d9646845623",
@@ -1822,8 +1822,8 @@
 1481
 ],
 "plugin.py": [
-"80ead407a569ce8fe076473afeb226cee2de42bf4e36a1edd2e23a8ee6952436",
-47206
+"31eef760ada21a7c474c4cc35f49bee0f35b45155f64e051d6b32dd6e9a3e5b4",
+47651
 ],
 "portal/SPEC.md": [
 "1480573e87da1c36fa812128475bee90eca964b12ab81de059ea011d5a1ff450",
@@ -4378,8 +4378,8 @@
 46166
 ],
 "stops/pane.py": [
-"d5049aa49cae32623d25e77baa095a67a83e54daf9a47ef8afff7ca1487805a2",
-29353
+"6e09241cee8285c381289709a895d8d4a2599c03a6dec8d65f9fb44c8de6405c",
+29420
 ],
 "stops/stoplist.py": [
 "6f87633576528acf694bace699a0644d56f28545bdf5f6992bb5499386fe89c6",
@@ -4390,8 +4390,8 @@
 7154
 ],
 "support.py": [
-"3bd23d7b28611729b8b94a733366646e871f7793ee6c8001a63325c2d5945a42",
-25805
+"088c2628701e8bd6a484a1fdbdb561547cfada39bd53bcae5bd4baa9b81097e3",
+25890
 ],
 "survey/__init__.py": [
 "81bf26f5fdd602809308339aa39fc0b112b00d17507aea15b4464633432dfe35",
@@ -4402,8 +4402,8 @@
 10112
 ],
 "survey/cogo_dock.py": [
-"63ea768916f7e0a107979d6cdf3e8f951dc90ec450e9dca778a1fcda7d49159c",
-19151
+"4f3363e8ad59cf04d8861928dde1dad868622faa4b3bc46d3f8a24fc2f439091",
+19218
 ],
 "survey/cogo_geom.py": [
 "14dfc37ed13131312384b8386bf4de01fcf9e57f690743c82cfbb7670577c374",
@@ -4450,8 +4450,8 @@
 2000
 ],
 "team/dock.py": [
-"1149f5dc922f2f17d5cdfb8a64b3d8e0ddf3a6b4f5fe4ff09a540774a8001261",
-83911
+"e9a96129849509a4dfd916628078de047e77aff27f9bf1294c7a6459b718f0b2",
+83978
 ],
 "team/drive_ui.py": [
 "0dcc3b64ee57cb6abac91d5841109015e5b788ad5f9ba135baa9ee14b70f3c56",
@@ -4594,8 +4594,8 @@
 30505
 ],
 "theme.py": [
-"4e22196d3b9fbcb0ead3489015bbed85593cb06b3d84049c5049c5a71ad40765",
-8608
+"39f819f67fba4c8ec11d6461be528ae238d6cc88a22f1363e07c93e24baafceb",
+9443
 ],
 "thesis/__init__.py": [
 "4abdfd2e079381f136818aba74818c7db27f98a063947317bef78ff9130849e9",
@@ -4650,8 +4650,8 @@
 29533
 ],
 "tracking.py": [
-"9b6a12cae75ab121ae5359b6c272315e888aa1b7b787253130ce01a60f0431c5",
-32817
+"8333992e7e494c5e3c7284c7cad0bb81eeb88cbf7641b23efc8e4546c7a02eea",
+32883
 ],
 "trends_ui.py": [
 "8cd0495db63d65931d177720c20483cc0efa38e507b7b29381bf92c981bc4538",
@@ -4670,8 +4670,8 @@
 15790
 ],
 "update/client.py": [
-"e5e804f8693c1e2fad5394d8bc6f90532dce1680be485d05b71df8c6810b480c",
-16143
+"d9d4c7e68f8be3a3849451b89d3b6e24c2f5f4111d4eeb392cc8d0e3e6033461",
+16773
 ],
 "vault/__init__.py": [
 "f30e96c4436637f37c9dd1f2016b7842a09bd752a8ba4131b2078fa5d8016141",
@@ -4682,8 +4682,8 @@
 18155
 ],
 "vault/dock.py": [
-"86fb267b2ca41b4e0a1412c76c33da395d241a876996b157c24b1cd766f324bb",
-96904
+"2775c9225e3739918065b5d7aa46f347b16943db54d1963142fe91569f43aba7",
+96971
 ],
 "vault/kinds.py": [
 "186f98139e9cd0e0a222b7f68e5facc54db9d3d7b041439b3ccb2b6500882506",
@@ -4714,7 +4714,7 @@
 724
 ],
 "version.py": [
-"a77ef4a7886d92743ee8d7deaa8cc4c87a8a0dd7f56fc64975401088695a247f",
+"6fc97f2903e4f11309c1620602b9d37360e8496e622d553e3179af0636818f88",
 1735
 ],
 "watermark/__init__.py": [
@@ -4734,8 +4734,8 @@
 1708
 ],
 "widgets.py": [
-"c43bf9ddd0b795d383e25bda14790b2834608defa63fd80de323cc6bee46be2b",
-1715
+"f1de36c4b7e8be7494d3c9f9e398dc61fe1babdb939ed6dd3197d279dbe3a012",
+2454
 ],
 "workbench.py": [
 "bf5d3a5d73fae18abdfdf3d4cf84d0b35354c94e313cb3d1ba52ae845e10fdd5",
@@ -4744,10 +4744,10 @@
 },
 "format": "biruni-update",
 "notes": {
-"ar": "المهام الميدانية بشكل جديد: شاشة بالكروت، ومعالج من ثلاث خطوات لإنشاء مهمة بموعد تسليم ومكان وفريق، ومعرض للقوالب ومحرر جديد بإصدارات ومعاينة. أصبحت القوالب الجاهزة قالبين فقط. صفحة الهاتف تدعم الشروط والتلميحات والوحدات وتعرض مهامك أولًا. وإصلاح عشرات المشكلات في تبويب البيانات، منها حزم المشروع بأمان دون الملفات الخاصة، وحساب NDVI، وتنزيل الارتفاعات وOverture، وحفظ DWG.",
-"en": "Field jobs redesigned: a card view, a three-step wizard for new jobs with due date, place and team, and a template gallery with a new editor, versions and preview. The built-in templates are now two. The phone page supports conditions, hints and units and lists your jobs first. Plus dozens of fixes in the Data tab, including safe project packaging without private files, NDVI, elevation and Overture downloads, and DWG saving."
+"ar": "إصلاح البحث عن التحديثات: كان أول بحث بعد تشغيل البرنامج يفشل برسالة عن التوقيع. اللوحات المفتوحة تتبع الآن المظهر الداكن فورًا، ومربعات الاختيار واضحة فيه، والعناوين اللاتينية تصطف إلى اليمين في الواجهة العربية.",
+"en": "Fixes the update check: the first check after a start failed with a message about the signature. Open panels now follow the dark theme at once, empty check boxes can be seen in it, and Latin titles line up on the right in the Arabic interface."
 },
-"published": "2026-12-15T03:50:47+00:00",
-"seq": 1797306647,
-"version": "0.3.16"
+"published": "2026-12-15T04:29:16+00:00",
+"seq": 1797308956,
+"version": "0.3.17"
 }
