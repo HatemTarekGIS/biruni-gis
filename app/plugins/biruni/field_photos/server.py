@@ -30,7 +30,13 @@ from urllib.parse import parse_qs, urlsplit
 from ..i18n import tr
 from ..local_server import ExclusiveServer
 from . import page_avg, page_gnss, page_nav, page_safe, page_scan, page_shift
-from .capture import DEV_RE as CAP_DEV_RE, JOB_ID_RE, _barcode, clean_cap, clean_gps
+from .capture import DEV_RE as CAP_DEV_RE, JOB_ID_RE, TEXT_PATTERNS, _barcode, clean_cap, clean_gps
+
+# What the phone page honours of the Tier B template keys (names as capture.schema_features gives them). The editor
+# shows a control only for a feature listed here (capture_library.phone_features), so add a name only when the page
+# really does what the key says.
+CAP_FEATURES = ("hint", "unit", "dec", "default", "cond", "len", "pat", "other", "node_hint", "shot", "pages",
+                "new_types")
 
 PHOTO_PORT = 10112
 MAX_PHOTO = 40 * 1024 * 1024
@@ -2245,6 +2251,23 @@ def phone_texts(tr):
             "capNeedPhotoMany": tr("needs {n} more photo"),
             "capNeedQ": tr("missing required answers"),
             "capNeedInst": tr("needs {have}/{min}"), "capDone": tr("Done"), "capOpt": tr("Optional"),
+            # job list, free-text choice, validation and photo guidance (capture Tier B, phase 4)
+            "capMine": tr("My jobs"), "capOthers": tr("Other jobs"),
+            "capDue": tr("Due {d}"), "capLate": tr("Late"),
+            "capPrev": tr("Previous"), "capNext": tr("Next"), "capPageOf": tr("Section {n} of {total}"),
+            "capOther": tr("Other…"), "capOtherHint": tr("Write it here"),
+            "capShotDir": tr("Aim the camera towards {dir}° (± {tol}°)"),
+            "capShotL": tr("Hold the phone sideways (landscape)"), "capShotP": tr("Hold the phone upright (portrait)"),
+            "capOffDir": tr("The camera points to {cur}°; this photo should face {dir}° (± {tol}°)."),
+            "capOffL": tr("This photo should be taken in landscape (phone sideways)."),
+            "capOffP": tr("This photo should be taken in portrait (phone upright)."),
+            "capBadLen": tr("Length must be between {min} and {max} characters."),
+            "capBadDec": tr("At most {n} decimal places."), "capBadDec0": tr("Whole number only."),
+            "capBadPat": tr("Enter {what}."),
+            "patDigits": tr("digits only"), "patPhoneEg": tr("an Egyptian mobile number"),
+            "patPhoneSa": tr("a Saudi mobile number"), "patNidEg": tr("a 14-digit Egyptian national ID number"),
+            "patNidSa": tr("a 10-digit Saudi national ID or residency number"),
+            "patEmail": tr("a valid email address"), "patPlate": tr("a plate number (3 to 12 letters or digits)"),
             # no-loss item states, copy counts & end-of-day reminder (phase P1)
             "stPhone": tr("Saved on the phone"),
             "stCloud": tr("☁️ Reached the cloud, waiting for the office"),
@@ -2358,6 +2381,108 @@ _PHONE_I18N_P5 = {
 }
 
 
+# The texts of the capture Tier B features (job list, free-text choice, validation, photo guidance). They are used when a
+# language file has no translation of the English text yet (same rule as _PHONE_I18N_P5).
+_PHONE_I18N_P4 = {
+    "ar": {
+        "capMine": "مهامي", "capOthers": "مهام أخرى", "capDue": "الموعد: {d}", "capLate": "متأخرة",
+        "capPrev": "السابق", "capNext": "التالي", "capPageOf": "القسم {n} من {total}",
+        "capOther": "غير ذلك…", "capOtherHint": "اكتب هنا",
+        "capShotDir": "وجّه الكاميرا نحو {dir}° (± {tol}°)",
+        "capShotL": "أمسك الهاتف بالعرض (أفقيًا)", "capShotP": "أمسك الهاتف بالطول (رأسيًا)",
+        "capOffDir": "الكاميرا تتجه نحو {cur}°، والمطلوب لهذه الصورة {dir}° (± {tol}°).",
+        "capOffL": "المطلوب لهذه الصورة تصويرها بالعرض (أفقيًا).",
+        "capOffP": "المطلوب لهذه الصورة تصويرها بالطول (رأسيًا).",
+        "capBadLen": "يجب أن يكون الطول بين {min} و{max} حرفًا.",
+        "capBadDec": "الحد الأقصى {n} منازل عشرية.", "capBadDec0": "يُقبل عدد صحيح فقط.",
+        "capBadPat": "أدخل {what}.",
+        "patDigits": "أرقامًا فقط", "patPhoneEg": "رقم جوال مصري", "patPhoneSa": "رقم جوال سعودي",
+        "patNidEg": "رقمًا قوميًا مصريًا من 14 رقمًا", "patNidSa": "رقم هوية أو إقامة سعودية من 10 أرقام",
+        "patEmail": "بريدًا إلكترونيًا صحيحًا", "patPlate": "رقم لوحة (من 3 إلى 12 حرفًا أو رقمًا)",
+    },
+    "es": {
+        "capMine": "Mis trabajos", "capOthers": "Otros trabajos", "capDue": "Vence: {d}", "capLate": "Atrasada",
+        "capPrev": "Anterior", "capNext": "Siguiente", "capPageOf": "Sección {n} de {total}",
+        "capOther": "Otro…", "capOtherHint": "Escríbalo aquí",
+        "capShotDir": "Apunte la cámara hacia {dir}° (± {tol}°)",
+        "capShotL": "Sostenga el teléfono en horizontal", "capShotP": "Sostenga el teléfono en vertical",
+        "capOffDir": "La cámara apunta a {cur}°; esta foto debe mirar hacia {dir}° (± {tol}°).",
+        "capOffL": "Esta foto debe tomarse en horizontal.", "capOffP": "Esta foto debe tomarse en vertical.",
+        "capBadLen": "La longitud debe estar entre {min} y {max} caracteres.",
+        "capBadDec": "Máximo {n} decimales.", "capBadDec0": "Solo se admite un número entero.",
+        "capBadPat": "Introduzca {what}.",
+        "patDigits": "solo dígitos", "patPhoneEg": "un número de móvil egipcio", "patPhoneSa": "un número de móvil saudí",
+        "patNidEg": "un documento nacional egipcio de 14 dígitos",
+        "patNidSa": "un documento de identidad o residencia saudí de 10 dígitos",
+        "patEmail": "un correo electrónico válido", "patPlate": "una matrícula (de 3 a 12 letras o dígitos)",
+    },
+    "fa": {
+        "capMine": "کارهای من", "capOthers": "کارهای دیگر", "capDue": "سررسید: {d}", "capLate": "عقب‌افتاده",
+        "capPrev": "قبلی", "capNext": "بعدی", "capPageOf": "بخش {n} از {total}",
+        "capOther": "سایر…", "capOtherHint": "اینجا بنویسید",
+        "capShotDir": "دوربین را به سمت {dir}° (± {tol}°) بگیرید",
+        "capShotL": "گوشی را افقی نگه دارید", "capShotP": "گوشی را عمودی نگه دارید",
+        "capOffDir": "دوربین به سمت {cur}° است؛ این عکس باید رو به {dir}° (± {tol}°) باشد.",
+        "capOffL": "این عکس باید به‌صورت افقی گرفته شود.", "capOffP": "این عکس باید به‌صورت عمودی گرفته شود.",
+        "capBadLen": "طول باید بین {min} و {max} نویسه باشد.",
+        "capBadDec": "حداکثر {n} رقم اعشار.", "capBadDec0": "فقط عدد صحیح پذیرفته می‌شود.",
+        "capBadPat": "{what} را وارد کنید.",
+        "patDigits": "فقط ارقام", "patPhoneEg": "شمارهٔ موبایل مصری", "patPhoneSa": "شمارهٔ موبایل عربستانی",
+        "patNidEg": "شناسهٔ ملی ۱۴ رقمی مصری", "patNidSa": "شناسهٔ ملی یا اقامت ۱۰ رقمی عربستان",
+        "patEmail": "نشانی ایمیل معتبر", "patPlate": "شمارهٔ پلاک (۳ تا ۱۲ حرف یا رقم)",
+    },
+    "fr": {
+        "capMine": "Mes missions", "capOthers": "Autres missions", "capDue": "Échéance : {d}", "capLate": "En retard",
+        "capPrev": "Précédent", "capNext": "Suivant", "capPageOf": "Section {n} sur {total}",
+        "capOther": "Autre…", "capOtherHint": "Écrivez-le ici",
+        "capShotDir": "Orientez l’appareil vers {dir}° (± {tol}°)",
+        "capShotL": "Tenez le téléphone à l’horizontale", "capShotP": "Tenez le téléphone à la verticale",
+        "capOffDir": "L’appareil vise {cur}° ; cette photo doit être orientée vers {dir}° (± {tol}°).",
+        "capOffL": "Cette photo doit être prise en mode paysage.", "capOffP": "Cette photo doit être prise en mode portrait.",
+        "capBadLen": "La longueur doit être comprise entre {min} et {max} caractères.",
+        "capBadDec": "{n} décimales au maximum.", "capBadDec0": "Un nombre entier uniquement.",
+        "capBadPat": "Saisissez {what}.",
+        "patDigits": "des chiffres uniquement", "patPhoneEg": "un numéro de mobile égyptien",
+        "patPhoneSa": "un numéro de mobile saoudien", "patNidEg": "un numéro national égyptien à 14 chiffres",
+        "patNidSa": "un numéro d’identité ou de résidence saoudien à 10 chiffres",
+        "patEmail": "une adresse e-mail valide", "patPlate": "une plaque d’immatriculation (3 à 12 lettres ou chiffres)",
+    },
+    "pt_BR": {
+        "capMine": "Meus trabalhos", "capOthers": "Outros trabalhos", "capDue": "Prazo: {d}", "capLate": "Atrasada",
+        "capPrev": "Anterior", "capNext": "Próximo", "capPageOf": "Seção {n} de {total}",
+        "capOther": "Outro…", "capOtherHint": "Escreva aqui",
+        "capShotDir": "Aponte a câmera para {dir}° (± {tol}°)",
+        "capShotL": "Segure o telefone na horizontal", "capShotP": "Segure o telefone na vertical",
+        "capOffDir": "A câmera aponta para {cur}°; esta foto deve ficar voltada para {dir}° (± {tol}°).",
+        "capOffL": "Esta foto deve ser tirada na horizontal (paisagem).",
+        "capOffP": "Esta foto deve ser tirada na vertical (retrato).",
+        "capBadLen": "O comprimento deve ficar entre {min} e {max} caracteres.",
+        "capBadDec": "No máximo {n} casas decimais.", "capBadDec0": "Somente número inteiro.",
+        "capBadPat": "Informe {what}.",
+        "patDigits": "somente dígitos", "patPhoneEg": "um número de celular egípcio",
+        "patPhoneSa": "um número de celular saudita", "patNidEg": "um documento nacional egípcio de 14 dígitos",
+        "patNidSa": "um documento de identidade ou residência saudita de 10 dígitos",
+        "patEmail": "um e-mail válido", "patPlate": "uma placa (3 a 12 letras ou dígitos)",
+    },
+    "tr": {
+        "capMine": "İşlerim", "capOthers": "Diğer işler", "capDue": "Son tarih: {d}", "capLate": "Gecikmiş",
+        "capPrev": "Önceki", "capNext": "Sonraki", "capPageOf": "Bölüm {n} / {total}",
+        "capOther": "Diğer…", "capOtherHint": "Buraya yazın",
+        "capShotDir": "Kamerayı {dir}° (± {tol}°) yönüne çevirin",
+        "capShotL": "Telefonu yatay tutun", "capShotP": "Telefonu dikey tutun",
+        "capOffDir": "Kamera {cur}° yönünü gösteriyor; bu fotoğraf {dir}° (± {tol}°) yönüne bakmalı.",
+        "capOffL": "Bu fotoğraf yatay çekilmeli.", "capOffP": "Bu fotoğraf dikey çekilmeli.",
+        "capBadLen": "Uzunluk {min} ile {max} karakter arasında olmalı.",
+        "capBadDec": "En fazla {n} ondalık basamak.", "capBadDec0": "Yalnızca tam sayı.",
+        "capBadPat": "{what} girin.",
+        "patDigits": "yalnızca rakam", "patPhoneEg": "bir Mısır cep telefonu numarası",
+        "patPhoneSa": "bir Suudi cep telefonu numarası", "patNidEg": "14 haneli bir Mısır ulusal kimlik numarası",
+        "patNidSa": "10 haneli bir Suudi kimlik veya ikamet numarası",
+        "patEmail": "geçerli bir e-posta adresi", "patPlate": "bir plaka (3 ile 12 harf veya rakam)",
+    },
+}
+
+
 def all_phone_texts():
     """The phone page's texts in every language Biruni has, so the page can switch."""
     folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "i18n")
@@ -2371,10 +2496,11 @@ def all_phone_texts():
             except (OSError, ValueError):
                 continue
             d = phone_texts(lambda s, t=table: t.get(s) or s)
-            if code in _PHONE_I18N_P5:
-                for k, v in _PHONE_I18N_P5[code].items():
-                    if d.get(k) == out["en"].get(k):
-                        d[k] = v
+            for extra in (_PHONE_I18N_P5, _PHONE_I18N_P4):
+                if code in extra:
+                    for k, v in extra[code].items():
+                        if d.get(k) == out["en"].get(k):
+                            d[k] = v
             out[code] = d
     return out
 
@@ -2601,6 +2727,26 @@ input.in:focus{border-color:var(--accent)}
  background:var(--bg);font-size:13px;color:var(--poor)}.cmiss ul{margin:6px 0 0;padding-inline-start:18px}
 .cpanel{max-height:86vh;overflow-y:auto}.cpath{font-weight:700;font-size:16px;padding:2px 4px 10px}
 .cbox{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.fhint{font-size:12px;color:var(--dim);margin:-3px 0 7px;overflow-wrap:anywhere}
+.funit{display:flex;align-items:center;gap:8px}.funit input.in{flex:1;min-width:0}
+.funit .unit{flex:none;font-size:14px;font-weight:600;color:var(--dim)}
+textarea.in{width:100%;font:inherit;padding:12px 14px;border-radius:13px;border:1px solid var(--line);
+ background:var(--bg);color:var(--text);outline:none;transition:border-color .15s;min-height:84px;resize:vertical}
+textarea.in:focus{border-color:var(--accent)}.fld.bad textarea.in{border-color:var(--poor)}
+.fother{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}.fother input.in{flex:1;min-width:140px}
+.fother button{flex:none;font-size:15px;font-weight:600;padding:8px 15px;border-radius:999px;border:1px solid var(--line);
+ background:var(--bg);color:var(--text)}
+.fother button.sel{background:var(--accent);border-color:var(--accent);color:var(--ink)}
+.finfo{padding:10px 12px;border-radius:12px;border:1px dashed var(--line);background:var(--bg);font-size:14px;
+ overflow-wrap:anywhere}.finfo .fhint{margin:4px 0 0}
+.panel .fhint{padding:0 12px}.panel .finfo .fhint{padding:0}
+.cnh{font-size:12px;color:var(--dim);margin-top:3px;overflow-wrap:anywhere}
+.cnhint{font-size:13px;padding:0 4px 8px;overflow-wrap:anywhere}
+.cshot{font-size:13px;font-weight:600;margin:0 4px 10px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);
+ background:var(--bg);overflow-wrap:anywhere}
+.cdue{font-size:13px;color:var(--dim);margin:-4px 0 8px}.cdue.late{color:var(--poor);font-weight:700}
+.cpager{margin-top:10px}.cnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
+.cnav .ghost{flex:none;min-width:88px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}/*MODCSS*/
 </style></head><body>
 <header class="top">
@@ -2653,7 +2799,11 @@ input.in:focus{border-color:var(--accent)}
  <div class="card hide" id="capCard">
   <div class="row"><span class="lbl" id="lCap"></span><span class="cprog" id="capProg"></span></div>
   <select class="csel" id="capJob"></select>
+  <div class="cdue hide" id="capDue"></div>
+  <div class="kinds cpager hide" id="capPager"></div>
   <div class="ctree" id="capTree"></div>
+  <div class="cnav hide" id="capNav"><button class="ghost" id="capPrev" type="button"></button>
+   <span class="cprog" id="capPageNo"></span><button class="ghost" id="capNext" type="button"></button></div>
   <div class="cmiss hide" id="capMiss"></div>
   <button class="ghost cfin" id="capFin" type="button"></button>
  </div>
@@ -2692,6 +2842,8 @@ input.in:focus{border-color:var(--accent)}
  <button type="button" id="handCancel"></button></div></div>
 <div class="sheet hide" id="capSheet"><div class="panel cpanel"><div class="grab"></div>
  <div class="cpath" id="capPath"></div>
+ <div class="cnhint hide" id="capHint"></div>
+ <div class="cshot hide" id="capShotTip"></div>
  <div id="capForm"></div>
  <div class="fld"><span class="lbl" id="lCapNote"></span><input type="text" class="in" id="capNote" enterkeyhint="done" autocomplete="off"></div>
  <button class="primary" id="capShoot" type="button"></button>
@@ -2869,33 +3021,79 @@ function cleanForm(a){const out=[];if(!Array.isArray(a))return out;
  while(out.length&&JSON.stringify(out).length>20000)out.pop();
  return out}
 function fldBox(root,name){for(const e of root.querySelectorAll('.fld'))if(e.dataset&&e.dataset.name===name)return e;return null}
-function drawFormIn(box,form,vmap,onch){if(!box)return;box.textContent='';(form||[]).forEach(f=>{const d=document.createElement('div');d.className='fld';
- d.dataset.name=f.name;const l=document.createElement('span');l.className='lbl';l.textContent=f.label;
- if(f.req){const r=document.createElement('span');r.className='req';r.textContent='*';r.title=T.required;l.appendChild(r)}d.appendChild(l);
- if(['choice','multi','yesno'].includes(f.type)){const c=document.createElement('div');c.className='kinds';chips(f,c,vmap,onch);d.appendChild(c)}
- else{const i=document.createElement('input');i.className='in';i.autocomplete='off';i.enterKeyHint='next';
-  i.type=f.type==='date'?'date':'text';if(f.type==='number')i.inputMode='decimal';if(f.type==='integer')i.inputMode='numeric';if(f.type!=='text')i.dir='ltr';
-  if(f.type==='text'||f.type==='barcode')i.maxLength=250;
-  if(f.min!=null||f.max!=null)i.placeholder=(f.min!=null?f.min:'')+' – '+(f.max!=null?f.max:'');
-  i.value=vmap[f.name]!=null?vmap[f.name]:'';i.oninput=()=>{if(i.value==='')delete vmap[f.name];else vmap[f.name]=i.value;
-   d.classList.remove('bad');onch(f.name,vmap[f.name])};d.appendChild(i);
-  if(f.type==='barcode'&&typeof scanField==='function')scanField(d,f)}
- box.appendChild(d)})}
+/* the free-text choice of a one-choice question ("Other, write it"): a chip and a box; the typed text is the answer */
+function capOtherRow(f,cbox,vmap,onch){const row=document.createElement('div');row.className='fother';
+ const b=document.createElement('button');b.type='button';b.textContent=T.capOther||'Other…';
+ const i=document.createElement('input');i.type='text';i.className='in';i.maxLength=60;i.autocomplete='off';i.enterKeyHint='done';
+ i.placeholder=T.capOtherHint||'Write it here';
+ let open=false;const own=()=>vmap[f.name]!=null&&vmap[f.name]!==''&&!(f.choices||[]).includes(vmap[f.name]);
+ const paint=()=>{const o=open||own();b.classList.toggle('sel',o);i.classList.toggle('hide',!o)};
+ const unsel=()=>[...cbox.children].forEach(x=>x.classList.remove('sel'));
+ i.value=own()?String(vmap[f.name]):'';
+ b.onclick=()=>{if(open||own()){open=false;i.value='';if(vmap[f.name]!=null){delete vmap[f.name];onch(f.name,undefined)}}
+  else{open=true;if(vmap[f.name]!=null){delete vmap[f.name];unsel();onch(f.name,undefined)}}
+  paint();if(open||own())i.focus()};
+ i.oninput=()=>{const v=i.value.trim();if(v){vmap[f.name]=v;unsel()}else delete vmap[f.name];
+  if(row.parentNode)row.parentNode.classList.remove('bad');onch(f.name,vmap[f.name])};
+ row.append(b,i);paint();return {row:row,reset:()=>{open=false;i.value='';paint()}}}
+/* opts: ctx = the answers of the ancestor items (for conditions), defaults = prefill a question's default */
+function drawFormIn(box,form,vmap,onch,opts){if(!box)return;box.textContent='';opts=opts||{};
+ const els=new Map(),qs=form||[],hasCond=qs.some(f=>f&&f.if);
+ const applyCond=()=>{if(!hasCond)return;const hid=capHiddenQ(qs,vmap,opts.ctx);for(const [n,e] of els)e.classList.toggle('hide',hid.has(n))};
+ const on2=hasCond?(n,v)=>{onch(n,v);applyCond()}:onch;
+ qs.forEach(f=>{const d=document.createElement('div');d.className='fld';
+  d.dataset.name=f.name;els.set(f.name,d);const hint=typeof f.hint==='string'?f.hint:'';
+  if(f.type==='info'){d.classList.add('info');const n=document.createElement('div');n.className='finfo';n.textContent=f.label;
+   if(hint){const h=document.createElement('div');h.className='fhint';h.textContent=hint;n.appendChild(h)}
+   d.appendChild(n);box.appendChild(d);return}
+  if(opts.defaults&&f.def!=null&&vmap[f.name]==null)vmap[f.name]=f.type==='multi'?String(f.def).split(';').map(x=>x.trim()).filter(Boolean):f.def;
+  const l=document.createElement('span');l.className='lbl';l.textContent=f.label;
+  if(f.req){const r=document.createElement('span');r.className='req';r.textContent='*';r.title=T.required;l.appendChild(r)}d.appendChild(l);
+  if(hint){const h=document.createElement('div');h.className='fhint';h.textContent=hint;d.appendChild(h)}
+  if(['choice','multi','yesno'].includes(f.type)){const c=document.createElement('div');c.className='kinds';
+   const ro=f.type==='choice'&&f.other?capOtherRow(f,c,vmap,on2):null;
+   chips(f,c,vmap,ro?(n,v)=>{ro.reset();on2(n,v)}:on2);d.appendChild(c);if(ro)d.appendChild(ro.row)}
+  else{const lt=f.type==='longtext',i=document.createElement(lt?'textarea':'input');i.className='in';i.autocomplete='off';i.enterKeyHint=lt?'enter':'next';
+   if(!lt)i.type=f.type==='date'?'date':f.type==='time'?'time':'text';
+   if(f.type==='number')i.inputMode=f.dec===0?'numeric':'decimal';if(f.type==='integer')i.inputMode='numeric';
+   if(f.type!=='text'&&f.type!=='longtext')i.dir='ltr';
+   if(lt){i.rows=3;i.maxLength=2000}
+   if(f.type==='text'||f.type==='barcode')i.maxLength=250;
+   if((f.type==='text'||lt)&&Array.isArray(f.len)&&f.len.length===2&&f.len[1]>0)i.maxLength=Math.min(i.maxLength,f.len[1]);
+   if(f.min!=null||f.max!=null)i.placeholder=(f.min!=null?f.min:'')+' – '+(f.max!=null?f.max:'');
+   i.value=vmap[f.name]!=null?vmap[f.name]:'';i.oninput=()=>{if(i.value==='')delete vmap[f.name];else vmap[f.name]=i.value;
+    d.classList.remove('bad');on2(f.name,vmap[f.name])};
+   if(typeof f.unit==='string'&&f.unit&&(f.type==='number'||f.type==='integer')){const w=document.createElement('div');w.className='funit';
+    const u=document.createElement('span');u.className='unit';u.textContent=f.unit;w.append(i,u);d.appendChild(w)}else d.appendChild(i);
+   if(f.type==='barcode'&&typeof scanField==='function')scanField(d,f)}
+  box.appendChild(d)});
+ applyCond()}
 function drawForm(){drawFormIn($('form'),FORM,vals,saveVals)}
 /* checked before the camera opens: null and the field marked when something is missing or wrong */
-function checkForm(form,vmap,box){const out={};let first=null,why='';const root=box||document;
+/* ctx: the answers of the ancestor items, for the conditions of the questions (the items of a job); a question the
+   conditions hide is neither required nor checked, and its answer is left out */
+function checkForm(form,vmap,box,ctx){const out={};let first=null,why='',msg='';const root=box||document;
+ const hid=capHiddenQ(form,vmap,ctx);
  for(const f of form||[]){try{let v=vmap[f.name],ok=true;
-  if(v==null||v===''||(Array.isArray(v)&&!v.length)){if(f.req){ok=false;why=why||'need'}}
-  else if(f.type==='number'||f.type==='integer'){const n=Number(digits(v));
-   if(digits(v)===''||!isFinite(n)||(f.type==='integer'&&!Number.isInteger(n))||(f.min!=null&&n<f.min)||(f.max!=null&&n>f.max)){
-    ok=false;why=why||'bad'}else out[f.name]=n}
-  else if(f.type==='text')out[f.name]=String(v).trim().slice(0,250);
+  const bad=(w,m)=>{ok=false;if(!why){why=w;msg=m||''}};
+  if(f.type==='info'||hid.has(f.name)){const e0=fldBox(root,f.name);if(e0)e0.classList.remove('bad');continue}
+  if(v==null||v===''||(Array.isArray(v)&&!v.length)){if(f.req)bad('need')}
+  else if(f.type==='number'||f.type==='integer'){const s=digits(v),n=Number(s);
+   if(s===''||!isFinite(n)||(f.type==='integer'&&!Number.isInteger(n))||(f.min!=null&&n<f.min)||(f.max!=null&&n>f.max))bad('bad');
+   else if(f.type==='number'&&f.dec!=null&&/^[+-]?\d*\.\d*$/.test(s)&&s.length-s.indexOf('.')-1>f.dec)
+    bad('bad',f.dec===0?(T.capBadDec0||'Whole number only.'):(T.capBadDec||'At most {n} decimal places.').replace('{n}',f.dec));
+   else out[f.name]=n}
+  else if(f.type==='text'||f.type==='longtext'){const s=String(v).trim().slice(0,f.type==='text'?250:2000);out[f.name]=s;
+   if(s){const cp=[...s].length;
+    if(Array.isArray(f.len)&&f.len.length===2&&(cp<f.len[0]||cp>f.len[1]))bad('bad',(T.capBadLen||'Length must be between {min} and {max} characters.').replace('{min}',f.len[0]).replace('{max}',f.len[1]));
+    else if(f.type==='text'&&f.pat&&!capPatOk(f.pat,s))bad('bad',(T.capBadPat||'Enter {what}.').replace('{what}',capPatName(f.pat)))}}
+  else if(f.type==='time'){const s=String(v).trim();if(/^([01]\d|2[0-3]):[0-5]\d$/.test(s))out[f.name]=s;else bad('bad')}
   else if(f.type==='barcode'){const s=String(v).replace(/[\x00-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,' ').trim().slice(0,250);
-   if(!s){if(f.req){ok=false;why=why||'need'}}else out[f.name]=s}
+   if(!s){if(f.req)bad('need')}else out[f.name]=s}
   else out[f.name]=v;
   const e=fldBox(root,f.name);
   if(e){e.classList.remove('bad');if(!ok){void e.offsetWidth;e.classList.add('bad');first=first||e}}}catch(x){}}
- if(first){first.scrollIntoView({behavior:'smooth',block:'center'});toast(T[why]);if(navigator.vibrate)navigator.vibrate([40,60,40]);return null}
+ if(first){first.scrollIntoView({behavior:'smooth',block:'center'});toast(msg||T[why]);if(navigator.vibrate)navigator.vibrate([40,60,40]);return null}
  return out}
 function answers(){return checkForm(FORM,vals,$('form'))}
 function afterShot(){FORM.forEach(f=>{if(!f.keep)delete vals[f.name]});saveVals();drawForm()}
@@ -3593,7 +3791,7 @@ function handReceive(h,ch){ch.binaryType='arraybuffer';let cur=null,q=Promise.re
  ch.onclose=()=>{if(HAND===h&&!h.done){h.done=true;handClose();toast(h.n?T.handTook.replace('{n}',h.n):T.handFail);count()}}}
 /*}HAND*/
 /*CAP{*/
-var CAP=null,CAPJOB='',CAPSEL=null,CAPSHEET=null,CAPTM=0,CAPLASTFIX=null,CAPST=null;
+var CAP=null,CAPJOB='',CAPSEL=null,CAPSHEET=null,CAPTM=0,CAPLASTFIX=null,CAPST=null,CAPPAGE=0;
 function capRand(n){const a='abcdefghijklmnopqrstuvwxyz0123456789',r=crypto.getRandomValues(new Uint8Array(n));
  let s='';for(let i=0;i<n;i++)s+=a[r[i]%36];return s}
 function capEl(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
@@ -3623,8 +3821,68 @@ function capFallbackFix(){const j=capJobObj();if(!j)return null;
  const l=j.loc;return Array.isArray(l)&&l.length===2&&isFinite(l[0])&&isFinite(l[1])?{lat:+l[1],lon:+l[0],acc:999,alt:null,heading:null,t:Date.now()}:null}
 function capSyncShutter(){const sf=shotFix(),blk=(typeof iosBlocked!=='undefined'&&iosBlocked)||(typeof quotaStopped!=='undefined'&&quotaStopped);
  $('shot').disabled=!sf||blk;$('shotHint').textContent=quotaStopped?(T.quotaStop||''):sf?T.shoot:T.waiting}
+/* text presets: the sources come from capture.TEXT_PATTERNS (generated by the server), so the phone and the PC agree */
+const CAP_PATS=__CAP_PATS__,CAP_RX={};
+function capPatOk(preset,text){const src=CAP_PATS[preset];if(!src)return true;
+ let rx=CAP_RX[preset];if(!rx){try{rx=CAP_RX[preset]=new RegExp(src,'u')}catch(e){return true}}
+ let t=String(text).trim().replace(/[٠-٩]/g,d=>d.charCodeAt(0)-1632).replace(/[۰-۹]/g,d=>d.charCodeAt(0)-1776);
+ if(['digits','phone_eg','phone_sa','nid_eg','nid_sa'].includes(preset))t=t.replace(/[\s\-]/g,'');
+ return rx.test(t)}
+function capPatName(preset){const m={digits:['patDigits','digits only'],phone_eg:['patPhoneEg','an Egyptian mobile number'],
+  phone_sa:['patPhoneSa','a Saudi mobile number'],nid_eg:['patNidEg','a 14-digit Egyptian national ID number'],
+  nid_sa:['patNidSa','a 10-digit Saudi national ID or residency number'],email:['patEmail','a valid email address'],
+  plate:['patPlate','a plate number (3 to 12 letters or digits)']}[preset];return m?(T[m[0]]||m[1]):''}
+/* conditions (capture.cond_ok): same rules, same order of tests, so the phone and the PC show the same items */
+function capNum(v){if(v==null||typeof v==='boolean')return null;
+ if(typeof v==='number')return isFinite(v)?v:null;
+ if(typeof v==='string'&&/^\s*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\s*$/.test(v)){const n=Number(v);return isFinite(n)?n:null}
+ return null}
+function capItemsOf(a){if(Array.isArray(a))return a.map(x=>String(x).trim());
+ if(typeof a==='string'&&a.indexOf(';')>=0)return a.split(';').map(x=>x.trim()).filter(Boolean);return null}
+function capSame(a,v){if(Array.isArray(a))return a.some(x=>capSame(x,v));
+ if(typeof a==='boolean'||typeof v==='boolean')return typeof a==='boolean'&&typeof v==='boolean'&&a===v;
+ if(typeof a==='number'&&typeof v==='number')return a===v;
+ if(typeof a==='string'&&typeof v==='string')return a===v||(capItemsOf(a)||[]).includes(v);
+ if(typeof a==='number'&&typeof v==='string'){const n=capNum(v);return n!==null&&n===a}
+ return false}
+function capOrder(a,v){if(typeof a==='boolean'||typeof v==='boolean')return null;
+ const cmp=(x,y)=>(x>y)-(x<y);
+ if(typeof a==='number'&&typeof v==='number')return cmp(a,v);
+ const D=/^\d{4}-\d{2}-\d{2}$/,H=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
+ if(typeof a==='string'&&typeof v==='string'&&((D.test(a)&&D.test(v))||(H.test(a)&&H.test(v))))return cmp(a,v);
+ if(typeof a==='string'&&typeof v==='number'){const n=capNum(a);return n===null?null:cmp(n,v)}
+ return null}
+function capClauseOk(c,a){const op=c.op,v=c.v,empty=a==null||a===''||(Array.isArray(a)&&!a.length);
+ if(op==='set')return !empty;if(op==='unset')return empty;
+ if(empty)return op==='ne';
+ if(op==='eq')return capSame(a,v);if(op==='ne')return !capSame(a,v);
+ if(op==='in'){const vs=Array.isArray(v)?v:[];return vs.some(x=>capSame(a,x))||(capItemsOf(a)||[]).some(i=>vs.some(x=>capSame(i,x)))}
+ const o=capOrder(a,v);if(o===null)return false;
+ return op==='gt'?o>0:op==='ge'?o>=0:op==='lt'?o<0:op==='le'?o<=0:false}
+function capCondOk(cond,look){if(!cond||typeof cond!=='object'||!Array.isArray(cond.c)||!cond.c.length)return true;
+ try{const res=cond.c.map(c=>capClauseOk(c,look(c.q)));return cond.mode==='any'?res.some(Boolean):res.every(Boolean)}catch(e){return true}}
+const CAPHC=new WeakMap(),CAPREFS=new WeakMap();
+function capHasCond(s){if(!s||typeof s!=='object')return false;if(CAPHC.has(s))return CAPHC.get(s);
+ const walk=ns=>(ns||[]).some(n=>n&&(n.if||(n.q||[]).some(q=>q&&q.if)||walk(n.nodes)));
+ const r=(s.job||[]).some(q=>q&&q.if)||walk(s.nodes);CAPHC.set(s,r);return r}
+/* the question names some condition looks at: an answer to one of them can show or hide items */
+function capCondRefs(s){if(!s||typeof s!=='object')return new Set();if(CAPREFS.has(s))return CAPREFS.get(s);
+ const r=new Set(),add=c=>{if(c&&Array.isArray(c.c))c.c.forEach(x=>{if(x&&x.q)r.add(x.q)})},
+  walk=ns=>(ns||[]).forEach(n=>{if(!n)return;add(n.if);(n.q||[]).forEach(q=>q&&add(q.if));walk(n.nodes)});
+ (s.job||[]).forEach(q=>q&&add(q.if));walk(s.nodes);CAPREFS.set(s,r);return r}
+/* the questions of one form that the conditions hide, from the raw answers in vmap and the answers of the ancestors */
+function capHiddenQ(qs,vmap,ctx){const hid=new Set();if(!qs||!qs.some(q=>q&&q.if))return hid;
+ const own=new Set(qs.map(q=>q.name)),typed={},cx=ctx||[],
+  look=n=>{if(own.has(n))return typed[n];for(let i=cx.length-1;i>=0;i--)if(n in cx[i])return cx[i][n];return undefined};
+ for(const q of qs){if(q.if&&!capCondOk(q.if,look)){hid.add(q.name);continue}
+  if(q.type==='info')continue;const raw=vmap[q.name];if(raw==null)continue;
+  const cv=capCleanVal(q,raw);if(cv!==undefined)typed[q.name]=cv}
+ return hid}
 function capCleanVal(q,val){if(val==null||val===''||(Array.isArray(val)&&!val.length))return undefined;
  const t=q.type;
+ if(t==='info')return undefined;
+ if(t==='longtext'){const s=String(val).trim().slice(0,2000);return s||undefined}
+ if(t==='time'){const s=String(val).trim().slice(0,5);return /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s)?s:undefined}
  if(t==='text'){const s=String(val).trim().slice(0,250);return s||undefined}
  if(t==='barcode'){const s=String(val).replace(/[\x00-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,' ').trim().slice(0,250);return s||undefined}
  if(t==='number'||t==='integer'){if(typeof val==='boolean')return undefined;
@@ -3651,35 +3909,53 @@ function capTree(schema,state,records){const s=schema||{nodes:[]},st=state||{},j
  for(const r of records||[]){if(!r||!r.id||!r.cap||!r.cap.j||!r.cap.k||(jobId&&r.cap.j!==jobId))continue;
   if(r.cap.k==='*')extraRecs.push(r);else(recBySlot[r.cap.k]||(recBySlot[r.cap.k]=[])).push(r)}
  const skipOf=(k,inh)=>{if(inh)return inh;const p=skipMap[k],txt=String((Array.isArray(p)?p[0]:p)||'').trim();return txt.length>=3?txt:''};
- function evalSlot(node,iid,pathParts,chain,inhSkip,order){
+ const useCond=capHasCond(s),hiddenNids=new Set(),shownKeys=new Set(),subIds=n=>{const ids=[n.id];for(const c of n.nodes||[])ids.push(...subIds(c));return ids};
+ function evalSlot(node,iid,pathParts,chain,inhSkip,order,ctx){
   const nid=node.id,k=iid+':'+nid,req=node.req!==false,ownSkip=skipOf(k,''),skipReason=inhSkip||ownSkip,skipped=!!skipReason;
+  shownKeys.add(k);
   const ph=node.photos||[0,0],pmin=ph[0]||0,pmax=ph[1]||0,sRecs=recBySlot[k]||[];
   const allPids=[];for(const pid of sRecs.map(r=>r.id).concat(Array.isArray(phMap[k])?phMap[k]:[]))if(pid&&!allPids.includes(pid))allPids.push(pid);
-  const qDefs=node.q||[],qVals=ansMap[k]||{},ansOut={},missingQ=[];
+  const qAll=node.q||[],qVals=ansMap[k]||{},ansOut={},missingQ=[],hiddenQ=[],hiddenAns={},typed={};let qDefs=qAll;
+  if(useCond){const own=new Set(qAll.map(q=>q.name)),
+    look=n=>{if(own.has(n))return typed[n];for(let i=ctx.length-1;i>=0;i--)if(n in ctx[i])return ctx[i][n];return undefined};
+   qDefs=[];
+   for(const q of qAll){const answered=capQAnswered(q,qVals);
+    if(q.if&&!capCondOk(q.if,look)){hiddenQ.push(q.name);if(answered){const rv=qVals[q.name];hiddenAns[q.name]=Array.isArray(rv)?rv[0]:rv}continue}
+    qDefs.push(q);if(answered){const rv=qVals[q.name];typed[q.name]=capCleanVal(q,Array.isArray(rv)?rv[0]:rv)}}}
   for(const q of qDefs){if(capQAnswered(q,qVals)){const rv=qVals[q.name];ansOut[q.name]=Array.isArray(rv)?rv[0]:rv}else if(q.req)missingQ.push(q.name)}
   const np=noteMap[k],noteTxt=String((Array.isArray(np)?np[0]:np)||'');
-  const children=(node.nodes||[]).map(ch=>evalNode(ch,iid,pathParts,chain,skipReason));
+  const children=(node.nodes||[]).map(ch=>evalNode(ch,iid,pathParts,chain,skipReason,useCond?ctx.concat([typed]):ctx)).filter(c=>c!==null);
   const ownOk=allPids.length>=pmin&&!missingQ.length,chOk=children.every(c=>c.done||c.skipped||!c.req);
-  return {kind:order!=null?'instance':'node',id:nid,iid:iid,order:order!=null?order:null,k:k,
+  const item={kind:order!=null?'instance':'node',id:nid,iid:iid,order:order!=null?order:null,k:k,
    label:pathParts[pathParts.length-1],path:pathParts.slice(),path_label:pathParts.join(' › '),
    ch:chain.slice(),req:req,photos:[pmin,pmax],photo_count:allPids.length,photo_ids:allPids,
    q:qDefs,answers:ansOut,missing_q:missingQ,note:noteTxt,own_skip:ownSkip,skip:skipReason,
-   skipped:skipped,own_done:ownOk,done:ownOk&&chOk,children:children,node:node}}
- function evalNode(node,pIid,pPath,pChain,inhSkip){
-  const nid=node.id,rep=node.repeat;if(!rep)return evalSlot(node,pIid,pPath.concat([node.label]),pChain,inhSkip,null);
+   skipped:skipped,own_done:ownOk,done:ownOk&&chOk,children:children,node:node,ctx:ctx,qAll:qAll};
+  if(hiddenQ.length)item.hidden_q=hiddenQ;if(Object.keys(hiddenAns).length)item.hidden_answers=hiddenAns;return item}
+ function evalNode(node,pIid,pPath,pChain,inhSkip,ctx){
+  const nid=node.id,rep=node.repeat;ctx=ctx||[];
+  if(node.if){const look=n=>{for(let i=ctx.length-1;i>=0;i--)if(n in ctx[i])return ctx[i][n];return undefined};
+   if(!capCondOk(node.if,look)){for(const x of subIds(node))hiddenNids.add(x);return null}}
+  if(!rep)return evalSlot(node,pIid,pPath.concat([node.label]),pChain,inhSkip,null,ctx);
   const k=pIid+':'+nid,req=node.req!==false,ownSkip=skipOf(k,''),skipReason=inhSkip||ownSkip,skipped=!!skipReason,rmin=rep.min||0,rmax=rep.max||1;
   const live=Object.keys(inst).filter(iid=>{const inf=inst[iid];return inf&&inf.n===nid&&(inf.p||'')===pIid&&!inf.del})
    .map(iid=>[iid,inst[iid]]).sort((a,b)=>((a[1].o||1)-(b[1].o||1))||(a[0]<b[0]?-1:a[0]>b[0]?1:0));
   const instances=live.map(([iid,inf],idx)=>{const ord=inf.o||(idx+1),ttl=capInstTitle(node,iid+':'+nid,ansMap,ord);
-   return evalSlot(node,iid,pPath.concat([ttl]),pChain.concat([[nid,iid,ord]]),skipReason,ord)});
+   return evalSlot(node,iid,pPath.concat([ttl]),pChain.concat([[nid,iid,ord]]),skipReason,ord,ctx)});
   const countOk=instances.length>=rmin,instOk=instances.every(it=>it.done||it.skipped);
   return {kind:'repeat',id:nid,iid:pIid,k:k,label:node.label,path:pPath.concat([node.label]),
    path_label:pPath.concat([node.label]).join(' › '),ch:pChain.slice(),req:req,
    repeat:{min:rmin,max:rmax},instance_count:instances.length,instances:instances,
    own_skip:ownSkip,skip:skipReason,skipped:skipped,count_ok:countOk,done:countOk&&instOk,node:node}}
- const roots=(s.nodes||[]).map(n=>evalNode(n,'',[],[],'')),extraIds=[];
- for(const pid of extraRecs.map(r=>r.id).concat(Array.isArray(phMap['*'])?phMap['*']:[]))if(pid&&!extraIds.includes(pid))extraIds.push(pid);
- return {schema:s,job:jobId,roots:roots,extra_photo_ids:extraIds}}
+ const roots=(s.nodes||[]).map(n=>evalNode(n,'',[],[],'',[])).filter(r=>r!==null),extraIds=[];
+ let extraPh=Array.isArray(phMap['*'])?phMap['*'].slice():[];
+ if(hiddenNids.size){/* photos taken before an item became hidden stay as extra photos, never lost */
+  const hid=hk=>!shownKeys.has(hk)&&hiddenNids.has(hk.slice(hk.indexOf(':')+1));
+  for(const hk of Object.keys(recBySlot))if(hid(hk))extraRecs.push(...recBySlot[hk]);
+  for(const hk of Object.keys(phMap))if(hk!=='*'&&hid(hk)&&Array.isArray(phMap[hk]))extraPh.push(...phMap[hk])}
+ for(const pid of extraRecs.map(r=>r.id).concat(extraPh))if(pid&&!extraIds.includes(pid))extraIds.push(pid);
+ const res={schema:s,job:jobId,roots:roots,extra_photo_ids:extraIds};
+ if(hiddenNids.size)res.hidden=[...hiddenNids].sort();return res}
 function capMissing(schemaOrTree,state,records){
  const t=(schemaOrTree&&Array.isArray(schemaOrTree.roots))?schemaOrTree:capTree(schemaOrTree,state,records),out=[];
  function walkSlot(it){if(!it.req||it.skipped)return;
@@ -3700,7 +3976,19 @@ function capEnsureMin(nodes,pIid){if(!capSchema()||!CAPST)return false;let chang
    for(const iid of live)if(n.nodes&&capEnsureMin(n.nodes,iid))changed=true}
   else if(n.nodes&&capEnsureMin(n.nodes,pIid))changed=true}
  return changed}
-function capSelectJob(jid){CAPJOB=jid||'';CAPSEL=null;CAPSHEET=null;keep('biruni-cap-job-'+ROOM,CAPJOB||null);
+/* the jobs of this phone's surveyor come first (job.to or job.team against the name this phone works under: the name
+   of the surveyor key when the link has one), then the earliest due date; jobs with neither keep the order they came in */
+function capMine(j){const nm=x=>String(x).normalize('NFKC').trim().toLowerCase(),me=nm(capWho());if(!me)return false;
+ const names=[];if(j&&j.to)names.push(j.to);if(j&&Array.isArray(j.team))for(const n of j.team)names.push(n);
+ return names.some(n=>nm(n)===me)}
+function capOrdered(open){const rows=open.map((j,i)=>({j:j,i:i,m:capMine(j)?0:1,d:/^\d{4}-\d{2}-\d{2}$/.test(j.due||'')?j.due:'9999-99-99'}));
+ rows.sort((a,b)=>(a.m-b.m)||(a.d<b.d?-1:a.d>b.d?1:0)||(a.i-b.i));
+ return {list:rows.map(r=>r.j),mine:rows.filter(r=>r.m===0).length}}
+function capToday(){const d=new Date(NOW()),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())}
+const capLate=j=>!!(j&&/^\d{4}-\d{2}-\d{2}$/.test(j.due||'')&&j.due<capToday());
+function capDueText(j){if(!j||!/^\d{4}-\d{2}-\d{2}$/.test(j.due||''))return '';
+ const d='\u2066'+j.due+'\u2069',t=(T.capDue||'Due {d}').replace('{d}',d);return capLate(j)?(T.capLate||'Late')+' · '+t:t}
+function capSelectJob(jid){CAPJOB=jid||'';CAPSEL=null;CAPSHEET=null;CAPPAGE=0;keep('biruni-cap-job-'+ROOM,CAPJOB||null);
  const j=capJobObj(),s=capSchema();
  if(j&&s){CAPST=capLoadState(j.id,j.s);if(capEnsureMin(s.nodes,''))capSaveLocal()}else CAPST=null;
  if($('capMiss'))$('capMiss').classList.add('hide');capSyncShutter();capDraw();
@@ -3709,7 +3997,7 @@ function capSet(c){CAP=(c&&typeof c==='object'&&Array.isArray(c.jobs)&&c.jobs.so
  keep('biruni-cap-'+ROOM,CAP?JSON.stringify(CAP):null);
  if(!CAP){CAPJOB='';CAPST=null;CAPSEL=null;CAPSHEET=null;$('capCard').classList.add('hide');$('formCard').classList.remove('hide');capSyncShutter();return}
  const open=CAP.jobs.filter(j=>j&&j.st!=='closed'),saved=kept('biruni-cap-job-'+ROOM);
- capSelectJob((CAPJOB&&open.some(j=>j.id===CAPJOB))?CAPJOB:(saved&&open.some(j=>j.id===saved))?saved:open[0].id)}
+ capSelectJob((CAPJOB&&open.some(j=>j.id===CAPJOB))?CAPJOB:(saved&&open.some(j=>j.id===saved))?saved:capOrdered(open).list[0].id)}
 function capAdd(node,pIid){if(!CAPST||!node||!node.repeat)return null;
  const live=capLive(node.id,pIid),rmax=node.repeat.max||200;
  if(live.length>=rmax){toast((T.capMaxWarn||'At most {n} allowed').replace('{n}',rmax));return null}
@@ -3735,12 +4023,17 @@ function capDraw(){const card=$('capCard');if(!card)return;
  card.classList.remove('hide');$('lCap').textContent=T.capJobs||'Capture job';
  const sel=$('capJob');sel.textContent='';
  const opt0=capEl('option','',T.capNoJob||'No job (free photos)');opt0.value='';sel.appendChild(opt0);
- open.forEach(j=>{const o=capEl('option','',j.title||j.id);o.value=j.id;sel.appendChild(o)});
+ const ord=capOrdered(open);let grp=null;
+ ord.list.forEach((j,ix)=>{if(ord.mine&&ord.mine<ord.list.length&&(ix===0||ix===ord.mine)){
+   grp=document.createElement('optgroup');grp.label=ix===0?(T.capMine||'My jobs'):(T.capOthers||'Other jobs');sel.appendChild(grp)}
+  const dt=capDueText(j),o=capEl('option','',(j.title||j.id)+(dt?' · '+dt:''));o.value=j.id;(grp||sel).appendChild(o)});
  const curJob=capJobObj();sel.value=curJob?CAPJOB:'';
+ {const due=$('capDue'),dt=capDueText(curJob);due.textContent=dt;due.classList.toggle('hide',!dt);due.classList.toggle('late',!!dt&&capLate(curJob))}
  if(typeof navJob==='function')navJob(curJob);
  const s=capSchema(),treeBox=$('capTree'),finBtn=$('capFin'),prog=$('capProg');
  $('formCard').classList.toggle('hide',!!(capJobObj()&&s));
- if(!capJobObj()||!s||!CAPST){treeBox.textContent='';prog.textContent='';finBtn.classList.add('hide');$('capMiss').classList.add('hide');return}
+ if(!capJobObj()||!s||!CAPST){treeBox.textContent='';prog.textContent='';finBtn.classList.add('hide');$('capMiss').classList.add('hide');
+  $('capPager').classList.add('hide');$('capNav').classList.add('hide');return}
  finBtn.classList.remove('hide');const t=capTree(s,CAPST,[]),pr=capProgress(t);
  prog.textContent=(T.capDoneOf||'{done} of {total}').replace('{done}',pr.done).replace('{total}',pr.total);
  finBtn.textContent=CAPST.closed?(T.capReopen||'Reopen job'):(T.capFinish||'Finish job');
@@ -3756,39 +4049,54 @@ function capDraw(){const card=$('capCard');if(!card)return;
   if(repNode&&it.iid){const delB=capEl('button','ghost cdel',T.capRemove||'Remove');delB.type='button';
    delB.disabled=repNode.instance_count<=(repNode.repeat.min||0);
    delB.onclick=e=>{e.stopPropagation();capRemove(repNode.node,it.iid)};row.appendChild(delB)}
-  wrap.appendChild(row);for(const ch of it.children||[])wrap.appendChild(renderItem(ch,depth+1));return wrap}
+  wrap.appendChild(row);if(it.node&&typeof it.node.hint==='string'&&it.node.hint)wrap.appendChild(capEl('div','cnh',it.node.hint));
+  for(const ch of it.children||[])wrap.appendChild(renderItem(ch,depth+1));return wrap}
  function renderItem(it,depth){if(it.kind!=='repeat')return renderSlot(it,depth,null);
   const box=capEl('div','cnode'+(depth>0?' sub':''));box.dataset.k=it.k;
   const hdr=capEl('div','crow'),btn=capEl('button','cbtn');btn.type='button';const m=capEl('span','cmeta');
   m.append(capEl('span','','\u2066'+it.instance_count+'/'+it.repeat.min+'\u2069'),
    capEl('span','cst '+(it.skipped?'sk':it.done?'ok':'no'),it.skipped?'⏭':it.done?'✓':'✗'));
   btn.append(capEl('span','',it.label),m);btn.onclick=()=>capOpen(it.k);hdr.appendChild(btn);box.appendChild(hdr);
+  if(it.node&&typeof it.node.hint==='string'&&it.node.hint)box.appendChild(capEl('div','cnh',it.node.hint));
   for(const sub of it.instances)box.appendChild(renderSlot(sub,depth+1,it));
   const addB=capEl('button','ghost cadd',(T.capAdd||'+ Add {name}').replace('{name}',it.label));
   addB.type='button';addB.disabled=it.instance_count>=(it.repeat.max||200);
   addB.onclick=()=>capAdd(it.node,it.iid);box.appendChild(addB);return box}
- for(const r of t.roots)treeBox.appendChild(renderItem(r,0));
+ /* page-by-page mode (schema ui.pages): one top-level section at a time, with a strip to jump and previous / next */
+ const paged=!!(s.ui&&s.ui.pages)&&t.roots.length>1,pager=$('capPager'),nav=$('capNav');
+ if(paged){if(CAPPAGE>=t.roots.length)CAPPAGE=t.roots.length-1;if(CAPPAGE<0)CAPPAGE=0;
+  pager.textContent='';t.roots.forEach((r,ix)=>{const b=capEl('button','',r.label+' '+(r.skipped?'⏭':r.done?'✓':'✗'));
+   b.type='button';b.classList.toggle('sel',ix===CAPPAGE);b.onclick=()=>{CAPPAGE=ix;capDraw()};pager.appendChild(b)});
+  $('capPrev').textContent=T.capPrev||'Previous';$('capNext').textContent=T.capNext||'Next';
+  $('capPrev').disabled=CAPPAGE<=0;$('capNext').disabled=CAPPAGE>=t.roots.length-1;
+  $('capPageNo').textContent=(T.capPageOf||'Section {n} of {total}').replace('{n}','⁦'+(CAPPAGE+1)+'⁩').replace('{total}','⁦'+t.roots.length+'⁩');
+  treeBox.appendChild(renderItem(t.roots[CAPPAGE],0))}
+ else for(const r of t.roots)treeBox.appendChild(renderItem(r,0));
+ pager.classList.toggle('hide',!paged);nav.classList.toggle('hide',!paged);
  if(CAPSHEET)capRefreshSheet(t)}
 function capFindItem(t,k){let hit=null;
  const walk=it=>{if(hit)return;if(it.k===k){hit=it;return}for(const s of it.instances||[])walk(s);for(const c of it.children||[])walk(c)};
  for(const r of t.roots)walk(r);return hit}
 function capRefreshSheet(t){if(!CAPSHEET||!CAPST)return;const s=capSchema();if(!s)return;
  t=t||capTree(s,CAPST,[]);const it=capFindItem(t,CAPSHEET.k);if(!it){capCloseSheet();return}
- CAPSHEET=it;$('capPath').textContent=it.path_label;const shBtn=$('capShoot');
+ {const vm=CAPSHEET.vmap;CAPSHEET=it;if(vm&&!it.vmap)it.vmap=vm}$('capPath').textContent=it.path_label;const shBtn=$('capShoot');
+ {const nd=it.node||{},hint=typeof nd.hint==='string'?nd.hint:'',tip=it.kind==='repeat'?'':capShotText(nd.shot),
+   hb=$('capHint'),tb=$('capShotTip');hb.textContent=hint;hb.classList.toggle('hide',!hint);tb.textContent=tip;tb.classList.toggle('hide',!tip)}
  if(it.kind==='repeat')shBtn.classList.add('hide');
  else{shBtn.classList.remove('hide');const pmin=it.photos[0]||0,have=it.photo_count||0;
   shBtn.textContent=pmin>0?(T.capTakeN||'Take a photo ({have}/{min})').replace('{have}',have).replace('{min}',pmin):(T.capTake||T.shoot||'Take a photo')}
  $('capSkipBtn').textContent=it.own_skip?(T.capClearSkip||'Clear skip'):(T.capCannot||'Cannot do this item')}
 function capOpen(k){const s=capSchema();if(!s||!CAPST)return;
  const t=capTree(s,CAPST,[]),it=capFindItem(t,k);if(!it)return;CAPSHEET=it;
- const vmap={},qDefs=it.q||[],curAns=(CAPST.ans&&CAPST.ans[k])||{};
+ const vmap={},qDefs=it.qAll||[],curAns=(CAPST.ans&&CAPST.ans[k])||{},refs=capCondRefs(s);
  for(const q of qDefs)if(q.name in curAns)vmap[q.name]=Array.isArray(curAns[q.name])?curAns[q.name][0]:curAns[q.name];
  CAPSHEET.vmap=vmap;
  drawFormIn($('capForm'),qDefs,vmap,(qname,val)=>{
   if(!CAPST)return;const now=Date.now();
   if(val===undefined||(Array.isArray(val)&&!val.length)){if(CAPST.ans[k]){delete CAPST.ans[k][qname];if(!Object.keys(CAPST.ans[k]).length)delete CAPST.ans[k]}}
   else{const q=qDefs.find(x=>x.name===qname),cv=q?capCleanVal(q,val):val;(CAPST.ans[k]||(CAPST.ans[k]={}))[qname]=[cv!==undefined?cv:val,now]}
-  capTouch();const it2=capFindItem(capTree(s,CAPST,[]),k);if(it2)$('capPath').textContent=it2.path_label});
+  capTouch();if(refs.has(qname)){capDraw();return}
+  const it2=capFindItem(capTree(s,CAPST,[]),k);if(it2)$('capPath').textContent=it2.path_label},{ctx:it.ctx,defaults:true});
  $('lCapNote').textContent=T.note||'Note (optional)';$('capNote').placeholder=T.note||'';
  const np=CAPST.note&&CAPST.note[k];$('capNote').value=np?(Array.isArray(np)?np[0]:np):'';
  $('capNote').oninput=()=>{if(!CAPST)return;const v=$('capNote').value.trim();if(v)CAPST.note[k]=[v,Date.now()];else delete CAPST.note[k];capTouch()};
@@ -3796,6 +4104,30 @@ function capOpen(k){const s=capSchema();if(!s||!CAPST)return;
  $('capReason').value=it.own_skip||'';$('capDoneBtn').textContent=T.capDone||'Done';
  capRefreshSheet(t);$('capSheet').classList.remove('hide')}
 function capCloseSheet(){CAPSHEET=null;$('capSheet').classList.add('hide');capDraw()}
+/* a default the surveyor saw and accepted (the box still holds it) becomes the answer */
+function capCommitDefaults(){if(!CAPSHEET||!CAPST||CAPSHEET.kind==='repeat')return;
+ const k=CAPSHEET.k,vm=CAPSHEET.vmap||{},qs=CAPSHEET.qAll||[],hid=capHiddenQ(qs,vm,CAPSHEET.ctx);let n=0;
+ for(const q of qs){if(q.def==null||hid.has(q.name)||!(q.name in vm)||(CAPST.ans[k]&&q.name in CAPST.ans[k]))continue;
+  const cv=capCleanVal(q,vm[q.name]);if(cv===undefined)continue;(CAPST.ans[k]||(CAPST.ans[k]={}))[q.name]=[cv,Date.now()];n++}
+ if(n)capTouch()}
+function capDone(){capCommitDefaults();capCloseSheet()}
+/* the photo guidance of an item as one line: where to point the camera and how to hold the phone */
+function capShotText(shot){if(!shot||typeof shot!=='object')return '';const out=[];
+ if(Array.isArray(shot.dir)&&shot.dir.length===2&&isFinite(shot.dir[0])&&isFinite(shot.dir[1]))
+  out.push((T.capShotDir||'Aim the camera towards {dir}° (± {tol}°)').replace('{dir}','\u2066'+shot.dir[0]+'\u2069').replace('{tol}','\u2066'+shot.dir[1]+'\u2069'));
+ if(shot.orient==='l')out.push(T.capShotL||'Hold the phone sideways (landscape)');
+ else if(shot.orient==='p')out.push(T.capShotP||'Hold the phone upright (portrait)');
+ return out.join(' · ')}
+/* warn (never block) when a photo does not follow the item's guidance: the compass at the tap, the picture's shape after it */
+function capAngDiff(a,b){const d=Math.abs(((a-b)%360+360)%360);return d>180?360-d:d}
+async function capShotCheck(shot,heading,blob){if(!shot||typeof shot!=='object')return '';const out=[];
+ try{if(Array.isArray(shot.dir)&&shot.dir.length===2&&heading!=null&&isFinite(heading)&&capAngDiff(heading,shot.dir[0])>shot.dir[1])
+   out.push((T.capOffDir||'The camera points to {cur}°; this photo should face {dir}° (± {tol}°).').replace('{cur}','\u2066'+Math.round(heading)+'\u2069')
+    .replace('{dir}','\u2066'+shot.dir[0]+'\u2069').replace('{tol}','\u2066'+shot.dir[1]+'\u2069'))}catch(e){}
+ try{if((shot.orient==='l'||shot.orient==='p')&&blob&&typeof createImageBitmap==='function'){const bm=await createImageBitmap(blob),land=bm.width>bm.height;if(bm.close)bm.close();
+   if(shot.orient==='l'&&!land)out.push(T.capOffL||'This photo should be taken in landscape (phone sideways).');
+   if(shot.orient==='p'&&land)out.push(T.capOffP||'This photo should be taken in portrait (phone upright).')}}catch(e){}
+ return out.join(' ')}
 function capSkip(){if(!CAPSHEET||!CAPST)return;const k=CAPSHEET.k,r=$('capReason').value.trim();
  if(CAPST.skip[k]&&(!r||r===CAPST.skip[k][0])){delete CAPST.skip[k];$('capReason').value='';capTouch();capDraw();return}
  if(r.length<3){toast(T.capReasonNeed||'Write a reason of at least 3 characters.');$('capReason').focus();return}
@@ -3804,13 +4136,14 @@ function capShot(){if(!CAPSHEET||!CAPST||CAPSHEET.kind==='repeat')return;
  if((typeof iosBlocked!=='undefined'&&iosBlocked)||(typeof quotaStopped!=='undefined'&&quotaStopped)){
   if(quotaStopped)toast(T.quotaStop||'Phone storage is full.');return}
  const sf=shotFix();if(!sf){toast(T.waiting);return}if(!requireName())return;
- const qDefs=CAPSHEET.q||[],checked=checkForm(qDefs,CAPSHEET.vmap||{},$('capForm'));if(!checked)return;
+ const qDefs=CAPSHEET.qAll||[],checked=checkForm(qDefs,CAPSHEET.vmap||{},$('capForm'),CAPSHEET.ctx);if(!checked)return;
+ const shotG=(CAPSHEET.node&&CAPSHEET.node.shot)||null;
  const k=CAPSHEET.k,noteTxt=($('capNote').value||'').trim();
  const go=()=>{const now=Date.now(),s2=shotFix()||sf;
   for(const q of qDefs)if(q.name in checked)(CAPST.ans[k]||(CAPST.ans[k]={}))[q.name]=[checked[q.name],now];
   const it=capFindItem(capTree(capSchema(),CAPST,[]),k)||CAPSHEET;
   CAPSEL={j:CAPJOB,k:k,pl:it.path_label,ch:it.ch||[]};if(navigator.vibrate)navigator.vibrate(25);
-  pending={fix:s2,compass:compass,at:now,f:{},cap:CAPSEL,note:noteTxt};$('file').click()};
+  pending={fix:s2,compass:compass,at:now,f:{},cap:CAPSEL,note:noteTxt,shot:shotG};$('file').click()};
  if(typeof avgGate==='function')avgGate(go);else go()}
 function capNeedPhotos(n){n=Number(n)||0;
  if(LANG==='ar'){
@@ -3839,7 +4172,8 @@ function capLabel(){if($('lCap'))$('lCap').textContent=T.capJobs||'Capture job';
  if($('capDoneBtn'))$('capDoneBtn').textContent=T.capDone||'Done';
  capDraw()}
 $('capJob').onchange=()=>capSelectJob($('capJob').value);$('capFin').onclick=capFinish;$('capShoot').onclick=capShot;
-$('capSkipBtn').onclick=capSkip;$('capDoneBtn').onclick=capCloseSheet;$('capSheet').onclick=e=>{if(e.target===$('capSheet'))capCloseSheet()};
+$('capSkipBtn').onclick=capSkip;$('capDoneBtn').onclick=capDone;
+$('capPrev').onclick=()=>{if(CAPPAGE>0){CAPPAGE--;capDraw()}};$('capNext').onclick=()=>{CAPPAGE++;capDraw()};$('capSheet').onclick=e=>{if(e.target===$('capSheet'))capCloseSheet()};
 /*}CAP*/
 async function flush(){if(busy)return;busy=true;
  let arrived=0;try{const allItems=(await all()).filter(x=>itemSt(x)<1).sort((a,b)=>a.meta.t-b.meta.t),
@@ -3956,8 +4290,9 @@ $('shot').onclick=()=>{if((typeof iosBlocked!=='undefined'&&iosBlocked)||(typeof
 $('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f||!pending)return;
  if(typeof iosBlocked!=='undefined'&&iosBlocked){pending=null;return}
  const who=requireName();if(!who)return;
- const p=pending.fix,capBind=pending.cap||CAPSEL,pnote=pending.note!=null?pending.note:$('note').value.trim();
+ const p=pending.fix,capBind=pending.cap||CAPSEL,pnote=pending.note!=null?pending.note:$('note').value.trim(),pshot=pending.shot||null,pcomp=pending.compass;
  const blob=await fitPhoto(new Blob([await f.arrayBuffer()],{type:f.type||'image/jpeg'}));
+ const wmsg=pshot?await capShotCheck(pshot,pcomp,blob):'';
  if(typeof checkStorageSpace==='function')await checkStorageSpace(blob.size*2);
  const meta={id:uid(),lat:p.lat,lon:p.lon,acc:p.acc,alt:p.alt,heading:p.heading,compass:pending.compass,
   t:pending.at,fix_age:Math.max(0,Math.round((pending.at-p.t)/1000)),kind:kind,note:pnote,device:dev,device_id:DEVID,surveyor:who.slice(0,40),by:who.slice(0,40),sk:SURVKEY||undefined,f:pending.f,avg_n:p.n,avg_sd:p.sd,level:p.level,unit:p.unit};
@@ -3972,7 +4307,7 @@ $('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f
  if(mem.some(x=>x.id===saved.id)&&typeof safeRescue==='function')safeRescue(saved);
  thumb(it,'⏳');$('note').value='';if(!capBind)afterShot();
  tellPos(true,'shot');
- toast(T.kept);count();flush();if(typeof drivePump==='function')drivePump();if(typeof mbPump==='function')mbPump()};
+ toast(wmsg?T.kept+' · '+wmsg:T.kept);count();flush();if(typeof drivePump==='function')drivePump();if(typeof mbPump==='function')mbPump()};
 $('langBtn').onclick=()=>{const box=$('langs');box.textContent='';Object.keys(ALL).forEach(k=>{const b=document.createElement('button');
  b.type='button';b.textContent=NAMES[k]||k;b.lang=k.replace('_','-');b.classList.toggle('sel',k===LANG);
  b.onclick=()=>{keep('biruni-lang',k);setLang(k);$('sheet').classList.add('hide')};box.appendChild(b)});
@@ -3993,6 +4328,37 @@ try{const g=JSON.parse(kept('biruni-guide-'+ROOM)||'null');if(g)setGuide(g)}catc
 _PAGE_MODULES = (page_nav, page_scan, page_gnss, page_avg, page_shift, page_safe)
 
 
+def js_pattern(src):
+    """A capture.TEXT_PATTERNS regex as the page's JavaScript (flag u) runs it: Python's \\d and \\w mean any digit
+    and any letter, digit or underscore, so they become \\p{Nd} and [\\p{L}\\p{N}_]."""
+    out, i, in_class = [], 0, False
+    while i < len(src):
+        c = src[i]
+        if c == "\\" and i + 1 < len(src):
+            n = src[i + 1]
+            if n == "d":
+                out.append("\\p{Nd}")
+            elif n == "w":
+                out.append("\\p{L}\\p{N}_" if in_class else "[\\p{L}\\p{N}_]")
+            else:
+                out.append(c + n)
+            i += 2
+            continue
+        if c == "[":
+            in_class = True
+        elif c == "]":
+            in_class = False
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
+def cap_patterns_json():
+    """The text presets for the page, generated from capture.TEXT_PATTERNS so the phone and the PC cannot drift."""
+    return json.dumps({k: js_pattern(v) for k, v in TEXT_PATTERNS.items()}, ensure_ascii=False, sort_keys=True,
+                      separators=(",", ":"))
+
+
 def _compose_page():
     mod_css = "".join(("\n" + m.CSS) if m.CSS else "" for m in _PAGE_MODULES)
     mod_html = "".join(("\n" + m.HTML) if m.HTML else "" for m in _PAGE_MODULES)
@@ -4006,6 +4372,7 @@ def _compose_page():
         .replace("/*MOD:avg*/", page_avg.JS, 1)
         .replace("/*MOD:shift*/", page_shift.JS, 1)
         .replace("/*MOD:safe*/", page_safe.JS, 1)
+        .replace("__CAP_PATS__", cap_patterns_json(), 1)
     )
 
 

@@ -1,0 +1,9811 @@
+{
+ "conds": [
+  {
+   "answers": {
+    "q": "Pole"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": "Pole"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "pole"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": "Pole"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "Valve"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": "Pole"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "Pole; Valve"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": "Pole"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": [
+     "Pole"
+    ]
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": "Pole"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": [
+     "Valve",
+     "Pole"
+    ]
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": "Pole"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": ""
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": "Pole"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": null
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": "Pole"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": []
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": "Pole"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": 3
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": "Pole"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "Pole"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "ne",
+      "q": "q",
+      "v": "Pole"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "Valve"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "ne",
+      "q": "q",
+      "v": "Pole"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "Pole; Valve"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "ne",
+      "q": "q",
+      "v": "Pole"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": ""
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "ne",
+      "q": "q",
+      "v": "Pole"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": null
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "ne",
+      "q": "q",
+      "v": "Pole"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": []
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "ne",
+      "q": "q",
+      "v": "Pole"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": 5
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": 5
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": 5.0
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": 5
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "5"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": 5
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "5.0"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": 5
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": " 5 "
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": 5
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": 6
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": 5
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "x"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": 5
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": null
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": 5
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": true
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": 5
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": 5
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": "5"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": 5.5
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": "5"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "5"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": "5"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "5; 6"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": "5"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": true
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": true
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": false
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": true
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "true"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": true
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": 1
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": true
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": null
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": true
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": true
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": false
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": false
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": false
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": null
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "q",
+      "v": false
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "A"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "in",
+      "q": "q",
+      "v": [
+       "A",
+       "B"
+      ]
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "B"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "in",
+      "q": "q",
+      "v": [
+       "A",
+       "B"
+      ]
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "C"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "in",
+      "q": "q",
+      "v": [
+       "A",
+       "B"
+      ]
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "A; C"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "in",
+      "q": "q",
+      "v": [
+       "A",
+       "B"
+      ]
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "C; B"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "in",
+      "q": "q",
+      "v": [
+       "A",
+       "B"
+      ]
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": [
+     "C",
+     "B"
+    ]
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "in",
+      "q": "q",
+      "v": [
+       "A",
+       "B"
+      ]
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": ""
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "in",
+      "q": "q",
+      "v": [
+       "A",
+       "B"
+      ]
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": null
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "in",
+      "q": "q",
+      "v": [
+       "A",
+       "B"
+      ]
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": 1
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "in",
+      "q": "q",
+      "v": [
+       1,
+       2,
+       "3"
+      ]
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": 2.0
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "in",
+      "q": "q",
+      "v": [
+       1,
+       2,
+       "3"
+      ]
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": 3
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "in",
+      "q": "q",
+      "v": [
+       1,
+       2,
+       "3"
+      ]
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "3"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "in",
+      "q": "q",
+      "v": [
+       1,
+       2,
+       "3"
+      ]
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "2"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "in",
+      "q": "q",
+      "v": [
+       1,
+       2,
+       "3"
+      ]
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": null
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "in",
+      "q": "q",
+      "v": [
+       1,
+       2,
+       "3"
+      ]
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": 11
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "gt",
+      "q": "q",
+      "v": 10
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": 10
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "gt",
+      "q": "q",
+      "v": 10
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": 9
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "gt",
+      "q": "q",
+      "v": 10
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "11"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "gt",
+      "q": "q",
+      "v": 10
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "9"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "gt",
+      "q": "q",
+      "v": 10
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "abc"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "gt",
+      "q": "q",
+      "v": 10
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": null
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "gt",
+      "q": "q",
+      "v": 10
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": true
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "gt",
+      "q": "q",
+      "v": 10
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "2026-01-01"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "gt",
+      "q": "q",
+      "v": 10
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": 10
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "ge",
+      "q": "q",
+      "v": 10
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": 9.99
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "ge",
+      "q": "q",
+      "v": 10
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "10"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "ge",
+      "q": "q",
+      "v": 10
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": null
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "ge",
+      "q": "q",
+      "v": 10
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": 3
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "lt",
+      "q": "q",
+      "v": 3.5
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": 3.5
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "lt",
+      "q": "q",
+      "v": 3.5
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": 4
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "lt",
+      "q": "q",
+      "v": 3.5
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "3"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "lt",
+      "q": "q",
+      "v": 3.5
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": null
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "lt",
+      "q": "q",
+      "v": 3.5
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": ""
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "lt",
+      "q": "q",
+      "v": 3.5
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": 3
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "le",
+      "q": "q",
+      "v": 3.5
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": 3.5
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "le",
+      "q": "q",
+      "v": 3.5
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": 4
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "le",
+      "q": "q",
+      "v": 3.5
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "2026-01-02"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "gt",
+      "q": "q",
+      "v": "2026-01-01"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "2026-01-01"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "gt",
+      "q": "q",
+      "v": "2026-01-01"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "2025-12-31"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "gt",
+      "q": "q",
+      "v": "2026-01-01"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "2026-1-2"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "gt",
+      "q": "q",
+      "v": "2026-01-01"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": 5
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "gt",
+      "q": "q",
+      "v": "2026-01-01"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": null
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "gt",
+      "q": "q",
+      "v": "2026-01-01"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "08:30"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "lt",
+      "q": "q",
+      "v": "12:00"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "12:00"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "lt",
+      "q": "q",
+      "v": "12:00"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "18:45"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "lt",
+      "q": "q",
+      "v": "12:00"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "8:30"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "lt",
+      "q": "q",
+      "v": "12:00"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": null
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "lt",
+      "q": "q",
+      "v": "12:00"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "12:00"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "ge",
+      "q": "q",
+      "v": "12:00"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "13:00"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "ge",
+      "q": "q",
+      "v": "12:00"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "11:59"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "ge",
+      "q": "q",
+      "v": "12:00"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": null
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "set",
+      "q": "q"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": ""
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "set",
+      "q": "q"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": []
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "set",
+      "q": "q"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "x"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "set",
+      "q": "q"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": 0
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "set",
+      "q": "q"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": false
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "set",
+      "q": "q"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": true
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "set",
+      "q": "q"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "0"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "set",
+      "q": "q"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": null
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "unset",
+      "q": "q"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": ""
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "unset",
+      "q": "q"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": []
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "unset",
+      "q": "q"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "x"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "unset",
+      "q": "q"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": 0
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "unset",
+      "q": "q"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": false
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "unset",
+      "q": "q"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "q": "0"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "unset",
+      "q": "q"
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "a": 1,
+    "b": 0
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "a",
+      "v": 1
+     },
+     {
+      "op": "eq",
+      "q": "b",
+      "v": 2
+     }
+    ],
+    "mode": "any"
+   }
+  },
+  {
+   "answers": {
+    "a": 0,
+    "b": 0
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "a",
+      "v": 1
+     },
+     {
+      "op": "eq",
+      "q": "b",
+      "v": 2
+     }
+    ],
+    "mode": "any"
+   }
+  },
+  {
+   "answers": {
+    "a": 1,
+    "b": 2
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "a",
+      "v": 1
+     },
+     {
+      "op": "eq",
+      "q": "b",
+      "v": 2
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "a": 1,
+    "b": 0
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "eq",
+      "q": "a",
+      "v": 1
+     },
+     {
+      "op": "eq",
+      "q": "b",
+      "v": 2
+     }
+    ],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "a": 1
+   },
+   "cond": {
+    "c": [],
+    "mode": "all"
+   }
+  },
+  {
+   "answers": {
+    "a": "x"
+   },
+   "cond": {
+    "c": [
+     {
+      "op": "set",
+      "q": "a"
+     }
+    ]
+   }
+  },
+  {
+   "answers": {},
+   "cond": {
+    "c": [
+     {
+      "op": "set",
+      "q": "a"
+     }
+    ]
+   }
+  },
+  {
+   "answers": {},
+   "cond": null
+  },
+  {
+   "answers": {
+    "a": 1
+   },
+   "cond": {
+    "mode": "any"
+   }
+  }
+ ],
+ "patterns": [
+  {
+   "preset": "digits",
+   "text": "12345"
+  },
+  {
+   "preset": "digits",
+   "text": "123 45"
+  },
+  {
+   "preset": "digits",
+   "text": "123-45"
+  },
+  {
+   "preset": "digits",
+   "text": "١٢٣٤٥"
+  },
+  {
+   "preset": "digits",
+   "text": "۱۲۳"
+  },
+  {
+   "preset": "digits",
+   "text": "12a"
+  },
+  {
+   "preset": "digits",
+   "text": ""
+  },
+  {
+   "preset": "digits",
+   "text": " 7 "
+  },
+  {
+   "preset": "phone_eg",
+   "text": "01012345678"
+  },
+  {
+   "preset": "phone_eg",
+   "text": "+201012345678"
+  },
+  {
+   "preset": "phone_eg",
+   "text": "00201012345678"
+  },
+  {
+   "preset": "phone_eg",
+   "text": "1012345678"
+  },
+  {
+   "preset": "phone_eg",
+   "text": "01312345678"
+  },
+  {
+   "preset": "phone_eg",
+   "text": "0101234567"
+  },
+  {
+   "preset": "phone_eg",
+   "text": "010 1234 5678"
+  },
+  {
+   "preset": "phone_eg",
+   "text": "٠١٠١٢٣٤٥٦٧٨"
+  },
+  {
+   "preset": "phone_sa",
+   "text": "0512345678"
+  },
+  {
+   "preset": "phone_sa",
+   "text": "+966512345678"
+  },
+  {
+   "preset": "phone_sa",
+   "text": "00966512345678"
+  },
+  {
+   "preset": "phone_sa",
+   "text": "512345678"
+  },
+  {
+   "preset": "phone_sa",
+   "text": "0612345678"
+  },
+  {
+   "preset": "phone_sa",
+   "text": "05123456789"
+  },
+  {
+   "preset": "nid_eg",
+   "text": "29001011234567"
+  },
+  {
+   "preset": "nid_eg",
+   "text": "39001011234567"
+  },
+  {
+   "preset": "nid_eg",
+   "text": "19001011234567"
+  },
+  {
+   "preset": "nid_eg",
+   "text": "2900101123456"
+  },
+  {
+   "preset": "nid_eg",
+   "text": "290010112345678"
+  },
+  {
+   "preset": "nid_eg",
+   "text": "٢٩٠٠١٠١١٢٣٤٥٦٧"
+  },
+  {
+   "preset": "nid_sa",
+   "text": "1012345678"
+  },
+  {
+   "preset": "nid_sa",
+   "text": "2012345678"
+  },
+  {
+   "preset": "nid_sa",
+   "text": "3012345678"
+  },
+  {
+   "preset": "nid_sa",
+   "text": "101234567"
+  },
+  {
+   "preset": "nid_sa",
+   "text": "10123456789"
+  },
+  {
+   "preset": "email",
+   "text": "a@b.co"
+  },
+  {
+   "preset": "email",
+   "text": "a b@c.de"
+  },
+  {
+   "preset": "email",
+   "text": "a@b"
+  },
+  {
+   "preset": "email",
+   "text": "name+tag@sub.example.org"
+  },
+  {
+   "preset": "email",
+   "text": "@x.y"
+  },
+  {
+   "preset": "email",
+   "text": "x@.y"
+  },
+  {
+   "preset": "email",
+   "text": " a@b.c "
+  },
+  {
+   "preset": "plate",
+   "text": "ABC 123"
+  },
+  {
+   "preset": "plate",
+   "text": "AB"
+  },
+  {
+   "preset": "plate",
+   "text": "ABCDEFGHIJKLM"
+  },
+  {
+   "preset": "plate",
+   "text": "أ ب ج 1234"
+  },
+  {
+   "preset": "plate",
+   "text": "AB-1234"
+  },
+  {
+   "preset": "plate",
+   "text": "AB*12"
+  },
+  {
+   "preset": "plate",
+   "text": "٣٤٥ س ص"
+  },
+  {
+   "preset": "plate",
+   "text": "  ABC  "
+  }
+ ],
+ "schemas": {
+  "condn": {
+   "biruni_capture": 1,
+   "id": "condn",
+   "job": [],
+   "nodes": [
+    {
+     "id": "zone",
+     "label": "Zone",
+     "nodes": [
+      {
+       "hint": "Street side",
+       "id": "urb",
+       "if": {
+        "c": [
+         {
+          "op": "eq",
+          "q": "ztype",
+          "v": "Urban"
+         }
+        ],
+        "mode": "all"
+       },
+       "label": "Urban items",
+       "photos": [
+        1,
+        2
+       ],
+       "req": true,
+       "shot": {
+        "dir": [
+         90,
+         30
+        ],
+        "orient": "l"
+       }
+      },
+      {
+       "id": "rur",
+       "if": {
+        "c": [
+         {
+          "op": "eq",
+          "q": "ztype",
+          "v": "Rural"
+         }
+        ],
+        "mode": "all"
+       },
+       "label": "Rural items",
+       "nodes": [
+        {
+         "id": "rurchild",
+         "label": "Rural child",
+         "photos": [
+          0,
+          1
+         ],
+         "req": true
+        }
+       ],
+       "photos": [
+        1,
+        1
+       ],
+       "req": true
+      },
+      {
+       "id": "wide",
+       "if": {
+        "c": [
+         {
+          "op": "ge",
+          "q": "lanes",
+          "v": 4
+         }
+        ],
+        "mode": "any"
+       },
+       "label": "Wide road",
+       "photos": [
+        1,
+        2
+       ],
+       "req": true
+      },
+      {
+       "id": "xnode",
+       "label": "X node",
+       "nodes": [
+        {
+         "id": "ynode",
+         "if": {
+          "c": [
+           {
+            "op": "eq",
+            "q": "mode",
+            "v": "go"
+           }
+          ],
+          "mode": "all"
+         },
+         "label": "Y node",
+         "photos": [
+          1,
+          1
+         ],
+         "req": true
+        }
+       ],
+       "q": [
+        {
+         "label": "Own mode",
+         "name": "mode",
+         "req": false,
+         "type": "text"
+        }
+       ],
+       "req": false
+      },
+      {
+       "id": "pts",
+       "label": "Point",
+       "nodes": [
+        {
+         "id": "ptphoto",
+         "if": {
+          "c": [
+           {
+            "op": "eq",
+            "q": "ptkind",
+            "v": "Sign"
+           },
+           {
+            "op": "ne",
+            "q": "ztype",
+            "v": "Rural"
+           }
+          ],
+          "mode": "all"
+         },
+         "label": "Point photo",
+         "photos": [
+          1,
+          2
+         ],
+         "req": true
+        }
+       ],
+       "q": [
+        {
+         "choices": [
+          "Light",
+          "Sign"
+         ],
+         "label": "Point kind",
+         "name": "ptkind",
+         "req": true,
+         "title": true,
+         "type": "choice"
+        },
+        {
+         "if": {
+          "c": [
+           {
+            "op": "eq",
+            "q": "ptkind",
+            "v": "Light"
+           }
+          ],
+          "mode": "all"
+         },
+         "label": "Wattage",
+         "name": "wattage",
+         "req": true,
+         "type": "integer"
+        },
+        {
+         "if": {
+          "c": [
+           {
+            "op": "eq",
+            "q": "ztype",
+            "v": "Urban"
+           }
+          ],
+          "mode": "all"
+         },
+         "label": "Zone info",
+         "name": "zoneinfo",
+         "req": true,
+         "type": "text"
+        }
+       ],
+       "repeat": {
+        "max": 5,
+        "min": 1
+       },
+       "req": true
+      },
+      {
+       "id": "optrep",
+       "if": {
+        "c": [
+         {
+          "op": "gt",
+          "q": "lanes",
+          "v": 2
+         }
+        ],
+        "mode": "all"
+       },
+       "label": "Optional repeat",
+       "photos": [
+        1,
+        1
+       ],
+       "repeat": {
+        "max": 3,
+        "min": 0
+       },
+       "req": true
+      }
+     ],
+     "q": [
+      {
+       "choices": [
+        "Urban",
+        "Rural"
+       ],
+       "label": "Zone type",
+       "name": "ztype",
+       "req": true,
+       "type": "choice"
+      },
+      {
+       "label": "Lanes",
+       "name": "lanes",
+       "req": false,
+       "type": "integer"
+      },
+      {
+       "label": "Mode",
+       "name": "mode",
+       "req": false,
+       "type": "text"
+      }
+     ],
+     "req": true
+    },
+    {
+     "id": "summary",
+     "label": "Summary",
+     "nodes": [
+      {
+       "id": "sumdetail",
+       "if": {
+        "c": [
+         {
+          "op": "eq",
+          "q": "ztype",
+          "v": "x"
+         }
+        ],
+        "mode": "all"
+       },
+       "label": "Detail",
+       "photos": [
+        1,
+        1
+       ],
+       "req": true
+      }
+     ],
+     "photos": [
+      0,
+      1
+     ],
+     "q": [
+      {
+       "label": "Shadow",
+       "name": "ztype",
+       "req": false,
+       "type": "text"
+      }
+     ],
+     "req": true
+    },
+    {
+     "id": "extra",
+     "label": "Extra",
+     "photos": [
+      0,
+      3
+     ],
+     "req": false
+    }
+   ],
+   "rev": 1,
+   "title": "Node conditions",
+   "ui": {
+    "pages": true
+   }
+  },
+  "condq": {
+   "biruni_capture": 1,
+   "id": "condq",
+   "job": [],
+   "nodes": [
+    {
+     "id": "site",
+     "label": "Site",
+     "photos": [
+      0,
+      2
+     ],
+     "q": [
+      {
+       "choices": [
+        "Pole",
+        "Valve",
+        "Other"
+       ],
+       "label": "Kind",
+       "name": "ctype",
+       "other": true,
+       "req": true,
+       "type": "choice"
+      },
+      {
+       "dec": 1,
+       "if": {
+        "c": [
+         {
+          "op": "eq",
+          "q": "ctype",
+          "v": "Pole"
+         }
+        ],
+        "mode": "all"
+       },
+       "label": "Height",
+       "name": "height",
+       "req": true,
+       "type": "number",
+       "unit": "m"
+      },
+      {
+       "hint": "Why so tall",
+       "if": {
+        "c": [
+         {
+          "op": "gt",
+          "q": "height",
+          "v": 9
+         }
+        ],
+        "mode": "all"
+       },
+       "label": "Tall note",
+       "len": [
+        3,
+        40
+       ],
+       "name": "tall",
+       "req": true,
+       "type": "text"
+      },
+      {
+       "choices": [
+        "A",
+        "B",
+        "C"
+       ],
+       "def": "A; B",
+       "label": "Options",
+       "name": "opts",
+       "req": false,
+       "type": "multi"
+      },
+      {
+       "if": {
+        "c": [
+         {
+          "op": "eq",
+          "q": "opts",
+          "v": "B"
+         },
+         {
+          "op": "in",
+          "q": "ctype",
+          "v": [
+           "Valve",
+           "Other"
+          ]
+         }
+        ],
+        "mode": "any"
+       },
+       "label": "Option B detail",
+       "name": "optb",
+       "pat": "digits",
+       "req": true,
+       "type": "text"
+      },
+      {
+       "label": "When",
+       "name": "when",
+       "req": false,
+       "type": "date"
+      },
+      {
+       "label": "Flag",
+       "name": "flag",
+       "req": false,
+       "type": "yesno"
+      },
+      {
+       "if": {
+        "c": [
+         {
+          "op": "ge",
+          "q": "when",
+          "v": "2026-01-01"
+         },
+         {
+          "op": "ne",
+          "q": "flag",
+          "v": true
+         }
+        ],
+        "mode": "all"
+       },
+       "label": "Late reason",
+       "name": "late",
+       "req": true,
+       "type": "text"
+      },
+      {
+       "label": "At",
+       "name": "at",
+       "req": false,
+       "type": "time"
+      },
+      {
+       "if": {
+        "c": [
+         {
+          "op": "lt",
+          "q": "at",
+          "v": "12:00"
+         }
+        ],
+        "mode": "all"
+       },
+       "label": "Early remark",
+       "name": "dawn",
+       "req": true,
+       "type": "longtext"
+      },
+      {
+       "label": "Count",
+       "max": 99,
+       "min": 0,
+       "name": "count",
+       "req": false,
+       "type": "integer"
+      },
+      {
+       "if": {
+        "c": [
+         {
+          "op": "ge",
+          "q": "count",
+          "v": 10
+         }
+        ],
+        "mode": "all"
+       },
+       "label": "Many",
+       "name": "many",
+       "req": true,
+       "type": "text"
+      },
+      {
+       "if": {
+        "c": [
+         {
+          "op": "unset",
+          "q": "ctype"
+         }
+        ],
+        "mode": "all"
+       },
+       "label": "Free",
+       "name": "free",
+       "req": true,
+       "type": "text"
+      },
+      {
+       "if": {
+        "c": [
+         {
+          "op": "set",
+          "q": "opts"
+         }
+        ],
+        "mode": "all"
+       },
+       "label": "Any set",
+       "name": "anyset",
+       "req": true,
+       "type": "text"
+      },
+      {
+       "hint": "Keep clear of the line",
+       "label": "Read this first",
+       "name": "readme",
+       "type": "info"
+      }
+     ],
+     "req": true
+    }
+   ],
+   "rev": 1,
+   "title": "Question conditions"
+  }
+ },
+ "vectors": [
+  {
+   "expect": {
+    "hidden_q": {
+     ":site": [
+      "height",
+      "tall",
+      "optb",
+      "late",
+      "dawn",
+      "many",
+      "anyset"
+     ]
+    },
+    "missing_q": {
+     ":site": [
+      "ctype",
+      "free"
+     ]
+    }
+   },
+   "name": "q_empty",
+   "schema": "condq",
+   "state": {
+    "ans": {},
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 1,
+    "s": "",
+    "skip": {},
+    "t": 1001,
+    "v": 1
+   }
+  },
+  {
+   "expect": {
+    "hidden_q": {
+     ":site": [
+      "optb",
+      "late",
+      "dawn",
+      "many",
+      "free",
+      "anyset"
+     ]
+    },
+    "missing_q": {
+     ":site": [
+      "tall"
+     ]
+    }
+   },
+   "name": "q_pole_tall",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "ctype": [
+       "Pole",
+       100
+      ],
+      "height": [
+       12.5,
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 1,
+    "s": "",
+    "skip": {},
+    "t": 1001,
+    "v": 1
+   }
+  },
+  {
+   "expect": {
+    "hidden_q": {
+     ":site": [
+      "tall",
+      "optb",
+      "late",
+      "dawn",
+      "many",
+      "free",
+      "anyset"
+     ]
+    },
+    "missing_q": {
+     ":site": []
+    }
+   },
+   "name": "q_pole_not_tall",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "ctype": [
+       "Pole",
+       100
+      ],
+      "height": [
+       8,
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 1,
+    "s": "",
+    "skip": {},
+    "t": 1001,
+    "v": 1
+   }
+  },
+  {
+   "expect": {
+    "missing_q": {
+     ":site": [
+      "optb",
+      "anyset"
+     ]
+    }
+   },
+   "name": "q_valve_opts",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "ctype": [
+       "Valve",
+       100
+      ],
+      "opts": [
+       "A; C",
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 1,
+    "s": "",
+    "skip": {},
+    "t": 1001,
+    "v": 1
+   }
+  },
+  {
+   "expect": {
+    "missing_q": {
+     ":site": [
+      "optb",
+      "anyset"
+     ]
+    }
+   },
+   "name": "q_other_text",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "ctype": [
+       "Something else",
+       100
+      ],
+      "opts": [
+       "B",
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 1,
+    "s": "",
+    "skip": {},
+    "t": 1001,
+    "v": 1
+   }
+  },
+  {
+   "expect": {
+    "missing_q": {
+     ":site": [
+      "late",
+      "dawn"
+     ]
+    }
+   },
+   "name": "q_time_and_date",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "08:30",
+       102
+      ],
+      "ctype": [
+       "Pole",
+       100
+      ],
+      "flag": [
+       false,
+       104
+      ],
+      "height": [
+       3,
+       101
+      ],
+      "when": [
+       "2026-03-01",
+       103
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 1,
+    "s": "",
+    "skip": {},
+    "t": 1001,
+    "v": 1
+   }
+  },
+  {
+   "expect": {
+    "missing_q": {
+     ":site": []
+    }
+   },
+   "name": "q_time_noon",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "12:00",
+       102
+      ],
+      "ctype": [
+       "Pole",
+       100
+      ],
+      "flag": [
+       true,
+       104
+      ],
+      "height": [
+       3,
+       101
+      ],
+      "when": [
+       "2025-03-01",
+       103
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 1,
+    "s": "",
+    "skip": {},
+    "t": 1001,
+    "v": 1
+   }
+  },
+  {
+   "expect": {
+    "hidden_answers": {
+     ":site": [
+      "height",
+      "tall"
+     ]
+    }
+   },
+   "name": "q_hidden_answer_kept",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "ctype": [
+       "Valve",
+       100
+      ],
+      "height": [
+       20,
+       101
+      ],
+      "tall": [
+       "never shown",
+       102
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 1,
+    "s": "",
+    "skip": {},
+    "t": 1001,
+    "v": 1
+   }
+  },
+  {
+   "expect": {
+    "missing_q": {
+     ":site": [
+      "many"
+     ]
+    }
+   },
+   "name": "q_count_many",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "count": [
+       12,
+       102
+      ],
+      "ctype": [
+       "Pole",
+       100
+      ],
+      "height": [
+       1,
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 1,
+    "s": "",
+    "skip": {},
+    "t": 1001,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_00",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "18:45",
+       104
+      ],
+      "count": [
+       10,
+       108
+      ],
+      "ctype": [
+       "Valve",
+       100
+      ],
+      "flag": [
+       false,
+       103
+      ],
+      "late": [
+       "ab",
+       107
+      ],
+      "optb": [
+       "ab",
+       106
+      ],
+      "opts": [
+       "A; B",
+       101
+      ],
+      "tall": [
+       "long enough text",
+       105
+      ],
+      "when": [
+       "2026-01-01",
+       102
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 2,
+    "s": "",
+    "skip": {},
+    "t": 1002,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_01",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "18:45",
+       103
+      ],
+      "count": [
+       10,
+       108
+      ],
+      "dawn": [
+       "123",
+       107
+      ],
+      "flag": [
+       false,
+       102
+      ],
+      "height": [
+       5,
+       100
+      ],
+      "late": [
+       "ab",
+       106
+      ],
+      "many": [
+       "long enough text",
+       109
+      ],
+      "optb": [
+       "123",
+       105
+      ],
+      "opts": [
+       "C",
+       101
+      ],
+      "tall": [
+       "123",
+       104
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":site": [
+      "p1"
+     ]
+    },
+    "rev": 3,
+    "s": "",
+    "skip": {},
+    "t": 1003,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_02",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "12:00",
+       104
+      ],
+      "dawn": [
+       "long enough text",
+       108
+      ],
+      "flag": [
+       false,
+       103
+      ],
+      "height": [
+       12,
+       100
+      ],
+      "late": [
+       "123",
+       107
+      ],
+      "many": [
+       "123",
+       109
+      ],
+      "optb": [
+       "ab",
+       106
+      ],
+      "opts": [
+       "A",
+       101
+      ],
+      "tall": [
+       "123",
+       105
+      ],
+      "when": [
+       "2026-01-01",
+       102
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 4,
+    "s": "",
+    "skip": {},
+    "t": 1004,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_03",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "11:59",
+       104
+      ],
+      "ctype": [
+       "Pole",
+       100
+      ],
+      "dawn": [
+       "123",
+       107
+      ],
+      "height": [
+       12,
+       101
+      ],
+      "late": [
+       "123",
+       106
+      ],
+      "many": [
+       "123",
+       108
+      ],
+      "optb": [
+       "123",
+       105
+      ],
+      "opts": [
+       "A",
+       102
+      ],
+      "when": [
+       "2025-12-31",
+       103
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 5,
+    "s": "",
+    "skip": {},
+    "t": 1005,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_04",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "count": [
+       40,
+       107
+      ],
+      "dawn": [
+       "long enough text",
+       106
+      ],
+      "flag": [
+       false,
+       103
+      ],
+      "height": [
+       5,
+       100
+      ],
+      "late": [
+       "123",
+       105
+      ],
+      "opts": [
+       "B; C",
+       101
+      ],
+      "tall": [
+       "long enough text",
+       104
+      ],
+      "when": [
+       "2026-01-01",
+       102
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 6,
+    "s": "",
+    "skip": {},
+    "t": 1006,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_05",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "08:30",
+       104
+      ],
+      "count": [
+       10,
+       109
+      ],
+      "ctype": [
+       "Pole",
+       100
+      ],
+      "dawn": [
+       "ab",
+       108
+      ],
+      "flag": [
+       true,
+       103
+      ],
+      "late": [
+       "long enough text",
+       107
+      ],
+      "optb": [
+       "long enough text",
+       106
+      ],
+      "opts": [
+       "A; B",
+       101
+      ],
+      "tall": [
+       "123",
+       105
+      ],
+      "when": [
+       "2026-01-01",
+       102
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 7,
+    "s": "",
+    "skip": {},
+    "t": 1007,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_06",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "18:45",
+       104
+      ],
+      "count": [
+       3,
+       108
+      ],
+      "ctype": [
+       "Other",
+       100
+      ],
+      "flag": [
+       false,
+       103
+      ],
+      "late": [
+       "long enough text",
+       107
+      ],
+      "many": [
+       "123",
+       109
+      ],
+      "optb": [
+       "123",
+       106
+      ],
+      "opts": [
+       "B; C",
+       101
+      ],
+      "tall": [
+       "123",
+       105
+      ],
+      "when": [
+       "2025-12-31",
+       102
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 8,
+    "s": "",
+    "skip": {},
+    "t": 1008,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_07",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "08:30",
+       104
+      ],
+      "count": [
+       40,
+       109
+      ],
+      "ctype": [
+       "Other",
+       100
+      ],
+      "dawn": [
+       "long enough text",
+       108
+      ],
+      "flag": [
+       false,
+       103
+      ],
+      "late": [
+       "123",
+       107
+      ],
+      "optb": [
+       "ab",
+       106
+      ],
+      "opts": [
+       "A",
+       101
+      ],
+      "tall": [
+       "123",
+       105
+      ],
+      "when": [
+       "2025-12-31",
+       102
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 9,
+    "s": "",
+    "skip": {},
+    "t": 1009,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_08",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "11:59",
+       104
+      ],
+      "count": [
+       40,
+       109
+      ],
+      "ctype": [
+       "Other",
+       100
+      ],
+      "dawn": [
+       "123",
+       108
+      ],
+      "height": [
+       5,
+       101
+      ],
+      "late": [
+       "123",
+       107
+      ],
+      "many": [
+       "long enough text",
+       110
+      ],
+      "optb": [
+       "ab",
+       106
+      ],
+      "opts": [
+       "C",
+       102
+      ],
+      "tall": [
+       "long enough text",
+       105
+      ],
+      "when": [
+       "2026-01-01",
+       103
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":site": [
+      "p8"
+     ]
+    },
+    "rev": 10,
+    "s": "",
+    "skip": {},
+    "t": 1010,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_09",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "count": [
+       40,
+       105
+      ],
+      "ctype": [
+       "Other",
+       100
+      ],
+      "dawn": [
+       "123",
+       104
+      ],
+      "flag": [
+       false,
+       102
+      ],
+      "late": [
+       "long enough text",
+       103
+      ],
+      "many": [
+       "ab",
+       106
+      ],
+      "when": [
+       "2025-12-31",
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":site": [
+      "p9"
+     ]
+    },
+    "rev": 11,
+    "s": "",
+    "skip": {},
+    "t": 1011,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_10",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "11:59",
+       104
+      ],
+      "count": [
+       3,
+       107
+      ],
+      "ctype": [
+       "Other",
+       100
+      ],
+      "height": [
+       12,
+       101
+      ],
+      "many": [
+       "long enough text",
+       108
+      ],
+      "optb": [
+       "long enough text",
+       106
+      ],
+      "opts": [
+       "B; C",
+       102
+      ],
+      "tall": [
+       "ab",
+       105
+      ],
+      "when": [
+       "2026-06-30",
+       103
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":site": [
+      "p10"
+     ]
+    },
+    "rev": 12,
+    "s": "",
+    "skip": {},
+    "t": 1012,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_11",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "11:59",
+       104
+      ],
+      "count": [
+       3,
+       108
+      ],
+      "ctype": [
+       "Zebra",
+       100
+      ],
+      "dawn": [
+       "123",
+       107
+      ],
+      "flag": [
+       true,
+       103
+      ],
+      "many": [
+       "ab",
+       109
+      ],
+      "optb": [
+       "123",
+       106
+      ],
+      "opts": [
+       "B; C",
+       101
+      ],
+      "tall": [
+       "long enough text",
+       105
+      ],
+      "when": [
+       "2026-01-01",
+       102
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":site": [
+      "p11"
+     ]
+    },
+    "rev": 13,
+    "s": "",
+    "skip": {},
+    "t": 1013,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_12",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "18:45",
+       103
+      ],
+      "count": [
+       3,
+       106
+      ],
+      "ctype": [
+       "Valve",
+       100
+      ],
+      "flag": [
+       false,
+       102
+      ],
+      "height": [
+       5,
+       101
+      ],
+      "many": [
+       "long enough text",
+       107
+      ],
+      "optb": [
+       "ab",
+       105
+      ],
+      "tall": [
+       "ab",
+       104
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 14,
+    "s": "",
+    "skip": {},
+    "t": 1014,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_13",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "count": [
+       10,
+       108
+      ],
+      "ctype": [
+       "Valve",
+       100
+      ],
+      "dawn": [
+       "ab",
+       107
+      ],
+      "flag": [
+       true,
+       104
+      ],
+      "height": [
+       5,
+       101
+      ],
+      "late": [
+       "long enough text",
+       106
+      ],
+      "optb": [
+       "ab",
+       105
+      ],
+      "opts": [
+       "B; C",
+       102
+      ],
+      "when": [
+       "2026-06-30",
+       103
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 15,
+    "s": "",
+    "skip": {},
+    "t": 1015,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_14",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "12:00",
+       104
+      ],
+      "count": [
+       3,
+       109
+      ],
+      "ctype": [
+       "Other",
+       100
+      ],
+      "dawn": [
+       "ab",
+       108
+      ],
+      "height": [
+       9.5,
+       101
+      ],
+      "late": [
+       "123",
+       107
+      ],
+      "optb": [
+       "123",
+       106
+      ],
+      "opts": [
+       "C",
+       102
+      ],
+      "tall": [
+       "long enough text",
+       105
+      ],
+      "when": [
+       "2025-12-31",
+       103
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 16,
+    "s": "",
+    "skip": {},
+    "t": 1016,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_15",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "08:30",
+       104
+      ],
+      "count": [
+       10,
+       108
+      ],
+      "dawn": [
+       "123",
+       107
+      ],
+      "flag": [
+       true,
+       103
+      ],
+      "height": [
+       5,
+       100
+      ],
+      "late": [
+       "123",
+       106
+      ],
+      "many": [
+       "123",
+       109
+      ],
+      "opts": [
+       "B; C",
+       101
+      ],
+      "tall": [
+       "ab",
+       105
+      ],
+      "when": [
+       "2026-01-01",
+       102
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":site": [
+      "p15"
+     ]
+    },
+    "rev": 17,
+    "s": "",
+    "skip": {},
+    "t": 1017,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_16",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "12:00",
+       103
+      ],
+      "flag": [
+       false,
+       102
+      ],
+      "height": [
+       9,
+       100
+      ],
+      "late": [
+       "long enough text",
+       106
+      ],
+      "many": [
+       "123",
+       107
+      ],
+      "optb": [
+       "ab",
+       105
+      ],
+      "opts": [
+       "C",
+       101
+      ],
+      "tall": [
+       "ab",
+       104
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":site": [
+      "p16"
+     ]
+    },
+    "rev": 18,
+    "s": "",
+    "skip": {},
+    "t": 1018,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_17",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "12:00",
+       104
+      ],
+      "count": [
+       3,
+       107
+      ],
+      "ctype": [
+       "Pole",
+       100
+      ],
+      "dawn": [
+       "ab",
+       106
+      ],
+      "flag": [
+       true,
+       103
+      ],
+      "height": [
+       5,
+       101
+      ],
+      "late": [
+       "long enough text",
+       105
+      ],
+      "many": [
+       "ab",
+       108
+      ],
+      "opts": [
+       "A",
+       102
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 19,
+    "s": "",
+    "skip": {},
+    "t": 1019,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_18",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "08:30",
+       103
+      ],
+      "count": [
+       3,
+       108
+      ],
+      "ctype": [
+       "Other",
+       100
+      ],
+      "dawn": [
+       "123",
+       107
+      ],
+      "height": [
+       5,
+       101
+      ],
+      "late": [
+       "ab",
+       106
+      ],
+      "many": [
+       "long enough text",
+       109
+      ],
+      "optb": [
+       "ab",
+       105
+      ],
+      "tall": [
+       "ab",
+       104
+      ],
+      "when": [
+       "2026-01-01",
+       102
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 20,
+    "s": "",
+    "skip": {},
+    "t": 1020,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_19",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "08:30",
+       103
+      ],
+      "count": [
+       10,
+       108
+      ],
+      "ctype": [
+       "Other",
+       100
+      ],
+      "dawn": [
+       "long enough text",
+       107
+      ],
+      "late": [
+       "long enough text",
+       106
+      ],
+      "optb": [
+       "123",
+       105
+      ],
+      "opts": [
+       "A",
+       101
+      ],
+      "tall": [
+       "long enough text",
+       104
+      ],
+      "when": [
+       "2026-01-01",
+       102
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":site": [
+      "p19"
+     ]
+    },
+    "rev": 21,
+    "s": "",
+    "skip": {},
+    "t": 1021,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_20",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "11:59",
+       103
+      ],
+      "ctype": [
+       "Valve",
+       100
+      ],
+      "dawn": [
+       "ab",
+       105
+      ],
+      "flag": [
+       false,
+       102
+      ],
+      "many": [
+       "123",
+       106
+      ],
+      "optb": [
+       "long enough text",
+       104
+      ],
+      "opts": [
+       "A",
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":site": [
+      "p20"
+     ]
+    },
+    "rev": 22,
+    "s": "",
+    "skip": {},
+    "t": 1022,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_21",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "08:30",
+       103
+      ],
+      "count": [
+       3,
+       107
+      ],
+      "dawn": [
+       "long enough text",
+       106
+      ],
+      "flag": [
+       true,
+       102
+      ],
+      "height": [
+       12,
+       100
+      ],
+      "many": [
+       "long enough text",
+       108
+      ],
+      "optb": [
+       "123",
+       105
+      ],
+      "tall": [
+       "123",
+       104
+      ],
+      "when": [
+       "2025-12-31",
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 23,
+    "s": "",
+    "skip": {},
+    "t": 1023,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_22",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "08:30",
+       105
+      ],
+      "ctype": [
+       "Zebra",
+       100
+      ],
+      "dawn": [
+       "ab",
+       109
+      ],
+      "flag": [
+       true,
+       104
+      ],
+      "height": [
+       5,
+       101
+      ],
+      "late": [
+       "123",
+       108
+      ],
+      "optb": [
+       "123",
+       107
+      ],
+      "opts": [
+       "A; B",
+       102
+      ],
+      "tall": [
+       "ab",
+       106
+      ],
+      "when": [
+       "2026-01-01",
+       103
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 24,
+    "s": "",
+    "skip": {},
+    "t": 1024,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_23",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "ctype": [
+       "Pole",
+       100
+      ],
+      "dawn": [
+       "ab",
+       107
+      ],
+      "flag": [
+       true,
+       103
+      ],
+      "height": [
+       9.5,
+       101
+      ],
+      "late": [
+       "long enough text",
+       106
+      ],
+      "optb": [
+       "123",
+       105
+      ],
+      "tall": [
+       "123",
+       104
+      ],
+      "when": [
+       "2026-01-01",
+       102
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 25,
+    "s": "",
+    "skip": {},
+    "t": 1025,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_24",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "11:59",
+       104
+      ],
+      "count": [
+       40,
+       107
+      ],
+      "ctype": [
+       "Other",
+       100
+      ],
+      "dawn": [
+       "123",
+       106
+      ],
+      "flag": [
+       true,
+       103
+      ],
+      "opts": [
+       "A",
+       101
+      ],
+      "tall": [
+       "long enough text",
+       105
+      ],
+      "when": [
+       "2025-12-31",
+       102
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":site": [
+      "p24"
+     ]
+    },
+    "rev": 26,
+    "s": "",
+    "skip": {},
+    "t": 1026,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_25",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "12:00",
+       105
+      ],
+      "count": [
+       40,
+       110
+      ],
+      "ctype": [
+       "Pole",
+       100
+      ],
+      "dawn": [
+       "123",
+       109
+      ],
+      "flag": [
+       false,
+       104
+      ],
+      "height": [
+       9.5,
+       101
+      ],
+      "late": [
+       "ab",
+       108
+      ],
+      "many": [
+       "123",
+       111
+      ],
+      "optb": [
+       "ab",
+       107
+      ],
+      "opts": [
+       "B; C",
+       102
+      ],
+      "tall": [
+       "ab",
+       106
+      ],
+      "when": [
+       "2026-06-30",
+       103
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 27,
+    "s": "",
+    "skip": {},
+    "t": 1027,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_26",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "11:59",
+       102
+      ],
+      "count": [
+       40,
+       106
+      ],
+      "dawn": [
+       "123",
+       105
+      ],
+      "height": [
+       5,
+       100
+      ],
+      "late": [
+       "ab",
+       104
+      ],
+      "optb": [
+       "123",
+       103
+      ],
+      "opts": [
+       "B; C",
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 28,
+    "s": "",
+    "skip": {},
+    "t": 1028,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_27",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "12:00",
+       104
+      ],
+      "count": [
+       10,
+       108
+      ],
+      "ctype": [
+       "Zebra",
+       100
+      ],
+      "dawn": [
+       "long enough text",
+       107
+      ],
+      "flag": [
+       false,
+       103
+      ],
+      "height": [
+       9,
+       101
+      ],
+      "many": [
+       "ab",
+       109
+      ],
+      "optb": [
+       "123",
+       106
+      ],
+      "opts": [
+       "B; C",
+       102
+      ],
+      "tall": [
+       "ab",
+       105
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 29,
+    "s": "",
+    "skip": {},
+    "t": 1029,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_28",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "11:59",
+       104
+      ],
+      "count": [
+       40,
+       108
+      ],
+      "ctype": [
+       "Zebra",
+       100
+      ],
+      "dawn": [
+       "123",
+       107
+      ],
+      "height": [
+       9.5,
+       101
+      ],
+      "many": [
+       "long enough text",
+       109
+      ],
+      "optb": [
+       "ab",
+       106
+      ],
+      "opts": [
+       "B; C",
+       102
+      ],
+      "tall": [
+       "long enough text",
+       105
+      ],
+      "when": [
+       "2026-06-30",
+       103
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 30,
+    "s": "",
+    "skip": {},
+    "t": 1030,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_29",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "count": [
+       3,
+       108
+      ],
+      "ctype": [
+       "Other",
+       100
+      ],
+      "dawn": [
+       "123",
+       107
+      ],
+      "height": [
+       9,
+       101
+      ],
+      "late": [
+       "long enough text",
+       106
+      ],
+      "optb": [
+       "long enough text",
+       105
+      ],
+      "opts": [
+       "B; C",
+       102
+      ],
+      "tall": [
+       "ab",
+       104
+      ],
+      "when": [
+       "2025-12-31",
+       103
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 31,
+    "s": "",
+    "skip": {},
+    "t": 1031,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_30",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "08:30",
+       103
+      ],
+      "count": [
+       3,
+       107
+      ],
+      "ctype": [
+       "Pole",
+       100
+      ],
+      "dawn": [
+       "123",
+       106
+      ],
+      "height": [
+       9.5,
+       101
+      ],
+      "late": [
+       "123",
+       105
+      ],
+      "optb": [
+       "ab",
+       104
+      ],
+      "opts": [
+       "A; B",
+       102
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 32,
+    "s": "",
+    "skip": {},
+    "t": 1032,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_31",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "count": [
+       10,
+       106
+      ],
+      "dawn": [
+       "long enough text",
+       105
+      ],
+      "flag": [
+       false,
+       102
+      ],
+      "height": [
+       12,
+       100
+      ],
+      "late": [
+       "ab",
+       104
+      ],
+      "many": [
+       "ab",
+       107
+      ],
+      "opts": [
+       "C",
+       101
+      ],
+      "tall": [
+       "long enough text",
+       103
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 33,
+    "s": "",
+    "skip": {},
+    "t": 1033,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_32",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "12:00",
+       105
+      ],
+      "count": [
+       40,
+       108
+      ],
+      "ctype": [
+       "Valve",
+       100
+      ],
+      "dawn": [
+       "ab",
+       107
+      ],
+      "flag": [
+       true,
+       104
+      ],
+      "height": [
+       12,
+       101
+      ],
+      "late": [
+       "ab",
+       106
+      ],
+      "many": [
+       "long enough text",
+       109
+      ],
+      "opts": [
+       "B; C",
+       102
+      ],
+      "when": [
+       "2026-01-01",
+       103
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 34,
+    "s": "",
+    "skip": {},
+    "t": 1034,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_33",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "12:00",
+       104
+      ],
+      "ctype": [
+       "Zebra",
+       100
+      ],
+      "dawn": [
+       "ab",
+       107
+      ],
+      "flag": [
+       true,
+       103
+      ],
+      "late": [
+       "long enough text",
+       106
+      ],
+      "many": [
+       "long enough text",
+       108
+      ],
+      "optb": [
+       "long enough text",
+       105
+      ],
+      "opts": [
+       "A",
+       101
+      ],
+      "when": [
+       "2026-01-01",
+       102
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 35,
+    "s": "",
+    "skip": {},
+    "t": 1035,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_34",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "08:30",
+       105
+      ],
+      "count": [
+       10,
+       109
+      ],
+      "ctype": [
+       "Other",
+       100
+      ],
+      "dawn": [
+       "long enough text",
+       108
+      ],
+      "flag": [
+       true,
+       104
+      ],
+      "height": [
+       5,
+       101
+      ],
+      "many": [
+       "123",
+       110
+      ],
+      "optb": [
+       "ab",
+       107
+      ],
+      "opts": [
+       "A",
+       102
+      ],
+      "tall": [
+       "long enough text",
+       106
+      ],
+      "when": [
+       "2026-01-01",
+       103
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":site": [
+      "p34"
+     ]
+    },
+    "rev": 36,
+    "s": "",
+    "skip": {},
+    "t": 1036,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_35",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "18:45",
+       105
+      ],
+      "count": [
+       3,
+       110
+      ],
+      "ctype": [
+       "Valve",
+       100
+      ],
+      "dawn": [
+       "ab",
+       109
+      ],
+      "flag": [
+       false,
+       104
+      ],
+      "height": [
+       9.5,
+       101
+      ],
+      "late": [
+       "long enough text",
+       108
+      ],
+      "many": [
+       "long enough text",
+       111
+      ],
+      "optb": [
+       "123",
+       107
+      ],
+      "opts": [
+       "A",
+       102
+      ],
+      "tall": [
+       "123",
+       106
+      ],
+      "when": [
+       "2026-06-30",
+       103
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 37,
+    "s": "",
+    "skip": {},
+    "t": 1037,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_36",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "08:30",
+       104
+      ],
+      "ctype": [
+       "Pole",
+       100
+      ],
+      "dawn": [
+       "ab",
+       108
+      ],
+      "height": [
+       9,
+       101
+      ],
+      "late": [
+       "123",
+       107
+      ],
+      "many": [
+       "long enough text",
+       109
+      ],
+      "optb": [
+       "long enough text",
+       106
+      ],
+      "opts": [
+       "C",
+       102
+      ],
+      "tall": [
+       "ab",
+       105
+      ],
+      "when": [
+       "2026-06-30",
+       103
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 38,
+    "s": "",
+    "skip": {},
+    "t": 1038,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_37",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "08:30",
+       104
+      ],
+      "ctype": [
+       "Pole",
+       100
+      ],
+      "dawn": [
+       "123",
+       108
+      ],
+      "height": [
+       5,
+       101
+      ],
+      "late": [
+       "123",
+       107
+      ],
+      "many": [
+       "long enough text",
+       109
+      ],
+      "optb": [
+       "ab",
+       106
+      ],
+      "opts": [
+       "A; B",
+       102
+      ],
+      "tall": [
+       "ab",
+       105
+      ],
+      "when": [
+       "2026-01-01",
+       103
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":site": [
+      "p37"
+     ]
+    },
+    "rev": 39,
+    "s": "",
+    "skip": {},
+    "t": 1039,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_38",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "count": [
+       40,
+       109
+      ],
+      "ctype": [
+       "Pole",
+       100
+      ],
+      "dawn": [
+       "long enough text",
+       108
+      ],
+      "flag": [
+       true,
+       104
+      ],
+      "height": [
+       12,
+       101
+      ],
+      "late": [
+       "long enough text",
+       107
+      ],
+      "many": [
+       "123",
+       110
+      ],
+      "optb": [
+       "long enough text",
+       106
+      ],
+      "opts": [
+       "B; C",
+       102
+      ],
+      "tall": [
+       "ab",
+       105
+      ],
+      "when": [
+       "2026-06-30",
+       103
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 40,
+    "s": "",
+    "skip": {},
+    "t": 1040,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_39",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "12:00",
+       104
+      ],
+      "count": [
+       10,
+       109
+      ],
+      "dawn": [
+       "123",
+       108
+      ],
+      "flag": [
+       false,
+       103
+      ],
+      "height": [
+       12,
+       100
+      ],
+      "late": [
+       "123",
+       107
+      ],
+      "optb": [
+       "ab",
+       106
+      ],
+      "opts": [
+       "A; B",
+       101
+      ],
+      "tall": [
+       "long enough text",
+       105
+      ],
+      "when": [
+       "2026-01-01",
+       102
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 41,
+    "s": "",
+    "skip": {},
+    "t": 1041,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_40",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "12:00",
+       104
+      ],
+      "count": [
+       40,
+       108
+      ],
+      "ctype": [
+       "Pole",
+       100
+      ],
+      "dawn": [
+       "long enough text",
+       107
+      ],
+      "flag": [
+       true,
+       103
+      ],
+      "late": [
+       "long enough text",
+       106
+      ],
+      "many": [
+       "123",
+       109
+      ],
+      "optb": [
+       "ab",
+       105
+      ],
+      "opts": [
+       "C",
+       101
+      ],
+      "when": [
+       "2025-12-31",
+       102
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 42,
+    "s": "",
+    "skip": {},
+    "t": 1042,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_41",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "11:59",
+       104
+      ],
+      "ctype": [
+       "Pole",
+       100
+      ],
+      "dawn": [
+       "long enough text",
+       107
+      ],
+      "flag": [
+       true,
+       103
+      ],
+      "height": [
+       12,
+       101
+      ],
+      "optb": [
+       "long enough text",
+       106
+      ],
+      "opts": [
+       "C",
+       102
+      ],
+      "tall": [
+       "long enough text",
+       105
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 43,
+    "s": "",
+    "skip": {},
+    "t": 1043,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_42",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "12:00",
+       104
+      ],
+      "count": [
+       40,
+       109
+      ],
+      "ctype": [
+       "Zebra",
+       100
+      ],
+      "dawn": [
+       "ab",
+       108
+      ],
+      "flag": [
+       false,
+       103
+      ],
+      "height": [
+       5,
+       101
+      ],
+      "late": [
+       "long enough text",
+       107
+      ],
+      "many": [
+       "ab",
+       110
+      ],
+      "optb": [
+       "long enough text",
+       106
+      ],
+      "tall": [
+       "123",
+       105
+      ],
+      "when": [
+       "2026-06-30",
+       102
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 44,
+    "s": "",
+    "skip": {},
+    "t": 1044,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_43",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "count": [
+       40,
+       107
+      ],
+      "ctype": [
+       "Valve",
+       100
+      ],
+      "flag": [
+       true,
+       104
+      ],
+      "height": [
+       12,
+       101
+      ],
+      "late": [
+       "long enough text",
+       106
+      ],
+      "many": [
+       "long enough text",
+       108
+      ],
+      "opts": [
+       "B; C",
+       102
+      ],
+      "tall": [
+       "123",
+       105
+      ],
+      "when": [
+       "2025-12-31",
+       103
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 45,
+    "s": "",
+    "skip": {},
+    "t": 1045,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_44",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "12:00",
+       101
+      ],
+      "count": [
+       10,
+       103
+      ],
+      "many": [
+       "long enough text",
+       104
+      ],
+      "optb": [
+       "123",
+       102
+      ],
+      "opts": [
+       "C",
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":site": [
+      "p44"
+     ]
+    },
+    "rev": 46,
+    "s": "",
+    "skip": {},
+    "t": 1046,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_45",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "12:00",
+       105
+      ],
+      "count": [
+       3,
+       109
+      ],
+      "ctype": [
+       "Valve",
+       100
+      ],
+      "dawn": [
+       "ab",
+       108
+      ],
+      "flag": [
+       true,
+       104
+      ],
+      "height": [
+       9.5,
+       101
+      ],
+      "late": [
+       "123",
+       107
+      ],
+      "many": [
+       "long enough text",
+       110
+      ],
+      "opts": [
+       "A",
+       102
+      ],
+      "tall": [
+       "ab",
+       106
+      ],
+      "when": [
+       "2026-06-30",
+       103
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 47,
+    "s": "",
+    "skip": {},
+    "t": 1047,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_46",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "08:30",
+       104
+      ],
+      "count": [
+       10,
+       107
+      ],
+      "ctype": [
+       "Valve",
+       100
+      ],
+      "dawn": [
+       "ab",
+       106
+      ],
+      "flag": [
+       false,
+       103
+      ],
+      "height": [
+       12,
+       101
+      ],
+      "late": [
+       "ab",
+       105
+      ],
+      "many": [
+       "123",
+       108
+      ],
+      "opts": [
+       "C",
+       102
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":site": [
+      "p46"
+     ]
+    },
+    "rev": 48,
+    "s": "",
+    "skip": {},
+    "t": 1048,
+    "v": 1
+   }
+  },
+  {
+   "name": "q_rand_47",
+   "schema": "condq",
+   "state": {
+    "ans": {
+     ":site": {
+      "at": [
+       "11:59",
+       105
+      ],
+      "count": [
+       3,
+       110
+      ],
+      "ctype": [
+       "Other",
+       100
+      ],
+      "dawn": [
+       "123",
+       109
+      ],
+      "flag": [
+       false,
+       104
+      ],
+      "height": [
+       9.5,
+       101
+      ],
+      "late": [
+       "long enough text",
+       108
+      ],
+      "many": [
+       "ab",
+       111
+      ],
+      "optb": [
+       "ab",
+       107
+      ],
+      "opts": [
+       "A",
+       102
+      ],
+      "tall": [
+       "123",
+       106
+      ],
+      "when": [
+       "2025-12-31",
+       103
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":site": [
+      "p47"
+     ]
+    },
+    "rev": 49,
+    "s": "",
+    "skip": {},
+    "t": 1049,
+    "v": 1
+   }
+  },
+  {
+   "expect": {
+    "hidden": [
+     "optrep",
+     "rur",
+     "rurchild",
+     "sumdetail",
+     "urb",
+     "wide",
+     "ynode"
+    ]
+   },
+   "name": "n_empty",
+   "schema": "condn",
+   "state": {
+    "ans": {},
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 1,
+    "s": "",
+    "skip": {},
+    "t": 1001,
+    "v": 1
+   }
+  },
+  {
+   "expect": {
+    "hidden": [
+     "optrep",
+     "rur",
+     "rurchild",
+     "sumdetail",
+     "wide",
+     "ynode"
+    ]
+   },
+   "name": "n_urban",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "ztype": [
+       "Urban",
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 1,
+    "s": "",
+    "skip": {},
+    "t": 1001,
+    "v": 1
+   }
+  },
+  {
+   "expect": {
+    "hidden": [
+     "optrep",
+     "sumdetail",
+     "urb",
+     "wide",
+     "ynode"
+    ]
+   },
+   "name": "n_rural",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "ztype": [
+       "Rural",
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 1,
+    "s": "",
+    "skip": {},
+    "t": 1001,
+    "v": 1
+   }
+  },
+  {
+   "expect": {
+    "hidden": [
+     "rur",
+     "rurchild",
+     "sumdetail",
+     "ynode"
+    ]
+   },
+   "name": "n_lanes4",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "lanes": [
+       4,
+       101
+      ],
+      "ztype": [
+       "Urban",
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 1,
+    "s": "",
+    "skip": {},
+    "t": 1001,
+    "v": 1
+   }
+  },
+  {
+   "expect": {
+    "hidden": [
+     "optrep",
+     "rur",
+     "rurchild",
+     "sumdetail",
+     "urb",
+     "wide"
+    ]
+   },
+   "name": "n_shadow_falls_through",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "mode": [
+       "go",
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 1,
+    "s": "",
+    "skip": {},
+    "t": 1001,
+    "v": 1
+   }
+  },
+  {
+   "expect": {
+    "hidden": [
+     "optrep",
+     "rur",
+     "rurchild",
+     "sumdetail",
+     "urb",
+     "wide",
+     "ynode"
+    ]
+   },
+   "name": "n_shadow_own_wins",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":xnode": {
+      "mode": [
+       "stop",
+       100
+      ]
+     },
+     ":zone": {
+      "mode": [
+       "go",
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 1,
+    "s": "",
+    "skip": {},
+    "t": 1001,
+    "v": 1
+   }
+  },
+  {
+   "expect": {
+    "extra": [
+     "ph-star",
+     "ph-urb-1",
+     "ph-urb-2"
+    ]
+   },
+   "name": "n_hidden_photo_kept",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "ztype": [
+       "Rural",
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     "*": [
+      "ph-star"
+     ],
+     ":extra": [
+      "ph-ex"
+     ],
+     ":rurchild": [
+      "ph-rc"
+     ],
+     ":urb": [
+      "ph-urb-1",
+      "ph-urb-2"
+     ]
+    },
+    "rev": 1,
+    "s": "",
+    "skip": {},
+    "t": 1001,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_instances",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "lanes": [
+       3,
+       101
+      ],
+      "ztype": [
+       "Urban",
+       100
+      ]
+     },
+     "pt1a:pts": {
+      "ptkind": [
+       "Light",
+       100
+      ],
+      "wattage": [
+       70,
+       101
+      ]
+     },
+     "pt2b:pts": {
+      "ptkind": [
+       "Sign",
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "op1d": {
+      "del": 0,
+      "n": "optrep",
+      "o": 1,
+      "p": "",
+      "t": 13
+     },
+     "pt1a": {
+      "del": 0,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     },
+     "pt2b": {
+      "del": 0,
+      "n": "pts",
+      "o": 2,
+      "p": "",
+      "t": 11
+     },
+     "pt3c": {
+      "del": 1,
+      "n": "pts",
+      "o": 3,
+      "p": "",
+      "t": 12
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     "pt2b:ptphoto": [
+      "ph-sign"
+     ]
+    },
+    "rev": 1,
+    "s": "",
+    "skip": {},
+    "t": 1001,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_00",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "lanes": [
+       4,
+       101
+      ],
+      "mode": [
+       "go",
+       102
+      ],
+      "ztype": [
+       "Urban",
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "op1d": {
+      "del": 0,
+      "n": "optrep",
+      "o": 1,
+      "p": "",
+      "t": 20
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":extra": [
+      "ph-_extra-0"
+     ],
+     ":rur": [
+      "ph-_rur-0"
+     ],
+     ":sumdetail": [
+      "ph-_sumdetail-0"
+     ],
+     ":summary": [
+      "ph-_summary-0"
+     ],
+     ":wide": [
+      "ph-_wide-0"
+     ],
+     "pt2b:ptphoto": [
+      "ph-pt2b_ptphoto-0"
+     ]
+    },
+    "rev": 2,
+    "s": "",
+    "skip": {},
+    "t": 1002,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_01",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":summary": {
+      "ztype": [
+       "x",
+       100
+      ]
+     },
+     ":zone": {
+      "lanes": [
+       3,
+       101
+      ],
+      "ztype": [
+       "Urban",
+       100
+      ]
+     },
+     "pt1a:pts": {
+      "wattage": [
+       150,
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "op1d": {
+      "del": 0,
+      "n": "optrep",
+      "o": 1,
+      "p": "",
+      "t": 20
+     },
+     "pt1a": {
+      "del": 0,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     },
+     "pt2b": {
+      "del": 0,
+      "n": "pts",
+      "o": 2,
+      "p": "",
+      "t": 11
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":rur": [
+      "ph-_rur-1"
+     ],
+     ":urb": [
+      "ph-_urb-1"
+     ],
+     ":ynode": [
+      "ph-_ynode-1"
+     ],
+     "op1d:optrep": [
+      "ph-op1d_optrep-1"
+     ],
+     "pt1a:ptphoto": [
+      "ph-pt1a_ptphoto-1"
+     ]
+    },
+    "rev": 3,
+    "s": "",
+    "skip": {},
+    "t": 1003,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_02",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":summary": {
+      "ztype": [
+       "y",
+       100
+      ]
+     },
+     ":zone": {
+      "mode": [
+       "go",
+       101
+      ],
+      "ztype": [
+       "Rural",
+       100
+      ]
+     },
+     "pt1a:pts": {
+      "ptkind": [
+       "Light",
+       100
+      ],
+      "wattage": [
+       70,
+       101
+      ]
+     },
+     "pt2b:pts": {
+      "zoneinfo": [
+       "zi",
+       100
+      ]
+     },
+     "pt3c:pts": {
+      "wattage": [
+       40,
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "op1d": {
+      "del": 0,
+      "n": "optrep",
+      "o": 1,
+      "p": "",
+      "t": 20
+     },
+     "pt1a": {
+      "del": 1,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     },
+     "pt2b": {
+      "del": 0,
+      "n": "pts",
+      "o": 2,
+      "p": "",
+      "t": 11
+     },
+     "pt3c": {
+      "del": 0,
+      "n": "pts",
+      "o": 3,
+      "p": "",
+      "t": 12
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":rur": [
+      "ph-_rur-2"
+     ],
+     ":summary": [
+      "ph-_summary-2"
+     ],
+     ":wide": [
+      "ph-_wide-2"
+     ],
+     "pt1a:ptphoto": [
+      "ph-pt1a_ptphoto-2"
+     ]
+    },
+    "rev": 4,
+    "s": "",
+    "skip": {},
+    "t": 1004,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_03",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":summary": {
+      "ztype": [
+       "x",
+       100
+      ]
+     },
+     ":zone": {
+      "mode": [
+       "stop",
+       101
+      ],
+      "ztype": [
+       "Urban",
+       100
+      ]
+     },
+     "pt1a:pts": {
+      "ptkind": [
+       "Sign",
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "pt1a": {
+      "del": 0,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":wide": [
+      "ph-_wide-3"
+     ],
+     ":ynode": [
+      "ph-_ynode-3"
+     ],
+     "pt2b:ptphoto": [
+      "ph-pt2b_ptphoto-3"
+     ]
+    },
+    "rev": 5,
+    "s": "",
+    "skip": {
+     "pt1a:pts": [
+      "blocked by a fence",
+      301
+     ]
+    },
+    "t": 1005,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_04",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "lanes": [
+       3,
+       101
+      ],
+      "mode": [
+       "go",
+       102
+      ],
+      "ztype": [
+       "Rural",
+       100
+      ]
+     },
+     "pt1a:pts": {
+      "ptkind": [
+       "Sign",
+       100
+      ],
+      "zoneinfo": [
+       "zi",
+       101
+      ]
+     },
+     "pt2b:pts": {
+      "ptkind": [
+       "Sign",
+       100
+      ],
+      "wattage": [
+       40,
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "pt1a": {
+      "del": 1,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     },
+     "pt2b": {
+      "del": 0,
+      "n": "pts",
+      "o": 2,
+      "p": "",
+      "t": 11
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":extra": [
+      "ph-_extra-4"
+     ],
+     ":rur": [
+      "ph-_rur-4"
+     ],
+     ":summary": [
+      "ph-_summary-4"
+     ],
+     ":ynode": [
+      "ph-_ynode-4"
+     ],
+     "op1d:optrep": [
+      "ph-op1d_optrep-4"
+     ]
+    },
+    "rev": 6,
+    "s": "",
+    "skip": {},
+    "t": 1006,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_05",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "lanes": [
+       3,
+       101
+      ],
+      "mode": [
+       "go",
+       102
+      ],
+      "ztype": [
+       "Urban",
+       100
+      ]
+     },
+     "pt1a:pts": {
+      "ptkind": [
+       "Sign",
+       100
+      ]
+     },
+     "pt2b:pts": {
+      "ptkind": [
+       "Sign",
+       100
+      ],
+      "wattage": [
+       70,
+       101
+      ],
+      "zoneinfo": [
+       "zi",
+       102
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "op1d": {
+      "del": 0,
+      "n": "optrep",
+      "o": 1,
+      "p": "",
+      "t": 20
+     },
+     "pt1a": {
+      "del": 0,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     },
+     "pt2b": {
+      "del": 0,
+      "n": "pts",
+      "o": 2,
+      "p": "",
+      "t": 11
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":extra": [
+      "ph-_extra-5"
+     ],
+     ":wide": [
+      "ph-_wide-5"
+     ],
+     ":ynode": [
+      "ph-_ynode-5"
+     ]
+    },
+    "rev": 7,
+    "s": "",
+    "skip": {
+     ":urb": [
+      "cannot reach the street",
+      300
+     ]
+    },
+    "t": 1007,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_06",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "lanes": [
+       3,
+       101
+      ],
+      "ztype": [
+       "Other",
+       100
+      ]
+     },
+     "pt1a:pts": {
+      "wattage": [
+       70,
+       100
+      ]
+     },
+     "pt2b:pts": {
+      "ptkind": [
+       "Light",
+       100
+      ],
+      "wattage": [
+       40,
+       101
+      ],
+      "zoneinfo": [
+       "zi",
+       102
+      ]
+     },
+     "pt3c:pts": {
+      "ptkind": [
+       "Sign",
+       100
+      ],
+      "zoneinfo": [
+       "zi",
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "op1d": {
+      "del": 0,
+      "n": "optrep",
+      "o": 1,
+      "p": "",
+      "t": 20
+     },
+     "pt1a": {
+      "del": 0,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     },
+     "pt2b": {
+      "del": 0,
+      "n": "pts",
+      "o": 2,
+      "p": "",
+      "t": 11
+     },
+     "pt3c": {
+      "del": 1,
+      "n": "pts",
+      "o": 3,
+      "p": "",
+      "t": 12
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":rur": [
+      "ph-_rur-6"
+     ],
+     ":urb": [
+      "ph-_urb-6"
+     ],
+     "op1d:optrep": [
+      "ph-op1d_optrep-6"
+     ]
+    },
+    "rev": 8,
+    "s": "",
+    "skip": {},
+    "t": 1008,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_07",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":summary": {
+      "ztype": [
+       "y",
+       100
+      ]
+     },
+     ":xnode": {
+      "mode": [
+       "go",
+       100
+      ]
+     },
+     ":zone": {
+      "lanes": [
+       3,
+       101
+      ],
+      "ztype": [
+       "Other",
+       100
+      ]
+     },
+     "pt2b:pts": {
+      "ptkind": [
+       "Sign",
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "op1d": {
+      "del": 0,
+      "n": "optrep",
+      "o": 1,
+      "p": "",
+      "t": 20
+     },
+     "pt1a": {
+      "del": 0,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     },
+     "pt2b": {
+      "del": 0,
+      "n": "pts",
+      "o": 2,
+      "p": "",
+      "t": 11
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":extra": [
+      "ph-_extra-7"
+     ],
+     ":rur": [
+      "ph-_rur-7"
+     ],
+     ":summary": [
+      "ph-_summary-7"
+     ],
+     ":wide": [
+      "ph-_wide-7"
+     ]
+    },
+    "rev": 9,
+    "s": "",
+    "skip": {},
+    "t": 1009,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_08",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "lanes": [
+       3,
+       100
+      ],
+      "mode": [
+       "stop",
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":extra": [
+      "ph-_extra-8"
+     ],
+     ":rur": [
+      "ph-_rur-8"
+     ],
+     ":rurchild": [
+      "ph-_rurchild-8"
+     ],
+     ":summary": [
+      "ph-_summary-8"
+     ],
+     ":urb": [
+      "ph-_urb-8"
+     ],
+     ":wide": [
+      "ph-_wide-8"
+     ],
+     ":ynode": [
+      "ph-_ynode-8"
+     ]
+    },
+    "rev": 10,
+    "s": "",
+    "skip": {
+     ":urb": [
+      "cannot reach the street",
+      300
+     ]
+    },
+    "t": 1010,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_09",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "lanes": [
+       2,
+       101
+      ],
+      "ztype": [
+       "Urban",
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":sumdetail": [
+      "ph-_sumdetail-9"
+     ],
+     ":summary": [
+      "ph-_summary-9"
+     ],
+     ":urb": [
+      "ph-_urb-9"
+     ],
+     ":ynode": [
+      "ph-_ynode-9"
+     ],
+     "pt2b:ptphoto": [
+      "ph-pt2b_ptphoto-9"
+     ]
+    },
+    "rev": 11,
+    "s": "",
+    "skip": {},
+    "t": 1011,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_10",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":summary": {
+      "ztype": [
+       "x",
+       100
+      ]
+     },
+     ":zone": {
+      "mode": [
+       "go",
+       101
+      ],
+      "ztype": [
+       "Rural",
+       100
+      ]
+     },
+     "pt1a:pts": {
+      "ptkind": [
+       "Light",
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "pt1a": {
+      "del": 1,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":rurchild": [
+      "ph-_rurchild-10"
+     ],
+     "op1d:optrep": [
+      "ph-op1d_optrep-10"
+     ],
+     "pt2b:ptphoto": [
+      "ph-pt2b_ptphoto-10"
+     ]
+    },
+    "rev": 12,
+    "s": "",
+    "skip": {},
+    "t": 1012,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_11",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":summary": {
+      "ztype": [
+       "y",
+       100
+      ]
+     },
+     ":zone": {
+      "mode": [
+       "go",
+       100
+      ]
+     },
+     "pt1a:pts": {
+      "ptkind": [
+       "Light",
+       100
+      ],
+      "wattage": [
+       70,
+       101
+      ],
+      "zoneinfo": [
+       "zi",
+       102
+      ]
+     },
+     "pt2b:pts": {
+      "ptkind": [
+       "Light",
+       100
+      ],
+      "wattage": [
+       40,
+       101
+      ],
+      "zoneinfo": [
+       "zi",
+       102
+      ]
+     },
+     "pt3c:pts": {
+      "ptkind": [
+       "Sign",
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "pt1a": {
+      "del": 1,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     },
+     "pt2b": {
+      "del": 0,
+      "n": "pts",
+      "o": 2,
+      "p": "",
+      "t": 11
+     },
+     "pt3c": {
+      "del": 0,
+      "n": "pts",
+      "o": 3,
+      "p": "",
+      "t": 12
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":rur": [
+      "ph-_rur-11"
+     ],
+     ":wide": [
+      "ph-_wide-11"
+     ],
+     ":ynode": [
+      "ph-_ynode-11"
+     ],
+     "op1d:optrep": [
+      "ph-op1d_optrep-11"
+     ],
+     "pt1a:ptphoto": [
+      "ph-pt1a_ptphoto-11"
+     ],
+     "pt2b:ptphoto": [
+      "ph-pt2b_ptphoto-11"
+     ]
+    },
+    "rev": 13,
+    "s": "",
+    "skip": {
+     ":urb": [
+      "cannot reach the street",
+      300
+     ]
+    },
+    "t": 1013,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_12",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "mode": [
+       "stop",
+       100
+      ]
+     },
+     "pt1a:pts": {
+      "ptkind": [
+       "Sign",
+       100
+      ],
+      "wattage": [
+       40,
+       101
+      ]
+     },
+     "pt2b:pts": {
+      "ptkind": [
+       "Sign",
+       100
+      ],
+      "wattage": [
+       70,
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "op1d": {
+      "del": 0,
+      "n": "optrep",
+      "o": 1,
+      "p": "",
+      "t": 20
+     },
+     "pt1a": {
+      "del": 0,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     },
+     "pt2b": {
+      "del": 0,
+      "n": "pts",
+      "o": 2,
+      "p": "",
+      "t": 11
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":rur": [
+      "ph-_rur-12"
+     ],
+     ":wide": [
+      "ph-_wide-12"
+     ],
+     ":ynode": [
+      "ph-_ynode-12"
+     ],
+     "op1d:optrep": [
+      "ph-op1d_optrep-12"
+     ]
+    },
+    "rev": 14,
+    "s": "",
+    "skip": {},
+    "t": 1014,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_13",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":xnode": {
+      "mode": [
+       "stop",
+       100
+      ]
+     },
+     ":zone": {
+      "lanes": [
+       3,
+       101
+      ],
+      "ztype": [
+       "Other",
+       100
+      ]
+     },
+     "pt1a:pts": {
+      "ptkind": [
+       "Sign",
+       100
+      ],
+      "wattage": [
+       150,
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "pt1a": {
+      "del": 0,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":extra": [
+      "ph-_extra-13"
+     ],
+     ":rur": [
+      "ph-_rur-13"
+     ],
+     ":rurchild": [
+      "ph-_rurchild-13"
+     ],
+     ":sumdetail": [
+      "ph-_sumdetail-13"
+     ],
+     ":wide": [
+      "ph-_wide-13"
+     ],
+     "pt1a:ptphoto": [
+      "ph-pt1a_ptphoto-13"
+     ]
+    },
+    "rev": 15,
+    "s": "",
+    "skip": {
+     ":urb": [
+      "cannot reach the street",
+      300
+     ]
+    },
+    "t": 1015,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_14",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "mode": [
+       "stop",
+       101
+      ],
+      "ztype": [
+       "Urban",
+       100
+      ]
+     },
+     "pt1a:pts": {
+      "ptkind": [
+       "Sign",
+       100
+      ],
+      "wattage": [
+       150,
+       101
+      ],
+      "zoneinfo": [
+       "zi",
+       102
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "pt1a": {
+      "del": 0,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":sumdetail": [
+      "ph-_sumdetail-14"
+     ],
+     ":urb": [
+      "ph-_urb-14"
+     ],
+     ":ynode": [
+      "ph-_ynode-14"
+     ],
+     "op1d:optrep": [
+      "ph-op1d_optrep-14"
+     ],
+     "pt1a:ptphoto": [
+      "ph-pt1a_ptphoto-14"
+     ],
+     "pt2b:ptphoto": [
+      "ph-pt2b_ptphoto-14"
+     ]
+    },
+    "rev": 16,
+    "s": "",
+    "skip": {},
+    "t": 1016,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_15",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "lanes": [
+       6,
+       101
+      ],
+      "mode": [
+       "go",
+       102
+      ],
+      "ztype": [
+       "Rural",
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":rur": [
+      "ph-_rur-15"
+     ],
+     ":rurchild": [
+      "ph-_rurchild-15"
+     ],
+     ":summary": [
+      "ph-_summary-15"
+     ],
+     "pt2b:ptphoto": [
+      "ph-pt2b_ptphoto-15"
+     ]
+    },
+    "rev": 17,
+    "s": "",
+    "skip": {},
+    "t": 1017,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_16",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "lanes": [
+       4,
+       101
+      ],
+      "mode": [
+       "stop",
+       102
+      ],
+      "ztype": [
+       "Other",
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "op1d": {
+      "del": 0,
+      "n": "optrep",
+      "o": 1,
+      "p": "",
+      "t": 20
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":extra": [
+      "ph-_extra-16"
+     ],
+     ":rur": [
+      "ph-_rur-16"
+     ],
+     ":rurchild": [
+      "ph-_rurchild-16"
+     ],
+     ":wide": [
+      "ph-_wide-16"
+     ]
+    },
+    "rev": 18,
+    "s": "",
+    "skip": {},
+    "t": 1018,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_17",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":summary": {
+      "ztype": [
+       "y",
+       100
+      ]
+     },
+     ":xnode": {
+      "mode": [
+       "stop",
+       100
+      ]
+     },
+     ":zone": {
+      "lanes": [
+       4,
+       100
+      ],
+      "mode": [
+       "stop",
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "op1d": {
+      "del": 0,
+      "n": "optrep",
+      "o": 1,
+      "p": "",
+      "t": 20
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":urb": [
+      "ph-_urb-17"
+     ],
+     "pt1a:ptphoto": [
+      "ph-pt1a_ptphoto-17"
+     ]
+    },
+    "rev": 19,
+    "s": "",
+    "skip": {
+     ":urb": [
+      "cannot reach the street",
+      300
+     ],
+     "pt1a:pts": [
+      "blocked by a fence",
+      301
+     ]
+    },
+    "t": 1019,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_18",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "mode": [
+       "go",
+       101
+      ],
+      "ztype": [
+       "Other",
+       100
+      ]
+     },
+     "pt1a:pts": {
+      "ptkind": [
+       "Sign",
+       100
+      ],
+      "zoneinfo": [
+       "zi",
+       101
+      ]
+     },
+     "pt2b:pts": {
+      "wattage": [
+       150,
+       100
+      ],
+      "zoneinfo": [
+       "zi",
+       101
+      ]
+     },
+     "pt3c:pts": {
+      "ptkind": [
+       "Light",
+       100
+      ],
+      "zoneinfo": [
+       "zi",
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "op1d": {
+      "del": 0,
+      "n": "optrep",
+      "o": 1,
+      "p": "",
+      "t": 20
+     },
+     "pt1a": {
+      "del": 0,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     },
+     "pt2b": {
+      "del": 0,
+      "n": "pts",
+      "o": 2,
+      "p": "",
+      "t": 11
+     },
+     "pt3c": {
+      "del": 1,
+      "n": "pts",
+      "o": 3,
+      "p": "",
+      "t": 12
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":rur": [
+      "ph-_rur-18"
+     ],
+     ":sumdetail": [
+      "ph-_sumdetail-18"
+     ],
+     ":urb": [
+      "ph-_urb-18"
+     ],
+     ":wide": [
+      "ph-_wide-18"
+     ]
+    },
+    "rev": 20,
+    "s": "",
+    "skip": {
+     "pt1a:pts": [
+      "blocked by a fence",
+      301
+     ]
+    },
+    "t": 1020,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_19",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":summary": {
+      "ztype": [
+       "y",
+       100
+      ]
+     },
+     ":xnode": {
+      "mode": [
+       "go",
+       100
+      ]
+     },
+     ":zone": {
+      "lanes": [
+       4,
+       100
+      ],
+      "mode": [
+       "go",
+       101
+      ]
+     },
+     "pt1a:pts": {
+      "ptkind": [
+       "Light",
+       100
+      ],
+      "wattage": [
+       150,
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "pt1a": {
+      "del": 0,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":rurchild": [
+      "ph-_rurchild-19"
+     ],
+     ":sumdetail": [
+      "ph-_sumdetail-19"
+     ],
+     ":urb": [
+      "ph-_urb-19"
+     ],
+     ":wide": [
+      "ph-_wide-19"
+     ],
+     "pt2b:ptphoto": [
+      "ph-pt2b_ptphoto-19"
+     ]
+    },
+    "rev": 21,
+    "s": "",
+    "skip": {},
+    "t": 1021,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_20",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":summary": {
+      "ztype": [
+       "y",
+       100
+      ]
+     },
+     ":xnode": {
+      "mode": [
+       "stop",
+       100
+      ]
+     },
+     ":zone": {
+      "lanes": [
+       2,
+       100
+      ],
+      "mode": [
+       "stop",
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "op1d": {
+      "del": 0,
+      "n": "optrep",
+      "o": 1,
+      "p": "",
+      "t": 20
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":rur": [
+      "ph-_rur-20"
+     ],
+     ":summary": [
+      "ph-_summary-20"
+     ],
+     ":ynode": [
+      "ph-_ynode-20"
+     ],
+     "op1d:optrep": [
+      "ph-op1d_optrep-20"
+     ]
+    },
+    "rev": 22,
+    "s": "",
+    "skip": {},
+    "t": 1022,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_21",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "mode": [
+       "go",
+       101
+      ],
+      "ztype": [
+       "Other",
+       100
+      ]
+     },
+     "pt1a:pts": {
+      "ptkind": [
+       "Light",
+       100
+      ]
+     },
+     "pt2b:pts": {
+      "ptkind": [
+       "Light",
+       100
+      ],
+      "wattage": [
+       40,
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "pt1a": {
+      "del": 0,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     },
+     "pt2b": {
+      "del": 0,
+      "n": "pts",
+      "o": 2,
+      "p": "",
+      "t": 11
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":rurchild": [
+      "ph-_rurchild-21"
+     ],
+     ":sumdetail": [
+      "ph-_sumdetail-21"
+     ],
+     ":wide": [
+      "ph-_wide-21"
+     ]
+    },
+    "rev": 23,
+    "s": "",
+    "skip": {},
+    "t": 1023,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_22",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "lanes": [
+       6,
+       100
+      ],
+      "mode": [
+       "stop",
+       101
+      ]
+     },
+     "pt1a:pts": {
+      "wattage": [
+       70,
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "pt1a": {
+      "del": 0,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":rur": [
+      "ph-_rur-22"
+     ],
+     ":rurchild": [
+      "ph-_rurchild-22"
+     ],
+     ":summary": [
+      "ph-_summary-22"
+     ],
+     ":wide": [
+      "ph-_wide-22"
+     ],
+     ":ynode": [
+      "ph-_ynode-22"
+     ],
+     "op1d:optrep": [
+      "ph-op1d_optrep-22"
+     ],
+     "pt1a:ptphoto": [
+      "ph-pt1a_ptphoto-22"
+     ]
+    },
+    "rev": 24,
+    "s": "",
+    "skip": {
+     ":urb": [
+      "cannot reach the street",
+      300
+     ]
+    },
+    "t": 1024,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_23",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":xnode": {
+      "mode": [
+       "stop",
+       100
+      ]
+     },
+     ":zone": {
+      "lanes": [
+       4,
+       101
+      ],
+      "mode": [
+       "stop",
+       102
+      ],
+      "ztype": [
+       "Rural",
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "op1d": {
+      "del": 0,
+      "n": "optrep",
+      "o": 1,
+      "p": "",
+      "t": 20
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":extra": [
+      "ph-_extra-23"
+     ],
+     ":rur": [
+      "ph-_rur-23"
+     ],
+     ":rurchild": [
+      "ph-_rurchild-23"
+     ],
+     "op1d:optrep": [
+      "ph-op1d_optrep-23"
+     ]
+    },
+    "rev": 25,
+    "s": "",
+    "skip": {},
+    "t": 1025,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_24",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "lanes": [
+       3,
+       101
+      ],
+      "mode": [
+       "stop",
+       102
+      ],
+      "ztype": [
+       "Rural",
+       100
+      ]
+     },
+     "pt1a:pts": {
+      "ptkind": [
+       "Sign",
+       100
+      ]
+     },
+     "pt2b:pts": {
+      "wattage": [
+       70,
+       100
+      ],
+      "zoneinfo": [
+       "zi",
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "op1d": {
+      "del": 0,
+      "n": "optrep",
+      "o": 1,
+      "p": "",
+      "t": 20
+     },
+     "pt1a": {
+      "del": 1,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     },
+     "pt2b": {
+      "del": 1,
+      "n": "pts",
+      "o": 2,
+      "p": "",
+      "t": 11
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":extra": [
+      "ph-_extra-24"
+     ],
+     ":rur": [
+      "ph-_rur-24"
+     ],
+     ":sumdetail": [
+      "ph-_sumdetail-24"
+     ],
+     ":wide": [
+      "ph-_wide-24"
+     ],
+     "op1d:optrep": [
+      "ph-op1d_optrep-24"
+     ],
+     "pt1a:ptphoto": [
+      "ph-pt1a_ptphoto-24"
+     ]
+    },
+    "rev": 26,
+    "s": "",
+    "skip": {
+     "pt1a:pts": [
+      "blocked by a fence",
+      301
+     ]
+    },
+    "t": 1026,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_25",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "lanes": [
+       6,
+       101
+      ],
+      "mode": [
+       "go",
+       102
+      ],
+      "ztype": [
+       "Urban",
+       100
+      ]
+     },
+     "pt1a:pts": {
+      "wattage": [
+       70,
+       100
+      ]
+     },
+     "pt2b:pts": {
+      "wattage": [
+       40,
+       100
+      ],
+      "zoneinfo": [
+       "zi",
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "op1d": {
+      "del": 0,
+      "n": "optrep",
+      "o": 1,
+      "p": "",
+      "t": 20
+     },
+     "pt1a": {
+      "del": 0,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     },
+     "pt2b": {
+      "del": 0,
+      "n": "pts",
+      "o": 2,
+      "p": "",
+      "t": 11
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":rur": [
+      "ph-_rur-25"
+     ],
+     ":rurchild": [
+      "ph-_rurchild-25"
+     ],
+     ":sumdetail": [
+      "ph-_sumdetail-25"
+     ],
+     ":wide": [
+      "ph-_wide-25"
+     ],
+     ":ynode": [
+      "ph-_ynode-25"
+     ]
+    },
+    "rev": 27,
+    "s": "",
+    "skip": {},
+    "t": 1027,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_26",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":summary": {
+      "ztype": [
+       "x",
+       100
+      ]
+     },
+     ":xnode": {
+      "mode": [
+       "stop",
+       100
+      ]
+     },
+     ":zone": {
+      "lanes": [
+       3,
+       101
+      ],
+      "ztype": [
+       "Rural",
+       100
+      ]
+     },
+     "pt1a:pts": {
+      "wattage": [
+       70,
+       100
+      ],
+      "zoneinfo": [
+       "zi",
+       101
+      ]
+     },
+     "pt2b:pts": {
+      "ptkind": [
+       "Sign",
+       100
+      ],
+      "wattage": [
+       150,
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "pt1a": {
+      "del": 0,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     },
+     "pt2b": {
+      "del": 0,
+      "n": "pts",
+      "o": 2,
+      "p": "",
+      "t": 11
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":extra": [
+      "ph-_extra-26"
+     ],
+     ":wide": [
+      "ph-_wide-26"
+     ]
+    },
+    "rev": 28,
+    "s": "",
+    "skip": {
+     "pt1a:pts": [
+      "blocked by a fence",
+      301
+     ]
+    },
+    "t": 1028,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_27",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":summary": {
+      "ztype": [
+       "x",
+       100
+      ]
+     },
+     ":zone": {
+      "lanes": [
+       4,
+       101
+      ],
+      "mode": [
+       "go",
+       102
+      ],
+      "ztype": [
+       "Rural",
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":wide": [
+      "ph-_wide-27"
+     ]
+    },
+    "rev": 29,
+    "s": "",
+    "skip": {
+     "pt1a:pts": [
+      "blocked by a fence",
+      301
+     ]
+    },
+    "t": 1029,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_28",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":summary": {
+      "ztype": [
+       "x",
+       100
+      ]
+     },
+     ":xnode": {
+      "mode": [
+       "go",
+       100
+      ]
+     },
+     ":zone": {
+      "lanes": [
+       4,
+       101
+      ],
+      "ztype": [
+       "Other",
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "op1d": {
+      "del": 0,
+      "n": "optrep",
+      "o": 1,
+      "p": "",
+      "t": 20
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":rurchild": [
+      "ph-_rurchild-28"
+     ],
+     ":summary": [
+      "ph-_summary-28"
+     ],
+     ":ynode": [
+      "ph-_ynode-28"
+     ]
+    },
+    "rev": 30,
+    "s": "",
+    "skip": {
+     ":urb": [
+      "cannot reach the street",
+      300
+     ]
+    },
+    "t": 1030,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_29",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":xnode": {
+      "mode": [
+       "stop",
+       100
+      ]
+     },
+     ":zone": {
+      "mode": [
+       "go",
+       101
+      ],
+      "ztype": [
+       "Rural",
+       100
+      ]
+     },
+     "pt1a:pts": {
+      "ptkind": [
+       "Sign",
+       100
+      ],
+      "wattage": [
+       70,
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "op1d": {
+      "del": 0,
+      "n": "optrep",
+      "o": 1,
+      "p": "",
+      "t": 20
+     },
+     "pt1a": {
+      "del": 0,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     },
+     "pt2b": {
+      "del": 0,
+      "n": "pts",
+      "o": 2,
+      "p": "",
+      "t": 11
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":rurchild": [
+      "ph-_rurchild-29"
+     ],
+     ":sumdetail": [
+      "ph-_sumdetail-29"
+     ],
+     "op1d:optrep": [
+      "ph-op1d_optrep-29"
+     ],
+     "pt1a:ptphoto": [
+      "ph-pt1a_ptphoto-29"
+     ]
+    },
+    "rev": 31,
+    "s": "",
+    "skip": {},
+    "t": 1031,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_30",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "lanes": [
+       4,
+       101
+      ],
+      "ztype": [
+       "Rural",
+       100
+      ]
+     },
+     "pt1a:pts": {
+      "ptkind": [
+       "Sign",
+       100
+      ]
+     },
+     "pt2b:pts": {
+      "ptkind": [
+       "Sign",
+       100
+      ],
+      "wattage": [
+       70,
+       101
+      ]
+     },
+     "pt3c:pts": {
+      "ptkind": [
+       "Light",
+       100
+      ],
+      "wattage": [
+       70,
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "pt1a": {
+      "del": 1,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     },
+     "pt2b": {
+      "del": 0,
+      "n": "pts",
+      "o": 2,
+      "p": "",
+      "t": 11
+     },
+     "pt3c": {
+      "del": 0,
+      "n": "pts",
+      "o": 3,
+      "p": "",
+      "t": 12
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":urb": [
+      "ph-_urb-30"
+     ],
+     ":ynode": [
+      "ph-_ynode-30"
+     ],
+     "op1d:optrep": [
+      "ph-op1d_optrep-30"
+     ],
+     "pt1a:ptphoto": [
+      "ph-pt1a_ptphoto-30"
+     ],
+     "pt2b:ptphoto": [
+      "ph-pt2b_ptphoto-30"
+     ]
+    },
+    "rev": 32,
+    "s": "",
+    "skip": {
+     "pt1a:pts": [
+      "blocked by a fence",
+      301
+     ]
+    },
+    "t": 1032,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_31",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "lanes": [
+       6,
+       101
+      ],
+      "mode": [
+       "go",
+       102
+      ],
+      "ztype": [
+       "Rural",
+       100
+      ]
+     },
+     "pt1a:pts": {
+      "ptkind": [
+       "Sign",
+       100
+      ],
+      "wattage": [
+       150,
+       101
+      ]
+     },
+     "pt2b:pts": {
+      "wattage": [
+       70,
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "pt1a": {
+      "del": 0,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     },
+     "pt2b": {
+      "del": 0,
+      "n": "pts",
+      "o": 2,
+      "p": "",
+      "t": 11
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":extra": [
+      "ph-_extra-31"
+     ],
+     ":rur": [
+      "ph-_rur-31"
+     ],
+     ":summary": [
+      "ph-_summary-31"
+     ],
+     ":wide": [
+      "ph-_wide-31"
+     ],
+     "pt2b:ptphoto": [
+      "ph-pt2b_ptphoto-31"
+     ]
+    },
+    "rev": 33,
+    "s": "",
+    "skip": {},
+    "t": 1033,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_32",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":summary": {
+      "ztype": [
+       "y",
+       100
+      ]
+     },
+     ":zone": {
+      "lanes": [
+       4,
+       101
+      ],
+      "mode": [
+       "go",
+       102
+      ],
+      "ztype": [
+       "Other",
+       100
+      ]
+     },
+     "pt1a:pts": {
+      "ptkind": [
+       "Light",
+       100
+      ],
+      "wattage": [
+       70,
+       101
+      ]
+     },
+     "pt2b:pts": {
+      "wattage": [
+       70,
+       100
+      ],
+      "zoneinfo": [
+       "zi",
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "op1d": {
+      "del": 0,
+      "n": "optrep",
+      "o": 1,
+      "p": "",
+      "t": 20
+     },
+     "pt1a": {
+      "del": 0,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     },
+     "pt2b": {
+      "del": 0,
+      "n": "pts",
+      "o": 2,
+      "p": "",
+      "t": 11
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":extra": [
+      "ph-_extra-32"
+     ],
+     ":summary": [
+      "ph-_summary-32"
+     ]
+    },
+    "rev": 34,
+    "s": "",
+    "skip": {},
+    "t": 1034,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_33",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":xnode": {
+      "mode": [
+       "go",
+       100
+      ]
+     },
+     ":zone": {
+      "mode": [
+       "go",
+       101
+      ],
+      "ztype": [
+       "Urban",
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "op1d": {
+      "del": 0,
+      "n": "optrep",
+      "o": 1,
+      "p": "",
+      "t": 20
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":extra": [
+      "ph-_extra-33"
+     ],
+     ":sumdetail": [
+      "ph-_sumdetail-33"
+     ],
+     ":summary": [
+      "ph-_summary-33"
+     ],
+     ":urb": [
+      "ph-_urb-33"
+     ],
+     ":ynode": [
+      "ph-_ynode-33"
+     ],
+     "op1d:optrep": [
+      "ph-op1d_optrep-33"
+     ],
+     "pt1a:ptphoto": [
+      "ph-pt1a_ptphoto-33"
+     ],
+     "pt2b:ptphoto": [
+      "ph-pt2b_ptphoto-33"
+     ]
+    },
+    "rev": 35,
+    "s": "",
+    "skip": {},
+    "t": 1035,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_34",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":summary": {
+      "ztype": [
+       "y",
+       100
+      ]
+     },
+     ":zone": {
+      "lanes": [
+       3,
+       101
+      ],
+      "mode": [
+       "stop",
+       102
+      ],
+      "ztype": [
+       "Rural",
+       100
+      ]
+     },
+     "pt1a:pts": {
+      "wattage": [
+       70,
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "pt1a": {
+      "del": 0,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":extra": [
+      "ph-_extra-34"
+     ],
+     ":sumdetail": [
+      "ph-_sumdetail-34"
+     ],
+     ":wide": [
+      "ph-_wide-34"
+     ],
+     "pt2b:ptphoto": [
+      "ph-pt2b_ptphoto-34"
+     ]
+    },
+    "rev": 36,
+    "s": "",
+    "skip": {},
+    "t": 1036,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_35",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":xnode": {
+      "mode": [
+       "go",
+       100
+      ]
+     },
+     ":zone": {
+      "lanes": [
+       4,
+       101
+      ],
+      "ztype": [
+       "Urban",
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":extra": [
+      "ph-_extra-35"
+     ],
+     ":rur": [
+      "ph-_rur-35"
+     ],
+     ":urb": [
+      "ph-_urb-35"
+     ],
+     ":wide": [
+      "ph-_wide-35"
+     ],
+     "op1d:optrep": [
+      "ph-op1d_optrep-35"
+     ]
+    },
+    "rev": 37,
+    "s": "",
+    "skip": {},
+    "t": 1037,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_36",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":summary": {
+      "ztype": [
+       "x",
+       100
+      ]
+     },
+     ":zone": {
+      "lanes": [
+       6,
+       100
+      ],
+      "mode": [
+       "stop",
+       101
+      ]
+     },
+     "pt1a:pts": {
+      "zoneinfo": [
+       "zi",
+       100
+      ]
+     },
+     "pt2b:pts": {
+      "ptkind": [
+       "Sign",
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "pt1a": {
+      "del": 0,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     },
+     "pt2b": {
+      "del": 0,
+      "n": "pts",
+      "o": 2,
+      "p": "",
+      "t": 11
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":urb": [
+      "ph-_urb-36"
+     ]
+    },
+    "rev": 38,
+    "s": "",
+    "skip": {
+     ":urb": [
+      "cannot reach the street",
+      300
+     ]
+    },
+    "t": 1038,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_37",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":xnode": {
+      "mode": [
+       "stop",
+       100
+      ]
+     },
+     ":zone": {
+      "lanes": [
+       2,
+       101
+      ],
+      "mode": [
+       "go",
+       102
+      ],
+      "ztype": [
+       "Urban",
+       100
+      ]
+     },
+     "pt1a:pts": {
+      "ptkind": [
+       "Light",
+       100
+      ],
+      "wattage": [
+       70,
+       101
+      ]
+     },
+     "pt2b:pts": {
+      "wattage": [
+       40,
+       100
+      ]
+     },
+     "pt3c:pts": {
+      "ptkind": [
+       "Light",
+       100
+      ],
+      "wattage": [
+       40,
+       101
+      ],
+      "zoneinfo": [
+       "zi",
+       102
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "op1d": {
+      "del": 0,
+      "n": "optrep",
+      "o": 1,
+      "p": "",
+      "t": 20
+     },
+     "pt1a": {
+      "del": 0,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     },
+     "pt2b": {
+      "del": 1,
+      "n": "pts",
+      "o": 2,
+      "p": "",
+      "t": 11
+     },
+     "pt3c": {
+      "del": 0,
+      "n": "pts",
+      "o": 3,
+      "p": "",
+      "t": 12
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":extra": [
+      "ph-_extra-37"
+     ],
+     ":rur": [
+      "ph-_rur-37"
+     ],
+     ":wide": [
+      "ph-_wide-37"
+     ],
+     ":ynode": [
+      "ph-_ynode-37"
+     ],
+     "pt1a:ptphoto": [
+      "ph-pt1a_ptphoto-37"
+     ]
+    },
+    "rev": 39,
+    "s": "",
+    "skip": {},
+    "t": 1039,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_38",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "lanes": [
+       2,
+       101
+      ],
+      "mode": [
+       "go",
+       102
+      ],
+      "ztype": [
+       "Rural",
+       100
+      ]
+     },
+     "pt1a:pts": {
+      "ptkind": [
+       "Sign",
+       100
+      ],
+      "zoneinfo": [
+       "zi",
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "pt1a": {
+      "del": 0,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":extra": [
+      "ph-_extra-38"
+     ],
+     ":rur": [
+      "ph-_rur-38"
+     ],
+     ":urb": [
+      "ph-_urb-38"
+     ],
+     ":ynode": [
+      "ph-_ynode-38"
+     ],
+     "op1d:optrep": [
+      "ph-op1d_optrep-38"
+     ]
+    },
+    "rev": 40,
+    "s": "",
+    "skip": {
+     ":urb": [
+      "cannot reach the street",
+      300
+     ]
+    },
+    "t": 1040,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_39",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "lanes": [
+       6,
+       100
+      ],
+      "mode": [
+       "go",
+       101
+      ]
+     },
+     "pt1a:pts": {
+      "ptkind": [
+       "Light",
+       100
+      ],
+      "zoneinfo": [
+       "zi",
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "op1d": {
+      "del": 0,
+      "n": "optrep",
+      "o": 1,
+      "p": "",
+      "t": 20
+     },
+     "pt1a": {
+      "del": 1,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     },
+     "pt2b": {
+      "del": 0,
+      "n": "pts",
+      "o": 2,
+      "p": "",
+      "t": 11
+     },
+     "pt3c": {
+      "del": 0,
+      "n": "pts",
+      "o": 3,
+      "p": "",
+      "t": 12
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":extra": [
+      "ph-_extra-39"
+     ],
+     ":wide": [
+      "ph-_wide-39"
+     ]
+    },
+    "rev": 41,
+    "s": "",
+    "skip": {},
+    "t": 1041,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_40",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "lanes": [
+       3,
+       101
+      ],
+      "mode": [
+       "go",
+       102
+      ],
+      "ztype": [
+       "Other",
+       100
+      ]
+     },
+     "pt1a:pts": {
+      "ptkind": [
+       "Sign",
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "pt1a": {
+      "del": 1,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":rur": [
+      "ph-_rur-40"
+     ],
+     ":rurchild": [
+      "ph-_rurchild-40"
+     ],
+     ":sumdetail": [
+      "ph-_sumdetail-40"
+     ],
+     ":summary": [
+      "ph-_summary-40"
+     ],
+     ":urb": [
+      "ph-_urb-40"
+     ],
+     ":wide": [
+      "ph-_wide-40"
+     ],
+     ":ynode": [
+      "ph-_ynode-40"
+     ],
+     "op1d:optrep": [
+      "ph-op1d_optrep-40"
+     ],
+     "pt1a:ptphoto": [
+      "ph-pt1a_ptphoto-40"
+     ],
+     "pt2b:ptphoto": [
+      "ph-pt2b_ptphoto-40"
+     ]
+    },
+    "rev": 42,
+    "s": "",
+    "skip": {},
+    "t": 1042,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_41",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":summary": {
+      "ztype": [
+       "x",
+       100
+      ]
+     },
+     ":zone": {
+      "lanes": [
+       2,
+       101
+      ],
+      "mode": [
+       "stop",
+       102
+      ],
+      "ztype": [
+       "Other",
+       100
+      ]
+     },
+     "pt1a:pts": {
+      "ptkind": [
+       "Light",
+       100
+      ],
+      "wattage": [
+       70,
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "op1d": {
+      "del": 0,
+      "n": "optrep",
+      "o": 1,
+      "p": "",
+      "t": 20
+     },
+     "pt1a": {
+      "del": 0,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":sumdetail": [
+      "ph-_sumdetail-41"
+     ],
+     ":summary": [
+      "ph-_summary-41"
+     ],
+     "pt1a:ptphoto": [
+      "ph-pt1a_ptphoto-41"
+     ]
+    },
+    "rev": 43,
+    "s": "",
+    "skip": {
+     "pt1a:pts": [
+      "blocked by a fence",
+      301
+     ]
+    },
+    "t": 1043,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_42",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":xnode": {
+      "mode": [
+       "go",
+       100
+      ]
+     },
+     ":zone": {
+      "lanes": [
+       2,
+       101
+      ],
+      "ztype": [
+       "Other",
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":extra": [
+      "ph-_extra-42"
+     ],
+     ":rur": [
+      "ph-_rur-42"
+     ],
+     ":summary": [
+      "ph-_summary-42"
+     ],
+     "op1d:optrep": [
+      "ph-op1d_optrep-42"
+     ],
+     "pt2b:ptphoto": [
+      "ph-pt2b_ptphoto-42"
+     ]
+    },
+    "rev": 44,
+    "s": "",
+    "skip": {},
+    "t": 1044,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_43",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "lanes": [
+       2,
+       100
+      ],
+      "mode": [
+       "stop",
+       101
+      ]
+     },
+     "pt1a:pts": {
+      "ptkind": [
+       "Sign",
+       100
+      ],
+      "zoneinfo": [
+       "zi",
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "op1d": {
+      "del": 0,
+      "n": "optrep",
+      "o": 1,
+      "p": "",
+      "t": 20
+     },
+     "pt1a": {
+      "del": 0,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":extra": [
+      "ph-_extra-43"
+     ],
+     ":rurchild": [
+      "ph-_rurchild-43"
+     ],
+     ":summary": [
+      "ph-_summary-43"
+     ],
+     "op1d:optrep": [
+      "ph-op1d_optrep-43"
+     ],
+     "pt2b:ptphoto": [
+      "ph-pt2b_ptphoto-43"
+     ]
+    },
+    "rev": 45,
+    "s": "",
+    "skip": {},
+    "t": 1045,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_44",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "lanes": [
+       6,
+       100
+      ]
+     },
+     "pt2b:pts": {
+      "wattage": [
+       70,
+       100
+      ],
+      "zoneinfo": [
+       "zi",
+       101
+      ]
+     },
+     "pt3c:pts": {
+      "ptkind": [
+       "Light",
+       100
+      ],
+      "wattage": [
+       150,
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "pt1a": {
+      "del": 0,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     },
+     "pt2b": {
+      "del": 0,
+      "n": "pts",
+      "o": 2,
+      "p": "",
+      "t": 11
+     },
+     "pt3c": {
+      "del": 0,
+      "n": "pts",
+      "o": 3,
+      "p": "",
+      "t": 12
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":extra": [
+      "ph-_extra-44"
+     ],
+     ":rur": [
+      "ph-_rur-44"
+     ],
+     "pt2b:ptphoto": [
+      "ph-pt2b_ptphoto-44"
+     ]
+    },
+    "rev": 46,
+    "s": "",
+    "skip": {},
+    "t": 1046,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_45",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":xnode": {
+      "mode": [
+       "go",
+       100
+      ]
+     },
+     ":zone": {
+      "lanes": [
+       4,
+       101
+      ],
+      "ztype": [
+       "Rural",
+       100
+      ]
+     },
+     "pt2b:pts": {
+      "ptkind": [
+       "Light",
+       100
+      ],
+      "wattage": [
+       70,
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "op1d": {
+      "del": 0,
+      "n": "optrep",
+      "o": 1,
+      "p": "",
+      "t": 20
+     },
+     "pt1a": {
+      "del": 0,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     },
+     "pt2b": {
+      "del": 0,
+      "n": "pts",
+      "o": 2,
+      "p": "",
+      "t": 11
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":extra": [
+      "ph-_extra-45"
+     ],
+     ":sumdetail": [
+      "ph-_sumdetail-45"
+     ],
+     ":summary": [
+      "ph-_summary-45"
+     ],
+     ":urb": [
+      "ph-_urb-45"
+     ],
+     ":wide": [
+      "ph-_wide-45"
+     ],
+     "op1d:optrep": [
+      "ph-op1d_optrep-45"
+     ],
+     "pt2b:ptphoto": [
+      "ph-pt2b_ptphoto-45"
+     ]
+    },
+    "rev": 47,
+    "s": "",
+    "skip": {},
+    "t": 1047,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_46",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "ztype": [
+       "Rural",
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "op1d": {
+      "del": 0,
+      "n": "optrep",
+      "o": 1,
+      "p": "",
+      "t": 20
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":rur": [
+      "ph-_rur-46"
+     ],
+     ":ynode": [
+      "ph-_ynode-46"
+     ],
+     "pt1a:ptphoto": [
+      "ph-pt1a_ptphoto-46"
+     ]
+    },
+    "rev": 48,
+    "s": "",
+    "skip": {},
+    "t": 1048,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_rand_47",
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "lanes": [
+       4,
+       101
+      ],
+      "mode": [
+       "go",
+       102
+      ],
+      "ztype": [
+       "Rural",
+       100
+      ]
+     },
+     "pt3c:pts": {
+      "wattage": [
+       70,
+       100
+      ],
+      "zoneinfo": [
+       "zi",
+       101
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {
+     "pt1a": {
+      "del": 0,
+      "n": "pts",
+      "o": 1,
+      "p": "",
+      "t": 10
+     },
+     "pt2b": {
+      "del": 0,
+      "n": "pts",
+      "o": 2,
+      "p": "",
+      "t": 11
+     },
+     "pt3c": {
+      "del": 0,
+      "n": "pts",
+      "o": 3,
+      "p": "",
+      "t": 12
+     }
+    },
+    "job": "JCOND001",
+    "note": {},
+    "ph": {
+     ":rur": [
+      "ph-_rur-47"
+     ],
+     ":sumdetail": [
+      "ph-_sumdetail-47"
+     ],
+     ":wide": [
+      "ph-_wide-47"
+     ],
+     "pt2b:ptphoto": [
+      "ph-pt2b_ptphoto-47"
+     ]
+    },
+    "rev": 49,
+    "s": "",
+    "skip": {},
+    "t": 1049,
+    "v": 1
+   }
+  },
+  {
+   "expect": {
+    "extra": [
+     "rec-star",
+     "rec-urb-1"
+    ]
+   },
+   "name": "n_records_hidden",
+   "records": [
+    {
+     "cap": {
+      "ch": [],
+      "j": "JCOND001",
+      "k": ":urb",
+      "pl": "Zone > Urban items"
+     },
+     "id": "rec-urb-1"
+    },
+    {
+     "cap": {
+      "ch": [],
+      "j": "JCOND001",
+      "k": ":rur",
+      "pl": "Zone > Rural items"
+     },
+     "id": "rec-rur-1"
+    },
+    {
+     "cap": {
+      "ch": [],
+      "j": "JCOND001",
+      "k": "*",
+      "pl": "*"
+     },
+     "id": "rec-star"
+    }
+   ],
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "ztype": [
+       "Rural",
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 1,
+    "s": "",
+    "skip": {},
+    "t": 1001,
+    "v": 1
+   }
+  },
+  {
+   "name": "n_records_shown",
+   "records": [
+    {
+     "cap": {
+      "ch": [],
+      "j": "JCOND001",
+      "k": ":urb",
+      "pl": "Zone > Urban items"
+     },
+     "id": "rec-urb-1"
+    },
+    {
+     "cap": {
+      "ch": [],
+      "j": "JCOND001",
+      "k": ":rur",
+      "pl": "Zone > Rural items"
+     },
+     "id": "rec-rur-1"
+    },
+    {
+     "cap": {
+      "ch": [],
+      "j": "JCOND001",
+      "k": "*",
+      "pl": "*"
+     },
+     "id": "rec-star"
+    }
+   ],
+   "schema": "condn",
+   "state": {
+    "ans": {
+     ":zone": {
+      "ztype": [
+       "Urban",
+       100
+      ]
+     }
+    },
+    "by": "T",
+    "closed": null,
+    "dev": "dev00001",
+    "inst": {},
+    "job": "JCOND001",
+    "note": {},
+    "ph": {},
+    "rev": 1,
+    "s": "",
+    "skip": {},
+    "t": 1001,
+    "v": 1
+   }
+  }
+ ]
+}
