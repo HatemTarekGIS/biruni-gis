@@ -18,7 +18,7 @@ from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, Qgs
                        QgsPrintLayout, QgsProject, QgsRectangle, QgsTextBufferSettings,
                        QgsVectorLayer, QgsVectorLayerSimpleLabeling, Qgis)
 from qgis.PyQt.QtCore import QSize, Qt
-from qgis.PyQt.QtGui import QColor
+from qgis.PyQt.QtGui import QColor, QFont, QFontMetricsF
 
 from .. import i18n
 from .. import mapsheet as MS
@@ -58,6 +58,25 @@ def _set_language(code):
 
 def _full_code(base):
     return {"pt": "pt_BR"}.get(base, base)
+
+
+def wrap(text, width_mm, family, pt):
+    """Lines of ``text`` that fit ``width_mm`` (greedy, by words)."""
+    f = QFont(family)
+    f.setPixelSize(100)
+    fm = QFontMetricsF(f)
+    lines = []
+    for para in str(text).split("\n"):
+        cur = ""
+        for word in para.split():
+            trial = f"{cur} {word}".strip()
+            if cur and fm.horizontalAdvance(trial) / 100.0 * pt * 25.4 / 72 > width_mm:
+                lines.append(cur)
+                cur = word
+            else:
+                cur = trial
+        lines.append(cur)
+    return lines or [""]
 
 
 def _d(text):
@@ -847,8 +866,6 @@ class BookLayout:
     def _index_blocks(self, entries):
         """Letter headings and entries with their heights: an entry is its name and, under it, its pages and grid
         squares wrapped to the column."""
-        from ..thesis.figures import wrap
-
         _cols, cw, _h = self._index_geometry()
         blocks, letter = [], None
         for e in entries:

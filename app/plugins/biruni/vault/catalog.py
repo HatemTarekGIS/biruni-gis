@@ -306,32 +306,6 @@ def indoor_group(records, project):
     return g
 
 
-def figures_group(project):
-    g = Entry("group", "grp:figure", kind_title("figure"), "figure")
-    try:
-        from ..thesis.figures import figures
-
-        figs = figures(project)
-    except Exception:  # noqa: BLE001
-        figs = []
-    for f in figs:
-        cap = f.get("caption") or f.get("caption_en") or ""
-        e = g.add(Entry("item", f"figure:{f['layout']}", f"{f['label']} {cap}".strip(), "figure",
-                        subtitle=f["layout"], layout=f["layout"], notes=f"{f.get('text_ar', '')} {f.get('text_en', '')}"))
-        e.facts = {"chapter": f.get("chapter")}
-    text, _ok = project.readEntry("biruni", "methodology_runs", "[]")
-    try:
-        runs = json.loads(text or "[]")
-    except ValueError:
-        runs = []
-    if isinstance(runs, list) and runs:
-        e = g.add(Entry("item", "figure:methodology", tr("Methodology record"), "figure",
-                        subtitle=tr("Every tool run, ready for the methodology chapter"), command="thesis_methodology"))
-        e.facts = {"steps": len(runs)}
-    g.count = len(g.children)
-    return g
-
-
 def models_group(records):
     from qgis.core import QgsApplication
 

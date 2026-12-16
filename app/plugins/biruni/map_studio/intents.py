@@ -69,7 +69,7 @@ INTENTS = {i.id: i for i in [
     Intent("report", "Report figure", "file-text",
            "A figure for a Word or PDF report: the width of the text column, a compact legend, no frame clutter.",
            [(170, 120)], "fixed", (LEGEND, NORTH, SCALE, CREDITS), 11, 7, 6, 300, "none", "compact", margin=3),
-    Intent("thesis", "Thesis / journal figure", "school",
+    Intent("thesis", "Journal figure", "school",
            "Journal sizes (175 mm double column, 85 mm single column), 300 dpi, sans-serif type no smaller than "
            "6 pt.",
            [(175, 125), (85, 85)], "fixed", (LEGEND, NORTH, SCALE, CREDITS, GRID), 10, 7, 6, 300, "geographic",

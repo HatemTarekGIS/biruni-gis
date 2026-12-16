@@ -7,7 +7,7 @@ every page fits on the screen. Nothing is taken away: every command is still fou
 
 A workspace names what it hides, by the keys and English titles used in plugin.build_ribbon:
 
-* ``tabs``     a tab key                                  "thesis"
+* ``tabs``     a tab key                                  "quality"
 * ``groups``   "tab/Group title"                          "data/From ArcGIS"
 * ``buttons``  a command id (hidden on every tab)         "add_postgis"
                or "tab/Group title/command id" (one place) "home/Inquiry/statistics"
@@ -52,7 +52,7 @@ WORKBENCHES = {
     "surveyor": Workbench(
         "Surveyor", "ruler-measure", "CAD and DXF, traverse and COGO, parcels, coordinates, field work and GPS, "
         "deeds, editing and delivery to the authorities",
-        tabs=("thesis",),
+        tabs=(),
         groups=_LEAN_GROUPS + (
             "home/Area Filter",
             "data/From ArcGIS", "data/Project Data",
@@ -85,7 +85,7 @@ WORKBENCHES = {
     "office": Workbench(
         "Engineering office", "briefcase", "Projects, editing, maps and layouts, sharing, quantities and "
         "delivery checks",
-        tabs=("thesis",),
+        tabs=(),
         groups=_LEAN_GROUPS + (
             "home/Area Filter",
             "data/From ArcGIS",
@@ -125,7 +125,7 @@ WORKBENCHES = {
         )),
 
     "student": Workbench(
-        "Student / researcher", "school", "Analysis and statistics, the graduation project, open data and maps",
+        "Student / researcher", "school", "Analysis and statistics, open data and maps",
         tabs=(),
         groups=_LEAN_GROUPS + (
             "home/Area Filter",
@@ -161,7 +161,7 @@ WORKBENCHES = {
 
     "analyst": Workbench(
         "GIS analyst", "chart-dots-3", "Data, analysis and processing, and quality",
-        tabs=("thesis",),
+        tabs=(),
         groups=_LEAN_GROUPS + (
             "home/Area Filter",
             "data/Field work",

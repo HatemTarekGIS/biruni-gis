@@ -146,5 +146,74 @@ check(all(os.path.exists(os.path.join(history.history_dir(r3), n, "version.json"
 hist.unload()
 prj.clear()
 
+# ---- restoring with unsaved work, and a restore that fails ---------------------------------------------------
+from qgis.PyQt.QtWidgets import QMessageBox  # noqa: E402
+
+said = []
+QMessageBox.warning = staticmethod(lambda *a: said.append(("warning", a[2])))
+QMessageBox.critical = staticmethod(lambda *a: said.append(("critical", a[2])))
+
+
+class _Canvas:
+    pushSuccess = pushWarning = staticmethod(lambda *a: None)
+
+
+class _RestorePlugin:
+    class iface:
+        mainWindow = staticmethod(lambda: None)
+        messageBar = staticmethod(lambda: _Canvas)
+        addProject = staticmethod(lambda path: prj.read(path))
+
+    class activity:
+        flush = log = staticmethod(lambda *a, **k: None)
+
+
+r4, q4, g4 = create_folder_structure(tempfile.mkdtemp(), "Restore")
+copy_vector_into_gpkg(pts, g4)
+prj.addMapLayer(QgsVectorLayer(g4 + "|layername=points", "points", "ogr"))
+prj.setTitle("old state")
+prj.write(q4)
+old = history.make_version(r4, q4, g4, note="old")
+hist = history.ProjectHistory(_RestorePlugin())
+prj.setTitle("not saved yet")
+prj.setDirty(True)
+check(hist.restore(old) and prj.title() == "old state", "the old version is back")
+kept = [v for v in history.list_versions(r4) if v["path"] != old]
+with zipfile.ZipFile(os.path.join(kept[0]["path"], "Restore.qgz")) as z:
+    text = z.read(next(i for i in z.namelist() if i.endswith(".qgs"))).decode("utf-8")
+check(len(kept) == 1 and "not saved yet" in text, "what was on the screen, not saved, is kept as a version")
+
+lyr = next(iter(prj.mapLayers().values()))
+lyr.startEditing()
+lyr.addFeature(QgsFeature(lyr.fields()))
+check(hist.restore(old) is False and said and "points" in said[-1][1] and lyr.isEditable(),
+      "layers with unsaved edits stop the restore and are named")
+try:
+    hist.save_version("x")
+    check(False, "a version of a layer being edited is refused")
+except OSError:
+    check(True, "a version of a layer being edited is refused")
+lyr.rollBack()
+del lyr
+
+prj.setTitle("before the failure")
+prj.setDirty(True)
+real = history.shutil.copy2
+
+
+def fails(src, dst):
+    if os.path.normpath(dst) == os.path.normpath(q4) and os.path.normpath(os.path.dirname(src)) == os.path.normpath(old):
+        raise OSError("disk full")
+    return real(src, dst)
+
+
+history.shutil.copy2 = fails
+done = hist.restore(old)
+history.shutil.copy2 = real
+check(done is False and said[-1][0] == "critical", "a restore that fails says so")
+check(prj.title() == "before the failure" and len(prj.mapLayers()) == 1,
+      f"… and the project is open again as it was ({prj.title()})")
+prj.clear()
+
 print("\nALL PASSED" if not failures else f"\n{len(failures)} FAILED")
 sys.exit(1 if failures else 0)

@@ -176,11 +176,6 @@ def facts_line(e):
         bits.append(count_text("photos", f.get("count", 0)))
         if f.get("last"):
             bits.append(tr("last {date}").format(date=when_text(f["last"])))
-    if k == "figure":
-        if f.get("chapter"):
-            bits.append(tr("Chapter {n}").format(n=f["chapter"]))
-        if f.get("steps"):
-            bits.append(count_text("steps", f["steps"]))
     if f.get("files") is not None:
         bits.append(count_text("files", f["files"]))
     if f.get("size") is not None and k not in ("photos", "folder"):
@@ -368,7 +363,7 @@ class VaultDelegate(QStyledItemDelegate):
         path = QPainterPath()
         path.addRoundedRect(QRectF(vr), radius, radius)
         if e.thumb is not None and e.row == "item":
-            back = QColor(t["base"]) if e.kind not in ("layout", "figure") else QColor(t["midlight"])
+            back = QColor(t["base"]) if e.kind != "layout" else QColor(t["midlight"])
             soft = QColor(col)
             soft.setAlpha(26 if not dark else 40)
             p.setPen(Qt.PenStyle.NoPen)
@@ -1236,12 +1231,12 @@ class VaultDock(QDockWidget):
         g = catalog.photos_group(self._photo_facts)
         self._photo_thumbs(g)
         sec.add(g)
-        for g in (catalog.indoor_group(files, prj), catalog.figures_group(prj), catalog.models_group(files),
+        for g in (catalog.indoor_group(files, prj), catalog.models_group(files),
                   catalog.styles_group(files), catalog.sealed_group(files)):
             if g.children:
                 sec.add(g)
         for g in sec.children:
-            if g.kind == "layout" or g.kind == "figure" or g.kind == "mapbook":
+            if g.kind in ("layout", "mapbook"):
                 for e in g.children:
                     lay = e.data.get("layout")
                     if lay:
@@ -1737,7 +1732,7 @@ class VaultDock(QDockWidget):
 
     def default_action(self, e):
         k = e.kind
-        if k == "layout" or (k in ("figure", "mapbook") and e.data.get("layout")):
+        if k == "layout" or (k == "mapbook" and e.data.get("layout")):
             return self.open_layout(e.data["layout"])
         if k == "mapbook":
             return self.run_action("map_book")
@@ -1747,8 +1742,6 @@ class VaultDock(QDockWidget):
             return self.show_theme(e.data["theme"])
         if k == "charter":
             return self.open_charter(e)
-        if k == "figure" and e.data.get("command"):
-            return self.run_command(e.data["command"])
         if k == "photos":
             return self.run_action("field_photos")
         if e.data.get("alg"):

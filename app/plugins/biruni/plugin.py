@@ -98,9 +98,6 @@ class BiruniPlugin(QObject):
         self.start.install()
         self.project.install()
         self.activity.install()
-        from .thesis.methodology import install_recorder  # every tool run, with its settings, for the methodology
-
-        install_recorder()
         self.history.install()
         self.support.install()
         self._install_handlers()
@@ -477,13 +474,11 @@ class BiruniPlugin(QObject):
     def unload(self):
         from . import crashlog
         from .support import quiet_updates
-        from .thesis.methodology import uninstall_recorder
 
         quiet_updates()   # first: a late import while closing must not touch the updates (support.quiet_updates)
         crashlog.stop()
         self._optional("backup", lambda: __import__("biruni.backup.schedule", fromlist=["x"]).stop(self))
 
-        uninstall_recorder()
         if getattr(self, "pane_tabs", None) is not None:
             self.pane_tabs.unload()
         try:
@@ -821,13 +816,6 @@ class BiruniPlugin(QObject):
         g = r.group(team, "Between Agencies")
         g.large("conflate_match")
         g.large("copies_private_match")
-
-        thesis = r.add_tab("thesis", "Graduation Project")
-        g = r.group(thesis, "Thesis")
-        g.large("thesis_starter")
-        g.large("thesis_methodology")
-        g.large("thesis_figures")
-        g.large("thesis_defense")
 
         view = r.add_tab("view", "View")
         g = r.group(view, "Panels")

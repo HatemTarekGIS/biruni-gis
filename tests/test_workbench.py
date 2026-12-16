@@ -37,7 +37,7 @@ def check(cond, msg):
 
 
 # ---- the definitions ---------------------------------------------------------------------------------------
-TABS = ("home", "data", "edit", "analysis", "quality", "share", "team", "thesis", "view", "plugins")
+TABS = ("home", "data", "edit", "analysis", "quality", "share", "team", "view", "plugins")
 for name, wb in workbench.WORKBENCHES.items():
     unknown = sorted(c for c in workbench.command_ids(name) if c not in CATALOG)
     check(not unknown, f"{name}: every command it names is in the catalog {unknown or ''}")
@@ -128,7 +128,7 @@ full = shown(rib)
 full_ids = {c for groups in full.values() for cs in groups.values() for c in cs}
 full_buttons = len(rib.buttons)
 widths = {"all": {k: rib.pages[k].sizeHint().width() for k in full}}
-check("thesis" in full and full_buttons > 250, f"«Everything» builds the whole ribbon ({full_buttons} buttons)")
+check("quality" in full and "thesis" not in full and full_buttons > 250, f"«Everything» builds the whole ribbon ({full_buttons} buttons)")
 total_all = sum(widths["all"].values())
 print("     " + "  ".join(f"{k} {w}" for k, w in widths["all"].items()), flush=True)
 
@@ -157,13 +157,16 @@ for name, wb in workbench.WORKBENCHES.items():
     total = sum(widths[name].values())
     # (0.62: the astrolabe and the shapefile with arcs are on every workspace's ribbon - with them the office
     # workspace is 60-61 % of the full ribbon; 0.67 since every command has one place and the full ribbon got narrower)
-    check(total < 0.67 * total_all, f"{name}: the ribbon is about half as wide ({total} of {total_all} px, "
+    check(total < 0.7 * total_all, f"{name}: the ribbon is about half as wide ({total} of {total_all} px, "
                                    f"{len(rib.buttons)} of {full_buttons} buttons)")
     print("     " + "  ".join(f"{k} {w}" for k, w in widths[name].items()), flush=True)
 
-# the thesis tab hidden while open: another tab opens; back to everything, every tab comes back in its place
-rib.select_tab("thesis")
+# a tab hidden while open: another tab opens; back to everything, every tab comes back in its place
+_surveyor = workbench.WORKBENCHES["surveyor"]
+workbench.WORKBENCHES["surveyor"] = _surveyor._replace(tabs=("quality",))
+rib.select_tab("quality")
 rebuild(rib, "surveyor")
+workbench.WORKBENCHES["surveyor"] = _surveyor
 check(rib.tabs.checkedButton() is rib.tab_button("home"), "a hidden open tab gives way to the first tab")
 rebuild(rib, "all")
 check(shown(rib) == full, "«Everything» brings every tab, group and button back, in order")

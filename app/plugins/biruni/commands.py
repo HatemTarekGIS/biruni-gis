@@ -607,13 +607,6 @@ CATALOG = {c.id: c for c in [
     _c("ss_ols", "What Explains\nThis Value?", "chart-dots-3", alg="biruni:ssols"),
     _c("ss_gwr", "Local Regression (GWR)", "chart-dots-3", alg="biruni:ssgwr"),
     _c("ss_emerging", "Hot Spots Over Time", "flame", alg="biruni:ssemerging"),
-    # ---- graduation projects (thesis/) ----------------------------------
-    _c("thesis_starter", "Study Area\nStarter Pack", "package", run=lambda p: _mod("thesis.starter_dialog").show(p)),
-    _c("thesis_methodology", "Methodology\nChapter", "list-details",
-       run=lambda p: setattr(p, "_methodology_dialog", _mod("thesis.methodology_dialog").show_methodology(p))),
-    _c("thesis_figures", "Thesis\nFigures", "list-numbers", run=lambda p: _mod("thesis.figures_dialog").open_dialog(p)),
-    _c("thesis_defense", "Defence\nPresentation", "presentation",
-       run=lambda p: _dialog(p, "thesis.defense_dialog", "DefenseDialog")),
     _c("parcel_atlas", "Route Parcels\nAtlas", "road", alg="biruni:parcelatlas"),
     _c("eudr_check", "EU Deforestation\nCheck", "leaf", alg="biruni:eudrcheck"),
     _c("my_country", "My\nCountry", "world-pin", menu=MenuBuilder("my_country")),

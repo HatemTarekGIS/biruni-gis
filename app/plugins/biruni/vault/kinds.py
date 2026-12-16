@@ -41,7 +41,7 @@ TINTS = {
     "map": ("#0E7C74", "#2CC5B4"), "theme": ("#0F766E", "#5EEAD4"), "layer": ("#0E7C74", "#2CC5B4"),
     "layout": ("#4F46E5", "#A5B4FC"), "mapbook": ("#7C3AED", "#C4B5FD"), "stop": ("#E5484D", "#FF8A8E"),
     "charter": ("#15803D", "#4ADE80"), "photos": ("#D97706", "#FBBF24"), "indoor": ("#0891B2", "#67E8F9"),
-    "figure": ("#2563EB", "#93C5FD"), "model": ("#9333EA", "#D8B4FE"), "script": ("#9333EA", "#D8B4FE"),
+    "model": ("#9333EA", "#D8B4FE"), "script": ("#9333EA", "#D8B4FE"),
     "style": ("#DB2777", "#F9A8D4"), "sealed": ("#047857", "#6EE7B7"), "vector": ("#0D9488", "#2DD4BF"),
     "raster": ("#EA580C", "#FDBA74"), "cad": ("#475569", "#CBD5E1"), "table": ("#0284C7", "#7DD3FC"),
     "document": ("#64748B", "#CBD5E1"), "database": ("#B45309", "#FCD34D"), "connection": ("#B45309", "#FCD34D"),
@@ -53,7 +53,7 @@ TINTS = {
 # kind -> Tabler icon name
 KIND_ICON = {
     "map": "map", "theme": "stack-2", "layer": "stack", "layout": "layout-board", "mapbook": "book",
-    "stop": "stops/map-route", "charter": "license", "photos": "camera", "indoor": "building", "figure": "school",
+    "stop": "stops/map-route", "charter": "license", "photos": "camera", "indoor": "building",
     "model": "category", "script": "code", "style": "palette", "sealed": "shield-check", "vector": "vector",
     "raster": "photo", "cad": "ruler-2", "table": "table", "document": "file-text", "database": "database",
     "connection": "database", "folder": "folder", "recent": "clock-hour-4", "project": "folder-open",
@@ -99,8 +99,6 @@ def kind_title(kind):
         return tr("Field photos")
     if kind == "indoor":
         return tr("Indoor maps")
-    if kind == "figure":
-        return tr("Thesis figures")
     if kind in ("model", "script"):
         return tr("Models & scripts")
     if kind == "style":

@@ -1,4 +1,5 @@
 """Product identity: window title, application/taskbar icon and the About dialog."""
+import ctypes
 import os
 import sys
 
@@ -10,6 +11,40 @@ from qgis.PyQt.QtWidgets import QApplication, QDialog, QFrame, QHBoxLayout, QLab
 from . import icons
 from .i18n import tr
 from .version import APP_NAME, HOMEPAGE, VERSION
+
+
+def taskbar_identity(hwnd):
+    """Windows shows a window's taskbar button with the icon of the *process* (qgis-bin.exe). Give the window Biruni's
+    own identity, icon and start command: the button shows Biruni GIS, is grouped with the main window's, and pinning it
+    pins the Biruni launcher."""
+    launcher = os.environ.get("BIRUNI_LAUNCHER", "")
+    ico = os.path.join(icons.BRANDING_DIR, "biruni.ico")
+    from win32com.propsys import propsys, pscon
+
+    store = propsys.SHGetPropertyStoreForWindow(int(hwnd), propsys.IID_IPropertyStore)
+    store.SetValue(pscon.PKEY_AppUserModel_ID, propsys.PROPVARIANTType(APP_NAME))
+    store.SetValue(pscon.PKEY_AppUserModel_RelaunchDisplayNameResource, propsys.PROPVARIANTType(APP_NAME))
+    store.SetValue(pscon.PKEY_AppUserModel_RelaunchIconResource, propsys.PROPVARIANTType(ico + ",0"))
+    if launcher:
+        store.SetValue(pscon.PKEY_AppUserModel_RelaunchCommand, propsys.PROPVARIANTType(f'"{launcher}"'))
+    store.Commit()
+
+
+def mark_window(win):
+    """Every other window that can have its own taskbar button (a floating attribute table, the layout designer, a
+    tool's dialog) gets the same identity when it is first opened. Called with the QWindow that got the focus, which
+    happens once per opened window - a filter over all events would make the whole program slower."""
+    if win is None or win.type() not in (Qt.WindowType.Window, Qt.WindowType.Dialog):
+        return
+    try:
+        hwnd = int(win.winId())
+        if win.property("biruniTaskbar") != hwnd:   # a window docked and floated again has another handle
+            # the engine names the process "QGIS" for Windows after the plugins are loaded: put our name back
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_NAME)
+            win.setProperty("biruniTaskbar", hwnd)
+            taskbar_identity(hwnd)
+    except Exception as e:  # cosmetic only - never stop a window from opening
+        QgsMessageLog.logMessage(f"taskbar identity not set: {e}", APP_NAME, Qgis.MessageLevel.Info)
 
 
 class Branding:
@@ -27,28 +62,21 @@ class Branding:
         self._taskbar_identity()
 
     def _taskbar_identity(self):
-        """Windows shows the taskbar button with the *process* executable's icon
-        (qgis-bin.exe). Give the main window its own AppUserModel identity,
-        icon and relaunch command so the taskbar shows Biruni GIS and pinning
-        it pins the Biruni launcher."""
         if sys.platform != "win32":
             return
-        launcher = os.environ.get("BIRUNI_LAUNCHER", "")
-        ico = os.path.join(icons.BRANDING_DIR, "biruni.ico")
         try:
-            from win32com.propsys import propsys, pscon
-
-            store = propsys.SHGetPropertyStoreForWindow(int(self.mw.winId()), propsys.IID_IPropertyStore)
-            store.SetValue(pscon.PKEY_AppUserModel_ID, propsys.PROPVARIANTType(APP_NAME))
-            store.SetValue(pscon.PKEY_AppUserModel_RelaunchDisplayNameResource, propsys.PROPVARIANTType(APP_NAME))
-            store.SetValue(pscon.PKEY_AppUserModel_RelaunchIconResource, propsys.PROPVARIANTType(ico + ",0"))
-            if launcher:
-                store.SetValue(pscon.PKEY_AppUserModel_RelaunchCommand, propsys.PROPVARIANTType(f'"{launcher}"'))
-            store.Commit()
+            # windows without an identity of their own take the process's: the same one, so they join one button
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_NAME)
+            taskbar_identity(self.mw.winId())
+            QApplication.instance().focusWindowChanged.connect(mark_window)
         except Exception as e:  # cosmetic only - never block startup
             QgsMessageLog.logMessage(f"taskbar identity not set: {e}", APP_NAME, Qgis.MessageLevel.Info)
 
     def unload(self):
+        try:
+            QApplication.instance().focusWindowChanged.disconnect(mark_window)
+        except TypeError:
+            pass
         try:
             self.mw.windowTitleChanged.disconnect(self._retitle)
         except TypeError:

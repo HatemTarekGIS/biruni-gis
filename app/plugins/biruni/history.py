@@ -23,6 +23,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QHBoxL
 
 from .i18n import tr
 from .project import project_folder, project_gpkg
+from .project_doctor import pending_edits
 from .version import APP_NAME
 
 FOLDER = ".history"
@@ -170,6 +171,7 @@ class ProjectHistory(QObject):
         self.iface = plugin.iface
         self._last = None
         self._restoring = False
+        self._own_save = False
 
     def install(self):
         QgsProject.instance().projectSaved.connect(self._on_saved)
@@ -196,7 +198,7 @@ class ProjectHistory(QObject):
         QTimer.singleShot(0, self._keep_version)
 
     def _keep_version(self):
-        if self._restoring or not self.enabled():
+        if self._restoring or self._own_save or not self.enabled():
             return
         folder, qgz, gpkg = self._paths()
         if not folder or not os.path.exists(qgz):
@@ -226,12 +228,33 @@ class ProjectHistory(QObject):
         # state even while the layers are saved again)
         background.run(work, done)
 
+    def _write_current(self):
+        """Put what is on the screen into the project's files, so that a version made now really holds it. -> why it
+        cannot be done, or ''."""
+        prj = QgsProject.instance()
+        names = [lyr.name() for lyr in pending_edits(prj)]
+        if names:
+            return tr("These layers have edits that are not saved: {names}. Save or discard them first.").format(
+                names=", ".join(names[:5]) + ("…" if len(names) > 5 else ""))
+        if prj.isDirty():
+            self._own_save = True    # this save is part of the version being made: no automatic one beside it
+            try:
+                if not prj.write():
+                    return prj.error() or tr("The project could not be saved.")
+            finally:
+                QTimer.singleShot(0, self._saved_by_us)
+        return ""
+
+    def _saved_by_us(self):
+        self._own_save = False
+
     def save_version(self, note=""):
         folder, qgz, gpkg = self._paths()
         if not folder:
             return None
-        if QgsProject.instance().isDirty():
-            QgsProject.instance().write()
+        why = self._write_current()
+        if why:
+            raise OSError(why)
         path = make_version(folder, qgz, gpkg, note=note, manual=True)
         self._last = (folder, dt.datetime.now())
         return path
@@ -240,13 +263,19 @@ class ProjectHistory(QObject):
         folder, qgz, gpkg = self._paths()
         if not folder:
             return False
+        why = self._write_current()
+        if why:
+            QMessageBox.warning(self.iface.mainWindow(), APP_NAME, why)
+            return False
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         self._restoring = True
+        closed, before = False, ""
         try:
             before = make_version(folder, qgz, gpkg, note=tr("Before restoring"), manual=True)
             self.plugin.activity.flush()
             prj = QgsProject.instance()
             prj.setDirty(False)
+            closed = True
             prj.clear()
             QApplication.processEvents()
             restore_files(version_path, qgz, gpkg,
@@ -255,6 +284,12 @@ class ProjectHistory(QObject):
             self.plugin.activity.log("project", "restored", os.path.basename(version_path))
             self.plugin.activity.flush()
         except (OSError, sqlite3.Error) as e:
+            if closed:   # never leave an empty window: the project as it was a moment ago comes back
+                try:
+                    restore_files(before, qgz, gpkg)
+                except (OSError, sqlite3.Error):
+                    pass      # the database could not be written at all: it was not changed either
+                self.iface.addProject(qgz)
             QApplication.restoreOverrideCursor()
             QMessageBox.critical(self.iface.mainWindow(), APP_NAME, tr("The version could not be restored: {e}").format(
                 e=e))
@@ -342,7 +377,10 @@ class HistoryDialog(QDialog):
     def _save_now(self):
         note, ok = QInputDialog.getText(self, tr("Save a version now…"), tr("Note (optional)"))
         if ok:
-            self.history.save_version(note.strip())
+            try:
+                self.history.save_version(note.strip())
+            except (OSError, sqlite3.Error) as e:
+                QMessageBox.warning(self, APP_NAME, tr("Could not keep a version of the project: {e}").format(e=e))
             self._fill()
 
     def _restore(self):

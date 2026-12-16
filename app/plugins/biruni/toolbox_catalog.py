@@ -106,10 +106,6 @@ CATEGORIES = [
         "biruni:ssbivariate", "biruni:ssscale", "biruni:ssemerging", "biruni:ssrates",
         "biruni:ssols", "biruni:ssgwr",
     ]),
-    ("thesis", "Thesis", "school", [
-        "cmd:thesis_starter", "biruni:thesisstarter", "cmd:thesis_methodology", "biruni:thesismethodology", "cmd:thesis_figures", "biruni:thesisfigurestyle",
-        "biruni:thesisfiguresexport", "cmd:thesis_defense",
-    ]),
     ("share", "Share", "world-share", [
         "cmd:map_studio", "cmd:map_sheet", "cmd:map_book", "cmd:web_map", "cmd:publish_site", "cmd:live_share", "cmd:earth_tour", "cmd:review_send", "cmd:review_back", "cmd:sales_map", "cmd:sales_back", "cmd:export_kmz", "cmd:portfolio",
         "cmd:package", "biruni:exportphotos",
@@ -182,24 +178,6 @@ COMMANDS = {
     "ss_advisor": ("Spatial statistics advisor", "zoom-question",
                    "Pick your question in plain words - are my points clustered? where are the hot spots? what explains this value? - and the advisor picks the tool, checks your data first and says what to watch out "
                    "for, then opens the tool with its settings filled in.", "ss_advisor"),
-    "thesis_starter": ("Study area starter pack", "package",
-                       "A ready project for a graduation project's study area in minutes: boundaries, OpenStreetMap "
-                       "data, elevation with slope and contours, land cover with areas, satellite images and NDVI, "
-                       "population, a summary of the area, the data sources with citations and the location map "
-                       "of chapter 1.", "thesis_starter"),
-    "thesis_methodology": ("Methodology chapter (written for you)", "list-details",
-                           "Writes the methodology chapter of a thesis from what was done in this project - the data "
-                           "and its sources, every tool with its settings, in order - in Arabic or English, with the "
-                           "workflow diagram, the data sources table and the references.", "thesis_methodology"),
-    "thesis_figures": ("Thesis map figures", "list-numbers",
-                       "Every map of the thesis in your university's style: coordinate grid, north arrow, scale bar, "
-                       "legend, source line and the numbered caption. Numbers follow the chapters and update when a "
-                       "figure is moved or deleted; export all figures at 300 dpi and the list of figures in one "
-                       "click; share your style with classmates.", "thesis_figures"),
-    "thesis_defense": ("Defence presentation (PowerPoint, phone page, PDF)", "presentation",
-                       "The slides for the thesis defence from the project's maps and results: PowerPoint with "
-                       "speaker notes, one HTML page with an interactive map for the examiners' phones, and a PDF.",
-                       "thesis_defense"),
     "live_share": ("Share my map live (link and QR code)", "antenna",
                    "Shares the map on your screen with a link and a QR code - the same layers and styling, updated "
                    "live while you work. Whoever opens it on a phone or any browser can move around, tap a feature to "
@@ -290,7 +268,7 @@ COMMANDS = {
                       "categories by their meaning or by an official land-use standard; take colours from a logo.",
                       "color_preview"),
     "map_studio": ("Map Studio (smart map production)", "wand",
-                   "Say what the map is for - deed sketch, report or thesis figure, wall map, slide, social post "
+                   "Say what the map is for - deed sketch, report or journal figure, wall map, slide, social post "
                    "- and get a finished layout: page, round scale, clean legend, credits, inset, all placed where "
                    "your data isn't. The map doctor checks it before printing and fixes problems in one click; "
                    "one map exports to PDF, PNG, slide and social sizes at once.", "map_studio"),

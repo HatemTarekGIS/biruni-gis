@@ -14,6 +14,7 @@ point it becomes a project folder too.
 """
 import os
 import re
+import shutil
 import zipfile
 
 from qgis.core import (Qgis, QgsFeature, QgsProject, QgsSettings, QgsVectorFileWriter, QgsVectorLayer)
@@ -38,9 +39,21 @@ def default_location():
     return QgsSettings().value(LOCATION_KEY, os.path.join(docs, "Biruni GIS Projects"))
 
 
+_RESERVED = re.compile(r"^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$", re.IGNORECASE)   # names Windows keeps for itself
+
+
 def safe_name(text):
-    s = re.sub(r'[\\/:*?"<>|]+', "", text).strip(" .")
-    return s
+    s = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "", text).strip(" .")
+    return "" if _RESERVED.match(s) else s
+
+
+def free_name(location, name):
+    """``name``, or "name 2", "name 3" … when the folder already exists there."""
+    k, out = 1, name
+    while os.path.exists(os.path.join(location, out)):
+        k += 1
+        out = f"{name} {k}"
+    return out
 
 
 def project_folder(prj=None):
@@ -88,6 +101,13 @@ def create_folder_structure(parent, name):
     return root, os.path.join(root, name + ".qgz"), gpkg
 
 
+def _entries(folder):
+    try:
+        return os.listdir(folder)
+    except OSError:      # a folder we may not read: not a place for a project
+        return ["?"]
+
+
 class ProjectManager(QObject):
     def __init__(self, plugin):
         super().__init__()
@@ -118,11 +138,15 @@ class ProjectManager(QObject):
         dlg = ProjectDialog(self.iface.mainWindow(), save_mode=False, template=template)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return False
+        made = self._make_folder(dlg.location(), dlg.name())   # first: a folder that cannot be made costs nothing
+        if made is None:
+            return False
         if not self.iface.newProject(True):  # asks to save the current one first
+            shutil.rmtree(made[0], ignore_errors=True)   # the empty folder made a moment ago
             return False
         if dlg.template() == "world":
             self.plugin.add_basemap("osm", zoom_world=True)
-        return self._write_new(dlg.location(), dlg.name())
+        return self._write_into(made, dlg.location(), dlg.name())
 
     def start_temporary(self):
         self.plugin.start.hide_page()
@@ -134,7 +158,7 @@ class ProjectManager(QObject):
         prj = QgsProject.instance()
         if prj.fileName():
             self.plugin.runner.qaction("mActionSaveProject").trigger()
-            return True
+            return not prj.isDirty()   # still changed: the save failed or was cancelled
         return self.save_as_folder()
 
     def save_as_folder(self):
@@ -143,13 +167,23 @@ class ProjectManager(QObject):
             return False
         return self._write_new(dlg.location(), dlg.name(), keep_temporary=True)
 
-    def _write_new(self, location, name, keep_temporary=False):
+    def _make_folder(self, location, name):
+        """(folder, project file, database) of a new project, or None after telling why not."""
         try:
-            root, qgz, gpkg = create_folder_structure(location, name)
+            return create_folder_structure(location, name)
         except FileExistsError as e:
-            QMessageBox.warning(self.iface.mainWindow(), APP_NAME,
-                                tr("The folder already exists and is not empty:\n{p}").format(p=str(e)))
-            return False
+            msg = tr("The folder already exists and is not empty:\n{p}").format(p=str(e))
+        except (OSError, RuntimeError) as e:   # no right to write there, the disk is full, the path is too long
+            msg = tr("The project folder could not be made in {p}: {e}").format(p=location, e=e)
+        QMessageBox.warning(self.iface.mainWindow(), APP_NAME, msg)
+        return None
+
+    def _write_new(self, location, name, keep_temporary=False):
+        made = self._make_folder(location, name)
+        return made is not None and self._write_into(made, location, name, keep_temporary)
+
+    def _write_into(self, made, location, name, keep_temporary=False):
+        root, qgz, gpkg = made
         QgsSettings().setValue(LOCATION_KEY, location)
         prj = QgsProject.instance()
         self.plugin.activity.log("project", "created", name, "", 1, root)
@@ -496,8 +530,8 @@ class ProjectDialog(QDialog):
 
         form = QFormLayout()
         form.setHorizontalSpacing(12)
-        self.name_edit = QLineEdit(tr("My project") if not QgsProject.instance().title()
-                                   else QgsProject.instance().title())
+        title = safe_name(QgsProject.instance().title()) if save_mode else ""   # a new project is not the open one again
+        self.name_edit = QLineEdit(free_name(default_location(), title or tr("My project")))
         self.name_edit.selectAll()
         form.addRow(tr("Name"), self.name_edit)
         row = QHBoxLayout()
@@ -541,7 +575,7 @@ class ProjectDialog(QDialog):
         name, loc = self.name(), self.location()
         ok = bool(name) and bool(loc)
         target = os.path.join(loc, name) if ok else ""
-        exists = ok and os.path.exists(target) and os.listdir(target)
+        exists = ok and os.path.exists(target) and (not os.path.isdir(target) or bool(_entries(target)))
         self.ok.setEnabled(ok and not exists)
         if not ok:
             self.preview.setText(tr("Enter a name and a location."))

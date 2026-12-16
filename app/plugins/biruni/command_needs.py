@@ -334,7 +334,7 @@ NEEDS = {
     "report_problem": (),
     "check_updates": (),
 
-    # ---- 0.3: engineering office, labels, cartography, stats, thesis, LAS --
+    # ---- 0.3: engineering office, labels, cartography, stats, LAS --
     "office_tools": (),
     "guess_crs": (),
     "delivery_check": ("layers_any",),
@@ -430,10 +430,6 @@ NEEDS = {
     "ss_ols": ("vector",),
     "ss_gwr": ("vector",),
     "ss_emerging": ("vector",),
-    "thesis_starter": (),
-    "thesis_methodology": (),
-    "thesis_figures": ("layers_any",),
-    "thesis_defense": ("layers_any",),
     "parcel_atlas": ("vector",),
     "eudr_check": ("vector",),
     "my_country": (),

@@ -1,5 +1,5 @@
 """The Vault («الخزانة»): everything this project has, in one cheerful pane beside the map - the project's maps,
-layouts, Map Books, Map Stops, Data Charters, field photos, indoor maps, thesis figures, models, styles and sealed
+layouts, Map Books, Map Stops, Data Charters, field photos, indoor maps, models, styles and sealed
 files; the project folder's data grouped by kind; databases; favourite folders and recent data.
 
     kinds.py    what a file is (vector, raster, CAD, table, document …), its colour and icon
