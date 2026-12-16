@@ -55,7 +55,8 @@ try:
     check("the icon is Biruni's only", sorted(d for k, d in after.items() if k[0] == be.RT_ICON)
           == sorted(d for _h, d in icons))
     check("no left-over file", not os.path.exists(exe + ".new"))
-    r = subprocess.run(["powershell", "-NoProfile", "-Command",
+    r = subprocess.run([os.path.join(os.environ["SystemRoot"], "System32", "WindowsPowerShell", "v1.0",
+                                     "powershell.exe"), "-NoProfile", "-Command",
                         f"(Get-Item '{exe}').VersionInfo.FileDescription"], capture_output=True, text=True)
     check("Windows reads the new name", r.stdout.strip() == "Biruni GIS", r.stdout.strip())
 finally:

@@ -124,8 +124,8 @@ try:
     })()""")
     check(isinstance(drv_res, dict) and drv_res.get("exists") is True
           and drv_res.get("st") == 1 and drv_res.get("c") == 1
-          and drv_res.get("badge") == "☁️" and len(drv_res.get("h") or "") == 64,
-          f"a Drive upload keeps the item in IndexedDB at st=1, c=1, badge='☁️' ({drv_res})")
+          and drv_res.get("badge") == "↑" and len(drv_res.get("h") or "") == 64,
+          f"a Drive upload keeps the item in IndexedDB at st=1, c=1, badge='↑' ({drv_res})")
     check(ajs("dfits(await getItem('p-drive-1'))") is False,
           "item at st=1 is not re-uploaded by Drive")
 

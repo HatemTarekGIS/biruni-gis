@@ -367,7 +367,7 @@ try:
           and st1_res.get("mrecSt") == "done"
           and st1_res.get("inDall") is False
           and st1_res.get("inDgall") is False
-          and st1_res.get("badge") == "☁️"
+          and st1_res.get("badge") == "↑"
           and len(keys_after_1) == 1,
           f"pc_off_reaches_st1 (st1_res={st1_res}, keys={keys_after_1})")
 

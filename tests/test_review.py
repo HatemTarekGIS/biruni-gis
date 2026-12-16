@@ -257,7 +257,7 @@ class _Plugin:
 
 
 d1 = SendForReviewDialog(_Plugin())
-check(d1.layers.count() >= 2 and d1.basemap.count() == 4 and d1.out.path().endswith(".html"), "send dialog builds")
+check(d1.layers.topLevelItemCount() >= 2 and d1.basemap.count() == 4 and d1.out.path().endswith(".html"), "send dialog builds")
 d2 = BringBackReviewDialog(_Plugin())
 check(d2.paths() == [], "bring-back dialog builds")
 
