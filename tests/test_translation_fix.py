@@ -35,7 +35,9 @@ check(repair("<p>%1: %2</p>\n", "<p>1%: 2%</p>\n") == "<p>%1: %2</p>\n", "two pl
 check(repair("Library name is %1\n", "اسم المكتبة%\n1") == "Library name is %1\n", "beyond repair: English")
 check(repair("Delete %1", "حذف %1") is None, "a correct translation is left alone")
 
-src = os.path.join(QgsApplication.i18nPath(), "qgis_ar.qm")
+src = os.path.join(HERE, "..", "_vendor", "engine_i18n", "qgis_ar.qm")     # without Biruni's own texts (engine_catalogue.py)
+if not os.path.exists(src):
+    src = os.path.join(QgsApplication.i18nPath(), "qgis_ar.qm")
 tmp = tempfile.mkdtemp()
 qm = os.path.join(tmp, "qgis_ar.qm")
 shutil.copy(src, qm)
