@@ -10,12 +10,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "app", "plugins"))
 sys.path.insert(0, os.path.join(HERE, "..", "app", "python"))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.chdir(tempfile.mkdtemp(prefix="identify_cwd_"))       # the engine writes its style database where it runs
 
 from biruni.ui_kit import testing  # noqa: E402
 
 
 def boot(lang="en"):
-    os.chdir(tempfile.mkdtemp(prefix="identify_cwd_"))       # the engine writes its style database where it runs
     app = testing.boot(lang)
     from biruni import i18n
 
