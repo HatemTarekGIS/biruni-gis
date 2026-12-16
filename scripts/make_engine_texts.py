@@ -33,14 +33,15 @@ def field(tag, data):
     return struct.pack(">BI", tag, len(data)) + data
 
 
-def compile_texts(texts):
-    """The .qm file: a text with a context comes before the one for any context, so it wins."""
+def compile_texts(texts, forms=1):
+    """The .qm file: a text with a context comes before the one for any context, so it wins. forms: how many plural
+    forms the language has in the file these messages go into (a text with %n is the same in all of them)."""
     msgs, index = bytearray(), []
     for ctx in sorted(texts, reverse=True):
         for src, text in sorted(texts[ctx].items()):
             s = src.encode("utf-8")
             index.append((elf_hash(s), len(msgs)))
-            msgs += field(TRANSLATION, text.encode("utf-16-be")) + field(SOURCE, s)
+            msgs += field(TRANSLATION, text.encode("utf-16-be")) * (forms if "%n" in src else 1) + field(SOURCE, s)
             if ctx:
                 msgs += field(CONTEXT, ctx.encode("utf-8"))
             msgs.append(END)

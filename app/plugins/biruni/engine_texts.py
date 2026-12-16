@@ -2,11 +2,12 @@
 (resources/engine_texts/<lang>.json, compiled by scripts/make_engine_texts.py) come before the engine's catalogue."""
 import json
 import os
+import re
 
 from qgis.core import QgsApplication
 from qgis.PyQt.QtCore import QCoreApplication, QTranslator
 from qgis.PyQt.QtGui import QAction
-from qgis.PyQt.QtWidgets import QAbstractButton, QDockWidget, QGroupBox, QLabel, QMenu, QTabBar, QWidget
+from qgis.PyQt.QtWidgets import QAbstractButton, QComboBox, QDockWidget, QGroupBox, QLabel, QMenu, QTabBar, QWidget
 
 FOLDER = os.path.join(os.path.dirname(__file__), "resources", "engine_texts")
 
@@ -16,6 +17,13 @@ def _replacements(lang):
     with open(os.path.join(FOLDER, lang + ".json"), encoding="utf-8") as f:
         texts = json.load(f)
     out = {}
+    for src, text in texts.get("", {}).items():      # left in English by the engine's own catalogue
+        out[src] = text
+        if src.count("\n") == text.count("\n") > 0:    # a tip is shown in paragraphs: each line on its own
+            out.update(zip(src.split("\n"), text.split("\n")))
+    out.pop("", None)
+    for src in [s for s in out if s.endswith("(s)")]:     # the engine takes the (s) for a shortcut and drops it
+        out.setdefault(src[:-3], out[src])
     for ctx, rows in texts.items():
         if ctx:
             for src, text in rows.items():
@@ -25,16 +33,23 @@ def _replacements(lang):
     return out
 
 
+def _tip(tip, new):
+    """The tip in the new texts; the engine writes it as <b>name</b> (shortcut)<p>line</p><p>line</p>."""
+    if tip in new or "<" not in tip:
+        return new.get(tip, tip)
+    return re.sub(r"(<b>|<p>)([^<]+)(?=</b>|</p>)", lambda m: m[1] + new.get(m[2], m[2]), tip)
+
+
 def _rewrite(root, new):
     """Put the new texts on the widgets that exist already (the main window, its menus and panels)."""
     for a in root.findChildren(QAction):
         if a.text() in new:
-            tip = a.toolTip()
+            tip = a.toolTip()          # before the text: an action without a tip of its own shows its text
             a.setText(new[a.text()])
-            if tip in new:
-                a.setToolTip(new[tip])
-        elif a.toolTip() in new:
-            a.setToolTip(new[a.toolTip()])
+        else:
+            tip = a.toolTip()
+        if tip and _tip(tip, new) != tip:
+            a.setToolTip(_tip(tip, new))
     for w in root.findChildren(QWidget):
         if isinstance(w, (QAbstractButton, QLabel)):
             if w.text() in new:
@@ -48,8 +63,13 @@ def _rewrite(root, new):
                     w.setTabText(i, new[w.tabText(i)])
         elif isinstance(w, QDockWidget) and w.windowTitle() in new:
             w.setWindowTitle(new[w.windowTitle()])
-        if w.toolTip() in new:
-            w.setToolTip(new[w.toolTip()])
+        elif isinstance(w, QComboBox):
+            for i in range(w.count()):
+                if w.itemText(i) in new:
+                    w.setItemText(i, new[w.itemText(i)])
+        tip = w.toolTip()
+        if tip and _tip(tip, new) != tip:
+            w.setToolTip(_tip(tip, new))
 
 
 def install(plugin):

@@ -15,6 +15,9 @@ r"""Small, documented changes to the QGIS engine that Biruni ships (run by build
 
 4. Biruni's mark instead of the QGIS logo in the engine's pictures and in qgis-bin.exe: scripts\brand_engine.py.
 
+5. Biruni's texts first in the engine's catalogues, for what the engine shows before the plugin is loaded:
+   scripts\engine_catalogue.py.
+
 usage: python scripts\patch_engine.py [engine folder]   (default: engine\ next to this script's folder)
 """
 import os
@@ -123,3 +126,5 @@ if __name__ == "__main__":
     sys.path.insert(0, here)        # python -I does not add the script's folder
     import brand_engine
     print("Biruni's mark:", brand_engine.brand(engine))
+    import engine_catalogue
+    print("engine texts:", engine_catalogue.patch(engine))

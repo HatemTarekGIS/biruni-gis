@@ -15,6 +15,7 @@ from qgis.PyQt.QtCore import QCoreApplication, QLocale, QTranslator, QUrl  # noq
 from qgis.PyQt.QtGui import QAction, QDesktopServices  # noqa: E402
 from qgis.PyQt.QtWidgets import QDialog, QDialogButtonBox, QMainWindow, QPushButton  # noqa: E402
 
+import engine_catalogue  # noqa: E402
 import make_engine_texts  # noqa: E402
 from biruni import engine_texts, no_engine_help  # noqa: E402
 
@@ -52,11 +53,16 @@ class Plugin:
 
 
 engine = QTranslator(app)
-check("the engine's Arabic is loaded", engine.load(os.path.join(QgsApplication.i18nPath(), "qgis_ar.qm")))
+kept = os.path.join(engine_catalogue.KEPT, "qgis_ar.qm")      # the engine's file before Biruni's texts went into it
+if not os.path.exists(kept):
+    kept = os.path.join(QgsApplication.i18nPath(), "qgis_ar.qm")
+check("the engine's Arabic is loaded", engine.load(kept))
 app.installTranslator(engine)
 mw = QMainWindow()
 old = QCoreApplication.translate("MainWindow", "Paste Features")
 act = QAction(old, mw)
+turn = QAction("Scale Feature", mw)
+turn.setToolTip("<b>Scale Feature</b> (X)<p>Ctrl+click to set the base point.</p>")
 QgsApplication.setLocale(QLocale("ar"))
 undo = engine_texts.install(Plugin(mw))
 tr = QCoreApplication.translate
@@ -64,11 +70,25 @@ check("Cancel is written right", tr("QObject", "Cancel") == "إلغاء")
 check("a text for any context", tr("SomeDialog", "Random colors") == "ألوان عشوائية")
 check("a text without a replacement stays", tr("Nothing", "no such text") == "no such text")
 check("what was built before gets the new text", old != act.text() == tr("MainWindow", "Paste Features"))
+check("also what the engine had left in English", turn.text() == tr("QgisApp", "Scale Feature(s)") != "Scale Feature(s)"
+      and "Ctrl+click" not in turn.toolTip() and turn.toolTip().count("<p>") == 1 and "(X)" in turn.toolTip())
 from qgis.PyQt.QtCore import QCoreApplication  # noqa: E402
 many = [QCoreApplication.translate("QgisApp", "%n feature(s) selected on layer %1.", None, n) for n in (0, 1, 2, 7, 120)]
 check("texts with a number, for any number", [m.split(": ")[-1] for m in many] == ["0", "1", "2", "7", "120"]
       and all(m.startswith("العناصر المحددة") for m in many))
 undo()
+app.removeTranslator(engine)
+with open(kept, "rb") as f:
+    both = engine_catalogue.merge(f.read(), json.load(open(os.path.join(engine_texts.FOLDER, "ar.json"), encoding="utf-8")))
+whole = QTranslator(app)
+check("the engine's file with Biruni's texts in it loads", whole.loadFromData(both))
+app.installTranslator(whole)
+check("ours come first in it", tr("QObject", "Cancel") == "إلغاء" and tr("SymbolLayer", "Simple Fill") == "تعبئة بسيطة")
+many = [tr("QgisApp", "%n feature(s) selected on layer %1.", None, n) for n in (0, 1, 2, 7, 120)]
+check("with a number too", all(m.startswith("العناصر المحددة") for m in many))
+check("and the engine's own are all still there", tr("APIRequestResponseDialog", "Response") == "استجابة")
+app.removeTranslator(whole)
+app.installTranslator(engine)
 check("undone", tr("SomeDialog", "Random colors") == "Random colors")
 QgsApplication.setLocale(QLocale("en"))
 undo = engine_texts.install(Plugin(mw))
