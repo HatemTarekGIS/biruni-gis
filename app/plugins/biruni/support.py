@@ -34,16 +34,18 @@ from qgis.PyQt.QtWidgets import (QDialog, QDialogButtonBox, QLabel, QMessageBox,
 from . import crashlog, i18n
 from .i18n import tr
 from .version import APP_NAME, HOMEPAGE, REPO, VERSION
-from .version import UPDATE_KEY, UPDATE_KEYS, UPDATE_URL
+from .version import UPDATE_KEY, UPDATE_KEYS, UPDATE_LIST, UPDATE_URL
 
 CHECK_KEY = "biruni/check-updates"
 LAST_CHECK_KEY = "biruni/last-update-check"
+LAST_CHECK_BY_KEY = "biruni/last-update-check-by"   # the version that made it: a version that has just arrived checks at once
 SKIP_KEY = "biruni/skip-version"
 INSTALLER_KEY = "biruni/installer-choice"          # written by the installer into the global settings file (a stamp)
 INSTALLER_APPLIED_KEY = "biruni/installer-choice-applied"   # the stamp this user's profile has taken in
 COUNT_DAY_KEY = "biruni/last-count-day"        # the UTC day whose first check carried the version number (privacy.html#counting)
 COUNT_MONTH_KEY = "biruni/last-count-month"    # the UTC month of the last such check
 CHECK_EVERY_S = 6 * 3600     # how often the list of updates is read while Biruni stays open
+AGAIN_S = (300, 900, 1800, 3600)     # after an automatic download that was cut: it goes on from where it stopped
 
 
 def parse_version(text):
@@ -137,6 +139,7 @@ class Support(QObject):
         self._reply = None
         self._updating = False
         self._ready_shown = None
+        self._cut = 0                # automatic downloads cut one after another
         self.updateEvent.connect(self._on_update)
         self._timer = QTimer(self)
         self._timer.setInterval(CHECK_EVERY_S * 1000)
@@ -234,9 +237,13 @@ class Support(QObject):
             last = float(s.value(LAST_CHECK_KEY, 0) or 0)
         except (TypeError, ValueError):
             last = 0
-        if time.time() - last < 600:
+        if time.time() - last < 600 and str(s.value(LAST_CHECK_BY_KEY, "") or "") == VERSION:
             return
         s.setValue(LAST_CHECK_KEY, time.time())
+        s.setValue(LAST_CHECK_BY_KEY, VERSION)
+        self.check(manual=False)
+
+    def _check_again(self):
         self.check(manual=False)
 
     def check(self, manual=True):
@@ -279,7 +286,8 @@ class Support(QObject):
             m = None
             for attempt in (1, 2):   # a slow or dropped line once (a read timeout) is tried again before failing
                 try:
-                    m = client.check(UPDATE_URL, list(UPDATE_KEYS) or [UPDATE_KEY], VERSION, Qgis.version())
+                    m = client.check(UPDATE_URL, list(UPDATE_KEYS) or [UPDATE_KEY], VERSION, Qgis.version(),
+                                     name=UPDATE_LIST)
                     break
                 except (OSError, ConnectionError) as e:   # timeouts and URLError are OSError; a bad signature is not
                     if attempt == 2:
@@ -294,6 +302,8 @@ class Support(QObject):
             elif client.staged_version() == m["version"]:
                 ev = {"kind": "ready", "manifest": m}
             else:
+                if manual:
+                    self.updateEvent.emit({"kind": "preparing"})
                 r = client.stage(m, UPDATE_URL, self.running_folder())
                 ev = {"kind": "ready", "manifest": m, "result": r}
         except Exception as e:  # noqa: BLE001 - no network, the list refused, the disk full
@@ -307,18 +317,26 @@ class Support(QObject):
         self.updateEvent.emit(ev)
 
     def _on_update(self, ev):
+        if ev["kind"] == "preparing":
+            self.iface.messageBar().pushInfo(APP_NAME, tr("An update is being prepared…"))
+            return
         self._updating = False
         if ev.get("count") and ev["kind"] != "error":   # counted: the next check today carries nothing
             s = QgsSettings()
             s.setValue(COUNT_DAY_KEY, ev["count"][1])
             if ev["count"][0] == "dm":
                 s.setValue(COUNT_MONTH_KEY, ev["count"][1][:7])
+        if ev["kind"] != "error":
+            self._cut = 0
         bar, manual = self.iface.messageBar(), ev.get("manual")
         kind, m = ev["kind"], ev.get("manifest") or {}
         if kind == "none":
             if manual:
                 bar.pushSuccess(APP_NAME, tr("{app} is up to date ({v}).").format(app=APP_NAME, v=VERSION))
         elif kind == "error":
+            if ev.get("net") and not manual and self._cut < len(AGAIN_S):
+                QTimer.singleShot(AGAIN_S[self._cut] * 1000, self._check_again)
+                self._cut += 1
             # the technical reason goes to the log (of an automatic check too: it fails without a word otherwise)
             QgsMessageLog.logMessage("update check: " + str(ev.get("error", "")), APP_NAME, Qgis.MessageLevel.Warning)
             if manual:

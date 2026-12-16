@@ -219,7 +219,7 @@ check(r.get("after_start") == [], "off: no request at start")
 check(r.get("timer_running") is False, "off: the 6-hour timer is not started")
 check(r.get("after_timer") == [], "off: the timer's check does nothing by itself")
 check(r.get("count_mark") is None, "off: no version numbers or mark are ever prepared")
-LIST = "https://biruni-gis.com/updates/manifest.json"
+LIST = "https://biruni-gis.com/updates/latest.json"
 check(r.get("after_manual") == [LIST, LIST],
       f"off: 'Check for Updates' by hand asks for the list, plain (no query; asked twice because the first try failed): {r.get('after_manual')}")
 

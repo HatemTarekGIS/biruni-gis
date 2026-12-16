@@ -1,5 +1,5 @@
 APP_NAME = "Biruni GIS"
-VERSION = "0.5.0"
+VERSION = "0.5.1"
 # GitHub "owner/name" of the public repository; empty disables update checks
 # and problem-report links until the repository is published.
 REPO = "HatemTarekGIS/biruni-gis"
@@ -11,6 +11,9 @@ SPONSOR_URL = ""
 # Updates of Biruni's own code (update/client.py, scripts/publish_update.py): where the signed list is, and the
 # public half of the key that signs it. A list signed with any other key is refused.
 UPDATE_URL = "https://biruni-gis.com/updates/"
+# The list's file name there. "manifest" is the one read by versions up to 0.5.0, which download one file at a time: it can
+# name a small step that only brings the faster downloader (scripts/publish_update.py --step).
+UPDATE_LIST = "latest"
 UPDATE_KEY = "ece4cf1d6f94010b495c5f537698205a7e83f56397508223d1e9047e5bf0c461"
 # Keys that may sign an update list (update/client.py, update/boot.py): the first is UPDATE_KEY, the one old copies of
 # Biruni know and the publisher's legacy signature file uses. A second line - the public half of an offline spare key

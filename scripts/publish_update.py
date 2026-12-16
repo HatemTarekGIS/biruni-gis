@@ -10,6 +10,12 @@ Writes into SITE/updates/ (the gh-pages checkout, served at version.UPDATE_URL):
                       with a key it trusts (version.UPDATE_KEYS) that is not revoked (version.UPDATE_KEYS_REVOKED)
   files/ab/<sha256>   each file once, by its SHA-256 (a file already there is not written again)
   manifest-<version>.json, a copy kept
+  latest.json / .sigs / .sig   the same three files for the versions after 0.5.0 (version.UPDATE_LIST), which download
+                      several files at once. Normally both lists name the same version. With --step FOLDER, manifest.* names the
+                      code in FOLDER instead: a small version that only brings the faster downloader to copies up to 0.4.1.
+                      Both lists always carry the same "seq": a copy that goes from one to the other, or back after an
+                      update that did not start, refuses a list with a lower one. Copies of 0.5.0 itself read manifest.*:
+                      while a step is there they see nothing new, so a later release goes out without --step.
 
 Bump VERSION in app/plugins/biruni/version.py first: a version not newer than the one published is refused
 (--refresh publishes the same version again with a new "seq"/"expires", for a list that is about to expire).
@@ -33,6 +39,7 @@ usage:
   engine\bin\python-qgis.bat scripts\publish_update.py SITE --notes-ar "..." --notes-en "..."
   engine\bin\python-qgis.bat scripts\publish_update.py SITE --refresh --notes-ar "..." --notes-en "..."
   engine\bin\python-qgis.bat scripts\publish_update.py SITE --key KEY1 --key KEY2 --notes-ar "..." --notes-en "..."
+  engine\bin\python-qgis.bat scripts\publish_update.py SITE --step FOLDER --notes-ar "..." --notes-en "..."
   engine\bin\python-qgis.bat scripts\publish_update.py --new-key      (once: makes the key, prints the public half)
   engine\bin\python-qgis.bat scripts\publish_update.py --protect-key [--key PATH]   (asks for a passphrase twice and
                                                                       replaces the plain key file with a protected one)
@@ -96,6 +103,54 @@ def pinned_keys(source):
         return boot.pins_from_text(f.read())
 
 
+def read_list(out, name):
+    """(version, seq) of a list that is published, ("", 0) when there is none."""
+    path = os.path.join(out, name + ".json")
+    if not os.path.isfile(path):
+        return "", 0
+    with open(path, encoding="utf-8") as f:
+        m = json.load(f)
+    return m.get("version", ""), m["seq"] if isinstance(m.get("seq"), int) else 0
+
+
+def write_list(out, names, source, version, seq, seeds, pubs, notes, engine=""):
+    """Put the files of ``source`` that are not there yet, and its signed list under every name of ``names``."""
+    files, new, new_bytes = {}, 0, 0
+    for rel, path in sorted(client.files_of(source).items()):
+        if os.path.basename(path).startswith(boot.KEEP_NAMES):
+            continue
+        sha, size = client.sha256_file(path), os.path.getsize(path)
+        files[rel] = [sha, size]
+        blob = os.path.join(out, "files", sha[:2], sha)
+        if not os.path.isfile(blob):
+            os.makedirs(os.path.dirname(blob), exist_ok=True)
+            shutil.copyfile(path, blob)
+            new += 1
+            new_bytes += size
+    manifest = {"format": client.FORMAT, "version": version,
+                "published": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                "seq": seq, "expires": seq + 45 * 86400, "notes": notes, "files": files}
+    if engine:
+        manifest["engine"] = engine
+    data = json.dumps(manifest, ensure_ascii=False, indent=0, sort_keys=True).encode("utf-8")
+    sig = crypto.sign(seeds[0], data).hex()                    # the legacy signature: first key, raw bytes
+    assert client.verify(data, sig, pubs[0])
+    sigs = {"sigs": [{"k": pub[:16], "s": crypto.sign(sd, boot.SIG_PREFIX + data).hex()} for sd, pub in zip(seeds, pubs)]}
+    for e, pub in zip(sigs["sigs"], pubs):
+        assert boot.verify_manifest(data, json.dumps({"sigs": [e]}), "", [pub]) == "sigs"
+    for name in names:
+        with open(os.path.join(out, name + ".json"), "wb") as f:
+            f.write(data)
+        with open(os.path.join(out, name + ".sig"), "w", encoding="ascii") as f:
+            f.write(sig + "\n")
+        with open(os.path.join(out, name + ".sigs"), "w", encoding="ascii") as f:
+            json.dump(sigs, f, indent=0)
+    with open(os.path.join(out, f"manifest-{version}.json"), "wb") as f:
+        f.write(data)
+    print(f"version {version}: {len(files)} files, {new} new ({new_bytes / 1e6:.2f} MB) in {out}; "
+          f"seq {seq}, {len(seeds)} signature(s)")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("site", nargs="?")
@@ -108,6 +163,9 @@ def main():
     ap.add_argument("--protect-key", action="store_true", help="protect the key file with a passphrase")
     ap.add_argument("--refresh", action="store_true", help="publish the current version again with a new seq/expires")
     ap.add_argument("--source", default=PLUGIN)
+    ap.add_argument("--step", help="a folder of Biruni's code for manifest.*, the list that copies up to 0.5.0 read")
+    ap.add_argument("--step-notes-ar", default="")
+    ap.add_argument("--step-notes-en", default="")
     a = ap.parse_args()
     keyfiles = a.key or [KEY]
     if a.new_key:
@@ -123,68 +181,43 @@ def main():
         except (OSError, crypto.CryptoError) as e:
             sys.exit(f"cannot read the key file {path}: {e}")
     pubs = [crypto.public_key(sd).hex() for sd in seeds]
-    pinned, revoked = pinned_keys(a.source)
-    if not pinned or pubs[0] != pinned[0]:
-        sys.exit("the first key is not the one in version.py (UPDATE_KEY): Biruni would refuse the update")
-    for pub in pubs:
-        if pub in revoked:
-            sys.exit("a key that is in UPDATE_KEYS_REVOKED cannot sign")
-        if pub not in pinned:
-            sys.exit("this key is not in version.py (UPDATE_KEYS): Biruni would refuse the update")
+    for source in filter(None, (a.source, a.step)):
+        pinned, revoked = pinned_keys(source)
+        if not pinned or pubs[0] != pinned[0]:
+            sys.exit("the first key is not the one in version.py (UPDATE_KEY): Biruni would refuse the update")
+        for pub in pubs:
+            if pub in revoked:
+                sys.exit("a key that is in UPDATE_KEYS_REVOKED cannot sign")
+            if pub not in pinned:
+                sys.exit("this key is not in version.py (UPDATE_KEYS): Biruni would refuse the update")
     version = boot.folder_version(a.source)
     out = os.path.join(a.site, "updates")
-    old = os.path.join(out, "manifest.json")
-    prev_seq = 0
-    if os.path.isfile(old):
-        with open(old, encoding="utf-8") as f:
-            was_manifest = json.load(f)
-        was = was_manifest.get("version", "")
-        if isinstance(was_manifest.get("seq"), int):
-            prev_seq = was_manifest["seq"]
+    (was_old, seq_old), (was_new, seq_new) = read_list(out, "manifest"), read_list(out, "latest")
+    was = max(was_old, was_new, key=boot.parse_version)
+    if a.refresh and not was:
+        sys.exit("--refresh: nothing is published yet")
+    if was:
         same = boot.parse_version(version) == boot.parse_version(was)
         if a.refresh:
             if not same:
                 sys.exit(f"--refresh publishes the published version again ({was}); this source says {version}")
+            if was_old and was_new and was_old != was_new and not a.step:
+                sys.exit(f"manifest.json names the step {was_old}: give its folder with --step, or publish a new version")
         elif boot.parse_version(version) <= boot.parse_version(was):
             sys.exit(f"version {version} is not newer than the published {was}: bump VERSION in version.py first")
-    elif a.refresh:
-        sys.exit("--refresh: nothing is published yet")
-    files, new, new_bytes = {}, 0, 0
-    for rel, path in sorted(client.files_of(a.source).items()):
-        if os.path.basename(path).startswith(boot.KEEP_NAMES):
-            continue
-        sha, size = client.sha256_file(path), os.path.getsize(path)
-        files[rel] = [sha, size]
-        blob = os.path.join(out, "files", sha[:2], sha)
-        if not os.path.isfile(blob):
-            os.makedirs(os.path.dirname(blob), exist_ok=True)
-            shutil.copyfile(path, blob)
-            new += 1
-            new_bytes += size
-    seq = max(int(time.time()), prev_seq + 1)     # always higher than the list before: a copy refuses a lower one
-    manifest = {"format": client.FORMAT, "version": version,
-                "published": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-                "seq": seq, "expires": seq + 45 * 86400,
-                "notes": {k: v for k, v in (("ar", a.notes_ar), ("en", a.notes_en)) if v},
-                "files": files}
-    if a.engine:
-        manifest["engine"] = a.engine
-    data = json.dumps(manifest, ensure_ascii=False, indent=0, sort_keys=True).encode("utf-8")
-    sig = crypto.sign(seeds[0], data).hex()                    # the legacy signature: first key, raw bytes
-    assert client.verify(data, sig, pubs[0])
-    sigs = {"sigs": [{"k": pub[:16], "s": crypto.sign(sd, boot.SIG_PREFIX + data).hex()} for sd, pub in zip(seeds, pubs)]}
-    for e, pub in zip(sigs["sigs"], pubs):
-        assert boot.verify_manifest(data, json.dumps({"sigs": [e]}), "", [pub]) == "sigs"
-    with open(os.path.join(out, "manifest.json"), "wb") as f:
-        f.write(data)
-    with open(os.path.join(out, "manifest.sig"), "w", encoding="ascii") as f:
-        f.write(sig + "\n")
-    with open(os.path.join(out, "manifest.sigs"), "w", encoding="ascii") as f:
-        json.dump(sigs, f, indent=0)
-    with open(os.path.join(out, f"manifest-{version}.json"), "wb") as f:
-        f.write(data)
-    print(f"version {version}: {len(files)} files, {new} new ({new_bytes / 1e6:.2f} MB) in {out}; "
-          f"seq {seq}, {len(seeds)} signature(s)")
+    step = boot.folder_version(a.step) if a.step else ""
+    if a.step:
+        with open(os.path.join(a.step, "version.py"), encoding="utf-8") as f:
+            if 'UPDATE_LIST = "latest"' not in f.read():
+                sys.exit("the step does not read latest.json: copies that take it would stay there")
+        if not boot.VERSION_RE.match(step) or boot.parse_version(step) >= boot.parse_version(version):
+            sys.exit(f"the step ({step or 'no version'}) must be older than the version being published ({version})")
+    seq = max(int(time.time()), seq_old + 1, seq_new + 1)     # always higher than before: a copy refuses a lower one
+    notes = {k: v for k, v in (("ar", a.notes_ar), ("en", a.notes_en)) if v}
+    write_list(out, ("latest",) if a.step else ("latest", "manifest"), a.source, version, seq, seeds, pubs, notes, a.engine)
+    if a.step:
+        step_notes = {k: v for k, v in (("ar", a.step_notes_ar), ("en", a.step_notes_en)) if v}
+        write_list(out, ("manifest",), a.step, step, seq, seeds, pubs, step_notes, a.engine)
 
 
 if __name__ == "__main__":

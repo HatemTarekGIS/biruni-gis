@@ -7,7 +7,8 @@ signed with a key only the publisher holds (Ed25519), and each file once, named 
      one seen before (``seq``) and the version is newer. ``beacon`` tells the site, in a request of its own, that
      this version is in use (the counting the installer's privacy page describes).
   2. ``stage`` builds the new copy in the user's folder: a file this computer already has (same SHA-256) is
-     copied from the copy that runs; only the others are downloaded, each checked against its SHA-256.
+     copied from the copy that runs; only the others are downloaded, several at a time, each checked against its
+     SHA-256. What arrived is kept (``_parts``), so a download that was cut goes on from there the next time.
   3. The copy gets the signed list inside it and is marked verified and set as ``next``: it runs from the next start
      only if it proves itself again against that list (update/boot.py).
 
@@ -15,8 +16,11 @@ Nothing here changes the running program, and nothing reaches the program's own 
 """
 import datetime as dt
 import hashlib
+import http.client
 import json
 import os
+import queue
+import random
 import re
 import shutil
 import threading
@@ -35,6 +39,10 @@ MAX_FILE = 256 * 1024 * 1024    # one file of a copy
 MAX_TOTAL = 2 * 1024 ** 3       # all files of a copy
 WINDOWS_RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
+AT_ONCE = 8                     # files asked for at the same time
+TRIES = 4                       # for one file; the waits between them grow (PAUSE, then three times that, ...)
+PAUSE = 1.0
+PARTS = "_parts"                # in the updates folder: files that arrived, by their SHA-256, until the copy is built
 
 
 class UpdateError(Exception):
@@ -176,7 +184,7 @@ def _note_seq(seq, legacy):
             pass
 
 
-def check(base_url, public_hex, running_version, engine_version=None, revoked=None, now=None):
+def check(base_url, public_hex, running_version, engine_version=None, revoked=None, now=None, name="manifest"):
     """The signed list of the newest version when it is newer than ``running_version`` and fits this engine,
     else None. UpdateError when the list cannot be trusted.
 
@@ -189,14 +197,16 @@ def check(base_url, public_hex, running_version, engine_version=None, revoked=No
     lower than the highest seen (state.json). Past its ``expires`` the list still installs a newer version, flagged
     ``stale``.
 
+    ``name``: the list's file name without its ending (version.UPDATE_LIST).
+
     The returned list also carries ``_signed`` (the raw bytes and the signatures that verified) for ``stage``."""
     _need_ed25519()
     keys, revoked = _keys_of(public_hex), [str(k).lower() for k in (_default_revoked() if revoked is None else revoked)]
     base = base_url.rstrip("/") + "/"
-    data = fetch(base + "manifest.json", limit=boot.MAX_MANIFEST)
+    data = fetch(base + name + ".json", limit=boot.MAX_MANIFEST)
     sigs_text, legacy_text, legacy_ok, via = "", "", False, None
     try:
-        sigs_text = fetch(base + "manifest.sigs", limit=MAX_SIGS).decode("utf-8", "replace")
+        sigs_text = fetch(base + name + ".sigs", limit=MAX_SIGS).decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
         if e.code != 404:
             raise
@@ -212,7 +222,7 @@ def check(base_url, public_hex, running_version, engine_version=None, revoked=No
         if not asked_legacy:
             asked_legacy.append(True)
             try:
-                legacy_text = fetch(base + "manifest.sig", limit=MAX_SIGS).decode("ascii", "replace").strip()
+                legacy_text = fetch(base + name + ".sig", limit=MAX_SIGS).decode("ascii", "replace").strip()
             except urllib.error.HTTPError as e:
                 if e.code != 404:
                     raise
@@ -306,6 +316,108 @@ def plan(manifest, running_dir):
     return copy, get
 
 
+def _right(path, sha, size):
+    try:
+        return os.path.getsize(path) == size and sha256_file(path) == sha
+    except OSError:
+        return False
+
+
+def _get_one(url, sha, size, path, stopped):
+    """Put the file at ``url`` at ``path``, whole and right. A line that drops, a busy server and a cut answer are tried
+    again a few times; the last error is raised."""
+    for n in range(TRIES):
+        try:
+            data = fetch(url, timeout=60, limit=size)
+            if len(data) == size and hashlib.sha256(data).hexdigest() == sha:
+                tmp = f"{path}.{os.getpid()}-{threading.get_ident()}"
+                with open(tmp, "wb") as f:
+                    f.write(data)
+                try:
+                    os.replace(tmp, path)
+                except OSError:                # another window of Biruni put the same file there just now
+                    os.remove(tmp)
+                    if not _right(path, sha, size):
+                        raise
+                return size
+            err = UpdateError("did not arrive whole")
+        except urllib.error.HTTPError as e:
+            if e.code not in (408, 425, 429) and e.code < 500:
+                raise
+            err = e
+        except http.client.HTTPException as e:
+            err = OSError(str(e) or type(e).__name__)
+        except (UpdateError, OSError) as e:
+            err = e
+        if n + 1 == TRIES or stopped.wait(PAUSE * 3 ** n * (1 + random.random() / 2)):
+            raise err
+
+
+def _download(get, base, parts, progress=None, cancelled=lambda: False):
+    """Every file of ``get`` ({rel: (sha, size)}) into ``parts`` under its SHA-256. -> (files, bytes) that were downloaded.
+    What arrived stays there when one fails. The threads are daemons: closing Biruni never waits for them."""
+    need = {}
+    for rel, (sha, size) in get.items():
+        need.setdefault(sha, (size, rel))
+    os.makedirs(parts, exist_ok=True)
+    for n in os.listdir(parts):                # files of an older list, and halves of a write that was cut
+        if n not in need:
+            try:
+                os.remove(os.path.join(parts, n))
+            except OSError:
+                pass
+    todo, came, stopped = queue.SimpleQueue(), queue.SimpleQueue(), threading.Event()
+    for item in need.items():
+        todo.put(item)
+
+    def work():
+        while not stopped.is_set():
+            try:
+                sha, (size, rel) = todo.get_nowait()
+            except queue.Empty:
+                return
+            path = os.path.join(parts, sha)
+            try:
+                came.put((rel, 0 if _right(path, sha, size) else _get_one(f"{base}files/{sha[:2]}/{sha}", sha, size, path, stopped), None))
+            except BaseException as e:  # noqa: BLE001 - told to the caller
+                came.put((rel, 0, e))
+
+    for _ in range(min(AT_ONCE, len(need))):
+        threading.Thread(target=work, daemon=True).start()
+    files = total = 0
+    try:
+        for i in range(1, len(need) + 1):
+            while True:
+                if cancelled():
+                    raise UpdateError("cancelled")
+                try:
+                    rel, size, err = came.get(timeout=0.5)
+                    break
+                except queue.Empty:
+                    continue
+            if isinstance(err, UpdateError):
+                raise UpdateError(f"{rel} did not arrive whole") from None
+            if err is not None:
+                raise err
+            files, total = files + bool(size), total + size
+            if progress:
+                progress(i, len(need))
+    finally:
+        stopped.set()
+    return files, total
+
+
+def _old_leftovers(updates, keep):
+    """Half-built copies that earlier downloads left when Biruni was closed."""
+    for n in os.listdir(updates):
+        p = os.path.join(updates, n)
+        try:
+            if n.startswith("_staging-") and n != keep and time.time() - os.path.getmtime(p) > 86400:
+                shutil.rmtree(p, ignore_errors=True)
+        except OSError:
+            pass
+
+
 def stage(manifest, base_url, running_dir, updates=None, progress=None, cancelled=lambda: False):
     """Build the new copy and set it to run from the next start. The signed list (and its signatures) is kept inside
     the copy: update/boot.py proves the copy against it at every start.
@@ -320,34 +432,22 @@ def stage(manifest, base_url, running_dir, updates=None, progress=None, cancelle
     if not VERSION_RE.match(str(version)):
         raise UpdateError("not a version number")
     copy, get = plan(manifest, running_dir)
+    parts = os.path.join(updates, PARTS)
+    done, total = _download(get, base_url.rstrip("/") + "/", parts, progress, cancelled)
     tmp = os.path.join(updates, f"_staging-{version}")
+    _old_leftovers(updates, os.path.basename(tmp))
     shutil.rmtree(tmp, ignore_errors=True)
     dest = os.path.join(tmp, "biruni")
     os.makedirs(dest)
-    base = base_url.rstrip("/") + "/"
-    done = total = 0
     try:
         for rel, src in copy.items():
             p = _target(dest, rel)
             os.makedirs(os.path.dirname(p), exist_ok=True)
             shutil.copy2(src, p)
-        for i, (rel, (sha, size)) in enumerate(get.items(), 1):
-            if cancelled():
-                raise UpdateError("cancelled")
-            try:
-                data = fetch(f"{base}files/{sha[:2]}/{sha}", timeout=120, limit=size)
-            except UpdateError:
-                raise UpdateError(f"{rel} did not arrive whole") from None
-            if len(data) != size or hashlib.sha256(data).hexdigest() != sha:
-                raise UpdateError(f"{rel} did not arrive whole")
+        for rel, (sha, _size) in get.items():
             p = _target(dest, rel)
             os.makedirs(os.path.dirname(p), exist_ok=True)
-            with open(p, "wb") as f:
-                f.write(data)
-            done += 1
-            total += len(data)
-            if progress:
-                progress(i, len(get))
+            shutil.copyfile(os.path.join(parts, sha), p)
         if boot.folder_version(dest) != version:
             raise UpdateError("the copy does not say the version of the list")
         with open(os.path.join(dest, boot.MANIFEST), "wb") as f:
@@ -371,6 +471,7 @@ def stage(manifest, base_url, running_dir, updates=None, progress=None, cancelle
     state["next"] = version
     state["bad"] = [v for v in state.get("bad") or [] if v != version]   # published again: try it again
     boot.write_state(updates, state)
+    shutil.rmtree(parts, ignore_errors=True)
     return {"version": version, "downloaded": done, "bytes": total, "copied": len(copy)}
 
 

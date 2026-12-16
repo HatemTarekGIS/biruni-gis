@@ -75,6 +75,11 @@ licences do not allow redistribution.
   copied profile, but any program running as the same Windows user can unwrap them: this is the normal trade-off
   of DPAPI, not a defect. Do not keep a secret in a project folder that is mirrored or synced. Off Windows
   `protect()` falls back to plain base64 (the engine is Windows-only, so this only matters in tests).
+* **Two update lists.** Versions up to 0.5.0 read `updates/manifest.*` and download one file at a time; later ones read
+  `updates/latest.*` and download several at once, going on from where they stopped. A normal release writes the same
+  version into both. `--step FOLDER` puts a small version (0.4.1 with only the new downloader, called 0.4.2) into
+  `manifest.*`, so that old copies reach the newest version quickly. Copies of 0.5.0 itself see nothing new while the step is
+  there: the next release goes out without `--step`. Both lists must keep the same `seq` (the script does it).
 * **Update signing.** `scripts/publish_update.py` signs the manifest with every `--key` given; the default is the
   existing key file. Rotation rules are in that script's docstring: the pinned public keys live in
   `app/plugins/biruni/version.py` (`UPDATE_KEYS`, `UPDATE_KEYS_REVOKED`). `--protect-key` seals the key file with a
