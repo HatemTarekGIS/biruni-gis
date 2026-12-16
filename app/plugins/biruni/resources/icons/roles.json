@@ -829,6 +829,13 @@
     "by_hand": true,
     "role": "brass"
   },
+  "chart-donut": {
+    "accent": [
+      1
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
   "chart-dots-3": {
     "accent": [
       0,
@@ -1575,6 +1582,13 @@
     "accent": [
       3
     ],
+    "role": "brass"
+  },
+  "gauge": {
+    "accent": [
+      1
+    ],
+    "by_hand": true,
     "role": "brass"
   },
   "geometry": {

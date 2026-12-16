@@ -190,5 +190,7 @@ def format_date(date, code=None, native=False):
     lng = language_info(code)
     text = QLocale(lng.qgis_locale).toString(date, QLocale.FormatType.ShortFormat)
     if not native:
-        text = text.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789"))
+        text = text.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")).replace("\u200f", "")
+        if is_rtl(lng.code):            # Latin digits between Arabic words: kept in one piece, or the day and year trade places
+            return "\u2066" + text + "\u2069"
     return native_digits(text, lng.code) if native else text
