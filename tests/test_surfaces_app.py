@@ -48,6 +48,19 @@ def work():
             now = [d for d in mw.findChildren(QDockWidget) if d.isVisible()]
             res[cid] = sorted(type(d).__module__ for d in now if type(d).__module__.startswith("biruni.")
                               and type(d).__module__.split(".")[1] in ("select_ui", "style_ui"))
+        from qgis.PyQt.QtCore import QPoint, Qt
+        canvas = iface.mapCanvas()
+        canvas.setExtent(layer.extent())
+        canvas.refresh()
+        QTest.qWait(800)
+        iface.actionIdentify().trigger()
+        QTest.qWait(300)
+        at = canvas.getCoordinateTransform().transform(9.0, 9.0)
+        QTest.mouseClick(canvas.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                         QPoint(int(at.x()), int(at.y())))
+        QTest.qWait(700)
+        res["identify"] = sorted(type(d).__module__ for d in mw.findChildren(QDockWidget) if d.isVisible()
+                                 and (type(d).__module__.startswith("biruni.identify_ui") or d.objectName() == "IdentifyResultsDock"))
         for mode in ("dark", "light"):
             plugin.theme.set_mode(mode)
             QTest.qWait(300)
@@ -89,6 +102,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     check(any("select_ui" in m for m in res.get("select_location", [])), "By Location opens Biruni's window")
     check(any("select_ui" in m for m in res.get("select_expr", [])), "By Attributes opens Biruni's window")
     check(any("style_ui" in m for m in res.get("panel_styling", [])), "Styling opens Biruni's panel")
+    check(res.get("identify") == ["biruni.identify_ui.dock"], "a click with Identify opens Biruni's card, not the engine's results")
     check(not res.get("dialogs"), "no window of the engine came up beside them")
     check(not res.get("errors"), "no warning in the log")
     check(res.get("unloaded") and not res.get("left"), "unloaded: nothing of ours is left")

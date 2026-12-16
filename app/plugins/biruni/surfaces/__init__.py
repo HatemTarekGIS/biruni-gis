@@ -10,7 +10,7 @@ from qgis.core import Qgis, QgsMessageLog, QgsSettings
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QObject, QTimer
 
-NAMES = ("statusbar", "select_ui", "style_ui")
+NAMES = ("statusbar", "select_ui", "style_ui", "identify_ui")
 
 
 def _log(text):
