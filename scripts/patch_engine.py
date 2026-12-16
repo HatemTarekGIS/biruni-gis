@@ -13,6 +13,8 @@ r"""Small, documented changes to the QGIS engine that Biruni ships (run by build
    start (0xC0000135, DLL not found) and the hidden bridge page had to run with --no-sandbox. Copies of the six
    libraries are put beside QtWebEngineProcess.exe; field_photos/bridge.py turns the sandbox on when they are there.
 
+4. Biruni's mark instead of the QGIS logo in the engine's pictures and in qgis-bin.exe: scripts\brand_engine.py.
+
 usage: python scripts\patch_engine.py [engine folder]   (default: engine\ next to this script's folder)
 """
 import os
@@ -118,3 +120,6 @@ if __name__ == "__main__":
     print("lazy geopandas:", patch(engine))
     print("shapely:", upgrade_shapely(engine))
     print("chromium sandbox libraries:", sandbox_dlls(engine))
+    sys.path.insert(0, here)        # python -I does not add the script's folder
+    import brand_engine
+    print("Biruni's mark:", brand_engine.brand(engine))
