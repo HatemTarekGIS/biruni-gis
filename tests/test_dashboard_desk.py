@@ -180,7 +180,7 @@ check(done["measure"]["where"] == "\"status\" = 'done'", f"the template found th
 
 # ---- the builder (no preview) ------------------------------------------------------------------------------------
 dlg = builder.BuilderDialog(None, preview=False)
-for k in model.TYPES:
+for k in (k for k in model.TYPES if k in builder.TYPE_LABELS):
     dlg.add(k)
 check(len(dlg.d["widgets"]) == 15, "the builder adds every one of the 15 widget types")
 xs = [(w["x"], w["y"], w["w"], w["h"]) for w in dlg.d["widgets"]]

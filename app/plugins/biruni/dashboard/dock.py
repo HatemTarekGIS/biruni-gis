@@ -743,21 +743,17 @@ class DashboardDock(QDockWidget):
                 self.cards.setCurrentItem(it)
 
     def new(self):
-        from .builder import BuilderDialog
+        from .designer import open_designer
 
-        dlg = BuilderDialog(None, self, lang=_lang())
-        dlg.saved.connect(lambda i: self._saved(i))
-        dlg.exec()
+        open_designer(self.plugin, None, self, self._saved)
 
     def edit(self):
         d = self.current()
         if d is None:
             return self.new()
-        from .builder import BuilderDialog
+        from .designer import open_designer
 
-        dlg = BuilderDialog(d, self, lang=_lang())
-        dlg.saved.connect(lambda i: self._saved(i))
-        dlg.exec()
+        open_designer(self.plugin, d["id"], self, self._saved)
 
     def _saved(self, dash_id):
         try:
@@ -877,9 +873,9 @@ def open_ui(plugin):
 
 
 def builder_ui(plugin):
-    from .builder import builder_ui as run
+    from .designer import open_designer
 
-    return run(plugin)
+    return open_designer(plugin)
 
 
 def seal_check_ui(plugin):

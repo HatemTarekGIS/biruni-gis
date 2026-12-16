@@ -34,12 +34,14 @@ def b64u(data):
     return crypto.b64(data).replace("+", "-").replace("/", "_").rstrip("=")
 
 
-def _signed(head, body):
-    return SIGN_TAG + head + hashlib.sha256(body).digest()
+def _signed(head, body, tag=SIGN_TAG):
+    return tag + head + hashlib.sha256(body).digest()
 
 
-def pack(parts, info, key, seed, map_id, rev):
-    """parts: {name: bytes}; info: what the viewer shows (title, layers...). -> the bytes of the file"""
+def pack(parts, info, key, seed, map_id, rev, magic=MAGIC, tag=SIGN_TAG, header=None):
+    """parts: {name: bytes}; info: what the viewer shows (title, layers...). -> the bytes of the file
+    magic, tag, header: another kind of file made the same way (a dashboard: dashboard/pub_pack.py); header's
+    entries are readable by a host, and bound to the encryption like the rest of the head."""
     crypto._vendor()
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -52,23 +54,23 @@ def pack(parts, info, key, seed, map_id, rev):
     index = crypto.canonical(dict(info, id=map_id, rev=int(rev), pub=crypto.public_key(seed).hex(), files=files))
     body = struct.pack(">I", len(index)) + index + b"".join(parts.values())
     nonce = os.urandom(12)
-    h = crypto.canonical({"v": 1, "id": map_id, "rev": int(rev), "n": crypto.b64(nonce)})
-    head = MAGIC + struct.pack(">I", len(h)) + h
-    plain = crypto.sign(seed, _signed(head, body)) + body
+    h = crypto.canonical({**(header or {}), "v": 1, "id": map_id, "rev": int(rev), "n": crypto.b64(nonce)})
+    head = magic + struct.pack(">I", len(h)) + h
+    plain = crypto.sign(seed, _signed(head, body, tag)) + body
     return head + AESGCM(key).encrypt(nonce, plain, head)
 
 
-def read_header(blob):
+def read_header(blob, magic=MAGIC):
     """-> (the header, the bytes before the ciphertext)"""
-    blob = bytes(blob[:len(MAGIC) + 4 + MAX_HEADER])
-    if not blob.startswith(MAGIC) or len(blob) < len(MAGIC) + 4:
+    blob = bytes(blob[:len(magic) + 4 + MAX_HEADER])
+    if not blob.startswith(magic) or len(blob) < len(magic) + 4:
         raise PackError("not a Biruni map")
-    n = struct.unpack(">I", blob[len(MAGIC):len(MAGIC) + 4])[0]
-    end = len(MAGIC) + 4 + n
+    n = struct.unpack(">I", blob[len(magic):len(magic) + 4])[0]
+    end = len(magic) + 4 + n
     if n > MAX_HEADER or end > len(blob):
         raise PackError("header")
     try:
-        h = json.loads(blob[len(MAGIC) + 4:end].decode("utf-8"))
+        h = json.loads(blob[len(magic) + 4:end].decode("utf-8"))
     except ValueError as e:
         raise PackError("header") from e
     if not isinstance(h, dict) or h.get("v") != 1:
@@ -76,15 +78,15 @@ def read_header(blob):
     return h, blob[:end]
 
 
-def unpack(blob, key, pub=None):
+def unpack(blob, key, pub=None, magic=MAGIC, tag=SIGN_TAG, max_file=None):
     """Open and check a file. -> (index, {name: bytes}). pub: the expected signer (hex, or its first characters)."""
     crypto._vendor()
     from cryptography.exceptions import InvalidTag
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-    if len(blob) > MAX_FILE:
+    if len(blob) > (max_file or MAX_FILE):
         raise PackError("too large")
-    h, head = read_header(blob)
+    h, head = read_header(blob, magic)
     try:
         plain = AESGCM(key).decrypt(crypto.unb64(h.get("n")), bytes(blob[len(head):]), head)
     except (InvalidTag, ValueError) as e:
@@ -93,7 +95,7 @@ def unpack(blob, key, pub=None):
     n = struct.unpack(">I", body[:4])[0]
     index = json.loads(body[4:4 + n].decode("utf-8"))
     signer = str(index.get("pub"))
-    if not crypto.verify(bytes.fromhex(signer), sig, _signed(head, body)):
+    if not crypto.verify(bytes.fromhex(signer), sig, _signed(head, body, tag)):
         raise PackError("signature")
     if pub and not signer.startswith(pub):
         raise PackError("another signer")

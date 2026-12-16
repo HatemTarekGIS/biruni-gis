@@ -226,15 +226,17 @@ class Drive:
         return str(u.get("emailAddress") or u.get("displayName") or "")
 
     # -- the map --
-    def upload(self, data, file_id="", made=lambda fid: None, progress=lambda pct: None, cancelled=lambda: False):
+    def upload(self, data, file_id="", made=lambda fid: None, progress=lambda pct: None, cancelled=lambda: False,
+               name=("biruni-map-", ".bmap")):
         """Put the encrypted file in Drive: a new file, or a new version of file_id. -> {id, rev}
-        made(id) is called as soon as a new file exists, so that a failure after it loses nothing."""
+        made(id) is called as soon as a new file exists, so that a failure after it loses nothing.
+        name: the start and the end of the name of a new file (a dashboard: dashboard/pub_store.py)."""
         meta = {"mimeType": "application/octet-stream"}
         base = API + "/upload"
         if file_id:
             method, url, meta["trashed"] = "PATCH", base + self._file(file_id), False
         else:
-            method, url, meta["name"] = "POST", base + "/drive/v3/files", f"biruni-map-{secrets.token_hex(4)}.bmap"
+            method, url, meta["name"] = "POST", base + "/drive/v3/files", f"{name[0]}{secrets.token_hex(4)}{name[1]}"
         _s, h, _d = self._call(method, url + "?uploadType=resumable&fields=id,headRevisionId", json.dumps(meta).encode(), {
             "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": "application/octet-stream",
             "X-Upload-Content-Length": str(len(data))})
@@ -294,10 +296,11 @@ class Drive:
                 left += 1
         return left
 
-    def publish(self, data, file_id="", made=lambda fid: None, progress=lambda pct: None, cancelled=lambda: False):
+    def publish(self, data, file_id="", made=lambda fid: None, progress=lambda pct: None, cancelled=lambda: False,
+                name=("biruni-map-", ".bmap")):
         """Upload, share, drop the old versions. -> {id, rev, old: versions that could not be deleted}
         A new file that the organisation does not let us share is deleted again."""
-        r = self.upload(data, file_id, made, progress, cancelled)
+        r = self.upload(data, file_id, made, progress, cancelled, name)
         try:
             self.share(r["id"])
         except DriveError as e:

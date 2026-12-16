@@ -29,7 +29,7 @@ def page_url(card, key, lang="en"):
 
 TEXTS = {
     "en": {
-        "title": "Dashboard", "by": "Live from Biruni GIS", "sharedBy": "Shared by {pc}", "live": "Live",
+        "title": "Dashboard", "photos": "Photos", "photosMore": "Showing {n} of {m}", "photoMap": "Show on the map", "byStatic": "Published from Biruni GIS", "pubBy": "Published by {pc}", "by": "Live from Biruni GIS", "sharedBy": "Shared by {pc}", "live": "Live",
         "connecting": "Connecting…", "lost": "Connection lost. Reconnecting…", "offline": "Not connected",
         "waiting": "Waiting for the dashboard…", "updated": "Updated {t}", "never": "No data yet",
         "nocard": "Open this dashboard with the link or QR code from Biruni GIS.",
@@ -60,7 +60,7 @@ TEXTS = {
         "legend": "Legend", "layersT": "Layers", "details": "What is behind it", "zoomTo": "Zoom to", "selected": "Selected", "clearSel": "Clear selection", "north": "N", "m": "m", "km": "km", "basemap": "Basemap",
     },
     "ar": {
-        "title": "لوحة المعلومات", "by": "مباشرة من Biruni GIS", "sharedBy": "تشاركها {pc}", "live": "مباشر",
+        "title": "لوحة المعلومات", "photos": "الصور", "photosMore": "عرض {n} من {m}", "photoMap": "إظهار على الخريطة", "byStatic": "منشورة من Biruni GIS", "pubBy": "الناشر: {pc}", "by": "مباشرة من Biruni GIS", "sharedBy": "تشاركها {pc}", "live": "مباشر",
         "connecting": "جارٍ الاتصال…", "lost": "انقطع الاتصال. جارٍ إعادة الاتصال…", "offline": "غير متصل",
         "waiting": "في انتظار لوحة المعلومات…", "updated": "حُدِّثت {t}", "never": "لا توجد بيانات بعد",
         "nocard": "افتح لوحة المعلومات بالرابط أو برمز QR من Biruni GIS.",
@@ -91,7 +91,7 @@ TEXTS = {
         "legend": "مفتاح الخريطة", "layersT": "الطبقات", "details": "ما وراء هذا", "zoomTo": "تكبير إليه", "selected": "المحدَّد", "clearSel": "إلغاء التحديد", "north": "ش", "m": "م", "km": "كم", "basemap": "خريطة الأساس",
     },
     "es": {
-        "title": "Panel", "by": "En directo desde Biruni GIS", "sharedBy": "Compartido por {pc}", "live": "En directo",
+        "title": "Panel", "photos": "Fotos", "photosMore": "Mostrando {n} de {m}", "photoMap": "Mostrar en el mapa", "byStatic": "Publicado desde Biruni GIS", "pubBy": "Publicado por {pc}", "by": "En directo desde Biruni GIS", "sharedBy": "Compartido por {pc}", "live": "En directo",
         "connecting": "Conectando…", "lost": "Se perdió la conexión. Reconectando…", "offline": "Sin conexión",
         "waiting": "Esperando el panel…", "updated": "Actualizado {t}", "never": "Aún no hay datos",
         "nocard": "Abra este panel con el enlace o el código QR de Biruni GIS.",
@@ -122,7 +122,7 @@ TEXTS = {
         "legend": "Leyenda", "layersT": "Capas", "details": "Qué hay detrás", "zoomTo": "Acercar", "selected": "Seleccionado", "clearSel": "Quitar selección", "north": "N", "m": "m", "km": "km", "basemap": "Mapa base",
     },
     "fr": {
-        "title": "Tableau de bord", "by": "En direct de Biruni GIS", "sharedBy": "Partagé par {pc}", "live": "En direct",
+        "title": "Tableau de bord", "photos": "Photos", "photosMore": "{n} sur {m} affichées", "photoMap": "Afficher sur la carte", "byStatic": "Publié depuis Biruni GIS", "pubBy": "Publié par {pc}", "by": "En direct de Biruni GIS", "sharedBy": "Partagé par {pc}", "live": "En direct",
         "connecting": "Connexion…", "lost": "Connexion perdue. Reconnexion…", "offline": "Non connecté",
         "waiting": "En attente du tableau de bord…", "updated": "Mis à jour {t}", "never": "Pas encore de données",
         "nocard": "Ouvrez ce tableau de bord avec le lien ou le code QR de Biruni GIS.",
@@ -153,7 +153,7 @@ TEXTS = {
         "legend": "Légende", "layersT": "Couches", "details": "Ce qu'il y a derrière", "zoomTo": "Zoomer dessus", "selected": "Sélection", "clearSel": "Effacer la sélection", "north": "N", "m": "m", "km": "km", "basemap": "Fond de carte",
     },
     "pt_BR": {
-        "title": "Painel", "by": "Ao vivo do Biruni GIS", "sharedBy": "Compartilhado por {pc}", "live": "Ao vivo",
+        "title": "Painel", "photos": "Fotos", "photosMore": "Mostrando {n} de {m}", "photoMap": "Mostrar no mapa", "byStatic": "Publicado pelo Biruni GIS", "pubBy": "Publicado por {pc}", "by": "Ao vivo do Biruni GIS", "sharedBy": "Compartilhado por {pc}", "live": "Ao vivo",
         "connecting": "Conectando…", "lost": "A conexão caiu. Reconectando…", "offline": "Sem conexão",
         "waiting": "Aguardando o painel…", "updated": "Atualizado {t}", "never": "Ainda sem dados",
         "nocard": "Abra este painel com o link ou o QR code do Biruni GIS.",
@@ -184,7 +184,7 @@ TEXTS = {
         "legend": "Legenda", "layersT": "Camadas", "details": "O que está por trás", "zoomTo": "Aproximar", "selected": "Selecionado", "clearSel": "Limpar seleção", "north": "N", "m": "m", "km": "km", "basemap": "Mapa base",
     },
     "tr": {
-        "title": "Gösterge paneli", "by": "Biruni GIS'ten canlı", "sharedBy": "Paylaşan: {pc}", "live": "Canlı",
+        "title": "Gösterge paneli", "photos": "Fotoğraflar", "photosMore": "{m} içinden {n} gösteriliyor", "photoMap": "Haritada göster", "byStatic": "Biruni GIS'ten yayımlandı", "pubBy": "Yayımlayan: {pc}", "by": "Biruni GIS'ten canlı", "sharedBy": "Paylaşan: {pc}", "live": "Canlı",
         "connecting": "Bağlanıyor…", "lost": "Bağlantı koptu. Yeniden bağlanıyor…", "offline": "Bağlı değil",
         "waiting": "Panel bekleniyor…", "updated": "Güncellendi: {t}", "never": "Henüz veri yok",
         "nocard": "Bu paneli Biruni GIS'teki bağlantı veya QR koduyla açın.",
@@ -215,7 +215,7 @@ TEXTS = {
         "legend": "Lejant", "layersT": "Katmanlar", "details": "Arkasında ne var", "zoomTo": "Yakınlaştır", "selected": "Seçili", "clearSel": "Seçimi temizle", "north": "K", "m": "m", "km": "km", "basemap": "Altlık harita",
     },
     "fa": {
-        "title": "داشبورد", "by": "زنده از Biruni GIS", "sharedBy": "به اشتراک گذاشته‌شده توسط {pc}", "live": "زنده",
+        "title": "داشبورد", "photos": "عکس‌ها", "photosMore": "نمایش {n} از {m}", "photoMap": "نمایش روی نقشه", "byStatic": "منتشرشده از Biruni GIS", "pubBy": "منتشرکننده: {pc}", "by": "زنده از Biruni GIS", "sharedBy": "به اشتراک گذاشته‌شده توسط {pc}", "live": "زنده",
         "connecting": "در حال اتصال…", "lost": "اتصال قطع شد. در حال اتصال دوباره…", "offline": "متصل نیست",
         "waiting": "در انتظار داشبورد…", "updated": "به‌روزرسانی {t}", "never": "هنوز داده‌ای نیست",
         "nocard": "این داشبورد را با پیوند یا کد QR از Biruni GIS باز کنید.",
@@ -297,6 +297,36 @@ def page_html(lang="en", transport="lan"):
             .replace("__LANG__", lang)
             .replace("__DIR__", "rtl" if lang in ("ar", "fa") else "ltr")
             .replace("__HTMLLANG__", lang.replace("_", "-")))
+
+
+STATIC_TRANSPORT = "static"
+
+
+def static_files(lang=""):
+    """The pages of the viewer of sealed dashboards (pubmap/web/d/): the same drawing code as the live page, with no PC
+    behind it: the page's own boot.js opens the file and answers what the page asks. Nothing is inline (the site's policy
+    forbids it). -> {name: text}: index.html, page.js, page.css"""
+    texts = json.dumps(TEXTS, ensure_ascii=False, sort_keys=True).replace("</", "<\\/")
+    head = PAGE.replace("<style>/*CSS*/</style>", '<link rel="icon" href="../logo.svg" type="image/svg+xml">'
+                        '<meta name="robots" content="noindex"><link rel="stylesheet" href="page.css">'
+                        '<link rel="stylesheet" href="gate.css">')
+    tail = head[:head.index("<script>")]
+    html = (tail.replace("<!--EXT-->", GATE_HTML).replace("<body>", '<body class="static">')
+            + '<script src="page.js"></script><script type="module" src="boot.js"></script></body></html>')
+    html = (html.replace("__TRANSPORT__", "static").replace("__LANG__", "en").replace("__DIR__", "ltr")
+            .replace("__HTMLLANG__", "en"))
+    js = (QR_JS + APP_JS).replace("__TEXTS__", texts).replace("__TRANSPORT__", "static").replace("__LANG__", lang)
+    return {"index.html": html, "page.js": js, "page.css": CSS}
+
+
+GATE_HTML = """<section id="gate" class="gate" hidden aria-live="polite"><div class="gcard">
+<h2 id="gHead"></h2><p id="gText"></p><div id="gSpin" class="gspin" hidden></div><progress id="gBar" max="100" hidden></progress>
+<form id="gForm" autocomplete="off" hidden><label id="gLabel" for="gPass"></label><input id="gPass" type="password" autocomplete="off" spellcheck="false">
+<button id="gUnlock" type="submit" class="gbtn"></button></form>
+<button id="gAgain" type="button" class="gbtn" hidden></button><a id="gDl" class="gbtn two" target="_blank" rel="noopener noreferrer" hidden></a>
+<button id="gOpen" type="button" class="gbtn two" hidden></button><input id="gFile" type="file" hidden></div></section>
+<div id="gNote" class="gnote" role="status" hidden><span id="gNoteText"></span><button id="gNoteBtn" type="button"></button></div>
+"""
 
 
 def write_public_page(folder):
@@ -561,6 +591,12 @@ tbody tr:hover{background:color-mix(in srgb,var(--accent) 5%,transparent)}td.num
 .btn{border:1px solid var(--line);background:var(--surface2);border-radius:10px;padding:8px 14px;cursor:pointer;font-weight:600}
 .btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
 .sec{font-size:12px;font-weight:700;color:var(--muted);margin:10px 0 4px;text-transform:uppercase;letter-spacing:.05em}
+.pstrip{display:flex;gap:10px;overflow-x:auto;overflow-y:hidden;padding-bottom:6px;scroll-snap-type:x proximity;flex:1;min-height:0;align-items:stretch}
+.pth{flex:none;scroll-snap-align:start;display:flex;flex-direction:column;gap:4px;width:min(150px,38vw);padding:0;border:1px solid var(--line);border-radius:10px;background:var(--surface2);overflow:hidden;cursor:pointer;text-align:start}
+.pth img,.pnone{display:block;width:100%;flex:1;min-height:60px;object-fit:cover;background:var(--surface2)}
+.pnone{display:grid;place-items:center;color:var(--muted)}.pnone svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.6}
+.plab{padding:0 8px 6px;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;unicode-bidi:plaintext}
+.pmore{font-size:12px;color:var(--muted)}.pbig{display:block;width:100%;max-height:60vh;object-fit:contain;border-radius:10px;background:var(--surface2)}
 .toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);background:var(--text);color:var(--surface);padding:9px 16px;border-radius:10px;font-size:13px;opacity:0;transition:.25s;z-index:9;pointer-events:none}
 .toast.show{opacity:.95;transform:translate(-50%,0)}
 /* phones: 2 columns, the definition's order (by row, then column) */
@@ -710,19 +746,19 @@ function icon(name,parent){const p=ICONS[name];if(!p)return null;const s=sv('svg
 function setLang(l){LANG=l;T=Object.assign({},ALL.en,ALL[l]||{});RTL=(l==='ar'||l==='fa');const h=document.documentElement;
  h.lang=l.replace('_','-');h.dir=RTL?'rtl':'ltr';for(const k in NF)delete NF[k];
  $('tvBtn').title=T.tv;$('tvBtn').setAttribute('aria-label',T.tv);$('setBtn').title=T.settings;$('setBtn').setAttribute('aria-label',T.settings);
- $('sheetClose').setAttribute('aria-label',T.close);$('waitText').textContent=T.waiting;$('by').textContent=T.by;
+ $('sheetClose').setAttribute('aria-label',T.close);$('waitText').textContent=T.waiting;$('by').textContent=TRANSPORT==='static'&&T.byStatic?T.byStatic:T.by;
  header();setConn(S.conn);if(S.def)build();if(S.bannerKey)banner(S.bannerKey,S.bannerEnd)}
 function setTheme(t){if(!THEMES.includes(t))t='biruni-light';S.theme=t;document.documentElement.dataset.theme=t;
  document.querySelector('meta[name=color-scheme]').content=(t==='biruni-dark'||t==='tv-wall'||t==='high-contrast')?'dark':'light';
  for(const id in S.widgets){const x=S.widgets[id];if(x.redraw)x.redraw()}}
 function header(){const d=S.def;const t=d&&d.title?d.title:T.title;$('title').textContent=t;document.title=t+' - Biruni GIS';
- $('sub').textContent=S.pc?fill(T.sharedBy,{pc:S.pc}):'';
+ $('sub').textContent=S.pc?fill(TRANSPORT==='static'&&T.pubBy?T.pubBy:T.sharedBy,{pc:S.pc}):'';
  const ci=$('cardInfo');ci.textContent='';if(S.card){el('span',null,fill(T.card,{name:S.card.name||''}),ci);
   if(S.card.exp)el('span',null,' · '+fill(T.expires,{d:dateText(S.card.exp)}),ci);if(S.card.zone)el('span','zb',T.zone,ci)}}
 function setConn(c){S.conn=c;const e=$('conn');e.className='conn '+c;$('connText').textContent=c==='on'?T.live:c==='wait'?T.connecting:T.offline;fresh()}
 function fresh(){const f=$('fresh');if(!S.lastData){f.textContent=S.def?T.never:'';f.className='fresh';return}
  const age=(Date.now()-S.lastData)/1000;f.textContent=fill(T.updated,{t:rel(age)});
- const quiet=(Date.now()-(S.lastMsg||0))/1000;f.className='fresh'+((S.conn==='off'||S.ended||quiet>90)?' red':(S.conn==='wait'||quiet>40)?' amber':'')}
+ const quiet=TRANSPORT==='static'?0:(Date.now()-(S.lastMsg||0))/1000;f.className='fresh'+((S.conn==='off'||S.ended||quiet>90)?' red':(S.conn==='wait'||quiet>40)?' amber':'')}
 setInterval(()=>{fresh();for(const id in S.widgets){const x=S.widgets[id];if(x.tick)x.tick()}},5000);
 function banner(key,end,extra){S.bannerKey=key;S.bannerEnd=!!end;const b=$('banner');if(!key){b.classList.add('hide');return}
  b.textContent=T[key]?T[key]:fill(T.error,{why:extra||key});b.classList.toggle('end',!!end);b.classList.remove('hide')}
@@ -1040,7 +1076,7 @@ function applyXF(){const xf=S.xf,pill=$('xpill');if(pill){pill.classList.toggle(
   $('xpillText').textContent=T.selected+': '+(lab===''?'—':lab);pill.title=T.clearSel;pill.setAttribute('aria-label',T.clearSel+' — '+lab)}}
  for(const id in S.widgets){const x=S.widgets[id];
   if(x.L){for(const lid in x.L){const G=x.L[lid];for(const fid in G.f){const F=G.f[fid],p=(F.feat&&F.feat.properties)||{};let on=null;
-     if(xf){const ks=p._k;let v=ks&&ks[xf.field]!==undefined?ks[xf.field]:(G.L&&G.L.legacy&&p[xf.field]!==undefined?String(p[xf.field]):undefined);if(v!==undefined)on=String(v)===xf.key}
+     if(xf){const ks=p._k;let v=xf.field==='@fid'?(p.id!==undefined?String(p.id):undefined):ks&&ks[xf.field]!==undefined?ks[xf.field]:(G.L&&G.L.legacy&&p[xf.field]!==undefined?String(p[xf.field]):undefined);if(v!==undefined)on=String(v)===xf.key}
      F.node.classList.toggle('xoff',on===false);F.node.classList.toggle('xon',on===true)}}
    if(xf&&xf.src!==id)x.hl&&(x.hl.textContent='');cancelAnimationFrame(x.lraf);x.lraf=requestAnimationFrame(()=>labels(x))}
   else if(x.d){const match=xf&&x.d.xf===xf.field;x.el.querySelectorAll('[data-k]').forEach(n=>{n.classList.toggle('xsel',!!match&&n.dataset.k===xf.key);n.classList.toggle('xdim',!!match&&n.dataset.k!==xf.key)})}}}
@@ -1059,6 +1095,19 @@ R.choropleth={make(c){makeMap(c)},update(c,d){const st=c.w.style||{},lo=isFinite
   for(const f of fc.features||[]){if(!f)continue;const p=f.properties||(f.properties={});const v=+p.value;p._c=p.hidden?hid:(!isFinite(v)?css('--surface2')||'#888':mix(s0,s1,Math.max(0,Math.min(1,(v-lo)/(hi-lo)))).replace(/^rgb\((\d+),(\d+),(\d+)\)$/,(m,r,g,b)=>'#'+[r,g,b].map(x=>(+x).toString(16).padStart(2,'0')).join('')));
    p._l=p.label!=null?String(p.label)+' · '+(p.hidden?T.hiddenItem:nf(v,st.decimals,true)):null;if(p.key!=null)f.id=f.id!=null?f.id:p.key}
   drawLayers(c,[{id:'L0',name:c.w.title||'',kind:'fill',legacy:true,geojson:fc,legend:[],style:{opacity:.88}}],{hatch:hid,gradient:[s0,s1,nf(lo,st.decimals,true),nf(hi,st.decimals,true)]})}};
+R.photos={make(c){c.strip=el('div','pstrip',null,c.body);c.strip.setAttribute('role','list');c.more=el('div','pmore',null,c.body)},
+ update(c,d){c.strip.textContent='';const it=(Array.isArray(d.items)?d.items:[]).filter(i=>i&&typeof i==='object').slice(0,24);c.items=it;
+  it.forEach((x,i)=>{const b=el('button','pth',null,c.strip);b.type='button';b.setAttribute('role','listitem');
+   const ok=typeof x.thumb==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(x.thumb)&&x.thumb.length<80000;
+   if(ok){const im=document.createElement('img');im.src=x.thumb;im.alt=String(x.label||'');im.decoding='async';b.appendChild(im)}
+   else{const ph=el('span','pnone',null,b);const s=sv('svg',{viewBox:'0 0 24 24','aria-hidden':'true'},ph);sv('path',{d:ICONS.camera},s)}
+   if(x.label)el('span','plab',String(x.label),b);b.setAttribute('aria-label',(c.w.title||'')+' '+(x.label||(i+1)));b.onclick=()=>openPhoto(c,i)});
+  c.more.textContent=+d.total>it.length?fill(T.photosMore,{n:nf(it.length,0),m:nf(+d.total,0)}):'';
+  if(!it.length){const e=el('div','empty',T.nothing,c.strip)}}};
+function openPhoto(c,i){const x=c.items[i];if(!x)return;openSheet(c.w.title||T.photos,b=>{
+  if(typeof x.thumb==='string'&&x.thumb.startsWith('data:image/jpeg;base64,')){const im=document.createElement('img');im.className='pbig';im.src=x.thumb;im.alt=String(x.label||'');b.appendChild(im)}
+  if(x.label)el('p','sec',String(x.label),b);
+  if((c.w.options||{}).link&&x.fid!=null&&hasMaps()){const go=el('button','btn pri',T.photoMap,b);go.type='button';go.onclick=()=>{closeSheet();setXF('@fid',String(x.fid),c.w.id);const g=$('grid');const m=Object.values(S.widgets).find(v=>v.w.type==='map');if(m&&m.el)m.el.scrollIntoView({block:'center',behavior:RM.matches?'auto':'smooth'})}}})}
 R.feed={make(c){c.list=el('ul','feed',null,c.body);c.list.setAttribute('aria-live','polite');c.rows={};c.tick=()=>{for(const k in c.rows){const r=c.rows[k];r.t.textContent=rel(Date.now()/1000-r.ts)}}},
  update(c,d){const it=(Array.isArray(d.items)?d.items:[]).filter(i=>i&&typeof i==='object').slice().sort((a,b)=>(+b.ts||0)-(+a.ts||0)).slice(0,100);
   const first=!c.done,seen=new Set();c.done=true;let prev=null;
@@ -1129,7 +1178,7 @@ function onMessage(m){if(!m||typeof m!=='object')return;S.lastMsg=Date.now();
  switch(m.t){
   case 'dash':S.def=m.def&&typeof m.def==='object'?m.def:{widgets:[]};S.card=m.card||null;S.pc=String(m.pc||'');S.pub=String(m.pub||'');
    if(!kept('biruni-dash-theme'))setTheme(S.def.theme||'biruni-light');$('wait').classList.add('hide');banner(null);build();fresh();for(const h of EXT.build){try{h(m)}catch(e){console.error(e)}}break;
-  case 'data':{if(!S.def)return;const ws=m.widgets&&typeof m.widgets==='object'?m.widgets:{};S.rev=Math.max(S.rev,+m.rev||0);S.lastData=Date.now();
+  case 'data':{if(!S.def)return;const ws=m.widgets&&typeof m.widgets==='object'?m.widgets:{};S.rev=Math.max(S.rev,+m.rev||0);S.lastData=TRANSPORT==='static'&&m.ts?m.ts*1000:Date.now();
    for(const id in ws){S.data[id]=ws[id];const ctx=S.widgets[id];if(ctx)update(ctx,ws[id])}fresh();for(const h of EXT.data){try{h(m)}catch(e){console.error(e)}}break}
   case 'explain':onExplain(m);break;
   case 'seal':onSeal(m);break;
@@ -1152,8 +1201,8 @@ const EXT={on:{},data:[],build:[],lang:[]};
 function send(o){S.sent.push(o);if(S.sent.length>50)S.sent.shift();try{TR.send(o)}catch(e){}}
 const sleep2=ms=>new Promise(r=>setTimeout(r,ms));
 const TR={send(){},stop(){},connect(){}};
-if(TRANSPORT==='preview'){TR.send=o=>{if(typeof window.BiruniDash.onSend==='function')window.BiruniDash.onSend(o)};
- TR.connect=()=>{setConn('on');send({t:'hello',card:CARD,lang:LANG})}}
+if(TRANSPORT==='preview'||TRANSPORT==='static'){TR.send=o=>{if(typeof window.BiruniDash.onSend==='function')window.BiruniDash.onSend(o)};
+ TR.connect=()=>{setConn('on');if(TRANSPORT==='preview')send({t:'hello',card:CARD,lang:LANG})}}
 if(TRANSPORT==='lan'){const L={sid:null,n:0,stop:false,backoff:1000,
   base(){const p=location.pathname;return p.endsWith('/')?p:p+'/'},
   async post(m){const r=await fetch(this.base()+'m',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({s:this.sid,m:m})});
@@ -1199,5 +1248,5 @@ window.BiruniDash={version:2,setXF:(f,k)=>setXF(f,k,'api'),transport:TRANSPORT,f
 setTheme(kept('biruni-dash-theme')||'biruni-light');
 setLang(pick(kept('biruni-lang'))||pick(HASHL)||pick(DEFLANG)||pick(navigator.language)||'en');
 if(S.tv)setTV(true);
-if(TRANSPORT!=='preview'&&!CARD){banner('nocard',true);$('wait').classList.add('hide');setConn('off')}else TR.connect();
+if(TRANSPORT!=='preview'&&TRANSPORT!=='static'&&!CARD){banner('nocard',true);$('wait').classList.add('hide');setConn('off')}else TR.connect();
 """

@@ -282,6 +282,9 @@ class Computer:
                 need |= set(o["fields"])
             if (w.get("style") or {}).get("by"):
                 need.add(w["style"]["by"])
+        for w in self.d.get("widgets") or []:
+            if w.get("source") == sid and w.get("type") == "photos" and (w.get("options") or {}).get("field"):
+                need.add(w["options"]["field"])
         from .mapdata import fields_needed
 
         need |= fields_needed(self.d, sid)
@@ -530,7 +533,8 @@ class Computer:
             num, n1 = self.measure(sid, {k: v for k, v in m.items() if k not in ("denominator", "op", "of")} |
                                    {"op": m.get("of", "count")}, idx)
             den, n2 = self.measure(sid, m.get("denominator") or {"op": "count"}, idx)
-            return (num / den if den and num is not None else None), min(n1, n2)
+            scale = number(m.get("scale")) or 1.0       # 100 = a percentage
+            return (num / den * scale if den and num is not None else None), min(n1, n2)
         if m.get("where"):
             s = self.mask(sid, m["where"])
             idx = [i for i in idx if r.fids[i] in s]
@@ -656,6 +660,10 @@ class Computer:
                 return mapdata.compute(self, w, card, eff, k, hide)
         sid = w["source"]
         idx = self.selection(sid, card, eff)
+        if t == "photos":
+            from . import photos
+
+            return photos.compute(self, w, idx, k, hide)
         if t in ("kpi", "gauge"):
             v, n = self.measure(sid, w.get("measure"), idx)
             if k and n < k:

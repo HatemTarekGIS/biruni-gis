@@ -19,7 +19,7 @@ SCOPE = "biruni"
 ENTRY = "dashboards"
 
 TYPES = ("kpi", "gauge", "sparkline", "line", "area", "bar", "pie", "table", "map", "choropleth", "progress",
-         "leaderboard", "feed", "text", "filter")
+         "leaderboard", "feed", "text", "filter", "photos")
 OPS = ("count", "sum", "avg", "min", "max", "distinct", "ratio")
 TIMES = ("day", "week", "month", "year")
 NEEDS_SOURCE = set(TYPES) - {"feed", "text", "filter"}
@@ -29,7 +29,7 @@ MAP_STYLES = ("single", "categories", "graduated", "layer")
 # what a viewer may see of a widget: never its source, measure, grouping or expressions
 SHOWN = ("id", "type", "title", "x", "y", "w", "h", "style")
 SAFE_OPTIONS = ("decimals", "unit", "legend", "stack", "labels", "columns", "zoom", "basemap", "orientation",
-                "filter", "fields", "limit", "x_label", "y_label", "text")
+                "filter", "fields", "limit", "x_label", "y_label", "text", "link")
 
 
 def new_id(prefix="d"):
@@ -128,8 +128,10 @@ def validate(d):
         elif t in NEEDS_SOURCE:
             if w.get("source") not in sources:
                 out.append(f"{where}: unknown source")
-            if t not in ("map",) and t != "table":
+            if t not in ("map", "table", "photos"):
                 out += _measure_problems(w.get("measure") or {"op": "count"}, where)
+            if t == "photos" and not (w.get("options") or {}).get("field"):
+                out.append(f"{where}: photos needs options.field")
         g = w.get("group")
         if t in NEEDS_GROUP and not g:
             out.append(f"{where}: {t} needs a group")
@@ -180,6 +182,8 @@ def widget_fields(d, w):
     f |= _cols(o.get("done"))
     if o.get("split"):
         f.add(o["split"])
+    if w.get("type") == "photos":
+        f |= {x for x in (o.get("field"), o.get("label")) if x}
     src = (d.get("sources") or {}).get(w.get("source")) or {}
     f |= _cols(src.get("filter"))
     for L in (o.get("layers") or []) if w.get("type") == "map" and isinstance(o.get("layers"), list) else []:
@@ -400,3 +404,51 @@ def revoked_ids(project=None):
         finally:
             con.close()
     return set(_entries(project, "dashboard_revoked"))
+
+
+# ---- problems in plain words (for the designer; validate() keeps its terse English for the engine and its tests) ----
+def _title(d, wid):
+    w = next((x for x in d.get("widgets") or [] if isinstance(x, dict) and x.get("id") == wid), None)
+    return (w or {}).get("title") or wid
+
+
+def human(d):
+    """The problems of a definition as sentences for the person who builds it: which card, what to do. Translated."""
+    import re
+
+    from ..i18n import tr
+
+    out = []
+    for p in validate(d):
+        m = re.match(r"widget (\S+): (.*)$", p)
+        name = _title(d, m.group(1)) if m else ""
+        rest = m.group(2) if m else p
+        if m and rest.startswith("unknown source"):
+            out.append(tr("The card «{name}» has no layer. Choose one in its settings.").format(name=name))
+        elif m and re.search(r"needs a group", rest):
+            out.append(tr("The card «{name}» needs a field to group by. Choose one in its settings.").format(name=name))
+        elif m and re.search(r"measure \w+ needs a field", rest):
+            out.append(tr("The card «{name}» needs a number field to add up. Choose one in its settings.").format(name=name))
+        elif m and "ratio needs a denominator" in rest:
+            out.append(tr("The card «{name}» compares two counts, but the second one is missing.").format(name=name))
+        elif m and "photos needs options.field" in rest:
+            out.append(tr("The card «{name}» needs the field that holds the pictures.").format(name=name))
+        elif m and "options.filter must name a filter" in rest:
+            out.append(tr("The card «{name}» needs a field to filter by. Choose one in its settings.").format(name=name))
+        elif m and "progress needs options.done" in rest:
+            out.append(tr("The card «{name}» needs a condition that says when an item is done.").format(name=name))
+        elif m and "a choropleth groups by zones" in rest:
+            out.append(tr("The card «{name}» needs a layer of areas to colour.").format(name=name))
+        elif m and ("where:" in rest or "filter:" in rest):
+            out.append(tr("The condition of the card «{name}» is not valid. Check it in its settings.").format(name=name))
+        elif m and "missing or repeated id" in rest:
+            out.append(tr("A card has no name of its own. Remove it and add it again."))
+        elif m:
+            out.append(tr("The card «{name}» is not complete. Check its settings.").format(name=name))
+        elif p.startswith("source "):
+            out.append(tr("A condition on the data is not valid. Check the conditions of the cards."))
+        elif p.startswith("filter "):
+            out.append(tr("A filter is missing its field. Remove it or choose a field."))
+        else:
+            out.append(tr("The dashboard is not complete."))
+    return list(dict.fromkeys(out))

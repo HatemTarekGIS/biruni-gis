@@ -1,0 +1,24 @@
+/* what stands in front of a published dashboard until it is open: opening, password, errors, and the quiet note about a newer version */
+.gate{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:20px;overflow:auto;background:var(--bg)}
+.gate[hidden],.gnote[hidden]{display:none!important}
+.gcard{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:24px;width:100%;max-width:440px}
+.gcard h2{margin:0 0 8px;font-size:20px;unicode-bidi:plaintext}
+.gcard p{margin:0 0 16px;color:var(--muted);line-height:1.6}
+.gbtn{display:block;width:100%;min-height:48px;border:0;border-radius:12px;background:var(--accent);color:#fff;font-weight:600;padding:10px 16px;cursor:pointer;text-align:center;text-decoration:none;line-height:28px}
+[data-theme=biruni-dark] .gbtn,[data-theme=tv-wall] .gbtn,[data-theme=high-contrast] .gbtn{color:#05201C}
+.gbtn.two{background:var(--accent2);color:var(--text);border:1px solid var(--line)}
+.gbtn:not([hidden])~.gbtn:not([hidden]){margin-top:10px}
+.gbtn[hidden]{display:none}
+#gForm{margin:0 0 6px}#gForm label{display:block;font-weight:600;margin-bottom:6px}
+#gPass{display:block;width:100%;min-height:48px;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;background:var(--surface2);color:var(--text);padding:8px 14px;font:inherit;margin-bottom:12px;direction:ltr;text-align:start}
+[dir=rtl] #gPass{text-align:right}
+#gBar{width:100%;height:8px;accent-color:var(--accent);margin:0 0 14px}
+.gspin{width:34px;height:34px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--accent);animation:gr 1s linear infinite;margin:4px auto 14px}
+@keyframes gr{to{transform:rotate(1turn)}}
+.gnote{position:fixed;z-index:15;bottom:14px;inset-inline:12px;margin:0 auto;width:fit-content;max-width:calc(100% - 24px);display:flex;align-items:center;gap:8px;
+ background:var(--text);color:var(--surface);border-radius:12px;padding:8px 14px;font-size:14px;box-shadow:var(--shadow)}
+.gnote button{border:0;background:none;color:var(--c1);font-weight:700;min-height:32px;padding:2px 8px;cursor:pointer;font-size:14px}
+[data-theme=biruni-dark] .gnote button{color:var(--accent)}
+body.static #conn{display:none}
+body.static .status{gap:6px}
+@media (prefers-reduced-motion:reduce){.gspin{animation-duration:4s}}

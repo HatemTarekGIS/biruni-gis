@@ -1495,7 +1495,7 @@ class BuilderDialog(QDialog):
         ll.setContentsMargins(0, 0, 0, 0)
         ll.addWidget(QLabel(tr("Add a widget")))
         self.palette = QListWidget()
-        for k in model.TYPES:
+        for k in (k for k in model.TYPES if k in TYPE_LABELS):
             it = QListWidgetItem(f"{ICONS.get(k, '')}  {tr(TYPE_LABELS[k])}")
             it.setData(Qt.ItemDataRole.UserRole, k)
             it.setToolTip(tr(TYPE_HINTS[k]))
