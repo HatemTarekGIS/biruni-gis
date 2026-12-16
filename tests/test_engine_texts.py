@@ -71,7 +71,17 @@ check("texts with a number, for any number", [m.split(": ")[-1] for m in many] =
 undo()
 check("undone", tr("SomeDialog", "Random colors") == "Random colors")
 QgsApplication.setLocale(QLocale("en"))
-check("English: nothing to do", engine_texts.install(Plugin(mw)) is None)
+undo = engine_texts.install(Plugin(mw))
+check("English: only the program's name changes", tr("QgisApp", "Exit QGIS") == "Exit Biruni")
+check("the engine's version is named as the engine's", "Biruni engine" in tr("QgisApp", "QGIS version"))
+undo()
+QgsApplication.setLocale(QLocale("de"))
+check("a language without texts: nothing to do", engine_texts.install(Plugin(mw)) is None)
+credits = ("Check QGIS Version", "Donate to QGIS", "QGIS Home Page", "QGIS Sustaining Members")  # never shown: removed actions
+for path in glob.glob(os.path.join(engine_texts.FOLDER, "*.json")):
+    left = [s for rows in json.load(open(path, encoding="utf-8")).values() for s, t in rows.items() if "QGIS" in t and s not in credits]
+    check(os.path.basename(path) + ": no text names the engine's project", not left)
+    print("     ", left[:5])
 
 B = QDialogButtonBox.StandardButton
 dlg = QDialog()
