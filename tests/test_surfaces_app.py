@@ -61,9 +61,25 @@ def work():
         QTest.qWait(700)
         res["identify"] = sorted(type(d).__module__ for d in mw.findChildren(QDockWidget) if d.isVisible()
                                  and (type(d).__module__.startswith("biruni.identify_ui") or d.objectName() == "IdentifyResultsDock"))
+        table = iface.showAttributeTable(layer)
+        QTest.qWait(1200)
+        from qgis.PyQt.QtGui import QAction
+        tables = [w for w in app.allWidgets() if w.objectName().startswith("QgsAttributeTableDialog/")]
+        res["table"] = [bool(w.property("biruniTableLook") is True) for w in tables]
+        res["table_title"] = [w.window().windowTitle() for w in tables]
+        res["table_select"] = [a.objectName() for w in tables for a in w.findChildren(QAction)
+                               if a.objectName() in ("BiruniTableSelect", "mActionExpressionSelect") and a.isVisible()]
+        shot = os.environ.get("TABLE_SHOT")
+        if shot:
+            tables[0].window().grab().save(shot)
         for mode in ("dark", "light"):
             plugin.theme.set_mode(mode)
             QTest.qWait(300)
+        res["table_lives"] = [bool(w.property("biruniTableLook") is True) for w in tables]
+        for w in tables:
+            w.window().close()
+        tables = table = None
+        QTest.qWait(300)
         res["dialogs"] = [type(w).__name__ for w in app.topLevelWidgets() if w.isVisible() and w is not mw and w.isWindow()
                           and w.windowTitle()]
         layer = None
@@ -103,6 +119,9 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     check(any("select_ui" in m for m in res.get("select_expr", [])), "By Attributes opens Biruni's window")
     check(any("style_ui" in m for m in res.get("panel_styling", [])), "Styling opens Biruni's panel")
     check(res.get("identify") == ["biruni.identify_ui.dock"], "a click with Identify opens Biruni's card, not the engine's results")
+    check(res.get("table") == [True] and res.get("table_lives") == [True], "the attribute table wears Biruni's look, also after a theme switch")
+    check("Parcels" in "".join(res.get("table_title", [])) and "40" in "".join(res.get("table_title", [])), "its title names the layer and counts")
+    check(res.get("table_select") == ["BiruniTableSelect"], "its selection button opens Biruni's window")
     check(not res.get("dialogs"), "no window of the engine came up beside them")
     check(not res.get("errors"), "no warning in the log")
     check(res.get("unloaded") and not res.get("left"), "unloaded: nothing of ours is left")
