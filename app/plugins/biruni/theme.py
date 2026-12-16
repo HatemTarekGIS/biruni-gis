@@ -62,10 +62,62 @@ def _dark_boxes(t):
                    for state, c in (("", t["text_dim"]), (":disabled", t["text_disabled"])))
 
 
+def dialog_qss(t):
+    """Buttons, fields, tabs and headings of every window, the engine's as well as ours: one calm look. Rules with an
+    object name (widgets.panel_qss, ui_kit) are stronger, so a window with a design of its own keeps it."""
+    return f"""
+QDialog QPushButton, QMessageBox QPushButton {{ background: {t['button']}; color: {t['text']};
+    border: 1px solid {t['control_border']}; border-radius: 6px; padding: 4px 12px; min-height: 18px; }}
+QDialog QPushButton:hover {{ background: {t['hover']}; }}
+QDialog QPushButton:pressed, QDialog QPushButton:checked {{ background: {t['pressed']}; }}
+QDialog QPushButton:focus {{ border-color: {t['accent']}; }}
+QDialog QPushButton:default {{ background: {t['accent']}; color: {t['accent_text']}; border-color: {t['accent']};
+    font-weight: 600; }}
+QDialog QPushButton:default:hover {{ background: {t['accent_hover']}; border-color: {t['accent_hover']}; }}
+QDialog QPushButton:disabled, QDialog QPushButton:default:disabled {{ background: {t['window']};
+    color: {t['text_disabled']}; border-color: {t['border']}; }}
+QgsExpressionBuilderWidget QPushButton {{ padding: 2px; min-height: 16px; }}
+QDialog QLineEdit, QDialog QPlainTextEdit {{ background: {t['base']}; color: {t['text']}; border: 1px solid {t['control_border']};
+    border-radius: 4px; padding: 2px 5px; }}
+QDialog QLineEdit:focus, QDialog QPlainTextEdit:focus {{ border-color: {t['accent']}; }}
+QDialog QLineEdit:disabled, QDialog QLineEdit:read-only {{ background: {t['window']}; border-color: {t['border']}; }}
+QDialog QLineEdit:disabled {{ color: {t['text_disabled']}; }}
+QDialog QAbstractSpinBox QLineEdit, QDialog QComboBox QLineEdit {{ border: none; background: transparent; padding: 0; }}
+QDialog QTabWidget::pane {{ border: 1px solid {t['border']}; border-radius: 6px; top: -1px; }}
+QDialog QTabBar::tab {{ background: transparent; color: {t['text_dim']}; padding: 6px 12px; border: none;
+    border-bottom: 2px solid transparent; }}
+QDialog QTabBar::tab:hover {{ color: {t['text']}; }}
+QDialog QTabBar::tab:selected {{ color: {t['text']}; border-bottom: 2px solid {t['accent']}; }}
+QDialog QHeaderView::section {{ background: {t['window']}; color: {t['text_dim']}; border: none;
+    border-bottom: 1px solid {t['border']}; padding: 5px 6px; font-weight: 600; }}
+QDialog QProgressBar {{ background: {t['hover']}; border: none; border-radius: 4px; text-align: center; color: {t['text']};
+    min-height: 16px; }}
+QDialog QProgressBar::chunk {{ background: {t['accent_soft']}; border-radius: 4px; }}
+"""
+
+
+MARK = "/* biruni-theme */"
+
+
+def main_qss(t):
+    """After the engine's own rules on the main window, which its dialogs inherit: the list of pages at the side of
+    Options and Properties was a dark grey slab in both themes."""
+    lists = ("QListWidget#mOptionsListWidget", "QTreeView#mOptionsTreeView")
+    items = ", ".join(f"{w}::item" for w in lists)
+    chosen = ", ".join([f"{w}::item:selected" for w in lists] + ["QTreeView#mOptionsTreeView::branch:selected"])
+    return MARK + f"""
+QFrame#mOptionsListFrame {{ background: {t['panel']}; }}
+{", ".join(lists)} {{ background: {t['panel']}; outline: 0; }}
+{items} {{ color: {t['text']}; padding: 5px 4px; }}
+{items}:hover {{ background: {t['hover']}; }}
+{chosen} {{ color: {t['text']}; background: {t['accent_soft']}; }}
+""" + MARK
+
+
 def app_qss(t):
-    """Global chrome only - widget colours come from the palette so QGIS dialogs
-    and custom widgets keep their native behaviour."""
-    return _dark_boxes(t) + f"""
+    """Global chrome, and the windows' buttons and fields; other widget colours come from the palette, so QGIS
+    dialogs and custom widgets keep their native behaviour."""
+    return _dark_boxes(t) + dialog_qss(t) + f"""
 QMainWindow::separator {{ background: {t['border']}; width: 1px; height: 1px; }}
 QMainWindow::separator:hover {{ background: {t['accent']}; }}
 QDockWidget {{ font-weight: 600; }}
@@ -195,7 +247,8 @@ class ThemeManager:
         qss = app_qss(t)
         # nothing to do when the same theme is applied again and QGIS did not reset the stylesheet
         # (re-polishing every widget is the costly part of a theme switch)
-        if old == new and app.styleSheet() == qss:
+        chrome = main_qss(t)
+        if old == new and app.styleSheet() == qss and chrome in self.mw.styleSheet():
             for fn in list(self._listeners):
                 fn()
             return
@@ -204,10 +257,10 @@ class ThemeManager:
         # Setting the application stylesheet re-polishes every widget, which is
         # what makes stylesheet-styled QGIS panels pick up the new palette.
         app.setStyleSheet(qss)
-        if old != new:   # with the same colours this would only polish the whole window a second time
-            ss = self.mw.styleSheet()
-            marker = "/* biruni-theme */"
-            self.mw.setStyleSheet(ss.replace(marker, "") if marker in ss else ss + marker)
+        ss = self.mw.styleSheet()
+        if chrome not in ss:
+            parts = ss.split(MARK)
+            self.mw.setStyleSheet((parts[0] + parts[2] if len(parts) == 3 else ss) + chrome)
         for fn in list(self._listeners):
             fn()
 
