@@ -14,6 +14,7 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
                        QgsProject, QgsRectangle)
 from qgis.PyQt.QtCore import QDate, QDateTime, QMetaType, QTime
 
+from ..extent_check import has_place
 from ..i18n import tr
 from ..smart_table import ARABIC_DIGITS, normalise_text, parse_angle
 from .base import BiruniAlgorithm
@@ -345,21 +346,21 @@ def project_area_wgs84(prj=None):
     prj = prj or QgsProject.instance()
     if prj is None:
         return None
-    box = QgsRectangle()
+    box = None
     for lyr in prj.mapLayers().values():
-        if not lyr.isValid() or lyr.extent().isEmpty():
+        if not lyr.isValid() or not has_place(lyr.extent()):   # one point or a line is a place too
             continue
         try:
             xf = QgsCoordinateTransform(lyr.crs(), WGS84, prj.transformContext())
             ext = xf.transformBoundingBox(lyr.extent())
         except Exception:  # noqa: BLE001
             continue
-        if not ext.isEmpty() and ext.width() < 120 and ext.height() < 90:
-            if box.isEmpty():
+        if has_place(ext) and ext.width() < 120 and ext.height() < 90:
+            if box is None:
                 box = QgsRectangle(ext)
             else:
                 box.combineExtentWith(ext)
-    if not box.isEmpty():
+    if box is not None:
         c = box.center()
         if _valid(c.y(), c.x()):
             return (c.y(), c.x())

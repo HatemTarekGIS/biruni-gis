@@ -11,7 +11,12 @@ TOOL = "whitebox"
 
 
 class WhiteboxError(Exception):
-    pass
+    """A tool failed. ``panic``: it crashed inside (a Rust panic: its text means nothing to the user)."""
+
+    def __init__(self, message="", panic=False, tool=""):
+        super().__init__(message)
+        self.panic = panic
+        self.tool = tool
 
 
 def available():
@@ -48,5 +53,6 @@ def run(tool, wd, feedback=None, span=(0, 100), **args):
         raise WhiteboxError("cancelled")
     bad = [l for l in out.splitlines() if l.lower().startswith("error") or "panicked" in l]
     if code != 0 or bad:
-        raise WhiteboxError(f"{tool}: " + ("\n".join(bad) or out.strip()[-500:]))
+        raise WhiteboxError(f"{tool}: " + ("\n".join(bad) or out.strip()[-500:]),
+                            panic="panicked" in out, tool=tool)
     return out

@@ -243,8 +243,7 @@ def default_bands(xy, count=10):
 
 def cap_bands(xy, distances, max_pairs=4e6):
     """Drop the bands whose neighbour pairs would make the matrix too big."""
-    counts = wts.pair_count(xy, distances)
-    return [d for d, c in zip(distances, counts) if c <= max_pairs] or list(distances[:1])
+    return wts.bands_within(xy, distances, max_pairs) or list(distances[:1])
 
 
 # ---- co-location quotient -------------------------------------------------------------------------------

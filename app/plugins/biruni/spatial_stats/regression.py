@@ -22,6 +22,7 @@ import numpy as np
 from .common import chart_text, figure, perm_p, png, rng, say
 
 VIF_LIMIT = 7.5
+PERMUTATION_BLOCK_CELLS = 20_000_000   # one block of permutations is at most this many numbers (160 MB)
 
 
 # ---------------------------------------------------------------- model ---
@@ -163,8 +164,12 @@ def morans_i(values, w, permutations=999, seed=None):
     sims = []
     r = rng(seed)
     left = int(permutations)
-    while left > 0:  # permutations in blocks: W @ (n, block) is one sparse product per block
-        b = min(left, 200)
+    # permutations in blocks: W @ (n, block) is one sparse product per block. A block holds at most
+    # PERMUTATION_BLOCK_CELLS numbers whatever n is (200 columns of 1,000,000 values were 5 GB with the copies).
+    # The permutations come one after the other from the same generator, so the block size changes no number.
+    block = max(1, min(200, PERMUTATION_BLOCK_CELLS // max(n, 1)))
+    while left > 0:
+        b = min(left, block)
         zp = np.stack([r.permutation(z) for _ in range(b)], axis=1)
         sims.append(n / s0 * np.sum(zp * (w @ zp), axis=0) / zz)
         left -= b

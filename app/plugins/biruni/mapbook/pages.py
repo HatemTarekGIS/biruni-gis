@@ -237,7 +237,7 @@ class DataCover:
                 bb = QgsRectangle(bb.xMinimum() - 1e-6, bb.yMinimum() - 1e-6, bb.xMaximum() + 1e-6,
                                   bb.yMaximum() + 1e-6)
             self.index.addFeature(k, bb)
-            if self.extent.isEmpty():
+            if self.extent.isNull():   # not isEmpty(): a vertical or horizontal line has no width or height
                 self.extent = QgsRectangle(bb)
             else:
                 self.extent.combineExtentWith(bb)
@@ -348,7 +348,7 @@ def grid_cells(cover, cell_w, cell_h, fewest=True, keep_empty=False, tries=4):
     ``fewest``: try shifted grid origins and rows/columns placed on their own, keep the fewest cells (ties go to
     the plain aligned grid, whose neighbours line up)."""
     extent = cover.extent
-    if extent.isEmpty():
+    if extent.isNull():   # no data at all; a straight vertical or horizontal line still gets its pages
         return "plain", [], 0
     cols, rows = plain_grid(extent, cell_w, cell_h)
     plain = aligned_cells(cover, extent, cell_w, cell_h, 0, 0, keep_empty)

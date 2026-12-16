@@ -12,6 +12,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QButtonGroup, QComboBox, QDi
                                  QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QRadioButton, QTableWidget,
                                  QTableWidgetItem, QVBoxLayout, QWidget, QCheckBox)
 
+from ..extent_check import has_place, with_room
 from ..i18n import tr
 from . import sampling, store
 
@@ -637,7 +638,8 @@ class ResultsDialog(QDialog):
         canvas = self.plugin.iface.mapCanvas()
         box = QgsCoordinateTransform(self.rev.crs(), canvas.mapSettings().destinationCrs(),
                                      QgsProject.instance()).transformBoundingBox(self.rev.extent())
-        if not box.isEmpty():
+        if has_place(box):   # one point or a straight line gets a window too
+            box = with_room(box, geographic=canvas.mapSettings().destinationCrs().isGeographic())
             box.grow(max(box.width(), box.height()) * 0.08)
             canvas.setExtent(box)
             canvas.refresh()

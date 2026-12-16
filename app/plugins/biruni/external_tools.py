@@ -140,7 +140,8 @@ def run(args, cwd=None, feedback=None, progress=None, timeout=None, env=None):
 
 
 # folders the tools of this program make in the temporary folder; a crash or a forced close leaves them behind
-STALE_TEMP_PREFIXES = ("biruni_dwg_", "biruni_dxf_", "biruni_pdal_", "biruni_ground_", "biruni_align_", "biruni_pkg_")
+STALE_TEMP_PREFIXES = ("biruni_dwg_", "biruni_dxf_", "biruni_pdal_", "biruni_ground_", "biruni_align_", "biruni_pkg_",
+                        "biruni_wbt_")
 STALE_TEMP_DAYS = 1
 
 

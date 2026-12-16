@@ -131,11 +131,11 @@ def work_crs(project, layers=()):
             continue
         if not e.isFinite() or (e.width() == 0 and e.height() == 0 and e.xMinimum() == 0):
             continue
-        if ext.isEmpty():
+        if ext.isNull():   # not isEmpty(): one point or a straight line is a place and decides the zone too
             ext = QgsRectangle(e)
         else:
             ext.combineExtentWith(e)
-    c = ext.center() if not ext.isEmpty() else None
+    c = ext.center() if not ext.isNull() else None
     if c is None:
         return crs if crs.isValid() else QgsCoordinateReferenceSystem("EPSG:3857")
     return utm_for(c.x(), c.y())

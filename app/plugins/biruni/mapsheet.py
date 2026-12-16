@@ -23,6 +23,7 @@ from qgis.PyQt.QtCore import QRectF, Qt
 from qgis.PyQt.QtGui import QColor, QFont
 
 from . import i18n
+from .extent_check import has_area, has_place, with_room
 from .i18n import tr
 
 PAPERS = {"A4": (297, 210), "A3": (420, 297), "A2": (594, 420), "A1": (841, 594), "A0": (1189, 841)}
@@ -293,14 +294,14 @@ def build_layout(project, opt):
     mp.attemptResize(QgsLayoutSize(inner.width(), inner.height()))
     mp.setCrs(project.crs())
     extent = opt.extent
-    if extent is None or extent.isEmpty():
+    if not has_area(extent):
         extent = _layers_extent(project)
     if parcel_layer is not None:
         t = QgsCoordinateTransform(parcel_layer.crs(), project.crs(), project)
         pe = t.transformBoundingBox(parcel_layer.extent())
         extent = pe
-    if extent is not None and not extent.isEmpty():
-        e = QgsRectangle(extent)
+    if has_place(extent):   # one point or a straight line gets a window around it
+        e = with_room(extent, geographic=project.crs().isGeographic())
         e.scale(1.15)
         mp.zoomToExtent(e)
     if opt.scale:
@@ -585,8 +586,8 @@ def _layers_extent(project):
             e = t.transformBoundingBox(lyr.extent())
         except Exception:
             continue
-        if not e.isEmpty() and e.isFinite():
-            if ext.isEmpty():
+        if has_place(e):
+            if ext.isNull():
                 ext = QgsRectangle(e)
             else:
                 ext.combineExtentWith(e)

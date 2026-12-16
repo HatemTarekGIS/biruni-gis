@@ -8,6 +8,7 @@ from qgis.core import Qgis, QgsSettings, QgsVectorLayer
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import QApplication, QFileDialog, QProgressDialog
 
+from ..extent_check import has_place, with_room
 from ..i18n import tr
 from ..version import APP_NAME
 from . import core
@@ -107,13 +108,13 @@ def export_layers_dxf(layers, path, crs=None, include_labels=True, symbology_sca
     ext = None
     for l in layers:
         e = l.extent()
-        if e.isEmpty():
+        if not has_place(e):   # one point or a straight line is a place too
             continue
         if target_crs.isValid() and l.crs().isValid() and l.crs() != target_crs:
             e = QgsCoordinateTransform(l.crs(), target_crs, QgsProject.instance()).transformBoundingBox(e)
         ext = e if ext is None else (ext.combineExtentWith(e) or ext)
     if ext is not None:
-        ms.setExtent(ext)
+        ms.setExtent(with_room(ext, geographic=target_crs.isValid() and target_crs.isGeographic()))
     ex.setMapSettings(ms)
     ex.setDestinationCrs(target_crs)
     ex.setSymbologyExport(Qgis.FeatureSymbologyExport.PerFeature if include_labels

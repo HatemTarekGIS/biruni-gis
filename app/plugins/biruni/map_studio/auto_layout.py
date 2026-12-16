@@ -18,6 +18,7 @@ from qgis.PyQt.QtCore import QRectF, Qt
 from qgis.PyQt.QtGui import QColor
 
 from .. import i18n, mapsheet
+from ..extent_check import has_area, has_place, with_room
 from ..i18n import tr
 from . import intents, placement
 
@@ -108,7 +109,8 @@ def drawn_layers(project):
 
 
 def data_extent(project, layers, crs):
-    ext = QgsRectangle()
+    """The extent of the data layers in ``crs``, with room: one point or a straight line gets a window around it."""
+    ext = None
     for lyr in layers:
         if not placement.is_data_layer(lyr):
             continue
@@ -116,21 +118,23 @@ def data_extent(project, layers, crs):
             e = QgsCoordinateTransform(lyr.crs(), crs, project).transformBoundingBox(lyr.extent())
         except Exception:  # noqa: BLE001
             continue
-        if e.isEmpty() or not e.isFinite():
+        if not has_place(e):
             continue
-        if ext.isEmpty():
+        if ext is None:
             ext = QgsRectangle(e)
         else:
             ext.combineExtentWith(e)
-    if ext.isEmpty():
+    if ext is None:
         for lyr in layers:          # only basemaps: use their extent
             try:
                 ext = QgsCoordinateTransform(lyr.crs(), crs, project).transformBoundingBox(lyr.extent())
                 break
             except Exception:  # noqa: BLE001
                 continue
-    if not ext.isEmpty():
-        ext.scale(1.06)
+    if not has_place(ext):
+        return QgsRectangle()
+    ext = with_room(ext, geographic=crs.isGeographic())
+    ext.scale(1.06)
     return ext
 
 
@@ -280,7 +284,7 @@ def build(project=None, purpose="report", layers=None, extent=None, title=None, 
     country = _country(project, country)
     layers = list(layers) if layers else drawn_layers(project)
     crs = project.crs() if project.crs().isValid() else QgsCoordinateReferenceSystem("EPSG:3857")
-    ext = extent if extent is not None and not extent.isEmpty() else data_extent(project, layers, crs)
+    ext = extent if has_area(extent) else data_extent(project, layers, crs)
     title = title if title is not None else default_title(project, layers)
 
     if intent.delegate == "sheet" and page is None:

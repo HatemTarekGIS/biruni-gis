@@ -22,6 +22,7 @@ from qgis.core import (Qgis, QgsCoordinateTransform, QgsLayerTreeGroup, QgsLayer
                        QgsProviderRegistry, QgsRasterLayer, QgsRectangle, QgsSymbol, QgsVectorFileWriter,
                        QgsVectorLayer)
 
+from ..extent_check import has_area, has_place, with_room
 from ..i18n import tr
 from .cim_write import SymbolWriter, spatial_reference, to_sql
 
@@ -438,8 +439,9 @@ class _Writer:
              "cMYKColorProfile": "U.S. Web Coated (SWOP) v2", "autoFillFeatureCache": True}
         if sr:
             m["spatialReference"] = sr
-        ext = extent if extent is not None and not extent.isEmpty() else self.full_extent(crs)
-        if ext is not None and not ext.isEmpty():
+        ext = extent if has_area(extent) else self.full_extent(crs)
+        if has_place(ext):   # a single point or a straight line gets room, so Pro opens a real window
+            ext = with_room(ext, geographic=crs is not None and crs.isGeographic())
             m["defaultExtent"] = {"xmin": ext.xMinimum(), "ymin": ext.yMinimum(), "xmax": ext.xMaximum(),
                                   "ymax": ext.yMaximum()}
             if sr:
@@ -449,12 +451,12 @@ class _Writer:
 
     def full_extent(self, crs):
         ext = self.project.viewSettings().defaultViewExtent()
-        if not ext.isEmpty():
+        if has_place(ext):
             return QgsCoordinateTransform(ext.crs(), crs, self.project).transformBoundingBox(ext)
         rect = QgsRectangle()
         for lid in self.layer_uris:
             lyr = self.project.mapLayer(lid)
-            if lyr is None or not lyr.isSpatial() or lyr.extent().isEmpty():
+            if lyr is None or not lyr.isSpatial() or not has_place(lyr.extent()):
                 continue
             try:
                 rect.combineExtentWith(QgsCoordinateTransform(lyr.crs(), crs, self.project)
@@ -546,8 +548,9 @@ _MAP_PROPS = ("<PropertySet xsi:type='typens:PropertySet' xmlns:xsi='http://www.
 
 
 def _camera(ext, crs):
-    if ext is None or ext.isEmpty():
+    if not has_place(ext):
         return None
+    ext = with_room(ext, geographic=crs is not None and crs.isGeographic())
     w, h = ext.width(), ext.height()
     metres = w * (111320 if crs is not None and crs.isGeographic() else 1)
     return {"type": "CIMViewCamera", "pitch": -90, "scale": max(metres / 0.25, 1), "x": ext.center().x(),

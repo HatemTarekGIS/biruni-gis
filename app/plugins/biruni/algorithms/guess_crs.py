@@ -14,6 +14,7 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
 from qgis.PyQt.QtCore import QMetaType
 
 from .. import regional_crs
+from ..extent_check import has_place
 from ..i18n import lang, tr
 from ..smart_table import normalise_text
 from .base import BiruniAlgorithm
@@ -43,14 +44,44 @@ def haversine_km(lon1, lat1, lon2, lat2):
     return 2 * 6371.0088 * math.asin(min(1.0, math.sqrt(a)))
 
 
+_NUMBER = re.compile(r"-?\d(?:[\d,]*\d)?(?:\.\d+)?")      # a number, commas inside it allowed
+_THOUSANDS = re.compile(r"-?\d{1,3}(?:,\d{3})+(?:\.\d+)?$")    # 2,730,000.2
+_DECIMAL_COMMA = re.compile(r"-?\d+,\d{1,3}$")                  # 2730000,2
+
+
+def _line_numbers(s):
+    """The numbers of one line of pasted coordinates. A comma is read as
+    - a thousands separator in 667,000.5 and 2,730,000 (groups of exactly three);
+    - a decimal comma in 667000,5 when the line has no decimal point and every comma number is of that form (at
+      least two of them, one that cannot be thousands: 46,7 24,712);
+    - the separator between two numbers otherwise (512000,2734000; 1,2,3)."""
+    s = re.sub(r"(?<=\d)['\u2019](?=\d{3}(?!\d))", "", s)          # 667'000.5 (Swiss thousands)
+    tokens = _NUMBER.findall(s)
+    commas = [t for t in tokens if "," in t]
+    decimal_comma = ("." not in s and len(commas) >= 2 and all(_DECIMAL_COMMA.match(t) for t in commas)
+                     and any(not _THOUSANDS.match(t) for t in commas))
+    nums = []
+    for t in tokens:
+        if "," not in t:
+            nums.append(float(t))
+        elif decimal_comma:
+            nums.append(float(t.replace(",", ".")))
+        elif _THOUSANDS.match(t):
+            nums.append(float(t.replace(",", "")))
+        else:
+            nums.extend(float(part) for part in t.split(",") if part not in ("", "-"))
+    return nums
+
+
 def parse_pairs(text):
     """(x, y) pairs from pasted text, one point per line. With three or more
     numbers on a line, a leading point number is skipped; otherwise the first
-    two numbers are X and Y (a trailing height is ignored)."""
+    two numbers are X and Y (a trailing height is ignored). Thousands
+    separators (667,000.5) and decimal commas (667000,5) are read as such."""
     pairs = []
     for line in (text or "").splitlines():
         s = normalise_text(line)
-        nums = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", s)]
+        nums = _line_numbers(s)
         if len(nums) < 2:
             continue
         if len(nums) >= 3 and nums[0] == int(nums[0]) and abs(nums[0]) < min(abs(nums[1]), abs(nums[2])) / 10:
@@ -376,7 +407,7 @@ class GuessCrs(BiruniAlgorithm):
             location = (p.x(), p.y())
         elif self._given(parameters, self.EXTENT):
             extent = self.parameterAsExtent(parameters, self.EXTENT, context, WGS84)
-            if extent.isEmpty():
+            if not has_place(extent):   # a point or a straight line is still a place
                 extent = None
         if location is None and extent is None:
             feedback.pushWarning(tr("No location given: many systems may fit. Click where the data really is "
@@ -531,7 +562,7 @@ class WrongPlace(BiruniAlgorithm):
             location = (p.x(), p.y())
         elif GuessCrs._given(parameters, self.EXTENT):
             extent = self.parameterAsExtent(parameters, self.EXTENT, context, WGS84)
-            if extent.isEmpty():
+            if not has_place(extent):   # a point or a straight line is still a place
                 extent = None
         if location is None and extent is None:
             raise QgsProcessingException(tr("Click on the map where the data really is, or give the area."))

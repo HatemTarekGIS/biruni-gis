@@ -23,6 +23,27 @@ from .base import BiruniAlgorithm
 
 NODATA = -9999.0
 NICE_STEPS = (0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100)
+STRIP_CELLS = 3_000_000       # the two-surface volume reads this many cells at a time (about 150 MB of arrays)
+FOOT, US_FOOT = 0.3048, 1200.0 / 3937.0
+HEIGHT_UNITS = {"m": 1.0, "metre": 1.0, "metres": 1.0, "meter": 1.0, "meters": 1.0,
+                "ft": FOOT, "foot": FOOT, "feet": FOOT, "international foot": FOOT,
+                "us-ft": US_FOOT, "ftus": US_FOOT, "us foot": US_FOOT, "us survey foot": US_FOOT,
+                "us survey feet": US_FOOT}
+
+
+def horizontal_factor(layer):
+    """Metres in one unit of the layer's map units (1 for a metre system, 0.3048... for feet)."""
+    f = QgsUnitTypes.fromUnitToUnitFactor(layer.crs().mapUnits(), Qgis.DistanceUnit.Meters)
+    return float(f) if f and f > 0 else 1.0
+
+
+def vertical_factor(band, horizontal):
+    """(metres in one height unit, whether the file says it). A file that does not say is read with the unit of its
+    map (a raster in feet has heights in feet), which is what such files are."""
+    name = (band.GetUnitType() or "").strip().lower()
+    if name in HEIGHT_UNITS:
+        return HEIGHT_UNITS[name], True
+    return horizontal, False
 
 
 def pdal_exe():
@@ -700,7 +721,7 @@ class StockpileVolume(BiruniAlgorithm):
         srs = osr.SpatialReference()
         if wkt:
             srs.ImportFromWkt(wkt)
-        mem = ogr.GetDriverByName("Memory").CreateDataSource("")
+        mem = (ogr.GetDriverByName("MEM") or ogr.GetDriverByName("Memory")).CreateDataSource("")
         lyr = mem.CreateLayer("p", srs if wkt else None, ogr.wkbMultiPolygon)
         feat = ogr.Feature(lyr.GetLayerDefn())
         feat.SetGeometry(ogr.CreateGeometryFromWkb(bytes(geom.asWkb())))
@@ -709,12 +730,10 @@ class StockpileVolume(BiruniAlgorithm):
         return ds.GetRasterBand(1).ReadAsArray().astype(bool)
 
     @staticmethod
-    def _write_diff_raster(path, arr, gt, xoff, yoff, wkt, tolerance):
-        """Write Float32 difference GeoTIFF and its cut / unchanged / fill default legend."""
-        import numpy as np
+    def _create_diff_raster(path, w, h, gt, xoff, yoff, wkt):
+        """An empty Float32 difference GeoTIFF of w x h cells (written strip by strip; the caller closes it, then writes the legend)."""
         from osgeo import gdal
 
-        h, w = arr.shape
         drv = gdal.GetDriverByName("GTiff")
         out_ds = drv.Create(path, w, h, 1, gdal.GDT_Float32, ["COMPRESS=DEFLATE", "TILED=YES"])
         if out_ds is None:
@@ -722,9 +741,15 @@ class StockpileVolume(BiruniAlgorithm):
         out_ds.SetGeoTransform((gt[0] + xoff * gt[1], gt[1], 0, gt[3] + yoff * gt[5], 0, gt[5]))
         if wkt:
             out_ds.SetProjection(wkt)
-        band = out_ds.GetRasterBand(1)
-        band.SetNoDataValue(NODATA)
-        band.WriteArray(arr.astype("float32"))
+        out_ds.GetRasterBand(1).SetNoDataValue(NODATA)
+        return out_ds
+
+    @staticmethod
+    def _write_diff_raster(path, arr, gt, xoff, yoff, wkt, tolerance):
+        """Write Float32 difference GeoTIFF and its cut / unchanged / fill default legend."""
+        h, w = arr.shape
+        out_ds = StockpileVolume._create_diff_raster(path, w, h, gt, xoff, yoff, wkt)
+        out_ds.GetRasterBand(1).WriteArray(arr.astype("float32"))
         out_ds = None
         valid = arr != NODATA
         vmin = float(arr[valid].min()) if valid.any() else 0.0
@@ -767,10 +792,31 @@ class StockpileVolume(BiruniAlgorithm):
             raise QgsProcessingException(tr("Rotated rasters are not supported: warp the surface first."))
         band = ds.GetRasterBand(1)
         nodata = band.GetNoDataValue()
-        cell = abs(gt[1] * gt[5])
+        hf = horizontal_factor(surf)                    # metres per map unit: the areas and volumes are in metres
+        vf, vf_said = vertical_factor(band, hf)         # metres per height unit
+        vfb = vf
+        if base_layer is not None and base == 3:
+            try:
+                bds = gdal.Open(base_layer.source())
+                vfb = vertical_factor(bds.GetRasterBand(1), horizontal_factor(base_layer))[0]
+            finally:
+                bds = None
+        cell = abs(gt[1] * gt[5]) * hf * hf             # m²
         wkt = ds.GetProjection()
         sigma_z = self.parameterAsDouble(parameters, self.SIGMA_Z, context)
         cell_side = math.sqrt(cell)
+        if hf != 1.0:
+            feedback.pushInfo(tr("The surface is in {u}: areas and volumes are converted to metres "
+                                 "(1 {u} = {f:.7g} m).").format(u=QgsUnitTypes.toString(surf.crs().mapUnits()), f=hf))
+        if vf != 1.0:
+            if vf_said:
+                feedback.pushInfo(tr("The heights of the surface are in {u} (as the file says): they are "
+                                     "converted to metres.").format(u=band.GetUnitType()))
+            else:
+                feedback.pushWarning(tr("The file does not say the unit of its heights: they are taken in the unit "
+                                        "of its map, {u}, and converted to metres. If they are in metres, set the "
+                                        "unit of the raster band to metre first.").format(
+                    u=QgsUnitTypes.toString(surf.crs().mapUnits())))
 
         names = [("area_m2", QMetaType.Type.Double), ("base_level", QMetaType.Type.Double),
                  ("above_m3", QMetaType.Type.Double), ("below_m3", QMetaType.Type.Double),
@@ -790,29 +836,70 @@ class StockpileVolume(BiruniAlgorithm):
             xoff, yoff, w, h = self._window(ds, overlap)
             if w <= 0 or h <= 0:
                 raise QgsProcessingException(tr("The two elevation surfaces do not overlap."))
-            z = band.ReadAsArray(xoff, yoff, w, h).astype("float64")
-            bz = self._resample(base_layer.source(), gt, xoff, yoff, w, h, wkt)
-            valid = (z != nodata) & np.isfinite(z) if nodata is not None else np.isfinite(z)
-            valid &= np.isfinite(bz)
-            if not valid.any():
+            # strip by strip: two big surfaces never sit in memory whole (float64 copies of both, the difference...)
+            strip = max(1, min(h, STRIP_CELLS // max(w, 1)))
+            n_valid = n_above = n_below = n_unch = 0
+            s_above = s_below = s_base = s_abs = 0.0
+            zmin, zmax = math.inf, -math.inf
+            dmin, dmax = math.inf, -math.inf
+            out_ds = self._create_diff_raster(diff_path, w, h, gt, xoff, yoff, wkt) if diff_path else None
+            try:
+                for r0 in range(0, h, strip):
+                    if feedback.isCanceled():
+                        return {}
+                    rows = min(strip, h - r0)
+                    z = band.ReadAsArray(xoff, yoff + r0, w, rows).astype("float64")
+                    bz = self._resample(base_layer.source(), gt, xoff, yoff + r0, w, rows, wkt)
+                    valid = (z != nodata) & np.isfinite(z) if nodata is not None else np.isfinite(z)
+                    valid &= np.isfinite(bz)
+                    if vf != 1.0:
+                        z *= vf
+                    if vfb != 1.0:
+                        bz *= vfb
+                    if valid.any():
+                        raw_diff = np.where(valid, z - bz, NODATA)
+                        above_m = valid & (raw_diff > tol)
+                        below_m = valid & (raw_diff < -tol)
+                        unchanged_m = valid & (raw_diff >= -tol) & (raw_diff <= tol)
+                        s_above += float(raw_diff[above_m].sum())
+                        s_below += float((-raw_diff[below_m]).sum())
+                        n_above += int(above_m.sum())
+                        n_below += int(below_m.sum())
+                        n_unch += int(unchanged_m.sum())
+                        n_valid += int(valid.sum())
+                        s_base += float(bz[valid].sum())
+                        dv = raw_diff[valid]
+                        s_abs += float(np.abs(dv).sum())
+                        dmin, dmax = min(dmin, float(dv.min())), max(dmax, float(dv.max()))
+                        zv = z[valid]
+                        zmin, zmax = min(zmin, float(zv.min())), max(zmax, float(zv.max()))
+                    else:
+                        raw_diff = np.full(z.shape, NODATA)
+                    if out_ds is not None:
+                        out_ds.GetRasterBand(1).WriteArray(raw_diff.astype("float32"), 0, r0)
+                    feedback.setProgress(90.0 * (r0 + rows) / h)
+                    z = bz = valid = raw_diff = None
+                if out_ds is not None:
+                    out_ds.FlushCache()
+            finally:
+                out_ds = None
+            if n_valid == 0:
+                if diff_path and os.path.exists(diff_path):
+                    os.remove(diff_path)
                 raise QgsProcessingException(tr("No overlapping valid elevation cells were found between the two surfaces."))
-            raw_diff = np.where(valid, z - bz, NODATA)
-            above_m = valid & (raw_diff > tol)
-            below_m = valid & (raw_diff < -tol)
-            unchanged_m = valid & (raw_diff >= -tol) & (raw_diff <= tol)
-            above = float(raw_diff[above_m].sum() * cell)
-            below = float((-raw_diff[below_m]).sum() * cell)
-            above_area = float(above_m.sum() * cell)
-            below_area = float(below_m.sum() * cell)
-            unchanged_area = float(unchanged_m.sum() * cell)
-            area = float(valid.sum() * cell)
-            base_value = float(bz[valid].mean())
-            zv = z[valid]
-            thickness = float(np.abs(raw_diff[valid]).mean())
+            above = s_above * cell
+            below = s_below * cell
+            above_area = float(n_above * cell)
+            below_area = float(n_below * cell)
+            unchanged_area = float(n_unch * cell)
+            area = float(n_valid * cell)
+            base_value = s_base / n_valid
+            thickness = s_abs / n_valid
             ov_geom = QgsGeometry.fromRect(overlap)
-            sigma_v, sigma_e = self.uncertainty_parts(area, ov_geom.constGet().perimeter(), cell_side,
+            sigma_v, sigma_e = self.uncertainty_parts(area, ov_geom.constGet().perimeter() * hf, cell_side,
                                                       sigma_z, thickness)
             sigma = math.hypot(sigma_v, sigma_e)
+            valid_sum = n_valid
             fields = QgsFields()
             fields.append(QgsField("name", QMetaType.Type.QString))
             for n, t in names:
@@ -822,15 +909,15 @@ class StockpileVolume(BiruniAlgorithm):
             out = QgsFeature(fields)
             out.setGeometry(ov_geom)
             out.setAttributes([tr("Overlap"), round(area, 3), round(base_value, 3), round(above, 3), round(below, 3),
-                               round(above - below, 3), round(float(zv.min()), 3), round(float(zv.max()), 3),
-                               round(100.0 * valid.sum() / max(w * h, 1), 1), round(sigma, 3), round(1.96 * sigma, 3)])
+                               round(above - below, 3), round(zmin, 3), round(zmax, 3),
+                               round(100.0 * valid_sum / max(w * h, 1), 1), round(sigma, 3), round(1.96 * sigma, 3)])
             sink.addFeature(out, QgsFeatureSink.Flag.FastInsert)
             report_rows = [{
                 "name": tr("Overlap"), "area": area, "base": base_value, "above": above, "below": below,
                 "net": above - below, "sigma": sigma, "sigma95": 1.96 * sigma,
-                "sigma_v": sigma_v, "sigma_e": sigma_e, "covered": 100.0 * valid.sum() / max(w * h, 1)}]
+                "sigma_v": sigma_v, "sigma_e": sigma_e, "covered": 100.0 * valid_sum / max(w * h, 1)}]
             if diff_path:
-                self._write_diff_raster(diff_path, raw_diff, gt, xoff, yoff, wkt, tol)
+                write_cut_fill_style(diff_path, tolerance=tol, vmin=dmin, vmax=dmax)
             feedback.pushInfo(tr("Above the base: {a:,.2f} m³ · below: {b:,.2f} m³ · net: {n:,.2f} m³.").format(
                 a=above, b=below, n=above - below))
             results = {self.OUTPUT: sid, "ABOVE_M3": above, "BELOW_M3": below, "NET_M3": above - below,
@@ -879,6 +966,9 @@ class StockpileVolume(BiruniAlgorithm):
         totals = {"above": 0.0, "below": 0.0, "above_area": 0.0, "below_area": 0.0, "unchanged_area": 0.0}
         total = len(feats) or 1
         any_valid = False
+        raster_rect = QgsGeometry.fromRect(surf.extent())
+        raster_box = surf.extent()
+        reaching_out = []
         for i, f in enumerate(feats):
             if feedback.isCanceled():
                 return {}
@@ -892,16 +982,30 @@ class StockpileVolume(BiruniAlgorithm):
                 z = band.ReadAsArray(xoff, yoff, w, h).astype("float64")
                 inside = self._mask(geom, gt, xoff, yoff, w, h, wkt)
                 valid = inside & (z != nodata) & np.isfinite(z) if nodata is not None else inside & np.isfinite(z)
+                if vf != 1.0:
+                    z *= vf
                 n_in = int(inside.sum())
+                # cells the polygon has outside the raster count as missing, not as absent from the polygon
+                n_all = n_in
+                if not raster_box.contains(geom.boundingBox()):
+                    outside = geom.difference(raster_rect)
+                    if not outside.isNull() and not outside.isEmpty():
+                        n_all += outside.area() / abs(gt[1] * gt[5])
+                if n_all > n_in + 0.5:
+                    reaching_out.append(100.0 * (n_all - n_in) / n_all)
                 if base == 3:
                     bz = self._resample(base_layer.source(), gt, xoff, yoff, w, h, wkt)
                     valid &= np.isfinite(bz)
+                    if vfb != 1.0:
+                        bz *= vfb
                     ref = bz
                     base_value = float(np.nanmean(np.where(valid, bz, np.nan))) if valid.any() else None
                 elif base == 2:
                     ref = base_value = level
                 else:
                     edge = self._edge_values(geom, surf, max(abs(gt[1]), abs(gt[5])))
+                    if vf != 1.0:
+                        edge = [v * vf for v in edge]
                     base_value = (min(edge) if base == 0 else sum(edge) / len(edge)) if edge else None
                     ref = base_value
                 if base_value is not None and valid.any():
@@ -923,18 +1027,18 @@ class StockpileVolume(BiruniAlgorithm):
                     zv = z[valid]
                     area = n_in * cell
                     thickness = float(np.abs(diff[valid]).mean())
-                    sigma_v, sigma_e = self.uncertainty_parts(area, geom.constGet().perimeter(), cell_side,
+                    sigma_v, sigma_e = self.uncertainty_parts(area, geom.constGet().perimeter() * hf, cell_side,
                                                               sigma_z, thickness)
                     sigma = math.hypot(sigma_v, sigma_e)
                     vals = [round(area, 3), round(base_value, 3), round(above, 3), round(below, 3),
                             round(above - below, 3), round(float(zv.min()), 3), round(float(zv.max()), 3),
-                            round(100.0 * valid.sum() / max(n_in, 1), 1), round(sigma, 3), round(1.96 * sigma, 3)]
+                            round(100.0 * valid.sum() / max(n_all, 1), 1), round(sigma, 3), round(1.96 * sigma, 3)]
                     report_rows.append({
                         "name": str(f[label_field]) if label_field and f[label_field] not in (None, "") else
                         str(f.id()), "area": area, "base": base_value, "above": above, "below": below,
                         "net": above - below, "sigma": sigma, "sigma95": 1.96 * sigma,
                         "sigma_v": sigma_v, "sigma_e": sigma_e,
-                        "covered": 100.0 * valid.sum() / max(n_in, 1)})
+                        "covered": 100.0 * valid.sum() / max(n_all, 1)})
             out = QgsFeature(fields)
             out.setGeometry(f.geometry())
             out.setAttributes(list(f.attributes()) + vals)
@@ -942,6 +1046,10 @@ class StockpileVolume(BiruniAlgorithm):
             feedback.setProgress(100 * (i + 1) / total)
         if not any_valid:
             raise QgsProcessingException(tr("None of the polygons overlapped valid elevation cells."))
+        if reaching_out:
+            feedback.pushWarning(tr("Polygons reaching outside the surface: {n} (up to {p:.0f}% of one polygon). Only "
+                                    "the part over the surface is measured; the covered % column says how much of "
+                                    "each polygon was measured.").format(n=len(reaching_out), p=max(reaching_out)))
         if diff_path and diff_grid is not None:
             self._write_diff_raster(diff_path, diff_grid, gt, gx0, gy0, wkt, tol)
         feedback.pushInfo(tr("Above the base: {a:,.2f} m³ · below: {b:,.2f} m³ · net: {n:,.2f} m³.").format(

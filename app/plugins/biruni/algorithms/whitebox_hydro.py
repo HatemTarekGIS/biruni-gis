@@ -7,20 +7,35 @@ Three one-click tools the GRASS-based "Streams and watersheds from a DEM" does n
 The DEM is conditioned by breaching (least-cost cuts through roads and embankments) before filling what is left,
 which keeps valleys in their place better than filling alone.
 """
+import gc
 import math
 import os
+import shutil
 import tempfile
+import time
 
 from qgis.core import (Qgis, QgsDistanceArea, QgsFeature, QgsFeatureSink, QgsField, QgsFields, QgsGeometry,
                        QgsProcessingException, QgsProcessingParameterFeatureSink,
                        QgsProcessingParameterFeatureSource, QgsProcessingParameterNumber,
                        QgsProcessingParameterRasterDestination, QgsProcessingParameterRasterLayer, QgsRectangle,
-                       QgsVectorLayer, QgsWkbTypes)
+                       QgsWkbTypes)
 from qgis.PyQt.QtCore import QMetaType
 
 from .. import whitebox as wbt
 from ..i18n import tr
 from .base import BiruniAlgorithm
+
+
+BIG_DEM_CELLS = 50_000_000
+MIN_STREAM_CELLS = 10
+
+
+def _round_down(x, digits=3):
+    """x cut (never rounded up) to ``digits`` significant digits: a limit that is still allowed."""
+    if x <= 0:
+        return 0.0
+    k = digits - 1 - math.floor(math.log10(x))
+    return math.floor(x * 10 ** k) / 10 ** k
 
 
 def _why(e):
@@ -29,12 +44,36 @@ def _why(e):
         return tr("WhiteboxTools, the terrain engine, is not installed with the program.")
     if s == "cancelled":
         return tr("Cancelled.")
+    if getattr(e, "panic", False):
+        return tr("The terrain engine stopped on this DEM at the step {tool} and gave no result. Check the values "
+                  "you chose (for example the minimum area) or try a smaller DEM.").format(
+            tool=getattr(e, "tool", "") or "?")
     return tr("WhiteboxTools failed: {e}").format(e=s[-600:])
 
 
 class _WhiteboxAlgorithm(BiruniAlgorithm):
     GROUP = "Hydrology"
     GROUP_ID = "hydrology"
+    wd = None
+
+    def processAlgorithm(self, parameters, context, feedback):  # noqa: N802
+        """The work folder (the DEM copy, every step's raster: up to a gigabyte on a big DEM) is always removed:
+        after a result, after an error and after Cancel."""
+        try:
+            return self._run(parameters, context, feedback)
+        finally:
+            self._cleanup()
+
+    def _cleanup(self):
+        wd, self.wd = self.wd, None
+        if not wd:
+            return
+        for _ in range(3):                      # a file a library still holds is let go a moment later
+            shutil.rmtree(wd, ignore_errors=True)
+            if not os.path.exists(wd):
+                return
+            gc.collect()
+            time.sleep(0.2)
 
     def _start(self, dem, context, feedback):
         from osgeo import gdal
@@ -43,15 +82,20 @@ class _WhiteboxAlgorithm(BiruniAlgorithm):
             raise QgsProcessingException(_why("missing"))
         if dem is None:
             raise QgsProcessingException(tr("Choose the elevation (DEM)."))
-        wd = tempfile.mkdtemp(prefix="biruni_wbt_")
+        wd = self.wd = tempfile.mkdtemp(prefix="biruni_wbt_")
         gdal.UseExceptions()
-        src = gdal.Open(dem.source())
+        try:
+            src = gdal.Open(dem.source())
+        except RuntimeError:
+            src = None
         if src is None:
             raise QgsProcessingException(tr("Could not read {p}").format(p=dem.source()))
-        nd = src.GetRasterBand(1).GetNoDataValue()
-        gdal.Translate(os.path.join(wd, "dem.tif"), src, format="GTiff", outputType=gdal.GDT_Float32,
-                       bandList=[1], noData=nd if nd is not None else -32768.0)
-        src = None
+        try:
+            nd = src.GetRasterBand(1).GetNoDataValue()
+            gdal.Translate(os.path.join(wd, "dem.tif"), src, format="GTiff", outputType=gdal.GDT_Float32,
+                           bandList=[1], noData=nd if nd is not None else -32768.0)
+        finally:
+            src = None
         crs = dem.crs()
         da = QgsDistanceArea()
         da.setSourceCrs(crs, context.transformContext())
@@ -66,7 +110,11 @@ class _WhiteboxAlgorithm(BiruniAlgorithm):
         self.cell_m = math.sqrt(self.cell_m2) if self.cell_m2 > 0 else 0
         if self.cell_m2 <= 0:
             raise QgsProcessingException(tr("The DEM has no cell size."))
-        self.wd, self.crs, self.da, self.dem = wd, crs, da, dem
+        cells = dem.width() * dem.height()
+        if cells > BIG_DEM_CELLS:
+            feedback.pushWarning(tr("The DEM has {n} million cells: this can take several minutes and several "
+                                    "gigabytes of memory and disk.").format(n=round(cells / 1e6)))
+        self.crs, self.da, self.dem = crs, da, dem
         return wd
 
     def _wbt(self, tool, feedback, span, **args):
@@ -89,6 +137,16 @@ class _WhiteboxAlgorithm(BiruniAlgorithm):
         self._wbt("D8FlowAccumulation", feedback, (m + (b - m) / 2, b), input="d8.tif", pntr=True,
                   output="acc.tif", out_type="cells")
 
+    def _largest_accumulation(self):
+        """The most cells that drain to one cell of acc.tif (read from the file's statistics, no array in memory)."""
+        from osgeo import gdal
+
+        ds = gdal.Open(os.path.join(self.wd, "acc.tif"))
+        try:
+            return float(ds.GetRasterBand(1).ComputeRasterMinMax(False)[1])
+        finally:
+            ds = None
+
     def _read(self, name):
         from osgeo import gdal
 
@@ -97,6 +155,28 @@ class _WhiteboxAlgorithm(BiruniAlgorithm):
         arr = band.ReadAsArray().astype("float64")
         nd = band.GetNoDataValue()
         return arr, nd, ds.GetGeoTransform(), ds.GetProjection()
+
+    @staticmethod
+    def _features(path):
+        """(field names, [(QgsGeometry, {field: value})]) of a vector file the tool wrote, read once and let go.
+        Read with GDAL directly: QGIS keeps a layer's file open in a connection pool for a while, and a file that is
+        open cannot be deleted on Windows."""
+        from osgeo import ogr
+
+        ds = ogr.Open(path)
+        try:
+            lyr = ds.GetLayer(0)
+            names = [lyr.GetLayerDefn().GetFieldDefn(i).GetName() for i in range(lyr.GetLayerDefn().GetFieldCount())]
+            rows = []
+            for f in lyr:
+                gref = f.GetGeometryRef()
+                g = QgsGeometry()
+                if gref is not None:
+                    g.fromWkb(bytes(gref.ExportToWkb()))
+                rows.append((g, {n: f.GetField(n) for n in names}))
+            return names, rows
+        finally:
+            lyr = ds = None
 
     def _regions(self, labels, gt, wkt):
         """{label: QgsGeometry} of a raster of region numbers (0 = none)."""
@@ -149,7 +229,7 @@ class WatershedAtPoints(_WhiteboxAlgorithm):
             self.SNAPPED, tr("Outlets on the stream"), Qgis.ProcessingSourceType.VectorPoint, optional=True,
             createByDefault=False))
 
-    def processAlgorithm(self, parameters, context, feedback):  # noqa: N802
+    def _run(self, parameters, context, feedback):
         from osgeo import ogr, osr
         from qgis.core import QgsCoordinateTransform
 
@@ -208,10 +288,9 @@ class WatershedAtPoints(_WhiteboxAlgorithm):
         fields.append(QgsField("area_ha", QMetaType.Type.Double))
         sink, sid = self.parameterAsSink(parameters, self.OUTPUT, context, fields, Qgis.WkbType.MultiPolygon,
                                          self.crs)
-        snapped = QgsVectorLayer(os.path.join(wd, "snapped.shp"), "snapped", "ogr")
         order = {}
-        for n, f in enumerate(snapped.getFeatures(), 1):
-            order[n] = f
+        for n, (g, _attrs) in enumerate(self._features(os.path.join(wd, "snapped.shp"))[1], 1):
+            order[n] = g
         for k in sorted(regions):
             g = regions[k]
             area = self.da.measureArea(g)
@@ -226,9 +305,9 @@ class WatershedAtPoints(_WhiteboxAlgorithm):
         pf.append(QgsField("outlet", QMetaType.Type.Int))
         psink, pid = self.parameterAsSink(parameters, self.SNAPPED, context, pf, Qgis.WkbType.Point, self.crs)
         if psink is not None:
-            for n, f in order.items():
+            for n, g in order.items():
                 feat = QgsFeature(pf)
-                feat.setGeometry(f.geometry())
+                feat.setGeometry(g)
                 feat.setAttributes([n])
                 psink.addFeature(feat, QgsFeatureSink.Flag.FastInsert)
             out[self.SNAPPED] = pid
@@ -261,7 +340,7 @@ class PondingSpots(_WhiteboxAlgorithm):
         self.addParameter(QgsProcessingParameterRasterDestination(
             self.DEPTH, tr("Water depth"), optional=True, createByDefault=False))
 
-    def processAlgorithm(self, parameters, context, feedback):  # noqa: N802
+    def _run(self, parameters, context, feedback):
         import numpy as np
         from scipy import ndimage
 
@@ -339,7 +418,7 @@ class FloodZoneAlongStreams(_WhiteboxAlgorithm):
         self.addParameter(QgsProcessingParameterRasterDestination(
             self.HAND, tr("Height above the stream"), optional=True, createByDefault=False))
 
-    def processAlgorithm(self, parameters, context, feedback):  # noqa: N802
+    def _run(self, parameters, context, feedback):
         import numpy as np
         from scipy import ndimage
 
@@ -349,10 +428,25 @@ class FloodZoneAlongStreams(_WhiteboxAlgorithm):
         height = self.parameterAsDouble(parameters, self.HEIGHT, context)
         cells = dem.width() * dem.height()
         threshold = round(min_area * 1e6 / self.cell_m2) if min_area > 0 else round(cells * 0.005)
-        threshold = max(int(threshold), 10)
+        threshold = max(int(threshold), MIN_STREAM_CELLS)
         feedback.pushInfo(tr("A stream drains at least {n} cells ({a:.3f} km²).").format(
             n=threshold, a=threshold * self.cell_m2 / 1e6))
         self._condition(feedback, (0, 40))
+        largest = self._largest_accumulation()
+        if largest < MIN_STREAM_CELLS:
+            raise QgsProcessingException(tr(
+                "No place of this DEM collects enough water to make a stream: the largest drains only {n} cells. "
+                "Use a larger DEM.").format(n=int(largest)))
+        if threshold > largest:
+            if min_area > 0:
+                fit = largest * self.cell_m2 / 1e6
+                raise QgsProcessingException(tr(
+                    "The minimum drainage area ({a:g} km²) is larger than any stream this DEM can have: the "
+                    "largest area that drains to one cell is {m} km². Use {m} km² or less, or 0 for automatic.").format(
+                    a=min_area, m=f"{_round_down(fit):g}"))
+            threshold = max(int(largest), 1)
+            feedback.pushInfo(tr("The DEM is small for streams: the stream limit is lowered to {n} cells.").format(
+                n=threshold))
         self._wbt("ExtractStreams", feedback, (40, 45), flow_accum="acc.tif", output="streams.tif",
                   threshold=threshold, zero_background=True)
         self._wbt("StrahlerStreamOrder", feedback, (45, 55), d8_pntr="d8.tif", streams="streams.tif",
@@ -392,11 +486,9 @@ class FloodZoneAlongStreams(_WhiteboxAlgorithm):
         sf.append(QgsField("strahler", QMetaType.Type.Int))
         sf.append(QgsField("length_m", QMetaType.Type.Double))
         ssink, ssid = self.parameterAsSink(parameters, self.STREAMS, context, sf, Qgis.WkbType.LineString, self.crs)
-        sl = QgsVectorLayer(os.path.join(self.wd, "streams.shp"), "streams", "ogr")
-        names = [f.name() for f in sl.fields()]
+        names, strm_feats = self._features(os.path.join(self.wd, "streams.shp"))
         val = "STRM_VAL" if "STRM_VAL" in names else (names[-1] if names else None)
-        for m, f in enumerate(sl.getFeatures(), 1):
-            g = f.geometry()
+        for m, (g, attrs) in enumerate(strm_feats, 1):
             if g.isNull() or g.isEmpty():
                 continue
             for part in g.asGeometryCollection():
@@ -404,7 +496,7 @@ class FloodZoneAlongStreams(_WhiteboxAlgorithm):
                     continue
                 feat = QgsFeature(sf)
                 feat.setGeometry(part)
-                feat.setAttributes([m, int(f[val]) if val and f[val] is not None else None,
+                feat.setAttributes([m, int(attrs[val]) if val and attrs[val] is not None else None,
                                     round(self.da.measureLength(part), 2)])
                 ssink.addFeature(feat, QgsFeatureSink.Flag.FastInsert)
         out = {self.ZONE: sid, self.STREAMS: ssid}

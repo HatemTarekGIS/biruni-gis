@@ -25,6 +25,7 @@ block. A golden-section search needs ~15-25 evaluations; tr(S'S), local standard
 condition numbers are computed once, at the chosen bandwidth. 3,000 features take a few seconds.
 """
 import math
+import time
 
 import numpy as np
 
@@ -38,9 +39,15 @@ COND_LIMIT = 30
 GOLDEN = (math.sqrt(5) - 1) / 2
 
 
+class Cancelled(Exception):
+    """The user pressed Cancel while the bandwidth was searched or the model fitted."""
+
+
 class GWR:
-    def __init__(self, coords, y, X, names=None, kernel=ADAPTIVE_BISQUARE):
-        """coords (n,2) in metres, y (n,), X (n,m) without the constant (one is added)."""
+    def __init__(self, coords, y, X, names=None, kernel=ADAPTIVE_BISQUARE, should_stop=None, progress=None):
+        """coords (n,2) in metres, y (n,), X (n,m) without the constant (one is added).
+        should_stop: callable, True when the user cancelled (checked before every block of rows: a Cancelled is
+        raised). progress: callable(fraction 0..1) of the call in hand (search, fit)."""
         self.coords = np.asarray(coords, dtype=float)
         self.y = np.asarray(y, dtype=float)
         n = len(self.y)
@@ -56,6 +63,18 @@ class GWR:
         self._xy = self.X * self.y[:, None]
         self.block = max(1, min(n, int(2_000_000 // max(n, 1))))
         self.history = []  # (bandwidth, AICc) of every evaluation
+        self.should_stop = should_stop
+        self.progress = progress
+        self._span = (0.0, 1.0)  # the part of the call's progress the pass in hand covers
+
+    def _check(self):
+        if self.should_stop is not None and self.should_stop():
+            raise Cancelled()
+
+    def _report(self, k, total):
+        if self.progress is not None:
+            a, b = self._span
+            self.progress(min(1.0, a + (b - a) * k / max(total, 1)))
 
     # ------------------------------------------------------------ weights
     def weights(self, rows, bw):
@@ -106,7 +125,9 @@ class GWR:
             var_diag = np.empty((n, p))
             cond = np.empty(n)
             tr_ss = 0.0
+        n_blocks = -(-n // self.block)
         for start in range(0, n, self.block):
+            self._check()
             rows = np.arange(start, min(n, start + self.block))
             w = self.weights(rows, bw)
             A = (w @ self._xx).reshape(len(rows), p, p)
@@ -124,6 +145,7 @@ class GWR:
                 dg = np.sqrt(np.clip(np.einsum("cii->ci", A), 1e-300, None))
                 ev = np.linalg.eigvalsh(A / (dg[:, :, None] * dg[:, None, :]))
                 cond[rows] = np.sqrt(ev[:, -1] / np.clip(ev[:, 0], 1e-300, None))
+            self._report(start // self.block + 1, n_blocks)
         fitted = np.sum(self.X * beta, axis=1)
         resid = self.y - fitted
         rss = float(resid @ resid)
@@ -139,6 +161,34 @@ class GWR:
         self.history.append((float(bw), a))
         return a
 
+    @staticmethod
+    def expected_evaluations(a, b, integer, max_iter=60):
+        """How many bandwidths the golden-section search tries between a and b (the two ends included)."""
+        tol = 1.0 if integer else (b - a) * 1e-4
+        if b - a <= tol:
+            return 4
+        return min(max_iter, int(math.ceil(math.log(tol / (b - a)) / math.log(GOLDEN)))) + 4
+
+    def plan(self, lower=None, upper=None):
+        """(seconds of one bandwidth evaluation, evaluations of a search, seconds of the whole search + final fit),
+        measured on one block of rows of the data in hand: n x n weights make the time grow with n squared, and a
+        run of 30,000 features is minutes, not seconds."""
+        n = self.n
+        lo, hi = self.bounds()
+        a = float(lower if lower is not None else lo)
+        b = float(upper if upper is not None else hi)
+        evals = self.expected_evaluations(a, b, self.kernel == ADAPTIVE_BISQUARE)
+        rows = np.arange(0, min(n, self.block))
+        took = []
+        for _ in range(2):  # the first block pays for loading the libraries: the second one is timed
+            t0 = time.perf_counter()
+            w = self.weights(rows, (a + b) / 2)
+            A = (w @ self._xx).reshape(len(rows), self.p, self.p)
+            self._solve(A, np.stack([w @ self._xy, self.X[rows]], axis=2))
+            took.append(time.perf_counter() - t0)
+        per_eval = took[-1] * (-(-n // self.block))
+        return per_eval, evals, per_eval * (evals + 4)   # the final fit costs about four evaluations
+
     def search(self, lower=None, upper=None, max_iter=60):
         """Golden-section search of the bandwidth that minimises AICc."""
         lo, hi = self.bounds()
@@ -147,11 +197,15 @@ class GWR:
         integer = self.kernel == ADAPTIVE_BISQUARE
         tol = 1.0 if integer else (b - a) * 1e-4
         cache = {}
+        expected = self.expected_evaluations(a, b, integer, max_iter)
+        done = [0]
 
         def f(x):
             x = float(round(x)) if integer else x
             if x not in cache:
+                self._span = (min(1.0, done[0] / expected), min(1.0, (done[0] + 1) / expected))
                 cache[x] = self.aicc(x)
+                done[0] += 1
             return cache[x]
 
         c = b - GOLDEN * (b - a)
@@ -176,6 +230,7 @@ class GWR:
 
         if bw is None:
             bw = self.search()
+        self._span = (0.0, 0.85)
         r = self._pass(bw, full=True)
         n, p = self.n, self.p
         delta1 = n - 2 * r["tr_s"] + r["tr_ss"]
@@ -190,11 +245,15 @@ class GWR:
         dev2 = (self.y - self.y.mean()) ** 2
         e2 = r["resid"] ** 2
         local_r2 = np.empty(n)
+        self._span = (0.85, 1.0)
+        n_blocks = -(-n // self.block)
         for start in range(0, n, self.block):
+            self._check()
             rows = np.arange(start, min(n, start + self.block))
             w = self.weights(rows, bw)
             tss = w @ dev2
             local_r2[rows] = np.where(tss > 0, 1 - (w @ e2) / np.where(tss > 0, tss, 1), np.nan)
+            self._report(start // self.block + 1, n_blocks)
         tss = float(dev2.sum())
         r2 = 1 - r["rss"] / tss if tss > 0 else 0.0
         adj_r2 = 1 - (1 - r2) * (n - 1) / (n - enp - 1) if n - enp - 1 > 0 else math.nan

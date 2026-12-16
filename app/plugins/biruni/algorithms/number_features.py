@@ -10,6 +10,8 @@ from qgis.PyQt.QtCore import QMetaType
 from ..i18n import tr
 from .base import BiruniAlgorithm
 
+ROW_SEARCH_STEPS = 600      # cuts tried by point_tolerance, from the biggest gap down
+
 ORDERS = [
     "Rows: top to bottom, left to right",
     "Rows: top to bottom, right to left",
@@ -59,7 +61,7 @@ class NumberFeatures(BiruniAlgorithm):
         source = self.parameterAsSource(parameters, self.INPUT, context)
         if source is None:
             raise QgsProcessingException(self.invalidSourceError(parameters, self.INPUT))
-        name = (self.parameterAsString(parameters, self.FIELD, context) or "num").strip()
+        name = (self.parameterAsString(parameters, self.FIELD, context) or "").strip() or "num"
         order = self.parameterAsEnum(parameters, self.ORDER, context)
         expr_text = self.parameterAsExpression(parameters, self.EXPRESSION, context)
         tol = self.parameterAsDouble(parameters, self.TOLERANCE, context)
@@ -91,19 +93,30 @@ class NumberFeatures(BiruniAlgorithm):
                           "key": key, "group": f[group_by] if group_by else None})
 
         located = [d for d in feats if d["p"] is not None]
+        auto_points = False
         if order in (0, 1, 2, 3) and tol <= 0 and located:
             sizes = [d["h"] if order in (0, 1) else d["w"] for d in located]
             sizes = [s for s in sizes if s > 0]
+            auto_points = not sizes             # points: no size to take the row height from, see point_tolerance
             tol = statistics.median(sizes) * 0.5 if sizes else 0.0
-            feedback.pushInfo(tr("Automatic tolerance: {t}").format(t=round(tol, 6)))
+            if not auto_points:
+                feedback.pushInfo(tr("Automatic tolerance: {t}").format(t=round(tol, 6)))
 
         groups = {}
         for d in feats:
             groups.setdefault(d["group"], []).append(d)
 
         numbers = {}
+        shown = False
         for gkey in sorted(groups, key=lambda k: (k is None, str(k))):
-            ordered = self._order(groups[gkey], order, tol)
+            g_tol = tol
+            if auto_points:
+                pts = [d["p"] for d in groups[gkey] if d["p"] is not None]
+                g_tol = self.point_tolerance([p.y() if order in (0, 1) else p.x() for p in pts])
+                if not shown and g_tol > 0:
+                    shown = True
+                    feedback.pushInfo(tr("Automatic tolerance: {t}").format(t=round(g_tol, 6)))
+            ordered = self._order(groups[gkey], order, g_tol)
             n = start
             for d in ordered:
                 numbers[d["f"].id()] = f"{prefix}{n}" if prefix else n
@@ -124,6 +137,39 @@ class NumberFeatures(BiruniAlgorithm):
             out.setAttributes([f[k] for k in kept] + [numbers.get(f.id())])
             sink.addFeature(out, QgsFeatureSink.Flag.FastInsert)
         return {self.OUTPUT: dest}
+
+    @staticmethod
+    def point_tolerance(values):
+        """The row (or column) tolerance of points, which have no height to take it from: ``values`` are their
+        coordinates across the rows (y for rows, x for columns). Sorted, the points of one row lie close together
+        and the next row starts after a bigger gap. The tolerance is the widest row found when the values are cut at
+        the biggest gaps, as many cuts as still leave every row narrower than the gap that follows it. 0 (every
+        point alone, as before) when the points already share their coordinates exactly, or show no rows at all."""
+        import numpy as np
+
+        v = np.sort(np.asarray(values, dtype=float))
+        n = len(v)
+        if n < 3:
+            return 0.0
+        gaps = np.diff(v)
+        cand = np.unique(gaps)                      # the gap sizes, smallest first
+        if len(cand) < 2:                           # all gaps alike: every row exact (or no row at all)
+            return 0.0
+
+        def widest_row(k):
+            """(widest cluster, smallest gap that separates clusters) when cut at the gaps bigger than cand[k]."""
+            cut = np.flatnonzero(gaps > cand[k])
+            starts = np.concatenate(([0], cut + 1))
+            ends = np.concatenate((cut, [n - 1]))
+            return float((v[ends] - v[starts]).max()), float(gaps[cut].min())
+
+        # From the biggest gap down: first the cuts merge several rows (too wide), then comes the cut that leaves the
+        # rows apart, then smaller cuts that only split rows (not asked for). The first one that works is the answer.
+        for k in range(len(cand) - 2, max(len(cand) - 2 - ROW_SEARCH_STEPS, -1), -1):
+            width, sep = widest_row(k)
+            if sep > width:
+                return width * (1 + 1e-9) if width > 0 else 0.0
+        return 0.0
 
     @staticmethod
     def _order(items, order, tol):

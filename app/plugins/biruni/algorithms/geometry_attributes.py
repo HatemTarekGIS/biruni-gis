@@ -1,3 +1,5 @@
+import math
+
 from qgis.core import (Qgis, QgsDistanceArea, QgsFeature, QgsFeatureSink, QgsField, QgsFields,
                        QgsProcessingException, QgsProcessingParameterEnum, QgsProcessingParameterFeatureSink,
                        QgsProcessingParameterFeatureSource, QgsProcessingParameterNumber, QgsWkbTypes)
@@ -29,7 +31,9 @@ class GeometryAttributes(BiruniAlgorithm):
     HELP = ("Adds measurement fields to every feature in the units you choose: area and perimeter for "
             "polygons, length for lines, X/Y for points (centroid for polygons). 'True size on the Earth' "
             "measures on the ellipsoid and is correct in any coordinate system; 'Flat (layer CRS)' measures "
-            "on the map plane of a projected CRS.")
+            "on the map plane of a projected CRS. In a projected system the two differ slightly (up to about "
+            "0.1% in a UTM zone): the ellipsoid gives the true size on the ground, the flat one the size read on "
+            "the plan or grid; choose Flat to match the grid.")
 
     INPUT, METHOD, AREA_UNIT, LENGTH_UNIT, DECIMALS, OUTPUT = (
         "INPUT", "METHOD", "AREA_UNIT", "LENGTH_UNIT", "DECIMALS", "OUTPUT")
@@ -59,6 +63,16 @@ class GeometryAttributes(BiruniAlgorithm):
         dec = self.parameterAsInt(parameters, self.DECIMALS, context)
 
         crs = source.sourceCrs()
+        if not crs.isValid():
+            if ellipsoidal:
+                raise QgsProcessingException(tr(
+                    "The layer has no coordinate system, so its true size on the Earth cannot be measured. Set the "
+                    "layer's coordinate system first, or choose 'Flat (layer CRS)' to measure in its own units."))
+            feedback.pushWarning(tr("The layer has no coordinate system: the flat measurements are taken in its own "
+                                    "units as metres."))
+        elif not ellipsoidal and crs.isGeographic():
+            raise QgsProcessingException(tr("The layer uses geographic coordinates (degrees): flat measurements "
+                                            "are not meaningful. Use 'True size on the Earth' instead."))
         da = QgsDistanceArea()
         da.setSourceCrs(crs, context.transformContext())
         if ellipsoidal:
@@ -66,11 +80,13 @@ class GeometryAttributes(BiruniAlgorithm):
             if not ell or ell.upper() == "NONE":  # no project ellipsoid -> the layer's own
                 ell = crs.ellipsoidAcronym() or "EPSG:7030"
             da.setEllipsoid(ell)
+            if not crs.isGeographic():
+                feedback.pushInfo(tr("Measured on the ellipsoid ({e}): true sizes on the ground. They differ slightly "
+                                     "from the flat sizes of the map grid (up to about 0.1%); choose 'Flat (layer "
+                                     "CRS)' to get the grid sizes.").format(e=ell))
         else:
             da.setEllipsoid("NONE")
-            if crs.isGeographic():
-                feedback.reportError(tr("The layer uses geographic coordinates (degrees): flat measurements "
-                                        "are not meaningful. Use 'True size on the Earth' instead."))
+            feedback.pushInfo(tr("Measured flat on the map grid, in the units of the layer's coordinate system."))
 
         gtype = QgsWkbTypes.geometryType(source.wkbType())
         new = []
@@ -91,12 +107,15 @@ class GeometryAttributes(BiruniAlgorithm):
 
         sink, dest = self.parameterAsSink(parameters, self.OUTPUT, context, fields, source.wkbType(), crs)
         total = source.featureCount() or 1
+        unmeasured = invalid = 0
         for i, f in enumerate(source.getFeatures()):
             if feedback.isCanceled():
                 break
             g = f.geometry()
             vals = [None] * len(new)
             if not g.isNull() and not g.isEmpty():
+                if gtype == Qgis.GeometryType.Polygon and not g.isGeosValid():
+                    invalid += 1
                 if gtype == Qgis.GeometryType.Polygon:
                     c = g.centroid().asPoint()
                     vals = [round(da.convertAreaMeasurement(da.measureArea(g), a_unit), dec),
@@ -109,9 +128,19 @@ class GeometryAttributes(BiruniAlgorithm):
                 elif gtype == Qgis.GeometryType.Point:
                     p = g.asPoint() if not g.isMultipart() else g.centroid().asPoint()
                     vals = [p.x(), p.y()]
+            if any(isinstance(v, float) and not math.isfinite(v) for v in vals):
+                unmeasured += 1                     # a number that is no number is written as empty, not as NaN
+                vals = [None if isinstance(v, float) and not math.isfinite(v) else v for v in vals]
             out = QgsFeature(fields)
             out.setGeometry(g)
             out.setAttributes([f[name] for name in kept] + vals)
             sink.addFeature(out, QgsFeatureSink.Flag.FastInsert)
             feedback.setProgress(100 * i / total)
+        if unmeasured:
+            feedback.pushWarning(tr("{n} features could not be measured: their measurement fields are empty.")
+                                 .format(n=unmeasured))
+        if invalid:
+            feedback.pushWarning(tr("{n} polygons have an invalid geometry (for example crossing itself): their "
+                                    "area and perimeter may not be right. Run 'Fix geometries' first.")
+                                 .format(n=invalid))
         return {self.OUTPUT: dest}

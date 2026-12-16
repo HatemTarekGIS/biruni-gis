@@ -397,6 +397,26 @@ class SpatialOLS(_RegressionBase):
 
 # ------------------------------------------------------------------- GWR ---
 
+LONG_RUN_SECONDS = 90   # a GWR expected to take longer than this is announced before it starts
+
+
+class _GwrHook:
+    """Cancel and progress of the GWR numbers (plain methods: the numbers know nothing of QGIS)."""
+
+    def __init__(self, feedback):
+        self.feedback = feedback
+        self.lo, self.hi = 0.0, 100.0
+
+    def phase(self, lo, hi):
+        self.lo, self.hi = lo, hi
+
+    def stopped(self):
+        return self.feedback.isCanceled()
+
+    def progress(self, fraction):
+        self.feedback.setProgress(self.lo + (self.hi - self.lo) * fraction)
+
+
 class SpatialGWR(_RegressionBase):
     ID = "ssgwr"
     NAME = "Does the relationship change from place to place? (geographically weighted regression)"
@@ -441,33 +461,48 @@ class SpatialGWR(_RegressionBase):
         if n < 50:
             feedback.reportError(tr("GWR with fewer than 50 features is fragile: every local model sees only a "
                                     "handful of features."))
-        if n > 8000:
-            feedback.pushInfo(tr("{n} features: the bandwidth search may take a few minutes.").format(n=n))
         kernel = G.KERNEL_IDS[self.parameterAsEnum(parameters, self.KERNEL, context)]
-        model = G.GWR(coords, y, X, expl, kernel)
-        if self.parameterAsEnum(parameters, self.BW_MODE, context) == 1:
-            bw = self.parameterAsDouble(parameters, self.BANDWIDTH, context)
-            lo, hi = model.bounds()
-            if bw <= 0:
-                raise QgsProcessingException(tr("Enter the bandwidth, or let the tool find the best one."))
-            if kernel == G.ADAPTIVE_BISQUARE:
-                bw = float(min(max(round(bw), lo), n))
-            elif bw < lo:
-                feedback.reportError(tr("This distance leaves some features with too few neighbours; {d} m is used "
-                                        "instead.").format(d=R.fmt(lo)))
-                bw = lo
-            model.aicc(bw)
-        else:
-            feedback.pushInfo(tr("Searching the best bandwidth (golden-section search on AICc)…"))
-            bw = model.search()
-            lo, hi = model.bounds()
-            if bw >= hi * 0.98:
-                feedback.pushInfo(tr("The best bandwidth is (nearly) the whole map: the relationships look the "
-                                     "same everywhere."))
+        hook = _GwrHook(feedback)
+        model = G.GWR(coords, y, X, expl, kernel, should_stop=hook.stopped, progress=hook.progress)
+        mine = self.parameterAsEnum(parameters, self.BW_MODE, context) == 1
+        try:
+            if n >= 2000:
+                per_eval, evals, total = model.plan()
+                if mine:
+                    total = per_eval * 5
+                if total > LONG_RUN_SECONDS:
+                    feedback.pushWarning(tr(
+                        "This run is expected to take about {m} minutes: the time grows with the square of the number "
+                        "of features ({n} features here). You can press Cancel at any time. To be quicker, choose "
+                        "“Use my bandwidth”, or run it on fewer features.").format(m=max(2, round(total / 60)), n=n))
+            if mine:
+                bw = self.parameterAsDouble(parameters, self.BANDWIDTH, context)
+                lo, hi = model.bounds()
+                if bw <= 0:
+                    raise QgsProcessingException(tr("Enter the bandwidth, or let the tool find the best one."))
+                if kernel == G.ADAPTIVE_BISQUARE:
+                    bw = float(min(max(round(bw), lo), n))
+                elif bw < lo:
+                    feedback.reportError(tr("This distance leaves some features with too few neighbours; {d} m is "
+                                            "used instead.").format(d=R.fmt(lo)))
+                    bw = lo
+                hook.phase(2, 20)
+                model.aicc(bw)
+                hook.phase(20, 80)
+            else:
+                feedback.pushInfo(tr("Searching the best bandwidth (golden-section search on AICc)…"))
+                hook.phase(2, 60)
+                bw = model.search()
+                lo, hi = model.bounds()
+                if bw >= hi * 0.98:
+                    feedback.pushInfo(tr("The best bandwidth is (nearly) the whole map: the relationships look the "
+                                         "same everywhere."))
+                hook.phase(60, 80)
+            res = model.fit(bw)
+        except G.Cancelled:
+            return {}
         if feedback.isCanceled():
             return {}
-        feedback.setProgress(60)
-        res = model.fit(bw)
         cmp = G.compare_with_ols(res, y, X, expl)
         feedback.setProgress(80)
 

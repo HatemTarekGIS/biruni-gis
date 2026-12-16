@@ -10,6 +10,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QDialog, QDial
                                  QListWidget, QListWidgetItem, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
 from .. import relink, theme, widgets
+from ..extent_check import has_place, with_room
 from ..i18n import tr
 from ..version import APP_NAME
 from .reader import ARCGIS_EXTENSIONS, ArcGISError, list_maps, open_arcgis_file
@@ -153,8 +154,8 @@ def open_path(plugin, path, maps=None):
             for lyr in report.layers:
                 rect.combineExtentWith(QgsCoordinateTransform(lyr.crs(), target, project)
                                        .transformBoundingBox(lyr.extent()))
-        if not rect.isEmpty():
-            canvas.setExtent(rect)
+        if has_place(rect):   # one point or a line too
+            canvas.setExtent(with_room(rect, geographic=target.isGeographic()))
         canvas.refresh()
     if relink.has_missing_data(report):
         relink.remember_arcgis_report(report)

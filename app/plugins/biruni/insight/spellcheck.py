@@ -22,6 +22,7 @@ from qgis.core import (Qgis, QgsConditionalStyle, QgsFeature, QgsFeatureRequest,
 from qgis.PyQt.QtGui import QColor
 
 from .. import arabic_text as at
+from ..extent_check import has_place
 from ..i18n import tr
 from . import common as c
 
@@ -406,7 +407,7 @@ def check_layer(layer, project=None, feedback=None, kinds=None, others=None):
     for j, (other_layer, kind, fn) in enumerate(jobs):
         if not progress(10 + 50 * j / max(1, len(jobs))):
             break
-        if not other_layer.extent().isEmpty() and snap.geoms:
+        if has_place(other_layer.extent()) and snap.geoms:
             other = c.Snapshot(other_layer, crs=snap.crs, feedback=feedback)
         else:
             continue
