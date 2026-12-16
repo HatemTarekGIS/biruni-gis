@@ -15,6 +15,7 @@ from biruni.ui_kit import testing  # noqa: E402
 
 
 def boot(lang="en"):
+    os.chdir(tempfile.mkdtemp(prefix="identify_cwd_"))       # the engine writes its style database where it runs
     app = testing.boot(lang)
     from biruni import i18n
 
