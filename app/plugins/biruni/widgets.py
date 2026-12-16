@@ -25,6 +25,13 @@ def panel_qss(t, root):
 """
 
 
+def set_qss(widget, qss):
+    """setStyleSheet, unless the widget has this very text: Qt goes over every child again each time, and at start the
+    same theme is applied twice (the engine resets the stylesheet of the program in between)."""
+    if widget.styleSheet() != qss:
+        widget.setStyleSheet(qss)
+
+
 def rtl_labels(root):
     """In a right-to-left panel every label starts at the right, whatever its words are.
 

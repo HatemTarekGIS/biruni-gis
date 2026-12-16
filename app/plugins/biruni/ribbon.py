@@ -819,6 +819,7 @@ class Ribbon(QWidget):
 
     def refresh_theme(self):
         t = self.plugin.theme.tokens()
+        # (always, also with the same text: it polishes the buttons of hidden pages, whose widths refit() measures)
         self.setStyleSheet(ribbon_qss(t))
         for b in self.buttons:
             b.refresh_icon(t)

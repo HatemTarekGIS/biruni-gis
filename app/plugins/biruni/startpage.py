@@ -272,11 +272,11 @@ class StartPage(QWidget):
             self.recent_layout.addWidget(b)
 
     def refresh_theme(self):
-        from .widgets import rtl_labels
+        from .widgets import rtl_labels, set_qss
 
         rtl_labels(self)
         t = self.plugin.theme.tokens()
-        self.setStyleSheet(start_qss(t) + "QToolButton#RibbonIcon { border: none; border-radius: 5px; padding: 4px; }"
+        set_qss(self, start_qss(t) + "QToolButton#RibbonIcon { border: none; border-radius: 5px; padding: 4px; }"
                            f"QToolButton#RibbonIcon:hover {{ background: {t['hover']}; }}"
                            f"QToolButton#RibbonIcon:checked {{ background: {t['accent_soft']}; }}")
         for c in self.cards:

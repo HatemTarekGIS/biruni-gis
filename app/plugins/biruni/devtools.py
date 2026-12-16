@@ -46,6 +46,7 @@ def profile_start(plugin):
                 st.print_stats(80)
                 if os.environ.get("BIRUNI_PROFILE_FOCUS"):  # e.g. "theme.py:.*apply": what that call spends on
                     st.print_callees(os.environ["BIRUNI_PROFILE_FOCUS"])
+                    st.print_callers(os.environ["BIRUNI_PROFILE_FOCUS"])
                 with open(path, "w", encoding="utf-8") as f:
                     f.write("\n".join(marks) + "\n\n" + s.getvalue())
 

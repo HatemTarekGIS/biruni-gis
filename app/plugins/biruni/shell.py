@@ -147,7 +147,7 @@ class Shell(QObject):
             self._classic_action.blockSignals(False)
 
     def _main_toolbars(self):
-        return [t for t in self.mw.findChildren(QToolBar) if t.parent() is self.mw]
+        return self.mw.findChildren(QToolBar, options=Qt.FindChildOption.FindDirectChildrenOnly)
 
     def _apply_modern(self):
         self.mw.menuBar().setVisible(False)
