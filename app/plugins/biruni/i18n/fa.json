@@ -10924,5 +10924,21 @@
  "This file or folder does not exist.": "این فایل یا پوشه وجود ندارد.",
  "One check for any file you receive: it finds the certificate, proof, seal, date stamp, watermark or signed map service by itself and says whether it is genuine.": "یک بررسی برای هر فایلی که دریافت می‌کنید: گواهی، اثبات، مُهر، مُهر تاریخ، واترمارک یا سرویس امضاشده را خودش پیدا می‌کند و اصل بودن آن را می‌گوید.",
  "Encrypt a database or a project with a password, choose who may open it, or remove the lock.": "پایگاه داده یا پروژه را با گذرواژه رمز کنید، تعیین کنید چه کسی بازش کند، یا قفل را بردارید.",
- "Delivery\nCertificate": "گواهی\nتحویل"
+ "Delivery\nCertificate": "گواهی\nتحویل",
+ "1. Share the folder": "۱. پوشه را به اشتراک بگذارید",
+ "2. Give the room code": "۲. کد اتاق را بدهید",
+ "By phone, QR or in person, never inside Google Drive: the folder alone opens nothing.": "تلفنی، با QR یا حضوری، و هرگز داخل Google Drive: پوشه به‌تنهایی چیزی را باز نمی‌کند.",
+ "Copy the Code": "کپی کد",
+ "Show as QR": "نمایش QR",
+ "Open Google Drive": "باز کردن Google Drive",
+ "Right-click «{name}» in Google Drive → Share, add each member's Google address with the role Editor, then Send. The folder's name is copied for the search box.": "در Google Drive روی «{name}» راست‌کلیک کنید ← اشتراک‌گذاری، نشانی گوگل هر عضو را با نقش ویرایشگر بیفزایید و ارسال را بزنید. نام پوشه برای کادر جست‌وجو کپی می‌شود.",
+ "The layers you tick are edited by the whole team at once. Layers in another format are copied into a GeoPackage first.": "لایه‌هایی را که علامت می‌زنید همهٔ گروه هم‌زمان ویرایش می‌کنند. لایه‌های قالب‌های دیگر نخست در GeoPackage کپی می‌شوند.",
+ "How does the team work together?": "گروه چگونه با هم کار می‌کند؟",
+ "Through Google Drive (recommended): everyone works at any time, even when your computer is off": "از راه Google Drive (پیشنهادی): هر کس هر زمان کار می‌کند، حتی وقتی رایانهٔ شما خاموش است",
+ "Directly with this computer: instant, and it must stay on": "مستقیم با این رایانه: آنی است و باید روشن بماند",
+ "Layers of the room": "لایه‌های اتاق",
+ "Opening an encrypted direct link for members outside this network…": "در حال باز کردن پیوند مستقیم رمزگذاری‌شده برای اعضای بیرون از این شبکه…",
+ "1. Open Google Drive in the browser → Shared with me.": "۱. Google Drive را در مرورگر باز کنید ← هم‌رسانی‌شده با من.",
+ "2. Right-click the room's folder → Organize → Add shortcut → My Drive.": "۲. روی پوشهٔ اتاق راست‌کلیک کنید ← سازمان‌دهی ← افزودن میان‌بر ← درایو من.",
+ "3. In File Explorer, right-click that folder → Offline access → Available offline (required).": "۳. در File Explorer روی همان پوشه راست‌کلیک کنید ← دسترسی آفلاین ← در دسترس بودن آفلاین (ضروری)."
 }

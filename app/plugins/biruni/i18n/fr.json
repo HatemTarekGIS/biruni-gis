@@ -10924,5 +10924,21 @@
  "This file or folder does not exist.": "Ce fichier ou dossier n’existe pas.",
  "One check for any file you receive: it finds the certificate, proof, seal, date stamp, watermark or signed map service by itself and says whether it is genuine.": "Une seule vérification pour tout fichier reçu : elle trouve d’elle-même le certificat, la preuve, le sceau, l’horodatage, le filigrane ou le service signé et dit s’il est authentique.",
  "Encrypt a database or a project with a password, choose who may open it, or remove the lock.": "Chiffrer une base ou un projet par mot de passe, choisir qui peut l’ouvrir, ou retirer le verrou.",
- "Delivery\nCertificate": "Certificat\nde livraison"
+ "Delivery\nCertificate": "Certificat\nde livraison",
+ "1. Share the folder": "1. Partagez le dossier",
+ "2. Give the room code": "2. Donnez le code de la salle",
+ "By phone, QR or in person, never inside Google Drive: the folder alone opens nothing.": "Par téléphone, QR ou en personne, jamais dans Google Drive : le dossier seul n’ouvre rien.",
+ "Copy the Code": "Copier le code",
+ "Show as QR": "Afficher le QR",
+ "Open Google Drive": "Ouvrir Google Drive",
+ "Right-click «{name}» in Google Drive → Share, add each member's Google address with the role Editor, then Send. The folder's name is copied for the search box.": "Clic droit sur « {name} » dans Google Drive → Partager, ajoutez l’adresse Google de chaque membre avec le rôle Éditeur, puis Envoyer. Le nom du dossier est copié pour la recherche.",
+ "The layers you tick are edited by the whole team at once. Layers in another format are copied into a GeoPackage first.": "Les couches cochées sont modifiées par toute l’équipe à la fois. Les couches d’un autre format sont d’abord copiées dans un GeoPackage.",
+ "How does the team work together?": "Comment l’équipe travaille-t-elle ensemble ?",
+ "Through Google Drive (recommended): everyone works at any time, even when your computer is off": "Par Google Drive (recommandé) : chacun travaille à tout moment, même ordinateur éteint",
+ "Directly with this computer: instant, and it must stay on": "Directement avec cet ordinateur : instantané, et il doit rester allumé",
+ "Layers of the room": "Couches de la salle",
+ "Opening an encrypted direct link for members outside this network…": "Ouverture d’un lien direct chiffré pour les membres hors de ce réseau…",
+ "1. Open Google Drive in the browser → Shared with me.": "1. Ouvrez Google Drive dans le navigateur → Partagés avec moi.",
+ "2. Right-click the room's folder → Organize → Add shortcut → My Drive.": "2. Clic droit sur le dossier de la salle → Organiser → Ajouter un raccourci → Mon Drive.",
+ "3. In File Explorer, right-click that folder → Offline access → Available offline (required).": "3. Dans l’Explorateur de fichiers, clic droit sur ce dossier → Accès hors connexion → Disponible hors connexion (obligatoire)."
 }

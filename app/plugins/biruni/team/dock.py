@@ -156,11 +156,23 @@ class OpenDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle(tr("Open a team room"))
         v = QVBoxLayout(self)
-        intro = QLabel(tr("The layers you tick are edited by the whole team at once. This computer is the room's "
-                          "server: keep it on while the team works. Layers in another format are copied into a "
-                          "GeoPackage first."))
+        intro = drive_ui.named(QLabel(tr("The layers you tick are edited by the whole team at once. Layers in another "
+                                         "format are copied into a GeoPackage first.")), "Hint")
         intro.setWordWrap(True)
         v.addWidget(intro)
+        v.addWidget(drive_ui.named(QLabel(tr("How does the team work together?")), "Section"))
+        self.way_drive = QRadioButton(tr("Through Google Drive (recommended): everyone works at any time, even when "
+                                         "your computer is off"))
+        self.way_net = QRadioButton(tr("Directly with this computer: instant, and it must stay on"))
+        here = drive_ui.drive_here()
+        (self.way_drive if here else self.way_net).setChecked(True)
+        v.addWidget(self.way_drive)
+        v.addWidget(self.way_net)
+        self.no_drive = drive_ui.named(QLabel(tr("Google Drive for desktop is not running on this computer.")), "Hint")
+        self.no_drive.setWordWrap(True)
+        self.no_drive.setVisible(not here)
+        v.addWidget(self.no_drive)
+        v.addWidget(drive_ui.named(QLabel(tr("Layers of the room")), "Section"))
         self.list = QListWidget()
         for lyr in QgsProject.instance().mapLayers().values():
             if lyr.type() != QgsMapLayer.VectorLayer:
@@ -193,12 +205,17 @@ class OpenDialog(QDialog):
         v.addWidget(self.approve)
         self.outside = QCheckBox(tr("Members outside this network can join too (a direct encrypted link, nothing to download)"))
         v.addWidget(self.outside)
+        self.way_net.toggled.connect(self.outside.setVisible)
+        self.outside.setVisible(self.way_net.isChecked())
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         bb.button(QDialogButtonBox.StandardButton.Ok).setText(tr("Open the room"))
+        drive_ui.named(bb.button(QDialogButtonBox.StandardButton.Ok), "Primary")
+        drive_ui.named(bb.button(QDialogButtonBox.StandardButton.Cancel), "Secondary")
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         v.addWidget(bb)
-        self.resize(460, 480)
+        drive_ui.dress(self, "BiruniOpenRoom")
+        self.resize(540, 580)
 
     def layers(self):
         out = []
@@ -221,13 +238,12 @@ class JoinDialog(QDialog):
         self.result_data = None
         self._cancel = False
         v = QVBoxLayout(self)
-        self.mode_net = QRadioButton(tr("On this network or direct link (host is online)"))
         self.mode_drive = QRadioButton(tr("Through Google Drive - the host need not be online"))
+        self.mode_net = QRadioButton(tr("On this network or direct link (host is online)"))
         self.mode_net.setChecked(True)
         self.mode_net.toggled.connect(self._mode_changed)
-        self.mode_drive.toggled.connect(self._mode_changed)
-        v.addWidget(self.mode_net)
         v.addWidget(self.mode_drive)
+        v.addWidget(self.mode_net)
         form = QFormLayout()
         self.code = QLineEdit()
         self.code.setPlaceholderText("XXXX-XXXX-XXXX-XXXX")
@@ -274,17 +290,25 @@ class JoinDialog(QDialog):
         v.addWidget(self.state)
         self.bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.bb.button(QDialogButtonBox.StandardButton.Ok).setText(tr("Join"))
+        drive_ui.named(self.bb.button(QDialogButtonBox.StandardButton.Ok), "Primary")
+        drive_ui.named(self.bb.button(QDialogButtonBox.StandardButton.Cancel), "Secondary")
         self.bb.accepted.connect(self._go)
         self.bb.rejected.connect(self._stop)
         v.addWidget(self.bb)
         self.bridge = _Bridge()
         self.bridge.step.connect(self._step)
         self.bridge.done.connect(self._done)
-        self.resize(480, 320)
+        drive_ui.dress(self, "BiruniJoinRoom")
+        if drive_ui.drive_here():         # the room is most likely in the shared folder
+            self.mode_drive.setChecked(True)
+        self.resize(540, 200)
+        drive_ui.fit(self)
 
     def _mode_changed(self):
         drive_mode = self.mode_drive.isChecked()
         self.drive_box.setVisible(drive_mode)
+        if self.layout().count() > 4:        # not while the window is still being built
+            drive_ui.fit(self)
         if drive_mode:
             self.state.setText(tr("Type the code the room's host gave you. Biruni looks for the shared folder in "
                                   "Google Drive."))
@@ -1146,12 +1170,22 @@ class TeamDock(QDockWidget):
         session.set_my_name(d.me.text())
         try:
             node = session.open_room(d.layers(), d.name.text().strip() or tr("Team room"), d.approve.isChecked(),
-                                     d.outside.isChecked(), d.rights.currentData())
+                                     d.way_net.isChecked() and d.outside.isChecked(), d.rights.currentData())
         except Exception as e:  # noqa: BLE001
             self._bar(tr("The room could not be opened: {e}").format(e=e), 1, 10)
             return
         self.attach(node)
+        if d.way_drive.isChecked():
+            self._drive_room()
+            return
         self._bar(tr("The room is open. Give your team the code: {code}").format(code=session.room_code(node)), 2, 15)
+
+    def _drive_room(self):
+        """A new room over Google Drive: its folder is made at once, and the window says the two things to share."""
+        d = drive_ui.DriveRoomDialog(self.node, self)
+        d.create_folder()
+        d.exec()
+        self.refresh_folder()
 
     def join_room(self):
         d = JoinDialog(self.iface.mainWindow())
@@ -1687,7 +1721,7 @@ class TeamDock(QDockWidget):
             return
         if on:
             self.node.start_external()
-            self._bar(tr("Opening an encrypted tunnel for members outside this network…"), 0, 6)
+            self._bar(tr("Opening an encrypted direct link for members outside this network…"), 0, 6)
         else:
             self.node.stop_external()
 

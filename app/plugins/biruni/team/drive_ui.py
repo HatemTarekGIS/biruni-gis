@@ -13,11 +13,47 @@ from ..project import safe_name
 from . import folder as rf
 from . import rules, session
 
+
+
+def dress(dialog, name, plugin=None):
+    """The look of Biruni's own windows for a dialog: margins, colours and buttons (light or dark)."""
+    from ..ui_kit.qss import kit_qss
+    from ..ui_kit.tokens import ambient, tokens
+
+    dialog.setObjectName(name)
+    dialog.setStyleSheet(kit_qss(tokens(plugin) if plugin is not None else ambient(dialog), name))
+    lay = dialog.layout()
+    lay.setContentsMargins(18, 16, 18, 16)
+    lay.setSpacing(10)
+
+
+def fit(dialog):
+    """As tall as its wrapped texts need: Qt leaves a window at the height it had before they were filled."""
+    lay = dialog.layout()
+    lay.activate()
+    if lay.hasHeightForWidth():
+        dialog.resize(dialog.width(), max(dialog.minimumSizeHint().height(), lay.totalHeightForWidth(dialog.width())))
+
+
+def named(widget, name):
+    widget.setObjectName(name)
+    return widget
+
+
+def drive_here():
+    """True when Google Drive for desktop has a folder on this computer."""
+    try:
+        return bool(drive.suggest_roots())
+    except OSError:
+        return False
+
+
 def member_steps_text():
-    return tr(
-        "1. drive.google.com → Shared with me. 2. Right-click «Biruni Team - …» → Organize → Add shortcut → "
-        "My Drive. 3. In File Explorer, right-click the folder → Offline access → Available offline. (Required.)"
-    )
+    """One step a line, so each keeps its own direction."""
+    return "\n".join((
+        tr("1. Open Google Drive in the browser → Shared with me."),
+        tr("2. Right-click the room's folder → Organize → Add shortcut → My Drive."),
+        tr("3. In File Explorer, right-click that folder → Offline access → Available offline (required).")))
 
 
 def offline_warning_text():
@@ -107,7 +143,9 @@ class DriveRoomDialog(QDialog):
         bb.rejected.connect(self.reject)
         self._lay.addWidget(bb)
         self.refresh()
-        self.resize(520, 360)
+        dress(self, "BiruniDriveRoom")
+        self.resize(540, 200)
+        fit(self)
 
     def _build_host(self):
         self.create_btn = QPushButton(tr("Create the Folder"))
@@ -128,19 +166,46 @@ class DriveRoomDialog(QDialog):
         self.choose_btn.setVisible(False)
         self._lay.addWidget(self.choose_btn)
 
+        # the two things the team needs, each with its own buttons: the folder, and the code apart from it
+        self.share_title = named(QLabel(tr("1. Share the folder")), "Section")
+        self._lay.addWidget(self.share_title)
         self.host_steps = QLabel()
         self.host_steps.setWordWrap(True)
         self._lay.addWidget(self.host_steps)
 
         row = QHBoxLayout()
+        self.web_btn = named(QPushButton(tr("Open Google Drive")), "Primary")
+        self.web_btn.clicked.connect(self._open_web)
+        row.addWidget(self.web_btn)
         self.explorer_btn = QPushButton(tr("Show in Explorer"))
         self.explorer_btn.clicked.connect(self._show_explorer)
         self.copy_name_btn = QPushButton(tr("Copy the Folder's Name"))
         self.copy_name_btn.clicked.connect(self._copy_name)
-        self.qr_btn = QPushButton(tr("Room Code"))
-        self.qr_btn.clicked.connect(lambda: show_qr(self.node, self))
-        for b in (self.explorer_btn, self.copy_name_btn, self.qr_btn):
-            row.addWidget(b)
+        for b in (self.explorer_btn, self.copy_name_btn):
+            row.addWidget(named(b, "Secondary"))
+        row.addStretch(1)
+        self._lay.addLayout(row)
+
+        self.code_title = named(QLabel(tr("2. Give the room code")), "Section")
+        self._lay.addWidget(self.code_title)
+        self.code_hint = QLabel(tr("By phone, QR or in person, never inside Google Drive: the folder alone opens nothing."))
+        self.code_hint.setWordWrap(True)
+        self._lay.addWidget(self.code_hint)
+        row = QHBoxLayout()
+        self.code_label = QLabel("\u2066" + session.room_code(self.node) + "\u2069")
+        f = self.code_label.font()
+        f.setFamily("Consolas")
+        f.setPointSizeF(f.pointSizeF() * 1.4)
+        self.code_label.setFont(f)
+        self.code_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        row.addWidget(self.code_label)
+        row.addStretch(1)
+        self.copy_code_btn = named(QPushButton(tr("Copy the Code")), "Secondary")
+        self.copy_code_btn.clicked.connect(self._copy_code)
+        row.addWidget(self.copy_code_btn)
+        self.qr_btn = named(QPushButton(tr("Show as QR")), "Secondary")
+        self.qr_btn.clicked.connect(self._qr)
+        row.addWidget(self.qr_btn)
         self._lay.addLayout(row)
 
     def _build_member(self):
@@ -229,6 +294,16 @@ class DriveRoomDialog(QDialog):
         if folder and os.path.isdir(folder):
             _open_in_explorer(folder)
 
+    def _open_web(self):
+        self._copy_name()
+        QDesktopServices.openUrl(QUrl("https://drive.google.com/drive/my-drive"))
+
+    def _copy_code(self):
+        QApplication.clipboard().setText(session.room_code(self.node))
+
+    def _qr(self):
+        show_qr(self.node, self)
+
     def _copy_name(self):
         folder = self.node.store.get("folder_carrier") or ""
         name = os.path.basename(os.path.normpath(folder)) if folder else self._folder_name()
@@ -241,17 +316,16 @@ class DriveRoomDialog(QDialog):
         folder = self.node.store.get("folder_carrier") or ""
         if self.node.role == "host":
             has_folder = bool(folder)
-            self.host_steps.setVisible(has_folder)
-            self.explorer_btn.setVisible(has_folder)
-            self.copy_name_btn.setVisible(has_folder)
-            self.qr_btn.setVisible(has_folder)
+            for w in (self.share_title, self.host_steps, self.web_btn, self.explorer_btn, self.copy_name_btn,
+                      self.code_title, self.code_hint, self.code_label, self.copy_code_btn, self.qr_btn):
+                w.setVisible(has_folder)
+            self.create_btn.setVisible(not has_folder)
             if has_folder:
                 name = os.path.basename(os.path.normpath(folder))
                 self.host_steps.setText(tr(
-                    "1. Open drive.google.com. 2. Right-click «{name}» → Share. 3. Add each member's Google "
-                    "address, role Editor, Send. 4. Give each member the room code by QR, by phone or in person - "
-                    "never inside Google Drive."
-                ).format(name=name))
+                    "Right-click «{name}» in Google Drive → Share, add each member's Google address with the role "
+                    "Editor, then Send. The folder's name is copied for the search box."
+                ).format(name="\u2068" + name + "\u2069"))
             left_out = self.node.hub.base_left_out() if self.node.hub is not None else []
         else:
             left_out = self.node.store.get("folder_left_out") or []
@@ -263,3 +337,4 @@ class DriveRoomDialog(QDialog):
         c = rf.carrier_for(self.node)
         status = c.status if c is not None else {}
         self.warning_label.setVisible(needs_offline_warning(status, self.node.store))
+        fit(self)

@@ -10924,5 +10924,21 @@
  "This file or folder does not exist.": "Bu dosya veya klasör yok.",
  "One check for any file you receive: it finds the certificate, proof, seal, date stamp, watermark or signed map service by itself and says whether it is genuine.": "Aldığınız her dosya için tek denetim: belgeyi, kanıtı, mührü, tarih damgasını, filigranı veya imzalı servisi kendisi bulur ve gerçek olup olmadığını söyler.",
  "Encrypt a database or a project with a password, choose who may open it, or remove the lock.": "Bir veritabanını veya projeyi parolayla şifreleyin, kimin açabileceğini seçin veya kilidi kaldırın.",
- "Delivery\nCertificate": "Teslim\nsertifikası"
+ "Delivery\nCertificate": "Teslim\nsertifikası",
+ "1. Share the folder": "1. Klasörü paylaşın",
+ "2. Give the room code": "2. Oda kodunu verin",
+ "By phone, QR or in person, never inside Google Drive: the folder alone opens nothing.": "Telefonla, QR ile veya yüz yüze; asla Google Drive içinde değil: klasör tek başına hiçbir şeyi açmaz.",
+ "Copy the Code": "Kodu Kopyala",
+ "Show as QR": "QR Olarak Göster",
+ "Open Google Drive": "Google Drive’ı Aç",
+ "Right-click «{name}» in Google Drive → Share, add each member's Google address with the role Editor, then Send. The folder's name is copied for the search box.": "Google Drive’da «{name}» klasörüne sağ tıklayın → Paylaş, her üyenin Google adresini Düzenleyen rolüyle ekleyip Gönder’e basın. Klasör adı arama kutusu için kopyalanır.",
+ "The layers you tick are edited by the whole team at once. Layers in another format are copied into a GeoPackage first.": "İşaretlediğiniz katmanları tüm ekip aynı anda düzenler. Başka biçimdeki katmanlar önce bir GeoPackage’a kopyalanır.",
+ "How does the team work together?": "Ekip birlikte nasıl çalışır?",
+ "Through Google Drive (recommended): everyone works at any time, even when your computer is off": "Google Drive ile (önerilir): bilgisayarınız kapalıyken bile herkes her an çalışır",
+ "Directly with this computer: instant, and it must stay on": "Doğrudan bu bilgisayarla: anında, ama açık kalmalı",
+ "Layers of the room": "Odanın katmanları",
+ "Opening an encrypted direct link for members outside this network…": "Bu ağın dışındaki üyeler için şifreli doğrudan bağlantı açılıyor…",
+ "1. Open Google Drive in the browser → Shared with me.": "1. Tarayıcıda Google Drive’ı açın → Benimle paylaşılanlar.",
+ "2. Right-click the room's folder → Organize → Add shortcut → My Drive.": "2. Odanın klasörüne sağ tıklayın → Düzenle → Kısayol ekle → Drive’ım.",
+ "3. In File Explorer, right-click that folder → Offline access → Available offline (required).": "3. Dosya Gezgini’nde o klasöre sağ tıklayın → Çevrimdışı erişim → Çevrimdışı kullanılabilir (zorunlu)."
 }
