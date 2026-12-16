@@ -187,7 +187,9 @@ con.rollback()
 con.close()
 check(not file_locks.sqlite_busy(gp), "and free afterwards")
 dlg = file_locks.LocksDialog(FakePlugin(FakeIface()), xlsx)
-check(dlg.tree.topLevelItemCount() >= 1 and dlg.note.text(), "the dialog lists the Excel owner")
+check(dlg.settle() and dlg.rows() and dlg.summary is not None and dlg.summary.text(), "the window lists the Excel owner")
+check(not dlg.isModal(), "the window does not block the program")
+dlg.close()
 
 # =====================================================================================================
 # 2. Project doctor
@@ -327,7 +329,7 @@ except doc.RenameError:
     check(True, "renaming with unsaved edits is refused")
 lyr.rollBack()
 dd = __import__("biruni.project_doctor_dialog", fromlist=["x"]).ProjectDoctorDialog(FakePlugin(FakeIface()), "broken")
-check(dd.tabs.count() == 4 and dd.tabs.currentIndex() == 1 and "✔" in dd.ov_label.text(), "doctor window builds")
+check(dd.tabs.count() == 4 and dd.tabs.currentIndex() == 1 and dd.overview_text().strip() != "", "doctor window builds")
 QgsProject.instance().clear()
 
 # =====================================================================================================

@@ -147,7 +147,7 @@ check(hdlg.tree.topLevelItemCount() == 5, f"PackageHealthDialog shows 5 issue gr
 hdlg.close()
 
 ddlg = pdd.ProjectDoctorDialog(None, tab="overview")
-check(ddlg.tabs.count() == 4 and "WebBasemap" in ddlg.ov_label.text() and "custom_pin.svg" in ddlg.ov_label.text(),
+check(ddlg.tabs.count() == 4 and "WebBasemap" in ddlg.overview_text() and "custom_pin.svg" in ddlg.overview_text(),
       "ProjectDoctorDialog overview lists web services and external SVGs")
 ddlg.close()
 

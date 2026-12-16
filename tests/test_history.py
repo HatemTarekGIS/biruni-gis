@@ -147,11 +147,21 @@ hist.unload()
 prj.clear()
 
 # ---- restoring with unsaved work, and a restore that fails ---------------------------------------------------
-from qgis.PyQt.QtWidgets import QMessageBox  # noqa: E402
+from biruni.project_ui import ask as _ask  # noqa: E402
 
-said = []
-QMessageBox.warning = staticmethod(lambda *a: said.append(("warning", a[2])))
-QMessageBox.critical = staticmethod(lambda *a: said.append(("critical", a[2])))
+
+class _Said(list):
+    """What the program told the user, as ("warning" | "critical", detail), read from the message window's record."""
+
+    def __bool__(self):
+        return bool(_ask.sent)
+
+    def __getitem__(self, i):
+        kind, headline, detail = _ask.sent[i]
+        return ({"danger": "critical"}.get(kind, kind), headline + " " + detail)
+
+
+said = _Said()
 
 
 class _Canvas:

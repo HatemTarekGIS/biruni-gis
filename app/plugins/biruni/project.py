@@ -20,9 +20,7 @@ import zipfile
 from qgis.core import (Qgis, QgsFeature, QgsProject, QgsSettings, QgsVectorFileWriter, QgsVectorLayer)
 from qgis.PyQt.QtCore import QObject, Qt, QUrl
 from qgis.PyQt.QtGui import QDesktopServices
-from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
-                                 QHBoxLayout, QLabel, QLineEdit, QMessageBox, QProgressDialog, QPushButton,
-                                 QRadioButton, QVBoxLayout)
+from qgis.PyQt.QtWidgets import QApplication, QDialog, QFileDialog, QPushButton
 
 from . import project_package as pkg
 from .i18n import tr
@@ -135,7 +133,9 @@ class ProjectManager(QObject):
 
     # ---- creating / saving --------------------------------------------
     def new_project(self, template="blank"):
-        dlg = ProjectDialog(self.iface.mainWindow(), save_mode=False, template=template)
+        from .project_ui.new_project import ProjectDialog
+
+        dlg = ProjectDialog(self.iface.mainWindow(), save_mode=False, template=template, plugin=self.plugin)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return False
         made = self._make_folder(dlg.location(), dlg.name())   # first: a folder that cannot be made costs nothing
@@ -162,20 +162,25 @@ class ProjectManager(QObject):
         return self.save_as_folder()
 
     def save_as_folder(self):
-        dlg = ProjectDialog(self.iface.mainWindow(), save_mode=True)
+        from .project_ui.new_project import ProjectDialog
+
+        dlg = ProjectDialog(self.iface.mainWindow(), save_mode=True, plugin=self.plugin)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return False
         return self._write_new(dlg.location(), dlg.name(), keep_temporary=True)
 
     def _make_folder(self, location, name):
         """(folder, project file, database) of a new project, or None after telling why not."""
+        from .project_ui import ask
+        from .project_ui.base import path_text
+
         try:
             return create_folder_structure(location, name)
         except FileExistsError as e:
-            msg = tr("The folder already exists and is not empty:\n{p}").format(p=str(e))
+            msg = tr("The folder already exists and is not empty:\n{p}").format(p=path_text(str(e)))
         except (OSError, RuntimeError) as e:   # no right to write there, the disk is full, the path is too long
-            msg = tr("The project folder could not be made in {p}: {e}").format(p=location, e=e)
-        QMessageBox.warning(self.iface.mainWindow(), APP_NAME, msg)
+            msg = tr("The project folder could not be made in {p}: {e}").format(p=path_text(location), e=e)
+        ask.notify(self.iface.mainWindow(), "warning", msg, plugin=self.plugin)
         return None
 
     def _write_new(self, location, name, keep_temporary=False):
@@ -193,7 +198,10 @@ class ProjectManager(QObject):
             prj.setTitle(name)
         prj.writeEntry("Biruni", "/folder-project", True)
         if not prj.write(qgz):
-            QMessageBox.critical(self.iface.mainWindow(), APP_NAME, prj.error())
+            from .project_ui import ask
+
+            ask.notify(self.iface.mainWindow(), "danger", prj.error() or tr("The project could not be saved."),
+                       plugin=self.plugin)
             return False
         self.plugin.start.hide_page()
         self.iface.messageBar().pushSuccess(APP_NAME, tr("Project saved in {p}").format(p=root))
@@ -229,9 +237,7 @@ class ProjectManager(QObject):
         bar = self.iface.messageBar()
         names = ", ".join(lyr.name() for lyr in outside[:3]) + ("…" if len(outside) > 3 else "")
         item = bar.createMessage(APP_NAME, tr("{n} is stored outside the project folder.").format(n=names))
-        btn = QPushButton(tr("Copy into the project"))
-        btn.clicked.connect(lambda: (self.consolidate([lyr.id() for lyr in outside]), bar.popWidget(item)))
-        item.layout().addWidget(btn)
+        item.layout().addWidget(_OfferButton(self, [lyr.id() for lyr in outside], bar, item))
         bar.pushWidget(item, Qgis.MessageLevel.Info, 12)
 
     # ---- project tools ---------------------------------------------------
@@ -239,9 +245,11 @@ class ProjectManager(QObject):
         folder = project_folder()
         if folder:
             return folder
-        r = QMessageBox.question(self.iface.mainWindow(), APP_NAME,
-                                 tr("This tool needs a project folder. Save the current map as a project now?"))
-        if r == QMessageBox.StandardButton.Yes and self.save_as_folder():
+        from .project_ui import ask
+
+        if ask.confirm(self.iface.mainWindow(), tr("This tool needs a project folder. Save the current map as a "
+                                                   "project now?"), "", tr("Save project"), kind="info",
+                       plugin=self.plugin) and self.save_as_folder():
             return project_folder()
         return None
 
@@ -321,15 +329,21 @@ class ProjectManager(QObject):
         sc = pkg.scan(folder, zip_path)
         save_first = False
         if confirm:
+            from .project_ui.package import PackageDialog
+
             dlg = PackageDialog(win, sc, layers, folder, prj.isDirty(),
-                                sum(1 for lyr in layers if getattr(lyr, "isEditable", lambda: False)()))
+                                sum(1 for lyr in layers if getattr(lyr, "isEditable", lambda: False)()),
+                                plugin=self.plugin)
             if dlg.exec() != QDialog.DialogCode.Accepted:
                 return None
             include_field, save_first = dlg.include_photos(), dlg.save_first()
+        from .project_ui import ask
+        from .project_ui.package import ProgressWindow
+
         if save_first and not prj.write():
-            QMessageBox.critical(win, APP_NAME, prj.error() or tr("The project could not be saved."))
+            ask.notify(win, "danger", prj.error() or tr("The project could not be saved."), plugin=self.plugin)
             return None
-        progress = _DialogProgress(win)
+        progress = ProgressWindow(win, self.plugin)
         QApplication.processEvents()
         try:
             res = pkg.build_package(folder, zip_path, project_file, layers, bool(include_field), progress, sc)
@@ -337,7 +351,7 @@ class ProjectManager(QObject):
             self.iface.messageBar().pushInfo(APP_NAME, tr("Packaging was cancelled. No file was written."))
             return None
         except (pkg.PackageError, OSError, zipfile.BadZipFile, RuntimeError) as e:
-            QMessageBox.critical(win, APP_NAME, tr("The project could not be packaged: {e}").format(e=e))
+            ask.notify(win, "danger", tr("The project could not be packaged: {e}").format(e=e), plugin=self.plugin)
             return None
         finally:
             progress.close()
@@ -372,8 +386,10 @@ class ProjectManager(QObject):
         try:
             write_report(path, name, events, sessions, active)
         except PermissionError:
-            QMessageBox.warning(self.iface.mainWindow(), APP_NAME,
-                                tr("The file is open in another program. Close it and try again."))
+            from .project_ui import ask
+
+            ask.notify(self.iface.mainWindow(), "warning",
+                       tr("The file is open in another program. Close it and try again."), plugin=self.plugin)
             return None
         finally:
             QApplication.restoreOverrideCursor()
@@ -394,202 +410,25 @@ class ProjectManager(QObject):
             self.iface.messageBar().pushInfo(APP_NAME, tr("The map has not been saved yet."))
 
 
-class _DialogProgress(pkg.Progress):
-    """A progress window with a Cancel button for the ZIP being made."""
+class _OfferButton(QPushButton):
+    """The button of the bar's offer to copy layers into the project. It holds layer ids, never layers."""
 
-    def __init__(self, parent):
-        self._cancel = False
-        self._text = None
-        self.dlg = QProgressDialog(tr("Preparing the package…"), tr("Cancel"), 0, 100, parent)
-        self.dlg.setWindowTitle(tr("Package project"))
-        self.dlg.setWindowModality(Qt.WindowModality.WindowModal)
-        self.dlg.setMinimumDuration(0)
-        self.dlg.setAutoClose(False)
-        self.dlg.setAutoReset(False)
-        self.dlg.canceled.connect(self._on_cancel)
-        self.dlg.show()
+    def __init__(self, manager, layer_ids, bar, item):
+        super().__init__(tr("Copy into the project"))
+        self._manager, self._ids, self._bar, self._item = manager, layer_ids, bar, item
+        self.clicked.connect(self._go)
 
-    def _on_cancel(self):
-        self._cancel = True
-        self.dlg.setLabelText(tr("Cancelling…"))
-
-    def update(self, done, total, text=""):
-        if text and text != self._text and not self._cancel:
-            self._text = text
-            self.dlg.setLabelText(text)
-        self.dlg.setValue(min(99, int(100 * done / max(total, 1))))
-        QApplication.processEvents()
-
-    def cancelled(self):
-        return self._cancel
-
-    def close(self):
-        self.dlg.close()
-        self.dlg.deleteLater()
+    def _go(self, _checked=False):
+        self._manager.consolidate(self._ids)
+        self._bar.popWidget(self._item)
 
 
-class PackageDialog(QDialog):
-    """What the ZIP will contain, before it is made: the files, the data copied in, what stays out, and the choice
-    to include the field photos (never the keys)."""
-
-    def __init__(self, parent, sc, layers, folder, dirty=False, editing=0):
-        super().__init__(parent)
-        self.sc, self.layers, self.folder = sc, layers, folder
-        self.setWindowTitle(tr("Package project"))
-        self.setMinimumWidth(580)
-        v = QVBoxLayout(self)
-        v.setContentsMargins(22, 18, 22, 16)
-        v.setSpacing(10)
-        intro = QLabel(tr("The ZIP is made from a temporary copy of the project: the project that is open is not "
-                          "changed. This is what it will contain."))
-        intro.setWordWrap(True)
-        v.addWidget(intro)
-        self.body = QLabel()
-        self.body.setWordWrap(True)
-        self.body.setTextFormat(Qt.TextFormat.RichText)
-        v.addWidget(self.body)
-        self.photos = None
-        if sc.field:
-            self.photos = QCheckBox(tr("Include the field photos ({n} photos, {size})").format(
-                n=sc.field_photo_count(), size=pkg.format_bytes(sc.field_bytes)))
-            v.addWidget(self.photos)
-            note = QLabel(tr("Only the photos, their layer and their log. The team's keys, consent records and "
-                             "device lists are never included."))
-            note.setWordWrap(True)
-            v.addWidget(note)
-            self.photos.toggled.connect(self.refresh)
-        self.save = None
-        if dirty:
-            self.save = QCheckBox(tr("Save the project first, so that the ZIP has my latest changes"))
-            self.save.setChecked(True)
-            v.addWidget(self.save)
-        if editing:
-            warn = QLabel(tr("{n} layers are being edited: save their edits first, or the ZIP will not have them.")
-                          .format(n=editing))
-            warn.setWordWrap(True)
-            v.addWidget(warn)
-        buttons = QDialogButtonBox()
-        buttons.addButton(tr("Create the ZIP"), QDialogButtonBox.ButtonRole.AcceptRole)
-        buttons.addButton(QDialogButtonBox.StandardButton.Cancel)
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
-        v.addWidget(buttons)
-        self.refresh()
-
-    def include_photos(self):
-        return bool(self.photos is not None and self.photos.isChecked())
-
-    def save_first(self):
-        return bool(self.save is not None and self.save.isChecked())
-
-    def lines(self):
-        """The text of the summary (also what the tests read)."""
-        include = self.include_photos()
-        sc = self.sc
-        plans = pkg.plan_layers(self.layers, self.folder, sc.excluded(include))
-        files = sc.files(include)
-        out = [tr("Project files: {n} ({size})").format(n=len(files), size=pkg.format_bytes(sum(e.size for e in files)))]
-        copy = [p for p in plans if p.action.startswith("copy")]
-        if copy:
-            out.append(tr("Data copied in from outside the project: {names} ({size})").format(
-                names=", ".join(p.name for p in copy), size=pkg.format_bytes(sum(p.size() for p in copy))))
-        stay = [p for p in plans if p.action in ("external", "live")]
-        if stay:
-            out.append(tr("Stay where they are and will not open on another computer: {names}").format(
-                names=", ".join(p.name for p in stay)))
-        dropped = [p for p in plans if p.action == "drop"]
-        if dropped:
-            out.append(tr("Left out, because their data is not in the package: {names}").format(
-                names=", ".join(p.name for p in dropped)))
-        out.append(tr("Never included: the field team's keys, consent records and device lists, and the project's "
-                      "version history."))
-        return out
-
-    def refresh(self, *_):
-        import html
-
-        self.body.setText("<ul style='margin-left:-18px'>" + "".join(f"<li>{html.escape(t)}</li>" for t in self.lines())
-                          + "</ul>")
-
-
-class ProjectDialog(QDialog):
-    """New project / save temporary map as a project folder."""
-
-    def __init__(self, parent, save_mode=False, template="blank"):
-        super().__init__(parent)
-        self.setWindowTitle(tr("Save as project") if save_mode else tr("New project"))
-        self.setMinimumWidth(560)
-        v = QVBoxLayout(self)
-        v.setContentsMargins(22, 18, 22, 16)
-        v.setSpacing(12)
-        intro = QLabel(tr("A project is a folder that keeps the map and all of its data together: the "
-                          "project file, a project database for new layers, and folders for data, tool "
-                          "outputs and exports."))
-        intro.setWordWrap(True)
-        v.addWidget(intro)
-
-        form = QFormLayout()
-        form.setHorizontalSpacing(12)
-        title = safe_name(QgsProject.instance().title()) if save_mode else ""   # a new project is not the open one again
-        self.name_edit = QLineEdit(free_name(default_location(), title or tr("My project")))
-        self.name_edit.selectAll()
-        form.addRow(tr("Name"), self.name_edit)
-        row = QHBoxLayout()
-        self.loc_edit = QLineEdit(default_location())
-        browse = QPushButton(tr("Browse…"))
-        browse.clicked.connect(self._browse)
-        row.addWidget(self.loc_edit, 1)
-        row.addWidget(browse)
-        form.addRow(tr("Location"), row)
-        v.addLayout(form)
-
-        self.preview = QLabel()
-        self.preview.setWordWrap(True)
-        self.preview.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        v.addWidget(self.preview)
-
-        self.tpl_blank = QRadioButton(tr("Blank map"))
-        self.tpl_world = QRadioButton(tr("Map with a world basemap (OpenStreetMap)"))
-        (self.tpl_world if template == "world" else self.tpl_blank).setChecked(True)
-        if not save_mode:
-            v.addWidget(self.tpl_blank)
-            v.addWidget(self.tpl_world)
-
-        buttons = QDialogButtonBox()
-        self.ok = buttons.addButton(tr("Save project") if save_mode else tr("Create project"),
-                                    QDialogButtonBox.ButtonRole.AcceptRole)
-        buttons.addButton(QDialogButtonBox.StandardButton.Cancel)
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
-        v.addWidget(buttons)
-        self.name_edit.textChanged.connect(self._update)
-        self.loc_edit.textChanged.connect(self._update)
-        self._update()
-
-    def _browse(self):
-        d = QFileDialog.getExistingDirectory(self, tr("Location"), self.loc_edit.text())
-        if d:
-            self.loc_edit.setText(os.path.normpath(d))
-
-    def _update(self):
-        name, loc = self.name(), self.location()
-        ok = bool(name) and bool(loc)
-        target = os.path.join(loc, name) if ok else ""
-        exists = ok and os.path.exists(target) and (not os.path.isdir(target) or bool(_entries(target)))
-        self.ok.setEnabled(ok and not exists)
-        if not ok:
-            self.preview.setText(tr("Enter a name and a location."))
-        elif exists:
-            self.preview.setText(tr("A folder with this name already exists here - choose another name."))
-        else:
-            self.preview.setText(tr("Will create:") + f"  <b>{target}</b><br>"
-                                 f"&nbsp;&nbsp;{name}.qgz · {name}.gpkg · data · outputs · exports")
-
-    def name(self):
-        return safe_name(self.name_edit.text())
-
-    def location(self):
-        return self.loc_edit.text().strip()
-
-    def template(self):
-        return "world" if self.tpl_world.isChecked() else "blank"
+def __getattr__(name):
+    """The windows live in project_ui; their old names stay importable from here."""
+    if name == "ProjectDialog":
+        from .project_ui.new_project import ProjectDialog
+        return ProjectDialog
+    if name == "PackageDialog":
+        from .project_ui.package import PackageDialog
+        return PackageDialog
+    raise AttributeError(name)

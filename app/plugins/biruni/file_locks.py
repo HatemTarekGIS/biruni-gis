@@ -14,12 +14,8 @@ import sqlite3
 from ctypes import wintypes
 
 from qgis.core import QgsProviderRegistry
-from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtWidgets import (QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel,
-                                 QLineEdit, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
 from .i18n import tr
-from .version import APP_NAME
 
 MAX_FILES = 3000            # a File Geodatabase can hold thousands of files; the Restart Manager takes them all
 SQLITE_SUFFIXES = ("-wal", "-shm", "-journal")
@@ -294,6 +290,19 @@ def advice_for(proc):
     return texts.get(key, tr("Close the file in this program, or close the program, then try again."))
 
 
+def lock_advice(lk):
+    """What to do about one lock file, in plain words."""
+    if lk["program"] == "Excel":
+        who = lk["who"] or tr("someone")
+        return tr("Excel says the workbook is open by {who}. If nobody has it open, Excel crashed: delete "
+                  "the hidden file {f}.").format(who=who, f=os.path.basename(lk["path"]))
+    if lk["program"] == "ArcGIS":
+        return tr("ArcGIS left lock files in the geodatabase ({k}, {w}). Close ArcGIS on that computer; "
+                  "lock files of programs that are no longer running can be deleted.").format(
+            k=lock_kind_label(lk["kind"]), w=lk["who"] or "?")
+    return tr("Another program is writing to the database right now: wait for it to finish.")
+
+
 def who_is_using(path):
     """Everything known about who holds ``path``: dict with files, processes (or None when unknown),
     lock_files and a list of plain-language advice lines."""
@@ -306,16 +315,7 @@ def who_is_using(path):
         if line not in advice:
             advice.append(line)
     for lk in locks:
-        if lk["program"] == "Excel":
-            who = lk["who"] or tr("someone")
-            line = tr("Excel says the workbook is open by {who}. If nobody has it open, Excel crashed: delete "
-                      "the hidden file {f}.").format(who=who, f=os.path.basename(lk["path"]))
-        elif lk["program"] == "ArcGIS":
-            line = tr("ArcGIS left lock files in the geodatabase ({k}, {w}). Close ArcGIS on that computer; "
-                      "lock files of programs that are no longer running can be deleted.").format(
-                k=lock_kind_label(lk["kind"]), w=lk["who"] or "?")
-        else:
-            line = tr("Another program is writing to the database right now: wait for it to finish.")
+        line = lock_advice(lk)
         if line not in advice:
             advice.append(line)
     if procs is not None and not procs and not locks:
@@ -324,86 +324,19 @@ def who_is_using(path):
     return {"files": files, "processes": procs, "lock_files": locks, "advice": advice}
 
 
-# ---- dialog -----------------------------------------------------------------------------------------
-class LocksDialog(QDialog):
-    """Pick a file or layer and see which programs are using it."""
-
-    def __init__(self, plugin, path=None, parent=None):
-        super().__init__(parent or (plugin.iface.mainWindow() if plugin else None))
-        self.plugin = plugin
-        self.setWindowTitle(tr("Who is using this file?"))
-        self.resize(720, 460)
-        v = QVBoxLayout(self)
-        row = QHBoxLayout()
-        self.path = QLineEdit(path or self._active_layer_path())
-        self.path.setPlaceholderText(tr("A file, a layer or a .gdb folder"))
-        browse = QPushButton(tr("Browse…"))
-        browse.clicked.connect(self._browse)
-        check = QPushButton(tr("Check"))
-        check.setDefault(True)
-        check.clicked.connect(self.refresh)
-        row.addWidget(self.path, 1)
-        row.addWidget(browse)
-        row.addWidget(check)
-        v.addLayout(row)
-        self.tree = QTreeWidget()
-        self.tree.setHeaderLabels([tr("Program"), tr("Process"), tr("Type"), tr("What to do")])
-        self.tree.setRootIsDecorated(False)
-        self.tree.setWordWrap(True)
-        self.tree.header().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
-        v.addWidget(self.tree, 1)
-        self.note = QLabel()
-        self.note.setWordWrap(True)
-        self.note.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        v.addWidget(self.note)
-        hint = QLabel(tr("Biruni never closes other programs for you: close the file there, then press Check."))
-        hint.setWordWrap(True)
-        v.addWidget(hint)
-        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        bb.rejected.connect(self.reject)
-        v.addWidget(bb)
-        if self.path.text():
-            self.refresh()
-
-    def _active_layer_path(self):
-        try:
-            lyr = self.plugin.iface.activeLayer()
-        except Exception:  # noqa: BLE001
-            return ""
-        return (layer_path(lyr) or "") if lyr else ""
-
-    def _browse(self):
-        path, _ = QFileDialog.getOpenFileName(self, tr("Choose the file"), self.path.text())
-        if path:
-            self.path.setText(path)
-            self.refresh()
-
-    def refresh(self):
-        self.tree.clear()
-        rep = who_is_using(self.path.text())
-        if not rep["files"] and not rep["lock_files"]:
-            self.note.setText(tr("The file was not found."))
-            return
-        for p in rep["processes"] or []:
-            name = p["app"] or p["name"] or "?"
-            if p["is_self"]:
-                name = f"{APP_NAME} ({tr('this window')})"
-            it = QTreeWidgetItem([name, str(p["pid"]), kind_label(p["kind"]), advice_for(p)])
-            it.setToolTip(0, p["exe"])
-            self.tree.addTopLevelItem(it)
-        for lk in rep["lock_files"]:
-            it = QTreeWidgetItem([lk["program"] or tr("Database"), "", tr("lock file"),
-                                  os.path.basename(lk["path"]) + (f" - {lk['who']}" if lk["who"] else "")])
-            it.setToolTip(3, lk["path"])
-            self.tree.addTopLevelItem(it)
-        lines = []
-        if rep["processes"] is None:
-            lines.append(tr("Windows could not tell which programs use the file."))
-        lines += rep["advice"]
-        self.note.setText("\n".join(lines))
-
-
+# ---- window -----------------------------------------------------------------------------------------------
+# The window lives in project_ui.locks: it stays open while the user closes the file in the other program or
+# removes the layer from the map, and it looks again by itself when a layer leaves the map.
 def open_dialog(plugin, path=None):
-    dlg = LocksDialog(plugin, path)
-    dlg.exec()
-    return dlg
+    """Open the window (or bring the open one forward) and return it. It does not block."""
+    from .project_ui.locks import open_window
+
+    return open_window(plugin, path)
+
+
+def __getattr__(name):
+    """The window's old name stays importable from here."""
+    if name == "LocksDialog":
+        from .project_ui.locks import LocksWindow
+        return LocksWindow
+    raise AttributeError(name)

@@ -114,7 +114,7 @@ try:
     check(all(k in texts[lg] for lg in ("en", "ar", "es", "pt_BR", "fr", "tr", "fa") for k in en),
           "every language has every location-quality text")
     check(texts["ar"]["gqGood"] == "جيد: يمكنك تسجيل النقطة" and texts["ar"]["gqCardTitle"] == "فحص استقبال الهاتف"
-          and texts["ar"]["gqRun"] == "ابدأ الفحص" and texts["ar"]["gqAgain"] == "أعِد الفحص" and texts["ar"]["gqMore"] == "خيارات إضافية",
+          and texts["ar"]["gqRun"] == "بدء الفحص" and texts["ar"]["gqAgain"] == "إعادة الفحص" and texts["ar"]["gqMore"] == "خيارات إضافية",
           "Arabic texts are in")
     check("Biruni" in texts["fa"]["gqBrowserNote"], "Persian keeps the Latin name Biruni")
     check("/*MOD:" not in server.PAGE and "id=\"gqBox\"" in server.PAGE and "gqMeta(p)" in server.PAGE,

@@ -503,6 +503,10 @@ class BiruniPlugin(QObject):
         crashlog.stop()
         self._optional("backup", lambda: __import__("biruni.backup.schedule", fromlist=["x"]).stop(self))
 
+        for name in ("_locks_window", "_system_health_dialog"):      # windows that stay open beside the map
+            win = getattr(self, name, None)
+            if win is not None:
+                self._optional(name, win.close)
         if getattr(self, "pane_tabs", None) is not None:
             self.pane_tabs.unload()
         try:

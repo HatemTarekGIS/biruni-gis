@@ -18,8 +18,7 @@ import sqlite3
 
 from qgis.core import QgsProject, QgsSettings
 from qgis.PyQt.QtCore import QObject, Qt, QTimer
-from qgis.PyQt.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QInputDialog,
-                                 QLabel, QMessageBox, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
+from qgis.PyQt.QtWidgets import QApplication
 
 from .i18n import tr
 from .project import project_folder, project_gpkg
@@ -249,23 +248,40 @@ class ProjectHistory(QObject):
         self._own_save = False
 
     def save_version(self, note=""):
+        plan = self.prepare_version()
+        if plan is None:
+            return None
+        path = make_version(*plan, note=note, manual=True)
+        self.version_kept()
+        return path
+
+    def prepare_version(self):
+        """Put what is on the screen into the project's files, so that a version made by hand holds it. -> (folder,
+        project file, database) to copy, or None without a project folder. Raises OSError with the reason when it
+        cannot be done. The copy itself is made by the caller (the window makes it in the background)."""
         folder, qgz, gpkg = self._paths()
         if not folder:
             return None
         why = self._write_current()
         if why:
             raise OSError(why)
-        path = make_version(folder, qgz, gpkg, note=note, manual=True)
-        self._last = (folder, dt.datetime.now())
-        return path
+        return folder, qgz, gpkg
+
+    def version_kept(self):
+        """A version was made by hand just now: no automatic one right beside it."""
+        folder = project_folder()
+        if folder:
+            self._last = (folder, dt.datetime.now())
 
     def restore(self, version_path):
         folder, qgz, gpkg = self._paths()
         if not folder:
             return False
+        from .project_ui import ask
+
         why = self._write_current()
         if why:
-            QMessageBox.warning(self.iface.mainWindow(), APP_NAME, why)
+            ask.notify(self.iface.mainWindow(), "warning", why, plugin=self.plugin)
             return False
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         self._restoring = True
@@ -291,8 +307,8 @@ class ProjectHistory(QObject):
                     pass      # the database could not be written at all: it was not changed either
                 self.iface.addProject(qgz)
             QApplication.restoreOverrideCursor()
-            QMessageBox.critical(self.iface.mainWindow(), APP_NAME, tr("The version could not be restored: {e}").format(
-                e=e))
+            ask.notify(self.iface.mainWindow(), "danger", tr("The version could not be restored: {e}").format(e=e),
+                       plugin=self.plugin)
             return False
         finally:
             self._restoring = False
@@ -302,98 +318,17 @@ class ProjectHistory(QObject):
         return True
 
     def show_dialog(self):
+        from .project_ui.history_ui import HistoryDialog
+
         if not project_folder():
             if not self.plugin.project._require_folder():
                 return
         HistoryDialog(self).exec()
 
 
-def _human_size(n):
-    for unit in ("B", "KB", "MB", "GB"):
-        if n < 1024 or unit == "GB":
-            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
-        n /= 1024
-
-
-class HistoryDialog(QDialog):
-    def __init__(self, history):
-        super().__init__(history.iface.mainWindow())
-        self.history = history
-        self.setWindowTitle(tr("Project History"))
-        self.resize(640, 460)
-        v = QVBoxLayout(self)
-        v.setContentsMargins(18, 14, 18, 12)
-        intro = QLabel(tr("Biruni GIS keeps a version of the project every time it is saved: the map and the "
-                          "project database. Pick a version to put the project back the way it was."))
-        intro.setWordWrap(True)
-        v.addWidget(intro)
-        self.tree = QTreeWidget()
-        self.tree.setHeaderLabels([tr("Saved"), tr("Note"), tr("Layers"), tr("Size")])
-        self.tree.setRootIsDecorated(False)
-        self.tree.header().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        self.tree.itemSelectionChanged.connect(self._sel)
-        v.addWidget(self.tree, 1)
-        row = QHBoxLayout()
-        self.keep = QPushButton(tr("Save a version now…"))
-        self.keep.clicked.connect(self._save_now)
-        self.restore_btn = QPushButton(tr("Restore this version"))
-        self.restore_btn.clicked.connect(self._restore)
-        self.delete_btn = QPushButton(tr("Delete"))
-        self.delete_btn.clicked.connect(self._delete)
-        row.addWidget(self.keep)
-        row.addStretch(1)
-        row.addWidget(self.delete_btn)
-        row.addWidget(self.restore_btn)
-        v.addLayout(row)
-        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        bb.rejected.connect(self.reject)
-        v.addWidget(bb)
-        self._fill()
-
-    def _fill(self):
-        self.tree.clear()
-        folder = project_folder()
-        today = dt.date.today()
-        for info in list_versions(folder) if folder else []:
-            w = info["when"]
-            when = w.strftime("%H:%M") if w.date() == today else w.strftime("%Y-%m-%d  %H:%M")
-            note = info.get("note") or (tr("Saved by hand") if info.get("manual") else tr("Automatic"))
-            it = QTreeWidgetItem([when, note, str(len(info.get("tables", []))), _human_size(info["size"])])
-            it.setData(0, Qt.ItemDataRole.UserRole, info["path"])
-            self.tree.addTopLevelItem(it)
-        for c in (0, 2, 3):
-            self.tree.resizeColumnToContents(c)
-        self._sel()
-
-    def _sel(self):
-        has = bool(self.tree.selectedItems())
-        self.restore_btn.setEnabled(has)
-        self.delete_btn.setEnabled(has)
-
-    def _current(self):
-        items = self.tree.selectedItems()
-        return items[0].data(0, Qt.ItemDataRole.UserRole) if items else None
-
-    def _save_now(self):
-        note, ok = QInputDialog.getText(self, tr("Save a version now…"), tr("Note (optional)"))
-        if ok:
-            try:
-                self.history.save_version(note.strip())
-            except (OSError, sqlite3.Error) as e:
-                QMessageBox.warning(self, APP_NAME, tr("Could not keep a version of the project: {e}").format(e=e))
-            self._fill()
-
-    def _restore(self):
-        path = self._current()
-        if not path:
-            return
-        r = QMessageBox.question(self, APP_NAME, tr("Put the project back to this version? The current state is "
-                                                    "kept as a version first, so this can be undone."))
-        if r == QMessageBox.StandardButton.Yes and self.history.restore(path):
-            self.accept()
-
-    def _delete(self):
-        path = self._current()
-        if path and QMessageBox.question(self, APP_NAME, tr("Delete this version?")) == QMessageBox.StandardButton.Yes:
-            shutil.rmtree(path, ignore_errors=True)
-            self._fill()
+def __getattr__(name):
+    """The window lives in project_ui; its old name stays importable from here."""
+    if name == "HistoryDialog":
+        from .project_ui.history_ui import HistoryDialog
+        return HistoryDialog
+    raise AttributeError(name)

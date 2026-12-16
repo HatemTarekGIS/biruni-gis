@@ -341,8 +341,8 @@ try:
           f"startup health alert fires at most once per day (pushed={len(fp.iface.bar.pushed)})")
 
     dlg = HealthDialog(fp, ctx_factory=lambda: ctx)
-    check(dlg.tree.topLevelItemCount() == len(run(ctx)),
-          f"HealthDialog populates all {dlg.tree.topLevelItemCount()} check rows without blocking")
+    check(dlg.settle() and len(dlg.rows) == len(run(ctx)),
+          f"HealthDialog populates all {len(dlg.rows)} check rows without blocking")
     dlg.close()
 
 finally:
