@@ -9454,6 +9454,7 @@
   "Reading map layers": "قراءة طبقات الخريطة",
   "Reading project file": "قراءة ملف المشروع",
   "Reading properties": "قراءة الخصائص",
+  "Ready": "جاهز",
   "Rearrange bands": "إعادة ترتيب النطاقات",
   "Recalculate Statistics": "إعادة حساب الإحصاءات",
   "Recalculates the field value for all split portions by multiplying the existing value by the ratio of the split parts lengths or areas.": "يعيد حساب قيمة الحقل لجميع الأجزاء المقسومة بضرب القيمة الحالية في نسبة أطوال أو مساحات الأجزاء الناتجة.",
@@ -15513,6 +15514,7 @@
   "QGIS": "Biruni",
   "QGIS - %1 ('%2')": "('%2') %1 - Biruni",
   "QGIS Authentication": "مصادقة Biruni",
+  "Ready": "جاهز",
   "Running": "الإصدار الجاري تشغيله",
   "Running QGIS in a Wayland session will result in a degraded experience due to limitations in the underlying Qt library and current versions of the Wayland protocol.": "Running the Biruni engine in a Wayland session will result in a degraded experience due to limitations in the underlying Qt library and current versions of the Wayland protocol.",
   "This project file was saved by QGIS version %1. When saving this project file, QGIS will update it to version %2, possibly rendering it unusable with older versions of QGIS.": "This project file was saved by Biruni engine version %1. When saving this project file, Biruni engine will update it to version %2, possibly rendering it unusable with older versions of the Biruni engine."
@@ -15914,6 +15916,9 @@
  "QgsOWSSourceSelect": {
   "Several WMS servers have been added to the server list. Note that if you access the Internet via a web proxy, you will need to set the proxy settings in the QGIS options dialog.": "Several WMS servers have been added to the server list. Note that if you access the Internet via a web proxy, you will need to set the proxy settings in the Biruni options dialog."
  },
+ "QgsOWSSourceSelectBase": {
+  "Ready": "جاهز"
+ },
  "QgsOptions": {
   "<h1>Default projection for new projects</h1>Select a projection that should be used for new projects that are created in QGIS.": "<h1>Default projection for new projects</h1>Select a projection that should be used for new projects that are created in Biruni.",
   "One or more drivers have been disabled. This will only take effect after QGIS is restarted.": "One or more drivers have been disabled. This will only take effect after Biruni is restarted.",
@@ -16134,6 +16139,9 @@
  },
  "QgsVirtualLayerSourceSelectBase": {
   "Embedded layers can be added to have SQL queries with layers that are independent from layers loaded by the current QGIS project.\nIn particular, saving a virtual layer with embedded layers to a QLR file can be done to reuse its definition in another project.": "Embedded layers can be added to have SQL queries with layers that are independent from layers loaded by the current Biruni project.\nIn particular, saving a virtual layer with embedded layers to a QLR file can be done to reuse its definition in another project."
+ },
+ "QgsWMSSourceSelectBase": {
+  "Ready": "جاهز"
  },
  "QgsWcsCapabilities": {
   "WCS server version %1 is not supported by QGIS (supported versions: 1.0.0, 1.1.0, 1.1.2)": "إصدار الخادم WCS  %1 غير معتمد من قبل محرك Biruni (الإصدارات المدعومة: 1.0.0، 1.1.0، 1.1.2)"
