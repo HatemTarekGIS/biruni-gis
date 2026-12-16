@@ -8,6 +8,10 @@
 3. Build: `powershell -ExecutionPolicy Bypass -File scripts\build.ps1`
    → `dist\Biruni-GIS-<version>-Setup.exe` and its `.sha256`.
 
+4. Start the packaged copy itself and open every command (the tests do not see a panel that stays empty in the real
+   app); never on the user's screen: `scripts/dev/hidden_app.py`.
+5. Refresh the code map: `engine\bin\python-qgis.bat scripts\dev\mindmap.py`.
+
 ## 2. Code signing (removes the "Windows protected your PC" warning)
 
 Free for open-source projects through the **SignPath Foundation**
