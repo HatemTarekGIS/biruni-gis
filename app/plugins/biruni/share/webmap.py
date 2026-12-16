@@ -203,7 +203,7 @@ TEMPLATE = r"""<!doctype html>
 <style>
 html,body{height:100%;margin:0;font-family:"Segoe UI",Tahoma,Arial,sans-serif;background:#f4f6f8;color:#1d2733}
 #bar{position:absolute;top:0;left:0;right:0;height:48px;display:flex;align-items:center;padding:0 16px;
- background:#14365a;color:#fff;font-size:17px;font-weight:600;z-index:1000;box-shadow:0 1px 4px rgba(0,0,0,.25);
+ background:#0B4F4A;color:#fff;font-size:17px;font-weight:600;z-index:1000;box-shadow:0 1px 4px rgba(0,0,0,.25);
  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #map{position:absolute;top:48px;bottom:0;left:0;right:0;direction:ltr}
 [dir=rtl] .legend,[dir=rtl] .leaflet-popup-content,[dir=rtl] .leaflet-control-layers{direction:rtl;text-align:right}
@@ -221,6 +221,12 @@ body.notitle #bar{display:none} body.notitle #map{top:0}
 .lbl{background:transparent;border:0;box-shadow:none;font-weight:600;color:#1d2733;
  text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff}
 .lbl:before{display:none}
+@media (prefers-color-scheme:dark){html,body,.leaflet-container{background:#0b1312;color:#e6efed}
+.legend,.leaflet-control-layers,.leaflet-popup-content-wrapper,.leaflet-popup-tip,.leaflet-bar a{background:#121d1c;color:#e6efed}
+.leaflet-bar a{border-bottom-color:#23312f}.leaflet-bar a:hover{background:#1b2a28}.leaflet-bar a.leaflet-disabled{background:#0b1312;color:#5d6b69}
+.leaflet-control-layers-toggle{filter:invert(1) hue-rotate(180deg)}.pp th{color:#97a8a5}
+.leaflet-container .leaflet-control-attribution{background:rgba(18,29,28,.85);color:#97a8a5}.leaflet-control-attribution a,.leaflet-popup-content a{color:#2CC5B4}
+.leaflet-control-scale-line{background:rgba(18,29,28,.8);color:#e6efed;border-color:#97a8a5;text-shadow:none}}
 </style>
 </head>
 <body>

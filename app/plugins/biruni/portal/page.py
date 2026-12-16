@@ -35,6 +35,7 @@ CSS = r"""
 header{background:linear-gradient(135deg,var(--teal),var(--teal2));color:#fff;padding:14px 16px 16px}
 .top{display:flex;gap:12px;align-items:center;max-width:1180px;margin:auto}
 .logo{width:44px;height:44px;flex:none;display:block}
+#langBtn{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.35);color:#fff}
 .top h1{margin:0;font-size:20px;unicode-bidi:plaintext}.top p{margin:2px 0 0;opacity:.9;font-size:13px;unicode-bidi:plaintext}
 .grow{flex:1;min-width:0}
 .badge{display:inline-flex;gap:6px;align-items:center;border-radius:999px;padding:3px 10px;font-size:12.5px;font-weight:600;white-space:nowrap}
@@ -67,11 +68,11 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:12px}
 """
 
 HTML = r"""<!doctype html>
-<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="__LANG__"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer"><title>Biruni Portal</title><style>__CSS__</style></head>
 <body>
 <header><div class="top">__LOGO__<div class="grow"><h1 id="pName">…</h1><p id="pAbout"></p><span id="pBadge" class="badge b-mute">…</span></div>
-<button class="gold" id="keyBtn"></button></div></header>
+<button id="langBtn" type="button"></button><button class="gold" id="keyBtn"></button></div></header>
 <div class="banner hide" id="banner"></div>
 <div class="bar"><input type="search" id="q"><select id="fType"></select><select id="fTag"></select><select id="fGroup"></select>
 <label><input type="checkbox" id="fFollow" checked> <span id="fFollowL"></span></label></div>
@@ -91,22 +92,26 @@ JS = r"""
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
 const Q=new URLSearchParams(location.hash.slice(1));
-const LQ=(Q.get('l')||'').slice(0,2),L=LQ==='en'||LQ==='ar'?LQ:(/^(ar|fa|ur)/i.test(navigator.language||'ar')?'ar':'en');
+/* the language: the link, the reader's own choice, the language of the office that made the portal, the browser's */
+const pickLang=()=>{let own='';try{own=localStorage.getItem('biruni-portal-lang')||''}catch(e){}
+ for(const x of [(Q.get('l')||'').slice(0,2),own,document.documentElement.lang])if(x==='ar'||x==='en')return x;
+ return /^(ar|fa|ur)/i.test(navigator.language||'ar')?'ar':'en'};
+const L=pickLang();
 const TX={
-ar:{title:'بوابة بيروني',signed:'موقّعة من',print:'بصمة',bad:'التوقيع غير صالح — لا تثق بهذه البوابة',pinnedOk:'مطابقة للمفتاح المثبّت',
+ar:{title:'بوابة Biruni',signed:'موقّعة من',print:'بصمة',bad:'التوقيع غير صالح، فلا تثق بهذه البوابة',pinnedOk:'مطابقة للمفتاح المثبّت',
  pinnedBad:'ليست صاحبة المفتاح المثبّت في الرابط',insecure:'افتح البوابة عبر https أو من الملف مباشرةً ليتحقق المتصفح من التوقيعات',
- rollback:'تحذير: هذه نسخة أقدم من آخر نسخة رأيتها لهذه البوابة',search:'ابحث في العناصر…',allTypes:'كل الأنواع',allTags:'كل الوسوم',allGroups:'كل المجموعات',
+ rollback:'تحذير: هذه نسخة أقدم من آخر نسخة رأيتها لهذه البوابة',search:'البحث في العناصر…',allTypes:'كل الأنواع',allTags:'كل الوسوم',allGroups:'كل المجموعات',
  public:'عامة',myGroups:'مجموعاتي',follow:'البوابات المتابَعة',myKey:'مفتاحي',keyOn:'مفتاح',t_file:'ملف',t_dashboard:'لوحة',t_mapservice:'خدمة خرائط',t_link:'رابط',
  locked:'مشفّر',expired:'منتهي',expires:'ينتهي',untrusted:'غير موثوق',created:'أُضيف',size:'الحجم',hash:'SHA-256',scope:'نطاق الاستخدام',groups:'المجموعات',
- from:'من بوابة',tags:'الوسوم',file:'الملف',address:'العنوان',open:'افتح',download:'تنزيل',unlock:'افتح بمفتاحي',close:'إغلاق',
+ from:'من بوابة',tags:'الوسوم',file:'الملف',address:'العنوان',open:'فتح',download:'تنزيل',unlock:'فتح بمفتاحي',close:'إغلاق',
  expiredMsg:'انتهت صلاحية هذا العنصر؛ لا يُفتح.',untrustedMsg:'هذا العنصر غير موقّع من صاحب البوابة أو عُدِّل؛ لا يُفتح.',notMember:'مفتاحك ليس عضوًا في مجموعات هذا العنصر.',
  altered:'الملف المنزَّل لا يطابق بصمته؛ رُفض.',pick:'لم يتمكّن المتصفح من قراءة الملف؛ اختره من مجلد البوابة:',noItems:'لا توجد عناصر مطابقة.',
- kTitle:'مفتاح العضو',kNote:'اختر ملف مفتاحك (من صاحب البوابة أو من بيروني). يبقى المفتاح في هذا المتصفح فقط.',kPass:'كلمة مرور المفتاح (إن وُجدت)',
- ok:'استخدم',forget:'انسَ المفتاح',cancel:'إلغاء',kBad:'كلمة المرور خاطئة أو الملف ليس مفتاح بوابة.',
+ kTitle:'مفتاح العضو',kNote:'اختر ملف مفتاحك (من صاحب البوابة أو من Biruni). يبقى المفتاح في هذا المتصفح فقط.',kPass:'كلمة مرور المفتاح (إن وُجدت)',
+ ok:'استخدام',forget:'نسيان المفتاح',cancel:'إلغاء',kBad:'كلمة المرور خاطئة أو الملف ليس مفتاح بوابة.',
  unreachable:'تعذّر الوصول',fOk:'موثوقة',fBad:'غير موثوقة',days:'يوم',hours:'ساعة',working:'جارٍ…',done:'تم',
  why_bad_signature:'توقيع غير صالح',why_foreign_item:'عنصر من مالك آخر',why_not_an_item:'ليس عنصرًا','why_not the pinned key':'ليس المفتاح المثبّت',why_insecure:'لا تحقق هنا',
- 'why_not a portal':'ليست بوابة',why_unreachable:'تعذّر الوصول',copyLink:'انسخ رابط البوابة',copied:'نُسخ'},
-en:{title:'Biruni portal',signed:'Signed by',print:'key',bad:'Invalid signature — do not trust this portal',pinnedOk:'matches the pinned key',
+ 'why_not a portal':'ليست بوابة',why_unreachable:'تعذّر الوصول',copyLink:'نسخ رابط البوابة',copied:'نُسخ'},
+en:{title:'Biruni portal',signed:'Signed by',print:'key',bad:'Invalid signature: do not trust this portal',pinnedOk:'matches the pinned key',
  pinnedBad:'is not the owner of the key pinned in the link',insecure:'Open the portal over https or from the file itself so the browser can check the signatures',
  rollback:'Warning: this is an older copy than the latest one you saw of this portal',search:'Search items…',allTypes:'All types',allTags:'All tags',allGroups:'All groups',
  public:'Public',myGroups:'My groups',follow:'Followed portals',myKey:'My key',keyOn:'Key',t_file:'File',t_dashboard:'Dashboard',t_mapservice:'Map service',t_link:'Link',
@@ -250,7 +255,7 @@ function fillFilters(){const items=allItems(),ty=$('fType'),tg=$('fTag'),gr=$('f
  ty.textContent='';opt(ty,'',T('allTypes'));for(const k of ['file','dashboard','mapservice','link'])if(items.some(i=>i.m.type===k))opt(ty,k,T('t_'+k));
  tg.textContent='';opt(tg,'',T('allTags'));for(const t of [...new Set(items.flatMap(i=>i.m.tags||[]))].sort())opt(tg,t,t);
  gr.textContent='';opt(gr,'',T('allGroups'));opt(gr,'@public',T('public'));if(S.me)opt(gr,'@mine',T('myGroups'));
- for(const P of S.portals)for(const g of (P.idx&&P.idx.groups)||[])opt(gr,(P.idx.id)+':'+g.id,g.name+(P.follow?' — '+(P.idx.name||''):''));
+ for(const P of S.portals)for(const g of (P.idx&&P.idx.groups)||[])opt(gr,(P.idx.id)+':'+g.id,g.name+(P.follow?' · '+(P.idx.name||''):''));
  [ty.value,tg.value,gr.value]=keep;for(const s of [ty,tg,gr])if(s.selectedIndex<0)s.value=''}
 function matches(it){const q=$('q').value.trim().toLowerCase(),ty=$('fType').value,tg=$('fTag').value,gr=$('fGroup').value,m=it.m;
  if(ty&&m.type!==ty)return false;if(tg&&!(m.tags||[]).includes(tg))return false;
@@ -262,25 +267,25 @@ function matches(it){const q=$('q').value.trim().toLowerCase(),ty=$('fType').val
 function render(){const main=S.portals[0];if(!main)return;const idx=main.idx;
  $('pName').textContent=idx?idx.name:T('title');$('pAbout').textContent=idx?(idx.about||''):'';
  const pb=$('pBadge');pb.className='badge '+(main.ok?'b-ok':main.why==='insecure'?'b-warn':'b-bad');
- pb.textContent=main.ok?('✓ '+T('signed')+' '+(idx.owner.name||'…')+' — '+T('print')+' '+main.print+(main.pinned?' · '+T('pinnedOk'):'')):
+ pb.textContent=main.ok?('✓ '+T('signed')+' '+(idx.owner.name||'…')+' · '+T('print')+' '+main.print+(main.pinned?' · '+T('pinnedOk'):'')):
   main.why==='not the pinned key'?('✗ '+(idx.owner.name||'')+' '+T('pinnedBad')):main.why==='insecure'?T('insecure'):('✗ '+T(main.why==='unreachable'?'why_unreachable':'bad'));
  const bn=$('banner');const warn=main.rollback?T('rollback'):(main.why==='insecure'?T('insecure'):'');bn.textContent=warn;bn.classList.toggle('hide',!warn);
- $('keyBtn').textContent=S.me?('🔑 '+(S.me.name||T('keyOn'))):('🔑 '+T('myKey'));
+ $('keyBtn').textContent=S.me?(S.me.name||T('keyOn')):T('myKey');
  const fl=$('follows');fl.textContent='';const fols=S.portals.filter(P=>P.follow);if(fols.length){const s=document.createElement('b');s.textContent=T('follow')+':';s.className='note';fl.appendChild(s)}
- for(const P of fols){fl.appendChild(badge((P.idx?P.idx.name:P.follow.name||P.follow.url)+' — '+(P.ok?T('fOk'):(P.why==='unreachable'?T('unreachable'):T('fBad')+' ('+T('why_'+P.why)+')')),P.ok?'b-ok':'b-bad'))}
+ for(const P of fols){fl.appendChild(badge((P.idx?P.idx.name:P.follow.name||P.follow.url)+' · '+(P.ok?T('fOk'):(P.why==='unreachable'?T('unreachable'):T('fBad')+' ('+T('why_'+P.why)+')')),P.ok?'b-ok':'b-bad'))}
  fillFilters();const g=$('grid');g.textContent='';const list=allItems().filter(matches);
  if(!list.length){const e=document.createElement('div');e.className='empty';e.textContent=T('noItems');g.appendChild(e)}
  for(const it of list){const m=it.m,c=document.createElement('div');c.className='card'+(it.ok?'':' untrusted');c.tabIndex=0;c.dataset.id=m.id;
   if(m.thumb&&it.ok){const im=document.createElement('img');im.alt='';im.loading='lazy';im.src=it.P.base+m.thumb;c.appendChild(im)}
   const h=document.createElement('h3');h.textContent=m.title||m.id;c.appendChild(h);
   const mt=document.createElement('div');mt.className='meta';mt.appendChild(badge(T('t_'+m.type),'b-mute'));
-  if((m.groups||[]).length)mt.appendChild(badge('🔒 '+T('locked'),'b-gold'));if(!it.ok)mt.appendChild(badge('⚠ '+T('untrusted'),'b-bad'));
+  if((m.groups||[]).length)mt.appendChild(badge(T('locked'),'b-gold'));if(!it.ok)mt.appendChild(badge(T('untrusted'),'b-bad'));
   if(it.expired)mt.appendChild(badge(T('expired'),'b-bad'));else if(m.expires)mt.appendChild(badge(T('expires')+' '+left(m.expires),'b-warn'));
-  if(it.P.follow)mt.appendChild(badge('↗ '+(it.P.idx.name||''),'b-mute'));c.appendChild(mt);
+  if(it.P.follow)mt.appendChild(badge((it.P.idx.name||''),'b-mute'));c.appendChild(mt);
   if((m.tags||[]).length){const t=document.createElement('div');t.className='meta';for(const x of m.tags){const s=document.createElement('span');s.className='tag';s.textContent=x;t.appendChild(s)}c.appendChild(t)}
   c.onclick=()=>showItem(it);c.onkeydown=e=>{if(e.key==='Enter')showItem(it)};g.appendChild(c)}}
 function showItem(it){const m=it.m,box=$('itemBox');box.textContent='';const h=document.createElement('h2');h.textContent=m.title||m.id;box.appendChild(h);
- const mt=document.createElement('div');mt.className='meta';mt.appendChild(badge(it.ok?('✓ '+T('signed')+' '+(it.P.idx.owner.name||'')):('⚠ '+T('untrusted')+' — '+T('why_'+it.why)),it.ok?'b-ok':'b-bad'));box.appendChild(mt);
+ const mt=document.createElement('div');mt.className='meta';mt.appendChild(badge(it.ok?('✓ '+T('signed')+' '+(it.P.idx.owner.name||'')):(T('untrusted')+': '+T('why_'+it.why)),it.ok?'b-ok':'b-bad'));box.appendChild(mt);
  if(m.desc){const p=document.createElement('p');p.textContent=m.desc;p.style.unicodeBidi='plaintext';box.appendChild(p)}
  const dl=document.createElement('dl');const row=(k,v)=>{if(v==null||v==='')return;const dt=document.createElement('dt');dt.textContent=T(k);const dd=document.createElement('dd');dd.textContent=v;dl.appendChild(dt);dl.appendChild(dd)};
  row('scope',m.scope);row('tags',(m.tags||[]).join('، '));row('groups',(m.groups||[]).map(g=>groupName(it.P,g)).join('، ')||T('public'));
@@ -297,6 +302,9 @@ function showItem(it){const m=it.m,box=$('itemBox');box.textContent='';const h=d
  $('itemDlg').classList.remove('hide')}
 function showKey(){$('kErr').textContent='';$('kPass').value='';$('keyDlg').classList.remove('hide')}
 function wire(){$('q').placeholder=T('search');$('fFollowL').textContent=T('follow');$('kTitle').textContent=T('kTitle');$('kNote').textContent=T('kNote');$('kPass').placeholder=T('kPass');
+ $('langBtn').textContent=L==='ar'?'English':'العربية';$('langBtn').lang=L==='ar'?'en':'ar';
+ $('langBtn').onclick=()=>{try{localStorage.setItem('biruni-portal-lang',L==='ar'?'en':'ar')}catch(e){}
+  if(Q.has('l')){Q.delete('l');history.replaceState(null,'','#'+Q.toString())}location.reload()};
  $('kOk').textContent=T('ok');$('kForget').textContent=T('forget');$('kCancel').textContent=T('cancel');
  for(const id of ['q','fType','fTag','fGroup','fFollow'])$(id).addEventListener(id==='q'?'input':'change',render);
  $('keyBtn').onclick=showKey;$('kCancel').onclick=()=>$('keyDlg').classList.add('hide');$('kForget').onclick=()=>{forgetKey();$('keyDlg').classList.add('hide')};
@@ -312,8 +320,12 @@ window.BiruniPortal={state:S,ready:()=>S.ready,useKey:useKey,forgetKey:forgetKey
 """
 
 
-def viewer_html(hosted=False):
-    html = HTML.replace("__CSS__", CSS).replace("__LOGO__", _logo()).replace("__JS__", JS)
+def viewer_html(hosted=False, lang=None):
+    """lang: the language of the office that makes the portal (Arabic or English); the hosted page has none."""
+    from ..i18n import is_rtl
+
+    lang = "" if hosted else lang or ("ar" if is_rtl() else "en")
+    html = HTML.replace("__LANG__", lang).replace("__CSS__", CSS).replace("__LOGO__", _logo()).replace("__JS__", JS)
     if hosted:
         html = html.replace('<script src="portal.js" onerror="void 0"></script>\n', "")
     return html

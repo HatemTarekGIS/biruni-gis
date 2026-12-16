@@ -307,7 +307,7 @@ cd.apply_fix({"action": "project_crs", "crs": "EPSG:32638"}, prj)
 check(prj.crs().authid() == "EPSG:32638", "project CRS fix")
 after = {fd.kind for fd in cd.analyse(prj, guess=False)}
 check("metres_as_degrees" not in after and "web_mercator" not in after, "fixed problems are gone on a new check")
-check("✖" in cd.summary_text(findings) and cd.summary_text([]), "plain-text summary")
+check("Error: " in cd.summary_text(findings) and cd.summary_text([]), "plain-text summary")
 
 # ======================================================================== Google Earth tour and KML import
 print("--- Google Earth tour")

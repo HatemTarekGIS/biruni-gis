@@ -79,7 +79,11 @@ TEMPLATE = r"""<!doctype html>
 <script src="lib/pmtiles.js"></script>
 <script src="lib/flatgeobuf.js"></script>
 <style>
-:root{--teal:#0B4F4A;--teal2:#14A394;--gold:#FBBF24;--ink:#14212b;--mute:#5b6b76;--line:#dfe6e9;--card:#fff;--bg:#f4f6f5}
+:root{--teal:#0B4F4A;--teal2:#14A394;--gold:#FBBF24;--ink:#14212b;--mute:#5b6b76;--line:#dfe6e9;--card:#fff;--bg:#f4f6f5;--soft:#e9efee;--act:#0B4F4A;--bad:#b91c1c}
+@media (prefers-color-scheme:dark){:root{--ink:#e6efed;--mute:#97a8a5;--line:#23312f;--card:#121d1c;--bg:#0b1312;--soft:#1d2b29;--act:#2CC5B4;--bad:#fca5a5}
+.maplibregl-popup-content,.maplibregl-ctrl-group{background:#121d1c;color:#e6efed}.maplibregl-popup-tip{display:none}
+.maplibregl-ctrl-group button+button{border-top-color:#23312f}.maplibregl-ctrl-group .maplibregl-ctrl-icon{filter:invert(1)}
+.maplibregl-ctrl-scale,.maplibregl-ctrl.maplibregl-ctrl-attrib{background:rgba(18,29,28,.85);color:#97a8a5;border-color:#97a8a5}.maplibregl-ctrl-attrib a{color:#2CC5B4}}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;font:14px "Segoe UI",Tahoma,"Noto Sans Arabic",Arial,sans-serif;color:var(--ink);background:var(--bg)}
 header{position:absolute;top:0;left:0;right:0;height:54px;display:flex;align-items:center;gap:10px;padding:0 14px;
@@ -97,28 +101,28 @@ header h1{font-size:17px;margin:0;font-weight:600;white-space:nowrap;overflow:hi
  border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.18);z-index:4;display:flex;flex-direction:column}
 .tabs{display:flex;border-bottom:1px solid var(--line)}
 .tabs button{flex:1;border:0;background:none;padding:10px;font:inherit;font-weight:600;color:var(--mute);cursor:pointer;border-bottom:3px solid transparent}
-.tabs button.on{color:var(--teal);border-bottom-color:var(--gold)}
+.tabs button.on{color:var(--act);border-bottom-color:var(--gold)}
 .pane{padding:10px 12px}.pane.hide{display:none}
 .lyr{display:flex;align-items:center;gap:8px;margin:5px 0}.lyr label{flex:1;unicode-bidi:plaintext}.lyr small{color:var(--mute)}
 .leg{margin:2px 0 8px;padding-inline-start:26px;font-size:12.5px;color:var(--mute)}.leg div{display:flex;align-items:center;gap:6px;margin:2px 0}
 .sw{width:14px;height:14px;border-radius:3px;border:1px solid rgba(0,0,0,.25);flex:none}
 .pane label.f{display:block;font-size:12px;color:var(--mute);margin:8px 0 3px}
-.pane select,.pane input[type=text]{width:100%;padding:7px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff}
+.pane select,.pane input[type=text]{width:100%;padding:7px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--bg);color:var(--ink)}
 .row{display:flex;gap:8px;margin-top:10px;align-items:center}
 .btn{border:0;border-radius:8px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer;background:var(--teal);color:#fff}
-.btn.alt{background:#e9efee;color:var(--ink)}
+.btn.alt{background:var(--soft);color:var(--ink)}
 #qmsg{margin:10px 0 4px;color:var(--mute);font-size:12.5px}
 #qres{list-style:none;margin:0;padding:0}#qres li{padding:6px 8px;border-radius:7px;cursor:pointer;unicode-bidi:plaintext}
-#qres li:hover{background:#eef6f5}
+#qres li:hover{background:var(--soft)}
 footer{border-top:1px solid var(--line);padding:8px 12px;font-size:12px;color:var(--mute);display:flex;flex-wrap:wrap;gap:10px}
-footer a{color:var(--teal)}
-#sig{position:absolute;top:62px;inset-inline-end:12px;width:min(360px,calc(100% - 24px));background:#fff;border-radius:12px;box-shadow:0 6px 22px rgba(0,0,0,.22);
+footer a{color:var(--act)}
+#sig{position:absolute;top:62px;inset-inline-end:12px;width:min(360px,calc(100% - 24px));background:var(--card);border-radius:12px;box-shadow:0 6px 22px rgba(0,0,0,.22);
  padding:12px 14px;z-index:6;font-size:13px;line-height:1.6}#sig.hide{display:none}#sig code{direction:ltr;unicode-bidi:embed;font-size:12px}
-#sig ul{margin:4px 0;padding-inline-start:18px;color:#b91c1c}
-#nohttp{display:none;position:absolute;inset:54px 0 0 0;background:#fff;padding:2em;z-index:9;font-size:16px}
+#sig ul{margin:4px 0;padding-inline-start:18px;color:var(--bad)}
+#nohttp{display:none;position:absolute;inset:54px 0 0 0;background:var(--card);padding:2em;z-index:9;font-size:16px}
 .maplibregl-popup-content{font:13px "Segoe UI",Tahoma,sans-serif;max-height:300px;overflow:auto;direction:%%DIR%%}
 .maplibregl-popup-content table{border-collapse:collapse}.maplibregl-popup-content th{text-align:start;padding:2px 8px;color:var(--mute);font-weight:600}
-.maplibregl-popup-content td{padding:2px 8px;unicode-bidi:plaintext}.maplibregl-popup-content h4{margin:0 0 6px;color:var(--teal)}
+.maplibregl-popup-content td{padding:2px 8px;unicode-bidi:plaintext}.maplibregl-popup-content h4{margin:0 0 6px;color:var(--act)}
 @media (max-width:700px){#panelBtn{display:block}#panel{width:calc(100% - 24px);max-height:55%;top:auto;bottom:12px}#panel.hide{display:none}#badge{max-width:38vw}}
 </style></head><body>
 <header>%%LOGO%%<h1 id="title"></h1><button id="panelBtn" type="button"></button><div id="badge" role="button" tabindex="0"><i></i><span></span></div></header>
@@ -277,7 +281,7 @@ function sigHtml() { const m = SIG.man; let h = "";
   if (SIG.state === "nocheck") h += `<p>${esc(T.nocheck)}</p>`;
   if (SIG.state === "badsig") h += `<p style="color:#b91c1c;font-weight:600">${esc(T.badsig)}</p>`;
   if (SIG.state === "otherkey") h += `<p style="color:#b91c1c;font-weight:600">${esc(T.otherkey)}</p>`;
-  if (m) h += `<div><b>${esc(fmt(T.signed, {name: m.signer.name || m.signer.fp}))}</b></div><div>${esc(fmt(T.key, {fp: ""}))}<code>${esc(m.signer.fp)}</code></div><div style="color:#5b6b76">${esc(m.created)}</div>`;
+  if (m) h += `<div><b>${esc(fmt(T.signed, {name: m.signer.name || m.signer.fp}))}</b></div><div>${esc(fmt(T.key, {fp: ""}))}<code>${esc(m.signer.fp)}</code></div><div style="color:var(--mute)">${esc(m.created)}</div>`;
   if (SIG.bad.length) h += `<p style="color:#b91c1c;font-weight:600">${esc(fmt(T.altered, {files: ""}))}</p><ul>${SIG.bad.map(f => "<li><code>" + esc(f) + "</code></li>").join("")}</ul>`;
   h += `<div style="margin-top:6px">${esc(fmt(T.checked, {n: SIG.checked}))}</div>`;
   if (m && SIG.state === "ok") h += `<div class="row"><button class="btn" type="button" id="sigAll">${esc(T.checkall)}</button></div>`;

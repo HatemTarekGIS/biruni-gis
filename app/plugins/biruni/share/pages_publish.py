@@ -284,6 +284,10 @@ html,body,#map{margin:0;height:100%;font:14px "Segoe UI",Tahoma,Arial,sans-serif
 #made{position:absolute;bottom:4px;inset-inline-start:8px;font-size:11px;color:#555;z-index:2}
 #nohttp{display:none;position:absolute;inset:0;background:#fff;padding:2em;z-index:9;font-size:16px}
 .maplibregl-popup-content table{border-collapse:collapse}.maplibregl-popup-content th{text-align:start;padding:1px 6px}
+@media (prefers-color-scheme:dark){html,body,#map{background:#0b1312;color:#e6efed}#panel,#nohttp{background:#121d1c;color:#e6efed}#made{color:#97a8a5}
+.maplibregl-popup-content,.maplibregl-ctrl-group{background:#121d1c;color:#e6efed}.maplibregl-popup-tip{display:none}
+.maplibregl-ctrl-group button+button{border-top-color:#23312f}.maplibregl-ctrl-group .maplibregl-ctrl-icon{filter:invert(1)}
+.maplibregl-ctrl-scale,.maplibregl-ctrl.maplibregl-ctrl-attrib{background:rgba(18,29,28,.85);color:#97a8a5;border-color:#97a8a5}.maplibregl-ctrl-attrib a{color:#2CC5B4}}
 </style></head><body><div id="map"></div><div id="panel"></div><div id="made"></div>
 <div id="nohttp"></div>
 <script type="module">

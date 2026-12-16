@@ -55,8 +55,11 @@ def export_portfolio(project, out_dir, title, author="", description="", stats=N
         s.dpi = dpi
         if QgsLayoutExporter(layout).exportToImage(os.path.join(out_dir, name), s) == \
                 QgsLayoutExporter.ExportResult.Success:
-            figures.append(f"<figure><img src='{html.escape(name)}' alt='{html.escape(layout.name())}' "
-                           f"loading='lazy'><figcaption>{html.escape(layout.name())}</figcaption></figure>")
+            base = name[:-4]        # a layout of several pages gives name_1.png, name_2.png...
+            pages = [n for n in [name] + [f"{base}_{i + 1}.png" for i in range(layout.pageCollection().pageCount())]
+                     if os.path.exists(os.path.join(out_dir, n))]
+            figures += [f"<figure><img src='{html.escape(n)}' alt='{html.escape(layout.name())}' loading='lazy'>"
+                        f"<figcaption>{html.escape(layout.name())}</figcaption></figure>" for n in pages]
     stat_html = "".join(f"<div class='stat'><b>{html.escape(str(v))}</b><span>{html.escape(k)}</span></div>"
                         for k, v in (stats or {}).items())
     page = PAGE.format(lang=i18n.lang(), dir="rtl" if i18n.is_rtl() else "ltr", title=html.escape(title),
