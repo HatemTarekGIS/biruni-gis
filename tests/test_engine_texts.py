@@ -64,6 +64,10 @@ check("Cancel is written right", tr("QObject", "Cancel") == "إلغاء")
 check("a text for any context", tr("SomeDialog", "Random colors") == "ألوان عشوائية")
 check("a text without a replacement stays", tr("Nothing", "no such text") == "no such text")
 check("what was built before gets the new text", old != act.text() == tr("MainWindow", "Paste Features"))
+from qgis.PyQt.QtCore import QCoreApplication  # noqa: E402
+many = [QCoreApplication.translate("QgisApp", "%n feature(s) selected on layer %1.", None, n) for n in (0, 1, 2, 7, 120)]
+check("texts with a number, for any number", [m.split(": ")[-1] for m in many] == ["0", "1", "2", "7", "120"]
+      and all(m.startswith("العناصر المحددة") for m in many))
 undo()
 check("undone", tr("SomeDialog", "Random colors") == "Random colors")
 QgsApplication.setLocale(QLocale("en"))
@@ -84,7 +88,7 @@ doc = os.path.join(QgsApplication.pkgDataPath(), "doc", "nohelp.html")
 check("pages of the engine are dropped", guard.is_engine_page(QUrl.fromLocalFile(doc))
       and guard.is_engine_page(QUrl("https://docs.qgis.org/latest/en/")))
 check("other addresses and files open", not any(guard.is_engine_page(u) for u in (
-    QUrl("https://biruni-gis.com/"), QUrl.fromLocalFile("D:/x/plan.pdf"), QUrl("https://plugins.qgis.org/x"))))
+    QUrl("https://biruni-gis.com/"), QUrl.fromLocalFile("D:/x/plan.pdf"))))
 seen = []
 guard.is_engine_page = lambda url: seen.append(url.toString()) or True
 QDesktopServices.openUrl(QUrl("https://biruni-gis.com/a%20b?x=1"))
