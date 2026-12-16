@@ -8,6 +8,7 @@ from qgis.PyQt.QtCore import QObject, Qt, QTimer
 from qgis.PyQt.QtGui import QBrush, QColor, QPalette
 from qgis.PyQt.QtWidgets import QApplication, QComboBox, QTextBrowser, QTreeView, QWidget
 
+from . import engine_pages
 from .i18n import tr
 from .theme import TOKENS
 
@@ -67,6 +68,7 @@ class WindowLook(QObject):
 
     def dress(self, window):
         t = self.plugin.theme.tokens()
+        engine_pages.tidy(window, self.later.start)
         window.setWindowIcon(QApplication.windowIcon())      # two windows of the engine bring an icon of their own
         for view in window.findChildren(QTextBrowser, "textShortHelp"):
             self.ink_help(view, t)
@@ -97,6 +99,7 @@ class WindowLook(QObject):
         for w in QApplication.topLevelWidgets():
             if w.isVisible() and w.windowHandle() is not None and w.windowHandle().property("biruniLook") and w is not self.main:
                 self.ink_pickers(w, self.plugin.theme.tokens())
+                engine_pages.tidy(w)
 
     @staticmethod
     def ink_help(view, t):
