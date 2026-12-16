@@ -5,10 +5,11 @@ times, about 4,500 reads); while the program opens, each setting is read once. M
 engine, brings a web service library with it at every start: it is off until the user switches it on in Plugins.
 """
 
-from qgis.core import QgsSettings
+from qgis.core import QgsApplication, QgsSettings
 
 METASEARCH = "PythonPlugins/MetaSearch"
 DONE = "biruni/metasearch-off-once"
+DXF_DONE = "biruni/dxf-letters-once"
 
 
 class ReadOnce:
@@ -41,6 +42,19 @@ def metasearch_off_once():
         s.setValue(METASEARCH, False)
 
 
+def dxf_letters_once():
+    """The engine writes DXF files in the Western code page, where Arabic becomes question marks: the code page of the
+    interface's language, once in a profile (the export window still offers the others)."""
+    s = QgsSettings()
+    if s.value(DXF_DONE, False, type=bool):
+        return
+    s.setValue(DXF_DONE, True)
+    page = {"ar": "CP1256", "fa": "CP1256", "tr": "CP1254"}.get(QgsApplication.locale().split("_")[0])
+    if page:
+        s.setValue("qgis/lastDxfEncoding", page)
+
+
 def install():
     metasearch_off_once()
+    dxf_letters_once()
     return ReadOnce()

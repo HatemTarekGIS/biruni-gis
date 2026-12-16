@@ -56,5 +56,18 @@ thumb = got["items"][0]["thumb"] or ""
 small = QImage.fromData(base64.b64decode(thumb.split(",")[-1]))
 check("a small copy is made", max(small.width(), small.height()) == 320 and len(thumb) < 60_000)
 check("the private one stays empty", got["items"][1]["thumb"] is None)
+
+from qgis.PyQt.QtCore import Qt  # noqa: E402
+
+from biruni.dashboard.dock import CardDialog  # noqa: E402
+
+people = QgsVectorLayer("Point?crs=EPSG:4326&field=owner_name:string&field=phone:string&field=status:string", "people", "memory")
+project.addMapLayer(people)
+card = CardDialog({"id": "d2", "title": "t", "sources": {"s1": {"layer": people.id()}}, "filters": [], "widgets": []})
+hidden = {card.hidden_list.item(i).text() for i in range(card.hidden_list.count()) if card.hidden_list.item(i).checkState() == Qt.CheckState.Checked}
+check("a card hides the personal fields unless they are unticked", hidden == {"owner_name", "phone"})
+card.show()
+card.hide()
+check("the card window can step aside while a zone is drawn", card.isHidden())
 print("ALL PASS" if not fails else "FAILED: " + ", ".join(fails))
 sys.exit(bool(fails))

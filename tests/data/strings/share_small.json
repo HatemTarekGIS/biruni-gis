@@ -1,0 +1,38 @@
+{
+ "ar": {
+  "Make a new link? The link in use stops at once, for everyone who has it.": "هل تريد إنشاء رابط جديد؟ يتوقف الرابط الحالي فورًا لكل من لديه.",
+  "The passphrase is too short: at least 8 characters.": "عبارة المرور قصيرة: 8 أحرف على الأقل.",
+  "Withdraw the card": "سحب البطاقة",
+  "It looks personal, so it is hidden unless you untick it.": "يبدو أنه شخصي، لذلك يبقى مخفيًا ما لم تُلغِ تحديده."
+ },
+ "es": {
+  "Make a new link? The link in use stops at once, for everyone who has it.": "¿Crear un enlace nuevo? El enlace actual deja de funcionar al momento para todos los que lo tienen.",
+  "The passphrase is too short: at least 8 characters.": "La frase de contraseña es demasiado corta: al menos 8 caracteres.",
+  "Withdraw the card": "Retirar la tarjeta",
+  "It looks personal, so it is hidden unless you untick it.": "Parece personal, por eso queda oculto salvo que lo desmarque."
+ },
+ "fa": {
+  "Make a new link? The link in use stops at once, for everyone who has it.": "پیوند تازه‌ای ساخته شود؟ پیوند کنونی برای همهٔ دارندگان آن بی‌درنگ از کار می‌افتد.",
+  "The passphrase is too short: at least 8 characters.": "عبارت عبور کوتاه است: دست‌کم ۸ نویسه.",
+  "Withdraw the card": "پس‌گرفتن کارت",
+  "It looks personal, so it is hidden unless you untick it.": "شخصی به نظر می‌رسد، پس پنهان می‌ماند مگر آنکه تیک آن را بردارید."
+ },
+ "fr": {
+  "Make a new link? The link in use stops at once, for everyone who has it.": "Créer un nouveau lien ? Le lien actuel cesse aussitôt de fonctionner pour tous ceux qui l'ont.",
+  "The passphrase is too short: at least 8 characters.": "La phrase secrète est trop courte : au moins 8 caractères.",
+  "Withdraw the card": "Retirer la carte",
+  "It looks personal, so it is hidden unless you untick it.": "Il semble personnel : il reste masqué sauf si vous le décochez."
+ },
+ "pt_BR": {
+  "Make a new link? The link in use stops at once, for everyone who has it.": "Criar um novo link? O link atual para de funcionar imediatamente para todos que o têm.",
+  "The passphrase is too short: at least 8 characters.": "A frase secreta é curta demais: pelo menos 8 caracteres.",
+  "Withdraw the card": "Retirar o cartão",
+  "It looks personal, so it is hidden unless you untick it.": "Parece pessoal, por isso fica oculto, a menos que o desmarque."
+ },
+ "tr": {
+  "Make a new link? The link in use stops at once, for everyone who has it.": "Yeni bir bağlantı oluşturulsun mu? Şu anki bağlantı, sahip olan herkes için hemen durur.",
+  "The passphrase is too short: at least 8 characters.": "Parola çok kısa: en az 8 karakter.",
+  "Withdraw the card": "Kartı geri çek",
+  "It looks personal, so it is hidden unless you untick it.": "Kişisel görünüyor; işaretini kaldırmadıkça gizli kalır."
+ }
+}

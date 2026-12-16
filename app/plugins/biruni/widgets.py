@@ -3,7 +3,7 @@
 Give the panel's root widget an objectName and call ``panel_qss(tokens, name)``
 from its refresh_theme(); then use the objectNames below on child widgets."""
 from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtWidgets import QFrame, QLabel, QVBoxLayout
+from qgis.PyQt.QtWidgets import QCheckBox, QComboBox, QFormLayout, QFrame, QLabel, QRadioButton, QSizePolicy, QVBoxLayout
 
 
 def panel_qss(t, root):
@@ -15,7 +15,7 @@ def panel_qss(t, root):
 {r} QLabel#Value {{ font-weight: 600; color: {t['text']}; }}
 {r} QLabel#Big {{ font-size: 12pt; font-weight: 700; color: {t['accent']}; }}
 {r} QLabel#Title {{ font-size: 11pt; font-weight: 700; color: {t['text']}; }}
-{r} QLabel#Error {{ color: {t['danger']}; }}
+{r} QLabel#Error, {r} QLabel#PubMapWarning {{ color: {t['danger']}; }}
 {r} QPushButton#Primary {{ background: {t['accent']}; color: {t['accent_text']}; border: none;
     border-radius: 6px; padding: 7px 14px; font-weight: 600; }}
 {r} QPushButton#Primary:hover {{ background: {t['accent_hover']}; }}
@@ -42,6 +42,26 @@ def rtl_labels(root):
         a = lab.alignment()
         if lab.isRightToLeft() and not a & (side.AlignRight | side.AlignHCenter | side.AlignJustify | side.AlignAbsolute):
             lab.setAlignment(side.AlignRight | side.AlignAbsolute | (a & side.AlignVertical_Mask))
+
+
+def fit_narrow(root):
+    """Lets a form live in a dock of any width: a label goes above its field when both do not fit, and a list or a tick
+    box may be narrower than its longest text (the whole text is then in its tip) instead of pushing the form out of sight."""
+    for form in root.findChildren(QFormLayout):
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+    for box in root.findChildren(QComboBox):
+        box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        box.setMinimumContentsLength(8)
+        box.setMinimumWidth(80)
+    for lab in root.findChildren(QLabel):
+        if lab.wordWrap():                  # a path has no place to wrap
+            lab.setMinimumWidth(60)
+    for b in root.findChildren(QCheckBox) + root.findChildren(QRadioButton):
+        b.setMinimumWidth(60)
+        b.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        if not b.toolTip():
+            b.setToolTip(b.text())
 
 
 def card(parent_layout=None):

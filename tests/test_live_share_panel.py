@@ -164,7 +164,22 @@ settle()
 press(i18n.tr("Remove"))
 check(gate.entry == "approve" and d.entry.currentIndex() == 0, "removing one from an open share closes the door, and the panel shows it")
 key = d.share.key
+import biruni.live_share.dock as dock_mod  # noqa: E402
+
+asked = []
+
+
+class Box(dock_mod.QMessageBox):
+    @staticmethod
+    def question(*a):
+        asked.append(a[2])
+        return dock_mod.QMessageBox.StandardButton.Yes
+
+
+keep_box, dock_mod.QMessageBox = dock_mod.QMessageBox, Box
 d._new_link()
+dock_mod.QMessageBox = keep_box
+assert len(asked) == 1, "a new link is asked about first"
 d.share.stop = (lambda real: lambda *a: real(0.1))(d.share.stop)
 check(d.share.key != key and key not in d.link, "a new link has a new key")
 d.time.setCurrentIndex(2)

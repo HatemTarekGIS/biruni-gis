@@ -11286,5 +11286,9 @@
  "reads a personal column": "lee una columna personal",
  "would show one row at a time": "mostraría una fila cada vez",
  "{name} has {n} features: too many for a dashboard file (the limit is {m}). Filter the source first.": "{name} tiene {n} entidades: demasiadas para un archivo de panel (el límite es {m}). Filtra primero el origen.",
- "{n} columns sent": "Columnas enviadas: {n}"
+ "{n} columns sent": "Columnas enviadas: {n}",
+ "Make a new link? The link in use stops at once, for everyone who has it.": "¿Crear un enlace nuevo? El enlace actual deja de funcionar al momento para todos los que lo tienen.",
+ "The passphrase is too short: at least 8 characters.": "La frase de contraseña es demasiado corta: al menos 8 caracteres.",
+ "Withdraw the card": "Retirar la tarjeta",
+ "It looks personal, so it is hidden unless you untick it.": "Parece personal, por eso queda oculto salvo que lo desmarque."
 }

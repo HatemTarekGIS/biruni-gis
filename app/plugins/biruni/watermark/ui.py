@@ -150,7 +150,7 @@ class WhoDialog(QDialog):
         bb.rejected.connect(self.reject)
         go.clicked.connect(lambda: self.find())
         v.addWidget(bb)
-        self.file_layer = None
+        self.files = {}           # {path: the layer of a file opened here}
 
     def open_file(self, path=None):
         if path is None:
@@ -163,13 +163,15 @@ class WhoDialog(QDialog):
         if not lyr.isValid():
             self.out.setText(tr("This file cannot be read."))
             return None
-        self.file_layer = lyr
-        self.layer.insertItem(0, os.path.basename(path), "")
-        self.layer.setCurrentIndex(0)
+        self.files[path] = lyr
+        if self.layer.findData(path) < 0:
+            self.layer.insertItem(0, os.path.basename(path), path)
+        self.layer.setCurrentIndex(self.layer.findData(path))
         return lyr
 
     def find(self, reg=None):
-        lyr = QgsProject.instance().mapLayer(self.layer.currentData() or "") if self.layer.currentData() else self.file_layer
+        key = self.layer.currentData() or ""
+        lyr = self.files.get(key) or QgsProject.instance().mapLayer(key)
         if lyr is None:
             self.out.setText(tr("Choose the layer."))
             return None

@@ -8,11 +8,12 @@ from qgis.core import Qgis, QgsMapLayerProxyModel, QgsPointXY, QgsProject, QgsSe
 from qgis.gui import QgsFieldComboBox, QgsMapLayerComboBox, QgsMapTool, QgsRubberBand
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QColor
-from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDockWidget, QFileDialog, QFormLayout,
+from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDockWidget, QFileDialog, QFormLayout, QGridLayout,
                                  QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                  QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 
 from ..i18n import tr
+from ..widgets import fit_narrow
 from . import book as B
 from . import pages as P
 
@@ -150,6 +151,19 @@ class MapBookPanel(QDockWidget):
         self._build()
         self._load_into_widgets()
         self.refresh_list()
+        self.project.cleared.connect(self.project_changed)
+        self.project.readProject.connect(self.project_changed)
+
+    def project_changed(self, *_args):
+        """Another project: its own book and pages, not those of the project before."""
+        if self.tool is not None and self.edit_btn.isChecked():
+            self.edit_btn.setChecked(False)
+        self.book = B.load_book(project=self.project) or B.new_book(title=self.project.title() or "")
+        self.pages = B.page_list(self.book)
+        self.preview = None                 # the layer of the old project's pages went with it
+        self.status.setText("")
+        self._load_into_widgets()
+        self.refresh_list()
 
     # ---- the form -----------------------------------------------------------------------------------------------
     def _build(self):
@@ -210,7 +224,7 @@ class MapBookPanel(QDockWidget):
         self.overlap.setSuffix(" %")
         f.addRow(tr("Overlap with the next page"), self.overlap)
         self.fewest = QCheckBox(tr("Only cells with data, the fewest pages"))
-        f.addRow("", self.fewest)
+        f.addRow(self.fewest)
         lay.addWidget(g)
 
         g = QGroupBox(tr("Order and names"))
@@ -253,8 +267,8 @@ class MapBookPanel(QDockWidget):
             cb = QCheckBox(text)
             self.opt[key] = cb
             v.addWidget(cb)
+        v.addWidget(QLabel(tr("Table of features from")))
         row = QHBoxLayout()
-        row.addWidget(QLabel(tr("Table of features from")))
         self.table_layer = QgsMapLayerComboBox()
         self.table_layer.setFilters(QgsMapLayerProxyModel.Filter.VectorLayer)
         self.table_layer.setAllowEmptyLayer(True)
@@ -271,8 +285,8 @@ class MapBookPanel(QDockWidget):
             cb = QCheckBox(text)
             self.opt[key] = cb
             v.addWidget(cb)
+        v.addWidget(QLabel(tr("Index of names from")))
         row = QHBoxLayout()
-        row.addWidget(QLabel(tr("Index of names from")))
         self.index_layer = QgsMapLayerComboBox()
         self.index_layer.setFilters(QgsMapLayerProxyModel.Filter.VectorLayer)
         self.index_layer.setAllowEmptyLayer(True)
@@ -306,12 +320,12 @@ class MapBookPanel(QDockWidget):
         self.list.currentRowChanged.connect(self._row_changed)
         self.list.itemDoubleClicked.connect(lambda _i: self.show_page(self.current()))
         v.addWidget(self.list)
-        row = QHBoxLayout()
+        row = QGridLayout()
         for text, fn in ((tr("Up"), lambda: self.move_page(-1)), (tr("Down"), lambda: self.move_page(1)),
                          (tr("Renumber"), self.renumber), (tr("Show"), lambda: self.show_page(self.current()))):
             b = QPushButton(text)
             b.clicked.connect(fn)
-            row.addWidget(b)
+            row.addWidget(b, row.count() // 2, row.count() % 2)
         v.addLayout(row)
         self.edit_btn = QPushButton(tr("Edit on the map"))
         self.edit_btn.setCheckable(True)
@@ -327,7 +341,7 @@ class MapBookPanel(QDockWidget):
             self.per_page.addItem(text, key)
         f.addRow(tr("Files"), self.per_page)
         self.opt["seal"] = QCheckBox(tr("Seal the PDF (proof it was not changed)"))
-        f.addRow("", self.opt["seal"])
+        f.addRow(self.opt["seal"])
         self.export_btn = QPushButton(tr("Export the book…"))
         self.export_btn.clicked.connect(self.export)
         f.addRow(self.export_btn)
@@ -338,6 +352,7 @@ class MapBookPanel(QDockWidget):
         scroll.setWidget(inner)
         self.setWidget(scroll)
         self._inner = inner
+        fit_narrow(inner)
         self.refresh_theme()
 
     def refresh_theme(self):

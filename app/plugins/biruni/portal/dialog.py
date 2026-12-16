@@ -398,7 +398,10 @@ class PortalDialog(QDialog):
         pw, ok = QInputDialog.getText(self, tr("Make a member key"), tr(
             "A passphrase for the key file (tell it to them separately; at least 8 characters)"),
             QLineEdit.EchoMode.Password)
-        if not ok or len(pw) < 8:
+        if not ok:
+            return
+        if len(pw) < 8:
+            self._warn(tr("The passphrase is too short: at least 8 characters."))
             return
         path, _ = QFileDialog.getSaveFileName(self, tr("Save the member key"), _safe(name) + ".biruni-key.json",
                                               "JSON (*.json)")
@@ -577,7 +580,10 @@ class PortalDialog(QDialog):
     def _export_key(self):
         pw, ok = QInputDialog.getText(self, tr("Export my key file"), tr(
             "A passphrase to protect the key file (at least 8 characters)"), QLineEdit.EchoMode.Password)
-        if not ok or len(pw) < 8:
+        if not ok:
+            return
+        if len(pw) < 8:
+            QMessageBox.warning(self, tr("Export my key file"), tr("The passphrase is too short: at least 8 characters."))
             return
         path, _ = QFileDialog.getSaveFileName(self, tr("Export my key file"), "my.biruni-key.json", "JSON (*.json)")
         if path:

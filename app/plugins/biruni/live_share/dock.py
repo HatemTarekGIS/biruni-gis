@@ -6,7 +6,7 @@ from qgis.core import Qgis, QgsApplication, QgsProject, QgsSettings
 from qgis.PyQt.QtCore import Qt, QTimer, QUrl
 from qgis.PyQt.QtGui import QDesktopServices, QPixmap
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDockWidget, QFrame, QGridLayout, QHBoxLayout,
-                                 QLabel, QPushButton, QScrollArea, QToolButton, QVBoxLayout, QWidget)
+                                 QLabel, QMessageBox, QPushButton, QScrollArea, QToolButton, QVBoxLayout, QWidget)
 
 from ..i18n import is_rtl, lang, tr
 from .gate import APPROVE, CODE, ENTRIES, OPEN
@@ -114,6 +114,7 @@ class LiveShareDock(QDockWidget):
         self.url.setWordWrap(True)
         self.url.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.url.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.url.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         row = QHBoxLayout()
         self.copy_btn = QPushButton(tr("Copy link"))
         self.copy_btn.clicked.connect(self._copy)
@@ -245,6 +246,10 @@ class LiveShareDock(QDockWidget):
                                else tr("They see every layer that is on the map."))
 
     def _new_link(self):
+        if QMessageBox.question(self, tr("Share map live"), tr(
+                "Make a new link? The link in use stops at once, for everyone who has it.")) != \
+                QMessageBox.StandardButton.Yes:
+            return
         self.stop()
         self.start()
 

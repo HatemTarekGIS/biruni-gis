@@ -11286,5 +11286,9 @@
  "reads a personal column": "kişisel bir sütunu okur",
  "would show one row at a time": "her seferinde bir satır gösterirdi",
  "{name} has {n} features: too many for a dashboard file (the limit is {m}). Filter the source first.": "{name} içinde {n} öğe var: bir pano dosyası için fazla (sınır {m}). Önce kaynağı süzün.",
- "{n} columns sent": "Gönderilen sütun: {n}"
+ "{n} columns sent": "Gönderilen sütun: {n}",
+ "Make a new link? The link in use stops at once, for everyone who has it.": "Yeni bir bağlantı oluşturulsun mu? Şu anki bağlantı, sahip olan herkes için hemen durur.",
+ "The passphrase is too short: at least 8 characters.": "Parola çok kısa: en az 8 karakter.",
+ "Withdraw the card": "Kartı geri çek",
+ "It looks personal, so it is hidden unless you untick it.": "Kişisel görünüyor; işaretini kaldırmadıkça gizli kalır."
 }

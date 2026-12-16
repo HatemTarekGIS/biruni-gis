@@ -8,7 +8,7 @@ from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, Qgs
                        QgsVectorLayer, QgsWkbTypes)
 from qgis.PyQt.QtCore import QDateTime, Qt, QTimer, QUrl, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QDesktopServices, QGuiApplication, QImage, QPixmap
-from qgis.PyQt.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QDockWidget, QFileDialog,
+from qgis.PyQt.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QDockWidget, QFileDialog, QFrame, QScrollArea,
                                  QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                  QMessageBox, QPlainTextEdit, QPushButton, QRadioButton, QSpinBox, QTabWidget,
                                  QVBoxLayout, QWidget)
@@ -67,6 +67,18 @@ def all_fields(d):
             for f in lyr.fields():
                 if f.name() not in out:
                     out.append(f.name())
+    return out
+
+
+def personal_fields(d):
+    """The fields of the dashboard's layers that look personal (names, phones, identity numbers...)."""
+    from ..pubmap.build import fields_of
+
+    out = set()
+    for s in (d.get("sources") or {}).values():
+        lyr = QgsProject.instance().mapLayer(s.get("layer") or "")
+        if isinstance(lyr, QgsVectorLayer):
+            out |= {f["name"] for f in fields_of(lyr) if f["personal"]}
     return out
 
 
@@ -135,7 +147,15 @@ class CardDialog(QDialog):
         self.d = d
         self.plugin = plugin
         self.zone = None           # (geometry, crs)
-        lay = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        body = QWidget()
+        lay = QVBoxLayout(body)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidget(body)
+        outer.addWidget(scroll, 1)
+        self.resize(480, 640)
         f = QFormLayout()
         self.name = QLineEdit()
         self.name.setPlaceholderText(tr("who gets it, e.g. Supervisor North"))
@@ -162,14 +182,17 @@ class CardDialog(QDialog):
         g = QGroupBox(tr("Hidden fields (they never leave this PC)"))
         g.setToolTip(tr("Tick the fields this card must not show."))
         gl = QVBoxLayout(g)
-        self.hide = QListWidget()
+        self.hidden_list = QListWidget()
+        personal = personal_fields(d)
         for name in all_fields(d):
             it = QListWidgetItem(name)
             it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            it.setCheckState(Qt.CheckState.Unchecked)
-            self.hide.addItem(it)
-        self.hide.setMaximumHeight(120)
-        gl.addWidget(self.hide)
+            it.setCheckState(Qt.CheckState.Checked if name in personal else Qt.CheckState.Unchecked)
+            if name in personal:
+                it.setToolTip(tr("It looks personal, so it is hidden unless you untick it."))
+            self.hidden_list.addItem(it)
+        self.hidden_list.setMaximumHeight(120)
+        gl.addWidget(self.hidden_list)
         lay.addWidget(g)
 
         g = QGroupBox(tr("Zone"))
@@ -202,7 +225,7 @@ class CardDialog(QDialog):
         bb.button(QDialogButtonBox.StandardButton.Ok).setText(tr("Create the access card"))
         bb.accepted.connect(self._ok)
         bb.rejected.connect(self.reject)
-        lay.addWidget(bb)
+        outer.addWidget(bb)
         self.card = None
 
     def _selected_zone(self):
@@ -247,8 +270,8 @@ class CardDialog(QDialog):
         ws = [self.widgets.item(i) for i in range(self.widgets.count())]
         picked = [it.data(Qt.ItemDataRole.UserRole) for it in ws if it.checkState() == Qt.CheckState.Checked]
         widgets = "*" if len(picked) == len(ws) else picked
-        hide = [self.hide.item(i).text() for i in range(self.hide.count())
-                if self.hide.item(i).checkState() == Qt.CheckState.Checked]
+        hide = [self.hidden_list.item(i).text() for i in range(self.hidden_list.count())
+                if self.hidden_list.item(i).checkState() == Qt.CheckState.Checked]
         filters = {}
         for fid, e in self.forced.items():
             vals = [v.strip() for v in e.text().split(",") if v.strip()]
@@ -552,7 +575,7 @@ class DashboardDock(QDockWidget):
         row = QHBoxLayout()
         self.links_b = QPushButton(tr("Links and QR"))
         self.links_b.clicked.connect(self.show_links)
-        self.revoke_b = QPushButton(tr("Revoke"))
+        self.revoke_b = QPushButton(tr("Withdraw the card"))
         self.revoke_b.clicked.connect(self.revoke)
         row.addWidget(self.links_b)
         row.addWidget(self.revoke_b)
@@ -714,6 +737,7 @@ class DashboardDock(QDockWidget):
 
     def _fill_cards(self, viewers=()):
         d = self.current()
+        top = self.cards.verticalScrollBar().value()
         keep = self.cards.currentItem().data(Qt.ItemDataRole.UserRole) if self.cards.currentItem() else None
         self.cards.clear()
         if d is None:
@@ -741,6 +765,7 @@ class DashboardDock(QDockWidget):
             self.cards.addItem(it)
             if p["id"] == keep:
                 self.cards.setCurrentItem(it)
+        self.cards.verticalScrollBar().setValue(top)       # this list is made again every two seconds
 
     def new(self):
         from .designer import open_designer

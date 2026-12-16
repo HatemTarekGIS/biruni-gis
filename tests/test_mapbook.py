@@ -464,6 +464,20 @@ from qgis.core import QgsProcessingContext, QgsProcessingFeedback  # noqa: E402
 
 from biruni.algorithms.mapbook import MapBook  # noqa: E402
 
+panel.resize(320, 700)
+panel.show()
+app_ = type(panel).__mro__ and __import__("qgis.PyQt.QtWidgets", fromlist=["x"]).QApplication
+app_.processEvents()
+scroll = panel.widget()
+check(panel._inner.minimumSizeHint().width() <= 320, f"the form fits a 320 px dock ({panel._inner.minimumSizeHint().width()} px)")
+pages_before, kept_book = list(panel.pages), panel.project
+panel.project = __import__("qgis.core", fromlist=["x"]).QgsProject()
+panel.project_changed()
+check(pages_before and not panel.pages and panel.list.count() == 0, "another project does not show the pages of the one before")
+panel.project = kept_book
+panel.project_changed()
+check(len(panel.pages) == len(pages_before), "and the first project has its pages again")
+
 alg = MapBook()
 alg.initAlgorithm({})
 ctx = QgsProcessingContext()
