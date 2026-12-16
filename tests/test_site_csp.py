@@ -294,8 +294,10 @@ check(
         "  Content-Security-Policy: frame-ancestors https://photos.biruni-gis.com\n"
         "  X-Content-Type-Options: nosniff\n"
         "  Strict-Transport-Security: max-age=15552000\n"
+        "/desktop/*\n"
+        "  Content-Security-Policy: frame-ancestors 'none'\n"
     ),
-    "drive helper _headers sets frame-ancestors https://photos.biruni-gis.com and nosniff",
+    "drive helper _headers sets frame-ancestors https://photos.biruni-gis.com and nosniff; nobody may frame the computer sign-in page",
 )
 
 

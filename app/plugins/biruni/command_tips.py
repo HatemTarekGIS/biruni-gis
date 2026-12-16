@@ -190,7 +190,6 @@ TIPS = {
     "choose_country": "Select your working country and review its local settings.",
     "save_all": "Confirm pending layer edits and save them before saving the project.",
     "copy_project_path": "Copy the saved project file’s path to the clipboard.",
-    "biruni:exportgdb": "Export one or more vector layers to an Esri file geodatabase.",
     "add_data": "Drop files, folders or web addresses; each is recognised and shown as a card before you add it.",
     "smart_table": "Finds the coordinate columns by itself (degrees, DMS, UTM, map links, WKT) and makes a point layer.",
     "open_arcgis": "Opens .aprx, .mapx, .lyrx, .pagx, .mxd and map packages; shows what could not be converted.",
