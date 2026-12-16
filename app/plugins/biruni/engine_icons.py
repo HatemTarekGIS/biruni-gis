@@ -26,7 +26,7 @@ controller instance whose bound methods are passed to listeners and returned as
 import os
 import shutil
 
-from qgis.core import QgsApplication
+from qgis.core import QgsApplication, QgsSettings
 from qgis.PyQt import sip
 from qgis.PyQt.QtGui import QAction
 
@@ -280,7 +280,7 @@ class _ThemeHandle:
     """Long-lived handle for the profile icon theme installed by ``install_theme``."""
 
     def __init__(self, previous_theme):
-        self._previous = previous_theme or "default"
+        self._previous = previous_theme if previous_theme not in (None, "", THEME_NAME) else "default"
         self._undone = False
 
     def undo(self):
@@ -290,6 +290,7 @@ class _ThemeHandle:
         global _THEME_HANDLE
         if _THEME_HANDLE is self:
             _THEME_HANDLE = None
+        QgsSettings().remove("UI/UITheme")
         QgsApplication.setThemeName(self._previous)
 
 
@@ -376,5 +377,9 @@ def install_theme():
     _sync_theme_icons(dst_icons)
     prev = QgsApplication.themeName() or "default"
     QgsApplication.setThemeName(THEME_NAME)
+    # from the next start on the engine itself begins with this theme, so the icons it makes once and keeps
+    # (the browser's tree, the coordinate systems, the data source pages) are ours as well
+    if QgsSettings().value("UI/UITheme") != THEME_NAME:
+        QgsSettings().setValue("UI/UITheme", THEME_NAME)
     _THEME_HANDLE = _ThemeHandle(prev)
     return _THEME_HANDLE.undo
