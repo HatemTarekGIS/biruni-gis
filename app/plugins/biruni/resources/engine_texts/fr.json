@@ -1,4 +1,9 @@
 {
+ "": {
+  "Ctrl++": "Ctrl++",
+  "Ctrl+-": "Ctrl+-",
+  "Ctrl+J": "Ctrl+J"
+ },
  "BatchPanel": {
   "Opening older QGIS batch Processing files from an untrusted source can harm your computer. Only continue if you trust the source of the file. Continue?": "L'ouverture d'anciens fichiers d'exécution de traitements en lot sous Biruni provenant d'une source non fiable peut endommager votre ordinateur. Ne continuez que si vous avez confiance en la source du fichier. Continuer ?"
  },

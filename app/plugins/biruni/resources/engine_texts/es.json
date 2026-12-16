@@ -1,4 +1,29 @@
 {
+ "": {
+  "Ctrl+L": "Ctrl+L",
+  "Ctrl+Shift+'": "Ctrl+Shift+'",
+  "Ctrl+Shift+;": "Ctrl+Shift+;",
+  "Ctrl+Shift+A": "Ctrl+Shift+A",
+  "Ctrl+Shift+B": "Ctrl+Shift+B",
+  "Ctrl+Shift+C": "Ctrl+Shift+C",
+  "Ctrl+Shift+D": "Ctrl+Shift+D",
+  "Ctrl+Shift+F": "Ctrl+Shift+F",
+  "Ctrl+Shift+G": "Ctrl+Shift+G",
+  "Ctrl+Shift+H": "Ctrl+Shift+H",
+  "Ctrl+Shift+I": "Ctrl+Shift+I",
+  "Ctrl+Shift+L": "Ctrl+Shift+L",
+  "Ctrl+Shift+M": "Ctrl+Shift+M",
+  "Ctrl+Shift+O": "Ctrl+Shift+O",
+  "Ctrl+Shift+P": "Ctrl+Shift+P",
+  "Ctrl+Shift+R": "Ctrl+Shift+R",
+  "Ctrl+Shift+S": "Ctrl+Shift+S",
+  "Ctrl+Shift+U": "Ctrl+Shift+U",
+  "Ctrl+Shift+V": "Ctrl+Shift+V",
+  "Ctrl+Shift+W": "Ctrl+Shift+W",
+  "Ctrl+Shift+Z": "Ctrl+Shift+Z",
+  "Ctrl+Shift+[": "Ctrl+Shift+[",
+  "Ctrl+Shift+]": "Ctrl+Shift+]"
+ },
  "BatchPanel": {
   "Opening older QGIS batch Processing files from an untrusted source can harm your computer. Only continue if you trust the source of the file. Continue?": "Abrir archivos antiguos de procesamiento por lotes de Biruni de una fuente no confiable puede dañar su computadora. Continúe solo si confía en la fuente del archivo. ¿Continuar?"
  },
