@@ -10730,5 +10730,7 @@
  "Step {i} of {n}": "گام {i} از {n}",
  "Photos reach the office even when this computer is off. The direct link stays as a fallback.": "عکس‌ها حتی وقتی این رایانه خاموش است به دفتر می‌رسند. اتصال مستقیم به‌عنوان پشتیبان می‌ماند.",
  "Stop receiving photos first, then change the phone connection.": "نخست دریافت عکس‌ها را متوقف کنید، سپس اتصال تلفن را تغییر دهید.",
- "Not now": "اکنون نه"
+ "Not now": "اکنون نه",
+ "Magnifier": "بزرگ‌نمایی",
+ "Render": "ترسیم نقشه"
 }

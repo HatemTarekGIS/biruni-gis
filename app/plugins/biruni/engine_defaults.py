@@ -34,3 +34,18 @@ def apply():
             own.setValue(key, value)
             wrote.append(key)
     return wrote
+
+
+def status_words(main_window):
+    """Two words of the engine's status bar that its Arabic translation leaves in English or gets wrong."""
+    from qgis.PyQt.QtWidgets import QCheckBox, QLabel
+
+    from .i18n import tr
+
+    bar = main_window.statusBar()
+    for label in bar.findChildren(QLabel):
+        if label.text().strip() == "Magnifier":
+            label.setText(tr("Magnifier"))
+    box = bar.findChild(QCheckBox, "mRenderSuppressionCBox")
+    if box is not None:
+        box.setText(tr("Render"))

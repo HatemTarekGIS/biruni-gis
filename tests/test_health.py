@@ -327,6 +327,13 @@ try:
     fp = _FakePlugin()
     bad_ctx = Ctx(get_setting={}.get, cert_folder=os.path.join(work, "empty_cert"), photos_folder=photos_dir, now=now_s)
     QgsSettings().setValue(ALERT_SETTING, "")
+    new_user = Ctx(get_setting={}.get, cert_folder=os.path.join(work, "new_cert"), photos_folder=os.path.join(work, "none"),
+                   now=now_s)
+    check(check_on_startup(fp, ctx=new_user, today="2026-11-23") is False and not fp.iface.bar.pushed
+          and not os.path.exists(os.path.join(work, "new_cert")),
+          "someone who never received field work is not warned, and no key is made for them")
+    os.makedirs(photos_dir, exist_ok=True)
+    open(os.path.join(photos_dir, "photos.jsonl"), "a", encoding="utf-8").close()   # an office that receives photos
     alerted1 = check_on_startup(fp, ctx=bad_ctx, today="2026-11-24")
     alerted2 = check_on_startup(fp, ctx=bad_ctx, today="2026-11-24")
     alerted3 = check_on_startup(fp, ctx=bad_ctx, today="2026-11-25")

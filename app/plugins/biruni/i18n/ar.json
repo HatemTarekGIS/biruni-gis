@@ -10730,5 +10730,7 @@
  "Step {i} of {n}": "الخطوة {i} من {n}",
  "Photos reach the office even when this computer is off. The direct link stays as a fallback.": "تصل الصور إلى المكتب حتى عند إغلاق هذا الحاسوب، ويبقى الاتصال المباشر بديلًا احتياطيًا.",
  "Stop receiving photos first, then change the phone connection.": "أوقف استقبال الصور أولًا، ثم غيِّر طريقة اتصال الهاتف.",
- "Not now": "ليس الآن"
+ "Not now": "ليس الآن",
+ "Magnifier": "المكبّر",
+ "Render": "رسم الخريطة"
 }

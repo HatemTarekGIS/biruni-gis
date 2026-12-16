@@ -34,6 +34,10 @@ def fetch(url, timeout=TIMEOUT, feedback=None):
     network stack, so the proxy, authentication and certificate settings of QGIS apply (as for the open-data tools)."""
     if urllib.parse.urlparse(url).scheme.lower() != "https":
         raise CadastreError(tr("Only https:// cadastre services are allowed."))
+    return _get(url, timeout, feedback)
+
+
+def _get(url, timeout=TIMEOUT, feedback=None):
     req = QNetworkRequest(QUrl(url))
     req.setRawHeader(b"User-Agent", USER_AGENT.encode())
     req.setTransferTimeout(int(timeout * 1000))

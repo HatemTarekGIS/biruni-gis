@@ -93,7 +93,7 @@ cards[0]._on_click()
 check(p.runner.ran and p.runner.ran[-1] in CATALOG, "a card opens its command")
 
 src = open(os.path.join(HERE, "..", "app", "plugins", "biruni", "plugin.py"), encoding="utf-8").read()
-check(src.count('g.large("from_pro")') == 2, "two ribbon buttons (Home > Learn, View > Help)")
+check('for cid in ("from_pro", ' in src, "the guide is in the ArcGIS menu of the ribbon")
 check("record_start" in src, "start-up time recorded when ready")
 check(CATALOG["from_pro"].label == "Coming from\nArcGIS Pro?", "command label has a real line break")
 check(os.path.exists(os.path.join(HERE, "..", "app", "plugins", "biruni", "resources", "icons",

@@ -211,6 +211,9 @@ COMMANDS = {
                      "note. The photos are saved on this computer only; nearby over Wi-Fi, or from anywhere over "
                      "the internet without an account. Photos taken without signal are sent when it is back.",
                      "field_photos"),
+    "gnss_post": ("GNSS post-processing", "antenna",
+                  "Post-process raw phone GNSS logs or RINEX files with RTKLIB-EX into a static point with an honest "
+                  "accuracy estimate.", "gnss_post"),
     "activity_report": ("Project activity report (Excel)", "report-analytics",
                         "Exports everything recorded about the work on this project - working sessions and "
                         "active time, features added, reshaped, edited and deleted per layer and per day, tools "

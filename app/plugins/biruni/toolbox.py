@@ -112,6 +112,8 @@ class ToolboxDock(QDockWidget):
                 if e in self.tools:
                     continue
                 if e.startswith("cmd:"):
+                    if e[4:] not in COMMANDS:      # one missing entry must not leave the whole toolbox empty
+                        continue
                     label, ic, help_text, _m = COMMANDS[e[4:]]
                     self.tools[e] = Tool(e, tr(label), tr(help_text), ic, label)
                     continue

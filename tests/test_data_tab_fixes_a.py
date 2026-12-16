@@ -523,9 +523,14 @@ finally:
 
 # ============================================================== 5. cadastre
 print("--- cadastre")
-check(cl.fetch(WEB + "/cad.json") == b'{"ok": 1}', "cadastre requests go through the QGIS network stack")
+check(cl._get(WEB + "/cad.json") == b'{"ok": 1}', "cadastre requests go through the QGIS network stack")
 try:
-    cl.fetch(WEB + "/nothing")
+    cl.fetch(WEB + "/cad.json")
+    check(False, "a cadastre service without https is refused")
+except cl.CadastreError as e:
+    check("https" in str(e), "a cadastre service without https is refused")
+try:
+    cl._get(WEB + "/nothing")
     check(False, "an error answer is a readable message")
 except cl.CadastreError as e:
     check("did not answer" in str(e), "an error answer is a readable message")
@@ -537,8 +542,8 @@ check(cl._default_service() == [c.cc for c in cl.available_connectors()].index("
 regions.set_country("EG")
 check(cl._default_service() is None, "Egypt: nothing is pre-selected (no French default)")
 alg = QgsApplication.processingRegistry().algorithmById("biruni:cadastrelookup")
-check(alg.parameterDefinition("SERVICE").defaultValue() is None and "Egypt" in alg.shortHelpString(),
-      "the tool says which countries are connected and that Egypt is not")
+check(alg.parameterDefinition("SERVICE").defaultValue() is None and "For other countries" in alg.shortHelpString(),
+      "the tool says which countries are connected and what to do for the others")
 res_ok = True
 try:
     processing.run("biruni:cadastrelookup", {"REFERENCE": "75056 AB 0001", "OUTPUT": "memory:"}, context=ctx,

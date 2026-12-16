@@ -10730,5 +10730,7 @@
  "Step {i} of {n}": "Adım {i} / {n}",
  "Photos reach the office even when this computer is off. The direct link stays as a fallback.": "Bu bilgisayar kapalıyken bile fotoğraflar ofise ulaşır. Doğrudan bağlantı yedek olarak kalır.",
  "Stop receiving photos first, then change the phone connection.": "Önce fotoğraf almayı durdurun, sonra telefon bağlantısını değiştirin.",
- "Not now": "Şimdi değil"
+ "Not now": "Şimdi değil",
+ "Magnifier": "Büyüteç",
+ "Render": "Çiz"
 }

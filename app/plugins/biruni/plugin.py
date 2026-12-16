@@ -135,6 +135,8 @@ class BiruniPlugin(QObject):
             from . import crashlog
 
             crashlog.offer(self.iface, self._crashed_before)
+        self._optional("status words",
+                       lambda: __import__("biruni.engine_defaults", fromlist=["x"]).status_words(self.mw))
         self._optional("start time", lambda: __import__("biruni.from_pro", fromlist=["x"]).record_start())
         from qgis.PyQt.QtCore import QTimer
 
@@ -571,8 +573,8 @@ class BiruniPlugin(QObject):
         g = r.group(home, "Project")
         g.large("new_project")
         g.smalls("open", "save", "project_folder")
-        g.smalls("history_versions")
-        g.smalls("project_doctor", "system_health", "who_locks", "rename_project")
+        g.smalls("history_versions", "rename_project")
+        g.smalls("project_doctor", "system_health", "who_locks")
         g = r.group(home, "Navigate")
         for cid in ("pan", "zoom_in", "zoom_out", "full_extent", "zoom_layer"):
             g.large(cid)

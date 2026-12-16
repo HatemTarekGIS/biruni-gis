@@ -10730,5 +10730,7 @@
  "Step {i} of {n}": "Paso {i} de {n}",
  "Photos reach the office even when this computer is off. The direct link stays as a fallback.": "Las fotos llegan a la oficina aunque este equipo esté apagado. La conexión directa queda como respaldo.",
  "Stop receiving photos first, then change the phone connection.": "Primero detenga la recepción de fotos y después cambie la conexión del teléfono.",
- "Not now": "Ahora no"
+ "Not now": "Ahora no",
+ "Magnifier": "Ampliación",
+ "Render": "Representar"
 }

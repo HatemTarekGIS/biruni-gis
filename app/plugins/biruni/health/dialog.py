@@ -5,7 +5,7 @@ import time
 from qgis.core import QgsApplication, QgsSettings
 from qgis.PyQt.QtCore import QSize, Qt, QUrl
 from qgis.PyQt.QtGui import QColor, QDesktopServices
-from qgis.PyQt.QtWidgets import (QComboBox, QDialog, QFileDialog, QFormLayout, QGridLayout, QGroupBox,
+from qgis.PyQt.QtWidgets import (QApplication, QComboBox, QDialog, QFileDialog, QFormLayout, QGridLayout, QGroupBox,
                                  QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMessageBox,
                                  QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
@@ -23,8 +23,6 @@ LEVEL_BADGE = {
 
 
 def _tokens(widget=None):
-    from qgis.PyQt.QtWidgets import QApplication
-
     app = QApplication.instance()
     pal = widget.palette() if widget is not None else (app.palette() if app is not None else None)
     dark = bool(pal is not None and pal.window().color().lightness() < 128)
@@ -469,10 +467,22 @@ def open_health_dialog(plugin):
 ALERT_SETTING = "biruni/health/last-alert"
 
 
+def _office_in_use(ctx):
+    """Field work was received on this computer, or its owner already looked after the keys or the accounts. Anyone
+    else (most users) has nothing to protect yet and is not warned."""
+    from .owners import FILE as OWNERS_FILE
+
+    return (os.path.isfile(os.path.join(ctx.photos_folder or "", "photos.jsonl"))
+            or bool(ctx.setting(checks.KEY_BACKUP_SETTING, ""))
+            or os.path.isfile(os.path.join(ctx.cert_folder or "", OWNERS_FILE)))
+
+
 def check_on_startup(plugin, ctx=None, today=None):
     """Run health checks once after startup; if worst is `bad`, push a messageBar alert at most once a day."""
     try:
         ctx = ctx or make_ctx()
+        if not _office_in_use(ctx):     # before the checks: they would create the office key
+            return False
         rows = checks.run(ctx)
         if checks.worst(rows) != "bad":
             return False
@@ -491,6 +501,8 @@ def check_on_startup(plugin, ctx=None, today=None):
         bad_rows = [r for r in rows if r.get("level") == "bad"]
         first_txt = bad_rows[0]["text"] if bad_rows else tr("One or more office safety checks need attention.")
         msg = tr("Office safety check: {text}").format(text=first_txt)
+        if QApplication.isRightToLeft():
+            msg += "\u200f"     # the bar is laid out left to right: without it the full stop jumps to the front
         item = bar.createMessage(APP_NAME, msg)
         btn = QPushButton(tr("Open the office safety check"))
         btn.clicked.connect(lambda: open_health_dialog(plugin))
