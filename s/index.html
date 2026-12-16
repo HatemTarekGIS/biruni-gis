@@ -1,4 +1,4 @@
-<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-zBUA5edUr8Ku9fWmVIF30Zrxh5foQVUzudyDYNi8jaQ='; style-src 'sha256-4+eusIAYUCpwLckh4a3BKCwcONFfX/xanzjMZFho+6E='; img-src blob:; connect-src wss://nos.lol wss://relay.primal.net wss://nostr.mom wss://relay.snort.social wss://relay.nostr.net wss://offchain.pub wss://nostr.bitcoiner.social wss://yabu.me wss://nostr.red5d.dev wss://nostr.rblb.it https://ntfy.sh wss://ntfy.sh wss://broker.hivemq.com:8884 wss://broker.emqx.io:8084 wss://test.mosquitto.org:8081 wss://broker-cn.emqx.io:8084 wss://relay.biruni-gis.com; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ChSqmfWWth44LnVzPxGrZVWz/Bpcs2na5Gc1/VEuPxo='; style-src 'sha256-4+eusIAYUCpwLckh4a3BKCwcONFfX/xanzjMZFho+6E='; img-src blob:; connect-src wss://nos.lol wss://relay.primal.net wss://nostr.mom wss://relay.snort.social wss://relay.nostr.net wss://offchain.pub wss://nostr.bitcoiner.social wss://yabu.me wss://nostr.red5d.dev wss://nostr.rblb.it https://ntfy.sh wss://ntfy.sh wss://broker.hivemq.com:8884 wss://broker.emqx.io:8084 wss://test.mosquitto.org:8081 wss://broker-cn.emqx.io:8084 wss://relay.biruni-gis.com; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#F4F6F8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0E1114" media="(prefers-color-scheme: dark)">
@@ -288,25 +288,37 @@ const MQ={
 /* the relays: control messages go to all; preview chunks go to at most 2 healthy relays with rate limiting */
 class NostrRelay{constructor(url,sig){this.kind='nostr';this.url=url;this.sig=sig;this.up=false;this.wait=3000;
   this.fails=0;this.backoffUntil=0;this.oks=new Map();this.notices=[];this.closed=false;this._tm=null;
-  this.openedAt=Date.now();this.open()}
+  this.openedAt=Date.now();this.lastRx=Date.now();this._eoseTm=null;this._eoseId='';this.open()}
  open(){if(this.closed)return;this.openedAt=Date.now();let ws;
   try{ws=new WebSocket(this.url)}catch(e){return this.later()}this.ws=ws;
-  ws.onopen=()=>{this.up=true;this.wait=3000;ws.send(JSON.stringify(['REQ','b'+rid(),
+  ws.onopen=()=>{this.up=true;this.wait=3000;this.lastRx=Date.now();ws.send(JSON.stringify(['REQ','b'+rid(),
    {kinds:[BR.kind],'#t':[BK.topic],since:Math.floor(Date.now()/1000)-60}]));this.sig.changed()};
-  ws.onmessage=e=>{try{const m=JSON.parse(e.data);
+  ws.onmessage=e=>{this.lastRx=Date.now();if(this._eoseTm){clearTimeout(this._eoseTm);this._eoseTm=null}   /* any answer, even a refusal: alive */
+   try{const m=JSON.parse(e.data);
    if(m[0]==='EVENT'&&m[2]&&typeof m[2].content==='string')this.sig.arrived(m[2].content,'nostr',this);
+   else if(m[0]==='EOSE'&&typeof m[1]==='string'&&m[1]===this._eoseId){clearTimeout(this._eoseTm);
+    this._eoseTm=null;this._eoseId='';try{ws.send(JSON.stringify(['CLOSE',m[1]]))}catch(x){}}
    else if(m[0]==='OK'&&typeof m[1]==='string'){const ok=!!m[2];
     if(!ok){this.fails++;this.backoffUntil=Date.now()+Math.min(60000,4000*Math.pow(2,this.fails-1))}
     else{this.fails=0;this.backoffUntil=0}
     const cb=this.oks.get(m[1]);if(cb){this.oks.delete(m[1]);cb(ok)}}
    else if(m[0]==='NOTICE'){const w=String(m[1]||'');this.notices.push(w);
     if(/rate|limit|slow|quota|ban|block|too/i.test(w)){this.fails++;this.backoffUntil=Date.now()+15000}}}catch(x){}};
-  ws.onclose=()=>{const was=this.up;this.up=false;for(const [,cb] of this.oks)cb(false);this.oks.clear();
+  ws.onclose=()=>{clearTimeout(this._eoseTm);this._eoseTm=null;this._eoseId='';const was=this.up;this.up=false;
+   for(const [,cb] of this.oks)cb(false);this.oks.clear();
    if(was)this.sig.changed();if(!this.closed){this.openedAt=Date.now();this.later()}};
   ws.onerror=()=>{try{ws.close()}catch(x){}}}
+ checkAlive(){if(!this.up||this.closed||!this.ws||this._eoseTm)return false;
+  const id='p'+rid(),ws=this.ws;this._eoseId=id;
+  this._eoseTm=setTimeout(()=>{this._eoseTm=null;this._eoseId='';
+   if(this.ws===ws&&!this.closed)try{ws.close()}catch(x){}},4000);
+  try{ws.send(JSON.stringify(['REQ',id,{kinds:[BR.kind],'#t':[BK.topic],limit:0}]))}
+  catch(x){clearTimeout(this._eoseTm);this._eoseTm=null;this._eoseId='';try{ws.close()}catch(y){}return false}
+  return true}
  later(){if(this.closed)return;clearTimeout(this._tm);
   this._tm=setTimeout(()=>this.open(),this.wait+Math.random()*1000);this.wait=Math.min(this.wait*2,60000)}
- close(){this.closed=true;clearTimeout(this._tm);const was=this.up;this.up=false;
+ close(){this.closed=true;clearTimeout(this._tm);clearTimeout(this._eoseTm);this._eoseTm=null;this._eoseId='';
+  const was=this.up;this.up=false;
   for(const [,cb] of this.oks)cb(false);this.oks.clear();
   try{if(this.ws)this.ws.close()}catch(x){}if(was)this.sig.changed()}
  send(s,ev){if(this.up&&ev&&Date.now()>=this.backoffUntil)try{this.ws.send(JSON.stringify(['EVENT',ev]))}catch(e){}}
@@ -316,18 +328,22 @@ class NostrRelay{constructor(url,sig){this.kind='nostr';this.url=url;this.sig=si
    this.oks.set(ev.id,ok=>{clearTimeout(t);r(ok)});
    try{this.ws.send(JSON.stringify(['EVENT',ev]))}catch(e){clearTimeout(t);this.oks.delete(ev.id);r(false)}})}}
 NostrRelay.prototype.kind='nostr';
-class NtfyRelay{constructor(sig){this.kind='ntfy';this.url=BR.ntfy;this.sig=sig;this.up=false;this.wait=3000;this.open()}
- open(){let ws;try{ws=new WebSocket(BR.ntfy.replace(/^http/,'ws')+BK.topic+'/ws')}catch(e){return this.later()}this.ws=ws;
+class NtfyRelay{constructor(sig){this.kind='ntfy';this.url=BR.ntfy;this.sig=sig;this.up=false;this.wait=3000;
+  this.closed=false;this._tm=null;this.open()}
+ open(){if(this.closed)return;let ws;try{ws=new WebSocket(BR.ntfy.replace(/^http/,'ws')+BK.topic+'/ws')}catch(e){return this.later()}this.ws=ws;
   ws.onopen=()=>{this.up=true;this.wait=3000;this.sig.changed()};
   ws.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.event==='message'){
    if(m.attachment&&m.attachment.url){
     if(typeof m.attachment.size==='number'&&m.attachment.size>0&&m.attachment.size<=131072)
      fetch(m.attachment.url).then(r=>r.ok?readCapped(r,131072):'').then(t=>{if(t)this.sig.arrived(t,'ntfy',this)}).catch(()=>{})}
    else if(m.message)this.sig.arrived(m.message,'ntfy',this)}}catch(x){}};
-  ws.onclose=()=>{const was=this.up;this.up=false;if(was)this.sig.changed();this.later()};ws.onerror=()=>{try{ws.close()}catch(x){}}}
- later(){setTimeout(()=>this.open(),this.wait+Math.random()*1000);this.wait=Math.min(this.wait*2,60000)}
- send(s){if(s.length<=4000)fetch(BR.ntfy+BK.topic+'?cache=no&firebase=no',{method:'POST',body:s}).catch(()=>{})}
- async sendChunk(s){try{const u=BR.ntfy+BK.topic+(s.length<=4000?'?cache=no&firebase=no':'?firebase=no'),
+  ws.onclose=()=>{const was=this.up;this.up=false;if(was)this.sig.changed();if(!this.closed)this.later()};ws.onerror=()=>{try{ws.close()}catch(x){}}}
+ later(){if(this.closed)return;clearTimeout(this._tm);
+  this._tm=setTimeout(()=>this.open(),this.wait+Math.random()*1000);this.wait=Math.min(this.wait*2,60000)}
+ close(){this.closed=true;clearTimeout(this._tm);const was=this.up;this.up=false;
+  try{if(this.ws)this.ws.close()}catch(x){}if(was)this.sig.changed()}
+ send(s){if(!this.closed&&s.length<=4000)fetch(BR.ntfy+BK.topic+'?cache=no&firebase=no',{method:'POST',body:s}).catch(()=>{})}
+ async sendChunk(s){if(this.closed)return false;try{const u=BR.ntfy+BK.topic+(s.length<=4000?'?cache=no&firebase=no':'?firebase=no'),
    h=s.length>4000?{'Filename':'p.bin'}:{};return (await fetch(u,{method:'POST',body:s,headers:h})).ok}catch(e){return false}}}
 class MqttRelay{
  constructor(url,sig){this.kind='mqtt';this.url=url;this.sig=sig;this.up=false;this.wait=3000;this.fails=0;
@@ -405,7 +421,8 @@ class TunnelRelay{
  close(){this.closed=true;clearInterval(this._timer);const was=this.up;this.up=false;if(was)this.sig.changed()}}
 class OwnRelay{
  constructor(sig,url=BR.own,kind='own'){this.kind=kind;this.url=url;this.sig=sig;this.up=false;this.wait=3000;
-  this.fails=0;this._bo=0;this.backoffUntil=0;this._ping=null;this._opened=false;this._tm=0;this.closed=false;this.open()}
+  this.fails=0;this._bo=0;this.backoffUntil=0;this._ping=null;this._opened=false;this._tm=0;this.closed=false;
+  this._missed=0;this.lastQ=0;this.open()}
  _backoff(){this._bo=this._bo?Math.min(600000,this._bo*2):60000;this.backoffUntil=Date.now()+this._bo}
  open(){if(this.closed||!this.url)return;const left=this.backoffUntil-Date.now();
   if(left>0){clearTimeout(this._tm);this._tm=setTimeout(()=>this.open(),left);return}
@@ -413,11 +430,15 @@ class OwnRelay{
   let ws;try{ws=new WebSocket(base+BK.topic)}catch(e){this.fails++;
    if(this.fails>=3)this._backoff();return this.later()}
   this.ws=ws;this._opened=false;
-  ws.onopen=()=>{this._opened=true;this.up=true;this.wait=3000;this.fails=0;this._bo=0;this.backoffUntil=0;
+  ws.onopen=()=>{this._opened=true;this.up=true;this.wait=3000;this.fails=0;this._bo=0;this.backoffUntil=0;this._missed=0;
    clearInterval(this._ping);const pingMs=this.kind==='own'?55000:25000;
-   this._ping=setInterval(()=>{if(this.ws===ws&&ws.readyState===1)try{ws.send('p')}catch(x){}},pingMs);
+   this._ping=setInterval(()=>{if(this.ws===ws&&ws.readyState===1){
+     if(!HOSTSIDE&&this._missed>=2){try{ws.close()}catch(x){}return}
+     if(!HOSTSIDE)this._missed++;
+     try{ws.send('p')}catch(x){}}},pingMs);
    this.sig.changed()};
-  ws.onmessage=e=>{if(typeof e.data==='string'&&e.data!=='q')this.sig.arrived(e.data,this.kind,this)};
+  ws.onmessage=e=>{this._missed=0;if(e.data==='q'){this.lastQ=Date.now();return}
+   if(typeof e.data==='string')this.sig.arrived(e.data,this.kind,this)};
   ws.onclose=e=>{clearInterval(this._ping);const was=this.up;this.up=false;if(was)this.sig.changed();
    if(this.closed)return;
    if(e&&e.code===1013)this._backoff();
@@ -433,17 +454,64 @@ class OwnRelay{
  sendWait(ev,s){if(typeof ev==='string'&&typeof s!=='string')s=ev;
   if(!this.up||Date.now()<this.backoffUntil||typeof s!=='string'||s.length>90000)return Promise.resolve(false);
   try{this.ws.send(s);return Promise.resolve(this.up)}catch(e){return Promise.resolve(false)}}}
+/* Local-only per-network memory (phone side, never sent): relays that delivered, direct verdict, own relay need. */
+const NETM={srflx:'',_slot(){const r=typeof ROOM==='string'&&ROOM?ROOM:'';return r?'biruni-net-'+r:''},
+ key(){const ct=(typeof navigator!=='undefined'&&navigator.connection&&navigator.connection.type)||'unknown';
+  return ct+'|'+(this.srflx||'')},
+ _load(){if(HOSTSIDE)return {};const k=this._slot();if(!k)return {};
+  try{const raw=localStorage.getItem(k),d=raw?JSON.parse(raw):{};
+   if(!d||typeof d!=='object'||Array.isArray(d))return {};
+   const cut=Date.now()-7*86400000,out={};
+   for(const [ek,v] of Object.entries(d))if(v&&typeof v==='object'&&(v.at||0)>=cut)out[ek]=v;
+   return out}catch(e){return {}}},
+ _save(d){if(HOSTSIDE)return;const k=this._slot();if(!k)return;
+  const cut=Date.now()-7*86400000;
+  const ents=Object.entries(d).filter(([,v])=>v&&typeof v==='object'&&(v.at||0)>=cut)
+   .sort((a,b)=>(b[1].at||0)-(a[1].at||0)).slice(0,8);
+  const out={};for(const [ek,v] of ents)out[ek]=v;
+  try{localStorage.setItem(k,JSON.stringify(out))}catch(e){}},
+ get(){if(HOSTSIDE)return null;const d=this._load();return d[this.key()]||null},
+ _upd(fn){if(HOSTSIDE)return;const d=this._load(),ek=this.key();
+  const e=d[ek]||{at:0,df:0,do:false,own:false,relays:{nostr:[],mqtt:[]}};
+  if(!e.relays||typeof e.relays!=='object')e.relays={nostr:[],mqtt:[]};
+  fn(e);e.at=Date.now();d[ek]=e;this._save(d)},
+ noteSrflx(sdp){if(HOSTSIDE||!sdp)return false;
+  const m=String(sdp).match(/candidate:\S+ \d+ \S+ \d+ (\S+) \d+ typ srflx/i);if(!m)return false;
+  const ip=m[1];let p='';
+  if(/^\d{1,3}(\.\d{1,3}){3}$/.test(ip))p=ip.split('.').slice(0,2).join('.');
+  else if(ip.includes(':'))p=ip.split(':').slice(0,2).join(':');
+  if(!p||p===this.srflx)return false;this.srflx=p;return true},
+ noteDirect(ok){this._upd(e=>{if(ok){e.do=true;e.df=0}else e.df=(e.df||0)+1})},
+ noteRelay(r){if(!r)return;
+  if(r.kind==='own')this._upd(e=>{e.own=true});
+  else if((r.kind==='nostr'||r.kind==='mqtt')&&r.url)this._upd(e=>{
+   const a=(e.relays[r.kind]||[]).filter(u=>u!==r.url);a.unshift(r.url);e.relays[r.kind]=a.slice(0,5)})},
+ fastRelay(){const e=this.get();return !!(e&&!e.do&&(e.df||0)>=2)},
+ ownNeeded(){const e=this.get();return !!(e&&e.own)},
+ relays(kind){const e=this.get();return (e&&e.relays&&Array.isArray(e.relays[kind]))?e.relays[kind]:[]}};
 const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastChunk:0,_tun:null,_org:null,_own:null,
- _hc:null,_lazyTm:null,_startedAt:0,_lastPcAt:0,_pcHeard:false,_goodSince:0,_tried:null,
- notePc(){this._pcHeard=true;this._lastPcAt=Date.now()},
+ _hc:null,_lazyTm:null,_startedAt:0,_lastPcAt:0,_pcHeard:false,_goodSince:0,_tried:null,_lastRestart:0,_heardOther:false,
+ notePc(relay){this._pcHeard=true;this._lastPcAt=Date.now();if(HOSTSIDE||!relay)return;
+  /* our own relay is remembered as needed only where no other one brought the PC's word (free quota) */
+  if(relay.kind==='own'){if(!this._heardOther)NETM.noteRelay(relay)}else{this._heardOther=true;NETM.noteRelay(relay)}},
+ _hostSet(kind){
+  const pool=(BK&&BK.order&&BK.order[kind])||(kind==='nostr'?BR.relays:BR.mqtt)||[];
+  const leg=(kind==='nostr'?BR.legacyRelays:BR.legacyMqtt)||[];
+  const cfg=(BR.poolK&&BR.poolK[kind])||{phone:3,host:5,scan:8};
+  const top=pool.slice(0,cfg.host),ls=new Set(leg),anc=pool.find(u=>ls.has(u))||leg[0];
+  if(anc&&!top.includes(anc))top.push(anc);return top},
  _pick(kind){
   const pool=(BK&&BK.order&&BK.order[kind])||(kind==='nostr'?BR.relays:BR.mqtt)||[];
   const leg=(kind==='nostr'?BR.legacyRelays:BR.legacyMqtt)||[];
   const cfg=(BR.poolK&&BR.poolK[kind])||{phone:3,host:5,scan:8};
-  if(HOSTSIDE){const top=pool.slice(0,cfg.host),ls=new Set(leg),anc=pool.find(u=>ls.has(u))||leg[0];
-   if(anc&&!top.includes(anc))top.push(anc);return top}
-  if(POOLV)return pool.slice(0,cfg.phone);
-  return leg.slice()},
+  if(HOSTSIDE)return this._hostSet(kind);
+  const base=POOLV?pool.slice(0,cfg.phone):leg.slice();
+  const allow=new Set(POOLV?this._hostSet(kind):leg);
+  const pref=NETM.relays(kind).filter(u=>allow.has(u));
+  if(!pref.length)return base;
+  const out=pref.slice();for(const u of base)if(!out.includes(u))out.push(u);
+  return out.slice(0,base.length)},
+ _ownDelay(){return (!HOSTSIDE&&NETM.ownNeeded())?0:(BR.ownLazyMs!=null?BR.ownLazyMs:10000)},
  _checkOwn(){if(HOSTSIDE||!BR.own)return;const now=Date.now();
   const p=typeof LAD==='object'&&LAD.primary?LAD.primary(now):null;
   const good=!!(p&&(p.id==='direct'||p.id==='tunnel'||p.id==='org'));
@@ -451,13 +519,15 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
    if(this._own&&(now-this._goodSince)>=60000){this._own.close();this.relays=this.relays.filter(r=>r!==this._own);this._own=null}
    return}
   this._goodSince=0;if(this._own)return;
-  const lm=BR.ownLazyMs!=null?BR.ownLazyMs:10000;
+  const lm=this._ownDelay();
   if(typeof lineOpen==='function'&&lineOpen())return;
   if((!this._pcHeard&&(now-this._startedAt)>=lm)||(typeof LAD==='object'&&(now-this._lastPcAt)>=lm)){
    this._own=new OwnRelay(this,BR.own,'own');this.relays.push(this._own)}},
  _health(){const now=Date.now();
   for(let i=0;i<this.relays.length;i++){const r=this.relays[i];
    if(r.kind!=='nostr'&&r.kind!=='mqtt')continue;
+   if(!HOSTSIDE&&r.kind==='nostr'&&r.up&&!r._eoseTm&&(now-(r.lastRx||0))>=55000
+    &&!(typeof lineOpen==='function'&&lineOpen())&&!(typeof document!=='undefined'&&document.hidden))r.checkAlive();
    if(!((!r.up&&(now-(r.openedAt||0))>=8000)||(r.fails||0)>=2))continue;
    const pool=(BK&&BK.order&&BK.order[r.kind])||(r.kind==='nostr'?BR.relays:BR.mqtt)||[];
    const scan=((BR.poolK&&BR.poolK[r.kind])||{}).scan||pool.length;
@@ -467,19 +537,44 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
    tried.add(nextUrl);r.close();
    this.relays[i]=r.kind==='nostr'?new NostrRelay(nextUrl,this):new MqttRelay(nextUrl,this)}
   this._checkOwn()},
- start(onMsg,onChange){this.on=onMsg;this.onchange=onChange;clearInterval(this._hc);clearTimeout(this._lazyTm);
-  if(this._own){this._own.close();this._own=null}
-  if(this._org){this._org.close();this._org=null}
-  if(this._tun){this._tun.close();this._tun=null}
-  this._startedAt=Date.now();this._lastPcAt=this._startedAt;this._pcHeard=false;this._goodSince=0;
+ _closeAll(keepLocal){
+  clearInterval(this._hc);clearTimeout(this._lazyTm);
+  const kept=[];
+  for(const r of this.relays){
+   if(keepLocal&&typeof LocalRelay==='function'&&r instanceof LocalRelay){kept.push(r);continue}
+   try{if(r&&typeof r.close==='function')r.close()}catch(e){}}
+  if(this._own){try{this._own.close()}catch(e){}this._own=null}
+  if(this._org){try{this._org.close()}catch(e){}this._org=null}
+  if(this._tun){try{this._tun.close()}catch(e){}this._tun=null}
+  this.relays=kept},
+ start(onMsg,onChange){this.on=onMsg;this.onchange=onChange;this._lastRestart=0;this._closeAll(false);
+  this._startedAt=Date.now();this._lastPcAt=this._startedAt;this._pcHeard=false;this._heardOther=false;this._goodSince=0;
   const nUrls=this._pick('nostr'),mUrls=this._pick('mqtt');
   this._tried={nostr:new Set(nUrls),mqtt:new Set(mUrls)};
   this.relays=nUrls.map(u=>new NostrRelay(u,this)).concat([new NtfyRelay(this)])
    .concat(mUrls.map(u=>new MqttRelay(u,this)));
   if(HOSTSIDE&&BR.own){this._own=new OwnRelay(this,BR.own,'own');this.relays.push(this._own)}
-  else if(!HOSTSIDE&&BR.own){const lm=BR.ownLazyMs!=null?BR.ownLazyMs:10000;
+  else if(!HOSTSIDE&&BR.own){const lm=this._ownDelay();
    this._lazyTm=setTimeout(()=>this._checkOwn(),lm)}
   this._hc=setInterval(()=>this._health(),4000)},
+ restart(){const now=Date.now();
+  if(this._lastRestart&&(now-this._lastRestart)<20000)return false;
+  if(!this.on&&!this.onchange)return false;
+  this._lastRestart=now;
+  const orgH=this._org&&!this._org.closed?this._org.h:'',tunH=this._tun&&!this._tun.closed?this._tun.h:'';
+  this._closeAll(true);const kept=this.relays;
+  this._startedAt=now;this._lastPcAt=now;this._pcHeard=false;this._heardOther=false;this._goodSince=0;
+  const nUrls=this._pick('nostr'),mUrls=this._pick('mqtt');
+  this._tried={nostr:new Set(nUrls),mqtt:new Set(mUrls)};
+  this.relays=nUrls.map(u=>new NostrRelay(u,this)).concat([new NtfyRelay(this)])
+   .concat(mUrls.map(u=>new MqttRelay(u,this))).concat(kept);
+  if(orgH)this.org(orgH);
+  if(tunH)this.tunnel(tunH);
+  if(HOSTSIDE&&BR.own){this._own=new OwnRelay(this,BR.own,'own');this.relays.push(this._own)}
+  else if(!HOSTSIDE&&BR.own){const lm=this._ownDelay();
+   this._lazyTm=setTimeout(()=>this._checkOwn(),lm)}
+  this._hc=setInterval(()=>this._health(),4000);
+  this.changed();return true},
  tunnel(h){if(!BR.tun||!/^[a-z0-9-]{3,80}$/.test(String(h||'')))return null;
   if(this._tun&&this._tun.h===h&&!this._tun.closed)return this._tun;
   if(this._tun){this._tun.close();this.relays=this.relays.filter(r=>r!==this._tun)}
@@ -544,6 +639,7 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
  async arrived(s,kind,relay){
   if(typeof s!=='string'||s.length>140000)return;   /* no relay frame is bigger: dropped before it is opened */
   const o=await unseal(s);if(!o||typeof o!=='object'||!o.n||typeof o.n!=='string'||this.seen.has(o.n))return;this.seen.add(o.n);
+  delete o.v2;delete o.v3;delete o.signed;   /* what this function finds out; never what a message says of itself */
   if(this.seen.size>4000)this.seen.delete(this.seen.values().next().value);
   const bad=()=>{this.refused=(this.refused||0)+1};
   if(o.t==='ltime'){
@@ -554,7 +650,7 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
    else{if(ID.pin&&!await IDOK(o.ip,o.is,'BRLT1|'+o.now)){bad();return}
     if(typeof o.ts==='number'&&a!=null&&Math.abs(o.ts-a)>15*60000)return}
    if(!noteTime(o.now,src))return;
-   this.notePc();if(this.on)this.on(o,kind,s,relay);return}
+   this.notePc(relay);if(this.on)this.on(o,kind,s,relay);return}
   if(Math.abs(NOW()-(o.ts||0))>15*60000)return;
   /* the first computer that signs the answer to this phone's own offer (or its relay hello) is the pin of a link with none */
   if(!ID.pin&&o.t==='answer'&&typeof sid!=='undefined'&&o.sid===sid)await IDTOFU(o.ip,o.is,'BRA1|'+o.sid+'|'+o.sdp);
@@ -588,7 +684,7 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
   if(o.t==='tun'&&ID.pin&&!await IDOK(o.ip,o.is,'BRTN1|'+o.h)){bad();return}
   if(o.t==='org'&&ID.pin&&!await IDOK(o.ip,o.is,'BROR1|'+o.h)){bad();return}
   if(o.t==='answer'||o.t==='rhello'||o.t==='rguide'||o.t==='rack'||o.t==='rcgot'||o.t==='lack'||o.t==='tun'||o.t==='org'
-   ||(typeof o.t==='string'&&o.t.startsWith('mesh_')))this.notePc();
+   ||(typeof o.t==='string'&&o.t.startsWith('mesh_')))this.notePc(relay);
   if(this.on)this.on(o,kind,s,relay)}};
 /* what a v3 acknowledgement signs: every field the phone acts on (reason by its hash) */
 async function ackText3(o){return 'BRAK3|'+o.id+'|'+(o.kind||'original')+'|'+(o.nonce||'')+'|'+(o.status??'')+'|'+(o.c??0)+'|'+(o.h||'')+'|'+(o.rt??0)+'|'+await shx(o.reason||'')}
