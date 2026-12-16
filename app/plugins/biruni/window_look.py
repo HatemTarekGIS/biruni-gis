@@ -67,6 +67,7 @@ class WindowLook(QObject):
 
     def dress(self, window):
         t = self.plugin.theme.tokens()
+        window.setWindowIcon(QApplication.windowIcon())      # two windows of the engine bring an icon of their own
         for view in window.findChildren(QTextBrowser, "textShortHelp"):
             self.ink_help(view, t)
         for tree in window.findChildren(QTreeView, "mExpressionTreeView"):

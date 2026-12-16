@@ -27,6 +27,7 @@ DEFAULT_CLASSIC_TOOLBARS = [
 HIDDEN_HELP_ACTIONS = frozenset((
     "mActionDonate", "mActionSponsors", "mActionHelpSponsors", "mActionNeedSupport", "mActionQgisHomePage",
     "mActionCheckQgisVersion", "mActionGetInvolved", "mActionReportaBug", "mActionAbout", "mActionHelpAbout",
+    "mActionHelpContents", "mActionHelpAPI", "mActionHelpPyQgisAPI",
 ))
 
 

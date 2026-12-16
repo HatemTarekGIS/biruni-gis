@@ -12,9 +12,11 @@ from qgis.PyQt.QtCore import QSettings
 TREE = (("digitizing", "default-snap-enabled", True), ("digitizing", "default-snapping-tolerance", 12.0),
         ("digitizing", "default-snapping-tolerance-unit", "Pixels"))
 # the two requests QGIS sends by itself at start. On a slow line each ends in a "timed out" message that says nothing
-# about the user's work. The Plugin Manager still looks for new versions whenever it is opened by hand.
+# about the user's work.
 PLAIN = (("plugin-manager/automatically-check-for-updates", False),
          ("app/news-feed/items/httpsfeedqgisorg/disabled", True))
+REPOSITORIES = "app/plugin_repositories"
+REPOSITORY = "https://plugins.qgis.org/plugins/plugins.xml"
 
 
 def apply():
@@ -33,7 +35,29 @@ def apply():
         if not own.contains(key):
             own.setValue(key, value)
             wrote.append(key)
+    if quiet_repository(own):
+        wrote.append("plugin repository")
     return wrote
+
+
+def quiet_repository(own):
+    """The public list of plugins is asked only after the user switches it on (Plugins, Settings): opening the Plugin
+    Manager went to the network first, and waited there on a slow line. A list the user has switched stays as it is."""
+    from .i18n import tr
+
+    own.beginGroup(REPOSITORIES)
+    try:
+        known = [n for n in own.childGroups() if own.value(n + "/url") == REPOSITORY]
+        if any(own.contains(n + "/enabled") for n in known):
+            return False
+        for name in known:
+            own.remove(name)
+        name = tr("Public plugin list")
+        own.setValue(name + "/url", REPOSITORY)
+        own.setValue(name + "/enabled", False)
+        return True
+    finally:
+        own.endGroup()
 
 
 def status_words(main_window):

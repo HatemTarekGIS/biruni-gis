@@ -170,7 +170,6 @@ NEEDS = {
 
     # ---- analysis ----------------------------------------------------------
     "toolbox": (),
-    "qgis_toolbox": (),
     "overlaps_gaps": ("vector",),
     "coverage_doctor": ("vector",),
     "wbt_watershed": ("raster", "vector"),
@@ -238,7 +237,6 @@ NEEDS = {
 
     # ---- view --------------------------------------------------------------
     "panel_layers": (),
-    "panel_browser": (),
     "panel_styling": (),
     "panel_log": (),
     "panel_overview": (),

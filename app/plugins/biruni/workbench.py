@@ -40,7 +40,7 @@ Workbench = namedtuple("Workbench", "title icon tip tabs groups buttons")
 _LEAN_GROUPS = ("view/Appearance", "view/Performance")
 _LEAN = (
     "map_stops", "new_stop", "manage_stops", "rename_project", "select_previous", "select_next", "map_tips",
-    "panel_overview", "panel_browser",
+    "panel_overview",
     "classic", "shortcuts", "view/Interface/plugins",
 )
 
@@ -71,7 +71,7 @@ WORKBENCHES = {
             # edit
             "team_room",
             # analysis: the office's parcel and delivery tools only
-            "qgis_toolbox", "spatial_join", "centroids", "multi_join", "sales_map", "setbacks",
+            "spatial_join", "centroids", "multi_join", "sales_map", "setbacks",
             "arabic_join", "quantities",
             # quality
             "charter_health", "clean_table", "convert_dates", "hijri_dates", "spell_values", "remove_null",
@@ -107,7 +107,7 @@ WORKBENCHES = {
             "team_pigeon", "light_send", "light_receive", "team_compute", "team_compute_share", "team_vault",
             "traverse_table", "field_to_finish", "ground_grid", "localization", "deed_survey",
             # analysis
-            "qgis_toolbox", "centroids", "multi_join", "las_profile", "profile_chart",
+            "centroids", "multi_join", "las_profile", "profile_chart",
             # quality
             "charter_health", "convert_dates", "hijri_dates", "spell_values", "remove_duplicates",
             "remove_null",

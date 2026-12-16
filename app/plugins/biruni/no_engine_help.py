@@ -10,7 +10,6 @@ from qgis.PyQt.QtCore import QCoreApplication, QObject, QUrl, pyqtSlot
 from qgis.PyQt.QtGui import QDesktopServices, QKeySequence
 from qgis.PyQt.QtWidgets import QAbstractButton, QApplication, QDialogButtonBox, QDockWidget, QWidget
 
-HOSTS = ("qgis.org", "www.qgis.org", "docs.qgis.org")
 NAME = re.compile(r"(^|_)(m?help(button|btn)?|btn_?help|pb_?help)$", re.I)
 WORDS = {"help", "مساعدة", "المساعدة"}
 
@@ -70,7 +69,8 @@ class HelpGuard(QObject):
         if url.isLocalFile():
             p = os.path.normcase(os.path.normpath(url.toLocalFile()))
             return p.startswith(self.docs + os.sep)
-        return url.host().lower() in HOSTS
+        host = url.host().lower()
+        return host == "qgis.org" or host.endswith(".qgis.org")
 
     @pyqtSlot(QUrl)
     def open_url(self, url):

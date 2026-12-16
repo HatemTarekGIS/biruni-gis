@@ -139,7 +139,7 @@ TERMS = [
     ("Route", "native:shortestpathpointtopoint", ""),
     ("Geocode Addresses", "native:batchnominatimgeocoder", ""),
     ("ModelBuilder", "model_designer", ""),
-    ("Catalog Pane", "panel_browser", ""),
+    ("Catalog Pane", "panel_vault", ""),
     ("Contents Pane", "panel_layers", ""),
     ("Symbology Pane", "panel_styling", ""),
     ("Geoprocessing Pane", "toolbox", ""),
