@@ -146,17 +146,9 @@ class AboutDialog(QDialog):
             web = QPushButton(tr("Website"))
             web.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(HOMEPAGE)))
             row.addWidget(web)
-        qgis_about = QPushButton(tr("About QGIS"))
-        qgis_about.clicked.connect(self._qgis_about)
-        row.addWidget(qgis_about)
         row.addStretch(1)
         ok = QPushButton(tr("Close"))
         ok.setDefault(True)
         ok.clicked.connect(self.accept)
         row.addWidget(ok)
         v.addLayout(row)
-
-    def _qgis_about(self):
-        a = self.plugin.runner.qaction("mActionAbout")
-        if a is not None:
-            a.trigger()

@@ -270,6 +270,16 @@ class BiruniPlugin(QObject):
             table_tools.register_functions()
             return table_tools.unregister_functions
 
+        def engine_texts():
+            from . import engine_texts as texts
+
+            return texts.install(self)
+
+        def no_engine_help():
+            from . import no_engine_help as guard
+
+            return guard.install(self)
+
         def edit_guard():
             from . import edit_guard as guard
 
@@ -398,7 +408,8 @@ class BiruniPlugin(QObject):
             return undo
 
         skip = set(filter(None, os.environ.get("BIRUNI_SKIP_EXTRAS", "").split(",")))  # for tracking down issues
-        parts = (("engine icon theme", engine_icons.install_theme), ("engine icons", self._install_engine_icons),
+        parts = (("engine texts", engine_texts), ("no engine help", no_engine_help),
+                 ("engine icon theme", engine_icons.install_theme), ("engine icons", self._install_engine_icons),
                  ("menus", self._install_menus), ("layer facts", layer_facts), ("autosave", autosave), ("area filter", area_filter),
                  ("explain", explain), ("arabic labels", arabic), ("selection sets", selections),
                  ("table functions", table_functions), ("edit guard", edit_guard), ("spatial rules", spatial_rules),

@@ -1,0 +1,1001 @@
+{
+ "": {
+  "3D accuracy": "الدقة ثلاثية الأبعاد",
+  "Add Ar&cGIS REST Server Layer…": "إضافة طبقة خادم Ar&cGIS REST…",
+  "Add Chamfer / Fillet": "إضافة شطف / تقوّس زاوية",
+  "Add Delimited Text Layer": "إضافة طبقة من نص محدد بفاصل",
+  "Add Delimited Text Layer…": "إضافة طبقة من نص محدد بفاصل…",
+  "Add GPX Layer...": "إضافة طبقة GPX...",
+  "Add MS SQL Server Layer…": "إضافة طبقة MS SQL Server…",
+  "Add Mesh Layer...": "إضافة طبقة شبكة مثلثية...",
+  "Add Point Cloud Layer...": "إضافة طبقة سحابة نقاط...",
+  "Add PostgreSQL Layer…": "إضافة طبقة PostgreSQL…",
+  "Add Track Vertex": "إضافة رأس إلى المسار",
+  "Add Vector Tile Layer…": "إضافة طبقة بلاطات متجهة…",
+  "Add WFS / OGC API - Features Layer…": "إضافة طبقة WFS / OGC API - Features…",
+  "Advanced": "خيارات متقدمة",
+  "Advanced Digitizing": "الرسم المتقدم",
+  "Advanced digitizing tools are not enabled for the current map tool": "أدوات الرسم المتقدم غير مفعّلة لأداة الخريطة الحالية",
+  "Allow Overlap": "السماح بالتداخل",
+  "Altitude (WGS 84 ellipsoid)": "الارتفاع (مجسم WGS 84)",
+  "Altitude (geoid)": "الارتفاع (الجيويد)",
+  "Animation range": "نطاق الحركة",
+  "Avoid Overlap on Active Layer": "تجنب التداخل في الطبقة النشطة",
+  "Cannot copy styles": "تعذّر نسخ الأنماط",
+  "Cannot create folder '%1'": "تعذّر إنشاء المجلد '%1'",
+  "Cannot create new layer.": "تعذّر إنشاء طبقة جديدة.",
+  "Cannot edit filter when layer is in edit mode": "لا يمكن تعديل عامل التصفية والطبقة في وضع التحرير",
+  "Cannot open exported file: %1": "تعذّر فتح الملف المُصدَّر: %1",
+  "Cannot open file": "تعذّر فتح الملف",
+  "Cannot paste style to layer '%1' because the type doesn't match (%2 → %3)": "تعذّر لصق النمط في الطبقة '%1' لأن النوع غير متطابق (%2 → %3)",
+  "Cannot paste styles": "تعذّر لصق الأنماط",
+  "Cannot rename table": "تعذّرت إعادة تسمية الجدول",
+  "Cannot rename to “%1”: A file with this name already exists": "تعذّرت إعادة التسمية إلى “%1”: يوجد ملف بهذا الاسم",
+  "Case sensitive": "مطابقة حالة الأحرف",
+  "Circle from 2 points": "دائرة من نقطتين",
+  "Circle from 3 points": "دائرة من ثلاث نقاط",
+  "Clear Construction Guides": "مسح خطوط الإنشاء المساعدة",
+  "Connect GPS": "الاتصال بجهاز GPS",
+  "Copy Features in an Array": "نسخ العناصر في مصفوفة",
+  "Could not create directory “%1”.": "تعذّر إنشاء المجلد “%1”.",
+  "Could not create spatial index for table '%1':%2.": "تعذّر إنشاء فهرس مكاني للجدول '%1':%2.",
+  "Could not delete %1": "تعذّر حذف %1",
+  "Could not evaluate the formula.": "تعذّر تقييم الصيغة.",
+  "Could not find a nearby feature in any vector layer.": "تعذّر العثور على عنصر قريب في أي طبقة متجهة.",
+  "Could not load template file": "تعذّر تحميل ملف القالب",
+  "Could not make temporary scratch layer permanent.": "تعذّر تحويل الطبقة المؤقتة إلى طبقة دائمة.",
+  "Could not parse raster formula.": "تعذّر تحليل صيغة الطبقة الشبكية.",
+  "Could not read project file": "تعذّرت قراءة ملف المشروع",
+  "Could not read template file": "تعذّرت قراءة ملف القالب",
+  "Could not rename bookmark": "تعذّرت إعادة تسمية العلامة المرجعية",
+  "Could not reproject bookmark extent to canvas CRS.": "تعذّرت إعادة إسقاط نطاق العلامة المرجعية إلى نظام إحداثيات الخريطة.",
+  "Could not store value '%1' in field of type %2: %3": "تعذّر تخزين القيمة '%1' في حقل من النوع %2: %3",
+  "Debugging/Development Tools": "أدوات التصحيح والتطوير",
+  "Digitize with Curve": "الرسم بالمنحنيات",
+  "Digitize with Segment": "الرسم بالمقاطع المستقيمة",
+  "Elevation": "الارتفاع",
+  "Elevation Controller": "متحكم الارتفاع",
+  "Elevation Profiles": "مقاطع الارتفاع",
+  "Enable Snapping  (S)": "تفعيل الالتقاط  (S)",
+  "Enable Tracing": "تفعيل التتبع",
+  "Enable Tracing  (T)": "تفعيل التتبع  (T)",
+  "Export failed": "تعذّر التصدير",
+  "Export to vector file %1 failed.": "تعذّر التصدير إلى ملف المتجهات %1.",
+  "Failed to add the new field to '%1': %2": "تعذّرت إضافة الحقل الجديد إلى '%1': %2",
+  "Failed to delete field '%1': %2": "تعذّر حذف الحقل '%1': %2",
+  "Failed to load layer '%1'. Check application logs and user permissions.": "تعذّر تحميل الطبقة '%1'. راجع سجلات البرنامج وصلاحيات المستخدم.",
+  "Failed to rename field '%1': %2": "تعذّرت إعادة تسمية الحقل '%1': %2",
+  "Follow Advanced Configuration": "اتباع الإعدادات المتقدمة",
+  "Follow Selected Layer": "تتبّع الطبقة المحددة",
+  "Geoidal separation": "فرق الجيويد",
+  "Geometry Validation": "التحقق من الأشكال الهندسية",
+  "Help": "مساعدة",
+  "Horizontal Dilution of Precision": "التشتت الأفقي للدقة",
+  "Install from ZIP": "تثبيت من ملف ZIP",
+  "Invalid band number for input layer.": "رقم النطاق غير صالح للطبقة المُدخلة.",
+  "Label Toolbar": "شريط التسميات",
+  "Layer Visibility": "ظهور الطبقات",
+  "Layer of type %1 does not support curved geometries.": "الطبقة من النوع %1 لا تدعم الأشكال الهندسية المنحنية.",
+  "Lock the scale to use magnifier to zoom in or out.": "اقفل المقياس لتستخدم المكبّر في التقريب والإبعاد.",
+  "Magnifier level": "مستوى المكبّر",
+  "Measure Bearing": "قياس الاتجاه",
+  "Message log empty": "سجل الرسائل فارغ",
+  "Missing (null) values": "القيم المفقودة (الفارغة)",
+  "More Add Layer actions here": "المزيد من أوامر إضافة الطبقات هنا",
+  "Move Label, Diagram or Callout": "نقل تسمية أو مخطط أو خط توضيحي",
+  "New Temporary Scratch Layer": "طبقة مؤقتة جديدة",
+  "New Temporary Scratch Layer…": "طبقة مؤقتة جديدة…",
+  "No features found at this position.": "لا توجد عناصر في هذا الموضع.",
+  "No features in clipboard.": "لا توجد عناصر في الحافظة.",
+  "No features pasted.": "لم يُلصق أي عنصر.",
+  "Not supported or no layer": "غير مدعوم أو لا توجد طبقة",
+  "Number of satellites used in the position fix": "عدد الأقمار الصناعية المستخدمة في تحديد الموقع",
+  "Open Attribute Table (Edited and New Features)": "فتح جدول السمات (العناصر المعدلة والجديدة)",
+  "Pin/Unpin Labels and Diagrams": "تثبيت/إلغاء تثبيت التسميات والمخططات",
+  "Please cancel these tasks and retry.": "ألغِ هذه المهام ثم أعد المحاولة.",
+  "Please contact the developers.": "تواصل مع المطورين.",
+  "Plugin Repositories": "مستودعات الإضافات",
+  "Position fix status: Valid or Invalid": "حالة تثبيت الموقع: صالح أو غير صالح",
+  "Project Has Changed on Disk": "تغيّر المشروع على القرص",
+  "Project Styles": "أنماط المشروع",
+  "Project Transformation Not Available": "تحويل المشروع غير متاح",
+  "Project extent is not valid. Please add or activate a layer to render.": "نطاق المشروع غير صالح. أضف طبقة أو فعّلها ليتم العرض.",
+  "Project is valid.": "المشروع سليم.",
+  "Random colors": "ألوان عشوائية",
+  "Recalculate Statistics": "إعادة حساب الإحصاءات",
+  "Rectangle from 3 points (distance)": "مستطيل من ثلاث نقاط (بالمسافة)",
+  "Rectangle from extent": "مستطيل من نطاق",
+  "Regular polygon from 2 points": "مضلع منتظم من نقطتين",
+  "Rename Current Theme…": "إعادة تسمية السمة الحالية…",
+  "Reset Track": "إعادة ضبط المسار",
+  "Rotate Map to Match GPS Direction": "تدوير الخريطة لتطابق اتجاه GPS",
+  "Run": "تشغيل",
+  "Saved in": "حُفظ في",
+  "Scale Feature(s)": "تغيير مقياس العناصر",
+  "Selected geometry could not be found.": "تعذّر العثور على الشكل الهندسي المحدد.",
+  "Show Angle": "إظهار الزاوية",
+  "Show Area": "إظهار المساحة",
+  "Show Broken Layers Only": "إظهار الطبقات المعطوبة فقط",
+  "Show Distance": "إظهار المسافة",
+  "Show Floater": "إظهار اللوحة العائمة",
+  "Show Location Marker": "إظهار علامة الموقع",
+  "Show Private Layers": "إظهار الطبقات الخاصة",
+  "Show Unplaced Labels": "إظهار التسميات غير الموضوعة",
+  "Show Vertex Editor": "إظهار محرر الرؤوس",
+  "Show also Experimental Plugins": "إظهار الإضافات التجريبية أيضًا",
+  "Simple Fill": "تعبئة بسيطة",
+  "Simple Line": "خط بسيط",
+  "Simple Marker": "رمز بسيط",
+  "Snapping on Intersection": "الالتقاط عند التقاطعات",
+  "Spatial Bookmark Manager": "مدير العلامات المرجعية",
+  "Speed over ground": "السرعة على الأرض",
+  "Stream Digitizing": "الرسم المتدفق",
+  "Streaming Tolerance": "سماحية الرسم المتدفق",
+  "Temporal Controller": "المتحكم الزمني",
+  "Temporal navigation disabled": "التنقل الزمني معطّل",
+  "Temporary Scratch Layer…": "طبقة مؤقتة…",
+  "The layer does not contain any elevation related data.": "لا تحتوي الطبقة على أي بيانات خاصة بالارتفاع.",
+  "The project file on the disk has been modified externally, saving the current project will overwrite any change. Do you still want to proceed?": "عُدِّل ملف المشروع على القرص من خارج البرنامج، وسيؤدي حفظ المشروع الحالي إلى استبدال أي تغيير فيه. هل تريد المتابعة؟",
+  "Tile Scale": "مقياس البلاطات",
+  "Toggle Snapping": "تبديل الالتقاط",
+  "Toggle extents and mouse position display": "تبديل عرض النطاق وموضع المؤشر",
+  "Topological Editing": "التحرير الطوبولوجي",
+  "Total frames": "إجمالي الإطارات",
+  "Total track length": "الطول الكلي للمسار",
+  "Unable to save editing for layer \"%1\"": "تعذّر حفظ تعديلات الطبقة \"%1\"",
+  "Unable to transform coordinates between layer and map CRS": "تعذّر تحويل الإحداثيات بين نظام إحداثيات الطبقة ونظام إحداثيات الخريطة",
+  "overlap": "تتداخل"
+ },
+ "ClipRasterByExtent": {
+  "Additional command-line parameters": "معاملات سطر الأوامر الإضافية",
+  "Output data type": "نوع بيانات الناتج"
+ },
+ "ClipRasterByMask": {
+  "Clip raster by mask layer": "قص الطبقة الشبكية بطبقة قناع",
+  "Clipped (mask)": "المقصوص (بالقناع)",
+  "Source CRS": "نظام الإحداثيات المصدر"
+ },
+ "ColorRelief": {
+  "Band number": "رقم النطاق"
+ },
+ "ConfigDialog": {
+  "Models": "النماذج"
+ },
+ "CreateCloudOptimizedGeoTIFF": {
+  "Output directory": "مجلد الناتج"
+ },
+ "CrsWidgetWrapper": {
+  "Select CRS": "اختيار نظام الإحداثيات"
+ },
+ "DatasetIdentify": {
+  "Output file": "ملف الناتج"
+ },
+ "DlgSqlWindow": {
+  "Cancel": "إلغاء"
+ },
+ "FileSelectionPanel": {
+  "Select File": "اختيار ملف"
+ },
+ "GrassAlgorithm": {
+  "Contours": "خطوط الكنتور",
+  "Elevation layer": "طبقة الارتفاعات",
+  "Lines": "الخطوط",
+  "Raster layer": "الطبقة الشبكية",
+  "Rasterized": "الناتج الشبكي",
+  "Sampled": "العيّنات",
+  "Slope": "الانحدار",
+  "Statistics": "الإحصاءات",
+  "Transformed": "الناتج بعد التحويل",
+  "Vectorized": "الناتج المتجهي"
+ },
+ "GridDataMetrics": {
+  "Count": "العدد"
+ },
+ "LinesToPolygons": {
+  "Polygons": "المضلعات"
+ },
+ "MainWindow": {
+  "&Data Source Manager": "مدير &مصادر البيانات",
+  "&Plugins": "ال&إضافات",
+  "Add SpatiaLite Layer…": "إضافة طبقة SpatiaLite…",
+  "Add WMS/WMTS Layer…": "إضافة طبقة WMS/WMTS…",
+  "Check QGIS Version": "التحقق من إصدار QGIS",
+  "Close": "إغلاق",
+  "Copy Features": "نسخ العناصر",
+  "Copy and Move Feature(s)": "نسخ العناصر ونقلها",
+  "Cut Features": "قص العناصر",
+  "Delete Selected": "حذف المحدد",
+  "Deselect Features from All Layers": "إلغاء تحديد العناصر في كل الطبقات",
+  "Donate to QGIS": "التبرع لـ QGIS",
+  "Exit QGIS": "إنهاء البرنامج",
+  "Feature Action": "إجراء العنصر",
+  "HTML Annotation": "تعليق توضيحي HTML",
+  "Help Toolbar": "شريط المساعدة",
+  "Identify Features": "استعلام عن العناصر",
+  "Invert Feature Selection": "عكس تحديد العناصر",
+  "Merge Attributes of Selected Features": "دمج سمات العناصر المحددة",
+  "Merge Selected Features": "دمج العناصر المحددة",
+  "Modify Attributes of Selected Features": "تعديل سمات العناصر المحددة",
+  "Move Feature(s)": "نقل العناصر",
+  "New GeoPackage Layer…": "طبقة GeoPackage جديدة…",
+  "New Mesh Layer…": "طبقة شبكة مثلثية جديدة…",
+  "New Shapefile Layer…": "طبقة Shapefile جديدة…",
+  "New SpatiaLite Layer…": "طبقة SpatiaLite جديدة…",
+  "Open Attribute Table (Selected Features)": "فتح جدول السمات (العناصر المحددة)",
+  "Open Attribute Table (Visible Features)": "فتح جدول السمات (العناصر المرئية)",
+  "Open Field Calculator": "فتح حاسبة الحقول",
+  "Paste Features": "لصق العناصر",
+  "Paste Features As": "لصق العناصر كـ",
+  "Plugins": "الإضافات",
+  "Plugins Toolbar": "شريط الإضافات",
+  "QGIS Home Page": "الصفحة الرئيسية لـ QGIS",
+  "QGIS Sustaining Members": "الأعضاء الداعمون لـ QGIS",
+  "Reshape Features": "إعادة تشكيل العناصر",
+  "Rotate Feature(s)": "تدوير العناصر",
+  "Select": "تحديد",
+  "Select All Features": "تحديد كل العناصر",
+  "Select Feature(s)": "تحديد عنصر أو أكثر",
+  "Select Features by Freehand": "تحديد العناصر بالرسم الحر",
+  "Select Features by Polygon": "تحديد العناصر بمضلع",
+  "Select Features by Radius": "تحديد العناصر بنصف قطر",
+  "Selection Toolbar": "شريط التحديد",
+  "Show All Layers": "إظهار كل الطبقات",
+  "Simplify Feature": "تبسيط العنصر",
+  "Split Features": "تقسيم العناصر",
+  "Trim/Extend Feature": "اقتطاع/تمديد العنصر"
+ },
+ "Processing": {
+  "Raster conversion": "التحويل الشبكي",
+  "Raster extraction": "الاستخراج الشبكي",
+  "Raster miscellaneous": "أدوات شبكية متنوعة",
+  "Raster projections": "الإسقاطات الشبكية"
+ },
+ "PythonConsole": {
+  "Close": "إغلاق"
+ },
+ "QAbstractSpinBox": {
+  "&Select All": "&تحديد الكل"
+ },
+ "QColorDialog": {
+  "&Add to Custom Colors": "إ&ضافة إلى الألوان المخصصة",
+  "&Pick Screen Color": "ا&لتقاط لون من الشاشة",
+  "Select Color": "اختيار لون"
+ },
+ "QDialogButtonBox": {
+  "OK": "موافق"
+ },
+ "QDockWidget": {
+  "Close": "إغلاق"
+ },
+ "QFileDialog": {
+  "&Choose": "&اختيار",
+  "&Delete": "&حذف",
+  "&New Folder": "مجلد &جديد",
+  "&Open": "&فتح",
+  "&Rename": "إعادة ت&سمية",
+  "&Save": "&حفظ",
+  "Are you sure you want to delete '%1'?": "هل تريد فعلًا حذف '%1'؟",
+  "Back": "رجوع",
+  "Could not delete directory.": "تعذّر حذف المجلد.",
+  "Create New Folder": "إنشاء مجلد جديد",
+  "Detail View": "عرض تفصيلي",
+  "Directories": "المجلدات",
+  "Directory:": "المجلد:",
+  "File &name:": "ا&سم الملف:",
+  "Files of type:": "نوع الملفات:",
+  "Find Directory": "اختيار مجلد",
+  "Go back": "ارجع إلى الخلف",
+  "Go forward": "انتقل إلى الأمام",
+  "Go to the parent directory": "انتقل إلى المجلد الأعلى",
+  "List View": "عرض قائمة",
+  "Look in:": "البحث في:",
+  "My Computer": "هذا الحاسوب",
+  "New Folder": "مجلد جديد",
+  "Open": "فتح",
+  "Parent Directory": "المجلد الأعلى",
+  "Recent Places": "الأماكن الأخيرة",
+  "Save As": "حفظ باسم",
+  "Show &hidden files": "إظهار الملفات ال&مخفية"
+ },
+ "QFontDialog": {
+  "Select Font": "اختيار خط"
+ },
+ "QLineEdit": {
+  "&Copy": "ن&سخ",
+  "&Paste": "&لصق",
+  "&Redo": "&إعادة",
+  "Cu&t": "&قص",
+  "Delete": "حذف",
+  "Select All": "تحديد الكل"
+ },
+ "QMessageBox": {
+  "Hide Details...": "إخفاء التفاصيل...",
+  "Show Details...": "إظهار التفاصيل..."
+ },
+ "QObject": {
+  "Add autoincremental field": "إضافة حقل ترقيم تلقائي",
+  "Add geometry attributes": "إضافة سمات الشكل الهندسي",
+  "Affine transform": "تحويل تآلفي",
+  "Aggregate": "تجميع",
+  "Aggregated": "الناتج بعد التجميع",
+  "Aggregates": "دوال التجميع",
+  "Basic statistics for fields": "إحصاءات أساسية للحقول",
+  "Binary Object (BLOB)": "كائن ثنائي (BLOB)",
+  "Bounding geometry": "الشكل الهندسي المحيط",
+  "Browse for Layer…": "استعراض بحثًا عن طبقة…",
+  "Buffer": "منطقة عازلة",
+  "Buffered": "الناتج بعد التطبيق",
+  "By comparing to": "بالمقارنة مع",
+  "By comparing to the features from": "بالمقارنة مع العناصر من",
+  "Cancel": "إلغاء",
+  "Cartography": "الرسم الخرائطي",
+  "Centroids": "المراكز الهندسية",
+  "Clipped": "المقصوص",
+  "Collect geometries": "تجميع الأشكال الهندسية",
+  "Collected": "الناتج بعد التجميع",
+  "Comma Separated Value [CSV]": "قيم مفصولة بفواصل [CSV]",
+  "Convex hull": "الغلاف المحدب",
+  "Count field name": "اسم حقل العدد",
+  "Count of discarded duplicate records": "عدد السجلات المكررة المحذوفة",
+  "Count of retained records": "عدد السجلات المُبقاة",
+  "Count points in polygon": "عدّ النقاط في المضلع",
+  "Create grid": "إنشاء شبكة",
+  "Create points layer from table": "إنشاء طبقة نقاط من جدول",
+  "Create spatial index": "إنشاء فهرس مكاني",
+  "Creates a selection in a vector layer based on the spatial relationship with features in an additional layer.": "ينشئ تحديدًا في طبقة متجهة بناءً على العلاقة المكانية مع عناصر في طبقة إضافية.",
+  "Delete duplicate geometries": "حذف الأشكال الهندسية المكررة",
+  "Densified": "الناتج بعد التكثيف",
+  "Densify by interval": "تكثيف حسب الفاصل",
+  "Destination CRS": "نظام الإحداثيات الهدف",
+  "Destination GeoPackage": "ملف GeoPackage الوجهة",
+  "Difference": "فرق",
+  "Discard records which could not be joined": "تجاهل السجلات التي تعذّر ربطها",
+  "Dissolve field(s)": "حقول الإذابة",
+  "Dissolve result": "إذابة النتيجة",
+  "Dissolved": "المُذاب",
+  "Drop M/Z values": "حذف قيم M وZ",
+  "Drop field(s)": "حذف الحقول",
+  "Drop geometries": "حذف الأشكال الهندسية",
+  "Dropped geometries": "الطبقة بعد حذف الأشكال الهندسية",
+  "Duplicates": "المكررات",
+  "End cap style": "نمط نهاية الخط",
+  "Explode lines": "تفكيك الخطوط",
+  "Exploded": "الناتج بعد التفكيك",
+  "Export print layout as PDF": "تصدير تخطيط الطباعة بصيغة PDF",
+  "Expression": "التعبير",
+  "Extend lines": "تمديد الخطوط",
+  "Extended": "الناتج بعد التمديد",
+  "Extract by attribute": "استخراج حسب السمة",
+  "Extract by expression": "استخراج حسب التعبير",
+  "Extract by location": "استخراج حسب الموقع",
+  "Extract features from": "استخراج العناصر من",
+  "Extract vertices": "استخراج الرؤوس",
+  "Extract/clip by extent": "استخراج/قص حسب النطاق",
+  "Extracted (attribute)": "المستخرج (حسب السمة)",
+  "Extracted (location)": "المستخرج (حسب الموقع)",
+  "Extracted (non-matching)": "المستخرج (غير المطابق)",
+  "Feature filter": "تصفية العناصر",
+  "Features they (geometric predicate)": "حيث تكون هذه العناصر (العلاقة المكانية)",
+  "Field calculator": "حاسبة الحقول",
+  "Field name": "اسم الحقل",
+  "Field to calculate statistics on": "الحقل المراد حساب إحصاءاته",
+  "Field to rename": "الحقل المراد تغيير اسمه",
+  "Fields mapping": "مطابقة الحقول",
+  "Fields to add (leave empty to use all fields)": "الحقول المراد إضافتها (اتركه فارغًا لاستخدام كل الحقول)",
+  "Fields to drop": "الحقول المراد حذفها",
+  "Fields to retain": "الحقول المراد الإبقاء عليها",
+  "Fill NoData cells": "ملء الخلايا الخالية من البيانات",
+  "Fix geometries": "إصلاح الأشكال الهندسية",
+  "Fixed geometries": "الأشكال الهندسية بعد الإصلاح",
+  "Geometry by expression": "شكل هندسي حسب التعبير",
+  "Georeferenced units": "وحدات الإحداثيات",
+  "Grid": "الشبكة",
+  "Grid CRS": "نظام إحداثيات الشبكة",
+  "Grid extent": "نطاق الشبكة",
+  "Grid size": "حجم الشبكة",
+  "Group by expression (NULL to group all features)": "التجميع حسب تعبير (NULL لتجميع كل العناصر)",
+  "HTML report": "تقرير HTML",
+  "Hillshade": "تظليل التضاريس",
+  "Horizontal spacing": "التباعد الأفقي",
+  "Incremented": "الناتج بعد الترقيم",
+  "Input layer": "الطبقة المُدخلة",
+  "Input layer 2": "الطبقة المُدخلة الثانية",
+  "Input layers": "الطبقات المُدخلة",
+  "Integer (32 bit)": "عدد صحيح (32 بت)",
+  "Integer (64 bit)": "عدد صحيح (64 بت)",
+  "Interpolated points": "النقاط المستنبطة",
+  "Intersection": "تقاطع",
+  "Interval between vertices to add": "الفاصل بين الرؤوس المراد إضافتها",
+  "Iterations": "عدد التكرارات",
+  "Join attributes by field value": "ربط السمات حسب قيمة الحقل",
+  "Join attributes by location": "ربط السمات حسب الموقع",
+  "Join attributes by nearest": "ربط السمات بأقرب عنصر",
+  "Join style": "نمط الوصل",
+  "Join to features in": "الربط بالعناصر في",
+  "Join type": "نوع الربط",
+  "Joined field prefix": "بادئة الحقول المربوطة",
+  "Joined layer": "الطبقة المربوطة",
+  "Keep disjoint results separate": "إبقاء النتائج المنفصلة منفصلة",
+  "Keyhole Markup Language [KML]": "لغة KML [Keyhole]",
+  "Layer": "الطبقة",
+  "Layer 2 fields to copy (leave empty to copy all fields)": "حقول الطبقة الثانية المراد نسخها (اتركه فارغًا لنسخ كل الحقول)",
+  "Line Endpoints": "نهايات الخطوط",
+  "Line intersections": "تقاطعات الخطوط",
+  "Lines length field name": "اسم حقل أطوال الخطوط",
+  "List unique values": "سرد القيم الفريدة",
+  "Load layer into project": "تحميل الطبقة في المشروع",
+  "MS Office Open XML spreadsheet [XLSX]": "جدول بيانات MS Office Open XML [XLSX]",
+  "Matching features": "العناصر المطابقة",
+  "Maximum value": "القيمة العظمى",
+  "Mean value": "المتوسط",
+  "Merge vector layers": "دمج طبقات المتجهات",
+  "Merged": "المدمج",
+  "Mesh": "الشبكات المثلثية",
+  "Middle of Segments": "منتصف المقاطع",
+  "Minimum bounding geometry": "أصغر شكل هندسي محيط",
+  "Minimum value": "القيمة الصغرى",
+  "Miter limit": "حد الزاوية الحادة",
+  "Modified geometry": "الشكل الهندسي المعدّل",
+  "Modify current selection by": "تعديل التحديد الحالي بواسطة",
+  "MultiLine": "خط متعدد",
+  "Multipart to singleparts": "متعدد الأجزاء إلى مفرد الأجزاء",
+  "Name for the feature identifier column": "اسم عمود معرّف العنصر",
+  "Nearest neighbour": "أقرب جار",
+  "New field name": "اسم الحقل الجديد",
+  "Non-matching": "غير المطابقة",
+  "Number of joined features from input table": "عدد العناصر المربوطة من الجدول المُدخل",
+  "Number of unique values": "عدد القيم الفريدة",
+  "Number of unjoinable features from input table": "عدد العناصر التي تعذّر ربطها من الجدول المُدخل",
+  "Offset": "الإزاحة",
+  "Offset lines": "إزاحة الخطوط",
+  "Operator": "العامل",
+  "Order by expression": "ترتيب حسب التعبير",
+  "Ordered": "الناتج بعد الترتيب",
+  "Output NoData value": "قيمة عدم البيانات في الناتج",
+  "Output column prefix": "بادئة أعمدة الناتج",
+  "Output extent": "نطاق الناتج",
+  "Output raster": "الطبقة الشبكية الناتجة",
+  "Overlay layer": "طبقة التراكب",
+  "PDF file": "ملف PDF",
+  "Package layers": "تجميع الطبقات في حزمة",
+  "Points along geometry": "نقاط على امتداد الشكل الهندسي",
+  "Points from table": "النقاط المنشأة من الجدول",
+  "Points to path": "نقاط إلى مسار",
+  "Random points in polygons": "نقاط عشوائية في المضلعات",
+  "Raster analysis": "التحليل الشبكي",
+  "Raster calculator": "الحاسبة الشبكية",
+  "Raster layer statistics": "إحصاءات الطبقة الشبكية",
+  "Raster terrain analysis": "تحليل التضاريس",
+  "Raster tools": "أدوات شبكية",
+  "Reclassified raster": "الطبقة الشبكية بعد إعادة التصنيف",
+  "Reclassify by table": "إعادة التصنيف حسب جدول",
+  "Rectangles, ovals, diamonds": "مستطيلات وأشكال بيضاوية ومعينات",
+  "Refactor fields": "إعادة هيكلة الحقول",
+  "Refactored": "الناتج بعد إعادة الهيكلة",
+  "Remaining fields": "الحقول المتبقية",
+  "Rename field": "إعادة تسمية الحقل",
+  "Renamed": "الناتج بعد إعادة التسمية",
+  "Repair method": "طريقة الإصلاح",
+  "Reproject layer": "إعادة إسقاط الطبقة",
+  "Reprojected": "المُعاد إسقاطه",
+  "Retain fields": "الإبقاء على الحقول",
+  "Retained fields": "الحقول المُبقاة",
+  "Sample raster values": "أخذ عينات من قيم الطبقة الشبكية",
+  "Save only selected features": "حفظ العناصر المحددة فقط",
+  "Save vector features to file": "حفظ عناصر المتجه في ملف",
+  "Saved features": "العناصر المحفوظة",
+  "Segments": "عدد القطع",
+  "Select by attribute": "تحديد حسب السمة",
+  "Select by location": "تحديد حسب الموقع",
+  "Select features from": "تحديد العناصر من",
+  "Select input": "اختيار المُدخل",
+  "Select within distance": "تحديد ضمن مسافة",
+  "Selected (attribute)": "المحدد (حسب السمة)",
+  "Selection attribute": "سمة التحديد",
+  "Set layer style": "ضبط نمط الطبقة",
+  "Simplified": "الناتج بعد التبسيط",
+  "Single parts": "المفردات",
+  "Slope": "الانحدار",
+  "Smooth": "تنعيم",
+  "Smoothed": "الناتج بعد التنعيم",
+  "Snap geometries to layer": "محاذاة الأشكال الهندسية إلى طبقة",
+  "Snapped geometry": "الشكل الهندسي بعد المحاذاة",
+  "Sort ascending": "ترتيب تصاعدي",
+  "Sort nulls first": "وضع القيم الفارغة أولًا",
+  "Split": "المقسوم",
+  "Split vector layer": "تقسيم طبقة متجهة",
+  "Split with lines": "تقسيم بالخطوط",
+  "Start values at": "بدء القيم من",
+  "Statistic": "الإحصائية",
+  "Statistics report": "تقرير الإحصاءات",
+  "TIN Mesh Creation": "إنشاء شبكة مثلثات TIN",
+  "Table field 2": "حقل الجدول الثاني",
+  "Target CRS": "نظام الإحداثيات الهدف",
+  "Temporary Output": "ناتج مؤقت",
+  "This algorithm creates a selection in a vector layer. The criteria for selecting features is based on the spatial relationship between each feature and the features in an additional layer.": "تنشئ هذه الخوارزمية تحديدًا في طبقة متجهة. ويعتمد معيار تحديد العناصر على العلاقة المكانية بين كل عنصر والعناصر الموجودة في طبقة إضافية.",
+  "Tolerance": "السماحية",
+  "Transect": "مقاطع عرضية",
+  "Unique ID fields": "حقول المعرّف الفريد",
+  "Unique values": "القيم الفريدة",
+  "Unjoinable features from first layer": "عناصر الطبقة الأولى التي تعذّر ربطها",
+  "Value": "القيمة",
+  "Vector creation": "إنشاء المتجهات",
+  "Vector general": "المتجهات: عام",
+  "Vector geometry": "هندسة المتجهات",
+  "Vector overlay": "تراكب المتجهات",
+  "Vector selection": "تحديد المتجهات",
+  "Vector table": "جدول المتجهات",
+  "Vertical spacing": "التباعد الرأسي",
+  "Vertices": "الرؤوس",
+  "Voronoi polygons": "مضلعات فورونوي",
+  "Where the features (geometric predicate)": "حيث تكون العناصر (العلاقة المكانية)",
+  "Z factor": "معامل Z",
+  "Zonal Statistics": "إحصاءات النطاقات",
+  "Zonal statistics": "إحصاءات النطاقات"
+ },
+ "QPlatformTheme": {
+  "Abort": "إيقاف",
+  "Apply": "تطبيق",
+  "Cancel": "إلغاء",
+  "Close": "إغلاق",
+  "Discard": "تجاهل التغييرات",
+  "Ignore": "تخطي",
+  "OK": "موافق",
+  "Open": "فتح",
+  "Reset": "إعادة ضبط",
+  "Restore Defaults": "استعادة الافتراضي",
+  "Retry": "إعادة المحاولة",
+  "Save": "حفظ",
+  "Save All": "حفظ الكل",
+  "Yes to &All": "نعم لل&كل"
+ },
+ "QProgressDialog": {
+  "Cancel": "إلغاء"
+ },
+ "QShortcut": {
+  "Zoom": "التقريب"
+ },
+ "QWidgetTextControl": {
+  "&Copy": "ن&سخ",
+  "&Paste": "&لصق",
+  "&Redo": "&إعادة",
+  "Cu&t": "&قص",
+  "Delete": "حذف",
+  "Select All": "تحديد الكل"
+ },
+ "QgisApp": {
+  "Add Polygon Feature": "إضافة عنصر مضلع",
+  "Cancel": "إلغاء"
+ },
+ "QgsAbout": {
+  "Contributors Map": "خريطة المساهمين",
+  "Copy to Clipboard": "نسخ إلى الحافظة",
+  "Join our User Mailing List": "انضم إلى القائمة البريدية للمستخدمين"
+ },
+ "QgsAbstractFileContentSourceLineEdit": {
+  "Select File…": "اختيار ملف…"
+ },
+ "QgsAppLayerTreeViewMenuProvider": {
+  "Add Layer Notes…": "إضافة ملاحظات للطبقة…",
+  "C&hange Data Source…": "ت&غيير مصدر البيانات…",
+  "Copy Layer(s)": "نسخ الطبقة",
+  "E&xport": "ت&صدير",
+  "Execute SQL…": "تنفيذ استعلام SQL…",
+  "Load Style…": "تحميل نمط…",
+  "Save &Selected Features As…": "حفظ العناصر ال&محددة باسم…",
+  "Save Features &As…": "حفظ العناصر &باسم…",
+  "Save Style…": "حفظ النمط…",
+  "Save as &QGIS Layer Style File…": "حفظ كملف نمط &QML…",
+  "Save as Layer &Definition File…": "حفظ كملف &تعريف طبقة…",
+  "Set &Layer CRS…": "ضبط نظام إحداثيات ال&طبقة…",
+  "Set &Project CRS from Layer": "ضبط نظام إحداثيات ال&مشروع من الطبقة",
+  "Set Layer Scale &Visibility…": "ضبط مدى &ظهور الطبقة بالمقياس…",
+  "Show &Labels": "إظهار ال&تسميات"
+ },
+ "QgsAttributeForm": {
+  "&Flash Features": "&وميض العناصر",
+  "&Reset Form": "&إعادة ضبط النموذج",
+  "&Select Features": "&تحديد العناصر",
+  "&Zoom to Features": "&تقريب إلى العناصر",
+  "Close": "إغلاق",
+  "Extend Filter (\"OR\")": "توسيع التصفية (\"أو\")",
+  "Filter Features": "تصفية العناصر",
+  "Filter Within (\"AND\")": "التصفية ضمن النتائج (\"و\")",
+  "Select Features": "تحديد العناصر",
+  "Show in &Table": "عرض في &الجدول"
+ },
+ "QgsAttributeTableDialog": {
+  " %1 — Features Total: %L2, Filtered: %L3, Selected: %L4": " %1: إجمالي العناصر %L2، المصفّاة %L3، المحددة %L4",
+  "Add feature via attribute form": "إضافة عنصر عبر نموذج السمات",
+  "Add feature via attribute table": "إضافة عنصر عبر جدول السمات",
+  "Conditional formatting": "التنسيق الشرطي",
+  "Copy selected rows to clipboard (Ctrl+C)": "نسخ الصفوف المحددة إلى الحافظة (Ctrl+C)",
+  "Cut selected rows to clipboard (Ctrl+X)": "قص الصفوف المحددة إلى الحافظة (Ctrl+X)",
+  "Delete selected features": "حذف العناصر المحددة",
+  "Deselect all features from the layer": "إلغاء تحديد كل عناصر الطبقة",
+  "Deselect all features from the layer (Ctrl+Shift+A)": "إلغاء تحديد كل عناصر الطبقة (Ctrl+Shift+A)",
+  "Dock Attribute Table": "تثبيت جدول السمات كلوحة",
+  "Invert selection (Ctrl+R)": "عكس التحديد (Ctrl+R)",
+  "Open field calculator (Ctrl+I)": "فتح حاسبة الحقول (Ctrl+I)",
+  "Organize Columns": "تنظيم الأعمدة",
+  "Pan map to the selected rows": "حرّك الخريطة إلى الصفوف المحددة",
+  "Pan map to the selected rows (Ctrl+P)": "حرّك الخريطة إلى الصفوف المحددة (Ctrl+P)",
+  "Paste features from clipboard": "لصق العناصر من الحافظة",
+  "Paste features from clipboard (Ctrl+V)": "لصق العناصر من الحافظة (Ctrl+V)",
+  "Save edits (Ctrl+S)": "حفظ التعديلات (Ctrl+S)",
+  "Select all": "تحديد الكل",
+  "Select features using an expression": "تحديد العناصر باستخدام تعبير",
+  "Select/filter features using form": "تحديد/تصفية العناصر باستخدام نموذج",
+  "Select/filter features using form (Ctrl+F)": "تحديد/تصفية العناصر باستخدام نموذج (Ctrl+F)",
+  "Toggle editing mode (Ctrl+E)": "تبديل وضع التحرير (Ctrl+E)",
+  "Toggle multi edit mode": "تبديل وضع التحرير المتعدد",
+  "Zoom map to the selected rows (Ctrl+J)": "قرّب الخريطة إلى الصفوف المحددة (Ctrl+J)"
+ },
+ "QgsBrowserWidget": {
+  "Type here to filter visible items…": "اكتب هنا لتصفية العناصر الظاهرة…"
+ },
+ "QgsBrowserWidgetBase": {
+  "Enable/disable properties widget": "تفعيل/تعطيل لوحة الخصائص",
+  "Filter Browser": "تصفية المتصفح"
+ },
+ "QgsCategorized3DRendererModel": {
+  "Symbol": "الرمز"
+ },
+ "QgsCategorized3DRendererWidget": {
+  "Classify": "تصنيف",
+  "Color ramp": "تدرج الألوان",
+  "Delete All": "حذف الكل",
+  "Delete Unused": "حذف غير المستخدم"
+ },
+ "QgsCategorizedSymbolRendererWidget": {
+  "Advanced": "خيارات متقدمة"
+ },
+ "QgsCodeEditorWidget": {
+  "Case Sensitive": "مطابقة حالة الأحرف",
+  "Enter text to find…": "أدخل النص المراد البحث عنه…",
+  "Find Next": "البحث عن التالي",
+  "Find Previous": "البحث عن السابق",
+  "Replace All": "استبدال الكل",
+  "Whole Word": "الكلمة بالكامل"
+ },
+ "QgsColorRampButton": {
+  "Random Color Ramp": "تدرج الألوان العشوائي"
+ },
+ "QgsCredentialDialog": {
+  "Cancel": "إلغاء"
+ },
+ "QgsDelimitedTextSourceSelectBase": {
+  "Cancel": "إلغاء",
+  "File name": "اسم الملف"
+ },
+ "QgsDualView": {
+  "By Custom Expression": "حسب تعبير مخصص",
+  "By Display Name (Ascending)": "حسب اسم العرض (تصاعديًا)",
+  "By Display Name (Descending)": "حسب اسم العرض (تنازليًا)",
+  "Sort…": "ترتيب…"
+ },
+ "QgsDualViewBase": {
+  "Automatically pan to the current feature": "حرّك الخريطة تلقائيًا إلى العنصر الحالي",
+  "Automatically zoom to the current feature": "قرّب الخريطة تلقائيًا إلى العنصر الحالي",
+  "Columns": "الأعمدة",
+  "Highlight current feature on map": "أبرز العنصر الحالي على الخريطة",
+  "Navigate to first feature": "انتقل إلى العنصر الأول",
+  "Navigate to last feature": "انتقل إلى العنصر الأخير",
+  "Navigate to next feature": "انتقل إلى العنصر التالي",
+  "Navigate to previous feature": "انتقل إلى العنصر السابق"
+ },
+ "QgsEditConditionalRuleWidget": {
+  "Cancel": "إلغاء"
+ },
+ "QgsExpressionBuilderWidget": {
+  "Show Help": "إظهار المساعدة"
+ },
+ "QgsExpressionBuilderWidgetBase": {
+  "Add current expression to user expressions": "أضف التعبير الحالي إلى تعابير المستخدم",
+  "Clear the expression editor": "امسح محرر التعبير",
+  "Expected format:": "الصيغة المتوقعة:",
+  "Export User Expressions": "تصدير تعابير المستخدم",
+  "Import User Expressions": "استيراد تعابير المستخدم",
+  "Only show values in use": "إظهار القيم المستخدمة فقط",
+  "Remove selected expression from user expressions": "أزل التعبير المحدد من تعابير المستخدم",
+  "Toggle Comment on Selected Lines": "تبديل التعليق على الأسطر المحددة"
+ },
+ "QgsExpressionPreviewWidget": {
+  "Copy Expression Value": "نسخ قيمة التعبير"
+ },
+ "QgsExpressionPreviewWidgetBase": {
+  "Result": "النتيجة",
+  "Select the feature to use for the output preview": "اختر العنصر المستخدم في معاينة الناتج"
+ },
+ "QgsExpressionSelectionDialog": {
+  "Select by Expression": "تحديد بتعبير"
+ },
+ "QgsExpressionSelectionDialogBase": {
+  "&Close": "إ&غلاق",
+  "Zoom to Features": "تقريب إلى العناصر"
+ },
+ "QgsExtentGroupBoxWidget": {
+  "Calculate from": "الحساب من",
+  "Current Layer Extent": "نطاق الطبقة الحالية",
+  "Draw on Canvas": "رسم على الخريطة",
+  "Map Canvas Extent": "نطاق لوحة الخريطة"
+ },
+ "QgsFeatureFilterWidget": {
+  "Advanced Filter (Expression)": "تصفية متقدمة (تعبير)",
+  "Save Expression": "حفظ التعبير",
+  "Show All Features": "إظهار كل العناصر",
+  "Show Edited and New Features": "إظهار العناصر المعدلة والجديدة",
+  "Show Features Visible on Map": "إظهار العناصر الظاهرة على الخريطة",
+  "Show Features with Failing Constraints": "إظهار العناصر المخالفة للقيود",
+  "Show Selected Features": "إظهار العناصر المحددة",
+  "Stored Filter Expressions": "تعابير التصفية المحفوظة"
+ },
+ "QgsFieldCalculator": {
+  "Field Calculator": "حاسبة الحقول",
+  "Only update 0 selected feature(s)": "تحديث 0 من العناصر المحددة فقط"
+ },
+ "QgsGpsOptionsWidgetBase": {
+  "Geometry Options": "خيارات الأشكال الهندسية"
+ },
+ "QgsGraduatedSymbolRendererWidget": {
+  "Advanced": "خيارات متقدمة"
+ },
+ "QgsLayerMetadataFormatter": {
+  "Abstract": "الملخص"
+ },
+ "QgsLayerStylingWidget": {
+  "Current Layer": "الطبقة الحالية",
+  "Live update": "تحديث فوري"
+ },
+ "QgsLayerTreeViewDefaultActions": {
+  "&Zoom to Layer(s)": "&تكبير إلى الطبقة",
+  "Show Feature &Count": "إظهار &عدد العناصر",
+  "Show in &Overview": "إظهار في &النظرة العامة"
+ },
+ "QgsLayoutAtlasWidgetBase": {
+  "Coverage layer": "طبقة التغطية",
+  "Image export format": "صيغة تصدير الصور",
+  "Only render current feature on coverage layer": "عرض العنصر الحالي فقط في طبقة التغطية"
+ },
+ "QgsLayoutDesignerBase": {
+  "&Duplicate Layout…": "&تكرار التخطيط…",
+  "&Export Atlas as PDF…": "&تصدير الأطلس بصيغة PDF…",
+  "&First Feature": "&العنصر الأول",
+  "&Keyboard Shortcuts...": "&اختصارات لوحة المفاتيح...",
+  "&Last Feature": "العنصر الأ&خير",
+  "&Next Feature": "العنصر ال&تالي",
+  "&Print Atlas…": "&طباعة الأطلس…",
+  "&Print…": "&طباعة…",
+  "&Snap to Guides": "الالتقاط إلى ال&موجِّهات",
+  "Align &Bottom": "محاذاة إلى الأ&سفل",
+  "Align &Center": "محاذاة إلى ال&وسط",
+  "Align &Left": "محاذاة إلى ال&يسار",
+  "Align &Right": "محاذاة إلى ال&يمين",
+  "Align &Top": "محاذاة إلى الأ&على",
+  "Align Center &Vertical": "محاذاة المركز ال&رأسي",
+  "Distribute &Horizontal Spacing Equally": "توزيع المسافات الأ&فقية بالتساوي",
+  "Distribute Vertical Spacing &Equally": "توزيع المسافات الرأسية ب&التساوي",
+  "Edit Nodes Item": "تحرير عقد العنصر",
+  "Export Atlas as &Images…": "تصدير الأطلس كـ&صور…",
+  "Export Atlas as S&VG…": "تصدير الأطلس بصيغة S&VG…",
+  "Layout &Manager…": "&مدير التخطيطات…",
+  "Layout &Options…": "&خيارات التخطيط…",
+  "Layout Properties…": "خصائص التخطيط…",
+  "Manage Guides…": "إدارة الموجِّهات…",
+  "P&revious Feature": "العنصر ال&سابق",
+  "Page Properties…": "خصائص الصفحة…",
+  "Pan Layout": "تحريك التخطيط",
+  "Printer Pa&ge Setup…": "إعداد &صفحة الطابعة…",
+  "Rename Layout…": "إعادة تسمية التخطيط…",
+  "Resize to &Narrowest": "تغيير الحجم إلى ال&أضيق",
+  "Resize to &Shortest": "تغيير الحجم إلى الأ&قصر",
+  "Resize to &Tallest": "تغيير الحجم إلى الأ&طول",
+  "Resize to &Widest": "تغيير الحجم إلى ال&أعرض",
+  "Resize to S&quare": "تغيير الحجم إلى مر&بع",
+  "S&nap to Grid": "ال&التقاط إلى الشبكة",
+  "Save as &Template…": "حفظ ك&قالب…",
+  "Select/Move Item": "تحديد/نقل العنصر",
+  "Show Bounding Boxes": "إظهار المربعات المحيطة",
+  "Show Ru&lers": "إظهار ال&مساطر",
+  "Simulate Monochrome": "محاكاة الأحادي اللون",
+  "Toggle Full Scr&een": "تبديل ملء ال&شاشة",
+  "Toggle Panel &Visibility": "تبديل ظهور ال&لوحات",
+  "Unl&ock All": "إلغاء قفل ال&كل"
+ },
+ "QgsLayoutDesignerDialog": {
+  "Add Dynamic Text": "إضافة نص ديناميكي",
+  "New Layout…": "تخطيط جديد…",
+  "Undo History": "سجل التراجع"
+ },
+ "QgsLayoutWidgetBase": {
+  "Export Settings": "إعدادات التصدير",
+  "Resize Layout to Content": "تغيير حجم التخطيط ليناسب المحتوى"
+ },
+ "QgsMapLayer": {
+  "3D Symbology": "الرموز ثلاثية الأبعاد"
+ },
+ "QgsMapLayerServerPropertiesWidgetBase": {
+  "Attribution": "الإسناد",
+  "Keyword list": "قائمة الكلمات المفتاحية"
+ },
+ "QgsMapLayerStyleCategoriesModel": {
+  "All Style Categories": "كل فئات النمط",
+  "All Symbology and Labeling Categories": "كل فئات الرموز والتسميات",
+  "Attribute Form": "نموذج السمات",
+  "Attribute Table Configuration": "إعدادات جدول السمات",
+  "Custom Properties": "خصائص مخصصة",
+  "Elevation Properties": "خصائص الارتفاع",
+  "Layer Configuration": "إعدادات الطبقة",
+  "Legend Settings": "إعدادات وسيلة الإيضاح",
+  "Temporal Properties": "الخصائص الزمنية"
+ },
+ "QgsMessageBar": {
+  "Close": "إغلاق"
+ },
+ "QgsMetadataWidgetBase": {
+  "Key Dates": "التواريخ المهمة",
+  "Set CRS from Layer": "ضبط نظام الإحداثيات من الطبقة"
+ },
+ "QgsModelDesignerDialogBase": {
+  "Close": "إغلاق"
+ },
+ "QgsNewGeoPackageLayerDialog": {
+  "New GeoPackage Layer": "طبقة GeoPackage جديدة"
+ },
+ "QgsNewGeoPackageLayerDialogBase": {
+  "Advanced Options": "خيارات متقدمة",
+  "Feature id column": "عمود معرّف العنصر",
+  "Layer identifier": "معرّف الطبقة"
+ },
+ "QgsOptions": {
+  "Options": "الخيارات"
+ },
+ "QgsOptionsBase": {
+  "Advanced": "خيارات متقدمة",
+  "Check QGIS version at startup": "التحقق من الإصدار عند بدء التشغيل",
+  "Contextual Help (F1)": "المساعدة السياقية (F1)",
+  "Copy features as": "نسخ العناصر بصيغة",
+  "Documentation Paths": "مسارات التوثيق",
+  "Font  (QGIS restart required)": "الخط (يلزم إعادة التشغيل)",
+  "Map Render": "عرض الخريطة",
+  "Path(s) to search for QGIS help": "مسارات البحث عن ملفات المساعدة",
+  "Show QGIS news feed on welcome page": "إظهار الأخبار في صفحة الترحيب",
+  "Show markers only for selected features": "إظهار العلامات للعناصر المحددة فقط",
+  "Startup": "بدء التشغيل",
+  "Suppress attribute form pop-up after feature creation": "عدم إظهار نموذج السمات بعد إنشاء العنصر",
+  "UI theme  (QGIS restart required)": "سمة الواجهة (يلزم إعادة التشغيل)"
+ },
+ "QgsPalettedRendererWidgetBase": {
+  "Cancel": "إلغاء"
+ },
+ "QgsPluginManager": {
+  "Install Plugin": "تثبيت الإضافة",
+  "Reinstall Plugin": "إعادة تثبيت الإضافة"
+ },
+ "QgsPluginManagerBase": {
+  "Configure an additional plugin repository": "إعداد مستودع إضافات آخر",
+  "Install, reinstall or upgrade the selected plugin": "تثبيت الإضافة المحددة أو إعادة تثبيتها أو ترقيتها",
+  "Uninstall Plugin": "إلغاء تثبيت الإضافة",
+  "Uninstall the selected plugin": "إلغاء تثبيت الإضافة المحددة",
+  "Upgrade all upgradeable plugins": "ترقية كل الإضافات القابلة للترقية"
+ },
+ "QgsProcessingAlgorithmDialogBase": {
+  "Advanced": "خيارات متقدمة",
+  "Advanced Parameters": "المعاملات المتقدمة",
+  "Algorithm Settings…": "إعدادات الخوارزمية…",
+  "Change Parameters": "تعديل المعاملات",
+  "Copy as JSON": "نسخ كملف JSON",
+  "Copy as Python Command": "نسخ كأمر بايثون",
+  "Copy as qgis_process Command": "نسخ كأمر qgis_process",
+  "Paste Settings": "لصق الإعدادات",
+  "Run": "تشغيل"
+ },
+ "QgsProcessingDialogBase": {
+  "Cancel": "إلغاء",
+  "Run": "تشغيل"
+ },
+ "QgsProcessingMapLayerComboBox": {
+  "Selected features only": "العناصر المحددة فقط"
+ },
+ "QgsProjectElevationSettingsWidgetBase": {
+  "Vertical Reference System": "نظام الإسناد الرأسي"
+ },
+ "QgsProjectProperties": {
+  "Filter layers…": "تصفية الطبقات…",
+  "Project Properties": "خصائص المشروع"
+ },
+ "QgsProjectPropertiesBase": {
+  "Add geometry to feature response": "إضافة الشكل الهندسي إلى استجابة العنصر",
+  "QGIS Server": "خادم الخرائط"
+ },
+ "QgsRasterLayerProperties": {
+  "Layer Source": "مصدر الطبقة"
+ },
+ "QgsRendererPropsDialogBase": {
+  "Layer Rendering": "عرض الطبقة"
+ },
+ "QgsSnappingWidget": {
+  "Project Snapping Settings": "إعدادات الالتقاط للمشروع"
+ },
+ "QgsStatisticalSummaryWidgetBase": {
+  "Cancel": "إلغاء"
+ },
+ "QgsStatusBarCoordinatesWidget": {
+  "Current map coordinate (Easting, Northing)": "إحداثيات الخريطة الحالية (شرقي، شمالي)"
+ },
+ "QgsStyleItemsListWidget": {
+  "Save Symbol": "حفظ الرمز"
+ },
+ "QgsStyleItemsListWidgetBase": {
+  "Advanced": "خيارات متقدمة"
+ },
+ "QgsStyleManagerDialog": {
+  "Browse Online Styles": "استعراض الأنماط على الإنترنت"
+ },
+ "QgsStyleManagerDialogBase": {
+  "Add Tag…": "إضافة وسم…",
+  "Import / Export": "استيراد / تصدير",
+  "Modify Group": "تعديل المجموعة",
+  "Thumbnail size": "حجم الصورة المصغرة"
+ },
+ "QgsSymbolSelectorDialogBase": {
+  "Move down": "تحريك لأسفل",
+  "Move up": "تحريك لأعلى"
+ },
+ "QgsVectorLayer": {
+  "Legend": "وسيلة الإيضاح"
+ },
+ "QgsVectorLayer3DPropertiesWidget": {
+  "Layer Rendering": "عرض الطبقة"
+ },
+ "QgsVectorLayerDigitizingPropertiesPage": {
+  "Geometry checks": "فحوص الأشكال الهندسية",
+  "Remove duplicate nodes": "إزالة العقد المكررة"
+ },
+ "QgsVectorLayerProperties": {
+  "Data source encoding": "ترميز مصدر البيانات",
+  "Layer Properties - %1": "خصائص الطبقة - %1"
+ },
+ "QgsVectorLayerPropertiesBase": {
+  "Data Dependencies": "تبعيات البيانات"
+ },
+ "QgsVectorLayerSaveAsDialog": {
+  "Datasource Options": "خيارات مصدر البيانات",
+  "Export name": "اسم التصدير",
+  "Save Vector Layer as…": "حفظ الطبقة المتجهة باسم…",
+  "Select fields to export and their export options": "اختر الحقول المراد تصديرها وخيارات تصديرها",
+  "Symbol Layer Symbology": "رموز طبقات الرمز"
+ },
+ "QgsVectorLayerSaveAsDialogBase": {
+  "Force multi-type": "فرض النوع المتعدد",
+  "Persist layer metadata": "حفظ بيانات وصف الطبقة",
+  "Use aliases for exported name": "استخدام الأسماء المستعارة للحقول في الناتج"
+ },
+ "QgsVectorLayerTemporalPropertiesWidgetBase": {
+  "Dynamic Temporal Control": "تحكم زمني ديناميكي"
+ },
+ "QgsVirtualLayerSourceSelect": {
+  "MultiPolygon": "مضلع متعدد"
+ },
+ "SslErrors": {
+  "Cancel": "إلغاء"
+ },
+ "contour": {
+  "Contour": "خطوط الكنتور"
+ },
+ "merge": {
+  "Merge": "دمج الطبقات الشبكية"
+ },
+ "polygonize": {
+  "Polygonize (raster to vector)": "تحويل إلى مضلعات (من شبكي إلى متجه)"
+ },
+ "rasterize": {
+  "Rasterize (vector to raster)": "تحويل إلى شبكي (من متجه إلى شبكي)"
+ },
+ "translate": {
+  "Translate (convert format)": "تحويل الصيغة"
+ },
+ "warp": {
+  "Warp (reproject)": "إعادة الإسقاط الشبكي"
+ }
+}
