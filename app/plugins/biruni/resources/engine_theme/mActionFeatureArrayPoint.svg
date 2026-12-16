@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" height="24" viewBox="0 0 24 24" width="24" version="1.1" id="svg778">
+  <defs id="defs782" />
+  <g transform="translate(-27.5 -1.999999)" id="g776">
+    <rect fill="#74808B" height="11" rx="2.01149" width="11" x="40.5" y="14.999999" id="rect768" fill-opacity="0.60" stroke="none" />
+    <g fill-rule="evenodd" id="g774">
+      <path d="m41.500001 20.999999 8.999999-.009599s0 0 0-2c0-2.990401-1-2.990401-4.5-2.990401s-4.5 0-4.5 3c0 2 0 2 .000001 2z" fill="#74808B" opacity=".3" id="path770" fill-opacity="0.30" stroke="none" />
+      <path d="m45.5 15.999999v3.000001h-4v3h4v2.999999l5-4z" fill="none" id="path772" stroke="none" />
+    </g>
+  </g>
+  <rect fill="#109085" height="6.666667" rx="4.166667" stroke="#74808B" stroke-linecap="round" stroke-opacity="0.96" stroke-width="2.00" width="6.666667" x="11.708469" y="1.142435" id="rect766-6" fill-opacity="0.30" stroke-linejoin="round" />
+  <rect fill="#109085" height="6.666667" rx="4.166667" stroke="#74808B" stroke-linecap="round" stroke-opacity="0.96" stroke-width="2.00" width="6.666667" x="8.1311121" y="6.1424923" id="rect766" fill-opacity="0.30" stroke-linejoin="round" />
+  <rect fill="#109085" height="6.666667" rx="4.166667" stroke="#74808B" stroke-linecap="round" stroke-opacity="0.96" stroke-width="2.00" width="6.666667" x="4.6461935" y="11.371847" id="rect766-0" fill-opacity="0.30" stroke-linejoin="round" />
+  <rect fill="#109085" height="6.666667" rx="4.166667" stroke="#74808B" stroke-linecap="round" stroke-opacity="0.93" stroke-width="2.00" width="6.666667" x="1.1696807" y="16.546642" id="rect764" fill-opacity="0.30" stroke-linejoin="round" />
+</svg>

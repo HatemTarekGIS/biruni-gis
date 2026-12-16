@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" height="24" width="24" version="1.1" id="svg10">
+  <defs id="defs14" />
+  <path d="M 1.5,1.5 H 22.5 V 22.5 H 1.5 Z" fill="#B07E1A" stroke="#B07E1A" stroke-linecap="round" id="distance-selection" style="stroke-dasharray:none" fill-opacity="0.30" stroke-width="1.50" stroke-linejoin="round" />
+  <path d="M 5.5,5.5 H 18.5 V 18.5 H 5.5 Z" fill="#74808B" stroke="#74808B" stroke-linecap="round" id="from-object" style="stroke-dasharray:none" fill-opacity="0.30" stroke-width="1.50" stroke-linejoin="round" />
+</svg>

@@ -293,33 +293,62 @@ class _ThemeHandle:
         QgsApplication.setThemeName(self._previous)
 
 
-def _sync_theme_icons(dst_dir):
-    """Copy bimodal SVGs from ``ENGINE_THEME_DIR`` into ``dst_dir`` only when missing or changed."""
-    os.makedirs(dst_dir, exist_ok=True)
+def _theme_files():
+    """``{relative path with /: (size, mtime)}`` of every SVG in ``ENGINE_THEME_DIR`` (folders included)."""
+    found = {}
     if not os.path.isdir(ENGINE_THEME_DIR):
-        return 0
+        return found
+    stack = [("", ENGINE_THEME_DIR)]
+    while stack:
+        prefix, path = stack.pop()
+        with os.scandir(path) as it:
+            for e in it:
+                if e.is_dir():
+                    stack.append((prefix + e.name + "/", e.path))
+                elif e.name.endswith(".svg"):
+                    st = e.stat()
+                    found[prefix + e.name] = (st.st_size, int(st.st_mtime))
+    return found
+
+
+def _sync_theme_icons(dst_dir):
+    """Copy the bimodal SVGs from ``ENGINE_THEME_DIR`` into ``dst_dir`` (folders kept) when they are new or changed.
+    A stamp of all sizes and times makes the usual start one read of one small file."""
+    files = _theme_files()
+    os.makedirs(dst_dir, exist_ok=True)
+    stamp_path = os.path.join(dst_dir, ".stamp")
+    stamp = "%d:%d:%d" % (len(files), sum(v[0] for v in files.values()), max((v[1] for v in files.values()), default=0))
+    try:
+        with open(stamp_path, encoding="utf-8") as f:
+            if f.read() == stamp:
+                return 0
+    except OSError:
+        pass
     copied = 0
-    expected = set()
-    for name in os.listdir(ENGINE_THEME_DIR):
-        if not name.endswith(".svg"):
-            continue
-        expected.add(name)
-        src = os.path.join(ENGINE_THEME_DIR, name)
-        dst = os.path.join(dst_dir, name)
+    for rel in files:
+        src, dst = os.path.join(ENGINE_THEME_DIR, *rel.split("/")), os.path.join(dst_dir, *rel.split("/"))
         need = True
         if os.path.exists(dst):
             s_st, d_st = os.stat(src), os.stat(dst)
             if s_st.st_size == d_st.st_size and int(s_st.st_mtime) <= int(d_st.st_mtime):
                 need = False
         if need:
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
             shutil.copy2(src, dst)
             copied += 1
-    for existing in os.listdir(dst_dir):
-        if existing.endswith(".svg") and existing not in expected:
-            try:
-                os.remove(os.path.join(dst_dir, existing))
-            except OSError:
-                pass
+    for root, _dirs, names in os.walk(dst_dir):
+        for name in names:
+            rel = os.path.relpath(os.path.join(root, name), dst_dir).replace(os.sep, "/")
+            if name.endswith(".svg") and rel not in files:
+                try:
+                    os.remove(os.path.join(root, name))
+                except OSError:
+                    pass
+    try:
+        with open(stamp_path, "w", encoding="utf-8") as f:
+            f.write(stamp)
+    except OSError:
+        pass
     return copied
 
 

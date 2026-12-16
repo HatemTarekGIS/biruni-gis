@@ -141,8 +141,9 @@ check(non_empty_ok, f"all {len(set(mapping.values()))} distinct mapped icons ren
 
 # ---- 2. Generated engine_theme SVGs ---------------------------------------------------------------
 theme_dir = engine_icons.ENGINE_THEME_DIR
-theme_svgs = sorted(f for f in os.listdir(theme_dir) if f.endswith(".svg")) if os.path.isdir(theme_dir) else []
-check(len(theme_svgs) >= 35, f"resources/engine_theme/ has {len(theme_svgs)} bimodal SVGs")
+theme_svgs = sorted(os.path.relpath(os.path.join(r, f), theme_dir).replace(os.sep, "/")
+                    for r, _d, fs in os.walk(theme_dir) for f in fs if f.endswith(".svg")) if os.path.isdir(theme_dir) else []
+check(len(theme_svgs) >= 900, f"resources/engine_theme/ has {len(theme_svgs)} bimodal SVGs (folders included)")
 
 bad_xml, bad_tokens, missing_default = [], [], []
 for fn in theme_svgs:
