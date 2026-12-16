@@ -1,6 +1,5 @@
 """The Team Room panel: open a room or join one; then the team, the host's control panel, conflicts and
 the activity of the room."""
-import csv
 import datetime as dt
 import html
 import json
@@ -20,6 +19,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QD
                                  QStackedWidget, QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..i18n import tr
+from ..statusbar import feed
 from . import area, current, drive_ui, provenance, rules, rules_ui, session, wire
 from .overlay import Overlay, color_of
 
@@ -361,6 +361,9 @@ class JoinDialog(QDialog):
                                       "and in the same network (or that the host allowed joining from outside)."))
             elif "refused" in err:
                 self.state.setText(tr("The host did not let you in."))
+            elif wire.CLOCK_TEXT in err:
+                self.state.setText(tr("The clock of this computer is wrong. Set the date and time of Windows "
+                                      "correctly (with automatic time on), then join again."))
             elif "cancelled" in err:
                 self.reject()
             else:
@@ -867,6 +870,7 @@ class TeamDock(QDockWidget):
             node.source_of_change = self._screen_source
         if node is None:
             self._live.stop()
+            feed.clear("team")
             self.pages.setCurrentIndex(0)
             self._refresh_pending()
             return
@@ -903,6 +907,8 @@ class TeamDock(QDockWidget):
         counts = n.store.counts()
         pres = n.presence
         is_owner = host and n.my_rank() == 0
+        feed.publish("team", {"members": 1 + sum(1 for m in n.roster if m.get("state") != "out" and m["id"] != n.me_id
+                                                 and (m["id"] in pres or (m.get("host") and n.state == "connected")))})
         self.members.setColumnHidden(3, not is_owner)
         for m in n.roster:
             if m.get("state") == "out":
@@ -1064,6 +1070,8 @@ class TeamDock(QDockWidget):
                 "unfrozen": tr("Editing is open again."),
                 "base-too-large": tr("The room's files are over 2 GB and cannot be sent through the folder."),
                 "clock-ahead": tr("This computer's clock is ahead. Fix the date and time; your edits wait until then."),
+                "clock-wrong": tr("The clock of this computer is wrong, so the room's host refuses its messages. Set the "
+                                  "date and time of Windows correctly. Your edits wait until then."),
                 "external-download": tr("Downloading the tunnel program from Cloudflare (once, about 60 MB)…")}
         if level == "zone":
             self._bar(tr("{name} is working in this area right now.").format(name=text), 1, 5)
@@ -1736,20 +1744,13 @@ class TeamDock(QDockWidget):
         path, _ = QFileDialog.getSaveFileName(self, tr("Export the change log"), "room-changes.csv", "CSV (*.csv)")
         if not path:
             return
-        n = self.node
-        with open(path, "w", newline="", encoding="utf-8-sig") as f:
-            w = csv.writer(f)
-            w.writerow(["seq", "time", "member", "layer", "feature", "change", "note", "signature"])
-            seq = 0
-            while True:
-                rows = n.store.since(seq, 2000)
-                if not rows:
-                    break
-                for e in rows:
-                    lyr = n.layers.get(e["layer"])
-                    w.writerow([e["seq"], dt.datetime.fromtimestamp(e["ts"]).isoformat(timespec="seconds"), e["name"],
-                                lyr.name() if lyr else e["layer"], e["fid"], e["kind"], e["note"] or "", e["sig"] or ""])
-                seq = rows[-1]["seq"]
+        from . import changelog
+
+        try:
+            changelog.write_log(self.node, path)
+        except OSError as e:
+            self._bar(tr("The file could not be saved: {e}").format(e=e.strerror or e), 1, 10)
+            return
         self._bar(tr("Saved {p}").format(p=path), 2, 6)
 
     def _heat(self):
@@ -1855,6 +1856,18 @@ def close_dock(plugin):
         d.deleteLater()
 
 
+def _ask_code(parent, name, wrong=False):
+    """Ask for the code of a room whose saved code cannot be read here. -> the typed text, or "" when cancelled."""
+    from qgis.PyQt.QtWidgets import QInputDialog, QLineEdit
+
+    text = tr("This map belongs to the room {name}, but the code saved for it cannot be read on this computer. "
+              "Enter the room's code to follow it.").format(name=name or "?")
+    if wrong:
+        text = tr("That is not this room's code. ") + text
+    code, ok = QInputDialog.getText(parent, tr("Team room"), text, QLineEdit.EchoMode.Normal, "")
+    return code.strip() if ok else ""
+
+
 def on_project_read(plugin):
     """A map that belongs to a room was opened: follow the room again and show the panel."""
     if current() is not None:
@@ -1862,6 +1875,22 @@ def on_project_read(plugin):
         if d is not None:
             d.attach(None)
         session.close_room(current())
-    node = session.reopen()
+    node, code_given = None, None
+    while True:
+        try:
+            node = session.reopen(code=code_given)
+            break
+        except session.CodeNeeded as need:
+            # the saved code cannot be read on this computer (another Windows user, or the map was copied): ask for it
+            code_given = _ask_code(plugin.iface.mainWindow(), need.name, need.wrong)
+            if not code_given:
+                from qgis.core import Qgis
+
+                plugin.iface.messageBar().pushMessage(
+                    tr("Team room"), html.escape(tr(
+                        "The room of this map ({name}) was not opened: its code cannot be read on this computer. "
+                        "Open the map again and enter the room's code.").format(name=need.name or "?")),
+                    Qgis.MessageLevel.Warning, 12)
+                return
     if node is not None:
         open_dock(plugin).attach(node)

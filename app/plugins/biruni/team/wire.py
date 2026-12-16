@@ -34,12 +34,21 @@ MAX_OPEN = 256 * 2**20       # bytes a message may grow to once decompressed (a 
 AAD = b"biruni-team-1"
 
 
+def _now():
+    """This computer's clock (one place, so a test can set it wrong)."""
+    return time.time()
+
+
+CLOCK_TEXT = "the clock of this computer is wrong"
+
+
 class WireError(Exception):
     """The other computer cannot be reached or answered with an error."""
 
-    def __init__(self, text, status=0):
+    def __init__(self, text, status=0, clock=False):
         super().__init__(text)
         self.status = status
+        self.clock = clock          # the host refused because this computer's clock is far from its own
 
 
 class Sealer:
@@ -49,9 +58,13 @@ class Sealer:
         self.key = key
         self._seen = {}
         self._lock = threading.Lock()
+        self.clock = None            # a different clock for this sealer (tests); None: this computer's own
+
+    def now(self):
+        return self.clock() if self.clock else _now()
 
     def seal(self, obj):
-        msg = {"ts": time.time(), "n": secrets.token_hex(8), "m": obj}
+        msg = {"ts": self.now(), "n": secrets.token_hex(8), "m": obj}
         return crypto.seal(self.key, crypto.canonical(msg), AAD, compress=True)
 
     def open(self, blob, replay=True):
@@ -59,7 +72,7 @@ class Sealer:
             msg = json.loads(crypto.unseal(self.key, blob, AAD, max_size=MAX_OPEN).decode("utf-8"))
         except (crypto.CryptoError, ValueError, UnicodeDecodeError):
             raise WireError("wrong room key", 403) from None
-        now = time.time()
+        now = self.now()
         if abs(now - float(msg.get("ts", 0))) > MAX_AGE:
             raise WireError("message too old - check the computer's clock", 403)
         if replay:
@@ -70,6 +83,19 @@ class Sealer:
                 if len(self._seen) > 20000:
                     self._seen = {k: t for k, t in self._seen.items() if now - t < MAX_AGE}
         return msg.get("m")
+
+
+def _clock_apart(host_date, now):
+    """True when this computer's clock is so far from the host's (its Date header) that its messages are refused."""
+    if not host_date:
+        return False
+    try:
+        from email.utils import parsedate_to_datetime
+
+        theirs = parsedate_to_datetime(host_date).timestamp()
+    except (TypeError, ValueError, IndexError):
+        return False
+    return abs(now - theirs) > MAX_AGE - 60
 
 
 class Client:
@@ -120,6 +146,7 @@ class Client:
                 r = c.getresponse()
                 body = r.read()
                 status = r.status
+                host_date = r.getheader("X-Host-Date") or r.getheader("Date") or ""
                 if r.getheader("Connection", "").lower() == "close":
                     self._drop()
                 break
@@ -137,6 +164,10 @@ class Client:
                 text = self.sealer.open(body, replay=False).get("error", "")
             except Exception:  # noqa: BLE001 - an unsealed error text
                 text = text.decode("utf-8", "replace")
+            if not text and status == 403 and _clock_apart(host_date, self.sealer.now()):
+                # the host refuses an old or a future message with an empty 403 (it must not tell a stranger more);
+                # its Date header says whether this computer's clock is the reason
+                raise WireError(CLOCK_TEXT, 403, clock=True)
             raise WireError(text or f"HTTP {status}", status)
         if raw:
             return body

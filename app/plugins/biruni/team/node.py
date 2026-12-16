@@ -37,7 +37,8 @@ LOST_S = 8              # seconds without the host before looking for it
 ELECTION_S = 12         # seconds before the first member in the join order takes over the room
 ELECTION_STEP = 8       # ... and this much longer for each member before it
 ZONE_S = 10 * 60        # how long someone's edits mark their work area
-PUBLISH_S = 4 * 60      # how often the host leaves its outside address on ntfy
+PUBLISH_S = 60 * 60     # how often the host leaves its outside address on ntfy (once at the start, then hourly): only
+                        # computers of version 0.4.1 still look there; newer ones ask the relays (finder.py)
 LINK = "link:"          # the outside address: a direct link between the computers (link.py), no tunnel
 PRESENCE_MS = 2000      # how often this computer says where its pointer is (only when it moved)
 
@@ -111,6 +112,8 @@ class Node(QObject):
         self._lost_since = None
         self._warned = {}
         self._published = 0
+        self._finder = None       # the search for the host (finder.py), made when first needed
+        self._project_clearing = False   # the project is being closed: its layers go, the room does not mind
         self._tick = QTimer(self)
         self._tick.setInterval(50)
         self._tick.timeout.connect(self._drain)
@@ -155,6 +158,11 @@ class Node(QObject):
                               (lyr.willBeDeleted, lambda k=key: self._layer_gone(k))):
                 sig.connect(slot)
                 self._links.append((key, sig, slot))
+        proj = QgsProject.instance()
+        for sig, slot in ((proj.aboutToBeCleared, lambda: setattr(self, "_project_clearing", True)),
+                          (proj.cleared, lambda: setattr(self, "_project_clearing", False))):
+            sig.connect(slot)
+            self._links.append(("", sig, slot))
         self._recover_pending()
 
     def detach_layers(self):
@@ -177,10 +185,18 @@ class Node(QObject):
             except (TypeError, RuntimeError):
                 pass
             self._links.remove(link)
-        self.layers.pop(key, None)
+        gone = self.layers.pop(key, None)
         t = self._timers.pop(key, None)
         if t is not None:
             t.stop()
+        if gone is not None and not self._project_clearing:
+            try:
+                name = gone.name()
+            except RuntimeError:
+                name = key
+            # its changes stop going to the room on this computer: said now, not found out by a member's question
+            self.status.emit("warn", tr("The shared layer {name} left the project. Its changes are no longer sent "
+                                        "to the room from this computer.").format(name=name))
 
     def key_of(self, layer):
         for k, lyr in self.layers.items():
@@ -923,15 +939,19 @@ class Node(QObject):
         self.store.put("external", True)
         if self.hub is None:
             return
-        if not self.store.get("tunnel"):
-            if self.link is None:
-                try:
-                    from . import link
+        tunnel = bool(self.store.get("tunnel"))
+        if self.link is None:
+            # a room with a tunnel starts the link too, only to answer "who holds this room?" (the tunnel carries the
+            # requests): members find it over the relays, not only on ntfy
+            try:
+                from . import link
 
-                    self.link = link.HostLink(link.link_key(self.keys.key), self.hub.port)
-                except Exception as e:  # noqa: BLE001
-                    self._q.put(("external-failed", str(e)))
-                    return
+                self.link = link.HostLink(link.link_key(self.keys.key), self.hub.port, announce_only=tunnel)
+                self.link.info_fn = self._announcement
+            except Exception as e:  # noqa: BLE001
+                self._q.put(("external-failed", str(e)))
+                return
+        if not tunnel:
             self._q.put(("external", LINK))
             return
         if self.tunnel is not None:
@@ -971,6 +991,12 @@ class Node(QObject):
             self.tunnel = None
         self.external_url = None
         self.changed.emit()
+
+    def _announcement(self):
+        """What the host's page answers to "who holds this room?": the same signed announcement a LAN answer carries,
+        with where the room is reached from outside. None while the room has no outside address yet."""
+        hub, url = self.hub, self.external_url
+        return hub.where(url=url) if hub is not None and url else None
 
     def _stop_link(self):
         if self.link is not None:
@@ -1021,7 +1047,7 @@ class Node(QObject):
                 r = client.call("pull", {"token": token, "since": since, "wait": 20, "rv": rv, "view": self._view,
                                          "pts": pts}, timeout=35)
             except wire.WireError as e:
-                self._q.put(("lost", e.status))
+                self._q.put(("lost", "clock" if e.clock else e.status))
                 stop.wait(2)
                 continue
             if stop.is_set():
@@ -1088,8 +1114,8 @@ class Node(QObject):
         self._tick.stop()
         self._pres_timer.stop()
         self.stop_network()
-        if str(self.address or "").startswith(LINK):   # this computer's link to a host outside its network
-            from . import link
+        if str(self.address or "").startswith(LINK) or self.store.get("external"):
+            from . import link   # this computer's link to a host outside its network, or the page that looked for it
 
             link.stop_member(self.keys.key)
         self.detach_layers()
@@ -1304,7 +1330,7 @@ class Node(QObject):
         if self.state == "connected" and time.time() - self.last_ok > LOST_S:
             self.state = "reconnecting"
             self._lost_since = time.time()
-            self.status.emit("warn", "lost")
+            self.status.emit("warn", "clock-wrong" if status == "clock" else "lost")
             self.changed.emit()
 
     def _look_for_host(self, network_only=False):
@@ -1312,10 +1338,19 @@ class Node(QObject):
             return
         self._finding = True
 
+        if self._finder is None:
+            from .finder import Finder
+
+            self._finder = Finder(self.keys, self.sealer)
+        finder = self._finder
+        # the relays and ntfy only for a room that can be reached from outside (its setting, or an address by link)
+        outside = bool(self.store.get("external")) or str(self.address or "").startswith(LINK)
+
         def find():
-            infos = wire.find_on_network(self.keys, self.sealer)
-            if not infos and not network_only:
-                infos = wire.find_published(self.keys, self.sealer, since="1h")
+            try:
+                infos = finder.find(outside=outside, network_only=network_only)
+            except Exception:  # noqa: BLE001 - a search that failed is a search that found nothing
+                infos = []
             self._q.put(("found", infos))
 
         threading.Thread(target=find, daemon=True).start()
@@ -1363,6 +1398,8 @@ class Node(QObject):
             return  # opened away from the room: keep working; the edits wait for the host
         if self.store.get("pigeon_only"):
             return  # the room travels by carrier pigeon here: the host is far, not gone; never take the room over
+        if self.store.get("folder_carrier") and not rules.may_host(self.store, self.lookup_member, self.me_id):
+            return  # it came through the shared folder: the office network's election is not its business
         lost = time.time() - (self._lost_since or time.time())
         others = sorted([m for m in self.roster if not m.get("host") and m.get("state") != "out"],
                         key=lambda m: m.get("rank", 99))
@@ -1645,7 +1682,8 @@ class Node(QObject):
                             from . import merge
                             moves = [((n["theirs"][0], n["theirs"][1]), (n["mine"][0], n["mine"][1]))
                                      for n in item["nodes"] if n.get("theirs") and n.get("mine")]
-                            new_g, cnt = merge.move_nodes(cur["g"], moves)
+                            new_g, cnt = merge.move_nodes(cur["g"], moves,
+                                                          tol=merge.layer_tolerance(lyr.crs()))
                             new["g"] = new_g if cnt > 0 else item["mine"]
                         else:
                             new["g"] = item["mine"]

@@ -10766,5 +10766,12 @@
  "Share link": "Bağlantıyı telefonlara göster",
  "Running": "Çalışıyor",
  "Skipped a comment from another review or author.": "Başka bir incelemeden veya yazardan gelen yorum atlandı.",
- "Import it anyway?": "Yine de içe aktarılsın mı?"
+ "Import it anyway?": "Yine de içe aktarılsın mı?",
+ "The shared layer {name} left the project. Its changes are no longer sent to the room from this computer.": "Paylaşılan {name} katmanı projeden çıktı. Değişiklikleri artık bu bilgisayardan odaya gönderilmiyor.",
+ "This map belongs to the room {name}, but the code saved for it cannot be read on this computer. Enter the room's code to follow it.": "Bu harita {name} odasına ait, ancak kayıtlı kodu bu bilgisayarda okunamıyor. Odayı izlemek için oda kodunu girin.",
+ "That is not this room's code. ": "Bu, bu odanın kodu değil. ",
+ "The room of this map ({name}) was not opened: its code cannot be read on this computer. Open the map again and enter the room's code.": "Bu haritanın odası ({name}) açılmadı: kodu bu bilgisayarda okunamıyor. Haritayı yeniden açıp oda kodunu girin.",
+ "The clock of this computer is wrong. Set the date and time of Windows correctly (with automatic time on), then join again.": "Bu bilgisayarın saati yanlış. Windows tarihini ve saatini düzeltin (otomatik saat açık), sonra yeniden katılın.",
+ "The clock of this computer is wrong, so the room's host refuses its messages. Set the date and time of Windows correctly. Your edits wait until then.": "Bu bilgisayarın saati yanlış, bu yüzden oda sunucusu iletilerini reddediyor. Windows tarihini ve saatini düzeltin. Düzenlemeleriniz o zamana kadar bekler.",
+ "The file could not be saved: {e}": "Dosya kaydedilemedi: {e}"
 }

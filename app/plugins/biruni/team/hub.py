@@ -121,6 +121,7 @@ class Hub(QObject):
         self.keys = keys
         self.sealer = wire.Sealer(keys.key)
         self._nonces = {}                # member id -> (nonce, time) of a join waiting for its proof
+        self._hello_at = {}              # address -> times of its last hellos (the guard against a flood)
         self.announce = None             # info -> signed info (set by the node: the host's own key)
         self.rekey = None                # {"at": time, "boxes": {member id: [eph hex, blob hex]}} while the code changes
         self._settings = (0.0, {})       # (when read, room settings)
@@ -214,13 +215,44 @@ class Hub(QObject):
             shutil.rmtree(self.base_pkg[1], ignore_errors=True)
             self.base_pkg = None
 
-    def where(self):
+    def where(self, url=None):
+        """This host's signed announcement. ``url``: where the room can be reached from outside (a tunnel's address);
+        it is signed with the rest."""
         now = time.time()
         on = sum(1 for k, v in list(self.presence.items()) if k != self.me.get("id") and now - v["ts"] < 30)
         info = {"port": self.port, "epoch": self.epoch, "rank": self.me.get("rank", 0), "head": self.store.head(),
                 "name": self.store.get("room_name", ""), "host": self.me.get("name", ""), "since": self.started,
                 "on": on, "hid": self.me.get("id"), "sid": self.store.get("sid")}
+        if url:
+            info["url"] = str(url)
         return self.announce(info) if self.announce else info
+
+    def enqueue(self, job):
+        """Put a job in the queue for the main thread. False when too many wait already (the request is told the
+        host is busy; what a member sends again a moment later is not lost)."""
+        if self.jobs.qsize() + len(self.deferred) >= MAX_JOBS:
+            return False
+        self.jobs.put(job)
+        return True
+
+    def _hello_allowed(self, addr):
+        """At most HELLO_PER_MIN hellos a minute from one address (the loopback: HELLO_LOOPBACK_PER_MIN)."""
+        if not addr:
+            return True
+        now = time.time()
+        limit = HELLO_LOOPBACK_PER_MIN if addr in ("127.0.0.1", "::1") else HELLO_PER_MIN
+        with self._nonce_lock:
+            times = [t for t in self._hello_at.get(addr, ()) if now - t < 60]
+            if len(times) >= limit:
+                self._hello_at[addr] = times
+                return False
+            times.append(now)
+            self._hello_at[addr] = times
+            if len(self._hello_at) > 4096:   # many addresses: the quiet ones go
+                self._hello_at = {a: v for a, v in self._hello_at.items() if v and now - v[-1] < 60}
+                if len(self._hello_at) > 4096:
+                    self._hello_at = dict(list(self._hello_at.items())[-2048:])
+        return True
 
     # ---- members --------------------------------------------------------------------------------------
     def member_by_token(self, token):
@@ -239,11 +271,14 @@ class Hub(QObject):
         self.roster_v += 1
         self._roster = None
 
-    def hello(self, msg):
-        """A computer asks to join (server thread)."""
+    def hello(self, msg, addr=None):
+        """A computer asks to join (server thread). ``addr``: where it comes from (the limit of hellos a minute)."""
         cid, name, pub = str(msg.get("id", ""))[:64], str(msg.get("name", ""))[:80], str(msg.get("pub", ""))[:128]
         if not cid or not pub:
             return {"status": "refused"}
+        if not self._hello_allowed(addr):
+            # "waiting" is what every version of the client already waits on and asks again after two seconds
+            return {"status": "waiting", "busy": True}
         # proof of the private key: a member's id and public key are known to every member (the roster), so they
         # alone must never open the room - the joining computer signs a nonce the host just made
         if not self._proved(cid, pub, msg):
@@ -251,6 +286,9 @@ class Hub(QObject):
             with self._nonce_lock:
                 now = time.time()
                 self._nonces = {k: v for k, v in self._nonces.items() if now - v[1] < 120}
+                self._nonces.pop(cid, None)
+                while len(self._nonces) >= MAX_NONCES:   # the oldest go: a real join is answered within seconds
+                    self._nonces.pop(next(iter(self._nonces)))
                 self._nonces[cid] = (nonce, now)
             return {"status": "prove", "nonce": nonce}
         for m in self.store.members():
@@ -273,6 +311,8 @@ class Hub(QObject):
             return {"status": "refused", "why": "closed"}
         if self.decided.get(cid) != "ok" and not self.auto_accept:
             if cid not in self.waiting:
+                if len(self.waiting) >= MAX_WAITING:   # the host's window is not a place for a hundred questions
+                    return {"status": "waiting", "busy": True}
                 req = {"id": cid, "name": name, "pub": pub, "fingerprint": crypto.fingerprint(bytes.fromhex(pub)),
                        "ts": time.time()}
                 self.waiting[cid] = req
@@ -323,6 +363,8 @@ class Hub(QObject):
             return "refused"
         if self.decided.get(cid) != "ok" and not self.auto_accept:
             if cid not in self.waiting:
+                if len(self.waiting) >= MAX_WAITING:
+                    return "waiting"
                 ask = {"id": cid, "name": name, "pub": pub,
                        "fingerprint": crypto.fingerprint(bytes.fromhex(pub)), "ts": time.time()}
                 self.waiting[cid] = ask
@@ -1004,6 +1046,30 @@ class Hub(QObject):
             pass
 
 
+    def _t_junctions(self, key, lyr, fid, old_xy, new_xy, skip, batch, tol):
+        """The neighbours (not ``fid``, not in ``skip``) that have no vertex at ``old_xy`` but whose edge passes through it:
+        [(fid, state, the neighbour's geometry with the corner inserted and moved to ``new_xy``)]."""
+        found = []
+        if lyr is None:
+            return found
+        try:
+            from qgis.core import QgsFeatureRequest, QgsRectangle
+
+            rect = QgsRectangle(old_xy[0] - tol * 10, old_xy[1] - tol * 10, old_xy[0] + tol * 10, old_xy[1] + tol * 10)
+            for f in lyr.getFeatures(QgsFeatureRequest().setFilterRect(rect)):
+                n_fid = f.id()
+                if n_fid == fid or n_fid in skip:
+                    continue
+                n_st = batch.state(key, n_fid)
+                if not n_st or not n_st.get("g"):
+                    continue
+                split_g, split_ok = merge.insert_and_move_node_on_edge(n_st["g"], old_xy, new_xy, tol=tol)
+                if split_ok and split_g != n_st["g"]:
+                    found.append((n_fid, n_st, split_g))
+        except Exception as e:  # noqa: BLE001
+            self._log_error(f"shared-node T-junction check: {e}")
+        return found
+
     def _propagate_shared_nodes(self, key, lyr, fid, who, base_state, state_state, result_state, batch, op):
         """Propagate moved common corners to all incident neighbour features in the layer.
         Pins the node if it touches a locked neighbour (hook ready for when feature locks are implemented)
@@ -1022,8 +1088,13 @@ class Hub(QObject):
         locks = self.store.get("locks") or {}
         flags = []
         effective_moves = []
+        t_found = {}    # old corner -> [(neighbour fid, its state, its edge split to follow the corner)]
         for old_xy, new_xy in moves:
             neighbours = self._neighbours_at_node(key, lyr, fid, old_xy, batch, tol=tol)
+            # a neighbour that has no vertex at the corner but the corner lies on its edge (a T-junction) is moved
+            # too, so it counts here as much as one that shares the vertex: locked or outside the area, it pins
+            t_found[old_xy] = self._t_junctions(key, lyr, fid, old_xy, new_xy, {n for n, _ in neighbours}, batch, tol)
+            neighbours = neighbours + [(n_fid, n_st) for n_fid, n_st, _g in t_found[old_xy]]
             # 1. Locks check: pin if any incident neighbour is locked by someone else
             locked_by_other = [n_fid for n_fid, _ in neighbours
                                if locks.get(f"{key}:{n_fid}") and locks.get(f"{key}:{n_fid}") != who.get("id")]
@@ -1070,34 +1141,25 @@ class Hub(QObject):
                         note_parts.append(topo_flag)
                     batch.write(n_op, n_st, n_new_st, n_ver + 1, note="; ".join(note_parts))
 
-            # T-junction check: corners lying on an edge of a neighbour without an existing vertex
-            try:
-                from qgis.core import QgsRectangle, QgsFeatureRequest
-                rect = QgsRectangle(old_xy[0] - tol * 10, old_xy[1] - tol * 10, old_xy[0] + tol * 10, old_xy[1] + tol * 10)
-                for f in lyr.getFeatures(QgsFeatureRequest().setFilterRect(rect)):
-                    n_fid = f.id()
-                    if n_fid == fid or n_fid in handled_fids:
-                        continue
-                    n_st = batch.state(key, n_fid)
-                    if not n_st or not n_st.get("g"):
-                        continue
-                    split_g, split_ok = merge.insert_and_move_node_on_edge(n_st["g"], old_xy, new_xy, tol=tol)
-                    if split_ok and split_g != n_st["g"]:
-                        n_ver = batch.version(key, n_fid)
-                        n_new_st = dict(n_st, g=split_g)
-                        n_op = {"uid": f"{op['uid']}:t:{n_fid}", "layer": key, "fid": n_fid,
-                                "kind": "put", "author": op.get("author", who.get("id")),
-                                "name": op.get("name", who.get("name", "")), "ts": op.get("ts", time.time())}
-                        if op.get("hlc") is not None:
-                            n_op["hlc"] = [int(op["hlc"][0]), int(op["hlc"][1]) + 1]
-                            n_op["set"] = ["g"]
-                            r_n, d_n = batch.regs_dead(key, n_fid)
-                            n_new_st, r_n2, d_n2, _ = lww.apply(r_n, n_st, d_n, n_op)
-                            batch.set_lww(key, n_fid, r_n2, d_n2)
-                        batch.write(n_op, n_st, n_new_st, n_ver + 1,
-                                    note=f"shared-node: T-junction corner on neighbour #{n_fid}")
-            except Exception as e:
-                self._log_error(f"shared-node T-junction check: {e}")
+            # T-junction: corners lying on an edge of a neighbour without an existing vertex (found, and checked
+            # against locks and areas, above)
+            for n_fid, n_st, split_g in t_found.get(old_xy, []):
+                try:
+                    n_ver = batch.version(key, n_fid)
+                    n_new_st = dict(n_st, g=split_g)
+                    n_op = {"uid": f"{op['uid']}:t:{n_fid}", "layer": key, "fid": n_fid,
+                            "kind": "put", "author": op.get("author", who.get("id")),
+                            "name": op.get("name", who.get("name", "")), "ts": op.get("ts", time.time())}
+                    if op.get("hlc") is not None:
+                        n_op["hlc"] = [int(op["hlc"][0]), int(op["hlc"][1]) + 1]
+                        n_op["set"] = ["g"]
+                        r_n, d_n = batch.regs_dead(key, n_fid)
+                        n_new_st, r_n2, d_n2, _ = lww.apply(r_n, n_st, d_n, n_op)
+                        batch.set_lww(key, n_fid, r_n2, d_n2)
+                    batch.write(n_op, n_st, n_new_st, n_ver + 1,
+                                note=f"shared-node: T-junction corner on neighbour #{n_fid}")
+                except Exception as e:  # noqa: BLE001
+                    self._log_error(f"shared-node T-junction check: {e}")
 
         return result_state, flags
 
@@ -1433,6 +1495,12 @@ class _Batch:
 # ---- HTTP -------------------------------------------------------------------------------------------------
 SNAPSHOT_AGE = 600             # seconds a copy of the room's files is served before a new one is made
 MAX_CONNECTIONS = 600          # at once: a hundred members keep two or three each; more is someone flooding
+MAX_NONCES = 256               # joins waiting for their proof: a flood of ids must not grow the table without end
+MAX_WAITING = 32               # people waiting for the host's answer (each is a question the host's window shows)
+HELLO_PER_MIN = 120            # hellos one address may send a minute (two for each join: the nonce, then the proof)
+HELLO_LOOPBACK_PER_MIN = 2000  # ... but the members of a direct link (link.py) all come from this computer
+MAX_JOBS = 400                 # requests waiting for the host's main thread; more are told the host is busy
+MAX_PUSH_OPS = 500             # changes in one push (a member's own part is 100: node.by_size)
 MAX_MESSAGE = 4 << 20          # bytes of any message but a push of changes
 MAX_PUSH = 64 << 20
 
@@ -1540,16 +1608,16 @@ class _Handler(BaseHTTPRequestHandler):
             return
         path = self.path.strip("/").split("?")[0]
         try:
-            status, out = self._route(hub, path, msg)
+            status, out = self._route(hub, path, msg, self.client_address[0])
         except wire.WireError as e:
             status, out = e.status or 400, {"error": str(e)}
         except Exception as e:  # noqa: BLE001
             status, out = 500, {"error": str(e)[:300]}
         self._send(status, out)
 
-    def _route(self, hub, path, msg):
+    def _route(self, hub, path, msg, addr=None):
         if path == "hello":
-            return 200, hub.hello(msg)
+            return 200, hub.hello(msg, addr)
         member = hub.member_by_token(msg.get("token"))
         if member is None:
             return 401, {"error": "not a member of this room"}
@@ -1560,7 +1628,9 @@ class _Handler(BaseHTTPRequestHandler):
                 time.sleep(GATHER)  # let the changes of the same moment come in one answer
             # read again after waiting: rights or an area given meanwhile reach the member in this answer (the entry
             # read before the wait is older than them)
-            member = hub.member_by_token(msg.get("token")) or member
+            member = hub.member_by_token(msg.get("token"))
+            if member is None:   # removed while it waited: no changes of the moments after
+                return 401, {"error": "not a member of this room"}
             ops = hub.store.since(since, 300)
             out = {"ops": ops, "head": hub.store.head(), "epoch": hub.epoch, "presence": hub.visible(member, msg),
                    "now": time.time(),
@@ -1580,15 +1650,20 @@ class _Handler(BaseHTTPRequestHandler):
             hub.presence[member["id"]] = p
             return 200, {}
         if path == "push":
+            ops = msg.get("ops")
+            if isinstance(ops, list) and len(ops) > MAX_PUSH_OPS:
+                return 413, {"error": "too many changes in one request"}
             job = _Job("push", msg, member)
-            hub.jobs.put(job)
+            if not hub.enqueue(job):
+                return 503, {"error": "the host is busy"}
             if not job.done.wait(60):
                 return 503, {"error": "the host is busy"}
             r = job.result or {}
             return int(r.get("status", 200)) if "error" in r else 200, r
         if path == "snapshot":
             job = _Job("snapshot", msg)
-            hub.jobs.put(job)
+            if not hub.enqueue(job):
+                return 503, {"error": "the host is busy"}
             if not job.done.wait(300):
                 return 503, {"error": "the host is busy"}
             return 200, job.result

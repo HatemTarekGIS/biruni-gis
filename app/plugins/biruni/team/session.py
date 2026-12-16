@@ -123,6 +123,7 @@ def open_room(layers, name, approve=True, external=False, rights="edit"):
         top = max(top, features.max_fid(lyr))
     crs = prj.crs()
     st.put("code", _protect(keys.code))
+    st.put("tag", keys.tag)
     st.put("room_name", name)
     st.put("layers", shared)
     st.put("crs", crs.authid() or crs.toWkt())
@@ -163,10 +164,15 @@ def close_room(node, forget=False):
 
 
 # ---- a member -------------------------------------------------------------------------------------------
-def find_host(keys, sealer, outside=True):
-    infos = wire.find_on_network(keys, sealer)
-    if not infos and outside:
-        infos = wire.find_published(keys, sealer)
+JOIN_FIND_S = 75          # how long a join looks for the host: the network, the relays, and after a minute ntfy
+
+
+def find_host(keys, sealer, outside=True, finder=None):
+    """One round of the search for a room's host (finder.py): the local network first, then - for ``outside`` - the
+    room's relays, and ntfy only as the last step. -> [info], the best first."""
+    from .finder import Finder
+
+    infos = list((finder or Finder(keys, sealer)).find(outside=outside))
     infos.sort(key=lambda i: (-int(i.get("on", 0)), -int(i.get("epoch", 0)), int(i.get("rank", 99))))
     return infos
 
@@ -181,14 +187,35 @@ def join_steps(code, parent, report, cancelled=lambda: False, address=None):
     if address:
         infos = [{"address": address}]
     else:
-        infos = []
-        for _ in range(4):
-            infos = find_host(keys, sealer)
-            if infos or cancelled():
-                break
+        from .finder import Finder
+
+        infos, finder, end = [], Finder(keys, sealer), time.monotonic() + JOIN_FIND_S
+        while not infos and not cancelled() and time.monotonic() < end:
+            infos = find_host(keys, sealer, finder=finder)
+            if not infos:
+                time.sleep(1.5)
     if not infos:
+        _stop_scout(keys, None)
         raise wire.WireError("not-found")
     info = infos[0]
+    try:
+        res = _join_with(keys, sealer, ident, info, parent, report, cancelled)
+    except BaseException:
+        _stop_scout(keys, None)       # a link made only to look for the host is not kept after a join that failed
+        raise
+    _stop_scout(keys, res["address"])
+    return res
+
+
+def _stop_scout(keys, address):
+    """Close the page that looked for the host over the relays, unless this computer's room goes on through it."""
+    if not str(address or "").startswith("link:"):
+        from . import link
+
+        link.stop_member(keys.key)
+
+
+def _join_with(keys, sealer, ident, info, parent, report, cancelled):
     client = wire.Client(sealer, info["address"])
     pub = crypto.public_key(bytes.fromhex(ident["seed"])).hex()
     while True:
@@ -439,6 +466,7 @@ def finish_join(res):
     prj.write()
     st = Store(store_path(folder))
     st.put("code", _protect(res["code"]))
+    st.put("tag", codes.RoomKeys(res["code"]).tag)
     st.put("room_name", room.get("name", ""))
     st.put("layers", shared)
     st.put("crs", room.get("crs", ""))
@@ -512,8 +540,20 @@ def room_layers(prj=None):
     return out
 
 
-def reopen(prj=None):
-    """The current map belongs to a room: follow it again. Returns the node, or None."""
+class CodeNeeded(Exception):
+    """The map belongs to a room, but the code saved for it cannot be read on this computer (it is kept encrypted for
+    one Windows user: a map copied to another computer or profile cannot open it). ``name``: the room; ``wrong``: the
+    code that was given does not belong to this room."""
+
+    def __init__(self, name="", wrong=False):
+        super().__init__(name)
+        self.name = name
+        self.wrong = wrong
+
+
+def reopen(prj=None, code=None):
+    """The current map belongs to a room: follow it again. Returns the node, or None.
+    Raises CodeNeeded when the room's saved code cannot be read here (or ``code``, given by the user, is not the room's)."""
     prj = prj or QgsProject.instance()
     layers = room_layers(prj)
     if not layers or not prj.fileName():
@@ -525,11 +565,25 @@ def reopen(prj=None):
     if st.get("closed"):
         st.close()
         return None
-    code = _unprotect(st.get("code", ""))
-    if not codes.normalize(code):
-        st.close()
-        return None
-    node = Node(st, codes.RoomKeys(code), identity())
+    if code is not None:
+        given = codes.normalize(code)
+        tag = st.get("tag")
+        if given is None or (tag and codes.RoomKeys(given).tag != tag):
+            name = st.get("room_name", "")
+            st.close()
+            raise CodeNeeded(name, wrong=True)
+        code = codes.pretty(given)
+        st.put("code", _protect(code))      # saved again, readable by this user next time
+    else:
+        code = _unprotect(st.get("code", ""))
+        if not codes.normalize(code):
+            name = st.get("room_name", "")
+            st.close()
+            raise CodeNeeded(name)
+    keys = codes.RoomKeys(code)
+    if not st.get("tag"):
+        st.put("tag", keys.tag)             # so that a code typed later can be checked against the room
+    node = Node(st, keys, identity())
     node.attach_layers(layers)
     set_current(node)
     if st.get("role") == "host":

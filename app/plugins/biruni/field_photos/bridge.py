@@ -255,7 +255,11 @@ CORE_JS = r"""
 const BR={relays:__RELAYS__,legacyRelays:__LEGACY_RELAYS__,ntfy:'__NTFY__',mqtt:__MQTT__,legacyMqtt:__LEGACY_MQTT__,
  poolK:__POOL_K__,tun:'__TUN__',own:'__OWN__',org:'__ORG__',ownLazyMs:10000,kind:25050,
  ice:[{urls:['stun:stun.l.google.com:19302','stun:stun.cloudflare.com:3478']}]};
-const HOSTSIDE=typeof location!=='undefined'&&location.hostname==='127.0.0.1';
+const HASHP=typeof location!=='undefined'?new URLSearchParams((location.hash||'').slice(1)):new URLSearchParams('');
+/* the computer's own page is the host side of the relays (5 + 3 relays and our own at once) - except a member's room link
+   (team/link.py, &side=m), which is a phone's side in every way: a phone's set of relays, ours only when they fail */
+const HOSTSIDE=typeof location!=='undefined'&&location.hostname==='127.0.0.1'&&HASHP.get('side')!=='m';
+const NONTFY=HASHP.get('nt')==='0';   /* the room link does not use ntfy as a relay (team/link.py opens it as a last step) */
 const POOLV=typeof location!=='undefined'&&new URLSearchParams((location.hash||'').slice(1)).get('p')==='2';
 const enc=new TextEncoder(),dec=new TextDecoder();
 const b64u={enc:b=>{let s='';const a=new Uint8Array(b);for(let i=0;i<a.length;i++)s+=String.fromCharCode(a[i]);
@@ -643,7 +647,7 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
  _ownDelay(){return (!HOSTSIDE&&NETM.ownNeeded())?0:(BR.ownLazyMs!=null?BR.ownLazyMs:10000)},
  _checkOwn(){if(HOSTSIDE||!BR.own)return;const now=Date.now();
   const p=typeof LAD==='object'&&LAD.primary?LAD.primary(now):null;
-  const good=!!(p&&(p.id==='direct'||p.id==='tunnel'||p.id==='org'));
+  const good=!!(p&&(p.id==='direct'||p.id==='tunnel'||p.id==='org'))||(typeof LINKGOOD==='function'&&LINKGOOD());
   if(good){if(!this._goodSince)this._goodSince=now;
    if(this._own&&(now-this._goodSince)>=60000){this._own.close();this.relays=this.relays.filter(r=>r!==this._own);this._own=null}
    return}
@@ -680,7 +684,7 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
   this._startedAt=Date.now();this._lastPcAt=this._startedAt;this._pcHeard=false;this._heardOther=false;this._goodSince=0;
   const nUrls=this._pick('nostr'),mUrls=this._pick('mqtt');
   this._tried={nostr:new Set(nUrls),mqtt:new Set(mUrls)};
-  this.relays=nUrls.map(u=>new NostrRelay(u,this)).concat([new NtfyRelay(this)])
+  this.relays=nUrls.map(u=>new NostrRelay(u,this)).concat(NONTFY?[]:[new NtfyRelay(this)])
    .concat(mUrls.map(u=>new MqttRelay(u,this)));
   if(HOSTSIDE&&BR.own){this._own=new OwnRelay(this,BR.own,'own');this.relays.push(this._own)}
   else if(!HOSTSIDE&&BR.own){const lm=this._ownDelay();
@@ -695,7 +699,7 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
   this._startedAt=now;this._lastPcAt=now;this._pcHeard=false;this._heardOther=false;this._goodSince=0;
   const nUrls=this._pick('nostr'),mUrls=this._pick('mqtt');
   this._tried={nostr:new Set(nUrls),mqtt:new Set(mUrls)};
-  this.relays=nUrls.map(u=>new NostrRelay(u,this)).concat([new NtfyRelay(this)])
+  this.relays=nUrls.map(u=>new NostrRelay(u,this)).concat(NONTFY?[]:[new NtfyRelay(this)])
    .concat(mUrls.map(u=>new MqttRelay(u,this))).concat(kept);
   if(orgH)this.org(orgH);
   if(tunH)this.tunnel(tunH);

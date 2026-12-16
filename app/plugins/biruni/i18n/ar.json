@@ -10766,5 +10766,12 @@
  "Share link": "إظهار الرابط للهواتف",
  "Running": "قيد التشغيل",
  "Skipped a comment from another review or author.": "جرى تخطي تعليق من مراجعة أخرى أو من كاتب آخر.",
- "Import it anyway?": "هل تريد استيراده مع ذلك؟"
+ "Import it anyway?": "هل تريد استيراده مع ذلك؟",
+ "The shared layer {name} left the project. Its changes are no longer sent to the room from this computer.": "خرجت الطبقة المشتركة {name} من المشروع. لم تعد تغييراتها تُرسل إلى الغرفة من هذا الحاسوب.",
+ "This map belongs to the room {name}, but the code saved for it cannot be read on this computer. Enter the room's code to follow it.": "هذه الخريطة تابعة للغرفة {name}، لكن الرمز المحفوظ لها لا يمكن قراءته على هذا الحاسوب. أدخل رمز الغرفة لمتابعتها.",
+ "That is not this room's code. ": "هذا ليس رمز هذه الغرفة. ",
+ "The room of this map ({name}) was not opened: its code cannot be read on this computer. Open the map again and enter the room's code.": "لم تُفتح غرفة هذه الخريطة ({name}) لأن رمزها لا يمكن قراءته على هذا الحاسوب. افتح الخريطة من جديد وأدخل رمز الغرفة.",
+ "The clock of this computer is wrong. Set the date and time of Windows correctly (with automatic time on), then join again.": "ساعة هذا الحاسوب غير صحيحة. اضبط تاريخ ويندوز ووقته ضبطًا صحيحًا (مع تفعيل الوقت التلقائي)، ثم انضم من جديد.",
+ "The clock of this computer is wrong, so the room's host refuses its messages. Set the date and time of Windows correctly. Your edits wait until then.": "ساعة هذا الحاسوب غير صحيحة، لذلك يرفض مضيف الغرفة رسائله. اضبط تاريخ ويندوز ووقته. تبقى تعديلاتك محفوظة في الانتظار إلى ذلك الحين.",
+ "The file could not be saved: {e}": "تعذر حفظ الملف: {e}"
 }

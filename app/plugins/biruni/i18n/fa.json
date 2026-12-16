@@ -10766,5 +10766,12 @@
  "Share link": "نمایش پیوند به تلفن‌ها",
  "Running": "در حال اجرا",
  "Skipped a comment from another review or author.": "یادداشتی از بازبینی یا نویسنده‌ای دیگر نادیده گرفته شد.",
- "Import it anyway?": "با این حال وارد شود؟"
+ "Import it anyway?": "با این حال وارد شود؟",
+ "The shared layer {name} left the project. Its changes are no longer sent to the room from this computer.": "لایهٔ مشترک {name} از پروژه بیرون رفت. تغییرات آن دیگر از این رایانه به اتاق فرستاده نمی‌شود.",
+ "This map belongs to the room {name}, but the code saved for it cannot be read on this computer. Enter the room's code to follow it.": "این نقشه از آنِ اتاق {name} است، اما کد ذخیره‌شدهٔ آن روی این رایانه خوانده نمی‌شود. برای پیگیری، کد اتاق را وارد کنید.",
+ "That is not this room's code. ": "این کدِ این اتاق نیست. ",
+ "The room of this map ({name}) was not opened: its code cannot be read on this computer. Open the map again and enter the room's code.": "اتاق این نقشه ({name}) باز نشد، چون کد آن روی این رایانه خوانده نمی‌شود. نقشه را دوباره باز کنید و کد اتاق را وارد کنید.",
+ "The clock of this computer is wrong. Set the date and time of Windows correctly (with automatic time on), then join again.": "ساعت این رایانه نادرست است. تاریخ و ساعت ویندوز را درست کنید (با زمان خودکار) و دوباره بپیوندید.",
+ "The clock of this computer is wrong, so the room's host refuses its messages. Set the date and time of Windows correctly. Your edits wait until then.": "ساعت این رایانه نادرست است و میزبان اتاق پیام‌هایش را نمی‌پذیرد. تاریخ و ساعت ویندوز را درست کنید. ویرایش‌های شما تا آن زمان منتظر می‌مانند.",
+ "The file could not be saved: {e}": "فایل ذخیره نشد: {e}"
 }

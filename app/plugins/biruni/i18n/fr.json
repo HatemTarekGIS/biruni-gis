@@ -10766,5 +10766,12 @@
  "Share link": "Montrer le lien aux téléphones",
  "Running": "En marche",
  "Skipped a comment from another review or author.": "Un commentaire d’une autre revue ou d’un autre auteur a été ignoré.",
- "Import it anyway?": "L’importer quand même ?"
+ "Import it anyway?": "L’importer quand même ?",
+ "The shared layer {name} left the project. Its changes are no longer sent to the room from this computer.": "La couche partagée {name} a quitté le projet. Ses modifications ne sont plus envoyées à la salle depuis cet ordinateur.",
+ "This map belongs to the room {name}, but the code saved for it cannot be read on this computer. Enter the room's code to follow it.": "Cette carte appartient à la salle {name}, mais le code enregistré est illisible sur cet ordinateur. Saisissez le code de la salle pour la suivre.",
+ "That is not this room's code. ": "Ce n’est pas le code de cette salle. ",
+ "The room of this map ({name}) was not opened: its code cannot be read on this computer. Open the map again and enter the room's code.": "La salle de cette carte ({name}) n’a pas été ouverte : son code est illisible sur cet ordinateur. Rouvrez la carte et saisissez le code de la salle.",
+ "The clock of this computer is wrong. Set the date and time of Windows correctly (with automatic time on), then join again.": "L’horloge de cet ordinateur est fausse. Réglez la date et l’heure de Windows (avec l’heure automatique), puis rejoignez à nouveau.",
+ "The clock of this computer is wrong, so the room's host refuses its messages. Set the date and time of Windows correctly. Your edits wait until then.": "L’horloge de cet ordinateur est fausse, l’hôte de la salle refuse donc ses messages. Réglez la date et l’heure de Windows. Vos modifications attendent jusque-là.",
+ "The file could not be saved: {e}": "Le fichier n’a pas pu être enregistré : {e}"
 }

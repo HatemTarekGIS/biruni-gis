@@ -55,6 +55,8 @@ import json
 import os
 import queue
 import re
+import shutil
+import tempfile
 import threading
 import time
 import uuid
@@ -95,7 +97,7 @@ REKEY_KEEP_DAYS = 90              # days a rekey notice stays in the old room fo
 _NAME = re.compile(r"^\d{6}-[0-9a-f]{12}\.bpf$")
 _HEAD_RE = re.compile(r"^head-(\d{6})\.bph$")
 _SNAP_RE = re.compile(r"^snap-(\d{8})-(\d{2})\.bpf$")
-_MARKER_RE = re.compile(r"^room-(\d{4})\.bpr$")
+_MARKER_RE = re.compile(r"^room-(\d{4})(?:-([0-9A-Za-z]{1,16}))?\.bpr$")
 _JOIN_RE = re.compile(r"^join-(\d{6})\.bpj$")
 _WELCOME_RE = re.compile(r"^welcome-([0-9a-f]{16})-(\d{4})\.bpw$")
 _BASE_RE = re.compile(r"^base-([0-9a-f]{12})-(\d{4})\.bpb$")
@@ -116,13 +118,52 @@ def _read(path):
         return f.read()
 
 
+class _Staged:
+    """A file's worth of data waiting on disk (a part of a big base package): ``_write_once`` copies it to its place and
+    removes it, so a package of 2 GB is never in memory whole."""
+
+    def __init__(self, path, size):
+        self.path = path
+        self.size = size
+
+    def __len__(self):
+        return self.size
+
+
 def _write_once(path, data):
     tmp = path + ".tmp"
+    if isinstance(data, _Staged):
+        shutil.copyfile(data.path, tmp)
+        with open(tmp, "rb+") as f:
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+        try:
+            os.remove(data.path)
+        except OSError:
+            pass
+        return
     with open(tmp, "wb") as f:
         f.write(data)
         f.flush()
         os.fsync(f.fileno())
     os.replace(tmp, path)
+
+
+def _sha_file(path, limit=MAX_READ):
+    """(sha256 hex, size) of a file read in pieces; None when it is bigger than ``limit``."""
+    h = hashlib.sha256()
+    n = 0
+    with open(path, "rb") as f:
+        while True:
+            piece = f.read(1 << 20)
+            if not piece:
+                break
+            n += len(piece)
+            if n > limit:
+                return None
+            h.update(piece)
+    return h.hexdigest(), n
 
 
 def _sha(data):
@@ -135,7 +176,11 @@ def _node_roster(node):
     return [dict(m) for m in (node.roster or node.store.get("roster") or [])]
 
 
-def _marker_name(epoch):
+def _marker_name(epoch, maker=None):
+    """``room-<epoch>.bpr`` (the name computers of version 0.4.1 read), or - with the maker - ``room-<epoch>-<maker>.bpr``:
+    two members that take the room at the same moment each get a file of their own."""
+    if maker:
+        return f"room-{int(epoch):04d}-{str(maker)[:8]}.bpr"
     return f"room-{int(epoch):04d}.bpr"
 
 
@@ -149,53 +194,82 @@ class _MemStore:
         return self._d.get(k, default)
 
 
-def read_marker(base, key, tag, roster=None, store=None, lookup=None, current_epoch=None, refused=None):
-    """Return the newest valid room marker dict in ``base``, or None."""
+def read_marker(base, key, tag, roster=None, store=None, lookup=None, current_epoch=None, refused=None,
+                me=None, host=False):
+    """Return the room marker dict that holds the room in ``base``, or None.
+
+    The newest epoch with a valid marker; when several makers wrote one at that epoch (they took the room at the same
+    moment) the earlier in the join order holds it (its rank in ``roster``, else the rank the marker carries), then the
+    smaller id - the same answer on every computer. ``me``/``host``: this computer, and whether it is the host - a marker
+    of ANOTHER maker at the epoch it holds counts only when that maker may host (the owner's list, ``store``): a member
+    without the right must not be able to make a host step down by writing one."""
     if not base or not os.path.isdir(base):
         return None
     try:
         entries = os.listdir(base)
     except OSError:
         return None
-    cands = []
+    by_epoch = {}
     for fname in entries:
         m = _MARKER_RE.match(fname)
         if m:
-            cands.append((int(m.group(1)), fname))
-    cands.sort(key=lambda x: -x[0])
-    for file_epoch, fname in cands:
-        path = os.path.join(base, fname)
-        try:
-            if os.path.getsize(path) > MAX_READ:
+            by_epoch.setdefault(int(m.group(1)), []).append(fname)
+    for file_epoch in sorted(by_epoch, reverse=True):
+        valid = []
+        for fname in sorted(by_epoch[file_epoch]):
+            body = _marker_body(base, fname, key, tag, file_epoch, roster)
+            if body is None:
                 continue
-            blob = _read(path)
-        except OSError:
-            continue
-        if len(blob) > MAX_READ:
-            continue
-        try:
-            body = json.loads(crypto.unseal(key, blob, MARKER_AAD, max_size=8 << 20).decode("utf-8"))
-        except (crypto.CryptoError, ValueError, UnicodeDecodeError):
-            continue
-        if not isinstance(body, dict) or body.get("kind") != "marker" or body.get("room") != tag:
-            continue
-        if not pigeon._signed_ok(body):
-            continue
-        ep = body.get("epoch")
-        if type(ep) is not int or ep != file_epoch:
-            continue
-        maker = str(body.get("maker") or "")
-        if roster is not None:
-            who = next((m for m in roster if m.get("id") == maker), None)
-            if who is None or who.get("state") == "out" or not who.get("pub") or who["pub"] != body.get("pub"):
-                continue
-        if store is not None and lookup is not None and current_epoch is not None and ep > int(current_epoch):
-            if not rules.may_host(store, lookup, maker):
-                if refused is not None:
-                    refused.append(maker)
-                continue
-        return body
+            ep, maker = body["epoch"], str(body.get("maker") or "")
+            if store is not None and lookup is not None and current_epoch is not None and (
+                    ep > int(current_epoch) or (host and ep == int(current_epoch) and maker != me)):
+                if not rules.may_host(store, lookup, maker):
+                    if refused is not None and maker not in refused:
+                        refused.append(maker)
+                    continue
+            valid.append(body)
+        if valid:
+            valid.sort(key=lambda b: (_marker_rank(b, roster), str(b.get("maker") or "")))
+            return valid[0]
     return None
+
+
+def _marker_rank(body, roster):
+    who = next((m for m in roster or [] if m.get("id") == body.get("maker")), None)
+    try:
+        return int((who or {}).get("rank", body.get("rank", 99)))
+    except (TypeError, ValueError):
+        return 99
+
+
+def _marker_body(base, fname, key, tag, file_epoch, roster):
+    """The checked body of one marker file, or None (too big, not ours, not signed, not a member of the roster ...)."""
+    path = os.path.join(base, fname)
+    try:
+        if os.path.getsize(path) > MAX_READ:
+            return None
+        blob = _read(path)
+    except OSError:
+        return None
+    if len(blob) > MAX_READ:
+        return None
+    try:
+        body = json.loads(crypto.unseal(key, blob, MARKER_AAD, max_size=8 << 20).decode("utf-8"))
+    except (crypto.CryptoError, ValueError, UnicodeDecodeError):
+        return None
+    if not isinstance(body, dict) or body.get("kind") != "marker" or body.get("room") != tag:
+        return None
+    if not pigeon._signed_ok(body):
+        return None
+    ep = body.get("epoch")
+    if type(ep) is not int or ep != file_epoch:
+        return None
+    maker = str(body.get("maker") or "")
+    if roster is not None:
+        who = next((m for m in roster if m.get("id") == maker), None)
+        if who is None or who.get("state") == "out" or not who.get("pub") or who["pub"] != body.get("pub"):
+            return None
+    return body
 
 
 def _write_marker_file(node, base, at=0, prev_sid=None):
@@ -211,9 +285,13 @@ def _write_marker_file(node, base, at=0, prev_sid=None):
         "epoch": epoch,
         "at": int(at),
         "prev_sid": prev_sid,
+        "rank": int(node.my_rank()),      # the tie of two hosts at one epoch goes to the earlier in the join order
     }
     blob = crypto.seal(node.keys.key, crypto.canonical(pigeon._sign(node, body)), MARKER_AAD)
-    _write_once(os.path.join(base, _marker_name(epoch)), blob)
+    _write_once(os.path.join(base, _marker_name(epoch, node.me_id)), blob)
+    legacy = os.path.join(base, _marker_name(epoch))
+    if not os.path.exists(legacy):   # computers of version 0.4.1 read only this name; never over another host's file
+        _write_once(legacy, blob)
     node.store.put("folder_made", node.keys.tag)
 
 
@@ -453,45 +531,58 @@ def unseal_welcome(data, box_priv, joiner_id, marker_pub, marker_maker, tag):
 
 
 def extract_base(host_dir, base_info, dest_folder, report=lambda *a: None, parts_data=None):
-    """Verify SHA, unseal, and extract base package parts into ``dest_folder`` safely."""
+    """Verify SHA, unseal, and extract base package parts into ``dest_folder`` safely.
+
+    One part at a time: each is read, checked and unsealed, and its bytes go to a zip file on disk (never the whole
+    package in memory); the files are copied out of that zip in pieces."""
     pkg_id = str(base_info["id"])
     pkg_key = crypto.unb64(base_info["key"])
     parts = list(base_info.get("parts") or [])
-    buf = bytearray()
     total_parts = len(parts)
-    for i, part in enumerate(parts):
-        report("downloading", i + 1, total_parts)
-        pname = part["name"]
-        if parts_data is not None and pname in parts_data:
-            blob = parts_data[pname]
-        else:
-            fpath = os.path.join(host_dir, pname)
-            blob = _read(fpath)
-        if len(blob) > MAX_READ or _sha(blob) != part["sha"]:
-            raise ValueError(f"damaged base package part: {pname}")
-        aad = (BASE_AAD.decode("ascii") + f"{pkg_id}|{i}").encode("utf-8")
-        chunk = crypto.unseal(pkg_key, blob, aad, max_size=MAX_READ)
-        buf.extend(chunk)
-        if len(buf) > MAX_BASE:
-            raise ValueError("base package too large")
     os.makedirs(dest_folder, exist_ok=True)
-    with zipfile.ZipFile(io.BytesIO(bytes(buf)), "r") as zf:
-        total_out = 0
-        items = []
-        for info in zf.infolist():
-            if info.is_dir():
-                continue
-            dest = snapshot.inside(dest_folder, info.filename)
-            if dest is None:
-                raise ValueError(f"unsafe file name in base package: {info.filename!r}")
-            total_out += max(0, int(info.file_size))
-            if total_out > MAX_BASE:
-                raise ValueError("base package too large")
-            items.append((info, dest))
-        for info, dest in items:
-            os.makedirs(os.path.dirname(dest), exist_ok=True)
-            with zf.open(info, "r") as src, open(dest, "wb") as dst:
-                dst.write(src.read())
+    fd, tmp_zip = tempfile.mkstemp(prefix=".base-", suffix=".zip", dir=dest_folder)
+    try:
+        size = 0
+        with os.fdopen(fd, "wb") as out_f:
+            for i, part in enumerate(parts):
+                report("downloading", i + 1, total_parts)
+                pname = part["name"]
+                if parts_data is not None and pname in parts_data:
+                    blob = parts_data[pname]
+                else:
+                    fpath = os.path.join(host_dir, pname)
+                    blob = _read(fpath)
+                if len(blob) > MAX_READ or _sha(blob) != part["sha"]:
+                    raise ValueError(f"damaged base package part: {pname}")
+                aad = (BASE_AAD.decode("ascii") + f"{pkg_id}|{i}").encode("utf-8")
+                chunk = crypto.unseal(pkg_key, blob, aad, max_size=MAX_READ)
+                size += len(chunk)
+                if size > MAX_BASE:
+                    raise ValueError("base package too large")
+                out_f.write(chunk)
+                del blob, chunk
+        with zipfile.ZipFile(tmp_zip, "r") as zf:
+            total_out = 0
+            items = []
+            for info in zf.infolist():
+                if info.is_dir():
+                    continue
+                dest = snapshot.inside(dest_folder, info.filename)
+                if dest is None:
+                    raise ValueError(f"unsafe file name in base package: {info.filename!r}")
+                total_out += max(0, int(info.file_size))
+                if total_out > MAX_BASE:
+                    raise ValueError("base package too large")
+                items.append((info, dest))
+            for info, dest in items:
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                with zf.open(info, "r") as src, open(dest, "wb") as dst:
+                    shutil.copyfileobj(src, dst, 1 << 20)
+    finally:
+        try:
+            os.remove(tmp_zip)
+        except OSError:
+            pass
     with open(os.path.join(dest_folder, "versions.json"), encoding="utf-8") as f:
         v = json.load(f)
     files = {k: n for k, n in (v.get("layer_files") or {}).items() if snapshot.safe_relative(n)}
@@ -535,7 +626,6 @@ def _scan_welcome_and_base(hd, fmap, me_id, box_priv, marker, tag, out, min_made
             continue
         if wbody.get("kind") != "welcome" or not wbody.get("base"):
             continue
-        parts_data = {}
         ready = True
         for part in wbody["base"].get("parts") or []:
             pname = part["name"]
@@ -550,23 +640,20 @@ def _scan_welcome_and_base(hd, fmap, me_id, box_priv, marker, tag, out, min_made
                 ready = False
                 break
             try:
-                if os.path.getsize(ppath) > MAX_READ:
-                    ready = False
-                    break
-                pdata = _read(ppath)
+                got = _sha_file(ppath)      # in pieces: a 2 GB package is never held whole
             except OSError:
                 out["unreadable"] += 1
                 out["pending"] += 1
                 ready = False
                 break
-            if len(pdata) > MAX_READ or _sha(pdata) != part["sha"]:
+            if got is None or got[0] != part["sha"]:
                 out["pending"] += 1
                 ready = False
                 break
-            parts_data[pname] = pdata
         if ready:
+            # the parts are read again, one at a time and checked again, when the package is unpacked (extract_base)
             return {"key": os.path.basename(hd) + "/" + wname + ":" + wsha,
-                    "marker": marker, "welcome": wbody, "parts": parts_data}
+                    "marker": marker, "welcome": wbody, "parts": {}}
     return None
 
 
@@ -781,34 +868,75 @@ class FolderCarrier:
         if sum((base_info.get("files") or {}).values()) > MAX_BASE:
             self._base_too_large()
             return None
-        buf = io.BytesIO()
-        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-            for root_d, _dirs, fnames in os.walk(base_info["dir"]):
-                for fn in sorted(fnames):
-                    full = os.path.join(root_d, fn)
-                    rel = os.path.relpath(full, base_info["dir"]).replace("\\", "/")
-                    zf.write(full, rel)
-        raw_zip = buf.getvalue()
-        if len(raw_zip) > MAX_BASE:
-            self._base_too_large()
-            return None
-        self._base_too_large_flag = False
+        stage_dir = os.path.join(os.path.dirname(st.path), "stage")
+        os.makedirs(stage_dir, exist_ok=True)
+        for old in os.listdir(stage_dir):      # what an earlier, interrupted package left
+            try:
+                if time.time() - os.path.getmtime(os.path.join(stage_dir, old)) > 3600:
+                    os.remove(os.path.join(stage_dir, old))
+            except OSError:
+                pass
+        pkg_id = uuid.uuid4().hex[:12]
+        pkg_key = crypto.random_key()
+        parts = []
+        staged = []
+        fd, tmp_zip = tempfile.mkstemp(prefix="base-", suffix=".zip", dir=stage_dir)
+        os.close(fd)
+        try:
+            # zipped into a file, then read 8 MB at a time, each part sealed and kept in a file of its own until the
+            # worker moves it to the folder: the package (up to 2 GB) is never whole in memory
+            with zipfile.ZipFile(tmp_zip, "w", zipfile.ZIP_DEFLATED) as zf:
+                for root_d, _dirs, fnames in os.walk(base_info["dir"]):
+                    for fn in sorted(fnames):
+                        full = os.path.join(root_d, fn)
+                        rel = os.path.relpath(full, base_info["dir"]).replace("\\", "/")
+                        zf.write(full, rel)
+            if os.path.getsize(tmp_zip) > MAX_BASE:
+                self._base_too_large()
+                return None
+            self._base_too_large_flag = False
+            new_writes = []
+            with open(tmp_zip, "rb") as zin:
+                idx = 0
+                while True:
+                    chunk = zin.read(BASE_PART)
+                    if not chunk and idx:
+                        break
+                    aad = (BASE_AAD.decode("ascii") + f"{pkg_id}|{idx}").encode("utf-8")
+                    sealed = crypto.seal(pkg_key, chunk, aad)
+                    pname = f"base-{pkg_id}-{idx:04d}.bpb"
+                    sfile = os.path.join(stage_dir, pname + ".stage")
+                    with open(sfile, "wb") as sf:
+                        sf.write(sealed)
+                    staged.append(sfile)
+                    new_writes.append((os.path.join(my_dir, pname), _Staged(sfile, len(sealed)), False))
+                    sha = _sha(sealed)
+                    files[pname] = sha
+                    parts.append({"name": pname, "sha": sha, "size": len(sealed)})
+                    idx += 1
+                    short = len(chunk) < BASE_PART
+                    del sealed, chunk
+                    if short:
+                        break
+            writes.extend(new_writes)
+        except BaseException:
+            for sfile in staged:
+                try:
+                    os.remove(sfile)
+                except OSError:
+                    pass
+            for part in parts:
+                files.pop(part["name"], None)
+            raise
+        finally:
+            try:
+                os.remove(tmp_zip)
+            except OSError:
+                pass
         if pkg:
             old_pkgs = list(st.get("folder_old_base_pkgs") or [])
             old_pkgs.append(pkg)
             meta["folder_old_base_pkgs"] = old_pkgs
-        pkg_id = uuid.uuid4().hex[:12]
-        pkg_key = crypto.random_key()
-        parts = []
-        for i in range(0, max(1, len(raw_zip)), BASE_PART):
-            chunk = raw_zip[i:i + BASE_PART]
-            idx = i // BASE_PART
-            aad = (BASE_AAD.decode("ascii") + f"{pkg_id}|{idx}").encode("utf-8")
-            sealed = crypto.seal(pkg_key, chunk, aad)
-            pname = f"base-{pkg_id}-{idx:04d}.bpb"
-            writes.append((os.path.join(my_dir, pname), sealed, False))
-            files[pname] = _sha(sealed)
-            parts.append({"name": pname, "sha": files[pname], "size": len(sealed)})
         new_pkg = {
             "id": pkg_id,
             "key": crypto.b64(pkg_key),
@@ -1323,6 +1451,7 @@ class FolderCarrier:
             lookup=lambda cid: next((m for m in roster if m.get("id") == cid), None),
             current_epoch=ctx["epoch"],
             refused=refused_hosts,
+            me=ctx["me"], host=bool(ctx["host"]),
         )
         if refused_hosts:
             out["refused_host"] = refused_hosts[0]
@@ -1330,7 +1459,10 @@ class FolderCarrier:
             out["state"] = "no-marker"
             return out
 
-        if int(marker.get("epoch", 1)) > ctx["epoch"] and marker.get("maker") != ctx["me"]:
+        # another host holds the room: a later epoch, or - this computer being a host too - the same epoch and the
+        # tie went to the other (the rule in read_marker). Either way this computer steps down, losing nothing.
+        if marker.get("maker") != ctx["me"] and (
+                int(marker.get("epoch", 1)) > ctx["epoch"] or (ctx["host"] and int(marker.get("epoch", 1)) == ctx["epoch"])):
             hd = os.path.join(base, "d-" + marker["maker"])
             if os.path.isdir(hd):
                 try:
