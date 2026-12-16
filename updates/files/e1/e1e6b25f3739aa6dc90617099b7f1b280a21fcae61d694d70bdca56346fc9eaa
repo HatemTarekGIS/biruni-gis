@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="svg30" version="1.1" width="24" height="24">
+  <defs id="defs34" />
+  <g id="g835">
+    <path d="m 2.5,7.4999999 h 19 V 21.5 h -19 z" id="path2" fill="none" stroke="#74808B" stroke-width="1.50" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="m 2.5,2.4999999 h 19 v 5 h -19 z" id="path4" fill="#74808B" fill-opacity="0.30" stroke="#74808B" stroke-width="1.50" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 5,4.9999999 H 9" id="path6" fill="none" stroke="#74808B" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="m 11,4.9999999 h 7.999999" id="path8" fill="none" stroke="#74808B" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 3.7756479,8.7756479 H 20.224352 V 18.724352 H 3.7756479 Z" id="path10" style="fill-rule:evenodd" fill="#B07E1A" fill-opacity="0.30" stroke="#B07E1A" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round" />
+    <g transform="translate(0,-8)" id="g28" style="stroke:#6e97c4">
+      <path d="M 5,18.7 H 9" id="path16" fill="none" stroke="#74808B" stroke-width="1.50" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="m 11,18.7 h 7.999999" id="path18" fill="none" stroke="#74808B" stroke-width="1.50" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M 5,21.7 H 9" id="path20" fill="none" stroke="#74808B" stroke-width="1.50" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="m 11,21.7 h 7.999999" id="path22" fill="none" stroke="#74808B" stroke-width="1.50" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M 5,24.7 H 9" id="path24" fill="none" stroke="#74808B" stroke-width="1.50" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="m 11,24.7 h 7.999999" id="path26" fill="none" stroke="#74808B" stroke-width="1.50" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+  </g>
+</svg>

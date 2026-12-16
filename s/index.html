@@ -1,4 +1,4 @@
-<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Zr/9d0woTaKeNo+2A/alif2xAxlPaeHqFbLpzfPI18M='; style-src 'sha256-4+eusIAYUCpwLckh4a3BKCwcONFfX/xanzjMZFho+6E='; img-src blob:; connect-src wss://nos.lol wss://relay.primal.net wss://nostr.mom wss://relay.snort.social wss://relay.nostr.net wss://offchain.pub wss://nostr.bitcoiner.social wss://yabu.me wss://nostr.red5d.dev wss://nostr.rblb.it https://ntfy.sh wss://ntfy.sh wss://broker.hivemq.com:8884 wss://broker.emqx.io:8084 wss://test.mosquitto.org:8081 wss://broker-cn.emqx.io:8084 wss://relay.biruni-gis.com; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-jR81xSMafb3UpJnk3SzaQnz3D5PuPN/7kTuq0iGTgg8='; style-src 'sha256-4+eusIAYUCpwLckh4a3BKCwcONFfX/xanzjMZFho+6E='; img-src blob:; connect-src wss://nos.lol wss://relay.primal.net wss://nostr.mom wss://relay.snort.social wss://relay.nostr.net wss://offchain.pub wss://nostr.bitcoiner.social wss://yabu.me wss://nostr.red5d.dev wss://nostr.rblb.it https://ntfy.sh wss://ntfy.sh wss://broker.hivemq.com:8884 wss://broker.emqx.io:8084 wss://test.mosquitto.org:8081 wss://broker-cn.emqx.io:8084 wss://relay.biruni-gis.com; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#F4F6F8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0E1114" media="(prefers-color-scheme: dark)">
@@ -133,7 +133,11 @@ dt{color:var(--dim);word-break:break-word}dd{margin:0;word-break:break-word;font
 const BR={relays:["wss://nos.lol", "wss://relay.primal.net", "wss://nostr.mom", "wss://relay.snort.social", "wss://relay.nostr.net", "wss://offchain.pub", "wss://nostr.bitcoiner.social", "wss://yabu.me", "wss://nostr.red5d.dev", "wss://nostr.rblb.it"],legacyRelays:["wss://nos.lol", "wss://relay.primal.net", "wss://nostr.mom"],ntfy:'https://ntfy.sh/',mqtt:["wss://broker.hivemq.com:8884/mqtt", "wss://broker.emqx.io:8084/mqtt", "wss://test.mosquitto.org:8081/mqtt", "wss://broker-cn.emqx.io:8084/mqtt"],legacyMqtt:["wss://broker.hivemq.com:8884/mqtt", "wss://broker.emqx.io:8084/mqtt", "wss://test.mosquitto.org:8081/mqtt"],
  poolK:{"nostr": {"phone": 3, "host": 5, "scan": 8}, "mqtt": {"phone": 2, "host": 3, "scan": 5}},tun:'https://{h}.trycloudflare.com',own:'wss://relay.biruni-gis.com/r/',org:'wss://{h}/r/',ownLazyMs:10000,kind:25050,
  ice:[{urls:['stun:stun.l.google.com:19302','stun:stun.cloudflare.com:3478']}]};
-const HOSTSIDE=typeof location!=='undefined'&&location.hostname==='127.0.0.1';
+const HASHP=typeof location!=='undefined'?new URLSearchParams((location.hash||'').slice(1)):new URLSearchParams('');
+/* the computer's own page is the host side of the relays (5 + 3 relays and our own at once) - except a member's room link
+   (team/link.py, &side=m), which is a phone's side in every way: a phone's set of relays, ours only when they fail */
+const HOSTSIDE=typeof location!=='undefined'&&location.hostname==='127.0.0.1'&&HASHP.get('side')!=='m';
+const NONTFY=HASHP.get('nt')==='0';   /* the room link does not use ntfy as a relay (team/link.py opens it as a last step) */
 const POOLV=typeof location!=='undefined'&&new URLSearchParams((location.hash||'').slice(1)).get('p')==='2';
 const enc=new TextEncoder(),dec=new TextDecoder();
 const b64u={enc:b=>{let s='';const a=new Uint8Array(b);for(let i=0;i<a.length;i++)s+=String.fromCharCode(a[i]);
@@ -521,7 +525,7 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
  _ownDelay(){return (!HOSTSIDE&&NETM.ownNeeded())?0:(BR.ownLazyMs!=null?BR.ownLazyMs:10000)},
  _checkOwn(){if(HOSTSIDE||!BR.own)return;const now=Date.now();
   const p=typeof LAD==='object'&&LAD.primary?LAD.primary(now):null;
-  const good=!!(p&&(p.id==='direct'||p.id==='tunnel'||p.id==='org'));
+  const good=!!(p&&(p.id==='direct'||p.id==='tunnel'||p.id==='org'))||(typeof LINKGOOD==='function'&&LINKGOOD());
   if(good){if(!this._goodSince)this._goodSince=now;
    if(this._own&&(now-this._goodSince)>=60000){this._own.close();this.relays=this.relays.filter(r=>r!==this._own);this._own=null}
    return}
@@ -558,7 +562,7 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
   this._startedAt=Date.now();this._lastPcAt=this._startedAt;this._pcHeard=false;this._heardOther=false;this._goodSince=0;
   const nUrls=this._pick('nostr'),mUrls=this._pick('mqtt');
   this._tried={nostr:new Set(nUrls),mqtt:new Set(mUrls)};
-  this.relays=nUrls.map(u=>new NostrRelay(u,this)).concat([new NtfyRelay(this)])
+  this.relays=nUrls.map(u=>new NostrRelay(u,this)).concat(NONTFY?[]:[new NtfyRelay(this)])
    .concat(mUrls.map(u=>new MqttRelay(u,this)));
   if(HOSTSIDE&&BR.own){this._own=new OwnRelay(this,BR.own,'own');this.relays.push(this._own)}
   else if(!HOSTSIDE&&BR.own){const lm=this._ownDelay();
@@ -573,7 +577,7 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
   this._startedAt=now;this._lastPcAt=now;this._pcHeard=false;this._heardOther=false;this._goodSince=0;
   const nUrls=this._pick('nostr'),mUrls=this._pick('mqtt');
   this._tried={nostr:new Set(nUrls),mqtt:new Set(mUrls)};
-  this.relays=nUrls.map(u=>new NostrRelay(u,this)).concat([new NtfyRelay(this)])
+  this.relays=nUrls.map(u=>new NostrRelay(u,this)).concat(NONTFY?[]:[new NtfyRelay(this)])
    .concat(mUrls.map(u=>new MqttRelay(u,this))).concat(kept);
   if(orgH)this.org(orgH);
   if(tunH)this.tunnel(tunH);
