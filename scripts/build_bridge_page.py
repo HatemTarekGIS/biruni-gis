@@ -221,7 +221,12 @@ assert ("https://www.googleapis.com" in helper and "https://accounts.google.com/
 assert "accounts.google.com" not in page, "the photo page must not load Google's script"
 helper_root = os.path.normpath(out) + "-drive-helper"
 _write(os.path.join(helper_root, "link", "index.html"), helper)
-_write(os.path.join(helper_root, "_headers"), HELPER_HEADERS)
+from biruni.pubmap import signin_page  # noqa: E402
+
+desktop = signin_page.page()
+assert "https://accounts.google.com/gsi/client" in desktop and "localhost" not in desktop
+_write(os.path.join(helper_root, "desktop", "index.html"), desktop)     # Biruni on a computer signs in here
+_write(os.path.join(helper_root, "_headers"), HELPER_HEADERS + "/desktop/*\n  Content-Security-Policy: frame-ancestors 'none'\n")
 print(f"{os.path.join(helper_root, 'link', 'index.html')} "
       "(the Google Drive link page: publish it to the biruni-drive repository)")
 

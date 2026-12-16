@@ -11,7 +11,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFileD
                                  QLabel, QLineEdit, QMessageBox, QProgressDialog, QPushButton, QScrollArea, QTreeWidget,
                                  QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from ..i18n import tr
+from ..i18n import current_code, tr
 from ..version import APP_NAME
 from . import build, gdrive, maps, pack
 
@@ -58,7 +58,7 @@ class PublishMapDialog(QDialog):
         v = QVBoxLayout(body)
         v.setContentsMargins(22, 18, 22, 10)
         v.setSpacing(10)
-        self.online = bool(gdrive.CLIENT_ID)
+        self.online = gdrive.ONLINE
         v.addWidget(self._text(tr(
             "Puts your map online under one link. It opens in any browser, on a phone or a computer, while your "
             "computer is off. Publishing again keeps the same link.") if self.online else tr(
@@ -345,7 +345,7 @@ class PublishMapDialog(QDialog):
         QDesktopServices.openUrl(QUrl(url))
 
     def _sign_in(self):
-        s = gdrive.SignIn(tr("You can close this page and return to Biruni."))
+        s = gdrive.SignIn(tr("You can close this page and return to Biruni."), current_code())
         self._open_browser(s.url)
         gdrive.Drive.keep(self._work(lambda _p, stop: s.wait(stop), tr("Finish signing in to Google in your browser…")))
 

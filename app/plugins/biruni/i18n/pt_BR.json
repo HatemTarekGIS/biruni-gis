@@ -10919,5 +10919,14 @@
  "Export one or more vector layers to an Esri file geodatabase.": "Exporta uma ou mais camadas vetoriais para um geodatabase de arquivos da Esri.",
  "Save the current map view, with a small picture, to return to it later.": "Salva a vista atual do mapa com uma miniatura para voltar a ela depois.",
  "Open the panel of saved views to browse them.": "Abre o painel de vistas salvas para explorá-las.",
- "Play your saved views one after another as a tour.": "Reproduz as vistas salvas uma após a outra como um passeio."
+ "Play your saved views one after another as a tour.": "Reproduz as vistas salvas uma após a outra como um passeio.",
+ "Sign in to publish your map": "Entre para publicar seu mapa",
+ "Biruni puts the map in your own Google Drive. It can see only the files it makes itself, nothing else in your Drive.": "O Biruni coloca o mapa no seu próprio Google Drive. Ele vê apenas os arquivos que ele mesmo cria, nada mais no seu Drive.",
+ "Continue with Google": "Continuar com o Google",
+ "The permission goes to Biruni on this computer only and ends within an hour. On Google's page, tick the box about Google Drive files.": "A permissão vai apenas para o Biruni neste computador e termina em até uma hora. Na página do Google, marque a caixa sobre os arquivos do Google Drive.",
+ "This page opens from Biruni GIS on a computer. In Biruni, choose Publish My Map.": "Esta página é aberta pelo Biruni GIS em um computador. No Biruni, escolha Publicar meu mapa.",
+ "The browser blocked Google's window. Allow pop-up windows for this page, then try again.": "O navegador bloqueou a janela do Google. Permita pop-ups nesta página e tente novamente.",
+ "Google's window was closed before the end. Try again.": "A janela do Google foi fechada antes do fim. Tente novamente.",
+ "Google did not complete the sign-in. Try again.": "O Google não concluiu a entrada. Tente novamente.",
+ "Google's sign-in did not load. Check the internet, then start again from Biruni.": "A entrada do Google não carregou. Verifique a internet e comece novamente pelo Biruni."
 }

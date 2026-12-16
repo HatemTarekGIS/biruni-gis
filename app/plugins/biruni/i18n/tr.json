@@ -10919,5 +10919,14 @@
  "Export one or more vector layers to an Esri file geodatabase.": "Bir veya daha fazla vektör katmanını Esri dosya coğrafi veritabanına aktarır.",
  "Save the current map view, with a small picture, to return to it later.": "Geçerli harita görünümünü, daha sonra dönmek için küçük bir resimle kaydeder.",
  "Open the panel of saved views to browse them.": "Göz atmak için kayıtlı görünümler panelini açar.",
- "Play your saved views one after another as a tour.": "Kayıtlı görünümleri sırayla bir tur olarak oynatır."
+ "Play your saved views one after another as a tour.": "Kayıtlı görünümleri sırayla bir tur olarak oynatır.",
+ "Sign in to publish your map": "Haritanızı yayımlamak için oturum açın",
+ "Biruni puts the map in your own Google Drive. It can see only the files it makes itself, nothing else in your Drive.": "Biruni haritayı kendi Google Drive'ınıza koyar. Yalnızca kendi oluşturduğu dosyaları görür, Drive'ınızdaki başka hiçbir şeyi görmez.",
+ "Continue with Google": "Google ile devam et",
+ "The permission goes to Biruni on this computer only and ends within an hour. On Google's page, tick the box about Google Drive files.": "İzin yalnızca bu bilgisayardaki Biruni'ye gider ve bir saat içinde sona erer. Google sayfasında Google Drive dosyalarıyla ilgili kutuyu işaretleyin.",
+ "This page opens from Biruni GIS on a computer. In Biruni, choose Publish My Map.": "Bu sayfa bilgisayardaki Biruni GIS'ten açılır. Biruni'de Haritamı Yayımla'yı seçin.",
+ "The browser blocked Google's window. Allow pop-up windows for this page, then try again.": "Tarayıcı Google penceresini engelledi. Bu sayfa için açılır pencerelere izin verip yeniden deneyin.",
+ "Google's window was closed before the end. Try again.": "Google penceresi işlem bitmeden kapatıldı. Yeniden deneyin.",
+ "Google did not complete the sign-in. Try again.": "Google oturum açmayı tamamlamadı. Yeniden deneyin.",
+ "Google's sign-in did not load. Check the internet, then start again from Biruni.": "Google oturum açma yüklenmedi. İnternet bağlantınızı denetleyip Biruni'den yeniden başlayın."
 }

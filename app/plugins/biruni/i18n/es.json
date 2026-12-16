@@ -10919,5 +10919,14 @@
  "Export one or more vector layers to an Esri file geodatabase.": "Exporta una o más capas vectoriales a una geodatabase de archivos de Esri.",
  "Save the current map view, with a small picture, to return to it later.": "Guarda la vista actual del mapa con una miniatura para volver a ella más tarde.",
  "Open the panel of saved views to browse them.": "Abre el panel de vistas guardadas para explorarlas.",
- "Play your saved views one after another as a tour.": "Reproduce las vistas guardadas una tras otra como un recorrido."
+ "Play your saved views one after another as a tour.": "Reproduce las vistas guardadas una tras otra como un recorrido.",
+ "Sign in to publish your map": "Inicia sesión para publicar tu mapa",
+ "Biruni puts the map in your own Google Drive. It can see only the files it makes itself, nothing else in your Drive.": "Biruni guarda el mapa en tu propio Google Drive. Solo ve los archivos que él mismo crea, nada más de tu Drive.",
+ "Continue with Google": "Continuar con Google",
+ "The permission goes to Biruni on this computer only and ends within an hour. On Google's page, tick the box about Google Drive files.": "El permiso llega solo a Biruni en este equipo y termina en una hora. En la página de Google, marca la casilla sobre los archivos de Google Drive.",
+ "This page opens from Biruni GIS on a computer. In Biruni, choose Publish My Map.": "Esta página se abre desde Biruni GIS en un equipo. En Biruni, elige Publicar mi mapa.",
+ "The browser blocked Google's window. Allow pop-up windows for this page, then try again.": "El navegador bloqueó la ventana de Google. Permite las ventanas emergentes en esta página y vuelve a intentarlo.",
+ "Google's window was closed before the end. Try again.": "La ventana de Google se cerró antes de terminar. Vuelve a intentarlo.",
+ "Google did not complete the sign-in. Try again.": "Google no completó el inicio de sesión. Vuelve a intentarlo.",
+ "Google's sign-in did not load. Check the internet, then start again from Biruni.": "No se cargó el inicio de sesión de Google. Comprueba la conexión a internet y empieza de nuevo desde Biruni."
 }

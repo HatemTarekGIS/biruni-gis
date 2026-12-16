@@ -37,11 +37,12 @@ Not covered: geometry, layer names, the title, and colours themselves (a reader 
 - Without WebGL the search and the details still work.
 
 ## Google Drive
-Publisher (`gdrive.py`): desktop sign-in in the browser with PKCE and a loopback address, no client secret (this
-repository is public). Scope `drive.file`. The refresh token is kept with DPAPI. The file has a name that says nothing,
+Publisher (`gdrive.py`, `signin_page.py`): the browser opens https://drive.biruni-gis.com/desktop/ (repository
+biruni-drive), which asks Google with the project's web client and posts the permission to this PC's loopback address.
+Google's desktop client type needs a secret at the token address even with PKCE, so it is not used. Scope `drive.file`. The permission lives in memory for at most an hour; nothing is kept. The file has a name that says nothing,
 is readable by link and not searchable. Every publish updates the same file, so the link stays, and deletes the older
 revisions. Pause removes the link permission; remove deletes the file. 30 uploads a day for a map, 60 seconds apart.
-Without `CLIENT_ID` the window only saves files.
+With `BIRUNI_PUBMAP_FILE_ONLY` set the window only saves files.
 
 Reader (`web/app.js`): the copy on the device at once; then one metadata request, at most every 10 minutes on opening
 and 30 while visible; then one whole download when the revision is another. One download at a time across tabs, 20 an

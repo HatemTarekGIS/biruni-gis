@@ -10919,5 +10919,14 @@
  "Export one or more vector layers to an Esri file geodatabase.": "Exporte une ou plusieurs couches vectorielles vers une géodatabase fichier Esri.",
  "Save the current map view, with a small picture, to return to it later.": "Enregistre la vue actuelle de la carte avec une miniature pour y revenir plus tard.",
  "Open the panel of saved views to browse them.": "Ouvre le panneau des vues enregistrées pour les parcourir.",
- "Play your saved views one after another as a tour.": "Lit les vues enregistrées l’une après l’autre comme une visite."
+ "Play your saved views one after another as a tour.": "Lit les vues enregistrées l’une après l’autre comme une visite.",
+ "Sign in to publish your map": "Connectez-vous pour publier votre carte",
+ "Biruni puts the map in your own Google Drive. It can see only the files it makes itself, nothing else in your Drive.": "Biruni place la carte dans votre propre Google Drive. Il ne voit que les fichiers qu’il crée lui-même, rien d’autre dans votre Drive.",
+ "Continue with Google": "Continuer avec Google",
+ "The permission goes to Biruni on this computer only and ends within an hour. On Google's page, tick the box about Google Drive files.": "L’autorisation va uniquement à Biruni sur cet ordinateur et prend fin dans l’heure. Sur la page de Google, cochez la case concernant les fichiers Google Drive.",
+ "This page opens from Biruni GIS on a computer. In Biruni, choose Publish My Map.": "Cette page s’ouvre depuis Biruni GIS sur un ordinateur. Dans Biruni, choisissez Publier ma carte.",
+ "The browser blocked Google's window. Allow pop-up windows for this page, then try again.": "Le navigateur a bloqué la fenêtre de Google. Autorisez les fenêtres contextuelles pour cette page, puis réessayez.",
+ "Google's window was closed before the end. Try again.": "La fenêtre de Google a été fermée avant la fin. Réessayez.",
+ "Google did not complete the sign-in. Try again.": "Google n’a pas terminé la connexion. Réessayez.",
+ "Google's sign-in did not load. Check the internet, then start again from Biruni.": "La connexion Google ne s’est pas chargée. Vérifiez internet, puis recommencez depuis Biruni."
 }

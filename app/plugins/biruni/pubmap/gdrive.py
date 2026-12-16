@@ -1,35 +1,30 @@
 """A published map in the publisher's own Google Drive: sign in, upload, share by link, pause, remove.
 
-Sign-in: Google's flow for desktop apps (browser, loopback address, PKCE). No client secret exists in Biruni: this
-repository is public. The only permission asked for is drive.file: the files that Biruni itself made. The refresh
-token is kept encrypted for this Windows user (DPAPI), or only in memory when that is not possible.
+Sign-in: Biruni's own page (drive.biruni-gis.com/desktop/, signin_page.py) asks Google in the browser and hands the
+permission to this PC's loopback address. Google's flow for desktop apps needs a client secret (tried 2026-12-16:
+"client_secret is missing"), and a public repository cannot keep one. The only permission asked for is drive.file: the
+files that Biruni itself made. It lasts an hour and lives in memory only; after that one more click signs in again.
 
 Google sees an encrypted file with a name that says nothing about the map. Nothing here touches Qt widgets: every
 call blocks, so the window runs it in a thread.
 """
-import base64
-import hashlib
 import hmac
 import html
 import json
 import os
 import random
+import re
 import secrets
-import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-# The "Desktop app" client of the Google Cloud project biruni-gis. Empty: publishing online is not offered.
-CLIENT_ID = os.environ.get("BIRUNI_PUBMAP_CLIENT") or ""
-SCOPE = "https://www.googleapis.com/auth/drive.file"
+ONLINE = not os.environ.get("BIRUNI_PUBMAP_FILE_ONLY")      # False: the window only saves files
 # tests point these at a fake on this PC
 API = os.environ.get("BIRUNI_PUBMAP_API") or "https://www.googleapis.com"
-AUTH = os.environ.get("BIRUNI_PUBMAP_AUTH") or "https://accounts.google.com/o/oauth2/v2/auth"
-OAUTH = os.environ.get("BIRUNI_PUBMAP_OAUTH") or "https://oauth2.googleapis.com"
-SETTING = "biruni/pubmap/drive"
+SIGNIN_PAGE = os.environ.get("BIRUNI_PUBMAP_SIGNIN") or "https://drive.biruni-gis.com/desktop/"
 CHUNK = 1024 * 1024            # a multiple of 256 KiB, as Drive asks
 SIGN_IN_SECONDS = 300
 RETRY = (2, 8)                 # seconds before the second and the third try, plus up to one at random
@@ -50,10 +45,6 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 _opener = urllib.request.build_opener(_NoRedirect)
-
-
-def _b64u(b):
-    return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
 
 
 def _http(method, url, body=None, headers=None, timeout=60):
@@ -88,10 +79,12 @@ def _reason(data):
 
 # ---- sign-in --------------------------------------------------------------------------------------------------------
 class SignIn:
-    """One sign-in: open .url in the browser, then wait() for the answer on this PC."""
+    """One sign-in: open .url in the browser, then wait() for the answer on this PC. The page there (signin_page.py)
+    asks Google and sends the permission to this address only, in the body of one form: never in an address, so it is
+    in no browser history. `state` is the proof that the answer belongs to this sign-in."""
 
-    def __init__(self, page_text=""):
-        self.state, self.verifier = secrets.token_hex(16), _b64u(secrets.token_bytes(48))
+    def __init__(self, page_text="", lang="en"):
+        self.state = secrets.token_hex(16)
         self.answer, me = None, self
         page = ('<!doctype html><html dir="auto"><head><meta charset="utf-8"><title>Biruni GIS</title></head>'
                 '<body style="font:18px system-ui,Segoe UI,sans-serif;text-align:center;padding:15vh 20px">'
@@ -100,38 +93,43 @@ class SignIn:
         class Back(BaseHTTPRequestHandler):
             timeout = 10
 
+            def do_POST(self):
+                try:
+                    n = int(self.headers.get("Content-Length") or 0)
+                except ValueError:
+                    n = -1
+                f = {}
+                if 0 < n <= 8192 and self.path == "/" and self.headers.get("Host") == f"127.0.0.1:{me.port}":
+                    f = urllib.parse.parse_qs(self.rfile.read(n).decode("ascii", "replace"), max_num_fields=8)
+                f = {k: v[0] for k, v in f.items() if len(v) == 1}
+                ok = me.answer is None and hmac.compare_digest(f.get("state", "").encode(), me.state.encode())
+                if ok:                            # anything else is not our page's answer: the wait goes on
+                    me.answer = f
+                self._say(200 if ok else 404, page if ok else b"")
+
             def do_GET(self):
-                u = urllib.parse.urlsplit(self.path)
-                q = urllib.parse.parse_qs(u.query)
-                ok = (u.path == "/" and self.headers.get("Host") == f"127.0.0.1:{me.port}"
-                      and len(q.get("state", [])) == 1 and me.answer is None
-                      and hmac.compare_digest(q["state"][0].encode(), me.state.encode()))
-                if ok:                            # anything else is not Google's answer: the wait goes on
-                    me.answer = {k: v[0] for k, v in q.items() if len(v) == 1}
-                self.send_response(200 if ok else 404)
-                for k, v in (("Content-Type", "text/html; charset=utf-8"), ("Content-Length", str(len(page) if ok else 0)),
+                self._say(404, b"")
+
+            def _say(self, code, body):
+                self.send_response(code)
+                for k, v in (("Content-Type", "text/html; charset=utf-8"), ("Content-Length", str(len(body))),
                              ("Cache-Control", "no-store"), ("Referrer-Policy", "no-referrer"),
                              ("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'"),
                              ("Connection", "close")):
                     self.send_header(k, v)
                 self.end_headers()
-                if ok:
-                    self.wfile.write(page)
+                self.wfile.write(body)
 
-            def log_message(self, *_a):           # the address holds the code: never logged
+            def log_message(self, *_a):           # nothing of a sign-in is logged
                 pass
 
         self.server = HTTPServer(("127.0.0.1", 0), Back)
         self.server.timeout = 0.3
         self.port = self.server.server_port
-        self.redirect = f"http://127.0.0.1:{self.port}"
-        self.url = AUTH + "?" + urllib.parse.urlencode({
-            "client_id": CLIENT_ID, "redirect_uri": self.redirect, "response_type": "code", "scope": SCOPE,
-            "state": self.state, "code_challenge_method": "S256", "prompt": "select_account",
-            "code_challenge": _b64u(hashlib.sha256(self.verifier.encode()).digest())})
+        self.url = SIGNIN_PAGE + "#" + urllib.parse.urlencode({"port": self.port, "state": self.state, "lang": lang})
 
     def wait(self, cancelled=lambda: False, seconds=SIGN_IN_SECONDS):
-        """-> {access, until, refresh}"""
+        """-> {access, until}"""
         end = time.monotonic() + seconds
         try:
             while self.answer is None:
@@ -140,28 +138,19 @@ class SignIn:
                 self.server.handle_request()
         finally:
             self.server.server_close()
-        if "code" not in self.answer:
-            raise DriveError("denied" if self.answer.get("error") == "access_denied" else "other",
-                             self.answer.get("error", ""))
-        return _tokens({"grant_type": "authorization_code", "code": self.answer["code"],
-                        "redirect_uri": self.redirect, "code_verifier": self.verifier})
-
-
-def _tokens(form):
-    st, _h, data = _http("POST", OAUTH + "/token", urllib.parse.urlencode(dict(form, client_id=CLIENT_ID)).encode(),
-                         {"Content-Type": "application/x-www-form-urlencoded"})
-    d = _json(data)
-    if st != 200 or not d.get("access_token"):
-        raise DriveError("signin" if st in (400, 401) else "other", f"{st} {d.get('error_description') or d.get('error') or ''}")
-    if "scope" in d and SCOPE not in str(d["scope"]).split():
-        raise DriveError("scope")                 # the box on Google's page was not ticked
-    return {"access": d["access_token"], "until": time.time() + min(int(d.get("expires_in") or 3600), 3600) - 60,
-            "refresh": d.get("refresh_token") or form.get("refresh_token") or ""}
+        token, e = self.answer.get("token", ""), self.answer.get("error", "")
+        if not token or not re.fullmatch(r"[\x21-\x7e]{1,4096}", token):
+            raise DriveError(e if e in ("denied", "scope") else "other", e[:60])
+        try:
+            secs = int(self.answer.get("seconds") or 3600)
+        except ValueError:
+            secs = 3600
+        return {"access": token, "until": time.time() + max(0, min(secs, 3600)) - 60}
 
 
 # ---- Drive ----------------------------------------------------------------------------------------------------------
 class Drive:
-    _memory = None             # the tokens of this run
+    _memory = None             # the permission of this run: kept nowhere else, and Google ends it within an hour
 
     def __init__(self, sleep=time.sleep):
         self.sleep = sleep
@@ -169,56 +158,21 @@ class Drive:
     # -- the account --
     @classmethod
     def signed_in(cls):
-        return bool(cls._memory or cls._kept())
-
-    @staticmethod
-    def _kept():
-        from qgis.core import QgsSettings
-
-        from ..field_photos.tunnel import unprotect
-
-        try:
-            return unprotect(QgsSettings().value(SETTING, "") or "")
-        except (TypeError, ValueError):
-            return ""
+        return bool(cls._memory and cls._memory["until"] > time.time())
 
     @classmethod
     def keep(cls, tokens):
-        from qgis.core import QgsSettings
-
-        from ..field_photos.tunnel import protect
-
         cls._memory = dict(tokens)
-        if tokens.get("refresh") and sys.platform == "win32":      # only where it can be encrypted
-            try:
-                QgsSettings().setValue(SETTING, protect(tokens["refresh"]))
-            except OSError:
-                pass
 
     @classmethod
     def forget(cls):
-        """Sign out: Google cancels the permission and this PC drops it, even with no connection."""
-        from qgis.core import QgsSettings
-
-        tok = (cls._memory or {}).get("refresh") or cls._kept() or (cls._memory or {}).get("access")
+        """Sign out: this PC drops the permission. It is not cancelled at Google: the phone page of the same account
+        would lose its permission too."""
         cls._memory = None
-        QgsSettings().remove(SETTING)
-        if tok:
-            try:
-                return _http("POST", OAUTH + "/revoke", urllib.parse.urlencode({"token": tok}).encode(),
-                             {"Content-Type": "application/x-www-form-urlencoded"}, timeout=15)[0] == 200
-            except DriveError:
-                return False
-        return True
 
-    def _token(self, fresh=False):
-        m = Drive._memory
-        if m and not fresh and m["until"] > time.time():
-            return m["access"]
-        refresh = (m or {}).get("refresh") or self._kept()
-        if not refresh:
+    def _token(self):
+        if not Drive.signed_in():
             raise DriveError("signin")
-        Drive._memory = _tokens({"grant_type": "refresh_token", "refresh_token": refresh})
         return Drive._memory["access"]
 
     # -- one call --
@@ -226,15 +180,14 @@ class Drive:
         """A call with the token; waits and tries again when Google is busy. -> (status, headers, data)"""
         if not url.startswith(API + "/"):         # an upload address that Google gave us, nothing else
             raise DriveError("other", "address")
-        tries, renewed, token = 0, False, self._token()
+        tries, token = 0, self._token()
         while True:
             st, h, data = _http(method, url, body, {**(headers or {}), "Authorization": "Bearer " + token}, timeout)
             if st in ok:
                 return st, h, data
             why, msg = _reason(data)
-            if st == 401 and not renewed:
-                renewed, token = True, self._token(fresh=True)
-                continue
+            if st == 401:
+                Drive.forget()
             if (st in (429, 500, 502, 503, 504) or why in BUSY) and tries < len(RETRY):
                 self.sleep(RETRY[tries] + random.random())
                 tries += 1

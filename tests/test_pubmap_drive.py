@@ -7,7 +7,6 @@ it, a network that Google refuses, the limits, and copies erased when the map is
 
 Run:  engine\\bin\\python-qgis.bat tests\\test_pubmap_drive.py
 """
-import base64
 import functools
 import hashlib
 import http.server
@@ -231,8 +230,8 @@ if len(sys.argv) > 1 and sys.argv[1] == "--page":
 
 # ---- the fake Google --------------------------------------------------------------------------------------------------
 class G:
-    files, perms, revs, codes, sessions = {}, {}, {}, {}, {}
-    calls, trouble, refresh, access, n = [], [], {"good"}, set(), 0
+    files, perms, revs, sessions = {}, {}, {}, {}
+    calls, trouble, access, n, pages, junk = [], [], set(), 0, [], []
     mode, ctl, max_piece, forms = "", {}, 0, []
     keep_revs = False
 
@@ -270,31 +269,6 @@ class Google(http.server.BaseHTTPRequestHandler):
         p, m = u.path, self.command
         if p == "/ctl":
             return self.out(200, G.ctl[q["do"]]())
-        if p == "/auth":
-            G.forms.append(q)
-            G.n += 1
-            code = f"code{G.n}"
-            G.codes[code] = q
-            back = {"error": "access_denied"} if G.mode == "deny" else {"code": code}
-            return self.out(302, headers=[("Location", q["redirect_uri"] + "/?" + urllib.parse.urlencode(dict(back, state=q["state"])))])
-        if p in ("/token", "/revoke"):
-            f = dict(urllib.parse.parse_qsl(body.decode()))
-            G.forms.append(f)
-            if p == "/revoke":
-                G.refresh.discard(f["token"])
-                return self.out(200, {})
-            if f["grant_type"] == "authorization_code":
-                a = G.codes.pop(f["code"], None)
-                want = base64.urlsafe_b64encode(hashlib.sha256(f["code_verifier"].encode()).digest()).rstrip(b"=").decode()
-                if not a or a["code_challenge"] != want or a["redirect_uri"] != f["redirect_uri"]:
-                    return self.out(400, {"error": "invalid_grant"})
-                G.refresh.add("good")
-            elif f["refresh_token"] not in G.refresh:
-                return self.out(400, {"error": "invalid_grant"})
-            G.n += 1
-            G.access.add(f"tok{G.n}")
-            return self.out(200, {"access_token": f"tok{G.n}", "expires_in": 3599, "refresh_token": "good",
-                                  "scope": "openid" if G.mode == "noscope" else "https://www.googleapis.com/auth/drive.file"})
         if "key" in q:
             return self.public(p, q)
         if self.headers.get("Authorization", "")[7:] not in G.access:
@@ -376,7 +350,7 @@ class Google(http.server.BaseHTTPRequestHandler):
 gs = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Google)
 threading.Thread(target=gs.serve_forever, daemon=True).start()
 FAKE = f"http://127.0.0.1:{gs.server_port}"
-os.environ.update(BIRUNI_PUBMAP_CLIENT="test-client", BIRUNI_PUBMAP_API=FAKE, BIRUNI_PUBMAP_AUTH=FAKE + "/auth", BIRUNI_PUBMAP_OAUTH=FAKE)
+os.environ.update(BIRUNI_PUBMAP_API=FAKE)
 
 from qgis.core import (QgsApplication, QgsFeature, QgsGeometry, QgsProject, QgsSettings,  # noqa: E402
                        QgsVectorLayer)
@@ -429,14 +403,27 @@ class Dlg(dialog.PublishMapDialog):
         return self.answer
 
     def _open_browser(self, url):
+        """Stands for the sign-in page (its own test: test_pubmap_signin.py): posts the answer to this PC."""
+        G.pages.append(url)
+        page_url, _, frag = url.partition("#")
+        q = dict(urllib.parse.parse_qsl(frag))
+        home = f"http://127.0.0.1:{q['port']}/"
+
+        def post(path="", **f):
+            try:
+                return urllib.request.urlopen(home + path, urllib.parse.urlencode(f).encode(), timeout=10).status
+            except urllib.error.HTTPError as e:
+                return e.code
+
         def go():
-            for junk in ("/favicon.ico", "/?code=evil&state=" + "0" * 32):       # not Google's answer: ignored
-                try:
-                    urllib.request.urlopen("http://127.0.0.1:%s%s" % (urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
-                                           ["redirect_uri"][0].rsplit(":", 1)[1], junk), timeout=5)
-                except OSError:
-                    pass
-            urllib.request.urlopen(url, timeout=10).read()
+            G.junk = [post(state="0" * 32, token="evil"), post(token="evil"), post("x", state=q["state"], token="evil"),
+                      post(state=q["state"], token="evil", pad="x" * 9000)]
+            if G.mode in ("deny", "noscope"):
+                post(state=q["state"], error={"deny": "denied", "noscope": "scope"}[G.mode])
+                return
+            G.n += 1
+            G.access.add(f"tok{G.n}")
+            post(state=q["state"], token=f"tok{G.n}", seconds="3599")
         threading.Thread(target=go, daemon=True).start()
 
 
@@ -471,11 +458,9 @@ check(F["name"].startswith("biruni-map-") and "Plots" not in json.dumps({k: v fo
       "Google sees a name that says nothing and encrypted content")
 check(G.max_piece <= 4096 < len(F["data"]), "uploaded in pieces")
 check({"role": "reader", "type": "anyone", "allowFileDiscovery": False} in G.forms and G.perms[fid] == ["anyoneWithLink"], "shared by link, read only, not searchable")
-auth = next(x for x in G.forms if "code_challenge" in x)
-check(auth["scope"] == gdrive.SCOPE and auth["code_challenge_method"] == "S256" and auth["redirect_uri"].startswith("http://127.0.0.1:")
-      and not any("client_secret" in x for x in G.forms), "the sign-in asks for Biruni's own files only, with PKCE and no secret")
-kept = QgsSettings().value(gdrive.SETTING, "")
-check(kept and "good" not in kept and base64.b64encode(b"good").decode() not in kept and gdrive.Drive._kept() == "good", "the sign-in is kept encrypted")
+check(all(u.startswith("https://drive.biruni-gis.com/desktop/#port=") for u in G.pages) and G.junk == [404] * 4,
+      "the sign-in goes through Biruni's page; an answer that is not its own is ignored")
+check("tok" not in open(QgsSettings().fileName(), encoding="utf-8").read(), "the permission is not written on this computer")
 check("office@example.com" in d.account.text() and "office@" not in open(QgsSettings().fileName(), encoding="utf-8").read(), "the account is shown, not stored")
 
 check(d.publish() is None and "moment ago" in said(), "two publishes in a minute are refused")
@@ -512,7 +497,6 @@ check(maps.load()["rev"] == rev + 1, "a number that was tried is not used again"
 G.trouble[:] = [(lambda m, p: m == "PUT", err(503, "backendError"))] * 2
 check(d.publish() == link and not said(), "a busy Google is tried again")
 d.map["pubs"] = []
-G.refresh.clear()
 G.access.clear()
 check(d.publish() == link and not said(), "a lost sign-in asks for a new one and goes on")
 d.map["pubs"] = []
@@ -630,7 +614,9 @@ check(link3 not in (None, link2) and "not found" in Dlg.asked[-1], "a file delet
 d2.remove()
 check(not G.files and not maps.load()["file"] and d2.result_box.isHidden(), "removed for good")
 d2.sign_out()
-check("good" not in G.refresh and not gdrive.Drive.signed_in() and not QgsSettings().value(gdrive.SETTING, ""), "signed out, at Google too")
+check(not gdrive.Drive.signed_in() and gdrive.Drive._memory is None, "signed out")
+gdrive.Drive.keep({"access": "old", "until": time.time() - 1})
+check(not gdrive.Drive.signed_in(), "a permission that ended is not used")
 
 SHOTS = os.environ.get("BIRUNI_SHOTS", "")
 if SHOTS:

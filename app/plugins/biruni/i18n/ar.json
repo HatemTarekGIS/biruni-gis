@@ -10919,5 +10919,14 @@
  "Export one or more vector layers to an Esri file geodatabase.": "تصدير طبقة متجهة أو أكثر إلى قاعدة بيانات جغرافية ملفية من Esri.",
  "Save the current map view, with a small picture, to return to it later.": "حفظ مشهد الخريطة الحالي مع صورة مصغرة للعودة إليه لاحقًا.",
  "Open the panel of saved views to browse them.": "فتح لوحة المشاهد المحفوظة لتصفحها.",
- "Play your saved views one after another as a tour.": "تشغيل المشاهد المحفوظة واحدًا تلو الآخر كجولة."
+ "Play your saved views one after another as a tour.": "تشغيل المشاهد المحفوظة واحدًا تلو الآخر كجولة.",
+ "Sign in to publish your map": "تسجيل الدخول لنشر خريطتك",
+ "Biruni puts the map in your own Google Drive. It can see only the files it makes itself, nothing else in your Drive.": "يحفظ Biruni الخريطة في Google Drive الخاص بك. ولا يرى إلا الملفات التي ينشئها بنفسه، ولا يرى أي شيء آخر فيه.",
+ "Continue with Google": "المتابعة باستخدام Google",
+ "The permission goes to Biruni on this computer only and ends within an hour. On Google's page, tick the box about Google Drive files.": "يصل الإذن إلى Biruni على هذا الحاسوب وحده، وينتهي خلال ساعة. في صفحة Google ضع علامة في مربع ملفات Google Drive.",
+ "This page opens from Biruni GIS on a computer. In Biruni, choose Publish My Map.": "تُفتح هذه الصفحة من Biruni GIS على الحاسوب. اختر «نشر خريطتي» في Biruni.",
+ "The browser blocked Google's window. Allow pop-up windows for this page, then try again.": "منع المتصفح نافذة Google. اسمح بالنوافذ المنبثقة لهذه الصفحة ثم حاول مرة أخرى.",
+ "Google's window was closed before the end. Try again.": "أُغلقت نافذة Google قبل اكتمال العملية. حاول مرة أخرى.",
+ "Google did not complete the sign-in. Try again.": "لم يكتمل تسجيل الدخول لدى Google. حاول مرة أخرى.",
+ "Google's sign-in did not load. Check the internet, then start again from Biruni.": "تعذّر تحميل صفحة تسجيل الدخول من Google. تحقّق من الإنترنت ثم ابدأ من جديد من Biruni."
 }
