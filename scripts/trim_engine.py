@@ -22,6 +22,11 @@ DEV_ROOTS = ("apps/qt6/", SITE, "apps/Python312/libs/", "apps/Python312/include/
 FOLDERS = ("apps/grass/grass85/docs", "apps/Python312/Lib/test", "apps/Python312/Lib/idlelib/idle_test",
            SITE + "sipbuild", SITE + "PyQt6/bindings", "apps/qt6/qml/Qt/test", "apps/qt6/qml/QtTest")
 FILES = ("apps/qt6/resources/qtwebengine_devtools_resources.pak",)
+# Qt's programs for people who write Qt software (QtWebEngineProcess.exe is not one of them: every web page needs it)
+QT_TOOLS = {"assistant", "designer", "linguist", "qcatool-qt6", "mozcerts-qt6", "qml", "qmlaotstats", "qmlcachegen",
+            "qmlcontextpropertydump", "qmldom", "qmleasing", "qmlformat", "qmlimportscanner", "qmljsrootgen",
+            "qmllint", "qmlls", "qmlplugindump", "qmlpreview", "qmlprofiler", "qmlscene", "qmltc", "qmltime",
+            "qmltyperegistrar"}
 
 
 def language(rel):
@@ -45,6 +50,10 @@ def why(rel, exists):
             return None if LICENCE.search(name) and not low.endswith((".py", ".pyc", ".html", ".md")) else "folder: " + top
     if rel in FILES:
         return "browser developer tools"
+    if rel.startswith("apps/qt6/bin/") and low.endswith(".exe") and name[:-4] in QT_TOOLS:
+        return "Qt developer programs"
+    if rel.startswith("apps/qt6/sbom/") and low.endswith(".spdx.json") and exists(rel[:-5]):
+        return "second copy of a parts list"        # the .spdx beside it says the same
     if LICENCE.search(name) and not low.endswith((".pdb", ".c", ".h")):
         return None
     if low.endswith(".pdb"):
