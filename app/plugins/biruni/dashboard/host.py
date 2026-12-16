@@ -28,6 +28,7 @@ const HP=new URLSearchParams(location.hash.slice(1)),peers=new Map(),viewers=new
 function put(ch,o){try{if(ch.readyState!=='open')return;const s=JSON.stringify(o);
  if(s.length<=PART){ch.send(s);return}
  const id=Math.random().toString(36).slice(2),n=Math.ceil(s.length/PART);
+ if(n>64)return;
  for(let i=0;i<n;i++)ch.send(JSON.stringify({t:'part',id:id,i:i,n:n,d:s.slice(i*PART,(i+1)*PART)}))}catch(e){}}
 async function onOffer(o){if(o.t!=='offer'||!o.sid||peers.has(o.sid))return;
  if(peers.size>=MAXV)return;
@@ -46,9 +47,12 @@ function serve(ch,end){const v={ch:ch,s:null,n:0,alive:true};
   if(!m||typeof m!=='object'||typeof m.t!=='string')return;
   let r=null;try{r=await fetch('m',{method:'POST',body:JSON.stringify({s:v.s,tr:'bridge',m:m})})}catch(x){}
   if(!r||!r.ok){put(ch,{t:'error',why:r&&r.status===503?'busy':'pc'});return}
-  const j=await r.json();if(!v.s&&j.s){v.s=j.s;v.n=j.n||0;for(const o of j.out||[])put(ch,o);poll(v)}}}
+  const j=await r.json();if(!v.s&&j.s){
+   if((j.out||[]).some(o=>o.t==='acct_info'||o.t==='acct_err')){
+    fetch('bye',{method:'POST',body:JSON.stringify({s:j.s})}).catch(()=>{});for(const o of j.out)put(ch,o);return}
+   v.s=j.s;v.n=j.n||0;for(const o of j.out||[])put(ch,o);poll(v)}}}
 async function poll(v){while(v.alive){let j=null;
- try{const r=await fetch('ev?s='+encodeURIComponent(v.s)+'&n='+v.n,{cache:'no-store'});j=await r.json()}catch(e){await sleep(1000);continue}
+ try{const r=await fetch('ev?s='+encodeURIComponent(v.s)+'&n='+v.n,{cache:'no-store'});if(r.status===429){await sleep(1000);continue}j=await r.json()}catch(e){await sleep(1000);continue}
  for(const o of j.out||[])put(v.ch,o);if(typeof j.n==='number')v.n=Math.max(v.n,j.n);
  if((j.out||[]).some(o=>o.t==='bye')){await sleep(300);try{v.ch.close()}catch(e){}return}}}
 (async()=>{await bridgeKey(HP.get('k')||'');SIG.start(onOffer,()=>{});})();
@@ -70,8 +74,10 @@ class Anywhere:
     def __init__(self, lan):
         from ..field_photos import bridge
 
+        from .accounts import address
+
         self.lan = lan
-        self.key = bridge.new_key()
+        self.key = address("bridge", bridge.new_key)
         self.host = bridge.BridgeHost(lan.local_url() + "host#" + bridge.host_frag(self.key))
         self.started = time.monotonic()
 
@@ -88,6 +94,8 @@ class Anywhere:
         if self.host is not None:
             self.host.stop()
             self.host = None
+            from .accounts import finish_address
+            finish_address("bridge", self.key)
 
 
 def write_public_page(folder):

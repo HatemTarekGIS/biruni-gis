@@ -258,7 +258,7 @@ else:
     r1 = js(p1, "JSON.stringify(window.__extLinkResult)")
     print("open (WebCrypto/DecompressionStream):", r1, f"{t1:.2f}s", flush=True)
     check(r1 and json.loads(r1).get("ok") is True, "the page verifies the snapshot signature")
-    check(js(p1, "document.getElementById('ext_link_bar').className") == "ext_link_bar ok", "a green 'verified' bar")
+    check(js(p1, "document.getElementById('ext_link_bar').className") == "ext_link_bar unknown", "an unpinned signer is not verified")
     check(js(p1, "document.querySelectorAll('#grid .w').length") == cfg["nw"], "every widget drawn from the link")
     check(js(p1, "document.querySelectorAll('#grid .map path.f').length") or 0, "the map's parcels are drawn")
     check(js(p1, "document.getElementById('connText').textContent") == "لقطة", "the state says «snapshot», not «live»")

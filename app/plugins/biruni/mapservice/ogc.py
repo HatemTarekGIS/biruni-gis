@@ -40,7 +40,7 @@ def _write(folder, rel, obj):
     p = os.path.join(folder, *rel.split("/"))
     os.makedirs(os.path.dirname(p), exist_ok=True)
     with open(p, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
+        f.write(json.dumps(obj, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c"))
     return rel
 
 

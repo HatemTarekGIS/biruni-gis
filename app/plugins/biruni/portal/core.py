@@ -167,8 +167,18 @@ def open_item(folder, index, item_id, priv):
     m = json.loads(entry["m"])
     if not m["file"]:
         raise PortalError("not a file")
-    with open(os.path.join(folder, m["file"]["path"]), "rb") as f:
-        blob = f.read()
+    from ..team.snapshot import inside
+    rel = m["file"]["path"]
+    try:
+        path = inside(folder, rel)
+    except ValueError:
+        path = None
+    if not path or "%" in rel or "#" in rel or any(p.endswith(".") for p in rel.split("/")):
+        raise PortalError("invalid item path")
+    with open(path, "rb") as f:
+        blob = f.read(MAX_FILE + 29)  # AES-GCM nonce and tag
+    if len(blob) > MAX_FILE + 28:
+        raise PortalError("item too large")
     if C.sha256_hex(blob) != m["file"]["sha256"]:
         raise PortalError("the file was altered")
     if not m["file"]["enc"]:

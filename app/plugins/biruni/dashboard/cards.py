@@ -67,7 +67,7 @@ def _body(payload):
 
 
 def issue(dash_id, name, widgets="*", hide=(), zone_wkt=None, filters=None, exp=None, input=False, days=30,
-          project=None):
+          project=None, parent=None):
     """A new card for dashboard ``dash_id`` (kept in the project's list of issued cards). -> the card text."""
     if zone_wkt:
         g = QgsGeometry.fromWkt(zone_wkt)
@@ -80,6 +80,8 @@ def issue(dash_id, name, widgets="*", hide=(), zone_wkt=None, filters=None, exp=
                "hide": sorted({str(h) for h in hide or ()}), "zone": zone_wkt or None,
                "filters": filters or None, "input": bool(input), "iat": round(now, 3),
                "exp": round(float(exp if exp is not None else now + days * 86400), 3)}
+    if parent:
+        payload["parent"] = parent
     sig = crypto.sign(_seed(), _body(payload))
     card = f"{PREFIX}.{b64u(_body(payload))}.{b64u(sig)}"
     try:
@@ -111,7 +113,7 @@ def parse(card, dash_id=None, now=None, project=None, revoked_ids=None):
     if float(payload.get("exp") or 0) < (now if now is not None else time.time()):
         raise CardError("expired")
     ids = revoked_ids if revoked_ids is not None else revoked(project)
-    if payload["id"] in ids:
+    if payload["id"] in ids or payload.get("parent") in ids:
         raise CardError("revoked")
     return payload
 
@@ -126,7 +128,16 @@ def verify(card, dash_id=None, now=None, project=None):
 
 
 def revoke(card_id, dash_id="", project=None):
-    model.revoke_card(project or QgsProject.instance(), card_id, dash_id)
+    project = project or QgsProject.instance()
+    model.revoke_card(project, card_id, dash_id)
+    children = {}
+    for c in model.issued_cards(project):
+        children.setdefault(c.get("parent"), []).append(c)
+    pending = [card_id]
+    while pending:
+        for child in children.pop(pending.pop(), ()):
+            model.revoke_card(project, child["id"], child["dash"])
+            pending.append(child["id"])
 
 
 def revoked(project=None):

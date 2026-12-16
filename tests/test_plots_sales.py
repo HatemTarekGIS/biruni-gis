@@ -388,9 +388,11 @@ check(any("plot 5" in w or "plot 4" in w or "(not readable)" in w for w in r.war
       and vals["4"][0] is None,
       f"bad entries skipped, bad prices ignored, long notes cut: {r.warnings}")
 check(not target.isEditable(), "the changes are saved")
-r_other = sm.import_sales_status(target, sfile, "plot_no", "status", expected_map_id="another")
-check(any("another sales map" in w for w in r_other.warnings) and r_other.updated == 0,
-      "a file of another map is flagged; reading it twice changes nothing")
+try:
+    sm.import_sales_status(target, sfile, "plot_no", "status", expected_map_id="another")
+    check(False, "another map needs confirmation")
+except ValueError as e:
+    check("another sales map" in str(e), "another map refused before editing")
 
 # not saved when asked, undone by rolling back
 items2 = [{"n": "1", "s": "available"}]

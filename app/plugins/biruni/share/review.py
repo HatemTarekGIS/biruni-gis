@@ -78,6 +78,8 @@ def _layer_data(layer, project, labels=True, extent=None):
     kind = geometry_kind(layer)
     xform = QgsCoordinateTransform(layer.crs(), WGS84, project.transformContext())
     fields = popup_fields(layer)
+    from .columns import labels_allowed
+    labels = labels and labels_allowed(layer, set(layer.fields().names()))
     label_of = ExpressionEvaluator(layer, label_expression(layer) if labels else None)
     request = QgsFeatureRequest()
     if extent is not None:
@@ -563,6 +565,9 @@ def import_reviews(paths, project=None):
             prev = latest.get(c["id"])
             stamp = c["updated"] or c["created"]
             if prev is not None:
+                if prev[0]["review_id"] != meta["review_id"] or prev[1]["author"] != c["author"]:
+                    result.warnings.append(tr("Skipped a comment from another review or author."))
+                    continue
                 old_stamp = prev[1]["updated"] or prev[1]["created"]
                 if stamp is None or (old_stamp is not None and stamp < old_stamp):
                     continue
@@ -597,6 +602,10 @@ def import_reviews(paths, project=None):
                   "feature_ref": "" if c["fid"] is None else str(c["fid"]), "feature_label": c["label"],
                   "source_file": meta["file"]}
         old = existing.get(c["id"])
+        if old is not None and (not meta["review_id"] or not c["author"] or
+                                old["review_id"] != meta["review_id"] or old["author"] != c["author"]):
+            result.warnings.append(tr("Skipped a comment from another review or author."))
+            continue
         if old is None:
             f = QgsFeature(fields)
             f.setGeometry(pin)

@@ -34,6 +34,7 @@ SESSION_MAX = 20
 VISITOR_HOURS = 6
 USER_HOURS = 12
 _SCRYPT = dict(n=1 << 14, r=8, p=1, maxmem=64 << 20, dklen=32)
+_ATTEMPTS = {}
 _FAILS = {}          # (dash, username) -> [times]
 _LOCKED = {}         # (dash, username) -> until
 
@@ -214,6 +215,10 @@ def login(dash_id, username, password, project=None, now=None, session=None):
         if len(tries) >= SESSION_MAX:
             raise AccountError("locked", LOCK_FOR)
         session._acct_tries = tries + [now]
+    recent = [t for t in _ATTEMPTS.get(dash_id, ()) if 0 <= now - t < 10]
+    if len(recent) >= 10:
+        raise AccountError("slow down", max(1, 10 - int(now - recent[0])))
+    _ATTEMPTS[dash_id] = recent + [now]
     u = norm_user(username)
     key = (dash_id, u)
     wait = _locked(key, now)
@@ -250,7 +255,34 @@ def logout(card_payload, project=None):
 _STABLE_KEYS = {"lan": "biruni/dashboard/paper-lan-token", "bridge": "biruni/dashboard/paper-bridge-key"}
 
 
-def stable(kind, make):
+_temporary = {}
+
+
+def _needs_address(kind):
+    project = _project()
+    if any(a.get("users") for a in model._entries(project, ENTRY).values()):
+        return True
+    marker = "#k=" if kind == "bridge" else "/d/"
+    return any(marker in (p.get("url") or "") for p in model._entries(project, "papers").values())
+
+
+def address(kind, make):
+    if _needs_address(kind):
+        return stable(kind, make)
+    value = make()
+    _temporary[kind] = value
+    return value
+
+
+def finish_address(kind, value):
+    """A first account or live paper may have been created while sharing."""
+    if _temporary.get(kind) == value:
+        del _temporary[kind]
+        if _needs_address(kind):
+            stable(kind, lambda: value, fresh=True)
+
+
+def stable(kind, make, fresh=False):
     """A value kept (encrypted) for this Windows user, so the addresses printed on papers keep working when the
     sharing is started again. kind: lan | bridge; make(): a new value."""
     from qgis.core import QgsSettings
@@ -262,7 +294,7 @@ def stable(kind, make):
         v = unprotect(s.value(_STABLE_KEYS[kind], "") or "") or ""
     except Exception:  # noqa: BLE001
         v = ""
-    if not v:
+    if fresh or not v:
         v = make()
         s.setValue(_STABLE_KEYS[kind], protect(v))
     return v
@@ -277,6 +309,7 @@ def reset_stable():
     from ..field_photos.tunnel import unprotect
 
     s = QgsSettings()
+    _temporary.clear()
     done = []
     for kind, name in _STABLE_KEYS.items():
         v = ""

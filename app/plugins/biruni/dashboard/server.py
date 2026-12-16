@@ -31,6 +31,7 @@ MAX_BODY = 16 * 1024     # a browser message is small (a hello with its card, a 
 MAX_SESSIONS = 60        # viewers at once
 MAX_OUTBOX = 400         # messages kept for a slow viewer; the oldest "data" goes first
 POLL_WAIT = 25.0         # seconds a long poll waits for news
+SIGN_IN = 300.0          # time to type a name and a password
 SESSION_IDLE = 90.0      # a session nobody polls for this long is closed
 RATE_N, RATE_S = 60, 10  # at most RATE_N messages per RATE_S seconds from one address
 TRANSPORTS = ("lan", "bridge", "preview")
@@ -43,7 +44,8 @@ class Session:
         self.addr = addr
         self.out = []          # (number, msg) - number counts every message ever queued
         self.count = 0
-        self.seen = time.monotonic()
+        self.created = self.seen = time.monotonic()
+        self.authenticated = False
         self.since = time.time()
         self.closed = False
 
@@ -76,8 +78,17 @@ class SessionHub:
     def open(self, transport, addr):
         """A new session id, or None when full or stopping."""
         with self._lock:
-            if self.stopping or len(self.sessions) >= MAX_SESSIONS:
+            if self.stopping:
                 return None
+            if len(self.sessions) >= MAX_SESSIONS:       # one that never signed in gives its place up
+                old = time.monotonic() - 5
+                idle = min((s for s in self.sessions.values() if not s.authenticated and s.created < old),
+                           key=lambda s: s.created, default=None)
+                if idle is None:
+                    return None
+                del self.sessions[idle.sid]
+                idle.closed = True
+                self.gone.append(idle.sid)
             sid = secrets.token_urlsafe(12)
             self.sessions[sid] = Session(sid, transport if transport in TRANSPORTS else "lan", addr)
             return sid
@@ -147,10 +158,12 @@ class SessionHub:
         with self._lock:
             got, self.inbox = self.inbox, []
             for sid, s in list(self.sessions.items()):
-                if now - s.seen > SESSION_IDLE:
+                if now - s.seen > SESSION_IDLE or (not s.authenticated and now - s.created >= SIGN_IN):
                     del self.sessions[sid]
                     s.closed = True
                     self.gone.append(sid)
+            if self.gone:
+                self._lock.notify_all()
             gone, self.gone = self.gone, []
             return got, gone
 
@@ -205,6 +218,7 @@ def _gateway_class():
                             continue
                         sess = self.service.connect(lambda m, sid=sid: self.hub.push(sid, m), transport="preview",
                                                     definition=d)
+                        sess.remote_preview = True
                         self.preview_of[sid] = pkey
                     else:
                         sess = self.service.connect(lambda m, sid=sid: self.hub.push(sid, m),
@@ -212,6 +226,10 @@ def _gateway_class():
                     self.sessions[sid] = sess
                 try:
                     sess.receive(msg)
+                    if sess.ready:
+                        with self.hub._lock:
+                            if sid in self.hub.sessions:
+                                self.hub.sessions[sid].authenticated = True
                 except Exception as e:  # noqa: BLE001 - one bad message never takes the dashboard down
                     self.hub.push(sid, {"t": "error", "why": "failed", "detail": str(e)[:200]})
 
@@ -285,8 +303,10 @@ class LanServer:
                  host_page_fn=None):
         from ..gps.browser import ensure_certificate
 
+        from .accounts import address
+
         self.hub = hub
-        self.token = secrets.token_urlsafe(12)
+        self.token = address("lan", lambda: secrets.token_urlsafe(12))
         self.cert, self.key = ensure_certificate(cert_folder, list(addresses))
         from ..gps.browser import cert_fingerprint
 
@@ -332,6 +352,15 @@ class LanServer:
                     return None, parts
                 return "/".join(bits[2:]), parts
 
+            def _rate(self, sid, route):
+                addr = self.client_address[0]
+                if addr == "127.0.0.1" and sid and (server.hub.info(sid) or {}).get("transport") == "bridge":
+                    addr = ("bridge", sid)
+                if server.hub.rate_ok((route, addr)):
+                    return True
+                self._send(429, b'{"error":"slow down"}')
+                return False
+
             def do_GET(self):  # noqa: N802
                 route, parts = self._route()
                 if route is None:
@@ -349,7 +378,10 @@ class LanServer:
                         seen = int(q.get("n", ["0"])[0])
                     except ValueError:
                         seen = 0
-                    r = server.hub.take(q.get("s", [""])[0][:40], seen)
+                    sid = q.get("s", [""])[0][:40]
+                    if not self._rate(sid, "ev"):
+                        return
+                    r = server.hub.take(sid, seen)
                     if r is None:
                         self._send(410, b'{"out":[{"t":"bye"}],"n":0}')
                     else:
@@ -373,10 +405,14 @@ class LanServer:
                     self.close_connection = True
                     self._send(413, b'{"error":"too large"}')
                     return
-                if not server.hub.rate_ok(self.client_address[0]):
-                    self._send(429, b'{"error":"slow down"}')
+                origin = self.headers.get("Origin")
+                if origin is not None and origin.lower() != "https://" + self.headers.get("Host", "").lower():
+                    self.close_connection = True
+                    self._send(403)
                     return
                 body = _json(self.rfile.read(n) if n else b"")
+                if not self._rate(str((body or {}).get("s") or "")[:40], "post"):
+                    return
                 if route == "bye" and body is not None:
                     server.hub.drop(str(body.get("s") or "")[:40])
                     self._send(200, b'{"ok":true}')
@@ -446,7 +482,9 @@ class LanServer:
         return f"https://127.0.0.1:{self.port}/d/{self.token}/"
 
     def stop(self):
+        from .accounts import finish_address
         self.hub.stop()
+        finish_address("lan", self.token)
         try:
             self.httpd.shutdown()
             self.httpd.server_close()

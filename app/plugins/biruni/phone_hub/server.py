@@ -46,7 +46,7 @@ def clean_features(items):
     for it in items if isinstance(items, (list, tuple)) else ():
         if isinstance(it, dict) and it.get("id") in FEATURES and it["id"] not in got:
             on = bool(it.get("on"))
-            got[it["id"]] = {"id": it["id"], "on": on, "link": clean_link(it.get("link")) if on else None}
+            got[it["id"]] = {"id": it["id"], "on": on, "link": clean_link(it.get("link")) if on and it.get("listed") is True else None}
     return [got.get(f) or {"id": f, "on": False, "link": None} for f in FEATURES]
 
 

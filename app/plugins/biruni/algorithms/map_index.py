@@ -274,6 +274,7 @@ class MapIndex(BiruniAlgorithm):
 
 
 def write_xlsx(path, rows, rtl, with_pages, with_grid):
+    from ..field_photos.archive_xlsx import append_safe_row
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
 
@@ -294,7 +295,7 @@ def write_xlsx(path, rows, rtl, with_pages, with_grid):
     for r in rows:
         if r["letter"] != letter:
             letter = r["letter"]
-            ws.append([letter])
+            append_safe_row(ws, [letter])
             cell = ws.cell(row=ws.max_row, column=1)
             cell.font = Font(bold=True, size=13, color="1E6F5C")
         line = [r["name"]]
@@ -302,7 +303,7 @@ def write_xlsx(path, rows, rtl, with_pages, with_grid):
             line.append(r["pages"])
         if with_grid:
             line.append(r["squares"])
-        ws.append(line)
+        append_safe_row(ws, line)
     ws.column_dimensions["A"].width = 38
     ws.column_dimensions["B"].width = 22
     ws.column_dimensions["C"].width = 34

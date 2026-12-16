@@ -330,7 +330,21 @@ def check_seal_text(text, pub=None):
     text = (text or "").strip()
     if not text:
         return {"ok": False, "why": tr("Paste a seal code or a seal text.")}
-    if text.startswith("BDS1."):
+    from . import cards, snapshot
+    if text.startswith("{"):
+        import json
+        try:
+            obj = json.loads(text)
+            statement, sig = obj["statement"], obj["sig"]
+            supplied = obj.get("pub")
+            if supplied is not None:
+                supplied = bytes.fromhex(supplied).hex()
+                if len(supplied) != 64 or (pub and pub.lower() != supplied):
+                    raise ValueError
+                pub = supplied
+        except (ValueError, TypeError, KeyError, RecursionError):
+            return {"ok": False, "why": tr("This is not a seal text.")}
+    elif text.startswith("BDS1."):
         got = seals.from_text(text)
         if got is None:
             return {"ok": False, "why": tr("This is not a seal text.")}
@@ -341,8 +355,14 @@ def check_seal_text(text, pub=None):
             return {"ok": False, "why": tr("This seal code was not made on this computer. Ask for the seal text "
                                            "(tap the number on the phone) and paste it here.")}
         statement, sig = found["statement"], found["sig"]
+    if not isinstance(statement, dict) or any(statement.get(k) and not isinstance(statement[k], dict)
+                                              for k in ("card", "filters")):
+        return {"ok": False, "why": tr("This is not a seal text.")}
+    local = cards.public_hex()
+    pub = pub or local
     ok = seals.verify(statement, sig, pub)
-    return {"ok": ok, "statement": statement,
+    return {"ok": ok, "statement": statement, "by_me": ok and pub.lower() == local,
+            "fingerprint": snapshot.fingerprint(pub) if ok else "",
             "why": "" if ok else tr("The signature does not match: the number or its details were changed.")}
 
 
@@ -390,6 +410,7 @@ class SealDialog(QDialog):
                                 "screenshot) or its seal text to see whether the number is genuine.")))
         self.input = QPlainTextEdit()
         self.input.setMaximumHeight(90)
+        self.input.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         self.input.setPlaceholderText("K7QM-2D9X  /  BDS1.…")
         lay.addWidget(self.input)
         row = QHBoxLayout()
@@ -406,6 +427,7 @@ class SealDialog(QDialog):
         row.addStretch(1)
         lay.addLayout(row)
         self.result = QLabel()
+        self.result.setTextFormat(Qt.TextFormat.PlainText)
         self.result.setWordWrap(True)
         self.result.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         lay.addWidget(self.result, 1)
@@ -423,9 +445,10 @@ class SealDialog(QDialog):
 
         t = TOKENS["dark" if self.palette().window().color().lightness() < 128 else "light"]
         if r["ok"]:
-            self.result.setText("✔ " + tr("Genuine: signed by the computer that showed it.") + "\n\n"
+            who = tr("Signed by this computer.") if r["by_me"] else tr("Valid signature. Other computer, identity not verified.")
+            self.result.setText(who + "\n" + tr("Key fingerprint: {key}").format(key=r["fingerprint"]) + "\n\n"
                                 + "\n".join(describe_statement(r["statement"])))
-            self.result.setStyleSheet(f"color:{t['success']}")
+            self.result.setStyleSheet(f"color:{t['success']}" if r["by_me"] else "")
         else:
             self.result.setText("✘ " + r["why"])
             self.result.setStyleSheet(f"color:{t['danger']}")

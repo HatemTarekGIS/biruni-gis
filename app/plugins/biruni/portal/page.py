@@ -80,7 +80,7 @@ HTML = r"""<!doctype html>
 <div class="dlg hide" id="itemDlg"><div class="box" id="itemBox"></div></div>
 <div class="dlg hide" id="keyDlg"><div class="box"><h2 id="kTitle"></h2><p class="note" id="kNote"></p>
 <input type="file" id="kFile" accept=".json,.biruni-key,application/json"><input type="password" id="kPass">
-<label class="note"><input type="checkbox" id="kRemember"> <span id="kRememberL"></span></label><div class="err" id="kErr"></div>
+<div class="err" id="kErr"></div>
 <div class="row"><button class="pri" id="kOk"></button><button id="kForget"></button><button id="kCancel"></button></div></div></div>
 <script src="portal.js" onerror="void 0"></script>
 <script>__JS__</script>
@@ -102,7 +102,7 @@ ar:{title:'بوابة بيروني',signed:'موقّعة من',print:'بصمة',
  expiredMsg:'انتهت صلاحية هذا العنصر؛ لا يُفتح.',untrustedMsg:'هذا العنصر غير موقّع من صاحب البوابة أو عُدِّل؛ لا يُفتح.',notMember:'مفتاحك ليس عضوًا في مجموعات هذا العنصر.',
  altered:'الملف المنزَّل لا يطابق بصمته؛ رُفض.',pick:'لم يتمكّن المتصفح من قراءة الملف؛ اختره من مجلد البوابة:',noItems:'لا توجد عناصر مطابقة.',
  kTitle:'مفتاح العضو',kNote:'اختر ملف مفتاحك (من صاحب البوابة أو من بيروني). يبقى المفتاح في هذا المتصفح فقط.',kPass:'كلمة مرور المفتاح (إن وُجدت)',
- kRemember:'تذكّره على هذا الجهاز',ok:'استخدم',forget:'انسَ المفتاح',cancel:'إلغاء',kBad:'كلمة المرور خاطئة أو الملف ليس مفتاح بوابة.',
+ ok:'استخدم',forget:'انسَ المفتاح',cancel:'إلغاء',kBad:'كلمة المرور خاطئة أو الملف ليس مفتاح بوابة.',
  unreachable:'تعذّر الوصول',fOk:'موثوقة',fBad:'غير موثوقة',days:'يوم',hours:'ساعة',working:'جارٍ…',done:'تم',
  why_bad_signature:'توقيع غير صالح',why_foreign_item:'عنصر من مالك آخر',why_not_an_item:'ليس عنصرًا','why_not the pinned key':'ليس المفتاح المثبّت',why_insecure:'لا تحقق هنا',
  'why_not a portal':'ليست بوابة',why_unreachable:'تعذّر الوصول',copyLink:'انسخ رابط البوابة',copied:'نُسخ'},
@@ -115,7 +115,7 @@ en:{title:'Biruni portal',signed:'Signed by',print:'key',bad:'Invalid signature 
  expiredMsg:'This item has expired; it does not open.',untrustedMsg:'This item is not signed by the portal owner or was altered; it does not open.',notMember:'Your key is not a member of this item\'s groups.',
  altered:'The downloaded file does not match its fingerprint; refused.',pick:'The browser could not read the file; pick it from the portal folder:',noItems:'No matching items.',
  kTitle:'Member key',kNote:'Choose your key file (from the portal owner or from Biruni). The key stays in this browser only.',kPass:'Key passphrase (if any)',
- kRemember:'Remember it on this device',ok:'Use',forget:'Forget the key',cancel:'Cancel',kBad:'Wrong passphrase, or the file is not a portal key.',
+ ok:'Use',forget:'Forget the key',cancel:'Cancel',kBad:'Wrong passphrase, or the file is not a portal key.',
  unreachable:'unreachable',fOk:'trusted',fBad:'untrusted',days:'days',hours:'hours',working:'Working…',done:'Done',
  why_bad_signature:'bad signature',why_foreign_item:'item of another owner',why_not_an_item:'not an item','why_not the pinned key':'not the pinned key',why_insecure:'cannot check here',
  'why_not a portal':'not a portal',why_unreachable:'unreachable',copyLink:'Copy the portal link',copied:'Copied'}};
@@ -142,12 +142,14 @@ const leb=v=>{const b=new Uint8Array(32);for(let i=0;i<32;i++){b[i]=Number(v&255
 function eenc(P){const zi=einv(P[2]),x=em(P[0]*zi),b=leb(em(P[1]*zi));if(x&1n)b[31]|=128;return b}
 function edec(b0){const b=Uint8Array.from(b0),sg=b[31]>>7;b[31]&=127;const y=le(b);if(y>=EP)return null;
  const u=em(y*y-1n),v=em(ED*y*y+1n);let x=em(u*epw(v,3n)*epw(em(u*epw(v,7n)),(EP-5n)/8n));const vx=em(v*x*x);
- if(vx!==u){if(vx===em(-u))x=em(x*EI);else return null}if(x===0n&&sg)return null;if(Number(x&1n)!==sg)x=em(-x);return [x,y,1n,em(x*y)]}
+ if(vx!==u){if(vx===em(-u))x=em(x*EI);else return null}if(x===0n&&sg)return null;if(Number(x&1n)!==sg)x=em(-x);const p=[x,y,1n,em(x*y)],q=emul(p,8n);
+ return q[0]===0n&&q[1]===q[2]?null:p}
 let EB=null;
 async function edVerify(pub,sig,msg){if(pub.length!==32||sig.length!==64)return false;
+ const A=edec(pub),R=edec(sig.subarray(0,32));if(!A||!R)return false;
  if(!window.__noWebEd){try{const k=await SUB.importKey('raw',pub,{name:'Ed25519'},false,['verify']);return await SUB.verify({name:'Ed25519'},k,sig,msg)}catch(e){}}
  if(!EB){const b=new Uint8Array(32).fill(0x66);b[0]=0x58;EB=edec(b)}
- const A=edec(pub),R=edec(sig.subarray(0,32));if(!A||!R)return false;const S=le(sig.subarray(32));if(S>=EL)return false;
+ const S=le(sig.subarray(32));if(S>=EL)return false;
  const h=new Uint8Array(await SUB.digest('SHA-512',join(sig.subarray(0,32),pub,msg)));const k=le(h)%EL;
  const l=eenc(emul(EB,S)),r=eenc(eadd(R,emul(A,k)));for(let i=0;i<32;i++)if(l[i]!==r[i])return false;return true}
 /* X25519 (RFC 7748 Montgomery ladder) */
@@ -159,10 +161,10 @@ function xmul(kb,ub){const k=Uint8Array.from(kb);k[0]&=248;k[31]&=127;k[31]|=64;
  if(sw){let q=x2;x2=x3;x3=q;q=z2;z2=z3;z3=q}return leb(em(x2*einv(z2)))}
 const X9=(()=>{const b=new Uint8Array(32);b[0]=9;return b})();
 const xpub=priv=>xmul(priv,X9);
-async function x25519(priv,pub){if(!window.__noWebX){try{const pk=await SUB.importKey('raw',pub,{name:'X25519'},false,[]);
-   const sk=await SUB.importKey('jwk',{kty:'OKP',crv:'X25519',d:B64.enc(priv),x:B64.enc(xpub(priv))},{name:'X25519'},false,['deriveBits']);
-   return new Uint8Array(await SUB.deriveBits({name:'X25519',public:pk},sk,256))}catch(e){}}
- return xmul(priv,pub)}
+let memberKey=null;
+async function x25519(sk,pub){if(sk instanceof Uint8Array)return xmul(sk,pub);     /* a browser without X25519 */
+ const pk=await SUB.importKey('raw',pub,{name:'X25519'},false,[]);
+ return new Uint8Array(await SUB.deriveBits({name:'X25519',public:pk},sk,256))}
 async function hkdf(secret,salt,info){const k=await SUB.importKey('raw',secret,'HKDF',false,['deriveBits']);
  return new Uint8Array(await SUB.deriveBits({name:'HKDF',hash:'SHA-256',salt:salt,info:te.encode(info)},k,256))}
 async function unseal(key,blob,aad){const k=await SUB.importKey('raw',key,'AES-GCM',false,['decrypt']);
@@ -201,16 +203,27 @@ async function load(){const gen=++GEN;let doc=null,base='';const u=Q.get('u');
   try{list.push(await check(await fetchDoc(fb+'portal.json'),f.pub,fb,f))}catch(e){list.push({follow:f,ok:false,why:'unreachable',items:[],idx:null,base:fb})}}
  if(gen!==GEN)return;S.portals=list;render()}
 /* ---- the member key */
-function keyFromStore(){try{const t=sessionStorage.getItem('biruni-portal-me')||localStorage.getItem('biruni-portal-me');if(t){const d=JSON.parse(t);S.me={name:d.name,box:d.box,priv:HEX.dec(d.priv)}}}catch(e){}}
-async function useKey(text,pass,remember){const d=JSON.parse(text);if(d.kind!=='biruni-portal-key')throw new Error('kind');let priv;
+function clearStoredKey(){for(const store of ['sessionStorage','localStorage']){
+ try{window[store].removeItem('biruni-portal-me')}catch(e){}}}
+async function useKey(text,pass){const d=JSON.parse(text);if(d.kind!=='biruni-portal-key')throw new Error('kind');let priv;
  if(d.priv)priv=HEX.dec(d.priv);else{if(!pass)throw new Error('pass');priv=await unseal(await pbkdf2(pass,B64.dec(d.kdf.salt),d.kdf.it),B64.dec(d.ct),'biruni-portal-key')}
- if(HEX.enc(xpub(priv))!==d.box)throw new Error('mismatch');S.me={name:d.name||'',box:d.box,priv:priv};
- const s=JSON.stringify({name:S.me.name,box:S.me.box,priv:HEX.enc(priv)});try{sessionStorage.setItem('biruni-portal-me',s);if(remember)localStorage.setItem('biruni-portal-me',s)}catch(e){}
+ try{if(HEX.enc(xpub(priv))!==d.box)throw new Error('mismatch');
+  try{if(window.__noWebX)throw 0;memberKey=await SUB.importKey('jwk',{kty:'OKP',crv:'X25519',d:B64.enc(priv),x:B64.enc(xpub(priv))},
+    {name:'X25519'},false,['deriveBits'])}catch(e){memberKey=priv.slice()}
+  S.me={name:d.name||'',box:d.box};
+ }finally{priv.fill(0)}
  render();return S.me.box}
-function forgetKey(){S.me=null;try{sessionStorage.removeItem('biruni-portal-me');localStorage.removeItem('biruni-portal-me')}catch(e){}render()}
+function forgetKey(){memberKey=null;S.me=null;clearStoredKey();render()}
 /* ---- opening items */
-async function getBlob(it){const m=it.m,url=it.P.base+m.file.path;let u=null;
- try{const r=await fetch(url,{cache:'no-store'});if(r.ok)u=new Uint8Array(await r.arrayBuffer())}catch(e){}
+async function getBlob(it){const m=it.m,path=m.file.path;
+ if(typeof path!=='string'||/[\\:%#?\x00-\x1f]/.test(path)||path.split('/').some(p=>!p||p.endsWith('.')||p.trim()!==p))throw new Error(T('altered'));
+ const url=it.P.base+path;let u=null;
+ try{const r=await fetch(url,{cache:'no-store',redirect:'error'});if(r.ok){
+  const size=m.file.size+(m.file.enc?28:0);if(!Number.isSafeInteger(size)||size<0||size>536870940)throw new Error('size');
+  const reader=r.body.getReader();u=new Uint8Array(size);let at=0;
+  for(;;){const {done,value}=await reader.read();if(done)break;
+   if(at+value.length>size){await reader.cancel();throw new Error('size')}u.set(value,at);at+=value.length}
+  if(at!==size)throw new Error('size')}}catch(e){}
  if(!u)u=await pickFile();if((await sha256(u))!==m.file.sha256)throw new Error(T('altered'));return u}
 function pickFile(){return new Promise((res,rej)=>{const box=$('itemBox'),p=document.createElement('p');p.className='note';p.textContent=T('pick');
  const i=document.createElement('input');i.type='file';i.onchange=async()=>{const f=i.files[0];if(!f)return rej(new Error('none'));res(new Uint8Array(await f.arrayBuffer()))};box.appendChild(p);box.appendChild(i)})}
@@ -218,7 +231,7 @@ async function openBytes(it){if(!it.ok)throw new Error(T('untrustedMsg'));if(it.
  if(!it.m.file)throw new Error('not a file');if(!it.m.file.enc)return await getBlob(it);
  if(!S.me)throw new Error(T('notMember'));const idx=it.P.idx;
  for(const g of idx.groups||[]){const w=(it.e.keys||{})[g.id];if(!w)continue;const mem=(g.members||[]).find(x=>x.box===S.me.box);if(!mem)continue;
-  const eph=B64.dec(mem.env.e),k=await hkdf(await x25519(S.me.priv,eph),join(eph,HEX.dec(S.me.box)),'biruni-portal-group');
+  const eph=B64.dec(mem.env.e),k=await hkdf(await x25519(memberKey,eph),join(eph,HEX.dec(S.me.box)),'biruni-portal-group');
   const gk=await unseal(k,B64.dec(mem.env.c),'group:'+idx.id+':'+g.id+':'+g.ver);
   const cek=await unseal(gk,B64.dec(w.w),'cek:'+it.m.id+':'+g.id+':'+w.v);
   return await unseal(cek,await getBlob(it),'item:'+it.m.id)}
@@ -284,13 +297,13 @@ function showItem(it){const m=it.m,box=$('itemBox');box.textContent='';const h=d
  $('itemDlg').classList.remove('hide')}
 function showKey(){$('kErr').textContent='';$('kPass').value='';$('keyDlg').classList.remove('hide')}
 function wire(){$('q').placeholder=T('search');$('fFollowL').textContent=T('follow');$('kTitle').textContent=T('kTitle');$('kNote').textContent=T('kNote');$('kPass').placeholder=T('kPass');
- $('kRememberL').textContent=T('kRemember');$('kOk').textContent=T('ok');$('kForget').textContent=T('forget');$('kCancel').textContent=T('cancel');
+ $('kOk').textContent=T('ok');$('kForget').textContent=T('forget');$('kCancel').textContent=T('cancel');
  for(const id of ['q','fType','fTag','fGroup','fFollow'])$(id).addEventListener(id==='q'?'input':'change',render);
  $('keyBtn').onclick=showKey;$('kCancel').onclick=()=>$('keyDlg').classList.add('hide');$('kForget').onclick=()=>{forgetKey();$('keyDlg').classList.add('hide')};
- $('kOk').onclick=async()=>{const f=$('kFile').files[0];if(!f)return;try{await useKey(await f.text(),$('kPass').value,$('kRemember').checked);$('keyDlg').classList.add('hide')}catch(e){$('kErr').textContent=T('kBad')}};
+ $('kOk').onclick=async()=>{const f=$('kFile').files[0];if(!f)return;try{await useKey(await f.text(),$('kPass').value);$('kPass').value='';$('kFile').value='';$('keyDlg').classList.add('hide')}catch(e){$('kErr').textContent=T('kBad')}};
  for(const d of ['itemDlg','keyDlg'])$(d).addEventListener('click',e=>{if(e.target.id===d)$(d).classList.add('hide')});
  document.addEventListener('keydown',e=>{if(e.key==='Escape')for(const d of ['itemDlg','keyDlg'])$(d).classList.add('hide')})}
-wire();keyFromStore();S.ready=load();
+wire();clearStoredKey();S.ready=load();
 window.BiruniPortal={state:S,ready:()=>S.ready,useKey:useKey,forgetKey:forgetKey,xmul:xmul,xpub:xpub,
  item:id=>{for(const P of S.portals)for(const it of P.items)if(it.m.id===id)return it;return null},
  openHash:async id=>{const it=window.BiruniPortal.item(id);return await sha256(await openBytes(it))},

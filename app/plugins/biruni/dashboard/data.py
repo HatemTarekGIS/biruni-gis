@@ -529,8 +529,8 @@ class Computer:
         if op == "ratio":   # numerator: this measure's field and where with op "of"; denominator: its own
             num, n1 = self.measure(sid, {k: v for k, v in m.items() if k not in ("denominator", "op", "of")} |
                                    {"op": m.get("of", "count")}, idx)
-            den, _ = self.measure(sid, m.get("denominator") or {"op": "count"}, idx)
-            return (num / den if den and num is not None else None), n1
+            den, n2 = self.measure(sid, m.get("denominator") or {"op": "count"}, idx)
+            return (num / den if den and num is not None else None), min(n1, n2)
         if m.get("where"):
             s = self.mask(sid, m["where"])
             idx = [i for i in idx if r.fids[i] in s]
@@ -538,12 +538,14 @@ class Computer:
         if op == "count":
             return float(n), n
         if m.get("field") not in r.cols:
-            return None, n
+            return None, 0
         if op == "distinct":
             keys = self.keys(r, m["field"])
-            return float(len({keys[i] for i in idx if keys[i] != ""})), n
+            values = [keys[i] for i in idx if keys[i] != ""]
+            return float(len(set(values))), len(values)
         nums = self.numbers(r, m["field"])
         vals = [v for v in (nums[i] for i in idx) if v is not None]
+        n = len(vals)
         if not vals:
             return None, n
         if op == "sum":
@@ -684,7 +686,6 @@ class Computer:
             items = []
             for key, label, _x, gi in sorted(groups, key=lambda g: str(g[1])):
                 if k and len(gi) < k:
-                    items.append({"label": label, "hidden": True})
                     continue
                 items.append({"key": key, "label": label, "done": sum(1 for i in gi if r.fids[i] in done),
                               "total": len(gi)})
@@ -701,7 +702,7 @@ class Computer:
         for key, label, _x, gi in groups:
             v, n = self.measure(sid, w.get("measure"), gi)
             if k and n < k:
-                items.append({"key": key, "label": label, "hidden": True, "_v": -math.inf})
+                continue
             else:
                 items.append({"key": key, "label": label, "value": _round(v), "hidden": False,
                               "_v": v if v is not None else -math.inf})
@@ -735,7 +736,8 @@ class Computer:
             for key, _label, x, gi in gr:
                 v, n = self.measure(sid, w.get("measure"), gi)
                 xv = x if xkind != "key" else key
-                pts.append([xv, None if (k and n < k) else _round(v)])
+                if not k or n >= k:
+                    pts.append([xv, _round(v)])
             pts.sort(key=lambda p: (p[0] if xkind != "key" else str(p[0])))
             return pts
 
@@ -752,11 +754,13 @@ class Computer:
         out = []
         for s in names:
             gr = [(key, label, x, [i for i in gi if col[i] == s]) for key, label, x, gi in groups]
-            out.append({"name": s or "—", "points": points([g_ for g_ in gr if g_[3]])})
+            pts = points([g_ for g_ in gr if g_[3]])
+            if pts or not k:
+                out.append({"name": s or "—", "points": pts})
         return {"series": out, "x": xkind}
 
     def table(self, sid, w, idx, k, hide):
-        if k and len(idx) < k:
+        if k:
             return {"hidden": True}
         lyr = self.layer(sid)
         r = self.rows(sid)
@@ -807,7 +811,7 @@ class Computer:
         return {"type": "FeatureCollection", "features": feats}, bbox
 
     def map(self, sid, w, idx, k, hide):
-        if k and len(idx) < k:
+        if k:
             return {"hidden": True}
         lyr = self.layer(sid)
         r = self.rows(sid)
@@ -853,6 +857,8 @@ class Computer:
             if hid:
                 p["hidden"] = True
             return p
+        if k:
+            allowed = {fid for fid in allowed if keys[fid] in values and not values[keys[fid]][1]}
         gj, bbox = self._geojson(zl, sorted(allowed), props)
         vals = [v[0] for kk, v in values.items() if v[0] is not None]
         return {"geojson": gj, "bbox": bbox, "min": min(vals) if vals else None, "max": max(vals) if vals else None}
@@ -875,9 +881,13 @@ class Computer:
         if forced is not None:
             allowed = {str(v) for v in (forced if isinstance(forced, list) else [forced])}
             counts = {kk: v for kk, v in counts.items() if kk in allowed}
+        if k:
+            counts = {key: n for key, n in counts.items() if n >= k}
         opts = [{"key": kk, "label": kk if kk != "" else "—", "count": (None if (k and n < k) else n)}
                 for kk, n in sorted(counts.items(), key=lambda x: str(x[0]))][:MAX_OPTIONS]
         out = {"options": opts, "current": eff.get(filter_id, [])}
+        if k:
+            out["current"] = [v for v in out["current"] if str(v) in counts]
         out["xf"] = f["field"]      # the page's cross-filter: one chip on selects its features on the maps
         if forced is not None:
             out["locked"] = True
@@ -905,6 +915,8 @@ class Computer:
         return items
 
     def feed(self, card, limit=20):
+        if int(self.d.get("k_min") or 0):
+            return []
         items = self._feed_room()
         if items is None:
             items = list(self.edit_log)
@@ -963,8 +975,10 @@ class Computer:
             idx = next((gi for kk, _l, _x, gi in self.groups(sid, w, idx) if str(kk) == str(key)), [])
         k = int(self.d.get("k_min") or 0)
         out = {"t": "explain", "widget": wid, "key": key, "count": len(idx)}
-        if k and len(idx) < k:
-            out.update(hidden=True, features=[], bbox=None, more=False)
+        if k:
+            _, contributors = self.measure(sid, m, idx)
+            hidden = contributors < k or w["type"] in ("feed", "map") or (w["type"] == "table" and not w.get("group"))
+            out.update(count=0 if hidden else contributors, hidden=hidden, features=[], bbox=None, more=False)
             return out
         lyr = self.layer(sid)
         hide = set((card or {}).get("hide") or ())

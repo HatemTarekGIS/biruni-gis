@@ -166,7 +166,9 @@ function b43(s){if(s.length%3===1)throw new Error('bad');const out=[];
  return new Uint8Array(out)}
 async function inflateRaw(u){if(typeof DecompressionStream==='undefined')throw new Error('old');
  const s=new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
- return new Uint8Array(await new Response(s).arrayBuffer())}
+ const r=s.getReader(),out=new Uint8Array(131072);let n=0;
+ for(;;){const {value,done}=await r.read();if(done)return out.subarray(0,n);
+  if(n+value.length>out.length){await r.cancel();throw new Error('bad')}out.set(value,n);n+=value.length}}
 function unpackMap(u){let i=0;const td=new TextDecoder('utf-8',{fatal:true});
  const u8=()=>{if(i>=u.length)throw new Error('bad');return u[i++]};
  const uv=()=>{let n=0,m=1;for(;;){const b=u8();n+=(b&127)*m;if(!(b&128))return n;m*=128;if(m>2**56)throw new Error('bad')}};
@@ -178,8 +180,8 @@ function unpackMap(u){let i=0;const td=new TextDecoder('utf-8',{fatal:true});
  d.corners=[xy()];const fx=px,fy=py;for(let k=0;k<3;k++)d.corners.push(xy());px=fx;py=fy;
  let n=uv();if(n>10000)throw new Error('bad');d.points=[];
  for(let k=0;k<n;k++){const p=xy();p.push(str());d.points.push(p)}
- n=uv();if(n>1000)throw new Error('bad');d.shapes=[];
- for(let k=0;k<n;k++){const kind=u8();if(kind!==1&&kind!==2)throw new Error('bad');const m=uv();if(m>100000)throw new Error('bad');
+ let points=n;n=uv();if(n>1000)throw new Error('bad');d.shapes=[];
+ for(let k=0;k<n;k++){const kind=u8();if(kind!==1&&kind!==2)throw new Error('bad');const m=uv();if((points+=m)>10000)throw new Error('bad');
   const c=[];for(let j=0;j<m;j++)c.push(xy());d.shapes.push({kind:kind===1?'line':'polygon',coords:c})}
  for(const c of d.corners)if(!(c[0]>=-180&&c[0]<=180&&c[1]>=-90&&c[1]<=90))throw new Error('bad');
  return d}
@@ -187,8 +189,10 @@ function unpackMap(u){let i=0;const td=new TextDecoder('utf-8',{fatal:true});
 async function decodeHash(h){h=String(h||'').replace(/^[^#]*#/,'').trim();
  if(h[0]==='a'||h[0]==='b')h=h.toUpperCase();
  if(h.length<2||(h[0]!=='A'&&h[0]!=='B'))throw new Error('bad');
+ if(h.length>200000)throw new Error('bad');
  let u=b43(h.slice(1));
  if(h[0]==='B'){try{u=await inflateRaw(u)}catch(e){throw new Error(e.message==='old'?'old':'bad')}}
+ if(u.length>131072)throw new Error('bad');
  if(!u.length||u[0]!==1)throw new Error(u.length&&u[0]>1?'newer':'bad');
  try{return unpackMap(u.subarray(1))}catch(e){throw new Error('bad')}}
 """

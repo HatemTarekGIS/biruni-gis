@@ -70,6 +70,7 @@ def daily_work(events, active, start=None, end=None, round_to=0):
 
 
 def write_timesheet(path, project, rows, client="", worker="", rate=0.0, currency="USD", notes=""):
+    from .field_photos.archive_xlsx import set_safe_cell
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
@@ -91,7 +92,7 @@ def write_timesheet(path, project, rows, client="", worker="", rate=0.0, currenc
             (tr("Hourly rate"), rate)]
     for k, (label, value) in enumerate(info):
         ws.cell(row=3 + k, column=1, value=label).font = Font(bold=True)
-        ws.cell(row=3 + k, column=2, value=value)
+        set_safe_cell(ws.cell(row=3 + k, column=2), value)
     rate_cell = f"$B${3 + len(info) - 1}"
     ws.cell(row=3 + len(info) - 1, column=2).number_format = f'#,##0.00 "{currency}"'
     head = 3 + len(info) + 1
@@ -105,7 +106,7 @@ def write_timesheet(path, project, rows, client="", worker="", rate=0.0, currenc
         r += 1
         ws.cell(row=r, column=1, value=d).number_format = "yyyy-mm-dd"
         ws.cell(row=r, column=2, value=round(billed / 60, 2)).number_format = "0.00"
-        ws.cell(row=r, column=3, value=desc).alignment = Alignment(wrap_text=True, vertical="top")
+        set_safe_cell(ws.cell(row=r, column=3), desc).alignment = Alignment(wrap_text=True, vertical="top")
         ws.cell(row=r, column=4, value=f"=B{r}*{rate_cell}").number_format = "#,##0.00"
         for c in range(1, 5):
             ws.cell(row=r, column=c).border = box
@@ -123,7 +124,7 @@ def write_timesheet(path, project, rows, client="", worker="", rate=0.0, currenc
                                              "the map was worked on. Idle time is not counted.").format(app=APP_NAME)
             ).font = Font(italic=True, color="7B8791")
     if notes:
-        ws.cell(row=note_row + 1, column=1, value=notes)
+        set_safe_cell(ws.cell(row=note_row + 1, column=1), notes)
     ws.cell(row=note_row + 3, column=1, value=f"{APP_NAME} {VERSION} · {dt.datetime.now():%Y-%m-%d %H:%M}"
             ).font = Font(italic=True, size=8, color="A3ACB4")
     ws.print_options.gridLines = False

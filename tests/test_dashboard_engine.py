@@ -214,14 +214,12 @@ Dk["k_min"] = 140
 ck = data.Computer(Dk)
 rk = ck.compute()["widgets"]
 counts = {i["key"]: i["value"] for i in w["bar"]["items"]}
-hid = {i["key"] for i in rk["bar"]["items"] if i.get("hidden")}
-check(hid == {k for k, v in counts.items() if v < 140} and all("value" not in i for i in rk["bar"]["items"]
-                                                                 if i.get("hidden")),
-      f"groups under k_min are withheld ({sorted(hid)})")
+shown = {i["key"] for i in rk["bar"]["items"]}
+check(shown == {key for key, v in counts.items() if v >= 140}, "groups under k_min have no published keys")
 rk2 = ck.compute(card=p)["widgets"]
 check(rk2["map"] == {"hidden": True} or nf >= 140, "a map of fewer than k_min features is withheld")
 ex = ck.explain("bar", "North", card=p)
-check(ex.get("hidden") == (nf < 140) and (not ex.get("hidden") or ex["features"] == []),
+check(ex.get("hidden") == (nf < 140) and (not ex.get("hidden") or not ex["features"] and not ex["count"]),
       "explain gives no features under k_min")
 
 # ---- explain -------------------------------------------------------------------------------------------------------

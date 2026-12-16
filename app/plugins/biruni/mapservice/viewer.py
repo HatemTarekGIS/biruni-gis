@@ -280,13 +280,24 @@ function sigHtml() { const m = SIG.man; let h = "";
   if (m) h += `<div><b>${esc(fmt(T.signed, {name: m.signer.name || "?"}))}</b></div><div>${esc(fmt(T.key, {fp: ""}))}<code>${esc(m.signer.fp)}</code></div><div style="color:#5b6b76">${esc(m.created)}</div>`;
   if (SIG.bad.length) h += `<p style="color:#b91c1c;font-weight:600">${esc(fmt(T.altered, {files: ""}))}</p><ul>${SIG.bad.map(f => "<li><code>" + esc(f) + "</code></li>").join("")}</ul>`;
   h += `<div style="margin-top:6px">${esc(fmt(T.checked, {n: SIG.checked}))}</div>`;
-  if (m && SIG.subtle) h += `<div class="row"><button class="btn" type="button" id="sigAll">${esc(T.checkall)}</button></div>`;
+  if (m && SIG.state === "ok") h += `<div class="row"><button class="btn" type="button" id="sigAll">${esc(T.checkall)}</button></div>`;
   return h; }
 function refresh() { if (!sigBox.classList.contains("hide")) { sigBox.innerHTML = sigHtml(); const b = $("sigAll"); if (b) b.onclick = () => checkFiles(Infinity); } }
 badge.onclick = () => { sigBox.classList.toggle("hide"); refresh(); };
+async function readLimited(r, limit) {
+  if (!r.ok || !Number.isSafeInteger(limit) || limit < 0 || limit > 536870912) throw new Error("size");
+  const reader = r.body.getReader(), chunks = []; let size = 0;
+  for (;;) { const {done, value} = await reader.read(); if (done) break;
+    if ((size += value.length) > limit) { await reader.cancel(); throw new Error("size"); }
+    chunks.push(value); }
+  const out = new Uint8Array(size); let at = 0;
+  for (const c of chunks) { out.set(c, at); at += c.length; } return out;
+}
 async function checkFiles(maxSize) {
+  if (SIG.state !== "ok") return;
   const files = SIG.man.files; const todo = Object.keys(files).filter(k => files[k].size <= maxSize && !SIG.done[k]);
-  for (const k of todo) { try { const r = await fetch(base + k, {cache: "no-store"}); const b = await r.arrayBuffer();
+  for (const k of todo) { try { if (/[\\:%#?\x00-\x1f]/.test(k) || k.split("/").some(p => !p || p.endsWith(".") || p.trim() !== p)) throw new Error("path");
+      const r = await fetch(base + k, {cache: "no-store", redirect: "error"}); const b = await readLimited(r, files[k].size);
       const ok = r.ok && b.byteLength === files[k].size && hex(await crypto.subtle.digest("SHA-256", b)) === files[k].sha256;
       SIG.done[k] = true; SIG.checked++; if (!ok) SIG.bad.push(k); } catch (e) { SIG.bad.push(k); } }
   paint(); refresh(); SIG.filesDone = true; }
@@ -298,8 +309,8 @@ function paint() { const m = SIG.man;
 (async () => {
   setBadge("", T.checking);
   let body, sigTxt;
-  try { const a = await fetch(base + "manifest.json", {cache: "no-store"}), b = await fetch(base + "manifest.sig", {cache: "no-store"});
-    if (!a.ok || !b.ok) throw new Error("missing"); body = await a.arrayBuffer(); sigTxt = (await b.text()).trim(); }
+  try { const a = await fetch(base + "manifest.json", {cache: "no-store", redirect: "error"}), b = await fetch(base + "manifest.sig", {cache: "no-store", redirect: "error"});
+    if (!a.ok || !b.ok) throw new Error("missing"); body = await readLimited(a, 16777216); sigTxt = new TextDecoder().decode(await readLimited(b, 4096)).trim(); }
   catch (e) { SIG.state = "unsigned"; paint(); return; }
   SIG.man = JSON.parse(new TextDecoder().decode(body)); SIG.done = {};
   SIG.subtle = !!(window.crypto && crypto.subtle);
@@ -312,7 +323,7 @@ function paint() { const m = SIG.man;
     const key = await crypto.subtle.importKey("raw", pub, {name: "Ed25519"}, false, ["verify"]);
     ok = await crypto.subtle.verify({name: "Ed25519"}, key, sig, body); } catch (e) { ok = null; }
   SIG.state = ok === null ? "nocheck" : (ok ? "ok" : "badsig"); paint();
-  if (ok !== false) await checkFiles(5 * 1024 * 1024);
+  if (ok === true) await checkFiles(5 * 1024 * 1024);
 })();
 </script></body></html>
 """

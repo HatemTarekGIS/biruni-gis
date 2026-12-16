@@ -17,7 +17,6 @@ Errors are acct_err, not error (the page shows "error" itself as a banner).
 Printed papers need addresses that outlive one sharing: the LAN token and the bridge key are kept for this Windows
 user (accounts.stable), so a paper printed today still opens next week.
 """
-import secrets
 
 from . import accounts, paper as _paper
 
@@ -105,37 +104,6 @@ if DashboardService is not None:
         _receive._acct = True
         _receive._sound = getattr(DashboardService._receive, "_sound", False)
         DashboardService._receive = _receive
-
-    # ---- addresses that outlive one sharing (printed papers) ---------------------------------------------------
-    try:
-        from . import host as _host, server as _server
-
-        if not getattr(_server.LanServer.__init__, "_stable", False):
-            _lan_init = _server.LanServer.__init__
-
-            def _lan(self, *a, **k):
-                _lan_init(self, *a, **k)
-                self.token = accounts.stable("lan", lambda: secrets.token_urlsafe(12))
-            _lan._stable = True
-            _server.LanServer.__init__ = _lan
-
-        if not getattr(_host.Anywhere.__init__, "_stable", False):
-            _any_init = _host.Anywhere.__init__
-
-            def _any(self, lan):
-                from ..field_photos import bridge
-
-                real = bridge.new_key
-                key = accounts.stable("bridge", real)
-                bridge.new_key = lambda: key
-                try:
-                    _any_init(self, lan)
-                finally:
-                    bridge.new_key = real
-            _any._stable = True
-            _host.Anywhere.__init__ = _any
-    except Exception:  # noqa: BLE001 - a fresh token each time is the old behaviour
-        pass
 
 
 # ---- the panel's action: Accounts… -------------------------------------------------------------------------------

@@ -65,7 +65,11 @@ def _decode(b):
     y = int.from_bytes(b, "little")
     sign, y = y >> 255, y & ((1 << 255) - 1)
     x = _recover_x(y, sign)
-    return None if x is None else (x, y, 1, x * y % P)
+    if x is None:
+        return None
+    point = (x, y, 1, x * y % P)
+    # The torsion subgroup has order eight.
+    return None if _encode(_mul(8, point)) == b"\x01" + bytes(31) else point
 
 
 def _hint(*parts):

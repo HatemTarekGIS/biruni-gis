@@ -1138,7 +1138,13 @@ function onMessage(m){if(!m||typeof m!=='object')return;S.lastMsg=Date.now();
    banner(why==='bad card'?'badcard':why,fatal,why);if(fatal){S.ended=true;setConn('off');$('wait').classList.add('hide');TR.stop()}break}
   case 'bye':S.ended=true;banner('ended',true);setConn('off');$('wait').classList.add('hide');TR.stop();break;
   default:{const hs=EXT.on[m.t];if(hs)for(const h of hs){try{h(m)}catch(e){console.error(e)}}break}
-  case 'part':{if(!S.parts)S.parts={};const p=S.parts[m.id]||(S.parts[m.id]={n:+m.n||0,got:0,s:[]});if(p.s[m.i]==null){p.s[m.i]=String(m.s||'');p.got++}
+  case 'part':{const {id,n,i}=m,d=m.d??m.s;
+   if(!Number.isInteger(n)||n<1||n>64||!Number.isInteger(i)||i<0||i>=n||typeof d!=='string'||d.length>48000||
+      typeof id!=='string'||id.length>80)break;
+   if(!S.parts)S.parts=Object.create(null);
+   if(!S.parts[id]&&Object.keys(S.parts).length>=8)delete S.parts[Object.keys(S.parts)[0]];
+   const p=S.parts[id]||(S.parts[id]={n,got:0,s:[]});if(p.n!==n)break;
+   if(p.s[i]==null){p.s[i]=d;p.got++}
    if(p.got>=p.n){delete S.parts[m.id];try{onMessage(JSON.parse(p.s.join('')))}catch(e){}}break}
  }}
 /* ---- transports: connect(), send(obj), stop() ---- */

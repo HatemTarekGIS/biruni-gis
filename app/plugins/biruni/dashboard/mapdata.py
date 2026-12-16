@@ -167,12 +167,10 @@ class Renderer:
         self.lyr = lyr
 
     def used(self):
-        if self.ren is None:
-            return set()
         try:
             return set(self.ren.usedAttributes(self.ctx))
         except Exception:  # noqa: BLE001
-            return set()
+            return None
 
     def colours(self, fids):
         """{fid: (fill hex, outline hex|None)} for the features drawn by the renderer."""
@@ -186,6 +184,8 @@ class Renderer:
         try:
             req = QgsFeatureRequest().setFilterFids(list(fids))
             used = self.used()
+            if used is None:
+                return {}
             if used and "*" not in used and not self.ren.filterNeedsGeometry():
                 req.setFlags(NO_GEOM)
                 req.setSubsetOfAttributes(sorted(used), self.lyr.fields())
@@ -316,7 +316,6 @@ def compute(comp, w, card, eff, k, hide):
         if k and len(idx) < k:
             out_layers.append({"id": lid, "name": name, "kind": kind, "hidden": True})
             continue
-        total += len(idx)
         st = L.get("style") or {}
         skind = st.get("kind") if st.get("kind") in KINDS else "single"
         field = st.get("field") if st.get("field") in r.cols and st.get("field") not in hide else None
@@ -324,6 +323,10 @@ def compute(comp, w, card, eff, k, hide):
         popup = [f for f in (L.get("popup") or []) if isinstance(f, str) and f in r.cols and f not in hide]
         popup = popup[:MAX_POPUP]
         xfs = [f for f in xf_fields(d, sid) if f in r.cols and f not in hide]
+        if k:
+            label, popup, xfs = None, [], []
+            if skind == "graduated":
+                skind = "single"
         chosen = sorted(idx, key=lambda i: r.fids[i])
         if len(chosen) > MAX_MAP:
             step = len(chosen) / MAX_MAP
@@ -335,7 +338,10 @@ def compute(comp, w, card, eff, k, hide):
         if skind == "layer":
             ren = Renderer(lyr, comp.project)
             used = ren.used()
-            if ren.ren is None or "*" in used or (used & hide):
+            if used is None:
+                out_layers.append({"id": lid, "name": name, "kind": kind, "hidden": True})
+                continue
+            if "*" in used or (used & hide):
                 skind = "single"
             else:
                 got = ren.colours([r.fids[i] for i in chosen])
@@ -343,12 +349,23 @@ def compute(comp, w, card, eff, k, hide):
                     colour[fid] = fc
                     if oc:
                         outline_of[fid] = oc
-                legend = ren.legend()
+                chosen = [i for i in chosen if r.fids[i] in got]
+                if len(got) < min(MAX_MAP, len(idx)):
+                    idx = chosen
+                if k:
+                    colour.clear()
+                    outline_of.clear()
+                elif got:
+                    legend = ren.legend()
         if skind == "categories" and field:
             keys = comp.keys(r, field)
             counts = {}
             for i in idx:
                 counts[keys[i]] = counts.get(keys[i], 0) + 1
+            if k:
+                counts = {key: count for key, count in counts.items() if count >= k}
+                idx = [i for i in idx if keys[i] in counts]
+                chosen = [i for i in chosen if keys[i] in counts]
             order = sorted(counts, key=lambda x: (-counts[x], x))
             pal = _palette(st)
             fixed = st.get("colors") if isinstance(st.get("colors"), dict) else {}
@@ -384,6 +401,10 @@ def compute(comp, w, card, eff, k, hide):
             skind = "single"
         if skind == "single":
             legend = [{"label": name, "color": base}]
+        if (skind == "layer" and not chosen) or (k and len(chosen) < k):
+            out_layers.append({"id": lid, "name": name, "kind": kind, "hidden": True})
+            continue
+        total += len(idx)
         fids = [r.fids[i] for i in chosen]
         geoms = geo.get(lyr, fids)
         lab = r.cols.get(label) if label else None
@@ -450,7 +471,8 @@ def explain(comp, w, key, card, eff, k, hide):
     sid = L["source"]
     idx = comp.selection(sid, card, eff, where=L.get("where") or None)
     r = comp.rows(sid)
-    if k and len(idx) < k:
+    if k or ((L.get("style") or {}).get("kind") == "layer" and
+             Renderer(comp.layer(sid), comp.project).used() is None):
         return {"t": "explain", "widget": w["id"], "key": key, "count": 0, "hidden": True, "features": [],
                 "bbox": None, "more": False}
     i = r.index.get(fid)

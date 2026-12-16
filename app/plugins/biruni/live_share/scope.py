@@ -63,8 +63,10 @@ class Scope:
     def title_allowed(self, layer):
         from ..share.columns import expression_allowed
 
-        return self.layers is None or expression_allowed(layer.displayExpression(), layer,
-                                                         set(self.layers.get(layer.id(), ())))
+        return expression_allowed(layer.displayExpression(), layer, self._shown(layer))
+
+    def _shown(self, layer):
+        return set(layer.fields().names() if self.layers is None else self.layers.get(layer.id(), ()))
 
     def rect(self):
         return QgsRectangle(*self.area) if self.area else None
@@ -77,13 +79,11 @@ class Scope:
         """{layer id: style XML} for the layers whose labels would show a column that is left out."""
         from ..share.columns import labels_allowed
 
-        if self.layers is None:
-            return {}
         for lyr in layers:
             if lyr.id() in self._quiet or not isinstance(lyr, QgsVectorLayer):
                 continue
             xml = ""
-            if lyr.labelsEnabled() and not labels_allowed(lyr, set(self.layers.get(lyr.id(), ()))):
+            if lyr.labelsEnabled() and not labels_allowed(lyr, self._shown(lyr)):
                 copy = lyr.clone()
                 copy.setLabelsEnabled(False)
                 style = QgsMapLayerStyle()

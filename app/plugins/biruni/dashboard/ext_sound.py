@@ -21,14 +21,14 @@ MAX_USES = 60
 TOKENS = {}                 # hex token -> {dash, widgets, hide, zone, filters, minutes, exp_limit, until, uses}
 
 
-def new_token(dash_id, widgets="*", hide=(), zone=None, filters=None, minutes=120, exp_limit=None):
+def new_token(dash_id, widgets="*", hide=(), zone=None, filters=None, minutes=120, exp_limit=None, parent=None):
     tok = secrets.token_bytes(8)
     now = time.time()
     for k in [k for k, v in TOKENS.items() if v["until"] < now]:
         del TOKENS[k]
     TOKENS[tok.hex()] = {"dash": dash_id, "widgets": widgets, "hide": list(hide or ()), "zone": zone,
                          "filters": filters, "minutes": int(minutes), "exp_limit": exp_limit,
-                         "until": now + TOKEN_TTL, "uses": 0}
+                         "parent": parent, "until": now + TOKEN_TTL, "uses": 0}
     return tok
 
 
@@ -36,11 +36,14 @@ def token_for_card(dash_id, card, minutes=120):
     """A join token that gives no more than ``card`` (a card payload; None = the whole dashboard, for this PC)."""
     c = card or {}
     return new_token(dash_id, c.get("widgets", "*"), c.get("hide") or (), c.get("zone"), c.get("filters"),
-                     minutes, c.get("exp"))
+                     minutes, c.get("exp"), c.get("id"))
 
 
 @handler("sound_token")
 def sound_token(svc, s, msg):
+    if s.card is not None or s.definition is None or getattr(s, "remote_preview", False):
+        s._out({"t": "error", "why": "denied"})
+        return
     now = time.time()
     hist = [t for t in getattr(s, "_sound_asks", []) if now - t < 60]
     if len(hist) >= 10:
@@ -62,12 +65,15 @@ def join(svc, s, msg):
     if info is None or info["until"] < now or info["uses"] >= MAX_USES or info["dash"] not in svc.defs:
         s._out({"t": "error", "why": "bad token"})
         return
+    if info.get("parent") in cards.revoked(svc.project) or (info.get("exp_limit") and info["exp_limit"] <= now):
+        s._out({"t": "error", "why": "bad token"})
+        return
     info["uses"] += 1
     exp = now + info["minutes"] * 60
     if info.get("exp_limit"):
         exp = min(exp, float(info["exp_limit"]))
     card = cards.issue(info["dash"], "Guest (by sound)", widgets=info["widgets"], hide=info["hide"],
-                       zone_wkt=info["zone"], filters=info["filters"], exp=exp, project=svc.project)
+                       zone_wkt=info["zone"], filters=info["filters"], exp=exp, project=svc.project, parent=info.get("parent"))
     s._out({"t": "sound_card", "card": card})
     svc._receive(s, {"t": "hello", "card": card, "lang": msg.get("lang")})
 
@@ -321,7 +327,7 @@ BD.on('sound_token',m=>{const p=payloadFor(String(m.token||''));if(!p)return;las
  const b=document.createElement('button');b.type='button';b.textContent=BD.t('ext_sound_again');b.onclick=()=>play(lastCode);box.appendChild(b);
  BD.sheet(BD.t('ext_sound_invite'),box);play(lastCode)});
 let inviteBtn=null;
-BD.onBuild(()=>{const st=BD.state;if(inviteBtn||window.__extLinkSnap)return;if(BD.transport==='preview')return;
+BD.onBuild(()=>{const st=BD.state;if(inviteBtn||window.__extLinkSnap)return;if(BD.transport!=='preview')return;
  inviteBtn=BD.button('ext_sound_inv',BD.t('ext_sound_invite'),ANT,()=>BD.send({t:'sound_token',minutes:120}))});
 
 /* ---- the listener: no card yet - "Listen to join" ---- */

@@ -8,7 +8,7 @@ import os
 from qgis.core import QgsApplication
 from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtGui import QPixmap
-from qgis.PyQt.QtWidgets import (QDockWidget, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea,
+from qgis.PyQt.QtWidgets import (QCheckBox, QDockWidget, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea,
                                  QVBoxLayout, QWidget)
 
 from ..i18n import lang, tr
@@ -114,11 +114,15 @@ class PhoneHubDock(QDockWidget):
             names.setSpacing(0)
             names.addWidget(name)
             names.addWidget(on)
+            listed = QCheckBox(tr("Share link"))
+            listed.toggled.connect(self.refresh)
+            listed.hide()
+            names.addWidget(listed)
             grid.addWidget(icon, i, 0)
             grid.addLayout(names, i, 1)
             grid.addWidget(btn, i, 2)
             grid.addWidget(panel, i, 3)
-            self.rows[f.id] = (icon, on, btn, panel)
+            self.rows[f.id] = (icon, on, btn, panel, listed)
         tv.addLayout(grid)
         note = QLabel(tr("The phone cannot start a tool: a tool that is off shows \"ask the person at the "
                          "computer\" on the phone. The page shows only which tools are on - nothing of the project."))
@@ -268,19 +272,22 @@ class PhoneHubDock(QDockWidget):
         items = []
         for f in self.features:
             on, link = self._state(f)
-            _icon, label, btn, panel = self.rows[f.id]
+            _icon, label, btn, panel, listed = self.rows[f.id]
+            listed.setVisible(bool(on))
             btn.setEnabled(on is not None)
             panel.setEnabled(on is not None)
             if on is None:
                 label.setText(tr("Not available"))
             elif not on:
                 label.setText(tr("Not running"))
+            elif not listed.isChecked():
+                label.setText(tr("Running"))
             elif link is None:
                 label.setText(tr("Running - not ready for the phone yet"))
             else:
                 label.setText(tr("Running - available on the phone page"))
             btn.setText(tr("Stop") if on else tr("Start"))
-            items.append({"id": f.id, "on": bool(on), "link": link})
+            items.append({"id": f.id, "on": bool(on), "link": link, "listed": listed.isChecked()})
         if self.server is not None:
             self.server.set_features(items)
             while not self.server.events.empty():
@@ -297,6 +304,7 @@ class PhoneHubDock(QDockWidget):
                 f.stop(self.plugin)
             else:
                 f.start(self.plugin)
+                self.rows[f.id][4].setChecked(True)      # started from here: meant for the phones
         except Exception as e:  # noqa: BLE001 - shown to the user; the tool's own panel tells more
             self.state.setText(tr("It could not be done: {e}").format(e=e))
         self.show()
@@ -331,7 +339,6 @@ def open_dock(plugin, **options):
         d.refresh_theme()
         _DOCK[id(plugin)] = d
         QgsApplication.instance().aboutToQuit.connect(d.shutdown)
-        d.start()  # opening the panel shows the code at once
     if d.isFloating():
         from ..commands import tab_beside
 

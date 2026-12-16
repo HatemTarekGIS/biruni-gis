@@ -325,11 +325,17 @@ try:
     view.grab().save(os.path.join(os.environ.get("BIRUNI_PORTAL_SHOTS", ROOT), "portal_item.png"))
     js("document.getElementById('itemDlg').classList.add('hide');1")
 
-    # the pure-JS fallbacks (browsers without Ed25519/X25519 in WebCrypto)
+    # Ed25519 fallback and a new page without the previous page’s member key
     check(load(base + f"#k={p.pub}&l=ar", "window.__noWebEd=1;window.__noWebX=1"), "the viewer reloads with the JS fallbacks")
     check(js("BiruniPortal.state.portals[0].ok&&BiruniPortal.state.portals[0].items.every(i=>i.ok)") is True,
           "Ed25519 in BigInt verifies the portal")
-    check(open_hash(m_a["id"]) == want, "X25519 in BigInt opens the group item")
+    check(js("BiruniPortal.state.me===null&&!sessionStorage.getItem('biruni-portal-me')&&"
+             "!localStorage.getItem('biruni-portal-me')") is True, "a new page asks for the key file again")
+    js("window.__k=0;BiruniPortal.useKey(%s,'passphrase-123',true).then(()=>window.__k=1,()=>window.__k=2);1" % json.dumps(kf))
+    check(wait(lambda: js("window.__k") == 1, 30) and js("!('priv' in BiruniPortal.state.me)&&"
+          "!sessionStorage.getItem('biruni-portal-me')&&!localStorage.getItem('biruni-portal-me')") is True,
+          "the member key stays out of public state and storage")
+    check(open_hash(m_a["id"]) == want, "the reloaded key opens the group item")
     view.grab().save(os.path.join(os.environ.get("BIRUNI_PORTAL_SHOTS", ROOT), "portal_grid.png"))
 
     # a pinned key that is not the owner's

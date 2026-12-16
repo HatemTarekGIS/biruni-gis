@@ -112,8 +112,9 @@ def verify(statement, sig, pub=None):
     """True when ``sig`` (hex) is this PC's (or ``pub``'s, hex) signature of the statement."""
     try:
         pk = bytes.fromhex(pub) if pub else bytes.fromhex(cards.public_hex())
-        return crypto.verify(pk, bytes.fromhex(sig), crypto.canonical(statement))
-    except (ValueError, TypeError):
+        from ..seal import ed25519
+        return ed25519.verify(pk, bytes.fromhex(sig), crypto.canonical(statement))
+    except (ValueError, TypeError, RecursionError):
         return False
 
 

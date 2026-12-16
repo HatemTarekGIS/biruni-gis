@@ -230,6 +230,7 @@ class ParcelAtlas(BiruniAlgorithm):
     # ---- outputs -------------------------------------------------------------------------------
     @staticmethod
     def _write_excel(path, rows, width, corridor_area):
+        from ..field_photos.archive_xlsx import append_safe_row
         from openpyxl import Workbook
         from openpyxl.styles import Alignment, Font, PatternFill
 
@@ -246,7 +247,7 @@ class ParcelAtlas(BiruniAlgorithm):
             c.fill = PatternFill("solid", fgColor="2F6B5E")
             c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         for n, r in enumerate(rows, 1):
-            ws.append([n, r["pid"], r["owner"], round(r["parcel_m2"], 2), round(r["taken_m2"], 2),
+            append_safe_row(ws, [n, r["pid"], r["owner"], round(r["parcel_m2"], 2), round(r["taken_m2"], 2),
                        round(100 * r["taken_m2"] / r["parcel_m2"], 2) if r["parcel_m2"] else 0,
                        round(r["crossed_m"], 2), round(r["chainage_m"], 1), r.get("sheet") or ""])
         last = len(rows) + 1

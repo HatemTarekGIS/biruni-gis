@@ -9,43 +9,43 @@ extensions, and remembers the public keys of the PCs this browser has seen live.
 from ..i18n import tr
 
 TEXTS = {
-    "en": {"ext_link_snap": "Snapshot", "ext_link_ok": "Verified snapshot from {pc} — {t}",
+    "en": {"ext_link_unknown": "Not verified", "ext_link_snap": "Snapshot", "ext_link_ok": "Verified snapshot from {pc} — {t}",
            "ext_link_bad": "Warning: this snapshot was changed after it was signed — do not trust its numbers.",
            "ext_link_broken": "This snapshot link is damaged or incomplete.",
            "ext_link_key": "Key {k}", "ext_link_known": "the same computer you saw live",
            "ext_link_offline": "Opened from the link itself — the computer may be off.",
            "ext_link_noseal": "A seal is checked on the computer that made the snapshot (Check a Dashboard Seal)."},
-    "ar": {"ext_link_snap": "لقطة", "ext_link_ok": "لقطة موثّقة من {pc} — {t}",
+    "ar": {"ext_link_unknown": "غير موثّق", "ext_link_snap": "لقطة", "ext_link_ok": "لقطة موثّقة من {pc} — {t}",
            "ext_link_bad": "تحذير: عُدّلت هذه اللقطة بعد ختمها — لا تعتمد على أرقامها.",
            "ext_link_broken": "رابط هذه اللقطة تالف أو ناقص.",
            "ext_link_key": "المفتاح {k}", "ext_link_known": "الحاسوب نفسه الذي رأيته مباشرة",
            "ext_link_offline": "فُتحت من الرابط نفسه — قد يكون الحاسوب مغلقًا.",
            "ext_link_noseal": "يُتحقَّق من الختم على الحاسوب الذي صنع اللقطة (التحقق من ختم لوحة)."},
-    "es": {"ext_link_snap": "Instantánea", "ext_link_ok": "Instantánea verificada de {pc} — {t}",
+    "es": {"ext_link_unknown": "Sin verificar", "ext_link_snap": "Instantánea", "ext_link_ok": "Instantánea verificada de {pc} — {t}",
            "ext_link_bad": "Atención: esta instantánea se modificó después de firmarse; no confíe en sus cifras.",
            "ext_link_broken": "El enlace de esta instantánea está dañado o incompleto.",
            "ext_link_key": "Clave {k}", "ext_link_known": "el mismo equipo que vio en directo",
            "ext_link_offline": "Abierta desde el propio enlace: el equipo puede estar apagado.",
            "ext_link_noseal": "Un sello se comprueba en el equipo que hizo la instantánea (Comprobar un sello)."},
-    "fr": {"ext_link_snap": "Instantané", "ext_link_ok": "Instantané vérifié de {pc} — {t}",
+    "fr": {"ext_link_unknown": "Non vérifié", "ext_link_snap": "Instantané", "ext_link_ok": "Instantané vérifié de {pc} — {t}",
            "ext_link_bad": "Attention : cet instantané a été modifié après sa signature — ne vous fiez pas à ses chiffres.",
            "ext_link_broken": "Le lien de cet instantané est endommagé ou incomplet.",
            "ext_link_key": "Clé {k}", "ext_link_known": "le même ordinateur que vous avez vu en direct",
            "ext_link_offline": "Ouvert depuis le lien lui-même — l'ordinateur peut être éteint.",
            "ext_link_noseal": "Un sceau se vérifie sur l'ordinateur qui a fait l'instantané (Vérifier un sceau)."},
-    "pt_BR": {"ext_link_snap": "Instantâneo", "ext_link_ok": "Instantâneo verificado de {pc} — {t}",
+    "pt_BR": {"ext_link_unknown": "Não verificado", "ext_link_snap": "Instantâneo", "ext_link_ok": "Instantâneo verificado de {pc} — {t}",
               "ext_link_bad": "Atenção: este instantâneo foi alterado depois de assinado — não confie nos números.",
               "ext_link_broken": "O link deste instantâneo está danificado ou incompleto.",
               "ext_link_key": "Chave {k}", "ext_link_known": "o mesmo computador que você viu ao vivo",
               "ext_link_offline": "Aberto a partir do próprio link — o computador pode estar desligado.",
               "ext_link_noseal": "Um selo é verificado no computador que fez o instantâneo (Verificar um selo)."},
-    "tr": {"ext_link_snap": "Anlık görüntü", "ext_link_ok": "{pc} kaynaklı doğrulanmış anlık görüntü — {t}",
+    "tr": {"ext_link_unknown": "Doğrulanmadı", "ext_link_snap": "Anlık görüntü", "ext_link_ok": "{pc} kaynaklı doğrulanmış anlık görüntü — {t}",
            "ext_link_bad": "Uyarı: bu anlık görüntü imzalandıktan sonra değiştirildi — sayılarına güvenmeyin.",
            "ext_link_broken": "Bu anlık görüntü bağlantısı bozuk veya eksik.",
            "ext_link_key": "Anahtar {k}", "ext_link_known": "canlı gördüğünüz bilgisayarın aynısı",
            "ext_link_offline": "Bağlantının kendisinden açıldı — bilgisayar kapalı olabilir.",
            "ext_link_noseal": "Mühür, anlık görüntüyü yapan bilgisayarda doğrulanır (Pano mührünü doğrula)."},
-    "fa": {"ext_link_snap": "نما", "ext_link_ok": "نمای تأییدشده از {pc} — {t}",
+    "fa": {"ext_link_unknown": "تأیید نشده", "ext_link_snap": "نما", "ext_link_ok": "نمای تأییدشده از {pc} — {t}",
            "ext_link_bad": "هشدار: این نما پس از امضا تغییر کرده است — به عددهایش اعتماد نکنید.",
            "ext_link_broken": "پیوند این نما آسیب‌دیده یا ناقص است.",
            "ext_link_key": "کلید {k}", "ext_link_known": "همان رایانه‌ای که زنده دیدید",
@@ -76,8 +76,8 @@ const B64={dec(s){s=String(s).replace(/-/g,'+').replace(/_/g,'/');s+='==='.slice
 const fromHex=h=>{h=String(h||'');const o=new Uint8Array(h.length>>1);for(let i=0;i<o.length;i++)o[i]=parseInt(h.substr(i*2,2),16);return o};
 const join=(...a)=>{const o=new Uint8Array(a.reduce((n,x)=>n+x.length,0));let i=0;for(const x of a){o.set(x,i);i+=x.length}return o};
 /* raw inflate (RFC 1951), for browsers without DecompressionStream */
-function inflateRaw(src){let pos=0,bit=0,bb=0,out=new Uint8Array(Math.max(1024,src.length*4)),n=0;
- const need=k=>{if(n+k>out.length){const o=new Uint8Array(Math.max(out.length*2,n+k));o.set(out.subarray(0,n));out=o}};
+function inflateRaw(src){let pos=0,bit=0,bb=0,out=new Uint8Array(Math.min(20971520,Math.max(1024,src.length*4))),n=0;
+ const need=k=>{if(n+k>20971520)throw new Error("size");if(n+k>out.length){const o=new Uint8Array(Math.min(20971520,Math.max(out.length*2,n+k)));o.set(out.subarray(0,n));out=o}};
  const bits=k=>{let v=0;for(let i=0;i<k;i++){if(!bit){if(pos>=src.length)throw new Error('eof');bb=src[pos++];bit=8}v|=(bb&1)<<i;bb>>=1;bit--}return v};
  const huff=lens=>{const count=new Uint16Array(16),offs=new Uint16Array(16),sym=new Uint16Array(lens.length);
   for(const l of lens)count[l]++;count[0]=0;for(let i=1;i<16;i++)offs[i]=offs[i-1]+count[i-1];
@@ -107,7 +107,10 @@ function inflateRaw(src){let pos=0,bit=0,bb=0,out=new Uint8Array(Math.max(1024,s
     need(len);for(let j=0;j<len;j++){out[n]=out[n-dist];n++}}}}
  return out.subarray(0,n)}
 async function inflate(z){if(typeof DecompressionStream!=='undefined'&&!window.__noDS){
-  try{const st=new Blob([z]).stream().pipeThrough(new DecompressionStream('deflate-raw'));return new Uint8Array(await new Response(st).arrayBuffer())}
+  try{const st=new Blob([z]).stream().pipeThrough(new DecompressionStream('deflate-raw'));const reader=st.getReader(),chunks=[];let n=0;
+   for(;;){const {value,done}=await reader.read();if(done)break;
+    if((n+=value.length)>20971520){await reader.cancel();throw new Error('size')}chunks.push(value)}
+   const out=new Uint8Array(n);let at=0;for(const v of chunks){out.set(v,at);at+=v.length}return out}
   catch(e){throw new Error('inflate')}}
  return inflateRaw(z)}
 /* ed25519 verify: WebCrypto where the browser has it, else BigInt arithmetic (RFC 8032, cofactorless) */
@@ -123,14 +126,16 @@ function eenc(P){const zi=einv(P[2]),x=em(P[0]*zi);let y=em(P[1]*zi);const b=new
  for(let i=0;i<32;i++){b[i]=Number(y&255n);y>>=8n}if(x&1n)b[31]|=128;return b}
 function edec(b0){const b=Uint8Array.from(b0),sg=b[31]>>7;b[31]&=127;const y=le(b);if(y>=EP)return null;
  const u=em(y*y-1n),v=em(ED*y*y+1n);let x=em(u*epw(v,3n)*epw(em(u*epw(v,7n)),(EP-5n)/8n));const vx=em(v*x*x);
- if(vx!==u){if(vx===em(-u))x=em(x*EI);else return null}if(x===0n&&sg)return null;if(Number(x&1n)!==sg)x=em(-x);return [x,y,1n,em(x*y)]}
+ if(vx!==u){if(vx===em(-u))x=em(x*EI);else return null}if(x===0n&&sg)return null;if(Number(x&1n)!==sg)x=em(-x);const p=[x,y,1n,em(x*y)],q=emul(p,8n);
+ return q[0]===0n&&q[1]===q[2]?null:p}
 let EB=null;
 async function edVerify(pub,sig,msg){pub=Uint8Array.from(pub);sig=Uint8Array.from(sig);msg=Uint8Array.from(msg);
  if(pub.length!==32||sig.length!==64)return false;
+ const A=edec(pub),R=edec(sig.subarray(0,32));if(!A||!R)return false;
  if(!window.__noWebEd){try{const k=await crypto.subtle.importKey('raw',pub,{name:'Ed25519'},false,['verify']);
    return await crypto.subtle.verify({name:'Ed25519'},k,sig,msg)}catch(e){}}
  if(!EB){const b=new Uint8Array(32).fill(0x66);b[0]=0x58;EB=edec(b)}
- const A=edec(pub),R=edec(sig.subarray(0,32));if(!A||!R)return false;const S=le(sig.subarray(32));if(S>=EL)return false;
+ const S=le(sig.subarray(32));if(S>=EL)return false;
  const h=new Uint8Array(await crypto.subtle.digest('SHA-512',join(sig.subarray(0,32),pub,msg)));const k=le(h)%EL;
  const l=eenc(emul(EB,S)),r=eenc(eadd(R,emul(A,k)));for(let i=0;i<32;i++)if(l[i]!==r[i])return false;return true}
 async function keyPrint(pubHex){const h=new Uint8Array(await crypto.subtle.digest('SHA-256',fromHex(pubHex)));
@@ -163,8 +168,9 @@ async function openSnapshot(){window.__extLinkSnap=true;const st=BD.state;let pa
  const c=document.getElementById('conn');if(c)c.className='conn snap';const ct=document.getElementById('connText');if(ct)ct.textContent=BD.t('ext_link_snap');
  const f=document.getElementById('fresh');if(f)f.style.display='none';
  const kp=await keyPrint(payload.pub||'');const k=known();
- if(ok)bar('ok',[[null,'✓ '+fill(BD.t('ext_link_ok'),{pc:payload.pc||payload.dash.pc||'—',t:when(+payload.ts||0)})],
+ if(ok&&Object.hasOwn(k,payload.pub))bar('ok',[[null,'✓ '+fill(BD.t('ext_link_ok'),{pc:payload.pc||payload.dash.pc||'—',t:when(+payload.ts||0)})],
   ['ext_link_k',fill(BD.t('ext_link_key'),{k:kp})],['ext_link_sub',k[payload.pub]?'· '+BD.t('ext_link_known'):'· '+BD.t('ext_link_offline')]]);
+ else if(ok)bar('unknown',[[null,BD.t('ext_link_unknown')+' · '+(payload.pc||payload.dash.pc||'—')],['ext_link_k',fill(BD.t('ext_link_key'),{k:kp})]]);
  else bar('bad',[[null,'⚠ '+BD.t('ext_link_bad')],['ext_link_k',fill(BD.t('ext_link_key'),{k:kp})]]);
  window.__extLinkResult.shown=true}
 /* in a snapshot there is no computer to ask: seals and "what is behind it" say so instead of waiting */

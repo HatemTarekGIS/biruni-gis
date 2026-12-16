@@ -85,7 +85,7 @@ for bad in ({"url": "javascript:alert(1)"}, {"url": "http://x/"}, {"url": "https
             {"port": 0, "path": "/"}, {"port": "80", "path": "/"}, {"port": True, "path": "/"},
             {"port": 80, "path": "/a b"}, {"port": 80, "path": "x"}, None, "https://x/"):
     check(hs.clean_link(bad) is None, f"an unsafe link is dropped: {bad!r}")
-feats = hs.clean_features([{"id": "photos", "on": True, "link": {"port": 1, "path": "/t/"}},
+feats = hs.clean_features([{"id": "photos", "on": True, "listed": True, "link": {"port": 1, "path": "/t/"}},
                            {"id": "gps", "on": False, "link": {"port": 2, "path": "/t/"}},
                            {"id": "secret-layer", "on": True, "link": {"port": 3, "path": "/t/"}}])
 check([f["id"] for f in feats] == list(hs.FEATURES), "every known tool is listed once, unknown ones never")
@@ -115,9 +115,9 @@ check(req(port, "POST", srv.path() + "state", b'{"id":"gps","on":true}')[0] == 4
       "the phone cannot change anything")
 st, s0 = state(port, srv.token)
 check(st == 200 and all(not f["on"] and f["link"] is None for f in s0["features"]), "at first every tool is off")
-check(srv.set_features([{"id": "photos", "on": True, "link": {"port": 4242, "path": "/tok/"}}]),
+check(srv.set_features([{"id": "photos", "on": True, "listed": True, "link": {"port": 4242, "path": "/tok/"}}]),
       "a started tool changes the state")
-check(not srv.set_features([{"id": "photos", "on": True, "link": {"port": 4242, "path": "/tok/"}}]),
+check(not srv.set_features([{"id": "photos", "on": True, "listed": True, "link": {"port": 4242, "path": "/tok/"}}]),
       "the same states are not a change")
 st, s1 = state(port, srv.token)
 on = {f["id"]: f for f in s1["features"]}
@@ -219,7 +219,9 @@ fakes = [Fake("gps", {"port": 5001, "path": "/g/"}), Fake("photos", {"port": 500
 hport = free_port()
 d = hd.open_dock(plugin, features=fakes, port=hport, bind="127.0.0.1", addresses=["127.0.0.1"])
 check(d is hd.open_dock(plugin), "one panel per window")
-check(d.server is not None and d.server.port == hport, "opening the panel starts the hub")
+check(d.server is None, "opening the panel does not listen")
+d.start()
+check(d.server is not None and d.server.port == hport, "explicit start opens the hub")
 check(d.qr.pixmap() is not None and not d.qr.pixmap().isNull(), "the one code is shown")
 check(d.url.text() == f"https://127.0.0.1:{hport}/{d.server.token}/", "the code's address has the token")
 check(d.server.fingerprint in d.fp.text().replace("\n", "") and "trusted network" in d.fp.text(),
@@ -229,6 +231,7 @@ token = d.server.token
 st, s = state(hport, token)
 check(st == 200 and not any(f["on"] for f in s["features"]), "nothing is on at first")
 d.toggle_feature(fakes[1])
+check(d.rows["photos"][4].isChecked(), "a tool started from this panel is meant for the phones")
 check(fakes[1].on and d.rows["photos"][2].text() != d.rows["gps"][2].text(), "the panel starts a tool")
 st, s = state(hport, token)
 on = {f["id"]: f for f in s["features"]}
@@ -236,6 +239,8 @@ check(on["photos"]["on"] and on["photos"]["link"] == {"port": 5002, "path": "/p/
       "the phone page sees the tool started on the PC")
 fakes[2].on = True  # started from its own panel: the hub sees it at its next look
 d.refresh()
+check("5003" not in str(state(hport, token)), "and its address is private until listed")
+d.rows["map"][4].setChecked(True)
 st, s = state(hport, token)
 check({f["id"]: f for f in s["features"]}["map"]["link"] == {"url": "https://example.org/v/#k=x"},
       "a tool started in its own panel reaches the phone page")

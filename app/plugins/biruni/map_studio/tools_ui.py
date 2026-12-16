@@ -121,7 +121,7 @@ def topographic(p):
 
     v = _ask(p, tr("Topographic map"), [("dem", tr("Elevation (DEM)"), "raster")])
     if v and v["dem"] is not None:
-        _open_layout(p, _run(p, lambda: products.topographic_map(v["dem"], lang=lang())))
+        _open_layout(p, _run(p, lambda: products.topographic_map(v["dem"], lang=lang())[0]))
 
 
 def subdivision(p):

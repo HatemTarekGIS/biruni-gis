@@ -170,14 +170,22 @@ def resolve_path(value, bases):
     if s.lower().startswith("file:///"):
         s = s[8:]
     s = s.replace("\\", os.sep).replace("/", os.sep)
-    if os.path.isabs(s):
-        return s if os.path.isfile(s) else None
+    if s.startswith(("\\\\", "//")):
+        return None
     for base in bases:
         if not base:
             continue
-        for cand in (os.path.join(base, s), os.path.join(base, "DCIM", os.path.basename(s))):
-            if os.path.isfile(cand):
-                return os.path.normpath(cand)
+        root = os.path.realpath(base)
+        candidates = [os.path.join(root, s)]
+        if not os.path.isabs(s) and ".." not in s.split(os.sep):
+            candidates.append(os.path.join(root, "DCIM", os.path.basename(s)))
+        for cand in candidates:
+            try:
+                real = os.path.realpath(cand)
+                if os.path.commonpath([root, real]) == root and os.path.isfile(real):
+                    return real
+            except (OSError, ValueError):
+                continue
     return None
 
 
@@ -352,6 +360,9 @@ class ExportPhotos(BiruniAlgorithm):
         bases = [QgsProject.instance().homePath(), os.path.dirname(path) if path else None]
         if context.project() is not None:
             bases.insert(0, context.project().homePath())
+        from ..field_photos.folders import used_folders
+
+        bases += used_folders()          # where the phones' photos of this computer are kept
 
         to_wgs = None
         if gps:
@@ -390,7 +401,7 @@ class ExportPhotos(BiruniAlgorithm):
                     src = resolve_path(part, bases)
                     if src is None:
                         missing += 1
-                        feedback.pushWarning(tr("Feature {fid}: file not found: {p}").format(fid=feat.id(), p=part))
+                        feedback.pushWarning(tr("Feature {fid}: file missing or outside the project and layer folders: {p}").format(fid=feat.id(), p=part))
                         continue
                     items.append((os.path.basename(src), None, src, ""))
             for fname in blob_fields:
@@ -447,7 +458,7 @@ class ExportPhotos(BiruniAlgorithm):
             self._write_index(index_path, ["file", "fid", "original_name"] + field_names, rows)
         feedback.pushInfo(tr("{n} files saved in {f}.").format(n=written, f=folder))
         if missing:
-            feedback.pushWarning(tr("{n} files listed in the layer were not found.").format(n=missing))
+            feedback.pushWarning(tr("{n} files were skipped.").format(n=missing))
         return {self.OUTPUT: folder, self.INDEX: index_path or None, "FILE_COUNT": written, "MISSING_COUNT": missing,
                 "REENCODED_COUNT": smaller}
 

@@ -340,7 +340,8 @@ const le=b=>{let v=0n;for(let i=b.length-1;i>=0;i--)v=v<<8n|BigInt(b[i]);return 
 function penc(p){const z=inv(p[2]),x=md(p[0]*z);let v=md(p[1]*z)|(x&1n)<<255n;const o=new Uint8Array(32);
  for(let i=0;i<32;i++,v>>=8n)o[i]=Number(v&255n);return o}
 function pdec(b){if(b.length!==32)return null;let y=le(b);const s=Number(y>>255n);y&=(1n<<255n)-1n;
- const x=xrec(y,s);return x===null?null:[x,y,1n,md(x*y)]}
+ const x=xrec(y,s);if(x===null)return null;
+ const p=[x,y,1n,md(x*y)],q=pmul(8n,p);return q[0]===0n&&q[1]===q[2]?null:p}
 const GY=md(4n*inv(5n)),GX=xrec(GY,0),G=[GX,GY,1n,md(GX*GY)];
 function edVerify(pub,sig,msg){if(pub.length!==32||sig.length!==64)return false;
  const A=pdec(pub),R=sig.subarray(0,32),s=le(sig.subarray(32));if(!A||s>=LQ||!pdec(R))return false;
@@ -403,6 +404,7 @@ async function digest(f){const meter=$('meter'),bar=$('bar');meter.classList.rem
    bar.style.width=Math.round(100*Math.min(o+step,f.size)/f.size)+'%'}
   return h.digest()}finally{bar.style.width='100%';setTimeout(()=>meter.classList.add('hide'),300)}}
 async function signed(pub,sig,msg){
+ if(sig.length!==64||!pdec(pub)||!pdec(sig.subarray(0,32)))return false;
  try{const k=await crypto.subtle.importKey('raw',pub,{name:'Ed25519'},false,['verify']);
   return await crypto.subtle.verify({name:'Ed25519'},k,sig,msg)}catch(e){return edVerify(pub,sig,msg)}}
 async function check(f){if(!SEAL||busy)return;busy=true;result('busy');

@@ -522,7 +522,15 @@ def import_sales_status(layer, path, number_field, status_field, price_field=Non
     result.warnings = list(warnings)
     result.map_id = meta.get("map_id", "")
     if expected_map_id and result.map_id and result.map_id != expected_map_id:
-        result.warnings.append(tr("This file was made for another sales map."))
+        from qgis.PyQt.QtWidgets import QApplication, QMessageBox
+
+        parent = QApplication.activeModalWidget()
+        warning = tr("This file was made for another sales map.")
+        if parent is None or QMessageBox.question(parent, APP_NAME, warning + " " + tr("Import it anyway?"),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+            raise ValueError(warning)
+        result.warnings.append(warning)
     if number_field not in layer.fields().names():
         raise ValueError(tr("Choose the field with the plot numbers."))
     was_editing = layer.isEditable()
@@ -704,7 +712,7 @@ $('aMin').placeholder = $('pMin').placeholder = T.from; $('aMax').placeholder = 
 $('fReset').textContent = T.reset;
 if (!D.prices) $('pBox').style.display = 'none';
 
-var map = L.map('map', {preferCanvas: false, zoomControl: false});
+var map = L.map('map', {preferCanvas: true, zoomControl: false});
 L.control.zoom({position: D.rtl ? 'topright' : 'topleft'}).addTo(map);
 map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a> | ' + esc(T.made));
 var bases = {}, current = null, warned = false;
@@ -730,10 +738,10 @@ function visible(p){
   if (D.prices && filter.pMax !== null && !(pr <= filter.pMax)) return false;
   return true; }
 var group = L.featureGroup().addTo(map);
-D.plots.forEach(function(p0){
+D.plots.forEach(function(p0, index){
   var l = L.geoJSON(geo(p0), {style: function(){ return style(apply(p0)); }});
   l.on('click', function(){ openCard(p0.k); });
-  l.bindTooltip(esc(p0.n), {permanent: true, direction: 'center', className: 'plotlbl'});
+  if (index < 1000) l.bindTooltip(esc(p0.n), {permanent: true, direction: 'center', className: 'plotlbl'});
   layers[p0.k] = {layer: l, plot: p0};
 });
 var byKey = {}; D.plots.forEach(function(p){ byKey[p.k] = p; });

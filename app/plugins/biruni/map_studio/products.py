@@ -14,7 +14,7 @@ from qgis.core import (Qgis, QgsCategorizedSymbolRenderer, QgsCoordinateTransfor
 from qgis.PyQt.QtCore import QMetaType, QSize, Qt
 from qgis.PyQt.QtGui import QColor, QFont, QImage, QPainter
 
-from ..i18n import tr
+from ..i18n import is_rtl, lang as ui_lang, tr
 from . import auto_layout
 
 # ---- land use ----------------------------------------------------------------------------------------------
@@ -322,7 +322,7 @@ def swipe_page(before, after, path, title="", width_px=1600, labels=None):
         img.save(buf, "JPG", 88)
         imgs.append(base64.b64encode(bytes(buf.data())).decode("ascii"))
     a, b = labels or (before.name(), after.name())
-    page = f"""<!doctype html><html lang="ar"><head><meta charset="utf-8">
+    page = f"""<!doctype html><html lang="{ui_lang()}" dir="{'rtl' if is_rtl() else 'ltr'}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{html.escape(title or "Before / after")}</title>
 <style>body{{margin:0;font-family:Segoe UI,Tahoma,sans-serif;background:#111;color:#eee}}
 h1{{font-size:18px;margin:10px 14px}}.w{{position:relative;max-width:100%;margin:0 auto;user-select:none}}
@@ -334,7 +334,7 @@ input{{width:100%;margin:8px 0}}</style></head><body><h1>{html.escape(title or "
 <div class="top" id="top"><img src="data:image/jpeg;base64,{imgs[0]}" alt=""></div>
 <div class="bar" id="bar"></div><span class="t" style="left:8px">{html.escape(a)}</span>
 <span class="t" style="right:8px">{html.escape(b)}</span></div>
-<input type="range" id="r" min="0" max="100" value="50">
+<input type="range" dir="ltr" id="r" min="0" max="100" value="50">
 <script>var r=document.getElementById('r'),t=document.getElementById('top'),bar=document.getElementById('bar');
 function u(){{t.style.clipPath='inset(0 '+(100-r.value)+'% 0 0)';bar.style.left=r.value+'%';}}
 r.oninput=u;document.getElementById('w').onmousemove=function(e){{if(e.buttons){{var b=this.getBoundingClientRect();

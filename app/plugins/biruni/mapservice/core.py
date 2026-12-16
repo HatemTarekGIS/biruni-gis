@@ -137,7 +137,9 @@ def _collect(layer, project, hide, max_labels=None):
     xform = QgsCoordinateTransform(layer.crs(), WGS84, project.transformContext())
     hidden = _hidden_for(layer, hide)
     fields = [(i, n) for i, n in popup_fields(layer) if n not in hidden and layer.fields()[i].name() not in hidden]
-    label_of = ExpressionEvaluator(layer, label_expression(layer))
+    from ..share.columns import labels_allowed
+    shown = {layer.fields()[i].name() for i, _ in fields}
+    label_of = ExpressionEvaluator(layer, label_expression(layer) if labels_allowed(layer, shown) else None)
     tiles, full, n_labels = [], [], 0
     bounds = QgsRectangle()
     bounds.setNull()
@@ -263,14 +265,33 @@ def _sign(out_dir, title, signer):
     return pub.hex(), crypto.fingerprint(pub)
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
 def _read(where, rel):
+    from ..team.snapshot import inside, safe_relative
+
+    where = os.fspath(where)
+    if not safe_relative(rel) or "%" in rel or "#" in rel or any(p.endswith(".") for p in rel.split("/")):
+        raise ValueError("invalid service path")
+    limit = 4096 if rel == SIGNATURE else (16 << 20 if rel == MANIFEST else 512 << 20)
     if where.startswith(("http://", "https://")):
-        url = urllib.parse.urljoin(where if where.endswith("/") else where + "/", rel)
+        base = urllib.parse.urlsplit(where)
+        url = base._replace(path=base.path.rstrip("/") + "/" + urllib.parse.quote(rel), query="", fragment="").geturl()
         req = urllib.request.Request(url, headers={"User-Agent": APP_NAME})
-        with urllib.request.urlopen(req, timeout=30) as r:  # noqa: S310 - the user's own address
-            return r.read()
-    with open(os.path.join(where, *rel.split("/")), "rb") as f:
-        return f.read()
+        stream = urllib.request.build_opener(_NoRedirect).open(req, timeout=30)
+    else:
+        path = inside(where, rel)
+        if not path or not os.path.isfile(path):
+            raise FileNotFoundError(rel)
+        stream = open(path, "rb")
+    with stream:
+        data = stream.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError("service file too large")
+    return data
 
 
 def verify(where, expected_pub=None, files=True):
@@ -287,18 +308,27 @@ def verify(where, expected_pub=None, files=True):
     try:
         man = json.loads(body.decode("utf-8"))
         pub = bytes.fromhex(man["signer"]["pub"])
-    except (ValueError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError, RecursionError):
         return out
     out.update(signer=man["signer"].get("name", ""), pub=pub.hex(), fingerprint=crypto.fingerprint(pub))
-    out["signature_ok"] = crypto.verify(pub, sig, body) and (expected_pub is None or expected_pub == pub.hex())
+    from ..seal import ed25519
+    out["signature_ok"] = ed25519.verify(pub, sig, body) and (expected_pub is None or expected_pub == pub.hex())
     try:
         out["by_me"] = pub.hex() == public_hex()
     except Exception:  # noqa: BLE001 - no key on this PC yet
         out["by_me"] = False
+    if not out["signature_ok"] or not isinstance(man.get("files"), dict):
+        return out
     if files:
-        for rel, meta in sorted((man.get("files") or {}).items()):
+        for rel, meta in sorted(man["files"].items()):
+            if not isinstance(meta, dict) or not isinstance(meta.get("size"), int) or not 0 <= meta["size"] <= 512 << 20:
+                out["bad"].append(rel)
+                continue
             try:
                 data = _read(where, rel)
+            except ValueError:
+                out["bad"].append(rel)
+                continue
             except OSError:
                 out["missing"].append(rel)
                 continue
@@ -528,7 +558,7 @@ def rebase(out_dir, base_url, sign=True):
                 else:
                     fix(obj, doc_dir)
                 with open(p, "w", encoding="utf-8", newline="\n") as f:
-                    json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
+                    f.write(json.dumps(obj, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c"))
                 n += 1
     tj = os.path.join(out_dir, "tiles.json")
     if os.path.exists(tj):

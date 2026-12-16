@@ -1,10 +1,11 @@
 """Labels and legend texts are values too: do they show a column that is not to be shown? Used by everything that
 publishes a layer with some of its columns left out (map service, Publish My Map, See My Map).
 """
-from qgis.core import QgsExpression, QgsFeatureRequest, QgsRenderContext
+from qgis.core import (QgsExpression, QgsFeatureRequest, QgsRenderContext, QgsRuleBasedLabeling,
+                       QgsVectorLayerSimpleLabeling)
 
 # expression functions that can read a column, or another layer, without naming the column
-_INDIRECT = {"eval", "eval_template", "attribute", "attributes", "represent_attributes", "represent_value",
+_INDIRECT = {"env", "eval", "eval_template", "attribute", "attributes", "represent_attributes", "represent_value",
              "display_expression", "maptip", "get_feature", "get_feature_by_id", "$currentfeature", "aggregate",
              "relation_aggregate", "overlay_intersects", "overlay_contains", "overlay_crosses", "overlay_equals",
              "overlay_touches", "overlay_disjoint", "overlay_within", "overlay_nearest", "raster_value", "from_json",
@@ -16,6 +17,8 @@ def _columns(expression, layer):
     e = QgsExpression(expression)
     if e.hasParserError():
         return None
+    if any(v.lower().startswith(("user_", "project_")) or v == "" for v in e.referencedVariables()):
+        return None
     cols = set(e.referencedColumns())
     if QgsFeatureRequest.ALL_ATTRIBUTES in cols or _INDIRECT & set(e.referencedFunctions()) or \
             {"feature", "current_feature", "current_parent_feature"} & set(e.referencedVariables()):
@@ -25,9 +28,29 @@ def _columns(expression, layer):
 
 
 def labels_allowed(layer, chosen):
-    from ..share.styles import label_expression
+    def safe(st):
+        if not st or not st.fieldName:
+            return False
+        text = st.fieldName if st.isExpression else QgsExpression.quotedColumnRef(st.fieldName)
+        return expression_allowed(text, layer, chosen)
 
-    return expression_allowed(label_expression(layer), layer, chosen)
+    def rule_ok(rule):
+        if not expression_allowed(rule.filterExpression(), layer, chosen):
+            return False
+        st = rule.settings()
+        return (st is None or safe(st)) and all(rule_ok(child) for child in rule.children())
+
+    try:
+        if not layer.labelsEnabled():
+            return True
+        labeling = layer.labeling()
+        if isinstance(labeling, QgsVectorLayerSimpleLabeling):
+            return safe(labeling.settings())
+        if isinstance(labeling, QgsRuleBasedLabeling):
+            return rule_ok(labeling.rootRule())
+    except Exception:  # noqa: BLE001 - an unreadable label cannot be shared
+        return False
+    return False
 
 
 def expression_allowed(text, layer, chosen):

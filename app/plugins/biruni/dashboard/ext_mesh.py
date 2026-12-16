@@ -48,9 +48,13 @@ def _out(self, msg):
     if (getattr(self, "mesh", False) and isinstance(msg, dict) and msg.get("t") in ("dash", "data")
             and self.card is not None):
         try:
+            if self.card["id"] in cards.revoked(self.svc.project) or self.card["exp"] <= time.time():
+                return _plain_out(self, envelope(self, {"t": "error", "why": "revoked"}))
             msg = envelope(self, msg)
-        except Exception:  # noqa: BLE001 - never lose a message: send it as it is
-            pass
+        except Exception:  # noqa: BLE001
+            return
+    if getattr(self, "mesh", False) and msg.get("why") in ("revoked", "expired"):
+        _plain_out(self, envelope(self, msg))
     return _plain_out(self, msg)
 
 
@@ -112,7 +116,7 @@ JS = r"""
 const BD=window.BiruniDash,ED=window.BiruniEd,te=new TextEncoder();
 const FANOUT=4,MAXCHAIN=60,MAXHOPS=4,PART=15000;
 function cardInfo(card){try{const p=String(card||'').split('.');if(p.length!==3||p[0]!=='BDC1')return null;
-  const body=ED.b64.dec(p[1]);return {body:body,sig:ED.b64.dec(p[2]),id:JSON.parse(new TextDecoder().decode(body)).id}}catch(e){return null}}
+  const body=ED.b64.dec(p[1]);return {body:body,sig:ED.b64.dec(p[2]),...JSON.parse(new TextDecoder().decode(body))}}catch(e){return null}}
 /* one viewer's place in the mesh: what it trusts, what it has, whom it serves */
 class MeshNode{
  constructor(o){this.id=o.id;this.cinfo=cardInfo(o.card);this.apply=o.apply||(()=>{});this.askPc=o.askPc||null;this.fanout=o.fanout||FANOUT;
@@ -124,14 +128,17 @@ class MeshNode{
  async _receive(env,from){
   if(!env||typeof env.b!=='string'||typeof env.sg!=='string'||env.b.length>4e6)return this.reject('shape');
   let inner;try{inner=JSON.parse(env.b)}catch(e){return this.reject('json')}const m=inner&&inner.m;
-  if(!m||(m.t!=='dash'&&m.t!=='data'))return this.reject('type');
+  const revoked=m?.t==='error'&&['expired','revoked'].includes(m.why);
+  if(!m||(!revoked&&m.t!=='dash'&&m.t!=='data'))return this.reject('type');
   if(!this.cinfo)return this.reject('nocard');
+  if(this.revoked||!(this.cinfo.exp>Date.now()/1000))return this.reject('expired');
   if(!this.pub){const pub=m.t==='dash'&&/^[0-9a-f]{64}$/.test(m.pub||'')?m.pub:null;
    if(!pub||!(await ED.verify(ED.fromHex(pub),this.cinfo.sig,this.cinfo.body)))return this.reject('key');
    this.pub=pub}
   else if(m.t==='dash'&&m.pub!==this.pub)return this.reject('key');
   if(!(await ED.verify(ED.fromHex(this.pub),ED.fromHex(env.sg),te.encode(env.b))))return this.reject('sig');
   if(inner.card!==this.cinfo.id)return this.reject('card');
+  if(revoked){this.revoked=true;this.dash=null;this.chain=[];this.forward(env,from);this.apply(m);return true}
   const key=inner.sid+':'+(m.t==='dash'?'d':m.rev)+':'+(inner.full?1:0);
   if(this.seen.has(key)){this.stats.dups++;return false}
   if(m.t==='dash'){this.seen.add(key);this.dash=env;this.apply(m);this.stats.applied++;this.forward(env,from);this.onChange();return true}
@@ -143,11 +150,12 @@ class MeshNode{
  forward(env,from){for(const [id,send] of this.down)if(id!==from){try{send({t:'env',env:env});this.stats.forwarded++}catch(e){}}}
  need(){this.stats.needs++;const now=Date.now();if(now-this.lastNeed<1500)return;this.lastNeed=now;
   if(this.up==='pc'&&this.askPc)this.askPc();else if(this.upSend)try{this.upSend({t:'need'})}catch(e){}}
- addDown(id,send){if(this.down.size>=this.fanout||this.down.has(id))return false;this.down.set(id,send);
+ addDown(id,send){if(this.revoked||!(this.cinfo?.exp>Date.now()/1000))return false;
+  if(this.down.size>=this.fanout||this.down.has(id))return false;this.down.set(id,send);
   if(this.dash)send({t:'env',env:this.dash});for(const e of this.chain)send({t:'env',env:e});this.onChange();return true}
  dropDown(id){this.down.delete(id);this.onChange()}
  setUp(id,send,hops){this.up=id;this.upSend=send;this.hops=hops;this.onChange()}
- has(){return !!(this.dash&&this.last)}
+ has(){return !!(this.dash&&this.last&&!this.revoked&&this.cinfo?.exp>Date.now()/1000)}
  onPeer(from,msg){if(!msg||typeof msg!=='object')return;if(msg.t==='env')this.receive(msg.env,from);
   else if(msg.t==='need'&&this.down.has(from))this.need()}}
 

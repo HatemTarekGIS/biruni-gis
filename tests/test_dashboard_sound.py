@@ -75,8 +75,8 @@ if not BROWSER:
     ps.receive({"t": "hello", "card": pres_card})
     box.clear()
     ps.receive({"t": "sound_token", "minutes": 30})
-    tk = box[-1]
-    check(tk.get("t") == "sound_token" and len(tk.get("token", "")) == 16 and tk["minutes"] == 30, "a join token")
+    check(box[-1].get("t") == "error", "viewer cards cannot issue sound tokens")
+    tk = {"token": ext_sound.token_for_card(D["id"], cards.parse(pres_card), 30).hex()}
     gbox = []
     gs = svc.connect(gbox.append, "bridge")
     gs.receive({"t": "sound_join", "token": tk["token"], "lang": "ar"})
@@ -107,7 +107,11 @@ if not BROWSER:
     zs.receive({"t": "sound_join", "token": ext_sound.new_token(D["id"]).hex()})
     zs.receive({"t": "sound_join", "token": ext_sound.new_token(D["id"]).hex()})
     check(zbox[-1].get("t") == "error", "a second sound_join after the hello is not taken")
-    for _ in range(10):
+    cards.revoke(pcard["id"], project=prj)
+    check(gcard["id"] in cards.revoked(prj), "revocation reaches sound guests")
+    ps = svc.connect(box.append, "preview", definition=D)
+    ps.receive({"t": "hello"})
+    for _ in range(11):
         ps.receive({"t": "sound_token"})
     check(box[-1].get("why") == "busy", "at most 10 tokens a minute per presenter")
 
