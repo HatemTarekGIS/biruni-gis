@@ -36,7 +36,7 @@ button{width:100%;min-height:46px;margin:8px 0 12px;border:0;border-radius:10px;
 button:disabled{opacity:.5;cursor:default}button:focus-visible{outline:3px solid var(--dim);outline-offset:2px}
 #m:empty{display:none}[hidden]{display:none}
 </style></head><body><main>
-<div class="b" dir="ltr">Biruni GIS</div><h1 id="t"></h1><p id="w"></p>
+<div class="b">Biruni GIS</div><h1 id="t"></h1><p id="w"></p>
 <button id="go" type="button" disabled></button><p id="m" role="status"></p><p class="d" id="n"></p></main>
 <script>
 const CID='__CID__',SCOPE='__SCOPE__',GSI='__GSI__',TX=__TX__;

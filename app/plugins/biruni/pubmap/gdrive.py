@@ -77,6 +77,17 @@ def _reason(data):
     return str(first.get("reason") or err.get("status") or ""), str(err.get("message") or "")
 
 
+# the last page of a sign-in, in the colours of the page before it (signin_page.py)
+_BACK_CSS = (
+    ":root{color-scheme:light dark;--bg:#f4eddd;--card:#fffaf0;--ink:#1f2933;--line:#ddd0b3;--teal:#0e7c74}"
+    "@media(prefers-color-scheme:dark){:root{--bg:#14171b;--card:#1c2025;--ink:#e8eaed;--line:#333a42;--teal:#2cc5b4}}"
+    "body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);"
+    'font:18px/1.6 "Segoe UI",system-ui,Roboto,"Noto Sans Arabic",Arial,sans-serif}'
+    "main{box-sizing:border-box;width:min(460px,calc(100vw - 32px));padding:28px;background:var(--card);"
+    "border:1px solid var(--line);border-radius:14px}"
+    ".b{color:var(--teal);font-weight:600;font-size:14px;text-align:start}p{margin:8px 0 0}")
+
+
 # ---- sign-in --------------------------------------------------------------------------------------------------------
 class SignIn:
     """One sign-in: open .url in the browser, then wait() for the answer on this PC. The page there (signin_page.py)
@@ -86,9 +97,12 @@ class SignIn:
     def __init__(self, page_text="", lang="en"):
         self.state = secrets.token_hex(16)
         self.answer, me = None, self
-        page = ('<!doctype html><html dir="auto"><head><meta charset="utf-8"><title>Biruni GIS</title></head>'
-                '<body style="font:18px system-ui,Segoe UI,sans-serif;text-align:center;padding:15vh 20px">'
-                f"<p>{html.escape(page_text or 'You can close this page and return to Biruni.')}</p></body></html>").encode()
+        code = lang.split("_")[0]
+        page = (f'<!doctype html><html lang="{html.escape(code)}" dir="{"rtl" if code in ("ar", "fa") else "ltr"}">'
+                '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+                f"<title>Biruni GIS</title><style>{_BACK_CSS}</style></head><body><main>"
+                '<div class="b">Biruni GIS</div>'
+                f"<p>{html.escape(page_text or 'You can close this page and return to Biruni.')}</p></main></body></html>").encode()
 
         class Back(BaseHTTPRequestHandler):
             timeout = 10
