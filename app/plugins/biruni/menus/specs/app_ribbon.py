@@ -45,8 +45,7 @@ def help_spec(plugin):
     if version.SPONSOR_URL:
         more.append(Row("donate", tr("Support Biruni (donate)…"), "heart", run="url", args=(version.SPONSOR_URL,)))
     more.extend(commands(("about",)))
-    more.extend((Row("manual", tr("Full Reference Manual (online)"), "book", native="mActionHelpContents"),
-                 Row("keys", tr("Keyboard Shortcuts"), "keyboard", native="mActionConfigureShortcuts")))
+    more.extend((Row("keys", tr("Keyboard Shortcuts"), "keyboard", native="mActionConfigureShortcuts"),))
     return MenuSpec((Section("", tuple(rows)), Section("", tuple(more))))
 
 

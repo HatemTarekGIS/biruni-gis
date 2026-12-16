@@ -294,6 +294,8 @@ NEEDS = {
     "subdivide": ("vector",),
     "traverse_table": ("vector",),
     "attribute_rules": ("vector",),
+    "verify_file": (),
+    "lock_data": (),
     "lock_database": (),
     "lock_users": (),
     "lock_project": ("saved_project",),

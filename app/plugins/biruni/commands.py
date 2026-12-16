@@ -64,7 +64,8 @@ CATALOG = {c.id: c for c in [
     _c("publish_map", "Publish\nMy Map", "file-export", run=lambda p: _mod("pubmap.dialog").open_dialog(p),
        tip="Makes one encrypted file of your map with its link: it opens in any browser while your computer is off, "
            "and only those who have the link can open it."),
-    _c("team_room", "Team\nRoom", "users", run=lambda p: _mod("team.dock").open_dock(p)),
+    _c("team_room", "Team\nRoom", "users", run=lambda p: _mod("team.dock").open_dock(p),
+       menu=["team_compute", "team_compute_share", "light_send", "light_receive"]),
     _c("dashboard", "Live\nDashboard", "presentation-analytics", run=lambda p: _mod("dashboard.dock").open_ui(p),
        tip="A live dashboard of your layers on phones, tablets and big screens - straight from this computer, no "
            "server: each person gets a signed card with what they may see, and every number carries a seal."),
@@ -75,6 +76,7 @@ CATALOG = {c.id: c for c in [
        run=lambda p: _mod("dashboard.dock").seal_check_ui(p),
        tip="Check that a number seen on a dashboard (or a screenshot of it) came from this data at that time."),
     _c("map_service", "Map\nService", "world-share", run=lambda p: _mod("mapservice.dialog").open_dialog(p),
+       menu=["map_service", "portal", "map_service_check"],
        tip="Publish layers as a full map service with no server: the map in one file, identify and queries read in "
            "pieces, an OGC API other GIS programs can add, and a signature that shows any change. Put the folder on "
            "GitHub Pages, a shared folder or any web host."),
@@ -302,9 +304,12 @@ CATALOG = {c.id: c for c in [
     _c("shp_arcs_open", "Open Shapefile with Arcs", "folder-open", run=lambda p: _mod("shparc.ui").open_ui(p),
        tip="Open a shapefile written with its arcs: the arcs come back as arcs."),
     _c("copies_compare", "Compare &\nSync Copies", "fingerprint", run=lambda p: _mod("fingerprint.ui").compare_ui(p),
+       menu=["copies_compare", "copies_package", "copies_apply"],
        tip="Two copies of a layer compared square by square by their fingerprints: only the places that differ are "
            "opened, shown on the map, and the changes of one brought into the other."),
-    _c("copies_certificate", "Delivery Certificate", "certificate", run=lambda p: _mod("fingerprint.ui").certificate_ui(p),
+    _c("copies_certificate", "Delivery\nCertificate", "certificate", run=lambda p: _mod("fingerprint.ui").certificate_ui(p),
+       menu=["copies_certificate", "copies_stamp", "copies_mark", "copies_share_hidden", "copies_area_proof",
+             "copies_totals_proof"],
        tip="The fingerprints of the selected layers in one file with a short code: whoever receives the data proves "
            "it is what was delivered, and if anything changed it shows where."),
     _c("copies_check", "Check Certificate", "rosette-discount-check", run=lambda p: _mod("fingerprint.ui").check_ui(p),
@@ -345,6 +350,7 @@ CATALOG = {c.id: c for c in [
        tip="Find the features you and another party both have (the same parcel number, the same place) without "
            "either seeing the other's list: you trade small files, no server."),
     _c("conflate_match", "Match Two Layers", "arrows-join-2", run=lambda p: _mod("conflate.ui").open_ui(p),
+       menu=["conflate_match", "copies_private_match"],
        tip="Find the same features in two sources that share no id (another agency, another coordinate system, a "
            "shift of a metre) by their shapes, see which field of one is which field of the other by their values, "
            "even in other units, and copy the ticked values across."),
@@ -435,6 +441,11 @@ CATALOG = {c.id: c for c in [
     _c("traverse_table", "Traverse from Table", "table", alg="biruni:traverse"),
     _c("attribute_rules", "Field\nRules", "list-check", run=lambda p: _rules(p)),
     # ---- the locked safe (secure/): password-locked databases and projects, offline users and rights ----
+    _c("verify_file", "Verify\na File", "file-search", run=lambda p: _mod("verify_file").open_ui(p),
+       tip="One check for any file you receive: it finds the certificate, proof, seal, date stamp, watermark or "
+           "signed map service by itself and says whether it is genuine."),
+    _c("lock_data", "Lock\nData", "lock", menu=["lock_database", "lock_users", "lock_project", "remove_lock"],
+       tip="Encrypt a database or a project with a password, choose who may open it, or remove the lock."),
     _c("lock_database", "Lock\nDatabase", "lock", run=lambda p: _mod("secure.runtime").lock_database(p)),
     _c("lock_users", "Users &\nPermissions", "shield-check", run=lambda p: _mod("secure.runtime").manage_users(p)),
     _c("lock_project", "Lock Project", "file-text-shield", run=lambda p: _mod("secure.runtime").lock_project(p)),
@@ -500,7 +511,8 @@ CATALOG = {c.id: c for c in [
     _c("arabic_join", "Join by Similar Names", "link", alg="biruni:arabicjoin"),
     _c("whatsapp_points", "WhatsApp Locations", "brand-whatsapp", alg="biruni:whatsapplocations"),
     _c("review_send", "Send for\nReview", "message-2-share",
-       run=lambda p: _dialog(p, "share.review_dialog", "SendForReviewDialog")),
+       run=lambda p: _dialog(p, "share.review_dialog", "SendForReviewDialog"),
+       menu=["review_send", "review_back"]),
     _c("review_back", "Bring Back Review Comments", "message-2-down",
        run=lambda p: _dialog(p, "share.review_dialog", "BringBackReviewDialog")),
     _c("clean_table", "Clean My\nTable", "brush", alg="biruni:cleantable"),
@@ -540,7 +552,8 @@ CATALOG = {c.id: c for c in [
     _c("session_script", "Steps to\nScript", "file-code", run=lambda p: _mod("session_script").open_dialog(p)),
     _c("quick_align", "Place Image\non Map", "photo-pin", run=lambda p: _mod("quick_align").start(p)),
     _c("lines_to_plots", "Plots from\nLines", "polygon", alg="biruni:linestoplots"),
-    _c("sales_map", "Sales\nMap", "map-dollar", run=lambda p: _dialog(p, "share.sales_map_dialog", "SalesMapDialog")),
+    _c("sales_map", "Sales\nMap", "map-dollar", run=lambda p: _dialog(p, "share.sales_map_dialog", "SalesMapDialog"),
+       menu=["sales_map", "sales_back"]),
     _c("sales_back", "Bring Back Plot Statuses", "home-dollar",
        run=lambda p: _dialog(p, "share.sales_map_dialog", "BringBackSalesDialog")),
     _c("label_cluster", "Group\nLabels", "tags", alg="biruni:labelcluster"),

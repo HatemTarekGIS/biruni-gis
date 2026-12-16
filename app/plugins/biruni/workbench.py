@@ -58,7 +58,7 @@ WORKBENCHES = {
             "data/From ArcGIS", "data/Project Data",
             "edit/Attributes", "edit/Data Charter", "team/Protect",
             "analysis/Spatial Statistics", "analysis/Networks", "analysis/Raster", "analysis/Automation",
-            "share/Map Design", "team/Review", "share/Reports",
+            "share/Map Design", "share/Reports",
         ),
         buttons=_LEAN + (
             "history_versions", "activity_report", "project_doctor", "who_locks", "saved_selections",
@@ -68,8 +68,8 @@ WORKBENCHES = {
             "add_postgis", "add_wms", "add_wfs", "add_xyz", "open_arcgis", "open_data", "osm_download",
             "overture", "dem_download", "quick_align", "indoor_map", "indoor_route", "indoor_send", "indoor_codes",
             "las_profile",
-            # edit
-            "team_room",
+            # team: the room stays, the agencies' exchanges are a search away
+            "review_send",
             # analysis: the office's parcel and delivery tools only
             "spatial_join", "centroids", "multi_join", "sales_map", "setbacks",
             "arabic_join", "quantities",
@@ -120,7 +120,7 @@ WORKBENCHES = {
             "copies_package", "copies_apply",      # syncing copies: the GIS side; the certificate and proofs stay
             "copies_totals_proof", "copies_totals_check",     # agency-scale proofs and exchanges
             "basemap_pack", "site_preview", "geoai_model", "dashboard_seal_check", "portal_viewer", "map_service_check", "scrub_file",
-            "team/Between Agencies/conflate_match", "team/Between Agencies/copies_private_match",
+            "team/Review & Match/conflate_match",
             "sales_back",
         )),
 
@@ -133,7 +133,7 @@ WORKBENCHES = {
             "edit/Precision", "edit/Data Charter", "team/Protect", "edit/Survey",
             "analysis/Engineering Office",
             "quality/Topology", "quality/Peer Review",
-            "team/Review", "share/Reports", "team/Live Work", "team/Map Services",
+            "team/Review & Match", "share/Reports", "team/Team Room", "team/Publish Services",
         ),
         buttons=_LEAN + (
             "history_versions", "activity_report", "project_doctor", "who_locks", "saved_selections",
@@ -167,7 +167,7 @@ WORKBENCHES = {
             "data/Field work",
             "edit/Precision", "team/Protect", "edit/Survey",
             "analysis/Engineering Office",
-            "team/Review", "share/Reports",
+            "team/Review & Match", "share/Reports",
         ),
         buttons=_LEAN + (
             "history_versions", "activity_report", "project_doctor", "who_locks",
@@ -179,7 +179,7 @@ WORKBENCHES = {
             "indoor_map", "indoor_route", "indoor_send", "indoor_codes", "cad_more",
             "export_mapx", "export_lyrx", "import_pagx", "arcgis_sync", "arcgis_signin",
             # edit
-            "team_room", "highlight_table", "natural_sort",
+            "highlight_table", "natural_sort",
             "charter_learn", "charter_fields", "charter_lists", "charter_kinds", "charter_rules",
             "charter_links", "charter_dictionary",
             "las_volume", "las_profile", "profile_chart", "dem_contours_slope", "import_fieldbook",
