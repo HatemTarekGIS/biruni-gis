@@ -69,6 +69,8 @@ class BiruniPlugin(QObject):
         i18n.init()
         self._optional("project trust default", lambda: __import__("biruni.project_doctor", fromlist=["x"]).apply_trust_default())
         self._optional("engine defaults", lambda: __import__("biruni.engine_defaults", fromlist=["x"]).apply())
+        # before any widget of Biruni's own is made: it rewrites words on the widgets it finds
+        self._undo_texts = self._optional("engine texts", lambda: __import__("biruni.engine_texts", fromlist=["x"]).install(self))
         self._read_once = self._optional("quick start", lambda: __import__("biruni.quick_start", fromlist=["x"]).install())
         self.runner = CommandRunner(self)
         self.theme = ThemeManager(self.mw)
@@ -267,11 +269,6 @@ class BiruniPlugin(QObject):
             table_tools.register_functions()
             return table_tools.unregister_functions
 
-        def engine_texts():
-            from . import engine_texts as texts
-
-            return texts.install(self)
-
         def surfaces():
             from . import surfaces as mod
 
@@ -420,7 +417,7 @@ class BiruniPlugin(QObject):
             return undo
 
         skip = set(filter(None, os.environ.get("BIRUNI_SKIP_EXTRAS", "").split(",")))  # for tracking down issues
-        parts = (("engine texts", engine_texts), ("no engine help", no_engine_help), ("message bar look", bar_look),
+        parts = (("no engine help", no_engine_help), ("message bar look", bar_look),
                  ("window look", window_look),
                  ("engine icon theme", engine_icons.install_theme), ("engine icons", self._install_engine_icons),
                  ("menus", self._install_menus), ("autosave", autosave), ("area filter", area_filter),
@@ -434,6 +431,8 @@ class BiruniPlugin(QObject):
                  ("field photos drive", field_photos_drive))
         self._extra_unloads = [u for u in (self._optional(name, fn) for name, fn in parts
                                            if name.replace(" ", "_") not in skip) if u]
+        if getattr(self, "_undo_texts", None):
+            self._extra_unloads.insert(0, self._undo_texts)
 
     def _first_run_layout(self):
         """Contents (layers) on one side, catalogue (browser) on the other -

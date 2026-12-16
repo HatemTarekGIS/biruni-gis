@@ -7,9 +7,14 @@ import re
 from qgis.core import QgsApplication
 from qgis.PyQt.QtCore import QCoreApplication, QTranslator
 from qgis.PyQt.QtGui import QAction
-from qgis.PyQt.QtWidgets import QAbstractButton, QComboBox, QDockWidget, QGroupBox, QLabel, QMenu, QTabBar, QWidget
+from qgis.PyQt.QtWidgets import QAbstractButton, QComboBox, QDockWidget, QGroupBox, QLabel, QLineEdit, QMenu, QTabBar, QWidget
 
 FOLDER = os.path.join(os.path.dirname(__file__), "resources", "engine_texts")
+# The parts of the engine that stand before the plugin is loaded: only their old words are looked for on the widgets. A word
+# of any other window would also match elsewhere (the Arabic of its "Display" is the word for View).
+EARLY = ("MainWindow", "QgisApp", "QDockWidget", "QgsAppLayerTreeViewMenuProvider", "QgsBrowserWidget", "QgsBrowserWidgetBase",
+         "QgsLayerStylingWidget", "QgsLayerTreeViewDefaultActions", "QgsMessageBar", "QgsMessageLogViewer", "QgsSnappingWidget",
+         "QgsStatisticalSummaryWidgetBase", "QgsStatusBarCoordinatesWidget")
 
 
 def _replacements(lang):
@@ -24,12 +29,13 @@ def _replacements(lang):
     out.pop("", None)
     for src in [s for s in out if s.endswith("(s)")]:     # the engine takes the (s) for a shortcut and drops it
         out.setdefault(src[:-3], out[src])
-    for ctx, rows in texts.items():
-        if ctx:
-            for src, text in rows.items():
-                old = QCoreApplication.translate(ctx, src)
-                if old and old != text:
-                    out.setdefault(old, text)
+    was = {}
+    for ctx in EARLY:
+        for src, text in texts.get(ctx, {}).items():
+            was.setdefault(QCoreApplication.translate(ctx, src), set()).add(text)
+    for old, found in was.items():
+        if old and len(found) == 1 and old not in found:      # one old word for two things: left as it is
+            out.setdefault(old, found.pop())
     return out
 
 
@@ -41,7 +47,7 @@ def _tip(tip, new):
 
 
 def _rewrite(root, new):
-    """Put the new texts on the widgets that exist already (the main window, its menus and panels)."""
+    """Put the new texts on the engine's widgets that exist already (the main window, its menus and panels)."""
     for a in root.findChildren(QAction):
         if a.text() in new:
             tip = a.toolTip()          # before the text: an action without a tip of its own shows its text
@@ -63,6 +69,9 @@ def _rewrite(root, new):
                     w.setTabText(i, new[w.tabText(i)])
         elif isinstance(w, QDockWidget) and w.windowTitle() in new:
             w.setWindowTitle(new[w.windowTitle()])
+        elif isinstance(w, QLineEdit):
+            if not w.isEnabled() and w.text() in new:      # the status bar's message
+                w.setText(new[w.text()])
         elif isinstance(w, QComboBox):
             for i in range(w.count()):
                 if w.itemText(i) in new:
@@ -73,7 +82,8 @@ def _rewrite(root, new):
 
 
 def install(plugin):
-    """-> undo. The texts of the running language; nothing when there is no file for it."""
+    """-> undo. The texts of the running language; nothing when there is no file for it. Called before Biruni builds any
+    widget of its own: the words are looked for on every widget of the main window."""
     lang = QgsApplication.locale().split("_")[0]
     qm = os.path.join(FOLDER, lang + ".qm")
     if not os.path.exists(qm):

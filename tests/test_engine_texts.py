@@ -13,7 +13,7 @@ app = QgsApplication([], True)
 app.initQgis()
 from qgis.PyQt.QtCore import QCoreApplication, QLocale, QTranslator, QUrl  # noqa: E402
 from qgis.PyQt.QtGui import QAction, QDesktopServices  # noqa: E402
-from qgis.PyQt.QtWidgets import QDialog, QDialogButtonBox, QMainWindow, QPushButton  # noqa: E402
+from qgis.PyQt.QtWidgets import QDialog, QDialogButtonBox, QLineEdit, QMainWindow, QPushButton  # noqa: E402
 
 import engine_catalogue  # noqa: E402
 import make_engine_texts  # noqa: E402
@@ -63,6 +63,9 @@ old = QCoreApplication.translate("MainWindow", "Paste Features")
 act = QAction(old, mw)
 turn = QAction("Scale Feature", mw)
 turn.setToolTip("<b>Scale Feature</b> (X)<p>Ctrl+click to set the base point.</p>")
+view = QAction("العرض", mw)          # a word of the main window that another engine window uses for something else
+status = QLineEdit(QCoreApplication.translate("QgisApp", "Ready"), mw)
+status.setEnabled(False)
 QgsApplication.setLocale(QLocale("ar"))
 undo = engine_texts.install(Plugin(mw))
 tr = QCoreApplication.translate
@@ -70,6 +73,8 @@ check("Cancel is written right", tr("QObject", "Cancel") == "إلغاء")
 check("a text for any context", tr("SomeDialog", "Random colors") == "ألوان عشوائية")
 check("a text without a replacement stays", tr("Nothing", "no such text") == "no such text")
 check("what was built before gets the new text", old != act.text() == tr("MainWindow", "Paste Features"))
+check("a word of another window does not reach the main window", view.text() == "العرض")
+check("the status bar's message", status.text() == "جاهز")
 check("also what the engine had left in English", turn.text() == tr("QgisApp", "Scale Feature(s)") != "Scale Feature(s)"
       and "Ctrl+click" not in turn.toolTip() and turn.toolTip().count("<p>") == 1 and "(X)" in turn.toolTip())
 from qgis.PyQt.QtCore import QCoreApplication  # noqa: E402
