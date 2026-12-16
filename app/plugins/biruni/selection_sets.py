@@ -10,6 +10,7 @@ import json
 import time
 
 from qgis.core import QgsFeatureRequest, QgsProject, QgsVectorLayer
+from qgis.PyQt.QtCore import QObject
 from qgis.PyQt.QtWidgets import QInputDialog, QMessageBox
 
 from .i18n import tr
@@ -20,8 +21,10 @@ HISTORY_SIZE = 20
 OPS = ("replace", "add", "remove", "intersect")
 
 _history = {}        # layer id -> {"stack": [frozenset], "pos": int}
-_connected = {}      # layer id -> slot
+_connected = {}      # layer id -> connection handle (closed by handle, never by slot: the layer may be gone)
 _busy = [False]      # True while this module changes a selection itself
+_watcher = [None]    # the one QObject whose methods listen
+_project_handles = []
 
 
 # ---------------------------------------------------------------- saved sets
@@ -38,13 +41,18 @@ def _store(layer, items):
     QgsProject.instance().setDirty(True)
 
 
-def save_set(layer, name, expression=None):
-    """Saves the current selection (or an expression) as `name`, replacing a set of that name."""
+def save_set(layer, name, expression=None, spec=None):
+    """Saves the current selection (or an expression, or the whole Select window spec) as `name`, replacing a set
+    of that name. A spec is the plain dict of ``select_ui.spec.Spec``; restoring it runs the same work again."""
     name = name.strip()
     if not name:
         raise ValueError(tr("Give the selection a name."))
     entry = {"name": name, "created": time.strftime("%Y-%m-%d %H:%M")}
-    if expression:
+    if spec:
+        entry["spec"] = spec
+        if expression:
+            entry["expression"] = expression
+    elif expression:
         entry["expression"] = expression
     else:
         entry["fids"] = sorted(int(f) for f in layer.selectedFeatureIds())
@@ -60,7 +68,31 @@ def delete_set(layer, name):
     return len(items) - len(keep)
 
 
+def _spec_ids(layer, spec_dict):
+    """The ids a saved Select window spec finds today (the work of the window, run here and now)."""
+    from .select_ui import conditions, engine
+    from .select_ui.spec import Spec
+    from .ui_kit import sources
+
+    sp = Spec.from_dict(spec_dict)
+    kinds = {f.name(): sources.kind_of(f) for f in layer.fields()}
+    expr = sp.expression or conditions.to_expression(sp.data, kinds.get)
+    loc = ref = ref_ids = None
+    if sp.location and layer.isSpatial():
+        rl = QgsProject.instance().mapLayer(sp.reference)
+        if not isinstance(rl, QgsVectorLayer):
+            raise KeyError(sp.reference)
+        loc = {"relation": sp.relation, "distance": sp.distance}
+        ref = sources.snapshot(rl)
+        if sp.only_selected and rl.selectedFeatureCount():
+            ref_ids = list(rl.selectedFeatureIds())
+    ids, _out = engine.matching_ids(sources.snapshot(layer), expr, loc, ref, ref_ids)
+    return {int(i) for i in ids}
+
+
 def set_ids(layer, entry):
+    if entry.get("spec"):
+        return _spec_ids(layer, entry["spec"])
     if entry.get("expression"):
         req = QgsFeatureRequest().setFilterExpression(entry["expression"]).setNoAttributes()
         req.setFlags(QgsFeatureRequest.Flag.NoGeometry)
@@ -123,51 +155,61 @@ def go(layer, step):
     return True
 
 
+def note(layer):
+    """Remember the layer's selection as it is now (a window that selects calls this, whether or not the layer
+    is on the map)."""
+    if isinstance(layer, QgsVectorLayer):
+        _history.setdefault(layer.id(), {"stack": [frozenset()], "pos": 0})
+        _record(layer)
+
+
+class _Watcher(QObject):
+    """The one listener: a method per signal, so no layer is held by a closure."""
+
+    def on_selection(self, *_args):
+        layer = self.sender()
+        if isinstance(layer, QgsVectorLayer):
+            _record(layer)
+
+    def on_added(self, layers):
+        for lyr in layers:
+            watch(lyr)
+
+    def on_removed(self, ids):
+        for lid in ids:
+            _history.pop(lid, None)
+            _connected.pop(lid, None)
+
+
 def watch(layer):
-    if not isinstance(layer, QgsVectorLayer) or layer.id() in _connected:
+    w = _watcher[0]
+    if w is None or not isinstance(layer, QgsVectorLayer) or layer.id() in _connected:
         return
-
-    def slot(*_args, lyr=layer):
-        _record(lyr)
-
-    layer.selectionChanged.connect(slot)
-    _connected[layer.id()] = (layer, slot)
+    _connected[layer.id()] = layer.selectionChanged.connect(w.on_selection)
     _history.setdefault(layer.id(), {"stack": [frozenset(layer.selectedFeatureIds())], "pos": 0})
-
-
-def _on_added(layers):
-    for lyr in layers:
-        watch(lyr)
-
-
-def _on_removed(ids):
-    for lid in ids:
-        _history.pop(lid, None)
-        _connected.pop(lid, None)
 
 
 def install(iface=None):
     proj = QgsProject.instance()
+    _watcher[0] = w = _Watcher()
     for lyr in proj.mapLayers().values():
         watch(lyr)
-    proj.layersAdded.connect(_on_added)
-    proj.layersWillBeRemoved.connect(_on_removed)
+    _project_handles.append(proj.layersAdded.connect(w.on_added))
+    _project_handles.append(proj.layersWillBeRemoved.connect(w.on_removed))
 
 
 def uninstall():
-    proj = QgsProject.instance()
-    for sig, slot in ((proj.layersAdded, _on_added), (proj.layersWillBeRemoved, _on_removed)):
+    for handle in _project_handles + list(_connected.values()):
         try:
-            sig.disconnect(slot)
-        except TypeError:
-            pass
-    for layer, slot in list(_connected.values()):
-        try:
-            layer.selectionChanged.disconnect(slot)
+            QObject.disconnect(handle)
         except (TypeError, RuntimeError):
             pass
+    _project_handles.clear()
     _connected.clear()
     _history.clear()
+    w, _watcher[0] = _watcher[0], None
+    if w is not None:
+        w.deleteLater()
 
 
 # ---------------------------------------------------------------- commands

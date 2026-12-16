@@ -155,8 +155,8 @@ CATALOG = {c.id: c for c in [
     _c("select_polygon", "Select by Polygon", "lasso-polygon", action="mActionSelectPolygon"),
     _c("select_freehand", "Select Freehand", "lasso", action="mActionSelectFreehand"),
     _c("select_radius", "Select by Radius", "circle-dashed", action="mActionSelectRadius"),
-    _c("select_expr", "By Attributes", "list-search", action="mActionSelectByExpression"),
-    _c("select_location", "By Location", "map-search", alg="native:selectbylocation"),
+    _c("select_expr", "By Attributes", "list-search", run=lambda p: _mod("select_ui").open(p, "data")),
+    _c("select_location", "By Location", "map-search", run=lambda p: _mod("select_ui").open(p, "location")),
     _c("select_all", "Select All", "checks", action="mActionSelectAll"),
     _c("invert_selection", "Invert Selection", "arrows-exchange", action="mActionInvertSelection"),
     _c("clear_selection", "Clear Selection", "deselect", action="mActionDeselectAll"),
@@ -177,9 +177,9 @@ CATALOG = {c.id: c for c in [
     _c("map_tips", "Map Tips", "message-2", action="mActionMapTips"),
     # ---- data ----------------------------------------------------------
     _c("add_data", "Add\nData", "database-plus", run=lambda p: _mod("add_data").open_dialog(p)),
-    _c("add_vector", "Vector", "vector-triangle", action="mActionAddOgrLayer"),
-    _c("add_raster", "Raster", "photo", action="mActionAddRasterLayer"),
-    _c("add_csv", "CSV / XY", "file-type-csv", action="mActionAddDelimitedText"),
+    _c("add_vector", "Vector", "vector-triangle", run=lambda p: _mod("add_data").open_dialog(p)),
+    _c("add_raster", "Raster", "photo", run=lambda p: _mod("add_data").open_dialog(p)),
+    _c("add_csv", "CSV / XY", "file-type-csv", run=lambda p: _mod("add_data").open_dialog(p)),
     _c("add_postgis", "PostGIS", "database", action="mActionAddPgLayer"),
     _c("add_wms", "WMS / WMTS", "world-download", action="mActionAddWmsLayer"),
     _c("add_xyz", "XYZ Tiles", "grid-3x3", action="mActionAddXyzLayer"),
@@ -240,7 +240,6 @@ CATALOG = {c.id: c for c in [
     _c("multi_edit", "Edit Attributes", "forms", action="mActionMultiEditAttributes"),
     # ---- analysis ------------------------------------------------------
     _c("toolbox", "Toolbox", "tools", dock="BiruniToolbox"),
-    _c("qgis_toolbox", "All Processing Tools", "list-tree", dock="ProcessingToolbox"),
     _c("overlaps_gaps", "Overlaps\n& Gaps", "layers-intersect", alg="biruni:overlapsgaps"),
     _c("coverage_doctor", "Parcel Coverage\nDoctor", "stethoscope", run=lambda p: _mod("coverage.ui").open_ui(p),
        tip="Checks a parcel layer as one fabric (narrow gaps, overlaps, shared sides drawn twice, slivers) and mends "
@@ -351,8 +350,7 @@ CATALOG = {c.id: c for c in [
            "even in other units, and copy the ticked values across."),
     # ---- view ----------------------------------------------------------
     _c("panel_layers", "Layers", "stack-2", dock="Layers"),
-    _c("panel_browser", "Classic Browser", "folders", dock="Browser"),
-    _c("panel_styling", "Styling", "palette", dock="LayerStyling"),
+    _c("panel_styling", "Styling", "palette", run=lambda p: _mod("style_ui").open(p)),
     _c("panel_log", "Messages", "message-2", dock="MessageLog"),
     _c("panel_overview", "Overview", "map", dock="Overview"),
     _c("panel_toolbox", "Toolbox", "tools", dock="BiruniToolbox"),

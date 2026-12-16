@@ -81,8 +81,8 @@ check(vis[:3] == ["Report a problem", "Check for updates", "About Biruni GIS"], 
 check("Support Biruni (donate)…" not in vis, "no donate entry while SPONSOR_URL is empty")
 check(vis.count("Full Reference Manual (online)") == 0 and vis.count("Keyboard Shortcuts") == 0,
       "Biruni's links to engine manuals are not duplicated")
-check(all(t in vis for t in ("Help Contents", "C++ API Documentation", "PyQGIS API Documentation")),
-      "the manuals and developer documentation stay")
+check(not any(t in vis for t in ("Help Contents", "C++ API Documentation", "PyQGIS API Documentation")),
+      "the pages of the engine's project are hidden (there are none of ours behind them)")
 s._untidy_help_menu()
 vis2 = [a.text() for a in menu.actions() if a.isVisible() and not a.isSeparator()]
 check(vis2 == [t for _, t in ENGINE], f"unload restores the engine menu exactly ({vis2})")

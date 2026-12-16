@@ -52,7 +52,7 @@ CATEGORIES = [
     ]),
     ("select", "Select & extract", "filter", [
         "native:extractbyattribute", "native:extractbyexpression", "native:extractbylocation",
-        "native:selectbylocation", "cmd:spatial_filter", "cmd:spatial_filter_clear", "native:splitvectorlayer",
+        "cmd:select_location", "cmd:spatial_filter", "cmd:spatial_filter_clear", "native:splitvectorlayer",
         "native:randomextract",
     ]),
     ("join", "Join & attributes", "link", [
@@ -310,6 +310,9 @@ COMMANDS = {
                        "Select polygons (a district, a zone, a parcel) and every other layer shows only the "
                        "features inside them - like a spatial definition query. Nothing is deleted; Show "
                        "everything puts the layers back as they were.", "spatial_filter"),
+    "select_location": ("Select by location", "map-search",
+                        "Select the features of a layer by where they are: inside, crossing or near another layer.",
+                        "select_location"),
     "spatial_filter_clear": ("Show everything again", "filter-off",
                              "Removes the area filter from all layers and restores their previous filters.",
                              "spatial_filter_clear"),
