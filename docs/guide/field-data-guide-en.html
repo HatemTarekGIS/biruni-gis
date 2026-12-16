@@ -284,7 +284,7 @@
     <tr><td>Produce a daily report, a sealed job report and a searchable archive</td><td><span class="ui">Daily report…</span> and the office archive folder</td><td>Part 8</td></tr>
     <tr><td>Analyse photo locations and export tables to your sales system or ERP</td><td>Analysis and export tools in Biruni GIS</td><td>Part 9</td></tr>
     <tr><td>Back up encryption keys and keep a second copy of every photo</td><td><span class="ui">Keys and recipients</span> and <span class="ui">Office safety check…</span></td><td>Part 10</td></tr>
-    <tr><td>Choose how phones reach the office PC</td><td>The four connection modes and <span class="ui">My organization's relay server…</span></td><td>Part 11</td></tr>
+    <tr><td>Choose how phones reach the office PC</td><td>The three connection modes and <span class="ui">My organization's relay server…</span></td><td>Part 11</td></tr>
     <tr><td>Follow one phone live for a short time</td><td><span class="ui">Phone GPS</span></td><td>Part 7</td></tr>
     <tr><td>See what each party can and cannot see of your data</td><td>The "Who sees what" table</td><td>Part 13</td></tr>
   </table>
@@ -875,7 +875,7 @@
     <tr><td><b>Originals via Drive, previews via the line</b></td><td>Once a phone is linked to Drive, <b>every</b> original photo goes through Drive even if the direct line is open. The direct line carries only a small preview (up to 720 px on the long side) so the photo shows on the map right away; when the original arrives from Drive, it replaces the preview in the same record.</td></tr>
     <tr><td><b>Encrypted on the phone</b></td><td>Every photo, together with its coordinates and notes, is sealed on the phone for the office PC. Neither Google nor anyone viewing the folder can open it.</td></tr>
     <tr><td><b>Narrow permission</b></td><td>The page requests only one scope, <code>drive.file</code>: Biruni can touch only files and folders it created or that the member explicitly chose — it never sees the rest of their Drive.</td></tr>
-    <tr><td><b>Ticked in any mode, sent with the bridge</b></td><td>The <span class="ui">Receive photos through Google Drive (this project)</span> checkbox in the dock header can be ticked in all four modes, and the office receives what is in the Google Drive folder in every mode. But phones send through Google Drive only with the Biruni bridge; in any other mode a note under the checkbox says so (picture in Section 11).</td></tr>
+    <tr><td><b>Ticked in any mode, sent with the bridge</b></td><td>The <span class="ui">Receive photos through Google Drive (this project)</span> checkbox in the dock header can be ticked in all three modes, and the office receives what is in the Google Drive folder in every mode. But phones send through Google Drive only with the Biruni bridge; in any other mode a note under the checkbox says so (picture in Section 11).</td></tr>
   </table>
   <figure class="concept">
 <svg viewBox="0 0 700 190" xmlns="http://www.w3.org/2000/svg" direction="ltr" style="font-family:'Cairo',sans-serif">
@@ -2373,11 +2373,11 @@
   <div class="part-head">
     <div class="kicker">Part 11 · Channels</div>
     <h1>Bridge, relay server and cloud mailbox</h1>
-    <p>How photos and positions reach the office when the first channel is not enough: the four connection modes, the direct line and what happens when it is blocked, your organisation's own relay on Cloudflare, the cloud mailbox, teammate handover, and a comparison table of every channel.</p>
+    <p>How photos and positions reach the office when the first channel is not enough: the three connection modes, the direct line and what happens when it is blocked, your organisation's own relay on Cloudflare, the cloud mailbox, teammate handover, and a comparison table of every channel.</p>
   </div>
 
-  <h2><span class="n">1</span>The four connection modes</h2>
-  <p class="lead">In the header of the <span class="ui">Field Photos</span> dock, under <span class="ui">Phone connection:</span>, a menu sets how phones reach the office PC. Google Drive (Part 4) can be ticked in all four modes, but phones send through it only with the bridge; the cloud mailbox likewise works only with the bridge.</p>
+  <h2><span class="n">1</span>The three connection modes</h2>
+  <p class="lead">In the header of the <span class="ui">Field Photos</span> dock, under <span class="ui">Phone connection:</span>, a menu sets how phones reach the office PC. Google Drive (Part 4) can be ticked in all three modes, but phones send through it only with the bridge; the cloud mailbox likewise works only with the bridge.</p>
   <table>
     <tr><th style="width:28%">Mode</th><th style="width:44%">How it works</th><th style="width:28%">When to choose it</th></tr>
     <tr>
@@ -2391,25 +2391,21 @@
       <td>The everyday choice for teams moving around town.</td>
     </tr>
     <tr>
-      <td><span class="ui">Phone anywhere - temporary address each time (Cloudflare)</span></td>
-      <td>A temporary Cloudflare tunnel with no account required. Biruni downloads the tunnel helper <code>cloudflared</code> once and opens a random address under <code>trycloudflare.com</code> that disappears when the tunnel stops.</td>
-      <td>When a mobile network blocks the direct link and you want zero setup.</td>
-    </tr>
-    <tr>
       <td><span class="ui">Phone anywhere - my own fixed address (Cloudflare tunnel)</span></td>
       <td>Your own tunnel in your own Cloudflare account with a permanent address. Needs a domain you own on Cloudflare and takes about ten minutes to set up once. Photos pass through the tunnel and are not stored in it.</td>
       <td>An organisation with its own domain that wants a fixed address and no public intermediary.</td>
     </tr>
   </table>
-  <figure><img src="images/fieldbook/en/fb-modes.png" alt="The four connection modes menu in the dock"><figcaption>The menu of four connection modes.</figcaption></figure>
+  <figure><img src="images/fieldbook/en/fb-modes.png" alt="The three connection modes menu in the dock"><figcaption>The menu of three connection modes.</figcaption></figure>
   <p>The <span class="ui">Replace QR code</span> and <span class="ui">My organization's relay server…</span> buttons are in the <span class="ui">Connection</span> card on the <span class="ui">Setup</span> tab, and appear only in bridge mode.</p>
 
   <h2><span class="n">2</span>The bridge: direct line first</h2>
   <ul>
     <li><b>The phone tries a direct line to the office PC (WebRTC) and gives it 10 seconds.</b> The two sides arrange this link by exchanging encrypted messages through the relays.</li>
     <li><b>If the direct line opens,</b> photos and positions flow straight over it.</li>
-    <li><b>If it does not open</b> (some mobile networks block it), the phone drops the attempt, displays <span class="ui">Direct link blocked by the mobile network - sending encrypted previews over the relays; full originals wait for Wi-Fi.</span>, and sends only an encrypted small preview of each photo.</li>
-    <li><b>Originals are never lost:</b> they stay on the phone until delivered by a direct link, Google Drive, or the cloud mailbox. In the dock, the office sees <span class="ui">A phone is connected through the relays (previews now, originals on Wi-Fi).</span></li>
+    <li><b>If it does not open</b> (some mobile networks block it), the phone uses the temporary Cloudflare tunnel, which is part of the bridge: original photos pass through it sealed for your office PC and are not stored on the way. Biruni downloads the tunnel helper <code>cloudflared</code> once. The tunnel's address changes at every start, but phones learn the new one by themselves: the same QR code stays valid until you press <span class="ui">Replace QR code</span>.</li>
+    <li><b>If the tunnel is not available either</b> (Cloudflare gives no uptime guarantee for it), the phone displays <span class="ui">Direct link blocked by the mobile network - sending encrypted previews over the relays; full originals wait for Wi-Fi.</span>, and sends only an encrypted small preview of each photo.</li>
+    <li><b>Originals are never lost:</b> they stay on the phone until delivered by a direct link, the tunnel, Google Drive, or the cloud mailbox, and the office PC has sent a signed receipt. In the dock, the office sees <span class="ui">A phone is connected through the relays (previews now, originals on Wi-Fi).</span></li>
     <li><b>Previews:</b> sent in chunks of up to 24 KB across at most two healthy public relays, then reassembled at the office. The office saves the preview and replies with a signed "preview" receipt — a preview receipt never causes the phone to delete the original.</li>
   </ul>
   <div class="phones">
@@ -2525,7 +2521,7 @@
     <tr><td>Google Drive</td><td>Photos and Phone GPS positions</td><td>Yes</td><td>Google account per member + Drive for desktop</td><td>Companies (recommended)</td></tr>
     <tr><td>Cloud mailbox</td><td>Photos</td><td>Yes</td><td>Cloudflare account + deployed relay</td><td>Teams avoiding Google accounts</td></tr>
     <tr><td>Relay (public or org)</td><td>Previews, positions, control and jobs</td><td>No</td><td>None (public) or Cloudflare account</td><td>Fallback when direct line is blocked</td></tr>
-    <tr><td>Cloudflare tunnel</td><td>Photos, positions and jobs</td><td>No</td><td>Tunnel helper, or own domain</td><td>Networks that block direct links</td></tr>
+    <tr><td>Cloudflare tunnel (inside the bridge, or your own)</td><td>Photos, positions and jobs</td><td>No</td><td>Nothing with the bridge, or own domain</td><td>Networks that block direct links</td></tr>
     <tr><td>Teammate's phone</td><td>Photos</td><td>No</td><td>Two phones meeting</td><td>Total connectivity loss</td></tr>
   </table>
   <div class="warn">
@@ -2536,10 +2532,10 @@
   <table class="fix">
     <tr><th style="width:32%">Message shown</th><th style="width:30%">Cause</th><th style="width:38%">What to do</th></tr>
     <tr><td><span class="ui">The computer is not answering. Is Biruni open, with Field photos started? Photos are kept on the phone.</span></td><td>The office has not clicked <span class="ui">Start receiving photos</span>, or Biruni is closed.</td><td>Start the dock. No photos are lost.</td></tr>
-    <tr><td><span class="ui">This network does not allow a direct link to the computer. Photos are kept on the phone; try another network or Wi-Fi.</span></td><td>The mobile carrier blocks direct WebRTC links.</td><td>Try Wi-Fi, switch to <span class="ui">Phone anywhere - temporary address each time (Cloudflare)</span>, or use Google Drive.</td></tr>
-    <tr><td>Only small previews arrive; originals never follow</td><td>The direct line is blocked and neither Drive nor a cloud mailbox is enabled.</td><td>Enable Google Drive or the cloud mailbox, or connect the phone to Wi-Fi.</td></tr>
+    <tr><td><span class="ui">This network does not allow a direct link to the computer. Photos are kept on the phone; try another network or Wi-Fi.</span></td><td>The mobile carrier blocks direct WebRTC links.</td><td>The phone uses the temporary tunnel by itself when it is available. Otherwise try Wi-Fi, or use Google Drive.</td></tr>
+    <tr><td>Only small previews arrive; originals never follow</td><td>The direct line is blocked, the temporary tunnel is not available, and neither Drive nor a cloud mailbox is enabled.</td><td>Enable Google Drive or the cloud mailbox, or connect the phone to Wi-Fi.</td></tr>
     <tr><td>The phone does not upload to the cloud mailbox</td><td>It has not contacted the office yet (so it has no signed mailbox description), or the relay is outdated.</td><td>Let it connect to the office once, and click <span class="ui">Deploy</span> again if the relay is reported as old.</td></tr>
-    <tr><td><span class="ui">The secure address could not be opened. Check the internet, or use "Phone nearby".</span></td><td>The temporary tunnel failed to open.</td><td>Check the office PC's internet connection, or switch to local mode.</td></tr>
+    <tr><td><span class="ui">The secure address could not be opened. Check the internet, or use "Phone nearby".</span></td><td>Your own tunnel failed to open.</td><td>Check the office PC's internet connection, or switch to the bridge or local mode.</td></tr>
   </table>
 
   <div class="scenario">
@@ -3022,7 +3018,7 @@
   <h2><span class="n">3</span>Connectivity: direct line and its fallbacks</h2>
   <ul>
     <li><b>Direct line (WebRTC):</b> phone and PC find each other through encrypted messages sent over relays, then transfer data directly. While negotiating the link, Biruni uses two public STUN servers (one from Google and one from Cloudflare), which see the public IP addresses of phone and PC during setup.</li>
-    <li><b>If it does not open within 10 seconds</b> (some mobile networks block direct peers), the phone falls back to sending encrypted previews over the relays and relies on the other channels (Part 11).</li>
+    <li><b>If it does not open within 10 seconds</b> (some mobile networks block direct peers), the phone sends sealed originals through the temporary Cloudflare tunnel, then falls back to encrypted previews over the relays and the other channels (Part 11).</li>
     <li><b>In local mode,</b> the office PC serves the page and receives photos itself over HTTPS with a self-signed certificate — hence the one-time browser warning. Nothing leaves the local network.</li>
   </ul>
 
@@ -3078,7 +3074,7 @@
   <table class="who">
     <tr><th style="width:24%">Service</th><th style="width:76%">Role</th></tr>
     <tr><td><b>Google Drive</b></td><td>A waiting room hosted in field members' own accounts under the <code>drive.file</code> scope alone. The office reads synced copies through Drive for desktop.</td></tr>
-    <tr><td><b>Temporary Cloudflare tunnel</b></td><td>A temporary public URL through a free tunnel. Biruni downloads <code>cloudflared</code> once.</td></tr>
+    <tr><td><b>Temporary Cloudflare tunnel</b></td><td>Part of the bridge: a temporary public URL through a free tunnel that carries sealed photos and positions. Biruni downloads <code>cloudflared</code> once.</td></tr>
     <tr><td><b>Own Cloudflare tunnel</b></td><td>Your organisation's own tunnel on your own domain with a permanent address.</td></tr>
     <tr><td><b>Biruni relay</b></td><td>A Cloudflare Worker with a Durable Object that forwards sealed messages between phone and office in memory with no logs. Never carries photo originals.</td></tr>
     <tr><td><b>Organisation relay</b></td><td>The exact same Worker in your own account without Biruni's fair-use caps, with an optional R2 mailbox guarded by retention lock and expiry rules.</td></tr>
@@ -3677,7 +3673,7 @@
     <tr><td><b>Last seen</b></td><td><span lang="ar" dir="rtl">آخر ظهور</span></td><td>The timestamp of the office's last contact with a phone, shown when the page is closed or the screen is locked.</td></tr>
     <tr><td><b>Preview</b></td><td><span lang="ar" dir="rtl">المعاينة</span></td><td>A resized copy of a photo (up to 720 px) sent quickly while the full original travels over another channel.</td></tr>
     <tr><td><b>Drive for desktop</b></td><td><span lang="ar" dir="rtl">Google Drive for desktop</span></td><td>Google's desktop app that syncs Drive folders to your PC so Biruni can read arriving files.</td></tr>
-    <tr><td><b>Tunnel</b></td><td><span lang="ar" dir="rtl">النفق</span></td><td>A public Cloudflare address reaching your office PC: temporary in internet mode, or permanent with your own tunnel.</td></tr>
+    <tr><td><b>Tunnel</b></td><td><span lang="ar" dir="rtl">النفق</span></td><td>A public Cloudflare address reaching your office PC: temporary inside the bridge, or permanent with your own tunnel.</td></tr>
     <tr><td><b>Home Screen web app</b></td><td><span lang="ar" dir="rtl">تطبيق ويب على الشاشة الرئيسية</span></td><td>A web page added to the iPhone Home Screen so it runs standalone and avoids Safari's 7-day data eviction. It is not the Android "Biruni Field" app.</td></tr>
     <tr><td><b>Shift</b></td><td><span lang="ar" dir="rtl">الوردية</span></td><td>The track of a field member's working day: in the browser the screen stays on and every gap is marked; in the Android app recording continues with the screen locked (Part 7). It appears in the <span class="ui">Field team - shift tracks</span> layer as a solid and a dashed line.</td></tr>
     <tr><td><b>Biruni Field</b></td><td><span lang="ar" dir="rtl">بيروني الميدان</span></td><td>The optional Android app. It shows the same phone page inside a frame and records the shift with the screen locked. It handles bridge-mode links only, the office sends its signed file directly, and it is not on Google Play yet (Part 3).</td></tr>
