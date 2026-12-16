@@ -1,6 +1,7 @@
 // The viewer of a published Biruni map (SPEC.md). Everything in the file is untrusted: texts go in as text, styles
 // are copied property by property, and the page's policy (_headers) lets it talk to the named hosts only.
-import * as maplibregl from './lib/maplibre-gl.mjs';
+import * as maplibregl from './lib/maplibre-gl.mjs?v=fbbdf8ddd9';
+import {Bad, hex, sha, gunzip, makeStore, unpack as openFile, cacheDb, readLink as parseLink, createDrive, pull as syncPull, LIM, MIN} from './lib/bpack.mjs?v=33f5cacaae';
 
 const $ = id => document.getElementById(id), td = new TextDecoder();
 const MAX_FILE = 25e6, MAX_TABLE = 150e6, MAX_TILE = 40e6, KEEP_MAPS = 20, KEEP_BYTES = 200e6, KEEP_DAYS = 30;
@@ -11,8 +12,7 @@ const ICON = {
 
 // ---- language -----------------------------------------------------------------------------------------------------
 const ALL = await (await fetch('texts.json')).json();
-const mem = {}, store = {get(k) { try { return localStorage.getItem(k) ?? mem[k] ?? null; } catch { return mem[k] ?? null; } },
-  set(k, v) { mem[k] = v; try { localStorage.setItem(k, v); } catch { /* private window: kept for this visit */ } }};
+const store = makeStore();
 const pick = l => Object.keys(ALL).find(k => k === l) || Object.keys(ALL).find(k => k === String(l || '').slice(0, 2));
 let lang = pick(store.get('lang')) || (navigator.languages || []).map(pick).find(Boolean) || 'en', T = ALL[lang];
 const fmt = (s, o) => s.replace(/\{(\w+)\}/g, (m, k) => o && o[k] !== undefined ? o[k] : m);
@@ -46,92 +46,18 @@ function setLang(l) {
   if (cur) { banner(); if (!$('panel').hidden) redraw(); }
 }
 
-// ---- the file -----------------------------------------------------------------------------------------------------
-class Bad extends Error { constructor(code) { super(code); this.code = code; } }
-const b64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
-const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
-const unhex = s => Uint8Array.from((String(s).match(/../g) || []).map(x => parseInt(x, 16)));
-const sha = async b => new Uint8Array(await crypto.subtle.digest('SHA-256', b));
-async function gunzip(buf, max) {      // a small file can unpack to gigabytes: stop at max
-  const rd = new Response(buf).body.pipeThrough(new DecompressionStream('gzip')).getReader(), out = [];
-  for (let n = 0; ;) {
-    const {done, value} = await rd.read(); if (done) break;
-    if ((n += value.length) > max) { rd.cancel(); throw new Bad('damaged'); }
-    out.push(value);
-  }
-  return new Blob(out).arrayBuffer();
-}
-function header(u8) {
-  if (u8.length < 80 || td.decode(u8.subarray(0, 6)) !== 'BMAP1\n') throw new Bad('damaged');
-  const n = new DataView(u8.buffer, u8.byteOffset).getUint32(6); if (n > 4096) throw new Bad('damaged');
-  try {
-    const h = JSON.parse(td.decode(u8.subarray(10, 10 + n)));
-    if (h.v !== 1) throw new Bad('newer');
-    return {h, head: u8.subarray(0, 10 + n), rest: u8.subarray(10 + n)};
-  } catch (e) { throw e instanceof Bad ? e : new Bad('damaged'); }
-}
+// ---- the file (the envelope, the signature and the copy on this device: lib/bpack.mjs) -----------------------------
+const SPEC = {magic: 'BMAP1\n', tag: 'biruni-bmap-1\n', max: MAX_FILE};
 async function unpack(u8, link) {
-  if (u8.length > MAX_FILE) throw new Bad('big');
-  const {h, head, rest} = header(u8); let plain;
-  try {
-    const key = await crypto.subtle.importKey('raw', link.key, 'AES-GCM', false, ['decrypt']);
-    plain = new Uint8Array(await crypto.subtle.decrypt({name: 'AES-GCM', iv: b64(h.n), additionalData: head}, key, rest));
-  } catch { throw new Bad('nomatch'); }
-  let index, n;
-  const body = plain.subarray(64);
-  try { n = new DataView(body.buffer, body.byteOffset).getUint32(0); index = JSON.parse(td.decode(body.subarray(4, 4 + n))); } catch { throw new Bad('damaged'); }
-  if (index.id !== h.id || index.rev !== h.rev || !/^[0-9a-f]{64}$/.test(index.pub) || !index.pub.startsWith(link.pub)) throw new Bad('nomatch');
-  const tag = new TextEncoder().encode('biruni-bmap-1\n'), dig = await sha(body), msg = new Uint8Array(tag.length + head.length + 32);
-  msg.set(tag); msg.set(head, tag.length); msg.set(dig, tag.length + head.length);
-  let signed = null;                   // null: this browser has no Ed25519; the encryption still proves it is whole
-  try {
-    const pk = await crypto.subtle.importKey('raw', unhex(index.pub), {name: 'Ed25519'}, false, ['verify']);
-    signed = await crypto.subtle.verify({name: 'Ed25519'}, pk, plain.subarray(0, 64), msg);
-  } catch { signed = null; }
-  if (signed === false) throw new Bad('damaged');
-  const part = name => {
-    const [o, l] = (index.files || {})[name] || []; const a = 4 + n + o;
-    if (!(o >= 0 && l > 0 && a + l <= body.length)) throw new Bad('damaged');
-    return body.slice(a, a + l);
-  };
-  let table;
-  try { table = JSON.parse(td.decode(await gunzip(part('attrs.json.gz'), MAX_TABLE))); } catch { throw new Bad('damaged'); }
-  return {index, signed, tiles: part('map.pmtiles'), table};
+  const f = await openFile(u8, link, SPEC); let table;
+  try { table = JSON.parse(td.decode(await gunzip(f.part('attrs.json.gz'), MAX_TABLE))); } catch { throw new Bad('damaged'); }
+  return {index: f.index, signed: f.signed, tiles: f.part('map.pmtiles'), table};
 }
-
-// ---- the copy kept on this device (as it came: encrypted; the key is only in the link) ----------------------------
-const db = {
-  open() {
-    return db.p || (db.p = new Promise((ok, no) => {
-      const r = indexedDB.open('biruni-maps', 1);
-      r.onupgradeneeded = () => r.result.createObjectStore('maps', {keyPath: 'slot'});
-      r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
-    }));
-  },
-  async run(mode, f) {
-    const s = (await db.open()).transaction('maps', mode).objectStore('maps'), r = f(s);
-    return new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
-  },
-  async get(slot) { try { return await db.run('readonly', s => s.get(slot)); } catch { return null; } },
-  async drop(slot) { try { await db.run('readwrite', s => s.delete(slot)); } catch { /* nothing kept */ } },
-  async put(rec) {
-    try { await db.run('readwrite', s => s.put(rec)); await db.tidy(rec.slot); return true; } catch { return false; }
-  },
-  async tidy(keep) {
-    const all = (await db.run('readonly', s => s.getAll())).sort((a, b) => b.used - a.used); let n = 0, bytes = 0;
-    for (const r of all) {
-      n++; bytes += r.data.byteLength + (r.next ? r.next.byteLength : 0);
-      if (r.slot !== keep && (n > KEEP_MAPS || bytes > KEEP_BYTES || Date.now() - r.used > KEEP_DAYS * 864e5)) await db.drop(r.slot);
-    }
-  }};
+const db = cacheDb('biruni-maps', {maps: KEEP_MAPS, bytes: KEEP_BYTES, days: KEEP_DAYS});
 
 // ---- opening ------------------------------------------------------------------------------------------------------
 let link = null, cur = null, map = null, popupHit = null;
-function readLink() {
-  const q = new URLSearchParams(location.hash.slice(1)), k = q.get('k') || '', p = (q.get('p') || '').toLowerCase();
-  if (!/^[\w-]{43}$/.test(k) || !/^[0-9a-f]{32}$/.test(p)) return null;
-  return {key: b64(k), pub: p, file: /^[\w-]{10,120}$/.test(q.get('f') || '') ? q.get('f') : ''};
-}
+const readLink = () => parseLink(location.hash);
 async function take(u8, from, head) {          // a whole file: opened by hand, or the first one from Drive
   const L = link, m = await unpack(u8, L), old = await db.get(L.slot), now = Date.now();
   if (link !== L) return;
@@ -168,81 +94,12 @@ async function begin() {
   card('welcome', 'needfile', null, {open: true});
 }
 
-// ---- the publisher's Google Drive ---------------------------------------------------------------------------------
-// One small question (which version is there?), then one whole download, never in pieces or side by side. Google can
-// refuse a busy network for a while: then nothing is retried, the reader is told and can download the file by hand.
-const API = 'https://www.googleapis.com', MIN = 6e4;
-const LIM = {fails: 3, hour: 20, day: 60, fresh: 10 * MIN, every: 30 * MIN, hand: MIN / 2, block: 40 * MIN, blockMax: 240 * MIN};
-const RATE = /^(rateLimitExceeded|userRateLimitExceeded|backendError|internalError)$/;
-let conf = null, looking = null, checked = 0, byHand = 0;
-const sleep = ms => new Promise(ok => setTimeout(ok, ms));
-async function config() {
-  try { const r = await fetch('config.json', {cache: 'no-cache'}); conf = r.ok ? await r.json() : {}; } catch { throw new Bad(navigator.onLine === false ? 'offline' : 'off'); }
-  if (!conf.key || conf.driveEnabled === false) throw new Bad('off');
-}
-async function ask(query, refused) {           // refused: what it means when the browser is not even let to read the answer
-  for (let n = 0; ; n++) {
-    let r, why = '', json = false;
-    try { r = await fetch(`${conf.api || API}/drive/v3/files/${link.file}?${query}&key=${encodeURIComponent(conf.key)}`, {credentials: 'omit', cache: 'no-store', redirect: 'error'}); } catch {
-      throw new Bad(navigator.onLine === false ? 'offline' : refused);
-    }
-    if (r.ok) return r;
-    try { const e = JSON.parse(await r.text()).error; json = true; why = String(((e.errors || [])[0] || {}).reason || e.status || ''); } catch { /* a web page, not an answer of the service */ }
-    if (!json) throw new Bad(r.status >= 500 ? 'busy' : 'netblock');
-    if (r.status === 404) throw new Bad('gone');
-    if (r.status !== 429 && r.status < 500 && !RATE.test(why)) throw new Bad(/quota/i.test(why) ? 'busy' : 'off');
-    if (n >= 2) throw new Bad('busy');
-    await sleep([2000, 8000][n] * (conf.wait ?? 1) + Math.random() * 1000 * (conf.wait ?? 1));
-  }
-}
-const jget = (k, d) => { try { return JSON.parse(store.get(k)) || d; } catch { return d; } };
-function count(slot) {                         // the limits of this browser: -> a function that records how it ended
-  const now = Date.now(), all = jget('biruni-dl', []).filter(x => Array.isArray(x) && x[0] > now - 1440 * MIN && x[0] <= now), me = slot.slice(0, 12);
-  if (all.length >= LIM.day || all.filter(x => x[0] > now - 60 * MIN).length >= LIM.hour || all.filter(x => x[1] === me && !x[2]).length >= LIM.fails) throw new Bad('limit');
-  const row = [now, me, 0]; all.push(row); store.set('biruni-dl', JSON.stringify(all));
-  return () => { const a = jget('biruni-dl', []), r = a.find(x => x[0] === row[0] && x[1] === me); if (r) r[2] = 1; store.set('biruni-dl', JSON.stringify(a)); };
-}
-const blocked = () => jget('biruni-block', {until: 0, n: 0});
-function refusedHere() { const n = Math.min(blocked().n + 1, 4); store.set('biruni-block', JSON.stringify({n, until: Date.now() + Math.min(LIM.block * 2 ** (n - 1), LIM.blockMax)})); }
-const unblock = () => store.set('biruni-block', JSON.stringify({until: 0, n: 0}));
-async function download(size, force, tell) {
-  if (!force && blocked().until > Date.now()) throw new Bad('netblock');
-  const ok = count(link.slot); let r;
-  try { r = await ask('alt=media', 'netblock'); } catch (e) { if (e.code === 'netblock') refusedHere(); throw e; }
-  const rd = r.body.getReader(), out = []; let n = 0;
-  try {
-    for (;;) {
-      const {done, value} = await rd.read(); if (done) break;
-      if ((n += value.length) > MAX_FILE) { rd.cancel(); throw new Bad('big'); }
-      out.push(value); tell(n, size);
-    }
-  } catch (e) { throw e instanceof Bad ? e : new Bad('offline'); }
-  ok(); unblock(); return new Uint8Array(await new Blob(out).arrayBuffer());
-}
-async function pull(L, force) {                // -> 'first' | 'same' | 'newer'
-  await config();
-  if ((conf.blocked || []).includes(hex(await sha(new TextEncoder().encode(L.file))))) throw new Bad('gone');
-  const m = await (await ask('fields=headRevisionId,size,trashed,webContentLink', 'offline')).json();
-  if (m.trashed) throw new Bad('gone');
-  if (+m.size > MAX_FILE) throw new Bad('big');
-  L.meta = m;
-  const one = navigator.locks ? f => navigator.locks.request('biruni-drive', f) : f => f();
-  return one(async () => {                     // one download at a time, whatever the number of open tabs
-    if (link !== L) return 'same';
-    const rec = await db.get(L.slot);
-    if (rec && m.headRevisionId && m.headRevisionId === (rec.nextHead || rec.head)) { rec.checked = Date.now(); await db.put(rec); if (!cur) await saved(rec); return rec.next ? 'newer' : 'same'; }
-    const u8 = await download(+m.size || 0, force, (n, of) => { if (!cur && link === L) card('opening', 'getting', {n: (n / 1e6).toFixed(1), m: (Math.max(of, n) / 1e6).toFixed(1)}, {pct: of ? 100 * n / of : 0}); });
-    if (link !== L) return 'same';
-    if (!cur) { await take(u8, 'drive', m.headRevisionId); return 'first'; }
-    const fresh = await unpack(u8, L), now = Date.now(), base = rec || {slot: L.slot, rev: 0, data: u8.slice().buffer, saved: now, used: now};
-    base.checked = now;
-    if (fresh.index.rev <= Math.max(base.nextRev || 0, rec ? rec.rev : cur.index.rev)) {      // the same version, or the host brought back an old one
-      base[base.next ? 'nextHead' : 'head'] = m.headRevisionId; await db.put(base); return base.next ? 'newer' : 'same';
-    }
-    Object.assign(base, {next: u8.slice().buffer, nextRev: fresh.index.rev, nextHead: m.headRevisionId, nextAt: now}); await db.put(base); return 'newer';
-  });
-}
-const byDrive = () => { const u = (link.meta || {}).webContentLink; return /^https:\/\/drive\.(google|usercontent\.google)\.com\//.test(u || '') ? u : 'https://drive.google.com/uc?export=download&id=' + link.file; };
+// ---- the publisher's Google Drive (lib/bpack.mjs: one question, one whole download, limits, back-off) ----------------
+const drive = createDrive(store, MAX_FILE), unblock = drive.unblock;
+let looking = null, checked = 0, byHand = 0;
+const pull = (L, force) => syncPull({drive, db, maxFile: MAX_FILE, link: () => link, cur: () => cur, take, saved, read: unpack,
+  progress: (n, of, L) => { if (!cur && link === L) card('opening', 'getting', {n: (n / 1e6).toFixed(1), m: (Math.max(of, n) / 1e6).toFixed(1)}, {pct: of ? 100 * n / of : 0}); }}, L, force);
+const byDrive = () => drive.byDrive(link);
 function look(hand, force) {
   if (looking || !link || !link.file) return looking;
   const L = link;
