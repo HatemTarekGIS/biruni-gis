@@ -3,7 +3,8 @@ an integrated search (the QGIS locator), and quick appearance controls."""
 import json
 
 from qgis.core import QgsSettings
-from qgis.PyQt.QtCore import QEvent, QPoint, QSize, Qt, QTimer
+from qgis.PyQt.QtCore import QEvent, QPoint, QPointF, QSize, Qt, QTimer
+from qgis.PyQt.QtGui import QColor, QPainter, QPolygonF
 from qgis.PyQt.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QLabel, QMenu, QScrollArea, QSizePolicy,
                                  QStackedWidget, QToolBar, QToolButton, QVBoxLayout, QWidget)
 
@@ -62,7 +63,7 @@ QToolButton#RibbonLarge:disabled, QToolButton#RibbonSmall:disabled {{ color: {t[
 QToolButton#RibbonLarge::menu-indicator, QToolButton#RibbonSmall::menu-indicator {{
     image: none; width: 0;
 }}
-QToolButton#RibbonLarge::menu-button {{ border: none; width: 12px; }}
+QToolButton#RibbonLarge::menu-button, QToolButton#RibbonSmall::menu-button {{ border: none; width: 12px; }}
 QLabel#RibbonCaption {{ color: {t['brass_text']}; padding-top: 1px; }}
 QFrame#RibbonSep {{ background: {t['border']}; border: none; }}
 QFrame#RibbonFoldPanel {{ background: {t['ribbon']}; border: 1px solid {t['border']}; border-radius: 8px; }}
@@ -128,9 +129,29 @@ class RibbonButton(QToolButton):
     def sizeHint(self):  # noqa: N802 - at least 50 px wide, and never narrower than the label
         # (a min-width in the style sheet would let the layout squeeze the label: "Saved Sel...ons")
         s = super().sizeHint()
+        if self._opens_menu():
+            s.setWidth(s.width() + 12)
         if getattr(self, "large", False):
             s.setWidth(max(50, s.width()))
         return s
+
+    def _opens_menu(self):
+        """A button that only opens its menu: Qt draws no arrow for it here, so paintEvent does."""
+        return self.menu() is not None and self.popupMode() == QToolButton.ToolButtonPopupMode.InstantPopup
+
+    def paintEvent(self, event):  # noqa: N802
+        super().paintEvent(event)
+        if not self._opens_menu():
+            return
+        t = self.ribbon.plugin.theme.tokens()
+        x = 8 if self.isRightToLeft() else self.width() - 8
+        y = round(self.height() * 0.6) if self.objectName() == "RibbonLarge" else self.height() // 2
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(t["text_dim"] if self.isEnabled() else t["text_disabled"]))
+        p.drawPolygon(QPolygonF([QPointF(x - 4, y - 2), QPointF(x + 4, y - 2), QPointF(x, y + 2.5)]))
+        p.end()
 
     def minimumSizeHint(self):  # noqa: N802
         return self.sizeHint()

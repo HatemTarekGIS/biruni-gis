@@ -10959,5 +10959,13 @@
  "Show less": "نمایش کمتر",
  "Open the link": "باز کردن پیوند",
  "Binary data": "داده دودویی",
- "Band {n}": "باند {n}"
+ "Band {n}": "باند {n}",
+ "Picture or PDF": "تصویر یا PDF",
+ "Interactive Map": "نقشهٔ تعاملی",
+ "Image\nor PDF": "تصویر\nیا PDF",
+ "Label Tools": "ابزارهای برچسب",
+ "Style Tools": "ابزارهای سبک",
+ "The map as it is on the screen, as a picture or a PDF. For a sheet with a title and a legend use el Estudio de mapas.": "نقشه همان‌گونه که روی صفحه است، به‌صورت تصویر یا PDF. برای برگه‌ای با عنوان و راهنما از استودیوی نقشه استفاده کنید.",
+ "Two languages, which label wins, labels that did not fit, tables, contours and Arabic letters.": "دو زبان، اولویت برچسب‌ها، برچسب‌های جانشده، جدول‌ها، منحنی‌ها و حروف عربی.",
+ "Colours for neighbours, terrain, icons, symbols by scale, and a check of the colours for every eye.": "رنگ همسایه‌ها، ناهمواری، نمادها، نماد بر پایهٔ مقیاس و بررسی رنگ‌ها برای همهٔ چشم‌ها."
 }

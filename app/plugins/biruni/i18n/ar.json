@@ -10959,5 +10959,13 @@
  "Show less": "عرض أقل",
  "Open the link": "فتح الرابط",
  "Binary data": "بيانات ثنائية",
- "Band {n}": "النطاق {n}"
+ "Band {n}": "النطاق {n}",
+ "Picture or PDF": "صورة أو PDF",
+ "Interactive Map": "خريطة تفاعلية",
+ "Image\nor PDF": "صورة\nأو PDF",
+ "Label Tools": "أدوات التسميات",
+ "Style Tools": "أدوات النمط",
+ "The map as it is on the screen, as a picture or a PDF. For a sheet with a title and a legend use el Estudio de mapas.": "الخريطة كما تظهر على الشاشة، صورةً أو ملف PDF. للوحة بعنوان ومفتاح خريطة استخدم استوديو الخرائط.",
+ "Two languages, which label wins, labels that did not fit, tables, contours and Arabic letters.": "تسميات بلغتين، وأولوية التسميات، وما لم يتسع له المكان، والجداول، وخطوط الكنتور، والحروف العربية.",
+ "Colours for neighbours, terrain, icons, symbols by scale, and a check of the colours for every eye.": "ألوان للمناطق المتجاورة، والتضاريس، والأيقونات، والرموز حسب المقياس، وفحص وضوح الألوان لكل عين."
 }

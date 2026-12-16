@@ -10959,5 +10959,13 @@
  "Show less": "Mostrar menos",
  "Open the link": "Abrir o link",
  "Binary data": "Dados binários",
- "Band {n}": "Banda {n}"
+ "Band {n}": "Banda {n}",
+ "Picture or PDF": "Imagem ou PDF",
+ "Interactive Map": "Mapa interativo",
+ "Image\nor PDF": "Imagem\nou PDF",
+ "Label Tools": "Ferramentas de rótulos",
+ "Style Tools": "Ferramentas de estilo",
+ "The map as it is on the screen, as a picture or a PDF. For a sheet with a title and a legend use el Estudio de mapas.": "O mapa como está na tela, em imagem ou PDF. Para uma folha com título e legenda, use o Estúdio de mapas.",
+ "Two languages, which label wins, labels that did not fit, tables, contours and Arabic letters.": "Dois idiomas, qual rótulo vence, os que não couberam, tabelas, curvas e letras árabes.",
+ "Colours for neighbours, terrain, icons, symbols by scale, and a check of the colours for every eye.": "Cores para vizinhos, relevo, ícones, símbolos por escala e verificação das cores para todos."
 }

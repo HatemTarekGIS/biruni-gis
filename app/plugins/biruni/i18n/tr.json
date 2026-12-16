@@ -10959,5 +10959,13 @@
  "Show less": "Daha az göster",
  "Open the link": "Bağlantıyı aç",
  "Binary data": "İkili veri",
- "Band {n}": "Bant {n}"
+ "Band {n}": "Bant {n}",
+ "Picture or PDF": "Resim veya PDF",
+ "Interactive Map": "Etkileşimli harita",
+ "Image\nor PDF": "Resim\nveya PDF",
+ "Label Tools": "Etiket araçları",
+ "Style Tools": "Stil araçları",
+ "The map as it is on the screen, as a picture or a PDF. For a sheet with a title and a legend use el Estudio de mapas.": "Ekrandaki harita, resim veya PDF olarak. Başlıklı ve lejantlı pafta için Harita Stüdyosu’nu kullanın.",
+ "Two languages, which label wins, labels that did not fit, tables, contours and Arabic letters.": "İki dil, öncelik, sığmayan etiketler, tablolar, eşyükseltiler ve Arap harfleri.",
+ "Colours for neighbours, terrain, icons, symbols by scale, and a check of the colours for every eye.": "Komşu renkleri, arazi, simgeler, ölçeğe göre semboller ve renklerin herkes için denetimi."
 }

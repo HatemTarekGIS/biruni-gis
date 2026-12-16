@@ -1,0 +1,68 @@
+{
+ "ar": {
+  "Picture or PDF": "صورة أو PDF",
+  "Interactive Map": "خريطة تفاعلية",
+  "Dashboard": "لوحة معلومات",
+  "Image\nor PDF": "صورة\nأو PDF",
+  "Label Tools": "أدوات التسميات",
+  "Style Tools": "أدوات النمط",
+  "The map as it is on the screen, as a picture or a PDF. For a sheet with a title and a legend use el Estudio de mapas.": "الخريطة كما تظهر على الشاشة، صورةً أو ملف PDF. للوحة بعنوان ومفتاح خريطة استخدم استوديو الخرائط.",
+  "Two languages, which label wins, labels that did not fit, tables, contours and Arabic letters.": "تسميات بلغتين، وأولوية التسميات، وما لم يتسع له المكان، والجداول، وخطوط الكنتور، والحروف العربية.",
+  "Colours for neighbours, terrain, icons, symbols by scale, and a check of the colours for every eye.": "ألوان للمناطق المتجاورة، والتضاريس، والأيقونات، والرموز حسب المقياس، وفحص وضوح الألوان لكل عين."
+ },
+ "es": {
+  "Picture or PDF": "Imagen o PDF",
+  "Interactive Map": "Mapa interactivo",
+  "Dashboard": "Panel",
+  "Image\nor PDF": "Imagen\no PDF",
+  "Label Tools": "Etiquetas",
+  "Style Tools": "Estilo",
+  "The map as it is on the screen, as a picture or a PDF. For a sheet with a title and a legend use el Estudio de mapas.": "El mapa tal como se ve, como imagen o PDF. Para una lámina con título y leyenda use el Estudio de mapas.",
+  "Two languages, which label wins, labels that did not fit, tables, contours and Arabic letters.": "Dos idiomas, qué etiqueta gana, las que no cupieron, tablas, curvas y letras árabes.",
+  "Colours for neighbours, terrain, icons, symbols by scale, and a check of the colours for every eye.": "Colores para vecinos, relieve, iconos, símbolos por escala y una comprobación de los colores para todos."
+ },
+ "fa": {
+  "Picture or PDF": "تصویر یا PDF",
+  "Interactive Map": "نقشهٔ تعاملی",
+  "Dashboard": "داشبورد",
+  "Image\nor PDF": "تصویر\nیا PDF",
+  "Label Tools": "ابزارهای برچسب",
+  "Style Tools": "ابزارهای سبک",
+  "The map as it is on the screen, as a picture or a PDF. For a sheet with a title and a legend use el Estudio de mapas.": "نقشه همان‌گونه که روی صفحه است، به‌صورت تصویر یا PDF. برای برگه‌ای با عنوان و راهنما از استودیوی نقشه استفاده کنید.",
+  "Two languages, which label wins, labels that did not fit, tables, contours and Arabic letters.": "دو زبان، اولویت برچسب‌ها، برچسب‌های جانشده، جدول‌ها، منحنی‌ها و حروف عربی.",
+  "Colours for neighbours, terrain, icons, symbols by scale, and a check of the colours for every eye.": "رنگ همسایه‌ها، ناهمواری، نمادها، نماد بر پایهٔ مقیاس و بررسی رنگ‌ها برای همهٔ چشم‌ها."
+ },
+ "fr": {
+  "Picture or PDF": "Image ou PDF",
+  "Interactive Map": "Carte interactive",
+  "Dashboard": "Tableau de bord",
+  "Image\nor PDF": "Image\nou PDF",
+  "Label Tools": "Outils d’étiquettes",
+  "Style Tools": "Outils de style",
+  "The map as it is on the screen, as a picture or a PDF. For a sheet with a title and a legend use el Estudio de mapas.": "La carte telle qu’à l’écran, en image ou PDF. Pour une planche avec titre et légende, utilisez le Studio cartographique.",
+  "Two languages, which label wins, labels that did not fit, tables, contours and Arabic letters.": "Deux langues, priorité, étiquettes qui n’ont pas tenu, tableaux, courbes et lettres arabes.",
+  "Colours for neighbours, terrain, icons, symbols by scale, and a check of the colours for every eye.": "Couleurs des voisins, relief, icônes, symboles selon l’échelle et contrôle des couleurs pour tous."
+ },
+ "pt_BR": {
+  "Picture or PDF": "Imagem ou PDF",
+  "Interactive Map": "Mapa interativo",
+  "Dashboard": "Painel",
+  "Image\nor PDF": "Imagem\nou PDF",
+  "Label Tools": "Ferramentas de rótulos",
+  "Style Tools": "Ferramentas de estilo",
+  "The map as it is on the screen, as a picture or a PDF. For a sheet with a title and a legend use el Estudio de mapas.": "O mapa como está na tela, em imagem ou PDF. Para uma folha com título e legenda, use o Estúdio de mapas.",
+  "Two languages, which label wins, labels that did not fit, tables, contours and Arabic letters.": "Dois idiomas, qual rótulo vence, os que não couberam, tabelas, curvas e letras árabes.",
+  "Colours for neighbours, terrain, icons, symbols by scale, and a check of the colours for every eye.": "Cores para vizinhos, relevo, ícones, símbolos por escala e verificação das cores para todos."
+ },
+ "tr": {
+  "Picture or PDF": "Resim veya PDF",
+  "Interactive Map": "Etkileşimli harita",
+  "Dashboard": "Pano",
+  "Image\nor PDF": "Resim\nveya PDF",
+  "Label Tools": "Etiket araçları",
+  "Style Tools": "Stil araçları",
+  "The map as it is on the screen, as a picture or a PDF. For a sheet with a title and a legend use el Estudio de mapas.": "Ekrandaki harita, resim veya PDF olarak. Başlıklı ve lejantlı pafta için Harita Stüdyosu’nu kullanın.",
+  "Two languages, which label wins, labels that did not fit, tables, contours and Arabic letters.": "İki dil, öncelik, sığmayan etiketler, tablolar, eşyükseltiler ve Arap harfleri.",
+  "Colours for neighbours, terrain, icons, symbols by scale, and a check of the colours for every eye.": "Komşu renkleri, arazi, simgeler, ölçeğe göre semboller ve renklerin herkes için denetimi."
+ }
+}
