@@ -26,7 +26,9 @@ class MapServiceDialog(QDialog):
     """Publish layers as a map service folder: PMTiles + FlatGeobuf + static OGC API + viewer + signature."""
 
     def __init__(self, plugin):
-        from ..share.widgets import LayerPicker, PathEdit, exports_dir, project_name
+        from ..scrub.core import project_author
+        from ..share.widgets import ColumnsWarning, LayerColumns, PathEdit, exports_dir, project_name
+        from ..theme import TOKENS
 
         super().__init__(_window(plugin))
         self.plugin = plugin
@@ -42,9 +44,11 @@ class MapServiceDialog(QDialog):
                           "folder or any web host."))
         intro.setWordWrap(True)
         v.addWidget(intro)
-        v.addWidget(QLabel(tr("Layers")))
-        self.layers = LayerPicker(self)
+        v.addWidget(QLabel(tr("Layers, and the columns readers see (open a layer to choose them)")))
+        self.layers = LayerColumns(self)
         v.addWidget(self.layers, 1)
+        theme = getattr(plugin, "theme", None)
+        v.addWidget(ColumnsWarning(self.layers, (theme.tokens() if theme else TOKENS["light"])["danger"]))
         form = QFormLayout()
         form.setHorizontalSpacing(12)
         self.raster = QComboBox()
@@ -59,6 +63,9 @@ class MapServiceDialog(QDialog):
         safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in name).strip("_") or "map"
         self.folder = PathEdit(os.path.join(exports_dir(), safe + "-service"), folder=True)
         form.addRow(tr("Output folder"), self.folder)
+        self.signer = QLineEdit(project_author())
+        self.signer.setPlaceholderText(tr("An office or a person - readers see it"))
+        form.addRow(tr("Name shown with the signature"), self.signer)
         self.max_zoom = QSpinBox()
         self.max_zoom.setRange(8, 18)
         self.max_zoom.setValue(14)
@@ -109,7 +116,8 @@ class MapServiceDialog(QDialog):
         return {"max_zoom": self.max_zoom.value(), "ogc": self.ogc.isChecked(), "xyz": self.xyz.isChecked(),
                 "sign": self.sign.isChecked(), "basemap": self.basemap.currentData(),
                 "raster": QgsProject.instance().mapLayer(rid) if rid else None,
-                "base_url": self.base_url.text().strip()}
+                "base_url": self.base_url.text().strip(), "signer": self.signer.text().strip(),
+                "hide": self.layers.hidden()}
 
     def run(self, quiet=False):
         layers = self.layers.selected_layers()
@@ -218,7 +226,7 @@ def check_text(info):
         head.append(tr("Changed after signing: {files}").format(files=", ".join(info["bad"][:12])))
     if info["missing"]:
         head.append(tr("Missing: {files}").format(files=", ".join(info["missing"][:12])))
-    head.append(tr("Signed by {name}").format(name=info["signer"] or "?"))
+    head.append(tr("Signed by {name}").format(name=info["signer"] or info["fingerprint"]))
     head.append(tr("Key {fp}").format(fp=info["fingerprint"]))
     if info["by_me"]:
         head.append(tr("This is this computer's key."))

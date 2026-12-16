@@ -146,6 +146,7 @@ class ThematicDialog(QDialog):
 
     def _layer_changed(self, layer):
         self.field_box.setLayer(layer)
+        self.field_box.setField(thematic.first_field(layer))
         self.second_box.setLayer(layer)
         self.normalise.blockSignals(True)
         while self.normalise.count() > 2:
@@ -185,7 +186,7 @@ class ThematicDialog(QDialog):
         warn_col = QColor(_tokens(self.plugin)["warning"])
         for r in recs:
             lines = [f"★ {r['label']}" if r is recs[0] else r["label"], r["reason"]]
-            lines += [f"⚠ {w}" for w in r["warnings"]]
+            lines += r["warnings"]
             item = QListWidgetItem("\n".join(lines))
             item.setData(Qt.ItemDataRole.UserRole, r["type"])
             if r["warnings"]:

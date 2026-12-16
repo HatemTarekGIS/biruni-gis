@@ -13,6 +13,7 @@ from qgis.PyQt.QtCore import QDate, QDateTime, QTime
 from .. import i18n
 from ..i18n import tr
 from ..version import APP_NAME
+from .columns import limits
 from .styles import ExpressionEvaluator, LayerStyler, geometry_kind, label_expression
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "resources", "web")
@@ -51,24 +52,26 @@ def json_value(v):
     return str(v)
 
 
-def popup_fields(layer):
+def popup_fields(layer, chosen=None):
     """(index, display name) of the fields shown in popups: not hidden in the
-    attribute form and not the internal primary key."""
+    attribute form and not the internal primary key. chosen: only these columns (real names)."""
     pk = set(layer.dataProvider().pkAttributeIndexes()) if layer.dataProvider() else set()
     out = []
     for i, f in enumerate(layer.fields()):
         if i in pk and layer.providerType() == "ogr":
             continue
-        if layer.editorWidgetSetup(i).type() == "Hidden":
+        if layer.editorWidgetSetup(i).type() == "Hidden" or (chosen is not None and f.name() not in chosen):
             continue
         out.append((i, layer.attributeDisplayName(i)))
     return out
 
 
-def _layer_data(layer, project, simplify_m=0.0, labels=True, extent=None):
+def _layer_data(layer, project, simplify_m=0.0, labels=True, extent=None, chosen=None, notes=None):
     kind = geometry_kind(layer)
     xform = QgsCoordinateTransform(layer.crs(), WGS84, project.transformContext())
-    fields = popup_fields(layer)
+    fields = popup_fields(layer, chosen)
+    labels_ok, legend_ok, said = limits(layer, chosen)
+    labels = labels and labels_ok
     label_of = ExpressionEvaluator(layer, label_expression(layer) if labels else None)
     request = QgsFeatureRequest()
     if extent is not None:
@@ -107,6 +110,12 @@ def _layer_data(layer, project, simplify_m=0.0, labels=True, extent=None):
             feats.append({"type": "Feature", "properties": props, "geometry": json.loads(g.asJson(6))})
         legend = styler.legend()
         styles = styler.styles
+    if len(legend or ()) > 1 and not legend_ok:
+        legend = []
+    if n_labels >= MAX_LABELS:
+        said = said + [tr("{name}: only the first {n} labels were written.").format(name=layer.name(), n=MAX_LABELS)]
+    if notes is not None:
+        notes.extend(said)
     data = {
         "name": layer.name(),
         "kind": kind,
@@ -123,7 +132,8 @@ def export_web_map(layers, path, title="", basemap="osm", options=None):
 
     options: simplify_m (metres, 0 = exact), labels (bool, default True),
     visible (set of layer ids shown at start; default all), extent
-    (QgsReferencedRectangle limiting the features), project (QgsProject)."""
+    (QgsReferencedRectangle limiting the features), project (QgsProject),
+    fields ({layer id: [columns to publish]}, default all), notes (a list that gets what was left out)."""
     options = options or {}
     project = options.get("project") or QgsProject.instance()
     visible = options.get("visible")
@@ -138,7 +148,8 @@ def export_web_map(layers, path, title="", basemap="osm", options=None):
         if extent is not None:
             rect = QgsCoordinateTransform(extent.crs(), lyr.crs(), project.transformContext()) \
                 .transformBoundingBox(extent)
-        data, b = _layer_data(lyr, project, options.get("simplify_m", 0.0), options.get("labels", True), rect)
+        data, b = _layer_data(lyr, project, options.get("simplify_m", 0.0), options.get("labels", True), rect,
+                              (options.get("fields") or {}).get(lyr.id()), options.get("notes"))
         data["visible"] = visible is None or lyr.id() in visible
         out_layers.append(data)
         if not b.isNull():

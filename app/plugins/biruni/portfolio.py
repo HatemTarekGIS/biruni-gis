@@ -14,6 +14,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFormL
 from . import i18n
 from .i18n import tr
 from .project import project_folder, safe_name
+from .scrub.core import project_author
 from .version import APP_NAME
 
 PAGE = """<!doctype html>
@@ -101,7 +102,7 @@ class PortfolioDialog(QDialog):
         form = QFormLayout()
         prj = QgsProject.instance()
         self.title = QLineEdit(prj.title() or os.path.splitext(os.path.basename(prj.fileName()))[0])
-        self.author = QLineEdit(os.environ.get("USERNAME", ""))
+        self.author = QLineEdit(project_author(prj))
         self.desc = QPlainTextEdit()
         self.desc.setPlaceholderText(tr("What was the project about, what did you do, which tools…"))
         self.desc.setFixedHeight(110)

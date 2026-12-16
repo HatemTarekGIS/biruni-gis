@@ -28,7 +28,7 @@
   "Point": "نقطة",
   "Line": "خط",
   "Polygon": "مضلع",
-  "Raster": "شبكة نقطية",
+  "Raster": "طبقة شبكية",
   "Mesh": "شبكة سطحية",
   "Vector tiles": "مربعات متجهية",
   "Map service": "خدمة خرائط",

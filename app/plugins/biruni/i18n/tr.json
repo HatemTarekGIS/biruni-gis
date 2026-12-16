@@ -10985,5 +10985,14 @@
  "Create the Layer": "Katmanı Oluştur",
  "The layer could not be created: {e}": "Katman oluşturulamadı: {e}",
  "The layer «{n}» is ready: start editing to draw in it.": "«{n}» katmanı hazır: çizmek için düzenlemeyi başlatın.",
- "notes": "notlar"
+ "notes": "notlar",
+ "An office or a person - readers see it": "Bir büro ya da kişi - okuyanlar görür",
+ "Layers, and the columns readers see (open a layer to choose them)": "Katmanlar ve okuyanların göreceği sütunlar (seçmek için katmanı açın)",
+ "Name shown with the signature": "İmzayla birlikte görünen ad",
+ "Open it in the browser now?": "Şimdi tarayıcıda açılsın mı?",
+ "Publish as a website": "Web sitesi olarak yayımla",
+ "Saves the chosen layers in one KMZ file with their colours. Each feature is named after its label and shows the chosen columns when clicked.": "Seçilen katmanları renkleriyle tek bir KMZ dosyasına kaydeder. Her detay etiketinin adını alır ve tıklanınca seçilen sütunları gösterir.",
+ "The offline basemap, cut to the data (needs no internet)": "Çevrimdışı altlık harita, verilere göre kesilmiş (internet gerekmez)",
+ "Writes a folder with the map as a website. Put it on any web host; README.md in the folder has the three steps. Nothing is sent from this computer.": "Haritayı web sitesi olarak bir klasöre yazar. Klasörü herhangi bir barındırma hizmetine koyun; üç adım klasördeki README.md dosyasındadır. Bu bilgisayardan hiçbir şey gönderilmez.",
+ "{name}: only the first {n} labels were written.": "{name}: yalnızca ilk {n} etiket yazıldı."
 }

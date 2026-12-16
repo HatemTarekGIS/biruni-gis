@@ -4,7 +4,7 @@ import os
 
 from qgis.core import Qgis, QgsProject, QgsSettings, QgsVectorLayer
 from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtWidgets import (QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QLabel, QMessageBox,
+from qgis.PyQt.QtWidgets import (QDialog, QFileDialog, QHBoxLayout, QLabel,
                                  QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
 from .i18n import tr
@@ -160,39 +160,9 @@ def _zoom_to(p, layers):
 
 # ---- website ----------------------------------------------------------------------------------
 def publish_site(p):
-    from .share import pages_publish
+    from .share.webmap_dialog import SiteDialog
 
-    layers = _layers(p)
-    if not layers:
-        p.iface.messageBar().pushWarning(APP_NAME, tr("Choose the layers to publish in the Layers panel."))
-        return
-    s = QgsSettings()
-    folder = QFileDialog.getExistingDirectory(p.mw, tr("Folder for the website (an empty folder)"),
-                                              s.value("biruni/publish-site/dir", os.path.expanduser("~")))
-    if not folder:
-        return
-    s.setValue("biruni/publish-site/dir", folder)
-    if os.listdir(folder) and QMessageBox.question(
-            p.mw, APP_NAME, tr("The folder is not empty; files with the same names will be replaced. Continue?")
-    ) != QMessageBox.StandardButton.Yes:
-        return
-    from .share import offline_maps
-
-    packs = offline_maps.basemap_packs()
-    pack = None
-    if packs and QMessageBox.question(
-            p.mw, APP_NAME, tr("Put the offline basemap of the map into the site, cut to the area of the data? "
-                               "Then the site needs no internet at all.")) == QMessageBox.StandardButton.Yes:
-        pack = packs[0]
-    result = pages_publish.publish_site(layers, folder, QgsProject.instance().title() or tr("Map"), basemap_pack=pack)
-    text = tr("Website written to {f}. Read README.md for the three steps to put it online.").format(f=folder)
-    if result.get("warnings"):
-        text += "\n" + "\n".join(result["warnings"])
-    if result.get("mode") == "tiles":
-        ask = text + "\n\n" + tr("Open it in the browser now (from a preview on this computer)?")
-        if QMessageBox.question(p.mw, APP_NAME, ask) == QMessageBox.StandardButton.Yes:
-            from .share.offline_maps_ui import preview_ui
-
-            preview_ui(p, folder)
-        return
-    QMessageBox.information(p.mw, APP_NAME, text)
+    chosen = [lyr.id() for lyr in p.iface.layerTreeView().selectedLayers() if isinstance(lyr, QgsVectorLayer)]
+    dlg = SiteDialog(p, chosen or None)
+    dlg.exec()
+    dlg.deleteLater()

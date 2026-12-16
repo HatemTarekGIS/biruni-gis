@@ -7,6 +7,7 @@ from osgeo import ogr, osr
 from qgis.core import QgsCoordinateTransform, QgsFeatureRequest, QgsGeometry, QgsVectorLayer, QgsWkbTypes
 
 from ..i18n import tr
+from .columns import expression_allowed
 from .styles import ExpressionEvaluator, LayerStyler, geometry_kind, label_expression
 from .webmap import WGS84, json_value
 
@@ -42,8 +43,9 @@ def _field_name(name, used):
     return cand
 
 
-def export_kmz(layers, path, project=None):
-    """Write the layers to `path` (.kmz); returns (path, {layer name: placemarks})."""
+def export_kmz(layers, path, project=None, fields=None, notes=None):
+    """Write the layers to `path` (.kmz); returns (path, {layer name: placemarks}).
+    fields: {layer id: [columns to write]}, default all; notes: a list that gets what was left out."""
     from qgis.core import QgsProject
 
     project = project or QgsProject.instance()
@@ -74,18 +76,25 @@ def export_kmz(layers, path, project=None):
             out = ds.CreateLayer(internal, srs, ogr.wkbUnknown, options=[f"NAME={lyr.name()}"])
             out.CreateField(ogr.FieldDefn("Name", ogr.OFTString))
             used = {"name", "description"}
+            chosen = (fields or {}).get(lyr.id())
             cols = []
             for i, fld in enumerate(lyr.fields()):
                 if i in set(lyr.dataProvider().pkAttributeIndexes()) and lyr.providerType() == "ogr":
                     continue
-                if lyr.editorWidgetSetup(i).type() == "Hidden":
+                if lyr.editorWidgetSetup(i).type() == "Hidden" or (chosen is not None and fld.name() not in chosen):
                     continue
                 col = _field_name(fld.name(), used)
                 out.CreateField(ogr.FieldDefn(col, ogr.OFTString))
                 cols.append((i, col))
             defn = out.GetLayerDefn()
             xform = QgsCoordinateTransform(lyr.crs(), WGS84, project.transformContext())
-            name_of = ExpressionEvaluator(lyr, _name_expression(lyr))
+            naming = _name_expression(lyr)
+            if naming and chosen is not None and not expression_allowed(naming, lyr, set(chosen)):
+                naming = None
+                if notes is not None:
+                    notes.append(tr("{name}: the labels show a column that is not published, so they were left out.")
+                                 .format(name=lyr.name()))
+            name_of = ExpressionEvaluator(lyr, naming)
             n = 0
             with LayerStyler(lyr) as styler:
                 for f in lyr.getFeatures(QgsFeatureRequest()):

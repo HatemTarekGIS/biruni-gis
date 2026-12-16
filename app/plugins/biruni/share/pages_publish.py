@@ -52,7 +52,7 @@ def safe_file_name(name, used):
 
 
 def publish_site(layers, out_dir, title="", mode="auto", basemap="osm", portfolio=None, project=None,
-                 max_zoom=16, basemap_pack=None, progress=None):
+                 max_zoom=16, basemap_pack=None, progress=None, fields=None):
     """Write the website into out_dir (created; existing files of the same names are replaced).
 
     portfolio: optional dict(title=, author=, description=, stats=) - also writes portfolio/index.html.
@@ -63,19 +63,21 @@ def publish_site(layers, out_dir, title="", mode="auto", basemap="osm", portfoli
               and geometry_kind(lyr) is not None]
     if not layers:
         raise ValueError(tr("Choose at least one vector layer."))
+    notes = []
     os.makedirs(out_dir, exist_ok=True)
     title = title or project.title() or APP_NAME
     index = os.path.join(out_dir, "index.html")
     if basemap_pack and mode == "auto":
         mode = "tiles"
     if mode in ("auto", "inline"):
-        export_web_map(layers, index, title, basemap, {"project": project})
+        export_web_map(layers, index, title, basemap, {"project": project, "fields": fields, "notes": notes})
         if mode == "auto" and file_size_mb(index) > SIZE_LIMIT_MB:
             mode = "tiles"
         else:
             mode = "inline"
     if mode == "tiles":
-        _tiles_site(layers, out_dir, index, title, project, max_zoom, basemap, basemap_pack, progress)
+        notes.clear()
+        _tiles_site(layers, out_dir, index, title, project, max_zoom, basemap, basemap_pack, progress, fields, notes)
     has_portfolio = False
     if portfolio is not None:
         from ..portfolio import export_portfolio
@@ -89,7 +91,7 @@ def publish_site(layers, out_dir, title="", mode="auto", basemap="osm", portfoli
     with open(os.path.join(out_dir, "README.md"), "w", encoding="utf-8", newline="\n") as f:
         f.write(readme_text(title, mode, has_portfolio))
     files, warnings = site_files(out_dir)
-    return {"index": index, "mode": mode, "files": files, "warnings": warnings}
+    return {"index": index, "mode": mode, "files": files, "warnings": notes + warnings}
 
 
 def site_files(out_dir):
@@ -216,7 +218,7 @@ def _cut_basemap(pack, out, bounds, progress=None):
 
 
 def _tiles_site(layers, out_dir, index, title, project, max_zoom, basemap="osm", basemap_pack=None,
-                progress=None):
+                progress=None, fields=None, notes=None):
     from . import offline_maps as om
 
     data_dir = os.path.join(out_dir, "data")
@@ -224,7 +226,7 @@ def _tiles_site(layers, out_dir, index, title, project, max_zoom, basemap="osm",
     used, entries = set(), []
     bounds = None
     for lyr in layers:
-        data, b = _layer_data(lyr, project, 0.0, True, None)
+        data, b = _layer_data(lyr, project, 0.0, True, None, (fields or {}).get(lyr.id()), notes)
         fname = safe_file_name(lyr.name(), used)
         feats = []
         for ft in data["geojson"]["features"]:

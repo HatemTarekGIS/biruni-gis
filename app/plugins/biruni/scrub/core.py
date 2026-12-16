@@ -33,6 +33,16 @@ def _who():
     return {n for n in names if n and len(n) > 1}
 
 
+def project_author(project=None):
+    """The author written in the project, or '' when it is only the account of this computer: the engine fills it in
+    by itself for every new project, and what we publish must not carry it unasked."""
+    from qgis.core import QgsApplication, QgsProject
+
+    name = (project or QgsProject.instance()).metadata().author().strip()
+    own = _who() | {QgsApplication.userLoginName(), QgsApplication.userFullName()}
+    return "" if name.casefold() in {n.casefold() for n in own} else name
+
+
 class Receipt:
     """What was removed from one file: [(kind, count, preview)] and warnings (things seen, not changed)."""
 

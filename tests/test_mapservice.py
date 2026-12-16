@@ -316,10 +316,10 @@ class FakePlugin:
 
 
 dlg = msd.MapServiceDialog(FakePlugin())
-for i in range(dlg.layers.count()):
-    it = dlg.layers.item(i)
+for i in range(dlg.layers.topLevelItemCount()):
+    it = dlg.layers.topLevelItem(i)
     from qgis.PyQt.QtCore import Qt  # noqa: E402
-    it.setCheckState(Qt.CheckState.Checked if it.text() == "Wells" else Qt.CheckState.Unchecked)
+    it.setCheckState(0, Qt.CheckState.Checked if it.text(0) == "Wells" else Qt.CheckState.Unchecked)
 dlg.folder.edit.setText(os.path.join(root, "dlg"))
 dlg.title.setText("Wells service")
 di = dlg.run(quiet=True)

@@ -14,7 +14,6 @@ Layout of a published folder (every path is relative, so the folder can move to 
     lib/                  MapLibre, pmtiles.js, flatgeobuf.js, the Arabic font (no CDN)
 """
 import datetime
-import getpass
 import hashlib
 import json
 import math
@@ -50,7 +49,7 @@ DEFAULTS = {
     "page_size": 1000,         # features per static OGC page
     "xyz": False,              # also {z}/{x}/{y}.pbf files + tiles.json (other GIS programs)
     "sign": True,
-    "signer": "",              # the name shown with the signature (default: the Windows user)
+    "signer": "",              # the name shown with the signature (default: the author of the project)
     "hide": None,              # {layer name or id: [field names]} never published
     "raster": None,            # one QgsRasterLayer, tiled into data/raster.pmtiles
     "raster_max_zoom": None,   # default: from the raster's resolution (at most 19)
@@ -347,6 +346,7 @@ def publish(layers, out_dir, title="", options=None, project=None, progress=None
     -> dict(index, folder, layers: [dict(id, name, count, fgb, collection)], raster, files: [(path, bytes)],
             signed, pub, fingerprint, link_suffix, warnings, bounds, ogc, tilejson)"""
     from ..share import offline_maps as om
+    from ..scrub.core import project_author
     from ..share.columns import labels_allowed, legend_allowed
     from ..share.pages_publish import _cut_basemap, _labels, _paint
     from . import ogc as ogc_mod
@@ -365,7 +365,7 @@ def publish(layers, out_dir, title="", options=None, project=None, progress=None
     if not 0 <= int(o["min_zoom"]) <= int(o["max_zoom"]) <= 22:
         raise MapServiceError("zoom")
     title = title or project.title() or APP_NAME
-    signer = o.get("signer") or project.metadata().author() or getpass.getuser()
+    signer = o.get("signer") or project_author(project)     # never the Windows user: it is published
     out_dir = os.path.abspath(out_dir)
     os.makedirs(out_dir, exist_ok=True)
     for old in ("data", "ogc", "xyz", "lib"):        # a new publish replaces what the old one wrote

@@ -1,0 +1,68 @@
+{
+ "ar": {
+  "An office or a person - readers see it": "اسم مكتب أو شخص، ويراه القرّاء",
+  "Layers, and the columns readers see (open a layer to choose them)": "الطبقات والأعمدة التي يراها القرّاء (افتح الطبقة لاختيار أعمدتها)",
+  "Name shown with the signature": "الاسم الظاهر مع التوقيع",
+  "Open it in the browser now?": "هل تريد فتحه في المتصفح الآن؟",
+  "Publish as a website": "النشر كموقع ويب",
+  "Saves the chosen layers in one KMZ file with their colours. Each feature is named after its label and shows the chosen columns when clicked.": "يحفظ الطبقات المختارة في ملف KMZ واحد بألوانها. يُسمّى كل عنصر بتسميته على الخريطة، وتظهر أعمدته المختارة عند النقر عليه.",
+  "The offline basemap, cut to the data (needs no internet)": "خريطة الأساس المحفوظة على الجهاز، مقصوصة على البيانات (بلا إنترنت)",
+  "Writes a folder with the map as a website. Put it on any web host; README.md in the folder has the three steps. Nothing is sent from this computer.": "يكتب مجلدًا فيه الخريطة على هيئة موقع ويب. ضعه على أي استضافة، والخطوات الثلاث في ملف README.md داخل المجلد. لا يُرسَل شيء من هذا الجهاز.",
+  "{name}: only the first {n} labels were written.": "{name}: كُتبت أول {n} تسمية فقط."
+ },
+ "fr": {
+  "An office or a person - readers see it": "Un bureau ou une personne - visible par les lecteurs",
+  "Layers, and the columns readers see (open a layer to choose them)": "Couches et colonnes visibles par les lecteurs (ouvrez une couche pour les choisir)",
+  "Name shown with the signature": "Nom affiché avec la signature",
+  "Open it in the browser now?": "L'ouvrir maintenant dans le navigateur ?",
+  "Publish as a website": "Publier comme site web",
+  "Saves the chosen layers in one KMZ file with their colours. Each feature is named after its label and shows the chosen columns when clicked.": "Enregistre les couches choisies dans un seul fichier KMZ avec leurs couleurs. Chaque entité porte le nom de son étiquette et affiche les colonnes choisies au clic.",
+  "The offline basemap, cut to the data (needs no internet)": "Le fond de carte hors ligne, découpé aux données (sans internet)",
+  "Writes a folder with the map as a website. Put it on any web host; README.md in the folder has the three steps. Nothing is sent from this computer.": "Écrit un dossier contenant la carte sous forme de site web. Placez-le chez n'importe quel hébergeur ; README.md dans le dossier décrit les trois étapes. Rien n'est envoyé depuis cet ordinateur.",
+  "{name}: only the first {n} labels were written.": "{name} : seules les {n} premières étiquettes ont été écrites."
+ },
+ "es": {
+  "An office or a person - readers see it": "Una oficina o una persona: los lectores lo ven",
+  "Layers, and the columns readers see (open a layer to choose them)": "Capas y columnas que ven los lectores (abra una capa para elegirlas)",
+  "Name shown with the signature": "Nombre que acompaña a la firma",
+  "Open it in the browser now?": "¿Abrirlo ahora en el navegador?",
+  "Publish as a website": "Publicar como sitio web",
+  "Saves the chosen layers in one KMZ file with their colours. Each feature is named after its label and shows the chosen columns when clicked.": "Guarda las capas elegidas en un solo archivo KMZ con sus colores. Cada objeto lleva el nombre de su etiqueta y muestra las columnas elegidas al hacer clic.",
+  "The offline basemap, cut to the data (needs no internet)": "El mapa base sin conexión, recortado a los datos (no necesita internet)",
+  "Writes a folder with the map as a website. Put it on any web host; README.md in the folder has the three steps. Nothing is sent from this computer.": "Escribe una carpeta con el mapa como sitio web. Póngala en cualquier alojamiento; README.md en la carpeta explica los tres pasos. Nada se envía desde este equipo.",
+  "{name}: only the first {n} labels were written.": "{name}: solo se escribieron las primeras {n} etiquetas."
+ },
+ "pt_BR": {
+  "An office or a person - readers see it": "Um escritório ou uma pessoa - os leitores veem",
+  "Layers, and the columns readers see (open a layer to choose them)": "Camadas e colunas que os leitores veem (abra uma camada para escolhê-las)",
+  "Name shown with the signature": "Nome exibido com a assinatura",
+  "Open it in the browser now?": "Abrir agora no navegador?",
+  "Publish as a website": "Publicar como site",
+  "Saves the chosen layers in one KMZ file with their colours. Each feature is named after its label and shows the chosen columns when clicked.": "Salva as camadas escolhidas em um único arquivo KMZ com suas cores. Cada feição recebe o nome do seu rótulo e mostra as colunas escolhidas ao clicar.",
+  "The offline basemap, cut to the data (needs no internet)": "O mapa base offline, recortado aos dados (não precisa de internet)",
+  "Writes a folder with the map as a website. Put it on any web host; README.md in the folder has the three steps. Nothing is sent from this computer.": "Grava uma pasta com o mapa como site. Coloque-a em qualquer hospedagem; o README.md na pasta traz os três passos. Nada é enviado deste computador.",
+  "{name}: only the first {n} labels were written.": "{name}: apenas os primeiros {n} rótulos foram gravados."
+ },
+ "tr": {
+  "An office or a person - readers see it": "Bir büro ya da kişi - okuyanlar görür",
+  "Layers, and the columns readers see (open a layer to choose them)": "Katmanlar ve okuyanların göreceği sütunlar (seçmek için katmanı açın)",
+  "Name shown with the signature": "İmzayla birlikte görünen ad",
+  "Open it in the browser now?": "Şimdi tarayıcıda açılsın mı?",
+  "Publish as a website": "Web sitesi olarak yayımla",
+  "Saves the chosen layers in one KMZ file with their colours. Each feature is named after its label and shows the chosen columns when clicked.": "Seçilen katmanları renkleriyle tek bir KMZ dosyasına kaydeder. Her detay etiketinin adını alır ve tıklanınca seçilen sütunları gösterir.",
+  "The offline basemap, cut to the data (needs no internet)": "Çevrimdışı altlık harita, verilere göre kesilmiş (internet gerekmez)",
+  "Writes a folder with the map as a website. Put it on any web host; README.md in the folder has the three steps. Nothing is sent from this computer.": "Haritayı web sitesi olarak bir klasöre yazar. Klasörü herhangi bir barındırma hizmetine koyun; üç adım klasördeki README.md dosyasındadır. Bu bilgisayardan hiçbir şey gönderilmez.",
+  "{name}: only the first {n} labels were written.": "{name}: yalnızca ilk {n} etiket yazıldı."
+ },
+ "fa": {
+  "An office or a person - readers see it": "یک دفتر یا یک شخص؛ خوانندگان آن را می‌بینند",
+  "Layers, and the columns readers see (open a layer to choose them)": "لایه‌ها و ستون‌هایی که خوانندگان می‌بینند (برای انتخاب، لایه را باز کنید)",
+  "Name shown with the signature": "نامی که همراه امضا نمایش داده می‌شود",
+  "Open it in the browser now?": "اکنون در مرورگر باز شود؟",
+  "Publish as a website": "انتشار به‌صورت وب‌سایت",
+  "Saves the chosen layers in one KMZ file with their colours. Each feature is named after its label and shows the chosen columns when clicked.": "لایه‌های انتخاب‌شده را با رنگ‌هایشان در یک فایل KMZ ذخیره می‌کند. هر عارضه نام برچسب خود را دارد و با کلیک، ستون‌های انتخاب‌شده را نشان می‌دهد.",
+  "The offline basemap, cut to the data (needs no internet)": "نقشهٔ پایهٔ آفلاین، بریده‌شده به اندازهٔ داده‌ها (بدون نیاز به اینترنت)",
+  "Writes a folder with the map as a website. Put it on any web host; README.md in the folder has the three steps. Nothing is sent from this computer.": "پوشه‌ای می‌سازد که نقشه را به‌صورت وب‌سایت در خود دارد. آن را روی هر میزبان وب بگذارید؛ سه مرحلهٔ کار در README.md همان پوشه است. چیزی از این رایانه ارسال نمی‌شود.",
+  "{name}: only the first {n} labels were written.": "{name}: فقط {n} برچسب نخست نوشته شد."
+ }
+}

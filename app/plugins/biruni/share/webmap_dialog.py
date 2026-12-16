@@ -1,19 +1,21 @@
 """Dialogs: publish a web map (one .html file) and export to Google Earth (KMZ)."""
 import os
 
-from qgis.core import QgsProject, QgsReferencedRectangle
+from qgis.core import QgsProject, QgsReferencedRectangle, QgsSettings
 from qgis.PyQt.QtCore import Qt, QUrl
 from qgis.PyQt.QtGui import QDesktopServices
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
                                  QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QVBoxLayout)
 
 from ..i18n import tr
+from ..project import safe_name
+from ..theme import TOKENS
 from ..version import APP_NAME
-from .widgets import LayerPicker, PathEdit, default_path, project_name
+from .widgets import ColumnsWarning, LayerColumns, PathEdit, default_path, exports_dir, project_name
 
 
 class _ShareDialog(QDialog):
-    def __init__(self, plugin, title, intro):
+    def __init__(self, plugin, title, intro, checked=None):
         super().__init__(plugin.iface.mainWindow())
         self.plugin = plugin
         self.iface = plugin.iface
@@ -25,9 +27,12 @@ class _ShareDialog(QDialog):
         lbl = QLabel(intro)
         lbl.setWordWrap(True)
         self.v.addWidget(lbl)
-        self.layers = LayerPicker(self)
-        self.v.addWidget(QLabel(tr("Layers")))
+        self.notes = []
+        self.layers = LayerColumns(self, checked)
+        self.v.addWidget(QLabel(tr("Layers, and the columns readers see (open a layer to choose them)")))
         self.v.addWidget(self.layers, 1)
+        theme = getattr(plugin, "theme", None)
+        self.v.addWidget(ColumnsWarning(self.layers, (theme.tokens() if theme else TOKENS["light"])["danger"]))
         self.form = QFormLayout()
         self.form.setHorizontalSpacing(12)
         self.v.addLayout(self.form)
@@ -45,7 +50,12 @@ class _ShareDialog(QDialog):
         if act is not None:
             act.log("share", action, target, "", count, path)
 
+    def _say_notes(self):
+        if self.notes:
+            QMessageBox.information(self, APP_NAME, "\n".join(self.notes))
+
     def _chosen(self):
+        self.notes = []
         layers = self.layers.selected_layers()
         if not layers:
             QMessageBox.information(self, APP_NAME, tr("Choose at least one vector layer."))
@@ -97,7 +107,7 @@ class WebMapDialog(_ShareDialog):
         if not path.lower().endswith((".html", ".htm")):
             path += ".html"
         opts = {"labels": self.labels.isChecked(), "simplify_m": self.tolerance.value() if self.simplify.isChecked()
-                else 0.0}
+                else 0.0, "fields": self.layers.fields(), "notes": self.notes}
         if self.view_only.isChecked():
             canvas = self.iface.mapCanvas()
             opts["extent"] = QgsReferencedRectangle(canvas.extent(), canvas.mapSettings().destinationCrs())
@@ -118,9 +128,76 @@ class WebMapDialog(_ShareDialog):
             QMessageBox.warning(self, APP_NAME,
                                 tr("The web map is {mb} MB - it may open slowly on phones. Simplify the shapes or "
                                    "publish fewer features to make it smaller.").format(mb=round(size)))
+        self._say_notes()
         self._log("web_map", os.path.basename(path), len(layers), path)
         QDesktopServices.openUrl(QUrl.fromLocalFile(path))
         self.iface.messageBar().pushSuccess(APP_NAME, tr("Web map saved: {p}").format(p=path))
+        self.accept()
+
+
+class SiteDialog(_ShareDialog):
+    """The map as a website folder, ready for any web host."""
+
+    def __init__(self, plugin, checked=None):
+        super().__init__(plugin, tr("Publish as a website"),
+                         tr("Writes a folder with the map as a website. Put it on any web host; README.md in the "
+                            "folder has the three steps. Nothing is sent from this computer."), checked)
+        from . import offline_maps
+
+        self.title = QLineEdit(project_name())
+        self.form.addRow(tr("Title"), self.title)
+        self.basemap = QComboBox()
+        self.packs = offline_maps.basemap_packs()
+        for key, text in (("osm", "OpenStreetMap"), ("topo", "OpenTopoMap"), ("none", tr("No basemap"))):
+            self.basemap.addItem(text, key)
+        if self.packs:
+            self.basemap.addItem(tr("The offline basemap, cut to the data (needs no internet)"), "pack")
+        self.form.addRow(tr("Basemap"), self.basemap)
+        name = QgsSettings().value("biruni/publish-site/dir", "") or os.path.join(
+            exports_dir(), (safe_name(project_name()) or "map") + "-site")
+        self.out = PathEdit(name, folder=True)
+        self.form.addRow(tr("Folder"), self.out)
+        self._buttons(tr("Publish"))
+
+    def _run(self):
+        from .pages_publish import publish_site
+
+        layers, folder = self._chosen(), self.out.path()
+        if not layers or not folder:
+            return
+        if os.path.isdir(folder) and os.listdir(folder) and QMessageBox.question(self, APP_NAME, tr(
+                "The folder is not empty; files with the same names will be replaced. Continue?")
+                ) != QMessageBox.StandardButton.Yes:
+            return
+        base = self.basemap.currentData()
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            result = publish_site(layers, folder, self.title.text().strip() or tr("Map"),
+                                  basemap="osm" if base == "pack" else base,
+                                  basemap_pack=self.packs[0] if base == "pack" else None, fields=self.layers.fields())
+        except PermissionError:
+            QApplication.restoreOverrideCursor()
+            QMessageBox.warning(self, APP_NAME, tr("The file is open in another program. Close it and try again."))
+            return
+        except Exception as e:  # noqa: BLE001
+            QApplication.restoreOverrideCursor()
+            QMessageBox.critical(self, APP_NAME, str(e))
+            return
+        QApplication.restoreOverrideCursor()
+        QgsSettings().setValue("biruni/publish-site/dir", folder)
+        self._log("site", os.path.basename(folder), len(layers), folder)
+        text = "\n".join([tr("Website written to {f}. Read README.md for the three steps to put it online.")
+                          .format(f=folder)] + result.get("warnings", []))
+        tiles = result.get("mode") == "tiles"       # such a site opens only from a web address
+        if QMessageBox.question(self, APP_NAME, text + "\n\n" + (
+                tr("Open it in the browser now (from a preview on this computer)?") if tiles else
+                tr("Open it in the browser now?"))) == QMessageBox.StandardButton.Yes:
+            if tiles:
+                from .offline_maps_ui import preview_ui
+
+                preview_ui(self.plugin, folder)
+            else:
+                QDesktopServices.openUrl(QUrl.fromLocalFile(result["index"]))
         self.accept()
 
 
@@ -130,7 +207,7 @@ class KmzDialog(_ShareDialog):
     def __init__(self, plugin):
         super().__init__(plugin, tr("Export to Google Earth (KMZ)"),
                          tr("Saves the chosen layers in one KMZ file with their colours. Each feature is named "
-                            "after its label and shows all of its attributes when clicked."))
+                            "after its label and shows the chosen columns when clicked."))
         self.out = PathEdit(default_path(project_name(), ".kmz"), "KMZ (*.kmz)")
         self.form.addRow(tr("Save as"), self.out)
         self._buttons(tr("Export"))
@@ -144,7 +221,7 @@ class KmzDialog(_ShareDialog):
             return
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
-            path, written = export_kmz(layers, path, QgsProject.instance())
+            path, written = export_kmz(layers, path, QgsProject.instance(), self.layers.fields(), self.notes)
         except PermissionError:
             QApplication.restoreOverrideCursor()
             QMessageBox.warning(self, APP_NAME, tr("The file is open in another program. Close it and try again."))
@@ -155,6 +232,7 @@ class KmzDialog(_ShareDialog):
             return
         QApplication.restoreOverrideCursor()
         total = sum(written.values())
+        self._say_notes()
         self._log("kmz", os.path.basename(path), total, path)
         self.iface.messageBar().pushSuccess(
             APP_NAME, tr("{n} features exported to {p}").format(n=total, p=path))

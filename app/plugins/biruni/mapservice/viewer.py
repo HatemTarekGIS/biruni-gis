@@ -277,7 +277,7 @@ function sigHtml() { const m = SIG.man; let h = "";
   if (SIG.state === "nocheck") h += `<p>${esc(T.nocheck)}</p>`;
   if (SIG.state === "badsig") h += `<p style="color:#b91c1c;font-weight:600">${esc(T.badsig)}</p>`;
   if (SIG.state === "otherkey") h += `<p style="color:#b91c1c;font-weight:600">${esc(T.otherkey)}</p>`;
-  if (m) h += `<div><b>${esc(fmt(T.signed, {name: m.signer.name || "?"}))}</b></div><div>${esc(fmt(T.key, {fp: ""}))}<code>${esc(m.signer.fp)}</code></div><div style="color:#5b6b76">${esc(m.created)}</div>`;
+  if (m) h += `<div><b>${esc(fmt(T.signed, {name: m.signer.name || m.signer.fp}))}</b></div><div>${esc(fmt(T.key, {fp: ""}))}<code>${esc(m.signer.fp)}</code></div><div style="color:#5b6b76">${esc(m.created)}</div>`;
   if (SIG.bad.length) h += `<p style="color:#b91c1c;font-weight:600">${esc(fmt(T.altered, {files: ""}))}</p><ul>${SIG.bad.map(f => "<li><code>" + esc(f) + "</code></li>").join("")}</ul>`;
   h += `<div style="margin-top:6px">${esc(fmt(T.checked, {n: SIG.checked}))}</div>`;
   if (m && SIG.state === "ok") h += `<div class="row"><button class="btn" type="button" id="sigAll">${esc(T.checkall)}</button></div>`;
@@ -304,8 +304,8 @@ async function checkFiles(maxSize) {
 function paint() { const m = SIG.man;
   if (SIG.state === "unsigned") return setBadge("warn", T.unsigned);
   if (SIG.state === "badsig" || SIG.state === "otherkey" || SIG.bad.length) return setBadge("bad", SIG.bad.length ? fmt(T.altered, {files: SIG.bad.length}) : (SIG.state === "otherkey" ? T.otherkey : T.badsig));
-  if (SIG.state === "nocheck") return setBadge("warn", fmt(T.signed, {name: m.signer.name || "?"}) + " ?");
-  setBadge("ok", fmt(T.signed, {name: m.signer.name || "?"})); }
+  if (SIG.state === "nocheck") return setBadge("warn", fmt(T.signed, {name: m.signer.name || m.signer.fp}) + " ?");
+  setBadge("ok", fmt(T.signed, {name: m.signer.name || m.signer.fp})); }
 (async () => {
   setBadge("", T.checking);
   let body, sigTxt;

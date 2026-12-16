@@ -13,13 +13,14 @@ import os
 from collections import defaultdict
 
 from qgis.core import QgsProject, QgsSettings
-from qgis.PyQt.QtCore import QDate, Qt, QUrl
+from qgis.PyQt.QtCore import QDate, QLocale, Qt, QUrl
 from qgis.PyQt.QtGui import QDesktopServices
 from qgis.PyQt.QtWidgets import (QApplication, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox,
                                  QFileDialog, QFormLayout, QLabel, QLineEdit, QMessageBox, QSpinBox, QVBoxLayout)
 
 from .activity import EDIT_ACTIONS
 from .i18n import is_rtl, tr
+from .scrub.core import project_author
 from .version import APP_NAME, VERSION
 
 KEY = "biruni/timesheet/"
@@ -151,7 +152,7 @@ class TimesheetDialog(QDialog):
         v.addWidget(intro)
         form = QFormLayout()
         self.client = QLineEdit(QgsProject.instance().readEntry("Biruni", "/timesheet-client", "")[0])
-        self.worker = QLineEdit(s.value(KEY + "worker", os.environ.get("USERNAME", "")))
+        self.worker = QLineEdit(s.value(KEY + "worker", "") or project_author())
         self.rate = QDoubleSpinBox()
         self.rate.setRange(0, 1e6)
         self.rate.setDecimals(2)
@@ -159,7 +160,8 @@ class TimesheetDialog(QDialog):
         self.currency = QComboBox()
         self.currency.setEditable(True)
         self.currency.addItems(CURRENCIES)
-        self.currency.setCurrentText(s.value(KEY + "currency", "USD"))
+        here = QLocale.system().currencySymbol(QLocale.CurrencySymbolFormat.CurrencyIsoCode)
+        self.currency.setCurrentText(s.value(KEY + "currency", here if here in CURRENCIES else "USD"))
         self.start = QDateEdit()
         self.end = QDateEdit()
         for w, d in ((self.start, days[0] if days else None), (self.end, days[-1] if days else None)):

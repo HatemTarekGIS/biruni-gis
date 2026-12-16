@@ -10985,5 +10985,14 @@
  "Create the Layer": "ساخت لایه",
  "The layer could not be created: {e}": "لایه ساخته نشد: {e}",
  "The layer «{n}» is ready: start editing to draw in it.": "لایهٔ «{n}» آماده است: برای کشیدن، ویرایش را آغاز کنید.",
- "notes": "یادداشت"
+ "notes": "یادداشت",
+ "An office or a person - readers see it": "یک دفتر یا یک شخص؛ خوانندگان آن را می‌بینند",
+ "Layers, and the columns readers see (open a layer to choose them)": "لایه‌ها و ستون‌هایی که خوانندگان می‌بینند (برای انتخاب، لایه را باز کنید)",
+ "Name shown with the signature": "نامی که همراه امضا نمایش داده می‌شود",
+ "Open it in the browser now?": "اکنون در مرورگر باز شود؟",
+ "Publish as a website": "انتشار به‌صورت وب‌سایت",
+ "Saves the chosen layers in one KMZ file with their colours. Each feature is named after its label and shows the chosen columns when clicked.": "لایه‌های انتخاب‌شده را با رنگ‌هایشان در یک فایل KMZ ذخیره می‌کند. هر عارضه نام برچسب خود را دارد و با کلیک، ستون‌های انتخاب‌شده را نشان می‌دهد.",
+ "The offline basemap, cut to the data (needs no internet)": "نقشهٔ پایهٔ آفلاین، بریده‌شده به اندازهٔ داده‌ها (بدون نیاز به اینترنت)",
+ "Writes a folder with the map as a website. Put it on any web host; README.md in the folder has the three steps. Nothing is sent from this computer.": "پوشه‌ای می‌سازد که نقشه را به‌صورت وب‌سایت در خود دارد. آن را روی هر میزبان وب بگذارید؛ سه مرحلهٔ کار در README.md همان پوشه است. چیزی از این رایانه ارسال نمی‌شود.",
+ "{name}: only the first {n} labels were written.": "{name}: فقط {n} برچسب نخست نوشته شد."
 }

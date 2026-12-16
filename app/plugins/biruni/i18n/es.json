@@ -10985,5 +10985,14 @@
  "Create the Layer": "Crear la capa",
  "The layer could not be created: {e}": "No se pudo crear la capa: {e}",
  "The layer «{n}» is ready: start editing to draw in it.": "La capa «{n}» está lista: inicie la edición para dibujar.",
- "notes": "notas"
+ "notes": "notas",
+ "An office or a person - readers see it": "Una oficina o una persona: los lectores lo ven",
+ "Layers, and the columns readers see (open a layer to choose them)": "Capas y columnas que ven los lectores (abra una capa para elegirlas)",
+ "Name shown with the signature": "Nombre que acompaña a la firma",
+ "Open it in the browser now?": "¿Abrirlo ahora en el navegador?",
+ "Publish as a website": "Publicar como sitio web",
+ "Saves the chosen layers in one KMZ file with their colours. Each feature is named after its label and shows the chosen columns when clicked.": "Guarda las capas elegidas en un solo archivo KMZ con sus colores. Cada objeto lleva el nombre de su etiqueta y muestra las columnas elegidas al hacer clic.",
+ "The offline basemap, cut to the data (needs no internet)": "El mapa base sin conexión, recortado a los datos (no necesita internet)",
+ "Writes a folder with the map as a website. Put it on any web host; README.md in the folder has the three steps. Nothing is sent from this computer.": "Escribe una carpeta con el mapa como sitio web. Póngala en cualquier alojamiento; README.md en la carpeta explica los tres pasos. Nada se envía desde este equipo.",
+ "{name}: only the first {n} labels were written.": "{name}: solo se escribieron las primeras {n} etiquetas."
 }

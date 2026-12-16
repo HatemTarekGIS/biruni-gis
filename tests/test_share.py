@@ -388,7 +388,7 @@ class Plugin:
 
 plugin = Plugin()
 dlg = webmap_dialog.WebMapDialog(plugin)
-check(dlg.layers.count() == 3 and len(dlg.layers.selected_layers()) == 3, "web map dialog lists the vector layers")
+check(dlg.layers.topLevelItemCount() == 3 and len(dlg.layers.selected_layers()) == 3, "web map dialog lists the vector layers")
 dlg.out.edit.setText(os.path.join(root, "exports", "from dialog.html"))
 dlg._run()
 check(os.path.exists(os.path.join(root, "exports", "from dialog.html")) and opened[-1].endswith("from dialog.html"),

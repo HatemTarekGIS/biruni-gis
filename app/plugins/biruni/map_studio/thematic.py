@@ -271,6 +271,16 @@ def _note(layer, key, value):
     layer.setCustomProperty(BACKUP_KEY, json.dumps(data))
 
 
+def first_field(layer):
+    """The column a new map starts with: the first that is not a running number of the file. '' when there is none."""
+    if layer is None:
+        return ""
+    keys = set(layer.primaryKeyAttributes())
+    names = [f.name() for i, f in enumerate(layer.fields())
+             if i not in keys and f.name().lower() not in ("fid", "ogc_fid", "objectid", "gid")]
+    return names[0] if names else ""
+
+
 def has_backup(layer):
     return bool(layer.customProperty(BACKUP_KEY))
 

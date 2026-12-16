@@ -4,6 +4,8 @@ publishes a layer with some of its columns left out (map service, Publish My Map
 from qgis.core import (QgsExpression, QgsFeatureRequest, QgsRenderContext, QgsRuleBasedLabeling,
                        QgsVectorLayerSimpleLabeling)
 
+from ..i18n import tr
+
 # expression functions that can read a column, or another layer, without naming the column
 _INDIRECT = {"env", "eval", "eval_template", "attribute", "attributes", "represent_attributes", "represent_value",
              "display_expression", "maptip", "get_feature", "get_feature_by_id", "$currentfeature", "aggregate",
@@ -71,3 +73,19 @@ def legend_allowed(layer, chosen):
             return False
         cols |= c
     return cols <= chosen
+
+
+def limits(layer, chosen):
+    """What else must stay out when only `chosen` columns are published. chosen None: every column is.
+    -> (labels may be shown, legend texts may be shown, [what to tell the user])"""
+    if chosen is None:
+        return True, True, []
+    chosen, notes = set(chosen), []
+    labels, legend = labels_allowed(layer, chosen), legend_allowed(layer, chosen)
+    if not labels:
+        notes.append(tr("{name}: the labels show a column that is not published, so they were left out.")
+                     .format(name=layer.name()))
+    if not legend:
+        notes.append(tr("{name}: the colours follow a column that is not published, so the legend was left out.")
+                     .format(name=layer.name()))
+    return labels, legend, notes

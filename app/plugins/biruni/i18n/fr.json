@@ -10985,5 +10985,14 @@
  "Create the Layer": "Créer la couche",
  "The layer could not be created: {e}": "La couche n’a pas pu être créée : {e}",
  "The layer «{n}» is ready: start editing to draw in it.": "La couche « {n} » est prête : passez en édition pour dessiner.",
- "notes": "notes"
+ "notes": "notes",
+ "An office or a person - readers see it": "Un bureau ou une personne - visible par les lecteurs",
+ "Layers, and the columns readers see (open a layer to choose them)": "Couches et colonnes visibles par les lecteurs (ouvrez une couche pour les choisir)",
+ "Name shown with the signature": "Nom affiché avec la signature",
+ "Open it in the browser now?": "L'ouvrir maintenant dans le navigateur ?",
+ "Publish as a website": "Publier comme site web",
+ "Saves the chosen layers in one KMZ file with their colours. Each feature is named after its label and shows the chosen columns when clicked.": "Enregistre les couches choisies dans un seul fichier KMZ avec leurs couleurs. Chaque entité porte le nom de son étiquette et affiche les colonnes choisies au clic.",
+ "The offline basemap, cut to the data (needs no internet)": "Le fond de carte hors ligne, découpé aux données (sans internet)",
+ "Writes a folder with the map as a website. Put it on any web host; README.md in the folder has the three steps. Nothing is sent from this computer.": "Écrit un dossier contenant la carte sous forme de site web. Placez-le chez n'importe quel hébergeur ; README.md dans le dossier décrit les trois étapes. Rien n'est envoyé depuis cet ordinateur.",
+ "{name}: only the first {n} labels were written.": "{name} : seules les {n} premières étiquettes ont été écrites."
 }
