@@ -10701,5 +10701,6 @@
  "Journal figure": "Dergi şekli",
  "Analysis and statistics, open data and maps": "Analiz ve istatistik, açık veri ve haritalar",
  "The project folder could not be made in {p}: {e}": "Proje klasörü {p} içinde oluşturulamadı: {e}",
- "These layers have edits that are not saved: {names}. Save or discard them first.": "Bu katmanlarda kaydedilmemiş düzenlemeler var: {names}. Önce bunları kaydedin veya vazgeçin."
+ "These layers have edits that are not saved: {names}. Save or discard them first.": "Bu katmanlarda kaydedilmemiş düzenlemeler var: {names}. Önce bunları kaydedin veya vazgeçin.",
+ "Temporary layer: it is lost when Biruni closes. Click to save it.": "Geçici katman: Biruni kapanınca kaybolur. Kaydetmek için tıklayın."
 }

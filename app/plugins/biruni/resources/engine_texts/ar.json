@@ -565,7 +565,8 @@
  },
  "QgisApp": {
   "Add Polygon Feature": "إضافة عنصر مضلع",
-  "Cancel": "إلغاء"
+  "Cancel": "إلغاء",
+  "Layers": "الطبقات"
  },
  "QgsAbout": {
   "Contributors Map": "خريطة المساهمين",

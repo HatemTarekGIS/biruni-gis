@@ -1,6 +1,6 @@
 r"""The friendlier Layers panel, off screen: our icons on the panel's buttons, live search, the empty-map card, layer
 health badges (each problem appears and clears), solo peek (exact restore), smart arrange (preview, apply, undo),
-"made with a tool" and a clean unload.
+"made with a tool", the look and the tooltip of the rows, and a clean unload.
 
 Run:  engine\bin\python-qgis.bat tests\test_layers_panel.py
 """
@@ -34,6 +34,7 @@ from biruni import icons  # noqa: E402
 from biruni import layers_panel  # noqa: E402
 from biruni.layers_panel import arrange, search, toolbar  # noqa: E402
 from biruni.layers_panel.health import SLOW_SECONDS, nice_scale  # noqa: E402
+from biruni.theme import TOKENS  # noqa: E402
 
 failures = []
 
@@ -140,8 +141,7 @@ class Theme:
         self.colour = "#33414C"
 
     def tokens(self):
-        return {"icon": self.colour, "text": "#1E252B", "text_dim": "#5B6670", "accent": "#0E7C74",
-                "accent_text": "#FFFFFF", "accent_hover": "#0A635D", "border": "#DDE2E7", "hover": "#EDF2F5"}
+        return dict(TOKENS["light"], icon=self.colour)
 
     def on_change(self, fn):
         self._listeners.append(fn)
@@ -331,7 +331,7 @@ def settle():
 
 
 settle()
-check(health.problems.get(table.id()) == ["empty"] and badge(table) is not None, "an empty layer gets a badge")
+check(health.problems.get(table.id()) == ["empty"] and badge(table) is None, "an empty layer is noted, without a badge")
 check(badge(points) is None and badge(polys) is None and badge(raster) is None, "healthy layers get none")
 check(badge(basemap) is None, "a web basemap in another system is not flagged")
 
@@ -364,12 +364,14 @@ check(badge(table) is None and table.id() not in health.problems, "saved edits: 
 web = memory("Point", "Survey points (web mercator)", 2, "EPSG:3857")
 project.addMapLayer(web)
 settle()
-check(health.problems.get(web.id()) == ["crs"] and badge(web) is not None, "another coordinate system gets a badge")
-check("EPSG:3857" in badge(web).toolTip(), "the tooltip names both systems")
+check(health.problems.get(web.id()) == ["crs"] and badge(web) is None, "another coordinate system is noted, without a badge")
+from biruni.layers_panel.rows import FOLD_ABOVE, row_text  # noqa: E402
+
+check("EPSG:3857" in row_text(web, project.crs()), "the tooltip of the row names both systems")
 project.setCrs(QgsCoordinateReferenceSystem("EPSG:3857"))
 settle()
-check(badge(web) is None, "same system as the map: the badge goes away")
-check(health.problems.get(points.id()) == ["crs"], "and the others now carry it")
+check(web.id() not in health.problems, "same system as the map: the note goes away")
+check(health.problems.get(points.id()) == ["crs"], "and the others now have it")
 project.setCrs(QgsCoordinateReferenceSystem("EPSG:4326"))
 settle()
 
@@ -450,6 +452,8 @@ steps = arrange.plan()
 kinds = [k for k, _n in steps]
 check(kinds == ["tables", "points", "lines", "polygons", "rasters", "basemaps"], f"kinds in drawing order: {kinds}")
 points_group = dict(steps)["points"]
+check(web.startEditing() and web.addFeature(QgsFeature(web.fields())), "an unsaved edit, for a badge to move")
+settle()
 tree_order = [n.layerId() for n in root.findLayers()]
 point_ids = {web.id(), points.id(), hidden_layer.id(), broken.id()}
 point_order = [n.layerId() for n in points_group]
@@ -485,6 +489,7 @@ check(foreign in view.indicators(root.findLayer(points.id())), "and come back wi
 check(root.hasCustomLayerOrder() and [lyr.id() for lyr in root.customLayerOrder()] == order_before,
       "and the custom drawing order")
 check(len(project.mapLayers()) == layer_count and not panel.undo_action.isVisible(), "nothing lost; undo used up")
+web.rollBack()
 root.setHasCustomLayerOrder(False)
 
 # ---- where did it come from ------------------------------------------------------------------------------------------
@@ -492,18 +497,93 @@ made = memory("Polygon", "Buffered", 1)
 panel.origin.history_updated(7, {"algorithm_id": "native:buffer", "parameters": {},
                                  "results": {"OUTPUT": made.id()}}, 0)
 project.addMapLayer(made)
-pump(400)
-panel.origin.flush()
 from biruni.layers_panel.origin import origin_of  # noqa: E402
 
 data = origin_of(made)
 check(data is not None and data["tool"] in ("Buffer", "native:buffer"), f"a tool's output remembers the tool: {data}")
-node = root.findLayer(made.id())
-ind = next((i for i in view.indicators(node) if i.objectName() == "biruniLayerOrigin"), None)
-check(ind is not None and data["tool"] in ind.toolTip(), "and shows it beside the layer")
+check(data["tool"] in row_text(made), "and its row says so")
 plain = memory("Point", "Hand made", 1)
 project.addMapLayer(plain)
 check(origin_of(plain) is None, "a layer added by hand gets no origin")
+
+# ---- the look of the rows and their tooltip ------------------------------------------------------------------------
+from qgis.core import QgsLayerTreeModel as TreeModel  # noqa: E402
+from qgis.gui import QgsLayerTreeViewIndicator  # noqa: E402
+from qgis.PyQt.QtGui import QFont, QHelpEvent, QPalette  # noqa: E402
+from qgis.PyQt.QtWidgets import QToolTip  # noqa: E402
+
+rows, deleg = panel.rows, view.itemDelegate()
+check(rows is not None and deleg is rows.delegate, "the rows are drawn by us")
+check(not view.layerTreeModel().testFlag(TreeModel.Flag.UseTextFormatting)
+      and view.layerTreeModel().autoCollapseLegendNodes() == FOLD_ABOVE, "no underline or slant; long classes come folded")
+node = root.findLayer(made.id())
+shown, dim = deleg.look(node), deleg.dim
+node.setItemVisibilityChecked(False)
+check(shown[1] == deleg.text and deleg.look(node)[1] == dim, "a hidden layer is dimmer")
+node.setItemVisibilityChecked(True)
+check(deleg.look(root.findGroups(True)[0])[0] == QFont.Weight.DemiBold and deleg.look(None)[1] == dim,
+      "groups are heavier, classes are quieter")
+check(view.palette().color(QPalette.ColorRole.Highlight).name() != iface.mainWindow().palette().color(
+    QPalette.ColorRole.Highlight).name(), "the chosen row has our soft fill")
+
+
+def hover(x=None):
+    r = view.visualRect(view.node2index(node))
+    pos = r.center()
+    if x is not None:
+        pos.setX(x)
+    return panel.alt_click.eventFilter(view.viewport(), QHelpEvent(QEvent.Type.ToolTip, pos,
+                                                                   view.viewport().mapToGlobal(pos)))
+
+
+view.resize(320, 500)
+check(hover() and "Buffered" in rows.tip[2] and "Feature" in rows.tip[2], "resting on a layer tells its facts")
+evil = memory("Point", "<img src=x>", 1)
+check("<img" not in row_text(evil), "a layer's name cannot bring its own markup")
+check(not panel.alt_click.eventFilter(view.viewport(), QHelpEvent(QEvent.Type.ToolTip, view.viewport().rect().bottomLeft(),
+                                                                  view.viewport().rect().bottomLeft())),
+      "nothing is told away from the rows")
+for b in view.indicators(node):
+    view.removeIndicator(node, b)
+mark = QgsLayerTreeViewIndicator(view)
+mark.setToolTip("The badge speaks")
+hits = []
+mark.clicked.connect(hits.append)
+view.addIndicator(node, mark)
+
+
+def click(x):
+    pos = QPointF(x, view.visualRect(view.node2index(node)).center().y())
+    for kind, held in ((QEvent.Type.MouseButtonPress, Qt.MouseButton.LeftButton),
+                       (QEvent.Type.MouseButtonRelease, Qt.MouseButton.NoButton)):
+        app.sendEvent(view.viewport(), QMouseEvent(kind, pos, QPointF(view.viewport().mapToGlobal(pos.toPoint())),
+                                                   Qt.MouseButton.LeftButton, held, Qt.KeyboardModifier.NoModifier))
+
+
+for rtl in (False, True):
+    view.setLayoutDirection(Qt.LayoutDirection.RightToLeft if rtl else Qt.LayoutDirection.LeftToRight)
+    pump(50)
+    ends = (view.viewport().width() - 10, 10)
+    hits.clear()
+    app.processEvents()
+    check(hover(ends[rtl]) and QToolTip.text() == "The badge speaks", f"a badge at the reading end has its own tooltip (rtl={rtl})")
+    click(ends[rtl])
+    check(len(hits) == 1, f"one click on it is one click (rtl={rtl}): {len(hits)}")
+    click(ends[not rtl])
+    check(len(hits) == 1 and not mark.signalsBlocked() or not pump(20) and not mark.signalsBlocked() and len(hits) == 1,
+          f"and a click at the other end is not for it (rtl={rtl}): {len(hits)}")
+view.removeIndicator(node, mark)
+for rtl in (False, True):
+    view.setLayoutDirection(Qt.LayoutDirection.RightToLeft if rtl else Qt.LayoutDirection.LeftToRight)
+    view.setCurrentIndex(view.node2index(node))
+    pump(50)
+    img = view.viewport().grab().toImage()
+    y = view.visualRect(view.node2index(node)).center().y()
+    scale = img.devicePixelRatio()
+    px = [img.pixelColor(int(x * scale), int(y * scale)).name() for x in (1, view.viewport().width() - 2)]
+    check(px[1 if rtl else 0] == deleg.accent.name() != px[0 if rtl else 1],
+          f"the bar of the current layer is at the reading start ({'rtl' if rtl else 'ltr'}): {px}")
+view.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
 
 # ---- the card comes back when the map is emptied, then unload ---------------------------------------------------------
 project.removeAllMapLayers()
@@ -517,6 +597,8 @@ check(panel.empty.isHidden(), "and a new layer hides it")
 undo()
 check(layers_panel.live_panel(plugin) is None, "unloaded")
 check(panel.menu is None, "the layer menu is detached")
+check(view.itemDelegate() is not deleg and view.layerTreeModel().autoCollapseLegendNodes() != FOLD_ABOVE,
+      "the rows are the engine's again")
 check(all(b.toolTip() == original_tips[k] for k, b in iface.buttons.items()), "the stock icons and tips are back")
 check(not [a for a in iface.toolbar.actions() if a.objectName().startswith("biruniLayers")], "our buttons are gone")
 pump(50)

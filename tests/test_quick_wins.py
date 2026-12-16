@@ -265,7 +265,7 @@ single = os.path.getsize(shp)
 check(facts["size"] > single and facts["encoding"].upper().replace("-", "") == "UTF8",
       f"facts: shapefile size counts its .dbf/.shx/.prj ({facts['size']} > {single}), encoding {facts['encoding']}")
 text = layer_info.facts_text(layer_info.layer_facts(poles))
-check("3" in text and "poles.gpkg" in text and "<table>" in text, "tooltip text")
+check("3" in text and "poles.gpkg" in text and "<table" in text, "tooltip text")
 check(layer_info.human_size(1536) == "1.5 KB" and layer_info.human_size(10) == "10 B", "sizes")
 fake = dict(facts, provider="postgres", count=None)
 check("database" in layer_info.facts_text(fake), "remote layers are not counted")

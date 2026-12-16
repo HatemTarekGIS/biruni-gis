@@ -63,6 +63,7 @@ THEME_ICONS = {
     "mIconEditableEdits.svg": ("pencil", None),
     # ---- Browser / files / databases / services (25) ----
     "mIconFolder.svg": ("folder", None),
+    "mActionFolder.svg": ("folder", None),      # a group of layers
     "mIconFolderOpen.svg": ("folder-open", None),
     "mIconFolderHome.svg": ("home", None),
     "mIconFolderProject.svg": ("biruni/data-group", None),

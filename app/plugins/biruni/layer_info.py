@@ -1,22 +1,15 @@
-"""Catalog-style facts in the Layers panel: an indicator on every vector layer whose tooltip shows the
-feature count, file size, last change, path, coordinate system and encoding. Kept cheap: nothing is
-counted on remote databases or services unless the provider already knows the count.
-
-install(iface) / uninstall() wire it to the layer tree; layer_facts() and facts_text() are plain functions."""
+"""Catalog-style facts about a layer, shown as the tooltip of its row in the Layers panel: feature count, file size,
+last change, path, coordinate system and encoding. Kept cheap: nothing is counted on remote databases or services."""
 import datetime
 import os
+from html import escape
 
 from qgis.core import QgsProject, QgsProviderRegistry, QgsVectorLayer
 
-from .i18n import tr
-from .theme import TOKENS
+from .i18n import is_rtl, tr
 
 REMOTE = {"postgres", "oracle", "mssql", "hana", "db2", "wfs", "oapif", "arcgisfeatureserver", "arcgismapserver",
           "virtual", "sensorthings", "WFS"}
-ICON_COLOR = TOKENS["light"]["control_border"]  # >= 3:1 on both light and dark themes
-# "retired": badges taken off their layers but kept alive - the layer tree view keeps plain pointers to a node's
-# badges, and a badge deleted while still listed there crashed Biruni (a project read again, a crash restore)
-_state = {"iface": None, "indicators": {}, "conns": [], "pending": set(), "timer": None, "retired": []}
 
 
 def _sidecars(path):
@@ -92,19 +85,29 @@ def human_size(n):
     return ""
 
 
+def _kind(geometry):
+    """"MultiPolygonZ" -> "Polygons (3D)" in the user's language; a kind we have no word for stays as it is."""
+    if geometry == "NoGeometry":
+        return ""
+    word = next((tr(w) for key, w in (("Polygon", "Polygons"), ("Surface", "Polygons"), ("Point", "Points"),
+                                      ("Line", "Lines"), ("Curve", "Lines")) if key in geometry), geometry)
+    return f"{word} (3D)" if geometry.endswith(("Z", "ZM")) and word != geometry else word
+
+
 def facts_text(facts):
     """Tooltip text (HTML) for the facts of a layer."""
     rows = []
+    side = "right" if is_rtl() else "left"
 
     def row(label, value):
         if value not in (None, ""):
-            rows.append(f"<tr><td><b>{label}</b>&nbsp;&nbsp;</td><td>{value}</td></tr>")
+            rows.append(f"<tr><td align='{side}'>{label}&nbsp;&nbsp;&nbsp;</td><td align='{side}'><b>{escape(str(value))}</b></td></tr>")
 
     if facts.get("count") is not None:
         row(tr("Features"), f"{facts['count']:,}")
     elif facts.get("provider") in REMOTE:
         row(tr("Features"), tr("not counted (database or service)"))
-    row(tr("Geometry"), facts.get("geometry"))
+    row(tr("Geometry"), _kind(facts.get("geometry") or ""))
     row(tr("Size"), human_size(facts.get("size")))
     if facts.get("modified"):
         row(tr("Last changed"), datetime.datetime.fromtimestamp(facts["modified"]).strftime("%Y-%m-%d %H:%M"))
@@ -114,7 +117,7 @@ def facts_text(facts):
     row(tr("File"), facts.get("path"))
     if facts.get("subset"):
         row(tr("Filter"), facts["subset"][:200])
-    return "<table>" + "".join(rows) + "</table>"
+    return f"<table dir='{'rtl' if is_rtl() else 'ltr'}'>" + "".join(rows) + "</table>"
 
 
 def set_feature_counts(on, root=None):
@@ -132,142 +135,3 @@ def feature_counts_shown(root=None):
     root = root or QgsProject.instance().layerTreeRoot()
     nodes = [n for n in root.findLayers() if isinstance(n.layer(), QgsVectorLayer)]
     return bool(nodes) and all(bool(n.customProperty("showFeatureCount", False)) for n in nodes)
-
-
-# ---- the indicators -------------------------------------------------------------------------------------------
-
-def _view():
-    iface = _state["iface"]
-    return iface.layerTreeView() if iface is not None else None
-
-
-def _indicator(layer_id):
-    from qgis.gui import QgsLayerTreeViewIndicator
-
-    from . import icons
-
-    ind = _state["indicators"].get(layer_id)
-    if ind is None:
-        ind = QgsLayerTreeViewIndicator()
-        if icons.exists("info-circle"):
-            ind.setIcon(icons.icon("info-circle", ICON_COLOR))
-        _state["indicators"][layer_id] = ind
-    return ind
-
-
-def refresh_layer(layer):
-    view = _view()
-    if view is None or not isinstance(layer, QgsVectorLayer):
-        return
-    node = QgsProject.instance().layerTreeRoot().findLayer(layer.id())
-    if node is None:
-        return
-    ind = _indicator(layer.id())
-    ind.setToolTip(facts_text(layer_facts(layer)))
-    if ind not in view.indicators(node):
-        view.addIndicator(node, ind)
-
-
-def _schedule(layer_id):
-    """Refresh after edits settle (one refresh per burst of changes)."""
-    from qgis.PyQt.QtCore import QTimer
-
-    _state["pending"].add(layer_id)
-    timer = _state["timer"]
-    if timer is None:
-        timer = QTimer()
-        timer.setSingleShot(True)
-        timer.setInterval(400)
-        timer.timeout.connect(_flush)
-        _state["timer"] = timer
-    timer.start()
-
-
-def _flush():
-    project = QgsProject.instance()
-    for lid in list(_state["pending"]):
-        layer = project.mapLayer(lid)
-        if layer is not None:
-            refresh_layer(layer)
-    _state["pending"].clear()
-
-
-def _watch(layer):
-    if not isinstance(layer, QgsVectorLayer):
-        return
-    lid = layer.id()
-    if layer.property("biruni_layer_info"):  # already connected
-        _schedule(lid)
-        return
-    layer.setProperty("biruni_layer_info", True)
-    for sig in (layer.afterCommitChanges, layer.dataSourceChanged, layer.subsetStringChanged, layer.crsChanged,
-                layer.nameChanged):
-        sig.connect(lambda *_a, lid=lid: _schedule(lid))
-    _schedule(lid)
-
-
-def _layers_added(layers):
-    for layer in layers:
-        _watch(layer)
-
-
-def _retire(lid, ind):
-    view = _view()
-    try:
-        node = QgsProject.instance().layerTreeRoot().findLayer(lid)
-        if view is not None and node is not None:
-            view.removeIndicator(node, ind)
-    except RuntimeError:
-        pass
-    _state["retired"].append(ind)
-
-
-def _layers_removed(ids):
-    for lid in ids:
-        ind = _state["indicators"].pop(lid, None)
-        if ind is not None:
-            _retire(lid, ind)
-
-
-def refresh_all():
-    for layer in QgsProject.instance().mapLayers().values():
-        if isinstance(layer, QgsVectorLayer):
-            refresh_layer(layer)
-
-
-def _project_read(*_args):
-    # the layer tree is rebuilt on reading a project: indicators of the old nodes are gone
-    for lid, ind in _state["indicators"].items():
-        _retire(lid, ind)
-    _state["indicators"].clear()
-    for lid, layer in QgsProject.instance().mapLayers().items():
-        if isinstance(layer, QgsVectorLayer):
-            _schedule(lid)
-
-
-def install(iface):
-    if _state["iface"] is not None:
-        return
-    _state["iface"] = iface
-    project = QgsProject.instance()
-    _state["conns"] = [(project.layersAdded, _layers_added), (project.layersWillBeRemoved, _layers_removed),
-                       (project.readProject, _project_read)]
-    for sig, slot in _state["conns"]:
-        sig.connect(slot)
-    _layers_added(list(project.mapLayers().values()))
-
-
-def uninstall():
-    view = _view()
-    project = QgsProject.instance()
-    if view is not None:
-        for lid, ind in _state["indicators"].items():
-            node = project.layerTreeRoot().findLayer(lid)
-            if node is not None:
-                view.removeIndicator(node, ind)
-    for sig, slot in _state["conns"]:
-        try:
-            sig.disconnect(slot)
-        except (TypeError, RuntimeError):
-            pass
-    _state.update(iface=None, indicators={}, conns=[], pending=set())  # retired badges stay referenced

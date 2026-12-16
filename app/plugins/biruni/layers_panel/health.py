@@ -1,8 +1,11 @@
-"""«نبض الطبقات» - layer health badges. A small badge beside a layer that has a problem:
+"""«نبض الطبقات» - layer health badges. A small badge beside a layer that needs a hand:
 
     broken  the data source cannot be found (moved, renamed, deleted, drive not connected)
     edits   unsaved edits
     slow    took a long time to draw last time (measured from the map's own drawing, per layer)
+
+Two milder notes are only told in the tooltip of the layer's row (see rows.py), and in the badge's when it has one:
+
     empty   no features at all
     crs     another coordinate system than the map (reprojected while drawing)
 
@@ -24,6 +27,7 @@ from ..theme import TOKENS
 
 SLOW_SECONDS = 1.0  # a layer taking at least this long to draw gets the "slow" badge
 SEVERITY = ("broken", "edits", "slow", "empty", "crs")  # the most serious first: its icon is the badge's
+BADGES = ("broken", "edits", "slow")
 _TOKEN_KEY = {"broken": "danger", "edits": "warning", "slow": "warning", "empty": "text_dim", "crs": "info"}
 _COLOURS = {k: TOKENS["light"][v] for k, v in _TOKEN_KEY.items()}
 _REMOTE = {"postgres", "oracle", "mssql", "hana", "db2", "wfs", "WFS", "oapif", "arcgisfeatureserver",
@@ -268,13 +272,15 @@ class Health(QObject):
         ind = self.indicators.get(lid)
         if node is not None:
             self._strangers_off(node, ind)
-        if not probs:
+        if probs:
+            self.problems[lid] = probs
+        else:
             self.problems.pop(lid, None)
+        if not any(key in BADGES for key in probs):
             if ind is not None:
                 self.indicators.pop(lid, None)
                 self._retire(lid, ind)
             return
-        self.problems[lid] = probs
         if node is None:
             return
         if ind is None:

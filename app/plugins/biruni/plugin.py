@@ -227,14 +227,8 @@ class BiruniPlugin(QObject):
         open_charter(self, None, self.iface.activeLayer())
 
     def _install_extras(self):
-        """Layer facts in the Layers panel, autosave, the area filter banner and error explanations."""
+        """Autosave, the area filter banner and error explanations."""
         from qgis.core import QgsProject
-
-        def layer_facts():
-            from . import layer_info
-
-            layer_info.install(self.iface)
-            return layer_info.uninstall
 
         def autosave():
             from .autosave import AutoSaver
@@ -410,7 +404,7 @@ class BiruniPlugin(QObject):
         skip = set(filter(None, os.environ.get("BIRUNI_SKIP_EXTRAS", "").split(",")))  # for tracking down issues
         parts = (("engine texts", engine_texts), ("no engine help", no_engine_help),
                  ("engine icon theme", engine_icons.install_theme), ("engine icons", self._install_engine_icons),
-                 ("menus", self._install_menus), ("layer facts", layer_facts), ("autosave", autosave), ("area filter", area_filter),
+                 ("menus", self._install_menus), ("autosave", autosave), ("area filter", area_filter),
                  ("explain", explain), ("arabic labels", arabic), ("selection sets", selections),
                  ("table functions", table_functions), ("edit guard", edit_guard), ("spatial rules", spatial_rules),
                  ("charter language", charter_language),

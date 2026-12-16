@@ -10701,5 +10701,6 @@
  "Journal figure": "شكل لمجلة علمية",
  "Analysis and statistics, open data and maps": "التحليل والإحصاء والبيانات المفتوحة والخرائط",
  "The project folder could not be made in {p}: {e}": "تعذّر إنشاء مجلد المشروع في {p}: {e}",
- "These layers have edits that are not saved: {names}. Save or discard them first.": "في هذه الطبقات تعديلات لم تُحفظ: {names}. احفظها أو تجاهلها أولًا."
+ "These layers have edits that are not saved: {names}. Save or discard them first.": "في هذه الطبقات تعديلات لم تُحفظ: {names}. احفظها أو تجاهلها أولًا.",
+ "Temporary layer: it is lost when Biruni closes. Click to save it.": "طبقة مؤقتة: تُفقد عند إغلاق Biruni. انقر لحفظها."
 }

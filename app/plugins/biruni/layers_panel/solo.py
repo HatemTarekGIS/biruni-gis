@@ -90,12 +90,14 @@ class Solo(QObject):
 
 
 class AltClick(QObject):
-    """Event filter on the layer tree view's viewport: Alt+click on a layer = solo peek of that layer."""
+    """Event filter on the layer tree view's viewport: Alt+click on a layer = solo peek of that layer;
+    clicks on badges and the mouse resting on a row go to rows.py."""
 
     def __init__(self, view, solo):
         super().__init__(view)
         self.view = view
         self.solo = solo
+        self.rows = None
 
     def eventFilter(self, obj, event):  # noqa: N802
         if (event.type() == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton
@@ -104,4 +106,9 @@ class AltClick(QObject):
             if node is not None and QgsLayerTree.isLayer(node) and node.layer() is not None:
                 self.solo.toggle_layer(node.layer())
                 return True
+        if self.rows is not None:
+            if event.type() in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease):
+                return self.rows.mouse(event)
+            if event.type() == QEvent.Type.ToolTip:
+                return self.rows.show_tip(event)
         return False

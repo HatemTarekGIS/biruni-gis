@@ -27,13 +27,14 @@ class LayersPanel(QObject):
             raise RuntimeError("no layer tree view")
         self.toolbar = self.dock.findChild(QToolBar) if self.dock is not None else None
         self.look = self.search = self.search_edit = self.no_match = self.empty = None
-        self.health = self.origin = self.menu = self.solo = self.alt_click = None
+        self.health = self.origin = self.menu = self.solo = self.alt_click = self.rows = None
         self.own_actions = []
         self.arrange_snapshot = None
         self._parts = []  # (name, teardown) of what was installed
         for name, fn in (("toolbar icons", self._install_look), ("own buttons", self._install_actions),
                          ("search", self._install_search), ("empty state", self._install_empty),
                          ("health", self._install_health), ("origin", self._install_origin),
+                         ("rows", self._install_rows),
                          ("menu", self._install_menu)):
             try:
                 fn()
@@ -138,6 +139,13 @@ class LayersPanel(QObject):
 
         self.origin = Origin(self.view)
 
+    def _install_rows(self):
+        from .rows import Rows
+
+        self.rows = Rows(self.plugin, self.view)
+        if self.alt_click is not None:
+            self.alt_click.rows = self.rows
+
     def _install_menu(self):
         from .menu import LayerMenu
 
@@ -155,6 +163,8 @@ class LayersPanel(QObject):
             self.menu.refresh_theme()
         if self.health is not None:
             self.health.refresh_theme()
+        if self.rows is not None:
+            self.rows.refresh_theme()
         if self.look is not None:
             self.look.apply(color)
         for key, attr in (("solo", "solo_action"), ("arrange", "arrange_action"), ("arrange_undo", "undo_action")):
@@ -328,6 +338,7 @@ class LayersPanel(QObject):
         for name, fn in (("menu", self._teardown_menu), ("solo", self._teardown_solo), ("search", self._teardown_search),
                          ("empty", self._teardown_empty), ("health", lambda: self.health and self.health.teardown()),
                          ("origin", lambda: self.origin and self.origin.teardown()),
+                         ("rows", lambda: self.rows and self.rows.teardown()),
                          ("buttons", self._teardown_actions), ("icons", lambda: self.look and self.look.restore())):
             try:
                 fn()

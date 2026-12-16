@@ -10701,5 +10701,6 @@
  "Journal figure": "Figura para revista científica",
  "Analysis and statistics, open data and maps": "Análise e estatística, dados abertos e mapas",
  "The project folder could not be made in {p}: {e}": "Não foi possível criar a pasta do projeto em {p}: {e}",
- "These layers have edits that are not saved: {names}. Save or discard them first.": "Estas camadas têm edições não salvas: {names}. Salve-as ou descarte-as primeiro."
+ "These layers have edits that are not saved: {names}. Save or discard them first.": "Estas camadas têm edições não salvas: {names}. Salve-as ou descarte-as primeiro.",
+ "Temporary layer: it is lost when Biruni closes. Click to save it.": "Camada temporária: é perdida ao fechar o Biruni. Clique para salvá-la."
 }
