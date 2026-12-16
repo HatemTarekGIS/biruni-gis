@@ -332,6 +332,7 @@ const ack = (extra) => Object.assign({t: 'rack', id: 'p1', kind: 'original', non
         f.write("const KEY=" + json.dumps(key) + ", SK=" + json.dumps(sk_b64) + ", PIN=" + json.dumps(pin) + ";\n")
         rack = lad.ack("photo001", "original", "nonce01", 200, 1, "a" * 64, true_now, "تم حفظ الصورة")
         f.write("const receipt=" + json.dumps(rack) + ";\n")
+        f.write("const refusal=" + json.dumps(lad.ack(rack["id"], "original", rack["nonce"], 403, 0, "", rack["rt"], "محظور")) + ";\n")
         f.write(r"""
 (async () => {
   const R2 = {};
@@ -344,7 +345,7 @@ const ack = (extra) => Object.assign({t: 'rack', id: 'p1', kind: 'original', non
   const f={kind:'original',tun:true,h:receipt.h,nonce:receipt.nonce,resolve:r=>{got=r}};
   acks.set(receipt.id,f);
   for(const change of [{is3:'AA'},{is2:'AA'},{is2:null},{is3:null},{is:null},{nonce:'other'},
-                       {reason:'changed'},{h:'other'},{status:403}]){
+                       {reason:'changed'},{h:'other'},{status:403},{status:500}]){
     await handleAck({...receipt,...change},false);
     if(got||!acks.has(receipt.id))throw Error('accepted bad tunnel receipt');
   }
@@ -352,11 +353,21 @@ const ack = (extra) => Object.assign({t: 'rack', id: 'p1', kind: 'original', non
   R2.bad_rack=!got&&acks.has(receipt.id);
   drop();await handleAck(receipt,false);
   R2.good_rack=got&&got.status===200&&got.h===receipt.h;
+  got=null;acks.set(refusal.id,f);await handleAck(refusal,false);
+  R2.signed_refusal=got&&got.status===403&&got.auth===false&&got.reason==='محظور'&&!acks.has(refusal.id);
   TP.cap=true;SIG._tun={up:true,base:'https://invalid'};
   globalThis.fetch=async()=>{posts++;throw Error('unexpected post')};
   ID.pin='';await sendTunnel({meta:{sealed:1},blob:new Blob(['x'])});
   ID.pin=PIN;ID.tofu=true;await sendTunnel({meta:{sealed:1},blob:new Blob(['x'])});
   ID.tofu=false;R2.pin_required=posts===0;
+  /* a surveyor's mobile data: a photo the office cannot take rests longer each time, a failing way stops everything, a new address starts afresh */
+  const ph={id:'restphoto1',meta:{sealed:1},blob:new Blob(['x'])},u0=Date.now();
+  TP.hold(ph.id);const r1=TP.rest.get(ph.id)[1]-u0;TP.hold(ph.id);const r2=TP.rest.get(ph.id)[1]-u0;
+  for(let i=0;i<20;i++)TP.hold(ph.id);const r9=TP.rest.get(ph.id)[1]-u0;
+  R2.rests=!TP.fits(ph)&&TP.fits({...ph,id:'another1'})&&r1>=6e5&&r2>=12e5&&r9<=216e5+5000;
+  TP.slow();const s1=TP.until-u0;TP.slow();const s2=TP.until-u0;const shut=!TP.ok()&&TP.can();TP.fresh();
+  R2.pauses=s1>=3e4&&s2>=6e4&&shut&&TP.ok();
+  R2.big_header=!TP.fits({...ph,id:'another2',meta:{sealed:1,x:'y'.repeat(13000)}});
   let host='',moves=0;
   globalThis.LAD={onTun:h=>{host=h;moves++}};
   async function tun(h,tt){const m={t:'tun',h,tt,n:rid(),ts:NOW()};await SIG._sign(m);return m}
@@ -433,6 +444,10 @@ const ack = (extra) => Object.assign({t: 'rack', id: 'p1', kind: 'original', non
         "bad_rack": "forged, unsigned, mismatched or incomplete receipts keep the original",
         "good_rack": "Python BRAK signatures with Arabic text pass handleAck after drop",
         "pin_required": "no tunnel posts without an explicit pin",
+        "signed_refusal": "a refusal the office signed ends the retries and deletes nothing by itself",
+        "rests": "a photo the office cannot take rests 10 min, doubled up to 6 h; the others go on",
+        "pauses": "a failing way pauses for all photos, doubled; a success or a new address starts afresh",
+        "big_header": "a photo whose header is too large for this way is left to the others",
         "tun_order": "equal BRTN2 allowed, stale, forged and downgraded addresses refused",
         "tun_probe": "rcgot teaches the phone the new address",
         "probe_recorded": "probe() records a fresh nonce",

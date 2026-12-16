@@ -15,7 +15,8 @@ PART = 262144
 MAX_UPLOADS = 200
 MAX_PER_IP = 60   # a whole team may share one address (an office Wi-Fi, a mobile operator)
 MAX_BYTES = 1 << 30
-MIN_ROOM = 2 << 30
+MIN_ROOM = 2 << 30    # on the photo folder's drive
+MIN_TEMP = 1 << 30    # on the drive of these parts, usually Windows' own
 IDLE = 6 * 3600
 GIVE_WAY = 600
 RATE = 3000
@@ -42,7 +43,11 @@ def _lease(folder):
 
 def _cleanup():
     root = os.path.realpath(tempfile.gettempdir())
-    for entry in os.scandir(root):
+    try:
+        entries = list(os.scandir(root))
+    except OSError:
+        return
+    for entry in entries:
         if not entry.name.startswith(PREFIX):
             continue
         try:
@@ -63,6 +68,7 @@ class PartStore:
         self.store = store
         self.held = held
         self.lock = threading.RLock()
+        self.finishing = threading.BoundedSemaphore(2)
         self.uploads = {}
         self.rates = {}
 
@@ -82,7 +88,10 @@ class PartStore:
                     pass
 
     def sweep(self):
-        with self.lock:
+        # called by the thread that accepts connections: it never waits for a slow disk, the next call does the work
+        if not self.lock.acquire(blocking=False):
+            return
+        try:
             now = time.monotonic()
             for key, u in list(self.uploads.items()):
                 if now - u["last"] >= IDLE:
@@ -90,6 +99,8 @@ class PartStore:
             for ip, q in list(self.rates.items()):
                 if not q or now - q[-1] >= 60:
                     del self.rates[ip]
+        finally:
+            self.lock.release()
 
     def put(self, hdr, data, ip):
         with self.lock:
@@ -127,21 +138,22 @@ class PartStore:
                 self.drop(key)
                 return "done", None
             try:
-                if not self.store.has_room(MIN_ROOM):
+                if not self.store.has_room(MIN_ROOM) or shutil.disk_usage(self.folder).free < MIN_TEMP:
                     return "err", "full", 300
-                if not u:
-                    if size > MAX_BYTES:
-                        return "err", "full", 300
+                if not u or i not in u["got"]:
                     while True:
+                        # the room that is really taken counts: a promised size alone must not shut others out
                         entries = self.uploads.values()
-                        local = sum(v["ip"] == ip for v in entries) >= MAX_PER_IP
-                        if not local and len(entries) < MAX_UPLOADS and size + sum(v["size"] for v in entries) <= MAX_BYTES:
+                        local = not u and sum(v["ip"] == ip for v in entries) >= MAX_PER_IP
+                        if (not local and (u or len(entries) < MAX_UPLOADS)
+                                and PART * (1 + sum(len(v["got"]) for v in entries)) <= MAX_BYTES):
                             break
-                        old = min((v for v in entries if not local or v["ip"] == ip),
+                        old = min((v for v in entries if v is not u and (not local or v["ip"] == ip)),
                                   key=lambda v: v["last"], default=None)
                         if not old or now - old["last"] <= GIVE_WAY:
                             return "err", "busy", 60
                         self.drop(old["key"])
+                if not u:
                     name = hashlib.sha256(f"{ident}|{h}".encode()).hexdigest()
                     path = os.path.join(self.folder, name)
                     open(path, "xb").close()

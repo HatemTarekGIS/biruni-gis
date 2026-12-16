@@ -290,6 +290,7 @@ The phone opens a static web page (served locally over Wi-Fi/hotspot or from `ht
   `{id,nonce,i,k,size,h,kind,ts,meta}`; the office answers with the parts it still needs (`parts.py`), so an upload goes on where it stopped.
 - Only photos sealed for the office go this way, only from a phone that knows the office's pinned identity, only to an office that says `tp:1`.
 - The phone drops its original only on an acknowledgement with valid BRAK1, BRAK2 and BRAK3 signatures and the hash of its own file. Limits, disk and
-  time errors are unsigned: the photo stays and rests (30 s to 10 min) before this way is tried again. Google Drive, when linked, still carries originals.
-- Limits: 200 unfinished uploads, 60 per address, 1 GB in all, 6 h idle, 3000 parts a minute per address. A body that does not decrypt counts toward the
-  one-minute block of `/x/`; one cut short by the network does not.
+  time errors are unsigned: the photo stays, and this way pauses for every photo (30 s, doubled up to 16 min; a success or a new address starts afresh). A photo the
+  office cannot take rests by itself (10 min, doubled up to 6 h). A refusal the office signed (400, 403) marks the photo on the phone and ends the retries. Google Drive, when linked, still carries originals.
+- Limits: 200 unfinished uploads, 60 per address, 1 GB in all, 6 h idle, 3000 parts a minute per address. Thirty bodies a minute that do not
+  decrypt close `/x/` for a minute to the address they came from, not to the team; one cut short by the network does not count.

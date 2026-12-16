@@ -26,10 +26,10 @@ def framed(obj):
     return len(j).to_bytes(4, "big") + j
 
 
-def post(body, path=None, method="POST", length=None):
+def post(body, path=None, method="POST", length=None, ip="192.0.2.1"):
     con = http.client.HTTPSConnection("127.0.0.1", srv.httpd.server_port, context=ssl._create_unverified_context())
     con.request(method, path or url, body, {"Content-Length": str(length or len(body)),
-                "Content-Type": "text/plain", "Cf-Connecting-Ip": "192.0.2.1"})
+                "Content-Type": "text/plain", "Cf-Connecting-Ip": ip})
     r = con.getresponse()
     data = r.read()
     con.close()
@@ -99,7 +99,7 @@ with tempfile.TemporaryDirectory() as work:
                 assert part(0, id="other002")["need"] == [1, 2]
         with patch.object(parts, "MAX_UPLOADS", 1):
             assert part(0, id="other003")["e"] == "busy"
-        with patch.object(parts, "MAX_BYTES", len(blob)):
+        with patch.object(parts, "MAX_BYTES", parts.PART):
             assert part(0, id="other003")["e"] == "busy"
         with patch.object(parts, "IDLE", 0):
             srv.parts.sweep()
@@ -110,6 +110,14 @@ with tempfile.TemporaryDirectory() as work:
         assert post(b"broken")[0] == 403 and len(srv._x_fails) == 1
         with patch.object(srv, "_x_block_until", time.monotonic()+5):
             assert post(b"blocked")[0] == 429
+        # garbage from one address closes the door to that address only
+        for _ in range(29):
+            post(b"broken")
+        assert post(b"broken")[0] == 429 and post(b"broken", ip="192.0.2.9")[0] == 403
+        srv._x_fails.clear()
+        # an absent or full temporary drive: the office says so, and the phone keeps its photo
+        with patch.object(srv, "parts", None):
+            assert part(0)["e"] == "full"
         old = srv.path() + "photo?m="
         assert post(jpg, old + "bad") == (400, b"")
         code, body = post(jpg, old + quote(json.dumps(dict(meta, id="photo0002"))))
@@ -124,6 +132,16 @@ with tempfile.TemporaryDirectory() as work:
         assert small(meta["id"], jpg[:512])["e"] == "hash"
         assert srv.store.ledger.receipt_info(meta["id"])[1] == base["h"]
         assert small("photo003", b"bad")["status"] == 400
+        # the same photo came by the network first; sealed again and again it is acknowledged, saved once, its receipt unchanged
+        kept = srv.store.ledger.receipt_info("photo0002")[1]
+        while not srv.events.empty():
+            srv.events.get_nowait()
+        for _ in range(2):
+            blob = handover.seal(srv.handover.public, dict(meta, id="photo0002"), jpg)
+            for i in range(3):
+                r = part(i, id="photo0002", h=hashlib.sha256(blob).hexdigest(), size=len(blob))
+            assert r.get("status") == 200 and r["h"] == hashlib.sha256(blob).hexdigest(), r
+        assert srv.events.empty() and srv.store.ledger.receipt_info("photo0002")[1] == kept
         with patch.object(srv.store, "save", side_effect=OSError("disk")):
             assert small("photo004", jpg[:512])["e"] == "full"
         srv.store.block_device(meta["device_id"], "blocked")
@@ -186,6 +204,15 @@ with patch.object(bridge, "TUNNEL", "https://{h}.invalid"), patch.object(tunnel,
         assert not t.stopped.wait(.1)
         ping.side_effect = lambda url, data=None: data is None
         assert t.stopped.wait(2)
+        link.stop()
+    # a cut download: tried again by itself, never given up
+    tries = []
+    with patch.object(tunnel, "find_exe", side_effect=[None, "x", "x", "x"]), \
+            patch.object(tunnel, "download", side_effect=lambda **k: tries.append(1) or (_ for _ in ()).throw(
+                RuntimeError("the downloaded file is not the pinned cloudflared build"))), \
+            patch.object(ladder.random, "uniform", return_value=.001):
+        link = ladder.TunnelLink(123)
+        assert started.get(timeout=3) and tries == [1]
         link.stop()
     gate = threading.Event()
 

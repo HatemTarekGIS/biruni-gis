@@ -906,6 +906,7 @@ function takeTun(h,tt){
   tunTime=Math.max(tunTime,Number(kept(TUNT))||0);
   if((tt||0)<tunTime)return;
   if(Number.isSafeInteger(tt)&&tt>0){tunTime=tt;keep(TUNT,String(tt))}}
+ if(!SIG._tun||SIG._tun.h!==h)TP.fresh();
  LAD.onTun(h)}
 function say(on,key){lastState=key;status(on,key)}
 const direct=()=>!!(dc&&dc.readyState==='open');
@@ -1023,7 +1024,11 @@ async function handleAck(m,line){const f=m&&typeof m==='object'&&typeof m.id==='
  let v3=false;
  if(m.is3!=null){if(!await IDOK(m.ip,m.is3,await ackText3(m))){bad();return}v3=!!ID.pin}
  else if(strictOn()){bad();return}
- if(f.tun&&(!ID.pin||ID.tofu||!v3||!m.is2||m.kind!=='original'||m.status!==200||!f.h||m.h!==f.h)){bad();return}
+ if(f.tun){
+  if(!ID.pin||ID.tofu||!v3||m.kind!=='original'){bad();return}
+  /* the office itself refused this photo: the copy stays on the phone, marked, and is not sent again and again */
+  if(m.status===400||m.status===403){pcProof();acks.delete(m.id);f.resolve({status:m.status,reason:String(m.reason||'').slice(0,200),auth:false});return}
+  if(m.status!==200||!m.is2||!f.h||m.h!==f.h){bad();return}}
  if(m.status===200){
   if(k==='original'&&(m.is2!=null||m.h!=null||m.c!=null)){
    if(m.is2!=null&&!await IDOK(m.ip,m.is2,'BRAK2|'+m.id+'|'+k+'|'+n+'|'+(m.h||'')+'|'+(m.c??0)+'|'+(m.rt??0))){bad();return}
@@ -1194,16 +1199,21 @@ const NOPREV=new Set();
 function lineFresh(){if(typeof DRV==='object')DRV.bad=0;NOPREV.clear();
  if(typeof dreceipts==='function')setTimeout(dreceipts,3000);
  if(typeof copyPoll==='function')setTimeout(copyPoll,1000)}
-/* rest: after a failed upload the photo waits before it goes this way again (the page retries every 5 s: whole photos
-   would go again and again on the surveyor's mobile data) */
-const TP={cap:false,rest:new Map(),
- fits(it){return !!((this.rest.get(it.id)||0)<Date.now()&&it.meta&&(it.meta.sealed===1||it.meta.sealed===true)&&it.blob&&it.blob.size>0&&it.blob.size<=40*1024*1024)},
- ok(){return !!(ID.pin&&!ID.tofu&&this.cap&&SIG._tun&&SIG._tun.up&&!SIG._tun.closed)}};
+/* The page retries every 5 s: whole photos would go again and again on the surveyor's mobile data. So a photo the office
+   cannot take rests (10 min, doubled up to 6 h), and when the way itself fails every photo waits (30 s, doubled up to 16 min;
+   a new address starts afresh). */
+const TP={cap:false,rest:new Map(),until:0,step:0,
+ fresh(){this.until=0;this.step=0},
+ slow(){this.until=Date.now()+30000*Math.pow(2,Math.min(5,this.step++))},
+ hold(id){const n=(this.rest.get(id)||[0])[0]+1;this.rest.set(id,[n,Date.now()+Math.min(21600000,600000*Math.pow(2,n-1))])},
+ fits(it){return !!((this.rest.get(it.id)||[0,0])[1]<Date.now()&&it.meta&&JSON.stringify(it.meta).length<12000&&(it.meta.sealed===1||it.meta.sealed===true)&&it.blob&&it.blob.size>0&&it.blob.size<=40*1024*1024)},
+ can(){return !!(ID.pin&&!ID.tofu&&this.cap&&SIG._tun&&SIG._tun.up&&!SIG._tun.closed)},
+ ok(){return this.until<Date.now()&&this.can()}};
 async function sendTunnel(it){
  if(!TP.ok()||!TP.fits(it)||lineOpen())return 0;
  const id=it.id,nonce=rid(),h=it.h||await blobSha(it.blob),size=it.blob.size,cs=262144,k=Math.ceil(size/cs);
  const meta={...it.meta};if((it.tu||meta.tu)&&SKEW_OK)meta.dt=Math.max(-2592000000,Math.min(2592000000,SKEW));
- let result=0,i=0,rest=30;const tries=new Uint8Array(k);
+ let result=0,i=0,own=false;const tries=new Uint8Array(k);
  const f={kind:'original',nonce,h,tun:true,resolve:r=>{result=r}};
  acks.set(id,f);
  try{while(!result&&TP.ok()&&!lineOpen()&&++tries[i]<=3){
@@ -1215,13 +1225,13 @@ async function sendTunnel(it){
    try{const r=await fetch(SIG._tun.base+'/x/'+BK.topic+'/p',{method:'POST',headers:{'Content-Type':'text/plain'},body,signal:c.signal});
     if(r.status!==200)continue;
     const m=await unseal(await readCapped(r,16384));if(!m||m.id!==id)continue;
-    if(m.t==='rack'){await handleAck(m,false);rest=600;break}   /* a verdict that is no receipt of this photo */
-    if(m.t!=='tp'||m.e||!Array.isArray(m.need)){rest=m.e==='hash'?600:Math.max(30,Math.min(600,+m.ra||60));break}
+    if(m.t==='rack'){await handleAck(m,false);own=true;break}
+    if(m.t!=='tp'||m.e||!Array.isArray(m.need)){own=m.e==='hash'||m.e==='clear';break}
     const j=m.need[0];if(!Number.isInteger(j)||j<0||j>=k)break;i=j}
    catch(e){}finally{clearTimeout(timer)}}
   return result}
  finally{if(acks.get(id)===f)acks.delete(id);
-  if(result)TP.rest.delete(id);else if(!lineOpen())TP.rest.set(id,Date.now()+rest*1000)}}
+  if(result){TP.rest.delete(id);TP.fresh()}else if(own)TP.hold(id);else if(!lineOpen())TP.slow()}}
 async function sendItem(it){
  if(lineOpen()&&typeof driveFirst==='function'&&driveFirst(it)){
   if(it.prevSent||!it.prev||NOPREV.has(it.id))return 0;

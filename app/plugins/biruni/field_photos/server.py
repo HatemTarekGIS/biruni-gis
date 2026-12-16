@@ -1286,8 +1286,9 @@ class PhotoStore:
             self._check_sender(rec, sk, meta if isinstance(meta, dict) else None, data)
             old = self.records.get(rec["id"])
             if old is not None:
-                # A colliding upload must not replace the receipt hash of a different original.
-                if rec["route"] == "tunnel" and not old.get("preview") and old.get("ssha") != ssha:
+                # by the tunnel: another photo under this id, or this photo sealed again, leaves the kept record as it is
+                if rec["route"] == "tunnel" and not old.get("preview") and (
+                        (old.get("sha") and old["sha"] != sha) or (old.get("ssha") and old["ssha"] != ssha)):
                     return old, False
                 if not old.get("preview") or rec.get("preview"):
                     if not old.get("preview"):
@@ -1464,7 +1465,7 @@ class PhotoServer:
         self.org_host = ""
         self._xout_seq = 0
         self._xlock = threading.Lock()
-        self._x_fails = deque()
+        self._x_fails = {}   # address -> [times of bodies that did not open, blocked until]
         self._x_block_until = 0.0
         self._stopping = False
         # limits on what a remote client can make this server do (photo posts, wrong addresses)
@@ -1515,14 +1516,24 @@ class PhotoServer:
                 until = server._tok_block.get(ip, 0.0)
             return time.monotonic() < until
 
-        def _x_fail():
+        def _x_fail(ip):
+            """A body that did not open: 30 in a minute close /x/ to that address, not to the rest of the team."""
             now = time.monotonic()
             with server._xlock:
-                while server._x_fails and now - server._x_fails[0] > 60.0:
-                    server._x_fails.popleft()
-                server._x_fails.append(now)
-                if len(server._x_fails) >= 30:
-                    server._x_block_until = now + 60.0
+                if len(server._x_fails) > 4096:
+                    for k in [k for k, v in server._x_fails.items() if v[1] < now and now - v[0][-1] > 60.0]:
+                        del server._x_fails[k]
+                f = server._x_fails.setdefault(ip, [deque(), 0.0])
+                while f[0] and now - f[0][0] > 60.0:
+                    f[0].popleft()
+                f[0].append(now)
+                if len(f[0]) >= 30:
+                    f[1] = now + 60.0
+
+        def _x_blocked(ip):
+            now = time.monotonic()
+            with server._xlock:
+                return now < server._x_block_until or now < server._x_fails.get(ip, (None, 0.0))[1]
 
         class Handler(BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
@@ -1687,13 +1698,11 @@ class PhotoServer:
                 return True
 
             def _handle_x(self, topic, parts):
-                if server.ladder is None or not secrets.compare_digest(topic, server.ladder.topic):
+                if server.ladder is None or not secrets.compare_digest(topic.encode(), server.ladder.topic.encode()):
                     self.close_connection = True
                     self._send(404, cors=True)
                     return
-                with server._xlock:
-                    blocked = time.monotonic() < server._x_block_until
-                if blocked:
+                if _x_blocked(self._peer()):
                     self.close_connection = True
                     self._send(429, cors=True)
                     return
@@ -1703,7 +1712,7 @@ class PhotoServer:
                     n = -1
                 if n < 0 or n > 90 * 1024:
                     self.close_connection = True
-                    _x_fail()
+                    _x_fail(self._peer())
                     self._send(403, cors=True)
                     return
                 if n > 0:
@@ -1714,7 +1723,7 @@ class PhotoServer:
                     s = data.decode("utf-8", "replace")
                     obj = server.ladder.open(s)
                     if obj is None:
-                        _x_fail()
+                        _x_fail(self._peer())
                         self._send(403, cors=True)
                         return
                     if obj.get("t") == "lpos":
@@ -1739,10 +1748,10 @@ class PhotoServer:
                 from .parts import PART
 
                 ladder = server.ladder
-                if not ladder or topic != ladder.topic:
+                if not ladder or not secrets.compare_digest(topic.encode(), ladder.topic.encode()):
                     self.close_connection = True
                     return self._send(404, cors=True)
-                if time.monotonic() < server._x_block_until:
+                if _x_blocked(self._peer()):
                     self.close_connection = True
                     return self._send(429, cors=True)
                 try:
@@ -1759,7 +1768,7 @@ class PhotoServer:
                 opened = ladder.open_part(body)
                 if opened is None:
                     self.close_connection = True
-                    _x_fail()
+                    _x_fail(self._peer())
                     return self._send(403, cors=True)
                 hdr, data = opened
                 reply = server._part_reply(hdr, data, self._peer())
@@ -1964,6 +1973,10 @@ class PhotoServer:
             self.session_photos += 1
             self.events.put(("photo", rec))
         c, h, _ = self.store.ledger.receipt_info(rec["id"])
+        if original is not None:   # a receipt names the phone's own file, and only when this very photo is kept here
+            if not new and rec.get("ssha") != ssha and rec.get("sha") != hashlib.sha256(data).hexdigest():
+                return 409, {}
+            h = ssha
         return 200, {"ok": True, "id": rec["id"], "c": c, "h": h or ssha, "rt": int(time.time() * 1000)}
 
     def _held(self, ident, h):
@@ -1981,6 +1994,8 @@ class PhotoServer:
             ident = ""
         reply = {"t": "tp", "id": ident}
         parts = self.parts
+        if parts is None:
+            return dict(reply, e="full", ra=300)
         result = parts.put(hdr, data, peer)
         if result[0] == "need":
             return dict(reply, need=result[1])
@@ -1989,7 +2004,7 @@ class PhotoServer:
         path, h = result[1], hdr["h"]
         if path:
             try:
-                with open(path, "rb") as f:
+                with parts.finishing, open(path, "rb") as f:   # two at a time: each holds its photo in memory
                     code, obj = self.take_photo(hdr["meta"], f.read(), peer, original=ident)
             except OSError:
                 return dict(reply, e="full", ra=300)
@@ -2001,7 +2016,9 @@ class PhotoServer:
                 return dict(reply, e="hash", ra=30)
             if code not in (200, 400, 403):
                 return dict(reply, e="full", ra=300)
-            if code == 200 and (obj["id"] != ident or obj["h"] != h or not self._held(ident, h)):
+            r = self.store.records.get(ident) or {}
+            if code == 200 and (obj["id"] != ident or obj["h"] != h or r.get("preview")
+                                or not os.path.isfile(r.get("photo") or "")):
                 return dict(reply, e="hash", ra=30)
         else:
             c, _, _ = self.store.ledger.receipt_info(ident)
@@ -2033,8 +2050,12 @@ class PhotoServer:
 
         if self.parts:
             self.parts.close()
-        self.parts = PartStore(self.store, self._held)
-        self.httpd.service_actions = self.parts.sweep
+        self.parts, self.httpd.service_actions = None, lambda: None
+        try:
+            self.parts = PartStore(self.store, self._held)
+            self.httpd.service_actions = self.parts.sweep
+        except OSError:   # no room or no right to the temporary folder: the other ways go on without this one
+            pass
         self.ladder = Ladder(key)
         self.ladder.inner_open = self.handover.open   # lpos v2: positions sealed for this computer
         self._rl_key = key
@@ -2046,7 +2067,7 @@ class PhotoServer:
         self.tunnel_host = ""
         self.org_host = ""
         self._xout_seq = 0
-        self._x_fails = deque()
+        self._x_fails = {}   # address -> [times of bodies that did not open, blocked until]
         self._x_block_until = 0.0
 
     def refresh_recipients(self):
@@ -2142,7 +2163,7 @@ class PhotoServer:
         if self.ladder is not None:
             d["lad"] = 1
             with self._xlock:
-                d.update(tun=self.tunnel_host or "", tt=self.tunnel_tt, tp=1)
+                d.update(tun=self.tunnel_host or "", tt=self.tunnel_tt, tp=1 if self.parts else 0)
             d["org"] = self.org_host or ""
         return json.dumps(d, ensure_ascii=False).encode("utf-8")
 
@@ -3461,7 +3482,7 @@ function status(on,key){lastSt=[on,key];const b=$('st');
  if(on){b.classList.add('hide')}else{
   b.textContent=key==='ladVia'&&typeof LAD==='object'
    ?(T.ladVia||'Sending through: {name}').replace('{name}',LAD.viaName())
-   :key==='relayMode'&&T.tunMode&&typeof TP==='object'&&TP.ok()&&!drvLinked()?T.tunMode:(T[key]||key);
+   :key==='relayMode'&&T.tunMode&&typeof TP==='object'&&TP.can()&&!drvLinked()?T.tunMode:(T[key]||key);
   if(key!=='connecting'&&key!=='ladVia'&&key!=='relayMode'&&key!=='relayUp'&&drvLinked())b.textContent=T.offDrive||b.textContent;
   b.classList.remove('hide')}}
 let tt=null;function toast(s){const t=$('toast');t.textContent=s;t.classList.add('show');clearTimeout(tt);

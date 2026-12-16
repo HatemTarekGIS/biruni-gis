@@ -345,18 +345,14 @@ class TunnelLink:
     def _run(self):
         from . import tunnel
 
-        delay = self.BACKOFF
+        delay, refused = self.BACKOFF, 0
         while not self._stop.is_set():
             up = None
             try:
                 exe = tunnel.find_exe() or tunnel.download(cancelled=self._stop.is_set)
                 if self._stop.is_set():
                     return
-                try:
-                    t = tunnel.Tunnel(exe, self.port)
-                except PermissionError as e:
-                    self._events.put(("error", str(e)))
-                    return
+                t = tunnel.Tunnel(exe, self.port)
                 with self._lock:
                     if self._stop.is_set():
                         t.stop()
@@ -379,11 +375,13 @@ class TunnelLink:
                     elif kind in ("ended", "error"):
                         why = str(val)
                         break
-            except (OSError, RuntimeError) as e:
+            except Exception as e:  # noqa: BLE001 - whatever it was, the tunnel is tried again, never given up in silence
                 why = str(e)
                 if any(word in why.lower() for word in ("pinned", "not signed", "refused exe")):
-                    self._events.put(("error", why))
-                    return
+                    # a cut download, an antivirus at the file, or a wrong program (never started): once more soon, then
+                    # every hour, so that 55 MB are not downloaded again and again
+                    refused += 1
+                    delay = 60 if refused == 1 else 3600
             finally:
                 self._close()
             if self._stop.is_set():
@@ -391,7 +389,7 @@ class TunnelLink:
             self._events.put(("down" if up is not None else "error", why))
             if up is not None and time.monotonic() - up >= 600:
                 delay = self.BACKOFF
-            self._stop.wait(min(600, delay * random.uniform(1, 1.25)))
+            self._stop.wait(delay * random.uniform(1, 1.25))
             delay = min(600, delay * 2)
 
     @staticmethod
