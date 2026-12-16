@@ -15,7 +15,8 @@
 ## 2. Code signing (removes the "Windows protected your PC" warning)
 
 Free for open-source projects through the **SignPath Foundation**
-(https://signpath.org). One-time steps:
+(https://signpath.org). First application (December 2026): declined for now, because the project does not have enough
+public visibility yet (stars, articles, discussions); they invite a new application later. One-time steps:
 
 1. Publish the source on GitHub with an OSI licence (GPL-2.0-or-later ✓).
 2. Add a *Code signing policy* section to the README (who signs, from which

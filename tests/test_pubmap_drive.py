@@ -454,7 +454,7 @@ check(link and not said(), "published")
 fid = d.map["file"]
 F = G.files[fid]
 check(f"#f={fid}&k=" in link and d.link == link and not d.result_box.isHidden(), "one link, with the file's address in it")
-check(F["name"].startswith("biruni-map-") and "Plots" not in json.dumps({k: v for k, v in F.items() if k != "data"}) and b"P7" not in F["data"],
+check(F["name"].startswith("biruni-map-") and "Plots" not in json.dumps({k: v for k, v in F.items() if k != "data"}) and b"Plots" not in F["data"],
       "Google sees a name that says nothing and encrypted content")
 check(G.max_piece <= 4096 < len(F["data"]), "uploaded in pieces")
 check({"role": "reader", "type": "anyone", "allowFileDiscovery": False} in G.forms and G.perms[fid] == ["anyoneWithLink"], "shared by link, read only, not searchable")

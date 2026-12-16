@@ -151,10 +151,10 @@ trademarks of their owners; Biruni GIS is not affiliated with or endorsed by the
 
 ## Code signing policy
 
-Release installers are built from this repository by `scripts/build.ps1` and signed only
-from that build. Free code signing is provided by [SignPath.io](https://about.signpath.io),
-certificate by [SignPath Foundation](https://signpath.org) (once the application is
-approved; until then installers are unsigned).
+Release installers are built from this repository by `scripts/build.ps1`. They are not
+code-signed yet; a SHA-256 is published with each release. Once a code-signing certificate
+is available, only installers from that build will be signed. The updates that Biruni GIS
+downloads for itself are signed with the project's own key and verified before use.
 
 - Committers and reviewers: the repository owner (HatemTarekGIS) and collaborators they add.
 - Approvers: the repository owner.

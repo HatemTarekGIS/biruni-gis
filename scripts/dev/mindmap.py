@@ -516,7 +516,7 @@ class Atlas:
                     if not fn:
                         f["entry"] = self.s.location(node.value.id, node.attr)
                 else:
-                    fn = methods["_install_handlers"] if key == "handlers" else docks[key]
+                    fn = methods[{"handlers": "_install_handlers", "engine texts": "initGui"}[key]] if key not in docks else docks[key]
                 if fn:
                     f["entry"] = dict(f=self.s.modules["plugin"], line=fn.lineno, name=fn.name)
                     indices.update(self.s.modules[x] for _, x, _ in imports(fn, "plugin", self.s.modules))
