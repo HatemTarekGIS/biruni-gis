@@ -450,8 +450,8 @@ def _verdict(found, lang):
     stops = sum(1 for lv, _ in found if lv == STOP)
     warns = sum(1 for lv, _ in found if lv == WARN)
     if stops:
-        return (STOP, say({"ar": "لا يمكن التشغيل بعد: أصلح ما عليه علامة ✖ أولًا.",
-                           "en": "Not ready yet: fix the items marked ✖ first."}, lang))
+        return (STOP, say({"ar": "لا يمكن التشغيل بعد: أصلح ما عليه العلامة الحمراء أولًا.",
+                           "en": "Not ready yet: fix the items marked in red first."}, lang))
     if warns:
         return (WARN, say({"ar": "يمكن التشغيل، لكن انتبه للتحذيرات ({w}) عند قراءة النتيجة.",
                            "en": "Ready to run, but keep the {w} warnings in mind when reading the result."},

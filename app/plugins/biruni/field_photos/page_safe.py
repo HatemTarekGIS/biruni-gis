@@ -210,12 +210,12 @@ function updatePersistBanner(){const b=$('persistWarn');if(!b)return;
  b.textContent=T.persistWarn||'Browser storage is not marked persistent. Keep this page open or export a backup bundle before closing.';
  b.classList.toggle('hide',!persistRefused)}
 function updateQuotaBanner(){const b=$('quotaWarn');if(!b)return;
- b.textContent='⚠ '+(T.quotaStop||'Phone storage is full. Capture is stopped so queued items are not lost — connect to the office or export a backup bundle.');
+ b.textContent=''+(T.quotaStop||'Phone storage is full. Capture is stopped so queued items are not lost — connect to the office or export a backup bundle.');
  b.classList.toggle('red',quotaStopped);
  b.classList.toggle('hide',!quotaStopped)}
 function updateLowSpaceBanner(){const b=$('lowSpaceWarn');if(!b)return;
  const show=lowSpaceWarn&&!quotaStopped&&spaceFreeBytes!=null;
- b.textContent=show?('⚠ '+(T.spaceFree||'Free space on phone: {s}').replace('{s}',fmtBytes(spaceFreeBytes))):'';
+ b.textContent=show?(''+(T.spaceFree||'Free space on phone: {s}').replace('{s}',fmtBytes(spaceFreeBytes))):'';
  b.classList.toggle('hide',!show)}
 function updateSpaceInfo(){const el=$('spaceInfo');if(!el)return;
  el.textContent=spaceFreeBytes!=null?(T.spaceFree||'Free space on phone: {s}').replace('{s}',fmtBytes(spaceFreeBytes)):''}
@@ -302,7 +302,7 @@ function updateMemBanner(){
  const b=$('memWarn');if(!b)return;
  const n=mem.length;
  if(!n){b.classList.add('hide');b.textContent='';return}
- b.textContent='⚠ '+(T.memOnlyWarn||'{n} photos are held in memory only. Do not close this page.').replace('{n}',n);
+ b.textContent=''+(T.memOnlyWarn||'{n} photos are held in memory only. Do not close this page.').replace('{n}',n);
  b.classList.remove('hide');
 }
 async function safeRetryMem(){
@@ -344,7 +344,7 @@ function updateRescueBanner(){
  const b=$('rescueWarn'),txt=$('rescueText'),btn=$('rescueBtn');
  if(!b)return;
  if(!safeRescueItem){b.classList.add('hide');return}
- if(txt)txt.textContent='⚠ '+(T.rescueWarn||'Storage is full. This photo is not saved safely - share it now.');
+ if(txt)txt.textContent=''+(T.rescueWarn||'Storage is full. This photo is not saved safely - share it now.');
  if(btn)btn.textContent=T.rescueBtn||'Share now';
  b.classList.remove('hide');
 }
@@ -430,7 +430,7 @@ async function updateOrphanBanner(){
  if(b){
   if(!n){b.classList.add('hide');b.textContent=''}
   else{
-   b.textContent='⚠ '+(T.orphanWarn||'{n} items from another office link are still on this phone.').replace('{n}',n);
+   b.textContent=''+(T.orphanWarn||'{n} items from another office link are still on this phone.').replace('{n}',n);
    b.classList.remove('hide');
   }
  }
@@ -443,7 +443,7 @@ async function updateDamagedBanner(){
  if(b){
   if(!n){b.classList.add('hide');b.textContent=''}
   else{
-   b.textContent='⚠ '+(T.damagedWarn||'{n} items are damaged on this phone. Export a backup file now.').replace('{n}',n);
+   b.textContent=''+(T.damagedWarn||'{n} items are damaged on this phone. Export a backup file now.').replace('{n}',n);
    b.classList.remove('hide');
   }
  }
@@ -544,7 +544,7 @@ async function updateUnsentBanner(){
  const days=Math.floor(Math.max(0,now-oldest)/86400000);
  if(days<3){b.classList.add('hide');b.classList.remove('amber','red');return {n:a.length,days:days,level:''}}
  const level=days>=5?'red':'amber';
- b.textContent='⚠ '+(T.unsentBanner||'{n} items not protected for {d} days').replace('{n}',a.length).replace('{d}',days);
+ b.textContent=''+(T.unsentBanner||'{n} items not protected for {d} days').replace('{n}',a.length).replace('{d}',days);
  b.classList.remove('hide','amber','red');b.classList.add(level);
  return {n:a.length,days:days,level:level}}
 

@@ -429,9 +429,9 @@ def summary_text(findings):
     """All findings as plain text (for a message box or a report)."""
     if not findings:
         return tr("No coordinate-system problems found: the layers should line up.")
-    mark = {"error": "✖", "warning": "!", "info": "i"}
+    mark = {"error": tr("Error"), "warning": tr("Warning"), "info": tr("Note")}
     lines = []
     for f in findings:
-        head = f"{mark[f.severity]} {f.layer_name + ': ' if f.layer_name else ''}{f.title}"
+        head = f"{mark[f.severity]}: {f.layer_name + ': ' if f.layer_name else ''}{f.title}"
         lines.append(head + "\n   " + f.detail.replace("\n", "\n   "))
     return "\n\n".join(lines)

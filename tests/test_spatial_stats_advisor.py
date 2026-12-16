@@ -185,8 +185,8 @@ dlg.set_fields("y", ["x1", "x2"])
 check(dlg.current_parameters() == {"INPUT": reg.id(), "DEPENDENT": "y", "EXPLANATORY": ["x1", "x2"]},
       f"window prefill: {dlg.current_parameters()}")
 items = [dlg.checks.item(i).text() for i in range(dlg.checks.count())]
-check(any(t.startswith("⚠") and "GWR" in t for t in items) and any(t.startswith("✓") for t in items),
-      "checklist shows ✓ and ⚠ marks")
+check(any("GWR" in t for t in items) and all(not dlg.checks.item(i).icon().isNull() for i in range(dlg.checks.count())),
+      "every line of the checklist has its sign")
 check(dlg.open_btn.isEnabled(), "the tool can be opened")
 check(not dlg.multi.isHidden() and dlg.field2.isHidden(), "explanatory variables shown as a check list")
 if dlg.select_question("similar"):

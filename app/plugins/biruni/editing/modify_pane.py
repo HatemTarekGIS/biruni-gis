@@ -700,7 +700,7 @@ class ModifyFeaturesPane(QDockWidget):
             table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
             table.setMinimumHeight(180)
             bv.addWidget(table)
-            btn = QPushButton(tr("Drag vertices on the map (vertex tool)"))
+            btn = QPushButton(tr("Drag vertices on the map"))
             btn.setObjectName("ModifySecondary")
             btn.clicked.connect(self._vertex_tool)
             bv.addWidget(btn)

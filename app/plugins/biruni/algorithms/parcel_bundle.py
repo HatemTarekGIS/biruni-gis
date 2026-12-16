@@ -436,11 +436,11 @@ class ParcelBundle(BiruniAlgorithm):
             errors, warnings = preflight(g, work, deed_area, area_tol, {tr("Owner"): info["owner"]})
             for w in warnings:
                 feedback.pushWarning(f"{title}: {w}")
-                log.append(f"{title}: ⚠ {w}")
+                log.append(f"{title}: {w}")
             if errors:
                 for e in errors:
                     feedback.reportError(f"{title}: {e}", fatalError=False)
-                    log.append(f"{title}: ✖ {e}")
+                    log.append(f"{title}: {e}")
                 skipped.append(num)
                 continue
             desc = describe_geometry(g, finder, f.id(), style, default)

@@ -153,8 +153,8 @@ class MapSheetDialog(QDialog):
         v.addWidget(self.parcel_info)
         self.parcel = self._selected_polygon()
         if self.parcel:
-            self.parcel_info.setText("✓ " + tr("The selected polygon gets a corner coordinates table and "
-                                               "numbered corners."))
+            self.parcel_info.setText(tr("The selected polygon gets a corner coordinates table and "
+                                        "numbered corners."))
         bb = QDialogButtonBox()
         self.pdf_btn = bb.addButton(tr("Save as PDF"), QDialogButtonBox.ButtonRole.AcceptRole)
         self.edit_btn = bb.addButton(tr("Open in layout designer"), QDialogButtonBox.ButtonRole.ActionRole)

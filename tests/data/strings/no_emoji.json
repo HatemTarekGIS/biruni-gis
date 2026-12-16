@@ -1,0 +1,26 @@
+{
+ "es": {
+  "{f} (locked)": "{f} (bloqueado)",
+  "Best: {m}": "La mejor: {m}"
+ },
+ "fa": {
+  "{f} (locked)": "{f} (قفل)",
+  "Best: {m}": "بهترین: {m}"
+ },
+ "fr": {
+  "{f} (locked)": "{f} (verrouillé)",
+  "Best: {m}": "La meilleure : {m}"
+ },
+ "pt_BR": {
+  "{f} (locked)": "{f} (bloqueado)",
+  "Best: {m}": "A melhor: {m}"
+ },
+ "tr": {
+  "{f} (locked)": "{f} (kilitli)",
+  "Best: {m}": "En uygunu: {m}"
+ },
+ "ar": {
+  "{f} (locked)": "{f} (مقفل)",
+  "Best: {m}": "الأنسب: {m}"
+ }
+}

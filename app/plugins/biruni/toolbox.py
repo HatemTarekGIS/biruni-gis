@@ -211,7 +211,7 @@ class ToolboxDock(QDockWidget):
             self.info_label.setText(f"<span>{html.escape(tr('Choose a tool to see what it does.'))}</span>")
             return
         fav = key in self._favorites()
-        self.fav_btn.setText(("★ " + tr("Remove from favorites")) if fav else ("☆ " + tr("Add to favorites")))
+        self.fav_btn.setText(tr("Remove from favorites") if fav else tr("Add to favorites"))
         help_text = tool.help if "<" in tool.help else html.escape(tool.help)
         self.info_label.setText(f"<b>{html.escape(tool.name)}</b><br><span>{help_text}</span>")
 

@@ -2410,12 +2410,12 @@ def phone_texts(tr):
             "patEmail": tr("a valid email address"), "patPlate": tr("a plate number (3 to 12 letters or digits)"),
             # no-loss item states, copy counts & end-of-day reminder (phase P1)
             "stPhone": tr("Saved on the phone"),
-            "stCloud": tr("☁️ Reached the cloud, waiting for the office"),
+            "stCloud": tr("↑ Reached the cloud, waiting for the office"),
             "stOffice": tr("Reached the office (1 copy)"),
             "stSafe": tr("✓✓ Protected (2 copies)"),
             "stRefused": tr("Refused by the office"),
             "stRefusedWhy": tr("Refused: {r}"),
-            "countCloud": tr("☁️ {n} in the cloud, waiting for the office"),
+            "countCloud": tr("↑ {n} in the cloud, waiting for the office"),
             "countOffice": tr("{n} at the office, waiting for 2nd copy"),
             "countSafe": tr("✓✓ {n} protected (2 copies)"),
             "countRefused": tr("{n} refused — kept on this phone"),
@@ -2433,9 +2433,9 @@ def phone_texts(tr):
             "consNo": tr("No, photos only"),
             "consWithdraw": tr("Withdraw consent"),
             "trkOff": tr("Location sharing: off"),
-            "trkPhoto": tr("📍 Only with each photo"),
-            "trkEvery": tr("📍 Every {m} min"),
-            "trkLive": tr("📍 Live"),
+            "trkPhoto": tr("Only with each photo"),
+            "trkEvery": tr("Every {m} min"),
+            "trkLive": tr("Live"),
             "trkHours": tr("Work hours: {h}")}
 
 
@@ -2448,9 +2448,9 @@ _PHONE_I18N_P5 = {
         "consNo": "لا، الصور فقط",
         "consWithdraw": "سحب الموافقة",
         "trkOff": "مشاركة الموقع: متوقفة",
-        "trkPhoto": "📍 مع كل صورة فقط",
-        "trkEvery": "📍 كل {m} د",
-        "trkLive": "📍 مباشر",
+        "trkPhoto": "مع كل صورة فقط",
+        "trkEvery": "كل {m} د",
+        "trkLive": "مباشر",
         "trkHours": "ساعات العمل: {h}",
     },
     "es": {
@@ -2461,9 +2461,9 @@ _PHONE_I18N_P5 = {
         "consNo": "No, solo fotos",
         "consWithdraw": "Retirar consentimiento",
         "trkOff": "Compartir ubicación: desactivado",
-        "trkPhoto": "📍 Solo con cada foto",
-        "trkEvery": "📍 Cada {m} min",
-        "trkLive": "📍 En vivo",
+        "trkPhoto": "Solo con cada foto",
+        "trkEvery": "Cada {m} min",
+        "trkLive": "En vivo",
         "trkHours": "Horario laboral: {h}",
     },
     "fa": {
@@ -2474,9 +2474,9 @@ _PHONE_I18N_P5 = {
         "consNo": "نه، فقط عکس‌ها",
         "consWithdraw": "لغو رضایت",
         "trkOff": "اشتراک‌گذاری موقعیت: خاموش",
-        "trkPhoto": "📍 فقط همراه هر عکس",
-        "trkEvery": "📍 هر {m} دقیقه",
-        "trkLive": "📍 زنده",
+        "trkPhoto": "فقط همراه هر عکس",
+        "trkEvery": "هر {m} دقیقه",
+        "trkLive": "زنده",
         "trkHours": "ساعات کاری: {h}",
     },
     "fr": {
@@ -2487,9 +2487,9 @@ _PHONE_I18N_P5 = {
         "consNo": "Non, photos uniquement",
         "consWithdraw": "Retirer le consentement",
         "trkOff": "Partage de position : désactivé",
-        "trkPhoto": "📍 Seulement avec chaque photo",
-        "trkEvery": "📍 Toutes les {m} min",
-        "trkLive": "📍 En direct",
+        "trkPhoto": "Seulement avec chaque photo",
+        "trkEvery": "Toutes les {m} min",
+        "trkLive": "En direct",
         "trkHours": "Heures de travail : {h}",
     },
     "pt_BR": {
@@ -2500,9 +2500,9 @@ _PHONE_I18N_P5 = {
         "consNo": "Não, apenas fotos",
         "consWithdraw": "Retirar consentimento",
         "trkOff": "Compartilhamento de localização: desligado",
-        "trkPhoto": "📍 Só com cada foto",
-        "trkEvery": "📍 A cada {m} min",
-        "trkLive": "📍 Ao vivo",
+        "trkPhoto": "Só com cada foto",
+        "trkEvery": "A cada {m} min",
+        "trkLive": "Ao vivo",
         "trkHours": "Horário de trabalho: {h}",
     },
     "tr": {
@@ -2513,9 +2513,9 @@ _PHONE_I18N_P5 = {
         "consNo": "Hayır, yalnızca fotoğraflar",
         "consWithdraw": "Onayı geri çek",
         "trkOff": "Konum paylaşımı: kapalı",
-        "trkPhoto": "📍 Yalnızca her fotoğrafla",
-        "trkEvery": "📍 Her {m} dk",
-        "trkLive": "📍 Canlı",
+        "trkPhoto": "Yalnızca her fotoğrafla",
+        "trkEvery": "Her {m} dk",
+        "trkLive": "Canlı",
         "trkHours": "Çalışma saatleri: {h}",
     },
 }
@@ -3397,7 +3397,7 @@ async function blobSha(b){if(!b||typeof b.arrayBuffer!=='function')return '';
  const u=new Uint8Array(await crypto.subtle.digest('SHA-256',await b.arrayBuffer()));
  let s='';for(let i=0;i<u.length;i++)s+=u[i].toString(16).padStart(2,'0');return s}
 function itemSt(x){return (x&&typeof x.st==='number')?x.st:0}
-function badgeFor(x){const st=itemSt(x);return st===3?'✓✓':st===2?'✓':st===1?'☁️':st===9?'✗':(x&&x.prevSent?'◐':'⏳')}
+function badgeFor(x){const st=itemSt(x);return st===3?'✓✓':st===2?'✓':st===1?'↑':st===9?'✗':(x&&x.prevSent?'◐':'…')}
 async function sealRecord(it){if(!it)return it;
  const st=itemSt(it),c=typeof it.c==='number'?it.c:0,at=it.at||NOW(),tu=it.tu||(it.meta&&it.meta.tu)||(!SKEW_OK?1:0);
  if(it.meta&&it.meta.sealed){
@@ -3488,7 +3488,7 @@ function status(on,key){lastSt=[on,key];const b=$('st');
 let tt=null;function toast(s){const t=$('toast');t.textContent=s;t.classList.add('show');clearTimeout(tt);
  tt=setTimeout(()=>t.classList.remove('show'),2200)}
 function mark(id,s,why){const e=document.querySelector('[data-id="'+id+'"] .badge');if(!e)return;e.textContent=s;
- e.className='badge'+((s==='✓'||s==='✓✓')?' ok':s==='✗'?' bad':s==='☁️'?' cloud':'');
+ e.className='badge'+((s==='✓'||s==='✓✓')?' ok':s==='✗'?' bad':s==='↑'?' cloud':'');
  if(why)e.title=String(why);else e.removeAttribute('title')}
 let SENT_LOADED=false;
 async function count(){if(!SENT_LOADED){SENT_LOADED=true;sent=Math.max(sent,sentLoad())}const a=(await all()).filter(x=>!x.cap),
@@ -3502,7 +3502,7 @@ async function count(){if(!SENT_LOADED){SENT_LOADED=true;sent=Math.max(sent,sent
  let wt=wt0;
  if(n1||n2||n9){const parts=[];
   if(n0)parts.push(wt0);
-  if(n1)parts.push((T.countCloud||'☁️ {n} in the cloud, waiting for the office').replace('{n}',n1));
+  if(n1)parts.push((T.countCloud||'↑ {n} in the cloud, waiting for the office').replace('{n}',n1));
   if(n2)parts.push((T.countOffice||'{n} at the office, waiting for 2nd copy').replace('{n}',n2));
   if(n9)parts.push((T.countRefused||'{n} refused — kept on this phone').replace('{n}',n9));
   wt=parts.join(' · ')}
@@ -3669,9 +3669,9 @@ function plMode(){if(GPSMODE)return 'live';
  if(!plHasConsent(lst,rawM))return 'off';
  if(!plInHours(lst.hours,lst.tz,NOW()))return 'off';
  return rawM}
-function plModeText(m){if(m==='photo')return T.trkPhoto||'📍 Only with each photo';
- if(m==='1'||m==='5'||m==='15')return (T.trkEvery||'📍 Every {m} min').replace('{m}',m);
- if(m==='live')return T.trkLive||'📍 Live';
+function plModeText(m){if(m==='photo')return T.trkPhoto||'Only with each photo';
+ if(m==='1'||m==='5'||m==='15')return (T.trkEvery||'Every {m} min').replace('{m}',m);
+ if(m==='live')return T.trkLive||'Live';
  return T.trkOff||'Location sharing: off'}
 function plFmtMin(m){const h=Math.floor(m/60),mm=m%60;return String(h).padStart(2,'0')+':'+String(mm).padStart(2,'0')}
 function plHoursText(hrs){if(!Array.isArray(hrs)||!hrs.length)return '';
@@ -3683,7 +3683,7 @@ function plHoursText(hrs){if(!Array.isArray(hrs)||!hrs.length)return '';
 var CONS_REOPEN=false;
 function plOpenConsent(reopen){const v=plGet();if(!v||!v.lst||!$('consSheet'))return false;
  CONS_REOPEN=!!reopen;
- const lst=v.lst,rawM=plRawMode(lst),mTxt=plModeText(rawM).replace(/^📍\s*/,'');
+ const lst=v.lst,rawM=plRawMode(lst),mTxt=plModeText(rawM).replace(/^\s+/,'');
  if($('consTitle'))$('consTitle').textContent=T.consTitle||'Location sharing with the office';
  if($('consBody'))$('consBody').textContent=(T.consBody||'The office requested location sharing in mode: {mode}. If you decline, you can still take photos and each photo keeps its own coordinates.').replace('{mode}',mTxt);
  const hTxt=plHoursText(lst.hours);
@@ -4370,7 +4370,7 @@ async function checkEod(force){
  const s0=a.filter(x=>itemSt(x)===0).length,s1=a.filter(x=>itemSt(x)===1).length,
   s2=a.filter(x=>itemSt(x)===2).length,s9=a.filter(x=>itemSt(x)===9).length,parts=[];
  if(s0)parts.push((T.waitingPhotos||'{n} photos waiting').replace('{n}',s0));
- if(s1)parts.push((T.countCloud||'☁️ {n} in the cloud, waiting for the office').replace('{n}',s1));
+ if(s1)parts.push((T.countCloud||'↑ {n} in the cloud, waiting for the office').replace('{n}',s1));
  if(s2)parts.push((T.countOffice||'{n} at the office, waiting for 2nd copy').replace('{n}',s2));
  if(s9)parts.push((T.countRefused||'{n} refused — kept on this phone').replace('{n}',s9));
  if(posN)parts.push((T.ladKeep||'{n} positions kept on the phone').replace('{n}',posN));
@@ -4459,7 +4459,7 @@ $('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f
  const it={id:meta.id,blob:blob,meta:meta,room:ROOM};pending=null;CAPSEL=null;
  const saved=await put(it);
  if(mem.some(x=>x.id===saved.id)&&typeof safeRescue==='function')safeRescue(saved);
- thumb(it,'⏳');$('note').value='';if(!capBind)afterShot();
+ thumb(it,'…');$('note').value='';if(!capBind)afterShot();
  tellPos(true,'shot');
  toast(wmsg?T.kept+' · '+wmsg:T.kept);count();flush();if(typeof drivePump==='function')drivePump();if(typeof mbPump==='function')mbPump()};
 $('langBtn').onclick=()=>{const box=$('langs');box.textContent='';Object.keys(ALL).forEach(k=>{const b=document.createElement('button');

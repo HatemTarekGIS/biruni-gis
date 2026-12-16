@@ -257,8 +257,10 @@ class StudioDialog(QDialog):
         if not found:
             self.findings.addItem(tr("No problems found."))
         for f in found:
-            it = QListWidgetItem(f"{'⚠' if getattr(f, 'severity', '') in ('error', 'warning') else 'ℹ'}  "
-                                 f"{f.title} — {f.detail}")
+            it = QListWidgetItem(f"{f.title}: {f.detail}")
+            serious = getattr(f, "severity", "") in ("error", "warning")
+            it.setIcon(icons.icon("alert-triangle" if serious else "info-circle",
+                                  _tokens(self.plugin)["warning" if serious else "info"]))
             it.setData(Qt.ItemDataRole.UserRole, f)
             self.findings.addItem(it)
         self._found = found

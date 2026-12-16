@@ -7,11 +7,12 @@ from qgis.PyQt.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayo
                                  QListWidgetItem, QPushButton, QVBoxLayout)
 
 from ..i18n import is_rtl, tr
+from .. import icons
 from ..theme import TOKENS
 from . import advisor as adv
 from .common import say
 
-MARKS = {adv.OK: "✓", adv.WARN: "⚠", adv.STOP: "✖"}
+MARKS = {adv.OK: "check", adv.WARN: "alert-triangle", adv.STOP: "alert-octagon"}      # icons
 _COLOUR_KEY = {adv.OK: "success", adv.WARN: "warning", adv.STOP: "danger"}
 COLOURS = {k: TOKENS["light"][v] for k, v in _COLOUR_KEY.items()}
 
@@ -187,7 +188,7 @@ class AdvisorDialog(QDialog):
         th = getattr(self.plugin, "theme", None)
         t = th.tokens() if th is not None else TOKENS["dark" if self.palette().window().color().lightness() < 128 else "light"]
         for level, msg in found:
-            it = QListWidgetItem(f"{MARKS[level]}  {msg}")
+            it = QListWidgetItem(icons.icon(MARKS[level], t[_COLOUR_KEY[level]]), msg)
             it.setForeground(_brush(t[_COLOUR_KEY[level]]))
             self.checks.addItem(it)
         self.open_btn.setEnabled(bool(self.tool_id()) and layer is not None)

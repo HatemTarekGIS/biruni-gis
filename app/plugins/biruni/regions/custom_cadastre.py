@@ -463,7 +463,7 @@ class CustomCadastreDialog(QDialog):
         root.addWidget(widgets.hint(tr(
             "Save an ArcGIS REST feature layer or WFS address that your office is authorised to use, together with "
             "its parcel-reference field. Only https:// addresses are accepted. Sign-in uses your existing ArcGIS "
-            "connections or QGIS authentication — passwords are never stored in the project.")))
+            "connections or a saved sign-in — passwords are never stored in the project.")))
 
         body = QHBoxLayout()
         # Left list of saved services
@@ -527,7 +527,7 @@ class CustomCadastreDialog(QDialog):
         self._fill_arcgis_conns()
         form.addRow(self.arc_conn_label, self.arc_conn_combo)
 
-        self.authcfg_label = QLabel(tr("QGIS authentication"))
+        self.authcfg_label = QLabel(tr("Saved sign-in"))
         self.authcfg_combo = QComboBox()
         self._fill_authcfgs()
         form.addRow(self.authcfg_label, self.authcfg_combo)

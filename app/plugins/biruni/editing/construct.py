@@ -1083,9 +1083,9 @@ class ConstructTool(QgsMapToolAdvancedDigitizing):
         parts = []
         for k in self._FIELD_ORDER:
             if k in self.locks and k != self.field:
-                parts.append(f"{names[k]}🔒")
+                parts.append(tr("{f} (locked)").format(f=names[k]))
         if self.dir_lock is not None:
-            parts.append(tr("Direction") + "🔒")
+            parts.append(tr("{f} (locked)").format(f=tr("Direction")))
         if self.field is not None:
             parts.append(f"{names[self.field]}: {self.buffer}▏")
         if self.error:
@@ -1122,7 +1122,7 @@ class ConstructTool(QgsMapToolAdvancedDigitizing):
             lines = self.hud_lines()
             if sug is not None:
                 lines = lines + [tr("Tab: take the suggested shape")]
-            lines = lines + ["⚠ " + n for n in self.rule_notes()]
+            lines = lines + self.rule_notes()
             self._hud.set_content(QgsPointXY(*anchor), lines, hud.snap_tip(self.match), self.entry_text())
             self._hud.show()
         else:

@@ -185,7 +185,7 @@ class ThematicDialog(QDialog):
         self.kind.setText(text)
         warn_col = QColor(_tokens(self.plugin)["warning"])
         for r in recs:
-            lines = [f"★ {r['label']}" if r is recs[0] else r["label"], r["reason"]]
+            lines = [tr("Best: {m}").format(m=r["label"]) if r is recs[0] else r["label"], r["reason"]]
             lines += r["warnings"]
             item = QListWidgetItem("\n".join(lines))
             item.setData(Qt.ItemDataRole.UserRole, r["type"])
@@ -211,7 +211,7 @@ class ThematicDialog(QDialog):
         except Exception as e:  # noqa: BLE001
             QMessageBox.warning(self, self.windowTitle(), str(e))
             return
-        self.status.setText("✓ " + res["message"])
+        self.status.setText(res["message"])
         if res.get("layout") is not None and getattr(self.plugin, "iface", None) is not None:
             self.plugin.iface.openLayoutDesigner(res["layout"])
         r = layer.renderer()
