@@ -1,4 +1,4 @@
-<!doctype html><html lang="en" dir="ltr" data-theme="biruni-light"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-LigrbDR6jugJNibFgPRUa1Gx1wbxph8OHEvEHF7WeNI='; style-src 'sha256-uY33hA/+jIhYy2ljAIpb7iVZbOkhkjuVN6+81MkHIdQ='; img-src data: blob:; connect-src wss://nos.lol wss://relay.primal.net wss://nostr.mom wss://relay.snort.social wss://relay.nostr.net wss://offchain.pub wss://nostr.bitcoiner.social wss://yabu.me wss://nostr.red5d.dev wss://nostr.rblb.it https://ntfy.sh wss://ntfy.sh wss://broker.hivemq.com:8884 wss://broker.emqx.io:8084 wss://test.mosquitto.org:8081 wss://broker-cn.emqx.io:8084 wss://relay.biruni-gis.com; worker-src blob:; frame-src 'self'; base-uri 'none'; form-action 'none'">
+<!doctype html><html lang="en" dir="ltr" data-theme="biruni-light"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ZTMhjKvkARXmQCJoLoLGFwPViLYh/RQo8KXfqspuOns='; style-src 'sha256-uY33hA/+jIhYy2ljAIpb7iVZbOkhkjuVN6+81MkHIdQ='; img-src data: blob:; connect-src wss://nos.lol wss://relay.primal.net wss://nostr.mom wss://relay.snort.social wss://relay.nostr.net wss://offchain.pub wss://nostr.bitcoiner.social wss://yabu.me wss://nostr.red5d.dev wss://nostr.rblb.it https://ntfy.sh wss://ntfy.sh wss://broker.hivemq.com:8884 wss://broker.emqx.io:8084 wss://test.mosquitto.org:8081 wss://broker-cn.emqx.io:8084 wss://relay.biruni-gis.com; worker-src blob:; frame-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
@@ -604,6 +604,11 @@ async function readCapped(r,max){const rd=r.body&&r.body.getReader?r.body.getRea
  for(;;){const x=await rd.read();if(x.done)break;n+=x.value.length;
   if(n>max){try{await rd.cancel()}catch(e){}return ''}parts.push(x.value)}
  return dec.decode(cat(...parts))}
+async function sealBin(hdr,data){
+ const j=enc.encode(JSON.stringify(hdr)),n=new Uint8Array(4),iv=crypto.getRandomValues(new Uint8Array(12));
+ new DataView(n.buffer).setUint32(0,j.length);
+ const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},BK.k,cat(enc.encode('BTP1'),n,j,data));
+ return cat(iv,new Uint8Array(ct))}
 async function seal(obj,z){let d=enc.encode(JSON.stringify(obj)),f=0;
  if(z&&canZ){const c=await zz(d,true);if(c.length<d.length){d=c;f=1}}
  const iv=crypto.getRandomValues(new Uint8Array(12));
@@ -760,6 +765,8 @@ class TunnelRelay{
   catch(e){clearTimeout(t);this.fails++;
    if(this.fails>=3){this.backoffUntil=Date.now()+Math.min(60000,5000*Math.pow(2,this.fails-3));
     if(this.up){this.up=false;this.sig.changed()}}
+   if(this.fails===3&&!this.up&&this===this.sig._tun&&typeof QRH==='string'&&QRH&&QRH!==this.h&&this.h===TUNH)
+    this.sig.tunnel(QRH);   /* try the scan only after the saved address failed; don't overwrite it */
    return false}
   finally{this._inflight--}}
  send(s){if(!this.closed&&Date.now()>=this.backoffUntil)this.post(s).catch(()=>{})}
@@ -957,7 +964,8 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
   else if(obj.t==='rcgot'&&ID.sk){
    const s=(obj.items||[]).map(x=>x[0]+':'+x[1]+':'+(x[2]||'')).join(',');
    const g=await IDSIGN('BRCP1|'+obj.nonce+'|'+(obj.rt||0)+'|'+s);obj.ip=g.pub;obj.is=g.sig}
-  else if(obj.t==='tun'&&ID.sk){const g=await IDSIGN('BRTN1|'+obj.h);obj.ip=g.pub;obj.is=g.sig}
+  else if(obj.t==='tun'&&ID.sk){const g=await IDSIGN('BRTN1|'+obj.h);obj.ip=g.pub;obj.is=g.sig;
+   if(obj.tt)obj.is2=(await IDSIGN('BRTN2|'+obj.h+'|'+obj.tt)).sig}
   else if(obj.t==='org'&&ID.sk){const g=await IDSIGN('BROR1|'+obj.h);obj.ip=g.pub;obj.is=g.sig}},
  async send(obj,z){obj.n=rid();obj.ts=NOW();this.seen.add(obj.n);await this._sign(obj);
   const s=await seal(obj,z);let ev=null;
@@ -1029,11 +1037,15 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
   if(o.t==='lack'&&ID.pin){
    if(!await IDOK(o.ip,o.is,'BRLA1|'+o.d+'|'+o.e+'|'+o.upto)){bad();return}
    if(o.is2!=null&&!await IDOK(o.ip,o.is2,'BRLA2|'+o.d+'|'+o.e+'|'+o.upto+'|'+(o.u2||0))){bad();return}}
-  if(o.t==='tun'&&ID.pin&&!await IDOK(o.ip,o.is,'BRTN1|'+o.h)){bad();return}
+  if(o.t==='tun'&&!await tunOK(o)){bad();return}
   if(o.t==='org'&&ID.pin&&!await IDOK(o.ip,o.is,'BROR1|'+o.h)){bad();return}
   if(o.t==='answer'||o.t==='rhello'||o.t==='rguide'||o.t==='rack'||o.t==='rcgot'||o.t==='lack'||o.t==='tun'||o.t==='org'
    ||(typeof o.t==='string'&&o.t.startsWith('mesh_')))this.notePc(relay);
   if(this.on)this.on(o,kind,s,relay)}};
+async function tunOK(m){
+ if(!ID.pin)return true;
+ if(m.is2!=null||m.tt)return Number.isSafeInteger(m.tt)&&m.tt>0&&await IDOK(m.ip,m.is2,'BRTN2|'+m.h+'|'+m.tt);
+ return await IDOK(m.ip,m.is,'BRTN1|'+m.h)}
 /* what a v3 acknowledgement signs: every field the phone acts on (reason by its hash) */
 async function ackText3(o){return 'BRAK3|'+o.id+'|'+(o.kind||'original')+'|'+(o.nonce||'')+'|'+(o.status??'')+'|'+(o.c??0)+'|'+(o.h||'')+'|'+(o.rt??0)+'|'+await shx(o.reason||'')}
 /* the nonces of the last envelopes this page sent: a v2 ltime must name one of them */

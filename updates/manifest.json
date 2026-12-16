@@ -1,5 +1,5 @@
 {
-"expires": 1801268667,
+"expires": 1801279799,
 "files": {
 "__init__.py": [
 "daa72be6b7bc917c4355db40e16293ec753394afd11c6dc34c36f25bfb6e30cd",
@@ -590,8 +590,8 @@
 13793
 ],
 "command_tips.py": [
-"982f0b11317415967be197fbb702e4f97a33af0dd4237f7e0db485600080b728",
-4359
+"b767f0d6bcca9289b4a83b2dbd6fdd1fd992b3079dd11f5a1787ea2b853eb16c",
+18941
 ],
 "commands.py": [
 "bb48e243a460c26604216c17cf6e88e0ced595646305f46c2d9209ec7f47ae32",
@@ -930,8 +930,8 @@
 6849
 ],
 "field_photos/SPEC.md": [
-"292ec23751e1ac62ab85ae6dc54b6356831d727c10e9e203c0abaac46b112531",
-57554
+"8a67a01cbc48f5c0a8c582ca95804ed77cbaf7704baab7d607e66327077ce838",
+59387
 ],
 "field_photos/__init__.py": [
 "95bea81249c6e1b279b02f8feca4558c4e5c3da018e597bdd0c282d5a0061660",
@@ -966,8 +966,8 @@
 15798
 ],
 "field_photos/bridge.py": [
-"ec3a7802e282f20a3c8b17a5351acd492844f679759981b14f746bb855523a70",
-113653
+"dfae1011c845c9d90e9c364bca6704161b8c03ddd0bf0a635ddf938d09086867",
+118367
 ],
 "field_photos/bridge_host.py": [
 "1ba5253cf2f56de0bbcfbe6383c80a420922153a1f95b84d44bc1c4755515757",
@@ -1038,8 +1038,8 @@
 12137
 ],
 "field_photos/dock.py": [
-"71111daa60b6c538080737abaedc1cd320b1b7178102f2fe59d0ff276fb13de9",
-197070
+"95b2f74c57f62af2941531d3f441d3eb0a92c1abd9801f0141f7b0bb2a26f183",
+197326
 ],
 "field_photos/drive.py": [
 "a5e856d1592f5e6359b3e6966b5824a2fb3cd70a9d196664ea0b7aaae60dbb5a",
@@ -1078,8 +1078,8 @@
 16249
 ],
 "field_photos/ladder.py": [
-"603cb8deecff6581a6962abca405c50b78ee666c1fce5915d784e7135da283ec",
-13762
+"c60d78c57ff9e5352545fdae843cc2c509f3e1862430268b38b83ac06f37e32a",
+17190
 ],
 "field_photos/ladder_page.py": [
 "52d6f140456d42cd14294100ea17ca8c4d18b75546ac0f9307ae594f0b5d451c",
@@ -1133,6 +1133,10 @@
 "3a20b009af0f7859eab653d17c723ec9ad76825865256bb5278ac0e1ef57ecc1",
 27023
 ],
+"field_photos/parts.py": [
+"93d1020e9367c9cdb3d269151dba3d4f9e3af2955867efcee75619dee5485192",
+7086
+],
 "field_photos/phone_preview.py": [
 "56cf560c559bc1e5f876c62e544b9aca54a12e08db26d1866b4679691f11cd28",
 33706
@@ -1162,8 +1166,8 @@
 4203
 ],
 "field_photos/server.py": [
-"ed8b429181eab0eeeff329af7cb81ad4f98a41f7b47302b115615a153338dde8",
-287529
+"e06cd4858001012683ffe1a6fb2d87622a34fcb4602d571afc132b5737a4395c",
+293963
 ],
 "field_photos/shift_layer.py": [
 "0fa76fd37c39e0c10ae22144f35beeaee41801c2f724c6eddb2e0c5dd27f06dc",
@@ -1462,32 +1466,32 @@
 7710
 ],
 "i18n/ar.json": [
-"91ffe041a6021e144170465a9339809d013ca432a144fd7f97d167ae2451a27a",
-1256689
+"cd5b8e98bf9dd9e2bd6b872c60b8b0122da2d93c7828a68e6d07d80f6332ea96",
+1286366
 ],
 "i18n/es.json": [
-"f6b23ab0772d71707d4ea44346548f5c30170488805cc2bc519228def35303c6",
-1075815
+"933d0f9a27dfbe6859614a5a92d653ef7454656ba13b1264cc7639cc3c6fc276",
+1100319
 ],
 "i18n/fa.json": [
-"d1a8ced31aefa21d3398a234aa7902ab95ba3de1693c1af0ab450c50172854aa",
-1317444
+"fd6df4e4d4b499cab125273db48c72e6b280862547147682d7708970ab92f7ff",
+1347234
 ],
 "i18n/fr.json": [
-"6b3505653b5234f1ea46f5ff7d4cba7a8fdf67f941b272bcce87ee07cf170277",
-1109291
+"34e728648d83145aadfc14f048654992b170b5bd980fce6d8e38419c9fb30e0d",
+1134972
 ],
 "i18n/pt_BR.json": [
-"d053f4941bba7cf2c58ac926312aa346a70d314507b5a3380e6506380e2bf6a3",
-1069289
+"af8dd1a6365c6e1aeb847ef49ea0f52c9cf81be6eb7aac08c396ab6375e013da",
+1093640
 ],
 "i18n/synonyms/ar.json": [
 "0789ddf571bcf204852b08e09fccc9aa9e44863cd070e2849c7a5509e54e633d",
 91752
 ],
 "i18n/tr.json": [
-"0bc2ff14a99f1af778c6c6e400eb9946eb733f8fdbff60ef4c78835a00bb4f59",
-1061925
+"2631d4cfe22f89c304e36994009f85fab09e81e178385615c84beb3e8e0cd0b6",
+1087583
 ],
 "icons.py": [
 "c9290dc8170d79b435b4bc1e9e3ff53789c5879bbdf5c6dbe958970cf6191dab",
@@ -2074,8 +2078,8 @@
 14852
 ],
 "pubmap/SPEC.md": [
-"44572a16f9142a924b49377df274dfc0108fd36c556e1dae10cb4647e9324652",
-3970
+"d618a3354e5163e17ac686f8254fda344d0598ece40a71c60df00576058d173c",
+4210
 ],
 "pubmap/__init__.py": [
 "6d6bd70392e38b2db9cf8eaed72ac60b137cb65089cbfc90bb7736d7f72f516b",
@@ -2086,12 +2090,12 @@
 9588
 ],
 "pubmap/dialog.py": [
-"87085442434d4991f6ca7c8953c46e0157cfd4cb191a2fb831fc6aa1b921766a",
-24623
+"5e67e402b72dfa4aca0b0f6a291a793a14c68efb0f0d979e86054b13a78afddf",
+24644
 ],
 "pubmap/gdrive.py": [
-"1cb8dfd472c4b7e91e43eeabb8b7c80c88494b1ad5f6c4cee285fcd94a97185c",
-16041
+"0192feb8bbb93e0f63b8c00061070abb06476c692b637807db5b014dc1e13c17",
+14968
 ],
 "pubmap/maps.py": [
 "df6a82d954f024380bbf58e3f8722702605554f8402cb70a3f790d5c879442d8",
@@ -2104,6 +2108,10 @@
 "pubmap/page.py": [
 "ef974e56f4bf95242dddf2833adaecb31f6d2670391ac3a2bb11793bd97e7504",
 3364
+],
+"pubmap/signin_page.py": [
+"5b675d90dac12a7bf1ba03e865810218567744abaf2a902df567d03163ddd0fb",
+6835
 ],
 "pubmap/web/app.css": [
 "5a0c197f446ca128aae07fa38e5d57bd6f33c3758b56129f1576452a42901beb",
@@ -5442,7 +5450,7 @@
 724
 ],
 "version.py": [
-"ae06e6a861ecd83056645618d3417d3fbd87b10b6da58aee9ab8e91248c20067",
+"a611ae0463e230b23e8ad59eae319d97ef88174c08af8dc84c1bcdde0614009b",
 1781
 ],
 "watermark/__init__.py": [
@@ -5472,10 +5480,10 @@
 },
 "format": "biruni-update",
 "notes": {
-"ar": "الإصدار 0.4.0: واجهة بتصميم Biruni في القوائم والأيقونات، وشريط أوضح فيه تبويب للعمل الجماعي. العمل عبر Google Drive خطوة بخطوة للمكتب والهاتف. «نشر خريطتي» بملف مشفّر وموقّع يُفتح من أي متصفح. خطوط الكنتور والميول، وخرائط الحفر والردم، ومخطط القطاع الطولي، ودفاتر المساحة (Leica وTrimble وTopcon وSokkia)، ومعالجة تسجيلات GNSS. استيراد طبقات CAD المختارة والحفظ بصيغة DXF، وتصدير File Geodatabase، وإصلاح مصادر البيانات، وفحص المشروع قبل الحزم. وإصلاحات كثيرة للثبات والسرعة.",
-"en": "Version 0.4.0: menus and icons in Biruni's own design, and a clearer ribbon with a Teamwork tab. Work through Google Drive step by step, for the office and the phone. Publish My Map: an encrypted, signed file that opens in any browser. Contours and slope, cut and fill maps, profile charts, survey field books (Leica, Trimble, Topcon, Sokkia) and GNSS post-processing. Import chosen CAD layers, save as DXF, export File Geodatabase, repair data sources, and check a project before packaging. Many stability and speed fixes."
+"ar": "الصور الأصلية تصل الآن عبر جسر Biruni حتى حين تمنع الشبكة الاتصال المباشر: ينشئ البرنامج نفقاً مؤقتاً مشفّراً ويعيده من تلقاء نفسه إذا انقطع. رمز QR واحد دائم: لا يحتاج الفريق إلى مسحه من جديد بعد انقطاع الكهرباء أو إعادة تشغيل البرنامج. «نشر خريطتي» برابط واحد يبقى كما هو مع كل تحديث للخريطة. شرح قصير لكل أمر في الشريط.",
+"en": "Original photos now arrive through the Biruni bridge even when the network blocks direct connections: the program opens a temporary encrypted tunnel and reopens it by itself if it drops. One lasting QR code: the team does not scan again after a power cut or a restart. Publish My Map with one link that stays the same with every new version. A short explanation for every ribbon command."
 },
-"published": "2026-12-16T00:24:27+00:00",
-"seq": 1797380667,
-"version": "0.4.0"
+"published": "2026-12-16T03:29:59+00:00",
+"seq": 1797391799,
+"version": "0.4.1"
 }
