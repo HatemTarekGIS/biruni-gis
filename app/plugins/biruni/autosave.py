@@ -73,6 +73,18 @@ def set_reminder_minutes(n):
 CHOICES = [0, 2, 5, 10, 15, 30]
 
 
+def interval_label(n):
+    """The menu text of one choice. Each number has a sentence of its own: a noun after a number takes another form
+    in some languages ("every 2 minutes", "every 5 minutes", "every 15 minutes" are three different endings in
+    Arabic), so one sentence with a number put into it cannot be right for all."""
+    if n == 0:
+        return tr("No recovery copies")
+    sentences = {2: tr("Write a recovery copy every 2 minutes"), 5: tr("Write a recovery copy every 5 minutes"),
+                 10: tr("Write a recovery copy every 10 minutes"), 15: tr("Write a recovery copy every 15 minutes"),
+                 30: tr("Write a recovery copy every 30 minutes")}
+    return sentences.get(n) or tr("Write a recovery copy every {n} minutes").format(n=n)
+
+
 def fill_menu(menu):
     """Menu entries to choose how often the recovery copy is written."""
     from qgis.PyQt.QtGui import QActionGroup
@@ -80,7 +92,7 @@ def fill_menu(menu):
     group = QActionGroup(menu)
     current = minutes()
     for n in CHOICES:
-        act = menu.addAction(tr("No recovery copies") if n == 0 else tr("Write a recovery copy every {n} minutes").format(n=n))
+        act = menu.addAction(interval_label(n))
         act.setCheckable(True)
         act.setChecked(n == current)
         act.setData(n)

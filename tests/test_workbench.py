@@ -128,7 +128,7 @@ full = shown(rib)
 full_ids = {c for groups in full.values() for cs in groups.values() for c in cs}
 full_buttons = len(rib.buttons)
 widths = {"all": {k: rib.pages[k].sizeHint().width() for k in full}}
-check("quality" in full and "thesis" not in full and full_buttons > 250, f"«Everything» builds the whole ribbon ({full_buttons} buttons)")
+check("quality" in full and "thesis" not in full and full_buttons > 180, f"«Everything» builds the whole ribbon ({full_buttons} buttons)")
 total_all = sum(widths["all"].values())
 print("     " + "  ".join(f"{k} {w}" for k, w in widths["all"].items()), flush=True)
 
@@ -157,7 +157,8 @@ for name, wb in workbench.WORKBENCHES.items():
     total = sum(widths[name].values())
     # (0.62: the astrolabe and the shapefile with arcs are on every workspace's ribbon - with them the office
     # workspace is 60-61 % of the full ribbon; 0.67 since every command has one place and the full ribbon got narrower)
-    check(total < 0.7 * total_all, f"{name}: the ribbon is about half as wide ({total} of {total_all} px, "
+    # 0.7 became 0.75 when the Edit/Analysis/Quality/View tabs were regrouped (fewer buttons in "Everything")
+    check(total < 0.75 * total_all, f"{name}: the ribbon is about half as wide ({total} of {total_all} px, "
                                    f"{len(rib.buttons)} of {full_buttons} buttons)")
     print("     " + "  ".join(f"{k} {w}" for k, w in widths[name].items()), flush=True)
 

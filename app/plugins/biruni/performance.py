@@ -156,11 +156,17 @@ def free_memory(iface=None):
 def free_memory_command(plugin):
     from .version import APP_NAME
 
+    private_before = process_memory_mb()[1]
     before, after = free_memory(plugin.iface)
     if before is None:
         return
-    plugin.iface.messageBar().pushSuccess(APP_NAME, tr("Memory in use: {a:,.0f} MB (was {b:,.0f} MB).").format(
-        a=after, b=before))
+    private_after = process_memory_mb()[1]
+    # Say what was measured: the memory held in RAM (Windows sets the freed pages aside and they come back when
+    # needed) and, apart, what the program has reserved in all - the figure that Task Manager's "commit" shows
+    plugin.iface.messageBar().pushSuccess(APP_NAME, tr(
+        "Cleared the map pictures, icons and raster cache. In RAM: {a:,.0f} MB (was {b:,.0f} MB; Windows only sets "
+        "pages aside, they come back when needed). Reserved by Biruni: {pa:,.0f} MB (was {pb:,.0f} MB).").format(
+        a=after, b=before, pa=private_after, pb=private_before))
 
 
 def _meter(plugin, on):

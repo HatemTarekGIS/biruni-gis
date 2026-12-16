@@ -145,6 +145,8 @@ class Shell(QObject):
             self._classic_action.blockSignals(True)
             self._classic_action.setChecked(not self.is_classic())
             self._classic_action.blockSignals(False)
+        if self.ribbon is not None:   # the Classic Menus button shows the mode
+            self.ribbon.sync_buttons()
 
     def _main_toolbars(self):
         return self.mw.findChildren(QToolBar, options=Qt.FindChildOption.FindDirectChildrenOnly)

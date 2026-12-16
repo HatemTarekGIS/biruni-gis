@@ -129,6 +129,16 @@ def open(plugin, layer_id=None):      # noqa: A001 - the entry point named in th
     return _host(plugin).open(layer_id)
 
 
+def toggle(plugin):
+    """The Styling button: show the panel, or hide it when it is already shown. Returns the dock."""
+    host = _host(plugin, create=False)
+    dock = host.dock if host is not None else None
+    if dock is not None and alive(dock) and dock.isVisible():
+        dock.hide()
+        return dock
+    return open(plugin)
+
+
 def close(plugin):
     """End the panel and give everything back (the plugin's unload calls this)."""
     host = _host(plugin, create=False)

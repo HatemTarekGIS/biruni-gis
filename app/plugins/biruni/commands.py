@@ -15,7 +15,7 @@ from qgis.PyQt.QtWidgets import QDockWidget
 
 class Command:
     def __init__(self, cid, label, icon, *, action=None, dock=None, alg=None, run=None,
-                 menu=None, tip=None, checkable=False):
+                 menu=None, tip=None, checkable=False, state=None, watch=None):
         self.id = cid
         self.label = label          # English; may contain "\n" for two-line large buttons
         self.icon = icon            # Tabler icon name
@@ -26,6 +26,8 @@ class Command:
         self.menu = menu            # list of command ids, or callable(plugin, QMenu)
         self.tip = tip
         self.checkable = checkable
+        self.state = state          # callable(plugin) -> bool: the button is a toggle that shows this state
+        self.watch = watch          # QDockWidget objectName whose visibility the button shows (the dock may open later)
 
 
 def _c(*a, **k):
@@ -233,11 +235,12 @@ CATALOG = {c.id: c for c in [
     _c("simplify", "Simplify", "wave-sine", action="mActionSimplifyFeature"),
     _c("add_ring", "Add Ring", "circle-dot", action="mActionAddRing"),
     _c("add_part", "Add Part", "square-plus-2", action="mActionAddPart"),
-    _c("snapping", "Snapping", "magnet", action="EnableSnappingAction"),
+    _c("snapping", "Snapping", "magnet", action="EnableSnappingAction",
+       menu=["snapping", "topological", "tracing", "snapping_options"]),
     _c("snapping_options", "Snapping Options", "adjustments", action="mActionSnappingOptions"),
     _c("topological", "Topological Editing", "topology-ring", action="TopologicalEditingAction"),
     _c("tracing", "Tracing", "route", action="EnableTracingAction"),
-    _c("cad_tools", "CAD\nTools", "ruler-3", dock="AdvancedDigitizingTools"),
+    _c("cad_tools", "CAD\nTools", "ruler-3", dock="AdvancedDigitizingTools", menu=["cad_tools", "vertex_editor"]),
     _c("vertex_editor", "Vertex Editor", "list-details", dock="VertexEditor"),
     _c("field_calc", "Field\nCalculator", "calculator", action="mActionOpenFieldCalc"),
     _c("multi_edit", "Edit Attributes", "forms", action="mActionMultiEditAttributes"),
@@ -368,12 +371,13 @@ CATALOG = {c.id: c for c in [
            "even in other units, and copy the ticked values across."),
     # ---- view ----------------------------------------------------------
     _c("panel_layers", "Layers", "stack-2", dock="Layers"),
-    _c("panel_styling", "Styling", "palette", run=lambda p: _mod("style_ui").open(p)),
+    _c("panel_styling", "Styling", "palette", run=lambda p: _mod("style_ui").toggle(p), watch="BiruniStyle"),
     _c("panel_log", "Messages", "message-2", dock="MessageLog"),
     _c("panel_overview", "Overview", "map", dock="Overview"),
     _c("panel_toolbox", "Toolbox", "tools", dock="BiruniToolbox"),
-    _c("vault", "Project\nCatalog", "vault/vault", run=lambda p: _mod("vault").toggle_dock(p)),
-    _c("panel_vault", "Project\nCatalog", "vault/vault", run=lambda p: _mod("vault").toggle_dock(p)),
+    _c("vault", "Project\nCatalog", "vault/vault", run=lambda p: _mod("vault").toggle_dock(p), watch="BiruniVault"),
+    _c("panel_vault", "Project\nCatalog", "vault/vault", run=lambda p: _mod("vault").toggle_dock(p),
+       watch="BiruniVault"),
     _c("standard_panels", "Standard Panel Layout", "layout-sidebar", run=lambda p: standard_panels(p)),
     _c("full_screen", "Full\nScreen", "maximize", action="mActionToggleFullScreen"),
     _c("map_only", "Map\nOnly", "layout-sidebar", action="mActionToggleMapOnly"),
@@ -384,7 +388,7 @@ CATALOG = {c.id: c for c in [
     _c("style_manager", "Style Manager", "brush", action="mActionStyleManager"),
     _c("theme", "Theme", "sun-moon", menu=MenuBuilder("theme")),
     _c("language", "Language", "language", menu=MenuBuilder("language")),
-    _c("classic", "Classic\nMenus", "layout-navbar", run=lambda p: p.shell.set_classic(True)),
+    _c("classic", "Classic\nMenus", "layout-navbar", run=lambda p: _classic_toggle(p), state=lambda p: _classic_on(p)),
     _c("about", "About", "info-circle", run=lambda p: p.branding.show_about()),
     # ---- added in 0.2 ------------------------------------------------------
     _c("smart_table", "Excel / CSV\nto Points", "table-import", run=lambda p: _smart_table(p)),
@@ -464,7 +468,9 @@ CATALOG = {c.id: c for c in [
     _c("open_locked", "Open Locked File", "key", run=lambda p: _mod("secure.runtime").open_locked(p)),
     _c("remove_lock", "Remove Lock", "lock-search", run=lambda p: _mod("secure.runtime").remove_lock(p)),
     # ---- the data charter (charter/): fields, lists, kinds, rules, linked choices ----
-    _c("data_charter", "Data\nCharter", "license", run=lambda p: _mod("charter.dialog").open_charter(p)),
+    _c("data_charter", "Data\nCharter", "license", run=lambda p: _mod("charter.dialog").open_charter(p),
+       menu=["data_charter", "charter_fields", "charter_lists", "charter_kinds", "charter_rules", "charter_links",
+             "charter_dictionary"]),
     _c("charter_fields", "Fields", "columns-3", run=lambda p: _mod("charter.dialog").open_charter(p, "fields")),
     _c("charter_lists", "Value Lists", "list-details", run=lambda p: _mod("charter.dialog").open_charter(p, "lists")),
     _c("charter_kinds", "Subtypes", "category", run=lambda p: _mod("charter.dialog").open_charter(p, "kinds")),
@@ -483,7 +489,8 @@ CATALOG = {c.id: c for c in [
            "neighbours, its measured area"),
     _c("learned_rules", "Rules from\nYour Data", "bulb", run=lambda p: _mod("insight.rules_dialog").open_rules(p),
        tip="Discover the rules your data follows without anyone writing them, and the features that break them"),
-    _c("topology_rules", "Topology\nRules", "topology-ring", alg="biruni:topologycheck"),
+    _c("topology_rules", "Topology\nRules", "topology-ring", alg="biruni:topologycheck",
+       menu=["topology_rules", "validation_panel"]),
     _c("closest_facility", "Closest\nFacility", "building-hospital", alg="biruni:closestfacility"),
     _c("od_matrix", "OD Matrix", "table", alg="biruni:odmatrix"),
     _c("service_area", "Service Area", "circles-relation", alg="native:serviceareafrompoint"),
@@ -511,8 +518,9 @@ CATALOG = {c.id: c for c in [
        menu=MenuBuilder("check_updates")),    # the menu holds the switch for the automatic checks
     # ---- added in 0.3 ------------------------------------------------------
     _c("office_tools", "Engineering\nOffice", "briefcase", run=lambda p: _toolbox_category(p, "office")),
-    _c("guess_crs", "Which Coordinate\nSystem?", "zoom-question", alg="biruni:guesscrs"),
-    _c("delivery_check", "Check\nDelivery", "clipboard-check", alg="biruni:deliverycheck"),
+    _c("guess_crs", "Which Coordinate\nSystem?", "crosshair", alg="biruni:guesscrs"),
+    _c("delivery_check", "Check\nDelivery", "clipboard-check", alg="biruni:deliverycheck",
+       menu=["delivery_check", "delivery_spec", "scrub_file"]),
     _c("seal_files", "Seal\nFiles", "file-text-shield", alg="biruni:sealfiles"),
     _c("check_seal", "Check a\nSealed File", "shield-check", alg="biruni:checkseal"),
     _c("delivery_spec", "Delivery Spec Template", "file-spreadsheet", alg="biruni:deliveryspectemplate"),
@@ -539,7 +547,7 @@ CATALOG = {c.id: c for c in [
     _c("spatial_filter_clear", "Show Everything", "filter-off", run=lambda p: _spatial_filter(p, False)),
     _c("feature_counts", "Feature Counts in Layers", "list-numbers", run=lambda p: _feature_counts(p)),
     _c("four_colors", "4-Colour\nMap", "color-swatch", alg="biruni:fourcolors"),
-    _c("light_mode", "Low-Resource\nMode", "feather", run=lambda p: _light_mode(p)),
+    _c("light_mode", "Low-Resource\nMode", "feather", run=lambda p: _light_mode(p), state=lambda p: _light_on(p)),
     _c("free_memory", "Free Memory", "memory", run=lambda p: _mod("performance").free_memory_command(p)),
     _c("autosave", "Autosave", "clock-play", menu=MenuBuilder("autosave")),
     _c("cad_more", "More\nTools", "dots-circle-horizontal",
@@ -584,7 +592,8 @@ CATALOG = {c.id: c for c in [
     _c("ortho_tiles", "Imagery for CAD", "grid-pattern", alg="biruni:orthotiles"),
     _c("parcel_description", "Parcel Boundary\nDescription", "file-description", alg="biruni:parceldescription"),
     _c("parcel_bundle", "Parcel Delivery\nPackage", "package-export", alg="biruni:parcelbundle"),
-    _c("table_tools", "Table\nTools", "table-options", run=lambda p: _table_tools(p, 0)),
+    _c("table_tools", "Table\nTools", "table-options", run=lambda p: _table_tools(p, 0),
+       menu=["table_tools", "field_order", "highlight_table", "natural_sort", "attribute_rules"]),
     _c("field_order", "Field Order", "columns-3", run=lambda p: _table_tools(p, 0)),
     _c("highlight_table", "Highlight Cells", "highlight", run=lambda p: _table_tools(p, 1)),
     _c("natural_sort", "Sort Naturally", "sort-ascending-numbers", run=lambda p: _table_tools(p, 2)),
@@ -593,7 +602,8 @@ CATALOG = {c.id: c for c in [
     _c("select_next", "Select Next", "arrow-forward", run=lambda p: _selsets().select_next(p)),
     _c("saved_selections", "Saved\nSelections", "bookmarks", menu=MenuBuilder("saved_selections")),
     _c("arabic_labels_fix", "Fix Arabic\nLabels", "text-direction-rtl", run=lambda p: _arabic_fix(p)),
-    _c("arabic_text_doctor", "Fix Arabic\nText", "language", alg="biruni:arabictextdoctor"),
+    _c("arabic_text_doctor", "Fix Arabic\nText", "language", alg="biruni:arabictextdoctor",
+       menu=["arabic_text_doctor", "fix_text_encoding"]),
     _c("hijri_dates", "Hijri Dates", "calendar", alg="biruni:hijridates"),
     _c("map_studio", "Map\nStudio", "wand", run=lambda p: _mod("map_studio").open_studio(p)),
     _c("thematic", "Thematic\nMap", "chart-dots-3", run=lambda p: _mod("map_studio.thematic_dialog").open_dialog(p)),
@@ -614,6 +624,7 @@ CATALOG = {c.id: c for c in [
     _c("map_caption", "Map Caption", "text-caption", run=lambda p: _mod("map_studio.tools_ui").caption(p)),
     _c("live_qr", "Live QR\nCode", "device-mobile-pin", alg="biruni:liveqr"),
     _c("create_features", "Create\nFeatures", "template", run=lambda p: _mod("editing.create_pane").open_pane(p),
+       menu=["create_features", "add_feature", "geoai_digitise", "geoai_model"],
        tip="Draw new features from templates - typed lengths and directions, arcs, rectangles, circles, fill and "
            "auto-complete"),
     _c("modify_features", "Modify\nFeatures", "edit/modify-features",
@@ -639,7 +650,8 @@ CATALOG = {c.id: c for c in [
     _c("cadastre_lookup", "Find Parcel in\nCadastre", "map-search", alg="biruni:cadastrelookup"),
     _c("open_national", "Open National\nFile", "file-import", alg="biruni:opennationalformat"),
     _c("export_national", "Save in a National Format", "file-export", alg="biruni:exportnationalformat"),
-    _c("convert_dates", "Convert Dates (Calendars)", "calendar-repeat", alg="biruni:convertdates"),
+    _c("convert_dates", "Convert\nDates", "calendar-repeat", alg="biruni:convertdates",
+       menu=["convert_dates", "hijri_dates"]),
     _c("fix_text_encoding", "Fix Text\nEncoding", "file-text-shield", alg="biruni:fixtextencoding"),
     _c("las_volume", "Volume (Cut / Fill)", "cone", alg="biruni:lasvolume",
        tip="Compute cut and fill volumes between an elevation raster and a base or second surface, with unchanged "
@@ -653,6 +665,43 @@ CATALOG = {c.id: c for c in [
        run=lambda p: _mod("dem_derivatives_ui").open_dialog(p),
        tip="Generate styled contour lines and a classified slope raster from any elevation raster (DEM), optionally "
            "clipped to a boundary polygon."),
+    # ---- the menus of the Edit, Analysis, Quality and View tabs (a button that only opens its menu) ----
+    _c("more_edit", "Copy & Rotate", "copy", menu=["rotate", "cut", "copy", "paste"],
+       tip="Rotate the selected features, and cut, copy or paste them."),
+    _c("shape_tools", "More Shape Tools", "shape", menu=["offset", "trim_extend", "simplify", "add_ring", "add_part"],
+       tip="Offset a line, trim or extend it, simplify a shape, and add a ring or a part to a polygon."),
+    _c("survey_more", "Field & Grid Tools", "ruler-2", menu=["field_to_finish", "ground_grid", "localization"],
+       tip="Draw a field book, convert between ground and grid distances, and calibrate a site on control points."),
+    _c("deed_tools", "Deeds &\nParcels", "file-certificate",
+       menu=["deed_parcel", "deed_survey", "parcel_description", "parcel_bundle"],
+       tip="Draw a parcel from the text of its deed, compare it with the survey, write its boundary description and "
+           "pack it for delivery."),
+    _c("vector_tools", "Vector Tools", "vector-triangle",
+       menu=["clip", "intersection", "union", "difference", "buffer", "dissolve", "centroids", "merge_layers",
+             "reproject"],
+       tip="Buffer, clip, intersect, union, difference, dissolve, centroids, merge layers and reproject."),
+    _c("join_tools", "Join Tools", "arrows-join-2", menu=["spatial_join", "multi_join", "arabic_join"],
+       tip="Join two layers by where they lie, by several fields, or by names written differently."),
+    _c("volume_tools", "Volume & Profile", "cone", menu=["las_volume", "las_profile", "profile_chart"],
+       tip="Cut and fill volumes, an elevation profile along a line, and the profile chart."),
+    _c("ss_patterns", "Patterns & Density", "chart-dots-3",
+       menu=["ss_clusters", "ss_moran", "ss_points", "ss_emerging", "ss_kde", "ss_centre"],
+       tip="Clusters and outliers, similar values together, clustered or spread out, hot spots over time, density "
+           "and the centre of the data."),
+    _c("ss_regression", "Regression", "chart-area-line", menu=["ss_ols", "ss_gwr"],
+       tip="What explains a value: one equation for the whole area, or one that changes from place to place."),
+    _c("network_tools", "Routes & Areas", "network", menu=["od_matrix", "service_area", "shortest_path"],
+       tip="Distances between many places, the area reached from a point, and the shortest route."),
+    _c("water_tools", "Water & Flood", "droplet", menu=["wbt_watershed", "wbt_ponding", "wbt_floodzone"],
+       tip="The area that drains to a point, where rain water ponds, and the land that floods first."),
+    _c("history_tools", "History &\nScripts", "history", menu=["history", "session_script"],
+       tip="The tools you ran before, and your steps in this session written as a script."),
+    _c("more_checks", "More\nChecks", "checks", menu=["learned_rules", "spatial_spell", "crs_doctor"],
+       tip="Rules your data follows, values that do not fit their place, and layers that do not line up."),
+    _c("panels_more", "More Panels", "dots-circle-horizontal", menu=["panel_log", "panel_overview", "standard_panels"],
+       tip="The messages and overview panels, and the standard panel layout."),
+    _c("advanced", "Advanced", "adjustments", menu=["plugins", "python", "shortcuts"],
+       tip="Plugins, the Python console and the keyboard shortcuts."),
 ]}
 
 
@@ -808,6 +857,23 @@ def _light_mode(p):
     performance.toggle(p)
 
 
+def _light_on(p):
+    from . import performance
+
+    return performance.is_on()
+
+
+def _classic_toggle(p):
+    shell = getattr(p, "shell", None)
+    if shell is not None:
+        shell.set_classic(not shell.is_classic())
+
+
+def _classic_on(p):
+    shell = getattr(p, "shell", None)
+    return bool(shell is not None and shell.is_classic())
+
+
 def _feature_counts(p):
     from . import layer_info
     from .i18n import tr
@@ -957,6 +1023,7 @@ class CommandRunner:
         self._misses = {}
         self._indexed = -1e9  # when the actions were last indexed (time.monotonic)
         self._dialogs = []
+        self._menu = None        # the menu of a menu-only command opened from the search
 
     def register_action(self, action):
         """Make a newly installed shortcut immediately visible even during the index cooldown."""
@@ -1016,6 +1083,20 @@ class CommandRunner:
             self.open_algorithm(cmd.alg)
         elif cmd.run:
             cmd.run(self.plugin)
+        elif cmd.menu:
+            self._open_menu(cmd)
+
+    def _open_menu(self, cmd):
+        """A command that is only a menu, asked for from the search: its menu opens where the pointer is."""
+        from qgis.PyQt.QtGui import QCursor
+
+        ribbon = getattr(self.plugin, "ribbon", None)
+        if ribbon is None:
+            return
+        if self._menu is not None:
+            self._menu.deleteLater()
+        self._menu = ribbon.build_menu(cmd, ribbon)
+        self._menu.popup(QCursor.pos())
 
     def open_algorithm(self, alg_id):
         import processing

@@ -57,7 +57,7 @@ WORKBENCHES = {
             "home/Area Filter",
             "data/From ArcGIS", "data/Project Data",
             "edit/Attributes", "edit/Data Charter", "team/Protect",
-            "analysis/Spatial Statistics", "analysis/Networks", "analysis/Raster", "analysis/Automation",
+            "analysis/Spatial Statistics", "analysis/Networks & Water", "analysis/Automation",
             "share/Map Design", "share/Reports",
         ),
         buttons=_LEAN + (
@@ -72,10 +72,10 @@ WORKBENCHES = {
             "review_send",
             # analysis: the office's parcel and delivery tools only
             "spatial_join", "centroids", "multi_join", "sales_map", "setbacks",
-            "arabic_join", "quantities",
+            "arabic_join", "quantities", "raster_calc",
             # quality
             "charter_health", "clean_table", "convert_dates", "hijri_dates", "spell_values", "remove_null",
-            "validation_panel", "quality/Check/compare_layers",
+            "validation_panel", "compare_layers",
             # share: the sheet, the drawing and the files for the authority
             "map_studio", "map_book", "new_report", "four_colors", "label_cluster", "map_index",
             "tabular_labels", "movable_labels", "parcel_atlas",
@@ -90,7 +90,7 @@ WORKBENCHES = {
             "home/Area Filter",
             "data/From ArcGIS",
             "edit/Data Charter", "team/Protect",
-            "analysis/Spatial Statistics", "analysis/Networks", "analysis/Raster", "analysis/Automation",
+            "analysis/Spatial Statistics", "analysis/Networks & Water", "analysis/Automation",
             "quality/Topology",
         ),
         buttons=_LEAN + (
@@ -107,7 +107,7 @@ WORKBENCHES = {
             "team_pigeon", "light_send", "light_receive", "team_compute", "team_compute_share", "team_vault",
             "traverse_table", "field_to_finish", "ground_grid", "localization", "deed_survey",
             # analysis
-            "centroids", "multi_join", "las_profile", "profile_chart",
+            "centroids", "multi_join", "las_profile", "profile_chart", "raster_calc",
             # quality
             "charter_health", "convert_dates", "hijri_dates", "spell_values", "remove_duplicates",
             "remove_null",

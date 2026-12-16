@@ -2,6 +2,7 @@
 from qgis.core import QgsApplication, QgsDataSourceUri, QgsProject, QgsVectorLayer
 
 from ... import i18n, version, workbench
+from ...command_tips import tip_for
 from ...commands import CATALOG
 from ...i18n import tr
 from ..plate import PlateFacts, isolate
@@ -13,7 +14,18 @@ def simple(*rows):
 
 
 def commands(ids):
-    return tuple(Row(cid, cid=cid) for cid in ids)
+    return tuple(Row(cid, cid=cid, tip=_tip(cid)) for cid in ids)
+
+
+def _tip(cid):
+    """The one-sentence explanation of a command, shown as the tooltip of its row."""
+    cmd = CATALOG.get(cid)
+    sentence = tip_for(cmd) if cmd is not None else ""
+    return tr(sentence) if sentence else ""
+
+
+# A menu of the ribbon that is long enough to need headings: {menu id: ((heading, how many of its commands), ...)}
+SECTIONS = {"vector_tools": (("Overlay", 4), ("Zones and points", 3), ("Layers", 2))}
 
 
 def display_rows(plugin):
@@ -117,10 +129,9 @@ def ribbon_spec(plugin, key):
     if key == "saved_selections":
         return selections(plugin)
     if key == "autosave":
-        from ...autosave import CHOICES, minutes
+        from ...autosave import CHOICES, interval_label, minutes
         current = minutes()
-        return simple(*(Row(str(n), tr("Write a recovery copy every {n} minutes").format(n=n)
-                            if n else tr("No recovery copies"), run="autosave", args=(n,), checked=n == current)
+        return simple(*(Row(str(n), interval_label(n), run="autosave", args=(n,), checked=n == current)
                         for n in CHOICES))
     if key == "map_products":
         from ...map_studio.products import PRODUCTS
@@ -148,4 +159,10 @@ def ribbon_spec(plugin, key):
         return MenuSpec((Section(tr("Coordinates"), commands((*ids[:2], *ids[6:8]))),
                          Section(tr("Exchange"), commands(ids[2:6])),
                          Section(tr("Downloads"), commands(ids[8:]))))
+    if key in SECTIONS:
+        sections, start = [], 0
+        for title, count in SECTIONS[key]:
+            sections.append(Section(tr(title), commands(ids[start:start + count])))
+            start += count
+        return MenuSpec(tuple(sections))
     return simple(*commands(ids))

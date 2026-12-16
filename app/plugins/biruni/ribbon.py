@@ -3,6 +3,7 @@ an integrated search (the QGIS locator), and quick appearance controls."""
 import json
 
 from qgis.core import QgsSettings
+from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QEvent, QPoint, QPointF, QSize, Qt, QTimer
 from qgis.PyQt.QtGui import QColor, QPainter, QPolygonF
 from qgis.PyQt.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QLabel, QMenu, QScrollArea, QSizePolicy,
@@ -100,6 +101,8 @@ class RibbonButton(QToolButton):
             self.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Preferred)
         else:
             self.setSizePolicy(QSizePolicy.Policy.MinimumExpanding, QSizePolicy.Policy.Fixed)
+        self._watched = None     # the panel a toggle follows (cmd.watch), once it exists
+        self._later = None       # one short timer that looks again after a command that opens a panel
         primary = runner.qaction(cmd.action) if cmd.action else None
         dock = runner.dock(cmd.dock) if cmd.dock else None
         if primary is not None:
@@ -115,7 +118,7 @@ class RibbonButton(QToolButton):
                     action = runner.qaction(CATALOG[cid].action)
                     if action is not None:
                         action.changed.connect(self.sync)
-            if cmd.action or cmd.alg or cmd.run:
+            if cmd.action or cmd.alg or cmd.run or cmd.dock:
                 self.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
             else:
                 self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
@@ -141,17 +144,9 @@ class RibbonButton(QToolButton):
 
     def paintEvent(self, event):  # noqa: N802
         super().paintEvent(event)
-        if not self._opens_menu():
-            return
-        t = self.ribbon.plugin.theme.tokens()
-        x = 8 if self.isRightToLeft() else self.width() - 8
-        y = round(self.height() * 0.6) if self.objectName() == "RibbonLarge" else self.height() // 2
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(t["text_dim"] if self.isEnabled() else t["text_disabled"]))
-        p.drawPolygon(QPolygonF([QPointF(x - 4, y - 2), QPointF(x + 4, y - 2), QPointF(x, y + 2.5)]))
-        p.end()
+        if self._opens_menu():
+            y = round(self.height() * 0.6) if self.objectName() == "RibbonLarge" else self.height() // 2
+            draw_arrow(self, self.ribbon.plugin.theme.tokens(), y)
 
     def minimumSizeHint(self):  # noqa: N802
         return self.sizeHint()
@@ -178,10 +173,17 @@ class RibbonButton(QToolButton):
 
     def _clicked(self):
         self.ribbon.note_use(self.cmd.id)
-        if self.cmd.menu and not (self.cmd.action or self.cmd.alg or self.cmd.run):
+        if self.cmd.menu and not (self.cmd.action or self.cmd.alg or self.cmd.run or self.cmd.dock):
             return
         self.ribbon.runner.execute(self.variant())
         self.sync()
+        if self.cmd.watch or self.cmd.state is not None:   # a panel may show a moment later: look again
+            if self._later is None:
+                self._later = QTimer(self)
+                self._later.setSingleShot(True)
+                self._later.setInterval(150)
+                self._later.timeout.connect(self.sync)
+            self._later.start()
 
     def variant(self):
         if self.cmd.id in ("select", "measure"):
@@ -204,10 +206,55 @@ class RibbonButton(QToolButton):
         elif cmd.dock:
             dock = self.ribbon.runner.dock(cmd.dock)
             self.setChecked(dock is not None and dock.isVisible())
+        elif cmd.watch:   # a panel that is made when it is first opened: the button follows it from then on
+            self.setCheckable(True)
+            dock = self.ribbon.runner.dock(cmd.watch)
+            if dock is not None and dock is not self._watched:
+                self._watched = dock
+                dock.visibilityChanged.connect(self._dock_visibility)
+            self.setChecked(dock is not None and dock.isVisible())
+        elif cmd.state is not None:   # a mode: the button is pressed while it is on
+            self.setCheckable(True)
+            try:
+                self.setChecked(bool(cmd.state(self.ribbon.plugin)))
+            except (AttributeError, RuntimeError, TypeError):
+                self.setChecked(False)
         self.setToolTip(button_tooltip(tip, tr(tip_for(cmd)) if tip_for(cmd) else ""))
 
     def refresh_icon(self, t):
         self.setIcon(icons.icon(self.variant().icon, t["icon"], t["icon_disabled"], t["accent"]))
+
+
+def draw_arrow(button, tokens, y):
+    """The small arrow of a button that opens something, at its end (the left one in Arabic): drawn, because the
+    triangle character of a font is a box in some of them."""
+    x = 8 if button.isRightToLeft() else button.width() - 8
+    p = QPainter(button)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(tokens["text_dim"] if button.isEnabled() else tokens["text_disabled"]))
+    p.drawPolygon(QPolygonF([QPointF(x - 4, y - 2), QPointF(x + 4, y - 2), QPointF(x, y + 2.5)]))
+    p.end()
+
+
+class _FoldButton(QToolButton):
+    """The button a folded group becomes: the group's name, and the arrow that says it opens."""
+
+    def __init__(self, group):
+        super().__init__(group)
+        self.group = group
+
+    def sizeHint(self):  # noqa: N802
+        s = super().sizeHint()
+        s.setWidth(s.width() + 12)
+        return s
+
+    def minimumSizeHint(self):  # noqa: N802
+        return self.sizeHint()
+
+    def paintEvent(self, event):  # noqa: N802
+        super().paintEvent(event)
+        draw_arrow(self, self.group.ribbon.plugin.theme.tokens(), round(self.height() * 0.6))
 
 
 def button_tooltip(title, sentence=""):
@@ -263,11 +310,11 @@ class RibbonGroup(QFrame):
         return sum(self.ribbon.uses.get(b.cmd.id, 0) for b in self.body.findChildren(RibbonButton))
 
     def _fold_button(self):
-        b = QToolButton(self)
+        b = _FoldButton(self)
         b.setObjectName("RibbonLarge")
         b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
         b.setIconSize(QSize(LARGE_ICON, LARGE_ICON))
-        b.setText(tr(self.title).replace("&", "&&") + " ▾")
+        b.setText(tr(self.title).replace("&", "&&"))
         b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         b.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding)
         b.clicked.connect(self.open_panel)
@@ -670,6 +717,12 @@ class Ribbon(QWidget):
         """A group for ``page``; it is put on the page with its first button (RibbonGroup._place)."""
         tab = next((k for k, p in self.pages.items() if p is page), "")
         return RibbonGroup(self, title, page, tab)
+
+    def sync_buttons(self):
+        """The buttons that show a mode or a panel look again (the mode changed somewhere else)."""
+        for b in list(self.buttons):
+            if (b.cmd.watch or b.cmd.state is not None) and not sip.isdeleted(b):
+                b.sync()
 
     def note_use(self, cid):
         self.uses[cid] = self.uses.get(cid, 0) + 1
