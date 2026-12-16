@@ -269,6 +269,11 @@ class BiruniPlugin(QObject):
 
             return texts.install(self)
 
+        def bar_look():
+            from . import bar_look as mod
+
+            return mod.install(self)
+
         def no_engine_help():
             from . import no_engine_help as guard
 
@@ -402,7 +407,7 @@ class BiruniPlugin(QObject):
             return undo
 
         skip = set(filter(None, os.environ.get("BIRUNI_SKIP_EXTRAS", "").split(",")))  # for tracking down issues
-        parts = (("engine texts", engine_texts), ("no engine help", no_engine_help),
+        parts = (("engine texts", engine_texts), ("no engine help", no_engine_help), ("message bar look", bar_look),
                  ("engine icon theme", engine_icons.install_theme), ("engine icons", self._install_engine_icons),
                  ("menus", self._install_menus), ("autosave", autosave), ("area filter", area_filter),
                  ("explain", explain), ("arabic labels", arabic), ("selection sets", selections),
