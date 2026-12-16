@@ -237,7 +237,9 @@ def charters_group(project, scores):
 
 def photos_folder(project=None):
     project = project or QgsProject.instance()
-    folder = QgsSettings().value("biruni/field-photos/folder", "") or ""
+    from ..field_photos.folders import chosen_folder
+
+    folder = chosen_folder(project)
     if folder:
         return folder
     home = project.homePath()

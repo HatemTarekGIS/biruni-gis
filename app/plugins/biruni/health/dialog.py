@@ -36,11 +36,11 @@ def _level_color(level, widget=None):
 
 def make_ctx(now=None):
     """Build a `checks.Ctx` reading live QgsSettings and Biruni paths."""
-    from ..field_photos.dock import KEY as FP_KEY, default_folder
+    from ..field_photos.folders import folder_for
 
     s = QgsSettings()
     cert_folder = os.path.join(QgsApplication.qgisSettingsDirPath(), "biruni")
-    photos_folder = s.value(FP_KEY + "folder", "") or default_folder()
+    photos_folder = folder_for()
     return checks.Ctx(
         get_setting=lambda k, d="": s.value(k, d),
         cert_folder=cert_folder,

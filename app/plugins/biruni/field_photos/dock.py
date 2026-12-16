@@ -22,6 +22,8 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QCo
                                  QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..i18n import is_rtl, lang, tr
+from . import folders
+from .folders import default_folder  # noqa: F401 - asked for here by older callers
 from .server import read_surveyor_keys
 
 KEY = "biruni/field-photos/"
@@ -57,14 +59,6 @@ TEAM_FIELDS = (("device", QMetaType.Type.QString), ("name", QMetaType.Type.QStri
                ("seen", QMetaType.Type.QString), ("accuracy_m", QMetaType.Type.Double),
                ("heading", QMetaType.Type.Double))
 MAX_GUIDE_FEATURES = 200
-
-
-def default_folder():
-    home = QgsProject.instance().homePath()
-    if home and os.path.isdir(home):
-        return os.path.join(home, "Field photos")
-    docs = os.path.join(os.path.expanduser("~"), "Documents")
-    return os.path.join(docs if os.path.isdir(docs) else os.path.expanduser("~"), "Biruni GIS", "Field photos")
 
 
 # ---- the photo layer (GeoPackage next to the photos: written to disk at once) -------
@@ -1220,6 +1214,11 @@ class FieldPhotosDock(QDockWidget):
         row.addWidget(show)
         cv.addWidget(QLabel(tr("Photos are saved in")))
         cv.addLayout(row)
+        self.folder_note = QLabel()
+        self.folder_note.setObjectName("GpsHint")
+        self.folder_note.setWordWrap(True)
+        self.folder_note.hide()
+        cv.addWidget(self.folder_note)
         mrow = QHBoxLayout()
         self.mirror_folder = QLineEdit()
         self.mirror_folder.setReadOnly(True)
@@ -1318,6 +1317,10 @@ class FieldPhotosDock(QDockWidget):
         self.start_btn.setObjectName("GpsPrimary")
         self.start_btn.clicked.connect(self.toggle)
         cv.addWidget(self.start_btn)
+        self.new_work_btn = QPushButton(tr("Start new work"))
+        self.new_work_btn.clicked.connect(self._new_work)
+        self._allow_new_work(True)
+        cv.addWidget(self.new_work_btn)
         self.state = QLabel(tr("Not started"))
         self.state.setObjectName("GpsHint")
         self.state.setWordWrap(True)
@@ -1489,10 +1492,8 @@ class FieldPhotosDock(QDockWidget):
         self.mode.currentIndexChanged.connect(self._show_hint)
         self._show_hint()
         self._show_form()
-        self.folder.setText(self._folder())
         self.mirror_folder.setText(self._mirror_folder())
-        self._update_mirror_warning()
-        self.archive_root.setText(self._archive_root())
+        self.after_folder_change()
         self._sync_drive()
         self._show_keys_state()
 
@@ -1547,7 +1548,25 @@ class FieldPhotosDock(QDockWidget):
         self.member_box.show()
 
     def _folder(self):
-        return QgsSettings().value(KEY + "folder", "") or default_folder()
+        return folders.folder_for()
+
+    def after_folder_change(self):
+        """Another folder is in use (chosen, new work, another project): show it, with its team."""
+        running = self.server is not None
+        self.folder.setText(self._active_folder())
+        self.folder.setToolTip(self._active_folder())
+        own = folders.own_folder()
+        text = tr("This project has its own photo folder") if own else ""
+        if running and os.path.normcase(self._folder()) != os.path.normcase(self._active_folder()):
+            text = tr("Photos keep going to {folder} until receiving is stopped").format(
+                folder=f"\u2066{self._active_folder()}\u2069")
+        self.folder_note.setText(text)
+        self.folder_note.setVisible(bool(text))
+        self.archive_root.setText(self._archive_root())
+        self._update_mirror_warning()
+        if not running:
+            self._photo_records = {}
+            self._show_team()
 
     def _mirror_folder(self):
         return str(QgsSettings().value(KEY + "mirror-folder", "") or "").strip()
@@ -1647,10 +1666,8 @@ class FieldPhotosDock(QDockWidget):
     def _pick_folder(self):
         d = QFileDialog.getExistingDirectory(self, tr("Folder for the field photos"), self._folder())
         if d:
-            QgsSettings().setValue(KEY + "folder", d)
-            self.folder.setText(d)
-            self.archive_root.setText(self._archive_root())
-            self._update_mirror_warning()
+            folders.set_folder(d)
+            self.after_folder_change()
 
     def form(self):
         from .server import clean_form
@@ -1903,12 +1920,27 @@ class FieldPhotosDock(QDockWidget):
 
         if self.server is not None:
             return
-        msg = self.new_code.toolTip()
-        if self.drive_enabled():
-            msg += "\n\n" + tr("Photos still waiting in Google Drive under the old code will not be received.")
-        if QMessageBox.question(self, tr("Replace QR code"), msg) == QMessageBox.StandardButton.Yes:
+        from . import new_work
+
+        extra = (tr("Photos still waiting in Google Drive under the old code will not be received.")
+                 if self.drive_enabled() else "")
+        dlg = new_work.ReplaceCodeDialog(self.plugin, self._get_presence().rows(), extra, self)
+        dlg.exec()
+        if dlg.choice == "new":
+            new_work.start(self, new_code=True)
+        elif dlg.choice == "same":
             load_key(QgsSettings(), fresh=True)
             self._say(tr("A new code is made. Press «Start receiving photos» to show it."), "ok")
+
+    def _new_work(self):
+        from . import new_work
+
+        new_work.start(self)
+
+    def _allow_new_work(self, on):
+        self.new_work_btn.setEnabled(on)
+        self.new_work_btn.setToolTip(tr("A new photo folder and a new layer for this project. The old ones stay as they "
+                                        "are.") if on else tr("Stop receiving first"))
 
     def _own_help(self):
         from .server import PHOTO_PORT
@@ -1966,7 +1998,6 @@ class FieldPhotosDock(QDockWidget):
         s.setValue(KEY + "mode", mode)
         s.setValue(KEY + "kinds", self.kinds.text())
         folder = self._folder()
-        self.folder.setText(folder)
         form = self.form()
         try:
             self.layer = open_layer(folder)
@@ -2000,6 +2031,7 @@ class FieldPhotosDock(QDockWidget):
         self.mode.setEnabled(False)
         self.own.setEnabled(False)
         self.new_code.setEnabled(False)
+        self._allow_new_work(False)
         self._poll.start()
         self._start_drive()
         if bridged:
@@ -2225,6 +2257,7 @@ class FieldPhotosDock(QDockWidget):
         self.mode.setEnabled(True)
         self.own.setEnabled(True)
         self.new_code.setEnabled(True)
+        self._allow_new_work(True)
         self._status(tr("Stopped. {n} photos received - they are in the folder and on the map.")
                      .format(n=self.received))
 
@@ -4269,8 +4302,7 @@ def room_codes(plugin):
     units = _indoor_units(plugin)
     if units is None:
         return None
-    d = _DOCK.get(id(plugin))
-    folder = d._folder() if d is not None else QgsSettings().value(KEY + "folder", "") or default_folder()
+    folder = folders.folder_for()
     path, _ = QFileDialog.getSaveFileName(plugin.iface.mainWindow(), tr("Room codes (PDF)…"),
                                           os.path.join(folder, "room_codes.pdf"), "PDF (*.pdf)")
     if not path:
@@ -4294,3 +4326,4 @@ def on_project_changed(plugin):
     d = _DOCK.get(id(plugin))
     if d is not None:
         d._sync_drive()
+        d.after_folder_change()

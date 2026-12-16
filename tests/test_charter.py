@@ -607,6 +607,10 @@ if os.environ.get("BIRUNI_EXTRA_I18N"):
 ca.sync_language()
 check(QApplication.layoutDirection() == Qt.LayoutDirection.RightToLeft, "Arabic: right to left")
 plugin.theme.mode = "light"
+gone = cw.open_charter(plugin, "fields", parcels)
+gone.reject()     # Esc: no close event
+app.processEvents()
+check(not cw._WINDOWS, "Esc forgets the window: the next button opens a new one")
 w = cw.open_charter(plugin, "fields", parcels)
 w.ask = False
 check(w.layoutDirection() == Qt.LayoutDirection.RightToLeft, "the window is right to left")

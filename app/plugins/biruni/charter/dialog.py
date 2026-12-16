@@ -1596,12 +1596,19 @@ class CharterWindow(QDialog):
         self.badge.setStyleSheet(f"color: {score_colour(rep.score, self._tokens())};")
         self.badge.setToolTip(tr("{n} problems").format(n=sum(it.count for it in rep.items)))
 
-    def closeEvent(self, e):  # noqa: N802
+    def _leave(self):
         if self.watcher is not None:
             self.watcher.stop()
             self.watcher = None
         _WINDOWS.pop(id(self.plugin), None)
+
+    def closeEvent(self, e):  # noqa: N802
+        self._leave()
         super().closeEvent(e)
+
+    def done(self, result):     # Esc ends the window without a close event
+        self._leave()
+        super().done(result)
 
 
 _WINDOWS = {}

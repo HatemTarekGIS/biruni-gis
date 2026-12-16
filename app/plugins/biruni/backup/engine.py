@@ -158,8 +158,9 @@ class Engine:
     (default: the pinned program). ``ledger``: the live CopyLedger, or None to open the photo folder's own."""
 
     def __init__(self, cert_folder, photos_folder, get_setting, restic_factory=None, ledger=None, archive_root="",
-                 vault_root="", vault_factory=None, rclone_factory=None, now=time.time):
+                 other_photos=(), vault_root="", vault_factory=None, rclone_factory=None, now=time.time):
         self.cert, self.photos = cert_folder, photos_folder
+        self.other_photos = list(other_photos)   # the photo folders of other projects and of earlier work
         self.get = get_setting
         self._factory = restic_factory
         self._rclone_factory = rclone_factory
@@ -194,7 +195,7 @@ class Engine:
 
     def sources(self):
         out = []
-        for p in (self.photos, self.archive_root, self.vault_root, os.path.join(self.cert, "keybackup")):
+        for p in (self.photos, *self.other_photos, self.archive_root, self.vault_root, os.path.join(self.cert, "keybackup")):
             if p and os.path.exists(p):
                 out.append(p)
         out += [p for p in extra_paths(self.get) if os.path.exists(p)]

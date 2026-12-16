@@ -124,14 +124,14 @@ def make_engine(plugin=None):
 
     s = QgsSettings()
     cert = os.path.join(QgsApplication.qgisSettingsDirPath(), "biruni")
-    from ..field_photos.dock import KEY as FP_KEY, default_folder
+    from ..field_photos.folders import folder_for, used_folders
 
-    photos = s.value(FP_KEY + "folder", "") or default_folder()
     ledger = None
     fp = sys.modules.get(__package__.rsplit(".", 1)[0] + ".field_photos.dock")
     d = getattr(fp, "_DOCK", {}).get(id(plugin)) if fp is not None else None
     store = getattr(getattr(d, "server", None), "store", None)
-    if store is not None and getattr(store, "folder", "") == photos:
+    photos = getattr(store, "folder", "") or folder_for()      # what is being received now, else this project's
+    if store is not None:
         ledger = store.ledger
     from ..field_photos import archive
 
@@ -148,7 +148,7 @@ def make_engine(plugin=None):
     # the settings are read here, on the main thread; the job's thread only sees this copy
     snap = {k: s.value(k, None) for k in engine.setting_keys()}
     return engine.Engine(cert, photos, lambda k, d=None: snap.get(k) if snap.get(k) is not None else d, ledger=ledger,
-                         archive_root=arch, vault_root=vroot)
+                         archive_root=arch, other_photos=used_folders(), vault_root=vroot)
 
 
 def start(plugin):

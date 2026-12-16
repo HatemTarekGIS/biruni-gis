@@ -199,9 +199,9 @@ def autostart(plugin):
     roots = _roots()
     if pack is None or not roots:
         return None
-    from .dock import KEY as FP_KEY, default_folder
+    from .folders import folder_for
 
-    photos = s.value(FP_KEY + "folder", "") or default_folder()
+    photos = folder_for()
     store = PhotoStore(photos)
     bi = BackupIntake(roots, store, hk, pack, state_folder=cert)
     bi.start()
