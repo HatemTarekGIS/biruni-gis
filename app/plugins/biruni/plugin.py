@@ -69,6 +69,7 @@ class BiruniPlugin(QObject):
         i18n.init()
         self._optional("project trust default", lambda: __import__("biruni.project_doctor", fromlist=["x"]).apply_trust_default())
         self._optional("engine defaults", lambda: __import__("biruni.engine_defaults", fromlist=["x"]).apply())
+        self._read_once = self._optional("quick start", lambda: __import__("biruni.quick_start", fromlist=["x"]).install())
         self.runner = CommandRunner(self)
         self.theme = ThemeManager(self.mw)
         self.branding = Branding(self)
@@ -117,6 +118,8 @@ class BiruniPlugin(QObject):
         # Other plugins (e.g. Processing) are loaded after Biruni: rebuild the
         # ribbon so their actions and panels get buttons, and re-apply the
         # theme because QGIS resets the application stylesheet during startup.
+        if getattr(self, "_read_once", None) is not None:
+            self._read_once.stop()
         self.build_ribbon(self.shell.ribbon)
         self.theme.apply()
         self._optional("engine icon theme", engine_icons.keep_theme)    # QGIS resets this one too

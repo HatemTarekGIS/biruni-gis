@@ -11,6 +11,7 @@ from qgis.PyQt.QtCore import QEvent, QObject, Qt, QTimer
 from qgis.PyQt.QtWidgets import QDockWidget, QTabBar
 
 RIGHT = Qt.DockWidgetArea.RightDockWidgetArea
+DIRECT = Qt.FindChildOption.FindDirectChildrenOnly     # panes and their tab bars are children of the window itself
 
 # pane objectName -> icon (resources/icons); panes made by QGIS keep their own icon, if any
 ICONS = {
@@ -45,6 +46,10 @@ class PaneTabs(QObject):
         self.mw.installEventFilter(self)
         for d in self.mw.findChildren(QDockWidget):
             d.installEventFilter(self)
+        self._soon = QTimer(self)            # several panes shown together: the icons are set once
+        self._soon.setSingleShot(True)
+        self._soon.setInterval(0)
+        self._soon.timeout.connect(self.icons)
         QTimer.singleShot(3000, self._activate)
 
     def _activate(self):
@@ -71,7 +76,7 @@ class PaneTabs(QObject):
                     c.removeEventFilter(self)   # never twice
                     c.installEventFilter(self)
                 elif isinstance(c, QTabBar):
-                    QTimer.singleShot(0, self.icons)
+                    self._soon.start()
             return False
         if t == QEvent.Type.Show and isinstance(obj, QDockWidget) and not ev.spontaneous():
             QTimer.singleShot(0, lambda d=obj: self._shown(d))
@@ -94,7 +99,7 @@ class PaneTabs(QObject):
                     dock.raise_()
         if self.mw.dockWidgetArea(dock) == RIGHT:
             self.order.append(dock)
-        QTimer.singleShot(0, self.icons)
+        self._soon.start()
 
     def _partner(self, dock):
         """The visible right-area pane to sit beside: the Toolbox, else the Browser, else the last shown."""
@@ -117,6 +122,9 @@ class PaneTabs(QObject):
         return None
 
     # ---- tab icons ---------------------------------------------------------
+    def _tab_changed(self, _index):
+        self._soon.start()
+
     def icons(self):
         from . import icons, theme
 
@@ -125,7 +133,7 @@ class PaneTabs(QObject):
         except Exception:  # noqa: BLE001
             color = theme.TOKENS["light"]["icon"]
         by_title = {}
-        for d in self.mw.findChildren(QDockWidget):
+        for d in self.mw.findChildren(QDockWidget, options=DIRECT):
             name = ICONS.get(d.objectName())
             if name:
                 try:
@@ -137,13 +145,11 @@ class PaneTabs(QObject):
                 by_title[d.windowTitle().replace("&", "")] = ic
             elif not d.windowIcon().isNull():
                 by_title[d.windowTitle().replace("&", "")] = d.windowIcon()
-        for bar in self.mw.findChildren(QTabBar):
-            if bar.parent() is not self.mw:
-                continue
+        for bar in self.mw.findChildren(QTabBar, options=DIRECT):
             for i in range(bar.count()):
                 ic = by_title.get(bar.tabText(i).replace("&", ""))
                 if ic is not None:
                     bar.setTabIcon(i, ic)
             if not bar.property("biruniIcons"):
                 bar.setProperty("biruniIcons", True)
-                bar.currentChanged.connect(lambda *_: QTimer.singleShot(0, self.icons))
+                bar.currentChanged.connect(self._tab_changed)

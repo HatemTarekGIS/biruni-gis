@@ -21,7 +21,9 @@ def _write_project():  # noqa: N802
 
 def profile_start(plugin):
     """BIRUNI_PROFILE_START=<file>: profile initGui and the work after QGIS is ready; the slowest calls go
-    to the file (written again after each part)."""
+    to the file (written again after each part). With BIRUNI_PROFILE_PLAIN only the times, without the profiler's own
+    cost: seconds on the clock, and seconds of the processor (these do not change when the PC is busy); with the value
+    "gap" also what runs between the two (the engine and the other plugins)."""
     import cProfile
     import io
     import pstats
@@ -29,6 +31,8 @@ def profile_start(plugin):
 
     path = os.environ["BIRUNI_PROFILE_START"]
     prof, marks = cProfile.Profile(), []
+    if os.environ.get("BIRUNI_PROFILE_PLAIN"):
+        return _plain_times(plugin, path)
 
     def wrap(name):
         orig = getattr(plugin, name)
@@ -60,6 +64,44 @@ def profile_start(plugin):
         prof.disable()
         marks.append(f"initGui: {time.perf_counter() - t0:.2f} s")
 
+    plugin._profile_done = done
+
+
+def _plain_times(plugin, path):
+    import cProfile
+    import io
+    import pstats
+    import time
+
+    from .from_pro import process_age_seconds
+
+    gap = cProfile.Profile() if os.environ["BIRUNI_PROFILE_PLAIN"] == "gap" else None
+    marks, orig = [f"engine before us: {process_age_seconds() or 0:.2f} s"], plugin._on_initialized
+    start = (time.perf_counter(), time.process_time())
+
+    def mark(name, since):
+        marks.append(f"{name}: {time.perf_counter() - since[0]:.2f} s, processor {time.process_time() - since[1]:.2f} s")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("\n".join(marks) + "\n")
+
+    def done():
+        mark("initGui", start)
+        if gap:
+            gap.enable()
+
+    def run():
+        if gap:
+            gap.disable()
+            s = io.StringIO()
+            pstats.Stats(gap, stream=s).sort_stats("cumulative").print_stats(60).sort_stats("tottime").print_stats(20)
+            marks.append(s.getvalue())
+        since = (time.perf_counter(), time.process_time())
+        orig()
+        mark("_on_initialized", since)
+        marks.append(f"ready: {process_age_seconds() or 0:.2f} s")
+        mark("initGui to ready", start)
+
+    plugin._on_initialized = run
     plugin._profile_done = done
 
 

@@ -539,6 +539,7 @@ class Ribbon(QWidget):
         self.plugin = plugin
         self.runner = plugin.runner
         self.buttons = []
+        self._changed = True     # buttons or tabs were added since the stylesheet was applied
         self.header_icons = []
         self.pages = {}
         try:   # {command id: times pressed} - the groups used least fold first when the window is narrow
@@ -649,6 +650,7 @@ class Ribbon(QWidget):
         btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)  # F10 comes here; ← / → change the tab
         btn.installEventFilter(self)
         idx = len(self._tab_keys)
+        self._changed = True
         self.tabs.addButton(btn, idx)
         self.tab_bar.addWidget(btn)
         btn.setVisible(False)
@@ -687,6 +689,7 @@ class Ribbon(QWidget):
                 sc.refit()
 
     def place_group(self, page, g):
+        self._changed = True
         sc = self.scroller(page)
         if sc is not None:
             sc.request_refit()
@@ -819,8 +822,12 @@ class Ribbon(QWidget):
 
     def refresh_theme(self):
         t = self.plugin.theme.tokens()
-        # (always, also with the same text: it polishes the buttons of hidden pages, whose widths refit() measures)
-        self.setStyleSheet(ribbon_qss(t))
+        qss = ribbon_qss(t)
+        # also with the same text after a change of the buttons: it polishes those of hidden pages, whose widths
+        # refit() measures
+        if self._changed or self.styleSheet() != qss:
+            self.setStyleSheet(qss)
+            self._changed = False
         for b in self.buttons:
             b.refresh_icon(t)
         for g in self.findChildren(RibbonGroup):
