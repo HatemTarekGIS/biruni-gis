@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en" dir="ltr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark"><meta name="robots" content="noindex">
+<meta name="referrer" content="strict-origin">
+<meta name="theme-color" content="#F4F6F8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E1114" media="(prefers-color-scheme: dark)">
+<title>Biruni GIS</title><link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="lib/maplibre-gl.css"><link rel="stylesheet" href="app.css">
+</head><body>
+<header><img src="logo.svg" alt="" width="30" height="30"><h1 id="title">Biruni GIS</h1>
+ <select id="lang" aria-label="Language"></select></header>
+<main>
+ <section id="start"><div class="card">
+  <h2 id="sHead"></h2><p id="sText"></p>
+  <div id="spin" hidden></div><progress id="bar" max="100" hidden></progress>
+  <button id="again" type="button" class="btn" hidden></button>
+  <a id="dl" class="btn two" target="_blank" rel="noopener noreferrer" hidden></a>
+  <button id="open" type="button" class="btn" hidden></button>
+  <input id="file" type="file" hidden>
+ </div></section>
+ <section id="view" hidden>
+  <div id="map"></div>
+  <p id="note" role="status" hidden></p>
+  <div class="side" id="side">
+   <button id="bHome" type="button"></button><button id="bLoc" type="button"></button>
+   <button id="bPanel" type="button" aria-expanded="false"></button></div>
+  <div id="panel" hidden>
+   <div class="head"><b id="pTitle"></b><button id="pClose" type="button" class="x"></button></div>
+   <div id="pBody"></div></div>
+ </section>
+</main>
+<noscript>JavaScript</noscript>
+<script src="lib/pmtiles.js"></script><script type="module" src="app.js"></script>
+</body></html>

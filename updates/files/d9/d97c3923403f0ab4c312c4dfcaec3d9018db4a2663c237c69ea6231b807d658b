@@ -1,0 +1,3212 @@
+{
+  "abc": {
+    "by_hand": true
+  },
+  "activity": {},
+  "adjustments": {
+    "accent": [
+      0,
+      3,
+      6
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "adjustments-horizontal": {
+    "accent": [
+      0,
+      3,
+      6
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "alert-octagon": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "alert-triangle": {
+    "accent": [
+      0,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "alt": {
+    "by_hand": true
+  },
+  "anchor": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "angle": {
+    "accent": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "antenna": {
+    "accent": [
+      4
+    ],
+    "role": "brass"
+  },
+  "arrow-back": {
+    "rtl": true
+  },
+  "arrow-back-up": {
+    "accent": [
+      0
+    ],
+    "role": "brass",
+    "rtl": true
+  },
+  "arrow-bar-to-right": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass",
+    "rtl": true
+  },
+  "arrow-forward": {
+    "rtl": true
+  },
+  "arrow-forward-up": {
+    "accent": [
+      0
+    ],
+    "role": "brass",
+    "rtl": true
+  },
+  "arrow-left": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass",
+    "rtl": true
+  },
+  "arrow-right": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass",
+    "rtl": true
+  },
+  "arrows-exchange": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "arrows-join": {
+    "accent": [
+      2
+    ],
+    "role": "brass",
+    "rtl": true
+  },
+  "arrows-join-2": {
+    "accent": [
+      2
+    ],
+    "role": "brass",
+    "rtl": true
+  },
+  "arrows-move": {
+    "accent": [
+      0,
+      2,
+      4,
+      6
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "arrows-move-vertical": {
+    "accent": [
+      0,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "background": {
+    "by_hand": true
+  },
+  "bed": {
+    "accent": [
+      2
+    ],
+    "role": "brass"
+  },
+  "biruni/add-data": {
+    "accent": [
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/astrolabe": {
+    "accent": [
+      2,
+      3,
+      4
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/attribute-table": {
+    "accent": [
+      1,
+      3
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/buffer": {
+    "accent": [
+      1
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/clip": {
+    "accent": [
+      2
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/cogo-traverse": {
+    "accent": [
+      2,
+      3,
+      4
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/coordinates": {
+    "accent": [
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/crs": {
+    "accent": [
+      3,
+      4
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/data-database": {
+    "accent": [
+      0
+    ],
+    "by_hand": true,
+    "fill": 0,
+    "role": "teal"
+  },
+  "biruni/data-group": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/data-line": {
+    "accent": [
+      1,
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/data-mesh": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/data-point": {
+    "accent": [
+      0,
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/data-pointcloud": {
+    "accent": [
+      0,
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/data-polygon": {
+    "accent": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "by_hand": true,
+    "fill": 0,
+    "role": "teal"
+  },
+  "biruni/data-raster": {
+    "accent": [
+      1,
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/data-table": {
+    "accent": [
+      1
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/data-tiles": {
+    "accent": [
+      3
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/difference": {
+    "accent": [
+      1
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/dissolve": {
+    "accent": [
+      0
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/field-phone": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/file-csv": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/file-export": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass",
+    "rtl": true
+  },
+  "biruni/file-import": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass",
+    "rtl": true
+  },
+  "biruni/file-jpg": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/file-json": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/file-pdf": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/file-png": {
+    "accent": [
+      3,
+      4
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/file-sql": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/file-svg": {
+    "accent": [
+      2,
+      3,
+      4
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/file-txt": {
+    "accent": [
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/georeference": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/gps-fix": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/identify": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/intersect": {
+    "accent": [
+      2
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/layout": {
+    "accent": [
+      1
+    ],
+    "by_hand": true,
+    "fill": 1,
+    "role": "teal"
+  },
+  "biruni/map-book": {
+    "accent": [
+      3
+    ],
+    "by_hand": true,
+    "fill": 3,
+    "role": "teal"
+  },
+  "biruni/map-grid": {
+    "accent": [
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/measure-angle": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/measure-area": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/measure-bearing": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/measure-line": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/north": {
+    "accent": [
+      1
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/publish-map": {
+    "accent": [
+      3,
+      4
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/scale-bar": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/select-click": {
+    "accent": [
+      0
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/select-freehand": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/select-polygon": {
+    "accent": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/select-radius": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/start-arcgis": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass",
+    "rtl": true
+  },
+  "biruni/start-new-project": {
+    "accent": [
+      1
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/start-open-project": {
+    "accent": [
+      1
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/start-temp-map": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/team-room": {
+    "accent": [
+      4
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "biruni/union": {
+    "accent": [
+      0
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "biruni/vault": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "blocks": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "bold": {
+    "by_hand": true
+  },
+  "book": {
+    "accent": [
+      2
+    ],
+    "role": "brass"
+  },
+  "bookmark": {},
+  "bookmarks": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "border-outer": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "box": {
+    "accent": [
+      2
+    ],
+    "role": "brass"
+  },
+  "box-multiple": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "brand-instagram": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "brand-whatsapp": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "briefcase": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "browser": {
+    "accent": [
+      2
+    ],
+    "role": "brass"
+  },
+  "brush": {
+    "accent": [
+      3
+    ],
+    "role": "brass"
+  },
+  "bug": {
+    "accent": [
+      0
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "building": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "building-bank": {
+    "accent": [
+      5
+    ],
+    "role": "brass"
+  },
+  "building-church": {
+    "accent": [
+      2
+    ],
+    "role": "brass"
+  },
+  "building-community": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "building-hospital": {
+    "accent": [
+      3
+    ],
+    "role": "brass"
+  },
+  "building-mosque": {
+    "accent": [
+      8
+    ],
+    "role": "brass"
+  },
+  "building-skyscraper": {
+    "accent": [
+      2
+    ],
+    "role": "brass"
+  },
+  "building-stadium": {
+    "accent": [
+      2
+    ],
+    "role": "brass"
+  },
+  "building-store": {
+    "accent": [
+      2
+    ],
+    "role": "brass"
+  },
+  "buildings": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "bulb": {
+    "accent": [
+      0
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "bus": {
+    "accent": [
+      5
+    ],
+    "role": "brass"
+  },
+  "calculator": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "calendar": {
+    "accent": [
+      1,
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "calendar-repeat": {
+    "accent": [
+      4,
+      5,
+      6
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "camera": {
+    "accent": [
+      1
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "cancel": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "cat": {
+    "accent": [
+      3,
+      4,
+      5
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "category": {
+    "accent": [
+      3
+    ],
+    "role": "brass"
+  },
+  "cell": {
+    "accent": [
+      2
+    ],
+    "role": "brass"
+  },
+  "certificate": {
+    "accent": [
+      5
+    ],
+    "role": "brass"
+  },
+  "chart-area-line": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "chart-bar": {
+    "accent": [
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "chart-dots-3": {
+    "accent": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "check": {},
+  "checks": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "chevron-down": {},
+  "chevron-up": {},
+  "circle": {},
+  "circle-dashed": {
+    "by_hand": true
+  },
+  "circle-dot": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "circles": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "circles-relation": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "clipboard": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "clipboard-check": {
+    "accent": [
+      2
+    ],
+    "role": "brass"
+  },
+  "clock-dollar": {
+    "accent": [
+      2,
+      3
+    ],
+    "role": "brass"
+  },
+  "clock-hour-4": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "clock-play": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "code": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "coffee": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "color-filter": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "color-swatch": {
+    "accent": [
+      2
+    ],
+    "role": "brass"
+  },
+  "columns": {
+    "accent": [
+      4,
+      5,
+      6,
+      7
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "columns-3": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "compass": {
+    "accent": [
+      2
+    ],
+    "role": "brass"
+  },
+  "cone": {},
+  "contrast": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "copy": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "copy-off": {
+    "accent": [
+      2
+    ],
+    "role": "brass"
+  },
+  "cpu": {
+    "accent": [
+      1
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "credits": {
+    "accent": [
+      3
+    ],
+    "role": "brass"
+  },
+  "crop": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "cross": {},
+  "crosshair": {
+    "accent": [
+      4,
+      5
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "csv": {
+    "by_hand": true
+  },
+  "currency": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "current-location": {
+    "accent": [
+      0
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "cursor-text": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "cut": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "database": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "database-export": {
+    "accent": [
+      4,
+      5
+    ],
+    "role": "brass"
+  },
+  "database-import": {
+    "accent": [
+      3,
+      4
+    ],
+    "role": "brass"
+  },
+  "database-plus": {
+    "accent": [
+      4,
+      5
+    ],
+    "role": "brass"
+  },
+  "decimal": {
+    "by_hand": true
+  },
+  "deselect": {
+    "accent": [
+      16
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "details": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "device-desktop": {
+    "accent": [
+      2
+    ],
+    "role": "brass"
+  },
+  "device-floppy": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "device-mobile": {
+    "accent": [
+      1
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "device-mobile-down": {
+    "accent": [
+      3,
+      4
+    ],
+    "role": "brass"
+  },
+  "device-mobile-message": {
+    "accent": [
+      0
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "device-mobile-pin": {
+    "accent": [
+      2,
+      3
+    ],
+    "role": "brass"
+  },
+  "device-mobile-up": {
+    "accent": [
+      1,
+      2
+    ],
+    "role": "brass"
+  },
+  "diamond": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "dice-5": {
+    "accent": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "dimensions": {
+    "accent": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "direction": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "dots": {
+    "by_hand": true
+  },
+  "dots-circle-horizontal": {
+    "accent": [
+      1,
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "download": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "drone": {
+    "accent": [
+      2,
+      4,
+      6,
+      8
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "droplet": {},
+  "duplicate": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "edit": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "edit/align-edge": {
+    "role": "teal"
+  },
+  "edit/buffer-edit": {
+    "role": "teal"
+  },
+  "edit/change-values": {
+    "role": "teal"
+  },
+  "edit/clip": {
+    "role": "teal"
+  },
+  "edit/close-gaps": {
+    "role": "teal"
+  },
+  "edit/copy-parallel": {
+    "role": "teal"
+  },
+  "edit/edit-vertices": {
+    "role": "teal"
+  },
+  "edit/explode": {
+    "role": "teal"
+  },
+  "edit/extend-trim": {
+    "role": "teal"
+  },
+  "edit/favourite": {
+    "role": "teal"
+  },
+  "edit/fillet": {
+    "role": "teal"
+  },
+  "edit/gap-fill": {
+    "role": "teal"
+  },
+  "edit/generalize": {
+    "role": "teal"
+  },
+  "edit/merge": {
+    "role": "teal"
+  },
+  "edit/modify-features": {
+    "role": "teal"
+  },
+  "edit/msg-info": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "edit/msg-success": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "edit/msg-warning": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "edit/planarize": {
+    "role": "teal"
+  },
+  "edit/points-along": {
+    "role": "teal"
+  },
+  "edit/remove-duplicates": {
+    "role": "teal"
+  },
+  "edit/remove-spikes": {
+    "role": "teal"
+  },
+  "edit/repeat-copy": {
+    "role": "teal"
+  },
+  "edit/replace-geometry": {
+    "role": "teal"
+  },
+  "edit/reshape": {
+    "role": "teal"
+  },
+  "edit/select-feature": {
+    "role": "teal"
+  },
+  "edit/shared-edge": {
+    "role": "teal"
+  },
+  "edit/smooth": {
+    "role": "teal"
+  },
+  "edit/split-line": {
+    "role": "teal"
+  },
+  "edit/split-parts": {
+    "role": "teal"
+  },
+  "edit/split-point": {
+    "role": "teal"
+  },
+  "edit/transfer-attributes": {
+    "role": "teal"
+  },
+  "edit/transform": {
+    "role": "teal"
+  },
+  "edit/two-point-cut": {
+    "role": "teal"
+  },
+  "engine": {
+    "accent": [
+      3
+    ],
+    "role": "brass"
+  },
+  "equal": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "eye-off": {
+    "accent": [
+      2
+    ],
+    "role": "brass"
+  },
+  "feather": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "file": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "file-arrow-right": {
+    "accent": [
+      2,
+      3
+    ],
+    "role": "brass",
+    "rtl": true
+  },
+  "file-certificate": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "file-code": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "file-description": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "file-diff": {
+    "accent": [
+      2,
+      3,
+      4
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "file-dots": {
+    "accent": [
+      2,
+      3,
+      4
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "file-export": {
+    "accent": [
+      0
+    ],
+    "role": "brass",
+    "rtl": true
+  },
+  "file-import": {
+    "accent": [
+      0
+    ],
+    "role": "brass",
+    "rtl": true
+  },
+  "file-plus": {
+    "accent": [
+      2,
+      3
+    ],
+    "role": "brass"
+  },
+  "file-search": {
+    "accent": [
+      2,
+      3
+    ],
+    "role": "brass"
+  },
+  "file-spreadsheet": {
+    "accent": [
+      2,
+      3,
+      4
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "file-text": {
+    "accent": [
+      2,
+      3,
+      4
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "file-text-shield": {
+    "accent": [
+      5
+    ],
+    "role": "brass"
+  },
+  "file-type-csv": {
+    "accent": [
+      2,
+      3,
+      4
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "file-type-pdf": {
+    "accent": [
+      2,
+      3,
+      4,
+      5
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "file-vector": {
+    "accent": [
+      1,
+      2,
+      4
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "file-zip": {
+    "accent": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "files": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "filter": {},
+  "filter-cog": {
+    "accent": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "role": "brass"
+  },
+  "filter-off": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "filters": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "fingerprint": {
+    "accent": [
+      3
+    ],
+    "role": "brass"
+  },
+  "first-aid-kit": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "flame": {},
+  "focus-2": {
+    "accent": [
+      0,
+      2,
+      3,
+      4,
+      5
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "folder": {},
+  "folder-down": {
+    "accent": [
+      1,
+      2
+    ],
+    "role": "brass"
+  },
+  "folder-open": {},
+  "folder-plus": {
+    "accent": [
+      1,
+      2
+    ],
+    "role": "brass"
+  },
+  "folder-search": {
+    "accent": [
+      1,
+      2
+    ],
+    "role": "brass"
+  },
+  "folders": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "forms": {
+    "accent": [
+      0,
+      1
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "gas-station": {
+    "accent": [
+      3
+    ],
+    "role": "brass"
+  },
+  "geometry": {
+    "accent": [
+      3
+    ],
+    "role": "brass"
+  },
+  "git-compare": {
+    "accent": [
+      3,
+      5
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "gps": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "grave": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "grid-3x3": {
+    "by_hand": true
+  },
+  "grid-pattern": {
+    "accent": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "hand-move": {
+    "accent": [
+      4,
+      5
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "hand-stop": {
+    "by_hand": true
+  },
+  "heading": {
+    "by_hand": true
+  },
+  "heart": {},
+  "heart-rate-monitor": {
+    "accent": [
+      2
+    ],
+    "role": "brass"
+  },
+  "help": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "help-circle": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "hexagon": {},
+  "highlight": {
+    "accent": [
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "history": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "history-toggle": {
+    "accent": [
+      5
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "home": {
+    "accent": [
+      2
+    ],
+    "role": "brass"
+  },
+  "home-dollar": {
+    "accent": [
+      2,
+      3
+    ],
+    "role": "brass"
+  },
+  "hospital": {
+    "accent": [
+      3
+    ],
+    "role": "brass"
+  },
+  "icons": {
+    "accent": [
+      2
+    ],
+    "role": "brass"
+  },
+  "id": {
+    "accent": [
+      2
+    ],
+    "role": "brass"
+  },
+  "id-badge-2": {
+    "accent": [
+      3
+    ],
+    "role": "brass"
+  },
+  "info-circle": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "info-square": {
+    "accent": [
+      0,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "italic": {
+    "by_hand": true
+  },
+  "jpg": {
+    "by_hand": true
+  },
+  "json": {
+    "by_hand": true
+  },
+  "key": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "keyboard": {
+    "accent": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "label": {},
+  "language": {
+    "accent": [
+      4
+    ],
+    "role": "brass"
+  },
+  "language-hiragana": {
+    "accent": [
+      4
+    ],
+    "role": "brass"
+  },
+  "lasso": {
+    "accent": [
+      2
+    ],
+    "role": "brass"
+  },
+  "lasso-polygon": {
+    "accent": [
+      2
+    ],
+    "role": "brass"
+  },
+  "layers-difference": {
+    "accent": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "role": "teal"
+  },
+  "layers-intersect": {
+    "accent": [
+      0
+    ],
+    "fill": 0,
+    "role": "teal"
+  },
+  "layers-intersect-2": {
+    "accent": [
+      2
+    ],
+    "role": "teal"
+  },
+  "layers-linked": {
+    "accent": [
+      0
+    ],
+    "role": "teal"
+  },
+  "layers-union": {},
+  "layers/add-group": {
+    "by_hand": true,
+    "role": "brass"
+  },
+  "layers/arrange": {
+    "by_hand": true,
+    "role": "brass"
+  },
+  "layers/arrange-undo": {
+    "by_hand": true,
+    "role": "brass",
+    "rtl": true
+  },
+  "layers/collapse": {
+    "by_hand": true,
+    "role": "brass"
+  },
+  "layers/empty-map": {
+    "by_hand": true,
+    "role": "brass"
+  },
+  "layers/expand": {
+    "by_hand": true,
+    "role": "brass"
+  },
+  "layers/filter-expr": {
+    "role": "teal"
+  },
+  "layers/filter-map": {
+    "role": "teal"
+  },
+  "layers/health-broken": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "layers/health-crs": {
+    "accent": [
+      4
+    ],
+    "role": "brass"
+  },
+  "layers/health-edits": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "layers/health-empty": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "layers/health-slow": {
+    "accent": [
+      2
+    ],
+    "role": "brass"
+  },
+  "layers/kind-line": {
+    "by_hand": true
+  },
+  "layers/kind-point": {
+    "by_hand": true
+  },
+  "layers/kind-polygon": {
+    "by_hand": true
+  },
+  "layers/kind-raster": {
+    "by_hand": true
+  },
+  "layers/kind-table": {
+    "by_hand": true
+  },
+  "layers/origin": {
+    "role": "teal"
+  },
+  "layers/remove": {
+    "accent": [
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "layers/solo": {
+    "role": "teal"
+  },
+  "layers/style": {
+    "role": "teal"
+  },
+  "layers/themes": {
+    "role": "teal"
+  },
+  "layout": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "layout-board": {
+    "accent": [
+      1,
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "layout-dashboard": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "layout-grid": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "layout-list": {
+    "accent": [
+      0
+    ],
+    "role": "brass",
+    "rtl": true
+  },
+  "layout-navbar": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "layout-sidebar": {
+    "accent": [
+      1
+    ],
+    "role": "brass",
+    "rtl": true
+  },
+  "leaf": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "license": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "line": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "line-dashed": {
+    "by_hand": true
+  },
+  "link": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "list": {
+    "accent": [
+      3,
+      4,
+      5
+    ],
+    "by_hand": true,
+    "role": "brass",
+    "rtl": true
+  },
+  "list-check": {
+    "accent": [
+      0,
+      1,
+      2
+    ],
+    "role": "brass"
+  },
+  "list-details": {
+    "accent": [
+      4,
+      5
+    ],
+    "by_hand": true,
+    "role": "brass",
+    "rtl": true
+  },
+  "list-letters": {
+    "accent": [
+      3,
+      4,
+      5
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "list-numbers": {
+    "accent": [
+      3,
+      4
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "list-search": {
+    "accent": [
+      0,
+      1
+    ],
+    "role": "brass"
+  },
+  "list-tree": {
+    "accent": [
+      3,
+      4,
+      5
+    ],
+    "by_hand": true,
+    "role": "brass",
+    "rtl": true
+  },
+  "location": {},
+  "lock": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "lock-search": {
+    "accent": [
+      2,
+      3
+    ],
+    "role": "brass"
+  },
+  "logout": {
+    "accent": [
+      2
+    ],
+    "role": "brass",
+    "rtl": true
+  },
+  "magnet": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "mailbox": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "map": {
+    "accent": [
+      1,
+      2
+    ],
+    "fill": 0,
+    "role": "teal"
+  },
+  "map-2": {
+    "accent": [
+      3,
+      4
+    ],
+    "role": "teal"
+  },
+  "map-check": {
+    "accent": [
+      3
+    ],
+    "role": "brass"
+  },
+  "map-dollar": {
+    "accent": [
+      3,
+      4
+    ],
+    "role": "brass"
+  },
+  "map-pin": {
+    "accent": [
+      0
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "map-pin-cog": {
+    "accent": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "role": "brass"
+  },
+  "map-pin-plus": {
+    "accent": [
+      2,
+      3
+    ],
+    "role": "brass"
+  },
+  "map-pins": {
+    "accent": [
+      0,
+      2
+    ],
+    "role": "teal"
+  },
+  "map-question": {
+    "accent": [
+      3,
+      4
+    ],
+    "role": "brass"
+  },
+  "map-search": {
+    "accent": [
+      3,
+      4
+    ],
+    "role": "brass"
+  },
+  "mapbook/map-book": {
+    "accent": [
+      7
+    ],
+    "role": "teal"
+  },
+  "mask": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "maximize": {
+    "by_hand": true
+  },
+  "memory": {
+    "accent": [
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "menu": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "menu-2": {
+    "accent": [
+      0
+    ],
+    "role": "brass",
+    "rtl": true
+  },
+  "mesh": {
+    "accent": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "message": {
+    "accent": [
+      0,
+      1
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "message-2": {
+    "accent": [
+      0,
+      1
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "message-2-down": {
+    "accent": [
+      3,
+      4
+    ],
+    "role": "brass"
+  },
+  "message-2-share": {
+    "accent": [
+      3,
+      4
+    ],
+    "role": "brass",
+    "rtl": true
+  },
+  "message-plus": {
+    "accent": [
+      3,
+      4
+    ],
+    "role": "brass"
+  },
+  "messages": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "moon": {},
+  "mosque": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "mountain": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "network": {
+    "accent": [
+      4,
+      5,
+      6,
+      7
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "note": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "notes": {
+    "accent": [
+      1,
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "number": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "old": {
+    "accent": [
+      3
+    ],
+    "role": "brass"
+  },
+  "package": {
+    "accent": [
+      2
+    ],
+    "role": "brass"
+  },
+  "package-export": {
+    "accent": [
+      4,
+      5
+    ],
+    "role": "brass"
+  },
+  "package-import": {
+    "accent": [
+      4,
+      5
+    ],
+    "role": "brass"
+  },
+  "paint": {
+    "accent": [
+      2
+    ],
+    "role": "brass"
+  },
+  "palette": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "parking": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "pdf": {
+    "by_hand": true
+  },
+  "pencil": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "pentagon": {},
+  "phone": {},
+  "photo": {
+    "accent": [
+      3
+    ],
+    "role": "brass"
+  },
+  "photo-down": {
+    "accent": [
+      4,
+      5
+    ],
+    "role": "brass"
+  },
+  "photo-pin": {
+    "accent": [
+      3,
+      4
+    ],
+    "role": "brass"
+  },
+  "pill": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "pin": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "pipeline": {
+    "accent": [
+      4
+    ],
+    "role": "brass"
+  },
+  "plane": {},
+  "plane-departure": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "plant-2": {
+    "accent": [
+      3
+    ],
+    "role": "brass"
+  },
+  "plus": {
+    "by_hand": true
+  },
+  "png": {
+    "by_hand": true
+  },
+  "point": {},
+  "pointer": {},
+  "polygon": {
+    "accent": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "role": "teal"
+  },
+  "polygon-off": {
+    "accent": [
+      8
+    ],
+    "role": "brass"
+  },
+  "presentation": {
+    "accent": [
+      4
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "presentation-analytics": {
+    "accent": [
+      0,
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "puzzle": {},
+  "receipt": {},
+  "rectangle": {},
+  "refresh": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "refresh-alert": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "replace": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "report": {
+    "accent": [
+      1,
+      4
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "report-analytics": {
+    "accent": [
+      2,
+      3,
+      4
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "rings": {
+    "accent": [
+      0,
+      1
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "road": {
+    "accent": [
+      2,
+      3,
+      4
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "rosette-discount-check": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "rotate": {},
+  "route": {
+    "accent": [
+      2
+    ],
+    "role": "teal"
+  },
+  "route-2": {
+    "accent": [
+      2
+    ],
+    "role": "teal"
+  },
+  "ruler": {
+    "accent": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "ruler-2": {
+    "accent": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "ruler-3": {
+    "accent": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "ruler-measure": {
+    "accent": [
+      6,
+      7,
+      8
+    ],
+    "role": "brass"
+  },
+  "run": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "satellite": {
+    "accent": [
+      3,
+      4,
+      5
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "scale": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "scan": {
+    "accent": [
+      0
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "schema": {
+    "accent": [
+      4,
+      5,
+      6
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "school": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "script": {},
+  "search": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "section": {
+    "accent": [
+      10
+    ],
+    "role": "brass"
+  },
+  "select": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "send": {
+    "accent": [
+      0
+    ],
+    "role": "brass",
+    "rtl": true
+  },
+  "settings": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "shadow": {
+    "accent": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "shape": {
+    "accent": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "teal"
+  },
+  "share": {
+    "accent": [
+      3,
+      4
+    ],
+    "by_hand": true,
+    "role": "brass",
+    "rtl": true
+  },
+  "share-2": {
+    "accent": [
+      2
+    ],
+    "role": "brass",
+    "rtl": true
+  },
+  "shield": {},
+  "shield-check": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "shopping-cart": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "slice": {},
+  "sort-ascending-numbers": {
+    "accent": [
+      0,
+      1
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "sort-descending": {
+    "accent": [
+      3,
+      4
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "spaces": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "sparkles": {},
+  "sql": {
+    "by_hand": true
+  },
+  "square": {},
+  "square-plus": {
+    "accent": [
+      0,
+      1
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "square-plus-2": {
+    "accent": [
+      1,
+      2
+    ],
+    "role": "brass"
+  },
+  "square-rounded-plus": {
+    "accent": [
+      1,
+      2
+    ],
+    "role": "brass"
+  },
+  "square-x": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "squares": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "stack": {
+    "accent": [
+      0
+    ],
+    "fill": 0,
+    "role": "teal"
+  },
+  "stack-2": {
+    "accent": [
+      0
+    ],
+    "fill": 0,
+    "role": "teal"
+  },
+  "stack-push": {
+    "accent": [
+      2,
+      3
+    ],
+    "role": "brass"
+  },
+  "star": {},
+  "stethoscope": {
+    "accent": [
+      2
+    ],
+    "role": "brass"
+  },
+  "stops/arrow-down": {
+    "accent": [
+      1,
+      2
+    ],
+    "role": "brass"
+  },
+  "stops/arrow-up": {
+    "accent": [
+      1,
+      2
+    ],
+    "role": "brass"
+  },
+  "stops/arrows-sort": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "stops/chevron-left": {
+    "rtl": true
+  },
+  "stops/chevron-right": {
+    "rtl": true
+  },
+  "stops/copy-plus": {
+    "accent": [
+      2,
+      3
+    ],
+    "role": "brass"
+  },
+  "stops/dots": {
+    "by_hand": true
+  },
+  "stops/eye": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "stops/grip-vertical": {
+    "by_hand": true
+  },
+  "stops/map-route": {
+    "accent": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "role": "teal"
+  },
+  "stops/photo-up": {
+    "accent": [
+      4,
+      5
+    ],
+    "role": "brass"
+  },
+  "stops/player-pause": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "stops/player-play": {},
+  "stops/player-stop": {},
+  "stops/player-track-next": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "stops/player-track-prev": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "stops/plus": {
+    "by_hand": true
+  },
+  "stops/qrcode": {
+    "accent": [
+      0,
+      2,
+      4
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "sum": {},
+  "sun": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "sun-moon": {
+    "accent": [
+      5
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "svg": {
+    "by_hand": true
+  },
+  "swipe": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "table": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "table-import": {
+    "accent": [
+      3,
+      4
+    ],
+    "role": "brass"
+  },
+  "table-options": {
+    "accent": [
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "tag": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "tags": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "target": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "template": {
+    "accent": [
+      2
+    ],
+    "role": "brass"
+  },
+  "terminal-2": {
+    "accent": [
+      0,
+      1
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "text-caption": {
+    "accent": [
+      2
+    ],
+    "role": "brass",
+    "rtl": true
+  },
+  "text-direction-rtl": {
+    "accent": [
+      3,
+      4
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "text-spellcheck": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "tilde": {},
+  "tool": {},
+  "tools": {
+    "accent": [
+      1,
+      3,
+      5
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "tools-kitchen-2": {},
+  "tooltip": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "topology-ring": {
+    "accent": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "role": "teal"
+  },
+  "train": {
+    "accent": [
+      3
+    ],
+    "role": "brass"
+  },
+  "transfer": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "transform": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "trash": {
+    "accent": [
+      1,
+      2
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "trees": {
+    "accent": [
+      2
+    ],
+    "role": "brass"
+  },
+  "triangle": {},
+  "txt": {
+    "by_hand": true
+  },
+  "user": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "users": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "vault/vault": {
+    "accent": [
+      1,
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "vector": {
+    "accent": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "role": "teal"
+  },
+  "vector-bezier-2": {
+    "accent": [
+      6
+    ],
+    "role": "teal"
+  },
+  "vector-spline": {
+    "accent": [
+      0,
+      1
+    ],
+    "role": "teal"
+  },
+  "vector-triangle": {
+    "accent": [
+      0,
+      1,
+      2
+    ],
+    "role": "teal"
+  },
+  "wall": {
+    "by_hand": true
+  },
+  "wand": {
+    "accent": [
+      2,
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
+  "wash-dry": {},
+  "wave-sine": {},
+  "weight": {
+    "accent": [
+      0
+    ],
+    "role": "brass"
+  },
+  "window": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "wood": {
+    "accent": [
+      2
+    ],
+    "role": "brass"
+  },
+  "world": {
+    "accent": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "role": "teal"
+  },
+  "world-cog": {
+    "accent": [
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+    ],
+    "role": "brass"
+  },
+  "world-download": {
+    "accent": [
+      5
+    ],
+    "role": "brass"
+  },
+  "world-pin": {
+    "accent": [
+      5,
+      6
+    ],
+    "role": "brass"
+  },
+  "world-share": {
+    "accent": [
+      5,
+      6
+    ],
+    "role": "brass"
+  },
+  "world-upload": {
+    "accent": [
+      5
+    ],
+    "role": "brass"
+  },
+  "writing": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "x": {
+    "by_hand": true
+  },
+  "zoom": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "zoom-in": {
+    "accent": [
+      1,
+      2
+    ],
+    "role": "brass"
+  },
+  "zoom-in-area": {
+    "accent": [
+      0,
+      1
+    ],
+    "role": "brass"
+  },
+  "zoom-out": {
+    "accent": [
+      1
+    ],
+    "role": "brass"
+  },
+  "zoom-question": {
+    "accent": [
+      2,
+      3
+    ],
+    "role": "brass"
+  },
+  "zoom-scan": {
+    "accent": [
+      0,
+      1
+    ],
+    "by_hand": true,
+    "role": "brass"
+  }
+}
