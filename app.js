@@ -11,8 +11,8 @@ const ICON = {
 
 // ---- language -----------------------------------------------------------------------------------------------------
 const ALL = await (await fetch('texts.json')).json();
-const store = {get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem(k, v); } catch { /* private window */ } }};
+const mem = {}, store = {get(k) { try { return localStorage.getItem(k) ?? mem[k] ?? null; } catch { return mem[k] ?? null; } },
+  set(k, v) { mem[k] = v; try { localStorage.setItem(k, v); } catch { /* private window: kept for this visit */ } }};
 const pick = l => Object.keys(ALL).find(k => k === l) || Object.keys(ALL).find(k => k === String(l || '').slice(0, 2));
 let lang = pick(store.get('lang')) || (navigator.languages || []).map(pick).find(Boolean) || 'en', T = ALL[lang];
 const fmt = (s, o) => s.replace(/\{(\w+)\}/g, (m, k) => o && o[k] !== undefined ? o[k] : m);
@@ -35,10 +35,12 @@ function card(head, text, values, o = {}) {
   screen = [head, text, values, o];
   $('sHead').textContent = T[head]; $('sText').textContent = text ? fmt(T[text], values) : '';
   $('spin').hidden = !o.busy; $('open').hidden = !o.open; $('start').hidden = false; $('view').hidden = true;
+  $('open').classList.toggle('two', !!(o.again || o.dl)); $('again').hidden = !o.again; $('dl').hidden = !o.dl; if (o.dl) $('dl').href = o.dl;
+  $('bar').hidden = o.pct === undefined; if (o.pct !== undefined) $('bar').value = o.pct;
 }
 function setLang(l) {
   lang = l; T = ALL[l]; document.documentElement.lang = l.replace('_', '-'); document.documentElement.dir = ['ar', 'fa'].includes(l) ? 'rtl' : 'ltr';
-  $('lang').value = l; $('lang').setAttribute('aria-label', T.language); $('open').textContent = T.open;
+  $('lang').value = l; $('lang').setAttribute('aria-label', T.language); $('open').textContent = T.open; $('again').textContent = T.again; $('dl').textContent = T.dl;
   for (const [b, t] of [['bHome', 'whole'], ['bLoc', 'mine'], ['bPanel', 'panel'], ['pClose', 'close']]) { $(b).title = T[t]; $(b).setAttribute('aria-label', T[t]); }
   if (!$('start').hidden && screen) card(...screen);
   if (cur) { banner(); if (!$('panel').hidden) redraw(); }
@@ -118,7 +120,7 @@ const db = {
   async tidy(keep) {
     const all = (await db.run('readonly', s => s.getAll())).sort((a, b) => b.used - a.used); let n = 0, bytes = 0;
     for (const r of all) {
-      n++; bytes += r.data.byteLength;
+      n++; bytes += r.data.byteLength + (r.next ? r.next.byteLength : 0);
       if (r.slot !== keep && (n > KEEP_MAPS || bytes > KEEP_BYTES || Date.now() - r.used > KEEP_DAYS * 864e5)) await db.drop(r.slot);
     }
   }};
@@ -130,34 +132,199 @@ function readLink() {
   if (!/^[\w-]{43}$/.test(k) || !/^[0-9a-f]{32}$/.test(p)) return null;
   return {key: b64(k), pub: p, file: /^[\w-]{10,120}$/.test(q.get('f') || '') ? q.get('f') : ''};
 }
-async function take(u8, from, saved) {
-  const m = await unpack(u8, link);
-  if (from === 'file') {
-    const old = await db.get(link.slot);
-    m.older = !!(old && old.rev > m.index.rev);
-    if (!m.older) await db.put({slot: link.slot, rev: m.index.rev, data: u8.slice().buffer, saved: Date.now(), used: Date.now()});
+async function take(u8, from, head) {          // a whole file: opened by hand, or the first one from Drive
+  const L = link, m = await unpack(u8, L), old = await db.get(L.slot), now = Date.now();
+  if (link !== L) return;
+  m.older = !!(old && old.rev > m.index.rev);
+  if (!m.older) {
+    if (old && old.rev < m.index.rev) m.changes = await against(new Uint8Array(old.data), m, L);
+    await db.put({slot: L.slot, rev: m.index.rev, head: head || '', data: u8.slice().buffer, saved: now, used: now, checked: head ? now : 0});
   }
-  m.from = from; m.saved = saved; cur = m; show();
+  m.from = from; m.saved = now; m.fresh = from === 'drive'; cur = m; show();
+}
+const against = async (data, m, L) => { try { return compare(await unpack(data, L), m); } catch { return null; } };
+async function saved(rec) {                    // the copy on this device; a newer one that waited takes its place now
+  const L = link;
+  if (rec.next) {
+    const m = await unpack(new Uint8Array(rec.next), L); m.changes = await against(new Uint8Array(rec.data), m, L);
+    Object.assign(rec, {data: rec.next, rev: rec.nextRev, head: rec.nextHead, saved: rec.nextAt}); delete rec.next; delete rec.nextRev; delete rec.nextHead; delete rec.nextAt;
+    m.fresh = true; cur = m;
+  } else cur = await unpack(new Uint8Array(rec.data), L);
+  if (link !== L) return;
+  cur.from = 'saved'; cur.saved = rec.saved; rec.used = Date.now(); await db.put(rec); checked = rec.checked || 0; show();
 }
 const fail = e => { const c = e instanceof Bad ? e.code : 'damaged'; if (!(e instanceof Bad)) console.error(e); cur = null; card('notopen', c, {n: MAX_FILE / 1e6}, {open: true}); };
 async function begin() {
-  closePanel(); cur = null; link = readLink();
+  closePanel(); cur = null; checked = 0; link = readLink();
   if (!window.crypto || !crypto.subtle || !window.indexedDB || typeof DecompressionStream === 'undefined') return card('notopen', 'oldbrowser');
   if (!link) return card('welcome', 'nolink');
-  link.slot = hex(await sha(link.key));
+  const L = link; L.slot = hex(await sha(L.key));
   card('opening', null, null, {busy: true});
-  const rec = await db.get(link.slot);
+  const rec = await db.get(L.slot); if (link !== L) return;
   if (rec) {
-    try { await take(new Uint8Array(rec.data), 'saved', rec.saved); rec.used = Date.now(); db.put(rec); return; } catch { await db.drop(link.slot); }
+    try { await saved(rec); if (Date.now() - checked > LIM.fresh) look(); return; } catch { await db.drop(L.slot); }
   }
+  if (L.file) return look();
   card('welcome', 'needfile', null, {open: true});
 }
+
+// ---- the publisher's Google Drive ---------------------------------------------------------------------------------
+// One small question (which version is there?), then one whole download, never in pieces or side by side. Google can
+// refuse a busy network for a while: then nothing is retried, the reader is told and can download the file by hand.
+const API = 'https://www.googleapis.com', MIN = 6e4;
+const LIM = {fails: 3, hour: 20, day: 60, fresh: 10 * MIN, every: 30 * MIN, hand: MIN / 2, block: 40 * MIN, blockMax: 240 * MIN};
+const RATE = /^(rateLimitExceeded|userRateLimitExceeded|backendError|internalError)$/;
+let conf = null, looking = null, checked = 0, byHand = 0;
+const sleep = ms => new Promise(ok => setTimeout(ok, ms));
+async function config() {
+  try { const r = await fetch('config.json', {cache: 'no-cache'}); conf = r.ok ? await r.json() : {}; } catch { throw new Bad(navigator.onLine === false ? 'offline' : 'off'); }
+  if (!conf.key || conf.driveEnabled === false) throw new Bad('off');
+}
+async function ask(query, refused) {           // refused: what it means when the browser is not even let to read the answer
+  for (let n = 0; ; n++) {
+    let r, why = '', json = false;
+    try { r = await fetch(`${conf.api || API}/drive/v3/files/${link.file}?${query}&key=${encodeURIComponent(conf.key)}`, {credentials: 'omit', cache: 'no-store', redirect: 'error'}); } catch {
+      throw new Bad(navigator.onLine === false ? 'offline' : refused);
+    }
+    if (r.ok) return r;
+    try { const e = JSON.parse(await r.text()).error; json = true; why = String(((e.errors || [])[0] || {}).reason || e.status || ''); } catch { /* a web page, not an answer of the service */ }
+    if (!json) throw new Bad(r.status >= 500 ? 'busy' : 'netblock');
+    if (r.status === 404) throw new Bad('gone');
+    if (r.status !== 429 && r.status < 500 && !RATE.test(why)) throw new Bad(/quota/i.test(why) ? 'busy' : 'off');
+    if (n >= 2) throw new Bad('busy');
+    await sleep([2000, 8000][n] * (conf.wait ?? 1) + Math.random() * 1000 * (conf.wait ?? 1));
+  }
+}
+const jget = (k, d) => { try { return JSON.parse(store.get(k)) || d; } catch { return d; } };
+function count(slot) {                         // the limits of this browser: -> a function that records how it ended
+  const now = Date.now(), all = jget('biruni-dl', []).filter(x => Array.isArray(x) && x[0] > now - 1440 * MIN && x[0] <= now), me = slot.slice(0, 12);
+  if (all.length >= LIM.day || all.filter(x => x[0] > now - 60 * MIN).length >= LIM.hour || all.filter(x => x[1] === me && !x[2]).length >= LIM.fails) throw new Bad('limit');
+  const row = [now, me, 0]; all.push(row); store.set('biruni-dl', JSON.stringify(all));
+  return () => { const a = jget('biruni-dl', []), r = a.find(x => x[0] === row[0] && x[1] === me); if (r) r[2] = 1; store.set('biruni-dl', JSON.stringify(a)); };
+}
+const blocked = () => jget('biruni-block', {until: 0, n: 0});
+function refusedHere() { const n = Math.min(blocked().n + 1, 4); store.set('biruni-block', JSON.stringify({n, until: Date.now() + Math.min(LIM.block * 2 ** (n - 1), LIM.blockMax)})); }
+const unblock = () => store.set('biruni-block', JSON.stringify({until: 0, n: 0}));
+async function download(size, force, tell) {
+  if (!force && blocked().until > Date.now()) throw new Bad('netblock');
+  const ok = count(link.slot); let r;
+  try { r = await ask('alt=media', 'netblock'); } catch (e) { if (e.code === 'netblock') refusedHere(); throw e; }
+  const rd = r.body.getReader(), out = []; let n = 0;
+  try {
+    for (;;) {
+      const {done, value} = await rd.read(); if (done) break;
+      if ((n += value.length) > MAX_FILE) { rd.cancel(); throw new Bad('big'); }
+      out.push(value); tell(n, size);
+    }
+  } catch (e) { throw e instanceof Bad ? e : new Bad('offline'); }
+  ok(); unblock(); return new Uint8Array(await new Blob(out).arrayBuffer());
+}
+async function pull(L, force) {                // -> 'first' | 'same' | 'newer'
+  await config();
+  if ((conf.blocked || []).includes(hex(await sha(new TextEncoder().encode(L.file))))) throw new Bad('gone');
+  const m = await (await ask('fields=headRevisionId,size,trashed,webContentLink', 'offline')).json();
+  if (m.trashed) throw new Bad('gone');
+  if (+m.size > MAX_FILE) throw new Bad('big');
+  L.meta = m;
+  const one = navigator.locks ? f => navigator.locks.request('biruni-drive', f) : f => f();
+  return one(async () => {                     // one download at a time, whatever the number of open tabs
+    if (link !== L) return 'same';
+    const rec = await db.get(L.slot);
+    if (rec && m.headRevisionId && m.headRevisionId === (rec.nextHead || rec.head)) { rec.checked = Date.now(); await db.put(rec); if (!cur) await saved(rec); return rec.next ? 'newer' : 'same'; }
+    const u8 = await download(+m.size || 0, force, (n, of) => { if (!cur && link === L) card('opening', 'getting', {n: (n / 1e6).toFixed(1), m: (Math.max(of, n) / 1e6).toFixed(1)}, {pct: of ? 100 * n / of : 0}); });
+    if (link !== L) return 'same';
+    if (!cur) { await take(u8, 'drive', m.headRevisionId); return 'first'; }
+    const fresh = await unpack(u8, L), now = Date.now(), base = rec || {slot: L.slot, rev: 0, data: u8.slice().buffer, saved: now, used: now};
+    base.checked = now;
+    if (fresh.index.rev <= Math.max(base.nextRev || 0, rec ? rec.rev : cur.index.rev)) {      // the same version, or the host brought back an old one
+      base[base.next ? 'nextHead' : 'head'] = m.headRevisionId; await db.put(base); return base.next ? 'newer' : 'same';
+    }
+    Object.assign(base, {next: u8.slice().buffer, nextRev: fresh.index.rev, nextHead: m.headRevisionId, nextAt: now}); await db.put(base); return 'newer';
+  });
+}
+const byDrive = () => { const u = (link.meta || {}).webContentLink; return /^https:\/\/drive\.(google|usercontent\.google)\.com\//.test(u || '') ? u : 'https://drive.google.com/uc?export=download&id=' + link.file; };
+function look(hand, force) {
+  if (looking || !link || !link.file) return looking;
+  const L = link;
+  looking = pull(L, force).then(r => {
+    if (link !== L || !cur) return;
+    checked = Date.now(); cur.fresh = true; cur.newer = r === 'newer'; banner(); if (hand && r === 'same') say(T.uptodate);
+  }, async e => {
+    if (link !== L) return;
+    const c = e instanceof Bad ? e.code : (console.error(e), 'damaged');
+    if (c === 'gone') {                        // the publisher stopped sharing it: nothing stays on this device
+      await db.drop(L.slot); closePanel(); cur = null; if (map) { map.remove(); map = null; } document.title = $('title').textContent = 'Biruni GIS';
+      return card('gone_h', 'gone', null, {again: true});
+    }
+    if (cur) { checked = Date.now(); if (hand) say(T[c] ? fmt(T[c], {n: MAX_FILE / 1e6}) : T.busy); return; }
+    if (c === 'off') return card('welcome', 'needfile', null, {open: true});
+    const net = ['netblock', 'limit', 'busy'].includes(c);
+    card('notopen', c, {n: MAX_FILE / 1e6}, {again: c !== 'limit', dl: net ? byDrive() : '', open: net});
+  }).finally(() => { looking = null; });
+  return looking;
+}
+$('again').onclick = () => {
+  if (looking) return;
+  card('opening', null, null, {busy: true});
+  const left = Math.max(0, byHand + 3000 - Date.now()); byHand = Date.now() + left;        // a quick double tap is one try
+  setTimeout(() => look(true, true), left);
+};
+const stale = ms => cur && link && link.file && !cur.newer && document.visibilityState === 'visible' && Date.now() - checked > ms;
+setInterval(() => stale(LIM.every) && look(), MIN);
+document.addEventListener('visibilitychange', () => stale(LIM.fresh) && look());
+addEventListener('online', unblock);           // another network may be let in
+if (navigator.connection && navigator.connection.addEventListener) navigator.connection.addEventListener('change', unblock);
+async function newer() { const rec = await db.get(link.slot); if (rec && rec.next) { closePanel(); try { await saved(rec); } catch (e) { fail(e); } } }
+
+// ---- what changed between two versions: worked out here, nobody is told --------------------------------------------
+function compare(a, b) {
+  const out = {list: [], add: 0, edit: 0, gone: 0}, used = new Set();
+  for (const L of b.index.layers) {
+    const O = a.index.layers.find(x => x.name === L.name && x.kind === L.kind && !used.has(x.id)), N = b.table[L.id], P = O && a.table[O.id];
+    if (!N || !P) continue;                    // a new layer is seen in the list of layers
+    used.add(O.id);
+    const same = N.fields.map((f, i) => [f, i + 2, P.fields.indexOf(f) + 2]).filter(x => x[2] > 1), g = N.g && P.g;
+    const side = (t, k) => t.rows.map((r, i) => ({r, g: g ? t.g[i] : JSON.stringify(r[1]), v: JSON.stringify(same.map(x => r[x[k]] ?? null))}));
+    const now = side(N, 1), was = side(P, 2);
+    // the same content first (numbers of rows may shift when one is deleted), then the same shape, then the same number
+    const pair = (key, ok, found) => {
+      const m = new Map(); for (const x of was) if (!x.to) { const k = key(x); m.has(k) ? m.get(k).push(x) : m.set(k, [x]); }
+      for (const x of now) if (!x.of) { const l = m.get(key(x)), i = l ? l.findIndex(y => !y.to && ok(x, y)) : -1; if (i >= 0) { x.of = l[i]; l[i].to = x; l.splice(i, 1); if (found) found(x, x.of); } }
+    };
+    const meet = (p, q) => p[0] <= q[2] && q[0] <= p[2] && p[1] <= q[3] && q[1] <= p[3];
+    const edited = (x, y) => { out.edit++; out.list.push({how: 'edit', L, row: x.r, moved: x.g !== y.g, was: same.filter(f => text(x.r[f[1]]) !== text(y.r[f[2]])).map(f => [f[1], y.r[f[2]]])}); };
+    pair(x => x.r[0] + x.g + x.v, () => true); pair(x => x.g + x.v, () => true);
+    pair(x => x.g, () => true, edited);
+    pair(x => x.r[0], (x, y) => x.v === y.v || meet(x.r[1], y.r[1]), edited);
+    for (const x of now) if (!x.of) { out.add++; out.list.push({how: 'add', L, row: x.r, was: []}); }
+    for (const y of was) if (!y.to) { out.gone++; out.list.push({how: 'gone', L, name: nameOf(L, y.r), box: y.r[1], was: []}); }
+  }
+  return out.list.length ? out : null;
+}
+function paintChanges(on) {
+  if (!map || !cur || !cur.changes) return;
+  for (const L of cur.index.layers) if (map.getLayer('c-' + L.id)) map.setFilter('c-' + L.id, ['in', ['get', '_fid'], ['literal', on ? cur.changes.list.filter(c => c.L === L && c.row).slice(0, 5000).map(c => c.row[0]) : [-1]]]);
+}
+const totals = c => fmt(T.changes, {a: num(c.add), e: num(c.edit), r: num(c.gone)});
+function changesPane(box) {
+  const C = cur.changes; box.append(el('p', {className: 'dim', textContent: totals(C)}));
+  for (const c of C.list.slice(0, 200)) {
+    const b = el('button', {type: 'button', className: 'hit'}, el('bdi', {textContent: c.row ? nameOf(c.L, c.row) : c.name}),
+      el('small', null, T['c_' + c.how], ' · ', el('bdi', {textContent: c.L.name})));
+    b.onclick = () => { fly(c.row ? c.row[1] : c.box); if (c.row) details([{L: c.L, row: c.row, change: c}]); }; box.append(b);
+  }
+  if (C.list.length > 200) box.append(el('p', {className: 'dim', textContent: fmt(T.first, {n: num(200), m: num(C.list.length)})}));
+}
+const openChanges = () => { mark(null); openPanel(() => T.changed, changesPane); paintChanges(true);
+  const b = cur.changes.list.map(c => c.row ? c.row[1] : c.box).reduce((a, x) => [Math.min(a[0], x[0]), Math.min(a[1], x[1]), Math.max(a[2], x[2]), Math.max(a[3], x[3])], [181, 91, -181, -91]); fly(b); };
+
 $('open').onclick = () => $('file').click();
 $('file').onchange = async () => {
   const f = $('file').files[0]; $('file').value = ''; if (!f) return;
   if (f.size > MAX_FILE) return fail(new Bad('big'));
   card('opening', null, null, {busy: true});
-  try { await take(new Uint8Array(await f.arrayBuffer()), 'file'); } catch (e) { fail(e); }
+  const m = link && link.meta;                 // downloaded by hand from Drive: remember which version it is
+  try { await take(new Uint8Array(await f.arrayBuffer()), 'file', m && +m.size === f.size ? m.headRevisionId : ''); } catch (e) { fail(e); }
 };
 
 // ---- the map ------------------------------------------------------------------------------------------------------
@@ -167,9 +334,9 @@ const LAYOUT = /^(text-(field|font|size|max-width|allow-overlap|anchor|offset)|s
 const only = (o, re) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => re.test(k)));
 const COLOR = /^#[0-9a-f]{3,8}$/i;
 function banner() {
-  const n = $('note'); let t = '';
-  if (!map) t = T.nodraw; else if (cur.older) t = T.older; else if (cur.from === 'saved') t = fmt(T.saved, {d: when(cur.saved)});
-  n.textContent = t; n.hidden = !t;
+  const n = $('note'); let t = '', b = null;
+  if (cur.newer) { t = T.newver; b = [T.show, newer]; } else if (cur.changes && !cur.told) { t = totals(cur.changes); b = [T.seechanges, () => { cur.told = true; banner(); openChanges(); }]; } else if (!map) t = T.nodraw; else if (cur.older) t = T.older; else if (cur.from === 'saved' && !cur.fresh) t = fmt(T.saved, {d: when(cur.saved)});
+  n.textContent = t; n.hidden = !t; if (b) { const x = el('button', {type: 'button', textContent: b[0]}); x.onclick = b[1]; n.append(' ', x); }
 }
 function show() {
   const I = cur.index; $('start').hidden = true; $('view').hidden = false;
@@ -184,7 +351,7 @@ function show() {
   const style = {version: 8, sources: {m: {type: 'vector', url: 'pmtiles://map'}},
     'font-faces': {'Biruni Sans': [{url: base + 'lib/fonts/NotoSansArabic-Regular.ttf', 'unicode-range': ['U+0600-06FF', 'U+0750-077F', 'U+0870-08FF', 'U+FB50-FDFF', 'U+FE70-FEFF']}]},
     layers: [{id: 'background', type: 'background', paint: {'background-color': dark ? '#20262c' : '#eef1ef'}}]};
-  const labels = [], hl = [];
+  const labels = [], hl = [], chg = [];
   // the zoom where a typical feature is 14 pixels wide: below it outlines fade (they would hide the colours) and
   // labels wait
   const sizes = L => rows(L).map(x => Math.max(x[1][2] - x[1][0], x[1][3] - x[1][1])).sort((a, b) => a - b);
@@ -200,11 +367,12 @@ function show() {
       }
       L.ids.push(id);
     }
+    if (cur.changes) chg.push({id: 'c-' + L.id, source: 'm', 'source-layer': L.id, filter: ['==', ['get', '_fid'], -1], ...(L.kind === 'point' ? {type: 'circle', paint: {'circle-radius': 9, 'circle-opacity': 0, 'circle-stroke-color': '#7C3AED', 'circle-stroke-width': 3}} : {type: 'line', paint: {'line-color': '#7C3AED', 'line-width': 3}})});
     const f = ['==', ['get', '_fid'], -1], o = {source: 'm', 'source-layer': L.id, filter: f};
     hl.push(L.kind === 'point' ? {id: 'h-' + L.id, type: 'circle', ...o, paint: {'circle-radius': 10, 'circle-color': '#FBBF24', 'circle-opacity': .5, 'circle-stroke-color': '#B45309', 'circle-stroke-width': 3}}
       : {id: 'h-' + L.id, type: 'line', ...o, paint: {'line-color': '#F59E0B', 'line-width': 4}});
   }
-  style.layers.push(...hl, ...labels);
+  style.layers.push(...chg, ...hl, ...labels);
   try { map = new maplibregl.Map({container: 'map', style, hash: false, bounds: I.bounds, fitBoundsOptions: {padding: 40, maxZoom: 17}, attributionControl: false, maxZoom: 21, dragRotate: false, pitchWithRotate: false}); } catch (e) {
     console.warn(String(e)); $('map').textContent = ''; banner(); window.ready = true;      // no drawing here: the search and the details still work
     return openPanel(() => T.panel, layersPane);
@@ -242,7 +410,7 @@ function openPanel(title, draw) {
   redraw = () => { $('pTitle').textContent = title(); $('pBody').textContent = ''; draw($('pBody')); };
   $('panel').hidden = false; $('bPanel').setAttribute('aria-expanded', 'true'); redraw(); $('pBody').scrollTop = 0;
 }
-function closePanel() { $('panel').hidden = true; $('bPanel').setAttribute('aria-expanded', 'false'); mark(null); }
+function closePanel() { $('panel').hidden = true; $('bPanel').setAttribute('aria-expanded', 'false'); mark(null); paintChanges(false); }
 $('pClose').onclick = closePanel;
 $('bPanel').onclick = () => $('panel').hidden || popupHit ? (mark(null), openPanel(() => T.panel, layersPane)) : closePanel();
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('panel').hidden) closePanel(); });
@@ -269,13 +437,16 @@ function layersPane(box) {
     })));
   }
   const osm = el('input', {type: 'checkbox', id: 'v-osm', checked: !!(map && map.getSource('osm')), disabled: !map}); osm.onchange = () => streets(osm.checked);
+  if (cur.changes) { const c = el('button', {type: 'button', className: 'chg'}, el('b', {textContent: T.changed}), el('div', {className: 'dim', textContent: totals(cur.changes)})); c.onclick = openChanges; box.append(c); }
   list.append(el('h3', {textContent: T.back}), el('div', {className: 'lyr'}, osm, el('label', {htmlFor: 'v-osm', textContent: T.streets})), el('p', {className: 'dim', textContent: T.streetsnote}));
   const I = cur.index, foot = el('div', {className: 'foot'});
   if (I.by) foot.append(el('p', {textContent: fmt(T.by, {name: '⁨' + I.by + '⁩'})}));
   foot.append(el('p', {textContent: fmt(T.made, {d: when(I.made)})}), el('p', {textContent: cur.signed ? T.whole_ok : T.nosig}), el('p', {textContent: T.app}));
   const again = el('button', {type: 'button', className: 'btn', textContent: T.another}); again.onclick = () => $('file').click();
+  if (link.file) { const c = el('button', {type: 'button', className: 'btn', textContent: T.check}); c.onclick = () => { if (Date.now() - byHand < LIM.hand) return say(T.justnow); byHand = Date.now(); look(true); }; foot.append(c); again.classList.add('two'); }
   foot.append(again); box.append(find, res, list, foot);
 }
+const fly = x => map && map.fitBounds([[x[0], x[1]], [x[2], x[3]]], {padding: {top: 60, left: 60, right: 60, bottom: innerWidth < 760 ? innerHeight * .6 : 60}, maxZoom: 18});
 function results(q, res, list) {
   res.textContent = ''; list.hidden = !!q; if (!q) return;
   let n = 0;
@@ -283,7 +454,7 @@ function results(q, res, list) {
     let i = 2; while (i < r.length && !text(r[i]).toLowerCase().includes(q)) i++;
     if (i === r.length || ++n > 50) continue;
     const b = el('button', {type: 'button', className: 'hit'}, el('bdi', {textContent: text(r[i])}), el('small', null, el('bdi', {textContent: fields(L)[i - 2]}), ' · ', el('bdi', {textContent: L.name})));
-    b.onclick = () => { const x = r[1]; if (map) map.fitBounds([[x[0], x[1]], [x[2], x[3]]], {padding: {top: 60, left: 60, right: 60, bottom: innerWidth < 760 ? innerHeight * .5 : 60}, maxZoom: 18}); details([{L, row: r}]); };
+    b.onclick = () => { fly(r[1]); details([{L, row: r}]); };
     res.append(b);
   }
   res.prepend(el('p', {className: 'dim', textContent: !n ? T.none : n > 50 ? fmt(T.first, {n: num(50), m: num(n)}) : fmt(T.found, {n: num(n)})}));
@@ -295,7 +466,9 @@ function details(hits, at = 0) {
       const go = (d, t) => { const b = el('button', {type: 'button', textContent: t, disabled: !hits[at + d]}); b.onclick = () => details(hits, at + d); return b; };
       box.append(el('div', {className: 'pager'}, go(-1, T.prev), el('span', {textContent: fmt(T.of, {n: num(at + 1), m: num(hits.length)})}), go(1, T.next)));
     }
-    const tb = el('table'); fields(h.L).forEach((f, i) => { const v = text(h.row[i + 2]); if (v !== '') tb.append(el('tr', null, el('th', {scope: 'row'}, el('bdi', {textContent: f})), el('td', null, el('bdi', {textContent: v})))); });
+    const ch = h.change || (cur.changes && cur.changes.list.find(c => c.row === h.row)), old = new Map(ch ? ch.was : []);
+    if (ch) { const b = el('button', {type: 'button', className: 'chg'}, T['c_' + ch.how] + (ch.moved ? ' · ' + T.moved : '')); b.onclick = openChanges; box.append(b); }
+    const tb = el('table'); fields(h.L).forEach((f, i) => { const v = text(h.row[i + 2]), o = old.has(i + 2); if (v !== '' || o) tb.append(el('tr', null, el('th', {scope: 'row'}, el('bdi', {textContent: f})), el('td', null, el('bdi', {textContent: v || '–'}), o ? el('small', null, T.was + ' ', el('bdi', {textContent: text(old.get(i + 2)) || '–'})) : null))); });
     box.append(tb.children.length ? tb : el('p', {className: 'dim', textContent: T.nodata}));
   });
 }
