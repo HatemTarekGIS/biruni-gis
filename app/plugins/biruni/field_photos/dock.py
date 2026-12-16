@@ -1025,9 +1025,12 @@ class FieldPhotosDock(QDockWidget):
         self.mode = QComboBox()
         self.mode.addItem(tr("Phone nearby (same Wi-Fi or the phone's hotspot)"), "local")
         self.mode.addItem(tr("Phone anywhere - fixed code, nothing to set up (Biruni bridge)"), "bridge")
-        self.mode.addItem(tr("Phone anywhere - temporary address each time (Cloudflare)"), "internet")
         self.mode.addItem(tr("Phone anywhere - my own fixed address (Cloudflare tunnel)"), "own")
-        self.mode.setCurrentIndex(max(0, self.mode.findData(s.value(KEY + "mode", "local"))))
+        mode = s.value(KEY + "mode", "local")
+        if mode == "internet":
+            mode = "bridge"
+            s.setValue(KEY + "mode", mode)
+        self.mode.setCurrentIndex(max(0, self.mode.findData(mode)))
         self.mode_label = QLabel(tr("Phone connection:"))
         self.mode_label.setBuddy(self.mode)
         cv.addWidget(self.mode_label)
@@ -1886,11 +1889,6 @@ class FieldPhotosDock(QDockWidget):
                                  "phone can keep it as a bookmark. Made once, in about ten minutes, and it needs a "
                                  "domain of your own. The photos only pass through it and are saved on this "
                                  "computer only."))
-        elif self.mode.currentData() == "internet":
-            self.hint.setText(tr("Works wherever the phone has mobile data. Biruni opens a temporary secure address "
-                                 "through Cloudflare's free tunnel - no account, nothing to set up. The photos only "
-                                 "pass through it and are saved on this computer only. The first time, Biruni "
-                                 "downloads the tunnel program from Cloudflare (once)."))
         else:
             self.hint.setText(tr("The phone and this computer must be on the same Wi-Fi, or the computer connected to "
                                  "the phone's hotspot. Nothing leaves your network. The first time the phone warns "
@@ -2007,7 +2005,7 @@ class FieldPhotosDock(QDockWidget):
         if bridged:
             self._start_bridge()
             self._start_mailbox()
-        elif mode in ("internet", "own"):
+        elif mode == "own":
             self._start_tunnel()
         else:
             ips = local_addresses()
@@ -2077,7 +2075,7 @@ class FieldPhotosDock(QDockWidget):
             self._told_no_sandbox = True   # once: the engine lacks the sandbox libraries (an older installation)
             self._say(tr("This installation runs the phone link without the browser sandbox. Reinstall Biruni to fix it."),
                       "warn", 15)
-        self._bridge_tunnel = ladder.TunnelLink(self.server.port)
+        self._bridge_tunnel = ladder.TunnelLink(self.server.port, self.server.ladder.topic)
         self._bridge_since = time.monotonic()
         self._relays_up = 0
         url = bridge.phone_url(key, lang(), self._drive_pk())
@@ -2184,7 +2182,7 @@ class FieldPhotosDock(QDockWidget):
             threading.Thread(target=work, daemon=True).start()
             return
         try:
-            token, host = self._own or (None, None)
+            token, host = self._own
             self.tunnel = tunnel.Tunnel(exe, self.server.port, token, host)
         except OSError as e:
             self._status(tr("It could not be done: {e}").format(e=e))
@@ -2353,18 +2351,14 @@ class FieldPhotosDock(QDockWidget):
                     self._show_qr(self._base_qr_url)
                     self._status(tr("Ready. Scan the code with the phone's camera - it works on mobile data "
                                     "too."))
-                    if self.tunnel.fixed:
-                        self._check_own(value + self.server.path() + "ping")
+                    self._check_own(value + self.server.path() + "ping")
                 elif kind == "check":
                     self._status(tr("The tunnel is connected but its address does not reach this computer. "
                                     "In Cloudflare check the address, and that its service is HTTPS "
                                     "localhost:{p} with \"No TLS Verify\" on.").format(p=self.server.port))
-                elif kind == "error" and self.tunnel.fixed:
+                elif kind == "error":
                     self._status(tr("Cloudflare did not accept the tunnel token. Copy it again from your "
                                     "tunnel's page."))
-                elif kind == "error":
-                    self._status(tr("The secure address could not be opened. Check the internet, or use "
-                                    "\"Phone nearby\"."))
                 elif kind == "ended" and self.server is not None:
                     self._clear_qr()
                     self._status(tr("The internet address closed. Press Stop, then «Start receiving photos», for a new one."))
@@ -2375,12 +2369,22 @@ class FieldPhotosDock(QDockWidget):
                 ev = self._bridge_tunnel.poll()
                 if ev is None:
                     break
-                if ev[0] == "url":
-                    self.server.tunnel_host = ev[1]
+                if ev[0] in ("url", "down"):
+                    host = ev[1] if ev[0] == "url" else ""
+                    self.server.set_tunnel(host)
+                    host = self.server.tunnel_host
+                    if not host:
+                        self._status(tr("The secure address closed. Biruni opens a new one, and the phones learn it by themselves."))
                     key = bridge.load_key(QgsSettings())
-                    url = bridge.phone_url(key, lang(), self._drive_pk()) + f"&t={ev[1]}"
+                    url = bridge.phone_url(key, lang(), self._drive_pk()) + (f"&t={host}" if host else "")
                     self._base_qr_url = self._base_qr_tip = url
-                    if self.qr_mode.currentData() != "per_surveyor":
+                    if self._qr_who and "&sk=" in self._qr_url:
+                        who, label = self._qr_who, self.url.text()
+                        personal = url + "&sk=" + self._qr_url.split("&sk=", 1)[1]
+                        self._show_qr(personal, f"{who} — {personal}")
+                        self._qr_who = who
+                        self.url.setText(label)
+                    elif self.qr_mode.currentData() != "per_surveyor" or self._qr_url:
                         self._show_qr(url, url)
                         self.url.setText(bridge.PAGE_URL.split("://", 1)[1])
         if self.bridge is not None:
@@ -2441,12 +2445,16 @@ class FieldPhotosDock(QDockWidget):
             elif not self._relays_up:
                 self._status(tr("Connecting to the relays…"))
         elif t == "phone":
-            self._status(tr("A phone is connected through the relays (previews now, originals on Wi-Fi).")
+            self._status(tr("A phone is connected through the bridge's secure address.")
+                         if ev.get("relay") and self.server.tunnel_host else
+                         tr("A phone is connected through the relays (previews now, originals on Wi-Fi).")
                          if ev.get("relay") else
                          tr("A phone is connected through a teammate's phone.") if ev.get("via")
                          else tr("A phone is connected directly."))
         elif t == "p2pfail":
-            self._status(tr("A phone's network blocked a direct link: receiving encrypted previews over the "
+            self._status(tr("A phone's network blocked a direct link: its photos come through the bridge's secure address.")
+                         if self.server.tunnel_host else
+                         tr("A phone's network blocked a direct link: receiving encrypted previews over the "
                             "relays; full originals wait for Wi-Fi."))
 
     def _check_own(self, url):
@@ -2496,7 +2504,7 @@ class FieldPhotosDock(QDockWidget):
             self._notify(tr("{who} joined the field team.").format(who=pos.get("name") or tr("a phone")),
                          self.team_live)
         if not pos.get("route"):   # over the bridge this computer measured it; otherwise the way is the mode's
-            pos["route"] = {"local": "lan", "internet": "tunnel", "own": "tunnel"}.get(self.mode.currentData(), "")
+            pos["route"] = {"local": "lan", "own": "tunnel"}.get(self.mode.currentData(), "")
         self.team[pos["id"]] = {"pos": pos, "at": time.time()}
         self._show_team()
         if not self._team_tick.isActive():
@@ -3515,7 +3523,7 @@ class FieldPhotosDock(QDockWidget):
         for r in records:
             if not r.get("route"):
                 r["route"] = ("relay" if r.get("preview")
-                              else {"local": "lan", "bridge": "direct", "internet": "tunnel", "own": "tunnel"}
+                              else {"local": "lan", "bridge": "direct", "own": "tunnel"}
                               .get(self.mode.currentData(), ""))
             self._photo_records[r["id"]] = r
             dev = r.get("device_id") or ""

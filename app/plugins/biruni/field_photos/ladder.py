@@ -5,11 +5,13 @@ import hashlib
 import json
 import math
 import queue
+import random
 import re
 import secrets
 import threading
 import time
 import urllib.parse
+import urllib.request
 import zlib
 
 from cryptography.hazmat.primitives import hashes, serialization
@@ -101,6 +103,33 @@ class Ladder:
         except (ValueError, UnicodeDecodeError):
             return None
         return obj if isinstance(obj, dict) else None
+
+    def open_part(self, raw):
+        try:
+            pt = self._aes.decrypt(raw[:12], raw[12:], None)
+        except Exception:
+            return None
+        if not pt.startswith(b"BTP1"):
+            return None
+        # A bad header inside a genuine envelope must never block the shared route.
+        n = int.from_bytes(pt[4:8], "big")
+        try:
+            if 0 < n <= 16384 and len(pt) >= 8 + n:
+                hdr = json.loads(pt[8:8+n].decode("utf-8"))
+                if isinstance(hdr, dict):
+                    return hdr, pt[8+n:]
+        except (ValueError, RecursionError):
+            pass
+        return {}, b""
+
+    def ack(self, id, kind, nonce, status, c, h, rt, reason):
+        base = f"{id}|{kind}|{nonce}"
+        pub, sig = self.sign("BRAK1|" + base)
+        rh = hashlib.sha256(reason.encode("utf-8")).hexdigest()
+        return {"t": "rack", "id": id, "kind": kind, "nonce": nonce, "status": status,
+                "c": c, "h": h, "rt": rt, "reason": reason, "ip": pub, "is": sig,
+                "is2": self.sign(f"BRAK2|{base}|{h}|{c}|{rt}")[1],
+                "is3": self.sign(f"BRAK3|{base}|{status}|{c}|{h}|{rt}|{rh}")[1]}
 
     def seal(self, obj):
         """Encrypt a JSON-serializable dict under the bridge key with flag byte 0."""
@@ -297,57 +326,107 @@ class Ladder:
 class TunnelLink:
     """Cloudflare quick tunnel to the local PhotoServer, downloading cloudflared if missing."""
 
-    def __init__(self, port):
-        from . import bridge, tunnel
+    WATCH = 120
+    BACKOFF = 15
 
-        self.port = port
+    def __init__(self, port, topic=None):
+        from . import bridge
+
+        self.port, self.topic = port, topic
         self._events = queue.Queue()
+        self._stop = threading.Event()
+        self._lock = threading.Lock()
         self._tunnel = None
-        self._stopped = False
-        tun = bridge.TUNNEL
-        if tun and "{h}" not in tun:
+        if bridge.TUNNEL and "{h}" not in bridge.TUNNEL:
             self._events.put(("url", "test"))
-            return
-        if not tun:
-            return
+        elif bridge.TUNNEL:
+            threading.Thread(target=self._run, daemon=True).start()
 
-        def start():
-            exe = tunnel.find_exe()
-            if exe is None:
+    def _run(self):
+        from . import tunnel
+
+        delay = self.BACKOFF
+        while not self._stop.is_set():
+            up = None
+            try:
+                exe = tunnel.find_exe() or tunnel.download(cancelled=self._stop.is_set)
+                if self._stop.is_set():
+                    return
                 try:
-                    exe = tunnel.download(cancelled=lambda: self._stopped)
-                except RuntimeError as e:
+                    t = tunnel.Tunnel(exe, self.port)
+                except PermissionError as e:
                     self._events.put(("error", str(e)))
                     return
-            if self._stopped:
+                with self._lock:
+                    if self._stop.is_set():
+                        t.stop()
+                        return
+                    self._tunnel = t
+                started = time.monotonic()
+                why = "tunnel startup timed out"
+                while not self._stop.is_set():
+                    try:
+                        kind, val = t.events.get(timeout=1)
+                    except queue.Empty:
+                        if up is None and time.monotonic() - started > 120:
+                            break
+                        continue
+                    if kind == "url":
+                        up = time.monotonic()
+                        self._events.put(("url", urllib.parse.urlsplit(val).hostname.split(".")[0]))
+                        if self.topic:
+                            threading.Thread(target=self._watch, args=(t, val), daemon=True).start()
+                    elif kind in ("ended", "error"):
+                        why = str(val)
+                        break
+            except (OSError, RuntimeError) as e:
+                why = str(e)
+                if any(word in why.lower() for word in ("pinned", "not signed", "refused exe")):
+                    self._events.put(("error", why))
+                    return
+            finally:
+                self._close()
+            if self._stop.is_set():
                 return
-            try:
-                self._tunnel = tunnel.Tunnel(exe, port)
-            except OSError as e:
-                self._events.put(("error", str(e)))
+            self._events.put(("down" if up is not None else "error", why))
+            if up is not None and time.monotonic() - up >= 600:
+                delay = self.BACKOFF
+            self._stop.wait(min(600, delay * random.uniform(1, 1.25)))
+            delay = min(600, delay * 2)
 
-        threading.Thread(target=start, daemon=True).start()
+    @staticmethod
+    def _reachable(url, data=None):
+        try:
+            with urllib.request.urlopen(url, data=data, timeout=10) as r:
+                return r.status == 200
+        except OSError:
+            return False
+
+    def _watch(self, t, url):
+        misses, seen = 0, False
+        while not self._stop.wait(self.WATCH) and self._tunnel is t:
+            if self._reachable(url.rstrip("/") + "/x/" + self.topic, b""):
+                misses, seen = 0, True
+                continue
+            misses += 1
+            # an office network that never lets this computer reach the address says nothing about the phones
+            if seen and misses >= 3 and not self._stop.is_set() and self._reachable("https://www.cloudflare.com/"):
+                t.events.put(("error", "unreachable"))
+                return
 
     def poll(self):
-        """Return ("url", label), ("error", text), or None."""
-        if self._tunnel is not None:
-            while not self._tunnel.events.empty():
-                kind, val = self._tunnel.events.get_nowait()
-                if kind == "url":
-                    host = urllib.parse.urlsplit(val).netloc
-                    self._events.put(("url", host.split(".")[0]))
-                elif kind == "error":
-                    self._events.put(("error", val))
-                elif kind == "ended" and not self._stopped:
-                    self._events.put(("error", f"ended ({val})"))
         try:
             return self._events.get_nowait()
         except queue.Empty:
             return None
 
+    def _close(self):
+        with self._lock:
+            t, self._tunnel = self._tunnel, None
+        if t is not None:
+            t.events.put(("ended", "stopped"))   # wake the reader even while the process starts
+            t.stop()
+
     def stop(self):
-        """Stop the tunnel process and cancel any download."""
-        self._stopped = True
-        if self._tunnel is not None:
-            self._tunnel.stop()
-            self._tunnel = None
+        self._stop.set()
+        self._close()

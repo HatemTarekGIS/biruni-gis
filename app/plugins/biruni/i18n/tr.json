@@ -4591,7 +4591,6 @@
  "The seal proves that the file is unchanged since it was sealed with this key. The office name is written by whoever sealed it: compare the key fingerprint with the one the office publishes.": "Mühür, dosyanın bu anahtarla mühürlendiğinden beri değişmediğini kanıtlar. Büro adını mühürleyen kişi yazar: anahtar parmak izini büronun yayımladığıyla karşılaştırın.",
  "The second field fades features that matter less (e.g. few people).": "İkinci alan, daha az önemli nesneleri soluklaştırır (örn. az nüfuslu olanlar).",
  "The secure (https) connection was refused - most often the computer's date and time are wrong, or an antivirus or company firewall inspects secure traffic.": "Güvenli (https) bağlantı reddedildi - çoğunlukla bilgisayarın tarihi ve saati yanlıştır ya da bir antivirüs veya şirket güvenlik duvarı güvenli trafiği denetliyordur.",
- "The secure address could not be opened. Check the internet, or use \"Phone nearby\".": "Güvenli adres açılamadı. İnterneti kontrol edin veya “Yakındaki telefon” seçeneğini kullanın.",
  "The selected features have only one part each.": "Seçili detayların her biri tek parçalı.",
  "The selected features of the current layer go to every phone: points to reach, lines and boundaries to walk. The phone shows them with its own position, the distance and the direction.": "Geçerli katmanın seçili öğeleri her telefona gider: ulaşılacak noktalar, yürünecek çizgiler ve sınırlar. Telefon bunları kendi konumu, mesafe ve yönle gösterir.",
  "The selected layers have no field “{f}”.": "Seçili katmanlarda “{f}” alanı yok.",
@@ -5166,7 +5165,6 @@
  "Working…": "Çalışıyor…",
  "Works 100%": "%100 çalışıyor",
  "Works wherever the phone has mobile data, with nothing to download or set up. The phone and this computer find each other through public relays, encrypted, then the photos go directly from the phone to this computer - they are not kept anywhere on the way. The code stays the same, so the phone can keep the page as a bookmark. A few mobile networks block direct links: then use another way.": "Telefonun mobil verisi olan her yerde, hiçbir şey indirmeden veya ayarlamadan çalışır. Telefon ve bu bilgisayar birbirini şifreli olarak genel aktarıcılar üzerinden bulur, sonra fotoğraflar doğrudan telefondan bu bilgisayara gider - yolda hiçbir yerde saklanmaz. Kod aynı kalır, böylece telefon sayfayı yer imi olarak saklayabilir. Bazı mobil ağlar doğrudan bağlantıları engeller: o zaman başka bir yol kullanın.",
- "Works wherever the phone has mobile data. Biruni opens a temporary secure address through Cloudflare's free tunnel - no account, nothing to set up. The photos only pass through it and are saved on this computer only. The first time, Biruni downloads the tunnel program from Cloudflare (once).": "Telefonun mobil veri bağlantısı olan her yerde çalışır. Biruni, Cloudflare'ın ücretsiz tüneli üzerinden geçici güvenli bir adres açar; hesap yok, ayarlanacak bir şey yok. Fotoğraflar buradan yalnızca geçer ve yalnızca bu bilgisayara kaydedilir. İlk seferde Biruni tünel programını Cloudflare'dan indirir (yalnızca bir kez).",
  "Works with changes": "Değişikliklerle çalışıyor",
  "Workspace (arcpy.env.workspace, optional)": "Çalışma alanı (arcpy.env.workspace, isteğe bağlı)",
  "WorldPop has no 2020 population grid for {c}.": "WorldPop'ta {c} için 2020 nüfus ızgarası yok.",
@@ -9556,7 +9554,6 @@
  "Start receiving photos": "Fotoğraf almayı başlat",
  "Stop receiving photos": "Fotoğraf almayı durdur",
  "Phone anywhere - fixed code, nothing to set up (Biruni bridge)": "Telefon her yerden - sabit kod, kurulum yok (Biruni köprüsü)",
- "Phone anywhere - temporary address each time (Cloudflare)": "Telefon her yerden - her seferinde geçici adres (Cloudflare)",
  "Phone anywhere - my own fixed address (Cloudflare tunnel)": "Telefon her yerden - kendi sabit adresim (Cloudflare tüneli)",
  "Cloudflare tunnel token (you can paste the whole command)": "Cloudflare tünel belirteci (komutun tamamını yapıştırabilirsiniz)",
  "Tunnel address, e.g. photos.mydomain.com": "Tünel adresi, örn. photos.mydomain.com",
@@ -10928,5 +10925,9 @@
  "The browser blocked Google's window. Allow pop-up windows for this page, then try again.": "Tarayıcı Google penceresini engelledi. Bu sayfa için açılır pencerelere izin verip yeniden deneyin.",
  "Google's window was closed before the end. Try again.": "Google penceresi işlem bitmeden kapatıldı. Yeniden deneyin.",
  "Google did not complete the sign-in. Try again.": "Google oturum açmayı tamamlamadı. Yeniden deneyin.",
- "Google's sign-in did not load. Check the internet, then start again from Biruni.": "Google oturum açma yüklenmedi. İnternet bağlantınızı denetleyip Biruni'den yeniden başlayın."
+ "Google's sign-in did not load. Check the internet, then start again from Biruni.": "Google oturum açma yüklenmedi. İnternet bağlantınızı denetleyip Biruni'den yeniden başlayın.",
+ "The secure address closed. Biruni opens a new one, and the phones learn it by themselves.": "Güvenli adres kapandı. Biruni yenisini açar ve telefonlar onu kendiliğinden öğrenir.",
+ "The network blocks a direct link - photos go in full, sealed, through a temporary secure address.": "Ağ doğrudan bağlantıyı engelliyor - fotoğraflar eksiksiz ve mühürlü olarak geçici bir güvenli adres üzerinden gider.",
+ "A phone is connected through the bridge's secure address.": "Bir telefon köprünün güvenli adresi üzerinden bağlı.",
+ "A phone's network blocked a direct link: its photos come through the bridge's secure address.": "Bir telefonun ağı doğrudan bağlantıyı engelledi: fotoğrafları köprünün güvenli adresinden geliyor."
 }

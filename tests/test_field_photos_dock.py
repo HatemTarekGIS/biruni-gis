@@ -13,6 +13,8 @@ import time
 import urllib.parse
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ["BIRUNI_BRIDGE_RELAYS"] = "ws://127.0.0.1:9"
+os.environ["BIRUNI_BRIDGE_NTFY"] = "https://127.0.0.1:9/"
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "app", "plugins"))
 sys.path.insert(0, os.path.join(HERE, "..", "app", "python"))
@@ -120,9 +122,12 @@ class Plugin:
 work = tempfile.mkdtemp()
 folder = os.path.join(work, "photos here")
 QgsSettings().setValue(fd.KEY + "folder", folder)
-QgsSettings().setValue(fd.KEY + "mode", "local")
+QgsSettings().setValue(fd.KEY + "mode", "internet")
 plugin = Plugin()
 d = fd.open_dock(plugin)
+check(d.mode.findData("internet") == -1 and d.mode.currentData() == "bridge"
+      and QgsSettings().value(fd.KEY + "mode") == "bridge", "legacy quick tunnel migrates to bridge")
+d.mode.setCurrentIndex(d.mode.findData("local"))
 check(d is fd.open_dock(plugin), "one panel per window")
 check(d.folder.text() == folder, "the chosen folder is shown")
 d.kinds.setText("عمود، لوحة, Damage")
@@ -253,6 +258,17 @@ check(d.server is not None and d.bridge is not None and d.bridge.running(), "bri
 check(d.qr.pixmap() is not None and not d.qr.pixmap().isNull() and d.url.toolTip() == bridge.phone_url(key, "en")
       or d.url.toolTip().startswith(bridge.PAGE_URL + "#k=" + key), "the QR code holds the phone page and the key")
 check(d.server.httpd.server_address[0] == "127.0.0.1", "in bridge mode the photo server is for this PC only")
+base = d._qr_url
+for kind, host in [("url", "first"), ("down", ""), ("url", "second")]:
+    d._bridge_tunnel._events.put((kind, host))
+    d._read_events()
+    check(d._qr_url == base + ("&t=" + host if host else ""), "same QR credentials through " + kind + host)
+tt = d.server.tunnel_tt
+d.stop()
+d.start()
+d._bridge_tunnel._events.put(("url", "third"))
+d._read_events()
+check(d._qr_url == base + "&t=third" and d.server.tunnel_tt > tt, "restart keeps QR and advances tunnel time")
 proc = d.bridge.proc
 d.stop()
 check(d.bridge is None and proc.poll() is not None, "Stop ends the hidden receiver")

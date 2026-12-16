@@ -4591,7 +4591,6 @@
  "The seal proves that the file is unchanged since it was sealed with this key. The office name is written by whoever sealed it: compare the key fingerprint with the one the office publishes.": "يثبت الختم أن الملف لم يتغير منذ ختمه بهذا المفتاح. اسم المكتب يكتبه من ختم الملف: قارن بصمة المفتاح بالبصمة التي ينشرها المكتب.",
  "The second field fades features that matter less (e.g. few people).": "يُخفت الحقل الثاني العناصر الأقل أهمية (مثل التي فيها عدد قليل من الأشخاص).",
  "The secure (https) connection was refused - most often the computer's date and time are wrong, or an antivirus or company firewall inspects secure traffic.": "رُفض الاتصال الآمن (https) - غالبًا تاريخ الحاسوب ووقته غير صحيحين، أو يفحص برنامج الحماية أو جدار الحماية الخاص بالشركة الاتصالات الآمنة.",
- "The secure address could not be opened. Check the internet, or use \"Phone nearby\".": "تعذّر فتح العنوان الآمن. تحقق من الاتصال بالإنترنت، أو استخدم «الهاتف قريب».",
  "The selected features have only one part each.": "كل عنصر من العناصر المحددة مكوّن من جزء واحد فقط.",
  "The selected features of the current layer go to every phone: points to reach, lines and boundaries to walk. The phone shows them with its own position, the distance and the direction.": "تُرسل العناصر المحددة في الطبقة الحالية إلى كل الهواتف: نقاط للوصول إليها، وخطوط وحدود للسير عليها. ويعرضها الهاتف مع موقعه والمسافة والاتجاه.",
  "The selected layers have no field “{f}”.": "لا تحتوي الطبقات المحددة على حقل «{f}».",
@@ -5166,7 +5165,6 @@
  "Working…": "جارٍ العمل…",
  "Works 100%": "يعمل 100%",
  "Works wherever the phone has mobile data, with nothing to download or set up. The phone and this computer find each other through public relays, encrypted, then the photos go directly from the phone to this computer - they are not kept anywhere on the way. The code stays the same, so the phone can keep the page as a bookmark. A few mobile networks block direct links: then use another way.": "يعمل في أي مكان تتوفر فيه بيانات الهاتف المحمول، دون تنزيل أو إعداد أي شيء. يتعرّف الهاتف وهذا الحاسوب على بعضهما عبر خوادم ترحيل عامة بشكل مشفّر، ثم تنتقل الصور مباشرة من الهاتف إلى هذا الحاسوب - ولا تُخزَّن في أي مكان أثناء انتقالها. يبقى الرمز ثابتًا، لذا يمكن للهاتف الاحتفاظ بالصفحة كإشارة مرجعية. تمنع بعض شبكات الهاتف المحمول الاتصال المباشر: استخدم حينها طريقة أخرى.",
- "Works wherever the phone has mobile data. Biruni opens a temporary secure address through Cloudflare's free tunnel - no account, nothing to set up. The photos only pass through it and are saved on this computer only. The first time, Biruni downloads the tunnel program from Cloudflare (once).": "يعمل في أي مكان تتوفر فيه بيانات الهاتف المحمول. يفتح Biruni عنوانًا آمنًا مؤقتًا عبر نفق Cloudflare المجاني - دون حساب، ودون أي إعداد. تمر الصور عبره فقط وتُحفظ على هذا الحاسوب فقط. في المرة الأولى، ينزّل Biruni برنامج النفق من Cloudflare (مرة واحدة).",
  "Works with changes": "يعمل مع تغييرات",
  "Workspace (arcpy.env.workspace, optional)": "مجلد العمل (arcpy.env.workspace، اختياري)",
  "WorldPop has no 2020 population grid for {c}.": "لا توجد شبكة سكان 2020 من WorldPop للدولة {c}.",
@@ -9556,7 +9554,6 @@
  "Start receiving photos": "ابدأ استقبال الصور",
  "Stop receiving photos": "أوقف استقبال الصور",
  "Phone anywhere - fixed code, nothing to set up (Biruni bridge)": "الهاتف من أي مكان - رمز ثابت دون إعداد (جسر بيروني)",
- "Phone anywhere - temporary address each time (Cloudflare)": "الهاتف من أي مكان - عنوان مؤقت في كل مرة (Cloudflare)",
  "Phone anywhere - my own fixed address (Cloudflare tunnel)": "الهاتف من أي مكان - عنواني الثابت الخاص (نفق Cloudflare)",
  "Cloudflare tunnel token (you can paste the whole command)": "رمز نفق Cloudflare (يمكنك لصق الأمر كاملًا)",
  "Tunnel address, e.g. photos.mydomain.com": "عنوان النفق، مثلًا photos.mydomain.com",
@@ -10928,5 +10925,9 @@
  "The browser blocked Google's window. Allow pop-up windows for this page, then try again.": "منع المتصفح نافذة Google. اسمح بالنوافذ المنبثقة لهذه الصفحة ثم حاول مرة أخرى.",
  "Google's window was closed before the end. Try again.": "أُغلقت نافذة Google قبل اكتمال العملية. حاول مرة أخرى.",
  "Google did not complete the sign-in. Try again.": "لم يكتمل تسجيل الدخول لدى Google. حاول مرة أخرى.",
- "Google's sign-in did not load. Check the internet, then start again from Biruni.": "تعذّر تحميل صفحة تسجيل الدخول من Google. تحقّق من الإنترنت ثم ابدأ من جديد من Biruni."
+ "Google's sign-in did not load. Check the internet, then start again from Biruni.": "تعذّر تحميل صفحة تسجيل الدخول من Google. تحقّق من الإنترنت ثم ابدأ من جديد من Biruni.",
+ "The secure address closed. Biruni opens a new one, and the phones learn it by themselves.": "أُغلق العنوان الآمن. يفتح Biruni عنوانًا جديدًا، وستعرفه الهواتف من تلقاء نفسها.",
+ "The network blocks a direct link - photos go in full, sealed, through a temporary secure address.": "تمنع الشبكة الاتصال المباشر - تُرسل الصور كاملةً ومختومةً عبر عنوان آمن مؤقت.",
+ "A phone is connected through the bridge's secure address.": "هاتف متصل عبر العنوان الآمن للجسر.",
+ "A phone's network blocked a direct link: its photos come through the bridge's secure address.": "شبكة أحد الهواتف منعت الاتصال المباشر: تصل صوره عبر العنوان الآمن للجسر."
 }

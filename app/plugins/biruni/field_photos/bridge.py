@@ -378,6 +378,11 @@ async function readCapped(r,max){const rd=r.body&&r.body.getReader?r.body.getRea
  for(;;){const x=await rd.read();if(x.done)break;n+=x.value.length;
   if(n>max){try{await rd.cancel()}catch(e){}return ''}parts.push(x.value)}
  return dec.decode(cat(...parts))}
+async function sealBin(hdr,data){
+ const j=enc.encode(JSON.stringify(hdr)),n=new Uint8Array(4),iv=crypto.getRandomValues(new Uint8Array(12));
+ new DataView(n.buffer).setUint32(0,j.length);
+ const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},BK.k,cat(enc.encode('BTP1'),n,j,data));
+ return cat(iv,new Uint8Array(ct))}
 async function seal(obj,z){let d=enc.encode(JSON.stringify(obj)),f=0;
  if(z&&canZ){const c=await zz(d,true);if(c.length<d.length){d=c;f=1}}
  const iv=crypto.getRandomValues(new Uint8Array(12));
@@ -534,6 +539,8 @@ class TunnelRelay{
   catch(e){clearTimeout(t);this.fails++;
    if(this.fails>=3){this.backoffUntil=Date.now()+Math.min(60000,5000*Math.pow(2,this.fails-3));
     if(this.up){this.up=false;this.sig.changed()}}
+   if(this.fails===3&&!this.up&&this===this.sig._tun&&typeof QRH==='string'&&QRH&&QRH!==this.h&&this.h===TUNH)
+    this.sig.tunnel(QRH);   /* try the scan only after the saved address failed; don't overwrite it */
    return false}
   finally{this._inflight--}}
  send(s){if(!this.closed&&Date.now()>=this.backoffUntil)this.post(s).catch(()=>{})}
@@ -731,7 +738,8 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
   else if(obj.t==='rcgot'&&ID.sk){
    const s=(obj.items||[]).map(x=>x[0]+':'+x[1]+':'+(x[2]||'')).join(',');
    const g=await IDSIGN('BRCP1|'+obj.nonce+'|'+(obj.rt||0)+'|'+s);obj.ip=g.pub;obj.is=g.sig}
-  else if(obj.t==='tun'&&ID.sk){const g=await IDSIGN('BRTN1|'+obj.h);obj.ip=g.pub;obj.is=g.sig}
+  else if(obj.t==='tun'&&ID.sk){const g=await IDSIGN('BRTN1|'+obj.h);obj.ip=g.pub;obj.is=g.sig;
+   if(obj.tt)obj.is2=(await IDSIGN('BRTN2|'+obj.h+'|'+obj.tt)).sig}
   else if(obj.t==='org'&&ID.sk){const g=await IDSIGN('BROR1|'+obj.h);obj.ip=g.pub;obj.is=g.sig}},
  async send(obj,z){obj.n=rid();obj.ts=NOW();this.seen.add(obj.n);await this._sign(obj);
   const s=await seal(obj,z);let ev=null;
@@ -803,11 +811,15 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
   if(o.t==='lack'&&ID.pin){
    if(!await IDOK(o.ip,o.is,'BRLA1|'+o.d+'|'+o.e+'|'+o.upto)){bad();return}
    if(o.is2!=null&&!await IDOK(o.ip,o.is2,'BRLA2|'+o.d+'|'+o.e+'|'+o.upto+'|'+(o.u2||0))){bad();return}}
-  if(o.t==='tun'&&ID.pin&&!await IDOK(o.ip,o.is,'BRTN1|'+o.h)){bad();return}
+  if(o.t==='tun'&&!await tunOK(o)){bad();return}
   if(o.t==='org'&&ID.pin&&!await IDOK(o.ip,o.is,'BROR1|'+o.h)){bad();return}
   if(o.t==='answer'||o.t==='rhello'||o.t==='rguide'||o.t==='rack'||o.t==='rcgot'||o.t==='lack'||o.t==='tun'||o.t==='org'
    ||(typeof o.t==='string'&&o.t.startsWith('mesh_')))this.notePc(relay);
   if(this.on)this.on(o,kind,s,relay)}};
+async function tunOK(m){
+ if(!ID.pin)return true;
+ if(m.is2!=null||m.tt)return Number.isSafeInteger(m.tt)&&m.tt>0&&await IDOK(m.ip,m.is2,'BRTN2|'+m.h+'|'+m.tt);
+ return await IDOK(m.ip,m.is,'BRTN1|'+m.h)}
 /* what a v3 acknowledgement signs: every field the phone acts on (reason by its hash) */
 async function ackText3(o){return 'BRAK3|'+o.id+'|'+(o.kind||'original')+'|'+(o.nonce||'')+'|'+(o.status??'')+'|'+(o.c??0)+'|'+(o.h||'')+'|'+(o.rt??0)+'|'+await shx(o.reason||'')}
 /* the nonces of the last envelopes this page sent: a v2 ltime must name one of them */
@@ -859,7 +871,10 @@ HASHL=HP.get('l');ROOM=KEYB.slice(0,12);
 const BRAND_N=HP.get('bn')||'',BRAND_C=HP.get('bc')||'';
 if(KEYB&&LK_RE.test(KEYB)&&HASH0&&!NEWLINK)keep('biruni-last-link',location.origin+location.pathname+HASH0);
 const _TH=HP.get('t')||'';
-const TUNH=/^[a-z0-9-]{3,80}$/.test(_TH)?(keep('biruni-tun-'+ROOM,_TH),_TH):(kept('biruni-tun-'+ROOM)||'');
+const TUNKEY='biruni-tun-'+ROOM,QRH=/^[a-z0-9-]{3,80}$/.test(_TH)?_TH:'';
+const savedTT=Number(kept('biruni-tunt-'+ROOM))||0;
+const TUNH=(savedTT&&kept(TUNKEY))||QRH||kept(TUNKEY)||'';
+if(QRH&&!savedTT)keep(TUNKEY,QRH);
 const _ORG_RE=/^[a-z0-9-]{1,63}\.[a-z0-9-]{1,63}\.workers\.dev$/;
 const _OH=(HP.get('o')||'').trim().toLowerCase();
 const _OK=_ORG_RE.test(_OH)?(keep('biruni-org-'+ROOM,_OH),_OH):(kept('biruni-org-'+ROOM)||'');
@@ -883,6 +898,15 @@ PHONE_JS = r"""
 let pc=null,dc=null,sid=null,linking=false,retry=null,backoff=4000,lastState='',acks=new Map();
 let VIA=null,RELAY=false,rsid=rid();   /* VIA: through a teammate; RELAY: encrypted previews over relays when P2P blocked */
 const carried=new Map();      /* teammates this phone carries to the PC: their request's id -> their channel */
+const TUNT='biruni-tunt-'+ROOM;
+let tunTime=Number(kept(TUNT))||0;
+function takeTun(h,tt){
+ if(typeof h!=='string'||!/^[a-z0-9-]{3,80}$/.test(h)||typeof LAD!=='object')return;
+ if(ID.pin){
+  tunTime=Math.max(tunTime,Number(kept(TUNT))||0);
+  if((tt||0)<tunTime)return;
+  if(Number.isSafeInteger(tt)&&tt>0){tunTime=tt;keep(TUNT,String(tt))}}
+ LAD.onTun(h)}
 function say(on,key){lastState=key;status(on,key)}
 const direct=()=>!!(dc&&dc.readyState==='open');
 const lineOpen=()=>direct()||!!(VIA&&VIA.ready);
@@ -938,7 +962,10 @@ function hello(m,how){if(!m||typeof m!=='object')return;const trusted=!ID.pin||!
  if(m&&typeof m.now==='number')noteTime(m.now,how==='signed'?'signed':how==='chan'?'chan':'weak');
  if(m&&typeof m.eod==='number'&&typeof setEodHour==='function')setEodHour(m.eod);
  /* the tunnel and relay hosts the PC names are signed on their own: an unauthenticated hello cannot send the phone elsewhere */
- if(typeof LAD==='object')LAD.onCap(trusted?m:{lad:m.lad});
+ if(ID.pin&&(how==='signed'||how==='chan')&&(m.lad!=null||m.tp!=null))TP.cap=m.tp===1;
+ if(typeof LAD==='object'){
+  LAD.onCap(trusted?{lad:m.lad,org:m.org}:{lad:m.lad});
+  if(trusted&&m.tun)takeTun(m.tun,m.tt)}
  if(!kept('biruni-lang')&&!HASHL&&pick(m.lang))setLang(pick(m.lang));
  if(trusted){try{const j=JSON.stringify({kinds:KINDS,form:FORM});if(j.length<30000)keep('biruni-hello-'+ROOM,j)}catch(e){}}}
 let COPY_REQ=null,PC_PROOF_AT=0,PC_PROOF_N=0,_lastProbeAt=0,_lastUp=0,_bootAt=Date.now(),_checking=false,_lastCheckAt=Date.now(),_wantProbe=false,_chkWake=null,connRhello=false;
@@ -981,6 +1008,7 @@ async function handleCopyGot(m){
  if(!isP&&!q)return;
  const cs=m.items.map(x=>Array.isArray(x)?(x[0]+':'+x[1]+':'+(x[2]||'')):'').join(',');
  if(ID.pin&&!await IDOK(m.ip,m.is,'BRCP1|'+m.nonce+'|'+(m.rt||0)+'|'+cs)){SIG.refused=(SIG.refused||0)+1;return}
+ if(m.tun&&await tunOK(m.tun))takeTun(m.tun.h,m.tun.tt);
  if(isP&&PROBES.has(m.nonce)){const t=PROBES.get(m.nonce);PROBES.delete(m.nonce);if(Date.now()-t<=60000)pcProof()}
  if(q&&COPY_REQ===q){COPY_REQ=null;pcProof();if(typeof m.rt==='number')noteTime(m.rt);await copyRows(m.items,q.ids)}
  else if(typeof m.rt==='number')noteTime(m.rt)}
@@ -995,6 +1023,7 @@ async function handleAck(m,line){const f=m&&typeof m==='object'&&typeof m.id==='
  let v3=false;
  if(m.is3!=null){if(!await IDOK(m.ip,m.is3,await ackText3(m))){bad();return}v3=!!ID.pin}
  else if(strictOn()){bad();return}
+ if(f.tun&&(!ID.pin||ID.tofu||!v3||!m.is2||m.kind!=='original'||m.status!==200||!f.h||m.h!==f.h)){bad();return}
  if(m.status===200){
   if(k==='original'&&(m.is2!=null||m.h!=null||m.c!=null)){
    if(m.is2!=null&&!await IDOK(m.ip,m.is2,'BRAK2|'+m.id+'|'+k+'|'+n+'|'+(m.h||'')+'|'+(m.c??0)+'|'+(m.rt??0))){bad();return}
@@ -1013,13 +1042,11 @@ function fromPc(m){if(!m||typeof m!=='object')return;SIG.notePc();if(m.t==='hell
  else if(m.t==='ack')handleAck(m,true);else if(m.t==='cgot')handleCopyGot(m);
  else if(m.t==='dgot'&&typeof driveGot==='function')driveGot(m);
  else if(m.t==='la'&&typeof m.s==='string')SIG.arrived(m.s,'direct');
- else if(m.t==='tun'&&typeof LAD==='object'){
-  if(!ID.pin)LAD.onTun(m.h);
-  else IDOK(m.ip,m.is,'BRTN1|'+m.h).then(ok=>{if(ok)LAD.onTun(m.h);else SIG.refused=(SIG.refused||0)+1})}
+ else if(m.t==='tun')tunOK(m).then(ok=>{if(ok)takeTun(m.h,m.tt);else SIG.refused=(SIG.refused||0)+1})
  else if(m.t==='org'&&typeof LAD==='object'){
   if(!ID.pin)LAD.onOrg(m.h);
   else IDOK(m.ip,m.is,'BROR1|'+m.h).then(ok=>{if(ok)LAD.onOrg(m.h);else SIG.refused=(SIG.refused||0)+1})}}
-function failAcks(){for(const [id,f] of acks)if(f.kind==='original'||f.line){acks.delete(id);f.reject(new Error('closed'))}}
+function failAcks(){for(const [id,f] of acks)if(f.line){acks.delete(id);f.reject(new Error('closed'))}}
 function drop(){clearProbes();const p=pc;pc=null;dc=null;linking=false;if(p&&p._wake)p._wake();if(p)try{p.close()}catch(e){}
  for(const [k,c] of carried){try{if(c)c.close()}catch(e){}}carried.clear();if(!lineOpen())failAcks()}
 function dropVia(){const v=VIA;VIA=null;if(v&&v.pc)try{v.pc.close()}catch(e){}if(!lineOpen())failAcks()}
@@ -1145,7 +1172,7 @@ async function onSignal(o,kind){
  else if(o.t==='rcgot')handleCopyGot(o);
  else if(o.t==='ltime'){if(typeof LAD==='object')LAD.tick()}
  else if(o.t==='lack'&&typeof LAD==='object')LAD.onAck(o,kind);
- else if(o.t==='tun'&&typeof LAD==='object')LAD.onTun(o.h);
+ else if(o.t==='tun')takeTun(o.h,o.tt);
  else if(o.t==='org'&&typeof LAD==='object')LAD.onOrg(o.h)}
 async function sendRelayPreview(it){
  if(!PCKEY)throw new Error('nokey');
@@ -1167,12 +1194,40 @@ const NOPREV=new Set();
 function lineFresh(){if(typeof DRV==='object')DRV.bad=0;NOPREV.clear();
  if(typeof dreceipts==='function')setTimeout(dreceipts,3000);
  if(typeof copyPoll==='function')setTimeout(copyPoll,1000)}
+/* rest: after a failed upload the photo waits before it goes this way again (the page retries every 5 s: whole photos
+   would go again and again on the surveyor's mobile data) */
+const TP={cap:false,rest:new Map(),
+ fits(it){return !!((this.rest.get(it.id)||0)<Date.now()&&it.meta&&(it.meta.sealed===1||it.meta.sealed===true)&&it.blob&&it.blob.size>0&&it.blob.size<=40*1024*1024)},
+ ok(){return !!(ID.pin&&!ID.tofu&&this.cap&&SIG._tun&&SIG._tun.up&&!SIG._tun.closed)}};
+async function sendTunnel(it){
+ if(!TP.ok()||!TP.fits(it)||lineOpen())return 0;
+ const id=it.id,nonce=rid(),h=it.h||await blobSha(it.blob),size=it.blob.size,cs=262144,k=Math.ceil(size/cs);
+ const meta={...it.meta};if((it.tu||meta.tu)&&SKEW_OK)meta.dt=Math.max(-2592000000,Math.min(2592000000,SKEW));
+ let result=0,i=0,rest=30;const tries=new Uint8Array(k);
+ const f={kind:'original',nonce,h,tun:true,resolve:r=>{result=r}};
+ acks.set(id,f);
+ try{while(!result&&TP.ok()&&!lineOpen()&&++tries[i]<=3){
+   if(tries[i]>1)await sleep(1000*tries[i]);
+   const data=new Uint8Array(await it.blob.slice(i*cs,(i+1)*cs).arrayBuffer());
+   const body=await sealBin({id,nonce,i,k,size,h,kind:'original',ts:NOW(),meta},data);
+   if(lineOpen()||!TP.ok())break;
+   const c=new AbortController(),timer=setTimeout(()=>c.abort(),30000);
+   try{const r=await fetch(SIG._tun.base+'/x/'+BK.topic+'/p',{method:'POST',headers:{'Content-Type':'text/plain'},body,signal:c.signal});
+    if(r.status!==200)continue;
+    const m=await unseal(await readCapped(r,16384));if(!m||m.id!==id)continue;
+    if(m.t==='rack'){await handleAck(m,false);rest=600;break}   /* a verdict that is no receipt of this photo */
+    if(m.t!=='tp'||m.e||!Array.isArray(m.need)){rest=m.e==='hash'?600:Math.max(30,Math.min(600,+m.ra||60));break}
+    const j=m.need[0];if(!Number.isInteger(j)||j<0||j>=k)break;i=j}
+   catch(e){}finally{clearTimeout(timer)}}
+  return result}
+ finally{if(acks.get(id)===f)acks.delete(id);
+  if(result)TP.rest.delete(id);else if(!lineOpen())TP.rest.set(id,Date.now()+rest*1000)}}
 async function sendItem(it){
  if(lineOpen()&&typeof driveFirst==='function'&&driveFirst(it)){
   if(it.prevSent||!it.prev||NOPREV.has(it.id))return 0;
   let st=0;try{st=await sendLine(it,it.prev,'preview')}catch(e){if(!lineOpen())throw e}
   if(st===202)return 202;NOPREV.add(it.id);return 0}   /* a refused preview never deletes the photo Drive will carry */
- if(DRV.holds(it.id))return 0;const own=lineOpen()&&!DRV.HOLD.has(it.id);
+ if(DRV.holds(it.id))return 0;const own=(lineOpen()||TP.ok()&&TP.fits(it)&&!driveFirst(it))&&!DRV.HOLD.has(it.id);
  if(own)DRV.HOLD.set(it.id,'line');try{return await sendItem1(it)}finally{if(own)DRV.HOLD.delete(it.id)}}
 async function sendLine(it,blob,kind){
  const buf=new Uint8Array(await blob.arrayBuffer()),nonce=rid();
@@ -1189,6 +1244,10 @@ async function sendLine(it,blob,kind){
  lineText(JSON.stringify({t:'end',id:it.id}));return await done}
 async function sendItem1(it){
  if(lineOpen())return await sendLine(it,it.blob,'original');
+ if(TP.ok()&&TP.fits(it)&&!driveFirst(it)){
+  try{const r=await sendTunnel(it);if(r)return r}catch(e){}
+  if(lineOpen())return 0}
+ if(it.prevSent||it.carried)return 0;
  if(RELAY&&SIG.up())return await sendRelayPreview(it);
  throw new Error('closed')}
 async function alive(){if(lineOpen())return true;if(RELAY&&SIG.up())return true;connect();return false}
@@ -1236,6 +1295,7 @@ async function startBridge(k){
  _bootAt=Date.now();_lastCheckAt=_bootAt;_lastUp=0;
  SIG.start(onSignal,n=>{
   const rose=n>_lastUp;_lastUp=n;
+  if(lastState==='relayMode')status(false,'relayMode');   /* the tunnel came or went: the text says which */
   if(!n)return;
   if(_checking){if(_wantProbe&&rose){_wantProbe=false;probe()}return}
   if(!linking&&!lineOpen()){backoff=NETM.fastRelay()?60000:4000;connect()}
@@ -1269,9 +1329,12 @@ function v2Fields(){let br=0;try{br=seqOf(JSON.parse(GUIDE_TXT).br)}catch(e){}
  return {cv:2,sq:{rl:seqOf(CFG.rl),pl:seqOf(CFG.pl),mb:seqOf(CFG.mb),br:br}}}
 /* Google Drive on or off for the open project; nothing until the panel has said which (drive_on is None) */
 const drOf=()=>CFG.dr===1||CFG.dr===0?{dr:CFG.dr}:{};
+async function signedTun(){
+ if(!CFG.tun)return null;
+ const m={t:'tun',h:CFG.tun,tt:CFG.tt||0};await SIG._sign(m);return m}
 function rhelloObj(sid){const v=v2Fields();
  return {t:'rhello',sid:sid,kinds:CFG.kinds,lang:CFG.lang,form:CFG.form||[],pk:CFG.pk||'',rl:CFG.rl||null,
-  pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,...drOf(),now:Date.now(),eod:CFG.eod??18,cv:v.cv,sq:v.sq}}
+  pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',tt:CFG.tt||0,tp:CFG.tp||0,org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,...drOf(),now:Date.now(),eod:CFG.eod??18,cv:v.cv,sq:v.sq}}
 const ports=new Set();let GUIDE_TXT='{"v":0,"items":[]}',GV=0,BRL_MSG='';   /* every phone: on its own channel, or carried */
 async function brandLogo(g){let h='';try{const b=g&&g.br&&JSON.parse(g.br.l);h=b&&b.lg&&b.lg.h||''}catch(e){}
  if(!h){BRL_MSG='';return}if(BRL_MSG){try{if(JSON.parse(BRL_MSG).h===h)return}catch(e){}}
@@ -1306,7 +1369,7 @@ async function onRelay(o,kind,s,relay){
   const ids=o.ids.filter(x=>typeof x==='string'&&x.length<80).slice(0,100);let r={};
   try{r=await (await fetch('copy-status',{method:'POST',body:JSON.stringify({ids:ids})})).json()}catch(x){}
   const items=Array.isArray(r.items)?r.items:[],rt=typeof r.rt==='number'?r.rt:Date.now();
-  await SIG.send({t:'rcgot',nonce:o.nonce,rt:rt,items:items},true);return}
+  await SIG.send({t:'rcgot',tun:await signedTun(),nonce:o.nonce,rt:rt,items:items},true);return}
  if(o.t==='rpos'){const p=Object.assign({},o.p||{},{route:(kind==='own'||kind==='org')?kind:'relay'});
   fetch('pos',{method:'POST',body:JSON.stringify(p)}).catch(()=>{});return}
  if(o.t==='rhs'&&o.h&&typeof o.h==='object'){const h=Object.assign({},o.h,{route:(kind==='own'||kind==='org')?kind:'relay'});
@@ -1355,7 +1418,7 @@ async function handle(P,data){
   const items=Array.isArray(r.items)?r.items:[],rt=typeof r.rt==='number'?r.rt:Date.now();
   const cs=items.map(x=>x[0]+':'+x[1]+':'+(x[2]||'')).join(',');
   const g=await IDSIGN('BRCP1|'+m.nonce+'|'+rt+'|'+cs)||{};
-  try{P.send(JSON.stringify({t:'cgot',nonce:m.nonce,rt:rt,items:items,ip:g.pub,is:g.sig}))}catch(x){}}
+  try{P.send(JSON.stringify({t:'cgot',tun:await signedTun(),nonce:m.nonce,rt:rt,items:items,ip:g.pub,is:g.sig}))}catch(x){}}
  else if(m.t==='dhave'&&Array.isArray(m.ids)&&typeof m.nonce==='string'&&m.nonce.length<80){
   /* which of these photos does this PC hold as full originals (receipts: the phone may free its Drive copies) */
   const ids=m.ids.filter(x=>typeof x==='string'&&x.length<80).slice(0,200);let r={};
@@ -1387,7 +1450,7 @@ function serve(ch,end,pc){ch.binaryType='arraybuffer';const P={send:s=>ch.send(s
     if(m.t==='hi'&&typeof m.e==='string'&&m.e.length<200&&!v.key){const kp=await E2E.pair();v.key=await E2E.key(kp.kp,m.e);ports.add(v.P);
      const g=await IDSIGN('BRH1|'+m.e+'|'+kp.pub)||{};
      const v2=v2Fields(),ho={t:'hello',kinds:CFG.kinds,lang:CFG.lang,
-      form:CFG.form||[],pk:CFG.pk||'',rl:CFG.rl||null,pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,...drOf(),now:Date.now(),eod:CFG.eod??18,cv:v2.cv,sq:v2.sq,e:kp.pub};
+      form:CFG.form||[],pk:CFG.pk||'',rl:CFG.rl||null,pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',tt:CFG.tt||0,tp:CFG.tp||0,org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,...drOf(),now:Date.now(),eod:CFG.eod??18,cv:v2.cv,sq:v2.sq,e:kp.pub};
      const g3=await IDSIGN('BRH3|'+m.e+'|'+kp.pub+'|'+await shx(JSON.stringify(ho)))||{};
      ch.send(JSON.stringify({t:'fwd',to:v.id,m:JSON.stringify(Object.assign(ho,{ip:g.pub,is:g.sig,is3:g3.sig}))}));
       tell({type:'phone',ua:String(m.ua||'').slice(0,160),via:true});if(GV)v.P.send('{"t":"guide","g":'+GUIDE_TXT+'}');if(BRL_MSG)v.P.send(BRL_MSG)}
@@ -1396,7 +1459,7 @@ function serve(ch,end,pc){ch.binaryType='arraybuffer';const P={send:s=>ch.send(s
    if(p[0]===0)await handle(v.P,dec.decode(p.slice(1)));else await handle(v.P,p.slice(1).buffer)}).catch(()=>{})};
  const gone=id=>{const v=carried.get(id);if(v){ports.delete(v.P);carried.delete(id)}};
  ch.onopen=()=>{ports.add(P);ch.send(JSON.stringify({t:'hello',kinds:CFG.kinds,lang:CFG.lang,form:CFG.form||[],
-  pk:CFG.pk||'',rl:CFG.rl||null,pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,...drOf(),now:Date.now(),eod:CFG.eod??18}));
+  pk:CFG.pk||'',rl:CFG.rl||null,pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',tt:CFG.tt||0,tp:CFG.tp||0,org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,...drOf(),now:Date.now(),eod:CFG.eod??18}));
    if(GV)ch.send('{"t":"guide","g":'+GUIDE_TXT+'}');if(BRL_MSG)ch.send(BRL_MSG)};
  ch.onclose=()=>{ports.delete(P);for(const id of [...carried.keys()])gone(id);end()};
  ch.onmessage=e=>{
@@ -1423,10 +1486,10 @@ setInterval(async()=>{try{
  if(c&&typeof c==='object'){const dr0=CFG.dr;CFG=c;
   /* turned on or off while phones are connected: they hear it now, not at their next visit */
   if(CFG.dr!==dr0&&CFG.pk&&drOf().dr!==undefined)for(const p of ports)try{p.send(JSON.stringify({t:'hello',pk:CFG.pk,rl:CFG.rl||null,dr:CFG.dr}))}catch(e){}
+  if(!CFG.tun)LAST_TUN='';
   if(CFG.tun&&CFG.tun!==LAST_TUN){LAST_TUN=CFG.tun;
-   await SIG.send({t:'tun',h:CFG.tun},true);
-   const g=await IDSIGN('BRTN1|'+CFG.tun)||{};
-   const msg=JSON.stringify({t:'tun',h:CFG.tun,ip:g.pub,is:g.sig});
+   const tun=await signedTun(),msg=JSON.stringify(tun);
+   await SIG.send(tun,true);
    for(const p of ports)try{p.send(msg)}catch(e){}}
   if(CFG.org&&CFG.org!==LAST_ORG){LAST_ORG=CFG.org;SIG.org(CFG.org);
    await SIG.send({t:'org',h:CFG.org},true);

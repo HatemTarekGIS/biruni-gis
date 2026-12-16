@@ -109,7 +109,7 @@ def clean_meta(m, form=()):
     if dev_id and not DEV_RE.match(dev_id):
         dev_id = ""
     route = str(m.get("route") or "")
-    route = route if route in ("lan", "direct", "relay", "peer", "drive", "r2", "bundle") else ("relay" if m.get("preview") else "")
+    route = route if route in ("lan", "direct", "relay", "peer", "tunnel", "drive", "r2", "bundle") else ("relay" if m.get("preview") else "")
     out = {"id": m["id"], "lat": lat, "lon": lon, "acc": _num(m.get("acc"), 0),
            "alt": _num(m.get("alt")), "heading": _num(m.get("heading"), 0, 360),
            "compass": _num(m.get("compass"), 0, 360), "fix_age": _num(m.get("fix_age")),
@@ -1286,6 +1286,9 @@ class PhotoStore:
             self._check_sender(rec, sk, meta if isinstance(meta, dict) else None, data)
             old = self.records.get(rec["id"])
             if old is not None:
+                # A colliding upload must not replace the receipt hash of a different original.
+                if rec["route"] == "tunnel" and not old.get("preview") and old.get("ssha") != ssha:
+                    return old, False
                 if not old.get("preview") or rec.get("preview"):
                     if not old.get("preview"):
                         if not old.get("sha"):
@@ -1452,6 +1455,8 @@ class PhotoServer:
         self.drive_clean = "keep"   # the office's choice for the surveyors' Drive copies: keep / manual / auto
         self.drive_on = None   # Google Drive for the open project: True / False, None until the panel says (dock.py)
         self.guide = guide_bytes(0, [])[0]
+        self.parts = None
+        self.tunnel_tt = 0
         self.ladder = None
         self.xin = None
         self.xout = None
@@ -1574,7 +1579,7 @@ class PhotoServer:
 
             def do_OPTIONS(self):  # noqa: N802
                 bits = urlsplit(self.path).path.strip("/").split("/")
-                if len(bits) == 2 and bits[0] == "x":
+                if bits[0] == "x" and (len(bits) == 2 or (len(bits) == 3 and bits[2] == "p")):
                     self.send_response(204)
                     self.send_header("Access-Control-Allow-Origin", "*")
                     self.send_header("Access-Control-Allow-Methods", "POST, OPTIONS")
@@ -1730,11 +1735,44 @@ class PhotoServer:
                     cur_out = server._xout_seq
                 self._send(200, json.dumps({"a": cur_out, "m": msgs}).encode("utf-8"), cors=True)
 
+            def _handle_xp(self, topic):
+                from .parts import PART
+
+                ladder = server.ladder
+                if not ladder or topic != ladder.topic:
+                    self.close_connection = True
+                    return self._send(404, cors=True)
+                if time.monotonic() < server._x_block_until:
+                    self.close_connection = True
+                    return self._send(429, cors=True)
+                try:
+                    n = int(self.headers.get("Content-Length") or 0)
+                except ValueError:
+                    n = -1
+                if n > PART + 16384:
+                    self.close_connection = True
+                    return self._send(413, cors=True)
+                body = _read(self.rfile, n) if n > 0 else b""
+                if body is None:   # cut short by a weak network: no attack, it never counts as one
+                    self.close_connection = True
+                    return None
+                opened = ladder.open_part(body)
+                if opened is None:
+                    self.close_connection = True
+                    _x_fail()
+                    return self._send(403, cors=True)
+                hdr, data = opened
+                reply = server._part_reply(hdr, data, self._peer())
+                self._send(200, ladder.seal(reply).encode(), "text/plain", cors=True)
+
             def do_POST(self):  # noqa: N802
                 parts = urlsplit(self.path)
                 bits = parts.path.strip("/").split("/")
                 if len(bits) == 2 and bits[0] == "x":
                     self._handle_x(bits[1], parts)
+                    return
+                if len(bits) == 3 and bits[0] == "x" and bits[2] == "p":
+                    self._handle_xp(bits[1])
                     return
                 route, parts = self._route()
                 if route == "bridge-event" and self._local():
@@ -1881,41 +1919,13 @@ class PhotoServer:
                     return
                 try:
                     raw_m = json.loads(parse_qs(parts.query).get("m", [""])[0])
-                    if isinstance(raw_m, dict) and raw_m.get("sealed"):
-                        # sealed for this computer: surveyor and device_id are read from inside the sealed payload only
-                        ssha = hashlib.sha256(data).hexdigest()
-                        meta, data = server.handover.open(data)
-                        if isinstance(meta, dict) and meta.get("tu") == 1 and isinstance(raw_m.get("dt"), (int, float)):
-                            meta = dict(meta, dt=raw_m["dt"])
-                    else:
-                        ssha = hashlib.sha256(data).hexdigest()
-                        meta = raw_m
-                    dev_key = str(meta.get("device_id") or "")[:64] if isinstance(meta, dict) else ""
-                    if dev_key and _rate_hit(("dev", dev_key), 60):
-                        self.close_connection = True
-                        self._send(429)
-                        return
-                    rec, new = server.store.save(meta, data, ssha=ssha)
-                except BlockedDeviceError as b:
-                    server.events.put(("rejected", {"device_id": b.device_id, "reason": b.reason}))
-                    self._send(403, json.dumps({"ok": False, "error": "blocked", "reason": b.reason}).encode())
-                    return
-                except (ValueError, TypeError):
+                except ValueError:
                     self._send(400)
                     return
-                except OSError:
-                    self._send(507)  # disk full / folder gone: the phone keeps the photo and retries
-                    return
-                if new:
-                    server.session_bytes += len(data)
-                    server.session_photos += 1
-                    server.events.put(("photo", rec))
-                c_cnt, h_hex, _h8 = server.store.ledger.receipt_info(rec["id"])
-                if not h_hex:
-                    h_hex = ssha or rec.get("ssha") or rec.get("sha") or ""
-                self._send(200, json.dumps({
-                    "ok": True, "id": rec["id"], "c": c_cnt, "h": h_hex, "rt": int(time.time() * 1000)
-                }).encode())
+                code, obj = server.take_photo(raw_m, data, peer)
+                if code == 429:
+                    self.close_connection = True
+                self._send(code, json.dumps(obj).encode() if obj else b"")
 
         self.httpd = ExclusiveServer((bind, port), Handler)
         self.httpd.daemon_threads = True
@@ -1925,10 +1935,106 @@ class PhotoServer:
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
         self.thread.start()
 
+    def take_photo(self, raw_m, data, peer, *, original=None):
+        try:
+            ssha = hashlib.sha256(data).hexdigest()
+            meta = raw_m
+            if isinstance(raw_m, dict) and raw_m.get("sealed"):
+                # Device and surveyor come only from inside the seal.
+                meta, data = self.handover.open(data)
+                if isinstance(meta, dict) and meta.get("tu") == 1 and isinstance(raw_m.get("dt"), (int, float)):
+                    meta = dict(meta, dt=raw_m["dt"])
+            if original is not None:
+                if not isinstance(meta, dict) or meta.get("id") != original or meta.get("preview"):
+                    return 409, {}
+                meta = dict(meta, route="tunnel")
+            dev_key = str(meta.get("device_id") or "")[:64] if isinstance(meta, dict) else ""
+            if dev_key and self._rate_hit(("dev", dev_key), 60):
+                return 429, {}
+            rec, new = self.store.save(meta, data, ssha=ssha)
+        except BlockedDeviceError as b:
+            self.events.put(("rejected", {"device_id": b.device_id, "reason": b.reason}))
+            return 403, {"ok": False, "error": "blocked", "reason": b.reason}
+        except (ValueError, TypeError, OverflowError, RecursionError):
+            return 400, {}
+        except OSError:
+            return 507, {}
+        if new:
+            self.session_bytes += len(data)
+            self.session_photos += 1
+            self.events.put(("photo", rec))
+        c, h, _ = self.store.ledger.receipt_info(rec["id"])
+        return 200, {"ok": True, "id": rec["id"], "c": c, "h": h or ssha, "rt": int(time.time() * 1000)}
+
+    def _held(self, ident, h):
+        r = self.store.records.get(ident)
+        if not r:
+            return self.store.ledger.receipt_info(ident)[1] == h and bool(self.store.originals([ident]))
+        return (not r.get("preview") and r.get("ssha") == h
+                and r.get("photo") and os.path.isfile(r["photo"]))
+
+    def _part_reply(self, hdr, data, peer):
+        from .parts import ID
+
+        ident = hdr.get("id")
+        if not isinstance(ident, str) or not ID.fullmatch(ident):
+            ident = ""
+        reply = {"t": "tp", "id": ident}
+        parts = self.parts
+        result = parts.put(hdr, data, peer)
+        if result[0] == "need":
+            return dict(reply, need=result[1])
+        if result[0] == "err":
+            return dict(reply, e=result[1], ra=result[2])
+        path, h = result[1], hdr["h"]
+        if path:
+            try:
+                with open(path, "rb") as f:
+                    code, obj = self.take_photo(hdr["meta"], f.read(), peer, original=ident)
+            except OSError:
+                return dict(reply, e="full", ra=300)
+            finally:
+                parts.drop((ident, h))
+            if code == 429:
+                return dict(reply, e="rate", ra=60)
+            if code == 409:
+                return dict(reply, e="hash", ra=30)
+            if code not in (200, 400, 403):
+                return dict(reply, e="full", ra=300)
+            if code == 200 and (obj["id"] != ident or obj["h"] != h or not self._held(ident, h)):
+                return dict(reply, e="hash", ra=30)
+        else:
+            c, _, _ = self.store.ledger.receipt_info(ident)
+            code, obj = 200, {"h": h, "c": c}
+        return self.ladder.ack(ident, "original", hdr["nonce"], code, obj.get("c", 0), obj.get("h", ""),
+                               int(time.time() * 1000), obj.get("reason", ""))
+
+    def set_tunnel(self, host):
+        path = os.path.join(self.cert_folder, "tunnel-tt")
+        with self._xlock:
+            try:
+                with open(path, encoding="ascii") as f:
+                    last = int(f.read())
+            except (OSError, ValueError):
+                last = 0
+            tt = max(int(time.time() * 1000), last + 1, self.tunnel_tt + 1)
+            try:
+                with open(path + ".tmp", "w", encoding="ascii") as f:
+                    f.write(str(tt))
+                os.replace(path + ".tmp", path)
+            except OSError:
+                host = ""   # never announce a timestamp we could lose on restart
+            self.tunnel_host, self.tunnel_tt = host, tt
+
     def set_ladder(self, key):
         """Enable the fallback ladder envelope handler and tunnel relay queues."""
         from .ladder import Ladder
+        from .parts import PartStore
 
+        if self.parts:
+            self.parts.close()
+        self.parts = PartStore(self.store, self._held)
+        self.httpd.service_actions = self.parts.sweep
         self.ladder = Ladder(key)
         self.ladder.inner_open = self.handover.open   # lpos v2: positions sealed for this computer
         self._rl_key = key
@@ -2035,7 +2141,8 @@ class PhotoServer:
             d["mb"] = self.mb
         if self.ladder is not None:
             d["lad"] = 1
-            d["tun"] = self.tunnel_host or ""
+            with self._xlock:
+                d.update(tun=self.tunnel_host or "", tt=self.tunnel_tt, tp=1)
             d["org"] = self.org_host or ""
         return json.dumps(d, ensure_ascii=False).encode("utf-8")
 
@@ -2112,6 +2219,8 @@ class PhotoServer:
             self.xin.put(None)
         self.httpd.shutdown()
         self.httpd.server_close()
+        if self.parts:
+            self.parts.close()
 
 
 def _read(stream, n):
@@ -2137,6 +2246,7 @@ def phone_texts(tr):
             "note": tr("Note (optional)"), "sent": tr("On the computer:"), "queued": tr("Waiting to send:"),
             "waitingPhotos": tr("{n} photos waiting"),
             "previewSent": tr("{n} arrived as preview, original waiting for Wi-Fi"),
+            "tunMode": tr("The network blocks a direct link - photos go in full, sealed, through a temporary secure address."),
             "relayMode": tr("Direct link blocked by the mobile network - sending encrypted previews over the relays; "
                             "full originals wait for Wi-Fi."),
             "relayUp": tr("Computer reached. Opening the direct link…"),
@@ -3350,7 +3460,8 @@ function status(on,key){lastSt=[on,key];const b=$('st');
  chip(on?'on':key==='connecting'?'wait':(key==='relayMode'||key==='ladVia'||key==='relayUp')?'relay':'off');
  if(on){b.classList.add('hide')}else{
   b.textContent=key==='ladVia'&&typeof LAD==='object'
-   ?(T.ladVia||'Sending through: {name}').replace('{name}',LAD.viaName()):(T[key]||key);
+   ?(T.ladVia||'Sending through: {name}').replace('{name}',LAD.viaName())
+   :key==='relayMode'&&T.tunMode&&typeof TP==='object'&&TP.ok()&&!drvLinked()?T.tunMode:(T[key]||key);
   if(key!=='connecting'&&key!=='ladVia'&&key!=='relayMode'&&key!=='relayUp'&&drvLinked())b.textContent=T.offDrive||b.textContent;
   b.classList.remove('hide')}}
 let tt=null;function toast(s){const t=$('toast');t.textContent=s;t.classList.add('show');clearTimeout(tt);
@@ -4198,7 +4309,8 @@ $('capPrev').onclick=()=>{if(CAPPAGE>0){CAPPAGE--;capDraw()}};$('capNext').oncli
 /*}CAP*/
 async function flush(){if(busy)return;busy=true;
  let arrived=0;try{const allItems=(await all()).filter(x=>itemSt(x)<1).sort((a,b)=>a.meta.t-b.meta.t),
-   rOnly=typeof relayOnly==='function'&&relayOnly(),items=rOnly?allItems.filter(x=>!x.prevSent&&!x.carried):allItems;
+   rOnly=typeof relayOnly==='function'&&relayOnly(),tun=typeof TP==='object'&&TP.ok(),
+   items=rOnly?allItems.filter(x=>(!x.prevSent&&!x.carried)||(tun&&TP.fits(x)&&!driveFirst(x))):allItems;
   let tried=0;for(const it of items){
    const res=await sendItem(it),st=typeof res==='object'&&res?res.status:res,au=!(typeof res==='object'&&res&&res.auth===false);
    if(!st)continue;   /* 0: another way (Google Drive) is sending this one */

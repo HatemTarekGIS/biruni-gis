@@ -28,6 +28,7 @@ from fake_mqtt import FakeMqttBroker  # noqa: E402
 
 broker = FakeMqttBroker(split=True)
 SRV_PORT = free_port()
+NEXT_PORT = free_port()
 
 os.environ["BIRUNI_BRIDGE_RELAYS"] = "ws://127.0.0.1:9"
 os.environ["BIRUNI_BRIDGE_NTFY"] = "https://127.0.0.1:9/"
@@ -71,7 +72,7 @@ def wait(cond, seconds):
 work = tempfile.mkdtemp(prefix="biruni-bridge-lad-")
 texts = {"en": phone_texts(lambda s: s)}
 page = bridge.phone_page(texts)
-csp_page = bridge.with_csp(page)
+csp_page = bridge.with_csp(page).replace("connect-src ", f"connect-src https://127.0.0.1:{NEXT_PORT} ", 1)
 
 conn_src = csp_page.split("connect-src", 1)[1].split(";", 1)[0]
 check(f"ws://127.0.0.1:{broker.port}" in conn_src and f"https://127.0.0.1:{SRV_PORT}" in conn_src,
@@ -148,7 +149,8 @@ check(wait(lambda: bool(old_pos.extend(e[1] for e in drain() if e[0] == "pos" an
 js("LAD.cap=true;1")
 
 # ---- 2. P2P blocked -> positions arrive via=mqtt --------------------------------------------
-srv.tunnel_host = "test"
+js("BR.tun='https://127.0.0.1:{h}';1")
+srv.set_tunnel(str(SRV_PORT))
 drain().clear()
 js(r"""(() => {
  BR.ice = []; BR.directMs = 1000;
@@ -238,6 +240,61 @@ check(len(broker.published) > 0 and key not in pub_dump and "24.7136" not in pub
 # ---- 6. No CSP violations -------------------------------------------------------------------
 check(not CSP_REFUSED, f"no CSP violations logged ({CSP_REFUSED})")
 
+broker = FakeMqttBroker(port=broker.port, split=True)
+js("SIG.restart();1")
+check(wait(lambda: js("SIG.kinds().mqtt===1&&TP.ok()") is True, 30), "MQTT back up for restart test")
+# Map two quick tunnel labels to the two local HTTPS ports, without reloading the phone.
+js(r"""window.tpPhoto=async(id,mode)=>{
+ const b=new Uint8Array(540000);b.set([255,216,255]);
+ const meta={id,lat:24.71,lon:46.67,t:Date.now()},blob=new Blob([b],{type:'image/jpeg'});
+ const it=await sealRecord({id,blob,meta,room:ROOM,prevSent:mode==='original'});
+ const oldFetch=window.fetch,df=driveFirst,cap=TP.cap;
+ window.tpPosts=0;window.tpResult=null;RELAY=true;
+ window.fetch=async(u,o)=>{
+  if(String(u).endsWith('/p')){if(!DRV.HOLD.has(id))throw Error('missing hold');tpPosts++;drop();await sleep(30)}
+  const response=await oldFetch(u,o);
+  if(String(u).endsWith('/p')&&tpPosts===1)throw Error('lost answer');
+  return response};
+ if(mode==='drive')driveFirst=()=>true;
+ if(mode==='old')hello({lad:1},'chan');
+ try{const r=await sendItem(it);window.tpResult=r.status||r}
+ catch(e){window.tpResult=String(e)}
+ finally{window.fetch=oldFetch;driveFirst=df;TP.cap=cap}
+};1""")
+
+
+def photo(ident, mode):
+    js(f"window.tpResult=null;tpPhoto('{ident}','{mode}');1")
+    wait(lambda: js("window.tpResult!=null") is True, 25)
+    rec = srv.store.records.get(ident) or {}
+    status, posts = js("window.tpResult"), js("window.tpPosts")
+    original = mode == "original"
+    check(status == (200 if original else 202) and bool(rec) and bool(rec.get("preview")) != original
+          and (posts == 4 if original else posts == 0),
+          f"{ident} {mode} status={status}, tunnel posts={posts}, preview={rec.get('preview')}")
+
+
+photo("tp-original1", "original")
+photo("tp-drive001", "drive")
+photo("tp-legacy01", "old")
+host.stop()
+wait(lambda: not host.running(), 10)
+srv.stop()
+srv = PhotoServer(os.path.join(work, "photos"), os.path.join(work, "cert"), texts,
+                  "en", (), NEXT_PORT, ["127.0.0.1"], bind="127.0.0.1")
+srv.set_ladder(key)
+srv.set_tunnel(str(NEXT_PORT))
+_orig_take = srv.ladder.take
+srv.ladder.take = _spy_take
+host = bridge.BridgeHost(srv.url("127.0.0.1") + "bridge#" + bridge.host_frag(key))
+drain().clear()
+check(wait(lambda: any(e[0] == "bridge" and (e[1].get("kinds") or {}).get("mqtt") for e in drain()), 30),
+      "restarted PC connected to local MQTT")
+js("probe();1")
+check(wait(lambda: js(f"SIG._tun.h==='{NEXT_PORT}'&&TP.ok()") is True, 20), "same phone learns restarted PC address")
+photo("tp-original2", "original")
+
+broker.stop()
 host.stop()
 wait(lambda: not host.running(), 10)
 srv.stop()

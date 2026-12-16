@@ -4591,7 +4591,6 @@
  "The seal proves that the file is unchanged since it was sealed with this key. The office name is written by whoever sealed it: compare the key fingerprint with the one the office publishes.": "O selo comprova que o arquivo não mudou desde que foi selado com esta chave. O nome do escritório é escrito por quem o selou: compare a impressão digital da chave com a que o escritório publica.",
  "The second field fades features that matter less (e.g. few people).": "O segundo campo esmaece as feições menos importantes (ex.: com poucas pessoas).",
  "The secure (https) connection was refused - most often the computer's date and time are wrong, or an antivirus or company firewall inspects secure traffic.": "A conexão segura (https) foi recusada - na maioria das vezes a data e a hora do computador estão erradas, ou um antivírus ou firewall da empresa inspeciona o tráfego seguro.",
- "The secure address could not be opened. Check the internet, or use \"Phone nearby\".": "Não foi possível abrir o endereço seguro. Verifique a internet ou use “Celular por perto”.",
  "The selected features have only one part each.": "Cada feição selecionada tem apenas uma parte.",
  "The selected features of the current layer go to every phone: points to reach, lines and boundaries to walk. The phone shows them with its own position, the distance and the direction.": "As feições selecionadas da camada atual vão para cada telefone: pontos a alcançar, linhas e limites a percorrer. O telefone as mostra com sua própria posição, a distância e a direção.",
  "The selected layers have no field “{f}”.": "As camadas selecionadas não têm o campo “{f}”.",
@@ -5166,7 +5165,6 @@
  "Working…": "Trabalhando…",
  "Works 100%": "Funciona 100%",
  "Works wherever the phone has mobile data, with nothing to download or set up. The phone and this computer find each other through public relays, encrypted, then the photos go directly from the phone to this computer - they are not kept anywhere on the way. The code stays the same, so the phone can keep the page as a bookmark. A few mobile networks block direct links: then use another way.": "Funciona onde o telefone tiver dados móveis, sem baixar nem configurar nada. O telefone e este computador se encontram por relés públicos, com criptografia, e depois as fotos vão diretamente do telefone para este computador - não ficam guardadas em lugar nenhum no caminho. O código não muda, então o telefone pode guardar a página como favorito. Algumas redes móveis bloqueiam ligações diretas: nesse caso use outra forma.",
- "Works wherever the phone has mobile data. Biruni opens a temporary secure address through Cloudflare's free tunnel - no account, nothing to set up. The photos only pass through it and are saved on this computer only. The first time, Biruni downloads the tunnel program from Cloudflare (once).": "Funciona onde quer que o celular tenha dados móveis. O Biruni abre um endereço seguro temporário pelo túnel gratuito da Cloudflare: sem conta e sem nada para configurar. As fotos apenas passam por ele e são salvas somente neste computador. Na primeira vez, o Biruni baixa o programa do túnel da Cloudflare (uma única vez).",
  "Works with changes": "Funciona com mudanças",
  "Workspace (arcpy.env.workspace, optional)": "Espaço de trabalho (arcpy.env.workspace, opcional)",
  "WorldPop has no 2020 population grid for {c}.": "O WorldPop não tem grade de população 2020 para {c}.",
@@ -9556,7 +9554,6 @@
  "Start receiving photos": "Começar a receber fotos",
  "Stop receiving photos": "Parar de receber fotos",
  "Phone anywhere - fixed code, nothing to set up (Biruni bridge)": "Telefone de qualquer lugar - código fixo, sem configurar (ponte Biruni)",
- "Phone anywhere - temporary address each time (Cloudflare)": "Telefone de qualquer lugar - endereço temporário a cada vez (Cloudflare)",
  "Phone anywhere - my own fixed address (Cloudflare tunnel)": "Telefone de qualquer lugar - meu próprio endereço fixo (túnel Cloudflare)",
  "Cloudflare tunnel token (you can paste the whole command)": "Token do túnel Cloudflare (você pode colar o comando inteiro)",
  "Tunnel address, e.g. photos.mydomain.com": "Endereço do túnel, ex.: photos.mydomain.com",
@@ -10928,5 +10925,9 @@
  "The browser blocked Google's window. Allow pop-up windows for this page, then try again.": "O navegador bloqueou a janela do Google. Permita pop-ups nesta página e tente novamente.",
  "Google's window was closed before the end. Try again.": "A janela do Google foi fechada antes do fim. Tente novamente.",
  "Google did not complete the sign-in. Try again.": "O Google não concluiu a entrada. Tente novamente.",
- "Google's sign-in did not load. Check the internet, then start again from Biruni.": "A entrada do Google não carregou. Verifique a internet e comece novamente pelo Biruni."
+ "Google's sign-in did not load. Check the internet, then start again from Biruni.": "A entrada do Google não carregou. Verifique a internet e comece novamente pelo Biruni.",
+ "The secure address closed. Biruni opens a new one, and the phones learn it by themselves.": "O endereço seguro foi fechado. O Biruni abre um novo, e os celulares o descobrem sozinhos.",
+ "The network blocks a direct link - photos go in full, sealed, through a temporary secure address.": "A rede impede a ligação direta: as fotos seguem completas e lacradas por um endereço seguro temporário.",
+ "A phone is connected through the bridge's secure address.": "Um celular está conectado pelo endereço seguro da ponte.",
+ "A phone's network blocked a direct link: its photos come through the bridge's secure address.": "A rede de um celular impediu a ligação direta: as fotos dele chegam pelo endereço seguro da ponte."
 }

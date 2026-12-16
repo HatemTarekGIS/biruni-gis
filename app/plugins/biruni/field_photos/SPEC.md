@@ -280,3 +280,16 @@ The phone opens a static web page (served locally over Wi-Fi/hotspot or from `ht
 - **Probe class (`GnssClass.kt`):** `A` L5 present with usable carrier phase, `B` dual frequency without usable carrier phase, `C` single frequency, `N` no raw measurements, empty when inconclusive (fewer than 8 satellites with C/N0 of `30` or a probe under `45 s`). An `A` result is never downgraded by a poor sky. The report holds no coordinates or identifiers.
 - **Averaging (`average()` math unchanged):** it returns extra `r68`, `r95`, `ne`, `rej`, `drift`. While native fixes arrive, browser fixes are ignored; readings taken while the phone moves are dropped; advice follows the fixed order upright, still, weak sky, wait, good.
 - **Record `gq` (`server.py` `clean_gq`):** `meta.gq = {"v": 1, ...}` carries `src` (`app` or `web`), `cls`, `su`, `sv`, `l5`, `cn`, `hd`, `ft`, `tilt`, `r68`, `r95`, `ne`, `rej` and `fl` (flags), all bounds-checked and unknown keys dropped; an invalid version is dropped. `clean_hs` accepts an optional `gc` (`0` N, `1` C, `2` B, `3` A) in the handshake. The reserved column names are `gnss_class`, `gnss_sats`, `gnss_l5`, `gnss_cn0`, `gnss_hdop`, `acc68_m`, `acc95_m`, `gnss_flags`. Writing them to `field_photos.gpkg` (`dock.py`) is pending.
+
+## Originals through the bridge's quick tunnel (2026-12-16)
+- The separate "temporary address" mode is gone: the quick tunnel is part of the bridge (`ladder.TunnelLink`). It starts again by itself after cloudflared
+  ends, or after three missed checks of an address that had answered before (backoff 15 s to 10 min).
+- One QR code: the bridge key changes only with "Replace QR code". A new tunnel address reaches phones in a signed `tun` message (`BRTN2|host|tt`, rising
+  `tt`), in every hello, and in every answer to a probe (`rcgot` / `cgot`), so a phone that slept through it learns it at its next probe.
+- `POST /x/<topic>/p`: body `iv12 | AES-GCM(bridge key, "BTP1" | u32 n | header JSON | up to 262144 bytes)`. Every part carries the whole header
+  `{id,nonce,i,k,size,h,kind,ts,meta}`; the office answers with the parts it still needs (`parts.py`), so an upload goes on where it stopped.
+- Only photos sealed for the office go this way, only from a phone that knows the office's pinned identity, only to an office that says `tp:1`.
+- The phone drops its original only on an acknowledgement with valid BRAK1, BRAK2 and BRAK3 signatures and the hash of its own file. Limits, disk and
+  time errors are unsigned: the photo stays and rests (30 s to 10 min) before this way is tried again. Google Drive, when linked, still carries originals.
+- Limits: 200 unfinished uploads, 60 per address, 1 GB in all, 6 h idle, 3000 parts a minute per address. A body that does not decrypt counts toward the
+  one-minute block of `/x/`; one cut short by the network does not.

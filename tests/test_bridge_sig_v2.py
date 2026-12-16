@@ -330,6 +330,8 @@ const ack = (extra) => Object.assign({t: 'rack', id: 'p1', kind: 'original', non
         f.write(brand_js + "\n")
         f.write(bridge.PHONE_JS.replace("(async()=>{await startBridge(KEYB);", "(async()=>{return;await startBridge(KEYB);") + "\n")
         f.write("const KEY=" + json.dumps(key) + ", SK=" + json.dumps(sk_b64) + ", PIN=" + json.dumps(pin) + ";\n")
+        rack = lad.ack("photo001", "original", "nonce01", 200, 1, "a" * 64, true_now, "تم حفظ الصورة")
+        f.write("const receipt=" + json.dumps(rack) + ";\n")
         f.write(r"""
 (async () => {
   const R2 = {};
@@ -337,6 +339,30 @@ const ack = (extra) => Object.assign({t: 'rack', id: 'p1', kind: 'original', non
   await bridgeKey(KEY);
   SIG.on = onSignal;
   SIG.relays = [{kind:'nostr', up:true, backoffUntil:0, send(){}}];
+
+  let got=null,posts=0;
+  const f={kind:'original',tun:true,h:receipt.h,nonce:receipt.nonce,resolve:r=>{got=r}};
+  acks.set(receipt.id,f);
+  for(const change of [{is3:'AA'},{is2:'AA'},{is2:null},{is3:null},{is:null},{nonce:'other'},
+                       {reason:'changed'},{h:'other'},{status:403}]){
+    await handleAck({...receipt,...change},false);
+    if(got||!acks.has(receipt.id))throw Error('accepted bad tunnel receipt');
+  }
+  f.h='wrong';await handleAck(receipt,false);f.h=receipt.h;
+  R2.bad_rack=!got&&acks.has(receipt.id);
+  drop();await handleAck(receipt,false);
+  R2.good_rack=got&&got.status===200&&got.h===receipt.h;
+  TP.cap=true;SIG._tun={up:true,base:'https://invalid'};
+  globalThis.fetch=async()=>{posts++;throw Error('unexpected post')};
+  ID.pin='';await sendTunnel({meta:{sealed:1},blob:new Blob(['x'])});
+  ID.pin=PIN;ID.tofu=true;await sendTunnel({meta:{sealed:1},blob:new Blob(['x'])});
+  ID.tofu=false;R2.pin_required=posts===0;
+  let host='',moves=0;
+  globalThis.LAD={onTun:h=>{host=h;moves++}};
+  async function tun(h,tt){const m={t:'tun',h,tt,n:rid(),ts:NOW()};await SIG._sign(m);return m}
+  for(const m of [await tun('newer',20),await tun('newer',20),await tun('older',10),await tun('legacy',0),
+                  {...await tun('tampered',30),tt:40}])await SIG.arrived(await seal(m),'nostr');
+  R2.tun_order=host==='newer'&&moves===2&&kept('biruni-tunt-'+ROOM)==='20';
 
   // Send one real probe so PROBES holds its nonce
   const beforeProofN = PC_PROOF_N;
@@ -352,10 +378,11 @@ const ack = (extra) => Object.assign({t: 'rack', id: 'p1', kind: 'original', non
   R2.rcgot_unsigned_no_proof = PC_PROOF_N === beforeProofN && (SIG.refused || 0) === rf0 + 1;
 
   // 2. Signed rcgot with matching nonce gives proof once
-  const signed1 = {t:'rcgot', nonce:nonce, rt:Date.now(), items:[], n:rid(), ts:NOW()};
+  const signed1 = {t:'rcgot', tun:await tun('awakened',21), nonce:nonce, rt:Date.now(), items:[], n:rid(), ts:NOW()};
   await SIG._sign(signed1);
   await SIG.arrived(await seal(signed1, true), 'nostr');
   await sleep(30);
+  R2.tun_probe=host==='awakened';
   R2.rcgot_signed_ok = PC_PROOF_N === beforeProofN + 1 && PC_PROOF_AT > 0;
 
   // 3. Replayed rcgot (same nonce and valid signature, fresh envelope id n) gives NO second proof
@@ -403,6 +430,11 @@ const ack = (extra) => Object.assign({t: 'rack', id: 'p1', kind: 'original', non
     out2 = proc2.stdout.strip().splitlines()
     R2 = json.loads(out2[-1]) if out2 else {}
     names2 = {
+        "bad_rack": "forged, unsigned, mismatched or incomplete receipts keep the original",
+        "good_rack": "Python BRAK signatures with Arabic text pass handleAck after drop",
+        "pin_required": "no tunnel posts without an explicit pin",
+        "tun_order": "equal BRTN2 allowed, stale, forged and downgraded addresses refused",
+        "tun_probe": "rcgot teaches the phone the new address",
         "probe_recorded": "probe() records a fresh nonce",
         "rcgot_unsigned_no_proof": "unsigned rcgot gives no proof and is refused",
         "rcgot_signed_ok": "signed rcgot for matching fresh nonce gives proof",

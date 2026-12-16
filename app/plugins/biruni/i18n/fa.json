@@ -4591,7 +4591,6 @@
  "The seal proves that the file is unchanged since it was sealed with this key. The office name is written by whoever sealed it: compare the key fingerprint with the one the office publishes.": "مهر ثابت می‌کند که فایل از زمانی که با این کلید مهر شده تغییری نکرده است. نام دفتر را کسی می‌نویسد که آن را مهر کرده است: اثر انگشت کلید را با آنچه دفتر منتشر می‌کند مقایسه کنید.",
  "The second field fades features that matter less (e.g. few people).": "فیلد دوم عارض‌های کم‌اهمیت‌تر را کم‌رنگ می‌کند (مثلاً جمعیت کم).",
  "The secure (https) connection was refused - most often the computer's date and time are wrong, or an antivirus or company firewall inspects secure traffic.": "اتصال امن (https) رد شد - بیشتر وقت‌ها تاریخ و ساعت رایانه اشتباه است، یا یک آنتی‌ویروس یا دیوار آتش شرکت ترافیک امن را بازرسی می‌کند.",
- "The secure address could not be opened. Check the internet, or use \"Phone nearby\".": "نشانی امن باز نشد. اینترنت را بررسی کنید یا از «تلفن نزدیک» استفاده کنید.",
  "The selected features have only one part each.": "هر عارضهٔ انتخاب‌شده فقط یک بخش دارد.",
  "The selected features of the current layer go to every phone: points to reach, lines and boundaries to walk. The phone shows them with its own position, the distance and the direction.": "عارضه‌های انتخاب‌شدهٔ لایهٔ جاری به همهٔ تلفن‌ها می‌روند: نقطه‌هایی برای رسیدن، خط‌ها و مرزهایی برای پیمودن. تلفن آن‌ها را با موقعیت خودش، فاصله و جهت نشان می‌دهد.",
  "The selected layers have no field “{f}”.": "لایه‌های انتخاب‌شده فیلد «{f}» ندارند.",
@@ -5166,7 +5165,6 @@
  "Working…": "در حال کار…",
  "Works 100%": "۱۰۰٪ کار می‌کند",
  "Works wherever the phone has mobile data, with nothing to download or set up. The phone and this computer find each other through public relays, encrypted, then the photos go directly from the phone to this computer - they are not kept anywhere on the way. The code stays the same, so the phone can keep the page as a bookmark. A few mobile networks block direct links: then use another way.": "هر جا تلفن اینترنت همراه داشته باشد کار می‌کند، بی‌آنکه چیزی دانلود یا تنظیم کنید. تلفن و این رایانه از راه رله‌های عمومی و به‌صورت رمزگذاری‌شده یکدیگر را پیدا می‌کنند، سپس عکس‌ها مستقیم از تلفن به این رایانه می‌روند - و در هیچ جای مسیر نگه داشته نمی‌شوند. کد ثابت می‌ماند، پس تلفن می‌تواند صفحه را نشانک کند. برخی شبکه‌های همراه پیوند مستقیم را می‌بندند: آن‌وقت راه دیگری را به کار ببرید.",
- "Works wherever the phone has mobile data. Biruni opens a temporary secure address through Cloudflare's free tunnel - no account, nothing to set up. The photos only pass through it and are saved on this computer only. The first time, Biruni downloads the tunnel program from Cloudflare (once).": "در هر جا که تلفن داده‌های همراه داشته باشد کار می‌کند. Biruni از طریق تونل رایگان Cloudflare یک نشانی امن موقت باز می‌کند؛ بدون حساب کاربری و بدون نیاز به تنظیم. عکس‌ها فقط از آن عبور می‌کنند و تنها روی این رایانه ذخیره می‌شوند. بار اول، Biruni برنامهٔ تونل را از Cloudflare دانلود می‌کند (فقط یک بار).",
  "Works with changes": "با تغییرات کار می‌کند",
  "Workspace (arcpy.env.workspace, optional)": "فضای کاری (arcpy.env.workspace، اختیاری)",
  "WorldPop has no 2020 population grid for {c}.": "WorldPop برای {c} شبکه جمعیت ۲۰۲۰ ندارد.",
@@ -9556,7 +9554,6 @@
  "Start receiving photos": "شروع دریافت عکس‌ها",
  "Stop receiving photos": "توقف دریافت عکس‌ها",
  "Phone anywhere - fixed code, nothing to set up (Biruni bridge)": "گوشی از هر جا - کد ثابت، بدون راه‌اندازی (پل Biruni)",
- "Phone anywhere - temporary address each time (Cloudflare)": "گوشی از هر جا - نشانی موقت در هر بار (Cloudflare)",
  "Phone anywhere - my own fixed address (Cloudflare tunnel)": "گوشی از هر جا - نشانی ثابت خودم (تونل Cloudflare)",
  "Cloudflare tunnel token (you can paste the whole command)": "توکن تونل Cloudflare (می‌توانید کل دستور را بچسبانید)",
  "Tunnel address, e.g. photos.mydomain.com": "نشانی تونل، مثلاً photos.mydomain.com",
@@ -10928,5 +10925,9 @@
  "The browser blocked Google's window. Allow pop-up windows for this page, then try again.": "مرورگر پنجرهٔ Google را مسدود کرد. پنجره‌های بازشو را برای این صفحه مجاز کنید و دوباره تلاش کنید.",
  "Google's window was closed before the end. Try again.": "پنجرهٔ Google پیش از پایان بسته شد. دوباره تلاش کنید.",
  "Google did not complete the sign-in. Try again.": "Google ورود را کامل نکرد. دوباره تلاش کنید.",
- "Google's sign-in did not load. Check the internet, then start again from Biruni.": "ورود Google بارگذاری نشد. اینترنت را بررسی کنید و دوباره از Biruni شروع کنید."
+ "Google's sign-in did not load. Check the internet, then start again from Biruni.": "ورود Google بارگذاری نشد. اینترنت را بررسی کنید و دوباره از Biruni شروع کنید.",
+ "The secure address closed. Biruni opens a new one, and the phones learn it by themselves.": "نشانی امن بسته شد. Biruni نشانی تازه‌ای باز می‌کند و تلفن‌ها خودشان آن را می‌شناسند.",
+ "The network blocks a direct link - photos go in full, sealed, through a temporary secure address.": "شبکه از ارتباط مستقیم جلوگیری می‌کند - عکس‌ها کامل و مهروموم‌شده از راه یک نشانی امن موقت فرستاده می‌شوند.",
+ "A phone is connected through the bridge's secure address.": "یک تلفن از راه نشانی امن پل متصل است.",
+ "A phone's network blocked a direct link: its photos come through the bridge's secure address.": "شبکهٔ یکی از تلفن‌ها از ارتباط مستقیم جلوگیری کرد: عکس‌های آن از راه نشانی امن پل می‌رسند."
 }
