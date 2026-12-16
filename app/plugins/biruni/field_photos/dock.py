@@ -2800,6 +2800,12 @@ class FieldPhotosDock(QDockWidget):
         rows = self._surveyor_rows(include_disk=include_disk)
         self._sync_live_layer_states(rows, now)
         on = sum(1 for r in rows if r["connected"])
+        from ..statusbar import feed
+
+        if on:
+            feed.publish("phones", {"count": on, "photos_today": sum(int(r.get("today_count") or 0) for r in rows)})
+        else:
+            feed.clear("phones")
         if not rows:
             self.team_info.setText(tr("Field team: no phone yet"))
         else:

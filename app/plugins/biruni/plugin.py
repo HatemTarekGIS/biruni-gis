@@ -269,6 +269,11 @@ class BiruniPlugin(QObject):
 
             return texts.install(self)
 
+        def surfaces():
+            from . import surfaces as mod
+
+            return mod.install(self)
+
         def window_look():
             from . import window_look as mod
 
@@ -420,7 +425,7 @@ class BiruniPlugin(QObject):
                  ("table functions", table_functions), ("edit guard", edit_guard), ("spatial rules", spatial_rules),
                  ("charter language", charter_language),
                  ("map stops", map_stops), ("centred windows", centred_windows), ("vault", vault),
-                 ("layers panel", layers_panel), ("locked files", locked_files),
+                 ("layers panel", layers_panel), ("surfaces", surfaces), ("locked files", locked_files),
                  ("service sign-in", service_sign_in), ("team rooms", team_rooms), ("diwan", diwan),
                  ("astrolabe", astrolabe), ("shapefile arcs", shapefile_arcs),
                  ("field photos drive", field_photos_drive))
