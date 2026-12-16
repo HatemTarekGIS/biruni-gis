@@ -90,6 +90,11 @@ def style(layer):
     layer.triggerRepaint()
 
 
+def _clear_draw(layer):
+    if layer is not None and layer.subsetString().startswith('"draw" = '):
+        layer.setSubsetString("")
+
+
 def source_layer(row):
     """The layer a review row is about, on this computer (by its table, then by its name)."""
     by_name = None
@@ -414,6 +419,7 @@ class ReviewDock(QDockWidget):
         self._fill_me()
 
     def _fill_me(self):
+        _clear_draw(self.rev)
         self.me.blockSignals(True)
         self.me.clear()
         names = set()
@@ -470,7 +476,10 @@ class ReviewDock(QDockWidget):
         canvas = self.plugin.iface.mapCanvas()
         box = QgsCoordinateTransform(lyr.crs(), canvas.mapSettings().destinationCrs(),
                                      QgsProject.instance()).transformBoundingBox(f.geometry().boundingBox())
-        box.grow(max(box.width(), box.height(), 5.0) * 0.6)
+        from qgis.core import QgsUnitTypes
+        unit = canvas.mapSettings().destinationCrs().mapUnits()
+        minimum = 5 * QgsUnitTypes.fromUnitToUnitFactor(Qgis.DistanceUnit.Meters, unit)
+        box.grow(max(box.width(), box.height(), minimum) * 0.6)
         canvas.setExtent(box)
         canvas.refresh()
         canvas.flashGeometries([f.geometry()], lyr.crs())
@@ -564,6 +573,7 @@ class ResultsDialog(QDialog):
         return next((r for r in self.records if r["id"] == self.draw.currentData()), None)
 
     def compute(self):
+        _clear_draw(self.rev)
         rec = self._record()
         if rec is None:
             return
@@ -605,8 +615,7 @@ class ResultsDialog(QDialog):
         lyr = source_layer({"source": rec.get("source"), "layer": rec.get("layer")})
         ok, problems, sample = store.verify_draw(rec, lyr)
         rows = store.rows_of(self.rev, rec["id"])
-        kept = sorted((r["feature"], r["lot"]) for r in rows)
-        same = kept == sorted((it[0], it[2]) for it in sample)
+        same = store.matches(rec, rows, sample)
         if ok and same:
             msg = tr("The draw is fair: the seed comes from the commitment and the salt, and drawing again gives "
                      "exactly the features that were given for review.")
@@ -622,7 +631,8 @@ class ResultsDialog(QDialog):
         if rec is None:
             return
         style(self.rev)
-        self.rev.setSubsetString(f"\"draw\" = '{rec['id']}'")
+        draw = rec["id"].replace("'", "''")
+        self.rev.setSubsetString(f"\"draw\" = '{draw}'")
         self.plugin.iface.setActiveLayer(self.rev)
         canvas = self.plugin.iface.mapCanvas()
         box = QgsCoordinateTransform(self.rev.crs(), canvas.mapSettings().destinationCrs(),

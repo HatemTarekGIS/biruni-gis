@@ -236,11 +236,14 @@ def make(node):
     return envelopes(blobs, node.keys.tag)
 
 
+CLOCK_SLACK = 86400         # a field computer's clock may be wrong
+
+
 def file_name(node):
     name = node.store.get("room_name", "") or "room"
     who = node.ident.get("name", "") or "me"
     safe = re.sub(r'[\\/:*?"<>|\s]+', "-", f"{name}-{who}").strip("-")[:60] or "room"
-    return f"{safe}-{time.strftime('%Y%m%d-%H%M')}{EXT}"
+    return f"{safe}-{time.strftime('%Y%m%d-%H%M%S')}{EXT}"
 
 
 def save(node, folder):
@@ -250,8 +253,8 @@ def save(node, folder):
     base = file_name(node)[:-len(EXT)]
     for i, data in enumerate(datas):
         p = os.path.join(folder, base + (f"-{i + 1}" if len(datas) > 1 else "") + EXT)
-        with open(p, "wb") as f:
-            f.write(data)
+        from ..secure.crypto import atomic_write
+        atomic_write(p, data)
         paths.append(p)
     return paths
 
@@ -299,14 +302,19 @@ def open_data(node, data, via_folder=False):
         if body.get("room") != node.keys.tag:
             rep["refused"].append("another room")
             continue
-        if float(body.get("expires", 0)) < now:
+        made, expires = body.get("made"), body.get("expires")
+        if (type(made) not in (float, int) or type(expires) not in (float, int)
+                or not 0 < made <= now + CLOCK_SLACK or not now <= expires <= made + EXPIRY):
             rep["refused"].append("expired")
             continue
         if body["maker"] == node.me_id or _seen(st, pid) or _carried(st, pid):
             rep["dups"] += 1
             continue
         who = _roster_entry(node, body["maker"])
-        if who is not None and who.get("pub") and who["pub"] != body.get("pub"):
+        if not who or not who.get("pub") or who.get("state") == "out":
+            rep["refused"].append("not a member")
+            continue
+        if who["pub"] != body.get("pub"):
             rep["refused"].append("signed by someone else")
             continue
         if host:
@@ -410,8 +418,8 @@ def _member_take(node, body, rep):
         if int(body.get("epoch", 0)) > node.epoch:
             node.epoch = int(body["epoch"])
             st.put("epoch", node.epoch)
-    if body.get("settings"):
-        node._keep_settings(body["settings"])
+        if body.get("settings"):
+            node._keep_settings(body["settings"])
     _answers(node, body, rep)
     since = int(node.since or 0)
     after, hi = int(body.get("after") or 0), int(body.get("hi") or 0)
@@ -499,6 +507,12 @@ def prune(node):
     if members and all(m in seen or m == node.me_id for m in members):
         low = min([int(seen[m]) for m in members if m in seen] + [int(node.since or 0)])
         n += _q_count(st, "DELETE FROM pigeon_carry WHERE kind='down' AND waiting=0 AND hi<=?", (low,))
+    active = {m["id"] for m in roster if m.get("pub") and m.get("state") != "out"}
+    share = MAX_CARRY // max(1, len(active - {node.me_id}))
+    for (maker,) in _q(st, "SELECT DISTINCT maker FROM pigeon_carry"):
+        n += _q_count(st, "DELETE FROM pigeon_carry WHERE id IN (SELECT id FROM pigeon_carry WHERE maker=? "
+                          "ORDER BY waiting DESC, made DESC LIMIT -1 OFFSET ?)",
+                      (maker, share if maker in active else 0))
     extra = _q(st, "SELECT id FROM pigeon_carry ORDER BY made DESC LIMIT -1 OFFSET ?", (MAX_CARRY,))
     for (pid,) in extra:
         _x(st, "DELETE FROM pigeon_carry WHERE id=?", (pid,))

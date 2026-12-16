@@ -64,7 +64,7 @@ class World:
             st.write_timestamp(w, t)
             return w.getvalue()
         if url.endswith("/block-height/800000"):
-            return b"00000000000000000002a7c4c1e48d76c5a37902165a270156b7a8d72728a054"
+            return hashlib.sha256(hashlib.sha256(self.header).digest()).digest()[::-1].hex().encode()
         if url.endswith("/header") and self.header is not None:
             return self.header.hex().encode()
         return None

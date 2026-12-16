@@ -46,6 +46,20 @@ def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def atomic_write(path, data):
+    import tempfile
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(os.path.abspath(path)))
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
 def random_key():
     return os.urandom(32)
 
@@ -68,7 +82,24 @@ def derive(password, params):
     """The 32-byte key of a password with the stored parameters (slow on purpose: ~0.3 s, 256 MiB)."""
     _vendor()
     pw = str(password).encode("utf-8")
-    salt = unb64(params["salt"])
+    try:
+        if len(params["salt"]) > 128:
+            raise ValueError
+        salt = unb64(params["salt"])
+        p = params["p"]
+        if not 8 <= len(salt) <= 64 or type(p) is not int or not 1 <= p <= 16:
+            raise ValueError
+        if params["alg"] == "argon2id":
+            m, t = params["m"], params["t"]
+            if type(m) is not int or type(t) is not int or not (8*p <= m <= 524288 and 1 <= t <= 8):
+                raise ValueError
+        elif params["alg"] == "scrypt":
+            n, r = params["n"], params["r"]
+            if (type(n) is not int or type(r) is not int or not 2 <= n <= 1 << 20 or n & (n-1)
+                    or not 1 <= r <= 32 or n*r*128 > 512 << 20 or n*r*p > 1 << 23):
+                raise ValueError
+    except (KeyError, ValueError, TypeError) as e:
+        raise CryptoError("unknown key derivation") from e
     if params.get("alg") == "argon2id":
         from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
 
@@ -107,6 +138,8 @@ def unseal(key, blob, aad=b"", max_size=None):
     from cryptography.exceptions import InvalidTag
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+    if max_size is None:
+        max_size = MAX_BLOB
     blob = bytes(blob)
     if len(blob) < 29:
         raise CryptoError("too short")
@@ -118,11 +151,9 @@ def unseal(key, blob, aad=b"", max_size=None):
         if max_size is not None and len(body) - 1 > max_size:
             raise CryptoError("too large")
         return body[1:]
-    if max_size is None:
-        return zlib.decompress(body[1:])
     d = zlib.decompressobj()
     out = d.decompress(body[1:], max_size + 1)
-    if len(out) > max_size or d.unconsumed_tail:
+    if len(out) > max_size or d.unconsumed_tail or not d.eof:
         raise CryptoError("too large")
     return out
 
@@ -267,7 +298,7 @@ def box_open(priv, eph_pub, blob, aad=b""):
     me = x25519.X25519PrivateKey.from_private_bytes(priv)
     pub = me.public_key().public_bytes(ser.Encoding.Raw, ser.PublicFormat.Raw)
     shared = me.exchange(x25519.X25519PublicKey.from_public_bytes(eph_pub))
-    return unseal(hkdf(shared, eph_pub + pub, b"biruni-locked-box"), blob, aad)
+    return unseal(hkdf(shared, eph_pub + pub, b"biruni-locked-box"), blob, aad, max_size=MAX_META)
 
 
 # ---- the recovery key -------------------------------------------------------------------------------------

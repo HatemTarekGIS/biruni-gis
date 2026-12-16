@@ -82,7 +82,7 @@ def prove_totals(layer, area, tolerance, cert=None, index=0, feedback=None):
     layer must still be what that certificate says (its layer ``index``)."""
     if cert is not None:
         entry = cert["layers"][index]
-        if not entry.get("sums"):
+        if entry.get("version") != core.FORMAT or not entry.get("sums"):
             raise core.FingerprintError("old certificate")
         t = core.tree_for(layer, entry, feedback)
         if t.root != entry["root"] or t.sums != entry["sums"]:
@@ -129,7 +129,7 @@ def prove_totals(layer, area, tolerance, cert=None, index=0, feedback=None):
             return {"k": list(k), "s": s, "items": [item(i, edge[k[1:]]) for i in t.sitems[k[1:]]]}
         return {"k": list(k), "kids": [node(c) for c in sorted(t.kids[k])]}
 
-    return {"format": core.FORMAT, "kind": KIND,
+    doc = {"format": core.FORMAT, "kind": KIND,
             "made": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
             "layer": name, "settings": t.settings(), "features": t.count,
             "sum_fields": t.sum_fields, "measure": _what(layer), "unit": _unit(t.crs),
@@ -137,6 +137,9 @@ def prove_totals(layer, area, tolerance, cert=None, index=0, feedback=None):
                             "index": index},
             "area": {"wkt": area.asWkt(), "tolerance": tolerance},
             "tree": [node(k) for k in t.top()]}
+
+    doc["proof_code"] = core.area_code(doc)
+    return doc
 
 
 class Result:
@@ -178,10 +181,13 @@ def verify_totals(pr):
     try:
         if pr.get("kind") != KIND:
             raise TotalsError("format")
+        if pr.get("format") != core.FORMAT:
+            raise TotalsError("legacy")
         cert = pr["certificate"]
         layers = cert["layers"]
         r.code = core.code(core.layer_codes(layers))
-        if r.code != cert["code"]:
+        if (r.code != cert["code"] or not cert["layers"]
+                or not all(e.get("reach") and e.get("sums") for e in cert["layers"])):
             raise TotalsError("code")
         root = layers[cert["index"]].get("sums")
         if not root:
@@ -267,7 +273,8 @@ def verify_totals(pr):
 
         top = [walk(n, core.TOP) for n in pr["tree"]]
         h, _all = core.sum_root(top, names, w)
-        if h != root:
+        if (any(pr[k] != st[k] for k in ("measure", "unit", "sum_fields"))
+                or core.bound("sums", h, st) != root):
             raise TotalsError("sums")
         r.count = inside[0]
         r.amount = inside[1] / core.MEASURE_SCALE
@@ -275,9 +282,11 @@ def verify_totals(pr):
         r.crossing = crossing[0]
         r.crossing_amount = crossing[1] / core.MEASURE_SCALE
         r.measure, r.unit = pr.get("measure", ""), pr.get("unit", "")
+        if pr.get("proof_code") != core.area_code(pr):
+            raise TotalsError("code")
         r.ok = True
     except TotalsError as e:
         r.why = str(e)
-    except (KeyError, TypeError, ValueError, IndexError, AttributeError):
+    except (KeyError, TypeError, ValueError, IndexError, AttributeError, ArithmeticError):
         r.why = "format"
     return r

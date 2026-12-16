@@ -16,6 +16,7 @@ def _why(e):
     s = str(e)
     return {
         "fields": tr("Choose as many fields as the other side's key has, in the same order."),
+        "limit": tr("A private match can contain at most 200,000 items per list."),
         "empty": tr("No feature has a key: the fields are empty, or there are no shapes."),
         "format": tr("This is not a file of this step."),
         "altered": tr("This file was changed after it was made: ask for it again."),
@@ -46,10 +47,59 @@ class _Progress:
         self.dlg.setWindowModality(Qt.WindowModality.WindowModal)
         self.dlg.setMinimumDuration(400)
 
-    def __call__(self, pct):
-        self.dlg.setValue(int(pct))
-        QApplication.processEvents()
-        return not self.dlg.wasCanceled()
+    def run(self, fn, *args, **kwargs):
+        import threading
+        from concurrent.futures import Future
+        from qgis.PyQt.QtCore import QEventLoop, QTimer
+        from qgis.core import QgsVectorLayerFeatureSource, QgsVectorLayer
+
+        class Source:
+            def __init__(self, layer):
+                self.source = QgsVectorLayerFeatureSource(layer)
+                self.context = QgsProject.instance().transformContext()
+                self._id, self._name = layer.id(), layer.name()
+
+            def id(self):
+                return self._id
+
+            def name(self):
+                return self._name
+
+            def __getattr__(self, name):
+                return getattr(self.source, name)
+
+        args = tuple(Source(x) if isinstance(x, QgsVectorLayer) else x for x in args)
+        loop, timer, result = QEventLoop(), QTimer(), Future()
+        cancelled = threading.Event()
+        self.dlg.canceled.connect(cancelled.set)
+        pct = 0
+
+        def progress(value):
+            nonlocal pct
+            pct = int(value)
+            return not cancelled.is_set()
+
+        def work():
+            try:
+                result.set_result(fn(*args, **kwargs))
+            except Exception as e:
+                result.set_exception(e)
+
+        def poll():
+            if result.done():
+                loop.quit()
+            elif not cancelled.is_set():
+                self.dlg.setValue(pct)
+
+        if fn in (core.start, core.answer, core.finish):
+            kwargs["feedback"] = progress
+        timer.timeout.connect(poll)
+        timer.start(40)
+        threading.Thread(target=work, daemon=True).start()
+        loop.exec()
+        timer.stop()
+        self.close()
+        return result.result()
 
     def close(self):
         self.dlg.reset()
@@ -178,7 +228,7 @@ class PrivateMatchDialog(QDialog):
         _remember(path)
         prog = _Progress(self, tr("Preparing the keys…"))
         try:
-            r = core.start(lyr, spec, path, fids, label=lyr.name(), feedback=prog)
+            r = prog.run(core.start, lyr, spec, path, fids, label=lyr.name())
         except core.PsiError as e:
             self.out.setText(_why(e))
             return None
@@ -221,7 +271,7 @@ class PrivateMatchDialog(QDialog):
                 return None
         _remember(path)
         try:
-            d = core.describe(path)
+            d = _Progress(self, tr("Preparing the keys…")).run(core.describe, path)
         except core.PsiError as e:
             self.a_what.setText(_why(e))
             self.file1 = None
@@ -267,7 +317,7 @@ class PrivateMatchDialog(QDialog):
         _remember(path)
         prog = _Progress(self, tr("Answering…"))
         try:
-            r = core.answer(self.file1[0], lyr, path, fields, fids, feedback=prog)
+            r = prog.run(core.answer, self.file1[0], lyr, path, fields, fids)
         except core.PsiError as e:
             self.out.setText(_why(e))
             return None
@@ -299,8 +349,8 @@ class PrivateMatchDialog(QDialog):
         _remember(path)
         if path.endswith(core.SUFFIX[3]):
             try:
-                r = core.finish_answer(path)
-                st = core.load_session(r.session, "answer")
+                r = _Progress(self, tr("Finding the common keys…")).run(core.finish_answer, path)
+                st = r.source
             except core.PsiError as e:
                 self.out.setText(_why(e))
                 return None
@@ -313,8 +363,8 @@ class PrivateMatchDialog(QDialog):
                 path + core.SUFFIX[3]
         prog = _Progress(self, tr("Finding the common keys…"))
         try:
-            r = core.finish(path, path3=path3, feedback=prog)
-            st = core.load_session(r.session, "start")
+            r = prog.run(core.finish, path, path3=path3)
+            st = r.source
         except core.PsiError as e:
             self.out.setText(_why(e))
             return None

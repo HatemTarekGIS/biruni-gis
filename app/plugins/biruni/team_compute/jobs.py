@@ -150,10 +150,72 @@ def size_of(data):
 
 
 # ---- results: one hash, one signature ---------------------------------------------------------------------------
+def check_result(task, data, result):
+    import base64
+
+    def polygon(value):
+        from qgis.core import QgsGeometry, QgsWkbTypes
+        if not isinstance(value, str):
+            return False
+        g = QgsGeometry()
+        g.fromWkb(bytes.fromhex(value))
+        return not g.isNull() and g.type() == QgsWkbTypes.PolygonGeometry
+
+    try:
+        if not isinstance(result, dict):
+            raise ValueError
+        if task == "bufferdissolve":
+            gs = result["geoms"]
+            if set(result) == {"geoms"} and isinstance(gs, list) and len(gs) <= 1 and all(map(polygon, gs)):
+                return
+        elif task == "overlapsgaps":
+            rows, piece = result["overlaps"], result["piece"]
+            if (set(result) != {"overlaps", "piece"} or not isinstance(rows, list)
+                    or len(rows) > MAX_FEATS or (piece != "" and not polygon(piece))):
+                raise ValueError
+            ids, owned = {x[0] for x in data["feats"]}, set(data["owned"])
+            for row in rows:
+                if not isinstance(row, list) or len(row) != 4:
+                    raise ValueError
+                geom, a, b, area = row
+                if (type(a) is not int or type(b) is not int or a == b or a not in ids or b not in ids
+                        or min(a, b) not in owned or not _num(area) or area < 0 or not polygon(geom)):
+                    raise ValueError
+            return
+        elif TASKS[task]["kind"] == "raster":
+            l, t, r, b = data["halo"]
+            w, h = data["w"]-l-r, data["h"]-t-b
+            if (set(result) == {"w", "h", "dtype", "nodata", "data"} and result["dtype"] == "float32"
+                    and type(result["w"]) is int and type(result["h"]) is int
+                    and (result["w"], result["h"]) == (w, h)
+                    and (result["nodata"] is None or _num(result["nodata"]))
+                    and len(base64.b64decode(result["data"], validate=True)) == w*h*4):
+                return
+    except (ValueError, TypeError, KeyError, OverflowError):
+        pass
+    raise JobError("bad tile")
+
+
+def _rounded(value):
+    """For comparing two computers' answers: areas that differ in the last bits are the same answer."""
+    if isinstance(value, float):
+        return round(value, 5) or 0.0
+    if isinstance(value, list):
+        return [_rounded(x) for x in value]
+    if isinstance(value, dict):
+        return {k: _rounded(v) for k, v in value.items()}
+    return value
+
+
 def result_hash(result):
     """The fingerprint two workers' answers are compared by: the same tile gives the same bytes on every computer
     with the same engine."""
     return hashlib.sha256(crypto.canonical(result)).hexdigest()
+
+
+def same_hash(result):
+    """What two answers to one tile are compared by; the signature is over result_hash, as in every version."""
+    return result_hash(_rounded(result))
 
 
 def sign_body(job, tid, digest, by):
@@ -175,7 +237,8 @@ def signed_ok(pub_hex, job, tid, digest, by, sig_hex):
 class Board:
     """The tiles of the room's jobs, kept on the host. Thread-safe: the hub answers in its server threads."""
 
-    def __init__(self):
+    def __init__(self, layers=None):
+        self.layers = layers
         self._lock = threading.Lock()
         self.jobs = {}              # job id -> {"owner", "task", "params", "tiles": {tid: data}, "offers", "results"}
         self.workers = {}           # member id -> {"name", "limit", "seen", "busy"}
@@ -225,7 +288,11 @@ class Board:
         if job is None:
             task = msg.get("task")
             params = validate(task, msg.get("params") or {})
-            job = {"owner": member["id"], "task": task, "params": params, "tiles": {}, "offers": OrderedDict(),
+            layer = msg.get("layer")
+            if layer is not None and (not isinstance(layer, str)        # an older version does not name it
+                                      or (self.layers is not None and layer not in self.layers)):
+                raise JobError("bad tile")
+            job = {"layer": layer, "owner": member["id"], "task": task, "params": params, "tiles": {}, "offers": OrderedDict(),
                    "results": [], "bytes": 0, "touched": time.time(), "n": 0}
             self.jobs[jid] = job
         elif job["owner"] != member["id"]:
@@ -268,7 +335,13 @@ class Board:
         w["seen"] = time.time()
         w["limit"] = str(msg.get("limit", ""))[:10]
         w["busy"] = int(msg.get("busy") or 0) if isinstance(msg.get("busy"), int) else 0
+        if sum(o["state"] == "taken" and o["by"] == mid for j in self.jobs.values()
+               for o in j["offers"].values()) >= 4:
+            return {}
         for jid, job in self.jobs.items():
+            if job.get("layer") and ((self.layers is not None and job["layer"] not in self.layers)
+                                     or (member.get("rights") or {}).get(job["layer"]) != "edit"):
+                continue
             if job["owner"] == mid:      # the owner computes its own job in its own lane, not as a worker
                 continue
             for oid, o in job["offers"].items():
@@ -292,20 +365,31 @@ class Board:
         o = job["offers"].get(str(msg.get("oid", "")))
         if o is None or o["by"] != member["id"] or o["state"] != "taken":
             raise JobError("not your tile")
-        o["state"] = "done"
         res = msg.get("result")
         if res is not None and size_of(res) > 2 * MAX_TILE + 65536:
             raise JobError("result too large")
-        job["results"].append({"oid": msg.get("oid"), "tid": o["tid"], "by": member["id"],
-                               "name": member.get("name", ""), "check": o["check"], "result": res,
-                               "error": str(msg.get("error", ""))[:300] if msg.get("error") else "",
-                               "hash": str(msg.get("hash", ""))[:64], "sig": str(msg.get("sig", ""))[:200]})
+        if res is not None:
+            check_result(job["task"], job["tiles"][o["tid"]], res)
+        result = {"oid": msg.get("oid"), "tid": o["tid"], "by": member["id"],
+                  "name": member.get("name", ""), "check": o["check"], "result": res,
+                  "error": str(msg.get("error", ""))[:300] if msg.get("error") else "",
+                  "hash": str(msg.get("hash", ""))[:64], "sig": str(msg.get("sig", ""))[:200]}
+        size = size_of(result)
+        if self.bytes + size > MAX_BOARD:
+            raise JobError("the board is full")
+        self.bytes += size
+        job["bytes"] += size
+        job["results"].append(result)
+        o["state"] = "done"
         return {"ok": True}
 
     def _take(self, msg, member):
         job = self._job(msg, member)
         job["touched"] = time.time()
         out, job["results"] = job["results"], []
+        released = sum(map(size_of, out))
+        self.bytes -= released
+        job["bytes"] -= released
         offers = {oid: {"tid": o["tid"], "state": o["state"], "by": o["by"], "at": o["at"], "check": o["check"]}
                   for oid, o in job["offers"].items()}
         return {"results": out, "offers": offers, "workers": self._workers(), "now": time.time()}
@@ -328,7 +412,7 @@ def board_of(hub):
     """The board of one hub (made the first time it is asked for)."""
     b = getattr(hub, "_work_board", None)
     if b is None:
-        b = Board()
+        b = Board(hub.layers)
         hub._work_board = b
     return b
 

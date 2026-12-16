@@ -37,7 +37,7 @@ def share(layer, hide, cert=None, index=0, only=None, feedback=None):
     layer must still be what that certificate says (its layer ``index``)."""
     if cert is not None:
         entry = cert["layers"][index]
-        if not entry.get("commit"):
+        if entry.get("version") != core.FORMAT or not entry.get("commit"):
             raise core.FingerprintError("old certificate")
         t = core.tree_for(layer, entry, feedback)
         if t.root != entry["root"] or t.commit != entry["commit"] or t.reach != entry.get("reach"):
@@ -65,7 +65,7 @@ def share(layer, hide, cert=None, index=0, only=None, feedback=None):
     items.sort(key=lambda i: json.dumps(i, sort_keys=True))     # nothing told by where a feature was in the file
     doc = {"format": core.FORMAT, "kind": KIND,
            "made": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-           "layer": name, "settings": {"step": t.step, "crs": t.crs, "fields": t.fields},
+           "layer": name, "settings": t.settings(),
            "shown": shown, "hidden": sorted(hide), "features": t.count, "withheld": t.count - len(keep),
            "certificate": {"code": core.code(core.layer_codes(layers)), "made": made, "layers": layers,
                            "index": index},
@@ -160,9 +160,12 @@ def verify(path, layer=None):
     try:
         if doc.get("kind") != KIND or not lyr.isValid():
             raise ShareError("format")
+        if doc.get("format") != core.FORMAT:
+            raise ShareError("legacy")
         cert = doc["certificate"]
         r.code = core.code(core.layer_codes(cert["layers"]))
-        if r.code != cert["code"]:
+        if (r.code != cert["code"] or not cert["layers"]
+                or not all(e.get("reach") and e.get("commit") for e in cert["layers"])):
             raise ShareError("code")
         root = cert["layers"][cert["index"]].get("commit")
         if not root:
@@ -192,6 +195,8 @@ def verify(path, layer=None):
                 r.bad.append(f.id())
                 continue
             it = lst.pop()
+            if set(it["c"]) != hidden or set(it["s"]) != set(shown):
+                raise ShareError("fields")
             c = {n: core.field_commit(it["s"][n], n, v) for n, v in sv}
             c.update(it["c"])
             seals.append(core.field_item(sh, c))
@@ -199,11 +204,11 @@ def verify(path, layer=None):
         r.missing = sum(len(v) for v in by_key.values())
         if r.bad or r.missing:
             raise ShareError("changed")
-        if core.field_root(seals) != root:
+        if core.bound("commit", core.field_root(seals), st) != root:
             raise ShareError("seals")
         r.ok = True
     except ShareError as e:
         r.why = str(e)
-    except (KeyError, TypeError, ValueError, IndexError):
+    except (KeyError, TypeError, ValueError, IndexError, AttributeError, ArithmeticError):
         r.why = "format"
     return r

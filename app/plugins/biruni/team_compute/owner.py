@@ -52,7 +52,9 @@ class Owner:
     in ``result`` (the tiles' results by tid) or ``error``."""
 
     def __init__(self, link, task, params, tiles, pubs, trust=None, on_trust=None, run=run_local, local_slots=1,
-                 check_share=CHECK_SHARE, take_timeout=TAKE_TIMEOUT, check_wait=CHECK_WAIT, seed=None, poll=0.4, me=None):
+                 check_share=CHECK_SHARE, take_timeout=TAKE_TIMEOUT, check_wait=CHECK_WAIT, seed=None, poll=0.4, me=None, layer=None):
+        self.layer = layer
+        self.offline = False
         self.link = link
         self.me = me                # this computer's member id: the tiles its own lane took
         self.task = task
@@ -104,6 +106,18 @@ class Owner:
         self.log.append((time.time(), text))
 
     # ---- the loop ------------------------------------------------------------------------------------------
+    def _call(self, path, msg):
+        if not self.offline:
+            try:
+                return self.link.call(path, msg)
+            except Exception:  # the host or its board disappeared
+                self.offline = True
+                self.workers = []
+                for tid, state in self.tiles_state.items():
+                    if state != ("working", "here"):
+                        self._queue_local(tid)
+        return {}
+
     def _main(self):
         try:
             self._post()
@@ -117,7 +131,7 @@ class Owner:
             self.error = str(e)
         finally:
             try:
-                self.link.call("work_end", {"job": self.job})
+                self._call("work_end", {"job": self.job})
             except Exception:  # noqa: BLE001
                 pass
             self.on_trust(self.trust)
@@ -131,15 +145,15 @@ class Owner:
             if it is None or (batch and size + s > POST_BYTES):
                 msg = {"job": self.job, "tiles": batch}
                 if first:
-                    msg.update(task=self.task, params=self.params)
-                self.link.call("work_post", msg)
+                    msg.update(task=self.task, params=self.params, layer=self.layer)
+                self._call("work_post", msg)
                 first, batch, size = False, [], 0
             if it is not None:
                 batch.append(it)
                 size += s
 
     def _turn(self):
-        r = self.link.call("work_take", {"job": self.job})
+        r = self._call("work_take", {"job": self.job})
         self.workers = r.get("workers") or []
         now = r.get("now", time.time())
         for res in r.get("results") or []:
@@ -159,7 +173,7 @@ class Owner:
             elif o["check"] and o["state"] != "done" and tid in self.held and now - self.held[tid]["since"] > \
                     self.check_wait:
                 self._queue_local(tid)
-            if o["state"] == "taken" and o["by"] and tid not in self.accepted and not o["check"]:
+            if o["state"] == "taken" and o["by"] and o["by"] != self.me and not o["check"]:
                 self.tiles_state[tid] = ("working", o["by"])
         self._local_lane()
 
@@ -176,7 +190,7 @@ class Owner:
                     tid = cand
                     break
             if tid is None:
-                got = self.link.call("work_claim", {"job": self.job})
+                got = self._call("work_claim", {"job": self.job})
                 tid = got.get("tid")
                 if tid is None:
                     return
@@ -234,6 +248,11 @@ class Owner:
             self._say(f"{tid} failed on {w[:6]}: {res.get('error')}")
             self._queue_local(tid)
             return
+        try:
+            jobs.check_result(self.task, self.tiles[tid]["data"], res["result"])
+        except jobs.JobError:
+            self._queue_local(tid)
+            return
         digest = jobs.result_hash(res["result"])
         pub = self.pubs.get(w)
         if digest != res.get("hash") or not pub or not jobs.signed_ok(pub, self.job, tid, digest, w, res.get("sig")):
@@ -241,6 +260,7 @@ class Owner:
             self._mark_bad(w)
             self._queue_local(tid)
             return
+        digest = jobs.same_hash(res["result"])
         if w not in self.new:
             self.new[w] = int(self.trust.get(w) or 0) <= 0
         h = self.held.get(tid)
@@ -257,7 +277,7 @@ class Owner:
         if self.new[w] or self.rng.random() < self.check_share:
             self.held[tid] = {"by": w, "hash": digest, "result": res["result"], "since": time.time()}
             self.tiles_state[tid] = ("checking", w)
-            self.link.call("work_post", {"job": self.job, "reoffer": [{"tid": tid, "exclude": [w], "check": True}]})
+            self._call("work_post", {"job": self.job, "reoffer": [{"tid": tid, "exclude": [w], "check": True}]})
             return
         self._accept(tid, res["result"], w)
 
@@ -265,7 +285,7 @@ class Owner:
         if result is None:
             self.error = err or "a tile failed on this computer"
             raise RuntimeError(self.error)
-        digest = jobs.result_hash(result)
+        digest = jobs.same_hash(result)
         others = list(self.judge.get(tid, []))
         h = self.held.get(tid)
         if h is not None and (h["by"], h["hash"]) not in others:

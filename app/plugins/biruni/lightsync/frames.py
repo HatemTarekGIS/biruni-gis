@@ -64,7 +64,8 @@ def unpack(raw):
     if ver != VERSION:
         return None
     piece = body[HEAD.size:]
-    if len(piece) != block or k < 1 or length > k * block or length > MAX_PAYLOAD:
+    if (not 64 <= block <= 2900 or len(piece) != block or length > MAX_PAYLOAD
+            or k != max(1, (length + block - 1) // block) or k > 24576):
         return None
     return Frame(tid, length, k, block, index, digest, piece, flags)
 
@@ -74,7 +75,7 @@ class Sender:
 
     def __init__(self, data, block=1000, tid=None):
         data = bytes(data)
-        if len(data) > MAX_PAYLOAD:
+        if not 64 <= block <= 2900 or len(data) > min(MAX_PAYLOAD, 24576 * block):
             raise ValueError("too large")
         self.data = data
         self.digest = hashlib.sha256(data).digest()

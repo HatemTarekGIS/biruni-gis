@@ -57,7 +57,7 @@ def prove(layer, area, tolerance, cert=None, index=0, feedback=None):
     it the proof stands on the layer as it is now, with a code of its own."""
     if cert is not None:
         entry = cert["layers"][index]
-        if not entry.get("reach"):
+        if entry.get("version") != core.FORMAT or not entry.get("reach"):
             raise core.FingerprintError("old certificate")
         t = core.tree_for(layer, entry, feedback)
         if t.root != entry["root"] or t.reach != entry["reach"]:
@@ -117,13 +117,16 @@ def prove(layer, area, tolerance, cert=None, index=0, feedback=None):
         return {"k": list(k), "kids": [node(c) for c in sorted(t.kids[k])]}
 
     tree = [node(k) for k in t.top()]
-    return {"format": core.FORMAT, "kind": KIND,
+    doc = {"format": core.FORMAT, "kind": KIND,
             "made": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
             "layer": name, "settings": t.settings(), "features": t.count,
             "certificate": {"code": core.code(core.layer_codes(layers)), "made": made, "layers": layers,
                             "index": index},
             "area": {"wkt": area.asWkt(), "tolerance": tolerance},
             "inside": inside, "tree": tree}
+
+    doc["proof_code"] = core.area_code(doc)
+    return doc
 
 
 class Result:
@@ -144,10 +147,13 @@ def verify(proof):
     try:
         if proof.get("kind") != KIND:
             raise ProofError("format")
+        if proof.get("format") != core.FORMAT:
+            raise ProofError("legacy")
         cert = proof["certificate"]
         layers = cert["layers"]
         r.code = core.code(core.layer_codes(layers))
-        if r.code != cert["code"]:
+        if (r.code != cert["code"] or not cert["layers"]
+                or not all(e.get("reach") for e in cert["layers"])):
             raise ProofError("code")
         reach = layers[cert["index"]]["reach"]
         step = float(proof["settings"]["step"])
@@ -189,13 +195,15 @@ def verify(proof):
             return core.reach_up([(tuple(c["k"]),) + walk(c) for c in n["kids"]])
 
         top = [(tuple(c["k"]),) + walk(c) for c in proof["tree"]]
-        if core.reach_up(top, top=True)[0] != reach:
+        if core.bound("reach", core.reach_up(top, top=True)[0], proof["settings"]) != reach:
             raise ProofError("reach")
+        if proof.get("proof_code") != core.area_code(proof):
+            raise ProofError("code")
         r.ok = True
     except ProofError as e:
         r.why = str(e)
     except core.FingerprintError as e:
         r.why = str(e)
-    except (KeyError, TypeError, ValueError, IndexError):
+    except (KeyError, TypeError, ValueError, IndexError, AttributeError, ArithmeticError):
         r.why = "format"
     return r

@@ -173,6 +173,9 @@ def write_recovery(prj=None, temp_dir=None):
 
     Returns the path written, or None."""
     prj = prj or QgsProject.instance()
+    from .secure.runtime import any_open
+    if any_open():
+        return None
     original = prj.fileName()
     rec = recovery_path(original, temp_dir)
     os.makedirs(os.path.dirname(rec), exist_ok=True)

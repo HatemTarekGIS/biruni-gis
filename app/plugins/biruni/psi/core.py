@@ -93,13 +93,14 @@ def field_keys(layer, fields, fids=None):
         if not any(parts):
             continue
         out.setdefault("v\x1f" + "\x1f".join(parts), []).append(f.id())
+        _limit(out)
     return out
 
 
 def _centres(layer, crs, fids=None):
     tr = None
     if layer.crs() != crs:
-        tr = QgsCoordinateTransform(layer.crs(), crs, QgsProject.instance())
+        tr = QgsCoordinateTransform(layer.crs(), crs, layer.context if hasattr(layer, "context") else QgsProject.instance())
     req = QgsFeatureRequest().setNoAttributes()
     if fids is not None:
         req.setFilterFids(list(fids))
@@ -139,6 +140,7 @@ def shape_keys(layer, spec, spread, fids=None):
             cells = [(math.floor(x / cell), math.floor(y / cell))]
         for i, j in cells:
             out.setdefault(f"s\x1f{kind}\x1f{i}\x1f{j}", []).append(fid)
+            _limit(out)
     for k in out:
         out[k] = sorted(set(out[k]))
     return out
@@ -173,8 +175,22 @@ def _dec(s):
     return x
 
 
+MAX_ITEMS = 200_000
+
+
+def _limit(items):
+    if len(items) > MAX_ITEMS:
+        raise PsiError("limit")
+
+
+def _session_id(value):
+    if not isinstance(value, str) or not re.fullmatch("[0-9a-fA-F]{1,64}", value):
+        raise PsiError("format")
+
+
 def _raise_all(xs, e, feedback=None, start=0.0, span=100.0):
     out = []
+    _limit(xs)
     n = max(1, len(xs))
     for i, x in enumerate(xs):
         out.append(pow(x, e, P))
@@ -214,10 +230,23 @@ def read_file(path, step):
             head = f.read(2)
         opener = gzip.open if head == b"\x1f\x8b" else open
         with opener(path, "rb") as f:
-            doc = json.loads(f.read().decode("utf-8"))
+            raw = f.read((192 << 20) + 1)
+            if len(raw) > 192 << 20:
+                raise PsiError("limit")
+            doc = json.loads(raw.decode("utf-8"))
     except (OSError, ValueError, EOFError):
         raise PsiError("format") from None
     if not isinstance(doc, dict) or doc.get("kind") != FILE_KINDS[step] or doc.get("group", DH_GROUP) != DH_GROUP:
+        raise PsiError("format")
+    _session_id(doc.get("session"))
+    for name in ("items", "again", "matched"):
+        if name in doc:
+            if not isinstance(doc[name], list):
+                raise PsiError("format")
+            _limit(doc[name])
+    if step == 1 and isinstance(doc.get("count"), int) and doc["count"] > MAX_ITEMS:
+        raise PsiError("limit")
+    if step == 1 and doc.get("count") != len(doc.get("items", [])):
         raise PsiError("format")
     if doc.get("check") != _body_check(doc):
         raise PsiError("altered")
@@ -231,6 +260,9 @@ def sessions_dir(folder=None):
 
 
 def _session_path(session, role, folder=None):
+    _session_id(session)
+    if role not in ("start", "answer"):
+        raise PsiError("format")
     return os.path.join(sessions_dir(folder), f"{session}-{role}.json")
 
 
@@ -369,6 +401,7 @@ def finish(path2, folder=None, path3=None, feedback=None):
     st.pop("secret")                    # done: the power is forgotten, the answer kept
     st.update(finished=_now(), common=fids)
     _save_session(st, folder)
+    res.source = {k: st.get(k, "") for k in ("layer_id", "layer")}
     return res
 
 
@@ -385,4 +418,5 @@ def finish_answer(path3, folder=None):
     fids = sorted({fid for j in matched for fid in st["fids"][j]})
     st.update(finished=_now(), common=fids)
     _save_session(st, folder)
-    return Step(session=doc["session"], mine=n, fids=fids, common=len(matched))
+    return Step(session=doc["session"], mine=n, fids=fids, common=len(matched),
+                source={k: st.get(k, "") for k in ("layer_id", "layer")})

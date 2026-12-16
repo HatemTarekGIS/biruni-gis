@@ -34,6 +34,35 @@ class ProjectLockError(Exception):
         self.code = code
 
 
+def _relative(name):
+    from pathlib import PureWindowsPath
+    if not isinstance(name, str) or "\\" in name or ":" in name:
+        raise ProjectLockError("unreadable")
+    for part in name.split("/"):
+        if (not part or part.endswith((" ", ".")) or PureWindowsPath(part).is_reserved()
+                or any(ord(c) < 32 or c in '<>"|?*' for c in part)):
+            raise ProjectLockError("unreadable")
+    return name
+
+
+def _inside(folder, name):
+    base = os.path.realpath(folder)
+    path = os.path.realpath(os.path.join(base, *_relative(name).split("/")))
+    if os.path.splitdrive(base)[0] != os.path.splitdrive(path)[0] or os.path.commonpath((base, path)) != base:
+        raise ProjectLockError("unreadable")
+    return path
+
+
+def _validate_zip(z):
+    seen, size = set(), 0
+    for entry in z.infolist():
+        name = _relative(entry.orig_filename.removesuffix("/")).casefold()
+        size += entry.file_size
+        if name in seen or size > crypto.MAX_BLOB:
+            raise ProjectLockError("unreadable")
+        seen.add(name)
+
+
 def _key(path):
     return os.path.normcase(os.path.abspath(path))
 
@@ -50,6 +79,7 @@ def is_locked_project(path):
 def read_project_xml(project_path):
     if project_path.lower().endswith(".qgz"):
         with zipfile.ZipFile(project_path) as z:
+            _validate_zip(z)
             name = next(n for n in z.namelist() if n.lower().endswith(".qgs"))
             return z.read(name).decode("utf-8"), {n: z.read(n) for n in z.namelist() if n.lower().endswith(".qgd")}
     with open(project_path, encoding="utf-8") as f:
@@ -220,6 +250,7 @@ class LockedProject:
         self.aux = {}
         gpkg.hold_memory_temp()
         with zipfile.ZipFile(io.BytesIO(data)) as z:
+            _validate_zip(z)
             self.xml = z.read("project.qgs").decode("utf-8")
             for n in z.namelist():
                 if n.startswith("data/") and not n.endswith("/"):
@@ -233,7 +264,10 @@ class LockedProject:
 
     @property
     def name(self):
-        return self.header.get("name") or os.path.splitext(os.path.basename(self.path))[0]
+        name = self.header.get("name") or os.path.splitext(os.path.basename(self.path))[0]
+        if "/" in _relative(name + ".qgz"):
+            raise ProjectLockError("unreadable")
+        return name
 
     def project_xml(self):
         return self.xml.replace(TOKEN, self.root)
@@ -249,6 +283,7 @@ class LockedProject:
     def take_qgz(self, data):
         """The project as the engine saved it (a .qgz in memory): keep its XML, with memory paths as tokens."""
         with zipfile.ZipFile(io.BytesIO(bytes(data))) as z:
+            _validate_zip(z)
             name = next(n for n in z.namelist() if n.lower().endswith(".qgs"))
             self.xml = z.read(name).decode("utf-8").replace(self.root, TOKEN)
             self.aux = {os.path.basename(n): z.read(n) for n in z.namelist() if n.lower().endswith(".qgd")}
@@ -276,13 +311,15 @@ class LockedProject:
         """Removes the lock: writes the project and its files, not encrypted, into a folder. Returns the
         project file written."""
         os.makedirs(folder, exist_ok=True)
-        for rel in self.files:
-            dst = os.path.join(folder, *rel.split("/"))
+        out = _inside(folder, self.name + ".qgz")
+        for n in self.aux:
+            _relative(n)
+        targets = [(rel, _inside(folder, rel)) for rel in self.files]
+        for rel, dst in targets:
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             with open(dst, "wb") as f:
                 f.write(gpkg.mem_read(f"{self.root}/{rel}"))
         xml = self.xml.replace(TOKEN, os.path.abspath(folder).replace("\\", "/"))
-        out = os.path.join(folder, self.name + ".qgz")
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr(self.name + ".qgs", xml.encode("utf-8"))
             for n, data in self.aux.items():

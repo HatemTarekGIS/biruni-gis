@@ -169,6 +169,8 @@ def share_ui(plugin):
 
 
 def _why_not(why):
+    if why == "legacy":
+        return tr("This proof uses an old format. Please request a new proof.")
     return {
         "code": tr("its code is not the one its certificate's fingerprints make."),
         "fields": tr("its fields are not the ones it says it shows."),

@@ -278,9 +278,9 @@ host_id = ident("host")
 me = {"id": host_id["id"], "name": "host", "pub": host_id["pub"], "token": host_id["token"], "rank": 0}
 members = {n: ident(n) for n in ("amal", "badr", "liar", "forger", "silent")}
 for i, m in enumerate(members.values()):
-    store.save_member({"id": m["id"], "name": m["name"], "pub": m["pub"], "rank": i + 1, "rights": {},
+    store.save_member({"id": m["id"], "name": m["name"], "pub": m["pub"], "rank": i + 1, "rights": {"L1": "edit"},
                        "token": m["token"], "joined": time.time(), "seen": time.time(), "state": "in"})
-hub = Hub(store, keys, {}, me)
+hub = Hub(store, keys, {"L1": parcels}, me)
 port = hub.start(port=47600, bind="127.0.0.1")
 
 
@@ -330,7 +330,7 @@ def start(name, run=run_here, sign_with=None):
 def job(tiles, trust, **kw):
     pubs = {m["id"]: m["pub"] for m in members.values()}
     pubs[me["id"]] = me["pub"]
-    o = owner.Owner(worker.HostLink(hub), "overlapsgaps", {}, tiles, pubs, trust=trust, run=run_here, seed=7,
+    o = owner.Owner(worker.HostLink(hub), "overlapsgaps", {}, tiles, pubs, trust=trust, run=run_here, layer="L1", seed=7,
                     me=me["id"], **kw)
     o.start()
     ok = o.wait(240)
@@ -408,7 +408,7 @@ sil = Silent(daemon=True)
 sil.start()
 trust4 = {}
 o = owner.Owner(worker.HostLink(hub), "overlapsgaps", {}, vt6, {m["id"]: m["pub"] for m in members.values()},
-                trust=trust4, run=lambda *a, **k: (time.sleep(0.3), run_here(*a, **k))[1], take_timeout=2,
+                trust=trust4, layer="L1", run=lambda *a, **k: (time.sleep(0.3), run_here(*a, **k))[1], take_timeout=2,
                 me=me["id"], seed=1)
 o.start()
 ok = o.wait(240)
@@ -422,7 +422,7 @@ o, ok = job(vt6[:3], {})
 check(ok and o.by_worker.get("here", 0) == 3, "with no workers the owner computes every tile itself")
 
 # a member cannot read another's job
-o = owner.Owner(worker.HostLink(hub), "overlapsgaps", {}, vt6[:2], {}, run=lambda *a, **k: time.sleep(5) or {},
+o = owner.Owner(worker.HostLink(hub), "overlapsgaps", {}, vt6[:2], {}, layer="L1", run=lambda *a, **k: time.sleep(5) or {},
                 me=me["id"])
 o._post()
 check(raises(lambda: Link(members["amal"]).call("work_take", {"job": o.job})), "a member cannot read another's job")

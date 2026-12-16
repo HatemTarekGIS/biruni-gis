@@ -50,6 +50,10 @@ class LockError(Exception):
         self.detail = detail
 
 
+def _expired(u):
+    return u.get("role") != "admin" and bool(u.get("expires")) and u["expires"] < dt.date.today().isoformat()
+
+
 def norm_rights(r):
     r = set(r or "")
     if r & set("aed"):
@@ -74,12 +78,12 @@ def read_records(path):
     view = memoryview(data)
     i, out = len(MAGIC), []
     while i < len(data):
-        if i + 9 > len(data):
-            raise LockError("damaged", "cut record header")
         kind = bytes(view[i:i + 1])
         n = int.from_bytes(view[i + 1:i + 9], "big")
         if i + 9 + n > len(data):
-            raise LockError("damaged", "cut record")
+            if kind not in (b"A", b"C") or not any(k == b"S" for k, _ in out):
+                raise LockError("damaged", "cut record")
+            break          # a power cut, or a colleague is writing it this moment: never touched by a reader
         out.append((kind, view[i + 9:i + 9 + n]))
         i += 9 + n
     return out
@@ -97,6 +101,8 @@ def write_records(path, records):
         for kind, payload in records:
             f.write(_record(kind, payload))
             f.write(payload)
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(tmp, path)
 
 
@@ -120,10 +126,53 @@ def tail_hash(path):
     return crypto.sha256(last if last is not None else head)
 
 
+def _whole_end(path):
+    """(where the whole records end, the size of the file)"""
+    size = os.path.getsize(path)
+    with open(path, "rb") as f:
+        pos = len(MAGIC)
+        while pos < size:
+            f.seek(pos)
+            h = f.read(9)
+            n = int.from_bytes(h[1:], "big")
+            if len(h) < 9 or pos + 9 + n > size:
+                break
+            pos += 9 + n
+    return pos, size
+
+
+def set_aside_cut(path, wait=2.0):
+    """Before a record is added: the half record a power cut left at the end goes to a file beside, else everything
+    added after it would be unreadable. A file that still grows is being written by a colleague. -> that file, or nothing"""
+    end, size = _whole_end(path)
+    if end == size:
+        return ""
+    time.sleep(wait)
+    if os.path.getsize(path) != size:
+        raise LockError("changed_elsewhere")
+    saved = f"{path}.{uuid.uuid4().hex[:8]}.cut"
+    with open(path, "r+b") as f:
+        f.seek(end)
+        with open(saved, "xb") as backup:
+            backup.write(f.read())
+            backup.flush()
+            os.fsync(backup.fileno())
+        f.truncate(end)
+        f.flush()
+        os.fsync(f.fileno())
+    from qgis.core import Qgis, QgsMessageLog
+    from ..i18n import tr
+    QgsMessageLog.logMessage(tr("An incomplete final record was saved separately in {path}.").format(path=saved),
+                             "Biruni", Qgis.MessageLevel.Warning)
+    return saved
+
+
 def append_record(path, kind, payload):
     with open(path, "ab") as f:
         f.write(_record(kind, payload))
         f.write(payload)
+        f.flush()
+        os.fsync(f.fileno())
 
 
 def blob_record(bid, ct):
@@ -200,7 +249,7 @@ class LockedFile:
         return out
 
     def record_signature_ok(self, env, users=None):
-        u = (users or self.users()).get(env.get("uid"))
+        u = (self.users() if users is None else users).get(env.get("uid"))
         if not u or not u.get("pub"):
             return False
         body = {k: v for k, v in env.items() if k != "sig"}
@@ -400,6 +449,7 @@ class Session:
 
     # ---- appended records -------------------------------------------------------------------------------
     def _append(self, kind, body):
+        set_aside_cut(self.path)
         body["uid"] = self.uid
         body["t"] = int(time.time())
         body["prev"] = tail_hash(self.path)
@@ -583,7 +633,8 @@ class Session:
 
     # ---- who sees what -----------------------------------------------------------------------------------
     def _active_users(self):
-        return [u for u in self.m["users"] if not u.get("disabled") and u.get("wrap")]
+        return [u for u in self.m["users"] if not u.get("disabled") and u.get("wrap")
+                and not _expired(u)]
 
     def _viewers(self, lid):
         return sorted(u["uid"] for u in self._active_users()
@@ -680,6 +731,9 @@ class Session:
         m["layers"] = new_layers
         # every user's grants: the keys of what he may see, nothing else
         for u in m["users"]:
+            if _expired(u):
+                u["grants"] = None
+                continue
             if u.get("role") == "admin" or u.get("disabled") or not u.get("wrap"):
                 continue
             uk = crypto.unb64(self.akeys["users"][u["uid"]]["uk"])
@@ -804,7 +858,7 @@ class Session:
             uname = self.akeys["users"].get(uid, {}).get("name") or src_akeys["users"].get(uid, {}).get("name", "?")
             lname = lnames.get(lid, src_akeys["layers"].get(lid, {}).get("name", "?"))
             merged.append(env.get("id"))
-            if not src.record_signature_ok(env, src_users):
+            if not src.record_signature_ok(env, {u["uid"]: u for u in self.m["users"]}):
                 add(uname, lname, "all", 1, False, "signature")
                 continue
             try:
@@ -817,7 +871,7 @@ class Session:
             n_add, n_edit, n_del = (len(changes.get(k, [])) for k in ("adds", "edits", "deletes"))
             if changes.get("schema"):
                 add(uname, lname, "schema", 1, False, "schema")
-            if cur is None or cur.get("disabled") or lid not in self.akeys["layers"]:
+            if cur is None or _expired(cur) or cur.get("disabled") or lid not in self.akeys["layers"]:
                 for op, n in (("add", n_add), ("edit", n_edit), ("delete", n_del)):
                     add(uname, lname, op, n, False, "user_removed" if lid in self.akeys["layers"] else "no_layer")
                 continue

@@ -141,6 +141,16 @@ class RunDialog(QDialog):
         self.stop = bb.addButton(tr("Stop"), QDialogButtonBox.ButtonRole.ActionRole)
         self.stop.setEnabled(False)
         close = bb.addButton(QDialogButtonBox.StandardButton.Close)
+        if self.node is not None:
+            room = worker.room_id(self.node)
+            if "bad" in owner.load_trust(room).values():
+                reset = bb.addButton(tr("Reset blocked computers"), QDialogButtonBox.ButtonRole.ActionRole)
+
+                def unblock():
+                    owner.save_trust(room, {k: v for k, v in owner.load_trust(room).items() if v != "bad"})
+                    reset.setEnabled(False)
+
+                reset.clicked.connect(unblock)
         self.go.clicked.connect(self._start)
         self.stop.clicked.connect(self._cancel)
         close.clicked.connect(self.reject)
@@ -174,7 +184,8 @@ class RunDialog(QDialog):
         key = self.task.currentData()
         spec = jobs.TASKS[key]
         self.source.clear()
-        for lyr in QgsProject.instance().mapLayers().values():
+        layers = self.node.layers if self.node is not None else QgsProject.instance().mapLayers()
+        for lyr in layers.values():
             if spec["kind"] == "raster":
                 if isinstance(lyr, QgsRasterLayer) and lyr.isValid() and lyr.providerType() == "gdal" \
                         and os.path.isfile(lyr.source().split("|")[0]):
@@ -214,7 +225,8 @@ class RunDialog(QDialog):
         key = self.task.currentData()
         spec = jobs.TASKS[key]
         lyr = QgsProject.instance().mapLayer(self.source.currentData() or "")
-        if lyr is None:
+        shared = next((k for k, v in self.node.layers.items() if v is lyr), None) if self.node else None
+        if lyr is None or (self.node is not None and shared is None):
             QMessageBox.information(self, tr("Team Computing"), tr("Choose an input layer."))
             return
         try:
@@ -244,7 +256,7 @@ class RunDialog(QDialog):
             trust = owner.load_trust(room)
             self.job = owner.Owner(link, key, params, self.tiles, pubs, trust=trust,
                                    on_trust=lambda t, room=room: owner.save_trust(room, t),
-                                   local_slots=max(1, n // 2), me=me)
+                                   local_slots=max(1, n // 2), me=me, layer=shared)
         else:
             self.job = owner.Owner(LocalLink(), key, params, self.tiles, {}, local_slots=max(1, n - 1), me="local")
         self.map.set_tiles(self.tiles)

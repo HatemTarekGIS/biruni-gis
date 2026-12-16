@@ -35,23 +35,54 @@ def register_path():
     return os.path.join(QgsApplication.qgisSettingsDirPath(), "biruni", "watermarks.json")
 
 
+def _save(path, copies):
+    from ..field_photos.tunnel import protect
+    from ..secure.crypto import atomic_write
+    text = json.dumps(copies, ensure_ascii=False)
+    import sys
+    if sys.platform != "win32":
+        raise WatermarkError(_error())
+    sealed = protect(text)
+    if not sealed:
+        raise WatermarkError(_error())
+    atomic_write(path, json.dumps({"format": 2, "protected": sealed}).encode())
+
+
+def _error():
+    from ..i18n import tr
+    return tr("The watermark keys could not be read or protected. The existing file was kept.")
+
+
 def register(path=None):
+    from ..field_photos.tunnel import unprotect
     path = path or register_path()
     try:
         with open(path, encoding="utf-8") as f:
-            return json.load(f).get("copies", [])
-    except (OSError, ValueError):
+            doc = json.load(f)
+    except FileNotFoundError:
         return []
+    except (OSError, ValueError) as e:
+        raise WatermarkError(_error()) from e
+    try:
+        if doc["format"] == 2:
+            copies = json.loads(unprotect(doc["protected"]))
+        elif doc["format"] == 1:
+            copies = doc["copies"]
+        else:
+            raise ValueError
+        if not isinstance(copies, list) or any(len(bytes.fromhex(c["key"])) != 32 for c in copies):
+            raise ValueError
+        if doc["format"] == 1:
+            _save(path, copies)
+        return copies
+    except (OSError, TypeError, KeyError, ValueError) as e:
+        raise WatermarkError(_error()) from e
 
 
 def _remember(entry, path=None):
     path = path or register_path()
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    copies = register(path) + [entry]
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"format": 1, "copies": copies}, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, path)
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    _save(path, register(path) + [entry])
 
 
 def _bits(key, qx, qy):
@@ -87,6 +118,7 @@ def mark(layer, recipient, path, note="", fids=None, reg=None):
     if not recipient:
         raise WatermarkError("recipient")
     _cell, step = fp.grid_for(layer)
+    register(reg)  # refuse before writing a copy if its key cannot be recorded
     key = secrets.token_bytes(32)
     if os.path.exists(path):
         os.remove(path)

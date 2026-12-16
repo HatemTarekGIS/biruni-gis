@@ -18,6 +18,7 @@ Requests (vault_* through the room, hub._route):
 import base64
 import collections
 import json
+import hashlib
 import os
 import shutil
 import threading
@@ -30,6 +31,10 @@ BATCH = 3 << 20             # bytes of pieces sent in one request
 BOARD_CAP = 160 << 20       # bytes of mail the host keeps at once
 MAIL_TTL = 3600             # seconds a mail waits for its member
 LIVE = 90                   # seconds after its last report a member still counts as online
+RECHECK = 6 * 3600          # seconds a right answer about one shard is good for
+PROBE_WAIT = 60             # seconds a member has to answer
+PROBES = 32                 # questions asked in one round at most
+FAILS = 3
 HAVE_EVERY = 20             # seconds between two reports of what this computer keeps
 ASK_TTL = 15 * 60           # seconds a signed request stays valid
 RESEND_AFTER = 180          # seconds without an acknowledgement before a shard is placed again
@@ -93,15 +98,18 @@ class Board:
 
     def _have(self, msg, member):
         inv = msg.get("inv") or {}
-        if not isinstance(inv, dict) or len(inv) > 20000:
+        if (not isinstance(inv, dict) or len(inv) > 20000 or
+                any(not core.valid_pack(p) or not isinstance(v, dict) or not isinstance(v.get("i"), list)
+                    or len(v["i"]) > core.rs.MAX_N or any(type(i) is not int or not 0 <= i < core.rs.MAX_N
+                                                          for i in v["i"]) for p, v in inv.items())):
             raise ValueError("inventory")
         self.inv[member["id"]] = {"name": str(member.get("name", ""))[:80], "seen": time.time(),
-                                  "inv": {str(p)[:40]: dict({"o": str(v.get("o", ""))[:64],
+                                  "inv": {p: dict({"o": str(v.get("o", ""))[:64],
                                                              "i": [int(x) for x in v.get("i", [])][:255]},
                                                             **({"d": float(v["d"])} if v.get("d") else {}))
                                           for p, v in inv.items()},
                                   "free": int(msg.get("free") or 0), "quota": int(msg.get("quota") or 0),
-                                  "hold": bool(msg.get("hold"))}
+                                  "hold": bool(msg.get("hold")), "proof": bool(msg.get("proof"))}
         return {}
 
     def _status(self, msg, member):
@@ -154,11 +162,14 @@ class Keeper:
         self.status = {}
         self.status_ts = 0.0
         self.out = collections.deque()          # _Transfer waiting or under way
-        self.incoming = {}                       # (from, kind, pack, idx, req) -> {"buf": bytearray, "got": set()}
+        self.incoming = {}                       # (from, kind, pack, idx, req) -> size, pieces and arrival time
         self.gathered = {}                       # req id -> {pack: {idx: (hdr, share, data, sig)}}
         self.pending = {}                        # (pack, idx) -> (member, ts) placed, not acknowledged yet
         self.refused = {}                        # (pack, idx) -> reason, from a holder that said no
         self.seen_nonces = {}
+        self.verified = {}   # (member, pack, idx) -> time of the last right answer to a random check
+        self.failed = {}     # the same key -> wrong or missing answers in a row
+        self.probes = {}
         self.last_error = ""
         self.received = 0
         self._last_have = 0.0
@@ -200,6 +211,7 @@ class Keeper:
 
     def step(self):
         """One round: report, take mail, send. -> True when there is more to do right away."""
+        self._expire_parts()
         now = time.time()
         if now - self._last_have >= self.have_every:
             self.report()
@@ -222,8 +234,10 @@ class Keeper:
                for p, v in self.vault.held().items()}
         used = sum(v["bytes"] for v in self.vault.held().values())
         quota = self.vault.quota if self.hold else 0
-        self._call("vault_have", {"inv": inv, "free": max(0, quota - used), "quota": quota, "hold": self.hold})
+        self._call("vault_have", {"inv": inv, "free": max(0, quota - used), "quota": quota, "hold": self.hold,
+                                 "proof": True})            # this version answers the random checks
         self.refresh()
+        self._probe_claims()
 
     def refresh(self):
         st = self._call("vault_status", {})
@@ -285,7 +299,20 @@ class Keeper:
             if kind == "shard":
                 self._on_shard(frm, it.get("fname", ""), meta, blob)
             else:
-                self._on_give(meta, blob)
+                self._on_give(meta, blob, frm)
+        elif kind == "probe":
+            self._answer_probe(frm, meta)
+        elif kind == "proof":
+            key = (frm, meta.get("pack"), meta.get("idx"))
+            with self._lock:
+                expected = self.probes.get(key)
+                if expected and expected[0] > time.monotonic():
+                    del self.probes[key]
+                    if meta.get("hash") == expected[1]:
+                        self.verified[key] = time.monotonic()
+                        self.failed.pop(key, None)
+                    else:
+                        self.failed[key] = FAILS
         elif kind == "ack":
             self._on_ack(frm, it.get("fname", ""), meta)
         elif kind == "ask":
@@ -295,24 +322,53 @@ class Keeper:
         elif kind == "keep":
             self._on_keep(meta)
 
+    def _expire_parts(self):
+        cutoff = time.monotonic() - 60
+        with self._lock:
+            self.incoming = {k: v for k, v in self.incoming.items() if v["ts"] > cutoff}
+
     def _assemble(self, it):
-        meta = it["meta"]
-        key = (it["from"], it["kind"], str(meta.get("pack")), int(meta.get("idx", -1)), str(meta.get("req", "")))
-        parts, size, part = int(meta["parts"]), int(meta["size"]), int(meta["part"])
-        if size > (1 << 31) or parts > 1 + size // PIECE + 1:
+        self._expire_parts()
+        meta, kind = it["meta"], it["kind"]
+        pack, req = meta.get("pack"), meta.get("req", "")
+        idx, parts, size, part = (meta.get(k) for k in ("idx", "parts", "size", "part"))
+        if (not core.valid_pack(pack) or not isinstance(req, str) or len(req) > 128
+                or any(type(x) is not int for x in (idx, parts, size, part))
+                or not 0 <= idx < core.rs.MAX_N or not 0 < size <= 64 << 20
+                or parts != (size + PIECE - 1) // PIECE or not 0 <= part < parts):
+            return None
+        if kind == "shard":
+            if not self.hold or size > self.vault.quota - self.vault.held_bytes():
+                return None
+        elif kind != "give" or req not in self.gathered:
+            return None
+        key = (it["from"], kind, pack, idx, req)
+        length = min(PIECE, size - part * PIECE)
+        raw = it.get("data") or ""
+        if len(raw) != 4 * ((length + 2) // 3):
             return None
         with self._lock:
             slot = self.incoming.get(key)
-            if slot is None or len(slot["buf"]) != size:
-                slot = self.incoming[key] = {"buf": bytearray(size), "got": set(), "ts": time.time()}
-            data = base64.b64decode(it.get("data") or "")
-            slot["buf"][part * PIECE:part * PIECE + len(data)] = data
-            slot["got"].add(part)
-            if len(slot["got"]) < parts:
+            if slot and (slot["size"] != size or part in slot["pieces"]):
+                return None
+            if not slot and (len(self.incoming) >= 256 or
+                             sum(s["size"] for s in self.incoming.values()) + size > 64 << 20):
+                return None
+            try:
+                data = base64.b64decode(raw, validate=True)
+            except (TypeError, ValueError):
+                return None
+            if len(data) != length:
+                return None
+            if not slot:
+                slot = self.incoming[key] = {"size": size, "pieces": {}, "ts": time.monotonic()}
+            slot["pieces"][part] = data
+            slot["ts"] = time.monotonic()        # a slow line may take minutes for the whole, not between two pieces
+            if len(slot["pieces"]) < parts:
                 return None
             del self.incoming[key]
             self.received += 1
-            return bytes(slot["buf"])
+            return b"".join(slot["pieces"][i] for i in range(parts))
 
     def _on_shard(self, frm, fname, meta, blob):
         ack = {"pack": meta.get("pack"), "idx": meta.get("idx")}
@@ -320,9 +376,15 @@ class Keeper:
             ack.update(ok=False, why="this computer does not keep shards for the team")
         else:
             try:
-                pack, idx = self.vault.keep_shard(blob)
+                owner = meta.get("owner", "")
+                if not owner:            # sent by an older version: the signed header alone says whose it is
+                    owner = core.parse_shard(blob)[0]["owner"]
+                elif not core._crypto().verify(bytes.fromhex(owner), core.unb64u(meta["binding"]),
+                                               core.canonical(["vault-member", frm, meta["pack"], meta["idx"]])):
+                    raise core.VaultError("a shard of another owner")
+                pack, idx = self.vault.keep_shard(blob, owner=owner, expected=(meta["pack"], meta["idx"]))
                 ack.update(ok=True, pack=pack, idx=idx)
-            except core.VaultError as e:
+            except (core.VaultError, KeyError, TypeError, ValueError) as e:
                 ack.update(ok=False, why=str(e))
         self._call("vault_send", {"items": [{"to": frm, "kind": "ack", "meta": ack, "data": ""}]})
         if ack.get("ok"):
@@ -331,8 +393,11 @@ class Keeper:
     def _on_ack(self, frm, fname, meta):
         key = (str(meta.get("pack")), int(meta.get("idx", -1)))
         with self._lock:
+            if (not core.valid_pack(meta.get("pack")) or key not in self.pending
+                    or self.pending[key][0] != frm):
+                return
             self.pending.pop(key, None)
-        if meta.get("ok"):
+        if meta.get("ok") is True:
             self.vault.placed(key[0], key[1], frm, fname)
         else:
             with self._lock:
@@ -345,7 +410,8 @@ class Keeper:
         except Exception:  # noqa: BLE001
             return None
         now = time.time()
-        if not ok or not (-300 < now - float(b.get("ts", 0)) < ASK_TTL):
+        if (not ok or not all(core.valid_pack(p) for p in b.get("packs", []))
+                or not -300 < now - float(b.get("ts", 0)) < ASK_TTL):
             return None
         with self._lock:
             self.seen_nonces = {k: t for k, t in self.seen_nonces.items() if now - t < ASK_TTL + 300}
@@ -356,7 +422,7 @@ class Keeper:
 
     def _on_ask(self, frm, meta):
         b = self._check_signed(meta.get("req") or {})
-        if b is None or b.get("kind") != "ask":
+        if b is None or b.get("kind") != "ask" or b.get("reply_to") != frm:
             return
         held = self.vault.held()
         for pack in b.get("packs") or []:
@@ -367,14 +433,23 @@ class Keeper:
                 self.send_blob(str(b["reply_to"]), "give", {"pack": pack, "idx": idx, "req": b["nonce"]},
                                self.vault.held_shard(pack, idx))
 
-    def _on_give(self, meta, blob):
+    def _on_give(self, meta, blob, frm=None):
+        if not core.valid_pack(meta.get("pack")):
+            return
         req = str(meta.get("req", ""))
         with self._lock:
             found = self.gathered.get(req)
             if found is None:
                 return
         try:
-            core.add_shard(found, blob, owner=self.vault.pub)
+            received = {}
+            pack, idx = core.add_shard(received, blob, owner=self.vault.pub)
+            if (pack, idx) != (meta["pack"], meta.get("idx")):
+                return
+            self.vault.sample_shard(pack, idx, blob)
+            with self._lock:
+                self.verified[frm, pack, idx] = time.monotonic()
+                found.setdefault(pack, {})[idx] = received[pack][idx]
         except core.VaultError as e:
             self.last_error = str(e)
 
@@ -395,6 +470,58 @@ class Keeper:
         st = self.status or {}
         return {mid: v for mid, v in (st.get("members") or {}).items() if v.get("age", 1e9) < st.get("live", LIVE)}
 
+    def _probe_claims(self):
+        """Ask the members that can answer for a few random bytes of what they say they keep. A claim counts until it
+        failed FAILS times in a row, so a slow or busy member never sets off a repair."""
+        now = time.monotonic()
+        items = []
+        with self._lock:
+            for key in [k for k, v in self.probes.items() if v[0] <= now]:
+                del self.probes[key]
+                self.failed[key] = self.failed.get(key, 0) + 1
+            for mid, v in self.live_members().items():
+                if not v.get("proof"):
+                    continue
+                for pack, e in (v.get("inv") or {}).items():
+                    if e.get("o") != self.vault.pub or not core.valid_pack(pack):
+                        continue
+                    for idx in e.get("i", []):
+                        key = (mid, pack, idx)
+                        if key in self.probes or now - self.verified.get(key, -RECHECK) < RECHECK:
+                            continue
+                        sample = self.vault.challenge(pack, idx)
+                        if not sample:
+                            continue  # pre-upgrade shards are sampled on the next verified restore
+                        offset, digest = sample
+                        req = self.vault.signed("probe", {"pack": pack, "idx": idx, "offset": offset,
+                                                          "reply_to": self.me, "holder": mid})
+                        expected = hashlib.sha256((req["b"]["nonce"] + digest).encode()).hexdigest()
+                        self.probes[key] = now + PROBE_WAIT, expected
+                        items.append({"to": mid, "kind": "probe", "meta": req})
+                        if len(items) >= PROBES:
+                            break
+                    if len(items) >= PROBES:
+                        break
+                if len(items) >= PROBES:
+                    break
+        if items:
+            self._call("vault_send", {"items": items})
+
+    def _answer_probe(self, frm, meta):
+        b = self._check_signed(meta)
+        if not b or b.get("kind") != "probe" or b.get("reply_to") != frm or b.get("holder") != self.me:
+            return
+        pack, idx, offset = core.checked(b["pack"]), int(b["idx"]), int(b["offset"])
+        info = self.vault.held().get(pack)
+        if not info or info["owner"] != b["owner"] or idx not in info["idx"] or offset < 0:
+            return
+        with open(os.path.join(self.vault.held_dir(), pack, f"{idx}.bvs"), "rb") as f:
+            f.seek(offset)
+            digest = hashlib.sha256(f.read(4096)).hexdigest()
+        response = hashlib.sha256((b["nonce"] + digest).encode()).hexdigest()
+        self._call("vault_send", {"items": [{"to": frm, "kind": "proof",
+                                              "meta": {"pack": pack, "idx": idx, "hash": response}}]})
+
     def holders_of(self, pack, live_only=True):
         """{member: [idx…]} of the shards of one of my packs the members keep (as they report it)."""
         members = self.live_members() if live_only else (self.status or {}).get("members") or {}
@@ -402,7 +529,9 @@ class Keeper:
         for mid, v in members.items():
             e = (v.get("inv") or {}).get(pack)
             if e and e.get("o") == self.vault.pub and e.get("i"):
-                out[mid] = sorted(set(int(i) for i in e["i"]))
+                indexes = sorted({i for i in e["i"] if self.failed.get((mid, pack, i), 0) < FAILS})
+                if indexes:
+                    out[mid] = indexes
         return out
 
     def my_packs_in_room(self):
@@ -410,7 +539,7 @@ class Keeper:
         out = {}
         for mid, v in ((self.status or {}).get("members") or {}).items():
             for p, e in (v.get("inv") or {}).items():
-                if e.get("o") == self.vault.pub:
+                if core.valid_pack(p) and e.get("o") == self.vault.pub:
                     out.setdefault(p, set()).update(int(i) for i in e.get("i", []))
         return out
 
@@ -448,9 +577,12 @@ class Keeper:
                 m = min(cands, key=lambda c: (count[c], load[c], -live[c].get("free", 0)))
                 with open(path, "rb") as f:
                     blob = f.read()
-                self.send_blob(m, "shard", {"pack": pack, "idx": idx}, blob)
                 with self._lock:
                     self.pending[(pack, idx)] = (m, now)
+                self.vault.sample_shard(pack, idx, blob)
+                binding = ["vault-member", self.me, pack, idx]
+                self.send_blob(m, "shard", {"pack": pack, "idx": idx, "owner": self.vault.pub,
+                                            "binding": core.sign_header(self.vault.seed, binding)}, blob)
                 count[m] += 1
                 load[m] += len(blob)
                 queued += 1
@@ -563,13 +695,18 @@ class Keeper:
                     todo[pack] = missing
         repaired, short = 0, []
         for pack, missing in todo.items():
+            # Gathering may have verified pre-upgrade shards that had no stored samples.
+            alive = {i for indexes in self.holders_of(pack).values() for i in indexes}
+            missing = [i for i in missing if i not in alive]
+            if not missing:
+                continue
             got = found.get(pack, {})
             info = self.vault.pack_info(pack)
             if not info or len(got) < info["k"]:
                 short.append(pack)
                 continue
             new = core.rebuild_shards(got, missing)
-            d = os.path.join(self.vault.root, "own", "out", pack)
+            d = os.path.join(self.vault.root, "own", "out", core.checked(pack))
             os.makedirs(d, exist_ok=True)
             for i, blob in new.items():
                 with open(os.path.join(d, f"{i}.bvs"), "wb") as f:

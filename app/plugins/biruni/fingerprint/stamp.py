@@ -210,13 +210,18 @@ def write_file(digest, t):
 
 
 # ---- the network -----------------------------------------------------------------------------------------------
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
 def http(url, data=None, timeout=15):
     """GET (or POST ``data``): the body, or None when the server has nothing (404) or cannot be reached."""
     req = urllib.request.Request(url, data=data, headers={
         "Accept": "application/vnd.opentimestamps.v1", "User-Agent": "Biruni-GIS",
         **({"Content-Type": "application/x-www-form-urlencoded"} if data is not None else {})})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:      # noqa: S310 - fixed https addresses
+        with urllib.request.build_opener(_NoRedirect).open(req, timeout=timeout) as resp:      # noqa: S310 - fixed https addresses
             return resp.read(1 << 20)
     except (urllib.error.URLError, OSError, ValueError):
         return None
@@ -231,6 +236,8 @@ def stamp(path, fetch=http, calendars=CALENDARS):
     c = root.op(APPEND, secrets.token_bytes(16)).op(SHA256)
     took = 0
     for cal in calendars:
+        if cal.rstrip("/") not in CALENDARS:
+            continue
         body = fetch(cal.rstrip("/") + "/digest", c.msg)
         if not body:
             continue
@@ -264,7 +271,7 @@ def upgrade(t, fetch=http):
         if kind != PENDING:
             continue
         uri = _uri(payload)
-        if not uri.startswith("https://"):
+        if uri not in CALENDARS:
             continue
         body = fetch(f"{uri}/timestamp/{msg.hex()}")
         if not body:
@@ -282,7 +289,7 @@ def upgrade(t, fetch=http):
 
 def block_header(height, fetch=http):
     h = fetch(f"{EXPLORER}/block-height/{height}")
-    if not h:
+    if not h or len(h.strip()) != 64 or any(c not in b"0123456789abcdef" for c in h.strip()):
         return None
     head = fetch(f"{EXPLORER}/block/{h.decode('ascii').strip()}/header")
     if not head:
@@ -291,7 +298,7 @@ def block_header(height, fetch=http):
         b = bytes.fromhex(head.decode("ascii").strip())
     except ValueError:
         return None
-    return b if len(b) == 80 else None
+    return b if len(b) == 80 and hashlib.sha256(hashlib.sha256(b).digest()).digest()[::-1].hex().encode() == h.strip() else None
 
 
 class Result:

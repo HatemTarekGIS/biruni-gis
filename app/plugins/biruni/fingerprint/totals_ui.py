@@ -160,6 +160,8 @@ class TotalsDialog(QDialog):
         if self.cert is None:
             text += " " + tr("This code is new: send it now to whoever must trust the date, since the proof is only "
                              "as old as the first time the code was seen.")
+        text += " " + tr("Tolerance {t} in layer units. Proof code {c}.").format(
+            t=pr["area"]["tolerance"], c=pr["proof_code"])
         self.out.setText(text)
         _bar(self.plugin, text, seconds=0)
         return pr
@@ -177,6 +179,8 @@ def prove_ui(plugin):
 
 
 def _why_not(why):
+    if why == "legacy":
+        return tr("This proof uses an old format. Please request a new proof.")
     return {
         "code": tr("its code is not the one its certificate's fingerprints make."),
         "open": tr("a part of the data on the edge of the area was kept closed."),
@@ -229,6 +233,8 @@ def verify_ui(plugin, path=None, quiet=False):
         c=r.code, f=pr.get("features", "?"))
     text += "\n\n" + tr("Made {t}. {o} squares opened, {k} kept closed, {g} shapes shown.").format(
         t=made, o=r.opened, k=r.closed, g=r.shown)
+    text += "\n" + tr("Tolerance {t} in layer units. Proof code {c}.").format(
+        t=pr["area"]["tolerance"], c=pr["proof_code"])
     if not quiet:
         QMessageBox.information(plugin.iface.mainWindow(), title, text)
     r.text = text

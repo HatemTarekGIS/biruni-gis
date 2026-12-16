@@ -417,6 +417,9 @@ def send_file_ui(plugin):
         pw = p.pw.text()
     import os
 
+    if len(content) > frames.MAX_PAYLOAD:
+        send_bytes(parent, content, "")
+        return
     data = files.pack(os.path.basename(path), content, pw)
     send_bytes(parent, data, tr("Sending «{name}» ({size})").format(name=os.path.basename(path),
                                                                     size=_size(len(content))))
@@ -457,11 +460,15 @@ def receive_file_ui(plugin):
     from ..fingerprint.ui import _dir, _remember
     import os
 
-    dest, _ = QFileDialog.getSaveFileName(parent, tr("Save the received file"), os.path.join(_dir(), name))
-    if not dest:
-        return
-    with open(dest, "wb") as f:
-        f.write(content)
+    while True:
+        dest, _ = QFileDialog.getSaveFileName(parent, tr("Save the received file"), os.path.join(_dir(), name))
+        if not dest:
+            return
+        try:
+            files.crypto.atomic_write(dest, content)
+            break
+        except OSError as e:
+            QMessageBox.warning(parent, tr("Light Sync"), str(e))
     _remember(dest)
     from ..version import APP_NAME
 

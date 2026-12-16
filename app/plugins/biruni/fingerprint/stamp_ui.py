@@ -12,12 +12,41 @@ from .ui import PROOF, _bar, _dir, _remember
 FILES = f"*{PROOF} *.biruni-area.json *.biruni-totals.json *.json *.gpkg"
 
 
-def _busy(fn, *a, **k):
-    QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-    try:
-        return fn(*a, **k)
-    finally:
-        QApplication.restoreOverrideCursor()
+def _busy(fn, path, fetch):
+    import threading
+    from concurrent.futures import Future
+    from qgis.PyQt.QtWidgets import QProgressDialog
+    from qgis.PyQt.QtCore import QEventLoop, QTimer
+
+    dlg = QProgressDialog(tr("Date-Stamp a File"), tr("Cancel"), 0, 0)
+    dlg.setWindowModality(Qt.WindowModality.ApplicationModal)
+    loop, timer, result = QEventLoop(), QTimer(), Future()
+    stop = threading.Event()
+
+    def request(*args):
+        if stop.is_set():
+            raise st.StampError("cancelled")
+        response = fetch(*args)
+        if stop.is_set():
+            raise st.StampError("cancelled")
+        return response
+
+    def run():
+        try:
+            result.set_result(fn(path, fetch=request))
+        except Exception as e:
+            result.set_exception(e)
+
+    dlg.canceled.connect(stop.set)
+    dlg.canceled.connect(loop.quit)
+    timer.timeout.connect(lambda: loop.quit() if result.done() else None)
+    timer.start(30)
+    threading.Thread(target=run, daemon=True).start()
+    dlg.show()
+    loop.exec()
+    timer.stop()
+    dlg.reset()
+    return None if stop.is_set() else result.result()
 
 
 def stamp_ui(plugin, path=None, ask=True, fetch=st.http):
@@ -43,6 +72,8 @@ def stamp_ui(plugin, path=None, ask=True, fetch=st.http):
     except OSError as e:
         _bar(plugin, str(e), Qgis.MessageLevel.Warning, 10)
         return None
+    if took is None:
+        return None
     text = tr("Stamped by {n} calendars: «{f}» beside the file. In a few hours «Check a File's Date Stamp» completes it with the Bitcoin block; keep the two files together.").format(n=took, f=os.path.basename(path) + st.SUFFIX)
     _bar(plugin, text, seconds=0)
     return took
@@ -64,6 +95,8 @@ def check_ui(plugin, path=None, quiet=False, fetch=st.http):
         r.why = "none"
     else:
         r = _busy(st.verify, path, fetch=fetch)
+        if r is None:
+            return None
         name = os.path.basename(path)
         if r.ok:
             text = tr("Proved: «{f}» existed before {t} (Bitcoin block {h}). Nothing in it changed since.").format(

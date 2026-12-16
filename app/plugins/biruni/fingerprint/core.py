@@ -40,7 +40,7 @@ from qgis.core import (QgsCoordinateReferenceSystem, QgsDistanceArea, QgsFeature
 
 from ..edit_journal import decode, encode
 
-FORMAT = 1
+FORMAT = 2
 TOP = 24                 # levels of squares above the smallest: 64 m x 2^24 covers any projected map
 NULL_CELL = (1 << 40, 1 << 40)   # where the features without a shape are kept
 SKIP = {"fid", "objectid", "shape_area", "shape_length", "shape_leng", "shape_len", "shape__area",
@@ -368,7 +368,8 @@ class Tree:
 
     def settings(self):
         return {"cell": self.cell, "step": self.step, "fields": self.fields, "crs": self.crs,
-                "identity": self.identity}
+                "identity": self.identity, "sum_fields": self.sum_fields,
+                "measure": getattr(self, "amount_kind", ""), "unit": getattr(self, "amount_unit", "")}
 
     def cell_of(self, g):
         if g is None or g.isNull() or g.isEmpty():
@@ -463,7 +464,32 @@ def build(layer, fields=None, cell=None, step=None, identity="", feedback=None, 
                 raise FingerprintError("cancelled")
     if commit:
         seal(t)
-    return t.finish()
+    t.finish()
+    if sums:
+        from .totals import _what, _unit
+        t.amount_kind, t.amount_unit = _what(layer), _unit(t.crs)
+    t.legacy = {}
+    for key in ("root", "reach", "commit", "sums"):
+        value = getattr(t, key)
+        if value:
+            t.legacy[key] = value
+            setattr(t, key, bound(key, value, t.settings()))
+    return t
+
+
+def bound(key, root, settings):
+    if key in ("root", "reach", "commit"):
+        settings = {k: settings[k] for k in ("cell", "step", "fields", "crs", "identity")}
+    data = json.dumps([FORMAT, key, root, settings], sort_keys=True, allow_nan=False)
+    return hashlib.sha256(data.encode()).hexdigest()
+
+
+def area_code(doc):
+    area = doc["area"]
+    if not 0 <= float(area["tolerance"]) < math.inf:
+        raise ValueError("tolerance")
+    return code([bound(doc["kind"], doc["certificate"]["code"],
+                       [doc["certificate"]["index"], area, doc["settings"]])])
 
 
 def seal(t):
@@ -640,7 +666,7 @@ def certificate(entries):
     """entries: [(layer name, tree)]. The fingerprints of a delivery, as a JSON-ready dict."""
     layers = []
     for name, t in entries:
-        e = dict(t.settings(), name=name, features=t.count, root=t.root, reach=t.reach,
+        e = dict(t.settings(), version=FORMAT, name=name, features=t.count, root=t.root, reach=t.reach,
                  cells={f"{k[0]},{k[1]}": t.leaf_print(k)[:SHORT] for k in sorted(t.leaf)})
         if t.commit:
             e["commit"] = t.commit
@@ -659,9 +685,13 @@ def _key(text):
 
 def tree_for(layer, entry, feedback=None):
     """The layer's fingerprints made the way the certificate's were."""
-    return build(layer, fields=entry["fields"], cell=entry["cell"], step=entry["step"],
+    tree = build(layer, fields=entry["fields"], cell=entry["cell"], step=entry["step"],
                  identity=entry.get("identity", ""), feedback=feedback, commit=bool(entry.get("commit")),
                  sums=bool(entry.get("sums")))
+    if entry.get("version", 1) == 1:
+        for k, v in tree.legacy.items():
+            setattr(tree, k, v)
+    return tree
 
 
 def check(layer, entry, feedback=None):

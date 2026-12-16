@@ -43,10 +43,10 @@ class Receipt:
 
     def add(self, kind, count=1, preview=""):
         if count:
-            self.items.append({"kind": kind, "count": int(count), "preview": _short(preview)})
+            self.items.append({"kind": kind, "count": int(count), "preview": ""})
 
     def warn(self, text, preview=""):
-        self.warnings.append({"text": text, "preview": _short(preview)})
+        self.warnings.append({"text": text, "preview": ""})
 
     @property
     def removed(self):
@@ -104,6 +104,10 @@ def clean_text(text, rc=None, kind="paths of this computer", names=None):
 _GPKG_DROP = ("qgis_projects", "qgis_projects_attachments")
 
 
+def _sql(value):
+    return value.replace('"', '""')
+
+
 def _gpkg(path, rc, opt):
     names = opt["names"]
     con = sqlite3.connect(path)
@@ -111,19 +115,19 @@ def _gpkg(path, rc, opt):
         tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         for t in ("gpkg_metadata_reference", "gpkg_metadata"):
             if t in tables:
-                n = con.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0]
+                n = con.execute(f'SELECT COUNT(*) FROM "{_sql(t)}"').fetchone()[0]
                 prev = ""
                 if t == "gpkg_metadata" and n:
                     prev = (con.execute("SELECT metadata FROM gpkg_metadata LIMIT 1").fetchone()[0] or "")
-                con.execute(f'DELETE FROM "{t}"')
+                con.execute(f'DELETE FROM "{_sql(t)}"')
                 rc.add("metadata rows", n, prev)
         if "gpkg_extensions" in tables:
             con.execute("DELETE FROM gpkg_extensions WHERE table_name IN ('gpkg_metadata','gpkg_metadata_reference') "
                         "OR extension_name='gpkg_metadata'")
         for t in _GPKG_DROP:
             if t in tables:
-                n = con.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0]
-                con.execute(f'DROP TABLE "{t}"')
+                n = con.execute(f'SELECT COUNT(*) FROM "{_sql(t)}"').fetchone()[0]
+                con.execute(f'DROP TABLE "{_sql(t)}"')
                 rc.add("embedded QGIS projects", max(n, 1), t)
         if "layer_styles" in tables:
             cols = [r[1] for r in con.execute("PRAGMA table_info(layer_styles)")]
@@ -154,7 +158,7 @@ def _gpkg(path, rc, opt):
                         con.execute("UPDATE gpkg_contents SET description=? WHERE table_name=?", (nd, tn))
         for t in (opt.get("drop_tables") or ()):
             if t in tables:
-                con.execute(f'DROP TABLE "{t}"')
+                con.execute(f'DROP TABLE "{_sql(t)}"')
                 rc.add("tables not asked for", 1, t)
         _drop_fields_sqlite(con, opt.get("drop_fields") or {}, rc)
         _warn_values_sqlite(con, rc)
@@ -168,11 +172,16 @@ def _gpkg(path, rc, opt):
 
 
 def _drop_fields_sqlite(con, drop, rc):
-    for table, fields in drop.items():
-        cols = [r[1] for r in con.execute(f'PRAGMA table_info("{table}")')]
+    if not drop:
+        return
+    tables = [r[0] for r in con.execute("SELECT table_name FROM gpkg_contents "
+                                        "WHERE data_type IN ('features','attributes')")]
+    for table in tables:
+        fields = set(drop.get(table, ())) | set(drop.get("*", ()))
+        cols = [r[1] for r in con.execute(f'PRAGMA table_info("{_sql(table)}")')]
         for f in fields:
             if f in cols:
-                con.execute(f'ALTER TABLE "{table}" DROP COLUMN "{f}"')
+                con.execute(f'ALTER TABLE "{_sql(table)}" DROP COLUMN "{_sql(f)}"')
                 rc.add("hidden fields", 1, f)
 
 
@@ -180,10 +189,10 @@ def _warn_values_sqlite(con, rc):
     feats = [r[0] for r in con.execute("SELECT table_name FROM gpkg_contents WHERE data_type IN ('features','attributes')")]
     n, first = 0, ""
     for t in feats:
-        cols = [r[1] for r in con.execute(f'PRAGMA table_info("{t}")') if r[2].upper().startswith("TEXT")]
+        cols = [r[1] for r in con.execute(f'PRAGMA table_info("{_sql(t)}")') if r[2].upper().startswith("TEXT")]
         for c in cols:
-            for (v,) in con.execute(f'SELECT "{c}" FROM "{t}" WHERE "{c}" LIKE \'%:\\%\' OR "{c}" LIKE \'%:/%\' '
-                                    f'OR "{c}" LIKE \'\\\\%\' LIMIT 50'):
+            for (v,) in con.execute(f'SELECT "{_sql(c)}" FROM "{_sql(t)}" WHERE "{_sql(c)}" LIKE \'%:\\%\' OR "{_sql(c)}" LIKE \'%:/%\' '
+                                    f'OR "{_sql(c)}" LIKE \'\\\\%\' LIMIT 50'):
                 if isinstance(v, str) and _PATH.search(v):
                     n += 1
                     first = first or v
@@ -217,18 +226,20 @@ def _shp(path, rc, opt):
                 with open(full, "w", encoding="utf-8") as fh:
                     fh.write(nt)
     drop = (opt.get("drop_fields") or {})
-    fields = drop.get(stem) or drop.get("*") or []
+    fields = set(drop.get(stem, [])) | set(drop.get("*", []))
     if fields:
         from osgeo import ogr
         ds = ogr.Open(path, 1)
-        if ds is not None:
-            lyr = ds.GetLayer(0)
-            for f in fields:
-                i = lyr.GetLayerDefn().GetFieldIndex(f)
-                if i >= 0:
-                    lyr.DeleteField(i)
-                    rc.add("hidden fields", 1, f)
-            ds = None
+        if ds is None:
+            raise OSError(path)
+        lyr = ds.GetLayer(0)
+        for f in fields:
+            i = lyr.GetLayerDefn().GetFieldIndex(f)
+            if i >= 0:
+                if lyr.DeleteField(i) != 0:
+                    raise OSError(path)
+                rc.add("hidden fields", 1, f)
+        ds = None
 
 
 # ---- DXF -------------------------------------------------------------------------------------------------------
@@ -241,12 +252,12 @@ def _dxf(path, rc, opt):
     with open(path, "rb") as fh:
         raw = fh.read()
     nl = b"\r\n" if b"\r\n" in raw[:4096] else b"\n"
-    enc = "utf-8"
+    enc = "cp1256" if re.search(rb"ANSI[_ ]?1256", raw[:65536], re.I) else "utf-8"
     try:
-        text = raw.decode("utf-8")
+        text = raw.decode(enc)
     except UnicodeDecodeError:
-        enc = "cp1252"
-        text = raw.decode(enc, errors="replace")
+        enc = "cp1256" if enc == "cp1256" else "cp1252"
+        text = raw.decode(enc, errors="surrogateescape")
     lines = text.split(nl.decode())
     names = opt["names"]
     in_header, var = False, None
@@ -285,7 +296,7 @@ def _dxf(path, rc, opt):
                     rc.add("user names", 1, "")
     rc.add("paths of this computer", paths, first)
     with open(path, "wb") as fh:
-        fh.write(nl.decode().join(lines).encode(enc, errors="replace"))
+        fh.write(nl.decode().join(lines).encode(enc, errors="surrogateescape"))
 
 
 # ---- KML / KMZ -------------------------------------------------------------------------------------------------
@@ -349,11 +360,30 @@ _XL_TAGS = ("dc:creator", "cp:lastModifiedBy", "Company", "Manager", "cp:lastPri
 
 
 def _xlsx(path, rc, opt):
+    drop = opt.get("drop_fields") or {}
+    if drop:
+        from openpyxl import load_workbook
+        book = load_workbook(path)
+        count = 0
+        for sheet in book:
+            fields = set(drop.get("*", ())) | set(drop.get(sheet.title, ()))
+            for cell in reversed(sheet[1]):
+                if cell.value in fields:
+                    sheet.delete_cols(cell.column)
+                    count += 1
+        if count:
+            tmp = path + ".scrub.xlsx"
+            book.save(tmp)
+            os.replace(tmp, path)
+            rc.add("hidden fields", count)
+        book.close()
+
     def fn(name, data):
         low = name.lower()
         if low == "docprops/custom.xml":
             rc.add("custom document properties", 1, "")
-            return None
+            return (b'<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/'
+                    b'2006/custom-properties"/>')
         if low in ("docprops/core.xml", "docprops/app.xml"):
             t = data.decode("utf-8", errors="replace")
             for tag in _XL_TAGS:
@@ -518,5 +548,9 @@ def scrub_file(path, out_path=None, options=None):
                 opt["drop_fields"] = dk
         else:
             shutil.copy2(path, out_path)
+    stem = os.path.splitext(os.path.basename(path))[0]
+    drop = opt.get("drop_fields") or {}
+    if stem in drop and ext != ".gpkg":
+        opt["drop_fields"] = dict(drop, **{"*": sorted(set(drop.get("*", [])) | set(drop[stem]))})
     fn(target, rc, opt)
     return rc

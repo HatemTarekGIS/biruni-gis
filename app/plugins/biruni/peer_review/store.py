@@ -111,6 +111,7 @@ def commit(layer, authors, reviewers, aql=0.01, ltpd=0.05, alpha=0.05, beta=0.10
                                                        for fid in fids],
             "plans": {c: [p["n"], p["c"]] for c, p in plans.items()},
             "risk": [aql, ltpd, alpha, beta], "reviewers": sorted(rev_codes)}
+    body["reviewer_hashes"] = {c: _name_hash(c, n) for c, n in rev_codes.items()}
     commitment = hashlib.sha256(b"biruni-review-commit-1\n" + _canon(body)).hexdigest()
     return {"id": uuid.uuid4().hex[:12], "secret": secret, "commitment": commitment, "committed": _now(),
             "layer": layer.name(), "source": _source(layer), "body": body, "plans": plans, "lots": lots,
@@ -141,6 +142,32 @@ def _sample(body, seed):
             picked.append((k, code) + keys[k])
     given = sampling.assign(seed, [(k, code) for k, code, _f, _p in picked], body["reviewers"])
     return [[fid, pr, code, given.get(k, "")] for k, code, fid, pr in picked]
+
+
+def _name_hash(code, name):
+    return hashlib.sha256(_canon([code, name])).hexdigest()
+
+
+def matches(record, rows, sample):
+    hashes = record["body"].get("reviewer_hashes")
+    names = names_of(record["id"]) if hashes is None else {}
+    actual = {r["feature"]: r for r in rows}
+    if len(actual) != len(rows) or len(rows) != len(sample):
+        return False
+    for fid, pr, lot, code in sample:
+        row = actual.get(fid)
+        if not row or row["lot"] != lot or row["print"] != pr:
+            return False
+        name = row["reviewer"] or ""
+        if not code:
+            if name:
+                return False
+        elif hashes is not None:
+            if _name_hash(code, name) != hashes.get(code):
+                return False
+        elif code in names and names[code] != name:      # only the computer that drew knows the names of an old draw
+            return False
+    return True
 
 
 def record_of(draw):
@@ -368,19 +395,26 @@ def results(reviews, record, names=None, conf=0.95):
 def csv_text(res):
     head = ["lot", "name", "features", "sample", "accept_up_to", "reviewed", "errors", "estimate_pct",
             "upper_pct", "low_pct", "high_pct", "decision"]
-    lines = [",".join(head)]
+    import csv
+    import io
+    out = io.StringIO(newline="")
+    writer = csv.writer(out, lineterminator="\r\n")
+    writer.writerow(head)
+
+    def emit(values):
+        writer.writerow("'" + str(v) if str(v).lstrip().startswith(("=", "+", "-", "@")) else v for v in values)
 
     def pct(b, k):
         return f"{100 * b[k]:.2f}" if b else ""
 
     for r in res["lots"]:
         b = r["bounds"]
-        lines.append(",".join(str(v).replace(",", " ") for v in (
+        emit((
             r["lot"], r["name"], r["N"], r["n"], r["c"], r["done"], r["errors"], pct(b, "rate"),
-            pct(b, "upper_rate"), pct(b, "lo_rate"), pct(b, "hi_rate"), r["decision"])))
+            pct(b, "upper_rate"), pct(b, "lo_rate"), pct(b, "hi_rate"), r["decision"]))
     t = res["total"]
-    lines.append(",".join(str(v) for v in ("ALL", "", t["N"] if t else "", "", "", t["n"] if t else "",
+    emit(("ALL", "", t["N"] if t else "", "", "", t["n"] if t else "",
                                            t["x"] if t else "", pct(t, "rate"), pct(t, "upper_rate"),
-                                           pct(t, "lo_rate"), pct(t, "hi_rate"), res["decision"])))
-    return "\n".join(lines) + "\n"
+                                           pct(t, "lo_rate"), pct(t, "hi_rate"), res["decision"]))
+    return out.getvalue()
 

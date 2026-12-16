@@ -131,7 +131,23 @@ def parse_shard(blob, owner=None):
     return hdr, idx, share, data
 
 
+def valid_pack(value):
+    import re
+    return isinstance(value, str) and re.fullmatch("[0-9a-f]{16,64}", value) is not None
+
+
+def checked(value):
+    if not valid_pack(value):
+        raise VaultError("a broken shard header")
+    return value
+
+
 def check_header(hdr, sig, owner=None):
+    if not isinstance(hdr, dict) or not isinstance(hdr.get("deps", []), list):
+        raise VaultError("a broken shard header")
+    checked(hdr.get("pack"))
+    for dep in hdr.get("deps", []):
+        checked(dep)
     try:
         ok = _crypto().verify(bytes.fromhex(hdr["owner"]), unb64u(sig), canonical(hdr))
     except Exception:  # noqa: BLE001
@@ -227,6 +243,7 @@ class Vault:
                 total INTEGER, new INTEGER, nfiles INTEGER);
             CREATE TABLE IF NOT EXISTS pack(id TEXT PRIMARY KEY, hdr TEXT, sig TEXT, k INTEGER, n INTEGER, ss INTEGER,
                 deps TEXT, ts REAL);
+            CREATE TABLE IF NOT EXISTS sample(pack TEXT, idx INTEGER, ranges TEXT, PRIMARY KEY(pack,idx));
             CREATE TABLE IF NOT EXISTS sent(cid TEXT PRIMARY KEY, pack TEXT, off INTEGER, len INTEGER);
             CREATE TABLE IF NOT EXISTS place(pack TEXT, idx INTEGER, member TEXT, name TEXT, ts REAL,
                 PRIMARY KEY(pack, idx, member));
@@ -299,7 +316,7 @@ class Vault:
             sig = sign_header(self.seed, hdr)
             mdir = os.path.join(self.root, "own", "manifests")
             os.makedirs(mdir, exist_ok=True)
-            with open(os.path.join(mdir, snap_id + ".json"), "w", encoding="utf-8") as f:
+            with open(os.path.join(mdir, checked(snap_id) + ".json"), "w", encoding="utf-8") as f:
                 json.dump(manifest, f)
             folder = os.path.join(self.root, "own", "out", pack_id)
             os.makedirs(folder, exist_ok=True)
@@ -344,6 +361,8 @@ class Vault:
         out = {}
         base = os.path.join(self.root, "own", "out")
         for pack in sorted(os.listdir(base)):
+            if not valid_pack(pack):
+                continue
             d = os.path.join(base, pack)
             if os.path.isdir(d):
                 items = {int(f[:-4]): os.path.join(d, f) for f in os.listdir(d) if f.endswith(".bvs")}
@@ -351,12 +370,27 @@ class Vault:
                     out[pack] = items
         return out
 
+    def sample_shard(self, pack, idx, blob):
+        # Keep digests only. A signed header has a hash of the whole shard, not of arbitrary ranges.
+        start = 8 + struct.unpack(">I", blob[4:8])[0]
+        ranges = []
+        for _ in range(32):
+            offset = start + secrets.randbelow(max(1, len(blob) - start - 4096 + 1))
+            ranges.append((offset, hashlib.sha256(blob[offset:offset+4096]).hexdigest()))
+        with self._lock:
+            self.db.execute("INSERT OR REPLACE INTO sample VALUES(?,?,?)", (checked(pack), idx, json.dumps(ranges)))
+            self.db.commit()
+
+    def challenge(self, pack, idx):
+        row = self.db.execute("SELECT ranges FROM sample WHERE pack=? AND idx=?", (checked(pack), idx)).fetchone()
+        return secrets.choice(json.loads(row[0])) if row else None
+
     def placed(self, pack, idx, member, name=""):
         """A holder confirmed it keeps shard idx of pack: remembered, and the waiting file goes."""
         with self._lock:
             self.db.execute("INSERT OR REPLACE INTO place VALUES(?,?,?,?,?)", (pack, int(idx), member, name, time.time()))
             self.db.commit()
-            p = os.path.join(self.root, "own", "out", pack, f"{int(idx)}.bvs")
+            p = os.path.join(self.root, "own", "out", checked(pack), f"{int(idx)}.bvs")
             if os.path.isfile(p):
                 os.remove(p)
                 try:
@@ -383,12 +417,12 @@ class Vault:
                 still.update(self.packs_of(sid))
             gone = sorted(mine - still)
             for p in gone:
-                for t in ("pack WHERE id=?", "sent WHERE pack=?", "place WHERE pack=?"):
+                for t in ("pack WHERE id=?", "sent WHERE pack=?", "place WHERE pack=?", "sample WHERE pack=?"):
                     self.db.execute("DELETE FROM " + t, (p,))
-                shutil_rm(os.path.join(self.root, "own", "out", p))
+                shutil_rm(os.path.join(self.root, "own", "out", checked(p)))
             self.db.commit()
             try:
-                os.remove(os.path.join(self.root, "own", "manifests", snap_id + ".json"))
+                os.remove(os.path.join(self.root, "own", "manifests", checked(snap_id) + ".json"))
             except OSError:
                 pass
             return gone
@@ -422,7 +456,7 @@ class Vault:
             s = man["snap"]
             mdir = os.path.join(self.root, "own", "manifests")
             os.makedirs(mdir, exist_ok=True)
-            with open(os.path.join(mdir, s["id"] + ".json"), "w", encoding="utf-8") as f:
+            with open(os.path.join(mdir, checked(s["id"]) + ".json"), "w", encoding="utf-8") as f:
                 json.dump(man, f)
             total = sum(f["size"] for f in s["files"])
             new = sum(v[2] for v in man["where"].values() if v[0] == pack)
@@ -455,7 +489,7 @@ class Vault:
         return write_files(man, lambda cid: self.chunks.get(cid), dest)
 
     def _own_manifest(self, snap_id):
-        p = os.path.join(self.root, "own", "manifests", snap_id + ".json")
+        p = os.path.join(self.root, "own", "manifests", checked(snap_id) + ".json")
         with open(p, encoding="utf-8") as f:
             return json.load(f)
 
@@ -468,6 +502,8 @@ class Vault:
         out = {}
         base = self.held_dir()
         for pack in os.listdir(base):
+            if not valid_pack(pack):
+                continue
             d = os.path.join(base, pack)
             if not os.path.isdir(d):
                 continue
@@ -492,24 +528,25 @@ class Vault:
     def held_bytes(self):
         return sum(v["bytes"] for v in self.held().values())
 
-    def keep_shard(self, blob, from_self=False):
+    def keep_shard(self, blob, from_self=False, owner=None, expected=None):
         """A shard someone placed here: checked, then kept. -> (pack, idx); VaultError when refused."""
-        hdr, idx, _share, _data = parse_shard(blob)
+        hdr, idx, _share, _data = parse_shard(blob, self.pub if from_self else owner)
+        if not (owner or from_self) or (expected and expected != (hdr["pack"], idx)):
+            raise VaultError("a shard of another owner")
+        old = self.held().get(hdr["pack"])
+        if old and old["owner"] != hdr["owner"]:
+            raise VaultError("a shard of another owner")
         sig = json.loads(blob[8:8 + struct.unpack(">I", bytes(blob[4:8]))[0]].decode("utf-8"))["sig"]
         if self.held_bytes() + len(blob) > self.quota:
             raise VaultError("no room left in the space this computer gives the team")
         d = os.path.join(self.held_dir(), hdr["pack"])
         os.makedirs(d, exist_ok=True)
-        with open(os.path.join(d, "hdr.json"), "w", encoding="utf-8") as f:
-            json.dump({"hdr": hdr, "sig": sig}, f)
-        tmp = os.path.join(d, f"{idx}.bvs.tmp")
-        with open(tmp, "wb") as f:
-            f.write(bytes(blob))
-        os.replace(tmp, os.path.join(d, f"{idx}.bvs"))
+        _crypto().atomic_write(os.path.join(d, "hdr.json"), canonical({"hdr": hdr, "sig": sig}))
+        _crypto().atomic_write(os.path.join(d, f"{idx}.bvs"), blob)
         return hdr["pack"], idx
 
     def held_shard(self, pack, idx):
-        with open(os.path.join(self.held_dir(), pack, f"{int(idx)}.bvs"), "rb") as f:
+        with open(os.path.join(self.held_dir(), checked(pack), f"{int(idx)}.bvs"), "rb") as f:
             return f.read()
 
     # A signed drop never deletes at once: the shards are kept DROP_GRACE more days and only then removed, so a
@@ -519,7 +556,7 @@ class Vault:
         now = time.time() if now is None else now
         n = 0
         for pack in packs:
-            d = os.path.join(self.held_dir(), str(pack))
+            d = os.path.join(self.held_dir(), checked(pack))
             info = self.held().get(str(pack))
             if info and info["owner"] == owner:
                 p = os.path.join(d, "drop.json")
@@ -534,7 +571,7 @@ class Vault:
         n = 0
         for pack in packs:
             info = self.held().get(str(pack))
-            p = os.path.join(self.held_dir(), str(pack), "drop.json")
+            p = os.path.join(self.held_dir(), checked(pack), "drop.json")
             if info and info["owner"] == owner and os.path.isfile(p):
                 os.remove(p)
                 n += 1
@@ -546,7 +583,7 @@ class Vault:
         gone = []
         for pack, info in self.held().items():
             if info.get("purge") is not None and info["purge"] <= now:
-                d = os.path.join(self.held_dir(), pack)
+                d = os.path.join(self.held_dir(), checked(pack))
                 for fn in os.listdir(d):
                     os.remove(os.path.join(d, fn))
                 os.rmdir(d)
@@ -569,7 +606,7 @@ class Vault:
             n = len(by_idx)
             for i in range(n):
                 folder = folders[i % len(folders)]
-                d = os.path.join(folder, "BiruniVault", pack)
+                d = os.path.join(folder, "BiruniVault", checked(pack))
                 os.makedirs(d, exist_ok=True)
                 with open(os.path.join(d, f"{i}.bvs"), "wb") as f:
                     f.write(by_idx[i])

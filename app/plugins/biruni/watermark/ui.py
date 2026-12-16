@@ -173,7 +173,11 @@ class WhoDialog(QDialog):
         if lyr is None:
             self.out.setText(tr("Choose the layer."))
             return None
-        text, best = describe(lyr, reg)
+        try:
+            text, best = describe(lyr, reg)
+        except core.WatermarkError as e:
+            self.out.setText(str(e))
+            return None
         self.out.setText(text)
         return best
 
