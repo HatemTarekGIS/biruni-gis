@@ -4,7 +4,7 @@ import datetime
 import os
 import struct
 
-from qgis.core import (Qgis, QgsFeature, QgsFeatureSink, QgsField, QgsFields, QgsProcessing,
+from qgis.core import (Qgis, QgsFeature, QgsFeatureRequest, QgsFeatureSink, QgsField, QgsFields, QgsProcessing,
                        QgsProcessingException, QgsProcessingParameterBoolean, QgsProcessingParameterEnum,
                        QgsProcessingParameterFeatureSink, QgsProcessingParameterFeatureSource,
                        QgsProcessingParameterField, QgsProcessingParameterString, QgsVectorLayer)
@@ -12,7 +12,7 @@ from qgis.PyQt.QtCore import QDate, QDateTime, QMetaType
 
 from .. import arabic_text as at
 from ..i18n import tr
-from .base import BiruniAlgorithm
+from .base import BiruniAlgorithm, keep_alive
 
 TEXT_TYPES = (QMetaType.Type.QString,)
 # .cpg contents GDAL understands for each code page
@@ -87,6 +87,39 @@ def write_cpg(shp_path, encoding):
 
 def _is_text_field(field):
     return field.type() in TEXT_TYPES
+
+
+def _repair(text, skip_mojibake, do_moj, do_rev, do_forms, digits, do_tat):
+    """(repaired text, [what was done]) - the same text always gives the same answer."""
+    new, rules = text, []
+    if do_moj and not skip_mojibake:
+        fixed, how = at.fix_mojibake(new)
+        if how:
+            new = fixed
+            rules.append(tr("wrong code page ({how})").format(how=how))
+    if do_rev and at.is_reversed(new):
+        new = at.fix_reversed(new)
+        rules.append(tr("back to front"))
+    if do_forms:
+        u = at.unshape(new)
+        if u != new:
+            new = u
+            rules.append(tr("presentation forms"))
+    if digits == 1:
+        u = at.to_latin_digits(new)
+    elif digits == 2:
+        u = at.to_arabic_digits(new)
+    else:
+        u = new
+    if u != new:
+        new = u
+        rules.append(tr("digits"))
+    if do_tat:
+        u = at.remove_tatweel(new)
+        if u != new:
+            new = u
+            rules.append(tr("tatweel"))
+    return new, rules
 
 
 class ArabicTextDoctor(BiruniAlgorithm):
@@ -186,6 +219,7 @@ class ArabicTextDoctor(BiruniAlgorithm):
                     dbf_text_pos[i] = k
                     k += 1
         counts = {}
+        memo = {}          # a column holds far fewer different texts than rows: each is repaired once
 
         def note(rule):
             counts[rule] = counts.get(rule, 0) + 1
@@ -212,33 +246,14 @@ class ArabicTextDoctor(BiruniAlgorithm):
                         if dec is not None and dec != new and at.arabic_quality(dec) > at.arabic_quality(new):
                             new = dec
                             rules.append(tr("code page {enc}").format(enc=encoding))
-                if do_moj and not rules:
-                    fixed, how = at.fix_mojibake(new)
-                    if how:
-                        new = fixed
-                        rules.append(tr("wrong code page ({how})").format(how=how))
-                if do_rev and at.is_reversed(new):
-                    new = at.fix_reversed(new)
-                    rules.append(tr("back to front"))
-                if do_forms:
-                    u = at.unshape(new)
-                    if u != new:
-                        new = u
-                        rules.append(tr("presentation forms"))
-                if digits == 1:
-                    u = at.to_latin_digits(new)
-                elif digits == 2:
-                    u = at.to_arabic_digits(new)
-                else:
-                    u = new
-                if u != new:
-                    new = u
-                    rules.append(tr("digits"))
-                if do_tat:
-                    u = at.remove_tatweel(new)
-                    if u != new:
-                        new = u
-                        rules.append(tr("tatweel"))
+                key = (new, bool(rules))
+                hit = memo.get(key)
+                if hit is None:
+                    hit = _repair(new, bool(rules), do_moj, do_rev, do_forms, digits, do_tat)
+                    if len(memo) < 300_000:
+                        memo[key] = hit
+                new, more = hit
+                rules = rules + more
                 if new != old:
                     attrs[i] = new
                     for r in rules:
@@ -251,6 +266,8 @@ class ArabicTextDoctor(BiruniAlgorithm):
             out.setGeometry(feat.geometry())
             out.setAttributes(attrs)
             sink.addFeature(out, QgsFeatureSink.Flag.FastInsert)
+            if not n & 1023:
+                keep_alive()
             feedback.setProgress(100 * n / total)
         changed = sum(counts.values())
         if counts:
@@ -306,10 +323,15 @@ class HijriDates(BiruniAlgorithm):
         suffix = self.parameterAsBool(parameters, self.SUFFIX, context)
         new_name = (self.parameterAsString(parameters, self.NEW_FIELD, context) or "").strip()
 
-        values = [f[fi] for f in source.getFeatures()]
+        request = QgsFeatureRequest().setSubsetOfAttributes([fi])
+        request.setFlags(QgsFeatureRequest.Flag.NoGeometry)
         if direction == 0:
-            hijri = sum(1 for v in values if _looks_hijri(v))
-            greg = sum(1 for v in values if _as_date(v) is not None and not _looks_hijri(v))
+            hijri = greg = 0
+            for value, n in _distinct(source, request, fi).items():
+                if _looks_hijri(value[1]):
+                    hijri += n
+                elif _as_date(value[1]) is not None:
+                    greg += n
             direction = 1 if hijri >= greg else 2
             feedback.pushInfo(tr("The field holds {kind} dates.").format(
                 kind=tr("Hijri") if direction == 1 else tr("Gregorian")))
@@ -325,43 +347,80 @@ class HijriDates(BiruniAlgorithm):
                                              source.sourceCrs())
         done = failed = approx = 0
         total = source.featureCount() or 1
+        st_exact, st_approx, st_bad = tr("exact"), tr("approximate (±1 day)"), tr("not a date")
+        memo = {}            # the same text is converted once: a field holds far fewer dates than rows
         for n, feat in enumerate(source.getFeatures()):
             if feedback.isCanceled():
                 return {}
             v = feat[fi]
-            out_v, status = None, ""
-            if v is not None and not (hasattr(v, "isNull") and v.isNull()) and str(v).strip():
-                try:
-                    if to_greg:
-                        ymd = at.parse_hijri(v)
-                        if ymd:
-                            d, exact = at.hijri_to_gregorian(*ymd)
-                            out_v = QDate(d.year, d.month, d.day)
-                    else:
-                        d = _as_date(v)
-                        if d:
-                            ymd, exact = at.gregorian_to_hijri(d)
-                            out_v = at.format_hijri(ymd, pattern, arabic, suffix)
-                except ValueError:
-                    out_v = None
-                if out_v is None:
-                    failed += 1
-                    status = tr("not a date")
-                else:
-                    done += 1
-                    if exact:
-                        status = tr("exact")
-                    else:
-                        approx += 1
-                        status = tr("approximate (±1 day)")
+            key = _memo_key(v)
+            hit = memo.get(key)
+            if hit is None:
+                hit = memo[key] = self._convert(v, to_greg, pattern, arabic, suffix, st_exact, st_approx, st_bad)
+            out_v, status, kind = hit
+            if kind == 1:
+                done += 1
+            elif kind == 2:
+                done += 1
+                approx += 1
+            elif kind == 3:
+                failed += 1
             f = QgsFeature(fields)
             f.setGeometry(feat.geometry())
             f.setAttributes(feat.attributes() + [out_v, status])
             sink.addFeature(f, QgsFeatureSink.Flag.FastInsert)
-            feedback.setProgress(100 * n / total)
+            if n % 1000 == 0:
+                feedback.setProgress(100 * n / total)
         feedback.pushInfo(tr("Converted {d}, not understood {f}, approximate {a}.").format(d=done, f=failed, a=approx))
         return {self.OUTPUT: sink_id, "CONVERTED": done, "FAILED": failed, "APPROXIMATE": approx,
                 "FIELD_NAME": new_name}
+
+    @staticmethod
+    def _convert(v, to_greg, pattern, arabic, suffix, st_exact, st_approx, st_bad):
+        """(new value, status text, 0 empty / 1 exact / 2 approximate / 3 not a date) of one cell."""
+        if v is None or (hasattr(v, "isNull") and v.isNull()) or not str(v).strip():
+            return None, "", 0
+        out_v, exact = None, True
+        try:
+            if to_greg:
+                ymd = at.parse_hijri(v)
+                if ymd and 1 <= ymd[0] <= HIJRI_LAST_YEAR:      # 2024/03/11 is a Gregorian date, not Hijri 2024
+                    d, exact = at.hijri_to_gregorian(*ymd)
+                    out_v = QDate(d.year, d.month, d.day)
+            else:
+                d = _as_date(v)
+                if d:
+                    ymd, exact = at.gregorian_to_hijri(d)
+                    out_v = at.format_hijri(ymd, pattern, arabic, suffix)
+        except ValueError:
+            out_v = None
+        if out_v is None:
+            return None, st_bad, 3
+        return out_v, (st_exact if exact else st_approx), (1 if exact else 2)
+
+
+HIJRI_LAST_YEAR = 1699      # a "Hijri" year of 1700 or more is a Gregorian year (1700-2300), never a Hijri date
+
+
+def _memo_key(v):
+    """A hashable key for a cell: equal cells give equal keys (QDate and NULL are not always hashable)."""
+    if v is None or (hasattr(v, "isNull") and v.isNull()):
+        return None
+    if isinstance(v, (QDate, QDateTime)):
+        return (type(v).__name__, v.toString("yyyy-MM-dd HH:mm:ss.zzz") if isinstance(v, QDateTime)
+                else v.toString("yyyy-MM-dd"))
+    return (type(v).__name__, str(v))
+
+
+def _distinct(source, request, fi):
+    """{(key, value): rows} of the distinct values of one field, reading the table once."""
+    counts, firsts = {}, {}
+    for feat in source.getFeatures(request):
+        v = feat[fi]
+        key = _memo_key(v)
+        counts[key] = counts.get(key, 0) + 1
+        firsts.setdefault(key, v)
+    return {(k, firsts[k]): n for k, n in counts.items()}
 
 
 def _looks_hijri(v):

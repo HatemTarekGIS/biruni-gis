@@ -219,6 +219,27 @@ class Result:
         self.emptied = 0           # polygons the cleaning would leave with nothing: left
 
 
+def _keep_heights(old, new):
+    """The cleaning moves and adds vertices and the engine takes the heights of the neighbours for them: every vertex
+    gets the height of the vertex of its own parcel it came from (the same place, or the nearest one)."""
+    import numpy as np
+
+    sh = _shapely()
+    if not sh.has_z(old) or sh.is_empty(new):
+        return new
+    o = sh.get_coordinates(old, include_z=True)
+    n = sh.get_coordinates(new, include_z=True)
+    if not len(o) or not len(n):
+        return new
+    heights = np.empty(len(n))
+    for start in range(0, len(n), 2000):                 # in blocks: a big parcel does not need a big matrix
+        block = n[start:start + 2000, :2]
+        d = ((block[:, None, :] - o[None, :, :2]) ** 2).sum(axis=2)
+        heights[start:start + 2000] = o[d.argmin(axis=1), 2]
+    n[:, 2] = heights
+    return sh.set_coordinates(new, n)
+
+
 def _write(layer, fids, before, after, curved, note):
     sh = _shapely()
     res = Result()
@@ -232,6 +253,8 @@ def _write(layer, fids, before, after, curved, note):
             continue
         if sh.equals_exact(sh.normalize(old), sh.normalize(new), 0.0):
             continue
+        if QgsWkbTypes.hasZ(layer.wkbType()):
+            new = _keep_heights(old, new)
         g = _to_layer_geom(layer, new)
         if g is None:
             res.split += 1

@@ -9,7 +9,7 @@ import math
 import re
 from dataclasses import dataclass, field
 
-from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsDistanceArea, QgsFeature, QgsFeatureSink, QgsField,
+from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeature, QgsFeatureSink, QgsField,
                        QgsFields, QgsGeometry, QgsLineString, QgsMultiLineString, QgsPointXY,
                        QgsProcessingException, QgsProcessingParameterCrs, QgsProcessingParameterEnum,
                        QgsProcessingParameterFeatureSink, QgsProcessingParameterFeatureSource,
@@ -18,11 +18,12 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsDistanceArea, QgsF
                        QgsProcessingParameterPoint, QgsProcessingParameterString)
 from qgis.PyQt.QtCore import QMetaType
 
+from ..field_photos.archive_xlsx import append_safe_row
 from .. import bearings as brg
 from .. import deed_languages as dl
 from ..arabic_text import light_normalise, normalise, number_from_match, parse_length, words_to_number
 from ..i18n import is_rtl, tr
-from .base import BiruniAlgorithm
+from .base import BiruniAlgorithm, equal_area_crs, ground_measure
 
 DIRS = ("N", "E", "S", "W")
 DIR_NAMES = {"N": "North", "E": "East", "S": "South", "W": "West"}
@@ -641,6 +642,18 @@ def survey_sides(pts, deed=None, measure=None):
     return sides
 
 
+def _point_back(back, p):
+    q = back.transform(QgsPointXY(*p))
+    return q.x(), q.y()
+
+
+def _ground_length(da, back):
+    """A length function for survey_sides: the ground distance between two points of the local metric system."""
+    def measure(p, q):
+        return da.measureLine(QgsPointXY(*_point_back(back, p)), QgsPointXY(*_point_back(back, q)))
+    return measure
+
+
 VERDICTS = {"match": "Matches", "within": "Within tolerance", "fail": "Does not match", "unread": "Deed not read"}
 
 
@@ -724,13 +737,8 @@ class DeedVsSurvey(BiruniAlgorithm):
         pct_tol = self.parameterAsDouble(parameters, self.PCT_TOL, context)
         area_tol = self.parameterAsDouble(parameters, self.AREA_TOL, context)
         crs = source.sourceCrs()
-        da = QgsDistanceArea()
-        if crs.isGeographic():
-            da.setSourceCrs(crs, context.transformContext())
-            da.setEllipsoid(context.ellipsoid() or "EPSG:7030")
-            measure = lambda p, q: da.measureLine(QgsPointXY(*p), QgsPointXY(*q))  # noqa: E731
-        else:
-            measure = None
+        geographic = crs.isGeographic()
+        da = ground_measure(crs, context) if geographic else None
 
         sf = QgsFields()
         for name, t in (("parcel_id", QMetaType.Type.LongLong), ("direction", QMetaType.Type.QString),
@@ -761,8 +769,22 @@ class DeedVsSurvey(BiruniAlgorithm):
             t = feat.attributes()[fidx] if fidx >= 0 else None
             t = str(t) if t not in (None, "") and str(t).strip() and str(t) != "NULL" else text
             deed = parse_deed(t)
-            pts = _ring(g)
-            survey_area = da.measureArea(g) if crs.isGeographic() else abs(g.area())
+            back = None
+            measure = None
+            if geographic:
+                # a parcel in degrees: the sides are found in a metric system centred on it, and measured on the ground
+                c = g.centroid().asPoint()
+                local = equal_area_crs(c.x(), c.y(), crs)
+                to_local = QgsCoordinateTransform(crs, local, context.transformContext())
+                back = QgsCoordinateTransform(local, crs, context.transformContext())
+                lg = QgsGeometry(g)
+                lg.transform(to_local)
+                pts = _ring(lg)
+                measure = _ground_length(da, back)
+                survey_area = da.measureArea(g)
+            else:
+                pts = _ring(g)
+                survey_area = abs(g.area())
             pg = QgsGeometry(g)
             pg.convertToMultiType()
             out = QgsFeature(pf)
@@ -781,6 +803,8 @@ class DeedVsSurvey(BiruniAlgorithm):
                 lf = QgsFeature(sf)
                 parts = QgsMultiLineString()
                 for p, q, _ in sides[d]:
+                    if back is not None:
+                        p, q = _point_back(back, p), _point_back(back, q)
                     parts.addGeometry(QgsLineString([QgsPointXY(*p), QgsPointXY(*q)]))
                 lf.setGeometry(QgsGeometry(parts))
                 lf.setAttributes([feat.id(), tr(DIR_NAMES[d]), dl, sl, None if diff is None else round(diff, 4),
@@ -835,7 +859,7 @@ def write_report(path, parcels, sides):
             c.font, c.fill = head, fill
             c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         for r in rows:
-            ws.append(r)
+            append_safe_row(ws, r)
             if verdict_col is not None and r[verdict_col] in colours:
                 ws.cell(ws.max_row, verdict_col + 1).fill = PatternFill("solid", fgColor=colours[r[verdict_col]])
         for col in ws.columns:

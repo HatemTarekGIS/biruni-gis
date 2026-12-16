@@ -11290,5 +11290,17 @@
  "Make a new link? The link in use stops at once, for everyone who has it.": "Yeni bir bağlantı oluşturulsun mu? Şu anki bağlantı, sahip olan herkes için hemen durur.",
  "The passphrase is too short: at least 8 characters.": "Parola çok kısa: en az 8 karakter.",
  "Withdraw the card": "Kartı geri çek",
- "It looks personal, so it is hidden unless you untick it.": "Kişisel görünüyor; işaretini kaldırmadıkça gizli kalır."
+ "It looks personal, so it is hidden unless you untick it.": "Kişisel görünüyor; işaretini kaldırmadıkça gizli kalır.",
+ "Divides parcels with parallel cut lines: into equal parts, into parts of a given area (the remainder becomes the last part), or cuts off one part of a given area. The cut lines run parallel or perpendicular to the longest side, or along a bearing you choose. Each area is found to within 0.0001 m². Works on concave and multi-part parcels; parcels in degrees are measured on the ground, in an equal-area system centred on each parcel. Tick 'Selected features only' to divide just the selected parcels.": "Parselleri paralel kesme çizgileriyle böler: eşit parçalara, belirli bir alanda parçalara (kalan son parça olur) ya da belirli alanda bir parça ayırır. Kesme çizgileri en uzun kenara paralel veya dik ya da seçtiğiniz bir açıklık boyunca uzanır. Her alan 0,0001 m² hassasiyetle bulunur. İçbükey ve çok parçalı parsellerde çalışır; derece cinsindeki parseller yer üzerinde, her parselin merkezinde alan korumalı bir sistemde ölçülür. Yalnızca seçili parselleri bölmek için 'Yalnızca seçili öğeler'i işaretleyin.",
+ "The layer is in degrees: areas and limits are in square metres on the ground.": "Katman derece cinsinden: alanlar ve sınırlar yer üzerinde metrekare cinsindendir.",
+ "{n} rows without a bearing or a distance were left out of the traverse.": "Açıklığı veya uzunluğu olmayan {n} satır poligondan çıkarıldı.",
+ "Height changed by up to {d} m": "Yükseklik en çok {d} m değişti",
+ "The new version has no field {field}.": "Yeni sürümde {field} alanı yok.",
+ "Vetted free WMS and XYZ services (NASA GIBS, USGS, Copernicus) whose terms allow commercial use. Licence and attribution are written into every added layer's metadata.": "Koşulları ticari kullanıma izin veren, incelenmiş ücretsiz WMS ve XYZ hizmetleri (NASA GIBS, USGS, Copernicus). Lisans ve kaynak bilgisi eklenen her katmanın meta verisine yazılır.",
+ "CC BY 4.0 (commercial use permitted with attribution)": "CC BY 4.0 (kaynak gösterilerek ticari kullanım serbest)",
+ "Public Domain (NASA Open Data — commercial use permitted, no implied endorsement)": "Kamu malı (NASA açık verisi: ticari kullanım serbest, onay anlamına gelmez)",
+ "Public Domain (U.S. Federal Government work — commercial use permitted)": "Kamu malı (ABD federal hükümeti çalışması: ticari kullanım serbest)",
+ "This project has no vector layers to count.": "Bu projede sayılacak vektör katmanı yok.",
+ "Feature counts are shown in the Layers panel.": "Öğe sayıları Katmanlar panelinde gösteriliyor.",
+ "Feature counts are hidden.": "Öğe sayıları gizlendi."
 }

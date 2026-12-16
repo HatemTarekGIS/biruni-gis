@@ -537,7 +537,7 @@ CATALOG = {c.id: c for c in [
            "live residual table, and save as GeoTIFF."),
     _c("spatial_filter", "Show Only\nInside Area", "filter-cog", run=lambda p: _spatial_filter(p, True)),
     _c("spatial_filter_clear", "Show Everything", "filter-off", run=lambda p: _spatial_filter(p, False)),
-    _c("feature_counts", "Feature Counts in Layers", "list-numbers", run=lambda p: _feature_counts()),
+    _c("feature_counts", "Feature Counts in Layers", "list-numbers", run=lambda p: _feature_counts(p)),
     _c("four_colors", "4-Colour\nMap", "color-swatch", alg="biruni:fourcolors"),
     _c("light_mode", "Low-Resource\nMode", "feather", run=lambda p: _light_mode(p)),
     _c("free_memory", "Free Memory", "memory", run=lambda p: _mod("performance").free_memory_command(p)),
@@ -808,10 +808,15 @@ def _light_mode(p):
     performance.toggle(p)
 
 
-def _feature_counts():
+def _feature_counts(p):
     from . import layer_info
+    from .i18n import tr
+    from .version import APP_NAME
 
-    layer_info.set_feature_counts(not layer_info.feature_counts_shown())
+    on = not layer_info.feature_counts_shown()
+    text = (tr("This project has no vector layers to count.") if not layer_info.set_feature_counts(on) else
+            tr("Feature counts are shown in the Layers panel.") if on else tr("Feature counts are hidden."))
+    p.iface.messageBar().pushInfo(APP_NAME, text)
 
 
 def _smart_table(p):

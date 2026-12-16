@@ -7,6 +7,7 @@ Every changed cell is listed in a "changes" table."""
 import datetime as dt
 import re
 from collections import Counter, defaultdict
+from functools import lru_cache
 
 from qgis.core import (Qgis, QgsFeature, QgsFeatureRequest, QgsFeatureSink, QgsField, QgsFields,
                        QgsProcessingException, QgsProcessingParameterBoolean, QgsProcessingParameterEnum,
@@ -16,7 +17,7 @@ from qgis.PyQt.QtCore import QDate, QMetaType
 
 from ..arabic_text import number_from_match
 from ..i18n import tr
-from .base import BiruniAlgorithm
+from .base import BiruniAlgorithm, keep_alive
 
 MODES = ["Keep as it is", "UPPER CASE", "lower case", "Title Case"]   # Latin letters only
 KIND_LABELS = {"integer": "whole numbers", "decimal": "decimal numbers", "date": "dates",
@@ -32,6 +33,14 @@ _SEPARATORS = re.compile(r"(?<=\d)[٫٬](?=\d)")
 _LETTERS = str.maketrans("أإآٱىة", "اااايه")
 PLACEHOLDERS = {"-", "--", "---", "—", "–", "_", "__", ".", "..", "...", "?", "??", "n/a", "na", "#n/a", "n.a.",
                 "null", "<null>", "none", "nil", "nan", "لا يوجد", "لايوجد", "لا شيء", "لاشيء", "لا شئ", "لاشئ"}
+# nothing to clean in a value that has none of these: the common case is decided by one search
+_DIRTY = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u00ad\u061c\u180e"
+                    r"\u0640\u0660-\u0669\u06f0-\u06f9\u066b\u066c]|[^\S ]|^ | $|  ")
+_ZWNJ = "\u200c"
+_INVISIBLE_NO_ZWNJ = re.compile(r"[\u200b\u200d-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u00ad\u061c\u180e]")
+_ARABIC_LETTER = "\u0621-\u064a\u066e-\u06d3"
+_STRAY_ZWNJ = re.compile(rf"(?<![{_ARABIC_LETTER}])\u200c|\u200c(?![{_ARABIC_LETTER}])")
+_PERSIAN_ONLY = re.compile("[\u067e\u0686\u0698\u06af\u06a9\u06cc]")     # pe, che, zhe, gaf, keheh, Persian yeh
 _NUM_FULL = re.compile(r"^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:[.,]\d+)?$")
 _YMD = re.compile(r"^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[ T]\d{1,2}:\d{2}(?::\d{2})?.*)?$")
 _DMY = re.compile(r"^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})(?:[ T]\d{1,2}:\d{2}(?::\d{2})?.*)?$")
@@ -45,9 +54,23 @@ def is_null(value):
     return value is None or (hasattr(value, "isNull") and value.isNull())
 
 
+def _drop_invisible(s):
+    """The invisible characters out. Persian writes a zero-width non-joiner inside words (می‌شود): in a Persian
+    text it stays between two letters."""
+    if _ZWNJ in s and _PERSIAN_ONLY.search(s):
+        return _STRAY_ZWNJ.sub("", _INVISIBLE_NO_ZWNJ.sub("", s))
+    return _INVISIBLE.sub("", s)
+
+
 def clean_text(value, invisible=True, spaces=True, digits=True, letters=False, case=0, placeholders=True,
                zero=False):
     """(cleaned value, [rules that changed it]). The value stays a str, or becomes None."""
+    if case == 0 and not letters and not _DIRTY.search(value):       # the fast path: nothing to change
+        if placeholders and (value == "" or value.casefold() in PLACEHOLDERS):
+            return None, ["empty"]
+        if zero and value in ("0", "0.0", "0.00"):
+            return None, ["zero"]
+        return value, []
     rules = []
     s = value
 
@@ -58,7 +81,7 @@ def clean_text(value, invisible=True, spaces=True, digits=True, letters=False, c
             s = new
 
     if invisible:
-        step(_INVISIBLE.sub("", s).replace(_TATWEEL, ""), "invisible")
+        step(_drop_invisible(s).replace(_TATWEEL, ""), "invisible")
     if spaces:
         step(_WS.sub(" ", _WIDE_SPACE.sub(" ", s)).strip(), "spaces")
     if digits:
@@ -81,6 +104,7 @@ def clean_text(value, invisible=True, spaces=True, digits=True, letters=False, c
 
 
 # ---- numbers and dates written as text --------------------------------------------------------------
+@lru_cache(maxsize=1 << 18)
 def parse_number_text(s):
     """A number from a whole text value ("1,250.5", "٢٠٫٥", "-3"); None when the text is more than a number."""
     t = _SEPARATORS.sub(lambda m: "." if m.group(0) == "٫" else ",", str(s).translate(_DIGITS)).strip()
@@ -91,6 +115,7 @@ def parse_number_text(s):
     return None if v is None else sign * v
 
 
+@lru_cache(maxsize=1 << 18)
 def _date_parts(s):
     t = str(s).translate(_DIGITS).strip()
     m = _YMD.match(t)
@@ -318,6 +343,7 @@ class CleanTable(BiruniAlgorithm):
         rows = []            # (feature, cleaned attribute list)
         cell_changes = []    # (fid, field index, old, new, rules)
         text_targets = [i for i in targets if fields.at(i).type() == QMetaType.Type.QString]
+        memo = {}          # a column holds far fewer different values than rows: each is cleaned once
         for n, f in enumerate(feats):
             if feedback.isCanceled():
                 return {}
@@ -327,8 +353,14 @@ class CleanTable(BiruniAlgorithm):
                 if is_null(old):
                     continue
                 if i in text_targets:
-                    new, rules = clean_text(str(old), p[self.INVISIBLE], p[self.SPACES], p[self.DIGITS],
-                                            p[self.LETTERS], case, p[self.PLACEHOLDERS], p[self.ZERO])
+                    key = str(old)
+                    hit = memo.get(key)
+                    if hit is None:
+                        hit = clean_text(key, p[self.INVISIBLE], p[self.SPACES], p[self.DIGITS], p[self.LETTERS],
+                                         case, p[self.PLACEHOLDERS], p[self.ZERO])
+                        if len(memo) < 300_000:
+                            memo[key] = hit
+                    new, rules = hit
                 elif p[self.ZERO] and isinstance(old, (int, float)) and not isinstance(old, bool) and old == 0:
                     new, rules = None, ["zero"]
                 else:
@@ -338,6 +370,8 @@ class CleanTable(BiruniAlgorithm):
                     counts.update(rules)
                     cell_changes.append((f.id(), i, old, new, rules))
             rows.append((f, attrs))
+            if not n & 1023:
+                keep_alive()
             feedback.setProgress(40 * n / total)
 
         # ---- 2. columns that are numbers / dates in disguise ---------------------------------------------
@@ -452,6 +486,8 @@ class CleanTable(BiruniAlgorithm):
                     for j, v in zip(new_idx, extra_values(n, attrs)):
                         if v is not None:
                             layer.changeAttributeValue(f.id(), j, v)
+                    if not n & 1023:
+                        keep_alive()
                     feedback.setProgress(40 + 50 * n / total)
             except Exception:
                 layer.endEditCommand()
@@ -474,6 +510,8 @@ class CleanTable(BiruniAlgorithm):
                     out.setGeometry(f.geometry())
                     out.setAttributes(attrs + extra_values(n, attrs))
                     sink.addFeature(out, QgsFeatureSink.Flag.FastInsert)
+                    if not n & 1023:
+                        keep_alive()
                     feedback.setProgress(40 + 50 * n / total)
                 results[self.OUTPUT] = dest
             else:

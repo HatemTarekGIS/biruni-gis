@@ -49,7 +49,7 @@ def key_text(v):
 
 
 class Rec:
-    __slots__ = ("fid", "geom", "work", "attrs", "values", "key", "ghash", "gtype")
+    __slots__ = ("fid", "geom", "work", "attrs", "values", "key", "ghash", "gtype", "zs")
 
 
 class CompareLayers(BiruniAlgorithm):
@@ -123,6 +123,7 @@ class CompareLayers(BiruniAlgorithm):
                 break
             r = Rec()
             r.fid = f.id()
+            r.zs = None
             g = f.geometry()
             if g is None or g.isNull() or g.isEmpty():
                 r.geom = r.work = None
@@ -138,6 +139,8 @@ class CompareLayers(BiruniAlgorithm):
                         w = QgsGeometry(g)
                 r.work = w
                 r.gtype = w.type()
+                if QgsWkbTypes.hasZ(w.wkbType()):
+                    r.zs = [v.z() for v in w.vertices()]
                 snapped = w.snappedToGrid(grid, grid)
                 r.ghash = (r.gtype, bytes(snapped.asWkb())) if not snapped.isNull() else None
             attrs = f.attributes()
@@ -246,6 +249,8 @@ class CompareLayers(BiruniAlgorithm):
         key_new = key_old = None
         if key:
             key_new = of_new.lookupField(key)
+            if key_new < 0:
+                raise QgsProcessingException(tr("The new version has no field {field}.").format(field=key))
             key_old = old_names.get(key.casefold())
             if key_old is None:
                 raise QgsProcessingException(tr("The old version has no field {field}.").format(field=key))
@@ -289,6 +294,12 @@ class CompareLayers(BiruniAlgorithm):
         feedback.pushInfo(tr("Matching features…"))
         if key:
             pairs, dup = self._match_by_key(old, new)
+            # features without a key value are matched by their geometry, not reported as deleted and added
+            done_old, done_new = {p[0] for p in pairs}, {p[1] for p in pairs}
+            free_old = {k: r for k, r in old.items() if r.key is None and k not in done_old}
+            free_new = {k: r for k, r in new.items() if r.key is None and k not in done_new}
+            if free_old and free_new:
+                pairs += self._match_by_geometry(free_old, free_new, search_w, feedback)
             if dup:
                 feedback.pushWarning(tr("{n} key values appear more than once: those features are matched in "
                                         "order.").format(n=dup))
@@ -373,6 +384,11 @@ class CompareLayers(BiruniAlgorithm):
                 elif o.gtype == Qgis.GeometryType.Line:
                     dl = round((n.work.length() - o.work.length()) * factor, 3)
             changed, details = [], []
+            if kind == UNCHANGED and o.zs and n.zs and len(o.zs) == len(n.zs):
+                dz = max((abs(a - b) for a, b in zip(o.zs, n.zs) if a == a and b == b), default=0.0)
+                if dz * factor > tol:           # same place, another height: a change too
+                    kind = RESHAPED
+                    details.append(tr("Height changed by up to {d} m").format(d=f"{dz * factor:.3f}"))
             for (name, oi, ni), ov, nv in zip(compared, o.values, n.values):
                 if ov != nv:
                     changed.append(name)

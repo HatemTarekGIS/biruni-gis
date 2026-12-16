@@ -10,7 +10,7 @@ from .. import legacy_fonts as lf
 from .. import text_encoding as te
 from ..i18n import tr
 from .arabic_text_tools import shapefile_paths
-from .base import BiruniAlgorithm
+from .base import BiruniAlgorithm, keep_alive
 
 # (label, codec) - the first entry means "find it"
 ENCODING_CHOICES = [
@@ -212,6 +212,8 @@ class FixTextEncoding(BiruniAlgorithm):
             out.setGeometry(feat.geometry())
             out.setAttributes(attrs)
             sink.addFeature(out, QgsFeatureSink.Flag.FastInsert)
+            if not n & 1023:
+                keep_alive()
             feedback.setProgress(100 * n / total)
         for line in report:
             feedback.pushInfo(line)

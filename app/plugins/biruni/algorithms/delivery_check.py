@@ -13,6 +13,7 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
                        QgsProviderRegistry, QgsVectorLayer, QgsWkbTypes)
 from qgis.PyQt.QtCore import QMetaType
 
+from ..field_photos.archive_xlsx import append_safe_row, set_safe_cell
 from ..i18n import is_rtl, tr
 from ..version import APP_NAME, VERSION
 from .base import BiruniAlgorithm
@@ -384,7 +385,7 @@ class Book:
                 c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             ws.freeze_panes = "A2"
         for r in rows:
-            ws.append(list(r))
+            append_safe_row(ws, r)
         if headers and rows:
             ws.auto_filter.ref = f"A1:{get_column_letter(len(headers))}{len(rows) + 1}"
         for i, w in enumerate(widths or [], start=1):
@@ -395,7 +396,7 @@ class Book:
     def title(ws, row, text, size=12):
         from openpyxl.styles import Font
 
-        ws.cell(row=row, column=1, value=text).font = Font(bold=True, size=size, color=ACCENT)
+        set_safe_cell(ws.cell(row=row, column=1), text).font = Font(bold=True, size=size, color=ACCENT)
 
     @staticmethod
     def table(ws, row, headers, rows):
@@ -408,7 +409,7 @@ class Book:
             c.fill = PatternFill("solid", fgColor=ACCENT)
         for i, r in enumerate(rows, start=1):
             for j, v in enumerate(r, start=1):
-                ws.cell(row=row + i, column=j, value=v)
+                set_safe_cell(ws.cell(row=row + i, column=j), v)
         return row + len(rows) + 2
 
     @staticmethod

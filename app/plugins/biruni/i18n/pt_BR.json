@@ -11290,5 +11290,17 @@
  "Make a new link? The link in use stops at once, for everyone who has it.": "Criar um novo link? O link atual para de funcionar imediatamente para todos que o têm.",
  "The passphrase is too short: at least 8 characters.": "A frase secreta é curta demais: pelo menos 8 caracteres.",
  "Withdraw the card": "Retirar o cartão",
- "It looks personal, so it is hidden unless you untick it.": "Parece pessoal, por isso fica oculto, a menos que o desmarque."
+ "It looks personal, so it is hidden unless you untick it.": "Parece pessoal, por isso fica oculto, a menos que o desmarque.",
+ "Divides parcels with parallel cut lines: into equal parts, into parts of a given area (the remainder becomes the last part), or cuts off one part of a given area. The cut lines run parallel or perpendicular to the longest side, or along a bearing you choose. Each area is found to within 0.0001 m². Works on concave and multi-part parcels; parcels in degrees are measured on the ground, in an equal-area system centred on each parcel. Tick 'Selected features only' to divide just the selected parcels.": "Divide lotes com linhas de corte paralelas: em partes iguais, em partes de uma área dada (o restante vira a última parte), ou destaca uma parte de área dada. As linhas de corte correm paralelas ou perpendiculares ao lado mais longo, ou segundo um rumo escolhido. Cada área é encontrada com precisão de 0,0001 m². Funciona com lotes côncavos e multipartes; lotes em graus são medidos sobre o terreno, em um sistema de área equivalente centrado em cada lote. Marque 'Somente feições selecionadas' para dividir apenas os lotes selecionados.",
+ "The layer is in degrees: areas and limits are in square metres on the ground.": "A camada está em graus: as áreas e os limites estão em metros quadrados sobre o terreno.",
+ "{n} rows without a bearing or a distance were left out of the traverse.": "{n} linhas sem rumo ou sem distância ficaram fora da poligonal.",
+ "Height changed by up to {d} m": "Altura alterada em até {d} m",
+ "The new version has no field {field}.": "A nova versão não tem o campo {field}.",
+ "Vetted free WMS and XYZ services (NASA GIBS, USGS, Copernicus) whose terms allow commercial use. Licence and attribution are written into every added layer's metadata.": "Serviços WMS e XYZ gratuitos e verificados (NASA GIBS, USGS, Copernicus) cujos termos permitem o uso comercial. A licença e a atribuição são gravadas nos metadados de cada camada adicionada.",
+ "CC BY 4.0 (commercial use permitted with attribution)": "CC BY 4.0 (uso comercial permitido com atribuição)",
+ "Public Domain (NASA Open Data — commercial use permitted, no implied endorsement)": "Domínio público (dados abertos da NASA: uso comercial permitido, sem endosso implícito)",
+ "Public Domain (U.S. Federal Government work — commercial use permitted)": "Domínio público (obra do governo federal dos EUA: uso comercial permitido)",
+ "This project has no vector layers to count.": "Este projeto não tem camadas vetoriais para contar.",
+ "Feature counts are shown in the Layers panel.": "O número de feições é mostrado no painel Camadas.",
+ "Feature counts are hidden.": "O número de feições está oculto."
 }

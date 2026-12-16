@@ -156,7 +156,9 @@ class GroundGrid(BiruniAlgorithm):
         crs = source.sourceCrs()
         to_ground = self.parameterAsEnum(parameters, self.DIRECTION, context) == 0
         extent = source.sourceExtent()
-        centre = extent.center() if not extent.isEmpty() else QgsPointXY(0, 0)
+        # isNull, not isEmpty: one point, or points on one horizontal or vertical line, have an empty extent
+        # (no width or no height) but a place; the factor must be computed there, not at 0,0
+        centre = extent.center() if not extent.isNull() else QgsPointXY(0, 0)
 
         if self.parameterAsEnum(parameters, self.FACTOR_MODE, context) == 0:
             if not crs.isValid() or crs.isGeographic():

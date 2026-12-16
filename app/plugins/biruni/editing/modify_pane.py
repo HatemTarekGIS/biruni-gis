@@ -24,6 +24,8 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDockW
 from .. import icons
 from ..arabic_text import normalise
 from ..i18n import tr
+from ..ui_kit import safe
+from ..ui_kit import tokens as tk
 from . import modify_geom as mg
 from . import modify_tools as mt
 from .strip import INFO, SUCCESS, WARNING, StripArea
@@ -284,6 +286,13 @@ class ModifyFeaturesPane(QDockWidget):
         return page
 
     # ---- theme ----------------------------------------------------------------------------------------
+    def on_theme(self):
+        """What the theme manager calls: a bound method that stays harmless once the pane is gone."""
+        if not safe.alive(self):
+            tk.theme_unlisten(self.plugin, self.on_theme)
+            return
+        self.refresh_theme()
+
     def refresh_theme(self):
         from ..widgets import rtl_labels
 
@@ -1123,6 +1132,7 @@ class ModifyFeaturesPane(QDockWidget):
         self.go_back()
 
     def shutdown(self):
+        tk.theme_unlisten(self.plugin, self.on_theme)
         for sig, slot in self._connected:
             try:
                 sig.disconnect(slot)
@@ -1144,6 +1154,10 @@ class ModifyFeaturesPane(QDockWidget):
 
 def open_pane(plugin, tool_id=None):
     d = _PANES.get(id(plugin))
+    if d is not None and not safe.alive(d):             # destroyed without close_pane
+        _PANES.pop(id(plugin), None)
+        tk.theme_unlisten(plugin, d.on_theme)
+        d = None
     if d is None:
         d = ModifyFeaturesPane(plugin)
         mw = plugin.iface.mainWindow()
@@ -1153,9 +1167,7 @@ def open_pane(plugin, tool_id=None):
         d.refresh_theme()
         _PANES[id(plugin)] = d
         QgsApplication.instance().aboutToQuit.connect(d.shutdown)
-        theme = getattr(plugin, "theme", None)
-        if theme is not None and hasattr(theme, "on_change"):
-            theme.on_change(lambda: d.refresh_theme() if id(plugin) in _PANES else None)
+        tk.theme_listen(plugin, d.on_theme)
     if d.isFloating():
         from ..commands import tab_beside
 

@@ -7,7 +7,7 @@ import json
 import os
 
 from qgis.core import Qgis, QgsProject, QgsSettings, QgsVectorLayer
-from qgis.PyQt.QtCore import QSize, Qt, QUrl
+from qgis.PyQt.QtCore import QObject, QSize, Qt, QUrl
 from qgis.PyQt.QtGui import QColor, QDesktopServices
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
                                  QFileDialog, QFormLayout, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
@@ -15,6 +15,8 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QColorDialog, QCo
                                  QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ..i18n import tr
+from ..ui_kit import safe
+from ..ui_kit import tokens as tk
 from ..version import APP_NAME
 from . import model
 
@@ -1386,7 +1388,7 @@ class CharterWindow(QDialog):
         self.badge = QPushButton(tr("Health"))
         self.badge.setObjectName("Badge")
         self.badge.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.badge.clicked.connect(lambda: self.show_section("health"))
+        self.badge.clicked.connect(self._open_health)
         top.addWidget(self.badge)
         v.addLayout(top)
         body = QHBoxLayout()
@@ -1419,13 +1421,26 @@ class CharterWindow(QDialog):
         bottom.addWidget(self.status, 1)
         self.apply_btn = QPushButton(tr("Apply"))
         self.apply_btn.setObjectName("Primary")
-        self.apply_btn.clicked.connect(lambda: self.apply())
+        self.apply_btn.clicked.connect(self._apply_clicked)
         close = QPushButton(tr("Close"))
         close.clicked.connect(self.close)
         bottom.addWidget(self.apply_btn)
         bottom.addWidget(close)
         v.addLayout(bottom)
         self.layer_box.layerChanged.connect(self._layer_picked)
+
+    def _open_health(self):
+        self.show_section("health")
+
+    def _apply_clicked(self):
+        self.apply()
+
+    def on_theme(self):
+        """What the theme manager calls: a bound method that stays harmless once the window is gone."""
+        if not safe.alive(self):
+            tk.theme_unlisten(self.plugin, self.on_theme)
+            return
+        self.refresh_theme()
 
     def refresh_theme(self):
         from .. import icons
@@ -1600,7 +1615,9 @@ class CharterWindow(QDialog):
         if self.watcher is not None:
             self.watcher.stop()
             self.watcher = None
-        _WINDOWS.pop(id(self.plugin), None)
+        if _WINDOWS.get(id(self.plugin)) is self:
+            del _WINDOWS[id(self.plugin)]
+        tk.theme_unlisten(self.plugin, self.on_theme)
 
     def closeEvent(self, e):  # noqa: N802
         self._leave()
@@ -1619,13 +1636,15 @@ def open_charter(plugin, section=None, layer=None):
     learn, health, share or log."""
     layer = layer or plugin.iface.activeLayer()
     w = _WINDOWS.get(id(plugin))
+    if w is not None and not safe.alive(w):          # the window was destroyed without a close event
+        _WINDOWS.pop(id(plugin), None)
+        tk.theme_unlisten(plugin, w.on_theme)
+        w = None
     if w is None:
         w = CharterWindow(plugin, layer, section or "fields")
         w.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         _WINDOWS[id(plugin)] = w
-        theme = getattr(plugin, "theme", None)
-        if theme is not None and hasattr(theme, "on_change"):
-            theme.on_change(lambda: _WINDOWS.get(id(plugin)) is not None and _WINDOWS[id(plugin)].refresh_theme())
+        tk.theme_listen(plugin, w.on_theme)
     else:
         if isinstance(layer, QgsVectorLayer) and layer is not w.layer:
             w.load_layer(layer)
@@ -1650,5 +1669,17 @@ def layer_menu_action(plugin):
         th = getattr(plugin, "theme", None)
         col = th.tokens()["accent"] if th is not None else TOKENS["light"]["accent"]
         act.setIcon(icons.icon("license", col))
-    act.triggered.connect(lambda: open_charter(plugin, None, plugin.iface.activeLayer()))
+    opener = _Opener(plugin, act)
+    act.triggered.connect(opener.run)
     return act
+
+
+class _Opener(QObject):
+    """What the Layers panel's menu entry runs: kept by the action (its parent), holds the plugin only."""
+
+    def __init__(self, plugin, parent):
+        super().__init__(parent)
+        self.plugin = plugin
+
+    def run(self, *_checked):
+        open_charter(self.plugin, None, self.plugin.iface.activeLayer())

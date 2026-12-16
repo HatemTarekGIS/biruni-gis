@@ -7,7 +7,7 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
 from qgis.PyQt.QtCore import QMetaType
 
 from ..i18n import tr
-from .base import BiruniAlgorithm, polygonal
+from .base import BiruniAlgorithm, equal_area_crs, polygonal
 
 MODES = ["Equal parts", "Parts of a given area (the rest is the last part)", "Cut off one area"]
 DIRECTIONS = ["Parallel to the longest side", "Perpendicular to the longest side", "Fixed bearing"]
@@ -98,8 +98,8 @@ class SubdividePolygon(BiruniAlgorithm):
     HELP = ("Divides parcels with parallel cut lines: into equal parts, into parts of a given area (the "
             "remainder becomes the last part), or cuts off one part of a given area. The cut lines run parallel "
             "or perpendicular to the longest side, or along a bearing you choose. Each area is found to within "
-            "0.0001 m². Works on concave and multi-part parcels; parcels in degrees are measured in their UTM "
-            "zone. Tick 'Selected features only' to divide just the selected parcels.")
+            "0.0001 m². Works on concave and multi-part parcels; parcels in degrees are measured on the ground, "
+            "in an equal-area system centred on each parcel. Tick 'Selected features only' to divide just the selected parcels.")
 
     INPUT, MODE, PARTS, AREA, DIRECTION, BEARING, REVERSE, OUTPUT = (
         "INPUT", "MODE", "PARTS", "AREA", "DIRECTION", "BEARING", "REVERSE", "OUTPUT")
@@ -161,11 +161,13 @@ class SubdividePolygon(BiruniAlgorithm):
                 g = QgsGeometry(g.constGet().segmentize())
             back = None
             if crs.isGeographic():
+                # a parcel in degrees is measured on the ground: in an equal-area system centred on it, so every
+                # part has exactly the ground area (ellipsoid) asked for
                 c = g.centroid().asPoint()
-                utm = utm_for(c.x(), c.y())
-                to_utm = QgsCoordinateTransform(crs, utm, context.transformContext())
-                back = QgsCoordinateTransform(utm, crs, context.transformContext())
-                g.transform(to_utm)
+                local = equal_area_crs(c.x(), c.y(), crs)
+                to_local = QgsCoordinateTransform(crs, local, context.transformContext())
+                back = QgsCoordinateTransform(local, crs, context.transformContext())
+                g.transform(to_local)
             g = polygonal(g.makeValid()) if not g.isGeosValid() else g
             if g is None:
                 skipped += 1

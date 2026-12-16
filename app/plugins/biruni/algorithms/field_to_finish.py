@@ -65,6 +65,11 @@ def read_delimited(text, order=None):
         if not cells:
             continue
         nums = [_num(c) for c in cells[1:4]]
+        # a point without a height (an empty cell) is still a point: it must not be dropped
+        if len(cells) >= 4 and nums[0] is not None and nums[1] is not None and nums[2] is None \
+                and cells[3].strip() == "":
+            rows.append((cells[0], nums, " ".join(c for c in cells[4:] if c)))
+            continue
         if len(cells) < 4 or any(v is None for v in nums):
             if header is None and not rows:
                 header = [c.lower() for c in cells]

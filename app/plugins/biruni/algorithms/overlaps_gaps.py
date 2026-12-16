@@ -4,7 +4,7 @@ from qgis.core import (Qgis, QgsFeature, QgsFeatureSink, QgsField, QgsFields, Qg
 from qgis.PyQt.QtCore import QMetaType
 
 from ..i18n import tr
-from .base import BiruniAlgorithm, polygonal
+from .base import BiruniAlgorithm, ground_measure, polygonal
 
 EPS = 1e-10
 
@@ -52,6 +52,10 @@ class OverlapsGaps(BiruniAlgorithm):
         gf.append(QgsField("gap_id", QMetaType.Type.Int))
         gf.append(QgsField("area", QMetaType.Type.Double))
         crs = source.sourceCrs()
+        # a layer in degrees is measured on the ground: areas and limits are square metres then
+        da = ground_measure(crs, context) if crs.isGeographic() else None
+        if da is not None:
+            feedback.pushInfo(tr("The layer is in degrees: areas and limits are in square metres on the ground."))
         osink, oid = self.parameterAsSink(parameters, self.OVERLAPS, context, of, Qgis.WkbType.MultiPolygon, crs)
         gsink, gid = self.parameterAsSink(parameters, self.GAPS, context, gf, Qgis.WkbType.MultiPolygon, crs)
 
@@ -75,18 +79,30 @@ class OverlapsGaps(BiruniAlgorithm):
         for n, (fid, g) in enumerate(geoms.items()):
             if feedback.isCanceled():
                 return {}
+            box = g.boundingBox()
+            # neighbours whose boxes only touch (the usual case in a coverage) cannot share any area: skipped
+            # before any geometry work; the rest are tested on prepared geometry
+            near = []
+            for other in index.intersects(box):
+                if other > fid:
+                    ob = geoms[other].boundingBox()
+                    if min(box.xMaximum(), ob.xMaximum()) > max(box.xMinimum(), ob.xMinimum()) and \
+                            min(box.yMaximum(), ob.yMaximum()) > max(box.yMinimum(), ob.yMinimum()):
+                        near.append(other)
+            if not near:
+                if n % 500 == 0:
+                    feedback.setProgress(10 + 70 * n / max(len(geoms), 1))
+                continue
             engine = QgsGeometry.createGeometryEngine(g.constGet())
             engine.prepareGeometry()
-            for other in index.intersects(g.boundingBox()):
-                if other <= fid:
-                    continue
+            for other in sorted(near):
                 og = geoms[other]
                 if not engine.intersects(og.constGet()):
                     continue
                 inter = polygonal(g.intersection(og))
                 if inter is None:
                     continue
-                area = inter.area()
+                area = da.measureArea(inter) if da is not None else inter.area()
                 if area < min_area:
                     continue
                 feat = QgsFeature(of)
@@ -94,7 +110,8 @@ class OverlapsGaps(BiruniAlgorithm):
                 feat.setAttributes([fid, other, area])
                 osink.addFeature(feat, QgsFeatureSink.Flag.FastInsert)
                 overlaps += 1
-            feedback.setProgress(10 + 70 * n / max(len(geoms), 1))
+            if n % 500 == 0:
+                feedback.setProgress(10 + 70 * n / max(len(geoms), 1))
 
         feedback.pushInfo(tr("Looking for gaps…"))
         gaps = 0
@@ -108,7 +125,7 @@ class OverlapsGaps(BiruniAlgorithm):
                 hole = QgsPolygon()
                 hole.setExteriorRing(poly.interiorRing(r).clone())
                 hg = QgsGeometry(hole)
-                area = hg.area()
+                area = da.measureArea(hg) if da is not None else hg.area()
                 if area < min_area or (max_gap > 0 and area > max_gap):
                     continue
                 hg.convertToMultiType()

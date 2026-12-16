@@ -13,6 +13,10 @@ from .base import BiruniAlgorithm
 OUTPUTS = ["Polygon (closed parcel)", "Line"]
 
 
+def _is_null(v):
+    return hasattr(v, "isNull") and v.isNull()
+
+
 class TraverseFromTable(BiruniAlgorithm):
     ID = "traverse"
     NAME = "Traverse / COGO from Table"
@@ -71,15 +75,20 @@ class TraverseFromTable(BiruniAlgorithm):
         if of:
             rows.sort(key=lambda f: (f[of] is None, f[of]))
         courses = []
+        skipped = 0
         for n, f in enumerate(rows, start=1):
             b, d = f[bf], f[df]
-            if b in (None, "") or d in (None, ""):
+            if b in (None, "") or d in (None, "") or _is_null(b) or _is_null(d):
+                skipped += 1
                 continue
             try:
                 courses.append(course_from_text(b, d, f[rf] if rf else None))
             except ValueError:
                 raise QgsProcessingException(tr("Row {n}: cannot read bearing '{b}' / distance '{d}'.").format(
                     n=n, b=b, d=d))
+        if skipped:
+            feedback.pushWarning(tr("{n} rows without a bearing or a distance were left out of the traverse.").format(
+                n=skipped))
         if len(courses) < (3 if polygon else 1):
             raise QgsProcessingException(tr("Not enough courses: {n}.").format(n=len(courses)))
 

@@ -24,6 +24,12 @@ ROLE_LAYER = Qt.ItemDataRole.UserRole
 ROLE_TEMPLATE = Qt.ItemDataRole.UserRole + 1
 
 
+def _shrinkable(combo):
+    """A list whose longest entry must not set the width of the whole panel (the panel is a narrow dock)."""
+    combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+    combo.setMinimumContentsLength(8)
+
+
 def _icon(name, plugin=None):
     from ..theme import TOKENS
 
@@ -238,6 +244,8 @@ class CreateFeaturesPane(QDockWidget):
                                      "rectangle of a square corner - is offered faintly on the map."))
         self.autoshape.setChecked(bool(self.options.get("autoshape", True)))
         self.autoshape.toggled.connect(lambda x: self._set("autoshape", x))
+        for combo in (self.segment, self.along, self.convention):
+            _shrinkable(combo)
         self.rows = {}
         for key, label, w in (("segment", tr("Segment type"), self.segment), ("radius", tr("Arc radius"), self.radius),
                               ("along", tr("Points"), self.along), ("spacing", tr("Distance"), self.spacing),

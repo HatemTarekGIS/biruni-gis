@@ -11290,5 +11290,17 @@
  "Make a new link? The link in use stops at once, for everyone who has it.": "پیوند تازه‌ای ساخته شود؟ پیوند کنونی برای همهٔ دارندگان آن بی‌درنگ از کار می‌افتد.",
  "The passphrase is too short: at least 8 characters.": "عبارت عبور کوتاه است: دست‌کم ۸ نویسه.",
  "Withdraw the card": "پس‌گرفتن کارت",
- "It looks personal, so it is hidden unless you untick it.": "شخصی به نظر می‌رسد، پس پنهان می‌ماند مگر آنکه تیک آن را بردارید."
+ "It looks personal, so it is hidden unless you untick it.": "شخصی به نظر می‌رسد، پس پنهان می‌ماند مگر آنکه تیک آن را بردارید.",
+ "Divides parcels with parallel cut lines: into equal parts, into parts of a given area (the remainder becomes the last part), or cuts off one part of a given area. The cut lines run parallel or perpendicular to the longest side, or along a bearing you choose. Each area is found to within 0.0001 m². Works on concave and multi-part parcels; parcels in degrees are measured on the ground, in an equal-area system centred on each parcel. Tick 'Selected features only' to divide just the selected parcels.": "قطعات را با خطوط برش موازی تقسیم می‌کند: به بخش‌های مساوی، به بخش‌هایی با مساحت معین (باقی‌مانده آخرین بخش می‌شود) یا جدا کردن یک بخش با مساحت معین. خطوط برش موازی یا عمود بر بلندترین ضلع یا در امتداد آزیموتی که انتخاب می‌کنید هستند. هر مساحت با دقت 0٫0001 متر مربع پیدا می‌شود. روی قطعات مقعر و چندبخشی کار می‌کند؛ قطعات بر حسب درجه روی زمین و در یک سامانه هم‌مساحت با مرکز هر قطعه اندازه‌گیری می‌شوند. برای تقسیم فقط قطعات انتخابی «فقط عارضه‌های انتخاب‌شده» را تیک بزنید.",
+ "The layer is in degrees: areas and limits are in square metres on the ground.": "لایه بر حسب درجه است: مساحت‌ها و حدها بر حسب متر مربع روی زمین هستند.",
+ "{n} rows without a bearing or a distance were left out of the traverse.": "{n} ردیف بدون آزیموت یا بدون فاصله از پیمایش کنار گذاشته شد.",
+ "Height changed by up to {d} m": "ارتفاع تا {d} متر تغییر کرده است",
+ "The new version has no field {field}.": "نسخه جدید فیلد {field} را ندارد.",
+ "Vetted free WMS and XYZ services (NASA GIBS, USGS, Copernicus) whose terms allow commercial use. Licence and attribution are written into every added layer's metadata.": "سرویس‌های رایگان و بررسی‌شدهٔ WMS و XYZ (از NASA GIBS، USGS و Copernicus) که شرایط آن‌ها استفادهٔ تجاری را مجاز می‌داند. مجوز و ذکر منبع در فرادادهٔ هر لایهٔ افزوده‌شده نوشته می‌شود.",
+ "CC BY 4.0 (commercial use permitted with attribution)": "‏CC BY 4.0 (استفادهٔ تجاری با ذکر منبع مجاز است)",
+ "Public Domain (NASA Open Data — commercial use permitted, no implied endorsement)": "مالکیت عمومی (داده‌های باز ناسا: استفادهٔ تجاری مجاز است و به معنای تأیید نیست)",
+ "Public Domain (U.S. Federal Government work — commercial use permitted)": "مالکیت عمومی (اثر دولت فدرال آمریکا: استفادهٔ تجاری مجاز است)",
+ "This project has no vector layers to count.": "این پروژه لایهٔ برداری برای شمارش ندارد.",
+ "Feature counts are shown in the Layers panel.": "تعداد عارضه‌ها در پنل لایه‌ها نشان داده می‌شود.",
+ "Feature counts are hidden.": "تعداد عارضه‌ها پنهان شد."
 }

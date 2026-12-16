@@ -11,6 +11,7 @@ from qgis.PyQt.QtWidgets import QPushButton
 
 from ..i18n import tr
 from ..version import APP_NAME
+from ..ui_kit import safe
 from . import core
 
 SKIP = "biruni/georules_skip_once"
@@ -62,12 +63,62 @@ def edited_fids(layer):
     return sorted(fids - set(buf.deletedFeatureIds()))
 
 
+class _Relay(QObject):
+    """Carries one layer's signal to the guard: holds the layer's id, never the layer, and lives and dies with the
+    layer (its parent), so a layer that is gone is never touched."""
+
+    def __init__(self, guard, lid, parent):
+        super().__init__(parent)
+        self.guard = guard
+        self.lid = lid
+
+    def before(self, *_stop_editing):
+        lyr = safe.layer(self.lid)
+        if lyr is not None:
+            self.guard.before(lyr)
+
+
+class _Later:
+    """A set-aside edit session to put back one turn of the event loop later (the layer is looked up then)."""
+
+    def __init__(self, guard, lid, kept):
+        self.guard, self.lid, self.kept = guard, lid, kept
+
+    def run(self):
+        try:
+            self.guard._later.remove(self)
+        except ValueError:
+            pass
+        lyr = safe.layer(self.lid)
+        if lyr is not None:
+            self.guard.restore_now(lyr, self.kept)
+
+
+class _Button(QObject):
+    """A message-bar button's action: the layer is looked up when it is clicked, not kept."""
+
+    def __init__(self, guard, lid, found, parent):
+        super().__init__(parent)
+        self.guard, self.lid, self.found = guard, lid, found
+
+    def on_show(self, *_checked):
+        lyr = safe.layer(self.lid)
+        if lyr is not None:
+            self.guard.show(lyr, self.found)
+
+    def on_anyway(self, *_checked):
+        lyr = safe.layer(self.lid)
+        if lyr is not None:
+            self.guard.save_anyway(lyr)
+
+
 class Guard(QObject):
     def __init__(self, iface=None, project=None):
         super().__init__()
         self.iface = iface
         self.project = project or QgsProject.instance()
-        self.watched = {}        # layer id -> layer
+        self._later = []
+        self.watched = {}        # layer id -> True (ids only, layers are looked up when needed)
         self.last = {}           # layer id -> [Violation] of the last save stopped or warned
         self.stopped = {}        # layer id -> True while its edits are set aside, until they are back
         self._item = None
@@ -102,8 +153,9 @@ class Guard(QObject):
     def watch(self, lyr):
         if lyr.id() in self.watched:
             return
-        self.watched[lyr.id()] = lyr
-        lyr.beforeCommitChanges.connect(lambda *_a, l=lyr: self.before(l))
+        self.watched[lyr.id()] = True            # the layer's id only: layers are looked up when needed
+        relay = _Relay(self, lyr.id(), lyr)
+        lyr.beforeCommitChanges.connect(relay.before)
 
     def unwatch(self, lyr):
         self.watched.pop(lyr.id(), None)
@@ -150,7 +202,9 @@ class Guard(QObject):
                 stack.undo()
             if not lyr.editBuffer().isModified():
                 self.stopped[lyr.id()] = True
-                QTimer.singleShot(0, lambda: self._restore(lyr, kept))
+                later = _Later(self, lyr.id(), kept)
+                self._later.append(later)             # kept alive until it has run
+                QTimer.singleShot(0, later.run)
                 self._say(lyr, errors, stopped=True)
                 return False
             self._restore(lyr, kept, clear=True)    # edits made without Undo: they cannot be held back
@@ -166,6 +220,9 @@ class Guard(QObject):
         geoms = {fid: QgsGeometry(g) for fid, g in buf.changedGeometries().items() if fid >= 0}
         attrs = {fid: dict(a) for fid, a in buf.changedAttributeValues().items() if fid >= 0}
         return added, geoms, attrs, list(buf.deletedFeatureIds())
+
+    def restore_now(self, lyr, kept):
+        self._restore(lyr, kept)
 
     def _restore(self, lyr, kept, clear=False):
         """The edits set aside, back in the layer's edit session (after the save that wrote nothing)."""
@@ -204,12 +261,13 @@ class Guard(QObject):
                 tr("«{l}» was saved, with {n} warnings of its rules.")).format(l=lyr.name(), n=len(found))
         bar = self.iface.messageBar()
         item = bar.createMessage(APP_NAME, head + " " + "; ".join(lines))
+        action = _Button(self, lyr.id(), found, item)
         show = QPushButton(tr("Show them"))
-        show.clicked.connect(lambda: self.show(lyr, found))
+        show.clicked.connect(action.on_show)
         item.layout().addWidget(show)
         if stopped:
             anyway = QPushButton(tr("Save anyway"))
-            anyway.clicked.connect(lambda: self.save_anyway(lyr))
+            anyway.clicked.connect(action.on_anyway)
             item.layout().addWidget(anyway)
         bar.pushWidget(item, Qgis.MessageLevel.Critical if stopped else Qgis.MessageLevel.Warning, 0)
         self._item = item

@@ -11290,5 +11290,17 @@
  "Make a new link? The link in use stops at once, for everyone who has it.": "Créer un nouveau lien ? Le lien actuel cesse aussitôt de fonctionner pour tous ceux qui l'ont.",
  "The passphrase is too short: at least 8 characters.": "La phrase secrète est trop courte : au moins 8 caractères.",
  "Withdraw the card": "Retirer la carte",
- "It looks personal, so it is hidden unless you untick it.": "Il semble personnel : il reste masqué sauf si vous le décochez."
+ "It looks personal, so it is hidden unless you untick it.": "Il semble personnel : il reste masqué sauf si vous le décochez.",
+ "Divides parcels with parallel cut lines: into equal parts, into parts of a given area (the remainder becomes the last part), or cuts off one part of a given area. The cut lines run parallel or perpendicular to the longest side, or along a bearing you choose. Each area is found to within 0.0001 m². Works on concave and multi-part parcels; parcels in degrees are measured on the ground, in an equal-area system centred on each parcel. Tick 'Selected features only' to divide just the selected parcels.": "Divise des parcelles par des lignes de coupe parallèles : en parts égales, en parts d'une surface donnée (le reste devient la dernière part), ou détache une part d'une surface donnée. Les lignes de coupe sont parallèles ou perpendiculaires au plus long côté, ou suivent un gisement de votre choix. Chaque surface est trouvée à 0,0001 m² près. Fonctionne avec des parcelles concaves et multi-parties ; les parcelles en degrés sont mesurées sur le terrain, dans un système d'aire équivalente centré sur chaque parcelle. Cochez « Entités sélectionnées uniquement » pour ne diviser que les parcelles sélectionnées.",
+ "The layer is in degrees: areas and limits are in square metres on the ground.": "La couche est en degrés : les surfaces et les seuils sont en mètres carrés sur le terrain.",
+ "{n} rows without a bearing or a distance were left out of the traverse.": "{n} lignes sans gisement ou sans distance ont été écartées du cheminement.",
+ "Height changed by up to {d} m": "Altitude modifiée de {d} m au plus",
+ "The new version has no field {field}.": "La nouvelle version n'a pas le champ {field}.",
+ "Vetted free WMS and XYZ services (NASA GIBS, USGS, Copernicus) whose terms allow commercial use. Licence and attribution are written into every added layer's metadata.": "Services WMS et XYZ gratuits et vérifiés (NASA GIBS, USGS, Copernicus) dont les conditions autorisent l'usage commercial. La licence et l'attribution sont inscrites dans les métadonnées de chaque couche ajoutée.",
+ "CC BY 4.0 (commercial use permitted with attribution)": "CC BY 4.0 (usage commercial autorisé avec attribution)",
+ "Public Domain (NASA Open Data — commercial use permitted, no implied endorsement)": "Domaine public (données ouvertes de la NASA : usage commercial autorisé, sans caution implicite)",
+ "Public Domain (U.S. Federal Government work — commercial use permitted)": "Domaine public (œuvre du gouvernement fédéral des États-Unis : usage commercial autorisé)",
+ "This project has no vector layers to count.": "Ce projet ne contient aucune couche vectorielle à compter.",
+ "Feature counts are shown in the Layers panel.": "Le nombre d'entités est affiché dans le panneau Couches.",
+ "Feature counts are hidden.": "Le nombre d'entités est masqué."
 }

@@ -17,6 +17,7 @@ from qgis.core import (Qgis, QgsDistanceArea, QgsFeature, QgsFeatureSink, QgsFie
                        QgsProcessingParameterNumber, QgsProcessingParameterString, QgsVectorLayer, QgsWkbTypes)
 from qgis.PyQt.QtCore import QDate, QDateTime, QMetaType
 
+from ..field_photos.archive_xlsx import set_safe_cell
 from ..i18n import is_rtl, tr
 from ..smart_table import normalise_text, parse_number, read_rows, split_header
 from .base import BiruniAlgorithm
@@ -162,7 +163,7 @@ def write_boq(path, rows, details, group_names, vat=0.0, currency="", title="", 
 
     def header(ws, r, labels, widths=None):
         for c, h in enumerate(labels, 1):
-            cell = ws.cell(row=r, column=c, value=h)
+            cell = set_safe_cell(ws.cell(row=r, column=c), h)
             cell.font, cell.fill, cell.border = head_font, head_fill, box
             cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             if widths:
@@ -186,7 +187,7 @@ def write_boq(path, rows, details, group_names, vat=0.0, currency="", title="", 
         r = k + 2
         rate_row[k] = r
         for c, v in enumerate((row["layer"], row["item"], row["unit"], row["rate"], row["description"]), 1):
-            rates_ws.cell(row=r, column=c, value=v).border = box
+            set_safe_cell(rates_ws.cell(row=r, column=c), v).border = box
         rates_ws.cell(row=r, column=4).number_format = money
         if row["rate"] is None:
             rates_ws.cell(row=r, column=4).fill = PatternFill("solid", fgColor="FFF4D6")
@@ -208,7 +209,11 @@ def write_boq(path, rows, details, group_names, vat=0.0, currency="", title="", 
         vals = [k + 1, row["layer"], row["item"], f"={rates_ref}!E{rr}", row["unit"], row["quantity"],
                 f"={rates_ref}!D{rr}", f"=F{r}*G{r}"]
         for c, v in enumerate(vals, 1):
-            cell = summary.cell(row=r, column=c, value=v)
+            cell = summary.cell(row=r, column=c)
+            if c in (2, 3, 5):                  # names from the layers: text, never a formula
+                set_safe_cell(cell, v)
+            else:
+                cell.value = v
             cell.border = box
         summary.cell(row=r, column=4).alignment = Alignment(wrap_text=True)
         summary.cell(row=r, column=6).number_format = "#,##0.00"
@@ -250,12 +255,12 @@ def write_boq(path, rows, details, group_names, vat=0.0, currency="", title="", 
         ws.cell(row=2, column=1, value=tr("Unit")).font = Font(bold=True)
         ws.cell(row=3, column=1, value=tr("Rate")).font = Font(bold=True)
         for k, row in enumerate(rows):
-            ws.cell(row=2, column=k + 2, value=row["unit"]).alignment = Alignment(horizontal="center")
+            set_safe_cell(ws.cell(row=2, column=k + 2), row["unit"]).alignment = Alignment(horizontal="center")
             ws.cell(row=3, column=k + 2, value=f"={rates_ref}!D{rate_row[k]}").number_format = money
         r = 3
         for value in sorted(table, key=lambda v: norm(v)):
             r += 1
-            ws.cell(row=r, column=1, value=value).border = box
+            set_safe_cell(ws.cell(row=r, column=1), value).border = box
             for k, q in enumerate(table[value]):
                 cell = ws.cell(row=r, column=k + 2, value=round(q, 3) if q else None)
                 cell.number_format, cell.border = "#,##0.00", box
@@ -283,7 +288,7 @@ def write_boq(path, rows, details, group_names, vat=0.0, currency="", title="", 
         vals = [d["layer"], d["fid"], d["item"]] + list(d["groups"]) + [d["date"], round(d["quantity"], 3),
                                                                        d["unit"]]
         for c, v in enumerate(vals, 1):
-            ws.cell(row=r, column=c, value=v)
+            set_safe_cell(ws.cell(row=r, column=c), v)
         if d["date"]:
             ws.cell(row=r, column=4 + len(group_names)).number_format = "yyyy-mm-dd"
         ws.cell(row=r, column=5 + len(group_names)).number_format = "#,##0.000"

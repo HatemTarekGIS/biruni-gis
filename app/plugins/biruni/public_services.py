@@ -303,7 +303,7 @@ class PublicServicesDialog(QDialog):
             self.terms_lbl.setText("")
             return
         self.desc_lbl.setText(tr(svc.description))
-        self.lic_lbl.setText(tr("Licence: {lic}").format(lic=svc.licence))
+        self.lic_lbl.setText(tr("Licence: {lic}").format(lic=tr(svc.licence)))
         self.attr_lbl.setText(tr("Attribution (saved in layer): {a}").format(a=svc.attribution))
         self.terms_lbl.setText(tr("Terms: {u}").format(u=svc.terms_url))
 

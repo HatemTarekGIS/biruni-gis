@@ -18,6 +18,7 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
                        QgsProcessingParameterPoint, QgsProcessingParameterString, QgsProject, QgsSpatialIndex)
 from qgis.PyQt.QtCore import QMetaType
 
+from ..field_photos.archive_xlsx import append_safe_row
 from .. import bearings as brg
 from .. import deed_languages as dl
 from .. import units as un
@@ -638,7 +639,7 @@ def write_excel(path, items):
             c.font, c.fill = head, fill
             c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         for r in rows:
-            ws.append(r)
+            append_safe_row(ws, r)
         for col in ws.columns:
             width = max(len(str(c.value)) if c.value is not None else 0 for c in col)
             ws.column_dimensions[col[0].column_letter].width = min(max(10, width + 2), 70)

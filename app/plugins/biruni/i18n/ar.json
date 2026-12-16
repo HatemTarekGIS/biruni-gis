@@ -11290,5 +11290,17 @@
  "Make a new link? The link in use stops at once, for everyone who has it.": "هل تريد إنشاء رابط جديد؟ يتوقف الرابط الحالي فورًا لكل من لديه.",
  "The passphrase is too short: at least 8 characters.": "عبارة المرور قصيرة: 8 أحرف على الأقل.",
  "Withdraw the card": "سحب البطاقة",
- "It looks personal, so it is hidden unless you untick it.": "يبدو أنه شخصي، لذلك يبقى مخفيًا ما لم تُلغِ تحديده."
+ "It looks personal, so it is hidden unless you untick it.": "يبدو أنه شخصي، لذلك يبقى مخفيًا ما لم تُلغِ تحديده.",
+ "Divides parcels with parallel cut lines: into equal parts, into parts of a given area (the remainder becomes the last part), or cuts off one part of a given area. The cut lines run parallel or perpendicular to the longest side, or along a bearing you choose. Each area is found to within 0.0001 m². Works on concave and multi-part parcels; parcels in degrees are measured on the ground, in an equal-area system centred on each parcel. Tick 'Selected features only' to divide just the selected parcels.": "يقسّم القطع بخطوط قطع متوازية: إلى أجزاء متساوية، أو إلى أجزاء بمساحة محددة (يصبح الباقي هو الجزء الأخير)، أو يقتطع جزءًا واحدًا بمساحة محددة. تكون خطوط القطع موازية للضلع الأطول أو عمودية عليه، أو باتجاه انحراف تختاره. تُحسب كل مساحة بدقة 0.0001 م². يعمل على القطع المقعّرة ومتعددة الأجزاء؛ وتُقاس القطع المحددة بالدرجات على الأرض، في نظام متساوي المساحة متمركز على كل قطعة. فعّل «العناصر المحددة فقط» لتقسيم القطع المحددة وحدها.",
+ "The layer is in degrees: areas and limits are in square metres on the ground.": "الطبقة بالدرجات: المساحات والحدود بالمتر المربع على الأرض.",
+ "{n} rows without a bearing or a distance were left out of the traverse.": "استُبعدت من المضلع {n} من الصفوف التي تخلو من اتجاه الانحراف أو من المسافة.",
+ "Height changed by up to {d} m": "تغيّر الارتفاع بما يصل إلى {d} م",
+ "The new version has no field {field}.": "لا يوجد الحقل {field} في النسخة الجديدة.",
+ "Vetted free WMS and XYZ services (NASA GIBS, USGS, Copernicus) whose terms allow commercial use. Licence and attribution are written into every added layer's metadata.": "خدمات خرائط مجانية مختارة (NASA GIBS وUSGS وCopernicus) تسمح شروطها بالاستخدام التجاري. يُكتب الترخيص ونسبة المصدر في بيانات كل طبقة تضيفها.",
+ "CC BY 4.0 (commercial use permitted with attribution)": "‏CC BY 4.0 (الاستخدام التجاري مسموح مع ذكر المصدر)",
+ "Public Domain (NASA Open Data — commercial use permitted, no implied endorsement)": "ملكية عامة (بيانات ناسا المفتوحة: الاستخدام التجاري مسموح، دون أن يعني ذلك تأييدًا منها)",
+ "Public Domain (U.S. Federal Government work — commercial use permitted)": "ملكية عامة (من أعمال الحكومة الاتحادية الأمريكية: الاستخدام التجاري مسموح)",
+ "This project has no vector layers to count.": "لا توجد في هذا المشروع طبقات متجهة لعدّ عناصرها.",
+ "Feature counts are shown in the Layers panel.": "تظهر أعداد العناصر الآن في لوحة الطبقات.",
+ "Feature counts are hidden.": "أُخفيت أعداد العناصر."
 }
