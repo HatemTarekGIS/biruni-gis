@@ -11,18 +11,19 @@ import sys
 from collections import defaultdict, deque
 
 from qgis.core import QgsMimeDataUtils, QgsProject, QgsSettings, QgsVectorLayer
-from qgis.PyQt.QtCore import (QFileSystemWatcher, QModelIndex, QObject, QPointF, QRect, QRectF, QSize,
+from qgis.PyQt.QtCore import (QEvent, QFileSystemWatcher, QModelIndex, QObject, QPointF, QRect, QRectF, QSize,
                               QSortFilterProxyModel, Qt, QTimer, QUrl, pyqtSignal)
 from qgis.PyQt.QtGui import (QBrush, QColor, QCursor, QDesktopServices, QFont, QFontMetrics, QIcon, QLinearGradient,
                              QPainter, QPainterPath, QPen, QPixmap, QStandardItem, QStandardItemModel)
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QDockWidget, QFileDialog, QHBoxLayout,
                                  QInputDialog, QLabel, QLineEdit, QMenu, QMessageBox, QStyle, QStyledItemDelegate,
-                                 QToolButton, QTreeView, QVBoxLayout, QWidget)
+                                 QToolButton, QToolTip, QTreeView, QVBoxLayout, QWidget)
 
 from .. import icons
 from ..menus.panels import Popup, fill
 from ..menus.specs.vault import add_spec, item_spec, warm_icons
 from ..i18n import format_number, is_rtl, tr
+from ..ui_kit.flow import FlowLayout
 from . import RECENT_KEY, catalog, scan, thumbs
 from .catalog import Entry, search_words, walk
 from .kinds import DATA_KINDS, file_kind, icon_name, tint
@@ -254,6 +255,57 @@ class VaultDelegate(QStyledItemDelegate):
     def t(self):
         return self.dock.tokens()
 
+    def row_width(self, index):
+        """The width a row has in the view: the viewport less the indentation of its depth."""
+        view, depth, parent = self.dock.tree, 0, index.parent()
+        while parent.isValid():
+            depth += 1
+            parent = parent.parent()
+        return max(200, view.viewport().width() - view.indentation() * depth)
+
+    def empty_plan(self, width, e, font):
+        """Where the parts of an empty state go in a row `width` wide: the words beside the button when there is room,
+        the button under the words when there is not. -> (stacked, width of the words, their height, height of the row)."""
+        text_x, flags = 53, int(Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap)
+        f = QFont(font)
+        f.setPointSizeF(max(6.0, f.pointSizeF() - 0.6))
+        fm = QFontMetrics(f)
+        inner, button = width - 10, e.data.get("button")
+        bw = 0
+        if button:
+            fb = QFont(font)
+            fb.setBold(True)
+            bw = QFontMetrics(fb).horizontalAdvance(button) + 24
+        beside = inner - text_x - ((bw + 18) if bw else 10)
+        th = fm.boundingRect(0, 0, max(beside, 20), 10000, flags, e.title).height()
+        if not bw or (beside >= 150 and th <= self.EMPTY_H - 24):
+            return False, beside, th, max(self.EMPTY_H, th + 16)
+        full = inner - text_x - 10
+        th = fm.boundingRect(0, 0, max(full, 20), 10000, flags, e.title).height()
+        return True, full, th, max(self.EMPTY_H, 8 + th + 8 + 26 + 8)
+
+    def tip_text(self, e):
+        """Everything a row says, for when it is too narrow to say it: the name, the line of facts, the badges and
+        where it is."""
+        if e.row in ("empty", "loading"):
+            return ""
+        parts = [e.title]
+        for extra in (e.subtitle, facts_line(e), " · ".join(text for text, _level in e.badges), e.path or e.uri):
+            if extra and extra not in parts:
+                parts.append(extra)
+        return "\n".join(parts)
+
+    def helpEvent(self, event, view, option, index):  # noqa: N802
+        e = index.data(ENTRY_ROLE)
+        if e is not None and event.type() == QEvent.Type.ToolTip:
+            text = self.tip_text(e)
+            if text:
+                QToolTip.showText(event.globalPos(), text, view, option.rect)
+            else:
+                QToolTip.hideText()
+            return True
+        return super().helpEvent(event, view, option, index)
+
     def sizeHint(self, option, index):  # noqa: N802
         e = index.data(ENTRY_ROLE)
         w = max(200, option.rect.width())
@@ -264,7 +316,7 @@ class VaultDelegate(QStyledItemDelegate):
         if e.row == "group":
             return QSize(w, self.GROUP_H)
         if e.row == "empty":
-            return QSize(w, self.EMPTY_H)
+            return QSize(w, self.empty_plan(self.row_width(index), e, option.font)[3])
         if e.row == "loading":
             return QSize(w, 28)
         if self.mode == "list":
@@ -605,6 +657,9 @@ class VaultDelegate(QStyledItemDelegate):
         f = QFont(option.font)
         f.setBold(True)
         w = QFontMetrics(f).horizontalAdvance(e.data["button"]) + 24
+        stacked, _tw, th, _h = self.empty_plan(o.width(), e, option.font)
+        if stacked:
+            return QRect(r.x() + 53, r.y() + 4 + th + 8, w, 26)
         return QRect(r.right() - 10 - w, r.y() + (r.height() - 26) // 2, w, 26)
 
     def _paint_empty(self, p, option, e):
@@ -616,16 +671,17 @@ class VaultDelegate(QStyledItemDelegate):
         p.setPen(pen)
         p.setBrush(QColor(t["base"]))
         p.drawRoundedRect(QRectF(vr).adjusted(0.5, 0.5, -0.5, -0.5), 11, 11)
-        tile = QRect(r.x() + 10, r.y() + (r.height() - 34) // 2, 34, 34)
+        stacked, _tw, th, _h = self.empty_plan(o.width(), e, option.font)
+        tile = QRect(r.x() + 10, (r.y() + 8) if stacked else r.y() + (r.height() - 34) // 2, 34, 34)
         self._tile(p, option, tile, e, radius=17, icon_size=18)
         br = self.button_rect(option, e)
         x = tile.right() + 10
-        end = (br.x() - 8) if br is not None else r.right() - 10
+        end = r.right() - 10 if stacked else ((br.x() - 8) if br is not None else r.right() - 10)
         f = QFont(option.font)
         f.setPointSizeF(f.pointSizeF() - 0.6)
         p.setFont(f)
         p.setPen(QColor(t["text_dim"]))
-        tr_ = self._vr(option, QRect(x, r.y() + 4, end - x, r.height() - 8))
+        tr_ = self._vr(option, QRect(x, r.y() + 4, end - x, th + 8) if stacked else QRect(x, r.y() + 4, end - x, r.height() - 8))
         p.drawText(tr_, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap),
                    e.title)
         if br is not None:
@@ -661,9 +717,8 @@ class TodayStrip(QWidget):
         super().__init__(parent)
         self.setObjectName("VaultToday")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.h = QHBoxLayout(self)
+        self.h = FlowLayout(self, 6, 4)
         self.h.setContentsMargins(10, 6, 8, 6)
-        self.h.setSpacing(6)
         self.chips = []
         self.items = []
 
@@ -681,7 +736,8 @@ class TodayStrip(QWidget):
         if not items:
             quiet = QLabel(tr("Nothing new yet - a calm day."))
             quiet.setObjectName("VaultQuiet")
-            self.h.addWidget(quiet, 1)
+            quiet.setWordWrap(True)
+            self.h.addWidget(quiet)
             return
         for key, ic, text in items:
             b = QToolButton()
@@ -694,10 +750,18 @@ class TodayStrip(QWidget):
             b.clicked.connect(lambda _=False, k=key: self.chip_clicked.emit(k))
             self.h.addWidget(b)
             self.chips.append(b)
-        self.h.addStretch(1)
 
 
 # ---- the pane -------------------------------------------------------------------------------------------------
+class VaultTree(QTreeView):
+    """The tree of the catalogue: a change of width lays the rows out again, because the height of some rows depends on it."""
+
+    def resizeEvent(self, event):  # noqa: N802
+        super().resizeEvent(event)
+        if event.size().width() != event.oldSize().width():
+            self.scheduleDelayedItemsLayout()
+
+
 class VaultDock(QDockWidget):
     def __init__(self, plugin):
         super().__init__(tr("Project Catalog"), plugin.iface.mainWindow())
@@ -786,7 +850,7 @@ class VaultDock(QDockWidget):
         self.model = VaultModel(self)
         self.proxy = VaultFilter(self)
         self.proxy.setSourceModel(self.model)
-        self.tree = QTreeView()
+        self.tree = VaultTree()
         self.tree.setModel(self.proxy)
         self.tree.setHeaderHidden(True)
         self.tree.setRootIsDecorated(False)

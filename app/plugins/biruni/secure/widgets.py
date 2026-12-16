@@ -15,9 +15,9 @@ def tokens(plugin=None):
             return theme.tokens()
         except Exception:  # noqa: BLE001
             pass
-    from ..theme import TOKENS
+    from ..ui_kit.tokens import ambient
 
-    return TOKENS["light"]
+    return ambient()          # no theme manager (a test, an early start): the colours of the palette in use
 
 
 def qss(t):
@@ -62,6 +62,36 @@ def style_dialog(dlg, plugin=None):
     dlg.setLayoutDirection(Qt.LayoutDirection.RightToLeft if is_rtl() else Qt.LayoutDirection.LeftToRight)
 
 
+GLYPH = "biruniGlyph"
+
+
+def glyph(widget, name, colour_key="", size=0, plugin=None):
+    """A picture on a button or a label, in the colour of the theme. The name is kept on the widget so that a
+    `SecureDialog` can draw it again when the theme changes (`size`: the side of the picture on a label)."""
+    widget.setProperty(GLYPH, [name, colour_key, size])
+    _draw(widget, plugin)
+
+
+def _draw(widget, plugin):
+    name, key, size = widget.property(GLYPH)
+    pic = icon(name, plugin, tokens(plugin)[key] if key else None)
+    if isinstance(widget, QLabel):
+        widget.setPixmap(pic.pixmap(size, size))
+    else:
+        widget.setIcon(pic)
+
+
+class SecureDialog(QDialog):
+    """A window of the locked-safe family: its style sheet and its pictures follow a change of theme."""
+
+    def refresh_theme(self):
+        plugin = getattr(self, "plugin", None)
+        style_dialog(self, plugin)
+        for w in self.findChildren(QWidget):
+            if w.property(GLYPH):
+                _draw(w, plugin)
+
+
 def card(kind="SecCard"):
     f = QFrame()
     f.setObjectName(kind)
@@ -91,7 +121,7 @@ def header(title, subtitle, icon_name="lock", plugin=None):
     h = QHBoxLayout(w)
     h.setContentsMargins(0, 0, 0, 0)
     pic = QLabel()
-    pic.setPixmap(icon(icon_name, plugin, tokens(plugin)["accent"]).pixmap(40, 40))
+    glyph(pic, icon_name, "accent", 40, plugin)
     pic.setFixedSize(46, 46)
     pic.setAlignment(Qt.AlignmentFlag.AlignCenter)
     h.addWidget(pic, 0, Qt.AlignmentFlag.AlignTop)

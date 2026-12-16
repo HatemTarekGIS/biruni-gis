@@ -102,7 +102,6 @@ class AboutDialog(QDialog):
         self.plugin = plugin
         self.setWindowTitle(tr("About {app}").format(app=APP_NAME))
         self.setMinimumWidth(460)
-        t = plugin.theme.tokens()
         v = QVBoxLayout(self)
         v.setContentsMargins(28, 24, 28, 20)
         v.setSpacing(10)
@@ -122,10 +121,9 @@ class AboutDialog(QDialog):
         head.addSpacing(10)
         head.addLayout(tv, 1)
         v.addLayout(head)
-        sight = QFrame()
-        sight.setFixedHeight(1)
-        sight.setStyleSheet(f"background: {t['brass']}; border: none;")
-        v.addWidget(sight)
+        self.sight = QFrame()
+        self.sight.setFixedHeight(1)
+        v.addWidget(self.sight)
 
         engine = Qgis.version()
         body = QLabel(
@@ -138,7 +136,7 @@ class AboutDialog(QDialog):
         )
         body.setWordWrap(True)
         body.setTextFormat(Qt.TextFormat.RichText)
-        body.setStyleSheet(f"color: {t['text_dim']};")
+        self.body = body
         v.addWidget(body)
 
         row = QHBoxLayout()
@@ -152,3 +150,10 @@ class AboutDialog(QDialog):
         ok.clicked.connect(self.accept)
         row.addWidget(ok)
         v.addLayout(row)
+        self.refresh_theme()
+
+    def refresh_theme(self):
+        """The colours that come from the theme; called when the window opens and when the theme changes."""
+        t = self.plugin.theme.tokens()
+        self.sight.setStyleSheet(f"background: {t['brass']}; border: none;")
+        self.body.setStyleSheet(f"color: {t['text_dim']};")

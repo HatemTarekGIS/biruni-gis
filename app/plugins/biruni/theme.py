@@ -96,6 +96,27 @@ QDialog QProgressBar::chunk {{ background: {t['accent_soft']}; border-radius: 4p
 """
 
 
+def engine_qss(t):
+    """Two engine windows that are not dialogs of the kind above: the form of a processing tool (a help text, a log and
+    a row of buttons) and the print layout designer (a window with tool bars, tabbed panels and item panels). The first is
+    cleaned up here, the second gets the look of a dialog inside it."""
+    layout = "QgsLayoutDesignerDialog"
+    return f"""
+#QgsProcessingDialogBase QTextBrowser#textShortHelp, #QgsProcessingDialogBase QTextBrowser#txtLog {{
+    background: {t['base']}; border: 1px solid {t['border']}; border-radius: 8px; padding: 6px 8px; }}
+#QgsProcessingDialogBase QTextBrowser#txtLog {{ border-radius: 6px; }}
+#QgsProcessingDialogBase QSplitter::handle {{ background: transparent; }}
+#QgsProcessingDialogBase QLabel#lblProgress {{ color: {t['text_dim']}; }}
+{layout} QToolBar {{ background: {t['panel']}; border: none; border-bottom: 1px solid {t['border']}; spacing: 3px;
+    padding: 2px 4px; }}
+{layout} QToolButton {{ border: 1px solid transparent; border-radius: 5px; padding: 2px; }}
+{layout} QToolButton:hover {{ background: {t['hover']}; }}
+{layout} QToolButton:checked, {layout} QToolButton:pressed {{ background: {t['accent_soft']}; border-color: {t['accent']}; }}
+{layout} QToolButton:disabled {{ background: transparent; border-color: transparent; }}
+{layout} QStatusBar {{ border-top: 1px solid {t['border']}; }}
+""" + dialog_qss(t).replace("QDialog ", f"{layout} ")
+
+
 MARK = "/* biruni-theme */"
 
 
@@ -117,7 +138,7 @@ QFrame#mOptionsListFrame {{ background: {t['panel']}; }}
 def app_qss(t):
     """Global chrome, and the windows' buttons and fields; other widget colours come from the palette, so QGIS
     dialogs and custom widgets keep their native behaviour."""
-    return _dark_boxes(t) + dialog_qss(t) + f"""
+    return _dark_boxes(t) + dialog_qss(t) + engine_qss(t) + f"""
 QMainWindow::separator {{ background: {t['border']}; width: 1px; height: 1px; }}
 QMainWindow::separator:hover {{ background: {t['accent']}; }}
 QDockWidget {{ font-weight: 600; }}

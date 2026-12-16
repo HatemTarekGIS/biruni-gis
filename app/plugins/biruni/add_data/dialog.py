@@ -21,6 +21,7 @@ KEEP_OPEN_KEY = "biruni/add_data/keep_open"
 RECENT_SHOWN = 8
 
 # the stock Data Source Manager pages offered on "Databases & services": (page, label, icon, is a product name)
+NAV_ICONS = ("files", "world", "database")
 SERVICE_PAGES = (
     ("postgres", "PostgreSQL / PostGIS", "database"),
     ("spatialite", "SpatiaLite", "database"),
@@ -134,7 +135,6 @@ class Card(QFrame):
         self.item = item
         self.dlg = dlg
         self.setObjectName("AddDataCard")
-        t, dark = dlg.tokens(), dlg.dark()
         off = not item["readable"] and item["kind"] not in ("project", "service")
         self.setProperty("off", "true" if off else "false")
         lay = QHBoxLayout(self)
@@ -147,12 +147,10 @@ class Card(QFrame):
         self.check.toggled.connect(self._toggled)
         self.check.setAccessibleName(item["name"])
         lay.addWidget(self.check)
-        colour = tint(item["kind"], dark)
         badge = QLabel()
         badge.setFixedSize(38, 38)
         badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        badge.setPixmap(icons.icon(icon_name(item["kind"]), colour).pixmap(22, 22))
-        badge.setStyleSheet(f"background: {_rgba(colour, 0.16)}; border-radius: 9px;")
+        self.badge = badge
         lay.addWidget(badge)
         text = QVBoxLayout()
         text.setSpacing(1)
@@ -164,8 +162,6 @@ class Card(QFrame):
         self.title.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         top.addWidget(self.title, 1)
         self.chip = QLabel(kind_name(item["kind"]))
-        self.chip.setStyleSheet(f"color: {colour}; background: {_rgba(colour, 0.12)}; border-radius: 8px;"
-                                f" padding: 1px 8px; font-size: 8.5pt; font-weight: 600;")
         top.addWidget(self.chip, 0)
         text.addLayout(top)
         self.sub = QLabel(" · ".join(facts(item, dlg.project_crs_name)))
@@ -185,11 +181,21 @@ class Card(QFrame):
             self.action.setCursor(Qt.CursorShape.PointingHandCursor)
             lay.addWidget(self.action)
         self.remove = QToolButton()
-        self.remove.setIcon(icons.icon("x", t["text_dim"]))
         self.remove.setToolTip(tr("Remove from the list"))
         self.remove.clicked.connect(lambda: dlg.remove_card(self))
         lay.addWidget(self.remove, 0, Qt.AlignmentFlag.AlignTop)
         self.setToolTip(item["path"])
+        self.restyle()
+
+    def restyle(self):
+        """The colours that depend on the theme: the picture and tint of its kind, the removing cross."""
+        t, dark = self.dlg.tokens(), self.dlg.dark()
+        colour = tint(self.item["kind"], dark)
+        self.badge.setPixmap(icons.icon(icon_name(self.item["kind"]), colour).pixmap(22, 22))
+        self.badge.setStyleSheet(f"background: {_rgba(colour, 0.16)}; border-radius: 9px;")
+        self.chip.setStyleSheet(f"color: {colour}; background: {_rgba(colour, 0.12)}; border-radius: 8px;"
+                                f" padding: 1px 8px; font-size: 8.5pt; font-weight: 600;")
+        self.remove.setIcon(icons.icon("x", t["text_dim"]))
 
     def _toggled(self, on):
         self.item["checked"] = bool(on)
@@ -322,6 +328,34 @@ class AddDataDialog(QDialog):
         theme = getattr(self.plugin, "theme", None)
         return bool(theme is not None and theme.is_dark())
 
+    def refresh_theme(self):
+        """The theme changed while the window is open: the style sheet, every picture drawn in a theme colour and the
+        list of what is in the folder."""
+        t = self.tokens()
+        self.setStyleSheet(qss(t, self.dark()))
+        for row, ic in enumerate(NAV_ICONS):
+            self.nav.item(row).setIcon(icons.icon(ic, t["icon"]))
+        self.classic.setText(self._classic_html(t))
+        self.drop_pic.setPixmap(icons.icon("file-import", t["accent"]).pixmap(32, 32))
+        self.files_button.setIcon(icons.icon("files", t["icon"]))
+        self.folder_button.setIcon(icons.icon("folder-open", t["icon"]))
+        for b in self.recent_buttons:
+            b.setIcon(icons.icon("history", t["icon"]))
+        for b in self.basemap_buttons.values():
+            b.setIcon(icons.icon("map-2", t["accent"]))
+        self.xyz_button.setIcon(icons.icon("grid-3x3", t["icon"]))
+        for page, label, ic in SERVICE_PAGES:
+            self.service_buttons[page].setIcon(icons.icon(ic, t["accent"]))
+        for card in self.cards:
+            card.restyle()
+        if self.browser is not None:
+            self.browser.refresh_theme()
+
+    @staticmethod
+    def _classic_html(t):
+        return (f"<a href='#' style='color:{t['accent']}; text-decoration:none'>"
+                f"{tr('Classic Data Source Manager…')}</a>")
+
     # -- building -----------------------------------------------------------------------------------------------
     def _build(self):
         t = self.tokens()
@@ -338,12 +372,10 @@ class AddDataDialog(QDialog):
         self.nav.setObjectName("AddDataNav")
         self.nav.setIconSize(QSize(20, 20))
         self.nav.setFixedWidth(170)
-        for label, ic in ((tr("Files"), "files"), (tr("Web maps"), "world"),
-                          (tr("Databases & services"), "database")):
+        for label, ic in zip((tr("Files"), tr("Web maps"), tr("Databases & services")), NAV_ICONS):
             QListWidgetItem(icons.icon(ic, t["icon"]), label, self.nav)
         side.addWidget(self.nav, 1)
-        self.classic = QLabel(f"<a href='#' style='color:{t['accent']}; text-decoration:none'>"
-                              f"{tr('Classic Data Source Manager…')}</a>")
+        self.classic = QLabel(self._classic_html(t))
         self.classic.setProperty("dim", "true")
         self.classic.setContentsMargins(14, 8, 8, 12)
         self.classic.setWordWrap(True)
@@ -549,6 +581,7 @@ class AddDataDialog(QDialog):
             self.basemap_buttons[key] = b
         lay.addLayout(grid)
         other = QPushButton(icons.icon("grid-3x3", t["icon"]), tr("Another tiled web map (XYZ / WMTS)…"))
+        self.xyz_button = other
         other.setObjectName("AddDataTile")
         other.clicked.connect(lambda: self.open_page("xyz"))
         lay.addWidget(other)

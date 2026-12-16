@@ -1,19 +1,23 @@
 """What a stylesheet cannot reach in the engine's windows, set when a window is first opened and again when the theme
 changes: the help text of a tool (dark grey on dark), the grey bands in the list of functions, and the colours of the
 code editors (white in dark windows), for which the engine gets two colour schemes of ours."""
+import time
+
 from qgis.core import QgsSettings
 from qgis.gui import QgsCodeEditorColorScheme, QgsGui
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QObject, Qt, QTimer
-from qgis.PyQt.QtGui import QBrush, QColor, QPalette
+from qgis.PyQt.QtGui import QAction, QBrush, QColor, QPalette
 from qgis.PyQt.QtWidgets import QApplication, QComboBox, QMessageBox, QTextBrowser, QTreeView, QWidget
 
 from . import engine_pages, icons
-from . import window_icons
+from . import window_icons, window_skin
 from .i18n import tr
 from .theme import TOKENS
 
 SCHEME = "gui/codeEditor/colorScheme"
+BUSY_ACTIONS = ("mActionStyleManager",)       # engine windows that take seconds to fill: the cursor says so
+BUSY_CALM, BUSY_LIMIT = 4, 10.0                # ticks of 100 ms that follow each other quietly; seconds at most
 IDS = {"light": "biruni_light", "dark": "biruni_dark"}
 HELP_INKS = ("#555555", "#666666")        # the engine's colours of a tool's help text
 BOX_ICONS = {"Question": ("help-circle", "accent"), "Information": ("info-circle", "accent"),
@@ -46,19 +50,52 @@ class WindowLook(QObject):
         self.plugin, self.main = plugin, plugin.iface.mainWindow()
         self.later = QTimer(self, singleShot=True, interval=0)
         self.later.timeout.connect(self.again)
+        self.busy = QTimer(self, interval=100)
+        self.busy.timeout.connect(self.busy_tick)
+        self.busy_on, self.busy_since, self.busy_last, self.busy_calm = False, 0.0, 0.0, 0
+        for name in BUSY_ACTIONS:
+            action = self.main.findChild(QAction, name)
+            if action is not None:
+                action.triggered.connect(self.busy_start)
         for mode in IDS:
             QgsGui.codeEditorColorSchemeRegistry().addColorScheme(code_scheme(mode))
         QApplication.instance().focusWindowChanged.connect(self.on_window)
         plugin.theme.on_change(self.refresh)
         self.refresh()
 
+    def busy_start(self, *_checked):
+        """A window of the engine that fills itself for seconds after it opens (the style manager draws a hundred
+        pictures): a waiting cursor from the click until the program has been quiet for a moment."""
+        if self.busy_on:
+            return
+        self.busy_on = True
+        self.busy_since = self.busy_last = time.monotonic()
+        self.busy_calm = 0
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        self.busy.start()
+
+    def busy_tick(self):
+        now = time.monotonic()
+        self.busy_calm = self.busy_calm + 1 if now - self.busy_last < 0.2 else 0     # a long gap: the program was busy
+        self.busy_last = now
+        if self.busy_calm >= BUSY_CALM or now - self.busy_since > BUSY_LIMIT:
+            self.busy_end()
+
+    def busy_end(self):
+        self.busy.stop()
+        if self.busy_on:
+            self.busy_on = False
+            QApplication.restoreOverrideCursor()
+
     def refresh(self):
         s = QgsSettings()
         if str(s.value(SCHEME, "") or "default") in ("default", *IDS.values()):      # a choice of the user's own stays
             s.setValue(SCHEME, IDS["dark" if self.plugin.theme.is_dark() else "light"])
-        for w in QApplication.topLevelWidgets():
+        tops = QApplication.topLevelWidgets()
+        for w in tops:
             if w.windowHandle() is not None and w.windowHandle().property("biruniLook"):
                 self.dress(w)
+        window_skin.restyle_biruni(tops)         # Biruni's own windows that are open now put their colours on again
         window_icons.refresh(self, self.main, self.plugin.theme)
 
     def on_window(self, win):
@@ -87,6 +124,14 @@ class WindowLook(QObject):
                     model.setData(index, QBrush(QColor(t["text"])), Qt.ItemDataRole.ForegroundRole)
 
         self.ink_pickers(window, t)
+        window_skin.dress(window, t, self.watch_text)
+
+    def watch_text(self, view):
+        """A text view that the engine fills after the window is up (a log, a page of information): look again when it
+        changes."""
+        if not view.property("biruniWatched"):
+            view.setProperty("biruniWatched", True)
+            view.textChanged.connect(self.later.start)
 
     @staticmethod
     def mark(box, t):
@@ -116,6 +161,7 @@ class WindowLook(QObject):
             if w.isVisible() and w.windowHandle() is not None and w.windowHandle().property("biruniLook") and w is not self.main:
                 self.ink_pickers(w, self.plugin.theme.tokens())
                 engine_pages.tidy(w)
+                window_skin.again(w, self.plugin.theme.tokens())
 
     @staticmethod
     def ink_help(view, t):
@@ -131,6 +177,11 @@ class WindowLook(QObject):
         listeners = self.plugin.theme._listeners
         if self.refresh in listeners:
             listeners.remove(self.refresh)
+        self.busy_end()
+        for name in BUSY_ACTIONS:
+            action = self.main.findChild(QAction, name)
+            if action is not None:
+                action.triggered.disconnect(self.busy_start)
         QApplication.instance().focusWindowChanged.disconnect(self.on_window)
         s = QgsSettings()
         if s.value(SCHEME, "") in IDS.values():

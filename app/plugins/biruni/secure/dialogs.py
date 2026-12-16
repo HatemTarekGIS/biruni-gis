@@ -13,7 +13,8 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QDa
 
 from ..i18n import format_date, is_rtl, tr
 from . import passwords
-from .widgets import PasswordField, StrengthMeter, card, header, icon, label, primary, style_dialog, tokens
+from .widgets import (PasswordField, SecureDialog, StrengthMeter, card, glyph, header, icon, label, primary, style_dialog,
+                      tokens)
 
 KEY = "biruni/secure/"
 
@@ -125,7 +126,7 @@ def qr_png(text):
 # =================================================================================================================
 # Lock a database: what -> administrator -> recovery key -> done
 # =================================================================================================================
-class LockDatabaseWizard(QDialog):
+class LockDatabaseWizard(SecureDialog):
     def __init__(self, plugin=None, parent=None, source=""):
         super().__init__(parent)
         self.plugin = plugin
@@ -256,9 +257,11 @@ class LockDatabaseWizard(QDialog):
         mid.addWidget(self.qr)
         cv.addLayout(mid)
         row = QHBoxLayout()
-        copy = QPushButton(icon("copy", self.plugin), tr("Copy"))
+        copy = QPushButton(tr("Copy"))
+        glyph(copy, "copy", plugin=self.plugin)
         copy.clicked.connect(lambda: QGuiApplication.clipboard().setText(self.code or ""))
-        pdf = QPushButton(icon("file-type-pdf", self.plugin), tr("Save as PDF to print…"))
+        pdf = QPushButton(tr("Save as PDF to print…"))
+        glyph(pdf, "file-type-pdf", plugin=self.plugin)
         pdf.clicked.connect(self._save_pdf)
         row.addWidget(copy)
         row.addWidget(pdf)
@@ -286,7 +289,8 @@ class LockDatabaseWizard(QDialog):
         cv.addWidget(self.done_text)
         row = QHBoxLayout()
         self.open_now = primary(tr("Open it now"))
-        self.users_btn = QPushButton(icon("users", self.plugin), tr("Users and permissions…"))
+        self.users_btn = QPushButton(tr("Users and permissions…"))
+        glyph(self.users_btn, "users", plugin=self.plugin)
         row.addWidget(self.open_now)
         row.addWidget(self.users_btn)
         row.addStretch(1)
@@ -421,7 +425,7 @@ class LockDatabaseWizard(QDialog):
 # =================================================================================================================
 # Sign in
 # =================================================================================================================
-class LoginDialog(QDialog):
+class LoginDialog(SecureDialog):
     def __init__(self, path, plugin=None, parent=None):
         super().__init__(parent)
         self.path, self.plugin, self.session = path, plugin, None
@@ -525,7 +529,7 @@ class LoginDialog(QDialog):
 # =================================================================================================================
 # A user: name, password, end date, export / print / copy
 # =================================================================================================================
-class UserDialog(QDialog):
+class UserDialog(SecureDialog):
     def __init__(self, plugin=None, parent=None, title=None, name="", ask_name=True, user=None):
         super().__init__(parent)
         self.plugin = plugin
@@ -705,7 +709,7 @@ def audit_details(e):
     return ""
 
 
-class UsersDialog(QDialog):
+class UsersDialog(SecureDialog):
     def __init__(self, session, plugin=None, parent=None, on_saved=None):
         super().__init__(parent)
         self.s, self.plugin, self.on_saved = session, plugin, on_saved
@@ -1141,7 +1145,7 @@ class UsersDialog(QDialog):
 # =================================================================================================================
 # Lock this project / remove the lock
 # =================================================================================================================
-class LockProjectDialog(QDialog):
+class LockProjectDialog(SecureDialog):
     def __init__(self, project_path, plugin=None, parent=None):
         super().__init__(parent)
         from . import project_lock
@@ -1227,7 +1231,7 @@ class LockProjectDialog(QDialog):
         self.accept()
 
 
-class RemoveLockDialog(QDialog):
+class RemoveLockDialog(SecureDialog):
     def __init__(self, path="", plugin=None, parent=None):
         super().__init__(parent)
         self.plugin = plugin

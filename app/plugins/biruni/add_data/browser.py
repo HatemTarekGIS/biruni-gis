@@ -231,6 +231,17 @@ class Browser(QWidget):
         out.append((tr("Recent"), [(tr("Recent data"), RECENT_PLACE, "history")]))
         return out
 
+    def refresh_theme(self):
+        """The theme changed: the buttons, the list of places and the rows of the folder are drawn again."""
+        t = self.dlg.tokens()
+        rtl = QApplication.layoutDirection() == Qt.LayoutDirection.RightToLeft
+        self.back_button.setIcon(icons.icon("arrow-right" if rtl else "arrow-left", t["icon"], t["icon_disabled"]))
+        self.up_button.setIcon(icons.icon("chevron-up", t["icon"], t["icon_disabled"]))
+        self.add_folder_button.setIcon(icons.icon("folder-plus", t["icon"]))
+        self.refresh_places()
+        if self.current:
+            self.navigate(self.current, remember=False)
+
     def refresh_places(self):
         t = self.dlg.tokens()
         self.places.clear()
