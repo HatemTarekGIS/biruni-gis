@@ -10702,5 +10702,10 @@
  "Analysis and statistics, open data and maps": "Analyse et statistiques, données ouvertes et cartes",
  "The project folder could not be made in {p}: {e}": "Impossible de créer le dossier du projet dans {p} : {e}",
  "These layers have edits that are not saved: {names}. Save or discard them first.": "Ces couches ont des modifications non enregistrées : {names}. Enregistrez-les ou annulez-les d'abord.",
- "Temporary layer: it is lost when Biruni closes. Click to save it.": "Couche temporaire : elle est perdue à la fermeture de Biruni. Cliquez pour l’enregistrer."
+ "Temporary layer: it is lost when Biruni closes. Click to save it.": "Couche temporaire : elle est perdue à la fermeture de Biruni. Cliquez pour l’enregistrer.",
+ "Counting…": "Comptage…",
+ "{n} of {total} features match": "{n} sur {total} entités correspondent",
+ "At least {n} so far": "Au moins {n} pour l'instant",
+ "All {n} features": "Toutes les {n} entités",
+ "The layer is no longer in the map": "La couche n'est plus dans la carte"
 }

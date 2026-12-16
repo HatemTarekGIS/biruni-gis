@@ -10702,5 +10702,10 @@
  "Analysis and statistics, open data and maps": "التحليل والإحصاء والبيانات المفتوحة والخرائط",
  "The project folder could not be made in {p}: {e}": "تعذّر إنشاء مجلد المشروع في {p}: {e}",
  "These layers have edits that are not saved: {names}. Save or discard them first.": "في هذه الطبقات تعديلات لم تُحفظ: {names}. احفظها أو تجاهلها أولًا.",
- "Temporary layer: it is lost when Biruni closes. Click to save it.": "طبقة مؤقتة: تُفقد عند إغلاق Biruni. انقر لحفظها."
+ "Temporary layer: it is lost when Biruni closes. Click to save it.": "طبقة مؤقتة: تُفقد عند إغلاق Biruni. انقر لحفظها.",
+ "Counting…": "جارٍ العد…",
+ "{n} of {total} features match": "{n} من {total} عنصر مطابق",
+ "At least {n} so far": "{n} على الأقل حتى الآن",
+ "All {n} features": "جميع العناصر وعددها {n}",
+ "The layer is no longer in the map": "لم تعد الطبقة موجودة في الخريطة"
 }

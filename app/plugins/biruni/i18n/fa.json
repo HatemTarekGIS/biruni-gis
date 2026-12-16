@@ -10702,5 +10702,10 @@
  "Analysis and statistics, open data and maps": "تحلیل و آمار، داده‌های باز و نقشه‌ها",
  "The project folder could not be made in {p}: {e}": "پوشهٔ پروژه در {p} ساخته نشد: {e}",
  "These layers have edits that are not saved: {names}. Save or discard them first.": "این لایه‌ها ویرایش ذخیره‌نشده دارند: {names}. ابتدا آن‌ها را ذخیره یا رها کنید.",
- "Temporary layer: it is lost when Biruni closes. Click to save it.": "لایهٔ موقت: با بستن Biruni از بین می‌رود. برای ذخیره کلیک کنید."
+ "Temporary layer: it is lost when Biruni closes. Click to save it.": "لایهٔ موقت: با بستن Biruni از بین می‌رود. برای ذخیره کلیک کنید.",
+ "Counting…": "در حال شمارش…",
+ "{n} of {total} features match": "{n} از {total} عارضه مطابقت دارد",
+ "At least {n} so far": "تاکنون دست‌کم {n}",
+ "All {n} features": "همه {n} عارضه",
+ "The layer is no longer in the map": "لایه دیگر در نقشه نیست"
 }

@@ -10702,5 +10702,10 @@
  "Analysis and statistics, open data and maps": "Análise e estatística, dados abertos e mapas",
  "The project folder could not be made in {p}: {e}": "Não foi possível criar a pasta do projeto em {p}: {e}",
  "These layers have edits that are not saved: {names}. Save or discard them first.": "Estas camadas têm edições não salvas: {names}. Salve-as ou descarte-as primeiro.",
- "Temporary layer: it is lost when Biruni closes. Click to save it.": "Camada temporária: é perdida ao fechar o Biruni. Clique para salvá-la."
+ "Temporary layer: it is lost when Biruni closes. Click to save it.": "Camada temporária: é perdida ao fechar o Biruni. Clique para salvá-la.",
+ "Counting…": "Contando…",
+ "{n} of {total} features match": "{n} de {total} feições correspondem",
+ "At least {n} so far": "Pelo menos {n} até agora",
+ "All {n} features": "Todas as {n} feições",
+ "The layer is no longer in the map": "A camada não está mais no mapa"
 }

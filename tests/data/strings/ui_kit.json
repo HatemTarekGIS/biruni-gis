@@ -1,0 +1,44 @@
+{
+ "ar": {
+  "Counting…": "جارٍ العد…",
+  "{n} of {total} features match": "{n} من {total} عنصر مطابق",
+  "At least {n} so far": "{n} على الأقل حتى الآن",
+  "All {n} features": "جميع العناصر وعددها {n}",
+  "The layer is no longer in the map": "لم تعد الطبقة موجودة في الخريطة"
+ },
+ "es": {
+  "Counting…": "Contando…",
+  "{n} of {total} features match": "{n} de {total} elementos coinciden",
+  "At least {n} so far": "Al menos {n} hasta ahora",
+  "All {n} features": "Todos los {n} elementos",
+  "The layer is no longer in the map": "La capa ya no está en el mapa"
+ },
+ "fa": {
+  "Counting…": "در حال شمارش…",
+  "{n} of {total} features match": "{n} از {total} عارضه مطابقت دارد",
+  "At least {n} so far": "تاکنون دست‌کم {n}",
+  "All {n} features": "همه {n} عارضه",
+  "The layer is no longer in the map": "لایه دیگر در نقشه نیست"
+ },
+ "fr": {
+  "Counting…": "Comptage…",
+  "{n} of {total} features match": "{n} sur {total} entités correspondent",
+  "At least {n} so far": "Au moins {n} pour l'instant",
+  "All {n} features": "Toutes les {n} entités",
+  "The layer is no longer in the map": "La couche n'est plus dans la carte"
+ },
+ "pt_BR": {
+  "Counting…": "Contando…",
+  "{n} of {total} features match": "{n} de {total} feições correspondem",
+  "At least {n} so far": "Pelo menos {n} até agora",
+  "All {n} features": "Todas as {n} feições",
+  "The layer is no longer in the map": "A camada não está mais no mapa"
+ },
+ "tr": {
+  "Counting…": "Sayılıyor…",
+  "{n} of {total} features match": "{n} / {total} öğe eşleşiyor",
+  "At least {n} so far": "Şimdiye kadar en az {n}",
+  "All {n} features": "Tüm {n} öğe",
+  "The layer is no longer in the map": "Katman artık haritada değil"
+ }
+}
