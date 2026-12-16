@@ -47,9 +47,18 @@ TYPE_HINTS = {
 SIZES = {"kpi": (3, 2), "gauge": (3, 3), "sparkline": (3, 2), "line": (6, 4), "area": (6, 4), "bar": (6, 4),
          "pie": (4, 4), "table": (6, 5), "map": (6, 6), "choropleth": (6, 6), "progress": (4, 4),
          "leaderboard": (4, 5), "feed": (4, 5), "text": (12, 1), "filter": (3, 1)}
-ICONS = {"kpi": "#", "gauge": "◔", "sparkline": "∿", "line": "📈", "area": "▲", "bar": "▮", "pie": "◕",
-         "table": "▦", "map": "🗺", "choropleth": "⬢", "progress": "▰", "leaderboard": "🏆", "feed": "☰",
-         "text": "T", "filter": "⏷"}
+ICONS = {"kpi": "list-numbers", "gauge": "gauge", "sparkline": "activity", "line": "chart-dots-3",
+         "area": "chart-area-line", "bar": "chart-bar", "pie": "chart-donut", "table": "table", "map": "map",
+         "choropleth": "color-filter", "progress": "list-check", "leaderboard": "list-details", "feed": "history",
+         "text": "file-text", "filter": "filter"}
+
+
+def _type_icon(kind, widget):
+    from .. import icons
+
+    return icons.icon(ICONS[kind], widget.palette().text().color().name())
+
+
 OP_LABELS = {"count": "Count", "sum": "Sum", "avg": "Average", "min": "Smallest", "max": "Largest",
              "distinct": "Different values", "ratio": "Ratio"}
 TIME_LABELS = {"day": "Day", "week": "Week", "month": "Month", "year": "Year"}
@@ -486,12 +495,12 @@ class GridCanvas(QWidget):
             f = QFont(self.font())
             f.setBold(True)
             p.setFont(f)
-            label = (ICONS.get(w["type"], "") + "  " + (w.get("title") or tr(TYPE_LABELS.get(w["type"], ""))))
-            p.drawText(r.adjusted(10, 6, -10, -6), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop
+            label = w.get("title") or tr(TYPE_LABELS.get(w["type"], ""))
+            p.drawText(r.adjusted(10, 6, -10, -6), Qt.AlignmentFlag.AlignLeading | Qt.AlignmentFlag.AlignTop
                        | Qt.TextFlag.TextWordWrap, label)
             p.setFont(self.font())
             p.setPen(pal.placeholderText().color())
-            p.drawText(r.adjusted(10, 6, -10, -6), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom,
+            p.drawText(r.adjusted(10, 6, -10, -6), Qt.AlignmentFlag.AlignLeading | Qt.AlignmentFlag.AlignBottom,
                        tr(TYPE_LABELS.get(w["type"], w["type"])))
             if w["id"] == self.current:
                 h = self.HANDLE
@@ -1496,7 +1505,7 @@ class BuilderDialog(QDialog):
         ll.addWidget(QLabel(tr("Add a widget")))
         self.palette = QListWidget()
         for k in (k for k in model.TYPES if k in TYPE_LABELS):
-            it = QListWidgetItem(f"{ICONS.get(k, '')}  {tr(TYPE_LABELS[k])}")
+            it = QListWidgetItem(_type_icon(k, self.palette), tr(TYPE_LABELS[k]))
             it.setData(Qt.ItemDataRole.UserRole, k)
             it.setToolTip(tr(TYPE_HINTS[k]))
             self.palette.addItem(it)
