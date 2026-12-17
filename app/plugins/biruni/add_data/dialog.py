@@ -998,8 +998,10 @@ class AddDataDialog(QDialog):
 
     # -- other windows ------------------------------------------------------------------------------------------
     def open_project(self, path):
+        from ..open_project import open_project
+
         self.accept()
-        self.iface.addProject(path)
+        open_project(self.iface, path, self.plugin)
 
     def open_service(self, item):
         if detect.is_url(item["path"]):

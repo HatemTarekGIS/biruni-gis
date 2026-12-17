@@ -11472,5 +11472,8 @@
  "Update all": "تحديث الكل",
  "Update selected": "تحديث المحدد",
  "Case sensitive": "مطابقة حالة الأحرف",
- "Full row": "الصف بأكمله"
+ "Full row": "الصف بأكمله",
+ "Some temporary layers could not be restored in full: {names}. Their features are kept in {path}": "تعذّرت استعادة بعض الطبقات المؤقتة كاملة: {names}. عناصرها محفوظة في {path}",
+ "The project was not found: {path}": "لم يُعثر على المشروع: {path}",
+ "These temporary layers are not saved and would be lost: {names}. Save them to the project first.": "هذه الطبقات المؤقتة غير محفوظة وستُفقد: {names}. احفظها في المشروع أولاً."
 }

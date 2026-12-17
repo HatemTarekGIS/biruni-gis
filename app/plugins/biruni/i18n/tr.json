@@ -11472,5 +11472,8 @@
  "Update all": "Tümünü güncelle",
  "Update selected": "Seçilenleri güncelle",
  "Case sensitive": "Büyük/küçük harfe duyarlı",
- "Full row": "Tüm satır"
+ "Full row": "Tüm satır",
+ "Some temporary layers could not be restored in full: {names}. Their features are kept in {path}": "Bazı geçici katmanlar tam olarak geri yüklenemedi: {names}. Detayları {path} içinde saklanıyor",
+ "The project was not found: {path}": "Proje bulunamadı: {path}",
+ "These temporary layers are not saved and would be lost: {names}. Save them to the project first.": "Bu geçici katmanlar kaydedilmedi ve kaybolur: {names}. Önce onları projeye kaydedin."
 }

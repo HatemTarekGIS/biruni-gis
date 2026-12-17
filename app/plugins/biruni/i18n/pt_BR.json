@@ -11472,5 +11472,8 @@
  "Update all": "Atualizar tudo",
  "Update selected": "Atualizar seleção",
  "Case sensitive": "Diferenciar maiúsculas",
- "Full row": "Linha inteira"
+ "Full row": "Linha inteira",
+ "Some temporary layers could not be restored in full: {names}. Their features are kept in {path}": "Algumas camadas temporárias não puderam ser restauradas por completo: {names}. Suas feições estão guardadas em {path}",
+ "The project was not found: {path}": "O projeto não foi encontrado: {path}",
+ "These temporary layers are not saved and would be lost: {names}. Save them to the project first.": "Estas camadas temporárias não estão salvas e seriam perdidas: {names}. Salve-as primeiro no projeto."
 }

@@ -393,6 +393,11 @@ def open_project(plugin, path):
             break
         except project_lock.ProjectLockError:
             QMessageBox.warning(_mw(plugin), tr("Locked project"), tr("Wrong password."))
+    if plugin is not None:
+        from ..open_project import leave_current
+
+        if not leave_current(plugin.iface):
+            return None
     project_lock.register(lp)
     _connect(plugin)
     if plugin is not None:
@@ -435,4 +440,6 @@ def remove_lock(plugin):
         if QMessageBox.question(_mw(plugin), tr("Remove the lock"),
                                 tr("The project was written to {path}. Open it now?").format(path=d.result_project)) \
                 == QMessageBox.StandardButton.Yes:
-            plugin.iface.addProject(d.result_project)
+            from ..open_project import open_project
+
+            open_project(plugin.iface, d.result_project, plugin)

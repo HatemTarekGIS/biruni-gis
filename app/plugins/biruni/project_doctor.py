@@ -435,6 +435,12 @@ def rename_open_project(iface, new_name, wait=2.0):
         raise RenameError(tr("Save the map as a project first."))
     if pending_edits(prj):
         raise RenameError(tr("Some layers have edits that are not saved. Save or discard them first."))
+    from .open_project import temporary_with_features
+
+    names = temporary_with_features(prj)
+    if names:   # the project closes and opens again: what is only in memory would be gone
+        raise RenameError(tr("These temporary layers are not saved and would be lost: {names}. Save them to the "
+                             "project first.").format(names=", ".join(names[:5])))
     check_name(new_name)
     if prj.isDirty() and not prj.write():
         raise RenameError(prj.error())

@@ -135,7 +135,8 @@ class MenuHost(QObject):
         QDesktopServices.openUrl(QUrl(url))
 
     def recent(self, path):
-        self.plugin.iface.addProject(path)
+        from ..open_project import open_project
+        open_project(self.plugin.iface, path, self.plugin)
 
     def country(self):
         from ..regions import open_dialog

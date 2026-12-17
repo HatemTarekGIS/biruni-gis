@@ -300,7 +300,8 @@ class StartPage(QWidget):
         self.plugin.runner.execute(CATALOG["add_data"])
 
     def _open_recent(self, path):
-        self.iface.addProject(path)
+        from .open_project import open_project
+        open_project(self.iface, path, self.plugin)
 
     # ---- visibility ----------------------------------------------------
     def install(self):

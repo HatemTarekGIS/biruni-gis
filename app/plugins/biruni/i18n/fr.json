@@ -11472,5 +11472,8 @@
  "Update all": "Tout mettre à jour",
  "Update selected": "Mettre à jour la sélection",
  "Case sensitive": "Respecter la casse",
- "Full row": "Ligne entière"
+ "Full row": "Ligne entière",
+ "Some temporary layers could not be restored in full: {names}. Their features are kept in {path}": "Certaines couches temporaires n’ont pas pu être restaurées entièrement : {names}. Leurs entités sont conservées dans {path}",
+ "The project was not found: {path}": "Projet introuvable : {path}",
+ "These temporary layers are not saved and would be lost: {names}. Save them to the project first.": "Ces couches temporaires ne sont pas enregistrées et seraient perdues : {names}. Enregistrez-les d’abord dans le projet."
 }

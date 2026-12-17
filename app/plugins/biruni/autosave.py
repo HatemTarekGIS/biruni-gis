@@ -38,8 +38,8 @@ import json
 import os
 import shutil
 
-from qgis.core import (Qgis, QgsMessageLog, QgsProject, QgsSettings, QgsVectorFileWriter, QgsVectorLayer)
-from qgis.PyQt.QtCore import QObject, Qt, QTimer
+from qgis.core import (Qgis, QgsFeature, QgsMessageLog, QgsProject, QgsSettings, QgsVectorFileWriter, QgsVectorLayer)
+from qgis.PyQt.QtCore import QMetaType, QObject, Qt, QTimer
 from qgis.PyQt.QtWidgets import QPushButton
 
 from .i18n import tr
@@ -50,6 +50,7 @@ REMINDER_KEY = "biruni/autosave/edit-reminder-minutes"
 DEFAULT_MINUTES = 5
 DEFAULT_REMINDER = 15
 SUFFIX = ".autosave.qgz"
+COPY_FID = "biruni_copy_fid"   # the key column of the copied temporary layers
 TICK_MS = 30_000
 NEWER_BY = 2.0  # seconds: a copy must be newer than the project to be offered
 
@@ -245,6 +246,7 @@ def _copy_memory_layers(prj, gpkg):
         opts.driverName = "GPKG"
         opts.layerName = table
         opts.fileEncoding = "UTF-8"
+        opts.layerOptions = ["FID=" + COPY_FID]   # the layer may have a "fid" field of its own, also with repeats
         opts.actionOnExistingFile = (QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteLayer
                                      if os.path.exists(gpkg)
                                      else QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteFile)
@@ -254,8 +256,45 @@ def _copy_memory_layers(prj, gpkg):
     return mapping
 
 
-def restore_memory_layers(rec, prj=None):
-    """After a recovery copy was opened: point its temporary layers at the features kept beside it."""
+def _value_for(field, value):
+    """``value`` read from the copy as ``field`` of the temporary layer takes it (the copy keeps lists as text)."""
+    if value is None:
+        return None
+    if isinstance(value, str) and field.type() in (QMetaType.Type.QVariantList, QMetaType.Type.QStringList,
+                                                   QMetaType.Type.QVariantMap):
+        try:
+            return json.loads(value)
+        except ValueError:
+            return None
+    ok = field.convertCompatible(value)   # (worked, value) or the value alone
+    if isinstance(ok, tuple):
+        return ok[1] if ok[0] else None
+    return value
+
+
+def _refill(lyr, src):
+    """Put the features of ``src`` (the copy) into the temporary layer ``lyr``, field by field. The copy has a key
+    column the layer does not have, so its features cannot be handed over as they are: the layer refuses them.
+    True when every feature is in."""
+    fields, have = lyr.fields(), src.fields()
+    where = [have.lookupField(f.name()) for f in fields]
+    out = []
+    for old in src.getFeatures():
+        new = QgsFeature(fields)
+        new.setAttributes([None if i < 0 else _value_for(f, old.attribute(i)) for f, i in zip(fields, where)])
+        if old.hasGeometry() and not old.geometry().isEmpty():
+            new.setGeometry(old.geometry())
+        out.append(new)
+    prov = lyr.dataProvider()
+    prov.truncate()
+    prov.addFeatures(out)
+    return prov.featureCount() == len(out) == src.featureCount()
+
+
+def restore_memory_layers(rec, prj=None, lost=None):
+    """After a recovery copy was opened: point its temporary layers at the features kept beside it.
+
+    Gives the number of layers put back in full; the names of the others are added to ``lost``."""
     prj = prj or QgsProject.instance()
     gpkg, meta = _sidecars(rec)
     if not os.path.exists(meta) or not os.path.exists(gpkg):
@@ -263,19 +302,33 @@ def restore_memory_layers(rec, prj=None):
     with open(meta, encoding="utf-8") as f:
         mapping = json.load(f).get("memory_layers", {})
     n = 0
+    lost = [] if lost is None else lost
     for lid, table in mapping.items():
         lyr = prj.mapLayer(lid)
         if not isinstance(lyr, QgsVectorLayer):
+            lost.append(table)
             continue
         src = QgsVectorLayer(f"{gpkg}|layername={table}", "recovered", "ogr")
-        if not src.isValid():
-            continue
-        lyr.dataProvider().truncate()
-        lyr.dataProvider().addFeatures(list(src.getFeatures()))
+        try:
+            whole = src.isValid() and _refill(lyr, src)
+        except Exception as e:  # noqa: BLE001 - one layer must not stop the others
+            QgsMessageLog.logMessage(f"temporary layer not restored: {e!r}", APP_NAME, Qgis.MessageLevel.Warning)
+            whole = False
         lyr.updateExtents()
         lyr.triggerRepaint()
-        n += 1
+        if whole:
+            n += 1
+        else:
+            lost.append(lyr.name())
     return n
+
+
+def keep_copy(rec):
+    """Set the features beside a recovery copy aside under a name that the next copy does not replace."""
+    gpkg = _sidecars(rec)[0]
+    dest = gpkg[:-len(".gpkg")] + f".{dt.datetime.now():%Y%m%d-%H%M%S}.gpkg"
+    shutil.copy2(gpkg, dest)
+    return dest
 
 
 class AutoSaver(QObject):
@@ -560,10 +613,23 @@ class AutoSaver(QObject):
         finally:
             self._restoring = False
         if ok:
-            restore_memory_layers(rec, prj)
+            lost, kept = [], ""
+            restore_memory_layers(rec, prj, lost)
             prj.setDirty(True)  # temporary layers and edits since the last save are only in memory
-            discard(rec)
-            if self.iface is not None:
+            if lost:
+                try:
+                    kept = keep_copy(rec)
+                except OSError as e:
+                    QgsMessageLog.logMessage(f"recovery copy not set aside: {e!r}", APP_NAME,
+                                             Qgis.MessageLevel.Warning)
+                    kept = _sidecars(rec)[0]
+            if not lost or kept != _sidecars(rec)[0]:   # never remove the only copy of the features
+                discard(rec)
+            if self.iface is not None and lost:
+                self.iface.messageBar().pushMessage(APP_NAME, tr(
+                    "Some temporary layers could not be restored in full: {names}. Their features are kept in "
+                    "{path}").format(names=", ".join(lost[:5]), path=kept), Qgis.MessageLevel.Warning, 0)
+            elif self.iface is not None:
                 self.iface.messageBar().pushSuccess(APP_NAME, tr("The automatic copy was restored. Save the "
                                                                  "project to keep it."))
         return ok

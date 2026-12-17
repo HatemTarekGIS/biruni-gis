@@ -11472,5 +11472,8 @@
  "Update all": "به‌روزرسانی همه",
  "Update selected": "به‌روزرسانی انتخاب",
  "Case sensitive": "حساس به بزرگی حروف",
- "Full row": "کل ردیف"
+ "Full row": "کل ردیف",
+ "Some temporary layers could not be restored in full: {names}. Their features are kept in {path}": "برخی لایه‌های موقت به‌طور کامل بازیابی نشدند: {names}. عوارض آن‌ها در {path} نگه داشته شده است",
+ "The project was not found: {path}": "پروژه پیدا نشد: {path}",
+ "These temporary layers are not saved and would be lost: {names}. Save them to the project first.": "این لایه‌های موقت ذخیره نشده‌اند و از دست می‌روند: {names}. ابتدا آن‌ها را در پروژه ذخیره کنید."
 }
