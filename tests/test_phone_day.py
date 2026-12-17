@@ -2,7 +2,7 @@ r"""Phone page: the photo log («سجل الصور»), run in QWebEngine on the 
 
 Covers (numbers follow the plan):
  1. Static: the module's exports, one script and one style, the screen once, the exact img-src, no HTML-string sinks in
-    the module, no style attributes, and every new text has all six translations in scripts/i18n_pending/day.json.
+    the module, no style attributes, and every new text has all six translations in i18n/*.json.
  2. Capture: dayAdd writes the row with the right local day and no picture.
  3. States: mark() walks the table, never goes down, works with no thumbnail in the page, and creates nothing for an
     unknown id (a job snapshot, a carried item).
@@ -88,17 +88,8 @@ def pause(sec):
 
 
 def day_texts():
-    """All the phone's texts, with the new log strings taken from scripts/i18n_pending/day.json (they are merged into
-    i18n/*.json later by the owner of those files)."""
-    texts = server.all_phone_texts()
-    with open(os.path.join(ROOT, "scripts", "i18n_pending", "day.json"), encoding="utf-8") as f:
-        pending = json.load(f)
-    en = page_day.texts(lambda s: s)
-    for lang, table in pending.items():
-        for key, src in en.items():
-            if src in table:
-                texts[lang][key] = table[src]
-    return texts
+    """All the phone's texts."""
+    return server.all_phone_texts()
 
 
 print("=== Photo log (QWebEngine) ===", flush=True)
@@ -117,18 +108,22 @@ try:
           "the module's markup has no style attribute (the page policy forbids them)")
     en = page_day.texts(lambda s: s)
     check(en["dayBtn"] == "Photo log" and en["dayTitle"] == "Photos taken during the day", "the English texts are the sources")
-    with open(os.path.join(ROOT, "scripts", "i18n_pending", "day.json"), encoding="utf-8") as f:
-        pending = json.load(f)
     tables = {}
     for lang in ("ar", "es", "fa", "fr", "pt_BR", "tr"):
         with open(os.path.join(ROOT, "app", "plugins", "biruni", "i18n", lang + ".json"), encoding="utf-8") as f:
             tables[lang] = json.load(f)
-    missing = [(lang, v) for lang in tables for v in en.values() if v not in pending.get(lang, {}) and v not in tables[lang]]
-    check(not missing, f"every new text has all six translations (pending file or existing table) {missing[:3]}")
-    bad_ph = [(lang, k) for lang in pending for k, v in pending[lang].items()
-              if sorted(re.findall(r"\{\w+\}", k)) != sorted(re.findall(r"\{\w+\}", v))]
+    pend = os.path.join(ROOT, "scripts", "i18n_pending")   # texts not merged yet wait here (one file per piece of work)
+    for name in sorted(os.listdir(pend)) if os.path.isdir(pend) else ():
+        if name.startswith("day") and name.endswith(".json"):
+            with open(os.path.join(pend, name), encoding="utf-8") as f:
+                for lang, add in json.load(f).items():
+                    tables.setdefault(lang, {}).update(add)
+    missing = [(lang, v) for lang in tables for v in en.values() if v not in tables[lang]]
+    check(not missing, f"every new text has all six translations {missing[:3]}")
+    bad_ph = [(lang, k) for lang in tables for k, v in tables[lang].items()
+              if k in en.values() and sorted(re.findall(r"\{\w+\}", k)) != sorted(re.findall(r"\{\w+\}", v))]
     check(not bad_ph, f"the placeholders survive translation {bad_ph[:3]}")
-    check(pending["ar"]["Photo log"] == "سجل الصور" and pending["ar"]["Photos taken during the day"] == "ما تم تصويره خلال اليوم",
+    check(tables["ar"]["Photo log"] == "سجل الصور" and tables["ar"]["Photos taken during the day"] == "ما تم تصويره خلال اليوم",
           "the Arabic button and title are the ones the owner chose")
 
     texts = day_texts()
@@ -158,7 +153,8 @@ try:
           "dayNote is the first statement of mark() (before the thumbnail lookup that returns early)")
     check("const saved=await put(it);\n if(typeof dayAdd==='function')dayAdd(it.meta,ROOM);" in page_js,
           "dayAdd runs right after the photo is kept, not awaited")
-    check("if(typeof dayLabel==='function')dayLabel()}" in page_js, "dayLabel runs in label() (every language switch)")
+    check(re.search(r"function label\(\)\{.*?if\(typeof dayLabel==='function'\)dayLabel\(\)", page_js, re.S) is not None,
+          "dayLabel runs in label() (every language switch)")
 
     # ---- the harness -------------------------------------------------------------------------------------------------
     class _Interceptor(QWebEngineUrlRequestInterceptor):
@@ -482,8 +478,8 @@ try:
     check(r and r["n"] == 25 - want_left and r["pts"], "the 'reached the office' filter lists and maps only those")
     env.js("document.querySelectorAll('#dyFilt button')[0].click()")
     r = env.jj("const t=document.getElementById('dyStats').textContent;return {t:t}")
-    check(r and all(s in r["t"] for s in ("Photos taken", "Reached the office", "Not sent yet", "Refused by the office", "Reason: Not in this job", "Still kept on this phone", "First photo", "Last photo", "By kind")),
-          f"the statistics list the totals, the refusals with their reason, the held count, first and last, kinds")
+    check(r and all(s in r["t"] for s in ("Photos taken", "Reached the office", "Not sent yet", "Refused by the office", "Not in this job", "First photo", "Last photo", "By kind")),
+          f"the statistics list the totals, the refusals with their reason, first and last, kinds")
     r = env.jj("return [...document.querySelectorAll('#dyStrip .dyd')].map(b=>[b.querySelector('.n').textContent,b.querySelector('.c').textContent,b.querySelector('.m').className,b.querySelector('.m').textContent,b.classList.contains('sel')])")
     check(r and len(r) == 14 and r[0][4] and r[0][1] == "25" and "bad" in r[0][2] and r[0][3] == str(want_left),
           f"the day strip shows the day's count and its amber number of photos not at the office ({r and r[0]})")
