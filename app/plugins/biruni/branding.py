@@ -10,6 +10,7 @@ from qgis.PyQt.QtWidgets import QApplication, QDialog, QFrame, QHBoxLayout, QLab
 
 from . import icons
 from .i18n import tr
+from .ui_kit.dialogs import run_dialog
 from .version import APP_NAME, HOMEPAGE, VERSION
 
 
@@ -93,7 +94,7 @@ class Branding:
             self._busy = False
 
     def show_about(self):
-        AboutDialog(self.plugin, self.mw).exec()
+        run_dialog(AboutDialog(self.plugin, self.mw))
 
 
 class AboutDialog(QDialog):

@@ -12,6 +12,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QDialog, QDial
 from .. import relink, theme, widgets
 from ..extent_check import has_place, with_room
 from ..i18n import tr
+from ..ui_kit.dialogs import run_dialog
 from ..version import APP_NAME
 from .reader import ARCGIS_EXTENSIONS, ArcGISError, list_maps, open_arcgis_file
 
@@ -129,7 +130,7 @@ def open_path(plugin, path, maps=None):
             names = list_maps(path)
             if len(names) > 1:
                 dlg = MapPicker(mw, names)
-                if dlg.exec() != QDialog.DialogCode.Accepted or not dlg.chosen():
+                if run_dialog(dlg) != QDialog.DialogCode.Accepted or not dlg.chosen():
                     return None
                 maps = dlg.chosen()
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
@@ -160,7 +161,7 @@ def open_path(plugin, path, maps=None):
     if relink.has_missing_data(report):
         relink.remember_arcgis_report(report)
     if report.skipped or report.warnings:
-        ResultDialog(mw, report, plugin=plugin).exec()
+        run_dialog(ResultDialog(mw, report, plugin=plugin))
     else:
         plugin.iface.messageBar().pushSuccess(APP_NAME, tr("{n} layers were added from {file}.").format(
             n=len(report.added), file=os.path.basename(path)) + _layouts_note(report))

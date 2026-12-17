@@ -21,6 +21,7 @@ from qgis.PyQt.QtCore import QMetaType
 from qgis.PyQt.QtXml import QDomDocument
 
 from .i18n import tr
+from .ui_kit.dialogs import run_dialog
 
 # ---- what is private ------------------------------------------------------------------------------------
 # The field-photo server's own files (field_photos/server.py, handover.py, archive_drive.py, drive.py, mailbox.py,
@@ -628,7 +629,7 @@ def open_package_health_dialog(plugin, folder=None, parent=None):
     from . import project_doctor_dialog as pdd
 
     dlg = pdd.PackageHealthDialog(plugin, folder=folder, parent=parent)
-    return dlg.exec() == 1
+    return run_dialog(dlg) == 1
 
 
 def package_with_health(plugin):

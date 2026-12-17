@@ -9,6 +9,7 @@ from qgis.PyQt.QtWidgets import (QDialog, QFileDialog, QHBoxLayout, QLabel,
 
 from .i18n import tr
 from .theme import TOKENS
+from .ui_kit.dialogs import run_dialog
 from .version import APP_NAME
 
 SEVERITY_COLOURS = {"error": TOKENS["light"]["danger"], "warning": TOKENS["light"]["warning"],
@@ -93,7 +94,7 @@ class CrsDoctorDialog(QDialog):
 
 
 def crs_doctor(p):
-    CrsDoctorDialog(p).exec()
+    run_dialog(CrsDoctorDialog(p))
 
 
 # ---- Google Earth -----------------------------------------------------------------------------

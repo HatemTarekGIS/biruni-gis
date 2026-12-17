@@ -15,6 +15,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialo
                                  QLabel, QLineEdit, QMessageBox, QTableWidget, QVBoxLayout, QWidget, QHBoxLayout)
 
 from .i18n import tr
+from .ui_kit.dialogs import run_dialog
 from .version import APP_NAME
 
 # automatic values: key -> (label, expression template, apply on every edit)
@@ -263,7 +264,7 @@ class RulesDialog(QDialog):
 
         dlg = QgsExpressionBuilderDialog(self.layer, self._custom.get(fname, ""), self)
         dlg.setWindowTitle(tr("Custom expression…"))
-        if dlg.exec():
+        if run_dialog(dlg):
             self._custom[fname] = dlg.expressionText()
             combo.setToolTip(dlg.expressionText())
         else:
@@ -303,4 +304,4 @@ def open_rules(plugin):
     if not isinstance(layer, QgsVectorLayer):
         plugin.iface.messageBar().pushInfo(APP_NAME, tr("Select a vector layer in the Layers panel first."))
         return
-    RulesDialog(plugin, layer).exec()
+    run_dialog(RulesDialog(plugin, layer))

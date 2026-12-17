@@ -15,6 +15,7 @@ from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox
                                  QSizePolicy, QVBoxLayout)
 
 from ..i18n import tr
+from ..ui_kit.dialogs import run_dialog
 from . import files, frames
 
 PRESET_KEY = "biruni/lightsync/preset"
@@ -149,7 +150,7 @@ def send_bytes(parent, data, title=""):
             size=_size(frames.MAX_PAYLOAD), n=_size(len(data))))
         return
     d = SendDialog(parent, data, title)
-    d.exec()
+    run_dialog(d)
 
 
 # ---- receiving -----------------------------------------------------------------------------------------
@@ -400,7 +401,7 @@ class SendFileDialog(QDialog):
 def send_file_ui(plugin):
     parent = plugin.iface.mainWindow()
     d = SendFileDialog(parent)
-    if d.exec() != QDialog.DialogCode.Accepted or not d.path.text():
+    if run_dialog(d) != QDialog.DialogCode.Accepted or not d.path.text():
         return
     path = d.path.text()
     try:

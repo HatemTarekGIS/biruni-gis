@@ -33,6 +33,7 @@ from qgis.PyQt.QtWidgets import (QDialog, QDialogButtonBox, QLabel, QMessageBox,
 
 from . import crashlog, i18n
 from .i18n import tr
+from .ui_kit.dialogs import run_dialog
 from .version import APP_NAME, HOMEPAGE, REPO, VERSION
 from .version import UPDATE_KEY, UPDATE_KEYS, UPDATE_LIST, UPDATE_URL
 
@@ -566,7 +567,7 @@ class Support(QObject):
 
     def report_problem(self):
         dlg = ReportDialog(self.iface.mainWindow(), self.report_files())
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        if run_dialog(dlg) != QDialog.DialogCode.Accepted:
             return None
         desktop = os.path.join(os.path.expanduser("~"), "Desktop")
         folder = desktop if os.path.isdir(desktop) else os.path.expanduser("~")

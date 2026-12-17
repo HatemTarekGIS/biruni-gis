@@ -14,6 +14,7 @@ from ..i18n import tr
 from ..ui_kit import fmt, safe
 from ..ui_kit.banner import Banner
 from ..ui_kit.chips import Segmented
+from ..ui_kit.dialogs import run_dialog
 from ..ui_kit.jobs import JobRunner
 from ..ui_kit.section import Section
 from ..ui_kit.states import StateStack
@@ -298,7 +299,7 @@ class ProjectDoctorDialog(KitDialog):
 
     def _open_package_health(self, _checked=False):
         dlg = PackageHealthDialog(self.plugin, folder=_project_folder(), parent=self)
-        if dlg.exec() == QDialog.DialogCode.Accepted:
+        if run_dialog(dlg) == QDialog.DialogCode.Accepted:
             if self.plugin is not None and getattr(self.plugin, "project", None) is not None:
                 self.plugin.project.package()
 

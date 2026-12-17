@@ -11,6 +11,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QD
 from . import i18n, mapsheet
 from .i18n import tr
 from .project import project_folder, safe_name
+from .ui_kit.dialogs import run_dialog
 from .version import APP_NAME
 
 KEY = "biruni/mapsheet/"
@@ -280,4 +281,4 @@ class MapSheetDialog(QDialog):
 
 
 def open_mapsheet(plugin):
-    MapSheetDialog(plugin).exec()
+    run_dialog(MapSheetDialog(plugin))

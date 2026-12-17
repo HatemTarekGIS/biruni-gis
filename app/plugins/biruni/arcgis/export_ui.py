@@ -9,6 +9,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFileD
                                  QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
 from ..i18n import tr
+from ..ui_kit.dialogs import run_dialog
 from ..version import APP_NAME
 from .writer import WriteError, needs_copy, write_aprx, write_lyrx, write_mapx
 
@@ -110,7 +111,7 @@ def _run(plugin, title, fn, *args, **kwargs):
     finally:
         QApplication.restoreOverrideCursor()
     if report.skipped or report.warnings or report.copied:
-        ExportResultDialog(plugin.iface.mainWindow(), report, title).exec()
+        run_dialog(ExportResultDialog(plugin.iface.mainWindow(), report, title))
     else:
         plugin.iface.messageBar().pushSuccess(APP_NAME, _summary(report))
     return report

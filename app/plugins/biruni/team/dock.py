@@ -20,6 +20,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QD
 
 from ..i18n import tr
 from ..statusbar import feed
+from ..ui_kit.dialogs import run_dialog
 from . import area, current, drive_ui, provenance, rules, rules_ui, session, wire
 from .overlay import Overlay, color_of
 
@@ -1165,7 +1166,7 @@ class TeamDock(QDockWidget):
             self._bar(tr("Save the map first: the room keeps its record next to it."), 1)
             return
         d = OpenDialog(self.iface.mainWindow())
-        if d.exec() != QDialog.DialogCode.Accepted or not d.layers():
+        if run_dialog(d) != QDialog.DialogCode.Accepted or not d.layers():
             return
         session.set_my_name(d.me.text())
         try:
@@ -1184,7 +1185,7 @@ class TeamDock(QDockWidget):
         """A new room over Google Drive: its folder is made at once, and the window says the two things to share."""
         d = drive_ui.DriveRoomDialog(self.node, self)
         d.create_folder()
-        d.exec()
+        run_dialog(d)
         self.refresh_folder()
 
     def join_room(self):
@@ -1259,7 +1260,7 @@ class TeamDock(QDockWidget):
         if self.node is None:
             return
         d = drive_ui.DriveRoomDialog(self.node, self)
-        d.exec()
+        run_dialog(d)
         self.refresh_folder()
 
     def _set_host_right(self, member_id, allow):
@@ -1487,7 +1488,7 @@ class TeamDock(QDockWidget):
         if key is None or lyr.selectedFeatureCount() != 1:
             self._bar(tr("Select one feature of a shared layer first."), 1, 5)
             return
-        HistoryDialog(self.iface.mainWindow(), n, key, lyr.selectedFeatureIds()[0], self.canvas).exec()
+        run_dialog(HistoryDialog(self.iface.mainWindow(), n, key, lyr.selectedFeatureIds()[0], self.canvas))
 
     def _show_qr(self):
         drive_ui.show_qr(self.node, self)

@@ -11,6 +11,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QDialogB
                                  QVBoxLayout, QWidget)
 
 from ..i18n import tr
+from ..ui_kit.dialogs import run_dialog
 from . import core, net
 
 
@@ -356,7 +357,7 @@ class VaultDialog(QDialog):
     # ---- actions ------------------------------------------------------------------------------------------------
     def new_snapshot(self):
         d = SnapshotDialog(self)
-        if d.exec() != QDialog.DialogCode.Accepted:
+        if run_dialog(d) != QDialog.DialogCode.Accepted:
             return
         v = d.values()
         from . import snapshot

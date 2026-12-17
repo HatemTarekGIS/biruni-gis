@@ -10,6 +10,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBo
                                  QRadioButton, QVBoxLayout, QWidget)
 
 from ..i18n import tr
+from ..ui_kit.dialogs import run_dialog
 from ..version import APP_NAME
 from .widgets import PathEdit, default_path, exports_dir, project_name
 
@@ -280,7 +281,7 @@ class SalesMapDialog(QDialog, _PlotsForm):
     def _bring_back(self):
         dlg = BringBackSalesDialog(self.plugin, self.layer.currentLayer(), self.number.currentField(),
                                    self.status.currentField(), self.price.currentField(), self.notes.currentField())
-        dlg.exec()
+        run_dialog(dlg)
 
 
 class BringBackSalesDialog(QDialog, _PlotsForm):

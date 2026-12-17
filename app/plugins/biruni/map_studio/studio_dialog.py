@@ -14,6 +14,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QF
 from .. import icons
 from ..i18n import tr
 from ..theme import TOKENS
+from ..ui_kit.dialogs import run_dialog
 from . import auto_layout, intents, optional, outputs
 
 PREVIEW_PX = 460
@@ -316,5 +317,5 @@ class StudioDialog(QDialog):
 
 def open_studio(plugin):
     dlg = StudioDialog(plugin)
-    dlg.exec()
+    run_dialog(dlg)
     return dlg.layout

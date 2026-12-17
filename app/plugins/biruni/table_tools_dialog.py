@@ -11,6 +11,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QButtonGroup, QComboBox, QDi
 
 from . import table_tools as tt
 from .i18n import tr
+from .ui_kit.dialogs import run_dialog
 from .version import APP_NAME
 
 FIELDS_TAB, HIGHLIGHT_TAB, SORT_TAB = range(3)
@@ -317,4 +318,4 @@ def open_table_tools(plugin, tab=FIELDS_TAB):
     if not isinstance(layer, QgsVectorLayer):
         plugin.iface.messageBar().pushInfo(APP_NAME, tr("Select a vector layer in the Layers panel first."))
         return
-    TableToolsDialog(plugin, layer, tab).exec()
+    run_dialog(TableToolsDialog(plugin, layer, tab))

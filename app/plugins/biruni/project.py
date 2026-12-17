@@ -26,6 +26,7 @@ from . import project_package as pkg
 from .i18n import tr
 from .project_package import (copy_vector_into_gpkg, inside as _inside, layer_file as _layer_file,  # noqa: F401
                               _unique_table)
+from .ui_kit.dialogs import run_dialog
 from .version import APP_NAME, VERSION
 
 SUBFOLDERS = ("data", "outputs", "exports")
@@ -136,7 +137,7 @@ class ProjectManager(QObject):
         from .project_ui.new_project import ProjectDialog
 
         dlg = ProjectDialog(self.iface.mainWindow(), save_mode=False, template=template, plugin=self.plugin)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        if run_dialog(dlg) != QDialog.DialogCode.Accepted:
             return False
         made = self._make_folder(dlg.location(), dlg.name())   # first: a folder that cannot be made costs nothing
         if made is None:
@@ -165,7 +166,7 @@ class ProjectManager(QObject):
         from .project_ui.new_project import ProjectDialog
 
         dlg = ProjectDialog(self.iface.mainWindow(), save_mode=True, plugin=self.plugin)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        if run_dialog(dlg) != QDialog.DialogCode.Accepted:
             return False
         return self._write_new(dlg.location(), dlg.name(), keep_temporary=True)
 

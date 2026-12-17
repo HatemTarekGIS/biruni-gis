@@ -8,6 +8,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogB
                                  QTableWidget, QTableWidgetItem, QVBoxLayout)
 
 from ..i18n import tr
+from ..ui_kit.dialogs import run_dialog
 from . import features, rules
 
 
@@ -293,14 +294,14 @@ class LocksDialog(QDialog):
 
 def open_rules(node, parent=None):
     if node is not None:
-        RulesDialog(node, parent).exec()
+        run_dialog(RulesDialog(node, parent))
 
 
 def open_numbers(node, parent=None):
     if node is not None:
-        NumbersDialog(node, parent).exec()
+        run_dialog(NumbersDialog(node, parent))
 
 
 def open_locks(node, parent=None):
     if node is not None:
-        LocksDialog(node, parent).exec()
+        run_dialog(LocksDialog(node, parent))

@@ -12,6 +12,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QDa
                                  QTableWidgetItem, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
 from ..i18n import format_date, is_rtl, tr
+from ..ui_kit.dialogs import run_dialog
 from . import passwords
 from .widgets import (PasswordField, SecureDialog, StrengthMeter, card, glyph, header, icon, label, primary, style_dialog,
                       tokens)
@@ -784,7 +785,7 @@ class UsersDialog(SecureDialog):
 
     def _add(self):
         d = UserDialog(self.plugin, self)
-        if d.exec() != QDialog.DialogCode.Accepted:
+        if run_dialog(d) != QDialog.DialogCode.Accepted:
             return
         val = d.values()
         from .container import LockError
@@ -804,7 +805,7 @@ class UsersDialog(SecureDialog):
         d = UserDialog(self.plugin, self, tr("New password for {name}").format(name=u["name"]), u["name"], False, u)
         d.has_end.hide()
         d.end.hide()
-        if d.exec() == QDialog.DialogCode.Accepted:
+        if run_dialog(d) == QDialog.DialogCode.Accepted:
             _busy(self.s.reset_password, uid, d.values()["password"])
             self.refresh()
 

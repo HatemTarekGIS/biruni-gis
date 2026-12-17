@@ -13,6 +13,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, Q
 
 from ..i18n import tr
 from ..theme import TOKENS
+from ..ui_kit.dialogs import run_dialog
 from ..version import APP_NAME
 from . import scanner
 
@@ -400,7 +401,7 @@ def import_models(plugin, path, parent=None, show=True):
         if not convs:
             QMessageBox.information(parent, APP_NAME, tr("This toolbox has no models."))
         else:
-            ConversionDialog(parent, conversion_html(convs)).exec()
+            run_dialog(ConversionDialog(parent, conversion_html(convs)))
     return convs
 
 

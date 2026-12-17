@@ -10,6 +10,7 @@ from qgis.PyQt.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QD
                                  QRadioButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
 from ..i18n import tr
+from ..ui_kit.dialogs import run_dialog
 from . import connections, layers, offline
 from .busy import Cancelled, run_in_thread
 from .rest import (AUTH_APIKEY, AUTH_NONE, AUTH_OAUTH, AUTH_TOKEN, Client, Connection, NeedsConfirmation, RestError,
@@ -246,7 +247,7 @@ class ServicesBrowser(QDialog):
 
     def new_connection(self):
         d = ConnectionDialog(self)
-        if d.exec():
+        if run_dialog(d):
             self.fill_connections(d.connection().name)
 
     def edit_connection(self):
@@ -254,7 +255,7 @@ class ServicesBrowser(QDialog):
         if c is None:
             return self.new_connection()
         d = ConnectionDialog(self, c)
-        if d.exec():
+        if run_dialog(d):
             if d.connection().name != c.name:
                 connections.delete(c.name)
             self.fill_connections(d.connection().name)
@@ -552,7 +553,7 @@ def _notify(plugin):
 
 def open_browser(plugin):
     d = ServicesBrowser(_parent(plugin), notify=_notify(plugin))
-    d.exec()
+    run_dialog(d)
 
 
 def sync_active_layer(plugin):
@@ -569,7 +570,7 @@ def sync_active_layer(plugin):
                             tr("The edits of this layer could not be saved, so nothing was sent: {e}").format(
                                 e="; ".join(lyr.commitErrors())))
         return
-    SyncDialog(_parent(plugin), *src).exec()
+    run_dialog(SyncDialog(_parent(plugin), *src))
 
 
 def refresh_service_tokens(plugin=None, project=None, say=None, open_browser=webbrowser.open):

@@ -9,6 +9,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDockWidget
                                  QLabel, QMessageBox, QPushButton, QScrollArea, QToolButton, QVBoxLayout, QWidget)
 
 from ..i18n import is_rtl, lang, tr
+from ..ui_kit.dialogs import run_dialog
 from .gate import APPROVE, CODE, ENTRIES, OPEN
 
 KEY = "biruni/live-share/"
@@ -228,7 +229,7 @@ class LiveShareDock(QDockWidget):
         canvas = self.iface.mapCanvas()
         probe = MapService(canvas, None)
         probe.scope.area = None       # the view itself, not the part chosen before
-        if ScopeDialog(canvas, probe.extent(), self).exec():
+        if run_dialog(ScopeDialog(canvas, probe.extent(), self)):
             self._show_scope()
             if self.share is not None:
                 self.share.rescope()

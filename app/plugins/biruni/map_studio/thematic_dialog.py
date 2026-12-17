@@ -9,6 +9,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QComboBox, QDialog, QFormLayout, 
 
 from ..i18n import format_number, is_rtl, tr
 from ..theme import TOKENS
+from ..ui_kit.dialogs import run_dialog
 from . import thematic
 
 
@@ -239,4 +240,4 @@ def open_dialog(plugin=None, layer=None):
     if layer is None and getattr(plugin, "iface", None) is not None:
         layer = plugin.iface.activeLayer()
     dlg = ThematicDialog(plugin, layer)
-    dlg.exec()
+    run_dialog(dlg)

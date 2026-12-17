@@ -10,6 +10,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFileD
                                  QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget)
 
 from ..i18n import lang, tr
+from ..ui_kit.dialogs import run_dialog
 from ..version import APP_NAME
 
 # kinds: "vector", "polygon", "line", "raster", "field:<layer key>", "fields:<layer key>" (comma list),
@@ -83,7 +84,7 @@ class PickDialog(QDialog):
 def _ask(p, title, specs):
     p.mw._biruni_active_layer = p.iface.activeLayer()
     dlg = PickDialog(p.mw, title, specs)
-    if dlg.exec() != QDialog.DialogCode.Accepted:
+    if run_dialog(dlg) != QDialog.DialogCode.Accepted:
         return None
     return dlg.values()
 

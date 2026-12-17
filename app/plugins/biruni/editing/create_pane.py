@@ -14,6 +14,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QCo
 
 from .. import icons
 from ..i18n import tr
+from ..ui_kit.dialogs import run_dialog
 from . import construct
 from . import templates as tpl
 
@@ -519,7 +520,7 @@ class CreateFeaturesPane(QDockWidget):
         if lyr is None:
             return
         d = TemplateDialog(lyr, tpl.Template(lyr.name(), lyr.id()), self)
-        if d.exec():
+        if run_dialog(d):
             t = d.result_template()
             tpl.add(lyr, t)
             self.refresh()
@@ -542,7 +543,7 @@ class CreateFeaturesPane(QDockWidget):
             return
         lyr, t = cur
         d = TemplateDialog(lyr, t, self)
-        if d.exec():
+        if run_dialog(d):
             nt = d.result_template()
             if nt.id == "default":
                 nt.id = tpl.Template("", lyr.id()).id

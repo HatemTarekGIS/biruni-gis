@@ -12,6 +12,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QDialog, QFileDialog, QHBoxLayout
 from .. import icons
 from ..i18n import tr
 from ..theme import TOKENS
+from ..ui_kit.dialogs import run_dialog
 from . import health
 
 ROLE = Qt.ItemDataRole.UserRole
@@ -271,7 +272,7 @@ class HealthDialog(QDialog):
         dlg.setWindowTitle(tr("Coordinate system of {layer}").format(layer=layer.name()))
         if QgsProject.instance().crs().isValid():
             dlg.setCrs(QgsProject.instance().crs())
-        if dlg.exec():
+        if run_dialog(dlg):
             layer.setCrs(dlg.crs())
             layer.triggerRepaint()
 

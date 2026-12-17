@@ -11,6 +11,7 @@ from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from ..i18n import tr
+from ..ui_kit.dialogs import run_dialog
 
 PROP = "biruni/secure"
 _sessions = {}  # normalised path -> {"session", "layers": {layer id: MountedLayer}, "indicators": [...]}
@@ -95,7 +96,7 @@ def open_database(plugin, path):
         _bar(plugin, tr("This locked database is already open."))
         return entry["session"]
     dlg = LoginDialog(path, plugin, _mw(plugin))
-    if dlg.exec() != dlg.DialogCode.Accepted or dlg.session is None:
+    if run_dialog(dlg) != dlg.DialogCode.Accepted or dlg.session is None:
         return None
     s = dlg.session
     attach(plugin, s)
@@ -333,7 +334,7 @@ def lock_database(plugin, source=""):
         src = lyr.source().split("|")[0] if lyr is not None else ""
         source = src if src.lower().endswith(".gpkg") and os.path.exists(src) else ""
     w = LockDatabaseWizard(plugin, _mw(plugin), source)
-    if w.exec() != w.DialogCode.Accepted or not w.out_path:
+    if run_dialog(w) != w.DialogCode.Accepted or not w.out_path:
         return None
     pw, w.admin_password = w.admin_password, ""
     if w.action in ("open", "users"):
@@ -358,7 +359,7 @@ def manage_users(plugin, merge_own=False):
         if not path:
             return
         dlg = LoginDialog(path, plugin, _mw(plugin))
-        if dlg.exec() != dlg.DialogCode.Accepted or dlg.session is None:
+        if run_dialog(dlg) != dlg.DialogCode.Accepted or dlg.session is None:
             return
         s = dlg.session
         temporary = True
@@ -371,7 +372,7 @@ def manage_users(plugin, merge_own=False):
     if merge_own:
         d.tabs.setCurrentIndex(2)
         d.merge_file(s.path)
-    d.exec()
+    run_dialog(d)
     if temporary:
         s.close()
 
@@ -417,7 +418,7 @@ def lock_project(plugin):
                                 tr("Save the project first; then lock it."))
         return None
     d = LockProjectDialog(path, plugin, _mw(plugin))
-    if d.exec() != d.DialogCode.Accepted:
+    if run_dialog(d) != d.DialogCode.Accepted:
         return None
     if d.open_after.isChecked() and plugin is not None and plugin.iface.newProject(True):
         from . import project_lock
@@ -436,7 +437,7 @@ def remove_lock(plugin):
 
     current = project_lock.path_of(QgsProject.instance().fileName()) or ""
     d = RemoveLockDialog(current, plugin, _mw(plugin))
-    if d.exec() == d.DialogCode.Accepted and d.result_project:
+    if run_dialog(d) == d.DialogCode.Accepted and d.result_project:
         if QMessageBox.question(_mw(plugin), tr("Remove the lock"),
                                 tr("The project was written to {path}. Open it now?").format(path=d.result_project)) \
                 == QMessageBox.StandardButton.Yes:

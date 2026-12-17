@@ -10,6 +10,7 @@ from qgis.PyQt.QtWidgets import QApplication, QFileDialog, QProgressDialog
 
 from ..extent_check import has_place, with_room
 from ..i18n import tr
+from ..ui_kit.dialogs import run_dialog
 from ..version import APP_NAME
 from . import core
 
@@ -291,7 +292,7 @@ def save_dxf_ui(plugin, out=None, layers=None, crs=None, include_labels=True):
     from .import_dialog import SaveDxfDialog
 
     dlg = SaveDxfDialog(plugin, selected=layers if layers is not None else _chosen(plugin))
-    if dlg.exec():
+    if run_dialog(dlg):
         return dlg.saved_path
     return None
 

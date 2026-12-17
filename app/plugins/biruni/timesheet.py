@@ -21,6 +21,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QComboBox, QDateEdit, QDialog, QD
 from .activity import EDIT_ACTIONS
 from .i18n import is_rtl, tr
 from .scrub.core import project_author
+from .ui_kit.dialogs import run_dialog
 from .version import APP_NAME, VERSION
 
 KEY = "biruni/timesheet/"
@@ -249,4 +250,4 @@ def open_timesheet(plugin):
     if not events:
         plugin.iface.messageBar().pushInfo(APP_NAME, tr("No activity has been recorded for this project yet."))
         return
-    TimesheetDialog(plugin).exec()
+    run_dialog(TimesheetDialog(plugin))

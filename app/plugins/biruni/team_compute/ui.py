@@ -13,6 +13,7 @@ from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox
 
 from .. import team
 from ..i18n import tr
+from ..ui_kit.dialogs import run_dialog
 from . import jobs, owner, worker
 
 LABELS = {
@@ -436,4 +437,4 @@ def share_ui(plugin):
         QMessageBox.information(plugin.iface.mainWindow(), tr("Share My Computer"),
                                 tr("Open or join a team room first: your computer is shared with one room."))
         return
-    ShareDialog(plugin, node).exec()
+    run_dialog(ShareDialog(plugin, node))
