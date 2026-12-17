@@ -1,0 +1,14 @@
+# Packages of the engine that are newer than the ones in the QGIS installer (scripts/upgrade_engine.py).
+# Each line: name | version | sha256 of <name>-<version>.tar.bz2 | folder on the OSGeo4W server
+#   https://download.osgeo.org/osgeo4w/v2/x86_64/release/<folder>/<name>-<version>.tar.bz2
+# The server keeps only the current and the previous version, so the archives stay in _downloads\osgeo4w too.
+#
+# Qt 6.11.3: the fixes of Qt's security advisory of 2026-12-07 for Qt WebEngine (6.11.1 is in the installer).
+#   Not in it: the fixes of Qt's next advisory (2026-12-14, Chrome 156.0.8078.80), which no 6.11 release has yet.
+#   Same 6.11 series, so QGIS 4.2.3 and PyQt6 6.11 go on with it. The three packages always move together.
+# OpenSSL 3.5.10 and Pillow 13.0.0: security fixes. Remove a line when the QGIS installer brings the same or newer.
+qt6-libs | 6.11.3-1 | f8d8de11f0754fcdb9b67196b6eaacfa31353037368065cd0bf95b7d298d3e0f | qt6/qt6-libs
+qt6-qml | 6.11.3-1 | 2f9cdf9ba79be315177a2ce70d7232dd652c1c5f774bccb01c80ddb2319b9003 | qt6/qt6-qml
+qt6-tools | 6.11.3-1 | ae2fe7f21137d98b8396bf841c32826e668b287a8bae9c7729a951d583d4c5f0 | qt6/qt6-tools
+openssl | 3.5.10-1 | fdb49065dfe8937bad105742ddc49b2b60a57f4b9fb3f95a9b6124908dadfda5 | openssl
+python3-pillow | 13.0.0-1 | 9a162a6a7d0e086695ebd2e3f6e52647d480e916e823ee44d76e91c6bb3ac4cd | python3/python3-pillow

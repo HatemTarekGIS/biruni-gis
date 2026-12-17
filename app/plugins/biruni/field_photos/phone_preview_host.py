@@ -147,7 +147,8 @@ class Host(QObject):
         self.view.setPage(self.page)
         self.view.setZoomFactor(1.0)
         S, A = QWebEngineSettings, QWebEngineSettings.WebAttribute
-        for name, on in (("JavascriptCanOpenWindows", False), ("LocalContentCanAccessRemoteUrls", False),
+        for name, on in (("WebGLEnabled", False), ("JavascriptCanOpenWindows", False),
+                         ("LocalContentCanAccessRemoteUrls", False),
                          ("LocalContentCanAccessFileUrls", False), ("PluginsEnabled", False),
                          ("ErrorPageEnabled", False), ("DnsPrefetchEnabled", False),
                          ("HyperlinkAuditingEnabled", False), ("ScrollAnimatorEnabled", False),

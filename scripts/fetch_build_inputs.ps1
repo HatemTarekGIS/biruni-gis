@@ -107,6 +107,13 @@ Get-Content (Join-Path $PSScriptRoot "engine-tools.txt") | Where-Object { $_.Tri
     Get-Verified $toolsDir $archive $sha @($ToolUrls[$archive]) | Out-Null
 }
 
+# ---- 2b. newer engine packages (engine-packages.txt: name | version | sha256 | folder on the OSGeo4W server) ------
+Get-Content (Join-Path $PSScriptRoot "engine-packages.txt") | Where-Object { $_.Trim() -and -not $_.TrimStart().StartsWith("#") } | ForEach-Object {
+    $f = $_.Split("|") | ForEach-Object { $_.Trim() }
+    $archive = "$($f[0])-$($f[1]).tar.bz2"
+    Get-Verified (Join-Path $Root "_downloads\osgeo4w") $archive $f[2] @("https://download.osgeo.org/osgeo4w/v2/x86_64/release/$($f[3])/$archive") | Out-Null
+}
+
 # ---- 3. Shapely wheel -----------------------------------------------------------------------------------------
 Get-Verified (Join-Path $Root "_vendor\wheels") $Wheel.Name $Wheel.Sha $Wheel.Urls | Out-Null
 

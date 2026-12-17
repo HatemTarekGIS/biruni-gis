@@ -18,6 +18,11 @@ r"""Small, documented changes to the QGIS engine that Biruni ships (run by build
 5. Biruni's texts first in the engine's catalogues, for what the engine shows before the plugin is loaded:
    scripts\engine_catalogue.py.
 
+6. QGIS's Qt driver for SpatiaLite databases asks for the Qt private interface of the exact version it was built with
+   (QtPrivate_6_11_1). With a newer Qt of scripts\engine-packages.txt it would not load. Between 6.11.1 and 6.11.3 the
+   private headers it uses (qobject_p.h, qsqldriver_p.h, qsqlresult_p.h, qsqlcachedresult_p.h) have the same members,
+   so only the number in the file is brought to the engine's Qt. Other versions are refused until that is checked again.
+
 usage: python scripts\patch_engine.py [engine folder]   (default: engine\ next to this script's folder)
 """
 import os
@@ -117,12 +122,36 @@ def sandbox_dlls(engine):
     return ("copied " + ", ".join(done)) if done else "already there"
 
 
+SAME_PRIVATE = {b"6_11_1", b"6_11_3"}      # versions of Qt whose private headers were compared
+
+
+def spatialite_driver(engine):
+    import re
+    core = os.path.join(engine, "apps", "qt6", "bin", "Qt6Core.dll")
+    path = os.path.join(engine, "apps", "qgis", "qtplugins", "sqldrivers", "qsqlspatialite.dll")
+    tag = re.compile(rb"QtPrivate_(\d+_\d+_\d+)")
+    with open(core, "rb") as f:
+        want = set(tag.findall(f.read()))
+    with open(path, "rb") as f:
+        data = f.read()
+    have = set(tag.findall(data))
+    if have == want:
+        return "fits the engine's Qt"
+    if len(want) != 1 or len(have) != 1 or not (want | have) <= SAME_PRIVATE:
+        raise SystemExit(f"qsqlspatialite.dll was built for Qt {have}, the engine has {want}: compare Qt's private headers")
+    new, old = want.pop(), have.pop()
+    with open(path, "wb") as f:
+        f.write(data.replace(b"QtPrivate_" + old, b"QtPrivate_" + new))
+    return f"Qt {old.decode()} -> {new.decode()}"
+
+
 if __name__ == "__main__":
     here = os.path.dirname(os.path.abspath(__file__))
     engine = sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, "..", "engine")
     print("lazy geopandas:", patch(engine))
     print("shapely:", upgrade_shapely(engine))
     print("chromium sandbox libraries:", sandbox_dlls(engine))
+    print("SpatiaLite driver of Qt:", spatialite_driver(engine))
     sys.path.insert(0, here)        # python -I does not add the script's folder
     import brand_engine
     print("Biruni's mark:", brand_engine.brand(engine))

@@ -34,6 +34,13 @@ a commented placeholder in that file. The same fetch script works locally:
 `powershell -ExecutionPolicy Bypass -File scripts\fetch_build_inputs.ps1`. To move to another QGIS release, change
 the `$Msi` block at the top of the fetch script.
 
+### Newer engine packages (security fixes)
+
+`scripts/engine-packages.txt` names single OSGeo4W packages that replace the ones of the QGIS MSI (since 0.5.3:
+Qt 6.11.3, OpenSSL 3.5.10, Pillow 13). Before every full installer look at https://www.qt.io/blog/tag/security-advisory
+and at the server's `setup.ini` for newer ones. After a change run `python scripts\dev\check_links.py dist\stage\engine`
+and the whole test suite on the new engine: QGIS parts built for one exact Qt show up there (`patch_engine.py`, point 6).
+
 For a local certificate instead, set `BIRUNI_SIGN_CMD` before building, e.g.
 
 ```powershell
@@ -63,7 +70,7 @@ day and shows a *Download* notice when the tag (`v<version>`) is newer.
 
 ## Installer size
 
-The installer carries the full QGIS engine (~500 MB compressed). ECW, MrSID and
+The installer carries the QGIS engine without the parts nothing loads (`scripts/trim_engine.py`): 295 MB since 0.5.3. ECW, MrSID and
 the Oracle client are removed (`scripts/engine-exclude.txt`) because their
 licences do not allow redistribution.
 

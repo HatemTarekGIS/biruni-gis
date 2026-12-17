@@ -89,6 +89,9 @@ Source: "..\scripts\trim_engine.py"; DestDir: "{tmp}"; Flags: deleteafterinstall
 [InstallDelete]
 ; Biruni's own code is replaced whole: a tool that is no longer part of it must not stay from an older version
 Type: filesandordirs; Name: "{app}\app\plugins\biruni"
+; the engine's Pillow is a newer one (scripts/engine-packages.txt): nothing of the old one stays between its files
+Type: filesandordirs; Name: "{app}\engine\apps\Python312\Lib\site-packages\PIL"
+Type: filesandordirs; Name: "{app}\engine\apps\Python312\Lib\site-packages\pillow-*.dist-info"
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "{#AppName}"

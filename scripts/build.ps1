@@ -163,6 +163,10 @@ $engineSrc = Get-ChildItem $msiOut -Directory | Where-Object Name -like "QGIS*" 
 Move-Item $engineSrc.FullName (Join-Path $Stage "engine")
 Remove-Item $msiOut -Recurse -Force
 
+# packages with a security fix newer than the MSI (engine-packages.txt); before the exclusions and the trimming
+python -I (Join-Path $PSScriptRoot "upgrade_engine.py") (Join-Path $Stage "engine") (Join-Path $Root "_downloads\osgeo4w")
+if ($LASTEXITCODE -ne 0) { throw "upgrade_engine.py failed" }
+
 Write-Host "2/5 removing components that may not be redistributed"
 Get-Content (Join-Path $PSScriptRoot "engine-exclude.txt") | Where-Object { $_ -and -not $_.StartsWith("#") } | ForEach-Object {
     $f = Join-Path $Stage ("engine\" + ($_ -replace "/", "\"))
