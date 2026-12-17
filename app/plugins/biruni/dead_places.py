@@ -21,19 +21,22 @@ import zipfile
 from urllib.parse import unquote
 
 from qgis.core import Qgis, QgsDataProvider, QgsMessageLog, QgsPathResolver, QgsProject
-from qgis.PyQt.QtCore import QObject, QTimer
+from qgis.PyQt.QtCore import QObject, QTimer, pyqtSignal
 from qgis.PyQt.QtWidgets import QPushButton
 
 from .i18n import tr
+from .ui_kit import safe
 from .version import APP_NAME
 
 PREFIX = "offline:"
 _WRITTEN = re.compile(r"offline(?::|%3A)(?=[\\/]|%5C|%2F|[A-Za-z](?::|%3A))")      # some sources are web-encoded
 WAIT = 2.6                         # seconds for all computers together while a project opens
 WAIT_AGAIN = 8.0                   # "Try again" waits longer: it does not hold the window
-KEEP_ALIVE, KEEP_DEAD = 120, 30    # seconds an answer is remembered
+KEEP = 120                         # seconds an answer is remembered; silence is forgotten when a project opens
 MOST_HOSTS = 64                    # asked at once
 _SILENT = {51, 53, 59, 64, 121, 1203, 1222, 1231, 1232}      # Windows: the network or the computer is not there
+_INSIDE = ("tsclient", "vmware-host", "vboxsvr", "mac", "psf")   # drives of a remote desktop or a virtual machine
+_TAIL = re.compile(r"\||\ssql=")      # after it come filters, whose text may look like a path
 _NAME = r"([^\\/:*?\"'<>|\s&;]+)"
 # \\host\share anywhere; //host/share only where it cannot be the middle of a web address
 _UNC = re.compile(r"\\\\" + _NAME + r"\\+" + _NAME + r"|(?:(?<![:\w/\\])|(?<=file:)|(?<=file://)|(?<=file:///))//"
@@ -62,12 +65,13 @@ def _mapped(letter):
 
 def _local(host):
     return host in ("localhost", "127.0.0.1", ".", "?", "::1", os.environ.get("COMPUTERNAME", "").lower()) \
-        or "@" in host or host.startswith("wsl")
+        or "@" in host or host.startswith("wsl") or host in _INSIDE
 
 
 def places(text, mapped=_mapped):
     r"""{host: ``\\host\share``} for every other computer named in ``text`` (a path, or a whole project)."""
     out = {}
+    text = "\n".join(_TAIL.split(line, maxsplit=1)[0] for line in text.split("\n"))
     if "%5C%5C" in text or "%5c%5c" in text:
         text = unquote(text)
 
@@ -114,6 +118,7 @@ class Places:
         self.ask, self.wait = ask, wait
         self.lock = threading.Lock()
         self.known = {}                     # host -> (alive, until)
+        self.late = None                    # called from a thread when a slow computer answers after the wait
 
     def state(self, host):
         with self.lock:
@@ -122,12 +127,16 @@ class Places:
 
     def put(self, host, alive):
         with self.lock:
-            self.known[host] = (alive, time.monotonic() + (KEEP_ALIVE if alive else KEEP_DEAD))
+            self.known[host] = (alive, time.monotonic() + KEEP)
 
     def forget(self, hosts):
         with self.lock:
             for h in hosts:
                 self.known.pop(h, None)
+
+    def forget_silent(self):
+        with self.lock:
+            self.known = {h: v for h, v in self.known.items() if v[0]}
 
     def check(self, found, wait=None):
         """Ask every computer in ``found`` that is not known yet, all together. The set of the silent ones."""
@@ -137,23 +146,28 @@ class Places:
         return {h for h in found if self.state(h) is False}
 
     def _round(self, found, wait):
-        got, cond = {}, threading.Condition()
+        got, cond, over = {}, threading.Condition(), []
 
         def answer_for(host):
             def answer(alive):
                 with cond:
+                    slow = alive and bool(over) and self.state(host) is False
                     if alive or host not in got:
                         got[host] = alive
                     cond.notify_all()
+                if slow:
+                    self.put(host, True)
+                    if self.late is not None:
+                        self.late()
             return answer
 
         for host, share in found.items():
             self.ask(host, share, answer_for(host))
         with cond:
             cond.wait_for(lambda: len(got) == len(found), wait)
-            answers = dict(got)
-        for host in found:
-            self.put(host, answers.get(host, False))
+            for host in found:
+                self.put(host, got.get(host, False))
+            over.append(True)
 
 
 def project_text(path):
@@ -193,6 +207,8 @@ def held_source(layer):
 
 
 class DeadPlaces(QObject):
+    answered = pyqtSignal()                 # from a thread: a slow computer is there after all
+
     def __init__(self, iface=None, project=None, known=None):
         super().__init__()
         self.iface = iface
@@ -202,6 +218,9 @@ class DeadPlaces(QObject):
         self.ids = None
         self.said = []                      # what was shown, for the tests
         self._again = None
+        self._shown = None                  # the message that is out now
+        self.known.late = self.answered.emit
+        self.answered.connect(self._connect_slow)
 
     def install(self):
         self.ids = (QgsPathResolver.setPathPreprocessor(self.on_read), QgsPathResolver.setPathWriter(self.on_write))
@@ -209,6 +228,7 @@ class DeadPlaces(QObject):
         self.project.cleared.connect(self._cleared)
 
     def uninstall(self):
+        self.known.late = None
         if self.ids:
             QgsPathResolver.removePathPreprocessor(self.ids[0])
             QgsPathResolver.removePathWriter(self.ids[1])
@@ -247,6 +267,7 @@ class DeadPlaces(QObject):
 
     def _cleared(self):
         self.read_for = None
+        self.known.forget_silent()
 
     def _read(self, *_):
         try:
@@ -299,7 +320,10 @@ class DeadPlaces(QObject):
         timer.timeout.connect(look)
         timer.start(100)
 
-    def _connect_again(self):
+    def _connect_slow(self):
+        self._connect_again(quiet=True)
+
+    def _connect_again(self, quiet=False):
         try:
             n = 0
             for lyr in self.waiting():
@@ -312,7 +336,8 @@ class DeadPlaces(QObject):
                 lyr.triggerRepaint()
                 n += 1
             if self.waiting():
-                self._tell(again=True)
+                if n or not quiet:
+                    self._tell(again=True)
             elif n:
                 self._show(tr("{n} layer(s) are connected again.").format(n=n), Qgis.MessageLevel.Success, [], 6)
         except Exception:  # noqa: BLE001
@@ -323,7 +348,9 @@ class DeadPlaces(QObject):
         if self.iface is None:
             return
         bar = self.iface.messageBar()
-        item = bar.createMessage(APP_NAME, text)
+        if self._shown is not None and safe.alive(self._shown):
+            bar.popWidget(self._shown)
+        item = self._shown = bar.createMessage(APP_NAME, text)
         for label, slot in buttons:
             b = QPushButton(label)
             b.clicked.connect(slot)

@@ -58,7 +58,8 @@ for text, want in (
         ("type=xyz&url=https://tiles.example.com/{z}/{x}", []), ("http://mrcc.com/qgis.dtd", []),
         ("C:/data/x.shp", []), ("./x.shp", []), ("../a//b/c.shp", []), (r"\\?\C:\x.shp", []),
         (r"\\wsl$\Ubuntu\x.shp", []), (r"\\dav.example.com@SSL\DavWWWRoot\x.shp", []), (r"\\localhost\d$\x", []),
-        ("dbname='gis' host=10.1.1.1 port=5432", []), ("Point?crs=EPSG:4326&field=id:integer", []), ("", [])):
+        (r"C:/a.gpkg|layername=x|subset=\"p\" LIKE '\\srv\share%'", []), (r"\\tsclient\C\x.shp", []),
+        (r"service='g' sql=\"p\" LIKE '\\srv\share%'", []), ("dbname='gis' host=10.1.1.1 port=5432", []), ("Point?crs=EPSG:4326&field=id:integer", []), ("", [])):
     check(hosts(text) == want, f"computers in {text!r}: {hosts(text)}")
 check(hosts(r"Z:\gis\x.shp", lambda l: r"\\filer\maps" if l == "Z" else "") == ["filer"], "a mapped drive")
 check(hosts("C:/x.shp") == [], "a real local drive is never asked")
@@ -197,6 +198,23 @@ check(one.renderer().symbol().color().name() == "#123456" and one.attributeAlias
       "style, alias, filter and properties are kept")
 check(not guard.waiting() and "5" in guard.said[-1], "says how many are connected again")
 dp.held_source, dp.Places.state = keep_real, states
+prj.clear()
+
+# ---- a slow computer --------------------------------------------------------------------------------------------------
+import threading  # noqa: E402
+
+guard.known.wait = 0.3
+guard.known.ask = lambda h, s, a: threading.Timer(1.0, a, (True,)).start()
+dp.held_source = near
+n = len(guard.said)
+t0 = time.perf_counter()
+prj.read(S)
+check(time.perf_counter() - t0 < 1, "a slow computer does not hold the window")
+check(spin(lambda: not guard.waiting(), 5) and all(x.isValid() for x in prj.mapLayers().values()),
+      "its layers come by themselves when it answers")
+check("5" in guard.said[-1], f"and it says so: {guard.said[n:]}")
+dp.held_source = keep_real
+guard.known.wait = dp.WAIT
 prj.clear()
 
 # ---- what counts as dead ---------------------------------------------------------------------------------------------

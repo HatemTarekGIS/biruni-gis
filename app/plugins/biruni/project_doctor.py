@@ -16,6 +16,7 @@ from qgis.core import (Qgis, QgsApplication, QgsLayoutItemLabel, QgsLayoutItemLe
                        QgsRuleBasedLabeling, QgsSettings, QgsVectorLayer, QgsVectorLayerSimpleLabeling)
 
 from . import safe_files
+from .dead_places import real
 from .i18n import tr
 
 SKIP_DIRS = {".history", "$recycle.bin", "system volume information", "node_modules", ".git", "__pycache__",
@@ -54,7 +55,7 @@ def broken_layers(project=None):
     out = []
     for lyr in project.mapLayers().values():
         if is_broken(lyr):
-            out.append({"layer": lyr, "id": lyr.id(), "name": lyr.name(), "path": source_path(lyr),
+            out.append({"layer": lyr, "id": lyr.id(), "name": lyr.name(), "path": real(source_path(lyr)),
                         "provider": lyr.providerType()})
     return sorted(out, key=lambda b: b["name"].lower())
 
