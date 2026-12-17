@@ -71,6 +71,12 @@ try:
     settings = {}
     ctx = Ctx(get_setting=settings.get, cert_folder=cert_dir, photos_folder=photos_dir, now=now_s)
 
+    # ---- 0. looking at the checks never makes an office key ---------------------------------------------------------
+    empty = os.path.join(work, "never_used")
+    os.makedirs(empty)
+    run(Ctx(get_setting={}.get, cert_folder=empty, photos_folder=os.path.join(work, "none"), now=now_s))
+    check(os.listdir(empty) == [], f"the checks write nothing: {os.listdir(empty)}")
+
     # ---- 1. red_without_key_backup & red_without_second_copy -------------------------------------------------------
     rows = run(ctx)
     kb_row = row_by_id(rows, "key_backup")

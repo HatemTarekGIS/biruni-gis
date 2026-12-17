@@ -308,6 +308,12 @@ class BiruniPlugin(QObject):
             guard.install(self)
             return guard.uninstall
 
+        def dead_places():  # a project with layers on a computer that is off opens at once
+            from . import dead_places as guard
+
+            guard.install(self)
+            return guard.uninstall
+
         def wheel_guard():  # scrolling a page never changes a drop-down or a number under the pointer
             from . import wheel_guard as guard
 
@@ -429,7 +435,7 @@ class BiruniPlugin(QObject):
             return undo
 
         skip = set(filter(None, os.environ.get("BIRUNI_SKIP_EXTRAS", "").split(",")))  # for tracking down issues
-        parts = (("no engine help", no_engine_help), ("message bar look", bar_look),
+        parts = (("dead places", dead_places), ("no engine help", no_engine_help), ("message bar look", bar_look),
                  ("window look", window_look),
                  ("engine icon theme", engine_icons.install_theme), ("engine icons", self._install_engine_icons),
                  ("menus", self._install_menus), ("autosave", autosave), ("area filter", area_filter),

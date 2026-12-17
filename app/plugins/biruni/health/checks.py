@@ -136,10 +136,8 @@ def _current_kid(cert_folder):
     try:
         from ..field_photos.handover import FILE as HK_FILE, HandoverKey
 
-        # Only inspect or create when cert_folder is given
-        if os.path.isfile(os.path.join(cert_folder, HK_FILE)):
-            return HandoverKey(cert_folder).kid
-        return HandoverKey(cert_folder).kid
+        # looking never makes a key: there is none before field work starts on this computer
+        return HandoverKey(cert_folder).kid if os.path.isfile(os.path.join(cert_folder, HK_FILE)) else ""
     except Exception:  # noqa: BLE001
         return ""
 
