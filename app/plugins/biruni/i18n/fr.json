@@ -11498,5 +11498,11 @@
  "The drive is nearly full, so no automatic copies of the project are kept. Free some space, or keep a copy by hand.": "Le disque est presque plein : aucune copie automatique du projet n'est conservée. Libérez de l'espace ou conservez une copie à la main.",
  "{n} copies, {size} in all. Saved by hand: {manual}. The automatic copies stay within {budget}.": "{n} copies, {size} au total. Enregistrées à la main : {manual}. Les copies automatiques restent dans la limite de {budget}.",
  "This book has {n} pages, one for each feature. Writing it can take several minutes. Continue?": "Cet atlas compte {n} pages, une par entité. Son écriture peut prendre plusieurs minutes. Continuer ?",
- "This book has {n} pages, one for each feature. Writing it can take several minutes.": "Cet atlas compte {n} pages, une par entité. Son écriture peut prendre plusieurs minutes."
+ "This book has {n} pages, one for each feature. Writing it can take several minutes.": "Cet atlas compte {n} pages, une par entité. Son écriture peut prendre plusieurs minutes.",
+ "Edits kept back: the file changed": "Modifications retenues : le fichier a changé",
+ "Stop editing": "Arrêter l'édition",
+ "«{l}» is being edited by someone else now. A shapefile takes one editor at a time: wait until they finish, or work on a GeoPackage copy.": "Quelqu'un d'autre modifie « {l} » en ce moment. Un shapefile n'accepte qu'un éditeur à la fois : attendez qu'il ait terminé, ou travaillez sur une copie GeoPackage.",
+ "«{l}» was not saved: its file was changed by someone else, or by a sync program, after you started editing. Your edits could land on other features. They are still here: cancel them and edit the new file, or save anyway.": "« {l} » n'a pas été enregistrée : son fichier a été changé par quelqu'un d'autre, ou par un programme de synchronisation, après le début de votre édition. Vos modifications pourraient tomber sur d'autres entités. Elles sont toujours là : annulez-les et modifiez le nouveau fichier, ou enregistrez quand même.",
+ "«{l}» was saved over a file that had changed. Check the features you edited.": "« {l} » a été enregistrée sur un fichier qui avait changé. Vérifiez les entités que vous avez modifiées.",
+ "The file as it was before the save: {p}": "Le fichier tel qu'il était avant l'enregistrement : {p}"
 }

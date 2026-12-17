@@ -26,6 +26,7 @@ from . import project_package as pkg
 from .i18n import tr
 from .project_package import (copy_vector_into_gpkg, inside as _inside, layer_file as _layer_file,  # noqa: F401
                               _unique_table)
+from .rules import make_number_boxes_safe
 from .ui_kit.dialogs import run_dialog
 from .version import APP_NAME, VERSION
 
@@ -226,6 +227,7 @@ class ProjectManager(QObject):
             pass
 
     def _on_layers_added(self, layers):
+        make_number_boxes_safe(layers)
         folder = project_folder()
         if not folder:
             return

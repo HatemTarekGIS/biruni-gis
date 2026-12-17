@@ -6,6 +6,7 @@ stored in the layer's form configuration (so they travel with the project and
 work in every edit form and in QField). The ArcGIS equivalents are domains,
 attribute rules and default values.
 """
+import re
 from dataclasses import dataclass, field
 
 from qgis.core import (Qgis, QgsDefaultValue, QgsEditorWidgetSetup, QgsFieldConstraints, QgsVectorLayer,
@@ -50,6 +51,51 @@ class FieldRule:
     def is_empty(self):
         return not (self.required or self.unique or self.values or self.minimum is not None
                     or self.maximum is not None or self.auto)
+
+
+def num_text(v):
+    """A limit as text, every digit kept (":g" keeps six: 1234567 became 1.23457e+06)."""
+    if v is None:
+        return ""
+    v = float(v)
+    return str(int(v)) if v.is_integer() and abs(v) < 1e15 else repr(v)
+
+
+def number_widget():
+    """The editor of a number with limits: a plain box. The engine's Range box silently moves a stored value that is
+    outside the limits, or has more decimals, to one that fits as soon as ANY field of the feature is edited and
+    saved (qgis/QGIS #67586). The limits stay a constraint, which says what is wrong and changes nothing."""
+    return QgsEditorWidgetSetup("TextEdit", {"IsMultiline": False, "UseHtml": False})
+
+
+_LIMIT = re.compile(r"(>=|<=)\s*([-+0-9.eE]+)")
+
+
+def _limits(layer, idx):
+    """(minimum, maximum) of a field, from the constraint this tool wrote, else from a Range box."""
+    expr = layer.constraintExpression(idx) or ""
+    if TAG in expr:
+        found = {op: _number(n) for op, n in _LIMIT.findall(re.sub(r"'(?:[^']|'')*'", "", expr))}
+        return found.get(">="), found.get("<=")
+    setup = layer.editorWidgetSetup(idx)
+    if setup.type() == "Range":
+        cfg = setup.config()
+        return tuple(_number(cfg[k]) if k in cfg else None for k in ("Min", "Max"))
+    return None, None
+
+
+def make_number_boxes_safe(layers):
+    """Layers of older projects: the Range boxes this program itself made (the field has its constraint) become
+    plain boxes. A Range box the user chose is left as it is. Returns how many changed."""
+    n = 0
+    for layer in layers or ():
+        if not isinstance(layer, QgsVectorLayer):
+            continue
+        for idx in range(layer.fields().count()):
+            if layer.editorWidgetSetup(idx).type() == "Range" and "/* biruni_" in (layer.constraintExpression(idx) or ""):
+                layer.setEditorWidgetSetup(idx, number_widget())
+                n += 1
+    return n
 
 
 def number_fields(layer):
@@ -99,10 +145,8 @@ def read_rules(layer):
             cfg = setup.config().get("map", [])
             items = cfg if isinstance(cfg, list) else [{k: v} for k, v in cfg.items()]
             r.values = [str(list(d.values())[0]) for d in items if d]
-        elif setup.type() == "Range":
-            cfg = setup.config()
-            r.minimum = _number(cfg.get("Min")) if "Min" in cfg else None
-            r.maximum = _number(cfg.get("Max")) if "Max" in cfg else None
+        else:
+            r.minimum, r.maximum = _limits(layer, idx)
         d = layer.defaultValueDefinition(idx)
         if d.isValid():
             r.auto = "custom"
@@ -137,11 +181,11 @@ def apply_rules(layer, rules):
             checks.append(f"{q} IN ({vals})")
             desc.append(tr("one of: {v}").format(v=", ".join(r.values)))
         if r.minimum is not None:
-            checks.append(f"{q} >= {r.minimum:g}")
-            desc.append(tr("at least {n}").format(n=f"{r.minimum:g}"))
+            checks.append(f"{q} >= {num_text(r.minimum)}")
+            desc.append(tr("at least {n}").format(n=num_text(r.minimum)))
         if r.maximum is not None:
-            checks.append(f"{q} <= {r.maximum:g}")
-            desc.append(tr("at most {n}").format(n=f"{r.maximum:g}"))
+            checks.append(f"{q} <= {num_text(r.maximum)}")
+            desc.append(tr("at most {n}").format(n=num_text(r.maximum)))
         current = layer.constraintExpression(idx)
         if checks:
             layer.setConstraintExpression(idx, f"{q} IS NULL OR ({' AND '.join(checks)}) /* {TAG} */",
@@ -155,12 +199,7 @@ def apply_rules(layer, rules):
         if r.values:
             layer.setEditorWidgetSetup(idx, QgsEditorWidgetSetup("ValueMap", {"map": [{v: v} for v in r.values]}))
         elif numeric and (r.minimum is not None or r.maximum is not None):
-            cfg = {"AllowNull": not r.required, "Style": "SpinBox", "Step": 1 if fld.type() in (QMetaType.Type.Int, QMetaType.Type.LongLong) else 0.01}
-            if r.minimum is not None:
-                cfg["Min"] = r.minimum
-            if r.maximum is not None:
-                cfg["Max"] = r.maximum
-            layer.setEditorWidgetSetup(idx, QgsEditorWidgetSetup("Range", cfg))
+            layer.setEditorWidgetSetup(idx, number_widget())
         elif layer.editorWidgetSetup(idx).type() in ("ValueMap", "Range"):
             layer.setEditorWidgetSetup(idx, QgsEditorWidgetSetup())
         # automatic value
@@ -216,8 +255,8 @@ class RulesDialog(QDialog):
             name.setToolTip(f"{fld.name()} · {fld.typeName()}")
             req, uni = self._center_check(rule.required), self._center_check(rule.unique)
             vals = QLineEdit(", ".join(rule.values))
-            mn = QLineEdit("" if rule.minimum is None else f"{rule.minimum:g}")
-            mx = QLineEdit("" if rule.maximum is None else f"{rule.maximum:g}")
+            mn = QLineEdit(num_text(rule.minimum))
+            mx = QLineEdit(num_text(rule.maximum))
             for w in (mn, mx):
                 w.setEnabled(fld.isNumeric())
             auto = QComboBox()

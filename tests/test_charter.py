@@ -161,7 +161,8 @@ for lyr in (parcels, buildings):
 check(sorted(f for _l, f in [(l.name(), f) for l, f in cm.list_usages("landuse")]) == ["use", "use"],
       "the list knows the two layers that use it")
 t, cfg = widget(parcels, "floors")
-check(t == "Range" and cfg["Min"] == 1 and cfg["Max"] == 30, "a range list as a range widget")
+check(t == "TextEdit" and "<= 30" in parcels.constraintExpression(parcels.fields().indexOf("floors")),
+      "a range list as a plain box with a constraint (a Range box would change stored values)")
 bad = [ft for ft in buildings.getFeatures() if ft["use"] == "bad"][0]
 ok, errs = QgsVectorLayerUtils.validateAttribute(buildings, bad, buildings.fields().indexOf("use"))
 check(not ok, "a value outside the list breaks the constraint")

@@ -302,6 +302,17 @@ class BiruniPlugin(QObject):
             rules_guard.install(self)
             return rules_guard.uninstall
 
+        def shapefile_guard():  # two people on one shapefile, or a file replaced while it is being edited
+            from . import shapefile_guard as guard
+
+            guard.install(self)
+            return guard.uninstall
+
+        def wheel_guard():  # scrolling a page never changes a drop-down or a number under the pointer
+            from . import wheel_guard as guard
+
+            return guard.install(self)
+
         def explain():
             from . import explain as explainer
 
@@ -424,6 +435,7 @@ class BiruniPlugin(QObject):
                  ("menus", self._install_menus), ("autosave", autosave), ("area filter", area_filter),
                  ("explain", explain), ("arabic labels", arabic), ("selection sets", selections),
                  ("table functions", table_functions), ("edit guard", edit_guard), ("spatial rules", spatial_rules),
+                 ("shapefile guard", shapefile_guard), ("wheel guard", wheel_guard),
                  ("charter language", charter_language),
                  ("map stops", map_stops), ("centred windows", centred_windows), ("vault", vault),
                  ("layers panel", layers_panel), ("surfaces", surfaces), ("locked files", locked_files),

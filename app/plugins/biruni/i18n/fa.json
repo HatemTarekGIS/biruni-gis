@@ -11498,5 +11498,11 @@
  "The drive is nearly full, so no automatic copies of the project are kept. Free some space, or keep a copy by hand.": "درایو تقریباً پر است، بنابراین نسخه‌های خودکار پروژه نگه داشته نمی‌شوند. مقداری فضا آزاد کنید یا یک نسخه را دستی نگه دارید.",
  "{n} copies, {size} in all. Saved by hand: {manual}. The automatic copies stay within {budget}.": "{n} نسخه، در مجموع {size}. ذخیره‌شده به صورت دستی: {manual}. نسخه‌های خودکار در محدودهٔ {budget} می‌مانند.",
  "This book has {n} pages, one for each feature. Writing it can take several minutes. Continue?": "این دفتر {n} صفحه دارد، برای هر عارضه یک صفحه. نوشتن آن ممکن است چند دقیقه طول بکشد. ادامه دهید؟",
- "This book has {n} pages, one for each feature. Writing it can take several minutes.": "این دفتر {n} صفحه دارد، برای هر عارضه یک صفحه. نوشتن آن ممکن است چند دقیقه طول بکشد."
+ "This book has {n} pages, one for each feature. Writing it can take several minutes.": "این دفتر {n} صفحه دارد، برای هر عارضه یک صفحه. نوشتن آن ممکن است چند دقیقه طول بکشد.",
+ "Edits kept back: the file changed": "ویرایش‌ها نگه داشته شد: پرونده تغییر کرده است",
+ "Stop editing": "توقف ویرایش",
+ "«{l}» is being edited by someone else now. A shapefile takes one editor at a time: wait until they finish, or work on a GeoPackage copy.": "اکنون شخص دیگری «{l}» را ویرایش می‌کند. یک Shapefile در هر زمان فقط یک ویرایشگر می‌پذیرد: صبر کنید تا کارش تمام شود، یا روی یک نسخهٔ GeoPackage کار کنید.",
+ "«{l}» was not saved: its file was changed by someone else, or by a sync program, after you started editing. Your edits could land on other features. They are still here: cancel them and edit the new file, or save anyway.": "«{l}» ذخیره نشد: پس از آغاز ویرایش شما، شخص دیگری یا یک برنامهٔ همگام‌سازی پروندهٔ آن را تغییر داده است و ویرایش‌های شما ممکن است روی عارضه‌های دیگری بنشیند. ویرایش‌ها هنوز اینجاست: آن‌ها را لغو کنید و پروندهٔ جدید را ویرایش کنید، یا با این حال ذخیره کنید.",
+ "«{l}» was saved over a file that had changed. Check the features you edited.": "«{l}» روی پرونده‌ای که تغییر کرده بود ذخیره شد. عارضه‌هایی را که ویرایش کردید بررسی کنید.",
+ "The file as it was before the save: {p}": "پرونده همان‌گونه که پیش از ذخیره بود: {p}"
 }

@@ -6,6 +6,7 @@ import html
 
 from qgis.core import QgsProject
 
+from ..rules import num_text
 from ..version import APP_NAME
 from . import model
 
@@ -186,8 +187,8 @@ def lists_section(lists, project=None):
         if used:
             out.append(f"<p class='sub'>{_w('used_by')}: {_e(used)}</p>")
         if lst["kind"] == "range":
-            lo = "" if lst.get("min") is None else f"{float(lst['min']):g}"
-            hi = "" if lst.get("max") is None else f"{float(lst['max']):g}"
+            lo = num_text(lst.get("min"))
+            hi = num_text(lst.get("max"))
             out.append(f"<p>{_w('range')}: {lo} – {hi}</p>")
             continue
         out.append("<table>" + _row([_w("code"), _w("label_ar"), _w("label_en")], head=True))

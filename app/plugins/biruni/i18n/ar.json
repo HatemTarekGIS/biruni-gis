@@ -11498,5 +11498,11 @@
  "The drive is nearly full, so no automatic copies of the project are kept. Free some space, or keep a copy by hand.": "القرص شبه ممتلئ، لذلك لا تُحفظ نسخ تلقائية من المشروع. أفرغ بعض المساحة أو احفظ نسخة يدويًا.",
  "{n} copies, {size} in all. Saved by hand: {manual}. The automatic copies stay within {budget}.": "{n} نسخة، بحجم إجمالي {size}. المحفوظ يدويًا: {manual}. تبقى النسخ التلقائية ضمن {budget}.",
  "This book has {n} pages, one for each feature. Writing it can take several minutes. Continue?": "يضم هذا الدفتر {n} صفحة، لكل عنصر صفحة. قد تستغرق كتابته عدة دقائق. هل تريد المتابعة؟",
- "This book has {n} pages, one for each feature. Writing it can take several minutes.": "يضم هذا الدفتر {n} صفحة، لكل عنصر صفحة. قد تستغرق كتابته عدة دقائق."
+ "This book has {n} pages, one for each feature. Writing it can take several minutes.": "يضم هذا الدفتر {n} صفحة، لكل عنصر صفحة. قد تستغرق كتابته عدة دقائق.",
+ "Edits kept back: the file changed": "تعديلات موقوفة: تغيّر الملف",
+ "Stop editing": "إيقاف التحرير",
+ "«{l}» is being edited by someone else now. A shapefile takes one editor at a time: wait until they finish, or work on a GeoPackage copy.": "يحرّر شخص آخر «{l}» الآن. لا يتسع ملف Shapefile إلا لمحرّر واحد في كل مرة: انتظر حتى ينتهي، أو اعمل على نسخة GeoPackage.",
+ "«{l}» was not saved: its file was changed by someone else, or by a sync program, after you started editing. Your edits could land on other features. They are still here: cancel them and edit the new file, or save anyway.": "لم تُحفظ «{l}»: تغيّر ملفها بعد أن بدأت التحرير، غيّره شخص آخر أو برنامج مزامنة، وقد تقع تعديلاتك على عناصر أخرى. تعديلاتك باقية هنا: ألغها وحرّر الملف الجديد، أو احفظ على أي حال.",
+ "«{l}» was saved over a file that had changed. Check the features you edited.": "حُفظت «{l}» فوق ملف كان قد تغيّر. راجع العناصر التي عدّلتها.",
+ "The file as it was before the save: {p}": "الملف كما كان قبل الحفظ: {p}"
 }

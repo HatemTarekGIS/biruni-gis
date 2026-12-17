@@ -11498,5 +11498,11 @@
  "The drive is nearly full, so no automatic copies of the project are kept. Free some space, or keep a copy by hand.": "A unidade está quase cheia, por isso não são mantidas cópias automáticas do projeto. Libere espaço ou mantenha uma cópia manualmente.",
  "{n} copies, {size} in all. Saved by hand: {manual}. The automatic copies stay within {budget}.": "{n} cópias, {size} no total. Salvas manualmente: {manual}. As cópias automáticas ficam dentro de {budget}.",
  "This book has {n} pages, one for each feature. Writing it can take several minutes. Continue?": "Este caderno tem {n} páginas, uma para cada feição. Gravá-lo pode levar vários minutos. Continuar?",
- "This book has {n} pages, one for each feature. Writing it can take several minutes.": "Este caderno tem {n} páginas, uma para cada feição. Gravá-lo pode levar vários minutos."
+ "This book has {n} pages, one for each feature. Writing it can take several minutes.": "Este caderno tem {n} páginas, uma para cada feição. Gravá-lo pode levar vários minutos.",
+ "Edits kept back: the file changed": "Edições retidas: o arquivo mudou",
+ "Stop editing": "Parar a edição",
+ "«{l}» is being edited by someone else now. A shapefile takes one editor at a time: wait until they finish, or work on a GeoPackage copy.": "Outra pessoa está editando «{l}» agora. Um shapefile aceita um editor por vez: espere terminar ou trabalhe em uma cópia GeoPackage.",
+ "«{l}» was not saved: its file was changed by someone else, or by a sync program, after you started editing. Your edits could land on other features. They are still here: cancel them and edit the new file, or save anyway.": "«{l}» não foi salva: o arquivo foi alterado por outra pessoa, ou por um programa de sincronização, depois que você começou a editar. Suas edições poderiam cair em outras feições. Elas continuam aqui: cancele-as e edite o arquivo novo, ou salve mesmo assim.",
+ "«{l}» was saved over a file that had changed. Check the features you edited.": "«{l}» foi salva sobre um arquivo que havia mudado. Confira as feições que você editou.",
+ "The file as it was before the save: {p}": "O arquivo como estava antes de salvar: {p}"
 }

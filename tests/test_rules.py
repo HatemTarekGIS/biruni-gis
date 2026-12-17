@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "app", "plugins"))
 from qgis.core import (QgsApplication, QgsFeature, QgsGeometry, QgsProject, QgsVectorLayer,  # noqa: E402
                        QgsVectorLayerUtils)
 
-app = QgsApplication([], False)
+app = QgsApplication([], True)
 app.initQgis()
 
 from biruni import rules  # noqa: E402
@@ -94,6 +94,65 @@ lyr.changeAttributeValue(fid, lyr.fields().indexFromName("floors"), 99)
 lyr.commitChanges()
 rules.apply_rules(lyr, {"floors": rules.FieldRule(maximum=30)})
 check(len(rules.problems(lyr)) == 1, "existing features that break a new rule are found")
+
+# ---- the form never changes a number nobody touched (qgis/QGIS #67586) -----------------------------------------
+import tempfile  # noqa: E402
+
+from qgis.core import QgsEditorWidgetSetup, QgsVectorFileWriter  # noqa: E402
+from qgis.gui import QgsAttributeForm, QgsGui  # noqa: E402
+
+QgsGui.editorWidgetRegistry().initEditors()
+src = QgsVectorLayer("Point?field=n:double&field=t:string", "x", "memory")
+src.dataProvider().addFeatures([QgsVectorLayerUtils.createFeature(src, QgsGeometry.fromWkt("POINT(1 1)"), {1: "a"})
+                                for _ in range(3)])
+STORED = [1234567.891234, 30.123456789012, None]
+
+
+def numbers_layer(name):
+    path = os.path.join(tempfile.mkdtemp(), name + ".gpkg")
+    opts = QgsVectorFileWriter.SaveVectorOptions()
+    opts.driverName = "GPKG"
+    QgsVectorFileWriter.writeAsVectorFormatV3(src, path, QgsProject.instance().transformContext(), opts)
+    out = QgsVectorLayer(path, name, "ogr")
+    i = out.fields().indexOf("n")
+    out.dataProvider().changeAttributeValues({f.id(): {i: v} for f, v in zip(list(out.getFeatures()), STORED)
+                                              if v is not None})
+    return QgsVectorLayer(path, name, "ogr")
+
+
+def after_editing_another_field(layer):
+    layer.startEditing()
+    for ft in list(layer.getFeatures()):
+        form = QgsAttributeForm(layer, ft)
+        form.show()
+        app.processEvents()
+        form.changeAttribute("t", "b")
+        form.save()
+    layer.commitChanges()
+    return [None if f.isUnsetValue(f.fieldNameIndex("n")) or not isinstance(f["n"], float) else f["n"]
+            for f in layer.getFeatures()], {f["t"] for f in layer.getFeatures()}
+
+
+num = numbers_layer("numbers")
+rules.apply_rules(num, {"n": rules.FieldRule(minimum=0, maximum=2000000.5)})
+check(rules.read_rules(num)["n"].maximum == 2000000.5, "a limit keeps all its digits")
+got, texts = after_editing_another_field(num)
+check(got == STORED, f"stored numbers are as they were after another field was edited ({got})")
+low = numbers_layer("low")
+rules.apply_rules(low, {"n": rules.FieldRule(minimum=0, maximum=40)})
+got, _texts = after_editing_another_field(low)
+check(got == STORED, f"a stored number outside the limits is never moved ({got})")
+
+old = numbers_layer("old")      # a project of an earlier version: the Range box of this tool
+i = old.fields().indexOf("n")
+rules.apply_rules(old, {"n": rules.FieldRule(minimum=0, maximum=40)})
+old.setEditorWidgetSetup(i, QgsEditorWidgetSetup("Range", {"Min": 0.0, "Max": 40.0, "Style": "SpinBox"}))
+check(rules.make_number_boxes_safe([old, None]) == 1 and old.editorWidgetSetup(i).type() == "TextEdit",
+      "a box made by an earlier version becomes a plain box")
+check(rules.read_rules(old)["n"].maximum == 40 and rules.read_rules(old)["n"].minimum == 0, "its limits stay")
+mine = numbers_layer("mine")
+mine.setEditorWidgetSetup(i, QgsEditorWidgetSetup("Range", {"Min": 0.0, "Max": 40.0}))
+check(rules.make_number_boxes_safe([mine]) == 0, "a Range box chosen by the user is left alone")
 
 print("\nALL PASSED" if not failures else f"\n{len(failures)} FAILED")
 sys.exit(1 if failures else 0)

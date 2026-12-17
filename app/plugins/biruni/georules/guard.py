@@ -5,10 +5,11 @@ its edits are written, the features added or changed are checked. A broken rule 
 save (the edits stay, nothing is lost), says which features and why, and offers to show them or to save anyway;
 a "warning" says so and lets the save go on.
 """
-from qgis.core import Qgis, QgsFeature, QgsGeometry, QgsProject, QgsVectorLayer
+from qgis.core import Qgis, QgsProject, QgsVectorLayer
 from qgis.PyQt.QtCore import QObject, QTimer
 from qgis.PyQt.QtWidgets import QPushButton
 
+from .. import held_edits
 from ..i18n import tr
 from ..version import APP_NAME
 from ..ui_kit import safe
@@ -190,64 +191,24 @@ class Guard(QObject):
         found = core.Checker(lyr, rules, self.project).check(fids)
         self.last[lyr.id()] = found
         errors = [v for v in found if v.rule.get("level", "error") == "error"]
-        buf = lyr.editBuffer()
-        schema = buf.addedAttributes() or buf.deletedAttributeIds() or \
-            (buf.renamedAttributes() if hasattr(buf, "renamedAttributes") else {})
-        if errors and not schema:
-            # the edits are set aside (taken back one by one, as Undo does), so the save writes nothing, and put
-            # back in the edit session after it
-            kept = self._stash(lyr)
-            stack = lyr.undoStack()
-            while stack.canUndo():
-                stack.undo()
-            if not lyr.editBuffer().isModified():
+        if errors:
+            # the edits are set aside, so the save writes nothing, and put back in the edit session after it
+            kept = held_edits.set_aside(lyr, tr("Edits kept back by the spatial rules"))
+            if kept is not None:
                 self.stopped[lyr.id()] = True
                 later = _Later(self, lyr.id(), kept)
                 self._later.append(later)             # kept alive until it has run
                 QTimer.singleShot(0, later.run)
                 self._say(lyr, errors, stopped=True)
                 return False
-            self._restore(lyr, kept, clear=True)    # edits made without Undo: they cannot be held back
-            found = errors
+            found = errors        # these edits cannot be held back
         if found:
             self._say(lyr, found, stopped=False)
         return True
 
-    @staticmethod
-    def _stash(lyr):
-        buf = lyr.editBuffer()
-        added = [QgsFeature(f) for f in buf.addedFeatures().values()]
-        geoms = {fid: QgsGeometry(g) for fid, g in buf.changedGeometries().items() if fid >= 0}
-        attrs = {fid: dict(a) for fid, a in buf.changedAttributeValues().items() if fid >= 0}
-        return added, geoms, attrs, list(buf.deletedFeatureIds())
-
     def restore_now(self, lyr, kept):
-        self._restore(lyr, kept)
-
-    def _restore(self, lyr, kept, clear=False):
-        """The edits set aside, back in the layer's edit session (after the save that wrote nothing)."""
-        added, geoms, attrs, deleted = kept
-        try:
-            if not lyr.isEditable() and not lyr.startEditing():
-                return
-        except RuntimeError:
+        if not held_edits.put_back(lyr, kept, tr("Edits kept back by the spatial rules")):
             return
-        if clear:     # what Undo could not take back is still in the buffer: only what it took back is put again
-            buf = lyr.editBuffer()
-            added = [f for f in added if f.id() not in buf.addedFeatures()]
-            geoms = {k: v for k, v in geoms.items() if k not in buf.changedGeometries()}
-            attrs = {k: v for k, v in attrs.items() if k not in buf.changedAttributeValues()}
-            deleted = [d for d in deleted if d not in buf.deletedFeatureIds()]
-        lyr.beginEditCommand(tr("Edits kept back by the spatial rules"))
-        for fid, g in geoms.items():
-            lyr.changeGeometry(fid, g)
-        for fid, a in attrs.items():
-            lyr.changeAttributeValues(fid, a)
-        if added:
-            lyr.addFeatures(added)
-        if deleted:
-            lyr.deleteFeatures(deleted)
-        lyr.endEditCommand()
         self.stopped.pop(lyr.id(), None)
         doc = core.load(lyr) or {}
         self.last[lyr.id()] = core.Checker(lyr, doc.get("rules") or [], self.project).check(edited_fids(lyr))

@@ -11498,5 +11498,11 @@
  "The drive is nearly full, so no automatic copies of the project are kept. Free some space, or keep a copy by hand.": "La unidad está casi llena, por lo que no se guardan copias automáticas del proyecto. Libere espacio o guarde una copia a mano.",
  "{n} copies, {size} in all. Saved by hand: {manual}. The automatic copies stay within {budget}.": "{n} copias, {size} en total. Guardadas a mano: {manual}. Las copias automáticas se mantienen dentro de {budget}.",
  "This book has {n} pages, one for each feature. Writing it can take several minutes. Continue?": "Este libro tiene {n} páginas, una por cada elemento. Escribirlo puede tardar varios minutos. ¿Continuar?",
- "This book has {n} pages, one for each feature. Writing it can take several minutes.": "Este libro tiene {n} páginas, una por cada elemento. Escribirlo puede tardar varios minutos."
+ "This book has {n} pages, one for each feature. Writing it can take several minutes.": "Este libro tiene {n} páginas, una por cada elemento. Escribirlo puede tardar varios minutos.",
+ "Edits kept back: the file changed": "Ediciones retenidas: el archivo cambió",
+ "Stop editing": "Detener la edición",
+ "«{l}» is being edited by someone else now. A shapefile takes one editor at a time: wait until they finish, or work on a GeoPackage copy.": "Otra persona está editando «{l}» ahora. Un shapefile admite un solo editor a la vez: espere a que termine o trabaje en una copia GeoPackage.",
+ "«{l}» was not saved: its file was changed by someone else, or by a sync program, after you started editing. Your edits could land on other features. They are still here: cancel them and edit the new file, or save anyway.": "«{l}» no se guardó: otra persona o un programa de sincronización cambió su archivo después de que usted empezó a editar. Sus ediciones podrían caer en otros elementos. Siguen aquí: cancélelas y edite el archivo nuevo, o guarde de todos modos.",
+ "«{l}» was saved over a file that had changed. Check the features you edited.": "«{l}» se guardó sobre un archivo que había cambiado. Revise los elementos que editó.",
+ "The file as it was before the save: {p}": "El archivo tal como estaba antes de guardar: {p}"
 }

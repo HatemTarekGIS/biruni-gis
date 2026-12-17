@@ -11498,5 +11498,11 @@
  "The drive is nearly full, so no automatic copies of the project are kept. Free some space, or keep a copy by hand.": "Sürücü neredeyse dolu, bu yüzden projenin otomatik kopyaları saklanmıyor. Biraz yer açın veya bir kopyayı elle saklayın.",
  "{n} copies, {size} in all. Saved by hand: {manual}. The automatic copies stay within {budget}.": "{n} kopya, toplam {size}. Elle kaydedilen: {manual}. Otomatik kopyalar {budget} sınırı içinde kalır.",
  "This book has {n} pages, one for each feature. Writing it can take several minutes. Continue?": "Bu kitap, her öğe için bir sayfa olmak üzere {n} sayfa içeriyor. Yazılması birkaç dakika sürebilir. Devam edilsin mi?",
- "This book has {n} pages, one for each feature. Writing it can take several minutes.": "Bu kitap, her öğe için bir sayfa olmak üzere {n} sayfa içeriyor. Yazılması birkaç dakika sürebilir."
+ "This book has {n} pages, one for each feature. Writing it can take several minutes.": "Bu kitap, her öğe için bir sayfa olmak üzere {n} sayfa içeriyor. Yazılması birkaç dakika sürebilir.",
+ "Edits kept back: the file changed": "Düzenlemeler bekletildi: dosya değişti",
+ "Stop editing": "Düzenlemeyi durdur",
+ "«{l}» is being edited by someone else now. A shapefile takes one editor at a time: wait until they finish, or work on a GeoPackage copy.": "«{l}» şu anda başka biri tarafından düzenleniyor. Bir shapefile aynı anda tek düzenleyici kabul eder: bitirmesini bekleyin veya bir GeoPackage kopyasında çalışın.",
+ "«{l}» was not saved: its file was changed by someone else, or by a sync program, after you started editing. Your edits could land on other features. They are still here: cancel them and edit the new file, or save anyway.": "«{l}» kaydedilmedi: siz düzenlemeye başladıktan sonra dosyası başka biri veya bir eşitleme programı tarafından değiştirildi. Düzenlemeleriniz başka detaylara yazılabilir. Hâlâ buradalar: iptal edip yeni dosyayı düzenleyin ya da yine de kaydedin.",
+ "«{l}» was saved over a file that had changed. Check the features you edited.": "«{l}» değişmiş bir dosyanın üzerine kaydedildi. Düzenlediğiniz detayları kontrol edin.",
+ "The file as it was before the save: {p}": "Dosyanın kaydetmeden önceki hâli: {p}"
 }

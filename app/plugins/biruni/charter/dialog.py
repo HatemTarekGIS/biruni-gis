@@ -15,6 +15,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QColorDialog, QCo
                                  QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ..i18n import tr
+from ..rules import num_text
 from ..ui_kit import safe
 from ..ui_kit import tokens as tk
 from ..version import APP_NAME
@@ -436,9 +437,9 @@ class ListsPage(Page):
         self.items.setVisible(codes)
         for b in self.item_buttons:
             b.setVisible(codes)
-        self.lo.setText("" if lst.get("min") is None else f"{float(lst['min']):g}")
-        self.hi.setText("" if lst.get("max") is None else f"{float(lst['max']):g}")
-        self.step.setText("" if lst.get("step") is None else f"{float(lst['step']):g}")
+        self.lo.setText(num_text(lst.get("min")))
+        self.hi.setText(num_text(lst.get("max")))
+        self.step.setText(num_text(lst.get("step")))
         self.items.setRowCount(0)
         for it in lst["items"]:
             self._add_item_row(it)

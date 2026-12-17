@@ -3,7 +3,7 @@ the kind symbols and the lookup table of the linked choices.
 
 Everything is a standard QGIS mechanism, so the charter works in every QGIS form and in QField:
 
-* value list         -> ValueMap widget (Range for a range list) + a constraint expression
+* value list         -> ValueMap widget (a plain number box for a range list) + a constraint expression
 * kinds              -> default values ``CASE WHEN "kind" = … THEN … END``, ValueRelation filters on
                         ``current_value('kind')``, constraint expressions, a categorized renderer
 * linked choices     -> ValueRelation over the lookup table ``biruni_charter_choices`` filtered on
@@ -20,6 +20,7 @@ from qgis.PyQt.QtCore import QMetaType
 from qgis.PyQt.QtGui import QColor
 
 from ..i18n import tr
+from ..rules import num_text
 from . import model
 from .model import TAG, NUMERIC, pick
 
@@ -103,13 +104,13 @@ def checks(charter, lists, fields=None):
         elif lst and lst["kind"] == "range" and (lst.get("min") is not None or lst.get("max") is not None):
             parts = []
             if lst.get("min") is not None:
-                parts.append(f"{q} >= {float(lst['min']):g}")
+                parts.append(f"{q} >= {num_text(lst['min'])}")
             if lst.get("max") is not None:
-                parts.append(f"{q} <= {float(lst['max']):g}")
+                parts.append(f"{q} <= {num_text(lst['max'])}")
             out.append(Check(f"range:{name}", name, f"{q} IS NULL OR ({' AND '.join(parts)})",
                              tr("{f} is outside {a} - {b}").format(
-                                 f=label, a="" if lst.get("min") is None else f"{float(lst['min']):g}",
-                                 b="" if lst.get("max") is None else f"{float(lst['max']):g}"), kind="range"))
+                                 f=label, a=num_text(lst.get("min")),
+                                 b=num_text(lst.get("max"))), kind="range"))
     # kinds
     kf = c["kind_field"] if c["kind_field"] in names else ""
     if kf:
@@ -479,15 +480,7 @@ def apply_config(layer, charter, lists, project=None, refresh_only=False):
             layer.setEditorWidgetSetup(idx, QgsEditorWidgetSetup("ValueMap", {"map": [
                 {model.item_label(i, lang): str(i["code"])} for i in lst["items"] if str(i.get("code", ""))]}))
         elif lst and lst["kind"] == "range" and num:
-            cfg = {"AllowNull": not spec.get("required"), "Style": "SpinBox",
-                   "Step": float(lst.get("step") or (1 if spec["type"] in ("integer", "big") else 0.01))}
-            if lst.get("min") is not None:
-                cfg["Min"] = float(lst["min"])
-            if lst.get("max") is not None:
-                cfg["Max"] = float(lst["max"])
-            if spec["type"] not in ("integer", "big"):
-                cfg["Precision"] = 3
-            layer.setEditorWidgetSetup(idx, QgsEditorWidgetSetup("Range", cfg))
+            layer.setEditorWidgetSetup(idx, attr_rules.number_widget())
         elif layer.editorWidgetSetup(idx).type() in ("ValueMap", "Range", "ValueRelation"):
             layer.setEditorWidgetSetup(idx, QgsEditorWidgetSetup())
         # one constraint expression for everything the charter checks on this field
