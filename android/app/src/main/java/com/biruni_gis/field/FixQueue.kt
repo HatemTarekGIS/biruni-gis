@@ -6,12 +6,19 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONObject
 
+/** What the native sender needs from the queue (a plain interface so the sender is tested without a database). */
+interface RowStore {
+    fun drain(rt: String, after: Long, max: Int): List<FixQueue.Row>
+    fun ack(rt: String, upto: Long): Int
+    fun count(rt: String): Long
+}
+
 /**
  * The shift's items, kept on the phone until the page has relayed them and the office has them (ack).
  * Each body is sealed with a Keystore key. Old rows go after 10 days, and the oldest beyond 100,000 rows.
  */
 class FixQueue(ctx: Context, private val sealer: Sealer = KeystoreSealer()) :
-    SQLiteOpenHelper(ctx, "queue.db", null, 1) {
+    SQLiteOpenHelper(ctx, "queue.db", null, 1), RowStore {
 
     data class Row(val i: Long, val k: Int, val t: Long, val sh: String, val body: JSONObject)
 
@@ -36,7 +43,7 @@ class FixQueue(ctx: Context, private val sealer: Sealer = KeystoreSealer()) :
 
     /** Up to `max` items of this room after id `after`, oldest first (a row that cannot be opened is dropped). */
     @Synchronized
-    fun drain(rt: String, after: Long, max: Int): List<Row> {
+    override fun drain(rt: String, after: Long, max: Int): List<Row> {
         val out = ArrayList<Row>()
         val bad = ArrayList<Long>()
         readableDatabase.rawQuery("SELECT i, k, t, sh, body FROM q WHERE rt = ? AND i > ? ORDER BY i LIMIT ?",
@@ -54,10 +61,10 @@ class FixQueue(ctx: Context, private val sealer: Sealer = KeystoreSealer()) :
 
     /** The office has everything up to `upto`: delete it. */
     @Synchronized
-    fun ack(rt: String, upto: Long): Int = writableDatabase.delete("q", "rt = ? AND i <= ?", arrayOf(rt, upto.toString()))
+    override fun ack(rt: String, upto: Long): Int = writableDatabase.delete("q", "rt = ? AND i <= ?", arrayOf(rt, upto.toString()))
 
     @Synchronized
-    fun count(rt: String): Long =
+    override fun count(rt: String): Long =
         readableDatabase.rawQuery("SELECT COUNT(*) FROM q WHERE rt = ?", arrayOf(rt)).use { c ->
             if (c.moveToFirst()) c.getLong(0) else 0L
         }

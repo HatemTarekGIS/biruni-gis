@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.webkit.WebView
 import androidx.webkit.JavaScriptReplyProxy
@@ -35,9 +36,18 @@ import java.util.concurrent.atomic.AtomicBoolean
  *     the page may send caps:[...] in its hello; "link1" = it takes {ev:"link", url} itself (see LinkGuard)
  *   Operations that start something the owner should see (BridgeGate.FRONT_ONLY) answer {ok:false, err:"hidden"} while the app is behind.
  *   While the file queue is full a file request answers {ok:false, err:"busy"} (stop and wait, then send again).
- *   shiftStart {rt, sh, mode, hours, tz, maxMs, texts{title,text,pause,stop}}
+ *   shiftStart {rt, sh, mode, hours, tz, maxMs, texts{title,text,pause,stop}, kind?, send?}   (caps "send1", "veh1")
+ *     kind: "person" (default) | "vehicle" (TrackPolicy: GPS off while parked, motion sensor, batches)
+ *     send: {key, pin, to[1..8], dev, who, sk, tun, own}: the room key and the office's keys, for native sending (KeyVault,
+ *       wiped when the shift ends). A bad one is refused whole: the reply has sendOk:false and the shift starts without it.
+ *     reply: {ok, shift, battery, send: true|false, sendOk?: false}
  *   shiftStop {why} · shiftPolicy {mode, hours, tz}
+ *   sendTo {rt, tun?, to?, pin}  -> {ok} | {ok:false, err:"none"|"args"|"pin"}   a running shift learns a new tunnel name or recipients
  *   drain {rt, after, max}       -> {items:[{i, k, sh, b}]}     ack {rt, upto}
+ *     while native sending is healthy (a verified acknowledgement in the last 10 minutes, or nothing waits) the answer is
+ *     {ok:true, items:[], native:true}: the app sends the queue itself. Otherwise it answers as always.
+ *   batteryLog {}                -> {ok, text}      our own battery measurement as CSV (app in front only; BatteryLog)
+ *   the shift object (hello, state, tick) also has: kind, native (bool), st (a|m|s|p|v), wait (rows waiting), okAt (ms, 0 = never)
  *   openSettings {what: "battery" | "app" | "location" | "notify"}
  *   driveLink {}                 -> {ok} | {ok:false, err:"browser"}       Google sign-in in the browser (DriveAuth)
  *   drivePick {name, token, exp, lang} -> {ok} | {ok:false, err:"args"|"browser"}   the office folder, in the browser
@@ -121,6 +131,7 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
             tickPage()
             work = work.copy(missed = work.missed + 1)
             WorkService.live?.evaluate(work)
+            act.recheckRest()
             main.postDelayed(this, TICK_MS)
         }
     }
@@ -203,6 +214,11 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
             "drain" -> {
                 val rt = m.optString("rt")
                 if (!ShiftState.validRoom(rt)) return reply(id, JSONObject().put("ok", false).put("err", "rt"))
+                val s = ShiftState.load(act)
+                if (s.on && s.rt == rt && ShiftLive.healthy(SystemClock.elapsedRealtime(), queue.count(rt))) {
+                    // the app sends the queue itself and the office confirms it: the page has nothing to relay
+                    return reply(id, JSONObject().put("ok", true).put("items", JSONArray()).put("native", true))
+                }
                 val rows = queue.drain(rt, m.optLong("after", 0), m.optInt("max", 200))
                 val items = JSONArray()
                 for (r in rows) items.put(JSONObject().put("i", r.i).put("k", r.k).put("sh", r.sh).put("b", r.body))
@@ -213,6 +229,11 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
                 if (!ShiftState.validRoom(rt)) return reply(id, JSONObject().put("ok", false).put("err", "rt"))
                 val n = queue.ack(rt, m.optLong("upto", 0))
                 reply(id, JSONObject().put("ok", true).put("n", n))
+            }
+            "sendTo" -> sendTo(id, m)
+            "batteryLog" -> {
+                if (gated(id, "batteryLog")) return
+                fileOp(id) { JSONObject().put("ok", true).put("text", BatteryLog(File(act.filesDir, "battery.log")).text()) }
             }
             "openSettings" -> {
                 if (gated(id, "openSettings")) return
@@ -444,7 +465,7 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
         val rt = m.optString("rt")
         val sh = m.optString("sh")
         val mode = m.optString("mode")
-        if (!ShiftState.validRoom(rt) || !ShiftState.validShift(sh) || mode !in ShiftState.MODES) {
+        if (!ShiftState.validRoom(rt) || !ShiftState.validShift(sh) || mode !in ShiftState.MODES || kindOf(m) == null) {
             return reply(id, JSONObject().put("ok", false).put("err", "args"))
         }
         if (!act.has(Manifest.permission.ACCESS_FINE_LOCATION)) {
@@ -466,6 +487,11 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
         val now = System.currentTimeMillis()
         val old = ShiftState.load(act)
         val resume = old.on && old.sh == m.optString("sh") && old.rt == m.optString("rt")
+        // native sending: only a whole, valid `send` is kept (sealed in the KeyVault); anything else leaves none behind
+        val given = m.has("send") && !m.isNull("send")
+        val cfg = if (given) SendConfig.parse(m.optJSONObject("send")) else null
+        val vault = KeyVault(act)
+        val sendOk = if (cfg != null) vault.save(cfg) else { vault.wipe(); false }
         val s = ShiftState(
             on = true, rt = m.optString("rt"), sh = m.optString("sh"), mode = m.optString("mode"),
             hours = hoursOf(m), tz = m.optInt("tz", 0).coerceIn(-840, 840),
@@ -474,6 +500,7 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
             lastFix = if (resume) old.lastFix else 0,
             title = texts.optString("title").take(80), text = texts.optString("text").take(160),
             pauseTxt = texts.optString("pause").take(30), stopTxt = texts.optString("stop").take(30),
+            kind = kindOf(m) ?: "person", send = sendOk,
         )
         s.save(act)
         val q = queue
@@ -484,7 +511,41 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
             Items.event(now, "start", "user")?.let { q.add(s.rt, s.sh, it) }
         }
         ShiftService.send(act, ShiftService.ACT_START)
-        reply(id, JSONObject().put("ok", true).put("shift", shiftJson()).put("battery", batteryFree()))
+        val r = JSONObject().put("ok", true).put("shift", shiftJson()).put("battery", batteryFree()).put("send", sendOk)
+        if (given && !sendOk) r.put("sendOk", false)
+        reply(id, r)
+    }
+
+    /** "person" or "vehicle" (absent = person); null for anything else. */
+    private fun kindOf(m: JSONObject): String? {
+        val k = m.opt("kind")
+        if (k == null || k == JSONObject.NULL) return "person"
+        return (k as? String)?.takeIf { it in ShiftState.KINDS }
+    }
+
+    /** The page tells a running shift about a new tunnel name or recipients. The pin must be the one it started with. */
+    private fun sendTo(id: String, m: JSONObject) {
+        val s = ShiftState.load(act)
+        val svc = ShiftService.live
+        if (!s.on || !s.send || s.rt != m.optString("rt") || svc == null || !ShiftLive.native) return reply(id, fail("none"))
+        val cur = KeyVault(act).load() ?: return reply(id, fail("none"))
+        val pin = SendConfig.validPin(m.opt("pin") as? String) ?: return reply(id, fail("args"))
+        if (!SendConfig.samePin(pin, cur.pin)) return reply(id, fail("pin"))
+        var tun: String? = null
+        if (m.has("tun") && !m.isNull("tun")) {
+            tun = (m.opt("tun") as? String)?.takeIf { it == "" || SendConfig.validTun(it) } ?: return reply(id, fail("args"))
+        }
+        var to: List<String>? = null
+        if (m.has("to") && !m.isNull("to")) to = SendConfig.validTo(m.optJSONArray("to")) ?: return reply(id, fail("args"))
+        reply(id, if (svc.onSendTo(tun, to)) JSONObject().put("ok", true) else fail("none"))
+    }
+
+    /** The page may rest behind another app: native sending is healthy and the page has nothing of its own waiting. */
+    fun nativeRest(): Boolean {
+        if (!ShiftLive.native || pageCaps == null) return false
+        val s = ShiftState.load(act)
+        if (!s.on || !s.send) return false
+        return ShiftLive.pageMayRest(SystemClock.elapsedRealtime(), queue.count(s.rt), work.s)
     }
 
     fun onNotifyPermission(granted: Boolean) {
@@ -523,10 +584,15 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
         }
     }
 
-    private fun shiftJson(): JSONObject {
+    private fun shiftJson(waiting: Long? = null): JSONObject {
         val s = ShiftState.load(act)
         val o = JSONObject().put("on", s.on).put("paused", s.paused).put("running", ShiftService.running)
-        if (s.on) o.put("rt", s.rt).put("sh", s.sh).put("since", s.since).put("lastFix", s.lastFix).put("mode", s.mode)
+        if (s.on) {
+            o.put("rt", s.rt).put("sh", s.sh).put("since", s.since).put("lastFix", s.lastFix).put("mode", s.mode)
+            o.put("kind", s.kind).put("native", ShiftLive.native && s.send).put("st", ShiftLive.st)
+                .put("wait", waiting ?: if (ShiftState.validRoom(s.rt)) queue.count(s.rt) else 0L)
+                .put("okAt", ShiftLive.okAt)
+        }
         return o
     }
 
@@ -540,7 +606,7 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
         lastTick = now
         val n = if (ShiftState.validRoom(s.rt)) queue.count(s.rt) else 0
         try {
-            p.postMessage(JSONObject().put("ev", "tick").put("queued", n).put("shift", shiftJson())
+            p.postMessage(JSONObject().put("ev", "tick").put("queued", n).put("shift", shiftJson(n))
                 .put("work", WorkService.running).toString())
         }
         catch (e: Exception) {}
@@ -579,7 +645,7 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
     companion object {
         const val API = 1
         /** What this app can do beyond api 1; an older page ignores it, an older app does not send it. */
-        val CAPS = listOf("gnss1", "share1", "work1", "file1", "xlsx1", "gal1", LinkGuard.CAP)
+        val CAPS = listOf("gnss1", "share1", "work1", "file1", "xlsx1", "gal1", "send1", "veh1", LinkGuard.CAP)
         private const val MAX_SHARE = 20_000
         private const val TICK_MS = 15_000L
         private const val IO_QUEUE = 4

@@ -14,14 +14,14 @@ interface Sealer {
     fun open(blob: ByteArray): ByteArray?
 }
 
-class KeystoreSealer : Sealer {
+class KeystoreSealer(private val alias: String = ALIAS) : Sealer {
     private val key: SecretKey by lazy { loadOrMake() }
 
     private fun loadOrMake(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        (ks.getKey(alias, null) as? SecretKey)?.let { return it }
         val g = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-        g.init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+        g.init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256)
@@ -47,5 +47,14 @@ class KeystoreSealer : Sealer {
 
     companion object {
         private const val ALIAS = "biruni-queue-1"
+
+        /** Removes a key from the Keystore (the send settings' key goes with the shift). */
+        fun delete(alias: String) {
+            try {
+                KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(alias)
+            } catch (e: Exception) {
+                // nothing to delete, or the Keystore is busy: the sealed blob is already gone
+            }
+        }
     }
 }

@@ -2,7 +2,8 @@ package com.biruni_gis.field
 
 import android.content.Context
 
-/** What the app remembers of the running shift (no room key, no secret: rt is a hash of the room). */
+/** What the app remembers of the running shift (no room key, no secret: rt is a hash of the room). `send`: native sending
+ *  was accepted for this shift (the settings themselves are in the KeyVault, sealed, and gone when the shift ends). */
 data class ShiftState(
     val on: Boolean = false,
     val rt: String = "",
@@ -18,19 +19,25 @@ data class ShiftState(
     val text: String = "",
     val pauseTxt: String = "",
     val stopTxt: String = "",
+    val kind: String = "person",
+    val send: Boolean = false,
 ) {
+    val vehicle get() = kind == "vehicle"
+
     fun save(ctx: Context) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean("on", on).putString("rt", rt).putString("sh", sh).putString("mode", mode)
             .putString("hours", hours).putInt("tz", tz).putLong("since", since).putLong("maxMs", maxMs)
             .putLong("lastFix", lastFix).putBoolean("paused", paused).putString("title", title)
             .putString("text", text).putString("pauseTxt", pauseTxt).putString("stopTxt", stopTxt)
+            .putString("kind", kind).putBoolean("send", send)
             .apply()
     }
 
     companion object {
         private const val PREFS = "shift"
         val MODES = setOf("live", "1", "5", "15")
+        val KINDS = setOf("person", "vehicle")
         private val ID_RE = Regex("^[A-Za-z0-9_-]{6,16}$")
         private val RT_RE = Regex("^[0-9a-f]{32}$")
 
@@ -46,6 +53,7 @@ data class ShiftState(
                 lastFix = p.getLong("lastFix", 0), paused = p.getBoolean("paused", false),
                 title = p.getString("title", "") ?: "", text = p.getString("text", "") ?: "",
                 pauseTxt = p.getString("pauseTxt", "") ?: "", stopTxt = p.getString("stopTxt", "") ?: "",
+                kind = p.getString("kind", "person")?.takeIf { it in KINDS } ?: "person", send = p.getBoolean("send", false),
             )
         }
 

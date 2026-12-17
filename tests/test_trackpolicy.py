@@ -70,7 +70,14 @@ def vectors():
     power += [["battery", 200 * s, 0.10, False], ["battery", 205 * s, 0.10, True], ["watch", 206 * s, True]]
     power += [fix(k * s, 10 * k, v=10.0, cog=90.0 if k < 220 else 180.0) for k in range(207, 240, 2)]
     nofix = [["tick", 121 * s], fix(130 * s, 0, acc=400.0), fix(135 * s, 0)]
-    cases = [("trip", trip, {}), ("false alarms", false, {}), ("tow", tow, {}), ("power and watching", power, {}),
+    garage = [fix(k * s, 10 * k, v=10.0, cog=90.0) for k in range(5, 100, 5)]
+    garage += [["tick", k * s] for k in range(120, 420, 60)] + [["tick", 2300 * s], ["tick", 2350 * s], ["motion", 3000 * s]]
+    garage += [fix((3005 + k) * s, 1000 + 6 * k, v=6.0, cog=90.0) for k in range(0, 15)]
+    tunnel = [fix(k * s, 20 * k, v=20.0, cog=90.0) for k in list(range(5, 60, 5)) + list(range(190, 220, 5))]
+    tunnel += [["stop", 221 * s]]
+    blind = [["tick", k * s] for k in (60, 121, 182, 230, 400, 425, 470)] + [["tick", 780 * s], fix(785 * s, 0)]
+    cases = [("garage", garage, {}), ("tunnel", tunnel, {}), ("blind without a sensor", blind, {"has_sensor": False}),
+             ("trip", trip, {}), ("false alarms", false, {}), ("tow", tow, {}), ("power and watching", power, {}),
              ("no fix", nofix, {}), ("no sensor", parked() + [["tick", 190 * s], fix(195 * s, 0)], {"has_sensor": False})]
     return [{"name": n, "has_sensor": kw.get("has_sensor", True), "events": ev, "out": rounded(replay(ev, **kw)[1])}
             for n, ev, kw in cases]
@@ -102,6 +109,10 @@ check(not any(i["st"] == "m" for i in sent("false alarms") if i["k"] == "p"), "h
 check(f[-3][0] == "p" and f[-1][0] == "v", "three false alarms rest the sensor for two minutes, then it works again")
 check(by["tow"]["out"][-1][0] == "m", "a vehicle moved without a jolt is found at the next check")
 check(sent("no fix")[0]["k"] == "g", "no fix for two minutes is a gap, not silence")
+check(any(o[0] == "p" and o[1] is None for o in by["garage"]["out"][19:26]), "a garage without sky: the GPS goes off")
+check(by["garage"]["out"][-1][0] == "m" and [i["k"] for i in sent("garage")].count("g") == 1, "and the trip out of it is found")
+check([i["dur"] for i in sent("tunnel") if i["k"] == "g"] == [135000], "a tunnel is a gap of its real length")
+check(all(a >= b for a, b in zip([i["t"] for i in sent("tunnel")][1:], [i["t"] for i in sent("tunnel")])), "in order")
 
 for name, legs in sim.DAYS.items():
     broken = fixes = wrong = 0

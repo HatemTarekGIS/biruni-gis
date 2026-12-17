@@ -25,6 +25,7 @@ P = {
     "VERIFY_MAX_MS": 45000, "VERIFY_MS": 3.0, "VERIFY_FOR_MS": 10000, "VERIFY_M": 150,
     "FALSE_MAX": 3, "FALSE_WINDOW_MS": 600000, "MUTE_MS": 120000,
     "BEAT_PARKED_MS": 900000, "BEAT_MOVING_MS": 60000, "CHECK_MS": 1800000, "CHECK_NOSENSOR_MS": 60000,
+    "CHECK_BLIND_MS": 300000, "GAP_MS": 60000, "LOST_MS": 300000,       # no sky: tunnel, garage
     "CHECK_MAX_MS": 45000,
     "BOUND_M": 30, "BOUND_LOW_M": 60, "BOUND_MAX_M": 100, "ACC_K": 2, "TURN_DEG": 25, "HORIZON_MS": 120000,
     "SMOOTH_MS": 20000, "SMOOTH_DEG": 12, "TRAIL_MS": 5000,
@@ -81,6 +82,8 @@ class TrackPolicy:
         self.anchor = None              # where the vehicle stopped or parked
         self.vmax = 0.0
         self.recent = []                # the last fixes, for a steady heading
+        self.heard, self.good = t, None # the last usable fix: when, and the fix itself
+        self.blind = False              # no sky at the last look
         self.still = t                  # since when a stopped vehicle has not moved at all
         self.slow_since = self.fast_since = None
         self.go = 0
@@ -120,6 +123,12 @@ class TrackPolicy:
         self.recent = [f for f in self.recent if t - f["t"] <= P["SMOOTH_MS"]] + [fix]
         if acc and acc > P["ACC_OK_M"] and self.state != MOVING:
             return self.tick(t)
+        quiet, self.heard, self.good, self.blind = t - self.heard, t, fix, False
+        if self.state in (MOVING, STOPPED) and quiet >= P["GAP_MS"] + self.gps_ms:
+            self._gap(t, quiet)         # out of a tunnel
+        if self.checking is not None and self.anchor is None:
+            self.checking = None
+            self._to(ACQUIRE, t)
         if self.checking is not None:
             seen, self.checking, self.check_t = self.check_t, None, t
             if dist_m(self.anchor["lat"], self.anchor["lon"], lat, lon) > P["VERIFY_M"]:
@@ -156,7 +165,7 @@ class TrackPolicy:
         """The motion sensor fired (or the charger was plugged in): look, but do not call it a trip yet."""
         if self.state == PARKED and t >= self.muted:
             self.checking = None
-            self._to(VERIFY, t)
+            self._to(VERIFY if self.anchor else ACQUIRE, t)
             self.woken, self.trail = t, []
         return self.tick(t)
 
@@ -168,17 +177,20 @@ class TrackPolicy:
     def tick(self, t):
         """The clock: call it at every fix and every alarm."""
         age = t - self.since
-        if self.state == ACQUIRE and age >= P["ACQUIRE_MAX_MS"]:
-            self._queue({"k": "g", "t": t, "dur": age, "why": "nofix"})
-            self.since = t
+        if self.state in (ACQUIRE, MOVING, STOPPED) and t - self.heard >= self._lost_after():
+            # an underground garage, or a long tunnel: the GPS may not search for hours; the sensor and the check wake it
+            self._gap(t, t - self.heard)
+            self.anchor = self.good
+            self._to(PARKED, t)
+            self.blind = True
+            return self._flush(t)
         elif self.state == VERIFY and age >= P["VERIFY_MAX_MS"]:
             self._false(t)
         elif self.state == PARKED:
-            every = P["CHECK_MS"] if self.has_sensor else P["CHECK_NOSENSOR_MS"]
-            if self.checking is None and t - self.check_t >= every:
+            if self.checking is None and t - self.check_t >= self._every():
                 self.checking = t
             elif self.checking is not None and t - self.checking >= P["CHECK_MAX_MS"]:
-                self.checking, self.check_t = None, t       # no sky in a garage: try again next time
+                self.checking, self.check_t, self.blind = None, t, True     # no sky in a garage: try again later
             if t - self.beat_t >= P["BEAT_PARKED_MS"]:
                 self.beat_t = t
                 self._queue({"k": "b", "t": t, "st": PARKED, "bat": round(self.battery, 2), "chg": self.charging})
@@ -197,8 +209,7 @@ class TrackPolicy:
         """When a parked phone must wake by itself (beat, check, end of the mute); None while the GPS runs."""
         if self.state != PARKED or self.checking is not None:
             return None
-        every = P["CHECK_MS"] if self.has_sensor else P["CHECK_NOSENSOR_MS"]
-        due = [self.beat_t + P["BEAT_PARKED_MS"], self.check_t + every]
+        due = [self.beat_t + P["BEAT_PARKED_MS"], self.check_t + self._every()]
         if self.muted > t:
             due.append(self.muted)
         return max(t, min(due))
@@ -208,7 +219,20 @@ class TrackPolicy:
         return self._flush(t)
 
     # ---- inside
+    def _every(self):
+        return P["CHECK_MS"] if self.has_sensor else P["CHECK_BLIND_MS"] if self.blind else P["CHECK_NOSENSOR_MS"]
+
+    def _lost_after(self):
+        return P["ACQUIRE_MAX_MS"] if self.state == ACQUIRE else P["LOST_MS"] + self.gps_ms
+
+    def _gap(self, t, dur):
+        if self.skipped:
+            self._send(self.skipped)    # the last place seen before the silence
+        self._queue({"k": "g", "t": t, "dur": dur, "why": "nofix"})
+
     def _to(self, state, t):
+        if state == ACQUIRE:
+            self.heard = t
         self.state, self.since, self.still = state, t, t
         self.slow_since = self.fast_since = None
         self.go = 0

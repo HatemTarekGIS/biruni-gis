@@ -18,19 +18,42 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
+import org.json.JSONObject
+import java.io.File
 
 /**
  * Records the shift with the screen locked: a foreground service of type "location" with a notification the
  * worker always sees (Pause / End). Positions come from the phone's own GPS (LocationManager, no Google services).
- * Everything goes to the sealed queue; the page relays it to the office when it runs.
+ * Everything goes to the sealed queue. Two kinds of shift:
+ *  - person: the interval modes live/1/5/15, as before; the page relays the queue, and the app may also send it itself
+ *  - vehicle: TrackPolicy decides when the GPS runs (off while parked, woken by the motion sensor), what is kept and when
+ *    it goes out; the app sends it itself (NativeSender) so the page can rest behind another app
+ * Native sending exists only when the page handed over settings the app accepted (KeyVault); they are wiped when the shift ends.
  * It is started only by a tap in the app (never at boot, never from the background).
  */
-class ShiftService : Service(), LocationListener {
+class ShiftService : Service(), LocationListener, MotionGate.Callback {
     private val main = Handler(Looper.getMainLooper())
     private lateinit var queue: FixQueue
+    private lateinit var blog: BatteryLog
     private var state = ShiftState()
     private var logic: ShiftLogic? = null
+    private var veh: VehicleCore? = null
+    private var gate: MotionGate? = null
+    private var sender: NativeSender? = null
+    private val tunnels = HashMap<String, TunnelCarrier>()
     private var listening = false
+    private var gpsEvery = 0L
+    private var gpsOnAt = 0L
+    private var gen = 0                       // a new start() makes an older shift's late callbacks harmless
+    private var ending = false
+    @Volatile private var waitRows = 0L
+    private var lastSt = ""
+    private var lastLogAt = 0L
+    private var watchAt = 0L
+    private var noteSt = ""
+    private var noteWait = -1L
+    private var noteAt = 0L
     private val ticker = object : Runnable {
         override fun run() {
             tick()
@@ -43,7 +66,9 @@ class ShiftService : Service(), LocationListener {
     override fun onCreate() {
         super.onCreate()
         queue = FixQueue(this)
+        blog = BatteryLog(File(filesDir, "battery.log"))
         channel()
+        live = this
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -78,16 +103,64 @@ class ShiftService : Service(), LocationListener {
         } catch (e: Exception) {
             // Android refused (no location permission, or the app was not visible): the page is told on its next drain
             ShiftState.load(this).copy(on = false).save(this)
+            KeyVault(this).wipe()
             stopSelf()
             return
         }
         running = true
+        gen++
+        ending = false
+        teardown()
+        val wall = now()
         val l = ShiftLogic(state.mode, HoursPolicy.parse(state.hours, state.tz), state.since, state.maxMs,
-            if (state.lastFix > 0) state.lastFix else now())
+            if (state.lastFix > 0) state.lastFix else wall, vehicle = state.vehicle)
         logic = l
+        TrackStats.reset()
+        ShiftLive.reset()
+        ShiftLive.kind = state.kind
+        val g = MotionGate(this, this)
+        gate = g
+        if (state.vehicle) {
+            val (level, chg) = g.battery()
+            veh = VehicleCore(el(), wall, g.hasSensor, level, chg)
+        }
+        if (state.send) KeyVault(this).load()?.let { buildSender(it) }
+        lastSt = ""
+        lastLogAt = 0
+        watchAt = 0
+        waitRows = queue.count(state.rt)
         main.removeCallbacks(ticker)
         main.post(ticker)
+        log("start")
         if (!l.paused) listen(true)
+        afterStep()
+    }
+
+    private fun buildSender(cfg: SendConfig) {
+        val topic = cfg.topic
+        val quota = RelayQuota(SendMemo.quota(this))
+        val holder = arrayOfNulls<SenderCore>(1)
+        val core = SenderCore(queue, state.rt, cfg, SendMemo.epoch(this, state.rt),
+            tunnel = { name -> tunnels.getOrPut(name) { TunnelCarrier(topic, name) } },
+            relay = { RelayCarrier(topic) },
+            clock = { SystemClock.elapsedRealtime() }, wall = { System.currentTimeMillis() },
+            quota = quota,
+            onTunnelName = { holder[0]?.let { c -> KeyVault(this).save(c.cfg) } },       // the office says a newer tunnel name
+            onQuota = { SendMemo.saveQuota(this, it) })
+        holder[0] = core
+        sender = NativeSender(this, core) { main.post { onSenderProgress() } }
+        ShiftLive.native = true
+    }
+
+    /** Stops what a shift owns (sensor, alarm, receiver, sender); the queue and the settings stay. */
+    private fun teardown() {
+        sender?.close()
+        sender = null
+        gate?.close()
+        gate = null
+        veh = null
+        tunnels.clear()
+        ShiftLive.native = false
     }
 
     private fun policy() {
@@ -95,61 +168,153 @@ class ShiftService : Service(), LocationListener {
         val l = logic ?: return
         l.mode = state.mode
         l.hours = HoursPolicy.parse(state.hours, state.tz)
-        if (listening) { listen(false); listen(true) }     // a new interval
+        if (listening && !state.vehicle) { listen(false); listen(true) }     // a new interval
         tick()
     }
 
     private fun tick() {
         val l = logic ?: return
+        if (ending) return
         apply(l.tick(now()))
+        val v = veh
+        if (v != null && !l.paused && !ending) {
+            syncWatch()
+            store(v.tick(el(), now()))
+        }
+        if (waitRows > 0) sender?.kick()
+        if (el() - lastLogAt >= LOG_MS) log("tick")
+        afterStep()
     }
 
     private fun apply(step: ShiftLogic.Step?) {
         step ?: return
-        for (it in step.items) queue.add(state.rt, state.sh, it)
+        val v = veh
+        if (v != null && step.action == ShiftLogic.Action.PAUSE) store(v.pause(el(), now()))
+        for (it in step.items) addRow(it)
         when (step.action) {
-            ShiftLogic.Action.PAUSE -> { listen(false); save(); notifyNow() }
-            ShiftLogic.Action.RESUME -> { listen(true); save(); notifyNow() }
+            ShiftLogic.Action.PAUSE -> { listen(false); save(); notifyNow(); log("pause") }
+            ShiftLogic.Action.RESUME -> { v?.resume(el(), now()); listen(true); save(); notifyNow(); log("resume") }
             ShiftLogic.Action.STOP -> finish()
             ShiftLogic.Action.NONE -> {}
         }
+        if (step.items.isNotEmpty()) sender?.kick()
+        if (step.action != ShiftLogic.Action.STOP) afterStep()
+    }
+
+    private fun addRow(item: JSONObject) {
+        queue.add(state.rt, state.sh, item)
+        waitRows++
+        logic?.touch(item.optLong("t"))
+    }
+
+    /** What TrackPolicy handed out: into the queue, then the sender is told. */
+    private fun store(batches: List<List<JSONObject>>) {
+        var n = 0
+        for (b in batches) for (item in b) { addRow(item); n++ }
+        if (n > 0) sender?.kick()
+    }
+
+    private fun syncWatch() {
+        val v = veh ?: return
+        v.watched = sender?.core?.watched(el()) == true
     }
 
     private fun finish() {
+        if (ending) return
+        ending = true
+        val myGen = gen
         listen(false)
         main.removeCallbacks(ticker)
+        veh?.let { store(it.stop(el(), now())) }
         state = ShiftState.load(this).copy(on = false, paused = false)
         state.save(this)
+        log("end")
+        ShiftLive.st = ""
+        val s = sender
+        if (s != null && queue.count(state.rt) > 0) {
+            // the last flush: at most 2 minutes, with the notification still up; then the settings are wiped
+            gate?.arm(false)
+            gate?.wakeAt(null)
+            s.finalFlush(FINAL_MS) { main.post { if (gen == myGen) close() } }
+        } else {
+            close()
+        }
+    }
+
+    /** The end of the shift, after any last flush: settings wiped, notification gone, service stopped. */
+    private fun close() {
+        teardown()
+        if (!ShiftState.load(this).on) KeyVault(this).wipe()      // a newer shift may already have saved its own settings
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
         stopSelf()
     }
 
-    @SuppressLint("MissingPermission")
+    // ---- GPS
+    /** Makes the GPS what the shift wants now: off, or running at the right interval. */
     private fun listen(on: Boolean) {
-        val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        if (!on) {
-            if (listening) lm.removeUpdates(this)
-            listening = false
-            return
+        if (!on) { stopGps(); return }
+        syncGps()
+    }
+
+    private fun syncGps() {
+        val l = logic ?: return
+        val want: Long? = when {
+            l.paused || ending -> null
+            state.vehicle -> veh?.gpsMs
+            else -> ShiftState.intervalMs(state.mode)
         }
-        if (listening) return
+        if (want == null) { stopGps(); return }
+        if (listening && want == gpsEvery) return
+        stopGps()
+        startGps(want)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startGps(every: Long) {
+        val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             apply(logic?.stop(now(), "perm"))
             return
         }
-        val every = ShiftState.intervalMs(state.mode)
-        val minDist = if (state.mode == "live") 5f else 0f
+        // a vehicle wants every fix the policy asks for (the policy decides what is kept); a person's live mode keeps its 5 m filter
+        val minDist = if (state.vehicle) 0f else if (state.mode == "live") 5f else 0f
         try {
             lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, every, minDist, this, Looper.getMainLooper())
             listening = true
+            gpsEvery = every
+            gpsOnAt = el()
         } catch (e: Exception) {
             logic?.providerOff()
         }
     }
 
+    private fun stopGps() {
+        if (!listening) return
+        try { (getSystemService(Context.LOCATION_SERVICE) as LocationManager).removeUpdates(this) } catch (e: Exception) {}
+        listening = false
+        TrackStats.gpsMs.addAndGet(el() - gpsOnAt)
+    }
+
+    private fun gpsMsTotal() = TrackStats.gpsMs.get() + if (listening) el() - gpsOnAt else 0L
+
     override fun onLocationChanged(loc: Location) {
         val l = logic ?: return
+        if (ending) return
         val t = now()      // the phone's clock, like the page's fixes; the PC corrects drift on arrival
+        TrackStats.fixes.incrementAndGet()
+        val v = veh
+        if (v != null) {
+            if (!loc.latitude.isFinite() || !loc.longitude.isFinite()) return
+            syncWatch()
+            store(v.onFix(el(), t, loc.latitude, loc.longitude, if (loc.hasAccuracy()) loc.accuracy.toDouble() else 0.0,
+                if (loc.hasAltitude()) loc.altitude else null, if (loc.hasSpeed()) loc.speed.toDouble() else null,
+                if (loc.hasBearing()) loc.bearing.toDouble() else null, if (loc.time > 0) loc.time else null))
+            l.touch(t)
+            state = state.copy(lastFix = t)
+            if (t - lastSaved > 30_000L) save()
+            afterStep()
+            return
+        }
         val pos = Items.pos(loc.latitude, loc.longitude, if (loc.hasAccuracy()) loc.accuracy else null,
             if (loc.hasAltitude()) loc.altitude else null, if (loc.hasSpeed()) loc.speed else null,
             if (loc.hasBearing()) loc.bearing else null, t)
@@ -173,11 +338,96 @@ class ShiftService : Service(), LocationListener {
     override fun onProviderEnabled(provider: String) {}
     @Deprecated("old API") override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
 
+    // ---- the motion sensor, the charger, the alarm (MotionGate)
+    override fun onMotion() {
+        val v = veh ?: return
+        if (ending || logic?.paused == true) return
+        syncWatch()
+        store(v.onMotion(el(), now()))
+        afterStep()
+    }
+
+    override fun onBattery(level: Double, charging: Boolean) {
+        val v = veh ?: return
+        if (ending) return
+        syncWatch()
+        store(v.onBattery(el(), now(), level, charging))
+        afterStep()
+    }
+
+    override fun onWake() { tick() }
+
+    // ---- the sender's news, the page's news
+    private fun onSenderProgress() {
+        val s = sender ?: return
+        ShiftLive.okAt = s.core.okWall
+        ShiftLive.okMono = s.core.okAt
+        waitRows = queue.count(state.rt)
+        afterStep()
+    }
+
+    /** The page knows a newer tunnel name or other recipients (op sendTo, already validated and pin-checked). */
+    fun onSendTo(tun: String?, to: List<String>?): Boolean {
+        val s = sender ?: return false
+        s.core.update(tun, to)
+        KeyVault(this).save(s.core.cfg)
+        s.kick()
+        return true
+    }
+
+    /** After every step: GPS, sensor, alarm, live facts, battery log, notification. */
+    private fun afterStep() {
+        val l = logic ?: return
+        if (ending) return
+        try {
+            syncGps()
+            val v = veh
+            val g = gate
+            if (g != null) {
+                g.arm(v?.sensorArmed(el()) == true)
+                g.wakeAt(nextWake(l, v))
+            }
+            val st = v?.state ?: ""
+            ShiftLive.st = st
+            if (st != lastSt) { lastSt = st; if (v != null) log("state-$st") }
+            refreshNote()
+        } catch (e: Exception) {
+            // the shift goes on whatever one of its helpers did; nothing of it is written anywhere
+        }
+    }
+
+    /** The next moment the phone must wake by itself (elapsed ms): the policy's beat or check, a retry, or the watchdog. */
+    private fun nextWake(l: ShiftLogic, v: VehicleCore?): Long? {
+        val e = el()
+        val due = ArrayList<Long>()
+        v?.dueElapsed(e)?.let { due.add(it) }
+        val s = sender
+        if (s != null && waitRows > 0) s.core.nextAttemptAt(s.core.now())?.let { due.add(it) }
+        if (v != null) {                               // hours and the 12 h cap are looked at at least this often
+            if (watchAt <= e) watchAt = e + WATCHDOG_MS
+            due.add(watchAt)
+        }
+        return due.minOrNull()
+    }
+
+    private fun log(why: String) {
+        lastLogAt = el()
+        val g = gate
+        val (level, chg) = g?.battery() ?: (1.0 to false)
+        blog.append(BatteryLog.line(now(), el(), g?.chargeUah() ?: -1, Math.round(level * 100).toInt(), chg,
+            veh?.state ?: state.mode, gpsMsTotal(), TrackStats.fixes.get(), TrackStats.flushes.get(),
+            TrackStats.wakeups.get(), why))
+    }
+
     override fun onDestroy() {
         running = false
         listen(false)
         main.removeCallbacks(ticker)
         if (logic != null) save()
+        teardown()
+        KeyVault(this).wipe()
+        ShiftLive.reset()
+        live = null
         super.onDestroy()
     }
 
@@ -187,6 +437,7 @@ class ShiftService : Service(), LocationListener {
     }
 
     private fun now() = System.currentTimeMillis()
+    private fun el() = SystemClock.elapsedRealtime()
 
     private fun channel() {
         if (Build.VERSION.SDK_INT < 26) return
@@ -197,8 +448,26 @@ class ShiftService : Service(), LocationListener {
     }
 
     private fun notifyNow() {
+        noteAt = el()
+        noteSt = veh?.state ?: ""
+        noteWait = waitRows
         getSystemService(NotificationManager::class.java).notify(NOTE_ID, note())
     }
+
+    /** The notification shows the vehicle's state and the number waiting: redrawn on a change, at most every 20 s. */
+    private fun refreshNote() {
+        if (!state.vehicle) return
+        val st = veh?.state ?: ""
+        if (st == noteSt && waitRows == noteWait) return
+        if (st == noteSt && el() - noteAt < 20_000L) return
+        notifyNow()
+    }
+
+    private fun stateText(st: String) = getString(when (st) {
+        TrackPolicy.MOVING -> R.string.shift_state_moving
+        TrackPolicy.STOPPED, TrackPolicy.PARKED, TrackPolicy.VERIFY -> R.string.shift_state_parked
+        else -> R.string.shift_state_start
+    })
 
     private fun note(): Notification {
         val s = ShiftState.load(this)
@@ -208,7 +477,13 @@ class ShiftService : Service(), LocationListener {
         fun act(a: String, code: Int) = PendingIntent.getService(this, code,
             Intent(this, ShiftService::class.java).setAction(a), PendingIntent.FLAG_IMMUTABLE)
         val title = s.title.ifBlank { getString(R.string.shift_title) }
-        val text = if (paused) getString(R.string.shift_paused) else s.text.ifBlank { getString(R.string.shift_text) }
+        val text = when {
+            paused -> getString(R.string.shift_paused)
+            s.vehicle -> stateText(veh?.state ?: "").let { st ->
+                if (waitRows > 0) st + " · " + getString(R.string.shift_waiting, waitRows) else st
+            }
+            else -> s.text.ifBlank { getString(R.string.shift_text) }
+        }
         val b = (if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL)
                  else @Suppress("DEPRECATION") Notification.Builder(this))
             .setSmallIcon(R.drawable.ic_shift)
@@ -233,9 +508,15 @@ class ShiftService : Service(), LocationListener {
         private const val CHANNEL = "shift"
         private const val NOTE_ID = 7
         private const val TICK_MS = 60_000L
+        private const val WATCHDOG_MS = 15 * 60_000L
+        private const val LOG_MS = 10 * 60_000L
+        private const val FINAL_MS = 120_000L
 
         /** Whether the service runs in this process now (a shift saved as on but not running was killed). */
         @Volatile var running = false
+
+        /** The running service, for the bridge's `sendTo` (main thread only). */
+        @Volatile var live: ShiftService? = null
 
         fun send(ctx: Context, action: String, extra: (Intent) -> Unit = {}) {
             val i = Intent(ctx, ShiftService::class.java).setAction(action).also(extra)

@@ -62,6 +62,7 @@ class MainActivity : Activity() {
     private var driveHeldAt = 0L
     @Volatile var resumed = false                  // in front of the user (between onResume and onPause)
         private set
+    private var nativePaused = false               // the page rests behind another app because the shift sends by itself
     private val handler = Handler(Looper.getMainLooper())
     private var linkDialog: AlertDialog? = null    // "Open this link?" for a page that cannot ask itself
     private var shotCleanup: Runnable? = null      // deletes the camera's temp file two minutes after the page took it
@@ -75,6 +76,8 @@ class MainActivity : Activity() {
         Thread {
             try { FileStore.purge(applicationContext, now) } catch (e: Exception) {}   // old export copies
             FileStore.cleanPending(applicationContext, now)                              // unfinished rows of ours in Downloads
+            // settings for native sending belong to a running shift only: none left behind by one that was killed
+            if (!ShiftState.load(applicationContext).on) KeyVault(applicationContext).wipe()
         }.start()
         // the recents thumbnail would show photos, positions and room names
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
@@ -184,6 +187,7 @@ class MainActivity : Activity() {
         super.onResume()
         resumed = true
         WorkService.stop()      // in front again: the page sends by itself
+        if (nativePaused) { nativePaused = false; web.resumeTimers() }
         web.onResume()
         bridge?.onVisible()
         flushDrive()
@@ -261,9 +265,31 @@ class MainActivity : Activity() {
         val kept = ShiftService.running || (!isFinishing &&
             WorkPolicy.start(bridge?.work ?: WorkPolicy.Work(), ShiftService.running, notificationsOn()) &&
             WorkService.start(this, bridge?.work ?: WorkPolicy.Work()))
-        // the WebView is paused only when no shift runs: during a shift the page drains the queue in the background
-        if (!kept && !ShiftState.load(this).on) web.onPause()
+        // the WebView is paused only when no shift runs: during a shift the page drains the queue in the background.
+        // The exception: a shift that sends by itself, with the office confirming, and a page with nothing of its own
+        // to send: then the page rests too (its timers stop, so it no longer polls and pings behind the screen)
+        if (bridge?.nativeRest() == true) {
+            nativePaused = true
+            web.onPause()
+            web.pauseTimers()
+        } else if (!kept && !ShiftState.load(this).on) web.onPause()
         super.onPause()
+    }
+
+    /** Called every 15 s by the bridge while the app is behind: the page rests when native sending is healthy, and takes
+     *  over again as soon as it is not (nothing confirmed for 10 minutes, or the page has work of its own). */
+    fun recheckRest() {
+        if (resumed || isFinishing) return
+        val rest = bridge?.nativeRest() == true
+        if (rest && !nativePaused && ShiftService.running) {
+            nativePaused = true
+            web.onPause()
+            web.pauseTimers()
+        } else if (!rest && nativePaused) {
+            nativePaused = false
+            web.resumeTimers()
+            if (ShiftService.running || WorkService.running) web.onResume()     // as it was before it rested
+        }
     }
 
     override fun onDestroy() {
@@ -357,6 +383,7 @@ class MainActivity : Activity() {
             (view.parent as? ViewGroup)?.removeView(view)
             view.destroy()
             makeWeb(null, Origins.reloadUrl(last, intent?.dataString))
+            nativePaused = false         // a fresh page: it runs until the next check says it may rest
             // a page that is rebuilt behind another app rests, unless a shift or the work service needs it running
             if (!resumed && !ShiftService.running && !WorkService.running) web.onPause()
             return true

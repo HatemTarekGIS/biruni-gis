@@ -6,6 +6,8 @@ import org.json.JSONObject
  * The shift's rules, without Android (tested on the JVM): which items a fix or a clock tick produces, and when
  * the service must pause, resume or stop. The same rules as the page: a gap after a silence, pause outside the
  * work hours (and resume inside them), the end after maxMs.
+ * A vehicle shift (kind "vehicle") keeps the same pause, resume, hours and cap; its positions and gaps come from
+ * TrackPolicy (VehicleCore), not from here: onFix only keeps the time of the last position.
  */
 class ShiftLogic(
     var mode: String,
@@ -14,6 +16,7 @@ class ShiftLogic(
     val maxMs: Long,
     var lastFix: Long,
     var pausedBy: String? = null,     // null, "hours" or "user"
+    val vehicle: Boolean = false,
 ) {
     enum class Action { NONE, PAUSE, RESUME, STOP }
 
@@ -28,6 +31,7 @@ class ShiftLogic(
 
     fun onFix(t: Long, pos: JSONObject?): Step {
         if (paused || pos == null) return Step(emptyList())
+        if (vehicle) { lastFix = t; silentWhy = null; return Step(emptyList()) }
         val out = ArrayList<JSONObject>()
         if (lastFix > 0 && t - lastFix > ShiftState.gapAfterMs(mode)) {
             Items.gap(t, t - lastFix, silentWhy ?: "nofix")?.let { out.add(it) }
@@ -37,6 +41,9 @@ class ShiftLogic(
         out.add(pos)
         return Step(out)
     }
+
+    /** A vehicle shift handed out something (a position, a beat): the shift is alive as of now. */
+    fun touch(t: Long) { if (t > lastFix) lastFix = t }
 
     fun tick(now: Long): Step {
         if (now - since >= maxMs) return Step(listOfNotNull(Items.event(now, "end", "cap")), Action.STOP)

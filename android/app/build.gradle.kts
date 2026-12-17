@@ -18,8 +18,8 @@ android {
         applicationId = "com.biruni_gis.field"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.4.3"
+        versionCode = 8
+        versionName = "0.5.0"
     }
 
     signingConfigs {
@@ -56,6 +56,11 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
+}
+
+// The JVM tests read the shared vectors in place (tests/vectors) from the repository folder above this project.
+tasks.withType<Test>().configureEach {
+    systemProperty("biruni.repo", rootProject.projectDir.parentFile.absolutePath)
 }
 
 // Before each release: run a dependency vulnerability check (OSV scanner or `gradle dependencyUpdates`) over the

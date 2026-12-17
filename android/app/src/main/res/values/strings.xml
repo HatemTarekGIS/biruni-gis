@@ -8,6 +8,10 @@
     <string name="shift_pause">Pause</string>
     <string name="shift_resume">Resume</string>
     <string name="shift_stop">End shift</string>
+    <string name="shift_state_moving">Moving</string>
+    <string name="shift_state_parked">Parked</string>
+    <string name="shift_state_start">Finding position</string>
+    <string name="shift_waiting">%1$d waiting to send</string>
     <string name="channel_work">Background sending</string>
     <string name="work_title">Biruni is sending your work</string>
     <plurals name="work_left">

@@ -6,11 +6,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BridgeGateTest {
-    private val gated = listOf("shiftStart", "gnssStart", "driveLink", "drivePick", "openSettings", "shareText")
+    private val gated = listOf("shiftStart", "gnssStart", "driveLink", "drivePick", "openSettings", "shareText", "batteryLog")
     private val free = listOf("hello", "state", "shiftStop", "shiftPolicy", "drain", "ack", "work", "gnssInfo", "gnssStop",
-        "gnssReport", "fileBegin", "fileChunk", "fileEnd", "fileShare", "fileAbort", "nope")
+        "gnssReport", "fileBegin", "fileChunk", "fileEnd", "fileShare", "fileAbort", "sendTo", "nope")
 
-    @Test fun theTableIsExactlyTheDecidedSix() {
+    @Test fun theTableIsExactlyTheDecidedSeven() {
         assertEquals(gated.toSet(), BridgeGate.FRONT_ONLY)
     }
 
