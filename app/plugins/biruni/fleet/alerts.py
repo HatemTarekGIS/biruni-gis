@@ -20,16 +20,24 @@ import time
 import unicodedata
 
 from ..gps import trackpolicy as tp
+from .vehicle_types import TYPES
 
 DEV_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-KINDS = ("speed", "stop", "silent", "area_out", "area_in")
+KEY_RE = re.compile(r"^[A-Za-z0-9_-]{1,16}$")
+PLACE_KINDS = ("place_in", "place_out")
+KINDS = ("speed", "stop", "silent", "area_out", "area_in") + PLACE_KINDS + ("off_hours",)
 MAX_ACC_M = 50.0
 DEFAULT_ACC_M = 20.0            # the margin used for a position that says nothing about its accuracy
 LATE_MS = 10 * 60_000
 MAX_PER_DAY = 200
-COOLDOWN_MS = {"speed": 300_000, "stop": 900_000, "silent": 1_800_000, "area_out": 120_000, "area_in": 120_000}
+MAX_PLACE_PER_DAY = 100         # of those, at most this many may be arrivals and departures, so speed alerts keep room
+COOLDOWN_MS = {"speed": 300_000, "stop": 900_000, "silent": 1_800_000, "area_out": 120_000, "area_in": 120_000,
+               "place_in": 120_000, "place_out": 120_000, "off_hours": 1_800_000}
 SPEED_RANGE, STOP_RANGE = (10, 250), (1, 1440)
+DWELL_RANGE = (0, 900)          # seconds inside a place before a moving vehicle counts as arrived
+OFF_MOVE_M = 25.0               # two moving fixes outside working hours count as driving only when this far apart
+WORK_DAYS = [0, 1, 2, 3, 6]     # Monday..Sunday are 0..6: the default working week is Sunday to Thursday
 SPEED_REARM = 0.9               # the speed must fall below this share of the limit before it can alarm again
 MAX_SPEED_MS = 70.0
 SILENT_POP_MS = 40 * 60_000     # a silence found long after it began is logged, not announced
@@ -40,8 +48,11 @@ LINE_MAX = 1200                 # bytes of a stored line
 IDS_KEEP = 60_000               # alert ids remembered per day file
 M_DEG = tp.M_DEG
 
-DEFAULT_RULES = {"v": 1, "speed": {"on": False, "kmh": 90}, "stop": {"on": False, "min": 30},
-                 "silent": {"on": False}, "area": {"on": False, "name": "", "wkt": ""}}
+DEFAULT_RULES = {"v": 1, "speed": {"on": False, "kmh": 90, "by_type": {}},
+                 "stop": {"on": False, "min": 30, "skip_places": False},
+                 "silent": {"on": False}, "area": {"on": False, "name": "", "wkt": ""},
+                 "hours": {"on": False, "days": list(WORK_DAYS), "from": 8 * 60, "to": 17 * 60},
+                 "places": {"on": False, "dwell_s": 60}}
 
 
 def _num(v, lo=None, hi=None):
@@ -182,7 +193,7 @@ def sanitize_rules(d):
     out = json.loads(json.dumps(DEFAULT_RULES))
     if not isinstance(d, dict):
         return out
-    for key in ("speed", "stop", "silent", "area"):
+    for key in ("speed", "stop", "silent", "area", "hours", "places"):
         r = d.get(key)
         if isinstance(r, dict) and r.get("on") is True:
             out[key]["on"] = True
@@ -190,10 +201,32 @@ def sanitize_rules(d):
     v = _num(r.get("kmh"), *SPEED_RANGE) if isinstance(r, dict) else None
     if v is not None:
         out["speed"]["kmh"] = int(round(v))
+    bt = r.get("by_type") if isinstance(r, dict) else None
+    if isinstance(bt, dict):
+        for t in TYPES:                 # only the known types, each within the speed range
+            v = _num(bt.get(t), *SPEED_RANGE)
+            if v is not None:
+                out["speed"]["by_type"][t] = int(round(v))
     r = d.get("stop")
     v = _num(r.get("min"), *STOP_RANGE) if isinstance(r, dict) else None
     if v is not None:
         out["stop"]["min"] = int(round(v))
+    if isinstance(r, dict) and r.get("skip_places") is True:
+        out["stop"]["skip_places"] = True
+    r = d.get("hours")
+    if isinstance(r, dict):
+        days = r.get("days")
+        if isinstance(days, list):
+            ok = sorted({x for x in days[:20] if isinstance(x, int) and not isinstance(x, bool) and 0 <= x <= 6})
+            if ok:
+                out["hours"]["days"] = ok
+        a, b = _num(r.get("from"), 0, 1439), _num(r.get("to"), 0, 1439)
+        if a is not None and b is not None and int(a) != int(b):
+            out["hours"]["from"], out["hours"]["to"] = int(a), int(b)
+    r = d.get("places")
+    v = _num(r.get("dwell_s"), *DWELL_RANGE) if isinstance(r, dict) else None
+    if v is not None:
+        out["places"]["dwell_s"] = int(round(v))
     r = d.get("area")
     if isinstance(r, dict):
         wkt = r.get("wkt")
@@ -250,7 +283,7 @@ class AlertLog:
     def __init__(self, folder):
         self.dir = os.path.join(folder, "fleet")
         self._lock = threading.Lock()
-        self._days = {}        # day -> {"ids": set, "count": {dev: n}, "seen": set}
+        self._days = {}        # day -> {"ids": set, "count": {dev: n}, "pcount": {dev: n} (place kinds), "seen": set}
 
     def _path(self, day):
         return os.path.join(self.dir, f"alerts-{day}.jsonl")
@@ -275,12 +308,14 @@ class AlertLog:
     def _state(self, day):
         st = self._days.get(day)
         if st is None:
-            st = {"ids": set(), "count": {}, "seen": set()}
+            st = {"ids": set(), "count": {}, "pcount": {}, "seen": set()}
             for r in self._lines(day):
                 if r.get("k") == "a" and isinstance(r.get("id"), str) and DEV_RE.match(str(r.get("dev", ""))):
                     if len(st["ids"]) < IDS_KEEP:
                         st["ids"].add(r["id"])
                     st["count"][r["dev"]] = st["count"].get(r["dev"], 0) + 1
+                    if r.get("kind") in PLACE_KINDS:
+                        st["pcount"][r["dev"]] = st["pcount"].get(r["dev"], 0) + 1
                 elif r.get("k") == "seen" and isinstance(r.get("id"), str):
                     st["seen"].add(r["id"])
             if len(self._days) > 8:
@@ -296,6 +331,11 @@ class AlertLog:
         with self._lock:
             return self._state(day)["count"].get(dev, 0)
 
+    def place_count(self, dev, day):
+        """How many of the day's alerts of this vehicle are arrivals or departures."""
+        with self._lock:
+            return self._state(day)["pcount"].get(dev, 0)
+
     def append(self, alert):
         """Store one alert; False when it is already there or cannot be written."""
         day = utc_day(alert["t"])
@@ -310,6 +350,8 @@ class AlertLog:
                 return False
             st["ids"].add(alert["id"])
             st["count"][alert["dev"]] = st["count"].get(alert["dev"], 0) + 1
+            if alert.get("kind") in PLACE_KINDS:
+                st["pcount"][alert["dev"]] = st["pcount"].get(alert["dev"], 0) + 1
         return True
 
     def _write(self, day, line):
@@ -355,6 +397,7 @@ class AlertLog:
                     continue
                 out.append({"id": r["id"], "t": int(t), "dev": dev, "name": plain(r.get("name")), "kind": kind,
                             "val": _num(r.get("val")), "lat": _num(r.get("lat"), -90, 90), "lon": _num(r.get("lon"), -180, 180),
+                            "place": plain(r.get("place"), 60) if kind in PLACE_KINDS else "",
                             "late": r.get("late") is True, "seen": r["id"] in seen, "day": day})
         out.sort(key=lambda a: -a["t"])
         return out[:limit]
@@ -402,11 +445,15 @@ class AlertEngine:
     vehicles' views for the silent phones. Both return the alerts they made; each has "pop": True when the office
     should be told at once (not late, not replayed)."""
 
-    def __init__(self, log=None, rules=None):
+    def __init__(self, log=None, rules=None, tz=None):
         self.log = log
         self.rules = sanitize_rules(rules)
         self._area = None
         self._area_wkt = ""
+        self.places = None             # a places.PlaceIndex (set_places), or None
+        self.types = {}                # dev -> vehicle type (set_types)
+        self.tz = tz                   # the clock of the working hours: None is this computer's
+        self._hc = (None, True)        # (minute, inside working hours) of the last item judged
         self.st = {}
         self.dropped = 0               # alerts left out by the daily cap
         self.suppressed = 0            # alerts left out by a cool-down
@@ -416,8 +463,28 @@ class AlertEngine:
         if self.rules["area"]["wkt"] != self._area_wkt:
             self._area_wkt = self.rules["area"]["wkt"]
             self._area = Area.from_wkt(self._area_wkt) if self._area_wkt else None
+        self._hc = (None, True)
         for s in self.st.values():
             s["area"] = None           # the new area decides again, silently
+            s["pl"], s["pl_init"] = {}, False      # so do the places, and the working-hours episode
+            s["oh_n"], s["oh_p0"], s["oh_done"] = 0, None, False
+
+    def set_places(self, index):
+        """The named places (places.PlaceIndex or None). Arrivals and departures are judged afresh, silently."""
+        self.places = index if index else None
+        for s in self.st.values():
+            s["pl"], s["pl_init"] = {}, False
+
+    def set_types(self, types):
+        """{dev: type} or {dev: {"type": type, ...}} (the vehicle settings): the speed limit of a type may differ."""
+        out = {}
+        if isinstance(types, dict):
+            for dev, v in list(types.items())[:50_000]:
+                if isinstance(v, dict):
+                    v = v.get("type")
+                if isinstance(dev, str) and DEV_RE.match(dev) and v in TYPES:
+                    out[dev] = v
+        self.types = out
 
     def _state(self, dev):
         s = self.st.get(dev)
@@ -425,30 +492,43 @@ class AlertEngine:
             if len(self.st) >= 20000:
                 return None
             s = self.st[dev] = {"newest": 0, "over": False, "stop_t0": None, "stop_done": False, "area": None,
-                                "silent": False, "last": {}, "name": "", "n": {}}
+                                "silent": False, "last": {}, "name": "", "n": {}, "np": {}, "pos": None,
+                                "pl": {}, "pl_init": False, "oh_n": 0, "oh_p0": None, "oh_done": False}
         return s
 
     # -- one alert
-    def _emit(self, dev, s, kind, t, val, item=None, late=False, replay=False):
+    def _emit(self, dev, s, kind, t, val, item=None, late=False, replay=False, key=None, place=None):
+        """key: what the cool-down is kept per, besides the kind (the id of a place); place: its name."""
         t = int(t)
-        last = s["last"].get(kind)
+        ck = (kind, key) if key else kind
+        last = s["last"].get(ck)
         if last is not None and abs(t - last) < COOLDOWN_MS[kind]:
             self.suppressed += 1
             return None
         day = utc_day(t)
-        aid = f"{kind}-{dev}-{t}"
+        aid = f"{kind}-{dev}-{t}" + (f"-{key}" if key else "")
         if self.log is not None and self.log.has(aid, day):
-            s["last"][kind] = t
+            s["last"][ck] = t
             return None
         if max(s["n"].get(day, 0), self.log.count(dev, day) if self.log is not None else 0) >= MAX_PER_DAY:
             self.dropped += 1
             return None
-        s["last"][kind] = t
+        if kind in PLACE_KINDS and max(s["np"].get(day, 0), self.log.place_count(dev, day) if self.log is not None else 0) \
+                >= MAX_PLACE_PER_DAY:
+            self.dropped += 1
+            return None
+        s["last"][ck] = t
         s["n"][day] = s["n"].get(day, 0) + 1
         if len(s["n"]) > 4:
             s["n"].pop(next(iter(s["n"])))
+        if kind in PLACE_KINDS:
+            s["np"][day] = s["np"].get(day, 0) + 1
+            if len(s["np"]) > 4:
+                s["np"].pop(next(iter(s["np"])))
         a = {"id": aid, "t": t, "at": int(time.time() * 1000), "dev": dev, "name": s["name"], "kind": kind,
              "val": None if val is None else round(float(val), 1), "late": bool(late)}
+        if place is not None:
+            a["place"] = plain(place, 60)
         if item is not None:
             lat, lon = _num(item.get("lat"), -90, 90), _num(item.get("lon"), -180, 180)
             if lat is not None and lon is not None:
@@ -494,11 +574,14 @@ class AlertEngine:
         self._speed(dev, s, item, t, late, replay, out)
         if late:
             return out
+        s["pos"] = (float(item["lon"]), float(item["lat"]))
         st = item.get("st") if item.get("st") in ("m", "s", "p") else None
         if st is None and _num(item.get("speed"), 0, 200) is not None:
             st = "m" if item["speed"] >= tp.P["GO_MS"] else "s"
         self._stop(dev, s, item, t, st, out, replay)
         self._area_rule(dev, s, item, t, acc, out, replay)
+        self._place_rule(dev, s, item, t, acc, st, out, replay)
+        self._hours_rule(dev, s, item, t, st, out, replay)
         return out
 
     def _speed(self, dev, s, item, t, late, replay, out):
@@ -508,7 +591,7 @@ class AlertEngine:
         vs = [v for v in (_num(item.get("vm"), 0), _num(item.get("speed"), 0)) if v is not None and v <= MAX_SPEED_MS]
         if not vs:
             return
-        kmh, limit = max(vs) * 3.6, r["kmh"]
+        kmh, limit = max(vs) * 3.6, r["by_type"].get(self.types.get(dev), r["kmh"])
         if kmh > limit:
             if late:
                 a = self._emit(dev, s, "speed", t, kmh, item, True, replay)
@@ -534,6 +617,8 @@ class AlertEngine:
             return
         if r["on"] and not s["stop_done"] and t - s["stop_t0"] >= r["min"] * 60_000:
             s["stop_done"] = True
+            if r["skip_places"] and self.places is not None and s["pos"] is not None and self.places.inside(*s["pos"]):
+                return                  # standing inside a named place (a yard, a site) is not a stop to report
             a = self._emit(dev, s, "stop", t, (t - s["stop_t0"]) / 60_000.0, item if "lat" in item else None, False, replay)
             if a:
                 out.append(a)
@@ -556,6 +641,92 @@ class AlertEngine:
         a = self._emit(dev, s, "area_out" if want == "out" else "area_in", t, None, item, False, replay)
         if a:
             out.append(a)
+
+    def _place_rule(self, dev, s, item, t, acc, st, out, replay):
+        """Arrival: sure inside (the accuracy cannot explain it) and either a stopped state or the dwell time passed.
+        Departure: sure outside, and only after an arrival was announced, so driving through a place says nothing."""
+        pr = self.rules["places"]
+        if not pr["on"] or self.places is None:
+            return
+        lat, lon = float(item["lat"]), float(item["lon"])
+        margin = DEFAULT_ACC_M if acc is None else acc
+        pl, first = s["pl"], not s["pl_init"]
+        s["pl_init"] = True             # the first position judged tells where the vehicle is, not that it arrived
+        near = {p.id: p for p in self.places.near(lon, lat, margin)}
+        far = {}                        # places the vehicle was in and is now far from: certainly outside
+        for pid in [k for k, rec in pl.items() if rec["in"] and k not in near]:
+            p = self.places.get(pid)
+            if p is None:
+                del pl[pid]             # the place was removed
+            else:
+                far[pid] = p
+        for pid, p in list(near.items()) + list(far.items()):
+            rec = pl.get(pid)
+            if pid in far:
+                inside = False
+            else:
+                inside = p.inside(lon, lat)
+                if p.edge_m(lon, lat) <= margin:
+                    continue            # the accuracy could explain the other side: no change yet
+            if inside:
+                if rec is None:
+                    if first:           # first seen inside: nothing to say, but leaving it will be told
+                        pl[pid] = {"in": True, "t0": t, "arr": True}
+                        continue
+                    rec = pl[pid] = {"in": False, "t0": t, "arr": False}
+                if not rec["in"]:
+                    rec.update({"in": True, "t0": t, "arr": False})
+                if not rec["arr"] and (st in ("s", "p") or t - rec["t0"] >= pr["dwell_s"] * 1000):
+                    rec["arr"] = True
+                    a = self._emit(dev, s, "place_in", t, None, item, False, replay, key=pid, place=p.name)
+                    if a:
+                        out.append(a)
+            elif rec is not None and rec["in"]:
+                announce = rec["arr"]
+                rec.update({"in": False, "t0": t, "arr": False})
+                if announce:
+                    a = self._emit(dev, s, "place_out", t, None, item, False, replay, key=pid, place=p.name)
+                    if a:
+                        out.append(a)
+        if len(pl) > 600:               # a vehicle that has met more places than exist: forget the ones it is outside of
+            for k in [k for k, rec in pl.items() if not rec["in"]][:100]:
+                del pl[k]
+
+    def _in_hours(self, t):
+        h = self.rules["hours"]
+        minute = int(t // 60_000)
+        if self._hc[0] == minute:
+            return self._hc[1]
+        d = dt.datetime.fromtimestamp(t / 1000, self.tz) if self.tz is not None else dt.datetime.fromtimestamp(t / 1000)
+        m, wd, a, b = d.hour * 60 + d.minute, d.weekday(), h["from"], h["to"]
+        if a < b:
+            ok = wd in h["days"] and a <= m < b
+        else:                           # a shift through midnight belongs to the day it began on
+            ok = (wd in h["days"] and m >= a) or ((wd - 1) % 7 in h["days"] and m < b)
+        self._hc = (minute, ok)
+        return ok
+
+    def _hours_rule(self, dev, s, item, t, st, out, replay):
+        """One alert per movement outside working hours: two moving fixes at least OFF_MOVE_M apart; the episode ends
+        when the vehicle stands still or the working hours begin."""
+        if not self.rules["hours"]["on"]:
+            return
+        if st != "m" or self._in_hours(t):
+            s["oh_n"], s["oh_p0"], s["oh_done"] = 0, None, False
+            return
+        if s["oh_done"]:
+            return
+        lat, lon = float(item["lat"]), float(item["lon"])
+        if s["oh_p0"] is None:
+            s["oh_p0"], s["oh_n"] = (lat, lon), 1
+            return
+        s["oh_n"] += 1
+        k = M_DEG * max(1e-6, math.cos(math.radians(lat)))
+        if math.hypot((lon - s["oh_p0"][1]) * k, (lat - s["oh_p0"][0]) * M_DEG) >= OFF_MOVE_M:
+            s["oh_done"] = True
+            a = self._emit(dev, s, "off_hours", t, None, item, False, replay)
+            if a:
+                out.append(a)
 
     def tick(self, views, now_ms):
         """Silent phones. views: FleetTwin.snapshot(now_ms)."""

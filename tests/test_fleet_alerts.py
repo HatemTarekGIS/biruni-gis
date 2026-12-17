@@ -3,6 +3,7 @@ the daily cap, the accuracy filter, late and replayed items (logged, never pop u
 
 Run:  engine\bin\python-qgis.bat tests\test_fleet_alerts.py
 """
+import datetime as dt
 import json
 import os
 import shutil
@@ -15,6 +16,8 @@ sys.path.insert(0, os.path.join(ROOT, "app", "plugins"))
 sys.path.insert(1, os.path.join(ROOT, "app", "python"))
 
 from biruni.fleet import alerts as A  # noqa: E402
+
+print("plugin from", A.__file__)
 
 FAILS = []
 
@@ -56,7 +59,7 @@ try:
     os.makedirs(folder)
     check(A.load_rules(folder) == A.DEFAULT_RULES, "no file: the default rules, everything off")
     saved = A.save_rules(folder, {"speed": {"on": True, "kmh": 80}, "stop": {"on": True, "min": 20}, "silent": {"on": True}})
-    check(A.load_rules(folder) == saved and saved["speed"] == {"on": True, "kmh": 80}, "saved and read back")
+    check(A.load_rules(folder) == saved and saved["speed"]["on"] and saved["speed"]["kmh"] == 80 and saved["speed"]["by_type"] == {}, "saved and read back")
     check(not any(n.endswith(".tmp") for n in os.listdir(os.path.join(folder, "fleet"))), "no temporary file is left behind")
     p = A.rules_path(folder)
     for hostile in (b"\xff\xfe\x00junk", b"[1,2,3]", b'{"speed": "fast"}', b'{"speed": {"on": true, "kmh": -5}}',
@@ -239,6 +242,183 @@ try:
     n = lg.purge(30)
     names = sorted(os.listdir(os.path.join(flog, "fleet")))
     check(n == 1 and f"alerts-{old_day}.jsonl" not in names and "rules.json" in names, f"the old day's alerts go with the old tracks, the rules stay ({names})")
+    # ---- package B: the rules file keeps old files whole and ignores what is hostile in the new keys
+    pold = A.rules_path(folder)
+    with open(pold, "w", encoding="utf-8") as f:
+        json.dump({"v": 1, "speed": {"on": True, "kmh": 70}, "stop": {"on": True, "min": 12}, "silent": {"on": False},
+                   "area": {"on": False, "name": "", "wkt": ""}}, f)
+    old = A.load_rules(folder)
+    check(old["speed"]["on"] and old["speed"]["kmh"] == 70 and old["stop"]["on"] and old["stop"]["min"] == 12, "an old rules.json keeps its values")
+    check(old["hours"] == A.DEFAULT_RULES["hours"] and old["places"] == A.DEFAULT_RULES["places"] and old["speed"]["by_type"] == {}
+          and old["stop"]["skip_places"] is False, "...and the new keys take their defaults")
+    check(old["hours"]["days"] == [0, 1, 2, 3, 6] and old["hours"]["from"] == 480 and old["hours"]["to"] == 1020 and old["hours"]["on"] is False,
+          "the default week is Sunday to Thursday, 08:00 to 17:00, off")
+    check(A.load_rules(folder) == A.save_rules(folder, old) == A.load_rules(folder), "an old file saved again reads back the same")
+    for hostile in ({"hours": {"on": 1, "days": "all", "from": "x", "to": None}}, {"hours": {"on": True, "days": [9, -1, "x", True, 1.5, None]}},
+                    {"hours": {"on": True, "from": 600, "to": 600}}, {"hours": {"on": True, "from": 1e99, "to": -4}}, {"hours": []},
+                    {"speed": {"on": True, "by_type": {"truck": 1e9, "spaceship": 50, "car": "x", "bus": True, "pickup": -3}}},
+                    {"speed": {"by_type": [1, 2]}}, {"stop": {"skip_places": "yes"}}, {"places": {"on": "true", "dwell_s": -1}},
+                    {"places": {"on": True, "dwell_s": 1e12}}, {"places": 5}):
+        r = A.sanitize_rules(hostile)
+        h = r["hours"]
+        check(h["days"] and all(isinstance(d, int) and 0 <= d <= 6 for d in h["days"]) and 0 <= h["from"] < 1440 and 0 <= h["to"] < 1440
+              and h["from"] != h["to"] and r["speed"]["by_type"] == {} and r["stop"]["skip_places"] is False
+              and 0 <= r["places"]["dwell_s"] <= 900 and (r["places"]["on"] is False or hostile.get("places", {}).get("on") is True)
+              and (h["on"] is False or hostile["hours"].get("on") is True), f"hostile new keys -> safe rules {str(hostile)[:50]}")
+    r = A.sanitize_rules({"hours": {"on": True, "days": [4, 4, 0, 99], "from": 540.4, "to": 600}, "speed": {"by_type": {"truck": 60.4, "car": 5, "bus": 300}}})
+    check(r["hours"]["days"] == [0, 4] and r["hours"]["from"] == 540 and r["speed"]["by_type"] == {"truck": 60}, "days are unique and sorted; a type limit outside 10..250 is dropped")
+
+    # ---- speed limits per vehicle type
+    TRUCK, VAN = "dev-truck-001", "dev-pickup-02"
+    e20 = A.AlertEngine(None, rules(speed={"on": True, "kmh": 90, "by_type": {"truck": 60}}))
+    e20.set_types({TRUCK: "truck", VAN: {"type": "pickup", "color": "#112233"}, "bad-bad-bad-1": "spaceship", "../x": "truck"})
+    check(set(e20.types) == {TRUCK, VAN}, "set_types takes {dev: type} or {dev: {type, color}} and drops unknown types and bad ids")
+    out = e20.feed(dict(pos(T0, vm=20), id=TRUCK))          # 72 km/h
+    check(len(out) == 1 and out[0]["kind"] == "speed", "a truck at 72 km/h is over its own limit of 60")
+    check(e20.feed(dict(pos(T0, vm=20), id=VAN)) == [], "a pickup has no limit of its own: the general 90 applies")
+    check(e20.feed(dict(pos(T0, vm=20), id="dev-nothing-1")) == [], "a vehicle whose type is not set follows the general limit")
+    out = e20.feed(dict(pos(T0 + MIN, vm=26), id=VAN))      # 93.6 km/h
+    check(len(out) == 1, "...and is warned above it")
+    e20.set_types({})
+    check(e20.feed(dict(pos(T0 + 10 * MIN, vm=20), id=TRUCK)) == [], "the truck's type was taken away: the general limit again")
+    e21 = A.AlertEngine(None, rules(speed={"on": True, "kmh": 60, "by_type": {"bus": 100}}))
+    e21.set_types({TRUCK: "bus"})
+    check(e21.feed(dict(pos(T0, vm=20), id=TRUCK)) == [] and len(e21.feed(dict(pos(T0 + MIN, vm=30), id=TRUCK))) == 1,
+          "a type's limit can also be higher than the general one")
+    e22 = A.AlertEngine(None, rules(speed={"on": False, "kmh": 60, "by_type": {"truck": 30}}))
+    e22.set_types({TRUCK: "truck"})
+    check(e22.feed(dict(pos(T0, vm=20), id=TRUCK)) == [], "the speed rule being off silences the per-type limits too")
+
+    # ---- working hours
+    UTC = dt.timezone.utc
+
+    def at(y, mo, d, h, mi=0, s=0):
+        return int(dt.datetime(y, mo, d, h, mi, s, tzinfo=UTC).timestamp() * 1000)
+
+    def drive(eng, t0, n=5, step_s=10, lon0=31.0, **kw):
+        out = []
+        for i in range(n):
+            out += eng.feed(pos(t0 + i * step_s * 1000, lon=lon0 + i * 0.0004, st="m", **kw))
+        return out
+
+    check(dt.datetime(2027, 1, 15, tzinfo=UTC).weekday() == 4, "(2027-01-15 is a Friday)")
+    eh = A.AlertEngine(None, rules(hours={"on": True}), tz=UTC)
+    out = drive(eh, at(2027, 1, 15, 10))
+    check(len(out) == 1 and out[0]["kind"] == "off_hours" and out[0]["pop"] is True and "lat" in out[0], f"driving on a Friday: one off-hours alert for five moving fixes ({len(out)})")
+    check(out[0]["t"] == at(2027, 1, 15, 10, 0, 10), "...raised at the second moving fix")
+    eh = A.AlertEngine(None, rules(hours={"on": True}), tz=UTC)
+    out = drive(eh, at(2027, 1, 14, 22))
+    check(len(out) == 1, "Thursday at 22:00 is after the working hours")
+    eh = A.AlertEngine(None, rules(hours={"on": True}), tz=UTC)
+    check(len(drive(eh, at(2027, 1, 14, 7, 30))) == 1, "Thursday 07:30 is before the working hours")
+    check(drive(A.AlertEngine(None, rules(hours={"on": True}), tz=UTC), at(2027, 1, 14, 10)) == [], "Thursday 10:00 is working time: nothing")
+    check(drive(A.AlertEngine(None, rules(hours={"on": True}), tz=UTC), at(2027, 1, 17, 10)) == [], "Sunday 10:00 is working time (the week is Sunday to Thursday)")
+    check(drive(A.AlertEngine(None, rules(hours={"on": True}), tz=UTC), at(2027, 1, 14, 17, 0)) != [], "17:00 sharp is already outside (the end is not included)")
+    check(drive(A.AlertEngine(None, rules(hours={"on": False}), tz=UTC), at(2027, 1, 15, 10)) == [], "the rule is off: nothing")
+    tz2 = dt.timezone(dt.timedelta(hours=2))
+    check(drive(A.AlertEngine(None, rules(hours={"on": True}), tz=UTC), at(2027, 1, 14, 6, 30)) != []
+          and drive(A.AlertEngine(None, rules(hours={"on": True}), tz=tz2), at(2027, 1, 14, 6, 30)) == [],
+          "the clock is the local one: 06:30 UTC is 08:30 two hours east, inside the hours")
+    # one alert per movement episode, a new one only after a stop and the cool-down
+    eh = A.AlertEngine(None, rules(hours={"on": True}), tz=UTC)
+    t = at(2027, 1, 15, 20)
+    out = drive(eh, t, n=6)
+    out += eh.feed(pos(t + 70_000, lon=31.003, st="s")) + eh.feed(pos(t + 80_000, lon=31.003, st="s"))
+    out += drive(eh, t + 5 * MIN, n=4, lon0=31.01)
+    check(len(out) == 1 and eh.suppressed >= 1, f"moving again 5 minutes later is the same night's cool-down ({len(out)}, suppressed {eh.suppressed})")
+    out = eh.feed(pos(t + 10 * MIN, lon=31.02, st="s")) + drive(eh, t + 40 * MIN, n=4, lon0=31.03)
+    check(len(out) == 1 and out[0]["t"] > t + 40 * MIN, "after a stop and 30 minutes there is a new alert")
+    # jitter: a stopped phone that flickers to "moving" for one fix, or moves a few metres
+    eh = A.AlertEngine(None, rules(hours={"on": True}), tz=UTC)
+    t = at(2027, 1, 15, 23)
+    got = []
+    for i in range(30):
+        st = "m" if i % 3 == 1 else "s"
+        got += eh.feed(pos(t + i * 15_000, lon=31.0 + (i % 2) * 0.00002, st=st))
+    check(got == [], "one moving fix between stopped ones, a few metres of wander: no alert")
+    got = []
+    for i in range(6):
+        got += eh.feed(pos(t + (40 + i) * 15_000, lon=31.0 + (i % 2) * 0.00005, st="m"))
+    check(got == [], "several moving fixes that stay within 25 metres of where they began: no alert")
+    got = eh.feed(pos(t + 60 * 15_000, lon=31.0006, st="m"))
+    check(len(got) == 1, "then a real displacement counts")
+    # late, replayed, hostile
+    eh = A.AlertEngine(None, rules(hours={"on": True}), tz=UTC)
+    out = drive(eh, at(2027, 1, 15, 21), n=3)
+    check(len(out) == 1, "(an episode)")
+    er = A.AlertEngine(None, rules(hours={"on": True}), tz=UTC)
+    out = []
+    for i in range(3):
+        out += er.feed(pos(at(2027, 1, 15, 21) + i * 10_000, lon=31.0 + i * 0.0004, st="m"), replay=True)
+    check(len(out) == 1 and out[0]["pop"] is False, "a replayed item raises the alert without a pop-up")
+    el = A.AlertEngine(None, rules(hours={"on": True}), tz=UTC)
+    el.feed(pos(at(2027, 1, 15, 21, 40), st="s"))
+    out = el.feed(pos(at(2027, 1, 15, 21, 0), lon=31.0, st="m")) + el.feed(pos(at(2027, 1, 15, 21, 1), lon=31.01, st="m"))
+    check(out == [], "an item far behind the newest one never starts an episode")
+    # a shift through midnight
+    en = A.AlertEngine(None, rules(hours={"on": True, "days": [0, 1, 2, 3, 6], "from": 22 * 60, "to": 6 * 60}), tz=UTC)
+    check(drive(en, at(2027, 1, 14, 23)) == [] and drive(A.AlertEngine(None, rules(hours={"on": True, "days": [0, 1, 2, 3, 6], "from": 22 * 60, "to": 6 * 60}), tz=UTC),
+                                                         at(2027, 1, 15, 3)) == [], "a night shift 22:00-06:00: Thursday 23:00 and Friday 03:00 (Thursday's shift) are inside")
+    check(len(drive(A.AlertEngine(None, rules(hours={"on": True, "days": [0, 1, 2, 3, 6], "from": 22 * 60, "to": 6 * 60}), tz=UTC), at(2027, 1, 15, 23))) == 1
+          and len(drive(A.AlertEngine(None, rules(hours={"on": True, "days": [0, 1, 2, 3, 6], "from": 22 * 60, "to": 6 * 60}), tz=UTC), at(2027, 1, 14, 12))) == 1,
+          "...Friday 23:00 (no Friday shift) and Thursday noon are outside")
+    # set_rules: turning the rule on in the middle of a drive starts a fresh episode
+    eh = A.AlertEngine(None, rules(hours={"on": False}), tz=UTC)
+    drive(eh, at(2027, 1, 15, 21), n=4)
+    eh.set_rules(rules(hours={"on": True}))
+    check(len(drive(eh, at(2027, 1, 15, 21, 5), n=3)) == 1, "the rule switched on while driving: it speaks at the next two moving fixes")
+    # the log carries the kind
+    lgh = A.AlertLog(os.path.join(work, "hours"))
+    eh = A.AlertEngine(lgh, rules(hours={"on": True}), tz=UTC)
+    drive(eh, at(2027, 1, 15, 21), n=3)
+    rows = lgh.read([A.utc_day(at(2027, 1, 15, 21))])
+    check(len(rows) == 1 and rows[0]["kind"] == "off_hours" and rows[0]["place"] == "", "AlertLog.read accepts off_hours")
+
+    # ---- the stop rule can skip named places
+    from biruni.fleet import places as PL
+
+    yard = PL.circle_wkt(31.0, 30.0, 150)
+    idx = PL.PlaceIndex([{"id": "p1", "name": "Main yard", "r": 150, "wkt": yard}])
+    check(idx.inside(31.0, 30.0) == "Main yard" and idx.inside(31.01, 30.0) == "", "(a yard of 150 m)")
+
+    def long_stop(eng, lon):
+        got = eng.feed(pos(T0, lon=lon, st="m")) + eng.feed(pos(T0 + MIN, lon=lon, st="s"))
+        for i in range(1, 6):
+            got += eng.feed(beat(T0 + MIN + i * 10 * MIN))
+        return [g for g in got if g["kind"] == "stop"]
+
+    e30 = A.AlertEngine(None, rules(stop={"on": True, "min": 20, "skip_places": True}))
+    e30.set_places(idx)
+    check(long_stop(e30, 31.0) == [], "a long stop inside a named place is not reported when the rule says so")
+    e31 = A.AlertEngine(None, rules(stop={"on": True, "min": 20, "skip_places": True}))
+    e31.set_places(idx)
+    check(len(long_stop(e31, 31.01)) == 1, "...the same stop outside the places is")
+    e32 = A.AlertEngine(None, rules(stop={"on": True, "min": 20, "skip_places": False}))
+    e32.set_places(idx)
+    check(len(long_stop(e32, 31.0)) == 1, "...and inside the place it is reported when the rule does not skip places")
+    e33 = A.AlertEngine(None, rules(stop={"on": True, "min": 20, "skip_places": True}))
+    check(len(long_stop(e33, 31.0)) == 1, "no places at all: nothing is skipped")
+    check(len([g for g in e30.feed(beat(T0 + 90 * MIN)) if g["kind"] == "stop"]) == 0, "a skipped stop is not raised later at the next beat either")
+
+    # ---- the log round-trips the place and the new kinds
+    lgp = A.AlertLog(os.path.join(work, "placelog"))
+    check(lgp.append({"id": "place_in-dev-aaaa-1111-5-p1", "t": T0, "dev": DEV, "kind": "place_in", "name": "n", "val": None, "place": "Yard\u202e\n" + "z" * 100})
+          and lgp.append({"id": "place_out-dev-aaaa-1111-6-p1", "t": T0 + 1, "dev": DEV, "kind": "place_out", "name": "n", "val": None, "place": "Yard"})
+          and lgp.append({"id": "off_hours-dev-aaaa-1111-7", "t": T0 + 2, "dev": DEV, "kind": "off_hours", "name": "n", "val": None}), "the three new kinds are written")
+    rows = lgp.read([day])
+    check([r["kind"] for r in rows] == ["off_hours", "place_out", "place_in"] and rows[2]["place"].startswith("Yard") and "\u202e" not in rows[2]["place"]
+          and len(rows[2]["place"]) <= 60 and rows[1]["place"] == "Yard" and rows[0]["place"] == "", "they are read back with a plain, short place name")
+    check(lgp.place_count(DEV, day) == 2 and lgp.count(DEV, day) == 3, "the log counts place alerts apart from all alerts")
+    lgp2 = A.AlertLog(os.path.join(work, "placelog"))
+    check(lgp2.place_count(DEV, day) == 2, "...also after a restart")
+
+    # ---- the allowed-area rule works as before beside the new ones
+    r_all = rules(area={"on": True, "name": "Site", "wkt": SQ}, places={"on": True}, hours={"on": True}, speed={"on": True, "kmh": 80})
+    ea = A.AlertEngine(None, r_all, tz=UTC)
+    ea.set_rules(r_all)
+    ea.set_places(idx)
+    seq = ea.feed(pos(at(2027, 1, 14, 10), 30.005, 31.005)) + ea.feed(pos(at(2027, 1, 14, 10, 0, 15), 30.005, 31.0102, acc=5))
+    check([a["kind"] for a in seq] == ["area_out"], f"the allowed area still says one thing at a time ({[a['kind'] for a in seq]})")
 finally:
     shutil.rmtree(work, ignore_errors=True)
 

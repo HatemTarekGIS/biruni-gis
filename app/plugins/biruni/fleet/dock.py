@@ -81,7 +81,10 @@ def alert_text(a):
             "stop": lambda: tr("{who} has stood still for {v} min").format(who=who, v=round(v or 0)),
             "silent": lambda: tr("{who} stopped reporting, last heard {v} min ago").format(who=who, v=round(v or 0)),
             "area_out": lambda: tr("{who} left the allowed area").format(who=who),
-            "area_in": lambda: tr("{who} is back in the allowed area").format(who=who)}[a["kind"]]()
+            "area_in": lambda: tr("{who} is back in the allowed area").format(who=who),
+            "place_in": lambda: tr("{who} arrived at {place}").format(who=who, place=isolate(a.get("place") or "")),        # fleet-B
+            "place_out": lambda: tr("{who} left {place}").format(who=who, place=isolate(a.get("place") or "")),            # fleet-B
+            "off_hours": lambda: tr("{who} is moving outside working hours").format(who=who)}[a["kind"]]()                 # fleet-B
     return text + (" (" + tr("arrived late") + ")" if a.get("late") else "")
 
 
@@ -1100,10 +1103,24 @@ class FleetDock(QDockWidget):
     def edit_rules(self):
         from .rules_dialog import RulesDialog
 
-        dlg = RulesDialog(self.model.engine.rules, self)
+        dlg = RulesDialog(self.model.engine.rules, self, places=self.model.places.records())      # fleet-B
         if not run_dialog(dlg):
             return None
+        if dlg.places_changed:                                                                      # fleet-B
+            self.set_places(dlg.places())                                                           # fleet-B
         return self.set_rules(dlg.rules())
+
+    def set_places(self, plist):                                                                    # fleet-B
+        """Take a new list of named places and keep it next to the photos."""
+        from . import places as places_mod
+
+        try:
+            saved = places_mod.save_places(self.folder, plist) if self.folder else places_mod.sanitize_places({"places": plist})
+        except OSError as e:
+            self._say(tr("The places could not be saved: {e}").format(e=e))
+            return None
+        self.model.set_places(saved)
+        return saved
 
     def set_rules(self, rules):
         """Take new rules and keep them next to the photos."""
