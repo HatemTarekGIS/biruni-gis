@@ -183,8 +183,14 @@ try:
                 self.other.append(url.toString())
                 info.block(True)
 
+    # The seeds are dated 17 December 2026: the page's clock is set to that afternoon, so the test passes on any date.
+    CLOCK = ("(()=>{const R=Date,off=new R(2026,11,17,16,0,0).getTime()-R.now();"
+             "class D extends R{constructor(...a){if(a.length)super(...a);else super(R.now()+off)}static now(){return R.now()+off}}"
+             "window.Date=D})()")
+
     class Env:
         def __init__(self, lang="en", html=None, scripts=()):
+            scripts = (CLOCK,) + tuple(scripts)
             self.profile = QWebEngineProfile()
             self.icp = _Interceptor()
             self.profile.setUrlRequestInterceptor(self.icp)
