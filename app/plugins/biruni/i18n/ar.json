@@ -11512,7 +11512,7 @@
  "With a position": "مع موقع",
  "Share that reached the office": "نسبة ما وصل إلى المكتب",
  "Reached the office at": "وقت الوصول إلى المكتب",
- "{n} layer(s) are not available: {h} did not answer. The project keeps their places and styles.": "عدد الطبقات غير المتاحة: {n}، لأن {h} لم يستجب. يحتفظ المشروع بمساراتها وأنماطها.",
+ "{n} layer(s) are not available: {h} did not answer. The project keeps their places and styles.": "عدد الطبقات غير المتاحة: {n}، لعدم استجابة: {h}. يحتفظ المشروع بمساراتها وأنماطها.",
  "Still no answer from {h}: {n} layer(s) are not available. Check the network or the VPN.": "لا استجابة بعد من {h}، وعدد الطبقات غير المتاحة: {n}. تحقّق من الشبكة أو من اتصال VPN.",
  "{n} layer(s) are connected again.": "أُعيد اتصال الطبقات، وعددها: {n}.",
  "Field photos are not in use on this computer.": "الصور الميدانية غير مستخدمة على هذا الحاسوب.",
