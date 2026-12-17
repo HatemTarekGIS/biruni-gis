@@ -94,17 +94,12 @@ def work():
         QMenu("another", mw)
         settle(800)
         res["shown_bar_stays"] = bar.isVisible()
-        plug.shell.set_classic(True)
-        settle()
-        res["classic_has_late_bar"] = bar.isVisible()
-        bar.hide()                     # hidden by the user in classic mode: stays hidden after a round trip
-        plug.shell.set_classic(False)
-        plug.shell.set_classic(True)
-        res["hidden_bar_stays"] = not bar.isVisible()
-        plug.shell.set_classic(False)
+        s = QgsSettings()
+        # someone who worked in the old menus before the update: the ribbon is there, the old switch is forgotten
+        res["ribbon_only"] = (plug.shell.bar.isVisible() and not mw.menuBar().isVisible()
+                              and not s.contains("biruni/classic") and not hasattr(plug.shell, "set_classic"))
 
         from biruni import performance
-        s = QgsSettings()
         s.setValue("qgis/max_threads", 4)
         s.setValue("qgis/map_update_interval", 260)
         performance.apply(iface, True)
@@ -156,8 +151,7 @@ checks = [
     (r.get("late_bar_hidden") is True, "the toolbar of a plugin that arrives later goes to the ribbon"),
     (r.get("late") == 1, "the shortcut of its menu entry works"),
     (r.get("shown_bar_stays") is True, "a toolbar that the user shows stays"),
-    (r.get("classic_has_late_bar") is True, "it is there in classic mode"),
-    (r.get("hidden_bar_stays") is True, "a toolbar hidden in classic mode stays hidden after a round trip"),
+    (r.get("ribbon_only") is True, "an old choice of the classic menus is forgotten: the ribbon is shown"),
     (r.get("user_choice_kept") == 7, "light mode keeps a setting changed meanwhile"),
     (r.get("old_value_back") == 260, "light mode gives the other settings back"),
     (r.get("restart_asked") is True and r.get("restart_starts") == 1, "Restart now opens Biruni again"),

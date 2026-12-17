@@ -4,7 +4,6 @@ from qgis.PyQt.QtWidgets import QDockWidget, QMenu
 
 from ...i18n import tr
 from ..built import populate
-from ..hook import classic_mode
 from ..host import host_for
 from ..plate import isolate
 from ..spec import MenuSpec, Row, Section
@@ -53,7 +52,7 @@ def popup(plugin, pos, cid=None):
     menu.aboutToHide.connect(menu.deleteLater)
     try:
         spec = panels_spec(plugin.mw) if cid is None else ribbon_spec(plugin, cid)
-        populate(menu, host_for(plugin), "panels" if cid is None else "ribbon_context", spec, classic_mode())
+        populate(menu, host_for(plugin), "panels" if cid is None else "ribbon_context", spec)
         menu.popup(pos)
     except Exception:
         menu.deleteLater()

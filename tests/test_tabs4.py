@@ -2,7 +2,7 @@ r"""The four regrouped tabs (Edit, Analysis, Quality, View): fewer buttons in ta
 
 Checks: the groups and the number of buttons of each tab; that every button the tabs had before is still reachable
 (on the ribbon, in a menu of a button, or by the search alone); that the menus are real (every member exists and has
-a sentence); that Panel Styling, Classic and Light mode are true toggles that follow the panel or the mode; that the
+a sentence); that Panel Styling and Light mode are true toggles that follow the panel or the mode; that the
 tabs fit at 1366 px without scrolling in English and in Arabic; that every new sentence has a translation; the autosave
 menu in Arabic, the free-memory message and the Gi* title isolates.
 
@@ -60,14 +60,14 @@ OLD = {
                "scrub_file review_draw review_mine review_results overlaps_gaps coverage_doctor check_validity "
                "fix_geometries remove_duplicates remove_null topology_rules validation_panel",
     "view": "panel_layers panel_vault panel_toolbox panel_styling panel_log panel_overview standard_panels "
-            "full_screen map_only light_mode autosave free_memory classic options plugins python shortcuts "
+            "full_screen map_only light_mode autosave free_memory options plugins python shortcuts "
             "report_problem check_updates about",
     "team": "team_room team_pigeon team_vault review_send sales_map conflate_match map_service lock_data open_locked "
             "copies_compare copies_certificate verify_file",
 }
 OLD = {k: v.split() for k, v in OLD.items()}
 SEARCH_ONLY = {"check_seal", "office_tools", "panel_toolbox"}   # left the ribbon on purpose; the search still finds them
-NEW_BUTTONS = {"edit": 28, "analysis": 21, "quality": 19, "view": 15}
+NEW_BUTTONS = {"edit": 28, "analysis": 21, "quality": 19, "view": 14}
 GROUPS = {
     "edit": ["Session", "Features", "Geometry", "Snapping", "Precision", "Attributes", "Data Charter", "Survey"],
     "analysis": ["Geoprocessing", "Measure", "Spatial Statistics", "Networks & Water", "Engineering Office",
@@ -214,20 +214,7 @@ settle()
 check(not styling.isChecked(), "Panel Styling follows the panel when it is closed from its own button")
 check("BiruniStyle" == CATALOG["panel_styling"].watch, "Panel Styling watches the panel BiruniStyle")
 
-classic = view_buttons["classic"]
-mode = {"on": False}
-plugin.shell = SimpleNamespace(is_classic=lambda: mode["on"], set_classic=lambda v: mode.update(on=bool(v)))
-classic.sync()
-check(classic.isCheckable() and not classic.isChecked(), "Classic is a toggle, off in the ribbon mode")
-CATALOG["classic"].run(plugin)
-rib.sync_buttons()
-check(mode["on"] and classic.isChecked(), "Classic: the command switches the mode and the button stays pressed")
-CATALOG["classic"].run(plugin)
-rib.sync_buttons()
-check(not mode["on"] and not classic.isChecked(), "Classic: the second press goes back and the button is released")
-plugin.shell = None
-classic.sync()
-check(not classic.isChecked(), "Classic: no window yet, the button is released (no crash)")
+check("classic" not in view_buttons and "classic" not in CATALOG, "no way to the engine's old interface")
 
 light = view_buttons["light_mode"]
 real_on = performance.is_on

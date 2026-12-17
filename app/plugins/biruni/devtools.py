@@ -3,7 +3,7 @@ screenshots. Enabled only when the BIRUNI_SELFTEST environment variable is set,
 e.g.  BIRUNI_SELFTEST="wait:4000;shot:C:/tmp/home.png;tab:edit;shot:C:/tmp/edit.png;quit"
 
 Steps: wait:<ms> | shot:<png path> | tab:<key> | theme:<light|dark|system>
-       | classic:<0|1> | basemap:<key> | start:<show|hide> | info | log:<path> | quit
+       | basemap:<key> | start:<show|hide> | info | log:<path> | quit
        | light:<0|1> | free | mem
 """
 import os
@@ -332,8 +332,6 @@ def schedule(plugin):
                 plugin.shell.ribbon.select_tab(arg)
             elif kind == "theme":
                 plugin.theme.set_mode(arg)
-            elif kind == "classic":
-                plugin.shell.set_classic(arg == "1")
             elif kind == "basemap":
                 plugin.start.hide_page()
                 plugin.add_basemap(arg, zoom_world=True)

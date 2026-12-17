@@ -107,7 +107,7 @@ appearance("ar")
 menu = BuiltMenu(plugin, "select", window)
 menu.prepare()
 assert all("&" not in a.text() for a in rows(menu))
-with patch.dict(os.environ, BIRUNI_MENUS="classic"):
+with patch.object(menu, "failures", 3):      # after three errors the plain menu is shown
     menu.prepare()
     assert not menu.styleSheet() and len(menu.actions()) == 4
 with patch("biruni.menus.built.file_spec", side_effect=ValueError("forced")):

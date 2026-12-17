@@ -2,7 +2,7 @@ r"""The Add Data window, off screen: sample files made with the engine (a GeoPac
 GeoJSON, CSVs with lat/lon and with Arabic X/Y headers, GeoTIFFs, a ZIP holding a shapefile, a GPX and a DXF, an
 unreadable text file) are each recognised with the right kind; the GeoPackage gives two cards; Add puts the right
 layers (valid, CSV points at the right place, points on top) in the project; unreadable files are not added; a big
-folder is read without blocking the window; paste and drop; web maps, services and the classic window; Arabic.
+folder is read without blocking the window; paste and drop; web maps, services and the connection window; Arabic.
 
 Run:  engine\bin\python-qgis.bat tests\test_add_data.py
 """
@@ -371,17 +371,21 @@ added = dlg.add_checked(keep_open=True)
 check(len(added) == len(project.mapLayers()) - before and added, "GPS / CAD / image added")
 check(all(lyr.isValid() for lyr in added), "all valid")
 
-# ---- web maps, services and the classic window --------------------------------------------------------------------
+# ---- web maps, services, connection window ------------------------------------------------------------------------
 check(list(dlg.basemap_buttons) == ["osm", "topo"], "the plugin's basemaps are offered")
 dlg.keep_open.setChecked(True)
 dlg.basemap_buttons["osm"].click()
 check(plugin.basemaps_added == ["osm"], "a basemap button adds that basemap")
 dlg.service_buttons["postgres"].click()
-check(plugin.iface.pages == ["postgres"], "PostgreSQL opens the classic window on its page")
+check(plugin.iface.pages == ["postgres"], "PostgreSQL opens the connection window on its page")
 dlg.service_buttons["WFS"].click()
 check(plugin.iface.pages[-1] == "WFS", "WFS page")
-dlg.open_classic()
-check(plugin.iface.classic_hits == [1], "the classic Data Source Manager is opened by its action")
+from qgis.PyQt.QtWidgets import QLabel as fd_label  # noqa: E402
+
+dlg._open_manager()
+check(plugin.iface.classic_hits == [1], "an engine that cannot open a page: the whole connection window, by its action")
+check(not hasattr(dlg, "classic") and "lassic" not in " ".join(x.text() for x in dlg.findChildren(fd_label)),
+      "no link to another, older window")
 dlg.nav.setCurrentRow(1)
 check(dlg.stack.currentIndex() == 1 and dlg.footer_add.isHidden(), "Web maps tab (no Add button there)")
 dlg.url_edit.setText("https://h/geoserver/ows?service=WFS")

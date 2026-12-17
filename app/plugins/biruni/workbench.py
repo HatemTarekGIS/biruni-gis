@@ -41,7 +41,7 @@ _LEAN_GROUPS = ("view/Appearance", "view/Performance")
 _LEAN = (
     "map_stops", "new_stop", "manage_stops", "rename_project", "select_previous", "select_next", "map_tips",
     "panel_overview",
-    "classic", "shortcuts", "view/Interface/plugins",
+    "shortcuts", "view/Interface/plugins",
 )
 
 WORKBENCHES = {

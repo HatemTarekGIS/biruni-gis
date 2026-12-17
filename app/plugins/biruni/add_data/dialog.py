@@ -1,6 +1,6 @@
 """The Add Data window: one big drop zone, every file recognised by itself (points, lines, areas, tables, images,
 elevation, CAD, GPS …) and shown as a card with its quick facts, then one Add button. Side tabs for web maps and for
-databases & services (which open the classic window on the right page)."""
+databases & services (which open the connection window on the right page)."""
 import os
 import sys
 
@@ -335,7 +335,6 @@ class AddDataDialog(QDialog):
         self.setStyleSheet(qss(t, self.dark()))
         for row, ic in enumerate(NAV_ICONS):
             self.nav.item(row).setIcon(icons.icon(ic, t["icon"]))
-        self.classic.setText(self._classic_html(t))
         self.drop_pic.setPixmap(icons.icon("file-import", t["accent"]).pixmap(32, 32))
         self.files_button.setIcon(icons.icon("files", t["icon"]))
         self.folder_button.setIcon(icons.icon("folder-open", t["icon"]))
@@ -350,11 +349,6 @@ class AddDataDialog(QDialog):
             card.restyle()
         if self.browser is not None:
             self.browser.refresh_theme()
-
-    @staticmethod
-    def _classic_html(t):
-        return (f"<a href='#' style='color:{t['accent']}; text-decoration:none'>"
-                f"{tr('Classic Data Source Manager…')}</a>")
 
     # -- building -----------------------------------------------------------------------------------------------
     def _build(self):
@@ -375,12 +369,6 @@ class AddDataDialog(QDialog):
         for label, ic in zip((tr("Files"), tr("Web maps"), tr("Databases & services")), NAV_ICONS):
             QListWidgetItem(icons.icon(ic, t["icon"]), label, self.nav)
         side.addWidget(self.nav, 1)
-        self.classic = QLabel(self._classic_html(t))
-        self.classic.setProperty("dim", "true")
-        self.classic.setContentsMargins(14, 8, 8, 12)
-        self.classic.setWordWrap(True)
-        self.classic.linkActivated.connect(lambda *_: self.open_classic())
-        side.addWidget(self.classic)
         sidew = QWidget()
         sidew.setLayout(side)
         body.addWidget(sidew)
@@ -609,7 +597,7 @@ class AddDataDialog(QDialog):
     def _services_page(self):
         t = self.tokens()
         w, lay = self._page(tr("Databases & services"),
-                            tr("Connect to a database or a web server. The classic window opens on the right page."))
+                            tr("Connect to a database or a web server. The connection window opens on the right page."))
         body = QWidget()
         body.setObjectName("AddDataListBody")
         grid = QGridLayout(body)
@@ -1012,7 +1000,7 @@ class AddDataDialog(QDialog):
         self.open_page(item.get("page") or "wms")
 
     def open_page(self, page):
-        """The classic window on one of its pages (the whole classic window when that is not possible)."""
+        """The connection window on one of its pages (the whole window when that is not possible)."""
         fn = getattr(self.iface, "openDataSourceManagerPage", None)
         if not self.keep_open.isChecked():
             self.accept()
@@ -1022,11 +1010,9 @@ class AddDataDialog(QDialog):
                 return True
             except Exception:  # noqa: BLE001 - an older engine: the whole window
                 pass
-        return self.open_classic(close=False)
+        return self._open_manager()
 
-    def open_classic(self, close=True):
-        if close and not self.keep_open.isChecked():
-            self.accept()
+    def _open_manager(self):
         act = None
         runner = getattr(self.plugin, "runner", None)
         if runner is not None:

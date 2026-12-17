@@ -1,11 +1,9 @@
-"""Window layout: the modern (ribbon) interface vs. the classic QGIS menus and
-toolbars. Switching never destroys QGIS UI - it only hides/shows it - so every
-QGIS feature stays reachable (All Menus button, search, shortcuts)."""
+"""Window layout: the ribbon. The engine's menu bar and toolbars are hidden, never destroyed: the ribbon, the search and
+the keyboard shortcuts use their actions, and they come back when the plugin is unloaded."""
 from qgis.core import QgsSettings
 from qgis.gui import QgsFloatingWidget, QgsStatusBar
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QEvent, QObject, Qt, QTimer
-from qgis.PyQt.QtGui import QAction
 from qgis.PyQt.QtWidgets import QLineEdit, QMenu, QToolBar, QWidget
 
 from .command_tips import tip_for
@@ -16,9 +14,10 @@ from .menus import table
 from .menus.host import host_for
 from .menus.specs import shell as shell_menus
 
-CLASSIC_KEY = "biruni/classic"
-CLASSIC_TOOLBARS_KEY = "biruni/classic-toolbars"
-DEFAULT_CLASSIC_TOOLBARS = [
+ENGINE_BARS_KEY = "biruni/classic-toolbars"      # the engine toolbars that were visible: unload shows them again
+# Biruni has one interface since 0.5.5; what the old switches left in the settings is forgotten
+OLD_SWITCHES = ("biruni/classic", "biruni/menus/classic", "biruni/layers/classic-menu")
+DEFAULT_ENGINE_BARS = [
     "mFileToolBar", "mDigitizeToolBar", "mMapNavToolBar", "mAttributesToolBar", "mPluginToolBar",
     "mHelpToolBar", "mLabelToolBar", "mVectorToolBar", "mWebToolBar", "mDataSourceManagerToolBar",
     "mSelectionToolBar",
@@ -45,7 +44,6 @@ class Shell(QObject):
         self._catch_up_timer.setSingleShot(True)
         self._catch_up_timer.setInterval(200)
         self._catch_up_timer.timeout.connect(self._catch_up)
-        self._classic_action = None
         self._locator_placeholder = None
 
     # ---- lifecycle -----------------------------------------------------
@@ -59,8 +57,9 @@ class Shell(QObject):
             self.mw.insertToolBarBreak(first)
         else:
             self.mw.addToolBar(Qt.ToolBarArea.TopToolBarArea, self.bar)
-        self._install_view_menu_toggle()
         self._tidy_help_menu()
+        for key in OLD_SWITCHES:
+            QgsSettings().remove(key)
         host_for(self.plugin).owners["shell"] = self
         self._undo_table = table.install(self.plugin)
         self.mw.installEventFilter(self)
@@ -72,19 +71,16 @@ class Shell(QObject):
         self.plugin.menu_host.owners.pop("shell", None)
         self._catch_up_timer.stop()
         self._untidy_help_menu()
-        self._restore_classic()
+        self._restore_engine()
         for a in self._bound_actions:
             if not sip.isdeleted(a):
                 self.mw.removeAction(a)
         self._bound_actions = []
-        if self._classic_action is not None:
-            for m in self.mw.findChildren(QMenu, "mViewMenu"):
-                m.removeAction(self._classic_action)
         if self.bar is not None:
             self.mw.removeToolBar(self.bar)
             self.bar.deleteLater()
 
-    # ---- the engine's Help menu (classic menus) --------------------------
+    # ---- the engine's Help menu (the All Menus button shows it) ----------
     def _tidy_help_menu(self):
         """The engine's Help menu speaks for QGIS: donate to QGIS, its sponsors, commercial support, its home
         page, a check for new QGIS versions, its bug tracker and its About box. In Biruni these mislead (a bug
@@ -125,27 +121,10 @@ class Shell(QObject):
             self._help_holder.deleteLater()
             self._help_holder = None
 
-    # ---- mode ----------------------------------------------------------
-    def is_classic(self):
-        return QgsSettings().value(CLASSIC_KEY, False, type=bool)
-
-    def set_classic(self, classic):
-        leaving = self.is_classic() and not classic
-        QgsSettings().setValue(CLASSIC_KEY, bool(classic))
-        if leaving:   # what the user sees now is what classic mode shows next time
-            QgsSettings().setValue(CLASSIC_TOOLBARS_KEY, [])
-        self.apply()
-
+    # ---- the engine's bars out of the way ------------------------------
     def apply(self):
-        if self.is_classic():
-            self._restore_classic()
-        else:
-            self._apply_modern()
-        if self._classic_action is not None:
-            self._classic_action.blockSignals(True)
-            self._classic_action.setChecked(not self.is_classic())
-            self._classic_action.blockSignals(False)
-        if self.ribbon is not None:   # the Classic Menus button shows the mode
+        self._apply_modern()
+        if self.ribbon is not None:
             self.ribbon.sync_buttons()
 
     def _main_toolbars(self):
@@ -153,7 +132,7 @@ class Shell(QObject):
 
     def _apply_modern(self):
         self.mw.menuBar().setVisible(False)
-        hidden = set(QgsSettings().value(CLASSIC_TOOLBARS_KEY, [], type=list) or [])
+        hidden = set(QgsSettings().value(ENGINE_BARS_KEY, [], type=list) or [])
         for tb in self._main_toolbars():
             if tb is self.bar:
                 continue
@@ -162,14 +141,14 @@ class Shell(QObject):
             tb.setVisible(False)
         self._known_bars = self._main_toolbars()
         if hidden:
-            QgsSettings().setValue(CLASSIC_TOOLBARS_KEY, sorted(hidden))
+            QgsSettings().setValue(ENGINE_BARS_KEY, sorted(hidden))
         self.bar.setVisible(True)
         self._bind_shortcuts()
         self._move_locator(into_ribbon=True)
 
-    def _restore_classic(self):
+    def _restore_engine(self):
         self.mw.menuBar().setVisible(True)
-        names = QgsSettings().value(CLASSIC_TOOLBARS_KEY, [], type=list) or DEFAULT_CLASSIC_TOOLBARS
+        names = QgsSettings().value(ENGINE_BARS_KEY, [], type=list) or DEFAULT_ENGINE_BARS
         for tb in self._main_toolbars():
             if tb.objectName() in names:
                 tb.setVisible(True)
@@ -284,7 +263,7 @@ class Shell(QObject):
 
     # ---- plugin toolbars that appear later -----------------------------
     def eventFilter(self, obj, ev):
-        if obj is self.mw and ev.type() == QEvent.Type.ContextMenu and not self.is_classic():
+        if obj is self.mw and ev.type() == QEvent.Type.ContextMenu:
             shell_menus.popup(self.plugin, ev.globalPos())
             return True
         # (the child is not looked at: it is still being made, so it is not yet known as a toolbar or an action)
@@ -295,7 +274,7 @@ class Shell(QObject):
     def _catch_up(self):
         """A plugin switched on after start: its new toolbar goes to the ribbon's Plugins tab, and the shortcuts
         of its menu entries work although the menu bar is hidden. A toolbar that the user shows stays."""
-        if self.is_classic() or self.bar is None:
+        if self.bar is None:
             return
         known = [t for t in self._known_bars if not sip.isdeleted(t)]
         late = [t for t in self._main_toolbars() if t is not self.bar and t not in known]
@@ -305,16 +284,5 @@ class Shell(QObject):
         self._known_bars = known + late
         if names:
             s = QgsSettings()
-            s.setValue(CLASSIC_TOOLBARS_KEY, sorted(names | set(s.value(CLASSIC_TOOLBARS_KEY, [], type=list) or [])))
+            s.setValue(ENGINE_BARS_KEY, sorted(names | set(s.value(ENGINE_BARS_KEY, [], type=list) or [])))
         self._bind_shortcuts()
-
-    # ---- way back from classic mode ------------------------------------
-    def _install_view_menu_toggle(self):
-        view = self.mw.findChild(QMenu, "mViewMenu")
-        if view is None:
-            return
-        self._classic_action = QAction(tr("Biruni Ribbon Interface"), self.mw)
-        self._classic_action.setCheckable(True)
-        self._classic_action.toggled.connect(lambda on: self.set_classic(not on))
-        view.addSeparator()
-        view.addAction(self._classic_action)

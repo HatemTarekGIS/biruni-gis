@@ -1,14 +1,9 @@
 """Safety boundary for stock menu providers."""
-import os
 from weakref import ref
 
-from qgis.core import Qgis, QgsMessageLog, QgsProject, QgsSettings
+from qgis.core import Qgis, QgsMessageLog, QgsProject
 from qgis.PyQt.QtCore import QObject, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QCursor, QGuiApplication
-
-
-def classic_mode():
-    return os.getenv("BIRUNI_MENUS") == "classic" or QgsSettings().value("biruni/menus/classic", False, type=bool)
 
 
 def screen_height():
@@ -66,7 +61,7 @@ class EngineMenuHook(QObject):
             self.open_menu.close()
 
     def prepare(self, menu):
-        if self.closed or self.failures >= 3 or menu.isVisible() or classic_mode():
+        if self.closed or self.failures >= 3 or menu.isVisible():
             return
         snapshot = None
         try:

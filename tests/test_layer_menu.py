@@ -144,7 +144,7 @@ class Guarded(QgsVectorLayer):
 app.setFont(QFont("Segoe UI", 10))
 project = QgsProject.instance()
 project.clear()
-QgsSettings().setValue(controller.SETTING, False)
+QgsSettings().remove("biruni/layers/classic-menu")
 group = project.layerTreeRoot().addGroup("Survey")
 layers = []
 for geometry in ("Point", "Point", "Point", "LineString", "LineString", "Polygon", "None"):
@@ -293,16 +293,14 @@ with patch.object(controller, "shift_pressed", return_value=True):
     prepare(menu)
 check(menu.actions() == original and not menu.styleSheet(), "Shift leaves stock menu untouched")
 sip.delete(menu)
-controller.CATALOG["layer_menu_style"].run(panel)
+QgsSettings().setValue("biruni/layers/classic-menu", True)     # left by an older version
 menu = stock()
 original = menu.actions()
 prepare(menu)
-check(menu.actions() == original + [hook.actions["style"]] and menu.actions()[-1].text() == "Biruni menu",
-      "classic adds only the return row")
-hook.actions["style"].trigger()
+check(menu.actions() != original and "style" not in hook.actions and "layer_menu_style" not in controller.CATALOG,
+      "Biruni's menu is the only one: the old switch is gone and its setting is not read")
 sip.delete(menu)
 app.processEvents()
-check(not controller.classic(), "return to Plate")
 
 panel.health.problems[point.id()] = ["edits", "broken", "slow", "empty", "crs"]
 correct = True
@@ -316,9 +314,7 @@ for turn in range(50):
     correct &= len(panel.calls) == before
     sip.delete(menu)
     app.processEvents()
-    correct &= controller.classic()
-    controller.toggle_style()
-    correct &= panel.calls[before:] == [(key, point.id()) for key in hook.actions if key != "style"]
+    correct &= panel.calls[before:] == [(key, point.id()) for key in hook.actions]
 check(correct, "50 menus: three collections before every action, dispatch after destruction")
 panel.health.problems.clear()
 large = QgsVectorLayer("Point", "Large", "memory")

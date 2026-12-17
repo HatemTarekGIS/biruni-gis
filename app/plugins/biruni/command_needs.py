@@ -254,7 +254,6 @@ NEEDS = {
     "style_manager": (),
     "theme": (),
     "language": (),
-    "classic": (),
     "about": (),
 
     # ---- 0.2: migration, open data, survey, security, charter, sharing -----
@@ -343,7 +342,6 @@ NEEDS = {
     "map_book": (),
     "web_map": ("layers_any",),
     "export_kmz": ("layers_any",),
-    "layer_menu_style": (),
     "qfield_send": ("layers_any",),
     "qfield_back": ("layers_any",),
     "portfolio": (),

@@ -1,5 +1,5 @@
 """Reorder the provider's populated QMenu without taking ownership of its actions."""
-from qgis.core import Qgis, QgsLayerTreeGroup, QgsProject, QgsSettings, QgsVectorLayer
+from qgis.core import Qgis, QgsLayerTreeGroup, QgsProject, QgsVectorLayer
 from qgis.PyQt.QtGui import QAction
 
 from ... import icons
@@ -10,19 +10,10 @@ from ...i18n import tr
 from ..health import describe
 from . import catalog, plate, rank
 
-SETTING = "biruni/layers/classic-menu"
-OWN = {"style": ("Classic menu", "menu-2"), "solo": ("Show only this layer", "layers/solo"),
+OWN = {"solo": ("Show only this layer", "layers/solo"),
        "charter": ("Data Charter…", "license"), "qfield_send": ("Send to the field", "device-mobile-up"),
        "copies_certificate": ("Fingerprint and certificate", "fingerprint")}
 FIXES = ("repair", "save", "scale", "add", "remove", "crs")
-
-
-def classic():
-    return QgsSettings().value(SETTING, False, type=bool)
-
-
-def toggle_style():
-    QgsSettings().setValue(SETTING, not classic())
 
 
 def compact_screen():
@@ -101,9 +92,6 @@ class LayerMenu(EngineMenuHook):
         if self.closed or not self.pending:
             return
         key, ids = self.pending.pop(0)
-        if key == "style":
-            toggle_style()
-            return
         layers = [QgsProject.instance().mapLayer(lid) for lid in ids]
         if not layers or None in layers:
             self.panel._say(tr("Layer no longer available."))
@@ -140,10 +128,7 @@ class LayerMenu(EngineMenuHook):
             self.ids = tuple(layer.id() for layer in layers)
         if shift_pressed():
             return
-        if classic():
-            self.actions["style"].setText(tr("Biruni menu"))
-            menu.addAction(self.actions["style"])
-        elif layers or group is not None:
+        if layers or group is not None:
             self._arrange(menu, layers, group)
 
     def _colours(self):
@@ -235,4 +220,3 @@ class LayerMenu(EngineMenuHook):
             target.addActions(actions)
         menu.setSeparatorsCollapsible(True)
         menu.addActions(separators)
-        menu.addAction(self.actions["style"])

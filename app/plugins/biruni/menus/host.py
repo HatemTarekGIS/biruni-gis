@@ -125,9 +125,6 @@ class MenuHost(QObject):
         else:
             self.plugin.support.set_auto(checked)
 
-    def classic(self):
-        self.plugin.shell.set_classic(True)
-
     def theme(self, mode):
         self.plugin.theme.set_mode(mode)
 

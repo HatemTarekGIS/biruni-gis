@@ -391,7 +391,6 @@ CATALOG = {c.id: c for c in [
     _c("style_manager", "Style Manager", "brush", action="mActionStyleManager"),
     _c("theme", "Theme", "sun-moon", menu=MenuBuilder("theme")),
     _c("language", "Language", "language", menu=MenuBuilder("language")),
-    _c("classic", "Classic\nMenus", "layout-navbar", run=lambda p: _classic_toggle(p), state=lambda p: _classic_on(p)),
     _c("about", "About", "info-circle", run=lambda p: p.branding.show_about()),
     # ---- added in 0.2 ------------------------------------------------------
     _c("smart_table", "Excel / CSV\nto Points", "table-import", run=lambda p: _smart_table(p)),
@@ -505,8 +504,6 @@ CATALOG = {c.id: c for c in [
        menu=["web_map", "publish_site", "basemap_pack", "site_preview", "portfolio"]),
     _c("export_kmz", "Google Earth (KMZ)", "world-pin",
        run=lambda p: _dialog(p, "share.webmap_dialog", "KmzDialog")),
-    _c("layer_menu_style", "Toggle classic layer menu", "menu-2",
-       run=lambda p: _mod("layers_panel.menu.controller").toggle_style()),
     _c("qfield_send", "Send to\nField", "device-mobile-up",
        run=lambda p: _dialog(p, "share.qfield_dialog", "SendToFieldDialog")),
     _c("qfield_back", "Bring Back from Field", "device-mobile-down",
@@ -861,17 +858,6 @@ def _light_on(p):
     from . import performance
 
     return performance.is_on()
-
-
-def _classic_toggle(p):
-    shell = getattr(p, "shell", None)
-    if shell is not None:
-        shell.set_classic(not shell.is_classic())
-
-
-def _classic_on(p):
-    shell = getattr(p, "shell", None)
-    return bool(shell is not None and shell.is_classic())
 
 
 def _feature_counts(p):

@@ -123,7 +123,7 @@ def ribbon_spec(plugin, key):
     if key == "help":
         return help_spec(plugin)
     if key == "all":
-        return simple(Row("classic", tr("Switch to Classic Menus"), "layout-navbar", run="classic"))
+        return simple()         # the menus of the engine and of plugins, added by menus/built.py
     if key == "check_updates":
         return simple(Row(key, cid=key), updates(plugin))
     if key == "saved_selections":

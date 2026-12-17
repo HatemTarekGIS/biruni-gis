@@ -7,7 +7,7 @@ from .. import icons
 from ..commands import CATALOG
 from ..i18n import tr
 from . import plate
-from .hook import classic_mode, screen_height
+from .hook import screen_height
 from .host import host_for
 from .keys import mnemonic, shortcut
 from .spec import Row
@@ -217,7 +217,7 @@ class BuiltMenu(QMenu):
             return
         p = self.host.plugin
         try:
-            if self.failures >= 3 or classic_mode():
+            if self.failures >= 3:
                 self._fallback_fill()
                 return
             if self.key == "map_stops":
