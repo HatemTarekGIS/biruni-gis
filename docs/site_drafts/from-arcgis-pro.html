@@ -241,7 +241,8 @@ html[lang="ar"] .pv section[lang="en"], html[lang="en"] .pv section[lang="ar"] {
 .pv table.plain { font-size: 15px; }
 .pv table.terms td, .pv table.terms th { overflow-wrap: anywhere; }
 .pv table.terms tbody th { width: 20%; }
-@media (max-width: 600px) { .pv table.terms td[data-h]::before { content: attr(data-h); display: block; font-size: 12.5px; color: var(--muted); } }
+.pv table.terms .ltr { display: inline; }
+@media (max-width: 600px) { .pv table.terms tbody th { width: auto; } .pv table.terms td:empty { display: none; } .pv table.terms td[data-h]::before { content: attr(data-h); display: block; font-size: 12.5px; color: var(--muted); } }
 </style>
 </head>
 <body>
@@ -433,7 +434,7 @@ html[lang="ar"] .pv section[lang="en"], html[lang="en"] .pv section[lang="ar"] {
 <tr><th scope="row"><span class="ltr">Add Geometry Attributes</span></th><td data-h="Biruni GIS">إضافة المساحة والطول والإحداثيات</td><td data-h="المكان">صندوق الأدوات: «المساحة والكاد»</td><td data-h="ملاحظة"></td></tr>
 <tr><th scope="row"><span class="ltr">Add Join</span></th><td data-h="Biruni GIS">ربط السمات حسب قيمة الحقل</td><td data-h="المكان">صندوق الأدوات: «الربط والسمات»</td><td data-h="ملاحظة"></td></tr>
 <tr><th scope="row"><span class="ltr">Append</span></th><td data-h="Biruni GIS">دمج طبقات المتجهات</td><td data-h="المكان">صندوق الأدوات: «التراكب»</td><td data-h="ملاحظة">يكتب Biruni طبقة جديدة مدمجة بدلًا من تغيير الطبقة الهدف.</td></tr>
-<tr><th scope="row"><span class="ltr">Aspect</span></th><td data-h="Biruni GIS">مظهر</td><td data-h="المكان">صندوق الأدوات: «الشبكيات والتضاريس»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Aspect</span></th><td data-h="Biruni GIS">اتجاه الميل</td><td data-h="المكان">صندوق الأدوات: «الشبكيات والتضاريس»</td><td data-h="ملاحظة"></td></tr>
 <tr><th scope="row"><span class="ltr">Basin</span></th><td data-h="Biruni GIS">المجاري والأحواض من نموذج الارتفاعات</td><td data-h="المكان">صندوق الأدوات: «الهيدرولوجي (المياه والأحواض)»</td><td data-h="ملاحظة">يرسم Biruni المجاري بترتيب Strahler في خطوة واحدة.</td></tr>
 <tr><th scope="row"><span class="ltr">Buffer</span></th><td data-h="Biruni GIS">منطقة عازلة</td><td data-h="المكان">صندوق الأدوات: «القرب والمسافات»</td><td data-h="ملاحظة"></td></tr>
 <tr><th scope="row"><span class="ltr">Build Parcel Fabric</span></th><td data-h="Biruni GIS">قطع من خطوط متفرقة</td><td data-h="المكان">صندوق الأدوات: «المكتب الهندسي»</td><td data-h="ملاحظة">لا يوجد في Biruni نموذج Parcel Fabric؛ تبني هذه الأداة مضلعات قطع عادية.</td></tr>
@@ -441,7 +442,7 @@ html[lang="ar"] .pv section[lang="en"], html[lang="en"] .pv section[lang="ar"] {
 <tr><th scope="row"><span class="ltr">Calculate Field</span></th><td data-h="Biruni GIS">حاسبة الحقول</td><td data-h="المكان">تبويب «تحرير»، مجموعة «السمات»</td><td data-h="ملاحظة"></td></tr>
 <tr><th scope="row"><span class="ltr">Calculate Geometry Attributes</span></th><td data-h="Biruni GIS">إضافة المساحة والطول والإحداثيات</td><td data-h="المكان">صندوق الأدوات: «المساحة والكاد»</td><td data-h="ملاحظة"></td></tr>
 <tr><th scope="row"><span class="ltr">Catalog Pane</span></th><td data-h="Biruni GIS">فهرس المشروع</td><td data-h="المكان">تبويب «عرض»، مجموعة «اللوحات»</td><td data-h="ملاحظة"></td></tr>
-<tr><th scope="row"><span class="ltr">Check Geometry</span></th><td data-h="Biruni GIS">التحقق من الصحة</td><td data-h="المكان">صندوق الأدوات: «الجودة والطوبولوجيا»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Check Geometry</span></th><td data-h="Biruni GIS">فحص صحة الأشكال الهندسية</td><td data-h="المكان">صندوق الأدوات: «الجودة والطوبولوجيا»</td><td data-h="ملاحظة"></td></tr>
 <tr><th scope="row"><span class="ltr">Clip</span></th><td data-h="Biruni GIS">قص</td><td data-h="المكان">صندوق الأدوات: «التراكب»</td><td data-h="ملاحظة"></td></tr>
 <tr><th scope="row"><span class="ltr">Clip Raster</span></th><td data-h="Biruni GIS">قص طبقة شبكية حسب النطاق</td><td data-h="المكان">صندوق الأدوات: «الشبكيات والتضاريس»</td><td data-h="ملاحظة"></td></tr>
 <tr><th scope="row"><span class="ltr">Closest Facility</span></th><td data-h="Biruni GIS">أقرب منشأة (عبر الطرق)</td><td data-h="المكان">صندوق الأدوات: «الشبكات»</td><td data-h="ملاحظة"></td></tr>
@@ -456,7 +457,7 @@ html[lang="ar"] .pv section[lang="en"], html[lang="en"] .pv section[lang="ar"] {
 <tr><th scope="row"><span class="ltr">Data Reviewer</span></th><td data-h="Biruni GIS">فحص بياناتي</td><td data-h="المكان">تبويب «الجودة»، مجموعة «فحص»</td><td data-h="ملاحظة"></td></tr>
 <tr><th scope="row"><span class="ltr">Define Code Page</span></th><td data-h="Biruni GIS">إصلاح ترميز النصوص (أي لغة)</td><td data-h="المكان">صندوق الأدوات: «الجودة والطوبولوجيا»</td><td data-h="ملاحظة">أي لغة: كوري، تايلاندي، صيني، عبري، تركي، سيريلي…</td></tr>
 <tr><th scope="row"><span class="ltr">Define Code Page</span></th><td data-h="Biruni GIS">إصلاح النصوص العربية في طبقة</td><td data-h="المكان">صندوق الأدوات: «الجودة والطوبولوجيا»</td><td data-h="ملاحظة"></td></tr>
-<tr><th scope="row"><span class="ltr">Define Projection</span></th><td data-h="Biruni GIS">تعيين التوقعات</td><td data-h="المكان">صندوق الأدوات، كل الأدوات: «المتجهات: عام»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Define Projection</span></th><td data-h="Biruni GIS">تعيين نظام الإحداثيات</td><td data-h="المكان">صندوق الأدوات، كل الأدوات: «المتجهات: عام»</td><td data-h="ملاحظة"></td></tr>
 <tr><th scope="row"><span class="ltr">Define Projection</span></th><td data-h="Biruni GIS">ما نظام الإحداثيات هذا؟</td><td data-h="المكان">صندوق الأدوات: «المكتب الهندسي»</td><td data-h="ملاحظة">لست متأكدًا من النظام؟ يجرّبها Biruni جميعًا ويرتّبها.</td></tr>
 <tr><th scope="row"><span class="ltr">Delete Identical</span></th><td data-h="Biruni GIS">حذف الأشكال الهندسية المكررة</td><td data-h="المكان">صندوق الأدوات: «الجودة والطوبولوجيا»</td><td data-h="ملاحظة"></td></tr>
 <tr><th scope="row"><span class="ltr">Density-based Clustering</span></th><td data-h="Biruni GIS">تجميع DBSCAN</td><td data-h="المكان">صندوق الأدوات: «الإحصاءات والأنماط»</td><td data-h="ملاحظة"></td></tr>
@@ -478,7 +479,7 @@ html[lang="ar"] .pv section[lang="en"], html[lang="en"] .pv section[lang="ar"] {
 <tr><th scope="row"><span class="ltr">Feature Compare</span></th><td data-h="Biruni GIS">مقارنة نسختين من طبقة</td><td data-h="المكان">صندوق الأدوات: «المكتب الهندسي»</td><td data-h="ملاحظة"></td></tr>
 <tr><th scope="row"><span class="ltr">Feature To Line</span></th><td data-h="Biruni GIS">مضلعات إلى خطوط</td><td data-h="المكان">صندوق الأدوات: «التحويل»</td><td data-h="ملاحظة"></td></tr>
 <tr><th scope="row"><span class="ltr">Feature To Point</span></th><td data-h="Biruni GIS">المراكز الهندسية</td><td data-h="المكان">صندوق الأدوات: «التحويل»</td><td data-h="ملاحظة"></td></tr>
-<tr><th scope="row"><span class="ltr">Feature To Polygon</span></th><td data-h="Biruni GIS">تغيير الى المضلع</td><td data-h="المكان">صندوق الأدوات: «التحويل»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Feature To Polygon</span></th><td data-h="Biruni GIS">خطوط إلى مضلعات (إغلاق المساحات)</td><td data-h="المكان">صندوق الأدوات: «التحويل»</td><td data-h="ملاحظة"></td></tr>
 <tr><th scope="row"><span class="ltr">Feature To Polygon</span></th><td data-h="Biruni GIS">قطع من خطوط متفرقة</td><td data-h="المكان">صندوق الأدوات: «المكتب الهندسي»</td><td data-h="ملاحظة">من خطوط كاد متفرقة، بأرقام القطع.</td></tr>
 <tr><th scope="row"><span class="ltr">Feature Vertices To Points</span></th><td data-h="Biruni GIS">استخراج الرؤوس</td><td data-h="المكان">صندوق الأدوات: «التحويل»</td><td data-h="ملاحظة"></td></tr>
 <tr><th scope="row"><span class="ltr">Field Maps</span></th><td data-h="Biruni GIS">إرسال للميدان</td><td data-h="المكان">تبويب «البيانات»، مجموعة «العمل الميداني»</td><td data-h="ملاحظة">يجهّز Biruni المشروع لـ QField، وهو تطبيق ميداني مجاني.</td></tr>
@@ -492,7 +493,7 @@ html[lang="ar"] .pv section[lang="en"], html[lang="en"] .pv section[lang="ar"] {
 <tr><th scope="row"><span class="ltr">Go To XY</span></th><td data-h="Biruni GIS">الإحداثيات</td><td data-h="المكان">تبويب «الرئيسية»، مجموعة «الاستعلام»</td><td data-h="ملاحظة"></td></tr>
 <tr><th scope="row"><span class="ltr">Ground To Grid</span></th><td data-h="Biruni GIS">إحداثيات الطبيعة ↔ الشبكة (Ground/Grid)</td><td data-h="المكان">صندوق الأدوات: «المساحة والكاد»</td><td data-h="ملاحظة"></td></tr>
 <tr><th scope="row"><span class="ltr">Hillshade</span></th><td data-h="Biruni GIS">تظليل التضاريس</td><td data-h="المكان">صندوق الأدوات: «الشبكيات والتضاريس»</td><td data-h="ملاحظة"></td></tr>
-<tr><th scope="row"><span class="ltr">IDW</span></th><td data-h="Biruni GIS"> الاستيفاء IDW</td><td data-h="المكان">صندوق الأدوات: «الشبكيات والتضاريس»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">IDW</span></th><td data-h="Biruni GIS">الاستيفاء IDW</td><td data-h="المكان">صندوق الأدوات: «الشبكيات والتضاريس»</td><td data-h="ملاحظة"></td></tr>
 <tr><th scope="row"><span class="ltr">Interpolate Shape</span></th><td data-h="Biruni GIS">قطاع طولي للمناسيب على خطوط</td><td data-h="المكان">صندوق الأدوات: «الشبكيات والتضاريس»</td><td data-h="ملاحظة"></td></tr>
 <tr><th scope="row"><span class="ltr">Intersect</span></th><td data-h="Biruni GIS">تقاطع</td><td data-h="المكان">صندوق الأدوات: «التراكب»</td><td data-h="ملاحظة"></td></tr>
 <tr><th scope="row"><span class="ltr">Join Field</span></th><td data-h="Biruni GIS">ربط السمات حسب قيمة الحقل</td><td data-h="المكان">صندوق الأدوات: «الربط والسمات»</td><td data-h="ملاحظة"></td></tr>

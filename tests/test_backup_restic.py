@@ -173,6 +173,9 @@ shutil.rmtree(e.work, ignore_errors=True)
 
 # ---- not configured: amber with a second copy folder, red without ------------------------------------------------------------------
 e = Env(enabled=False, extra={"biruni/backup/repo": ""})
+check(row(e, "backup_last")[0]["level"] == "na", "no field photos on this computer: nothing to warn about")
+with open(os.path.join(e.photos, "photos.jsonl"), "a", encoding="utf-8"):
+    pass
 check(row(e, "backup_last")[0]["level"] == "bad", "no backup and no second copy folder: red")
 e.settings["biruni/field-photos/mirror-folder"] = os.path.join(e.work, "mirror")
 check(row(e, "backup_last")[0]["level"] == "warn", "no backup but a second copy folder is set: amber")

@@ -15023,6 +15023,9 @@
   "“%1” from algorithm “%2”": "«%1» من الخوارزمية «%2»",
   "“.%1” files are not supported as outputs for this algorithm": "ملفات «.%1» غير مدعومة كنواتج لهذه الخوارزمية"
  },
+ "AssignProjection": {
+  "Assign projection": "تعيين نظام الإحداثيات"
+ },
  "ClipRasterByExtent": {
   "Additional command-line parameters": "معاملات سطر الأوامر الإضافية",
   "Output data type": "نوع بيانات الناتج"
@@ -15070,6 +15073,9 @@
  },
  "GridDataMetrics": {
   "Count": "العدد"
+ },
+ "IdwInterpolation": {
+  "IDW interpolation": "الاستيفاء IDW"
  },
  "LinesToPolygons": {
   "Polygons": "المضلعات"
@@ -15204,6 +15210,8 @@
   "Aggregated": "الناتج بعد التجميع",
   "Aggregates": "دوال التجميع",
   "An existing QGIS authentication ID string": "An existing Biruni authentication ID string",
+  "Aspect": "اتجاه الميل",
+  "Assign projection": "تعيين نظام الإحداثيات",
   "Basic statistics for fields": "إحصاءات أساسية للحقول",
   "Binary Object (BLOB)": "كائن ثنائي (BLOB)",
   "Bounding geometry": "الشكل الهندسي المحيط",
@@ -15222,6 +15230,7 @@
   "Cancel": "إلغاء",
   "Cartography": "الرسم الخرائطي",
   "Centroids": "المراكز الهندسية",
+  "Check validity": "فحص صحة الأشكال الهندسية",
   "Clipped": "المقصوص",
   "Collect geometries": "تجميع الأشكال الهندسية",
   "Collected": "الناتج بعد التجميع",
@@ -15306,6 +15315,7 @@
   "Join attributes by field value": "ربط السمات حسب قيمة الحقل",
   "Join attributes by location": "ربط السمات حسب الموقع",
   "Join attributes by nearest": "ربط السمات بأقرب عنصر",
+  "Join by lines (hub lines)": "الربط بخطوط (خطوط المحور)",
   "Join style": "نمط الوصل",
   "Join to features in": "الربط بالعناصر في",
   "Join type": "نوع الربط",
@@ -15357,9 +15367,11 @@
   "PDF file": "ملف PDF",
   "Package layers": "تجميع الطبقات في حزمة",
   "Plugin \"%1\" is not compatible with this version of QGIS.\nIt will be disabled.": "الإضافة \"%1\" غير متوافقة مع هذا الإصدار من محرك Biruni.\nسيتم إيقافها",
+  "Point on surface": "نقطة داخل الشكل",
   "Points along geometry": "نقاط على امتداد الشكل الهندسي",
   "Points from table": "النقاط المنشأة من الجدول",
   "Points to path": "نقاط إلى مسار",
+  "Polygonize": "خطوط إلى مضلعات (إغلاق المساحات)",
   "QGIS PDAL provider": "Biruni PDAL provider",
   "QGIS QML Style": "QML Style",
   "QGIS can display the actual points of a virtual point cloud only if the referenced point cloud files are in COPC or EPT format.": "Biruni can display the actual points of a virtual point cloud only if the referenced point cloud files are in COPC or EPT format.",
@@ -15388,6 +15400,8 @@
   "Reprojected": "المُعاد إسقاطه",
   "Retain fields": "الإبقاء على الحقول",
   "Retained fields": "الحقول المُبقاة",
+  "Rotate": "تدوير",
+  "Ruggedness index": "مؤشر الوعورة",
   "Sample raster values": "أخذ عينات من قيم الطبقة الشبكية",
   "Save only selected features": "حفظ العناصر المحددة فقط",
   "Save vector features to file": "حفظ عناصر المتجه في ملف",
@@ -15452,6 +15466,7 @@
   "Tolerance": "السماحية",
   "Too many files opened (%1). Cannot open %2. You may raise the limit with the 'ulimit -n number_of_files' command before starting QGIS.": "Too many files opened (%1). Cannot open %2. You may raise the limit with the 'ulimit -n number_of_files' command before starting Biruni.",
   "Transect": "مقاطع عرضية",
+  "Translate": "إزاحة (نقل)",
   "Unique ID fields": "حقول المعرّف الفريد",
   "Unique values": "القيم الفريدة",
   "Unjoinable features from first layer": "عناصر الطبقة الأولى التي تعذّر ربطها",
@@ -16155,6 +16170,9 @@
  "SslErrors": {
   "Cancel": "إلغاء"
  },
+ "aspect": {
+  "Aspect": "اتجاه الميل"
+ },
  "contour": {
   "Contour": "خطوط الكنتور"
  },
@@ -16164,6 +16182,9 @@
  },
  "merge": {
   "Merge": "دمج الطبقات الشبكية"
+ },
+ "ogr2ogr": {
+  "Convert format": "تحويل الصيغة"
  },
  "polygonize": {
   "Polygonize (raster to vector)": "تحويل إلى مضلعات (من شبكي إلى متجه)"

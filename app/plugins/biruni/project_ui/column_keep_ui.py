@@ -48,6 +48,7 @@ class ColumnCopiesDialog(KitDialog):
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setWidget(self.out)
+        self.scroll = scroll
         self.body.addWidget(scroll, 1)
         self.delete_all_btn = button(tr("Delete all"), "Secondary", self._delete_all)
         self.foot(start=[self.delete_all_btn], end=[button(tr("Close"), "Secondary", self.close)])
@@ -73,11 +74,13 @@ class ColumnCopiesDialog(KitDialog):
                 b = button(text, "Secondary", self._extra)
                 b.setProperty("copy", c.path)
                 b.setProperty("act", act)
-                row.layout().addWidget(b)
+                row.layout().addWidget(b, 0, Qt.AlignmentFlag.AlignTop)
             self.rows.append(row)
             self.out_lay.insertWidget(self.out_lay.count() - 1, row)
         self.empty.setVisible(not self.copies)
         self.delete_all_btn.setEnabled(bool(self.copies))
+        self.scroll.setVisible(bool(self.copies))
+        self.scroll.setMinimumHeight(min(3, len(self.copies)) * 78)     # up to three rows are seen whole
         self.fit()
 
     def _find(self, path):

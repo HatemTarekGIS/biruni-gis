@@ -242,6 +242,7 @@ html[lang="ar"] .pv section[lang="en"], html[lang="en"] .pv section[lang="ar"] {
 .pv table.terms td, .pv table.terms th { overflow-wrap: anywhere; }
 .pv table.terms tbody th { width: 20%; }
 @media (max-width: 600px) { .pv table.terms td[data-h]::before { content: attr(data-h); display: block; font-size: 12.5px; color: var(--muted); } }
+.nw { white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -289,7 +290,7 @@ html[lang="ar"] .pv section[lang="en"], html[lang="en"] .pv section[lang="ar"] {
 <p data-claim="own-profile">Biruni GIS keeps its own settings in <span class="mono ltr">%APPDATA%\Biruni GIS</span> and opens ArcGIS files without changing them. It does not change an existing QGIS or ArcGIS installation.</p>
 <ul>
 <li data-claim="reads-files">It opens ArcGIS Pro and ArcMap files: <span class="mono ltr">.aprx</span>, <span class="mono ltr">.mapx</span>, <span class="mono ltr">.lyrx</span> and <span class="mono ltr">.mxd</span>.</li>
-<li data-claim="writes-files">It saves <span class="mono ltr">.aprx</span>, <span class="mono ltr">.mapx</span> and <span class="mono ltr">.lyrx</span> files for ArcGIS Pro, and exports File Geodatabases (<span class="mono ltr">.gdb</span>).</li>
+<li data-claim="writes-files">It saves <span class="mono ltr">.aprx</span>, <span class="mono ltr">.mapx</span> and <span class="mono ltr">.lyrx</span> files for ArcGIS Pro, and exports File Geodatabases <span class="nw">(<span class="mono ltr">.gdb</span>)</span>.</li>
 <li data-claim="services">It connects to ArcGIS Server, Portal and ArcGIS Online services: browse and add layers, edit a feature service, or take a layer offline and sync the changes back.</li>
 <li data-claim="offline-maps">A basemap can be kept in one file, or cut out for the area on the map, and used without a connection.</li>
 <li data-claim="readiness-scan">The readiness scan reads your folders and reports which maps, scripts and models open fully, which change and what is missing.</li>
@@ -321,8 +322,8 @@ html[lang="ar"] .pv section[lang="en"], html[lang="en"] .pv section[lang="ar"] {
 <p data-claim="own-profile">يحفظ Biruni GIS إعداداته في <span class="mono ltr">%APPDATA%\Biruni GIS</span> بشكل مستقل، ويفتح ملفات ArcGIS دون تعديلها، ولا يغيّر شيئًا في تثبيت QGIS أو ArcGIS الموجود عندك.</p>
 <ul>
 <li data-claim="reads-files">يفتح ملفات ArcGIS Pro وArcMap: <span class="mono ltr">.aprx</span> و<span class="mono ltr">.mapx</span> و<span class="mono ltr">.lyrx</span> و<span class="mono ltr">.mxd</span>.</li>
-<li data-claim="writes-files">ويحفظ ملفات <span class="mono ltr">.aprx</span> و<span class="mono ltr">.mapx</span> و<span class="mono ltr">.lyrx</span> لـ ArcGIS Pro، ويصدّر قواعد File Geodatabase (<span class="mono ltr">.gdb</span>).</li>
-<li data-claim="services">ويتصل بخدمات ArcGIS Server وPortal وArcGIS Online: تتصفح الطبقات وتضيفها، وتعدّل خدمة الكيانات (feature service)، أو تنقل طبقة للعمل دون اتصال ثم تزامن تعديلاتها.</li>
+<li data-claim="writes-files">ويحفظ ملفات <span class="mono ltr">.aprx</span> و<span class="mono ltr">.mapx</span> و<span class="mono ltr">.lyrx</span> لـ ArcGIS Pro، ويصدّر قواعد File Geodatabase <span class="nw">(<span class="mono ltr">.gdb</span>)</span>.</li>
+<li data-claim="services">ويتصل بخدمات ArcGIS Server وPortal وArcGIS Online: تتصفح الطبقات وتضيفها، وتعدّل خدمة العناصر (feature service)، أو تنقل طبقة للعمل دون اتصال ثم تزامن تعديلاتها.</li>
 <li data-claim="offline-maps">يمكن حفظ خريطة الأساس في ملف واحد، أو اقتطاعها للمنطقة الظاهرة على الخريطة، واستخدامها دون اتصال.</li>
 <li data-claim="readiness-scan">تفحص أداة «فحص الجاهزية للانتقال» مجلداتك وتبيّن أي الخرائط والسكربتات والنماذج تُفتح كاملة، وأيها يتغير، وما الذي ينقص.</li>
 </ul>

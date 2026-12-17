@@ -914,8 +914,11 @@ class ColumnKeep(QObject):
 
 
 def message_back(rep, layer_name):
+    from .ui_kit import fmt
+
     return tr("«{f}» is back in «{l}»: {n} values restored, {m} rows no longer exist.").format(
-        f=", ".join(_iso(n) for n in rep.names), l=_iso(layer_name), n=rep.restored, m=rep.missing)
+        f=", ".join(_iso(n) for n in rep.names), l=_iso(layer_name), n=fmt.count(rep.restored),
+        m=fmt.count(rep.missing))
 
 
 _instance = None

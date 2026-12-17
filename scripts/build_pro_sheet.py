@@ -125,6 +125,9 @@ def resolve(lang):
         translator = QTranslator()
         translator.load(os.path.join(QgsApplication.i18nPath(), "qgis_ar.qm"))
         QCoreApplication.installTranslator(translator)
+        better = QTranslator()         # Biruni's corrections of the engine's names: the last one installed wins
+        better.load(os.path.join(ROOT, "app", "plugins", "biruni", "resources", "engine_texts", "ar.qm"))
+        QCoreApplication.installTranslator(better)
     tr, words = i18n.tr, LABELS_EN[lang]
     places = ribbon_places()
     parents = {}
@@ -170,6 +173,7 @@ def resolve(lang):
             text = (text + " " if text else "") + extra[1 if ar else 0]
         rows.append((pro, name, where, text))
     if translator is not None:
+        QCoreApplication.removeTranslator(better)
         QCoreApplication.removeTranslator(translator)
     i18n.init("en_US")
     rows.sort(key=lambda r: r[0].casefold())     # stable: a name with two tools keeps the dictionary's order
