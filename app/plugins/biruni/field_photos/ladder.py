@@ -25,6 +25,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM  # noqa: E402
 
 DEV_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 B64U_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+TUN_RE = re.compile(r"[a-z0-9-]{3,80}|")   # use fullmatch
 ROUTES = frozenset(("lan", "direct", "relay", "peer", "mqtt", "org", "own", "tunnel", "drive"))
 MAX_INFLATE = 1 << 20
 MAX_GOT = 50_000
@@ -68,6 +69,10 @@ class Ladder:
         # lpos v2: the positions inside are sealed for the office computer(s) (handover.HandoverKey.open), so a
         # teammate holding the team link cannot read them; None: v2 envelopes are not opened here
         self.inner_open = None
+        # vehicle tracking (vt:1): callables read when an ack is made; None: the ack stays exactly as before.
+        # watching() -> truthy while the office looks at the vehicle map live; tunnel_name() -> the current tunnel label
+        self.watching = None
+        self.tunnel_name = None
 
     def open(self, s):
         """Decrypt and optionally inflate a sealed bridge message; None on any failure."""
@@ -248,7 +253,25 @@ class Ladder:
             "n": b64u(secrets.token_bytes(9)), "ts": now_ms,
             "ip": ip, "is": is_sig, "is2": is2_sig,
         }
+        ack.update(self._ack_extra(d, e, env.get("n")))
         return accepted, self.seal(ack)
+
+    def _ack_extra(self, d, e, rn):
+        """The vehicle fields of an ack (contract section 4): rn = the nonce of the envelope answered, th = tunnel
+        label ("" when none), w = 1|0, ws = signature over BRLA4|d|e|rn|th|w. Nothing when no provider is set or the
+        envelope has no usable nonce; an old phone ignores them."""
+        if not (callable(self.watching) or callable(self.tunnel_name)):
+            return {}
+        if not isinstance(rn, str) or not (0 < len(rn) <= 64) or not B64U_RE.fullmatch(rn):
+            return {}
+        try:
+            th = str(self.tunnel_name() or "") if callable(self.tunnel_name) else ""
+            w = 1 if callable(self.watching) and self.watching() else 0
+        except Exception:  # noqa: BLE001 - a provider fault must never stop the ack
+            return {}
+        if not TUN_RE.fullmatch(th):
+            th = ""
+        return {"rn": rn, "th": th, "w": w, "ws": self.sign(f"BRLA4|{d}|{e}|{rn}|{th}|{w}")[1]}
 
     def _inner(self, env):
         """A v2 envelope with its sealed part opened: the outer routing fields (d, e, lo, bl, ts, n) are kept,

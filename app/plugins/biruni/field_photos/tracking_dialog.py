@@ -84,6 +84,12 @@ class TrackingDialog(QDialog):
         self.mode_combo.setToolTip(tr("The default for every member. Below you can make exceptions for one member or one open job."))
         v.addLayout(top_form)
 
+        # vehicle tracking: signed into the policy, so a team member cannot switch it on
+        self.veh_chk = QCheckBox(tr("The phones of this room are in vehicles (vehicle tracking)"))
+        self.veh_chk.setToolTip(tr("Drivers are asked to consent to the recording of the vehicle's position, speed, "
+                                   "direction, stops and the battery level. It works with the Biruni app on the phone."))
+        v.addWidget(self.veh_chk)
+
         # 7-row work hours table
         self.hours_box = QGroupBox(tr("Office work hours (optional — outside these hours tracking turns off)"))
         hv = QVBoxLayout(self.hours_box)
@@ -189,6 +195,7 @@ class TrackingDialog(QDialog):
         doc = policy.load(self._cert_folder())
         idx = self.mode_combo.findData(doc.get("mode") or "live")
         self.mode_combo.setCurrentIndex(max(0, idx))
+        self.veh_chk.setChecked(bool(doc.get("veh")))
 
         hrs = doc.get("hours") or []
         by_day = {}
@@ -294,6 +301,7 @@ class TrackingDialog(QDialog):
             tz=policy.current_tz_minutes(),
             per_ids=per_ids,
             jobs=jobs,
+            veh=self.veh_chk.isChecked(),
         )
         if getattr(self.dock, "server", None) is not None:
             self.dock.server.refresh_policy()

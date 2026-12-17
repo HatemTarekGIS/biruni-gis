@@ -156,6 +156,8 @@ class TrackPolicy:
                 self._to(PARKED, t)
                 self._send(dict(self.anchor, t=t, speed=0.0))
                 return self._flush(t)
+            if self.state == STOPPED and t - self.last["t"] >= P["BEAT_MOVING_MS"]:
+                self._send(fix)         # a long jam: the office hears that the phone is alive
             return self.tick(t)
         if self.state == MOVING:
             self._moving(t, fix)

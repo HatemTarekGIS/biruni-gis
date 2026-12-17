@@ -2449,8 +2449,8 @@ class FieldPhotosDock(QDockWidget):
                 self._on_pos(value)
                 if value.get("sh"):
                     self._shift_store("add_pos", value)
-            elif kind in ("gap", "shev"):
-                self._shift_store("add_gap" if kind == "gap" else "add_event", value)
+            elif kind in ("gap", "shev", "beat"):
+                self._shift_store({"gap": "add_gap", "shev": "add_event", "beat": "add_beat"}[kind], value)
             elif kind == "hs":
                 self._on_hs(value)
             elif kind == "drive":

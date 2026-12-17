@@ -11550,5 +11550,16 @@
  "Values of fields deleted in the last {d} days. They stay on this computer only and are never sent or backed up. Delete a copy if the field held private data.": "قيم الحقول المحذوفة خلال آخر {d} يومًا. تبقى على هذا الحاسوب وحده ولا تُرسل ولا تُنسخ احتياطيًا. احذف النسخة إذا كان الحقل يحوي بيانات خاصة.",
  "Open as a table": "فتح كجدول",
  "The layer of this copy is not in the project: {p}": "طبقة هذه النسخة ليست في المشروع: {p}",
- "Deleted fields…": "الحقول المحذوفة…"
+ "Deleted fields…": "الحقول المحذوفة…",
+ "Moving": "في حركة",
+ "Stopped": "توقف مؤقت",
+ "Parked": "متوقفة",
+ "Finding the position": "جارٍ تحديد الموقع",
+ "Checking for movement": "جارٍ التحقق من الحركة",
+ "{n} waiting to be sent": "{n} بانتظار الإرسال",
+ "The office confirmed at {t}": "أكّد المكتب الاستلام في {t}",
+ "The office has not confirmed yet": "لم يؤكد المكتب الاستلام بعد",
+ "This phone is registered as a vehicle. While a shift is on, Biruni records the position, speed and direction of the vehicle, whether it is moving, stopped or parked, and the battery level, even when the screen is locked. These records are sent to the office, which keeps them for the period it has set. Withdrawing consent ends the recording.": "هذا الهاتف مسجَّل كمركبة. أثناء الوردية يسجّل Biruni موقع المركبة وسرعتها واتجاهها، وما إذا كانت تتحرك أو متوقفة أو مركونة، ومستوى البطارية، حتى عندما تكون الشاشة مقفلة. تُرسل هذه السجلات إلى المكتب الذي يحتفظ بها للمدة التي حدّدها. وسحب الموافقة ينهي التسجيل.",
+ "The phones of this room are in vehicles (vehicle tracking)": "هواتف هذه الغرفة مثبّتة في مركبات (تتبّع المركبات)",
+ "Drivers are asked to consent to the recording of the vehicle's position, speed, direction, stops and the battery level. It works with the Biruni app on the phone.": "يُطلب من السائقين الموافقة على تسجيل موقع المركبة وسرعتها واتجاهها وتوقفها ومستوى البطارية. يعمل مع تطبيق Biruni على الهاتف."
 }

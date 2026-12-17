@@ -5,8 +5,12 @@ Files: <photo folder>/tracks/<YYYY-MM-DD>/<device>.jsonl (UTC day of the item's 
   {"k": "p", "t", "lat", "lon", "acc", "sh", "src", "seq"}   a position of a shift
   {"k": "g", "t", "dur", "why", "sh", "src"}                    a gap the phone reported (t = end of the gap)
   {"k": "e", "t", "ev", "why", "sh", "src"}                     a shift started, ended, paused or resumed
+  {"k": "b", "t", "st": "p", "bat", "chg", "sh", "src"}         a parked beat of a vehicle (no coordinates)
+A vehicle's position may also carry "st" (m|s|p), "pe" (bound, m), "vm" (top speed since the last item, m/s) and
+"gt" (GNSS time, ms). Older files without them, and without beats, read exactly as before.
 
-The phone's word is what is stored: a gap marker can only add a dashed part, it never removes anything.
+An identical (device, t, kind) is stored once. The phone's word is what is stored: a gap marker can only add a dashed
+part, it never removes anything. A parked stretch covered by beats is not a gap (build_segments).
 """
 import datetime as dt
 import json
@@ -19,7 +23,11 @@ import time
 DEV_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 MAX_MARKERS_PER_DAY = 500           # gaps + events per device per day: a phone cannot flood the drawing
+MAX_BEATS_PER_DAY = 400             # parked beats per device per day
 MAX_LINE = 600                      # bytes per stored line
+BEAT_COVER_MS = 35 * 60_000         # a parked stretch is covered while no beat is missing for longer than this
+PARK_MAX_M = 300.0                  # ... and the two positions around it are no further apart than this
+MAX_CACHED = 256                    # (device, day) states kept in memory
 ANCHOR_MAX_AGE_S = 30               # a photo's own fix must be this fresh to stand inside a gap
 ANCHOR_MAX_ACC = 50.0               # and this accurate (metres)
 
@@ -56,10 +64,30 @@ class TrackStore:
         self.folder = folder
         self.root = os.path.join(folder, "tracks")
         self._lock = threading.Lock()
-        self._markers = {}   # (dev, day) -> count
+        self._state = {}   # (dev, day) -> {"keys": {(kind, t, extra)}, "markers": n, "beats": n}, read once from the file
 
     def _path(self, dev, day):
         return os.path.join(self.root, day, dev + ".jsonl")
+
+    @staticmethod
+    def _ident(r):
+        """What makes a record 'the same' for the store: its kind and time (a gap or event also its own detail, so
+        two different events in one millisecond are both kept)."""
+        k = r.get("k")
+        return (k, r.get("t"), r.get("dur") if k == "g" else r.get("ev") if k == "e" else None)
+
+    def _day_state(self, dev, day):
+        key = (dev, day)
+        st = self._state.get(key)
+        if st is None:
+            recs = self.read(dev, day)
+            st = {"keys": {self._ident(r) for r in recs},
+                  "markers": sum(1 for r in recs if r.get("k") in ("g", "e")),
+                  "beats": sum(1 for r in recs if r.get("k") == "b")}
+            if len(self._state) >= MAX_CACHED:
+                self._state.pop(next(iter(self._state)))
+            self._state[key] = st
+        return st
 
     def _append(self, dev, t_ms, rec, marker=False):
         if not DEV_RE.match(str(dev or "")) or not isinstance(t_ms, (int, float)) or not t_ms > 0:
@@ -69,13 +97,15 @@ class TrackStore:
         if len(line.encode("utf-8")) > MAX_LINE:
             return False
         with self._lock:
-            if marker:
-                key = (dev, day)
-                if key not in self._markers:
-                    self._markers[key] = sum(1 for r in self.read(dev, day) if r.get("k") in ("g", "e"))
-                if self._markers[key] >= MAX_MARKERS_PER_DAY:
-                    return False
-                self._markers[key] += 1
+            st = self._day_state(dev, day)
+            ident = self._ident(rec)
+            if ident in st["keys"]:
+                return False      # already stored (a resent item, or the same item by another route)
+            beat = rec.get("k") == "b"
+            if marker and st["markers"] >= MAX_MARKERS_PER_DAY:
+                return False
+            if beat and st["beats"] >= MAX_BEATS_PER_DAY:
+                return False
             p = self._path(dev, day)
             os.makedirs(os.path.dirname(p), exist_ok=True)
             with open(p, "ab") as f:
@@ -85,6 +115,9 @@ class TrackStore:
                         if r.read(1) != b"\n":
                             f.write(b"\n")
                 f.write((line + "\n").encode("utf-8"))
+            st["keys"].add(ident)       # counted only once the line is on disk
+            st["markers"] += 1 if marker else 0
+            st["beats"] += 1 if beat else 0
         return True
 
     def add_pos(self, pos):
@@ -97,7 +130,19 @@ class TrackStore:
                "acc": pos.get("acc"), "sh": sh, "src": pos.get("src") or ""}
         if isinstance(pos.get("seq"), int):
             rec["seq"] = pos["seq"]
+        if pos.get("st") in ("m", "s", "p"):
+            rec["st"] = pos["st"]
+        for key in ("pe", "vm", "gt"):
+            v = pos.get(key)
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
+                rec[key] = int(v) if key == "gt" else round(float(v), 2)
         return self._append(pos.get("id"), t, rec)
+
+    def add_beat(self, b):
+        """A parked beat (g=3), at most MAX_BEATS_PER_DAY per device and day."""
+        rec = {"k": "b", "t": int(b["t"]), "st": "p", "bat": round(float(b.get("bat") or 0), 3), "chg": b.get("chg") is True,
+               "sh": b["sh"], "src": b.get("src") or ""}
+        return self._append(b.get("id"), b["t"], rec)
 
     def add_gap(self, g):
         rec = {"k": "g", "t": int(g["t"]), "dur": int(g["dur"]), "why": g["why"], "sh": g["sh"], "src": g.get("src") or ""}
@@ -119,7 +164,7 @@ class TrackStore:
                         r = json.loads(line)
                     except ValueError:
                         continue
-                    if isinstance(r, dict) and r.get("k") in ("p", "g", "e"):
+                    if isinstance(r, dict) and r.get("k") in ("p", "g", "e", "b"):
                         out.append(r)
         except OSError:
             return []
@@ -162,6 +207,9 @@ class TrackStore:
                     n += 1
                 except OSError:
                     pass
+                with self._lock:
+                    for key in [k for k in self._state if k[1] == day]:
+                        del self._state[key]
         return n
 
 
@@ -192,7 +240,7 @@ def build_segments(records, anchors=(), max_silence_ms=None):
 
     Returns [{"kind": "rec"|"gap", "sh", "t0", "t1", "coords": [(lon, lat), ...], "why", "anchors", "n_pts", "src"}].
     """
-    pts, gaps, evs = [], [], []
+    pts, gaps, evs, beats = [], [], [], []
     seen = set()
     for r in records or ():
         k = r.get("k")
@@ -206,7 +254,10 @@ def build_segments(records, anchors=(), max_silence_ms=None):
             gaps.append(r)
         elif k == "e":
             evs.append(r)
+        elif k == "b" and isinstance(r.get("t"), (int, float)):
+            beats.append(r)
     pts.sort(key=lambda r: r["t"])
+    beats.sort(key=lambda r: r["t"])
     if max_silence_ms is None:
         max_silence_ms = silence_limit(pts)
     breaks = sorted(e["t"] for e in evs if e.get("ev") in ("pause", "end"))
@@ -226,6 +277,17 @@ def build_segments(records, anchors=(), max_silence_ms=None):
     def broken(t0, t1):
         return any(t0 < b <= t1 for b in breaks)
 
+    def parked(a, b):
+        """The long quiet between two positions was a parked stretch: beats of this shift cover it (none missing for
+        longer than BEAT_COVER_MS) and the vehicle stayed put (a tow or ferry is a gap, never a solid line)."""
+        inside = [x["t"] for x in beats if a["t"] < x["t"] < b["t"] and x.get("sh") == a.get("sh")]
+        if not inside and a.get("st") != "p":
+            return False                # a short stop has no beat yet, but the phone said it was parking
+        marks = [a["t"]] + inside + [b["t"]]
+        if any(q - p > BEAT_COVER_MS for p, q in zip(marks, marks[1:])):
+            return False
+        return _metres((a["lon"], a["lat"]), (b["lon"], b["lat"])) <= PARK_MAX_M
+
     out = []
     cur = None
     for a, b in zip(pts, pts[1:]):
@@ -235,7 +297,7 @@ def build_segments(records, anchors=(), max_silence_ms=None):
             cur = None
             continue
         why = gap_why(a["t"], b["t"])
-        if why is None and b["t"] - a["t"] > max_silence_ms:
+        if why is None and b["t"] - a["t"] > max_silence_ms and not parked(a, b):
             why = "silent"
         pa, pb = (a["lon"], a["lat"]), (b["lon"], b["lat"])
         if why is None:

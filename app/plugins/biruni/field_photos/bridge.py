@@ -291,7 +291,7 @@ function noteTime(ms,src){if(!(typeof ms==='number'&&isFinite(ms)&&ms>1700000000
  return true}
 /* the PC's identity (see bridge.py): the receiver signs with &s=, a phone checks against the pin &i= (kept per key,
    so a page that rebuilds its address keeps it). No pin: no check (older QR codes). */
-const ID={sk:null,pub:null,pin:null,tofu:false,k16:'',k12:'',cv2link:false};
+const ID={sk:null,pub:null,pin:null,tofu:false,k16:'',k12:'',cv2link:false,ip:''};   /* ip: the full 65-byte key whose hash is the pin, once a signature of it verified */
 /* A pin stored for this key is never replaced by a link (a link with another one goes through the page's
    confirmation, which stores it); a stored pin that was only learnt from the first signer (tofu) yields to a link's. */
 async function idInit(k){const hs=String(typeof HASHX==='string'?HASHX:(typeof location!=='undefined'?location.hash:'')).replace(/^#/,''),
@@ -301,6 +301,7 @@ async function idInit(k){const hs=String(typeof HASHX==='string'?HASHX:(typeof l
  if(st&&!(tofu&&iOk&&i!==st)){ID.pin=st;ID.tofu=tofu}
  else if(iOk){ID.pin=i;ID.tofu=false;try{localStorage.setItem(slot,i);localStorage.removeItem(tslot)}catch(e){}}
  ID.cv2link=!!(iOk&&h.get('c')==='2');
+ try{const v=localStorage.getItem('biruni-ip-'+ID.k16);if(v&&ID.pin&&/^[A-Za-z0-9_-]{87}$/.test(v)&&b64u.enc(await sha(b64u.dec(v))).slice(0,22)===ID.pin)ID.ip=v}catch(e){}
  if(s){try{ID.sk=await crypto.subtle.importKey('pkcs8',b64u.dec(s),{name:'ECDSA',namedCurve:'P-256'},true,['sign']);
    const j=await crypto.subtle.exportKey('jwk',ID.sk);ID.pub=b64u.enc(cat(new Uint8Array([4]),b64u.dec(j.x),b64u.dec(j.y)))}
   catch(e){ID.sk=null}}}
@@ -310,7 +311,9 @@ async function IDOK(pub,sig,text){if(!ID.pin)return true;
  try{if(typeof pub!=='string'||typeof sig!=='string')return false;const raw=b64u.dec(pub);
   if(raw.length!==65||b64u.enc(await sha(raw)).slice(0,22)!==ID.pin)return false;
   const k=await crypto.subtle.importKey('raw',raw,{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
-  return await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},k,b64u.dec(sig),enc.encode(text))}catch(e){return false}}
+  const ok=await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},k,b64u.dec(sig),enc.encode(text));
+  if(ok&&ID.ip!==pub){ID.ip=pub;try{localStorage.setItem('biruni-ip-'+ID.k16,pub)}catch(e){}}
+  return ok}catch(e){return false}}
 /* a link without a pin: the first computer that signs a message of this phone's own conversation becomes the pin
    (marked tofu: it is only the first signer, the page says "not verified" until a link brings the real pin) */
 async function IDTOFU(pub,sig,text){if(ID.pin||!ID.k16||typeof pub!=='string'||typeof sig!=='string')return false;
@@ -964,6 +967,7 @@ function hello(m,how){if(!m||typeof m!=='object')return;const trusted=!ID.pin||!
  if(m&&m.hs===1&&typeof setHsCap==='function')setHsCap(true);
  if(m&&m.pe===1&&typeof setPeCap==='function')setPeCap(true);
  if(m&&m.sm===1&&typeof setSmCap==='function')setSmCap(true);
+ if(m&&m.vt===1&&typeof setVtCap==='function')setVtCap(true);
  if(m&&typeof m.now==='number')noteTime(m.now,how==='signed'?'signed':how==='chan'?'chan':'weak');
  if(m&&typeof m.eod==='number'&&typeof setEodHour==='function')setEodHour(m.eod);
  /* the tunnel and relay hosts the PC names are signed on their own: an unauthenticated hello cannot send the phone elsewhere */
@@ -1348,7 +1352,7 @@ async function signedTun(){
  const m={t:'tun',h:CFG.tun,tt:CFG.tt||0};await SIG._sign(m);return m}
 function rhelloObj(sid){const v=v2Fields();
  return {t:'rhello',sid:sid,kinds:CFG.kinds,lang:CFG.lang,form:CFG.form||[],pk:CFG.pk||'',rl:CFG.rl||null,
-  pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',tt:CFG.tt||0,tp:CFG.tp||0,org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,...drOf(),now:Date.now(),eod:CFG.eod??18,cv:v.cv,sq:v.sq}}
+  pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',tt:CFG.tt||0,tp:CFG.tp||0,org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,vt:1,...drOf(),now:Date.now(),eod:CFG.eod??18,cv:v.cv,sq:v.sq}}
 const ports=new Set();let GUIDE_TXT='{"v":0,"items":[]}',GV=0,BRL_MSG='';   /* every phone: on its own channel, or carried */
 async function brandLogo(g){let h='';try{const b=g&&g.br&&JSON.parse(g.br.l);h=b&&b.lg&&b.lg.h||''}catch(e){}
  if(!h){BRL_MSG='';return}if(BRL_MSG){try{if(JSON.parse(BRL_MSG).h===h)return}catch(e){}}
@@ -1464,7 +1468,7 @@ function serve(ch,end,pc){ch.binaryType='arraybuffer';const P={send:s=>ch.send(s
     if(m.t==='hi'&&typeof m.e==='string'&&m.e.length<200&&!v.key){const kp=await E2E.pair();v.key=await E2E.key(kp.kp,m.e);ports.add(v.P);
      const g=await IDSIGN('BRH1|'+m.e+'|'+kp.pub)||{};
      const v2=v2Fields(),ho={t:'hello',kinds:CFG.kinds,lang:CFG.lang,
-      form:CFG.form||[],pk:CFG.pk||'',rl:CFG.rl||null,pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',tt:CFG.tt||0,tp:CFG.tp||0,org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,...drOf(),now:Date.now(),eod:CFG.eod??18,cv:v2.cv,sq:v2.sq,e:kp.pub};
+      form:CFG.form||[],pk:CFG.pk||'',rl:CFG.rl||null,pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',tt:CFG.tt||0,tp:CFG.tp||0,org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,vt:1,...drOf(),now:Date.now(),eod:CFG.eod??18,cv:v2.cv,sq:v2.sq,e:kp.pub};
      const g3=await IDSIGN('BRH3|'+m.e+'|'+kp.pub+'|'+await shx(JSON.stringify(ho)))||{};
      ch.send(JSON.stringify({t:'fwd',to:v.id,m:JSON.stringify(Object.assign(ho,{ip:g.pub,is:g.sig,is3:g3.sig}))}));
       tell({type:'phone',ua:String(m.ua||'').slice(0,160),via:true});if(GV)v.P.send('{"t":"guide","g":'+GUIDE_TXT+'}');if(BRL_MSG)v.P.send(BRL_MSG)}
@@ -1473,7 +1477,7 @@ function serve(ch,end,pc){ch.binaryType='arraybuffer';const P={send:s=>ch.send(s
    if(p[0]===0)await handle(v.P,dec.decode(p.slice(1)));else await handle(v.P,p.slice(1).buffer)}).catch(()=>{})};
  const gone=id=>{const v=carried.get(id);if(v){ports.delete(v.P);carried.delete(id)}};
  ch.onopen=()=>{ports.add(P);ch.send(JSON.stringify({t:'hello',kinds:CFG.kinds,lang:CFG.lang,form:CFG.form||[],
-  pk:CFG.pk||'',rl:CFG.rl||null,pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',tt:CFG.tt||0,tp:CFG.tp||0,org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,...drOf(),now:Date.now(),eod:CFG.eod??18}));
+  pk:CFG.pk||'',rl:CFG.rl||null,pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',tt:CFG.tt||0,tp:CFG.tp||0,org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,vt:1,...drOf(),now:Date.now(),eod:CFG.eod??18}));
    if(GV)ch.send('{"t":"guide","g":'+GUIDE_TXT+'}');if(BRL_MSG)ch.send(BRL_MSG)};
  ch.onclose=()=>{ports.delete(P);for(const id of [...carried.keys()])gone(id);end()};
  ch.onmessage=e=>{

@@ -19,6 +19,13 @@ no dim cover and no page-side gaps then: the app makes its own gap markers.
 The shift follows the office's tracking policy: it starts only when positions may be sent, pauses outside the work
 hours (plMode() is 'off' then) and ends by itself after 12 hours.
 
+Vehicle tracking (contract: research_notes/vehicle-tracking-contract-1217.md): when the office said vt:1, the page knows the
+office's full identity key (its hash is the verified pin, never a first-signer one) and the app has cap send1, shiftStart
+carries `send` (the room key, the pin, the recipients, the device, the tunnel name, our own relay) and `kind`. The app then
+seals and sends by itself, and drain answers native:true while that works; when it does not, drain answers as before
+and the page's routes save the day. kind is vehicle only when the office's SIGNED tracking policy says veh:1 and the app
+has cap veh1. The room key goes to the app's own bridge object and nowhere else.
+
 The same app bridge also saves and sends backup files (cap file1, app 0.4.1): a WebView cannot download a blob, so the
 page hands a sealed backup (.bfx) or a rescued photo (.jpg) to the app in numbered chunks (appShareFiles: fileBegin,
 fileChunk or a binary frame, fileEnd, then one fileShare for all files). The app keeps a copy in Downloads/Biruni and
@@ -30,6 +37,7 @@ CSS = (
     "#shiftCard .shstate{margin-top:6px;font-variant-numeric:tabular-nums}"
     "#shiftCard .shwarn{margin-top:6px;font-size:13px;color:var(--warn,#b26a00)}"
     "#shiftCard .shnote{margin-top:6px;font-size:13px;color:var(--dim)}"
+    "#shiftCard .shveh{unicode-bidi:plaintext;font-variant-numeric:tabular-nums}"
     "#shiftCard .shbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}"
     "#shiftCard .shbtns button{flex:1 1 140px}"
     "#shiftDim{position:fixed;inset:0;background:#000;z-index:9000;color:#555;display:flex;align-items:flex-start;"
@@ -43,6 +51,7 @@ HTML = (
     '<div class="card hide" id="shiftCard">'
     '<div class="shrow"><span class="lbl" id="shiftLbl"></span></div>'
     '<div class="shstate" id="shiftState"></div>'
+    '<div class="shnote shveh hide" id="shiftVeh"></div>'
     '<div class="shwarn hide" id="shiftWarn"></div>'
     '<div class="shnote hide" id="shiftNote"></div>'
     '<div class="shbtns"><button class="ghost" id="shiftBtn" type="button"></button>'
@@ -53,9 +62,10 @@ HTML = (
 
 JS = r"""/* ---- shift mode (see page_shift.py) ---- */
 const SHIFT_GAP_NOFIX=60000,SHIFT_GAP_HIDDEN=15000,SHIFT_CAM_GRACE=120000,SHIFT_MAX=12*3600000,SHIFT_IDLE=30000;
-const SHIFT={on:false,sh:'',since:0,lastFix:0,hidAt:0,cam:false,n:0,g:0,paused:false,lock:null,idleT:0,room:null,app:false};
+const SHIFT={on:false,sh:'',since:0,lastFix:0,hidAt:0,cam:false,n:0,g:0,paused:false,lock:null,idleT:0,room:null,app:false,
+ kind:'person',native:false,st:'',wait:0,okAt:0};
 /* ---- Biruni's Android app (B3): it records with the screen locked; the page only starts it and relays ---- */
-const APP={ok:false,api:0,caps:[],n:0,cb:new Map(),busy:false,rt:'',rtRoom:null,mode:''};
+const APP={ok:false,api:0,caps:[],n:0,cb:new Map(),busy:false,rt:'',rtRoom:null,mode:'',sendOn:false,sendSig:''};
 /* The app answers err:"busy" when its work queue is full: the same call again a little later (a few times). An
    answer err:"hidden" (the app was not in front) is a normal answer: the caller shows nothing scary and asks again later. */
 async function appCall(op,o){let r=null;
@@ -135,19 +145,50 @@ async function appRt(){if(APP.rtRoom===ROOM)return APP.rt;APP.rtRoom=ROOM;APP.rt
 /* the app's view of the shift wins: it may have ended it (notification, 12 h) or been killed by the phone */
 async function appSync(st){if(!APP.ok||!st)return;const rt=await appRt();shiftLoad();
  if(st.on&&st.rt===rt){Object.assign(SHIFT,{app:true,sh:st.sh,since:+st.since||SHIFT.since,lastFix:+st.lastFix||0,paused:!!st.paused});
-  if(st.running){SHIFT.on=true;SHIFT.interrupted=false}else{SHIFT.on=false;SHIFT.interrupted=true}}
- else if(SHIFT.app&&(SHIFT.on||SHIFT.interrupted)){Object.assign(SHIFT,{on:false,interrupted:false,paused:false})}
+  if(st.running){SHIFT.on=true;SHIFT.interrupted=false}else{SHIFT.on=false;SHIFT.interrupted=true}
+  /* what the app says about its own sending, kept only in a known shape */
+  Object.assign(SHIFT,{kind:st.kind==='vehicle'?'vehicle':'person',native:st.native===true,
+   st:typeof st.st==='string'&&'amspv'.indexOf(st.st)>=0&&st.st.length===1?st.st:'',
+   wait:Math.max(0,Math.min(1e7,Math.floor(+st.wait||0))),okAt:+st.okAt>0&&isFinite(+st.okAt)?+st.okAt:0});
+  if(SHIFT.native!==APP.sendOn){APP.sendOn=SHIFT.native;APP.sendSig=''}}
+ else if(SHIFT.app&&(SHIFT.on||SHIFT.interrupted)){Object.assign(SHIFT,{on:false,interrupted:false,paused:false,native:false,st:'',wait:0})}
  shiftSave();shiftDraw()}
+/* ---- native sending (vehicle tracking, contract section 2) ---- */
+/* the office's full identity key: its hash is the verified pin (a pin learnt from a first signer does not count) */
+async function appPin(){if(typeof ID!=='object'||!ID||!ID.pin||ID.tofu||typeof ID.ip!=='string')return '';
+ try{const raw=b64u.dec(ID.ip);if(raw.length!==65||b64u.enc(await sha(raw)).slice(0,22)!==ID.pin)return ''}catch(e){return ''}
+ return ID.ip}
+function appTun(){let h='';try{h=(typeof SIG==='object'&&SIG&&SIG._tun&&SIG._tun.h)||kept('biruni-tun-'+ROOM)||(typeof TUNH==='string'?TUNH:'')}catch(e){}
+ return /^[a-z0-9-]{3,80}$/.test(h)?h:''}
+function appOwn(){try{const o=typeof BR==='object'&&BR&&BR.own;if(!o)return '';const u=new URL(o);return u.protocol==='wss:'?'wss://'+u.host:''}catch(e){return ''}}
+function appTo(){let ps=null;try{ps=typeof rlFor==='function'?rlFor('pos'):null}catch(e){}
+ if(!ps||!ps.length)ps=PCKEY?[PCKEY]:[];
+ return ps.filter((p,i)=>typeof p==='string'&&/^[A-Za-z0-9_-]{87}$/.test(p)&&ps.indexOf(p)===i).slice(0,8)}
+function appVeh(){const v=typeof plGet==='function'?plGet():null,l=v&&v.lst;return !!(l&&l.veh===1)}   /* the signed policy only */
+/* the `send` object, or null when any condition fails: the office said vt:1, the pin is known and verified, the app has send1 */
+async function appSendObj(){
+ if(!VT_CAP||!APP.ok||!APP.caps.includes('send1')||!ROOM||typeof KEYB!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(KEYB))return null;
+ const pin=await appPin(),to=appTo();if(!pin||!to.length||!/^[A-Za-z0-9_-]{8,64}$/.test(DEVID))return null;
+ return {key:KEYB,pin:pin,to:to,dev:DEVID,who:shiftWho(),sk:String(SURVKEY||'').slice(0,64),tun:appTun(),own:appOwn()}}
+/* the page tells a running shift about a new tunnel name or new recipients */
+async function appSendSync(){if(!APP.sendOn||!SHIFT.app||!SHIFT.on)return;
+ const to=appTo(),tun=appTun(),sig=tun+'|'+to.join(',');if(sig===APP.sendSig)return;
+ const pin=await appPin(),rt=await appRt();if(!pin||!rt||!to.length)return;
+ APP.sendSig=sig;const r=await appCall('sendTo',{rt:rt,tun:tun,to:to,pin:pin});if(!r||!r.ok)APP.sendSig=''}
 async function appStart(resume){const rt=await appRt();if(!rt)return false;
  const v=typeof plGet==='function'?plGet():null,l=v&&v.lst;
  const sh=resume&&SHIFT.sh?SHIFT.sh:shiftId(),mode=typeof plMode==='function'?plMode():'live';
- const r=await appCall('shiftStart',{rt:rt,sh:sh,mode:mode,hours:(l&&Array.isArray(l.hours))?l.hours:[],
+ const o={rt:rt,sh:sh,mode:mode,hours:(l&&Array.isArray(l.hours))?l.hours:[],
   tz:(l&&typeof l.tz==='number')?l.tz:0,maxMs:SHIFT_MAX,
-  texts:{title:T.shiftAppTitle||'',text:T.shiftAppText||'',pause:T.shiftPause||'',stop:T.shiftEnd||''}});
+  texts:{title:T.shiftAppTitle||'',text:T.shiftAppText||'',pause:T.shiftPause||'',stop:T.shiftEnd||''}};
+ const sd=await appSendObj();
+ if(sd){o.send=sd;o.kind=appVeh()&&APP.caps.includes('veh1')?'vehicle':'person'}
+ const r=await appCall('shiftStart',o);
  if(!r||!r.ok){const e=r&&r.err;if(e==='hidden'){shiftDraw();return false}   /* the app was not in front: nothing to say, the next tap works */
  toast(e==='notify'?(T.shiftNeedNotify||''):e==='location'?(T.shiftNeedLocation||''):(T.shiftAppFail||''));
   shiftDraw();return false}
- APP.mode=mode;Object.assign(SHIFT,{app:true,on:true,interrupted:false,paused:false,sh:sh});
+ APP.mode=mode;APP.sendOn=!!(sd&&r.send===true);APP.sendSig=APP.sendOn?sd.tun+'|'+sd.to.join(','):'';
+ Object.assign(SHIFT,{app:true,on:true,interrupted:false,paused:false,sh:sh,kind:APP.sendOn?o.kind:'person',native:false,st:'',wait:0,okAt:0});
  if(!resume)Object.assign(SHIFT,{since:NOW(),n:0,g:0});
  shiftSave();shiftWarn(r.battery===false?(T.shiftBatteryOpt||''):'');shiftDraw();appDrain();return true}
 /* relay what the app recorded: in order, into the page's own sealed queue, then tell the app it may forget it */
@@ -155,6 +196,9 @@ async function appDrain(){if(!APP.ok)return;if(APP.busy){APP.again=true;return} 
  const rt=await appRt();if(!rt)return;APP.busy=true;APP.again=false;
  try{for(let round=0;round<25;round++){
   const r=await appCall('drain',{rt:rt,after:0,max:200});
+  /* native:true = the app sends by itself and it works (a verified ack lately, or nothing waits): nothing to relay and
+     nothing to ack; any items that came with it are left in the app */
+  if(r&&r.ok&&r.native===true)break;
   if(!r||!r.ok||!Array.isArray(r.items)||!r.items.length)break;
   let upto=0;
   for(const it of r.items){const b=(it&&typeof it.b==='object'&&it.b)||{};
@@ -166,7 +210,7 @@ async function appDrain(){if(!APP.ok)return;if(APP.busy){APP.again=true;return} 
   if(!upto)break;
   await appCall('ack',{rt:rt,upto:upto});
   if(r.items.length<200)break}}
- catch(e){}finally{APP.busy=false;shiftSave();shiftDraw();if(APP.again)setTimeout(appDrain,0)}}
+ catch(e){}finally{APP.busy=false;shiftSave();shiftDraw();if(APP.again)setTimeout(appDrain,0);else appSendSync().catch(()=>{})}}
 /* Background sending (cap work1): tell the app what the phone still has, so it can keep the page alive behind another
    app. n = items not yet safe (sent states 0-2 and the position queue; refused ones are not counted), s = those this
    phone must still send itself. Called from count() before this script may have run (TDZ), so all of it is guarded.
@@ -195,13 +239,15 @@ async function appHello(){if(typeof BiruniNative!=='object'||!BiruniNative)retur
   else if(m&&(m.ev==='gnss'||m.ev==='gnssProbe'||m.ev==='gnssStop')&&typeof gqAppEvent==='function')gqAppEvent(m)};
  const r=await appCall('hello',{caps:['link1']});
  if(!r||!r.ok||r.api!==1)return;
- APP.ok=true;APP.api=r.api;APP.caps=Array.isArray(r.caps)?r.caps.filter(c=>typeof c==='string').slice(0,16):[];
+ APP.ok=true;APP.api=r.api;APP.caps=Array.isArray(r.caps)?r.caps.filter(c=>typeof c==='string').slice(0,32):[];
  document.body.classList.add('inapp');if(typeof gqAppReady==='function')gqAppReady(APP.caps);if(typeof copyHello==='function')copyHello();
  await appSync(r.shift);appDrain();appWork(true)}
-let SM_CAP=false;
+let SM_CAP=false,VT_CAP=false;
 function setSmCap(on){if(on){SM_CAP=true;if(ROOM)keep('biruni-sm-'+ROOM,'1')}}   /* sticky per link, like pe/hs */
+function setVtCap(on){if(on){VT_CAP=true;if(ROOM)keep('biruni-vt-'+ROOM,'1')}}   /* the office advertised vt:1 */
 function shiftKey(){return 'biruni-shift-'+ROOM}
 function shiftLoad(){if(SHIFT.room===ROOM)return;SHIFT.room=ROOM;SM_CAP=!!ROOM&&kept('biruni-sm-'+ROOM)==='1';
+ VT_CAP=!!ROOM&&kept('biruni-vt-'+ROOM)==='1';
  try{const s=JSON.parse(kept(shiftKey())||'null');
   if(s&&s.on&&typeof s.sh==='string'&&/^[\w-]{6,16}$/.test(s.sh)){
    Object.assign(SHIFT,{sh:s.sh,since:+s.since||0,lastFix:+s.lastFix||0,n:+s.n||0,g:+s.g||0,interrupted:true,app:!!s.app})}}catch(e){}}
@@ -245,7 +291,8 @@ function shiftStart(resume){shiftLoad();
  shiftDraw();shiftDim(true);return true}
 function shiftStop(why){if(!SHIFT.on&&!SHIFT.interrupted)return;
  if(SHIFT.app){appCall('shiftStop',{why:why||'user'}).then(()=>setTimeout(appDrain,1500));
-  Object.assign(SHIFT,{on:false,interrupted:false,paused:false,app:false});shiftSave();shiftWarn('');shiftDraw();return}
+  Object.assign(SHIFT,{on:false,interrupted:false,paused:false,app:false,native:false,st:'',wait:0});APP.sendOn=false;APP.sendSig='';
+  shiftSave();shiftWarn('');shiftDraw();return}
  shiftEvent('end',why||'user');   /* also for a shift a reload interrupted: the office closes it */
  Object.assign(SHIFT,{on:false,interrupted:false,paused:false});shiftSave();
  try{if(SHIFT.lock)SHIFT.lock.release()}catch(e){}SHIFT.lock=null;
@@ -258,6 +305,7 @@ function shiftPolicyTick(now){if(!SHIFT.on)return;
   if(!shiftAllowed()){if(plWhy()==='consent')shiftStop('consent');return}
   if(m!==APP.mode){APP.mode=m;const v=typeof plGet==='function'?plGet():null,l=v&&v.lst;
    appCall('shiftPolicy',{mode:m,hours:(l&&Array.isArray(l.hours))?l.hours:[],tz:(l&&typeof l.tz==='number')?l.tz:0})}
+  appSendSync().catch(()=>{});
   return}
  if(now-SHIFT.since>=SHIFT_MAX){shiftStop('cap');toast(T.shiftCapped||'');return}
  const ok=shiftAllowed();
@@ -289,8 +337,17 @@ function shiftDimText(){const t=$('shiftDimTxt');if(!t)return;
  t.textContent=(T.shiftDimTxt||'Shift on · tap to show the page').replace('{t}',()=>'⁦'+h+':'+String(m).padStart(2,'0')+'⁩')+bat;
  t.style.marginTop=(10+Math.floor(Math.random()*60))+'vh'}
 function shiftTouch(){if(SHIFT.on)shiftDim(true)}
+/* the card's line for a shift the app sends by itself: moving or parked, how many wait, when the office last confirmed */
+function shiftVehText(){if(!SHIFT.on||!SHIFT.app||!(SHIFT.native||SHIFT.kind==='vehicle'))return '';
+ const S=SHIFT.st,p=[],nm=S==='m'?T.vehMoving:S==='s'?T.vehStopped:S==='p'?T.vehParked:S==='a'?T.vehFinding:S==='v'?T.vehChecking:'';
+ if(nm)p.push(nm);
+ p.push((T.vehWait||'{n} waiting to be sent').replace('{n}',()=>SHIFT.wait));
+ p.push(SHIFT.okAt?(T.vehOkAt||'The office confirmed at {t}').replace('{t}',()=>'⁦'+dayFmt({hour:'2-digit',minute:'2-digit'}).format(new Date(SHIFT.okAt))+'⁩')
+  :(T.vehNever||'The office has not confirmed yet'));
+ return p.join(' · ')}
 function shiftDraw(){shiftLoad();const card=$('shiftCard');if(!card)return;
  const can=shiftAllowed();card.classList.toggle('hide',!SHIFT.on&&!SHIFT.interrupted&&!can);
+ const vt=$('shiftVeh');if(vt){const s=shiftVehText();vt.textContent=s;vt.classList.toggle('hide',!s)}
  $('shiftLbl').textContent=T.shiftTitle||'Shift';
  const st=$('shiftState'),btn=$('shiftBtn'),db=$('shiftDimBtn');
  if(SHIFT.interrupted&&!SHIFT.on){
@@ -352,4 +409,16 @@ def texts(tr):
         "shiftAppFail": tr("The app could not start the shift."),
         "shiftBatteryOpt": tr("Keep Biruni running: allow it in the battery settings."),
         "workNeedNotify": tr("Allow notifications so Biruni keeps sending with the screen locked."),
+        "vehMoving": tr("Moving"),
+        "vehStopped": tr("Stopped"),
+        "vehParked": tr("Parked"),
+        "vehFinding": tr("Finding the position"),
+        "vehChecking": tr("Checking for movement"),
+        "vehWait": tr("{n} waiting to be sent"),
+        "vehOkAt": tr("The office confirmed at {t}"),
+        "vehNever": tr("The office has not confirmed yet"),
+        "consVeh": tr("This phone is registered as a vehicle. While a shift is on, Biruni records the position, speed "
+                      "and direction of the vehicle, whether it is moving, stopped or parked, and the battery level, "
+                      "even when the screen is locked. These records are sent to the office, which keeps them for "
+                      "the period it has set. Withdrawing consent ends the recording."),
     }

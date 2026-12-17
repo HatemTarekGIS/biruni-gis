@@ -5,7 +5,10 @@ per-surveyor overrides and per-open-job overrides). Until the office saves a pol
 existing rooms keep today's phone `share` toggle unchanged.
 
 Wire list:
-  {"v": 1, "seq", "room", "made", "mode", "hours": [[d, from, to]], "tz", "per": {tag: mode}, "jobs": {jobId: mode}}
+  {"v": 1, "seq", "room", "made", "mode", "hours": [[d, from, to]], "tz", "per": {tag: mode}, "jobs": {jobId: mode},
+   "veh": 1}
+  - veh: only present (and 1) when the office says the phones of this room are vehicles (vehicle tracking). It is
+    inside the signed text, so a team member cannot add it; absent = off.
   - mode in ("off", "photo", "1", "5", "15", "live")
   - d in 0..6 (Sunday = 0)
   - 0 <= from < to <= 1440 (minutes from midnight); empty hours means always
@@ -103,7 +106,8 @@ def _clean_tz(tz, default_now=True):
 def load(folder):
     """Load `<cert folder>/tracking_policy.json`.
 
-    Returns `{"seq": int, "mode": str, "hours": [[d, from, to]], "tz": int, "per": {id_or_tag: mode}, "jobs": {jobId: mode}}`.
+    Returns `{"seq": int, "mode": str, "hours": [[d, from, to]], "tz": int, "per": {id_or_tag: mode}, "jobs": {jobId: mode},
+    "veh": bool}`.
     `seq == 0` means no policy has been saved by the office yet.
     """
     try:
@@ -129,7 +133,8 @@ def load(folder):
         ks = str(k or "").strip()
         if JOB_RE.match(ks) and v in MODES and len(jobs) < MAX_JOBS:
             jobs[ks] = v
-    return {"seq": seq, "mode": mode, "hours": hours, "tz": tz, "per": per, "jobs": jobs}
+    veh = d.get("veh") is True or (type(d.get("veh")) is int and d.get("veh") == 1)
+    return {"seq": seq, "mode": mode, "hours": hours, "tz": tz, "per": per, "jobs": jobs, "veh": veh}
 
 
 def save(folder, doc):
@@ -142,8 +147,9 @@ def save(folder, doc):
     return doc
 
 
-def set_policy(folder, mode, hours=(), tz=None, per_ids=None, jobs=None):
-    """Validate and save a tracking policy, advancing `seq` with `recipients.next_seq`."""
+def set_policy(folder, mode, hours=(), tz=None, per_ids=None, jobs=None, veh=None):
+    """Validate and save a tracking policy, advancing `seq` with `recipients.next_seq`.
+    veh: True / False sets the vehicle flag; None keeps what is saved (off for a new policy)."""
     m = _clean_mode(mode)
     hrs = _clean_hours(list(hours or ()), strict=True)
     tz_val = current_tz_minutes() if tz is None else _clean_tz(tz, default_now=False)
@@ -180,6 +186,8 @@ def set_policy(folder, mode, hours=(), tz=None, per_ids=None, jobs=None):
         "per": per,
         "jobs": jmap,
     }
+    if (cur["veh"] if veh is None else bool(veh)):
+        doc["veh"] = True
     return save(folder, doc)
 
 
@@ -244,7 +252,7 @@ def build(folder, room, surveyor_keys=None, tz=None):
     d = load(folder)
     tz_val = current_tz_minutes() if tz is None else _clean_tz(tz, default_now=True)
     per_tags = _resolve_per_tags(d.get("per") or {}, surveyor_keys)
-    return {
+    out = {
         "v": 1,
         "seq": d["seq"],
         "room": str(room or ""),
@@ -255,6 +263,9 @@ def build(folder, room, surveyor_keys=None, tz=None):
         "per": per_tags,
         "jobs": dict(d.get("jobs") or {}),
     }
+    if d.get("veh"):
+        out["veh"] = 1
+    return out
 
 
 def signed(folder, key, surveyor_keys=None):
@@ -321,6 +332,8 @@ def verify(pl, room, pin, last_seq=0):
     for k, v in per.items():
         if not isinstance(k, str) or not TAG_RE.match(k) or v not in MODES:
             raise PolicyError("invalid per entry")
+    if "veh" in lst and (type(lst["veh"]) is not int or lst["veh"] != 1):
+        raise PolicyError("invalid veh")
     jobs = lst.get("jobs")
     if not isinstance(jobs, dict) or len(jobs) > MAX_JOBS:
         raise PolicyError("invalid jobs")

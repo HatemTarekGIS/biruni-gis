@@ -205,7 +205,7 @@ def clean_pos(m):
     when = dt.datetime.fromtimestamp(t / 1000, dt.timezone.utc) if t else dt.datetime.now(dt.timezone.utc)
     net, eff, route = str(m.get("net") or ""), str(m.get("eff") or ""), str(m.get("route") or "")
     tm = str(m.get("tm") or "")
-    return {"id": m["id"], "name": _text(m.get("name"), 40), "lat": lat, "lon": lon, "acc": _num(m.get("acc"), 0),
+    out = {"id": m["id"], "name": _text(m.get("name"), 40), "lat": lat, "lon": lon, "acc": _num(m.get("acc"), 0),
             "heading": _num(m.get("heading"), 0, 360), "cog": _num(m.get("cog"), 0, 360),
             "seen": when.isoformat(timespec="seconds"),
             "alt": _num(m.get("alt")), "speed": _num(m.get("speed"), 0, 200), "t": t,
@@ -220,6 +220,23 @@ def clean_pos(m):
             "bat": _num(m.get("bat"), 0, 1), "chg": m.get("chg") is True,
             # shift mode (page_shift.py): the shift this position belongs to, and whether a browser or the app sent it
             "sh": _shift_id(m.get("sh")), "src": m.get("src") if m.get("src") in ("web", "app") else ""}
+    # vehicle tracking (contract 5): added only when the phone sent them, so an older phone's result is unchanged
+    st = m.get("st")
+    if isinstance(st, str) and st in VEH_STATES:
+        out["st"] = st
+    for key, hi in (("pe", 1000), ("vm", 200)):
+        v = _num(m.get(key), 0, hi)
+        if v is not None:
+            out[key] = round(v, 2)
+    gt = _num(m.get("gt"), 1, GT_MAX)
+    if gt is not None:
+        out["gt"] = int(gt)
+    return out
+
+
+VEH_STATES = ("m", "s", "p")        # moving, stopped, parked
+GT_MAX = 4_102_444_800_000          # GNSS time of a fix, ms: year 2100 at most
+BEATS_PER_DAY = 400                 # parked beats per device per day (the store enforces it)
 
 
 SH_RE = re.compile(r"^[A-Za-z0-9_-]{6,16}$")
@@ -262,18 +279,31 @@ def clean_event(m):
     return out
 
 
+def clean_beat(m):
+    """A parked beat of a vehicle (g=3): the phone is alive and parked; no coordinates. The state is always parked,
+    whatever the phone wrote."""
+    out = _marker_base(m)
+    bat = _num(m.get("bat"), 0, 1) if out else None
+    if out is None or bat is None:
+        return None
+    out.update(k="beat", st="p", bat=round(bat, 3), chg=m.get("chg") is True)
+    return out
+
+
 def clean_track(m):
-    """One item of a phone's position stream: a position, a gap marker (g=1) or a shift event (g=2)."""
+    """One item of a phone's position stream: a position, a gap marker (g=1), a shift event (g=2) or a beat (g=3)."""
     if isinstance(m, dict) and m.get("g") == 1:
         return clean_gap(m)
     if isinstance(m, dict) and m.get("g") == 2:
         return clean_event(m)
+    if isinstance(m, dict) and m.get("g") == 3:
+        return clean_beat(m)
     return clean_pos(m)
 
 
 def track_event(item):
     """The server event kind for a cleaned item of the position stream."""
-    return {"gap": "gap", "shev": "shev"}.get(item.get("k"), "pos")
+    return {"gap": "gap", "shev": "shev", "beat": "beat"}.get(item.get("k"), "pos")
 
 
 HS_MODES = ("off", "photo", "1", "5", "15", "live")
@@ -1463,6 +1493,7 @@ class PhotoServer:
         self.xout = None
         self.tunnel_host = ""
         self.org_host = ""
+        self.watching = False   # the office looks at the vehicle map live (rides the ack as `w`; fleet panel sets it)
         self._xout_seq = 0
         self._xlock = threading.Lock()
         self._x_fails = {}   # address -> [times of bodies that did not open, blocked until]
@@ -1616,7 +1647,7 @@ class PhotoServer:
                         server.events.put(("phone", agent))
                     self._send(200, server.page, "text/html; charset=utf-8")
                 elif route == "ping":
-                    self._send(200, json.dumps({"ok": True, "nl": 1, "hs": 1, "pe": 1, "sm": 1, "now": int(time.time() * 1000),
+                    self._send(200, json.dumps({"ok": True, "nl": 1, "hs": 1, "pe": 1, "sm": 1, "vt": 1, "now": int(time.time() * 1000),
                                                 "eod": server.eod_hour}).encode("utf-8"))
                 elif route == "manifest.webmanifest":
                     name = (server.brand_doc.get("n") if isinstance(server.brand_doc, dict) else "") or "Biruni GIS"
@@ -2058,6 +2089,8 @@ class PhotoServer:
             pass
         self.ladder = Ladder(key)
         self.ladder.inner_open = self.handover.open   # lpos v2: positions sealed for this computer
+        self.ladder.watching = lambda: self.watching   # vehicle tracking: signed into every ack
+        self.ladder.tunnel_name = lambda: self.tunnel_host
         self._rl_key = key
         self.refresh_recipients()
         self.refresh_policy()
@@ -3534,7 +3567,7 @@ async function sendItem(it){const m=await devSigned(Object.assign({},it.meta),ne
  if(r.status!==200&&j&&j.reason)return {status:r.status,reason:j.reason};
  return r.status}
 async function alive(){try{const r=await fetch('ping',{cache:'no-store',signal:within(15000)});if(!r.ok)return false;
- try{const j=await r.json();if(j&&j.nl===1)setNl(true);if(j&&j.hs===1)setHsCap(true);if(j&&j.pe===1)setPeCap(true);if(j&&j.sm===1&&typeof setSmCap==='function')setSmCap(true);if(j&&typeof j.now==='number')noteTime(j.now);
+ try{const j=await r.json();if(j&&j.nl===1)setNl(true);if(j&&j.hs===1)setHsCap(true);if(j&&j.pe===1)setPeCap(true);if(j&&j.sm===1&&typeof setSmCap==='function')setSmCap(true);if(j&&j.vt===1&&typeof setVtCap==='function')setVtCap(true);if(j&&typeof j.now==='number')noteTime(j.now);
   if(j&&typeof j.eod==='number')setEodHour(j.eod)}catch(e){}
  return true}catch(e){return false}}
 async function sendHs(h){if(!h)return;try{await fetch('hs',{method:'POST',body:JSON.stringify(h),
@@ -3658,6 +3691,7 @@ function plNeedsConsent(lst,rawM){if(!lst||rawM==='off')return false;
  const hh=plHoursKey(lst.hours);
  if((PL_RANK[rawM]||0)>(PL_RANK[c.mode]||0))return true;
  if((c.hh||'')!==hh)return true;
+ if(lst.veh===1&&c.veh!==1)return true;   /* a vehicle records more (speed, stops, battery): its own consent */
  return false}
 function plHasConsent(lst,rawM){if(!lst||rawM==='off')return false;
  const c=consGet();if(!c||!c.a)return false;
@@ -3691,7 +3725,8 @@ function plOpenConsent(reopen){const v=plGet();if(!v||!v.lst||!$('consSheet'))re
  if($('consBody'))$('consBody').textContent=(T.consBody||'The office requested location sharing in mode: {mode}. If you decline, you can still take photos and each photo keeps its own coordinates.').replace('{mode}',mTxt);
  const hTxt=plHoursText(lst.hours);
  if($('consHours')){$('consHours').textContent=hTxt;$('consHours').classList.toggle('hide',!hTxt)}
- if($('consLimit'))$('consLimit').textContent=T.consLimit||'A web page cannot send positions while the screen is locked or this page is closed. The office sees the time you were last seen.';
+ if($('consLimit'))$('consLimit').textContent=lst.veh===1?(T.consVeh||'This phone is registered as a vehicle. While a shift is on, Biruni records the position, speed and direction of the vehicle, whether it is moving, stopped or parked, and the battery level, even when the screen is locked. These records are sent to the office, which keeps them for the period it has set. Withdrawing consent ends the recording.')
+  :(T.consLimit||'A web page cannot send positions while the screen is locked or this page is closed. The office sees the time you were last seen.');
  if($('consYes'))$('consYes').textContent=T.consYes||'Allow location sharing';
  const hasOk=plHasConsent(lst,rawM);
  if($('consNo'))$('consNo').textContent=(reopen&&hasOk)?(T.consWithdraw||'Withdraw consent'):(T.consNo||'No, photos only');
@@ -3710,12 +3745,14 @@ function plUpdateUi(promptIfNeed){
 async function recordConsent(accept){const v=plGet();if(!v||!v.lst)return null;
  const lst=v.lst,rawM=plRawMode(lst),hh=plHoursKey(lst.hours),now=NOW(),a=!!accept;
  const st={seq:lst.seq,mode:rawM,hh:hh,a:a,t:now};
+ if(lst.veh===1)st.veh=1;
  keep('biruni-cons-'+ROOM,JSON.stringify(st));
  if($('consSheet'))$('consSheet').classList.add('hide');
  plUpdateUi(false);
  const who=(SURVNAME||($('me')&&$('me').value)||kept('biruni-me')||'').trim().slice(0,40);
  const recId='cn-'+DEVID+'-'+lst.seq+(a?'':'-0');
  const bodyObj={v:1,dev:DEVID,by:who,seq:lst.seq,mode:rawM,hours:lst.hours||[],a:a,t:now};
+ if(lst.veh===1)bodyObj.veh=1;
  const blob=new Blob(['BCN1'+JSON.stringify(bodyObj)],{type:'application/octet-stream'});
  const meta={id:recId,t:now,cn:1,device_id:DEVID,surveyor:who,by:who,sk:SURVKEY||undefined};
  for(const x of await all()){if((x.cn||(x.meta&&x.meta.cn))&&x.id.startsWith('cn-'+DEVID+'-')&&x.id!==recId){
@@ -3738,6 +3775,7 @@ async function plTake(pl){try{
  if(typeof IDOK!=='function'||!await IDOK(pl.ip,pl.is,text))return rlBad();
  const lst=JSON.parse(pl.l);
  if(!lst||lst.v!==1||typeof lst.seq!=='number'||!Number.isInteger(lst.seq)||lst.seq<1||lst.room!==ROOM)return rlBad();
+ if(lst.veh!==undefined&&lst.veh!==1)return rlBad();   /* vehicle flag: signed, 1 or absent */
  if(cur&&cur.lst&&lst.seq<cur.lst.seq)return rlBad();
  if(lst.seq<sqFloor('pl'))return rlBad();
  if(PL_MODES.indexOf(lst.mode)<0)return rlBad();
