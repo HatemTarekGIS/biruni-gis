@@ -41,7 +41,9 @@
   "Yes": "نعم",
   "No": "لا",
   "Binary data": "بيانات ثنائية",
-  "Band {n}": "النطاق {n}"
+  "Band {n}": "النطاق {n}",
+  "This type of file is not opened from here": "لا يُفتح هذا النوع من الملفات من هنا",
+  "Show in folder": "إظهار في المجلد"
  },
  "es": {
   "Identify": "Identificar",
@@ -85,7 +87,9 @@
   "Yes": "Sí",
   "No": "No",
   "Binary data": "Datos binarios",
-  "Band {n}": "Banda {n}"
+  "Band {n}": "Banda {n}",
+  "This type of file is not opened from here": "Este tipo de archivo no se abre desde aquí",
+  "Show in folder": "Mostrar en la carpeta"
  },
  "fa": {
   "Identify": "شناسایی",
@@ -129,7 +133,9 @@
   "Yes": "بله",
   "No": "خیر",
   "Binary data": "داده دودویی",
-  "Band {n}": "باند {n}"
+  "Band {n}": "باند {n}",
+  "This type of file is not opened from here": "این نوع فایل از اینجا باز نمی‌شود",
+  "Show in folder": "نمایش در پوشه"
  },
  "fr": {
   "Identify": "Identifier",
@@ -173,7 +179,9 @@
   "Yes": "Oui",
   "No": "Non",
   "Binary data": "Données binaires",
-  "Band {n}": "Bande {n}"
+  "Band {n}": "Bande {n}",
+  "This type of file is not opened from here": "Ce type de fichier n'est pas ouvert depuis ici",
+  "Show in folder": "Afficher dans le dossier"
  },
  "pt_BR": {
   "Identify": "Identificar",
@@ -217,7 +225,9 @@
   "Yes": "Sim",
   "No": "Não",
   "Binary data": "Dados binários",
-  "Band {n}": "Banda {n}"
+  "Band {n}": "Banda {n}",
+  "This type of file is not opened from here": "Este tipo de arquivo não é aberto por aqui",
+  "Show in folder": "Mostrar na pasta"
  },
  "tr": {
   "Identify": "Tanımla",
@@ -261,6 +271,8 @@
   "Yes": "Evet",
   "No": "Hayır",
   "Binary data": "İkili veri",
-  "Band {n}": "Bant {n}"
+  "Band {n}": "Bant {n}",
+  "This type of file is not opened from here": "Bu dosya türü buradan açılmaz",
+  "Show in folder": "Klasörde göster"
  }
 }
