@@ -2,6 +2,7 @@
 and their members (by member card, or by making a key for someone without Biruni), follow other portals, publish,
 and this user's own member card and key file."""
 import os
+import shutil
 import tempfile
 import time
 import urllib.request
@@ -250,15 +251,19 @@ class PortalDialog(QDialog):
             self._warn(tr("Select a layer in the Layers panel first."))
             return
         if isinstance(lyr, QgsVectorLayer):
-            tmp = os.path.join(tempfile.mkdtemp(prefix="biruni_portal_"), _safe(lyr.name()) + ".gpkg")
-            opts = QgsVectorFileWriter.SaveVectorOptions()
-            opts.driverName = "GPKG"
-            opts.layerName = _safe(lyr.name())
-            err = QgsVectorFileWriter.writeAsVectorFormatV3(lyr, tmp, QgsProject.instance().transformContext(), opts)
-            if err[0] != QgsVectorFileWriter.WriterError.NoError:
-                self._warn(tr("The layer could not be written: {0}").format(err[1]))
-                return
-            self._add_file(tmp)
+            work = tempfile.mkdtemp(prefix="biruni_portal_")
+            try:        # the portal reads the file at once (add_file is not deferred): the copy never outlives this
+                tmp = os.path.join(work, _safe(lyr.name()) + ".gpkg")
+                opts = QgsVectorFileWriter.SaveVectorOptions()
+                opts.driverName = "GPKG"
+                opts.layerName = _safe(lyr.name())
+                err = QgsVectorFileWriter.writeAsVectorFormatV3(lyr, tmp, QgsProject.instance().transformContext(), opts)
+                if err[0] != QgsVectorFileWriter.WriterError.NoError:
+                    self._warn(tr("The layer could not be written: {0}").format(err[1]))
+                    return
+                self._add_file(tmp)
+            finally:
+                shutil.rmtree(work, ignore_errors=True)
         elif isinstance(lyr, QgsRasterLayer) and os.path.isfile(lyr.source()):
             self._add_file(lyr.source())
         else:

@@ -82,7 +82,8 @@ def add_navigation(path, links=(), outline=(), page_sizes_mm=()):
     links: [(page index, (x, y, w, h) mm from the page's top-left, target page index)].
     outline: [(title, target page index, [children in the same form])].
     Returns (links written, bookmarks written)."""
-    data = open(path, "rb").read()
+    with open(path, "rb") as f:
+        data = f.read()
     objs = _pdf_objects(data)
     pages = _page_numbers(objs)
     if not pages:
@@ -177,7 +178,8 @@ def add_navigation(path, links=(), outline=(), page_sizes_mm=()):
 def read_navigation(path):
     """What a PDF's reader sees: {"pages": n, "sizes": [(w, h) pt], "outline": [(depth, title, page index)],
     "links": [(page index, (x1, y1, x2, y2) pt, target page index or url)]}."""
-    data = open(path, "rb").read()
+    with open(path, "rb") as f:
+        data = f.read()
     objs = _pdf_objects(data)
     pages = _page_numbers(objs)
     where = {n: k for k, n in enumerate(pages)}

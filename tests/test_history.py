@@ -96,7 +96,8 @@ history.make_version(r2, q2, g2, note="hand", manual=True, now=now - dt.timedelt
 history.make_version(r2, q2, g2, now=now - dt.timedelta(days=5, hours=2))
 removed = history.prune(r2, now)
 left = history.list_versions(r2)
-check(len(left) == 3 + 1 + 1 + 1 + 2, f"retention keeps 8 versions ({len(left)} left, {removed} removed)")
+# the 5 newest automatic versions are never deleted: the second one of the 3-days-old day is one of them
+check(len(left) == 3 + 2 + 1 + 1 + 2, f"retention keeps 9 versions ({len(left)} left, {removed} removed)")
 check(any(v.get("note") == "hand" for v in left), "versions saved by hand are kept")
 
 # a real save: "saved" comes before the .qgz is written - the version is kept after, with the new file
@@ -224,6 +225,170 @@ check(done is False and said[-1][0] == "critical", "a restore that fails says so
 check(prj.title() == "before the failure" and len(prj.mapLayers()) == 1,
       f"… and the project is open again as it was ({prj.title()})")
 prj.clear()
+
+# ---- D1: the history budget, the protected versions and the free-space rule (synthetic versions) ----------------
+import json as _json
+
+
+def synth(folder, when, size=100, manual=False, note=""):
+    """A version folder as make_version writes it, with a data file of ``size`` bytes."""
+    d = os.path.join(history.history_dir(folder), when.strftime(history.STAMP))
+    k = 1
+    while os.path.exists(d):
+        d = os.path.join(history.history_dir(folder), when.strftime(history.STAMP) + f"-{k}")
+        k += 1
+    os.makedirs(d)
+    with open(os.path.join(d, "data.bin"), "wb") as fh:
+        fh.write(b"\0" * size)
+    with open(os.path.join(d, "version.json"), "w", encoding="utf-8") as fh:
+        _json.dump({"time": when.isoformat(timespec="seconds"), "note": note, "manual": manual, "tables": []}, fh)
+    return d
+
+
+def fresh_folder():
+    return tempfile.mkdtemp()
+
+
+NOW = dt.datetime(2026, 12, 17, 12, 0, 0)
+ago = lambda **kw: NOW - dt.timedelta(**kw)  # noqa: E731
+
+# hand-made versions of 1 day, 100 days and 3 years survive every rule, even a budget of nothing
+f1 = fresh_folder()
+manual_paths = [synth(f1, ago(days=1, minutes=5), manual=True), synth(f1, ago(days=100), manual=True),
+                synth(f1, ago(days=3 * 365), manual=True)]
+auto_old = [synth(f1, ago(days=400 + k)) for k in range(3)]               # over a year old: the age rule takes them
+saved_min, saved_times = history.BUDGET_MIN, history.BUDGET_TIMES
+history.BUDGET_MIN, history.BUDGET_TIMES = 0, 0
+try:
+    history.prune(f1, NOW, db_size=10 ** 9)
+finally:
+    history.BUDGET_MIN, history.BUDGET_TIMES = saved_min, saved_times
+check(all(os.path.isdir(p) for p in manual_paths), "hand-made versions of 1 day, 100 days and 3 years survive")
+# the 3 oldest automatic ones are among the 5 newest here (only 3 exist): a tiny budget cannot touch them
+check(all(os.path.isdir(p) for p in auto_old), "the 5 newest automatic versions survive even when they are old")
+
+# the 5 newest survive a tiny budget, the older ones go
+f2 = fresh_folder()
+autos = [synth(f2, ago(days=40 + k, hours=3)) for k in range(12)]      # one per day, all unprotected but the newest 5
+history.BUDGET_MIN, history.BUDGET_TIMES = 0, 0
+try:
+    history.prune(f2, NOW, db_size=0)
+finally:
+    history.BUDGET_MIN, history.BUDGET_TIMES = saved_min, saved_times
+alive = [p for p in autos if os.path.isdir(p)]
+check(alive == autos[:5], f"only the 5 newest survive a budget of nothing ({len(alive)} left)")
+
+# a version older than 52 weeks goes, the newest of each week stays, week 60 goes (with enough newer ones to be unprotected)
+f3 = fresh_folder()
+newer = [synth(f3, ago(hours=2 + k)) for k in range(5)]
+wk10 = synth(f3, ago(weeks=10))
+wk10b = synth(f3, ago(weeks=10, hours=5))             # same ISO week as wk10 unless the week border falls between
+wk51 = synth(f3, ago(weeks=51, days=1))
+wk60 = synth(f3, ago(weeks=60))
+history.prune(f3, NOW, db_size=0)
+check(os.path.isdir(wk10) and os.path.isdir(wk51) and not os.path.exists(wk60), "week 60 goes, week 51 stays")
+check(all(os.path.isdir(p) for p in newer), "everything within 24 hours stays")
+same_week = ago(weeks=10).isocalendar()[:2] == ago(weeks=10, hours=5).isocalendar()[:2]
+check(os.path.isdir(wk10b) != same_week, f"one version per week (same week: {same_week})")
+
+# the order of the budget rule: the smallest gap to the next newer version goes first; a tie goes to the older one
+def V(path, when, size=100, manual=False):
+    return {"path": path, "when": when, "size": size, "manual": manual}
+
+
+prot = [V(f"p{k}", ago(hours=1 + k)) for k in range(5)]                      # the 5 newest: protected
+rest = [V("a200", ago(days=200)), V("a199", ago(days=199)), V("a190", ago(days=190)), V("a150", ago(days=150))]
+total = sum(v["size"] for v in prot + rest)
+order = [v["path"] for v in history.plan_budget(prot + rest, NOW, total - 200)]
+check(order == ["a200", "a199"], f"smallest gap goes first ({order})")
+order = [v["path"] for v in history.plan_budget(prot + rest, NOW, total)]
+check(order == [], "under the budget: nothing goes")
+order = [v["path"] for v in history.plan_budget(prot + rest, NOW, 0)]
+check(sorted(order) == ["a150", "a190", "a199", "a200"], "only protected versions remain when the budget is nothing")
+tie = [V("t100", ago(days=100)), V("t99", ago(days=99)), V("t98", ago(days=98))]
+order = [v["path"] for v in history.plan_budget(prot + tie, NOW, sum(v["size"] for v in prot + tie) - 100)]
+check(order == ["t100"], f"a tie goes to the older one ({order})")
+# hand-made versions are not counted against the budget and never chosen
+mixed = prot + rest + [V("m", ago(days=300), size=10 ** 6, manual=True)]
+order = [v["path"] for v in history.plan_budget(mixed, NOW, total)]
+check(order == [], "hand-made versions do not count against the budget")
+check(history.budget_for(0) == history.BUDGET_MIN and history.budget_for(3 * 1024 ** 3) == 30 * 1024 ** 3,
+      "the budget is 2 GiB or 10 times the database")
+
+# a database that shrank, a clock moved back, unreadable or foreign folders: nothing more is deleted
+f4 = fresh_folder()
+future = synth(f4, NOW + dt.timedelta(days=3))                              # a clock that was set forward
+bad1 = os.path.join(history.history_dir(f4), "20200101-000000")
+os.makedirs(bad1)
+with open(os.path.join(bad1, "version.json"), "w") as fh:
+    fh.write("{not json")
+bad2 = os.path.join(history.history_dir(f4), "20200102-000000")
+os.makedirs(bad2)
+with open(os.path.join(bad2, "version.json"), "w") as fh:
+    fh.write('{"time": "garbage", "manual": false}')
+bad3 = os.path.join(history.history_dir(f4), "by-hand-copy")
+os.makedirs(bad3)
+open(os.path.join(bad3, "notes.txt"), "w").close()
+history.prune(f4, NOW, db_size=0)
+check(os.path.isdir(future) and os.path.isdir(bad1) and os.path.isdir(bad2) and os.path.isdir(bad3),
+      "unreadable versions, a folder without version.json and a version from the future are never deleted")
+check(len(history.list_versions(f4)) == 1, "…and only the readable one is listed")
+
+# the summary line of the window
+s = history.summary(f1, 0)
+check(s["count"] == 6 and 300 <= s["manual"] < s["bytes"] and s["budget"] == history.BUDGET_MIN,
+      f"summary of the history ({s})")
+check(history.summary_line(f1, 0) != "" and history.summary_line(fresh_folder(), 0) == "", "the window's line")
+
+# the free-space rule
+check(history.enough_space(f1, 0) in (True, False), "enough_space answers")
+real_free = history._free_bytes
+history._free_bytes = lambda p: 900 * 1024 ** 2                      # 900 MB: under the 1 GiB floor
+check(not history.enough_space(f1, 0), "under 1 GiB free: not enough")
+history._free_bytes = lambda p: 5 * 1024 ** 3
+check(history.enough_space(f1, 0) and not history.enough_space(f1, 2 * 1024 ** 3), "3 times the database is needed")
+history._free_bytes = lambda p: None
+check(history.enough_space(f1, 0), "free space that cannot be read does not stop the copies")
+
+r5, q5, g5 = create_folder_structure(tempfile.mkdtemp(), "Low")
+copy_vector_into_gpkg(pts, g5)
+with open(q5, "wb") as fh:
+    fh.write(b"low")
+warned = []
+
+
+class _LowBar:
+    @staticmethod
+    def pushWarning(*a):
+        warned.append(a)
+
+
+class _LowIface:
+    messageBar = staticmethod(lambda: _LowBar)
+
+
+class _LowPlugin:
+    iface = _LowIface()
+
+
+low = history.ProjectHistory(_LowPlugin())
+low._paths = lambda: (r5, q5, g5)
+history._free_bytes = lambda p: 100 * 1024 ** 2
+low._keep_version()
+low._last = None
+low._keep_version()
+check(not history.list_versions(r5), "no automatic version is made when the drive is nearly full")
+check(len(warned) == 1, f"…and the warning is shown once per session ({len(warned)})")
+manual_v = history.make_version(r5, q5, g5, manual=True)
+check(os.path.isdir(manual_v), "a version made by hand is still attempted")
+history._free_bytes = real_free
+low._keep_version()
+for _ in range(300):
+    app.processEvents()
+    if not background.busy():
+        break
+    __import__("time").sleep(0.02)
+check(len([v for v in history.list_versions(r5) if not v.get("manual")]) == 1, "with room again, the automatic version is made")
 
 print("\nALL PASSED" if not failures else f"\n{len(failures)} FAILED")
 sys.exit(1 if failures else 0)

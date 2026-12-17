@@ -421,16 +421,56 @@ con.close()
 # ---- the sweep of stale temporary folders ---------------------------------------------------------------------------
 base = os.path.join(T, "sweepbase")
 os.makedirs(base)
-old, young, other, odd = (os.path.join(base, n) for n in ("biruni_ground_old", "biruni_pdal_young", "mine_old", "biruni_osm_old"))
+marks = os.path.join(T, "sweep_marks")         # where the runs of Biruni claim a marker (not the real %APPDATA%)
+old, young, other, odd = (os.path.join(base, n) for n in ("biruni_ground_old", "biruni_pdal_young", "mine_old", "biruni_other_old"))
 for d in (old, young, other, odd):
     os.makedirs(d)
     write(os.path.join(d, "x.bin"), "x")
 past = time.time() - 3 * 86400
 for d in (old, other, odd):
     os.utime(d, (past, past))
-n_removed = xt.sweep_stale_temp(base=base)
+n_removed = xt.sweep_stale_temp(base=base, marker_dir=marks)
 check(n_removed == 1 and not os.path.exists(old) and os.path.exists(young) and os.path.exists(other) and os.path.exists(odd),
       "the sweep removes only old folders with the tools' own prefixes")
+
+# every tool that makes a work folder is in the list, and a name that only starts alike is not touched
+tool_prefixes = ["arcpy", "clip", "cut", "dem_drv", "dem_task", "drive", "gb", "gnss", "mapservice", "ocr", "osm", "pack",
+                 "photos", "portal", "pubmap", "s2", "scan", "site", "charter"]
+check(all(f"biruni_{n}_" in xt.STALE_TEMP_PREFIXES for n in tool_prefixes), "the sweep knows the 19 prefixes added")
+base2 = os.path.join(T, "sweepbase2")
+os.makedirs(base2)
+for n in tool_prefixes:
+    os.makedirs(os.path.join(base2, f"biruni_{n}_abc"))
+    os.utime(os.path.join(base2, f"biruni_{n}_abc"), (past, past))
+for n in ("biruni_other", "biruni_", "biruni", "biruni_oc", "biruni_ocrx_1"):
+    os.makedirs(os.path.join(base2, n))
+    os.utime(os.path.join(base2, n), (past, past))
+check(xt.sweep_stale_temp(base=base2, marker_dir=marks) == len(tool_prefixes), "an old folder of each new prefix goes")
+check(sorted(os.listdir(base2)) == sorted(["biruni_other", "biruni_", "biruni", "biruni_oc", "biruni_ocrx_1"]),
+      "…and a name that only begins like a prefix stays")
+
+# nothing is swept while another run holds a marker (a second window can have a job older than a day)
+import subprocess  # noqa: E402
+
+os.makedirs(os.path.join(base2, "biruni_ocr_job"))
+os.utime(os.path.join(base2, "biruni_ocr_job"), (past, past))
+holder = subprocess.Popen([sys.executable, "-c", (
+    "import sys,os\n"
+    "d=os.path.join(sys.argv[1],'instances'); os.makedirs(d,exist_ok=True)\n"
+    "f=open(os.path.join(d,'e'*32+'.alive'),'wb'); print('ready',flush=True); sys.stdin.read()"), marks],
+    stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+try:
+    check(holder.stdout.readline().strip() == "ready", "another run holds a marker")
+    check(xt.sweep_stale_temp(base=base2, marker_dir=marks) == 0 and os.path.isdir(os.path.join(base2, "biruni_ocr_job")),
+          "the sweep does nothing while a marker is held")
+finally:
+    holder.kill()
+    holder.wait()
+    holder.stdin.close()
+    holder.stdout.close()
+time.sleep(0.2)
+check(xt.sweep_stale_temp(base=base2, marker_dir=marks) == 1 and not os.path.exists(os.path.join(base2, "biruni_ocr_job")),
+      "…and works again once that run is gone")
 
 print("\n" + ("ALL PASS" if not failures else f"{len(failures)} FAILED"))
 app.exitQgis()

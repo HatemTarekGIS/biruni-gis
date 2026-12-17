@@ -6,7 +6,12 @@ back the way it was an hour, a day or a week ago. Files in data/ are not
 versioned (they are inputs and can be large).
 
 Retention: every version of the last 24 hours (at most one per 10 minutes
-unless saved by hand), then one per day for 30 days, then one per week.
+unless saved by hand), then one per day for 30 days, then one per week for 52
+weeks. Versions saved by hand (and the safety copies made before a restore) are
+never deleted by any rule, nor are the 5 newest automatic ones. The automatic
+versions together stay within a budget (2 GiB or 10 times the project database,
+whichever is bigger): the one closest in time to its newer neighbour goes first.
+No automatic version is made when the drive is nearly full.
 Restoring first keeps the current state as a version, and never rolls back
 the activity log.
 """
@@ -29,6 +34,12 @@ FOLDER = ".history"
 ENABLED_KEY = "biruni/history/enabled"
 MIN_GAP = dt.timedelta(minutes=10)
 MAX_AUTO_BYTES = 1_500_000_000   # bigger databases are only versioned by hand
+KEEP_NEWEST = 5                  # the newest automatic versions no rule deletes
+KEEP_WEEKS = 52                  # one version per week up to this age
+BUDGET_MIN = 2 * 1024 ** 3       # the automatic versions together stay within max(BUDGET_MIN, BUDGET_TIMES x database)
+BUDGET_TIMES = 10
+FREE_MIN = 1024 ** 3             # no automatic version when the drive has less free than max(FREE_MIN, FREE_TIMES x db)
+FREE_TIMES = 3
 STAMP = "%Y%m%d-%H%M%S"
 ACTIVITY_TABLES = ("biruni_activity", "biruni_sessions", "biruni_active_time")
 
@@ -104,38 +115,131 @@ def list_versions(folder):
         try:
             with open(meta, encoding="utf-8") as f:
                 info = json.load(f)
-        except (OSError, ValueError):
-            continue
-        size = sum(os.path.getsize(os.path.join(path, f)) for f in os.listdir(path))
-        info.update(path=path, size=size, when=dt.datetime.fromisoformat(info["time"]))
+            when = dt.datetime.fromisoformat(info["time"])
+            if when.tzinfo is not None:
+                when = when.astimezone().replace(tzinfo=None)
+            size = sum(os.path.getsize(os.path.join(path, f)) for f in os.listdir(path))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue        # a version that cannot be read is left alone: never listed, never deleted
+        info.update(path=path, size=size, when=when)
         out.append(info)
     return out
 
 
-def prune(folder, now=None):
-    """Apply the retention rules; versions saved by hand are kept for 90 days."""
-    now = now or dt.datetime.now()
+def budget_for(db_size):
+    """What the automatic versions together may take: 2 GiB, or 10 times the project database when that is more."""
+    return max(BUDGET_MIN, BUDGET_TIMES * max(0, int(db_size or 0)))
+
+
+def _is_manual(v):
+    return bool(v.get("manual"))
+
+
+def protected_paths(versions):
+    """The versions no rule may delete: every one made by hand and the newest automatic ones."""
+    auto = sorted((v for v in versions if not _is_manual(v)), key=lambda v: (v["when"], v["path"]), reverse=True)
+    return {v["path"] for v in versions if _is_manual(v)} | {v["path"] for v in auto[:KEEP_NEWEST]}
+
+
+def plan_age(versions, now):
+    """The versions the age rule deletes: of the automatic ones that are not protected, nothing within 24 hours, then
+    the newest of each calendar day up to 30 days, the newest of each ISO week up to 52 weeks, nothing older."""
+    keep = protected_paths(versions)
     keep_days, keep_weeks = set(), set()
-    removed = 0
-    for v in list_versions(folder):  # newest first
+    out = []
+    for v in sorted(versions, key=lambda v: (v["when"], v["path"]), reverse=True):  # newest first
+        if _is_manual(v):
+            continue
         age = now - v["when"]
+        protected = v["path"] in keep
         if age <= dt.timedelta(hours=24):
-            continue
-        if v.get("manual") and age <= dt.timedelta(days=90):
-            continue
+            continue            # (a clock moved back gives a negative age: kept)
         if age <= dt.timedelta(days=30):
             key = v["when"].date()
             if key not in keep_days:
                 keep_days.add(key)
                 continue
-        else:
+        elif age <= dt.timedelta(weeks=KEEP_WEEKS):
             key = v["when"].isocalendar()[:2]
             if key not in keep_weeks:
                 keep_weeks.add(key)
                 continue
+        if not protected:
+            out.append(v)
+    return out
+
+
+def plan_budget(versions, now, budget):
+    """The versions the size rule deletes. While the automatic versions together are above ``budget``: the one that
+    is not protected and has the smallest time gap to the next newer version (a tie goes to the older one). Stops
+    when under the budget or when only protected versions remain."""
+    rest = sorted(versions, key=lambda v: (v["when"], v["path"]))          # oldest first
+    keep = protected_paths(rest)
+    total = sum(v["size"] for v in rest if not _is_manual(v))
+    out = []
+    while total > budget:
+        best, best_gap = None, None
+        for i, v in enumerate(rest):
+            if v["path"] in keep:
+                continue
+            newer = rest[i + 1]["when"] if i + 1 < len(rest) else now
+            gap = newer - v["when"]
+            if best is None or gap < best_gap:      # strictly: the older of two equal gaps stays the choice
+                best, best_gap = v, gap
+        if best is None:
+            break
+        rest.remove(best)
+        total -= best["size"]
+        out.append(best)
+    return out
+
+
+def prune(folder, now=None, db_size=0):
+    """Apply the retention rules. Versions saved by hand, and the 5 newest automatic ones, are never deleted."""
+    now = now or dt.datetime.now()
+    versions = list_versions(folder)
+    gone = plan_age(versions, now)
+    paths = {v["path"] for v in gone}
+    gone += plan_budget([v for v in versions if v["path"] not in paths], now, budget_for(db_size))
+    for v in gone:
         shutil.rmtree(v["path"], ignore_errors=True)
-        removed += 1
-    return removed
+    return len(gone)
+
+
+def summary(folder, db_size=0, versions=None):
+    """What the history of a project holds: the number of versions, their size, the size of those made by hand and
+    the budget of the automatic ones. ``versions``: what list_versions() gave, when already read."""
+    versions = list_versions(folder) if versions is None else versions
+    return {"count": len(versions), "bytes": sum(v["size"] for v in versions),
+            "manual": sum(v["size"] for v in versions if _is_manual(v)), "budget": budget_for(db_size)}
+
+
+def summary_line(folder, db_size=0, versions=None):
+    """The one line the history window shows under its list ('' when there is no version yet)."""
+    s = summary(folder, db_size, versions)
+    if not s["count"]:
+        return ""
+    from .project_ui.when import size_text
+    from .ui_kit import fmt
+
+    return tr("{n} copies, {size} in all. Saved by hand: {manual}. The automatic copies stay within {budget}.").format(
+        n=fmt.count(s["count"]), size=size_text(s["bytes"]), manual=size_text(s["manual"]),
+        budget=size_text(s["budget"]))
+
+
+def _free_bytes(path):
+    """Free space on the drive of ``path`` (None when it cannot be read)."""
+    try:
+        return shutil.disk_usage(path).free
+    except OSError:
+        return None
+
+
+def enough_space(folder, db_size=0):
+    """False when the drive of the history has less free than max(1 GiB, 3 times the database): an automatic
+    version would be the one to fill it."""
+    free = _free_bytes(folder)
+    return free is None or free >= max(FREE_MIN, FREE_TIMES * max(0, int(db_size or 0)))
 
 
 def restore_files(version_path, qgz, gpkg, keep_activity_from=None):
@@ -171,6 +275,7 @@ class ProjectHistory(QObject):
         self._last = None
         self._restoring = False
         self._own_save = False
+        self._warned_space = False   # the "drive nearly full" warning is shown once per session
 
     def install(self):
         QgsProject.instance().projectSaved.connect(self._on_saved)
@@ -205,7 +310,15 @@ class ProjectHistory(QObject):
         now = dt.datetime.now()
         if self._last and self._last[0] == folder and now - self._last[1] < MIN_GAP:
             return
-        if gpkg and os.path.exists(gpkg) and os.path.getsize(gpkg) > MAX_AUTO_BYTES:
+        db_size = os.path.getsize(gpkg) if gpkg and os.path.exists(gpkg) else 0
+        if db_size > MAX_AUTO_BYTES:
+            return
+        if not enough_space(folder, db_size):    # a version made now could fill the drive: hand-made ones still try
+            if not self._warned_space and self.iface is not None:
+                self._warned_space = True
+                self.iface.messageBar().pushWarning(APP_NAME, tr(
+                    "The drive is nearly full, so no automatic copies of the project are kept. Free some space, or "
+                    "keep a copy by hand."))
             return
         from . import background
 
@@ -213,7 +326,7 @@ class ProjectHistory(QObject):
 
         def work():
             make_version(folder, qgz, gpkg, now=now)
-            prune(folder, now)
+            prune(folder, now, db_size)
 
         def done(_result, e):
             if e is None:

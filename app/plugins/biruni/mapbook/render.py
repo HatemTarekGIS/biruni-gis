@@ -1,5 +1,6 @@
 """The book as a print layout and a PDF: cover with the key map, contents, the map pages, the name index and a back
-page - one layout (so every page can still be changed in the layout designer), one PDF whose bookmarks,
+page - one layout (so every page can still be changed in the layout designer; a book of more than 24 map pages is
+a layout for every 12 layout pages, written as one PDF), one PDF whose bookmarks,
 neighbour arrows, key-map cells, contents rows and index entries jump to their pages, and one file per page.
 
 Built on the parts Biruni already has: the quick map sheet's texts, scale bar and north arrow, Map Studio's
@@ -33,7 +34,13 @@ PANEL_BG = "#F7F9FA"
 ARROWS = {"left": "←", "right": "→", "up": "↑", "down": "↓"}
 
 # the book's own language (it may differ from the interface's)
-_BOOK = {"strings": None, "lang": "en", "rtl": False, "ad": False, "font": "Segoe UI"}
+_BOOK = {"strings": None, "lang": "en", "rtl": False, "ad": False, "font": "Segoe UI", "base": 0}
+
+# A book of up to WINDOW_FROM map pages is ONE layout. A bigger one is laid out in windows of WINDOW layout pages
+# (cover, contents, map pages and index pages in reading order), each a layout of its own, and written as one PDF:
+# the layout exporter's time grows with the square of the pages of one layout (40 pages: 45 s, 150 pages: never done).
+WINDOW_FROM = 24
+WINDOW = 12
 
 
 def tr(text):
@@ -95,8 +102,9 @@ def _num(text):
 
 # ---- small layout helpers ---------------------------------------------------------------------------------------
 def _place(item, rect, page):
+    """``page`` is the page of the whole book; in a window of the book it is counted from the window's first."""
     item.attemptResize(QgsLayoutSize(rect[2], rect[3]))
-    item.attemptMove(QgsLayoutPoint(rect[0], rect[1]), page=page)
+    item.attemptMove(QgsLayoutPoint(rect[0], rect[1]), page=page - _BOOK["base"])
     return item
 
 
@@ -312,6 +320,9 @@ class BookLayout:
         self.outline = []
         self.sizes = []        # layout page sizes (mm)
         self.layout = None
+        self.layouts = []      # the windows of a big book (empty for a book that is one layout)
+        self.spans = []        # (first, last + 1) layout page of each window
+        self.key_layer = self.loc_layer = self.plan = None
         self.map_items = {}    # book page number -> layout map
         self.legends = {}
         self.tables = {}
@@ -320,25 +331,22 @@ class BookLayout:
         self.index_entries = []
 
     # -- the frame of the whole book
-    def build(self, name=None):
+    def _prepare(self):
+        """What the whole book needs before any page is laid out: the language, the key layers, the plan of the
+        layout pages and where each map page goes. Once per book, however many windows it is laid out in."""
+        if self.plan is not None:
+            return
         book = self.book
         _set_language(book.get("lang"))
         ad = book.get("arabic_digits")
         _BOOK["ad"] = (_BOOK["lang"] == "ar") if ad is None else bool(ad)
         if not self.pages:
             raise ValueError("no pages")
-        layout = QgsPrintLayout(self.project)
-        layout.initializeDefaults()
-        layout.setName(name or tr("Map book"))
-        self.layout = layout
         paper = book.get("paper", "A4")
         land = sum(1 for p in self.pages if p.landscape) * 2 >= len(self.pages)
         self.book_size = P.paper_size(paper, land)
         self.key_layer = _key_layer(self.pages, self.crs, self.project, True, 9.0)
         self.loc_layer = _key_layer(self.pages, self.crs, self.project, False)
-        for lyr in (self.key_layer, self.loc_layer):  # removed with the layout when the book is made again
-            lyr.setCustomProperty("biruni/mapbook/layout", layout.name())
-
         index_entries, self.squares = (name_index(book, self.all_pages, self.crs, self.project)
                                        if B.book_layer(book, self.project, "index_layer") is not None else ([], False))
         self.index_entries = index_entries
@@ -360,35 +368,89 @@ class BookLayout:
             plan.append(("index", chunk))
         if book.get("back"):
             plan.append(("back", None))
-        self.plan = plan
+        self.first_map = first_map
         self.page_of = {p.number: first_map + k for k, p in enumerate(self.pages)}
         self.first_index = first_index if index_chunks else None
-        pc = layout.pageCollection()
-        for k, (kind, _x) in enumerate(plan):
-            size = P.paper_size(paper, _x.landscape) if kind == "map" else self.book_size
-            page = pc.page(0) if k == 0 else QgsLayoutItemPage(layout)
-            page.setPageSize(QgsLayoutSize(size[0], size[1]))
-            if k > 0:
-                pc.addPage(page)
-            self.sizes.append(size)
+        self._first_index_page = first_index
+        self.sizes, self.kinds = [], []
+        for kind, _x in plan:
+            self.sizes.append(P.paper_size(paper, _x.landscape) if kind == "map" else self.book_size)
             self.kinds.append(kind)
-        n_contents = 0
-        for k, (kind, data) in enumerate(plan):
-            if kind == "cover":
-                self._cover(k)
-            elif kind == "contents":
-                self._contents(k, data, n_contents)
-                n_contents += 1
-            elif kind == "map":
-                self._map_page(k, data)
-            elif kind == "index":
-                self._index_page(k, data, k - first_index)
-            elif kind == "back":
-                self._back(k)
-        self._outline(first_map)
+        self.plan = plan
+
+    def build(self, name=None, window=None):
+        """The layout of the book - or, with ``window`` = (first, last + 1) layout page, of that part of it. The
+        links, the outline and the page numbers always count the pages of the whole book."""
+        self._prepare()
+        book = self.book
+        _set_language(book.get("lang"))
+        ad = book.get("arabic_digits")
+        _BOOK["ad"] = (_BOOK["lang"] == "ar") if ad is None else bool(ad)
+        plan = self.plan
+        first, last = window or (0, len(plan))
+        layout = QgsPrintLayout(self.project)
+        layout.initializeDefaults()
+        layout.setName(name or tr("Map book"))
+        self.layout = layout
+        paper = book.get("paper", "A4")
+        for lyr in (self.key_layer, self.loc_layer):  # removed with the layout when the book is made again
+            lyr.setCustomProperty("biruni/mapbook/layout", self.base_name or layout.name())
+        pc = layout.pageCollection()
+        for j, k in enumerate(range(first, last)):
+            size = self.sizes[k]
+            page = pc.page(0) if j == 0 else QgsLayoutItemPage(layout)
+            page.setPageSize(QgsLayoutSize(size[0], size[1]))
+            if j > 0:
+                pc.addPage(page)
+        _BOOK["base"] = first
+        try:
+            n_contents = sum(1 for kind in self.kinds[:first] if kind == "contents")
+            for k in range(first, last):
+                kind, data = plan[k]
+                if kind == "cover":
+                    self._cover(k)
+                elif kind == "contents":
+                    self._contents(k, data, n_contents)
+                    n_contents += 1
+                elif kind == "map":
+                    self._map_page(k, data)
+                elif kind == "index":
+                    self._index_page(k, data, k - self._first_index_page)
+                elif kind == "back":
+                    self._back(k)
+        finally:
+            _BOOK["base"] = 0
+        self._outline(self.first_map)
         for key, value in (("book", book.get("name") or ""), ("pages", str(len(self.pages)))):
             layout.setCustomProperty("biruni/mapbook/" + key, value)
         return layout
+
+    base_name = ""       # the name the windows of a big book share (the key layers carry it)
+
+    def build_windows(self, name, progress=None):
+        """A big book: one layout per window of WINDOW layout pages, named ``name (first-last)`` after the pages of
+        the PDF. ``progress(done, total)`` is told after each window. Returns the layouts in reading order."""
+        self._prepare()
+        n = len(self.plan)
+        self.base_name = name
+        self.spans = [(a, min(a + WINDOW, n)) for a in range(0, n, WINDOW)]
+        self.layouts = []
+        for a, b in self.spans:
+            lay = self.build(f"{name} ({a + 1}-{b})", (a, b))
+            lay.setCustomProperty("biruni/mapbook/window", f"{a}-{b}")
+            lay.setCustomProperty("biruni/mapbook/window_of", name)
+            self.layouts.append(lay)
+            if progress:
+                progress(len(self.layouts), len(self.spans))
+        self.layout = self.layouts[0]
+        return self.layouts
+
+    def layout_of(self, k):
+        """(the layout that holds layout page ``k`` of the book, its page number in that layout)."""
+        for lay, (a, b) in zip(self.layouts, self.spans):
+            if a <= k < b:
+                return lay, k - a
+        return self.layout, k
 
     def _outline(self, first_map):
         out = []
@@ -725,7 +787,7 @@ class BookLayout:
         units = _scale_units(p.scale, "")
         bar = MS._scale_bar(L, mp, (units[0], tr(units[1])), nx + 14 if not _BOOK["rtl"] else nx, ny + 1,
                             nw - 15, f"mapbook-scalebar-{p.number}")
-        bar.attemptMove(QgsLayoutPoint(nx + 14 if not _BOOK["rtl"] else nx, ny + 1), page=k)
+        bar.attemptMove(QgsLayoutPoint(nx + 14 if not _BOOK["rtl"] else nx, ny + 1), page=k - _BOOK["base"])
         bar.setTextFormat(_fmt(6.5))
         note = tr("Scale {s}").format(s=_num(f"1:{int(round(p.scale)):,}"))
         if abs(p.angle) > 0.05:
@@ -952,7 +1014,7 @@ def unique_layout_name(project, name, replace=True):
     return name
 
 
-def build_layout(book, page_list, project=None, add_to_manager=True):
+def build_layout(book, page_list, project=None, add_to_manager=True, progress=None):
     """The book's layout (kept in the project's layouts so it can be changed in the layout designer)."""
     project = project or QgsProject.instance()
     total = len([p for p in page_list if not p.excluded])
@@ -966,10 +1028,88 @@ def build_layout(book, page_list, project=None, add_to_manager=True):
     name = tr("Map book") + " - " + (book.get("title") or book.get("name") or "")
     if add_to_manager:
         name = unique_layout_name(project, name)
+        _clear_windows(project, name)
+    if len(bl.pages) > WINDOW_FROM:
+        layouts = bl.build_windows(name, progress)
+        if add_to_manager:
+            for lay in layouts:
+                project.layoutManager().addLayout(lay)
+        return bl
     layout = bl.build(name)
     if add_to_manager:
         project.layoutManager().addLayout(layout)
     return bl
+
+
+def _clear_windows(project, name):
+    """The windows (and key layers) a big book of this name was laid out in before: they are made again."""
+    manager = project.layoutManager()
+    for lay in list(manager.layouts()):
+        if lay.customProperty("biruni/mapbook/window_of") == name:
+            manager.removeLayout(lay)
+    for lyr in list(project.mapLayers().values()):
+        if lyr.customProperty("biruni/mapbook/layout") == name:
+            project.removeMapLayer(lyr.id())
+
+
+def _export_windows_pdf(bl, pdf_path, progress=None):
+    """The windows of a big book as one PDF (the exporter's own way of writing several layouts into one file), and
+    the web links of every page on top, as for a single layout. Returns True when written."""
+    from qgis.core import QgsAbstractLayoutIterator, QgsLayoutRenderContext
+
+    from ..cartography import add_pdf_links, layout_links, pdf_settings
+
+    class Windows(QgsAbstractLayoutIterator):
+        def __init__(self, layouts):
+            super().__init__()
+            self._layouts, self._i = layouts, -1
+
+        def beginRender(self):  # noqa: N802
+            self._i = -1
+            return True
+
+        def next(self):
+            self._i += 1
+            if progress and self._i < len(self._layouts):
+                try:        # called from the exporter: nothing may be raised through it
+                    progress(self._i, len(self._layouts))
+                except Exception:  # noqa: BLE001
+                    pass
+            return self._i < len(self._layouts)
+
+        def layout(self):
+            return self._layouts[self._i]
+
+        def count(self):
+            return len(self._layouts)
+
+        def filePath(self, base, extension):  # noqa: N802
+            return base
+
+        def endRender(self):  # noqa: N802
+            return True
+
+    saved = []
+    for lay in bl.layouts:        # lean: lossy pictures, as for a single layout
+        ctx = lay.renderContext()
+        saved.append(ctx.testFlag(QgsLayoutRenderContext.Flag.FlagLosslessImageRendering))
+        ctx.setFlag(QgsLayoutRenderContext.Flag.FlagLosslessImageRendering, False)
+    try:
+        result, _error = QgsLayoutExporter.exportToPdf(Windows(bl.layouts), pdf_path, pdf_settings(True, 200), None)
+    finally:
+        for lay, was in zip(bl.layouts, saved):
+            lay.renderContext().setFlag(QgsLayoutRenderContext.Flag.FlagLosslessImageRendering, was)
+    if result != QgsLayoutExporter.ExportResult.Success:
+        return False
+    found = []
+    for lay, (a, _b) in zip(bl.layouts, bl.spans):
+        found += [(page + a, box, url) for page, box, url in layout_links(lay)]
+    if found:
+        try:
+            add_pdf_links(pdf_path, found, bl.sizes)
+        except Exception:  # noqa: BLE001 - the PDF itself is fine; links are a bonus
+            pass
+    return True
 
 
 def file_names(page_list, ext):
@@ -993,12 +1133,11 @@ def export_pages(bl, folder, kind="png", dpi=150):
     """One file per map page (PNG / JPG image or PDF), named from the page names. Returns the paths."""
     os.makedirs(folder, exist_ok=True)
     names = file_names(bl.all_pages, kind)
-    L = bl.layout
-    exporter = QgsLayoutExporter(L)
     out = []
-    pc = L.pageCollection()
     for p in bl.pages:
-        k = bl.page_of[p.number]
+        L, k = bl.layout_of(bl.page_of[p.number])      # a big book: the window the page is in
+        exporter = QgsLayoutExporter(L)
+        pc = L.pageCollection()
         path = os.path.join(folder, names[p.number])
         if kind == "pdf":
             from ..cartography import pdf_settings
@@ -1027,11 +1166,16 @@ def export_book(book, page_list, pdf_path, project=None, per_page="", per_page_f
     project = project or QgsProject.instance()
     if feedback:
         feedback(0, tr("Laying out the pages…"))
-    bl = build_layout(book, page_list, project, add_to_manager)
+    bl = build_layout(book, page_list, project, add_to_manager,
+                      progress=(lambda i, n: feedback(30 * i / n, tr("Laying out the pages…"))) if feedback else None)
     if feedback:
         feedback(30, tr("Writing the PDF…"))
     os.makedirs(os.path.dirname(os.path.abspath(pdf_path)), exist_ok=True)
-    ok, _web = export_pdf(bl.layout, pdf_path, lean=True, links=True, dpi=200)
+    if bl.layouts:
+        ok = _export_windows_pdf(bl, pdf_path, (lambda i, n: feedback(30 + 40 * i / n, tr("Writing the PDF…")))
+                                 if feedback else None)
+    else:
+        ok, _web = export_pdf(bl.layout, pdf_path, lean=True, links=True, dpi=200)
     if not ok:
         raise RuntimeError(tr("The PDF could not be written."))
     from .pdf import add_navigation
@@ -1059,5 +1203,6 @@ def render_page_png(bl, number, path, dpi=110, layout_page=False):
     """One page of the book as a picture (for a look before printing): map page ``number``, or the layout's page
     ``number`` (0 = the cover) with ``layout_page``."""
     k = int(number) if layout_page else bl.page_of[number]
-    img = QgsLayoutExporter(bl.layout).renderPageToImage(k, QSize(), dpi)
+    layout, k = bl.layout_of(k)
+    img = QgsLayoutExporter(layout).renderPageToImage(k, QSize(), dpi)
     return img.save(path)

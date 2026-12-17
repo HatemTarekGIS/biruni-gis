@@ -318,6 +318,35 @@ for l in prj.mapLayers().values():
         l.rollBack()
 prj.clear()
 
+# ---- a second window's journal is not a journal left behind --------------------------------------------------------
+import subprocess  # noqa: E402
+
+second = "8" * 12
+live_dir = tempfile.mkdtemp()
+jp2 = ej.journal_path(q3, live_dir, session=second)
+os.makedirs(os.path.dirname(jp2), exist_ok=True)
+with open(jp2, "wb") as fh:
+    fh.write(b"not read here")
+holder = subprocess.Popen([sys.executable, "-c", (
+    "import sys,os\n"
+    "d=os.path.join(sys.argv[1],'instances'); os.makedirs(d,exist_ok=True)\n"
+    "f=open(os.path.join(d,sys.argv[2]+'y'*20+'.alive'),'wb'); print('ready',flush=True); sys.stdin.read()"), live_dir, second],
+    stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+try:
+    check(holder.stdout.readline().strip() == "ready", "a second window is running")
+    check(jp2 not in ej.journals_left(q3, live_dir), "while it lives, its journal is not offered")
+    ej.discard_left(q3, live_dir)
+    check(os.path.exists(jp2), "…and Discard does not remove it")
+finally:
+    holder.kill()
+    holder.wait()
+    holder.stdin.close()
+    holder.stdout.close()
+time.sleep(0.2)
+check(jp2 in ej.journals_left(q3, live_dir), "after it is gone, the journal is offered")
+ej.discard_left(q3, live_dir)
+check(not os.path.exists(jp2), "…and Discard removes it")
+
 print("ALL PASS" if not failures else f"{len(failures)} failure(s)")
 app.exitQgis()
 sys.exit(1 if failures else 0)

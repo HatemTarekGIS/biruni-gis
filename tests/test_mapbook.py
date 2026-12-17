@@ -489,5 +489,102 @@ res, ok = alg.run({"SOURCE": 3, "LAYER": blocks, "NAME_FIELD": "code", "SCALE_MO
 check(ok and res["PAGE_COUNT"] == blocks.featureCount() and PDF.read_navigation(apath)["pages"] ==
       blocks.featureCount() + 1, "the Processing tool writes the book (one page per block, contents)")
 
+# ---- 12. a big book is laid out in windows (CAP-01): one layout made 40 pages cost 51 s, 150 pages never ended ------
+def parcels_layer(n, name):
+    rows = []
+    for i in range(n):
+        x, y = X0 + 3000 + (i % 15) * 60, Y0 + 3000 + (i // 15) * 60
+        rows.append((box(x, y, 50, 50), [f"قطعة {i + 1}"]))
+    return layer("Polygon", name, [("name", "string")], rows)
+
+
+def features_book(lyr, title, **kw):
+    b = B.new_book(name=title, title=title, source="features", layer=lyr.id(), name_field="name", naming="given",
+                   paper="A4", orientation="auto", scale_mode="best", max_pages=500, overlap=0.08, lang="ar", **kw)
+    b["_objects"] = {"layer": lyr, "index_layer": None, "table_layer": None}
+    return b
+
+
+def nav_key(n):
+    """What a PDF reader sees, comparable between two files: the links and the bookmarks."""
+    return (sorted((k, tuple(round(v, 1) for v in (bx or ())), t) for k, bx, t in n["links"]), n["outline"], n["sizes"])
+
+
+# a 10-page book written as one layout and, with the windows forced on, in several: same links, same bookmarks
+small = parcels_layer(10, "parcels10")
+prj.addMapLayer(small)
+sbook = features_book(small, "windows10")
+spl = B.build(sbook, prj, True)
+one_pdf, many_pdf = os.path.join(OUT, "ten_one.pdf"), os.path.join(OUT, "ten_windows.pdf")
+saved_from, saved_win = R.WINDOW_FROM, R.WINDOW
+r_one = R.export_book(sbook, spl, one_pdf, prj)
+check(not r_one["builder"].layouts, "a 10-page book is one layout, as before")
+R.WINDOW_FROM, R.WINDOW = 5, 4
+try:
+    r_many = R.export_book(sbook, spl, many_pdf, prj)
+finally:
+    R.WINDOW_FROM, R.WINDOW = saved_from, saved_win
+check(len(r_many["builder"].layouts) == 3 and r_many["links"] == r_one["links"] and r_many["bookmarks"] == r_one["bookmarks"],
+      f"in windows: {len(r_many['builder'].layouts)} layouts, {r_many['links']} links and {r_many['bookmarks']} bookmarks "
+      f"as in one layout ({r_one['links']}, {r_one['bookmarks']})")
+check(nav_key(PDF.read_navigation(one_pdf)) == nav_key(PDF.read_navigation(many_pdf)),
+      "…the links, their targets, the bookmarks and the page sizes of the PDF are the same")
+names_w = sorted(lay.name() for lay in prj.layoutManager().layouts() if lay.customProperty("biruni/mapbook/window_of"))
+check(len(names_w) == 3 and names_w[0].endswith("(1-4)") and names_w[-1].endswith("(9-12)"),
+      f"the windows are named after their pages of the PDF ({names_w[0][-6:]} … {names_w[-1][-8:]})")
+# written again as a small book: the windows of the big one are replaced, not left beside it
+R.export_book(sbook, spl, one_pdf, prj)
+check(not [lay for lay in prj.layoutManager().layouts() if lay.customProperty("biruni/mapbook/window_of")],
+      "made again as one layout: the old windows are gone")
+
+# 40 pages: a book of the size that took 51 s
+big = parcels_layer(40, "parcels40")
+prj.addMapLayer(big)
+bbook = features_book(big, "windows40")
+bpl = B.build(bbook, prj, True)
+big_pdf = os.path.join(OUT, "forty.pdf")
+t_big = time.perf_counter()
+bres = R.export_book(bbook, bpl, big_pdf, prj, per_page="")
+took = time.perf_counter() - t_big
+bbl = bres["builder"]
+if os.environ.get("BIRUNI_SLOW_PC"):
+    print(f"(40 pages took {took:.1f} s; the limit is not checked on a slow PC)")
+else:
+    check(took < 20, f"40 pages in {took:.1f} s (one layout: 51 s)")
+bnav = PDF.read_navigation(big_pdf)
+check(len(bbl.layouts) == 4 and bnav["pages"] == len(bbl.plan) == 43, f"40 map pages: {len(bbl.layouts)} windows, {bnav['pages']} PDF pages")
+# every link the builder made is in the PDF, on its page, to its target; the bookmarks go to the right pages
+written = sorted((k, t) for k, _bx, t in bnav["links"] if isinstance(t, int))
+planned = sorted((k, t) for k, _r, t in bbl.links)
+check(written == planned and len(written) == bres["links"], f"all {len(written)} links point where the builder meant")
+marks = [(t, pg) for d, t, pg in bnav["outline"] if d == 1]
+check(len(marks) == 40 and all(pg == bbl.page_of[p.number] for (_t, pg), p in zip(marks, bpl)),
+      "each of the 40 bookmarks goes to its page, over the windows")
+by_k = {}
+for k, _bx, t in bnav["links"]:
+    by_k.setdefault(k, []).append(t)
+badge = [bbl.page_of[p.number] for p in bpl if all(t in by_k.get(bbl.page_of[p.number], []) for t in [bbl.kinds.index("cover")])]
+check(len(badge) == 40, "every map page has its link back to the key map")
+# a neighbour arrow on a page in the second window points at the neighbour's page, which can be in the third
+p20 = bpl[19]
+nb = [bbl.page_of[bpl[j].number] for d, j in p20.neighbours.items() if j is not None]
+check(nb and all(t in by_k[bbl.page_of[p20.number]] for t in nb), "neighbour arrows across windows point at the neighbour's page")
+lay_w, local = bbl.layout_of(bbl.page_of[p20.number])
+check(lay_w is bbl.layouts[1] and local == bbl.page_of[p20.number] - 12, f"page 20 is page {local} of the second window")
+check(lay_w.itemById(f"mapbook-map-{p20.number}") is not None and bbl.layouts[0].itemById(f"mapbook-map-{p20.number}") is None,
+      "its map is in that window and in no other")
+# one picture per page from a big book
+png_dir = os.path.join(OUT, "forty_png")
+files = R.export_pages(bbl, png_dir, "png", 30)
+check(len(files) == 40 and all(os.path.getsize(f) > 500 for f in files), "one file per page works over the windows")
+check(R.render_page_png(bbl, 33, os.path.join(OUT, "forty_p33.png"), 40) and os.path.getsize(os.path.join(OUT, "forty_p33.png")) > 500,
+      "a look at one page of a window")
+# the PDF holds each picture once: it does not grow with the number of windows
+check(os.path.getsize(big_pdf) < 3_000_000, f"the PDF is {os.path.getsize(big_pdf) / 1e6:.2f} MB")
+# the warning the panel and the tool give for a very big book
+from biruni.algorithms import mapbook as AM  # noqa: E402
+
+check(AM.BIG_BOOK == 60, "a book over 60 pages of one page per feature is announced")
+
 print("\nALL PASS" if not failures else f"\n{len(failures)} FAILED")
 sys.exit(1 if failures else 0)

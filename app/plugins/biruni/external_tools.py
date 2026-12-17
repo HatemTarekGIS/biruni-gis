@@ -139,19 +139,29 @@ def run(args, cwd=None, feedback=None, progress=None, timeout=None, env=None):
     return proc.returncode, RunOutput("".join(out))
 
 
-# folders the tools of this program make in the temporary folder; a crash or a forced close leaves them behind
+# folders the tools of this program make in the temporary folder; a crash or a forced close leaves them behind.
+# Always whole names of a tool, never a shared "biruni_": a wide prefix would also take the folders of something else
 STALE_TEMP_PREFIXES = ("biruni_dwg_", "biruni_dxf_", "biruni_pdal_", "biruni_ground_", "biruni_align_", "biruni_pkg_",
-                        "biruni_wbt_")
+                        "biruni_wbt_", "biruni_arcpy_", "biruni_clip_", "biruni_cut_", "biruni_dem_drv_",
+                        "biruni_dem_task_", "biruni_drive_", "biruni_gb_", "biruni_gnss_", "biruni_mapservice_",
+                        "biruni_ocr_", "biruni_osm_", "biruni_pack_", "biruni_photos_", "biruni_portal_",
+                        "biruni_pubmap_", "biruni_s2_", "biruni_scan_", "biruni_site_", "biruni_charter_")
 STALE_TEMP_DAYS = 1
 
 
-def sweep_stale_temp(max_age_days=STALE_TEMP_DAYS, base=None, prefixes=STALE_TEMP_PREFIXES):
+def sweep_stale_temp(max_age_days=STALE_TEMP_DAYS, base=None, prefixes=STALE_TEMP_PREFIXES, marker_dir=None):
     """Delete the leftover work folders of the tools above that are older than ``max_age_days``. Only folders of
-    the temporary folder whose names start with one of the known prefixes are touched. Returns how many went."""
+    the temporary folder whose names start with one of the known prefixes are touched. Nothing is deleted while
+    another run of Biruni is alive: a folder's date does not move while a long job fills it, so an old date does not
+    prove that nobody uses it. Returns how many went."""
     import shutil
     import tempfile
     import time
 
+    from . import instances
+
+    if instances.others_alive(marker_dir):
+        return 0
     base = base or tempfile.gettempdir()
     limit = time.time() - max_age_days * 86400
     removed = 0

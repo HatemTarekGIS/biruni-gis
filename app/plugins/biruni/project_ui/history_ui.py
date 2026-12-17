@@ -1,7 +1,9 @@
 """Project History: the saved copies of the project day by day, and one way back."""
+import os
 import shutil
 import sqlite3
 
+from qgis.core import QgsProject
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QColor, QFont
 from qgis.PyQt.QtWidgets import QFrame, QHBoxLayout, QHeaderView, QTreeWidget, QTreeWidgetItem, QVBoxLayout
@@ -73,6 +75,10 @@ class HistoryDialog(KitDialog):
         self.stack.act.connect(self._save_now)
         self.stack.retry.connect(self.load)
         self.body.addWidget(self.stack, 1)
+        self.total = label("", "Hint")
+        self.total.setWordWrap(True)
+        self.total.hide()
+        self.body.addWidget(self.total)
 
         self.card = QFrame()
         self.card.setObjectName("Card")
@@ -117,6 +123,10 @@ class HistoryDialog(KitDialog):
         self.tree.clear()
         self.versions = {v["path"]: v for v in versions}
         self._days = []
+        from ..history import summary_line
+
+        self.total.setText(summary_line("", self._db_size(), versions))
+        self.total.setVisible(bool(versions))
         if not versions:
             self.stack.show_empty("history", tr("No copies yet"),
                                   tr("A copy is kept every time the project is saved."), tr("Save a version now…"))
@@ -148,6 +158,14 @@ class HistoryDialog(KitDialog):
             head.setExpanded(n < OPEN_DAYS)
         self.stack.show_content()
         self._sel()
+
+    @staticmethod
+    def _db_size():
+        """The size of the project database, which the space for automatic copies follows."""
+        try:
+            return os.path.getsize(os.path.splitext(QgsProject.instance().fileName())[0] + ".gpkg")
+        except OSError:
+            return 0
 
     @staticmethod
     def _lead():

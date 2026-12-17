@@ -1223,11 +1223,16 @@ class SharePage(Page):
                 return None
             target = next(lyr for lyr in others if lyr.name() == name)
         self.win.save_all()
+        import shutil
         import tempfile
 
-        tmp = os.path.join(tempfile.mkdtemp(), "charter.json")
-        export_charter(self.layer, tmp, self.charter, self.lists)
-        return self._apply_file(tmp, target)
+        work = tempfile.mkdtemp(prefix="biruni_charter_")
+        try:
+            tmp = os.path.join(work, "charter.json")
+            export_charter(self.layer, tmp, self.charter, self.lists)
+            return self._apply_file(tmp, target)
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
 
     def _apply_file(self, path, target):
         from . import travel

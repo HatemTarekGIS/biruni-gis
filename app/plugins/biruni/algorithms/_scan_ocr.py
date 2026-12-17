@@ -9,6 +9,7 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 
@@ -76,37 +77,31 @@ def _run(paths, langs, timeout):
     if os.name != "nt":
         raise OcrUnavailable("Windows OCR is only available on Windows")
     work = tempfile.mkdtemp(prefix="biruni_ocr_")
-    script = os.path.join(work, "ocr.ps1")
-    listing = os.path.join(work, "tiles.txt")
-    out = os.path.join(work, "words.json")
-    with open(script, "w", encoding="utf-8-sig") as f:
-        f.write(_SCRIPT)
-    with open(listing, "w", encoding="utf-8") as f:
-        f.write("\n".join(paths))
-    # the full path: the engine's environment does not keep the Windows folders on PATH
-    shell = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0",
-                         "powershell.exe")
-    cmd = [shell if os.path.exists(shell) else "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script,
-           "-List", listing, "-Out", out, "-Langs", ",".join(langs)]
     try:
-        proc = subprocess.run(cmd, capture_output=True, timeout=timeout,
-                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    except (OSError, subprocess.TimeoutExpired) as e:
-        raise OcrUnavailable(str(e)) from e
-    if proc.returncode != 0 or not os.path.exists(out):
-        raise OcrUnavailable(proc.stderr.decode("utf-8", "replace").strip()[-400:] or "OCR failed")
-    with open(out, encoding="utf-8") as f:
-        data = json.load(f)
-    for p in (script, listing, out):
+        script = os.path.join(work, "ocr.ps1")
+        listing = os.path.join(work, "tiles.txt")
+        out = os.path.join(work, "words.json")
+        with open(script, "w", encoding="utf-8-sig") as f:
+            f.write(_SCRIPT)
+        with open(listing, "w", encoding="utf-8") as f:
+            f.write("\n".join(paths))
+        # the full path: the engine's environment does not keep the Windows folders on PATH
+        shell = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0",
+                             "powershell.exe")
+        cmd = [shell if os.path.exists(shell) else "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script,
+               "-List", listing, "-Out", out, "-Langs", ",".join(langs)]
         try:
-            os.remove(p)
-        except OSError:
-            pass
-    try:
-        os.rmdir(work)
-    except OSError:
-        pass
-    return data
+            proc = subprocess.run(cmd, capture_output=True, timeout=timeout,
+                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise OcrUnavailable(str(e)) from e
+        if proc.returncode != 0 or not os.path.exists(out):
+            raise OcrUnavailable(proc.stderr.decode("utf-8", "replace").strip()[-400:] or "OCR failed")
+        with open(out, encoding="utf-8") as f:
+            data = json.load(f)
+        return data
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
 
 
 def available_languages(wanted=("ar-SA", "en-US")):

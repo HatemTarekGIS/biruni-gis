@@ -5,7 +5,9 @@ changes, a *recovery copy* is written - never the project file itself:
 
 * a project folder gets ``<Name>.autosave.qgz`` next to ``<Name>.qgz`` (same
   folder, so relative paths to the data stay valid), hidden on Windows;
-* a temporary map (not saved yet) goes to ``%APPDATA%/Biruni GIS/autosave``.
+* a temporary map (not saved yet) goes to ``%APPDATA%/Biruni GIS/autosave`` as
+  ``temporary.<session>.autosave.qgz``: each run of Biruni has a copy of its own, so a second window never
+  overwrites it, and a copy is offered only when the run that wrote it is gone (``instances.py``).
 
 Temporary (memory) layers are not stored in a project file, so their features
 are copied into ``<Name>.autosave.memory.gpkg`` and put back when the copy is
@@ -34,8 +36,10 @@ The copies are hidden files inside the project folder; packaging a project can
 skip ``*.autosave.*``.
 """
 import datetime as dt
+import functools
 import json
 import os
+import re
 import shutil
 
 from qgis.core import (Qgis, QgsFeature, QgsMessageLog, QgsProject, QgsSettings, QgsVectorFileWriter, QgsVectorLayer)
@@ -53,6 +57,8 @@ SUFFIX = ".autosave.qgz"
 COPY_FID = "biruni_copy_fid"   # the key column of the copied temporary layers
 TICK_MS = 30_000
 NEWER_BY = 2.0  # seconds: a copy must be newer than the project to be offered
+SKIP_MIN_FEATURES = 5000   # a smaller temporary layer goes in again whenever a copy is made anyway: it costs next to nothing
+FULL_EVERY = 12            # every 12th copy of a session writes every temporary layer, whatever was seen to change
 
 
 def minutes():
@@ -116,7 +122,34 @@ def recovery_path(project_file, temp_dir=None):
         folder = os.path.dirname(project_file)
         base = os.path.splitext(os.path.basename(project_file))[0]
         return os.path.join(folder, base + SUFFIX)
-    return os.path.join(temp_dir or temporary_dir(), "temporary" + SUFFIX)
+    return os.path.join(temp_dir or temporary_dir(), "temporary." + _session()[:12] + SUFFIX)
+
+
+def _session():
+    from .edit_journal import SESSION
+
+    return SESSION
+
+
+def _temporary_copies(temp_dir=None, session=None):
+    """The recovery copies of temporary maps left by runs that are gone, newest first: ``temporary.<session>.autosave.qgz``
+    of a session that is not this one and has no marker held, and the older ``temporary.autosave.qgz`` when no
+    other run of Biruni is alive (nobody can be writing it)."""
+    import glob
+
+    from . import instances
+
+    base = temp_dir or temporary_dir()
+    ours = (session or _session())[:12]
+    found = []
+    for p in glob.glob(os.path.join(glob.escape(base), "temporary.*" + SUFFIX)):
+        mine = os.path.basename(p)[len("temporary."):-len(SUFFIX)]
+        if mine and mine != ours and not instances.alive(mine, temp_dir):
+            found.append(p)
+    legacy = os.path.join(base, "temporary" + SUFFIX)
+    if os.path.exists(legacy) and not instances.others_alive(temp_dir):
+        found.append(legacy)
+    return sorted(found, key=os.path.getmtime, reverse=True)
 
 
 def _sidecars(path):
@@ -125,11 +158,15 @@ def _sidecars(path):
     return stem + ".memory.gpkg", stem + ".json"
 
 
-def check_recovery(project_file, temp_dir=None):
+def check_recovery(project_file, temp_dir=None, session=None):
     """The recovery copy left for this project by a crash, or None.
 
-    For a project file the copy must be newer than the file; for a temporary map
-    (``project_file`` empty) any copy counts."""
+    For a project file the copy must be newer than the file; for a temporary map (``project_file`` empty) it is the
+    newest copy of a run that is no longer alive (never this run's own, never another window's). ``session`` is the
+    asking run (this one unless a test says otherwise)."""
+    if not project_file:
+        left = _temporary_copies(temp_dir, session)
+        return left[0] if left else None
     rec = recovery_path(project_file, temp_dir)
     if not os.path.exists(rec):
         return None
@@ -181,8 +218,12 @@ def _memory_layers(prj):
             if isinstance(lyr, QgsVectorLayer) and lyr.providerType() == "memory"]
 
 
-def write_recovery(prj=None, temp_dir=None):
+def write_recovery(prj=None, temp_dir=None, changed=None, report=None):
     """Write the recovery copy of ``prj`` without touching the project file, its history or its unsaved state.
+
+    ``changed`` (ids of temporary layers that may differ from the last copy of this session) lets the features of the
+    other, big layers stay as they were written; without it every layer is written. ``report``, a dict, is filled
+    with ``written`` (ids of layers whose present features are in the copy), ``full`` and ``complete``.
 
     Returns the path written, or None."""
     prj = prj or QgsProject.instance()
@@ -212,11 +253,14 @@ def write_recovery(prj=None, temp_dir=None):
         return None
     gpkg, meta = _sidecars(rec)
     tmp_gpkg, tmp_meta = _sidecars(tmp)
-    mapping = _copy_memory_layers(prj, tmp_gpkg)
+    mapping, reuse, done = _copy_memory_layers(prj, tmp_gpkg, gpkg, meta, changed)
     with open(tmp_meta, "w", encoding="utf-8") as f:
-        json.dump({"time": dt.datetime.now().isoformat(timespec="seconds"), "project": original,
+        json.dump({"time": dt.datetime.now().isoformat(timespec="seconds"), "project": original, "session": _session(),
                    "memory_layers": mapping}, f, ensure_ascii=False, indent=1)
+    complete = len(done["written"]) == len(_memory_layers(prj))
     for src, dst in ((tmp, rec), (tmp_gpkg, gpkg), (tmp_meta, meta)):
+        if reuse and dst == gpkg:
+            continue        # the features written before are still right: that file stays as it is
         try:
             if os.path.exists(src):
                 os.replace(src, dst)
@@ -225,6 +269,8 @@ def write_recovery(prj=None, temp_dir=None):
         except OSError:  # e.g. the previous copy is open somewhere: keep what is there, drop the new one
             if dst == rec:
                 raise
+            complete = False
+            done["written"] = set()
             try:
                 os.remove(src)
             except OSError:
@@ -232,28 +278,85 @@ def write_recovery(prj=None, temp_dir=None):
     for p in (rec, gpkg, meta):
         if os.path.exists(p):
             _hide(p)
+    if report is not None:
+        report.update(written=done["written"], full=done["full"], complete=complete)
     return rec
 
 
-def _copy_memory_layers(prj, gpkg):
-    """Copy the features of temporary layers into ``gpkg``; layer id -> table."""
+def _write_table(prj, lyr, gpkg, table):
+    """Write the features of one temporary layer as ``table`` of ``gpkg`` (the file is made when it is not there yet,
+    otherwise the table is replaced). True when it was written."""
+    opts = QgsVectorFileWriter.SaveVectorOptions()
+    opts.driverName = "GPKG"
+    opts.layerName = table
+    opts.fileEncoding = "UTF-8"
+    opts.layerOptions = ["FID=" + COPY_FID]   # the layer may have a "fid" field of its own, also with repeats
+    opts.actionOnExistingFile = (QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteLayer
+                                 if os.path.exists(gpkg)
+                                 else QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteFile)
+    err, *_ = QgsVectorFileWriter.writeAsVectorFormatV3(lyr, gpkg, prj.transformContext(), opts)
+    return err == QgsVectorFileWriter.WriterError.NoError
+
+
+def _earlier_mapping(gpkg, meta):
+    """layer id -> table of the copy this session wrote before (its features are in ``gpkg``), or None."""
+    try:
+        if not os.path.exists(gpkg):
+            return None
+        with open(meta, encoding="utf-8") as f:
+            info = json.load(f)
+        mapping = info.get("memory_layers")
+        if info.get("session") != _session() or not isinstance(mapping, dict):
+            return None     # a copy of another run, or an old one: never the base of this one
+        return {str(k): str(v) for k, v in mapping.items()}
+    except (OSError, ValueError):
+        return None
+
+
+def _copy_memory_layers(prj, gpkg, old_gpkg=None, old_meta=None, changed=None):
+    """Copy the features of temporary layers into ``gpkg``. -> (layer id -> table, True when the copy written before
+    is still right and ``gpkg`` was not made, {"written": ids of the layers whose features are in the copy, "full":
+    whether every layer was written again}).
+
+    With ``changed`` (ids of the layers that may differ from the copy written before) a big layer that did not change
+    is not written again: the old file is copied and only the others are put into it. A layer that was removed, or
+    any failure, writes everything again."""
+    layers = _memory_layers(prj)
+    old = _earlier_mapping(old_gpkg, old_meta) if changed is not None and old_gpkg and old_meta else None
+    if old is not None and set(old) <= {lyr.id() for lyr in layers}:
+        need = [lyr for lyr in layers if lyr.id() not in old or lyr.id() in changed or lyr.isEditable()]
+        if not need:
+            return dict(old), True, {"written": set(old), "full": False}
+        # a copy is made anyway: the small layers go in again too, so a change nobody told of cannot stay in them
+        todo = need + [lyr for lyr in layers if lyr not in need and lyr.featureCount() < SKIP_MIN_FEATURES]
+        try:
+            if os.path.exists(gpkg):
+                os.remove(gpkg)
+            shutil.copyfile(old_gpkg, gpkg)
+            mapping, written = dict(old), {lid for lid in old}
+            nxt = 1 + max([int(m.group(1)) for t in old.values() for m in [re.fullmatch(r"layer_(\d+)", t)] if m] or [0])
+            for lyr in todo:
+                table = old.get(lyr.id())
+                if table is None:
+                    table, nxt = f"layer_{nxt}", nxt + 1
+                if _write_table(prj, lyr, gpkg, table):
+                    mapping[lyr.id()] = table
+                    written.add(lyr.id())
+                elif lyr.id() in old:
+                    raise OSError(f"{table} could not be rewritten")    # its old table may be damaged: start over
+                else:
+                    written.discard(lyr.id())
+            return mapping, False, {"written": {lid for lid in written if lid in mapping}, "full": False}
+        except (OSError, RuntimeError):
+            pass
     mapping = {}
     if os.path.exists(gpkg):
         os.remove(gpkg)
-    for k, lyr in enumerate(_memory_layers(prj)):
+    for k, lyr in enumerate(layers):
         table = f"layer_{k + 1}"
-        opts = QgsVectorFileWriter.SaveVectorOptions()
-        opts.driverName = "GPKG"
-        opts.layerName = table
-        opts.fileEncoding = "UTF-8"
-        opts.layerOptions = ["FID=" + COPY_FID]   # the layer may have a "fid" field of its own, also with repeats
-        opts.actionOnExistingFile = (QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteLayer
-                                     if os.path.exists(gpkg)
-                                     else QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteFile)
-        err, *_ = QgsVectorFileWriter.writeAsVectorFormatV3(lyr, gpkg, prj.transformContext(), opts)
-        if err == QgsVectorFileWriter.WriterError.NoError:
+        if _write_table(prj, lyr, gpkg, table):
             mapping[lyr.id()] = table
-    return mapping
+    return mapping, False, {"written": set(mapping), "full": True}
 
 
 def _value_for(field, value):
@@ -348,6 +451,10 @@ class AutoSaver(QObject):
         self.edit_since = {}     # layer id -> when its edits started waiting
         self.reminded = {}       # layer id -> when we last reminded
         self.copies = set()      # recovery copies written in this session
+        self._mem_dirty = set()  # ids of temporary layers that signalled a change since their copy was written
+        self._mem_written = {}   # layer id -> (features, extent, fields) as of the copy written
+        self._mem_hooked = {}    # layer id -> its connections
+        self._since_full = 0     # copies written since every temporary layer was last written
         self._restoring = False
         self.journal = None      # the edit journal (unsaved layer edits), started by install()
         self.timer = QTimer(self)
@@ -363,6 +470,12 @@ class AutoSaver(QObject):
         prj.cleared.connect(self._on_cleared)
         self.timer.start()
         self._installed = True
+        prj.layersAdded.connect(self._on_layers_added)
+        prj.layerWillBeRemoved.connect(self._on_layer_removed)
+        self._on_layers_added(list(prj.mapLayers().values()))
+        from . import instances
+
+        instances.claim(self.temp_dir)      # the other windows now know this run is alive
         from .edit_journal import EditJournal
 
         self.journal = EditJournal(self.temp_dir).install()
@@ -376,12 +489,71 @@ class AutoSaver(QObject):
             self.journal = None
         prj = QgsProject.instance()
         for sig, slot in ((prj.projectSaved, self._on_saved), (prj.readProject, self._on_read),
-                          (prj.cleared, self._on_cleared)):
+                          (prj.cleared, self._on_cleared), (prj.layersAdded, self._on_layers_added),
+                          (prj.layerWillBeRemoved, self._on_layer_removed)):
             try:
                 sig.disconnect(slot)
             except TypeError:
                 pass
+        for lid in list(self._mem_hooked):
+            self._unhook(lid)
         self._installed = False
+        from . import instances
+
+        instances.release(self.temp_dir)
+
+    # ---- which temporary layers changed --------------------------------------
+    # Only a hint, never the whole truth: a tool that writes through a layer's data provider tells nobody. So a layer
+    # is also compared with how it looked when its copy was written, small layers are always written again, and every
+    # 12th copy writes everything.
+    _MEM_SIGNALS = ("dataChanged", "layerModified", "attributeAdded", "attributeDeleted", "editingStopped",
+                    "afterCommitChanges", "afterRollBack")
+
+    def _on_layers_added(self, layers):
+        for lyr in layers:
+            if isinstance(lyr, QgsVectorLayer) and lyr.providerType() == "memory" and lyr.id() not in self._mem_hooked:
+                # the slot holds the layer's id, never the layer: a closure over the layer keeps it alive
+                slot = functools.partial(self._mem_changed, lyr.id())
+                self._mem_hooked[lyr.id()] = [getattr(lyr, name).connect(slot) for name in self._MEM_SIGNALS]
+
+    def _unhook(self, lid):
+        # by connection, not by signal: "signal.disconnect(slot)" of a layer that is already gone is a crash in PyQt
+        for conn in self._mem_hooked.pop(lid, []):
+            QObject.disconnect(conn)
+
+    def _on_layer_removed(self, lid):
+        self._unhook(lid)
+        self._mem_dirty.discard(lid)
+        self._mem_written.pop(lid, None)
+
+    def _mem_changed(self, lid, *_args):
+        self._mem_dirty.add(lid)
+
+    @staticmethod
+    def _layer_sig(lyr):
+        return (lyr.featureCount(), lyr.extent().toString(3), tuple((f.name(), f.typeName()) for f in lyr.fields()))
+
+    def _changed_layers(self, prj):
+        """Ids of the temporary layers whose features may differ from the last copy; None when all must be written."""
+        if self._since_full >= FULL_EVERY or not self._mem_written:
+            return None
+        out = set(self._mem_dirty)
+        for lyr in _memory_layers(prj):
+            if self._mem_written.get(lyr.id()) != self._layer_sig(lyr):
+                out.add(lyr.id())
+        return out
+
+    def _after_write(self, prj, report):
+        """A copy was written: remember how the layers that are in it looked."""
+        self._since_full = 0 if report.get("full") else self._since_full + 1
+        layers = {lyr.id(): lyr for lyr in _memory_layers(prj)}
+        for lid in report.get("written", ()):
+            if lid in layers:
+                self._mem_written[lid] = self._layer_sig(layers[lid])
+        self._mem_dirty -= set(report.get("written", ()))
+        for lid in list(self._mem_written):
+            if lid not in layers:
+                self._mem_written.pop(lid)
 
     # ---- the clock ----------------------------------------------------------
     def _signature(self, prj):
@@ -405,8 +577,9 @@ class AutoSaver(QObject):
                 self.last_save = now  # start counting from the first tick
                 due = False
             if changed and due and (prj.count() or prj.fileName()):
+                report = {}
                 try:
-                    written = write_recovery(prj, self.temp_dir)
+                    written = write_recovery(prj, self.temp_dir, changed=self._changed_layers(prj), report=report)
                 except Exception as e:  # noqa: BLE001 - e.g. the last copy is locked: try again next time
                     written = None
                     if str(e) != self._last_error:
@@ -414,6 +587,8 @@ class AutoSaver(QObject):
                         QgsMessageLog.logMessage(f"automatic copy not written: {e!r}", APP_NAME, Qgis.MessageLevel.Warning)
                 else:
                     self._last_error = None
+                    if written:
+                        self._after_write(prj, report)
                 self.last_save = now
                 if written:
                     self.copies.add(written)
@@ -482,6 +657,8 @@ class AutoSaver(QObject):
         self._forget_copies()
         self.last_save = None
         self.last_signature = None
+        self._mem_dirty.clear()
+        self._mem_written.clear()
         self.edit_since.clear()
         self.reminded.clear()
 

@@ -128,6 +128,23 @@ check(any(c in i18n.format_date("2025-03-11", "fa", native=True) for c in "۰۱�
 i18n.has_qgis_translation("fa")  # must not raise; QGIS ships no Persian .qm
 check(i18n.has_qgis_translation("en_US"), "English needs no .qm")
 
+# ---- every sentence with a placeholder has its key ("{n:,}" was once listed as "{n:}" and showed in English) -------
+import ast  # noqa: E402
+import glob  # noqa: E402
+
+ar = load("ar.json")
+lost = set()
+for path in glob.glob(os.path.join(PLUGINS, "biruni", "**", "*.py"), recursive=True):
+    if "vendor" in path:
+        continue
+    for node in ast.walk(ast.parse(open(path, encoding="utf-8-sig").read())):
+        if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "tr" and node.args \
+                and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+            text = node.args[0].value
+            if "{" in text and any(c.isalpha() for c in re.sub(r"\{[^{}]*\}", "", text)) and text not in ar:
+                lost.add(text)
+check(not lost, f"sentences with placeholders are translated {sorted(lost)[:5]}")
+
 app.exitQgis()
 print("ALL PASS" if not failures else f"{len(failures)} FAILED")
 sys.exit(1 if failures else 0)

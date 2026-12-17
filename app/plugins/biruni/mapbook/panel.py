@@ -10,7 +10,7 @@ from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDockWidget, QFileDialog, QFormLayout, QGridLayout,
                                  QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                                 QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
+                                 QMessageBox, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 
 from ..i18n import tr
 from ..widgets import fit_narrow
@@ -616,9 +616,30 @@ class MapBookPanel(QDockWidget):
             self.tool = None
 
     # ---- export -------------------------------------------------------------------------------------------------
+    BIG_BOOK = 60   # pages: a book with one page for each feature can be far bigger than the box above suggests
+
+    def _big_book_ok(self):
+        """A book of one page per feature has no page limit, so a layer of thousands of features means thousands of
+        pages: say how many and let the user stop before the long job starts."""
+        live = len([p for p in self.pages if not p.excluded])
+        if self.book.get("source") != "features" or live <= self.BIG_BOOK:
+            return True
+        box = QMessageBox(QMessageBox.Icon.Warning, tr("Map Book"),
+                          tr("This book has {n} pages, one for each feature. Writing it can take several minutes. "
+                             "Continue?").format(n=live), parent=self)
+        go = box.addButton(tr("Continue"), QMessageBox.ButtonRole.AcceptRole)
+        stop = box.addButton(tr("Stop"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(stop)
+        box.exec()
+        ok = box.clickedButton() is go
+        box.deleteLater()
+        return ok
+
     def export(self, path=None):
         self.read_widgets()
         if not self.pages and not self.make_pages():
+            return None
+        if not path and not self._big_book_ok():
             return None
         if not path:
             last = QgsSettings().value(KEY + "folder", os.path.expanduser("~"))

@@ -15,6 +15,7 @@ ORIENT_KEYS = ["auto", "landscape", "portrait"]
 PAPER_KEYS = ["A4", "A3", "A2", "A1", "A0", "Letter", "Tabloid"]
 LANG_KEYS = ["", "ar", "en", "fr", "es", "pt_BR", "tr", "fa"]
 PER_PAGE_KEYS = ["", "png", "jpg", "pdf"]
+BIG_BOOK = 60   # pages: one page per feature has no limit of its own, so a long job is announced
 
 
 class MapBook(BiruniAlgorithm):
@@ -125,12 +126,21 @@ class MapBook(BiruniAlgorithm):
         except ValueError as e:
             raise QgsProcessingException(tr("The pages could not be made: {e}").format(e=e)) from e
         feedback.pushInfo(tr("{n} pages.").format(n=len(pages)))
+        if src == "features" and len(pages) > BIG_BOOK:
+            feedback.pushWarning(tr("This book has {n} pages, one for each feature. Writing it can take several "
+                                    "minutes.").format(n=len(pages)))
         feedback.setProgress(20)
         path = self.parameterAsFileOutput(parameters, self.OUTPUT, context)
+
+        def step(pc, _text):
+            feedback.setProgress(20 + pc * 0.8)
+            if feedback.isCanceled():        # the layouts of a big book are made one window at a time: a stop works
+                raise QgsProcessingException(tr("Cancelled."))
+
         per_page = PER_PAGE_KEYS[self.parameterAsEnum(parameters, self.PER_PAGE, context)]
         res = render.export_book(book, pages, path, project, per_page=per_page,
                                  seal=self.parameterAsBoolean(parameters, self.SEAL, context),
-                                 feedback=lambda pc, _text: feedback.setProgress(20 + pc * 0.8))
+                                 feedback=step)
         crs = B.book_crs(book, project)
         fields = QgsFields()
         for name, typ in (("number", QMetaType.Type.Int), ("name", QMetaType.Type.QString),

@@ -262,7 +262,11 @@ now[0] += dt.timedelta(minutes=5)
 trec = saver3.tick()
 check(trec and same(os.path.dirname(trec), temp_dir) and os.path.exists(trec) and prj.fileName() == "",
       "a temporary map is copied to the autosave folder and stays a temporary map")
-check(same(autosave.check_recovery("", temp_dir), trec), "the temporary map's copy is found at start-up")
+check(autosave.check_recovery("", temp_dir) is None, "the run's own copy of a temporary map is not offered to itself")
+from biruni import instances  # noqa: E402
+
+instances.release(temp_dir)   # this run is gone, as after a crash: the next run (another session) is offered the copy
+check(same(autosave.check_recovery("", temp_dir, session="f" * 32), trec), "the temporary map's copy is found at start-up")
 saver3._on_cleared()
 check(not os.path.exists(trec), "closing normally removes this session's copy")
 

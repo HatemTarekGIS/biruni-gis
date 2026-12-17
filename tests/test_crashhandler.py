@@ -320,11 +320,11 @@ def test_standalone():
     os.remove(rec)
     tmpmap = os.path.join(SCR, "appdata", "Biruni GIS", "autosave")
     os.makedirs(tmpmap, exist_ok=True)
-    with open(os.path.join(tmpmap, "temporary.autosave.qgz"), "wb") as f:
+    with open(os.path.join(tmpmap, "temporary.0123456789ab.autosave.qgz"), "wb") as f:
         f.write(b"z")
     rc, res, rep = run_handler(info, os.path.join(outs, "rec-temp"))
     check(res.get("recovery_definite") is True, "a temporary map's copy counts")
-    os.remove(os.path.join(tmpmap, "temporary.autosave.qgz"))
+    os.remove(os.path.join(tmpmap, "temporary.0123456789ab.autosave.qgz"))
 
     # session log: python stack, redaction; old reports pruned
     os.makedirs(crash_dir, exist_ok=True)

@@ -108,6 +108,83 @@ try:
     rep = core.verify_doc(core.read_doc(P1))
     check(rep["ok"] and len(rep["items"]) == 9 and all(i["ok"] for i in rep["items"]), "the portal and its items verify")
     check(core.verify_doc(core.read_doc(P1), pinned=p.pub)["ok"], "... with the owner key pinned")
+
+    # ---- 2b. the window leaves no temporary folder behind, after adding a layer, on cancel and on error (SZ-06) ------
+    import biruni.portal.dialog as pdlg
+
+    tmp_base = os.path.join(ROOT, "tmp_base")
+    os.makedirs(tmp_base)
+    real_tempdir = tempfile.tempdir
+    tempfile.tempdir = tmp_base
+    real_pdlg = (pdlg.QgsVectorLayer, pdlg.QgsVectorFileWriter, pdlg.QgsProject)
+
+    class _FakeLayer:
+        def name(self):
+            return "parcels"
+
+    class _FakeWriter:
+        class SaveVectorOptions:
+            pass
+
+        class WriterError:
+            NoError = 0
+
+        result = (0, "")
+
+        @staticmethod
+        def writeAsVectorFormatV3(lyr, path, ctx, opts):
+            with open(path, "wb") as fh:
+                fh.write(b"gpkg-bytes")
+            return _FakeWriter.result
+
+    class _FakeProject:
+        class _I:
+            @staticmethod
+            def transformContext():
+                return None
+
+        @staticmethod
+        def instance():
+            return _FakeProject._I
+
+    pdlg.QgsVectorLayer, pdlg.QgsVectorFileWriter, pdlg.QgsProject = _FakeLayer, _FakeWriter, _FakeProject
+
+    class _FakePlugin:
+        class iface:
+            @staticmethod
+            def mainWindow():
+                return None
+
+            @staticmethod
+            def activeLayer():
+                return _FakeLayer()
+
+    try:
+        win = pdlg.PortalDialog(_FakePlugin())
+        win.portal = core.Portal.create(os.path.join(ROOT, "pd"), "نافذة", "م", "x")
+        win._warn = lambda text: None
+        win._refresh = lambda: None
+        n_items = len(win.portal.index["items"])
+        win._ask = lambda title="", link=False: ({}, None)
+        win._add_layer()
+        check(len(win.portal.index["items"]) == n_items + 1 and os.listdir(tmp_base) == [],
+              f"adding the layer leaves no work folder ({os.listdir(tmp_base)})")
+        win._ask = lambda title="", link=False: (None, None)          # the user cancels the item window
+        win._add_layer()
+        check(len(win.portal.index["items"]) == n_items + 1 and os.listdir(tmp_base) == [],
+              "cancelling leaves no work folder either")
+        _FakeWriter.result = (1, "disk full")                         # the layer cannot be written
+        win._add_layer()
+        check(os.listdir(tmp_base) == [], "a failed write leaves no work folder")
+        _FakeWriter.result = (0, "")
+        win._ask = lambda title="", link=False: ({}, None)
+        win.portal.add_file = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom"))   # the portal fails
+        win._add_layer()
+        check(os.listdir(tmp_base) == [], "a portal error leaves no work folder")
+        win.deleteLater()
+    finally:
+        pdlg.QgsVectorLayer, pdlg.QgsVectorFileWriter, pdlg.QgsProject = real_pdlg
+        tempfile.tempdir = real_tempdir
     check(core.verify_doc(core.read_doc(P1), pinned=C.ed_public(OTHER).hex())["why"] == "not the pinned key",
           "... and not with another key pinned")
     check(p.read(m_pub["id"]) == open(pub_file, "rb").read(), "a public item is stored as it is")

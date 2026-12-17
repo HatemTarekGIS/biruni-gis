@@ -281,11 +281,18 @@ namespace Biruni.Crash
                 }
                 string appdata = Env("APPDATA");
                 if (appdata.Length == 0) appdata = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-                string tmp = Path.Combine(appdata, @"Biruni GIS\autosave\temporary.autosave.qgz");
-                if (File.Exists(tmp))
+                // temporary.<run>.autosave.qgz (one for each window); older versions wrote temporary.autosave.qgz
+                string dir = Path.Combine(appdata, @"Biruni GIS\autosave");
+                DateTime newest = DateTime.MinValue;
+                if (Directory.Exists(dir))
+                    foreach (string tmp in Directory.GetFiles(dir, "temporary.*"))
+                        if (tmp.EndsWith(".autosave.qgz", StringComparison.OrdinalIgnoreCase) &&
+                            File.GetLastWriteTime(tmp) > newest)
+                            newest = File.GetLastWriteTime(tmp);
+                if (newest > DateTime.MinValue)
                 {
                     RecoveryDefinite = true;
-                    RecoveryTime = File.GetLastWriteTime(tmp).ToString("HH:mm", CultureInfo.InvariantCulture);
+                    RecoveryTime = newest.ToString("HH:mm", CultureInfo.InvariantCulture);
                 }
             }
             catch { }

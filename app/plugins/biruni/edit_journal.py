@@ -11,7 +11,7 @@ computer stops suddenly the next start can put the edits back:
   the last write, so even a buffer of tens of thousands of edits is written in
   small steps;
 * one SQLite file per project, ``<project folder>/.biruni/recovery/<Name>.journal.sqlite``
-  (a temporary map: ``%APPDATA%/Biruni GIS/autosave/temporary.journal.sqlite``),
+  (a temporary map: ``%APPDATA%/Biruni GIS/autosave/temporary.<session>.journal.sqlite``),
   in WAL mode with full sync: a write either reaches the disk whole or not at all;
 * saving or discarding a layer's edits removes its part; saving the project with no
   layer in edit mode, closing it, or quitting normally removes the file - so a file
@@ -74,12 +74,23 @@ def journal_path(project_file, temp_dir=None, session=None):
 
 
 def journals_left(project_file, temp_dir=None):
-    """Journal files of this project written by other (earlier) sessions, newest first."""
+    """Journal files of this project written by other (earlier) sessions, newest first. A journal of a run that is
+    still alive (a second window) is not left: it is that window's own."""
     import glob
+
+    from . import instances
 
     stem = _stem(project_file, temp_dir)
     ours = journal_path(project_file, temp_dir)
-    found = [p for p in glob.glob(glob.escape(stem) + ".*" + SUFFIX) if os.path.normcase(p) != os.path.normcase(ours)]
+    head = len(os.path.basename(stem)) + 1
+    found = []
+    for p in glob.glob(glob.escape(stem) + ".*" + SUFFIX):
+        if os.path.normcase(p) == os.path.normcase(ours):
+            continue
+        who = os.path.basename(p)[head:-len(SUFFIX)]
+        if who and "." not in who and instances.alive(who, temp_dir):
+            continue
+        found.append(p)
     return sorted(found, key=_mtime, reverse=True)
 
 

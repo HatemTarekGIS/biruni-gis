@@ -336,6 +336,16 @@ def pick(installed_dir):
         changed = True
     cur = state.get("current")
     installed = parse_version(folder_version(installed_dir))
+    # a full install of the same or a newer version than the staged copies: they will never run again (an unparsable
+    # version counts as 0.0.0), so they are let go and ``healthy`` removes their folders. This runs from the installed
+    # copy, so it works from the first installer that carries it
+    if cur and parse_version(cur) <= installed:
+        state.update(current=None, trial=False)
+        cur = None
+        changed = True
+    if state.get("previous") and parse_version(state["previous"]) <= installed:
+        state["previous"] = None
+        changed = True
     chosen = None
     if cur and cur not in bad and parse_version(cur) > installed and good(cur):
         chosen = copy_dir(updates, cur)
