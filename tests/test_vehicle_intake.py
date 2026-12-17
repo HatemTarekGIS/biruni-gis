@@ -266,7 +266,7 @@ try:
     check(len(withb) == 1 and withb[0]["kind"] == "rec" and withb[0]["n_pts"] == 4,
           f"with beats every 15 minutes the parked stretch keeps the line ({[(s['kind'], s['why']) for s in withb]})")
     check(all(s["why"] == "" for s in withb), "and no silence is reported across it")
-    short = build_segments(drive + [P(130_000, 30.0001), dict(P(12 * MIN, 30.0001), st="m"), dict(P(12 * MIN + 5000, 30.0002), st="m")])
+    short = build_segments(drive + [dict(P(65_000, 30.0001), st="s"), P(130_000, 30.0001), dict(P(12 * MIN, 30.0001), st="m"), dict(P(12 * MIN + 5000, 30.0002), st="m")])
     check(len(short) == 1, "a short stop, parked before its first beat, is not a gap either")
     holes = [B(i * 15 * MIN) for i in range(1, 3)] + [B(i * 15 * MIN) for i in range(6, 8)]
     check([s["kind"] for s in build_segments(drive + park_end + holes)] == ["rec", "gap", "rec"],
