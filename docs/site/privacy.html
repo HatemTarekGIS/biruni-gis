@@ -257,7 +257,7 @@ html[lang="ar"] .pv section[lang="en"], html[lang="en"] .pv section[lang="ar"] {
 <main id="main" class="pv">
 <section lang="en" dir="ltr">
 <h1>Privacy policy</h1>
-<p class="dim">Last updated: 16 December 2026</p>
+<p class="dim">Last updated: 17 December 2026</p>
 
 <p>Biruni GIS is a free, open-source desktop GIS for Windows, published by Hatem Tarek. This page explains what happens to your data when you use Biruni GIS, its phone pages, and its optional Google Drive link.</p>
 
@@ -274,6 +274,7 @@ html[lang="ar"] .pv section[lang="en"], html[lang="en"] .pv section[lang="ar"] {
 
 <h2>Phone pages (field photos, live dashboard)</h2>
 <p>When you scan a Biruni QR code, your phone opens a web page on this site. To reach your computer without a server of ours, the page and the program exchange short messages through public relays (Nostr relays and ntfy.sh) and use public STUN services (Google, Cloudflare) to open a direct connection. Every message is encrypted end to end with a key that only your phone and your computer hold; the relays see only unreadable data, its size and timing, and the IP addresses that connect to them. Photos and data then travel directly between your phone and your computer, or through a teammate's device, still encrypted. When the network allows no direct connection, they go through a temporary Cloudflare tunnel that the program opens from your computer (no account): the photos are sealed for your computer before they leave the phone, nothing is stored on the way, and Cloudflare sees only unreadable data, its size and timing, the tunnel's address and the IP addresses.</p>
+<p>The photo log on the phone lists the photos you took (time, position and whether each one reached the office). It stays in your phone's browser for up to 30 days, you can clear it at any time, and it is never sent. Its map loads a street background from OpenStreetMap, which can then see the phone's IP address and the area in view, and nothing about your photos. You can switch the background off.</p>
 
 <h2>Google Drive (optional)</h2>
 <p>If you choose to link a Google account, the phone page asks Google for the <code>drive.file</code> permission only. This lets Biruni GIS create files in your Drive and open only the files and folders it created or that you pick yourself. It cannot see the rest of your Drive.</p>
@@ -314,7 +315,7 @@ html[lang="ar"] .pv section[lang="en"], html[lang="en"] .pv section[lang="ar"] {
 
 <section lang="ar" dir="rtl">
 <h1>سياسة الخصوصية</h1>
-<p class="dim">آخر تحديث: 16 ديسمبر 2026</p>
+<p class="dim">آخر تحديث: 17 ديسمبر 2026</p>
 
 <p>Biruni GIS برنامج نظم معلومات جغرافية مجاني ومفتوح المصدر لويندوز، ينشره حاتم طارق. توضّح هذه الصفحة ما يحدث لبياناتك عند استخدام البرنامج وصفحات الموبايل والربط الاختياري مع Google Drive.</p>
 
@@ -331,6 +332,7 @@ html[lang="ar"] .pv section[lang="en"], html[lang="en"] .pv section[lang="ar"] {
 
 <h2>صفحات الموبايل (صور الموقع، اللوحة الحيّة)</h2>
 <p>عند مسح رمز QR من بيروني يفتح الموبايل صفحة على هذا الموقع. وللوصول إلى جهازك دون سيرفر خاص بنا، تتبادل الصفحة والبرنامج رسائل قصيرة عبر مرحّلات عامة (Nostr وntfy.sh)، وتستعمل خدمات STUN العامة (Google وCloudflare) لفتح اتصال مباشر. كل رسالة مشفّرة من الطرف للطرف بمفتاح لا يملكه إلا موبايلك وجهازك، فلا يرى المرحّل إلا بيانات غير مقروءة وحجمها وتوقيتها وعناوين الـ IP المتصلة به. ثم تنتقل الصور والبيانات مباشرة بين موبايلك وجهازك، أو عبر جهاز زميل، وهي مشفّرة أيضاً. وإن لم تسمح الشبكة باتصال مباشر مرّت عبر نفق Cloudflare مؤقت يفتحه البرنامج من جهازك دون حساب: تُختم الصور لجهازك قبل خروجها من الموبايل، ولا يُخزَّن شيء في الطريق، ولا ترى Cloudflare إلا بيانات غير مقروءة وحجمها وتوقيتها وعنوان النفق وعناوين الـ IP.</p>
+<p>سجل الصور في الموبايل يعرض الصور التي التقطتها (الوقت والموقع، وهل وصلت كل صورة إلى المكتب). يبقى السجل في متصفح موبايلك مدة تصل إلى 30 يوماً، ويمكنك مسحه في أي وقت، ولا يُرسَل إلى أي جهة. وتأتي خلفية الشوارع في خريطته من OpenStreetMap، ويمكنه حينئذٍ رؤية عنوان الـ IP الخاص بالموبايل والمنطقة المعروضة، ولا يعرف شيئاً عن صورك. ويمكنك إيقاف هذه الخلفية.</p>
 
 <h2>Google Drive (اختياري)</h2>
 <p>إذا اخترت ربط حساب جوجل، تطلب صفحة الموبايل من جوجل صلاحية <code>drive.file</code> فقط. تسمح هذه الصلاحية لبيروني بإنشاء ملفات في الدرايف الخاص بك، وبفتح الملفات والمجلدات التي أنشأها هو أو التي تختارها أنت فقط، ولا يرى باقي الدرايف.</p>

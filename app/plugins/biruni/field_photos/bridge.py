@@ -36,7 +36,7 @@ import threading
 import time
 import urllib.parse
 
-from . import relay_pool
+from . import page_day, relay_pool
 
 PAGE_URL = "https://photos.biruni-gis.com/p/"
 RELAYS = relay_pool.NOSTR
@@ -1733,7 +1733,8 @@ def with_csp(page, connect=(), frames=()):
     frame = " ".join(map(_origin, frames)) or "'none'"
     csp = "; ".join([
         "default-src 'none'", f"script-src {sha('script')}", f"style-src {sha('style')}",
-        "img-src 'self' blob:", "media-src blob:", f"connect-src 'self' {' '.join(conn)}", "worker-src 'self'",
+        # the photo log's map background: tiles of OpenStreetMap, and nothing else may be drawn from another site
+        f"img-src 'self' blob: {page_day.DAY_TILE_HOST}", "media-src blob:", f"connect-src 'self' {' '.join(conn)}", "worker-src 'self'",
         "manifest-src 'self'", f"frame-src {frame}",
         "base-uri 'none'", "form-action 'none'",
         # nothing may turn text into a script address except the page's own policy (the two workers)

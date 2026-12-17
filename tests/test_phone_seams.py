@@ -37,6 +37,7 @@ from biruni.field_photos import (  # noqa: E402
     bridge,
     capture,
     page_avg,
+    page_day,
     page_gnss,
     page_nav,
     page_safe,
@@ -65,6 +66,7 @@ for name, mod in (
     ("page_gnss", page_gnss),
     ("page_scan", page_scan),
     ("page_nav", page_nav),
+    ("page_day", page_day),
     ("page_safe", page_safe),
 ):
     check(
@@ -136,6 +138,10 @@ HOOKS = (
     "scanStop",
     "navJob",
     "navActive",
+    # the photo log (page_day.py): the three seams in the core, each a guarded, never-awaited call
+    "dayAdd",
+    "dayNote",
+    "dayLabel",
     # location quality (page_gnss.py): called from the averaging, shift and photo code only when present
     "gqMeta",
     "gqHs",

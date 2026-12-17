@@ -276,6 +276,18 @@ check(
 _pm = re.search(r'<meta http-equiv="Content-Security-Policy" content="([^"]+)"', read_text(os.path.join(PHOTOS, "p", "index.html")))
 check(_pm is not None and "require-trusted-types-for 'script'" in _pm.group(1) and "trusted-types biruni" in _pm.group(1),
       "the phone page's policy asks for Trusted Types (one policy: biruni)")
+# the photo log's map background: pictures may come from the page itself, blob: (the photos) and OpenStreetMap's tile server only
+_img = re.search(r"(?:^|; )img-src ([^;]+)", _pm.group(1)) if _pm else None
+check(_img is not None and _img.group(1) == "'self' blob: https://tile.openstreetmap.org",
+      "the phone page's img-src is 'self', blob: and the OpenStreetMap tile host only (the photo log's map) -> %s" % (_img and _img.group(1)))
+check(_pm is not None and "default-src 'none'" in _pm.group(1) and "connect-src" in _pm.group(1)
+      and "tile.openstreetmap.org" not in re.sub(r"(?:^|; )img-src [^;]+", "", _pm.group(1)),
+      "the tile host appears in img-src only: it can neither be connected to nor framed nor load scripts")
+_pg = read_text(os.path.join(PHOTOS, "p", "index.html"))
+check('<meta name="referrer" content="no-referrer">' in _pg and "referrerPolicy='strict-origin'" in _pg,
+      "the page keeps its no-referrer policy and each map tile asks for strict-origin on its own (OpenStreetMap needs a Referer)")
+check(_pg.count("id=\"dayScreen\"") == 1 and "style=\"" not in _pg.split("<body>", 1)[1].split("<script>", 1)[0],
+      "the photo log's screen is in the published page once, and the page's markup has no style attributes (the policy forbids them)")
 _sw = read_text(os.path.join(PHOTOS, "p", "sw.js"))
 _idx = open(os.path.join(PHOTOS, "p", "index.html"), "rb").read()
 import hashlib as _hl  # noqa: E402

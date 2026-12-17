@@ -29,7 +29,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from ..i18n import tr
 from ..local_server import ExclusiveServer
-from . import page_avg, page_gnss, page_nav, page_safe, page_scan, page_shift
+from . import page_avg, page_day, page_gnss, page_nav, page_safe, page_scan, page_shift
 from .capture import DEV_RE as CAP_DEV_RE, JOB_ID_RE, TEXT_PATTERNS, _barcode, clean_cap, clean_gps
 
 # What the phone page honours of the Tier B template keys (names as capture.schema_features gives them). The editor
@@ -2305,6 +2305,7 @@ def phone_texts(tr):
             "needName": tr("Write your name first so your photos carry it."),
             "blocked": tr("This phone has been blocked by the computer."),
             **page_nav.texts(tr),
+            **page_day.texts(tr),
             **page_avg.texts(tr),
             **page_gnss.texts(tr),
             # inside a building: the room code is the position
@@ -3131,7 +3132,8 @@ function label(){document.title=T.title;$('hero').textContent=T.hero;$('introTex
  if(typeof updateSpaceInfo==='function')updateSpaceInfo();
  if(typeof count==='function')count();
  if(typeof plUpdateUi==='function')plUpdateUi(false);
- if(typeof driveLabel==='function')driveLabel();if(typeof capLabel==='function')capLabel();if(typeof brPaint==='function')brPaint(BRD.doc,true)}
+ if(typeof driveLabel==='function')driveLabel();if(typeof capLabel==='function')capLabel();if(typeof brPaint==='function')brPaint(BRD.doc,true);
+ if(typeof dayLabel==='function')dayLabel()}
 function setLang(l){LANG=l;T=Object.assign({},ALL.en||{},ALL[l]||{});const h=document.documentElement;
  h.lang=l.replace('_','-');h.dir=(l==='ar'||l==='fa')?'rtl':'ltr';label();drawKinds();drawForm();if(typeof capDraw==='function')capDraw();if(typeof shiftDraw==='function')shiftDraw();
  if(lastSt)status(lastSt[0],lastSt[1]);else chip('wait')}
@@ -3487,7 +3489,7 @@ function status(on,key){lastSt=[on,key];const b=$('st');
   b.classList.remove('hide')}}
 let tt=null;function toast(s){const t=$('toast');t.textContent=s;t.classList.add('show');clearTimeout(tt);
  tt=setTimeout(()=>t.classList.remove('show'),2200)}
-function mark(id,s,why){const e=document.querySelector('[data-id="'+id+'"] .badge');if(!e)return;e.textContent=s;
+function mark(id,s,why){if(typeof dayNote==='function')dayNote(id,s,why);const e=document.querySelector('[data-id="'+id+'"] .badge');if(!e)return;e.textContent=s;
  e.className='badge'+((s==='✓'||s==='✓✓')?' ok':s==='✗'?' bad':s==='↑'?' cloud':'');
  if(why)e.title=String(why);else e.removeAttribute('title')}
 let SENT_LOADED=false;
@@ -4458,6 +4460,7 @@ $('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f
    if(!arr.includes(meta.id))arr.push(meta.id);capTouch();capDraw()}}
  const it={id:meta.id,blob:blob,meta:meta,room:ROOM};pending=null;CAPSEL=null;
  const saved=await put(it);
+ if(typeof dayAdd==='function')dayAdd(it.meta,ROOM);
  if(mem.some(x=>x.id===saved.id)&&typeof safeRescue==='function')safeRescue(saved);
  thumb(it,'…');$('note').value='';if(!capBind)afterShot();
  tellPos(true,'shot');
@@ -4469,6 +4472,7 @@ $('langBtn').onclick=()=>{const box=$('langs');box.textContent='';Object.keys(AL
 $('sheet').onclick=e=>{if(e.target===$('sheet'))$('sheet').classList.add('hide')};
 /*MOD:shift*/
 /*MOD:safe*/
+/*MOD:day*/
 setLang(pick(kept('biruni-lang'))||pick(HASHL)||pick(DEF)||pick(navigator.language)||'en');
 if(typeof brBoot==='function')brBoot();
 checkIosGate();
@@ -4479,7 +4483,7 @@ try{const g=JSON.parse(kept('biruni-guide-'+ROOM)||'null');if(g)setGuide(g)}catc
 </script></body></html>"""
 
 
-_PAGE_MODULES = (page_nav, page_scan, page_gnss, page_avg, page_shift, page_safe)
+_PAGE_MODULES = (page_nav, page_scan, page_gnss, page_avg, page_shift, page_safe, page_day)
 
 
 def js_pattern(src):
@@ -4526,6 +4530,7 @@ def _compose_page():
         .replace("/*MOD:avg*/", page_avg.JS, 1)
         .replace("/*MOD:shift*/", page_shift.JS, 1)
         .replace("/*MOD:safe*/", page_safe.JS, 1)
+        .replace("/*MOD:day*/", page_day.JS, 1)
         .replace("__CAP_PATS__", cap_patterns_json(), 1)
     )
 
