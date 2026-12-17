@@ -57,6 +57,20 @@ def wait(cond, seconds):
     return False
 
 
+# ---- the hidden host page is locked down (security review 12-17, S13; a static check: the host is its own process) ---
+HOST_SRC = open(os.path.join(HERE, "..", "app", "plugins", "biruni", "field_photos", "bridge_host.py"), encoding="utf-8").read()
+for name in ("WebGLEnabled", "Accelerated2dCanvasEnabled", "PluginsEnabled", "JavascriptCanOpenWindows",
+             "JavascriptCanAccessClipboard", "LocalContentCanAccessRemoteUrls", "LocalContentCanAccessFileUrls",
+             "AllowRunningInsecureContent", "FullScreenSupportEnabled"):
+    check(f'"{name}"' in HOST_SRC, f"bridge_host.py turns {name} off")
+check("def acceptNavigationRequest" in HOST_SRC and '"https", "127.0.0.1", URL.port()' in HOST_SRC,
+      "bridge_host.py lets the page go to its own origin only")
+check("def createWindow" in HOST_SRC and "def chooseFiles" in HOST_SRC, "... opens no windows and no file chooser")
+check("permissionRequested" in HOST_SRC and "perm.deny()" in HOST_SRC and "fullScreenRequested" in HOST_SRC
+      and "registerProtocolHandlerRequested" in HOST_SRC, "... refuses permissions, full screen and protocol handlers")
+check("setUrlRequestInterceptor" not in HOST_SRC and "WebRTCPublicInterfacesOnly" not in HOST_SRC,
+      "... but keeps the relay, STUN and same-Wi-Fi links working (no request blocker, no public-only WebRTC)")
+
 # ---- the core script in node: signatures and encryption ---------------------------------------------
 node = shutil.which("node") or next((p for p in (r"C:\Program Files\nodejs\node.exe",) if os.path.isfile(p)), None)
 work = tempfile.mkdtemp()

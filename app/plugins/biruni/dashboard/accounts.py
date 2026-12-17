@@ -7,9 +7,12 @@
   fields, a zone (polygon, EPSG:4326 WKT), forced filters, how long a sign-in lasts, and whether the account
   is turned off.
 
-Passwords are never kept: only scrypt(password, a salt of the user's own) — compared in constant time. After
-5 wrong passwords for a username in 5 minutes the username is locked for 5 minutes; a session may try at most
-once a second and 20 times in all.
+Passwords are never kept: only scrypt(password, a salt of the user's own) — compared in constant time. A new password
+needs 8 characters (older, shorter ones still sign in). After 5 wrong passwords for a username from one source (the
+phone's address for the LAN link, "bridge" for the anywhere link, "local" for the preview) in 5 minutes that username
+is locked for that source, 5 minutes the first time and longer each time after (10, 20, 40, 60); 20 wrong passwords
+for a username from all sources in 15 minutes lock it everywhere for 5 minutes. A session may try at most once a
+second and 20 times in all. Nothing about the tries is written to disk (a stranger must not cause writes).
 
 A good sign-in (or a visitor) gets a card (cards.py) signed by this PC like any other card, short-lived, that is
 not added to the project's list of issued cards (visitors would fill it). Signing out revokes that card.
@@ -27,16 +30,27 @@ from ..secure import crypto
 from . import cards, model
 
 ENTRY = "accounts"
+MIN_PASSWORD = 8
 LOCK_TRIES = 5
 LOCK_WINDOW = 300
 LOCK_FOR = 300
+LOCK_STEPS = (300, 600, 1200, 2400, 3600)     # the lock time grows with each lock of the same key
+LOCK_QUIET = 24 * 3600                        # a day without a lock: back to the first step
+ALL_TRIES = 20                                # failures for one username from every source ...
+ALL_WINDOW = 900                              # ... in this time lock it everywhere ...
+ALL_FOR = 300                                 # ... for this long
+MAX_KEYS = 5000                               # the tables never grow past this
 SESSION_MAX = 20
 VISITOR_HOURS = 6
 USER_HOURS = 12
 _SCRYPT = dict(n=1 << 14, r=8, p=1, maxmem=64 << 20, dklen=32)
 _ATTEMPTS = {}
-_FAILS = {}          # (dash, username) -> [times]
-_LOCKED = {}         # (dash, username) -> until
+_FAILS = {}          # (dash, username, source) -> [times]
+_LOCKED = {}         # (dash, username, source) -> until
+_LEVEL = {}          # (dash, username, source) -> (locks so far, time of the last one)
+_ALL_FAILS = {}      # (dash, username) -> [times], every source
+_ALL_LOCKED = {}     # (dash, username) -> until, every source
+_SHORT = set()       # (dash, username): signed in with a password shorter than MIN_PASSWORD (in memory only)
 
 
 class AccountError(Exception):
@@ -107,8 +121,8 @@ def set_user(dash_id, username, password=None, name="", widgets="*", hide=(), zo
     rec.update(_template(widgets, hide, zone, filters, hours))
     rec.update({"user": u, "name": str(name or username)[:80], "disabled": bool(disabled)})
     if password is not None:
-        if len(str(password)) < 4:
-            raise ValueError("the password is too short (4 characters at least)")
+        if len(str(password)) < MIN_PASSWORD:
+            raise ValueError("the password is too short (%d characters at least)" % MIN_PASSWORD)
         rec["salt"], rec["hash"] = hash_password(password)
     elif not old.get("hash"):
         raise ValueError("a new user needs a password")
@@ -196,17 +210,104 @@ def visitor_card(dash_id, project=None):
     return _card(dash_id, "Visitor", v, exp, "visitor")
 
 
-def _locked(key, now):
-    until = _LOCKED.get(key, 0)
+def card_key(card):
+    """The key under which what a card sees is remembered (history, last values): a visitor card is new on every
+    request, so visitors share one key per template; a user keeps one key across sign-ins; any other card its id."""
+    if not card:
+        return "preview"
+    acct = str(card.get("acct") or "")
+    if acct == "visitor":
+        return "v:" + _content_hash(card)
+    if acct.startswith("user:"):
+        return "u:" + acct[5:]
+    return str(card.get("id") or "preview")
+
+
+def content_key(card):
+    """What the numbers of a card depend on (never which card it is): the key of the service's cache of results.
+    Visitor and user cards are made again on every sign-in, so they are told apart by their template."""
+    if not card:
+        return "preview"
+    if card.get("acct"):
+        return "t:" + _content_hash(card)
+    return str(card.get("id") or "preview")
+
+
+def _content_hash(card):
+    body = crypto.canonical({k: card.get(k) for k in ("dash", "widgets", "hide", "zone", "filters")})
+    return hashlib.sha256(body).hexdigest()[:16]
+
+
+def _stamp(v):
+    """The latest time a table entry holds: a lock's end, the last of a list of failures, the time of the last lock."""
+    if isinstance(v, (int, float)):
+        return v
+    if isinstance(v, tuple):
+        return v[1]
+    return v[-1] if v else 0
+
+
+def _trim(table, keep, now):
+    """Keep a table of tries at MAX_KEYS: entries older than ``keep`` seconds go first, then the oldest."""
+    if len(table) <= MAX_KEYS:
+        return
+    for k in [k for k, v in table.items() if _stamp(v) < now - keep]:
+        table.pop(k, None)
+    if len(table) > MAX_KEYS:
+        for k in sorted(table, key=lambda k: _stamp(table[k]))[:len(table) - MAX_KEYS]:
+            table.pop(k, None)
+
+
+def _locked(key, now, table=None):
+    table = _LOCKED if table is None else table
+    until = table.get(key, 0)
     if until > now:
         return until - now
-    _LOCKED.pop(key, None)
+    table.pop(key, None)
     return 0
 
 
-def login(dash_id, username, password, project=None, now=None, session=None):
+def _lock(key, now):
+    """Lock one (dash, user, source): longer each time, back to the first step after a quiet day."""
+    level, last = _LEVEL.get(key, (0, 0))
+    if now - last > LOCK_QUIET:
+        level = 0
+    wait = LOCK_STEPS[min(level, len(LOCK_STEPS) - 1)]
+    _LEVEL[key] = (level + 1, now)
+    _LOCKED[key] = now + wait
+    _FAILS.pop(key, None)
+    _trim(_LOCKED, 0, now)
+    _trim(_LEVEL, LOCK_QUIET, now)
+    return wait
+
+
+def locked_users(dash_id, now=None):
+    """Usernames of a dashboard that are locked now (for any source)."""
+    now = time.time() if now is None else now
+    out = {k[1] for k, until in list(_LOCKED.items()) if k[0] == dash_id and until > now}
+    out |= {k[1] for k, until in list(_ALL_LOCKED.items()) if k[0] == dash_id and until > now}
+    return out
+
+
+def unlock(dash_id, username):
+    """The owner lets a locked username try again (every source)."""
+    u = norm_user(username)
+    for table in (_FAILS, _LOCKED, _LEVEL):
+        for k in [k for k in table if k[0] == dash_id and k[1] == u]:
+            table.pop(k, None)
+    _ALL_FAILS.pop((dash_id, u), None)
+    _ALL_LOCKED.pop((dash_id, u), None)
+
+
+def short_users(dash_id):
+    """Usernames that signed in with a password shorter than MIN_PASSWORD since Biruni started."""
+    return {u for d, u in _SHORT if d == dash_id}
+
+
+def login(dash_id, username, password, project=None, now=None, session=None, source=None):
     """(card text, payload) for a good username + password; AccountError otherwise. session: any object; it
-    gets a counter so one connection cannot try forever."""
+    gets a counter so one connection cannot try forever. source: where the try comes from (the phone's address,
+    "bridge" or "local"); a lock holds for one source, so a stranger cannot lock the owner's own sign-in."""
     now = time.time() if now is None else now
     if session is not None:
         tries = getattr(session, "_acct_tries", [])
@@ -220,8 +321,9 @@ def login(dash_id, username, password, project=None, now=None, session=None):
         raise AccountError("slow down", max(1, 10 - int(now - recent[0])))
     _ATTEMPTS[dash_id] = recent + [now]
     u = norm_user(username)
-    key = (dash_id, u)
-    wait = _locked(key, now)
+    source = str(source or "local")[:80]
+    key = (dash_id, u, source)
+    wait = max(_locked(key, now), _locked((dash_id, u), now, _ALL_LOCKED))
     if wait:
         raise AccountError("locked", wait)
     rec = load(dash_id, project)["users"].get(u)
@@ -231,14 +333,27 @@ def login(dash_id, username, password, project=None, now=None, session=None):
     if not ok:
         fails = [t for t in _FAILS.get(key, []) if now - t < LOCK_WINDOW] + [now]
         _FAILS[key] = fails
+        _trim(_FAILS, LOCK_WINDOW, now)
+        every = [t for t in _ALL_FAILS.get((dash_id, u), []) if now - t < ALL_WINDOW] + [now]
+        _ALL_FAILS[(dash_id, u)] = every
+        _trim(_ALL_FAILS, ALL_WINDOW, now)
+        if len(every) >= ALL_TRIES:
+            _ALL_LOCKED[(dash_id, u)] = now + ALL_FOR
+            _ALL_FAILS.pop((dash_id, u), None)
+            _trim(_ALL_LOCKED, 0, now)
+            raise AccountError("locked", ALL_FOR)
         if len(fails) >= LOCK_TRIES:
-            _LOCKED[key] = now + LOCK_FOR
-            _FAILS.pop(key, None)
-            raise AccountError("locked", LOCK_FOR)
+            raise AccountError("locked", _lock(key, now))
         raise AccountError("bad login")
     if rec.get("disabled"):
         raise AccountError("disabled")
     _FAILS.pop(key, None)
+    _LEVEL.pop(key, None)
+    _ALL_FAILS.pop((dash_id, u), None)
+    if len(str(password)) < MIN_PASSWORD:
+        _SHORT.add((dash_id, u))
+    else:
+        _SHORT.discard((dash_id, u))
     exp = now + float(rec.get("hours") or USER_HOURS) * 3600
     return _card(dash_id, rec.get("name") or u, rec, exp, "user:" + u)
 

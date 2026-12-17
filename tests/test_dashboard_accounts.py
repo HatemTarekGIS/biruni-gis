@@ -72,11 +72,11 @@ if not BROWSER:
     salt, h = accounts.hash_password("1234")
     check(accounts.check_password("1234", salt, h) and not accounts.check_password("1235", salt, h),
           "scrypt hash checks the right password only")
-    rec = accounts.set_user(DID, "Mona", "1234", "منى", project=prj)
-    accounts.set_user(DID, "sami", "abcd", "سامي", widgets=["m1", "t1"], hide=["area", "owner"],
+    rec = accounts.set_user(DID, "Mona", "mona-1234", "منى", project=prj)
+    accounts.set_user(DID, "sami", "sami-abcd", "سامي", widgets=["m1", "t1"], hide=["area", "owner"],
                       zone="POLYGON((-0.001 -0.001,0.0285 -0.001,0.0285 0.06,-0.001 0.06,-0.001 -0.001))", project=prj)
     stored = json.dumps(model._entries(prj, accounts.ENTRY), ensure_ascii=False)
-    check("1234" not in stored and "abcd" not in stored and rec["hash"] in stored, "no plain password is kept")
+    check("mona-1234" not in stored and "sami-abcd" not in stored and rec["hash"] in stored, "no plain password is kept")
     try:
         accounts.set_user(DID, "x", None, project=prj)
         check(False, "a new user needs a password")
@@ -123,14 +123,14 @@ if not BROWSER:
     s2.receive({"t": "acct_login", "paper": pp["id"], "user": "mona", "password": "nope"})
     check(box2[-1]["t"] == "acct_err" and box2[-1]["why"] == "bad login" and not s2.ready, "wrong password refused")
     s3, box3 = session()
-    s3.receive({"t": "acct_login", "paper": pp["id"], "user": " MONA ", "password": "1234"})
+    s3.receive({"t": "acct_login", "paper": pp["id"], "user": " MONA ", "password": "mona-1234"})
     c3 = next((m for m in box3 if m["t"] == "acct_card"), None)
     check(c3 and c3["who"] == "user:mona" and s3.ready, "a user signs in (name case and spaces do not matter)")
     d3 = next((m for m in box3 if m["t"] == "dash"), None)
     check(d3 and len(d3["def"]["widgets"]) == 3, "mona sees the whole dashboard")
 
     s4, box4 = session()
-    s4.receive({"t": "acct_login", "paper": pp["id"], "user": "sami", "password": "abcd"})
+    s4.receive({"t": "acct_login", "paper": pp["id"], "user": "sami", "password": "sami-abcd"})
     b4 = json.dumps([m for m in box4 if m["t"] == "data"], ensure_ascii=False)
     check(s4.ready and "SECRET-OWNER" not in b4 and "500.0" not in b4, "sami: area and owner never reach him")
     tbl = next((m["widgets"].get("t1") for m in box4 if m["t"] == "data" and "t1" in m["widgets"]), None)
@@ -146,11 +146,11 @@ if not BROWSER:
             last = e.why
     check(last == "locked", "5 wrong passwords lock the name")
     try:
-        accounts.login(DID, "mona", "1234", prj, now=now + 20)
+        accounts.login(DID, "mona", "mona-1234", prj, now=now + 20)
         check(False, "locked even with the right password")
     except accounts.AccountError as e:
         check(e.why == "locked", "locked even with the right password")
-    card, payload = accounts.login(DID, "mona", "1234", prj, now=now + accounts.LOCK_FOR + 30)
+    card, payload = accounts.login(DID, "mona", "mona-1234", prj, now=now + accounts.LOCK_FOR + 30)
     check(payload["acct"] == "user:mona", "the lock ends after 5 minutes")
 
     class Sess:
@@ -162,13 +162,13 @@ if not BROWSER:
     except accounts.AccountError:
         pass
     try:
-        accounts.login(DID, "sami", "abcd", prj, now=1000.3, session=ss)
+        accounts.login(DID, "sami", "sami-abcd", prj, now=1000.3, session=ss)
         check(False, "one try a second per session")
     except accounts.AccountError as e:
         check(e.why == "slow down", "one try a second per session")
     accounts.set_user(DID, "sami", None, "سامي", disabled=True, project=prj)
     try:
-        accounts.login(DID, "sami", "abcd", prj, now=time.time() + 4000)
+        accounts.login(DID, "sami", "sami-abcd", prj, now=time.time() + 4000)
         check(False, "a turned-off account cannot sign in")
     except accounts.AccountError as e:
         check(e.why == "disabled", "a turned-off account cannot sign in")
@@ -186,6 +186,120 @@ if not BROWSER:
     s5, box5 = session()
     s5.receive({"t": "hello", "card": c3["card"]})
     check(box5 and box5[-1].get("why") == "revoked", "a signed-out card cannot come back")
+
+    # ---- passwords and the lock by source (security review 12-17, S3) -----------------------------------------------
+    check(accounts.MIN_PASSWORD == 8, "a new password needs 8 characters")
+    for bad in ("1234", "1234567", ""):
+        try:
+            accounts.set_user(DID, "newbie", bad, project=prj)
+            check(False, f"a new password of {len(bad)} characters is refused")
+        except ValueError:
+            check(True, f"a new password of {len(bad)} characters is refused")
+    try:
+        accounts.set_user(DID, "mona", "short", project=prj)
+        check(False, "a changed password under 8 is refused")
+    except ValueError:
+        check(True, "a changed password under 8 is refused")
+    check(accounts.set_user(DID, "newbie", "12345678", project=prj)["user"] == "newbie", "8 characters are accepted")
+    # a record from before the rule: a 4-character password still signs in and the record can be edited without it
+    salt4, hash4 = accounts.hash_password("1234")
+    acc4 = accounts.load(DID, prj)
+    acc4["users"]["old"] = {"user": "old", "name": "Old", "widgets": "*", "hide": [], "zone": None, "filters": None,
+                            "hours": 12, "disabled": False, "salt": salt4, "hash": hash4}
+    accounts.save(DID, acc4, prj)
+    T0 = time.time() + 100000
+    card_old, pay_old = accounts.login(DID, "old", "1234", prj, now=T0)
+    check(pay_old["acct"] == "user:old", "an old short password still signs in")
+    check("old" in accounts.short_users(DID), "... and the owner is told it is short")
+    check(accounts.set_user(DID, "old", None, "Old one", project=prj)["hash"] == hash4,
+          "the record is edited with password=None and its hash is untouched")
+    accounts.set_user(DID, "old", "long-enough", project=prj)
+    accounts.login(DID, "old", "long-enough", prj, now=T0 + 5)
+    check("old" not in accounts.short_users(DID), "a good sign-in with a long password clears the mark")
+
+    accounts.set_user(DID, "zed", "zed-pass1", "Zed", project=prj)
+    for i in range(accounts.LOCK_TRIES):
+        try:
+            accounts.login(DID, "zed", "bad", prj, now=T0 + i * 2, source="10.0.0.1")
+        except accounts.AccountError as e:
+            last = e
+    check(last.why == "locked" and last.wait == 300, "5 failures from one address lock that address for 5 minutes")
+    for src in ("10.0.0.2", "bridge", "local"):
+        card_z, pay_z = accounts.login(DID, "zed", "zed-pass1", prj, now=T0 + 20, source=src)
+        check(pay_z["acct"] == "user:zed", f"... another source ({src}) can still sign in")
+    try:
+        accounts.login(DID, "zed", "zed-pass1", prj, now=T0 + 30, source="10.0.0.1")
+        check(False, "the locked address stays locked")
+    except accounts.AccountError as e:
+        check(e.why == "locked", "the locked address stays locked, even with the right password")
+    check("zed" in accounts.locked_users(DID, T0 + 30), "locked_users lists it")
+    accounts.unlock(DID, "zed")
+    check("zed" not in accounts.locked_users(DID, T0 + 30) and
+          accounts.login(DID, "zed", "zed-pass1", prj, now=T0 + 31, source="10.0.0.1")[1]["acct"] == "user:zed",
+          "the owner unlocks the name and that address signs in")
+
+    waits, t = [], T0 + 1000
+    accounts.set_user(DID, "yan", "yan-pass1", "Yan", project=prj)
+    for _round in range(6):
+        for i in range(accounts.LOCK_TRIES):
+            try:
+                accounts.login(DID, "yan", "bad", prj, now=t + i * 2, source="10.0.0.9")
+            except accounts.AccountError as e:
+                last = e
+        waits.append(last.wait)
+        t += last.wait + 100
+    check(waits == [300, 600, 1200, 2400, 3600, 3600], f"the lock time grows with each lock: {waits}")
+    accounts.login(DID, "yan", "yan-pass1", prj, now=t, source="10.0.0.9")
+    for i in range(accounts.LOCK_TRIES):
+        try:
+            accounts.login(DID, "yan", "bad", prj, now=t + 10 + i * 2, source="10.0.0.9")
+        except accounts.AccountError as e:
+            last = e
+    check(last.wait == 300, "a good sign-in takes the lock time back to 5 minutes")
+    t += 25 * 3600
+    for i in range(accounts.LOCK_TRIES):
+        try:
+            accounts.login(DID, "yan", "bad", prj, now=t + i * 2, source="10.0.0.9")
+        except accounts.AccountError as e:
+            last = e
+    check(last.wait == 300, "after a quiet day the lock time starts again at 5 minutes")
+
+    accounts.set_user(DID, "xia", "xia-pass1", "Xia", project=prj)
+    t = T0 + 500000
+    got = None
+    for i in range(24):
+        try:
+            accounts.login(DID, "xia", "bad", prj, now=t + i, source="10.1.%d.1" % (i // 4))
+        except accounts.AccountError as e:
+            if e.why == "locked" and got is None and i >= 19:
+                got = (i, e.wait)
+    check(got == (19, accounts.ALL_FOR), f"20 failures from many sources in 15 minutes lock the name everywhere ({got})")
+    try:
+        accounts.login(DID, "xia", "xia-pass1", prj, now=t + 40, source="10.9.9.9")
+        check(False, "... a new source cannot sign in either")
+    except accounts.AccountError as e:
+        check(e.why == "locked", "... a source that never failed cannot sign in either")
+    check(accounts.login(DID, "xia", "xia-pass1", prj, now=t + 24 + accounts.ALL_FOR + 5, source="10.9.9.9")[1]["acct"]
+          == "user:xia", "... and the lock ends after 5 minutes")
+    # the tables never grow past their cap
+    real_cap = accounts.MAX_KEYS
+    accounts.MAX_KEYS = 40
+    for i in range(70):
+        try:
+            accounts.login(DID, "nobody%d" % i, "bad", prj, now=T0 + 900000 + i * 1.2)
+        except accounts.AccountError:
+            pass
+    check(len(accounts._FAILS) <= 40 and len(accounts._ALL_FAILS) <= 40,
+          f"the tables of tries are capped ({len(accounts._FAILS)}, {len(accounts._ALL_FAILS)})")
+    accounts.MAX_KEYS = real_cap
+    # the sources of a session: LAN address, anywhere link, preview
+    from biruni.dashboard import ext_accounts as _ea  # noqa: E402
+
+    class _S:
+        def __init__(self, transport, addr=None):
+            self.transport, self.addr = transport, addr
+    check(_ea._source(_S("lan", "192.168.1.5")) == "192.168.1.5" and _ea._source(_S("bridge", "127.0.0.1")) == "bridge"
+          and _ea._source(_S("preview")) == "local", "a LAN viewer is told apart by its address, the others by their link")
 
     # ---- visitors off -----------------------------------------------------------------------------------------------
     accounts.set_visitor(DID, False, project=prj, definition=D)

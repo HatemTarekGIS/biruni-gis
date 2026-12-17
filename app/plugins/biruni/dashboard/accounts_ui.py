@@ -67,7 +67,7 @@ class UserDialog(QDialog):
         self.name = QLineEdit(self.rec.get("name", ""))
         self.pw = QLineEdit()
         self.pw.setEchoMode(QLineEdit.EchoMode.Password)
-        self.pw.setPlaceholderText(tr("Unchanged") if rec else tr("4 characters at least"))
+        self.pw.setPlaceholderText(tr("Unchanged") if rec else tr("8 characters at least"))
         form.addRow(tr("Username"), self.user)
         form.addRow(tr("Name shown"), self.name)
         form.addRow(tr("Password"), self.pw)
@@ -100,6 +100,13 @@ class UserDialog(QDialog):
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         form.addRow(bb)
+
+    def accept(self):
+        pw = self.pw.text()
+        if pw and len(pw) < accounts.MIN_PASSWORD:      # said here, with the form still open and filled
+            QMessageBox.warning(self, tr("Account"), tr("The password needs at least 8 characters."))
+            return
+        super().accept()
 
     def _set_zone(self, z):
         self.zone = z
@@ -145,7 +152,8 @@ class AccountsDialog(QDialog):
         self.users = QListWidget()
         g2l.addWidget(self.users)
         row = QHBoxLayout()
-        for text, fn in ((tr("Add…"), self._add), (tr("Edit…"), self._edit), (tr("Remove"), self._remove)):
+        for text, fn in ((tr("Add…"), self._add), (tr("Edit…"), self._edit), (tr("Remove"), self._remove),
+                         (tr("Unlock"), self._unlock)):
             b = QPushButton(text)
             b.clicked.connect(fn)
             row.addWidget(b)
@@ -162,9 +170,11 @@ class AccountsDialog(QDialog):
 
     def _fill(self):
         self.users.clear()
+        short = accounts.short_users(self.d["id"])
         for u in accounts.load(self.d["id"], self.project)["users"].values():
             it = QListWidgetItem(f"{u.get('name') or u['user']}  ({u['user']})" + ("  — " + tr("Turned off")
-                                                                                   if u.get("disabled") else ""))
+                                                                                   if u.get("disabled") else "") +
+                                 ("  — " + tr("Short password: set a longer one") if u["user"] in short else ""))
             it.setData(Qt.ItemDataRole.UserRole, u["user"])
             self.users.addItem(it)
         names = []
@@ -188,6 +198,9 @@ class AccountsDialog(QDialog):
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
         v = dlg.values()
+        if v["password"] is not None and len(v["password"]) < accounts.MIN_PASSWORD:
+            QMessageBox.warning(self, tr("Account"), tr("The password needs at least 8 characters."))
+            return
         try:
             accounts.set_user(self.d["id"], v["username"], v["password"], v["name"], v["widgets"], v["hide"],
                               v["zone"], None, v["hours"], v["disabled"], self.project)
@@ -203,6 +216,11 @@ class AccountsDialog(QDialog):
         u = self._current()
         if u:
             self._run(accounts.load(self.d["id"], self.project)["users"].get(u))
+
+    def _unlock(self):
+        u = self._current()
+        if u:
+            accounts.unlock(self.d["id"], u)
 
     def _remove(self):
         u = self._current()

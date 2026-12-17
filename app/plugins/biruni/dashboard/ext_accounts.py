@@ -11,12 +11,15 @@ Messages (the first three may come before any hello; the PC wraps DashboardServi
   acct_info {paper}            -> acct_info {title, visitor, users}
   acct_visitor {paper}         -> acct_card {card, who, exp, name}  then the dashboard as after a hello
   acct_login {paper, user, password} -> acct_card ... | acct_err {why, wait}
-  acct_logout                  -> acct_out (the card is revoked)
+  acct_logout                  -> acct_out (a user's card is revoked; a visitor's is not kept, so nothing is written)
+A session that is in as a visitor and asks again gets the same card; a session is given 3 account cards at most.
 Errors are acct_err, not error (the page shows "error" itself as a banner).
 
 Printed papers need addresses that outlive one sharing: the LAN token and the bridge key are kept for this Windows
 user (accounts.stable), so a paper printed today still opens next week.
 """
+
+import time
 
 from . import accounts, paper as _paper
 
@@ -27,6 +30,7 @@ except Exception:  # noqa: BLE001 - the page alone (tests of the page)
 
 
 PRE = ("acct_info", "acct_visitor", "acct_login")
+MAX_CARDS = 3          # account cards one session may be given (a new sign-in on the same page is the exception)
 
 
 def _dash_of(svc, s, msg):
@@ -49,6 +53,19 @@ def _err(s, why, wait=0):
     s._out({"t": "acct_err", "why": why, "wait": int(wait)})
 
 
+def _source(s):
+    """Where a sign-in try comes from, for the lock: the phone's address (LAN link), the anywhere link, the preview."""
+    if s.transport == "bridge":
+        return "bridge"
+    if s.transport == "lan":
+        return s.addr or "lan"
+    return "local"
+
+
+def _spent(s):
+    return getattr(s, "_acct_cards", 0) >= MAX_CARDS
+
+
 def _give(svc, s, dash, card, payload):
     s._out({"t": "acct_card", "card": card, "who": payload.get("acct"), "exp": payload.get("exp"),
             "name": payload.get("name")})
@@ -69,13 +86,28 @@ def acct(svc, s, msg):
         return
     try:
         if t == "acct_visitor":
+            now = time.time()
+            c = s.card
+            if s.ready and s.card_text and c and c.get("acct") == "visitor" and c.get("dash") == dash \
+                    and float(c.get("exp") or 0) > now:
+                # already in as a visitor: the same card again, no new card, no new numbers
+                s._out({"t": "acct_card", "card": s.card_text, "who": "visitor", "exp": c.get("exp"),
+                        "name": c.get("name")})
+                return
+            if _spent(s):
+                _err(s, "slow down", 10)
+                return
             card, payload = accounts.visitor_card(dash, svc.project)
         else:
             card, payload = accounts.login(dash, msg.get("user", ""), str(msg.get("password") or "")[:200],
-                                           svc.project, session=s)
+                                           svc.project, session=s, source=_source(s))
+            if _spent(s):
+                _err(s, "slow down", 10)
+                return
     except accounts.AccountError as e:
         _err(s, e.why, e.wait)
         return
+    s._acct_cards = getattr(s, "_acct_cards", 0) + 1
     _give(svc, s, dash, card, payload)
 
 
@@ -85,7 +117,11 @@ if DashboardService is not None:
 
     @handler("acct_logout")
     def _logout(svc, s, msg):
-        if s.card and s.card.get("acct"):
+        if s.card and s.card.get("acct") == "visitor":
+            # a visitor card is not in the project's list and signing out of it needs no revocation row (a loop of
+            # visitor + sign out would write one into the project each round); the session just needs a new hello
+            s.ready, s.card, s.card_text = False, None, None
+        elif s.card and s.card.get("acct"):
             accounts.logout(s.card, svc.project)
         s._out({"t": "acct_out"})
 

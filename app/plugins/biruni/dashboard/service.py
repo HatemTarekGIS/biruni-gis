@@ -11,18 +11,27 @@ A session starts with a hello carrying its card (a preview session carries none 
 edited). From then on it gets {"t":"data"} with only the widgets whose numbers changed; every number has its
 seal. The layers' edits (also those that came from a team room) are gathered for half a second, then each
 session is computed again; an edit of a few features reloads only those features (data.Computer).
+
+A viewer's filter (and "explain") is not computed in the message that carries it: it is noted, and one work timer
+computes the sessions that changed one at a time, each step followed by a pause as long as the step took (at least
+WORK_MIN_MS). So any number of viewers moving their filters at once uses at most half of Biruni's main thread, the
+longest stall is one compute, and a viewer that sends ten filters in a second is answered with the numbers of the last.
+``settle()`` runs that queue to its end (tests, and anything that needs the answers now).
 """
 import json
 import secrets
 import socket
 import time
+from collections import OrderedDict
 
 from qgis.core import QgsProject
 from qgis.PyQt.QtCore import QObject, QTimer
 
-from . import basemap, cards, data, model, seals
+from . import accounts, basemap, cards, data, model, seals
 
 DEBOUNCE_MS = 500
+WORK_MIN_MS = 20              # the pause after each computed filter (more when the compute took longer)
+CACHE_SIZE = 200              # results kept: the least recently used goes first
 CHECK_MS = 5000               # expired and revoked cards, the team room appearing or going
 MAX_FILTER_VALUES = 200
 EDIT_SIGNALS = ("featureAdded", "featureDeleted", "attributeValueChanged", "geometryChanged")
@@ -57,10 +66,11 @@ def load_extensions():
     return extensions()
 
 class Session:
-    def __init__(self, svc, send, transport, definition=None):
+    def __init__(self, svc, send, transport, definition=None, addr=None):
         self.svc = svc
         self.send = send
         self.transport = transport
+        self.addr = addr                  # the viewer's network address (LAN) when the transport knows it
         self.id = secrets.token_hex(8)
         self.definition = definition      # preview: the definition being edited
         self.card = None                  # the card payload after a good hello
@@ -72,6 +82,8 @@ class Session:
         self.since = time.time()
         self.ready = False
         self.closed = False
+        self._dirty = False               # the filters changed and the numbers are not sent yet
+        self._explain_req = None          # the last "explain" asked and not answered yet
 
     def receive(self, msg):
         if not self.closed:
@@ -103,7 +115,11 @@ class DashboardService(QObject):
         self._node = None
         self._feed_dirty = False
         self._gen = 0
-        self._cache = {}
+        self._cache = OrderedDict()
+        self._turn = 0                # round robin of the work timer
+        self._work = QTimer(self)
+        self._work.setSingleShot(True)
+        self._work.timeout.connect(self._work_step)
         self._debounce = QTimer(self)
         self._debounce.setSingleShot(True)
         self._debounce.setInterval(DEBOUNCE_MS)
@@ -116,8 +132,8 @@ class DashboardService(QObject):
         self.reload(push=False)
 
     # ---- the desk's calls -----------------------------------------------------------------------------------------
-    def connect(self, send, transport="lan", definition=None):
-        s = Session(self, send, transport, definition)
+    def connect(self, send, transport="lan", definition=None, addr=None):
+        s = Session(self, send, transport, definition, addr)
         self.sessions.append(s)
         return s
 
@@ -164,6 +180,7 @@ class DashboardService(QObject):
     def stop(self):
         self._debounce.stop()
         self._check.stop()
+        self._work.stop()
         self.basemaps.stop()
         for s in list(self.sessions):
             s._out({"t": "bye"})
@@ -305,6 +322,7 @@ class DashboardService(QObject):
         self._feed_dirty = False
         for s in list(self.sessions):
             if s.ready:
+                s._dirty = False          # this push carries its filters
                 self._push(s)
 
     # ---- the messages --------------------------------------------------------------------------------------------
@@ -378,9 +396,17 @@ class DashboardService(QObject):
                 s.filters[str(fid)] = [str(x)[:200] for x in v[:MAX_FILTER_VALUES]]
             else:
                 s.filters[str(fid)] = [str(v)[:200]]
-        self._push(s)
+        s._dirty = True               # the latest state wins; the work timer sends it
+        self._kick()
 
     def _explain(self, s, msg):
+        if self._work.isActive():     # the pause after a compute is running: the latest request waits its turn
+            s._explain_req = msg
+            return
+        self._explain_now(s, msg)     # nothing is waiting: answer at once (a pause follows)
+        self._pause(0.0)
+
+    def _explain_now(self, s, msg):
         c = self._computer(s)
         try:
             out = c.explain(str(msg.get("widget", "")), msg.get("key"), s.card, s.filters)
@@ -388,6 +414,43 @@ class DashboardService(QObject):
             s._out({"t": "error", "why": str(e)})
             return
         s._out(out)
+
+    # ---- the work timer: filters and explains, one session at a time -----------------------------------------------
+    def _kick(self):
+        if not self._work.isActive():
+            self._work.start(WORK_MIN_MS)
+
+    def _pause(self, took):
+        self._work.start(max(WORK_MIN_MS, int(took * 1000)))
+
+    def _waiting(self):
+        return [s for s in self.sessions if not s.closed and s.ready and (s._dirty or s._explain_req is not None)]
+
+    def _work_step(self):
+        """Compute for one waiting session (round robin), then pause for as long as that took."""
+        waiting = self._waiting()
+        if not waiting:
+            return
+        s = waiting[self._turn % len(waiting)]
+        self._turn += 1
+        t0 = time.perf_counter()
+        try:
+            if s._dirty:
+                s._dirty = False
+                self._push(s)
+            else:
+                msg, s._explain_req = s._explain_req, None
+                self._explain_now(s, msg)
+        except Exception as e:  # noqa: BLE001 - one viewer's message never stops Biruni
+            s._out({"t": "error", "why": "failed: " + str(e)[:200]})
+        self._pause(time.perf_counter() - t0)
+
+    def settle(self):
+        """Compute everything that waits for the work timer now (tests; callers that need the answers at once)."""
+        while self._waiting():
+            self._work.stop()
+            self._work_step()
+        self._work.stop()
 
     def _basemap(self, s, msg):
         """The project's basemap for the view a viewer's map shows (basemap.py)."""
@@ -417,12 +480,16 @@ class DashboardService(QObject):
     def _result(self, s):
         c = self._computer(s)
         eff = c.effective_filters(s.card, s.filters)
-        key = (id(c), (s.card or {}).get("id"), json.dumps(eff, sort_keys=True), self._gen)
+        # the card enters the key by what it lets through (its template), not by its id: a visitor card is a new card
+        # on every request and must find the numbers the last one made
+        key = (id(c), accounts.content_key(s.card), json.dumps(eff, sort_keys=True), self._gen)
         r = self._cache.get(key)
         if r is None:
             r = self._cache[key] = (c.compute(card=s.card, filters=s.filters), eff)
-            if len(self._cache) > 200:
-                self._cache.clear()
+            while len(self._cache) > CACHE_SIZE:
+                self._cache.popitem(last=False)
+        else:
+            self._cache.move_to_end(key)
         return r
 
     def _push(self, s):

@@ -8,7 +8,11 @@ DashboardService._push (no change to service.py); the summary is small (numbers 
 text value beyond the item labels the viewer already sees).
 
 Everything is kept in the settings folder (biruni/dashboard_history.json, biruni/dashboard_visits.json), written
-at most once a minute.
+at most once a minute, by a background thread (one writer at a time).
+
+A visitor's card is a new card on every request, so a visitor has no history or visit (nothing is kept for one); a
+user's history is kept under the user's name (accounts.card_key), not under each sign-in's card. The files keep at most
+MAX_KEYS dashboard-and-viewer keys (the one longest unseen goes first).
 """
 import json
 import os
@@ -17,12 +21,16 @@ import time
 
 KEEP_DAYS = 400
 WRITE_EVERY = 60.0
+MAX_KEYS = 500            # keys of the history and of the visits
+MAX_LAST_REC = 2000       # keys of the "recorded a moment ago" table
 
 _lock = threading.RLock()
 _hist = None          # {"<dash>|<card>": {"YYYY-MM-DD": {"ts": t, "w": summary}}}
 _visits = None        # {"<dash>|<card>": {"ts": t, "w": summary}}
 _dirty = {"h": 0.0, "v": 0.0}
 _folder_override = []
+_io = threading.Lock()            # one writer at a time
+_wstate = {"busy": False, "snap": None, "seq": 0, "done": 0}
 
 
 def folder():
@@ -69,7 +77,30 @@ def _save(name, d):
 
 
 def key_of(dash, card):
-    return f"{dash}|{(card or {}).get('id') or 'preview'}"
+    from .accounts import card_key
+
+    return f"{dash}|{card_key(card)}"
+
+
+def is_visitor(card):
+    return (card or {}).get("acct") == "visitor"
+
+
+def _newest(v):
+    """When a key was last written: the newest day of a history, the time of a visit."""
+    if isinstance(v, dict):
+        if "ts" in v:
+            return v.get("ts") or 0
+        return max((x.get("ts") or 0 for x in v.values() if isinstance(x, dict)), default=0)
+    return 0
+
+
+def _cap(table, limit=MAX_KEYS):
+    """Drop the keys unseen the longest until ``limit`` are left."""
+    over = len(table) - limit
+    if over > 0:
+        for k in sorted(table, key=lambda k: _newest(table[k]))[:over]:
+            del table[k]
 
 
 # ---- the summary of what a viewer sees -----------------------------------------------------------------------------
@@ -116,23 +147,26 @@ def _h():
     global _hist
     if _hist is None:
         _hist = _load("dashboard_history.json")
+        _cap(_hist)                     # an old file bloated by visitor cards is cut on its first load
     return _hist
 
 
 def record(dash, card, summ, now=None):
     """Keep today's summary (the last of the day) for this dashboard and card."""
-    if not summ:
+    if not summ or is_visitor(card):
         return
     now = now or time.time()
     day = time.strftime("%Y-%m-%d", time.localtime(now))
     with _lock:
-        h = _h().setdefault(key_of(dash, card), {})
+        hist = _h()
+        h = hist.setdefault(key_of(dash, card), {})
         h[day] = {"ts": now, "w": summ}
         if len(h) > KEEP_DAYS:
             for d in sorted(h)[:len(h) - KEEP_DAYS]:
                 del h[d]
+        _cap(hist)
         if time.time() - _dirty.get("hw", 0) > WRITE_EVERY:
-            flush()
+            flush(wait=False)
 
 
 def history(dash, card):
@@ -151,13 +185,52 @@ def put_history(dash, card, days):
             h[day] = {"ts": ts, "w": summ}
 
 
-def flush():
+def flush(wait=True):
+    """Write the history and the visits. The tables are copied under the lock (cheap: two levels), the writing is
+    one thread at a time; ``wait=False`` (the periodic writes from the viewers' pushes) does not wait for the disk."""
     with _lock:
-        if _hist is not None:
-            _save("dashboard_history.json", _hist)
-        if _visits is not None:
-            _save("dashboard_visits.json", _visits)
+        snap = {"dashboard_history.json": {k: dict(v) for k, v in _hist.items()} if _hist is not None else None,
+                "dashboard_visits.json": dict(_visits) if _visits is not None else None,
+                "dir": folder()}
         _dirty["hw"] = time.time()
+        _wstate["seq"] += 1
+        snap["seq"] = _wstate["seq"]
+        if not wait:
+            _wstate["snap"] = snap
+            if _wstate["busy"]:
+                return                  # the writer that runs takes this newest copy when it is done
+            _wstate["busy"] = True
+    if wait:
+        _write(snap)
+        return
+    threading.Thread(target=_writer, daemon=True).start()
+
+
+def _write(snap):
+    with _io:
+        if snap["seq"] < _wstate["done"]:
+            return                      # a newer copy was written already
+        _wstate["done"] = snap["seq"]
+        for name in ("dashboard_history.json", "dashboard_visits.json"):
+            if snap[name] is not None:
+                p = os.path.join(snap["dir"], name)
+                tmp = p + ".tmp"
+                try:
+                    with open(tmp, "w", encoding="utf-8") as f:
+                        json.dump(snap[name], f, ensure_ascii=False, separators=(",", ":"))
+                    os.replace(tmp, p)
+                except OSError:
+                    pass
+
+
+def _writer():
+    while True:
+        with _lock:
+            snap, _wstate["snap"] = _wstate["snap"], None
+            if snap is None:
+                _wstate["busy"] = False
+                return
+        _write(snap)
 
 
 # ---- visits ---------------------------------------------------------------------------------------------------------
@@ -165,6 +238,7 @@ def _v():
     global _visits
     if _visits is None:
         _visits = _load("dashboard_visits.json")
+        _cap(_visits)
     return _visits
 
 
@@ -174,10 +248,14 @@ def last_visit(dash, card):
 
 
 def visit(dash, card, summ, now=None):
+    if is_visitor(card):
+        return
     with _lock:
-        _v()[key_of(dash, card)] = {"ts": now or time.time(), "w": summ}
+        v = _v()
+        v[key_of(dash, card)] = {"ts": now or time.time(), "w": summ}
+        _cap(v)
         if time.time() - _dirty.get("hw", 0) > WRITE_EVERY:
-            flush()
+            flush(wait=False)
 
 
 # ---- observing the service ------------------------------------------------------------------------------------------
@@ -198,11 +276,16 @@ def observe():
     def _push(self, s):
         orig(self, s)
         try:
+            if is_visitor(s.card):
+                return
             k = key_of(s.dash_id, s.card)
             now = time.time()
             if now - _last_rec.get(k, 0) < _RECORD_EVERY:
                 return
             _last_rec[k] = now
+            if len(_last_rec) > MAX_LAST_REC:
+                for old in sorted(_last_rec, key=_last_rec.get)[:len(_last_rec) - MAX_LAST_REC]:
+                    del _last_rec[old]
             d = self._def_of(s)
             if d is None:
                 return

@@ -52,8 +52,8 @@ class Handler(BaseHTTPRequestHandler):
 cert, key = browser.ensure_certificate(tempfile.mkdtemp(), ["127.0.0.1"])
 
 
-def tls_server(cls=ExclusiveServer):
-    httpd = cls(("127.0.0.1", 0), Handler)
+def tls_server(cls=ExclusiveServer, handler=None):
+    httpd = cls(("127.0.0.1", 0), handler or Handler)
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(cert, key)
     httpd.socket = ctx.wrap_socket(httpd.socket, server_side=True)    # the way every Biruni server does it
@@ -166,6 +166,167 @@ own.server_close()
 from biruni.team import hub  # noqa: E402
 
 check(hub._Server.max_connections == 0, "the team room's server keeps its own cap")
+
+# ---- idle connections: closed after idle_seconds; the places they held come back (security review 12-17, S1) --------
+def tls_client(port):
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    return ctx.wrap_socket(socket.create_connection(("127.0.0.1", port), timeout=5))     # the handshake, nothing else
+
+
+check(ExclusiveServer.idle_seconds == 60 and ExclusiveServer.per_address == 32
+      and set(ExclusiveServer.uncapped) == {"127.0.0.1", "::1"}, "defaults: 60 s idle, 32 per address, loopback uncapped")
+
+
+class Small(ExclusiveServer):
+    max_connections = 4
+    idle_seconds = 1
+
+
+class NoTimeout(Handler):
+    timeout = None          # no timeout of its own: the server's idle_seconds is what ends a silent connection
+
+
+httpd = tls_server(Small, NoTimeout)
+port = httpd.server_address[1]
+held = [tls_client(port) for _ in range(4)]
+deadline = time.time() + 5
+while time.time() < deadline and httpd._conn_slots._value > 0:
+    time.sleep(0.05)
+check(httpd._conn_slots._value == 0, "four silent TLS connections hold all four slots")
+try:
+    got = get_https(port, timeout=1)
+except OSError as e:
+    got = type(e).__name__
+check(got != (200, b"hello"), f"... so a fifth request is turned away while they are open ({got})")
+time.sleep(1.8)
+try:
+    got = get_https(port, timeout=3)
+except OSError as e:
+    got = repr(e)
+check(got == (200, b"hello"), f"after idle_seconds the silent ones are let go and a request is answered ({got})")
+check(all(closed_by_peer(c, 1) for c in held), "the server closed every silent connection")
+for c in held:
+    c.close()
+httpd.shutdown()
+httpd.server_close()
+
+
+class OwnTimeout(BaseHTTPRequestHandler):
+    timeout = 4
+
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):  # noqa: N802
+        self.send_response(200)
+        self.send_header("Content-Length", "2")
+        self.end_headers()
+        self.wfile.write(b"ok")
+
+
+httpd = Small(("127.0.0.1", 0), OwnTimeout)
+ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+ctx.load_cert_chain(cert, key)
+httpd.socket = ctx.wrap_socket(httpd.socket, server_side=True)
+threading.Thread(target=httpd.serve_forever, daemon=True).start()
+c = tls_client(httpd.server_address[1])
+time.sleep(2)                       # longer than idle_seconds (1), shorter than the handler's own timeout (4)
+c.sendall(b"GET /z HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+c.settimeout(3)
+try:
+    first = c.recv(20)
+except OSError as e:
+    first = repr(e).encode()
+check(first.startswith(b"HTTP/1.") and b" 200" in first[:16], f"a handler with its own timeout keeps it ({first[:20]!r})")
+c.close()
+c = tls_client(httpd.server_address[1])
+check(closed_by_peer(c, 7), "... and that one still ends a silent connection")
+c.close()
+httpd.shutdown()
+httpd.server_close()
+
+
+# ---- one address cannot take every place ------------------------------------------------------------------------
+class PerAddress(ExclusiveServer):
+    per_address = 2
+    uncapped = ()
+
+
+httpd = tls_server(PerAddress)
+port = httpd.server_address[1]
+a, b = tls_client(port), tls_client(port)
+deadline = time.time() + 5
+while time.time() < deadline and httpd._addr_open.get("127.0.0.1", 0) < 2:
+    time.sleep(0.05)
+check(httpd._addr_open.get("127.0.0.1") == 2, "two connections from one address are counted")
+third = socket.create_connection(("127.0.0.1", port))
+check(closed_by_peer(third, 3), "the third connection from that address is refused")
+third.close()
+check(not closed_by_peer(a, 0.3), "the two already in are not dropped for it")
+a.close()
+deadline = time.time() + 5
+while time.time() < deadline and httpd._addr_open.get("127.0.0.1", 0) > 1:
+    time.sleep(0.05)
+check(get_https(port) == (200, b"hello"), "after one is closed a new request is served")
+b.close()
+deadline = time.time() + 5
+while time.time() < deadline and httpd._addr_open:
+    time.sleep(0.05)
+check(not httpd._addr_open, f"the count goes back to nothing ({httpd._addr_open})")
+httpd.shutdown()
+httpd.server_close()
+
+httpd = tls_server(ExclusiveServer)         # the defaults: loopback is not limited (tunnels, host pages)
+port = httpd.server_address[1]
+many = [tls_client(port) for _ in range(40)]
+check(not any(closed_by_peer(c, 0.05) for c in many) and not httpd._addr_open,
+      "40 connections from loopback are all kept (more than per_address)")
+for c in many:
+    c.close()
+httpd.shutdown()
+httpd.server_close()
+
+
+# ---- a server that keeps its own count (the team room) loses nothing when an address is refused -------------------
+class OwnCount(ExclusiveServer):
+    max_connections = 0
+    per_address = 1
+    uncapped = ()
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self._slots = threading.BoundedSemaphore(5)
+
+    def process_request(self, request, client_address):
+        if not self._slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self._slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
+
+
+httpd = tls_server(OwnCount)
+port = httpd.server_address[1]
+first = tls_client(port)
+for _ in range(3):
+    extra = socket.create_connection(("127.0.0.1", port))
+    closed_by_peer(extra, 2)
+    extra.close()
+check(httpd._slots._value == 4, f"refused connections take none of its own places ({httpd._slots._value} of 5 left)")
+first.close()
+httpd.shutdown()
+httpd.server_close()
 
 # ---- plain (not TLS) servers are unchanged -------------------------------------------------------------------------
 plain = ExclusiveServer(("127.0.0.1", 0), Handler)

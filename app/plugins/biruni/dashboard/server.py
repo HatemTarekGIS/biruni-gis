@@ -34,6 +34,7 @@ POLL_WAIT = 25.0         # seconds a long poll waits for news
 SIGN_IN = 300.0          # time to type a name and a password
 SESSION_IDLE = 90.0      # a session nobody polls for this long is closed
 RATE_N, RATE_S = 60, 10  # at most RATE_N messages per RATE_S seconds from one address
+FILTER_N = 20            # ... of which at most FILTER_N filters or explains per RATE_S seconds (each one is a compute)
 TRANSPORTS = ("lan", "bridge", "preview")
 
 
@@ -62,17 +63,17 @@ class SessionHub:
         self.stopping = False
 
     # ---- from the browsers (server threads) ------------------------------------------
-    def rate_ok(self, addr):
+    def rate_ok(self, addr, n=RATE_N, seconds=RATE_S):
         now = time.monotonic()
         with self._lock:
-            times = [t for t in self._rates.get(addr, []) if now - t < RATE_S]
-            if len(times) >= RATE_N:
+            times = [t for t in self._rates.get(addr, []) if now - t < seconds]
+            if len(times) >= n:
                 self._rates[addr] = times
                 return False
             times.append(now)
             self._rates[addr] = times
             if len(self._rates) > 2000:
-                self._rates = {a: v for a, v in self._rates.items() if v and now - v[-1] < RATE_S}
+                self._rates = {a: v for a, v in self._rates.items() if v and now - v[-1] < max(RATE_S, seconds)}
             return True
 
     def open(self, transport, addr):
@@ -222,7 +223,7 @@ def _gateway_class():
                         self.preview_of[sid] = pkey
                     else:
                         sess = self.service.connect(lambda m, sid=sid: self.hub.push(sid, m),
-                                                    transport=info["transport"])
+                                                    transport=info["transport"], addr=info.get("addr"))
                     self.sessions[sid] = sess
                 try:
                     sess.receive(msg)
@@ -352,11 +353,11 @@ class LanServer:
                     return None, parts
                 return "/".join(bits[2:]), parts
 
-            def _rate(self, sid, route):
+            def _rate(self, sid, route, n=RATE_N):
                 addr = self.client_address[0]
                 if addr == "127.0.0.1" and sid and (server.hub.info(sid) or {}).get("transport") == "bridge":
                     addr = ("bridge", sid)
-                if server.hub.rate_ok((route, addr)):
+                if server.hub.rate_ok((route, addr), n):
                     return True
                 self._send(429, b'{"error":"slow down"}')
                 return False
@@ -419,6 +420,9 @@ class LanServer:
                     return
                 if route != "m" or body is None or not isinstance(body.get("m"), dict):
                     self._send(400, b'{"error":"bad message"}')
+                    return
+                if body["m"].get("t") in ("filter", "explain") and not self._rate(
+                        str(body.get("s") or "")[:40], "post-compute", FILTER_N):
                     return
                 transport = "lan"
                 if body.get("tr") == "bridge" and self.client_address[0] == "127.0.0.1":

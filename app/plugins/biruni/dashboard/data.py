@@ -24,6 +24,7 @@ MAX_MAP = 5000
 MAX_ROWS = 200
 MAX_EXPLAIN = 50
 MAX_SERIES = 5
+MAX_LAST = 5000          # previous kpi values kept per dashboard (one per widget and viewer state)
 MAX_OPTIONS = 200
 NO_GEOM = Qgis.FeatureRequestFlag.NoGeometry
 POINT = Qgis.GeometryType.Point
@@ -623,7 +624,9 @@ class Computer:
         hide = set((card or {}).get("hide") or ())
         out, digests, errors = {}, {}, {}
         self._sel = {}
-        scope = json.dumps([(card or {}).get("id"), eff], sort_keys=True)
+        from .accounts import card_key     # a visitor card is new on every request: its previous values are the template's
+
+        scope = json.dumps([card_key(card), eff], sort_keys=True)
         for w in self.d.get("widgets") or []:
             if w.get("id") not in ids:
                 continue
@@ -680,6 +683,9 @@ class Computer:
                 prev = last[0]
             else:
                 prev = last[1]
+            if len(self._last) >= MAX_LAST and (w["id"], scope) not in self._last:
+                for old in list(self._last)[:MAX_LAST // 10]:     # filters are free text: the oldest values go first
+                    del self._last[old]
             self._last[(w["id"], scope)] = (v, prev)
             delta = _round(v - prev) if isinstance(v, (int, float)) and isinstance(prev, (int, float)) else None
             return {"value": v, "prev": prev, "delta": delta}
