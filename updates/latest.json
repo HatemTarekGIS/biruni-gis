@@ -1,5 +1,5 @@
 {
-"expires": 1801425187,
+"expires": 1801431569,
 "files": {
 "__init__.py": [
 "daa72be6b7bc917c4355db40e16293ec753394afd11c6dc34c36f25bfb6e30cd",
@@ -26,8 +26,8 @@
 29495
 ],
 "add_data/dialog.py": [
-"b7a82c1cf11b85e1e4f96629a5c009e9f37a8cafe18b135be5f74b18675e4ab1",
-49612
+"c981584f373f7ab99d580525a8594fe281c387dc20b6c30261b382371d8a747f",
+48965
 ],
 "add_data/kinds.py": [
 "cc0cc22481d0a0d4dc4d5d6a2056adf679f6ecb3ca262dfd5dd32c040bada0b8",
@@ -586,16 +586,16 @@
 34815
 ],
 "command_needs.py": [
-"3f7e993a746435de1217224e820f2452f73c97f0ea4250c4304bdbc4f1e81a24",
-14133
+"3782e6196c9ce87bba72643b5c5b124600c16c61db6ab46bd52facd7bd663b6b",
+14086
 ],
 "command_tips.py": [
-"d6e182edaa03da8499caa1a7c796755a3d6ed42c1d2d735cf64ae3be8bb7db25",
-23890
+"16504d4696129d005b0cd2f2e06d6bda7ea38f67ce873cdd6d76fe9714208df6",
+23730
 ],
 "commands.py": [
-"25fe2f1962c4caa18c2aa87d2b648938571ad5b99fed4c6f3ebd5f07d29e5f36",
-74150
+"26dc37e92960de14c8fb2e9c57deb100b2bb3c43f8b601d72b834af3ca4c2d2d",
+73631
 ],
 "conflate/__init__.py": [
 "07e2e240364679ea0e5f0b35acff602dc9f00adcc744654470dd27f966974576",
@@ -862,8 +862,8 @@
 19020
 ],
 "devtools.py": [
-"0697d4fba9bd149f1c8bc4e327476d22070936df238634b041c73c45bde81aa5",
-19211
+"f6358e9c0df970bf4d678ce908cae5521362a32a56259373d2823e8363d9a727",
+19106
 ],
 "diwan/SPEC.md": [
 "5bfaab9a3461c7128f9ac40ef413981c112ab11ac1bce0c0691b6c7ba03cca13",
@@ -1142,8 +1142,8 @@
 12137
 ],
 "field_photos/dock.py": [
-"cdad8952582065200c30c26393219fd121e0bea0f2f01ec45e1be906e3e2f626",
-201481
+"27c1b34d7d08146f6e07665f62a8cf2e536e81cb1a2be7f796a0051992f9e687",
+201745
 ],
 "field_photos/drive.py": [
 "a5e856d1592f5e6359b3e6966b5824a2fb3cd70a9d196664ea0b7aaae60dbb5a",
@@ -1394,8 +1394,8 @@
 22682
 ],
 "fleet/dock.py": [
-"57f4c11b32eee7585e9f322abb00fd93ed43d9d1f2356f3b9ac629d9487a2d13",
-48239
+"91afc37e6a0d8f2a3fb1575e3dc2388c8e3df93fe8db0187ffd050c9f672cd40",
+51487
 ],
 "fleet/layer.py": [
 "3603199ebb00227d3ae7351bf98b8b1add582e220506a11b4c56dc8ac5e1d7a7",
@@ -1412,6 +1412,10 @@
 "fleet/rules_dialog.py": [
 "89026343ba12d3f8fe78c65846b20cf0d406523933faa5d06038c1c1c4670b3f",
 6018
+],
+"fleet/start.py": [
+"2dd4beff53599aa9703c0e847b2a9d978019728c2fa253cb22016cee996d51e7",
+3255
 ],
 "fleet/trips.py": [
 "e2eb0b3485f0c7275df7c58410c5e6b7f1afc34f0de5b3b7e2fdee1af648c92a",
@@ -1634,32 +1638,32 @@
 7907
 ],
 "i18n/ar.json": [
-"5c0d03e27742271823cd96e1183d92ff58df6f1f387d4ca44e3d992718fbeba8",
-1367474
+"a23fd2d54a6130f9015301d3a12ec66c1f54c72f119fbbe2ab82287c7327b352",
+1369655
 ],
 "i18n/es.json": [
-"38fedd2254a9c6c42cd82c57f12ea82ada1bce08e407aae80a8f1f689e998731",
-1161271
+"071dac767d5ffb242e22a5de92a710fc4388aedf25b8bcf17f6935afd4971778",
+1160621
 ],
 "i18n/fa.json": [
-"7e16c79c846960504fa49b50f89a74f7ad809da5becd3a7c6bd69c3224bdb44f",
-1427615
+"1da39ee51627a1ee310974a53c2a499b1601032fed9d2845764093496f63d596",
+1426849
 ],
 "i18n/fr.json": [
-"4656d5e41a7ac23a1879a3b2c75ed25753b414d63ae3f374a052e1d810b6f14f",
-1199897
+"064bb0e88390402f2b62cc148ca6877db50d276487ac8f64e649f6145a88235f",
+1199227
 ],
 "i18n/pt_BR.json": [
-"deeb411b29e4c943815a7f897761cc61dd4f9d11ff0c2e5621ddc79f55cbed5f",
-1154800
+"85e5b35691682b7795f9853e429bb3e65183ffaa2474638bb3a7081ddbd7f187",
+1154126
 ],
 "i18n/synonyms/ar.json": [
 "0789ddf571bcf204852b08e09fccc9aa9e44863cd070e2849c7a5509e54e633d",
 91752
 ],
 "i18n/tr.json": [
-"58eb0e02e21d9e50d230405c024c6520d6bab3a20511d46cd58079be7bf47cb5",
-1148794
+"b669e902b7f67df4c45f35b1d81c13e1211206a300d15097e66a6737efc60da0",
+1148149
 ],
 "icons.py": [
 "c9290dc8170d79b435b4bc1e9e3ff53789c5879bbdf5c6dbe958970cf6191dab",
@@ -1806,8 +1810,8 @@
 4378
 ],
 "layers_panel/menu/controller.py": [
-"90ed6084fda6a37852fb62f2aac5d6e28db06627009a8fbd9cf86b5f059da88e",
-10553
+"1891d891a66e891f46ed9de43aab25c63f73e028a373b9092eb06788f48d7891",
+10062
 ],
 "layers_panel/menu/plate.py": [
 "487ebe3ce0d9ba7d43c9e7c17f00fcb94d124f402b6b0bf2f59e92ca02041dc1",
@@ -2078,8 +2082,8 @@
 0
 ],
 "menus/built.py": [
-"ab86d98fe7b5a5006c3bd6330471a597476cb2bad7cf87737f60cf2f39ddedc4",
-10500
+"76cc69af3f3f66a34cd4d1abc7d80ac95f18cada912b7312d09febad4008f2d1",
+10468
 ],
 "menus/canvas.py": [
 "b53b638d6b5253806b0f9ac9a4f397ff2df0fb46d1b7309b2dee19e26c36ec3e",
@@ -2098,12 +2102,12 @@
 1222
 ],
 "menus/hook.py": [
-"436bdfa5b306e97baf9cbfc57bf1a8007cc7144cf1cefaedede125af6657b482",
-3393
+"9aff578dea82ee6774f8916fa021678662bcc6c9d6a3939ba10db926e7e673aa",
+3215
 ],
 "menus/host.py": [
-"37cdacde6dda97d4e704243e4a96f00ab52e513ad2e294e968c9295d83d8299e",
-6238
+"e49c779cdfc35225f218e277dd44f79f35ea2673d6b0524f810a06eeeb494ebf",
+6170
 ],
 "menus/keys.py": [
 "387a5a1f6d7f085c29cd3584c81a6ac5734bfa02abdd285a99868d924ece55bd",
@@ -2130,16 +2134,16 @@
 5838
 ],
 "menus/specs/app_ribbon.py": [
-"02a6f29b4104bdde20612bbe9f281e762c38be8a5e6143fe2b36199261c20f2e",
-8626
+"7b26d66194f29dce8ae4967ced777a6a0b8a7a1c5e7307958bc1ee36460f7318",
+8623
 ],
 "menus/specs/panels.py": [
 "77bc3e7ee7b203464e8edc3ab7333f8ee552ddd75772baa2259592db8b4242ef",
 6049
 ],
 "menus/specs/shell.py": [
-"f6d2abb6e128b2d0093ec09f74855a71f4ff3af1071031d2e46d81f1b1254a87",
-2359
+"a1244067fea4448f54abe513cc04252bcb3b16423c3f70b0a4e6bd9a5eb2c9b1",
+2311
 ],
 "menus/specs/stops.py": [
 "462e5908d5e6c13f0ee69571ad1d5bd1402f5fc70f7153a0bc3d263d9af3751f",
@@ -2250,8 +2254,8 @@
 1481
 ],
 "plugin.py": [
-"ee8c3f9792e722ee70b5cbdfbbdb691f782bdc61410362bd475959a7a4199d34",
-41424
+"6041ce2adcc8cd9629e011ca8f7cab962c10785f1699afd10373160de037c797",
+41457
 ],
 "portal/SPEC.md": [
 "1480573e87da1c36fa812128475bee90eca964b12ab81de059ea011d5a1ff450",
@@ -9190,8 +9194,8 @@
 10211
 ],
 "shell.py": [
-"36da18032d98f57af61bb584f7c7933138aa069f795c07d54db1c0a2b66152e5",
-14014
+"e4dc0d54d397db5a929ef3b35b0623228b15ff30e3985e5759c8eaf67ed30f5c",
+12682
 ],
 "shparc/SPEC.md": [
 "535574f5f7e18ff337b3d54fd215c57d1a5b04f0dd740353b1aa91cdbc8249ef",
@@ -9886,7 +9890,7 @@
 12211
 ],
 "version.py": [
-"3db4f680cf3d593e15b4d122810aa4cc204a333d0f1ca49bacb4a814cc7f99ba",
+"2db2779f4385091eb67fa753410a213dac1e4113bfdaacf3173fca36c1cb6f82",
 2023
 ],
 "watermark/__init__.py": [
@@ -9926,16 +9930,16 @@
 7087
 ],
 "workbench.py": [
-"2fc4e9cac23ae45c8878baf131f0bc98c908a29facfb1930f9243999efa63b39",
-12578
+"ba80f7a4fabcaa82c3da596e2c2be31155d9d848c0a6e081b0f657388d1eb3cb",
+12567
 ]
 },
 "format": "biruni-update",
 "notes": {
-"ar": "إذا انقطع الإنترنت عن الهاتف أو الحاسوب ثم عاد، تعود المزامنة وحدها وتصل الصور والمواقع المتأخرة دون إعادة مسح الرمز. استقبال الصور يبدأ من جديد تلقائيًا عند فتح مشروع تُرك الاستقبال فيه يعمل. لوحة «المركبات»: المركبات على الخريطة وفي جدول، والتنبيهات، ورحلات اليوم، وتقرير Excel. يلزم تطبيق أندرويد 0.5.0 من الموقع. «التحديد حسب الموقع» صار في خطوات مرقّمة واضحة. تبويب كل لوحة يحمل أيقونة أداته.",
-"en": "When the internet is lost on the phone or the computer and comes back, they connect again by themselves, and the delayed photos and positions arrive without scanning the code again. Receiving photos starts again by itself when you open a project that was left receiving. Vehicles panel: the vehicles on the map and in a table, alerts, the trips of a day and an Excel report. It needs the Android app 0.5.0 from the website. Select by Location is now arranged in clear numbered steps. The tab of each panel shows the icon of its own tool."
+"ar": "زر واحد في لوحة «المركبات» يبدأ تتبّع المركبات: يشغّل الاتصال ويعرض الرمز الذي يمسحه السائقون. انتقلت «المركبات» إلى تبويب «البيانات» ضمن مجموعة «العمل الميداني». أزيلت القوائم الكلاسيكية، وصار البرنامج كله بواجهة Biruni. وتبقى كل الأوامر في زر «كل القوائم».",
+"en": "One button in the Vehicles panel starts vehicle tracking: it starts the connection and shows the code that the drivers scan. Vehicles moved to the Data tab, in the Field work group. The classic menus are gone, and the whole program now has one Biruni interface. Every command is still under the All menus button."
 },
-"published": "2026-12-17T19:53:10+00:00",
-"seq": 1797537187,
-"version": "0.5.4"
+"published": "2026-12-17T21:39:30+00:00",
+"seq": 1797543569,
+"version": "0.5.5"
 }
