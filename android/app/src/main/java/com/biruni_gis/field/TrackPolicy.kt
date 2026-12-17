@@ -134,6 +134,7 @@ class TrackPolicy(t: Long, val hasSensor: Boolean = true, battery: Double = 1.0,
                 send(a.copy(t = t, speed = 0.0))
                 return flush(t)
             }
+            if (state == STOPPED && t - (last?.t ?: t) >= BEAT_MOVING_MS) send(fix)     // a long jam: the phone is alive
             return tick(t)
         }
         if (state == MOVING) moving(t, fix)
