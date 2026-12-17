@@ -10,6 +10,7 @@ import re
 import secrets
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import zlib
@@ -416,8 +417,35 @@ class TunnelLink:
             self._events.put(("down" if up is not None else "error", why))
             if up is not None and time.monotonic() - up >= 600:
                 delay = self.BACKOFF
+            if self._offline_wait():   # no internet was the reason: start at once when it is back, with no long pause
+                delay = self.BACKOFF
+                continue
             self._stop.wait(delay * random.uniform(1, 1.25))
             delay = min(600, delay * 2)
+
+    NET = "https://www.cloudflare.com/cdn-cgi/trace"
+    NET_POLL = 10
+
+    def _offline_wait(self):
+        """Wait while this computer has no internet. True when there was none (and now there is, or we stop)."""
+        if self._stop.is_set() or self._online():
+            return False
+        while not self._stop.wait(self.NET_POLL):
+            if self._online():
+                return True
+        return True
+
+    @classmethod
+    def _online(cls):
+        """This computer has internet. Any answer counts: cloudflare.com refuses programs with a 403, and taking that for
+        "no internet" meant that a dead tunnel was never replaced."""
+        try:
+            with urllib.request.urlopen(cls.NET, timeout=10):
+                return True
+        except urllib.error.HTTPError:
+            return True
+        except OSError:
+            return False
 
     @staticmethod
     def _reachable(url, data=None):
@@ -428,14 +456,18 @@ class TunnelLink:
             return False
 
     def _watch(self, t, url):
-        misses, seen = 0, False
-        while not self._stop.wait(self.WATCH) and self._tunnel is t:
+        misses, seen, every = 0, False, self.WATCH
+        while not self._stop.wait(every) and self._tunnel is t:
             if self._reachable(url.rstrip("/") + "/x/" + self.topic, b""):
-                misses, seen = 0, True
+                misses, seen, every = 0, True, self.WATCH
+                continue
+            every = min(self.WATCH, 30)
+            if not self._online():   # no internet here: that says nothing about the address; look again soon
+                misses = 0
                 continue
             misses += 1
             # an office network that never lets this computer reach the address says nothing about the phones
-            if seen and misses >= 3 and not self._stop.is_set() and self._reachable("https://www.cloudflare.com/"):
+            if seen and misses >= 4 and not self._stop.is_set():
                 t.events.put(("error", "unreachable"))
                 return
 

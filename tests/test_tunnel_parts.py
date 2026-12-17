@@ -181,7 +181,8 @@ class Fake:
 
 started = queue.Queue()
 with patch.object(bridge, "TUNNEL", "https://{h}.invalid"), patch.object(tunnel, "find_exe", return_value="fake"), \
-        patch.object(tunnel, "Tunnel", Fake), patch.object(ladder.TunnelLink, "BACKOFF", 0.1):
+        patch.object(tunnel, "Tunnel", Fake), patch.object(ladder.TunnelLink, "BACKOFF", 0.1), \
+        patch.object(ladder.TunnelLink, "_online", return_value=True) as online:
     link = ladder.TunnelLink(123)
     first = started.get(timeout=2)
     first.events.put(("ended", 1))
@@ -198,12 +199,31 @@ with patch.object(bridge, "TUNNEL", "https://{h}.invalid"), patch.object(tunnel,
         t = started.get(timeout=2)
         assert not t.stopped.wait(.15) and ping.call_count >= 4
         # never reached from here: the office network, not the tunnel - no restart even with internet
-        ping.side_effect = lambda url, data=None: data is None
         assert not t.stopped.wait(.2)
         ping.side_effect = lambda url, data=None: True
         assert not t.stopped.wait(.1)
-        ping.side_effect = lambda url, data=None: data is None
+        ping.side_effect = None
+        ping.return_value = False
         assert t.stopped.wait(2)
+        link.stop()
+    # an hour without internet here: no restart during it, and a tunnel that died in it is replaced soon after, with no pause
+    net = {"on": True}
+    with patch.object(ladder.TunnelLink, "WATCH", .02), patch.object(ladder.TunnelLink, "NET_POLL", .02), \
+            patch.object(ladder.TunnelLink, "BACKOFF", .05), \
+            patch.object(ladder.TunnelLink, "_reachable", side_effect=lambda url, data=None: net["on"]):
+        online.side_effect = lambda: net["on"]
+        link = ladder.TunnelLink(123, "topic")
+        t = started.get(timeout=2)
+        time.sleep(.1)
+        net["on"] = False
+        assert not t.stopped.wait(.4)
+        t.events.put(("ended", 1))            # cloudflared gave up meanwhile
+        assert t.stopped.wait(2)
+        time.sleep(.4)
+        assert started.empty()                # no useless tries while there is no internet
+        net["on"] = True
+        t2 = started.get(timeout=1)
+        assert not t2.stopped.wait(.1)
         link.stop()
     # a cut download: tried again by itself, never given up
     tries = []
@@ -232,4 +252,11 @@ with patch.object(bridge, "TUNNEL", "https://{h}.invalid"), patch.object(tunnel,
         time.sleep(.3)
         assert refused.call_count == 1 and link.poll()[0] == "error"
         link.stop()
-print("ALL PASS")
+
+# any answer is internet, a refusal too (cloudflare.com answers programs with 403); only no answer is none
+for err, want in ((ladder.urllib.error.HTTPError("u", 403, "Forbidden", {}, None), True),
+                  (ladder.urllib.error.URLError("no route"), False), (TimeoutError(), False)):
+    with patch.object(ladder.urllib.request, "urlopen", side_effect=err):
+        assert ladder.TunnelLink._online() is want, err
+print("PASS internet check", flush=True)
+print("ALL PASS", flush=True)

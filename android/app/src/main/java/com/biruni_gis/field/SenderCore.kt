@@ -32,7 +32,7 @@ class Backoff(private val rnd: java.util.Random) {
 
     companion object {
         const val BASE_MS = 5_000L
-        const val MAX_MS = 600_000L
+        const val MAX_MS = 300_000L
     }
 }
 
@@ -123,6 +123,13 @@ class SenderCore(
         val newTun = tun ?: c.tun
         if (newTun != c.tun) { tunnelFails = 0; tunnelRetryAt = 0 }
         cfg = c.copy(tun = newTun, to = to ?: c.to)
+    }
+
+    /** The phone has internet again: no pause of the time without it is waited out. */
+    fun networkBack() {
+        backoff.reset()
+        tunnelFails = 0
+        tunnelRetryAt = 0
     }
 
     private fun pick(now: Long): Route? {

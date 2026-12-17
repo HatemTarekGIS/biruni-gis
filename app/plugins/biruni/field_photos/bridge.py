@@ -545,7 +545,8 @@ class TunnelRelay{
    if(r.status!==200)throw new Error(String(r.status));
    const j=await r.json();if(typeof j.a==='number'&&j.a>this.cur)this.cur=j.a;
    if(Array.isArray(j.m))for(const m of j.m)if(typeof m==='string')this.sig.arrived(m,'tunnel',this);
-   const was=this.up;this.up=true;this.fails=0;this.backoffUntil=0;if(!was)this.sig.changed();return true}
+   const was=this.up;this.up=true;this.fails=0;this.backoffUntil=0;
+   if(!was){if(!HOSTSIDE&&typeof TP==='object')TP.fresh();this.sig.changed()}return true}
   catch(e){clearTimeout(t);this.fails++;
    if(this.fails>=3){this.backoffUntil=Date.now()+Math.min(60000,5000*Math.pow(2,this.fails-3));
     if(this.up){this.up=false;this.sig.changed()}}
@@ -580,7 +581,8 @@ class OwnRelay{
    if(typeof e.data==='string')this.sig.arrived(e.data,this.kind,this)};
   ws.onclose=e=>{clearInterval(this._ping);const was=this.up;this.up=false;if(was)this.sig.changed();
    if(this.closed)return;
-   if(e&&e.code===1013)this._backoff();
+   this.full=!!(e&&e.code===1013);
+   if(this.full)this._backoff();
    else if(!this._opened){this.fails++;if(this.fails>=3)this._backoff()}
    this.later()};
   ws.onerror=()=>{try{ws.close()}catch(x){}}}
@@ -681,13 +683,17 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
   for(let i=0;i<this.relays.length;i++){const r=this.relays[i];
    if(r.kind!=='nostr'&&r.kind!=='mqtt')continue;
    if(!HOSTSIDE&&r.kind==='nostr'&&r.up&&!r._eoseTm&&(now-(r.lastRx||0))>=55000
-    &&!(typeof lineOpen==='function'&&lineOpen())&&!(typeof document!=='undefined'&&document.hidden))r.checkAlive();
+    &&!(typeof lineOpen==='function'&&lineOpen())
+    &&!(typeof document!=='undefined'&&document.hidden&&!(typeof shiftActive==='function'&&shiftActive())))r.checkAlive();
    if(!((!r.up&&(now-(r.openedAt||0))>=8000)||(r.fails||0)>=2))continue;
+   if(!this.relays.some(x=>x.up))continue;   /* no internet at all: the relays are not at fault, they are kept */
    const pool=(BK&&BK.order&&BK.order[r.kind])||(r.kind==='nostr'?BR.relays:BR.mqtt)||[];
    const scan=((BR.poolK&&BR.poolK[r.kind])||{}).scan||pool.length;
    const tried=this._tried[r.kind]||(this._tried[r.kind]=new Set());
    const nextUrl=pool.slice(0,scan).find(u=>!tried.has(u));
-   if(!nextUrl)continue;
+   if(!nextUrl){   /* every one was tried: round again, at most once a minute */
+    if(now-(this._round||0)>=60000){this._round=now;this._tried[r.kind]=new Set(this.relays.filter(x=>x.kind===r.kind).map(x=>x.url))}
+    continue}
    tried.add(nextUrl);r.close();
    this.relays[i]=r.kind==='nostr'?new NostrRelay(nextUrl,this):new MqttRelay(nextUrl,this)}
   this._checkOwn()},
@@ -746,7 +752,17 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
   return this.relays.filter(r=>r.up&&typeof r.sendWait==='function'&&Date.now()>=(r.backoffUntil||0))
    .sort((a,b)=>((ord[a.kind]??9)-(ord[b.kind]??9))||((a.fails||0)-(b.fails||0)))},
  healthyNostr(){return this.healthyAck()},
- changed(){if(this.onchange)this.onchange(this.up())},
+ /* the internet is back after none at all: nothing waits out the long pauses that were meant for a dead relay */
+ _net:0,
+ regained(){for(const r of this.relays){if(r.closed)continue;
+   if(r.full&&r.backoffUntil>Date.now())continue;   /* our own relay said it is full: that pause stands */
+   r.backoffUntil=0;r.fails=0;r._bo=0;r.wait=3000;
+   if(!r.up&&r._tm&&typeof r.open==='function'&&!(r.ws&&r.ws.readyState<2)){clearTimeout(r._tm);r._tm=null;r.openedAt=Date.now();r.downAt=0;r.open()}}
+  if(HOSTSIDE){if(typeof signedTun==='function')signedTun().then(t=>{if(t)return this.send(t,true)}).catch(()=>{});return}
+  if(typeof netBack==='function')netBack()},
+ changed(){const n=this.relays.filter(r=>r.up&&r.kind!=='tunnel').length,was=this._net;this._net=n;
+  if(n&&!was)setTimeout(()=>this.regained(),0);
+  if(this.onchange)this.onchange(this.up())},
  async _sign(obj){
   if(obj.t==='answer'&&ID.sk){const g=await IDSIGN('BRA1|'+obj.sid+'|'+obj.sdp);obj.ip=g.pub;obj.is=g.sig}
   else if(obj.t==='rhello'&&ID.sk){const g=await IDSIGN('BRH0|'+obj.sid+'|'+(obj.pk||''));obj.ip=g.pub;obj.is=g.sig;
@@ -1016,6 +1032,12 @@ async function probe(){
  if(SIG.up()){const nonce=rid();PROBES.set(nonce,now);_lastProbeAt=now;
   try{await SIG.send({t:'rchave',nonce:nonce,ids:[]},true);return true}catch(e){return false}}
  return false}
+/* the phone has internet again after none: every way starts afresh, and what waits goes at once */
+function netBack(){TP.fresh();NETM.srflx='';backoff=4000;
+ if(typeof LAD==='object'&&LAD.channels)for(const c of LAD.channels){c.until=0;c.waitMs=0;c.unacked=0}
+ if(typeof DRV==='object'&&DRV.on&&typeof dsoon==='function'){dsoon();if(typeof drivePump==='function')drivePump()}
+ if(!lineOpen()&&!linking){clearTimeout(retry);connect()}
+ if(typeof flush==='function')flush()}
 async function copyPoll(){
  const a=(await all()).filter(x=>{const s=typeof itemSt==='function'?itemSt(x):(x.st||0);return s===1||s===2}).slice(0,100);
  if(!a.length)return;
@@ -1344,7 +1366,7 @@ async function startBridge(k){
 (async()=>{await startBridge(KEYB);
  const vis=()=>!(typeof document!=='undefined'&&document.hidden);
  if(typeof window!=='undefined'){
-  window.addEventListener('online',()=>{NETM.srflx='';backoff=4000;if(vis())linkCheck()});
+  window.addEventListener('online',()=>{SIG.regained();if(vis())linkCheck()});
   window.addEventListener('pageshow',e=>{if(vis()&&((e&&e.persisted)||Date.now()-_bootAt>2000))linkCheck()})}
  if(typeof document!=='undefined')document.addEventListener('visibilitychange',()=>{if(vis())linkCheck()});
  if(typeof navigator!=='undefined'&&navigator.connection&&navigator.connection.addEventListener)

@@ -1,6 +1,8 @@
 package com.biruni_gis.field
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.PowerManager
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.RejectedExecutionException
@@ -21,6 +23,21 @@ class NativeSender(ctx: Context, val core: SenderCore, private val onProgress: (
     }
     private val pending = AtomicBoolean(false)
     @Volatile private var closed = false
+    private val net: ConnectivityManager? = ctx.getSystemService(ConnectivityManager::class.java)
+
+    /** A network came (after none, or another one): what waits goes at once, without waiting out an old pause. */
+    private val netWatch = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            core.networkBack()
+            kick()
+        }
+    }
+    private val watching = try {
+        net?.registerDefaultNetworkCallback(netWatch)
+        net != null
+    } catch (e: RuntimeException) {
+        false                                // refused by the system: the timed retries still send
+    }
 
     /** Something may be waiting: try to send it (many kicks in a row make one run). */
     fun kick() {
@@ -75,6 +92,7 @@ class NativeSender(ctx: Context, val core: SenderCore, private val onProgress: (
 
     fun close() {
         closed = true
+        if (watching) try { net?.unregisterNetworkCallback(netWatch) } catch (e: RuntimeException) {}
         pool.shutdown()
         release()
     }

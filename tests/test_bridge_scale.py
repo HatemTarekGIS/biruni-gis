@@ -422,7 +422,7 @@ globalThis.WebSocket=class{
  const mqtt=SIG.relays.filter(r=>r.kind==='mqtt').map(r=>r.url);
  // Trigger health check at +9s for nostr[0]
  const firstN=SIG.relays.find(r=>r.kind==='nostr');
- fakeNow+=9000;
+ fakeNow+=9000;const other=SIG.relays.find(r=>r.kind==='nostr'&&r!==SIG.relays.find(x=>x.kind==='nostr'));other.up=true;other.lastRx=fakeNow;
  SIG._health();
  const afterN=SIG.relays.filter(r=>r.kind==='nostr').map(r=>r.url);
  console.log(JSON.stringify({hostside:HOSTSIDE,poolv:POOLV,nostr,mqtt,

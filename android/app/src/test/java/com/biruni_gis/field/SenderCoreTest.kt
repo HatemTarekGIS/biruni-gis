@@ -125,9 +125,41 @@ class SenderCoreTest {
         assertEquals(SenderCore.Result.FAILED, c.flushOnce())
         val second = c.nextAttemptAt(c.now())!! - c.now()
         assertTrue("second back-off $second", second in 10_000L..12_500L)
-        // the back-off never exceeds 10 minutes
+        // the back-off never exceeds 5 minutes
         repeat(15) { advance(second + 700_000); c.flushOnce() }
         assertTrue(c.nextAttemptAt(c.now())!! - c.now() <= Backoff.MAX_MS)
+    }
+
+    @Test fun anHourWithoutInternetThenEverythingGoesAtOnce() {
+        fill(150)
+        tunnelBehaviour = { null }
+        relayBehaviour = { null }
+        val c = core()
+        repeat(3600) { c.flushOnce(); advance(1_000) }                        // an hour: asked every second, as the ticker does
+        assertEquals(150L, store.count("rt1"))                                // nothing lost
+        assertTrue("few tries: ${tunnelSent.size + relaySent.size}", tunnelSent.size + relaySent.size < 25)
+        tunnelBehaviour = { s -> listOf(lackFor(s)) }
+        relayBehaviour = { s -> listOf(lackFor(s)) }
+        advance(SenderCore.MIN_GAP_MS)
+        c.networkBack()
+        var waited = 0
+        while (store.count("rt1") > 0 && waited < 60) { c.flushOnce(); advance(1_000); waited++ }
+        assertEquals("all of it within a minute", 0L, store.count("rt1"))
+        assertTrue("took $waited s", waited <= 20)
+    }
+
+    @Test fun anHourWithTheOfficeOffThenItGoesWithoutBeingTold() {
+        fill(20)
+        tunnelBehaviour = { null }
+        relayBehaviour = { emptyList() }
+        val c = core()
+        repeat(3600) { c.flushOnce(); advance(1_000) }
+        tunnelBehaviour = { s -> listOf(lackFor(s)) }
+        relayBehaviour = { s -> listOf(lackFor(s)) }
+        var waited = 0
+        while (store.count("rt1") > 0 && waited < 1000) { c.flushOnce(); advance(1_000); waited++ }
+        assertEquals(0L, store.count("rt1"))
+        assertTrue("took $waited s", waited <= 305)
     }
 
     @Test fun anAnswerThatIsNotAnAckIsAFailureToo() {
