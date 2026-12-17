@@ -67,6 +67,8 @@ class BiruniPlugin(QObject):
         self._crashed_before = self._optional("crash log", self._start_crash_log)
         self._optional("message bar", lambda: __import__("biruni.bar_guard", fromlist=["x"]).hold(self.iface))  # first: see there
         i18n.init()
+        # the bundled libraries are reachable from the start, whichever window needs them first
+        self._optional("bundled libraries", lambda: __import__("biruni.vendor", fromlist=["x"]).ensure_vendor())
         self._optional("project trust default", lambda: __import__("biruni.project_doctor", fromlist=["x"]).apply_trust_default())
         self._optional("engine defaults", lambda: __import__("biruni.engine_defaults", fromlist=["x"]).apply())
         # before any widget of Biruni's own is made: it rewrites words on the widgets it finds

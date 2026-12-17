@@ -14,10 +14,14 @@ import urllib.parse
 import urllib.request
 import zlib
 
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ec
-from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from ..vendor import ensure_vendor
+
+ensure_vendor()     # before the next lines: the library is beside the program, not in the engine
+
+from cryptography.hazmat.primitives import hashes, serialization  # noqa: E402
+from cryptography.hazmat.primitives.asymmetric import ec  # noqa: E402
+from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature  # noqa: E402
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM  # noqa: E402
 
 DEV_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 B64U_RE = re.compile(r"^[A-Za-z0-9_-]+$")
