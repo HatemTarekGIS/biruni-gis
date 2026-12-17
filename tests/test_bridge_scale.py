@@ -450,9 +450,64 @@ for label, hname, hhash, exp_n_fn in (
     )
     check(rs.returncode == 0 and exp_n_fn(order_n, sd.get("nostr", [])),
           f"SIG.start ({label}) nostr subset & health check (replaced={sd.get('replaced')})")
-    if label != "legacy":
+    if label == "host":   # the computer never leaves the relays its phones choose
+        check(sd.get("replaced") is False and sd.get("afterN") == sd.get("nostr"), "SIG._health (host) keeps its relays")
+    elif label != "legacy":
         check(sd.get("replaced") is True and len(sd.get("afterN", [])) == len(sd.get("nostr", [])),
               f"SIG._health ({label}) closes and replaces dead relay with next ranked")
+
+# ---- the computer after a loss of internet: still on the relays the phones use, no deaf socket kept ------------------
+# (12-17: a loss of 12 s moved the computer off all 3 nostr relays of its phones, and sockets that a changed network
+# had left open were never noticed: hours of work stayed on the phone)
+OUTAGE_JS = r"""
+let T=1.8e12;const OD=Date;globalThis.Date=class extends OD{constructor(...a){super(...(a.length?a:[T]))}static now(){return T}};
+let tid=1;const tm=new Map();
+globalThis.setTimeout=(f,d)=>{tm.set(++tid,{f,at:T+(+d||0)});return tid};
+globalThis.setInterval=(f,d)=>{tm.set(++tid,{f,at:T+d,ev:d});return tid};
+globalThis.clearTimeout=globalThis.clearInterval=i=>{tm.delete(i)};
+let mode='on';const live=new Set();
+globalThis.fetch=async()=>{throw new Error('x')};
+globalThis.WebSocket=class{constructor(u){this.url=u;this.readyState=0;
+  setTimeout(()=>{if(this.readyState)return;if(mode!=='on'){this.close();return}this.readyState=1;live.add(this);this.onopen&&this.onopen()},300)}
+ send(d){if(this.dead||mode!=='on')return;if(d instanceof Uint8Array){const t=d[0]>>4;
+   const r=t===1?[0x20,2,0,0]:t===8?[0x90,3,d[2],d[3],0]:null;if(r)setTimeout(()=>{this.readyState===1&&!this.dead&&this.onmessage&&this.onmessage({data:new Uint8Array(r).buffer})},50)}
+  else if(typeof d==='string'&&d.startsWith('["REQ"')){const q=JSON.parse(d)[1];setTimeout(()=>{this.readyState===1&&!this.dead&&this.onmessage&&this.onmessage({data:JSON.stringify(['EOSE',q])})},50)}}
+ close(){if(this.readyState===3)return;this.readyState=3;live.delete(this);this.onclose&&this.onclose({code:1006})}};
+async function run(ms){const end=T+ms;for(;;){let k=0,b=null;for(const [i,t] of tm)if(t.at<=end&&(!b||t.at<b.at)){b=t;k=i}
+  if(!b)break;T=Math.max(T,b.at);if(b.ev)b.at=T+b.ev;else tm.delete(k);b.f();await null;await null}T=end}
+const location={hostname:'127.0.0.1',hash:process.argv[2]};
+"""+bridge._core()+r"""
+const urls=k=>SIG.relays.filter(r=>r.kind===k&&r.up).map(r=>r.url);
+(async()=>{await bridgeKey(process.argv[3]);SIG.start(()=>{},()=>{});await run(20000);
+ const ph={nostr:BK.order.nostr.slice(0,3),mqtt:BK.order.mqtt.slice(0,2)};
+ const ov=()=>['nostr','mqtt'].map(k=>ph[k].filter(u=>urls(k).includes(u)).length);
+ const out={before:ov()};
+ mode='off';for(const w of [...live])w.close();await run(+process.argv[4]);mode='on';await run(600000);out.after=ov();
+ if(process.argv[5]==='half'){/* the address changed without a close: the sockets look open but nothing passes */
+  for(const w of live)w.dead=true;await run(600000);
+  out.halfdead=SIG.relays.filter(r=>r.up&&r.ws&&r.ws.dead).map(r=>r.kind)}
+ console.log(JSON.stringify(out));process.exit(0)})();
+"""
+p_out = os.path.join(work, "outage.js")
+with open(p_out, "w", encoding="utf-8") as fh:
+    fh.write(OUTAGE_JS)
+for ms, half in ((3000, ""), (12000, ""), (60000, ""), (600000, ""), (3000, "half")):
+    for _i in range(3):
+        k_out = bridge.new_key()
+        ro = subprocess.run([node, p_out, "#k=" + k_out, k_out, str(ms), half], capture_output=True, text=True,
+                            encoding="utf-8", timeout=60)
+        od = json.loads(ro.stdout) if ro.returncode == 0 else {"err": ro.stderr[-300:]}
+        check(od.get("before") == [3, 2] and od.get("after") == [3, 2] and not od.get("halfdead"),
+              f"the computer serves every relay of its phones after {ms // 1000} s without internet {half}: {od}")
+
+# ---- an acknowledgement that did not arrive goes over every relay the next time -----------------------------------------
+lost_js = "let T=1e12;Date.now=()=>T;" + bridge.RECV_JS.split("const LPOS=", 1)[1].split("async function onRelay", 1)[0].join(
+    ["const LPOS=", ""]) + """
+const a=[];const go=(o,dt)=>{T+=dt;a.push(ackLost(o))};
+go({d:'x',e:'1',lo:5},0);go({d:'x',e:'1',lo:5},100);go({d:'x',e:'1',lo:5},4000);go({d:'x',e:'1',lo:9},4000);
+go({d:'y',e:'1',lo:9},4000);go({d:'x',e:'2',lo:9},4000);go({},10);console.log(JSON.stringify(a))"""
+rl = subprocess.run([node, "-e", lost_js], capture_output=True, text=True, encoding="utf-8", timeout=20)
+check(rl.stdout.strip() == "[false,false,true,false,false,false,false]", f"a lost acknowledgement is noticed: {rl.stdout}{rl.stderr[-200:]}")
 
 from biruni.field_photos.server import clean_pos  # noqa: E402
 from biruni.gps.browser import fix_from_json  # noqa: E402

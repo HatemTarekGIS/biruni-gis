@@ -463,10 +463,13 @@ class NostrRelay{constructor(url,sig){this.kind='nostr';this.url=url;this.sig=si
    try{this.ws.send(JSON.stringify(['EVENT',ev]))}catch(e){clearTimeout(t);this.oks.delete(ev.id);r(false)}})}}
 NostrRelay.prototype.kind='nostr';
 class NtfyRelay{constructor(sig){this.kind='ntfy';this.url=BR.ntfy;this.sig=sig;this.up=false;this.wait=3000;
-  this.closed=false;this._tm=null;this.open()}
+  this.closed=false;this._tm=null;this.backoffUntil=0;this.lastRx=Date.now();this.open()}
+ /* ntfy says something at least every 45 s */
+ checkAlive(){if(this.up&&!this.closed&&Date.now()-this.lastRx>=130000){this.lastRx=Date.now();try{this.ws.close()}catch(x){}}}
+ _said(r){if(r&&r.status===429)this.backoffUntil=Date.now()+600000;return r}
  open(){if(this.closed)return;let ws;try{ws=new WebSocket(BR.ntfy.replace(/^http/,'ws')+BK.topic+'/ws')}catch(e){return this.later()}this.ws=ws;
-  ws.onopen=()=>{this.up=true;this.wait=3000;this.sig.changed()};
-  ws.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.event==='message'){
+  ws.onopen=()=>{this.up=true;this.wait=3000;this.lastRx=Date.now();this.sig.changed()};
+  ws.onmessage=e=>{this.lastRx=Date.now();try{const m=JSON.parse(e.data);if(m.event==='message'){
    if(m.attachment&&m.attachment.url){
     if(typeof m.attachment.size==='number'&&m.attachment.size>0&&m.attachment.size<=131072)
      fetch(m.attachment.url).then(r=>r.ok?readCapped(r,131072):'').then(t=>{if(t)this.sig.arrived(t,'ntfy',this)}).catch(()=>{})}
@@ -476,9 +479,9 @@ class NtfyRelay{constructor(sig){this.kind='ntfy';this.url=BR.ntfy;this.sig=sig;
   this._tm=setTimeout(()=>this.open(),this.wait+Math.random()*1000);this.wait=Math.min(this.wait*2,60000)}
  close(){this.closed=true;clearTimeout(this._tm);const was=this.up;this.up=false;
   try{if(this.ws)this.ws.close()}catch(x){}if(was)this.sig.changed()}
- send(s){if(!this.closed&&s.length<=4000)fetch(BR.ntfy+BK.topic+'?cache=no&firebase=no',{method:'POST',body:s}).catch(()=>{})}
+ send(s){if(!this.closed&&s.length<=4000&&Date.now()>=this.backoffUntil)fetch(BR.ntfy+BK.topic+'?cache=no&firebase=no',{method:'POST',body:s}).then(r=>this._said(r)).catch(()=>{})}
  async sendChunk(s){if(this.closed)return false;try{const u=BR.ntfy+BK.topic+(s.length<=4000?'?cache=no&firebase=no':'?firebase=no'),
-   h=s.length>4000?{'Filename':'p.bin'}:{};return (await fetch(u,{method:'POST',body:s,headers:h})).ok}catch(e){return false}}}
+   h=s.length>4000?{'Filename':'p.bin'}:{};return this._said(await fetch(u,{method:'POST',body:s,headers:h})).ok}catch(e){return false}}}
 class MqttRelay{
  constructor(url,sig){this.kind='mqtt';this.url=url;this.sig=sig;this.up=false;this.wait=3000;this.fails=0;
   this.backoffUntil=0;this.oks=new Map();this.notices=[];this.pid=1;this.buf=new Uint8Array(0);
@@ -569,8 +572,8 @@ class OwnRelay{
   ws.onopen=()=>{this._opened=true;this.up=true;this.wait=3000;this.fails=0;this._bo=0;this.backoffUntil=0;this._missed=0;
    clearInterval(this._ping);const pingMs=this.kind==='own'?55000:25000;
    this._ping=setInterval(()=>{if(this.ws===ws&&ws.readyState===1){
-     if(!HOSTSIDE&&this._missed>=2){try{ws.close()}catch(x){}return}
-     if(!HOSTSIDE)this._missed++;
+     if(this._missed>=2){try{ws.close()}catch(x){}return}
+     this._missed++;
      try{ws.send('p')}catch(x){}}},pingMs);
    this.sig.changed()};
   ws.onmessage=e=>{this._missed=0;if(e.data==='q'){this.lastQ=Date.now();return}
@@ -659,7 +662,22 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
   if(typeof lineOpen==='function'&&lineOpen())return;
   if((!this._pcHeard&&(now-this._startedAt)>=lm)||(typeof LAD==='object'&&(now-this._lastPcAt)>=lm)){
    this._own=new OwnRelay(this,BR.own,'own');this.relays.push(this._own)}},
+ /* The computer stays on the relays its phones choose: a phone only knows the first of the same list, so replacing
+    one here after a short loss of internet would leave the two sides on different relays. A relay that stays away
+    gets one more beside it; the sockets are asked whether they still live (a changed network leaves them open and deaf). */
+ _hostHealth(now){
+  for(const r of this.relays.slice()){
+   if(r.kind==='nostr'&&r.up&&!r._eoseTm&&now-(r.lastRx||0)>=55000)r.checkAlive();
+   if((r.kind!=='nostr'&&r.kind!=='mqtt')||r._more||r._extra)continue;
+   if(!((!r.up&&now-(r.downAt||(r.downAt=now))>=60000)||(r.fails||0)>=4)){if(r.up)r.downAt=0;continue}
+   const pool=(BK&&BK.order&&BK.order[r.kind])||(r.kind==='nostr'?BR.relays:BR.mqtt)||[];
+   const scan=((BR.poolK&&BR.poolK[r.kind])||{}).scan||pool.length;
+   const u=pool.slice(0,scan).find(x=>!this._tried[r.kind].has(x));if(!u)continue;
+   this._tried[r.kind].add(u);r._more=true;
+   const n=r.kind==='nostr'?new NostrRelay(u,this):new MqttRelay(u,this);n._extra=true;this.relays.push(n)}},
  _health(){const now=Date.now();
+  for(const r of this.relays)if(r.kind==='ntfy'&&typeof r.checkAlive==='function')r.checkAlive();
+  if(HOSTSIDE)return this._hostHealth(now);
   for(let i=0;i<this.relays.length;i++){const r=this.relays[i];
    if(r.kind!=='nostr'&&r.kind!=='mqtt')continue;
    if(!HOSTSIDE&&r.kind==='nostr'&&r.up&&!r._eoseTm&&(now-(r.lastRx||0))>=55000
@@ -757,6 +775,8 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
   if(!list.length)return false;let ev=null;
   if(kind==='nostr')try{ev=await nostrEvent(s,BK.topic)}catch(e){return false}
   for(const r of list)r.send(s,ev);return true},
+ async sendAll(s){if(typeof s!=='string')return;let ev=null;try{ev=await nostrEvent(s,BK.topic)}catch(e){}
+  for(const r of this.relays)r.send(s,ev)},
  async sendOn(relay,s){
   if(!relay||typeof s!=='string'||!relay.up||Date.now()<(relay.backoffUntil||0))return false;
   let ev=null;
@@ -1373,12 +1393,19 @@ async function onOffer(o){if(o.t!=='offer'||typeof o.sid!=='string'||!IDRE.test(
  setTimeout(()=>{if(pc.iceConnectionState==='new'||pc.iceConnectionState==='checking')end()},45000);
  try{await pc.setRemoteDescription({type:'offer',sdp:o.sdp});await pc.setLocalDescription(await pc.createAnswer());
   await gathered(pc,3000);await SIG.send({t:'answer',sid:o.sid,sdp:pc.localDescription.sdp},!!o.z)}catch(e){end()}}
+/* a phone that sends from the same first position again did not get the acknowledgement of the last time */
+const LPOS=new Map();
+function ackLost(o){const d=String(o.d||'').slice(0,64),lo=+o.lo||0,now=Date.now(),p=LPOS.get(d);
+ if(!d||!lo)return false;
+ LPOS.delete(d);LPOS.set(d,{e:o.e,lo:lo,at:now});while(LPOS.size>500)LPOS.delete(LPOS.keys().next().value);
+ return !!(p&&p.e===o.e&&p.lo===lo&&now-p.at>=1500)}
 async function onRelay(o,kind,s,relay){
  if(o.t==='lpos'&&typeof s==='string'){
-  const via=kind==='nostr'||kind==='ntfy'?'relay':(kind||'relay');
+  const via=kind==='nostr'||kind==='ntfy'?'relay':(kind||'relay'),lost=ackLost(o);
   try{const r=await fetch('lpos?via='+encodeURIComponent(via),{method:'POST',body:s});
    if(r.status===200){const ack=await r.text();
-    if(ack&&!(await SIG.sendOn(relay,ack)))await SIG.sendRaw(ack,kind)}}catch(x){}return}
+    if(ack&&lost)await SIG.sendAll(ack);
+    else if(ack&&!(await SIG.sendOn(relay,ack))&&!(await SIG.sendRaw(ack,kind)))await SIG.sendAll(ack)}}catch(x){}return}
  if(o.t==='offer')return onOffer(o);
  if(o.t==='rhi'){tell({type:'phone',ua:String(o.ua||'').slice(0,160),relay:true});
   await SIG.send(rhelloObj(String(o.sid||'').slice(0,64)),true);
