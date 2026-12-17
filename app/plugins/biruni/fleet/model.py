@@ -8,7 +8,7 @@ import datetime as dt
 import math
 import time
 
-from . import alerts, trips
+from . import alerts, places as places_mod, trips
 from .twin import FleetTwin
 from .vehicle_types import clean_type, default_color
 
@@ -48,6 +48,8 @@ class FleetModel:
         self.log = alerts.AlertLog(self.folder) if self.folder else None
         self.engine = alerts.AlertEngine(self.log, alerts.load_rules(self.folder) if self.folder else None)
         self.engine.set_rules(self.engine.rules)
+        self.places = places_mod.PlaceIndex(places_mod.load_places(self.folder) if self.folder else ())      # fleet-B
+        self.engine.set_places(self.places)                                                                  # fleet-B
         self.alert_list = []                # newest first, each with "seen"
         self.dirty = True                   # something arrived since the last views()
         self.names = {}
@@ -94,6 +96,13 @@ class FleetModel:
 
     def set_rules(self, rules):
         self.engine.set_rules(rules)
+
+    def set_places(self, plist):    # fleet-B: the list as places.py keeps it; the engine judges against it from now on
+        self.places = places_mod.PlaceIndex(plist)
+        self.engine.set_places(self.places)
+
+    def set_types(self, types):     # fleet-B: {dev: type} for the per-type speed limits
+        self.engine.set_types(types)
 
     def tick(self, views, now_ms):
         new = self.engine.tick(views, now_ms)

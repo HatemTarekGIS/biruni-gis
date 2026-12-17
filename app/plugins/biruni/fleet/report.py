@@ -13,7 +13,8 @@ from .alerts import plain
 
 ACCENT = "0E7C74"
 KIND_TEXT = {"speed": "Speed limit exceeded", "stop": "Long stop", "silent": "Phone silent", "area_out": "Left the allowed area",
-             "area_in": "Back in the allowed area"}
+             "area_in": "Back in the allowed area", "place_in": "Arrived at a place", "place_out": "Left a place",
+             "off_hours": "Moving outside working hours"}
 WHY_TEXT = {"park": "Parked", "gap": "Silent for long", "break": "Shift paused or ended", "data": "End of data"}
 
 
