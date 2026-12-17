@@ -215,7 +215,8 @@ def _hide(path):
 
 def _memory_layers(prj):
     return [lyr for lyr in prj.mapLayers().values()
-            if isinstance(lyr, QgsVectorLayer) and lyr.providerType() == "memory"]
+            if isinstance(lyr, QgsVectorLayer) and lyr.providerType() == "memory"
+            and not lyr.customProperty("biruni/volatile")]   # a panel's live layer is not the user's work
 
 
 def write_recovery(prj=None, temp_dir=None, changed=None, report=None):

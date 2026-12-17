@@ -18,7 +18,7 @@ import shutil
 import zipfile
 
 from qgis.core import (Qgis, QgsFeature, QgsProject, QgsSettings, QgsVectorFileWriter, QgsVectorLayer)
-from qgis.PyQt.QtCore import QObject, Qt, QUrl
+from qgis.PyQt.QtCore import QObject, Qt, QTimer, QUrl
 from qgis.PyQt.QtGui import QDesktopServices
 from qgis.PyQt.QtWidgets import QApplication, QDialog, QFileDialog, QPushButton
 
@@ -101,6 +101,16 @@ def create_folder_structure(parent, name):
     return root, os.path.join(root, name + ".qgz"), gpkg
 
 
+def drop_volatile_layers(prj=None):
+    """A panel's live layer (the Vehicles layer) is marked `biruni/volatile`. QGIS keeps writing such a layer into a saved
+    project (as an empty memory layer), so one that comes back from a file is removed again; the panel makes a new one."""
+    prj = prj or QgsProject.instance()
+    gone = [lid for lid, lyr in prj.mapLayers().items() if lyr.customProperty("biruni/volatile")]
+    if gone:
+        prj.removeMapLayers(gone)
+    return len(gone)
+
+
 def _entries(folder):
     try:
         return os.listdir(folder)
@@ -121,13 +131,14 @@ class ProjectManager(QObject):
         sweep_stale_temp_later()   # work folders of tools that were stopped in the middle (older than a day)
         prj = QgsProject.instance()
         prj.readProject.connect(self._on_project_changed)
+        prj.readProject.connect(self._on_project_read)
         prj.projectSaved.connect(self._on_project_changed)
         prj.layersAdded.connect(self._on_layers_added)
 
     def unload(self):
         prj = QgsProject.instance()
         for sig, slot in ((prj.readProject, self._on_project_changed), (prj.projectSaved, self._on_project_changed),
-                          (prj.layersAdded, self._on_layers_added)):
+                          (prj.readProject, self._on_project_read), (prj.layersAdded, self._on_layers_added)):
             try:
                 sig.disconnect(slot)
             except TypeError:
@@ -210,6 +221,9 @@ class ProjectManager(QObject):
         return True
 
     # ---- defaults while a project folder is open ------------------------
+    def _on_project_read(self, *args):
+        QTimer.singleShot(0, drop_volatile_layers)       # readProject comes before the layers are loaded
+
     def _on_project_changed(self, *args):
         folder = project_folder()
         if not folder:
@@ -261,7 +275,8 @@ class ProjectManager(QObject):
         gpkg = gpkg or (self._require_folder() and project_gpkg())
         if not gpkg:
             return 0
-        results = pkg.store_memory_layers(list(QgsProject.instance().mapLayers().values()), gpkg)
+        results = pkg.store_memory_layers([lyr for lyr in QgsProject.instance().mapLayers().values()
+                                           if not lyr.customProperty("biruni/volatile")], gpkg)
         done = sum(r.status == "copied" for r in results)
         for r in results:
             if r.status == "failed":

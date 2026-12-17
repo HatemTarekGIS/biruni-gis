@@ -41,6 +41,7 @@ NEEDS = {
     "phone_gps": (),
     "field_photos": (),
     "live_share": (),
+    "vehicles": (),
     "publish_map": ("layers_any",),
     "team_room": (),
     "dashboard": (),

@@ -441,13 +441,21 @@ class BiruniPlugin(QObject):
                 if m is not None:
                     m.on_project_changed(self)
 
+            def resume(*_):
+                from .field_photos import resume as mod
+
+                mod.after_open(self)
+
             proj = QgsProject.instance()
             proj.readProject.connect(on_change)
             proj.cleared.connect(on_change)
+            proj.readProject.connect(resume)
+            resume()   # Biruni was started with a project file
 
             def undo():
                 proj.readProject.disconnect(on_change)
                 proj.cleared.disconnect(on_change)
+                proj.readProject.disconnect(resume)
 
             return undo
 
@@ -587,6 +595,9 @@ class BiruniPlugin(QObject):
         live_share = sys.modules.get(f"{__package__}.live_share.dock")
         if live_share is not None:
             live_share.close_dock(self)
+        fleet_dock = sys.modules.get(f"{__package__}.fleet.dock")
+        if fleet_dock is not None:
+            fleet_dock.close_dock(self)
         phone_hub = sys.modules.get(f"{__package__}.phone_hub.dock")
         if phone_hub is not None:
             phone_hub.close_dock(self)
@@ -798,6 +809,7 @@ class BiruniPlugin(QObject):
         g = r.group(share, "Interactive Map")
         g.large("publish_map")
         g.large("live_share")
+        g.large("vehicles")
         g.large("web_map")
         g = r.group(share, "Dashboard")
         g.large("dashboard")

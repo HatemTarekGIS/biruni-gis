@@ -1965,10 +1965,15 @@ class FieldPhotosDock(QDockWidget):
 
     # ---- start / stop --------------------------------------------------------
     def toggle(self):
+        from . import resume
+
         if self.server is not None or self._downloading is not None:
             self.stop()
+            resume.remember(False)
         else:
             self.start()
+            if self.server is not None:   # left running, it starts again with the project
+                resume.remember(True, self.mode.currentData())
 
     def start(self):
         from ..gps.source import local_addresses
@@ -2130,6 +2135,37 @@ class FieldPhotosDock(QDockWidget):
             self._say(tr("The phone page could not be checked (no internet): the link is shown without the check."),
                       "warn", 10)
         self._status(tr("Connecting to the relays…"))
+
+    BRIDGE_TRIES = 10      # in an hour
+    BRIDGE_WAIT_MS = 3000
+
+    def _bridge_ended(self, why):
+        """The hidden receiver died: it is started again by itself; the phones and the QR code notice nothing."""
+        now = time.monotonic()
+        self._bridge_falls = [t for t in getattr(self, "_bridge_falls", []) if now - t < 3600] + [now]
+        n = len(self._bridge_falls)
+        if n > self.BRIDGE_TRIES:
+            self._clear_qr()
+            self._status(tr("The bridge stopped ({e}). Press Stop, then «Start receiving photos».").format(e=why))
+            return
+        dead = self.bridge
+        QTimer.singleShot(min(60000, self.BRIDGE_WAIT_MS * 2 ** (n - 1)), lambda: self._bridge_again(dead))
+
+    def _bridge_again(self, dead):
+        from qgis.PyQt import sip
+
+        from . import bridge
+
+        if sip.isdeleted(self) or self.server is None or self.bridge is not dead or dead is None:
+            return   # stopped, or started anew, meanwhile
+        try:
+            self.bridge = bridge.BridgeHost(self.server.url("127.0.0.1") + "bridge#"
+                                            + bridge.host_frag(bridge.load_key(QgsSettings())))
+        except OSError as e:
+            self._bridge_ended(str(e))
+            return
+        self._bridge_since = time.monotonic()
+        self._relays_up = 0
 
     def _start_mailbox(self):
         from . import bridge, mailbox
@@ -2424,9 +2460,7 @@ class FieldPhotosDock(QDockWidget):
             while not self.bridge.events.empty():
                 kind, value = self.bridge.events.get_nowait()
                 if kind == "ended" and self.server is not None:
-                    self._clear_qr()
-                    self._status(tr("The bridge stopped ({e}). Press Stop, then «Start receiving photos».")
-                                 .format(e=(self.bridge.log or [str(value)])[-1][-160:]))
+                    self._bridge_ended((self.bridge.log or [str(value)])[-1][-160:])
             if (self._relays_up == 0 and self.bridge is not None and self.bridge.running()
                     and time.monotonic() - self._bridge_since > 30):
                 self._status(tr("No relay can be reached. Check this computer's internet connection."))
@@ -2449,8 +2483,10 @@ class FieldPhotosDock(QDockWidget):
                 self._on_pos(value)
                 if value.get("sh"):
                     self._shift_store("add_pos", value)
+                    self._fleet_feed(kind, value)
             elif kind in ("gap", "shev", "beat"):
                 self._shift_store({"gap": "add_gap", "shev": "add_event", "beat": "add_beat"}[kind], value)
+                self._fleet_feed(kind, value)
             elif kind == "hs":
                 self._on_hs(value)
             elif kind == "drive":
@@ -2571,6 +2607,14 @@ class FieldPhotosDock(QDockWidget):
             self._shift_timer.timeout.connect(self._redraw_shifts)
         if not self._shift_timer.isActive():
             self._shift_timer.start()
+
+    def _fleet_feed(self, kind, item):
+        """Hand a shift item to the Vehicles panel, only once that panel has been opened (its module is then loaded)."""
+        import sys
+
+        mod = sys.modules.get(f"{__package__.rpartition('.')[0]}.fleet.dock")
+        if mod is not None:
+            mod.feed(self.plugin, kind, item, self.server.store.folder)
 
     def _redraw_shifts(self):
         """Redraw each device-day that got shift records since the last redraw."""
@@ -4266,6 +4310,27 @@ def open_dock(plugin):
     d.show()
     d.raise_()
     return d
+
+
+def resume_receiving(plugin):
+    """The open project was left receiving: go on, and say so. The panel does not come to the front."""
+    from ..version import APP_NAME
+
+    d = _DOCK.get(id(plugin))
+    if d is None:
+        d = open_dock(plugin)
+    if d.server is not None:
+        return False
+    d.start()
+    if d.server is None:
+        return False
+    item = plugin.iface.messageBar().createMessage(
+        APP_NAME, tr("Receiving photos started again, as it was left on in this project."))
+    btn = QPushButton(tr("Stop"))
+    btn.clicked.connect(lambda: (d.toggle() if d.server is not None else None, item.dismiss()))
+    item.layout().addWidget(btn)
+    plugin.iface.messageBar().pushWidget(item, Qgis.MessageLevel.Info, 12)
+    return True
 
 
 def _indoor_units(plugin):

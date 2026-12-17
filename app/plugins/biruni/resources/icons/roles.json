@@ -602,6 +602,13 @@
     "by_hand": true,
     "role": "brass"
   },
+  "biruni/vehicles": {
+    "accent": [
+      3
+    ],
+    "by_hand": true,
+    "role": "brass"
+  },
   "blocks": {
     "accent": [
       0
