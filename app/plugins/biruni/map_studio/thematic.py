@@ -63,13 +63,22 @@ def kind_labels():
 
 
 # ---- analysis -----------------------------------------------------------------------------------------------
-def _values(layer, field):
+SAMPLE = 50_000      # features read to say what a field holds
+
+
+def is_big(layer):
+    return layer.featureCount() > SAMPLE
+
+
+def _values(layer, field, limit=0):
     idx = layer.fields().indexOf(field)
     if idx < 0:
         raise ValueError(tr("The field {f} is not in the layer.").format(f=field))
     out = []
-    for f in layer.getFeatures(QgsFeatureRequest().setFlags(QgsFeatureRequest.Flag.NoGeometry)
-                               .setSubsetOfAttributes([idx])):
+    req = QgsFeatureRequest().setFlags(QgsFeatureRequest.Flag.NoGeometry).setSubsetOfAttributes([idx])
+    if limit:
+        req.setLimit(limit)
+    for f in layer.getFeatures(req):
         v = f.attribute(idx)
         if v is None or (hasattr(v, "isNull") and v.isNull()):
             continue
@@ -96,9 +105,11 @@ def _has_word(name, words):
     return any(w in n for w in words)
 
 
-def analyse(layer, field):
-    """{kind, n, distinct, min, max, mean, median, std, skew, integers, geometry}."""
-    vals = _values(layer, field)
+def analyse(layer, field, vals=None):
+    """{kind, n, distinct, min, max, mean, median, std, skew, integers, geometry}. ``vals``: values already read
+    (of a big layer only the first ones: the smallest and the largest then come from the whole layer)."""
+    part = vals is not None and is_big(layer)
+    vals = _values(layer, field) if vals is None else vals
     info = {"field": field, "n": len(vals), "distinct": len(set(map(str, vals))),
             "geometry": QgsWkbTypes.geometryDisplayString(layer.geometryType()) if layer.isSpatial() else "none"}
     if not vals:
@@ -111,6 +122,12 @@ def analyse(layer, field):
     xs = [float(v) for v in vals]
     info.update(min=min(xs), max=max(xs), mean=statistics.fmean(xs), median=statistics.median(xs),
                 std=statistics.pstdev(xs), skew=_skewness(xs), integers=all(float(x).is_integer() for x in xs))
+    if part:
+        for key, v in zip(("min", "max"), layer.minimumAndMaximumValue(layer.fields().indexOf(field))):
+            try:
+                info[key] = float(v)
+            except (TypeError, ValueError):
+                pass
     alias = layer.attributeDisplayName(layer.fields().indexOf(field))
     name = f"{field} {alias}"
     if info["min"] < 0 < info["max"]:
@@ -137,9 +154,9 @@ def _category_counts(vals):
     return dict(sorted(counts.items(), key=lambda kv: -kv[1]))
 
 
-def recommend(layer, field, second_field=None):
-    """[{type, label, score, reason, warnings}] best first."""
-    info = analyse(layer, field)
+def recommend(layer, field, second_field=None, info=None):
+    """[{type, label, score, reason, warnings}] best first. ``info``: what analyse() gave, when already known."""
+    info = analyse(layer, field) if info is None else info
     kind = info["kind"]
     geom = layer.geometryType()
     poly, point, line = (geom == Qgis.GeometryType.Polygon, geom == Qgis.GeometryType.Point,

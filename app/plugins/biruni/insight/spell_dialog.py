@@ -221,7 +221,11 @@ class SpellDialog(QDialog):
         if layer is None:
             return
         if self.mark.isChecked() and self.result.findings:
-            spellcheck.mark_table(layer, self.result.findings)
+            n = spellcheck.mark_table(layer, self.result.findings)
+            total = len({(f.field, f.fid) for f in self.result.findings if f.layer_id == layer.id()})
+            if n < total and self.iface is not None:
+                self.iface.messageBar().pushInfo(tr("Spatial spell check"), tr(
+                    "Only the first {n} of {total} cells are marked in the table.").format(n=n, total=total))
         else:
             spellcheck.clear_marks(layer)
 

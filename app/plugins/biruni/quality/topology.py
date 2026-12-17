@@ -38,15 +38,18 @@ def _cancelled(feedback):
 
 
 # ---- polygons --------------------------------------------------------------
-def find_overlaps(geoms, index, min_area=0.0, feedback=None, max_checks=None, relative=0.0):
+def find_overlaps(geoms, index, min_area=0.0, feedback=None, max_checks=None, relative=0.0, tick=None):
     """[(fid_a, fid_b, overlap polygon)] for every pair of polygons whose shared
-    area is at least ``min_area`` (and ``relative`` x the smaller polygon)."""
+    area is at least ``min_area`` (and ``relative`` x the smaller polygon). ``tick(done)`` is called now and
+    then with the share done (0 to 1)."""
     out = []
     checks = 0
     valid = {}
     for n, (fid, g) in enumerate(geoms.items()):
         if _cancelled(feedback) or (max_checks is not None and checks >= max_checks):
             break
+        if tick is not None and n % 200 == 0:
+            tick(max(n / len(geoms), checks / max_checks if max_checks else 0.0))
         g = valid.setdefault(fid, g if g.isGeosValid() else g.makeValid())
         engine = QgsGeometry.createGeometryEngine(g.constGet())
         engine.prepareGeometry()

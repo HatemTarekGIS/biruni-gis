@@ -3,7 +3,7 @@ import math
 from qgis.analysis import (QgsGraphAnalyzer, QgsGraphBuilder, QgsNetworkDistanceStrategy, QgsNetworkSpeedStrategy,
                            QgsVectorLayerDirector)
 from qgis.core import (Qgis, QgsDistanceArea, QgsFeature, QgsFeatureRequest, QgsFeatureSink, QgsField, QgsFields,
-                       QgsGeometry, QgsPointXY, QgsProcessingException, QgsProcessingParameterEnum,
+                       QgsGeometry, QgsPointXY, QgsProcessingException, QgsSpatialIndex, QgsProcessingParameterEnum,
                        QgsProcessingParameterFeatureSink, QgsProcessingParameterFeatureSource,
                        QgsProcessingParameterField, QgsProcessingParameterNumber, QgsVectorLayer)
 from qgis.PyQt.QtCore import QMetaType
@@ -25,6 +25,71 @@ def direction_code(value):
     if v in BACKWARD:
         return "T"
     return "B"
+
+
+def join_side_roads(feats, tolerance, small, feedback=None):
+    """Give a road a vertex where the end of another road touches it between two vertices (a T junction).
+
+    The graph joins roads at vertices only, so without this a side road drawn up to the middle of a main road is
+    not connected to it. ``feats`` are copies and are changed in place. Roads that only cross are left alone: that
+    may be a bridge. ``small`` is the distance that counts as touching when ``tolerance`` is 0. Returns the number
+    of vertices added."""
+    reach = max(tolerance, small)
+    index = QgsSpatialIndex()
+    for i, f in enumerate(feats):
+        index.addFeature(i, f.geometry().boundingBox())
+    geoms = [f.geometry() for f in feats]
+    changed, added = set(), 0
+    for i, f in enumerate(feats):
+        if feedback is not None and i % 500 == 0 and feedback.isCanceled():
+            break
+        for part in f.geometry().asMultiPolyline():
+            if len(part) < 2:
+                continue
+            for p in (part[0], part[-1]):
+                box = QgsGeometry.fromPointXY(p).boundingBox()
+                box.grow(reach)
+                for j in index.intersects(box):
+                    if j == i:
+                        continue
+                    d2, near, after, _side = geoms[j].closestSegmentWithContext(p)
+                    if d2 < 0 or d2 > reach * reach:
+                        continue
+                    if geoms[j].closestVertex(p)[4] <= reach * reach:
+                        continue        # joined at a vertex already
+                    at = near if tolerance > 0 else p
+                    if geoms[j].insertVertex(at.x(), at.y(), after):
+                        changed.add(j)
+                        added += 1
+    for j in changed:
+        feats[j].setGeometry(geoms[j])
+    return added
+
+
+def parts_of(graph):
+    """(number of separate parts of the graph, share of the length that the largest one holds)."""
+    up = list(range(graph.vertexCount()))
+
+    def top(v):
+        while up[v] != v:
+            up[v] = up[up[v]]
+            v = up[v]
+        return v
+
+    edges = []
+    for k in range(graph.edgeCount()):
+        e = graph.edge(k)
+        a, b = e.fromVertex(), e.toVertex()
+        edges.append((a, float(e.cost(0))))
+        a, b = top(a), top(b)
+        if a != b:
+            up[a] = b
+    length = {}
+    for v, d in edges:
+        r = top(v)
+        length[r] = length.get(r, 0.0) + d
+    total = sum(length.values())
+    return len(length), (max(length.values()) / total if total else 1.0)
 
 
 class RoadNetwork:
@@ -61,6 +126,8 @@ class RoadNetwork:
             nf.setGeometry(g)
             nf.setAttributes([direction_code(f.attributes()[di]) if di >= 0 else "B", speed])
             feats.append(nf)
+        join_side_roads(feats, tolerance, 1e-8 if self.crs.isGeographic() else 1e-3, feedback)
+        self.feedback = feedback
         self.layer.dataProvider().addFeatures(feats)
         if not feats:
             raise QgsProcessingException(tr("The road layer has no lines."))
@@ -83,6 +150,11 @@ class RoadNetwork:
         tied = self.director.makeGraph(builder, points)
         self.graph = builder.takeGraph()
         self.tied = tied
+        n, share = parts_of(self.graph)
+        if n > 1 and self.feedback is not None:
+            self.feedback.pushInfo(tr("The road network is in {n} separate parts; the largest holds {p}% of the length. "
+                                      "Points on different parts have no route between them: a gap between two roads "
+                                      "can be closed with the tolerance.").format(n=n, p=round(100 * share, 1)))
         return [self.graph.findVertex(p) for p in tied]
 
     def solve(self, vertex, criterion):

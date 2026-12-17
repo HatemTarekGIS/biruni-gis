@@ -158,6 +158,10 @@ class ThematicDialog(QDialog):
         self.normalise.blockSignals(False)
         self.refresh()
 
+    @staticmethod
+    def _values(layer, field):
+        return thematic._values(layer, field, thematic.SAMPLE if thematic.is_big(layer) else 0)
+
     def refresh(self, *_):
         layer, field = self.layer_box.currentLayer(), self.field_box.currentField()
         self.cards.clear()
@@ -167,8 +171,9 @@ class ThematicDialog(QDialog):
             self.hist.set_values([])
             return
         try:
-            info = thematic.analyse(layer, field)
-            recs = thematic.recommend(layer, field, self.second_box.currentField() or None)
+            vals = self._values(layer, field)
+            info = thematic.analyse(layer, field, vals)
+            recs = thematic.recommend(layer, field, self.second_box.currentField() or None, info)
         except Exception as e:  # noqa: BLE001 - shown to the user
             self.kind.setText(str(e))
             return
@@ -179,9 +184,12 @@ class ThematicDialog(QDialog):
             text += "<br>" + tr("From {a} to {b}, middle value {m}.").format(
                 a=format_number(info["min"]), b=format_number(info["max"]), m=format_number(info["median"])) \
                 + "<br><i>" + method + "</i>"
-            self.hist.set_values([float(v) for v in thematic._values(layer, field)])
+            self.hist.set_values([float(v) for v in vals])
         else:
             self.hist.set_values([])
+        if thematic.is_big(layer):
+            text += "<br>" + tr("From the first {n} features; the map uses all of them.").format(
+                n=format_number(thematic.SAMPLE, 0))
         self.kind.setText(text)
         warn_col = QColor(_tokens(self.plugin)["warning"])
         for r in recs:
@@ -217,7 +225,7 @@ class ThematicDialog(QDialog):
         r = layer.renderer()
         breaks = [rg.upperValue() for rg in r.ranges()[:-1]] if hasattr(r, "ranges") else []
         if breaks:
-            self.hist.set_values([float(v) for v in thematic._values(layer, field)], breaks)
+            self.hist.set_values([float(v) for v in self._values(layer, field)], breaks)
         self.undo_btn.setEnabled(True)
 
     def undo(self):

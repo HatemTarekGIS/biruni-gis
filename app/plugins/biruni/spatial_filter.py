@@ -14,6 +14,8 @@ from .i18n import tr
 SCOPE, KEY = "biruni", "spatial_filter"
 SQL_PROVIDERS = {"postgres", "spatialite", "mssql", "oracle", "hana", "db2"}
 EXPRESSION_PROVIDERS = {"memory", "delimitedtext"}
+OGR_IDS = 4_000       # the file formats read by OGR refuse a longer list of numbers, and compare it row by row
+OGR_WORK = 1_000_000_000   # numbers in the list x rows of the file: more than this freezes the map at every redraw
 BIG = 100_000  # above this many features (in all layers) a progress dialog is shown
 
 
@@ -92,13 +94,56 @@ def filter_kind(layer):
     return None
 
 
+def _runs(ids):
+    """[(first, last)] of the unbroken runs of numbers in ``ids``."""
+    out = []
+    for i in sorted(ids):
+        if out and i == out[-1][1] + 1:
+            out[-1][1] = i
+        else:
+            out.append([i, i])
+    return out
+
+
+def _in_sqlite(layer):
+    return layer.storageType().upper() in ("GPKG", "SQLITE")
+
+
+def too_many(layer, kind, ids):
+    """Would a filter for ``ids`` be refused, or freeze the map? (files that are not databases)"""
+    if kind != "ogr" or _in_sqlite(layer):
+        return False
+    n = _ogr_terms(ids)
+    return n > OGR_IDS or n * max(layer.featureCount(), 0) > OGR_WORK
+
+
+def _ogr_terms(ids):
+    runs = _runs(ids)
+    return 2 * len(runs) if _by_runs(runs, ids) else len(ids)
+
+
+def _by_runs(runs, ids):
+    return len(runs) <= 200 and 4 * len(runs) < len(ids)
+
+
 def id_clause(layer, kind, ids, keys=None):
-    """The subset clause that keeps the features `ids` (or primary-key values `keys`)."""
+    """The subset clause that keeps the features `ids` (or primary-key values `keys`).
+
+    A long plain list is compared number by number for every feature (minutes on a big layer), so long lists are
+    written as something that is looked up."""
     if kind == "expression":
+        if len(ids) > 50:
+            table = json.dumps({str(i): 1 for i in ids}, separators=(",", ":"))
+            return f"map_exist(json_to_map('{table}'), to_string($id))"
         return "$id IN ({})".format(",".join(str(i) for i in ids) or "-1")
     if kind == "ogr":
         pk = layer.dataProvider().pkAttributeIndexes()
         col = '"{}"'.format(layer.fields()[pk[0]].name().replace('"', '""')) if len(pk) == 1 else "FID"
+        if len(ids) > 1000 and _in_sqlite(layer):
+            return "{} IN (SELECT value FROM json_each('[{}]'))".format(col, ",".join(str(i) for i in ids))
+        runs = _runs(ids)
+        if _by_runs(runs, ids):
+            return "(" + " OR ".join(f"({col} >= {a} AND {col} <= {b})" for a, b in runs) + ")"
         return "{} IN ({})".format(col, ",".join(str(i) for i in ids) or "-1")
     name = layer.fields()[layer.dataProvider().pkAttributeIndexes()[0]].name().replace('"', '""')
     vals = ",".join(_quote(k) for k in keys) if keys else "NULL"
@@ -155,6 +200,10 @@ def apply_to_layers(layers, geometry, crs, project=None, exclude=(), progress=No
             _save_state(state, project)
             clear_layers(project)
             return None
+        if too_many(layer, kind, ids):
+            result["skipped"].append((layer.name(), tr("too many features for this kind of file: save the layer as "
+                                                       "a GeoPackage first")))
+            continue
         old = layer.subsetString()
         if not layer.setSubsetString(combine(old, id_clause(layer, kind, ids, keys))):
             layer.setSubsetString(old)

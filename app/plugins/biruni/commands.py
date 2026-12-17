@@ -1031,6 +1031,11 @@ class CommandRunner:
         self._misses.pop(name, None)
         self._actions[name] = action
 
+    def forget_misses(self):
+        """Look again at once for the actions that were not there (other plugins have added theirs by now)."""
+        self._misses.clear()
+        self._indexed = -1e9
+
     def qaction(self, name):
         """The QGIS action with this object name. All actions are indexed in one pass (searching the
         whole main window once per name took seconds at start-up); a name not found makes a new pass

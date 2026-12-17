@@ -122,6 +122,7 @@ class BiruniPlugin(QObject):
         # theme because QGIS resets the application stylesheet during startup.
         if getattr(self, "_read_once", None) is not None:
             self._read_once.stop()
+        self.runner.forget_misses()
         self.build_ribbon(self.shell.ribbon)
         self.theme.apply()
         self._optional("engine icon theme", engine_icons.keep_theme)    # QGIS resets this one too

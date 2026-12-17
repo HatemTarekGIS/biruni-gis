@@ -1,9 +1,11 @@
 """Start page shown over the map while the project is empty. Replaces the QGIS
 welcome screen (which is hidden whenever QGIS wants to show it)."""
 import os
+import threading
+import time
 
 from qgis.core import Qgis, QgsProject
-from qgis.PyQt.QtCore import QEvent, QObject, QSize, Qt, QTimer, QUrl
+from qgis.PyQt.QtCore import QEvent, QObject, QSize, Qt, QTimer, QUrl, pyqtSignal
 from qgis.PyQt.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QMenu, QPushButton,
                                  QScrollArea, QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
@@ -11,6 +13,40 @@ from . import i18n, icons
 from .commands import CATALOG
 from .i18n import tr
 from .version import APP_NAME, VERSION
+
+
+class PathProbe(QObject):
+    """Which files are there, asked away from the main thread: a network place that does not answer keeps
+    ``os.path.exists`` waiting for 20 seconds. ``answer`` is emitted once for every path given to ``ask``."""
+    answer = pyqtSignal(str, bool)
+    KEEP_S = 60
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.known = {}       # path -> (is there, when)
+        self.waiting = set()
+        self.answer.connect(self._keep)
+
+    def _keep(self, path, there):
+        self.waiting.discard(path)
+        self.known[path] = (there, time.monotonic())
+
+    def ask(self, path):
+        """What was known a moment ago (True, False), or None and the answer comes later."""
+        there, when = self.known.get(path, (None, 0))
+        if there is not None and time.monotonic() - when < self.KEEP_S:
+            return there
+        if path not in self.waiting:
+            self.waiting.add(path)
+            threading.Thread(target=self._look, args=(path,), daemon=True, name="biruni-recent").start()
+        return there
+
+    def _look(self, path):
+        there = os.path.exists(path)
+        try:
+            self.answer.emit(path, there)
+        except RuntimeError:      # the page is gone
+            pass
 
 
 def start_qss(t):
@@ -94,6 +130,8 @@ class StartPage(QWidget):
         self.plugin = plugin
         self.iface = plugin.iface
         self.mw = self.iface.mainWindow()
+        self.probe = PathProbe(self)
+        self.probe.answer.connect(self._recent_there)
         self.setObjectName("BiruniStart")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.welcome = None
@@ -254,22 +292,28 @@ class StartPage(QWidget):
             for a in menu.actions():
                 path = a.data()
                 if isinstance(path, str) and path:
-                    items.append((a.text().replace("&", ""), path, os.path.exists(path)))
+                    items.append((a.text().replace("&", ""), path))
         if not items:
             empty = QLabel(tr("No recent projects yet. Projects you save will appear here."))
             empty.setObjectName("StartSubtitle")
             empty.setContentsMargins(10, 10, 10, 10)
             self.recent_layout.addWidget(empty)
             return
-        for text, path, ok in items[:8]:
+        for text, path in items[:8]:
             b = QPushButton(icons.icon("map", t["icon"], t["icon_disabled"]), "  " + text)
             b.setObjectName("RecentItem")
             b.setIconSize(QSize(16, 16))
-            b.setEnabled(ok)
+            b.setEnabled(self.probe.ask(path) is not False)
             b.setToolTip(path)
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.clicked.connect(lambda _=False, p=path: self._open_recent(p))
             self.recent_layout.addWidget(b)
+
+    def _recent_there(self, path, there):
+        for i in range(self.recent_layout.count()):
+            b = self.recent_layout.itemAt(i).widget()
+            if isinstance(b, QPushButton) and b.toolTip() == path:
+                b.setEnabled(there)
 
     def refresh_theme(self):
         from .widgets import rtl_labels, set_qss

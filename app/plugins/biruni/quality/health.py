@@ -312,11 +312,18 @@ def _scan_features(layer, project, feedback, start, span):
 
     if len(polys) > 1:
         index = QgsSpatialIndex()
-        for fid, g in polys.items():
+        for n, (fid, g) in enumerate(polys.items()):
+            if feedback is not None and n % 2000 == 0:
+                if feedback.isCanceled():
+                    return issues
+                feedback.setProgress(start + span * (0.8 + 0.05 * n / len(polys)))
             index.addFeature(fid, g.boundingBox())
-        if feedback is not None:
-            feedback.setProgress(start + span * 0.85)
-        pairs = topo.find_overlaps(polys, index, 0.0, feedback, MAX_OVERLAP_CHECKS, relative=1e-6)
+
+        def tick(done):
+            if feedback is not None:
+                feedback.setProgress(start + span * (0.85 + 0.15 * done))
+
+        pairs = topo.find_overlaps(polys, index, 0.0, feedback, MAX_OVERLAP_CHECKS, relative=1e-6, tick=tick)
         fids = sorted({a for a, _b, _g in pairs} | {b for _a, b, _g in pairs})
         add("warning", "overlap", fids)
 

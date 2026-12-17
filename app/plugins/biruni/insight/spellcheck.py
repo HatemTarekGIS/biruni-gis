@@ -505,22 +505,29 @@ def accept(findings, project=None):
     return changed
 
 
+MAX_MARKS = 5_000     # per field: the table compares the list again for every cell it draws
+
+
 def mark_table(layer, findings, colour="#FFE08A"):
     """Mark the suspicious cells in the attribute table with the engine's own conditional styles (a cell
-    background per field), replacing earlier marks of this tool. Returns the number of cells marked."""
+    background per field), replacing earlier marks of this tool. At most ``MAX_MARKS`` cells of a field are
+    marked. Returns the number of cells marked."""
     clear_marks(layer)
     by_field = defaultdict(list)
     for f in findings:
         if f.layer_id == layer.id():
             by_field[f.field].append(f.fid)
     styles = layer.conditionalStyles()
+    marked = 0
     for fld, fids in by_field.items():
-        st = QgsConditionalStyle("$id IN ({})".format(",".join(str(i) for i in sorted(set(fids)))))
+        fids = sorted(set(fids))[:MAX_MARKS]
+        marked += len(fids)
+        st = QgsConditionalStyle("$id IN ({})".format(",".join(str(i) for i in fids)))
         st.setName(MARK)
         st.setBackgroundColor(QColor(colour))
         styles.setFieldStyles(fld, styles.fieldStyles(fld) + [st])
     layer.triggerRepaint()
-    return sum(len(v) for v in by_field.values())
+    return marked
 
 
 def clear_marks(layer):

@@ -4,8 +4,9 @@ import os
 
 from qgis.core import (Qgis, QgsFeature, QgsFillSymbol, QgsGeometry, QgsProject, QgsRectangle, QgsSettings,
                        QgsVectorLayer, QgsWkbTypes)
-from qgis.PyQt.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QInputDialog,
-                                 QLabel, QMessageBox, QPushButton, QVBoxLayout)
+from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
+                                 QInputDialog, QLabel, QMessageBox, QProgressDialog, QPushButton, QVBoxLayout)
 
 from ..i18n import tr
 from ..version import APP_NAME
@@ -18,6 +19,36 @@ CHANGES = ".biruni-changes"
 
 def _bar(plugin, text, level=Qgis.MessageLevel.Success, seconds=14):
     plugin.iface.messageBar().pushMessage(APP_NAME, text, level, seconds)
+
+
+class Progress:
+    """A progress window for the reading of big layers. Give ``feedback`` to ``core``: after Cancel it answers
+    False and core stops with ``FingerprintError("cancelled")``. ``part(i, n)`` says which layer of how many."""
+
+    def __init__(self, parent, text):
+        self.dlg = QProgressDialog(text, tr("Cancel"), 0, 100, parent)
+        self.dlg.setWindowModality(Qt.WindowModality.WindowModal)
+        self.dlg.setMinimumDuration(500)
+        self.dlg.setAutoReset(False)
+        self.dlg.setAutoClose(False)
+        self.at, self.of = 0, 1
+
+    def part(self, i, n):
+        self.at, self.of = i, max(1, n)
+        return self.feedback
+
+    def feedback(self, percent):
+        self.dlg.setValue(min(99, int((100 * self.at + percent) / self.of)))
+        QApplication.processEvents()
+        return not self.dlg.wasCanceled()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.dlg.close()
+        self.dlg.deleteLater()
+        return False
 
 
 def _dir():
@@ -155,8 +186,9 @@ class CompareDialog(QDialog):
         fields = core.common_fields(a, b)
         key = self.key.currentData() or ""
         try:
-            ta = core.build(a, fields, identity=key)
-            tb = core.build(b, fields, identity=key, cell=ta.cell, step=ta.step)
+            with Progress(self, tr("Reading the two copies…")) as p:
+                ta = core.build(a, fields, identity=key, feedback=p.part(0, 2))
+                tb = core.build(b, fields, identity=key, cell=ta.cell, step=ta.step, feedback=p.part(1, 2))
             d = core.compare(ta, tb)
         except core.FingerprintError as e:
             self.out.setText(_why(e))
@@ -253,7 +285,16 @@ def certificate_ui(plugin, path=None):
         path += PROOF
     _remember(path)
     from . import passport
-    cert = core.certificate([(l.name(), core.build(l, commit=True, sums=True)) for l in layers])
+    try:
+        with Progress(plugin.iface.mainWindow(), tr("Reading the layers of the delivery…")) as p:
+            trees = [(l.name(), core.build(l, commit=True, sums=True, feedback=p.part(i, len(layers))))
+                     for i, l in enumerate(layers)]
+    except core.FingerprintError as e:
+        if str(e) != "cancelled":
+            raise
+        _bar(plugin, tr("Cancelled: no certificate was written."), Qgis.MessageLevel.Info, 8)
+        return None
+    cert = core.certificate(trees)
     cert = passport.attach(cert, layers)
     core.write_json(cert, path)
     text = tr("Certificate of {n} layers written. Its code is {c}: whoever receives the data checks it "
@@ -330,7 +371,14 @@ def check_ui(plugin, path=None):
             bad += 1
             continue
         found[entry["name"]] = lyr
-        res = core.check(lyr, entry)
+        try:
+            with Progress(plugin.iface.mainWindow(), tr("Checking {n}…").format(n=entry["name"])) as p:
+                res = core.check(lyr, entry, p.feedback)
+        except core.FingerprintError as e:
+            if str(e) != "cancelled":
+                raise
+            _bar(plugin, tr("Cancelled."), Qgis.MessageLevel.Info, 8)
+            return None
         if res["same"]:
             lines.append(tr("{n}: the same as delivered ({f} features).").format(n=entry["name"], f=res["features"]))
             continue
