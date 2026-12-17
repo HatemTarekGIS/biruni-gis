@@ -314,6 +314,21 @@ class BiruniPlugin(QObject):
             guard.install(self)
             return guard.uninstall
 
+        def edit_crs_guard():  # a layer edited in another coordinate system than the map
+            from . import edit_crs_guard as guard
+
+            return guard.install(self)
+
+        def column_keep():  # the values of a deleted field can be brought back
+            from . import column_keep as guard
+
+            return guard.install(self)
+
+        def expression_mirror():  # Arabic in the engine's expression editor
+            from .expr_mirror import hook
+
+            return hook.install(self)
+
         def wheel_guard():  # scrolling a page never changes a drop-down or a number under the pointer
             from . import wheel_guard as guard
 
@@ -441,7 +456,8 @@ class BiruniPlugin(QObject):
                  ("menus", self._install_menus), ("autosave", autosave), ("area filter", area_filter),
                  ("explain", explain), ("arabic labels", arabic), ("selection sets", selections),
                  ("table functions", table_functions), ("edit guard", edit_guard), ("spatial rules", spatial_rules),
-                 ("shapefile guard", shapefile_guard), ("wheel guard", wheel_guard),
+                 ("shapefile guard", shapefile_guard), ("wheel guard", wheel_guard), ("edit crs guard", edit_crs_guard),
+                 ("column keep", column_keep), ("expression mirror", expression_mirror),
                  ("charter language", charter_language),
                  ("map stops", map_stops), ("centred windows", centred_windows), ("vault", vault),
                  ("layers panel", layers_panel), ("surfaces", surfaces), ("locked files", locked_files),

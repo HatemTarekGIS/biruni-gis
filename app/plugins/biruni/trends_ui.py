@@ -4,7 +4,7 @@ import os
 
 from qgis.core import Qgis, QgsProject, QgsSettings, QgsVectorLayer
 from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtWidgets import (QDialog, QFileDialog, QHBoxLayout, QLabel,
+from qgis.PyQt.QtWidgets import (QCheckBox, QDialog, QFileDialog, QHBoxLayout, QLabel,
                                  QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
 from .i18n import tr
@@ -45,12 +45,23 @@ class CrsDoctorDialog(QDialog):
         again = QPushButton(tr("Check again"))
         again.clicked.connect(self.refresh)
         row.addWidget(again)
+        from . import edit_crs_guard
+
+        warn = QCheckBox(tr("Warn when I edit a layer in another coordinate system than the map"))
+        warn.setChecked(edit_crs_guard.enabled())
+        warn.toggled.connect(self._warn_toggled)
+        row.addWidget(warn)
         row.addStretch(1)
         close = QPushButton(tr("Close"))
         close.clicked.connect(self.accept)
         row.addWidget(close)
         v.addLayout(row)
         self.refresh()
+
+    def _warn_toggled(self, on):
+        from . import edit_crs_guard
+
+        edit_crs_guard.set_enabled(on)
 
     def refresh(self):
         from . import crs_doctor
