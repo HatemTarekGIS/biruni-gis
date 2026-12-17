@@ -190,7 +190,7 @@ EXTRA_CARDS = [
     ("data_charter", "Data charter",
      "Fields, value lists and rules for your data in one place."),
     ("office_tools", "Engineering office tools",
-     "Deeds to parcels, setbacks, quantities, delivery checks and more."),
+     "Parcels, setbacks, quantities, delivery checks and more."),
     ("arabic_labels_fix", "Right-to-left labels done right",
      "Arabic, Persian, Urdu and more, also on curved lines."),
     ("light_mode", "Light mode",

@@ -711,7 +711,7 @@ class BiruniPlugin(QObject):
         g.smalls("charter_learn", "geo_rules")
         g = r.group(edit, "Survey")
         g.large("cogo")
-        g.large("deed_tools")
+        g.large("parcel_tools")
         g.smalls("subdivide", "traverse_table", "survey_more")
 
         ana = r.add_tab("analysis", "Analysis")

@@ -17,8 +17,6 @@ ANSI = {"ANSI A (Letter)": (215.9, 279.4), "ANSI B (Tabloid)": (279.4, 431.8), "
 FIELDS = {
     "owner": {"en": "Owner", "ar": "المالك", "pt": "Proprietário", "es": "Propietario", "fr": "Propriétaire"},
     "client": {"en": "Client", "ar": "العميل", "pt": "Interessado", "es": "Solicitante", "fr": "Client"},
-    "deed_no": {"en": "Deed no.", "ar": "رقم الصك", "pt": "Matrícula", "es": "Partida registral",
-                "fr": "Référence de l'acte"},
     "parcel_no": {"en": "Parcel no.", "ar": "رقم القطعة", "pt": "Lote", "es": "Lote", "fr": "Parcelle"},
     "plan_no": {"en": "Plan no.", "ar": "رقم المخطط", "pt": "Loteamento", "es": "Plano", "fr": "Plan"},
     "district": {"en": "District", "ar": "الحي", "pt": "Bairro", "es": "Distrito", "fr": "Lieu-dit"},
@@ -99,7 +97,7 @@ for _name, _dims in ANSI.items():
                 countries=("US", "CA"), unit="ft"))
 for _size in ("A4", "A3", "A2", "A1", "A0"):
     _add(Preset(f"abnt_{_size.lower()}", f"ABNT NBR 10068 {_size}", ISO[_size], _size != "A4", _abnt_margins(_size),
-                ["owner", "deed_no", "location", "city", "area", "perimeter", "origin", "scale", "date",
+                ["owner", "location", "city", "area", "perimeter", "origin", "scale", "date",
                  "surveyor", "licence", "plan_number"],
                 countries=("BR",), lang="pt", grid="both", corners=True,
                 note="Brazilian technical drawing sheet (binding margin on the left)"))
@@ -108,9 +106,9 @@ _add(Preset("pe_perimetrico_a3", "Plano perimétrico A3 (Peru)", ISO["A3"], True
              "licence", "plan_number"], countries=("PE", "BO", "EC"), lang="es", grid="both", corners=True,
             note="Perimeter plan with UTM coordinates table for SUNARP/COFOPRI"))
 _add(Preset("sa_kroki_a4", "Kroki A4 (Saudi Arabia)", ISO["A4"], False, _M10,
-            ["owner", "deed_no", "parcel_no", "plan_no", "district", "city", "area", "date", "office", "licence"],
+            ["owner", "parcel_no", "plan_no", "district", "city", "area", "date", "office", "licence"],
             countries=("SA", "AE", "KW", "QA", "BH", "OM"), lang="ar", grid="projected", corners=True,
-            note="Survey sketch for deed and permit filings"))
+            note="Survey sketch for permit and land filings"))
 _add(Preset("eg_kroki_a4", "Kroki A4 (Egypt)", ISO["A4"], False, _M10,
             ["owner", "basin", "parcel_no", "village", "markaz", "governorate", "area", "date", "surveyor"],
             countries=("EG", "SD"), lang="ar", grid="projected", corners=True,

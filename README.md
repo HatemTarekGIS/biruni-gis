@@ -74,7 +74,7 @@ versioning, and some field mappings. The readiness scan lists them for your own 
 | CAD and survey | DXF to GIS with texts, blocks, true arcs and Arabic SHX fonts · 2-point / Helmert / affine fit · COGO · subdivide parcels · coordinate converter |
 | Quality | **Check my data** with safe fixes · topology rules · attribute rules · **0.3:** plain explanations of errors, data charter |
 | Analysis | ~1,370 tools (GDAL, GRASS, SAGA) in a task-based toolbox · network analysis · hydrology in one click · **0.3:** spatial statistics with an advisor, cut / fill volumes and elevation profiles |
-| Engineering office (0.3) | What coordinate system is this? · delivery spec and check · compare two versions · bill of quantities · deed text to parcel · setbacks · parcels from a scanned plan |
+| Engineering office (0.3) | What coordinate system is this? · delivery spec and check · compare two versions · bill of quantities · parcel boundaries and bundle · setbacks · parcels from a scanned plan |
 | Maps and sharing | Map sheet in one click · web map in one HTML file · KMZ · QField · **0.3:** map review by a client with no account, sealed deliverables, living QR codes on printed maps |
 | Field and phone (0.3) | Phone GPS, field photos and forms, team on the map and live map sharing from any phone browser, with no app and no cloud account |
 | Protect (0.3) | Lock a database or project with a password · offline users with rights per layer · signed activity log |

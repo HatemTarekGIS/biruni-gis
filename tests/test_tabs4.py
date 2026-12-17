@@ -47,7 +47,7 @@ OLD = {
             "add_ring add_part snapping topological tracing snapping_options cad_tools vertex_editor field_calc "
             "attribute_rules table_tools multi_edit field_order highlight_table natural_sort data_charter "
             "charter_learn geo_rules charter_fields charter_lists charter_kinds charter_rules charter_links "
-            "charter_dictionary cogo subdivide traverse_table field_to_finish deed_parcel deed_survey "
+            "charter_dictionary cogo subdivide traverse_table field_to_finish "
             "parcel_description ground_grid localization parcel_bundle",
     "analysis": "toolbox buffer clip dissolve intersection union difference spatial_join reproject merge_layers "
                 "centroids multi_join geometry_attributes number_features las_volume las_profile profile_chart "

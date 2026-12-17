@@ -1,6 +1,6 @@
 """Arabic text helpers (pure Python, no QGIS): normalisation for matching
 names, similarity scores, and numbers / lengths written with Arabic-Indic
-digits, the Arabic decimal mark or in words (deeds write "عشرون متراً").
+digits, the Arabic decimal mark or in words (survey texts write "عشرون متراً").
 """
 import difflib
 import re
@@ -757,7 +757,7 @@ def _uq_table():
 # 1343-1500 AH (1 August 1924 - 16 November 2077) come from hijridate (MIT, bundled in <app>/python): the
 # official Umm al-Qura calendar, checked against the archived Umm al-Qura newspaper and the KACST tables. The
 # table above (from Windows) agrees with it from 1402 AH on, but is a day off on about 9,300 days of 1343-1401 AH,
-# the years of many old title deeds; it is kept for 1318-1342 AH, which hijridate does not cover.
+# the years of many old land records; it is kept for 1318-1342 AH, which hijridate does not cover.
 _HD = []
 
 

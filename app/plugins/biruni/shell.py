@@ -251,7 +251,9 @@ class Shell(QObject):
 
     def explain(self, cid):
         """The sentence of the tooltip, long enough on the screen to be read; Learn when there is none."""
-        cmd = CATALOG[cid]
+        cmd = CATALOG.get(cid)
+        if cmd is None:
+            return
         tip = tip_for(cmd)
         if tip:
             self.iface.messageBar().pushInfo(tr(cmd.label).replace("\n", " "), tr(tip))

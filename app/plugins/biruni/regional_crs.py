@@ -1,5 +1,5 @@
 """Regional coordinate systems of the world: the legacy and local systems that people
-actually meet in old plans, deeds, CAD drawings and government data - the ones that
+actually meet in old plans, CAD drawings and government data - the ones that
 are missing from EPSG, easy to confuse, or need an official shift grid.
 
 The catalogue is plain data keyed by ISO country code. Families of EPSG systems are
@@ -88,7 +88,7 @@ CATALOG = [
     E("IL", "il-ics", "Palestine 1923 / Israeli CS (old Cassini grid)", "ICS", patterns=["Palestine 1923 / %"],
       note="Older maps; Y below 100 000 hints the old grid.", bbox=(34, 29, 36, 34)),
     E("IR", "ir-utm", "WGS 84 / UTM 38N-41N (Iran)", "UTM ایران", codes=["EPSG:32638", "EPSG:32639", "EPSG:32640", "EPSG:32641"],
-      note="Deed UTM maps; old maps may be on Nahrwan or FD58.", bbox=(44, 25, 64, 40)),
+      note="UTM survey maps; old maps may be on Nahrwan or FD58.", bbox=(44, 25, 64, 40)),
     E("MA", "ma-merchich", "Merchich / Nord, Sud Maroc (Lambert)", "مرشيش", patterns=["Merchich / %"],
       note="Data in the old Moroccan system lands about 400 km off when the wrong zone is used.", bbox=(-17, 21, -1, 36)),
     E("DZ", "dz-nord-sahara", "Nord Sahara 1959 / UTM and Voirol", "الصحراء الشمالية", patterns=["Nord Sahara 1959 / %", "Voirol %"],
@@ -132,7 +132,7 @@ CATALOG = [
       note="BTM has false northing -2 000 000; TM 90 NE has 0. The northing tells them apart.", bbox=(88, 20, 93, 27)),
     E("TH", "th-indian75", "Indian 1975 / UTM 47N, 48N", "Indian 1975", codes=["EPSG:24047", "EPSG:24048"],
       transforms=["EPSG:1154 and EPSG:1304 and the Chulalongkorn set (204.4, 837.7, 294.7) compete"],
-      note="Almost one kilometre from WGS 84 without a datum shift; zones split at 102°E. Old deeds may be on "
+      note="Almost one kilometre from WGS 84 without a datum shift; zones split at 102°E. Old survey plans may be on "
            "local origins or floating plots: fit them from control points.", bbox=(97, 5, 106, 21)),
     E("VN", "vn-2000", "VN-2000 / TM-3 per province (k = 0.9999) and UTM 48N, 49N", "VN-2000",
       patterns=["VN-2000 / TM-3 %", "VN-2000 / UTM %"],

@@ -1,10 +1,9 @@
-"""Boundaries text of a parcel (حدود وأطوال) - the reverse of «Parcel from deed text».
+"""Boundaries text of a parcel (حدود وأطوال).
 
 From a parcel polygon: each side (north, south, east, west) with its length and
 its neighbour - the adjacent parcel by its number, a street by its name and
 width, or vacant land - the area in figures and in Arabic words, and the
-corner coordinates. The wording is the one deeds and survey reports use, so
-«Parcel from deed text» reads it back to the same lengths and area.
+corner coordinates, in the wording used on survey reports.
 
 The text building is plain Python; the neighbour search uses qgis.core only."""
 import math
@@ -20,13 +19,13 @@ from qgis.PyQt.QtCore import QMetaType
 
 from ..field_photos.archive_xlsx import append_safe_row
 from .. import bearings as brg
-from .. import deed_languages as dl
+from .. import boundary_languages as dl
 from .. import units as un
 from ..i18n import is_rtl, tr
 from .base import BiruniAlgorithm
-from .deed_parcel import _normal_dir, polygon_area
+from .parcel_geometry import _normal_dir, polygon_area
 
-DIRS_ORDER = ("N", "S", "E", "W")                    # the order deeds list the sides in
+DIRS_ORDER = ("N", "S", "E", "W")                    # standard order for listing the four sides
 STYLES = {
     "saudi": {"N": "شمالاً", "S": "جنوباً", "E": "شرقاً", "W": "غرباً"},
     "egypt": {"N": "بحري", "S": "قبلي", "E": "شرقي", "W": "غربي"},
@@ -250,7 +249,7 @@ class Description:
 
 
 def merge_straight(pts, tol_deg=1.0):
-    """Ring without points on a straight line (the sides of a deed); counter-clockwise."""
+    """Ring without points on a straight line; counter-clockwise."""
     out = [p for i, p in enumerate(pts) if i == 0 or math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) > 1e-3]
     if len(out) > 1 and math.hypot(out[0][0] - out[-1][0], out[0][1] - out[-1][1]) <= 1e-3:
         out.pop()
@@ -305,7 +304,7 @@ def corner_table(pts):
 
 class NeighbourText(tuple):
     """(arabic, english) text of a neighbour that also keeps what it is (kind, number, name, width), so the
-    boundary description can be written in other languages too (deed_languages.neighbour_text)."""
+    boundary description can be written in other languages too (boundary_languages.neighbour_text)."""
 
     def __new__(cls, ar, en, kind, number="", name="", width=None):
         obj = super().__new__(cls, (ar, en))
@@ -652,13 +651,13 @@ class ParcelDescription(BiruniAlgorithm):
     NAME = "Write the boundaries text of a parcel"
     GROUP = "Engineering office"
     GROUP_ID = "office"
-    HELP = ("Writes the boundaries of each parcel the way deeds and survey reports do: every side (north, south, "
+    HELP = ("Writes the boundaries of each parcel the way survey reports do: every side (north, south, "
             "east, west - or بحري/قبلي for Egypt) with its length and what lies next to it - the adjacent parcel "
             "by its number, a street by its name and width, or vacant land - then the area in figures and in "
             "Arabic words, and the corner coordinates numbered clockwise from the north-west corner. Broken sides "
             "and corner cuts (شطفة) are written out. Neighbours are found in the parcels layer itself (all of "
             "its parcels, even when only some are selected) and in an optional streets layer (polygons, or "
-            "centre lines with a width field). «Parcel from deed text» reads the result back to the same parcel.")
+            "centre lines with a width field).")
 
     INPUT, NUMBER, STREETS, STREET_NAME, STREET_WIDTH, DEFAULT, STYLE, TOLERANCE, SEARCH, OUTPUT, TEXT, XLSX = (
         "INPUT", "NUMBER", "STREETS", "STREET_NAME", "STREET_WIDTH", "DEFAULT", "STYLE", "TOLERANCE", "SEARCH",

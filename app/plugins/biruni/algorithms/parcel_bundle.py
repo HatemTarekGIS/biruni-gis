@@ -1,10 +1,10 @@
-"""The files a survey office hands over for a parcel (a deed update at the land registry or the municipality, and similar):
+"""The files a survey office hands over for a parcel (for municipal filings and land survey deliveries):
 the closed parcel polygon and its corner points as Shapefiles (UTF-8 with .cpg and .prj), a DXF
 sketch (كروكي) with lengths, corner numbers, coordinates and a title block, a KML for Google Earth,
 the boundaries text, and an A4 survey report in PDF - one folder per parcel and one ZIP.
 
 Every parcel is checked first (one closed part, valid, no self-intersection, projected system,
-area against the deed area, text lengths for the Shapefile); a parcel with a blocking problem is
+text lengths for the Shapefile); a parcel with a blocking problem is
 skipped and the reason written to checks.txt and the log."""
 import math
 import os
@@ -15,8 +15,8 @@ from xml.sax.saxutils import escape
 from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeature, QgsField,
                        QgsFields, QgsGeometry, QgsPointXY, QgsProcessingException, QgsProcessingParameterBoolean,
                        QgsProcessingParameterCrs, QgsProcessingParameterFeatureSource, QgsProcessingParameterField,
-                       QgsProcessingParameterFolderDestination, QgsProcessingParameterNumber,
-                       QgsProcessingParameterString, QgsVectorFileWriter, QgsVectorLayer)
+                       QgsProcessingParameterFolderDestination, QgsProcessingParameterString, QgsVectorFileWriter,
+                       QgsVectorLayer)
 from qgis.PyQt.QtCore import QDate, QMetaType
 
 from ..i18n import tr
@@ -27,11 +27,9 @@ from .parcel_description import (DEFAULTS, DIRS_ORDER, NUMBER_FIELDS, STYLES, _c
                                  outer_ring, whole_layer, write_text)
 
 OWNER_FIELDS = ("owner", "owner_name", "ownername", "المالك", "اسم_المالك", "اسم المالك", "مالك")
-DEED_FIELDS = ("deed_no", "deedno", "deed", "deed_number", "رقم_الصك", "رقم الصك", "الصك", "صك")
 CITY_FIELDS = ("city", "city_name", "المدينة", "مدينة", "المحافظة")
 DISTRICT_FIELDS = ("district", "district_name", "neighborhood", "neighbourhood", "hay", "الحي", "حي")
 PLAN_FIELDS = ("plan_no", "planno", "plan", "scheme", "رقم_المخطط", "رقم المخطط", "المخطط", "مخطط")
-DEED_AREA_FIELDS = ("deed_area", "deedarea", "area_deed", "مساحة_الصك", "مساحة الصك")
 KSA = (34.4, 15.9, 55.8, 32.3)                  # lon/lat box of Saudi Arabia
 DBF_TEXT = 254
 
@@ -61,7 +59,7 @@ def utf8_cut(s, limit=DBF_TEXT):
     return b[:limit].decode("utf-8", "ignore"), True
 
 
-def preflight(geom, work_crs, deed_area=None, area_tol=1.0, texts=None):
+def preflight(geom, work_crs, texts=None):
     """(errors, warnings) for one parcel already in the working system."""
     errors, warnings = [], []
     if geom is None or geom.isNull() or geom.isEmpty():
@@ -71,7 +69,7 @@ def preflight(geom, work_crs, deed_area=None, area_tol=1.0, texts=None):
     parts = geom.asMultiPolygon() if geom.isMultipart() else [geom.asPolygon()]
     parts = [p for p in parts if p and p[0]]
     if len(parts) != 1:
-        errors.append(tr("The parcel is made of {n} separate parts: a deed parcel must be one closed shape.")
+        errors.append(tr("The parcel is made of {n} separate parts: a parcel must be one closed shape.")
                       .format(n=len(parts)))
     if parts:
         ring = parts[0][0]
@@ -90,12 +88,6 @@ def preflight(geom, work_crs, deed_area=None, area_tol=1.0, texts=None):
     area = abs(geom.area())
     if area < 1.0:
         errors.append(tr("The area is less than 1 m²."))
-    if deed_area:
-        diff = area - deed_area
-        if abs(diff) > area_tol / 100 * deed_area:
-            warnings.append(tr("The surveyed area {a:.2f} m² differs from the deed area {d:.2f} m² by {x:+.2f} m² "
-                               "({p:+.2f}%), more than {t}%.").format(a=area, d=deed_area, x=diff,
-                                                                        p=100 * diff / deed_area, t=area_tol))
     for name, value in (texts or {}).items():
         if value and len(str(value).encode("utf-8")) > DBF_TEXT:
             warnings.append(tr("{field} is longer than a Shapefile allows and was shortened.").format(field=name))
@@ -198,7 +190,7 @@ def write_kroki_dxf(path, desc, info, crs_name):
     right, w = maxx + th * 3, max(span + th * 6, th * 40)
     left = right - w
     y = miny - th * 9
-    rows = [("رقم القطعة", info.get("parcel", "")), ("رقم الصك", info.get("deed", "")),
+    rows = [("رقم القطعة", info.get("parcel", "")),
             ("المالك", info.get("owner", "")), ("المدينة / الحي", " / ".join(v for v in (info.get("city"),
                                                                                           info.get("district")) if v)),
             ("المساحة", f"{desc.area:,.2f} م²"), ("نظام الإحداثيات", crs_name)]
@@ -261,7 +253,7 @@ def write_kml(path, name, geom_wgs, desc_text, corners_wgs):
 def write_shapefiles(folder, base, geom, crs, attrs, corners, transform_context):
     """<base>.shp (the parcel) and <base>_points.shp (its corners), UTF-8 with .cpg and .prj."""
     pf = QgsFields()
-    specs = [("PARCEL_NO", QMetaType.Type.QString, 50), ("DEED_NO", QMetaType.Type.QString, 50),
+    specs = [("PARCEL_NO", QMetaType.Type.QString, 50),
              ("OWNER", QMetaType.Type.QString, DBF_TEXT), ("CITY", QMetaType.Type.QString, 100),
              ("DISTRICT", QMetaType.Type.QString, 100), ("PLAN_NO", QMetaType.Type.QString, 50),
              ("AREA_M2", QMetaType.Type.Double, 0), ("SURV_DATE", QMetaType.Type.QDate, 0),
@@ -317,23 +309,23 @@ class ParcelBundle(BiruniAlgorithm):
     NAME = "Parcel deliverable bundle"
     GROUP = "Engineering office"
     GROUP_ID = "office"
-    HELP = ("Prepares the files a survey office hands over for each parcel - for example to update a deed at "
-            "the land registry or the municipality: the closed parcel polygon and its corner points as Shapefiles (UTF-8, with .cpg and "
-            ".prj) carrying the owner, deed number, parcel number, city, district, area and date; a DXF sketch "
+    HELP = ("Prepares the files a survey office hands over for each parcel - for example for municipal filings or "
+            "survey deliveries: the closed parcel polygon and its corner points as Shapefiles (UTF-8, with .cpg and "
+            ".prj) carrying the owner, parcel number, city, district, area and date; a DXF sketch "
             "(كروكي) in real coordinates with side lengths, corner numbers, neighbours, north arrow, title block "
             "and coordinates table; a KML for Google Earth; the boundaries text; and an A4 survey report in PDF "
             "(Arabic) with the sketch, boundaries, coordinates, area in words, and places for the office stamp "
             "and signature. One folder per parcel and one ZIP of everything. Each parcel is checked first: one "
-            "closed shape, no self-intersection, a projected system in metres, the area against the deed area. "
+            "closed shape, no self-intersection, a projected system in metres. "
             "Parcels with a blocking problem are skipped and listed in checks.txt. By default the files are in "
             "KSA-GRF17 / UTM in Saudi Arabia (the zone of the parcel), otherwise in the layer's own projected "
             "system. Select parcels to prepare only those.")
 
-    (INPUT, NUMBER, OWNER, DEED, CITY, DISTRICT, PLAN, DEED_AREA, STREETS, STREET_NAME, STREET_WIDTH, DEFAULT, STYLE,
-     TOLERANCE, SEARCH, CRS, OFFICE, ENGINEER, NOTES, DATE, AREA_TOL, SHP, DXF, KML, PDF, ZIP, OUTPUT) = (
-        "INPUT", "NUMBER", "OWNER", "DEED", "CITY", "DISTRICT", "PLAN", "DEED_AREA", "STREETS", "STREET_NAME",
+    (INPUT, NUMBER, OWNER, CITY, DISTRICT, PLAN, STREETS, STREET_NAME, STREET_WIDTH, DEFAULT, STYLE,
+     TOLERANCE, SEARCH, CRS, OFFICE, ENGINEER, NOTES, DATE, SHP, DXF, KML, PDF, ZIP, OUTPUT) = (
+        "INPUT", "NUMBER", "OWNER", "CITY", "DISTRICT", "PLAN", "STREETS", "STREET_NAME",
         "STREET_WIDTH", "DEFAULT", "STYLE", "TOLERANCE", "SEARCH", "CRS", "OFFICE", "ENGINEER", "NOTES", "DATE",
-        "AREA_TOL", "SHP", "DXF", "KML", "PDF", "ZIP", "OUTPUT")
+        "SHP", "DXF", "KML", "PDF", "ZIP", "OUTPUT")
 
     def flags(self):
         return super().flags() | Qgis.ProcessingAlgorithmFlag.NoThreading
@@ -342,13 +334,10 @@ class ParcelBundle(BiruniAlgorithm):
         self.addParameter(QgsProcessingParameterFeatureSource(self.INPUT, tr("Parcels"),
                                                               [Qgis.ProcessingSourceType.VectorPolygon]))
         for key, label in ((self.NUMBER, tr("Parcel number field")), (self.OWNER, tr("Owner field")),
-                           (self.DEED, tr("Deed number field")), (self.CITY, tr("City field")),
+                           (self.CITY, tr("City field")),
                            (self.DISTRICT, tr("District field")), (self.PLAN, tr("Plan number field"))):
             self.addParameter(QgsProcessingParameterField(key, label, parentLayerParameterName=self.INPUT,
                                                           optional=True))
-        self.addParameter(QgsProcessingParameterField(
-            self.DEED_AREA, tr("Deed area field (m², to check the surveyed area)"),
-            parentLayerParameterName=self.INPUT, type=Qgis.ProcessingFieldParameterDataType.Numeric, optional=True))
         add_neighbour_parameters(self)
         self.addParameter(QgsProcessingParameterCrs(
             self.CRS, tr("Coordinate system of the files (empty: KSA-GRF17 / UTM in Saudi Arabia)"), optional=True))
@@ -358,9 +347,6 @@ class ParcelBundle(BiruniAlgorithm):
                                                        optional=True))
         self.addParameter(QgsProcessingParameterString(self.DATE, tr("Survey date"),
                                                        QDate.currentDate().toString("yyyy-MM-dd")))
-        self.addParameter(QgsProcessingParameterNumber(
-            self.AREA_TOL, tr("Warn when the area differs from the deed by more than (%)"),
-            Qgis.ProcessingNumberParameterType.Double, 1.0, minValue=0.0))
         for key, label in ((self.SHP, tr("Shapefiles")), (self.DXF, tr("DXF sketch")),
                            (self.KML, tr("KML (Google Earth)")), (self.PDF, tr("PDF survey report")),
                            (self.ZIP, tr("One ZIP of everything"))):
@@ -378,11 +364,9 @@ class ParcelBundle(BiruniAlgorithm):
         fields = source.fields()
         fnum = self._field(parameters, context, self.NUMBER, fields, NUMBER_FIELDS)
         fown = self._field(parameters, context, self.OWNER, fields, OWNER_FIELDS)
-        fdeed = self._field(parameters, context, self.DEED, fields, DEED_FIELDS)
         fcity = self._field(parameters, context, self.CITY, fields, CITY_FIELDS)
         fdist = self._field(parameters, context, self.DISTRICT, fields, DISTRICT_FIELDS)
         fplan = self._field(parameters, context, self.PLAN, fields, PLAN_FIELDS)
-        farea = self._field(parameters, context, self.DEED_AREA, fields, DEED_AREA_FIELDS)
         crs = source.sourceCrs()
         lon, lat = centre_wgs(crs, source.sourceExtent(), context)
         chosen = self.parameterAsCrs(parameters, self.CRS, context) if parameters.get(self.CRS) else None
@@ -397,7 +381,6 @@ class ParcelBundle(BiruniAlgorithm):
         date_text = self.parameterAsString(parameters, self.DATE, context) or QDate.currentDate().toString(
             "yyyy-MM-dd")
         date = QDate.fromString(date_text, "yyyy-MM-dd")
-        area_tol = self.parameterAsDouble(parameters, self.AREA_TOL, context)
         want = {k: self.parameterAsBoolean(parameters, k, context) for k in (self.SHP, self.DXF, self.KML, self.PDF,
                                                                             self.ZIP)}
         out_dir = self.parameterAsString(parameters, self.OUTPUT, context)
@@ -425,15 +408,9 @@ class ParcelBundle(BiruniAlgorithm):
                 continue
             g.transform(xf)
             g.removeDuplicateNodes(3, False)
-            deed_area = None
-            if farea:
-                try:
-                    deed_area = float(f[farea]) if f[farea] not in (None, "") and str(f[farea]) != "NULL" else None
-                except (TypeError, ValueError):
-                    deed_area = None
-            info = {"parcel": num, "deed": value(f, fdeed), "owner": value(f, fown), "city": value(f, fcity),
+            info = {"parcel": num, "owner": value(f, fown), "city": value(f, fcity),
                     "district": value(f, fdist), "plan": value(f, fplan)}
-            errors, warnings = preflight(g, work, deed_area, area_tol, {tr("Owner"): info["owner"]})
+            errors, warnings = preflight(g, work, {tr("Owner"): info["owner"]})
             for w in warnings:
                 feedback.pushWarning(f"{title}: {w}")
                 log.append(f"{title}: {w}")
@@ -450,7 +427,7 @@ class ParcelBundle(BiruniAlgorithm):
             used.add(base)
             folder = os.path.join(out_dir, base)
             os.makedirs(folder, exist_ok=True)
-            attrs = {"PARCEL_NO": num, "DEED_NO": info["deed"], "OWNER": utf8_cut(info["owner"])[0],
+            attrs = {"PARCEL_NO": num, "OWNER": utf8_cut(info["owner"])[0],
                      "CITY": info["city"], "DISTRICT": info["district"], "PLAN_NO": info["plan"],
                      "AREA_M2": round(desc.area, 3), "SURV_DATE": date if date.isValid() else None}
             for key, name in (("N", "NORTH"), ("S", "SOUTH"), ("E", "EAST"), ("W", "WEST")):
@@ -476,7 +453,7 @@ class ParcelBundle(BiruniAlgorithm):
                 page = ReportPage(
                     office=office, engineer=engineer, notes=notes, date=date_text,
                     crs=f"{work.authid()} - {work.description()}",
-                    info=[(lab, v) for lab, v in (("رقم القطعة", num), ("رقم الصك", info["deed"]),
+                    info=[(lab, v) for lab, v in (("رقم القطعة", num),
                                                   ("المالك", info["owner"]), ("رقم المخطط", info["plan"]),
                                                   ("المدينة", info["city"]), ("الحي", info["district"]))],
                     pts=[(x, y) for _, x, y in reversed(desc.corners)],

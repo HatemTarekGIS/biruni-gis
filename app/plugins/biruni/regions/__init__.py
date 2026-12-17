@@ -1,4 +1,4 @@
-"""The region registry: one place that knows, per country, what Biruni offers there - deed language and units,
+"""The region registry: one place that knows, per country, what Biruni offers there - units, bearings,
 calendars, text encodings, coordinate systems, map-sheet presets, file formats, official cadastre services and
 the tools that matter - so the interface can show "My country" instead of everything to everyone.
 
@@ -53,7 +53,6 @@ class Region:
         self.length_unit = units.length_for_country(self.cc) if units and hasattr(units, "length_for_country") \
             else "m"
         self.bearing_notation = _ask("bearings", self.cc, "azimuth")
-        self.deed_language = _ask("deed_languages", self.cc, "en")
         self.calendars = _ask("calendars", self.cc, [])
         self.encodings = _ask("text_encoding", self.cc, [])
         self.crs = _ask("regional_crs", self.cc, [])
@@ -117,8 +116,8 @@ def tool_ids(cc):
         add("biruni:cadastrelookup")
     if c is not None:
         add(*c.tools)
-    if r.deed_language != "en" or (c is not None and c.ui in ("en", "sw")):
-        add("biruni:deedtoparcel", "biruni:parceldescription", "biruni:deedvssurvey")
+    if _ask("boundary_languages", r.cc, "en") != "en" or (c is not None and c.ui in ("en", "sw")):
+        add("biruni:parceldescription")
     if r.calendars:
         add("biruni:convertdates")
         if "hijri" in r.calendars:

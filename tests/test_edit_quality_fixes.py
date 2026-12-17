@@ -117,19 +117,6 @@ areas = [da.measureArea(f.geometry()) for f in res["OUTPUT"].getFeatures()] if o
 check(ok and len(areas) == 11 and all(abs(a - 100000.0) < 2.0 for a in areas[:10]),
       f"parts of 100000 m2 asked: {[round(a, 1) for a in areas[:3]]} ...")
 
-# ---- 3. deed against survey on a layer in degrees ---------------------------------------------------------------
-deed = "شمالاً: شارع عرض 15م بطول 20 متر\nجنوباً: قطعة 2 بطول 20 متر\nشرقاً: قطعة 3 بطول 30 متر\nغرباً: قطعة 4 بطول 30 متر"
-wkt = "POLYGON((31.0 30.0, 31.0002 30.0, 31.0002 30.0003, 31.0 30.0003, 31.0 30.0))"
-sg = layer("Polygon?crs=EPSG:4326&field=id:int", [(wkt, [1])])
-ok, res, _ = run("biruni:deedvssurvey", {"INPUT": sg, "TEXT": deed + "\nالمساحة 600 م2", "ABS_TOL": 0.1, "PCT_TOL": 0.5,
-                                         "AREA_TOL": 1.0, "SIDES": "memory:", "OUTPUT": "memory:"})
-want_area = da.measureArea(QgsGeometry.fromWkt(wkt))
-f = next(res["OUTPUT"].getFeatures()) if ok else None
-check(ok and abs(f["survey_area"] - want_area) < 0.01 and f["survey_area"] > 100,
-      f"deed against survey in degrees: area {f['survey_area'] if ok else res} m2 (on the ground {want_area:.3f})")
-sides = sorted(round(s["survey_length"], 2) for s in res["SIDES"].getFeatures()) if ok else []
-check(sides and abs(sides[0] - 19.30) < 0.01 and abs(sides[-1] - 33.26) < 0.01, f"... and its sides {sides}")
-
 # ---- 4. Hijri dates: a Gregorian-looking date is not a Hijri one -----------------------------------------------
 vals = ["1445/09/01", "2024/03/11", "1699/01/01", "1700/01/01", "١٤٤٦/٠١/٠١ هـ", "", NULL, "x"]
 hl = layer("None?field=d:string", [(None, [v]) for v in vals])

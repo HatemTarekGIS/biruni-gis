@@ -12,7 +12,7 @@ CATEGORIES = [
     ]),
     ("office", "Engineering office", "briefcase", [
         "biruni:guesscrs", "biruni:wrongplace", "biruni:cadastrelookup", "biruni:deliveryspectemplate", "biruni:deliverycheck", "biruni:sealfiles", "biruni:checkseal", "biruni:comparelayers",
-        "biruni:quantities", "biruni:deedtoparcel", "biruni:deedvssurvey", "biruni:parceldescription",
+        "biruni:quantities", "biruni:parceldescription",
         "biruni:parcelbundle", "biruni:linestoplots", "biruni:parcelatlas", "cmd:sales_map", "cmd:sales_back",
         "biruni:setbackcheck", "biruni:eudrcheck",
         "biruni:scantoparcels", "biruni:arabicjoin", "biruni:whatsapplocations",
@@ -29,7 +29,7 @@ CATEGORIES = [
         "native:createpointslayerfromtable", "native:importphotos",
     ]),
     ("survey", "Survey & CAD", "compass", [
-        "cmd:create_features", "cmd:modify_features", "cmd:cogo", "biruni:deedtoparcel", "biruni:deedvssurvey", "biruni:parceldescription", "biruni:parcelbundle",
+        "cmd:create_features", "cmd:modify_features", "cmd:cogo", "biruni:parceldescription", "biruni:parcelbundle",
         "biruni:importfieldbook", "biruni:fieldtofinish", "biruni:groundgrid", "biruni:localization", "biruni:landxmlimport",
         "biruni:landxmlexport", "biruni:orthotiles", "biruni:traverse", "biruni:subdividepolygon",
         "biruni:similaritytransform", "biruni:cadtogis", "biruni:floorplantoindoor", "biruni:indoorroute",
@@ -218,7 +218,7 @@ COMMANDS = {
                     "visibility and definition queries in default styles - with the data they point to.",
                     "open_arcgis"),
     "cogo": ("COGO - bearings and distances", "compass",
-             "Draw a parcel or a line from bearings and distances (a deed, a field book) with a live preview, "
+             "Draw a parcel or a line from bearings and distances (a field book) with a live preview, "
              "misclosure and precision, and the compass rule adjustment.", "cogo"),
     "coords": ("Coordinate converter", "current-location",
                "Type a coordinate in any format - degrees, DMS, UTM, MGRS, map link - and see it in all the "
@@ -268,7 +268,7 @@ COMMANDS = {
                       "categories by their meaning or by an official land-use standard; take colours from a logo.",
                       "color_preview"),
     "map_studio": ("Map Studio (smart map production)", "wand",
-                   "Say what the map is for - deed sketch, report or journal figure, wall map, slide, social post "
+                   "Say what the map is for - report or journal figure, wall map, slide, social post "
                    "- and get a finished layout: page, round scale, clean legend, credits, inset, all placed where "
                    "your data isn't. The map doctor checks it before printing and fixes problems in one click; "
                    "one map exports to PDF, PNG, slide and social sizes at once.", "map_studio"),

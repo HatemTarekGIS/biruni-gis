@@ -1,5 +1,5 @@
-"""Parcel deliverables: the boundaries text of a parcel (reverse of «Parcel from deed text») and the
-Ihkam / Balady bundle (Shapefile, DXF sketch, KML, PDF report, ZIP).
+"""Parcel deliverables: the boundaries text of a parcel and the
+survey deliverable bundle (Shapefile, DXF sketch, KML, PDF report, ZIP).
 
 Run:  engine\\bin\\python-qgis.bat tests\\test_parcel_deliverables.py
 """
@@ -27,10 +27,10 @@ from processing.core.Processing import Processing  # noqa: E402
 
 Processing.initialize()
 from biruni.algorithms import BiruniProvider  # noqa: E402
-from biruni.algorithms.deed_parcel import build_quad, parse_deed  # noqa: E402
 from biruni.algorithms.parcel_bundle import preflight, target_crs  # noqa: E402
 from biruni.algorithms.parcel_description import (area_words, corner_table, describe_geometry,  # noqa: E402
                                                   number_words)
+from biruni.algorithms.parcel_geometry import polygon_area  # noqa: E402
 from biruni.arabic_text import words_to_number  # noqa: E402
 from biruni.survey import dxf as dxfreader  # noqa: E402
 from biruni.survey.report_pdf import ReportPage, render_png  # noqa: E402
@@ -103,10 +103,10 @@ check([c[0] for c in ct] == [1, 2, 3, 4] and ct[0][1:] == (0, 30) and ct[1][1:] 
       f"corners from the north-west, clockwise: {ct}")
 
 # ---- the description against neighbours ------------------------------------------------------
-parcels = layer("Polygon", "field=parcel_no:string&field=owner:string&field=deed_no:string&field=city:string"
-                "&field=district:string&field=deed_area:double", [
-                    (rect(X0, Y0, 20.5, 30), ["11", "عبدالله بن محمد", "4310123456", "جدة", "الروضة", 615.0]),
-                    (rect(X0 + 20.5, Y0, 20, 30), ["12", "سعد", "4310999999", "جدة", "الروضة", 590.0]),
+parcels = layer("Polygon", "field=parcel_no:string&field=owner:string&field=city:string"
+                "&field=district:string", [
+                    (rect(X0, Y0, 20.5, 30), ["11", "عبدالله بن محمد", "جدة", "الروضة"]),
+                    (rect(X0 + 20.5, Y0, 20, 30), ["12", "سعد", "جدة", "الروضة"]),
                 ], "parcels")
 streets = layer("Polygon", "field=name:string&field=width:double", [
     (rect(X0 - 50, Y0 + 30, 150, 15), ["", 15.0]),
@@ -137,40 +137,19 @@ from openpyxl import load_workbook  # noqa: E402
 wb = load_workbook(os.path.join(TMP, "desc.xlsx"))
 check(wb.worksheets[0].max_row == 3 and wb.worksheets[1].max_row == 9, "Excel: 2 parcels, 8 corners")
 
-# round trip through the deed reader
-deed = parse_deed(p11["desc_ar"])
-lens = {d: deed.sides[d].length for d in deed.sides}
-check(near(lens.get("N"), 20.5) and near(lens.get("S"), 20.5) and near(lens.get("E"), 30) and near(lens.get("W"), 30),
-      f"deed reader gets the same lengths back: {lens}")
-check(near(deed.area, 615.0), f"deed reader gets the same area back: {deed.area}")
-check(deed.sides["N"].kind == "street" and deed.sides["N"].width == 15 and deed.sides["E"].number == "12",
-      "deed reader sees the street width and the neighbour parcel number")
-r = processing.run("biruni:deedtoparcel", {"TEXT": p11["desc_ar"], "CRS": "EPSG:32637", "ROTATION": 0,
-                                           "OUTPUT": "memory:", "SIDES": "memory:"}, context=ctx, feedback=fb)
-check(near(r["GEOMETRIC_AREA"], 615.0) and r["METHOD"] == "rectangle", f"parcel redrawn from its own text: "
-                                                                     f"{r['GEOMETRIC_AREA']:.3f} ({r['METHOD']})")
-
 # a four-sided parcel that is not a rectangle
 quad = QgsGeometry.fromWkt(poly([(0, 0), (25, 0), (22, 28), (-1, 30)]))
 qd = describe_geometry(quad)
-qdeed = parse_deed(qd.text_ar())
-s = {d: qdeed.sides[d].length for d in "NESW"}
-corners, method, _ = build_quad(s["S"], s["E"], s["N"], s["W"], qdeed.area)
-from biruni.algorithms.deed_parcel import polygon_area  # noqa: E402
-
-check(near(qdeed.area, round(quad.area(), 2)) and near(polygon_area(corners), qdeed.area) and method == "area",
-      f"irregular parcel: text -> sides and area -> same area ({polygon_area(corners):.3f} vs {quad.area():.3f})")
-check(all(near(s[d], qd.side_length(d), 0.006) for d in "NESW"), "irregular parcel: same side lengths")
+check(near(qd.area, round(quad.area(), 2)) and near(polygon_area([(0, 0), (25, 0), (22, 28), (-1, 30)]), quad.area()),
+      f"irregular parcel area matches polygon_area ({qd.area:.3f} vs {quad.area():.3f})")
 
 # broken sides and a corner cut
 step = describe_geometry(QgsGeometry.fromWkt(poly([(0, 0), (20, 0), (20, 15), (25, 15), (25, 30), (0, 30)])))
 check("بطول 15.00م ثم 15.00م (منكسر)" in step.side_ar("E"), f"broken side: {step.side_ar('E')}")
-check(near(parse_deed(step.text_ar()).sides["E"].length, 30.0), "broken side read back as its total length")
+check(near(step.side_length("E"), 30.0), "broken side total length is 30.0 m")
 cut = describe_geometry(QgsGeometry.fromWkt(poly([(0, 0), (20, 0), (20, 26), (16, 30), (0, 30)])))
 check("وشطفة بطول 5.66م" in cut.side_ar("E") or "وشطفة بطول 5.66م" in cut.side_ar("N"),
       f"corner cut written as شطفة: {cut.side_ar('E')} | {cut.side_ar('N')}")
-cd = parse_deed(cut.text_ar())
-check(near(sum(cd.sides[d].length for d in "NESW"), 20 + 26 + 5.66 + 16 + 30, 0.02), "corner cut read back")
 
 res_eg = processing.run("biruni:parceldescription", {
     "INPUT": parcels, "NUMBER": "parcel_no", "STYLE": 1, "DEFAULT": 1, "OUTPUT": "memory:"}, context=ctx,
@@ -178,7 +157,6 @@ res_eg = processing.run("biruni:parceldescription", {
 eg = {f["parcel_no"]: f for f in out(res_eg["OUTPUT"]).getFeatures()}["11"]
 check(eg["north"].startswith("بحري: ملك الغير") and eg["south"].startswith("قبلي:") and
       eg["east"].startswith("شرقي: قطعة رقم 12"), f"Egyptian wording: {eg['north']} | {eg['east']}")
-check(near(parse_deed(eg["desc_ar"]).sides["S"].length, 20.5), "Egyptian wording read back")
 
 # centre lines instead of street polygons
 lines = layer("LineString", "field=name:string&field=width:double", [
@@ -192,10 +170,8 @@ check(pl["north"] == "شمالاً: شارع التحلية عرض 15م بطول
 
 # ---- pre-flight checks --------------------------------------------------------------------------
 utm = QgsCoordinateReferenceSystem("EPSG:32637")
-e, w = preflight(QgsGeometry.fromWkt(rect(X0, Y0, 20, 30)), utm, 580.0, 1.0)
-check(not e and any("differs from the deed area" in x for x in w), f"deed area 580 against 600 surveyed: {w}")
-e, w = preflight(QgsGeometry.fromWkt(rect(X0, Y0, 20, 30)), utm, 605.0, 1.0)
-check(not e and not w, "area within 1% of the deed: no warning")
+e, w = preflight(QgsGeometry.fromWkt(rect(X0, Y0, 20, 30)), utm)
+check(not e and not w, "valid single parcel passes preflight with no warnings")
 e, _ = preflight(QgsGeometry.fromWkt(f"POLYGON(({X0} {Y0},{X0 + 20} {Y0 + 20},{X0 + 20} {Y0},{X0} {Y0 + 20},"
                                      f"{X0} {Y0}))"), utm)
 check(any("crosses itself" in x for x in e), f"self-intersection is blocking: {e}")
@@ -204,7 +180,7 @@ e, _ = preflight(QgsGeometry.fromWkt(f"MULTIPOLYGON((({X0} {Y0},{X0 + 5} {Y0},{X
 check(any("separate parts" in x for x in e), "two parts are blocking")
 e, _ = preflight(QgsGeometry.fromWkt(rect(39.1, 21.5, 0.001, 0.001)), QgsCoordinateReferenceSystem("EPSG:4326"))
 check(any("degrees" in x for x in e), "a system in degrees is blocking")
-e, w = preflight(QgsGeometry.fromWkt(rect(X0, Y0, 20, 30)), utm, None, 1.0, {"Owner": "ع" * 200})
+e, w = preflight(QgsGeometry.fromWkt(rect(X0, Y0, 20, 30)), utm, {"Owner": "ع" * 200})
 check(not e and any("shortened" in x for x in w), "too long for a Shapefile: warning")
 check(target_crs(None, utm, 39.2, 21.5).authid() == "EPSG:9357", "default system in Jeddah: KSA-GRF17 / UTM 37N")
 check(target_crs(None, utm, 31.2, 30.0).authid() == "EPSG:32637", "outside Saudi Arabia: the layer's own system")
@@ -214,8 +190,8 @@ parcels.selectByIds([f.id() for f in parcels.getFeatures() if f["parcel_no"] == 
 bundle_dir = os.path.join(TMP, "تسليم")
 res_b = processing.run("biruni:parcelbundle", {
     "INPUT": QgsProcessingFeatureSourceDefinition(parcels.id(), selectedFeaturesOnly=True),
-    "NUMBER": "parcel_no", "OWNER": "owner", "DEED": "deed_no", "CITY": "city", "DISTRICT": "district",
-    "DEED_AREA": "deed_area", "STREETS": streets, "STREET_NAME": "name", "STREET_WIDTH": "width",
+    "NUMBER": "parcel_no", "OWNER": "owner", "CITY": "city", "DISTRICT": "district",
+    "STREETS": streets, "STREET_NAME": "name", "STREET_WIDTH": "width",
     "OFFICE": "مكتب البيروني للمساحة", "ENGINEER": "م. حاتم", "NOTES": "الأطوال بالمتر والإحداثيات بنظام KSA-GRF17.",
     "DATE": "2026-10-28", "OUTPUT": bundle_dir}, context=ctx, feedback=fb)
 folder = os.path.join(bundle_dir, "11")
@@ -230,8 +206,9 @@ check("GRF17" in open(os.path.join(folder, "11.prj")).read().replace("-", "").re
     "KSAGRF17", "GRF17"), ".prj is KSA-GRF17")
 shp = QgsVectorLayer(os.path.join(folder, "11.shp"), "s", "ogr")
 sf = next(shp.getFeatures())
-check(sf["OWNER"] == "عبدالله بن محمد" and sf["PARCEL_NO"] == "11" and sf["CITY"] == "جدة",
-      f"Arabic attributes survive the Shapefile: {sf['OWNER']}")
+check(sf["OWNER"] == "عبدالله بن محمد" and sf["PARCEL_NO"] == "11" and sf["CITY"] == "جدة"
+      and shp.fields().lookupField("DEED_NO") < 0,
+      f"Arabic attributes survive the Shapefile and no DEED_NO column: {sf['OWNER']}")
 check(near(sf["AREA_M2"], 615.0, 0.05) and near(shp.getFeature(sf.id()).geometry().area(), 615.0, 0.05),
       f"area kept in the new system: {sf['AREA_M2']}")
 check(sf["NORTH"].startswith("شمالاً: شارع عرض 15م"), "side texts in the Shapefile")
@@ -243,8 +220,9 @@ check(pts.featureCount() == 4 and sorted(f["PT_NO"] for f in pts.getFeatures()) 
 raw = open(os.path.join(folder, "11.dxf"), "rb").read()
 check(b"AC1009" in raw and b"ANSI_1256" in raw and raw.rstrip().endswith(b"EOF"), "DXF R12 with the Arabic code page")
 txt = raw.decode("cp1256")
-check("شارع عرض 15م" in txt and "قطعة رقم 12" in txt and "جدول الإحداثيات" in txt and b"?" not in raw,
-      "DXF Arabic text intact in Windows-1256 (no character lost)")
+check("شارع عرض 15م" in txt and "قطعة رقم 12" in txt and "جدول الإحداثيات" in txt and "رقم الصك" not in txt
+      and b"?" not in raw,
+      "DXF Arabic text intact in Windows-1256 (no character lost, no deed field)")
 drawing = dxfreader.parse_bytes(raw, "cp1256")
 kinds = {}
 for ent in drawing.entities:
@@ -275,19 +253,19 @@ check("All parcels passed" in open(os.path.join(bundle_dir, "checks.txt"), encod
       "differs" not in open(os.path.join(bundle_dir, "checks.txt"), encoding="utf-8-sig").read(), "checks.txt")
 
 # bad parcels are skipped and listed
-badl = layer("MultiPolygon", "field=parcel_no:string&field=deed_area:double", [
-    (f"MULTIPOLYGON((({X0} {Y0},{X0 + 20} {Y0 + 20},{X0 + 20} {Y0},{X0} {Y0 + 20},{X0} {Y0})))", ["7", None]),
+badl = layer("MultiPolygon", "field=parcel_no:string", [
+    (f"MULTIPOLYGON((({X0} {Y0},{X0 + 20} {Y0 + 20},{X0 + 20} {Y0},{X0} {Y0 + 20},{X0} {Y0})))", ["7"]),
     (f"MULTIPOLYGON((({X0} {Y0},{X0 + 5} {Y0},{X0 + 5} {Y0 + 5},{X0} {Y0})),(({X0 + 9} {Y0},{X0 + 14} {Y0},"
-     f"{X0 + 14} {Y0 + 5},{X0 + 9} {Y0})))", ["8", None]),
+     f"{X0 + 14} {Y0 + 5},{X0 + 9} {Y0})))", ["8"]),
     (f"MULTIPOLYGON((({X0 + 50} {Y0},{X0 + 70} {Y0},{X0 + 70} {Y0 + 30},{X0 + 50} {Y0 + 30},{X0 + 50} {Y0})))",
-     ["9", 500.0]),
+     ["9"]),
 ], "bad")
 bad_dir = os.path.join(TMP, "bad")
-res_bad = processing.run("biruni:parcelbundle", {"INPUT": badl, "NUMBER": "parcel_no", "DEED_AREA": "deed_area",
+res_bad = processing.run("biruni:parcelbundle", {"INPUT": badl, "NUMBER": "parcel_no",
                                                  "PDF": False, "OUTPUT": bad_dir}, context=ctx, feedback=fb)
 checks = open(os.path.join(bad_dir, "checks.txt"), encoding="utf-8-sig").read()
 check(res_bad["PARCEL_COUNT"] == 1 and res_bad["SKIPPED_COUNT"] == 2 and "قطعة رقم 7" in checks and
-      "قطعة رقم 8" in checks and "differs from the deed area" in checks, f"2 parcels skipped, 1 warned:\n{checks}")
+      "قطعة رقم 8" in checks, f"2 parcels skipped, 1 prepared:\n{checks}")
 check(sorted(os.listdir(bad_dir)) == ["9", "bad.zip", "checks.txt"], f"only the good parcel gets a folder: "
                                                                      f"{sorted(os.listdir(bad_dir))}")
 try:

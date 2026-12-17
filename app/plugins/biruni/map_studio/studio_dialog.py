@@ -206,6 +206,7 @@ class StudioDialog(QDialog):
             self.run_doctor()
 
     def choose(self, iid, advance=False):
+        iid = intents.get(iid).id
         self.purpose = iid
         for k, b in self.cards.items():
             b.setChecked(k == iid)

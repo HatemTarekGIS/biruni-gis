@@ -138,7 +138,7 @@ try:
         data={
             "job_no": "BLD-2026-408",
             "client": "شركة العمران للتطوير العقاري",
-            "deed_no": "410209887312",
+            "ref_no": "410209887312",
             "district": "حي العليا",
         },
         title='عمارة العليا: التجارية * السكنية "1"',
@@ -403,7 +403,7 @@ try:
         job_kv.get(i18n.tr("Job number")) == "BLD-2026-408"
         and job_kv.get(i18n.tr("Reference no.")) == "410209887312"
         and job_kv.get(i18n.tr("District")) == "حي العليا",
-        f"job data sheet contains number, client, deed no, district, surveyors, dates, percent: {job_kv}",
+        f"job data sheet contains number, client, ref no, district, surveyors, dates, percent: {job_kv}",
     )
 
     # Sheet 2: items (path, required, state done/missing/skipped with reason, answers in columns)
@@ -454,7 +454,7 @@ try:
         data={
             "job_no": "SH-2026-109",
             "client": "مؤسسة الواحة التجارية",
-            "deed_no": "9900112233",
+            "ref_no": "9900112233",
             "district": "حي الملز",
         },
         title="محل الواحة",

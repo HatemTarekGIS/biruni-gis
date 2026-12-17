@@ -22,7 +22,7 @@ class TraverseFromTable(BiruniAlgorithm):
     NAME = "Traverse / COGO from Table"
     GROUP = "Survey & CAD"
     GROUP_ID = "survey"
-    HELP = ("Draws a parcel or a line from a table of bearings and distances (a deed, a field book). Bearings "
+    HELP = ("Draws a parcel or a line from a table of bearings and distances (a field book). Bearings "
             "may be azimuths (123.5, 123°30'15\", 123 30 15) or quadrant bearings (N45°30'E, S12 05 W); Arabic "
             "digits are accepted. An optional radius column turns a course into an arc (negative or 'L' = curving "
             "to the left); its distance is the chord. For a closed traverse the misclosure and the precision "

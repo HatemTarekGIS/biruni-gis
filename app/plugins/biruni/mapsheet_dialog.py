@@ -249,7 +249,7 @@ class MapSheetDialog(QDialog):
         saved = s.value(KEY + "fields", {}) or {}
         saved = dict(saved) if isinstance(saved, dict) else {}
         # office details are remembered; parcel-specific values are not
-        saved.update({k: v for k, v in self._field_values().items() if k not in ("owner", "deed_no", "parcel_no",
+        saved.update({k: v for k, v in self._field_values().items() if k not in ("owner", "parcel_no",
                                                                                   "lot_no", "survey_no")})
         s.setValue(KEY + "fields", saved)
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)

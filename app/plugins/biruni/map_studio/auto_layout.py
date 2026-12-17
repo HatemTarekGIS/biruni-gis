@@ -5,7 +5,7 @@ data, the map frame as large as the page allows at a round scale, a clean title,
 only the layers that are drawn, a north arrow, a scale bar in the units of the country, an inset location map
 when it helps, a grid when the purpose wants one, and a credit line built from the data sources. Legend, scale
 bar, north arrow and inset are placed where the map has no data (placement.py). Right-to-left languages get the
-mirrored arrangement. Deed sketches and drawing sheets are made by the quick map sheet with the country's sheet
+mirrored arrangement. Drawing sheets are made by the quick map sheet with the country's sheet
 standard."""
 import datetime as dt
 import os
@@ -318,16 +318,12 @@ def _page_of_sheet(intent):
 
 
 def _sheet(project, intent, ext, title, lang, country, parcel, rtl):
-    """Deed sketches and drawing sheets: the quick map sheet with the country's sheet standard."""
+    """Drawing sheets: the quick map sheet with the country's sheet standard."""
     from .. import sheet_presets
 
     ids = sheet_presets.for_country(country)
-    if intent.id == "deed":
-        preset = next((p for p in ids if "kroki" in p or "lot_plan" in p or "bornage" in p or "perimetrico" in p
-                       or "survey_plan" in p), "iso_a4_portrait")
-    else:
-        preset = next((p for p in ids if not any(k in p for k in ("kroki", "lot_plan", "bornage"))),
-                      "iso_a3_landscape")
+    preset = next((p for p in ids if not any(k in p for k in ("kroki", "lot_plan", "bornage"))),
+                  "iso_a3_landscape")
     opt = mapsheet.SheetOptions(title=title, extent=ext, parcel=parcel, preset=preset, rtl=rtl,
                                 arabic_digits=lang == "ar", grid=True, legend=intent.has(intents.LEGEND))
     return mapsheet.build_layout(project, opt)

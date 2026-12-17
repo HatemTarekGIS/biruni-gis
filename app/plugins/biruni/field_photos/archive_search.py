@@ -60,14 +60,14 @@ def resolve_entry_folder(archive_root, entry):
 def search_archive(
     archive_root,
     client="",
-    deed_no="",
+    ref_no="",
     district="",
     date_from=None,
     date_to=None,
     surveyor="",
     query="",
 ):
-    """Search `فهرس الأرشيف.xlsx` at `archive_root` by client, deed_no, district, date range, or surveyor.
+    """Search `فهرس الأرشيف.xlsx` at `archive_root` by client, ref_no, district, date range, or surveyor.
 
     Returns a list of matching index row dicts, each enriched with `folder_path` (absolute path to the job folder).
     """
@@ -80,7 +80,7 @@ def search_archive(
     rows = read_global_index(index_path)
 
     q_client = str(client or "").strip().lower()
-    q_deed = str(deed_no or "").strip().lower()
+    q_ref = str(ref_no or "").strip().lower()
     q_dist = str(district or "").strip().lower()
     q_surv = str(surveyor or "").strip().lower()
     q_any = str(query or "").strip().lower()
@@ -93,7 +93,7 @@ def search_archive(
     for r in rows:
         if q_client and q_client not in (r.get("client") or "").lower():
             continue
-        if q_deed and q_deed not in (r.get("deed_no") or "").lower():
+        if q_ref and q_ref not in (r.get("ref_no") or r.get("deed_no") or "").lower():
             continue
         if q_dist and q_dist not in (r.get("district") or "").lower():
             continue
@@ -102,7 +102,7 @@ def search_archive(
         if q_any:
             hay = " ".join(
                 str(r.get(k) or "")
-                for k in ("code", "title", "client", "deed_no", "district", "surveyors", "job_id")
+                for k in ("code", "title", "client", "ref_no", "district", "surveyors", "job_id")
             ).lower()
             if q_any not in hay:
                 continue
@@ -229,7 +229,7 @@ def zoom_map_to_job(job_id, store=None, records=(), iface=None, layer=None, fold
 
 
 class ArchiveSearchDialog(QDialog):
-    """Dialog to search `فهرس الأرشيف.xlsx` by client, deed no, district, date range or surveyor."""
+    """Dialog to search `فهرس الأرشيف.xlsx` by client, reference no., district, date range or surveyor."""
 
     def __init__(self, store=None, archive_root=None, records=(), iface=None, opener=None, parent=None):
         super().__init__(parent)
@@ -251,13 +251,13 @@ class ArchiveSearchDialog(QDialog):
         self.client_edit = QLineEdit()
         self.client_edit.setPlaceholderText(tr("Client / owner"))
         self.client_edit.textChanged.connect(self.run_search)
-        self.deed_edit = QLineEdit()
-        self.deed_edit.setPlaceholderText(tr("Reference no."))
-        self.deed_edit.textChanged.connect(self.run_search)
+        self.ref_edit = QLineEdit()
+        self.ref_edit.setPlaceholderText(tr("Reference no."))
+        self.ref_edit.textChanged.connect(self.run_search)
         row1.addWidget(QLabel(tr("Client / owner") + ":"))
         row1.addWidget(self.client_edit, 1)
         row1.addWidget(QLabel(tr("Reference no.") + ":"))
-        row1.addWidget(self.deed_edit, 1)
+        row1.addWidget(self.ref_edit, 1)
         v.addLayout(row1)
 
         row2 = QHBoxLayout()
@@ -335,7 +335,7 @@ class ArchiveSearchDialog(QDialog):
         self.run_search()
 
     def clear_filters(self):
-        for w in (self.client_edit, self.deed_edit, self.district_edit, self.surveyor_edit):
+        for w in (self.client_edit, self.ref_edit, self.district_edit, self.surveyor_edit):
             w.blockSignals(True)
             w.clear()
             w.blockSignals(False)
@@ -350,7 +350,7 @@ class ArchiveSearchDialog(QDialog):
         self.results = search_archive(
             self.archive_root,
             client=self.client_edit.text(),
-            deed_no=self.deed_edit.text(),
+            ref_no=self.ref_edit.text(),
             district=self.district_edit.text(),
             date_from=d_from,
             date_to=d_to,
@@ -362,7 +362,7 @@ class ArchiveSearchDialog(QDialog):
                 r.get("code") or "",
                 r.get("title") or "",
                 r.get("client") or "",
-                r.get("deed_no") or "",
+                r.get("ref_no") or "",
                 r.get("district") or "",
                 r.get("dates") or "",
                 r.get("surveyors") or "",

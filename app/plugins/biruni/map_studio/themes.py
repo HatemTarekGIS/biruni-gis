@@ -97,7 +97,7 @@ ROLE_WORDS = {
     "road": r"road|street|highway|route|carriageway|lane|rue|calle|rua|strasse|straße|طريق|طرق|شارع|شوارع|محور",
     "water": r"water|river|lake|sea|canal|wadi|hydro|stream|reservoir|ميا?ه|نهر|بحر|بحيرة|قناة|وادي|ترعة|مصرف",
     "building": r"building|bldg|house|structure|footprint|edifice|bâtiment|edificio|gebäude|مبنى|مباني|منشآت|عمار",
-    "parcel": r"parcel|plot|lot|cadast|property|land_?use|parcela|lote|flurst|قطع|قطعة|أراض|اراض|صك|مخطط",
+    "parcel": r"parcel|plot|lot|cadast|property|land_?use|parcela|lote|flurst|قطع|قطعة|أراض|اراض|مخطط",
     "boundary": r"boundar|border|admin|district|province|governorate|region|municipal|حدود|حي\b|أحياء|بلدية|محافظ|منطقة",
     "green": r"park|green|garden|forest|wood|vegetat|حديق|غاب|خضر|مزروع",
     "contour": r"contour|isoline|elev_?line|كنتور|خطوط_?الارتفاع",

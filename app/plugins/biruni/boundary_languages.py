@@ -7,7 +7,7 @@ coordinates, with the misclosure, the precision ratio (1:N) and an optional
 compass-rule (Bowditch) adjustment.
 
 Languages / styles (``LANGUAGES``):
-    ar-SA, ar-EG  sides north/south/east/west (written by parcel_description, read by deed_parcel)
+    ar-SA, ar-EG  sides north/south/east/west (written by parcel_description)
     ar            traverse in Arabic (من النقطة … إلى النقطة … الاتجاه … والطول …)
     en            metes and bounds (thence N 45°30'15" E a distance of …)
     en-PH         Philippine technical description, with the tie line from a BLLM
@@ -28,8 +28,8 @@ from . import bearings as brg
 from . import units as un
 
 LANGUAGES = {
-    "ar-SA": "Arabic - Saudi deed sides (شمالاً، جنوباً، شرقاً، غرباً)",
-    "ar-EG": "Arabic - Egyptian deed sides (بحري، قبلي، شرقي، غربي)",
+    "ar-SA": "Arabic - Saudi sides (شمالاً، جنوباً، شرقاً، غرباً)",
+    "ar-EG": "Arabic - Egyptian sides (بحري، قبلي، شرقي، غربي)",
     "ar": "Arabic - bearings and distances (من النقطة إلى النقطة)",
     "en": "English - metes and bounds",
     "en-PH": "English - Philippine technical description",
@@ -66,7 +66,7 @@ def for_country(cc):
 
 
 def defaults_for_country(cc):
-    """Language, bearing notation and area units used on deeds in a country."""
+    """Language, bearing notation and area units used on parcel boundary descriptions in a country."""
     return {"language": for_country(cc), "notation": brg.for_country(cc), "area_units": un.for_country(cc)}
 
 
@@ -243,7 +243,7 @@ class Traverse:
 
 
 def from_ring(pts, names=None, neighbours=None, name_format="{}", tie=None):
-    """Traverse of a closed ring [(x, y)] in the order given (deeds go clockwise from the north-west corner).
+    """Traverse of a closed ring [(x, y)] in the order given (boundary descriptions go clockwise from the north-west corner).
     neighbours: one per course (course i runs from vertex i to vertex i+1)."""
     pts = [tuple(p) for p in pts]
     if len(pts) > 1 and math.hypot(pts[0][0] - pts[-1][0], pts[0][1] - pts[-1][1]) < 1e-9:
@@ -317,7 +317,7 @@ def write(t, lang="en", title="", notation=None, area_units=None, crs_note="", d
           tie_name=""):
     """The boundary description of traverse t in a language/style of LANGUAGES (not the side styles)."""
     if lang in SIDE_STYLES:
-        raise ValueError("side-by-side Arabic deeds are written by parcel_description")
+        raise ValueError("side-by-side Arabic boundary descriptions are written by parcel_description")
     notation = notation or default_notation(lang)
     w = _WRITERS.get(lang) or _WRITERS.get(_base(lang)) or _w_en
     return w(t, dict(lang=lang, title=title, notation=notation, area_units=area_units or [], crs_note=crs_note,

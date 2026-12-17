@@ -1,5 +1,5 @@
 """The "My country" window: choose (or confirm) the country you work in and see what Biruni set up for it -
-deed language, units, calendars, coordinate systems, map sheets, file formats, official cadastre services - with
+bearings, units, calendars, coordinate systems, map sheets, file formats, official cadastre services - with
 its tools one double-click away."""
 import html
 
@@ -33,7 +33,7 @@ class RegionDialog(QDialog):
         self.setWindowTitle(tr("My country"))
         self.resize(640, 620)
         v = QVBoxLayout(self)
-        v.addWidget(QLabel(tr("Biruni sets deed wording, units, calendars, coordinate systems and official data "
+        v.addWidget(QLabel(tr("Biruni sets bearings, units, calendars, coordinate systems and official data "
                               "services for the country you work in.")))
         form = QFormLayout()
         self.combo = QComboBox()
@@ -95,7 +95,7 @@ class RegionDialog(QDialog):
             agency = f'<a href="{html.escape(r.link)}">{agency or html.escape(r.link)}</a>'
         units = regions._engine("units")
         ui = lang()
-        row(tr("Deed wording"), [_deed_label(r.deed_language), _notation(r.bearing_notation)])
+        row(tr("Bearings"), [_notation(r.bearing_notation)])
         row(tr("Area units"), [units.get(u).name(ui) if units else u for u in r.area_units])
         cals = regions._engine("calendars")
         row(tr("Calendars"), [tr("Gregorian")] + [tr(cals.NAMES.get(c, c)) if cals else c for c in r.calendars])
@@ -118,12 +118,3 @@ class RegionDialog(QDialog):
     def accept(self):
         regions.set_country(self.combo.currentData())
         super().accept()
-
-
-def _deed_label(code):
-    try:
-        from .. import deed_languages
-
-        return deed_languages.LANGUAGES.get(code, code)
-    except Exception:  # noqa: BLE001
-        return code

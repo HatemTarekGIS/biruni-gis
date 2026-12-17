@@ -124,7 +124,8 @@ def _extract_job_fields(job, model):
     job_no = _pick("job_no", "number", "code") or str(model.get("job_no") or job.get("title") or job_id)
     title = str(job.get("title") or model.get("title") or job_no or job_id).strip()
     client = _pick("client", "owner") or str(model.get("client") or "")
-    deed_no = _pick("ref_no", "deed_no", "deed", "instrument_no")
+    _legacy_ref_keys = ("deed_no", "deed", "instrument_no")  # old jobs/archives compatibility
+    ref_no = _pick("ref_no", *_legacy_ref_keys)
     district = _pick("district", "neighborhood", "area")
 
     surveyors_list = list(model.get("surveyors") or ())
@@ -148,7 +149,7 @@ def _extract_job_fields(job, model):
         "job_no": job_no,
         "title": title,
         "client": client,
-        "deed_no": deed_no,
+        "ref_no": ref_no,
         "district": district,
         "surveyors": surveyors,
         "first_date": first_dt[:10] if first_dt else "",
@@ -208,13 +209,13 @@ def write_job_xlsx(path, job, model, archived_photos, rtl=None):
         widths=[32, 48],
         first=True,
     )
-    known_q_names = {"job_no", "client", "deed_no", "ref_no", "district"}
+    known_q_names = {"job_no", "client", "ref_no", "district", "deed_no"}
     kv_rows = [
         (tr("Job ID"), info["job_id"]),
         (tr("Job number"), info["job_no"]),
         (tr("Job title:"), info["title"]),
         (tr("Client / owner"), info["client"] or "—"),
-        (tr("Reference no."), info["deed_no"] or "—"),
+        (tr("Reference no."), info["ref_no"] or "—"),
         (tr("District"), info["district"] or "—"),
         (tr("Field member"), info["surveyors"] or "—"),
         (tr("First photo"), model.get("first_photo") or "—"),
@@ -451,7 +452,7 @@ def read_global_index(index_path):
             "code": str(code).strip(),
             "title": str(ws.cell(row=row_idx, column=2).value or "").strip(),
             "client": str(ws.cell(row=row_idx, column=3).value or "").strip(),
-            "deed_no": str(ws.cell(row=row_idx, column=4).value or "").strip(),
+            "ref_no": str(ws.cell(row=row_idx, column=4).value or "").strip(),
             "district": str(ws.cell(row=row_idx, column=5).value or "").strip(),
             "dates": str(ws.cell(row=row_idx, column=6).value or "").strip(),
             "surveyors": str(ws.cell(row=row_idx, column=7).value or "").strip(),
@@ -484,7 +485,7 @@ def update_global_index(index_path, job, model, job_dir, rtl=None):
         "code": info["job_no"] or info["job_id"],
         "title": info["title"],
         "client": info["client"],
-        "deed_no": info["deed_no"],
+        "ref_no": info["ref_no"],
         "district": info["district"],
         "dates": info["dates"],
         "surveyors": info["surveyors"],
@@ -547,7 +548,7 @@ def update_global_index(index_path, job, model, job_dir, rtl=None):
             r.get("code") or "",
             r.get("title") or "",
             r.get("client") or "",
-            r.get("deed_no") or "",
+            r.get("ref_no") or r.get("deed_no") or "",
             r.get("district") or "",
             r.get("dates") or "",
             r.get("surveyors") or "",

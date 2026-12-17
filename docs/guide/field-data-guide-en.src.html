@@ -1349,7 +1349,7 @@
     <li><b>Title question:</b> Tick <span class="ui">Use the answer as the name</span> (available on job questions and inside repeating groups) so each repeating instance displays by that answer on the phone and in the archive folder.</li>
     <li><b>Required and advanced rules:</b> Required questions must be answered before the camera opens for that item. Under <span class="ui">Advanced</span>, you can add <span class="ui">Help text</span>, a <span class="ui">Default value</span>, and <span class="ui">Show only if…</span> (up to 3 conditions on earlier questions).</li>
     <li><b>Reserved names:</b> The editor generates <span class="ui">Column name</span> automatically and avoids 32 reserved photos-layer columns such as <code>job_id</code>, <code>job_item</code>, <code>surveyor</code>, <code>note</code>, <code>kind</code>, <code>taken</code>, <code>avg_n</code> and <code>gnss_class</code>.</li>
-    <li><b>Job question names:</b> The archive index looks for specific names: <code>job_no</code> for job number, <code>client</code> for client, <code>district</code> for district and <code>ref_no</code> for reference no. (plus <code>deed_no</code> in property templates). Keep these names in custom templates or those index columns stay blank.</li>
+    <li><b>Job question names:</b> The archive index looks for specific names: <code>job_no</code> for job number, <code>client</code> for client, <code>district</code> for district and <code>ref_no</code> for reference no. Keep these names in custom templates or those index columns stay blank.</li>
   </ul>
 
   <h3>Built-in templates and importing files</h3>
@@ -2936,16 +2936,16 @@
 
   <table class="who">
     <tr><th style="width:24%">Item</th><th style="width:76%">Decision</th></tr>
-    <tr><td><b>Job questions</b></td><td><span class="ui">Job number</span>, <span class="ui">Client / owner</span>, <span class="ui">Deed number</span> and <span class="ui">District</span>. Vacant land also asks for <span class="ui">Plot number</span> and <span class="ui">Plan number</span>.</td></tr>
+    <tr><td><b>Job questions</b></td><td><span class="ui">Job number</span>, <span class="ui">Client / owner</span>, <span class="ui">Reference no.</span> and <span class="ui">District</span>. Vacant land also asks for <span class="ui">Plot number</span> and <span class="ui">Plan number</span>.</td></tr>
     <tr><td><b>Job scope</b></td><td>One job per property.</td></tr>
     <tr><td><b>Tracking</b></td><td><span class="ui">Only with each photo</span>: proving where each shot was taken is what matters.</td></tr>
   </table>
 
   <h3>How to run it</h3>
   <ol class="steps">
-    <li><b>Office:</b> download the property sample file you need and import it in the <span class="ui">Templates</span> gallery as explained above, then create a job with the <span class="ui">New job</span> wizard entering the deed number, client and property location. Edit a copy in <span class="ui">Template editor</span> if your office requires extra items (Part 6).</li>
+    <li><b>Office:</b> download the property sample file you need and import it in the <span class="ui">Templates</span> gallery as explained above, then create a job with the <span class="ui">New job</span> wizard entering the reference number, client and property location. Edit a copy in <span class="ui">Template editor</span> if your office requires extra items (Part 6).</li>
     <li><b>Phone:</b> the member works down the tree in order, adding floors, apartments and rooms as found on site; a room is only complete once both required photos are taken.</li>
-    <li><b>Closing:</b> Biruni GIS builds the sealed report (cover, map, summary, photos and sign-off pages) and places the deed number in the <span class="ui">Reference no.</span> column of the Excel workbook.</li>
+    <li><b>Closing:</b> Biruni GIS builds the sealed report (cover, map, summary, photos and sign-off pages) and places the reference number in the <span class="ui">Reference no.</span> column of the Excel workbook.</li>
   </ol>
 
   <figure style="width:80%"><img src="images/fieldbook/en/fb-jobs-list.png" alt="Field jobs window"><figcaption>Several open jobs in the <span class="ui">Field jobs</span> window.</figcaption></figure>
@@ -2953,12 +2953,12 @@
   <h3>What management receives</h3>
   <ul>
     <li>A digitally sealed PDF report that the client can verify by scanning the QR code in any browser, ready to file with the property dossier.</li>
-    <li>A structured archive with one folder per floor, apartment and room, an Excel workbook of answers, and index search by <span class="ui">Reference no.</span> (the deed number), client or district.</li>
+    <li>A structured archive with one folder per floor, apartment and room, an Excel workbook of answers, and index search by <span class="ui">Reference no.</span>, client or district.</li>
   </ul>
 
   <h3>Before heading out</h3>
   <ul>
-    <li>Enter deed numbers exactly as printed on the document — that is what the office searches by later.</li>
+    <li>Enter reference numbers exactly as printed on the document — that is what the office searches by later.</li>
     <li>For a large building, create one job per building rather than one per apartment, keeping the total open-job size within the guide limit.</li>
     <li>On vacant land, shoot corners in the same consistent order on every job so clients can read the report easily.</li>
   </ul>
@@ -3666,7 +3666,7 @@
     <tr><td><b>Ledger</b></td><td><span lang="ar" dir="rtl">سجل النسخ</span></td><td>The <code>copies.jsonl</code> file recording every place that holds a confirmed copy of each item.</td></tr>
     <tr><td><b>Place</b></td><td><span lang="ar" dir="rtl">مكان النسخة</span></td><td>One of: office, second copy, Drive folder, cloud mailbox, Backup PC, archive, or Google Drive archive.</td></tr>
     <tr><td><b>Job</b></td><td><span lang="ar" dir="rtl">المهمة</span></td><td>A structured tree of items, photos and questions defined by the office and followed on the phone — equivalent to a visit or work order.</td></tr>
-    <tr><td><b>Reference no.</b></td><td><span lang="ar" dir="rtl">رقم المرجع</span></td><td>The identifier used in your office records. Replaces "deed number" outside property templates.</td></tr>
+    <tr><td><b>Reference no.</b></td><td><span lang="ar" dir="rtl">رقم المرجع</span></td><td>The identifier used in your office records.</td></tr>
     <tr><td><b>Kind</b></td><td><span lang="ar" dir="rtl">النوع</span></td><td>A category the member picks for a free photo on the phone, up to 24 kinds.</td></tr>
     <tr><td><b>Form</b></td><td><span lang="ar" dir="rtl">النموذج</span></td><td>Questions asked with every free photo, up to 30 questions.</td></tr>
     <tr><td><b>Tracking policy</b></td><td><span lang="ar" dir="rtl">سياسة التتبع</span></td><td>Rules set by the office governing when phones send locations (Part 7).</td></tr>
@@ -3711,7 +3711,6 @@
     <tr><td>Visit, work order, audit round, service call</td><td><b>Job</b></td><td>Created from <span class="ui">Jobs and templates…</span> using a template. See Part 12 for templates and how to build them.</td></tr>
     <tr><td>Customer, owner, outlet, store</td><td>What the job is about</td><td>Recorded in job questions. Name questions <code>client</code> and <code>district</code> so they populate the archive and its index.</td></tr>
     <tr><td>Visit ID, work order number</td><td><b>Reference no.</b></td><td>Name the number question <code>job_no</code> so the archive picks it up (<code>number</code> and <code>code</code> are also accepted).</td></tr>
-    <tr><td>Deed number (in property templates)</td><td>A separate question in the template</td><td>Named <code>deed_no</code>; appears alongside Reference no. in the archive without replacing it.</td></tr>
     <tr><td>Proof of visit</td><td>A geotagged, timestamped photo</td><td>Every photo carries coordinates even if the member declines live location sharing.</td></tr>
     <tr><td>Daily visit schedule</td><td>Open jobs</td><td>No automatic multi-stop route ordering (Part 2).</td></tr>
     <tr><td>Branch or headquarters</td><td><b>Office</b></td><td>One office PC holding the key and the originals.</td></tr>

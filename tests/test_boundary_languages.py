@@ -1,6 +1,6 @@
 """Units, bearings and boundary descriptions in the languages of land records.
 
-Run:  engine\\bin\\python-qgis.bat tests\\test_deed_languages.py
+Run:  engine\\bin\\python-qgis.bat tests\\test_boundary_languages.py
 """
 import math
 import os
@@ -22,7 +22,7 @@ from processing.core.Processing import Processing  # noqa: E402
 
 Processing.initialize()
 from biruni import bearings as brg  # noqa: E402
-from biruni import deed_languages as dl  # noqa: E402
+from biruni import boundary_languages as dl  # noqa: E402
 from biruni import units as un  # noqa: E402
 from biruni.algorithms import BiruniProvider  # noqa: E402
 
@@ -130,7 +130,7 @@ check("ngan" in th and "square wa" in th, "area also in local units")
 head, rows = dl.vertex_table(dl.from_ring(ring, neighbours=nbs), "pt-BR")
 check(head[3] == "Azimute" and len(rows) == 6 and rows[0][5] == "lote nº 12", "vertex table (pt-BR)")
 check(dl.for_country("BR") == "pt-BR" and dl.for_country("PH") == "en-PH" and dl.for_country("SA") == "ar-SA"
-      and dl.defaults_for_country("PK")["area_units"] == ["kanal", "marla"], "deed_languages.for_country")
+      and dl.defaults_for_country("PK")["area_units"] == ["kanal", "marla"], "boundary_languages.for_country")
 
 # ---- real-looking samples ----------------------------------------------------------------------
 memorial = (
@@ -202,7 +202,7 @@ check(abs(p.misclosure - 0.10) < 0.002 and p.adjusted and not pr.adjusted and ab
       f"misclosure 0.10 m read, compass rule spreads it ({p.misclosure:.3f} m, 1:{p.precision:,.0f})")
 check(p.precision_ok(3000) and not p.precision_ok(5000) and any("below 1:5,000" in w for w in p.warnings),
       "precision ratio 1:N and the 1:5,000 check")
-check(dl.detect("شمالاً: شارع عرض 15م بطول 20م") is None, "Arabic side deeds are not taken for a traverse")
+check(dl.detect("شمالاً: شارع عرض 15م بطول 20م") is None, "Arabic side descriptions are not taken for a traverse")
 
 # ---- inside the tools ------------------------------------------------------------------------
 ctx = QgsProcessingContext()
@@ -241,23 +241,6 @@ res2 = processing.run("biruni:parceldescription", {"INPUT": lyr, "NUMBER": "parc
 out2 = ctx.getMapLayer(res2["OUTPUT"]) if isinstance(res2["OUTPUT"], str) else res2["OUTPUT"]
 check(out2.fields().lookupField("desc_local") < 0, "default run unchanged (Arabic sides only)")
 
-res3 = processing.run("biruni:deedtoparcel", {"TEXT": memorial, "CRS": "EPSG:31983", "OUTPUT": "memory:",
-                                              "SIDES": "memory:"}, context=ctx, feedback=fb)
-pl = ctx.getMapLayer(res3["OUTPUT"]) if isinstance(res3["OUTPUT"], str) else res3["OUTPUT"]
-sl = ctx.getMapLayer(res3["SIDES"]) if isinstance(res3["SIDES"], str) else res3["SIDES"]
-pf = next(pl.getFeatures())
-check(res3["METHOD"] == "traverse" and near(pf.geometry().area(), 5000, 0.01) and sl.featureCount() == 4
-      and pf.geometry().boundingBox().xMinimum() == 654000, "deedtoparcel reads a Brazilian memorial at its coordinates")
-res4 = processing.run("biruni:deedtoparcel", {"TEXT": ph, "CRS": "EPSG:3123", "TIE_POINT": "1000,1000 [EPSG:3123]",
-                                              "OUTPUT": "memory:", "SIDES": "memory:"}, context=ctx, feedback=fb)
-pl4 = ctx.getMapLayer(res4["OUTPUT"]) if isinstance(res4["OUTPUT"], str) else res4["OUTPUT"]
-check(near(next(pl4.getFeatures()).geometry().area(), 1500, 0.01) and math.isinf(res4["PRECISION"]),
-      "deedtoparcel: Philippine description placed from the tie point")
-res5 = processing.run("biruni:deedtoparcel", {"TEXT": "شمالاً: شارع عرض 15م بطول 20م\nجنوباً: قطعة 3 بطول 20م\n"
-                                                      "شرقاً: قطعة 5 بطول 30م\nغرباً: قطعة 7 بطول 30م\nومساحتها 600م2",
-                                              "CRS": "EPSG:32637", "OUTPUT": "memory:", "SIDES": "memory:"},
-                      context=ctx, feedback=fb)
-check(res5["METHOD"] == "rectangle", "Arabic side deeds still drawn as before")
 
 print("ALL PASS" if not failures else f"{len(failures)} failure(s)")
 sys.exit(1 if failures else 0)

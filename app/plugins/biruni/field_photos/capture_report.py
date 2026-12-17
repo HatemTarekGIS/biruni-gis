@@ -342,7 +342,7 @@ def report_model(job, merged_state, records=(), folder="", brand_folder=None):
 
     _collect_nodes(schema.get("nodes") or ())
 
-    # Job questions (job_no, client, deed_no, district, etc.)
+    # Job questions (job_no, client, ref_no, district, etc.)
     job_data = job.get("data") if isinstance(job.get("data"), dict) else {}
     job_questions = []
     job_no = ""

@@ -181,7 +181,7 @@ check(sheet_presets.field_label("owner", "pt") == "Proprietário", "Portuguese f
 
 lot = QgsGeometry.fromRect(QgsRectangle(ll.x() + 500, ll.y() + 500, ll.x() + 530, ll.y() + 540))
 for pid, fields in (("abnt_a3", {"owner": "João da Silva", "licence": "CREA 12345/D"}),
-                    ("sa_kroki_a4", {"owner": "عبدالله", "deed_no": "٤١٠١٢٣٤٥", "district": "النرجس"}),
+                    ("sa_kroki_a4", {"owner": "عبدالله", "parcel_no": "١٢", "district": "النرجس"}),
                     ("pe_perimetrico_a3", {"owner": "María Quispe"}), ("ph_lot_plan", {"lot_no": "1234-A"}),
                     ("ng_survey_plan_a3", {"plan_number": "OY/1234/2026"}), ("fr_bornage_a4", {"section": "AB"}),
                     ("ansi_a", {}), ("eg_kroki_a4", {"basin": "الجزيرة"})):

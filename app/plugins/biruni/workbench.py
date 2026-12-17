@@ -51,7 +51,7 @@ WORKBENCHES = {
 
     "surveyor": Workbench(
         "Surveyor", "ruler-measure", "CAD and DXF, traverse and COGO, parcels, coordinates, field work and GPS, "
-        "deeds, editing and delivery to the authorities",
+        "editing and delivery to the authorities",
         tabs=(),
         groups=_LEAN_GROUPS + (
             "home/Area Filter",
@@ -105,7 +105,7 @@ WORKBENCHES = {
             "attribute_rules", "field_order", "highlight_table", "natural_sort",
             # the office works in one place: pigeons and shared computing are the GIS side
             "team_pigeon", "light_send", "light_receive", "team_compute", "team_compute_share", "team_vault",
-            "traverse_table", "field_to_finish", "ground_grid", "localization", "deed_survey",
+            "traverse_table", "field_to_finish", "ground_grid", "localization",
             # analysis
             "centroids", "multi_join", "las_profile", "profile_chart", "raster_calc",
             # quality

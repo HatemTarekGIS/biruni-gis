@@ -20,8 +20,8 @@
    "keep": false
   },
   {
-   "name": "deed_no",
-   "label": "رقم الصك",
+   "name": "ref_no",
+   "label": "رقم المرجع",
    "type": "text",
    "req": false,
    "keep": false

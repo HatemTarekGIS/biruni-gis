@@ -20,8 +20,8 @@
    "keep": false
   },
   {
-   "name": "deed_no",
-   "label": "Deed number",
+   "name": "ref_no",
+   "label": "Reference no.",
    "type": "text",
    "req": false,
    "keep": false

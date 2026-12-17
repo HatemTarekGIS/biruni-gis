@@ -11,7 +11,7 @@ def _job_questions():
     return [
         {"name": "job_no", "label": tr("Job number"), "type": "text", "req": True, "title": True},
         {"name": "client", "label": tr("Client / owner"), "type": "text", "req": True},
-        {"name": "deed_no", "label": tr("Deed number"), "type": "text"},
+        {"name": "ref_no", "label": tr("Reference no."), "type": "text"},
         {"name": "district", "label": tr("District"), "type": "text"},
     ]
 
@@ -602,7 +602,7 @@ def building_violations_template():
                              "choices": [tr("Stop the work"), tr("Fine"), tr("Removal"), tr("Legalise")]},
                         ],
                     },
-                    {"id": "documents", "label": tr("Permit and deed documents"), "photos": [0, 6], "req": False},
+                    {"id": "documents", "label": tr("Permit and site documents"), "photos": [0, 6], "req": False},
                 ],
             },
         ],

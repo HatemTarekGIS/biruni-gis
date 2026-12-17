@@ -224,8 +224,6 @@ TIPS = {
     "subdivide": "Divide each selected parcel into parts of the area you ask for, measured on the ground.",
     "traverse_table": "Turn a table of bearings and distances into a traverse and spread its closing error.",
     "field_to_finish": "Turn the points of a field book and their codes into lines and polygons.",
-    "deed_parcel": "Draw a parcel from the sides and lengths written in its deed.",
-    "deed_survey": "Compare the parcel of a deed with the surveyed parcel: area, sides and differences.",
     "parcel_description": "Write the boundaries text of a parcel: each side with its length and its neighbour.",
     "ground_grid": "Convert distances between the ground and the map grid with the scale factor of the site.",
     "localization": "Fit a local coordinate system to control points known in both systems, with the residuals.",

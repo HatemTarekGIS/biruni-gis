@@ -187,7 +187,7 @@ class RibbonButton(QToolButton):
 
     def variant(self):
         if self.cmd.id in ("select", "measure"):
-            return CATALOG[self.menu().host.variants.get(self.cmd.id, self.cmd.id)]
+            return CATALOG.get(self.menu().host.variants.get(self.cmd.id, self.cmd.id), self.cmd)
         return self.cmd
 
     def sync(self):
@@ -400,7 +400,8 @@ class RibbonGroup(QFrame):
 
     def _shown(self, cid):
         """The button is made: the command can run here and the workspace does not hide it."""
-        return (cid not in self.ribbon.hidden_buttons and self.ribbon.runner.available(CATALOG[cid])
+        return (cid in CATALOG and cid not in self.ribbon.hidden_buttons
+                and self.ribbon.runner.available(CATALOG[cid])
                 and not self.ribbon.hidden.button(self.tab, self.title, cid))
 
     def _place(self):

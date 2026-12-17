@@ -112,7 +112,7 @@ _ALL = [
 ]
 UNITS = {u.id: u for u in _ALL}
 
-# Units used on deeds by default, per ISO country code (largest first; a list is written as "2 kanal 5 marla")
+# Default area units per ISO country code (largest first; a list is written as "2 kanal 5 marla")
 _COUNTRY_AREA = {
     "EG": ["feddan", "qirat", "sahm"], "SD": ["feddan"],
     "PK": ["kanal", "marla"], "IN": ["acre", "guntha"], "BD": ["bigha", "katha"], "NP": ["bigha"],
@@ -141,7 +141,7 @@ def convert(value, from_unit, to_unit):
 
 
 def for_country(cc):
-    """Default area units for deeds in a country (ISO 3166 alpha-2); m² when nothing special is used."""
+    """Default area units in a country (ISO 3166 alpha-2); m² when nothing special is used."""
     return list(_COUNTRY_AREA.get((cc or "").upper(), ["m2"]))
 
 

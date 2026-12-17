@@ -1,4 +1,4 @@
-"""COGO panel: type bearings and distances (from a deed or a field book), see
+"""COGO panel: type bearings and distances (from a field book), see
 the figure live on the map with its misclosure, and create the parcel."""
 import datetime as dt
 

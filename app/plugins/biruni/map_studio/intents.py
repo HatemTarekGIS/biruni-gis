@@ -61,11 +61,6 @@ A4, A3, A1, A0, A5 = (210, 297), (297, 420), (594, 841), (841, 1189), (148, 210)
 _STD = (TITLE, LEGEND, NORTH, SCALE, CREDITS)
 
 INTENTS = {i.id: i for i in [
-    Intent("deed", "Deed sketch (kroki)", "file-certificate",
-           "A4 sheet around one parcel: corner coordinates table, side lengths, grid, north arrow and the title "
-           "block of your country's survey sketch.",
-           [A4], "portrait", (TITLE, NORTH, SCALE, GRID, CORNERS, TITLEBLOCK), 14, 7, 6, 300, "projected", "none",
-           delegate="sheet"),
     Intent("report", "Report figure", "file-text",
            "A figure for a Word or PDF report: the width of the text column, a compact legend, no frame clutter.",
            [(170, 120)], "fixed", (LEGEND, NORTH, SCALE, CREDITS), 11, 7, 6, 300, "none", "compact", margin=3),
@@ -113,7 +108,7 @@ INTENTS = {i.id: i for i in [
 TITLES = [t for i in INTENTS.values() for t in (i.label, i.help)]
 
 ORDER = ["report", "thesis", "slide", "wall", "social_square", "social_portrait", "story", "social_wide", "atlas",
-         "deed", "engineering"]
+         "engineering"]
 # outputs offered for "one map, many outputs" (export id -> intent id or file kind)
 OUTPUTS = {
     "pdf": "Print PDF",

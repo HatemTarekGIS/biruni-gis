@@ -1,7 +1,7 @@
 """Country table of the region registry: what a user in each country needs Biruni to know.
 
 Languages, units, calendars, bearings and CRS catalogues come from their own engines (units.py, calendars.py,
-deed_languages.py, regional_crs.py …); this table only holds what no engine owns: names, the national
+boundary_languages.py, regional_crs.py …); this table only holds what no engine owns: names, the national
 mapping/cadastre agency, typical EPSG codes to fall back on, the official cadastre connectors and the extra
 tools that make sense there. Codes are ISO 3166-1 alpha-2."""
 

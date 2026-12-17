@@ -145,7 +145,6 @@ queries = [
     ("غير نظام الاحداثيات للطبقة", "native:reprojectlayer"),
     ("الطبقة في مكان غلط", "biruni:guesscrs"),
     ("مش عارف الطبقة على انهي اسقاط", "biruni:guesscrs"),
-    ("ارسم قطعة من الصك", "biruni:deedtoparcel"),
     ("قسم الارض لاجزاء متساوية", "biruni:subdividepolygon"),
     ("صلح الاشكال الغلط", "native:fixgeometries"),
     ("القطع راكبة على بعض", "biruni:overlapsgaps"),

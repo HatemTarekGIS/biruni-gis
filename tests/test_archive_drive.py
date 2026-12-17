@@ -129,7 +129,7 @@ try:
     photo_folder = os.path.join(work, "photos")
     store = fs.PhotoStore(photo_folder)
     jstore = store.jobs
-    job = jstore.create(ct.building_template(), data={"job_no": "BLD-2026-777", "client": "عميل", "deed_no": "1"},
+    job = jstore.create(ct.building_template(), data={"job_no": "BLD-2026-777", "client": "عميل", "ref_no": "1"},
                         title="مبنى الاختبار", loc=[46.68, 24.69], to="م. أحمد", job_id="JP8TEST")
     for idx, (pid, k) in enumerate((("p8-photo-a", ":front"), ("p8-photo-b", ":entrance"), ("p8-photo-c", "*")), 1):
         raw = exif_jpeg(2400, 1800, idx)

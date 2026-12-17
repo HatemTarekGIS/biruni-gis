@@ -110,7 +110,7 @@ def build_realistic_building_fixture(folder, lang_code="ar", include_unfinished_
     job_data = {
         "job_no": "BLD-2026-408",
         "client": "شركة العمران للتطوير العقاري" if is_ar else "Al-Omran Real Estate Development",
-        "deed_no": "410209887312",
+        "ref_no": "410209887312",
         "district": "حي العليا — الرياض" if is_ar else "Al-Olaya District — Riyadh",
     }
     job = cap.new_job(

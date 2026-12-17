@@ -1,7 +1,7 @@
 r"""Phase P7 office archive search and dialog tests (`tests/test_archive_search.py`).
 
 Covers:
-  - search by deed number, district, client, surveyor, and date range;
+  - search by reference number, district, client, surveyor, and date range;
   - the results open the right job archive folder;
   - opening the progress view and zooming the map to the job's photos from the search dialog;
   - `JobsDialog` "Build archive" and "Search archive…" buttons.
@@ -91,7 +91,7 @@ try:
     jstore = store.jobs
     jpg = make_jpeg_bytes()
 
-    # Create 3 distinct jobs with different deed numbers, districts, dates, and surveyors
+    # Create 3 distinct jobs with different reference numbers (including one legacy deed_no), districts, dates, and surveyors
     jobs_spec = [
         (
             "JJOB0001",
@@ -135,11 +135,22 @@ try:
 
     job_dirs = {}
     tpl = ct.shop_template()
-    for jid, jno, title, client, deed, dist, surv, taken_iso, lat, lon in jobs_spec:
+    for idx_j, (jid, jno, title, client, ref, dist, surv, taken_iso, lat, lon) in enumerate(jobs_spec):
         t_ms = int(dt.datetime.fromisoformat(taken_iso).timestamp() * 1000)
+        if idx_j == 1:
+            # simulate an old job whose frozen schema & data still used legacy key 'deed_no'
+            import copy
+            job_tpl = copy.deepcopy(tpl)
+            for q in job_tpl["job"]:
+                if q["name"] == "ref_no":
+                    q["name"] = "deed_no"
+            key = "deed_no"
+        else:
+            job_tpl = tpl
+            key = "ref_no"
         j = jstore.create(
-            tpl,
-            data={"job_no": jno, "client": client, "deed_no": deed, "district": dist},
+            job_tpl,
+            data={"job_no": jno, "client": client, key: ref, "district": dist},
             title=title,
             loc=[lon, lat],
             to=surv,
@@ -169,11 +180,11 @@ try:
     fd.add_records(lyr, recs)
     iface = DummyIface()
 
-    # 1. Search by deed number
-    by_deed = asearch.search_archive(archive_root, deed_no="780099887766")
+    # 1. Search by reference number (job 2 was saved with legacy deed_no key)
+    by_ref = asearch.search_archive(archive_root, ref_no="780099887766")
     check(
-        len(by_deed) == 1 and by_deed[0]["code"] == "VL-2026-102",
-        f"search by deed number finds exact job: {[r['code'] for r in by_deed]}",
+        len(by_ref) == 1 and by_ref[0]["code"] == "VL-2026-102" and by_ref[0]["ref_no"] == "780099887766",
+        f"search by reference number finds exact job (including legacy deed_no): {[r['code'] for r in by_ref]}",
     )
 
     # 2. Search by district
@@ -213,11 +224,11 @@ try:
     )
     check(dlg.table.topLevelItemCount() == 3, "ArchiveSearchDialog starts with all 3 indexed jobs")
 
-    # Filter by deed number in dialog and open folder
-    dlg.deed_edit.setText("550011229988")
+    # Filter by reference number in dialog and open folder
+    dlg.ref_edit.setText("550011229988")
     check(
         dlg.table.topLevelItemCount() == 1 and dlg.selected_entry()["code"] == "VL-2026-103",
-        "typing deed number in ArchiveSearchDialog filters table live to VL-2026-103",
+        "typing reference number in ArchiveSearchDialog filters table live to VL-2026-103",
     )
     opened = dlg.open_selected_folder()
     check(

@@ -1,4 +1,4 @@
-"""Reading and writing bearings in the notations deeds and survey plans use.
+"""Reading and writing bearings in the notations survey plans use.
 
 Pure Python. All bearings are handled as azimuths: degrees clockwise from
 north, 0 <= az < 360 (grid north of the coordinate system unless said
