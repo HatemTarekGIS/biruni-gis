@@ -58,6 +58,11 @@ class FileXferTest {
 
     @Test fun mimeAndLimits() {
         assertEquals("image/jpeg", FileXfer.mimeOf("a.jpg"))
+        assertEquals("Biruni-photo-log_2026-12-01_2026-12-17.xlsx", FileXfer.cleanName("Biruni-photo-log_2026-12-01_2026-12-17.xlsx"))
+        assertEquals("a.xlsx", FileXfer.cleanName("a.XLSX"))
+        assertNull(FileXfer.cleanName("a.xlsm"))                      // no macros
+        assertNull(FileXfer.cleanName("a.xlsx.apk"))
+        assertEquals("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", FileXfer.mimeOf("a.xlsx"))
         assertEquals("application/octet-stream", FileXfer.mimeOf("a.bfx"))
         assertEquals(FileXfer.CHUNK_BIN, FileXfer.chunkFor(true))
         assertEquals(FileXfer.CHUNK_B64, FileXfer.chunkFor(false))

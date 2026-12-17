@@ -6,7 +6,7 @@ import java.security.MessageDigest
 
 /**
  * The rules of the page's file transfer (cap "file1"), with nothing from Android in it so they run in plain unit tests.
- * The page sends a sealed backup (.bfx) or a rescued photo (.jpg) in numbered chunks; the app checks every chunk, chains
+ * The page sends a sealed backup (.bfx), a rescued photo (.jpg) or the photo log as Excel (.xlsx, cap "xlsx1") in numbered chunks; the app checks every chunk, chains
  * their hashes and only then keeps the file. Chain: c0 = 32 zero bytes, c(i+1) = SHA-256(c(i) || SHA-256(chunk i)),
  * the page's sum is hex(c(n)). A chunk that is missing, repeated, out of order, or a file of another size never matches.
  */
@@ -25,7 +25,7 @@ object FileXfer {
     private val ZERO = ByteArray(32)
 
     /** A name that is safe to keep: the last path part, only [A-Za-z0-9._-] (anything else becomes _), at most 80
-     *  characters, ending in .bfx or .jpg, with at least one letter or digit before the dot. null = refused. */
+     *  characters, ending in .bfx, .jpg or .xlsx, with at least one letter or digit before the dot. null = refused. */
     fun cleanName(raw: String): String? {
         val base = raw.substringAfterLast('/').substringAfterLast('\\')
         if (base.isEmpty() || base.length > MAX_NAME) return null
@@ -35,6 +35,7 @@ object FileXfer {
         val ext = when {
             name.endsWith(".bfx", ignoreCase = true) -> ".bfx"
             name.endsWith(".jpg", ignoreCase = true) -> ".jpg"
+            name.endsWith(".xlsx", ignoreCase = true) -> ".xlsx"
             else -> return null
         }
         val stem = name.dropLast(ext.length)
@@ -42,7 +43,11 @@ object FileXfer {
         return stem + ext.lowercase()
     }
 
-    fun mimeOf(name: String): String = if (name.endsWith(".jpg", ignoreCase = true)) "image/jpeg" else "application/octet-stream"
+    fun mimeOf(name: String): String = when {
+        name.endsWith(".jpg", ignoreCase = true) -> "image/jpeg"
+        name.endsWith(".xlsx", ignoreCase = true) -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        else -> "application/octet-stream"
+    }
 
     /** Raw bytes the page may send in one chunk. */
     fun chunkFor(bin: Boolean): Int = if (bin) CHUNK_BIN else CHUNK_B64

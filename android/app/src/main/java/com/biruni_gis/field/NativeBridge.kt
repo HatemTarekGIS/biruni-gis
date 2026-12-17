@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * The page's only way to the app: window.BiruniNative.postMessage(JSON) from https://photos.biruni-gis.com,
  * main frame only. Requests are {v:1, id, op, ...}; replies {id, ok, ...}; the app also sends {ev:"tick", queued}.
  *
- *   hello                        -> {api, app, shift, caps:["gnss1","share1","work1","file1","link1"]}   (api stays 1; new things are caps)
+ *   hello                        -> {api, app, shift, caps:["gnss1","share1","work1","file1","xlsx1","link1"]}   (api stays 1; new things are caps)
  *     the page may send caps:[...] in its hello; "link1" = it takes {ev:"link", url} itself (see LinkGuard)
  *   Operations that start something the owner should see (BridgeGate.FRONT_ONLY) answer {ok:false, err:"hidden"} while the app is behind.
  *   While the file queue is full a file request answers {ok:false, err:"busy"} (stop and wait, then send again).
@@ -64,7 +64,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   {ev:"gnssProbe", report} when a probe ends · {ev:"gnssStop", why:"time"|"user"|"pause"|"page"|"destroy"} when it stopped
  *
  * Saving and sending a backup file (cap "file1"; FileXfer, FileStore): the page hands over a sealed backup (.bfx) or a
- * rescued photo (.jpg) in numbered chunks, one transfer at a time, one answer per chunk (stop and wait). The app keeps
+ * rescued photo (.jpg), or the photo log as Excel (.xlsx, cap "xlsx1"), in numbered chunks, one transfer at a time, one answer per chunk (stop and wait). The app keeps
  * a copy on the phone (Downloads/Biruni, or its own folder before Android 10) and opens one share sheet for all files.
  *   fileBegin {name, size<=256 MiB, bin?} -> {ok, x, bin, chunk} | {ok:false, err:"args"|"big"|"space"|"busy"|"io"}
  *     x: the transfer's number · bin: chunks go as binary frames (else base64) · chunk: the most raw bytes per chunk
@@ -567,7 +567,7 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
     companion object {
         const val API = 1
         /** What this app can do beyond api 1; an older page ignores it, an older app does not send it. */
-        val CAPS = listOf("gnss1", "share1", "work1", "file1", LinkGuard.CAP)
+        val CAPS = listOf("gnss1", "share1", "work1", "file1", "xlsx1", LinkGuard.CAP)
         private const val MAX_SHARE = 20_000
         private const val TICK_MS = 15_000L
         private const val IO_QUEUE = 4
