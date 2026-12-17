@@ -29,6 +29,8 @@ class Ctx:
     cert_folder: str
     photos_folder: str
     now: float = 0.0
+    photos_known: bool = True       # somebody chose photos_folder here; False: only the usual place
+    other_folders: object = None    # a callable: the other photo folders used on this computer
 
     def __post_init__(self):
         if not self.now:
@@ -47,6 +49,38 @@ class Ctx:
         if isinstance(self.get_setting, dict):
             return self.get_setting.get(key, default)
         return default
+
+
+def has_key(cert_folder):
+    from ..field_photos.handover import FILE
+
+    try:
+        return any(n.startswith(FILE) for n in os.listdir(cert_folder or ""))
+    except OSError:
+        return False
+
+
+def office_in_use(ctx):
+    """Field work was received on this computer, or its owner already looked after the keys or the accounts. Anyone
+    else (most users) has nothing to protect yet. Photos found in the usual place count only beside this profile's own
+    key: they may be from an earlier installation, or came with somebody else's project. Never writes."""
+    cert = ctx.cert_folder or ""
+    if any(ctx.setting(k, "") for k in (KEY_BACKUP_SETTING, MIRROR_FOLDER_SETTING, ORG_RELAY_SETTING, OWN_HOST_SETTING)):
+        return True
+    if any(os.path.isfile(os.path.join(cert, n)) for n in (owners.FILE, "recipients.json")):
+        return True
+
+    def photos(folder):
+        return bool(folder) and os.path.isfile(os.path.join(folder, "photos.jsonl"))
+
+    if photos(ctx.photos_folder) and (ctx.photos_known or has_key(cert)):
+        return True
+    return any(photos(f) for f in (ctx.other_folders() if callable(ctx.other_folders) else ()))
+
+
+def _not_in_use(cid, group, title):
+    return {"id": cid, "group": group, "title": title, "level": "na",
+            "text": tr("Field photos are not in use on this computer."), "fix": None}
 
 
 _CHECKS = []
@@ -145,6 +179,8 @@ def _current_kid(cert_folder):
 def _check_key_backup(ctx):
     grp = tr("Keys and copies")
     title = tr("Office keys backup")
+    if not has_key(ctx.cert_folder) and not office_in_use(ctx):
+        return _not_in_use("key_backup", grp, title)
     raw = ctx.setting(KEY_BACKUP_SETTING, "")
     info = {}
     if isinstance(raw, dict):
@@ -269,6 +305,8 @@ def _check_second_copy(ctx):
     grp = tr("Keys and copies")
     title = tr("Second copy folder")
     mf = str(ctx.setting(MIRROR_FOLDER_SETTING, "") or "").strip()
+    if not mf and not has_key(ctx.cert_folder) and not office_in_use(ctx):
+        return _not_in_use("second_copy", grp, title)
     if not mf:
         return {
             "id": "second_copy",
@@ -341,6 +379,8 @@ def _check_emergency_key(ctx):
     grp = tr("Keys and copies")
     title = tr("Emergency key (3 of 5)")
     has_em, holders = _load_emergency_holders(ctx.cert_folder)
+    if not has_em and not has_key(ctx.cert_folder) and not office_in_use(ctx):
+        return _not_in_use("emergency_key", grp, title)
     if not has_em:
         return {
             "id": "emergency_key",

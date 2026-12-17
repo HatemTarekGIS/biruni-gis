@@ -76,6 +76,24 @@ try:
     os.makedirs(empty)
     run(Ctx(get_setting={}.get, cert_folder=empty, photos_folder=os.path.join(work, "none"), now=now_s))
     check(os.listdir(empty) == [], f"the checks write nothing: {os.listdir(empty)}")
+    stray = os.path.join(work, "stray")
+    os.makedirs(stray)
+    open(os.path.join(stray, "photos.jsonl"), "w").close()
+
+    def use(cert=empty, photos=stray, known=False, others=(), **st):
+        return Ctx(get_setting=st.get, cert_folder=cert, photos_folder=photos, now=now_s, photos_known=known,
+                   other_folders=lambda: others)
+
+    got = run(use())
+    check(not checks.office_in_use(use()) and worst(got) != "bad",
+          f"photos of an earlier installation do not alarm a new one: {[r['id'] for r in got if r['level'] == 'bad']}")
+    check(checks.office_in_use(use(cert=cert_dir)), "this profile's key and photos: an office")
+    check(checks.office_in_use(use(known=True)) and checks.office_in_use(use(photos="", others=[stray])),
+          "photos in a folder chosen here, or in another project's folder: an office")
+    check(row_by_id(run(use(cert=cert_dir, photos="")), "key_backup")["level"] == "bad",
+          "a key alone is still shown as not backed up in the window")
+    for k in (checks.KEY_BACKUP_SETTING, checks.MIRROR_FOLDER_SETTING, checks.ORG_RELAY_SETTING, checks.OWN_HOST_SETTING):
+        check(checks.office_in_use(use(photos="", **{k: "x"})), f"{k} alone: an office")
 
     # ---- 1. red_without_key_backup & red_without_second_copy -------------------------------------------------------
     rows = run(ctx)
@@ -345,6 +363,14 @@ try:
     alerted3 = check_on_startup(fp, ctx=bad_ctx, today="2026-11-25")
     check(alerted1 is True and alerted2 is False and alerted3 is True and len(fp.iface.bar.pushed) == 2,
           f"startup health alert fires at most once per day (pushed={len(fp.iface.bar.pushed)})")
+
+    from biruni.health import dialog as hd
+
+    slow, hd.checks.office_in_use = hd.checks.office_in_use, lambda c: time.sleep(1.5) or False
+    t0 = time.perf_counter()
+    check_on_startup(fp)
+    check(time.perf_counter() - t0 < 0.2, "a photo folder that does not answer never holds the window")
+    hd.checks.office_in_use = slow
 
     dlg = HealthDialog(fp, ctx_factory=lambda: ctx)
     check(dlg.settle() and len(dlg.rows) == len(run(ctx)),

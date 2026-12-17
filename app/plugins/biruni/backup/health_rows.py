@@ -37,6 +37,9 @@ def _backup_rows(ctx):
     mirror = str(ctx.setting(engine.MIRROR_SETTING, "") or "").strip()
     rows = []
 
+    if not cfg["enabled"] and not cfg["repo"] and not mirror and not checks.has_key(ctx.cert_folder) \
+            and not checks.office_in_use(ctx):
+        return [_row("backup_last", "Backup", "na", tr("Field photos are not in use on this computer."), None)]
     if not cfg["enabled"] or not cfg["repo"]:
         if mirror:
             rows.append(_row("backup_last", "Backup", "warn", tr(

@@ -13,16 +13,18 @@ from . import checks
 
 def make_ctx(now=None):
     """Build a `checks.Ctx` reading live QgsSettings and Biruni paths."""
-    from ..field_photos.folders import folder_for
+    from ..field_photos import folders
 
     s = QgsSettings()
     cert_folder = os.path.join(QgsApplication.qgisSettingsDirPath(), "biruni")
-    photos_folder = folder_for()
+    photos_folder = folders.folder_for()
     return checks.Ctx(
         get_setting=s.value,
         cert_folder=cert_folder,
         photos_folder=photos_folder,
         now=float(time.time() if now is None else now),
+        photos_known=bool(folders.chosen_folder()),
+        other_folders=folders.used_folders,
     )
 
 
@@ -57,27 +59,30 @@ class _OpenButton(QPushButton):
 ALERT_SETTING = "biruni/health/last-alert"
 
 
-def _office_in_use(ctx):
-    """Field work was received on this computer, or its owner already looked after the keys or the accounts. Anyone
-    else (most users) has nothing to protect yet and is not warned."""
-    from .owners import FILE as OWNERS_FILE
-
-    return (os.path.isfile(os.path.join(ctx.photos_folder or "", "photos.jsonl"))
-            or bool(ctx.setting(checks.KEY_BACKUP_SETTING, ""))
-            or os.path.isfile(os.path.join(ctx.cert_folder or "", OWNERS_FILE)))
-
-
 def check_on_startup(plugin, ctx=None, today=None):
-    """Run health checks once after startup; if worst is `bad`, push a messageBar alert at most once a day."""
+    """Run the checks once after startup; if the worst is `bad`, push a messageBar alert at most once a day. Without
+    ``ctx`` the folders are read in a thread: a photo folder may be on a computer that is off."""
+    def look(c):
+        return checks.run(c) if checks.office_in_use(c) else []
+
     try:
-        ctx = ctx or make_ctx()
-        if not _office_in_use(ctx):     # before the checks: they would create the office key
-            return False
-        rows = checks.run(ctx)
+        if ctx is not None:
+            return _alert(plugin, look(ctx), ctx.now, today)
+        from .. import background
+
+        ctx = make_ctx()
+        background.run(lambda: look(ctx), lambda rows, _error: _alert(plugin, rows or [], ctx.now, today))
+    except Exception:  # noqa: BLE001 - startup health check never throws
+        pass
+    return False
+
+
+def _alert(plugin, rows, now, today=None):
+    try:
         if checks.worst(rows) != "bad":
             return False
         s = QgsSettings()
-        day = str(today or time.strftime("%Y-%m-%d", time.localtime(ctx.now)))
+        day = str(today or time.strftime("%Y-%m-%d", time.localtime(now)))
         if str(s.value(ALERT_SETTING, "") or "") == day:
             return False
         s.setValue(ALERT_SETTING, day)
