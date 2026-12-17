@@ -1,4 +1,4 @@
-<!doctype html><html lang="en" dir="ltr" data-theme="biruni-light"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-dg9JRtxqZiHlO+rPPa50gF1KHF0ciZpIPtzkMaeebIE='; style-src 'sha256-ljlnwoKZLzEbStuYLrd70a635Zo+rRNg12oqVlJPoLM='; img-src data: blob:; connect-src wss://nos.lol wss://relay.primal.net wss://nostr.mom wss://relay.snort.social wss://relay.nostr.net wss://offchain.pub wss://nostr.bitcoiner.social wss://yabu.me wss://nostr.red5d.dev wss://nostr.rblb.it https://ntfy.sh wss://ntfy.sh wss://broker.hivemq.com:8884 wss://broker.emqx.io:8084 wss://test.mosquitto.org:8081 wss://broker-cn.emqx.io:8084 wss://relay.biruni-gis.com; worker-src blob:; frame-src 'self'; base-uri 'none'; form-action 'none'">
+<!doctype html><html lang="en" dir="ltr" data-theme="biruni-light"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-A7S8xb4SfX6uGZ6jiO7bdNIkf350U/vsMVEVr9vHQW4='; style-src 'sha256-ljlnwoKZLzEbStuYLrd70a635Zo+rRNg12oqVlJPoLM='; img-src data: blob:; connect-src wss://nos.lol wss://relay.primal.net wss://nostr.mom wss://relay.snort.social wss://relay.nostr.net wss://offchain.pub wss://nostr.bitcoiner.social wss://yabu.me wss://nostr.red5d.dev wss://nostr.rblb.it https://ntfy.sh wss://ntfy.sh wss://broker.hivemq.com:8884 wss://broker.emqx.io:8084 wss://test.mosquitto.org:8081 wss://broker-cn.emqx.io:8084 wss://relay.biruni-gis.com; worker-src blob:; frame-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
@@ -523,7 +523,7 @@ function noteTime(ms,src){if(!(typeof ms==='number'&&isFinite(ms)&&ms>1700000000
  return true}
 /* the PC's identity (see bridge.py): the receiver signs with &s=, a phone checks against the pin &i= (kept per key,
    so a page that rebuilds its address keeps it). No pin: no check (older QR codes). */
-const ID={sk:null,pub:null,pin:null,tofu:false,k16:'',k12:'',cv2link:false};
+const ID={sk:null,pub:null,pin:null,tofu:false,k16:'',k12:'',cv2link:false,ip:''};   /* ip: the full 65-byte key whose hash is the pin, once a signature of it verified */
 /* A pin stored for this key is never replaced by a link (a link with another one goes through the page's
    confirmation, which stores it); a stored pin that was only learnt from the first signer (tofu) yields to a link's. */
 async function idInit(k){const hs=String(typeof HASHX==='string'?HASHX:(typeof location!=='undefined'?location.hash:'')).replace(/^#/,''),
@@ -533,6 +533,7 @@ async function idInit(k){const hs=String(typeof HASHX==='string'?HASHX:(typeof l
  if(st&&!(tofu&&iOk&&i!==st)){ID.pin=st;ID.tofu=tofu}
  else if(iOk){ID.pin=i;ID.tofu=false;try{localStorage.setItem(slot,i);localStorage.removeItem(tslot)}catch(e){}}
  ID.cv2link=!!(iOk&&h.get('c')==='2');
+ try{const v=localStorage.getItem('biruni-ip-'+ID.k16);if(v&&ID.pin&&/^[A-Za-z0-9_-]{87}$/.test(v)&&b64u.enc(await sha(b64u.dec(v))).slice(0,22)===ID.pin)ID.ip=v}catch(e){}
  if(s){try{ID.sk=await crypto.subtle.importKey('pkcs8',b64u.dec(s),{name:'ECDSA',namedCurve:'P-256'},true,['sign']);
    const j=await crypto.subtle.exportKey('jwk',ID.sk);ID.pub=b64u.enc(cat(new Uint8Array([4]),b64u.dec(j.x),b64u.dec(j.y)))}
   catch(e){ID.sk=null}}}
@@ -542,7 +543,9 @@ async function IDOK(pub,sig,text){if(!ID.pin)return true;
  try{if(typeof pub!=='string'||typeof sig!=='string')return false;const raw=b64u.dec(pub);
   if(raw.length!==65||b64u.enc(await sha(raw)).slice(0,22)!==ID.pin)return false;
   const k=await crypto.subtle.importKey('raw',raw,{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
-  return await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},k,b64u.dec(sig),enc.encode(text))}catch(e){return false}}
+  const ok=await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},k,b64u.dec(sig),enc.encode(text));
+  if(ok&&ID.ip!==pub){ID.ip=pub;try{localStorage.setItem('biruni-ip-'+ID.k16,pub)}catch(e){}}
+  return ok}catch(e){return false}}
 /* a link without a pin: the first computer that signs a message of this phone's own conversation becomes the pin
    (marked tofu: it is only the first signer, the page says "not verified" until a link brings the real pin) */
 async function IDTOFU(pub,sig,text){if(ID.pin||!ID.k16||typeof pub!=='string'||typeof sig!=='string')return false;
@@ -692,10 +695,13 @@ class NostrRelay{constructor(url,sig){this.kind='nostr';this.url=url;this.sig=si
    try{this.ws.send(JSON.stringify(['EVENT',ev]))}catch(e){clearTimeout(t);this.oks.delete(ev.id);r(false)}})}}
 NostrRelay.prototype.kind='nostr';
 class NtfyRelay{constructor(sig){this.kind='ntfy';this.url=BR.ntfy;this.sig=sig;this.up=false;this.wait=3000;
-  this.closed=false;this._tm=null;this.open()}
+  this.closed=false;this._tm=null;this.backoffUntil=0;this.lastRx=Date.now();this.open()}
+ /* ntfy says something at least every 45 s */
+ checkAlive(){if(this.up&&!this.closed&&Date.now()-this.lastRx>=130000){this.lastRx=Date.now();try{this.ws.close()}catch(x){}}}
+ _said(r){if(r&&r.status===429)this.backoffUntil=Date.now()+600000;return r}
  open(){if(this.closed)return;let ws;try{ws=new WebSocket(BR.ntfy.replace(/^http/,'ws')+BK.topic+'/ws')}catch(e){return this.later()}this.ws=ws;
-  ws.onopen=()=>{this.up=true;this.wait=3000;this.sig.changed()};
-  ws.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.event==='message'){
+  ws.onopen=()=>{this.up=true;this.wait=3000;this.lastRx=Date.now();this.sig.changed()};
+  ws.onmessage=e=>{this.lastRx=Date.now();try{const m=JSON.parse(e.data);if(m.event==='message'){
    if(m.attachment&&m.attachment.url){
     if(typeof m.attachment.size==='number'&&m.attachment.size>0&&m.attachment.size<=131072)
      fetch(m.attachment.url).then(r=>r.ok?readCapped(r,131072):'').then(t=>{if(t)this.sig.arrived(t,'ntfy',this)}).catch(()=>{})}
@@ -705,9 +711,9 @@ class NtfyRelay{constructor(sig){this.kind='ntfy';this.url=BR.ntfy;this.sig=sig;
   this._tm=setTimeout(()=>this.open(),this.wait+Math.random()*1000);this.wait=Math.min(this.wait*2,60000)}
  close(){this.closed=true;clearTimeout(this._tm);const was=this.up;this.up=false;
   try{if(this.ws)this.ws.close()}catch(x){}if(was)this.sig.changed()}
- send(s){if(!this.closed&&s.length<=4000)fetch(BR.ntfy+BK.topic+'?cache=no&firebase=no',{method:'POST',body:s}).catch(()=>{})}
+ send(s){if(!this.closed&&s.length<=4000&&Date.now()>=this.backoffUntil)fetch(BR.ntfy+BK.topic+'?cache=no&firebase=no',{method:'POST',body:s}).then(r=>this._said(r)).catch(()=>{})}
  async sendChunk(s){if(this.closed)return false;try{const u=BR.ntfy+BK.topic+(s.length<=4000?'?cache=no&firebase=no':'?firebase=no'),
-   h=s.length>4000?{'Filename':'p.bin'}:{};return (await fetch(u,{method:'POST',body:s,headers:h})).ok}catch(e){return false}}}
+   h=s.length>4000?{'Filename':'p.bin'}:{};return this._said(await fetch(u,{method:'POST',body:s,headers:h})).ok}catch(e){return false}}}
 class MqttRelay{
  constructor(url,sig){this.kind='mqtt';this.url=url;this.sig=sig;this.up=false;this.wait=3000;this.fails=0;
   this.backoffUntil=0;this.oks=new Map();this.notices=[];this.pid=1;this.buf=new Uint8Array(0);
@@ -771,7 +777,8 @@ class TunnelRelay{
    if(r.status!==200)throw new Error(String(r.status));
    const j=await r.json();if(typeof j.a==='number'&&j.a>this.cur)this.cur=j.a;
    if(Array.isArray(j.m))for(const m of j.m)if(typeof m==='string')this.sig.arrived(m,'tunnel',this);
-   const was=this.up;this.up=true;this.fails=0;this.backoffUntil=0;if(!was)this.sig.changed();return true}
+   const was=this.up;this.up=true;this.fails=0;this.backoffUntil=0;
+   if(!was){if(!HOSTSIDE&&typeof TP==='object')TP.fresh();this.sig.changed()}return true}
   catch(e){clearTimeout(t);this.fails++;
    if(this.fails>=3){this.backoffUntil=Date.now()+Math.min(60000,5000*Math.pow(2,this.fails-3));
     if(this.up){this.up=false;this.sig.changed()}}
@@ -798,15 +805,16 @@ class OwnRelay{
   ws.onopen=()=>{this._opened=true;this.up=true;this.wait=3000;this.fails=0;this._bo=0;this.backoffUntil=0;this._missed=0;
    clearInterval(this._ping);const pingMs=this.kind==='own'?55000:25000;
    this._ping=setInterval(()=>{if(this.ws===ws&&ws.readyState===1){
-     if(!HOSTSIDE&&this._missed>=2){try{ws.close()}catch(x){}return}
-     if(!HOSTSIDE)this._missed++;
+     if(this._missed>=2){try{ws.close()}catch(x){}return}
+     this._missed++;
      try{ws.send('p')}catch(x){}}},pingMs);
    this.sig.changed()};
   ws.onmessage=e=>{this._missed=0;if(e.data==='q'){this.lastQ=Date.now();return}
    if(typeof e.data==='string')this.sig.arrived(e.data,this.kind,this)};
   ws.onclose=e=>{clearInterval(this._ping);const was=this.up;this.up=false;if(was)this.sig.changed();
    if(this.closed)return;
-   if(e&&e.code===1013)this._backoff();
+   this.full=!!(e&&e.code===1013);
+   if(this.full)this._backoff();
    else if(!this._opened){this.fails++;if(this.fails>=3)this._backoff()}
    this.later()};
   ws.onerror=()=>{try{ws.close()}catch(x){}}}
@@ -888,17 +896,36 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
   if(typeof lineOpen==='function'&&lineOpen())return;
   if((!this._pcHeard&&(now-this._startedAt)>=lm)||(typeof LAD==='object'&&(now-this._lastPcAt)>=lm)){
    this._own=new OwnRelay(this,BR.own,'own');this.relays.push(this._own)}},
+ /* The computer stays on the relays its phones choose: a phone only knows the first of the same list, so replacing
+    one here after a short loss of internet would leave the two sides on different relays. A relay that stays away
+    gets one more beside it; the sockets are asked whether they still live (a changed network leaves them open and deaf). */
+ _hostHealth(now){
+  for(const r of this.relays.slice()){
+   if(r.kind==='nostr'&&r.up&&!r._eoseTm&&now-(r.lastRx||0)>=55000)r.checkAlive();
+   if((r.kind!=='nostr'&&r.kind!=='mqtt')||r._more||r._extra)continue;
+   if(!((!r.up&&now-(r.downAt||(r.downAt=now))>=60000)||(r.fails||0)>=4)){if(r.up)r.downAt=0;continue}
+   const pool=(BK&&BK.order&&BK.order[r.kind])||(r.kind==='nostr'?BR.relays:BR.mqtt)||[];
+   const scan=((BR.poolK&&BR.poolK[r.kind])||{}).scan||pool.length;
+   const u=pool.slice(0,scan).find(x=>!this._tried[r.kind].has(x));if(!u)continue;
+   this._tried[r.kind].add(u);r._more=true;
+   const n=r.kind==='nostr'?new NostrRelay(u,this):new MqttRelay(u,this);n._extra=true;this.relays.push(n)}},
  _health(){const now=Date.now();
+  for(const r of this.relays)if(r.kind==='ntfy'&&typeof r.checkAlive==='function')r.checkAlive();
+  if(HOSTSIDE)return this._hostHealth(now);
   for(let i=0;i<this.relays.length;i++){const r=this.relays[i];
    if(r.kind!=='nostr'&&r.kind!=='mqtt')continue;
    if(!HOSTSIDE&&r.kind==='nostr'&&r.up&&!r._eoseTm&&(now-(r.lastRx||0))>=55000
-    &&!(typeof lineOpen==='function'&&lineOpen())&&!(typeof document!=='undefined'&&document.hidden))r.checkAlive();
+    &&!(typeof lineOpen==='function'&&lineOpen())
+    &&!(typeof document!=='undefined'&&document.hidden&&!(typeof shiftActive==='function'&&shiftActive())))r.checkAlive();
    if(!((!r.up&&(now-(r.openedAt||0))>=8000)||(r.fails||0)>=2))continue;
+   if(!this.relays.some(x=>x.up))continue;   /* no internet at all: the relays are not at fault, they are kept */
    const pool=(BK&&BK.order&&BK.order[r.kind])||(r.kind==='nostr'?BR.relays:BR.mqtt)||[];
    const scan=((BR.poolK&&BR.poolK[r.kind])||{}).scan||pool.length;
    const tried=this._tried[r.kind]||(this._tried[r.kind]=new Set());
    const nextUrl=pool.slice(0,scan).find(u=>!tried.has(u));
-   if(!nextUrl)continue;
+   if(!nextUrl){   /* every one was tried: round again, at most once a minute */
+    if(now-(this._round||0)>=60000){this._round=now;this._tried[r.kind]=new Set(this.relays.filter(x=>x.kind===r.kind).map(x=>x.url))}
+    continue}
    tried.add(nextUrl);r.close();
    this.relays[i]=r.kind==='nostr'?new NostrRelay(nextUrl,this):new MqttRelay(nextUrl,this)}
   this._checkOwn()},
@@ -957,7 +984,17 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
   return this.relays.filter(r=>r.up&&typeof r.sendWait==='function'&&Date.now()>=(r.backoffUntil||0))
    .sort((a,b)=>((ord[a.kind]??9)-(ord[b.kind]??9))||((a.fails||0)-(b.fails||0)))},
  healthyNostr(){return this.healthyAck()},
- changed(){if(this.onchange)this.onchange(this.up())},
+ /* the internet is back after none at all: nothing waits out the long pauses that were meant for a dead relay */
+ _net:0,
+ regained(){for(const r of this.relays){if(r.closed)continue;
+   if(r.full&&r.backoffUntil>Date.now())continue;   /* our own relay said it is full: that pause stands */
+   r.backoffUntil=0;r.fails=0;r._bo=0;r.wait=3000;
+   if(!r.up&&r._tm&&typeof r.open==='function'&&!(r.ws&&r.ws.readyState<2)){clearTimeout(r._tm);r._tm=null;r.openedAt=Date.now();r.downAt=0;r.open()}}
+  if(HOSTSIDE){if(typeof signedTun==='function')signedTun().then(t=>{if(t)return this.send(t,true)}).catch(()=>{});return}
+  if(typeof netBack==='function')netBack()},
+ changed(){const n=this.relays.filter(r=>r.up&&r.kind!=='tunnel').length,was=this._net;this._net=n;
+  if(n&&!was)setTimeout(()=>this.regained(),0);
+  if(this.onchange)this.onchange(this.up())},
  async _sign(obj){
   if(obj.t==='answer'&&ID.sk){const g=await IDSIGN('BRA1|'+obj.sid+'|'+obj.sdp);obj.ip=g.pub;obj.is=g.sig}
   else if(obj.t==='rhello'&&ID.sk){const g=await IDSIGN('BRH0|'+obj.sid+'|'+(obj.pk||''));obj.ip=g.pub;obj.is=g.sig;
@@ -986,6 +1023,8 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
   if(!list.length)return false;let ev=null;
   if(kind==='nostr')try{ev=await nostrEvent(s,BK.topic)}catch(e){return false}
   for(const r of list)r.send(s,ev);return true},
+ async sendAll(s){if(typeof s!=='string')return;let ev=null;try{ev=await nostrEvent(s,BK.topic)}catch(e){}
+  for(const r of this.relays)r.send(s,ev)},
  async sendOn(relay,s){
   if(!relay||typeof s!=='string'||!relay.up||Date.now()<(relay.backoffUntil||0))return false;
   let ev=null;

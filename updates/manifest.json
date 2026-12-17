@@ -1,5 +1,5 @@
 {
-"expires": 1801393191,
+"expires": 1801425187,
 "files": {
 "__init__.py": [
 "daa72be6b7bc917c4355db40e16293ec753394afd11c6dc34c36f25bfb6e30cd",
@@ -470,8 +470,8 @@
 12645
 ],
 "autosave.py": [
-"0e5e6d968b323dac073c93b6fa3561f1813e4c0e173fb4ae3eb0c60ac29f774a",
-36350
+"a7fede0299ba116f8aeea346dbc29607af302fb8d0abe47b2116f5d9b7ce6bfe",
+36456
 ],
 "background.py": [
 "8a259fef6473ad77c3e01514025b3157591e1577bde63c4749ea00d2f3f23f18",
@@ -586,16 +586,16 @@
 34815
 ],
 "command_needs.py": [
-"31c4d60c16351f99824074ebeaf01eefd06fd8857365bb5d770500176f299c85",
-14113
+"3f7e993a746435de1217224e820f2452f73c97f0ea4250c4304bdbc4f1e81a24",
+14133
 ],
 "command_tips.py": [
 "d6e182edaa03da8499caa1a7c796755a3d6ed42c1d2d735cf64ae3be8bb7db25",
 23890
 ],
 "commands.py": [
-"53454746df1734d60266ce5c0e49f4abf4a451cb01b00843127de0889c91595a",
-73829
+"25fe2f1962c4caa18c2aa87d2b648938571ad5b99fed4c6f3ebd5f07d29e5f36",
+74150
 ],
 "conflate/__init__.py": [
 "07e2e240364679ea0e5f0b35acff602dc9f00adcc744654470dd27f966974576",
@@ -1070,8 +1070,8 @@
 15798
 ],
 "field_photos/bridge.py": [
-"c5cbb31b95d423dec8a206ffb84d7b87a0e6c117ffa38156a910a818e37bbcf9",
-119091
+"8494a42ddc0d8b45f06444dee7d952e1716d1867901b908e4752e82f8e6c467f",
+123506
 ],
 "field_photos/bridge_host.py": [
 "51f7770104b9adfd97d174c176f0960f73b9fa1571d2910ddb6c332db922a445",
@@ -1142,8 +1142,8 @@
 12137
 ],
 "field_photos/dock.py": [
-"fb13a8152936e17a1b4b8d25b9c621f8fc75418d7bdb287ffba65ea9b19f08d3",
-198838
+"cdad8952582065200c30c26393219fd121e0bea0f2f01ec45e1be906e3e2f626",
+201481
 ],
 "field_photos/drive.py": [
 "a5e856d1592f5e6359b3e6966b5824a2fb3cd70a9d196664ea0b7aaae60dbb5a",
@@ -1186,8 +1186,8 @@
 16249
 ],
 "field_photos/ladder.py": [
-"13eb3954157106c3851dc9c721862bd73a4a7248098d64d3ab8e39d47eef8d5a",
-17381
+"4cde327644b489cfd210de2abddf26e4915b68f43442e43a7c5ae8769f2c7858",
+20014
 ],
 "field_photos/ladder_page.py": [
 "52d6f140456d42cd14294100ea17ca8c4d18b75546ac0f9307ae594f0b5d451c",
@@ -1250,8 +1250,8 @@
 20093
 ],
 "field_photos/page_shift.py": [
-"a9e6bf167c2f9ac1b68f926ac6347040284622d982a1dbcb8569fef72a8868ef",
-27054
+"58ea34bb9e7de8610f16ed79e055cd5928b404733296a53510df3cc03869e5f0",
+32946
 ],
 "field_photos/parts.py": [
 "93d1020e9367c9cdb3d269151dba3d4f9e3af2955867efcee75619dee5485192",
@@ -1266,8 +1266,8 @@
 17088
 ],
 "field_photos/policy.py": [
-"f0ae25b1e2de174ecd9f813dc9f66bc7e6b6236954692338ef970a53a1b79c15",
-14151
+"de756eb389ed44f59e108d3bb633a0094a104ca76dc57a64f9b28b86bfaef864",
+14819
 ],
 "field_photos/presence.py": [
 "b6123cf568b4bcc72694c2e7106901e6afbfc7b8bdecbe72d06005b46dc4d840",
@@ -1281,25 +1281,29 @@
 "99ced8528d78ea9f3b1f7d0d8841fcf7851f6e262e36b6b0f7bcbad8cf5ec101",
 2205
 ],
+"field_photos/resume.py": [
+"3db244608aaf773c761dd154a8bf03596892efb721ea6338465efc49c748de45",
+1833
+],
 "field_photos/room_page.py": [
 "8f087f992ec4858b497a5329b262f06e74e43031c6342d70dc8426bd2a6de8ab",
 4203
 ],
 "field_photos/server.py": [
-"97e130d3ae5038b0c7e4bcfaff5fd2a9abf943d893bd08a76067ec75dd41a9dd",
-294329
+"0893b11f251b061f21ca6b8ff508bab95c57d25f0f04d9cbae4c98f505fd6a28",
+296508
 ],
 "field_photos/shift_layer.py": [
 "0fa76fd37c39e0c10ae22144f35beeaee41801c2f724c6eddb2e0c5dd27f06dc",
 5602
 ],
 "field_photos/shift_tracks.py": [
-"89cf6b61369b9962141fae30cfbcffaa73e294a9e08ac7878f4ea6680f6c6413",
-10985
+"89b206542d348b08e8637adbf9a2d95d60d47a9556a6461199eb12282f415114",
+14673
 ],
 "field_photos/tracking_dialog.py": [
-"5f5edd79c567142931fafb7ee85c0af564c90c1ddf1cb814fb60b7c04f4c5508",
-12742
+"f3bb0fa0325f8bfe309b3186a8efda97dd029ae50893f27af24e7f624dec74a6",
+13301
 ],
 "field_photos/tunnel.py": [
 "d31071ae3a91327f1184621018abb1e76596042fbbf0db8fbd527ba9677aca1b",
@@ -1380,6 +1384,42 @@
 "fingerprint/ui.py": [
 "fce61402c79a5693d611eaa8bdd2d138d9d85680cff19178e7e824c29615dd1f",
 21510
+],
+"fleet/__init__.py": [
+"a9d8014107059fc271dc99b7387f42f30503a2fe136e7bb52f18c8200f675146",
+115
+],
+"fleet/alerts.py": [
+"7db331312b1480abfc32a4ca6b10bd32ee2e31c8a764a8d01b63046d6c7f7753",
+22682
+],
+"fleet/dock.py": [
+"57f4c11b32eee7585e9f322abb00fd93ed43d9d1f2356f3b9ac629d9487a2d13",
+48239
+],
+"fleet/layer.py": [
+"3603199ebb00227d3ae7351bf98b8b1add582e220506a11b4c56dc8ac5e1d7a7",
+10971
+],
+"fleet/model.py": [
+"9502be7960fe6d4c741dbfac1fd359ad2c127e0aea18a2414bd7dcf93a3f023e",
+10419
+],
+"fleet/report.py": [
+"095aad164c0818c24b54be40bf531bc26025760cef0659a8588eb34dccf988e7",
+6574
+],
+"fleet/rules_dialog.py": [
+"89026343ba12d3f8fe78c65846b20cf0d406523933faa5d06038c1c1c4670b3f",
+6018
+],
+"fleet/trips.py": [
+"e2eb0b3485f0c7275df7c58410c5e6b7f1afc34f0de5b3b7e2fdee1af648c92a",
+19655
+],
+"fleet/twin.py": [
+"38ed447c45c0b94b97df552a4cc6610c14f745dfd4f1a59b6cc2da295e860f91",
+10865
 ],
 "formats/__init__.py": [
 "e2cd8c52f31fddb8382cb305b6f77e79fce385082ab30d8abe760acd97b1d9ef",
@@ -1557,6 +1597,10 @@
 "b31e953d7c25ac702856cf696fd5681b8bc57e00c7754ce13a54afe230ab667c",
 11983
 ],
+"gps/trackpolicy.py": [
+"904b6a9b32e05f5af8ee4587249f0bd23df52fa7d1f1d5db4f026584b89ac513",
+14814
+],
 "health/__init__.py": [
 "bf502b2e910bd713d52461dafd09a7269808579b89110b4f2ff77440efc671ca",
 1173
@@ -1590,32 +1634,32 @@
 7907
 ],
 "i18n/ar.json": [
-"d22ac2d22a177de869709db937a225a6180cc2455c652421ffeb4dc120a930fa",
-1357264
+"5c0d03e27742271823cd96e1183d92ff58df6f1f387d4ca44e3d992718fbeba8",
+1367474
 ],
 "i18n/es.json": [
-"b974d0912b9ab52041c8c9e6232c553a9e4592109f3431da5cd74372a049e9bd",
-1159746
+"38fedd2254a9c6c42cd82c57f12ea82ada1bce08e407aae80a8f1f689e998731",
+1161271
 ],
 "i18n/fa.json": [
-"8e208c71fd02b83fc872d6e4989fb00748334b0a43dca3f30dc95e8450e8c10b",
-1425794
+"7e16c79c846960504fa49b50f89a74f7ad809da5becd3a7c6bd69c3224bdb44f",
+1427615
 ],
 "i18n/fr.json": [
-"2ef6110b403ab9ab03f0b18a3a5712267cf1f0ae6c14e17206ddf2233a7d9820",
-1198326
+"4656d5e41a7ac23a1879a3b2c75ed25753b414d63ae3f374a052e1d810b6f14f",
+1199897
 ],
 "i18n/pt_BR.json": [
-"5466723e9efad16e4bb5b54f868b39ae37a8395ee76572fae1ecc33c708c13e8",
-1153275
+"deeb411b29e4c943815a7f897761cc61dd4f9d11ff0c2e5621ddc79f55cbed5f",
+1154800
 ],
 "i18n/synonyms/ar.json": [
 "0789ddf571bcf204852b08e09fccc9aa9e44863cd070e2849c7a5509e54e633d",
 91752
 ],
 "i18n/tr.json": [
-"f20eb6744329c18d5c402dd63b42f3d6648887858619fcbbef3f0a5a00cb4e5f",
-1147318
+"58eb0e02e21d9e50d230405c024c6520d6bab3a20511d46cd58079be7bf47cb5",
+1148794
 ],
 "icons.py": [
 "c9290dc8170d79b435b4bc1e9e3ff53789c5879bbdf5c6dbe958970cf6191dab",
@@ -2150,8 +2194,8 @@
 1431
 ],
 "panes.py": [
-"b9b2db650de6c01209ba6302e51e573e691fd4c1e001a62db071d94d491dbbd5",
-6368
+"5265bf4143815a96b8a22be19ae2876dbb198669faf8aa806403f8f5efee6606",
+7727
 ],
 "peer_review/__init__.py": [
 "a361aac731807161fd8d3e4d80108407079991bbc0860b635d78fdea56ad0946",
@@ -2206,8 +2250,8 @@
 1481
 ],
 "plugin.py": [
-"b3246d138ab68bb1ec9279f34cf5efde0fa51c532fefa0128aeab21dba19286a",
-40971
+"ee8c3f9792e722ee70b5cbdfbbdb691f782bdc61410362bd475959a7a4199d34",
+41424
 ],
 "portal/SPEC.md": [
 "1480573e87da1c36fa812128475bee90eca964b12ab81de059ea011d5a1ff450",
@@ -2246,8 +2290,8 @@
 6715
 ],
 "project.py": [
-"0f8b8f30dd47be41a19911afc71aba1a7eee3b8ab996b0ec713b4c00ae2bb6a2",
-19383
+"66dd68f1d9277402fa27a265734096330c3c0a4e08236646834a37723daa4704",
+20222
 ],
 "project_doctor.py": [
 "e5dc656b3e004f04b4af03528ac65290a3b37c675a2ebe360a3c42add5691bbb",
@@ -6853,6 +6897,10 @@
 "5f309b09bbb248330eda544370201291a83374c1cf59432d03f394fa832c9aa1",
 425
 ],
+"resources/icons/biruni/vehicles.svg": [
+"fe0fb16b711601cca0c341e32c25c42a92910ed700d108fcc6055abfe61db718",
+376
+],
 "resources/icons/blocks.svg": [
 "9024c74afc4d66d54943f123c0a9d7985d320dbfc305a337fae34f92041b8509",
 535
@@ -8174,8 +8222,8 @@
 454
 ],
 "resources/icons/roles.json": [
-"be988cf84ef363e5ee6b2f472f551d48623ff3d714310b16fd6da9fea374c6d0",
-41443
+"30c436861d2dec3448bdf05c12b8b55d785021b05804c32bee329f273d9b5838",
+41543
 ],
 "resources/icons/rosette-discount-check.svg": [
 "50fb90849ac807bdcc771ac280a89aaadbd4490f0825ffdeed07276a38e14032",
@@ -9018,16 +9066,20 @@
 4295
 ],
 "select_ui/dock.py": [
-"22812cc28add6ed06c380cac30803562aa4f8c7f7e93a4e5d555e206ac117f40",
-28822
+"351594f3a8151cfe0fa3f338f71259c49af341d72271c6cc1a45d506a3b07774",
+29001
 ],
 "select_ui/engine.py": [
 "17f8aff0004c80511b0783bc0133cdf694cde1339d6457c1fb9f8cd627eb8c1b",
 13326
 ],
 "select_ui/location_tab.py": [
-"f0f76a4bdbf03485c3f8dd8ce9a4e13a51d14d5fde7f684616b5d99d7566b1d2",
-7803
+"480d52ecd52f600069c304e480fa36be30b0978c7736fb6442b1075a7666771e",
+11623
+],
+"select_ui/relation_grid.py": [
+"af96e6e25d0b268be88ed0b5f17e260109891bc03c03324fdd14c0b63dc04eb2",
+7679
 ],
 "select_ui/rows.py": [
 "4add2907cecb48ec9f2f1e9ed350b60d0c670c819ff389d2efdcc996ff731441",
@@ -9040,6 +9092,10 @@
 "select_ui/standins.py": [
 "f0a12ae0501e9dedd1a29681038aa2416bdced8ae5e0a0cd476bc4cb6aee8de3",
 1799
+],
+"select_ui/steps.py": [
+"2533d8dc84ce58d9ecc9741479b582e3f6baf54be0bb39a79cbaa7f994a13bf9",
+7434
 ],
 "select_ui/values.py": [
 "0ac25d1dc1fc121f8fc49d477f50c661f5028f6c5b217ee8407c7c8a073bff23",
@@ -9678,8 +9734,8 @@
 5193
 ],
 "ui_kit/cards.py": [
-"ee28724e36e5aecc60e17e39cb9bf678274cd560aa554d3928d7e12f317ac877",
-9876
+"22ae8aa84bbde6b77040673ffe10a294b56036c63de99ea814ca7b09b1511c8b",
+10064
 ],
 "ui_kit/chips.py": [
 "6fb222711c8e210af7ef9ba545983c3995a9e3297bd103861f3e4ebb362febd6",
@@ -9830,7 +9886,7 @@
 12211
 ],
 "version.py": [
-"1cb7377a503fa33ca2af7102144f18e8711552b708913d81e7066bfe789a07f2",
+"3db4f680cf3d593e15b4d122810aa4cc204a333d0f1ca49bacb4a814cc7f99ba",
 2023
 ],
 "watermark/__init__.py": [
@@ -9876,10 +9932,10 @@
 },
 "format": "biruni-update",
 "notes": {
-"ar": "المشروع الذي طبقاته على أجهزة مغلقة يفتح خلال ثوانٍ، وتعود طبقاته وحدها عندما يستجيب الجهاز. عند حذف حقل تُحفظ قيمه 30 يومًا على جهازك، ويمكن إعادته من شريط الرسالة أو من «أدوات الجدول». محرر التعبيرات يعرض العربية بترتيبها الصحيح. تنبيه عند تعديل طبقة بنظام إحداثيات غير نظام الخريطة. تصحيح أسماء أدوات كانت ترجمتها خاطئة، مثل «اتجاه الميل» و«تعيين نظام الإحداثيات». مثبّت جديد أخف على الموقع: التحميل 295 ميجابايت بدل 383، وينظّف بقايا الإصدارات القديمة، ومعه إصلاحات أمنية للمحرك لا تصل بالتحديث التلقائي.",
-"en": "A project whose layers are on computers that are switched off opens in seconds, and the layers come back by themselves when the computer answers. When a field is deleted its values are kept on your computer for 30 days and can be brought back from the message bar or from Table Tools. The expression editor shows Arabic in its right order. A word of warning when a layer is edited in another coordinate system than the map. Arabic tool names that were translated wrongly are corrected. A lighter installer on the website: 295 MB to download instead of 383, and it cleans up what older versions left behind. It also brings security fixes of the engine that an automatic update cannot."
+"ar": "إذا انقطع الإنترنت عن الهاتف أو الحاسوب ثم عاد، تعود المزامنة وحدها وتصل الصور والمواقع المتأخرة دون إعادة مسح الرمز. استقبال الصور يبدأ من جديد تلقائيًا عند فتح مشروع تُرك الاستقبال فيه يعمل. لوحة «المركبات»: المركبات على الخريطة وفي جدول، والتنبيهات، ورحلات اليوم، وتقرير Excel. يلزم تطبيق أندرويد 0.5.0 من الموقع. «التحديد حسب الموقع» صار في خطوات مرقّمة واضحة. تبويب كل لوحة يحمل أيقونة أداته.",
+"en": "When the internet is lost on the phone or the computer and comes back, they connect again by themselves, and the delayed photos and positions arrive without scanning the code again. Receiving photos starts again by itself when you open a project that was left receiving. Vehicles panel: the vehicles on the map and in a table, alerts, the trips of a day and an Excel report. It needs the Android app 0.5.0 from the website. Select by Location is now arranged in clear numbered steps. The tab of each panel shows the icon of its own tool."
 },
-"published": "2026-12-17T10:59:52+00:00",
-"seq": 1797505191,
-"version": "0.5.3"
+"published": "2026-12-17T19:53:10+00:00",
+"seq": 1797537187,
+"version": "0.5.4"
 }
