@@ -1,0 +1,137 @@
+{
+  "_about": "Every data-claim id on a draft page is listed here with its proof. kinds: file (a text in a file of the repository), code (a symbol in a code file, and a test file that holds test_has), absent (a pattern that no code file of the program matches), count (a number the page prints, computed by tests/test_site_drafts.py), owner (a statement of the project owner, not machine-checked), source (ids of sources.json, each with a verified quote), pending (no proof yet; the page cannot be marked ready). Paths are relative to D:/Biruni-GIS. Several checks of one claim must all hold.",
+  "claims": {
+    "none": {"checks": []},
+
+    "gpl": {"checks": [
+      {"kind": "file", "path": "NOTICE.txt", "text": "either version 2 of the License, or (at your option) any later version"},
+      {"kind": "file", "path": "LICENSE", "text": "Version 2, June 1991"}]},
+    "any-computers": {"checks": [
+      {"kind": "file", "path": "docs/site/index.html", "text": "on as many computers as you like"}]},
+    "no-licence-code": {"checks": [
+      {"kind": "absent", "scope": "app/plugins/biruni", "pattern": "activation.?(key|code)|product.?key|licen[cs]e.?(server|seat)",
+       "exclude": ["app/plugins/biruni/i18n/", "app/plugins/biruni/from_pro.py"]}]},
+    "no-account": {"checks": [
+      {"kind": "file", "path": "docs/site/privacy.html", "text": "No account is needed to use Biruni GIS"}]},
+    "optional-signins": {"checks": [
+      {"kind": "file", "path": "docs/site/privacy.html", "text": "If you choose to link a Google account"},
+      {"kind": "code", "path": "app/plugins/biruni/commands.py", "symbol": "arcgis_signin",
+       "test": "tests/test_arcgis_services.py", "test_has": "token"}]},
+    "offline": {"checks": [
+      {"kind": "pending", "why": "needs the airplane-mode run by hand: Wi-Fi off, start, open a project, open a basemap pack"}]},
+    "update-check": {"checks": [
+      {"kind": "code", "path": "app/plugins/biruni/update/client.py", "symbol": "def count_query",
+       "test": "tests/test_update_optout.py", "test_has": "check-updates"},
+      {"kind": "file", "path": "docs/site/privacy.html", "text": "Check for updates automatically"}]},
+    "on-request": {"checks": [
+      {"kind": "file", "path": "docs/site/index.html", "text": "only for what you ask for"}]},
+    "phone-online": {"checks": [
+      {"kind": "file", "path": "docs/site/privacy.html", "text": "Phone pages (field photos, live dashboard)"}]},
+    "own-profile": {"checks": [
+      {"kind": "file", "path": "docs/site/index.html", "text": "Biruni keeps its own profile in"}]},
+    "reads-files": {"checks": [
+      {"kind": "code", "path": "app/plugins/biruni/arcgis/reader.py", "symbol": "ARCGIS_EXTENSIONS",
+       "test": "tests/test_arcgis.py", "test_has": "open_arcgis_file"},
+      {"kind": "code", "path": "app/plugins/biruni/arcgis/mxd.py", "symbol": "MXD_EXTENSIONS",
+       "test": "tests/test_mxd.py", "test_has": ".mxd"}]},
+    "writes-files": {"checks": [
+      {"kind": "code", "path": "app/plugins/biruni/commands.py", "symbol": "\"export_aprx\"",
+       "test": "tests/test_arcgis_write.py", "test_has": "aprx"},
+      {"kind": "code", "path": "app/plugins/biruni/commands.py", "symbol": "\"export_mapx\"",
+       "test": "tests/test_arcgis_write.py", "test_has": "mapx"},
+      {"kind": "code", "path": "app/plugins/biruni/commands.py", "symbol": "\"export_lyrx\"",
+       "test": "tests/test_arcgis_write.py", "test_has": "lyrx"},
+      {"kind": "code", "path": "app/plugins/biruni/export_gdb.py", "symbol": "OpenFileGDB",
+       "test": "tests/test_export_gdb.py", "test_has": ".gdb"}]},
+    "services": {"checks": [
+      {"kind": "code", "path": "app/plugins/biruni/arcgis_services/ui.py", "symbol": "def take_offline_to_map",
+       "test": "tests/test_arcgis_services.py", "test_has": "take_offline_to_map"},
+      {"kind": "code", "path": "app/plugins/biruni/arcgis_services/rest.py", "symbol": "def apply_edits",
+       "test": "tests/test_arcgis_services.py", "test_has": "a read-only service refusing edits"}]},
+    "offline-maps": {"checks": [
+      {"kind": "code", "path": "app/plugins/biruni/share/offline_maps_ui.py", "symbol": "def basemap_ui",
+       "test": "tests/test_pmtiles.py", "test_has": "MBTiles"}]},
+    "readiness-scan": {"checks": [
+      {"kind": "code", "path": "app/plugins/biruni/migrate/__init__.py", "symbol": "def open_dialog",
+       "test": "tests/test_migrate.py", "test_has": "missing"}]},
+
+    "terms-table": {"checks": [
+      {"kind": "code", "path": "app/plugins/biruni/learn/dictionary.py", "symbol": "TERMS",
+       "test": "tests/test_site_drafts.py", "test_has": "generated table"}]},
+    "search-ag": {"checks": [
+      {"kind": "code", "path": "app/plugins/biruni/learn/locator.py", "symbol": "return \"ag\"",
+       "test": "tests/test_site_drafts.py", "test_has": "ArcGISNamesFilter"}]},
+    "learn-panel": {"checks": [
+      {"kind": "code", "path": "app/plugins/biruni/learn/lessons.py", "symbol": "def _fill_terms",
+       "test": "tests/test_site_drafts.py", "test_has": "_fill_terms"}]},
+
+    "sde": {"checks": [
+      {"kind": "code", "path": "app/plugins/biruni/arcgis/reader.py", "symbol": "enterprise geodatabase (SDE)",
+       "test": "tests/test_site_drafts.py", "test_has": "enterprise geodatabase (SDE)"}]},
+    "versioning": {"checks": [
+      {"kind": "file", "path": "README.md", "text": "versioning, and some field mappings"},
+      {"kind": "absent", "scope": "app/plugins/biruni", "pattern": "branch.?version",
+       "exclude": ["app/plugins/biruni/i18n/"]}]},
+    "unsupported-layers": {"checks": [
+      {"kind": "code", "path": "app/plugins/biruni/arcgis/reader.py", "symbol": "_UNSUPPORTED",
+       "test": "tests/test_migrate.py", "test_has": "annotation layers are not supported"}]},
+    "gdb-rules": {"checks": [
+      {"kind": "file", "path": "README.md", "text": "geodatabase topology and attribute rules"},
+      {"kind": "code", "path": "app/plugins/biruni/arcgis/reader.py", "symbol": "topology layers are not supported",
+       "test": "tests/test_site_drafts.py", "test_has": "topology layers are not supported"}]},
+    "own-rules": {"checks": [
+      {"kind": "code", "path": "app/plugins/biruni/rules.py", "symbol": "stored in the layer's form configuration",
+       "test": "tests/test_rules.py", "test_has": "constraint"},
+      {"kind": "code", "path": "app/plugins/biruni/algorithms/topology_check.py", "symbol": "class TopologyCheck",
+       "test": "tests/test_quality.py", "test_has": "topologycheck"}]},
+    "esri-basemaps": {"checks": [
+      {"kind": "code", "path": "app/plugins/biruni/arcgis/reader.py", "symbol": "add a basemap from the Basemap button",
+       "test": "tests/test_arcgis.py", "test_has": "World_Imagery"}]},
+
+    "no-addins": {"checks": [
+      {"kind": "absent", "scope": "app/plugins/biruni", "pattern": "esriaddin|import clr\\b|pythonnet",
+       "exclude": ["app/plugins/biruni/i18n/"]}]},
+    "arcade": {"checks": [
+      {"kind": "code", "path": "app/plugins/biruni/arcgis/cim.py", "symbol": "_COMPLEX",
+       "test": "tests/test_arcgis.py", "test_has": "translate_expression"},
+      {"kind": "code", "path": "app/plugins/biruni/arcgis/cim.py", "symbol": "could not be translated exactly",
+       "test": "tests/test_site_drafts.py", "test_has": "translate_expression"}]},
+    "arcpy-count": {"checks": [
+      {"kind": "count", "name": "arcpy-supported"},
+      {"kind": "count", "name": "arcpy-partial"},
+      {"kind": "file", "path": "docs/site/index.html", "text": "on shapefile, GeoPackage and File Geodatabase"}]},
+    "modelbuilder-notes": {"checks": [
+      {"kind": "file", "path": "docs/site/index.html", "text": "A step that cannot be converted stays as a visible note"},
+      {"kind": "code", "path": "app/plugins/biruni/migrate/modelbuilder.py", "symbol": "linear referencing tools",
+       "test": "tests/test_migrate.py", "test_has": "atbx"}]},
+    "symbols-not-identical": {"checks": [
+      {"kind": "code", "path": "app/plugins/biruni/arcgis/cim.py", "symbol": "exact",
+       "test": "tests/test_arcgis_layouts.py", "test_has": "layout"}]},
+
+    "windows-only": {"checks": [
+      {"kind": "file", "path": "README.md", "text": "Requires Windows 10/11 64-bit"}]},
+    "unsigned": {"checks": [
+      {"kind": "file", "path": "docs/site/index.html", "text": "The installer is not code-signed yet"}]},
+    "mdb": {"checks": [
+      {"kind": "code", "path": "app/plugins/biruni/arcgis/reader.py", "symbol": "Microsoft Access Database Engine",
+       "test": "tests/test_site_drafts.py", "test_has": "Microsoft Access Database Engine"}]},
+    "engine-qgis": {"checks": [
+      {"kind": "file", "path": "NOTICE.txt", "text": "Biruni GIS runs on"},
+      {"kind": "code", "path": "app/plugins/biruni/wheel_guard.py", "symbol": "qgis/QGIS #38572",
+       "test": "tests/test_wheel_guard.py", "test_has": "wheel"}]},
+    "no-support": {"checks": [
+      {"kind": "owner", "note": "no support contract and no service-level agreement: a statement of the project owner (section 5 of the review report); the GitHub Issues link is in index.html"},
+      {"kind": "file", "path": "docs/site/index.html", "text": "https://github.com/HatemTarekGIS/biruni-gis/issues"}]},
+    "no-linear-ref": {"checks": [
+      {"kind": "absent", "scope": "app/plugins/biruni", "pattern": "calibrate.?route|event.?table|dynamic.?segment|route.?event|locate.?features.?along",
+       "exclude": ["app/plugins/biruni/i18n/"]}]},
+
+    "exchange-data": {"checks": [
+      {"kind": "code", "path": "app/plugins/biruni/algorithms/export_layers.py", "symbol": "\"ESRI Shapefile\"",
+       "test": "tests/test_algorithms.py", "test_has": "exportlayers"},
+      {"kind": "code", "path": "app/plugins/biruni/algorithms/export_layers.py", "symbol": "\"GPKG\"",
+       "test": "tests/test_algorithms.py", "test_has": "exportlayers"},
+      {"kind": "code", "path": "app/plugins/biruni/algorithms/export_layers.py", "symbol": "\"OpenFileGDB\"",
+       "test": "tests/test_algorithms.py", "test_has": "exportlayers"}]}
+  }
+}

@@ -26,6 +26,7 @@ import uuid
 from qgis.core import (QgsCoordinateTransform, QgsGeometry, QgsProject, QgsRectangle)
 from qgis.PyQt.QtCore import QObject, QTimer, pyqtSignal
 
+from .. import column_keep
 from ..edit_journal import _field_dict, _field_from
 from ..i18n import tr
 from ..secure import crypto
@@ -596,6 +597,7 @@ class Node(QObject):
             if action == "add" and fd and idx < 0:
                 pr.addAttributes([_field_from(fd)])
             elif action == "delete" and idx >= 0:
+                column_keep.keep_direct(lyr, [idx])
                 pr.deleteAttributes([idx])
             elif action == "rename" and idx >= 0 and st.get("new") and pr.fields().indexOf(st["new"]) < 0:
                 pr.renameAttributes({idx: st["new"]})

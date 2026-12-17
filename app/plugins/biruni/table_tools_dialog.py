@@ -78,6 +78,9 @@ class TableToolsDialog(QDialog):
         self.restore_btn = QPushButton(tr("Restore a backup…"))
         self.restore_btn.clicked.connect(self._restore)
         row.addWidget(self.restore_btn)
+        self.copies_btn = QPushButton(tr("Deleted fields…"))
+        self.copies_btn.clicked.connect(self._deleted_fields)
+        row.addWidget(self.copies_btn)
         row.addStretch(1)
         row.addWidget(apply_btn)
         v.addLayout(row)
@@ -169,6 +172,12 @@ class TableToolsDialog(QDialog):
         if res.renamed:
             msg += " " + tr("Labels, styles and expressions that use the old names need the new ones.")
         self._bar().pushSuccess(APP_NAME, msg)
+        self._load_fields()
+
+    def _deleted_fields(self):
+        from .project_ui.column_keep_ui import open_copies
+
+        open_copies(self.plugin, self.layer)
         self._load_fields()
 
     def _restore(self):

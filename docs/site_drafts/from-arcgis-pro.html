@@ -1,0 +1,584 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="biruni-draft" content="ready">
+<title>من ArcGIS Pro إلى Biruni: مكان كل أمر · Biruni GIS</title>
+<meta name="description" content="جدول بأسماء أدوات ArcGIS Pro والأدوات المقابلة لها في Biruni GIS، ومكان كل أداة.">
+<link rel="canonical" href="https://biruni-gis.com/from-arcgis-pro.html">
+<meta property="og:title" content="من ArcGIS Pro إلى Biruni: مكان كل أمر · Biruni GIS">
+<meta property="og:description" content="جدول بأسماء أدوات ArcGIS Pro والأدوات المقابلة لها في Biruni GIS، ومكان كل أداة.">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="icon" href="assets/logo.png">
+<script>
+(function () {
+  var root = document.documentElement;
+  var M = {"en": {"t": "From ArcGIS Pro to Biruni: where each command is · Biruni GIS", "d": "A table of ArcGIS Pro tool names and the matching tools in Biruni GIS, with where to find each one.", "ot": "From ArcGIS Pro to Biruni: where each command is · Biruni GIS", "od": "A table of ArcGIS Pro tool names and the matching tools in Biruni GIS, with where to find each one."}, "ar": {"t": "من ArcGIS Pro إلى Biruni: مكان كل أمر · Biruni GIS", "d": "جدول بأسماء أدوات ArcGIS Pro والأدوات المقابلة لها في Biruni GIS، ومكان كل أداة.", "ot": "من ArcGIS Pro إلى Biruni: مكان كل أمر · Biruni GIS", "od": "جدول بأسماء أدوات ArcGIS Pro والأدوات المقابلة لها في Biruni GIS، ومكان كل أداة."}};
+  function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
+  function meta(sel, v) { var m = document.querySelector(sel); if (m) m.setAttribute("content", v); }
+  function swap(attr, l) {
+    var list = document.querySelectorAll("[data-" + attr + "-ar]"), i, el, name = attr === "alt" ? "alt" : "aria-label";
+    for (i = 0; i < list.length; i++) {
+      el = list[i];
+      if (!el.hasAttribute("data-" + attr + "-en")) el.setAttribute("data-" + attr + "-en", el.getAttribute(name) || "");
+      el.setAttribute(name, el.getAttribute("data-" + attr + "-" + (l === "ar" ? "ar" : "en")));
+    }
+  }
+  function setLang(l) {
+    root.lang = l; root.dir = l === "ar" ? "rtl" : "ltr";
+    document.title = M[l].t;
+    meta('meta[name="description"]', M[l].d);
+    meta('meta[property="og:title"]', M[l].ot);
+    meta('meta[property="og:description"]', M[l].od);
+    swap("alt", l); swap("aria", l);
+  }
+  var q = new URLSearchParams(location.search).get("lang");
+  var saved = store("biruni-site-lang");
+  var nav = (navigator.language || "en").toLowerCase();
+  setLang(q === "ar" || q === "en" ? q : saved || ("ar"));
+  document.addEventListener("DOMContentLoaded", function () { setLang(root.lang); });
+  document.addEventListener("click", function (e) {
+    var t = e.target;
+    while (t && t !== document) {
+      if (t.id === "langBtn") { var l = root.lang === "ar" ? "en" : "ar"; setLang(l); store("biruni-site-lang", l); return; }
+      t = t.parentNode;
+    }
+  });
+})();
+</script>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #FFFFFF;
+  --bg-alt: #F6F8FA;
+  --text: #1F2328;
+  --muted: #59636E;
+  --border: #D0D7DE;
+  --accent: #0E7C74;
+  --accent-hover: #0A635D;
+  --tint: #E6F3F1;
+  --tint-line: #BFDDD9;
+  --ink2: #12343B;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", Tahoma, system-ui, -apple-system, sans-serif;
+  font-size: 17px;
+  line-height: 1.6;
+  overflow-x: clip;
+}
+html[lang="ar"] body { font-size: 17.5px; line-height: 1.8; }
+html[lang="ar"] [data-l="en"],
+html[lang="en"] [data-l="ar"] { display: none !important; }
+h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; }
+html[lang="ar"] h1, html[lang="ar"] h2, html[lang="ar"] h3 { line-height: 1.4; }
+img { max-width: 100%; height: auto; display: block; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { color: var(--accent-hover); text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+.skip { position: absolute; inset-inline-start: 8px; top: -80px; background: #fff; border: 2px solid var(--accent); padding: 8px 14px; border-radius: 6px; z-index: 20; color: var(--text); }
+.skip:focus { top: 8px; text-decoration: none; }
+.ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }
+.mono { font-family: Consolas, ui-monospace, monospace; font-size: 0.92em; }
+.v03 { color: var(--muted); font-size: 0.88em; font-weight: 400; white-space: nowrap; }
+.wrap { margin: 0 auto; padding-inline: 24px; }
+
+/* Header */
+.site-header { background: var(--bg); border-bottom: 1px solid var(--border); }
+.header-inner { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; padding-block: 12px; }
+.brand { display: inline-flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 600; color: var(--text); }
+.brand:hover { color: var(--text); text-decoration: none; }
+.brand img { width: 32px; height: 32px; }
+.nav { margin-inline-start: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; font-size: 15.5px; }
+.nav a { color: var(--text); }
+.nav a:hover { color: var(--accent); }
+.head-act { display: flex; align-items: center; gap: 10px; }
+.lang-btn { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 13px; font: inherit; font-size: 14.5px; font-weight: 500; cursor: pointer; }
+.lang-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Buttons */
+.btn { display: inline-flex; align-items: center; justify-content: center; text-align: center; background: var(--accent); color: #fff; border: 1px solid var(--accent); border-radius: 6px; padding: 11px 22px; font-size: 16px; font-weight: 600; line-height: 1.3; cursor: pointer; }
+.btn:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: #fff; text-decoration: none; }
+.btn-lg { min-height: 56px; padding: 10px 32px; font-size: 18px; }
+.btn-sm { padding: 7px 14px; font-size: 14.5px; }
+.btn-line { background: #fff; color: var(--accent); }
+.btn-line:hover { background: var(--tint); color: var(--accent-hover); border-color: var(--accent); }
+
+/* Images */
+.frame { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: #fff; }
+figcaption { margin-top: 10px; font-size: 14.5px; color: var(--muted); line-height: 1.5; }
+html[lang="ar"] figcaption { line-height: 1.7; }
+.phone { border: 2px solid #1F2328; border-radius: 28px; overflow: hidden; background: #fff; aspect-ratio: 390 / 844; }
+.phone img { width: 100%; height: 100%; object-fit: cover; }
+.phone-s { width: 120px; border-radius: 18px; }
+.phone-m { width: 190px; border-radius: 26px; }
+.phone-l { width: 210px; border-radius: 28px; }
+.sheet-link { display: block; }
+.sheet-link:hover { text-decoration: none; }
+.sheet-ph { aspect-ratio: 1753 / 1240; display: grid; place-items: center; background: var(--bg-alt); color: var(--muted); font-size: 18px; }
+
+/* Video slot */
+.video-link { position: relative; display: block; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: #EFEDE8; }
+.video-link img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.video-link .play { position: absolute; inset: 0; margin: auto; width: 68px; height: 48px; }
+.video-link:hover .play rect { fill: var(--accent-hover); }
+
+/* Lists */
+.plain-list { margin: 0; padding-inline-start: 20px; }
+.plain-list li { margin-bottom: 9px; }
+.plain-list li:last-child { margin-bottom: 0; }
+
+/* Tables */
+.tbl-wrap { overflow-x: auto; }
+table.plain { width: 100%; border-collapse: collapse; background: var(--bg); font-size: 15.5px; line-height: 1.55; }
+table.plain th, table.plain td { border: 1px solid var(--border); padding: 11px 16px; text-align: start; vertical-align: top; }
+table.plain thead th { background: var(--bg-alt); font-weight: 600; }
+table.plain tbody th { font-weight: 600; width: 29%; }
+table.files td, table.files th { vertical-align: middle; }
+table.files small { color: var(--muted); font-size: 14px; }
+.mono.fname { overflow-wrap: anywhere; font-size: 15px; }
+.note { font-size: 14.5px; color: var(--muted); max-width: 80ch; line-height: 1.6; }
+.note strong { color: var(--text); }
+
+/* FAQ */
+.faq-list { max-width: 820px; }
+details { border-top: 1px solid var(--border); }
+details:last-child { border-bottom: 1px solid var(--border); }
+summary { cursor: pointer; font-weight: 600; font-size: 18px; padding-block: 16px; padding-inline: 0 40px; position: relative; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: "+"; position: absolute; inset-inline-end: 6px; top: 12px; font-size: 24px; font-weight: 400; color: var(--accent); }
+details[open] summary::after { content: "\2212"; }
+details p { padding: 0 0 18px; color: var(--muted); max-width: 70ch; }
+
+/* Where (map of visits) */
+.map-box { position: relative; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: #fff; }
+.map-box .world { width: 100%; height: auto; }
+.map-box .dots { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sample-badge { position: absolute; top: 12px; inset-inline-start: 12px; background: #fff; border: 1px solid var(--text); border-radius: 4px; padding: 3px 10px; font-size: 13.5px; font-weight: 600; line-height: 1.4; }
+.where-sum { margin-top: 28px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px 56px; align-items: start; }
+.stats { display: flex; gap: 0; }
+.stats > div { padding-inline-end: 36px; margin-inline-end: 36px; border-inline-end: 1px solid var(--border); }
+.stats > div:last-child { border-inline-end: 0; margin-inline-end: 0; padding-inline-end: 0; }
+.stats dd { font-size: 36px; font-weight: 600; color: var(--accent); line-height: 1.2; font-variant-numeric: tabular-nums; order: -1; }
+.stats dt { color: var(--muted); font-size: 15px; }
+.stats > div { display: flex; flex-direction: column; }
+.smp { color: var(--muted); font-weight: 400; }
+.top-h { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+.top { list-style: none; padding: 0; margin: 0; font-size: 15.5px; }
+.top li { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-top: 1px solid var(--border); }
+.top li:last-child { border-bottom: 1px solid var(--border); }
+.top .n { font-variant-numeric: tabular-nums; font-weight: 600; }
+.size-legend { margin-top: 14px; font-size: 13.5px; color: var(--muted); display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+/* Footer */
+.site-footer { background: var(--bg-alt); border-top: 1px solid var(--border); padding: 36px 0 44px; font-size: 14.5px; color: var(--muted); line-height: 1.65; }
+html[lang="ar"] .site-footer { line-height: 1.85; }
+.foot-links { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; }
+.foot-by { color: var(--text); font-weight: 500; }
+.foot-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.4fr); gap: 32px 48px; }
+.foot-cols .foot-links { flex-direction: column; align-items: flex-start; gap: 8px; }
+.foot-rows .foot-links { margin-bottom: 16px; }
+.foot-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px 48px; }
+
+@media (max-width: 900px) {
+  .where-sum { grid-template-columns: 1fr; }
+  .foot-cols, .foot-two { grid-template-columns: 1fr; }
+}
+@media (max-width: 700px) {
+  .brand { margin-inline-end: auto; }
+  .nav { order: 3; flex-basis: 100%; margin-inline-start: 0; gap: 4px 18px; font-size: 15px; }
+  .header-inner { gap: 8px 12px; padding-block: 10px; }
+}
+@media (max-width: 600px) {
+  body { font-size: 16.5px; }
+  html[lang="ar"] body { font-size: 17px; }
+  .wrap { padding-inline: 16px; }
+  .btn-lg { width: 100%; font-size: 17px; }
+  .stats > div { padding-inline-end: 20px; margin-inline-end: 20px; }
+  .stats dd { font-size: 30px; }
+  .sample-badge { top: 6px; inset-inline-start: 6px; font-size: 12px; padding: 2px 7px; }
+  /* tables become stacked cards */
+  .tbl-wrap { overflow: visible; }
+  table.plain, table.plain tbody, table.plain tr, table.plain th, table.plain td { display: block; width: auto; }
+  table.plain thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  table.plain tr { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 12px; overflow: hidden; background: #fff; }
+  table.plain th, table.plain td { border: 0; padding: 10px 14px; }
+  table.plain tbody th { width: auto; background: var(--bg-alt); border-bottom: 1px solid var(--border); }
+  table.cmp td::before { display: block; font-size: 12.5px; color: var(--muted); font-weight: 400; }
+  table.cmp td:nth-of-type(1)::before { content: "Biruni GIS"; }
+  table.cmp td:nth-of-type(2)::before { content: "Typical commercial desktop GIS"; }
+  html[lang="ar"] table.cmp td:nth-of-type(2)::before { content: "برامج GIS التجارية المعتادة"; }
+  table.files tr { display: grid; grid-template-columns: 1fr 1fr; }
+  table.files td:nth-child(1), table.files td:nth-child(4) { grid-column: 1 / -1; }
+  table.files td { padding: 6px 14px; }
+  table.files td:nth-child(1) { padding-top: 12px; }
+  table.files td:nth-child(4) { padding-bottom: 12px; }
+}
+/* Privacy page */
+.pv { max-width: 860px; margin: 0 auto; padding: 44px 24px 80px; }
+.pv section { padding: 0; }
+html[lang="ar"] .pv section[lang="en"], html[lang="en"] .pv section[lang="ar"] { display: none; }
+.pv h1 { font-size: 36px; line-height: 1.2; font-weight: 700; color: var(--ink2); margin-bottom: 6px; }
+.pv h2 { font-size: 21px; line-height: 1.3; font-weight: 700; color: var(--ink2); margin: 38px 0 8px; }
+.pv p { margin: 0 0 14px; max-width: 72ch; }
+.pv ul { margin: 0 0 14px; padding-inline-start: 22px; max-width: 72ch; }
+.pv li { margin-bottom: 8px; }
+.pv .dim { color: var(--muted); font-size: 14.5px; margin-bottom: 18px; }
+.pv code { font-family: Consolas, ui-monospace, monospace; font-size: 14px; background: var(--bg-alt); border: 1px solid var(--border); padding: 0 5px; border-radius: 4px; }
+.wrap { max-width: 1280px; }
+@media (max-width: 600px) { .pv { padding: 28px 16px 56px; } .pv h1 { font-size: 30px; } }
+.pv [id] { scroll-margin-top: 90px; }
+[hidden] { display: none !important; }
+
+/* Draft pages */
+.pv.wide { max-width: 1120px; }
+.pv .tbl-wrap { margin: 0 0 18px; }
+.pv table.plain { font-size: 15px; }
+.pv table.terms td, .pv table.terms th { overflow-wrap: anywhere; }
+.pv table.terms tbody th { width: 20%; }
+@media (max-width: 600px) { .pv table.terms td[data-h]::before { content: attr(data-h); display: block; font-size: 12.5px; color: var(--muted); } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main"><span data-l="en">Skip to content</span><span data-l="ar">تخطَّ إلى المحتوى</span></a>
+<header class="site-header" id="top">
+  <div class="wrap header-inner">
+    <a class="brand" href="./"><img src="assets/logo.png" alt="" width="32" height="32">Biruni GIS</a>
+    <nav class="nav" aria-label="Main">
+      <a href="./#features"><span data-l="en">Features</span><span data-l="ar">المزايا</span></a>
+      <a href="./#field"><span data-l="en">Field</span><span data-l="ar">الميدان</span></a>
+      <a href="./#arcgis"><span data-l="en">Coming from ArcGIS</span><span data-l="ar">قادم من ArcGIS</span></a>
+      <a href="./#faq"><span data-l="en">FAQ</span><span data-l="ar">أسئلة</span></a>
+      <a href="https://github.com/HatemTarekGIS/biruni-gis">GitHub</a>
+    </nav>
+    <div class="head-act">
+      <button class="lang-btn" id="langBtn" type="button" lang="en" aria-label="Language"><span data-l="en">العربية</span><span data-l="ar">English</span></button>
+      <a class="btn btn-sm" href="./#download"><span data-l="en">Download</span><span data-l="ar">التنزيل</span></a>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="pv wide">
+<section lang="en" dir="ltr">
+<h1>From ArcGIS Pro to Biruni: where each command is</h1>
+<p class="dim" data-claim="none">Last updated: 17 December 2026</p>
+
+<p data-claim="terms-table">This table lists the ArcGIS Pro names that Biruni GIS recognises and where the matching tool is. A pair means the same job, not always the same way of working: when the way differs, the last column says so.</p>
+
+<h2>Finding a tool by its Pro name</h2>
+<ul>
+<li data-claim="search-ag">Type the Pro name in the search box. To see only the ArcGIS names, start with <span class="mono ltr">ag</span> and a space.</li>
+<li data-claim="learn-panel">The Learn panel has this list and more search words as a dictionary page.</li>
+</ul>
+
+<h2>The table</h2>
+<!-- TERMS:BEGIN -->
+<div class="tbl-wrap"><table class="plain terms">
+<thead><tr><th scope="col">ArcGIS Pro</th><th scope="col">Biruni GIS</th><th scope="col">Where</th><th scope="col">Note</th></tr></thead>
+<tbody>
+<tr><th scope="row"><span class="ltr">Add Geometry Attributes</span></th><td data-h="Biruni GIS">Add area, length and coordinates</td><td data-h="Where">Toolbox: Survey &amp; CAD</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Add Join</span></th><td data-h="Biruni GIS">Join attributes by field value</td><td data-h="Where">Toolbox: Join &amp; attributes</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Append</span></th><td data-h="Biruni GIS">Merge vector layers</td><td data-h="Where">Toolbox: Overlay</td><td data-h="Note">Biruni writes a new merged layer instead of changing the target.</td></tr>
+<tr><th scope="row"><span class="ltr">Aspect</span></th><td data-h="Biruni GIS">Aspect</td><td data-h="Where">Toolbox: Raster &amp; terrain</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Basin</span></th><td data-h="Biruni GIS">Streams and watersheds from a DEM</td><td data-h="Where">Toolbox: Hydrology</td><td data-h="Note">Biruni draws the streams with their Strahler order in one step.</td></tr>
+<tr><th scope="row"><span class="ltr">Buffer</span></th><td data-h="Biruni GIS">Buffer</td><td data-h="Where">Toolbox: Proximity</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Build Parcel Fabric</span></th><td data-h="Biruni GIS">Plots from loose lines</td><td data-h="Where">Toolbox: Engineering office</td><td data-h="Note">Biruni has no parcel fabric: this builds plain plot polygons.</td></tr>
+<tr><th scope="row"><span class="ltr">CAD To Geodatabase</span></th><td data-h="Biruni GIS">CAD to GIS</td><td data-h="Where">Toolbox: Import</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Calculate Field</span></th><td data-h="Biruni GIS">Field Calculator</td><td data-h="Where">Edit tab, Attributes group</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Calculate Geometry Attributes</span></th><td data-h="Biruni GIS">Add area, length and coordinates</td><td data-h="Where">Toolbox: Survey &amp; CAD</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Catalog Pane</span></th><td data-h="Biruni GIS">Project Catalog</td><td data-h="Where">View tab, Panels group</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Check Geometry</span></th><td data-h="Biruni GIS">Check validity</td><td data-h="Where">Toolbox: Quality &amp; topology</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Clip</span></th><td data-h="Biruni GIS">Clip</td><td data-h="Where">Toolbox: Overlay</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Clip Raster</span></th><td data-h="Biruni GIS">Clip raster by extent</td><td data-h="Where">Toolbox: Raster &amp; terrain</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Closest Facility</span></th><td data-h="Biruni GIS">Closest facility (roads)</td><td data-h="Where">Toolbox: Networks</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Conditional Formatting</span></th><td data-h="Biruni GIS">Highlight Cells</td><td data-h="Where">Edit tab, Attributes group, Table Tools menu</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Contents Pane</span></th><td data-h="Biruni GIS">Layers</td><td data-h="Where">View tab, Panels group</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Contour</span></th><td data-h="Biruni GIS">Contour</td><td data-h="Where">Toolbox: Raster &amp; terrain</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Contour Annotation</span></th><td data-h="Biruni GIS">Contour Labels</td><td data-h="Where">Share tab, Map Design group, Label Tools menu</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Convert Time Field</span></th><td data-h="Biruni GIS">Convert dates between calendars</td><td data-h="Where">Toolbox: Quality &amp; topology</td><td data-h="Note">Gregorian, Hijri, Jalali (Persian), Thai and Ethiopian calendars.</td></tr>
+<tr><th scope="row"><span class="ltr">Coordinate Conversion</span></th><td data-h="Biruni GIS">Coordinates</td><td data-h="Where">Home tab, Inquiry group</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Copy Python Command</span></th><td data-h="Biruni GIS">Steps to Script</td><td data-h="Where">Analysis tab, Automation group, History &amp; Scripts menu</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Cut Fill</span></th><td data-h="Biruni GIS">Stockpile and cut / fill volume</td><td data-h="Where">Toolbox: Raster &amp; terrain</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Data Reviewer</span></th><td data-h="Biruni GIS">Check My Data</td><td data-h="Where">Quality tab, Check group</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Define Code Page</span></th><td data-h="Biruni GIS">Fix text encoding (any language)</td><td data-h="Where">Toolbox: Quality &amp; topology</td><td data-h="Note">Any language: Korean, Thai, Chinese, Hebrew, Turkish, Cyrillic…</td></tr>
+<tr><th scope="row"><span class="ltr">Define Code Page</span></th><td data-h="Biruni GIS">Fix Arabic text in a layer</td><td data-h="Where">Toolbox: Quality &amp; topology</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Define Projection</span></th><td data-h="Biruni GIS">Assign projection</td><td data-h="Where">Toolbox, all tools: Vector general</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Define Projection</span></th><td data-h="Biruni GIS">What coordinate system is this?</td><td data-h="Where">Toolbox: Engineering office</td><td data-h="Note">Not sure which one? Biruni tries them all and ranks them.</td></tr>
+<tr><th scope="row"><span class="ltr">Delete Identical</span></th><td data-h="Biruni GIS">Delete duplicate geometries</td><td data-h="Where">Toolbox: Quality &amp; topology</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Density-based Clustering</span></th><td data-h="Biruni GIS">DBSCAN clustering</td><td data-h="Where">Toolbox: Statistics &amp; patterns</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Detect Feature Changes</span></th><td data-h="Biruni GIS">Compare two versions of a layer</td><td data-h="Where">Toolbox: Engineering office</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Dissolve</span></th><td data-h="Biruni GIS">Dissolve</td><td data-h="Where">Toolbox: Overlay</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Divide (Parcel Fabric)</span></th><td data-h="Biruni GIS">Subdivide Parcel</td><td data-h="Where">Toolbox: Survey &amp; CAD</td><td data-h="Note">Biruni has no parcel fabric: this divides a plain polygon into plots.</td></tr>
+<tr><th scope="row"><span class="ltr">Domains</span></th><td data-h="Biruni GIS">Field Rules</td><td data-h="Where">Edit tab, Attributes group, Table Tools menu</td><td data-h="Note">Lists of allowed values and ranges are set per field.</td></tr>
+<tr><th scope="row"><span class="ltr">Editor Tracking</span></th><td data-h="Biruni GIS">Activity Report</td><td data-h="Where">Share tab, Reports group</td><td data-h="Note">Biruni records the work on the whole project, with an Excel report.</td></tr>
+<tr><th scope="row"><span class="ltr">Erase</span></th><td data-h="Biruni GIS">Difference</td><td data-h="Where">Toolbox: Overlay</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Excel To Table</span></th><td data-h="Biruni GIS">Excel / CSV to Points</td><td data-h="Where">Data tab, Add group</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Export Attachments</span></th><td data-h="Biruni GIS">Export photos and attachments</td><td data-h="Where">Toolbox: Project</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Export Features</span></th><td data-h="Biruni GIS">Save vector features to file</td><td data-h="Where">Toolbox: Convert</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Export Layout</span></th><td data-h="Biruni GIS">Map Studio</td><td data-h="Where">Share tab, Picture or PDF group</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Export to Python</span></th><td data-h="Biruni GIS">Steps to Script</td><td data-h="Where">Analysis tab, Automation group, History &amp; Scripts menu</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Extract By Mask</span></th><td data-h="Biruni GIS">Clip raster by mask layer</td><td data-h="Where">Toolbox: Raster &amp; terrain</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Extract Values To Points</span></th><td data-h="Biruni GIS">Sample raster values</td><td data-h="Where">Toolbox: Raster &amp; terrain</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Feature Class To Feature Class</span></th><td data-h="Biruni GIS">Save vector features to file</td><td data-h="Where">Toolbox: Convert</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Feature Class To Geodatabase</span></th><td data-h="Biruni GIS">Export layers to a folder</td><td data-h="Where">Toolbox: Project</td><td data-h="Note">Choose Esri File Geodatabase as the format.</td></tr>
+<tr><th scope="row"><span class="ltr">Feature Compare</span></th><td data-h="Biruni GIS">Compare two versions of a layer</td><td data-h="Where">Toolbox: Engineering office</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Feature To Line</span></th><td data-h="Biruni GIS">Polygons to lines</td><td data-h="Where">Toolbox: Convert</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Feature To Point</span></th><td data-h="Biruni GIS">Centroids</td><td data-h="Where">Toolbox: Convert</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Feature To Polygon</span></th><td data-h="Biruni GIS">Polygonize</td><td data-h="Where">Toolbox: Convert</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Feature To Polygon</span></th><td data-h="Biruni GIS">Plots from loose lines</td><td data-h="Where">Toolbox: Engineering office</td><td data-h="Note">From loose CAD lines, with plot numbers.</td></tr>
+<tr><th scope="row"><span class="ltr">Feature Vertices To Points</span></th><td data-h="Biruni GIS">Extract vertices</td><td data-h="Where">Toolbox: Convert</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Field Maps</span></th><td data-h="Biruni GIS">Send to Field</td><td data-h="Where">Data tab, Field work group</td><td data-h="Note">Biruni prepares the project for QField, a free field app.</td></tr>
+<tr><th scope="row"><span class="ltr">Flow Accumulation</span></th><td data-h="Biruni GIS">Flow direction, accumulation and basins (GRASS)</td><td data-h="Where">Toolbox: Hydrology</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Flow Direction</span></th><td data-h="Biruni GIS">Flow direction, accumulation and basins (GRASS)</td><td data-h="Where">Toolbox: Hydrology</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Frequency</span></th><td data-h="Biruni GIS">Statistics by categories</td><td data-h="Where">Toolbox: Statistics &amp; patterns</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Generate Near Table</span></th><td data-h="Biruni GIS">Distance matrix</td><td data-h="Where">Toolbox: Proximity</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Geocode Addresses</span></th><td data-h="Biruni GIS">Batch Nominatim geocoder</td><td data-h="Where">Toolbox: Grids &amp; maps</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Geoprocessing Pane</span></th><td data-h="Biruni GIS">Toolbox</td><td data-h="Where">Analysis tab, Geoprocessing group</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Georeference</span></th><td data-h="Biruni GIS">Georeferencer</td><td data-h="Where">Data tab, CAD &amp; Imagery group</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Go To XY</span></th><td data-h="Biruni GIS">Coordinates</td><td data-h="Where">Home tab, Inquiry group</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Ground To Grid</span></th><td data-h="Biruni GIS">Ground ↔ grid coordinates</td><td data-h="Where">Toolbox: Survey &amp; CAD</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Hillshade</span></th><td data-h="Biruni GIS">Hillshade</td><td data-h="Where">Toolbox: Raster &amp; terrain</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">IDW</span></th><td data-h="Biruni GIS">IDW interpolation</td><td data-h="Where">Toolbox: Raster &amp; terrain</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Interpolate Shape</span></th><td data-h="Biruni GIS">Elevation profile along lines</td><td data-h="Where">Toolbox: Raster &amp; terrain</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Intersect</span></th><td data-h="Biruni GIS">Intersection</td><td data-h="Where">Toolbox: Overlay</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Join Field</span></th><td data-h="Biruni GIS">Join attributes by field value</td><td data-h="Where">Toolbox: Join &amp; attributes</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Kernel Density</span></th><td data-h="Biruni GIS">Heatmap (Kernel Density Estimation)</td><td data-h="Where">Toolbox: Statistics &amp; patterns</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">KML To Layer</span></th><td data-h="Biruni GIS">Open KML / KMZ (with colours)</td><td data-h="Where">Data tab, Add group</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">LandXML To TIN</span></th><td data-h="Biruni GIS">Open LandXML (points, surfaces, parcels)</td><td data-h="Where">Toolbox: Import</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Layer To KML</span></th><td data-h="Biruni GIS">Google Earth Tour</td><td data-h="Where">Share tab, Export Data group, Export Layers menu</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Living Atlas</span></th><td data-h="Biruni GIS">Download Overture Maps data</td><td data-h="Where">Toolbox: Free open data</td><td data-h="Note">Buildings, places and roads of the whole world (Overture Maps).</td></tr>
+<tr><th scope="row"><span class="ltr">Living Atlas</span></th><td data-h="Biruni GIS">Open Data</td><td data-h="Where">Data tab, Open Data group</td><td data-h="Note">Free open data: OpenStreetMap, satellite images, elevation, land cover.</td></tr>
+<tr><th scope="row"><span class="ltr">Locate</span></th><td data-h="Biruni GIS">Coordinates</td><td data-h="Where">Home tab, Inquiry group</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Map Notes</span></th><td data-h="Biruni GIS">Send for Review</td><td data-h="Where">Teamwork tab, Review &amp; Match group</td><td data-h="Note">Reviewers comment on the map without an account.</td></tr>
+<tr><th scope="row"><span class="ltr">Map Series</span></th><td data-h="Biruni GIS">Export atlas layout as PDF (single file)</td><td data-h="Where">Toolbox: Grids &amp; maps</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Merge</span></th><td data-h="Biruni GIS">Merge vector layers</td><td data-h="Where">Toolbox: Overlay</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Minimum Bounding Geometry</span></th><td data-h="Biruni GIS">Minimum bounding geometry</td><td data-h="Where">Toolbox: Proximity</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">ModelBuilder</span></th><td data-h="Biruni GIS">Model Designer</td><td data-h="Where">Analysis tab, Automation group</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Mosaic To New Raster</span></th><td data-h="Biruni GIS">Merge</td><td data-h="Where">Toolbox: Raster &amp; terrain</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Multipart To Singlepart</span></th><td data-h="Biruni GIS">Multipart to singleparts</td><td data-h="Where">Toolbox: Convert</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Multiple Ring Buffer</span></th><td data-h="Biruni GIS">Multi-ring buffer (constant distance)</td><td data-h="Where">Toolbox: Proximity</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Near</span></th><td data-h="Biruni GIS">Join attributes by nearest</td><td data-h="Where">Toolbox: Proximity</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">New Layout</span></th><td data-h="Biruni GIS">Map Studio</td><td data-h="Where">Share tab, Picture or PDF group</td><td data-h="Note">Map Studio builds the whole layout from what the map is for.</td></tr>
+<tr><th scope="row"><span class="ltr">New Layout</span></th><td data-h="Biruni GIS">New Layout</td><td data-h="Where">Share tab, Picture or PDF group, Layouts menu</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">OD Cost Matrix</span></th><td data-h="Biruni GIS">Origin-destination matrix (roads)</td><td data-h="Where">Toolbox: Networks</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Open ArcGIS Pro Project</span></th><td data-h="Biruni GIS">Open ArcGIS Project</td><td data-h="Where">Data tab, Add group</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Package Project</span></th><td data-h="Biruni GIS">Package as ZIP</td><td data-h="Where">Data tab, Project Data group</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Points To Line</span></th><td data-h="Biruni GIS">Points to path</td><td data-h="Where">Toolbox: Convert</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Polygon To Raster</span></th><td data-h="Biruni GIS">Rasterize (vector to raster)</td><td data-h="Where">Toolbox: Raster &amp; terrain</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Project</span></th><td data-h="Biruni GIS">Reproject layer</td><td data-h="Where">Toolbox: Convert</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Raster Calculator</span></th><td data-h="Biruni GIS">Raster Calculator</td><td data-h="Where">Analysis tab, Measure group</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Raster To Polygon</span></th><td data-h="Biruni GIS">Polygonize (raster to vector)</td><td data-h="Where">Toolbox: Raster &amp; terrain</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Raster To Tiles</span></th><td data-h="Biruni GIS">Imagery for CAD (tiles with world files)</td><td data-h="Where">Toolbox: Survey &amp; CAD</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Reclassify</span></th><td data-h="Biruni GIS">Reclassify by table</td><td data-h="Where">Toolbox: Raster &amp; terrain</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Reorder Fields</span></th><td data-h="Biruni GIS">Table Tools</td><td data-h="Where">Edit tab, Attributes group</td><td data-h="Note">Permanently - in the data, with a backup.</td></tr>
+<tr><th scope="row"><span class="ltr">Repair Data Source</span></th><td data-h="Biruni GIS">Project Doctor</td><td data-h="Where">Home tab, Project group</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Repair Geometry</span></th><td data-h="Biruni GIS">Fix geometries</td><td data-h="Where">Toolbox: Quality &amp; topology</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Route</span></th><td data-h="Biruni GIS">Shortest path (point to point)</td><td data-h="Where">Toolbox: Networks</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Select Layer By Attribute</span></th><td data-h="Biruni GIS">By Attributes</td><td data-h="Where">Home tab, Selection group</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Select Layer By Location</span></th><td data-h="Biruni GIS">By Location</td><td data-h="Where">Home tab, Selection group</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Service Area</span></th><td data-h="Biruni GIS">Service area (from point)</td><td data-h="Where">Toolbox: Networks</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Share As Web Map</span></th><td data-h="Biruni GIS">Web Map</td><td data-h="Where">Share tab, Interactive Map group</td><td data-h="Note">A single web page you can send - no server needed.</td></tr>
+<tr><th scope="row"><span class="ltr">Slope</span></th><td data-h="Biruni GIS">Slope</td><td data-h="Where">Toolbox: Raster &amp; terrain</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Spatial Join</span></th><td data-h="Biruni GIS">Join attributes by location</td><td data-h="Where">Toolbox: Join &amp; attributes</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Spell Check</span></th><td data-h="Biruni GIS">Find spelling variants</td><td data-h="Where">Toolbox: Quality &amp; topology</td><td data-h="Note">Also finds names written differently in Arabic.</td></tr>
+<tr><th scope="row"><span class="ltr">Split By Attributes</span></th><td data-h="Biruni GIS">Split vector layer</td><td data-h="Where">Toolbox: Select &amp; extract</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Split Line At Vertices</span></th><td data-h="Biruni GIS">Explode lines</td><td data-h="Where">Toolbox: Convert</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Stack Profile</span></th><td data-h="Biruni GIS">Elevation profile along lines</td><td data-h="Where">Toolbox: Raster &amp; terrain</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Stream Order</span></th><td data-h="Biruni GIS">Streams and watersheds from a DEM</td><td data-h="Where">Toolbox: Hydrology</td><td data-h="Note">Biruni draws the streams with their Strahler order in one step.</td></tr>
+<tr><th scope="row"><span class="ltr">Stream To Feature</span></th><td data-h="Biruni GIS">Streams and watersheds from a DEM</td><td data-h="Where">Toolbox: Hydrology</td><td data-h="Note">Biruni draws the streams with their Strahler order in one step.</td></tr>
+<tr><th scope="row"><span class="ltr">Summarize Within</span></th><td data-h="Biruni GIS">Join attributes by location (summary)</td><td data-h="Where">Toolbox: Join &amp; attributes</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Summary Statistics</span></th><td data-h="Biruni GIS">Statistics by categories</td><td data-h="Where">Toolbox: Statistics &amp; patterns</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Surface Volume</span></th><td data-h="Biruni GIS">Stockpile and cut / fill volume</td><td data-h="Where">Toolbox: Raster &amp; terrain</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Symbology Pane</span></th><td data-h="Biruni GIS">Styling</td><td data-h="Where">View tab, Panels group</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Symmetrical Difference</span></th><td data-h="Biruni GIS">Symmetrical difference</td><td data-h="Where">Toolbox: Overlay</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Table To Excel</span></th><td data-h="Biruni GIS">Export to spreadsheet</td><td data-h="Where">Toolbox: Convert</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Thiessen Polygons</span></th><td data-h="Biruni GIS">Voronoi polygons</td><td data-h="Where">Toolbox: Proximity</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Transform (Spatial Adjustment)</span></th><td data-h="Biruni GIS">Move CAD/Scan to Real Coordinates</td><td data-h="Where">Toolbox: Survey &amp; CAD</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Traverse</span></th><td data-h="Biruni GIS">COGO</td><td data-h="Where">Edit tab, Survey group</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Union</span></th><td data-h="Biruni GIS">Union</td><td data-h="Where">Toolbox: Overlay</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Validate Data (Data Reviewer checks)</span></th><td data-h="Biruni GIS">Check a delivery against the spec</td><td data-h="Where">Toolbox: Engineering office</td><td data-h="Note">The rules come from an Excel spec sheet.</td></tr>
+<tr><th scope="row"><span class="ltr">Validate Topology</span></th><td data-h="Biruni GIS">Topology rules</td><td data-h="Where">Toolbox: Quality &amp; topology</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Viewshed</span></th><td data-h="Biruni GIS">Viewshed</td><td data-h="Where">Toolbox: Raster &amp; terrain</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">Watershed</span></th><td data-h="Biruni GIS">Watershed above an outlet point (GRASS)</td><td data-h="Where">Toolbox: Hydrology</td><td data-h="Note"></td></tr>
+<tr><th scope="row"><span class="ltr">XY Table To Point</span></th><td data-h="Biruni GIS">Excel / CSV to Points</td><td data-h="Where">Data tab, Add group</td><td data-h="Note">Biruni finds the coordinate columns by itself.</td></tr>
+<tr><th scope="row"><span class="ltr">Zonal Statistics As Table</span></th><td data-h="Biruni GIS">Zonal statistics</td><td data-h="Where">Toolbox: Raster &amp; terrain</td><td data-h="Note"></td></tr>
+</tbody></table></div>
+<!-- TERMS:END -->
+
+<h2>What is not in the table</h2>
+<p data-claim="none">Some Pro tools have no tool of the same name in Biruni GIS, and some rows match the job only in part. What Biruni GIS does not do is on the <a href="limits.html">limits page</a>.</p>
+</section>
+<section lang="ar" dir="rtl">
+<h1>من ArcGIS Pro إلى Biruni: مكان كل أمر</h1>
+<p class="dim" data-claim="none">آخر تحديث: 17 ديسمبر 2026</p>
+
+<p data-claim="terms-table">يسرد هذا الجدول أسماء أدوات ArcGIS Pro التي يتعرف عليها Biruni GIS ومكان الأداة المقابلة. والمقابلة هنا بالعمل الذي تؤديه الأداة، وليس بالضرورة بطريقة العمل نفسها: وحين تختلف الطريقة تبيّن خانة الملاحظة ذلك.</p>
+
+<h2>العثور على أداة باسمها في Pro</h2>
+<ul>
+<li data-claim="search-ag">اكتب اسم الأداة في Pro داخل مربع البحث. ولعرض أسماء ArcGIS وحدها ابدأ بالرمز <span class="mono ltr">ag</span> ثم مسافة.</li>
+<li data-claim="learn-panel">وفي لوحة «تعلّم» صفحة قاموس فيها هذه القائمة وكلمات بحث أخرى.</li>
+</ul>
+
+<h2>الجدول</h2>
+<!-- TERMS:BEGIN -->
+<div class="tbl-wrap"><table class="plain terms">
+<thead><tr><th scope="col">ArcGIS Pro</th><th scope="col">Biruni GIS</th><th scope="col">المكان</th><th scope="col">ملاحظة</th></tr></thead>
+<tbody>
+<tr><th scope="row"><span class="ltr">Add Geometry Attributes</span></th><td data-h="Biruni GIS">إضافة المساحة والطول والإحداثيات</td><td data-h="المكان">صندوق الأدوات: «المساحة والكاد»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Add Join</span></th><td data-h="Biruni GIS">ربط السمات حسب قيمة الحقل</td><td data-h="المكان">صندوق الأدوات: «الربط والسمات»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Append</span></th><td data-h="Biruni GIS">دمج طبقات المتجهات</td><td data-h="المكان">صندوق الأدوات: «التراكب»</td><td data-h="ملاحظة">يكتب Biruni طبقة جديدة مدمجة بدلًا من تغيير الطبقة الهدف.</td></tr>
+<tr><th scope="row"><span class="ltr">Aspect</span></th><td data-h="Biruni GIS">مظهر</td><td data-h="المكان">صندوق الأدوات: «الشبكيات والتضاريس»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Basin</span></th><td data-h="Biruni GIS">المجاري والأحواض من نموذج الارتفاعات</td><td data-h="المكان">صندوق الأدوات: «الهيدرولوجي (المياه والأحواض)»</td><td data-h="ملاحظة">يرسم Biruni المجاري بترتيب Strahler في خطوة واحدة.</td></tr>
+<tr><th scope="row"><span class="ltr">Buffer</span></th><td data-h="Biruni GIS">منطقة عازلة</td><td data-h="المكان">صندوق الأدوات: «القرب والمسافات»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Build Parcel Fabric</span></th><td data-h="Biruni GIS">قطع من خطوط متفرقة</td><td data-h="المكان">صندوق الأدوات: «المكتب الهندسي»</td><td data-h="ملاحظة">لا يوجد في Biruni نموذج Parcel Fabric؛ تبني هذه الأداة مضلعات قطع عادية.</td></tr>
+<tr><th scope="row"><span class="ltr">CAD To Geodatabase</span></th><td data-h="Biruni GIS">من الكاد إلى GIS</td><td data-h="المكان">صندوق الأدوات: «الاستيراد»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Calculate Field</span></th><td data-h="Biruni GIS">حاسبة الحقول</td><td data-h="المكان">تبويب «تحرير»، مجموعة «السمات»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Calculate Geometry Attributes</span></th><td data-h="Biruni GIS">إضافة المساحة والطول والإحداثيات</td><td data-h="المكان">صندوق الأدوات: «المساحة والكاد»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Catalog Pane</span></th><td data-h="Biruni GIS">فهرس المشروع</td><td data-h="المكان">تبويب «عرض»، مجموعة «اللوحات»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Check Geometry</span></th><td data-h="Biruni GIS">التحقق من الصحة</td><td data-h="المكان">صندوق الأدوات: «الجودة والطوبولوجيا»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Clip</span></th><td data-h="Biruni GIS">قص</td><td data-h="المكان">صندوق الأدوات: «التراكب»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Clip Raster</span></th><td data-h="Biruni GIS">قص طبقة شبكية حسب النطاق</td><td data-h="المكان">صندوق الأدوات: «الشبكيات والتضاريس»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Closest Facility</span></th><td data-h="Biruni GIS">أقرب منشأة (عبر الطرق)</td><td data-h="المكان">صندوق الأدوات: «الشبكات»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Conditional Formatting</span></th><td data-h="Biruni GIS">تلوين الخلايا</td><td data-h="المكان">تبويب «تحرير»، مجموعة «السمات»، قائمة «أدوات الجدول»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Contents Pane</span></th><td data-h="Biruni GIS">الطبقات</td><td data-h="المكان">تبويب «عرض»، مجموعة «اللوحات»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Contour</span></th><td data-h="Biruni GIS">خطوط الكنتور</td><td data-h="المكان">صندوق الأدوات: «الشبكيات والتضاريس»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Contour Annotation</span></th><td data-h="Biruni GIS">تسميات الكنتور</td><td data-h="المكان">تبويب «المشاركة»، مجموعة «تصميم الخرائط»، قائمة «أدوات التسميات»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Convert Time Field</span></th><td data-h="Biruni GIS">تحويل التواريخ بين التقاويم</td><td data-h="المكان">صندوق الأدوات: «الجودة والطوبولوجيا»</td><td data-h="ملاحظة">التقويم الميلادي والهجري والشمسي (الفارسي) والتايلاندي والإثيوبي.</td></tr>
+<tr><th scope="row"><span class="ltr">Coordinate Conversion</span></th><td data-h="Biruni GIS">الإحداثيات</td><td data-h="المكان">تبويب «الرئيسية»، مجموعة «الاستعلام»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Copy Python Command</span></th><td data-h="Biruni GIS">خطواتي كنص برمجي</td><td data-h="المكان">تبويب «التحليل»، مجموعة «الأتمتة»، قائمة «السجل والنصوص البرمجية»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Cut Fill</span></th><td data-h="Biruni GIS">حجم الكومة والحفر / الردم</td><td data-h="المكان">صندوق الأدوات: «الشبكيات والتضاريس»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Data Reviewer</span></th><td data-h="Biruni GIS">فحص بياناتي</td><td data-h="المكان">تبويب «الجودة»، مجموعة «فحص»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Define Code Page</span></th><td data-h="Biruni GIS">إصلاح ترميز النصوص (أي لغة)</td><td data-h="المكان">صندوق الأدوات: «الجودة والطوبولوجيا»</td><td data-h="ملاحظة">أي لغة: كوري، تايلاندي، صيني، عبري، تركي، سيريلي…</td></tr>
+<tr><th scope="row"><span class="ltr">Define Code Page</span></th><td data-h="Biruni GIS">إصلاح النصوص العربية في طبقة</td><td data-h="المكان">صندوق الأدوات: «الجودة والطوبولوجيا»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Define Projection</span></th><td data-h="Biruni GIS">تعيين التوقعات</td><td data-h="المكان">صندوق الأدوات، كل الأدوات: «المتجهات: عام»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Define Projection</span></th><td data-h="Biruni GIS">ما نظام الإحداثيات هذا؟</td><td data-h="المكان">صندوق الأدوات: «المكتب الهندسي»</td><td data-h="ملاحظة">لست متأكدًا من النظام؟ يجرّبها Biruni جميعًا ويرتّبها.</td></tr>
+<tr><th scope="row"><span class="ltr">Delete Identical</span></th><td data-h="Biruni GIS">حذف الأشكال الهندسية المكررة</td><td data-h="المكان">صندوق الأدوات: «الجودة والطوبولوجيا»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Density-based Clustering</span></th><td data-h="Biruni GIS">تجميع DBSCAN</td><td data-h="المكان">صندوق الأدوات: «الإحصاءات والأنماط»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Detect Feature Changes</span></th><td data-h="Biruni GIS">مقارنة نسختين من طبقة</td><td data-h="المكان">صندوق الأدوات: «المكتب الهندسي»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Dissolve</span></th><td data-h="Biruni GIS">إذابة</td><td data-h="المكان">صندوق الأدوات: «التراكب»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Divide (Parcel Fabric)</span></th><td data-h="Biruni GIS">تقسيم قطعة أرض</td><td data-h="المكان">صندوق الأدوات: «المساحة والكاد»</td><td data-h="ملاحظة">لا يوجد في Biruni نموذج Parcel Fabric؛ تقسّم هذه الأداة مضلعًا عاديًا إلى قطع.</td></tr>
+<tr><th scope="row"><span class="ltr">Domains</span></th><td data-h="Biruni GIS">قواعد الحقول</td><td data-h="المكان">تبويب «تحرير»، مجموعة «السمات»، قائمة «أدوات الجدول»</td><td data-h="ملاحظة">تُحدَّد قوائم القيم المسموحة والمدى لكل حقل.</td></tr>
+<tr><th scope="row"><span class="ltr">Editor Tracking</span></th><td data-h="Biruni GIS">تقرير النشاط</td><td data-h="المكان">تبويب «المشاركة»، مجموعة «التقارير»</td><td data-h="ملاحظة">يسجّل Biruni العمل على المشروع كله، مع تقرير Excel.</td></tr>
+<tr><th scope="row"><span class="ltr">Erase</span></th><td data-h="Biruni GIS">فرق</td><td data-h="المكان">صندوق الأدوات: «التراكب»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Excel To Table</span></th><td data-h="Biruni GIS">Excel / CSV إلى نقاط</td><td data-h="المكان">تبويب «البيانات»، مجموعة «إضافة»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Export Attachments</span></th><td data-h="Biruni GIS">تصدير الصور والمرفقات</td><td data-h="المكان">صندوق الأدوات: «المشروع»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Export Features</span></th><td data-h="Biruni GIS">حفظ عناصر المتجه في ملف</td><td data-h="المكان">صندوق الأدوات: «التحويل»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Export Layout</span></th><td data-h="Biruni GIS">استوديو الخرائط</td><td data-h="المكان">تبويب «المشاركة»، مجموعة «صورة أو PDF»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Export to Python</span></th><td data-h="Biruni GIS">خطواتي كنص برمجي</td><td data-h="المكان">تبويب «التحليل»، مجموعة «الأتمتة»، قائمة «السجل والنصوص البرمجية»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Extract By Mask</span></th><td data-h="Biruni GIS">قص الطبقة الشبكية بطبقة قناع</td><td data-h="المكان">صندوق الأدوات: «الشبكيات والتضاريس»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Extract Values To Points</span></th><td data-h="Biruni GIS">أخذ عينات من قيم الطبقة الشبكية</td><td data-h="المكان">صندوق الأدوات: «الشبكيات والتضاريس»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Feature Class To Feature Class</span></th><td data-h="Biruni GIS">حفظ عناصر المتجه في ملف</td><td data-h="المكان">صندوق الأدوات: «التحويل»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Feature Class To Geodatabase</span></th><td data-h="Biruni GIS">تصدير الطبقات إلى مجلد</td><td data-h="المكان">صندوق الأدوات: «المشروع»</td><td data-h="ملاحظة">اختر Esri File Geodatabase صيغةً للحفظ.</td></tr>
+<tr><th scope="row"><span class="ltr">Feature Compare</span></th><td data-h="Biruni GIS">مقارنة نسختين من طبقة</td><td data-h="المكان">صندوق الأدوات: «المكتب الهندسي»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Feature To Line</span></th><td data-h="Biruni GIS">مضلعات إلى خطوط</td><td data-h="المكان">صندوق الأدوات: «التحويل»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Feature To Point</span></th><td data-h="Biruni GIS">المراكز الهندسية</td><td data-h="المكان">صندوق الأدوات: «التحويل»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Feature To Polygon</span></th><td data-h="Biruni GIS">تغيير الى المضلع</td><td data-h="المكان">صندوق الأدوات: «التحويل»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Feature To Polygon</span></th><td data-h="Biruni GIS">قطع من خطوط متفرقة</td><td data-h="المكان">صندوق الأدوات: «المكتب الهندسي»</td><td data-h="ملاحظة">من خطوط كاد متفرقة، بأرقام القطع.</td></tr>
+<tr><th scope="row"><span class="ltr">Feature Vertices To Points</span></th><td data-h="Biruni GIS">استخراج الرؤوس</td><td data-h="المكان">صندوق الأدوات: «التحويل»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Field Maps</span></th><td data-h="Biruni GIS">إرسال للميدان</td><td data-h="المكان">تبويب «البيانات»، مجموعة «العمل الميداني»</td><td data-h="ملاحظة">يجهّز Biruni المشروع لـ QField، وهو تطبيق ميداني مجاني.</td></tr>
+<tr><th scope="row"><span class="ltr">Flow Accumulation</span></th><td data-h="Biruni GIS">اتجاه السريان والتراكم والأحواض (GRASS)</td><td data-h="المكان">صندوق الأدوات: «الهيدرولوجي (المياه والأحواض)»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Flow Direction</span></th><td data-h="Biruni GIS">اتجاه السريان والتراكم والأحواض (GRASS)</td><td data-h="المكان">صندوق الأدوات: «الهيدرولوجي (المياه والأحواض)»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Frequency</span></th><td data-h="Biruni GIS">إحصاءات حسب الفئات</td><td data-h="المكان">صندوق الأدوات: «الإحصاءات والأنماط»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Generate Near Table</span></th><td data-h="Biruni GIS">مصفوفة المسافات</td><td data-h="المكان">صندوق الأدوات: «القرب والمسافات»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Geocode Addresses</span></th><td data-h="Biruni GIS">ترميز جغرافي دفعي عبر Nominatim</td><td data-h="المكان">صندوق الأدوات: «الشبكات والخرائط»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Geoprocessing Pane</span></th><td data-h="Biruni GIS">صندوق الأدوات</td><td data-h="المكان">تبويب «التحليل»، مجموعة «المعالجة الجغرافية»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Georeference</span></th><td data-h="Biruni GIS">الإسناد الجغرافي</td><td data-h="المكان">تبويب «البيانات»، مجموعة «CAD والصور»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Go To XY</span></th><td data-h="Biruni GIS">الإحداثيات</td><td data-h="المكان">تبويب «الرئيسية»، مجموعة «الاستعلام»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Ground To Grid</span></th><td data-h="Biruni GIS">إحداثيات الطبيعة ↔ الشبكة (Ground/Grid)</td><td data-h="المكان">صندوق الأدوات: «المساحة والكاد»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Hillshade</span></th><td data-h="Biruni GIS">تظليل التضاريس</td><td data-h="المكان">صندوق الأدوات: «الشبكيات والتضاريس»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">IDW</span></th><td data-h="Biruni GIS"> الاستيفاء IDW</td><td data-h="المكان">صندوق الأدوات: «الشبكيات والتضاريس»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Interpolate Shape</span></th><td data-h="Biruni GIS">قطاع طولي للمناسيب على خطوط</td><td data-h="المكان">صندوق الأدوات: «الشبكيات والتضاريس»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Intersect</span></th><td data-h="Biruni GIS">تقاطع</td><td data-h="المكان">صندوق الأدوات: «التراكب»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Join Field</span></th><td data-h="Biruni GIS">ربط السمات حسب قيمة الحقل</td><td data-h="المكان">صندوق الأدوات: «الربط والسمات»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Kernel Density</span></th><td data-h="Biruni GIS">خريطة حرارية (تقدير كثافة النواة)</td><td data-h="المكان">صندوق الأدوات: «الإحصاءات والأنماط»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">KML To Layer</span></th><td data-h="Biruni GIS">فتح KML / KMZ (بالألوان)</td><td data-h="المكان">تبويب «البيانات»، مجموعة «إضافة»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">LandXML To TIN</span></th><td data-h="Biruni GIS">فتح LandXML (نقاط، أسطح، قطع)</td><td data-h="المكان">صندوق الأدوات: «الاستيراد»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Layer To KML</span></th><td data-h="Biruni GIS">جولة Google Earth</td><td data-h="المكان">تبويب «المشاركة»، مجموعة «تصدير البيانات»، قائمة «تصدير الطبقات»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Living Atlas</span></th><td data-h="Biruni GIS">تنزيل بيانات Overture Maps</td><td data-h="المكان">صندوق الأدوات: «البيانات المفتوحة»</td><td data-h="ملاحظة">مباني وأماكن وطرق العالم كله (Overture Maps).</td></tr>
+<tr><th scope="row"><span class="ltr">Living Atlas</span></th><td data-h="Biruni GIS">بيانات مفتوحة</td><td data-h="المكان">تبويب «البيانات»، مجموعة «البيانات المفتوحة»</td><td data-h="ملاحظة">بيانات مفتوحة مجانية: OpenStreetMap، صور أقمار صناعية، ارتفاعات، غطاء أرضي.</td></tr>
+<tr><th scope="row"><span class="ltr">Locate</span></th><td data-h="Biruni GIS">الإحداثيات</td><td data-h="المكان">تبويب «الرئيسية»، مجموعة «الاستعلام»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Map Notes</span></th><td data-h="Biruni GIS">إرسال للمراجعة</td><td data-h="المكان">تبويب «العمل الجماعي»، مجموعة «المراجعة والمطابقة»</td><td data-h="ملاحظة">يعلّق المراجعون على الخريطة دون حساب.</td></tr>
+<tr><th scope="row"><span class="ltr">Map Series</span></th><td data-h="Biruni GIS">تصدير تخطيط الأطلس بصيغة PDF (ملف واحد)</td><td data-h="المكان">صندوق الأدوات: «الشبكات والخرائط»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Merge</span></th><td data-h="Biruni GIS">دمج طبقات المتجهات</td><td data-h="المكان">صندوق الأدوات: «التراكب»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Minimum Bounding Geometry</span></th><td data-h="Biruni GIS">أصغر شكل هندسي محيط</td><td data-h="المكان">صندوق الأدوات: «القرب والمسافات»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">ModelBuilder</span></th><td data-h="Biruni GIS">مصمم النماذج</td><td data-h="المكان">تبويب «التحليل»، مجموعة «الأتمتة»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Mosaic To New Raster</span></th><td data-h="Biruni GIS">دمج الطبقات الشبكية</td><td data-h="المكان">صندوق الأدوات: «الشبكيات والتضاريس»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Multipart To Singlepart</span></th><td data-h="Biruni GIS">متعدد الأجزاء إلى مفرد الأجزاء</td><td data-h="المكان">صندوق الأدوات: «التحويل»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Multiple Ring Buffer</span></th><td data-h="Biruni GIS">منطقة عازلة متعددة الحلقات (مسافة ثابتة)</td><td data-h="المكان">صندوق الأدوات: «القرب والمسافات»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Near</span></th><td data-h="Biruni GIS">ربط السمات بأقرب عنصر</td><td data-h="المكان">صندوق الأدوات: «القرب والمسافات»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">New Layout</span></th><td data-h="Biruni GIS">استوديو الخرائط</td><td data-h="المكان">تبويب «المشاركة»، مجموعة «صورة أو PDF»</td><td data-h="ملاحظة">يبني استوديو الخرائط اللوحة كلها من غرض الخريطة.</td></tr>
+<tr><th scope="row"><span class="ltr">New Layout</span></th><td data-h="Biruni GIS">تخطيط جديد</td><td data-h="المكان">تبويب «المشاركة»، مجموعة «صورة أو PDF»، قائمة «التخطيطات»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">OD Cost Matrix</span></th><td data-h="Biruni GIS">مصفوفة المسافات بين نقاط الانطلاق والوجهات (عبر الطرق)</td><td data-h="المكان">صندوق الأدوات: «الشبكات»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Open ArcGIS Pro Project</span></th><td data-h="Biruni GIS">فتح مشروع ArcGIS</td><td data-h="المكان">تبويب «البيانات»، مجموعة «إضافة»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Package Project</span></th><td data-h="Biruni GIS">حزم المشروع كملف ZIP</td><td data-h="المكان">تبويب «البيانات»، مجموعة «بيانات المشروع»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Points To Line</span></th><td data-h="Biruni GIS">نقاط إلى مسار</td><td data-h="المكان">صندوق الأدوات: «التحويل»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Polygon To Raster</span></th><td data-h="Biruni GIS">تحويل إلى شبكي (من متجه إلى شبكي)</td><td data-h="المكان">صندوق الأدوات: «الشبكيات والتضاريس»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Project</span></th><td data-h="Biruni GIS">إعادة إسقاط الطبقة</td><td data-h="المكان">صندوق الأدوات: «التحويل»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Raster Calculator</span></th><td data-h="Biruni GIS">حاسبة الشبكيات</td><td data-h="المكان">تبويب «التحليل»، مجموعة «قياس»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Raster To Polygon</span></th><td data-h="Biruni GIS">تحويل إلى مضلعات (من شبكي إلى متجه)</td><td data-h="المكان">صندوق الأدوات: «الشبكيات والتضاريس»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Raster To Tiles</span></th><td data-h="Biruni GIS">صور للكاد (بلاطات مع ملفات World)</td><td data-h="المكان">صندوق الأدوات: «المساحة والكاد»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Reclassify</span></th><td data-h="Biruni GIS">إعادة التصنيف حسب جدول</td><td data-h="المكان">صندوق الأدوات: «الشبكيات والتضاريس»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Reorder Fields</span></th><td data-h="Biruni GIS">أدوات الجدول</td><td data-h="المكان">تبويب «تحرير»، مجموعة «السمات»</td><td data-h="ملاحظة">نهائيًا - في البيانات نفسها، مع نسخة احتياطية.</td></tr>
+<tr><th scope="row"><span class="ltr">Repair Data Source</span></th><td data-h="Biruni GIS">طبيب المشروع</td><td data-h="المكان">تبويب «الرئيسية»، مجموعة «المشروع»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Repair Geometry</span></th><td data-h="Biruni GIS">إصلاح الأشكال الهندسية</td><td data-h="المكان">صندوق الأدوات: «الجودة والطوبولوجيا»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Route</span></th><td data-h="Biruni GIS">أقصر مسار (نقطة إلى نقطة)</td><td data-h="المكان">صندوق الأدوات: «الشبكات»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Select Layer By Attribute</span></th><td data-h="Biruni GIS">حسب السمات</td><td data-h="المكان">تبويب «الرئيسية»، مجموعة «التحديد»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Select Layer By Location</span></th><td data-h="Biruni GIS">حسب الموقع</td><td data-h="المكان">تبويب «الرئيسية»، مجموعة «التحديد»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Service Area</span></th><td data-h="Biruni GIS">منطقة الخدمة (من النقطة)</td><td data-h="المكان">صندوق الأدوات: «الشبكات»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Share As Web Map</span></th><td data-h="Biruni GIS">خريطة ويب</td><td data-h="المكان">تبويب «المشاركة»، مجموعة «خريطة تفاعلية»</td><td data-h="ملاحظة">صفحة ويب واحدة يمكنك إرسالها لأي شخص - دون خادم.</td></tr>
+<tr><th scope="row"><span class="ltr">Slope</span></th><td data-h="Biruni GIS">الانحدار</td><td data-h="المكان">صندوق الأدوات: «الشبكيات والتضاريس»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Spatial Join</span></th><td data-h="Biruni GIS">ربط السمات حسب الموقع</td><td data-h="المكان">صندوق الأدوات: «الربط والسمات»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Spell Check</span></th><td data-h="Biruni GIS">البحث عن اختلافات الإملاء</td><td data-h="المكان">صندوق الأدوات: «الجودة والطوبولوجيا»</td><td data-h="ملاحظة">ويعثر أيضًا على الأسماء المكتوبة بأشكال مختلفة بالعربية.</td></tr>
+<tr><th scope="row"><span class="ltr">Split By Attributes</span></th><td data-h="Biruni GIS">تقسيم طبقة متجهة</td><td data-h="المكان">صندوق الأدوات: «التحديد والاستخلاص»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Split Line At Vertices</span></th><td data-h="Biruni GIS">تفكيك الخطوط</td><td data-h="المكان">صندوق الأدوات: «التحويل»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Stack Profile</span></th><td data-h="Biruni GIS">قطاع طولي للمناسيب على خطوط</td><td data-h="المكان">صندوق الأدوات: «الشبكيات والتضاريس»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Stream Order</span></th><td data-h="Biruni GIS">المجاري والأحواض من نموذج الارتفاعات</td><td data-h="المكان">صندوق الأدوات: «الهيدرولوجي (المياه والأحواض)»</td><td data-h="ملاحظة">يرسم Biruni المجاري بترتيب Strahler في خطوة واحدة.</td></tr>
+<tr><th scope="row"><span class="ltr">Stream To Feature</span></th><td data-h="Biruni GIS">المجاري والأحواض من نموذج الارتفاعات</td><td data-h="المكان">صندوق الأدوات: «الهيدرولوجي (المياه والأحواض)»</td><td data-h="ملاحظة">يرسم Biruni المجاري بترتيب Strahler في خطوة واحدة.</td></tr>
+<tr><th scope="row"><span class="ltr">Summarize Within</span></th><td data-h="Biruni GIS">ربط السمات حسب الموقع (ملخص)</td><td data-h="المكان">صندوق الأدوات: «الربط والسمات»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Summary Statistics</span></th><td data-h="Biruni GIS">إحصاءات حسب الفئات</td><td data-h="المكان">صندوق الأدوات: «الإحصاءات والأنماط»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Surface Volume</span></th><td data-h="Biruni GIS">حجم الكومة والحفر / الردم</td><td data-h="المكان">صندوق الأدوات: «الشبكيات والتضاريس»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Symbology Pane</span></th><td data-h="Biruni GIS">التنسيق</td><td data-h="المكان">تبويب «عرض»، مجموعة «اللوحات»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Symmetrical Difference</span></th><td data-h="Biruni GIS">اختلاف متماثل</td><td data-h="المكان">صندوق الأدوات: «التراكب»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Table To Excel</span></th><td data-h="Biruni GIS">تصدير إلى جدول بيانات</td><td data-h="المكان">صندوق الأدوات: «التحويل»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Thiessen Polygons</span></th><td data-h="Biruni GIS">مضلعات فورونوي</td><td data-h="المكان">صندوق الأدوات: «القرب والمسافات»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Transform (Spatial Adjustment)</span></th><td data-h="Biruni GIS">نقل الكاد/المسح إلى الإحداثيات الحقيقية</td><td data-h="المكان">صندوق الأدوات: «المساحة والكاد»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Traverse</span></th><td data-h="Biruni GIS"><span class="ltr">COGO</span></td><td data-h="المكان">تبويب «تحرير»، مجموعة «المساحة»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Union</span></th><td data-h="Biruni GIS">اتحاد</td><td data-h="المكان">صندوق الأدوات: «التراكب»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Validate Data (Data Reviewer checks)</span></th><td data-h="Biruni GIS">فحص التسليم مقابل كراسة الشروط</td><td data-h="المكان">صندوق الأدوات: «المكتب الهندسي»</td><td data-h="ملاحظة">تأتي الشروط من ملف Excel لكراسة الشروط.</td></tr>
+<tr><th scope="row"><span class="ltr">Validate Topology</span></th><td data-h="Biruni GIS">قواعد الطوبولوجيا</td><td data-h="المكان">صندوق الأدوات: «الجودة والطوبولوجيا»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Viewshed</span></th><td data-h="Biruni GIS">نطاق الرؤية</td><td data-h="المكان">صندوق الأدوات: «الشبكيات والتضاريس»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">Watershed</span></th><td data-h="Biruni GIS">مستجمع المياه أعلى نقطة مخرج (GRASS)</td><td data-h="المكان">صندوق الأدوات: «الهيدرولوجي (المياه والأحواض)»</td><td data-h="ملاحظة"></td></tr>
+<tr><th scope="row"><span class="ltr">XY Table To Point</span></th><td data-h="Biruni GIS">Excel / CSV إلى نقاط</td><td data-h="المكان">تبويب «البيانات»، مجموعة «إضافة»</td><td data-h="ملاحظة">يعثر Biruni على أعمدة الإحداثيات تلقائيًا.</td></tr>
+<tr><th scope="row"><span class="ltr">Zonal Statistics As Table</span></th><td data-h="Biruni GIS">إحصاءات النطاقات</td><td data-h="المكان">صندوق الأدوات: «الشبكيات والتضاريس»</td><td data-h="ملاحظة"></td></tr>
+</tbody></table></div>
+<!-- TERMS:END -->
+
+<h2>ما ليس في الجدول</h2>
+<p data-claim="none">بعض أدوات Pro لا توجد لها أداة بالاسم نفسه في Biruni GIS، وبعض الصفوف تطابق العمل جزئيًا فقط. وما لا يفعله Biruni GIS مذكور في <a href="limits.html">صفحة حدودنا</a>.</p>
+</section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap foot-rows">
+    <div class="foot-links">
+        <a href="https://github.com/HatemTarekGIS/biruni-gis">GitHub</a>
+        <a href="https://github.com/HatemTarekGIS/biruni-gis/releases"><span data-l="en">Releases</span><span data-l="ar">الإصدارات</span></a>
+        <a href="https://github.com/HatemTarekGIS/biruni-gis/issues"><span data-l="en">Report a problem</span><span data-l="ar">أبلغ عن مشكلة</span></a>
+        <a href="privacy.html"><span data-l="en">Privacy policy</span><span data-l="ar">سياسة الخصوصية</span></a>
+        <a href="thanks.html"><span data-l="en">Thank you</span><span data-l="ar">شكر وتقدير</span></a>
+        <span class="foot-by"><span data-l="en">Made by Hatem Tarek</span><span data-l="ar">صنعه حاتم طارق</span></span>
+    </div>
+    <div class="foot-two">
+      <p><span data-l="en">Named after Abu Rayhan al-Biruni (973–1048), who measured the Earth from a mountain top using the dip angle to the horizon, the idea behind the logo.</span><span data-l="ar">سُمّي باسم أبي الريحان البيروني (973–1048) الذي قاس الأرض من قمة جبل بزاوية انخفاض الأفق، وهي الفكرة التي يرسمها الشعار.</span></p>
+      <p><span data-l="en">Biruni GIS is based on QGIS and released under the GNU GPL. “QGIS” is a trademark of QGIS.org; Biruni GIS is an independent project, not endorsed by the QGIS project. ArcGIS is a trademark of its owner; Biruni GIS is not affiliated with or endorsed by it.</span><span data-l="ar">Biruni GIS مبني على QGIS ومنشور برخصة GNU GPL. &rlm;«QGIS» علامة تجارية لـ QGIS.org، وBiruni GIS مشروع مستقل غير معتمد من مشروع QGIS. وArcGIS علامة تجارية لأصحابها، ولا يرتبط بهم Biruni GIS ولا يحظى باعتمادهم.</span></p>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "_about": "Esri sources for the draft pages. No sentence of a page uses one yet: nothing here is verified, because no request to a live site was allowed while the drafts were written. An entry becomes usable when it has verified=true, the date it was read on Esri's page and a quote of at most 25 words, copied from that page. The links come from section 3.10 of the review report of 17 December 2026 (the Arabic plan file in the reports folder of the biruni project).",
+  "sources": [
+    {"id": "esri-concurrent", "url": "https://support.esri.com/en-us/knowledge-base/deprecation-concurrent-use-license-type-and-arcgis-lice-000036856", "claim": "concurrent-use licence type retired (KB 000036856)", "verified": false, "checked": null, "quote": ""},
+    {"id": "esri-arcmap", "url": "https://support.esri.com/en-us/knowledge-base/arcgis-desktop-deprecation-000032677", "claim": "ArcMap retired (KB 000032677)", "verified": false, "checked": null, "quote": ""},
+    {"id": "esri-single-use", "url": "https://support.esri.com/en-us/knowledge-base/what-are-the-single-use-license-changes-for-arcgis-prod-000040190", "claim": "single-use licence changes (KB 000040190)", "verified": false, "checked": null, "quote": ""},
+    {"id": "esri-terms-1110", "url": "https://www.esri.com/content/dam/esrisites/en-us/media/legal/ma-and-prod-spec-scope-of-use-changes/term-changes-web-notice-e300-11-10-26.pdf", "claim": "terms of 10 November 2026: no sharing or pooling of named-user seats", "verified": false, "checked": null, "quote": ""},
+    {"id": "esri-named-offline", "url": "https://pro.arcgis.com/en/pro-app/3.4/get-started/start-arcgis-pro-with-a-named-user-license.htm", "claim": "named-user licence: offline use needs a first sign-in and authorisation on one device (Pro 3.4)", "verified": false, "checked": null, "quote": ""},
+    {"id": "esri-levels", "url": "https://doc.esri.com/en/arcgis-pro/latest/get-started/license-levels.html", "claim": "licence levels of Pro (the level marks of the table were lost in extraction: every row of a levels page must be re-read here)", "verified": false, "checked": null, "quote": ""}
+  ]
+}

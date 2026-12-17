@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="biruni-draft" content="ready">
+<title>Our limits · Biruni GIS</title>
+<meta name="description" content="What Biruni GIS does not do, written plainly: Esri data and services, scripts and add-ins, and how to work in a mixed office.">
+<link rel="canonical" href="https://biruni-gis.com/limits.html">
+<meta property="og:title" content="Our limits · Biruni GIS">
+<meta property="og:description" content="What Biruni GIS does not do, written plainly: Esri data and services, scripts and add-ins, and how to work in a mixed office.">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="icon" href="assets/logo.png">
+<script>
+(function () {
+  var root = document.documentElement;
+  var M = {"en": {"t": "Our limits · Biruni GIS", "d": "What Biruni GIS does not do, written plainly: Esri data and services, scripts and add-ins, and how to work in a mixed office.", "ot": "Our limits · Biruni GIS", "od": "What Biruni GIS does not do, written plainly: Esri data and services, scripts and add-ins, and how to work in a mixed office."}, "ar": {"t": "حدودنا · Biruni GIS", "d": "ما لا يفعله Biruni GIS، مكتوبًا بوضوح: بيانات Esri وخدماتها، والسكربتات والإضافات، والعمل في مكتب مختلط.", "ot": "حدودنا · Biruni GIS", "od": "ما لا يفعله Biruni GIS، مكتوبًا بوضوح: بيانات Esri وخدماتها، والسكربتات والإضافات، والعمل في مكتب مختلط."}};
+  function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
+  function meta(sel, v) { var m = document.querySelector(sel); if (m) m.setAttribute("content", v); }
+  function swap(attr, l) {
+    var list = document.querySelectorAll("[data-" + attr + "-ar]"), i, el, name = attr === "alt" ? "alt" : "aria-label";
+    for (i = 0; i < list.length; i++) {
+      el = list[i];
+      if (!el.hasAttribute("data-" + attr + "-en")) el.setAttribute("data-" + attr + "-en", el.getAttribute(name) || "");
+      el.setAttribute(name, el.getAttribute("data-" + attr + "-" + (l === "ar" ? "ar" : "en")));
+    }
+  }
+  function setLang(l) {
+    root.lang = l; root.dir = l === "ar" ? "rtl" : "ltr";
+    document.title = M[l].t;
+    meta('meta[name="description"]', M[l].d);
+    meta('meta[property="og:title"]', M[l].ot);
+    meta('meta[property="og:description"]', M[l].od);
+    swap("alt", l); swap("aria", l);
+  }
+  var q = new URLSearchParams(location.search).get("lang");
+  var saved = store("biruni-site-lang");
+  var nav = (navigator.language || "en").toLowerCase();
+  setLang(q === "ar" || q === "en" ? q : saved || (nav.indexOf("ar") === 0 ? "ar" : "en"));
+  document.addEventListener("DOMContentLoaded", function () { setLang(root.lang); });
+  document.addEventListener("click", function (e) {
+    var t = e.target;
+    while (t && t !== document) {
+      if (t.id === "langBtn") { var l = root.lang === "ar" ? "en" : "ar"; setLang(l); store("biruni-site-lang", l); return; }
+      t = t.parentNode;
+    }
+  });
+})();
+</script>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #FFFFFF;
+  --bg-alt: #F6F8FA;
+  --text: #1F2328;
+  --muted: #59636E;
+  --border: #D0D7DE;
+  --accent: #0E7C74;
+  --accent-hover: #0A635D;
+  --tint: #E6F3F1;
+  --tint-line: #BFDDD9;
+  --ink2: #12343B;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", Tahoma, system-ui, -apple-system, sans-serif;
+  font-size: 17px;
+  line-height: 1.6;
+  overflow-x: clip;
+}
+html[lang="ar"] body { font-size: 17.5px; line-height: 1.8; }
+html[lang="ar"] [data-l="en"],
+html[lang="en"] [data-l="ar"] { display: none !important; }
+h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; }
+html[lang="ar"] h1, html[lang="ar"] h2, html[lang="ar"] h3 { line-height: 1.4; }
+img { max-width: 100%; height: auto; display: block; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { color: var(--accent-hover); text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+.skip { position: absolute; inset-inline-start: 8px; top: -80px; background: #fff; border: 2px solid var(--accent); padding: 8px 14px; border-radius: 6px; z-index: 20; color: var(--text); }
+.skip:focus { top: 8px; text-decoration: none; }
+.ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }
+.mono { font-family: Consolas, ui-monospace, monospace; font-size: 0.92em; }
+.v03 { color: var(--muted); font-size: 0.88em; font-weight: 400; white-space: nowrap; }
+.wrap { margin: 0 auto; padding-inline: 24px; }
+
+/* Header */
+.site-header { background: var(--bg); border-bottom: 1px solid var(--border); }
+.header-inner { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; padding-block: 12px; }
+.brand { display: inline-flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 600; color: var(--text); }
+.brand:hover { color: var(--text); text-decoration: none; }
+.brand img { width: 32px; height: 32px; }
+.nav { margin-inline-start: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; font-size: 15.5px; }
+.nav a { color: var(--text); }
+.nav a:hover { color: var(--accent); }
+.head-act { display: flex; align-items: center; gap: 10px; }
+.lang-btn { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 13px; font: inherit; font-size: 14.5px; font-weight: 500; cursor: pointer; }
+.lang-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Buttons */
+.btn { display: inline-flex; align-items: center; justify-content: center; text-align: center; background: var(--accent); color: #fff; border: 1px solid var(--accent); border-radius: 6px; padding: 11px 22px; font-size: 16px; font-weight: 600; line-height: 1.3; cursor: pointer; }
+.btn:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: #fff; text-decoration: none; }
+.btn-lg { min-height: 56px; padding: 10px 32px; font-size: 18px; }
+.btn-sm { padding: 7px 14px; font-size: 14.5px; }
+.btn-line { background: #fff; color: var(--accent); }
+.btn-line:hover { background: var(--tint); color: var(--accent-hover); border-color: var(--accent); }
+
+/* Images */
+.frame { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: #fff; }
+figcaption { margin-top: 10px; font-size: 14.5px; color: var(--muted); line-height: 1.5; }
+html[lang="ar"] figcaption { line-height: 1.7; }
+.phone { border: 2px solid #1F2328; border-radius: 28px; overflow: hidden; background: #fff; aspect-ratio: 390 / 844; }
+.phone img { width: 100%; height: 100%; object-fit: cover; }
+.phone-s { width: 120px; border-radius: 18px; }
+.phone-m { width: 190px; border-radius: 26px; }
+.phone-l { width: 210px; border-radius: 28px; }
+.sheet-link { display: block; }
+.sheet-link:hover { text-decoration: none; }
+.sheet-ph { aspect-ratio: 1753 / 1240; display: grid; place-items: center; background: var(--bg-alt); color: var(--muted); font-size: 18px; }
+
+/* Video slot */
+.video-link { position: relative; display: block; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: #EFEDE8; }
+.video-link img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.video-link .play { position: absolute; inset: 0; margin: auto; width: 68px; height: 48px; }
+.video-link:hover .play rect { fill: var(--accent-hover); }
+
+/* Lists */
+.plain-list { margin: 0; padding-inline-start: 20px; }
+.plain-list li { margin-bottom: 9px; }
+.plain-list li:last-child { margin-bottom: 0; }
+
+/* Tables */
+.tbl-wrap { overflow-x: auto; }
+table.plain { width: 100%; border-collapse: collapse; background: var(--bg); font-size: 15.5px; line-height: 1.55; }
+table.plain th, table.plain td { border: 1px solid var(--border); padding: 11px 16px; text-align: start; vertical-align: top; }
+table.plain thead th { background: var(--bg-alt); font-weight: 600; }
+table.plain tbody th { font-weight: 600; width: 29%; }
+table.files td, table.files th { vertical-align: middle; }
+table.files small { color: var(--muted); font-size: 14px; }
+.mono.fname { overflow-wrap: anywhere; font-size: 15px; }
+.note { font-size: 14.5px; color: var(--muted); max-width: 80ch; line-height: 1.6; }
+.note strong { color: var(--text); }
+
+/* FAQ */
+.faq-list { max-width: 820px; }
+details { border-top: 1px solid var(--border); }
+details:last-child { border-bottom: 1px solid var(--border); }
+summary { cursor: pointer; font-weight: 600; font-size: 18px; padding-block: 16px; padding-inline: 0 40px; position: relative; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: "+"; position: absolute; inset-inline-end: 6px; top: 12px; font-size: 24px; font-weight: 400; color: var(--accent); }
+details[open] summary::after { content: "\2212"; }
+details p { padding: 0 0 18px; color: var(--muted); max-width: 70ch; }
+
+/* Where (map of visits) */
+.map-box { position: relative; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: #fff; }
+.map-box .world { width: 100%; height: auto; }
+.map-box .dots { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sample-badge { position: absolute; top: 12px; inset-inline-start: 12px; background: #fff; border: 1px solid var(--text); border-radius: 4px; padding: 3px 10px; font-size: 13.5px; font-weight: 600; line-height: 1.4; }
+.where-sum { margin-top: 28px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px 56px; align-items: start; }
+.stats { display: flex; gap: 0; }
+.stats > div { padding-inline-end: 36px; margin-inline-end: 36px; border-inline-end: 1px solid var(--border); }
+.stats > div:last-child { border-inline-end: 0; margin-inline-end: 0; padding-inline-end: 0; }
+.stats dd { font-size: 36px; font-weight: 600; color: var(--accent); line-height: 1.2; font-variant-numeric: tabular-nums; order: -1; }
+.stats dt { color: var(--muted); font-size: 15px; }
+.stats > div { display: flex; flex-direction: column; }
+.smp { color: var(--muted); font-weight: 400; }
+.top-h { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+.top { list-style: none; padding: 0; margin: 0; font-size: 15.5px; }
+.top li { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-top: 1px solid var(--border); }
+.top li:last-child { border-bottom: 1px solid var(--border); }
+.top .n { font-variant-numeric: tabular-nums; font-weight: 600; }
+.size-legend { margin-top: 14px; font-size: 13.5px; color: var(--muted); display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+/* Footer */
+.site-footer { background: var(--bg-alt); border-top: 1px solid var(--border); padding: 36px 0 44px; font-size: 14.5px; color: var(--muted); line-height: 1.65; }
+html[lang="ar"] .site-footer { line-height: 1.85; }
+.foot-links { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; }
+.foot-by { color: var(--text); font-weight: 500; }
+.foot-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.4fr); gap: 32px 48px; }
+.foot-cols .foot-links { flex-direction: column; align-items: flex-start; gap: 8px; }
+.foot-rows .foot-links { margin-bottom: 16px; }
+.foot-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px 48px; }
+
+@media (max-width: 900px) {
+  .where-sum { grid-template-columns: 1fr; }
+  .foot-cols, .foot-two { grid-template-columns: 1fr; }
+}
+@media (max-width: 700px) {
+  .brand { margin-inline-end: auto; }
+  .nav { order: 3; flex-basis: 100%; margin-inline-start: 0; gap: 4px 18px; font-size: 15px; }
+  .header-inner { gap: 8px 12px; padding-block: 10px; }
+}
+@media (max-width: 600px) {
+  body { font-size: 16.5px; }
+  html[lang="ar"] body { font-size: 17px; }
+  .wrap { padding-inline: 16px; }
+  .btn-lg { width: 100%; font-size: 17px; }
+  .stats > div { padding-inline-end: 20px; margin-inline-end: 20px; }
+  .stats dd { font-size: 30px; }
+  .sample-badge { top: 6px; inset-inline-start: 6px; font-size: 12px; padding: 2px 7px; }
+  /* tables become stacked cards */
+  .tbl-wrap { overflow: visible; }
+  table.plain, table.plain tbody, table.plain tr, table.plain th, table.plain td { display: block; width: auto; }
+  table.plain thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  table.plain tr { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 12px; overflow: hidden; background: #fff; }
+  table.plain th, table.plain td { border: 0; padding: 10px 14px; }
+  table.plain tbody th { width: auto; background: var(--bg-alt); border-bottom: 1px solid var(--border); }
+  table.cmp td::before { display: block; font-size: 12.5px; color: var(--muted); font-weight: 400; }
+  table.cmp td:nth-of-type(1)::before { content: "Biruni GIS"; }
+  table.cmp td:nth-of-type(2)::before { content: "Typical commercial desktop GIS"; }
+  html[lang="ar"] table.cmp td:nth-of-type(2)::before { content: "برامج GIS التجارية المعتادة"; }
+  table.files tr { display: grid; grid-template-columns: 1fr 1fr; }
+  table.files td:nth-child(1), table.files td:nth-child(4) { grid-column: 1 / -1; }
+  table.files td { padding: 6px 14px; }
+  table.files td:nth-child(1) { padding-top: 12px; }
+  table.files td:nth-child(4) { padding-bottom: 12px; }
+}
+/* Privacy page */
+.pv { max-width: 860px; margin: 0 auto; padding: 44px 24px 80px; }
+.pv section { padding: 0; }
+html[lang="ar"] .pv section[lang="en"], html[lang="en"] .pv section[lang="ar"] { display: none; }
+.pv h1 { font-size: 36px; line-height: 1.2; font-weight: 700; color: var(--ink2); margin-bottom: 6px; }
+.pv h2 { font-size: 21px; line-height: 1.3; font-weight: 700; color: var(--ink2); margin: 38px 0 8px; }
+.pv p { margin: 0 0 14px; max-width: 72ch; }
+.pv ul { margin: 0 0 14px; padding-inline-start: 22px; max-width: 72ch; }
+.pv li { margin-bottom: 8px; }
+.pv .dim { color: var(--muted); font-size: 14.5px; margin-bottom: 18px; }
+.pv code { font-family: Consolas, ui-monospace, monospace; font-size: 14px; background: var(--bg-alt); border: 1px solid var(--border); padding: 0 5px; border-radius: 4px; }
+.wrap { max-width: 1280px; }
+@media (max-width: 600px) { .pv { padding: 28px 16px 56px; } .pv h1 { font-size: 30px; } }
+.pv [id] { scroll-margin-top: 90px; }
+[hidden] { display: none !important; }
+
+/* Draft pages */
+.pv.wide { max-width: 1120px; }
+.pv .tbl-wrap { margin: 0 0 18px; }
+.pv table.plain { font-size: 15px; }
+.pv table.terms td, .pv table.terms th { overflow-wrap: anywhere; }
+.pv table.terms tbody th { width: 20%; }
+@media (max-width: 600px) { .pv table.terms td[data-h]::before { content: attr(data-h); display: block; font-size: 12.5px; color: var(--muted); } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main"><span data-l="en">Skip to content</span><span data-l="ar">تخطَّ إلى المحتوى</span></a>
+<header class="site-header" id="top">
+  <div class="wrap header-inner">
+    <a class="brand" href="./"><img src="assets/logo.png" alt="" width="32" height="32">Biruni GIS</a>
+    <nav class="nav" aria-label="Main">
+      <a href="./#features"><span data-l="en">Features</span><span data-l="ar">المزايا</span></a>
+      <a href="./#field"><span data-l="en">Field</span><span data-l="ar">الميدان</span></a>
+      <a href="./#arcgis"><span data-l="en">Coming from ArcGIS</span><span data-l="ar">قادم من ArcGIS</span></a>
+      <a href="./#faq"><span data-l="en">FAQ</span><span data-l="ar">أسئلة</span></a>
+      <a href="https://github.com/HatemTarekGIS/biruni-gis">GitHub</a>
+    </nav>
+    <div class="head-act">
+      <button class="lang-btn" id="langBtn" type="button" lang="en" aria-label="Language"><span data-l="en">العربية</span><span data-l="ar">English</span></button>
+      <a class="btn btn-sm" href="./#download"><span data-l="en">Download</span><span data-l="ar">التنزيل</span></a>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="pv">
+<section lang="en" dir="ltr">
+<h1>Our limits</h1>
+<p class="dim" data-claim="none">Last updated: 17 December 2026</p>
+
+<p data-claim="none">This page says plainly what Biruni GIS does not do, so that you can decide before you move, and keep ArcGIS Pro where you still need it.</p>
+
+<h2>Esri data and services</h2>
+<ul>
+<li data-claim="sde"><strong>Enterprise geodatabases (SDE).</strong> There is no direct connection. When a map uses one, Biruni GIS skips those layers and tells you to connect to the database itself, from Data &gt; PostGIS or SQL Server, and add the table.</li>
+<li data-claim="versioning"><strong>Versioning.</strong> Geodatabase versioning, including branch versioning, is not supported.</li>
+<li data-claim="unsupported-layers"><strong>Layer types that are skipped</strong> when a map is opened, each with its reason in the report: Utility Network, Parcel Fabric, network dataset, mosaic dataset, knowledge graph, annotation, dimension, oriented imagery, LAS and point cloud, 3D scene and graphics layers.</li>
+<li data-claim="gdb-rules own-rules"><strong>Rules stored in a geodatabase.</strong> Topology and attribute rules kept inside a geodatabase are not read or written, and a topology layer in a map is skipped. Biruni GIS has its own topology rules, which check a layer when you ask and list the errors, and its own field rules (required, unique, allowed values, ranges, automatic values), which are stored in the project. Neither is stored in a geodatabase.</li>
+<li data-claim="esri-basemaps"><strong>Esri basemaps.</strong> They are not recreated when a map is opened; Biruni GIS asks you to add a basemap from its Basemap button.</li>
+</ul>
+
+<h2>Scripts and add-ins</h2>
+<ul>
+<li data-claim="no-addins"><strong>ArcObjects and .NET add-ins</strong> do not run in Biruni GIS.</li>
+<li data-claim="arcade"><strong>Arcade</strong> is not run. A simple one-line Arcade expression is translated when a map is opened. A block of code with variables, loops or functions is not: the label shows only the first field it uses, and the report says so.</li>
+<li data-claim="arcpy-count"><strong>ArcPy</strong> is covered in part: <span data-count="arcpy-supported">190</span> functions and tools are supported and <span data-count="arcpy-partial">40</span> work in part. What is not on the list is not available. Scripts run without an ArcGIS licence, on shapefile, GeoPackage and File Geodatabase data.</li>
+<li data-claim="modelbuilder-notes"><strong>ModelBuilder models</strong> (<span class="mono ltr">.atbx</span>) become models of the Biruni toolbox. A step that cannot be converted stays as a visible note and is never dropped silently.</li>
+</ul>
+
+<h2>Maps and layouts</h2>
+<ul>
+<li data-claim="symbols-not-identical">Symbols and layouts are converted, not copied. Expect some differences, and check each map after you open it or save it for ArcGIS Pro.</li>
+</ul>
+
+<h2>The program</h2>
+<ul>
+<li data-claim="windows-only">The desktop program runs on Windows 10 and 11 (64-bit) only.</li>
+<li data-claim="unsigned">The installers are not code-signed yet, so Windows SmartScreen may warn you when you run one. Check the SHA-256 published with each release.</li>
+<li data-claim="mdb">Personal geodatabases (<span class="mono ltr">.mdb</span>) need the Microsoft Access Database Engine (64-bit) to be installed. Otherwise copy the data into a file geodatabase first.</li>
+<li data-claim="engine-qgis">The engine is QGIS. Faults of QGIS itself are also faults of Biruni GIS until QGIS fixes them or we add a guard. One guard stops a turn of the mouse wheel from changing a value under the pointer in the settings windows (QGIS issue 38572).</li>
+<li data-claim="no-support">Biruni GIS is an independent project. There is no support contract and no service-level agreement. Questions and problems go to <a href="https://github.com/HatemTarekGIS/biruni-gis/issues" rel="noopener noreferrer">GitHub Issues</a>.</li>
+</ul>
+
+<h2>Not available yet</h2>
+<ul>
+<li data-claim="no-linear-ref">There are no tools for calibrated routes, event tables or dynamic segmentation.</li>
+</ul>
+
+<h2>Working in a mixed office</h2>
+<ul>
+<li data-claim="sde versioning unsupported-layers no-addins arcade">Keep in ArcGIS Pro what is listed above as not supported: editing in an enterprise or versioned geodatabase, Utility Network, Parcel Fabric, network datasets, add-ins and Arcade-based rules.</li>
+<li data-claim="exchange-data"><strong>Data:</strong> exchange it as a File Geodatabase (<span class="mono ltr">.gdb</span>), GeoPackage or shapefile. Biruni GIS exports all three.</li>
+<li data-claim="reads-files writes-files"><strong>Maps:</strong> exchange them as <span class="mono ltr">.aprx</span>, <span class="mono ltr">.mapx</span> or <span class="mono ltr">.lyrx</span> files. Biruni GIS opens them and saves them for ArcGIS Pro. Check the result in Pro before it is delivered.</li>
+<li data-claim="services"><strong>Live layers:</strong> share them through ArcGIS services. Biruni GIS can edit a feature service, or take a layer offline and sync it back with a check for conflicts.</li>
+<li data-claim="readiness-scan"><strong>Before anyone moves:</strong> run the readiness scan on the shared folders to see which maps, scripts and models open fully.</li>
+</ul>
+<p data-claim="none">See also <a href="free.html">Free, with no licence to manage</a> and <a href="from-arcgis-pro.html">From ArcGIS Pro to Biruni</a>.</p>
+</section>
+<section lang="ar" dir="rtl">
+<h1>حدودنا</h1>
+<p class="dim" data-claim="none">آخر تحديث: 17 ديسمبر 2026</p>
+
+<p data-claim="none">تقول هذه الصفحة بوضوح ما لا يفعله Biruni GIS، لتقرر قبل أن تنتقل، وتُبقي ArcGIS Pro حيث ما زلت تحتاجه.</p>
+
+<h2>بيانات Esri وخدماتها</h2>
+<ul>
+<li data-claim="sde"><strong>قواعد البيانات الجغرافية المؤسسية (SDE).</strong> لا يوجد اتصال مباشر بها. وعندما تستخدم الخريطة واحدة منها يتخطى Biruni GIS هذه الطبقات وينبّهك إلى الاتصال بقاعدة البيانات نفسها من «البيانات» &gt; PostGIS أو SQL Server، ثم إضافة الجدول.</li>
+<li data-claim="versioning"><strong>الإصدارات (Versioning).</strong> إصدارات قاعدة البيانات الجغرافية، ومنها branch versioning، غير مدعومة.</li>
+<li data-claim="unsupported-layers"><strong>أنواع الطبقات التي تُتخطّى</strong> عند فتح الخريطة، ويُذكر سبب كل منها في التقرير: Utility Network وParcel Fabric وnetwork dataset وmosaic dataset وknowledge graph وطبقات التعليقات (annotation) والأبعاد (dimension) والصور الموجّهة (oriented imagery) وLAS والسحب النقطية والمشاهد ثلاثية الأبعاد والطبقات الرسومية (graphics).</li>
+<li data-claim="gdb-rules own-rules"><strong>القواعد المخزّنة في قاعدة البيانات الجغرافية.</strong> قواعد الطوبولوجيا وقواعد الصفات المحفوظة داخل الـ geodatabase لا تُقرأ ولا تُكتب، وتُتخطّى طبقة الطوبولوجيا في الخريطة. ولدى Biruni GIS قواعد طوبولوجيا خاصة به تفحص الطبقة عندما تطلب وتسرد الأخطاء، وقواعد حقول خاصة به (مطلوب، فريد، قيم مسموحة، نطاقات، قيم تلقائية) تُحفظ في المشروع. ولا يُحفظ أيٌّ منهما في الـ geodatabase.</li>
+<li data-claim="esri-basemaps"><strong>خرائط الأساس من Esri.</strong> لا يعيد البرنامج إنشاءها عند فتح الخريطة، وينبّهك إلى إضافة خريطة أساس من زر «خريطة الأساس».</li>
+</ul>
+
+<h2>السكربتات والإضافات</h2>
+<ul>
+<li data-claim="no-addins"><strong>إضافات ArcObjects وإضافات .NET</strong> لا تعمل في Biruni GIS.</li>
+<li data-claim="arcade"><strong>لغة Arcade</strong> لا تُنفَّذ. يُترجم التعبير البسيط من سطر واحد عند فتح الخريطة، أما كتلة الكود التي فيها متغيرات أو حلقات أو دوال فلا تُترجم: تظهر في التسمية أول حقل تستخدمه فقط، ويذكر التقرير ذلك.</li>
+<li data-claim="arcpy-count"><strong>ArcPy</strong> مغطّاة جزئيًا: <span data-count="arcpy-supported">190</span> دالة وأداة مدعومة، و<span data-count="arcpy-partial">40</span> تعمل جزئيًا. وما ليس في القائمة غير متاح. وتعمل السكربتات دون رخصة ArcGIS، على بيانات shapefile وGeoPackage وFile Geodatabase.</li>
+<li data-claim="modelbuilder-notes"><strong>نماذج ModelBuilder</strong> (<span class="mono ltr">.atbx</span>) تصبح نماذج في صندوق أدوات Biruni. وتبقى الخطوة التي لا يمكن تحويلها ملاحظةً ظاهرة، ولا تُحذف دون علمك.</li>
+</ul>
+
+<h2>الخرائط والتخطيطات</h2>
+<ul>
+<li data-claim="symbols-not-identical">الرموز والتخطيطات تُحوَّل ولا تُنسخ كما هي. توقّع بعض الفروق، وراجع كل خريطة بعد فتحها أو حفظها لـ ArcGIS Pro.</li>
+</ul>
+
+<h2>البرنامج نفسه</h2>
+<ul>
+<li data-claim="windows-only">برنامج سطح المكتب يعمل على ويندوز 10 و11 (64 بت) فقط.</li>
+<li data-claim="unsigned">ملفات التثبيت غير موقّعة رقميًا بعد، لذلك قد يحذّرك ويندوز SmartScreen عند تشغيلها. تحقق من رمز SHA-256 المنشور مع كل إصدار.</li>
+<li data-claim="mdb">تحتاج قواعد البيانات الشخصية (<span class="mono ltr">.mdb</span>) إلى تثبيت Microsoft Access Database Engine (64 بت). وإلا فانسخ البيانات أولًا إلى file geodatabase.</li>
+<li data-claim="engine-qgis">المحرك هو QGIS. وأخطاء QGIS نفسها تظهر في Biruni GIS إلى أن يصلحها QGIS أو نضيف حماية منها. ومن هذه الحمايات منع دوران عجلة الفأرة من تغيير قيمة تحت المؤشر في نوافذ الإعدادات (مشكلة QGIS رقم 38572).</li>
+<li data-claim="no-support">Biruni GIS مشروع مستقل. ولا يوجد عقد دعم ولا اتفاقية مستوى خدمة. والأسئلة والمشكلات تُرسل إلى <a href="https://github.com/HatemTarekGIS/biruni-gis/issues" rel="noopener noreferrer">GitHub Issues</a>.</li>
+</ul>
+
+<h2>غير متوفر بعد</h2>
+<ul>
+<li data-claim="no-linear-ref">لا توجد أدوات للمسارات المعايَرة (calibrated routes) ولا لجداول الأحداث (event tables) ولا للتقطيع الديناميكي (dynamic segmentation).</li>
+</ul>
+
+<h2>العمل في مكتب مختلط</h2>
+<ul>
+<li data-claim="sde versioning unsupported-layers no-addins arcade">أبقِ في ArcGIS Pro ما ورد أعلاه على أنه غير مدعوم: التحرير في geodatabase مؤسسية أو ذات إصدارات، وUtility Network وParcel Fabric وnetwork datasets والإضافات والقواعد المبنية على Arcade.</li>
+<li data-claim="exchange-data"><strong>البيانات:</strong> تبادلها بصيغة File Geodatabase (<span class="mono ltr">.gdb</span>) أو GeoPackage أو shapefile. ويصدّر Biruni GIS الصيغ الثلاث.</li>
+<li data-claim="reads-files writes-files"><strong>الخرائط:</strong> تبادلها بملفات <span class="mono ltr">.aprx</span> أو <span class="mono ltr">.mapx</span> أو <span class="mono ltr">.lyrx</span>. يفتحها Biruni GIS ويحفظها لـ ArcGIS Pro. وراجع النتيجة في Pro قبل التسليم.</li>
+<li data-claim="services"><strong>الطبقات الحيّة:</strong> شاركها عبر خدمات ArcGIS. ويستطيع Biruni GIS تعديل feature service، أو نقل طبقة للعمل دون اتصال ثم مزامنتها مع فحص التعارضات.</li>
+<li data-claim="readiness-scan"><strong>قبل أن ينتقل أحد:</strong> شغّل «فحص الجاهزية للانتقال» على المجلدات المشتركة لتعرف أي الخرائط والسكربتات والنماذج تُفتح كاملة.</li>
+</ul>
+<p data-claim="none">انظر أيضًا <a href="free.html">مجاني، ولا رخصة تُدار</a> و<a href="from-arcgis-pro.html">من ArcGIS Pro إلى Biruni</a>.</p>
+</section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap foot-rows">
+    <div class="foot-links">
+        <a href="https://github.com/HatemTarekGIS/biruni-gis">GitHub</a>
+        <a href="https://github.com/HatemTarekGIS/biruni-gis/releases"><span data-l="en">Releases</span><span data-l="ar">الإصدارات</span></a>
+        <a href="https://github.com/HatemTarekGIS/biruni-gis/issues"><span data-l="en">Report a problem</span><span data-l="ar">أبلغ عن مشكلة</span></a>
+        <a href="privacy.html"><span data-l="en">Privacy policy</span><span data-l="ar">سياسة الخصوصية</span></a>
+        <a href="thanks.html"><span data-l="en">Thank you</span><span data-l="ar">شكر وتقدير</span></a>
+        <span class="foot-by"><span data-l="en">Made by Hatem Tarek</span><span data-l="ar">صنعه حاتم طارق</span></span>
+    </div>
+    <div class="foot-two">
+      <p><span data-l="en">Named after Abu Rayhan al-Biruni (973–1048), who measured the Earth from a mountain top using the dip angle to the horizon, the idea behind the logo.</span><span data-l="ar">سُمّي باسم أبي الريحان البيروني (973–1048) الذي قاس الأرض من قمة جبل بزاوية انخفاض الأفق، وهي الفكرة التي يرسمها الشعار.</span></p>
+      <p><span data-l="en">Biruni GIS is based on QGIS and released under the GNU GPL. “QGIS” is a trademark of QGIS.org; Biruni GIS is an independent project, not endorsed by the QGIS project. ArcGIS is a trademark of its owner; Biruni GIS is not affiliated with or endorsed by it.</span><span data-l="ar">Biruni GIS مبني على QGIS ومنشور برخصة GNU GPL. &rlm;«QGIS» علامة تجارية لـ QGIS.org، وBiruni GIS مشروع مستقل غير معتمد من مشروع QGIS. وArcGIS علامة تجارية لأصحابها، ولا يرتبط بهم Biruni GIS ولا يحظى باعتمادهم.</span></p>
+    </div>
+  </div>
+</footer>
+</body>
+</html>
