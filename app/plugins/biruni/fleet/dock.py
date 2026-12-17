@@ -452,6 +452,13 @@ class FleetDock(QDockWidget):
         tv.addWidget(self.trip_xlsx)
         self.tabs.addTab(page, "")
 
+        # >>> package C: tab 4, the replay of a day
+        from .replay_panel import Part as ReplayPart
+
+        self.replay = ReplayPart(self)
+        self.replay.build()
+        # <<< package C
+
         # the empty state
         empty = QFrame()
         empty.setObjectName("GpsCard")
@@ -521,6 +528,7 @@ class FleetDock(QDockWidget):
         self.trip_table.setHorizontalHeaderLabels([two_lines(tr(x)) for x in ("Trip start", "Trip end", "Duration", "Distance (km)",
                                                                               "Top speed (km/h)", "Stops")])
         self.trip_xlsx.setText(tr("Export to Excel"))
+        self.replay.retext()                # package C
         self.e_title.setText(tr("No vehicles yet"))
         self.e_sub.setText(tr("Vehicles appear here as soon as a driver starts a shift."))
         for lab, text in zip(self.e_steps, (tr("Press «Start vehicle tracking» and show the code to the drivers."),
@@ -548,6 +556,7 @@ class FleetDock(QDockWidget):
         t = self.plugin.theme.tokens()
         self.widget().setStyleSheet(panel_qss(t) + _fleet_qss(t))
         self.rows.dim = QColor(t["text_dim"])
+        self.replay.restyle()               # package C
         if self.rows.views:
             self.rows.dataChanged.emit(self.rows.index(0, 0), self.rows.index(len(self.rows.views) - 1, VehicleRows.COLS - 1))
         if is_rtl():
@@ -696,7 +705,8 @@ class FleetDock(QDockWidget):
             c.num.setText(str(counts[k]))
         self._sync_watching()
         self._show_state()
-        if views and self.on_map.isChecked():
+        self.replay.refresh(views, now)     # package C
+        if views and self.on_map.isChecked() and not self.replay.on_air():     # package C: not while a replay is on the layer
             self.layer.update(views)
         self.look.refresh(views, now)       # [fleet look]
         self._follow_step()
@@ -1159,8 +1169,7 @@ class FleetDock(QDockWidget):
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             summary = self.model.day_summary(self._store, day)
-            lo, hi = trips.day_bounds(day)
-            day_alerts = [a for a in self.model.alert_list if lo <= a["t"] < hi]
+            day_alerts = self.model.alerts_of_day(day)      # package C: from the log, so any day is right
             report.write_workbook(path, day, summary, day_alerts)
         except PermissionError:
             self._say(tr("The file is open in another program. Close it and try again."))
@@ -1186,6 +1195,7 @@ class FleetDock(QDockWidget):
         self._clear_trip()
         self._drop_marker()
         self.look.shutdown()                # [fleet look]
+        self.replay.shutdown()              # package C
         self.layer.remove()
         self.layer.disconnect_project()
         try:
