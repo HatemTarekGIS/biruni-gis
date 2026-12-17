@@ -8,6 +8,7 @@ prints what differs. Exit code 1 when the trimmed engine lost anything.
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -76,7 +77,12 @@ os._exit(0)
 '''
 
 
-DROPPED = {"sipbuild"}     # build tools trim_engine.py takes out on purpose
+# taken out on purpose by trim_engine.py: build tools, and the packages of its GONE list that nothing imports
+DROPPED = {"sipbuild", "wx", "duckdb", "_duckdb", "adbc_driver_duckdb", "networkx", "remotior_sensus", "reportlab", "OpenGL"}
+# adapters of other packages to the dropped ones: useless without them, and loaded only when one is asked for
+ADAPTER = re.compile(r"fontTools\.pens\.reportLabPen|matplotlib\.backends\.backend_wx(agg)?|narwhals\.(_duckdb\..+|sql)|"
+                     r"win32com\.(client\.(combrowse|tlbrowse)|demos\.ietoolbar)")
+DROPPED_QT = 6     # PyQt6 modules of trim_engine.PYQT_UNUSED
 
 
 def env(engine):
@@ -152,8 +158,10 @@ def main(full, trimmed):
                 lost.append(f"package {p} is gone")
             continue
         for m in sorted(set(r2["bad"]) - set(r["bad"])):
+            if ADAPTER.fullmatch(m):
+                continue
             lost.append(f"import {m}: {r2['bad'][m]}")
-        if r2["n"] < r["n"]:
+        if r2["n"] < r["n"] - (DROPPED_QT if p == "PyQt6" else 0):
             lost.append(f"package {p}: {r['n']} modules, now {r2['n']}")
     for k in ("algs", "drivers"):
         lost += [f"{k}: {x}" for x in sorted(set(t1[k]) - set(t2[k]))]

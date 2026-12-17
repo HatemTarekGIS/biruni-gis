@@ -37,10 +37,12 @@ UninstallDisplayName={#AppName}
 WizardStyle=modern
 OutputDir={#OutDir}
 OutputBaseFilename=Biruni-GIS-{#AppVersion}-Setup
-Compression=lzma2/max
+Compression=lzma2/ultra64
+LZMADictionarySize=131072
+LZMANumBlockThreads=4
+LZMANumFastBytes=273
 SolidCompression=yes
 LZMAUseSeparateProcess=yes
-LZMANumBlockThreads=8
 ChangesAssociations=yes
 CloseApplications=yes
 
@@ -80,7 +82,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-; over an older installation: takes the files this engine no longer carries out of the old one (see [Run])
+; over an older installation: takes the files this engine no longer carries out of the old one (see [Run]; always
+; run, because no single folder tells every older engine apart)
 Source: "..\scripts\trim_engine.py"; DestDir: "{tmp}"; Flags: deleteafterinstall
 
 [InstallDelete]
@@ -112,7 +115,7 @@ Root: HKA; Subkey: "Software\Classes\.mapx\OpenWithProgids"; ValueType: none; Va
 Root: HKA; Subkey: "Software\Classes\.lyrx\OpenWithProgids"; ValueType: none; ValueName: "BiruniGIS.Project"; Flags: uninsdeletevalue
 
 [Run]
-Filename: "{app}\engine\apps\Python312\python.exe"; Parameters: "-I ""{tmp}\trim_engine.py"" ""{app}\engine"""; StatusMsg: "{cm:PreparingEngine}"; Flags: runhidden waituntilterminated; Check: OldEngineHere
+Filename: "{app}\engine\apps\Python312\python.exe"; Parameters: "-I ""{tmp}\trim_engine.py"" ""{app}\engine"""; StatusMsg: "{cm:PreparingEngine}"; Flags: runhidden waituntilterminated
 Filename: "{cmd}"; Parameters: "/c """"{app}\app\scripts\engine-postinstall.bat"" ""{app}\engine"""""; StatusMsg: "{cm:PreparingEngine}"; Flags: runhidden waituntilterminated
 ; Phone GPS: let phones on the network reach Biruni on the NMEA port only (UDP + TCP 10110).
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""Biruni GIS GPS (UDP)"" dir=in action=allow protocol=UDP profile=private,domain localport=10110 program=""{app}\engine\bin\qgis-bin.exe"""; Flags: runhidden waituntilterminated; Check: IsAdminInstallMode
@@ -140,13 +143,6 @@ var
   PrivacyPage: TWizardPage;
   UpdateCheckBox: TNewCheckBox;
   StampText: String;
-
-{ The engine of 0.3.x carried Python's own test suite; the lighter one does not. Its folder still being here means
-  the installation went over an older one. }
-function OldEngineHere: Boolean;
-begin
-  Result := DirExists(ExpandConstant('{app}\engine\apps\Python312\Lib\test'));
-end;
 
 function SwitchGiven(const Name: String): Boolean;
 var

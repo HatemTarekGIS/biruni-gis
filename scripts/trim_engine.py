@@ -1,11 +1,11 @@
-"""Take out of <engine> what no user of Biruni needs (safe to repeat). The installer shrinks by about a quarter.
+"""Take out of <engine> what no user of Biruni needs (safe to repeat). The installer shrinks by about a third.
 
     python -I trim_engine.py <engine folder> [--dry-run]
 
 Only files that nothing loads while Biruni works: debug symbols, debug builds, C headers and sources, the libraries'
 own test suites, translations of languages Biruni does not offer, GRASS's manual (two copies; its help button opens
-the same pages on the web when they are not here), and the developer tools of the built-in browser. No tool, no data
-driver and no licence text is removed. Checked by tests/test_trim_engine.py on a small model of the folders, and for a
+the same pages on the web when they are not here), the developer tools of the built-in browser, and whole parts that
+nothing loads (GONE). No tool and no data driver is removed, and no licence text of anything that stays. Checked by tests/test_trim_engine.py on a small model of the folders, and for a
 release by scripts/dev/check_trimmed.py (every Python module and every tool is the same before and after).
 """
 import os
@@ -28,12 +28,70 @@ QT_TOOLS = {"assistant", "designer", "linguist", "qcatool-qt6", "mozcerts-qt6", 
             "qmllint", "qmlls", "qmlplugindump", "qmlpreview", "qmlprofiler", "qmlscene", "qmltc", "qmltime",
             "qmltyperegistrar"}
 
+# Whole parts that nothing in Biruni, in its engine or in its tools loads (found by following the imports of every
+# program file, 2026-12; the same tools and data drivers before and after). Removed with their licence files: a folder
+# left with only a licence in it would still answer "import". The wx libraries in bin stay: SAGA needs them.
+GONE = {
+    "windows of GRASS": (SITE + "wx/", SITE + "wxpython-", "apps/grass/grass85/gui/wxpython/"),
+    "window of SAGA": ("apps/saga/saga_gui.exe", "bin/saga_gui.bat"),
+    "Ghostscript": ("apps/gs/", "bin/gs.exe", "bin/gswin32c.exe", "bin/gswin64c.exe", "bin/gsdll64.dll", "etc/ini/gs.bat"),
+    "DuckDB": (SITE + "duckdb/", SITE + "duckdb-", SITE + "_duckdb", SITE + "adbc_driver_duckdb/"),
+    "notebook copies of plotly": ("apps/Python312/share/jupyter/", SITE + "plotly/labextension/",
+                                  SITE + "plotly/package_data/widgetbundle.js"),
+    "PythonWin editor": (SITE + "pythonwin/", SITE + "PyWin32.chm"),
+    "Python libraries nothing imports": tuple(SITE + x for x in (
+        "networkx/", "networkx-", "remotior_sensus/", "remotior_sensus-", "reportlab/", "reportlab-", "OpenGL/", "PyOpenGL-")),
+    "QML interface modules": ("apps/qt6/qml/",),
+    "third copy of Python": ("apps/Python312/DLLs/python312.dll",),
+    "manual pages": ("apps/gdal/share/man/", "apps/saga/share/man/", "apps/Python312/share/man/"),
+    "typing stubs": tuple("apps/qgis/python/qgis/" + x for x in ("_3d_p.pyi", "_analysis.pyi", "_core.pyi", "_gui.pyi")),
+}
+GONE = {label: tuple(p.lower() for p in parts) for label, parts in GONE.items()}
+# Qt libraries (Qt6<name>.dll) that only QML interfaces or programs other than this one load
+QT_UNUSED = set((
+    "3DQuick 3DQuickAnimation 3DQuickExtras 3DQuickInput 3DQuickLogic 3DQuickRender 3DQuickScene3D Bluetooth "
+    "CanvasPainter Charts ChartsQml Coap DBus DataVisualization DataVisualizationQml DesignerComponents Graphs "
+    "GraphsWidgets Grpc GrpcQuick HttpServer LabsAnimation LabsFolderListModel LabsPlatform LabsQmlModels "
+    "LabsSettings LabsSharedImage LabsStyleKit LabsStyleKitImpl LabsSynchronizer LabsWavefrontMesh "
+    "LottieVectorImageHelpers Mqtt MultimediaQuick NetworkAuth Nfc PdfQuick Protobuf ProtobufQuick QmlCore "
+    "QmlLocalStorage QmlNetwork QmlXmlListModel Quick3DEffects Quick3DGlslParser Quick3DHelpers "
+    "Quick3DHelpersImpl Quick3DIblBaker Quick3DParticleEffects Quick3DParticles Quick3DPhysics "
+    "Quick3DPhysicsHelpers Quick3DSpatialAudio Quick3DXr QuickControls2Basic QuickControls2BasicStyleImpl "
+    "QuickControls2FluentWinUI3StyleImpl QuickControls2Fusion QuickControls2FusionStyleImpl QuickControls2Imagine "
+    "QuickControls2ImagineStyleImpl QuickControls2Impl QuickControls2Material QuickControls2MaterialStyleImpl "
+    "QuickControls2Universal QuickControls2UniversalStyleImpl QuickControls2WindowsStyleImpl QuickDialogs2 "
+    "QuickDialogs2QuickImpl QuickDialogs2Utils QuickEffects QuickLayouts QuickParticles QuickShapesDesignHelpers "
+    "QuickTimelineBlendTrees QuickVectorImage QuickVectorImageHelpers RemoteObjects RemoteObjectsQml ScxmlQml "
+    "SensorsQuick SpatialAudio StateMachine StateMachineQml TaskTree VirtualKeyboardQml VirtualKeyboardSettings "
+    "WebEngineQuickDelegatesQml WebViewQuick "
+).split())
+PYQT_UNUSED = {"QtBluetooth", "QtDBus", "QtNfc", "QtRemoteObjects", "QtSpatialAudio", "QtStateMachine"}     # their Python halves
+
+
+def gone(low):
+    """The part of GONE that this file (lower case) belongs to, or None."""
+    for label, parts in GONE.items():
+        if low.startswith(parts):
+            return label
+    name = os.path.basename(low)
+    if low.startswith("apps/qt6/bin/qt6") and low.endswith(".dll") and name[3:-4] in _QT_LOW:
+        return "Qt libraries nothing loads"
+    if low.startswith(SITE.lower() + "pyqt6/") and low.endswith((".pyd", ".pyi")) and name[:-4] in _PYQT_LOW:
+        return "Qt libraries nothing loads"
+    return None
+
+
+_QT_LOW, _PYQT_LOW = {n.lower() for n in QT_UNUSED}, {n.lower() for n in PYQT_UNUSED}
+
 
 def language(rel):
     """The language a translation file is for, or None when the file is not a translation."""
     name = os.path.basename(rel)
     if rel.startswith("apps/qt6/translations/qtwebengine_locales/") and name.endswith(".pak"):
         return name[:-4].split("-")[0].lower()
+    m = re.match(r"apps/grass/grass85/locale/([A-Za-z]+)[^/]*/.+\.mo$", rel)
+    if m:
+        return m.group(1).lower()
     if rel.startswith("apps/qgis/i18n/") and name.startswith("qgis_") and name.endswith(".qm"):
         return name[5:-3].split("_")[0].split("-")[0].lower()
     if rel.startswith("apps/qt6/translations/") and name.endswith(".qm"):
@@ -45,6 +103,8 @@ def language(rel):
 def why(rel, exists):
     """The reason this file goes, or None. ``exists(rel)`` tells whether another file is there."""
     low, name = rel.lower(), os.path.basename(rel)
+    if gone(low):
+        return gone(low)
     for top in FOLDERS:
         if rel.startswith(top + "/"):
             return None if LICENCE.search(name) and not low.endswith((".py", ".pyc", ".html", ".md")) else "folder: " + top
@@ -65,6 +125,10 @@ def why(rel, exists):
         return "headers and sources"
     if rel.startswith(SITE) and "/tests/" in rel[len(SITE) - 1:]:
         return "test suites"
+    if low.endswith(".lib") and low.startswith(("apps/grass/", "apps/saga/")):
+        return "headers and sources"
+    if rel == "apps/qgis/i18n/qgis_pt_PT.qm":
+        return "other languages"        # the interface speaks the Portuguese of Brazil
     lang = language(rel)
     if lang is not None and lang not in LANGS:
         return "other languages"
@@ -92,7 +156,10 @@ def trim(engine, dry=False):
         n, s = total.get(r, (0, 0))
         total[r] = (n + 1, s + size)
         if not dry:
-            os.remove(os.path.join(engine, rel))
+            try:
+                os.remove(os.path.join(engine, rel))
+            except OSError as e:        # in use: the next installation takes it
+                print(f"  stays: {rel} ({e.strerror})")
     if not dry:     # folders left empty
         for d, _dirs, _files in os.walk(engine, topdown=False):
             if d != engine and not os.listdir(d):

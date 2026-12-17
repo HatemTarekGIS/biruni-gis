@@ -39,7 +39,6 @@ Third-party components included with the engine (main ones)
   Python 3.12 ...... PSF License            https://www.python.org
   GRASS GIS ........ GPL-2.0 or later       https://grass.osgeo.org
   SAGA GIS ......... GPL-2.0 / LGPL-2.1     https://saga-gis.sourceforge.io
-  Ghostscript ...... AGPL-3.0               https://www.ghostscript.com
   Shapely 2.2.0 ..... BSD-3-Clause, with its own GEOS 3.14 (LGPL-2.1) - replaces the
                      engine's Shapely 2.1 (scripts/patch_engine.py, wheel from PyPI kept
                      in _vendor/wheels) for the parcel coverage doctor
