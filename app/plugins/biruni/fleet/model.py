@@ -10,6 +10,7 @@ import time
 
 from . import alerts, trips
 from .twin import FleetTwin
+from .vehicle_types import clean_type, default_color
 
 ALERT_DAYS = 2                  # UTC days of alerts the panel lists and counts as open
 LIST_MAX = 500
@@ -52,6 +53,8 @@ class FleetModel:
         self.names = {}
         self.bats = {}                      # dev -> (battery 0..1, charging, time of the item that told it)
         self.veh_flag = False               # the office says every phone of this room is a vehicle (policy `veh`)
+        self.vehicles = {}                  # [fleet look] dev -> {"type", "color"} set by the panel (appearance.Part)
+        self.trail = None                   # [fleet look] a trail.TrailBook set by the panel; feed() gives it the positions
 
     # ---- intake
     def feed(self, item, arrival_ms=None, replay=False):
@@ -68,6 +71,8 @@ class FleetModel:
         if not self.twin.feed(item, arrival):
             return []
         self.dirty = True
+        if self.trail is not None:          # [fleet look]
+            self.trail.feed(item, arrival)
         bat, t = item.get("bat"), item.get("t")
         if isinstance(bat, (int, float)) and not isinstance(bat, bool) and 0 <= bat <= 1 and isinstance(t, (int, float)):
             if dev not in self.bats or t >= self.bats[dev][2]:      # a moving phone's position carries it, the twin keeps only a beat's
@@ -182,6 +187,9 @@ class FleetModel:
                 v["bat"], v["chg"] = b[0], b[1]
             v["dist_m"] = m.m if m is not None else 0.0
             v["open"] = open_by.get(dev, 0)
+            look = self.vehicles.get(dev) or {}             # [fleet look]
+            v["vtype"] = clean_type(look.get("type"))
+            v["color"] = look.get("color") or default_color(dev)
             out.append(v)
         self.dirty = False
         return out

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" stroke-linejoin="round" stroke-linecap="round">
+<g fill="#1C2630" stroke="#FFFFFF" stroke-opacity=".34" stroke-width=".5"><rect x="4.6" y="8" width="5.2" height="21" rx="2.2"/><rect x="22.2" y="8" width="5.2" height="21" rx="2.2"/></g>
+<g stroke="#5A6978" stroke-width="3" stroke-dasharray="1.1 1.7"><path d="M7.2 9.6V27.4"/><path d="M24.8 9.6V27.4"/></g>
+<g fill="none" stroke="#101820" stroke-opacity=".34" stroke-width="3.2"><rect x="9.4" y="14.2" width="13.2" height="14.4" rx="2.6"/><path d="M11.6 2.6H20.4L19.2 7H12.8Z"/><rect x="14.5" y="6.5" width="3" height="8.5" rx="1"/></g>
+<rect x="14.5" y="6.5" width="3" height="8.5" rx="1" fill="param(fill) #1F77B4" fill-opacity="param(fill-opacity) 1" stroke="param(outline) #FFFFFF" stroke-width="param(outline-width) .8"/>
+<path d="M11.6 2.6H20.4L19.2 7H12.8Z" fill="param(fill) #1F77B4" fill-opacity="param(fill-opacity) 1" stroke="param(outline) #FFFFFF" stroke-width="param(outline-width) 1"/>
+<rect x="9.4" y="14.2" width="13.2" height="14.4" rx="2.6" fill="param(fill) #1F77B4" fill-opacity="param(fill-opacity) 1" stroke="param(outline) #FFFFFF" stroke-width="param(outline-width) 1"/>
+<rect x="11.6" y="16.2" width="8.8" height="5.4" rx="1.4" fill="#1C2630" fill-opacity=".82"/>
+<rect x="11.6" y="23.4" width="8.8" height="3.4" rx="1.2" fill="#101820" fill-opacity=".3"/>
+</svg>

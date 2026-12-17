@@ -22,6 +22,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QCo
 from ..i18n import is_rtl, tr
 from ..ui_kit.dialogs import run_dialog
 from . import alerts, report, start, trips
+from .appearance import Part as LookPart, chip_icon          # [fleet look]
 from .layer import COLORS, VehicleLayer, to_map_crs
 from .model import FleetModel
 
@@ -168,6 +169,8 @@ class VehicleRows(QAbstractTableModel):
                     v["bat"] if c == 4 and v["bat"] is not None else -1 if c == 4 else v["dist_m"])
         if role == Qt.ItemDataRole.DecorationRole and c == 1:
             return status_icon(v["status"])
+        if role == Qt.ItemDataRole.DecorationRole and c == 0:        # [fleet look]
+            return chip_icon(v.get("vtype"), v.get("color"))
         if role == Qt.ItemDataRole.TextAlignmentRole and c >= 2:
             return int(Qt.AlignmentFlag.AlignCenter)
         if role == Qt.ItemDataRole.ForegroundRole and v["status"] in ("silent", "off_shift", None):
@@ -274,6 +277,8 @@ class FleetDock(QDockWidget):
         self._clock.setInterval(1000)
         self._clock.timeout.connect(self._tick)
         self._build()
+        self.look = LookPart(self)          # [fleet look]
+        self.look.build()
         self.iface.mainWindow().installEventFilter(self)
         QgsProject.instance().readProject.connect(self._project_changed)
         QgsProject.instance().cleared.connect(self._project_changed)
@@ -527,6 +532,7 @@ class FleetDock(QDockWidget):
         self.phone_btn.setText(tr("Phone settings"))
         self.xlsx_btn.setText(tr("Excel"))
         self.layer.rename()
+        self.look.retext()                  # [fleet look]
         self._fill_trip_devs()
         self._show_alerts()
         self._show_state()
@@ -580,6 +586,7 @@ class FleetDock(QDockWidget):
         self.folder = folder
         self.model = FleetModel(folder)
         self.model.veh_flag = self._veh_flag()
+        self.look.attach()                  # [fleet look]
         self._store = None
         names = {}
         if folder:
@@ -688,6 +695,7 @@ class FleetDock(QDockWidget):
         self._show_state()
         if views and self.on_map.isChecked():
             self.layer.update(views)
+        self.look.refresh(views, now)       # [fleet look]
         self._follow_step()
         return counts
 
@@ -1160,6 +1168,7 @@ class FleetDock(QDockWidget):
             self._set_watching(srv, False)
         self._clear_trip()
         self._drop_marker()
+        self.look.shutdown()                # [fleet look]
         self.layer.remove()
         self.layer.disconnect_project()
         try:

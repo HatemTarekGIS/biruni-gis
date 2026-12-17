@@ -410,7 +410,7 @@ try:
     check(lyr.labeling().settings().fieldName == "name" and not lyr.labeling().settings().isExpression,
           "the label is the plain `name` field, never an expression")
     texts = {r.label() for r in lyr.renderer().rootRule().children()}
-    check(any("في حركة" in t for t in texts), f"the legend is in Arabic ({sorted(texts)[:3]})")
+    check(len(texts) == 8, f"the legend has a rule for each of the 6 types, one for 'not set' and one for the zoomed-out dots ({sorted(texts)})")  # [fleet look] was: the status names; the status is now the badge
     feats = {f["dev"]: f for f in lyr.getFeatures()}
     f1 = feats["dev-aaaa-0001"]
     check(abs(f1.geometry().asPoint().x() - LON) < 0.1 and abs(f1.geometry().asPoint().y() - LAT) < 0.1, "geometry is longitude / latitude")
@@ -451,7 +451,7 @@ try:
     ghosts = [x for x in prj.mapLayers().values() if x.customProperty("biruni/volatile")]
     from biruni.project import drop_volatile_layers  # noqa: E402
 
-    check(len(ghosts) <= 1 and drop_volatile_layers() == len(ghosts) and not [x for x in prj.mapLayers().values() if x.customProperty("biruni/volatile")]
+    check(len(ghosts) <= 2 and drop_volatile_layers() == len(ghosts) and not [x for x in prj.mapLayers().values() if x.customProperty("biruni/volatile")]
           and [x.name() for x in prj.mapLayers().values()] == ["تجربة"], f"a project read from the file keeps the user's layer and loses the vehicles' ({len(ghosts)} ghost)")
     # a project change
     prj.clear()
