@@ -100,7 +100,7 @@ check(by["trip"]["out"][-1][0] == "p", "the trip ends parked")
 f = by["false alarms"]["out"]
 check(not any(i["st"] == "m" for i in sent("false alarms") if i["k"] == "p"), "handling a parked phone starts no trip")
 check(f[-3][0] == "p" and f[-1][0] == "v", "three false alarms rest the sensor for two minutes, then it works again")
-check(by["tow"]["out"][-1][0] == "m", "a vehicle moved without a jolt is found at the hourly check")
+check(by["tow"]["out"][-1][0] == "m", "a vehicle moved without a jolt is found at the next check")
 check(sent("no fix")[0]["k"] == "g", "no fix for two minutes is a gap, not silence")
 
 for name, legs in sim.DAYS.items():
@@ -109,7 +109,8 @@ for name, legs in sim.DAYS.items():
         pts, motion = sim.drive(random.Random(seed), legs)
         r = sim.run_policy(pts, motion, seed)
         broken, fixes = broken + len(r["broken"]), fixes + r["fixes"]
-        wrong += any(b["t"] < a["t"] for a, b in zip(r["items"], r["items"][1:]))
+        pos = [i["t"] for i in r["items"] if i["k"] == "p"]     # a beat may carry a later time than a late find
+        wrong += pos != sorted(pos)
     check(not broken and not wrong, "%s: within the stated bound at all %d fixes, in order" % (name, fixes))
 
 pts, motion = sim.drive(random.Random(7), [("park", 8 * 3600)])
