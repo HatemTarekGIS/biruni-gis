@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" stroke-linejoin="round" stroke-linecap="round">
+<g fill="#1C2630" stroke="#FFFFFF" stroke-opacity=".34" stroke-width=".5"><rect x="6.7" y="6.6" width="2.4" height="5" rx="1"/><rect x="22.9" y="6.6" width="2.4" height="5" rx="1"/><rect x="6.7" y="22" width="2.4" height="5.4" rx="1"/><rect x="22.9" y="22" width="2.4" height="5.4" rx="1"/></g>
+<path d="M16 2.6C20.4 2.6 22.4 4.2 23 7.8L23.6 27.8C23.6 28.7 23 29.4 22.1 29.4H9.9C9 29.4 8.4 28.7 8.4 27.8L9 7.8C9.6 4.2 11.6 2.6 16 2.6Z" fill="none" stroke="#101820" stroke-opacity=".34" stroke-width="3.2"/>
+<path d="M16 2.6C20.4 2.6 22.4 4.2 23 7.8L23.6 27.8C23.6 28.7 23 29.4 22.1 29.4H9.9C9 29.4 8.4 28.7 8.4 27.8L9 7.8C9.6 4.2 11.6 2.6 16 2.6Z" fill="param(fill) #1F77B4" fill-opacity="param(fill-opacity) 1" stroke="param(outline) #FFFFFF" stroke-width="param(outline-width) 1"/>
+<path d="M10.6 9.8C13.6 8.5 18.4 8.5 21.4 9.8L20.6 13.4H11.4Z" fill="#1C2630" fill-opacity=".82"/>
+<rect x="11.4" y="13.9" width="9.2" height="2.8" rx="1" fill="#FFFFFF" fill-opacity=".24"/>
+<rect x="11.4" y="17.2" width="9.2" height="1.8" rx=".8" fill="#1C2630" fill-opacity=".82"/>
+<rect x="10.2" y="20.6" width="11.6" height="7.6" rx="1" fill="#101820" fill-opacity=".34" stroke="#FFFFFF" stroke-opacity=".42" stroke-width=".7"/>
+<path d="M10.4 24.4H21.6" stroke="#FFFFFF" stroke-opacity=".22" stroke-width=".6"/>
+<ellipse cx="11.2" cy="5" rx="1.5" ry=".8" fill="#FFF4B8"/><ellipse cx="20.8" cy="5" rx="1.5" ry=".8" fill="#FFF4B8"/>
+</svg>

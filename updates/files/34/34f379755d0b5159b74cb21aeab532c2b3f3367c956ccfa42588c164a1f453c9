@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" stroke-linejoin="round" stroke-linecap="round">
+<g fill="#1C2630" stroke="#FFFFFF" stroke-opacity=".34" stroke-width=".5"><rect x="7.2" y="4.2" width="2.4" height="4.4" rx="1"/><rect x="22.4" y="4.2" width="2.4" height="4.4" rx="1"/><rect x="6.6" y="19.6" width="2.6" height="4.2" rx="1"/><rect x="22.8" y="19.6" width="2.6" height="4.2" rx="1"/><rect x="6.6" y="24.8" width="2.6" height="4.2" rx="1"/><rect x="22.8" y="24.8" width="2.6" height="4.2" rx="1"/><rect x="13" y="11" width="6" height="3" rx=".6"/></g>
+<path d="M11.4 2.6H20.6C21.8 2.6 22.4 3.3 22.4 4.4V11.8H9.6V4.4C9.6 3.3 10.2 2.6 11.4 2.6Z" fill="none" stroke="#101820" stroke-opacity=".34" stroke-width="3.2"/>
+<rect x="8.4" y="13.2" width="15.2" height="16.2" rx="1.6" fill="none" stroke="#101820" stroke-opacity=".34" stroke-width="3.2"/>
+<path d="M11.4 2.6H20.6C21.8 2.6 22.4 3.3 22.4 4.4V11.8H9.6V4.4C9.6 3.3 10.2 2.6 11.4 2.6Z" fill="param(fill) #1F77B4" fill-opacity="param(fill-opacity) 1" stroke="param(outline) #FFFFFF" stroke-width="param(outline-width) 1"/>
+<rect x="8.4" y="13.2" width="15.2" height="16.2" rx="1.6" fill="param(fill) #1F77B4" fill-opacity="param(fill-opacity) 1" stroke="param(outline) #FFFFFF" stroke-width="param(outline-width) 1"/>
+<path d="M11 5.2C13.8 4.4 18.2 4.4 21 5.2L20.4 8.6H11.6Z" fill="#1C2630" fill-opacity=".82"/>
+<g stroke="#FFFFFF" stroke-opacity=".34" stroke-width=".8"><path d="M10.4 17.2H21.6"/><path d="M10.4 21.4H21.6"/><path d="M10.4 25.6H21.6"/></g>
+</svg>

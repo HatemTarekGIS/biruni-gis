@@ -1,5 +1,5 @@
 {
-"expires": 1801431569,
+"expires": 1801436190,
 "files": {
 "__init__.py": [
 "daa72be6b7bc917c4355db40e16293ec753394afd11c6dc34c36f25bfb6e30cd",
@@ -1390,32 +1390,84 @@
 115
 ],
 "fleet/alerts.py": [
-"7db331312b1480abfc32a4ca6b10bd32ee2e31c8a764a8d01b63046d6c7f7753",
-22682
+"48fa99f3f325d44b96ebeae35b3b0e8ac888ca15e85870c7ce0eb804e52a5e48",
+32246
+],
+"fleet/appearance.py": [
+"af429b3b68e28e8d14dd9a7a798a9a9790b10ebc019a79dd783d4677dbb06aa1",
+19200
 ],
 "fleet/dock.py": [
-"91afc37e6a0d8f2a3fb1575e3dc2388c8e3df93fe8db0187ffd050c9f672cd40",
-51487
+"56c2030bb68bb14e6fd237490fb671f522bfcf1eff12f155da9683408c253186",
+54111
+],
+"fleet/icons/bus.svg": [
+"727d00b24d1968ab068eca6340e62404b593033dc53a24052f2e5ed3620975d2",
+1215
+],
+"fleet/icons/car.svg": [
+"a3852665226f1a317851b8aee4ebee4b8a83e94b8aeddaef399b583e06a5c90b",
+1666
+],
+"fleet/icons/generic.svg": [
+"9cb888591fb050ba90fb826f4c8260857b22c662ed0125e9f2de4e178f508638",
+511
+],
+"fleet/icons/heavy.svg": [
+"0dfd3b18fba0f7660ae3a1e5470df4f1b5cad96c966e55acffce07b4c1e9d9f7",
+1422
+],
+"fleet/icons/motorcycle.svg": [
+"9fb57ee6559c4a53642147f9a547c422ca02374e304f0c7789169180cc120311",
+1733
+],
+"fleet/icons/pickup.svg": [
+"be8cce2ae5ef4aeecac9d74dd2d7f1d2eba30703f2dcec0e9affac6b7aa1cd6c",
+1558
+],
+"fleet/icons/truck.svg": [
+"34f379755d0b5159b74cb21aeab532c2b3f3367c956ccfa42588c164a1f453c9",
+1559
 ],
 "fleet/layer.py": [
-"3603199ebb00227d3ae7351bf98b8b1add582e220506a11b4c56dc8ac5e1d7a7",
-10971
+"b30ed433a3f9e298f7fe8b3abed022de9debc52c376456fb5a74a5bdaaa00674",
+14919
 ],
 "fleet/model.py": [
-"9502be7960fe6d4c741dbfac1fd359ad2c127e0aea18a2414bd7dcf93a3f023e",
-10419
+"c3d5c6fd9949f11695e30200fb73625f3e19d584cc4f3074205da0b45ba7225a",
+12442
+],
+"fleet/places.py": [
+"fc2989e7288761dec66a27e718517d0c23d2ef5369b0d5bcbd307c9c511763a8",
+11553
+],
+"fleet/places_dialog.py": [
+"7c2251da34028b5b66b109bf78aa19c23f1c82886177bead718215688b1e609a",
+7778
+],
+"fleet/replay.py": [
+"d53a3ef7ec6bd6c9502bf2a62e6c8eea4965cb3532107bcd8af282ef2e10def0",
+12929
+],
+"fleet/replay_panel.py": [
+"7589633447ae1af1da00902d8846d8a5af9a0bab833045a22045a79d5aeedde3",
+19505
 ],
 "fleet/report.py": [
-"095aad164c0818c24b54be40bf531bc26025760cef0659a8588eb34dccf988e7",
-6574
+"484cacb3f398b6378b3c03b56aef959d077bfca732685e84a57854300543a53b",
+10905
 ],
 "fleet/rules_dialog.py": [
-"89026343ba12d3f8fe78c65846b20cf0d406523933faa5d06038c1c1c4670b3f",
-6018
+"303d82e7525354ee4cf6563318bbf234c32c434b5b80670bbc9e2046a9a49530",
+14181
 ],
 "fleet/start.py": [
 "2dd4beff53599aa9703c0e847b2a9d978019728c2fa253cb22016cee996d51e7",
 3255
+],
+"fleet/trail.py": [
+"f5170b0f1a89c70ebc3848514b1609d28808e67c167c4b98a1d60404e16ff1b1",
+12241
 ],
 "fleet/trips.py": [
 "e2eb0b3485f0c7275df7c58410c5e6b7f1afc34f0de5b3b7e2fdee1af648c92a",
@@ -1424,6 +1476,14 @@
 "fleet/twin.py": [
 "38ed447c45c0b94b97df552a4cc6610c14f745dfd4f1a59b6cc2da295e860f91",
 10865
+],
+"fleet/vehicle_types.py": [
+"5dd9355734fc322fb98d55a4941a525d1c17a4a5ef217e6535ac6179b2548bdb",
+1151
+],
+"fleet/visits.py": [
+"b9d6a46021e122971f359e6c5f21e57caf0f0f134bf2aa83c4b10e81e5e497d3",
+3674
 ],
 "formats/__init__.py": [
 "e2cd8c52f31fddb8382cb305b6f77e79fce385082ab30d8abe760acd97b1d9ef",
@@ -1638,8 +1698,8 @@
 7907
 ],
 "i18n/ar.json": [
-"a23fd2d54a6130f9015301d3a12ec66c1f54c72f119fbbe2ab82287c7327b352",
-1369655
+"3390de57a5a32388e93d408886dc37c67453b87c972d46180a53e872416cdef6",
+1376755
 ],
 "i18n/es.json": [
 "071dac767d5ffb242e22a5de92a710fc4388aedf25b8bcf17f6935afd4971778",
@@ -9890,7 +9950,7 @@
 12211
 ],
 "version.py": [
-"2db2779f4385091eb67fa753410a213dac1e4113bfdaacf3173fca36c1cb6f82",
+"b09ef9310f27446b271c71a98d33ee2e3b2f93999a83302918ed84b3f513edc4",
 2023
 ],
 "watermark/__init__.py": [
@@ -9936,10 +9996,10 @@
 },
 "format": "biruni-update",
 "notes": {
-"ar": "زر واحد في لوحة «المركبات» يبدأ تتبّع المركبات: يشغّل الاتصال ويعرض الرمز الذي يمسحه السائقون. انتقلت «المركبات» إلى تبويب «البيانات» ضمن مجموعة «العمل الميداني». أزيلت القوائم الكلاسيكية، وصار البرنامج كله بواجهة Biruni. وتبقى كل الأوامر في زر «كل القوائم».",
-"en": "One button in the Vehicles panel starts vehicle tracking: it starts the connection and shows the code that the drivers scan. Vehicles moved to the Data tab, in the Field work group. The classic menus are gone, and the whole program now has one Biruni interface. Every command is still under the All menus button."
+"ar": "لوحة «المركبات»: لكل مركبة شكل حسب نوعها (سيارة، بيك أب، شاحنة، حافلة، معدّة ثقيلة، دراجة نارية) ولون تختاره، ومسار حيّ خلفها على الخريطة. أماكن مسمّاة مع تنبيه عند الوصول والمغادرة، وتنبيه للحركة خارج ساعات العمل، وحدّ سرعة لكل نوع مركبة، وتجاهل التوقف داخل الأماكن. تبويب «إعادة العرض» يعرض حركة المركبات خلال يوم كامل بشريط زمني. تقرير Excel يضم نوع المركبة وزيارات الأماكن وعدد كل نوع من التنبيهات، وصار صحيحًا للأيام السابقة أيضًا.",
+"en": "Vehicles panel: each vehicle has an icon for its type (car, pickup, truck, bus, heavy equipment, motorcycle), a colour you choose, and a live trail behind it on the map. Named places with alerts on arrival and departure, an alert for movement outside working hours, a speed limit per vehicle type, and stops inside places can be ignored. The Replay tab shows how the vehicles moved during a whole day with a time slider. The Excel report has the vehicle type, place visits and the count of each kind of alert, and is now right for earlier days too."
 },
-"published": "2026-12-17T21:39:30+00:00",
-"seq": 1797543569,
-"version": "0.5.5"
+"published": "2026-12-17T22:56:31+00:00",
+"seq": 1797548190,
+"version": "0.5.6"
 }
