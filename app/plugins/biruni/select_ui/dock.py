@@ -1,6 +1,6 @@
 """The Select window: one dock, two tabs (location, data), one count, one button."""
 from qgis.core import Qgis, QgsCoordinateTransform, QgsExpression, QgsGeometry, QgsProject, QgsVectorLayer
-from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QPushButton, QStackedWidget, QVBoxLayout, QWidget
+from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget
 
 from .. import selection_sets
 from ..i18n import tr
@@ -62,6 +62,7 @@ class SelectDock(KitDock):
         self.pages.addWidget(self.location_tab)
         self.pages.addWidget(self.data_tab)
         mv.addWidget(self.pages)
+        self._show_tab("location")
         self.after = after.AfterBar()
         mv.addWidget(self.after)
         self.add(self.main)
@@ -94,10 +95,6 @@ class SelectDock(KitDock):
         self.chips_flow = FlowLayout(self.chips)
         self.chips_flow.setContentsMargins(0, 0, 0, 0)
         foot.addWidget(self.chips)
-        self.hint = QLabel()
-        self.hint.setObjectName("Hint")
-        self.hint.setWordWrap(True)
-        foot.addWidget(self.hint)
         self.banner = Banner("danger", "")
         self.banner.hide()
         foot.addWidget(self.banner)
@@ -122,6 +119,11 @@ class SelectDock(KitDock):
         self.select_btn.clicked.connect(self._apply)
         row.addWidget(self.select_btn)
         foot.addLayout(row)
+        self.why = QLabel()                 # why Select is off: a tooltip alone is not seen
+        self.why.setObjectName("Hint")
+        self.why.setWordWrap(True)
+        self.why.hide()
+        foot.addWidget(self.why)
         self.add_footer(foot)
 
         self._conns.connect(canvas.selectionChanged, self._on_selection)
@@ -159,7 +161,11 @@ class SelectDock(KitDock):
     def _show_tab(self, tab):
         self._tab = tab
         self.tabs.set_current(tab)
-        self.pages.setCurrentWidget(self.location_tab if tab == "location" else self.data_tab)
+        shown = self.location_tab if tab == "location" else self.data_tab
+        for page in (self.location_tab, self.data_tab):      # a stack is as tall as its tallest page unless the others are ignored
+            page.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred if page is shown
+                               else QSizePolicy.Policy.Ignored)
+        self.pages.setCurrentWidget(shown)
         if tab == "data":
             self.data_tab.ensure_one()
 
@@ -255,12 +261,6 @@ class SelectDock(KitDock):
         self.spec.distance = metres
         if self.spec.relation == "near":
             self._changed()
-            self.location_tab.relation.set_items([(k, w) for k, w in self._relation_items()], self.spec.relation)
-
-    def _relation_items(self):
-        from .location_tab import relation_cards, relation_words
-
-        return [(k, relation_words(k, self.spec.distance)) for k, *_ in relation_cards()]
 
     def _only_selected(self, on):
         self.spec.only_selected = on
@@ -276,6 +276,10 @@ class SelectDock(KitDock):
         sp = self.spec
         geo = [(k, n) for k, n, g in self._layers if g]
         ref_selected, ref_name = 0, self._name_of(sp.reference)
+        tl = safe.layer(sp.target)
+        total = tl.featureCount() if tl is not None else 0
+        sel = tl.selectedFeatureCount() if tl is not None else 0
+        tl = None
         rl = safe.layer(sp.reference)
         if rl is not None:
             ref_selected = rl.selectedFeatureCount()
@@ -284,12 +288,9 @@ class SelectDock(KitDock):
         self.location_tab.apply({
             "targets": geo, "refs": geo, "target": sp.target, "reference": sp.reference,
             "relation": sp.relation if sp.location else "", "distance": sp.distance, "only_selected": sp.only_selected,
-            "ref_selected": ref_selected, "ref_name": ref_name, "in_view": sp.in_view, "no_geometry": no_geo})
+            "ref_selected": ref_selected, "ref_name": ref_name, "in_view": sp.in_view, "no_geometry": no_geo,
+            "target_count": total if sp.target else None})
         self.data_tab.set_layers([(k, n) for k, n, _g in self._layers], sp.target)
-        lyr = safe.layer(sp.target)
-        total = lyr.featureCount() if lyr is not None else 0
-        sel = lyr.selectedFeatureCount() if lyr is not None else 0
-        lyr = None
         self.set_header(title=tr("Select"), subtitle=f"{self._name_of(sp.target)} · {tr('{n} features').format(n=fmt.count(total))}"
                         if sp.target else "")
         self.after.set_selection(sel)
@@ -315,6 +316,7 @@ class SelectDock(KitDock):
         self._fresh = False
         self.banner.hide()
         self._summary()
+        self._select_state()        # the reason under the button must not wait for the count
         self._recount_later()
 
     # ---- what the tabs say, as text --------------------------------------------------------------------------
@@ -354,8 +356,6 @@ class SelectDock(KitDock):
             self._chip_loc.removed.connect(self._chip_loc_removed)
             self.chips_flow.addWidget(self._chip_loc)
         self.chips.setVisible(bool(self.chips_flow.count()))
-        self.hint.setText("" if self.chips_flow.count() else tr("Nothing is chosen yet. Add a condition or choose how the layers relate."))
-        self.hint.setVisible(not self.chips_flow.count())
         err = ""
         if expr:
             e = QgsExpression(expr)
@@ -568,6 +568,8 @@ class SelectDock(KitDock):
             reason = tr("No feature matches.")
         self.select_btn.setEnabled(not reason)
         self.select_btn.setToolTip(reason)
+        self.why.setText(reason)
+        self.why.setVisible(bool(reason))
 
     def _apply(self, _checked=False):
         if not self._fresh or self._ids is None or len(self._ids) == 0:

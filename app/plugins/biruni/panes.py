@@ -10,6 +10,8 @@ opened again. The tab bars Qt puts under tabified panes get the pane's icon.
 from qgis.PyQt.QtCore import QEvent, QObject, Qt, QTimer
 from qgis.PyQt.QtWidgets import QDockWidget, QTabBar
 
+from .ui_kit.tokens import theme_listen, theme_unlisten
+
 RIGHT = Qt.DockWidgetArea.RightDockWidgetArea
 DIRECT = Qt.FindChildOption.FindDirectChildrenOnly     # panes and their tab bars are children of the window itself
 
@@ -35,6 +37,31 @@ ICONS = {
     "Browser2": "folder",
 }
 
+# panes that a command opens by code (so the command has no ``dock=`` or ``watch=``): pane objectName -> command id.
+# The icon is the one of that command in the ribbon (commands.CATALOG), so it is never drawn twice.
+COMMANDS = {
+    "BiruniSelect": "select",
+    "BiruniIdentify": "identify",
+    "BiruniFleet": "vehicles",
+    "BiruniPeerReview": "review_mine",
+}
+
+
+def icon_name(object_name):
+    """The icon (resources/icons name) of the pane called ``object_name``, or "" when nothing says which it is.
+    One place for every pane, ours and the engine's that the ribbon has a button for: the ``ICONS`` list above,
+    then the ribbon command that toggles it (``dock=`` / ``watch=``), then ``COMMANDS``."""
+    if object_name in ICONS:
+        return ICONS[object_name]
+    try:
+        from .commands import CATALOG
+    except ImportError:
+        return ""
+    cmd = CATALOG.get(COMMANDS.get(object_name, ""))
+    if cmd is None:
+        cmd = next((c for c in CATALOG.values() if object_name in (c.dock, c.watch)), None)
+    return cmd.icon if cmd is not None else ""
+
 
 class PaneTabs(QObject):
     def __init__(self, plugin):
@@ -50,13 +77,18 @@ class PaneTabs(QObject):
         self._soon.setSingleShot(True)
         self._soon.setInterval(0)
         self._soon.timeout.connect(self.icons)
+        theme_listen(plugin, self._theme_changed)      # an icon is drawn in one ink: a switch needs new ones
         QTimer.singleShot(3000, self._activate)
+
+    def _theme_changed(self):
+        self._soon.start()
 
     def _activate(self):
         self.active = True
         self.icons()
 
     def unload(self):
+        theme_unlisten(self.plugin, self._theme_changed)
         try:
             self.mw.removeEventFilter(self)
             for d in self.mw.findChildren(QDockWidget):
@@ -134,7 +166,7 @@ class PaneTabs(QObject):
             color = theme.TOKENS["light"]["icon"]
         by_title = {}
         for d in self.mw.findChildren(QDockWidget, options=DIRECT):
-            name = ICONS.get(d.objectName())
+            name = icon_name(d.objectName())
             if name:
                 try:
                     ic = icons.icon(name, color)

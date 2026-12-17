@@ -11550,5 +11550,17 @@
  "Values of fields deleted in the last {d} days. They stay on this computer only and are never sent or backed up. Delete a copy if the field held private data.": "Valores de los campos eliminados en los últimos {d} días. Se quedan solo en este equipo y nunca se envían ni se respaldan. Elimine una copia si el campo tenía datos privados.",
  "Open as a table": "Abrir como tabla",
  "The layer of this copy is not in the project: {p}": "La capa de esta copia no está en el proyecto: {p}",
- "Deleted fields…": "Campos eliminados…"
+ "Deleted fields…": "Campos eliminados…",
+ "Layer to select from": "Capa de la que seleccionar",
+ "Spatial relation": "Relación espacial",
+ "Reference layer": "Capa de referencia",
+ "The features of «{target}» that intersect «{reference}» will be selected": "Se seleccionarán las entidades de «{target}» que se cruzan con «{reference}»",
+ "The features of «{target}» that are inside «{reference}» will be selected": "Se seleccionarán las entidades de «{target}» que están dentro de «{reference}»",
+ "The features of «{target}» that contain «{reference}» will be selected": "Se seleccionarán las entidades de «{target}» que contienen «{reference}»",
+ "The features of «{target}» that touch the border of «{reference}» will be selected": "Se seleccionarán las entidades de «{target}» que tocan el borde de «{reference}»",
+ "The features of «{target}» that are within {n} m of «{reference}» will be selected": "Se seleccionarán las entidades de «{target}» que están a {n} m o menos de «{reference}»",
+ "The features of «{target}» that do not intersect «{reference}» will be selected": "Se seleccionarán las entidades de «{target}» que no se cruzan con «{reference}»",
+ "Next step: choose the layer to select from": "Siguiente paso: elija la capa de la que seleccionar",
+ "Next step: choose how the features relate to the reference layer": "Siguiente paso: elija cómo se relacionan las entidades con la capa de referencia",
+ "Next step: choose the reference layer": "Siguiente paso: elija la capa de referencia"
 }

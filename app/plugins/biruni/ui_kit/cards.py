@@ -158,6 +158,10 @@ class CardGrid(QWidget):
 
     chosen = pyqtSignal(str)
     refused = pyqtSignal(str, str)
+    card_class = PictureCard                # a window with bigger cards gives its own class and its own layout
+
+    def make_flow(self, holder):
+        return FlowLayout(holder, equal=True)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -167,7 +171,7 @@ class CardGrid(QWidget):
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(4)
         self.holder = QWidget()
-        self.flow = FlowLayout(self.holder, equal=True)
+        self.flow = self.make_flow(self.holder)
         self.flow.setContentsMargins(0, 0, 0, 0)
         col.addWidget(self.holder)
         self.line = QLabel()
@@ -185,7 +189,7 @@ class CardGrid(QWidget):
         self._cards = []
         for entry in cards:
             key, picture, title, hint = entry[:4]
-            card = PictureCard(key, picture, title, hint, self.holder)
+            card = self.card_class(key, picture, title, hint, self.holder)
             card.set_reason(entry[4] if len(entry) > 4 else "")
             card.picked.connect(self._picked)
             card.hovered.connect(self._hover)

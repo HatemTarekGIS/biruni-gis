@@ -11655,5 +11655,17 @@
  "Shift paused or ended": "أُوقفت الوردية أو انتهت",
  "End of data": "نهاية البيانات",
  "Trip start": "بداية الرحلة",
- "Trip end": "نهاية الرحلة"
+ "Trip end": "نهاية الرحلة",
+ "Layer to select from": "الطبقة المراد التحديد منها",
+ "Spatial relation": "العلاقة المكانية",
+ "Reference layer": "الطبقة المرجعية",
+ "The features of «{target}» that intersect «{reference}» will be selected": "سيتم تحديد عناصر «{target}» التي تتقاطع مع «{reference}»",
+ "The features of «{target}» that are inside «{reference}» will be selected": "سيتم تحديد عناصر «{target}» التي تقع داخل «{reference}»",
+ "The features of «{target}» that contain «{reference}» will be selected": "سيتم تحديد عناصر «{target}» التي تحتوي على «{reference}»",
+ "The features of «{target}» that touch the border of «{reference}» will be selected": "سيتم تحديد عناصر «{target}» التي تلامس حدود «{reference}»",
+ "The features of «{target}» that are within {n} m of «{reference}» will be selected": "سيتم تحديد عناصر «{target}» التي تبعد عن «{reference}» مسافة لا تزيد على {n} م",
+ "The features of «{target}» that do not intersect «{reference}» will be selected": "سيتم تحديد عناصر «{target}» التي لا تتقاطع مع «{reference}»",
+ "Next step: choose the layer to select from": "الخطوة التالية: اختر الطبقة المراد التحديد منها",
+ "Next step: choose how the features relate to the reference layer": "الخطوة التالية: اختر علاقة العناصر بالطبقة المرجعية",
+ "Next step: choose the reference layer": "الخطوة التالية: اختر الطبقة المرجعية"
 }

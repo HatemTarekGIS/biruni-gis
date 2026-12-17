@@ -11550,5 +11550,17 @@
  "Values of fields deleted in the last {d} days. They stay on this computer only and are never sent or backed up. Delete a copy if the field held private data.": "مقادیر فیلدهایی که در {d} روز گذشته حذف شده‌اند. فقط روی این رایانه می‌مانند و هرگز ارسال یا پشتیبان‌گیری نمی‌شوند. اگر فیلد داده خصوصی داشت، نسخه را حذف کنید.",
  "Open as a table": "باز کردن به‌صورت جدول",
  "The layer of this copy is not in the project: {p}": "لایه این نسخه در پروژه نیست: {p}",
- "Deleted fields…": "فیلدهای حذف‌شده…"
+ "Deleted fields…": "فیلدهای حذف‌شده…",
+ "Layer to select from": "لایه‌ای که از آن انتخاب می‌شود",
+ "Spatial relation": "رابطه مکانی",
+ "Reference layer": "لایه مرجع",
+ "The features of «{target}» that intersect «{reference}» will be selected": "عارضه‌های «{target}» که با «{reference}» اشتراک دارند انتخاب می‌شوند",
+ "The features of «{target}» that are inside «{reference}» will be selected": "عارضه‌های «{target}» که درون «{reference}» قرار دارند انتخاب می‌شوند",
+ "The features of «{target}» that contain «{reference}» will be selected": "عارضه‌های «{target}» که «{reference}» را در بر می‌گیرند انتخاب می‌شوند",
+ "The features of «{target}» that touch the border of «{reference}» will be selected": "عارضه‌های «{target}» که مرز «{reference}» را لمس می‌کنند انتخاب می‌شوند",
+ "The features of «{target}» that are within {n} m of «{reference}» will be selected": "عارضه‌های «{target}» که حداکثر {n} متر با «{reference}» فاصله دارند انتخاب می‌شوند",
+ "The features of «{target}» that do not intersect «{reference}» will be selected": "عارضه‌های «{target}» که با «{reference}» اشتراک ندارند انتخاب می‌شوند",
+ "Next step: choose the layer to select from": "گام بعدی: لایه‌ای را که از آن انتخاب می‌شود برگزینید",
+ "Next step: choose how the features relate to the reference layer": "گام بعدی: رابطه عارضه‌ها با لایه مرجع را برگزینید",
+ "Next step: choose the reference layer": "گام بعدی: لایه مرجع را برگزینید"
 }

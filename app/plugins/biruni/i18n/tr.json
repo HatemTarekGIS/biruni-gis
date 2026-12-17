@@ -11550,5 +11550,17 @@
  "Values of fields deleted in the last {d} days. They stay on this computer only and are never sent or backed up. Delete a copy if the field held private data.": "Son {d} günde silinen alanların değerleri. Yalnızca bu bilgisayarda kalır, hiçbir zaman gönderilmez veya yedeklenmez. Alan özel veri içeriyorsa kopyayı silin.",
  "Open as a table": "Tablo olarak aç",
  "The layer of this copy is not in the project: {p}": "Bu kopyanın katmanı projede değil: {p}",
- "Deleted fields…": "Silinen alanlar…"
+ "Deleted fields…": "Silinen alanlar…",
+ "Layer to select from": "Seçimin yapılacağı katman",
+ "Spatial relation": "Konumsal ilişki",
+ "Reference layer": "Başvuru katmanı",
+ "The features of «{target}» that intersect «{reference}» will be selected": "«{target}» içindeki «{reference}» ile kesişen nesneler seçilecek",
+ "The features of «{target}» that are inside «{reference}» will be selected": "«{target}» içindeki «{reference}» içinde kalan nesneler seçilecek",
+ "The features of «{target}» that contain «{reference}» will be selected": "«{target}» içindeki «{reference}» katmanını içeren nesneler seçilecek",
+ "The features of «{target}» that touch the border of «{reference}» will be selected": "«{target}» içindeki «{reference}» sınırına dokunan nesneler seçilecek",
+ "The features of «{target}» that are within {n} m of «{reference}» will be selected": "«{target}» içindeki «{reference}» katmanına en fazla {n} m uzaklıktaki nesneler seçilecek",
+ "The features of «{target}» that do not intersect «{reference}» will be selected": "«{target}» içindeki «{reference}» ile kesişmeyen nesneler seçilecek",
+ "Next step: choose the layer to select from": "Sonraki adım: seçimin yapılacağı katmanı seçin",
+ "Next step: choose how the features relate to the reference layer": "Sonraki adım: nesnelerin başvuru katmanıyla ilişkisini seçin",
+ "Next step: choose the reference layer": "Sonraki adım: başvuru katmanını seçin"
 }

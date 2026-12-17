@@ -11550,5 +11550,17 @@
  "Values of fields deleted in the last {d} days. They stay on this computer only and are never sent or backed up. Delete a copy if the field held private data.": "Valores de campos excluídos nos últimos {d} dias. Ficam apenas neste computador e nunca são enviados nem copiados para backup. Exclua uma cópia se o campo continha dados privados.",
  "Open as a table": "Abrir como tabela",
  "The layer of this copy is not in the project: {p}": "A camada desta cópia não está no projeto: {p}",
- "Deleted fields…": "Campos excluídos…"
+ "Deleted fields…": "Campos excluídos…",
+ "Layer to select from": "Camada de onde selecionar",
+ "Spatial relation": "Relação espacial",
+ "Reference layer": "Camada de referência",
+ "The features of «{target}» that intersect «{reference}» will be selected": "As feições de «{target}» que cruzam «{reference}» serão selecionadas",
+ "The features of «{target}» that are inside «{reference}» will be selected": "As feições de «{target}» que ficam dentro de «{reference}» serão selecionadas",
+ "The features of «{target}» that contain «{reference}» will be selected": "As feições de «{target}» que contêm «{reference}» serão selecionadas",
+ "The features of «{target}» that touch the border of «{reference}» will be selected": "As feições de «{target}» que tocam o limite de «{reference}» serão selecionadas",
+ "The features of «{target}» that are within {n} m of «{reference}» will be selected": "As feições de «{target}» que estão a {n} m ou menos de «{reference}» serão selecionadas",
+ "The features of «{target}» that do not intersect «{reference}» will be selected": "As feições de «{target}» que não cruzam «{reference}» serão selecionadas",
+ "Next step: choose the layer to select from": "Próximo passo: escolha a camada de onde selecionar",
+ "Next step: choose how the features relate to the reference layer": "Próximo passo: escolha como as feições se relacionam com a camada de referência",
+ "Next step: choose the reference layer": "Próximo passo: escolha a camada de referência"
 }

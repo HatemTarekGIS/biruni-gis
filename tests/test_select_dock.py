@@ -91,7 +91,10 @@ check(len(dock._layers) == 3 and dock.spec.target in [x[0] for x in dock._layers
 dock = select_ui.open(plugin, "location", streets.id())
 check(dock.spec.target == streets.id() and dock.spec.location, "open(location): Streets is the target and the location part is on")
 dock.spec.reference = parcels.id()
+fd_nothing = dock.why.text()
 dock.location_tab.cards.chosen.emit("intersect")
+check(dock.why.text() != fd_nothing and not dock.why.isHidden(),
+      f"a relation is chosen: the reason under Select changes at once ({dock.why.text()})")
 t = wait_count(dock)
 want, _ = engine.matching_ids(sources.snapshot(streets), loc={"relation": "intersect", "distance": 0.0}, ref=sources.snapshot(parcels))
 check(t >= 0 and set(dock._ids) == set(want) and dock._last[0] == len(want),

@@ -11550,5 +11550,17 @@
  "Values of fields deleted in the last {d} days. They stay on this computer only and are never sent or backed up. Delete a copy if the field held private data.": "Valeurs des champs supprimés au cours des {d} derniers jours. Elles restent sur cet ordinateur seulement et ne sont jamais envoyées ni sauvegardées. Supprimez une copie si le champ contenait des données privées.",
  "Open as a table": "Ouvrir comme table",
  "The layer of this copy is not in the project: {p}": "La couche de cette copie n'est pas dans le projet : {p}",
- "Deleted fields…": "Champs supprimés…"
+ "Deleted fields…": "Champs supprimés…",
+ "Layer to select from": "Couche à sélectionner",
+ "Spatial relation": "Relation spatiale",
+ "Reference layer": "Couche de référence",
+ "The features of «{target}» that intersect «{reference}» will be selected": "Les entités de «{target}» qui croisent «{reference}» seront sélectionnées",
+ "The features of «{target}» that are inside «{reference}» will be selected": "Les entités de «{target}» qui sont à l'intérieur de «{reference}» seront sélectionnées",
+ "The features of «{target}» that contain «{reference}» will be selected": "Les entités de «{target}» qui contiennent «{reference}» seront sélectionnées",
+ "The features of «{target}» that touch the border of «{reference}» will be selected": "Les entités de «{target}» qui touchent la limite de «{reference}» seront sélectionnées",
+ "The features of «{target}» that are within {n} m of «{reference}» will be selected": "Les entités de «{target}» situées à {n} m ou moins de «{reference}» seront sélectionnées",
+ "The features of «{target}» that do not intersect «{reference}» will be selected": "Les entités de «{target}» qui ne croisent pas «{reference}» seront sélectionnées",
+ "Next step: choose the layer to select from": "Étape suivante : choisissez la couche à sélectionner",
+ "Next step: choose how the features relate to the reference layer": "Étape suivante : choisissez la relation des entités avec la couche de référence",
+ "Next step: choose the reference layer": "Étape suivante : choisissez la couche de référence"
 }
