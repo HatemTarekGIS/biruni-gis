@@ -21,7 +21,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QCo
 
 from ..i18n import is_rtl, tr
 from ..ui_kit.dialogs import run_dialog
-from . import alerts, report, trips
+from . import alerts, report, start, trips
 from .layer import COLORS, VehicleLayer, to_map_crs
 from .model import FleetModel
 
@@ -239,7 +239,7 @@ def _fleet_qss(t):
 #BiruniFleet QTabBar::tab:selected {{ color: {t['text']}; border-bottom: 2px solid {t['accent']}; }}
 #BiruniFleet QLabel#FleetStep {{ background: {t['accent_soft']}; color: {t['accent']}; border-radius: 12px; font-weight: 700; }}
 #BiruniFleet QLabel#FleetTitle {{ font-size: 13pt; font-weight: 700; color: {t['text']}; }}
-#BiruniFleet QLabel#FleetWarn {{ background: {t['warning_soft']}; color: {t['warning']}; border-radius: 6px; padding: 6px 8px; }}
+#BiruniFleet QLabel#FleetOn {{ color: {t['accent']}; font-weight: 700; background: transparent; }}
 #BiruniFleet QComboBox, #BiruniFleet QDateEdit {{ border: 1px solid {t.get('control_border', t['border'])}; border-radius: 5px;
     padding: 3px 6px; background: {t['base']}; color: {t['text']}; }}
 """
@@ -286,6 +286,33 @@ class FleetDock(QDockWidget):
         v = QVBoxLayout(body)
         v.setContentsMargins(10, 8, 10, 8)
         v.setSpacing(8)
+
+        # one press starts everything; afterwards the same place says that it runs
+        self.strip = QFrame()
+        self.strip.setObjectName("GpsCard")
+        sv = QVBoxLayout(self.strip)
+        sv.setContentsMargins(10, 8, 10, 8)
+        sv.setSpacing(6)
+        self.start_btn = QPushButton()
+        self.start_btn.setObjectName("GpsPrimary")
+        self.start_btn.setMinimumHeight(38)
+        self.start_btn.clicked.connect(self.start_tracking)
+        sv.addWidget(self.start_btn)
+        srow = QHBoxLayout()
+        self.on_lbl = QLabel()
+        self.on_lbl.setObjectName("FleetOn")
+        self.qr_btn, self.stop_btn = QPushButton(), QPushButton()
+        self.qr_btn.clicked.connect(self.show_qr)
+        self.stop_btn.clicked.connect(self.stop_tracking)
+        srow.addWidget(self.on_lbl, 1)
+        srow.addWidget(self.qr_btn)
+        srow.addWidget(self.stop_btn)
+        sv.addLayout(srow)
+        self.strip_hint = QLabel()
+        self.strip_hint.setObjectName("GpsHint")
+        self.strip_hint.setWordWrap(True)
+        sv.addWidget(self.strip_hint)
+        v.addWidget(self.strip)
         self.stack = QStackedWidget()
         v.addWidget(self.stack, 1)
 
@@ -429,7 +456,7 @@ class FleetDock(QDockWidget):
         self.e_sub.setWordWrap(True)
         ev.addWidget(self.e_title)
         ev.addWidget(self.e_sub)
-        self.e_steps, self.e_btns = [], []
+        self.e_steps = []
         for n in range(3):
             r = QHBoxLayout()
             r.setSpacing(8)
@@ -439,27 +466,10 @@ class FleetDock(QDockWidget):
             num.setFixedSize(24, 24)
             txt = QLabel()
             txt.setWordWrap(True)
-            col = QVBoxLayout()
-            col.addWidget(txt)
-            btn = QPushButton()
-            self.e_btns.append(btn)
-            if n < 2:
-                col.addWidget(btn, 0, Qt.AlignmentFlag.AlignLeading)
-            else:
-                btn.hide()
             r.addWidget(num, 0, Qt.AlignmentFlag.AlignTop)
-            r.addLayout(col, 1)
+            r.addWidget(txt, 1)
             ev.addLayout(r)
             self.e_steps.append(txt)
-        self.e_btns[0].clicked.connect(self.open_phone_settings)
-        self.e_btns[1].clicked.connect(self.show_qr)
-        self.e_warn = QLabel()
-        self.e_warn.setObjectName("FleetWarn")
-        self.e_warn.setWordWrap(True)
-        self.e_open = QPushButton()
-        self.e_open.clicked.connect(self.open_field_photos)
-        ev.addWidget(self.e_warn)
-        ev.addWidget(self.e_open, 0, Qt.AlignmentFlag.AlignLeading)
         ev.addStretch(1)
         self.stack.addWidget(empty)
 
@@ -505,14 +515,14 @@ class FleetDock(QDockWidget):
         self.trip_xlsx.setText(tr("Export to Excel"))
         self.e_title.setText(tr("No vehicles yet"))
         self.e_sub.setText(tr("Vehicles appear here as soon as a driver starts a shift."))
-        for lab, text in zip(self.e_steps, (tr("Switch on vehicle tracking in the tracking settings."),
-                                            tr("Show the QR code to the drivers."),
-                                            tr("The driver opens it in the Biruni app and starts the shift."))):
+        for lab, text in zip(self.e_steps, (tr("Press «Start vehicle tracking» and show the code to the drivers."),
+                                            tr("Each driver installs the Biruni Field app from biruni-gis.com and scans the code with the phone's camera."),
+                                            tr("The driver writes the vehicle's name, agrees, and presses «Start shift»."))):
             lab.setText(text)
-        self.e_btns[0].setText(tr("Open the tracking settings"))
-        self.e_btns[1].setText(tr("Show the QR code"))
-        self.e_warn.setText(tr("The field photos service is not running, so no phone can send its position."))
-        self.e_open.setText(tr("Open Field Photos"))
+        self.start_btn.setText(tr("Start vehicle tracking"))
+        self.on_lbl.setText("● " + tr("Vehicle tracking is on"))
+        self.qr_btn.setText(tr("Show the QR code"))
+        self.stop_btn.setText(tr("Stop"))
         self.rules_btn.setText(tr("Alert rules"))
         self.phone_btn.setText(tr("Phone settings"))
         self.xlsx_btn.setText(tr("Excel"))
@@ -685,9 +695,15 @@ class FleetDock(QDockWidget):
         has = bool(self._views) or bool(self.model.alert_list)
         self.stack.setCurrentIndex(0 if has else 1)
         srv = self._server()
-        self.e_warn.setVisible(srv is None)
-        self.e_open.setVisible(srv is None)
-        self.e_btns[1].setEnabled(srv is not None)
+        on = srv is not None and self._veh_flag()
+        self.start_btn.setVisible(not on)
+        for w in (self.on_lbl, self.qr_btn, self.stop_btn):
+            w.setVisible(on)
+        self.e_steps[0].setText(tr("Press «Show the QR code» and show it to the drivers.") if on else
+                                tr("Press «Start vehicle tracking» and show the code to the drivers."))
+        self.strip_hint.setText(tr("Keep this computer and Biruni on to see the vehicles live. What they record "
+                                   "meanwhile arrives when it is back.") if on else
+                                tr("The drivers take no photos: the phone sends the vehicle's position by itself."))
         watching = bool(srv is not None and getattr(srv, "watching", False))
         self.hint.setVisible(watching)
         self.hint.setText(tr("The phones send more often while this panel is open."))
@@ -1002,12 +1018,48 @@ class FleetDock(QDockWidget):
             fp = open_dock(self.plugin)
         return fp
 
-    def open_field_photos(self):
+    def _ask(self, text):
+        from qgis.PyQt.QtWidgets import QMessageBox
+
+        box = QMessageBox(QMessageBox.Icon.Question, tr("Vehicle tracking"), text, parent=self)
+        yes = box.addButton(tr("Continue"), QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(tr("Cancel"), QMessageBox.ButtonRole.RejectRole)
+        run_dialog(box)
+        return box.clickedButton() is yes
+
+    def start_tracking(self):
+        """The connection, the vehicle flag and the code for the drivers, in one press."""
         fp = self._open_fp()
-        if fp is not None:
-            fp.show()
-            fp.raise_()
-        return fp
+        self.show()
+        self.raise_()                       # the photos panel may have just been made: this one stays in front
+        why = start.start(fp, self._ask) if fp is not None else tr("The connection to the phones could not be started.")
+        if why is None:
+            return False
+        if why:
+            self.iface.messageBar().pushWarning(tr("Vehicle tracking"), why)
+            self._show_state()
+            return False
+        self.attach()
+        if not start.saved_project():
+            self.iface.messageBar().pushInfo(tr("Vehicle tracking"), tr("Save the project: tracking then starts again "
+                                                                        "by itself when you open it."))
+        self.show_qr()
+        return True
+
+    def stop_tracking(self):
+        """The flag goes off; the connection stays, a photo team may be using it."""
+        fp = self._fp()
+        if fp is None or not self._ask(tr("The phones will no longer send as vehicles. What was recorded stays, and "
+                                          "receiving photos goes on. Stop vehicle tracking?")):
+            return False
+        try:
+            start.set_flag(fp, False)
+        except (OSError, ValueError) as e:
+            self.iface.messageBar().pushWarning(tr("Vehicle tracking"), tr("It could not be done: {e}").format(e=e))
+            return False
+        self.model.veh_flag = False
+        self._show_state()
+        return True
 
     def open_phone_settings(self):
         fp = self._open_fp()
@@ -1016,8 +1068,12 @@ class FleetDock(QDockWidget):
     def show_qr(self):
         """The QR code of the field photos panel, as a picture to show to the drivers."""
         fp = self._open_fp()
-        if fp is None or getattr(fp, "server", None) is None or not getattr(fp, "_qr_url", ""):
-            return self.open_field_photos()
+        if fp is None or getattr(fp, "server", None) is None:
+            return False
+        if not getattr(fp, "_qr_url", ""):            # an own address still connecting, or one code per member
+            self.iface.messageBar().pushInfo(tr("Vehicle tracking"), tr("The code is not ready yet. It appears in the "
+                                             "Field Photos panel; with one code per member, choose the member there."))
+            return False
         from qgis.PyQt.QtGui import QPixmap as Pm
         from qgis.PyQt.QtWidgets import QDialog
 
@@ -1025,18 +1081,21 @@ class FleetDock(QDockWidget):
         dlg.setWindowTitle(tr("QR code for the drivers"))
         v = QVBoxLayout(dlg)
         lab = QLabel()
-        lab.setPixmap(Pm.fromImage(fp._qr_card()).scaledToWidth(420, Qt.TransformationMode.SmoothTransformation))
+        lab.setPixmap(Pm.fromImage(fp._qr_card(vehicles=True)).scaledToWidth(420, Qt.TransformationMode.SmoothTransformation))
         lab.setAlignment(Qt.AlignmentFlag.AlignCenter)
         v.addWidget(lab)
         row = QHBoxLayout()
         save, close = QPushButton(tr("Save image")), QPushButton(tr("Close"))
-        save.clicked.connect(fp._qr_save)
+        save.clicked.connect(self._save_qr)
         close.clicked.connect(dlg.accept)
         row.addStretch(1)
         row.addWidget(save)
         row.addWidget(close)
         v.addLayout(row)
         return run_dialog(dlg)
+
+    def _save_qr(self):
+        self._fp()._qr_save(vehicles=True)
 
     def edit_rules(self):
         from .rules_dialog import RulesDialog

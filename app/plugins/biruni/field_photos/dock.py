@@ -2319,7 +2319,7 @@ class FieldPhotosDock(QDockWidget):
         self._qr_who = ""
         self.qr_actions.setVisible(False)
 
-    def _qr_card(self):
+    def _qr_card(self, vehicles=False):
         """The QR code as a clean picture to hand on: title, the member's name if it is personal, the code,
         and one line saying what to do with it."""
         from qgis.PyQt.QtCore import QRectF
@@ -2343,7 +2343,8 @@ class FieldPhotosDock(QDockWidget):
         p.setFont(f)
         p.setPen(QColor("#111111"))
         center = int(Qt.AlignmentFlag.AlignCenter)
-        p.drawText(QRectF(20, 30, w - 40, 56), center, tr("Biruni - field photos"))
+        p.drawText(QRectF(20, 30, w - 40, 56), center,
+                   tr("Biruni - vehicle tracking") if vehicles else tr("Biruni - field photos"))
         if self._qr_who:
             f.setPixelSize(28)
             f.setBold(False)
@@ -2356,11 +2357,12 @@ class FieldPhotosDock(QDockWidget):
         p.setFont(f)
         p.setPen(QColor("#444444"))
         p.drawText(QRectF(30, top + code.height() + gap, w - 60, 80), center | int(Qt.TextFlag.TextWordWrap),
+                   tr("Install the Biruni Field app, scan this code with the phone's camera, then press «Start shift».") if vehicles else
                    tr("Scan this code with the phone's camera to send photos to the office."))
         p.end()
         return img
 
-    def _qr_save(self):
+    def _qr_save(self, _checked=False, vehicles=False):
         if not self._qr_url:
             return
         pics = os.path.join(os.path.expanduser("~"), "Pictures")
@@ -2373,7 +2375,7 @@ class FieldPhotosDock(QDockWidget):
             return
         if not path.lower().endswith(".png"):
             path += ".png"
-        if self._qr_card().save(path, "PNG"):
+        if self._qr_card(vehicles).save(path, "PNG"):
             self._say(tr("The QR code was saved: {p}").format(p=path))
         else:
             self._say(tr("The picture could not be saved there. Choose another folder."), "warning")

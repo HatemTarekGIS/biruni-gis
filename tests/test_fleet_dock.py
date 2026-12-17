@@ -142,12 +142,12 @@ class FakeFP:
         self.opened.append("tracking")
         return "dlg"
 
-    def _qr_card(self):
+    def _qr_card(self, vehicles=False):
         img = QImage(300, 300, QImage.Format.Format_RGB32)
         img.fill(Qt.GlobalColor.white)
         return img
 
-    def _qr_save(self):
+    def _qr_save(self, _checked=False, vehicles=False):
         self.opened.append("save")
 
     def show(self):
@@ -282,16 +282,13 @@ try:
     settle()
     check(d.stack.currentIndex() == 1, "no vehicles: the empty state")
     check(all(lab.text() for lab in d.e_steps) and len(d.e_steps) == 3, "three plain steps are written")
-    check(not d.e_warn.isHidden() and not d.e_open.isHidden(), "the service is not running: it says so and offers a button")
-    check("صور الميدان" in d.e_warn.text(), f"the notice is in Arabic ({d.e_warn.text()[:40]})")
-    d.e_open.click()
-    check(fp.shown == 1, "the button asks the field photos panel to open")
+    check(not d.start_btn.isHidden() and d.qr_btn.isHidden(), "nothing runs yet: one button starts it all")
     fp2 = FakeFP(empty_folder, running=True)
     d._fp = lambda: fp2
     d._show_state()
-    check(d.e_warn.isHidden() and d.e_open.isHidden() and d.e_btns[1].isEnabled(), "the service runs: no warning, the QR step is enabled")
-    d.e_btns[0].click()
-    check(fp2.opened == ["tracking"], "step 1 opens the phone settings")
+    check(not d.start_btn.isHidden(), "the service runs for photos only: the button is still there")
+    d.phone_btn.click()
+    check(fp2.opened == ["tracking"], "the phone settings open")
 
     # ---- watching
     srv = fp2.server
