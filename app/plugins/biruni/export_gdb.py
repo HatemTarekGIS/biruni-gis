@@ -51,20 +51,55 @@ class GdbExportReport:
         return sum(e["aliases"] for e in self.exported)
 
 
-def gdb_table_name(name, used):
-    """Valid, unique File Geodatabase table name (ASCII letters/digits/underscore, cannot start with digit)."""
-    ascii_stem = re.sub(r"[^A-Za-z0-9_]+", "_", (name or "")).strip("_")[:100]
-    if not ascii_stem:
+def _ascii_gdb_table_name(name, used):
+    """ASCII-only File Geodatabase table name fallback."""
+    stem = re.sub(r"[^A-Za-z0-9_]+", "_", (name or "")).strip("_")
+    if not stem:
         base = "layer"
-    elif ascii_stem[0].isdigit():
-        base = f"L_{ascii_stem}"
+    elif stem[0].isdigit() or stem.lower().startswith(("gdb_", "sde_", "delta_")):
+        base = f"L_{stem}"
     else:
-        base = ascii_stem
+        base = stem
+    base = base[:100]
     cand, k = base, 2
-    while cand.lower() in used:
-        cand, k = f"{base}_{k}", k + 1
-    used.add(cand.lower())
+    while cand.casefold() in used:
+        suffix = f"_{k}"
+        cand, k = f"{base[:100 - len(suffix)]}{suffix}", k + 1
+    used.add(cand.casefold())
     return cand
+
+
+def gdb_table_name(name, used):
+    """Valid, unique File Geodatabase table name (Unicode letters/digits/underscore, <=160 chars, no leading digit
+    or reserved gdb_/sde_/delta_ prefix)."""
+    stem = re.sub(r"[^\w]+", "_", (name or ""), flags=re.UNICODE).strip("_")
+    if not stem:
+        base = "layer"
+    elif stem[0].isdigit() or stem.lower().startswith(("gdb_", "sde_", "delta_")):
+        base = f"L_{stem}"
+    else:
+        base = stem
+    base = base[:160]
+    cand, k = base, 2
+    while cand.casefold() in used:
+        suffix = f"_{k}"
+        cand, k = f"{base[:160 - len(suffix)]}{suffix}", k + 1
+    used.add(cand.casefold())
+    return cand
+
+
+def _layer_exists_ogr(gdb_path, table_name):
+    """Verify via OGR that ``table_name`` round-trips inside ``gdb_path``."""
+    from osgeo import gdal
+
+    with gdal.ExceptionMgr(useExceptions=False):
+        ds = gdal.OpenEx(gdb_path, gdal.OF_VECTOR | gdal.OF_READONLY)
+        if ds is None:
+            return False
+        try:
+            return ds.GetLayerByName(table_name) is not None
+        finally:
+            ds = None
 
 
 def _apply_aliases_ogr(gdb_path, table_name, aliases):
@@ -104,7 +139,7 @@ def _apply_aliases_ogr(gdb_path, table_name, aliases):
 
 
 def export_layers_to_gdb(layers, out_path, overwrite=True, only_selected=False, target_crs=None,
-                         transform_context=None, feedback=None):
+                         transform_context=None, feedback=None, arcgis_pro_32=False):
     """Export ``layers`` (list of QgsVectorLayer) into a File Geodatabase folder ``out_path`` (.gdb).
 
     Writes into a sibling temporary .gdb first and moves it into place only on
@@ -153,12 +188,13 @@ def export_layers_to_gdb(layers, out_path, overwrite=True, only_selected=False, 
                 feedback.pushInfo(tr("Exporting {name}…").format(name=lyr.name()))
 
             table = gdb_table_name(lyr.name(), used)
+            target_ver = "ARCGIS_PRO_3_2_OR_LATER" if arcgis_pro_32 else "ALL"
             opts = QgsVectorFileWriter.SaveVectorOptions()
             opts.driverName = "OpenFileGDB"
             opts.fileEncoding = "UTF-8"
             opts.layerName = table
             opts.onlySelectedFeatures = bool(only_selected)
-            opts.layerOptions = ["TARGET_ARCGIS_VERSION=ALL", f"LAYER_ALIAS={lyr.name()}"]
+            opts.layerOptions = [f"TARGET_ARCGIS_VERSION={target_ver}", f"LAYER_ALIAS={lyr.name()}"]
             if isinstance(target_crs, QgsCoordinateReferenceSystem) and target_crs.isValid():
                 from qgis.core import QgsCoordinateTransform
 
@@ -172,6 +208,21 @@ def export_layers_to_gdb(layers, out_path, overwrite=True, only_selected=False, 
             if err != QgsVectorFileWriter.WriterError.NoError:
                 report.failed.append((lyr.name(), msg or tr("write failed")))
                 continue
+            if not _layer_exists_ogr(tmp_gdb, table):
+                fallback = _ascii_gdb_table_name(lyr.name(), used)
+                opts.layerName = fallback
+                opts.actionOnExistingFile = (
+                    QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteLayer
+                    if os.path.isdir(tmp_gdb)
+                    else QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteFile
+                )
+                err, msg, *_ = QgsVectorFileWriter.writeAsVectorFormatV3(lyr, tmp_gdb, tc, opts)
+                if err != QgsVectorFileWriter.WriterError.NoError:
+                    report.failed.append((lyr.name(), msg or tr("write failed")))
+                    continue
+                if feedback is not None:
+                    feedback.pushWarning(f"{lyr.name()}: {table} -> {fallback}")
+                table = fallback
 
             # Collect field aliases (exact and lower-case fallback) and ensure they are stored in OpenFileGDB
             aliases = {}
@@ -229,6 +280,7 @@ class ExportToFileGdb(BiruniAlgorithm):
     OUTPUT = "OUTPUT"
     SELECTED_ONLY = "SELECTED_ONLY"
     CRS = "CRS"
+    PRO_32 = "PRO_32"
 
     def initAlgorithm(self, config=None):  # noqa: N802
         self.addParameter(QgsProcessingParameterMultipleLayers(
@@ -239,18 +291,21 @@ class ExportToFileGdb(BiruniAlgorithm):
             self.SELECTED_ONLY, tr("Selected features only"), defaultValue=False))
         self.addParameter(QgsProcessingParameterCrs(
             self.CRS, tr("Target coordinate system (optional)"), optional=True))
+        self.addParameter(QgsProcessingParameterBoolean(
+            self.PRO_32, tr("For ArcGIS Pro 3.2 or later (true date fields)"), defaultValue=False))
 
     def processAlgorithm(self, parameters, context, feedback):  # noqa: N802
         layers = self.parameterAsLayerList(parameters, self.LAYERS, context)
         out = self.parameterAsFileOutput(parameters, self.OUTPUT, context)
         selected_only = self.parameterAsBoolean(parameters, self.SELECTED_ONLY, context)
         crs = self.parameterAsCrs(parameters, self.CRS, context)
+        pro_32 = self.parameterAsBoolean(parameters, self.PRO_32, context)
         if not layers:
             raise QgsProcessingException(tr("Choose at least one vector layer to export."))
         report = export_layers_to_gdb(
             layers, out, overwrite=True, only_selected=selected_only,
             target_crs=crs if crs.isValid() else None,
-            transform_context=context.transformContext(), feedback=feedback)
+            transform_context=context.transformContext(), feedback=feedback, arcgis_pro_32=pro_32)
         if report.cancelled:
             raise QgsProcessingException(tr("Export was cancelled."))
         if not report.exported:
@@ -316,6 +371,9 @@ class ExportGdbDialog(QDialog):
         sel_row.addStretch(1)
         sel_row.addWidget(self.selected_only)
         v.addLayout(sel_row)
+
+        self.pro_32 = QCheckBox(tr("For ArcGIS Pro 3.2 or later (true date fields)"))
+        v.addWidget(self.pro_32)
 
         out_row = QHBoxLayout()
         self.out_edit = QLineEdit(self._default_out())
@@ -419,6 +477,7 @@ class ExportGdbDialog(QDialog):
             ExportToFileGdb.LAYERS: ids,
             ExportToFileGdb.OUTPUT: out,
             ExportToFileGdb.SELECTED_ONLY: self.selected_only.isChecked(),
+            ExportToFileGdb.PRO_32: self.pro_32.isChecked(),
         }
         self.export_btn.setEnabled(False)
         self.progress.setValue(0)

@@ -219,6 +219,100 @@ from biruni.secure import container, project_lock  # noqa: E402
 check(container._unseal.__name__ == "_unseal" and crypto.MAX_BLOB >= 1 << 30 and crypto.MAX_META <= 64 << 20,
       "the sealed-folder code opens data through the capped helpers")
 
+# ---- B1: read_member and KMZ bomb refusal with bounded memory
+import tracemalloc  # noqa: E402
+from biruni.stops import formats as stops_formats  # noqa: E402
+
+kmz_bomb = os.path.join(work, "bomb.kmz")
+with zipfile.ZipFile(kmz_bomb, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+    with z.open("doc.kml", "w") as f:
+        chunk = b" " * (1 << 20)
+        for _ in range(300):
+            f.write(chunk)
+check(os.path.getsize(kmz_bomb) < 1_000_000, f"test KMZ bomb is compact on disk ({os.path.getsize(kmz_bomb)} bytes)")
+tracemalloc.start()
+tracemalloc.reset_peak()
+try:
+    stops_formats.read_kml(kmz_bomb)
+    check(False, "300 MB KMZ bomb is refused")
+except sf.UnsafeFile as e:
+    _cur, peak = tracemalloc.get_traced_memory()
+    check(peak < 50 * 1024 * 1024, f"300 MB KMZ bomb refused with peak memory < 50 MB ({peak / 1e6:.2f} MB; {e})")
+finally:
+    tracemalloc.stop()
+
+ok_kmz = os.path.join(work, "ok.kmz")
+sample_kml = (
+    '<?xml version="1.0" encoding="UTF-8"?>'
+    '<kml xmlns="http://www.opengis.net/kml/2.2"><Document>'
+    '<Placemark><name>Cairo</name><Point><coordinates>31.2357,30.0444,0</coordinates></Point></Placemark>'
+    '</Document></kml>'
+)
+with zipfile.ZipFile(ok_kmz, "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("doc.kml", sample_kml.encode("utf-8"))
+parsed = stops_formats.read_kml(ok_kmz)
+check(len(parsed) == 1 and parsed[0]["name"] == "Cairo", "a normal KMZ still reads through read_kml")
+
+# ---- B2: open_image refuses EPS disguised as .jpg (never reaches Ghostscript), accepts JPEG and MPO
+try:
+    from PIL import EpsImagePlugin, Image, UnidentifiedImageError  # noqa: E402
+    from biruni.algorithms import export_photos, photos_to_points  # noqa: E402
+
+    gs_calls = []
+    orig_gs = EpsImagePlugin.Ghostscript
+
+    def _gs_spy(*a, **k):
+        gs_calls.append(a)
+        raise AssertionError("Ghostscript should never be reached")
+
+    EpsImagePlugin.Ghostscript = _gs_spy
+    try:
+        eps_bytes = (
+            b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 10 10\n%%EndComments\n"
+            b"0 0 10 10 rectfill\nshowpage\n"
+        )
+        eps_jpg = os.path.join(work, "hostile.jpg")
+        with open(eps_jpg, "wb") as f:
+            f.write(eps_bytes)
+        try:
+            sf.open_image(eps_jpg)
+            check(False, "EPS disguised as .jpg raises UnidentifiedImageError")
+        except UnidentifiedImageError:
+            check(True, "EPS disguised as .jpg raises UnidentifiedImageError")
+        check(EpsImagePlugin.gs_binary is False, "open_image disables PIL.EpsImagePlugin.gs_binary")
+        out_jpg = os.path.join(work, "out.jpg")
+        handled = export_photos.write_image(eps_jpg, out_jpg, ".jpg", max_px=100)
+        check(handled is False and not os.path.exists(out_jpg),
+              "export_photos.write_image returns False for EPS-in-jpg so caller copies unchanged")
+        exif_res = photos_to_points.read_photo_exif(eps_jpg)
+        check(bool(exif_res.get("error")), "photos_to_points.read_photo_exif refuses EPS-in-jpg cleanly")
+        check(not gs_calls, f"Ghostscript spy was never called (calls={len(gs_calls)})")
+
+        # Normal JPEG opens
+        jb = io.BytesIO()
+        Image.new("RGB", (16, 16), "red").save(jb, "JPEG")
+        jbytes = jb.getvalue()
+        with sf.open_image(io.BytesIO(jbytes)) as jim:
+            check(jim.format == "JPEG" and jim.size == (16, 16), "open_image opens a normal JPEG")
+
+        # Multi-frame phone MPO opens
+        hdr = (b"MM\x00*\x00\x00\x00\x08\x00\x03"
+               + struct.pack(">HHII", 0xB000, 7, 4, 0x30313030)
+               + struct.pack(">HHII", 0xB001, 4, 1, 2)
+               + struct.pack(">HHII", 0xB002, 7, 32, 50)
+               + struct.pack(">I", 0))
+        mpf = (b"MPF\x00" + hdr
+               + struct.pack(">IIII", 0x00030000, len(jbytes) + 6 + len(hdr) + 36, 0, 0)
+               + struct.pack(">IIII", 0x00010002, len(jbytes), len(jbytes) + 6 + len(hdr) + 36, 0))
+        seg = b"\xff\xe2" + struct.pack(">H", len(mpf) + 2) + mpf
+        mpo_bytes = jbytes[:2] + seg + jbytes[2:] + jbytes
+        with sf.open_image(io.BytesIO(mpo_bytes)) as mim:
+            check(mim.format == "MPO" and mim.size == (16, 16), "open_image opens a multi-frame MPO")
+    finally:
+        EpsImagePlugin.Ghostscript = orig_gs
+except ImportError:
+    print("SKIP Pillow is not in this engine")
+
 shutil.rmtree(work, ignore_errors=True)
 print("ALL PASSED" if not failures else f"{len(failures)} FAILED", flush=True)
 os._exit(1 if failures else 0)

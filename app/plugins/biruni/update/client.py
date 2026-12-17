@@ -129,12 +129,20 @@ def beacon_url(base_url, running_version, engine_version, kind):
     return urllib.parse.urlunsplit((p.scheme, p.netloc, "/api/check", "", "")) + q
 
 
+def live_blocked(url):
+    """True when BIRUNI_NO_LIVE=1 or BIRUNI_NO_UPDATES is set and ``url`` does not point at loopback."""
+    if os.environ.get("BIRUNI_NO_LIVE") != "1" and not os.environ.get("BIRUNI_NO_UPDATES"):
+        return False
+    host = (urllib.parse.urlsplit(str(url or "")).hostname or "").lower()
+    return host not in ("127.0.0.1", "localhost")
+
+
 def beacon(base_url, running_version, engine_version, kind, timeout=5):
     """Tells the site, once the list was read well, that this version is in use (the first check of a UTC day / month,
     ``kind`` "d" / "dm"). A separate request - the list and its files are never asked for with a query. Nothing waits
     for it and any error is ignored."""
     url = beacon_url(base_url, running_version, engine_version, kind)
-    if not url:
+    if not url or live_blocked(url):
         return None
 
     def run():

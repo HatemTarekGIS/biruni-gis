@@ -9,6 +9,7 @@ import html
 import json
 import os
 
+from .. import safe_files
 from ..i18n import tr
 from ..version import APP_NAME
 
@@ -59,7 +60,7 @@ def write(path, title, description, entries, service, rtl=False, lang="en"):
             "layers": [{k: e[k] for k in ("id", "name", "kind", "fields", "fgb", "bbox", "layers", "legend", "count")}
                        for e in entries],
             "fontFaces": om.font_faces(), "osm": om.OSM_ATTRIBUTION, "text": texts()}
-    blob = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    blob = safe_files.json_for_script(data, separators=(",", ":"))
     page = (TEMPLATE.replace("%%LANG%%", html.escape(lang))
             .replace("%%DIR%%", "rtl" if rtl else "ltr")
             .replace("%%TITLE%%", html.escape(title))

@@ -88,11 +88,53 @@ def start_launcher(launcher):
 _USER_PATH = re.compile(r"[A-Za-z]:[\\/]Users[\\/][^\\/\r\n\"<>|]+", re.I)
 _SECRET = re.compile(r"(token|key|apikey|api_key|password|access_token|sig)=[\"']?[^&\s\"']+", re.I)
 _PAGE_KEY = re.compile(r"(?<![A-Za-z0-9_])k=[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])")
+_URL = re.compile(r"https?://[^\s\"'<>()\[\]]+", re.I)
+_TOKEN_SEG = re.compile(r"^[A-Za-z0-9_-]{16,}$")
+_SHA64 = re.compile(r"^[0-9a-fA-F]{64}$")
+_BDC1 = re.compile(r"BDC1\.[A-Za-z0-9_.\-]+")
+_FRAG_SECRETS = frozenset({
+    "c", "s", "m", "j", "t", "st", "state", "i",
+    "token", "key", "apikey", "api_key", "password", "access_token", "sig",
+})
+
+
+def _redact_url(match):
+    url = match.group(0)
+    trail = ""
+    while url and url[-1] in ".,;:":
+        trail = url[-1] + trail
+        url = url[:-1]
+    body, hash_sep, frag = url.partition("#")
+    base, q_sep, query = body.partition("?")
+    m = re.match(r"^(https?://[^/]+)(/.*)$", base, re.I)
+    if m:
+        segs = m.group(2).split("/")
+        segs = ["***" if (_TOKEN_SEG.match(s) and not _SHA64.match(s)) else s for s in segs]
+        base = m.group(1) + "/".join(segs)
+    if hash_sep:
+        frag = _BDC1.sub("BDC1.***", frag)
+        if "=" in frag:
+            parts = []
+            for p in frag.split("&"):
+                if "=" in p:
+                    k, v = p.split("=", 1)
+                    if v in ("***", "BDC1.***"):
+                        parts.append(p)
+                    elif k.lower() in _FRAG_SECRETS or len(v) >= 16:
+                        parts.append(f"{k}=***")
+                    else:
+                        parts.append(p)
+                else:
+                    parts.append("***")
+            frag = "&".join(parts)
+        elif frag:
+            frag = "***"
+    return base + q_sep + query + hash_sep + frag + trail
 
 
 def redact(text):
     """A report may be sent to other people: the user's folder, the user's name and anything that looks like a
-    secret in an address (token=..., key=..., k=<43 characters>, password=..., sig=...) are replaced."""
+    secret in an address (token=..., key=..., k=<43 characters>, password=..., sig=..., path tokens, BDC1 cards) are replaced."""
     if not text:
         return text
     text = str(text)
@@ -104,6 +146,8 @@ def redact(text):
     names = {n for n in (os.environ.get("USERNAME"), os.environ.get("USER"), _login()) if n and len(n) >= 3}
     for n in sorted(names, key=len, reverse=True):
         text = re.sub(r"(?<![A-Za-z0-9_])" + re.escape(n) + r"(?![A-Za-z0-9_])", lambda _m: "<user>", text, flags=re.I)
+    text = _URL.sub(_redact_url, text)
+    text = _BDC1.sub("BDC1.***", text)
     text = _SECRET.sub(lambda m: m.group(1) + "=***", text)
     return _PAGE_KEY.sub("k=***", text)
 
@@ -229,6 +273,10 @@ class Support(QObject):
 
     def auto_check(self):
         self.apply_installer_choice()
+        from .update import client
+
+        if client.live_blocked(UPDATE_URL):
+            return
         s = QgsSettings()
         if not UPDATE_URL or not s.value(CHECK_KEY, True, type=bool):
             return
@@ -249,8 +297,11 @@ class Support(QObject):
     def check(self, manual=True):
         """Read the list of updates in the background; a newer version is built from the files that changed.
         An automatic check (``manual`` False) does nothing when the user turned automatic checks off."""
-        if not manual and not self.auto_enabled():
-            return
+        if not manual:
+            from .update import client
+
+            if not self.auto_enabled() or client.live_blocked(UPDATE_URL):
+                return
         if UPDATE_URL and UPDATE_KEY:
             if self._updating:
                 if manual:

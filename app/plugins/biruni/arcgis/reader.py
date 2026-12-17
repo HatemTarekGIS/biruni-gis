@@ -118,6 +118,8 @@ class _Document:
             if ext == ".aprx":
                 self._aprx()
             elif ext in (".mapx", ".lyrx", ".pagx"):
+                if os.path.getsize(path) > 512 * 1024 * 1024:
+                    raise safe_files.UnsafeFile("the file is larger than 512 MB")
                 with open(path, "rb") as f:
                     self._json_doc(_load_json(f.read()))
             elif ext in MXD_EXTENSIONS:
@@ -138,7 +140,9 @@ class _Document:
                 if not n.lower().endswith(".json") or n in ("Index.json",):
                     continue
                 try:
-                    d = _load_json(z.read(n))
+                    d = _load_json(safe_files.read_member(z, n, 512 * 1024 * 1024, ratio=None))
+                except safe_files.UnsafeFile:
+                    raise
                 except ValueError:
                     continue
                 if n == "GISProject.json":
@@ -201,7 +205,7 @@ class _Document:
             with zipfile.ZipFile(self.path) as z:
                 for n in z.namelist():
                     if _norm(n) == key:
-                        return z.read(n)
+                        return safe_files.read_member(z, n, 512 * 1024 * 1024, ratio=None)
         return None
 
     # -- ArcMap documents: the layers read by mxd.py, as CIM definitions --

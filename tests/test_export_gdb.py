@@ -139,7 +139,39 @@ while dlg._task is not None and time.time() < deadline:
 app.processEvents()
 check(os.path.isdir(dlg_gdb) and dlg.report is not None and len(dlg.report.exported) == 3,
       "ExportGdbDialog exports all 3 project layers off UI thread")
+check(hasattr(dlg, "pro_32") and not dlg.pro_32.isChecked(),
+      "ExportGdbDialog has ArcGIS Pro 3.2+ checkbox off by default")
 dlg.close()
+
+# CAP-05: Unicode/Arabic layer names round-trip through OGR; symbols-only falls back to 'layer'; reserved prefixes & length
+used_names = set()
+check(eg.gdb_table_name("***---!!!", used_names) == "layer", "symbols-only name falls back to 'layer'")
+check(eg.gdb_table_name("123_abc", used_names) == "L_123_abc", "leading digit prefixed with L_")
+check(eg.gdb_table_name("gdb_items", used_names) == "L_gdb_items", "reserved gdb_ prefix escaped")
+check(eg.gdb_table_name("SDE_table", used_names) == "L_SDE_table", "reserved sde_ prefix escaped")
+check(eg.gdb_table_name("delta_foo", used_names) == "L_delta_foo", "reserved delta_ prefix escaped")
+check(len(eg.gdb_table_name("أ" * 200, used_names)) == 160, "long name capped at 160 chars")
+
+ar1 = QgsVectorLayer("Point?crs=EPSG:4326&field=n:string", "محطات الرصد", "memory")
+ar2 = QgsVectorLayer("Point?crs=EPSG:4326&field=n:string", "الآبار الجوفية", "memory")
+sym_lyr = QgsVectorLayer("Point?crs=EPSG:4326&field=n:string", "!!!", "memory")
+for idx_l, ly in enumerate((ar1, ar2, sym_lyr)):
+    ft = QgsFeature(ly.fields())
+    ft.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(31.2 + idx_l * 0.01, 30.0)))
+    ft.setAttributes([f"v{idx_l}"])
+    ly.dataProvider().addFeature(ft)
+ar_gdb = os.path.join(work, "arabic_names.gdb")
+rep_ar = eg.export_layers_to_gdb([ar1, ar2, sym_lyr], ar_gdb, arcgis_pro_32=True)
+by_ar = {e["layer"]: e["table"] for e in rep_ar.exported}
+check(by_ar.get("محطات الرصد") == "محطات_الرصد" and by_ar.get("الآبار الجوفية") == "الآبار_الجوفية",
+      f"two Arabic layer names kept as Unicode GDB tables: {by_ar}")
+check(by_ar.get("!!!") == "layer", f"symbols-only layer exported as 'layer': {by_ar}")
+with gdal.ExceptionMgr(useExceptions=False):
+    ds = ogr.Open(ar_gdb)
+    names_in_gdb = [ds.GetLayer(i).GetName() for i in range(ds.GetLayerCount())] if ds else []
+    check("محطات_الرصد" in names_in_gdb and "الآبار_الجوفية" in names_in_gdb and "layer" in names_in_gdb,
+          f"OGR reads back both Arabic table names and fallback 'layer': {names_in_gdb}")
+    ds = None
 
 prj.clear()
 shutil.rmtree(work, ignore_errors=True)

@@ -314,13 +314,25 @@ def read_kml(path):
             kml_name = next((n for n in names if n.lower().endswith(".kml")), None)
             if kml_name is None:
                 raise ValueError("no KML inside")
-            text = z.read(kml_name)
+            text = safe_files.read_member(z, kml_name, safe_files.XML_MAX_BYTES)
+            pic_total = 0
+            pic_count = 0
             for n in names:
                 if n.lower().endswith((".jpg", ".jpeg", ".png")):
-                    pics[n] = z.read(n)
+                    info = z.getinfo(n)
+                    if pic_count >= 2000 or pic_total + info.file_size > 256 * 1024 * 1024:
+                        continue        # too many pictures: the stops are read without the rest
+                    try:
+                        pics[n] = safe_files.read_member(z, info, 32 * 1024 * 1024)
+                    except safe_files.UnsafeFile:
+                        continue
+                    pic_count += 1
+                    pic_total += info.file_size
     else:
+        if os.path.getsize(path) > safe_files.XML_MAX_BYTES:
+            raise safe_files.UnsafeFile("the XML file is larger than %d MB" % (safe_files.XML_MAX_BYTES // (1024 * 1024)))
         with open(path, "rb") as f:
-            text = f.read()
+            text = f.read(safe_files.XML_MAX_BYTES + 1)
     root = safe_files.safe_xml_bytes(text)
     wgs = QgsCoordinateReferenceSystem(WGS84)
     out = []

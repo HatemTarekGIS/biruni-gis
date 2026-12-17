@@ -308,6 +308,46 @@ if(pdec(i)||pdec(new Uint8Array(32))||!pdec(penc(G)))throw Error('bad point chec
                 f = next(r.layer.getFeatures())
                 self.assertEqual((f["text"], f.geometry().asPoint().x()), ("original",1))
 
+    def test_script_json(self):
+        from biruni import safe_files
+        from biruni.mapservice import viewer
+        from biruni.share import webmap
+        from qgis.core import QgsFeature, QgsGeometry, QgsPointXY
+
+        evil = "<!--<script>alert(1)</script>"
+        enc = safe_files.json_for_script({"v": evil})
+        self.assertNotIn("<", enc)
+        self.assertEqual(json.loads(enc)["v"], evil)
+
+        layer = QgsVectorLayer("Point?crs=EPSG:4326&field=note:string", "L", "memory")
+        feat = QgsFeature(layer.fields())
+        feat.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(31.2, 30.0)))
+        feat.setAttributes([evil])
+        layer.dataProvider().addFeatures([feat])
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder, "map.html")
+            webmap.export_web_map([layer], str(out), title=evil, basemap="none")
+            html_text = out.read_text(encoding="utf-8")
+            marker = '<script type="application/json" id="biruni-data">'
+            start = html_text.index(marker) + len(marker)
+            next_script = html_text.index("<script>", start)
+            block = html_text[start:next_script]
+            self.assertEqual(block.count("</script>"), 1)
+            payload_text = block[:block.index("</script>")]
+            self.assertNotIn("<", payload_text)
+            parsed = json.loads(payload_text)
+            self.assertEqual(parsed["title"], evil)
+            self.assertEqual(parsed["layers"][0]["geojson"]["features"][0]["properties"]["v"][0], evil)
+
+            vout = Path(folder, "viewer.html")
+            viewer.write(str(vout), evil, evil, [], {})
+            vhtml = vout.read_text(encoding="utf-8")
+            vstart = vhtml.index("const D = ") + len("const D = ")
+            vend = vhtml.index(", T = D.text", vstart)
+            vjson = vhtml[vstart:vend]
+            self.assertNotIn("<", vjson)
+            self.assertEqual(json.loads(vjson)["title"], evil)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -8,7 +8,7 @@ import math
 import os
 import tempfile
 
-from qgis.core import (QgsFeatureRequest, QgsGraduatedSymbolRenderer, QgsLayoutItemLegend, QgsLayoutItemPicture,
+from qgis.core import (Qgis, QgsFeatureRequest, QgsGraduatedSymbolRenderer, QgsLayoutItemLegend, QgsLayoutItemPicture,
                        QgsLayoutPoint, QgsLayoutSize, QgsLegendStyle, QgsVectorLayer)
 
 from ..i18n import tr
@@ -208,7 +208,10 @@ def add_frame_legend(layout, layout_map, x, y, title=None):
     leg.setTitle(title if title is not None else tr("Legend"))
     leg.setLinkedMap(layout_map)
     leg.setLegendFilterByMapEnabled(True)       # classes with features in the frame only
-    leg.setAutoUpdateModel(True)
+    if hasattr(leg, "setSyncMode") and hasattr(Qgis, "LegendSyncMode"):
+        leg.setSyncMode(Qgis.LegendSyncMode.AllProjectLayers)
+    else:
+        leg.setAutoUpdateModel(True)
     from .auto_layout import _fmt as text_format
 
     for part, size, bold in ((QgsLegendStyle.Style.Title, 9, True), (QgsLegendStyle.Style.Group, 8, True),

@@ -1,9 +1,12 @@
 """The Identify dock: the data card of what was clicked, a way through overlapping things, and the next actions.
 
 It keeps records (plain data), never a layer: every action looks the layer up by its id at the moment of the click."""
+import os
+
 from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsGeometry, QgsPointXY, QgsProject, \
     QgsRectangle
-from qgis.PyQt.QtCore import QByteArray, Qt, pyqtSignal
+from qgis.PyQt.QtCore import QByteArray, Qt, QUrl, pyqtSignal
+from qgis.PyQt.QtGui import QDesktopServices
 from qgis.PyQt.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
 from ..i18n import tr
@@ -44,6 +47,7 @@ class IdentifyDock(KitDock):
 
         self.banner = Banner("info", "")
         self.banner.hide()
+        self._banner_cb = None
         self._conns.connect(self.banner.action, self._banner_action)
         self.add(self.banner)
         self.stack = StateStack()
@@ -134,14 +138,18 @@ class IdentifyDock(KitDock):
         self._banner("danger", text or tr("The service did not answer"), tr("Detailed results"))
         self.stack.show_empty("pointer", tr("Click the map to identify"))
 
-    def _banner(self, kind, text, action=""):
+    def _banner(self, kind, text, action="", on_action=None):
+        self._banner_cb = on_action
         self.banner.set_kind(kind)
         self.banner.set_text(text)
         self.banner.set_action(action)
         self.banner.show()
 
     def _banner_action(self):
-        self._detailed()
+        if self._banner_cb is not None:
+            self._banner_cb()
+        else:
+            self._detailed()
 
     def show_results(self, payload):
         """The records of one click (the tool's payload). Nothing found gives the "nothing here" page."""
@@ -290,14 +298,33 @@ class IdentifyDock(KitDock):
                 self.card.set_photo(path, image)
 
     # ---- clicks on the card --------------------------------------------------------------------------------
-    def _activated(self, kind, target):
-        ok = links.open_url(target) if kind == "link" else links.open_path(target)
-        if not ok:
+    @staticmethod
+    def _open_folder(folder):
+        if folder and os.path.isdir(folder):
+            QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
+
+    def _cannot_open(self, path):
+        try:
+            exists = bool(path) and len(path) <= links.MAX_PATH and os.path.isfile(path)
+        except (OSError, ValueError):
+            exists = False
+        if exists:
+            parent = os.path.dirname(os.path.abspath(path))
+            self._banner("warning", tr("This type of file is not opened from here"), tr("Show in folder"),
+                         lambda p=parent: self._open_folder(p))
+        else:
             self._banner("warning", tr("This cannot be opened from here"))
+
+    def _activated(self, kind, target):
+        if kind == "link":
+            if not links.open_url(target):
+                self._banner("warning", tr("This cannot be opened from here"))
+        elif not links.open_path(target):
+            self._cannot_open(target)
 
     def _photo_clicked(self, path):
         if not links.open_path(path):
-            self._banner("warning", tr("This cannot be opened from here"))
+            self._cannot_open(path)
 
     # ---- the actions ---------------------------------------------------------------------------------------
     def _layer_for_action(self):

@@ -11,7 +11,7 @@ import datetime as dt
 import os
 import re
 
-from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFillSymbol, QgsLayoutItemLegend,
+from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFillSymbol, QgsLayoutItemLegend,
                        QgsLayoutItemMap, QgsLayoutItemPicture, QgsLayoutPoint, QgsLayoutSize, QgsLegendStyle,
                        QgsPrintLayout, QgsProject, QgsRectangle, QgsUnitTypes, QgsVectorLayer)
 from qgis.PyQt.QtCore import QRectF, Qt
@@ -233,7 +233,10 @@ def _legend(layout, mp, layers, intent, rtl, font):
     legend.setLinkedMap(mp)
     legend.setTitle("")
     layout.addLayoutItem(legend)
-    legend.setAutoUpdateModel(False)
+    if hasattr(legend, "setSyncMode") and hasattr(Qgis, "LegendSyncMode"):
+        legend.setSyncMode(Qgis.LegendSyncMode.Manual)
+    else:
+        legend.setAutoUpdateModel(False)
     keep = {l.id() for l in layers if placement.is_data_layer(l)}
     root = legend.model().rootGroup()
     for node in root.findLayers():

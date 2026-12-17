@@ -38,6 +38,8 @@ def check(cond, msg):
 HARNESS = r"""
 import json, os, sys, tempfile, types
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
+os.environ.pop("BIRUNI_NO_LIVE", None)
+os.environ.pop("BIRUNI_NO_UPDATES", None)
 cfg = json.loads(sys.argv[1])
 sys.path.insert(0, cfg["plugins"]); sys.path.insert(1, cfg["python"])
 os.environ["QGIS_CUSTOM_CONFIG_PATH"] = tempfile.mkdtemp()
@@ -62,10 +64,15 @@ def fake_fetch(url, timeout=30, limit=None):
 client.fetch = fake_fetch
 
 
+threads_started = 0
+
+
 class SyncThread:
     def __init__(self, target=None, args=(), daemon=None):
         self.target, self.args = target, args
     def start(self):
+        global threads_started
+        threads_started += 1
         self.target(*self.args)
     def join(self, t=None):
         pass
@@ -197,6 +204,33 @@ sup.auto_check()
 out["enabled"] = sup.auto_enabled()
 out["after_start"] = list(urls)
 """),
+    # B6: BIRUNI_NO_LIVE=1 / BIRUNI_NO_UPDATES=1 block automatic checks & beacons to live URLs, allow manual & loopback
+    "live_blocked_remote": (ON, r"""
+os.environ["BIRUNI_NO_LIVE"] = "1"
+sup.auto_check()
+out["threads_no_live"] = threads_started
+out["urls_no_live"] = list(urls)
+out["timer_no_live"] = sup._timer.isActive()
+out["beacon_no_live"] = client.beacon("https://biruni-gis.com/updates", "0.5.0", "4.2", "d") is None
+os.environ.pop("BIRUNI_NO_LIVE", None)
+os.environ["BIRUNI_NO_UPDATES"] = "1"
+sup.auto_check()
+out["threads_no_updates"] = threads_started
+out["beacon_no_updates"] = client.beacon("https://biruni-gis.com/updates", "0.5.0", "4.2", "d") is None
+sup.check(manual=True)
+out["manual_urls"] = list(urls)
+"""),
+    "live_blocked_loopback": (ON, r"""
+os.environ["BIRUNI_NO_LIVE"] = "1"
+support.UPDATE_URL = "http://127.0.0.1:8765/updates"
+sup.auto_check()
+out["urls_127"] = list(urls)
+out["threads_127"] = threads_started
+urls.clear()
+t = client.beacon("http://localhost:8765/updates", "0.5.0", "4.2", "d")
+out["beacon_localhost_started"] = t is not None
+out["beacon_localhost_urls"] = list(urls)
+"""),
 }
 
 
@@ -264,6 +298,21 @@ check(r.get("before") is False and r.get("enabled") is True and r.get("after_sta
       and r.get("applied") == "20261213100000", f"a newer choice in the installer ('on') wins over an older one made in the program {r}")
 r = run("installer_newer_off")
 check(r.get("enabled") is False and r.get("after_start") == [], f"a newer choice in the installer ('off') wins over an older one made in the program {r}")
+
+# ---- B6: BIRUNI_NO_LIVE / BIRUNI_NO_UPDATES block automatic checks & beacons to live URLs, allow loopback -----------
+r = run("live_blocked_remote")
+check(r.get("threads_no_live") == 0 and r.get("urls_no_live") == [] and r.get("timer_no_live") is False,
+      f"BIRUNI_NO_LIVE=1: no thread starts for live URL in auto_check: {r}")
+check(r.get("beacon_no_live") is True and r.get("beacon_no_updates") is True and r.get("threads_no_updates") == 0,
+      f"BIRUNI_NO_LIVE / BIRUNI_NO_UPDATES: beacon returns None and auto_check starts no thread: {r}")
+check(r.get("manual_urls") == [LIST, LIST],
+      f"BIRUNI_NO_UPDATES: manual check is not blocked: {r.get('manual_urls')}")
+r = run("live_blocked_loopback")
+check(r.get("threads_127", 0) >= 1 and r.get("urls_127") == ["http://127.0.0.1:8765/updates/latest.json"] * 2,
+      f"BIRUNI_NO_LIVE=1: loopback 127.0.0.1 auto_check still runs: {r}")
+check(r.get("beacon_localhost_started") is True
+      and r.get("beacon_localhost_urls") == ["http://localhost:8765/api/check?v=0.5.0&e=4.2&n=d"],
+      f"BIRUNI_NO_LIVE=1: loopback localhost beacon still runs: {r}")
 
 # ---- the release page that the Download button opens is on GitHub ----------------------------------------------------
 from biruni.support import Support  # noqa: E402

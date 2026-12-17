@@ -102,6 +102,27 @@ def dms(value, positive, negative, sec_decimals=2):
     return f"{d}°{m:02d}'{s:0{3 + sec_decimals}.{sec_decimals}f}\"{hemi}"
 
 
+_HEMI_TOK = r"(?:شمال|جنوب|شرق|غرب|[شجقغ]|(?<![A-Za-z])[NSEWnsew](?![A-Za-z]))"
+
+
+def _split_angle_pair(s):
+    parts = re.split(r"[,;/]\s*", s, maxsplit=1)
+    if len(parts) == 2 and parts[0].strip() and parts[1].strip():
+        return parts
+    starts_hemi = re.match(rf"^\s*{_HEMI_TOK}(?:\s|\d)", s) is not None
+    if starts_hemi:
+        m = re.search(rf"^(.*?\d.*?)\s+({_HEMI_TOK}\s*[-+]?\d.*)$", s)
+        if m:
+            return [m.group(1), m.group(2)]
+    m = re.search(rf"^(.*?\d[^\s,;]*?\s*{_HEMI_TOK})\s+(.+)$", s)
+    if m:
+        return [m.group(1), m.group(2)]
+    m = re.search(rf"^(.*?\d.*?)\s+({_HEMI_TOK}\s*[-+]?\d.*)$", s)
+    if m:
+        return [m.group(1), m.group(2)]
+    return None
+
+
 def parse_any(text, plain_crs=None):
     """(lon, lat) in WGS 84 from any supported spelling, or None."""
     s = normalise_text(text)
@@ -125,11 +146,11 @@ def parse_any(text, plain_crs=None):
     # two numbers in a projected CRS
     nums = re.findall(r"-?\d+(?:\.\d+)?", s)
     if plain_crs is not None and plain_crs.isValid() and not plain_crs.isGeographic() and len(nums) == 2 \
-            and not re.search(r"[°'\"]", s):
+            and not re.search(r"[°'\"A-Za-zشجقغ]", s):
         return _xform(plain_crs, WGS84, float(nums[0]), float(nums[1]))
-    # DMS pair: split on a hemisphere letter, comma or slash
-    parts = re.split(r"(?<=[NSnsشج])\s+|[,;/]\s*", s, maxsplit=1)
-    if len(parts) == 2:
+    # DMS / hemisphere pair: split on comma/slash, after a hemisphere letter, or before a leading hemisphere letter
+    parts = _split_angle_pair(s)
+    if parts:
         a, ha = parse_angle(parts[0])
         b, hb = parse_angle(parts[1])
         if a is not None and b is not None:

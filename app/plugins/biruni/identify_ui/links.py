@@ -10,13 +10,13 @@ SCHEMES = ("http", "https", "mailto")
 URL_RE = re.compile(r"^(?:https?://|mailto:)\S{1,2000}$", re.IGNORECASE)
 PATH_RE = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\|/|file:///)", re.IGNORECASE)
 IMAGE_EXT = (".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".tif", ".tiff")
-# things a double click would run (or that run something when opened), on Windows, macOS and Linux
-RUNNABLE = frozenset({
-    ".exe", ".com", ".bat", ".cmd", ".msi", ".msp", ".scr", ".pif", ".ps1", ".psm1", ".vbs", ".vbe", ".js", ".jse",
-    ".wsf", ".wsh", ".hta", ".lnk", ".url", ".scf", ".reg", ".jar", ".cpl", ".msc", ".dll", ".sys", ".gadget",
-    ".application", ".appref-ms", ".chm", ".library-ms", ".settingcontent-ms", ".py", ".pyw", ".sh", ".bash",
-    ".command", ".app", ".apk", ".dmg", ".pkg", ".deb", ".rpm", ".appimage", ".run", ".bin", ".docm", ".xlsm",
-    ".pptm", ".xlam", ".dotm"})
+# file types a click may hand to the system's own viewer; scripts, executables and active HTML/SVG stay out
+OPENABLE = frozenset(IMAGE_EXT) | frozenset({
+    ".pdf", ".txt", ".csv",
+    ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".odt", ".ods", ".odp", ".rtf",
+    ".dwg", ".dxf", ".dgn", ".kml", ".kmz", ".gpx", ".geojson", ".gpkg", ".shp",
+    ".mp3", ".mp4", ".wav", ".mov", ".avi",
+    ".zip", ".7z", ".rar"})
 MAX_PATH = 520
 
 
@@ -78,9 +78,16 @@ def resolve(path, base_dirs=()):
     return ""
 
 
+def _openable_name(path):
+    name = os.path.basename(path or "")
+    if not name or name != name.rstrip(". ") or (os.name == "nt" and ":" in name):
+        return False
+    return os.path.splitext(name)[1].lower() in OPENABLE
+
+
 def is_runnable(path):
-    name = os.path.basename(path).rstrip(". ")      # Windows drops the dots and blanks at the end: "a.exe." runs
-    if os.path.splitext(name)[1].lower() in RUNNABLE or (os.name == "nt" and ":" in name):
+    """True when ``path`` is not on the allowlist of file types Biruni opens directly."""
+    if not _openable_name(path):
         return True
     if os.name != "nt":
         try:
@@ -91,7 +98,7 @@ def is_runnable(path):
 
 
 def is_openable_path(path):
-    """True for an existing file that is not a program or a script."""
+    """True for an existing file whose type is on the OPENABLE allowlist."""
     try:
         return bool(path) and len(path) <= MAX_PATH and os.path.isfile(path) and not is_runnable(path)
     except (OSError, ValueError):

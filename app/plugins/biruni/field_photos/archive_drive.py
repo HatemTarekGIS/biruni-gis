@@ -316,7 +316,7 @@ def _with_exif(jpeg, segment):
 def _reencode_pil(data, quality, max_px):
     from PIL import Image
 
-    im = Image.open(io.BytesIO(data))
+    im = safe_files.open_image(io.BytesIO(data))
     exif = im.info.get("exif") or b""
     im.load()
     if im.mode not in ("RGB", "L"):

@@ -213,7 +213,7 @@ def write_image(data_or_path, dest, ext, max_px=0, quality=90, gps=None):
     safe_files.image_limits()      # a picture that would need more memory than a photo ever does is copied as it is
     src = io.BytesIO(data_or_path) if isinstance(data_or_path, (bytes, bytearray)) else data_or_path
     try:
-        img = Image.open(src)
+        img = safe_files.open_image(src)
         exif = img.getexif()
         img = ImageOps.exif_transpose(img)
     except Exception:  # noqa: BLE001 - not an image Pillow reads: copy it unchanged

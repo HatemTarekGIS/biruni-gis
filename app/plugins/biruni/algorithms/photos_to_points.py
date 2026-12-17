@@ -13,7 +13,7 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsFeature, QgsFeatur
 from qgis.PyQt.QtCore import QDate, QDateTime, QMetaType, QTime
 
 from ..i18n import tr
-from ..safe_files import UnsafeFile, bomb_errors, image_limits, safe_extract
+from ..safe_files import UnsafeFile, bomb_errors, image_limits, open_image, safe_extract
 from .base import BiruniAlgorithm
 
 PHOTO_EXTS = (".jpg", ".jpeg", ".tif", ".tiff", ".webp", ".png")
@@ -106,13 +106,13 @@ def _clean_str(v):
 def read_photo_exif(path):
     """Read EXIF GPS position, time, direction, altitude and camera from one image file.
     Returns dict(lat, lon, alt, direction, direction_ref, taken_at, camera, error)."""
-    from PIL import Image, UnidentifiedImageError
+    from PIL import UnidentifiedImageError
 
     image_limits()
     try:
         if os.path.getsize(path) > MAX_PHOTO_BYTES:
             return {"error": tr("file exceeds {mb} MB").format(mb=MAX_PHOTO_BYTES // (1024 * 1024))}
-        with Image.open(path) as img:
+        with open_image(path) as img:
             exif = img.getexif()
     except (*bomb_errors(), UnidentifiedImageError, OSError, ValueError) as e:
         return {"error": str(e)}

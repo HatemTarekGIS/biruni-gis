@@ -82,6 +82,23 @@ check(not links.is_openable_path(os.path.join(folder, "nothing.pdf")) and not li
 check(links.open_path(exe) is False and links.open_url("javascript:1") is False, "the openers refuse by themselves")
 check(values.plain_row("f", "F", exe).kind == "text", "a path to a program stays plain text")
 
+# B3: allowlist of openable extensions, active/dangerous extensions refused, trailing dot refused
+for ext in (".xll", ".rdp", ".iso", ".html", ".htm", ".svg", ".mht", ".xml", ".ps1xml"):
+    p = os.path.join(folder, "sample" + ext)
+    with open(p, "wb") as f:
+        f.write(b"x")
+    check(not links.is_openable_path(p), f"disallowed file type refused: {ext}")
+for ext in (".pdf", ".jpg", ".dwg"):
+    p = os.path.join(folder, "ok" + ext)
+    with open(p, "wb") as f:
+        f.write(b"x")
+    check(links.is_openable_path(p), f"allowed file type accepted: {ext}")
+rep = os.path.join(folder, "report.pdf")
+with open(rep, "wb") as f:
+    f.write(b"x")
+check(links.is_openable_path(rep) and not links.is_openable_path(rep + "."), "trailing dot report.pdf. is refused")
+check(not links.is_openable_path(rep + ":stream"), "alternate data stream report.pdf:stream is refused")
+
 # ---- measures: a known polygon in degrees -------------------------------------------------------------------------
 a, e2 = 6378137.0, 0.00669437999014
 phi = math.radians(30.0005)

@@ -53,6 +53,23 @@ check(redact("https://x/#k=short") == "https://x/#k=short", "a short k= is not a
 check(redact("") == "" and redact(None) is None, "empty text is returned as it is")
 check(redact("خطأ في الملف " + home) == "خطأ في الملف %USERPROFILE%", "Arabic text around the path is kept")
 
+# ---- B5: path tokens, fragments, BDC1 cards, update hashes, file paths
+tok16 = "AbCdEfGh12345678"
+sha64 = "0123456789abcdef" * 4
+lan_url = f"https://192.168.1.5:51234/d/{tok16}/ev"
+check(redact(lan_url) == "https://192.168.1.5:51234/d/***/ev", "LAN dashboard path token is redacted")
+hub_url = f"https://192.168.1.5:52345/{tok16}/"
+check(redact(hub_url) == "https://192.168.1.5:52345/***/", "phone hub path token is redacted")
+card_url = f"https://dash.biruni-gis.com/#c=BDC1.eyJkYXNoIjoiMSJ9.SigValue12345678&k={K43}&l=ar"
+red_card = redact(card_url)
+check("eyJkYXNo" not in red_card and "SigValue" not in red_card and K43 not in red_card and "BDC1.***" in red_card,
+      f"#c=BDC1 card and #k= link are redacted ({red_card})")
+check(redact("card BDC1.eyJhIjoxfQ.abcdef0123456789 ok") == "card BDC1.*** ok", "bare BDC1 card is redacted anywhere")
+upd_url = f"https://biruni-gis.com/updates/files/ab/{sha64}"
+check(redact(upd_url) == upd_url, "64-char hex update file hash is kept")
+fpath = r"D:\Projects\very_long_folder_name_12345678\layer.gpkg"
+check(redact(fpath) == fpath, "local file paths with long segments are untouched")
+
 # ---- the report file
 class FakeBar:
     def pushSuccess(self, *a):

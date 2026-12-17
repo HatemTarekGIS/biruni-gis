@@ -613,12 +613,25 @@ def _fix_placement(layout, f):
     return ""
 
 
+def _legend_auto(leg):
+    if hasattr(leg, "syncMode") and hasattr(Qgis, "LegendSyncMode"):
+        return leg.syncMode() != Qgis.LegendSyncMode.Manual
+    return bool(leg.autoUpdateModel())
+
+
+def _set_manual_legend(leg):
+    if hasattr(leg, "setSyncMode") and hasattr(Qgis, "LegendSyncMode"):
+        leg.setSyncMode(Qgis.LegendSyncMode.Manual)
+    else:
+        leg.setAutoUpdateModel(False)
+
+
 def _fix_legend(layout, f):
     leg = _by_uuid(layout, f.item_uuid)
     if not isinstance(leg, QgsLayoutItemLegend):
         return ""
-    if leg.autoUpdateModel() and f.id in ("legend-raw-names", "legend-duplicates"):
-        leg.setAutoUpdateModel(False)  # edit the legend's own copy, never the project's layer tree
+    if _legend_auto(leg) and f.id in ("legend-raw-names", "legend-duplicates"):
+        _set_manual_legend(leg)  # edit the legend's own copy, never the project's layer tree
     root = leg.model().rootGroup()
     if f.id == "legend-raw-names":
         n = 0
@@ -645,8 +658,8 @@ def _fix_legend(layout, f):
         leg.refresh()
         return tr("Repeated and empty legend entries removed.")
     if f.id == "legend-invisible":
-        if leg.autoUpdateModel():
-            leg.setAutoUpdateModel(False)
+        if _legend_auto(leg):
+            _set_manual_legend(leg)
         for node in list(leg.model().rootGroup().findLayers()):
             if not node.isVisible():
                 node.parent().removeChildNode(node)

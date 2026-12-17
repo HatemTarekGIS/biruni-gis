@@ -28,7 +28,7 @@ import tempfile
 
 from qgis.core import QgsProject, QgsVectorLayer
 
-from .. import i18n
+from .. import i18n, safe_files
 from ..i18n import tr
 from ..version import APP_NAME
 from .styles import geometry_kind
@@ -261,7 +261,7 @@ def _tiles_site(layers, out_dir, index, title, project, max_zoom, basemap="osm",
                         "basemap": tr("Basemap"),
                         "nohttp": tr("This map reads its data in pieces from a web server: open it from its web "
                                      "address (or with Preview Website), not by double-clicking index.html.")}}
-    blob = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    blob = safe_files.json_for_script(payload, separators=(",", ":"))
     page = (TILES_TEMPLATE.replace("%%LANG%%", "ar" if i18n.is_rtl() else i18n.lang() or "en")
             .replace("%%DIR%%", "rtl" if i18n.is_rtl() else "ltr")
             .replace("%%TITLE%%", html.escape(title))

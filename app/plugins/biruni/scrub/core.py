@@ -14,6 +14,8 @@ import sqlite3
 import uuid
 import zipfile
 
+from .. import safe_files
+
 # a folder of a computer: C:\..., D:/..., \\server\share\..., file:///...
 _PATH = re.compile(r"(?i)(?:file:/{2,3}|\b[a-z]:[\\/]|\\\\[^\\/\s\"'<>|]+[\\/])[^\"'<>|\r\n\t]*")
 
@@ -343,15 +345,23 @@ def _kml(path, rc, opt):
 def _rezip(path, fn):
     """Rewrite a zip member by member: fn(name, bytes) -> bytes or None (drop)."""
     tmp = path + ".scrub.tmp"
-    with zipfile.ZipFile(path) as zin, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
-        for info in zin.infolist():
-            data = fn(info.filename, zin.read(info.filename))
-            if data is None:
-                continue
-            zi = zipfile.ZipInfo(info.filename, date_time=(1980, 1, 1, 0, 0, 0))
-            zi.compress_type = zipfile.ZIP_DEFLATED
-            zi.external_attr = info.external_attr
-            zout.writestr(zi, data)
+    try:
+        with zipfile.ZipFile(path) as zin, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
+            for info in zin.infolist():
+                data = fn(info.filename, safe_files.read_member(zin, info, 256 * 1024 * 1024, ratio=None))
+                if data is None:
+                    continue
+                zi = zipfile.ZipInfo(info.filename, date_time=(1980, 1, 1, 0, 0, 0))
+                zi.compress_type = zipfile.ZIP_DEFLATED
+                zi.external_attr = info.external_attr
+                zout.writestr(zi, data)
+    except Exception:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+        raise
     os.replace(tmp, path)
 
 

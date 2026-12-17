@@ -190,7 +190,9 @@ def read_project_xml(path):
             names = [n for n in z.namelist() if n.lower().endswith(".qgs")]
             if not names:
                 return ""
-            return z.read(names[0]).decode("utf-8", "replace")
+            return safe_files.read_member(z, names[0], 512 * 1024 * 1024, ratio=None).decode("utf-8", "replace")
+    if os.path.getsize(path) > 512 * 1024 * 1024:
+        raise safe_files.UnsafeFile("the project file is larger than 512 MB")
     with open(path, encoding="utf-8", errors="replace") as f:
         return f.read()
 

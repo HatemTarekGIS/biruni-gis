@@ -10,7 +10,7 @@ from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, Qgs
                        QgsProject, QgsRectangle, QgsVectorLayer, QgsWkbTypes)
 from qgis.PyQt.QtCore import QDate, QDateTime, QTime
 
-from .. import i18n
+from .. import i18n, safe_files
 from ..i18n import tr
 from ..version import APP_NAME
 from .columns import limits
@@ -166,7 +166,7 @@ def export_web_map(layers, path, title="", basemap="osm", options=None):
         "rtl": i18n.is_rtl(),
         "text": {"layers": tr("Layers"), "legend": tr("Legend"), "made": tr("Made with {app}").format(app=APP_NAME)},
     }
-    blob = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    blob = safe_files.json_for_script(payload, separators=(",", ":"))
     with open(os.path.join(WEB_DIR, "leaflet.js"), encoding="utf-8") as f:
         leaflet_js = f.read()
     with open(os.path.join(WEB_DIR, "leaflet.css"), encoding="utf-8") as f:

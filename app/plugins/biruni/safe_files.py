@@ -10,6 +10,7 @@
 
 Everything raises ``UnsafeFile`` (a ``ValueError``) with a short English reason; the callers show their own text.
 """
+import json
 import os
 import re
 import stat
@@ -115,6 +116,18 @@ def safe_extract(zip_path, dest, max_total=MAX_TOTAL, max_files=MAX_FILES, max_r
     return names
 
 
+def read_member(z, name, limit, ratio=MAX_RATIO):
+    """Reads one ZIP member after checking its declared size (<= ``limit``) and, when ``ratio`` is set, its
+    compression ratio above ``RATIO_FROM``. Raises ``UnsafeFile`` before inflating when over either cap."""
+    info = name if isinstance(name, zipfile.ZipInfo) else z.getinfo(name)
+    if info.file_size > limit:
+        cap = f"{limit // (1024 * 1024)} MB" if limit >= 1024 * 1024 else f"{limit} bytes"
+        raise UnsafeFile(f"{info.filename!r} is larger than {cap}")
+    if ratio and info.file_size > RATIO_FROM and info.file_size > ratio * max(1, info.compress_size):
+        raise UnsafeFile(f"{info.filename!r} expands more than {ratio} times")
+    return z.read(info)
+
+
 # ---- XML ------------------------------------------------------------------------------------------------------------
 def _check_xml_head(head):
     """UnsafeFile when the start of an XML document has a DOCTYPE or an ENTITY (in any of the usual encodings)."""
@@ -191,3 +204,31 @@ def bomb_errors():
         return (Image.DecompressionBombError, Image.DecompressionBombWarning)
     except ImportError:
         return ()
+
+
+IMAGE_FORMATS = ("JPEG", "MPO", "PNG", "TIFF", "WEBP", "BMP", "GIF")
+_GS_DISABLED = []
+
+
+def open_image(src):
+    """Opens a raster image with Pillow, limited to common photo formats (never EPS/Ghostscript)."""
+    image_limits()
+    from PIL import Image
+
+    if not _GS_DISABLED:
+        _GS_DISABLED.append(True)
+        Image.init()
+        try:
+            from PIL import EpsImagePlugin
+
+            EpsImagePlugin.gs_binary = False
+        except ImportError:
+            pass
+    allowed = tuple(f for f in IMAGE_FORMATS if f in Image.OPEN)
+    return Image.open(src, formats=allowed)
+
+
+def json_for_script(obj, **kw):
+    """JSON safe to embed inside an HTML ``<script>`` block (escapes ``<`` so ``</script>`` and ``<!--<script>`` never appear)."""
+    kw.setdefault("ensure_ascii", False)
+    return json.dumps(obj, **kw).replace("<", "\\u003c")
