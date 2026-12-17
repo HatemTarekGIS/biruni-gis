@@ -1,5 +1,5 @@
 {
-"expires": 1801369763,
+"expires": 1801393191,
 "files": {
 "__init__.py": [
 "daa72be6b7bc917c4355db40e16293ec753394afd11c6dc34c36f25bfb6e30cd",
@@ -490,8 +490,8 @@
 19577
 ],
 "backup/health_rows.py": [
-"175c2c046b5d9c47d124993536636ccd4853b086d3fc8211a41d24669b664c08",
-10992
+"bd43f6ceb90756b9fa045ccecfd45d501a988c255eb1e1da7a31f5b29b49f512",
+11254
 ],
 "backup/offsite.py": [
 "8dfe4b03ab303bf31c68dfcce745197e57ce38945b23e4c09ad8f25fea2604b5",
@@ -580,6 +580,10 @@
 "charter/travel.py": [
 "22bdf688ea445c3a1ff336d4c21592a3917fbb3ca8f37096fd9695d0d7bb52a5",
 9503
+],
+"column_keep.py": [
+"a8669d56f6204a295b5798a639d05e1c083bf2c0121a98d68009990f04990e10",
+34815
 ],
 "command_needs.py": [
 "31c4d60c16351f99824074ebeaf01eefd06fd8857365bb5d770500176f299c85",
@@ -849,6 +853,10 @@
 "1e5cf7016537c85144cf888726feefe8e7ec3ba58d33c297937aae9235316152",
 4526
 ],
+"dead_places.py": [
+"22e17638185c2bc6b61ca60912e2f288449063d8e485102aff11212508ed50cb",
+15268
+],
 "dem_derivatives_ui.py": [
 "71cb3b766304ca7f5a49f460e5f1ac5d1cd9daaaa4ae94a4794f2c5c68c36be3",
 19020
@@ -896,6 +904,10 @@
 "dwg/ui.py": [
 "859d0d6c2be3c926c6cdbdbddea2fa25aea32f94f45ab6308cefde6ba4f4f434",
 12180
+],
+"edit_crs_guard.py": [
+"aba27d64b23f4dad91387e7cf7195ff0381b6ddbe140577560beed9a73650f37",
+13863
 ],
 "edit_guard.py": [
 "023f717f1a81df4122570e05134b12259142165075e6dccd91081a7cf1fc41c5",
@@ -988,6 +1000,30 @@
 "export_gdb.py": [
 "8aaf4a1bc908d7fe0efa5dfb7578e12e13f2c7b1f632561b8867df74978be4de",
 23957
+],
+"expr_mirror/__init__.py": [
+"08f22cc269674dacbe3f2f34cc588eb638744fc04c35809f47e8ff9ef30bb240",
+115
+],
+"expr_mirror/hook.py": [
+"bdb9029ebc95b6c7ae9471105e148a1812143468e2127bf14863c3545c33aae3",
+3126
+],
+"expr_mirror/link.py": [
+"44c66cf54f49bd987d5df07e19bd9e19f2c078c6d19c9f49913cc21e98dacae0",
+10479
+],
+"expr_mirror/marks.py": [
+"d29902a6c6643c2f59ab2209b1b480bf9d7709d08df64c4b0c5436800afa100a",
+1961
+],
+"expr_mirror/text.py": [
+"5935158d002df96c5d561435084f483cc66c84c07632bbf6a90bcac658deb2cd",
+7531
+],
+"expr_mirror/widget.py": [
+"27b673c422ff13b384bf6e66728629fea6170ef3ec481627634193dab961749c",
+13876
 ],
 "extent_check.py": [
 "04d4f9b8d253f03e25d01cf2edb700a0d8535055c6fd31e186efd7d5571f1b76",
@@ -1150,8 +1186,8 @@
 16249
 ],
 "field_photos/ladder.py": [
-"c60d78c57ff9e5352545fdae843cc2c509f3e1862430268b38b83ac06f37e32a",
-17190
+"13eb3954157106c3851dc9c721862bd73a4a7248098d64d3ab8e39d47eef8d5a",
+17381
 ],
 "field_photos/ladder_page.py": [
 "52d6f140456d42cd14294100ea17ca8c4d18b75546ac0f9307ae594f0b5d451c",
@@ -1226,8 +1262,8 @@
 33706
 ],
 "field_photos/phone_preview_host.py": [
-"f6b872dac958f3d2a737c2dd93a05ff452493d705973a2140ccaa9e344f84206",
-17038
+"a5fb9c6a1ed70ac91652135563fbe4a856f596d59092bdf0af16276c7bbe6c3a",
+17088
 ],
 "field_photos/policy.py": [
 "f0ae25b1e2de174ecd9f813dc9f66bc7e6b6236954692338ef970a53a1b79c15",
@@ -1526,12 +1562,12 @@
 1173
 ],
 "health/checks.py": [
-"ce92273237d19779df31939085de6e595780934b06f479590f7011650e65dd72",
-28960
+"d25eedd869a28cac8126863ddeeaf8ea4e2935ad0295afc6634bca731cbbdc0d",
+30875
 ],
 "health/dialog.py": [
-"b27ac629e7b19364f772a9b1b7ddda1c665af58fe03bc2573be8f0312f7a3610",
-3843
+"7c49910f62593768e83662a3a43b59ae7f27a363016159686978f0a4a6be202a",
+3864
 ],
 "health/owners.py": [
 "f46c65389a24bb823fba68bd8cec454ffc477b335100fc33e5d53940a0d9f2d8",
@@ -1554,32 +1590,32 @@
 7907
 ],
 "i18n/ar.json": [
-"af475fc2d46f1626ab677283057ce9d0537f824c8539ed85b3a34034fa540b6a",
-1351663
+"d22ac2d22a177de869709db937a225a6180cc2455c652421ffeb4dc120a930fa",
+1357264
 ],
 "i18n/es.json": [
-"ce7a565002d6238f64fe7aac4643117d83f1c2f5635aa4bec346be945c7e2096",
-1155028
+"b974d0912b9ab52041c8c9e6232c553a9e4592109f3431da5cd74372a049e9bd",
+1159746
 ],
 "i18n/fa.json": [
-"16004beed8a851ab0e151c643cef8ea754ed269342e0f3c07f3763e10c6c0da7",
-1419789
+"8e208c71fd02b83fc872d6e4989fb00748334b0a43dca3f30dc95e8450e8c10b",
+1425794
 ],
 "i18n/fr.json": [
-"d6ac2867f918f8371fbe5adfae5bb701b4a448628478faff8ab083692d74f788",
-1193276
+"2ef6110b403ab9ab03f0b18a3a5712267cf1f0ae6c14e17206ddf2233a7d9820",
+1198326
 ],
 "i18n/pt_BR.json": [
-"61739479aa87de384aad52306c581b75c8e27cdb11d71927aaefe6a773a6bea3",
-1148454
+"5466723e9efad16e4bb5b54f868b39ae37a8395ee76572fae1ecc33c708c13e8",
+1153275
 ],
 "i18n/synonyms/ar.json": [
 "0789ddf571bcf204852b08e09fccc9aa9e44863cd070e2849c7a5509e54e633d",
 91752
 ],
 "i18n/tr.json": [
-"1a6d27b68cb4f75a6ac5bc429fff79b4d43815710b04d83dc31e470a321b9fcd",
-1142650
+"f20eb6744329c18d5c402dd63b42f3d6648887858619fcbbef3f0a5a00cb4e5f",
+1147318
 ],
 "icons.py": [
 "c9290dc8170d79b435b4bc1e9e3ff53789c5879bbdf5c6dbe958970cf6191dab",
@@ -2170,8 +2206,8 @@
 1481
 ],
 "plugin.py": [
-"da19f76c24a37bfdc872dc54b355d3815ff01fe1badd4b8d61962083e98bcb4e",
-39891
+"b3246d138ab68bb1ec9279f34cf5efde0fa51c532fefa0128aeab21dba19286a",
+40971
 ],
 "portal/SPEC.md": [
 "1480573e87da1c36fa812128475bee90eca964b12ab81de059ea011d5a1ff450",
@@ -2214,8 +2250,8 @@
 19383
 ],
 "project_doctor.py": [
-"93574667731e235fbeab39b909c45c1abc75c977344ffa4fab952165f205588b",
-35530
+"e5dc656b3e004f04b4af03528ac65290a3b37c675a2ebe360a3c42add5691bbb",
+35566
 ],
 "project_doctor_dialog.py": [
 "379e895072b5521f28fdff0ccc2c614af2782fcc0ef28f8fbe29ffec2dd9a203",
@@ -2236,6 +2272,10 @@
 "project_ui/base.py": [
 "2405eaa55eeeaea922dd36d533c4efb775fb3d29943e92b3c3f55e1aa63c04d4",
 11589
+],
+"project_ui/column_keep_ui.py": [
+"227e8ce799d8167ef83356e33ed7989b3639c686f96801cf05c089ec382c5333",
+6738
 ],
 "project_ui/doctor.py": [
 "54b6974d34047fc1ba19e588ea651cd32f1fff68f16ad3972f7134341ef2ed6c",
@@ -2442,12 +2482,12 @@
 3362816
 ],
 "resources/engine_texts/ar.json": [
-"9c2fb88acf3ef194f17e5461614633c6a103d87956ec725aa332cf9a1c4322e7",
-2241746
+"7c4536fcde775d57b929bc6e5957c7b1228d5a7f6d31fd52411489793220f853",
+2242529
 ],
 "resources/engine_texts/ar.qm": [
-"633146b51e4d297349a826841e1de4a42fc43d73bef179a63b2551b825c360e7",
-2587932
+"5a6a8ae52c55474d6b42d4c2399c51072a892050a06cd03fb5191c717b6a3b68",
+2588951
 ],
 "resources/engine_texts/en.json": [
 "b43e7ff4a2d36d00922451db27aae4a0786d2f7b17f876f9fe7e56b712bc0148",
@@ -9374,8 +9414,8 @@
 27959
 ],
 "table_tools_dialog.py": [
-"e7a77f5d0996af2ef9f3fd99d53db3538671457d6a13ea22bc4ba8a38185f459",
-15087
+"89382883582032ea36a52fe5d55aba2d12abd10981a6c9cc328ec8302cbcd974",
+15416
 ],
 "tables_ui/__init__.py": [
 "ff3a6796082f3d6caef12e5d921651d4f90cb7ddcb06ab83a8d14577ea600833",
@@ -9494,8 +9534,8 @@
 15438
 ],
 "team/node.py": [
-"e9855fcc7569df71f99f94d18384f66449c2ef313a6c0471a81f777ebb4c6f0c",
-80831
+"aa346c3aa031a6893c44ba8479de172a0589522283e3e2a84df66fb4e0b51827",
+80910
 ],
 "team/overlay.py": [
 "c07a90bafe36d0ae6bd9de14334dca7da738b22e351fb79cb2741a4c8503fa37",
@@ -9626,8 +9666,8 @@
 35150
 ],
 "trends_ui.py": [
-"c2e27dbaac3f0f41a35c44c1b77c1c34c90e91634c038c064ae1acae19d74869",
-7054
+"fbec842d55021416fb62fb4bfd9edcf6b454f29a49aa3bded37ca3ba6a8ddaf0",
+7440
 ],
 "ui_kit/__init__.py": [
 "4cceb7e79011aa1fc5beee51fbb970a08b8528186d854a891c5132923e5aa8c5",
@@ -9790,7 +9830,7 @@
 12211
 ],
 "version.py": [
-"ed06473749225f632e1d464fa58ccd6871585c6a7312974026feda5b89fb8909",
+"1cb7377a503fa33ca2af7102144f18e8711552b708913d81e7066bfe789a07f2",
 2023
 ],
 "watermark/__init__.py": [
@@ -9836,10 +9876,10 @@
 },
 "format": "biruni-update",
 "notes": {
-"ar": "حماية أقوى لبياناتك: الطبقات المؤقتة تعود بعد العطل، وملف Shapefile الذي تغيّر من جهاز آخر لا تُكتب تعديلاتك فوقه بالخطأ، وعجلة الفأرة لا تغيّر القيم دون قصد. لا يتوقف البرنامج بسبب مسار شبكي لا يستجيب، والعمل على الطبقات الكبيرة أسرع. حماية أفضل من الملفات الضارة ومن إغراق الخدمات المحلية بالطلبات. جديد في صفحة الهاتف: «سجل الصور»، يعرض ما التُقط كل يوم على خريطة، وما وصل منه إلى المكتب، مع إحصائيات للفترة التي تختارها وتصديرها إلى Excel. وتبقى نسخة غير مشفّرة من كل صورة على هاتف المسّاح (يُنصح بتحديث تطبيق الهاتف إلى 0.4.3). أُزيلت أدوات الصكوك من البرنامج.",
-"en": "Better protection for your data: temporary layers come back after a crash, your edits are never written over a Shapefile that another computer changed, and the mouse wheel no longer changes values by accident. A network path that does not answer no longer freezes the program, and large layers are faster. Stronger protection from harmful files and from floods of requests to the local services. New on the phone page: the photo log shows what was taken each day on a map and what has reached the office, with statistics for the period you choose and export to Excel. An unencrypted copy of every photo stays on the field worker's phone (update the phone app to 0.4.3). The title deed tools were removed."
+"ar": "المشروع الذي طبقاته على أجهزة مغلقة يفتح خلال ثوانٍ، وتعود طبقاته وحدها عندما يستجيب الجهاز. عند حذف حقل تُحفظ قيمه 30 يومًا على جهازك، ويمكن إعادته من شريط الرسالة أو من «أدوات الجدول». محرر التعبيرات يعرض العربية بترتيبها الصحيح. تنبيه عند تعديل طبقة بنظام إحداثيات غير نظام الخريطة. تصحيح أسماء أدوات كانت ترجمتها خاطئة، مثل «اتجاه الميل» و«تعيين نظام الإحداثيات». مثبّت جديد أخف على الموقع: التحميل 295 ميجابايت بدل 383، وينظّف بقايا الإصدارات القديمة، ومعه إصلاحات أمنية للمحرك لا تصل بالتحديث التلقائي.",
+"en": "A project whose layers are on computers that are switched off opens in seconds, and the layers come back by themselves when the computer answers. When a field is deleted its values are kept on your computer for 30 days and can be brought back from the message bar or from Table Tools. The expression editor shows Arabic in its right order. A word of warning when a layer is edited in another coordinate system than the map. Arabic tool names that were translated wrongly are corrected. A lighter installer on the website: 295 MB to download instead of 383, and it cleans up what older versions left behind. It also brings security fixes of the engine that an automatic update cannot."
 },
-"published": "2026-12-17T04:29:28+00:00",
-"seq": 1797481763,
-"version": "0.5.2"
+"published": "2026-12-17T10:59:52+00:00",
+"seq": 1797505191,
+"version": "0.5.3"
 }
