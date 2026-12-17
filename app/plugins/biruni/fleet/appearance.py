@@ -320,10 +320,23 @@ class Part:
         self.map = load_vehicles()
         self.book = trail.TrailBook(self.book.minutes)
         m = self.dock.model
-        m.vehicles = self.map
         m.trail = self.book
+        self._push(self.map)
         self.trails.clear()
         self._force = True
+
+    def _push(self, vehicles):
+        """The settings go to the table and map, the per-type speed limits, and the replay."""
+        self.map = vehicles
+        m = self.dock.model
+        m.vehicles = vehicles
+        types = {d: v.get("type", "") for d, v in vehicles.items() if v.get("type")}
+        colors = {d: v.get("color", "") for d, v in vehicles.items() if v.get("color")}
+        if hasattr(m, "set_types"):
+            m.set_types(types)
+        rp = getattr(self.dock, "replay", None)
+        if rp is not None:
+            rp.set_types(types, colors)
 
     # ---- types and colours
     def _devs_at(self, index=None):
@@ -377,8 +390,7 @@ class Part:
         except OSError as e:
             self.dock._say(tr("The type and colour could not be saved: {e}").format(e=e))
             new, ok = sanitize({"veh": new}), False
-        self.map = new
-        self.dock.model.vehicles = new
+        self._push(new)
         self.dock.refresh()
         return ok
 

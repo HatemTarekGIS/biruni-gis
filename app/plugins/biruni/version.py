@@ -1,5 +1,5 @@
 APP_NAME = "Biruni GIS"
-VERSION = "0.5.5"
+VERSION = "0.5.6"
 # GitHub "owner/name" of the public repository; empty disables update checks
 # and problem-report links until the repository is published.
 REPO = "HatemTarekGIS/biruni-gis"

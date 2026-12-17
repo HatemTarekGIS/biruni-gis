@@ -26,7 +26,7 @@ from qgis.PyQt.QtWidgets import QMainWindow  # noqa: E402
 from biruni import i18n  # noqa: E402
 
 i18n.init("ar")
-STRINGS = r"D:\Claude Code - Online\biruni\_scratch\fleet2\strings_A.json"
+STRINGS = ""                               # (the texts are in i18n/ar.json now)
 if os.path.exists(STRINGS):                      # the Arabic of this package, until it is merged into i18n/ar.json
     with open(STRINGS, encoding="utf-8") as fh:
         i18n._strings.update(json.load(fh)["ar"])

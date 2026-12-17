@@ -143,7 +143,7 @@ class PlacesDialog(QDialog):
     def _fill(self):
         self.table.setRowCount(len(self._places))
         for i, p in enumerate(self._places):
-            shape = tr("Circle, {r} m").format(r=ISO_OPEN + str(p["r"]) + ISO_CLOSE) if p["r"] else tr("Area")
+            shape = tr("Circle, {r} m").format(r=ISO_OPEN + str(p["r"]) + ISO_CLOSE) if p["r"] else tr("Polygon")
             for c, text in enumerate((FIRST + p["name"] + ISO_CLOSE, shape)):
                 it = QTableWidgetItem(text)
                 it.setData(Qt.ItemDataRole.UserRole, p["id"])

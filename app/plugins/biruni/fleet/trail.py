@@ -288,6 +288,9 @@ class TrailLayer(VolatileLayer):
             lyr.triggerRepaint()
 
 
+REACH_DEG = 0.03       # about 3 km: farther than this from the last confirmed point, the line is not drawn to the icon
+
+
 def trail_items(book, views, now_ms, only=None):
     """What the layer should show now: {(dev, bucket): (polylines, color text)} for each vehicle of `views` that has a
     trail (`only`: a set of devices, or None for all). The window is read on each vehicle's own clock."""
@@ -300,6 +303,13 @@ def trail_items(book, views, now_ms, only=None):
             continue
         local = now_ms - (v.get("offset_ms") or 0.0)
         base = vehicle_color(v)
-        for b, polys in book.buckets(dev, local).items():
+        got = book.buckets(dev, local)
+        newest = got.get(0)
+        if newest and v.get("lat") is not None and v.get("status") == "moving":
+            last = newest[-1][-1]
+            here = (v["lon"], v["lat"])
+            if here != last and abs(here[0] - last[0]) + abs(here[1] - last[1]) < REACH_DEG:
+                newest[-1] = newest[-1] + [here]      # a copy: the book keeps only what was confirmed
+        for b, polys in got.items():
             out[(dev, b)] = (polys, color_text(base, ALPHAS[b]))
     return out

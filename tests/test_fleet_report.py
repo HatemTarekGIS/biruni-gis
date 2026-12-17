@@ -27,7 +27,7 @@ from biruni.fleet import report as R  # noqa: E402
 from biruni.fleet import trips as T  # noqa: E402
 from biruni.fleet import visits as V  # noqa: E402
 
-STRINGS = r"D:\Claude Code - Online\biruni\_scratch\fleet2\strings_C.json"
+STRINGS = ""                               # (the texts are in i18n/ar.json now)
 FAILS = []
 print("plugin from", os.path.dirname(biruni.__file__), flush=True)
 

@@ -34,7 +34,7 @@ from biruni import i18n  # noqa: E402
 i18n.init("ar")
 app.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
 app.setFont(QFont("Segoe UI", 9))
-STRINGS = r"D:\Claude Code - Online\biruni\_scratch\fleet2\strings_B.json"
+STRINGS = ""                               # (the texts are in i18n/ar.json now)
 if os.path.exists(STRINGS):
     with open(STRINGS, encoding="utf-8") as f:
         for k, v in json.load(f)["ar"].items():
@@ -573,8 +573,6 @@ try:
             theme.set_mode(mode)
             settle(0.2)
             i18n.init("ar")
-            for k, v in json.load(open(STRINGS, encoding="utf-8"))["ar"].items():
-                i18n._strings.setdefault(k, v)
             rdp = RulesDialog(full_rules, mw, places=sample)
             shot(f"rules_ar_{mode}.png", rdp, 600, 1150)
             rdp2 = RulesDialog(A.sanitize_rules(None), mw, places=[])

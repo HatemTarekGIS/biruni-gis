@@ -34,7 +34,7 @@ from qgis.PyQt.QtWidgets import QMainWindow  # noqa: E402
 import biruni  # noqa: E402
 from biruni import background, i18n  # noqa: E402
 
-STRINGS = r"D:\Claude Code - Online\biruni\_scratch\fleet2\strings_C.json"
+STRINGS = ""                               # (the texts are in i18n/ar.json now)
 i18n.init("ar")
 if os.path.exists(STRINGS):
     with open(STRINGS, encoding="utf-8") as f:

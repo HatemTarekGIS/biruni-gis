@@ -22,6 +22,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QCo
 from ..i18n import is_rtl, tr
 from ..ui_kit.dialogs import run_dialog
 from . import alerts, report, start, trips
+from .visits import day_visits
 from .appearance import Part as LookPart, chip_icon          # [fleet look]
 from .layer import COLORS, VehicleLayer, to_map_crs
 from .model import FleetModel
@@ -421,9 +422,9 @@ class FleetDock(QDockWidget):
         top = QHBoxLayout()
         self.date = QDateEdit(QDate.currentDate())
         self.date.setCalendarPopup(True)
+        self.date.setLayoutDirection(Qt.LayoutDirection.LeftToRight)     # before the format: Qt reads it then
         self.date.setDisplayFormat("yyyy-MM-dd")
         self.date.dateChanged.connect(self._trips_changed)
-        self.date.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         self.trip_dev = QComboBox()
         self.trip_dev.currentIndexChanged.connect(self._trips_changed)
         self.date_lbl, self.dev_lbl = QLabel(), QLabel()
@@ -1170,7 +1171,11 @@ class FleetDock(QDockWidget):
         try:
             summary = self.model.day_summary(self._store, day)
             day_alerts = self.model.alerts_of_day(day)      # package C: from the log, so any day is right
-            report.write_workbook(path, day, summary, day_alerts)
+            look = getattr(self.model, "vehicles", {}) or {}
+            types = {d: v.get("type", "") for d, v in look.items() if v.get("type")}
+            pl = self.model.places
+            visits = (day_visits(self._store, list(summary), day, pl.inside) if pl else None)
+            report.write_workbook(path, day, summary, day_alerts, types=types, visits=visits)
         except PermissionError:
             self._say(tr("The file is open in another program. Close it and try again."))
             return None
