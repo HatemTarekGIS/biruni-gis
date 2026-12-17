@@ -11468,5 +11468,14 @@
  "The number is the photos of that day. A green tick: all reached the office. An amber number: photos not at the office yet.": "Le nombre est celui des photos du jour. Coche verte : toutes sont arrivées au bureau. Nombre orange : photos pas encore arrivées.",
  "No photo in this list has a position to show on the map.": "Aucune photo de cette liste n'a de position à montrer sur la carte.",
  "The log could not be opened on this phone.": "Le journal n'a pas pu être ouvert sur ce téléphone.",
- "No photos match this filter.": "Aucune photo ne correspond à ce filtre."
+ "No photos match this filter.": "Aucune photo ne correspond à ce filtre.",
+ "Keep a copy of every photo on this phone": "Conserver une copie de chaque photo sur ce téléphone",
+ "Saved in the gallery, in the Biruni album.": "Enregistrées dans la galerie, dans l'album Biruni.",
+ "Saved in the Downloads folder.": "Enregistrées dans le dossier Téléchargements.",
+ "The copies are normal photos: other apps can see them, and you can delete them at any time. The photos sent to the office are not affected.": "Les copies sont des photos ordinaires : d'autres applications peuvent les voir et vous pouvez les supprimer à tout moment. Les photos envoyées au bureau ne sont pas concernées.",
+ "To keep a copy on this phone, tap the photo under Recent photos, then choose Save Image.": "Pour conserver une copie sur ce téléphone, touchez la photo dans « Photos récentes », puis choisissez « Enregistrer l'image ».",
+ "Today's limit of copies in this version of the app is reached. Update the app to copy every photo.": "La limite de copies du jour est atteinte dans cette version de l'application. Mettez-la à jour pour copier toutes les photos.",
+ "The last photo was not copied: little space is left on the phone. It is still sent to the office.": "La dernière photo n'a pas été copiée : il reste peu d'espace sur le téléphone. Elle est tout de même envoyée au bureau.",
+ "The last photo was not copied: allow the app to use the storage in the phone settings. It is still sent to the office.": "La dernière photo n'a pas été copiée : autorisez l'application à utiliser le stockage dans les réglages du téléphone. Elle est tout de même envoyée au bureau.",
+ "The last photo could not be copied to the phone. It is still sent to the office.": "La dernière photo n'a pas pu être copiée sur le téléphone. Elle est tout de même envoyée au bureau."
 }

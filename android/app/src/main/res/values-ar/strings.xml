@@ -26,4 +26,6 @@
     <string name="link_open">افتح</string>
     <string name="link_stay">ابقَ</string>
     <string name="rescue_notice">الصور المُنقَذة في مجلد التنزيلات/Biruni يمكن لتطبيقات أخرى أن تراها.</string>
+    <string name="shot_kept">أغلق الهاتف التطبيق أثناء فتح الكاميرا. الصورة محفوظة في معرض الصور (Biruni) لكنها لم تُرسَل إلى المكتب. التقطها مرة أخرى.</string>
+    <string name="shot_lost">أغلق الهاتف التطبيق أثناء فتح الكاميرا ولم تُحفظ الصورة. التقطها مرة أخرى.</string>
 </resources>

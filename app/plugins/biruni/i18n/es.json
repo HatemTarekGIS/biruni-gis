@@ -11468,5 +11468,14 @@
  "The number is the photos of that day. A green tick: all reached the office. An amber number: photos not at the office yet.": "El número es la cantidad de fotos de ese día. Marca verde: todas llegaron a la oficina. Número naranja: fotos que aún no llegaron.",
  "No photo in this list has a position to show on the map.": "Ninguna foto de esta lista tiene una posición que mostrar en el mapa.",
  "The log could not be opened on this phone.": "No se pudo abrir el registro en este teléfono.",
- "No photos match this filter.": "Ninguna foto coincide con este filtro."
+ "No photos match this filter.": "Ninguna foto coincide con este filtro.",
+ "Keep a copy of every photo on this phone": "Guardar una copia de cada foto en este teléfono",
+ "Saved in the gallery, in the Biruni album.": "Se guardan en la galería, en el álbum Biruni.",
+ "Saved in the Downloads folder.": "Se guardan en la carpeta Descargas.",
+ "The copies are normal photos: other apps can see them, and you can delete them at any time. The photos sent to the office are not affected.": "Las copias son fotos normales: otras aplicaciones pueden verlas y puede borrarlas en cualquier momento. Las fotos enviadas a la oficina no se ven afectadas.",
+ "To keep a copy on this phone, tap the photo under Recent photos, then choose Save Image.": "Para guardar una copia en este teléfono, toque la foto en «Fotos recientes» y elija «Guardar imagen».",
+ "Today's limit of copies in this version of the app is reached. Update the app to copy every photo.": "Se alcanzó el límite de copias de hoy en esta versión de la aplicación. Actualícela para copiar todas las fotos.",
+ "The last photo was not copied: little space is left on the phone. It is still sent to the office.": "La última foto no se copió: queda poco espacio en el teléfono. Se enviará igualmente a la oficina.",
+ "The last photo was not copied: allow the app to use the storage in the phone settings. It is still sent to the office.": "La última foto no se copió: permita que la aplicación use el almacenamiento en los ajustes del teléfono. Se enviará igualmente a la oficina.",
+ "The last photo could not be copied to the phone. It is still sent to the office.": "No se pudo copiar la última foto en el teléfono. Se enviará igualmente a la oficina."
 }

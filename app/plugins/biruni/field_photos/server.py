@@ -29,7 +29,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from ..i18n import tr
 from ..local_server import ExclusiveServer
-from . import page_avg, page_day, page_gnss, page_nav, page_safe, page_scan, page_shift
+from . import page_avg, page_copy, page_day, page_gnss, page_nav, page_safe, page_scan, page_shift
 from .capture import DEV_RE as CAP_DEV_RE, JOB_ID_RE, TEXT_PATTERNS, _barcode, clean_cap, clean_gps
 
 # What the phone page honours of the Tier B template keys (names as capture.schema_features gives them). The editor
@@ -2306,6 +2306,7 @@ def phone_texts(tr):
             "blocked": tr("This phone has been blocked by the computer."),
             **page_nav.texts(tr),
             **page_day.texts(tr),
+            **page_copy.texts(tr),
             **page_avg.texts(tr),
             **page_gnss.texts(tr),
             # inside a building: the room code is the position
@@ -3133,7 +3134,7 @@ function label(){document.title=T.title;$('hero').textContent=T.hero;$('introTex
  if(typeof count==='function')count();
  if(typeof plUpdateUi==='function')plUpdateUi(false);
  if(typeof driveLabel==='function')driveLabel();if(typeof capLabel==='function')capLabel();if(typeof brPaint==='function')brPaint(BRD.doc,true);
- if(typeof dayLabel==='function')dayLabel()}
+ if(typeof dayLabel==='function')dayLabel();if(typeof copyDraw==='function')copyDraw()}
 function setLang(l){LANG=l;T=Object.assign({},ALL.en||{},ALL[l]||{});const h=document.documentElement;
  h.lang=l.replace('_','-');h.dir=(l==='ar'||l==='fa')?'rtl':'ltr';label();drawKinds();drawForm();if(typeof capDraw==='function')capDraw();if(typeof shiftDraw==='function')shiftDraw();
  if(lastSt)status(lastSt[0],lastSt[1]);else chip('wait')}
@@ -4380,10 +4381,10 @@ async function checkEod(force){
  if($('eodSheet'))$('eodSheet').classList.remove('hide');return true}
 setInterval(()=>checkEod(false),60000);
 function thumb(it,s){const e=$('list').querySelector('.empty');if(e)e.remove();
- const d=document.createElement('div'),i=document.createElement('img'),sp=document.createElement('span');
- const u=URL.createObjectURL(it.blob);d.dataset.id=it.id;i.src=u;i.alt='';sp.className='badge';d.append(i,sp);
+ const d=document.createElement('div'),sp=document.createElement('span'),u=it.blob&&!(it.meta&&it.meta.sealed)?URL.createObjectURL(it.blob):'';
+ d.dataset.id=it.id;sp.className='badge';d.append(sp);picTile(d,u,it);
  $('list').prepend(d);mark(it.id,s);while($('list').children.length>9)$('list').lastChild.remove();
- const l=document.createElement('img');l.src=u;l.alt='';$('last').replaceChildren(l)}
+ $('last').replaceChildren();picTile($('last'),u,{meta:it.meta})}
 function onFix(p){const c=p.coords,first=!fix;fix={lat:c.latitude,lon:c.longitude,acc:c.accuracy,alt:c.altitude,
  heading:c.heading,speed:c.speed,t:p.timestamp};if(!room)showFix();const a=Math.round(c.accuracy),q=a<=8?'good':a<=20?'fair':'poor';
  if(typeof avgOnFix==='function')avgOnFix(p);else if(avg)avg.pts.push({lat:c.latitude,lon:c.longitude,acc:c.accuracy});if(typeof shiftOnFix==='function')shiftOnFix();tellPos();drawGuide();
@@ -4461,6 +4462,7 @@ $('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f
  const it={id:meta.id,blob:blob,meta:meta,room:ROOM};pending=null;CAPSEL=null;
  const saved=await put(it);
  if(typeof dayAdd==='function')dayAdd(it.meta,ROOM);
+ if(typeof copyKeep==='function')copyKeep(blob,it.meta);   /* the worker's own plain copy on the phone */
  if(mem.some(x=>x.id===saved.id)&&typeof safeRescue==='function')safeRescue(saved);
  thumb(it,'…');$('note').value='';if(!capBind)afterShot();
  tellPos(true,'shot');
@@ -4473,6 +4475,7 @@ $('sheet').onclick=e=>{if(e.target===$('sheet'))$('sheet').classList.add('hide')
 /*MOD:shift*/
 /*MOD:safe*/
 /*MOD:day*/
+/*MOD:copy*/
 setLang(pick(kept('biruni-lang'))||pick(HASHL)||pick(DEF)||pick(navigator.language)||'en');
 if(typeof brBoot==='function')brBoot();
 checkIosGate();
@@ -4483,7 +4486,7 @@ try{const g=JSON.parse(kept('biruni-guide-'+ROOM)||'null');if(g)setGuide(g)}catc
 </script></body></html>"""
 
 
-_PAGE_MODULES = (page_nav, page_scan, page_gnss, page_avg, page_shift, page_safe, page_day)
+_PAGE_MODULES = (page_nav, page_scan, page_gnss, page_avg, page_shift, page_safe, page_day, page_copy)
 
 
 def js_pattern(src):
@@ -4531,6 +4534,7 @@ def _compose_page():
         .replace("/*MOD:shift*/", page_shift.JS, 1)
         .replace("/*MOD:safe*/", page_safe.JS, 1)
         .replace("/*MOD:day*/", page_day.JS, 1)
+        .replace("/*MOD:copy*/", page_copy.JS, 1)
         .replace("__CAP_PATS__", cap_patterns_json(), 1)
     )
 

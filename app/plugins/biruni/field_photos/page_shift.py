@@ -196,7 +196,7 @@ async function appHello(){if(typeof BiruniNative!=='object'||!BiruniNative)retur
  const r=await appCall('hello',{caps:['link1']});
  if(!r||!r.ok||r.api!==1)return;
  APP.ok=true;APP.api=r.api;APP.caps=Array.isArray(r.caps)?r.caps.filter(c=>typeof c==='string').slice(0,16):[];
- document.body.classList.add('inapp');if(typeof gqAppReady==='function')gqAppReady(APP.caps);
+ document.body.classList.add('inapp');if(typeof gqAppReady==='function')gqAppReady(APP.caps);if(typeof copyHello==='function')copyHello();
  await appSync(r.shift);appDrain();appWork(true)}
 let SM_CAP=false;
 function setSmCap(on){if(on){SM_CAP=true;if(ROOM)keep('biruni-sm-'+ROOM,'1')}}   /* sticky per link, like pe/hs */
@@ -295,11 +295,11 @@ function shiftDraw(){shiftLoad();const card=$('shiftCard');if(!card)return;
  const st=$('shiftState'),btn=$('shiftBtn'),db=$('shiftDimBtn');
  if(SHIFT.interrupted&&!SHIFT.on){
   const d=new Date(SHIFT.lastFix||SHIFT.since);
-  st.textContent=(T.shiftInterrupted||'The shift was interrupted at {t}. Resume?').replace('{t}',()=>d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}));
+  st.textContent=(T.shiftInterrupted||'The shift was interrupted at {t}. Resume?').replace('{t}',()=>dayFmt({hour:'2-digit',minute:'2-digit'}).format(d));
   btn.textContent=T.shiftResume||'Resume';db.textContent=T.shiftEnd||'End shift';db.classList.remove('hide');return}
  if(SHIFT.on){
   const d=new Date(SHIFT.since);
-  st.textContent=(T.shiftOn||'Shift on since {t}').replace('{t}',()=>d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}))
+  st.textContent=(T.shiftOn||'Shift on since {t}').replace('{t}',()=>dayFmt({hour:'2-digit',minute:'2-digit'}).format(d))
    +' · '+(T.shiftCounts||'{n} points · {g} gaps').replace('{n}',()=>SHIFT.n).replace('{g}',()=>SHIFT.g)
    +(SHIFT.app?' · '+(T.shiftAppText||''):'');
   btn.textContent=T.shiftEnd||'End shift';db.textContent=T.shiftDimNow||'Dim the screen';db.classList.remove('hide')}

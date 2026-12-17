@@ -11468,5 +11468,14 @@
  "The number is the photos of that day. A green tick: all reached the office. An amber number: photos not at the office yet.": "Sayı, o günün fotoğraf sayısıdır. Yeşil onay: hepsi ofise ulaştı. Turuncu sayı: henüz ofise ulaşmayan fotoğraflar.",
  "No photo in this list has a position to show on the map.": "Bu listedeki hiçbir fotoğrafın haritada gösterilecek konumu yok.",
  "The log could not be opened on this phone.": "Günlük bu telefonda açılamadı.",
- "No photos match this filter.": "Bu süzgece uyan fotoğraf yok."
+ "No photos match this filter.": "Bu süzgece uyan fotoğraf yok.",
+ "Keep a copy of every photo on this phone": "Her fotoğrafın bir kopyasını bu telefonda tut",
+ "Saved in the gallery, in the Biruni album.": "Galeride, Biruni albümüne kaydedilir.",
+ "Saved in the Downloads folder.": "İndirilenler klasörüne kaydedilir.",
+ "The copies are normal photos: other apps can see them, and you can delete them at any time. The photos sent to the office are not affected.": "Kopyalar normal fotoğraflardır: diğer uygulamalar görebilir ve istediğiniz zaman silebilirsiniz. Ofise gönderilen fotoğraflar etkilenmez.",
+ "To keep a copy on this phone, tap the photo under Recent photos, then choose Save Image.": "Bu telefonda bir kopya tutmak için “Son fotoğraflar” altındaki fotoğrafa dokunun, ardından “Görüntüyü Kaydet”i seçin.",
+ "Today's limit of copies in this version of the app is reached. Update the app to copy every photo.": "Uygulamanın bu sürümünde bugünkü kopya sınırına ulaşıldı. Her fotoğrafın kopyalanması için uygulamayı güncelleyin.",
+ "The last photo was not copied: little space is left on the phone. It is still sent to the office.": "Son fotoğraf kopyalanmadı: telefonda az yer kaldı. Ofise gönderimi sürüyor.",
+ "The last photo was not copied: allow the app to use the storage in the phone settings. It is still sent to the office.": "Son fotoğraf kopyalanmadı: telefon ayarlarından uygulamanın depolamayı kullanmasına izin verin. Ofise gönderimi sürüyor.",
+ "The last photo could not be copied to the phone. It is still sent to the office.": "Son fotoğraf telefona kopyalanamadı. Ofise gönderimi sürüyor."
 }

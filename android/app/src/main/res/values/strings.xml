@@ -22,4 +22,6 @@
     <string name="link_open">Open</string>
     <string name="link_stay">Stay</string>
     <string name="rescue_notice">Rescued photos in Downloads/Biruni can be seen by other apps.</string>
+    <string name="shot_kept">The phone closed the app while the camera was open. The photo is in your gallery (Biruni) but was not sent to the office. Take it again.</string>
+    <string name="shot_lost">The phone closed the app while the camera was open, and the photo was not kept. Take it again.</string>
 </resources>

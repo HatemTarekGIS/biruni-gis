@@ -200,10 +200,10 @@ if($('androidBtn'))$('androidBtn').onclick=async()=>{
  try{await p.prompt()}catch(e){}
  if($('androidBar'))$('androidBar').classList.add('hide')};
 function fmtBytes(b){if(!(typeof b==='number'&&isFinite(b)&&b>=0))return '';
- if(b>=1073741824)return '\u2066'+(b/1073741824).toFixed(1)+' GB\u2069';
- return '\u2066'+Math.max(0,Math.round(b/1048576))+' MB\u2069'}
+ if(b>=1073741824)return '\u2066'+(b/1073741824).toFixed(1)+'\u00a0GB\u2069';
+ return '\u2066'+Math.max(0,Math.round(b/1048576))+'\u00a0MB\u2069'}
 function fmtExportTime(ts){
- try{return new Date(ts).toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}
+ try{return dayFmt({month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(ts))}
  catch(e){return new Date(ts).toISOString().slice(0,16).replace('T',' ')}
 }
 function updatePersistBanner(){const b=$('persistWarn');if(!b)return;

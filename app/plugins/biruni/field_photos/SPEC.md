@@ -38,6 +38,9 @@ The phone opens a static web page (served locally over Wi-Fi/hotspot or from `ht
 - **Google (Drive GPS mailbox):** the account, the file names (seq ranges, device folder), sizes and times; sealed bytes only.
 - **Phone storage for positions:**
   - The phone's storage holds its own positions in plaintext until they are acked, or for 10 days (a long weekend or holiday with the office shut).
+- **The worker's own copy (`page_copy.py`, decided by the owner 2026-12-17):** every photo is also kept as a plain photo on the phone, on by default, with a switch.
+  - App cap `gal1` (0.4.3): the app copies the camera's file to Pictures/Biruni when the camera returns, before the page sees it (`PhotoCopy.kt`); `photoName` gives it the office's name. Also when the phone closed the app while the camera was open. Older app: through `file1` to Downloads/Biruni (32 a day). Android browser: a download. iPhone: a tap on the tile shares it.
+  - Biruni never reads, sends or deletes a copy. The queue stays sealed as before; a failed copy never disturbs sending, and is said on the page.
 - **The photo log («سجل الصور», `page_day.py`):**
   - IndexedDB `biruni-log` on the phone, store `p` (key `id`, indexes `d` and `t`): one small row per photo (id, link, time, position, accuracy, kind, note, state, reason, times). **No picture and no sealed bytes**; the positions are plaintext, like the queue's own (the rule above). Nothing in the page reads it back to a server: no code path sends the log.
   - **Retention:** 30 days and 10,000 rows (`DAY_RETENTION_DAYS`, `DAY_MAX_ROWS`), pruned at boot and once a day; a photo still waiting in the queue is never pruned. The surveyor can clear the log (the photo queue is untouched). In private browsing the log is erased with the page.

@@ -9287,7 +9287,7 @@
  "Hand over photos without internet": "انتقال عکس‌ها بدون اینترنت",
  "Undo skip": "لغو رد کردن",
  "Backup of waiting photos": "پشتیبان عکس‌های در انتظار",
- "Save a backup file (.bfx)": "ذخیرهٔ فایل پشتیبان (.bfx)",
+ "Save a backup file (.bfx)": "ذخیرهٔ فایل پشتیبان (⁦.bfx⁩)",
  "Preparing the backup…": "در حال آماده‌سازی پشتیبان…",
  "COM port": "درگاه COM",
  "Also send positions through Google Drive (backup route)": "موقعیت‌ها را از طریق Google Drive هم بفرست (مسیر پشتیبان)",
@@ -11468,5 +11468,14 @@
  "The number is the photos of that day. A green tick: all reached the office. An amber number: photos not at the office yet.": "عدد، شمار عکس‌های همان روز است. تیک سبز: همه به دفتر رسیده‌اند. عدد نارنجی: عکس‌هایی که هنوز به دفتر نرسیده‌اند.",
  "No photo in this list has a position to show on the map.": "هیچ‌یک از عکس‌های این فهرست موقعیتی برای نمایش روی نقشه ندارد.",
  "The log could not be opened on this phone.": "باز کردن دفتر روی این تلفن ممکن نبود.",
- "No photos match this filter.": "هیچ عکسی با این فیلتر مطابقت ندارد."
+ "No photos match this filter.": "هیچ عکسی با این فیلتر مطابقت ندارد.",
+ "Keep a copy of every photo on this phone": "نگه‌داشتن یک نسخه از هر عکس در این تلفن",
+ "Saved in the gallery, in the Biruni album.": "در گالری، در آلبوم Biruni ذخیره می‌شود.",
+ "Saved in the Downloads folder.": "در پوشهٔ دانلودها ذخیره می‌شود.",
+ "The copies are normal photos: other apps can see them, and you can delete them at any time. The photos sent to the office are not affected.": "نسخه‌ها عکس‌های معمولی هستند: برنامه‌های دیگر می‌توانند آن‌ها را ببینند و شما هر زمان می‌توانید حذفشان کنید. عکس‌های ارسال‌شده به دفتر تغییری نمی‌کنند.",
+ "To keep a copy on this phone, tap the photo under Recent photos, then choose Save Image.": "برای نگه‌داشتن نسخه در این تلفن، عکس را در «عکس‌های اخیر» لمس کنید و «ذخیرهٔ تصویر» را انتخاب کنید.",
+ "Today's limit of copies in this version of the app is reached. Update the app to copy every photo.": "سقف نسخه‌های امروز در این نگارش برنامه پر شده است. برنامه را به‌روز کنید تا همهٔ عکس‌ها کپی شوند.",
+ "The last photo was not copied: little space is left on the phone. It is still sent to the office.": "آخرین عکس کپی نشد: فضای کمی در تلفن مانده است. ارسال آن به دفتر ادامه دارد.",
+ "The last photo was not copied: allow the app to use the storage in the phone settings. It is still sent to the office.": "آخرین عکس کپی نشد: در تنظیمات تلفن به برنامه اجازهٔ استفاده از حافظه را بدهید. ارسال آن به دفتر ادامه دارد.",
+ "The last photo could not be copied to the phone. It is still sent to the office.": "آخرین عکس در تلفن کپی نشد. ارسال آن به دفتر ادامه دارد."
 }

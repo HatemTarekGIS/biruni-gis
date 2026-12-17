@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * The page's only way to the app: window.BiruniNative.postMessage(JSON) from https://photos.biruni-gis.com,
  * main frame only. Requests are {v:1, id, op, ...}; replies {id, ok, ...}; the app also sends {ev:"tick", queued}.
  *
- *   hello                        -> {api, app, shift, caps:["gnss1","share1","work1","file1","xlsx1","link1"]}   (api stays 1; new things are caps)
+ *   hello                        -> {api, app, shift, caps:["gnss1","share1","work1","file1","xlsx1","gal1","link1"]}   (api stays 1; new things are caps)
  *     the page may send caps:[...] in its hello; "link1" = it takes {ev:"link", url} itself (see LinkGuard)
  *   Operations that start something the owner should see (BridgeGate.FRONT_ONLY) answer {ok:false, err:"hidden"} while the app is behind.
  *   While the file queue is full a file request answers {ok:false, err:"busy"} (stop and wait, then send again).
@@ -62,6 +62,11 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   shareText {title, text<=20000} -> {ok} | {ok:false, err:"args"|"none"}      (cap "share1"; text only)
  * Events once a second while it runs: {ev:"gnss", t, su, sv, l5, cn, cn4, hd, pd, ft, adr, slip, disc, hz, cons, fix|null}
  *   {ev:"gnssProbe", report} when a probe ends · {ev:"gnssStop", why:"time"|"user"|"pause"|"page"|"destroy"} when it stopped
+ *
+ * The worker's own copy of every photo in Pictures/Biruni (cap "gal1"; PhotoCopy): the app saves it when the camera returns.
+ *   photoName {name}  -> {ok, saved, why}   the last photo's copy takes the name the office uses; why when it was not
+ *                        saved: "off" | "space" | "perm" | "io" | "none" (no photo since the last call)
+ *   photoCopy {on?}   -> {ok, on}           reads the switch, or sets it
  *
  * Saving and sending a backup file (cap "file1"; FileXfer, FileStore): the page hands over a sealed backup (.bfx) or a
  * rescued photo (.jpg), or the photo log as Excel (.xlsx, cap "xlsx1"), in numbered chunks, one transfer at a time, one answer per chunk (stop and wait). The app keeps
@@ -254,6 +259,13 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
                 if (text.isBlank() || text.length > MAX_SHARE) return reply(id, JSONObject().put("ok", false).put("err", "args"))
                 val ok = act.shareText(m.optString("title").take(80), text)
                 reply(id, if (ok) JSONObject().put("ok", true) else JSONObject().put("ok", false).put("err", "none"))
+            }
+            "photoName" -> act.nameCopy(m.optString("name")) { c ->
+                reply(id, JSONObject().put("ok", true).put("saved", c?.saved == true).put("why", if (c == null) "none" else c.why))
+            }
+            "photoCopy" -> {
+                if (m.has("on")) PhotoCopy.set(act, m.optBoolean("on", true))
+                reply(id, JSONObject().put("ok", true).put("on", PhotoCopy.on(act)))
             }
             "fileBegin" -> {
                 val front = act.resumed      // the kept copy is made only when the app was in front as the transfer began
@@ -567,7 +579,7 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
     companion object {
         const val API = 1
         /** What this app can do beyond api 1; an older page ignores it, an older app does not send it. */
-        val CAPS = listOf("gnss1", "share1", "work1", "file1", "xlsx1", LinkGuard.CAP)
+        val CAPS = listOf("gnss1", "share1", "work1", "file1", "xlsx1", "gal1", LinkGuard.CAP)
         private const val MAX_SHARE = 20_000
         private const val TICK_MS = 15_000L
         private const val IO_QUEUE = 4

@@ -52,6 +52,9 @@ class MainActivity : Activity() {
     private var bridge: NativeBridge? = null
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var shotFile: File? = null
+    private var lastCopy: PhotoCopy.Copy? = null       // the worker's copy of the last photo, until the page names it (copyIo only)
+    private var askedStorage = false
+    private val copyIo = java.util.concurrent.Executors.newSingleThreadExecutor()
     private var pendingGeo: Pair<String, GeolocationPermissions.Callback>? = null
     private var pendingCam: PermissionRequest? = null
     private var drivePending: DriveAuth.Pending? = null
@@ -83,6 +86,10 @@ class MainActivity : Activity() {
         drivePending = DriveAuth.Pending.fromLine(savedInstanceState?.getString(KEY_DRIVE))
         val launch = intent?.dataString
         if (Origins.isDriveReturn(launch)) intent.data = null   // the page opens at home; the answer goes to it
+        // the phone may close the app while the camera is open; its photo is still saved for the worker when it returns
+        savedInstanceState?.getString(KEY_SHOT)?.let { n ->
+            if (Regex("shot-\\d{1,20}\\.jpg").matches(n)) shotFile = File(File(cacheDir, "shots"), n)
+        }
         makeWeb(savedInstanceState)
         if (Origins.isDriveReturn(launch)) driveReturn(launch, false)     // a launch link: not the browser's own answer
     }
@@ -170,6 +177,7 @@ class MainActivity : Activity() {
         super.onSaveInstanceState(outState)
         web.saveState(outState)
         drivePending?.let { outState.putString(KEY_DRIVE, it.toLine()) }
+        if (fileCallback != null) shotFile?.let { outState.putString(KEY_SHOT, it.name) }
     }
 
     override fun onResume() {
@@ -260,7 +268,8 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         linkDialog?.dismiss()
-        dropShot(true)
+        dropShot(isFinishing || fileCallback == null)     // a camera that is still open writes its photo into that file
+        copyIo.shutdown()                                 // what is queued still runs
         WorkService.onEnd = null
         WorkService.stop()
         bridge?.stopGnss("destroy")
@@ -399,8 +408,15 @@ class MainActivity : Activity() {
             fileCallback = cb
             val wantsImage = params.acceptTypes.any { it.startsWith("image") }
             if (wantsImage && params.isCaptureEnabled) {
-                if (!has(Manifest.permission.CAMERA)) {
-                    requestPermissions(arrayOf(Manifest.permission.CAMERA), REQ_SHOT_CAM)
+                // Android 8-9 needs the storage permission for the copy in the gallery; asked with the camera's, once
+                val ask = ArrayList<String>()
+                if (!has(Manifest.permission.CAMERA)) ask.add(Manifest.permission.CAMERA)
+                if (Build.VERSION.SDK_INT < 29 && !askedStorage && PhotoCopy.on(this@MainActivity) && !has(Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
+                    askedStorage = true
+                    ask.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                }
+                if (ask.isNotEmpty()) {
+                    requestPermissions(ask.toTypedArray(), REQ_SHOT_CAM)
                     return true
                 }
                 return takePhoto()
@@ -424,6 +440,25 @@ class MainActivity : Activity() {
         if (!now) return
         File(cacheDir, "shots").listFiles()?.forEach { it.delete() }
         shotFile = null
+    }
+
+    /** The worker's own plain copy in Pictures/Biruni; the open file is read to its end even if its name is deleted. */
+    private fun keepCopy(f: File) {
+        val now = System.currentTimeMillis()
+        val may = Build.VERSION.SDK_INT >= 29 || has(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        val app = applicationContext
+        copyIo.execute { lastCopy = PhotoCopy.save(app, f, now, may) }
+    }
+
+    /** The page names the photo it just kept: answers once the copy is finished. null = no photo was taken. */
+    fun nameCopy(name: String, done: (PhotoCopy.Copy?) -> Unit) {
+        val app = applicationContext
+        copyIo.execute {
+            val c = lastCopy
+            lastCopy = null
+            if (c != null && c.saved) PhotoCopy.rename(app, c, name)
+            handler.post { done(c) }
+        }
     }
 
     private fun takePhoto(): Boolean {
@@ -459,13 +494,25 @@ class MainActivity : Activity() {
             }
             return
         }
-        val cb = fileCallback ?: return
+        val cb = fileCallback
+        if (cb == null) {
+            // the phone closed the app while the camera was open: the page's request is gone, the photo is not
+            if (requestCode == REQ_SHOT && resultCode == RESULT_OK) shotFile?.takeIf { it.length() > 0 }?.let { f ->
+                keepCopy(f)
+                nameCopy("") { c ->
+                    Toast.makeText(this, if (c?.saved == true) R.string.shot_kept else R.string.shot_lost, Toast.LENGTH_LONG).show()
+                    dropShot(true)
+                }
+            }
+            return
+        }
         fileCallback = null
         when (requestCode) {
             REQ_SHOT -> {
                 val f = shotFile
                 val ok = resultCode == RESULT_OK && f != null && f.length() > 0
                 val uri = f?.let { FileProvider.getUriForFile(this, "$packageName.files", it) }
+                if (ok) keepCopy(f!!)      // first of all: the worker's own copy, whatever happens to the page
                 // the camera app's write grant ends with its answer
                 if (uri != null) revokeUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 cb.onReceiveValue(if (ok && uri != null) arrayOf(uri) else null)
@@ -487,7 +534,7 @@ class MainActivity : Activity() {
             REQ_GEO -> pendingGeo?.let { (o, cb) -> cb.invoke(o, granted, false) }.also { pendingGeo = null }
             REQ_CAM -> pendingCam?.let { if (granted) it.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) else it.deny() }
                 .also { pendingCam = null }
-            REQ_SHOT_CAM -> if (granted) takePhoto() else { fileCallback?.onReceiveValue(null); fileCallback = null }
+            REQ_SHOT_CAM -> if (has(Manifest.permission.CAMERA)) takePhoto() else { fileCallback?.onReceiveValue(null); fileCallback = null }
             REQ_NOTIFY -> bridge?.onNotifyPermission(granted)
             REQ_SHIFT_GEO -> bridge?.onShiftLocationPermission(granted)
             REQ_WORK_NOTIFY -> bridge?.onWorkNotify(granted)
@@ -526,6 +573,7 @@ class MainActivity : Activity() {
         const val REQ_DRIVE = 18
         const val REQ_WORK_NOTIFY = 19
         const val KEY_DRIVE = "biruni-drive-pending"
+        const val KEY_SHOT = "biruni-shot"
         const val SHOT_KEEP_MS = 120_000L
     }
 }

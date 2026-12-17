@@ -11468,5 +11468,14 @@
  "The number is the photos of that day. A green tick: all reached the office. An amber number: photos not at the office yet.": "O número é a quantidade de fotos do dia. Marca verde: todas chegaram ao escritório. Número laranja: fotos que ainda não chegaram.",
  "No photo in this list has a position to show on the map.": "Nenhuma foto desta lista tem posição para mostrar no mapa.",
  "The log could not be opened on this phone.": "Não foi possível abrir o registro neste telefone.",
- "No photos match this filter.": "Nenhuma foto corresponde a este filtro."
+ "No photos match this filter.": "Nenhuma foto corresponde a este filtro.",
+ "Keep a copy of every photo on this phone": "Manter uma cópia de cada foto neste telefone",
+ "Saved in the gallery, in the Biruni album.": "Salvas na galeria, no álbum Biruni.",
+ "Saved in the Downloads folder.": "Salvas na pasta Downloads.",
+ "The copies are normal photos: other apps can see them, and you can delete them at any time. The photos sent to the office are not affected.": "As cópias são fotos comuns: outros aplicativos podem vê-las e você pode apagá-las a qualquer momento. As fotos enviadas ao escritório não são afetadas.",
+ "To keep a copy on this phone, tap the photo under Recent photos, then choose Save Image.": "Para manter uma cópia neste telefone, toque na foto em “Fotos recentes” e escolha “Salvar imagem”.",
+ "Today's limit of copies in this version of the app is reached. Update the app to copy every photo.": "O limite de cópias de hoje nesta versão do aplicativo foi atingido. Atualize o aplicativo para copiar todas as fotos.",
+ "The last photo was not copied: little space is left on the phone. It is still sent to the office.": "A última foto não foi copiada: há pouco espaço no telefone. Ela continua sendo enviada ao escritório.",
+ "The last photo was not copied: allow the app to use the storage in the phone settings. It is still sent to the office.": "A última foto não foi copiada: permita que o aplicativo use o armazenamento nas configurações do telefone. Ela continua sendo enviada ao escritório.",
+ "The last photo could not be copied to the phone. It is still sent to the office.": "Não foi possível copiar a última foto para o telefone. Ela continua sendo enviada ao escritório."
 }
