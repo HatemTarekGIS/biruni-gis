@@ -13,6 +13,7 @@ from .twin import FleetTwin
 
 ALERT_DAYS = 2                  # UTC days of alerts the panel lists and counts as open
 LIST_MAX = 500
+DAY_ALERTS_MAX = 50_000         # alerts of one day read for a report (200 a day per vehicle is the engine's own cap)
 STATUS_FILTERS = {"moving": ("moving",), "stopped": ("stopped", "parked"), "silent": ("silent",)}
 
 
@@ -148,6 +149,17 @@ class FleetModel:
         now_ms = time.time() * 1000 if now_ms is None else now_ms
         days = [alerts.utc_day(now_ms - i * 86_400_000) for i in range(ALERT_DAYS)]
         self.alert_list = self.log.read(days, LIST_MAX)
+
+    # >>> package C: the alerts of any local day, read from the log (alert_list holds only the last two UTC days)
+    def alerts_of_day(self, day, tz=None, limit=DAY_ALERTS_MAX):
+        """Every alert of a local day "YYYY-MM-DD", newest first, each with "seen". Read from the alert log, so a day of
+        last week and a big fleet are as right as today; without a log, from the panel's list."""
+        lo, hi = trips.day_bounds(day, tz)
+        if self.log is None:
+            return [a for a in self.alert_list if lo <= a["t"] < hi][:limit]
+        got = self.log.read(trips.utc_days_between(lo, hi - 1), DAY_ALERTS_MAX)
+        return [a for a in got if lo <= a["t"] < hi][:limit]
+    # <<< package C
 
     def mark_seen(self, alert_id):
         for a in self.alert_list:
