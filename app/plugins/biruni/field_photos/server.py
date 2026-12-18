@@ -213,6 +213,16 @@ def clean_ws(w):
     age = real(w.get("age"), 0, 86_400)
     if age is not None:
         out["age"] = round(age, 1)
+    # the anchors behind the phone's estimate (0 to 6) and its 95% ellipse [major, minor, bearing]: a value that fails its
+    # bound is dropped and the record kept; an older phone sends neither, a newer one sends el as null without a radius
+    k = _small(w.get("k"), 0, 6)
+    if k is not None:
+        out["k"] = k
+    el = w.get("el")
+    if isinstance(el, (list, tuple)) and len(el) == 3:
+        mj, mn, bg = real(el[0], 0, 100_000), real(el[1], 0, 100_000), real(el[2], 0, 180)
+        if None not in (mj, mn, bg) and mn <= mj and bg < 180:
+            out["el"] = [round(mj, 1), round(mn, 1), round(bg, 1) % 180.0]
     raw = w.get("raw")
     if isinstance(raw, (list, tuple)) and len(raw) in (2, 3):
         la, lo = real(raw[0], -90, 90), real(raw[1], -180, 180)
@@ -1177,28 +1187,39 @@ class PhotoStore:
                 write_surveyor_keys(self.folder, self.surveyor_keys)
         return changed
 
-    def adjust_pos(self, photo_id, lat, lon, est_r, est_state):
+    def adjust_pos(self, photo_id, lat, lon, est_r, est_state, est_k=None, est_m=None, est_fin=None):
         """The office moved a step-placed photo (shift_tracks.reconcile_photos): its point, its error radius and its
         state are rewritten in memory and in photos.jsonl (the same atomic replace as unify_name). Only a record that
         carries a `ws` is ever touched; the first position the phone sent stays in lat0/lon0. The photo file, its hash
         and the copy ledger (CopyLedger: hashes and places, never positions) and the mirror folder are not touched.
+        est_k (the anchors of the run, 0 to 99), est_m (how it was placed: s, l or 2) and est_fin (the position cannot
+        change any more) are written only when est_m is given and valid; a call without them leaves a record as it was.
         True when something changed."""
         lat, lon = _num(lat, -90, 90), _num(lon, -180, 180)
         est_r = _num(est_r, 0, 100_000)
         if lat is None or lon is None or est_state not in ("open", "closed", "unfitted"):
             return False
+        extra = None
+        if est_m is not None:
+            k = _small(est_k, 0, 99)
+            if est_m not in ("s", "l", "2") or k is None:
+                return False
+            extra = (k, est_m, bool(est_fin))
         with self.lock:
             r = self.records.get(photo_id)
             if r is None or not isinstance(r.get("ws"), dict) or r.get("pos_src") != "steps":
                 return False
             est_r = None if est_r is None else round(est_r, 1)
             same = (abs(r.get("lat", 0) - lat) < 1e-9 and abs(r.get("lon", 0) - lon) < 1e-9
-                    and r.get("est_r") == est_r and r.get("est_state") == est_state)
+                    and r.get("est_r") == est_r and r.get("est_state") == est_state
+                    and (extra is None or (r.get("est_k"), r.get("est_m"), r.get("est_fin")) == extra))
             if same:
                 return False
             if "lat0" not in r:
                 r["lat0"], r["lon0"] = r.get("lat"), r.get("lon")
             r["lat"], r["lon"], r["est_r"], r["est_state"] = lat, lon, est_r, est_state
+            if extra is not None:
+                r["est_k"], r["est_m"], r["est_fin"] = extra
             if est_r is not None:
                 r["acc"] = est_r
             path = os.path.join(self.folder, LOG_NAME)

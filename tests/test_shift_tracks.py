@@ -1,6 +1,7 @@
 """Shift mode on the office computer: gap and event markers through the intake, the day track store, and the
 segments drawn from it (recorded = solid, gap = dashed)."""
 import json
+import math
 import os
 import secrets
 import shutil
@@ -282,13 +283,53 @@ try:
     def ws_(t, sc=10, sh=WSH):
         return {"k": "s", "t": WT + t * 1000, "sc": sc, "bat": 0.8, "chg": False, "sh": sh, "src": "app"}
 
+    from biruni.gps import walkadjust as wa  # noqa: E402
+    from biruni.gps import walkfit as wfit  # noqa: E402
+    from biruni.field_photos import shift_tracks as st_mod  # noqa: E402
+
+    def m_(c, fix):
+        """Metres from a drawn vertex (lon, lat) to a fix [lat, lon, acc]."""
+        return wfit.dist_m(c[1], c[0], fix[0], fix[1])
+
+    def steps_of(groups):
+        """[(count, heading in degrees)] -> the steps of wk.chunk (heading bytes and time bytes)."""
+        out = []
+        for n, h in groups:
+            out += wk.straight_steps(n, h)
+        return out
+
+    def end_fix(a, groups, acc=5.0, step=0.69):
+        """The fix a walker with a true step length of `step` ends on."""
+        z = sum(n * step * complex(math.cos(math.radians(h)), math.sin(math.radians(h))) for n, h in groups)
+        la, lo = wfit.from_plane(a[0], a[1], z.real, z.imag)
+        return [la, lo, acc]
+
+    def wc2(c, e, groups, t, a=None, b=None, i=0, why=None, sh=WSH, lost=0):
+        """A stored walk record (like wc) of steps given as [(count, heading degrees)] groups."""
+        st_ = steps_of(groups)
+        ch = wk.chunk("dev-walk-0001", sh, i, c, e, st_, WT + t * 1000, a=a, b=b, why=why, lost=lost)
+        rec = {"k": "w", "t": ch["t"], "d": ch["d"], "i": i, "c": c, "e": e, "n": len(st_), "h": ch["h"], "s": ch["s"], "lost": lost,
+               "f": 1, "sh": sh, "src": "app"}
+        for key in ("a", "b", "why"):
+            if ch.get(key) is not None:
+                rec[key] = ch[key]
+        return rec
+
+    TURN = [(18, 50.0), (18, 90.0)]                      # a stretch that turns 40 degrees
+    WB_CUR = end_fix(WA, TURN, acc=6.0)
+
     base = [wp_(0, WA[0], WA[1]), wp_(60, WB[0], WB[1])]
     closed = build_segments(base + [wc(0, 1, 36, 60, a=WA, b=WB)])
-    check([s["kind"] for s in closed] == ["walk"] and closed[0]["n_pts"] == 37 and closed[0]["est"]["f"] == 1
-          and closed[0]["est"]["state"] == "closed", f"a fitted closed segment replaces the hop ({[(s['kind'], s['n_pts']) for s in closed]})")
+    check([s["kind"] for s in closed] == ["walk"] and closed[0]["n_pts"] == 2 and closed[0]["est"]["f"] == 1
+          and closed[0]["est"]["state"] == "closed" and closed[0]["est"]["m"] == "l",
+          f"a straight closed segment replaces the hop, drawn as a line between its two adjusted ends ({[(s['kind'], s['n_pts']) for s in closed]})")
     c0, c1 = closed[0]["coords"][0], closed[0]["coords"][-1]
-    check(abs(c0[1] - WA[0]) < 1e-6 and abs(c0[0] - WA[1]) < 1e-6 and abs(c1[1] - WB[0]) < 1e-6 and abs(c1[0] - WB[1]) < 1e-6,
-          "it starts on the opening fix and ends on the closing one")
+    check(m_(c0, WA) < 2 * 5.0 and m_(c1, WB) < 2 * 5.0, f"its ends are near the two fixes ({m_(c0, WA):.1f} m, {m_(c1, WB):.1f} m)")
+    check(closed[0]["est"]["k"] == 2 and closed[0]["est"]["r"] is None and closed[0]["why"] == "" and closed[0]["est"]["warn"] is False,
+          "two anchors: no radius, no warning")
+    cur = build_segments([wp_(0, WA[0], WA[1]), wp_(60, WB_CUR[0], WB_CUR[1]), wc2(0, 1, TURN, 60, a=WA, b=WB_CUR)])
+    check([s["kind"] for s in cur] == ["walk"] and cur[0]["n_pts"] == 37 and cur[0]["est"]["m"] == "s",
+          f"a segment that turns 40 degrees is drawn from its smoothed steps ({[(s['kind'], s['n_pts'], s['est']['m']) for s in cur]})")
     check(closed[0]["t0"] == WT and closed[0]["t1"] == WT + 60_000 and 20 < closed[0]["len_m"] < 40
           and closed[0]["sh"] == WSH and closed[0]["src"] == "app", "its times, length and shift come from the hop")
     two = build_segments(base + [wp_(120, WB[0] + 1e-4, WB[1] + 1e-4), wc(0, 1, 36, 60, a=WA, b=WB)])
@@ -297,18 +338,33 @@ try:
     check([s["kind"] for s in unf] == ["rec"] and unf[0]["n_pts"] == 2, "an unfitted segment stays the plain straight part")
     gapm = build_segments(base + [wc(0, 1, 36, 60, a=WA, b=WB), {"k": "g", "t": WT + 60_000, "dur": 50_000, "why": "nofix", "sh": WSH, "src": "app"}])
     check([s["kind"] for s in gapm] == ["walk"], "the steps fill a hop the phone marked as a gap")
+    # an open segment alone has one anchor: nothing can orient its steps, so nothing is drawn (an old phone's z is ignored)
     wc_open = build_segments([wp_(0, WA[0], WA[1]), wc(0, 0, 20, 30, a=WA, z=[0.7, 0.0], f=2, head=50.0)])
-    check([s["kind"] for s in wc_open] == ["walk_open"] and wc_open[0]["n_pts"] == 21, f"a segment with no closing fix is walk_open ({[s['kind'] for s in wc_open]})")
     wc_open2 = build_segments([wp_(0, WA[0], WA[1]), wc(0, 0, 20, 30, a=WA)])
-    check(wc_open2 == [], "an open segment with no learned step length draws nothing it cannot support")
-    # a segment closed with no fix (standing began) and the fix after the stand
-    after = build_segments([wp_(0, WA[0], WA[1]), wc(0, 1, 20, 30, a=WA, z=[0.7, 0.0], f=2, why="pause"),
-                            wp_(600, WA[0] + 1e-4, WA[1] + 1e-4)])
-    check([s["kind"] for s in after] == ["walk"] and after[0]["coords"][-1] == (WA[1] + 1e-4, WA[0] + 1e-4),
-          "after a stand, the steps up to it join the next fix")
-    ride = build_segments([wp_(0, WA[0], WA[1]), wc(0, 1, 20, 30, a=WA, z=[0.7, 0.0], f=2, why="ride"),
-                           wp_(100, WA[0] + 0.01, WA[1])])
-    check(sorted(s["kind"] for s in ride) == ["rec", "walk_open"],
+    check(wc_open == [] and wc_open2 == [], "an open segment alone (one fix) draws nothing, with or without an old phone's learned z")
+    old_z = build_segments(base + [wc(0, 1, 36, 60, a=WA, b=WB, z=[0.5, 77.0], f=2)])
+    check(old_z == closed, "a z and f = 2 from an older phone are read and ignored: the same part as without them")
+    # a run: three chained segments, the last one still open
+    P1 = end_fix(WA, TURN, acc=5.0)
+    P2 = end_fix(P1, TURN, acc=5.0)
+    run_recs = [wp_(0, WA[0], WA[1]), wp_(60, P1[0], P1[1]), wp_(120, P2[0], P2[1]),
+                wc2(0, 1, TURN, 60, a=WA, b=P1, i=0), wc2(0, 1, TURN, 120, a=P1, b=P2, i=1),
+                wc2(0, 0, [(20, 90.0)], 150, a=P2, i=2)]
+    runb = build_segments(run_recs)
+    check([s["kind"] for s in runb] == ["walk", "walk", "walk_open"] and runb[2]["n_pts"] == 21,
+          f"an open tail is drawn when its run has two fixes ({[(s['kind'], s['n_pts']) for s in runb]})")
+    check(runb[0]["est"]["k"] == 3 and runb[1]["est"]["k"] == 3 and runb[0]["est"]["r"] is not None,
+          f"three anchors give a printed radius ({[s['est']['r'] for s in runb]})")
+    check(abs(runb[0]["coords"][-1][0] - runb[1]["coords"][0][0]) < 1e-12 and abs(runb[0]["coords"][-1][1] - runb[1]["coords"][0][1]) < 1e-12
+          and abs(runb[1]["coords"][-1][0] - runb[2]["coords"][0][0]) < 1e-12,
+          "neighbouring stretches meet at the same adjusted point")
+    # a segment closed with a reason and no fix (an older phone's stand) and the fix after the stand
+    P3 = [P2[0] + 1.0e-5, P2[1] + 1.0e-5, 5.0]
+    after = build_segments(run_recs[:5] + [wc2(0, 1, [(20, 90.0)], 150, a=P2, i=2, why="pause"), wp_(600, P3[0], P3[1])])
+    check([s["kind"] for s in after][-1] == "walk" and after[-1]["coords"][-1] == (P3[1], P3[0]),
+          f"after a stand, the steps up to it join the next fix ({[s['kind'] for s in after]})")
+    ride = build_segments(run_recs[:5] + [wc2(0, 1, [(20, 90.0)], 150, a=P2, i=2, why="ride"), wp_(170, P2[0] + 0.01, P2[1])])
+    check(sorted(s["kind"] for s in ride) == ["rec", "walk", "walk", "walk_open"],
           f"a ride after the steps is a measured line, not a stretch of steps ({[s['kind'] for s in ride]})")
     # a pause event in the hop cuts the measured line, the steps are still drawn from their own two ends
     pz = build_segments(base + [{"k": "e", "t": WT + 30_000, "ev": "pause", "why": "user", "sh": WSH, "src": "app"},
@@ -333,7 +389,7 @@ try:
     # chunks out of order or incomplete
     chunks3 = [wc(0, 0, 12, 20, a=WA), wc(1, 0, 12, 40), wc(2, 1, 12, 60, b=WB)]
     ref3 = build_segments(base + chunks3)
-    check([s["kind"] for s in ref3] == ["walk"] and ref3[0]["n_pts"] == 37, "chunks of one segment are joined")
+    check([s["kind"] for s in ref3] == ["walk"] and ref3[0]["est"]["n"] == 36, "chunks of one segment are joined (36 steps)")
     check(build_segments(base + chunks3[::-1]) == ref3, "the order the chunks were stored in does not matter")
     check(build_segments(base + [chunks3[0], chunks3[2]])[0]["kind"] == "rec", "a missing middle chunk: the plain hop")
     check(build_segments(base + [wc(0, 1, 36, 60, a=[91, 0, 1], b=WB)]) == build_segments(base)
@@ -344,6 +400,130 @@ try:
     # the line cap of a stored chunk holds
     big = wc(0, 1, 600, 60, a=WA, b=WB, z=[0.7, 10.0], why="end")
     check(len(json.dumps(big, separators=(",", ":")).encode()) < MAX_WALK_LINE, "a 600-step chunk fits the stored line cap")
+    # ---- runs: what chains and what does not ----
+    def runs_of(recs_):
+        return [[it["i"] for it in run] for run in wa.chain_runs(st_mod._walk_segments([r for r in recs_ if r["k"] == "w"]))]
+
+    Q1 = end_fix(WA, TURN)
+    Q2 = end_fix(Q1, TURN)
+    s1 = wc2(0, 1, TURN, 60, a=WA, b=Q1, i=0)
+    check(runs_of([s1, wc2(0, 1, TURN, 120, a=Q1, b=Q2, i=1)]) == [[0, 1]], "consecutive numbers and the closing fix as the next opening fix: one run")
+    check(runs_of([wc2(0, 1, TURN, 60, a=WA, b=Q1, i=0, why="carry"), wc2(0, 1, TURN, 120, a=Q1, b=Q2, i=1)]) == [[0], [1]],
+          "a reason between two segments with consecutive numbers: two runs")
+    Q1b = [Q1[0] + 3e-5, Q1[1], 5.0]
+    check(runs_of([s1, wc2(0, 1, TURN, 120, a=Q1b, b=Q2, i=1)]) == [[0], [1]], "an opening fix that is not the previous closing fix (3 m off): two runs")
+    check(runs_of([s1, wc2(0, 1, TURN, 120, a=Q1, b=Q2, i=2)]) == [[0], [2]], "a missing segment number: two runs")
+    check(runs_of([wc2(0, 1, TURN, 60, a=WA, b=Q1, i=65535), wc2(0, 1, TURN, 120, a=Q1, b=Q2, i=0)]) == [[65535, 0]],
+          "the number wraps from 65535 to 0 inside one run")
+    check(runs_of([wc2(0, 0, TURN, 60, a=WA, i=0), wc2(0, 1, TURN, 120, a=Q1, b=Q2, i=1)]) == [[0], [1]], "a segment with no closing fix ends its run")
+    # after a restart of the phone's walk service the numbers start at 0 again inside the same shift
+    restart = [s1, wc2(0, 1, TURN, 120, a=Q1, b=Q2, i=1), wc2(0, 1, TURN, 900, a=Q2, b=end_fix(Q2, TURN), i=0, why="end")]
+    check(runs_of(restart) == [[0, 1], [0]], f"a second segment 0 after a restart is a segment of its own ({runs_of(restart)})")
+    rs = TrackStore(os.path.join(work, "restart"))
+    first = dict(wc2(0, 1, TURN, 60, a=WA, b=Q1, i=0), id="dev-walk-0001")
+    second = dict(wc2(0, 1, [(36, 170.0)], 900, a=Q2, b=Q1, i=0), id="dev-walk-0001")
+    check(rs.add_walk(first) and rs.add_walk(second) and not rs.add_walk(first),
+          "the same shift, number and chunk with other steps (a restart) is stored; the very same chunk again is not")
+    inc_a = [wc2(0, 0, TURN, 60, a=WA, i=0), wc2(1, 1, [(18, 10.0), (18, 120.0)], 80, b=Q1, i=0)]
+    inc_b = [wc2(0, 0, [(36, 170.0)], 900, a=Q2, i=0), wc2(1, 1, [(36, 200.0)], 920, b=Q1, i=0)]
+    segs_inc = st_mod._walk_segments(inc_a + inc_b)
+    check(sorted(it["seg"]["n"] for it in segs_inc) == [72, 72] and all(it["closed"] for it in segs_inc),
+          "the later chunks of two segments with one number go to the segment that began just before them")
+
+    # ---- the warning: a closing fix the counted steps do not explain ----
+    far = [WA[0] + 1.8e-3, WA[1], 6.0]
+    wrn = build_segments([wp_(0, WA[0], WA[1]), wp_(60, far[0], far[1]), wc2(0, 1, TURN, 60, a=WA, b=far)])
+    check([s["kind"] for s in wrn] == ["walk", "gap"] and wrn[0]["why"] == "bound" and wrn[0]["est"]["warn"] is True,
+          f"a fix 200 m from the last one with 36 steps between them is drawn and warned ({[(s['kind'], s['why']) for s in wrn]})")
+    # the steps stop far short of that fix: a dashed part joins their end to it, so the track has no hole
+    con = wrn[1] if len(wrn) > 1 else {"coords": [(0, 0), (0, 0)], "why": "", "t0": 0, "t1": 1}
+    check(con["why"] == "bound" and con["t0"] == con["t1"] == wrn[0]["t1"] and con["coords"][0] == wrn[0]["coords"][-1]
+          and abs(con["coords"][1][1] - far[0]) < 1e-9 and abs(con["coords"][1][0] - far[1]) < 1e-9 and con["len_m"] > 100,
+          f"the dashed part runs from the last adjusted step to the fix and has no duration ({con.get('len_m')} m)")
+    check(all(s["kind"] != "gap" for s in runb), "an honest run gets no dashed part")
+    check(all(s["why"] == "" and s["est"]["warn"] is False for s in runb), "an honest run has no warning")
+
+    # ---- the compute bound ----
+    calls = []
+    real_smooth = wa.smooth_run
+
+    def counting(*a, **kw):
+        calls.append(len(a[0]))
+        return real_smooth(*a, **kw)
+
+    def reset_caches():
+        st_mod._RUN_CACHE.clear()
+        st_mod._RES_CACHE.clear()
+        del calls[:]
+
+    def run_of(sh, a, i0=0):
+        b1 = end_fix(a, TURN)
+        b2 = end_fix(b1, TURN)
+        return [wp_(0, a[0], a[1], sh=sh), wp_(60, b1[0], b1[1], sh=sh), wp_(120, b2[0], b2[1], sh=sh),
+                wc2(0, 1, TURN, 60, a=a, b=b1, i=i0, sh=sh), wc2(0, 1, TURN, 120, a=b1, b=b2, i=i0 + 1, sh=sh)]
+
+    wa.smooth_run = counting
+    try:
+        reset_caches()
+        r1 = build_segments(run_recs)
+        n1 = len(calls)
+        r2 = build_segments(list(reversed(run_recs)))
+        check(n1 == 1 and len(calls) == 1 and r1 == r2, f"a second call on unchanged records smooths nothing ({n1}, {len(calls)} calls)")
+        old_budget, old_runs, old_verts = st_mod.SMOOTH_BUDGET_STEPS, st_mod.RUN_CACHE_RUNS, st_mod.RUN_CACHE_VERTS
+        st_mod.SMOOTH_BUDGET_STEPS = 100
+        reset_caches()
+        two_runs = run_of("ShiftAA1", WA) + run_of("ShiftBB2", [WA[0] + 1e-3, WA[1], 5.0])
+        d1 = build_segments(two_runs)
+        m1 = sorted(s["est"]["m"] for s in d1)
+        check(len(calls) == 1 and m1.count("2") == 2, f"with a budget for one run, the other is drawn by the two-fix fit ({calls}, {m1})")
+        d2 = build_segments(two_runs)
+        m2 = sorted(s["est"]["m"] for s in d2)
+        check(len(calls) == 2 and "2" not in m2, f"the next call smooths it, and the first is not smoothed again ({calls}, {m2})")
+        check(len([s for s in d1 if s['kind'] == 'walk']) == 4, "every closed segment is drawn within the budget, smoothed or not")
+        st_mod.SMOOTH_BUDGET_STEPS = old_budget
+        st_mod.RUN_CACHE_RUNS = 2
+        reset_caches()
+        for q in range(4):
+            build_segments(run_of("Shift%02d%02d" % (q, q), [WA[0] + q * 1e-3, WA[1], 5.0]))
+        check(len(st_mod._RUN_CACHE) == 2 and len(calls) == 4, f"the run cache holds at most RUN_CACHE_RUNS runs ({len(st_mod._RUN_CACHE)})")
+        st_mod.RUN_CACHE_RUNS = old_runs
+        st_mod.RUN_CACHE_VERTS = 100
+        reset_caches()
+        for q in range(3):
+            build_segments(run_of("Shift%02d%02d" % (q, q), [WA[0] + q * 1e-3, WA[1], 5.0]))
+        check(sum(v["verts"] for v in st_mod._RUN_CACHE.values()) <= 100 + 80 and len(st_mod._RUN_CACHE) < 3,
+              f"and at most RUN_CACHE_VERTS vertices ({sum(v['verts'] for v in st_mod._RUN_CACHE.values())})")
+        st_mod.RUN_CACHE_VERTS = old_verts
+        # a hostile day: 3,000 chunks of 600 steps, all chained into one run
+        reset_caches()
+        h600 = wk.chunk("dev-walk-0001", "HostileSh1", 0, 0, 0, wk.straight_steps(600, 20.0), WT)
+        hostile, a_fix, t_h = [], [24.7, 46.7, 5.0], WT
+        for seg_i in range(47):
+            nxt = [a_fix[0] + 1e-3, a_fix[1] + 1e-3, 5.0]
+            for c in range(64):
+                if seg_i * 64 + c >= 3000:
+                    break
+                t_h += 1000
+                rec = {"k": "w", "t": t_h, "d": 1000, "i": seg_i, "c": c, "e": 1 if c == 63 else 0, "n": 600, "h": h600["h"], "s": h600["s"],
+                       "lost": 0, "f": 1, "sh": "HostileSh1", "src": "app"}
+                if c == 0:
+                    rec["a"] = a_fix
+                if c == 63:
+                    rec["b"] = nxt
+                hostile.append(rec)
+            a_fix = nxt
+        t0_h = time.time()
+        hs = build_segments(hostile)
+        dt_h = time.time() - t0_h
+        check(len(calls) == 0 and isinstance(hs, list) and len(st_mod._RUN_CACHE) == 0,
+              f"3,000 chunks of 600 steps in one run are never smoothed or cached ({len(calls)} calls, {dt_h:.1f} s, nearly all of it decoding the steps)")
+        t0_h = time.time()
+        hs2 = build_segments(hostile)
+        check(len(calls) == 0 and hs2 == hs, f"and a second call gives the same drawing ({time.time() - t0_h:.1f} s)")
+    finally:
+        wa.smooth_run = real_smooth
+        reset_caches()
+
     # through the store
     ws_store = TrackStore(os.path.join(work, "walkstore"))
     DW = "dev-walk-0001"
