@@ -15,6 +15,8 @@ Rules:
     with this office's keys are refused individually so the rest of a mixed bundle still imports.
   - Importing feeds `PhotoStore.save(..., ssha=sha)`, deduplicated by `id`, and records each imported item
     in the P1 `CopyLedger` like any received item.
+  - A part may also hold one sealed set manifest (id `xm-<set>`, payload `BXM1`+JSON, export_manifest.py). It is plain
+    information about the set, never saved as an item; the index still holds only id, size, sha and state for it.
 """
 import hashlib
 import hmac
@@ -22,6 +24,7 @@ import json
 import os
 import re
 
+from . import export_manifest
 from .server import BlockedDeviceError, ID_RE
 
 MAGIC = b"BFX1"
@@ -174,10 +177,16 @@ def import_bundle(source, store, handover):
     Returns `{"total": int, "imported": int, "skipped": int, "unseal_failed": int, "damaged": int, "refused": [(id, reason)],
     "records": [rec]}`. `unseal_failed` counts items sealed for other computers only; `damaged` counts items that this
     office could have opened but that were changed or broken on the way (a possible tampering sign).
+
+    A phone whose office announced xm:1 seals a set manifest (export_manifest.py) into every part of an export.
+    It is not a photo: it never reaches `store.save` and is not counted in `total`; what it says comes back in
+    `sets` (one entry per set seen: which parts arrived, which are missing, how many items are at the office, or
+    `{"set": id, "unverified": True}` when the manifest failed its checks).
     """
     _idx, parsed = parse(source)
     opened = []
     refused = []
+    manifests = []
     unseal_failed = 0
     damaged = 0
     for entry, sealed_blob in parsed:
@@ -192,6 +201,9 @@ def import_bundle(source, store, handover):
             continue
         if not isinstance(meta, dict) or str(meta.get("id") or "") != entry["id"]:
             raise BfxError("sealed item id does not match bundle index")
+        if bytes(payload[:4]) == export_manifest.MAGIC:
+            manifests.append((entry, meta, bytes(payload)))
+            continue
         clean_m = dict(meta)
         clean_m.pop("preview", None)
         clean_m["route"] = "bundle"   # a file somebody handed over, not a live line: the record says so
@@ -201,14 +213,26 @@ def import_bundle(source, store, handover):
     skipped = 0
     unverified = 0   # imported items whose sender no device signature vouches for (an older phone, a copied file)
     records = []
-    state_ids = store.jobs.state_ids() | set(getattr(store, "consents", ()))
+    state_ids = export_manifest.state_id_set(store)
+    sets = []
+    if manifests:
+        # before any item is saved: a manifest is information about the file, and never a record of its own
+        man_ids = {e["id"] for e, _m, _p in manifests}
+        rows = {e["id"]: e["sha"] for e, _b in parsed if e["id"] not in man_ids}
+        for n, (entry, meta, payload) in enumerate(manifests):
+            if n:
+                sets.append({"set": "", "unverified": True})   # one manifest to a file; a second is not believed
+                continue
+            got = export_manifest.take(store, meta, payload, store.folder, part_rows=rows)
+            if got.get("taken"):
+                sets.append({"set": got["set"], "taken": True})
+            else:
+                sets.append({"set": got.get("set") or "", "unverified": True, "why": got.get("why") or ""})
     for entry, meta, payload in opened:
         item_id = entry["id"]
         ssha = entry["sha"]
         existing = store.records.get(item_id)
-        if (existing and not existing.get("preview") and existing.get("photo") and os.path.isfile(existing["photo"])) or (
-            item_id in state_ids
-        ):
+        if export_manifest.present(store, item_id, state_ids):
             store.ledger.mark(item_id, "office", sha=existing.get("sha") if existing else "", ssha=ssha)
             skipped += 1
             continue
@@ -239,8 +263,13 @@ def import_bundle(source, store, handover):
                 state_ids.add(item_id)
             else:
                 skipped += 1
+    # what each set stands at now, after this file's items are in: the taken ones with their counts
+    out_sets = [s for s in sets if s.get("unverified")]
+    taken = [s["set"] for s in sets if s.get("taken")]
+    if taken:
+        out_sets = export_manifest.status(store, store.folder, taken) + out_sets
     return {
-        "total": len(parsed),
+        "total": len(parsed) - len(manifests),
         "imported": imported,
         "skipped": skipped,
         "unseal_failed": unseal_failed,
@@ -248,4 +277,5 @@ def import_bundle(source, store, handover):
         "refused": refused,
         "records": records,
         "unverified": unverified,
+        "sets": out_sets,
     }
