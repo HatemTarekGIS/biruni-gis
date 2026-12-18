@@ -573,25 +573,29 @@ function packBfxItems(entries,name,extra){
  for(const r of entries)parts.push(r.blob);
  return Object.assign({name:name,blob:new Blob(parts,{type:'application/octet-stream'}),count:entries.length,index:idx},extra||{});
 }
-async function buildBundles(maxChunkBytes){
+/* extra (page_export.js): {manifest: true} seals a set manifest into every part of the current room's files, {skip: Set of
+   ids} leaves out items a saved file already holds. Without it the files are exactly what they always were. */
+async function buildBundles(maxChunkBytes,extra){
  const defMax=isIos()?BFX_IOS_MAX_CHUNK:BFX_MAX_CHUNK;
  const maxB=maxChunkBytes?(isIos()?Math.min(+maxChunkBytes,BFX_IOS_MAX_CHUNK):+maxChunkBytes):defMax;
+ const xo=extra||{},skipSet=xo.skip instanceof Set?xo.skip:null,left=[];
  await sealWaiting();
  const raw=(await allRooms()).filter(x=>x&&(itemSt(x)<3||itemSt(x)===9));
  const groupMap=new Map();
- let skipped=0,unsealed=0;
+ let skipped=0,unsealed=0,known=0;
  for(const x of raw){
   let it=x;
   const itemRoom=it.room||'';
+  if(skipSet&&skipSet.has(String(x.id))){known++;continue}
   if(!(it.meta&&it.meta.sealed)){
    if(itemRoom===ROOM&&PCKEY){try{it=await put(it)}catch(e){}}
-   if(!(it.meta&&it.meta.sealed)){unsealed++;continue}
+   if(!(it.meta&&it.meta.sealed)){unsealed++;if(itemRoom===ROOM)left.push([String(it.id),'seal']);continue}
   }
-  if(it.bad===true||!(await probeBlobReadable(it.blob))){skipped++;continue}
+  if(it.bad===true||!(await probeBlobReadable(it.blob))){skipped++;if(itemRoom===ROOM)left.push([String(it.id),'read']);continue}
   let h=(typeof it.h==='string'&&/^[0-9a-f]{64}$/.test(it.h))?it.h:'';
   if(!h){
    try{h=await blobSha(it.blob)}catch(e){h=''}
-   if(!h||!/^[0-9a-f]{64}$/.test(h)){skipped++;continue}
+   if(!h||!/^[0-9a-f]{64}$/.test(h)){skipped++;if(itemRoom===ROOM)left.push([String(it.id),'read']);continue}
   }
   const st=ALLOWED_BFX_ST.has(itemSt(it))?itemSt(it):0;
   const itemPk=(itemRoom===ROOM&&(!it.pk||it.pk===PCKEY))?(PCKEY||''):(it.pk||'');
@@ -603,20 +607,34 @@ async function buildBundles(maxChunkBytes){
   }
   grp.items.push({id:String(it.id),size:it.blob.size,sha:h,st:st,blob:it.blob});
  }
- lastBuildMeta={skipped:skipped,unsealed:unsealed};
+ lastBuildMeta={skipped:skipped,unsealed:unsealed,known:known};
  const ordered=Array.from(groupMap.values()).sort((a,b)=>(b.isCurrent?1:0)-(a.isCurrent?1:0));
  const ts=new Date(NOW()).toISOString().slice(0,10).replace(/-/g,'');
  const out=[];
  let otherIdx=0;
  for(const grp of ordered){
   if(!grp.items.length)continue;
-  const chunks=[];let cur=[],curBytes=32;
+  /* the manifest is for this office only (other rooms' items go out as before) and only when it fits its bounds */
+  const wantMan=!!xo.manifest&&grp.isCurrent&&typeof xpManifest==='function'&&grp.items.length<=XP_MAXITEMS&&grp.items.every(r=>XP_ID.test(r.id));
+  const gl=wantMan?left.filter(r=>XP_ID.test(r[0])).slice(0,XP_MAXLEFT):[];
+  const res=wantMan?xpReserve(grp,gl):0;   /* room kept free in every part for its manifest */
+  const chunks=[];let cur=[],curBytes=32+res;
   for(const r of grp.items){
    const cost=r.size+JSON.stringify({id:r.id,size:r.size,sha:r.sha,st:r.st}).length+1;
-   if(cur.length&&curBytes+cost>maxB){chunks.push(cur);cur=[];curBytes=32}
+   if(cur.length&&curBytes+cost>maxB){chunks.push(cur);cur=[];curBytes=32+res}
    cur.push(r);curBytes+=cost;
   }
   if(cur.length)chunks.push(cur);
+  /* second pass: now the parts are known, every part gets the same list of the whole set, with its own part number */
+  let mans=null;
+  if(wantMan&&chunks.length&&chunks.length<=XP_MAXPARTS){
+   try{const set=xpSetId(),rows=[];
+    chunks.forEach((c,pi)=>c.forEach(r=>rows.push([r.id,r.sha,r.size,pi+1])));
+    const ms=[];
+    for(let i=0;i<chunks.length;i++){const m=await xpManifest(set,i+1,chunks.length,rows,gl);if(!m)throw new Error('manifest');ms.push(m)}
+    mans=ms;out.set=set;out.manId='xm-'+set;out.left=gl}
+   catch(e){mans=null}
+  }
   let tag='';
   if(!grp.isCurrent){
    otherIdx++;
@@ -628,11 +646,14 @@ async function buildBundles(maxChunkBytes){
    const c=chunks[i];
    const base=tag?('biruni-'+ts+'-'+tag):('biruni-'+ts);
    const name=chunks.length>1?(base+'-'+(i+1)+'.bfx'):(base+'.bfx');
-   out.push(packBfxItems(c,name,{room:grp.room,pk:grp.pk,orphan:grp.room!==ROOM}));
+   const ex={room:grp.room,pk:grp.pk,orphan:grp.room!==ROOM};
+   if(mans){ex.count=c.length;ex.part=i+1;ex.parts=chunks.length}   /* count stays the photos; the manifest is not one */
+   out.push(packBfxItems(mans?[mans[i]].concat(c):c,name,ex));
   }
  }
  out.skipped=skipped;
  out.unsealed=unsealed;
+ out.known=known;
  return out;
 }
 /* the backup counts as made: the time of it, the counter the office sees, the "newer items" note */

@@ -1793,7 +1793,7 @@ class FieldPhotosDock(QDockWidget):
 
     def import_bundle_files(self, paths):
         """Import one or more sealed `.bfx` bundle files into the active PhotoStore and update the map layer."""
-        from . import bundle
+        from . import bundle, export_manifest
         from .handover import HandoverKey
         from .server import PhotoStore
 
@@ -1807,6 +1807,8 @@ class FieldPhotosDock(QDockWidget):
         refused = []
         new_records = []
         failed_files = []
+        set_ids = []        # the export sets whose manifest this import read (a set is often several files)
+        sets_unverified = 0
         # each file on its own: a broken second file must not hide what the first one already imported
         for p in paths or ():
             try:
@@ -1822,12 +1824,21 @@ class FieldPhotosDock(QDockWidget):
             unverified += int(res.get("unverified") or 0)
             refused.extend(res["refused"])
             new_records.extend(res["records"])
+            for s in res.get("sets") or ():
+                if s.get("unverified"):
+                    sets_unverified += 1
+                elif s.get("set") and s["set"] not in set_ids:
+                    set_ids.append(s["set"])
         if new_records:
             self._on_photos(new_records)
         if imported or new_records:
             self._refresh_jobs_views()
             self._show_team(include_disk=True)
+        # asked once all the files are in, so a set that came as three files is counted as one
+        sets = export_manifest.status(store, store.folder, set_ids) if set_ids else []
         return {
+            "sets": sets,
+            "sets_unverified": sets_unverified,
             "total": total,
             "imported": imported,
             "skipped": skipped,
@@ -1869,6 +1880,17 @@ class FieldPhotosDock(QDockWidget):
         other_n = len(res.get("refused") or ()) - unseal_n - damaged_n
         if other_n > 0:
             notes.append(tr("{n} items were refused").format(n=other_n))
+        # what the phone said about the set it exported: which files are still missing, what it could not read
+        for s in res.get("sets") or ():
+            msg += " " + tr("Export set from {dev}: {p} of {n} file(s) imported; {k} of {m} items are now at the office.").format(
+                dev=s.get("by") or s.get("dev") or "", p=len(s.get("seen") or ()), n=s.get("parts") or 0,
+                k=s.get("here") or 0, m=s.get("items") or 0)
+            if s.get("missing"):
+                notes.append(tr("Still missing: part(s) {list}.").format(list=", ".join(str(p) for p in s["missing"])))
+            if s.get("left"):
+                notes.append(tr("{x} item(s) could not be read on the phone and are not in the file.").format(x=s["left"]))
+        if int(res.get("sets_unverified") or 0) > 0:
+            notes.append(tr("The set list could not be verified."))
         for name, err in res.get("failed_files") or ():
             notes.append(tr("The bundle could not be imported: {e}").format(e=f"{name}: {err}"))
         if notes:
