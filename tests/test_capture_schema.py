@@ -333,7 +333,7 @@ import subprocess  # noqa: E402
 
 from biruni.field_photos import bridge, dock, heading, photo_quality, server  # noqa: E402
 
-P2_HEADING_READY = False   # P2 sets True with heading.clean_hd / heading.fields
+P2_HEADING_READY = True    # heading.clean_hd / heading.fields are in (P2)
 P3_QUALITY_READY = False   # P3 sets True with photo_quality.clean_pq
 
 NEW_COLUMNS = ("az_mag", "az_decl", "az_true", "az_method", "az_tilt", "az_acc", "az_lag", "pq", "pq_sharp")
@@ -504,7 +504,12 @@ def test_hd_contract():
     if isinstance(f, dict) and f.get("az_true") is not None:
         check(abs((f["az_true"] - (f["az_mag"] + f["az_decl"]) + 180) % 360 - 180) < 0.11,
               "az_true is az_mag plus the declination, wrapped to 0-360")
-        check(0 <= f["az_true"] < 360 and f["az_method"] in ("camera", "top"), "az_true and az_method are in range")
+        # three methods: c the camera axis, u the picture's upper edge, t the phone's top edge (coordinator change 1218)
+        check(0 <= f["az_true"] < 360 and f["az_method"] in ("camera", "edge", "top"), "az_true and az_method are in range")
+    for k, word in (("c", "camera"), ("u", "edge"), ("t", "top")):
+        check(heading.clean_hd(dict(HD_OK, k=k)) is not None
+              and heading.fields(heading.clean_hd(dict(HD_OK, k=k)), 30.0, 31.0, 10.0, 1_800_000_000_000).get("az_method") == word,
+              f"method {k} is kept and gives az_method {word}")
     check(heading.fields(None, 30.0, 31.0, 10.0, 1_800_000_000_000) == {}, "fields of nothing is an empty dict")
 
 
