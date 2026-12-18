@@ -10,7 +10,7 @@ package com.biruni_gis.field
  */
 object BridgeGate {
     /** Ops that need the app in front. */
-    val FRONT_ONLY = setOf("shiftStart", "gnssStart", "driveLink", "drivePick", "openSettings", "shareText", "batteryLog")
+    val FRONT_ONLY = setOf("shiftStart", "gnssStart", "driveLink", "drivePick", "openSettings", "shareText", "batteryLog", "walkRec")
 
     /** resumingSameShift: shiftStart for the shift that is already running (the page picks it up again after being
      *  killed or reloaded behind another app: recording must not stop for that). */

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- the walk trial screen (day); values-night/walk_colors.xml holds the dark ones -->
+    <color name="walk_bg">#F2F6F5</color>
+    <color name="walk_card">#FFFFFF</color>
+    <color name="walk_outline">#D3DEDC</color>
+    <color name="walk_text">#12201E</color>
+    <color name="walk_muted">#566966</color>
+    <color name="walk_primary">#0F766E</color>
+    <color name="walk_on_primary">#FFFFFF</color>
+    <color name="walk_danger">#B42318</color>
+    <color name="walk_ripple">#220F766E</color>
+</resources>

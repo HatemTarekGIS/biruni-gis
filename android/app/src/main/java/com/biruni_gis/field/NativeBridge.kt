@@ -47,6 +47,17 @@ import java.util.concurrent.atomic.AtomicBoolean
  *     while native sending is healthy (a verified acknowledgement in the last 10 minutes, or nothing waits) the answer is
  *     {ok:true, items:[], native:true}: the app sends the queue itself. Otherwise it answers as always.
  *   batteryLog {}                -> {ok, text}      our own battery measurement as CSV (app in front only; BatteryLog)
+ *     the CSV has 18 columns since 0.6.0 (the last seven are mode,steps,sens_s,wl_s,gps_on,rej,screen; -1 = not measured);
+ *     a file with the older 11-column header is moved aside, never mixed
+ *   walkRec {cmd}                -> {ok, on, el, fixes, steps, bytes, why, have, size, sensors:[...]} | {ok:false, err}   (cap "wrec1")
+ *     cmd: "state" | "start" | "stop" | "share" | "delete"; the app must be in front (BridgeGate), like batteryLog.
+ *     The trial recorder (WalkRecorder): 1 Hz GPS and the step / rotation events to a private file, 16 MB or 60 minutes at most.
+ *     start {wake?: true|false} (default true): true = a complete recording, the app holds a partial wake lock for its
+ *       length only; false = the processor may sleep (to measure battery behaviour; sensor events may be lost). state says which.
+ *     start asks for location, notifications and physical activity in that order; err: "location" | "notify" | "steps"
+ *       (refused: it does not start) | "sensors" | "shift" (a shift runs) | "gps" | "busy" | "fgs"
+ *     share opens the share sheet with the file ({ok:false, err:"none"} when there is none or it is still being written);
+ *     delete answers err "busy" while recording. No position is ever sent to the page: state has counts only.
  *   the shift object (hello, state, tick) also has: kind, native (bool), st (a|m|s|p|v), wait (rows waiting), okAt (ms, 0 = never)
  *   openSettings {what: "battery" | "app" | "location" | "notify"}
  *   driveLink {}                 -> {ok} | {ok:false, err:"browser"}       Google sign-in in the browser (DriveAuth)
@@ -186,7 +197,7 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
             "hello" -> {
                 pageCaps = LinkGuard.parseCaps(m.optJSONArray("caps"))
                 reply(id, JSONObject().put("ok", true).put("api", API).put("app", BuildConfig.VERSION_NAME)
-                    .put("shift", shiftJson()).put("caps", JSONArray(CAPS)))
+                    .put("shift", shiftJson()).put("caps", JSONArray(capsFor(WalkSensors.available(act)))))
                 main.removeCallbacks(ticker)
                 main.postDelayed(ticker, TICK_MS)
                 act.flushDrive()     // a Drive answer that came back while this page was loading
@@ -234,6 +245,10 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
             "batteryLog" -> {
                 if (gated(id, "batteryLog")) return
                 fileOp(id) { JSONObject().put("ok", true).put("text", BatteryLog(File(act.filesDir, "battery.log")).text()) }
+            }
+            "walkRec" -> {
+                if (gated(id, "walkRec")) return
+                walkRec(id, WalkRecOps.parse(m.optString("cmd")), WalkRecOps.wakeOf(m))
             }
             "openSettings" -> {
                 if (gated(id, "openSettings")) return
@@ -482,7 +497,33 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
         doStart(id, m)
     }
 
+    /** The trial recorder (cap wrec1). The app is in front here (BridgeGate); nothing but counts goes back to the page. */
+    private fun walkRec(id: String, cmd: String?, wake: Boolean = true) {
+        when (cmd) {
+            "state" -> reply(id, walkState())
+            "start" -> act.walkRecStart(wake) { r -> reply(id, if (r == "ok") walkState() else fail(r)) }
+            "stop" -> { WalkRecorder.stop(act); reply(id, walkState()) }
+            "share" -> {
+                val ok = WalkRecFiles.current(act) != null && !WalkRecState.on && act.walkRecShare(act.getString(R.string.walk_share_title))
+                reply(id, if (ok) JSONObject().put("ok", true) else fail("none"))
+            }
+            "delete" -> reply(id, if (WalkRecFiles.delete(act)) walkState() else fail("busy"))
+            else -> reply(id, fail("args"))
+        }
+    }
+
+    private fun walkState(): JSONObject {
+        val f = if (WalkRecState.on) null else WalkRecFiles.current(act)
+        return JSONObject().put("ok", true).put("on", WalkRecState.on)
+            .put("el", WalkRecState.elapsedMs(SystemClock.elapsedRealtime()))
+            .put("fixes", WalkRecState.fixes.get()).put("steps", WalkRecState.steps.get())
+            .put("bytes", if (WalkRecState.on) WalkRecState.bytes else f?.length() ?: 0L)
+            .put("wake", WalkRecState.wake).put("why", WalkRecState.why).put("have", f != null).put("size", f?.length() ?: 0L)
+            .put("sensors", WalkSensors.toJson(WalkSensors(act).probe()))
+    }
+
     private fun doStart(id: String, m: JSONObject) {
+        WalkRecorder.stop(act)         // a recording never runs alongside a shift
         val texts = m.optJSONObject("texts") ?: JSONObject()
         val now = System.currentTimeMillis()
         val old = ShiftState.load(act)
@@ -646,6 +687,9 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
         const val API = 1
         /** What this app can do beyond api 1; an older page ignores it, an older app does not send it. */
         val CAPS = listOf("gnss1", "share1", "work1", "file1", "xlsx1", "gal1", "send1", "veh1", LinkGuard.CAP)
+
+        /** The caps this phone advertises: "wrec1" (the walk recorder) only when it has the three sensors a walk needs. */
+        fun capsFor(walkSensors: Boolean): List<String> = if (walkSensors) CAPS + "wrec1" else CAPS
         private const val MAX_SHARE = 20_000
         private const val TICK_MS = 15_000L
         private const val IO_QUEUE = 4

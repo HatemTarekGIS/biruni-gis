@@ -58,6 +58,7 @@ class MainActivity : Activity() {
     private var pendingGeo: Pair<String, GeolocationPermissions.Callback>? = null
     private var pendingCam: PermissionRequest? = null
     private var drivePending: DriveAuth.Pending? = null
+    private var walkStarter: WalkStarter? = null       // the walk recorder's permission chain, while the page's request waits for it
     private var driveHeld: String? = null          // a Drive answer that came while the page was not listening
     private var driveHeldAt = 0L
     @Volatile var resumed = false                  // in front of the user (between onResume and onPause)
@@ -565,6 +566,7 @@ class MainActivity : Activity() {
             REQ_NOTIFY -> bridge?.onNotifyPermission(granted)
             REQ_SHIFT_GEO -> bridge?.onShiftLocationPermission(granted)
             REQ_WORK_NOTIFY -> bridge?.onWorkNotify(granted)
+            REQ_WALK -> walkStarter?.onResult()
         }
     }
 
@@ -584,6 +586,20 @@ class MainActivity : Activity() {
         else bridge?.onNotifyPermission(true)
     }
 
+    /**
+     * The bridge's `walkRec start`: asks, one after the other, for location, notifications and physical activity (the same
+     * order as a shift, steps last), then starts the recorder. done gets "ok" or why it did not start. A refusal of the
+     * steps permission means the recorder does not start at all.
+     */
+    fun walkRecStart(wake: Boolean, done: (String) -> Unit) {
+        val s = WalkStarter(this, REQ_WALK) { r -> walkStarter = null; done(r) }
+        walkStarter = s
+        s.go(wake)
+    }
+
+    /** The share sheet for the walk recording (only the user's own tap in the page reaches it, with the app in front). */
+    fun walkRecShare(title: String): Boolean = WalkRecFiles.share(this, title)
+
     fun askLocation() {
         requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
             REQ_SHIFT_GEO)
@@ -599,6 +615,7 @@ class MainActivity : Activity() {
         const val REQ_SHIFT_GEO = 17
         const val REQ_DRIVE = 18
         const val REQ_WORK_NOTIFY = 19
+        const val REQ_WALK = 20
         const val KEY_DRIVE = "biruni-drive-pending"
         const val KEY_SHOT = "biruni-shot"
         const val SHOT_KEEP_MS = 120_000L

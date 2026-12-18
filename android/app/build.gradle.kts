@@ -10,6 +10,10 @@ val keyProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+// `-PwalkTrial` builds the walk trial: BuildConfig.WALK_TRIAL = true, the launcher shortcut and its screen switched on.
+// Without it (or with -PwalkTrial=false) nothing of it is visible.
+val walkTrial: Boolean = (project.findProperty("walkTrial") as String?)?.let { it.lowercase() !in setOf("false", "0", "no", "off") } ?: false
+
 android {
     namespace = "com.biruni_gis.field"
     compileSdk = 36
@@ -18,8 +22,11 @@ android {
         applicationId = "com.biruni_gis.field"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.5.0"
+        versionCode = 9
+        versionName = "0.6.0"
+        buildConfigField("boolean", "WALK_TRIAL", walkTrial.toString())
+        manifestPlaceholders["walkTrialEnabled"] = walkTrial.toString()
+        manifestPlaceholders["walkShortcuts"] = if (walkTrial) "@xml/shortcuts" else "@xml/shortcuts_none"
     }
 
     signingConfigs {
