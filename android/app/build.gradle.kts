@@ -77,5 +77,5 @@ dependencies {
     implementation("androidx.webkit:webkit:1.18.0")
     implementation("androidx.browser:browser:1.10.0")   // Auth Tab / Custom Tabs for Google Drive sign-in
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20250517")
+    testImplementation("org.json:json:20260814")
 }
