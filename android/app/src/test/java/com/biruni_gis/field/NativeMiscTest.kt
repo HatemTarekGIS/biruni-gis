@@ -94,6 +94,7 @@ class SendConfigTest {
 
 class BatteryLogTest {
     private fun tmp(): File = File.createTempFile("batlog", ".csv").also { it.deleteOnExit() }
+    private val oldHeader = "wall_ms,elapsed_ms,charge_uah,level_pct,charging,state,gps_s,fixes,flushes,wakeups,why"
 
     @Test fun linesAreAppendedUnderAHeader() {
         val f = tmp().also { it.delete() }
@@ -103,16 +104,31 @@ class BatteryLogTest {
         l.append(BatteryLog.line(2, 3, -1, 79, false, "p", 0, 6, 2, 1, "state"))
         val t = l.text().lines().filter { it.isNotEmpty() }
         assertEquals(BatteryLog.HEADER, t[0])
-        assertEquals("1,2,3000000,80,1,m,12,5,1,0,start", t[1])
-        assertEquals("2,3,-1,79,0,p,0,6,2,1,state", t[2])
+        // the walk columns are -1 (not measured) when a caller gives none; mode is empty
+        assertEquals("1,2,3000000,80,1,m,12,5,1,0,start,,-1,-1,-1,-1,-1,-1", t[1])
+        assertEquals("2,3,-1,79,0,p,0,6,2,1,state,,-1,-1,-1,-1,-1,-1", t[2])
         l.clear()
         assertEquals("", l.text())
     }
 
+    @Test fun theNewHeaderIsTheOldOnePlusSevenColumns() {
+        assertEquals(oldHeader, BatteryLog.HEADER_OLD)
+        assertEquals(oldHeader + ",mode,steps,sens_s,wl_s,gps_on,rej,screen", BatteryLog.HEADER)
+        assertEquals(18, BatteryLog.HEADER.split(',').size)
+        assertEquals(11, BatteryLog.HEADER_OLD.split(',').size)
+    }
+
+    @Test fun theWalkColumnsAreWrittenInOrder() {
+        val s = BatteryLog.line(10, 20, 2_500_000, 71, false, "rec", 90_000, 88, 0, 0, "rec",
+            mode = "rec", steps = 120, sensS = 90, wlS = 0, gpsOn = 1, rej = 2, screen = 0)
+        assertEquals("10,20,2500000,71,0,rec,90,88,0,0,rec,rec,120,90,0,1,2,0", s)
+        assertEquals(17, s.count { it == ',' })
+    }
+
     @Test fun aFieldCannotInjectLinesOrCoordinates() {
-        val s = BatteryLog.line(1, 2, 3, 4, false, "m\n9,9", 0, 0, 0, 0, "why,24.7,46.7\n")
+        val s = BatteryLog.line(1, 2, 3, 4, false, "m\n9,9", 0, 0, 0, 0, "why,24.7,46.7\n", mode = "w,1\n2")
         assertFalse(s.contains('\n'))
-        assertEquals(10, s.count { it == ',' })
+        assertEquals(17, s.count { it == ',' })
         val f = tmp().also { it.delete() }
         BatteryLog(f).append("a\nb\r\nc")
         assertEquals(2, f.readLines().size)                 // header + one line
@@ -128,7 +144,78 @@ class BatteryLogTest {
         assertTrue(t.last().startsWith("499,"))
         assertTrue(t.size > 20)
         // lines are whole: none is cut in the middle
-        assertTrue(t.drop(1).all { it.split(',').size == 11 })
+        assertTrue(t.drop(1).all { it.split(',').size == 18 })
+    }
+
+    @Test fun anOldFileIsRotatedNotMixed() {
+        val f = tmp()
+        f.writeText(oldHeader + "\n1,2,3,80,0,m,4,5,6,7,tick\n", Charsets.UTF_8)
+        val l = BatteryLog(f)
+        l.append(BatteryLog.line(9, 9, 1, 50, false, "m", 0, 0, 0, 0, "tick"))
+        val cur = l.text().lines().filter { it.isNotEmpty() }
+        assertEquals(listOf(BatteryLog.HEADER), cur.take(1))
+        assertEquals(2, cur.size)                           // the new header and the new line only
+        assertTrue(cur[1].startsWith("9,9,"))
+        val old = l.rotated()
+        assertEquals(1, old.size)
+        assertTrue(old[0].name.endsWith(".v1"))
+        assertEquals(listOf(oldHeader, "1,2,3,80,0,m,4,5,6,7,tick"), old[0].readLines())
+        old[0].delete()
+    }
+
+    @Test fun aSecondOldFileGoesToTheNextName() {
+        val f = tmp()
+        val l = BatteryLog(f)
+        for (round in 1..3) {
+            f.writeText(oldHeader + "\n$round,2,3,80,0,m,4,5,6,7,tick\n", Charsets.UTF_8)
+            BatteryLog(f).append(BatteryLog.line(round.toLong(), 1, 1, 50, false, "m", 0, 0, 0, 0, "tick"))
+        }
+        assertEquals(listOf("v1", "v2", "v3"), l.rotated().map { it.name.substringAfterLast('.') })
+        // a fourth one replaces the first: at most three rotated files stay
+        f.writeText(oldHeader + "\n4,2,3,80,0,m,4,5,6,7,tick\n", Charsets.UTF_8)
+        BatteryLog(f).append(BatteryLog.line(4, 1, 1, 50, false, "m", 0, 0, 0, 0, "tick"))
+        assertEquals(3, l.rotated().size)
+        assertTrue(l.rotated()[0].readLines()[1].startsWith("4,"))
+        l.rotated().forEach { it.delete() }
+    }
+
+    @Test fun aRotatedFileIsKeptUnderTheSameCap() {
+        val f = tmp()
+        val sb = StringBuilder(oldHeader).append('\n')
+        repeat(400) { sb.append("$it,2,3,80,0,m,4,5,6,7,tick\n") }       // about 8 KB
+        f.writeText(sb.toString(), Charsets.UTF_8)
+        val l = BatteryLog(f, cap = 3_000)
+        l.append(BatteryLog.line(1, 1, 1, 50, false, "m", 0, 0, 0, 0, "tick"))
+        val old = l.rotated().single()
+        assertTrue("${old.length()}", old.length() <= 3_000)
+        assertEquals(oldHeader, old.readLines()[0])
+        assertTrue(old.readLines().last().startsWith("399,"))
+        old.delete()
+    }
+
+    @Test fun oldAndNewLinesAreBothRead() {
+        val text = oldHeader + "\n1,2,3000000,80,1,m,12,5,1,0,start\n" +
+            BatteryLog.HEADER + "\n" +
+            "10,20,2500000,71,0,rec,90,88,0,0,rec,rec,120,90,0,1,2,0\n" +
+            "garbage\n" + "1,2,3\n" + "a,b,c,d,e,f,g,h,i,j,k\n" + "1,2,3,4,5,6,7,8,9,10,w,m,x,1,1,1,1,1\n"
+        val rows = BatteryLog.parse(text)
+        assertEquals(2, rows.size)
+        assertEquals(1L, rows[0].wallMs)
+        assertEquals(3_000_000L, rows[0].chargeUah)
+        assertTrue(rows[0].charging)
+        assertEquals("", rows[0].mode)                      // the old line: walk columns are "not measured"
+        assertEquals(-1L, rows[0].steps)
+        assertEquals(-1, rows[0].screen)
+        assertEquals("rec", rows[1].mode)
+        assertEquals(120L, rows[1].steps)
+        assertEquals(1, rows[1].gpsOn)
+        assertEquals(0, rows[1].screen)
+        assertEquals(0, BatteryLog.parse("").size)
+    }
+
+    @Test fun aRecordingLineIsWhyRec() {
+        val s = BatteryLog.line(1, 2, 3, 4, false, "rec", 0, 0, 0, 0, "rec", mode = "rec")
+        assertEquals("rec", BatteryLog.parse(BatteryLog.HEADER + "\n" + s)[0].why)
     }
 
     @Test fun aUnwritablePathDoesNotThrow() {

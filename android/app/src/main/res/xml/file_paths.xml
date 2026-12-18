@@ -4,4 +4,6 @@
     <cache-path name="shots" path="shots/" />
     <!-- backup files the page hands to the app: the copy the share sheet reads, deleted after 15 minutes -->
     <cache-path name="export" path="export/" />
+    <!-- the walk trial's recording: read by the share sheet only when the user shares it -->
+    <files-path name="walkrec" path="walkrec/" />
 </paths>

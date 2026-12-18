@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only a build made with -PwalkTrial points the launcher activity at this file (see build.gradle.kts). -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="walk_trial"
+        android:enabled="true"
+        android:icon="@drawable/ic_walk"
+        android:shortcutShortLabel="@string/walk_trial"
+        android:shortcutLongLabel="@string/walk_trial_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.biruni_gis.field"
+            android:targetClass="com.biruni_gis.field.WalkTrialActivity" />
+    </shortcut>
+</shortcuts>

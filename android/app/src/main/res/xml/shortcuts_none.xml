@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Every normal build: the launcher activity has no shortcuts. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android" />

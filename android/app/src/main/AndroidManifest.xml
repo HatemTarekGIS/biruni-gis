@@ -14,11 +14,15 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- steps for the walk recorder (and later the walk mode): asked at run time, only when a recording or walk starts -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <!-- No ACCESS_BACKGROUND_LOCATION: a shift is started by a tap while the app is open, and runs as a
          foreground service with a notification the worker always sees. -->
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.sensor.stepdetector" android:required="false" />
+    <uses-feature android:name="android.hardware.sensor.stepcounter" android:required="false" />
 
     <!-- Android 11+: see the browsers that can open Google's sign-in (Auth Tab / Custom Tabs) -->
     <queries>
@@ -61,10 +65,27 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="photos.biruni-gis.com" android:pathPrefix="/p/" />
             </intent-filter>
+            <!-- a build made with -PwalkTrial shows the "Walk trial" shortcut; every other build points at an empty list -->
+            <meta-data android:name="android.app.shortcuts" android:resource="${walkShortcuts}" />
         </activity>
+
+        <!-- the walk trial screen: switched off (not even startable) unless the build was made with -PwalkTrial -->
+        <activity
+            android:name=".WalkTrialActivity"
+            android:exported="false"
+            android:enabled="${walkTrialEnabled}"
+            android:label="@string/walk_trial"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Biruni.Walk" />
 
         <service
             android:name=".ShiftService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
+        <!-- the walk trial recorder: its own run, never alongside a shift -->
+        <service
+            android:name=".WalkRecorder"
             android:exported="false"
             android:foregroundServiceType="location" />
 

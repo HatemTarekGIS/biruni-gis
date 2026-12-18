@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="walk_bg">#0D1514</color>
+    <color name="walk_card">#16211F</color>
+    <color name="walk_outline">#2C3D3A</color>
+    <color name="walk_text">#E7F1EF</color>
+    <color name="walk_muted">#9DB2AE</color>
+    <color name="walk_primary">#2DB8A8</color>
+    <color name="walk_on_primary">#04201C</color>
+    <color name="walk_danger">#FF8A80</color>
+    <color name="walk_ripple">#332DB8A8</color>
+</resources>
