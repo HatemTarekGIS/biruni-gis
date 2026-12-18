@@ -475,7 +475,8 @@ try:
     import glob as _glob
 
     ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    pend = json.load(open(os.path.join(ROOT, "scripts", "i18n_pending", "walk.json"), encoding="utf-8"))
+    pend_file = os.path.join(ROOT, "scripts", "i18n_pending", "walk.json")      # there only until the strings are merged
+    pend = json.load(open(pend_file, encoding="utf-8")) if os.path.isfile(pend_file) else {}
     new_strings = ["Position estimated from steps, rough estimate from three fixes, radius about {r} m",
                    "Position interpolated between two fixes", "Steps (rough estimate)", "Steps (interpolated)", "Error radius (m)",
                    "This fix is farther from the previous one than the counted steps explain"]
