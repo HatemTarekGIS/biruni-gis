@@ -201,7 +201,13 @@ d = D()
 check(run_dialog(d) == 1 and d.box.value() == 7, "values can be read after the dialog")
 QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 QCoreApplication.processEvents()
-check(sip.isdeleted(d), "and it is deleted afterwards")
+check(not sip.isdeleted(d) and d.box.value() == 7 and d not in owner.findChildren(QDialog),
+      "the owner lets go of it, and an event loop before the values are read does not delete it")
+box = d.box
+del d
+import gc  # noqa: E402
+gc.collect()
+check(sip.isdeleted(box), "and it is deleted once the caller lets go of it")
 
 # ---- side roads --------------------------------------------------------------------------------------------------
 from biruni.algorithms.network_od import RoadNetwork  # noqa: E402
