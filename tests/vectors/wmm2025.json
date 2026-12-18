@@ -1,0 +1,32 @@
+{
+  "source": "NOAA NCEI WMM2025_TEST_VALUES.txt (public domain), the declination column; model epoch 2025.0, valid to 2030.0",
+  "official": {
+    "tolerance_deg": 0.01,
+    "cases": [
+      {"year": 2025.0, "height_km": 0, "lat": 80, "lon": 0, "declination": 1.28, "h_nt": 6523.2},
+      {"year": 2025.0, "height_km": 0, "lat": 0, "lon": 120, "declination": -0.16, "h_nt": 39677.9},
+      {"year": 2025.0, "height_km": 0, "lat": -80, "lon": 240, "declination": 68.78, "h_nt": 16898.1},
+      {"year": 2025.0, "height_km": 100, "lat": 80, "lon": 0, "declination": 0.85, "h_nt": 6216.7},
+      {"year": 2025.0, "height_km": 100, "lat": 0, "lon": 120, "declination": -0.15, "h_nt": 37688.7},
+      {"year": 2025.0, "height_km": 100, "lat": -80, "lon": 240, "declination": 68.21, "h_nt": 15917.1},
+      {"year": 2027.5, "height_km": 0, "lat": 80, "lon": 0, "declination": 2.59, "h_nt": 6507.5},
+      {"year": 2027.5, "height_km": 0, "lat": 0, "lon": 120, "declination": -0.24, "h_nt": 39702.0},
+      {"year": 2027.5, "height_km": 0, "lat": -80, "lon": 240, "declination": 68.49, "h_nt": 16908.3},
+      {"year": 2027.5, "height_km": 100, "lat": 80, "lon": 0, "declination": 2.16, "h_nt": 6201.1},
+      {"year": 2027.5, "height_km": 100, "lat": 0, "lon": 120, "declination": -0.23, "h_nt": 37711.8},
+      {"year": 2027.5, "height_km": 100, "lat": -80, "lon": 240, "declination": 67.93, "h_nt": 15927.0}
+    ]
+  },
+  "cities": {
+    "note": "Second check from a research note (compiled with NOAA's own program); the official twelve above decide. Height 0.",
+    "tolerance_deg": 0.05,
+    "cases": [
+      {"city": "Cairo", "lat": 30.0444, "lon": 31.2357, "d2027": 4.78, "d2029": 4.83},
+      {"city": "Alexandria", "lat": 31.2001, "lon": 29.9187, "d2027": 4.86, "d2029": 4.92},
+      {"city": "Aswan", "lat": 24.0889, "lon": 32.8998, "d2027": 4.25, "d2029": 4.27},
+      {"city": "Riyadh", "lat": 24.7136, "lon": 46.6753, "d2027": 3.09, "d2029": 3.07},
+      {"city": "Jeddah", "lat": 21.4858, "lon": 39.1925, "d2027": 3.58, "d2029": 3.56},
+      {"city": "Dammam", "lat": 26.4207, "lon": 50.0888, "d2027": 2.98, "d2029": 2.98}
+    ]
+  }
+}
