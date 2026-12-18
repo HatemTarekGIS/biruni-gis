@@ -18,8 +18,12 @@ import kotlin.math.sqrt
  *
  * A walking surveyor's phone keeps only the steps (one heading byte, one interval byte each) and asks the GPS for a fix when
  * the error budget of the path since the last fix says it is time. Each stretch between two fixes is a segment, sent in
- * chunks. Standing is GPS off with beats and check fixes. A fix that jumps farther than the steps allow is rejected, and a
- * movement without steps (a ride) is accepted only on the second agreeing fix, judged by the fix's own speed.
+ * chunks; the office adjusts the chain of segments of one run onto all its fixes. Standing is GPS off with beats and check
+ * fixes. No fix is rejected for being far from the steps: it is accepted and, when farther than the counted steps explain,
+ * counted in [warned]. Only a movement without steps (a ride) is held back, and is accepted only on the second agreeing fix,
+ * judged by the fix's own speed. Nothing is learned from earlier stretches: the phone keeps the anchors of the current run
+ * (the last WIN_MAX of them) for its live estimate, and drops them whenever the heading reference can change or a segment
+ * closes with a reason.
  * States: q = acquire, w = walking, h = here (standing), r = riding.
  */
 class WalkPolicy(t: Long, val hasSensor: Boolean = true, battery: Double = 1.0, charging: Boolean = false) {
@@ -33,7 +37,7 @@ class WalkPolicy(t: Long, val hasSensor: Boolean = true, battery: Double = 1.0, 
         val k: String, val t: Long,
         val lat: Double = 0.0, val lon: Double = 0.0, val acc: Double = 0.0, val st: String = "", val sp: Double? = null,
         val d: Long = 0, val i: Int = 0, val c: Int = 0, val e: Int = 0, val n: Int = 0, val h: String = "", val s: String = "",
-        val f: Int = 0, val lost: Int = 0, val a: DoubleArray? = null, val b: DoubleArray? = null, val z: DoubleArray? = null,
+        val f: Int = 0, val lost: Int = 0, val a: DoubleArray? = null, val b: DoubleArray? = null,
         val why: String? = null,
         val sc: Long = 0, val bat: Int = 0, val chg: Boolean = false,
     ) {
@@ -47,7 +51,6 @@ class WalkPolicy(t: Long, val hasSensor: Boolean = true, battery: Double = 1.0, 
                 "seg" -> {
                     o.put("d", d).put("i", i).put("c", c).put("e", e).put("n", n).put("h", h).put("s", s).put("f", f).put("lost", lost)
                     if (a != null) o.put("a", arr(a))
-                    if (z != null) o.put("z", arr(z))
                     if (b != null) o.put("b", arr(b))
                     if (why != null) o.put("why", why)
                 }
@@ -73,17 +76,39 @@ class WalkPolicy(t: Long, val hasSensor: Boolean = true, battery: Double = 1.0, 
     private var now = t
     var errors = 0
         private set
-    var learner = WalkFit.Learner()
     var battery = battery
         private set
     var charging = charging
         private set
     var watched = false
+    /** Fixes held back as a ride (never as "too far"): the count over the policy's life. */
     var rej = 0
         private set
-    /** What THIS call dropped: [t, why] with why = "jump" | "fast". */
+    /** What THIS call dropped: [t, why] with why = "fast" (a vehicle's speed with almost no steps). */
     var rejected: List<Pair<Long, String>> = emptyList()
         private set
+    /** Accepted fixes farther from the last one than the counted steps explain (a warning only, nothing was rejected). */
+    var warned = 0
+        private set
+
+    /**
+     * The anchors of the current run of segments (see runStart). n: anchors in the run; win: the last WIN_MAX of them; p: the
+     * nominal-path point now; steps: steps in the run; pc: the path covariance since the last anchor (cxx, cxy, cyy); org: the
+     * run's first fix, the origin of its local plane.
+     */
+    private class Anch(val p: Cx, val x: Double, val y: Double, val sigma: Double, val node: Int)
+    private class Run {
+        var n = 0
+        val win = ArrayList<Anch>()
+        var p = Cx.ZERO
+        var steps = 0
+        val pc = doubleArrayOf(0.0, 0.0, 0.0)
+        var orgLat = 0.0
+        var orgLon = 0.0
+    }
+    private var run = Run()
+    /** The number of anchors in the run (0 when there is none). */
+    val runN: Int get() = run.n
 
     private var anchor: Fx? = null
     private var refT = t
@@ -142,6 +167,26 @@ class WalkPolicy(t: Long, val hasSensor: Boolean = true, battery: Double = 1.0, 
     val openIndex: Int? get() = seg?.i
     val openStart: DoubleArray? get() = seg?.a
     fun openHeadings(): IntArray = seg?.st?.let { s -> IntArray(s.size) { s[it].h } } ?: IntArray(0)
+    /** The steps in the open segment so far (0 when none is open). */
+    val openSteps: Int get() = seg?.st?.size ?: 0
+
+    /** The window fit of the run's last anchors, or null. */
+    fun liveFit(): WalkFit.Sim? =
+        WalkFit.windowFit(run.win.map { WalkFit.Anchor(it.p, Cx(it.x, it.y), it.sigma, it.node) })
+
+    /** The live estimate and where it is on the earth. */
+    class Located(val lat: Double, val lon: Double, val live: WalkFit.Live)
+
+    /** The live estimate of the walker now: WalkFit.liveEstimate over the run, with its latitude and longitude (null when the run
+     *  has no anchor). k is the number of anchors behind it, at most WIN_MAX. */
+    fun live(): Located? {
+        val r = run
+        if (r.n == 0) return null
+        val last = r.win.last()
+        val out = WalkFit.liveEstimate(liveFit(), r.win.size, r.p, r.pc.copyOf(), Cx(last.x, last.y)) ?: return null
+        val ll = WalkFit.fromPlane(r.orgLat, r.orgLon, out.x, out.y)
+        return Located(ll[0], ll[1], out)
+    }
 
     // ---- inputs
     private inline fun safe(block: () -> List<List<Item>>): List<List<Item>> = try {
@@ -166,13 +211,9 @@ class WalkPolicy(t: Long, val hasSensor: Boolean = true, battery: Double = 1.0, 
         val fix = Fx(tt, lat, lon, acc, sp)
         if (state == RIDING) return@safe rideFix(tt, fix)
         if (want == null || acc > P_ACC_OK_M) return@safe tick0(tt)
-        val an = anchor
-        if (an != null) {
-            val why = if (jumped(fix)) "jump" else if (fastWithoutSteps(fix)) "fast" else null
-            if (why != null) {
-                jump(tt, Fx(fix.t, fix.lat, fix.lon, fix.acc, fix.speed, why))
-                return@safe tick0(tt)
-            }
+        if (anchor != null && fastWithoutSteps(fix)) {
+            jump(tt, Fx(fix.t, fix.lat, fix.lon, fix.acc, fix.speed, "fast"))
+            return@safe tick0(tt)
         }
         dropCands()
         if (acc <= P_ACC_GOOD_M) accept(tt, fix)
@@ -199,10 +240,10 @@ class WalkPolicy(t: Long, val hasSensor: Boolean = true, battery: Double = 1.0, 
     }
 
     /** The phone was carried differently (pocket / hand), or the rotation sensor restarted: the heading reference is new, so
-     *  the segment breaks and the learned angle is unknown again; the learned length stays. */
+     *  the segment breaks and the run of anchors starts again. */
     fun onCarry(t: Long): List<List<Item>> = safe {
         val tt = begin(t)
-        learner.resetAngle()
+        runClear()
         resume = ArrayList()
         if (seg != null) {
             closeSeg(tt, null, "carry")
@@ -232,9 +273,10 @@ class WalkPolicy(t: Long, val hasSensor: Boolean = true, battery: Double = 1.0, 
     /** End of the shift: the open segment is closed without a closing fix and everything waiting goes out. */
     fun stop(t: Long): List<List<Item>> = safe {
         val tt = begin(t)
-        for (c in cands) reject(c.t, c.why.ifEmpty { "jump" })
+        for (c in cands) reject(c.t, c.why.ifEmpty { "fast" })
         cands = ArrayList(); candKind = null; want = null; best = null
         if (seg != null) closeSeg(tt, null, "end")
+        runClear()
         flush(tt)
     }
 
@@ -266,7 +308,7 @@ class WalkPolicy(t: Long, val hasSensor: Boolean = true, battery: Double = 1.0, 
 
     private fun timeout(t: Long) {
         if (want == null || t < limit()) return
-        for (c in cands) reject(c.t, c.why.ifEmpty { "jump" })
+        for (c in cands) reject(c.t, c.why.ifEmpty { "fast" })
         cands = ArrayList(); candKind = null
         val b = best
         if (b != null) {
@@ -316,32 +358,54 @@ class WalkPolicy(t: Long, val hasSensor: Boolean = true, battery: Double = 1.0, 
         }
     }
 
-    /** The error budget in metres of the path since the last fix: L * sqrt(s^2 + sin^2(theta)). */
+    /** The error budget in metres of the path since the last fix: L * sqrt(s^2 + sin^2(theta)), L = STEP_DEF_M. The step scale
+     *  counts as known (the smaller s) once the run has WIN_CAL anchors. */
     private fun budget(): Double {
-        val ln = if (learner.learned) learner.length!! else WalkFit.STEP_DEF_M
-        val s = if (learner.learned) P_BUDGET_S_LEARNED else P_BUDGET_S_NEW
+        val s = if (run.n >= WalkFit.WIN_CAL) P_BUDGET_S_LEARNED else P_BUDGET_S_NEW
         val turn = seg?.turn ?: 0.0
         val th = min(P_BUDGET_THETA_MAX_DEG, P_BUDGET_THETA0_DEG + P_BUDGET_THETA_K * turn)
         val sn = sin(Math.toRadians(th))
-        return (sinceN + lostNow()) * ln * sqrt(s * s + sn * sn)
+        return (sinceN + lostNow()) * WalkFit.STEP_DEF_M * sqrt(s * s + sn * sn)
+    }
+
+    // ---- the run of anchors
+    private fun runClear() { run = Run() }
+
+    private fun runStart(fix: Fx) {
+        run = Run()
+        run.orgLat = fix.lat
+        run.orgLon = fix.lon
+        runAnchor(fix)
+    }
+
+    /** The fix is an anchor at the current end of the run's path. */
+    private fun runAnchor(fix: Fx) {
+        val r = run
+        val xy = WalkFit.toPlane(r.orgLat, r.orgLon, fix.lat, fix.lon)
+        r.win.add(Anch(r.p, xy.re, xy.im, WalkFit.anchorSigma(fix.acc), r.steps))
+        while (r.win.size > WalkFit.WIN_MAX) r.win.removeAt(0)
+        r.n += 1
+        r.pc[0] = 0.0; r.pc[1] = 0.0; r.pc[2] = 0.0
+    }
+
+    /** A step of heading h (radians) joins the run's path (sign 1) or leaves it (sign -1: a step after a fix that was counted
+     *  before the fix was known to come first). */
+    private fun runStep(h: Double, sign: Int) {
+        val r = run
+        if (r.n == 0) return
+        r.p = r.p + Cx(cos(h), sin(h)) * (sign * WalkFit.STEP_DEF_M)
+        r.steps += sign
+        val c = WalkFit.pathCov(doubleArrayOf(h), 0, 1)
+        for (k in 0 until 3) r.pc[k] += sign * c[k]
     }
 
     // ---- fixes
-    /** Farther from the last fix than the steps taken since allow: JUMP_K * (steps * step length) + JUMP_SLACK_M, and both fixes' accuracy. */
-    private fun jumped(fix: Fx): Boolean {
-        val a = anchor!!
-        val ln = if (learner.learned) learner.length!! else WalkFit.STEP_MAX_M
-        val allow = P_JUMP_K * (sinceN + lostNow()) * ln + P_JUMP_SLACK_M + fix.acc + a.acc
-        return WalkFit.distM(a.lat, a.lon, fix.lat, fix.lon) > allow
-    }
-
     /** The fix's own speed is a vehicle's while the steps since the last fix are far slower (or none). */
     private fun fastWithoutSteps(fix: Fx): Boolean {
         val sp = fix.speed
         if (sp == null || sp < P_RIDE_MS) return false
         val dt = (fix.t - refT) / 1000.0
-        val ln = if (learner.learned) learner.length!! else WalkFit.STEP_DEF_M
-        val stepSpeed = if (dt > 0) (sinceN + lostNow()) * ln / dt else 0.0
+        val stepSpeed = if (dt > 0) (sinceN + lostNow()) * WalkFit.STEP_DEF_M / dt else 0.0
         return stepSpeed < P_RIDE_MS / 2.0
     }
 
@@ -351,7 +415,7 @@ class WalkPolicy(t: Long, val hasSensor: Boolean = true, battery: Double = 1.0, 
     }
 
     private fun dropCands() {
-        for (c in cands) reject(c.t, c.why.ifEmpty { "jump" })
+        for (c in cands) reject(c.t, c.why.ifEmpty { "fast" })
         cands = ArrayList(); candKind = null
     }
 
@@ -364,9 +428,9 @@ class WalkPolicy(t: Long, val hasSensor: Boolean = true, battery: Double = 1.0, 
         val sb = b.speed
         if (sa != null && sb != null && sa >= P_RIDE_MS && sb >= P_RIDE_MS && dt > 0) {
             val v = (sa + sb) / 2.0
-            if (abs(d - v * dt) <= P_JUMP_SLACK_M + 0.5 * v * dt) return "ride"
+            if (abs(d - v * dt) <= WalkFit.JUMP_SLACK_M + 0.5 * v * dt) return "ride"
         }
-        if (d <= P_JUMP_SLACK_M + a.acc + b.acc) return "stay"
+        if (d <= WalkFit.JUMP_SLACK_M + a.acc + b.acc) return "stay"
         return null
     }
 
@@ -391,6 +455,7 @@ class WalkPolicy(t: Long, val hasSensor: Boolean = true, battery: Double = 1.0, 
         want = null; best = null; pendingClose = false
         retryMs = P_POOR_RETRY_MS; retryAt = null
         if (seg != null) closeSeg(ch[0].t, null, if (kind == "ride") "ride" else "lost")
+        runClear()
         val last = ch.last()
         anchor = last; refT = last.t; sinceN = 0; resume = ArrayList()
         if (kind == "ride") { state = RIDING; fastT = last.t }
@@ -414,12 +479,19 @@ class WalkPolicy(t: Long, val hasSensor: Boolean = true, battery: Double = 1.0, 
                 late = ArrayList(sg0.st.subList(cut, sg0.st.size))
                 while (sg0.st.size > cut) sg0.st.removeAt(sg0.st.size - 1)
             }
+            for (s in late) runStep(WalkFit.byteToHeading(s.h), -1)   // they come after the fix: they leave this run's path and are added again below
         }
         want = null; best = null; pendingClose = false
         retryMs = P_POOR_RETRY_MS; retryAt = null
         if (was == HERE && !pend) return                 // a check or a look: the person is still here, nothing to send
+        val an = anchor
+        if (an != null && WalkFit.boundExceeded(WalkFit.distM(an.lat, an.lon, fix.lat, fix.lon), (sinceN - late.size).toDouble(),
+                lostNow().toDouble(), an.acc, fix.acc)) warned++     // accepted all the same: the bound only warns
         if (was == ACQUIRE) { state = WALKING; actT = tf }
-        if (seg != null) closeSeg(tf, fix, if (pend) "pause" else null)
+        if (seg != null) {
+            closeSeg(tf, fix, if (pend) "pause" else null)
+            if (run.n > 0 && state == WALKING) runAnchor(fix)         // the run goes on: this fix is the next anchor
+        }
         anchor = fix; refT = tf; sinceN = late.size
         queueFix(fix)
         if (state == WALKING) {
@@ -465,6 +537,7 @@ class WalkPolicy(t: Long, val hasSensor: Boolean = true, battery: Double = 1.0, 
     private fun openSeg(t0: Long, a: Fx) {
         seg = Seg(nextI, doubleArrayOf(r7(a.lat), r7(a.lon), r1(a.acc)), a.acc, t0, t0, ctrLast, detTotal)
         nextI = (nextI + 1) and 0xFFFF
+        if (run.n == 0) runStart(a)         // no run goes on from before: this segment's opening fix starts one
     }
 
     private fun steps0(t: Long, clean: List<Step>) {
@@ -506,6 +579,7 @@ class WalkPolicy(t: Long, val hasSensor: Boolean = true, battery: Double = 1.0, 
         resume = ArrayList()
         val came = state
         state = WALKING; actT = steps[0].t; refT = steps[0].t; sinceN = 0
+        runClear()                      // after a stand the heading reference may have moved: a new run
         openSeg(steps[0].t, anchor!!)
         for (s in steps) {
             addStep(s)
@@ -525,8 +599,9 @@ class WalkPolicy(t: Long, val hasSensor: Boolean = true, battery: Double = 1.0, 
             emit(sg, sg.st.subList(sg.sent, sg.sent + WalkFit.SEG_MAX_STEPS).toList(), false, sg.st.last().t, null, null, 0, 0)
         }
         sg.st.add(s)
+        runStep(WalkFit.byteToHeading(s.h), 1)
         sg.blk.add(WalkFit.byteToHeading(s.h))
-        if (sg.blk.size >= P_TURN_BLOCK) {                  // the turn is counted between block means, not step to step
+        if (sg.blk.size >= WalkFit.TURN_BLOCK) {                  // the turn is counted between block means, not step to step
             var sx = 0.0
             var sy = 0.0
             for (h in sg.blk) { sx += cos(h); sy += sin(h) }
@@ -558,21 +633,22 @@ class WalkPolicy(t: Long, val hasSensor: Boolean = true, battery: Double = 1.0, 
         }
         val tEnd = max(tEnd0, prev)
         val enc = WalkFit.encodeSteps(IntArray(steps.size) { steps[it].h }, sb) ?: throw IllegalStateException("chunk")
-        val z = learner.wire()
         enqueue(Item("seg", tEnd, d = max(1L, min(7_200_000L, tEnd - sg.start)), i = sg.i, c = sg.c, e = if (final) 1 else 0,
             n = steps.size, h = enc.first, s = enc.second, f = if (final) f else 0, lost = if (final) min(600L, lost).toInt() else 0,
-            a = if (sg.c == 0) sg.a else null, z = z, b = if (final) b else null,
+            a = if (sg.c == 0) sg.a else null, b = if (final) b else null,
             why = if (final) (if (why.isNullOrEmpty()) null else why) else "cap"))
         sg.start = prev
         sg.c += 1
         sg.sent += steps.size
     }
 
-    /** Close the open segment: queue its last chunk (nothing when no step is waiting), and learn from it when a fix closed it well. */
+    /** Close the open segment: queue its last chunk (nothing when no step is waiting). A closing reason, or no chunk to send,
+     *  ends the run: the office would not chain across it either. */
     private fun closeSeg(tEnd: Long, b: Fx?, why: String?) {
         val lost = lostNow()
         val sg = seg
         seg = null
+        if (!why.isNullOrEmpty() || sg == null || sg.st.size <= sg.sent) runClear()
         if (sg == null || sg.st.size <= sg.sent) return
         val n = sg.st.size
         val hb = IntArray(n)
@@ -587,16 +663,11 @@ class WalkPolicy(t: Long, val hasSensor: Boolean = true, battery: Double = 1.0, 
         var fit: WalkFit.Fit? = null
         if (n <= WalkFit.SEG_MAX_STEPS * WalkFit.CHUNKS_MAX) {
             val whole = WalkFit.Seg(sg.a, bw, n, WalkFit.b64uEncode(ByteArray(n) { hb[it].toByte() }),
-                WalkFit.b64uEncode(ByteArray(n) { sb[it].toByte() }), learner.wire(), tEnd, max(1L, tEnd - sg.t0))
+                WalkFit.b64uEncode(ByteArray(n) { sb[it].toByte() }), tEnd, max(1L, tEnd - sg.t0))
             fit = WalkFit.fitSegment(whole)
         }
         val f = fit?.f ?: 0
         emit(sg, sg.st.subList(sg.sent, n).toList(), true, tEnd, bw, why, f, lost)
-        if (f == 1 && b != null && sg.aAcc <= P_ACC_OK_M && b.acc <= P_ACC_OK_M) {
-            val zz = fit!!.z!!
-            val ang = Math.toRadians(zz[1])
-            learner.update(Cx(zz[0] * cos(ang), zz[0] * sin(ang)))
-        }
     }
 
     // ---- sending
@@ -668,14 +739,13 @@ class WalkPolicy(t: Long, val hasSensor: Boolean = true, battery: Double = 1.0, 
         const val P_POOR_RETRY_MAX_MS = 300_000L
         const val P_GPS_FAST_MS = 1_000L
         const val P_WALK_WAKE_MS = 15_000L
-        // the error budget
+        // the error budget (the step scale counts as known once the run has WIN_CAL anchors)
         const val P_BOUND_M = 8.0
         const val P_BUDGET_S_LEARNED = 0.05
         const val P_BUDGET_S_NEW = 0.20
         const val P_BUDGET_THETA0_DEG = 5.0
         const val P_BUDGET_THETA_K = 0.05
         const val P_BUDGET_THETA_MAX_DEG = 30.0
-        const val P_TURN_BLOCK = 6
         // standing
         const val P_STILL_AFTER_MS = 45_000L
         const val P_STILL_BEAT_MS = 300_000L
@@ -683,9 +753,7 @@ class WalkPolicy(t: Long, val hasSensor: Boolean = true, battery: Double = 1.0, 
         const val P_CHECK_NOSENSOR_MS = 60_000L
         const val P_RESUME_STEPS = 4
         const val P_RESUME_WIN_MS = 10_000L
-        // jumps and rides
-        const val P_JUMP_K = 2.0
-        const val P_JUMP_SLACK_M = 10.0
+        // rides (the jump bound, JUMP_K and JUMP_SLACK_M, is in WalkFit: it only raises a warning)
         const val P_RIDE_MS = 3.0
         const val P_RIDE_FIXES = 2
         const val P_RIDE_FIX_MS = 60_000L
@@ -708,11 +776,11 @@ class WalkPolicy(t: Long, val hasSensor: Boolean = true, battery: Double = 1.0, 
             "GPS_FAST_MS" to P_GPS_FAST_MS.toDouble(), "WALK_WAKE_MS" to P_WALK_WAKE_MS.toDouble(),
             "BOUND_M" to P_BOUND_M, "BUDGET_S_LEARNED" to P_BUDGET_S_LEARNED, "BUDGET_S_NEW" to P_BUDGET_S_NEW,
             "BUDGET_THETA0_DEG" to P_BUDGET_THETA0_DEG, "BUDGET_THETA_K" to P_BUDGET_THETA_K,
-            "BUDGET_THETA_MAX_DEG" to P_BUDGET_THETA_MAX_DEG, "TURN_BLOCK" to P_TURN_BLOCK.toDouble(),
+            "BUDGET_THETA_MAX_DEG" to P_BUDGET_THETA_MAX_DEG,
             "STILL_AFTER_MS" to P_STILL_AFTER_MS.toDouble(), "STILL_BEAT_MS" to P_STILL_BEAT_MS.toDouble(),
             "STILL_CHECK_MS" to P_STILL_CHECK_MS.toDouble(), "CHECK_NOSENSOR_MS" to P_CHECK_NOSENSOR_MS.toDouble(),
             "RESUME_STEPS" to P_RESUME_STEPS.toDouble(), "RESUME_WIN_MS" to P_RESUME_WIN_MS.toDouble(),
-            "JUMP_K" to P_JUMP_K, "JUMP_SLACK_M" to P_JUMP_SLACK_M, "RIDE_MS" to P_RIDE_MS, "RIDE_FIXES" to P_RIDE_FIXES.toDouble(),
+            "RIDE_MS" to P_RIDE_MS, "RIDE_FIXES" to P_RIDE_FIXES.toDouble(),
             "RIDE_FIX_MS" to P_RIDE_FIX_MS.toDouble(), "RIDE_GPS_MS" to P_RIDE_GPS_MS.toDouble(),
             "CARRY_DEG" to P_CARRY_DEG, "CARRY_FOR_MS" to P_CARRY_FOR_MS.toDouble(),
             "LOST_MAX" to P_LOST_MAX, "FLUSH_MS" to P_FLUSH_MS.toDouble(), "FLUSH_WATCHED_MS" to P_FLUSH_WATCHED_MS.toDouble(),

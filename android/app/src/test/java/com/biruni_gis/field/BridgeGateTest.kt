@@ -60,7 +60,7 @@ class BridgeGateWalkTest {
         assertTrue("fc1" in NativeBridge.capsFor(true))
         assertTrue("wrec1" in NativeBridge.capsFor(true))
         assertEquals(NativeBridge.CAPS, NativeBridge.capsFor(false))
-        assertEquals(NativeBridge.CAPS.size + 3, NativeBridge.capsFor(true).size)
+        assertEquals(NativeBridge.CAPS.size + 4, NativeBridge.capsFor(true).size)
         assertEquals(NativeBridge.capsFor(true).size, NativeBridge.capsFor(true).toSet().size)
     }
 }

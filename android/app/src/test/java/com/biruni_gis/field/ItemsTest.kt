@@ -16,8 +16,8 @@ class ItemsTest {
     private fun enc(n: Int): Pair<String, String> = WalkFit.encodeSteps(IntArray(n) { it % 256 }, IntArray(n) { 27 })!!
 
     private fun seg(n: Int = 10, c: Int = 0, e: Int = 1, a0: DoubleArray? = a, b0: DoubleArray? = b, f: Int = 1, lost: Int = 0,
-                    why: String? = null, z: DoubleArray? = null, d: Long = 60_000L, i: Int = 3) =
-        enc(n).let { (h, s) -> Items.wseg(t, d, i, c, e, a0, b0, n, h, s, z, f, lost, why) }
+                    why: String? = null, d: Long = 60_000L, i: Int = 3) =
+        enc(n).let { (h, s) -> Items.wseg(t, d, i, c, e, a0, b0, n, h, s, f, lost, why) }
 
     // ---- a position with a state letter
     @Test fun aWalkPositionIsAPlainPositionWithAStateLetter() {
@@ -37,14 +37,13 @@ class ItemsTest {
 
     // ---- the segment chunk
     @Test fun aClosedSegmentCarriesBothFixesAndItsBytes() {
-        val g = seg(z = doubleArrayOf(0.7, 3.04))!!
+        val g = seg()!!
         assertEquals(4, g.getInt("g"))
         assertEquals(Items.SEG, Items.kind(g))
         assertEquals(10, g.getInt("n"))
         assertEquals(3, g.getJSONArray("a").length())
         assertEquals(3, g.getJSONArray("b").length())
-        assertEquals(0.7, g.getJSONArray("z").getDouble(0), 1e-9)
-        assertEquals(3.0, g.getJSONArray("z").getDouble(1), 1e-9)       // the angle goes out to a tenth of a degree
+        assertFalse("no learned z goes out: nothing is learned between stretches", g.has("z"))
         assertEquals(10, WalkFit.b64uDecode(g.getString("h"))!!.size)
         assertEquals(10, WalkFit.b64uDecode(g.getString("s"))!!.size)
         assertFalse(g.has("why"))
@@ -52,8 +51,8 @@ class ItemsTest {
 
     @Test fun theCapsOfASegmentAreEnforcedBeforeItIsQueued() {
         assertNotNull(seg(n = WalkFit.SEG_MAX_STEPS))
-        assertNull("no steps", Items.wseg(t, 1000, 0, 0, 1, a, b, 1, "", "", null, 1, 0, null))
-        assertNull("t", Items.wseg(0, 60_000, 0, 0, 1, a, b, 1, enc(1).first, enc(1).second, null, 1, 0, null))
+        assertNull("no steps", Items.wseg(t, 1000, 0, 0, 1, a, b, 1, "", "", 1, 0, null))
+        assertNull("t", Items.wseg(0, 60_000, 0, 0, 1, a, b, 1, enc(1).first, enc(1).second, 1, 0, null))
         assertNull("duration zero", seg(d = 0))
         assertNull("duration over two hours", seg(d = Items.SEG_MAX_D_MS + 1))
         assertNotNull(seg(d = Items.SEG_MAX_D_MS))
@@ -63,6 +62,7 @@ class ItemsTest {
         assertNotNull(seg(c = WalkFit.CHUNKS_MAX - 1, a0 = null))
         assertNull("last-chunk flag", seg(e = 2))
         assertNull("fit state", seg(f = 3))
+        assertNull("fit state", seg(f = 2))
         assertNull("lost", seg(lost = 601))
         assertNull("why", seg(why = "whatever"))
         for (w in Items.SEG_WHY) assertNotNull(w, seg(b0 = null, f = 0, why = w))
@@ -70,11 +70,11 @@ class ItemsTest {
 
     @Test fun theBytesMustBeCanonicalBase64OfExactlyNBytes() {
         val (h, s) = enc(10)
-        assertNull("n differs", Items.wseg(t, 60_000, 0, 0, 1, a, b, 9, h, s, null, 1, 0, null))
-        assertNull("h with padding", Items.wseg(t, 60_000, 0, 0, 1, a, b, 10, h + "=", s, null, 1, 0, null))
-        assertNull("h not base64url", Items.wseg(t, 60_000, 0, 0, 1, a, b, 10, "!!!!" + h.drop(4), s, null, 1, 0, null))
-        assertNull("s empty", Items.wseg(t, 60_000, 0, 0, 1, a, b, 10, h, "", null, 1, 0, null))
-        assertNull("h and s differ", Items.wseg(t, 60_000, 0, 0, 1, a, b, 10, h, enc(11).second, null, 1, 0, null))
+        assertNull("n differs", Items.wseg(t, 60_000, 0, 0, 1, a, b, 9, h, s, 1, 0, null))
+        assertNull("h with padding", Items.wseg(t, 60_000, 0, 0, 1, a, b, 10, h + "=", s, 1, 0, null))
+        assertNull("h not base64url", Items.wseg(t, 60_000, 0, 0, 1, a, b, 10, "!!!!" + h.drop(4), s, 1, 0, null))
+        assertNull("s empty", Items.wseg(t, 60_000, 0, 0, 1, a, b, 10, h, "", 1, 0, null))
+        assertNull("h and s differ", Items.wseg(t, 60_000, 0, 0, 1, a, b, 10, h, enc(11).second, 1, 0, null))
     }
 
     @Test fun onlyChunkZeroHasAnOpeningFixAndOnlyTheLastHasTheClosingOne() {
@@ -95,14 +95,14 @@ class ItemsTest {
         assertNotNull(seg(c = 1, a0 = null, e = 1, b0 = null, f = 0, why = "end"))
     }
 
-    @Test fun theLearnedAngleIsRangeCheckedLikeTheOffice() {
-        assertNotNull(seg(z = doubleArrayOf(WalkFit.STEP_MIN_M, 0.0)))
-        assertNull(seg(z = doubleArrayOf(WalkFit.STEP_MIN_M - 0.01, 0.0)))
-        assertNull(seg(z = doubleArrayOf(WalkFit.STEP_MAX_M + 0.01, 0.0)))
-        assertNull(seg(z = doubleArrayOf(0.7, 360.0)))
-        assertNull(seg(z = doubleArrayOf(0.7, -0.1)))
-        assertNull(seg(z = doubleArrayOf(0.7, Double.NaN)))
-        assertNull(seg(z = doubleArrayOf(0.7)))
+    @Test fun theFitStateIsOnlyZeroOrOneAndNoZIsEverWritten() {
+        assertNotNull(seg(f = 0))
+        assertNotNull(seg(f = 1))
+        assertNull("the learned fit (2) is gone", seg(f = 2))
+        assertNull(seg(f = -1))
+        for (f in 0..1) assertFalse(seg(f = f)!!.has("z"))
+        val last = seg(c = 1, a0 = null, e = 1, b0 = null, f = 0, why = "end")!!
+        assertFalse(last.has("z"))
     }
 
     // ---- the still beat and the saver event

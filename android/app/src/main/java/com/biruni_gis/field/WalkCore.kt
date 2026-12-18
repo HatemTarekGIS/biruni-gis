@@ -1,35 +1,12 @@
 package com.biruni_gis.field
 
-import android.content.Context
 import org.json.JSONObject
 import kotlin.math.max
-import kotlin.math.min
-
-/** Where the learned step length is kept between shifts of the same phone (private storage). The angle is never kept. */
-interface LearnStore {
-    fun load(): Pair<Double, Int>?
-    fun save(length: Double, segs: Int)
-}
-
-class PrefsLearnStore(ctx: Context) : LearnStore {
-    private val p = ctx.applicationContext.getSharedPreferences("walk-learn", Context.MODE_PRIVATE)
-
-    override fun load(): Pair<Double, Int>? {
-        if (!p.contains("len") || !p.contains("segs")) return null
-        val len = try { Double.fromBits(p.getLong("len", 0L)) } catch (e: Exception) { return null }
-        return len to p.getInt("segs", 0)
-    }
-
-    override fun save(length: Double, segs: Int) {
-        p.edit().putLong("len", length.toBits()).putInt("segs", segs).apply()
-    }
-}
 
 /**
  * A walk shift without Android (tested on the JVM): WalkPolicy driven by the monotonic clock, whose items are put back on
- * the wall clock as they leave (the same clock mapping as VehicleCore). It owns
- *  - the learner: the step length it learned is kept across shifts in [keep]; the angle is not, and is unknown again after a
- *    carry change, a pause or a restart;
+ * the wall clock as they leave (the same clock mapping as VehicleCore). Nothing is kept between shifts, and after a carry
+ * change, a pause or a restart the run of anchors starts again (the policy does it). It owns
  *  - the sensor feed: the step detector, the step counter and the game rotation vector arrive in batches from the sensor thread
  *    ([feedStep], [feedCount], [feedRotation]); the heading of a step is the twist about gravity of the rotation at that step
  *    against the reference rotation (WalkFit.yawFromQuat), made into one byte; the carry watch tells when the phone changed
@@ -39,16 +16,15 @@ class PrefsLearnStore(ctx: Context) : LearnStore {
  * A shift whose sensors stay silent leaves [fallback] set, so the service goes back to timed fixes (mode "1") instead of
  * losing the track.
  */
-class WalkCore(elapsed: Long, wall: Long, private val hasSensor: Boolean, battery: Double, charging: Boolean,
-               private val keep: LearnStore? = null) {
+class WalkCore(elapsed: Long, wall: Long, private val hasSensor: Boolean, battery: Double, charging: Boolean) {
     private val clock = ClockMap().also { it.observe(elapsed, wall) }
     private val base = wall - elapsed
     private var battery = battery
     private var charging = charging
-    private var policy = newPolicy(elapsed + base, null)
+    private var policy = newPolicy(elapsed + base)
     private val extras = LinkedHashMap<Long, Double?>()           // fix time -> altitude
-    private var savedSegs = policy.learner.segs
     private var rejBase = 0
+    private var warnedBase = 0
     @Volatile var paused = false
         private set
     @Volatile var fallback = false
@@ -79,21 +55,15 @@ class WalkCore(elapsed: Long, wall: Long, private val hasSensor: Boolean, batter
     /** When (elapsed ms) the policy needs a wake-up even if nothing comes; null = none. */
     fun dueElapsed(@Suppress("UNUSED_PARAMETER") elapsed: Long): Long? = if (paused || fallback) null else policy.due?.let { it - base }
 
-    /** Steps counted in this shift (for the battery log), and fixes rejected as jumps or rides. */
+    /** Steps counted in this shift (for the battery log), fixes held back as rides, and warned fixes (accepted all the same). */
     val stepsTotal: Long get() = policy.stepCount()
     val rejected: Int get() = rejBase + policy.rej
-    val learnedLength: Double? get() = policy.learner.length.takeIf { policy.learner.learned }
+    val warned: Int get() = warnedBase + policy.warned
+    /** The anchors in the current run (0 right after a carry change, a pause, a stand or a restart). */
+    val runAnchors: Int get() = policy.runN
 
-    private fun newPolicy(t: Long, from: WalkPolicy?): WalkPolicy {
-        val p = WalkPolicy(t, hasSensor, battery, charging)
-        if (from != null) {
-            p.learner = from.learner.copyLength()
-        } else {
-            val k = try { keep?.load() } catch (e: Exception) { null }
-            if (k != null) p.learner.restore(k.first, k.second)
-        }
-        return p
-    }
+    /** A policy with nothing learned: the run of anchors is empty and the heading reference is new. */
+    private fun newPolicy(t: Long): WalkPolicy = WalkPolicy(t, hasSensor, battery, charging)
 
     // ---- the sensors (any thread)
     fun feedStep(elMs: Long) {
@@ -207,7 +177,6 @@ class WalkCore(elapsed: Long, wall: Long, private val hasSensor: Boolean, batter
             rotFed = rotT.size
             deliver(elapsed, if (force) elapsed else lastRotEl + SLACK_MS, out)
         }
-        keepLearned()
         return out
     }
 
@@ -218,18 +187,9 @@ class WalkCore(elapsed: Long, wall: Long, private val hasSensor: Boolean, batter
         val t = clock.wall(i.t - base)
         return when (i.k) {
             "p" -> Items.wpos(i.lat, i.lon, i.acc, extras[i.t], i.sp, t, i.st)
-            "seg" -> Items.wseg(t, i.d, i.i, i.c, i.e, i.a, i.b, i.n, i.h, i.s, i.z, i.f, i.lost, i.why)
+            "seg" -> Items.wseg(t, i.d, i.i, i.c, i.e, i.a, i.b, i.n, i.h, i.s, i.f, i.lost, i.why)
             "beat" -> Items.wbeat(t, i.sc, i.bat, i.chg)
             else -> null
-        }
-    }
-
-    private fun keepLearned() {
-        val l = policy.learner
-        val len = l.length
-        if (l.learned && len != null && l.segs != savedSegs) {
-            savedSegs = l.segs
-            try { keep?.save(len, l.segs) } catch (e: Exception) { /* a full or locked store never stops the shift */ }
         }
     }
 
@@ -241,7 +201,6 @@ class WalkCore(elapsed: Long, wall: Long, private val hasSensor: Boolean, batter
         extras[t] = alt
         while (extras.size > 64) extras.remove(extras.keys.first())
         val o = map(policy.onFix(t, lat, lon, acc, speed))
-        keepLearned()
         return pre + o
     }
 
@@ -266,7 +225,6 @@ class WalkCore(elapsed: Long, wall: Long, private val hasSensor: Boolean, batter
         clock.observe(elapsed, wall)
         val pre = if (paused) emptyList() else pump(elapsed, wall, force = true)
         val o = if (paused) emptyList() else map(policy.stop(elapsed + base))
-        keepLearned()
         return pre + o
     }
 
@@ -278,12 +236,13 @@ class WalkCore(elapsed: Long, wall: Long, private val hasSensor: Boolean, batter
         return o
     }
 
-    /** A fresh policy (the learned length stays, the angle is unknown again), a fresh heading reference. */
+    /** A fresh policy (an empty run of anchors, nothing carried over) and a fresh heading reference. */
     fun resume(elapsed: Long, wall: Long) {
         if (!paused) return
         clock.observe(elapsed, wall)
         rejBase += policy.rej
-        policy = newPolicy(elapsed + base, policy)
+        warnedBase += policy.warned
+        policy = newPolicy(elapsed + base)
         extras.clear()
         synchronized(lock) { clearBuffers(); lastRotEl = elapsed; sensorsAt = elapsed }
         paused = false
@@ -298,29 +257,42 @@ class WalkCore(elapsed: Long, wall: Long, private val hasSensor: Boolean, batter
     fun observe(elapsed: Long, wall: Long): Boolean = clock.observe(elapsed, wall)
 
     // ---- a photo under a poor sky
-    /** The step-placed position now. r is null until the phone has learned a step length (and its angle); i and n name the open
-     *  segment and the steps in it (the office later moves the point onto the closed segment); i is null when none is open. */
-    class Estimate(val lat: Double, val lon: Double, val r: Double?, val i: Int?, val n: Int, val ageMs: Long)
+    /**
+     * The step-placed position now: the window fit of the run's last anchors (WalkFit.windowFit) carried on by the steps since
+     * the last one. k = the anchors behind it (0..6); r = the printed radius in metres, null when k < 3 (one anchor: the last
+     * fix; two: a position, no radius); el = [major, minor, bearing] of the same 95% ellipse in metres and degrees, there exactly
+     * when r is, both to 0.1 and inside the bounds the office checks (0 <= minor <= major <= 100000, 0 <= bearing < 180).
+     * i and n name the open segment and the steps in it (the office later moves the point onto the adjusted track); i is null
+     * when none is open.
+     */
+    class Estimate(val lat: Double, val lon: Double, val r: Double?, val i: Int?, val n: Int, val ageMs: Long,
+                   val k: Int, val el: DoubleArray?)
 
     fun estimate(elapsed: Long): Estimate? {
         if (paused || fallback) return null
         val a = policy.lastFix ?: return null
         val age = max(0L, elapsed + base - a.t)
-        val learned = policy.learner.learned
         val idx = policy.openIndex
-        val start = policy.openStart
-        if (idx == null || start == null) return Estimate(a.lat, a.lon, WalkFit.radius(0.0, null, learned, a.acc), null, 0, age)
-        val bytes = policy.openHeadings()
-        val n = bytes.size
-        val z = policy.learner.z()
-        if (z == null || n == 0) return Estimate(start[0], start[1], null, idx, n, age)
-        val fl = WalkFit.fitLocal(DoubleArray(n) { WalkFit.byteToHeading(bytes[it]) }, null, z)
-        val p = fl.pts.getOrNull(n) ?: return Estimate(start[0], start[1], null, idx, n, age)
-        val ll = WalkFit.fromPlane(start[0], start[1], p.re, p.im)
-        return Estimate(ll[0], ll[1], WalkFit.radius(n.toDouble(), null, true, start[2]), idx, n, age)
+        val n = if (idx == null) 0 else policy.openSteps
+        val lv = policy.live() ?: return Estimate(a.lat, a.lon, null, idx, n, age, 1, null)   // no run (a carry change, a stand): the last fix
+        val k = lv.live.k.coerceIn(0, WalkFit.WIN_MAX)
+        val el = if (k >= 3) boundEllipse(lv.live.el) else null
+        return Estimate(lv.lat, lv.lon, el?.get(0), idx, n, age, k, el)
     }
 
     companion object {
+        /** The ellipse as it may leave the phone: all three numbers finite, rounded to 0.1 (the bearing may not reach 180),
+         *  0 <= minor <= major <= 100000. Null when it cannot be put inside those bounds. */
+        fun boundEllipse(el: DoubleArray?): DoubleArray? {
+            if (el == null || el.size != 3 || !el.all { it.isFinite() }) return null
+            val major = WalkFit.rnd(el[0] * 10.0) / 10.0
+            val minor = WalkFit.rnd(el[1] * 10.0) / 10.0
+            var bearing = WalkFit.rnd(el[2] * 10.0) / 10.0
+            if (bearing >= 180.0) bearing -= 180.0
+            if (bearing < 0.0 || minor < 0.0 || major < minor || major > 100_000.0) return null
+            return doubleArrayOf(major, minor, bearing)
+        }
+
         const val SLACK_MS = 400L
         const val ROT_MAX = 3000
         const val STEPS_PENDING_MAX = 20_000
