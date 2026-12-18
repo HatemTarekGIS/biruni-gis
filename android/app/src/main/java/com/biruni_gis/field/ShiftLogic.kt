@@ -8,6 +8,8 @@ import org.json.JSONObject
  * work hours (and resume inside them), the end after maxMs.
  * A vehicle shift (kind "vehicle") keeps the same pause, resume, hours and cap; its positions and gaps come from
  * TrackPolicy (VehicleCore), not from here: onFix only keeps the time of the last position.
+ * The same holds while a walk is in force (`walk`: WalkPolicy via WalkCore decides what is kept); when the walk ends (a
+ * fallback to timed fixes, the saving mode) the service clears the flag and the timed rules apply again.
  */
 class ShiftLogic(
     var mode: String,
@@ -17,6 +19,7 @@ class ShiftLogic(
     var lastFix: Long,
     var pausedBy: String? = null,     // null, "hours" or "user"
     val vehicle: Boolean = false,
+    var walk: Boolean = false,
 ) {
     enum class Action { NONE, PAUSE, RESUME, STOP }
 
@@ -31,7 +34,7 @@ class ShiftLogic(
 
     fun onFix(t: Long, pos: JSONObject?): Step {
         if (paused || pos == null) return Step(emptyList())
-        if (vehicle) { lastFix = t; silentWhy = null; return Step(emptyList()) }
+        if (vehicle || walk) { lastFix = t; silentWhy = null; return Step(emptyList()) }
         val out = ArrayList<JSONObject>()
         if (lastFix > 0 && t - lastFix > ShiftState.gapAfterMs(mode)) {
             Items.gap(t, t - lastFix, silentWhy ?: "nofix")?.let { out.add(it) }

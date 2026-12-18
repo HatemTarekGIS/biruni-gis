@@ -161,7 +161,8 @@ class SenderCore(
         minGapUntil = now + MIN_GAP_MS
         if (carrier == null) return fail(now, route)
         val nonce = NativeCrypto.b64u(NativeCrypto.randomBytes(9))
-        val sealed = build(c, rows, store.count(rt), nonce, wall() + clockOffset) ?: return fail(now, route)
+        val sk = clockOffset
+        val sealed = build(c, rows, store.count(rt), nonce, wall() + sk, sk) ?: return fail(now, route)
         nonces[nonce] = now
         while (nonces.size > 16) nonces.remove(nonces.keys.first())
         highSent = maxOf(highSent, sealed.second)
@@ -217,12 +218,12 @@ class SenderCore(
     }
 
     /** The envelope with as many of the rows as fit (60 items, 90,000 characters). second = the highest row id in it. */
-    private fun build(c: SendConfig, rows: List<FixQueue.Row>, waiting: Long, nonce: String, ts: Long): Pair<String, Long>? {
+    private fun build(c: SendConfig, rows: List<FixQueue.Row>, waiting: Long, nonce: String, ts: Long, sk: Long): Pair<String, Long>? {
         var n = minOf(rows.size, MAX_ITEMS)
         while (n >= 1) {
             val items = rows.subList(0, n).map { it.i to item(c, it) }
             val s = try {
-                NativeCrypto.lpos(c.key, c.to, c.dev, epoch, rows[0].i, waiting, items, nonce, ts)
+                NativeCrypto.lpos(c.key, c.to, c.dev, epoch, rows[0].i, waiting, items, nonce, ts, sk)
             } catch (e: Exception) {
                 return null
             }

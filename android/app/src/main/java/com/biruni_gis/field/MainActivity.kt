@@ -567,6 +567,7 @@ class MainActivity : Activity() {
             REQ_SHIFT_GEO -> bridge?.onShiftLocationPermission(granted)
             REQ_WORK_NOTIFY -> bridge?.onWorkNotify(granted)
             REQ_WALK -> walkStarter?.onResult()
+            REQ_ACTIVITY -> bridge?.onActivityPermission(granted)
         }
     }
 
@@ -600,6 +601,12 @@ class MainActivity : Activity() {
     /** The share sheet for the walk recording (only the user's own tap in the page reaches it, with the app in front). */
     fun walkRecShare(title: String): Boolean = WalkRecFiles.share(this, title)
 
+    /** The physical-activity permission (the step sensors), asked after notifications when a walk shift was requested. */
+    fun askActivity() {
+        if (Build.VERSION.SDK_INT >= 29) requestPermissions(arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), REQ_ACTIVITY)
+        else bridge?.onActivityPermission(true)
+    }
+
     fun askLocation() {
         requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
             REQ_SHIFT_GEO)
@@ -616,6 +623,7 @@ class MainActivity : Activity() {
         const val REQ_DRIVE = 18
         const val REQ_WORK_NOTIFY = 19
         const val REQ_WALK = 20
+        const val REQ_ACTIVITY = 21
         const val KEY_DRIVE = "biruni-drive-pending"
         const val KEY_SHOT = "biruni-shot"
         const val SHOT_KEEP_MS = 120_000L

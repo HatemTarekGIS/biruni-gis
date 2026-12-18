@@ -12,6 +12,16 @@
     <string name="shift_state_parked">Parked</string>
     <string name="shift_state_start">Finding position</string>
     <string name="shift_waiting">%1$d waiting to send</string>
+    <string name="shift_walk_q">Finding your position</string>
+    <string name="shift_walk_w">Walking</string>
+    <string name="shift_walk_h">Standing still</string>
+    <string name="shift_walk_r">Travelling by vehicle</string>
+    <string name="shift_fc_short">The battery may not last until the end of the shift: it is expected to run out at about %1$s (an estimate from this phone\'s earlier shifts).</string>
+    <string name="shift_fc_ok">The battery should last until the end of the shift. It is expected to run out at about %1$s (an estimate from this phone\'s earlier shifts).</string>
+    <string name="shift_fc_open">The battery is expected to run out at about %1$s (an estimate from this phone\'s earlier shifts).</string>
+    <string name="shift_saver_on">Saving mode</string>
+    <string name="shift_saver_off">Normal mode</string>
+    <string name="shift_saver_is_on">Saving mode is on: positions are taken less often.</string>
     <string name="channel_work">Background sending</string>
     <string name="work_title">Biruni is sending your work</string>
     <plurals name="work_left">
@@ -71,4 +81,6 @@
     <string name="walk_share_title">Walk trial recording</string>
     <string name="walk_wake">Complete recording (keeps the processor awake)</string>
     <string name="walk_wake_hint">Leave it on for a walk that measures accuracy. Switch it off only to measure battery behaviour: the phone may then sleep and the sensors may lose events.</string>
+    <string name="walk_aswalk">Treat my shifts in the one-minute mode as walk shifts</string>
+    <string name="walk_aswalk_hint">For testing only: this phone then behaves as if the office and the policy had asked for a walk shift.</string>
 </resources>

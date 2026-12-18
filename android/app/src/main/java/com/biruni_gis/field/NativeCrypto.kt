@@ -270,10 +270,12 @@ object NativeCrypto {
 
     // ---- the position envelope the office takes (ladder.py take / _inner)
     /** The sealed `lpos` v2 string: inner = uint32 BE length | JSON {b:[[q,item],...]} sealed for `to`; outer under the room key.
-     *  Fixed values (the two ivs, the envelope's inputs) are for tests. */
+     *  Fixed values (the two ivs, the envelope's inputs) are for tests.
+     *  sk = the clock offset (ms) that was added to the phone's wall clock to make ts, 0 when none: the office can take it off again
+     *  to see the phone's own clock. */
     fun lpos(
         key: ByteArray, to: List<String>, dev: String, epoch: String, lo: Long, bl: Long,
-        items: List<Pair<Long, JSONObject>>, nonce: String, ts: Long, fx: Fixed? = null, outerIv: ByteArray? = null,
+        items: List<Pair<Long, JSONObject>>, nonce: String, ts: Long, sk: Long = 0L, fx: Fixed? = null, outerIv: ByteArray? = null,
     ): String {
         val b = JSONArray()
         for ((q, item) in items) b.put(JSONArray().put(q).put(item))
@@ -281,7 +283,7 @@ object NativeCrypto {
         val n = byteArrayOf((m.size ushr 24).toByte(), (m.size ushr 16).toByte(), (m.size ushr 8).toByte(), m.size.toByte())
         val x = b64u(sealEnvelope(to, n + m, fx))
         val outer = JSONObject().put("t", "lpos").put("v", 2).put("d", dev).put("e", epoch).put("lo", lo).put("bl", bl)
-            .put("x", x).put("n", nonce).put("ts", ts)
+            .put("x", x).put("n", nonce).put("ts", ts).put("sk", sk)
         return sealRoom(key, outer.toString(), outerIv)
     }
 }

@@ -12,6 +12,16 @@
     <string name="shift_state_parked">متوقفة</string>
     <string name="shift_state_start">جارٍ تحديد الموقع</string>
     <string name="shift_waiting">بانتظار الإرسال: %1$d</string>
+    <string name="shift_walk_q">جارٍ تحديد الموقع</string>
+    <string name="shift_walk_w">مشي</string>
+    <string name="shift_walk_h">وقوف</string>
+    <string name="shift_walk_r">في مركبة</string>
+    <string name="shift_fc_short">قد لا تكفي البطارية حتى نهاية الوردية؛ يُتوقَّع نفادها نحو الساعة %1$s (تقدير مبني على ورديات سابقة لهذا الهاتف).</string>
+    <string name="shift_fc_ok">يُتوقَّع أن تكفي البطارية حتى نهاية الوردية، ونفادها المتوقع نحو الساعة %1$s (تقدير مبني على ورديات سابقة لهذا الهاتف).</string>
+    <string name="shift_fc_open">يُتوقَّع نفاد البطارية نحو الساعة %1$s (تقدير مبني على ورديات سابقة لهذا الهاتف).</string>
+    <string name="shift_saver_on">وضع التوفير</string>
+    <string name="shift_saver_off">الوضع العادي</string>
+    <string name="shift_saver_is_on">وضع التوفير مفعّل: تُؤخذ المواقع بوتيرة أقل.</string>
     <string name="channel_work">الإرسال في الخلفية</string>
     <string name="work_title">بيروني يرسل عملك</string>
     <plurals name="work_left">
@@ -75,4 +85,6 @@
     <string name="walk_share_title">تسجيل تجربة المشي</string>
     <string name="walk_wake">تسجيل كامل (يُبقي المعالج مستيقظًا)</string>
     <string name="walk_wake_hint">أبقِه مفعّلًا في المسير الذي يقيس الدقة. أوقفه فقط لقياس سلوك البطارية: قد ينام الهاتف عندئذٍ وقد تفقد الحسّاسات بعض الأحداث.</string>
+    <string name="walk_aswalk">اعتبار وردياتي في وضع الدقيقة ورديات مشي</string>
+    <string name="walk_aswalk_hint">للتجربة فقط: يتصرّف هذا الهاتف عندئذٍ كأن المكتب والسياسة طلبا وردية مشي.</string>
 </resources>
