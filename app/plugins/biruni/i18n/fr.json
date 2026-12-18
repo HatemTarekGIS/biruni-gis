@@ -11621,5 +11621,11 @@
  "too bright": "trop claire",
  "plain scene": "scène sans détail",
  "lens covered": "objectif couvert",
- "little detail, check that it is sharp": "peu de détails, vérifiez que la photo est nette"
+ "little detail, check that it is sharp": "peu de détails, vérifiez que la photo est nette",
+ "Position estimated from steps, rough estimate from three fixes, radius about {r} m": "Position estimée à partir des pas, estimation approximative à partir de trois points, rayon d'environ {r} m",
+ "Position interpolated between two fixes": "Position interpolée entre deux points",
+ "This fix is farther from the previous one than the counted steps explain": "Ce point est plus éloigné du précédent que les pas comptés ne l'expliquent",
+ "Steps (rough estimate)": "Pas (estimation approximative)",
+ "Steps (interpolated)": "Pas (interpolé)",
+ "Error radius (m)": "Rayon d'erreur (m)"
 }

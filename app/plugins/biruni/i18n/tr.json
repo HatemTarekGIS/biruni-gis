@@ -11621,5 +11621,11 @@
  "too bright": "çok parlak",
  "plain scene": "ayrıntısız sahne",
  "lens covered": "lens kapalı",
- "little detail, check that it is sharp": "az ayrıntı var, fotoğrafın net olduğunu kontrol edin"
+ "little detail, check that it is sharp": "az ayrıntı var, fotoğrafın net olduğunu kontrol edin",
+ "Position estimated from steps, rough estimate from three fixes, radius about {r} m": "Konum adımlardan kestirildi, üç noktadan kaba bir tahmin, yarıçap yaklaşık {r} m",
+ "Position interpolated between two fixes": "Konum iki nokta arasında ara değerlemeyle bulundu",
+ "This fix is farther from the previous one than the counted steps explain": "Bu nokta, öncekinden sayılan adımların açıklayabildiğinden daha uzakta",
+ "Steps (rough estimate)": "Adımlar (kaba tahmin)",
+ "Steps (interpolated)": "Adımlar (ara değerleme)",
+ "Error radius (m)": "Hata yarıçapı (m)"
 }

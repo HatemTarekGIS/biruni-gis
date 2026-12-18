@@ -11888,5 +11888,11 @@
  "too bright": "شديدة السطوع",
  "plain scene": "مشهد خالٍ من التفاصيل",
  "lens covered": "العدسة مغطاة",
- "little detail, check that it is sharp": "تفاصيل قليلة، تأكّد من وضوح الصورة"
+ "little detail, check that it is sharp": "تفاصيل قليلة، تأكّد من وضوح الصورة",
+ "Position estimated from steps, rough estimate from three fixes, radius about {r} m": "الموقع مقدَّر من الخطوات، تقدير تقريبي من ثلاث نقاط، نصف القطر نحو {r} م",
+ "Position interpolated between two fixes": "الموقع محسوب بالاستكمال بين نقطتين",
+ "This fix is farther from the previous one than the counted steps explain": "هذه النقطة أبعد عن سابقتها مما تفسّره الخطوات المعدودة",
+ "Steps (rough estimate)": "الخطوات (تقدير تقريبي)",
+ "Steps (interpolated)": "الخطوات (بالاستكمال)",
+ "Error radius (m)": "نصف قطر الخطأ (م)"
 }

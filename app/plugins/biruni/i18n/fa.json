@@ -11621,5 +11621,11 @@
  "too bright": "خیلی روشن",
  "plain scene": "صحنه بدون جزئیات",
  "lens covered": "لنز پوشیده",
- "little detail, check that it is sharp": "جزئیات کم است، از وضوح عکس مطمئن شوید"
+ "little detail, check that it is sharp": "جزئیات کم است، از وضوح عکس مطمئن شوید",
+ "Position estimated from steps, rough estimate from three fixes, radius about {r} m": "موقعیت از روی گام‌ها برآورد شده است، برآورد تقریبی از سه نقطه، شعاع حدود {r} متر",
+ "Position interpolated between two fixes": "موقعیت با درون‌یابی میان دو نقطه به دست آمده است",
+ "This fix is farther from the previous one than the counted steps explain": "این نقطه از نقطهٔ پیشین دورتر است از آنچه گام‌های شمرده‌شده توضیح می‌دهند",
+ "Steps (rough estimate)": "گام‌ها (برآورد تقریبی)",
+ "Steps (interpolated)": "گام‌ها (درون‌یابی)",
+ "Error radius (m)": "شعاع خطا (متر)"
 }
