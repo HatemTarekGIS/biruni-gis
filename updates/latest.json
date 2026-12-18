@@ -1,5 +1,5 @@
 {
-"expires": 1801505991,
+"expires": 1801508427,
 "files": {
 "__init__.py": [
 "daa72be6b7bc917c4355db40e16293ec753394afd11c6dc34c36f25bfb6e30cd",
@@ -2418,8 +2418,8 @@
 6715
 ],
 "project.py": [
-"66dd68f1d9277402fa27a265734096330c3c0a4e08236646834a37723daa4704",
-20222
+"6dfc0aedcb515bc30fae7ff3e1219c65f43c3860e4d14f6c47dafcbb702b6723",
+20404
 ],
 "project_doctor.py": [
 "e5dc656b3e004f04b4af03528ac65290a3b37c675a2ebe360a3c42add5691bbb",
@@ -9878,8 +9878,8 @@
 12327
 ],
 "ui_kit/dialogs.py": [
-"ea3c1c62900163d14429938f1947418661a825082a25ad18f3c9a9384859017d",
-550
+"2ea6d468a9e76ebabb79e3bef59ad320cc475c1c948795edcf6bd68606c76b22",
+976
 ],
 "ui_kit/dock.py": [
 "df125ff568591f98f2ffdb1b4dde309a7c9ea1b2f7ded33028e36918ae67eb88",
@@ -10014,7 +10014,7 @@
 12211
 ],
 "version.py": [
-"5a815b05bf2a29f0a07a38cae3d6fcb42077df5c7bdfb1d7f964a1acb6ffb49b",
+"09b7584ece082908de0b1c1bf8bf24ea8b4a7fcfe980bc580a511252eaf4a6ae",
 2023
 ],
 "watermark/__init__.py": [
@@ -10060,10 +10060,10 @@
 },
 "format": "biruni-update",
 "notes": {
-"ar": "صفحة الهاتف: شريط دائم يبيّن عدد العناصر التي لم تصل إلى المكتب بعد وعمر أقدمها، وزر «حفظ عمل اليوم في ملف» يحفظه على أجزاء دون حذف شيء من الهاتف. اتجاه الكاميرا يُسجَّل مع كل صورة، مغناطيسيًا وحقيقيًا بعد تصحيح الانحراف المغناطيسي بنموذج WMM2025، ويظهر سهم الاتجاه على الخريطة وفي التقرير وملف Excel. فحص جودة الصورة عند التصوير: ينبّه إلى الصورة المظلمة أو المهتزة أو قليلة التفاصيل، ويوقف المساح فقط إذا كانت العدسة مغطاة. وضع المشي أُعيد بناؤه: المسار بين قراءات GPS يُصحَّح على عدة قراءات معًا مع نصف قطر للخطأ، والقراءة التي لا تفسّرها الخطوات يُنبَّه عليها ولا تُحذف. يلزم تطبيق أندرويد 0.6.0 من الموقع.",
-"en": "Phone page: a strip that always shows how many items have not reached the office yet and the age of the oldest, and a Save today's work to a file button that saves it in parts without deleting anything from the phone. The camera direction is recorded with each photo, magnetic and true after the WMM2025 declination, and its arrow shows on the map, in the report and in the Excel file. A picture-quality check at capture: it warns of a dark, shaken or low-detail picture, and stops the surveyor only when the lens is covered. Walk mode rebuilt: the path between GPS readings is adjusted over several readings together, with an error radius, and a reading the steps cannot explain is flagged, never dropped. It needs the Android app 0.6.0 from the website."
+"ar": "إصلاح: «مشروع جديد» كان يتوقف برسالة خطأ بعد سؤال حفظ المشروع الحالي، فلا يُنشأ المشروع. صار يعمل كالمعتاد، وكذلك كل النوافذ التي تسأل سؤالًا آخر بعد إغلاقها.",
+"en": "Fix: New project stopped with an error after the question about saving the current project, and no project was made. It works as usual again, and so does every window that asks another question after it closes."
 },
-"published": "2026-12-18T18:19:55+00:00",
-"seq": 1797617991,
-"version": "0.5.7"
+"published": "2026-12-18T19:00:28+00:00",
+"seq": 1797620427,
+"version": "0.5.8"
 }
