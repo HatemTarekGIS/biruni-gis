@@ -11552,5 +11552,9 @@
  "The features of «{target}» that do not intersect «{reference}» will be selected": "Les entités de «{target}» qui ne croisent pas «{reference}» seront sélectionnées",
  "Next step: choose the layer to select from": "Étape suivante : choisissez la couche à sélectionner",
  "Next step: choose how the features relate to the reference layer": "Étape suivante : choisissez la relation des entités avec la couche de référence",
- "Next step: choose the reference layer": "Étape suivante : choisissez la couche de référence"
+ "Next step: choose the reference layer": "Étape suivante : choisissez la couche de référence",
+ "Position source": "Source de la position",
+ "Estimated error radius (m)": "Rayon d'erreur estimé (m)",
+ "Steps (estimated)": "Pas (estimé)",
+ "not calibrated": "non étalonné"
 }

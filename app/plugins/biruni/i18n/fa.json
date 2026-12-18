@@ -11552,5 +11552,9 @@
  "The features of «{target}» that do not intersect «{reference}» will be selected": "عارضه‌های «{target}» که با «{reference}» اشتراک ندارند انتخاب می‌شوند",
  "Next step: choose the layer to select from": "گام بعدی: لایه‌ای را که از آن انتخاب می‌شود برگزینید",
  "Next step: choose how the features relate to the reference layer": "گام بعدی: رابطه عارضه‌ها با لایه مرجع را برگزینید",
- "Next step: choose the reference layer": "گام بعدی: لایه مرجع را برگزینید"
+ "Next step: choose the reference layer": "گام بعدی: لایه مرجع را برگزینید",
+ "Position source": "منبع موقعیت",
+ "Estimated error radius (m)": "شعاع خطای برآوردی (متر)",
+ "Steps (estimated)": "گام‌ها (برآوردی)",
+ "not calibrated": "کالیبره نشده"
 }

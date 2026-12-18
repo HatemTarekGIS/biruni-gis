@@ -11552,5 +11552,9 @@
  "The features of «{target}» that do not intersect «{reference}» will be selected": "As feições de «{target}» que não cruzam «{reference}» serão selecionadas",
  "Next step: choose the layer to select from": "Próximo passo: escolha a camada de onde selecionar",
  "Next step: choose how the features relate to the reference layer": "Próximo passo: escolha como as feições se relacionam com a camada de referência",
- "Next step: choose the reference layer": "Próximo passo: escolha a camada de referência"
+ "Next step: choose the reference layer": "Próximo passo: escolha a camada de referência",
+ "Position source": "Origem da posição",
+ "Estimated error radius (m)": "Raio de erro estimado (m)",
+ "Steps (estimated)": "Passos (estimado)",
+ "not calibrated": "não calibrado"
 }

@@ -11552,5 +11552,9 @@
  "The features of «{target}» that do not intersect «{reference}» will be selected": "«{target}» içindeki «{reference}» ile kesişmeyen nesneler seçilecek",
  "Next step: choose the layer to select from": "Sonraki adım: seçimin yapılacağı katmanı seçin",
  "Next step: choose how the features relate to the reference layer": "Sonraki adım: nesnelerin başvuru katmanıyla ilişkisini seçin",
- "Next step: choose the reference layer": "Sonraki adım: başvuru katmanını seçin"
+ "Next step: choose the reference layer": "Sonraki adım: başvuru katmanını seçin",
+ "Position source": "Konum kaynağı",
+ "Estimated error radius (m)": "Tahmini hata yarıçapı (m)",
+ "Steps (estimated)": "Adımlar (tahmini)",
+ "not calibrated": "kalibre edilmedi"
 }
