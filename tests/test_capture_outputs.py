@@ -247,6 +247,8 @@ try:
         pdf = os.path.join(work, f"report_{code}.pdf")
         cr.write_report(pdf, cr.report_model(job, st, recs_new, folder=work), map_image=None)
         check(os.path.isfile(pdf) and os.path.getsize(pdf) > 2000, f"the PDF report with the new caption lines is written ({code})")
+        if os.environ.get("OUT_SHOTS") and os.path.isfile(pdf):      # a folder: keep the reports for a person to look at
+            shutil.copy(pdf, os.path.join(os.environ["OUT_SHOTS"], f"report_{code}.pdf"))
     i18n.init("en_US")
 
     # ---- 6. the Excel log -----------------------------------------------------------------------------------------
