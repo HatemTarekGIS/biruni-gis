@@ -119,6 +119,33 @@ def chunk(dev, sh, i, c, e, steps, t, a=None, b=None, z=None, f=1, why=None, los
     return out
 
 
+def walk_run(dev, sh, i0, stretches, t0, step_ms=550, acc=5.0):
+    """A chained run as the office receives it: one single-chunk segment per stretch, segment numbers i0, i0 + 1, ... and
+    each segment opening on the fix that closed the one before it (the same lat/lon). stretches = [(steps, a_fix, b_fix)],
+    steps as in chunk(), a fix (lat, lon) or (lat, lon, acc); only the first a_fix is used, the later ones are taken from the
+    previous b_fix so a test cannot break the chain by accident (use chunk() to build a broken one). t0 is the wall clock (ms)
+    of the first fix. Returns {"chunks": [wire items g:4], "positions": [wire items of the fixes, the first one and one per
+    stretch end], "ends": [wall clock ms of each stretch end]}."""
+    chunks, positions, ends = [], [], []
+    t = int(t0)
+    a_fix = None
+
+    def fix3(f):
+        return [f[0], f[1], f[2] if len(f) > 2 else acc]
+
+    for j, (steps, a, b) in enumerate(stretches):
+        a_fix = fix3(a) if j == 0 else a_fix
+        b_fix = fix3(b)
+        if j == 0:
+            positions.append({"id": dev, "sh": sh, "src": "app", "name": "Test", "lat": a_fix[0], "lon": a_fix[1], "acc": a_fix[2], "t": t})
+        t += step_ms * len(steps)
+        chunks.append(chunk(dev, sh, (i0 + j) % 65536, 0, 1, steps, t, a=a_fix, b=b_fix, d=step_ms * len(steps)))
+        positions.append({"id": dev, "sh": sh, "src": "app", "name": "Test", "lat": b_fix[0], "lon": b_fix[1], "acc": b_fix[2], "t": t})
+        ends.append(t)
+        a_fix = b_fix
+    return {"chunks": chunks, "positions": positions, "ends": ends}
+
+
 def straight_steps(n, heading_deg=90.0, step_ms=550):
     """n steps in one direction: heading_deg counter-clockwise from east (the plane of walkfit)."""
     hb = wf.heading_to_byte(math.radians(heading_deg))
