@@ -31,6 +31,7 @@ PARK_MAX_M = 300.0                  # ... and the two positions around it are no
 MAX_CACHED = 256                    # (device, day) states kept in memory
 ANCHOR_MAX_AGE_S = 30               # a photo's own fix must be this fresh to stand inside a gap
 ANCHOR_MAX_ACC = 50.0               # and this accurate (metres)
+POOR_FIX_ACC = 50.0                 # a position worse than this (metres) is kept but never joined into the line
 
 
 KEEP_DAYS_DEFAULT = 30
@@ -58,6 +59,15 @@ def _day(t_ms):
     return dt.datetime.fromtimestamp(t_ms / 1000, dt.timezone.utc).strftime("%Y-%m-%d")
 
 
+def _extras(rec, item):
+    """The item's sequence number and the clock correction the office added to its time (ck, ms; only when not zero)."""
+    if type(item.get("seq")) is int:
+        rec["seq"] = item["seq"]
+    ck = item.get("ck")
+    if type(ck) is int and ck != 0 and abs(ck) <= 30 * 86_400_000:
+        rec["ck"] = ck
+
+
 class TrackStore:
     """Append-only per device and day; thread-safe (positions arrive on server threads)."""
 
@@ -77,12 +87,22 @@ class TrackStore:
         k = r.get("k")
         return (k, r.get("t"), r.get("dur") if k == "g" else r.get("ev") if k == "e" else None)
 
+    @staticmethod
+    def _seq_ident(r):
+        """The same item delivered again with another time (a clock correction that changed): (shift, seq) plus what the
+        item is, so two phones or epochs that happen to reuse a number do not swallow each other. None without a seq."""
+        sh, seq = r.get("sh"), r.get("seq")
+        if not sh or type(seq) is not int:
+            return None
+        return (sh, seq, r.get("k"), r.get("lat"), r.get("lon"), r.get("dur"), r.get("ev"))
+
     def _day_state(self, dev, day):
         key = (dev, day)
         st = self._state.get(key)
         if st is None:
             recs = self.read(dev, day)
             st = {"keys": {self._ident(r) for r in recs},
+                  "seqkeys": {k for k in (self._seq_ident(r) for r in recs) if k is not None},
                   "markers": sum(1 for r in recs if r.get("k") in ("g", "e")),
                   "beats": sum(1 for r in recs if r.get("k") == "b")}
             if len(self._state) >= MAX_CACHED:
@@ -102,6 +122,9 @@ class TrackStore:
             ident = self._ident(rec)
             if ident in st["keys"]:
                 return False      # already stored (a resent item, or the same item by another route)
+            sid = self._seq_ident(rec)
+            if sid is not None and sid in st["seqkeys"]:
+                return False      # the same item again, only its time differs
             beat = rec.get("k") == "b"
             if marker and st["markers"] >= MAX_MARKERS_PER_DAY:
                 return False
@@ -117,6 +140,8 @@ class TrackStore:
                             f.write(b"\n")
                 f.write((line + "\n").encode("utf-8"))
             st["keys"].add(ident)       # counted only once the line is on disk
+            if sid is not None:
+                st["seqkeys"].add(sid)
             st["markers"] += 1 if marker else 0
             st["beats"] += 1 if beat else 0
         return True
@@ -129,8 +154,7 @@ class TrackStore:
         t = pos.get("t") or time.time() * 1000
         rec = {"k": "p", "t": int(t), "lat": round(float(pos["lat"]), 7), "lon": round(float(pos["lon"]), 7),
                "acc": pos.get("acc"), "sh": sh, "src": pos.get("src") or ""}
-        if isinstance(pos.get("seq"), int):
-            rec["seq"] = pos["seq"]
+        _extras(rec, pos)
         if pos.get("st") in ("m", "s", "p"):
             rec["st"] = pos["st"]
         for key in ("pe", "vm", "gt"):
@@ -143,14 +167,17 @@ class TrackStore:
         """A parked beat (g=3), at most MAX_BEATS_PER_DAY per device and day."""
         rec = {"k": "b", "t": int(b["t"]), "st": "p", "bat": round(float(b.get("bat") or 0), 3), "chg": b.get("chg") is True,
                "sh": b["sh"], "src": b.get("src") or ""}
+        _extras(rec, b)
         return self._append(b.get("id"), b["t"], rec)
 
     def add_gap(self, g):
         rec = {"k": "g", "t": int(g["t"]), "dur": int(g["dur"]), "why": g["why"], "sh": g["sh"], "src": g.get("src") or ""}
+        _extras(rec, g)
         return self._append(g.get("id"), g["t"], rec, marker=True)
 
     def add_event(self, e):
         rec = {"k": "e", "t": int(e["t"]), "ev": e["ev"], "why": e["why"], "sh": e["sh"], "src": e.get("src") or ""}
+        _extras(rec, e)
         return self._append(e.get("id"), e["t"], rec, marker=True)
 
     def read(self, dev, day):
@@ -229,45 +256,20 @@ def silence_limit(pts, floor_ms=120_000):
     return max(floor_ms, 3 * hops[(len(hops) - 1) // 2])   # the lower median: one long silence does not hide itself
 
 
-def build_segments(records, anchors=(), max_silence_ms=None):
-    """Turn one device's day into segments to draw.
+def _poor(r):
+    """A fix too inaccurate to draw as part of the line (indoors, under cover): its accuracy is known and worse than POOR_FIX_ACC."""
+    acc = r.get("acc")
+    return isinstance(acc, (int, float)) and not isinstance(acc, bool) and acc > POOR_FIX_ACC
 
-    records: from TrackStore.read (any order). anchors: [{"t": ms, "lat", "lon", "acc", "fix_age"}] (photos of the
-    same device). A hop between two consecutive positions of one shift is a gap when a gap marker overlaps it or
-    the phone was silent longer than max_silence_ms; otherwise it extends the recorded line. A gap's line goes from
-    the point before it, through the fresh, accurate photo anchors inside it in time order, to the point after it.
-    Nothing is drawn across a pause or an end and the next start or resume, nor between two shifts.
-    max_silence_ms defaults to silence_limit(): 2 minutes, or three usual hops when the office asked for a position
-    every few minutes (otherwise a 5-minute track would be all gaps).
 
-    Returns [{"kind": "rec"|"gap", "sh", "t0", "t1", "coords": [(lon, lat), ...], "why", "anchors", "n_pts", "src"}].
-    """
-    pts, gaps, evs, beats = [], [], [], []
-    seen = set()
-    for r in records or ():
-        k = r.get("k")
-        if k == "p":
-            key = (r.get("sh"), r.get("t"), r.get("lat"), r.get("lon"))
-            if key in seen:
-                continue
-            seen.add(key)
-            pts.append(r)
-        elif k == "g":
-            gaps.append(r)
-        elif k == "e":
-            evs.append(r)
-        elif k == "b" and isinstance(r.get("t"), (int, float)):
-            beats.append(r)
+def _shift_segments(pts, gaps, evs, beats, good_anchors, max_silence_ms):
+    """The segments of ONE shift (see build_segments)."""
     pts.sort(key=lambda r: r["t"])
     beats.sort(key=lambda r: r["t"])
     if max_silence_ms is None:
-        max_silence_ms = silence_limit(pts)
+        max_silence_ms = silence_limit(pts)      # the cadence of every fix, poor ones included
+    pts = [r for r in pts if not _poor(r)]       # a poor fix is not joined into the line: it goes from good fix to good fix
     breaks = sorted(e["t"] for e in evs if e.get("ev") in ("pause", "end"))
-    good_anchors = sorted(
-        (a for a in anchors or () if a.get("t") and a.get("lat") is not None and a.get("lon") is not None
-         and (a.get("fix_age") is None or a["fix_age"] <= ANCHOR_MAX_AGE_S)
-         and (a.get("acc") is None or a["acc"] <= ANCHOR_MAX_ACC)),
-        key=lambda a: a["t"])
 
     def gap_why(t0, t1):
         for g in gaps:
@@ -282,7 +284,7 @@ def build_segments(records, anchors=(), max_silence_ms=None):
     def parked(a, b):
         """The long quiet between two positions was a parked stretch: beats of this shift cover it (none missing for
         longer than BEAT_COVER_MS) and the vehicle stayed put (a tow or ferry is a gap, never a solid line)."""
-        inside = [x["t"] for x in beats if a["t"] < x["t"] < b["t"] and x.get("sh") == a.get("sh")]
+        inside = [x["t"] for x in beats if a["t"] < x["t"] < b["t"]]
         if not inside and a.get("st") != "p":
             return False                # a short stop has no beat yet, but the phone said it was parking
         marks = [a["t"]] + inside + [b["t"]]
@@ -293,7 +295,7 @@ def build_segments(records, anchors=(), max_silence_ms=None):
     out = []
     cur = None
     for a, b in zip(pts, pts[1:]):
-        if a.get("sh") != b.get("sh") or broken(a["t"], b["t"]):
+        if broken(a["t"], b["t"]):
             if cur:
                 out.append(cur)
             cur = None
@@ -319,6 +321,54 @@ def build_segments(records, anchors=(), max_silence_ms=None):
                     "why": why, "anchors": len(inside), "n_pts": 2, "src": a.get("src") or ""})
     if cur:
         out.append(cur)
+    return out
+
+
+def build_segments(records, anchors=(), max_silence_ms=None):
+    """Turn one device's day into segments to draw.
+
+    records: from TrackStore.read (any order). anchors: [{"t": ms, "lat", "lon", "acc", "fix_age"}] (photos of the
+    same device). A hop between two consecutive positions of one shift is a gap when a gap marker overlaps it or
+    the phone was silent longer than max_silence_ms; otherwise it extends the recorded line. A gap's line goes from
+    the point before it, through the fresh, accurate photo anchors inside it in time order, to the point after it.
+    Nothing is drawn across a pause or an end and the next start or resume, nor between two shifts: each shift is
+    handled alone (its own points, gap markers, events and beats), so one shift's stamps never cut another's line.
+    A position whose accuracy is worse than POOR_FIX_ACC is not part of the line (the layer draws lines only, so it is
+    simply left out): the line runs from the last good fix to the next good one, dashed only when that hop passes the
+    gap rule.
+    max_silence_ms defaults to silence_limit(): 2 minutes, or three usual hops when the office asked for a position
+    every few minutes (otherwise a 5-minute track would be all gaps).
+
+    Returns [{"kind": "rec"|"gap", "sh", "t0", "t1", "coords": [(lon, lat), ...], "why", "anchors", "n_pts", "src"}].
+    """
+    groups = {}      # one shift at a time: its events, gaps and beats never cut or shape another shift's line
+    seen = set()
+    for r in records or ():
+        k = r.get("k")
+        if k not in ("p", "g", "e", "b"):
+            continue
+        g = groups.setdefault(r.get("sh") or "", {"pts": [], "gaps": [], "evs": [], "beats": []})
+        if k == "p":
+            key = (r.get("sh"), r.get("t"), r.get("lat"), r.get("lon"))
+            if key in seen:
+                continue
+            seen.add(key)
+            g["pts"].append(r)
+        elif k == "g":
+            g["gaps"].append(r)
+        elif k == "e":
+            g["evs"].append(r)
+        elif isinstance(r.get("t"), (int, float)):
+            g["beats"].append(r)
+    good_anchors = sorted(
+        (a for a in anchors or () if a.get("t") and a.get("lat") is not None and a.get("lon") is not None
+         and (a.get("fix_age") is None or a["fix_age"] <= ANCHOR_MAX_AGE_S)
+         and (a.get("acc") is None or a["acc"] <= ANCHOR_MAX_ACC)),
+        key=lambda a: a["t"])
+    out = []
+    for g in groups.values():
+        out.extend(_shift_segments(g["pts"], g["gaps"], g["evs"], g["beats"], good_anchors, max_silence_ms))
+    out.sort(key=lambda s: (s["t0"], s["t1"]))
     for s in out:
         s["len_m"] = round(sum(_metres(p, q) for p, q in zip(s["coords"], s["coords"][1:])), 1)
     return out

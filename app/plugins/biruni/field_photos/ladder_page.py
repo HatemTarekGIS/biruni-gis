@@ -65,6 +65,9 @@ const DR=(()=>{
 
 LADDER_JS = r"""
 /* ---- Biruni fallback ladder: store-and-forward positions + channel race ---- */
+/* the skew NOW() adds to the phone's own clock: sent in every envelope (sk) so the computer knows how `ts` was made;
+   the items' own times stay on the phone's raw clock. 0 when none. */
+function skewNow(){return typeof NOW==='function'&&typeof SKEW==='number'&&isFinite(SKEW)?Math.round(SKEW):0}
 const LAD=(()=>{
  const BATCH_MS=()=>typeof BR!=='undefined'&&BR.batchMs!=null?BR.batchMs:10000;
  const PRIMARY_TTL_MS=()=>typeof BR!=='undefined'&&BR.primaryTtl!=null?BR.primaryTtl:90000;
@@ -197,7 +200,7 @@ const LAD=(()=>{
      if(!DRV.go())break;
      const batch=todo.slice(off,off+300);
      const now=typeof NOW==='function'?NOW():Date.now(),loNow=this._items.length?this._items[0].q:lo,blNow=this._items.length||bl;
-     const env={t:'lpos',v:1,d:DEVID,e:this.epoch,lo:loNow,bl:blNow,b:batch.map(x=>[x.q,x.p]),n:rid(),ts:now};
+     const env={t:'lpos',v:1,d:DEVID,e:this.epoch,lo:loNow,bl:blNow,b:batch.map(x=>[x.q,x.p]),n:rid(),ts:now,sk:skewNow()};
      if(typeof noteSentN==='function')noteSentN(env.n);
      if(typeof buildHs==='function'){try{const h=await buildHs();if(h)env.hs=h}catch(e){}}
      const sealed=await seal(typeof lposInner==='function'?await lposInner(env):env,true);
@@ -262,7 +265,7 @@ const LAD=(()=>{
     const items=this._items;
     const pick=items.length<=60?items:items.slice(0,50).concat(items.slice(-10));
     const env={t:'lpos',v:1,d:DEVID,e:this.epoch,lo:items[0].q,bl:items.length,
-     b:pick.map(x=>[x.q,x.p]),n:rid(),ts:now};
+     b:pick.map(x=>[x.q,x.p]),n:rid(),ts:now,sk:skewNow()};
     if(typeof noteSentN==='function')noteSentN(env.n);
     if(typeof buildHs==='function'){try{const h=await buildHs();if(h)env.hs=h}catch(e){}}
     const live=CH.filter(c=>c.id!=='drive');

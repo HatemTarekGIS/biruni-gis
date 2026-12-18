@@ -260,6 +260,9 @@ function shiftWho(){return (SURVNAME||($('me')&&$('me').value)||kept('biruni-me'
 /* a marker: sealed and queued like a position, but only for a computer that understands it */
 function shiftSend(o){if(!SM_CAP||typeof sendPos!=='function')return;
  const b=Object.assign({id:DEVID,name:shiftWho(),sk:SURVKEY||undefined,sh:SHIFT.sh,src:'web',t:NOW()},o);
+ /* the marker's time was made on NOW(); every item travels on the phone's raw clock, and the envelope says how much
+    skew it adds (sk), so the skew comes off here instead of being added twice */
+ if(typeof b.t==='number'&&typeof SKEW==='number'&&isFinite(SKEW))b.t=Math.round(b.t-SKEW);
  try{Promise.resolve(sendPos(b,true)).catch(()=>{})}catch(e){}}
 function shiftGap(endMs,dur,why){dur=Math.round(dur);if(!(dur>0))return;SHIFT.g++;
  shiftSend({g:1,t:endMs,dur:dur,why:why});shiftSave();shiftDraw()}

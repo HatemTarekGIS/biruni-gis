@@ -171,6 +171,7 @@ const ack = (extra) => Object.assign({t: 'rack', id: 'p1', kind: 'original', non
 
   /* ---- 5. time answers: BRLT2 binds the answer to an envelope this page sent ---- */
   const now3 = REAL_NOW() + 3 * 3600 * 1000;
+  const nowM3 = REAL_NOW() - 3 * 3600 * 1000;    /* a phone whose clock is 3 h AHEAD: what an office's refusal explains */
   async function ltime(rn, withV2, now) {
     const g = await IDSIGN('BRLT1|' + now), g2 = await IDSIGN('BRLT2|' + now + '|' + rn);
     const o = {t: 'ltime', now: now, n: rid(), ts: now, ip: g.pub, is: g.sig};
@@ -188,16 +189,20 @@ const ack = (extra) => Object.assign({t: 'rack', id: 'p1', kind: 'original', non
   a0 = ACC.length; const rf0 = SIG.refused || 0;
   await SIG.arrived(await ltime('mine-1', false, now3), 'mqtt');
   R.lt1_strict_refused = ACC.length === a0 && SKEW === 0 && (SIG.refused || 0) === rf0 + 1;
-  /* not strict: the old answer still works (weak), once, while the clock is unknown */
+  /* not strict: the old answer still works (weak), once, while the clock is unknown, for an envelope sent lately and
+     only when it says the phone is ahead (what a refusal explains); "3 h behind" is never an answer to a refusal */
   await setup('#k=' + KEY + '&i=' + PIN + '&s=' + SK);
+  noteSentN('mine-legacy');
   a0 = ACC.length;
   await SIG.arrived(await ltime('mine-1', false, now3), 'mqtt');
-  R.lt1_legacy_ok = ACC.length === a0 + 1 && Math.abs(SKEW - 3 * 3600 * 1000) < 5000;
+  R.lt1_legacy_behind_ignored = ACC.length === a0 && SKEW === 0;
+  await SIG.arrived(await ltime('mine-1', false, nowM3), 'mqtt');
+  R.lt1_legacy_ok = ACC.length === a0 + 1 && Math.abs(SKEW + 3 * 3600 * 1000) < 5000;
   /* with a trusted time anchor, a weak answer 3 hours away is ignored; a signed one for our envelope is taken */
   await setup('#k=' + KEY + '&i=' + PIN + '&s=' + SK);
   noteTime(REAL_NOW(), 'anchor'); const sk0 = SKEW;
   a0 = ACC.length;
-  await SIG.arrived(await ltime('mine-1', false, now3), 'mqtt');
+  await SIG.arrived(await ltime('mine-1', false, nowM3), 'mqtt');
   R.lt1_weak_vs_anchor = ACC.length === a0 && SKEW === sk0;
   noteSentN('mine-2');
   await SIG.arrived(await ltime('mine-2', true, now3), 'mqtt');
@@ -289,7 +294,8 @@ const ack = (extra) => Object.assign({t: 'rack', id: 'p1', kind: 'original', non
         "lt2_ok": "BRLT2: a time answer for an envelope this page sent sets the clock",
         "lt2_foreign_rn_strict": "BRLT2: an answer for an envelope this page did not send is refused in strict mode",
         "lt1_strict_refused": "BRLT1 only: refused in strict mode",
-        "lt1_legacy_ok": "BRLT1 only: still works while not strict and the clock is unknown",
+        "lt1_legacy_behind_ignored": "BRLT1 only: an answer saying the phone is hours BEHIND is ignored (a refusal cannot explain it)",
+        "lt1_legacy_ok": "BRLT1 only: still works while not strict, for an envelope sent lately, when it says the phone is ahead",
         "lt1_weak_vs_anchor": "a weak (v1) time answer 3 hours away from a trusted time is ignored",
         "lt2_beats_anchor": "a signed v2 time answer is taken even against the anchor",
         "lt_foreign_key": "a time answer signed by another key is refused",
