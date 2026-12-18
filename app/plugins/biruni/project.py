@@ -151,15 +151,17 @@ class ProjectManager(QObject):
         dlg = ProjectDialog(self.iface.mainWindow(), save_mode=False, template=template, plugin=self.plugin)
         if run_dialog(dlg) != QDialog.DialogCode.Accepted:
             return False
-        made = self._make_folder(dlg.location(), dlg.name())   # first: a folder that cannot be made costs nothing
+        # read everything now: the "save the current project?" question below runs its own event loop
+        location, name, kind = dlg.location(), dlg.name(), dlg.template()
+        made = self._make_folder(location, name)   # first: a folder that cannot be made costs nothing
         if made is None:
             return False
         if not self.iface.newProject(True):  # asks to save the current one first
             shutil.rmtree(made[0], ignore_errors=True)   # the empty folder made a moment ago
             return False
-        if dlg.template() == "world":
+        if kind == "world":
             self.plugin.add_basemap("osm", zoom_world=True)
-        return self._write_into(made, dlg.location(), dlg.name())
+        return self._write_into(made, location, name)
 
     def start_temporary(self):
         self.plugin.start.hide_page()
@@ -180,7 +182,8 @@ class ProjectManager(QObject):
         dlg = ProjectDialog(self.iface.mainWindow(), save_mode=True, plugin=self.plugin)
         if run_dialog(dlg) != QDialog.DialogCode.Accepted:
             return False
-        return self._write_new(dlg.location(), dlg.name(), keep_temporary=True)
+        location, name = dlg.location(), dlg.name()
+        return self._write_new(location, name, keep_temporary=True)
 
     def _make_folder(self, location, name):
         """(folder, project file, database) of a new project, or None after telling why not."""
