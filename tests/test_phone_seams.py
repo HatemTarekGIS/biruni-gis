@@ -3,7 +3,8 @@ r"""Phone page contract & seams tests (Task 00).
 Checks:
 - module split exports (JS, CSS, HTML, texts) and single inline <script> / <style>
 - CSP SHA-256 hash matches inline script and style
-- all phone hooks (the 14 of the first modules, plus the location-quality ones) appear guarded with typeof <name> === 'function'
+- all phone hooks (the 14 of the first modules, plus the location-quality ones, plus the export / heading / quality
+  seams of the field-four build) appear guarded with typeof <name> === 'function'
 - IndexedDB durability 'strict' and non-discarding capture on low space
 - barcode field type and cleaning in server.py and capture.py
 - new optional photo meta keys (and the gq location-quality record) survive clean_meta and reach photos.jsonl
@@ -36,12 +37,18 @@ sys.path.insert(0, os.path.join(ROOT, "app", "python"))
 from biruni.field_photos import (  # noqa: E402
     bridge,
     capture,
+    export_manifest,
+    heading,
     page_avg,
     page_day,
+    page_export,
     page_gnss,
+    page_heading,
     page_nav,
+    page_quality,
     page_safe,
     page_scan,
+    photo_quality,
     server,
 )
 
@@ -68,12 +75,22 @@ for name, mod in (
     ("page_nav", page_nav),
     ("page_day", page_day),
     ("page_safe", page_safe),
+    # the field-four seams: stubs until their packages land, but the shape is final
+    ("page_export", page_export),
+    ("page_heading", page_heading),
+    ("page_quality", page_quality),
 ):
     check(
         isinstance(mod.JS, str) and isinstance(mod.CSS, str) and isinstance(mod.HTML, str)
         and callable(mod.texts) and isinstance(mod.texts(lambda s: s), dict),
         f"{name} exports JS, CSS, HTML strings and texts(tr) dict",
     )
+
+check(
+    all(callable(f) for f in (heading.clean_hd, heading.fields, photo_quality.clean_pq, photo_quality.label,
+                              export_manifest.clean, export_manifest.take, export_manifest.status)),
+    "the office-side seams heading, photo_quality and export_manifest export their final functions",
+)
 
 all_texts = server.all_phone_texts()
 lan_html = server.render_page(
@@ -154,11 +171,29 @@ HOOKS = (
     "gqTick",
     "gqAppEvent",
     "gqAppReady",
+    # export, camera direction and picture quality (page_export.py, page_heading.py, page_quality.py)
+    "xpStrip",
+    "setXmCap",
+    "hdgShow",
+    "hdgShot",
+    "hdgMeta",
+    "pqGate",
+    "pqAfter",
 )
 page_js = server.PAGE.split("<script>", 1)[1].split("</script>", 1)[0]
 for hk in HOOKS:
     guarded = bool(re.search(rf"typeof\s+{re.escape(hk)}\s*===\s*'function'", page_js))
     check(guarded, f"hook {hk} appears guarded with typeof {hk} === 'function'")
+
+# every module's markers were replaced by its script, and the core's retake helper is there
+check(not re.search(r"/\*MOD:\w+\*/", page_js), "no /*MOD:...*/ marker is left in the composed page")
+for mod_name, mod in (("export", page_export), ("heading", page_heading), ("quality", page_quality)):
+    check(mod.JS.strip() in page_js, f"the {mod_name} module's script is inside the composed page")
+check("function shotAgain(" in page_js, "the core helper shotAgain() is in the page")
+check(re.search(r"j&&j\.xm===1&&typeof setXmCap==='function'", page_js) is not None
+      and re.search(r"m&&m\.xm===1&&typeof setXmCap==='function'", bridge_raw) is not None,
+      "alive() and the bridge hello turn on the xm:1 capability only through the guarded setXmCap")
+check(bridge.RECV_JS.count("xm:1") >= 3, "the office's three bridge hello objects carry xm:1")
 
 check("indexedDB.open('biruni-photos',1)" in page_js, "IndexedDB version remains 1")
 check("{durability:'strict'}" in page_js, "tx() uses {durability:'strict'} for readwrite transactions")
@@ -236,11 +271,18 @@ try:
         "avg_ok": "yes",
         "seq": -1,
         "gq": {"v": 7, "src": "app"},
+        # camera direction and picture quality: an unknown version is dropped whole, with every field derived from it
+        "hd": {"v": 7, "m": 12.5, "k": "c"},
+        "pq": {"v": 7, "r": "blur"},
     }
     cleaned_bad = server.clean_meta(bad_meta)
     check(
         all(k not in cleaned_bad for k in ("avg_best", "avg_dur", "avg_raw", "avg_m", "avg_ok", "seq", "gq")),
         "clean_meta drops invalid values for the 6 new meta keys and an unknown gq version",
+    )
+    check(
+        all(k not in cleaned_bad for k in ("hd", "pq", "pq_r", "pq_s", *heading.AZ_KEYS)),
+        "clean_meta drops an hd / pq record of an unknown version, and the fields derived from it",
     )
 
     store = server.PhotoStore(os.path.join(work, "photos"))
@@ -369,6 +411,12 @@ try:
             g2.get("opt") == {"nav": False},
             f"set_options updates guide.opt with nav=False and drops invalid gps ({g2.get('opt')})",
         )
+
+        # the ping reply announces export manifests (xm:1) next to the older capability flags
+        with urllib.request.urlopen(base + "ping", context=ctx, timeout=5) as resp:
+            pong = json.loads(resp.read().decode("utf-8"))
+        check(pong.get("xm") == 1 and pong.get("wk") == 1 and pong.get("ok") is True,
+              f"the ping reply carries xm:1 and keeps wk:1 ({pong})")
 
         # LAN routes return 404 when vendor/zxing files are absent
         for route in ("scan.js", "zxing_reader.wasm"):

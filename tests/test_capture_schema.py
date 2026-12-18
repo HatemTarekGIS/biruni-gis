@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "app", "plugins"))
 sys.path.insert(0, os.path.join(HERE, "..", "app", "python"))
 
-from qgis.core import QgsApplication  # noqa: E402
+from qgis.core import QgsApplication, QgsProject  # noqa: E402
 
 SETTINGS_DIR = tempfile.mkdtemp()
 os.environ["QGIS_CUSTOM_CONFIG_PATH"] = SETTINGS_DIR
@@ -315,6 +315,233 @@ test_missing_vectors()
 test_merge_rev_and_lww()
 test_stats_building()
 test_cap_payload_limit()
+
+
+# =====================================================================================================================
+# Part 2: the record schema of a phone photo: camera direction (hd, az_*) and picture quality (pq, pq_r, pq_s).
+# Written for the field-four build. Package P0 (seams and schema) delivers the hooks, the columns and the call
+# structure of clean_meta; the cleaners themselves are stubs that return None until P2 (heading) and P3 (quality)
+# fill them. What P0 can assert is asserted below. The bound checks that belong to P2 and P3 are written out in full
+# in the two CONTRACT sections, and run once the owner sets the READY flag to True in the same commit as the cleaner.
+# =====================================================================================================================
+import base64  # noqa: E402
+import hashlib  # noqa: E402
+import math  # noqa: E402
+import re  # noqa: E402
+import shutil  # noqa: E402
+import subprocess  # noqa: E402
+
+from biruni.field_photos import bridge, dock, heading, photo_quality, server  # noqa: E402
+
+P2_HEADING_READY = False   # P2 sets True with heading.clean_hd / heading.fields
+P3_QUALITY_READY = False   # P3 sets True with photo_quality.clean_pq
+
+NEW_COLUMNS = ("az_mag", "az_decl", "az_true", "az_method", "az_tilt", "az_acc", "az_lag", "pq", "pq_sharp")
+BASE_META = {"id": "schema-p0-0001", "lat": 30.0444, "lon": 31.2357, "alt": 12.5, "t": 1_800_000_000_000}
+
+
+def skipped(owner, what):
+    print(f"SKIP ({owner} owns it) {what}")
+
+
+# ---- P0: the columns exist in the layer schema and in both reserved sets -------------------------------------------
+def test_columns_and_reserved():
+    names = [n for n, _t in dock.FIELDS]
+    check(len(names) == len(set(names)), "dock.FIELDS has no duplicate column")
+    for col in NEW_COLUMNS:
+        check(col in names, f"dock.FIELDS has the column {col}")
+        check(col in server.RESERVED, f"server.RESERVED holds {col}, so a question never takes the name")
+        check(col in cap.RESERVED, f"capture.RESERVED holds {col}, so a template question never takes the name")
+    check(set(server.RESERVED) == set(cap.RESERVED), "server.RESERVED and capture.RESERVED are the same set")
+    check(set(names) - {"geom"} <= set(server.RESERVED) | {"fid"}, "every layer column is reserved against questions")
+    check(server.column_name("pq", set()) != "pq" and server.column_name("az_true", set()) != "az_true",
+          "a question labelled like a new column gets another name")
+    check(dock.ARROW_EXPR == 'coalesce("az_true", "compass", "heading")',
+          f"the arrow angle prefers the true camera direction ({dock.ARROW_EXPR})")
+
+
+# ---- P0: clean_meta calls the cleaners with their final signatures and keeps nothing it was not told to -------------
+def test_clean_meta_structure():
+    # the stubs: nothing comes of a hostile or unknown record, and the photo is kept
+    bare = server.clean_meta(dict(BASE_META))
+    check(not any(k in bare for k in ("hd", "pq", "pq_r", "pq_s", *heading.AZ_KEYS)),
+          "a photo without hd and pq carries none of their fields")
+    hostile = server.clean_meta(dict(BASE_META, hd={"v": 9, "m": float("nan")}, pq="blur"))
+    check(not any(k in hostile for k in ("hd", "pq", "pq_r", "pq_s", *heading.AZ_KEYS)) and hostile["id"] == BASE_META["id"],
+          "a hostile hd and pq are dropped and the photo is still kept")
+
+    calls = {}
+    real = (heading.clean_hd, heading.fields, photo_quality.clean_pq)
+    good_hd = {"v": 1, "m": 100.0}
+    try:
+        def fake_hd(v):
+            calls["hd"] = v
+            return dict(good_hd) if isinstance(v, dict) and v.get("v") == 1 else None
+
+        def fake_fields(hd, lat, lon, alt, t_ms):
+            calls["fields"] = (hd, lat, lon, alt, t_ms)
+            return {"az_mag": 100.0, "az_true": 104.5, "az_method": "camera", "stray": 1, "az_decl": None}
+
+        def fake_pq(v):
+            calls["pq"] = v
+            return {"v": 1, "r": "blur", "s": 0.031} if isinstance(v, dict) and v.get("v") == 1 else None
+
+        heading.clean_hd, heading.fields, photo_quality.clean_pq = fake_hd, fake_fields, fake_pq
+        rec = server.clean_meta(dict(BASE_META, hd={"v": 1, "m": 100.0}, pq={"v": 1, "r": "blur", "s": 0.031}))
+        check(calls.get("hd") == {"v": 1, "m": 100.0} and calls.get("pq") == {"v": 1, "r": "blur", "s": 0.031},
+              "clean_meta hands the raw hd and pq values to their cleaners")
+        fh = calls.get("fields")
+        check(fh is not None and fh[0] == good_hd and fh[1] == BASE_META["lat"] and fh[2] == BASE_META["lon"]
+              and fh[3] == BASE_META["alt"] and abs(fh[4] - BASE_META["t"]) < 1,
+              f"heading.fields gets (hd, lat, lon, alt, time in ms) ({fh})")
+        check(rec.get("hd") == good_hd and rec.get("az_mag") == 100.0 and rec.get("az_true") == 104.5
+              and rec.get("az_method") == "camera",
+              "the checked hd and its az_* fields reach the record")
+        check("stray" not in rec and "az_decl" not in rec,
+              "only the az_* names of heading.AZ_KEYS with a value are taken from heading.fields")
+        check(rec.get("pq") == {"v": 1, "r": "blur", "s": 0.031} and rec.get("pq_r") == "blur" and rec.get("pq_s") == 0.031,
+              "the checked pq reaches the record with pq_r and pq_s")
+
+        # a cleaner that returns None drops the record whole, and fields is not asked
+        calls.clear()
+        rec = server.clean_meta(dict(BASE_META, hd={"v": 2}, pq={"v": 2}))
+        check(not any(k in rec for k in ("hd", "pq", "pq_r", "pq_s", *heading.AZ_KEYS)) and "fields" not in calls,
+              "when a cleaner says None, hd / pq and everything derived from them are dropped")
+
+        # a cleaner that fails on hostile input must cost no photo
+        def boom(*_a):
+            raise ValueError("boom")
+
+        heading.clean_hd, photo_quality.clean_pq = boom, boom
+        rec = server.clean_meta(dict(BASE_META, hd={"v": 1}, pq={"v": 1}))
+        check(rec["id"] == BASE_META["id"] and "hd" not in rec and "pq" not in rec,
+              "a cleaner that raises ValueError drops its record and the photo is kept")
+        heading.clean_hd, heading.fields = fake_hd, boom
+        rec = server.clean_meta(dict(BASE_META, hd={"v": 1}))
+        check(rec["id"] == BASE_META["id"] and rec.get("hd") == good_hd and "az_true" not in rec,
+              "heading.fields raising ValueError leaves hd without az_* fields and keeps the photo")
+    finally:
+        heading.clean_hd, heading.fields, photo_quality.clean_pq = real
+
+
+# ---- P0: the layer takes the new columns from a record --------------------------------------------------------------
+def test_layer_columns():
+    folder = tempfile.mkdtemp(prefix="biruni_schema_layer_")
+    try:
+        lyr = dock.open_layer(folder, add=False)
+        check(all(lyr.fields().indexOf(c) >= 0 for c in NEW_COLUMNS), "a new photo layer has every new column")
+        photo = os.path.join(folder, "a.jpg")
+        rec = dict(server.clean_meta(dict(BASE_META)), photo=photo,
+                   az_mag=100.0, az_decl=4.5, az_true=104.5, az_method="camera", az_tilt=12, az_acc=15.0, az_lag=2,
+                   pq_r="blur", pq_s=0.031)
+        added = dock.add_records(lyr, [rec, dict(server.clean_meta(dict(BASE_META, id="schema-p0-0002")), photo=photo)])
+        check(len(added) == 2, "add_records writes both records")
+        got = {f["photo_id"]: f for f in lyr.getFeatures()}
+        f1, f2 = got["schema-p0-0001"], got["schema-p0-0002"]
+        check(f1["az_true"] == 104.5 and f1["az_mag"] == 100.0 and f1["az_decl"] == 4.5 and f1["az_method"] == "camera"
+              and f1["az_tilt"] == 12 and f1["az_acc"] == 15.0 and f1["az_lag"] == 2
+              and f1["pq"] == "blur" and f1["pq_sharp"] == 0.031,
+              "a record's az_* and pq fields land in the layer columns")
+        check(all(f2[c] is None or str(f2[c]) == "NULL" for c in NEW_COLUMNS),
+              "a record without them leaves the new columns empty")
+        arrow = lyr.renderer().symbol().symbolLayer(0)
+        expr = arrow.dataDefinedProperties().property(arrow.Property.Angle).expressionString()
+        check(expr == dock.ARROW_EXPR, f"the layer's arrow uses the new angle expression ({expr})")
+    finally:
+        QgsProject.instance().removeAllMapLayers()
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+# ---- P0: the composed pages still parse ---------------------------------------------------------------------------
+def test_pages_parse():
+    node = shutil.which("node") or next((p for p in (r"C:\Program Files\nodejs\node.exe",) if os.path.isfile(p)), None)
+    if not node:
+        skipped("the machine", "node is not installed, the page syntax check")
+        return
+    csp_html = bridge.with_csp(bridge.phone_page(server.all_phone_texts()))
+    pages = (("LAN page", server.PAGE), ("bridge page", csp_html))
+    tmp = tempfile.mkdtemp(prefix="biruni_schema_js_")
+    try:
+        for label, html in pages:
+            body = html.split("<script>", 1)[1].split("</script>", 1)[0]
+            path = os.path.join(tmp, label.replace(" ", "_") + ".js")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(body)
+            r = subprocess.run([node, "--check", path], capture_output=True, text=True)
+            check(r.returncode == 0, f"the {label} script passes node --check {r.stderr[:160]}")
+            check(html.count("<script>") == 1 and html.count("<style>") == 1, f"the {label} keeps one script and one style")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    # the CSP names the hash of the page as it is now: a changed page with an old hash would not run on a phone
+    body = csp_html.split("<script>", 1)[1].split("</script>", 1)[0]
+    h = "'sha256-" + base64.b64encode(hashlib.sha256(body.encode("utf-8")).digest()).decode("ascii") + "'"
+    check(f"script-src {h}" in csp_html, "the bridge page's CSP carries the hash of its changed script")
+
+
+# ---- P2 CONTRACT: hd (the camera direction record) and heading.fields. P2 (heading) extends this. ------------------
+HD_OK = {"v": 1, "m": 123.4, "k": "c", "src": "a", "e": -10.5, "sp": 3.2, "ac": 12.0, "n": 10, "lag": 2}
+HD_BAD = (   # each of these makes the whole record invalid
+    ("v", 2), ("v", True), ("m", 360.1), ("m", -0.1), ("m", float("nan")), ("m", float("inf")), ("m", "12"),
+    ("k", "x"), ("src", "z"), ("e", 90.5), ("e", -90.5), ("sp", 180.5), ("sp", -1), ("ac", 4.9), ("ac", 90.5),
+    ("ia", 180.5), ("n", 0), ("n", 33), ("n", 1.5), ("lag", 3601), ("lag", -1),
+)
+
+
+def test_hd_contract():
+    if not P2_HEADING_READY:
+        skipped("P2", "hd bounds, unknown keys and heading.fields: see test_hd_contract (set P2_HEADING_READY)")
+        return
+    check(heading.clean_hd(dict(HD_OK)) == HD_OK, "clean_hd keeps a valid hd as it is")
+    check(heading.clean_hd(dict(HD_OK, zz=1)) == HD_OK, "clean_hd drops a key it does not know")
+    for key, bad in HD_BAD:
+        check(heading.clean_hd(dict(HD_OK, **{key: bad})) is None, f"clean_hd drops the whole hd for {key}={bad!r}")
+    check(heading.clean_hd(None) is None and heading.clean_hd([]) is None and heading.clean_hd("x") is None,
+          "clean_hd of a value that is no dict is None")
+    check(heading.clean_hd(dict(HD_OK, lag=None)) in (HD_OK, {k: v for k, v in HD_OK.items() if k != "lag"}),
+          "lag is optional")
+    f = heading.fields(heading.clean_hd(dict(HD_OK)), 30.0, 31.0, 10.0, 1_800_000_000_000)
+    check(isinstance(f, dict) and set(f) <= set(heading.AZ_KEYS), "heading.fields returns only names of AZ_KEYS")
+    if isinstance(f, dict) and f.get("az_true") is not None:
+        check(abs((f["az_true"] - (f["az_mag"] + f["az_decl"]) + 180) % 360 - 180) < 0.11,
+              "az_true is az_mag plus the declination, wrapped to 0-360")
+        check(0 <= f["az_true"] < 360 and f["az_method"] in ("camera", "top"), "az_true and az_method are in range")
+    check(heading.fields(None, 30.0, 31.0, 10.0, 1_800_000_000_000) == {}, "fields of nothing is an empty dict")
+
+
+# ---- P3 CONTRACT: pq (the picture-quality record). P3 (quality) extends this. --------------------------------------
+PQ_OK = {"v": 1, "r": "blur", "s": 0.031, "d": 0.2, "m": 100.0, "p": 150.0, "c": 0.01, "T": 0.05, "cal": 0, "re": 0}
+PQ_BAD = (
+    ("v", 2), ("r", "zzz"), ("r", 5), ("s", 20.5), ("s", -0.1), ("s", float("nan")), ("d", 1.5), ("d", -0.1),
+    ("m", 255.5), ("p", -1), ("c", 1.5), ("T", 0.019), ("T", 0.151), ("cal", 2), ("re", 10), ("re", -1),
+)
+
+
+def test_pq_contract():
+    if not P3_QUALITY_READY:
+        skipped("P3", "pq bounds and unknown keys: see test_pq_contract (set P3_QUALITY_READY)")
+        return
+    check(photo_quality.clean_pq(dict(PQ_OK)) == PQ_OK, "clean_pq keeps a valid pq as it is")
+    check(photo_quality.clean_pq(dict(PQ_OK, zz=1)) == PQ_OK, "clean_pq drops a key it does not know")
+    for key, bad in PQ_BAD:
+        check(photo_quality.clean_pq(dict(PQ_OK, **{key: bad})) is None, f"clean_pq drops the whole pq for {key}={bad!r}")
+    check(photo_quality.clean_pq(None) is None and photo_quality.clean_pq("x") is None, "clean_pq of no dict is None")
+    for code in ("ok", "soft", "blur", "dark", "bright", "flat", "cov"):
+        check(photo_quality.clean_pq(dict(PQ_OK, r=code)) is not None, f"clean_pq accepts the verdict {code}")
+        check(bool(photo_quality.label(code, lambda s: s)), f"photo_quality.label has words for {code}")
+    check(photo_quality.label("nope", lambda s: s) == "", "label of an unknown code is empty")
+    rec = server.clean_meta(dict(BASE_META, pq=dict(PQ_OK)))
+    check(rec.get("pq_r") == "blur" and rec.get("pq_s") == 0.031, "a valid pq gives pq_r and pq_s in the record")
+
+
+# ---- P2 / P3: office outputs (archive, xlsx, report) and the end-to-end page tests live in their own test files ----
+# test_phone_heading.py, test_geomag.py (P2), test_phone_quality.py (P3), test_capture_outputs.py (P4).
+
+test_columns_and_reserved()
+test_clean_meta_structure()
+test_layer_columns()
+test_pages_parse()
+test_hd_contract()
+test_pq_contract()
 
 print("ALL PASS" if not failures else f"{len(failures)} FAILED")
 app.exitQgis()

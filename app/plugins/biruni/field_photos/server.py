@@ -31,7 +31,8 @@ from urllib.parse import parse_qs, urlsplit
 from ..gps import walkfit as _wf
 from ..i18n import tr
 from ..local_server import ExclusiveServer
-from . import page_avg, page_copy, page_day, page_gnss, page_nav, page_safe, page_scan, page_shift
+from . import (heading, page_avg, page_copy, page_day, page_export, page_gnss, page_heading, page_nav, page_quality,
+               page_safe, page_scan, page_shift, photo_quality)
 from .capture import DEV_RE as CAP_DEV_RE, JOB_ID_RE, TEXT_PATTERNS, _barcode, clean_cap, clean_gps
 
 # What the phone page honours of the Tier B template keys (names as capture.schema_features gives them). The editor
@@ -160,6 +161,27 @@ def clean_meta(m, form=()):
         out["est_r"] = ws["r"]
         out["est_state"] = "open" if ws["i"] is not None else "unfitted"
         out["lat0"], out["lon0"] = lat, lon
+    # the camera direction and the picture-quality record: each cleaner returns None for anything that fails a bound
+    # (the whole record is dropped, never half of it); a cleaner that fails on hostile input must not cost the photo
+    try:
+        hd = heading.clean_hd(m.get("hd"))
+    except (ValueError, TypeError, ArithmeticError):
+        hd = None
+    if hd is not None:
+        out["hd"] = hd
+        try:
+            az = heading.fields(hd, lat, lon, out["alt"], when.timestamp() * 1000)
+        except (ValueError, TypeError, ArithmeticError):
+            az = None
+        if isinstance(az, dict):
+            out.update({k: az[k] for k in heading.AZ_KEYS if az.get(k) is not None})
+    try:
+        pq = photo_quality.clean_pq(m.get("pq"))
+    except (ValueError, TypeError, ArithmeticError):
+        pq = None
+    if pq is not None:
+        out["pq"] = pq
+        out["pq_r"], out["pq_s"] = pq.get("r"), pq.get("s")
     return out
 
 
@@ -571,7 +593,9 @@ RESERVED = {"fid", "geom", "geometry", "photo_id", "photo", "taken", "kind", "no
             "surveyor", "device_id", "job_id", "job_item",
             # location quality (dock.FIELDS, from the photo's gq record)
             "gnss_class", "gnss_sats", "gnss_l5", "gnss_cn0", "gnss_hdop", "acc68_m", "acc95_m", "gnss_flags",
-            "pos_source", "est_radius_m", "est_state"}
+            "pos_source", "est_radius_m", "est_state",
+            # camera direction (dock.FIELDS, from the photo's hd record) and picture quality (from its pq record)
+            "az_mag", "az_decl", "az_true", "az_method", "az_tilt", "az_acc", "az_lag", "pq", "pq_sharp"}
 NAME_RE = re.compile(r"^[^\W\d]\w{0,29}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -1822,8 +1846,8 @@ class PhotoServer:
                         server.events.put(("phone", agent))
                     self._send(200, server.page, "text/html; charset=utf-8")
                 elif route == "ping":
-                    self._send(200, json.dumps({"ok": True, "nl": 1, "hs": 1, "pe": 1, "sm": 1, "vt": 1, "wk": 1, "now": int(time.time() * 1000),
-                                                "eod": server.eod_hour}).encode("utf-8"))
+                    self._send(200, json.dumps({"ok": True, "nl": 1, "hs": 1, "pe": 1, "sm": 1, "vt": 1, "wk": 1, "xm": 1,
+                                                "now": int(time.time() * 1000), "eod": server.eod_hour}).encode("utf-8"))
                 elif route == "manifest.webmanifest":
                     name = (server.brand_doc.get("n") if isinstance(server.brand_doc, dict) else "") or "Biruni GIS"
                     self._send(200, json.dumps({"name": name, "short_name": name, "display": "standalone"},
@@ -2515,6 +2539,9 @@ def phone_texts(tr):
             **page_nav.texts(tr),
             **page_day.texts(tr),
             **page_copy.texts(tr),
+            **page_export.texts(tr),
+            **page_heading.texts(tr),
+            **page_quality.texts(tr),
             **page_avg.texts(tr),
             **page_gnss.texts(tr),
             # inside a building: the room code is the position
@@ -3725,6 +3752,7 @@ async function count(){if(!SENT_LOADED){SENT_LOADED=true;sent=Math.max(sent,sent
  $('handInfo').textContent=c?T.handCarry.replace('{n}',c):'';
  $('waitBox').classList.toggle('warn',hasPending);
  if(typeof updateUnsentBanner==='function')await updateUnsentBanner();
+ if(typeof xpStrip==='function'){try{await xpStrip()}catch(e){}}   /* the always-visible unsent strip (page_export.py) */
  if(typeof checkStorageSpace==='function')checkStorageSpace();
  if(typeof appWork==='function')appWork()}
 /*SEND{*/
@@ -3742,7 +3770,7 @@ async function sendItem(it){const m=await devSigned(Object.assign({},it.meta),ne
  if(r.status!==200&&j&&j.reason)return {status:r.status,reason:j.reason};
  return r.status}
 async function alive(){try{const r=await fetch('ping',{cache:'no-store',signal:within(15000)});if(!r.ok)return false;
- try{const j=await r.json();if(j&&j.nl===1)setNl(true);if(j&&j.hs===1)setHsCap(true);if(j&&j.pe===1)setPeCap(true);if(j&&j.sm===1&&typeof setSmCap==='function')setSmCap(true);if(j&&j.vt===1&&typeof setVtCap==='function')setVtCap(true);if(j&&j.wk===1&&typeof setWkCap==='function')setWkCap(true);if(j&&typeof j.now==='number')noteTime(j.now);
+ try{const j=await r.json();if(j&&j.nl===1)setNl(true);if(j&&j.hs===1)setHsCap(true);if(j&&j.pe===1)setPeCap(true);if(j&&j.sm===1&&typeof setSmCap==='function')setSmCap(true);if(j&&j.vt===1&&typeof setVtCap==='function')setVtCap(true);if(j&&j.wk===1&&typeof setWkCap==='function')setWkCap(true);if(j&&j.xm===1&&typeof setXmCap==='function')setXmCap(true);if(j&&typeof j.now==='number')noteTime(j.now);
   if(j&&typeof j.eod==='number')setEodHour(j.eod)}catch(e){}
  return true}catch(e){return false}}
 async function sendHs(h){if(!h)return;try{await fetch('hs',{method:'POST',body:JSON.stringify(h),
@@ -4613,7 +4641,8 @@ function onFix(p){const c=p.coords,first=!fix;fix={lat:c.latitude,lon:c.longitud
  $('shot').disabled=blk;$('shotHint').textContent=quotaStopped?(T.quotaStop||''):T.shoot;if(first&&navigator.vibrate)navigator.vibrate(15)}
 let gdraw=0;function showFix(){if(!fix)return;const a=Math.round(fix.acc),q=a<=8?'good':a<=20?'fair':'poor';
  $('pos').classList.remove('inroom');$('pos').textContent=fix.lat.toFixed(6)+', '+fix.lon.toFixed(6);$('acc').className='acc '+q;$('acc').textContent='± '+a+' m';if(typeof gqHead==='function')gqHead()}
-function showDir(h){$('arrow').style.transform='rotate('+Math.round(h)+'deg)';$('deg').textContent=Math.round(h)%360+'°';
+function showDir(h){if(typeof hdgShow==='function'){try{const r=hdgShow(h);if(typeof r==='number'&&isFinite(r))h=r}catch(e){}}   /* the camera direction may replace the top-edge one (page_heading.py) */
+ $('arrow').style.transform='rotate('+Math.round(h)+'deg)';$('deg').textContent=Math.round(h)%360+'°';
  if(Date.now()-gdraw>250){gdraw=Date.now();drawGuide()}}
 function onCompass(e){let h=null;if(typeof e.webkitCompassHeading==='number')h=e.webkitCompassHeading;
  else if(e.absolute&&e.alpha!=null)h=(360-e.alpha)%360;if(h!=null){compass=Math.round(h)%360;showDir(compass)}}
@@ -4654,6 +4683,10 @@ $('me').value=SURVNAME||kept('biruni-me')||'';if(SURVNAME)$('me').readOnly=true;
 $('me').oninput=()=>{if($('me').value.trim()&&$('meCard'))$('meCard').classList.remove('bad');keep('biruni-me',$('me').value.trim())};
 $('me').onchange=()=>{keep('biruni-me',$('me').value.trim());if($('meCard'))$('meCard').classList.remove('bad');tellPos(true)};
 $('share').checked=kept('biruni-share')!=='0';$('share').onchange=()=>{keep('biruni-share',$('share').checked?'1':'0');tellPos(true)};
+/* another picture for the shot in hand (a retake): a fresh position, time and direction, then the camera. Call it inside
+   a tap, the camera opens only from one. `base` is the old shot when it was stored already. False without a position. */
+function shotAgain(base){const b=pending||base;if(!b)return false;const sf=shotFix();if(!sf)return false;
+ if(!pending)pending=Object.assign({},b);pending.fix=sf;pending.at=Date.now();pending.compass=compass;$('file').click();return true}
 $('shot').onclick=()=>{if((typeof iosBlocked!=='undefined'&&iosBlocked)||(typeof quotaStopped!=='undefined'&&quotaStopped)){
   if(quotaStopped)toast(T.quotaStop||'Phone storage is full.');return}
  const sf=shotFix();if(!sf)return;if(!requireName())return;
@@ -4666,14 +4699,21 @@ $('shot').onclick=()=>{if((typeof iosBlocked!=='undefined'&&iosBlocked)||(typeof
 $('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f||!pending)return;
  if(typeof iosBlocked!=='undefined'&&iosBlocked){pending=null;return}
  const who=requireName();if(!who)return;
- const p=pending.fix,capBind=pending.cap||CAPSEL,pnote=pending.note!=null?pending.note:$('note').value.trim(),pshot=pending.shot||null,pcomp=pending.compass;
+ const p=pending.fix,capBind=pending.cap||CAPSEL,pnote=pending.note!=null?pending.note:$('note').value.trim(),pshot=pending.shot||null,
+  pbase=Object.assign({},pending,{note:pnote});   /* what shotAgain(base) needs for a retake after the item is stored */
+ let pcomp=pending.compass;
+ if(typeof hdgShot==='function'){try{const h=hdgShot(pcomp);if(typeof h==='number'&&isFinite(h))pcomp=h}catch(e){}}   /* the camera direction (page_heading.py) */
  const blob=await fitPhoto(new Blob([await f.arrayBuffer()],{type:f.type||'image/jpeg'}));
+ let pg=null;   /* the picture-quality verdict (page_quality.py); a retake leaves the pending shot for the next picture */
+ if(typeof pqGate==='function'){try{pg=await pqGate(blob)}catch(e){pg=null}if(pg&&pg.retake)return}
  const wmsg=pshot?await capShotCheck(pshot,pcomp,blob):'';
  if(typeof checkStorageSpace==='function')await checkStorageSpace(blob.size*2);
  const meta={id:uid(),lat:p.lat,lon:p.lon,acc:p.acc,alt:p.alt,heading:p.heading,compass:pending.compass,
   t:pending.at,fix_age:Math.max(0,Math.round((pending.at-p.t)/1000)),kind:kind,note:pnote,device:dev,device_id:DEVID,surveyor:who.slice(0,40),by:who.slice(0,40),sk:SURVKEY||undefined,f:pending.f,avg_n:p.n,avg_sd:p.sd,level:p.level,unit:p.unit};
  if(typeof avgMeta==='function'){const am=avgMeta(p);if(am&&typeof am==='object')Object.assign(meta,am)}
  if(typeof gqMeta==='function'){const gq=gqMeta(p);if(gq&&typeof gq==='object')meta.gq=gq}
+ if(typeof hdgMeta==='function'){try{hdgMeta(meta,f)}catch(e){}}   /* meta.hd and the better meta.compass */
+ if(pg&&pg.pq&&typeof pg.pq==='object')meta.pq=pg.pq;
  if(typeof walkShot==='function')await walkShot(meta,p);   /* poor sky and an app that counts steps: the step-placed position */
  if(typeof safeSeq==='function'){const sq=safeSeq();if(typeof sq==='number'&&isFinite(sq)&&sq>=0)meta.seq=Math.trunc(sq)}
  if(capBind){meta.cap=capBind;CAPLASTFIX={j:capBind.j,lat:p.lat,lon:p.lon,acc:p.acc};
@@ -4686,7 +4726,10 @@ $('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f
  if(mem.some(x=>x.id===saved.id)&&typeof safeRescue==='function')safeRescue(saved);
  thumb(it,'…');$('note').value='';if(!capBind)afterShot();
  tellPos(true,'shot');
- toast(wmsg?T.kept+' · '+wmsg:T.kept);count();flush();if(typeof drivePump==='function')drivePump();if(typeof mbPump==='function')mbPump()};
+ const hint=pg&&typeof pg.hint==='string'?pg.hint:'',tmsg=[wmsg,hint].filter(Boolean).join(' · ');
+ toast(tmsg?T.kept+' · '+tmsg:T.kept);
+ if(typeof pqAfter==='function'){try{pqAfter(saved||it,pg,pbase)}catch(e){}}
+ count();flush();if(typeof drivePump==='function')drivePump();if(typeof mbPump==='function')mbPump()};
 $('langBtn').onclick=()=>{const box=$('langs');box.textContent='';Object.keys(ALL).forEach(k=>{const b=document.createElement('button');
  b.type='button';b.textContent=NAMES[k]||k;b.lang=k.replace('_','-');b.classList.toggle('sel',k===LANG);
  b.onclick=()=>{keep('biruni-lang',k);setLang(k);$('sheet').classList.add('hide')};box.appendChild(b)});
@@ -4696,6 +4739,9 @@ $('sheet').onclick=e=>{if(e.target===$('sheet'))$('sheet').classList.add('hide')
 /*MOD:safe*/
 /*MOD:day*/
 /*MOD:copy*/
+/*MOD:export*/
+/*MOD:heading*/
+/*MOD:quality*/
 setLang(pick(kept('biruni-lang'))||pick(HASHL)||pick(DEF)||pick(navigator.language)||'en');
 if(typeof brBoot==='function')brBoot();
 checkIosGate();
@@ -4706,7 +4752,8 @@ try{const g=JSON.parse(kept('biruni-guide-'+ROOM)||'null');if(g)setGuide(g)}catc
 </script></body></html>"""
 
 
-_PAGE_MODULES = (page_nav, page_scan, page_gnss, page_avg, page_shift, page_safe, page_day, page_copy)
+_PAGE_MODULES = (page_nav, page_scan, page_gnss, page_avg, page_shift, page_safe, page_day, page_copy, page_export,
+                 page_heading, page_quality)
 
 
 def js_pattern(src):
@@ -4755,6 +4802,9 @@ def _compose_page():
         .replace("/*MOD:safe*/", page_safe.JS, 1)
         .replace("/*MOD:day*/", page_day.JS, 1)
         .replace("/*MOD:copy*/", page_copy.JS, 1)
+        .replace("/*MOD:export*/", page_export.JS, 1)
+        .replace("/*MOD:heading*/", page_heading.JS, 1)
+        .replace("/*MOD:quality*/", page_quality.JS, 1)
         .replace("__CAP_PATS__", cap_patterns_json(), 1)
     )
 

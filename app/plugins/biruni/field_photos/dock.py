@@ -55,7 +55,17 @@ FIELDS = (("photo_id", QMetaType.Type.QString), ("photo", QMetaType.Type.QString
           ("acc95_m", QMetaType.Type.Double), ("gnss_flags", QMetaType.Type.QString),
           # a photo the phone placed by steps under a poor sky (estimated; the office moves it when the segment closes)
           ("pos_source", QMetaType.Type.QString), ("est_radius_m", QMetaType.Type.Double),
-          ("est_state", QMetaType.Type.QString))
+          ("est_state", QMetaType.Type.QString),
+          # camera direction (the phone's `hd` record, page_heading.py; heading.fields gives the az_* record fields):
+          # magnetic and true azimuth, the declination between them, how it was read, tilt (degrees), accuracy
+          # (degrees) and the seconds between the shutter button and the camera file
+          ("az_mag", QMetaType.Type.Double), ("az_decl", QMetaType.Type.Double), ("az_true", QMetaType.Type.Double),
+          ("az_method", QMetaType.Type.QString), ("az_tilt", QMetaType.Type.Int), ("az_acc", QMetaType.Type.Double),
+          ("az_lag", QMetaType.Type.Int),
+          # picture quality at capture (the phone's `pq` record, page_quality.py): verdict code and sharpness
+          ("pq", QMetaType.Type.QString), ("pq_sharp", QMetaType.Type.Double))
+# the arrow's angle: the true direction of the camera when the phone gave one, else what older photos have
+ARROW_EXPR = 'coalesce("az_true", "compass", "heading")'
 ROOM_URL = "https://photos.biruni-gis.com/r/"
 TEAM_LAYER = "field_team_track"
 TEAM_FIELDS = (("device", QMetaType.Type.QString), ("name", QMetaType.Type.QString),
@@ -178,9 +188,9 @@ def style_layer(lyr):
                                            QColor("#0B1F1D"), QColor("#2CC5B4"))
         arrow.setOffset(QgsPointXY(0, -2.6).toQPointF())
         arrow.setDataDefinedProperty(QgsSymbolLayer.Property.Angle,
-                                     QgsProperty.fromExpression('coalesce("compass", "heading")'))
+                                     QgsProperty.fromExpression(ARROW_EXPR))
         arrow.setDataDefinedProperty(QgsSymbolLayer.Property.LayerEnabled,
-                                     QgsProperty.fromExpression('coalesce("compass", "heading") IS NOT NULL'))
+                                     QgsProperty.fromExpression(ARROW_EXPR + " IS NOT NULL"))
         sym.deleteSymbolLayer(0)
         sym.appendSymbolLayer(arrow)
         sym.appendSymbolLayer(dot)
@@ -265,7 +275,12 @@ def add_records(lyr, records):
                                 ("acc95_m", gq.get("r95")),
                                 ("gnss_flags", ",".join(gq.get("fl") or ()) or None),
                                 ("pos_source", r.get("pos_src") or None), ("est_radius_m", r.get("est_r")),
-                                ("est_state", r.get("est_state") if r.get("pos_src") else None)):
+                                ("est_state", r.get("est_state") if r.get("pos_src") else None),
+                                ("az_mag", r.get("az_mag")), ("az_decl", r.get("az_decl")),
+                                ("az_true", r.get("az_true")), ("az_method", r.get("az_method") or None),
+                                ("az_tilt", r.get("az_tilt")), ("az_acc", r.get("az_acc")),
+                                ("az_lag", r.get("az_lag")),
+                                ("pq", r.get("pq_r") or None), ("pq_sharp", r.get("pq_s"))):
                 if f.fields().indexOf(name) >= 0:
                     f[name] = value
             for name, value in (r.get("fields") or {}).items():
