@@ -50,6 +50,7 @@ class ShiftService : Service(), LocationListener, MotionGate.Callback {
     private var logic: ShiftLogic? = null
     private var veh: VehicleCore? = null
     private var walk: WalkCore? = null
+    private var warnBase = 0
     private var sensors: WalkSensors? = null
     private var sensOnAt = 0L
     private var sensClosedMs = 0L
@@ -92,7 +93,16 @@ class ShiftService : Service(), LocationListener, MotionGate.Callback {
         queue = FixQueue(this)
         blog = BatteryLog(File(filesDir, "battery.log"))
         channel()
+        dropOldLearned()
         live = this
+    }
+
+    /** Nothing is kept between shifts any more: the step length an older version learned and kept in the private preferences
+     *  file `walk-learn` is deleted, once (it is looked for, so a phone that has none is not touched). */
+    private fun dropOldLearned() {
+        try {
+            if (File(applicationInfo.dataDir, "shared_prefs/walk-learn.xml").exists()) deleteSharedPreferences("walk-learn")
+        } catch (e: Exception) { /* a locked file only stays one more start */ }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -119,7 +129,15 @@ class ShiftService : Service(), LocationListener, MotionGate.Callback {
         return START_NOT_STICKY
     }
 
+    /** A start inside a service that still holds a walk (the start command came twice): the heading reference is about to be
+     *  renewed, so the open segment closes with a reason into the old shift's queue first (state still names that shift). */
+    private fun closeOldWalk() {
+        val c = walk ?: return
+        try { store(c.stop(el(), now())) } catch (e: Exception) { /* the new shift starts all the same */ }
+    }
+
     private fun start() {
+        closeOldWalk()
         state = ShiftState.load(this)
         if (!state.on || !ShiftState.validRoom(state.rt) || !ShiftState.validShift(state.sh)) {
             stopSelf()
@@ -139,6 +157,7 @@ class ShiftService : Service(), LocationListener, MotionGate.Callback {
         gen++
         ending = false
         teardown()
+        warnBase = 0                          // a new shift counts its own warnings
         val wall = now()
         val l = ShiftLogic(state.effMode, HoursPolicy.parse(state.hours, state.tz), state.since, state.maxMs,
             if (state.lastFix > 0) state.lastFix else wall, vehicle = state.vehicle)
@@ -224,7 +243,7 @@ class ShiftService : Service(), LocationListener, MotionGate.Callback {
     private fun beginWalk(l: ShiftLogic) {
         val g = gate ?: return
         val (level, chg) = g.battery()
-        val c = WalkCore(el(), now(), g.hasSensor, level, chg, PrefsLearnStore(this))
+        val c = WalkCore(el(), now(), g.hasSensor, level, chg)
         walk = c
         flushedOnce = false
         l.walk = true
@@ -257,8 +276,13 @@ class ShiftService : Service(), LocationListener, MotionGate.Callback {
         afterStep()
     }
 
+    /** The warned stretches of this shift (accepted fixes farther from the last one than the counted steps explain); the page
+     *  shows the count. The walk may end and come back inside one shift, so what an ended walk counted is kept in warnBase. */
+    fun warnedCount(): Int = warnBase + (walk?.warned ?: 0)
+
     private fun endWalkObjects() {
         stopSensors()
+        walk?.let { warnBase += it.warned }
         walk = null
         pendingFixes.clear()
         answerWaiters()
