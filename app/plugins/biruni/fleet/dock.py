@@ -21,7 +21,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QCo
 
 from ..i18n import is_rtl, tr
 from ..ui_kit.dialogs import run_dialog
-from . import alerts, report, start, trips
+from . import alerts, report, roadcache, start, trips         # [roads] roadcache
 from .visits import day_visits
 from .appearance import Part as LookPart, chip_icon          # [fleet look]
 from .layer import COLORS, VehicleLayer, to_map_crs
@@ -272,6 +272,7 @@ class FleetDock(QDockWidget):
         self._pops = []
         self._shown_trip = []
         self._trip_cache = {}
+        self._trip_rows, self._trip_devs = [], []          # [roads] the trips of the table and the vehicle of each
         self._empty = True
         self._pop_timer = QTimer(self)
         self._pop_timer.setSingleShot(True)
@@ -460,6 +461,13 @@ class FleetDock(QDockWidget):
         self.replay.build()
         # <<< package C
 
+        # >>> package R: trips drawn on the roads (the switch, the seventh column and the note of the Trips tab)
+        from .roads_part import Part as RoadsPart
+
+        self.roads = RoadsPart(self)
+        self.roads.build()
+        # <<< package R
+
         # the empty state
         empty = QFrame()
         empty.setObjectName("GpsCard")
@@ -530,6 +538,7 @@ class FleetDock(QDockWidget):
                                                                               "Top speed (km/h)", "Stops")])
         self.trip_xlsx.setText(tr("Export to Excel"))
         self.replay.retext()                # package C
+        self.roads.retext()                 # [roads]
         self.e_title.setText(tr("No vehicles yet"))
         self.e_sub.setText(tr("Vehicles appear here as soon as a driver starts a shift."))
         for lab, text in zip(self.e_steps, (tr("Press «Start vehicle tracking» and show the code to the drivers."),
@@ -608,6 +617,7 @@ class FleetDock(QDockWidget):
             self._store = TrackStore(folder)
             try:
                 self.model.log.purge(keep_days(folder))
+                roadcache.purge(folder, keep_days(folder))          # [roads] the matched lines follow the tracks' retention
                 fp = self._fp()
                 if fp is not None:
                     names = {r["dev"]: r["name"] for r in fp._get_presence().rows() if r.get("name")}
@@ -651,6 +661,7 @@ class FleetDock(QDockWidget):
     def closeEvent(self, event):  # noqa: N802
         self._clock.stop()
         self._sync_watching()
+        self.roads.clear_memory()           # [roads] the road data of OpenStreetMap lives only while the panel is open
         super().closeEvent(event)
 
     def eventFilter(self, obj, event):  # noqa: N802
@@ -939,7 +950,7 @@ class FleetDock(QDockWidget):
         self._clear_trip()
         t = self.trip_table
         t.setRowCount(0)
-        self._trip_rows = []
+        self._trip_rows, self._trip_devs = [], []           # [roads]
         if self._store is None:
             self.trip_sum.setText("")
             return
@@ -973,6 +984,7 @@ class FleetDock(QDockWidget):
                 it.setTextAlignment(int(Qt.AlignmentFlag.AlignCenter if c else Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeading))
                 t.setItem(i, c, it)
         self._trip_rows = [x[3] for x in rows]
+        self._trip_devs = [x[1] for x in rows]              # [roads]
         tot = trips.totals([x[3] for x in rows], [s for r in res.values() for s in r["stops"]], [g for r in res.values() for g in r["gaps"]])
         if not rows:
             self.trip_sum.setText(tr("No trips on this day."))
@@ -981,14 +993,17 @@ class FleetDock(QDockWidget):
             if tot["partial"]:
                 text += "\n" + tr("Some of the way is unknown, so the distance is a lower bound.")
             self.trip_sum.setText(text)
+        self.roads.after_rows(rows, dev or "")              # [roads] the seventh column, and the day matched in the background
 
     def _trip_selected(self):
         rows = self.trip_table.selectionModel().selectedRows()
         if rows and 0 <= rows[0].row() < len(self._trip_rows):
-            self.draw_trip(self._trip_rows[rows[0].row()])
+            i = rows[0].row()
+            self.draw_trip(self._trip_rows[i], self.roads.on_select(self._trip_devs[i], self._trip_rows[i]))     # [roads]
 
-    def draw_trip(self, trip):
-        """The trip on the map: recorded parts solid, unknown parts dashed, and the map moves to it."""
+    def draw_trip(self, trip, match=None, zoom=True):
+        """The trip on the map: recorded parts solid, unknown parts dashed, and the map moves to it. match: the trip's match to
+        the roads (roads_part), drawn instead of the straight recorded line; zoom=False leaves the map where it is."""
         self._clear_trip()
         canvas = self.iface.mapCanvas()
         box = None
@@ -996,13 +1011,14 @@ class FleetDock(QDockWidget):
             lines = [[QgsPointXY(x, y) for x, y in s["coords"]] for s in trip["segments"] if s["kind"] == kind and len(s["coords"]) > 1]
             if not lines:
                 continue
-            rb = QgsRubberBand(canvas, Qgis.GeometryType.Line)
-            rb.setColor(QColor(color))
-            rb.setWidth(4)
-            rb.setLineStyle(style)
             geom = QgsGeometry.fromMultiPolylineXY(lines)
-            rb.setToGeometry(geom, WGS84)
-            self._shown_trip.append(rb)
+            if not (kind == "rec" and match is not None):    # [roads] a matched trip is drawn by the roads part below
+                rb = QgsRubberBand(canvas, Qgis.GeometryType.Line)
+                rb.setColor(QColor(color))
+                rb.setWidth(4)
+                rb.setLineStyle(style)
+                rb.setToGeometry(geom, WGS84)
+                self._shown_trip.append(rb)
             xf = QgsCoordinateTransform(WGS84, canvas.mapSettings().destinationCrs(), QgsProject.instance().transformContext())
             g2 = QgsGeometry(geom)
             g2.transform(xf)
@@ -1019,7 +1035,9 @@ class FleetDock(QDockWidget):
             mk.setPenWidth(3)
             mk.setColor(QColor("#2B7FFF"))
             self._shown_trip.append(mk)
-        if box is not None and not box.isNull():
+        if self.roads.enabled():                                                            # [roads]
+            self._shown_trip += self.roads.items(trip, match, canvas)                       # [roads]
+        if zoom and box is not None and not box.isNull():
             box.scale(1.3)
             canvas.setExtent(box)
             canvas.refresh()
@@ -1175,7 +1193,7 @@ class FleetDock(QDockWidget):
             types = {d: v.get("type", "") for d, v in look.items() if v.get("type")}
             pl = self.model.places
             visits = (day_visits(self._store, list(summary), day, pl.inside) if pl else None)
-            report.write_workbook(path, day, summary, day_alerts, types=types, visits=visits)
+            report.write_workbook(path, day, summary, day_alerts, types=types, visits=visits, roads=self.roads.report_data(summary, day))     # [roads]
         except PermissionError:
             self._say(tr("The file is open in another program. Close it and try again."))
             return None
@@ -1201,6 +1219,7 @@ class FleetDock(QDockWidget):
         self._drop_marker()
         self.look.shutdown()                # [fleet look]
         self.replay.shutdown()              # package C
+        self.roads.shutdown()               # [roads]
         self.layer.remove()
         self.layer.disconnect_project()
         try:

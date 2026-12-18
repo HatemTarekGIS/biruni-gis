@@ -196,7 +196,8 @@ def build_day(records, day=None, tz=None):
     Returns {"trips": [...], "stops": [...], "gaps": [...], "totals": {...}}. A trip: t0, t1, dur_s, dist_m, dist_km,
     top_kmh, avg_kmh, lat0/lon0/lat1/lon1, n_pts, stops (inside the trip), stop_s, gaps, unknown_s, partial (some of
     the way is unknown, so dist_m is a lower bound), open (the data ends while it goes on), why (park, gap, break, data),
-    segments [{"kind": "rec"|"gap", "coords": [(lon, lat), ...]}]. A stop: t0, t1, dur_s, lat, lon.
+    segments [{"kind": "rec"|"gap", "coords": [(lon, lat), ...]}] (a "rec" one also carries, point by point, "ts" times in ms, "acc"
+    accuracies in m or None, and "cnt" 1 for each hop counted in dist_m: the road matching reads them). A stop: t0, t1, dur_s, lat, lon.
     """
     pos, alive, markers, evs = clean(records)
     breaks = [e["t"] for e in evs if e["ev"] in ("pause", "end")]
@@ -235,7 +236,7 @@ def build_day(records, day=None, tz=None):
         p = pos[i]
         return {"t0": p["t"], "lat0": p["lat"], "lon0": p["lon"], "dist_m": 0.0, "speeds": [], "stops": [], "gaps": [],
                 "unknown_s": 0.0, "partial": False, "n_pts": 1, "sh": p["sh"], "last": i,
-                "segments": [{"kind": "rec", "coords": [(p["lon"], p["lat"])]}]}
+                "segments": [{"kind": "rec", "coords": [(p["lon"], p["lat"])], "ts": [p["t"]], "acc": [p["acc"]], "cnt": []}]}   # [roads] ts, acc, cnt
 
     def add_speeds(trip, i):
         """What item i vouches for: the top since the last item (vm), the instant speed, else the hop's own."""
@@ -295,7 +296,7 @@ def build_day(records, day=None, tz=None):
                 cur["unknown_s"] += gap_s
                 cur["gaps"].append({"t0": prev["t"], "t1": p["t"], "dur_s": round(gap_s)})
                 cur["segments"] += [{"kind": "gap", "coords": [(prev["lon"], prev["lat"]), (p["lon"], p["lat"])]},
-                                    {"kind": "rec", "coords": [(p["lon"], p["lat"])]}]
+                                    {"kind": "rec", "coords": [(p["lon"], p["lat"])], "ts": [p["t"]], "acc": [p["acc"]], "cnt": []}]   # [roads]
                 cur["n_pts"] += 1
                 cur["last"] = i
                 add_speeds(cur, i)
@@ -327,10 +328,16 @@ def build_day(records, day=None, tz=None):
             cur["n_pts"] += 1
             cur["last"] = i
             cur["segments"][-1]["coords"].append((p["lon"], p["lat"]))
+            counted = 0                     # [roads] whether this hop is in dist_m, so a road length covers the same hops
             if mv[i - 1]:
                 d = metres(a["lat"], a["lon"], p["lat"], p["lon"])
                 if d / max(1.0, (p["t"] - a["t"]) / 1000.0) <= MAX_SPEED_MS:
                     cur["dist_m"] += d
+                    counted = 1
+            rec = cur["segments"][-1]       # [roads]
+            rec["ts"].append(p["t"])        # [roads]
+            rec["acc"].append(p["acc"])     # [roads]
+            rec["cnt"].append(counted)      # [roads]
             add_speeds(cur, i)
         if moving:
             if pend is not None:

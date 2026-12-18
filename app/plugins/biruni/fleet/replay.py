@@ -147,6 +147,7 @@ class ReplayDay:
         self.colors = {}
         self.n_points = 0
         self.skipped = 0                # vehicles left out because a cap was reached
+        self.paths = {}                 # [roads] dev -> roadmatch.PathSet: where a moving vehicle is along the matched roads
         self._first = self._last = None
         if names:
             self.set_names(names)
@@ -160,6 +161,14 @@ class ReplayDay:
 
     def set_colors(self, colors):
         self.colors = {d: clean_color(c) for d, c in (colors or {}).items() if isinstance(d, str) and clean_color(c)}
+
+    def set_paths(self, dev, paths):
+        """[roads] Inside a moving hop the place is taken along the roads of the matched trip when `paths` (anything with
+        at(t_ms) -> (lat, lon, cog) or None) knows the moment; None removes them."""
+        if paths is None:
+            self.paths.pop(dev, None)
+        elif isinstance(dev, str):
+            self.paths[dev] = paths
 
     # ---- filling
     @property
@@ -241,18 +250,23 @@ class ReplayDay:
         n = len(tr.t)
         t_i = tr.t[i]
         code = tr.st[i]
+        road_cog = None                                                                       # [roads]
         if i < n - 1 and tr.cont[i]:
             f = (t - t_i) / (tr.t[i + 1] - t_i)
             lat = tr.lat[i] + (tr.lat[i + 1] - tr.lat[i]) * f
             lon = tr.lon[i] + (tr.lon[i + 1] - tr.lon[i]) * f
             status = "moving" if tr.mv[i] else ("parked" if code == 3 else "stopped")
+            road = self.paths.get(dev) if tr.mv[i] else None                                  # [roads]
+            q = road.at(t) if road is not None else None                                     # [roads]
+            if q is not None:                                                                 # [roads] along the matched roads
+                lat, lon, road_cog = q
         else:
             lat, lon = tr.lat[i], tr.lon[i]
             status = self._hold(tr, i, t)
         name = self.label(dev)
         speed = float(tr.spd[i]) if status == "moving" else 0.0
         return {"dev": dev, "name": name, "label": name, "status": status, "lat": lat, "lon": lon, "source": "measured",
-                "frozen": False, "cog": float(tr.cog[i]), "speed": speed, "kmh": speed * 3.6 if status == "moving" else None,
+                "frozen": False, "cog": float(tr.cog[i]) if road_cog is None else road_cog, "speed": speed, "kmh": speed * 3.6 if status == "moving" else None,
                 "state": {0: "", 1: "m", 2: "s", 3: "p"}[code], "since_s": max(0.0, (t - t_i) / 1000.0), "t": t_i,
                 "vtype": self.types.get(dev, ""), "color": self.colors.get(dev) or default_color(dev), "open": 0}
 

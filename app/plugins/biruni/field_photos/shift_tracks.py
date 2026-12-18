@@ -17,6 +17,7 @@ import json
 import math
 import os
 import re
+import shutil
 import threading
 import time
 
@@ -196,6 +197,7 @@ class TrackStore:
             except ValueError:
                 continue
             if d < cut:
+                shutil.rmtree(os.path.join(self.folder, "fleet", "roadmatch", day), ignore_errors=True)    # [roads] the matched lines of that day
                 folder = os.path.join(self.root, day)
                 for name in os.listdir(folder):
                     try:
