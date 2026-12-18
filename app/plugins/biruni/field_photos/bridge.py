@@ -1019,6 +1019,7 @@ function hello(m,how){if(!m||typeof m!=='object')return;const trusted=!ID.pin||!
  if(m&&m.pe===1&&typeof setPeCap==='function')setPeCap(true);
  if(m&&m.sm===1&&typeof setSmCap==='function')setSmCap(true);
  if(m&&m.vt===1&&typeof setVtCap==='function')setVtCap(true);
+ if(m&&m.wk===1&&typeof setWkCap==='function')setWkCap(true);
  if(m&&typeof m.now==='number')noteTime(m.now,how==='signed'?'signed':how==='chan'?'chan':'weak');
  if(m&&typeof m.eod==='number'&&typeof setEodHour==='function')setEodHour(m.eod);
  /* the tunnel and relay hosts the PC names are signed on their own: an unauthenticated hello cannot send the phone elsewhere */
@@ -1409,7 +1410,7 @@ async function signedTun(){
  const m={t:'tun',h:CFG.tun,tt:CFG.tt||0};await SIG._sign(m);return m}
 function rhelloObj(sid){const v=v2Fields();
  return {t:'rhello',sid:sid,kinds:CFG.kinds,lang:CFG.lang,form:CFG.form||[],pk:CFG.pk||'',rl:CFG.rl||null,
-  pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',tt:CFG.tt||0,tp:CFG.tp||0,org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,vt:1,...drOf(),now:Date.now(),eod:CFG.eod??18,cv:v.cv,sq:v.sq}}
+  pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',tt:CFG.tt||0,tp:CFG.tp||0,org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,vt:1,wk:1,...drOf(),now:Date.now(),eod:CFG.eod??18,cv:v.cv,sq:v.sq}}
 const ports=new Set();let GUIDE_TXT='{"v":0,"items":[]}',GV=0,BRL_MSG='';   /* every phone: on its own channel, or carried */
 async function brandLogo(g){let h='';try{const b=g&&g.br&&JSON.parse(g.br.l);h=b&&b.lg&&b.lg.h||''}catch(e){}
  if(!h){BRL_MSG='';return}if(BRL_MSG){try{if(JSON.parse(BRL_MSG).h===h)return}catch(e){}}
@@ -1532,7 +1533,7 @@ function serve(ch,end,pc){ch.binaryType='arraybuffer';const P={send:s=>ch.send(s
     if(m.t==='hi'&&typeof m.e==='string'&&m.e.length<200&&!v.key){const kp=await E2E.pair();v.key=await E2E.key(kp.kp,m.e);ports.add(v.P);
      const g=await IDSIGN('BRH1|'+m.e+'|'+kp.pub)||{};
      const v2=v2Fields(),ho={t:'hello',kinds:CFG.kinds,lang:CFG.lang,
-      form:CFG.form||[],pk:CFG.pk||'',rl:CFG.rl||null,pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',tt:CFG.tt||0,tp:CFG.tp||0,org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,vt:1,...drOf(),now:Date.now(),eod:CFG.eod??18,cv:v2.cv,sq:v2.sq,e:kp.pub};
+      form:CFG.form||[],pk:CFG.pk||'',rl:CFG.rl||null,pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',tt:CFG.tt||0,tp:CFG.tp||0,org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,vt:1,wk:1,...drOf(),now:Date.now(),eod:CFG.eod??18,cv:v2.cv,sq:v2.sq,e:kp.pub};
      const g3=await IDSIGN('BRH3|'+m.e+'|'+kp.pub+'|'+await shx(JSON.stringify(ho)))||{};
      ch.send(JSON.stringify({t:'fwd',to:v.id,m:JSON.stringify(Object.assign(ho,{ip:g.pub,is:g.sig,is3:g3.sig}))}));
       tell({type:'phone',ua:String(m.ua||'').slice(0,160),via:true});if(GV)v.P.send('{"t":"guide","g":'+GUIDE_TXT+'}');if(BRL_MSG)v.P.send(BRL_MSG)}
@@ -1541,7 +1542,7 @@ function serve(ch,end,pc){ch.binaryType='arraybuffer';const P={send:s=>ch.send(s
    if(p[0]===0)await handle(v.P,dec.decode(p.slice(1)));else await handle(v.P,p.slice(1).buffer)}).catch(()=>{})};
  const gone=id=>{const v=carried.get(id);if(v){ports.delete(v.P);carried.delete(id)}};
  ch.onopen=()=>{ports.add(P);ch.send(JSON.stringify({t:'hello',kinds:CFG.kinds,lang:CFG.lang,form:CFG.form||[],
-  pk:CFG.pk||'',rl:CFG.rl||null,pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',tt:CFG.tt||0,tp:CFG.tp||0,org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,vt:1,...drOf(),now:Date.now(),eod:CFG.eod??18}));
+  pk:CFG.pk||'',rl:CFG.rl||null,pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',tt:CFG.tt||0,tp:CFG.tp||0,org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,vt:1,wk:1,...drOf(),now:Date.now(),eod:CFG.eod??18}));
    if(GV)ch.send('{"t":"guide","g":'+GUIDE_TXT+'}');if(BRL_MSG)ch.send(BRL_MSG)};
  ch.onclose=()=>{ports.delete(P);for(const id of [...carried.keys()])gone(id);end()};
  ch.onmessage=e=>{

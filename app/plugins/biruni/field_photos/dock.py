@@ -52,7 +52,10 @@ FIELDS = (("photo_id", QMetaType.Type.QString), ("photo", QMetaType.Type.QString
           ("gnss_class", QMetaType.Type.QString), ("gnss_sats", QMetaType.Type.Int),
           ("gnss_l5", QMetaType.Type.Int), ("gnss_cn0", QMetaType.Type.Double),
           ("gnss_hdop", QMetaType.Type.Double), ("acc68_m", QMetaType.Type.Double),
-          ("acc95_m", QMetaType.Type.Double), ("gnss_flags", QMetaType.Type.QString))
+          ("acc95_m", QMetaType.Type.Double), ("gnss_flags", QMetaType.Type.QString),
+          # a photo the phone placed by steps under a poor sky (estimated; the office moves it when the segment closes)
+          ("pos_source", QMetaType.Type.QString), ("est_radius_m", QMetaType.Type.Double),
+          ("est_state", QMetaType.Type.QString))
 ROOM_URL = "https://photos.biruni-gis.com/r/"
 TEAM_LAYER = "field_team_track"
 TEAM_FIELDS = (("device", QMetaType.Type.QString), ("name", QMetaType.Type.QString),
@@ -260,7 +263,9 @@ def add_records(lyr, records):
                                 ("gnss_l5", gq.get("l5")), ("gnss_cn0", gq.get("cn")),
                                 ("gnss_hdop", gq.get("hd")), ("acc68_m", gq.get("r68")),
                                 ("acc95_m", gq.get("r95")),
-                                ("gnss_flags", ",".join(gq.get("fl") or ()) or None)):
+                                ("gnss_flags", ",".join(gq.get("fl") or ()) or None),
+                                ("pos_source", r.get("pos_src") or None), ("est_radius_m", r.get("est_r")),
+                                ("est_state", r.get("est_state") if r.get("pos_src") else None)):
                 if f.fields().indexOf(name) >= 0:
                     f[name] = value
             for name, value in (r.get("fields") or {}).items():
@@ -283,6 +288,48 @@ def add_records(lyr, records):
             team.notify_added(lyr, added)  # a layer shared in a team room: the others get the phone's points too
             return added
         return []
+    finally:
+        if sub:
+            lyr.setSubsetString(sub)
+
+
+def update_photo_positions(lyr, records):
+    """Move the features of step-placed photos the office re-placed (PhotoStore.adjust_pos): the point, the error
+    radius, the state and the accuracy column. Only features whose record carries pos_src "steps" are touched; the
+    others, and every other attribute, stay as they are. Returns how many features changed."""
+    recs = {r["id"]: r for r in records or () if isinstance(r, dict) and r.get("pos_src") == "steps"}
+    if not recs:
+        return 0
+    sub = lyr.subsetString()
+    if sub:
+        lyr.setSubsetString("")
+    try:
+        names = ("pos_source", "est_radius_m", "est_state", "accuracy_m")
+        if any(lyr.fields().indexOf(n) < 0 for n in names):
+            lyr.dataProvider().addAttributes([QgsField(n, t) for n, t in FIELDS if lyr.fields().indexOf(n) < 0])
+            lyr.updateFields()
+        idx = {n: lyr.fields().indexOf(n) for n in names}
+        geoms, attrs = {}, {}
+        for f in lyr.getFeatures():
+            r = recs.get(f["photo_id"])
+            if r is None:
+                continue
+            chg = {idx["pos_source"]: "steps", idx["est_radius_m"]: r.get("est_r"), idx["est_state"]: r.get("est_state")}
+            if r.get("est_r") is not None:
+                chg[idx["accuracy_m"]] = r["est_r"]
+            attrs[f.id()] = {k: v for k, v in chg.items() if k >= 0 and f.attribute(k) != v}
+            g = f.geometry()
+            if g.isNull() or abs(g.asPoint().x() - r["lon"]) > 1e-9 or abs(g.asPoint().y() - r["lat"]) > 1e-9:
+                geoms[f.id()] = QgsGeometry.fromPointXY(QgsPointXY(r["lon"], r["lat"]))
+        attrs = {k: v for k, v in attrs.items() if v}
+        if attrs:
+            lyr.dataProvider().changeAttributeValues(attrs)
+        if geoms:
+            lyr.dataProvider().changeGeometryValues(geoms)
+        if attrs or geoms:
+            lyr.updateExtents()
+            lyr.triggerRepaint()
+        return len(set(attrs) | set(geoms))
     finally:
         if sub:
             lyr.setSubsetString(sub)
@@ -2489,6 +2536,12 @@ class FieldPhotosDock(QDockWidget):
             elif kind in ("gap", "shev", "beat"):
                 self._shift_store({"gap": "add_gap", "shev": "add_event", "beat": "add_beat"}[kind], value)
                 self._fleet_feed(kind, value)
+                self._note_walk(kind, value)
+            elif kind in ("walk", "still"):
+                # a walker's steps between two fixes, or a standing beat: kept like the rest of the shift, redrawn
+                # with it; never handed to the Vehicles panel (it is about vehicles)
+                self._shift_store({"walk": "add_walk", "still": "add_still"}[kind], value)
+                self._note_walk(kind, value)
             elif kind == "hs":
                 self._on_hs(value)
             elif kind == "drive":
@@ -2600,6 +2653,8 @@ class FieldPhotosDock(QDockWidget):
             return
         from .shift_tracks import _day
 
+        if what == "add_walk" and item.get("e") == 1:
+            self._reconcile_steps(item.get("id"), item.get("sh"))     # a segment was closed: its photos may move
         dirty = self.__dict__.setdefault("_shift_dirty", {})
         dirty[(item["id"], _day(item["t"]))] = item.get("name") or ""
         if not hasattr(self, "_shift_timer"):
@@ -2609,6 +2664,63 @@ class FieldPhotosDock(QDockWidget):
             self._shift_timer.timeout.connect(self._redraw_shifts)
         if not self._shift_timer.isActive():
             self._shift_timer.start()
+
+    def _reconcile_steps(self, device_id=None, sh=None, ids=None):
+        """Photos the phone placed by steps are moved to where the closed segment says (either order: the closing
+        chunk after the photo, or the photo after the chunk). The layer and the table follow."""
+        from .shift_tracks import reconcile_photos
+
+        st = getattr(self, "_tracks", None)
+        if st is None or self.server is None:
+            return []
+        try:
+            moved = reconcile_photos(st, self.server.store, device_id, sh, ids)
+        except (OSError, KeyError, TypeError, ValueError):
+            return []
+        if moved:
+            lyr = self._live_layer()
+            if lyr is not None:
+                try:
+                    update_photo_positions(lyr, moved)
+                except OSError:
+                    pass
+            for r in moved:
+                if r["id"] in self._photo_records:
+                    self._photo_records[r["id"]] = r
+        return moved
+
+    def _note_walk(self, kind, item):
+        """What the team list says about a walker: standing ("here", no GPS) until a later item shows movement, and
+        the saving mode its phone announced. Kept in memory only; a new shift starts clean."""
+        info = self.__dict__.setdefault("_walk_info", {})
+        dev, t = item.get("id"), item.get("t") or 0
+        if not isinstance(dev, str) or (dev not in info and len(info) >= 512):
+            return
+        cur = info.setdefault(dev, {"here": 0, "saver": False})
+        if kind == "still":
+            cur["here"] = max(cur["here"], t)
+        elif kind == "walk" and t >= cur["here"]:
+            cur["here"] = 0
+        elif kind == "shev":
+            ev = item.get("ev")
+            if ev == "saver":
+                cur["saver"] = True
+            elif ev in ("saveroff", "start", "end"):
+                cur["saver"] = False
+                if ev != "saveroff":
+                    cur["here"] = 0
+
+    def _walk_text(self, key):
+        """The team list's words for a walker's state: '' when there is nothing to say."""
+        cur = getattr(self, "_walk_info", {}).get(key)
+        if not cur:
+            return ""
+        parts = []
+        if cur["here"]:
+            parts.append(tr("Here (standing, no GPS)"))
+        if cur["saver"]:
+            parts.append(tr("Saving mode"))
+        return " · ".join(parts)
 
     def _fleet_feed(self, kind, item):
         """Hand a shift item to the Vehicles panel, only once that panel has been opened (its module is then loaded)."""
@@ -2880,6 +2992,10 @@ class FieldPhotosDock(QDockWidget):
             trk_txt = _tracking_mode_text(r.get("tm"), policy_active=r.get("policy_active", False), heard=bool(r["at"]))
             if r.get("sf") in (1, 2) and r["connected"]:
                 trk_txt += " · " + (tr("Shift recording (page, screen on)") if r["sf"] == 1 else tr("Shift recording (Biruni app)"))
+            if r["connected"]:
+                wt = self._walk_text(r["key"])
+                if wt:
+                    trk_txt += " · " + wt
             age_txt = _pos_age_text(r.get("pos_at"), now)
             it = QTreeWidgetItem([
                 r["name"],
@@ -3599,6 +3715,13 @@ class FieldPhotosDock(QDockWidget):
         except OSError as e:
             self._say(tr("Photo saved, but not added to the map ({e}). It is added next time.").format(e=e), "warn")
             return
+        steps = [r["id"] for r in records if r.get("pos_src") == "steps"]
+        if steps:       # a step-placed photo that comes after its segment was closed is placed at once
+            if getattr(self, "_tracks", None) is None and self.server is not None:
+                from .shift_tracks import TrackStore
+
+                self._tracks = TrackStore(self.server.store.folder)
+            self._reconcile_steps(ids=set(steps))
         seen_ids = getattr(self, "_seen_photo_ids", None)
         if seen_ids is None:
             self._seen_photo_ids = seen_ids = set()

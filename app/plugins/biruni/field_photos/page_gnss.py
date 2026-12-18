@@ -61,6 +61,15 @@ CSS = (
     "text-decoration:underline;cursor:pointer}"
     "#gqCard .gqlongbox{margin-top:8px;padding:10px 12px;border-radius:12px;background:var(--soft)}"
     "#gqCard .gqlongbox .gqtxt{margin:0 0 8px}"
+    "#gqCard .wrbox{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--soft)}"
+    "#gqCard .wrbox .wrh{margin:0 0 4px;font-size:14px;font-weight:700;color:var(--text)}"
+    "#gqCard .wrbox .gqtxt{margin-top:6px}"
+    "#gqCard .wrchk{display:flex;align-items:flex-start;gap:8px;margin-top:10px;font-size:13px;color:var(--text);line-height:1.45}"
+    "#gqCard .wrchk input{margin-top:2px;flex:none}"
+    "#gqCard .wrlive{font-variant-numeric:tabular-nums;color:var(--text);font-weight:600}"
+    "#gqCard .wrlive bdi{direction:ltr;unicode-bidi:isolate}"
+    "#gqCard .wrmsg{color:var(--dim)}#gqCard .wrmsg.bad{color:var(--poor)}"
+    "#gqCard .wrbox .gqpair{margin-top:10px}"
     "#gqCard textarea{width:100%;margin-top:10px;min-height:120px;border:1px solid var(--line);border-radius:12px;"
     "background:var(--bg);color:var(--text);padding:8px;font-size:12px;direction:ltr;box-sizing:border-box}"
 )
@@ -110,7 +119,16 @@ HTML = (
     '</div>'
     '<div class="gqmore" id="gqMoreWrap"><button class="gqlink" id="gqMore" type="button" aria-expanded="false"></button>'
     '<div class="gqlongbox hide" id="gqLongBox"><div class="gqtxt" id="gqLongTxt"></div>'
-    '<button class="ghost" id="gqBtnLong" type="button"></button></div></div>'
+    '<button class="ghost" id="gqBtnLong" type="button"></button></div>'
+    '<div class="wrbox hide" id="wrBox"><div class="wrh" id="wrTitle"></div><div class="gqtxt" id="wrTxt"></div>'
+    '<label class="wrchk"><input type="checkbox" id="wrWake" checked><span id="wrWakeTxt"></span></label>'
+    '<div class="gqtxt wrlive" id="wrLive" aria-live="polite"></div>'
+    '<div class="gqtxt wrmsg hide" id="wrMsg" aria-live="polite"></div>'
+    '<div class="gqpair"><button class="primary" id="wrStart" type="button"></button>'
+    '<button class="ghost hide" id="wrStop" type="button"></button>'
+    '<button class="ghost hide" id="wrShare" type="button"></button>'
+    '<button class="ghost hide" id="wrDel" type="button"></button></div></div>'
+    '</div>'
     '</div>'
 )
 
@@ -251,7 +269,7 @@ function gqRenderAvg(est,key){
  if(open&&est){e.textContent=gqEstText(est,true);const tg=document.createElement('span');tg.className='gqtag';tg.textContent=T.gqUncal||'';e.appendChild(tg)}
  const bat=!!(open&&gqApp()&&GQ.act&&GQ.actFull);b.classList.toggle('hide',!bat);b.textContent=bat?(T.gqBattery||''):''}
 /* ---- the app: start and stop the receiver monitor, take its events ---- */
-function gqAppReady(caps){GQ.app=Array.isArray(caps)&&caps.includes('gnss1');GQ.share=Array.isArray(caps)&&caps.includes('share1');
+function gqAppReady(caps){WR.cap=Array.isArray(caps)&&caps.includes('wrec1');GQ.app=Array.isArray(caps)&&caps.includes('gnss1');GQ.share=Array.isArray(caps)&&caps.includes('share1');
  if(!GQ.app){gqCardDraw();return}
  appCall('gnssInfo').then(r=>{if(r&&r.ok)GQ.info=r;gqDraw()});
  gqTick();gqDraw()}
@@ -347,7 +365,65 @@ function gqCardDraw(){const c=$('gqCard');if(!c)return;
  /* the thorough check: only behind a quiet link, never offered while a check runs, never started by the page itself */
  $('gqMoreWrap').classList.toggle('hide',busy);
  const open=!!GQ.more&&!busy;$('gqMore').textContent=T.gqMore||'More options';$('gqMore').setAttribute('aria-expanded',open?'true':'false');
- $('gqLongBox').classList.toggle('hide',!open);$('gqLongTxt').textContent=T.gqLongTxt||'';$('gqBtnLong').textContent=T.gqLongGo||'Start the thorough check'}
+ $('gqLongBox').classList.toggle('hide',!open);$('gqLongTxt').textContent=T.gqLongTxt||'';$('gqBtnLong').textContent=T.gqLongGo||'Start the thorough check';
+ wrDraw();if(open&&WR.cap&&!WR.st)wrState()}
+/* ---- the trial recorder (cap wrec1, bridge op walkRec): a plain file of the phone's own GPS, steps and turning, kept on the phone ---- */
+const WR={cap:false,st:null,msg:'',bad:false,arm:0,busy:false,tick:0};
+function wrOpen(){return !!(WR.cap&&gqApp()&&GQ.more&&!GQ.probe.on)}
+function wrFmtT(ms){const s=Math.max(0,Math.floor((+ms||0)/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;
+ return gqIso((h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0'))}
+function wrFmtSize(b){b=+b||0;return gqIso(b>=1048576?(b/1048576).toFixed(1)+' MB':Math.max(1,Math.round(b/1024))+' KB')}
+function wrWhy(w){return (typeof w==='string'&&T['wrWhy_'+w])||''}
+function wrErr(e){return (typeof e==='string'&&T['wrErr_'+e])||T.wrErrOther||'The recording did not start.'}
+async function wrState(){if(!WR.cap||!gqApp())return;
+ const r=await appCall('walkRec',{cmd:'state'});
+ if(r&&r.ok){WR.st=r}else if(r&&r.err==='hidden'){}else if(r&&r.ok===false){WR.st=null}
+ wrDraw()}
+function wrDraw(){const box=$('wrBox');if(!box)return;
+ const show=wrOpen();box.classList.toggle('hide',!show);if(!show)return;
+ const st=WR.st,on=!!(st&&st.on),have=!!(st&&st.have&&!on);
+ $('wrTitle').textContent=T.wrTitle||'Walking trial recording';
+ $('wrTxt').textContent=T.wrTxt||'';
+ $('wrWakeTxt').textContent=T.wrWake||'';$('wrWake').disabled=on;
+ if(on&&st&&typeof st.wake==='boolean')$('wrWake').checked=st.wake;
+ const live=$('wrLive');
+ if(on){live.textContent=(T.wrLive||'Recording {t} · {f} GPS fixes · {s} steps · {k}').replace('{t}',wrFmtT(st.el)).replace('{f}',+st.fixes||0).replace('{s}',+st.steps||0).replace('{k}',wrFmtSize(st.bytes))}
+ else if(have){live.textContent=(T.wrKept||'Saved on this phone: {k}').replace('{k}',wrFmtSize(st.size))}
+ else live.textContent='';
+ live.classList.toggle('hide',!live.textContent);
+ const m=$('wrMsg'),mt=WR.msg;m.textContent=mt;m.classList.toggle('hide',!mt);m.classList.toggle('bad',!!(mt&&WR.bad));
+ $('wrStart').textContent=have?(T.wrAgain||'Record again'):(T.wrStart||'Start recording');
+ $('wrStop').textContent=T.wrStop||'Stop';$('wrShare').textContent=T.wrShare||'Share the file';
+ $('wrDel').textContent=WR.arm>Date.now()?(T.wrDelSure||'Press again to delete'):(T.wrDel||'Delete the file');
+ $('wrStart').classList.toggle('hide',on);$('wrStop').classList.toggle('hide',!on);
+ $('wrShare').classList.toggle('hide',!have);$('wrDel').classList.toggle('hide',!have);
+ for(const id of ['wrStart','wrStop','wrShare','wrDel'])$(id).disabled=WR.busy}
+async function wrStart(){if(WR.busy)return;WR.busy=true;WR.msg='';WR.bad=false;WR.arm=0;wrDraw();
+ try{const r=await appCall('walkRec',{cmd:'start',wake:!!$('wrWake').checked});
+  if(r&&r.ok){WR.st=r}else{WR.bad=true;WR.msg=(r&&r.ok===false)?wrErr(r.err):(T.wrErrOther||'')}}
+ catch(e){WR.bad=true;WR.msg=T.wrErrOther||''}
+ WR.busy=false;wrDraw()}
+async function wrStop(){if(WR.busy)return;WR.busy=true;wrDraw();
+ try{const r=await appCall('walkRec',{cmd:'stop'});
+  if(r&&r.ok){WR.st=r;WR.bad=false;WR.msg=wrWhy(r.why)||(T.wrStopped||'The recording stopped.')}}
+ catch(e){}
+ WR.busy=false;wrDraw();setTimeout(wrState,1200)}
+async function wrShare(){if(WR.busy)return;WR.busy=true;WR.msg='';wrDraw();
+ try{const r=await appCall('walkRec',{cmd:'share'});
+  if(!r||!r.ok){WR.bad=true;WR.msg=T.wrShareFail||'There is nothing to share yet.'}}
+ catch(e){}
+ WR.busy=false;wrDraw()}
+async function wrDelete(){if(WR.busy)return;
+ if(WR.arm<=Date.now()){WR.arm=Date.now()+5000;wrDraw();setTimeout(wrDraw,5100);return}
+ WR.arm=0;WR.busy=true;WR.msg='';wrDraw();
+ try{const r=await appCall('walkRec',{cmd:'delete'});
+  if(r&&r.ok){WR.st=r;WR.bad=false;WR.msg=T.wrDeleted||'The file was deleted.'}
+  else{WR.bad=true;WR.msg=T.wrDelFail||'The file could not be deleted while recording.'}}
+ catch(e){}
+ WR.busy=false;wrDraw()}
+/* every two seconds while the card is open and the page is in front; never otherwise */
+function wrTick(){if(!wrOpen()||document.hidden)return;WR.tick++;
+ if(WR.st&&WR.st.on||WR.tick%5===0||!WR.st)wrState();else wrDraw()}
 /* ---- what goes with each photo: gq (checked again by the computer: server.clean_gq) ---- */
 function gqMeta(p){
  if((typeof room!=='undefined'&&room&&typeof indoorFix!=='undefined'&&indoorFix)||(p&&p.unit)){GQ.metaEst=null;GQ.moved=false;return null}
@@ -375,6 +451,11 @@ function gqMeta(p){
  if($('gqBtnLong'))$('gqBtnLong').addEventListener('click',()=>gqProbeStart(true));
  if($('gqBtnCancel'))$('gqBtnCancel').addEventListener('click',gqProbeStop);
  if($('gqMore'))$('gqMore').addEventListener('click',()=>{GQ.more=!GQ.more;gqCardDraw()});
+ if($('wrStart'))$('wrStart').addEventListener('click',wrStart);
+ if($('wrStop'))$('wrStop').addEventListener('click',wrStop);
+ if($('wrShare'))$('wrShare').addEventListener('click',wrShare);
+ if($('wrDel'))$('wrDel').addEventListener('click',wrDelete);
+ setInterval(wrTick,2000);
  if($('gqBtnCopy'))$('gqBtnCopy').addEventListener('click',gqCopy);
  if($('gqBtnShare'))$('gqBtnShare').addEventListener('click',gqShare);
  /* iOS asks for the motion sensors only from a tap: the Start button is that tap */
@@ -429,4 +510,33 @@ def texts(tr):
         "gqStopped": tr("The check stopped early. Repeat it with the screen on."),
         "gqCopied": tr("Report copied"),
         "gqNotCopied": tr("The report was not copied. Select it and copy it by hand."),
+        "wrTitle": tr("Walking trial recording"),
+        "wrTxt": tr("Records the phone's own GPS, steps and turning into a file kept on this phone, for the field trial. Nothing is sent. Walk in the open for a while, then stop and share the file. It stops by itself after 60 minutes."),
+        "wrWake": tr("Complete recording: keeps the processor awake. Uses more battery."),
+        "wrStart": tr("Start recording"),
+        "wrAgain": tr("Record again"),
+        "wrStop": tr("Stop"),
+        "wrShare": tr("Share the file"),
+        "wrDel": tr("Delete the file"),
+        "wrDelSure": tr("Press again to delete"),
+        "wrLive": tr("Recording {t} · {f} GPS fixes · {s} steps · {k}"),
+        "wrKept": tr("Saved on this phone: {k}"),
+        "wrStopped": tr("The recording stopped."),
+        "wrDeleted": tr("The file was deleted."),
+        "wrDelFail": tr("The file could not be deleted while recording."),
+        "wrShareFail": tr("There is nothing to share yet."),
+        "wrErrOther": tr("The recording did not start."),
+        "wrErr_location": tr("Allow the location to start the recording."),
+        "wrErr_notify": tr("Allow notifications to start the recording."),
+        "wrErr_steps": tr("Allow physical activity to start the recording."),
+        "wrErr_sensors": tr("This phone has no step sensor."),
+        "wrErr_shift": tr("Stop the shift first. A recording cannot run during a shift."),
+        "wrErr_gps": tr("The GPS could not be started. Switch the location on."),
+        "wrErr_busy": tr("A recording is already running."),
+        "wrErr_fgs": tr("The system did not allow the recording to run in the background."),
+        "wrWhy_user": tr("The recording was stopped."),
+        "wrWhy_time": tr("The recording stopped by itself after 60 minutes."),
+        "wrWhy_size": tr("The recording stopped by itself because the file reached its size limit."),
+        "wrWhy_shift": tr("The recording stopped because a shift started."),
+        "wrWhy_io": tr("The recording stopped because the file could not be written."),
     }

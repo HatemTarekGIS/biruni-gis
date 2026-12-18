@@ -6,8 +6,15 @@ Files: <photo folder>/tracks/<YYYY-MM-DD>/<device>.jsonl (UTC day of the item's 
   {"k": "g", "t", "dur", "why", "sh", "src"}                    a gap the phone reported (t = end of the gap)
   {"k": "e", "t", "ev", "why", "sh", "src"}                     a shift started, ended, paused or resumed
   {"k": "b", "t", "st": "p", "bat", "chg", "sh", "src"}         a parked beat of a vehicle (no coordinates)
+  {"k": "w", "t", "d", "i", "c", "e", "n", "h", "s", "a"?, "b"?, "z"?, "f"?, "lost"?, "why"?, "sh", "src"}
+                                                                 one chunk of a walk segment: the steps between two fixes
+  {"k": "s", "t", "sc", "bat", "chg", "sh", "src"}              a standing beat of a walker (steps counted, battery)
 A vehicle's position may also carry "st" (m|s|p), "pe" (bound, m), "vm" (top speed since the last item, m/s) and
 "gt" (GNSS time, ms). Older files without them, and without beats, read exactly as before.
+
+Walk shifts (gps/walkfit.py): the chunks "w" of one segment (shift, i) are joined and fitted onto their two fixes;
+build_segments then draws that stretch from the adjusted steps as kind "walk" (closed) or "walk_open" (no closing fix
+yet). A shift without "w" and "s" records gives exactly the segments it gave before the walk traverse.
 
 An identical (device, t, kind) is stored once. The phone's word is what is stored: a gap marker can only add a dashed
 part, it never removes anything. A parked stretch covered by beats is not a gap (build_segments).
@@ -21,16 +28,23 @@ import shutil
 import threading
 import time
 
+from ..gps import walkfit as wf
+
 DEV_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 MAX_MARKERS_PER_DAY = 500           # gaps + events per device per day: a phone cannot flood the drawing
 MAX_BEATS_PER_DAY = 400             # parked beats per device per day
 MAX_LINE = 600                      # bytes per stored line
+MAX_WALK_LINE = 2400                # a walk chunk of 600 steps (two 800-character strings) fits with room to spare
+MAX_WALKS_PER_DAY = 3000            # walk chunks per device per day
+MAX_STILLS_PER_DAY = 400            # standing beats per device per day
 BEAT_COVER_MS = 35 * 60_000         # a parked stretch is covered while no beat is missing for longer than this
 PARK_MAX_M = 300.0                  # ... and the two positions around it are no further apart than this
 MAX_CACHED = 256                    # (device, day) states kept in memory
 ANCHOR_MAX_AGE_S = 30               # a photo's own fix must be this fresh to stand inside a gap
 ANCHOR_MAX_ACC = 50.0               # and this accurate (metres)
+OPEN_JOIN_M = 25.0                  # a walk segment with no closing fix joins the next fix when that fix is this near its last point,
+OPEN_JOIN_FRAC = 0.25               # ... plus this share of the path it walked (a ride in between is a measured line, not steps)
 POOR_FIX_ACC = 50.0                 # a position worse than this (metres) is kept but never joined into the line
 
 
@@ -85,6 +99,8 @@ class TrackStore:
         """What makes a record 'the same' for the store: its kind and time (a gap or event also its own detail, so
         two different events in one millisecond are both kept)."""
         k = r.get("k")
+        if k == "w":      # a chunk is the same chunk whatever time a clock correction gave it
+            return (k, None, (r.get("sh"), r.get("i"), r.get("c")))
         return (k, r.get("t"), r.get("dur") if k == "g" else r.get("ev") if k == "e" else None)
 
     @staticmethod
@@ -94,6 +110,8 @@ class TrackStore:
         sh, seq = r.get("sh"), r.get("seq")
         if not sh or type(seq) is not int:
             return None
+        if r.get("k") == "w":
+            return (sh, seq, "w", r.get("i"), r.get("c"), None, None)
         return (sh, seq, r.get("k"), r.get("lat"), r.get("lon"), r.get("dur"), r.get("ev"))
 
     def _day_state(self, dev, day):
@@ -104,18 +122,20 @@ class TrackStore:
             st = {"keys": {self._ident(r) for r in recs},
                   "seqkeys": {k for k in (self._seq_ident(r) for r in recs) if k is not None},
                   "markers": sum(1 for r in recs if r.get("k") in ("g", "e")),
-                  "beats": sum(1 for r in recs if r.get("k") == "b")}
+                  "beats": sum(1 for r in recs if r.get("k") == "b"),
+                  "walks": sum(1 for r in recs if r.get("k") == "w"),
+                  "stills": sum(1 for r in recs if r.get("k") == "s")}
             if len(self._state) >= MAX_CACHED:
                 self._state.pop(next(iter(self._state)))
             self._state[key] = st
         return st
 
-    def _append(self, dev, t_ms, rec, marker=False):
+    def _append(self, dev, t_ms, rec, marker=False, max_line=MAX_LINE):
         if not DEV_RE.match(str(dev or "")) or not isinstance(t_ms, (int, float)) or not t_ms > 0:
             return False
         day = _day(t_ms)
         line = json.dumps(rec, ensure_ascii=False, separators=(",", ":"))
-        if len(line.encode("utf-8")) > MAX_LINE:
+        if len(line.encode("utf-8")) > max_line:
             return False
         with self._lock:
             st = self._day_state(dev, day)
@@ -129,6 +149,11 @@ class TrackStore:
             if marker and st["markers"] >= MAX_MARKERS_PER_DAY:
                 return False
             if beat and st["beats"] >= MAX_BEATS_PER_DAY:
+                return False
+            walk, still = rec.get("k") == "w", rec.get("k") == "s"
+            if walk and st["walks"] >= MAX_WALKS_PER_DAY:
+                return False
+            if still and st["stills"] >= MAX_STILLS_PER_DAY:
                 return False
             p = self._path(dev, day)
             os.makedirs(os.path.dirname(p), exist_ok=True)
@@ -144,6 +169,8 @@ class TrackStore:
                 st["seqkeys"].add(sid)
             st["markers"] += 1 if marker else 0
             st["beats"] += 1 if beat else 0
+            st["walks"] += 1 if walk else 0
+            st["stills"] += 1 if still else 0
         return True
 
     def add_pos(self, pos):
@@ -170,6 +197,24 @@ class TrackStore:
         _extras(rec, b)
         return self._append(b.get("id"), b["t"], rec)
 
+    def add_walk(self, w):
+        """One chunk of a walk segment (cleaned by server.clean_walk), at most MAX_WALKS_PER_DAY a device and day."""
+        rec = {"k": "w", "t": int(w["t"]), "d": int(w["d"]), "i": int(w["i"]), "c": int(w["c"]), "e": int(w["e"]),
+               "n": int(w["n"]), "h": w["h"], "s": w["s"]}
+        for key in ("a", "b", "z", "f", "lost", "why"):
+            if w.get(key) is not None:
+                rec[key] = w[key]
+        rec.update(sh=w["sh"], src=w.get("src") or "")
+        _extras(rec, w)
+        return self._append(w.get("id"), w["t"], rec, max_line=MAX_WALK_LINE)
+
+    def add_still(self, b):
+        """A standing beat of a walker (g=5), at most MAX_STILLS_PER_DAY a device and day."""
+        rec = {"k": "s", "t": int(b["t"]), "sc": int(b["sc"]), "bat": round(float(b.get("bat") or 0), 3),
+               "chg": b.get("chg") is True, "sh": b["sh"], "src": b.get("src") or ""}
+        _extras(rec, b)
+        return self._append(b.get("id"), b["t"], rec)
+
     def add_gap(self, g):
         rec = {"k": "g", "t": int(g["t"]), "dur": int(g["dur"]), "why": g["why"], "sh": g["sh"], "src": g.get("src") or ""}
         _extras(rec, g)
@@ -192,7 +237,7 @@ class TrackStore:
                         r = json.loads(line)
                     except ValueError:
                         continue
-                    if isinstance(r, dict) and r.get("k") in ("p", "g", "e", "b"):
+                    if isinstance(r, dict) and r.get("k") in ("p", "g", "e", "b", "w", "s"):
                         out.append(r)
         except OSError:
             return []
@@ -262,10 +307,67 @@ def _poor(r):
     return isinstance(acc, (int, float)) and not isinstance(acc, bool) and acc > POOR_FIX_ACC
 
 
-def _shift_segments(pts, gaps, evs, beats, good_anchors, max_silence_ms):
+def _cell(lat, lon):
+    """A fix as a key: its two coordinates to 6 decimals (0.1 m), so the same fix written twice is the same key."""
+    return (round(lat * 1e6), round(lon * 1e6))
+
+
+def _walk_fits(walks):
+    """The walk segments of one shift, joined from their chunks and fitted: [{"seg", "fit", "a", "b", "closed", "t0",
+    "t1", "used"}]. A segment whose chunks are not in order from chunk 0 is joined as far as they go; one that cannot
+    be joined or fitted is left out (the fixes around it still draw their plain hop)."""
+    by_seg = {}
+    for r in walks:
+        by_seg.setdefault(r.get("i"), {}).setdefault(r.get("c"), r)
+    out = []
+    for i, chunks in by_seg.items():
+        run = []
+        while len(run) in chunks and len(run) < wf.P["CHUNKS_MAX"]:
+            c = chunks[len(run)]
+            run.append(c)
+            if c.get("e"):
+                break
+        if not run:
+            continue
+        seg = wf.join_chunks(run, partial=not run[-1].get("e"))
+        fit = wf.fit_segment(seg) if seg is not None else None
+        if fit is None:
+            continue
+        a, b = seg["a"], seg.get("b")
+        out.append({"seg": seg, "fit": fit, "i": i, "a": _cell(a[0], a[1]), "b": None if b is None else _cell(b[0], b[1]),
+                    "closed": b is not None, "t1": seg["t"], "t0": seg["t"] - seg["d"], "used": False})
+    out.sort(key=lambda f: (f["t1"], f["i"] if isinstance(f["i"], int) else 0))
+    return out
+
+
+def _joins(f, b):
+    """The next fix is near enough to where the steps of an open segment ended to be the place the walker stood still."""
+    pts = f["fit"]["pts"]
+    path = sum(_metres((p[1], p[0]), (q[1], q[0])) for p, q in zip(pts, pts[1:]))
+    return _metres((pts[-1][1], pts[-1][0]), (b["lon"], b["lat"])) <= OPEN_JOIN_M + OPEN_JOIN_FRAC * path
+
+
+def _walk_part(sh, src, f, extra=None, t0=None, t1=None):
+    """A drawn part from a fitted walk segment: the adjusted steps between its two fixes (kind "walk"), or from the
+    last fix with no closing one yet (kind "walk_open"). `extra` (lon, lat) is appended: the fix that closed it."""
+    fit = f["fit"]
+    coords = [(p[1], p[0]) for p in fit["pts"]]
+    if extra is not None:
+        coords.append(extra)
+    return {"kind": "walk" if f["closed"] or extra is not None else "walk_open", "sh": sh,
+            "t0": f["t0"] if t0 is None else t0, "t1": f["t1"] if t1 is None else t1, "coords": coords, "why": "",
+            "anchors": 0, "n_pts": len(coords), "src": src,
+            "est": {"f": fit["f"], "n": fit["n"], "state": fit["state"]}}
+
+
+def _shift_segments(pts, gaps, evs, beats, good_anchors, max_silence_ms, walks=(), stills=()):
     """The segments of ONE shift (see build_segments)."""
     pts.sort(key=lambda r: r["t"])
-    beats.sort(key=lambda r: r["t"])
+    beats = sorted(list(beats) + list(stills), key=lambda r: r["t"])    # a standing beat covers a quiet stretch like a parked one
+    fits = [f for f in _walk_fits(walks) if f["fit"]["f"] in (1, 2) and f["fit"]["pts"]] if walks else []
+    starts = {}
+    for f in fits:
+        starts.setdefault(f["a"], []).append(f)
     if max_silence_ms is None:
         max_silence_ms = silence_limit(pts)      # the cadence of every fix, poor ones included
     pts = [r for r in pts if not _poor(r)]       # a poor fix is not joined into the line: it goes from good fix to good fix
@@ -300,6 +402,22 @@ def _shift_segments(pts, gaps, evs, beats, good_anchors, max_silence_ms):
                 out.append(cur)
             cur = None
             continue
+        wf_hop = None
+        if fits:
+            ka, kb = _cell(a["lat"], a["lon"]), _cell(b["lat"], b["lon"])
+            wf_hop = next((f for f in starts.get(ka, ()) if not f["used"] and f["closed"] and f["b"] == kb), None)
+            if wf_hop is None:
+                wf_hop = next((f for f in starts.get(ka, ()) if not f["used"] and not f["closed"]
+                               and f["t1"] <= b["t"] + 1000 and _joins(f, b)), None)
+        if wf_hop is not None:
+            # the steps fill this hop: drawn from the adjusted steps, never as a measured line or a gap
+            if cur:
+                out.append(cur)
+                cur = None
+            wf_hop["used"] = True
+            out.append(_walk_part(a.get("sh"), a.get("src") or "", wf_hop, None if wf_hop["closed"] else (b["lon"], b["lat"]),
+                                  t0=a["t"], t1=b["t"]))
+            continue
         why = gap_why(a["t"], b["t"])
         if why is None and b["t"] - a["t"] > max_silence_ms and not parked(a, b):
             why = "silent"
@@ -321,6 +439,9 @@ def _shift_segments(pts, gaps, evs, beats, good_anchors, max_silence_ms):
                     "why": why, "anchors": len(inside), "n_pts": 2, "src": a.get("src") or ""})
     if cur:
         out.append(cur)
+    for f in fits:
+        if not f["used"]:       # steps whose fixes are not both here: still drawn, from their own two ends
+            out.append(_walk_part(walks[0].get("sh"), walks[0].get("src") or "", f))
     return out
 
 
@@ -339,15 +460,21 @@ def build_segments(records, anchors=(), max_silence_ms=None):
     max_silence_ms defaults to silence_limit(): 2 minutes, or three usual hops when the office asked for a position
     every few minutes (otherwise a 5-minute track would be all gaps).
 
-    Returns [{"kind": "rec"|"gap", "sh", "t0", "t1", "coords": [(lon, lat), ...], "why", "anchors", "n_pts", "src"}].
+    Walk shifts: chunks of kind "w" (one segment = the steps between two fixes) are joined and fitted (gps/walkfit.py);
+    a hop between two fixes that a fitted segment covers is returned as kind "walk" (the adjusted step path from fix to
+    fix, "est": {"f", "n", "state"}) in place of the measured line or a gap; a segment with no closing fix yet comes back
+    as "walk_open". An unfitted segment is left out here: its hop is the plain straight part it always was. Standing
+    beats ("s") cover a quiet stretch like parked beats. Records without "w" and "s" give exactly today's result.
+
+    Returns [{"kind": "rec"|"gap"|"walk"|"walk_open", "sh", "t0", "t1", "coords": [(lon, lat), ...], "why", "anchors", "n_pts", "src"}].
     """
     groups = {}      # one shift at a time: its events, gaps and beats never cut or shape another shift's line
     seen = set()
     for r in records or ():
         k = r.get("k")
-        if k not in ("p", "g", "e", "b"):
+        if k not in ("p", "g", "e", "b", "w", "s"):
             continue
-        g = groups.setdefault(r.get("sh") or "", {"pts": [], "gaps": [], "evs": [], "beats": []})
+        g = groups.setdefault(r.get("sh") or "", {"pts": [], "gaps": [], "evs": [], "beats": [], "walks": [], "stills": []})
         if k == "p":
             key = (r.get("sh"), r.get("t"), r.get("lat"), r.get("lon"))
             if key in seen:
@@ -358,6 +485,11 @@ def build_segments(records, anchors=(), max_silence_ms=None):
             g["gaps"].append(r)
         elif k == "e":
             g["evs"].append(r)
+        elif k == "w":
+            g["walks"].append(r)
+        elif k == "s":
+            if isinstance(r.get("t"), (int, float)):
+                g["stills"].append(r)
         elif isinstance(r.get("t"), (int, float)):
             g["beats"].append(r)
     good_anchors = sorted(
@@ -367,8 +499,74 @@ def build_segments(records, anchors=(), max_silence_ms=None):
         key=lambda a: a["t"])
     out = []
     for g in groups.values():
-        out.extend(_shift_segments(g["pts"], g["gaps"], g["evs"], g["beats"], good_anchors, max_silence_ms))
+        out.extend(_shift_segments(g["pts"], g["gaps"], g["evs"], g["beats"], good_anchors, max_silence_ms,
+                                   g["walks"], g["stills"]))
     out.sort(key=lambda s: (s["t0"], s["t1"]))
     for s in out:
         s["len_m"] = round(sum(_metres(p, q) for p, q in zip(s["coords"], s["coords"][1:])), 1)
     return out
+
+
+def _taken_ms(rec):
+    try:
+        return dt.datetime.fromisoformat(str(rec.get("taken"))).timestamp() * 1000
+    except (TypeError, ValueError):
+        return None
+
+
+def _segment_chunks(tracks, dev, sh, i, t_ms):
+    """The stored chunks of segment i of one shift of one device: from the days around the photo (a shift can cross
+    midnight), each chunk number once."""
+    out = []
+    for off in (-86_400_000, 0, 86_400_000):
+        for r in tracks.read(dev, _day(t_ms + off)):
+            if r.get("k") == "w" and r.get("sh") == sh and r.get("i") == i:
+                out.append(r)
+    return out
+
+
+def reconcile_photos(tracks, store, device_id=None, sh=None, ids=None):
+    """Move the photos that a phone placed by steps (records with `ws`, pos_src "steps") to where the closed segment
+    says they were: the point after ws["n"] steps of the fitted segment (gps/walkfit.point_from_fit). It runs when the
+    segment's closing chunk arrives and again when a photo arrives after it (either order gives the same result), and
+    never moves a photo without `ws`. A segment still open leaves the phone's own estimate and its state "open"; a
+    closed segment that could not be fitted is marked "unfitted"; a closed, fitted one is "closed" with the radius the
+    segment's learned step length gives (None when it is not calibrated).
+
+    tracks: TrackStore. store: PhotoStore (records, lock, adjust_pos). device_id, sh, ids narrow the photos looked at.
+    Returns the changed records."""
+    with store.lock:
+        cand = [r for r in store.records.values()
+                if isinstance(r.get("ws"), dict) and r.get("pos_src") == "steps" and r.get("est_state") != "closed"
+                and r.get("ws", {}).get("i") is not None
+                and (device_id is None or r.get("device_id") == device_id)
+                and (sh is None or r["ws"].get("sh") == sh)
+                and (ids is None or r.get("id") in ids)]
+    changed = []
+    groups = {}
+    for r in cand:
+        groups.setdefault((r.get("device_id"), r["ws"]["sh"], r["ws"]["i"]), []).append(r)
+    for (dev, shift, i), recs in groups.items():
+        if not DEV_RE.match(str(dev or "")):
+            continue
+        t_ms = _taken_ms(recs[0])
+        if t_ms is None:
+            continue
+        fits = _walk_fits(_segment_chunks(tracks, dev, shift, i, t_ms))
+        f = next((x for x in fits if x["i"] == i and x["closed"]), None)
+        if f is None:
+            continue
+        for r in recs:
+            if f["fit"]["state"] == "unfitted":
+                pt = None
+                state = "unfitted"
+            else:
+                pt = wf.point_from_fit(f["seg"], f["fit"], r["ws"].get("n", 0))
+                state = "closed"
+            if pt is None and state != "unfitted":
+                continue
+            lat, lon = (r["lat"], r["lon"]) if pt is None else (pt["lat"], pt["lon"])
+            est_r = r.get("est_r") if pt is None else pt["r"]
+            if store.adjust_pos(r["id"], lat, lon, est_r, state):
+                changed.append(r)
+    return changed

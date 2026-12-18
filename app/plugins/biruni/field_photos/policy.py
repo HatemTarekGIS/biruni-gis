@@ -6,7 +6,10 @@ existing rooms keep today's phone `share` toggle unchanged.
 
 Wire list:
   {"v": 1, "seq", "room", "made", "mode", "hours": [[d, from, to]], "tz", "per": {tag: mode}, "jobs": {jobId: mode},
-   "veh": 1}
+   "veh": 1, "walk": 1}
+  - walk: only present (and 1) when the office says the phones of this room walk (walk traverse: the steps between GPS
+    fixes are recorded and sent). Inside the signed text like veh, so a team member cannot add it; absent = off, and a
+    policy without it is byte for byte what it was before this flag existed. It applies where the mode is "1".
   - veh: only present (and 1) when the office says the phones of this room are vehicles (vehicle tracking). It is
     inside the signed text, so a team member cannot add it; absent = off.
   - mode in ("off", "photo", "1", "5", "15", "live")
@@ -107,7 +110,7 @@ def load(folder):
     """Load `<cert folder>/tracking_policy.json`.
 
     Returns `{"seq": int, "mode": str, "hours": [[d, from, to]], "tz": int, "per": {id_or_tag: mode}, "jobs": {jobId: mode},
-    "veh": bool}`.
+    "veh": bool, "walk": bool}`.
     `seq == 0` means no policy has been saved by the office yet.
     """
     try:
@@ -134,7 +137,8 @@ def load(folder):
         if JOB_RE.match(ks) and v in MODES and len(jobs) < MAX_JOBS:
             jobs[ks] = v
     veh = d.get("veh") is True or (type(d.get("veh")) is int and d.get("veh") == 1)
-    return {"seq": seq, "mode": mode, "hours": hours, "tz": tz, "per": per, "jobs": jobs, "veh": veh}
+    walk = d.get("walk") is True or (type(d.get("walk")) is int and d.get("walk") == 1)
+    return {"seq": seq, "mode": mode, "hours": hours, "tz": tz, "per": per, "jobs": jobs, "veh": veh, "walk": walk}
 
 
 def save(folder, doc):
@@ -147,9 +151,10 @@ def save(folder, doc):
     return doc
 
 
-def set_policy(folder, mode, hours=(), tz=None, per_ids=None, jobs=None, veh=None):
+def set_policy(folder, mode, hours=(), tz=None, per_ids=None, jobs=None, veh=None, walk=None):
     """Validate and save a tracking policy, advancing `seq` with `recipients.next_seq`.
-    veh: True / False sets the vehicle flag; None keeps what is saved (off for a new policy)."""
+    veh: True / False sets the vehicle flag; None keeps what is saved (off for a new policy).
+    walk: the same for the walk flag (a room is either vehicles or walkers: setting one clears the other)."""
     m = _clean_mode(mode)
     hrs = _clean_hours(list(hours or ()), strict=True)
     tz_val = current_tz_minutes() if tz is None else _clean_tz(tz, default_now=False)
@@ -186,8 +191,15 @@ def set_policy(folder, mode, hours=(), tz=None, per_ids=None, jobs=None, veh=Non
         "per": per,
         "jobs": jmap,
     }
-    if (cur["veh"] if veh is None else bool(veh)):
+    want_veh = cur["veh"] if veh is None else bool(veh)
+    want_walk = cur["walk"] if walk is None else bool(walk)
+    if want_veh and want_walk:
+        # both asked for: the one asked for now wins, never both (a vehicle is not a walker)
+        want_veh, want_walk = (False, True) if (walk is not None and veh is None) else (True, False)
+    if want_veh:
         doc["veh"] = True
+    if want_walk:
+        doc["walk"] = True
     return save(folder, doc)
 
 
@@ -265,6 +277,8 @@ def build(folder, room, surveyor_keys=None, tz=None):
     }
     if d.get("veh"):
         out["veh"] = 1
+    if d.get("walk") and not d.get("veh"):
+        out["walk"] = 1
     return out
 
 
@@ -334,6 +348,8 @@ def verify(pl, room, pin, last_seq=0):
             raise PolicyError("invalid per entry")
     if "veh" in lst and (type(lst["veh"]) is not int or lst["veh"] != 1):
         raise PolicyError("invalid veh")
+    if "walk" in lst and (type(lst["walk"]) is not int or lst["walk"] != 1):
+        raise PolicyError("invalid walk")
     jobs = lst.get("jobs")
     if not isinstance(jobs, dict) or len(jobs) > MAX_JOBS:
         raise PolicyError("invalid jobs")

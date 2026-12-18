@@ -1,7 +1,8 @@
 """The shift tracks drawn on the map: one line layer `field_team_shift` in the field photos GeoPackage.
 
 Recorded parts are solid blue; gaps (the phone could not record: screen off, no GPS, page closed) are dashed amber
-and labelled with their length in minutes. A device's day is redrawn as a whole from the track store, so what is
+and labelled with their length in minutes; parts filled in from the steps of a walker (between two GPS fixes) are dashed
+blue, the same colour as the measured line, so they read as estimated and never as measured. A device's day is redrawn as a whole from the track store, so what is
 drawn always matches what was received.
 """
 import datetime as dt
@@ -36,19 +37,44 @@ SHIFT_FIELDS = (("device", QMetaType.Type.QString), ("name", QMetaType.Type.QStr
                 ("photos", QMetaType.Type.Int), ("source", QMetaType.Type.QString))
 REC_COLOR = "#2B7FFF"
 GAP_COLOR = "#E8A33D"
+WALK_COLOR = "#2B7FFF"
+KIND_EXPR = "CASE WHEN \"kind\" IN ('walk', 'walk_open') THEN 'walk' ELSE \"kind\" END"   # one legend entry for both
 
 
 def _iso(t_ms):
     return dt.datetime.fromtimestamp(t_ms / 1000, dt.timezone.utc).isoformat(timespec="seconds")
 
 
+def _walk_symbol():
+    """Dashed blue: the steps' own line, drawn lighter than the measured one so the eye reads it as an estimate."""
+    return QgsLineSymbol.createSimple({"color": WALK_COLOR, "width": "0.8", "capstyle": "flat", "joinstyle": "round",
+                                       "use_custom_dash": "1", "customdash": "2.2;1.4", "customdash_unit": "MM"})
+
+
 def _renderer():
     rec = QgsLineSymbol.createSimple({"color": REC_COLOR, "width": "0.8", "capstyle": "round", "joinstyle": "round"})
     gap = QgsLineSymbol.createSimple({"color": GAP_COLOR, "width": "0.7", "line_style": "dash"})
-    return QgsCategorizedSymbolRenderer("kind", [
+    return QgsCategorizedSymbolRenderer(KIND_EXPR, [
         QgsRendererCategory("rec", rec, tr("Recorded")),
         QgsRendererCategory("gap", gap, tr("Reconstructed (gap)")),
+        QgsRendererCategory("walk", _walk_symbol(), tr("Filled in by steps (estimated)")),
     ])
+
+
+def ensure_walk_style(lyr):
+    """A layer made before the walk traverse gets the new category (and the one-entry class expression) once; what the
+    user changed in the style is left alone. Returns True when it changed the layer."""
+    r = lyr.renderer()
+    if not isinstance(r, QgsCategorizedSymbolRenderer):
+        return False
+    if any(str(c.value()) == "walk" for c in r.categories()):
+        return False
+    if r.classAttribute() not in ("kind", KIND_EXPR):
+        return False
+    r.setClassAttribute(KIND_EXPR)
+    r.addCategory(QgsRendererCategory("walk", _walk_symbol(), tr("Filled in by steps (estimated)")))
+    lyr.triggerRepaint()
+    return True
 
 
 def _labels():
@@ -79,6 +105,8 @@ def shift_layer(gpkg_path, make_layer):
         lyr.setLabeling(_labels())
         lyr.setLabelsEnabled(True)
         QgsProject.instance().addMapLayer(lyr)
+    else:
+        ensure_walk_style(lyr)
     return lyr
 
 
@@ -100,6 +128,8 @@ def photo_anchors(photo_layer, device, day):
             continue    # a local time without its zone cannot be placed on the track
         if taken.astimezone(dt.timezone.utc).strftime("%Y-%m-%d") != day:
             continue
+        if "pos_source" in f.fields().names() and f["pos_source"] == "steps":
+            continue    # a photo placed by steps is an estimate, never a measured point to stand a gap on
         p = g.asPoint()
 
         def num(name):

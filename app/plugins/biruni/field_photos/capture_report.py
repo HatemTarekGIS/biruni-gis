@@ -191,6 +191,17 @@ def _format_avg_caption(avg):
     return line
 
 
+def _format_step_caption(rec):
+    """The caption of a photo the phone placed by steps under a poor sky: an estimate, with the radius only when the
+    phone gave one (its step length is calibrated), never a made-up figure. Empty for every other photo."""
+    if not isinstance(rec, dict) or rec.get("pos_src") != "steps":
+        return ""
+    r = _avg_num(rec.get("est_r"), 0)
+    if r is None:
+        return tr("Position estimated from steps (radius not calibrated)")
+    return tr("Position estimated from steps, radius about {r} m").format(r=f"{r:.0f}" if r >= 10 else f"{r:.1f}")
+
+
 def _avg_mode_label(mode_code):
     if mode_code == "m":
         return tr("Chosen by the field member")
@@ -420,6 +431,7 @@ def report_model(job, merged_state, records=(), folder="", brand_folder=None):
         img_path = _resolve_photo_path(rec, folder)
         avg = _extract_avg(rec)
         avg_caption = _format_avg_caption(avg)
+        step_caption = _format_step_caption(rec)
 
         caption_lines = [path_lbl]
         if is_preview:
@@ -429,6 +441,8 @@ def report_model(job, merged_state, records=(), folder="", brand_folder=None):
             caption_lines.append(" · ".join(meta_parts))
         if avg_caption:
             caption_lines.append(avg_caption)
+        if step_caption:
+            caption_lines.append(step_caption)
         if ans_txt:
             caption_lines.append(ans_txt)
         if note_txt:
@@ -453,6 +467,9 @@ def report_model(job, merged_state, records=(), folder="", brand_folder=None):
             "avg_m": avg["avg_m"] if avg else None,
             "avg_ok": avg["avg_ok"] if avg else None,
             "avg_caption": avg_caption,
+            "step_caption": step_caption,
+            "pos_src": "steps" if step_caption else None,
+            "est_r": _avg_num(rec.get("est_r"), 0) if step_caption else None,
             "note": note_txt,
             "answers": ans_pairs,
             "answers_text": ans_txt,
@@ -1377,6 +1394,11 @@ def _draw_photo_grid_page(painter, pen, model, heading, photos, page_no, total_p
             avg_h = 6.0 if len(ph["avg_caption"]) > 56 else 4.2
             pen.text(cx + 2, line_y, cell_w - 4, avg_h, ph["avg_caption"], 6.4, False, align, avg_color, rtl=rtl)
             line_y += avg_h
+
+        if ph.get("step_caption"):
+            st_h = 6.0 if len(ph["step_caption"]) > 56 else 4.2
+            pen.text(cx + 2, line_y, cell_w - 4, st_h, ph["step_caption"], 6.4, False, align, WARN_INK, rtl=rtl)
+            line_y += st_h
 
         details = []
         if ph.get("answers_text"):
