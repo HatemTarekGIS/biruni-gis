@@ -15,8 +15,13 @@ Conventions (the Kotlin copy must keep them):
 - Heading byte b means b * 360 / 256 degrees. Rounding is "floor(x + 0.5)" everywhere (not banker's rounding).
 - A quaternion is (x, y, z, w), the order of Android's rotation-vector sensor.
 
-Honesty: nothing in this file states how accurate the result is. The radius is a rule with starting constants that
-scripts/walk_eval.py is meant to set from a real recorded walk; until then the app says "not calibrated".
+Besides the two-fix fit above, the live estimate on the phone is a weighted similarity (Helmert) fit of the last few
+anchors of a run (a fix at a step index), with one Huber re-weighting pass, and its 95% ellipse is read from the fit
+covariance plus the path noise since the nearest anchor. Nothing is learned from earlier stretches: every window is fitted
+on its own. The saved track is smoothed on the office side (gps/walkadjust.py); this file is its standard-library twin.
+
+Honesty: the radius printed with an estimate is the major semi-axis of the 95% ellipse times an inflation that depends on
+the number of anchors (few anchors give an unsure variance); with two anchors there is no radius at all, only a position.
 """
 import math
 
@@ -25,9 +30,15 @@ M_DEG = 111320.0
 
 P = {
     "STEP_MIN_M": 0.30, "STEP_MAX_M": 1.20, "STEP_DEF_M": 0.70,
-    "FIT_MIN_STEPS": 8, "CLOSE_RATIO": 0.25, "LEARN_ALPHA": 0.1, "LEARN_ALPHA_ANG": 0.5, "LEARN_MIN_SEGS": 5,
+    "FIT_MIN_STEPS": 8, "CLOSE_RATIO": 0.25,
     "SEG_MAX_STEPS": 600, "CHUNKS_MAX": 64,
-    "R_OPEN": 0.35, "R_CLOSED": 0.10,
+    # the window fit and its ellipse
+    "WIN_MAX": 6, "WIN_CAL": 4, "GATE_CHI2": 13.816, "CHI2_95": 5.991,
+    "INFL_3": 1.60, "INFL_4": 1.5225, "INFL_5": 1.3103, "INFL_6": 1.30, "INFL_UNDER": 1.61,
+    "PATH_SIGMA_STEP": 0.05, "PATH_SIGMA_HEAD_DEG": 2.0,
+    "TURN_LINE_DEG": 10, "TURN_BLOCK": 6, "SIGMA_MIN_M": 1.0, "SIGMA_MAX_M": 100.0,
+    # the bound that only raises a warning (a fix farther from the last one than the counted steps explain)
+    "JUMP_K": 2, "JUMP_SLACK_M": 10,
 }
 
 _ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
@@ -192,7 +203,8 @@ def unit_path(headings):
 
 
 def z_from_wire(z):
-    """The learned z of an item, [metres, degrees], as a complex number; None when it is not usable."""
+    """The z of an item from an older phone, [metres, degrees], as a complex number; None when it is not usable. The
+    office only validates it (a phone sends none any more, and nothing is fitted from it)."""
     if not isinstance(z, (list, tuple)) or len(z) != 2 or not finite(*z):
         return None
     if not P["STEP_MIN_M"] <= z[0] <= P["STEP_MAX_M"]:
@@ -201,22 +213,13 @@ def z_from_wire(z):
     return complex(z[0] * math.cos(r), z[0] * math.sin(r))
 
 
-def z_to_wire(length, ang):
-    """[metres to 3 decimals, degrees in [0, 360) to 1 decimal] from a length and an angle in radians."""
-    deg = rnd(math.degrees(ang % TAU) * 10.0) / 10.0
-    if deg >= 360.0:
-        deg -= 360.0
-    return [rnd(length * 1000.0) / 1000.0, deg]
-
-
-def fit_local(headings, b=None, learned=None):
+def fit_local(headings, b=None):
     """The core, in the local plane. headings: radians, one per step. b: the closing fix as a complex number (metres
-    from the opening fix) or None. learned: the learned z as a complex number or None.
+    from the opening fix) or None.
 
     Returns {"f", "pts", "z", "state", "chord"}; pts are n + 1 complex points in metres from the opening fix (empty when
     there is nothing honest to draw), z is the complex number that was used or None.
       f = 1  fitted: the rotation and scale that put the path end on b;
-      f = 2  learned z, with the misclosure spread linearly along the path when b is known (Bowditch);
       f = 0  unfitted: the straight line to b (nothing invented), or no points at all when b is not known.
     A closed segment is degenerate (not fitted) when it has fewer than FIT_MIN_STEPS steps, when chord / path is below
     CLOSE_RATIO, or when |z| is outside STEP_MIN_M..STEP_MAX_M.
@@ -225,17 +228,11 @@ def fit_local(headings, b=None, learned=None):
     p = unit_path(headings)
     chord = abs(p[n])
     if b is None:
-        if learned is None or n == 0:
-            return {"f": 0, "pts": [], "z": None, "state": "none", "chord": chord}
-        return {"f": 2, "pts": [learned * v for v in p], "z": learned, "state": "open", "chord": chord}
+        return {"f": 0, "pts": [], "z": None, "state": "none", "chord": chord}
     if n >= P["FIT_MIN_STEPS"] and chord > 0.0 and chord / n >= P["CLOSE_RATIO"]:
         z = b / p[n]
         if P["STEP_MIN_M"] <= abs(z) <= P["STEP_MAX_M"]:
             return {"f": 1, "pts": [z * v for v in p], "z": z, "state": "closed", "chord": chord}
-    if learned is not None and n > 0:
-        q = [learned * v for v in p]
-        miss = b - q[n]
-        return {"f": 2, "pts": [q[i] + miss * (i / n) for i in range(n + 1)], "z": learned, "state": "closed", "chord": chord}
     if n == 0:
         return {"f": 0, "pts": [0j], "z": None, "state": "unfitted", "chord": chord}
     return {"f": 0, "pts": [b * (i / n) for i in range(n + 1)], "z": None, "state": "unfitted", "chord": chord}
@@ -243,7 +240,7 @@ def fit_local(headings, b=None, learned=None):
 
 def check_segment(seg, n_max=None):
     """(headings in radians, step bytes) of a segment dict, or None when it is not usable. A segment is
-    {"a": [lat, lon, acc], "b": [lat, lon, acc] or None, "n", "h", "s", "z": [m, deg] or None, "t", "d"}."""
+    {"a": [lat, lon, acc], "b": [lat, lon, acc] or None, "n", "h", "s", "t", "d"}; a "z" from an older phone is ignored."""
     if not isinstance(seg, dict) or not valid_fix(seg.get("a")):
         return None
     if seg.get("b") is not None and not valid_fix(seg["b"]):
@@ -256,8 +253,8 @@ def check_segment(seg, n_max=None):
 
 def fit_segment(seg):
     """fit_local on a segment dict, in latitude and longitude. None when the segment is not valid. The result has
-    {"f", "pts": [[lat, lon], ...], "z": [metres, degrees] or None, "state": "open" | "closed" | "unfitted" | "none",
-    "n"}. A "z" in the segment is the learned z that was in force when it was recorded."""
+    {"f", "pts": [[lat, lon], ...], "z": [metres, degrees] or None, "state": "closed" | "unfitted" | "none", "n"}.
+    This is the two-fix fit of one segment; runs of segments are adjusted by gps/walkadjust.py."""
     chk = check_segment(seg)
     if chk is None:
         return None
@@ -267,7 +264,7 @@ def fit_segment(seg):
     if seg.get("b") is not None:
         bx, by = to_plane(a[0], a[1], seg["b"][0], seg["b"][1])
         b = complex(bx, by)
-    out = fit_local(heads, b, z_from_wire(seg.get("z")))
+    out = fit_local(heads, b)
     pts = [list(from_plane(a[0], a[1], v.real, v.imag)) for v in out["pts"]]
     z = None if out["z"] is None else [abs(out["z"]), math.degrees(math.atan2(out["z"].imag, out["z"].real)) % 360.0]
     return {"f": out["f"], "pts": pts, "z": z, "state": out["state"], "n": len(heads), "chord": out["chord"]}
@@ -332,69 +329,197 @@ def step_times(seg):
     return out
 
 
-# ---- the learner
-class Learner:
-    """Learns |z| (the step length) as a running average over fitted segments, and carries arg z (the heading offset)
-    from one segment to the next while the sensor reference persists. A carry change or a sensor restart calls
-    reset_angle(): the angle is unknown again, the length is kept."""
-
-    def __init__(self):
-        self.length, self.ang, self.segs = None, None, 0
-
-    @property
-    def learned(self):
-        return self.segs >= P["LEARN_MIN_SEGS"] and self.length is not None
-
-    def update(self, z):
-        """z: complex from a fitted segment (f = 1)."""
-        length, ang = abs(z), math.atan2(z.imag, z.real)
-        if self.length is None:
-            self.length = length
-        else:
-            self.length += P["LEARN_ALPHA"] * (length - self.length)
-        if self.ang is None:
-            self.ang = ang
-        else:
-            d = (ang - self.ang + math.pi) % TAU - math.pi
-            self.ang = (self.ang + P["LEARN_ALPHA_ANG"] * d) % TAU
-        self.segs += 1
-
-    def reset_angle(self):
-        self.ang = None
-
-    def z(self):
-        """The learned z as a complex number, or None unless it is learned and its angle is known."""
-        if not self.learned or self.ang is None:
-            return None
-        return complex(self.length * math.cos(self.ang), self.length * math.sin(self.ang))
-
-    def wire(self):
-        """The z of an item: [metres, degrees], or None."""
-        return None if self.z() is None else z_to_wire(self.length, self.ang)
+# ---- the weighted similarity (Helmert) fit of a run of anchors
+# A run is a chain of consecutive segments recorded in one heading reference. An anchor is a fix at a step index (a node)
+# of the run: (p, q, sigma) with p the nominal-path point, q the fix in the local plane (complex metres) and sigma its
+# one-axis standard deviation. The fit is complex least squares, q = z * p + t, so no matrix library is needed.
+def nominal_path(headings, step=None):
+    """p_0 .. p_n: the cumulative sum of steps of length `step` (default STEP_DEF_M) in the given headings (radians)."""
+    step = P["STEP_DEF_M"] if step is None else step
+    p = [0j]
+    for h in headings:
+        p.append(p[-1] + step * complex(math.cos(h), math.sin(h)))
+    return p
 
 
-# ---- how far to trust a point
-def radius(steps_since_fix, steps_to_next_fix, learned, acc_m=0.0):
-    """The honest radius in metres of a point that many steps after the last fix, or None when the constants are not
-    calibrated (learned is False) or an input is not usable.
+def anchor_sigma(acc):
+    """The one-axis sigma of an anchor from the fix's declared accuracy: held to SIGMA_MIN_M..SIGMA_MAX_M, and the
+    maximum when it is not a finite number."""
+    if not finite(acc):
+        return P["SIGMA_MAX_M"]
+    return min(P["SIGMA_MAX_M"], max(P["SIGMA_MIN_M"], float(acc)))
 
-    open (steps_to_next_fix is None):  sqrt(acc^2 + (R_OPEN * steps_since_fix)^2)
-    closed:  sqrt(acc^2 + (R_CLOSED * min(steps_since_fix, steps_to_next_fix))^2)
-    R_OPEN and R_CLOSED are metres per step, starting values to be reset by scripts/walk_eval.py."""
-    if not learned or not finite(steps_since_fix, acc_m) or steps_since_fix < 0 or acc_m < 0:
+
+def similarity_fit(p, q, sigma, w=None):
+    """Weighted similarity fit of q on p (lists of complex numbers, one sigma per point). w: weights, default 1 / sigma^2.
+
+    Returns {"z", "t", "n", "dof", "s0", "W", "S", "pbar", "w"} or None (fewer than 2 points, unequal lists, a weight that
+    is not positive and finite, or all the p equal). z is the scale and rotation, t the translation, dof = 2n - 4, s0 the
+    unit-weight standard deviation (None when dof <= 0), W the sum of weights, S the weighted spread of p about its mean."""
+    n = len(p)
+    if n < 2 or len(q) != n or len(sigma) != n or (w is not None and len(w) != n):
         return None
-    if steps_to_next_fix is None:
-        k, n = P["R_OPEN"], steps_since_fix
-    else:
-        if not finite(steps_to_next_fix) or steps_to_next_fix < 0:
+    ww = [1.0 / (s * s) for s in sigma] if w is None else [float(v) for v in w]
+    if any(not (v > 0.0) or v == math.inf for v in ww):
+        return None
+    big_w = sum(ww)
+    pbar = sum(wi * pi for wi, pi in zip(ww, p)) / big_w
+    qbar = sum(wi * qi for wi, qi in zip(ww, q)) / big_w
+    s_sp = sum(wi * abs(pi - pbar) ** 2 for wi, pi in zip(ww, p))
+    if not s_sp > 1e-12:
+        return None
+    z = sum(wi * (pi - pbar).conjugate() * (qi - qbar) for wi, pi, qi in zip(ww, p, q)) / s_sp
+    t = qbar - z * pbar
+    dof = 2 * n - 4
+    s0 = None
+    if dof > 0:
+        s0 = math.sqrt(max(0.0, sum(wi * abs(qi - z * pi - t) ** 2 for wi, pi, qi in zip(ww, p, q)) / dof))
+    return {"z": z, "t": t, "n": n, "dof": dof, "s0": s0, "W": big_w, "S": s_sp, "pbar": pbar, "w": ww}
+
+
+def path_cov(headings, i0, i1, step=None):
+    """(cxx, cxy, cyy): the covariance of the nominal-path displacement between nodes i0 and i1 (either order, the steps
+    between them), a sum over the steps of R(theta) diag(s^2, (L * rad(2 deg))^2) R(theta)^T with s = PATH_SIGMA_STEP
+    metres along the step and L the step length across it (a heading error of PATH_SIGMA_HEAD_DEG per step)."""
+    step = P["STEP_DEF_M"] if step is None else step
+    lo, hi = max(0, min(i0, i1)), min(len(headings), max(i0, i1))
+    va = P["PATH_SIGMA_STEP"] ** 2
+    vc = (step * math.radians(P["PATH_SIGMA_HEAD_DEG"])) ** 2
+    cxx = cxy = cyy = 0.0
+    for k in range(lo, hi):
+        c, s = math.cos(headings[k]), math.sin(headings[k])
+        cxx += va * c * c + vc * s * s
+        cyy += va * s * s + vc * c * c
+        cxy += (va - vc) * s * c
+    return cxx, cxy, cyy
+
+
+def ellipse95(fit, p, pc):
+    """(major, minor, bearing): the 95% error ellipse of the node whose nominal-path point is p (complex), from the fit
+    covariance var_fit(p) I + |z|^2 R(arg z) C R(arg z)^T, C = pc = (cxx, cxy, cyy) the path covariance since the nearest
+    anchor. Semi-axes are sqrt(CHI2_95 * eigenvalue) in metres; bearing is the major axis clockwise from north in
+    [0, 180), 0 when the ellipse is a circle. None when the fit has no s0 (two anchors) or pc is not usable."""
+    if fit is None or fit.get("s0") is None or not isinstance(pc, (list, tuple)) or len(pc) != 3 or not finite(*pc, p.real, p.imag):
+        return None
+    z = fit["z"]
+    mz = abs(z)
+    if mz <= 0.0:
+        return None
+    c, s = z.real / mz, z.imag / mz
+    cxx, cxy, cyy = pc
+    rxx = c * c * cxx - 2 * c * s * cxy + s * s * cyy
+    rxy = c * s * (cxx - cyy) + (c * c - s * s) * cxy
+    ryy = s * s * cxx + 2 * c * s * cxy + c * c * cyy
+    var_fit = fit["s0"] ** 2 * (1.0 / fit["W"] + abs(p - fit["pbar"]) ** 2 / fit["S"])
+    a, b, d = var_fit + mz * mz * rxx, mz * mz * rxy, var_fit + mz * mz * ryy
+    half = (a - d) / 2.0
+    rad = math.sqrt(half * half + b * b)
+    lam_hi, lam_lo = (a + d) / 2.0 + rad, (a + d) / 2.0 - rad
+    major = math.sqrt(max(0.0, P["CHI2_95"] * lam_hi))
+    minor = math.sqrt(max(0.0, P["CHI2_95"] * lam_lo))
+    bearing = 0.0
+    if rad > 1e-12:
+        phi = 0.5 * math.atan2(2.0 * b, a - d)          # the major axis, counter-clockwise from east
+        bearing = (90.0 - math.degrees(phi)) % 180.0
+    return major, minor, bearing
+
+
+def window_fit(anchors):
+    """The fit of the last WIN_MAX anchors of a run: anchors is a list of (p, q, sigma, node) in run order, node the step
+    index of the anchor in the run. None unless there are at least 2 anchors, at least FIT_MIN_STEPS steps across the
+    window, a spread of p, and a step length |z| * STEP_DEF_M inside STEP_MIN_M..STEP_MAX_M. With 4 or more anchors one
+    Huber pass follows: a point whose squared normalised residual d2 is above GATE_CHI2 gets its weight cut by
+    GATE_CHI2 / d2, and the fit is made once more. Nothing is rejected."""
+    win = list(anchors)[-P["WIN_MAX"]:]
+    if len(win) < 2 or win[-1][3] - win[0][3] < P["FIT_MIN_STEPS"]:
+        return None
+    p = [a[0] for a in win]
+    q = [a[1] for a in win]
+    sg = [a[2] for a in win]
+    fit = similarity_fit(p, q, sg)
+    if fit is None:
+        return None
+    if len(win) >= 4:
+        w, cut = [], False
+        for i, wi in enumerate(fit["w"]):
+            d2 = abs(q[i] - fit["z"] * p[i] - fit["t"]) ** 2 / (sg[i] * sg[i])
+            if d2 > P["GATE_CHI2"]:
+                wi, cut = wi * P["GATE_CHI2"] / d2, True
+            w.append(wi)
+        if cut:
+            again = similarity_fit(p, q, sg, w)
+            if again is not None:
+                fit = again
+    if not P["STEP_MIN_M"] <= abs(fit["z"]) * P["STEP_DEF_M"] <= P["STEP_MAX_M"]:
+        return None
+    return fit
+
+
+def inflation(n_anchors, understated=False):
+    """The factor on the printed radius: INFL_3 with 3 anchors, INFL_4, INFL_5, and INFL_6 with 6 or more (the variance
+    is estimated with 2n - 4 degrees of freedom, so few anchors need a wider multiplier); None below 3 anchors. When
+    the declared accuracies were found understated, at least INFL_UNDER."""
+    if isinstance(n_anchors, bool) or not finite(n_anchors) or n_anchors < 3:
+        return None
+    n = int(n_anchors)
+    f = {3: P["INFL_3"], 4: P["INFL_4"], 5: P["INFL_5"]}.get(n, P["INFL_6"])
+    return max(f, P["INFL_UNDER"]) if understated else f
+
+
+def live_estimate(fit, k, p_now, pc_since, last=None):
+    """The position of the walker now, {"x", "y", "r", "el", "k"} in the plane of the anchors, or None.
+
+    fit: window_fit's result (or None), k: the number of anchors behind the estimate, p_now: the nominal-path point now
+    (complex), pc_since: path_cov since the last anchor, last: the last anchor's position as a complex number.
+      k = 0                      nothing;
+      k = 1, or no valid fit     the last anchor, no radius (k reported as 1);
+      k = 2                      the fitted position, no radius and no ellipse;
+      k >= 3                     the fitted position, its 95% ellipse times inflation(k); r is the major semi-axis in
+                                 metres to 0.1 m, el = [major, minor, bearing]."""
+    if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
+        return None
+    if k == 1 or fit is None:
+        if last is None:
             return None
-        k, n = P["R_CLOSED"], min(steps_since_fix, steps_to_next_fix)
-    return math.hypot(acc_m, k * n)
+        return {"x": last.real, "y": last.imag, "r": None, "el": None, "k": 1}
+    pos = fit["z"] * p_now + fit["t"]
+    if k == 2:
+        return {"x": pos.real, "y": pos.imag, "r": None, "el": None, "k": 2}
+    ell = ellipse95(fit, p_now, pc_since)
+    if ell is None:
+        return {"x": pos.real, "y": pos.imag, "r": None, "el": None, "k": k}
+    f = inflation(k)
+    major, minor = ell[0] * f, ell[1] * f
+    return {"x": pos.real, "y": pos.imag, "r": rnd(major * 10.0) / 10.0, "el": [major, minor, ell[2]], "k": k}
+
+
+def turning_deg(headings):
+    """How much a stretch turns, in degrees: the circular mean heading of each consecutive full block of TURN_BLOCK
+    steps, unwrapped along the stretch, and the largest minus the smallest of those means. 0 with fewer than 2 blocks."""
+    nb = P["TURN_BLOCK"]
+    means = []
+    for i in range(0, len(headings) - nb + 1, nb):
+        blk = headings[i:i + nb]
+        means.append(math.atan2(sum(math.sin(h) for h in blk), sum(math.cos(h) for h in blk)))
+    if len(means) < 2:
+        return 0.0
+    un = [means[0]]
+    for m in means[1:]:
+        un.append(un[-1] + (m - un[-1] + math.pi) % TAU - math.pi)
+    return math.degrees(max(un) - min(un))
+
+
+def bound_exceeded(dist_m, steps, lost, acc_a, acc_b):
+    """True when a fix is farther from the previous one than the counted steps explain:
+    dist > JUMP_K * (steps + lost) * STEP_MAX_M + JUMP_SLACK_M + acc_a + acc_b. A warning only; nothing is rejected."""
+    if not finite(dist_m, steps, lost, acc_a, acc_b):
+        return False
+    return dist_m > P["JUMP_K"] * (steps + lost) * P["STEP_MAX_M"] + P["JUMP_SLACK_M"] + acc_a + acc_b
 
 
 def point_from_fit(seg, fit, n):
-    """The point after n steps of a fitted segment: {"lat", "lon", "r", "state", "since", "to", "n"} or None. The
-    radius is None unless the segment carries a learned z (the phone sends z only when it is calibrated)."""
+    """The point after n steps of a fitted segment: {"lat", "lon", "r", "state", "since", "to", "n"} or None. There is
+    no radius here ("r" is None): the two-fix fit has no covariance; radii come from gps/walkadjust.py."""
     if fit is None or not fit["pts"] or isinstance(n, bool) or not finite(n):
         return None
     total = fit["n"]
@@ -403,9 +528,7 @@ def point_from_fit(seg, fit, n):
     closed = fit["state"] in ("closed", "unfitted")
     since = k
     to = total - k if closed else None
-    acc = seg["a"][2] if len(seg["a"]) > 2 else 0.0
-    r = radius(since, to, seg.get("z") is not None, acc)
-    return {"lat": lat, "lon": lon, "r": r, "state": fit["state"], "since": since, "to": to, "n": k}
+    return {"lat": lat, "lon": lon, "r": None, "state": fit["state"], "since": since, "to": to, "n": k}
 
 
 def point_at(seg, n):

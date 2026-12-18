@@ -1,0 +1,166 @@
+{
+  "generated_by": "stepfit_core.py (MIT), Biruni Design D3",
+  "convention": "q = mu R(alpha) p + t; headings clockwise from north;",
+  "ellipse": "95%, chi2(2) = 5.991, path covariance from the nearest control node",
+  "cases": [
+    {
+      "name": "straight_10_steps",
+      "steps": {
+        "heading_deg": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        "length_m": [0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7]
+      },
+      "control": [
+        {"node": 0, "x": 500000.030000, "y": 3000000.020000, "sigma_m": 0.1},
+        {"node": 5, "x": 499998.230000, "y": 3000003.061089, "sigma_m": 0.1},
+        {"node": 10, "x": 499996.510000, "y": 3000006.022178, "sigma_m": 0.1}
+      ],
+      "expected": {"dof": 2, "mu": 0.994028483, "alpha_deg": 30.389653,
+                   "tx": 500000.017, "ty": 3000000.033,
+                   "sigma0": 0.326599, "sigma_alpha_deg": 0.380325},
+      "ellipse95_m": [
+        {"node": 0, "major": 0.073, "minor": 0.073, "bearing_deg": 0.0},
+        {"node": 1, "major": 0.138, "minor": 0.088, "bearing_deg": 149.6},
+        {"node": 2, "major": 0.181, "minor": 0.102, "bearing_deg": 149.6},
+        {"node": 3, "major": 0.18, "minor": 0.099, "bearing_deg": 149.6},
+        {"node": 4, "major": 0.131, "minor": 0.076, "bearing_deg": 149.6},
+        {"node": 5, "major": 0.046, "minor": 0.046, "bearing_deg": 160.9},
+        {"node": 6, "major": 0.131, "minor": 0.076, "bearing_deg": 149.6},
+        {"node": 7, "major": 0.18, "minor": 0.099, "bearing_deg": 149.6},
+        {"node": 8, "major": 0.181, "minor": 0.102, "bearing_deg": 149.6},
+        {"node": 9, "major": 0.138, "minor": 0.088, "bearing_deg": 149.6},
+        {"node": 10, "major": 0.073, "minor": 0.073, "bearing_deg": 135.0}
+      ]
+    },
+    {
+      "name": "L_12_steps_one_turn",
+      "steps": {
+        "heading_deg": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 90.0, 90.0, 90.0, 90.0, 90.0, 90.0],
+        "length_m": [0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7]
+      },
+      "control": [
+        {"node": 0, "x": 500000.030000, "y": 3000000.020000, "sigma_m": 0.1},
+        {"node": 6, "x": 499997.880000, "y": 3000003.667307, "sigma_m": 0.1},
+        {"node": 12, "x": 500001.547307, "y": 3000005.697307, "sigma_m": 0.1}
+      ],
+      "expected": {"dof": 2, "mu": 0.996154137, "alpha_deg": 29.890576,
+                   "tx": 500000.0, "ty": 3000000.015,
+                   "sigma0": 0.430116, "sigma_alpha_deg": 0.510109},
+      "ellipse95_m": [
+        {"node": 0, "major": 0.091, "minor": 0.091, "bearing_deg": 0.0},
+        {"node": 1, "major": 0.147, "minor": 0.101, "bearing_deg": 150.1},
+        {"node": 2, "major": 0.188, "minor": 0.112, "bearing_deg": 150.1},
+        {"node": 3, "major": 0.222, "minor": 0.124, "bearing_deg": 150.1},
+        {"node": 4, "major": 0.185, "minor": 0.108, "bearing_deg": 150.1},
+        {"node": 5, "major": 0.14, "minor": 0.092, "bearing_deg": 150.1},
+        {"node": 6, "major": 0.074, "minor": 0.074, "bearing_deg": 0.0},
+        {"node": 7, "major": 0.14, "minor": 0.092, "bearing_deg": 60.1},
+        {"node": 8, "major": 0.185, "minor": 0.108, "bearing_deg": 60.1},
+        {"node": 9, "major": 0.222, "minor": 0.124, "bearing_deg": 60.1},
+        {"node": 10, "major": 0.188, "minor": 0.112, "bearing_deg": 60.1},
+        {"node": 11, "major": 0.147, "minor": 0.101, "bearing_deg": 60.1},
+        {"node": 12, "major": 0.091, "minor": 0.091, "bearing_deg": 0.0}
+      ]
+    },
+    {
+      "name": "closed_loop_8_steps",
+      "steps": {
+        "heading_deg": [0.0, 0.0, 90.0, 90.0, 180.0, 180.0, 270.0, 270.0],
+        "length_m": [0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7]
+      },
+      "control": [
+        {"node": 0, "x": 500000.030000, "y": 3000000.020000, "sigma_m": 0.1},
+        {"node": 2, "x": 499999.260000, "y": 3000001.262436, "sigma_m": 0.1},
+        {"node": 4, "x": 500000.572436, "y": 3000001.882436, "sigma_m": 0.1},
+        {"node": 6, "x": 500001.192436, "y": 3000000.660000, "sigma_m": 0.1}
+      ],
+      "expected": {"dof": 4, "mu": 1.001012778, "alpha_deg": 28.212011,
+                   "tx": 499999.978, "ty": 3000000.008,
+                   "sigma0": 0.443001, "sigma_alpha_deg": 1.280692},
+      "ellipse95_m": [
+        {"node": 0, "major": 0.077, "minor": 0.077, "bearing_deg": 0.0},
+        {"node": 1, "major": 0.139, "minor": 0.089, "bearing_deg": 151.8},
+        {"node": 2, "major": 0.077, "minor": 0.077, "bearing_deg": 45.0},
+        {"node": 3, "major": 0.139, "minor": 0.089, "bearing_deg": 61.8},
+        {"node": 4, "major": 0.077, "minor": 0.077, "bearing_deg": 112.7},
+        {"node": 5, "major": 0.139, "minor": 0.089, "bearing_deg": 151.8},
+        {"node": 6, "major": 0.077, "minor": 0.077, "bearing_deg": 0.0},
+        {"node": 7, "major": 0.139, "minor": 0.089, "bearing_deg": 61.8},
+        {"node": 8, "major": 0.189, "minor": 0.114, "bearing_deg": 61.8}
+      ]
+    },
+    {
+      "name": "two_points_only",
+      "steps": {
+        "heading_deg": [0.0, 0.0, 0.0, 0.0, 0.0],
+        "length_m": [0.7, 0.7, 0.7, 0.7, 0.7]
+      },
+      "control": [
+        {"node": 0, "x": 500000.020000, "y": 3000000.030000, "sigma_m": 0.1},
+        {"node": 5, "x": 499998.220000, "y": 3000003.041089, "sigma_m": 0.1}
+      ],
+      "expected": {"dof": 0, "mu": 1.00230984, "alpha_deg": 30.870576,
+                   "tx": 500000.02, "ty": 3000000.03,
+                   "sigma0": null, "sigma_alpha_deg": null},
+      "ellipse95_m": [
+        {"node": 0, "major": null, "minor": null, "bearing_deg": null},
+        {"node": 1, "major": null, "minor": null, "bearing_deg": null},
+        {"node": 2, "major": null, "minor": null, "bearing_deg": null},
+        {"node": 3, "major": null, "minor": null, "bearing_deg": null},
+        {"node": 4, "major": null, "minor": null, "bearing_deg": null},
+        {"node": 5, "major": null, "minor": null, "bearing_deg": null}
+      ]
+    },
+    {
+      "name": "weak_point_between_good",
+      "steps": {
+        "heading_deg": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        "length_m": [0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7]
+      },
+      "control": [
+        {"node": 0, "x": 500000.020000, "y": 2999999.990000, "sigma_m": 0.05},
+        {"node": 5, "x": 499998.850000, "y": 3000002.681089, "sigma_m": 1.0},
+        {"node": 10, "x": 499996.490000, "y": 3000006.082178, "sigma_m": 0.05}
+      ],
+      "expected": {"dof": 2, "mu": 1.005855618, "alpha_deg": 30.089356,
+                   "tx": 500000.021, "ty": 2999999.99,
+                   "sigma0": 0.489618, "sigma_alpha_deg": 0.281729},
+      "ellipse95_m": [
+        {"node": 0, "major": 0.06, "minor": 0.06, "bearing_deg": 0.0},
+        {"node": 1, "major": 0.135, "minor": 0.081, "bearing_deg": 149.9},
+        {"node": 2, "major": 0.181, "minor": 0.098, "bearing_deg": 149.9},
+        {"node": 3, "major": 0.18, "minor": 0.097, "bearing_deg": 149.9},
+        {"node": 4, "major": 0.13, "minor": 0.074, "bearing_deg": 149.9},
+        {"node": 5, "major": 0.042, "minor": 0.042, "bearing_deg": 135.0},
+        {"node": 6, "major": 0.13, "minor": 0.074, "bearing_deg": 149.9},
+        {"node": 7, "major": 0.18, "minor": 0.097, "bearing_deg": 149.9},
+        {"node": 8, "major": 0.181, "minor": 0.098, "bearing_deg": 149.9},
+        {"node": 9, "major": 0.135, "minor": 0.081, "bearing_deg": 149.9},
+        {"node": 10, "major": 0.06, "minor": 0.06, "bearing_deg": 153.7}
+      ]
+    },
+    {
+      "name": "collinear_clustered",
+      "steps": {
+        "heading_deg": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        "length_m": [0.7, 0.7, 0.7, 0.7, 0.7, 0.7]
+      },
+      "control": [
+        {"node": 0, "x": 500000.030000, "y": 3000000.020000, "sigma_m": 0.1},
+        {"node": 1, "x": 499999.630000, "y": 3000000.636218, "sigma_m": 0.1},
+        {"node": 2, "x": 499999.310000, "y": 3000001.172436, "sigma_m": 0.1}
+      ],
+      "expected": {"dof": 2, "mu": 0.970616187, "alpha_deg": 31.99565,
+                   "tx": 500000.017, "ty": 3000000.033,
+                   "sigma0": 0.326599, "sigma_alpha_deg": 1.947495},
+      "ellipse95_m": [
+        {"node": 0, "major": 0.073, "minor": 0.073, "bearing_deg": 0.0},
+        {"node": 1, "major": 0.046, "minor": 0.046, "bearing_deg": 161.2},
+        {"node": 2, "major": 0.073, "minor": 0.073, "bearing_deg": 157.5},
+        {"node": 3, "major": 0.17, "minor": 0.135, "bearing_deg": 148.0},
+        {"node": 4, "major": 0.243, "minor": 0.194, "bearing_deg": 148.0},
+        {"node": 5, "major": 0.309, "minor": 0.252, "bearing_deg": 148.0},
+        {"node": 6, "major": 0.372, "minor": 0.309, "bearing_deg": 148.0}
+      ]
+    }
+  ]
+}

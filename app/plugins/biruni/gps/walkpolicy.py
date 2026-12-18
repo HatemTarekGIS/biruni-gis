@@ -5,9 +5,12 @@ tests/vectors/walkpolicy.json keep the two alike, so a change here needs new vec
 
 A walking surveyor's phone keeps only the steps (one heading byte and one interval byte each) and asks the GPS for a fix
 when the error budget of the path since the last fix says it is time. Each stretch between two fixes is a "segment",
-sent in chunks (items "seg"); the office fits it onto its two fixes with walkfit.py. Standing is GPS off with beats and
-check fixes. A fix that jumps farther than the steps allow is rejected, and a movement without steps (a ride) is accepted
-only on the second agreeing fix, judged by the fix's own speed.
+sent in chunks (items "seg"); the office adjusts the chain of segments of one run onto all its fixes (walkadjust.py).
+Standing is GPS off with beats and check fixes. No fix is rejected for being far from the steps: it is accepted and, when
+farther than the counted steps explain, counted in `warned`. Only a movement without steps (a ride) is held back, and is
+accepted only on the second agreeing fix, judged by the fix's own speed. Nothing is learned from earlier stretches: the
+phone keeps the anchors of the current run (the last WIN_MAX of them) for its live estimate, and drops them whenever the
+heading reference can change or a segment closes with a reason.
 
 States: q = acquire (no position yet), w = walking, h = here (standing), r = riding.
 Every number below is a starting value written down before any real walk; scripts/walk_eval.py is what resets them.
@@ -30,14 +33,15 @@ P.update({
     # fix timing
     "FIX_MIN_GAP_MS": 20000, "FIX_MAX_GAP_MS": 120000, "FIX_TIMEOUT_MS": 30000, "ACC_GOOD_M": 15, "ACC_OK_M": 50,
     "POOR_RETRY_MS": 60000, "POOR_RETRY_MAX_MS": 300000, "GPS_FAST_MS": 1000, "WALK_WAKE_MS": 15000,
-    # the error budget: L * sqrt(s^2 + sin^2(theta)), s by learned or not, theta = 5 deg + 0.05 * turn, at most 30 deg
+    # the error budget: L * sqrt(s^2 + sin^2(theta)), s by calibrated (WIN_CAL anchors in the run) or not, theta = 5 deg +
+    # 0.05 * turn, at most 30 deg, L = STEP_DEF_M
     "BOUND_M": 8, "BUDGET_S_LEARNED": 0.05, "BUDGET_S_NEW": 0.20,
-    "BUDGET_THETA0_DEG": 5, "BUDGET_THETA_K": 0.05, "BUDGET_THETA_MAX_DEG": 30, "TURN_BLOCK": 6,
+    "BUDGET_THETA0_DEG": 5, "BUDGET_THETA_K": 0.05, "BUDGET_THETA_MAX_DEG": 30,
     # standing
     "STILL_AFTER_MS": 45000, "STILL_BEAT_MS": 300000, "STILL_CHECK_MS": 900000, "CHECK_NOSENSOR_MS": 60000,
     "RESUME_STEPS": 4, "RESUME_WIN_MS": 10000,
-    # jumps and rides
-    "JUMP_K": 2, "JUMP_SLACK_M": 10, "RIDE_MS": 3.0, "RIDE_FIXES": 2, "RIDE_FIX_MS": 60000, "RIDE_GPS_MS": 20000,
+    # rides (the jump bound, JUMP_K and JUMP_SLACK_M, is in walkfit: it only raises a warning)
+    "RIDE_MS": 3.0, "RIDE_FIXES": 2, "RIDE_FIX_MS": 60000, "RIDE_GPS_MS": 20000,
     # carry change
     "CARRY_DEG": 35, "CARRY_FOR_MS": 2000,
     # segments and sending
@@ -121,8 +125,9 @@ class WalkPolicy:
         t = int(t)
         self.has_sensor, self.battery, self.charging, self.watched = has_sensor, battery, charging, False
         self.state, self.now, self.errors = ACQUIRE, t, 0
-        self.learner = wf.Learner()
-        self.anchor = None              # the last accepted fix: {"t", "lat", "lon", "acc", "speed"}
+        self.run = self._empty_run()    # the anchors of the current run of segments (see _run_start)
+        self.warned = 0                 # accepted fixes farther from the last one than the counted steps explain
+        self.anchor = None             # the last accepted fix: {"t", "lat", "lon", "acc", "speed"}
         self.ref_t, self.act_t = t, t   # since when the position reference stands; the last step or start of walking
         self.seg, self.next_i = None, 0
         self.since_n = 0                # steps since the reference position (also while no segment is open)
@@ -190,11 +195,9 @@ class WalkPolicy:
             return self._ride_fix(t, fix)
         if self.want is None or acc > P["ACC_OK_M"]:
             return self._tick(t)        # a fix nobody asked for, or a poor one: the attempt times out by itself
-        if self.anchor is not None:
-            why = "jump" if self._jumped(fix) else "fast" if self._fast_without_steps(fix) else None
-            if why:
-                self._jump(t, dict(fix, why=why))
-                return self._tick(t)
+        if self.anchor is not None and self._fast_without_steps(fix):
+            self._jump(t, dict(fix, why="fast"))
+            return self._tick(t)
         self._drop_cands()
         if acc <= P["ACC_GOOD_M"]:
             self._accept(t, fix)
@@ -230,11 +233,11 @@ class WalkPolicy:
     @_safe
     def on_carry(self, t, restart=False):
         """The phone was carried differently (pocket / hand), or the rotation sensor restarted: the heading reference
-        is new, so the segment breaks and the learned angle is unknown again; the learned length stays."""
+        is new, so the segment breaks and the run of anchors starts again."""
         t = self._begin(t)
         if t is None:
             return []
-        self.learner.reset_angle()
+        self._run_clear()
         self.resume = []
         if self.seg is not None:
             self._close_seg(t, why="carry")
@@ -276,10 +279,11 @@ class WalkPolicy:
         if t is None:
             return []
         for c in self.cands:
-            self._reject(c["t"], c.get("why", "jump"))
+            self._reject(c["t"], c.get("why", "fast"))
         self.cands, self.cand_kind, self.want, self.best = [], None, None, None
         if self.seg is not None:
             self._close_seg(t, why="end")
+        self._run_clear()
         return self._flush(t)
 
     # ---- the clock
@@ -311,7 +315,7 @@ class WalkPolicy:
         if self.want is None or t < self._limit():
             return
         for c in self.cands:
-            self._reject(c["t"], c.get("why", "jump"))
+            self._reject(c["t"], c.get("why", "fast"))
         self.cands, self.cand_kind = [], None
         if self.best is not None:
             fix, self.best = self.best, None
@@ -359,29 +363,73 @@ class WalkPolicy:
             self._attempt(t, "check")
 
     def _budget(self):
-        """The error budget in metres of the path since the last fix: L * sqrt(s^2 + sin^2(theta))."""
-        ln = self.learner.length if self.learner.learned else P["STEP_DEF_M"]
-        s = P["BUDGET_S_LEARNED"] if self.learner.learned else P["BUDGET_S_NEW"]
+        """The error budget in metres of the path since the last fix: L * sqrt(s^2 + sin^2(theta)), L = STEP_DEF_M. The
+        step scale counts as known (the smaller s) once the run has WIN_CAL anchors."""
+        cal = self.run["n"] >= P["WIN_CAL"]
+        s = P["BUDGET_S_LEARNED"] if cal else P["BUDGET_S_NEW"]
         turn = self.seg["turn"] if self.seg is not None else 0.0
         th = min(P["BUDGET_THETA_MAX_DEG"], P["BUDGET_THETA0_DEG"] + P["BUDGET_THETA_K"] * turn)
-        return (self.since_n + self._lost_now()) * ln * math.sqrt(s * s + math.sin(math.radians(th)) ** 2)
+        return (self.since_n + self._lost_now()) * P["STEP_DEF_M"] * math.sqrt(s * s + math.sin(math.radians(th)) ** 2)
+
+    # ---- the run of anchors
+    @staticmethod
+    def _empty_run():
+        """n: anchors in the run; win: the last WIN_MAX of them as (p, x, y, sigma, t, node) with p the nominal path point,
+        (x, y) the fix in the plane of the run's first fix (org), node the step index; p: the path point now; steps: steps
+        in the run; pc: the path covariance since the last anchor (cxx, cxy, cyy)."""
+        return {"n": 0, "win": [], "p": 0j, "steps": 0, "pc": [0.0, 0.0, 0.0], "org": None}
+
+    def _run_clear(self):
+        self.run = self._empty_run()
+
+    def _run_start(self, fix):
+        self.run = self._empty_run()
+        self.run["org"] = (fix["lat"], fix["lon"])
+        self._run_anchor(fix)
+
+    def _run_anchor(self, fix):
+        """The fix is an anchor at the current end of the run's path."""
+        run = self.run
+        x, y = wf.to_plane(run["org"][0], run["org"][1], fix["lat"], fix["lon"])
+        run["win"].append((run["p"], x, y, wf.anchor_sigma(fix["acc"]), fix["t"], run["steps"]))
+        run["win"] = run["win"][-P["WIN_MAX"]:]
+        run["n"] += 1
+        run["pc"] = [0.0, 0.0, 0.0]
+
+    def _run_step(self, h, sign=1):
+        """A step of heading h (radians) joins the run's path (sign 1) or leaves it (sign -1: a step after a fix that was
+        counted before the fix was known to come first)."""
+        run = self.run
+        if run["n"] == 0:
+            return
+        run["p"] += sign * P["STEP_DEF_M"] * complex(math.cos(h), math.sin(h))
+        run["steps"] += sign
+        for k, v in enumerate(wf.path_cov([h], 0, 1)):
+            run["pc"][k] += sign * v
+
+    def live_fit(self):
+        """The window fit of the run's last anchors, or None."""
+        return wf.window_fit([(a[0], complex(a[1], a[2]), a[3], a[5]) for a in self.run["win"]])
+
+    def live(self):
+        """The live estimate of the walker now: wf.live_estimate over the run, with "lat" and "lon" added (None when the
+        run has no anchor). k is the number of anchors behind it, at most WIN_MAX."""
+        run = self.run
+        if run["n"] == 0:
+            return None
+        last = run["win"][-1]
+        out = wf.live_estimate(self.live_fit(), len(run["win"]), run["p"], tuple(run["pc"]), complex(last[1], last[2]))
+        if out is not None:
+            out["lat"], out["lon"] = wf.from_plane(run["org"][0], run["org"][1], out["x"], out["y"])
+        return out
 
     # ---- fixes
-    def _jumped(self, fix):
-        """Farther from the last fix than the steps taken since allow: JUMP_K * (steps * step length) + JUMP_SLACK_M, and
-        both fixes' own accuracy."""
-        a = self.anchor
-        ln = self.learner.length if self.learner.learned else P["STEP_MAX_M"]
-        allow = P["JUMP_K"] * (self.since_n + self._lost_now()) * ln + P["JUMP_SLACK_M"] + fix["acc"] + a["acc"]
-        return wf.dist_m(a["lat"], a["lon"], fix["lat"], fix["lon"]) > allow
-
     def _fast_without_steps(self, fix):
         """The fix's own speed is a vehicle's while the steps since the last fix are far slower (or none)."""
         if fix["speed"] is None or fix["speed"] < P["RIDE_MS"]:
             return False
         dt = (fix["t"] - self.ref_t) / 1000.0
-        ln = self.learner.length if self.learner.learned else P["STEP_DEF_M"]
-        step_speed = (self.since_n + self._lost_now()) * ln / dt if dt > 0 else 0.0
+        step_speed = (self.since_n + self._lost_now()) * P["STEP_DEF_M"] / dt if dt > 0 else 0.0
         return step_speed < P["RIDE_MS"] / 2.0
 
     def _reject(self, t, why):
@@ -390,7 +438,7 @@ class WalkPolicy:
 
     def _drop_cands(self):
         for c in self.cands:
-            self._reject(c["t"], c.get("why", "jump"))
+            self._reject(c["t"], c.get("why", "fast"))
         self.cands, self.cand_kind = [], None
 
     @staticmethod
@@ -429,6 +477,7 @@ class WalkPolicy:
         self.retry_ms, self.retry_at = P["POOR_RETRY_MS"], None
         if self.seg is not None:
             self._close_seg(ch[0]["t"], why="ride" if kind == "ride" else "lost")
+        self._run_clear()
         last = ch[-1]
         self.anchor, self.ref_t, self.since_n, self.resume = last, last["t"], 0, []
         if kind == "ride":
@@ -449,14 +498,21 @@ class WalkPolicy:
             cut = max(seg["sent"] + 1, sum(1 for s in seg["st"] if s[0] <= tf))
             late = seg["st"][cut:]
             seg["st"] = seg["st"][:cut]
+            for s in late:              # they come after the fix: they leave this run's path and are added again below
+                self._run_step(wf.byte_to_heading(s[1]), -1)
         self.want, self.best, self.pending_close = None, None, False
         self.retry_ms, self.retry_at = P["POOR_RETRY_MS"], None
         if was == HERE and not pend:
             return                      # a check or a look: the person is still here, nothing to send
+        if self.anchor is not None and wf.bound_exceeded(wf.dist_m(self.anchor["lat"], self.anchor["lon"], fix["lat"], fix["lon"]),
+                                                         self.since_n - len(late), self._lost_now(), self.anchor["acc"], fix["acc"]):
+            self.warned += 1            # accepted all the same: the bound only warns
         if was == ACQUIRE:
             self.state, self.act_t = WALKING, tf
         if self.seg is not None:
             self._close_seg(tf, b=fix, why="pause" if pend else None)
+            if self.run["n"] > 0 and self.state == WALKING:
+                self._run_anchor(fix)   # the run goes on: this fix is the next anchor
         self.anchor, self.ref_t, self.since_n = fix, tf, len(late)
         self._queue_fix(fix)
         if self.state == WALKING:
@@ -499,6 +555,8 @@ class WalkPolicy:
                     "start": t0, "st": [], "sent": 0, "c": 0, "turn": 0.0, "blk": [], "bk": None,
                     "ctr0": self.ctr_last, "det0": self.det_total}
         self.next_i = (self.next_i + 1) & 0xFFFF
+        if self.run["n"] == 0:
+            self._run_start(a)          # no run goes on from before: this segment's opening fix starts one
 
     def _steps(self, t, clean):
         st = self.state
@@ -529,6 +587,7 @@ class WalkPolicy:
         steps, self.resume = self.resume, []
         came = self.state
         self.state, self.act_t, self.ref_t, self.since_n = WALKING, steps[0][0], steps[0][0], 0
+        self._run_clear()               # after a stand the heading reference may have moved: a new run
         self._open_seg(steps[0][0], self.anchor)
         for s in steps:
             self._add_step(s)
@@ -545,6 +604,7 @@ class WalkPolicy:
                 return
             self._emit(seg, seg["st"][seg["sent"]:seg["sent"] + P["SEG_MAX_STEPS"]], final=False, t_end=seg["st"][-1][0])
         seg["st"].append(s)
+        self._run_step(wf.byte_to_heading(s[1]))
         seg["blk"].append(wf.byte_to_heading(s[1]))
         if len(seg["blk"]) >= P["TURN_BLOCK"]:          # the turn is counted between block means, not step to step
             sx = sum(math.cos(h) for h in seg["blk"])
@@ -576,9 +636,6 @@ class WalkPolicy:
                 "f": fit["f"] if final else 0, "lost": min(600, lost) if final else 0}
         if seg["c"] == 0:
             item["a"] = seg["a"]
-        z = self.learner.wire()
-        if z is not None:
-            item["z"] = z
         if final and b is not None:
             item["b"] = b
         if final and why:
@@ -590,10 +647,12 @@ class WalkPolicy:
         seg["sent"] += len(steps)
 
     def _close_seg(self, t_end, b=None, why=None):
-        """Close the open segment: queue its last chunk (nothing when no step is waiting), and learn from it when a
-        fix closed it well."""
+        """Close the open segment: queue its last chunk (nothing when no step is waiting). A closing reason, or no chunk
+        to send, ends the run: the office would not chain across it either."""
         lost = self._lost_now()
         seg, self.seg = self.seg, None
+        if why or seg is None or len(seg["st"]) <= seg["sent"]:
+            self._run_clear()
         if seg is None or len(seg["st"]) <= seg["sent"]:
             return
         hb, sb, prev = [], [], seg["t0"]
@@ -603,13 +662,10 @@ class WalkPolicy:
             prev = max(prev, ts)
         bw = None if b is None else [r7(b["lat"]), r7(b["lon"]), r1(b["acc"])]
         whole = {"a": seg["a"], "b": bw, "n": len(hb), "h": wf.b64u_encode(bytes(hb)), "s": wf.b64u_encode(bytes(sb)),
-                 "z": self.learner.wire(), "t": t_end, "d": max(1, t_end - seg["t0"])}
+                 "t": t_end, "d": max(1, t_end - seg["t0"])}
         fit = wf.fit_segment(whole) if len(hb) <= P["SEG_MAX_STEPS"] * P["CHUNKS_MAX"] else None
         fit = fit or {"f": 0, "z": None}
         self._emit(seg, seg["st"][seg["sent"]:], final=True, t_end=t_end, b=bw, why=why, fit=fit, lost=lost)
-        if fit["f"] == 1 and b is not None and seg["a_acc"] <= P["ACC_OK_M"] and b["acc"] <= P["ACC_OK_M"]:
-            ang = math.radians(fit["z"][1])
-            self.learner.update(complex(fit["z"][0] * math.cos(ang), fit["z"][0] * math.sin(ang)))
 
     # ---- sending
     def _queue(self, item):

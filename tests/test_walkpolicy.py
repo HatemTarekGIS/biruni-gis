@@ -1,5 +1,5 @@
-"""gps/walkpolicy.py: fix timing, standing, jumps and rides, carry changes, chunking, lost steps; and the vectors shared with
-the Android app (tests/vectors/walkpolicy.json).
+"""gps/walkpolicy.py: fix timing, standing, the warning bound and rides, carry changes, chunking, lost steps, the run of
+anchors and its live fit; and the vectors shared with the Android app (tests/vectors/walkpolicy.json).
 
 Run:  engine\\bin\\python-qgis.bat tests\\test_walkpolicy.py          (--write renews the vectors)
 """
@@ -16,7 +16,7 @@ VEC = os.path.join(ROOT, "tests", "vectors", "walkpolicy.json")
 sys.path.insert(0, os.path.join(ROOT, "app", "plugins"))
 import biruni  # noqa: E402
 print("biruni from", os.path.dirname(biruni.__file__))
-from biruni.gps import walkfit as wf, walkpolicy as wp  # noqa: E402
+from biruni.gps import walkadjust as wa, walkfit as wf, walkpolicy as wp  # noqa: E402
 
 P = wp.P
 bad = 0
@@ -42,7 +42,8 @@ def rounded(v):
 
 
 def replay(events, **kw):
-    """Feeds events; after each one notes state, GPS interval, sensor, due, what was sent and what was rejected."""
+    """Feeds events; after each one notes state, GPS interval, sensor, due, what was sent, what was rejected (ride
+    candidates only), how many fixes were warned about and how many anchors the run has."""
     pol, out = wp.WalkPolicy(0, **kw), []
     for e in events:
         kind, t, rest = e[0], e[1], e[2:]
@@ -52,7 +53,7 @@ def replay(events, **kw):
         else:
             sent = {"fix": pol.on_fix, "steps": pol.on_steps, "carry": pol.on_carry, "motion": pol.on_motion,
                     "battery": pol.on_battery, "tick": pol.tick, "stop": pol.stop}[kind](t, *rest)
-        out.append([pol.state, pol.gps_ms, pol.sensor, pol.due, sent, pol.rejected])
+        out.append([pol.state, pol.gps_ms, pol.sensor, pol.due, sent, pol.rejected, pol.warned, pol.run["n"]])
     return pol, out
 
 
@@ -135,7 +136,7 @@ def scenarios():
     w.ev.append(["stop", w.t + 1000])
     s["standing"] = (w.ev, {})
     w = Walker()
-    w.noisy = {65000: (150.0, 20.0)}                   # a fix far beyond what the steps allow, at the time one is asked
+    w.noisy = {65000: (150.0, 20.0)}                   # a fix far beyond what the steps allow: accepted, and warned about
     w.walk(110)
     w.ev.append(["stop", w.t + 1000])
     s["jump"] = (w.ev, {})
@@ -235,15 +236,28 @@ check(all(g >= P["FIX_MIN_GAP_MS"] for g in gaps), "no two fixes closer than the
 check(all(g <= P["FIX_MAX_GAP_MS"] + 5000 for g in gaps), "no fix gap beyond the maximum gap")
 closed = [s for s in segs if "b" in s]
 check(closed and all(s["f"] == 1 for s in closed), "every closed segment of a clean walk is fitted")
-check(all("z" not in s for s in segs[:5]) and "z" in segs[-1], "z is sent only once the length is learned (after %d fitted segments)" % P["LEARN_MIN_SEGS"])
+check(all("z" not in s for s in segs), "no segment carries a z: nothing is learned from earlier stretches")
 check(segs[0]["c"] == 0 and "a" in segs[0] and "b" in segs[0], "a segment carries its own opening and closing fix")
 check(all(a["b"][:2] == b["a"][:2] for a, b in zip(segs, segs[1:]) if "b" in a), "the closing fix is the next opening fix")
-check(abs(A["walk"][0].learner.length - 0.7) < 0.01, "the learned step length is the walker's (0.7 m)")
 pol = A["walk"][0]
-check(abs(math.degrees(pol.learner.ang) - 20.0) < 1.0, "and the learned angle is the offset (20 degrees)")
+check(pol.warned == 0 and pol.rej == 0 and pol.run["n"] == 0, "a clean walk: no warning, no rejection, and the stop empties the run")
 check(o[-1][4] != [] and A["walk"][0].queue == [], "the stop flushes everything that waits")
-# the budget decides: with the length learned the gap is longer than before it is learned
-check(gaps[-1] >= gaps[0], "once learned the fixes are no closer than at the start (%d s -> %d s)" % (gaps[0] // 1000, gaps[-1] // 1000))
+# the run: it grows by one anchor per accepted fix and the office chains the same segments
+runs_n = [r[7] for r in o]
+check(max(runs_n) >= P["WIN_CAL"] and runs_n[0] <= 1, "the run of the walk grows with every accepted fix (up to %d anchors)" % max(runs_n))
+
+
+def joined_segments(items_):
+    """The segments the office joins from the chunks of the items."""
+    by_i = {}
+    for c in kinds(items_, "seg"):
+        by_i.setdefault(c["i"], []).append(c)
+    return [wf.join_chunks(sorted(cs, key=lambda c: c["c"]), partial=True) for cs in by_i.values()]
+
+
+joined = joined_segments(items)
+check(all(j is not None for j in joined) and len(wa.chain_runs(joined)) == 1 and len(wa.chain_runs(joined)[0]) == len(joined),
+      "the office chains every segment of an unbroken walk into one run (%d segments)" % len(joined))
 
 # ---- standing
 o = out_of("standing")
@@ -269,8 +283,10 @@ check(not any(i["k"] == "seg" and i.get("why") == "pause" and "b" not in i for i
 # ---- the jump rule and the ride
 o = out_of("jump")
 rej = [r for row in o for r in row[5]]
-check(len(rej) == 1 and rej[0][1] == "jump", "a fix far beyond the steps is rejected, once")
-check(not any(abs(i["lon"] - 46.7) > 0.01 for i in kinds(sent(o), "p")) and len(kinds(sent(o), "p")) >= 2, "and it never reaches the queue")
+far = [i for i in kinds(sent(o), "p") if abs(wf.to_plane(LAT0, LON0, i["lat"], i["lon"])[0]) > 100]
+check(rej == [] and o[-1][6] == 1 and A["jump"][0].warned == 1, "a fix far beyond the steps is accepted, rejected never, and counted once in warned")
+check(len(far) == 1 and len(kinds(sent(o), "p")) >= 3, "it reaches the queue like any other fix, and the walk goes on from it")
+check(A["jump"][0].rej == 0, "rejected counts ride candidates only")
 o = out_of("ride")
 ride_i = next(i for i, r in enumerate(o) if r[0] == "r")
 ev = by["ride"]["events"]
@@ -290,7 +306,11 @@ cs = [i for i in sent(o) if i["k"] == "seg" and i.get("why") == "carry"]
 check(len(cs) == 1 and "b" not in cs[0], "a carry change breaks the segment, without a closing fix")
 ci = next(i for i, e in enumerate(by["carry"]["events"]) if e[0] == "carry")
 check(o[ci][1] == P["GPS_FAST_MS"], "and asks for a fix at once")
-check(A["carry"][0].learner.learned and A["carry"][0].learner.ang is not None, "the length stays learned across a carry change, the angle is learned again from the next fit")
+runs_c = [r[7] for r in o]
+k_ci = runs_c[ci - 1] if ci else 0
+check(k_ci >= 3 and runs_c[ci] <= 1, "a carry change empties the run (%d anchors before, %d after)" % (k_ci, runs_c[ci]))
+joined_c = joined_segments(sent(o))
+check(len(wa.chain_runs(joined_c)) == 2, "and the office starts a second run at the same place (%d runs)" % len(wa.chain_runs(joined_c)))
 o = out_of("lost steps")
 ls = [i for i in sent(o) if i["k"] == "seg" and i.get("why") == "lost"]
 check(len(ls) == 1 and ls[0]["lost"] >= 30, "steps missed by the detector (counter cross-check) end the segment: lost %s" % (ls and ls[0]["lost"]))
@@ -306,6 +326,51 @@ ck = [e for e, r in zip(by["no sensor"]["events"], o) if r[0] == "h" and r[1] is
 check(bool(ck), "without a motion sensor a standing phone looks by itself within %d s" % (P["CHECK_NOSENSOR_MS"] // 1000))
 o = out_of("battery and watching")
 check(any(r[4] for r in o), "battery and watching run")
+
+# ---- the run ends where the heading reference can change or a segment closes with a reason
+o = out_of("standing")
+hi_ = next(k for k, r in enumerate(o) if r[0] == "h")
+check(o[hi_][7] >= 1 and all(r[7] == 0 for r in o[hi_ + 8:hi_ + 12]), "standing: the pause closes the segment and the run ends with it")
+o = out_of("ride")
+ride_i = next(k for k, r in enumerate(o) if r[0] == "r")
+check(o[ride_i][7] == 0 and all(r[7] == 0 for r in o[ride_i:ride_i + 10]), "a ride ends the run, and it stays empty while riding")
+o = out_of("lost steps")
+drop = next((k for k in range(1, len(o)) if o[k][7] == 0 and o[k - 1][7] >= 2), None)
+check(drop is not None and o[drop + 2][7] == 1, "lost steps close the segment with a reason: the run is empty, then starts again from the next fix")
+check(all(row[7] == 0 for row in out_of("walk")[-1:]), "the stop empties the run")
+pc = wp.WalkPolicy(0)
+pc.on_fix(0, *ll(0, 0), 5.0, 1.0)
+capped = None
+for k in range(21):                                # 42,000 steps without a fix to answer: more than 64 chunks of 600
+    pc.on_steps(1000 + k * 2000, [[1000 + k * 2000 + j, 10] for j in range(2000)], None)
+    if pc.seg is None:
+        capped = k
+        break
+check(capped is not None and pc.run["n"] == 0, "a segment that reaches the chunk cap closes with why=cap and the run ends")
+# the live fit of a walker whose steps are exact: the fit finds his step length and offset, and the estimate his place
+w = Walker().walk(200)
+pol2 = wp.WalkPolicy(0)
+for e in w.ev:
+    {"fix": pol2.on_fix, "steps": pol2.on_steps}[e[0]](e[1], *e[2:])
+fit = pol2.live_fit()
+check(fit is not None and abs(abs(fit["z"]) * P["STEP_DEF_M"] - 0.7) < 0.01 and abs(math.degrees(math.atan2(fit["z"].imag, fit["z"].real)) - 20.0) < 0.5,
+      "live_fit: the window fit gives the walker's step length (0.7 m) and offset (20 degrees)")
+est = pol2.live()
+x_true, y_true = wf.to_plane(pol2.run["org"][0], pol2.run["org"][1], *ll(w.pos.real, w.pos.imag))
+check(est is not None and est["k"] == min(pol2.run["n"], P["WIN_MAX"]) and math.hypot(est["x"] - x_true, est["y"] - y_true) < 1.5,
+      "live: the estimate is where the walker is (k = %d anchors)" % est["k"])
+check(wp.WalkPolicy(0).live() is None and wp.WalkPolicy(0).live_fit() is None, "no run, no estimate")
+pol3 = wp.WalkPolicy(0)
+pol3.on_fix(0, *ll(0, 0), 5.0, 1.0)
+l1 = pol3.live()
+check(l1 is not None and l1["k"] == 1 and l1["r"] is None and abs(l1["lat"] - ll(0, 0)[0]) < 1e-6, "one anchor: the anchor itself, no radius")
+# the budget uses the small step-scale error once the run has WIN_CAL anchors
+pol4 = wp.WalkPolicy(0)
+pol4.on_fix(0, *ll(0, 0), 5.0, 1.0)
+pol4.since_n = 100
+b_new = pol4._budget()
+pol4.run["n"] = P["WIN_CAL"]
+check(pol4._budget() < b_new, "the budget is smaller once the run has %d anchors" % P["WIN_CAL"])
 
 # ---- the budget, directly
 pol = wp.WalkPolicy(0)
