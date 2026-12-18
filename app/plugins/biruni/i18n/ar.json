@@ -11826,7 +11826,7 @@
  "Position estimated from steps, radius about {r} m": "الموقع مقدَّر من الخطوات، نصف القطر نحو {r} م",
  "Unsent: {n} · oldest {age}": "غير مُرسَل: {n} · الأقدم منذ {age}",
  "Nothing is waiting on this phone": "لا شيء بانتظار الإرسال على هذا الهاتف",
- "{d} d {h} h": "{d} يومًا و{h} ساعة",
+ "{d} d {h} h": "{d} ي {h} س",
  "Save today's work to a file": "حفظ عمل اليوم في ملف",
  "Includes every item still on this phone ({n}), also from earlier days.": "يشمل كل عنصر ما زال على هذا الهاتف ({n})، بما في ذلك عناصر الأيام السابقة.",
  "Nothing to save: no unsent items on this phone.": "لا شيء لحفظه: لا توجد عناصر غير مُرسَلة على هذا الهاتف.",

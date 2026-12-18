@@ -24,7 +24,8 @@ CSS = (
     "#xpStrip.hide{display:none}"
     "#xpStrip.amber{border-color:var(--fair);color:var(--fair)}"
     "#xpStrip.red{border-color:var(--poor);color:var(--poor)}"
-    "#xpText{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
+    # the count and the age are the whole point of the strip: on a narrow phone they wrap onto a second line, never cut
+    "#xpText{flex:1 1 auto;min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.35}"
     "#xpBtn{flex:none;min-height:36px;padding:5px 11px;font-size:13px;max-width:55%;overflow:hidden;text-overflow:ellipsis;"
     "white-space:nowrap}"
     "#xpStrip.amber #xpBtn{border-color:var(--fair);color:var(--fair)}"
