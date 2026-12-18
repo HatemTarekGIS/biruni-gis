@@ -603,7 +603,7 @@ RESERVED = {"fid", "geom", "geometry", "photo_id", "photo", "taken", "kind", "no
             "surveyor", "device_id", "job_id", "job_item",
             # location quality (dock.FIELDS, from the photo's gq record)
             "gnss_class", "gnss_sats", "gnss_l5", "gnss_cn0", "gnss_hdop", "acc68_m", "acc95_m", "gnss_flags",
-            "pos_source", "est_radius_m", "est_state",
+            "pos_source", "est_radius_m", "est_state", "est_anchors",
             # camera direction (dock.FIELDS, from the photo's hd record) and picture quality (from its pq record)
             "az_mag", "az_decl", "az_true", "az_method", "az_tilt", "az_acc", "az_lag", "pq", "pq_sharp"}
 NAME_RE = re.compile(r"^[^\W\d]\w{0,29}$")

@@ -43,7 +43,7 @@ RESERVED = {"fid", "geom", "geometry", "photo_id", "photo", "taken", "kind", "no
             "compass", "heading", "fix_age_s", "device", "avg_n", "avg_sd_m", "avg_best_m", "avg_dur_s", "level_id", "unit_id",
             "surveyor", "device_id", "job_id", "job_item",
             "gnss_class", "gnss_sats", "gnss_l5", "gnss_cn0", "gnss_hdop", "acc68_m", "acc95_m", "gnss_flags",
-            "pos_source", "est_radius_m", "est_state",
+            "pos_source", "est_radius_m", "est_state", "est_anchors",
             "az_mag", "az_decl", "az_true", "az_method", "az_tilt", "az_acc", "az_lag", "pq", "pq_sharp"}
 NAME_RE = re.compile(r"^[^\W\d]\w{0,29}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
