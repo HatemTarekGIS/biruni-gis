@@ -61,7 +61,8 @@ def road_coords(match):
 
 
 print("biruni from", biruni.__file__, flush=True)
-check("wt" in biruni.__file__.replace("\\", "/") and "roads" in biruni.__file__.replace("\\", "/"), "the plugin under test is the roads worktree's")
+check(os.path.abspath(biruni.__file__).startswith(os.path.abspath(os.path.join(ROOT, "app", "plugins"))),
+      "the plugin under test is this checkout's")
 
 # ---- the data: parsing
 g = S.Grid(20, 100.0)
