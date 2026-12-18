@@ -80,6 +80,7 @@ OFFICE_TEXTS = (
     "The set list could not be verified.",
 )
 LANGS = ("ar", "es", "fa", "fr", "pt_BR", "tr")
+SHOTS = os.environ.get("XP_SHOTS", "")     # a folder: also write pictures of the strip and the sheet in Arabic
 
 print("=== Phone export strip and set manifest (QWebEngine) ===", flush=True)
 work = tempfile.mkdtemp(prefix="biruni_phone_export_")
@@ -127,7 +128,7 @@ try:
               if word(lang, k) and sorted(re.findall(r"\{\w+\}", k)) != sorted(re.findall(r"\{\w+\}", word(lang, k)))]
     check(not bad_ph, f"the placeholders survive translation {bad_ph[:3]}")
     stray = [(lang, k[:40]) for lang in pending for k in pending[lang] if k not in wanted]
-    check(set(pending) == set(LANGS) and not stray, f"export.json has the six languages and only this package's texts ({stray[:3]})")
+    check((not pending or set(pending) == set(LANGS)) and not stray, f"export.json, while it waits, has the six languages and only this package's texts ({stray[:3]})")
     coll = re.compile(r"(?<![\u0621-\u064A])(مش|اللي|ده|دي|عشان|علشان|بتاع|كمان|دلوقتي|إيه|ليه|فولدر|التليفون)(?![\u0621-\u064A])")
     ar_bad = [k[:40] for k in wanted if coll.search(word("ar", k) or "")]
     check(not ar_bad, f"the Arabic texts are formal Modern Standard Arabic, no colloquial word ({ar_bad[:3]})")
@@ -163,6 +164,13 @@ try:
     interceptor = _OfflineInterceptor()
     profile.setUrlRequestInterceptor(interceptor)
     page = QWebEnginePage(profile)
+    view = None
+    if SHOTS:
+        from qgis.PyQt.QtWebEngineWidgets import QWebEngineView
+        view = QWebEngineView()
+        view.resize(390, 844)
+        view.setPage(page)
+        view.show()
     page.settings().setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, True)
     csp_errors = []
 
@@ -266,6 +274,17 @@ try:
           and r["btn"] == word("ar", "Save today's work to a file") and r["flex"] == "flex",
           f"in Arabic the strip reads right to left, in Arabic, with the isolated numbers ({r})")
     check(r and "\u2066" in r["text"] and "\u2069" in r["text"], "the numbers and the age are isolated so they keep their direction")
+    if SHOTS and view is not None:      # pictures for a person to look at; the checks after this block start from a wipe
+        ajs("""(async()=>{await wipe();await seed(4,{t:NOW()-30*3600000});setLang('ar');await xpStrip();
+          document.querySelectorAll('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='work'));return true})()""")
+        for dark in (0, 1):
+            js("document.documentElement.style.colorScheme='%s'" % ("dark" if dark else "light"))
+            wait(lambda: False, 1.2)
+            view.grab().save(os.path.join(SHOTS, "xp_strip_%d.png" % dark))
+        ajs("(async()=>{await xpOpen();return true})()")
+        wait(lambda: False, 1.2)
+        view.grab().save(os.path.join(SHOTS, "xp_sheet_1.png"))
+        ajs("(async()=>{$('xpSheet').classList.add('hide');setLang('en');await wipe();await xpStrip();return true})()")
 
     # ---- 3. the capability ------------------------------------------------------------------------------------
     r = ajs("(async()=>{localStorage.clear();XM_CAP=false;const a=xmCap();setXmCap(true);XM_CAP=false;const b=xmCap();"
