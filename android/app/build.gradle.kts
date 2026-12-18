@@ -22,7 +22,7 @@ android {
         applicationId = "com.biruni_gis.field"
         minSdk = 26
         targetSdk = 36
-        versionCode = 9
+        versionCode = 10
         versionName = "0.6.0"
         buildConfigField("boolean", "WALK_TRIAL", walkTrial.toString())
         manifestPlaceholders["walkTrialEnabled"] = walkTrial.toString()

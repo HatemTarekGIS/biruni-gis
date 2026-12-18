@@ -6,11 +6,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BridgeGateTest {
-    private val gated = listOf("shiftStart", "gnssStart", "driveLink", "drivePick", "openSettings", "shareText", "batteryLog", "walkRec")
+    private val gated = listOf("shiftStart", "gnssStart", "driveLink", "drivePick", "openSettings", "shareText", "batteryLog", "walkRec", "shiftSaver")
     private val free = listOf("hello", "state", "shiftStop", "shiftPolicy", "drain", "ack", "work", "gnssInfo", "gnssStop",
-        "gnssReport", "fileBegin", "fileChunk", "fileEnd", "fileShare", "fileAbort", "sendTo", "nope")
+        "gnssReport", "fileBegin", "fileChunk", "fileEnd", "fileShare", "fileAbort", "sendTo", "walkFix", "nope")
 
-    @Test fun theTableIsExactlyTheDecidedEight() {
+    @Test fun theTableIsExactlyTheDecidedNine() {
         assertEquals(gated.toSet(), BridgeGate.FRONT_ONLY)
     }
 
@@ -40,5 +40,27 @@ class BridgeGateTest {
         assertTrue(BridgeGate.hidden("shiftStart", appInFront = false, resumingSameShift = false))
         // the exception is for shiftStart only
         for (op in gated - "shiftStart") assertTrue(op, BridgeGate.hidden(op, appInFront = false, resumingSameShift = true))
+    }
+}
+
+class BridgeGateWalkTest {
+    @Test fun theSavingModeNeedsTheAppInFrontButTheStepPlacedPositionDoesNot() {
+        assertTrue(BridgeGate.hidden("shiftSaver", appInFront = false))
+        assertFalse(BridgeGate.hidden("shiftSaver", appInFront = true))
+        assertTrue(BridgeGate.hidden("shiftSaver", appInFront = false, resumingSameShift = true))
+        // a photo taken behind another app still asks for its position, and nothing visible starts
+        assertFalse(BridgeGate.hidden("walkFix", appInFront = false))
+        assertEquals(9, BridgeGate.FRONT_ONLY.size)
+    }
+
+    @Test fun theCapsAppearOnlyWithTheSensors() {
+        assertFalse("walk1" in NativeBridge.capsFor(false))
+        assertFalse("fc1" in NativeBridge.capsFor(false))
+        assertTrue("walk1" in NativeBridge.capsFor(true))
+        assertTrue("fc1" in NativeBridge.capsFor(true))
+        assertTrue("wrec1" in NativeBridge.capsFor(true))
+        assertEquals(NativeBridge.CAPS, NativeBridge.capsFor(false))
+        assertEquals(NativeBridge.CAPS.size + 3, NativeBridge.capsFor(true).size)
+        assertEquals(NativeBridge.capsFor(true).size, NativeBridge.capsFor(true).toSet().size)
     }
 }

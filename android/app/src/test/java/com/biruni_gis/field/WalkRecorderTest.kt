@@ -211,7 +211,7 @@ class WalkRecorderTest {
         assertFalse("wrec1" in NativeBridge.capsFor(false))
         assertTrue("wrec1" in NativeBridge.capsFor(true))
         assertEquals(NativeBridge.CAPS, NativeBridge.capsFor(false))                // nothing else changes
-        assertEquals(NativeBridge.CAPS + "wrec1", NativeBridge.capsFor(true))
+        assertEquals(NativeBridge.CAPS + listOf("wrec1", "walk1", "fc1"), NativeBridge.capsFor(true))
     }
 
     // ---- the live state

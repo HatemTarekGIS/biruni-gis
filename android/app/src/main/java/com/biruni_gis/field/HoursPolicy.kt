@@ -16,6 +16,34 @@ class HoursPolicy(private val rows: List<IntArray>, private val tzMin: Int) {
         return rows.any { it[0] == day && minute >= it[1] && minute < it[2] }
     }
 
+    /**
+     * When the working-hours block that holds `nowMs` ends (ms), or null when there are no hours (always in hours) or `nowMs`
+     * is outside them. Blocks that touch (one ends at the minute the next starts, or the day's last minute meets the next day's
+     * midnight) count as one block. Looks at most a week ahead, so a table that covers every minute of the week gives null too.
+     */
+    fun endAfter(nowMs: Long): Long? {
+        if (rows.isEmpty() || !inHours(nowMs)) return null
+        val shifted = nowMs + tzMin * 60_000L
+        val days = Math.floorDiv(shifted, 86_400_000L)
+        var day = (Math.floorMod(days + 4, 7L)).toInt()
+        var minute = (Math.floorMod(shifted, 86_400_000L) / 60_000L).toInt()
+        var elapsed = 0L                                  // minutes from now to the end found so far
+        var guard = 0
+        while (guard++ < 20) {
+            val row = rows.filter { it[0] == day && minute >= it[1] && minute < it[2] }.maxByOrNull { it[2] } ?: break
+            elapsed += row[2] - minute
+            minute = row[2]
+            if (minute >= 1440) { minute = 0; day = (day + 1) % 7 }
+            val next = rows.any { it[0] == day && minute >= it[1] && minute < it[2] }
+            if (!next) {
+                val msIntoMinute = Math.floorMod(shifted, 60_000L)
+                return nowMs - msIntoMinute + elapsed * 60_000L
+            }
+            if (elapsed > 7 * 1440) return null
+        }
+        return null
+    }
+
     companion object {
         fun parse(hours: String?, tzMin: Int): HoursPolicy {
             val out = ArrayList<IntArray>()

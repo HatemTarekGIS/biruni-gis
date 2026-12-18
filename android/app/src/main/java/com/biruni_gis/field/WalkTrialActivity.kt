@@ -46,6 +46,7 @@ class WalkTrialActivity : Activity() {
     private lateinit var delete: Button
     private lateinit var wakeSwitch: Switch
     private val wakePref by lazy { WalkWakePref.of(this) }
+    private val asWalkPref by lazy { WalkAsWalkPref.of(this) }
     private var msg = ""                    // a reason from this screen's own last action, shown until a recording starts
     private val starter = WalkStarter(this, REQ_WALK) { r -> onStarted(r) }
     private val tick = object : Runnable {
@@ -123,6 +124,24 @@ class WalkTrialActivity : Activity() {
         mode.addView(wakeSwitch, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         mode.addView(text(getString(R.string.walk_wake_hint), 13f, color(R.color.walk_muted)).apply { setPadding(0, dp(6), 0, 0) })
         body.addView(mode, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+
+        // the trial's shift switch: this phone's one-minute shifts run as walk shifts (WalkGate), as if the office and policy asked
+        val asWalk = card().apply { setPadding(dp(16), dp(12), dp(16), dp(12)) }
+        val asWalkSwitch = Switch(this).apply {
+            setText(R.string.walk_aswalk)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextColor(color(R.color.walk_text))
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            thumbTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(color(R.color.walk_primary), color(R.color.walk_muted)))
+            trackTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(color(R.color.walk_ripple), color(R.color.walk_outline)))
+            isChecked = asWalkPref.get()
+            setOnCheckedChangeListener { _, on -> asWalkPref.set(on) }
+        }
+        asWalk.addView(asWalkSwitch, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        asWalk.addView(text(getString(R.string.walk_aswalk_hint), 13f, color(R.color.walk_muted)).apply { setPadding(0, dp(6), 0, 0) })
+        body.addView(asWalk, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
 
         primary = button(R.string.walk_start, filled = true).also { it.setOnClickListener { onPrimary() } }
         body.addView(primary, bar().apply { topMargin = dp(16) })

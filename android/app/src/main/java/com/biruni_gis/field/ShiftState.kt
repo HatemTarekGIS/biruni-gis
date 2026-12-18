@@ -3,7 +3,10 @@ package com.biruni_gis.field
 import android.content.Context
 
 /** What the app remembers of the running shift (no room key, no secret: rt is a hash of the room). `send`: native sending
- *  was accepted for this shift (the settings themselves are in the KeyVault, sealed, and gone when the shift ends). */
+ *  was accepted for this shift (the settings themselves are in the KeyVault, sealed, and gone when the shift ends).
+ *  `walk`: this is a walk shift (WalkGate: the mode is still "1"; the fix timing and the step data come from WalkCore); it is
+ *  cleared when the sensors fall silent and the shift goes back to timed fixes. `saver`: the saving mode is on (local, for
+ *  this shift only: the next shift starts without it). */
 data class ShiftState(
     val on: Boolean = false,
     val rt: String = "",
@@ -21,8 +24,19 @@ data class ShiftState(
     val stopTxt: String = "",
     val kind: String = "person",
     val send: Boolean = false,
+    val walk: Boolean = false,
+    val saver: Boolean = false,
 ) {
     val vehicle get() = kind == "vehicle"
+
+    /** The mode the shift runs in now: the saving mode slows a person's shift down (a vehicle's own policy is not touched). */
+    val effMode: String get() = if (saver && !vehicle) WalkGate.savedMode(mode) else mode
+
+    /** The walk is in force: a walk shift, effective mode "1" (the saving mode and a page's mode change end it). */
+    val walkOn: Boolean get() = walk && !vehicle && effMode == "1"
+
+    /** The key of the battery log's mode column and of the forecast. */
+    val modeKey: String get() = WalkGate.modeKey(vehicle, walkOn, effMode)
 
     fun save(ctx: Context) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -30,7 +44,7 @@ data class ShiftState(
             .putString("hours", hours).putInt("tz", tz).putLong("since", since).putLong("maxMs", maxMs)
             .putLong("lastFix", lastFix).putBoolean("paused", paused).putString("title", title)
             .putString("text", text).putString("pauseTxt", pauseTxt).putString("stopTxt", stopTxt)
-            .putString("kind", kind).putBoolean("send", send)
+            .putString("kind", kind).putBoolean("send", send).putBoolean("walk", walk).putBoolean("saver", saver)
             .apply()
     }
 
@@ -54,6 +68,7 @@ data class ShiftState(
                 title = p.getString("title", "") ?: "", text = p.getString("text", "") ?: "",
                 pauseTxt = p.getString("pauseTxt", "") ?: "", stopTxt = p.getString("stopTxt", "") ?: "",
                 kind = p.getString("kind", "person")?.takeIf { it in KINDS } ?: "person", send = p.getBoolean("send", false),
+                walk = p.getBoolean("walk", false), saver = p.getBoolean("saver", false),
             )
         }
 

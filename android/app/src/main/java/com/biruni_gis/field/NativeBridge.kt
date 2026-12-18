@@ -41,7 +41,18 @@ import java.util.concurrent.atomic.AtomicBoolean
  *     send: {key, pin, to[1..8], dev, who, sk, tun, own}: the room key and the office's keys, for native sending (KeyVault,
  *       wiped when the shift ends). A bad one is refused whole: the reply has sendOk:false and the shift starts without it.
  *     reply: {ok, shift, battery, send: true|false, sendOk?: false}
+ *     walk: 1 (cap "walk1"): the office allows a walk shift (wk:1) and the signed policy says walk:1. The app then also needs the
+ *       three step sensors (with a FIFO) and the physical-activity permission (asked after location and notifications); with all
+ *       of them the shift is a walk shift (still mode "1": WalkGate, WalkCore), else exactly today's mode "1".
+ *       The reply gains walk: true|false and, when a walk was asked for and could not be, walkWhy: "perm" | "sensor".
  *   shiftStop {why} · shiftPolicy {mode, hours, tz}
+ *   walkFix {}                   -> {ok, est:{lat,lon,r,sh,i,n,age}|null}     (cap "walk1")
+ *     the step-placed position now, for a photo taken under a poor sky: r = the estimated radius in metres (null until the phone has
+ *     learned its step length and angle), sh = the shift, i = the open segment's index and n = the steps in it (i null when none is
+ *     open), age = seconds since the last fix. null when the shift is not a walk shift or nothing is known yet.
+ *   shiftSaver {on}              -> {ok, saver, shift} | {ok:false, err:"args"|"none"|"vehicle"|"hidden"}   (cap "fc1"; app in front only)
+ *     the saving mode: a person's mode is slowed one step (live / 1 / walk -> 5, 5 -> 15) for this shift only; the office is told by
+ *     an event (g:2, ev saver | saveroff). A vehicle shift only gets the forecast message.
  *   sendTo {rt, tun?, to?, pin}  -> {ok} | {ok:false, err:"none"|"args"|"pin"}   a running shift learns a new tunnel name or recipients
  *   drain {rt, after, max}       -> {items:[{i, k, sh, b}]}     ack {rt, upto}
  *     while native sending is healthy (a verified acknowledgement in the last 10 minutes, or nothing waits) the answer is
@@ -58,7 +69,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  *       (refused: it does not start) | "sensors" | "shift" (a shift runs) | "gps" | "busy" | "fgs"
  *     share opens the share sheet with the file ({ok:false, err:"none"} when there is none or it is still being written);
  *     delete answers err "busy" while recording. No position is ever sent to the page: state has counts only.
- *   the shift object (hello, state, tick) also has: kind, native (bool), st (a|m|s|p|v), wait (rows waiting), okAt (ms, 0 = never)
+ *   the shift object (hello, state, tick) also has: kind, native (bool), st (a|m|s|p|v for a vehicle, q|w|h|r for a walk shift),
+ *     wait (rows waiting), okAt (ms, 0 = never), walk (bool: a walk shift is in force) and fc:{end, sh, say, sav}: the battery
+ *     forecast last announced (end = when the battery runs out, sh = when the shift ends, both ms, null when not known or the
+ *     history is too thin to say; say = it may not last to the shift's end) and whether the saving mode is on (sav).
  *   openSettings {what: "battery" | "app" | "location" | "notify"}
  *   driveLink {}                 -> {ok} | {ok:false, err:"browser"}       Google sign-in in the browser (DriveAuth)
  *   drivePick {name, token, exp, lang} -> {ok} | {ok:false, err:"args"|"browser"}   the office folder, in the browser
@@ -213,6 +227,8 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
                 if (ShiftState.load(act).on) ShiftService.send(act, ShiftService.ACT_STOP) { it.putExtra("why", why) }
                 reply(id, JSONObject().put("ok", true))
             }
+            "walkFix" -> walkFix(id)
+            "shiftSaver" -> if (!gated(id, "shiftSaver")) shiftSaver(id, m)
             "shiftPolicy" -> {
                 val s = ShiftState.load(act)
                 val mode = m.optString("mode")
@@ -494,7 +510,27 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
             act.askNotifications()
             return
         }
+        // the walk needs the physical-activity permission as well, asked last; refused = an ordinary one-minute shift ("perm")
+        if (needsActivity(m)) {
+            pendingStart = id to m
+            act.askActivity()
+            return
+        }
         doStart(id, m)
+    }
+
+    /** The page asks for a walk shift (or the trial switch says so), the phone could run one, and only the permission is missing. */
+    private fun needsActivity(m: JSONObject): Boolean =
+        walkAsked(m) && kindOf(m) == "person" && m.optString("mode") == "1" && Build.VERSION.SDK_INT >= 29 &&
+            !act.has(Manifest.permission.ACTIVITY_RECOGNITION) && WalkGate.usable(WalkSensors(act).probe())
+
+    /** walk:1 from the page (the office's wk:1 and the policy's walk:1 both held), or this trial build's own switch. */
+    private fun walkAsked(m: JSONObject): Boolean = m.optInt("walk", 0) == 1 || WalkAsWalkPref.active(act)
+
+    fun onActivityPermission(granted: Boolean) {
+        val (id, m) = pendingStart ?: return
+        pendingStart = null
+        doStart(id, m)          // granted or not: the shift starts, as a walk shift only with the permission
     }
 
     /** The trial recorder (cap wrec1). The app is in front here (BridgeGate); nothing but counts goes back to the page. */
@@ -529,6 +565,10 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
         val old = ShiftState.load(act)
         val resume = old.on && old.sh == m.optString("sh") && old.rt == m.optString("rt")
         // native sending: only a whole, valid `send` is kept (sealed in the KeyVault); anything else leaves none behind
+        val asked = walkAsked(m)
+        val kind = kindOf(m) ?: "person"
+        val walkGate = if (!asked) WalkGate.Decision(false, "") else WalkGate.decide(true, true, kind == "person", m.optString("mode"),
+            WalkGate.usable(WalkSensors(act).probe()), Build.VERSION.SDK_INT < 29 || act.has(Manifest.permission.ACTIVITY_RECOGNITION))
         val given = m.has("send") && !m.isNull("send")
         val cfg = if (given) SendConfig.parse(m.optJSONObject("send")) else null
         val vault = KeyVault(act)
@@ -541,7 +581,7 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
             lastFix = if (resume) old.lastFix else 0,
             title = texts.optString("title").take(80), text = texts.optString("text").take(160),
             pauseTxt = texts.optString("pause").take(30), stopTxt = texts.optString("stop").take(30),
-            kind = kindOf(m) ?: "person", send = sendOk,
+            kind = kind, send = sendOk, walk = walkGate.walk, saver = resume && old.saver,
         )
         s.save(act)
         val q = queue
@@ -553,8 +593,36 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
         }
         ShiftService.send(act, ShiftService.ACT_START)
         val r = JSONObject().put("ok", true).put("shift", shiftJson()).put("battery", batteryFree()).put("send", sendOk)
+            .put("walk", s.walkOn)
+        if (walkGate.why.isNotEmpty()) r.put("walkWhy", walkGate.why)
         if (given && !sendOk) r.put("sendOk", false)
         reply(id, r)
+    }
+
+    /** The step-placed position now (cap "walk1"), after the sensors handed over what they hold. null = none to give. */
+    private fun walkFix(id: String) {
+        val s = ShiftState.load(act)
+        val svc = ShiftService.live
+        if (!s.on || !s.walkOn || svc == null) return reply(id, JSONObject().put("ok", true).put("est", JSONObject.NULL))
+        svc.walkEstimate { e ->
+            val est: Any = if (e == null) JSONObject.NULL else JSONObject().put("lat", r7(e.lat)).put("lon", r7(e.lon))
+                .put("r", e.r?.let { Math.round(it * 10.0) / 10.0 } ?: JSONObject.NULL).put("sh", s.sh)
+                .put("i", e.i ?: JSONObject.NULL).put("n", e.n).put("age", Math.round(e.ageMs / 100.0) / 10.0)
+            reply(id, JSONObject().put("ok", true).put("est", est))
+        }
+    }
+
+    private fun r7(v: Double) = Math.round(v * 1e7) / 1e7
+
+    /** The saving mode, from the page's button (the app is in front, BridgeGate). A vehicle has its own tiers: only the message. */
+    private fun shiftSaver(id: String, m: JSONObject) {
+        val on = m.opt("on") as? Boolean ?: return reply(id, fail("args"))
+        val s = ShiftState.load(act)
+        val svc = ShiftService.live
+        if (!s.on || svc == null) return reply(id, fail("none"))
+        if (s.vehicle) return reply(id, fail("vehicle"))
+        if (!svc.onSaver(on)) return reply(id, fail("none"))
+        reply(id, JSONObject().put("ok", true).put("saver", on).put("shift", shiftJson()))
     }
 
     /** "person" or "vehicle" (absent = person); null for anything else. */
@@ -630,6 +698,10 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
         val o = JSONObject().put("on", s.on).put("paused", s.paused).put("running", ShiftService.running)
         if (s.on) {
             o.put("rt", s.rt).put("sh", s.sh).put("since", s.since).put("lastFix", s.lastFix).put("mode", s.mode)
+            o.put("walk", s.walkOn && ShiftService.running)
+                .put("fc", JSONObject().put("end", if (ShiftLive.fcEnd > 0) ShiftLive.fcEnd else JSONObject.NULL)
+                    .put("sh", if (ShiftLive.fcEnd > 0 && ShiftLive.fcSh > 0) ShiftLive.fcSh else JSONObject.NULL)
+                    .put("say", ShiftLive.fcEnd > 0 && ShiftLive.fcSay).put("sav", s.saver))
             o.put("kind", s.kind).put("native", ShiftLive.native && s.send).put("st", ShiftLive.st)
                 .put("wait", waiting ?: if (ShiftState.validRoom(s.rt)) queue.count(s.rt) else 0L)
                 .put("okAt", ShiftLive.okAt)
@@ -688,8 +760,10 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
         /** What this app can do beyond api 1; an older page ignores it, an older app does not send it. */
         val CAPS = listOf("gnss1", "share1", "work1", "file1", "xlsx1", "gal1", "send1", "veh1", LinkGuard.CAP)
 
-        /** The caps this phone advertises: "wrec1" (the walk recorder) only when it has the three sensors a walk needs. */
-        fun capsFor(walkSensors: Boolean): List<String> = if (walkSensors) CAPS + "wrec1" else CAPS
+        /** The caps this phone advertises: "wrec1" (the walk recorder), "walk1" (walk shifts and walkFix) and "fc1" (the battery
+         *  forecast and the saving mode) only when it has the three sensors a walk needs. Whether a given shift can be a walk shift
+         *  is asked again at its start (a FIFO, the permission): the reply says walk:false and why. */
+        fun capsFor(walkSensors: Boolean): List<String> = if (walkSensors) CAPS + listOf("wrec1", "walk1", "fc1") else CAPS
         private const val MAX_SHARE = 20_000
         private const val TICK_MS = 15_000L
         private const val IO_QUEUE = 4

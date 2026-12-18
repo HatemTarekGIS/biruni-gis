@@ -43,6 +43,7 @@ class NativeSender(ctx: Context, val core: SenderCore, private val onProgress: (
     fun kick() {
         if (closed || !pending.compareAndSet(false, true)) return
         lock.acquire(WAKE_MS)                // taken here, on the caller's thread, so the phone cannot fall asleep before the worker starts
+        held()
         try {
             pool.execute {
                 pending.set(false)
@@ -59,6 +60,7 @@ class NativeSender(ctx: Context, val core: SenderCore, private val onProgress: (
     fun finalFlush(maxMs: Long, done: () -> Unit) {
         if (closed) { done(); return }
         lock.acquire(maxMs + 10_000)
+        held()
         try {
             pool.execute {
                 try { pump(System.nanoTime() + maxMs * 1_000_000L) } finally { release() }
@@ -88,7 +90,17 @@ class NativeSender(ctx: Context, val core: SenderCore, private val onProgress: (
         }
     }
 
-    private fun release() { try { if (lock.isHeld) lock.release() } catch (e: Exception) {} }
+    private var heldAt = 0L
+
+    /** The lock is held from now (for the battery log's wake-lock seconds); a second acquire while held starts nothing new. */
+    @Synchronized private fun held() { if (heldAt == 0L) heldAt = android.os.SystemClock.elapsedRealtime() }
+
+    private fun release() {
+        try { if (lock.isHeld) lock.release() } catch (e: Exception) {}
+        synchronized(this) {
+            if (heldAt != 0L) { TrackStats.wlMs.addAndGet(android.os.SystemClock.elapsedRealtime() - heldAt); heldAt = 0L }
+        }
+    }
 
     fun close() {
         closed = true

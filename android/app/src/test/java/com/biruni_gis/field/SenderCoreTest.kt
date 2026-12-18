@@ -101,6 +101,7 @@ class SenderCoreTest {
         assertEquals(dev, outer.getString("d"))
         assertEquals(epoch, outer.getString("e"))
         assertEquals(wall, outer.getLong("ts"))
+        assertEquals("no correction yet: sk is 0", 0L, outer.getLong("sk"))
         assertEquals(5L, outer.getLong("bl"))
         val it0 = items[0].second
         assertEquals(dev, it0.getString("id"))
@@ -403,6 +404,8 @@ class SenderCoreTest {
         assertEquals(SenderCore.Result.SENT, c.flushOnce())
         val (outer, items) = office.read(key, tunnelSent[1])!!
         assertEquals(wall + thirtyDays, outer.getLong("ts"))
+        assertEquals("sk is the offset that was added to ts", thirtyDays, outer.getLong("sk"))
+        assertEquals(0L, office.read(key, tunnelSent[0])!!.first.getLong("sk"))
         assertEquals(itemTimes, items.map { it.second.getLong("t") })        // the positions' own times are untouched
     }
 
@@ -421,6 +424,36 @@ class SenderCoreTest {
         advance(60_000)
         c.flushOnce()
         assertEquals(wall, office.read(key, tunnelSent[1])!!.first.getLong("ts"))
+    }
+
+    @Test fun aTimeMessageAnsweringAnOldEnvelopeIsNotBelieved() {
+        fill(2)
+        val c = core()
+        assertEquals(SenderCore.Result.SENT, c.flushOnce())               // envelope 1, acknowledged
+        val first = tunnelSent[0]
+        fill(2)
+        advance(AckGuard.NONCE_MS + 1_000)                                 // envelope 1 is now older than two minutes
+        tunnelBehaviour = { _ -> listOf(ltimeFor(first, wall + 86_400_000L)) }   // a signed time message that answers envelope 1
+        assertEquals(SenderCore.Result.FAILED, c.flushOnce())
+        advance(60_000)
+        tunnelBehaviour = { s -> listOf(lackFor(s)) }
+        assertEquals(SenderCore.Result.SENT, c.flushOnce())
+        val outer = office.read(key, tunnelSent[2])!!.first
+        assertEquals(wall, outer.getLong("ts"))
+        assertEquals(0L, outer.getLong("sk"))
+    }
+
+    @Test fun aTimeMessageAnsweringTheEnvelopeJustSentIsBelieved() {
+        fill(2)
+        var once = true
+        tunnelBehaviour = { s -> if (once) { once = false; listOf(ltimeFor(s, wall + 3_600_000L)) } else listOf(lackFor(s)) }
+        val c = core()
+        assertEquals(SenderCore.Result.FAILED, c.flushOnce())
+        advance(5_000)
+        assertEquals(SenderCore.Result.SENT, c.flushOnce())
+        val outer = office.read(key, tunnelSent[1])!!.first
+        assertEquals(3_600_000L, outer.getLong("sk"))
+        assertEquals(wall + 3_600_000L, outer.getLong("ts"))
     }
 
     // ---- health and updates
