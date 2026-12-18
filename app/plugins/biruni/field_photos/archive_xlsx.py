@@ -343,6 +343,11 @@ def write_job_xlsx(path, job, model, archived_photos, rtl=None):
         tr("Averaging duration (s)"),
     ]
     photo_widths = [34, 38, 15, 15, 14, 22, 28, 32, 66, 18, 14, 18, 22]
+    # two columns, last, only when a photo was placed by steps: an archive without such photos is as it always was
+    with_steps = any((ph.get("pos_src") or "") == "steps" for ph in archived_photos or ())
+    if with_steps:
+        photo_headers += [tr("Position source"), tr("Estimated error radius (m)")]
+        photo_widths += [24, 24]
     ws_photos = make_sheet(tr("Photos"), headers=photo_headers, widths=photo_widths)
 
     for r_idx, ph in enumerate(archived_photos or (), start=2):
@@ -368,6 +373,11 @@ def write_job_xlsx(path, job, model, archived_photos, rtl=None):
             avg_best,
             avg_dur,
         ]
+        if with_steps:
+            step = (ph.get("pos_src") or "") == "steps"
+            est_r = _clean_num(ph.get("est_r")) if step else None
+            row += [tr("Steps (estimated)") if step else "",
+                    est_r if est_r is not None else (tr("not calibrated") if step else "")]
         append_safe_row(ws_photos, row)
         cell = ws_photos.cell(row=r_idx, column=1)
         if rel_link:

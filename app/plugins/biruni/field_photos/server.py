@@ -16,6 +16,7 @@ import base64
 import datetime as dt
 import hashlib
 import json
+import math
 import os
 import queue
 import re
@@ -27,6 +28,7 @@ import unicodedata
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlsplit
 
+from ..gps import walkfit as _wf
 from ..i18n import tr
 from ..local_server import ExclusiveServer
 from . import page_avg, page_copy, page_day, page_gnss, page_nav, page_safe, page_scan, page_shift
@@ -79,8 +81,8 @@ def _num(v, lo=None, hi=None):
         v = float(v)
     except (TypeError, ValueError):
         return None
-    if v != v or (lo is not None and v < lo) or (hi is not None and v > hi):
-        return None
+    if v != v or v in (math.inf, -math.inf) or (lo is not None and v < lo) or (hi is not None and v > hi):
+        return None      # NaN and infinity are never a number a phone may send
     return v
 
 
@@ -150,6 +152,51 @@ def clean_meta(m, form=()):
     gq = clean_gq(m.get("gq"))
     if gq is not None:
         out["gq"] = gq
+    # a photo the phone placed by steps under a poor sky: the office later moves it when the segment is closed
+    ws = clean_ws(m.get("ws"))
+    if ws is not None:
+        out["ws"] = ws
+        out["pos_src"] = "steps"
+        out["est_r"] = ws["r"]
+        out["est_state"] = "open" if ws["i"] is not None else "unfitted"
+        out["lat0"], out["lon0"] = lat, lon
+    return out
+
+
+
+def clean_ws(w):
+    """The step-position record a photo carries when the phone placed it by steps (page_shift.py walkShot): the shift,
+    the open segment (i, None when none was open), the steps taken in it, the radius the phone gave (None when its step
+    length is not calibrated), the age of the last fix and the page's own poor fix. None when it is not a version 1
+    record or its shift is not a plain id. Every figure is bounds-checked; unknown keys are dropped."""
+    if not isinstance(w, dict) or w.get("v") != 1 or isinstance(w.get("v"), bool):
+        return None
+    sh = w.get("sh")
+    if not isinstance(sh, str) or not SH_RE.match(sh):
+        return None
+    n = _small(w.get("n"), 0, WALK_CHUNKS * WALK_N_MAX)     # the steps of one whole segment at most
+    if n is None:
+        return None
+    i = w.get("i")
+    if i is not None:
+        i = _small(i, 0, WALK_SEG_MAX)
+        if i is None:
+            return None
+    out = {"v": 1, "sh": sh, "i": i, "n": n}
+    def real(v, lo, hi):      # a real number, not a string or a flag that happens to convert
+        return _num(v, lo, hi) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+    r = real(w.get("r"), 0, 100_000)
+    out["r"] = None if r is None else round(r, 1)
+    age = real(w.get("age"), 0, 86_400)
+    if age is not None:
+        out["age"] = round(age, 1)
+    raw = w.get("raw")
+    if isinstance(raw, (list, tuple)) and len(raw) in (2, 3):
+        la, lo = real(raw[0], -90, 90), real(raw[1], -180, 180)
+        ac = real(raw[2], 0, 1_000_000) if len(raw) == 3 else None
+        if la is not None and lo is not None:
+            out["raw"] = [round(la, 6), round(lo, 6)] + ([] if ac is None else [round(ac, 1)])
     return out
 
 
@@ -243,6 +290,14 @@ SH_RE = re.compile(r"^[A-Za-z0-9_-]{6,16}$")
 GAP_WHY = ("hidden", "nofix", "denied", "gpsoff", "killed", "silent")
 SHIFT_EVS = ("start", "end", "pause", "resume")
 SHIFT_WHY = ("user", "hours", "cap", "consent", "perm", "killed")
+SAVER_EVS = ("saver", "saveroff")           # the worker's phone went to (or left) saving mode
+SAVER_WHY = ("battery", "user")
+WALK_WHY = ("carry", "ride", "pause", "end", "cap", "lost")     # why a walk segment ended without a closing fix
+WALK_N_MAX = 600                    # steps in one chunk
+WALK_CHUNKS = 64                    # chunks of one segment (numbered 0..63)
+WALK_SEG_MAX = 65535                # segment numbers of a shift
+WALK_D_MAX = 7_200_000              # the length of one chunk, ms
+STILL_SC_MAX = 200_000              # steps counted in a shift
 
 
 def _shift_id(v):
@@ -271,8 +326,11 @@ def clean_gap(m):
 
 
 def clean_event(m):
-    """A shift event: started, ended, paused or resumed, and why."""
+    """A shift event: started, ended, paused or resumed, and why; or the worker's saving mode on / off (walk shifts)."""
     out = _marker_base(m)
+    if out is not None and m.get("ev") in SAVER_EVS:
+        out.update(k="shev", ev=m["ev"], why=m.get("why") if m.get("why") in SAVER_WHY else "user")
+        return out
     if out is None or m.get("ev") not in SHIFT_EVS:
         return None
     out.update(k="shev", ev=m["ev"], why=m.get("why") if m.get("why") in SHIFT_WHY else "user")
@@ -290,20 +348,102 @@ def clean_beat(m):
     return out
 
 
+def _fix3(f):
+    """[lat, lon, acc] of a walk segment's end, checked and rounded; None when it is not usable."""
+    if not _wf.valid_fix(f):
+        return None
+    acc = f[2] if len(f) > 2 else 0.0
+    return [round(float(f[0]), 7), round(float(f[1]), 7), round(float(acc), 1)]
+
+
+def _small(v, lo, hi):
+    """An integer of the wire (true integers only: a float or a bool is refused)."""
+    return v if type(v) is int and lo <= v <= hi else None
+
+
+def clean_walk(m):
+    """One chunk of a walk segment (g=4): the steps (a heading byte and a time byte each) between two fixes.
+    Every field is checked against its cap; None when the chunk cannot be kept. Chunk 0 carries the opening fix (a),
+    only the last chunk (e=1) may carry the closing fix (b), h and s must be canonical base64url of exactly n bytes."""
+    out = _marker_base(m)
+    if out is None or not isinstance(m, dict):
+        return None
+    t = _num(m.get("t"), 1, GT_MAX)
+    d, i, c, e = (_small(m.get("d"), 1, WALK_D_MAX), _small(m.get("i"), 0, WALK_SEG_MAX),
+                  _small(m.get("c"), 0, WALK_CHUNKS - 1), _small(m.get("e"), 0, 1))
+    n = _small(m.get("n"), 1, WALK_N_MAX)
+    if t is None or None in (d, i, c, e, n):
+        return None
+    h, s = m.get("h"), m.get("s")
+    if not isinstance(h, str) or not isinstance(s, str) or _wf.decode_steps(h, s, n, WALK_N_MAX) is None:
+        return None
+    a, b = m.get("a"), m.get("b")
+    if (c == 0) != (a is not None):
+        return None                     # the opening fix belongs to chunk 0, and chunk 0 must have it
+    if a is not None:
+        a = _fix3(a)
+        if a is None:
+            return None
+    if b is not None:
+        if not e:
+            return None                 # only the last chunk can be closed by a fix
+        b = _fix3(b)
+        if b is None:
+            return None
+    out.update(k="walk", t=int(t), d=d, i=i, c=c, e=e, n=n, h=h, s=s)
+    if a is not None:
+        out["a"] = a
+    if b is not None:
+        out["b"] = b
+    z = m.get("z")
+    if z is not None:
+        zc = _wf.z_from_wire(z)
+        if zc is not None and 0.0 <= z[1] < 360.0:
+            out["z"] = [round(float(z[0]), 3), round(float(z[1]), 1)]
+    f = _small(m.get("f"), 0, 2)
+    if f is not None:
+        out["f"] = f
+    lost = _small(m.get("lost"), 0, WALK_N_MAX)
+    if lost is not None:
+        out["lost"] = lost
+    why = m.get("why")
+    if isinstance(why, str) and why in WALK_WHY:
+        out["why"] = why
+    return out
+
+
+def clean_still(m):
+    """A standing beat of a walk shift (g=5): the phone is alive and standing, with its step count and battery."""
+    out = _marker_base(m)
+    if out is None or not isinstance(m, dict):
+        return None
+    sc, bat = _small(m.get("sc"), 0, STILL_SC_MAX), _small(m.get("bat"), 0, 100)
+    t = _num(m.get("t"), 1, GT_MAX)
+    if sc is None or bat is None or t is None:
+        return None
+    out.update(k="still", t=int(t), sc=sc, bat=round(bat / 100.0, 3), chg=m.get("chg") is True)
+    return out
+
+
 def clean_track(m):
-    """One item of a phone's position stream: a position, a gap marker (g=1), a shift event (g=2) or a beat (g=3)."""
+    """One item of a phone's position stream: a position, a gap marker (g=1), a shift event (g=2), a beat (g=3),
+    a walk segment chunk (g=4) or a standing beat (g=5)."""
     if isinstance(m, dict) and m.get("g") == 1:
         return clean_gap(m)
     if isinstance(m, dict) and m.get("g") == 2:
         return clean_event(m)
     if isinstance(m, dict) and m.get("g") == 3:
         return clean_beat(m)
+    if isinstance(m, dict) and m.get("g") == 4:
+        return clean_walk(m)
+    if isinstance(m, dict) and m.get("g") == 5:
+        return clean_still(m)
     return clean_pos(m)
 
 
 def track_event(item):
     """The server event kind for a cleaned item of the position stream."""
-    return {"gap": "gap", "shev": "shev", "beat": "beat"}.get(item.get("k"), "pos")
+    return {"gap": "gap", "shev": "shev", "beat": "beat", "walk": "walk", "still": "still"}.get(item.get("k"), "pos")
 
 
 HS_MODES = ("off", "photo", "1", "5", "15", "live")
@@ -430,7 +570,8 @@ RESERVED = {"fid", "geom", "geometry", "photo_id", "photo", "taken", "kind", "no
             "compass", "heading", "fix_age_s", "device", "avg_n", "avg_sd_m", "avg_best_m", "avg_dur_s", "level_id", "unit_id",
             "surveyor", "device_id", "job_id", "job_item",
             # location quality (dock.FIELDS, from the photo's gq record)
-            "gnss_class", "gnss_sats", "gnss_l5", "gnss_cn0", "gnss_hdop", "acc68_m", "acc95_m", "gnss_flags"}
+            "gnss_class", "gnss_sats", "gnss_l5", "gnss_cn0", "gnss_hdop", "acc68_m", "acc95_m", "gnss_flags",
+            "pos_source", "est_radius_m", "est_state"}
 NAME_RE = re.compile(r"^[^\W\d]\w{0,29}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -1011,6 +1152,40 @@ class PhotoStore:
             if sk_changed:
                 write_surveyor_keys(self.folder, self.surveyor_keys)
         return changed
+
+    def adjust_pos(self, photo_id, lat, lon, est_r, est_state):
+        """The office moved a step-placed photo (shift_tracks.reconcile_photos): its point, its error radius and its
+        state are rewritten in memory and in photos.jsonl (the same atomic replace as unify_name). Only a record that
+        carries a `ws` is ever touched; the first position the phone sent stays in lat0/lon0. The photo file, its hash
+        and the copy ledger (CopyLedger: hashes and places, never positions) and the mirror folder are not touched.
+        True when something changed."""
+        lat, lon = _num(lat, -90, 90), _num(lon, -180, 180)
+        est_r = _num(est_r, 0, 100_000)
+        if lat is None or lon is None or est_state not in ("open", "closed", "unfitted"):
+            return False
+        with self.lock:
+            r = self.records.get(photo_id)
+            if r is None or not isinstance(r.get("ws"), dict) or r.get("pos_src") != "steps":
+                return False
+            est_r = None if est_r is None else round(est_r, 1)
+            same = (abs(r.get("lat", 0) - lat) < 1e-9 and abs(r.get("lon", 0) - lon) < 1e-9
+                    and r.get("est_r") == est_r and r.get("est_state") == est_state)
+            if same:
+                return False
+            if "lat0" not in r:
+                r["lat0"], r["lon0"] = r.get("lat"), r.get("lon")
+            r["lat"], r["lon"], r["est_r"], r["est_state"] = lat, lon, est_r, est_state
+            if est_r is not None:
+                r["acc"] = est_r
+            path = os.path.join(self.folder, LOG_NAME)
+            part = path + ".part"
+            with open(part, "w", encoding="utf-8") as f:
+                for rec in self.records.values():
+                    f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(part, path)
+        return True
 
     def has_room(self, need):
         """False when the drive of the photo folder has less than `need` bytes free (a full disk must not be filled
@@ -1647,7 +1822,7 @@ class PhotoServer:
                         server.events.put(("phone", agent))
                     self._send(200, server.page, "text/html; charset=utf-8")
                 elif route == "ping":
-                    self._send(200, json.dumps({"ok": True, "nl": 1, "hs": 1, "pe": 1, "sm": 1, "vt": 1, "now": int(time.time() * 1000),
+                    self._send(200, json.dumps({"ok": True, "nl": 1, "hs": 1, "pe": 1, "sm": 1, "vt": 1, "wk": 1, "now": int(time.time() * 1000),
                                                 "eod": server.eod_hour}).encode("utf-8"))
                 elif route == "manifest.webmanifest":
                     name = (server.brand_doc.get("n") if isinstance(server.brand_doc, dict) else "") or "Biruni GIS"
@@ -3567,7 +3742,7 @@ async function sendItem(it){const m=await devSigned(Object.assign({},it.meta),ne
  if(r.status!==200&&j&&j.reason)return {status:r.status,reason:j.reason};
  return r.status}
 async function alive(){try{const r=await fetch('ping',{cache:'no-store',signal:within(15000)});if(!r.ok)return false;
- try{const j=await r.json();if(j&&j.nl===1)setNl(true);if(j&&j.hs===1)setHsCap(true);if(j&&j.pe===1)setPeCap(true);if(j&&j.sm===1&&typeof setSmCap==='function')setSmCap(true);if(j&&j.vt===1&&typeof setVtCap==='function')setVtCap(true);if(j&&typeof j.now==='number')noteTime(j.now);
+ try{const j=await r.json();if(j&&j.nl===1)setNl(true);if(j&&j.hs===1)setHsCap(true);if(j&&j.pe===1)setPeCap(true);if(j&&j.sm===1&&typeof setSmCap==='function')setSmCap(true);if(j&&j.vt===1&&typeof setVtCap==='function')setVtCap(true);if(j&&j.wk===1&&typeof setWkCap==='function')setWkCap(true);if(j&&typeof j.now==='number')noteTime(j.now);
   if(j&&typeof j.eod==='number')setEodHour(j.eod)}catch(e){}
  return true}catch(e){return false}}
 async function sendHs(h){if(!h)return;try{await fetch('hs',{method:'POST',body:JSON.stringify(h),
@@ -3692,6 +3867,7 @@ function plNeedsConsent(lst,rawM){if(!lst||rawM==='off')return false;
  if((PL_RANK[rawM]||0)>(PL_RANK[c.mode]||0))return true;
  if((c.hh||'')!==hh)return true;
  if(lst.veh===1&&c.veh!==1)return true;   /* a vehicle records more (speed, stops, battery): its own consent */
+ if(lst.walk===1&&c.walk!==1&&typeof appWalkCap==='function'&&appWalkCap())return true;   /* steps and turning, only in the app: its own consent */
  return false}
 function plHasConsent(lst,rawM){if(!lst||rawM==='off')return false;
  const c=consGet();if(!c||!c.a)return false;
@@ -3725,7 +3901,9 @@ function plOpenConsent(reopen){const v=plGet();if(!v||!v.lst||!$('consSheet'))re
  if($('consBody'))$('consBody').textContent=(T.consBody||'The office requested location sharing in mode: {mode}. If you decline, you can still take photos and each photo keeps its own coordinates.').replace('{mode}',mTxt);
  const hTxt=plHoursText(lst.hours);
  if($('consHours')){$('consHours').textContent=hTxt;$('consHours').classList.toggle('hide',!hTxt)}
- if($('consLimit'))$('consLimit').textContent=lst.veh===1?(T.consVeh||'This phone is registered as a vehicle. While a shift is on, Biruni records the position, speed and direction of the vehicle, whether it is moving, stopped or parked, and the battery level, even when the screen is locked. These records are sent to the office, which keeps them for the period it has set. Withdrawing consent ends the recording.')
+ const walkOn=lst.walk===1&&lst.veh!==1&&typeof appWalkCap==='function'&&appWalkCap();
+ if($('consLimit'))$('consLimit').textContent=walkOn?(T.consWalk||'While a shift is on, Biruni records your steps and the turning of the phone between GPS fixes, even when the screen is locked, to fill in the gaps of your track. These records are sent to the office, which keeps them for the period it has set. Withdrawing consent ends the recording.')
+  :lst.veh===1?(T.consVeh||'This phone is registered as a vehicle. While a shift is on, Biruni records the position, speed and direction of the vehicle, whether it is moving, stopped or parked, and the battery level, even when the screen is locked. These records are sent to the office, which keeps them for the period it has set. Withdrawing consent ends the recording.')
   :(T.consLimit||'A web page cannot send positions while the screen is locked or this page is closed. The office sees the time you were last seen.');
  if($('consYes'))$('consYes').textContent=T.consYes||'Allow location sharing';
  const hasOk=plHasConsent(lst,rawM);
@@ -3746,6 +3924,7 @@ async function recordConsent(accept){const v=plGet();if(!v||!v.lst)return null;
  const lst=v.lst,rawM=plRawMode(lst),hh=plHoursKey(lst.hours),now=NOW(),a=!!accept;
  const st={seq:lst.seq,mode:rawM,hh:hh,a:a,t:now};
  if(lst.veh===1)st.veh=1;
+ if(lst.walk===1&&lst.veh!==1&&typeof appWalkCap==='function'&&appWalkCap())st.walk=1;
  keep('biruni-cons-'+ROOM,JSON.stringify(st));
  if($('consSheet'))$('consSheet').classList.add('hide');
  plUpdateUi(false);
@@ -3753,6 +3932,7 @@ async function recordConsent(accept){const v=plGet();if(!v||!v.lst)return null;
  const recId='cn-'+DEVID+'-'+lst.seq+(a?'':'-0');
  const bodyObj={v:1,dev:DEVID,by:who,seq:lst.seq,mode:rawM,hours:lst.hours||[],a:a,t:now};
  if(lst.veh===1)bodyObj.veh=1;
+ if(st.walk===1)bodyObj.walk=1;
  const blob=new Blob(['BCN1'+JSON.stringify(bodyObj)],{type:'application/octet-stream'});
  const meta={id:recId,t:now,cn:1,device_id:DEVID,surveyor:who,by:who,sk:SURVKEY||undefined};
  for(const x of await all()){if((x.cn||(x.meta&&x.meta.cn))&&x.id.startsWith('cn-'+DEVID+'-')&&x.id!==recId){
@@ -3776,6 +3956,7 @@ async function plTake(pl){try{
  const lst=JSON.parse(pl.l);
  if(!lst||lst.v!==1||typeof lst.seq!=='number'||!Number.isInteger(lst.seq)||lst.seq<1||lst.room!==ROOM)return rlBad();
  if(lst.veh!==undefined&&lst.veh!==1)return rlBad();   /* vehicle flag: signed, 1 or absent */
+ if(lst.walk!==undefined&&lst.walk!==1)return rlBad();   /* walk flag: signed, 1 or absent */
  if(cur&&cur.lst&&lst.seq<cur.lst.seq)return rlBad();
  if(lst.seq<sqFloor('pl'))return rlBad();
  if(PL_MODES.indexOf(lst.mode)<0)return rlBad();
@@ -4493,6 +4674,7 @@ $('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f
   t:pending.at,fix_age:Math.max(0,Math.round((pending.at-p.t)/1000)),kind:kind,note:pnote,device:dev,device_id:DEVID,surveyor:who.slice(0,40),by:who.slice(0,40),sk:SURVKEY||undefined,f:pending.f,avg_n:p.n,avg_sd:p.sd,level:p.level,unit:p.unit};
  if(typeof avgMeta==='function'){const am=avgMeta(p);if(am&&typeof am==='object')Object.assign(meta,am)}
  if(typeof gqMeta==='function'){const gq=gqMeta(p);if(gq&&typeof gq==='object')meta.gq=gq}
+ if(typeof walkShot==='function')await walkShot(meta,p);   /* poor sky and an app that counts steps: the step-placed position */
  if(typeof safeSeq==='function'){const sq=safeSeq();if(typeof sq==='number'&&isFinite(sq)&&sq>=0)meta.seq=Math.trunc(sq)}
  if(capBind){meta.cap=capBind;CAPLASTFIX={j:capBind.j,lat:p.lat,lon:p.lon,acc:p.acc};
   if(CAPST&&CAPST.job===capBind.j){const arr=CAPST.ph[capBind.k]||(CAPST.ph[capBind.k]=[]);

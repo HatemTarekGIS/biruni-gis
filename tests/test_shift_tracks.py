@@ -10,10 +10,11 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app", "plugins"))
 sys.path.insert(1, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app", "python"))
+sys.path.insert(2, os.path.dirname(os.path.abspath(__file__)))
 
 from biruni.field_photos.ladder import Ladder, b64u  # noqa: E402
 from biruni.field_photos.server import clean_track, track_event  # noqa: E402
-from biruni.field_photos.shift_tracks import MAX_MARKERS_PER_DAY, POOR_FIX_ACC, TrackStore, build_segments  # noqa: E402
+from biruni.field_photos.shift_tracks import MAX_MARKERS_PER_DAY, POOR_FIX_ACC, TrackStore, _day, build_segments  # noqa: E402
 
 FAILS = []
 
@@ -206,6 +207,157 @@ try:
     check(not dd2.add_pos(dict(base, t=t1 + 99_000)), "after a restart the same shift+seq is still refused")
     dg = {"id": DEV, "sh": SH, "t": t1 + 30000, "dur": 5000, "why": "nofix", "src": "app", "seq": 9}
     check(dd.add_gap(dg) and not dd.add_gap(dict(dg, t=t1 + 30000 + 3_600_000)), "a re-delivered gap is refused too")
+
+    # ---- a shift without walk items gives exactly the segments it gave before the walk traverse ----
+    # (OLD_EXPECTED was made by the code of the day before the walk change, from these scenarios)
+    OLD_T0 = 1_766_000_000_000
+
+
+    def OP(t, lat, lon, sh="ShAAAA01", acc=5, **kw):
+        r = {"k": "p", "t": OLD_T0 + t * 1000, "lat": lat, "lon": lon, "acc": acc, "sh": sh, "src": "app"}
+        r.update(kw)
+        return r
+
+
+    def OE(t, ev, sh="ShAAAA01"):
+        return {"k": "e", "t": OLD_T0 + t * 1000, "ev": ev, "why": "user", "sh": sh, "src": "app"}
+
+
+    def OG(t, dur, why="nofix", sh="ShAAAA01"):
+        return {"k": "g", "t": OLD_T0 + t * 1000, "dur": dur * 1000, "why": why, "sh": sh, "src": "app"}
+
+
+    def OB(t, sh="ShAAAA01"):
+        return {"k": "b", "t": OLD_T0 + t * 1000, "st": "p", "bat": 0.8, "chg": False, "sh": sh, "src": "app"}
+
+
+    def old_scenarios():
+        s = {}
+        s["plain"] = [OE(0, "start"), OP(10, 24.7000, 46.7000), OP(70, 24.7005, 46.7003), OP(130, 24.7010, 46.7006), OE(140, "end")]
+        s["gapmarker"] = [OE(0, "start"), OP(10, 24.7, 46.7), OP(70, 24.7005, 46.7003), OG(200, 120), OP(200, 24.7020, 46.7010),
+                          OP(260, 24.7025, 46.7012)]
+        s["silent"] = [OE(0, "start"), OP(10, 24.7, 46.7), OP(70, 24.7005, 46.7003), OP(1000, 24.701, 46.702), OP(1060, 24.7012, 46.7022)]
+        s["pause"] = [OE(0, "start"), OP(10, 24.7, 46.7), OP(70, 24.7005, 46.7003), OE(100, "pause"), OE(500, "resume"),
+                      OP(520, 24.7011, 46.7010), OP(580, 24.7015, 46.7012)]
+        s["parked"] = [OE(0, "start"), OP(10, 24.7, 46.7), OP(70, 24.7005, 46.7003, st="p"), OB(400), OB(700), OB(1000),
+                       OP(1100, 24.7005, 46.7003), OP(1160, 24.7009, 46.7006)]
+        s["poor"] = [OE(0, "start"), OP(10, 24.7, 46.7), OP(40, 24.7002, 46.7001, acc=120), OP(70, 24.7005, 46.7003),
+                     OP(130, 24.7010, 46.7006)]
+        s["two"] = [OE(0, "start"), OP(10, 24.7, 46.7), OP(70, 24.7005, 46.7003), OE(80, "end"),
+                    OE(90, "start", "ShBBBB02"), OP(100, 24.71, 46.71, "ShBBBB02"), OP(160, 24.7104, 46.7103, "ShBBBB02")]
+        s["noshift"] = [{"k": "p", "t": OLD_T0, "lat": 24.7, "lon": 46.7, "acc": 5, "sh": "", "src": ""},
+                        {"k": "p", "t": OLD_T0 + 60000, "lat": 24.701, "lon": 46.701, "acc": 5, "sh": "", "src": ""}]
+        return s
+
+
+    OLD_ANCHORS = [{"t": OLD_T0 + 500_000, "lat": 24.7015, "lon": 46.7008, "acc": 6, "fix_age": 3}]
+
+    OLD_EXPECTED = json.loads(r'''{"gapmarker":[{"anchors":0,"coords":[[46.7,24.7],[46.7003,24.7005]],"kind":"rec","len_m":63.3,"n_pts":2,"sh":"ShAAAA01","src":"app","t0":1766000010000,"t1":1766000070000,"why":""},{"anchors":0,"coords":[[46.7003,24.7005],[46.701,24.702]],"kind":"gap","len_m":181.2,"n_pts":2,"sh":"ShAAAA01","src":"app","t0":1766000070000,"t1":1766000200000,"why":"nofix"},{"anchors":0,"coords":[[46.701,24.702],[46.7012,24.7025]],"kind":"rec","len_m":59.2,"n_pts":2,"sh":"ShAAAA01","src":"app","t0":1766000200000,"t1":1766000260000,"why":""}],"noshift":[{"anchors":0,"coords":[[46.7,24.7],[46.701,24.701]],"kind":"rec","len_m":150.2,"n_pts":2,"sh":"","src":"","t0":1766000000000,"t1":1766000060000,"why":""}],"parked":[{"anchors":0,"coords":[[46.7,24.7],[46.7003,24.7005],[46.7003,24.7005],[46.7006,24.7009]],"kind":"rec","len_m":117.1,"n_pts":4,"sh":"ShAAAA01","src":"app","t0":1766000010000,"t1":1766001160000,"why":""}],"pause":[{"anchors":0,"coords":[[46.7,24.7],[46.7003,24.7005]],"kind":"rec","len_m":63.3,"n_pts":2,"sh":"ShAAAA01","src":"app","t0":1766000010000,"t1":1766000070000,"why":""},{"anchors":0,"coords":[[46.701,24.7011],[46.7012,24.7015]],"kind":"rec","len_m":48.9,"n_pts":2,"sh":"ShAAAA01","src":"app","t0":1766000520000,"t1":1766000580000,"why":""}],"plain":[{"anchors":0,"coords":[[46.7,24.7],[46.7003,24.7005],[46.7006,24.701]],"kind":"rec","len_m":126.6,"n_pts":3,"sh":"ShAAAA01","src":"app","t0":1766000010000,"t1":1766000130000,"why":""}],"poor":[{"anchors":0,"coords":[[46.7,24.7],[46.7003,24.7005],[46.7006,24.701]],"kind":"rec","len_m":126.6,"n_pts":3,"sh":"ShAAAA01","src":"app","t0":1766000010000,"t1":1766000130000,"why":""}],"silent":[{"anchors":0,"coords":[[46.7,24.7],[46.7003,24.7005]],"kind":"rec","len_m":63.3,"n_pts":2,"sh":"ShAAAA01","src":"app","t0":1766000010000,"t1":1766000070000,"why":""},{"anchors":1,"coords":[[46.7003,24.7005],[46.7008,24.7015],[46.702,24.701]],"kind":"gap","len_m":255.5,"n_pts":2,"sh":"ShAAAA01","src":"app","t0":1766000070000,"t1":1766001000000,"why":"silent"},{"anchors":0,"coords":[[46.702,24.701],[46.7022,24.7012]],"kind":"rec","len_m":30.0,"n_pts":2,"sh":"ShAAAA01","src":"app","t0":1766001000000,"t1":1766001060000,"why":""}],"two":[{"anchors":0,"coords":[[46.7,24.7],[46.7003,24.7005]],"kind":"rec","len_m":63.3,"n_pts":2,"sh":"ShAAAA01","src":"app","t0":1766000010000,"t1":1766000070000,"why":""},{"anchors":0,"coords":[[46.71,24.71],[46.7103,24.7104]],"kind":"rec","len_m":53.8,"n_pts":2,"sh":"ShBBBB02","src":"app","t0":1766000100000,"t1":1766000160000,"why":""}]}''')
+    for name, recs in old_scenarios().items():
+        anchors_ = OLD_ANCHORS if name in ("silent", "gapmarker") else ()
+        got = json.loads(json.dumps(build_segments(recs, anchors_)))
+        check(got == OLD_EXPECTED[name], f"no walk items: the '{name}' shift draws exactly what it drew before")
+
+    # ---- walk segments ----
+    from biruni.field_photos.shift_tracks import MAX_WALK_LINE  # noqa: E402
+    import walk_testkit as wk  # noqa: E402
+
+    WA = [24.7, 46.7, 5.0]
+    WB = [24.7 + 1.72e-4, 46.7 + 1.588e-4, 6.0]      # 25 m from WA at 50 degrees
+    WT = 1_766_100_000_000
+    WSH = "WalkSh01"
+
+    def wp_(t, lat, lon, acc=5, sh=WSH):
+        return {"k": "p", "t": WT + t * 1000, "lat": lat, "lon": lon, "acc": acc, "sh": sh, "src": "app"}
+
+    def wc(c, e, n, t, a=None, b=None, z=None, f=1, i=0, why=None, head=50.0, sh=WSH):
+        ch = wk.chunk("dev-walk-0001", sh, i, c, e, wk.straight_steps(n, head), WT + t * 1000, a=a, b=b, z=z, f=f, why=why)
+        rec = {"k": "w", "t": ch["t"], "d": ch["d"], "i": i, "c": c, "e": e, "n": n, "h": ch["h"], "s": ch["s"], "lost": 0,
+               "f": f, "sh": sh, "src": "app"}
+        for key in ("a", "b", "z", "why"):
+            if ch.get(key) is not None:
+                rec[key] = ch[key]
+        return rec
+
+    def ws_(t, sc=10, sh=WSH):
+        return {"k": "s", "t": WT + t * 1000, "sc": sc, "bat": 0.8, "chg": False, "sh": sh, "src": "app"}
+
+    base = [wp_(0, WA[0], WA[1]), wp_(60, WB[0], WB[1])]
+    closed = build_segments(base + [wc(0, 1, 36, 60, a=WA, b=WB)])
+    check([s["kind"] for s in closed] == ["walk"] and closed[0]["n_pts"] == 37 and closed[0]["est"]["f"] == 1
+          and closed[0]["est"]["state"] == "closed", f"a fitted closed segment replaces the hop ({[(s['kind'], s['n_pts']) for s in closed]})")
+    c0, c1 = closed[0]["coords"][0], closed[0]["coords"][-1]
+    check(abs(c0[1] - WA[0]) < 1e-6 and abs(c0[0] - WA[1]) < 1e-6 and abs(c1[1] - WB[0]) < 1e-6 and abs(c1[0] - WB[1]) < 1e-6,
+          "it starts on the opening fix and ends on the closing one")
+    check(closed[0]["t0"] == WT and closed[0]["t1"] == WT + 60_000 and 20 < closed[0]["len_m"] < 40
+          and closed[0]["sh"] == WSH and closed[0]["src"] == "app", "its times, length and shift come from the hop")
+    two = build_segments(base + [wp_(120, WB[0] + 1e-4, WB[1] + 1e-4), wc(0, 1, 36, 60, a=WA, b=WB)])
+    check([s["kind"] for s in two] == ["walk", "rec"], f"only the covered hop is a walk part ({[s['kind'] for s in two]})")
+    unf = build_segments(base + [wc(0, 1, 5, 60, a=WA, b=WB, f=0)])
+    check([s["kind"] for s in unf] == ["rec"] and unf[0]["n_pts"] == 2, "an unfitted segment stays the plain straight part")
+    gapm = build_segments(base + [wc(0, 1, 36, 60, a=WA, b=WB), {"k": "g", "t": WT + 60_000, "dur": 50_000, "why": "nofix", "sh": WSH, "src": "app"}])
+    check([s["kind"] for s in gapm] == ["walk"], "the steps fill a hop the phone marked as a gap")
+    wc_open = build_segments([wp_(0, WA[0], WA[1]), wc(0, 0, 20, 30, a=WA, z=[0.7, 0.0], f=2, head=50.0)])
+    check([s["kind"] for s in wc_open] == ["walk_open"] and wc_open[0]["n_pts"] == 21, f"a segment with no closing fix is walk_open ({[s['kind'] for s in wc_open]})")
+    wc_open2 = build_segments([wp_(0, WA[0], WA[1]), wc(0, 0, 20, 30, a=WA)])
+    check(wc_open2 == [], "an open segment with no learned step length draws nothing it cannot support")
+    # a segment closed with no fix (standing began) and the fix after the stand
+    after = build_segments([wp_(0, WA[0], WA[1]), wc(0, 1, 20, 30, a=WA, z=[0.7, 0.0], f=2, why="pause"),
+                            wp_(600, WA[0] + 1e-4, WA[1] + 1e-4)])
+    check([s["kind"] for s in after] == ["walk"] and after[0]["coords"][-1] == (WA[1] + 1e-4, WA[0] + 1e-4),
+          "after a stand, the steps up to it join the next fix")
+    ride = build_segments([wp_(0, WA[0], WA[1]), wc(0, 1, 20, 30, a=WA, z=[0.7, 0.0], f=2, why="ride"),
+                           wp_(100, WA[0] + 0.01, WA[1])])
+    check(sorted(s["kind"] for s in ride) == ["rec", "walk_open"],
+          f"a ride after the steps is a measured line, not a stretch of steps ({[s['kind'] for s in ride]})")
+    # a pause event in the hop cuts the measured line, the steps are still drawn from their own two ends
+    pz = build_segments(base + [{"k": "e", "t": WT + 30_000, "ev": "pause", "why": "user", "sh": WSH, "src": "app"},
+                                wc(0, 1, 36, 60, a=WA, b=WB)])
+    check([s["kind"] for s in pz] == ["walk"], "a pause inside a closed segment: its steps are drawn alone")
+    # standing covered by still beats is not a gap
+    near = [wp_(i * 60, WA[0] + i * 1e-5, WA[1]) for i in range(5)]      # a minute apart, walking, then it stands still
+    far = near + [wp_(1500, WA[0] + 5e-5, WA[1])]                        # and the next fix comes 21 minutes later
+    kinds_far = [s["kind"] for s in build_segments(far)]
+    check(kinds_far == ["rec", "gap"], f"twenty quiet minutes with no beats is a gap ({kinds_far})")
+    cover = build_segments(far + [ws_(500), ws_(800), ws_(1100), ws_(1400)])
+    check([s["kind"] for s in cover] == ["rec"] and cover[0]["n_pts"] == 6,
+          f"the same quiet covered by standing beats is not a gap ({[s['kind'] for s in cover]})")
+    holes = build_segments(near + [wp_(4000, WA[0] + 5e-5, WA[1]), ws_(500), ws_(3500)])    # 50 minutes between two beats
+    check([s["kind"] for s in holes] == ["rec", "gap"], "a standing stretch with a beat missing for too long is a gap")
+    moved = build_segments(near + [wp_(1500, WA[0] + 5e-3, WA[1])] + [ws_(500), ws_(800), ws_(1100), ws_(1400)])
+    check([s["kind"] for s in moved] == ["rec", "gap"], "beats do not cover a quiet stretch that ended far from where it began")
+    # another shift's steps never touch this one
+    mix = build_segments(base + [wc(0, 1, 36, 60, a=WA, b=WB, sh="OtherSh2")])
+    check(sorted(s["kind"] for s in mix) == ["rec", "walk"] and {s["sh"] for s in mix} == {WSH, "OtherSh2"},
+          "a segment belongs to its own shift: it does not replace another shift's hop")
+    # chunks out of order or incomplete
+    chunks3 = [wc(0, 0, 12, 20, a=WA), wc(1, 0, 12, 40), wc(2, 1, 12, 60, b=WB)]
+    ref3 = build_segments(base + chunks3)
+    check([s["kind"] for s in ref3] == ["walk"] and ref3[0]["n_pts"] == 37, "chunks of one segment are joined")
+    check(build_segments(base + chunks3[::-1]) == ref3, "the order the chunks were stored in does not matter")
+    check(build_segments(base + [chunks3[0], chunks3[2]])[0]["kind"] == "rec", "a missing middle chunk: the plain hop")
+    check(build_segments(base + [wc(0, 1, 36, 60, a=[91, 0, 1], b=WB)]) == build_segments(base)
+          or [s["kind"] for s in build_segments(base + [wc(0, 1, 36, 60, a=[91, 0, 1], b=WB)])] == ["rec"],
+          "a stored chunk with a bad fix is ignored, the plain hop stays")
+    junk = [dict(chunks3[0], h="!!!"), wc(0, 1, 3, 60, a=WA, b=WB)]
+    check(isinstance(build_segments(base + junk), list), "a damaged stored chunk never raises")
+    # the line cap of a stored chunk holds
+    big = wc(0, 1, 600, 60, a=WA, b=WB, z=[0.7, 10.0], why="end")
+    check(len(json.dumps(big, separators=(",", ":")).encode()) < MAX_WALK_LINE, "a 600-step chunk fits the stored line cap")
+    # through the store
+    ws_store = TrackStore(os.path.join(work, "walkstore"))
+    DW = "dev-walk-0001"
+    for r in base:
+        ws_store.add_pos(dict(r, id=DW))
+    from biruni.field_photos.server import clean_track as _ct  # noqa: E402
+    for r in chunks3:
+        ws_store.add_walk(_ct({"g": 4, "id": DW, "sh": WSH, "src": "app", "t": r["t"], "d": r["d"], "i": r["i"], "c": r["c"],
+                               "e": r["e"], "n": r["n"], "h": r["h"], "s": r["s"], **{x: r[x] for x in ("a", "b") if x in r}}))
+    ws_store.add_still(_ct({"g": 5, "id": DW, "sh": WSH, "t": WT + 70_000, "sc": 20, "bat": 90}))
+    seen = ws_store.read(DW, _day(WT))
+    check(sorted({r["k"] for r in seen}) == ["p", "s", "w"] and [s["kind"] for s in build_segments(seen)] == ["walk"],
+          "stored walk lines read back and draw the same")
+
 finally:
     shutil.rmtree(work, ignore_errors=True)
 

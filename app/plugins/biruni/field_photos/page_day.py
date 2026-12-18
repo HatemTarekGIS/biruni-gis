@@ -296,6 +296,7 @@ function dayRow(m,room){const num=v=>typeof v==='number'&&isFinite(v),t=num(+m.t
  const r={id:String(m.id),room:String(room||''),t:t,tu:(m.tu===1||m.tu===true)?1:0,dt:null,d:'',
   lat:num(m.lat)&&num(m.lon)?m.lat:null,lon:num(m.lat)&&num(m.lon)?m.lon:null,acc:num(m.acc)?Math.round(m.acc*10)/10:null,
   k:String(m.kind||'').slice(0,40),nt:String(m.note||'').slice(0,80),j:'',st:0,pv:0,why:'',at:NOW(),a2:0,bf:0};
+ try{const w=m.ws;if(w&&typeof w==='object'&&w.v===1){r.ps=1;r.er=num(w.r)&&w.r>=0?Math.round(w.r*10)/10:null}}catch(e){}
  try{if(m.cap&&m.cap.j&&typeof CAP==='object'&&CAP&&Array.isArray(CAP.jobs)){const j=CAP.jobs.find(x=>x&&x.id===m.cap.j);
   if(j)r.j=String(j.title||j.id||'').slice(0,60)}}catch(e){}
  r.d=dayKey(dayShown(r));return r}
@@ -343,6 +344,7 @@ async function dayBackfill(){try{if(!await dayDb()||typeof db==='undefined'||!db
   const r={id:String(k),room:String(x.room||''),t:t,tu:(x.tu||m.tu)?1:0,dt:null,d:'',lat:num(m.lat)&&num(m.lon)?m.lat:null,lon:num(m.lat)&&num(m.lon)?m.lon:null,
    acc:num(m.acc)?Math.round(m.acc*10)/10:null,k:String(m.kind||'').slice(0,40),nt:String(m.note||'').slice(0,80),j:'',st:st,
    pv:(st===0&&x.prevSent)?1:0,why:String(x.why||'').slice(0,200),at:x.at||NOW(),a2:(st===2||st===3)?(x.at||NOW()):0,bf:1};
+  try{const w=m.ws;if(w&&typeof w==='object'&&w.v===1){r.ps=1;r.er=num(w.r)&&w.r>=0?Math.round(w.r*10)/10:null}}catch(e){}
   dayFixDt(r);r.d=dayKey(dayShown(r));rows.push(r)}
  if(rows.length)await dayQueue(()=>dayTx('readwrite',s=>{for(const r of rows){const g=s.get(r.id);g.onsuccess=()=>{if(!g.result)s.put(r)}}}))}catch(e){}}
 /* a row written before the phone knew the true time: give it the correction, so it falls on the day the office will show */
@@ -690,12 +692,15 @@ function dayXlsBlob(s,rows,withList){const rtl=typeof LANG==='string'&&(LANG==='
  const sheets=[{name:n1,xml:dayXsheet(S,{rtl:rtl,sel:true,w:[40,16,16,16,16,16,16,18]})}];
  if(withList){const P=[[H(t('dayXNum','Number')),H(t('dayXFile','File name')),H(t('dayXDate','Date')),H(t('dayXTime','Time')),H(t('dayState','State')),
    H(t('dayXAt','Reached the office at')),H(t('dayXLat','Latitude')),H(t('dayXLon','Longitude')),H((t('dayXAcc','Accuracy'))+' (m)'),H(t('dayXKind','Kind')),
-   H(t('dayJob','Job')),H(t('dayXNote','Note')),H(t('dayXReason','Reason'))]];
+   H(t('dayJob','Job')),H(t('dayXNote','Note')),H(t('dayXReason','Reason'))]],stp=rows.some(r=>r&&r.ps===1);
+  if(stp)P[0].push(H(t('dayXPosSrc','Position source')),H(t('dayXEstR','Estimated error radius (m)')));
   const srt=rows.slice().sort((a,b)=>dayShown(a)-dayShown(b)||(a.id<b.id?-1:a.id>b.id?1:0));
   srt.forEach((r,i)=>{const ms=dayShown(r),ok=daySet(r)==='ok';
    P.push([N(i+1),dayXtext(dayNameOf(r),0),N(dayXday(ms),2),N(dayXtime(ms),3),L(dayStateText(r)),ok&&r.a2>0?N(dayXser(r.a2),4):null,
-    dayPos(r)?N(r.lat,5):null,dayPos(r)?N(r.lon,5):null,N(r.acc,6),U(r.k),U(r.j),U(r.nt),r.st===9?U(dayWhyText(dayWhyId(r.why))):null])});
-  sheets.push({name:n2,xml:dayXsheet(P,{rtl:rtl,freeze:true,filter:true,head:true,w:[8,30,12,10,36,20,12,12,12,16,22,28,34]}),filter:'A1:M'+P.length})}
+    dayPos(r)?N(r.lat,5):null,dayPos(r)?N(r.lon,5):null,N(r.acc,6),U(r.k),U(r.j),U(r.nt),r.st===9?U(dayWhyText(dayWhyId(r.why))):null]);
+   if(stp){const row=P[P.length-1];row.push(r.ps===1?L(t('dayXSteps','Steps (estimated)')):null,
+    r.ps===1?(typeof r.er==='number'?N(r.er,6):L(t('dayXNoCal','not calibrated'))):null)}});
+  sheets.push({name:n2,xml:dayXsheet(P,{rtl:rtl,freeze:true,filter:true,head:true,w:[8,30,12,10,36,20,12,12,12,16,22,28,34].concat(stp?[24,26]:[])}),filter:(stp?'A1:O':'A1:M')+P.length})}
  const enc=new TextEncoder(),hd='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n',rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships',
   files=[];
  files.push({n:'[Content_Types].xml',d:enc.encode(hd+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+
@@ -1044,6 +1049,10 @@ def texts(tr):
         "dayXKind": tr("Kind"),
         "dayXNote": tr("Note"),
         "dayXReason": tr("Reason"),
+        "dayXPosSrc": tr("Position source"),
+        "dayXEstR": tr("Estimated error radius (m)"),
+        "dayXSteps": tr("Steps (estimated)"),
+        "dayXNoCal": tr("not calibrated"),
         "dayXTotal": tr("Total"),
         "dayXNum": tr("Number"),
     }

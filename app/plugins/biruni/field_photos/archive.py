@@ -197,7 +197,7 @@ def _report_basis_fingerprint(job, merged_state, model):
     report_fields = ("k", "section", "path_label", "taken", "lat", "lon", "acc", "note",
                      "answers", "preview", "extra", "surveyor")
     # fields added later join the fingerprint only when set, so archives sealed before them still match
-    optional_fields = ("avg_n", "avg_sd", "avg_best", "avg_dur", "avg_m", "avg_ok")
+    optional_fields = ("avg_n", "avg_sd", "avg_best", "avg_dur", "avg_m", "avg_ok", "pos_src", "est_r")
     for photo in list(model.get("photos") or ()) + list(model.get("extra_photos") or ()):
         item = {"id": str(photo.get("id") or "")}
         path = str(photo.get("photo_path") or "")
@@ -427,6 +427,9 @@ def build_job_archive(
                 "avg_dur": rec.get("avg_dur") if rec.get("avg_dur") is not None else mp.get("avg_dur"),
                 "avg_m": rec.get("avg_m") if rec.get("avg_m") is not None else mp.get("avg_m"),
                 "avg_ok": rec.get("avg_ok") if isinstance(rec.get("avg_ok"), bool) else mp.get("avg_ok"),
+                # placed by steps under a poor sky (an estimate); absent for every other photo
+                "pos_src": rec.get("pos_src") if rec.get("pos_src") is not None else mp.get("pos_src"),
+                "est_r": rec.get("est_r") if rec.get("est_r") is not None else mp.get("est_r"),
             })
 
     def _walk_node(node, sec_folder_name, instance_folders):
@@ -502,6 +505,9 @@ def build_job_archive(
                 "avg_dur": rec.get("avg_dur") if rec.get("avg_dur") is not None else mp.get("avg_dur"),
                 "avg_m": rec.get("avg_m") if rec.get("avg_m") is not None else mp.get("avg_m"),
                 "avg_ok": rec.get("avg_ok") if isinstance(rec.get("avg_ok"), bool) else mp.get("avg_ok"),
+                # placed by steps under a poor sky (an estimate); absent for every other photo
+                "pos_src": rec.get("pos_src") if rec.get("pos_src") is not None else mp.get("pos_src"),
+                "est_r": rec.get("est_r") if rec.get("est_r") is not None else mp.get("est_r"),
             })
 
     # Copy or build the sealed PDF report
