@@ -8,6 +8,11 @@ Optional, both keyword-only: types ({dev: type of vehicle_types.TYPES}) adds the
 visits ({dev: [visit]} as visits.visits() makes them) adds the "Place visits" sheet, the number of places visited in the
 summary and a Place column to the Stops and Alerts sheets. Without visits (no places set up) the workbook has no place
 columns at all.
+
+Optional, keyword-only: roads ({(dev, trip start): summary} as roadmatch.summary makes them, from roads_part.Part.report_data)
+adds "On the roads (km, estimated)" after the distance of the Summary and Trips sheets, "Share on the roads (%)" to the Trips
+sheet, and a last sheet "Notes" that explains both lengths and carries the OpenStreetMap attribution. Without roads (the switch
+is off) none of this appears.
 """
 import bisect
 import datetime as dt
@@ -63,7 +68,14 @@ class _Visits:
         return len({plain(v.get("place"), 60) for v in self.items if plain(v.get("place"), 60)})
 
 
-def write_workbook(path, day, summary, alerts=(), tz=None, *, types=None, visits=None):
+NOTES = ("Distance (km) is the sum of the straight lines between the measured positions. It is a lower bound.",
+         "On the roads (km, estimated) follows the roads wherever a trip could be placed on them with confidence, and the straight "
+         "line everywhere else, over the same parts of the trip. It is an estimate. It is empty for a trip that was not matched.",
+         "Share on the roads (%) is the part of the trip's distance that could be placed on the roads.",
+         "Road data © OpenStreetMap contributors, Open Database License, openstreetmap.org/copyright")
+
+
+def write_workbook(path, day, summary, alerts=(), tz=None, *, types=None, visits=None, roads=None):
     """summary: {dev: {"label", "trips", "stops", "gaps", "totals"}} as FleetModel.day_summary makes it; alerts: the
     alerts of the day (FleetModel.alerts_of_day items; an item may carry "place"). Returns the path. PermissionError
     when the file is held open."""
@@ -77,6 +89,8 @@ def write_workbook(path, day, summary, alerts=(), tz=None, *, types=None, visits
     first = [True]
     types = types if isinstance(types, dict) else {}
     places = visits is not None
+    roads_on = roads is not None                    # [roads]
+    roads = roads if isinstance(roads, dict) else {}
     vis = {d: _Visits(v) for d, v in visits.items()} if places and isinstance(visits, dict) else {}
 
     def sheet(title, headers, rows, widths):
@@ -101,6 +115,15 @@ def write_workbook(path, day, summary, alerts=(), tz=None, *, types=None, visits
         v = vis.get(dev)
         return v.place_at(t0, t1) if v is not None else ""
 
+    def road_total(dev, r):
+        """[roads] The vehicle's trips along the roads: the road length of the trips that were placed on them and the straight
+        length of the others, or empty when no trip of the vehicle was placed on the roads."""
+        got = [(roads.get((dev, x["t0"])), x) for x in r["trips"]]
+        if not any(isinstance(m, dict) and m.get("grade") in ("road", "partly") for m, _x in got):
+            return ""
+        km = sum((m["road_m"] if isinstance(m, dict) and m.get("grade") in ("road", "partly") else x["dist_m"]) for m, x in got)
+        return round(km / 1000.0, 2)
+
     n_alerts, by_kind = {}, {}
     for a in alerts:
         n_alerts[a["dev"]] = n_alerts.get(a["dev"], 0) + 1
@@ -118,6 +141,8 @@ def write_workbook(path, day, summary, alerts=(), tz=None, *, types=None, visits
                t["top_kmh"] if t["top_kmh"] is not None else "", t["stops"], hms(t["stop_s"]), t["gaps"], hms(t["gap_s"]),
                clock(min(x["t0"] for x in moves), tz) if moves else "", clock(max(x["t1"] for x in moves), tz) if moves else "",
                n_alerts.get(dev, 0)]
+        if roads_on:                                # [roads] after the distance
+            row.insert(5, road_total(dev, r))
         row += [by_kind.get(dev, {}).get(k, 0) for k in kinds]
         if places:
             row.append(vis[dev].distinct() if dev in vis else 0)
@@ -125,8 +150,12 @@ def write_workbook(path, day, summary, alerts=(), tz=None, *, types=None, visits
         rows.append(tuple(row))
     heads = [tr("Vehicle"), tr("Device"), tr("Type"), tr("Trips"), tr("Distance (km)"), tr("Driving time"), tr("Top speed (km/h)"),
              tr("Stops"), tr("Stop time"), tr("Gaps"), tr("Gap time"), tr("First movement"), tr("Last movement"), tr("Alerts")]
+    widths = [22, 20, 16, 8, 13, 13, 13, 8, 12, 8, 12, 19, 19, 8]
+    if roads_on:                                    # [roads]
+        heads.insert(5, tr("On the roads (km, estimated)"))
+        widths.insert(5, 15)
     heads += [tr(KIND_TEXT.get(k, k)) for k in kinds]
-    widths = [22, 20, 16, 8, 13, 13, 13, 8, 12, 8, 12, 19, 19, 8] + [14] * len(kinds)
+    widths += [14] * len(kinds)
     if places:
         heads.append(tr("Places visited"))
         widths.append(11)
@@ -137,15 +166,24 @@ def write_workbook(path, day, summary, alerts=(), tz=None, *, types=None, visits
     rows = []
     for dev, r in people:
         for t in r["trips"]:
-            rows.append((plain(r.get("label"), 80), clock(t["t0"], tz), clock(t["t1"], tz), hms(t["dur_s"]), t["dist_km"],
-                         t["top_kmh"] if t["top_kmh"] is not None else "", t["avg_kmh"] if t["avg_kmh"] is not None else "",
-                         len(t["stops"]), hms(t["stop_s"]), hms(t["unknown_s"]),
-                         tr("Still going") if t["open"] else tr(WHY_TEXT.get(t["why"], "Parked")),
-                         round(t["lat0"], 6), round(t["lon0"], 6), round(t["lat1"], 6), round(t["lon1"], 6)))
-    sheet(tr("Trips"), [tr("Vehicle"), tr("Trip start"), tr("Trip end"), tr("Duration"), tr("Distance (km)"), tr("Top speed (km/h)"),
-                        tr("Average speed (km/h)"), tr("Stops"), tr("Stop time"), tr("Unknown time"), tr("Ended by"),
-                        tr("Start latitude"), tr("Start longitude"), tr("End latitude"), tr("End longitude")],
-          rows, [22, 19, 19, 11, 12, 13, 14, 8, 11, 12, 20, 12, 12, 12, 12])
+            row = [plain(r.get("label"), 80), clock(t["t0"], tz), clock(t["t1"], tz), hms(t["dur_s"]), t["dist_km"],
+                   t["top_kmh"] if t["top_kmh"] is not None else "", t["avg_kmh"] if t["avg_kmh"] is not None else "",
+                   len(t["stops"]), hms(t["stop_s"]), hms(t["unknown_s"]),
+                   tr("Still going") if t["open"] else tr(WHY_TEXT.get(t["why"], "Parked")),
+                   round(t["lat0"], 6), round(t["lon0"], 6), round(t["lat1"], 6), round(t["lon1"], 6)]
+            if roads_on:                            # [roads] after the distance
+                m = roads.get((dev, t["t0"]))
+                ok = isinstance(m, dict) and m.get("grade") in ("road", "partly")
+                row[5:5] = [round(m["road_m"] / 1000.0, 2) if ok else "", round(m["share"] * 100) if ok else ""]
+            rows.append(tuple(row))
+    heads = [tr("Vehicle"), tr("Trip start"), tr("Trip end"), tr("Duration"), tr("Distance (km)"), tr("Top speed (km/h)"),
+             tr("Average speed (km/h)"), tr("Stops"), tr("Stop time"), tr("Unknown time"), tr("Ended by"),
+             tr("Start latitude"), tr("Start longitude"), tr("End latitude"), tr("End longitude")]
+    widths = [22, 19, 19, 11, 12, 13, 14, 8, 11, 12, 20, 12, 12, 12, 12]
+    if roads_on:                                    # [roads]
+        heads[5:5] = [tr("On the roads (km, estimated)"), tr("Share on the roads (%)")]
+        widths[5:5] = [15, 12]
+    sheet(tr("Trips"), heads, rows, widths)
 
     rows = []
     for dev, r in people:
@@ -198,6 +236,8 @@ def write_workbook(path, day, summary, alerts=(), tz=None, *, types=None, visits
             rows.append((plain(r.get("label"), 80), clock(g["t0"], tz), clock(g["t1"], tz), hms(g["dur_s"]),
                          tr("During a trip") if g.get("in_trip") else tr("While parked")))
     sheet(tr("Gaps"), [tr("Vehicle"), tr("From"), tr("To"), tr("Duration"), tr("Where")], rows, [22, 19, 19, 11, 16])
+    if roads_on:                                    # [roads] the last sheet
+        sheet(tr("Notes"), [tr("Note")], [(tr(x),) for x in NOTES], [120])
     wb.properties.title = f"{tr('Vehicles')} {day}"
     tmp = f"{path}.{os.getpid()}.part"
     try:

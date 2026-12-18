@@ -56,6 +56,7 @@ class Part:
         self.playing = False
         self.speed = DEFAULT_SPEED
         self.t = None                   # the replayed moment (ms)
+        self.roads_state = {"used": False, "note": ""}      # [roads] what the roads part told about this day
         self.tab_index = -1
         self.types, self.colors = {}, {}
         self._load_id = 0
@@ -331,19 +332,32 @@ QSlider::handle:horizontal:disabled {{ background: {t['text_dim']}; }}
         self._enable()
         self._enter()
         self.seek(lo)
+        self.dock.roads.for_replay(self, rd, day, store)        # [roads] the vehicles are matched to the roads in the background
 
     def _say_loaded(self):
         rd = self.rd
         text = tr("{n} vehicles and {p} positions are loaded.").format(n=len(rd.tracks), p=rd.n_points)
         if rd.truncated:
             text += "\n" + tr("{k} vehicles were left out because the day is too large. Choose one vehicle to see all of its day.").format(k=rd.skipped)
+        from .roads_part import replay_lines                    # [roads]
+
+        text += "".join("\n" + x for x in replay_lines(self.roads_state))     # [roads]
         self.status.setText(text)
+
+    def set_roads(self):
+        """[roads] The roads part has the matched trips (or says why not): the status, the banner and the map are made again."""
+        if self.rd is None:
+            return
+        self._say_loaded()
+        self._show_banner()
+        self._draw()
 
     def _reset(self):
         self.pause()
         if self.on:
             self.back_to_live()
         self.rd, self.day, self._store, self.t = None, "", None, None
+        self.roads_state = {"used": False, "note": ""}      # [roads]
         self._setting = True
         self.slider.setRange(0, 0)
         self._setting = False
@@ -376,7 +390,10 @@ QSlider::handle:horizontal:disabled {{ background: {t['text_dim']}; }}
     def _show_banner(self):
         self.banner.setVisible(self.on)
         if self.on and self.rd is not None and self.t is not None:
-            self.banner_lbl.setText(tr("Showing the day {day} at {clock}").format(day=_ltr(self.day), clock=_ltr(self._hms(self.t))))
+            text = tr("Showing the day {day} at {clock}").format(day=_ltr(self.day), clock=_ltr(self._hms(self.t)))
+            if self.roads_state.get("used"):                                                                       # [roads]
+                text += "\n" + tr("Between measured points the place is estimated along the roads.") + "\n" + tr("Roads: © OpenStreetMap contributors (ODbL)")
+            self.banner_lbl.setText(text)
 
     def back_to_live(self, _checked=False):
         """End the replay: the layer shows the live vehicles again."""
