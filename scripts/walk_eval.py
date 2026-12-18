@@ -1,4 +1,4 @@
-"""Reads a walk recording and says what the walk traverse would have made of it.
+"""Reads a walk recording and says what the walk traverse would have made of it, old rules against new.
 
     python scripts/walk_eval.py recording.txt [--truth truth.json] [--json] [--battery BatteryLog.csv]
                                 [--fix-on-s 5] [--max-seconds 14400]
@@ -7,12 +7,29 @@ The recording is the file the phone's recorder writes (rows G, S, C, R, B, M: se
 recording's own GPS fixes, one a second (their own noise is inside every error printed here); with --truth a JSON file
 from walk_sim.py gives the exact truth instead. The walk is replayed four ways: with only the fixes kept every 30, 60 and
 120 seconds, and with the walk policy deciding when to take a fix (it is handed the recording's fix of the second it
-asks in). For each, against the 1 Hz truth:
+asks in).
+
+The old block (rep["modes"], the first part of the text) is what the rules before the rebuild made of it, computed from the
+frozen copies scripts/walk_oldfit.py and scripts/walk_oldpolicy.py: for each replay, against the 1 Hz truth,
   forward   the points a person would have seen before the closing fix (from the last fix with the learned z), per step
   adjusted  the points after the closing fix has fitted the segment
   median / p68 / p95 / max of those errors, the track length error, the area error when the walk closes a loop, the share of
-  time the GPS would be on, the table "error against steps since the last fix", and the radius constants it suggests
-  (R_OPEN, R_CLOSED), which are what the policy's radius rule is meant to be set from.
+  time the GPS would be on, and the table "error against steps since the last fix".
+
+The comparison (rep["compare"][cadence][method], and the second part of the text) puts these side by side, per cadence
+("30", "60", "120", "policy"):
+  line          the straight line between consecutive used fixes (the baseline)
+  old_forward   the old forward points            old_adjusted   the old adjusted points
+  win           the new live estimate: the weighted similarity (Helmert) fit of the last anchors of the run, causal
+  rts           the new saved track: a Kalman filter with Rauch-Tung-Striebel smoothing over the whole run
+  drawn         what the office would draw: the line between the adjusted end nodes where the stretch turns less than
+                TURN_LINE_DEG, else rts
+and rep["diagnostics"][cadence] says why: turning, fix spacing against declared accuracy, the innovation of every anchor, the
+innovation factor, warnings against rejections, fixes used and GPS-on share, old against new. For the policy cadence the old
+column runs the frozen policy and the new column runs the new one; their fix sets differ, which is part of the comparison.
+
+Truth caveat: without --truth the truth is the file's own 1 Hz fixes, so the comparison leaves out every sample within
+--fix-on-s seconds of a used fix, and its errors include GPS noise: only the differences between methods mean anything.
 With --battery the BatteryLog's mAh per hour per mode (from the charge counter) and percent per hour are added.
 The output is text, or JSON with --json. Every figure printed is a measurement of the file it was given, of nothing else.
 A malformed or huge file is read tolerantly: unreadable lines are counted and skipped, and the size, the row count and the
@@ -39,12 +56,17 @@ def _load(name, path):
 
 wf = _load("walkfit", os.path.join(GPS, "walkfit.py"))
 wp = _load("walkpolicy", os.path.join(GPS, "walkpolicy.py"))
+wa = _load("walkadjust", os.path.join(GPS, "walkadjust.py"))
+wfo = _load("walk_oldfit", os.path.join(HERE, "walk_oldfit.py"))           # the rules before the rebuild, frozen
+wpo = _load("walk_oldpolicy", os.path.join(HERE, "walk_oldpolicy.py"))
 bf = _load("batforecast", os.path.join(GPS, "batforecast.py"))
 
 MAX_BYTES = 16 * 1024 * 1024
 MAX_ROWS = 2_000_000
 BINS = [(0, 10), (10, 20), (20, 40), (40, 80), (80, 160), (160, 320), (320, 100000)]
 P = wp.P
+CADENCES = (("30", 30), ("60", 60), ("120", 120), ("policy", None))
+METHODS = ("line", "old_forward", "old_adjusted", "win", "rts", "drawn")
 
 
 # ---- reading
@@ -215,6 +237,7 @@ def prepare(rec, truth_json=None):
             pts.append((r[0], px, py))
     prep["truth"] = pts
     prep["truth_t"] = [p[0] for p in pts]
+    prep["exact_truth"] = bool(truth_json)
     return prep
 
 
@@ -249,21 +272,22 @@ def stats(v):
             "max": round(max(v), 2)}
 
 
+# ---- the old rules: the frozen copies, the numbers exactly as before the rebuild
 def seg_samples(prep, seg):
     """Per step of one segment: the error of the adjusted point and of the forward (open) point, against the truth."""
-    chk = wf.check_segment(seg)
-    fit = wf.fit_segment(seg)
-    times = wf.step_times(seg)
+    chk = wfo.check_segment(seg)
+    fit = wfo.fit_segment(seg)
+    times = wfo.step_times(seg)
     if chk is None or fit is None or times is None or not fit["pts"]:
         return [], 0.0, None
     o = prep["origin"]
     a = seg["a"]
-    pts = [wf.to_plane(o[0], o[1], p[0], p[1]) for p in fit["pts"]]
-    z = wf.z_from_wire(seg.get("z"))
+    pts = [wfo.to_plane(o[0], o[1], p[0], p[1]) for p in fit["pts"]]
+    z = wfo.z_from_wire(seg.get("z"))
     fwd = None
     if z is not None:
-        fo = wf.fit_local(chk[0], None, z)
-        base = wf.to_plane(o[0], o[1], a[0], a[1])
+        fo = wfo.fit_local(chk[0], None, z)
+        base = wfo.to_plane(o[0], o[1], a[0], a[1])
         fwd = [(base[0] + v.real, base[1] + v.imag) for v in fo["pts"]]
     closed = seg.get("b") is not None
     out, n = [], len(times)
@@ -272,7 +296,8 @@ def seg_samples(prep, seg):
         if tr is None:
             continue
         s = {"since": k, "to": n - k if closed else None, "adj": math.hypot(pts[k][0] - tr[0], pts[k][1] - tr[1]),
-             "fwd": None if fwd is None else math.hypot(fwd[k][0] - tr[0], fwd[k][1] - tr[1])}
+             "fwd": None if fwd is None else math.hypot(fwd[k][0] - tr[0], fwd[k][1] - tr[1]),
+             "t": times[k - 1], "n": n}
         out.append(s)
     length = sum(math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]) for k in range(1, len(pts)))
     return out, length, pts
@@ -297,7 +322,7 @@ def summarize(prep, segs, fixes, gps_on_s, label):
         samples += s
         if pts is None:
             continue
-        f_count[wf.fit_segment(seg)["f"]] += 1
+        f_count[wfo.fit_segment(seg)["f"]] += 1
         if seg.get("b") is not None:
             adj_len += ln
             path += pts
@@ -307,7 +332,7 @@ def summarize(prep, segs, fixes, gps_on_s, label):
     closed_n = len(adj)
     out = {"label": label, "fixes": fixes, "segments": {"unfitted": f_count[0], "fitted": f_count[1], "learned": f_count[2]},
            "steps_closed": closed_n, "forward": stats(fwd), "adjusted": stats(adj), "gps_on_pct": None, "length": None,
-           "loop": None, "table": [], "suggest": None}
+           "loop": None, "table": []}
     dur = prep["dur_ms"] / 1000.0
     out["gps_on_pct"] = round(100.0 * gps_on_s / dur, 1) if dur > 0 else None
     if spans:      # the truth length over the seconds the closed segments cover
@@ -333,17 +358,9 @@ def summarize(prep, segs, fixes, gps_on_s, label):
         if fo or ad:
             out["table"].append({"steps": "%d-%d" % (lo + 1, hi) if hi < 100000 else "%d+" % (lo + 1),
                                  "forward": stats(fo), "adjusted": stats(ad)})
-    rf = [s["fwd"] / s["since"] for s in samples if s["fwd"] is not None and s["since"] >= 10]
-    ra = [s["adj"] / min(s["since"], s["to"]) for s in samples if s["to"] is not None and min(s["since"], s["to"]) >= 10]
-    if rf or ra:
-        out["suggest"] = {"R_OPEN": None if not rf else round(pct(rf, 0.68), 3),
-                          "R_CLOSED": None if not ra else round(pct(ra, 0.68), 3),
-                          "note": "the 68th percentile of error per step on this walk only; the app uses %.2f and %.2f now" % (
-                              P["R_OPEN"], P["R_CLOSED"])}
     return out
 
 
-# ---- replays
 def _segment_wire(a, b, steps, t0, t1, z):
     hb, sb, prev = [h for _, h in steps], [], t0
     for ts, _ in steps:
@@ -353,16 +370,23 @@ def _segment_wire(a, b, steps, t0, t1, z):
             "n": len(hb), "h": wf.b64u_encode(bytes(hb)), "s": wf.b64u_encode(bytes(sb)), "z": z, "t": int(t1), "d": max(1, int(t1 - t0))}
 
 
-def run_fixed(prep, interval_s, fix_on_s=5.0):
-    """Only the fixes nearest to every interval_s seconds are kept; the segments between them are fitted as the policy
-    would: the learner learns from every well closed fit, and a carry change breaks the segment."""
+def _keep_fixes(prep, interval_s):
+    """The fixes nearest to every interval_s seconds (only the ones the policy would accept)."""
     g = [r for r in prep["rec"]["G"] if r[4] <= P["ACC_OK_M"]]
     keep, nxt = [], 0.0
     for r in g:
         if r[0] >= nxt:
             keep.append(r)
             nxt = r[0] + interval_s * 1000.0
-    st, learner, segs = prep["steps"], wf.Learner(), []
+    return keep
+
+
+def run_fixed(prep, interval_s, fix_on_s=5.0, store=None):
+    """Only the fixes nearest to every interval_s seconds are kept; the segments between them are fitted as the old policy
+    would: the learner learns from every well closed fit, and a carry change breaks the segment. store: a dict that gets
+    the segments and the used fix times."""
+    keep = _keep_fixes(prep, interval_s)
+    st, learner, segs = prep["steps"], wfo.Learner(), []
     stt = [s[0] for s in st]
     carries = prep["carries"]
     for a, b in zip(keep, keep[1:]):
@@ -378,17 +402,20 @@ def run_fixed(prep, interval_s, fix_on_s=5.0):
             continue
         seg = _segment_wire(a, close, steps, a[0], end, learner.wire())
         segs.append(seg)
-        fit = wf.fit_segment(seg)
+        fit = wfo.fit_segment(seg)
         if fit and fit["f"] == 1 and a[4] <= P["ACC_OK_M"] and b[4] <= P["ACC_OK_M"]:
             ang = math.radians(fit["z"][1])
             learner.update(complex(fit["z"][0] * math.cos(ang), fit["z"][0] * math.sin(ang)))
         if cut is not None:
             learner.reset_angle()
+    if store is not None:
+        store.update(segs=segs, used=[r[0] for r in keep], gps_on_s=len(keep) * fix_on_s, fixes=len(keep), rejected=0)
     return summarize(prep, segs, len(keep), len(keep) * fix_on_s, "fixes every %d s" % interval_s)
 
 
-def run_policy(prep):
-    """The recording through WalkPolicy: it asks for fixes, and is handed the recording's fix of that second."""
+def _drive_policy(prep, mod):
+    """The recording through a WalkPolicy of the module mod: it asks for fixes, and is handed the recording's fix of that
+    second. Returns (items, the policy, seconds of GPS on, fixes handed over)."""
     rec = prep["rec"]
     g = rec["G"]
     gt = [r[0] for r in g]
@@ -396,7 +423,7 @@ def run_policy(prep):
     ct = [c[0] for c in rec["C"]]
     mt = sorted(rec["M"])
     carries = prep["carries"]
-    pol = wp.WalkPolicy(0)
+    pol = mod.WalkPolicy(0)
     items, gps_on_s, fixes, last_fix = [], 0, 0, None
     si = ci = mi = 0
     secs = int(prep["dur_ms"] // 1000) + 1
@@ -435,6 +462,10 @@ def run_policy(prep):
             items += b
     for b in pol.stop(secs * 1000):
         items += b
+    return items, pol, gps_on_s, fixes
+
+
+def _items_to_segs(items):
     chunks = {}
     for it in items:
         if it.get("k") == "seg":
@@ -445,11 +476,310 @@ def run_policy(prep):
         if seg is not None:
             segs.append(seg)
     segs.sort(key=lambda s: s["t"])
+    return segs
+
+
+def run_policy(prep, store=None):
+    """The recording through the old WalkPolicy (the frozen copy)."""
+    items, pol, gps_on_s, fixes = _drive_policy(prep, wpo)
+    segs = _items_to_segs(items)
     out = summarize(prep, segs, fixes, gps_on_s, "the policy decides")
     out["rejected"] = pol.rej
     out["items"] = len(items)
     out["policy_errors"] = pol.errors
+    if store is not None:
+        store.update(segs=segs, used=[it["t"] for it in items if it.get("k") == "p"], gps_on_s=gps_on_s, fixes=fixes,
+                     rejected=pol.rej)
     return out
+
+
+# ---- the new rules, side by side with the old
+def _inside(el, ex, ey):
+    return wa.ellipse_contains(el, ex, ey)
+
+
+def _fixed_new_segs(prep, keep):
+    """The segments of the fixed-interval replay as the new phone would send them: no z, numbered one after another,
+    a carry change closes a segment without a closing fix and with a reason."""
+    st = prep["steps"]
+    stt = [s[0] for s in st]
+    segs, num = [], 0
+    for a, b in zip(keep, keep[1:]):
+        lo, hi = bisect.bisect_right(stt, a[0]), bisect.bisect_right(stt, b[0])
+        steps = st[lo:hi]
+        cut = next((c for c in prep["carries"] if a[0] < c <= b[0]), None)
+        end, close = b[0], b
+        if cut is not None:
+            steps, end, close = [s for s in steps if s[0] <= cut], cut, None
+        if not steps:
+            continue
+        seg = _segment_wire(a, close, steps, a[0], end, None)
+        seg["i"] = num
+        num += 1
+        if cut is not None:
+            seg["why"] = "carry"
+        elif close is not None:
+            # a closing fix farther than the steps explain is the nearest thing to a ride at a fixed cadence: the phone
+            # would not carry one run across it, so the run ends here (the next segment opens on the same fix)
+            dx, dy = wf.to_plane(a[2], a[3], close[2], close[3])
+            if wf.bound_exceeded(math.hypot(dx, dy), len(steps), 0, a[4], close[4]):
+                seg["why"] = "ride"
+        segs.append(seg)
+    return segs
+
+
+def _new_cadence(prep, interval_s, fix_on_s):
+    """The new phone's side of one cadence: its joined segments, the fix times, GPS-on seconds, counters."""
+    if interval_s is not None:
+        keep = _keep_fixes(prep, interval_s)
+        return {"segs": _fixed_new_segs(prep, keep), "used": [r[0] for r in keep], "gps_on_s": len(keep) * fix_on_s,
+                "fixes": len(keep), "warned_phone": None, "rejected": 0}
+    items, pol, gps_on_s, fixes = _drive_policy(prep, wp)
+    return {"segs": _items_to_segs(items), "used": [it["t"] for it in items if it.get("k") == "p"], "gps_on_s": gps_on_s,
+            "fixes": fixes, "warned_phone": pol.warned, "rejected": pol.rej, "policy_errors": pol.errors}
+
+
+class _Acc:
+    """The samples of one method in one cadence."""
+
+    def __init__(self, kind):
+        self.kind = kind                # "forward": every step from the last fix on; "adjusted": steps of closed stretches
+        self.s = []
+        self.polys = []                 # one polyline (prep plane) per closed stretch
+        self.spans = []
+
+    def add(self, err, since, to, n, ell_raw=None, ell_print=None, k=None, inside_r=None, inside_p=None):
+        self.s.append({"err": err, "since": since, "to": to, "n": n, "k": k, "raw": ell_raw, "print": ell_print,
+                       "in_raw": inside_r, "in_print": inside_p})
+
+
+def _rms(v):
+    return math.sqrt(sum(x * x for x in v) / len(v)) if v else None
+
+
+def _err_stats(v):
+    if not v:
+        return {"n": 0, "median": None, "rms": None, "p95": None, "max": None}
+    return {"n": len(v), "median": round(pct(v, 0.5), 2), "rms": round(_rms(v), 2), "p95": round(pct(v, 0.95), 2),
+            "max": round(max(v), 2)}
+
+
+def _truth_len(prep, spans):
+    tl = 0.0
+    allq = []
+    for t0, t1 in spans:
+        q = [truth_at(prep, t0 + 1000.0 * k) for k in range(int((t1 - t0) // 1000) + 1)]
+        q = [v for v in q if v is not None]
+        tl += polyline_len(q)
+        allq += q
+    return tl, allq
+
+
+def _method_report(prep, acc):
+    """The numbers of one method: error statistics, the midpoint error, the table by steps, length and loop area, and for
+    methods that print an ellipse its coverage and mean radius."""
+    s = acc.s
+    out = _err_stats([x["err"] for x in s])
+    out["kind"] = acc.kind
+    out["mid"] = _err_stats([x["err"] for x in s if x["since"] == max(1, x["n"] // 2)])
+    out["table"] = []
+    for lo, hi in BINS:
+        if acc.kind == "forward":
+            v = [x["err"] for x in s if lo < x["since"] <= hi]
+        else:
+            v = [x["err"] for x in s if x["to"] is not None and lo < min(x["since"], x["to"]) <= hi]
+        if v:
+            out["table"].append({"steps": "%d-%d" % (lo + 1, hi) if hi < 100000 else "%d+" % (lo + 1), "median": round(pct(v, 0.5), 2),
+                                 "p95": round(pct(v, 0.95), 2), "n": len(v)})
+    out["length"], out["loop"] = None, None
+    if acc.polys and acc.spans:
+        tl, allq = _truth_len(prep, acc.spans)
+        ln = sum(polyline_len(p) for p in acc.polys)
+        if tl > 0:
+            out["length"] = {"drawn_m": round(ln, 1), "truth_m": round(tl, 1), "error_pct": round(100.0 * (ln - tl) / tl, 1)}
+            path = [q for p in acc.polys for q in p]
+            if len(allq) > 10 and math.hypot(allq[0][0] - allq[-1][0], allq[0][1] - allq[-1][1]) <= 0.1 * tl:
+                at, aa = area(allq), area(path)
+                if at > 0:
+                    out["loop"] = {"truth_m2": round(at, 1), "drawn_m2": round(aa, 1), "error_pct": round(100.0 * (aa - at) / at, 1)}
+    withk = [x for x in s if x["k"] is not None]
+    if withk:
+        ell = [x for x in withk if x["print"] is not None]
+        out["anchors"] = {"2": round(sum(1 for x in withk if x["k"] <= 2) / len(withk), 3),
+                          "3": round(sum(1 for x in withk if x["k"] == 3) / len(withk), 3),
+                          "4+": round(sum(1 for x in withk if x["k"] >= 4) / len(withk), 3)}
+        out["with_ellipse"] = round(len(ell) / len(withk), 3)
+        out["inside_raw"] = round(sum(1 for x in ell if x["in_raw"]) / len(ell), 3) if ell else None
+        out["inside_printed"] = round(sum(1 for x in ell if x["in_print"]) / len(ell), 3) if ell else None
+        out["mean_radius_printed"] = round(sum(x["print"][0] for x in ell) / len(ell), 2) if ell else None
+    return out
+
+
+def _old_methods(prep, segs, excl, fix_on_ms):
+    """old_forward and old_adjusted from the frozen rules, on the same samples as the new methods."""
+    fwd, adj = _Acc("forward"), _Acc("adjusted")
+    for seg in segs:
+        s, _ln, pts = seg_samples(prep, seg)
+        if pts is None:
+            continue
+        for x in s:
+            if _near(excl, x["t"], fix_on_ms):
+                continue
+            if x["fwd"] is not None:
+                fwd.add(x["fwd"], x["since"], x["to"], x["n"])
+            if x["to"] is not None:
+                adj.add(x["adj"], x["since"], x["to"], x["n"])
+        if seg.get("b") is not None:
+            adj.polys.append(pts)
+            adj.spans.append((seg["t"] - seg["d"], seg["t"]))
+    return fwd, adj
+
+
+def _near(excl, t, width_ms):
+    if width_ms <= 0 or not excl:
+        return False
+    k = bisect.bisect_left(excl, t)
+    return (k < len(excl) and excl[k] - t <= width_ms) or (k > 0 and t - excl[k - 1] <= width_ms)
+
+
+def _new_methods(prep, segs, excl, fix_on_ms, diag):
+    """line, win, rts and drawn from the new rules, over every run of the given segments; diag collects the diagnostics."""
+    acc = {"line": _Acc("adjusted"), "win": _Acc("forward"), "rts": _Acc("adjusted"), "drawn": _Acc("adjusted")}
+    o = prep["origin"]
+    for run in wa.chain_runs(segs):
+        inp = wa.run_inputs(run)
+        if inp is None:
+            continue
+        origin, heads, anchors, seg_nodes = inp
+        res = wa.smooth_run(heads, anchors, origin=origin, stretch_lost=[s.get("lost", 0) or 0 for s in run])
+        if res is None:
+            continue
+
+        def conv(x, y, origin=origin):
+            la, lo = wf.from_plane(origin[0], origin[1], x, y)
+            return wf.to_plane(o[0], o[1], la, lo)
+
+        path = wf.nominal_path(heads)
+        m = len(anchors)
+        nodes = [a[0] for a in anchors]
+        qs = [complex(a[1], a[2]) for a in anchors]
+        accs = [run[0]["a"][2] if len(run[0]["a"]) > 2 else None] + [s["b"][2] if len(s["b"]) > 2 else None for s in run if s.get("b")]
+        infl = wf.inflation(res["n_anchor"], res["understated"])
+        diag["runs"] += 1
+        diag["k"].append(res["k"])
+        diag["understated"].append(bool(res["understated"]))
+        diag["d2"] += res["d2"][1:]
+        for j, seg in enumerate(run):
+            n0, n1 = seg_nodes[j]
+            n = n1 - n0
+            closed = j + 1 < m
+            times = wf.step_times(seg)
+            if times is None or len(times) != n:
+                continue
+            turn = wf.turning_deg(heads[n0:n1])
+            if closed:
+                d = abs(qs[j + 1] - qs[j])
+                a_j, a_k = accs[j], accs[j + 1]
+                if a_j is not None and a_k is not None and (a_j + a_k) > 0:
+                    diag["spacing_ratio"].append(d / ((a_j + a_k) / 2.0))
+                diag["turning"].append(turn)
+                diag["warnings"] += wf.bound_exceeded(d, n, seg.get("lost", 0) or 0, a_j or 0.0, a_k or 0.0)
+                diag["stretches"] += 1
+                fb_pts = res["fb"].get(j)
+                drawn_how = "fallback" if res["fallback"][j] else ("line" if turn < wf.P["TURN_LINE_DEG"] else "smoothed")
+                diag["drawn"][drawn_how] += 1
+                diag["warned_stretch"] += bool(res["warned"][j])
+                for key in ("line", "rts", "drawn"):
+                    acc[key].spans.append((seg["t"] - seg["d"], seg["t"]))
+                    # the polyline of the stretch starts at its opening node: the fix for the line, the adjusted node for the rest
+                    start = qs[j] if key == "line" else complex(res["x"][n0], res["y"][n0])
+                    if key == "drawn" and fb_pts:
+                        start = complex(*fb_pts[0])
+                    acc[key].polys.append([conv(start.real, start.imag)])
+            # the live window fit for this stretch: the anchors up to its opening fix
+            lo = max(0, j - wf.P["WIN_MAX"] + 1)
+            fit = wf.window_fit([(path[nodes[i]], qs[i], anchors[i][3], nodes[i]) for i in range(lo, j + 1)])
+            kk = j - lo + 1
+            pc = [0.0, 0.0, 0.0]
+            end_a = complex(res["x"][n0], res["y"][n0])
+            end_b = complex(res["x"][n1], res["y"][n1])
+            for k in range(1, n + 1):
+                node = n0 + k
+                for i, v in enumerate(wf.path_cov(heads, node - 1, node)):
+                    pc[i] += v
+                tt = times[k - 1]
+                tr = truth_at(prep, tt)
+                skip = tr is None or _near(excl, tt, fix_on_ms)
+                to = n - k if closed else None
+                if not skip:
+                    est = wf.live_estimate(fit, kk, path[node], tuple(pc), qs[j])
+                    if est is not None:
+                        ex, ey = conv(est["x"], est["y"])
+                        raw = prt = None
+                        in_r = in_p = None
+                        if est["el"] is not None:
+                            f = wf.inflation(est["k"])
+                            prt = tuple(est["el"])
+                            raw = (prt[0] / f, prt[1] / f, prt[2])
+                            in_r, in_p = _inside(raw, tr[0] - ex, tr[1] - ey), _inside(prt, tr[0] - ex, tr[1] - ey)
+                        acc["win"].add(math.hypot(ex - tr[0], ey - tr[1]), k, to, n, raw, prt, est["k"], in_r, in_p)
+                if not closed:
+                    continue
+                # nodes of closed stretches: the polylines are kept for all of them, the errors only where the truth is
+                pa, pb = qs[j], qs[j + 1]
+                pos_line = pa + (pb - pa) * (k / n)
+                pos_rts = complex(res["x"][node], res["y"][node])
+                if fb_pts:                                  # the guard: the two-fix path of this stretch, ends on its fixes
+                    pos_dr = complex(*fb_pts[k])
+                else:
+                    pos_dr = pos_rts if turn >= wf.P["TURN_LINE_DEG"] else end_a + (end_b - end_a) * (k / n)
+                for key, pos in (("line", pos_line), ("rts", pos_rts), ("drawn", pos_dr)):
+                    px, py = conv(pos.real, pos.imag)
+                    acc[key].polys[-1].append((px, py))
+                    if skip:
+                        continue
+                    raw = prt = None
+                    in_r = in_p = None
+                    if key != "line" and not (key == "drawn" and fb_pts):
+                        e = res["ell"][node]
+                        raw = e
+                        prt = None if infl is None else (e[0] * infl, e[1] * infl, e[2])
+                        in_r = _inside(raw, tr[0] - px, tr[1] - py)
+                        in_p = None if prt is None else _inside(prt, tr[0] - px, tr[1] - py)
+                    acc[key].add(math.hypot(px - tr[0], py - tr[1]), k, to, n, raw if key != "line" else None, prt,
+                                 res["n_anchor"] if key != "line" else None, in_r, in_p)
+    return acc
+
+
+def compare_cadence(prep, old, new, fix_on_s):
+    """The comparison of one cadence: ({method: report}, diagnostics). old / new: the stores of the two pipelines."""
+    fix_on_ms = 0.0 if prep.get("exact_truth") else fix_on_s * 1000.0
+    excl = sorted(set(list(old["used"]) + list(new["used"])))
+    diag = {"runs": 0, "k": [], "understated": [], "d2": [], "spacing_ratio": [], "turning": [], "warnings": 0, "stretches": 0,
+            "drawn": {"line": 0, "smoothed": 0, "fallback": 0}, "warned_stretch": 0}
+    o_fwd, o_adj = _old_methods(prep, old["segs"], excl, fix_on_ms)
+    acc = _new_methods(prep, new["segs"], excl, fix_on_ms, diag)
+    acc["old_forward"], acc["old_adjusted"] = o_fwd, o_adj
+    methods = {name: _method_report(prep, acc[name]) for name in METHODS}
+    gate = wf.P["GATE_CHI2"]
+    dd = diag["d2"]
+    out = {"turning": {"stretches": len(diag["turning"]),
+                       "median_deg": None if not diag["turning"] else round(pct(diag["turning"], 0.5), 1),
+                       "share_line": None if not diag["turning"] else round(
+                           sum(1 for v in diag["turning"] if v < wf.P["TURN_LINE_DEG"]) / len(diag["turning"]), 3)},
+           "spacing_over_accuracy": {"median": None if not diag["spacing_ratio"] else round(pct(diag["spacing_ratio"], 0.5), 2),
+                                     "share_below_10": None if not diag["spacing_ratio"] else round(
+                                         sum(1 for v in diag["spacing_ratio"] if v < 10.0) / len(diag["spacing_ratio"]), 3)},
+           "innovation": {"anchors": len(dd), "mean_d2": None if not dd else round(sum(dd) / len(dd), 2),
+                          "share_over_gate": None if not dd else round(sum(1 for v in dd if v > gate) / len(dd), 3)},
+           "k": {"runs": diag["runs"], "mean": None if not diag["k"] else round(sum(diag["k"]) / len(diag["k"]), 2),
+                 "share_understated": None if not diag["understated"] else round(sum(diag["understated"]) / len(diag["understated"]), 3)},
+           "warnings_new": diag["warnings"], "stretches_new": diag["stretches"], "drawn_stretches": diag["drawn"],
+           "warned_stretches": diag["warned_stretch"],
+           "warned_phone_new": new.get("warned_phone"), "rejected_old": old.get("rejected"), "rejected_new": new.get("rejected"),
+           "fixes": {"old": old["fixes"], "new": new["fixes"]},
+           "gps_on_s": {"old": old["gps_on_s"], "new": new["gps_on_s"]}}
+    return methods, out
 
 
 def battery_report(text):
@@ -477,9 +807,21 @@ def evaluate(text, truth=None, fix_on_s=5.0, max_seconds=4 * 3600, battery=None)
     if not prep["steps"]:
         rep["error"] = "no step has a heading (rows S and R are needed)"
     else:
-        for iv in (30, 60, 120):
-            rep["modes"].append(run_fixed(prep, iv, fix_on_s))
-        rep["modes"].append(run_policy(prep))
+        olds = {}
+        for name, iv in CADENCES:
+            st = {}
+            rep["modes"].append(run_fixed(prep, iv, fix_on_s, st) if iv else run_policy(prep, st))
+            olds[name] = st
+        rep["compare"], rep["diagnostics"] = {}, {}
+        rep["compare_note"] = ("truth: a truth file" if truth is not None else
+                               "truth: the file's own GPS fixes; samples within %g s of a used fix are left out and the errors "
+                               "include GPS noise, so only the differences between methods mean anything" % fix_on_s)
+        try:
+            for name, iv in CADENCES:
+                new = _new_cadence(prep, iv, fix_on_s)
+                rep["compare"][name], rep["diagnostics"][name] = compare_cadence(prep, olds[name], new, fix_on_s)
+        except Exception as e:          # a hostile recording must not stop the old report
+            rep["compare_error"] = "%s: %s" % (type(e).__name__, e)
     if battery is not None:
         rep["battery"] = battery_report(battery)
     return rep
@@ -487,6 +829,10 @@ def evaluate(text, truth=None, fix_on_s=5.0, max_seconds=4 * 3600, battery=None)
 
 def fmt(s):
     return "n/a" if s is None else "median %.1f  p68 %.1f  p95 %.1f  max %.1f  (n=%d)" % (s["median"], s["p68"], s["p95"], s["max"], s["n"])
+
+
+def _f(v, w=6, d=2):
+    return "%*s" % (w, "n/a") if v is None else "%*.*f" % (w, d, v)
 
 
 def text_report(rep):
@@ -500,6 +846,8 @@ def text_report(rep):
         out.append("duration %d s, truth: %s, carry changes seen: %d" % (f["duration_s"], f["truth"], f["carry_changes"]))
     for sn in rep["file"].get("sensors", []):
         out.append("sensor: " + " | ".join(str(v) for v in sn.values()))
+    out.append("")
+    out.append("the old rules (frozen copies of the code before the rebuild)")
     for m in rep["modes"]:
         out += ["", "== " + m["label"], "fixes used: %d   GPS on: %s of the time%s" % (
             m["fixes"], "n/a" if m["gps_on_pct"] is None else "%.1f%%" % m["gps_on_pct"],
@@ -519,8 +867,42 @@ def text_report(rep):
                 out.append("  %-9s forward %-16s adjusted %s" % (
                     r["steps"], "n/a" if a is None else "%.1f / %.1f" % (a["median"], a["p95"]),
                     "n/a" if b is None else "%.1f / %.1f" % (b["median"], b["p95"])))
-        if m["suggest"]:
-            out.append("suggested R_OPEN %s, R_CLOSED %s  (%s)" % (m["suggest"]["R_OPEN"], m["suggest"]["R_CLOSED"], m["suggest"]["note"]))
+    if rep.get("compare"):
+        out += ["", "old rules against new (errors in metres against the truth; mid = at the middle of a stretch)", rep.get("compare_note", "")]
+        names = {"30": "fixes every 30 s", "60": "fixes every 60 s", "120": "fixes every 120 s", "policy": "the policy decides"}
+        for cad, methods in rep["compare"].items():
+            d = rep["diagnostics"][cad]
+            out += ["", "== %s   fixes old %d / new %d   GPS on old %.0f s / new %.0f s" % (
+                names.get(cad, cad), d["fixes"]["old"], d["fixes"]["new"], d["gps_on_s"]["old"], d["gps_on_s"]["new"]),
+                "%-13s %6s %6s %6s %6s %6s %6s  %s" % ("method", "n", "median", "rms", "p95", "max", "mid", "ellipse: inside raw / printed, mean radius")]
+            for name in METHODS:
+                r = methods[name]
+                ell = ""
+                if r.get("inside_printed") is not None:
+                    ell = "%.2f / %.2f   %.1f m" % (r["inside_raw"], r["inside_printed"], r["mean_radius_printed"])
+                out.append("%-13s %6d %s %s %s %s %s  %s" % (name, r["n"], _f(r["median"]), _f(r["rms"]), _f(r["p95"]), _f(r["max"]),
+                                                              _f(r["mid"]["median"]), ell))
+            for new, old in (("win", "old_forward"), ("rts", "old_adjusted"), ("drawn", "old_adjusted")):
+                a, b = methods[new], methods[old]
+                if a["median"] is not None and b["median"] is not None:
+                    out.append("  %s - %s: median %+.2f m, p95 %+.2f m" % (new, old, a["median"] - b["median"], a["p95"] - b["p95"]))
+            for name in ("rts", "drawn"):
+                r = methods[name]
+                if r["length"]:
+                    out.append("  %s track length: %.1f m against %.1f m (%+.1f%%)" % (name, r["length"]["drawn_m"], r["length"]["truth_m"], r["length"]["error_pct"]))
+                if r["loop"]:
+                    out.append("  %s loop area: %.1f m2 against %.1f m2 (%+.1f%%)" % (name, r["loop"]["drawn_m2"], r["loop"]["truth_m2"], r["loop"]["error_pct"]))
+            w = methods["win"]
+            if w.get("anchors"):
+                out.append("  win estimates with 2 / 3 / 4+ anchors: %.2f / %.2f / %.2f" % (w["anchors"]["2"], w["anchors"]["3"], w["anchors"]["4+"]))
+            out.append("  diagnostics: turning median %s deg, %s of stretches drawn as a line; spacing / accuracy median %s, %s below 10; "
+                       "innovation d2 mean %s, %s over the gate; k mean %s, %s of runs understated; warnings new %d of %d stretches, "
+                       "rejected old %s" % (d["turning"]["median_deg"], d["turning"]["share_line"], d["spacing_over_accuracy"]["median"],
+                                            d["spacing_over_accuracy"]["share_below_10"], d["innovation"]["mean_d2"],
+                                            d["innovation"]["share_over_gate"], d["k"]["mean"], d["k"]["share_understated"],
+                                            d["warnings_new"], d["stretches_new"], d["rejected_old"]))
+    if rep.get("compare_error"):
+        out += ["", "the comparison stopped: " + rep["compare_error"]]
     if "battery" in rep:
         b = rep["battery"]
         out += ["", "== battery log: %d readable lines" % b["lines"]]
@@ -539,7 +921,7 @@ def read_text(path, cap=MAX_BYTES + 1):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Evaluate a walk recording with the walk traverse rules.")
+    ap = argparse.ArgumentParser(description="Evaluate a walk recording with the walk traverse rules, old against new.")
     ap.add_argument("recording")
     ap.add_argument("--truth", help="exact truth JSON from walk_sim.py (default: the recording's own GPS fixes)")
     ap.add_argument("--battery", help="a BatteryLog CSV: mAh per hour per mode")

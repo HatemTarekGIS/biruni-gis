@@ -15,7 +15,8 @@ import org.json.JSONObject
  * A walk shift (WalkPolicy; the contract's table of items) adds, besides a position with st q|w|h|r:
  *   segment   {g:4, t (end), d (1..7,200,000 ms), i (0..65535), c (0..63), e (1 = last chunk), a:[lat,lon,acc] (chunk 0 only),
  *              b:[lat,lon,acc] (only when a fix closes it), n (1..600 steps), h, s (base64url, exactly n bytes each),
- *              z:[0.30..1.20 m, 0..360 deg]?, f (0 unfitted, 1 fitted, 2 learned + Bowditch), lost (0..600), why?}
+ *              f (0 unfitted, 1 the two-fix check passed; never 2), lost (0..600), why?}
+ *            No z: nothing is learned between stretches, and the office adjusts a run of segments onto all its fixes.
  *   still     {g:5, t, sc (0..200,000 steps in the shift), bat (percent), chg}     standing: a sign of life, no coordinates
  *   saver     {g:2, t, ev:"saver"|"saveroff", why:"battery"|"user"}                  the saving mode was switched
  */
@@ -95,9 +96,9 @@ object Items {
      * chunk (e = 1) may carry b, why or a fit state, and an earlier chunk has f 0, lost 0 and why "cap".
      */
     fun wseg(t: Long, d: Long, i: Int, c: Int, e: Int, a: DoubleArray?, b: DoubleArray?, n: Int, h: String, s: String,
-             z: DoubleArray?, f: Int, lost: Int, why: String?): JSONObject? {
+             f: Int, lost: Int, why: String?): JSONObject? {
         if (t <= 0 || d !in 1..SEG_MAX_D_MS || i !in 0..65535 || c !in 0..WalkFit.CHUNKS_MAX - 1 || e !in 0..1) return null
-        if (n !in 1..WalkFit.SEG_MAX_STEPS || f !in 0..2 || lost !in 0..600 || (why != null && why !in SEG_WHY)) return null
+        if (n !in 1..WalkFit.SEG_MAX_STEPS || f !in 0..1 || lost !in 0..600 || (why != null && why !in SEG_WHY)) return null
         if (WalkFit.b64uDecode(h, 2 * WalkFit.SEG_MAX_STEPS)?.size != n || WalkFit.b64uDecode(s, 2 * WalkFit.SEG_MAX_STEPS)?.size != n) return null
         if (e == 0 && (b != null || f != 0 || lost != 0 || why != "cap")) return null
         if (e == 1 && why == "cap" && b != null) return null
@@ -105,10 +106,6 @@ object Items {
             .put("f", f).put("lost", lost)
         if (c == 0) o.put("a", fix3(a) ?: return null) else if (a != null) return null
         if (b != null) o.put("b", fix3(b) ?: return null)
-        if (z != null) {
-            if (z.size != 2 || !z.all { it.isFinite() } || z[0] < WalkFit.STEP_MIN_M || z[0] > WalkFit.STEP_MAX_M || z[1] < 0 || z[1] >= 360.0) return null
-            o.put("z", JSONArray().put(round(z[0], 3)).put(round(z[1], 1)))
-        }
         if (why != null) o.put("why", why)
         return o
     }

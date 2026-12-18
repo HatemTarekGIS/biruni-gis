@@ -46,10 +46,13 @@ import java.util.concurrent.atomic.AtomicBoolean
  *       of them the shift is a walk shift (still mode "1": WalkGate, WalkCore), else exactly today's mode "1".
  *       The reply gains walk: true|false and, when a walk was asked for and could not be, walkWhy: "perm" | "sensor".
  *   shiftStop {why} · shiftPolicy {mode, hours, tz}
- *   walkFix {}                   -> {ok, est:{lat,lon,r,sh,i,n,age}|null}     (cap "walk1")
- *     the step-placed position now, for a photo taken under a poor sky: r = the estimated radius in metres (null until the phone has
- *     learned its step length and angle), sh = the shift, i = the open segment's index and n = the steps in it (i null when none is
- *     open), age = seconds since the last fix. null when the shift is not a walk shift or nothing is known yet.
+ *   walkFix {}                   -> {ok, est:{lat,lon,r,sh,i,n,age,k,el}|null}     (cap "walk1"; k and el with cap "walk2")
+ *     the step-placed position now, for a photo taken under a poor sky: the weighted similarity fit of the run's last anchors
+ *     carried on by the steps since the last one. k = the anchors behind it (0..6); r = the printed radius in metres, null when
+ *     k < 3 (one anchor: the last fix; two: a position without a radius); el = [major, minor, bearing] of the same ellipse in
+ *     metres and degrees (0.1), present exactly when r is; sh = the shift, i = the open segment's index and n = the steps in it
+ *     (i null when none is open), age = seconds since the last fix. null when the shift is not a walk shift or nothing is known
+ *     yet. The status object of a shift (shiftJson) also carries wn: the warned stretches of the shift, an integer 0..999.
  *   shiftSaver {on}              -> {ok, saver, shift} | {ok:false, err:"args"|"none"|"vehicle"|"hidden"}   (cap "fc1"; app in front only)
  *     the saving mode: a person's mode is slowed one step (live / 1 / walk -> 5, 5 -> 15) for this shift only; the office is told by
  *     an event (g:2, ev saver | saveroff). A vehicle shift only gets the forecast message.
@@ -605,14 +608,10 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
         val svc = ShiftService.live
         if (!s.on || !s.walkOn || svc == null) return reply(id, JSONObject().put("ok", true).put("est", JSONObject.NULL))
         svc.walkEstimate { e ->
-            val est: Any = if (e == null) JSONObject.NULL else JSONObject().put("lat", r7(e.lat)).put("lon", r7(e.lon))
-                .put("r", e.r?.let { Math.round(it * 10.0) / 10.0 } ?: JSONObject.NULL).put("sh", s.sh)
-                .put("i", e.i ?: JSONObject.NULL).put("n", e.n).put("age", Math.round(e.ageMs / 100.0) / 10.0)
+            val est: Any = if (e == null) JSONObject.NULL else walkEstJson(e, s.sh)
             reply(id, JSONObject().put("ok", true).put("est", est))
         }
     }
-
-    private fun r7(v: Double) = Math.round(v * 1e7) / 1e7
 
     /** The saving mode, from the page's button (the app is in front, BridgeGate). A vehicle has its own tiers: only the message. */
     private fun shiftSaver(id: String, m: JSONObject) {
@@ -703,6 +702,7 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
                     .put("sh", if (ShiftLive.fcEnd > 0 && ShiftLive.fcSh > 0) ShiftLive.fcSh else JSONObject.NULL)
                     .put("say", ShiftLive.fcEnd > 0 && ShiftLive.fcSay).put("sav", s.saver))
             o.put("kind", s.kind).put("native", ShiftLive.native && s.send).put("st", ShiftLive.st)
+                .put("wn", wnOf(ShiftService.live?.warnedCount() ?: 0))
                 .put("wait", waiting ?: if (ShiftState.validRoom(s.rt)) queue.count(s.rt) else 0L)
                 .put("okAt", ShiftLive.okAt)
         }
@@ -763,7 +763,25 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
         /** The caps this phone advertises: "wrec1" (the walk recorder), "walk1" (walk shifts and walkFix) and "fc1" (the battery
          *  forecast and the saving mode) only when it has the three sensors a walk needs. Whether a given shift can be a walk shift
          *  is asked again at its start (a FIFO, the permission): the reply says walk:false and why. */
-        fun capsFor(walkSensors: Boolean): List<String> = if (walkSensors) CAPS + listOf("wrec1", "walk1", "fc1") else CAPS
+        fun capsFor(walkSensors: Boolean): List<String> = if (walkSensors) CAPS + listOf("wrec1", "walk1", "walk2", "fc1") else CAPS
+
+        /** The warned stretches of the shift as the status object carries them (`wn`): an integer 0..999. */
+        fun wnOf(n: Int): Int = n.coerceIn(0, 999)
+
+        /**
+         * The `est` of a walkFix reply: lat, lon, r (null when k < 3), sh, i, n, age (seconds to 0.1), k (0..6) and el
+         * [major, minor, bearing] (0.1 m, 0.1 degree), which is there exactly when r is. The bounds are the office's: a pair that
+         * cannot be put inside them is sent as no radius at all.
+         */
+        fun walkEstJson(e: WalkCore.Estimate, sh: String): JSONObject {
+            val k = e.k.coerceIn(0, WalkFit.WIN_MAX)
+            val el = if (k >= 3) WalkCore.boundEllipse(e.el) else null
+            val o = JSONObject().put("lat", Math.round(e.lat * 1e7) / 1e7).put("lon", Math.round(e.lon * 1e7) / 1e7)
+                .put("r", el?.get(0) ?: JSONObject.NULL).put("sh", sh)
+                .put("i", e.i ?: JSONObject.NULL).put("n", e.n).put("age", Math.round(e.ageMs / 100.0) / 10.0).put("k", k)
+            o.put("el", if (el == null) JSONObject.NULL else org.json.JSONArray().put(el[0]).put(el[1]).put(el[2]))
+            return o
+        }
         private const val MAX_SHARE = 20_000
         private const val TICK_MS = 15_000L
         private const val IO_QUEUE = 4

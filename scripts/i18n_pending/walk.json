@@ -1,0 +1,50 @@
+{
+  "ar": {
+    "Position estimated from steps, rough estimate from three fixes, radius about {r} m": "الموقع مقدَّر من الخطوات، تقدير تقريبي من ثلاث نقاط، نصف القطر نحو {r} م",
+    "Position interpolated between two fixes": "الموقع محسوب بالاستكمال بين نقطتين",
+    "This fix is farther from the previous one than the counted steps explain": "هذه النقطة أبعد عن سابقتها مما تفسّره الخطوات المعدودة",
+    "Steps (rough estimate)": "الخطوات (تقدير تقريبي)",
+    "Steps (interpolated)": "الخطوات (بالاستكمال)",
+    "Error radius (m)": "نصف قطر الخطأ (م)"
+  },
+  "es": {
+    "Position estimated from steps, rough estimate from three fixes, radius about {r} m": "Posición estimada a partir de los pasos, estimación aproximada con tres puntos, radio de unos {r} m",
+    "Position interpolated between two fixes": "Posición interpolada entre dos puntos",
+    "This fix is farther from the previous one than the counted steps explain": "Este punto está más lejos del anterior de lo que explican los pasos contados",
+    "Steps (rough estimate)": "Pasos (estimación aproximada)",
+    "Steps (interpolated)": "Pasos (interpolado)",
+    "Error radius (m)": "Radio de error (m)"
+  },
+  "fa": {
+    "Position estimated from steps, rough estimate from three fixes, radius about {r} m": "موقعیت از روی گام‌ها برآورد شده است، برآورد تقریبی از سه نقطه، شعاع حدود {r} متر",
+    "Position interpolated between two fixes": "موقعیت با درون‌یابی میان دو نقطه به دست آمده است",
+    "This fix is farther from the previous one than the counted steps explain": "این نقطه از نقطهٔ پیشین دورتر است از آنچه گام‌های شمرده‌شده توضیح می‌دهند",
+    "Steps (rough estimate)": "گام‌ها (برآورد تقریبی)",
+    "Steps (interpolated)": "گام‌ها (درون‌یابی)",
+    "Error radius (m)": "شعاع خطا (متر)"
+  },
+  "fr": {
+    "Position estimated from steps, rough estimate from three fixes, radius about {r} m": "Position estimée à partir des pas, estimation approximative à partir de trois points, rayon d'environ {r} m",
+    "Position interpolated between two fixes": "Position interpolée entre deux points",
+    "This fix is farther from the previous one than the counted steps explain": "Ce point est plus éloigné du précédent que les pas comptés ne l'expliquent",
+    "Steps (rough estimate)": "Pas (estimation approximative)",
+    "Steps (interpolated)": "Pas (interpolé)",
+    "Error radius (m)": "Rayon d'erreur (m)"
+  },
+  "pt_BR": {
+    "Position estimated from steps, rough estimate from three fixes, radius about {r} m": "Posição estimada a partir dos passos, estimativa aproximada com três pontos, raio de cerca de {r} m",
+    "Position interpolated between two fixes": "Posição interpolada entre dois pontos",
+    "This fix is farther from the previous one than the counted steps explain": "Este ponto está mais longe do anterior do que os passos contados explicam",
+    "Steps (rough estimate)": "Passos (estimativa aproximada)",
+    "Steps (interpolated)": "Passos (interpolado)",
+    "Error radius (m)": "Raio de erro (m)"
+  },
+  "tr": {
+    "Position estimated from steps, rough estimate from three fixes, radius about {r} m": "Konum adımlardan kestirildi, üç noktadan kaba bir tahmin, yarıçap yaklaşık {r} m",
+    "Position interpolated between two fixes": "Konum iki nokta arasında ara değerlemeyle bulundu",
+    "This fix is farther from the previous one than the counted steps explain": "Bu nokta, öncekinden sayılan adımların açıklayabildiğinden daha uzakta",
+    "Steps (rough estimate)": "Adımlar (kaba tahmin)",
+    "Steps (interpolated)": "Adımlar (ara değerleme)",
+    "Error radius (m)": "Hata yarıçapı (m)"
+  }
+}

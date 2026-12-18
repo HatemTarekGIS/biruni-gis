@@ -34,7 +34,8 @@ SHIFT_FIELDS = (("device", QMetaType.Type.QString), ("name", QMetaType.Type.QStr
                 ("kind", QMetaType.Type.QString), ("why", QMetaType.Type.QString),
                 ("start", QMetaType.Type.QString), ("end", QMetaType.Type.QString),
                 ("minutes", QMetaType.Type.Double), ("length_m", QMetaType.Type.Double),
-                ("photos", QMetaType.Type.Int), ("source", QMetaType.Type.QString))
+                ("photos", QMetaType.Type.Int), ("source", QMetaType.Type.QString),
+                ("radius_m", QMetaType.Type.Double))      # a walk part: the largest printed error radius along it
 REC_COLOR = "#2B7FFF"
 GAP_COLOR = "#E8A33D"
 WALK_COLOR = "#2B7FFF"
@@ -77,11 +78,20 @@ def ensure_walk_style(lyr):
     return True
 
 
+def _label_expr(with_bound=True):
+    unit = tr("{m} min").replace("'", "''")
+    gap = "WHEN \"kind\" = 'gap' THEN replace('" + unit + "', '{m}', to_string(round(\"minutes\")))"
+    if not with_bound:
+        return "CASE " + gap + " END"
+    # a walk part whose closing fix the counted steps do not explain says so, and so does the dashed part that joins
+    # such a part to its fix (first in the CASE: that dashed part is a gap with no minutes of its own)
+    return ("CASE WHEN \"why\" = 'bound' THEN '"
+            + tr("This fix is farther from the previous one than the counted steps explain").replace("'", "''") + "' " + gap + " END")
+
+
 def _labels():
     pal = QgsPalLayerSettings()
-    unit = tr("{m} min").replace("'", "''")
-    pal.fieldName = ("CASE WHEN \"kind\" = 'gap' THEN replace('" + unit + "', '{m}', "
-                     "to_string(round(\"minutes\"))) END")
+    pal.fieldName = _label_expr()
     pal.isExpression = True
     pal.placement = Qgis.LabelPlacement.Line
     fmt = QgsTextFormat()
@@ -107,7 +117,26 @@ def shift_layer(gpkg_path, make_layer):
         QgsProject.instance().addMapLayer(lyr)
     else:
         ensure_walk_style(lyr)
+        ensure_bound_label(lyr)
+    i = lyr.fields().indexOf("radius_m")
+    if i >= 0:
+        lyr.setFieldAlias(i, tr("Error radius (m)"))
     return lyr
+
+
+def ensure_bound_label(lyr):
+    """A layer made before the warning label gets it, but only when its labels are still exactly the ones made here (a
+    label the user changed is left alone). Returns True when it changed the layer."""
+    lab = lyr.labeling()
+    if not isinstance(lab, QgsVectorLayerSimpleLabeling):
+        return False
+    pal = lab.settings()
+    if pal.fieldName != _label_expr(False):
+        return False
+    pal.fieldName = _label_expr()
+    lyr.setLabeling(QgsVectorLayerSimpleLabeling(pal))
+    lyr.triggerRepaint()
+    return True
 
 
 def photo_anchors(photo_layer, device, day):
@@ -158,7 +187,8 @@ def redraw(lyr, store, device, day, name="", anchors=()):
         for k, v in (("device", device), ("name", name or None), ("day", day), ("shift", s["sh"]),
                      ("kind", s["kind"]), ("why", s["why"] or None), ("start", _iso(s["t0"])), ("end", _iso(s["t1"])),
                      ("minutes", round((s["t1"] - s["t0"]) / 60000, 1)), ("length_m", s["len_m"]),
-                     ("photos", s["anchors"]), ("source", s["src"] or None)):
+                     ("photos", s["anchors"]), ("source", s["src"] or None),
+                     ("radius_m", (s.get("est") or {}).get("r"))):
             if f.fields().indexOf(k) >= 0:
                 f[k] = v
         feats.append(f)

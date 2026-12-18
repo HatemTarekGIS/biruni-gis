@@ -318,7 +318,7 @@ try:
                 if g["kind"] in kinds]
 
     full = drawn([0, 1, 2])
-    check(len(full) == 1 and full[0][0] == "walk" and full[0][1] == 37, f"three chunks make one closed walk segment ({[x[:2] for x in full]})")
+    check(len(full) == 1 and full[0][0] == "walk" and full[0][1] == 2, f"three chunks make one closed walk segment, straight, so drawn as a line between its two ends ({[x[:2] for x in full]})")
     check(drawn([2, 0, 1]) == full and drawn([1, 2, 0]) == full, "chunks arriving in another order draw the same segment")
     part = drawn([0, 1])
     check(len(part) == 1 and part[0][0] == "walk_open" or part == [], f"without its last chunk a segment is open or not drawn ({[x[:2] for x in part]})")

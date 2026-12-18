@@ -77,7 +77,7 @@ HTML = (
 JS = r"""/* ---- shift mode (see page_shift.py) ---- */
 const SHIFT_GAP_NOFIX=60000,SHIFT_GAP_HIDDEN=15000,SHIFT_CAM_GRACE=120000,SHIFT_MAX=12*3600000,SHIFT_IDLE=30000;
 const SHIFT={on:false,sh:'',since:0,lastFix:0,hidAt:0,cam:false,n:0,g:0,paused:false,lock:null,idleT:0,room:null,app:false,
- kind:'person',native:false,st:'',wait:0,okAt:0,walk:false,fc:null};
+ kind:'person',native:false,st:'',wait:0,okAt:0,walk:false,fc:null,wn:0};
 /* ---- Biruni's Android app (B3): it records with the screen locked; the page only starts it and relays ---- */
 const APP={ok:false,api:0,caps:[],n:0,cb:new Map(),busy:false,rt:'',rtRoom:null,mode:'',sendOn:false,sendSig:''};
 /* The app answers err:"busy" when its work queue is full: the same call again a little later (a few times). An
@@ -164,9 +164,10 @@ async function appSync(st){if(!APP.ok||!st)return;const rt=await appRt();shiftLo
   Object.assign(SHIFT,{kind:st.kind==='vehicle'?'vehicle':'person',native:st.native===true,
    st:typeof st.st==='string'&&'amspvqwhr'.indexOf(st.st)>=0&&st.st.length===1?st.st:'',
    wait:Math.max(0,Math.min(1e7,Math.floor(+st.wait||0))),okAt:+st.okAt>0&&isFinite(+st.okAt)?+st.okAt:0,
-   walk:st.walk===true&&appWalkCap(),fc:appFc(st.fc)});
+   walk:st.walk===true&&appWalkCap(),fc:appFc(st.fc),
+   wn:Number.isInteger(st.wn)&&st.wn>=0&&st.wn<=999?st.wn:0});     /* stretches whose closing fix the steps do not explain */
   if(SHIFT.native!==APP.sendOn){APP.sendOn=SHIFT.native;APP.sendSig=''}}
- else if(SHIFT.app&&(SHIFT.on||SHIFT.interrupted)){Object.assign(SHIFT,{on:false,interrupted:false,paused:false,native:false,st:'',wait:0,walk:false,fc:null})}
+ else if(SHIFT.app&&(SHIFT.on||SHIFT.interrupted)){Object.assign(SHIFT,{on:false,interrupted:false,paused:false,native:false,st:'',wait:0,walk:false,fc:null,wn:0})}
  shiftSave();shiftDraw()}
 /* ---- native sending (vehicle tracking, contract section 2) ---- */
 /* the office's full identity key: its hash is the verified pin (a pin learnt from a first signer does not count) */
@@ -215,7 +216,7 @@ async function appStart(resume){const rt=await appRt();if(!rt)return false;
   shiftDraw();return false}
  APP.mode=mode;APP.sendOn=!!(sd&&r.send===true);APP.sendSig=APP.sendOn?sd.tun+'|'+sd.to.join(','):'';
  Object.assign(SHIFT,{app:true,on:true,interrupted:false,paused:false,sh:sh,kind:APP.sendOn?o.kind:'person',native:false,st:'',wait:0,okAt:0,
-  walk:wantWalk&&r.walk===true,fc:null});
+  walk:wantWalk&&r.walk===true,fc:null,wn:0});
  if(SHIFT.walk)SHIFT.st='q';   /* a walk shift says what it is doing from the first moment */
  if(!resume)Object.assign(SHIFT,{since:NOW(),n:0,g:0});
  /* a walk was asked for and the phone could not do it: the shift goes on as an ordinary one, and the person is told why */
@@ -237,7 +238,11 @@ function wsEst(r){const e=r&&r.ok===true&&r.est&&typeof r.est==='object'?r.est:n
  if(!Number.isInteger(e.n)||e.n<0||e.n>38400)return null;
  const rad=(e.r===null||e.r===undefined)?null:(num(e.r)&&e.r>=0&&e.r<=100000?e.r:undefined);if(rad===undefined)return null;
  const age=num(e.age)&&e.age>=0&&e.age<=86400?e.age:null;
- return {lat:e.lat,lon:e.lon,r:rad,sh:e.sh,i:i,n:e.n,age:age}}
+ /* k: the fixes behind the estimate (0 to 6); el: its 95% ellipse [major, minor, bearing]; null (or absent, from an older app) is none */
+ const kk=Number.isInteger(e.k)&&e.k>=0&&e.k<=6?e.k:null;
+ let el=null;if(Array.isArray(e.el)&&e.el.length===3&&e.el.every(num)){const a=e.el[0],b=e.el[1],c=e.el[2];
+  if(a>=0&&a<=100000&&b>=0&&b<=a&&c>=0&&c<180)el=[Math.round(a*10)/10,Math.round(b*10)/10,(Math.round(c*10)/10)%180]}
+ return {lat:e.lat,lon:e.lon,r:rad,sh:e.sh,i:i,n:e.n,age:age,k:kk,el:el}}
 async function walkShot(meta,p){try{
  if(!WK_CAP||!appWalkCap()||!ROOM||!meta||typeof meta!=='object')return false;
  if(meta.unit||meta.level!=null||(typeof room!=='undefined'&&room&&typeof indoorFix!=='undefined'&&indoorFix))return false;
@@ -245,6 +250,7 @@ async function walkShot(meta,p){try{
  const r=await Promise.race([appCall('walkFix',{}),new Promise(x=>setTimeout(()=>x(null),2500))]);
  const e=wsEst(r);if(!e)return false;
  const ws={v:1,sh:e.sh,i:e.i,n:e.n,r:e.r};if(e.age!==null)ws.age=Math.round(e.age*10)/10;
+ if(e.k!==null)ws.k=e.k;if(e.el!==null&&e.r!==null)ws.el=e.el;   /* an ellipse only with the radius it belongs to */
  if(typeof meta.lat==='number'&&typeof meta.lon==='number'&&isFinite(meta.lat)&&isFinite(meta.lon))
   ws.raw=[Math.round(meta.lat*1e6)/1e6,Math.round(meta.lon*1e6)/1e6].concat(typeof meta.acc==='number'&&isFinite(meta.acc)?[Math.round(meta.acc*10)/10]:[]);
  meta.lat=e.lat;meta.lon=e.lon;meta.acc=e.r===null?undefined:e.r;
@@ -355,7 +361,7 @@ function shiftStart(resume){shiftLoad();
  shiftDraw();shiftDim(true);return true}
 function shiftStop(why){if(!SHIFT.on&&!SHIFT.interrupted)return;
  if(SHIFT.app){appCall('shiftStop',{why:why||'user'}).then(()=>setTimeout(appDrain,1500));
-  Object.assign(SHIFT,{on:false,interrupted:false,paused:false,app:false,native:false,st:'',wait:0,walk:false,fc:null});APP.sendOn=false;APP.sendSig='';
+  Object.assign(SHIFT,{on:false,interrupted:false,paused:false,app:false,native:false,st:'',wait:0,walk:false,fc:null,wn:0});APP.sendOn=false;APP.sendSig='';
   shiftSave();shiftWarn('');shiftDraw();return}
  shiftEvent('end',why||'user');   /* also for a shift a reload interrupted: the office closes it */
  Object.assign(SHIFT,{on:false,interrupted:false,paused:false});shiftSave();
@@ -409,6 +415,8 @@ function shiftVehText(){if(!SHIFT.on||!SHIFT.app||!(SHIFT.native||SHIFT.kind==='
  p.push((T.vehWait||'{n} waiting to be sent').replace('{n}',()=>SHIFT.wait));
  p.push(SHIFT.okAt?(T.vehOkAt||'The office confirmed at {t}').replace('{t}',()=>'⁦'+dayFmt({hour:'2-digit',minute:'2-digit'}).format(new Date(SHIFT.okAt))+'⁩')
   :(T.vehNever||'The office has not confirmed yet'));
+ /* a walk shift: how many stretches had a closing fix that the counted steps do not explain (a warning, nothing is dropped) */
+ if(SHIFT.walk&&SHIFT.wn>0)p.push((T.walkWarnBound||'This fix is farther from the previous one than the counted steps explain')+' ⁦('+SHIFT.wn+')⁩');
  return p.join(' · ')}
 /* the battery forecast, in words, only when the app gave one (it says nothing on thin history) and no figure it did not measure */
 function shiftFcText(){const f=SHIFT.fc;if(!SHIFT.on||!SHIFT.app||!f)return '';
@@ -503,6 +511,9 @@ def texts(tr):
         "walkWalking": tr("Walking"),
         "walkHere": tr("Here (standing, GPS resting)"),
         "walkRiding": tr("Riding"),
+        "walkWarnBound": tr("This fix is farther from the previous one than the counted steps explain"),
+        "walkRough": tr("Steps (rough estimate)"),
+        "walkInterp": tr("Steps (interpolated)"),
         "walkNoPerm": tr("Allow physical activity for Biruni to record your steps. The shift records as usual."),
         "walkNoSensor": tr("This phone cannot record steps. The shift records as usual."),
         "fcShort": tr("At this pace the battery may run out around {t}, before the shift ends."),

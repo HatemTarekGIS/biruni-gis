@@ -19,7 +19,7 @@ from ..i18n import tr
 from ..seal.core import office as seal_office, seal_file
 from ..survey.report_pdf import A4_H, A4_W, ACCENT, GRID, INK, LIGHT, MARGIN, _Pen, _table, font_family
 from . import brand as _brand
-from .archive_xlsx import dir_quality_fields, direction_method_word, direction_of, quality_of
+from .archive_xlsx import dir_quality_fields, direction_method_word, direction_of, quality_of, step_basis, step_k
 from .capture import clean_cap, clean_schema, missing, progress_counts, schema_key, stats, tree
 
 LRI = "\u2066"
@@ -197,10 +197,16 @@ def _format_step_caption(rec):
     phone gave one (its step length is calibrated), never a made-up figure. Empty for every other photo."""
     if not isinstance(rec, dict) or rec.get("pos_src") != "steps":
         return ""
-    r = _avg_num(rec.get("est_r"), 0)
-    if r is None:
+    # three wordings by the fixes behind the position: four or more give the radius, three say it is a rough estimate,
+    # two (or no radius) say it lies between two fixes; an older record with no count keeps the calibration wording
+    kind, r = step_basis(rec)
+    if kind == "nocal":
         return tr("Position estimated from steps (radius not calibrated)")
-    return tr("Position estimated from steps, radius about {r} m").format(r=f"{r:.0f}" if r >= 10 else f"{r:.1f}")
+    if kind == "interp":
+        return tr("Position interpolated between two fixes")
+    text = (tr("Position estimated from steps, rough estimate from three fixes, radius about {r} m") if kind == "rough"
+            else tr("Position estimated from steps, radius about {r} m"))
+    return text.format(r=f"{r:.0f}" if r >= 10 else f"{r:.1f}")
 
 
 def _format_dir_caption(rec, tr):
@@ -530,6 +536,8 @@ def report_model(job, merged_state, records=(), folder="", brand_folder=None):
         }
         # camera direction and picture quality: keys only for a photo that has them, so any other photo is as it was
         entry.update(dir_quality_fields(rec))
+        if step_caption:     # the count of fixes behind a step photo: a key only for such a photo, any other is as it was
+            entry["est_k"] = step_k(rec)
         if dir_caption:
             entry["dir_caption"] = dir_caption
         if quality_caption:

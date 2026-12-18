@@ -131,8 +131,26 @@ try:
     wf_ = sorted(lyr.getFeatures(), key=lambda x: x["start"])
     wf_ = [x for x in wf_ if x["device"] == WD]
     check(n == 2 and [x["kind"] for x in wf_] == ["walk", "rec"], f"a walk day draws a walk part and a measured part ({[x['kind'] for x in wf_]})")
-    check(len(wf_[0].geometry().asPolyline()) == 37 and wf_[0]["length_m"] > 20 and wf_[0]["why"] in (None, ""),
-          "the walk part is the adjusted step path, with its length")
+    check(len(wf_[0].geometry().asPolyline()) == 2 and wf_[0]["length_m"] > 20 and wf_[0]["why"] in (None, ""),
+          "the walk part is the adjusted step path (a straight stretch is a line between its two ends), with its length")
+    from qgis.core import NULL as _NULL  # noqa: E402
+
+    ln = wf_[0].geometry().asPolyline()
+    check(abs(ln[0].y() - WA[0]) < 2e-4 and abs(ln[-1].y() - WB[0]) < 2e-4, "the line runs between the two fixes")
+    check("radius_m" in [f.name() for f in lyr.fields()] and wf_[0]["radius_m"] in (None, _NULL) and lyr.fields().field("radius_m").displayName() == "Error radius (m)",
+          f"the layer has the error radius column, labelled, and two fixes give no radius so it stays empty ({wf_[0]['radius_m']})")
+    # a run with six fixes: the column carries the printed radius, the stretch is still a walk part
+    RD = "dev-walk-0002"
+    pts_r = [[24.7 + 2.2e-4 * j, 46.7, 5.0] for j in range(6)]
+    wrun = wk.walk_run(RD, WS_, 0, [(wk.straight_steps(36, 90), pts_r[j], pts_r[j + 1]) for j in range(5)], WT)
+    for p_ in wrun["positions"]:
+        st.add_pos(p_)
+    for c_ in wrun["chunks"]:
+        st.add_walk(clean_track(c_))
+    redraw(lyr, st, RD, wday, "Hala")
+    rf = [x for x in lyr.getFeatures() if x["device"] == RD and x["kind"] == "walk"]
+    check(len(rf) >= 1 and all(x["radius_m"] not in (None, _NULL) and 0 < x["radius_m"] < 100 for x in rf),
+          f"six fixes: every walk part carries its error radius ({[x['radius_m'] for x in rf][:3]})")
     # a layer made before the walk traverse gets the category once, and its other categories are left alone
     old_lyr, _ = dock._gpkg_layer(os.path.join(folder, "old_style.gpkg"), SHIFT_LAYER, shift_layer.__globals__["SHIFT_FIELDS"], "old",
                                   wkb=shift_layer.__globals__["Qgis"].WkbType.LineString)

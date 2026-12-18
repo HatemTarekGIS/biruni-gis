@@ -198,7 +198,7 @@ def _report_basis_fingerprint(job, merged_state, model):
     report_fields = ("k", "section", "path_label", "taken", "lat", "lon", "acc", "note",
                      "answers", "preview", "extra", "surveyor")
     # fields added later join the fingerprint only when set, so archives sealed before them still match
-    optional_fields = ("avg_n", "avg_sd", "avg_best", "avg_dur", "avg_m", "avg_ok", "pos_src", "est_r")
+    optional_fields = ("avg_n", "avg_sd", "avg_best", "avg_dur", "avg_m", "avg_ok", "pos_src", "est_r", "est_k")
     for photo in list(model.get("photos") or ()) + list(model.get("extra_photos") or ()):
         item = {"id": str(photo.get("id") or "")}
         path = str(photo.get("photo_path") or "")
@@ -433,6 +433,7 @@ def build_job_archive(
                 # placed by steps under a poor sky (an estimate); absent for every other photo
                 "pos_src": rec.get("pos_src") if rec.get("pos_src") is not None else mp.get("pos_src"),
                 "est_r": rec.get("est_r") if rec.get("est_r") is not None else mp.get("est_r"),
+                "est_k": rec.get("est_k") if rec.get("est_k") is not None else mp.get("est_k"),
             })
             # camera direction and picture quality: keys only for a photo that has them
             archived_photos[-1].update(dir_quality_fields(rec, mp))
@@ -513,6 +514,7 @@ def build_job_archive(
                 # placed by steps under a poor sky (an estimate); absent for every other photo
                 "pos_src": rec.get("pos_src") if rec.get("pos_src") is not None else mp.get("pos_src"),
                 "est_r": rec.get("est_r") if rec.get("est_r") is not None else mp.get("est_r"),
+                "est_k": rec.get("est_k") if rec.get("est_k") is not None else mp.get("est_k"),
             })
             archived_photos[-1].update(dir_quality_fields(rec, mp))
 

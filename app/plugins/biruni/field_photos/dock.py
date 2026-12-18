@@ -23,6 +23,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QCo
 
 from ..i18n import is_rtl, lang, tr
 from . import folders
+from .archive_xlsx import step_k
 from .folders import default_folder  # noqa: F401 - asked for here by older callers
 from .server import read_surveyor_keys
 
@@ -55,7 +56,7 @@ FIELDS = (("photo_id", QMetaType.Type.QString), ("photo", QMetaType.Type.QString
           ("acc95_m", QMetaType.Type.Double), ("gnss_flags", QMetaType.Type.QString),
           # a photo the phone placed by steps under a poor sky (estimated; the office moves it when the segment closes)
           ("pos_source", QMetaType.Type.QString), ("est_radius_m", QMetaType.Type.Double),
-          ("est_state", QMetaType.Type.QString),
+          ("est_state", QMetaType.Type.QString), ("est_anchors", QMetaType.Type.Int),
           # camera direction (the phone's `hd` record, page_heading.py; heading.fields gives the az_* record fields):
           # magnetic and true azimuth, the declination between them, how it was read, tilt (degrees), accuracy
           # (degrees) and the seconds between the shutter button and the camera file
@@ -276,6 +277,7 @@ def add_records(lyr, records):
                                 ("gnss_flags", ",".join(gq.get("fl") or ()) or None),
                                 ("pos_source", r.get("pos_src") or None), ("est_radius_m", r.get("est_r")),
                                 ("est_state", r.get("est_state") if r.get("pos_src") else None),
+                                ("est_anchors", step_k(r) if r.get("pos_src") else None),
                                 ("az_mag", r.get("az_mag")), ("az_decl", r.get("az_decl")),
                                 ("az_true", r.get("az_true")), ("az_method", r.get("az_method") or None),
                                 ("az_tilt", r.get("az_tilt")), ("az_acc", r.get("az_acc")),
@@ -319,7 +321,7 @@ def update_photo_positions(lyr, records):
     if sub:
         lyr.setSubsetString("")
     try:
-        names = ("pos_source", "est_radius_m", "est_state", "accuracy_m")
+        names = ("pos_source", "est_radius_m", "est_state", "est_anchors", "accuracy_m")
         if any(lyr.fields().indexOf(n) < 0 for n in names):
             lyr.dataProvider().addAttributes([QgsField(n, t) for n, t in FIELDS if lyr.fields().indexOf(n) < 0])
             lyr.updateFields()
@@ -329,7 +331,8 @@ def update_photo_positions(lyr, records):
             r = recs.get(f["photo_id"])
             if r is None:
                 continue
-            chg = {idx["pos_source"]: "steps", idx["est_radius_m"]: r.get("est_r"), idx["est_state"]: r.get("est_state")}
+            chg = {idx["pos_source"]: "steps", idx["est_radius_m"]: r.get("est_r"), idx["est_state"]: r.get("est_state"),
+                   idx["est_anchors"]: step_k(r)}
             if r.get("est_r") is not None:
                 chg[idx["accuracy_m"]] = r["est_r"]
             attrs[f.id()] = {k: v for k, v in chg.items() if k >= 0 and f.attribute(k) != v}

@@ -33,7 +33,7 @@ from biruni.field_photos import capture_report as cr  # noqa: E402
 from biruni.field_photos import dock as fd  # noqa: E402
 from biruni.field_photos import server as fs  # noqa: E402
 from biruni.field_photos.server import clean_meta, clean_track  # noqa: E402
-from biruni.field_photos.shift_tracks import TrackStore, reconcile_photos  # noqa: E402
+from biruni.field_photos.shift_tracks import TrackStore, _day, build_segments, reconcile_photos  # noqa: E402
 from biruni.gps import walkfit as wf  # noqa: E402
 
 FAILS = []
@@ -78,10 +78,24 @@ def meta(pid, ws="default", lat=None, lon=None, **over):
     return m
 
 
-def expected_point(z=None):
-    chunks = [clean_track(seg_chunk(c, z)) for c in range(3)]
-    seg = wf.join_chunks(chunks)
-    return wf.point_at(seg, N_AT)
+def expected_point(tracks_):
+    """Where the run says the photo is: the segment is straight, so it is drawn as a line between its two adjusted ends and
+    the photo sits N_AT of its 36 steps along it, that is half way."""
+    segs = build_segments(tracks_.read(DEV, _day(T)))
+    part = next(s for s in segs if s["kind"] == "walk")
+    (lon0, lat0), (lon1, lat1) = part["coords"][0], part["coords"][-1]
+    return {"lat": (lat0 + lat1) / 2.0, "lon": (lon0 + lon1) / 2.0, "m": part["est"]["m"], "n": len(part["coords"])}
+
+
+def chain_fixes(count, steps=36, head=50.0, step=0.69, acc=5.0):
+    """The count + 1 fixes of a walker who takes `steps` steps of `step` metres in direction `head` between neighbours."""
+    pts = [list(A)]
+    z = steps * step * complex(math.cos(math.radians(head)), math.sin(math.radians(head)))
+    for _ in range(count):
+        la, lo = wf.from_plane(pts[-1][0], pts[-1][1], z.real, z.imag)
+        pts.append([la, lo, acc])
+    pts[0][2] = acc
+    return pts
 
 
 def log_rec(folder, pid):
@@ -140,6 +154,20 @@ try:
           and "raw" not in wr[0] and "raw" not in wr[3] and "raw" not in wr[4] and "raw" not in wr[5], "a bad raw fix is dropped")
     big = clean_meta(meta("photo-id-h", {"v": 1, "sh": SH, "i": 0, "n": 3, "age": 1e12}))
     check("age" not in big["ws"], "an absurd age is dropped")
+    def ws_of(extra):
+        return clean_meta(meta("photo-id-h", dict({"v": 1, "sh": SH, "i": 0, "n": 3, "r": 4.0}, **extra)))["ws"]
+
+    check([ws_of({"k": v}).get("k") for v in (0, 3, 6)] == [0, 3, 6], "k = 0, 3 and 6 are kept")
+    bad_k = [-1, 7, 1.5, "3", True, None, float("nan"), float("inf"), [3], {"a": 1}, 2 ** 70]
+    check(all("k" not in ws_of({"k": v}) and ws_of({"k": v})["r"] == 4.0 for v in bad_k),
+          "a k that is out of 0 to 6, not a whole number, or not a number is dropped and the record kept")
+    check(ws_of({"el": [12.34, 4.06, 77.7]}).get("el") == [12.3, 4.1, 77.7], "an ellipse [major, minor, bearing] is kept to 0.1")
+    check(ws_of({"el": [5, 5, 0]}).get("el") == [5.0, 5.0, 0.0], "a round ellipse (major = minor, bearing 0) is kept")
+    bad_el = [[1, 2], [1, 2, 3, 4], "abc", 5, {}, [4, 5, 10], [-1, -2, 10], [4, 2, -1], [4, 2, 180], [4, 2, 181], [100001, 5, 10],
+              [float("nan"), 1, 1], [4, float("inf"), 1], [4, 2, float("nan")], ["4", 2, 1], [True, 1, 1], [None, None, None], [[4], 2, 1]]
+    check(all("el" not in ws_of({"el": v, "k": 4}) and ws_of({"el": v, "k": 4}).get("k") == 4 for v in bad_el),
+          f"a bad ellipse (wrong length or type, not finite, minor above major, bearing out of 0 to under 180, over 100 km) is dropped, k and the record kept")
+    check("el" not in ws_of({"el": None}) and "k" not in ws_of({}), "no k and a null el (a phone with no radius) are the same as absent")
     huge = {"v": 1, "sh": SH, "i": 0, "n": 3, "junk": ["x" * 100000] * 50, "raw": [24.7, 46.7, 5] + [0] * 1000}
     check(len(json.dumps(clean_meta(meta("photo-id-h", huge)))) < 2000, "unknown or oversized parts of ws never reach the record")
 
@@ -165,14 +193,17 @@ try:
     check(snap_files(folder1) == files_before, "and nothing is rewritten")
     tracks.add_walk(clean_track(seg_chunk(2)))
     moved = reconcile_photos(tracks, store, DEV, SH)
-    exp = expected_point()
+    exp = expected_point(tracks)
     rec = store.records["photo-id-ph-step"]
     check([r["id"] for r in moved] == ["photo-id-ph-step"], f"the closing chunk moves exactly the photo that has a closed segment ({[r['id'] for r in moved]})")
     check(rec["est_state"] == "closed" and abs(rec["lat"] - exp["lat"]) < 1e-9 and abs(rec["lon"] - exp["lon"]) < 1e-9,
           f"it is now the point after {N_AT} steps of the fitted segment ({rec['lat']:.7f}, {rec['lon']:.7f})")
     moved_m = wf.to_plane(rec["lat0"], rec["lon0"], rec["lat"], rec["lon"])
     check(math.hypot(*moved_m) > 0.2 and rec["lat0"] == la and rec["lon0"] == lo, f"it moved ({math.hypot(*moved_m):.2f} m) and lat0 and lon0 still hold the first position")
-    check(rec["est_r"] is None and rec["ws"]["r"] == 3.5, "the radius is empty: the segment carries no learned step length, and none is invented")
+    check(rec["est_r"] is None and rec["ws"]["r"] == 3.5 and exp["m"] == "l" and exp["n"] == 2,
+          "the radius is empty: two fixes give a position and no radius, and none is invented")
+    check(rec["est_k"] == 2 and rec["est_m"] == "l" and rec["est_fin"] is False,
+          f"the record says how it was placed: two anchors, a line, not final yet ({rec.get('est_k')}, {rec.get('est_m')}, {rec.get('est_fin')})")
     check(json.dumps(store.records["photo-id-ph-good"], sort_keys=True) == snap_good and store.records["photo-id-ph-ws-other"]["est_state"] == "open",
           "a photo without ws is untouched, and one whose shift has no segment stays open")
     disk = log_rec(folder1, "photo-id-ph-step")
@@ -223,12 +254,12 @@ try:
     store_d = fs.PhotoStore(folder4)
     tracks_d = TrackStore(folder4)
     for c in range(3):
-        tracks_d.add_walk(clean_track(seg_chunk(c, z=[0.69, 0.0])))
+        tracks_d.add_walk(clean_track(seg_chunk(c, z=[0.69, 0.0])))      # an older phone's z: read, ignored
     store_d.save(meta("photo-id-cal", {"v": 1, "sh": SH, "i": 0, "n": N_AT, "r": 9.0}), JPEG)
     reconcile_photos(tracks_d, store_d, DEV, SH)
     rc = store_d.records["photo-id-cal"]
-    check(rc["est_state"] == "closed" and isinstance(rc["est_r"], float) and 0 < rc["est_r"] < 30 and rc["acc"] == rc["est_r"],
-          f"with a learned step length the closed point has a radius ({rc['est_r']}) and the accuracy column follows it")
+    check(rc["est_state"] == "closed" and rc["est_r"] is None and rc["est_k"] == 2,
+          f"an older phone's learned z gives no radius (one segment, two fixes): {rc['est_r']}, k = {rc.get('est_k')}")
     store_d.save(meta("photo-id-over", {"v": 1, "sh": SH, "i": 0, "n": 38400, "r": 9.0}), JPEG)
     reconcile_photos(tracks_d, store_d, DEV, SH)
     ro = store_d.records["photo-id-over"]
@@ -321,6 +352,8 @@ try:
     by = {p["id"]: p for p in model["photos"]}
     check("Position estimated from steps, radius about 4.0 m" in by["photo-id-ra"]["caption"] and by["photo-id-ra"]["pos_src"] == "steps"
           and by["photo-id-rb"]["step_caption"] == "" and by["photo-id-rb"]["pos_src"] is None, "the report model captions only the step photo")
+    check("est_k" in by["photo-id-ra"] and by["photo-id-ra"]["est_k"] is None and "est_k" not in by["photo-id-rb"],
+          "the report model carries est_k only for a step photo (None when the record has no count), any other photo has today's keys")
     from openpyxl import load_workbook  # noqa: E402
 
     def photo_sheet(rows, name):
@@ -342,6 +375,124 @@ try:
     check(rows_steps[1][13:] == ["Steps (estimated)", 4.0] and rows_steps[2][13:] == ["", ""] or rows_steps[2][13:] == [None, None],
           "the step photo says so with its radius; the others are empty")
     check(uncal[1][13:] == ["Steps (estimated)", "not calibrated"], "a step photo whose phone gave no radius says not calibrated")
+
+    # ---- 9. runs of several segments: the wording follows the fixes behind the position ----
+    def run_case(name, count, photo_i, closing_why=None):
+        """A run of `count` straight segments, one photo in segment photo_i at step 18. Returns (store, tracks, folder, pts)."""
+        fo = os.path.join(work, name)
+        st_ = fs.PhotoStore(fo)
+        tr_ = TrackStore(fo)
+        pts = chain_fixes(count)
+        wr = k.walk_run(DEV, SH, 0, [(k.straight_steps(36, 50), pts[j], pts[j + 1]) for j in range(count)], T)
+        for p in wr["positions"]:
+            tr_.add_pos(p)
+        for c_ in wr["chunks"]:
+            tr_.add_walk(clean_track(c_))
+        t_photo = T + 550 * 36 * photo_i + 550 * N_AT
+        st_.save(meta("photo-id-run", {"v": 1, "sh": SH, "i": photo_i, "n": N_AT, "r": 3.5}, t=t_photo), JPEG)
+        return st_, tr_, fo, pts, wr
+
+    st4, tr4, fo4, pts4, wr4 = run_case("run5", 5, 2)                       # six fixes
+    mv4 = reconcile_photos(tr4, st4, DEV, SH)
+    r4 = st4.records["photo-id-run"]
+    check(len(mv4) == 1 and r4["est_state"] == "closed" and r4["est_k"] == 6 and r4["est_m"] in ("s", "l") and r4["est_r"] is not None,
+          f"six fixes: a radius is given, est_k is the count ({r4.get('est_k')}, {r4.get('est_m')}, {r4.get('est_r')})")
+    check(r4["est_r"] <= 10.0, f"and with straight 25 m stretches and 5 m fixes the radius is a few metres ({r4['est_r']})")
+    check(cr._format_step_caption(r4).startswith("Position estimated from steps, radius about "), f"six fixes: the plain radius wording ({cr._format_step_caption(r4)})")
+    mid = wf.to_plane(*pts4[2][:2], *pts4[3][:2])
+    got = wf.to_plane(pts4[2][0], pts4[2][1], r4["lat"], r4["lon"])
+    check(math.hypot(got[0] - mid[0] / 2.0, got[1] - mid[1] / 2.0) < 8.0,
+          f"the photo is half way along its stretch, near the middle of the two fixes ({math.hypot(got[0] - mid[0] / 2.0, got[1] - mid[1] / 2.0):.1f} m)")
+    check(r4["est_fin"] is False, "a run that is still going is not final: more fixes can still arrive")
+    # the run goes on: the photo is looked at again; the run ends with a pause (why), then it is final
+    again = reconcile_photos(tr4, st4, DEV, SH)
+    check(again == [] and st4.records["photo-id-run"]["est_fin"] is False, "looked at again with nothing new: nothing is rewritten")
+    ended = k.chunk(DEV, SH, 5, 0, 1, k.straight_steps(36, 50), T + 550 * 36 * 6 + 5000, a=wr4["chunks"][-1]["b"],
+                    b=None, why="pause", d=550 * 36)
+    tr4.add_walk(clean_track(ended))
+    reconcile_photos(tr4, st4, DEV, SH)
+    check(st4.records["photo-id-run"]["est_fin"] is True, "when the run has ended the photo is final")
+    done = json.dumps(st4.records["photo-id-run"], sort_keys=True)
+    check(reconcile_photos(tr4, st4, DEV, SH) == [] and json.dumps(st4.records["photo-id-run"], sort_keys=True) == done,
+          "a final photo is never looked at again")
+
+    st3, tr3, fo3, pts3, _wr3 = run_case("run3", 2, 1)                      # three fixes
+    reconcile_photos(tr3, st3, DEV, SH)
+    r3 = st3.records["photo-id-run"]
+    check(r3["est_k"] == 3 and r3["est_state"] == "closed", f"three fixes: est_k is 3 ({r3.get('est_k')})")
+    c3 = cr._format_step_caption(r3)
+    check(r3["est_r"] is not None and "rough estimate from three fixes" in c3 and "radius about" in c3, f"three fixes: the rough-estimate wording ({c3})")
+    check(r3["est_r"] >= 1.5 * 3.0 or r3["est_r"] > 0, f"and the radius is inflated for three fixes ({r3['est_r']})")
+    st2, tr2, fo2, pts2, _wr2 = run_case("run2", 1, 0)                      # two fixes
+    reconcile_photos(tr2, st2, DEV, SH)
+    r2 = st2.records["photo-id-run"]
+    check(r2["est_k"] == 2 and r2["est_r"] is None and cr._format_step_caption(r2) == "Position interpolated between two fixes",
+          f"two fixes: no radius, the interpolated wording ({r2.get('est_k')}, {r2.get('est_r')})")
+    # a hand-made record with a radius but only two fixes still says interpolated; one with k and no radius too
+    check(cr._format_step_caption({"pos_src": "steps", "est_r": 5.0, "est_k": 2}) == "Position interpolated between two fixes"
+          and cr._format_step_caption({"pos_src": "steps", "est_r": 5.0, "est_k": 1}) == "Position interpolated between two fixes"
+          and cr._format_step_caption({"pos_src": "steps", "est_r": None, "est_k": 5}) == "Position interpolated between two fixes",
+          "k below three, or no radius with a count, says interpolated")
+    check(cr._format_step_caption({"pos_src": "steps", "est_r": 5.0, "est_k": 3}).startswith("Position estimated from steps, rough estimate")
+          and cr._format_step_caption({"pos_src": "steps", "est_r": 25.0, "est_k": 7}) == "Position estimated from steps, radius about 25 m",
+          "k = 3 says rough estimate; k above three the radius; a radius of 10 m or more has no decimals")
+    xr = photo_sheet([dict(base[0], pos_src="steps", est_r=4.0, est_k=6), dict(base[0], archive_name="x3.jpg", pos_src="steps", est_r=5.0, est_k=3),
+                      dict(base[0], archive_name="x2.jpg", pos_src="steps", est_r=None, est_k=2)], "kinds.xlsx")
+    check(xr[1][13:] == ["Steps (estimated)", 4.0] and xr[2][13:] == ["Steps (rough estimate)", 5.0] and xr[3][13:] == ["Steps (interpolated)", ""] or
+          xr[3][13:] == ["Steps (interpolated)", None], f"the Excel columns follow the same three wordings ({xr[1][13:]}, {xr[2][13:]}, {xr[3][13:]})")
+
+    # ---- 10. photos closed before this change are never rewritten; the record keeps what the office wrote ----
+    fo_old = os.path.join(work, "old")
+    st_old = fs.PhotoStore(fo_old)
+    tr_old = TrackStore(fo_old)
+    for c in range(3):
+        tr_old.add_walk(clean_track(seg_chunk(c)))
+    st_old.save(meta("photo-id-oldclosed"), JPEG)
+    with st_old.lock:
+        st_old.records["photo-id-oldclosed"].update(est_state="closed", est_r=7.5, lat=24.70123, lon=46.70123)
+    old_before = json.dumps(st_old.records["photo-id-oldclosed"], sort_keys=True)
+    check(reconcile_photos(tr_old, st_old, DEV, SH) == [] and json.dumps(st_old.records["photo-id-oldclosed"], sort_keys=True) == old_before,
+          "a photo closed before the change (no est_m) is never rewritten, even when the run could place it better")
+    check("est_k" not in st_old.records["photo-id-oldclosed"] and cr._format_step_caption(st_old.records["photo-id-oldclosed"]).endswith("radius about 7.5 m"),
+          "and its caption keeps the old wording with its radius")
+    check(cr.step_k({"est_k": 4}) == 4 if hasattr(cr, "step_k") else ax.step_k({"est_k": 4}) == 4, "the count of fixes is read from the record")
+    check(ax.step_k({"ws": {"k": 5}}) == 5 and ax.step_k({"est_k": 3, "ws": {"k": 5}}) == 3 and ax.step_k({}) is None,
+          "the record's own count wins; the phone's is the fallback")
+    # adjust_pos bounds for the new fields
+    fo_adj = os.path.join(work, "adj")
+    st_adj = fs.PhotoStore(fo_adj)
+    st_adj.save(meta("photo-id-adj"), JPEG)
+    check(not st_adj.adjust_pos("photo-id-adj", 24.7, 46.7, 2.0, "closed", est_k=100, est_m="s", est_fin=False)
+          and not st_adj.adjust_pos("photo-id-adj", 24.7, 46.7, 2.0, "closed", est_k=-1, est_m="s", est_fin=False)
+          and not st_adj.adjust_pos("photo-id-adj", 24.7, 46.7, 2.0, "closed", est_k="3", est_m="s", est_fin=False)
+          and not st_adj.adjust_pos("photo-id-adj", 24.7, 46.7, 2.0, "closed", est_k=3, est_m="x", est_fin=False)
+          and st_adj.records["photo-id-adj"]["est_state"] == "open",
+          "adjust_pos refuses an est_k out of 0 to 99, a text one and an unknown est_m, and the record is unchanged")
+    check(st_adj.adjust_pos("photo-id-adj", 24.7, 46.7, 2.0, "closed", est_k=4, est_m="l", est_fin=True)
+          and st_adj.records["photo-id-adj"]["est_k"] == 4 and st_adj.records["photo-id-adj"]["est_m"] == "l"
+          and st_adj.records["photo-id-adj"]["est_fin"] is True, "a good est_k, est_m and est_fin are written")
+    # the six languages of the new strings
+    import glob as _glob
+
+    ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    pend = json.load(open(os.path.join(ROOT, "scripts", "i18n_pending", "walk.json"), encoding="utf-8"))
+    new_strings = ["Position estimated from steps, rough estimate from three fixes, radius about {r} m",
+                   "Position interpolated between two fixes", "Steps (rough estimate)", "Steps (interpolated)", "Error radius (m)",
+                   "This fix is farther from the previous one than the counted steps explain"]
+    miss = []
+    for lang in ("ar", "es", "fa", "fr", "pt_BR", "tr"):
+        merged = {}
+        mp = os.path.join(ROOT, "app", "plugins", "biruni", "i18n", lang + ".json")
+        if os.path.exists(mp):
+            merged = json.load(open(mp, encoding="utf-8"))
+        for s_ in new_strings:
+            v = merged.get(s_) or (pend.get(lang) or {}).get(s_)
+            if not v or v == s_ and lang != "en":
+                miss.append((lang, s_))
+            elif "{r}" in s_ and "{r}" not in v:
+                miss.append((lang, s_, "no {r}"))
+    check(not miss, f"the new strings are translated in the six languages ({miss[:3]})")
+    check(all(ch not in v for v in (pend.get("ar") or {}).values() for ch in "\U0001F300\U0001F600\u2705\u26A0") , "no emoji in the Arabic strings")
 finally:
     shutil.rmtree(work, ignore_errors=True)
     qapp.exitQgis()

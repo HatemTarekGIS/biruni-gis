@@ -303,6 +303,17 @@ try:
           and r["r"].startswith("Riding") and "2 waiting" in r["w"], f"q, w, h and r are words ({r})")
     check(isinstance(r, dict) and r["zz"].startswith("2 waiting"), "an unknown state letter shows no state word")
     check(isinstance(r, dict) and not any(c.isdigit() and "%" in r[k] for k in r for c in r[k]), "no percentage anywhere in the walk line")
+    # the count of closing fixes the steps do not explain (wn): shown only when it is a whole number of 1 to 999
+    r = ajs(r"""(async()=>{""" + SLEEP + r"""const out={};
+     for(const w of [0,3,999,1000,-1,2.5,'4',null,true]){F.shift=Object.assign({},F.shift,{st:'w',wait:0,okAt:0,wn:w});BiruniNative.tick();await SLEEP(80);
+      out[String(w)]={wn:SHIFT.wn,txt:$('shiftVeh').textContent}}
+     F.shift=Object.assign({},F.shift,{wn:0});BiruniNative.tick();await SLEEP(60);return out})()""")
+    warn_txt = "farther from the previous one than the counted steps explain"
+    check(isinstance(r, dict) and r["0"]["wn"] == 0 and warn_txt not in r["0"]["txt"] and r["3"]["wn"] == 3 and warn_txt in r["3"]["txt"]
+          and "(3)" in r["3"]["txt"] and r["999"]["wn"] == 999 and warn_txt in r["999"]["txt"],
+          f"a walk line says how many fixes the steps do not explain, only when there are some ({r and {x: r[x]['wn'] for x in r}})")
+    check(isinstance(r, dict) and all(r[x]["wn"] == 0 and warn_txt not in r[x]["txt"] for x in ("1000", "-1", "2.5", "4", "null", "true")),
+          "a count that is too big, negative, fractional, text, null or a boolean is taken as none")
 
     # ---- 8. the forecast line and the saving-mode button
     def tick_fc(fc, caps_ok=True, kind="person"):
@@ -420,6 +431,29 @@ try:
         r = shot({"lat": 24.7, "lon": 46.7, "acc": 120.0, "fix_age": 80}, POOR, est=est)
         check(isinstance(r, dict) and r["used"] is False and r["meta"] == {"lat": 24.7, "lon": 46.7, "acc": 120.0, "fix_age": 80},
               f"an answer of the app with {why} is ignored")
+    # k (the fixes behind the estimate, 0 to 6) and el (its 95 percent ellipse): kept in a known shape, a bad one is left out and the rest stays
+    r = shot({"lat": 24.7, "lon": 46.7, "acc": 120.0, "fix_age": 80}, POOR, est=dict(EST, k=4, el=[12.34, 4.06, 77.7]))
+    w_ = r["meta"]["ws"] if isinstance(r, dict) and "ws" in r["meta"] else {}
+    check(w_.get("k") == 4 and w_.get("el") == [12.3, 4.1, 77.7] and w_.get("r") == 4.5, f"the app's k and ellipse go with the photo ({w_})")
+    for kk in (0, 6):
+        r = shot({"lat": 24.7, "lon": 46.7, "acc": 120.0, "fix_age": 80}, POOR, est=dict(EST, k=kk))
+        check(isinstance(r, dict) and r["meta"]["ws"].get("k") == kk, f"k = {kk} is kept")
+    for why, extra_ in (("k = 7", dict(k=7)), ("k = -1", dict(k=-1)), ("k = 2.5", dict(k=2.5)), ("a text k", dict(k="3")), ("a null k", dict(k=None))):
+        r = shot({"lat": 24.7, "lon": 46.7, "acc": 120.0, "fix_age": 80}, POOR, est=dict(EST, **extra_))
+        check(isinstance(r, dict) and r["used"] is True and "k" not in r["meta"]["ws"] and r["meta"]["ws"]["r"] == 4.5,
+              f"{why}: dropped, the photo is still step-placed")
+    for why, el in (("a short one", [1, 2]), ("minor above major", [4, 5, 10]), ("a bearing of 180", [4, 2, 180]), ("a negative axis", [-1, -2, 10]),
+                    ("a text axis", ["4", 2, 10]), ("a huge axis", [100001, 5, 10]), ("not a list", "abc"), ("a null", None)):
+        r = shot({"lat": 24.7, "lon": 46.7, "acc": 120.0, "fix_age": 80}, POOR, est=dict(EST, k=4, el=el))
+        check(isinstance(r, dict) and r["used"] is True and "el" not in r["meta"]["ws"] and r["meta"]["ws"].get("k") == 4,
+              f"an ellipse that is {why} is dropped, k and the estimate stay")
+    r = shot({"lat": 24.7, "lon": 46.7, "acc": 120.0, "fix_age": 80}, POOR, est=dict(EST, r=None, k=2, el=[5, 3, 20]))
+    check(isinstance(r, dict) and r["used"] is True and "el" not in r["meta"]["ws"] and r["meta"]["ws"]["k"] == 2,
+          "an ellipse with no radius is not sent (it belongs to the radius)")
+    r = ajs(r"""(async()=>{const a=dayRow({id:'y1',lat:1,lon:2,t:Date.now(),ws:{v:1,sh:'AbCd1234',i:2,n:5,r:4.0,k:3}},ROOM);
+     const b=dayRow({id:'y2',lat:1,lon:2,t:Date.now(),ws:{v:1,sh:'AbCd1234',i:2,n:5,r:4.0,k:9}},ROOM);
+     const c=dayRow({id:'y3',lat:1,lon:2,t:Date.now(),ws:{v:1,sh:'AbCd1234',i:2,n:5,r:4.0}},ROOM);return {a:a.sk,b:b.sk,c:c.sk}})()""")
+    check(r == {"a": 3, "b": None, "c": None}, f"the photo log keeps k for its Excel wording, a bad one is left out ({r})")
     r = ajs(r"""(async()=>{window.MODE='1';WK_CAP=true;APP.ok=true;APP.caps=F.caps.slice();F.fixNull=true;const meta={lat:1,lon:2,acc:99,fix_age:99};
      const t0=Date.now();const used=await walkShot(meta,{acc:99});F.fixNull=false;return {used,ms:Date.now()-t0,lat:meta.lat}})()""", timeout=30)
     check(isinstance(r, dict) and r["used"] is False and r["ms"] < 5000 and r["lat"] == 1, f"an app that does not answer holds the photo for {r and r['ms']} ms at most")

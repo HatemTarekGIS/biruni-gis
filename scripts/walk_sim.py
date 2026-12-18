@@ -33,7 +33,11 @@ NS0 = 5_000_000_000             # an arbitrary elapsed clock origin (ns)
 
 DEFAULT = dict(step_len=0.70, step_sd=0.0, offset_deg=0.0, drift_deg_min=0.0, swing_deg=0.0, hnoise_deg=0.0,
                miss=0.0, lose=0.0, cadence=1.8, gps_sigma=0.0, gps_corr=0.9, jump_per_h=0.0, jump_m=(80.0, 200.0),
-               poor=None, empty_every=0, random_turns=True, pocket=True, motion_events=True, start_deg=35.0)
+               poor=None, empty_every=0, random_turns=True, pocket=True, motion_events=True, start_deg=35.0,
+               acc_understate=1.0, displace_share=0.0, displace_m=(40.0, 80.0))
+# acc_understate: the declared accuracy is the usual one divided by this (a phone that is too sure of itself).
+# displace_share / displace_m: this share of the fixes is moved sideways by 40..80 m (one fix at a time, no jump flag).
+# With the defaults the output is identical to what it was before these two options existed.
 PRESETS = {
     "const": dict(step_len=0.62, offset_deg=40.0),                       # only a constant scale and a constant offset
     "clean": dict(step_len=0.74, offset_deg=17.0),
@@ -150,6 +154,7 @@ def simulate(seed=1, preset="drift", legs="mixed", **over):
         acc = max(2.0, 1.6 * sig)
         if poor and poor[0] <= s < poor[1]:
             sig, acc = 25.0, rng.uniform(60.0, 120.0)
+        acc /= cfg["acc_understate"]
         c = cfg["gps_corr"]
         errx = c * errx + math.sqrt(1 - c * c) * rng.gauss(0.0, sig)
         erry = c * erry + math.sqrt(1 - c * c) * rng.gauss(0.0, sig)
@@ -158,6 +163,9 @@ def simulate(seed=1, preset="drift", legs="mixed", **over):
             jx, jy = d * math.cos(ang), d * math.sin(ang)
         gx, gy = sx + errx + (jx if jump_left else 0.0), sy + erry + (jy if jump_left else 0.0)
         jump_left = 0
+        if cfg["displace_share"] > 0.0 and rng.random() < cfg["displace_share"]:
+            ang, d = rng.uniform(0, 2 * math.pi), rng.uniform(*cfg["displace_m"])
+            gx, gy = gx + d * math.cos(ang), gy + d * math.sin(ang)
         la, lo = ll(gx, gy)
         sp = speed_at[min(s, total - 1)]
         bearing = math.degrees(hdg_at[min(s, total - 1)]) % 360.0
@@ -192,6 +200,8 @@ def main(argv=None):
     ap.add_argument("--out", help="the recorder file to write (default: stdout)")
     ap.add_argument("--truth", help="write the exact truth as JSON")
     ap.add_argument("--list", action="store_true", help="list the presets and the leg plans")
+    ap.add_argument("--understate", type=float, default=1.0, help="divide the declared accuracy by this factor")
+    ap.add_argument("--displace", type=float, default=0.0, help="share of the fixes moved sideways by 40..80 m (0..1)")
     a = ap.parse_args(argv)
     if a.list:
         print("presets:", ", ".join(PRESETS), "\nlegs:", ", ".join(LEGS))
@@ -199,7 +209,7 @@ def main(argv=None):
     if a.preset not in PRESETS or a.legs not in LEGS:
         print("unknown preset or legs", file=sys.stderr)
         return 2
-    r = simulate(a.seed, a.preset, a.legs)
+    r = simulate(a.seed, a.preset, a.legs, acc_understate=a.understate, displace_share=a.displace)
     text = "\n".join(r["rows"]) + "\n"
     if a.out:
         with open(a.out, "w", encoding="utf-8", newline="\n") as f:

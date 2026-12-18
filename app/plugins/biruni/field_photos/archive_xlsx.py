@@ -107,6 +107,31 @@ def _clean_num(val, as_int=False):
     return int(f) if f == int(f) else f
 
 
+def step_k(rec):
+    """The fixes behind the position of a photo the phone placed by steps: the office's count (est_k) once the run of
+    segments placed it, else the phone's own (ws.k), else None (a record from before either existed)."""
+    ws = rec.get("ws") if isinstance(rec.get("ws"), dict) else {}
+    for v in (rec.get("est_k"), ws.get("k")):
+        if type(v) is int and 0 <= v <= 99:
+            return v
+    return None
+
+
+def step_basis(rec):
+    """How the position of a step-placed photo is worded, and its radius: ("radius", r) with four fixes or more,
+    ("rough", r) with three, ("interp", None) with two or no radius, ("nocal", None) for an older record that has neither
+    a count nor a radius (its phone's step length was not calibrated)."""
+    r = _clean_num(rec.get("est_r"))
+    if r is not None and r < 0:
+        r = None
+    k = step_k(rec)
+    if k is None:
+        return ("radius", r) if r is not None else ("nocal", None)
+    if r is None or k < 3:
+        return ("interp", None)
+    return ("radius", r) if k >= 4 else ("rough", r)
+
+
 # ---- camera direction and picture quality of a photo (optional record fields az_* and pq_*) -----------------------------
 # Shared by the Excel sheet, the archive rows and the PDF report. Every value is checked here, whatever wrote the record:
 # a number must be a finite real inside its bounds, a word must be one of ours, so a bad value is left out, never shown.
@@ -467,9 +492,10 @@ def write_job_xlsx(path, job, model, archived_photos, rtl=None):
         ]
         if with_steps:
             step = (ph.get("pos_src") or "") == "steps"
-            est_r = _clean_num(ph.get("est_r")) if step else None
-            row += [tr("Steps (estimated)") if step else "",
-                    est_r if est_r is not None else (tr("not calibrated") if step else "")]
+            kind, est_r = step_basis(ph) if step else ("", None)
+            word = {"rough": tr("Steps (rough estimate)"), "interp": tr("Steps (interpolated)")}.get(kind, tr("Steps (estimated)"))
+            row += [word if step else "",
+                    est_r if est_r is not None else (tr("not calibrated") if kind == "nocal" else "")]
         if with_dir:
             d = direction_of(ph)
             if d is None:
