@@ -334,7 +334,7 @@ import subprocess  # noqa: E402
 from biruni.field_photos import bridge, dock, heading, photo_quality, server  # noqa: E402
 
 P2_HEADING_READY = False   # P2 sets True with heading.clean_hd / heading.fields
-P3_QUALITY_READY = False   # P3 sets True with photo_quality.clean_pq
+P3_QUALITY_READY = True   # P3 sets True with photo_quality.clean_pq
 
 NEW_COLUMNS = ("az_mag", "az_decl", "az_true", "az_method", "az_tilt", "az_acc", "az_lag", "pq", "pq_sharp")
 BASE_META = {"id": "schema-p0-0001", "lat": 30.0444, "lon": 31.2357, "alt": 12.5, "t": 1_800_000_000_000}
@@ -529,6 +529,10 @@ def test_pq_contract():
         check(photo_quality.clean_pq(dict(PQ_OK, r=code)) is not None, f"clean_pq accepts the verdict {code}")
         check(bool(photo_quality.label(code, lambda s: s)), f"photo_quality.label has words for {code}")
     check(photo_quality.label("nope", lambda s: s) == "", "label of an unknown code is empty")
+    check(photo_quality.clean_pq(dict(PQ_OK, a="k"))["a"] == "k" and photo_quality.clean_pq(dict(PQ_OK, a="x")) is None,
+          "a is kept only as k; any other value drops the whole record")
+    for key, bad in (("s", True), ("s", "0.1"), ("d", float("inf")), ("cal", 0.5), ("re", 1.5), ("v", True), ("T", None)):
+        check(photo_quality.clean_pq(dict(PQ_OK, **{key: bad})) is None, f"clean_pq drops the whole pq for {key}={bad!r}")
     rec = server.clean_meta(dict(BASE_META, pq=dict(PQ_OK)))
     check(rec.get("pq_r") == "blur" and rec.get("pq_s") == 0.031, "a valid pq gives pq_r and pq_s in the record")
 
