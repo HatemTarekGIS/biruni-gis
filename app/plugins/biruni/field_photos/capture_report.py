@@ -19,6 +19,7 @@ from ..i18n import tr
 from ..seal.core import office as seal_office, seal_file
 from ..survey.report_pdf import A4_H, A4_W, ACCENT, GRID, INK, LIGHT, MARGIN, _Pen, _table, font_family
 from . import brand as _brand
+from .archive_xlsx import dir_quality_fields, direction_method_word, direction_of, quality_of
 from .capture import clean_cap, clean_schema, missing, progress_counts, schema_key, stats, tree
 
 LRI = "\u2066"
@@ -200,6 +201,46 @@ def _format_step_caption(rec):
     if r is None:
         return tr("Position estimated from steps (radius not calibrated)")
     return tr("Position estimated from steps, radius about {r} m").format(r=f"{r:.0f}" if r >= 10 else f"{r:.1f}")
+
+
+def _format_dir_caption(rec, tr):
+    """The caption of the camera direction of a photo. The phone reads the direction when the shutter button is pressed,
+    not at the exposure, and the caption says so (and how long before, when the phone knew). With no declination worked
+    out the direction is called magnetic, never true. The degree and plus-minus signs stay in one isolated run with their
+    number so right-to-left text cannot split them. Empty for a photo without a direction."""
+    d = direction_of(rec)
+    if d is None:
+        return ""
+    method = direction_method_word(d["method"], tr)
+    if not method:
+        return ""
+    true = d["true"] is not None
+    value = d["true"] if true else d["mag"]
+    acc = d["acc"]
+    acc_txt = (f"{acc:.0f}" if acc >= 1 else f"{acc:.1f}") if acc is not None else "—"
+    text = (tr("Direction {d} true ({a}), {method}, read when the shutter button was pressed") if true
+            else tr("Direction {d} magnetic ({a}), {method}, read when the shutter button was pressed"))
+    line = text.format(d=_lri(f"{int(round(value)) % 360}°"), a=_lri(f"±{acc_txt}°"), method=method)
+    if d["lag"]:
+        line = f"{line} ({tr('{s} s before the picture').format(s=_lri(d['lag']))})"
+    return line
+
+
+def _format_quality_caption(rec, tr):
+    """The caption of the picture-quality verdict taken on the phone when the picture was made; the words come from
+    photo_quality.label. Empty for a photo without a verdict."""
+    q = quality_of(rec, tr)
+    if q is None:
+        return ""
+    line = tr("Quality at capture: {q}").format(q=q["label"])
+    if q["kept"]:
+        line = f"{line} ({tr('kept by the surveyor')})"
+    return line
+
+
+def _caption_h(text):
+    """Height in mm of a 6.4 pt caption in a photo cell: one line, two, or three when it is long."""
+    return 4.2 if len(text) <= 56 else (6.0 if len(text) <= 112 else 8.0)
 
 
 def _avg_mode_label(mode_code):
@@ -432,6 +473,8 @@ def report_model(job, merged_state, records=(), folder="", brand_folder=None):
         avg = _extract_avg(rec)
         avg_caption = _format_avg_caption(avg)
         step_caption = _format_step_caption(rec)
+        dir_caption = _format_dir_caption(rec, tr)
+        quality_caption = _format_quality_caption(rec, tr)
 
         caption_lines = [path_lbl]
         if is_preview:
@@ -447,8 +490,12 @@ def report_model(job, merged_state, records=(), folder="", brand_folder=None):
             caption_lines.append(ans_txt)
         if note_txt:
             caption_lines.append(f"{tr('Note')}: {note_txt}")
+        if dir_caption:
+            caption_lines.append(dir_caption)
+        if quality_caption:
+            caption_lines.append(quality_caption)
 
-        return {
+        entry = {
             "id": pid,
             "k": "*" if is_extra else (item_node.get("k") or ""),
             "section": section_label,
@@ -481,6 +528,13 @@ def report_model(job, merged_state, records=(), folder="", brand_folder=None):
             "caption_lines": caption_lines,
             "caption": "\n".join(caption_lines),
         }
+        # camera direction and picture quality: keys only for a photo that has them, so any other photo is as it was
+        entry.update(dir_quality_fields(rec))
+        if dir_caption:
+            entry["dir_caption"] = dir_caption
+        if quality_caption:
+            entry["quality_caption"] = quality_caption
+        return entry
 
     hidden_rows = []
 
@@ -1399,6 +1453,16 @@ def _draw_photo_grid_page(painter, pen, model, heading, photos, page_no, total_p
             st_h = 6.0 if len(ph["step_caption"]) > 56 else 4.2
             pen.text(cx + 2, line_y, cell_w - 4, st_h, ph["step_caption"], 6.4, False, align, WARN_INK, rtl=rtl)
             line_y += st_h
+
+        for cap_key in ("dir_caption", "quality_caption"):
+            cap_txt = ph.get(cap_key)
+            if not cap_txt:
+                continue
+            cap_h = _caption_h(cap_txt)
+            # a cell has a fixed size: a line that no longer fits is left out here (the Excel log still has it)
+            if line_y + cap_h <= cy + cell_h - 1.0:
+                pen.text(cx + 2, line_y, cell_w - 4, cap_h, cap_txt, 6.4, False, align, MUTED, rtl=rtl)
+                line_y += cap_h
 
         details = []
         if ph.get("answers_text"):

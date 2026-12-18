@@ -19,6 +19,7 @@ import math
 import os
 
 from ..i18n import is_rtl, tr
+from . import photo_quality
 
 ACCENT = "0E7C74"
 ACCENT_SOFT = "DDF0EE"
@@ -104,6 +105,87 @@ def _clean_num(val, as_int=False):
     if as_int:
         return int(round(f))
     return int(f) if f == int(f) else f
+
+
+# ---- camera direction and picture quality of a photo (optional record fields az_* and pq_*) -----------------------------
+# Shared by the Excel sheet, the archive rows and the PDF report. Every value is checked here, whatever wrote the record:
+# a number must be a finite real inside its bounds, a word must be one of ours, so a bad value is left out, never shown.
+
+DIR_METHODS = ("camera", "edge", "top")
+_DQ_RANGES = {"az_mag": (0, 360), "az_decl": (-180, 180), "az_true": (0, 360), "az_acc": (0, 180), "az_lag": (0, 3600),
+              "pq_s": (0, 20)}
+DIR_QUALITY_KEYS = ("az_mag", "az_decl", "az_true", "az_method", "az_acc", "az_lag", "pq_r", "pq_s", "pq_kept")
+
+
+def _bounded(val, lo, hi):
+    """A finite real number in [lo, hi] as a float (a flag, a string or NaN is none), or None."""
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        return None
+    f = float(val)
+    return f if math.isfinite(f) and lo <= f <= hi else None
+
+
+def dir_quality_fields(rec, fallback=None):
+    """The direction and quality fields a photo record has (`fallback` fills the missing ones), checked, and only those
+    that are set: a photo without them gives {} so nothing changes for it. `pq_kept` is true when the surveyor kept a
+    flagged picture (the record's `pq.a` is "k")."""
+    out = {}
+    for src in (rec, fallback):
+        if not isinstance(src, dict):
+            continue
+        for key in DIR_QUALITY_KEYS:
+            if key in out or src.get(key) is None:
+                continue
+            v = src[key]
+            if key in _DQ_RANGES:
+                v = _bounded(v, *_DQ_RANGES[key])
+            elif key == "az_method":
+                v = v if isinstance(v, str) and v in DIR_METHODS else None
+            elif key == "pq_r":
+                v = v if isinstance(v, str) and 0 < len(v) <= 16 else None
+            else:
+                v = True if v is True else None
+            if v is not None:
+                out[key] = v
+    pq = rec.get("pq") if isinstance(rec, dict) else None
+    if "pq_kept" not in out and isinstance(pq, dict) and pq.get("a") == "k":
+        out["pq_kept"] = True
+    return out
+
+
+def direction_of(rec):
+    """The checked direction of a photo as {mag, true, decl, acc, method, lag} (None for what is missing or out of
+    bounds), or None when the photo has no direction at all. Accepts a log record or an archive row."""
+    f = dir_quality_fields(rec)
+    if f.get("az_mag") is None and f.get("az_true") is None:
+        return None
+    lag = f.get("az_lag")
+    return {"mag": f.get("az_mag"), "true": f.get("az_true"), "decl": f.get("az_decl"), "acc": f.get("az_acc"),
+            "method": f.get("az_method"), "lag": int(round(lag)) if lag is not None else None}
+
+
+def direction_method_word(method, tr):
+    """The words for how the direction was taken ("" for a method that is not known)."""
+    if method == "camera":
+        return tr("camera axis")
+    if method == "edge":
+        return tr("upper edge of the picture")
+    if method == "top":
+        return tr("top of phone")
+    return ""
+
+
+def quality_of(rec, tr):
+    """The checked picture quality of a photo as {label, sharp, kept}, or None when it has no verdict the quality module
+    can put into words (then nothing about quality is shown, not even the sharpness). The words come from
+    photo_quality.label, so there is one table of them."""
+    f = dir_quality_fields(rec)
+    code = f.get("pq_r")
+    word = photo_quality.label(code, tr) if code else ""
+    if not word or not isinstance(word, str):
+        return None
+    sharp = f.get("pq_s")
+    return {"label": word, "sharp": round(sharp, 3) if sharp is not None else None, "kept": bool(f.get("pq_kept"))}
 
 
 def _extract_job_fields(job, model):
@@ -348,6 +430,16 @@ def write_job_xlsx(path, job, model, archived_photos, rtl=None):
     if with_steps:
         photo_headers += [tr("Position source"), tr("Estimated error radius (m)")]
         photo_widths += [24, 24]
+    # camera direction, then picture quality: columns after those above, each block only when some photo has its values
+    with_dir = any(direction_of(ph) for ph in archived_photos or ())
+    if with_dir:
+        photo_headers += [tr("True direction (°)"), tr("Direction method"), tr("Direction accuracy (°)"),
+                          tr("Declination (°)"), tr("Magnetic direction (°)"), tr("Direction read before the picture (s)")]
+        photo_widths += [18, 26, 20, 16, 20, 30]
+    with_quality = any(quality_of(ph, tr) for ph in archived_photos or ())
+    if with_quality:
+        photo_headers += [tr("Quality"), tr("Sharpness")]
+        photo_widths += [30, 14]
     ws_photos = make_sheet(tr("Photos"), headers=photo_headers, widths=photo_widths)
 
     for r_idx, ph in enumerate(archived_photos or (), start=2):
@@ -378,6 +470,24 @@ def write_job_xlsx(path, job, model, archived_photos, rtl=None):
             est_r = _clean_num(ph.get("est_r")) if step else None
             row += [tr("Steps (estimated)") if step else "",
                     est_r if est_r is not None else (tr("not calibrated") if step else "")]
+        if with_dir:
+            d = direction_of(ph)
+            if d is None:
+                row += ["", "", None, None, None, None]
+            else:
+                # true direction first; a photo with no declination worked out has only the magnetic one
+                row += [round(d["true"], 1) % 360 if d["true"] is not None else None,
+                        direction_method_word(d["method"], tr),
+                        round(d["acc"], 1) if d["acc"] is not None else None,
+                        round(d["decl"], 2) if d["decl"] is not None else None,
+                        round(d["mag"], 1) % 360 if d["mag"] is not None else None,
+                        d["lag"]]
+        if with_quality:
+            q = quality_of(ph, tr)
+            if q is None:
+                row += ["", None]
+            else:
+                row += [f"{q['label']} ({tr('kept by the surveyor')})" if q["kept"] else q["label"], q["sharp"]]
         append_safe_row(ws_photos, row)
         cell = ws_photos.cell(row=r_idx, column=1)
         if rel_link:

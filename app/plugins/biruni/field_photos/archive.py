@@ -20,6 +20,7 @@ import time
 from qgis.core import QgsSettings
 
 from ..i18n import tr
+from .archive_xlsx import DIR_QUALITY_KEYS, dir_quality_fields
 from .capture import clean_cap, clean_schema, schema_key, tree
 from .copies import CopyLedger, sha256_file
 
@@ -209,6 +210,8 @@ def _report_basis_fingerprint(job, merged_state, model):
                 item["file"] = {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns}
         item["report"] = {key: photo.get(key) for key in report_fields}
         item["report"].update({key: photo.get(key) for key in optional_fields if photo.get(key) is not None})
+        # the camera direction and the picture quality join it the same way: a photo without them hashes as before
+        item["report"].update({key: photo.get(key) for key in DIR_QUALITY_KEYS if photo.get(key) is not None})
         photos.append(item)
     photos.sort(key=lambda item: (item["id"], json.dumps(item, ensure_ascii=False, sort_keys=True, default=str)))
     basis = {"job": job_basis, "state": merged_state or {}, "photos": photos}
@@ -431,6 +434,8 @@ def build_job_archive(
                 "pos_src": rec.get("pos_src") if rec.get("pos_src") is not None else mp.get("pos_src"),
                 "est_r": rec.get("est_r") if rec.get("est_r") is not None else mp.get("est_r"),
             })
+            # camera direction and picture quality: keys only for a photo that has them
+            archived_photos[-1].update(dir_quality_fields(rec, mp))
 
     def _walk_node(node, sec_folder_name, instance_folders):
         if node["kind"] == "repeat":
@@ -509,6 +514,7 @@ def build_job_archive(
                 "pos_src": rec.get("pos_src") if rec.get("pos_src") is not None else mp.get("pos_src"),
                 "est_r": rec.get("est_r") if rec.get("est_r") is not None else mp.get("est_r"),
             })
+            archived_photos[-1].update(dir_quality_fields(rec, mp))
 
     # Copy or build the sealed PDF report
     pdf_path = _find_or_build_sealed_pdf(
