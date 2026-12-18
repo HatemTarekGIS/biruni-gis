@@ -257,7 +257,7 @@ html[lang="ar"] .pv section[lang="en"], html[lang="en"] .pv section[lang="ar"] {
 <main id="main" class="pv">
 <section lang="en" dir="ltr">
 <h1>Privacy policy</h1>
-<p class="dim">Last updated: 17 December 2026</p>
+<p class="dim">Last updated: 18 December 2026</p>
 
 <p>Biruni GIS is a free, open-source desktop GIS for Windows, published by Hatem Tarek. This page explains what happens to your data when you use Biruni GIS, its phone pages, and its optional Google Drive link.</p>
 
@@ -275,6 +275,7 @@ html[lang="ar"] .pv section[lang="en"], html[lang="en"] .pv section[lang="ar"] {
 <h2>Phone pages (field photos, live dashboard)</h2>
 <p>When you scan a Biruni QR code, your phone opens a web page on this site. To reach your computer without a server of ours, the page and the program exchange short messages through public relays (Nostr relays and ntfy.sh) and use public STUN services (Google, Cloudflare) to open a direct connection. Every message is encrypted end to end with a key that only your phone and your computer hold; the relays see only unreadable data, its size and timing, and the IP addresses that connect to them. Photos and data then travel directly between your phone and your computer, or through a teammate's device, still encrypted. When the network allows no direct connection, they go through a temporary Cloudflare tunnel that the program opens from your computer (no account): the photos are sealed for your computer before they leave the phone, nothing is stored on the way, and Cloudflare sees only unreadable data, its size and timing, the tunnel's address and the IP addresses.</p>
 <p>Shifts and vehicle tracking: the phone records its position in the background only during a shift that its user starts, and the Android app shows a notification for as long as it lasts. Positions, the times of movement, stops and silence, and the battery level are encrypted on the phone and sent to the office's Biruni GIS, which keeps them on the office's computer and shows them to the office: where the vehicle is, its speed, its trips and alerts. Nothing is recorded after the shift is ended, and none of it is sent to us.</p>
+<p>Walk mode: when the office asks for it in a walking shift, the Android app counts the user's steps and the direction of each one (Android asks for the physical activity permission once), so the GPS can rest between readings and the path between them is drawn from the steps. The steps are used for this only; they are encrypted on the phone and sent with the shift to the office's Biruni GIS, and none of it is sent to us. If the permission is refused, the shift records as usual.</p>
 <p>The photo log on the phone lists the photos you took (time, position and whether each one reached the office). It stays in your phone's browser for up to 30 days, you can clear it at any time, and it is never sent by itself. If you export it to Excel, the file lists each photo with its time, position and state, and only you can send it (for example by WhatsApp). Its map loads a street background from OpenStreetMap, which can then see the phone's IP address and the area in view, and nothing about your photos. You can switch the background off.</p>
 <p>The phone also keeps an ordinary, unencrypted copy of each photo you take: in the gallery (Biruni album) in the Android app, or in Downloads in an Android browser. It is yours: Biruni never reads, sends or deletes it. Other apps you allow to see your photos can see it, and a gallery that backs up your photos may copy it. You can delete it at any time or switch the copies off on the phone page.</p>
 
@@ -317,7 +318,7 @@ html[lang="ar"] .pv section[lang="en"], html[lang="en"] .pv section[lang="ar"] {
 
 <section lang="ar" dir="rtl">
 <h1>سياسة الخصوصية</h1>
-<p class="dim">آخر تحديث: 17 ديسمبر 2026</p>
+<p class="dim">آخر تحديث: 18 ديسمبر 2026</p>
 
 <p>Biruni GIS برنامج نظم معلومات جغرافية مجاني ومفتوح المصدر لويندوز، ينشره حاتم طارق. توضّح هذه الصفحة ما يحدث لبياناتك عند استخدام البرنامج وصفحات الموبايل والربط الاختياري مع Google Drive.</p>
 
@@ -335,6 +336,7 @@ html[lang="ar"] .pv section[lang="en"], html[lang="en"] .pv section[lang="ar"] {
 <h2>صفحات الموبايل (صور الموقع، اللوحة الحيّة)</h2>
 <p>عند مسح رمز QR من بيروني يفتح الموبايل صفحة على هذا الموقع. وللوصول إلى جهازك دون سيرفر خاص بنا، تتبادل الصفحة والبرنامج رسائل قصيرة عبر مرحّلات عامة (Nostr وntfy.sh)، وتستعمل خدمات STUN العامة (Google وCloudflare) لفتح اتصال مباشر. كل رسالة مشفّرة من الطرف للطرف بمفتاح لا يملكه إلا موبايلك وجهازك، فلا يرى المرحّل إلا بيانات غير مقروءة وحجمها وتوقيتها وعناوين الـ IP المتصلة به. ثم تنتقل الصور والبيانات مباشرة بين موبايلك وجهازك، أو عبر جهاز زميل، وهي مشفّرة أيضاً. وإن لم تسمح الشبكة باتصال مباشر مرّت عبر نفق Cloudflare مؤقت يفتحه البرنامج من جهازك دون حساب: تُختم الصور لجهازك قبل خروجها من الموبايل، ولا يُخزَّن شيء في الطريق، ولا ترى Cloudflare إلا بيانات غير مقروءة وحجمها وتوقيتها وعنوان النفق وعناوين الـ IP.</p>
 <p>الورديات وتتبّع المركبات: لا يسجّل الهاتف موقعه في الخلفية إلا أثناء وردية يبدؤها مستخدمه بنفسه، ويعرض تطبيق أندرويد إشعارًا طوال مدتها. تُشفَّر المواقع وأوقات الحركة والتوقف والانقطاع ومستوى البطارية على الهاتف، وتُرسل إلى برنامج Biruni GIS في المكتب، فيحفظها على حاسوب المكتب ويعرضها للمكتب: مكان المركبة وسرعتها ورحلاتها وتنبيهاتها. ولا يُسجَّل شيء بعد إنهاء الوردية، ولا يصل إلينا شيء من ذلك.</p>
+<p>وضع المشي: إذا طلبه المكتب في وردية سير على الأقدام، يعدّ تطبيق أندرويد خطوات المستخدم واتجاه كل خطوة (ويطلب أندرويد إذن النشاط البدني مرة واحدة)، فيستريح GPS بين القراءات ويُرسم المسار بينها من الخطوات. ولا تُستخدم الخطوات إلا لهذا الغرض، وتُشفَّر على الهاتف وتُرسل مع الوردية إلى برنامج Biruni GIS في المكتب، ولا يصل إلينا شيء منها. وإذا رُفض الإذن، تُسجَّل الوردية كالمعتاد.</p>
 <p>سجل الصور في الموبايل يعرض الصور التي التقطتها (الوقت والموقع، وهل وصلت كل صورة إلى المكتب). يبقى السجل في متصفح موبايلك مدة تصل إلى 30 يوماً، ويمكنك مسحه في أي وقت، ولا يُرسَل من تلقاء نفسه. وإذا صدّرته إلى Excel فإن الملف يضم لكل صورة وقتها وموقعها وحالتها، ولا يرسله إلا أنت (عبر واتساب مثلاً). وتأتي خلفية الشوارع في خريطته من OpenStreetMap، ويمكنه حينئذٍ رؤية عنوان الـ IP الخاص بالموبايل والمنطقة المعروضة، ولا يعرف شيئاً عن صورك. ويمكنك إيقاف هذه الخلفية.</p>
 <p>ويحتفظ الموبايل أيضاً بنسخة عادية غير مشفّرة من كل صورة تلتقطها: في معرض الصور (ألبوم Biruni) داخل تطبيق أندرويد، أو في مجلد التنزيلات عند استخدام متصفح أندرويد. هذه النسخة ملكك: لا يقرؤها بيروني ولا يرسلها ولا يحذفها. ويمكن للتطبيقات التي تسمح لها برؤية صورك أن تراها، وقد ينسخها معرض الصور إذا كان النسخ الاحتياطي مفعّلاً فيه. ويمكنك حذفها في أي وقت، أو إيقاف النسخ من صفحة الموبايل.</p>
 

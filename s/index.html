@@ -1,4 +1,4 @@
-<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-CTXLXzIMc4Sz+sLh762lDfOL1j+iEq3UvMtcd0XL2ro='; style-src 'sha256-4+eusIAYUCpwLckh4a3BKCwcONFfX/xanzjMZFho+6E='; img-src blob:; connect-src wss://nos.lol wss://relay.primal.net wss://nostr.mom wss://relay.snort.social wss://relay.nostr.net wss://offchain.pub wss://nostr.bitcoiner.social wss://yabu.me wss://nostr.red5d.dev wss://nostr.rblb.it https://ntfy.sh wss://ntfy.sh wss://broker.hivemq.com:8884 wss://broker.emqx.io:8084 wss://test.mosquitto.org:8081 wss://broker-cn.emqx.io:8084 wss://relay.biruni-gis.com; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+prK2KDmEU9s+OQm7/1tMJTklcpbWkUZKoHgXkdqlvA='; style-src 'sha256-4+eusIAYUCpwLckh4a3BKCwcONFfX/xanzjMZFho+6E='; img-src blob:; connect-src wss://nos.lol wss://relay.primal.net wss://nostr.mom wss://relay.snort.social wss://relay.nostr.net wss://offchain.pub wss://nostr.bitcoiner.social wss://yabu.me wss://nostr.red5d.dev wss://nostr.rblb.it https://ntfy.sh wss://ntfy.sh wss://broker.hivemq.com:8884 wss://broker.emqx.io:8084 wss://test.mosquitto.org:8081 wss://broker-cn.emqx.io:8084 wss://relay.biruni-gis.com; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#F4F6F8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0E1114" media="(prefers-color-scheme: dark)">
@@ -695,10 +695,19 @@ const SIG={relays:[],seen:new Set(),loose:new Set(),on:null,onchange:null,_lastC
   const bad=()=>{this.refused=(this.refused||0)+1};
   if(o.t==='ltime'){
    const st=strictOn(),a=clkAnchor();let src='weak';
-   if(o.is2!=null&&o.rn!=null&&typeof SENTN!=='undefined'&&SENTN.includes(o.rn)&&await IDOK(o.ip,o.is2,'BRLT2|'+o.now+'|'+o.rn))
-    src='signed';   /* v2: signed, and bound to an envelope this page really sent: it cannot be replayed */
+   /* v2: signed, and bound to an envelope this page sent in the last 2 minutes: an answer kept and read later is refused */
+   if(o.is2!=null&&o.rn!=null&&typeof SENTN!=='undefined'&&sentRecent(o.rn)&&await IDOK(o.ip,o.is2,'BRLT2|'+o.now+'|'+o.rn))
+    src='signed';
    else if(st){bad();return}
-   else{if(ID.pin&&!await IDOK(o.ip,o.is,'BRLT1|'+o.now)){bad();return}
+   else{
+    /* an old office (no rn): only while no v2 answer was ever seen in this room (not strict), only as the answer to an
+       envelope sent in the last 2 minutes, and only when it says what a refusal can explain: this phone's clock is
+       more than 15 minutes ahead, or more than 10 days behind. "Your clock is hours behind" is never an answer to
+       an envelope the office took, so it is ignored. */
+    if(ID.pin&&!await IDOK(o.ip,o.is,'BRLT1|'+o.now)){bad();return}
+    if(o.rn!=null||!anySentRecent())return;   /* a v2 answer that failed its binding is never taken as an old one */
+    if(typeof o.now!=='number'||!isFinite(o.now))return;
+    const df=o.now-NOW();if(df>15*60000&&df<=10*24*3600*1000)return;
     if(typeof o.ts==='number'&&a!=null&&Math.abs(o.ts-a)>15*60000)return}
    if(!noteTime(o.now,src))return;
    this.notePc(relay);if(this.on)this.on(o,kind,s,relay);return}
@@ -744,7 +753,13 @@ async function tunOK(m){
 /* what a v3 acknowledgement signs: every field the phone acts on (reason by its hash) */
 async function ackText3(o){return 'BRAK3|'+o.id+'|'+(o.kind||'original')+'|'+(o.nonce||'')+'|'+(o.status??'')+'|'+(o.c??0)+'|'+(o.h||'')+'|'+(o.rt??0)+'|'+await shx(o.reason||'')}
 /* the nonces of the last envelopes this page sent: a v2 ltime must name one of them */
-const SENTN=[];function noteSentN(n){if(typeof n==='string'){SENTN.push(n);while(SENTN.length>64)SENTN.shift()}}
+const SENTN=[],SENTAT={};
+const monoNow=()=>typeof performance==='object'&&performance&&typeof performance.now==='function'?performance.now():Date.now();
+function noteSentN(n){if(typeof n==='string'){SENTN.push(n);SENTAT[n]=[monoNow(),Date.now()];while(SENTN.length>64)delete SENTAT[SENTN.shift()]}}
+/* when each nonce was sent, on the monotonic clock AND the wall clock (a frozen page stops the first, a clock change
+   moves the second): an answer to it counts for 2 minutes only while both agree */
+function sentRecent(n){const t=SENTAT[n];if(!Array.isArray(t))return false;const a=monoNow()-t[0],b=Date.now()-t[1];return a>=0&&a<=120000&&b>=0&&b<=120000}
+function anySentRecent(){for(const k of SENTN)if(sentRecent(k))return true;return false}
 /* a private line through a teammate's phone: the phone and the PC agree on a key of their own (ECDH on P-256),
    so the phone that carries the messages cannot read them. Every frame after the first is sealed; its first
    byte says what it is (0 a message, 1 a piece of a photo). */

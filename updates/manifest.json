@@ -1,5 +1,5 @@
 {
-"expires": 1801436190,
+"expires": 1801505991,
 "files": {
 "__init__.py": [
 "daa72be6b7bc917c4355db40e16293ec753394afd11c6dc34c36f25bfb6e30cd",
@@ -1034,16 +1034,16 @@
 7679
 ],
 "field_photos/SPEC.md": [
-"60a6cf6356c114101f2216411456f43609ff582cecfff5661403632610d7b1ae",
-65521
+"cf5c42b13969966a7a866389924d83df3e500980158a3b93933b9031b1628cbd",
+66320
 ],
 "field_photos/__init__.py": [
 "95bea81249c6e1b279b02f8feca4558c4e5c3da018e597bdd0c282d5a0061660",
 175
 ],
 "field_photos/archive.py": [
-"dc29a7f1ff4e45ab36f8814916dc017e1701b5f87a04b66ecb5c92cf2ce9367d",
-23534
+"126f3a680d554ec080e6820213e24634e0b1aefd332be5b56a4776f356383116",
+24858
 ],
 "field_photos/archive_drive.py": [
 "97ec8f6032cda9bf47fd9e310abb7a0026d0e578bc168f344628b9c1d5545ebc",
@@ -1054,8 +1054,8 @@
 16105
 ],
 "field_photos/archive_xlsx.py": [
-"ee0bbbd5b55e9e4a214a86febcc3a73a47a2d33c18e4f314879cabfa2cd5e706",
-21945
+"42b0ec33cab43062cbca4be97cc44b11810eadfa0b50a186a8e635ff613eebe5",
+29130
 ],
 "field_photos/backup_intake.py": [
 "0fc55535a673ef958bfbe08693ab2542c8a8a85b8771a2034471d07529f3a811",
@@ -1070,20 +1070,20 @@
 15798
 ],
 "field_photos/bridge.py": [
-"8494a42ddc0d8b45f06444dee7d952e1716d1867901b908e4752e82f8e6c467f",
-123506
+"f73299d133940c0a3711e6d46e57fb6fbf54f70418fec0a478905e05db68bb09",
+124982
 ],
 "field_photos/bridge_host.py": [
 "51f7770104b9adfd97d174c176f0960f73b9fa1571d2910ddb6c332db922a445",
 3526
 ],
 "field_photos/bundle.py": [
-"b79ec852c0b72964f5f5fe08ccdc71d92d4c12561fccd5c6f207fc1ade694502",
-10258
+"f861094670f40ef37a4504cc628f6ae6f1a291408c57ece38518af7338b798cc",
+12120
 ],
 "field_photos/capture.py": [
-"1841f7b770a753ab9207fdb74a3470e555b82fadcb0bffbdb375a57fdde84c18",
-59356
+"905d50df928cb50d35e124ec4840eab20c8361783471d018816914c0f981927c",
+59532
 ],
 "field_photos/capture_catalog.py": [
 "c2855661cd9d264438fa99509005bf4fb576edf4f6ee9c146b4413710c84546e",
@@ -1122,8 +1122,8 @@
 30106
 ],
 "field_photos/capture_report.py": [
-"62b0b3db5dc5992936ec462776b34666ffdeb7ba7dab0172a2f757728ae3e2da",
-66610
+"6038f28025d85e7c3c599a54082506217cdeb7ebbd2b808eef92c74382db13a8",
+71461
 ],
 "field_photos/capture_templates.py": [
 "c2d93e7eeb7fedbe361d2992b49d464804e581522f8a4697edf0aab44fab7a15",
@@ -1142,8 +1142,8 @@
 12137
 ],
 "field_photos/dock.py": [
-"27c1b34d7d08146f6e07665f62a8cf2e536e81cb1a2be7f796a0051992f9e687",
-201745
+"4ccda174e5ce301c03bf4ab55269ba52f87be32fd5d618b04b9b959026600252",
+210876
 ],
 "field_photos/drive.py": [
 "a5e856d1592f5e6359b3e6966b5824a2fb3cd70a9d196664ea0b7aaae60dbb5a",
@@ -1169,6 +1169,10 @@
 "9fd0bd89056ea61e6083d57761a1748a7f92de2338638ff67c8ac57cccc46d31",
 7046
 ],
+"field_photos/export_manifest.py": [
+"0844f7dcdb6502a887cf96024c730359f21d472bbaafcaa34a7f12205c4846f1",
+13624
+],
 "field_photos/folders.py": [
 "b3f47b955d2879b444928a30676696c84af49e308c103f7d87ac29b43dc2a887",
 3941
@@ -1181,17 +1185,21 @@
 "305eafc47081de22ad83f924a6554ab74c3a8b7960f6e9b2a1abf38dbeba3ed0",
 17777
 ],
+"field_photos/heading.py": [
+"94c056f750ded1f4e06d4064ea8d2264c930d04d4db2e5b50e1b9e9535d62c75",
+4162
+],
 "field_photos/keys_dialogs.py": [
 "394885965f01d1c071e5d8e561c71ef1e14f870ab09cbad6381a94ff402e7f6b",
 16249
 ],
 "field_photos/ladder.py": [
-"4cde327644b489cfd210de2abddf26e4915b68f43442e43a7c5ae8769f2c7858",
-20014
+"311f13152be95b655e9f8df20b24af1d328fa969cd33054c36ab72cf7ba3aa92",
+21572
 ],
 "field_photos/ladder_page.py": [
-"52d6f140456d42cd14294100ea17ca8c4d18b75546ac0f9307ae594f0b5d451c",
-16969
+"7d2d3af9b2cda92417784a34e24dcd1638e89c63cc81eedc9724917a73684354",
+17294
 ],
 "field_photos/mailbox.py": [
 "92a5e137fa9d3c934c1df4054e84899e4ad507d5f50864f881d4fcb6b692d86a",
@@ -1230,28 +1238,40 @@
 7846
 ],
 "field_photos/page_day.py": [
-"78f61eff54df07614844e29b90617b50b7473fb17269479c61f97a6e5f9b5a0f",
-96665
+"117388c96fc51b51b4abaa3b98ff00af5aba41553b4d16d71491c506e4af1b62",
+97903
+],
+"field_photos/page_export.py": [
+"22a7450032d3e472beb52e58b115b40f665512ac85d9ed6d78dff81fc2f3cbbd",
+19598
 ],
 "field_photos/page_gnss.py": [
-"cf34fb5aaeb2b65ce13317d752e5195fc4e0b7d74cd92ce151ec4be4b4438a81",
-31232
+"fcc3edf80ad66423f175e2aaac225577c1a7a3abcc84ca4922e040c3a0dc1750",
+39074
+],
+"field_photos/page_heading.py": [
+"2f03b7d71511fbd354057eb9ada2a7334052b845a4fc9875c0f432480bf18b17",
+10742
 ],
 "field_photos/page_nav.py": [
 "7255f532c0d89d669f3d0eb50e4fe16685e9cadcca53377d8f18691dc287888e",
 14499
 ],
+"field_photos/page_quality.py": [
+"849089b00bcf5f6d27d35501aeee6a797b82d62705632b9f96517e5a82889012",
+15803
+],
 "field_photos/page_safe.py": [
-"e0c96d7454b6eb9323f308c0397036ccf37d45716744dc2f8ad4a16b4c5b5626",
-39483
+"e152d61040cfd842d5442632a9b4f2be05c35b7938fd8190d9fd4f15fbb113eb",
+41208
 ],
 "field_photos/page_scan.py": [
 "54defc65f31a60e375fc77fd1fbce6f87117650072c364495f7bbc31613ffe43",
 20093
 ],
 "field_photos/page_shift.py": [
-"58ea34bb9e7de8610f16ed79e055cd5928b404733296a53510df3cc03869e5f0",
-32946
+"f59455f67a81da369a7551a624d0164b81e4b0674ad0980d8ceca23e82e5bae2",
+42997
 ],
 "field_photos/parts.py": [
 "93d1020e9367c9cdb3d269151dba3d4f9e3af2955867efcee75619dee5485192",
@@ -1265,9 +1285,13 @@
 "a5fb9c6a1ed70ac91652135563fbe4a856f596d59092bdf0af16276c7bbe6c3a",
 17088
 ],
+"field_photos/photo_quality.py": [
+"720b2d62eac849f46198533c1ca9852c68d29d52e280862d4f828eee7bf2d768",
+3199
+],
 "field_photos/policy.py": [
-"de756eb389ed44f59e108d3bb633a0094a104ca76dc57a64f9b28b86bfaef864",
-14819
+"77931d8b3d346139b5af511b36c5d8ac5262c5f8cac8fcdde262f4fc0b0d9c58",
+15951
 ],
 "field_photos/presence.py": [
 "b6123cf568b4bcc72694c2e7106901e6afbfc7b8bdecbe72d06005b46dc4d840",
@@ -1290,20 +1314,20 @@
 4203
 ],
 "field_photos/server.py": [
-"0893b11f251b061f21ca6b8ff508bab95c57d25f0f04d9cbae4c98f505fd6a28",
-296508
+"63c0f11cdf1097b11e96beb3544bf225e0b7a54c51cbc871ce397533ca428d3e",
+310380
 ],
 "field_photos/shift_layer.py": [
-"0fa76fd37c39e0c10ae22144f35beeaee41801c2f724c6eddb2e0c5dd27f06dc",
-5602
+"ea08c5cd684a3c1cd7ef1ebc268fa3c93627efa87eddb7c0378a572b9f063e2c",
+8648
 ],
 "field_photos/shift_tracks.py": [
-"89b206542d348b08e8637adbf9a2d95d60d47a9556a6461199eb12282f415114",
-14673
+"b3dad92c7a339392f64a2d67c6301f05ce81df507faa7d38b132a1558a51abe2",
+43280
 ],
 "field_photos/tracking_dialog.py": [
-"f3bb0fa0325f8bfe309b3186a8efda97dd029ae50893f27af24e7f624dec74a6",
-13301
+"86481cbf611241d8685a39bce8691287c5681106b19fd594e931ad6122500334",
+14255
 ],
 "field_photos/tunnel.py": [
 "d31071ae3a91327f1184621018abb1e76596042fbbf0db8fbd527ba9677aca1b",
@@ -1398,8 +1422,8 @@
 19200
 ],
 "fleet/dock.py": [
-"56c2030bb68bb14e6fd237490fb671f522bfcf1eff12f155da9683408c253186",
-54111
+"3c59950a8396ddfb9b6ab2ef7c98cc1c033adb16cf28a9a54370d4f26c354110",
+55785
 ],
 "fleet/icons/bus.svg": [
 "727d00b24d1968ab068eca6340e62404b593033dc53a24052f2e5ed3620975d2",
@@ -1446,16 +1470,36 @@
 7778
 ],
 "fleet/replay.py": [
-"d53a3ef7ec6bd6c9502bf2a62e6c8eea4965cb3532107bcd8af282ef2e10def0",
-12929
+"81594ac4b18375479cbe9ed772bbd109efaefa8351abf22c3cb0b3cb57f501cb",
+13947
 ],
 "fleet/replay_panel.py": [
-"7589633447ae1af1da00902d8846d8a5af9a0bab833045a22045a79d5aeedde3",
-19505
+"ca7470da1c0ea3480c1f0d32afe4ca7d0f0f30f77bff8a99275b71d864e40779",
+20565
 ],
 "fleet/report.py": [
-"484cacb3f398b6378b3c03b56aef959d077bfca732685e84a57854300543a53b",
-10905
+"a8f898c59a3cc49b30dfa6b0284146197dd064c470e4f5ed8bd8a73416120e63",
+13592
+],
+"fleet/roadcache.py": [
+"1701b694f13da334c52c675f1754731208e6963af0c858460564431fb6bfcd7d",
+9189
+],
+"fleet/roadfetch.py": [
+"fc0ed37141794584bee597b352ae5a9006f99032946570c1fb29ab5cd08046f9",
+14196
+],
+"fleet/roadgraph.py": [
+"fcb9d6d4a3e9e5169024752f0afbddf8fe40857db81c6902159e652dca8485b6",
+18250
+],
+"fleet/roadmatch.py": [
+"4c313b973655456314da64e836c627c6723e094b0121cf220b9f12130c18615e",
+18952
+],
+"fleet/roads_part.py": [
+"ee8aa16b592056fe2bed7528497444d7224037ff294eeffbcb00d191d7a728fb",
+24919
 ],
 "fleet/rules_dialog.py": [
 "303d82e7525354ee4cf6563318bbf234c32c434b5b80670bbc9e2046a9a49530",
@@ -1470,8 +1514,8 @@
 12241
 ],
 "fleet/trips.py": [
-"e2eb0b3485f0c7275df7c58410c5e6b7f1afc34f0de5b3b7e2fdee1af648c92a",
-19655
+"0c4314cd945811cfec56752aeac4c331152c3de0af7bb98ee2439e37d38cb77d",
+20325
 ],
 "fleet/twin.py": [
 "38ed447c45c0b94b97df552a4cc6610c14f745dfd4f1a59b6cc2da295e860f91",
@@ -1637,6 +1681,10 @@
 "8694fda5c5b9e583ab5f58903b73fabcf533bd768c64d2e68162fb6c5be52f23",
 6897
 ],
+"gps/batforecast.py": [
+"1cb1e6ac49a30144cc168e8bea6f688e0b9dccd3a4890a400b1fb0783d04ff06",
+8289
+],
 "gps/browser.py": [
 "31a30485c3498c50bebf8c407880c2ea5c1a514caf02e31a18ed3104304a4791",
 10186
@@ -1648,6 +1696,10 @@
 "gps/export.py": [
 "217294292efe2571d5daf0b6a1fe223d2db6c7ed5080a5f9f610c56dde97b841",
 14483
+],
+"gps/geomag.py": [
+"e0979eeaf080daac61cc6aea7a75c6b786acd923b912efd3b6d89c8a5ff6608a",
+8757
 ],
 "gps/nmea.py": [
 "a35e885ba2381300177ab7dee14cd2cf374add0a4c442be58fa14d8901c7a663",
@@ -1664,6 +1716,18 @@
 "gps/trackpolicy.py": [
 "904b6a9b32e05f5af8ee4587249f0bd23df52fa7d1f1d5db4f026584b89ac513",
 14814
+],
+"gps/walkadjust.py": [
+"0e0fc76098b074dd8244e63a77aa17f82269c36d0d03e8fdc44846d7e6e4f292",
+22818
+],
+"gps/walkfit.py": [
+"1638a64eb5408355987a3d06aeb7b75912a5ce616ea4b8d1dc94162e42e9308e",
+25635
+],
+"gps/walkpolicy.py": [
+"b983a141a9ed3ce7c0246bd9b8863ab01b0eda8418f34dcae584ba84b27c8b17",
+30306
 ],
 "health/__init__.py": [
 "bf502b2e910bd713d52461dafd09a7269808579b89110b4f2ff77440efc671ca",
@@ -1698,32 +1762,32 @@
 7907
 ],
 "i18n/ar.json": [
-"3390de57a5a32388e93d408886dc37c67453b87c972d46180a53e872416cdef6",
-1376755
+"04f5b12016da222b260595f3e53b020804cd80196b12769f7cdb026245ee190e",
+1395928
 ],
 "i18n/es.json": [
-"071dac767d5ffb242e22a5de92a710fc4388aedf25b8bcf17f6935afd4971778",
-1160621
+"4bcb3539b46c042c8c33e40e242dbeeac72ef4af55354207bb41b964c2637f75",
+1167537
 ],
 "i18n/fa.json": [
-"1da39ee51627a1ee310974a53c2a499b1601032fed9d2845764093496f63d596",
-1426849
+"1546b72a4e39e68b6615cf49a84ddd7798de50c4fd770d78b7ed1d7dbd9b2673",
+1435246
 ],
 "i18n/fr.json": [
-"064bb0e88390402f2b62cc148ca6877db50d276487ac8f64e649f6145a88235f",
-1199227
+"d50adc47addfbab197a6e41bc07715d67712088b16255554430c576a7e5286a8",
+1206445
 ],
 "i18n/pt_BR.json": [
-"85e5b35691682b7795f9853e429bb3e65183ffaa2474638bb3a7081ddbd7f187",
-1154126
+"319cc4f6b5dcb1116b839831414aee048eb015ff4c14ddcafa38c25210719052",
+1160942
 ],
 "i18n/synonyms/ar.json": [
 "0789ddf571bcf204852b08e09fccc9aa9e44863cd070e2849c7a5509e54e633d",
 91752
 ],
 "i18n/tr.json": [
-"b669e902b7f67df4c45f35b1d81c13e1211206a300d15097e66a6737efc60da0",
-1148149
+"eca16dae0731fd669e077a7f0c64dce37f3271ef7df415cb31d59053eb8089b0",
+1155031
 ],
 "icons.py": [
 "c9290dc8170d79b435b4bc1e9e3ff53789c5879bbdf5c6dbe958970cf6191dab",
@@ -9950,7 +10014,7 @@
 12211
 ],
 "version.py": [
-"b09ef9310f27446b271c71a98d33ee2e3b2f93999a83302918ed84b3f513edc4",
+"5a815b05bf2a29f0a07a38cae3d6fcb42077df5c7bdfb1d7f964a1acb6ffb49b",
 2023
 ],
 "watermark/__init__.py": [
@@ -9996,10 +10060,10 @@
 },
 "format": "biruni-update",
 "notes": {
-"ar": "لوحة «المركبات»: لكل مركبة شكل حسب نوعها (سيارة، بيك أب، شاحنة، حافلة، معدّة ثقيلة، دراجة نارية) ولون تختاره، ومسار حيّ خلفها على الخريطة. أماكن مسمّاة مع تنبيه عند الوصول والمغادرة، وتنبيه للحركة خارج ساعات العمل، وحدّ سرعة لكل نوع مركبة، وتجاهل التوقف داخل الأماكن. تبويب «إعادة العرض» يعرض حركة المركبات خلال يوم كامل بشريط زمني. تقرير Excel يضم نوع المركبة وزيارات الأماكن وعدد كل نوع من التنبيهات، وصار صحيحًا للأيام السابقة أيضًا.",
-"en": "Vehicles panel: each vehicle has an icon for its type (car, pickup, truck, bus, heavy equipment, motorcycle), a colour you choose, and a live trail behind it on the map. Named places with alerts on arrival and departure, an alert for movement outside working hours, a speed limit per vehicle type, and stops inside places can be ignored. The Replay tab shows how the vehicles moved during a whole day with a time slider. The Excel report has the vehicle type, place visits and the count of each kind of alert, and is now right for earlier days too."
+"ar": "صفحة الهاتف: شريط دائم يبيّن عدد العناصر التي لم تصل إلى المكتب بعد وعمر أقدمها، وزر «حفظ عمل اليوم في ملف» يحفظه على أجزاء دون حذف شيء من الهاتف. اتجاه الكاميرا يُسجَّل مع كل صورة، مغناطيسيًا وحقيقيًا بعد تصحيح الانحراف المغناطيسي بنموذج WMM2025، ويظهر سهم الاتجاه على الخريطة وفي التقرير وملف Excel. فحص جودة الصورة عند التصوير: ينبّه إلى الصورة المظلمة أو المهتزة أو قليلة التفاصيل، ويوقف المساح فقط إذا كانت العدسة مغطاة. وضع المشي أُعيد بناؤه: المسار بين قراءات GPS يُصحَّح على عدة قراءات معًا مع نصف قطر للخطأ، والقراءة التي لا تفسّرها الخطوات يُنبَّه عليها ولا تُحذف. يلزم تطبيق أندرويد 0.6.0 من الموقع.",
+"en": "Phone page: a strip that always shows how many items have not reached the office yet and the age of the oldest, and a Save today's work to a file button that saves it in parts without deleting anything from the phone. The camera direction is recorded with each photo, magnetic and true after the WMM2025 declination, and its arrow shows on the map, in the report and in the Excel file. A picture-quality check at capture: it warns of a dark, shaken or low-detail picture, and stops the surveyor only when the lens is covered. Walk mode rebuilt: the path between GPS readings is adjusted over several readings together, with an error radius, and a reading the steps cannot explain is flagged, never dropped. It needs the Android app 0.6.0 from the website."
 },
-"published": "2026-12-17T22:56:31+00:00",
-"seq": 1797548190,
-"version": "0.5.6"
+"published": "2026-12-18T18:19:55+00:00",
+"seq": 1797617991,
+"version": "0.5.7"
 }
