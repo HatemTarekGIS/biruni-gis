@@ -33,6 +33,8 @@ MAX_GOT = 50_000
 MAX_ENV_AGE_MS = 10 * 24 * 3600 * 1000   # 10 days: a long weekend or holiday with the office shut
 MAX_ENV_AHEAD_MS = 15 * 60 * 1000
 MAX_CLOCK_DRIFT_MS = 30 * 24 * 3600 * 1000
+FRESH_ENV_MS = 120_000   # an envelope this close to the office clock was sealed just now: its `sk` can be trusted
+MIN_DRIFT_MS = 60_000    # a negative drift smaller than this is delay and jitter, not a clock error
 
 
 def b64u(data):
@@ -179,7 +181,7 @@ class Ladder:
             return [], None
         d, e, bl = env["d"], env["e"], env.get("bl", 0)
         env_ts = float(env["ts"])
-        drift_ms = now_ms - env_ts if abs(now_ms - env_ts) <= MAX_CLOCK_DRIFT_MS else 0.0
+        corr_ms = self._correction(env, env_ts, now_ms)
         bl = max(0, bl) if type(bl) is int else 0
         lo = env.get("lo", 1)
         lo = lo if type(lo) is int and lo >= 1 else 1
@@ -203,15 +205,19 @@ class Ladder:
                 self._mark_seen(st, seq)
                 pos_in = pos
                 raw_pt = pos.get("t")
-                if isinstance(raw_pt, (int, float)) and not isinstance(raw_pt, bool) and math.isfinite(raw_pt):
-                    if abs(drift_ms) > 60_000 and abs(env_ts - raw_pt) <= MAX_ENV_AGE_MS:
-                        pos_in = dict(pos, t=int(round(raw_pt + drift_ms)))
+                ck = 0
+                if corr_ms and isinstance(raw_pt, (int, float)) and not isinstance(raw_pt, bool) and math.isfinite(raw_pt):
+                    if abs(env_ts - raw_pt) <= MAX_ENV_AGE_MS:
+                        ck = int(round(corr_ms))
+                        pos_in = dict(pos, t=int(round(raw_pt + corr_ms)))
                 cleaned = clean(pos_in)
                 if cleaned is None:
                     continue
                 res = resolve(cleaned)
                 if res is None:
                     continue
+                if ck:
+                    res["ck"] = ck     # what was added to the phone's own time, kept on the stored line
                 res["seq"] = seq
                 res["via"] = via
                 if not res.get("route") and via in ROUTES:
@@ -256,6 +262,26 @@ class Ladder:
         }
         ack.update(self._ack_extra(d, e, env.get("n")))
         return accepted, self.seal(ack)
+
+    @staticmethod
+    def _correction(env, env_ts, now_ms):
+        """Milliseconds to add to the items' own times (0 = keep them as the phone wrote them).
+
+        With `sk` (a page or app that says how much skew it added to `ts`): items are on the phone's raw clock and
+        `ts` is raw + sk, so raw + sk is the corrected time - but only while the envelope is fresh (its `ts` within
+        FRESH_ENV_MS of this clock), because a stale one cannot be told from a late delivery.
+        Without `sk` (older phones): the gap between this clock and `ts` cannot be told from a stale skew or a late
+        delivery, so a positive drift is never added; only a `ts` ahead of this clock (inside what _valid_env lets
+        through) is taken back, as before."""
+        sk = env.get("sk")
+        if isinstance(sk, (int, float)) and not isinstance(sk, bool) and math.isfinite(sk) and abs(sk) <= MAX_CLOCK_DRIFT_MS:
+            if abs(now_ms - env_ts) <= FRESH_ENV_MS and abs(sk) > 0:
+                return float(sk)
+            return 0.0
+        drift = now_ms - env_ts
+        if drift < -MIN_DRIFT_MS and abs(drift) <= MAX_CLOCK_DRIFT_MS:
+            return float(drift)
+        return 0.0
 
     def _ack_extra(self, d, e, rn):
         """The vehicle fields of an ack (contract section 4): rn = the nonce of the envelope answered, th = tunnel
