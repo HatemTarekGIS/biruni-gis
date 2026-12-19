@@ -167,7 +167,10 @@ class Sources:
                     if re.fullmatch("[a-z_][a-z_0-9]*", key):
                         self.refs[key].append(i)
         counts = Counter(x for edges in self.graph.values() for x in edges)
-        self.hubs = {x for x, n in counts.items() if n >= 25} | {"plugin", "ribbon", "shell"}
+        # a file that is a part of its own on the map (mindmap_extra.json names it) is never mere shared ground
+        own = {g for row in json.loads(read(HERE / "mindmap_extra.json")) if len(row["globs"]) == 1 for g in row["globs"]}
+        self.hubs = {x for x, n in counts.items() if n >= 25 and self.files[self.modules[x]]["path"] not in own}
+        self.hubs |= {"plugin", "ribbon", "shell"}
         self.targets()
 
     def context(self, m):
