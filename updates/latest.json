@@ -1,5 +1,5 @@
 {
-"expires": 1801508427,
+"expires": 1801611238,
 "files": {
 "__init__.py": [
 "daa72be6b7bc917c4355db40e16293ec753394afd11c6dc34c36f25bfb6e30cd",
@@ -1058,8 +1058,8 @@
 29130
 ],
 "field_photos/backup_intake.py": [
-"0fc55535a673ef958bfbe08693ab2542c8a8a85b8771a2034471d07529f3a811",
-8090
+"79f456dccea816c29b2fa62d22a16a58aaedba045edad5a1d6605eb30c1eb183",
+8146
 ],
 "field_photos/brand.py": [
 "d1a8a2c8c2f5f41d6531f6543a5ba82ed7f8f9e855776c1aea8fb6e8b735906a",
@@ -1070,8 +1070,8 @@
 15798
 ],
 "field_photos/bridge.py": [
-"f73299d133940c0a3711e6d46e57fb6fbf54f70418fec0a478905e05db68bb09",
-124982
+"84d93406ecd70c1eb078243f0adae9a4fb8c3c82d7351b05e0c6df18038a2cc4",
+125049
 ],
 "field_photos/bridge_host.py": [
 "51f7770104b9adfd97d174c176f0960f73b9fa1571d2910ddb6c332db922a445",
@@ -1142,28 +1142,28 @@
 12137
 ],
 "field_photos/dock.py": [
-"4ccda174e5ce301c03bf4ab55269ba52f87be32fd5d618b04b9b959026600252",
-210876
+"ae7344d18040d23ba9260b8668d646c86fa439b623ad99e39c6215ab05caafe4",
+217904
 ],
 "field_photos/drive.py": [
-"a5e856d1592f5e6359b3e6966b5824a2fb3cd70a9d196664ea0b7aaae60dbb5a",
-24716
+"ad504e4532612c4538244c8bbde4d9579c1d93341341a4986d962737514f6190",
+26107
 ],
 "field_photos/drive_guide.py": [
 "ff03dada51ea52562884f898ce7c4a0fd6905ae6a029c538a5640169fb6a0051",
 7325
 ],
 "field_photos/drive_page.py": [
-"ad4a478523d206d583b0955a76a51fd1a19a064b3254df20444e4887fb5109a4",
-44075
+"acb2ecbbb2de94fe5b727746a6679ae2e03282e173341486762daaf984854522",
+44920
 ],
 "field_photos/drive_return.py": [
 "a14ba7e360ac7117e8a4bf7adead115e5522dce9471cea4a5f9b1d2ac4cfae5e",
 5684
 ],
 "field_photos/emergency.py": [
-"d8c46ef06f40f022ea38e0f0af34786cda432ff283e7a4dd8f1e2899cc42d6e6",
-7378
+"784815979b8838439e8985a556fc319e679248e68b808c3527d3f092ec81ae08",
+7510
 ],
 "field_photos/envelope.py": [
 "9fd0bd89056ea61e6083d57761a1748a7f92de2338638ff67c8ac57cccc46d31",
@@ -1182,16 +1182,16 @@
 16455
 ],
 "field_photos/handover.py": [
-"305eafc47081de22ad83f924a6554ab74c3a8b7960f6e9b2a1abf38dbeba3ed0",
-17777
+"13ced7c6c218b88a5763a316c1397a835d21187c2305c4a007e43bca0bd6e872",
+18783
 ],
 "field_photos/heading.py": [
 "94c056f750ded1f4e06d4064ea8d2264c930d04d4db2e5b50e1b9e9535d62c75",
 4162
 ],
 "field_photos/keys_dialogs.py": [
-"394885965f01d1c071e5d8e561c71ef1e14f870ab09cbad6381a94ff402e7f6b",
-16249
+"fec7f1a3d4fcc3bc1584828d220627f8b81a3ddf4196cee081e6b6a648c4d180",
+16485
 ],
 "field_photos/ladder.py": [
 "311f13152be95b655e9f8df20b24af1d328fa969cd33054c36ab72cf7ba3aa92",
@@ -1242,8 +1242,8 @@
 97903
 ],
 "field_photos/page_export.py": [
-"22a7450032d3e472beb52e58b115b40f665512ac85d9ed6d78dff81fc2f3cbbd",
-19598
+"e571331c56efe5ffd86699a0ff8b1d7fb2b5140a06c7d19e0b1ddf4dbc6444e2",
+19767
 ],
 "field_photos/page_gnss.py": [
 "fcc3edf80ad66423f175e2aaac225577c1a7a3abcc84ca4922e040c3a0dc1750",
@@ -1262,8 +1262,8 @@
 15803
 ],
 "field_photos/page_safe.py": [
-"e152d61040cfd842d5442632a9b4f2be05c35b7938fd8190d9fd4f15fbb113eb",
-41208
+"64d97df508823ce0920838506afa82014c0df560361e347408c1e0dd66666569",
+41179
 ],
 "field_photos/page_scan.py": [
 "54defc65f31a60e375fc77fd1fbce6f87117650072c364495f7bbc31613ffe43",
@@ -1289,6 +1289,10 @@
 "720b2d62eac849f46198533c1ca9852c68d29d52e280862d4f828eee7bf2d768",
 3199
 ],
+"field_photos/plain.py": [
+"d0b4c23d3472a8625f18fc8ba504bafc7a5eda5028bf35001225b9412eea0e22",
+6605
+],
 "field_photos/policy.py": [
 "77931d8b3d346139b5af511b36c5d8ac5262c5f8cac8fcdde262f4fc0b0d9c58",
 15951
@@ -1298,8 +1302,8 @@
 9326
 ],
 "field_photos/recipients.py": [
-"8f09139d1024eba3a33f0ed67cfd4a21b9c717fa407ad7ad147eb5eaa1a4e583",
-15506
+"5c97aeeb1af998f998f6e70d812d411411f9d79ee4448e4973d20d4b19c1adcd",
+18448
 ],
 "field_photos/relay_pool.py": [
 "99ced8528d78ea9f3b1f7d0d8841fcf7851f6e262e36b6b0f7bcbad8cf5ec101",
@@ -1314,8 +1318,8 @@
 4203
 ],
 "field_photos/server.py": [
-"63c0f11cdf1097b11e96beb3544bf225e0b7a54c51cbc871ce397533ca428d3e",
-310380
+"49a405d4ad20aa09177ec863fce5dabc0ff40a682a4a3f01fa78cde843d1eb38",
+315334
 ],
 "field_photos/shift_layer.py": [
 "ea08c5cd684a3c1cd7ef1ebc268fa3c93627efa87eddb7c0378a572b9f063e2c",
@@ -1734,8 +1738,8 @@
 1173
 ],
 "health/checks.py": [
-"d25eedd869a28cac8126863ddeeaf8ea4e2935ad0295afc6634bca731cbbdc0d",
-30875
+"ee8060a77e5b247af526e988ba428bb7c251f03a5193a77eaae905e774ae93f5",
+31757
 ],
 "health/dialog.py": [
 "7c49910f62593768e83662a3a43b59ae7f27a363016159686978f0a4a6be202a",
@@ -1762,32 +1766,32 @@
 7907
 ],
 "i18n/ar.json": [
-"04f5b12016da222b260595f3e53b020804cd80196b12769f7cdb026245ee190e",
-1395928
+"bf269df39060ef00ce9bd0260b7d776dd468f37a8bb50104ea1bbf679115dbc0",
+1402399
 ],
 "i18n/es.json": [
-"4bcb3539b46c042c8c33e40e242dbeeac72ef4af55354207bb41b964c2637f75",
-1167537
+"6d295f1c0a8f8d9a9cb5a4df8c337439f5d7a70a91ffe6e5b90011f1ab904273",
+1173281
 ],
 "i18n/fa.json": [
-"1546b72a4e39e68b6615cf49a84ddd7798de50c4fd770d78b7ed1d7dbd9b2673",
-1435246
+"95b89ba0b5f05963245db12073c8988ac015a32c02c7697463a0ef3e1f5e076a",
+1442584
 ],
 "i18n/fr.json": [
-"d50adc47addfbab197a6e41bc07715d67712088b16255554430c576a7e5286a8",
-1206445
+"fda9cdd3bdc99dc5896676199167d4c07581ff3d341c192f0afe59536a608769",
+1212437
 ],
 "i18n/pt_BR.json": [
-"319cc4f6b5dcb1116b839831414aee048eb015ff4c14ddcafa38c25210719052",
-1160942
+"90bbd459514cbcb00bad5abc96e095b4d7f4dc46106e47465bc421cc5655c8e4",
+1166660
 ],
 "i18n/synonyms/ar.json": [
 "0789ddf571bcf204852b08e09fccc9aa9e44863cd070e2849c7a5509e54e633d",
 91752
 ],
 "i18n/tr.json": [
-"eca16dae0731fd669e077a7f0c64dce37f3271ef7df415cb31d59053eb8089b0",
-1155031
+"4b7d35fc2366def13250cf264e1196e508c9a42a436741ad8d9a399a22bf4c11",
+1160704
 ],
 "icons.py": [
 "c9290dc8170d79b435b4bc1e9e3ff53789c5879bbdf5c6dbe958970cf6191dab",
@@ -10014,7 +10018,7 @@
 12211
 ],
 "version.py": [
-"09b7584ece082908de0b1c1bf8bf24ea8b4a7fcfe980bc580a511252eaf4a6ae",
+"22b2e4849c694b5eec33b57a86b5d7520d4c669cf24d58460d841b1f9c4f34e5",
 2023
 ],
 "watermark/__init__.py": [
@@ -10060,10 +10064,10 @@
 },
 "format": "biruni-update",
 "notes": {
-"ar": "إصلاح: «مشروع جديد» كان يتوقف برسالة خطأ بعد سؤال حفظ المشروع الحالي، فلا يُنشأ المشروع. صار يعمل كالمعتاد، وكذلك كل النوافذ التي تسأل سؤالًا آخر بعد إغلاقها.",
-"en": "Fix: New project stopped with an error after the question about saving the current project, and no project was made. It works as usual again, and so does every window that asks another question after it closes."
+"ar": "تشفير الصور صار اختيارًا للمكتب: الصور العادية هي الموصى بها، فتصل إلى Google Drive صورًا تُفتح مباشرة، أو الصور المشفّرة التي لا يفتحها إلا برنامج المكتب. المكاتب العاملة الآن تبقى على التشفير حتى تختار، ويظهر لها تنبيه مرة واحدة، والمكاتب الجديدة تبدأ بالصور العادية. وتبقى المواقع والورديات والمركبات مشفّرة دائمًا، وتُفتح الصور المشفّرة السابقة كما كانت.",
+"en": "Photo encryption is now the office's choice: normal pictures (recommended), which reach Google Drive as pictures that open directly, or encrypted photos that only the office's Biruni can open. Offices already at work stay encrypted until they choose, and see one notice; new offices start with normal pictures. Positions, shifts and vehicles always stay encrypted, and photos encrypted earlier still open."
 },
-"published": "2026-12-18T19:00:28+00:00",
-"seq": 1797620427,
-"version": "0.5.8"
+"published": "2026-12-19T23:33:59+00:00",
+"seq": 1797723238,
+"version": "0.5.9"
 }
