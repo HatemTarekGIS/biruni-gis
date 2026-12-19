@@ -194,7 +194,7 @@
 <circle cx="204" cy="28" r="9" fill="#1fc2ad"/><text x="204" y="32" fill="#06242b" font-size="11.5" font-weight="800" text-anchor="middle">2</text>
 <path d="M242,70 h32 a10,10 0 0 0 1,-19.6 a15,15 0 0 0 -28.5,-3 a11.5,11.5 0 0 0 -4.5,22.6 z" fill="none" stroke="#7fe3d4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M256,62 l4,-5 l4,5 M260,57 v10" fill="none" stroke="#7fe3d4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="260" y="108" fill="#ffffff" font-size="15" font-weight="800" text-anchor="middle">Google Drive</text>
-<text x="260" y="129" fill="#9bd3cc" font-size="11.5" text-anchor="middle">Encrypted copy</text>
+<text x="260" y="129" fill="#9bd3cc" font-size="11.5" text-anchor="middle">Copy in Drive</text>
 <line x1="334" y1="80" x2="359" y2="80" stroke="#7fe3d4" stroke-width="2.6"/><polygon points="366,80 357,75 357,85" fill="#7fe3d4"/>
 <rect x="370" y="14" width="140" height="132" rx="14" fill="#0f2a34" stroke="#7fe3d4" stroke-width="2.4"/>
 <circle cx="384" cy="28" r="9" fill="#1fc2ad"/><text x="384" y="32" fill="#06242b" font-size="11.5" font-weight="800" text-anchor="middle">3</text>
@@ -226,7 +226,7 @@
 
   <h2><span class="n">1</span>Who this book is for and what is inside</h2>
   <p class="lead">Biruni GIS is free geographic information system software for Windows. Built into it is the <span class="ui">Field Photos</span> tool, which turns your team's phones into field data collection devices: geo-tagged photos, form answers, job checklists and team locations on the map.</p>
-  <p>No app is required on the phone; each field member opens a web page from a QR code, and an optional Android app runs the same page (Part 3). Photos are encrypted on the phone before they leave it, and only your office PC can open them. This edition recommends <b>Google Drive</b> as the main channel for companies, and explains the alternatives when Drive does not fit.</p>
+  <p>No app is required on the phone; each field member opens a web page from a QR code, and an optional Android app runs the same page (Part 3). The office chooses whether photos are encrypted on the phone before they leave it: with normal pictures (the default for a new office) anyone who can open the office's Google Drive folder can see them, and with encrypted pictures only your office PC and the computers it adds can open them (Part 10). This edition recommends <b>Google Drive</b> as the main channel for companies, and explains the alternatives when Drive does not fit.</p>
   <p>This edition is written for version 0.3.18 of the software. The book follows the real order of work: <b>phone, then office, then report</b>.</p>
 
   <table class="who">
@@ -381,7 +381,7 @@
     </tr>
     <tr>
       <td><b>Weak signal</b></td>
-      <td>Photos wait sealed on the phone and move as soon as any channel opens: direct line, Google Drive, your organisation's cloud mailbox or a teammate's phone.</td>
+      <td>Photos wait on the phone and move as soon as any channel opens: direct line, Google Drive, your organisation's cloud mailbox or a teammate's phone.</td>
       <td>4 &amp; 11</td>
     </tr>
     <tr>
@@ -475,7 +475,7 @@
 
   <h2><span class="n">6</span>Costs that do not show up on an invoice</h2>
   <ul>
-    <li><b>Someone to run it:</b> You need at least one administrator who backs up the encryption keys, knows where the backup password is kept and checks <span class="ui">Office safety check…</span>. Losing the office PC key without a backup means photos still waiting in Google Drive can never be opened.</li>
+    <li><b>Someone to run it:</b> You need at least one administrator who backs up the encryption keys, knows where the backup password is kept and checks <span class="ui">Office safety check…</span>. If the office chose encrypted pictures, losing the office PC key without a backup means photos still waiting in Google Drive can never be opened.</li>
     <li><b>A PC that stays on:</b> Power, maintenance and a secure physical location.</li>
     <li><b>Brief team training:</b> Part 14 gives one-page cards for every situation, but getting used to names, consent and screen lock takes a few days.</li>
     <li><b>An internal policy:</b> Telling the team clearly what is collected and what is not seen, especially regarding tracking (Part 7).</li>
@@ -498,13 +498,13 @@
   </div>
 
   <h2><span class="n">1</span>Roles</h2>
-  <p class="lead">The field photos system knows four roles, plus two external service accounts that carry encrypted data without owning or reading it.</p>
+  <p class="lead">The field photos system knows four roles, plus two external service accounts that carry your data without owning it (and, with encrypted pictures, without being able to read photos).</p>
   <table class="who">
     <tr><th style="width:19%">Role</th><th style="width:34%">Who it is</th><th style="width:47%">What it holds and what it does</th></tr>
     <tr>
       <td><b>Office PC</b></td>
       <td>A Windows PC running Biruni GIS with the <span class="ui">Field Photos</span> dock open.</td>
-      <td>Holds the key that opens photos, keeps the original of every photo, and sets the tracking policy and jobs. Each PC has one office key.</td>
+      <td>Holds the key that opens encrypted photos, keeps the original of every photo, and sets the tracking policy and jobs. Each PC has one office key.</td>
     </tr>
     <tr>
       <td><b>Field member</b></td>
@@ -524,7 +524,7 @@
     <tr>
       <td><b>Google and Cloudflare accounts</b></td>
       <td>Not roles inside Biruni.</td>
-      <td>Places where encrypted bytes pass through or wait. Neither Google nor Cloudflare can open photos or hold the key (Part 13).</td>
+      <td>Places where photos pass through or wait. With encrypted pictures, neither Google nor Cloudflare can open photos or hold the key; with normal pictures, anyone who can open the office's Google Drive folder can see them (Parts 10 and 13).</td>
     </tr>
   </table>
   <div class="note">
@@ -543,7 +543,7 @@
     <tr>
       <td><b>During the day</b></td>
       <td>Every photo appears on the office map as soon as it arrives. The supervisor reads the team table: who is online and who went silent.</td>
-      <td>The member takes photos; each photo is sealed on the phone and enters the send queue. Its badge moves from waiting to cloud to office to two copies as channels open.</td>
+      <td>The member takes photos; each photo (sealed on the phone if the office chose encrypted pictures) enters the send queue. Its badge moves from waiting to cloud to office to two copies as channels open.</td>
     </tr>
     <tr>
       <td><b>No signal</b></td>
@@ -565,7 +565,7 @@
 <svg viewBox="0 0 700 200" xmlns="http://www.w3.org/2000/svg" direction="ltr" style="font-family:'Cairo',sans-serif">
 <rect x="10" y="12" width="140" height="96" rx="12" fill="#eef8f6" stroke="#0f8f80" stroke-width="1.6"/>
 <text x="80" y="44" font-size="15" font-weight="800" fill="#0b1f2a" text-anchor="middle">Phone</text>
-<text x="80" y="68" font-size="11" fill="#5b6f76" text-anchor="middle">Sealed items</text>
+<text x="80" y="68" font-size="11" fill="#5b6f76" text-anchor="middle">Waiting items</text>
 <text x="80" y="86" font-size="11" fill="#5b6f76" text-anchor="middle">waiting in browser</text>
 <rect x="190" y="12" width="140" height="96" rx="12" fill="#f4f6fb" stroke="#6b84c9" stroke-width="1.6"/>
 <text x="260" y="44" font-size="15" font-weight="800" fill="#0b1f2a" text-anchor="middle">Waiting room</text>
@@ -593,14 +593,14 @@
 
   <table>
     <tr><th style="width:21%">Place</th><th style="width:79%">What it holds and when it clears</th></tr>
-    <tr><td><b>Phone</b></td><td>Sealed items in browser storage (an in-page database), and jobs in browser local storage. Private/incognito browsing or clearing site data wipes them, and Safari on iPhone may purge them after 7 days if the page is not installed to the Home Screen (Part 13). The phone never deletes an item until a signed receipt confirms two copies.</td></tr>
+    <tr><td><b>Phone</b></td><td>Waiting items in browser storage (an in-page database), and jobs in browser local storage. Private/incognito browsing or clearing site data wipes them, and Safari on iPhone may purge them after 7 days if the page is not installed to the Home Screen (Part 13). The phone never deletes an item until a signed receipt confirms two copies.</td></tr>
     <tr><td><b>Waiting room</b></td><td>The Google Drive folder or cloud mailbox. Not an archive: Drive files move to the bin only once two copies exist outside mailboxes, and cloud mailbox files expire by rule — neither the PC nor the phone deletes them.</td></tr>
     <tr><td><b>Office PC</b></td><td>The original. Inside the photos folder (by default <code>Documents\Biruni GIS\Field photos</code>): one folder per day, the photo log <code>photos.jsonl</code>, the map layer <code>field_photos.gpkg</code>, the copy ledger <code>copies.jsonl</code>, last-seen status <code>team_seen.json</code>, the consent log <code>consents.jsonl</code>, rejections <code>rejected.jsonl</code> and blocked devices <code>blocked_devices.json</code>.</td></tr>
     <tr><td><b>Other copies</b></td><td>The second copy folder on another volume, a Backup PC, the archive folder and a Google Drive archive. Each location is added to the copy ledger only after the written file is read back and its hash is verified.</td></tr>
   </table>
 
   <div class="honest" data-honest="pc">
-    <p><b>The office PC holds the original, and the phone keeps its copy until two copies exist.</b> A photo is not safe just because it was "sent". The phone will not delete an item until a signed receipt from the office confirms two verified copies. If the office PC is lost and you have no key backup, photos still waiting in transit can never be opened (Part 10).</p>
+    <p><b>The office PC holds the original, and the phone keeps its copy until two copies exist.</b> A photo is not safe just because it was "sent". The phone will not delete an item until a signed receipt from the office confirms two verified copies. If the office chose encrypted pictures and the office PC is lost with no key backup, photos still waiting in transit can never be opened (Part 10).</p>
   </div>
 
   <h2><span class="n">4</span>Photo badges on the phone</h2>
@@ -635,7 +635,7 @@
 
   <ul>
     <li><b>iPhone:</b> The page must be installed to the Home Screen, and the Battery and Network columns stay blank (Parts 3, 7 and 16).</li>
-    <li><b>Data residency:</b> Encrypted bytes may pass through Google or Cloudflare outside your country; if your rules forbid that, use local Wi-Fi mode (Parts 4 and 11).</li>
+    <li><b>Data residency:</b> Photos may pass through, or be stored on, Google or Cloudflare servers outside your country (encrypted if the office chose encrypted pictures); if your rules forbid that, use local Wi-Fi mode (Parts 4 and 11).</li>
     <li><b>Tracking consent:</b> Field members are asked for consent and can withdraw it; this is not legal advice (Part 7).</li>
   </ul>
 
@@ -715,7 +715,7 @@
   <h3>d. Turn on Google Drive for this project</h3>
   <ol class="steps">
     <li>In the dock header, under the connection mode list, tick <span class="ui">Receive photos through Google Drive (this project)</span>. This setting is per project and stays off in other projects. The checkbox works in every mode, but phones send through Google Drive only with the Biruni bridge; in any other mode a note under the checkbox says so.</li>
-    <li>The <span class="ui">Google Drive for this project</span> confirmation window opens the first time only. Read it carefully: it asks for a company email rather than a personal one, notes that photos are encrypted on the phone for this PC so Google cannot open them, notes that file size, time and phone ID are visible, notes that files may be stored on Google servers outside your country, and notes that each file counts against the field member's own Drive quota. Then click <span class="ui">Turn on</span>. If the dock has not been started, it then takes you to the Google Drive card on the <span class="ui">Setup</span> tab.</li>
+    <li>The <span class="ui">Google Drive for this project</span> confirmation window opens the first time only. Read it carefully: it asks for a company email rather than a personal one, notes that, if the office chose encrypted pictures, photos are encrypted on the phone for this PC so Google cannot open them, notes that file size, time and phone ID are visible, notes that files may be stored on Google servers outside your country, and notes that each file counts against the field member's own Drive quota. Then click <span class="ui">Turn on</span>. If the dock has not been started, it then takes you to the Google Drive card on the <span class="ui">Setup</span> tab.</li>
     <li>The next dialog may ask for the Google Drive account owner's name and work email to record who owns the account. Fill them in and continue.</li>
   </ol>
   <div class="two">
@@ -735,7 +735,7 @@
   </div>
 
   <h3>f. Back up the key</h3>
-  <p>Photos uploaded to Google Drive are locked to this PC's key. If that key is lost — through reinstalling Windows, replacing the disk or switching to another Windows user account — nobody can ever open photos still waiting in Google Drive. For that reason, the dock displays a warning until a backup exists.</p>
+  <p>If the office chose encrypted pictures, photos uploaded to Google Drive are locked to this PC's key. If that key is lost — through reinstalling Windows, replacing the disk or switching to another Windows user account — nobody can ever open photos still waiting in Google Drive. For that reason, the dock displays a warning until a backup exists. With normal pictures nothing depends on the key, but the backup still keeps the same QR codes working on a new computer.</p>
   <ol class="steps">
     <li>Click <span class="ui">Back up keys…</span> on the Google Drive card of the <span class="ui">Setup</span> tab (the button disappears there once the key is backed up), or in the <span class="ui">Keys and recipients</span> card of the <span class="ui">Safety</span> tab.</li>
     <li>Enter a strong password of at least 10 characters (common words and simple sequences are rejected), re-enter it, and click <span class="ui">Back up…</span>. The dialog warns: <span class="ui">Nobody can recover this password.</span></li>
@@ -810,7 +810,7 @@
 
   <h2><span class="n">4</span>First photo</h2>
   <ol class="steps">
-    <li>Tap <span class="ui">Take a photo</span> and capture a test shot. Add a note if you like. The photo is sealed and saved on the phone immediately.</li>
+    <li>Tap <span class="ui">Take a photo</span> and capture a test shot. Add a note if you like. The photo is saved on the phone immediately (sealed first, if the office chose encrypted pictures).</li>
     <li>In the office, a small preview appears on the map within seconds if the direct line is open. Once the office picks up the original from Google Drive after sync (around 15 seconds after Drive for desktop downloads it), the full original replaces the preview.</li>
     <li>Watch the badge on the photo card move from <span class="ui">Saved on the phone</span> to the cloud icon, then <span class="ui">Reached the office (1 copy)</span>, and finally <span class="ui">✓✓ Protected (2 copies)</span>. With a second copy folder configured, it reaches two copies shortly after intake.</li>
   </ol>
@@ -873,7 +873,7 @@
     <tr><td><b>No Biruni server</b></td><td>Photos travel from the field member's Google account into a folder shared by the office, and the office PC reads them from Drive for desktop. Biruni never stores your photos and has no way to read them.</td></tr>
     <tr><td><b>Works when the office is off</b></td><td>Each photo uploads straight from the phone to Drive. When the office opens Biruni and clicks <span class="ui">Start receiving photos</span>, it scans the synced folder every 15 seconds and imports everything new.</td></tr>
     <tr><td><b>Originals via Drive, previews via the line</b></td><td>Once a phone is linked to Drive, <b>every</b> original photo goes through Drive even if the direct line is open. The direct line carries only a small preview (up to 720 px on the long side) so the photo shows on the map right away; when the original arrives from Drive, it replaces the preview in the same record.</td></tr>
-    <tr><td><b>Encrypted on the phone</b></td><td>Every photo, together with its coordinates and notes, is sealed on the phone for the office PC. Neither Google nor anyone viewing the folder can open it.</td></tr>
+    <tr><td><b>Encrypted on the phone, if the office chooses</b></td><td>With encrypted pictures, every photo, together with its coordinates and notes, is sealed on the phone for the office PC, and neither Google nor anyone viewing the folder can open it. With normal pictures (the default for a new office), anyone who can open the folder can see the photos.</td></tr>
     <tr><td><b>Narrow permission</b></td><td>The page requests only one scope, <code>drive.file</code>: Biruni can touch only files and folders it created or that the member explicitly chose — it never sees the rest of their Drive.</td></tr>
     <tr><td><b>Ticked in any mode, sent with the bridge</b></td><td>The <span class="ui">Receive photos through Google Drive (this project)</span> checkbox in the dock header can be ticked in all three modes, and the office receives what is in the Google Drive folder in every mode. But phones send through Google Drive only with the Biruni bridge; in any other mode a note under the checkbox says so (picture in Section 11).</td></tr>
   </table>
@@ -881,12 +881,12 @@
 <svg viewBox="0 0 700 190" xmlns="http://www.w3.org/2000/svg" direction="ltr" style="font-family:'Cairo',sans-serif">
 <rect x="10" y="12" width="140" height="92" rx="12" fill="#eef8f6" stroke="#0f8f80" stroke-width="1.6"/>
 <text x="80" y="44" font-size="15" font-weight="800" fill="#0b1f2a" text-anchor="middle">Phone</text>
-<text x="80" y="68" font-size="11" fill="#5b6f76" text-anchor="middle">Seals the photo</text>
+<text x="80" y="68" font-size="11" fill="#5b6f76" text-anchor="middle">Prepares the photo</text>
 <text x="80" y="86" font-size="11" fill="#5b6f76" text-anchor="middle">uploads with member account</text>
 <rect x="190" y="12" width="140" height="92" rx="12" fill="#f4f6fb" stroke="#6b84c9" stroke-width="1.6"/>
 <text x="260" y="44" font-size="15" font-weight="800" fill="#0b1f2a" text-anchor="middle">Google Drive</text>
 <text x="260" y="68" font-size="11" fill="#5b6f76" text-anchor="middle">Shared office folder</text>
-<text x="260" y="86" font-size="11" fill="#5b6f76" text-anchor="middle">sealed files only</text>
+<text x="260" y="86" font-size="11" fill="#5b6f76" text-anchor="middle">photo files only</text>
 <rect x="370" y="12" width="140" height="92" rx="12" fill="#f4f6fb" stroke="#6b84c9" stroke-width="1.6"/>
 <text x="440" y="44" font-size="15" font-weight="800" fill="#0b1f2a" text-anchor="middle">Drive for desktop</text>
 <text x="440" y="68" font-size="11" fill="#5b6f76" text-anchor="middle">Syncs the folder</text>
@@ -894,7 +894,7 @@
 <rect x="540" y="12" width="150" height="92" rx="12" fill="#0b1f2a" stroke="#1fc2ad" stroke-width="2"/>
 <text x="615" y="44" font-size="15" font-weight="800" fill="#ffffff" text-anchor="middle">Biruni at the office</text>
 <text x="615" y="68" font-size="11" fill="#bfeee6" text-anchor="middle">Checks every 15 s</text>
-<text x="615" y="86" font-size="11" fill="#bfeee6" text-anchor="middle">opens with its key</text>
+<text x="615" y="86" font-size="11" fill="#bfeee6" text-anchor="middle">reads the photos</text>
 <g stroke="#0f8f80" stroke-width="2.4" fill="#0f8f80">
 <line x1="154" y1="58" x2="180" y2="58"/><polygon points="187,58 177,53 177,63"/>
 <line x1="334" y1="58" x2="360" y2="58"/><polygon points="367,58 357,53 357,63"/>
@@ -948,11 +948,11 @@
     <li>The office shares <code>biruni-photos-…</code> with the member's Google account as an Editor (Section 2).</li>
     <li>The member opens the photo page on their phone, taps <span class="ui">Link Google Drive</span>, signs into Google and approves the request.</li>
     <li>They tap <span class="ui">Choose the office folder</span> and pick the folder matching the name shown on the card — once only.</li>
-    <li>Once the card reads <span class="ui">Linked. Every photo goes to the office's Google Drive folder. When the computer is in reach, it shows a small copy at once.</span>, the member takes photos as usual.</li>
+    <li>Once the card reads <span class="ui">Linked. Every photo goes to the office's Google Drive folder. When the computer is in reach, it shows a small copy at once.</span>, the member takes photos as usual. A second line on the card tells the member how the office keeps its photos: <span class="ui">This office receives photos as normal pictures; people with access to its Google Drive folder can see them.</span> or <span class="ui">This office encrypts its photos: only the office's computers can open them.</span></li>
   </ol>
   <table class="fix">
     <tr><th style="width:36%">What the card says</th><th style="width:26%">What it means</th><th style="width:38%">What to do</th></tr>
-    <tr><td><span class="ui">Link Google Drive and every photo goes to the office's Google Drive folder, locked so that only the office computer can open it.</span></td><td>Account not linked yet.</td><td>Tap <span class="ui">Link Google Drive</span> and sign in.</td></tr>
+    <tr><td><span class="ui">Link Google Drive and every photo goes to the office's Google Drive folder.</span></td><td>Account not linked yet.</td><td>Tap <span class="ui">Link Google Drive</span> and sign in.</td></tr>
     <tr><td><span class="ui">The office shared a folder named biruni-photos-4f2a9c1b7d3e5a60 with your Google account. Choose it once.</span></td><td>Account linked, folder not chosen yet.</td><td>Tap <span class="ui">Choose the office folder</span> and pick the folder with that exact name.</td></tr>
     <tr><td><span class="ui">Linked. Every photo goes to the office's Google Drive folder. When the computer is in reach, it shows a small copy at once.</span></td><td>Ready. Normal working state.</td><td>Nothing — take photos.</td></tr>
     <tr><td><span class="ui">Sending to Google Drive…</span></td><td>Photos are uploading right now.</td><td>Keep the page open.</td></tr>
@@ -1052,7 +1052,7 @@
 
   <h2><span class="n">9</span>Data residency</h2>
   <div class="honest" data-honest="resid">
-    <p><b>Encrypted bytes may be stored outside your country.</b> Photos are uploaded to Google servers that may sit abroad. Google cannot read the photos because they are sealed for your office PC, but Google does see file and folder names, sizes, upload timestamps, both Google accounts and the photo ID. If your organisation is legally required to keep even encrypted data inside the country — such as under GEOSA regulations in Saudi Arabia — obtain prior approval or use local mode <span class="ui">Phone nearby (same Wi-Fi or the phone's hotspot)</span> without Drive (Part 11).</p>
+    <p><b>Photos may be stored outside your country.</b> Photos are uploaded to Google servers that may sit abroad. With encrypted pictures, Google cannot read the photos because they are sealed for your office PC; with normal pictures, anyone who can open the office's Drive folder can see them. Either way Google does see file and folder names, sizes, upload timestamps, both Google accounts and the photo ID. If your organisation is legally required to keep even encrypted data inside the country — such as under GEOSA regulations in Saudi Arabia — obtain prior approval or use local mode <span class="ui">Phone nearby (same Wi-Fi or the phone's hotspot)</span> without Drive (Part 11).</p>
   </div>
 
   <h2><span class="n">10</span>Positions through Drive</h2>
@@ -1062,7 +1062,7 @@
   <ul>
     <li><b>Status line:</b> While scanning, <span class="ui">Checking Google Drive…</span>, followed by <span class="ui">Google Drive checked at 09:41:05. Received: 3. Refused: 0.</span> Any refusal reasons are logged in <code>rejected.jsonl</code>.</li>
     <li><b>Route column:</b> In the team table, the route shows <span class="ui">Google Drive</span> for items that arrived through Drive, distinguishing them from direct-line deliveries.</li>
-    <li><b>Key warning:</b> Until the key is backed up, the Google Drive card on the <span class="ui">Setup</span> tab shows <span class="ui">This computer's key is not backed up. If it is lost, photos waiting in Google Drive can never be opened.</span></li>
+    <li><b>Key warning:</b> Until the key is backed up, the Google Drive card on the <span class="ui">Setup</span> tab shows <span class="ui">This computer's key is not backed up. If it is lost, photos waiting in Google Drive can never be opened.</span> This matters only if the office chose encrypted pictures; with normal pictures the card hides it once no encrypted photo has arrived for 30 days.</li>
   </ul>
   <div class="two">
     <figure><img src="images/fieldbook/en/fb-team-route-drive.png" alt="Team table showing Google Drive in the Route column"><figcaption>The <span class="ui">Arrives via</span> column shows how photos arrived.</figcaption></figure>
@@ -1077,7 +1077,7 @@
     <tr><td>Photo reaches Drive but does not appear in the office</td><td>The office did not click <span class="ui">Start receiving photos</span>, Biruni is closed, or Drive for desktop has not synced yet.</td><td>Start the dock and wait for sync. Photos wait safely in Drive.</td></tr>
     <tr><td>File appears under Refused</td><td>Blocked device, revoked personal QR code or an incomplete download.</td><td>See Part 5. Refused files are re-read once the member is restored to the team.</td></tr>
     <tr><td>New QR code issued while photos wait in Drive</td><td><span class="ui">Replace QR code</span> was clicked after photos were uploaded under the old code.</td><td>The office will not import them. Avoid changing the code while photos are still waiting in Drive.</td></tr>
-    <tr><td>After moving to a new PC, waiting photos will not open</td><td>The office key was not restored.</td><td>Run <span class="ui">Restore keys from backup…</span> with your backup file and password (Part 10).</td></tr>
+    <tr><td>After moving to a new PC, waiting encrypted photos will not open</td><td>The office key was not restored.</td><td>Run <span class="ui">Restore keys from backup…</span> with your backup file and password (Part 10).</td></tr>
   </table>
 
   <div class="scenario">
@@ -1155,7 +1155,7 @@
     <li>The name box is pre-filled and locked, and every submission carries their personal secret.</li>
     <li>The office PC stores the secrets in <code>surveyor_keys.json</code>. Any photo without a valid secret is refused.</li>
     <li>The office attributes each photo itself using a device ID starting with <code>srv_</code> derived from the credential inside the photo, never trusting what the phone typed. A phone cannot impersonate a colleague, and clearing browser data does not bypass this.</li>
-    <li>The name and credential sit inside the sealed envelope before encryption, so no intermediate channel can tamper with them.</li>
+    <li>With encrypted pictures, the name and credential sit inside the sealed envelope before encryption; with normal pictures they are covered by a tag that only a phone with that code can make. Either way no intermediate channel can tamper with them.</li>
   </ul>
   <div class="tip">
     <p><b>Replacing or revoking a code.</b> Right-click the member in the team table and choose <span class="ui">New QR code for this field member</span>. The office issues a fresh code and invalidates the old one without disturbing anyone else: <span class="ui">Issued a new QR code for Layla; their old QR code is now invalid.</span> Anything uploaded with the revoked code is refused and stays on the phone with its reason — by default <span class="ui">Field member QR code revoked</span>.</p>
@@ -1175,7 +1175,7 @@
   </div>
   <p>Nothing is erased on the blocked phone: items stay there with the refused badge (state 9) and will upload if the device is later unblocked. Block a missing device promptly, then issue a new personal QR code for the replacement phone.</p>
   <div class="note">
-    <p><b>Blocking acts on the office PC only.</b> Biruni does not remotely wipe a lost phone. Waiting photos remain sealed for your office PC so nobody else can open them, but the encrypted files remain on the handset. Use your mobile carrier or Google/Apple remote-wipe tools if the device carries sensitive material.</p>
+    <p><b>Blocking acts on the office PC only.</b> Biruni does not remotely wipe a lost phone. If the office chose encrypted pictures, waiting photos remain sealed for your office PC so nobody else can open them; either way the files remain on the handset. Use your mobile carrier or Google/Apple remote-wipe tools if the device carries sensitive material.</p>
   </div>
 
   <h2><span class="n">5</span>Kinds and forms</h2>
@@ -1386,7 +1386,7 @@
   <ul>
     <li><b>An open line:</b> A phone polls the office for the guide about every 5 seconds when on a direct line (same Wi-Fi or tunnel), and the bridge page refreshes it every 3 seconds to forward it across the bridge and relay servers. Each phone therefore needs at least one contact with the office to pick up a new job.</li>
     <li><b>After first contact:</b> The phone caches jobs in browser local storage, so the checklist works completely offline. Answers also remain on the phone until uploaded.</li>
-    <li><b>Returning to the office:</b> Three seconds after each change, the phone sends a checklist progress snapshot sealed and encrypted just like a photo. Without an open line, that snapshot rides the same Google Drive channel as photos. So answers and photos return over both channels, whereas new jobs do not.</li>
+    <li><b>Returning to the office:</b> Three seconds after each change, the phone sends a checklist progress snapshot, sent the same way as a photo (sealed if the office chose encrypted pictures). Without an open line, that snapshot rides the same Google Drive channel as photos. So answers and photos return over both channels, whereas new jobs do not.</li>
     <li><b>More than one phone:</b> The office merges snapshots from multiple phones into the same job. Two field members can work on one job simultaneously, and their repeating instances receive non-colliding IDs.</li>
   </ul>
 
@@ -1636,7 +1636,7 @@
 
   <div class="side">
     <div>
-      <p><b>What the office records in the consent log:</b> device ID, name, policy sequence number, mode, hours, whether consent was granted or withdrawn, and timestamp. Records travel sealed and encrypted just like photos, and append to <code>consents.jsonl</code> inside the photos folder — and to the second copy folder if configured. Each event is logged once.</p>
+      <p><b>What the office records in the consent log:</b> device ID, name, policy sequence number, mode, hours, whether consent was granted or withdrawn, and timestamp. Records travel the same way as photos (sealed if the office chose encrypted pictures), and append to <code>consents.jsonl</code> inside the photos folder — and to the second copy folder if configured. Each event is logged once.</p>
       <p>There is no viewer dialog for this log inside Biruni; it is a plain text file you can open in any text editor, and it is also included in <code>.bfx</code> export bundles.</p>
     </div>
     <figure style="margin:0"><img src="images/fieldbook/en/fbp-consent-withdraw.png" alt="Consent sheet showing the Withdraw consent button"><figcaption>The <span class="ui">Withdraw consent</span> button after initial approval.</figcaption></figure>
@@ -2138,7 +2138,7 @@
 
   <table class="who">
     <tr><th style="width:30%">Status shown on the phone</th><th style="width:44%">What it means</th><th style="width:26%">Does the phone delete its copy?</th></tr>
-    <tr><td><span class="ui">Saved on the phone</span></td><td>The photo is sealed and stored in the phone's browser and has not left the phone yet.</td><td>No</td></tr>
+    <tr><td><span class="ui">Saved on the phone</span></td><td>The photo is stored in the phone's browser (sealed, if the office chose encrypted pictures) and has not left the phone yet.</td><td>No</td></tr>
     <tr><td><span class="ui">☁️ Reached the cloud, waiting for the office</span></td><td>It reached the Google Drive mailbox or the relay mailbox, and the office has not collected it yet.</td><td>No</td></tr>
     <tr><td><span class="ui">Reached the office (1 copy)</span></td><td>The office PC received and saved it, but no second confirmed copy exists yet.</td><td>No</td></tr>
     <tr><td><span class="ui">✓✓ Protected (2 copies)</span></td><td>The photo has two confirmed independent copies.</td><td>Yes</td></tr>
@@ -2172,10 +2172,10 @@
   </div>
 
   <h2><span class="n">3</span>Keys: what is sealed for whom</h2>
-  <p class="lead">Every photo is sealed on the phone before leaving it, so only holders of an authorised key can open it. This protects photos while passing through Drive or a relay, and it also means losing the key loses any photos that have not yet been opened.</p>
+  <p class="lead">If the office chose encrypted pictures (see "Choosing whether photos are encrypted" below), every photo is sealed on the phone before leaving it, so only holders of an authorised key can open it. This protects photos while passing through Drive or a relay, and it also means losing the key loses any such photos that have not yet been opened. With normal pictures nothing depends on a key; the key backup still matters because it keeps the same QR codes working on a new computer.</p>
 
   <div class="warn">
-    <p><b>Nobody can recover a lost key.</b> If the office PC is lost with no key backup and no emergency key, nobody — not even the Biruni GIS team — can open sealed photos that have not yet reached the office, and every phone will have to scan a new code. That is an intentional design property, not a flaw; it is the reason the rest of this part exists.</p>
+    <p><b>Nobody can recover a lost key.</b> If the office PC is lost with no key backup and no emergency key, every phone will have to scan a new code and, if the office chose encrypted pictures, nobody — not even the Biruni GIS team — can open sealed photos that have not yet reached the office. That is an intentional design property, not a flaw; it is the reason the rest of this part exists.</p>
   </div>
 
   <table class="dense">
@@ -2184,6 +2184,15 @@
     <tr><td>Backup PC</td><td>A second PC that opens photos with its own key.</td><td>Two branches working, or carrying on while the office PC is repaired.</td></tr>
     <tr><td>Emergency key</td><td>A key split across five people where any three suffice.</td><td>Both the office PC and the key backup are lost.</td></tr>
   </table>
+
+  <h3>Choosing whether photos are encrypted</h3>
+  <p>The office decides this in the <span class="ui">Photo encryption</span> card on the <span class="ui">Safety</span> tab of the <span class="ui">Field Photos</span> dock. The choice applies to photos taken from then on; both kinds always open in the office.</p>
+  <table class="dense">
+    <tr><th style="width:26%">Choice</th><th style="width:44%">What happens to the photos</th><th style="width:30%">If the keys are lost</th></tr>
+    <tr><td><span class="ui">Normal pictures, no encryption (recommended)</span></td><td>The default for a new office. Photos arrive and lie in the office's Google Drive folder as ordinary <code>.jpg</code> and <code>.png</code> files that open with a double click. Anyone who can open the office's Google Drive folder can see them, with their position.</td><td>Nothing depends on a key.</td></tr>
+    <tr><td><span class="ui">Encrypted pictures</span></td><td>Each photo is locked on the phone; only the office computer and the computers it adds (Backup PC, emergency key) can open it. In Drive they are <code>.bfp</code> files. Offices that used Biruni GIS before this version stay on this choice until they choose otherwise.</td><td>If the keys are lost without a backup, photos still on their way cannot be opened.</td></tr>
+  </table>
+  <p>Positions, shifts, vehicles and walk mode are always encrypted, and so are messages through public relays and the temporary secure address. Biruni GIS still checks that every photo comes from a phone that scanned the office's QR code, in both cases.</p>
 
   <h2><span class="n">4</span>Backing up the office keys</h2>
   <p class="lead">This is the most important step in the entire part and takes two minutes. Do it right after first setup and again whenever the recipients list changes.</p>
@@ -2209,7 +2218,7 @@
   </div>
 
   <h2><span class="n">5</span>Recipients and Backup PC</h2>
-  <p class="lead">Recipients are the computers and keys that every new photo is sealed for. Click <span class="ui">Who can open the photos</span> on the <span class="ui">Safety</span> tab to open the list.</p>
+  <p class="lead">With encrypted pictures, recipients are the computers and keys that every new photo is sealed for. Click <span class="ui">Who can open the photos</span> on the <span class="ui">Safety</span> tab to open the list.</p>
 
   <figure><img src="images/fieldbook/en/fb-recipients.png" alt="Recipients dialog"><figcaption>The <span class="ui">Who can open the photos</span> dialog: who can open what.</figcaption></figure>
 
@@ -2220,7 +2229,7 @@
     <tr><td><span class="ui">Emergency key (3 of 5 holders)</span></td><td>The split emergency key; only one row can exist at a time.</td></tr>
   </table>
 
-  <p>The <span class="ui">Can open</span> column shows what each recipient can decrypt, drawn from <span class="ui">Photos</span>, <span class="ui">checklist answers</span> and <span class="ui">positions</span>. The updated list reaches phones within seconds while Field Photos is running, and phones seal all subsequent photos for everyone on the list.</p>
+  <p>The <span class="ui">Can open</span> column shows what each recipient can decrypt, drawn from <span class="ui">Photos</span>, <span class="ui">checklist answers</span> and <span class="ui">positions</span>. The updated list reaches phones within seconds while Field Photos is running, and, with encrypted pictures, phones seal all subsequent photos for everyone on the list.</p>
 
   <div class="note">
     <p><b>List limits.</b> Up to twelve recipients are allowed in total, including the office PC. Removing a recipient only stops future photos from being sealed for them; anything already sealed for them remains readable by them, and the dialog warns you before you confirm. There is no option in this dialog to add a supervisor with a separate key; to let a supervisor follow the work, use a Live Dashboard or exported files (Part 9).</p>
@@ -2341,7 +2350,7 @@
   <figure style="width:58mm"><img src="images/fieldbook/en/fbp-eod.png" alt="End-of-day reminder sheet on the phone"><figcaption>The end-of-day sheet on the phone.</figcaption></figure>
 
   <h3>No connection at all: a <code>.bfx</code> bundle</h3>
-  <p>If a phone has no way to reach the office, the member taps <span class="ui">Save a backup file (.bfx)</span> to create a sealed bundle file (up to 200 MB per file on Android, 50 MB on iPhone) and brings it to the office by any means; in the Android app files are saved to <code>Downloads/Biruni</code> and the share sheet opens. Exporting does not delete anything from the phone. At the office, click <span class="ui">Import phone backup…</span> to import the photos straight into the office photos folder.</p>
+  <p>If a phone has no way to reach the office, the member taps <span class="ui">Save a backup file (.bfx)</span> to create a bundle file (up to 200 MB per file on Android, 50 MB on iPhone; sealed if the office chose encrypted pictures) and brings it to the office by any means; in the Android app files are saved to <code>Downloads/Biruni</code> and the share sheet opens. Exporting does not delete anything from the phone. At the office, click <span class="ui">Import phone backup…</span> to import the photos straight into the office photos folder.</p>
   <p><b>Extra phone-side safeguards:</b> Opening a link for another project or office PC never switches silently — the phone shows <span class="ui">A different link was opened</span>, warns about any running shift or waiting items, and asks <span class="ui">Stay where I am</span> or <span class="ui">Switch to the new link</span>. A background SHA-256 self-check flags damaged items or items from another office link without deleting them, a low-space warning appears below 25 MB, and if browser storage fails to save a photo it is held in memory with a red warning and a <span class="ui">Share now</span> rescue button.</p>
   <div class="two">
     <figure><img src="images/fieldbook/en/fbp-export-bfx.png" alt="Exporting a sealed backup bundle from the phone"><figcaption>Exporting from the phone.</figcaption></figure>
@@ -2403,7 +2412,7 @@
   <ul>
     <li><b>The phone tries a direct line to the office PC (WebRTC) and gives it 10 seconds.</b> The two sides arrange this link by exchanging encrypted messages through the relays.</li>
     <li><b>If the direct line opens,</b> photos and positions flow straight over it.</li>
-    <li><b>If it does not open</b> (some mobile networks block it), the phone uses the temporary Cloudflare tunnel, which is part of the bridge: original photos pass through it sealed for your office PC and are not stored on the way. Biruni downloads the tunnel helper <code>cloudflared</code> once. The tunnel's address changes at every start, but phones learn the new one by themselves: the same QR code stays valid until you press <span class="ui">Replace QR code</span>.</li>
+    <li><b>If it does not open</b> (some mobile networks block it), the phone uses the temporary Cloudflare tunnel, which is part of the bridge: original photos pass through it (sealed for your office PC if the office chose encrypted pictures) and are not stored on the way. Biruni downloads the tunnel helper <code>cloudflared</code> once. The tunnel's address changes at every start, but phones learn the new one by themselves: the same QR code stays valid until you press <span class="ui">Replace QR code</span>.</li>
     <li><b>If the tunnel is not available either</b> (Cloudflare gives no uptime guarantee for it), the phone displays <span class="ui">Direct link blocked by the mobile network - sending encrypted previews over the relays; full originals wait for Wi-Fi.</span>, and sends only an encrypted small preview of each photo.</li>
     <li><b>Originals are never lost:</b> they stay on the phone until delivered by a direct link, the tunnel, Google Drive, or the cloud mailbox, and the office PC has sent a signed receipt. In the dock, the office sees <span class="ui">A phone is connected through the relays (previews now, originals on Wi-Fi).</span></li>
     <li><b>Previews:</b> sent in chunks of up to 24 KB across at most two healthy public relays, then reassembled at the office. The office saves the preview and replies with a signed "preview" receipt — a preview receipt never causes the phone to delete the original.</li>
@@ -2472,7 +2481,7 @@
     <li><b>If R2 is not enabled yet</b> on your account, the relay deploys without the mailbox and asks you to open R2 once in the Cloudflare dashboard, enable it, and deploy again. Cloudflare may ask for a payment method even on the free tier; that is Cloudflare's policy at the time of writing, not Biruni's.</li>
     <li><b>The chosen period is a minimum:</b> files are locked for that period so nothing can delete them early. An expiry rule removes them after a further 30 days, so actual removal happens 37, 44 or 60 days after upload. Receipt files expire after 90 days.</li>
     <li><b>Neither side deletes:</b> neither the office PC nor the phone deletes files from the mailbox. Files are removed only by the expiry rule.</li>
-    <li><b>Office pull:</b> every 120 seconds while the dock is running in bridge mode, the office lists the mailbox, downloads new files, verifies them, saves them just like Drive photos with route <code>r2</code>, and writes a signed receipt for each phone. It pulls only <code>.bfp</code> photo files, not position batches.</li>
+    <li><b>Office pull:</b> every 120 seconds while the dock is running in bridge mode, the office lists the mailbox, downloads new files, verifies them, saves them just like Drive photos with route <code>r2</code>, and writes a signed receipt for each phone. It pulls only photo files (<code>.bfp</code> for encrypted pictures), not position batches.</li>
     <li><b>Phone upload:</b> retries every 20 seconds and whenever the network returns, and reads receipts every 120 seconds. Uploads use a one-time link valid for 10 minutes, and each photo in the mailbox is capped at 6 MB.</li>
     <li><b>Needs one first contact with the office:</b> a phone only uploads to the mailbox after receiving a signed mailbox description from the office over a direct or relay line. A phone does not know about the mailbox until it reaches the office once.</li>
   </ul>
@@ -2496,7 +2505,7 @@
   </div>
 
   <div class="honest" data-honest="resid">
-    <p><b>Encrypted bytes may transit and be stored outside your country.</b> Public relays, Cloudflare servers and Google servers may sit abroad. None of them can read your photos because the files are sealed for your office PC, but they do see sizes, timestamps and IP addresses. If your organisation is forbidden from sending even encrypted bytes abroad, use <span class="ui">Phone nearby (same Wi-Fi or the phone's hotspot)</span> alone.</p>
+    <p><b>Photos and encrypted bytes may transit and be stored outside your country.</b> Public relays, Cloudflare servers and Google servers may sit abroad. Messages through public relays and the temporary tunnel address are always encrypted. With encrypted pictures the files on Google Drive are sealed for your office PC too; with normal pictures, anyone who can open the office's Drive folder can see them. These services also see sizes, timestamps and IP addresses. If your organisation is forbidden from sending even encrypted bytes abroad, use <span class="ui">Phone nearby (same Wi-Fi or the phone's hotspot)</span> alone.</p>
   </div>
 
   <h2><span class="n">6</span>Teammate handover without internet</h2>
@@ -2504,7 +2513,7 @@
   <ol class="steps">
     <li>On the phone holding the photos, tap <span class="ui">Give my photos to a teammate</span> (under <span class="ui">Hand over photos without internet</span>). A QR code appears with: <span class="ui">Let your teammate scan this code, then scan the code that appears on their phone.</span></li>
     <li>On the teammate's phone, tap <span class="ui">Take a teammate's photos</span> and scan the code; a second code appears on their screen for the first phone to scan back.</li>
-    <li>The teammate carries the photos still sealed for the office PC — they cannot view them — and delivers them alongside their own when they connect. The originals also stay on the first phone until one of the two reaches the office.</li>
+    <li>The teammate carries your photos — with encrypted pictures they are sealed for the office PC and the teammate cannot view them — and delivers them alongside their own when they connect. The originals also stay on the first phone until one of the two reaches the office.</li>
   </ol>
   <div class="phones">
     <figure class="phone"><img src="images/fieldbook/en/fbp-via.png" alt="Phone connected via a teammate's phone"><figcaption>Connected via a teammate's phone.</figcaption></figure>
@@ -2999,7 +3008,7 @@
   <p class="lead">Waiting photos live in browser storage (IndexedDB), which either the user or the browser can wipe under certain conditions.</p>
   <table>
     <tr><th style="width:24%">Store</th><th style="width:76%">What it holds</th></tr>
-    <tr><td><b><code>biruni-photos</code> database</b></td><td>Queued items. Every item is sealed for the office PC before it is written here.</td></tr>
+    <tr><td><b><code>biruni-photos</code> database</b></td><td>Queued items. If the office chose encrypted pictures, every item is sealed for the office PC before it is written here.</td></tr>
     <tr><td><b><code>biruni-drive</code> database</b></td><td>Drive upload records and the phone's own signing key.</td></tr>
     <tr><td><b><code>biruni-pos</code> database</b></td><td>Queued position batches — stored unsealed until confirmed by the office PC or expired after 10 days.</td></tr>
     <tr><td><b>Local storage</b></td><td>Open jobs (keyed by room code), the member's name, and the last valid link.</td></tr>
@@ -3012,18 +3021,18 @@
     <li><b>Full storage:</b> the page displays available headroom and pauses capture below 15 MB to protect queued items: <span class="ui">Phone storage is full. Capture is stopped so queued items are not lost — connect to the office or export a backup bundle.</span></li>
   </ul>
   <div class="tip">
-    <p><b>The <code>.bfx</code> export bundle is the emergency exit.</b> The page writes waiting and refused items into sealed files of up to 200 MB each through the share sheet or download links without deleting anything from the phone. The office imports them via <span class="ui">Import phone backup…</span>. See Part 10 for details.</p>
+    <p><b>The <code>.bfx</code> export bundle is the emergency exit.</b> The page writes waiting and refused items into bundle files of up to 200 MB each (sealed if the office chose encrypted pictures) through the share sheet or download links without deleting anything from the phone. The office imports them via <span class="ui">Import phone backup…</span>. See Part 10 for details.</p>
   </div>
 
   <h2><span class="n">3</span>Connectivity: direct line and its fallbacks</h2>
   <ul>
     <li><b>Direct line (WebRTC):</b> phone and PC find each other through encrypted messages sent over relays, then transfer data directly. While negotiating the link, Biruni uses two public STUN servers (one from Google and one from Cloudflare), which see the public IP addresses of phone and PC during setup.</li>
-    <li><b>If it does not open within 10 seconds</b> (some mobile networks block direct peers), the phone sends sealed originals through the temporary Cloudflare tunnel, then falls back to encrypted previews over the relays and the other channels (Part 11).</li>
+    <li><b>If it does not open within 10 seconds</b> (some mobile networks block direct peers), the phone sends originals through the temporary Cloudflare tunnel, then falls back to encrypted previews over the relays and the other channels (Part 11).</li>
     <li><b>In local mode,</b> the office PC serves the page and receives photos itself over HTTPS with a self-signed certificate — hence the one-time browser warning. Nothing leaves the local network.</li>
   </ul>
 
   <h2><span class="n">4</span>Encryption: a sealed envelope for one computer</h2>
-  <p class="lead">Everything leaving the phone is sealed with your office PC's public key. Whoever carries the envelope cannot open it — only the office PC can.</p>
+  <p class="lead">With encrypted pictures, everything leaving the phone is sealed with your office PC's public key. Whoever carries the envelope cannot open it — only the office PC can. With normal pictures, photos are not sealed (see Part 10, Section 3), but positions, shifts, vehicles and walk mode always are.</p>
   <figure class="concept">
 <svg viewBox="0 0 700 170" xmlns="http://www.w3.org/2000/svg" direction="ltr" style="font-family:'Cairo',sans-serif">
 <rect x="80" y="12" width="140" height="92" rx="12" fill="#eef8f6" stroke="#0f8f80" stroke-width="1.6"/>
@@ -3044,10 +3053,10 @@
 </g>
 <text x="350" y="138" font-size="12" font-weight="700" fill="#7a4309" text-anchor="middle">The carrier sees only a closed envelope: filename, size and time — never the photo</text>
 </svg>
-  <figcaption>Illustration: each photo is sealed on the phone and only the office can open it.</figcaption>
+  <figcaption>Illustration: with encrypted pictures, each photo is sealed on the phone and only the office can open it.</figcaption>
   </figure>
   <ul>
-    <li><b>Sealed on the phone:</b> every photo (and its preview) is sealed inside the browser with the office public key before entering the queue. The private key stays on the office PC protected by Windows.</li>
+    <li><b>Sealed on the phone (encrypted pictures):</b> every photo (and its preview) is sealed inside the browser with the office public key before entering the queue. The private key stays on the office PC protected by Windows.</li>
     <li><b>Second layer on public relays:</b> messages traversing public relays are also encrypted with the bridge key (from the QR code) using AES-256.</li>
     <li><b>Multiple recipients:</b> the photo payload is encrypted with one random key that is wrapped for each recipient — up to 12 recipients covering the office PC, Backup PCs and the emergency key — so any of them can open the same photo.</li>
     <li><b>Key backup:</b> protected by a password (at least 10 characters, non-common) run through a deliberately slow key-derivation function. The emergency key is split across five files where any three reconstruct it in memory without ever writing the full key to disk.</li>
@@ -3064,7 +3073,7 @@
   <ul>
     <li><b>Signed receipt:</b> the office PC signs every reply and receipt with its identity key, and the phone checks them against the 22-character <b>pin</b> embedded in the link. Nobody can replay an old receipt or forge one to trick a phone into deleting an original. A preview receipt never deletes an original.</li>
     <li><b>No pin, no trust:</b> an incomplete or legacy link lacking a pin skips signature verification and never receives a recipients list or tracking policy — there is no "trust on first use".</li>
-    <li><b>The <code>.bfp</code> file:</b> the photo container used on Drive and the cloud mailbox. It opens with the magic marker <code>BFP1</code>, a header of at most 4096 bytes, a 64-byte signature made with a non-extractable per-phone key, and the sealed photo payload, plus a token proving the phone scanned this office's code — so stray files dropped into a shared folder by outsiders are rejected.</li>
+    <li><b>The <code>.bfp</code> file:</b> the photo container used on Drive and the cloud mailbox when the office chose encrypted pictures (normal pictures are stored as ordinary picture files). It opens with the magic marker <code>BFP1</code>, a header of at most 4096 bytes, a 64-byte signature made with a non-extractable per-phone key, and the sealed photo payload, plus a token proving the phone scanned this office's code — so stray files dropped into a shared folder by outsiders are rejected.</li>
     <li><b>Copy ledger:</b> the office PC records every confirmed place holding a copy of each item (office, second copy, Drive, cloud mailbox, Backup PC, archive, Google Drive archive). Written files are read back from disk and hashed before being counted. Phones act on the signed receipt confirming two copies.</li>
     <li><b>Sealed reports:</b> the sealed PDF job report is detailed in Part 8.</li>
     <li><b>Wrong phone clock:</b> the page learns office time from multiple replies, correcting photos taken with a drifted clock by up to 30 days and adjusting positions skewed by more than 60 seconds.</li>
@@ -3074,7 +3083,7 @@
   <table class="who">
     <tr><th style="width:24%">Service</th><th style="width:76%">Role</th></tr>
     <tr><td><b>Google Drive</b></td><td>A waiting room hosted in field members' own accounts under the <code>drive.file</code> scope alone. The office reads synced copies through Drive for desktop.</td></tr>
-    <tr><td><b>Temporary Cloudflare tunnel</b></td><td>Part of the bridge: a temporary public URL through a free tunnel that carries sealed photos and positions. Biruni downloads <code>cloudflared</code> once.</td></tr>
+    <tr><td><b>Temporary Cloudflare tunnel</b></td><td>Part of the bridge: a temporary public URL through a free tunnel that carries photos (sealed if the office chose encrypted pictures) and positions. Biruni downloads <code>cloudflared</code> once.</td></tr>
     <tr><td><b>Own Cloudflare tunnel</b></td><td>Your organisation's own tunnel on your own domain with a permanent address.</td></tr>
     <tr><td><b>Biruni relay</b></td><td>A Cloudflare Worker with a Durable Object that forwards sealed messages between phone and office in memory with no logs. Never carries photo originals.</td></tr>
     <tr><td><b>Organisation relay</b></td><td>The exact same Worker in your own account without Biruni's fair-use caps, with an optional R2 mailbox guarded by retention lock and expiry rules.</td></tr>
@@ -3082,18 +3091,18 @@
   </table>
 
   <h2><span class="n">7</span>Who sees what</h2>
-  <p class="lead">A quick reference for anyone asking what each party can learn about your data. None of the intermediaries below — only your office PC — can read a photo, its coordinates, its notes or its answers.</p>
+  <p class="lead">A quick reference for anyone asking what each party can learn about your data. With encrypted pictures, none of the intermediaries below — only your office PC — can read a photo, its coordinates, its notes or its answers. With normal pictures, the photo files on Google Drive can be seen by anyone who can open the office's folder.</p>
   <table class="dense">
     <tr><th style="width:24%">Party</th><th style="width:76%">What it sees</th></tr>
     <tr><td><b>Public relays</b></td><td>Meeting-topic hash, IP addresses, and each encrypted message's size and timestamp. Cannot read photos, locations, notes or answers, and cannot forge receipts.</td></tr>
     <tr><td><b>Temporary Cloudflare tunnel</b></td><td>The above, plus the tunnel hostname.</td></tr>
     <tr><td><b>Biruni relay</b></td><td>Topic hashes, IP addresses, counts and sizes — sealed bytes only, in memory and unlogged.</td></tr>
-    <tr><td><b>Google (Drive channel)</b></td><td>Filenames (sequence number, short hash, <code>.bfp</code>), folder names, file sizes, upload times, member and office accounts, and the photo ID stored as a file property. Never sees the photo, location, notes or answers.</td></tr>
+    <tr><td><b>Google (Drive channel)</b></td><td>Filenames (sequence number, short hash, <code>.bfp</code> for encrypted pictures), folder names, file sizes, upload times, member and office accounts, and the photo ID stored as a file property. With encrypted pictures it never sees the photo, location, notes or answers; with normal pictures the photo files, with their positions, are readable by anyone who can open the office's Drive folder.</td></tr>
     <tr><td><b>Your organisation's Cloudflare account</b></td><td>Everything the Biruni relay sees, plus mailbox files (whose names carry the room tag, device ID, counter and hash) and receipt files. Your organisation owns the account; Biruni has no access.</td></tr>
     <tr><td><b>STUN servers</b></td><td>The public IP addresses of phone and PC while negotiating a direct link.</td></tr>
     <tr><td><b>Phone page host</b></td><td>The static page request. The secret key and parameters after <code>#</code> are never transmitted to it.</td></tr>
-    <tr><td><b>Phone storage</b></td><td>Queued photos are sealed. Queued position batches remain unsealed until confirmed by the office PC or expired after 10 days.</td></tr>
-    <tr><td><b>Office PC</b></td><td>Everything once decrypted: photo, coordinates, notes, answers and name, saved in the photos folder (and in the second copy, Backup PC and archive if configured).</td></tr>
+    <tr><td><b>Phone storage</b></td><td>Queued photos are sealed if the office chose encrypted pictures. Queued position batches remain unsealed until confirmed by the office PC or expired after 10 days.</td></tr>
+    <tr><td><b>Office PC</b></td><td>Everything once received (and decrypted, for encrypted pictures): photo, coordinates, notes, answers and name, saved in the photos folder (and in the second copy, Backup PC and archive if configured).</td></tr>
   </table>
 
   <h2><span class="n">8</span>Open source and licensing</h2>
@@ -3105,11 +3114,11 @@
   <div class="sees">
     <h3>Five-point summary for IT security</h3>
     <ul>
-      <li>Every photo is sealed on the phone to your office PC's public key; no intermediary holds the private key.</li>
-      <li>No Biruni-owned server stores your photos. Encrypted bytes travel through the member's Google account, your organisation's Cloudflare account, or public relays.</li>
+      <li>With encrypted pictures, every photo is sealed on the phone to your office PC's public key; no intermediary holds the private key. With normal pictures, photos are ordinary picture files and anyone who can open the office's Google Drive folder can see them.</li>
+      <li>No Biruni-owned server stores your photos. Photos travel through the member's Google account, your organisation's Cloudflare account, or public relays (sealed for your office PC if the office chose encrypted pictures, and always encrypted on public relays).</li>
       <li>A phone never deletes an item until it receives a signed two-copy receipt.</li>
       <li>Local mode keeps every single byte inside your own network.</li>
-      <li>Back up your office key — without it, anything not yet delivered cannot be decrypted.</li>
+      <li>Back up your office key — with encrypted pictures, without it anything not yet delivered cannot be decrypted.</li>
     </ul>
   </div>
 
@@ -3249,7 +3258,7 @@
   </div>
 
   <div class="tip">
-    <p><b>With a teammate:</b> if a teammate can reach the office, open <span class="ui">Hand over photos without internet</span> and tap <span class="ui">Give my photos to a teammate</span> so they carry your sealed photos. Your phone keeps its own copies too until one of you reaches the office. See Part 11 and the Link and Team guide for details.</p>
+    <p><b>With a teammate:</b> if a teammate can reach the office, open <span class="ui">Hand over photos without internet</span> and tap <span class="ui">Give my photos to a teammate</span> so they carry your photos. Your phone keeps its own copies too until one of you reaches the office. See Part 11 and the Link and Team guide for details.</p>
   </div>
 
   <!-- ============ F ============ -->
@@ -3361,7 +3370,7 @@
   <p class="lead">Block the device before doing anything else — every minute that passes is a minute the office still accepts uploads from it.</p>
   <ol class="steps">
     <li>Click <span class="ui">Block device…</span> on their row in the team table. New photos are refused while earlier ones stay intact. <span style="color:#5b6f76;font-size:8.8pt">(Part 5)</span></li>
-    <li>Note their last waiting-items count in the table — that is what may be lost if it never arrived. Anything shot after the phone's first contact with the office is stored sealed on it and can only be opened by your key holders.</li>
+    <li>Note their last waiting-items count in the table — that is what may be lost if it never arrived. If the office chose encrypted pictures, anything shot after the phone's first contact with the office is stored sealed on it and can only be opened by your key holders.</li>
     <li>Issue <span class="ui">New QR code for this field member</span> for their replacement phone, which revokes the old code. <span style="color:#5b6f76;font-size:8.8pt">(Part 5)</span></li>
     <li>Change the member's Google account password if Drive was linked on the lost phone.</li>
   </ol>
@@ -3564,7 +3573,7 @@
   Yes, provided the page is installed to the Home Screen — Safari clears browser storage after about 7 days of inactivity according to Apple's behaviour in December 2026. iPhone browsers also leave the Battery and Network columns blank and stop sending positions when the screen locks, and the "Biruni Field" app is not available for them. (Parts 10 and 14)</p>
 
   <p><b>Where is our data stored and who can read it?</b><br>
-  Every photo is sealed on the phone so only authorised recipients can open it: your office PC, any Backup PCs you add, and your emergency key. Files live on your PC, your second copy folder, your backups and your Google Drive account. Anything crossing Google or relays is sealed. Bytes may pass through servers abroad; if your organisation forbids that, use local mode (Part 11).</p>
+  With encrypted pictures, every photo is sealed on the phone so only authorised recipients can open it: your office PC, any Backup PCs you add, and your emergency key. With normal pictures (the default for a new office), photos are ordinary picture files and anyone who can open the office's Google Drive folder can see them. Files live on your PC, your second copy folder, your backups and your Google Drive account. Anything crossing relays is always encrypted; on Google Drive, photos are sealed only if the office chose encrypted pictures. Bytes may pass through servers abroad; if your organisation forbids that, use local mode (Part 11).</p>
 
   <p><b>Do staff consent to being tracked?</b><br>
   Each member sees a clear card explaining what is shared and when; they can allow, refuse or withdraw consent later, and every decision is logged. This is not legal advice for your jurisdiction. (Part 7)</p>
@@ -3605,7 +3614,7 @@
   There is no way to add a supervisor with a separate key in <span class="ui">Who can open the photos</span>. Share a Live Dashboard or exported files instead. (Part 9)</p>
 
   <p><b>I forgot the key backup password, or lost the file.</b><br>
-  Biruni GIS never stores the password and nobody can recover it. If you created an emergency key, use it to open sealed photos and then create a new key backup. If you have neither, sealed photos not yet delivered cannot be opened. (Part 10)</p>
+  Biruni GIS never stores the password and nobody can recover it. If you created an emergency key, use it to open sealed photos and then create a new key backup. If you have neither and the office chose encrypted pictures, sealed photos not yet delivered cannot be opened; with normal pictures the photos stay readable, but phones must scan new QR codes. (Part 10)</p>
 
   <h2 style="break-before:page"><span class="n">3</span>Questions from field members</h2>
 
@@ -3657,11 +3666,11 @@
     <tr><td><b>Direct line</b></td><td><span lang="ar" dir="rtl">الخط المباشر</span></td><td>A peer-to-peer WebRTC link between phone and office tried first for 10 seconds.</td></tr>
     <tr><td><b>Relay server</b></td><td><span lang="ar" dir="rtl">خادم الترحيل</span></td><td>A small server that only forwards encrypted messages: public, Biruni's own, or your organisation's.</td></tr>
     <tr><td><b>Organisation relay</b></td><td><span lang="ar" dir="rtl">خادم ترحيل المؤسسة</span></td><td>Your own copy of the relay deployed to your Cloudflare account, with an optional R2 mailbox.</td></tr>
-    <tr><td><b>Mailbox</b></td><td><span lang="ar" dir="rtl">صندوق الانتظار، صندوق البريد</span></td><td>A waiting room for sealed files: the member's Google Drive folder, or your organisation's R2 bucket.</td></tr>
+    <tr><td><b>Mailbox</b></td><td><span lang="ar" dir="rtl">صندوق الانتظار، صندوق البريد</span></td><td>A waiting room for photo files: the member's Google Drive folder, or your organisation's R2 bucket.</td></tr>
     <tr><td><b>Sealed</b></td><td><span lang="ar" dir="rtl">مختوم</span></td><td>Encrypted so only the office PC or an authorised recipient can open it.</td></tr>
     <tr><td><b>Signed receipt</b></td><td><span lang="ar" dir="rtl">الإيصال الموقّع</span></td><td>A reply signed by the office's identity key telling the phone how many confirmed copies exist for an item.</td></tr>
     <tr><td><b>Recipient</b></td><td><span lang="ar" dir="rtl">المستلم</span></td><td>A computer or key able to decrypt photos: office PC, Backup PCs and emergency key, up to 12.</td></tr>
-    <tr><td><b>Handover key</b></td><td><span lang="ar" dir="rtl">مفتاح المكتب</span></td><td>The key photos are sealed for on the office PC. Protected by Windows and backed up with a password.</td></tr>
+    <tr><td><b>Handover key</b></td><td><span lang="ar" dir="rtl">مفتاح المكتب</span></td><td>The key encrypted photos are sealed for on the office PC. Protected by Windows and backed up with a password.</td></tr>
     <tr><td><b>Emergency key (3-of-5)</b></td><td><span lang="ar" dir="rtl">مفتاح الطوارئ</span></td><td>A recipient whose private key is split across five files where any three rebuild it.</td></tr>
     <tr><td><b>Ledger</b></td><td><span lang="ar" dir="rtl">سجل النسخ</span></td><td>The <code>copies.jsonl</code> file recording every place that holds a confirmed copy of each item.</td></tr>
     <tr><td><b>Place</b></td><td><span lang="ar" dir="rtl">مكان النسخة</span></td><td>One of: office, second copy, Drive folder, cloud mailbox, Backup PC, archive, or Google Drive archive.</td></tr>
@@ -3683,9 +3692,9 @@
   <h2><span class="n">2</span>File extensions and names</h2>
   <table class="dense">
     <tr><th style="width:27%">File</th><th style="width:73%">What it is</th></tr>
-    <tr><td><code>.bfp</code></td><td>A sealed photo (starts with <code>BFP1</code>). The storage unit on Drive and the cloud mailbox.</td></tr>
+    <tr><td><code>.bfp</code></td><td>An encrypted photo (starts with <code>BFP1</code>). The storage unit for encrypted pictures on Drive and the cloud mailbox; normal pictures are ordinary picture files.</td></tr>
     <tr><td><code>.bgp</code></td><td>A sealed batch of up to 300 positions, used by Phone GPS over Drive.</td></tr>
-    <tr><td><code>.bfx</code></td><td>A sealed export bundle from a phone (<code>BFX1</code>), up to 200 MB per file.</td></tr>
+    <tr><td><code>.bfx</code></td><td>An export bundle from a phone (<code>BFX1</code>), up to 200 MB per file; its photos are sealed if the office chose encrypted pictures.</td></tr>
     <tr><td><code>.bek</code></td><td>One of the five emergency key share files.</td></tr>
     <tr><td><code>.biruni-key</code></td><td>The password-protected office keys backup file.</td></tr>
     <tr><td><code>copies.jsonl</code>, <code>photos.jsonl</code>, <code>rejected.jsonl</code>, <code>consents.jsonl</code></td><td>Line-per-entry logs on the office PC for copies, photos, refusals and location consents.</td></tr>
