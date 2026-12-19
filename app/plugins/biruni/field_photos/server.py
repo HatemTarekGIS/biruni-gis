@@ -33,6 +33,7 @@ from ..i18n import tr
 from ..local_server import ExclusiveServer
 from . import (heading, page_avg, page_copy, page_day, page_export, page_gnss, page_heading, page_nav, page_quality,
                page_safe, page_scan, page_shift, photo_quality)
+from .plain import PlainError
 from .capture import DEV_RE as CAP_DEV_RE, JOB_ID_RE, TEXT_PATTERNS, _barcode, clean_cap, clean_gps
 
 # What the phone page honours of the Tier B template keys (names as capture.schema_features gives them). The editor
@@ -1683,6 +1684,10 @@ class PhotoServer:
 
         self.handover = HandoverKey(cert_folder)   # photos handed phone to phone are sealed for this key
         self.cert_folder = cert_folder
+        self.plain_auths = []      # plain items (plain.py): set with the office's bridge key in set_plain_auth
+        self.local_page = False    # phones open this server's own page (no bridge): the page carries the choice
+        self.handover.plain_auths = lambda: self.plain_auths
+        self.handover.plain_codes = self._member_codes
         self.rl = None   # the signed recipients list (recipients.py): set with the bridge key in set_ladder
         self.pl = None   # the signed tracking policy (policy.py): set with the bridge key in set_ladder
         self.mb = None   # the signed cloud mailbox descriptor (mailbox.py)
@@ -1694,7 +1699,7 @@ class PhotoServer:
         self.brand_logo = brand.load_logo(self.cert_folder) if self.brand_doc.get("lg") else None
         self.brand_icons = None
         self.br = None
-        self.page = render_page(*self._page_args, brand=dict(self.brand_doc, _logo=self.brand_logo or b""))
+        self._render()
         # the bridge (bridge.py) runs a hidden receiver page on this PC that hands the photos in here
         self.bridge_config = json.dumps({"lang": lang,
                                          "kinds": [k for k in (s.strip() for s in kinds) if k][:24],
@@ -1868,7 +1873,8 @@ class PhotoServer:
                     self._send(200, server.page, "text/html; charset=utf-8")
                 elif route == "ping":
                     self._send(200, json.dumps({"ok": True, "nl": 1, "hs": 1, "pe": 1, "sm": 1, "vt": 1, "wk": 1, "xm": 1,
-                                                "now": int(time.time() * 1000), "eod": server.eod_hour}).encode("utf-8"))
+                                                "now": int(time.time() * 1000), "eod": server.eod_hour,
+                                                "pn": 1 if server._plain_now() else 0}).encode("utf-8"))
                 elif route == "manifest.webmanifest":
                     name = (server.brand_doc.get("n") if isinstance(server.brand_doc, dict) else "") or "Biruni GIS"
                     self._send(200, json.dumps({"name": name, "short_name": name, "display": "standalone"},
@@ -2215,6 +2221,12 @@ class PhotoServer:
         except BlockedDeviceError as b:
             self.events.put(("rejected", {"device_id": b.device_id, "reason": b.reason}))
             return 403, {"ok": False, "error": "blocked", "reason": b.reason}
+        except PlainError as e:
+            if str(e) != "not from this office's code":
+                return 400, {}
+            reason = tr("Invalid or replaced field member QR code")
+            self.events.put(("rejected", {"device_id": "invalid_qr", "reason": reason}))
+            return 403, {"ok": False, "error": "blocked", "reason": reason}
         except (ValueError, TypeError, OverflowError, RecursionError):
             return 400, {}
         except OSError:
@@ -2308,7 +2320,7 @@ class PhotoServer:
         except OSError:   # no room or no right to the temporary folder: the other ways go on without this one
             pass
         self.ladder = Ladder(key)
-        self.ladder.inner_open = self.handover.open   # lpos v2: positions sealed for this computer
+        self.ladder.inner_open = self.handover.open_sealed   # lpos v2: positions sealed for this computer
         self.ladder.watching = lambda: self.watching   # vehicle tracking: signed into every ack
         self.ladder.tunnel_name = lambda: self.tunnel_host
         self._rl_key = key
@@ -2323,6 +2335,32 @@ class PhotoServer:
         self._x_fails = {}   # address -> [times of bodies that did not open, blocked until]
         self._x_block_until = 0.0
 
+    def _member_codes(self):
+        from . import plain
+
+        return plain.codes(read_surveyor_keys(self.store.folder))
+
+    def _plain_now(self):
+        """Phones on this server's own page send normal pictures (the office's choice)."""
+        from . import recipients
+
+        return bool(self.local_page and self.plain_auths and recipients.is_plain(self.cert_folder))
+
+    def _render(self):
+        pa = base64.urlsafe_b64encode(self.plain_auths[0]).rstrip(b"=").decode("ascii") \
+            if self.local_page and self.plain_auths else ""
+        self.page = render_page(*self._page_args, brand=dict(self.brand_doc, _logo=self.brand_logo or b""),
+                                plain_auth=pa, plain=self._plain_now())
+
+    def set_plain_auth(self, key, local=False):
+        """The office's bridge key: what plain photos are checked with. local: phones open this server's own page,
+        which has no signed list, so the page itself carries the check key and the office's choice."""
+        from . import plain
+
+        self.plain_auths = plain.remember(self.cert_folder, key)
+        self.local_page = bool(local)
+        self._render()
+
     def refresh_recipients(self):
         """Sign the recipients list again (after the office changes it) and send it with the hello and the guide."""
         from . import recipients
@@ -2332,6 +2370,8 @@ class PhotoServer:
             self.rl = recipients.signed(self.cert_folder, self.handover.public, key) if key else None
         except Exception:  # noqa: BLE001 - no list: phones keep sealing v1 (or for the list they already have)
             self.rl = None
+        if self.local_page:
+            self._render()
         self._publish_guide()
         return self.rl
 
@@ -2360,7 +2400,7 @@ class PhotoServer:
             self.br = brand.signed(key, folder=self.cert_folder) if key else None
         except Exception:  # noqa: BLE001 - a bad identity must never stop field photos
             self.br = None
-        self.page = render_page(*self._page_args, brand=dict(self.brand_doc, _logo=self.brand_logo or b""))
+        self._render()
         self._publish_guide()
         return self.br
 
@@ -2520,7 +2560,7 @@ def phone_texts(tr):
             "note": tr("Note (optional)"), "sent": tr("On the computer:"), "queued": tr("Waiting to send:"),
             "waitingPhotos": tr("{n} photos waiting"),
             "previewSent": tr("{n} arrived as preview, original waiting for Wi-Fi"),
-            "tunMode": tr("The network blocks a direct link - photos go in full, sealed, through a temporary secure address."),
+            "tunMode": tr("The network blocks a direct link - photos go in full through a temporary secure address."),
             "relayMode": tr("Direct link blocked by the mobile network - sending encrypted previews over the relays; "
                             "full originals wait for Wi-Fi."),
             "relayUp": tr("Computer reached. Opening the direct link…"),
@@ -2580,10 +2620,10 @@ def phone_texts(tr):
             "handTake2": tr("Now let your teammate scan this code."), "handLinking": tr("Linking the two phones…"),
             "handSending": tr("Handing over {n} of {k}…"), "handTaking": tr("{n} photos taken…"),
             "handGave": tr("{n} photos handed over. They stay on this phone too until one of you reaches the computer."),
-            "handTook": tr("{n} photos taken. They go to the computer with yours; they are sealed for it, so this phone "
-                           "cannot open them."),
+            "handTook": tr("{n} photos taken. They go to the computer with yours; they are for the office, so this phone "
+                           "does not show them."),
             "handNone": tr("No photos are waiting to be handed over."),
-            "handNoKey": tr("This phone has not met the computer yet, so it cannot seal its photos for it."),
+            "handNoKey": tr("This phone has not met the computer yet, so it cannot prepare its photos for it."),
             "handNoScan": tr("This browser cannot read codes. Use Chrome on Android."),
             "handFail": tr("The two phones could not link. Put both on the same Wi-Fi or on one phone's hotspot - no "
                            "internet is needed."),
@@ -2591,8 +2631,10 @@ def phone_texts(tr):
             # sending through the surveyor's own Google Drive (drive_page.py)
             "driveTitle": tr("Google Drive"), "driveLink": tr("Link Google Drive"),
             "driveRelink": tr("Link Google Drive again"), "driveSend": tr("Send photos ({n})"), "driveFree": tr("Free space in Google Drive ({n})"), "driveOpen": tr("Open the Google Drive link"),
-            "driveUnlinked": tr("Link Google Drive and every photo goes to the office's Google Drive folder, locked so "
-                                "that only the office computer can open it."),
+            "driveUnlinked": tr("Link Google Drive and every photo goes to the office's Google Drive folder."),
+            "drivePlain": tr("This office receives photos as normal pictures; people with access to its Google Drive "
+                             "folder can see them."),
+            "driveSealed": tr("This office encrypts its photos: only the office's computers can open them."),
             "driveIdle": tr("Linked. Every photo goes to the office's Google Drive folder. When the computer is in "
                             "reach, it shows a small copy at once."),
             "driveGps": tr("Linked. When the computer cannot be reached any other way, positions go through Google "
@@ -2912,7 +2954,7 @@ def _scan_wasm_sha():
         return ""
 
 
-def render_page(texts, lang="en", kinds=(), form=(), pckey="", brand=None):
+def render_page(texts, lang="en", kinds=(), form=(), pckey="", brand=None, plain_auth="", plain=False):
     """texts: {language: phone_texts(...)}; lang: the language the page opens in (the phone can switch)."""
     kinds = [k for k in (s.strip() for s in kinds) if k][:24]
     baked = ""
@@ -2933,6 +2975,7 @@ def render_page(texts, lang="en", kinds=(), form=(), pckey="", brand=None):
             .replace("__KINDS__", json.dumps(kinds, ensure_ascii=False).replace("</", "<\\/").replace("<!--", "<\\u0021--"))
             .replace("__FORM__", json.dumps(clean_form(list(form)), ensure_ascii=False).replace("</", "<\\/").replace("<!--", "<\\u0021--"))
             .replace("__PCKEY__", pckey or "").replace("__BRAND__", baked)
+            .replace("__PLAINPA__", plain_auth or "").replace("__PLAINON__", "1" if plain and plain_auth else "")
             .replace("__SCAN_WASM_SHA__", _scan_wasm_sha())).encode("utf-8")
 
 
@@ -3382,8 +3425,8 @@ function label(){document.title=T.title;$('hero').textContent=T.hero;$('introTex
  if($('iosPasteBtn'))$('iosPasteBtn').textContent=T.iosPasteUse||'Use link';
  if($('androidText'))$('androidText').textContent=T.androidInstall||'Install app to Home Screen for safer offline storage';
  if($('androidBtn'))$('androidBtn').textContent=T.androidInstallBtn||'Install';
- if($('lExport'))$('lExport').textContent=T.exportTitle||'Sealed backup bundle';
- if($('exportBtn'))$('exportBtn').textContent=T.exportBtn||'Export sealed backup (.bfx)';
+ if($('lExport'))$('lExport').textContent=T.exportTitle||'Backup of waiting photos';
+ if($('exportBtn'))$('exportBtn').textContent=T.exportBtn||'Save a backup file (.bfx)';
  if(typeof updatePersistBanner==='function')updatePersistBanner();
  if(typeof updateQuotaBanner==='function')updateQuotaBanner();
  if(typeof updateSpaceInfo==='function')updateSpaceInfo();
@@ -3792,6 +3835,7 @@ async function sendItem(it){const m=await devSigned(Object.assign({},it.meta),ne
  return r.status}
 async function alive(){try{const r=await fetch('ping',{cache:'no-store',signal:within(15000)});if(!r.ok)return false;
  try{const j=await r.json();if(j&&j.nl===1)setNl(true);if(j&&j.hs===1)setHsCap(true);if(j&&j.pe===1)setPeCap(true);if(j&&j.sm===1&&typeof setSmCap==='function')setSmCap(true);if(j&&j.vt===1&&typeof setVtCap==='function')setVtCap(true);if(j&&j.wk===1&&typeof setWkCap==='function')setWkCap(true);if(j&&j.xm===1&&typeof setXmCap==='function')setXmCap(true);if(j&&typeof j.now==='number')noteTime(j.now);
+  if(j&&typeof j.pn==='number'&&!plBridge()){PLAIN_LOCAL=j.pn===1;if(typeof drivePlainLine==='function')drivePlainLine()}
   if(j&&typeof j.eod==='number')setEodHour(j.eod)}catch(e){}
  return true}catch(e){return false}}
 async function sendHs(h){if(!h)return;try{await fetch('hs',{method:'POST',body:JSON.stringify(h),
@@ -3849,8 +3893,9 @@ async function rlSigOk(pub,sig,text){try{const raw=H64.dec(pub);if(raw.length!==
 async function rlTake(rl,pk){try{
  if(!rl||typeof rl.l!=='string'||typeof rl.ip!=='string'||typeof rl.is!=='string'||rl.l.length>20000)return false;
  const want=pk||PCKEY;if(!ROOM||!want)return false;
- const cur=rlGet();if(cur&&cur.l===rl.l&&!pk)return true;
- const pin=typeof ID==='object'&&ID&&ID.pin?ID.pin:null;if(!pin)return false;
+ const pin=typeof ID==='object'&&ID&&ID.pin?ID.pin:null,pn=pin&&!ID.tofu?pin:'';
+ const cur=rlGet();if(cur&&cur.l===rl.l&&!pk&&(cur.pn||'')===pn)return true;
+ if(!pin)return false;
  const text='BRRL1|'+hhex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(rl.l)));
  if(typeof IDOK!=='function'||!await IDOK(rl.ip,rl.is,text))return rlBad();
  const lst=JSON.parse(rl.l);
@@ -3865,7 +3910,7 @@ async function rlTake(rl,pk){try{
  for(const e of lst.r){if(!e||RL_ROLES.indexOf(e.role)<0||typeof e.p!=='string'||!/^[\w-]{87}$/.test(e.p))return rlBad();
   const raw=H64.dec(e.p);if(raw.length!==65||raw[0]!==4)return rlBad();
   const k=hhex(await kid8(e.p));if(seen.has(k))return rlBad();seen.add(k)}
- const v={l:rl.l,lst:lst};keep('biruni-rl-'+ROOM,JSON.stringify(v));RLS.room=ROOM;RLS.v=v;return true}catch(e){return rlBad()}}
+ const v={l:rl.l,lst:lst,pn:pn};keep('biruni-rl-'+ROOM,JSON.stringify(v));RLS.room=ROOM;RLS.v=v;return true}catch(e){return rlBad()}}
 /* a hello or guide brings a pk: with a list kept, only a signed list naming that key may change it */
 async function rlPk(pk,rl){const cur=rlGet();
  const curOff=cur?(cur.lst.r.find(e=>e.role==='office')||{}).p:null;
@@ -4065,8 +4110,35 @@ async function devSigned(meta,img){try{if(typeof dkey!=='function'||!meta||typeo
  const text='BDK1|'+meta.id+'|'+(Number.isInteger(meta.t)?String(meta.t):'')+'|'+hex(await sha(img));
  const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},k.kp.privateKey,enc.encode(text));
  return Object.assign({},meta,{dp:k.pub,ds:b64u.enc(sig)})}catch(e){return meta}}
-async function sealItem(it){if(it.meta&&it.meta.sealed)return it.blob;   /* already sealed for the PC: kept as it is */
- const img=new Uint8Array(await it.blob.arrayBuffer()),m=new TextEncoder().encode(JSON.stringify(await devSigned(it.meta,img))),n=new Uint8Array(4);
+/* ---- plain items (field_photos/plain.py): the office may choose that photos are sent as normal pictures ----
+   DATA | META | TAG(32) | be32(len META) | 'BPL1'. The tag proves the item comes from this office's QR code (and which
+   member's); the member's secret code itself is left out. Only a list signed by the office's real pin (from the link,
+   not the first signer seen) turns sealing off, and never an older list than the office announced. On the computer's
+   own page (no bridge) the page it serves says it, and its ping keeps it up to date. */
+const PLAINPA='__PLAINPA__';let PLAIN_LOCAL='__PLAINON__'==='1';
+const plBridge=()=>typeof KEYB!=='undefined';
+function plainOn(){if(!plBridge())return PLAIN_LOCAL&&/^[A-Za-z0-9_-]{43}$/.test(PLAINPA);
+ if(!/^[A-Za-z0-9_-]{43}$/.test(KEYB)||typeof ID!=='object'||!ID||!ID.pin||ID.tofu)return false;
+ const v=rlGet();if(!v||v.pn!==ID.pin||v.lst.plain!==1||v.lst.room!==ROOM||v.lst.seq<sqFloor('rl'))return false;
+ const off=v.lst.r.find(e=>e.role==='office');return !!(off&&off.p===PCKEY)}
+async function hmac32(key,text){const k=await crypto.subtle.importKey('raw',key,{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ return new Uint8Array(await crypto.subtle.sign('HMAC',k,new TextEncoder().encode(text)))}
+async function plainWrap(meta,data){const d256=async b=>hhex(await crypto.subtle.digest('SHA-256',b));
+ const pa=plBridge()?new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('biruni-plain-auth-1:'+KEYB))):H64.dec(PLAINPA);
+ const o=Object.assign({},meta),sk=String(o.sk||'');delete o.sk;const m=new TextEncoder().encode(JSON.stringify(o)),n=new Uint8Array(4);
+ if(m.length>65536)throw new Error('meta');new DataView(n.buffer).setUint32(0,m.length);
+ const tag=await hmac32(await hmac32(pa,'sk|'+sk),'BPL1|'+await d256(data)+'|'+await d256(m));
+ return hcat(data,m,tag,n,new Uint8Array([0x42,0x50,0x4c,0x31]))}
+/* the last bytes say what a waiting item is: '' sealed (or unknown), 'bin' plain, 'jpg' / 'png' a plain picture */
+async function plainKind(b){try{if(!b||b.size<48)return '';
+ const h=new Uint8Array(await b.slice(0,8).arrayBuffer()),e=new Uint8Array(await b.slice(b.size-4).arrayBuffer());
+ if(h[0]===1||h[0]===2||e[0]!==0x42||e[1]!==0x50||e[2]!==0x4c||e[3]!==0x31)return '';
+ if(h[0]===0xff&&h[1]===0xd8&&h[2]===0xff)return 'jpg';
+ return [0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a].every((x,i)=>h[i]===x)?'png':'bin'}catch(e){return ''}}
+async function sealItem(it){if(it.meta&&it.meta.sealed)return it.blob;   /* already packed for the PC: kept as it is */
+ const img=new Uint8Array(await it.blob.arrayBuffer());
+ if(plainOn()&&img[0]!==1&&img[0]!==2)return new Blob([await plainWrap(await devSigned(it.meta,img),img)],{type:'application/octet-stream'});
+ const m=new TextEncoder().encode(JSON.stringify(await devSigned(it.meta,img))),n=new Uint8Array(4);
  new DataView(n.buffer).setUint32(0,m.length);const ps=rlFor(it.cap?'state':'photo');
  return new Blob([ps?await sealFor2(ps,hcat(n,m,img)):await sealFor(PCKEY,hcat(n,m,img))],{type:'application/octet-stream'})}
 /* the link's offer and answer, short enough for a QR code: only what a direct link on one network needs */

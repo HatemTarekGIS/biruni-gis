@@ -56,9 +56,10 @@ class _Events:
 
 class BackupIntake:
     def __init__(self, roots, store, handover, pack, events=None, state_folder="", interval=None):
-        from . import drive
+        from . import drive, recipients
 
         self.store, self.pack = store, pack
+        recipients.use_pack(handover, pack)
         self.events = events if events is not None else _Events()
         self.state_folder = state_folder
         self.roots = list(roots or ())

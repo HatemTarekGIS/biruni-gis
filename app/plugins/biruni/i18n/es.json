@@ -11627,5 +11627,22 @@
  "This fix is farther from the previous one than the counted steps explain": "Este punto está más lejos del anterior de lo que explican los pasos contados",
  "Steps (rough estimate)": "Pasos (estimación aproximada)",
  "Steps (interpolated)": "Pasos (interpolado)",
- "Error radius (m)": "Radio de error (m)"
+ "Error radius (m)": "Radio de error (m)",
+ "Photo encryption": "Cifrado de fotos",
+ "Normal pictures, no encryption (recommended)": "Imágenes normales, sin cifrado (recomendado)",
+ "Encrypted pictures": "Imágenes cifradas",
+ "Photos arrive and are kept as normal picture files. Anyone who can open the office's Google Drive folder can see them, and nothing depends on a key.": "Las fotos llegan y se guardan como archivos de imagen normales. Quien pueda abrir la carpeta de Google Drive de la oficina puede verlas, y nada depende de una clave.",
+ "Each photo is locked on the phone; only this computer and the computers you add can open it. If the keys are lost without a backup, photos still on their way cannot be opened.": "Cada foto se bloquea en el teléfono; solo este equipo y los equipos que añada pueden abrirla. Si las claves se pierden sin copia de seguridad, las fotos que aún están en camino no se podrán abrir.",
+ "This applies to photos taken from now on, as soon as each phone hears from this computer. Photos already waiting on a phone or in Google Drive stay as they are and still arrive.": "Se aplica a las fotos tomadas a partir de ahora, en cuanto cada teléfono tenga noticias de este equipo. Las fotos que ya esperan en un teléfono o en Google Drive quedan como están y llegarán igualmente.",
+ "New: photos can now be sent as normal pictures, without encryption (recommended). This office still encrypts its photos; nothing changed.": "Nuevo: las fotos ya pueden enviarse como imágenes normales, sin cifrado (recomendado). Esta oficina sigue cifrando sus fotos; nada ha cambiado.",
+ "Photos are not encrypted, so they do not depend on the keys. A key backup still keeps the same QR codes working on a new computer.": "Las fotos no están cifradas, así que no dependen de las claves. Una copia de las claves permite que los mismos códigos QR sigan funcionando en un equipo nuevo.",
+ "Photos are not encrypted, so no emergency key is needed.": "Las fotos no están cifradas, así que no hace falta una clave de emergencia.",
+ "The network blocks a direct link - photos go in full through a temporary secure address.": "La red bloquea el enlace directo: las fotos van completas por una dirección segura temporal.",
+ "{n} photos taken. They go to the computer with yours; they are for the office, so this phone does not show them.": "{n} fotos recibidas. Irán al equipo con las suyas; son para la oficina, así que este teléfono no las muestra.",
+ "This phone has not met the computer yet, so it cannot prepare its photos for it.": "Este teléfono aún no ha contactado con el equipo, así que no puede preparar sus fotos para él.",
+ "Link Google Drive and every photo goes to the office's Google Drive folder.": "Vincule Google Drive y cada foto irá a la carpeta de Google Drive de la oficina.",
+ "This office receives photos as normal pictures; people with access to its Google Drive folder can see them.": "Esta oficina recibe las fotos como imágenes normales; quienes tienen acceso a su carpeta de Google Drive pueden verlas.",
+ "This office encrypts its photos: only the office's computers can open them.": "Esta oficina cifra sus fotos: solo los equipos de la oficina pueden abrirlas.",
+ "Exported {n} items ({f} file(s)). Nothing was deleted from this phone.": "{n} elementos exportados ({f} archivo(s)). No se borró nada de este teléfono.",
+ "No items are waiting on this phone.": "No hay elementos en espera en este teléfono."
 }

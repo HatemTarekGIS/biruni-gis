@@ -11627,5 +11627,22 @@
  "This fix is farther from the previous one than the counted steps explain": "این نقطه از نقطهٔ پیشین دورتر است از آنچه گام‌های شمرده‌شده توضیح می‌دهند",
  "Steps (rough estimate)": "گام‌ها (برآورد تقریبی)",
  "Steps (interpolated)": "گام‌ها (درون‌یابی)",
- "Error radius (m)": "شعاع خطا (متر)"
+ "Error radius (m)": "شعاع خطا (متر)",
+ "Photo encryption": "رمزگذاری عکس‌ها",
+ "Normal pictures, no encryption (recommended)": "تصاویر معمولی، بدون رمزگذاری (پیشنهادی)",
+ "Encrypted pictures": "تصاویر رمزگذاری‌شده",
+ "Photos arrive and are kept as normal picture files. Anyone who can open the office's Google Drive folder can see them, and nothing depends on a key.": "عکس‌ها به‌صورت فایل تصویری معمولی می‌رسند و نگهداری می‌شوند. هر کس بتواند پوشهٔ Google Drive دفتر را باز کند آن‌ها را می‌بیند و هیچ چیز به کلید وابسته نیست.",
+ "Each photo is locked on the phone; only this computer and the computers you add can open it. If the keys are lost without a backup, photos still on their way cannot be opened.": "هر عکس روی تلفن قفل می‌شود و فقط این رایانه و رایانه‌هایی که اضافه می‌کنید آن را باز می‌کنند. اگر کلیدها بدون پشتیبان از دست بروند، عکس‌های در راه باز نمی‌شوند.",
+ "This applies to photos taken from now on, as soon as each phone hears from this computer. Photos already waiting on a phone or in Google Drive stay as they are and still arrive.": "این برای عکس‌هایی است که از این پس گرفته می‌شوند، همین‌که هر تلفن از این رایانه خبر بگیرد. عکس‌هایی که روی تلفن یا در Google Drive منتظرند همان‌گونه می‌مانند و باز هم می‌رسند.",
+ "New: photos can now be sent as normal pictures, without encryption (recommended). This office still encrypts its photos; nothing changed.": "تازه: اکنون می‌توان عکس‌ها را به‌صورت تصویر معمولی و بدون رمزگذاری فرستاد (پیشنهادی). این دفتر همچنان عکس‌هایش را رمزگذاری می‌کند و چیزی تغییر نکرده است.",
+ "Photos are not encrypted, so they do not depend on the keys. A key backup still keeps the same QR codes working on a new computer.": "عکس‌ها رمزگذاری نشده‌اند و به کلیدها وابسته نیستند. پشتیبان کلیدها همچنان کدهای QR را روی رایانهٔ تازه کارا نگه می‌دارد.",
+ "Photos are not encrypted, so no emergency key is needed.": "عکس‌ها رمزگذاری نشده‌اند و به کلید اضطراری نیازی نیست.",
+ "The network blocks a direct link - photos go in full through a temporary secure address.": "شبکه پیوند مستقیم را می‌بندد؛ عکس‌ها کامل از راه یک نشانی امن موقت می‌روند.",
+ "{n} photos taken. They go to the computer with yours; they are for the office, so this phone does not show them.": "{n} عکس دریافت شد. همراه عکس‌های شما به رایانه می‌روند؛ برای دفترند و این تلفن آن‌ها را نشان نمی‌دهد.",
+ "This phone has not met the computer yet, so it cannot prepare its photos for it.": "این تلفن هنوز به رایانه وصل نشده و نمی‌تواند عکس‌هایش را برای آن آماده کند.",
+ "Link Google Drive and every photo goes to the office's Google Drive folder.": "Google Drive را پیوند دهید تا هر عکس به پوشهٔ Google Drive دفتر برود.",
+ "This office receives photos as normal pictures; people with access to its Google Drive folder can see them.": "این دفتر عکس‌ها را به‌صورت تصویر معمولی دریافت می‌کند؛ هر کس به پوشهٔ Google Drive آن دسترسی دارد آن‌ها را می‌بیند.",
+ "This office encrypts its photos: only the office's computers can open them.": "این دفتر عکس‌هایش را رمزگذاری می‌کند و فقط رایانه‌های دفتر آن‌ها را باز می‌کنند.",
+ "Exported {n} items ({f} file(s)). Nothing was deleted from this phone.": "{n} مورد صادر شد ({f} فایل). چیزی از این تلفن پاک نشد.",
+ "No items are waiting on this phone.": "هیچ موردی روی این تلفن منتظر نیست."
 }

@@ -16,9 +16,10 @@ from qgis.core import (Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCo
                        QgsVectorFileWriter, QgsVectorLayer)
 from qgis.PyQt.QtCore import QEvent, QMetaType, QObject, Qt, QTimer, QUrl
 from qgis.PyQt.QtGui import QColor, QDesktopServices, QPixmap
-from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDockWidget,
+from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QDockWidget,
                                  QFileDialog, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
-                                 QListWidget, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSpinBox,
+                                 QListWidget, QMessageBox, QPushButton, QRadioButton, QScrollArea,
+                                 QSizePolicy, QSpinBox,
                                  QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..i18n import is_rtl, lang, tr
@@ -35,6 +36,7 @@ P_NOTICE = "/field-photos/drive-notice"
 DRIVE_ROOTS = KEY + "drive-roots"
 DRIVE_MADE = KEY + "drive-made"   # the office tags whose Drive folder Biruni already made once (never made again)
 KEY_BACKUP = KEY + "key-backup"
+PLAIN_TOLD = KEY + "plain-told"   # the office knows it can choose normal pictures (asked once, or chose)
 LAYER = "field_photos"
 GPKG = "field_photos.gpkg"
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
@@ -1351,6 +1353,20 @@ class FieldPhotosDock(QDockWidget):
         erow.addStretch(1)
         pv.addLayout(erow)
         # no-loss P3: the keys that keep the field work openable if this computer is lost
+        cv = card_in("safety", tr("Photo encryption"))
+        self.seal_off = QRadioButton(tr("Normal pictures, no encryption (recommended)"))
+        self.seal_on = QRadioButton(tr("Encrypted pictures"))
+        self._seal_group = QButtonGroup(self)
+        self.seal_hint = QLabel()
+        self.seal_hint.setObjectName("GpsHint")
+        self.seal_hint.setWordWrap(True)
+        for b in (self.seal_off, self.seal_on):
+            self._seal_group.addButton(b)
+            cv.addWidget(b)
+        cv.addWidget(self.seal_hint)
+        self.seal_card = self.seal_off.parentWidget()
+        self._show_seal_choice()
+        self.seal_off.toggled.connect(self._seal_chosen)
         cv = card_in("safety", tr("Keys and recipients"))
         self.keys_backup_btn = QPushButton(tr("Back up keys…"))
         self.keys_backup_btn.setToolTip(tr("One file, locked with a strong password, that brings this office back on "
@@ -1806,6 +1822,11 @@ class FieldPhotosDock(QDockWidget):
             self._active_folder(), self.form(), mirror_folder=self._mirror_folder()
         )
         hk = self.server.handover if self.server is not None else HandoverKey(self._cert_folder())
+        if self.server is None:
+            from . import bridge, plain
+
+            pas = plain.remember(self._cert_folder(), bridge.load_key(QgsSettings()))
+            hk.plain_auths, hk.plain_codes = lambda: pas, lambda: plain.codes(read_surveyor_keys(store.folder))
         total = imported = skipped = unseal_failed = damaged = unverified = 0
         refused = []
         new_records = []
@@ -2104,11 +2125,15 @@ class FieldPhotosDock(QDockWidget):
         kinds = [k for k in self.kinds.text().replace("،", ",").split(",") if k.strip()]
         cert_folder = self._cert_folder()
         bridged = mode == "bridge"  # then only the hidden receiver on this PC talks to the server
+        self._default_seal_choice()
         try:
             self.server = PhotoServer(folder, cert_folder, texts, lang(), kinds, PHOTO_PORT,
                                       ["127.0.0.1"] if bridged else local_addresses(),
                                       bind="127.0.0.1" if bridged else "0.0.0.0", form=form,
                                       mirror_folder=self._mirror_folder(), eod_hour=self.eod_hour())
+            from . import bridge as _bridge
+
+            self.server.set_plain_auth(_bridge.load_key(QgsSettings()), local=not bridged)
             self.server.drive_clean = self.drive_clean()
             self._tell_drive()
             self._publish_capture()
@@ -2158,6 +2183,100 @@ class FieldPhotosDock(QDockWidget):
         self.plugin.activity.log("field_photos", "started", mode, mode, 1)
         self._nag_keys_once()
         self._offer_indoor()
+        self._offer_plain()
+
+    # ---- photo encryption: the office's choice (plain.py, recipients.set_plain) ---------------------------------
+    def _show_seal_choice(self):
+        from . import recipients
+
+        on = recipients.is_plain(self._cert_folder())
+        for b, v in ((self.seal_off, on), (self.seal_on, not on)):
+            b.blockSignals(True)
+            b.setChecked(v)
+            b.blockSignals(False)
+        what = (tr("Photos arrive and are kept as normal picture files. Anyone who can open the office's Google Drive "
+                   "folder can see them, and nothing depends on a key.") if on else
+                tr("Each photo is locked on the phone; only this computer and the computers you add can open it. If the "
+                   "keys are lost without a backup, photos still on their way cannot be opened."))
+        self.seal_hint.setText(what + " " + tr(
+            "This applies to photos taken from now on, as soon as each phone hears from this computer. Photos already "
+            "waiting on a phone or in Google Drive stay as they are and still arrive."))
+
+    def _seal_chosen(self, plain_on):
+        from . import plain, recipients
+
+        s = QgsSettings()
+        try:
+            recipients.set_plain(self._cert_folder(), bool(plain_on))
+        except OSError as e:
+            self._say(tr("It could not be done: {e}").format(e=e), "warn", 12)
+            self._show_seal_choice()
+            return
+        s.setValue(PLAIN_TOLD, "1")
+        if plain_on:   # encrypted photos may still be on their way: the keys keep mattering for a while
+            s.setValue(plain.LAST_SEALED, str(int(time.time())))
+        if self.server is not None:
+            self.server.refresh_recipients()
+        self._show_seal_choice()
+        self._show_keys_state()
+
+    def _default_seal_choice(self):
+        """A new office starts with normal pictures. One that already works keeps encrypting until it chooses."""
+        from . import recipients
+
+        cert = self._cert_folder()
+        try:
+            if recipients.load(cert)["seq"]:
+                return
+            from ..health import checks
+            from ..health.dialog import make_ctx
+
+            if checks.office_in_use(make_ctx()):
+                return
+            recipients.set_plain(cert, True, auto=True)
+        except Exception as e:  # noqa: BLE001 - no default written: photos stay encrypted, as before
+            self.plugin.activity.log("field_photos", "plain-default", "failed", str(e), 0)
+            return
+        self._show_seal_choice()
+        self._show_keys_state()
+
+    def _offer_plain(self):
+        """Once, for an office that encrypts since before there was a choice."""
+        from . import recipients
+
+        s = QgsSettings()
+        if s.value(PLAIN_TOLD, "") or recipients.is_plain(self._cert_folder()):
+            return
+        s.setValue(PLAIN_TOLD, "1")
+        from ..version import APP_NAME
+
+        bar = self.iface.messageBar()
+        item = bar.createMessage(APP_NAME, tr(
+            "New: photos can now be sent as normal pictures, without encryption (recommended). This office still "
+            "encrypts its photos; nothing changed."))
+        btn = QPushButton(tr("Choose…"))
+        btn.clicked.connect(self._open_seal_choice)
+        item.layout().addWidget(btn)
+        bar.pushWidget(item, Qgis.MessageLevel.Info, 0)
+
+    def _open_seal_choice(self):
+        self.show()
+        self.raise_()
+        self.show_tab("safety")
+        self.pages["safety"].ensureWidgetVisible(self.seal_card)
+
+    def _keep_last_sealed(self):
+        from . import plain
+
+        at = self.server.handover.last_sealed if self.server is not None else 0
+        if at and at - getattr(self, "_sealed_kept", 0) > 3600:
+            self._sealed_kept = at
+            QgsSettings().setValue(plain.LAST_SEALED, str(int(at)))
+
+    def _keys_quiet(self):
+        from . import plain
+
+        return plain.keys_quiet(self._cert_folder(), QgsSettings().value, time.time())
 
     def _offer_indoor(self):
         """A project with an indoor map: its rooms are not on the phones after every start, so offer to send them."""
@@ -2489,6 +2608,7 @@ class FieldPhotosDock(QDockWidget):
 
     # ---- events ----------------------------------------------------------------
     def _read_events(self):
+        self._keep_last_sealed()
         box = self._downloading
         if box is not None:
             if box["done"]:
@@ -4257,6 +4377,9 @@ class FieldPhotosDock(QDockWidget):
         parts = []
         if self._is_keys_backed_up_v2():
             parts.append(tr("Keys backed up on {date}.").format(date=self._key_backup_info().get("at") or ""))
+        elif self._keys_quiet():
+            parts.append(tr("Photos are not encrypted, so they do not depend on the keys. A key backup still keeps the "
+                            "same QR codes working on a new computer."))
         else:
             parts.append(tr("The keys are not backed up: if this computer is lost, photos on their way cannot be "
                             "opened and every phone must scan a new code."))
@@ -4266,7 +4389,7 @@ class FieldPhotosDock(QDockWidget):
 
     def _nag_keys_once(self):
         """From the first day: until a v2 key backup exists, remind once per session when Field Photos starts."""
-        if getattr(self, "_keys_nagged", False) or self._is_keys_backed_up_v2():
+        if getattr(self, "_keys_nagged", False) or self._is_keys_backed_up_v2() or self._keys_quiet():
             return
         self._keys_nagged = True
         box = QMessageBox(self)
@@ -4321,6 +4444,8 @@ class FieldPhotosDock(QDockWidget):
         self.key_backup_btn.setVisible(info.get("kid") != self._pc_kid())
         if info.get("kid") == self._pc_kid():
             self.key_hint.setText(tr("Key backed up on {date}.").format(date=info.get("at") or ""))
+        elif self._keys_quiet():
+            self.key_hint.setText("")
         else:
             self.key_hint.setText(tr(
                 "This computer's key is not backed up. If it is lost, photos waiting in Google Drive can never be "

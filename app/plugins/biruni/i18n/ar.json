@@ -11894,5 +11894,22 @@
  "This fix is farther from the previous one than the counted steps explain": "هذه النقطة أبعد عن سابقتها مما تفسّره الخطوات المعدودة",
  "Steps (rough estimate)": "الخطوات (تقدير تقريبي)",
  "Steps (interpolated)": "الخطوات (بالاستكمال)",
- "Error radius (m)": "نصف قطر الخطأ (م)"
+ "Error radius (m)": "نصف قطر الخطأ (م)",
+ "Photo encryption": "تشفير الصور",
+ "Normal pictures, no encryption (recommended)": "صور عادية بلا تشفير (موصى به)",
+ "Encrypted pictures": "صور مشفّرة",
+ "Photos arrive and are kept as normal picture files. Anyone who can open the office's Google Drive folder can see them, and nothing depends on a key.": "تصل الصور وتُحفظ ملفاتِ صور عادية. يستطيع كل من يفتح مجلد المكتب في Google Drive أن يراها، ولا يعتمد شيء على مفتاح.",
+ "Each photo is locked on the phone; only this computer and the computers you add can open it. If the keys are lost without a backup, photos still on their way cannot be opened.": "تُقفل كل صورة على الهاتف، ولا يفتحها إلا هذا الحاسوب والحواسيب التي تضيفها. إذا فُقدت المفاتيح دون نسخة احتياطية تعذّر فتح الصور التي لم تصل بعد.",
+ "This applies to photos taken from now on, as soon as each phone hears from this computer. Photos already waiting on a phone or in Google Drive stay as they are and still arrive.": "يسري هذا على الصور التي تُلتقط من الآن، فور اتصال كل هاتف بهذا الحاسوب. أما الصور المنتظرة على هاتف أو في Google Drive فتبقى كما هي وتصل كالمعتاد.",
+ "New: photos can now be sent as normal pictures, without encryption (recommended). This office still encrypts its photos; nothing changed.": "جديد: يمكن الآن إرسال الصور كصور عادية بلا تشفير (موصى به). ما زال هذا المكتب يشفّر صوره، ولم يتغيّر شيء.",
+ "Photos are not encrypted, so they do not depend on the keys. A key backup still keeps the same QR codes working on a new computer.": "الصور غير مشفّرة، فلا تعتمد على المفاتيح. وتبقى النسخة الاحتياطية للمفاتيح نافعة: بها تعمل رموز QR نفسها على حاسوب جديد.",
+ "Photos are not encrypted, so no emergency key is needed.": "الصور غير مشفّرة، فلا حاجة إلى مفتاح طوارئ.",
+ "The network blocks a direct link - photos go in full through a temporary secure address.": "الشبكة تمنع الاتصال المباشر، فتُرسل الصور كاملةً عبر عنوان آمن مؤقت.",
+ "{n} photos taken. They go to the computer with yours; they are for the office, so this phone does not show them.": "استُلمت {n} صورة. ستصل إلى الحاسوب مع صورك، وهي للمكتب فلا يعرضها هذا الهاتف.",
+ "This phone has not met the computer yet, so it cannot prepare its photos for it.": "لم يتصل هذا الهاتف بالحاسوب بعد، فلا يمكنه تجهيز صوره له.",
+ "Link Google Drive and every photo goes to the office's Google Drive folder.": "اربط Google Drive فتذهب كل صورة إلى مجلد المكتب في Google Drive.",
+ "This office receives photos as normal pictures; people with access to its Google Drive folder can see them.": "يستقبل هذا المكتب الصور كصور عادية، ويستطيع من له حق الوصول إلى مجلده في Google Drive أن يراها.",
+ "This office encrypts its photos: only the office's computers can open them.": "يشفّر هذا المكتب صوره، ولا تفتحها إلا حواسيب المكتب.",
+ "Exported {n} items ({f} file(s)). Nothing was deleted from this phone.": "صُدِّر {n} عنصرًا ({f} ملف). ولم يُحذف شيء من هذا الهاتف.",
+ "No items are waiting on this phone.": "لا توجد عناصر منتظرة على هذا الهاتف."
 }

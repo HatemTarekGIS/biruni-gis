@@ -1764,6 +1764,7 @@ def phone_page(all_texts):
     return (page.replace("__LANG__", "en").replace("__DEFLANG__", "").replace("__DIR__", "ltr")
             .replace("__TEXTS__", json.dumps(all_texts, ensure_ascii=False, sort_keys=True).replace("</", "<\\/").replace("<!--", "<\\u0021--"))
             .replace("__KINDS__", "[]").replace("__FORM__", "[]").replace("__PCKEY__", "")
+            .replace("__PLAINPA__", "").replace("__PLAINON__", "")
             .replace("__BRAND__", "").replace("__SCAN_WASM_SHA__", scan_wasm_sha()))
 
 

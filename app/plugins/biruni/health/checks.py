@@ -67,7 +67,11 @@ def office_in_use(ctx):
     cert = ctx.cert_folder or ""
     if any(ctx.setting(k, "") for k in (KEY_BACKUP_SETTING, MIRROR_FOLDER_SETTING, ORG_RELAY_SETTING, OWN_HOST_SETTING)):
         return True
-    if any(os.path.isfile(os.path.join(cert, n)) for n in (owners.FILE, "recipients.json")):
+    if os.path.isfile(os.path.join(cert, owners.FILE)):
+        return True
+    from ..field_photos import recipients
+
+    if recipients.chosen(cert):   # a new office's own default (photos sent as normal pictures) is not work to protect
         return True
 
     def photos(folder):
@@ -176,7 +180,22 @@ def _current_kid(cert_folder):
         return ""
 
 
+def _keys_quiet(ctx):
+    from ..field_photos import plain
+
+    return plain.keys_quiet(ctx.cert_folder or "", ctx.setting, ctx.now)
+
+
 def _check_key_backup(ctx):
+    res = _key_backup_row(ctx)
+    if res["level"] in ("bad", "warn") and res.get("fix") == "key_backup" and _keys_quiet(ctx):
+        res = dict(res, level="na", text=tr(
+            "Photos are not encrypted, so they do not depend on the keys. A key backup still keeps the same QR codes "
+            "working on a new computer."))
+    return res
+
+
+def _key_backup_row(ctx):
     grp = tr("Keys and copies")
     title = tr("Office keys backup")
     if not has_key(ctx.cert_folder) and not office_in_use(ctx):
@@ -381,6 +400,9 @@ def _check_emergency_key(ctx):
     has_em, holders = _load_emergency_holders(ctx.cert_folder)
     if not has_em and not has_key(ctx.cert_folder) and not office_in_use(ctx):
         return _not_in_use("emergency_key", grp, title)
+    if not has_em and _keys_quiet(ctx):
+        return {"id": "emergency_key", "group": grp, "title": title, "level": "na",
+                "text": tr("Photos are not encrypted, so no emergency key is needed."), "fix": None}
     if not has_em:
         return {
             "id": "emergency_key",

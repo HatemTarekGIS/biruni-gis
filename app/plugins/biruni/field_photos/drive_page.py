@@ -166,16 +166,19 @@ function driveUA(){const u=navigator.userAgent||'';
    ||(/iPad|iPhone|iPod/.test(u)&&/AppleWebKit/.test(u)&&!/Safari\//.test(u)),
   ios:/iPad|iPhone|iPod/.test(u)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)}}
 function driveEl(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
+/* what the office chose for its photos, so the field member knows who can see them */
+function drivePlainLine(){const e=DRV.card&&DRV.card.querySelector('.dplain');if(!e)return;
+ const t=GPSMODE||!DRV.on?'':(plainOn()?T.drivePlain:T.driveSealed)||'';e.textContent=t;e.classList.toggle('hide',!t)}
 function driveSay(state){DRV.state=state;const c=DRV.card;if(!c)return;
  const isG=typeof GDRIVE!=='undefined'&&GDRIVE;
  const S={unlinked:T.driveUnlinked,auth:T.driveAuth,idle:isG?(T.driveGps||T.driveIdle):T.driveIdle,up:T.driveUp,
   wait:T.driveWait,full:T.driveFull,err:T.driveErr,denied:T.driveDenied,inapp:T.driveInApp,
   blocked:T.drivePopupBlocked,pick:T.drivePickHint,ro:T.drivePickRO,gone:T.driveGone,
   lost:T.driveAppLost,nobrowser:T.driveAppNoBrowser,oldapp:T.driveAppOld}[state]||'';
- c.querySelector('.dstate').textContent=String(S||'').replace('{name}',DRV.fname());
+ c.querySelector('.dstate').textContent=String(S||'').replace('{name}',DRV.fname());drivePlainLine();
  const linked=DRV.ok();c.querySelector('.dcount').classList.toggle('hide',!linked&&!DRV.n);
  c.querySelector('.dcount').textContent=(T.driveIn||'')+' '+DRV.n;
- const f=DRV.fold,pk=c.querySelector('.dpick'),fo=c.querySelector('.dfold');
+ const f=DRV.fold,pk=c.querySelector('.dpick'),fo=c.querySelector('.dfname');
  pk.textContent=(f?T.drivePickAgain:T.drivePick)||'';
  pk.classList.toggle('hide',!(linked&&DRV.tag&&(!f||f.own||state==='pick'||state==='gone'||state==='ro')));
  fo.textContent=f?((T.driveFolder||'')+' '+DRV.fname()+(f.own?' · '+(T.driveOwn||''):'')):'';
@@ -295,7 +298,7 @@ function driveStart(){const useD=typeof DRIVE_ON!=='undefined'&&DRIVE_ON,useG=ty
  DRV.nonce=rid();DRV.n=+kept('biruni-drive-c-'+ROOM)||0;const ua=driveUA();
  const c=driveEl('div','card dcard');c.id='driveCard';
  const r=driveEl('div','row');r.appendChild(driveEl('span','lbl dtitle'));r.appendChild(driveEl('span','dcount hide'));c.appendChild(r);
- c.appendChild(driveEl('div','dstate'));c.appendChild(driveEl('div','dfold hide'));c.appendChild(driveEl('div','dlink'));
+ c.appendChild(driveEl('div','dstate'));c.appendChild(driveEl('div','dfold dplain hide'));c.appendChild(driveEl('div','dfold dfname hide'));c.appendChild(driveEl('div','dlink'));
  const inApp=driveInApp();DRV.app=inApp;
  const kb=driveEl('button','ghost dpick hide');kb.type='button';kb.onclick=inApp?driveAppPick:driveOpenPick;c.appendChild(kb);
  const pb=driveEl('button','ghost dpop hide');pb.type='button';pb.onclick=inApp?driveAppLink:driveOpenWindow;
@@ -403,12 +406,18 @@ function driveFirst(it){return DRV.on&&!DRV.off&&DRV.go()&&!(DRV.bad&&(DRV.bad==
 async function dstill(id){return (await all()).some(x=>x.id===id&&(typeof itemSt==='function'?itemSt(x)<1:!(x.st>=1)))}
 async function dupload(it){const tag=await BFP.tag(KEYB),k=await dkey();let rec=await dget(it.id);
  if(rec&&rec.room===tag&&rec.st==='done')return rec;   /* sent before; only leaving the queue was missed */
- if(!rec||rec.room!==tag||!rec.head){const body=new Uint8Array(await it.blob.arrayBuffer()),n=dnext();
+ if(!rec||rec.room!==tag||!rec.head){const body=new Uint8Array(await it.blob.arrayBuffer()),n=dnext(),pk=await plainKind(it.blob);
+  if(pk==='jpg'||pk==='png'){   /* a plain photo lies there as an ordinary picture (its own tag vouches for it) */
+   const h=await BFP.sha(body);
+   rec={id:it.id,room:tag,n:n,name:String(n).padStart(6,'0')+'-'+h.slice(0,12)+'.'+pk,head:new Uint8Array(0),size:body.length,fsha:h,
+    mt:pk==='jpg'?'image/jpeg':'image/png',st:'q',tries:0,at:Date.now()};
+   await dput(rec)}
+  else{
   const h={room:tag,dev:DEVID,kid:await BFP.kid(it.pk||PCKEY),id:it.id,n:n,t:+it.meta.t||Date.now(),pub:k.pub,
    cert:await BFP.cert(KEYB,SURVKEY,k.pub,DEVID)};
   const f=await BFP.pack(h,body,k.kp.privateKey);
   rec={id:it.id,room:tag,n:n,name:f.name,head:f.head,size:f.bytes.length,fsha:await BFP.sha(f.bytes),st:'q',tries:0,at:Date.now()};
-  await dput(rec)}
+  await dput(rec)}}
  const fo=await dfolders(tag);await dfresh();let j;
  try{
   if(rec.tries>0){   /* the last try may have arrived without its answer: look before sending again */
@@ -417,7 +426,7 @@ async function dupload(it){const tag=await BFP.tag(KEYB),k=await dkey();let rec=
   rec.tries++;await dput(rec);
   const b='bfp'+rid().replace(/[^A-Za-z0-9]/g,''),meta={name:rec.name,parents:[fo.p],appProperties:{bfp:it.id}};
   const body=new Blob(['--'+b+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(meta)+'\r\n--'+b
-   +'\r\nContent-Type: application/octet-stream\r\n\r\n',rec.head,it.blob,'\r\n--'+b+'--\r\n']);
+   +'\r\nContent-Type: '+(rec.mt||'application/octet-stream')+'\r\n\r\n',rec.head,it.blob,'\r\n--'+b+'--\r\n']);
   let r;try{r=await dapi('/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields='
    +encodeURIComponent('id,size,sha256Checksum'),
    {method:'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body:body,ms:180000})}

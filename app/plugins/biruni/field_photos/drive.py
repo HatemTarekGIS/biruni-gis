@@ -37,6 +37,8 @@ MAX_HEADER = 4096
 MAX_BODY = 40 * 1024 * 1024 + 4096      # generous: the phone keeps photos at 5 MB (fitPhoto); a seal adds ~100 bytes
 SIG = 64
 NAME_RE = re.compile(r"^(\d{6})-([0-9a-f]{12})\.bfp$")
+PIC_RE = re.compile(r"^(\d{6})-([0-9a-f]{12})\.(jpg|png)$")    # a plain item under a picture's name (plain.py)
+PIC_HEAD = {"jpg": b"\xff\xd8\xff", "png": b"\x89PNG\r\n\x1a\n"}
 DEV_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 FIELDS = ("v", "room", "dev", "kid", "id", "n", "t", "size", "sha", "pub", "cert")
 
@@ -156,9 +158,10 @@ def verify(blob, kas, kid, room=None):
         raise BfpError("another office")
     if not hmac.compare_digest(h["kid"], kid):
         # the header names the office (its "v" stays 1); a v2 body may also be sealed for this computer (a backup PC)
-        from . import envelope
+        # and a plain body is for nobody in particular
+        from . import envelope, plain
 
-        if body[:1] != b"\x02" or kid not in envelope.kids(body):
+        if not plain.is_plain(body) and (body[:1] != b"\x02" or kid not in envelope.kids(body)):
             raise BfpError("sealed for another computer")
     if h["size"] != len(body) or not hmac.compare_digest(hashlib.sha256(body).hexdigest(), h["sha"]):
         raise BfpError("damaged body")
@@ -179,6 +182,8 @@ def verify(blob, kas, kid, room=None):
 
 def take_blob(blob, dev, name, kas, kid, room, handover, store, route="drive"):
     """Verify and open a .bfp blob and save it into `store` with the given `route`."""
+    if PIC_RE.match(str(name or "")):
+        return take_picture(blob, dev, name, store, route, handover)
     m = NAME_RE.match(str(name or ""))
     if not m:
         raise BfpError("file name does not match its header")
@@ -191,6 +196,29 @@ def take_blob(blob, dev, name, kas, kid, room, handover, store, route="drive"):
     meta = dict(meta, sk=sk, route=route)   # the cert decides the surveyor, never the sealed data
     meta.pop("preview", None)
     return store.save(meta, data, ssha=h["sha"])
+
+
+def take_picture(blob, dev, name, store, route, handover):
+    """A plain photo that lies in Drive as an ordinary .jpg / .png. Its tag says it comes from this office's code and
+    from which member; the name and the folder must agree with it, so a file copied into another phone's folder or
+    renamed is refused."""
+    from . import plain
+
+    m = PIC_RE.match(name)
+    blob = bytes(blob)
+    if len(blob) > MAX_BODY:
+        raise BfpError("too large")
+    sha = hashlib.sha256(blob).hexdigest()
+    if m.group(2) != sha[:12]:
+        raise BfpError("file name does not match its content")
+    if not plain.is_plain(blob) or not blob.startswith(PIC_HEAD[m.group(3)]):
+        raise BfpError("not a photo from this office's phones")
+    meta, data = handover.open(blob)
+    if str(meta.get("device_id") or "") != dev:
+        raise BfpError("from another phone's folder")
+    meta = dict(meta, route=route)
+    meta.pop("preview", None)
+    return store.save(meta, data, ssha=sha)
 
 
 # ---- the intake: Drive for desktop's folder -> PhotoStore ------------------------------------------------------------
@@ -376,7 +404,7 @@ class DriveIntake:
                 continue
             for d in devs:
                 try:
-                    files = [e for e in os.scandir(d.path) if e.is_file() and NAME_RE.match(e.name)]
+                    files = [e for e in os.scandir(d.path) if e.is_file() and (NAME_RE.match(e.name) or PIC_RE.match(e.name))]
                 except OSError:
                     continue
                 for e in files:

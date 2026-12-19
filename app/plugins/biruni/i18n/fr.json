@@ -11627,5 +11627,22 @@
  "This fix is farther from the previous one than the counted steps explain": "Ce point est plus éloigné du précédent que les pas comptés ne l'expliquent",
  "Steps (rough estimate)": "Pas (estimation approximative)",
  "Steps (interpolated)": "Pas (interpolé)",
- "Error radius (m)": "Rayon d'erreur (m)"
+ "Error radius (m)": "Rayon d'erreur (m)",
+ "Photo encryption": "Chiffrement des photos",
+ "Normal pictures, no encryption (recommended)": "Images normales, sans chiffrement (recommandé)",
+ "Encrypted pictures": "Images chiffrées",
+ "Photos arrive and are kept as normal picture files. Anyone who can open the office's Google Drive folder can see them, and nothing depends on a key.": "Les photos arrivent et sont conservées comme de simples fichiers image. Toute personne ayant accès au dossier Google Drive du bureau peut les voir, et rien ne dépend d'une clé.",
+ "Each photo is locked on the phone; only this computer and the computers you add can open it. If the keys are lost without a backup, photos still on their way cannot be opened.": "Chaque photo est verrouillée sur le téléphone ; seuls cet ordinateur et ceux que vous ajoutez peuvent l'ouvrir. Si les clés sont perdues sans sauvegarde, les photos encore en route ne pourront pas être ouvertes.",
+ "This applies to photos taken from now on, as soon as each phone hears from this computer. Photos already waiting on a phone or in Google Drive stay as they are and still arrive.": "Cela s'applique aux photos prises à partir de maintenant, dès que chaque téléphone reçoit des nouvelles de cet ordinateur. Les photos déjà en attente sur un téléphone ou dans Google Drive restent telles quelles et arrivent quand même.",
+ "New: photos can now be sent as normal pictures, without encryption (recommended). This office still encrypts its photos; nothing changed.": "Nouveau : les photos peuvent désormais être envoyées comme de simples images, sans chiffrement (recommandé). Ce bureau chiffre toujours ses photos ; rien n'a changé.",
+ "Photos are not encrypted, so they do not depend on the keys. A key backup still keeps the same QR codes working on a new computer.": "Les photos ne sont pas chiffrées et ne dépendent donc pas des clés. Une sauvegarde des clés permet toujours aux mêmes codes QR de fonctionner sur un nouvel ordinateur.",
+ "Photos are not encrypted, so no emergency key is needed.": "Les photos ne sont pas chiffrées : aucune clé d'urgence n'est nécessaire.",
+ "The network blocks a direct link - photos go in full through a temporary secure address.": "Le réseau bloque le lien direct : les photos passent en entier par une adresse sécurisée temporaire.",
+ "{n} photos taken. They go to the computer with yours; they are for the office, so this phone does not show them.": "{n} photos reçues. Elles iront à l'ordinateur avec les vôtres ; elles sont destinées au bureau, ce téléphone ne les affiche donc pas.",
+ "This phone has not met the computer yet, so it cannot prepare its photos for it.": "Ce téléphone n'a pas encore contacté l'ordinateur et ne peut donc pas lui préparer ses photos.",
+ "Link Google Drive and every photo goes to the office's Google Drive folder.": "Liez Google Drive et chaque photo ira dans le dossier Google Drive du bureau.",
+ "This office receives photos as normal pictures; people with access to its Google Drive folder can see them.": "Ce bureau reçoit les photos comme de simples images ; les personnes ayant accès à son dossier Google Drive peuvent les voir.",
+ "This office encrypts its photos: only the office's computers can open them.": "Ce bureau chiffre ses photos : seuls les ordinateurs du bureau peuvent les ouvrir.",
+ "Exported {n} items ({f} file(s)). Nothing was deleted from this phone.": "{n} éléments exportés ({f} fichier(s)). Rien n'a été supprimé de ce téléphone.",
+ "No items are waiting on this phone.": "Aucun élément n'est en attente sur ce téléphone."
 }

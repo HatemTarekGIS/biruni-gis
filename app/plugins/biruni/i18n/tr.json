@@ -11627,5 +11627,22 @@
  "This fix is farther from the previous one than the counted steps explain": "Bu nokta, öncekinden sayılan adımların açıklayabildiğinden daha uzakta",
  "Steps (rough estimate)": "Adımlar (kaba tahmin)",
  "Steps (interpolated)": "Adımlar (ara değerleme)",
- "Error radius (m)": "Hata yarıçapı (m)"
+ "Error radius (m)": "Hata yarıçapı (m)",
+ "Photo encryption": "Fotoğraf şifreleme",
+ "Normal pictures, no encryption (recommended)": "Normal resimler, şifreleme yok (önerilir)",
+ "Encrypted pictures": "Şifreli resimler",
+ "Photos arrive and are kept as normal picture files. Anyone who can open the office's Google Drive folder can see them, and nothing depends on a key.": "Fotoğraflar normal resim dosyaları olarak gelir ve saklanır. Ofisin Google Drive klasörünü açabilen herkes onları görebilir ve hiçbir şey bir anahtara bağlı değildir.",
+ "Each photo is locked on the phone; only this computer and the computers you add can open it. If the keys are lost without a backup, photos still on their way cannot be opened.": "Her fotoğraf telefonda kilitlenir; onu yalnızca bu bilgisayar ve eklediğiniz bilgisayarlar açabilir. Anahtarlar yedeksiz kaybolursa yoldaki fotoğraflar açılamaz.",
+ "This applies to photos taken from now on, as soon as each phone hears from this computer. Photos already waiting on a phone or in Google Drive stay as they are and still arrive.": "Bu, her telefon bu bilgisayardan haber alır almaz, bundan sonra çekilen fotoğraflar için geçerlidir. Bir telefonda veya Google Drive'da bekleyen fotoğraflar olduğu gibi kalır ve yine gelir.",
+ "New: photos can now be sent as normal pictures, without encryption (recommended). This office still encrypts its photos; nothing changed.": "Yeni: fotoğraflar artık şifreleme olmadan normal resim olarak gönderilebilir (önerilir). Bu ofis fotoğraflarını hâlâ şifreliyor; hiçbir şey değişmedi.",
+ "Photos are not encrypted, so they do not depend on the keys. A key backup still keeps the same QR codes working on a new computer.": "Fotoğraflar şifreli değil, bu yüzden anahtarlara bağlı değiller. Anahtar yedeği yine de aynı QR kodlarının yeni bir bilgisayarda çalışmasını sağlar.",
+ "Photos are not encrypted, so no emergency key is needed.": "Fotoğraflar şifreli değil, bu yüzden acil durum anahtarı gerekmez.",
+ "The network blocks a direct link - photos go in full through a temporary secure address.": "Ağ doğrudan bağlantıyı engelliyor - fotoğraflar geçici güvenli bir adres üzerinden tam olarak gider.",
+ "{n} photos taken. They go to the computer with yours; they are for the office, so this phone does not show them.": "{n} fotoğraf alındı. Sizinkilerle birlikte bilgisayara gider; ofis içindir, bu yüzden bu telefon onları göstermez.",
+ "This phone has not met the computer yet, so it cannot prepare its photos for it.": "Bu telefon henüz bilgisayarla tanışmadı, bu yüzden fotoğraflarını onun için hazırlayamaz.",
+ "Link Google Drive and every photo goes to the office's Google Drive folder.": "Google Drive'ı bağlayın; her fotoğraf ofisin Google Drive klasörüne gider.",
+ "This office receives photos as normal pictures; people with access to its Google Drive folder can see them.": "Bu ofis fotoğrafları normal resim olarak alır; Google Drive klasörüne erişimi olanlar onları görebilir.",
+ "This office encrypts its photos: only the office's computers can open them.": "Bu ofis fotoğraflarını şifreler: onları yalnızca ofisin bilgisayarları açabilir.",
+ "Exported {n} items ({f} file(s)). Nothing was deleted from this phone.": "{n} öge dışa aktarıldı ({f} dosya). Bu telefondan hiçbir şey silinmedi.",
+ "No items are waiting on this phone.": "Bu telefonda bekleyen öge yok."
 }

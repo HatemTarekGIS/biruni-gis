@@ -153,6 +153,10 @@ def open_blob(key, blob):
         _h, _signed, _sig, blob = drive.parse(blob)
     pub = _b64u(key.public_key().public_bytes(serialization.Encoding.X962,
                                               serialization.PublicFormat.UncompressedPoint))
+    from . import plain
+
+    if plain.is_plain(blob):
+        raise EmergencyError("this photo is not encrypted: no key is needed")
     if blob[:1] != b"\x02":
         raise EmergencyError("sealed before the emergency key existed (for the office only)")
     return envelope.open(blob, key, pub)
