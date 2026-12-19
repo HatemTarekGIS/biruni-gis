@@ -4168,13 +4168,24 @@ class FieldPhotosDock(QDockWidget):
         self._refresh_drive_link()
 
     def _confirm_drive(self):
+        self._default_seal_choice()     # a new office may come here before its first start: say what will really happen
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(tr("Google Drive for this project"))
         box.setText(
             tr("Use the organisation's email for this account, not a personal one.")
             + "\n\n"
-            + tr(
+            + (tr(
+                "With this on, phones may send this project's photos through Google Drive.\n\n"
+                "This office receives photos as normal pictures: anyone who can open the office's Google Drive folder can "
+                "see them, with their location and notes. To lock them instead, choose Encrypted pictures on the Safety "
+                "tab.\n\n"
+                "The files are kept in the Google account the phone signs in to, on Google's servers, which may be outside "
+                "Saudi Arabia. Photos are stored in the office's folder, but each file is owned by, and counts against the "
+                "storage of, the field member's Google account. If this project's data must stay in the Kingdom (GEOSA "
+                "rules), get approval from whoever is responsible first.\n\n"
+                "This is for this project only; it stays off for every other project."
+            ) if self.seal_off.isChecked() else tr(
                 "With this on, phones may send this project's photos through Google Drive.\n\n"
                 "Each photo, with its location and notes, is encrypted on the phone for this computer. Google and "
                 "anyone who can see the Drive folder cannot open it. The file's time, size and the phone's ID are not "
@@ -4184,7 +4195,7 @@ class FieldPhotosDock(QDockWidget):
                 "counts against the storage of, the field member's Google account. If this project's data must stay in the "
                 "Kingdom (GEOSA rules), get approval from whoever is responsible first.\n\n"
                 "This is for this project only; it stays off for every other project."
-            )
+            ))
         )
         on_btn = box.addButton(tr("Turn on"), QMessageBox.ButtonRole.AcceptRole)
         cancel_btn = box.addButton(tr("Cancel"), QMessageBox.ButtonRole.RejectRole)
@@ -4222,6 +4233,8 @@ class FieldPhotosDock(QDockWidget):
             owners.set_owner(self._cert_folder(), "drive", name.strip(), email.strip())
 
     def _nudge_backup(self):
+        if self._keys_quiet():
+            return
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Information)
         box.setWindowTitle(tr("Back up this computer's key"))
@@ -4380,6 +4393,9 @@ class FieldPhotosDock(QDockWidget):
         elif self._keys_quiet():
             parts.append(tr("Photos are not encrypted, so they do not depend on the keys. A key backup still keeps the "
                             "same QR codes working on a new computer."))
+        elif recipients.is_plain(self._cert_folder()):
+            parts.append(tr("Encrypted photos taken before may still be on their way: keep the keys until they "
+                            "arrive. The keys are not backed up."))
         else:
             parts.append(tr("The keys are not backed up: if this computer is lost, photos on their way cannot be "
                             "opened and every phone must scan a new code."))

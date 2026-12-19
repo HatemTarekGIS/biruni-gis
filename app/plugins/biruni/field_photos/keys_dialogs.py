@@ -85,6 +85,9 @@ def recipients_dialog(dock):
         state.setText(tr("This office's id: {id}. Phones receive the list within seconds while Field Photos is "
                          "running.").format(id=hk.kid) if d["seq"] else
                       tr("No list yet: phones seal for this computer alone."))
+        if d.get("plain"):
+            state.setText(tr("Photos are sent as normal pictures now. This list still counts for positions, and for "
+                             "photos if you turn encryption on."))
 
     row = QHBoxLayout()
     rm = QPushButton(tr("Remove"))
@@ -273,7 +276,7 @@ def backup_pc_dialog(dock):
         except (OSError, ValueError):
             pack = None
         paths, _ = QFileDialog.getOpenFileNames(dlg, tr("Open encrypted photo files…"), _docs(),
-                                                tr("Sealed photos (*.bfp *.bfx);;All files (*)"))
+                                                tr("Photos from phones (*.bfp *.bfx *.jpg *.jpeg *.png);;All files (*)"))
         if not paths:
             return
         store = dock.server.store if dock.server is not None else None

@@ -424,7 +424,7 @@ async function dupload(it){const tag=await BFP.tag(KEYB),k=await dkey();let rec=
    const got=await dfind("appProperties has { key='bfp' and value="+dq(it.id)+" } and "+dq(fo.p)+" in parents and trashed=false");
    const g=got.find(g=>+g.size===rec.size);if(g){rec.fid=g.id;return rec}}
   rec.tries++;await dput(rec);
-  const b='bfp'+rid().replace(/[^A-Za-z0-9]/g,''),meta={name:rec.name,parents:[fo.p],appProperties:{bfp:it.id}};
+  const b='bfp'+rid().replace(/[^A-Za-z0-9]/g,''),meta={name:rec.name,mimeType:rec.mt||'application/octet-stream',parents:[fo.p],appProperties:{bfp:it.id}};
   const body=new Blob(['--'+b+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(meta)+'\r\n--'+b
    +'\r\nContent-Type: '+(rec.mt||'application/octet-stream')+'\r\n\r\n',rec.head,it.blob,'\r\n--'+b+'--\r\n']);
   let r;try{r=await dapi('/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields='

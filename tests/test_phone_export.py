@@ -438,7 +438,7 @@ try:
       return {a,made:!!kept('biruni-last-export-'+ROOM),shared,info:CLEAN($('xpInfo').textContent),items:(await all()).length}})()""")
     check(r and r["a"]["made"] is None and r["a"]["btns"] == 1 and r["a"]["label"] == "Save today's work to a file"
           and r["made"] is True and r["shared"] and re.match(r"^biruni-\d{8}\.bfx$", r["shared"][0]) and r["items"] == 4
-          and r["info"] == "Exported 4 sealed items (1 file(s)). Nothing was deleted from this phone.",
+          and r["info"] == "Exported 4 items (1 file(s)). Nothing was deleted from this phone.",
           f"a cancelled share marks nothing and leaves the button; an accepted one marks the export ({r})")
     ajs("(async()=>{delete navigator.share;delete navigator.canShare;return true})()")
 
