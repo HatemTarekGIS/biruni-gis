@@ -666,7 +666,7 @@ async function safeMarkExported(){
 async function exportBundles(){
  const info=$('exportInfo'),links=$('exportLinks'),btn=$('exportBtn');
  if(btn)btn.disabled=true;
- if(info)info.textContent=T.exporting||'Packing sealed backup…';
+ if(info)info.textContent=T.exporting||'Preparing the backup…';
  if(links)links.textContent='';
  try{
   await safeSelfCheck(25);
@@ -675,7 +675,7 @@ async function exportBundles(){
   if(lastBuildMeta.skipped>0)notes.push((T.exportSkipped||'{n} items could not be read and were left out').replace('{n}',lastBuildMeta.skipped));
   if(lastBuildMeta.unsealed>0)notes.push((T.exportUnsealed||'{n} items cannot be exported yet: this phone has not received the office key.').replace('{n}',lastBuildMeta.unsealed));
   if(!bundles.length){
-   const msg=notes.length?notes.join(' · '):(T.exportEmpty||'No sealed items are waiting on this phone.');
+   const msg=notes.length?notes.join(' · '):(T.exportEmpty||'No items are waiting on this phone.');
    if(info)info.textContent=msg;
    toast(msg);
    return [];
@@ -710,7 +710,7 @@ async function exportBundles(){
    if(info)info.textContent=notes.length?(m+' · '+notes.join(' · ')):m;
    toast(m);return bundles}
   await safeMarkExported();
-  const baseMsg=(T.exportDone||'Exported {n} sealed items ({f} file(s)). Nothing was deleted from this phone.').replace('{n}',total).replace('{f}',bundles.length);
+  const baseMsg=(T.exportDone||'Exported {n} items ({f} file(s)). Nothing was deleted from this phone.').replace('{n}',total).replace('{f}',bundles.length);
   const msg=notes.length?(baseMsg+' · '+notes.join(' · ')):baseMsg;
   if(info)info.textContent=msg;toast(msg);return bundles}
  finally{if(btn)btn.disabled=false}}
@@ -740,8 +740,8 @@ def texts(tr):
         "exportTitle": tr("Backup of waiting photos"),
         "exportBtn": tr("Save a backup file (.bfx)"),
         "exporting": tr("Preparing the backup…"),
-        "exportDone": tr("Exported {n} sealed items ({f} file(s)). Nothing was deleted from this phone."),
-        "exportEmpty": tr("No sealed items are waiting on this phone."),
+        "exportDone": tr("Exported {n} items ({f} file(s)). Nothing was deleted from this phone."),
+        "exportEmpty": tr("No items are waiting on this phone."),
         "memOnlyWarn": tr("{n} photos are held in memory only. Do not close this page."),
         "rescueWarn": tr("Storage is full. This photo is not saved safely - share it now."),
         "rescueBtn": tr("Share now"),

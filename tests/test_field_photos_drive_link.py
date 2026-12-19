@@ -769,6 +769,42 @@ kp = wait(lambda: len(bfps()) == nb + 1 and up1(), 20) and receipt("keep")
 check(kp == 1 and free_btn() == "" and not wait(lambda: len(FAKE["binned"]) > nd + 1, 2),
       f"keep: nothing goes to the bin and no button shows ({kp}, {free_btn()!r}, {len(FAKE['binned']) - nd})")
 
+# ---- the office chose normal pictures: the photo lies in Drive as a .jpg anyone there can open ------------------------
+# (who may turn sealing off - only a list signed by the office - is in test_plain_photos.py; here the choice is simply on)
+from biruni.field_photos import plain as plain_items  # noqa: E402
+
+store = PhotoStore(tempfile.mkdtemp())
+drive.DriveIntake([DRIVE_DISK], store, pc, k, queue.Queue()).scan()       # what is there from before
+before = set(bfps())
+ph.runJavaScript("plainOn=()=>true")
+take("photo-drive-0020")
+check(wait(lambda: len(set(bfps()) - before) == 1, 20), "normal pictures: the photo is uploaded")
+jpg = (sorted(set(bfps()) - before) or ["?"])[0]
+raw = open(os.path.join(DRIVE_DISK, jpg), "rb").read() if jpg != "?" else b""
+mime = [f.get("mimeType") for f in FILES.values() if f["name"] == os.path.basename(jpg)]
+check(jpg.endswith(".jpg") and raw[:4] == b"\xff\xd8\xff\xe0" and raw[4:3004] == bytes(i % 251 for i in range(3000))
+      and plain_items.is_plain(raw), f"… as an ordinary .jpg file, the picture's own bytes first ({jpg}, {len(raw)} bytes)")
+check(mime in (["image/jpeg"], [None]), f"… and Drive is told it is a picture ({mime})")
+check(wait(lambda: queued("photo-drive-0020") is False, 10), "… it left the phone's queue")
+pc.plain_auths = lambda: [plain_items.auth(k)]
+r4 = drive.DriveIntake([DRIVE_DISK], store, pc, k, queue.Queue()).scan()
+rec = store.records.get("photo-drive-0020") or {}
+check(r4["new"] == 1 and not r4["refused"] and rec.get("route") == "drive" and rec.get("lat") == 24.7,
+      f"the computer takes the .jpg in with its place ({r4})")
+FAKE["drop"] = 1
+up0, n0 = FAKE["uploads"], len(bfps())
+take("photo-drive-0021")
+wait(lambda: FAKE["uploads"] > up0, 15)
+wait(lambda: ajs(ph, "DBUSY") is False, 15)
+ph.runJavaScript("drivePump()")
+check(wait(lambda: queued("photo-drive-0021") is False, 20) and FAKE["uploads"] == up0 + 1 and len(bfps()) == n0 + 1,
+      "a lost answer: no second .jpg")
+ph.runJavaScript("plainOn=()=>false")
+before = set(bfps())
+take("photo-drive-0022")
+check(wait(lambda: len(set(bfps()) - before) == 1, 20) and (set(bfps()) - before).pop().endswith(".bfp"),
+      "encryption on again: the next photo is sealed in a .bfp")
+
 check(not any("Content Security Policy" in m for m in CONSOLE), "nothing was refused by the CSP")
 print(f"\n{'FAILED ' + str(len(failures)) if failures else 'ALL PASSED'}")
 sys.exit(1 if failures else 0)

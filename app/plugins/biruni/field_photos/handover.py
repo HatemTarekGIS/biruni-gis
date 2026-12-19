@@ -83,8 +83,25 @@ class HandoverKey:
         self.public = _b64u(raw)
         # which computer a sealed item is for: the .bfp header's kid and the v2 envelope's recipient id
         self.kid = hashlib.sha256(("biruni-drive-kid-1:" + self.public).encode("utf-8")).hexdigest()[:16]
+        self.folder = folder
+        self.plain_auths = None    # plain items (plain.py): callables giving the office's auth keys (None: the ones
+        self.plain_codes = None    # this computer remembers) and the field members' codes
+        self.last_sealed = 0.0     # when a sealed photo was opened last: while they come, the keys still matter
 
     def open(self, blob):
+        """A photo as a phone sends it -> (its data, the picture): sealed for this computer, or a plain item with
+        this office's tag (plain.py). Both are always taken, whatever the office chose for new photos. ValueError
+        when it is neither."""
+        from . import plain
+
+        if plain.is_plain(blob):
+            pas = self.plain_auths() if callable(self.plain_auths) else plain.remembered(self.folder)
+            return plain.open_item(blob, pas, self.plain_codes() if callable(self.plain_codes) else ())
+        out = self.open_sealed(blob)
+        self.last_sealed = time.time()
+        return out
+
+    def open_sealed(self, blob):
         """A sealed photo -> (its data, the picture). ValueError when it is not sealed for this computer."""
         from cryptography.exceptions import InvalidTag
         from cryptography.hazmat.primitives.asymmetric import ec

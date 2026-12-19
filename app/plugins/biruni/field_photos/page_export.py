@@ -97,6 +97,8 @@ function xpReserve(g,left){let n=4096+600;for(const r of g.items)n+=r.id.length+
 function xpWho(){return String((typeof SURVNAME==='string'&&SURVNAME)||($('me')&&$('me').value)||kept('biruni-me')||'').trim().slice(0,40)}
 /* sealed like sealItem does (same envelope, same device signature) but from bytes, so no Blob is read in bulk */
 async function xpSeal(meta,bytes){
+ if(plainOn()){const p=await plainWrap(await devSigned(meta,bytes),bytes);
+  return {blob:new Blob([p],{type:'application/octet-stream'}),size:p.length,sha:hex(await sha(p))}}
  const m=new TextEncoder().encode(JSON.stringify(await devSigned(meta,bytes))),n=new Uint8Array(4);
  new DataView(n.buffer).setUint32(0,m.length);const ps=rlFor('photo');
  const sealed=ps?await sealFor2(ps,hcat(n,m,bytes)):await sealFor(PCKEY,hcat(n,m,bytes));
@@ -227,7 +229,7 @@ async function xpRun(skip){
    try{const f=new File([bundles[0].blob],bundles[0].name,{type:'application/octet-stream'});
     if(navigator.canShare({files:[f]})){await navigator.share({files:[f],title:T.exportTitle||'Biruni backup'});
      await xpMarkSaved(bundles);
-     fin((T.exportDone||'Exported {n} sealed items ({f} file(s)). Nothing was deleted from this phone.').replace('{n}',items).replace('{f}',1)+tail,true);return}}
+     fin((T.exportDone||'Exported {n} items ({f} file(s)). Nothing was deleted from this phone.').replace('{n}',items).replace('{f}',1)+tail,true);return}}
    catch(e){}}   /* cancelled or refused: nothing is marked, the button below stays for another try */
   xpBrowserList(bundles);
   if(tail)xpInfo(($('xpInfo').textContent+tail).trim());

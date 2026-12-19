@@ -96,6 +96,10 @@ def load(folder):
             rows.append({"p": e["p"], "role": e["role"], "scope": scope or DEFAULT_SCOPE[e["role"]],
                          "n": str(e.get("n") or "")[:60], "at": str(e.get("at") or "")})
     out = {"seq": seq, "r": rows}
+    if d.get("plain") is True:
+        out["plain"] = True       # the office's choice: photos are sent as normal pictures (plain.py)
+    if d.get("auto") is True and not rows:
+        out["auto"] = True        # nobody chose it yet: a new office's default (a restored key backup replaces it)
     if isinstance(d.get("emergency"), dict):
         out["emergency"] = d["emergency"]
     return out
@@ -109,6 +113,32 @@ def save(folder, doc):
         json.dump(doc, f, ensure_ascii=False, indent=1)
     os.replace(tmp, path)
     return doc
+
+
+def set_plain(folder, on, auto=False):
+    """The office's choice: phones send normal pictures (on) or seal each photo. The phones hear of it through the
+    signed list, so this starts one when there is none. auto: the default of a new office, not a choice."""
+    d = load(folder)
+    if bool(d.get("plain")) == bool(on) and d["seq"] and bool(d.get("auto")) == bool(auto):
+        return d
+    d.pop("plain", None)
+    d.pop("auto", None)
+    if on:
+        d["plain"] = True
+    if auto:
+        d["auto"] = True
+    d["seq"] = next_seq(d["seq"])
+    return save(folder, d)
+
+
+def is_plain(folder):
+    return bool(load(folder).get("plain"))
+
+
+def chosen(folder):
+    """The office has a list of its own (its choice, or recipients): not only a new office's default."""
+    d = load(folder)
+    return bool(d["seq"]) and not d.get("auto")
 
 
 def enable(folder):
@@ -134,6 +164,7 @@ def add(folder, pub, role, name="", scope=None, office_pub=None):
     sc = [k for k in (scope or DEFAULT_SCOPE[role]) if k in KINDS] or DEFAULT_SCOPE[role]
     rows.append({"p": pub, "role": role, "scope": sc, "n": str(name or "")[:60], "at": time.strftime("%Y-%m-%d")})
     d["r"] = rows
+    d.pop("auto", None)
     d["seq"] = next_seq(d["seq"])
     return save(folder, d)
 
@@ -157,7 +188,7 @@ def merge(folder, doc):
     if not isinstance(doc, dict) or not isinstance(doc.get("seq"), int):
         return cur
     top = max(cur["seq"], doc["seq"])
-    if doc["seq"] > cur["seq"]:
+    if doc["seq"] > cur["seq"] or (doc["seq"] and cur.get("auto")):
         save(folder, doc)
     d = load(folder)
     if d["seq"] or doc["seq"]:
@@ -172,7 +203,10 @@ def build(folder, office_pub, room):
     r = [{"k": kid_hex(office_pub), "p": office_pub, "role": "office", "scope": list(KINDS), "n": ""}]
     for e in d["r"]:
         r.append({"k": kid_hex(e["p"]), "p": e["p"], "role": e["role"], "scope": list(e["scope"]), "n": e["n"]})
-    return {"v": 1, "seq": d["seq"], "room": room, "made": int(time.time()), "r": r[:MAX]}
+    out = {"v": 1, "seq": d["seq"], "room": room, "made": int(time.time()), "r": r[:MAX]}
+    if d.get("plain"):
+        out["plain"] = 1          # only then: a sealing office's list stays as it always was
+    return out
 
 
 def canonical(lst):
@@ -290,7 +324,7 @@ def open_office_pack(handover_key, blob):
     if blob[:4] != PACK_MAGIC:
         raise RecipientsError("not an office pack")
     try:
-        meta, _data = handover_key.open(blob[4:])
+        meta, _data = handover_key.open_sealed(blob[4:])
     except ValueError as e:
         raise RecipientsError("this pack is for another computer") from e
     if meta.get("biruni") != "office-pack" or not isinstance(meta.get("keys"), dict):
@@ -298,11 +332,35 @@ def open_office_pack(handover_key, blob):
     return meta
 
 
+def use_pack(handover_key, pack):
+    """A backup PC checks plain items with the office's codes from its pack (beside the ones it knows itself)."""
+    from . import plain
+
+    keys = [k for k in ((pack or {}).get("keys") or {}).values() if isinstance(k, str) and len(k) == 43]
+    if not keys:
+        return
+    pas = [plain.auth(k) for k in keys]
+    codes = plain.codes((pack or {}).get("surveyors"))
+    own_a, own_c = handover_key.plain_auths, handover_key.plain_codes
+    if getattr(own_a, "pack", None) == pas and getattr(own_c, "pack", None) == codes:
+        return
+
+    def auths():
+        mine = own_a() if callable(own_a) else plain.remembered(handover_key.folder)
+        return list(dict.fromkeys(pas + list(mine)))
+
+    def all_codes():
+        return list(dict.fromkeys(codes + list(own_c() if callable(own_c) else ())))
+
+    auths.pack, all_codes.pack = pas, codes
+    handover_key.plain_auths, handover_key.plain_codes = auths, all_codes
+
+
 def import_files(paths, store, handover_key, pack=None):
     """A backup PC takes in sealed files: .bfx bundles (bundle.py) and .bfp files from the office's Drive folder
     (checked with the office pack's codes, like the office's own intake). Returns {"imported", "skipped",
     "refused": [(path, reason)]}."""
-    from . import bundle, drive
+    from . import bundle, drive, plain
     from .server import BlockedDeviceError
 
     out = {"imported": 0, "skipped": 0, "refused": []}
@@ -310,6 +368,7 @@ def import_files(paths, store, handover_key, pack=None):
     for k in ((pack or {}).get("keys") or {}).values():
         if isinstance(k, str) and len(k) == 43:
             checks.append((drive.room_tag(k), drive.auth_keys(k, (pack or {}).get("surveyors"))))
+    use_pack(handover_key, pack)
     for p in paths:
         try:
             with open(p, "rb") as f:
@@ -326,6 +385,19 @@ def import_files(paths, store, handover_key, pack=None):
             out["imported"] += r["imported"]
             out["skipped"] += r["skipped"]
             out["refused"] += [(p, why) for _i, why in r["refused"]]
+            continue
+        if plain.is_plain(blob):
+            try:
+                meta, data = handover_key.open(blob)
+                meta = dict(meta, route="drive")
+                meta.pop("preview", None)
+                _rec, new = store.save(meta, data, ssha=hashlib.sha256(blob).hexdigest())
+            except BlockedDeviceError as b:
+                out["refused"].append((p, b.reason))
+            except (ValueError, TypeError, KeyError) as e:
+                out["refused"].append((p, str(e) or type(e).__name__))
+            else:
+                out["imported" if new else "skipped"] += 1
             continue
         if blob[:4] != b"BFP1":
             out["refused"].append((p, "not a sealed file"))
