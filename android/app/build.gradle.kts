@@ -73,7 +73,7 @@ tasks.withType<Test>().configureEach {
 // Before each release: run a dependency vulnerability check (OSV scanner or `gradle dependencyUpdates`) over the
 // androidx.webkit / androidx.browser / core-ktx versions below, and re-read their release notes.
 dependencies {
-    implementation("androidx.core:core-ktx:1.17.0")
+    implementation("androidx.core:core-ktx:1.20.0")
     implementation("androidx.webkit:webkit:1.18.0")
     implementation("androidx.browser:browser:1.10.0")   // Auth Tab / Custom Tabs for Google Drive sign-in
     testImplementation("junit:junit:4.13.2")
