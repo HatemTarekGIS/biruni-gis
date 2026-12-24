@@ -313,7 +313,9 @@ _FOLDER_TYPES = {"defolder", "deworkspace", "defeaturedataset"}
 _UNITS = {"meters": 1.0, "meter": 1.0, "kilometers": 1000.0, "kilometer": 1000.0, "centimeters": 0.01,
           "millimeters": 0.001, "decimeters": 0.1, "feet": 0.3048, "foot": 0.3048, "intfeet": 0.3048,
           "ussurveyfeet": 1200 / 3937, "yards": 0.9144, "miles": 1609.344, "nauticalmiles": 1852.0,
-          "inches": 0.0254}
+          "inches": 0.0254, "feetint": 0.3048, "feetus": 1200 / 3937, "yardsint": 0.9144, "yardsus": 3600 / 3937,
+          "milesint": 1609.344, "milesus": 1609.347218694, "nauticalmilesint": 1852.0, "inchesint": 0.0254,
+          "inchesus": 1 / 39.37}
 
 
 def parse_distance(text):
@@ -329,17 +331,54 @@ def sql_to_expression(where):
     return re.sub(r"\[([^\]]+)\]", r'"\1"', (where or "").strip())
 
 
+# ArcGIS unit of !shape.area@...! / !shape.length@...!, as a divisor of square meters / meters
+_AREA_UNITS = {"squaremeters": 1.0, "squarekilometers": 1e6, "hectares": 1e4, "acres": 4046.8564224,
+               "squarefeet": 0.09290304, "squarefeetint": 0.09290304}
+
+
+def _parses(text):
+    from qgis.core import QgsExpression
+
+    return not QgsExpression(text).hasParserError()
+
+
+def _field_token(name):
+    """What is between the ! ! of a Python calculation -> (expression, exact)."""
+    m = re.fullmatch(r"(?i)shape\.(area|length)(?:@(\w+))?", name.strip())
+    if not m:
+        return '"' + name + '"', "." not in name and "@" not in name
+    kind, unit = m.group(1).lower(), (m.group(2) or "").lower()
+    # ArcGIS's shape.length is the outline of a polygon too
+    text = "area(@geometry)" if kind == "area" else "coalesce(length(@geometry), perimeter(@geometry))"
+    if not unit:
+        return text, True
+    div = (_AREA_UNITS if kind == "area" else _UNITS).get(unit)
+    if div is None:
+        return text, False
+    return (text if div == 1 else f"({text} / {div:.10g})"), False  # right only on a layer in meters
+
+
 def python_to_expression(expr):
     """An ArcGIS Python field calculation as an expression: !field! -> "field", "text" -> 'text'.
     Returns (expression, exact)."""
     out, i, s = [], 0, expr or ""
+    skeleton, columns = [], set()     # the source with fields and texts taken out; fields it names
     exact = True
     while i < len(s):
         c = s[i]
+        if s.startswith("!=", i):
+            out.append("!=")
+            skeleton.append("!=")
+            i += 2
+            continue
         if c == "!":
             j = s.find("!", i + 1)
             if j > i:
-                out.append('"' + s[i + 1:j] + '"')
+                token, plain = _field_token(s[i + 1:j])
+                exact = exact and plain
+                columns.add(s[i + 1:j])
+                out.append(token)
+                skeleton.append("_f")
                 i = j + 1
                 continue
         if c in "\"'":
@@ -348,25 +387,51 @@ def python_to_expression(expr):
                 j += 2 if s[j] == "\\" else 1
             body = s[i + 1:j].replace("\\" + c, c).replace("'", "''")
             out.append("'" + body + "'")
+            skeleton.append("''")
             i = j + 1
             continue
+        if s.startswith("**", i):
+            out.append("^")
+            skeleton.append("**")
+            i += 2
+            continue
+        if s.startswith("==", i):
+            out.append("=")
+            skeleton.append("==")
+            i += 2
+            continue
         out.append(c)
+        skeleton.append(c)
         i += 1
-    text = "".join(out)
+    text, skeleton = "".join(out), "".join(skeleton)
+    text = re.sub(r"(!=|(?<![<>!])=)\s*None\b", lambda m: "IS NOT NULL" if m.group(1) == "!=" else "IS NULL", text)
     text = re.sub(r"\bNone\b", "NULL", text)
     text = re.sub(r"\bTrue\b", "true", text)
     text = re.sub(r"\bFalse\b", "false", text)
     # a + between texts stays (|| would be clearer, + also concatenates); function calls / methods need a look
-    if re.search(r"[A-Za-z_]\w*\s*\(|\)\s*\.|\.\w+\(|\[|\bif\b|\bfor\b|\blambda\b", re.sub(r"'[^']*'|\"[^\"]*\"", "", text)):
+    if re.search(r"[A-Za-z_]\w*\s*\(|\)\s*\.|\.\w+\(|\[|\bif\b|\bfor\b|\blambda\b", skeleton):
         exact = False
+    # Python's % takes the divisor's sign and formats texts; -x**2 is -(x**2) there, (-x)^2 here
+    if "%" in skeleton or re.search(r"(?:^|[-+*/(=<>,])\s*-\s*(?:_f|[\d.]+)\s*\*\*", skeleton):
+        exact = False
+    from qgis.core import QgsExpression
+
+    e = QgsExpression(text)
+    if e.hasParserError() or not e.referencedColumns() <= columns:
+        exact = False  # a name that is not a field (math.pi, a variable of the code block)
     return text, exact
 
 
 def arcade_to_expression(expr):
-    text = re.sub(r"\$feature\.(\w+)", r'"\1"', expr or "")
-    text = re.sub(r"\$feature\[\s*[\"']([^\"']+)[\"']\s*\]", r'"\1"', text)
-    exact = not re.search(r"[A-Za-z_]\w*\s*\(|\bvar\b|;|\breturn\b", text)
-    return text, exact
+    """An Arcade field calculation -> (expression, exact), by the reader of Arcade labels."""
+    from qgis.core import QgsExpression
+
+    from ..arcgis.cim import translate_expression
+
+    text, is_expression, exact = translate_expression(expr, "Arcade")
+    if not exact or not text:
+        return (expr or "").strip(), False  # kept whole, to be rewritten by hand
+    return (text if is_expression else QgsExpression.quotedColumnRef(text)), True
 
 
 def gis_path(value, base):
@@ -476,6 +541,7 @@ class _Converter:
         self.conv = Conversion(toolbox=toolbox_path, model=info.name, title=info.title)
         self.used_names = set()
         self.inputs = {}        # var id -> model parameter name
+        self.distance_units = {}    # var id -> unit of the number a distance input holds
         self.outputs = {}       # (process id, arc param) -> (child id, output name)
         self.aliases = {}       # var id -> var id it stands for (Make Feature Layer without a query)
         self.producer = {}      # var id -> (process id, arc param)
@@ -514,7 +580,12 @@ class _Converter:
                 continue
             title = str(self.title(v))
             name = _param_name(v.get("param_name") or title, self.used_names)
+            given = parse_distance(self._value(v))
+            if t == "gpstring" and given and given[1] in _UNITS:
+                t = "gplinearunit"  # "5 Kilometers" kept as text would not run as a distance
             default = self._default(v, t)
+            if t == "gplinearunit" and given and given[1] not in ("", "unknown"):
+                title = self._unit_title(vid, title, *given)
             pdef = _parameter(name, title, t, default)
             comp = QgsProcessingModelParameter(name)
             comp.setPosition(QPointF(120, y))
@@ -523,17 +594,36 @@ class _Converter:
             self.inputs[vid] = name
             self.conv.inputs.append((name, title, "" if default is None else str(default)))
 
-    def _default(self, v, t):
+    def _value(self, v):
         value = v.get("value")
         pv = self.params.get(v.get("param_name") or "") or {}
         if value in (None, "") and isinstance(pv, dict):
             value = pv.get("value")
+        return value
+
+    def _unit_title(self, vid, title, num, unit):
+        """A model input holds a bare number: say which unit it is in."""
+        if unit in ("meters", "meter"):
+            self.distance_units[vid] = tr("meters")
+        elif unit in _UNITS:
+            self.distance_units[vid] = tr("meters")
+            self.conv.warnings.append(tr("the model input {name} is in meters: {v} {u} became {m}").format(
+                name=title, v=f"{num:g}", u=unit, m=f"{round(num * _UNITS[unit], 6):g}"))
+        else:
+            self.warn(tr("distance unit {u} not converted: the number is in the layer's units").format(u=unit))
+            return title
+        return f"{title} ({self.distance_units[vid]})"
+
+    def _default(self, v, t):
+        value = self._value(v)
         if t in _DATA_TYPES:
             path = _catalog_path(v) or value or ""
             return gis_path(path, self.base) or None
         if t in ("gplong", "gpdouble", "gplinearunit"):
             d = parse_distance(value)
-            return d[0] if d else None
+            if d is None:
+                return None
+            return round(d[0] * _UNITS.get(d[1], 1.0), 6) if t == "gplinearunit" else d[0]
         if t == "gpboolean":
             return str(value).lower() in ("true", "1")
         return value if value not in ("",) else None
@@ -790,6 +880,7 @@ class _Ctx:
         self.pos = pos
         self.params = {k: v for k, v in (proc.get("params") or {}).items() if isinstance(v, dict)}
         self.child = None
+        self.read, self.linked = {}, set()
 
     # reading
     def entry(self, *names):
@@ -810,6 +901,8 @@ class _Ctx:
 
     def raw(self, *names, default=""):
         e = self.entry(*names)
+        if e is not None and self.dynamic(*names):
+            self.read[next(n for n in names if n in self.params)] = e
         if e is None:
             return default
         ids = _ids(e)
@@ -824,6 +917,7 @@ class _Ctx:
         e = self.entry(*names)
         if e is None:
             return []
+        self.linked.update(names)
         ids = _ids(e)
         if ids:
             return [self.conv.source_for(i, expression) for i in ids]
@@ -889,6 +983,11 @@ class _Ctx:
             self.child.setDependencies(deps)
             self.note(tr("the step waits for its precondition; the true/false test itself is not converted"))
         self._model_outputs()
+        for name, e in self.read.items():
+            if name not in self.linked:
+                value = self.conv.vars.get(_ids(e)[0], {}).get("value")
+                self.note(tr("{p} comes from a model input or an earlier step, but the step is not connected to it: "
+                             "it keeps the value '{v}'").format(p=name, v="" if value is None else value))
         if self.step.notes:
             c = self.child.comment()
             c.setDescription("\n".join(self.step.notes))
@@ -928,6 +1027,7 @@ class _Ctx:
         if e is None:
             return ""
         if _ids(e) and self.dynamic(*names):
+            self.note(tr("the expression comes from a model input: type it there as a Biruni expression"))
             return None
         text = str(self.conv.static(str(self.raw(*names)), expression=True).staticValue())
         if kind == "python":
@@ -936,6 +1036,8 @@ class _Ctx:
             text, exact = arcade_to_expression(text)
         else:
             text, exact = sql_to_expression(text), True
+        if text and not _parses(text):
+            exact = False
         if not exact:
             self.note(tr("check the converted expression: {e}").format(e=text))
         return text
@@ -944,6 +1046,10 @@ class _Ctx:
 # ---- handlers: one per ArcGIS tool (return False to keep the step as a placeholder) -------------------------------
 def _distance(ctx, *names):
     if ctx.dynamic(*names):
+        for eid in _ids(ctx.entry(*names)):
+            if eid in ctx.conv.distance_units:
+                ctx.note(tr("the distance comes from a model input in {u}: the layer must use the same unit").format(
+                    u=ctx.conv.distance_units[eid]))
         return ctx.sources(*names)
     val = ctx.raw(*names)
     d = parse_distance(val)
@@ -1030,7 +1136,9 @@ def _h_dissolve(ctx):
     ctx.make("native:dissolve")
     ctx.link("INPUT", "in_features")
     fields = ctx.raw("dissolve_field")
-    if fields and not ctx.dynamic("dissolve_field"):
+    if ctx.dynamic("dissolve_field"):
+        ctx.link("FIELD", "dissolve_field")
+    elif fields:
         ctx.set("FIELD", [f.strip() for f in re.split(r"[;,]", str(fields)) if f.strip()])
     if ctx.raw("statistics_fields"):
         ctx.note(tr("summary statistics are not kept: use 'Aggregate' for them"))
@@ -1170,10 +1278,13 @@ def _h_add_field(ctx):
 
 def _h_copy(ctx):
     where = ctx.expression("where_clause") if ctx.entry("where_clause") else ""
-    if where:
+    if where is None or where:
         ctx.make("native:extractbyexpression")
         ctx.link("INPUT", "in_features", "in_table", "in_rows")
-        ctx.set("EXPRESSION", where)
+        if where is None:
+            ctx.link("EXPRESSION", "where_clause")
+        else:
+            ctx.set("EXPRESSION", where)
     else:
         ctx.make("native:savefeatures")
         ctx.link("INPUT", "in_features", "in_table", "in_rows")
@@ -1220,14 +1331,17 @@ def _h_select_attribute(ctx):
         ctx.step.algorithm = "-"
         ctx.note(tr("clearing the selection: the next steps use all features"))
         return True
+    inverted = str(ctx.raw("invert_where_clause", default="")).upper() in ("INVERT", "TRUE")
     expr = ctx.expression("where_clause")
+    if expr is None and inverted:
+        return False  # the text typed into the model input cannot be turned round
     ctx.make("native:extractbyexpression")
     ctx.link("INPUT", "in_layer_or_view")
     if expr is None:
         ctx.link("EXPRESSION", "where_clause")
     else:
         expr = expr or "TRUE"
-        if str(ctx.raw("invert_where_clause", default="")).upper() in ("INVERT", "TRUE"):
+        if inverted:
             expr = f"NOT ({expr})"
         ctx.set("EXPRESSION", expr)
     if sel != "NEW_SELECTION":
@@ -1249,19 +1363,36 @@ def _h_select_location(ctx):
     srcs = ctx.sources("in_layer")
     if not srcs:
         return False
+    inverted = str(ctx.raw("invert_spatial_relationship", default="")).upper() in ("INVERT", "TRUE")
+    out_name = "OUTPUT"
     if overlap in ("WITHIN_A_DISTANCE", "WITHIN_A_DISTANCE_GEODESIC", "WITHIN_A_DISTANCE_3D") or (
             dist and dist[0] > 0 and overlap.startswith("INTERSECT")):
-        ctx.make("native:extractwithindistance")
-        ctx.set("INPUT", srcs[:1])
-        ctx.link("REFERENCE", "select_features")
-        ctx.set("DISTANCE", _distance(ctx, "search_distance"))
+        distance = _distance(ctx, "search_distance")
+        if not inverted:
+            ctx.make("native:extractwithindistance")
+            ctx.set("INPUT", srcs[:1])
+            ctx.link("REFERENCE", "select_features")
+            ctx.set("DISTANCE", distance)
+        elif isinstance(distance, float) and distance <= 0:
+            ctx.make("native:extractbylocation")
+            ctx.set("INPUT", srcs[:1])
+            ctx.link("INTERSECT", "select_features")
+            ctx.set("PREDICATE", [2])
+        else:  # NOT within: the features that find no neighbour that close
+            ctx.make("native:joinbynearest")
+            ctx.set("INPUT", srcs[:1])
+            ctx.link("INPUT_2", "select_features")
+            ctx.set("NEIGHBORS", 1)
+            ctx.set("MAX_DISTANCE", distance)
+            ctx.set("DISCARD_NONMATCHING", False)
+            out_name = "NON_MATCHING"
     else:
         if overlap not in _LOC_PREDICATES:
             ctx.note(tr("relationship {m} is selected as 'intersects'").format(m=overlap))
         pred = _LOC_PREDICATES.get(overlap, 0)
-        if str(ctx.raw("invert_spatial_relationship", default="")).upper() in ("INVERT", "TRUE"):
-            if pred != 0:
-                ctx.note(tr("the inverted relationship is done as 'disjoint'"))
+        if inverted:
+            if _LOC_PREDICATES.get(overlap) != 0:
+                return False  # "does not contain" is not "disjoint": no step selects it
             pred = 2
         ctx.make("native:extractbylocation")
         ctx.set("INPUT", srcs[:1])
@@ -1273,8 +1404,8 @@ def _h_select_location(ctx):
     if sel != "NEW_SELECTION":
         ctx.note(tr("selection type {s} is done as a new selection").format(s=sel))
     ctx.note(tr("the selection becomes a new layer with the selected features"))
-    ctx.out("out_layer_or_view")
-    ctx.out("out_layers_or_views")
+    ctx.out("out_layer_or_view", out_name)
+    ctx.out("out_layers_or_views", out_name)
     return ctx.finish()
 
 
