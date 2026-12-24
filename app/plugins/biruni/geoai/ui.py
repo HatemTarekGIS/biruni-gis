@@ -369,7 +369,8 @@ class SmartDigitisePanel(QDialog):
         self.shape = None
         return added if ok else None
 
-    def closeEvent(self, e):  # noqa: N802
+    def done(self, r):
+        """The X and Esc both end here (Esc calls reject(), never closeEvent)."""
         try:
             if self.canvas.mapTool() is self.tool:
                 self.canvas.unsetMapTool(self.tool)
@@ -377,7 +378,7 @@ class SmartDigitisePanel(QDialog):
                     self.canvas.setMapTool(self._previous)
         except RuntimeError:
             pass
-        super().closeEvent(e)
+        super().done(r)
 
 
 def open_ui(plugin, segmenter=None, fetch=None):

@@ -25,15 +25,18 @@ class _Cleaner(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.out = []
         self._skip = 0
+        self._in_head = False
         self._open = []
 
     def handle_starttag(self, tag, attrs):
+        if self._skip and self._in_head and (tag == "body" or tag in KEEP):
+            self._skip = 0             # a <head> that was never closed ends where the page's text begins
         if self._skip:
             if tag in DROP_WITH_CONTENT:
                 self._skip += 1
             return
         if tag in DROP_WITH_CONTENT:
-            self._skip = 1
+            self._skip, self._in_head = 1, tag == "head"
             return
         a = dict(attrs)
         if tag == "img":
@@ -58,6 +61,8 @@ class _Cleaner(HTMLParser):
             self._open.append(tag)
 
     def handle_startendtag(self, tag, attrs):
+        if tag in DROP_WITH_CONTENT:       # <script/>, <svg/>: nothing inside, and no end tag will come
+            return
         self.handle_starttag(tag, attrs)
         if tag not in VOID and tag in KEEP and not self._skip and self._open and self._open[-1] == tag:
             self._open.pop()

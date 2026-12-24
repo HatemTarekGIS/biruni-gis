@@ -556,7 +556,8 @@ function speak(lines,lang,btn){const ss=window.speechSynthesis;if(!ss||!window.S
 /* ======================= 2. forecast widgets ======================= */
 function fcWidgets(){const ws=BD.widgets(),out=[];for(const id in ws){const st=ws[id].w.style||{};if(ws[id].w.type==='text'&&st.show==='forecast')out.push(ws[id])}return out}
 function askForecasts(){X.fcAt=Date.now();for(const c of fcWidgets())BD.send({t:'show_forecast',widget:c.w.id})}
-BD.on('show_forecast',m=>{const c=BD.widgets()[m.widget];if(!c)return;X.fc[m.widget]=m;c.el.classList.add('show-fc');
+BD.on('show_forecast',showForecast);
+function showForecast(m){const c=BD.widgets()[m.widget];if(!c)return;X.fc[m.widget]=m;c.el.classList.add('show-fc');
  let box=c.el.querySelector('.show-fcbox');if(!box){box=mk('div','show-fcbox',null,c.el)}box.textContent='';
  const o=m.overall||{};const top=mk('div','show-fcall',null,box);
  mk('b',null,o.finished?t('fcDone'):o.eta?fmtDate(o.eta):t('fcSlow'),top);
@@ -568,7 +569,7 @@ BD.on('show_forecast',m=>{const c=BD.widgets()[m.widget];if(!c)return;X.fc[m.wid
   mk('span','r',(it.eta&&!it.finished?t('fcBetween',{a:fmtDate(it.lo),b:fmtDate(it.hi)})+' · ':'')+nf(it.done,0)+' / '+nf(it.total,0),z)}
  if(m.xf&&maps().length){const b=mk('button','show-btn',X.fcOn===m.widget?t('fcOff'):t('fcColour'),box);b.type='button';
   b.onclick=()=>{if(X.fcOn===m.widget){colourOff();b.textContent=t('fcColour')}else{colourByWeek(m);b.textContent=t('fcOff')}}}
- if(X.fcOn===m.widget)colourByWeek(m)});
+ if(X.fcOn===m.widget)colourByWeek(m)}
 function chart(box,o){const s=o.series||[],cn=o.cone||[];if(s.length<2)return;const W=600,H=150,P=24;
  const svg=sv('svg',{class:'show-fcsvg',viewBox:'0 0 '+W+' '+H,preserveAspectRatio:'none',role:'img','aria-label':t('fcTitle'),style:'direction:ltr'},box);
  const ts=s.map(p=>p[0]).concat(cn.map(p=>p[0])),t0=Math.min(...ts),t1=Math.max(...ts),ymax=Math.max(o.total||0,...s.map(p=>p[1]))||1;
@@ -721,6 +722,8 @@ function calibrate(){const W=X.wall;let cal=$('show_cal');if(W.started&&cal){cal
   setTimeout(()=>{const c=hero();const v=viewOf(c);if(W.view)wallApply(W.view);else if(v){X.lastView='';}},150)}}
 
 /* ======================= wiring ======================= */
+BD.onLang(()=>{X.story=false;BD.retitle('show_meetBtn',t('meet'));BD.retitle('show_wallBtn',t('wall'));
+ for(const id in X.fc)showForecast(X.fc[id])});
 BD.onBuild(()=>{filmButtons();meetButton();wallButton();
  if(!X.story){X.story=true;BD.send({t:'show_story',lang:BD.lang()})}
  askForecasts();BD.send({t:'show_meet_hello'})});

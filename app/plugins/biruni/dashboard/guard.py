@@ -114,10 +114,14 @@ def _box(x, r):
     """Mean over a (2r+1)² box (edges by reflection) with cumulative sums."""
     r = int(max(1, min(r, (min(x.shape) - 2) // 2)))
     p = np.pad(x, r + 1, mode="reflect")
-    c = p.cumsum(0).cumsum(1)
+    c = p.cumsum(0, dtype=np.float64)                 # float32 sums lose the mark on large photos
+    np.cumsum(c, axis=1, out=c)
     k = 2 * r + 1
-    s = c[k:, k:] - c[:-k, k:] - c[k:, :-k] + c[:-k, :-k]
-    return s[:x.shape[0], :x.shape[1]] / (k * k)
+    s = c[k:, k:] - c[:-k, k:]                        # in place: this is the slow part of a search
+    s -= c[k:, :-k]
+    s += c[:-k, :-k]
+    s /= k * k
+    return s[:x.shape[0], :x.shape[1]].astype(x.dtype)
 
 
 def planes(rgb, scale=1.0):

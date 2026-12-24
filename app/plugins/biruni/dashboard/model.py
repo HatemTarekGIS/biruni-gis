@@ -308,6 +308,26 @@ def for_card(d, card, project=None):
             "widgets": widgets}
 
 
+def percent_gauge(w):
+    """A count-out-of-count gauge marked "%" shows a percentage. Older templates, and the full editor after a save,
+    left the scale out, so the page printed the fraction (0.5 as "1 %")."""
+    m = w.get("measure") or {}
+    style = w.get("style") or {}
+    if (w.get("type") == "gauge" and m.get("op") == "ratio" and "scale" not in m and not m.get("of")
+            and (m.get("denominator") or {}).get("op") == "count" and str(style.get("unit") or "").strip() == "%"):
+        m["scale"] = 100
+        style["min"] = style.get("min") or 0
+        if not style.get("max") or style.get("max") == 1:
+            style["max"] = 100
+    return w
+
+
+def _repaired(d):
+    for w in d.get("widgets") or []:
+        percent_gauge(w)
+    return d
+
+
 # ---- keeping definitions -----------------------------------------------------------------------------------------
 def _gpkg(project):
     try:
@@ -371,12 +391,12 @@ def load_all(project=None):
         out = []
         for (raw,) in rows:
             try:
-                out.append(json.loads(raw))
+                out.append(_repaired(json.loads(raw)))
             except ValueError:
                 pass
         have = {d.get("id") for d in out}
-        return [d for d in _entries(project, ENTRY).values() if d.get("id") not in have] + out
-    return list(_entries(project, ENTRY).values())
+        return [_repaired(d) for d in _entries(project, ENTRY).values() if d.get("id") not in have] + out
+    return [_repaired(d) for d in _entries(project, ENTRY).values()]
 
 
 def _forget_entry(project, dash_id):

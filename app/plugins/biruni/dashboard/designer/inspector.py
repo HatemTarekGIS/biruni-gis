@@ -320,7 +320,7 @@ class Inspector(QWidget):
     @staticmethod
     def _struct(vals):
         """The choices that change which other choices exist."""
-        return {k: v for k, v in vals.items() if k in ("layer", "measure.op", "zones") or k.endswith((".kind", ".layer"))}
+        return {k: v for k, v in vals.items() if k in ("layer", "measure.op", "zones", "invert") or k.endswith((".kind", ".layer"))}
 
     def _write(self, w, vals):
         t = w.get("type")
@@ -472,8 +472,11 @@ class Inspector(QWidget):
         st = w.get("style") or {}
         by = {t.get("color"): t.get("at") for t in st.get("thresholds") or []}
         self._section(tr("Colour by value"))
-        self._num("thr_red", tr("Red when the value is below"), by.get(tc.BAD), 0, 1e9, 2, True, 1.0)
-        self._num("thr_amber", tr("Amber when the value is below"), by.get(tc.WARN), 0, 1e9, 2, True, 1.0)
+        up = bool(st.get("invert"))
+        self._num("thr_red", tr("Red when the value is above") if up else tr("Red when the value is below"),
+                  by.get(tc.BAD), 0, 1e9, 2, True, 1.0)
+        self._num("thr_amber", tr("Amber when the value is above") if up else tr("Amber when the value is below"),
+                  by.get(tc.WARN), 0, 1e9, 2, True, 1.0)
         self._seg("invert", tr("Worse when the value is"), [("", tr("Lower")), ("1", tr("Higher"))], "1" if st.get("invert") else "")
 
     # ---- the card types -----------------------------------------------------------------------------------------------------

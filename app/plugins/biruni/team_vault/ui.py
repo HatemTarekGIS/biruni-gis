@@ -142,6 +142,7 @@ class VaultDialog(QDialog):
         super().__init__(parent)
         self.plugin = plugin
         self.job = None
+        self.asking = None           # the room being asked for its reports, in a thread
         self.setWindowTitle(tr("Team Vault"))
         self.resize(820, 520)
         lay = QVBoxLayout(self)
@@ -166,6 +167,9 @@ class VaultDialog(QDialog):
         self.timer = QTimer(self)
         self.timer.setInterval(200)
         self.timer.timeout.connect(self._poll)
+        self.asked = QTimer(self)
+        self.asked.setInterval(200)
+        self.asked.timeout.connect(self._answered)
         self.refresh()
 
     # ---- tabs ---------------------------------------------------------------------------------------------------
@@ -257,13 +261,34 @@ class VaultDialog(QDialog):
         return self._own_vault
 
     def refresh(self):
+        """Show what is known now, then ask the room for newer reports without holding the window."""
+        self._show()
+        k = net.current()
+        if k is not None and (self.asking is None or self.asking.done):
+            self.asking = _Job(lambda job: k.refresh())
+            self.asked.start()
+
+    def _answered(self):
+        j = self.asking
+        if j is None or not j.done:
+            return
+        self.asked.stop()
+        keep = self.status.text()
+        if j.error is None:
+            self._show()
+        if self.job is None or self.job.done:
+            self.status.setText(tr("The team room did not answer: {}").format(j.error) if j.error is not None
+                                else keep or self.status.text())
+
+    def _show(self):
         k = net.current()
         try:
-            rows = k.health() if k is not None else [dict(s, state="not shared", alive=0, can_lose=None)
+            rows = k.health(ask=False) if k is not None else [dict(s, state="not shared", alive=0, can_lose=None)
                                                     for s in self.vault().snapshots()]
         except Exception as e:  # noqa: BLE001
             rows = [dict(s, state="not shared", alive=0, can_lose=None) for s in self.vault().snapshots()]
             self.status.setText(tr("The team room did not answer: {}").format(e))
+        current = self.selected() if getattr(self, "rows", None) else None
         self.rows = rows
         self.table.setRowCount(len(rows))
         for r, s in enumerate(rows):
@@ -276,6 +301,8 @@ class VaultDialog(QDialog):
                 it = QTableWidgetItem(text)
                 it.setData(Qt.ItemDataRole.UserRole, s["id"])
                 self.table.setItem(r, c, it)
+            if current is not None and s["id"] == current["id"]:
+                self.table.setCurrentCell(r, 0)
         held = self.vault().held()
         by_owner = {}
         for p, v in held.items():
@@ -310,8 +337,8 @@ class VaultDialog(QDialog):
             return
         packs = list(k.dropping())
         if packs:
-            k.keep(packs)
-            self.status.setText(tr("The members were asked to keep {} packs.").format(len(packs)))
+            self._run(lambda job: k.keep(packs),
+                      lambda _r: tr("The members were asked to keep {} packs.").format(len(packs)))
 
     def _save_keep(self):
         net.save_settings(self.hold.isChecked(), self.quota.value() * 1024)
@@ -331,7 +358,7 @@ class VaultDialog(QDialog):
         self._other = other          # asks for an earlier password and starts again
         self.bar.setRange(0, 0)
         self.bar.show()
-        for b in (self.b_new, self.b_restore, self.b_repair, self.b_export):
+        for b in (self.b_new, self.b_restore, self.b_repair, self.b_export, self.b_remove, self.b_keep):
             b.setEnabled(False)
         self.timer.start()
 
@@ -347,7 +374,7 @@ class VaultDialog(QDialog):
             return
         self.timer.stop()
         self.bar.hide()
-        for btn in (self.b_new, self.b_restore, self.b_repair, self.b_export):
+        for btn in (self.b_new, self.b_restore, self.b_repair, self.b_export, self.b_remove, self.b_keep):
             btn.setEnabled(True)
         again = self._other if isinstance(j.error, core.OtherPassword) else None
         if j.error is not None:
@@ -492,13 +519,8 @@ class VaultDialog(QDialog):
             return
         from . import remove
 
-        try:
-            gone = remove(s["id"])
-        except core.VaultError as e:
-            self.status.setText(tr("Failed: {}").format(e))
-            return
-        self.status.setText(tr("Snapshot removed; {} of its packs withdrawn from the team.").format(len(gone)))
-        self.refresh()
+        self._run(lambda job: remove(s["id"]),
+                  lambda gone: tr("Snapshot removed; {} of its packs withdrawn from the team.").format(len(gone)))
 
     def save_kit(self):
         if QMessageBox.question(self, tr("Recovery Kit"), tr("Anyone with this kit can ask the team for your shards "
@@ -532,6 +554,9 @@ class VaultDialog(QDialog):
         if k is not None:
             k.vault.seed = seed
             k.vault.pub = core._crypto().public_key(seed).hex()
+        elif getattr(self, "_own_vault", None) is not None:
+            self._own_vault.close()
+            self._own_vault = None          # made again with the kit's key
         self.status.setText(tr("This computer now uses the vault key {}. Restore asks the team for its "
                                "shards.").format(core.fingerprint(core._crypto().public_key(seed).hex())))
         self.refresh()

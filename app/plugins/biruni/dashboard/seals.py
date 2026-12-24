@@ -22,6 +22,10 @@ BIG = 2000                     # a value whose JSON is longer than this is kept 
 _PATH = []                     # tests: another log file
 _LOCK = threading.Lock()
 _CON = {}
+KEEP_SEALS = 200_000           # newest seals kept, and none older than a year: a live dashboard adds rows all day
+KEEP_AGE = 366 * 86400
+PRUNE_EVERY = 1000
+_made = [0]
 
 
 def log_path():
@@ -40,11 +44,21 @@ def _con():
     if con is None:
         con = sqlite3.connect(p, check_same_thread=False, timeout=20)
         con.execute("PRAGMA journal_mode=WAL")
+        con.execute("PRAGMA synchronous=NORMAL")     # no disk wait for each seal: they are made on the main thread
         con.execute("CREATE TABLE IF NOT EXISTS seals (code TEXT PRIMARY KEY, h TEXT UNIQUE, ts REAL, dash TEXT, "
                     "widget TEXT, card TEXT, statement TEXT, sig TEXT)")
+        con.execute("CREATE INDEX IF NOT EXISTS seals_ts ON seals (ts)")
+        _prune(con)
         _CON.clear()
         _CON[p] = con
     return con
+
+
+def _prune(con, now=None):
+    con.execute("DELETE FROM seals WHERE ts < ?", ((now or time.time()) - KEEP_AGE,))
+    con.execute("DELETE FROM seals WHERE ts < (SELECT ts FROM seals ORDER BY ts DESC LIMIT 1 OFFSET ?)",
+                (KEEP_SEALS - 1,))
+    con.commit()
 
 
 def new_code():
@@ -90,6 +104,9 @@ def make(dash, widget, title, data, filters, card, digest):
                             "VALUES (?,?,?,?,?,?,?,?)", (code, h, st["ts"], dash, widget, (scope or {}).get("id"),
                                                          json.dumps(st, ensure_ascii=False), sig))
                 con.commit()
+                _made[0] += 1
+                if _made[0] % PRUNE_EVERY == 0:
+                    _prune(con)
                 return code
             except sqlite3.IntegrityError:
                 continue

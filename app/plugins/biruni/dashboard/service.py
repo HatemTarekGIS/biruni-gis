@@ -174,6 +174,7 @@ class DashboardService(QObject):
         """The builder changed the definition being previewed."""
         session.definition = definition
         self.computers.pop(("preview", session.id), None)
+        self._cache.clear()         # its keys start with id(computer), which the next computer often reuses
         self._watch()
         if session.ready:
             session.sent = {}

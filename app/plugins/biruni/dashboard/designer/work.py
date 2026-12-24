@@ -154,10 +154,10 @@ def shapes_job(args, feedback=None):
             step = max(1, math.ceil(max(snap.count, 1) / MAP_FEATURES))
             geoms, cats = [], []
             for i, f in enumerate(snap.source.getFeatures(req)):
-                if i % step:
-                    continue
                 if i % 256 == 0 and (time.monotonic() > until or (feedback is not None and feedback.isCanceled())):
                     break
+                if i % step:
+                    continue
                 g = QgsGeometry(f.geometry())
                 if g.isEmpty():
                     continue

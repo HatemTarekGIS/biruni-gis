@@ -6,7 +6,7 @@ of the original never leave the computer. Only local picture files are read: a n
 import os
 import base64
 
-from qgis.PyQt.QtCore import QBuffer, QByteArray, QIODevice, QSize
+from qgis.PyQt.QtCore import QBuffer, QByteArray, QIODevice, QSize, Qt
 from qgis.PyQt.QtGui import QImage, QImageReader
 
 MAX_ITEMS = 24
@@ -94,7 +94,8 @@ def thumbnail(path):
     out = None
     if not img.isNull():
         if max(img.width(), img.height()) > MAX_SIDE:
-            img = img.scaled(MAX_SIDE, MAX_SIDE, 1, 1)         # keep the ratio, smooth
+            img = img.scaled(MAX_SIDE, MAX_SIDE, Qt.AspectRatioMode.KeepAspectRatio,
+                             Qt.TransformationMode.SmoothTransformation)
         img = img.convertToFormat(QImage.Format.Format_RGB32)
         for quality in (82, 70, 58, 46, 34):
             data = QByteArray()

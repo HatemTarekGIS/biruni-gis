@@ -339,7 +339,7 @@ async function act(){const s=who();if(s&&/^user:/.test(s.who||'')){try{await ask
  gate(Object.assign({},info||{},{visitor:false,users:true}))}
 let opened=false;
 BD.onBuild(()=>{live=true;setWho();if(P&&!opened&&BD.paper&&BD.paper.open){opened=true;setTimeout(()=>{try{BD.paper.open(false)}catch(e){}},250)}});
-wire();
+wire();BD.onLang(()=>{if(hb)setWho()});
 /* the entry: a paper's QR (#p=…) or a link, with no card yet */
 const hasCard=(typeof CARD!=='undefined'&&CARD)||HPa.get('s');
 /* in the simulated page (showcase, tests) the answers come from a script that starts after this one */

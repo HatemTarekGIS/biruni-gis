@@ -1363,8 +1363,7 @@ class VaultDock(QDockWidget):
         lay = prj.layoutManager().layoutByName(name)
         if lay is None:
             return
-        stamp = "|".join(sorted(i.uuid() for i in lay.items() if hasattr(i, "uuid")))
-        key = thumbs.file_key(prj.fileName() or "unsaved", "layout:" + name, str(hash(stamp)))
+        key = thumbs.file_key(prj.fileName() or "unsaved", "layout:" + name, thumbs.layout_stamp(lay))
         e.data["thumb_key"] = key
         if key in self._pix:
             e.thumb = self._pix[key]

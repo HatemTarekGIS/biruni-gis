@@ -679,9 +679,11 @@ class Keeper:
         return int(next(iter(got.values()))[0]["k"]) if got else 10 ** 6
 
     # ---- owner: health and repair ----------------------------------------------------------------------------
-    def health(self):
-        """Per snapshot: shards alive (by the members' own reports), how many computers it can lose, its state."""
-        self.refresh()
+    def health(self, ask=True):
+        """Per snapshot: shards alive (by the members' own reports), how many computers it can lose, its state.
+        ``ask``: False reads the last reports only and touches no network (a window on the main thread)."""
+        if ask:
+            self.refresh()
         out = []
         for s in self.vault.snapshots():
             packs = self.vault.packs_of(s["id"])

@@ -826,11 +826,19 @@ class DashboardDock(QDockWidget):
         if self.sharing is None or not self.sharing.running():
             self.on_lan.setChecked(True)
         dlg = CardDialog(d, self.plugin, self)
+        # on accepted, not after exec(): drawing a zone hides the window, which ends exec() long before the card is made
+        self._card_dlg = dlg
+        dlg.accepted.connect(self._card_made)
         if not dlg.exec() or not dlg.card:
             return None
+        return dlg.card
+
+    def _card_made(self):
+        dlg = self._card_dlg
+        if not dlg.card:
+            return
         self._fill_cards()
         LinksDialog(self.sharing.links(dlg.card) if self.sharing else {}, dlg.choices()["name"], self).exec()
-        return dlg.card
 
     def selected_card(self):
         it = self.cards.currentItem()

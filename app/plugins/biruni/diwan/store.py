@@ -186,6 +186,18 @@ def _value(feat, i):
     return feat.GetField(i)
 
 
+def _shp_name(name, taken):
+    """A shapefile keeps 10 bytes of a name. Cut between letters (GDAL may cut an Arabic one in half) and keep
+    the names apart."""
+    base = name.encode("utf-8")[:10].decode("utf-8", "ignore")
+    out, i = base, 1
+    while out.lower() in taken:
+        out = base.encode("utf-8")[:10 - len(f"_{i}")].decode("utf-8", "ignore") + f"_{i}"
+        i += 1
+    taken.add(out.lower())
+    return out
+
+
 def _set_value(feat, i, v):
     if v is None:
         feat.SetFieldNull(i)
@@ -608,38 +620,64 @@ class Diwan:
         if driver is None:
             ext = os.path.splitext(out_path)[1].lower()
             driver = {".shp": "ESRI Shapefile", ".geojson": "GeoJSON", ".json": "GeoJSON", ".gpkg": "GPKG",
-                      ".kml": "KML", ".csv": "CSV", ".dxf": "DXF", ".gml": "GML", ".fgb": "FlatGeobuf",
+                      ".kml": "KML", ".csv": "CSV", ".gml": "GML", ".fgb": "FlatGeobuf",
                       ".gdb": "OpenFileGDB", ".tab": "MapInfo File", ".sqlite": "SQLite"}.get(ext)
             if driver is None:
                 raise DiwanError(f"Unknown format for {out_path}.")
-        drv = ogr.GetDriverByName(driver)
-        if os.path.exists(out_path):
-            drv.DeleteDataSource(out_path)
-        dst = drv.CreateDataSource(out_path)
+        from ..safe_write import refuse_same, safe_output
+
+        refuse_same([out_path], [self.path])
+        with safe_output(out_path) as out:      # a failed export leaves the old file, and no half file
+            fields, uids = self._write_copy(table, slyr, driver, out.tmp, leave_out)
+        with open(out_path + SIDE, "w", encoding="utf-8") as fh:
+            json.dump({"diwan": VERSION, "file_id": self.meta("file_id"), "table": table, "exported_at": now(),
+                       "driver": driver, "uids": uids, "state": self.token(table), "fields": fields},
+                      fh, ensure_ascii=False)
+        return len(uids)
+
+    def _write_copy(self, table, slyr, driver, path, leave_out):
+        """-> ({name in the copy: column of the table}, the identities written)."""
+        from osgeo import ogr
+
+        dst = ogr.GetDriverByName(driver).CreateDataSource(path)
         sdefn = slyr.GetLayerDefn()
-        dlyr = dst.CreateLayer(table, slyr.GetSpatialRef(), slyr.GetGeomType())
+        options = []
+        if driver == "ESRI Shapefile":
+            options = ["ENCODING=UTF-8"]           # without it an Arabic field name cannot be made at all
+        elif driver == "CSV" and slyr.GetGeomType() != ogr.wkbNone:
+            options = ["GEOMETRY=AS_WKT"]           # as text in a WKT column, no side files
+        dlyr = dst.CreateLayer(table, slyr.GetSpatialRef(), slyr.GetGeomType(), options=options)
         kept = []      # (column in the table, its name)
         leave_out = {n.lower() for n in leave_out}
+        taken = {UID_FIELD.lower()}
         for i in range(sdefn.GetFieldCount()):
             name = sdefn.GetFieldDefn(i).GetName()
             if name.lower() in leave_out:
                 continue
-            dlyr.CreateField(sdefn.GetFieldDefn(i))
+            defn = sdefn.GetFieldDefn(i)
+            if driver == "ESRI Shapefile":
+                defn = ogr.FieldDefn(_shp_name(name, taken), defn.GetType())
+                src_defn = sdefn.GetFieldDefn(i)
+                defn.SetSubType(src_defn.GetSubType())
+                defn.SetWidth(src_defn.GetWidth())
+                defn.SetPrecision(src_defn.GetPrecision())
+            dlyr.CreateField(defn)
             kept.append((i, name))
         dlyr.CreateField(ogr.FieldDefn(UID_FIELD, ogr.OFTString))
         ddefn = dlyr.GetLayerDefn()
         uid_idx = ddefn.GetFieldIndex(UID_FIELD)
         ids = self.ids(table)
         uids = []
+        # by position: a format may shorten or rename a column, and two shortened Arabic names look nothing alike
+        names = {ddefn.GetFieldDefn(j).GetName(): n for j, (_i, n) in enumerate(kept)} \
+            if driver == "ESRI Shapefile" else {}
         for f in slyr:
             out = ogr.Feature(ddefn)
             g = f.GetGeometryRef()
             if g is not None:
                 out.SetGeometry(g.Clone())
             for k, (i, n) in enumerate(kept):
-                j = ddefn.GetFieldIndex(n)
-                if j < 0 and len(n) > 10:            # a shapefile shortens long names
-                    j = k
+                j = k if driver == "ESRI Shapefile" else ddefn.GetFieldIndex(n)
                 if j >= 0 and not f.IsFieldNull(i):
                     _set_value(out, j, _value(f, i))
             uid = ids.get(f.GetFID())
@@ -647,11 +685,8 @@ class Diwan:
                 out.SetField(uid_idx, uid)
                 uids.append(uid)
             dlyr.CreateFeature(out)
-        dst = src = None   # noqa: F841 - written and closed
-        with open(out_path + SIDE, "w", encoding="utf-8") as fh:
-            json.dump({"diwan": VERSION, "file_id": self.meta("file_id"), "table": table, "exported_at": now(),
-                       "driver": driver, "uids": uids, "state": self.token(table)}, fh, ensure_ascii=False)
-        return len(uids)
+        dlyr = dst = None   # noqa: F841 - written and closed
+        return names, uids
 
     def token(self, table):
         """A fingerprint of the rows of ``table`` as they are now."""
@@ -715,6 +750,7 @@ class Diwan:
             n = cdefn.GetFieldDefn(i).GetName()
             if n == UID_FIELD:
                 continue
+            n = (side.get("fields") or {}).get(n, n)      # the name the export gave it
             col = next((k for k, c in enumerate(columns) if c == n and k not in taken), None)
             if col is None:
                 col = next((k for k, c in enumerate(columns) if c[:10].lower() == n.lower() and k not in taken), None)

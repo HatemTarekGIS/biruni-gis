@@ -59,14 +59,17 @@ def frames_from_changes(changes):
         by_day.setdefault(_day(ts), {"t": ts, "ch": {}})["ch"][(lid, fid)] = col
         by_day[_day(ts)]["t"] = ts
     days = sorted(by_day)[-MAX_DAYS:]
-    out, n = [], 0
-    for d in days:
-        ch = [[lid, fid, col] for (lid, fid), col in by_day[d]["ch"].items()]
-        n += len(ch)
-        if n > MAX_CHANGES:
+    out, left = [], MAX_CHANGES
+    for d in reversed(days):       # newest first: when the room is full it is the oldest days that are left out
+        if left <= 0:
             break
+        ch = [[lid, fid, col] for (lid, fid), col in by_day[d]["ch"].items()]
+        if len(ch) > left:         # one huge day (an import) is thinned, not dropped with all the rest
+            step = len(ch) / left
+            ch = [ch[int(j * step)] for j in range(left)]
+        left -= len(ch)
         out.append({"day": d, "t": round(by_day[d]["t"]), "ch": ch})
-    return out
+    return out[::-1]
 
 
 def build(svc, s, wid):
