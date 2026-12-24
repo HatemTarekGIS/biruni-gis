@@ -121,6 +121,9 @@ class ActivityLogger(QObject):
         self.started = None
         self.active_minutes = 0
         self._storage = None
+        self._project_file = ""    # the project that storage belongs to
+        self._written = None       # the session row and minutes last stored: an idle minute writes nothing
+        self._busy = False         # a project is being read or closed: its layers are not the user's doing
         self._touched = False
         self._hooked = set()
         self._timer = QTimer(self)
@@ -139,6 +142,8 @@ class ActivityLogger(QObject):
     # ---- lifecycle -----------------------------------------------------
     def install(self):
         prj = QgsProject.instance()
+        for sig, slot in self._loading_signals(prj):
+            sig.connect(slot)
         prj.readProject.connect(self._on_read)
         prj.projectSaved.connect(self._on_saved)
         prj.cleared.connect(self._on_cleared)
@@ -164,11 +169,19 @@ class ActivityLogger(QObject):
                           (prj.cleared, self._on_cleared), (prj.layersAdded, self._on_layers_added),
                           (prj.layersWillBeRemoved, self._on_layers_removed),
                           (self.iface.mapCanvas().extentsChanged, self.touch),
-                          (QApplication.instance().aboutToQuit, self._on_quit)):
+                          (QApplication.instance().aboutToQuit, self._on_quit),
+                          *self._loading_signals(prj)):
             try:
                 sig.disconnect(slot)
             except TypeError:
                 pass
+
+    def _loading_signals(self, prj):
+        return ((prj.aboutToBeCleared, self._loading), (prj.layerLoaded, self._loading),
+                (prj.loadingLayer, self._loading))
+
+    def _loading(self, *_args):
+        self._busy = True
 
     # ---- recording -----------------------------------------------------
     def touch(self, *args):
@@ -188,6 +201,7 @@ class ActivityLogger(QObject):
         self.started = now()
         self.active_minutes = 0
         self._storage = storage_path()
+        self._project_file = QgsProject.instance().fileName()
         self.pending.append((self.started, self.session, self.user, self.machine, "session", "start",
                              QgsProject.instance().title() or "", "", 0, f"{APP_NAME} {VERSION}"))
 
@@ -213,12 +227,17 @@ class ActivityLogger(QObject):
         path = self._storage or storage_path()
         if not path:
             return  # temporary map: keep everything in memory until it is saved
-        self._storage = path
+        if not self._storage:
+            self._storage, self._project_file = path, QgsProject.instance().fileName()
         row = (self.session, self.user, self.machine, self.started, now() if ended else None,
                self.active_minutes, f"{APP_NAME} {VERSION}")
+        state = (path, row, dict(self.minutes))
+        if not ended and not self.pending and state == self._written:
+            return  # nothing new: a write would make Drive upload the whole database again
         try:
             ActivityStore(path, timeout=5 if ended else 0.3).write(self.pending, row, self.minutes)
             self.pending = []
+            self._written = state
         except sqlite3.Error:
             pass  # e.g. database busy - retried at the next tick
 
@@ -241,6 +260,7 @@ class ActivityLogger(QObject):
 
     # ---- project events -----------------------------------------------
     def _on_read(self, *args):
+        self._busy = False
         self._end_session()
         self.minutes = {}
         self._start_session()
@@ -251,13 +271,20 @@ class ActivityLogger(QObject):
         self.flush()
 
     def _on_saved(self):
+        name = QgsProject.instance().fileName()
         if self.session is not None and not self._storage:
-            self._storage = storage_path()  # temporary map just became a project
+            self._storage, self._project_file = storage_path(), name  # temporary map just became a project
+        elif self.session is not None and name != self._project_file and storage_path() != self._storage:
+            self._end_session()   # Save As: the old project keeps its log, the new one starts its own
+            self.pending, self.minutes = [], {}
+            self._start_session()
         self.log("project", "saved", os.path.basename(QgsProject.instance().fileName()))
         self.flush()
 
     def _on_cleared(self):
+        self._busy = False
         self._end_session()
+        self.pending = []   # a temporary map's events must not follow into the next project
         self.minutes = {}
         self._storage = None
         self._hooked = set()
@@ -268,12 +295,16 @@ class ActivityLogger(QObject):
     def _on_layers_added(self, layers):
         for lyr in layers:
             self._hook(lyr)
+            if self._busy:
+                continue
             fmt = lyr.providerType()
             if isinstance(lyr, QgsVectorLayer):
                 fmt = f"{lyr.providerType()} · {lyr.storageType()}"
             self.log("layer", "added", lyr.name(), lyr.id(), 1, fmt)
 
     def _on_layers_removed(self, ids):
+        if self._busy:
+            return
         prj = QgsProject.instance()
         for lid in ids:
             lyr = prj.mapLayer(lid)
