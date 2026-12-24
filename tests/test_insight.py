@@ -16,6 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "app", "plugins"))
 
 from qgis.core import QgsApplication, QgsFeature, QgsGeometry, QgsProject, QgsVectorLayer  # noqa: E402
+from qgis.PyQt.QtCore import QTimer  # noqa: E402
 
 os.environ["QGIS_CUSTOM_CONFIG_PATH"] = tempfile.mkdtemp()
 app = QgsApplication([], True)
@@ -384,6 +385,46 @@ rd.tree.setCurrentItem(top.child(0))
 r, fids = rd._current()
 check(r is rd.rules[0] and fids == [rd.rules[0].exceptions[0][0]], "rules window: a row points at its feature")
 rd.close()
+
+# Esc closes a window without a close event
+L2, _P2 = build(dirty=True)
+esc = SpellDialog(None)
+esc.layer.setLayer(L2["parcels"])
+esc.run()
+
+
+def marked(lyr):
+    return any(s.name() == spellcheck.MARK for f in lyr.fields().names() for s in lyr.conditionalStyles().fieldStyles(f))
+
+
+check(marked(L2["parcels"]), "spell window: marked before Esc")
+esc.show()
+esc.reject()
+check(not marked(L2["parcels"]), "spell window: Esc removes the marks too")
+
+# a read-only layer: nothing is written, so nothing leaves the list
+ro = SpellDialog(None)
+ro.layer.setLayer(L2["parcels"])
+ro.run()
+L2["parcels"].setReadOnly(True)
+rows_before = ro.tree.topLevelItemCount()
+ro.tree.topLevelItem(0).setSelected(True)
+ro.accept_selected()
+check(ro.tree.topLevelItemCount() == rows_before > 0, "spell window: what cannot be written stays in the list")
+L2["parcels"].setReadOnly(False)
+ro.close()
+
+# learning the rules keeps the window alive, and Stop (or closing) ends it
+beats = []
+learned.learn(layers=[L2["parcels"]], tick=lambda: beats.append(1))
+check(len(beats) > 20, f"rules: the window gets its turn while a layer is mined ({len(beats)} times)")
+busy = RulesDialog(None)
+busy.only.setChecked(True)
+busy.layer.setLayer(L2["parcels"])
+QTimer.singleShot(0, busy.stop_btn.click)
+busy.run()
+check("Stopped" in busy.summary.text() and busy.feedback is None, "rules window: Stop works while it learns")
+busy.close()
 
 # ---- 7. speed: 20,000 parcels ---------------------------------------------------------------------------
 L, P = build(cols=200, rows=100, dirty=True, buildings=True, roads=False)

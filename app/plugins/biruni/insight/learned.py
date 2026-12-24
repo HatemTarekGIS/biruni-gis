@@ -193,10 +193,22 @@ def _near_typical(x, centres, rel_tol, abs_tol):
     return any(abs(x - ce) <= max(abs_tol, rel_tol * abs(ce)) for ce in centres)
 
 
+class _Stopped(Exception):
+    """Stop was pressed while a layer was being mined."""
+
+
+def _every(items, pulse, n=200):
+    """``items``, calling ``pulse`` now and then so the window stays alive and Stop can be pressed."""
+    for i, item in enumerate(items):
+        if pulse is not None and i % n == 0:
+            pulse()
+        yield item
+
+
 # ---- mining, one kind at a time ----------------------------------------------------------------------------
-def _mine_unique(snap):
+def _mine_unique(snap, pulse=None):
     out = []
-    for fld in snap.fields:
+    for fld in _every(snap.fields, pulse, 1):
         kind = snap.kinds.get(fld)
         if kind not in ("text", "int"):
             continue
@@ -224,9 +236,9 @@ def _mine_unique(snap):
     return out
 
 
-def _mine_typical(snap):
+def _mine_typical(snap, pulse=None):
     out = []
-    for fld in snap.fields:
+    for fld in _every(snap.fields, pulse, 1):
         if snap.kinds.get(fld) not in ("int", "real"):
             continue
         col = snap.column(fld)
@@ -249,12 +261,12 @@ def _mine_typical(snap):
     return out
 
 
-def _mine_widths(snap, area_fn, length_fn):
+def _mine_widths(snap, area_fn, length_fn, pulse=None):
     """Typical widths of long polygons (roads, canals): only when most of the layer is elongated."""
     if snap.gtype != Qgis.GeometryType.Polygon or len(snap.geoms) < MIN_FEATURES:
         return []
     widths, elongated = {}, 0
-    for fid, g in snap.geoms.items():
+    for fid, g in _every(snap.geoms.items(), pulse):
         a = area_fn(g)
         p = length_fn(g)  # the perimeter
         if a <= 0:
@@ -276,12 +288,12 @@ def _mine_widths(snap, area_fn, length_fn):
     return [r] if _report(r) else []
 
 
-def _mine_right_angles(snap):
+def _mine_right_angles(snap, pulse=None):
     if snap.gtype != Qgis.GeometryType.Polygon or len(snap.geoms) < MIN_FEATURES:
         return []
     right = total = 0
     ex = []
-    for fid, g in snap.geoms.items():
+    for fid, g in _every(snap.geoms.items(), pulse):
         worst = None
         for ang in corner_angles(g):
             total += 1
@@ -299,10 +311,11 @@ def _mine_right_angles(snap):
     return [r] if _report(r) else []
 
 
-def _mine_overlaps(snap, feedback=None):
+def _mine_overlaps(snap, feedback=None, pulse=None):
     if snap.gtype != Qgis.GeometryType.Polygon or len(snap.geoms) < MIN_FEATURES:
         return []
-    found = topo.find_overlaps(snap.geoms, snap.index, relative=0.001, feedback=feedback)
+    found = topo.find_overlaps(snap.geoms, snap.index, relative=0.001, feedback=feedback,
+                               tick=(lambda _done: pulse()) if pulse else None)
     bad = {}
     area_of = c.measurer(snap.crs)[0]
     for a, b, inter in found:
@@ -326,7 +339,7 @@ def _categorical(snap, fld, max_distinct=30):
     return col, keys
 
 
-def _mine_dependencies(snap):
+def _mine_dependencies(snap, pulse=None):
     out = []
     cats = {}
     for fld in snap.fields:
@@ -336,7 +349,7 @@ def _mine_dependencies(snap):
                 cats[fld] = r
     for a, (acol, akeys) in cats.items():
         # a -> b (categories)
-        for b, (bcol, bkeys) in cats.items():
+        for b, (bcol, bkeys) in _every(cats.items(), pulse, 1):
             if a == b:
                 continue
             fids = [fid for fid in akeys if fid in bkeys]
@@ -361,7 +374,7 @@ def _mine_dependencies(snap):
             if _report(r):
                 out.append(r)
         # a -> maximum of a small whole number (floors)
-        for b in snap.fields:
+        for b in _every(snap.fields, pulse, 5):
             if b == a or snap.kinds.get(b) not in ("int", "real"):
                 continue
             bcol = snap.column(b)
@@ -407,14 +420,14 @@ def _firsts(fids, akeys, bkeys, key, allowed):
     return out
 
 
-def _mine_inside(snap, other, area_fn, feedback=None):
+def _mine_inside(snap, other, area_fn, feedback=None, pulse=None):
     """Containment of ``snap`` features in ``other`` polygons, and the setback from the container's edge."""
     if len(snap.geoms) < MIN_FEATURES or not other.geoms:
         return []
     poly = snap.gtype == Qgis.GeometryType.Polygon
     inside, ex, dists = 0, [], {}
     boundaries = {}
-    for i, (fid, g) in enumerate(snap.geoms.items()):
+    for i, (fid, g) in enumerate(_every(snap.geoms.items(), pulse)):
         if feedback is not None and i % 2000 == 0 and feedback.isCanceled():
             break
         p = snap.point(fid)
@@ -493,20 +506,28 @@ def _overlapping(a, b):
 
 
 # ---- the miner ---------------------------------------------------------------------------------------------
-def learn(project=None, layers=None, feedback=None, timings=None):
+def learn(project=None, layers=None, feedback=None, timings=None, tick=None):
     """Mine the rules of ``layers`` (default: every vector layer of the project). Containment and setbacks
     are looked for against every polygon layer of the project. Returns [Rule], strongest first, and keeps them
-    for broken_rules()."""
+    for broken_rules(). ``tick()`` is called often while mining, for a window to handle its events."""
     project = project or QgsProject.instance()
     every = c.vector_layers(project)
     layers = [lyr for lyr in (layers or every) if isinstance(lyr, QgsVectorLayer) and lyr.isValid()]
     rules = []
     snaps = {}
 
+    def pulse():
+        tick()
+        if feedback is not None and feedback.isCanceled():
+            raise _Stopped
+
+    if tick is None:
+        pulse = None
+
     def snap_of(lyr, crs=None):
         key = (lyr.id(), crs.authid() if crs is not None else "")
         if key not in snaps:
-            snaps[key] = c.Snapshot(lyr, crs=crs, feedback=feedback)
+            snaps[key] = c.Snapshot(lyr, crs=crs, feedback=feedback, tick=pulse)
         return snaps[key]
 
     for i, lyr in enumerate(layers):
@@ -515,19 +536,22 @@ def learn(project=None, layers=None, feedback=None, timings=None):
                 break
             feedback.setProgress(100 * i / max(1, len(layers)))
         t0 = time.perf_counter()
-        snap = snap_of(lyr)
-        area_fn, length_fn = c.measurer(snap.crs)
-        found = []
-        for step in (_mine_unique, _mine_typical, _mine_right_angles, _mine_dependencies):
-            found += step(snap)
-        found += _mine_widths(snap, area_fn, length_fn)
-        found += _mine_overlaps(snap, feedback)
-        for other_layer in every:
-            if other_layer.id() == lyr.id() or other_layer.geometryType() != Qgis.GeometryType.Polygon:
-                continue
-            if not _overlapping(lyr, other_layer):
-                continue
-            found += _mine_inside(snap, snap_of(other_layer, snap.crs), area_fn, feedback)
+        try:
+            snap = snap_of(lyr)
+            area_fn, length_fn = c.measurer(snap.crs)
+            found = []
+            for step in (_mine_unique, _mine_typical, _mine_right_angles, _mine_dependencies):
+                found += step(snap, pulse)
+            found += _mine_widths(snap, area_fn, length_fn, pulse)
+            found += _mine_overlaps(snap, feedback, pulse)
+            for other_layer in every:
+                if other_layer.id() == lyr.id() or other_layer.geometryType() != Qgis.GeometryType.Polygon:
+                    continue
+                if not _overlapping(lyr, other_layer):
+                    continue
+                found += _mine_inside(snap, snap_of(other_layer, snap.crs), area_fn, feedback, pulse)
+        except _Stopped:
+            break
         _CACHE[lyr.id()] = found
         rules += found
         if timings is not None:

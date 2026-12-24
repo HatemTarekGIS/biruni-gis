@@ -111,7 +111,7 @@ def inner_point(g):
 class Snapshot:
     """One vector layer read into memory, its geometries in ``crs`` (the layer's own by default)."""
 
-    def __init__(self, layer, crs=None, feedback=None, limit=MAX_FEATURES, geometry=True):
+    def __init__(self, layer, crs=None, feedback=None, limit=MAX_FEATURES, geometry=True, tick=None):
         self.layer = layer
         self.layer_id = layer.id()
         self.name = layer.name()
@@ -139,6 +139,8 @@ class Snapshot:
                 break
             if feedback is not None and i % 1000 == 0 and feedback.isCanceled():
                 break
+            if tick is not None and i % 500 == 0:
+                tick()
             fid = f.id()
             self.attrs[fid] = f.attributes()
             if not geometry:

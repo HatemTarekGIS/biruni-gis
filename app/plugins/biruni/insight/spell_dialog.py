@@ -205,13 +205,18 @@ class SpellDialog(QDialog):
         fs = self.selected()
         if not fs:
             return
-        n = spellcheck.accept(fs)
+        written = []
+        n = spellcheck.accept(fs, written=written)
         if self.iface is not None and n:
             self.iface.messageBar().pushSuccess(
                 tr("Spatial spell check"),
                 tr("{n} values changed in {layer}. The layer is in edit mode: save the edits to keep them, or "
                    "undo them.").format(n=n, layer=fs[0].layer_name))
-        self._drop(fs)
+        if len(written) < len(fs) and self.iface is not None:
+            self.iface.messageBar().pushWarning(tr("Spatial spell check"), tr(
+                "{n} values could not be written: the layer is read-only or was removed. They stay in the list.")
+                .format(n=len(fs) - len(written)))
+        self._drop(written)
 
     def ignore_selected(self):
         self._drop(self.selected())
@@ -234,10 +239,17 @@ class SpellDialog(QDialog):
         if layer is not None and self.iface is not None:
             self.iface.showAttributeTable(layer)
 
+    def done(self, result):
+        # Esc closes through here without a close event; marks are a working aid, not part of the project
+        layer = self._layer()
+        if layer is not None:
+            spellcheck.clear_marks(layer)
+        super().done(result)
+
     def closeEvent(self, e):  # noqa: N802
         layer = self._layer()
         if layer is not None:
-            spellcheck.clear_marks(layer)     # marks are a working aid, not part of the project
+            spellcheck.clear_marks(layer)
         super().closeEvent(e)
 
 
