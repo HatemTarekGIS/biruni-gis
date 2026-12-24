@@ -566,7 +566,7 @@ tbody tr:hover{background:color-mix(in srgb,var(--accent) 5%,transparent)}td.num
 .chip[aria-pressed=true] small{color:inherit;opacity:.8}
 .empty{color:var(--muted);font-size:12.5px;margin:auto;text-align:center}
 /* waiting, footer, sheet, toast */
-.wait{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--muted);background:var(--bg);z-index:4;top:62px}
+#wait{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--muted);background:var(--bg);z-index:4;top:62px}
 .spin{width:34px;height:34px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--accent);animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px max(16px,env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom));font-size:12px;color:var(--muted)}
@@ -609,6 +609,12 @@ tbody tr:hover{background:color-mix(in srgb,var(--accent) 5%,transparent)}td.num
  .hrow{grid-template-columns:minmax(56px,38%) 1fr auto}
 }
 @media (max-width:380px){.w.small{grid-column:span 2}}
+/* a phone: the title has its own row, the buttons and the line about the link the one below */
+@media (max-width:600px){
+ .top{flex-wrap:wrap;row-gap:8px}.brand,.status{flex:1 1 100%}.status{flex-wrap:wrap;justify-content:flex-end;gap:6px}
+ .extBtns{display:contents}.conn{margin-inline-end:auto;white-space:nowrap}#wait{top:110px}
+ .icon{width:40px;height:40px}.chip,.sealb{min-height:40px}
+}
 /* TV / wall */
 body.tv{--fs:17px;--row:84px;--big:clamp(38px,4.2vw,72px)}
 body.tv .top{position:static}body.tv #setBtn,body.tv .foot{display:none}body.tv .w>header h2{font-size:15px}
