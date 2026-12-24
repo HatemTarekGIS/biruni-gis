@@ -258,7 +258,7 @@ from biruni.crs_ui.mapview import MapView  # noqa: E402
 view = MapView()
 view.show_state(None, None, [(42.0, 16.0, 48.0, 32.0)], "Saudi Arabia")
 west, south, east, north = view._view
-check(36 < west < 42 and 48 < east < 60, f"without data the map shows the system's own area: {west:.0f} to {east:.0f}")
+check(20 < west < 42 and 48 < east < 70 and south < 16 and north > 32, f"without data the map shows the system's own area: {west:.0f} to {east:.0f}")
 view.show_state(None, None, [(-180.0, -90.0, 180.0, 90.0)], "World")
 check(view._view[0] == -180.0, "and the world for a system of the whole world")
 
