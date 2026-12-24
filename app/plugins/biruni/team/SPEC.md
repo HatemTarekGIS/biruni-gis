@@ -100,6 +100,22 @@ A big first package (up to 2 GB) is zipped into a file in `.biruni/team/stage/`,
 part (each part waits in a file until the worker moves it into the folder), and unpacked the same way: the highest
 memory is a few parts, whatever the size of the project.
 
+## When a computer may take the room (`node.py`: `takes_over`, `_on_found`)
+
+A member never makes itself host when its address is a link or https (it reached the host from outside), the room is
+external, the folder carrier has not given it the right, it reaches no relay, it is on another network than the one it
+joined from, or it still has entries not written into its files. It keeps its changes and keeps looking. Between two
+hosts that meet, the epoch decides first, then the join order (`finder.host_key`; `ORDER` in the announcement says a
+host follows this). The team room window no longer offers members outside the network: they use the Drive folder.
+Rooms already external keep their link.
+
+A layer file that another program holds is not written: the host answers `wait` (the author keeps the change and
+sends it again), a member keeps the entry aside and applies it when the file is free. `refused` is only for what the
+file will never take.
+
+The owner key (`session.export_owner_key`) is this computer's room identity under a password; loading it on a new
+computer lets that computer go on hosting.
+
 ## Reaching a room from outside the office (`link.py`, `finder.py`, `hub.py`)
 
 No server of ours and no account. The hosts' and members' hidden Chromium pages meet through the public signalling
@@ -119,7 +135,8 @@ sealed requests over a WebRTC channel; ntfy is only a last step.
   checks the signature against the roster as it does any announcement. The relays are asked after pauses of 5 s
   doubling to 2 min. ntfy is read only after **60 s in which nothing answered**, then after pauses of 30 s doubling
   to 15 min; any answer starts the minute again. A room that is not open to the outside (no `external` setting) asks
-  neither. A host that is only looking for another host asks the local network only.
+  neither. A host that is only looking for another host asks the local network, and the relays too when its room is
+  external.
 - **What the host leaves on ntfy.** The address is no longer published every 4 minutes: once when the room is opened
   to the outside, then once an hour (`node.PUBLISH_S`).
 

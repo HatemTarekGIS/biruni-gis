@@ -18,6 +18,8 @@ import time
 from qgis.core import (QgsCoordinateReferenceSystem, QgsProject, QgsRectangle, QgsSettings, QgsVectorLayer)
 
 from ..i18n import tr
+from ..project_package import commit_edits
+from ..safe_write import write_small
 from ..secure import crypto
 from . import cloudfs, code as codes
 from . import features, set_current, wire
@@ -57,6 +59,58 @@ def identity():
         s.setValue(IDENT_KEY, _protect(json.dumps(ident)))
     ident["name"] = my_name()
     return ident
+
+
+OWNER_KEY = "biruni-room-owner"
+
+
+def export_owner_key(path, password):
+    """This computer's room identity in a file locked with ``password``: with it a new computer goes on hosting."""
+    ident = identity()
+    write_small(path, json.dumps({OWNER_KEY: 1, "id": ident["id"],
+                                  "key": crypto.protect_seed(bytes.fromhex(ident["seed"]), password)}))
+
+
+def import_owner_key(path, password):
+    """Become the computer that saved ``path``. ValueError (nothing changed) for a wrong password or another file."""
+    with open(path, "rb") as f:
+        raw = f.read(1 << 16)
+    try:
+        data = json.loads(raw.decode("utf-8"))
+        cid, text = str(data["id"]), str(data["key"])
+        assert data[OWNER_KEY] == 1 and len(cid) == 32 and crypto.is_protected_seed(text)
+        info = json.loads(text[len(crypto.BKS1):])
+        kdf = info["kdf"]
+        assert int(kdf.get("n", 0)) <= 2 ** 18       # a file from elsewhere must not fill the memory
+        seed = crypto.unseal(crypto.derive(password, kdf), crypto.unb64(info["blob"]), crypto.BKS1.encode("ascii"),
+                             max_size=64)
+        assert len(seed) == 32
+    except Exception as e:  # noqa: BLE001
+        raise ValueError("not an owner key, or a wrong password") from e
+    QgsSettings().setValue(IDENT_KEY, _protect(json.dumps({"id": cid, "seed": seed.hex()})))
+
+
+def fresh_record(folder):
+    """A new room starts with an empty record. One left by an earlier room of this map is moved aside and kept: its
+    members, its stream position and its unsent changes are not the new room's."""
+    path = store_path(folder)
+    if not os.path.isfile(path):
+        return
+    stem = os.path.join(os.path.dirname(path), "room-" + time.strftime("%Y%m%d-%H%M%S"))
+    dest, n = stem + ".sqlite", 2
+    while os.path.exists(dest):
+        dest, n = f"{stem}-{n}.sqlite", n + 1
+    moved = []
+    try:
+        for tail in ("-wal", "-shm", ""):     # the record last: while it stands in place, nothing has changed
+            if os.path.exists(path + tail):
+                os.replace(path + tail, dest + tail)
+                moved.append(tail)
+    except OSError as e:
+        for tail in moved:
+            os.replace(dest + tail, path + tail)
+        raise ValueError(tr("The record of the earlier room of this map is in use, so the new room was not opened. "
+                            "Close other Biruni windows that have this map open, then try again.")) from e
 
 
 def my_name():
@@ -106,11 +160,15 @@ def open_room(layers, name, approve=True, external=False, rights="edit"):
     from ..project import copy_vector_into_gpkg
 
     for lyr in layers:
-        if lyr.isEditable():
-            lyr.commitChanges()
+        why = commit_edits(lyr)
+        if why:
+            raise ValueError(tr("The edits of the layer {name} could not be saved, so the room was not opened. "
+                                "{why}").format(name=lyr.name(), why=why))
+    for lyr in layers:
         if shareable(lyr) == "convert":
             copy_vector_into_gpkg(lyr, _gpkg_for(prj))
     folder = os.path.dirname(prj.fileName())
+    fresh_record(folder)
     st = Store(store_path(folder))
     code = codes.new_code()
     keys = codes.RoomKeys(code)
@@ -170,11 +228,9 @@ JOIN_FIND_S = 75          # how long a join looks for the host: the network, the
 def find_host(keys, sealer, outside=True, finder=None):
     """One round of the search for a room's host (finder.py): the local network first, then - for ``outside`` - the
     room's relays, and ntfy only as the last step. -> [info], the best first."""
-    from .finder import Finder
+    from .finder import Finder, best_hosts
 
-    infos = list((finder or Finder(keys, sealer)).find(outside=outside))
-    infos.sort(key=lambda i: (-int(i.get("on", 0)), -int(i.get("epoch", 0)), int(i.get("rank", 99))))
-    return infos
+    return best_hosts((finder or Finder(keys, sealer)).find(outside=outside))
 
 
 def join_steps(code, parent, report, cancelled=lambda: False, address=None):
@@ -587,9 +643,13 @@ def reopen(prj=None, code=None):
     node.attach_layers(layers)
     set_current(node)
     if st.get("role") == "host":
+        made_by = st.get("owner") or next((m.get("id") for m in node.roster if m.get("host")), None)
+        node.foreign_owner = bool(made_by) and made_by != node.me_id
         others = [i for i in wire.find_on_network(node.keys, node.sealer, wait=1.0) if i.get("hid") != node.me_id]
         if others:
-            node.rejoin(sorted(others, key=lambda i: (-int(i.get("on", 0)), -int(i.get("epoch", 0))))[0])
+            from .finder import best_hosts
+
+            node.rejoin(best_hosts(others)[0])
         else:
             node.start_host()
     else:

@@ -205,10 +205,12 @@ class OpenDialog(QDialog):
         self.approve = QCheckBox(tr("I approve each new member"))
         self.approve.setChecked(True)
         v.addWidget(self.approve)
-        self.outside = QCheckBox(tr("Members outside this network can join too (a direct encrypted link, nothing to download)"))
-        v.addWidget(self.outside)
-        self.way_net.toggled.connect(self.outside.setVisible)
-        self.outside.setVisible(self.way_net.isChecked())
+        self.office_only = drive_ui.named(QLabel(tr("For members in the same office network. For members anywhere "
+                                                    "else, choose Google Drive.")), "Hint")
+        self.office_only.setWordWrap(True)
+        v.addWidget(self.office_only)
+        self.way_net.toggled.connect(self.office_only.setVisible)
+        self.office_only.setVisible(self.way_net.isChecked())
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         bb.button(QDialogButtonBox.StandardButton.Ok).setText(tr("Open the room"))
         drive_ui.named(bb.button(QDialogButtonBox.StandardButton.Ok), "Primary")
@@ -385,7 +387,8 @@ class JoinDialog(QDialog):
                                       "and make it available offline first."))
             elif "not-found" in err:
                 self.state.setText(tr("The room was not found. Check the code, and that the host's computer is on "
-                                      "and in the same network (or that the host allowed joining from outside)."))
+                                      "and in the same network. For a room in another place, ask the host to share "
+                                      "its Google Drive folder, then choose Google Drive here."))
             elif "refused" in err:
                 self.state.setText(tr("The host did not let you in."))
             elif wire.CLOCK_TEXT in err:
@@ -848,16 +851,29 @@ class TeamDock(QDockWidget):
         self.door.toggled.connect(lambda on: self.node and self.node.hub and setattr(self.node.hub, "open_door", on))
         self.approve = QCheckBox(tr("I approve each new member"))
         self.approve.toggled.connect(self._approve_toggled)
-        self.outside = QCheckBox(tr("Members outside this network can join"))
-        self.outside.toggled.connect(self._outside_toggled)
         self.freeze = QCheckBox(tr("Freeze editing (maintenance): only this computer edits"))
         self.freeze.toggled.connect(self._freeze_toggled)
         self.peer_apply = QCheckBox(tr("Teammates' edits appear at once; on conflict the newest save wins"))
         self.peer_apply.toggled.connect(self._peer_apply_toggled)
         self.autobackup = QCheckBox(tr("Back up the shared data every hour"))
         self.autobackup.setChecked(True)
-        for c in (self.door, self.approve, self.outside, self.freeze, self.peer_apply, self.autobackup):
+        for c in (self.door, self.approve, self.freeze, self.peer_apply, self.autobackup):
             bv.addWidget(c)
+        # a room made before with "members outside this network": it goes on, and says what to do
+        self.outside_box = QFrame()
+        ob = QVBoxLayout(self.outside_box)
+        ob.setContentsMargins(0, 0, 0, 0)
+        self.outside_note = QLabel()
+        self.outside_note.setWordWrap(True)
+        ob.addWidget(self.outside_note)
+        self.outside_drive = QPushButton(tr("Set Up Google Drive…"))
+        self.outside_drive.clicked.connect(self.drive_wizard)
+        ob.addWidget(self.outside_drive)
+        self.outside_stop = QPushButton(tr("Stop the Outside Link"))
+        self.outside_stop.clicked.connect(self._stop_outside)
+        ob.addWidget(self.outside_stop)
+        self.outside_box.setVisible(False)
+        bv.addWidget(self.outside_box)
         msg = QHBoxLayout()
         self.notice = QLineEdit()
         self.notice.setPlaceholderText(tr("A message to everyone in the room"))
@@ -869,7 +885,9 @@ class TeamDock(QDockWidget):
         tools = QGridLayout()
         for i, (text, fn) in enumerate(((tr("Back up now"), self._backup), (tr("Export the change log"), self._export),
                                         (tr("Map of today's work"), self._heat), (tr("Check that members can find the room"), self._probe),
-                                        (tr("Change the room code"), self._change_code))):
+                                        (tr("Change the room code"), self._change_code),
+                                        (tr("Save the Owner Key…"), self._save_owner_key),
+                                        (tr("Load the Owner Key…"), self._load_owner_key))):
             b = QPushButton(text)
             b.clicked.connect(fn)
             tools.addWidget(b, i // 2, i % 2)
@@ -898,9 +916,14 @@ class TeamDock(QDockWidget):
 
     # ---- following a room -------------------------------------------------------------------------------
     def attach(self, node):
+        if node is not None and node is self.node:   # followed already: connected once, asked once
+            self.pages.setCurrentIndex(1)
+            self.refresh()
+            return
         if self.node is not None:
             for sig, slot in ((self.node.changed, self._refresh.start), (self.node.status, self._status),
-                              (self.node.entry, self._entry), (self.node.joinRequested, self._join_request)):
+                              (self.node.entry, self._entry), (self.node.joinRequested, self._join_request),
+                              (self.node.deletesHeld, self._held_deletes)):
                 try:
                     sig.disconnect(slot)
                 except (TypeError, RuntimeError):
@@ -926,6 +949,10 @@ class TeamDock(QDockWidget):
         self.pages.setCurrentIndex(1)
         self._live.start()
         self.refresh()
+        if getattr(node, "foreign_owner", False):
+            node.foreign_owner = False
+            self._bar(tr("Another computer or Windows user opened this room, so its members will not follow this one. "
+                         "Load the owner key saved there (Control panel), or open a new room."), 1, 20)
 
     def refresh(self):
         n = self.node
@@ -939,6 +966,12 @@ class TeamDock(QDockWidget):
                   "reconnecting": tr("The host cannot be reached. Keep working: your edits wait and are sent "
                                      "later. If the host does not come back, a member takes over."),
                   "rejoining": tr("Joining the room's new host…"), "idle": ""}
+        if n.state == "reconnecting" and not n.takes_over():
+            states["reconnecting"] = tr("The host cannot be reached. Keep working: your edits wait and are sent when "
+                                        "the host is back.")
+            if n.store.get("external") and not n.store.get("folder_carrier"):
+                states["reconnecting"] += " " + tr("If you are in another place, ask the host to share the room's "
+                                                   "Google Drive folder, then press Google Drive here.")
         self.state.setText(states.get(n.state, ""))
         self.refresh_folder()
         self.code.setText(session.room_code(n))
@@ -981,13 +1014,17 @@ class TeamDock(QDockWidget):
         self.enter_new_code_btn.setVisible(not host and bool(n.store.get("folder_carrier")))
         self._refresh_no_box_label()
         # conflicts
+        picked = self._current_conflict()
+        picked = picked.get("id") if picked else None
         self.conflicts.clear()
         cs = n.store.open_conflicts()
         for c in cs:
             lyr = n.layers.get(c["layer"])
             parts = []
             for item in c.get("items", []):
-                if item["what"] == "field":
+                if item.get("gone"):
+                    parts.append(tr("the column {f} was deleted: yours «{a}»").format(f=item["field"], a=item["mine"]))
+                elif item["what"] == "field":
                     parts.append(tr("{f}: yours «{a}», {o}'s «{b}»").format(f=item["field"], a=item["mine"],
                                                                           b=item["theirs"], o=c.get("other") or "?"))
                 elif item["what"] == "geometry":
@@ -1004,6 +1041,10 @@ class TeamDock(QDockWidget):
             it = QListWidgetItem(f"{lyr.name() if lyr else c['layer']} · #{c['fid']}\n" + "\n".join(parts))
             it.setData(Qt.ItemDataRole.UserRole, c)
             self.conflicts.addItem(it)
+            if c.get("id") == picked:
+                self.conflicts.blockSignals(True)     # the same choice as before: the map stays where it is
+                self.conflicts.setCurrentItem(it)
+                self.conflicts.blockSignals(False)
         self.tabs.setTabText(2, tr("Conflicts") + (f" ({len(cs)})" if cs else ""))
         if host and n.hub is not None:
             self.door.blockSignals(True)
@@ -1012,9 +1053,16 @@ class TeamDock(QDockWidget):
             self.approve.blockSignals(True)
             self.approve.setChecked(not n.hub.auto_accept)
             self.approve.blockSignals(False)
-            self.outside.blockSignals(True)
-            self.outside.setChecked(bool(n.store.get("external")))
-            self.outside.blockSignals(False)
+            external = bool(n.store.get("external"))
+            drive_on = bool(n.store.get("folder_carrier"))
+            self.outside_note.setText(
+                tr("This room lets members outside this network in over a direct link. From mobile networks that link "
+                   "often cannot be made.") + " " + (
+                    tr("Members in other places use the room's Google Drive folder.") if drive_on else
+                    tr("Set up Google Drive, share the folder with those members, and they choose it on their "
+                       "computers.")))
+            self.outside_drive.setVisible(not drive_on)
+            self.outside_box.setVisible(external)
             self.freeze.blockSignals(True)
             self.freeze.setChecked(n.hub.frozen)
             self.freeze.blockSignals(False)
@@ -1060,11 +1108,18 @@ class TeamDock(QDockWidget):
         self.spark.set_values(x["per_min"])
         names = {m["id"]: m.get("name", "") for m in n.roster}
         self.bars.set_rows(sorted(((names.get(k, k[:6]), v, k) for k, v in x["by"].items()), key=lambda r: -r[1]))
-        self.waiting.clear()
-        for r in x["waiting"]:
-            it = QListWidgetItem(f"{r['name']}   ·   {r['fingerprint']}")
-            it.setData(Qt.ItemDataRole.UserRole, r["id"])
-            self.waiting.addItem(it)
+        # rebuilt only when who waits changes, and the selection stays on the same person
+        shown = [self.waiting.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.waiting.count())]
+        if shown != [r["id"] for r in x["waiting"]]:
+            picked = self.waiting.currentItem()
+            picked = picked.data(Qt.ItemDataRole.UserRole) if picked else None
+            self.waiting.clear()
+            for r in x["waiting"]:
+                it = QListWidgetItem(f"{r['name']}   ·   {r['fingerprint']}")
+                it.setData(Qt.ItemDataRole.UserRole, r["id"])
+                self.waiting.addItem(it)
+                if r["id"] == picked:
+                    self.waiting.setCurrentItem(it)
         self.waiting_box.setVisible(bool(x["waiting"]))
         self.errors_list.clear()
         errors = x.get("errors") or []
@@ -1103,7 +1158,10 @@ class TeamDock(QDockWidget):
                                    "its history."),
                 "took-over": tr("The host stopped. This computer is now the room's server."),
                 "rejoined": tr("Joined the room's new host. Your copy is up to date."),
-                "handover": tr("Another computer holds the room for more members. Joining it…"),
+                "handover": tr("Another computer holds the room. Joining it…"),
+                "locked": tr("A layer's file is held by another program or cannot be written, so some changes are not "
+                             "in it yet. Close that program: they are written by themselves."),
+                "column-gone": tr("That column was deleted. Add it again under the same name, then keep your value."),
                 "fields": tr("Only the host can add columns to a shared layer."),
                 "data-only": tr(
                     "You only have data-entry rights on this layer: shapes cannot be added, moved or deleted."),
@@ -1187,7 +1245,7 @@ class TeamDock(QDockWidget):
         session.set_my_name(d.me.text())
         try:
             node = session.open_room(d.layers(), d.name.text().strip() or tr("Team room"), d.approve.isChecked(),
-                                     d.way_net.isChecked() and d.outside.isChecked(), d.rights.currentData())
+                                     False, d.rights.currentData())
         except Exception as e:  # noqa: BLE001
             self._bar(tr("The room could not be opened: {e}").format(e=e), 1, 10)
             return
@@ -1343,6 +1401,8 @@ class TeamDock(QDockWidget):
                 else:
                     msg = tr("Could not use that folder.")
                 QMessageBox.warning(self, tr("Shared folder"), msg)
+            except OSError as e:
+                QMessageBox.warning(self, tr("Shared folder"), tr("Could not use that folder.") + " " + str(e))
             self.refresh_folder()
 
     def drive_wizard(self):
@@ -1799,7 +1859,9 @@ class TeamDock(QDockWidget):
         self.node.resolve(c, mine)
 
     def _decide(self, accept):
-        it = self.waiting.currentItem() or (self.waiting.item(0) if self.waiting.count() else None)
+        it = self.waiting.currentItem() or (self.waiting.item(0) if self.waiting.count() == 1 else None)
+        if it is None and self.waiting.count():
+            self._bar(tr("Select the person in the list first."), 1)
         if it is not None and self.node and self.node.hub:
             self.node.hub.decide(it.data(Qt.ItemDataRole.UserRole), accept)
             self._panel_numbers()
@@ -1809,14 +1871,61 @@ class TeamDock(QDockWidget):
             self.node.hub.auto_accept = not on
             self.node.store.put("approve", bool(on))
 
-    def _outside_toggled(self, on):
+    def _stop_outside(self):
         if not self.node:
             return
-        if on:
-            self.node.start_external()
-            self._bar(tr("Opening an encrypted direct link for members outside this network…"), 0, 6)
-        else:
-            self.node.stop_external()
+        self.node.stop_external()
+        self.refresh()
+
+    # ---- the owner's key: the room on a new computer (R2-4) ------------------------------------------------------
+    def _password(self, title, text):
+        word, ok = QInputDialog.getText(self, title, text, QLineEdit.EchoMode.Password)
+        return word if ok else ""
+
+    def _save_owner_key(self):
+        title = tr("Save the Owner Key")
+        word = self._password(title, tr("A password for the file (8 characters or more)"))
+        if not word:
+            return
+        if len(word) < 8 or word != self._password(title, tr("The password again")):
+            QMessageBox.warning(self, title, tr("The two passwords differ or are shorter than 8 characters. "
+                                                "Nothing was saved."))
+            return
+        path, _ = QFileDialog.getSaveFileName(self, title, "room-owner.bks", "*.bks")
+        if not path:
+            return
+        try:
+            session.export_owner_key(path, word)
+        except OSError as e:
+            QMessageBox.warning(self, title, tr("The file could not be written: {e}").format(e=e))
+            return
+        self._bar(tr("Saved. With this file and its password, your rooms can be hosted on a new computer. Keep it "
+                     "away from other people."), 2, 12)
+
+    def _load_owner_key(self):
+        title = tr("Load the Owner Key")
+        if QMessageBox.question(self, title, tr(
+                "Load it only on the computer that takes the old one's place. This computer then acts as the old one "
+                "in every room, and rooms it joined as itself must be joined again. Go on?")) \
+                != QMessageBox.StandardButton.Yes:
+            return
+        path, _ = QFileDialog.getOpenFileName(self, title, "", "*.bks")
+        if not path:
+            return
+        word = self._password(title, tr("The file's password"))
+        if not word:
+            return
+        try:
+            session.import_owner_key(path, word)
+        except (OSError, ValueError):
+            QMessageBox.warning(self, title, tr("The file was not loaded: wrong password, or not an owner key. "
+                                                "Nothing was changed."))
+            return
+        session.close_room(self.node)
+        self.attach(None)
+        node = session.reopen()
+        if node is not None:
+            self.attach(node)
 
     def _change_code(self):
         """A new code for the room: after removing a member (who still knows the old one) or if the code leaked."""

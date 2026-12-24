@@ -680,7 +680,9 @@ class FolderCarrier:
         self._miss_scans = 0
         self._marker_ok = None   # None: not scanned yet (then checked once); after: the last scan's verdict
         self._waiting_joins = {}     # cid -> request dict awaiting host decision
-        self._pending_welcomes = []  # [(cid, xpub, kind, reason, member_dict)]
+        # [(cid, xpub, kind, reason, member_dict)] kept until the welcome is in the folder, across restarts too
+        self._pending_welcomes = [tuple(w) for w in node.store.get("folder_pending_welcomes") or []]
+        self._too_large_at = 0.0
         self._need_rebase_join = False
         self._base_too_large_flag = False
         _CARRIERS[node] = self
@@ -780,6 +782,7 @@ class FolderCarrier:
             if len(xpub) == 64:
                 mdict = {k: m.get(k) for k in ("id", "name", "rank", "rights")}
                 self._pending_welcomes.append((m["id"], xpub, "welcome", "takeover", mdict))
+                self._keep_welcomes()
         return self.write(force=True)
 
     def write_rekey(self, rekey):
@@ -984,11 +987,13 @@ class FolderCarrier:
                 if m is not None:
                     mdict = {k: m.get(k) for k in ("id", "name", "rank", "rights")}
                     self._pending_welcomes.append((cid, req["xpub"], "welcome", "join", mdict))
+                    self._keep_welcomes()
                 join_seen[cid] = max(int(join_seen.get(cid, 0)), int(req.get("n") or 0))
                 changed = True
             elif res == "refused":
                 self._waiting_joins.pop(cid, None)
                 self._pending_welcomes.append((cid, req["xpub"], "refused", "join", None))
+                self._keep_welcomes()
                 join_seen[cid] = max(int(join_seen.get(cid, 0)), int(req.get("n") or 0))
                 changed = True
         if changed:
@@ -1062,7 +1067,9 @@ class FolderCarrier:
         meta = {}
         if host:
             self._collect_waiting_joins(meta)
-        urgent = bool(self._pending_welcomes) if host else bool(self._need_rebase_join)
+        welcomes_due = bool(self._pending_welcomes) and (not self._base_too_large_flag
+                                                        or now - self._too_large_at > 600)
+        urgent = welcomes_due if host else bool(self._need_rebase_join)
         last_at = st.get("folder_written_at")
         if not force and not urgent and last_at is not None and now - float(last_at) < WRITE_EVERY:
             return [], [], {}
@@ -1111,7 +1118,7 @@ class FolderCarrier:
                     need_head = True
 
             cleaned = self._cleanup_base_pkgs(files, deletes, file_made, seen, now, meta)
-            need_welcomes = bool(self._pending_welcomes)
+            need_welcomes = welcomes_due
             if not (need_incr or need_snap or need_head or need_welcomes or cleaned):
                 return [], [], {}
 
@@ -1195,7 +1202,7 @@ class FolderCarrier:
 
             if need_welcomes:
                 pending = list(self._pending_welcomes)
-                self._pending_welcomes = []
+                welcomed = []
                 need_pkg = any(kind == "welcome" for _, _, kind, _, _ in pending)
                 pkg = self._ensure_base_pkg(files, writes, my_dir, now, meta) if need_pkg else None
                 welcome_n = dict(st.get("folder_welcome_n") or {})
@@ -1207,6 +1214,7 @@ class FolderCarrier:
                     wname = f"welcome-{jid[:16]}-{wn:04d}.bpw"
                     wblob = self._make_welcome_blob(jid, xpub, kind, reason, mdict, pkg)
                     writes.append((os.path.join(my_dir, wname), wblob, False))
+                    welcomed.append((jid, kind))
                     files[wname] = _sha(wblob)
                     file_made[wname] = now
                     if kind == "welcome" and pkg is not None and jid not in pkg["welcomed"]:
@@ -1215,6 +1223,9 @@ class FolderCarrier:
                     pkg.pop("_fresh", None)
                     meta["folder_base_pkg"] = pkg
                 meta["folder_welcome_n"] = welcome_n
+                meta["_welcomed"] = welcomed
+                if need_pkg and pkg is None:
+                    self._too_large_at = now
 
             from_seq = _from_seq(files, file_after, file_hi, head)
             n = int(st.get("folder_head_n") or 0) + 1
@@ -1239,12 +1250,17 @@ class FolderCarrier:
         if self._need_rebase_join:
             last_req = st.get("folder_rebase_join_at")
             if force or last_req is None or (now - float(last_req)) >= REFRESH:
+                try:
+                    write_join_request(self.base, node.keys, node.ident, rebase=True)
+                except OSError as e:     # a folder that cannot be written is still read (R2-7)
+                    self.status.update(state="error", error=str(e))
+                    return [], [], {}
                 self._need_rebase_join = False
-                write_join_request(self.base, node.keys, node.ident, rebase=True)
                 st.put("folder_rebase_join_at", now)
                 return [], [], {}
 
-        uids = sorted(o.get("uid") for o in st.outbox(1 << 30))
+        replay = self._replay_left()
+        uids = sorted(o.get("uid") for o in st.outbox(1 << 30) + replay)
         key = _sha(json.dumps([uids, int(node.since or 0)]).encode())
         last_key = st.get("folder_written_key")
         age = (now - float(last_at)) if last_at is not None else None
@@ -1259,7 +1275,7 @@ class FolderCarrier:
             if _is_snap(k) or _BASE_RE.match(k) or _WELCOME_RE.match(k) or _REKEY_RE.match(k):
                 files.pop(k, None)
                 deletes.append(os.path.join(my_dir, k))
-        packs = pigeon._up_packs(node)
+        packs = pigeon._up_packs(node) + (self._packs_of(replay) if replay else [])
         blobs = [pigeon.seal(node, b) for b in packs]
         new_names = []
         for data in pigeon.envelopes(blobs, node.keys.tag):
@@ -1288,8 +1304,37 @@ class FolderCarrier:
         meta["_written_n"] = len(new_names)
         return writes, deletes, meta
 
+    def _packs_of(self, ops):
+        out = []
+        for part in pigeon._parts(ops):
+            b = pigeon._base(self.node, "up")
+            b.update(ops=part, since=self.node.since)
+            out.append(b)
+        return out
+
+    def _replay_left(self):
+        """Changes the earlier host accepted that the new one has not shown in its stream yet: sent along with every
+        up pack, or the next one would take them out of the folder before the new host read them."""
+        st = self.node.store
+        kept = st.get("folder_replay") or {}
+        ops = kept.get("ops") or []
+        if not ops:
+            return []
+        fresh = time.time() - float(kept.get("at") or 0) < pigeon.EXPIRY
+        left = [o for o in ops if not st.has(o["uid"])] if fresh else []
+        if len(left) != len(ops):
+            st.put("folder_replay", {"at": kept.get("at"), "ops": left} if left else None)
+        return left
+
+    def _keep_welcomes(self):
+        self.node.store.put("folder_pending_welcomes", [list(w) for w in self._pending_welcomes])
+
     def _commit_meta(self, meta):
         st = self.node.store
+        done = set(meta.get("_welcomed") or [])
+        if done:
+            self._pending_welcomes = [w for w in self._pending_welcomes if (w[0], w[2]) not in done]
+            self._keep_welcomes()
         for k, v in meta.items():
             if not k.startswith("_"):
                 st.put(k, v)
@@ -1322,11 +1367,7 @@ class FolderCarrier:
                 deletes.append(os.path.join(my_dir, k))
         seq = 1 + max([int(k[:6]) for k in files if _NAME.match(k)] + [0])
         now = time.time()
-        out_packs = []
-        for part in pigeon._parts(ops):
-            b = pigeon._base(node, "up")
-            b.update(ops=part, since=node.since)
-            out_packs.append(b)
+        out_packs = self._packs_of(ops)
         blobs = [pigeon.seal(node, b) for b in out_packs]
         writes = []
         for data in pigeon.envelopes(blobs, node.keys.tag):
@@ -1344,7 +1385,7 @@ class FolderCarrier:
             _perform_writes(my_dir, writes, deletes)
         st.put("folder_head_n", n)
         st.put("folder_written_at", now)
-        uids = sorted(o.get("uid") for o in st.outbox(1 << 30))
+        uids = sorted(o.get("uid") for o in st.outbox(1 << 30) + self._replay_left())
         st.put("folder_written_key", _sha(json.dumps([uids, int(node.since or 0)]).encode()))
         self.status["written"] += sum(1 for w in writes if not w[2])
 
@@ -1491,9 +1532,7 @@ class FolderCarrier:
                 out["wrote_ok"] = True
                 out["wrote_n"] = sum(1 for w in writes if not w[2])
             except OSError as e:
-                out["state"] = "error"
-                out["error"] = str(e)
-                return out
+                out["write_error"] = str(e)   # a viewer's folder, a full disk: what others wrote is still read
 
         t0 = time.monotonic()
         try:
@@ -1675,12 +1714,23 @@ class FolderCarrier:
                         r_op["set"] = e["lww"]["set"]
                     replay_ops.append(r_op)
         outbox_ops = st.outbox(1 << 30)
-        with st._lock:
-            st.con.execute("DELETE FROM ops WHERE seq>?", (at_seq,))
+        for e in [e for items in node.deferred.values() for e in items if e["kind"] != "field"]:
+            r_op = {"uid": e["uid"], "layer": e["layer"], "fid": e["fid"], "kind": e["kind"],
+                    "base_ver": max(0, (e["ver"] or 1) - 1), "base": e["prev"], "state": e["state"],
+                    "author": e["author"], "name": e["name"], "ts": e["ts"], "sig": e["sig"],
+                    "src": e.get("src"), "replay": True}
+            if e.get("lww"):
+                r_op.update(hlc=e["lww"]["hlc"], set=e["lww"]["set"])
+            replay_ops.append(r_op)
+        # nothing is deleted before the new copy is unpacked and open (R2-8): a full disk here tries again later
         dest = _unique_data_dir(node.room_folder())
         snap = extract_base(os.path.join(self.base, "d-" + marker["maker"]), wbody["base"], dest,
                             parts_data=parts_data)
+        earlier = (st.get("folder_replay") or {}).get("ops") or []
+        st.put("folder_replay", {"at": time.time(), "ops": earlier + replay_ops})
         node.rebase(wbody["room_info"], snap, ())
+        with st._lock:
+            st.con.execute("DELETE FROM ops WHERE seq>?", (at_seq,))
         node.member = wbody["member"]
         st.put("rank", node.member.get("rank", 99))
         node._apply_rights(node.member.get("rights") or {})
@@ -1691,8 +1741,11 @@ class FolderCarrier:
                      ("folder_base_pkg", None), ("folder_old_base_pkgs", []), ("folder_written_key", None)):
             st.put(k, v)
         st.put("folder_last_welcome_made", float(wbody.get("made") or 0))
-        self._write_up_ops(replay_ops + outbox_ops)
         self._marker_ok = True
+        try:
+            self._write_up_ops(self._replay_left() + outbox_ops)
+        except OSError:       # kept in the record (folder_replay, outbox): written by a later round
+            st.put("folder_written_key", None)
         self.status.update(state="ok", last=time.time(), error="", refused_host="")
         node.changed.emit()
 
@@ -1751,11 +1804,13 @@ class FolderCarrier:
                         seen.pop(cid, None)
                         st.put("pigeon_seen_map", seen)
                     self._pending_welcomes.append((cid, req["xpub"], "welcome", "join", mdict))
+                    self._keep_welcomes()
                 elif res == "waiting":
                     self._waiting_joins[cid] = req
                 elif res == "refused":
                     self._waiting_joins.pop(cid, None)
                     self._pending_welcomes.append((cid, req["xpub"], "refused", "join", None))
+                    self._keep_welcomes()
             st.put("folder_join_seen", join_seen)
 
         rw = result.get("rebase_welcome")
@@ -1819,6 +1874,8 @@ class FolderCarrier:
             unreadable=result.get("unreadable", 0),
         )
         self.status["from"] = result.get("from")
+        if result.get("write_error"):
+            self.status.update(state="error", error=result["write_error"])
         if st.get("peer_wait") or rules.peer_apply(st, self.node.lookup_member):
             peer.retry(self.node)
         else:
@@ -1977,6 +2034,7 @@ def on_code_changed(node):
         c._inflight_meta = {}
         c._waiting_joins = {}
         c._pending_welcomes = []
+        c._keep_welcomes()
         c._need_rebase_join = False
         c.status["state"] = _initial_state(c.folder, c.base)
     if pigeon._role(node) == "host":
@@ -1988,12 +2046,17 @@ def on_code_changed(node):
 
 
 def use_folder(node, folder):
-    """Carry this room through folder from now on (None: stop). -> the carrier or None."""
+    """Carry this room through folder from now on (None: stop). -> the carrier or None. A folder that is refused
+    leaves the one in use as it is."""
     old = _CARRIER[0]
-    if old is not None:
-        old.stop()
-        _CARRIER[0] = None
+
+    def drop_old():
+        if old is not None:
+            old.stop()
+            _CARRIER[0] = None
+
     if not folder:
+        drop_old()
         node.store.put("folder_carrier", "")
         return None
     tag = node.keys.tag
@@ -2011,6 +2074,7 @@ def use_folder(node, folder):
     else:
         if not os.path.isdir(base) or read_marker(base, node.keys.key, tag, roster or None) is None:
             raise FolderError("no-room-here")
+    drop_old()
     node.store.put("folder_carrier", folder)
     c = FolderCarrier(node, folder)
     _CARRIER[0] = c

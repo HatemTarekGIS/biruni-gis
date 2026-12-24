@@ -41,18 +41,19 @@ def shot(w, name):
 
 with mock.patch.object(drive, "suggest_roots", return_value=[]):
     d = td.OpenDialog(None)
-    check(d.way_net.isChecked() and not d.no_drive.isHidden() and not d.outside.isHidden(),
+    check(d.way_net.isChecked() and not d.no_drive.isHidden() and not d.office_only.isHidden()
+          and not hasattr(d, "outside"),
           "without Google Drive on this computer the direct way is offered, and the reason is written")
     j = td.JoinDialog(None)
     check(j.mode_net.isChecked() and j.drive_box.isHidden(), "joining starts with the network then")
 with mock.patch.object(drive, "suggest_roots", return_value=[mydrive]):
     d = td.OpenDialog(None)
-    check(d.way_drive.isChecked() and d.no_drive.isHidden() and d.outside.isHidden(),
-          "with Google Drive it is the first choice, and the outside link is not asked about")
+    check(d.way_drive.isChecked() and d.no_drive.isHidden() and d.office_only.isHidden(),
+          "with Google Drive it is the first choice, and the office-network note is not shown")
     d.resize(540, 580)
     shot(d, "open")
     d.way_net.setChecked(True)
-    check(not d.outside.isHidden(), "the direct way brings the outside link back")
+    check(not d.office_only.isHidden(), "the direct way says it is for the office network")
     j = td.JoinDialog(None)
     check(j.mode_drive.isChecked() and not j.drive_box.isHidden(), "joining starts with Google Drive too")
     shot(j, "join")
