@@ -5,7 +5,7 @@
 Only files that nothing loads while Biruni works: debug symbols, debug builds, C headers and sources, the libraries'
 own test suites, translations of languages Biruni does not offer, GRASS's manual (two copies; its help button opens
 the same pages on the web when they are not here), the developer tools of the built-in browser, and whole parts that
-nothing loads (GONE). No tool and no data driver is removed, and no licence text of anything that stays. Checked by tests/test_trim_engine.py on a small model of the folders, and for a
+nothing loads (GONE). No tool and no data driver that works is removed, and no licence text of anything that stays. Checked by tests/test_trim_engine.py on a small model of the folders, and for a
 release by scripts/dev/check_trimmed.py (every Python module and every tool is the same before and after).
 """
 import os
@@ -42,6 +42,9 @@ GONE = {
     "Python libraries nothing imports": tuple(SITE + x for x in (
         "networkx/", "networkx-", "remotior_sensus/", "remotior_sensus-", "reportlab/", "reportlab-", "OpenGL/", "PyOpenGL-")),
     "QML interface modules": ("apps/qt6/qml/",),
+    # it was built for the Arrow before the one GDAL 3.13.4 needs (engine-packages.txt): it cannot load any more, and
+    # Windows may say so in a window. Take this line out when a PDAL package built for the new Arrow is in.
+    "PDAL's Arrow reader": ("bin/libpdal_plugin_reader_arrow.dll",),
     "third copy of Python": ("apps/Python312/DLLs/python312.dll",),
     "manual pages": ("apps/gdal/share/man/", "apps/saga/share/man/", "apps/Python312/share/man/"),
     "typing stubs": tuple("apps/qgis/python/qgis/" + x for x in ("_3d_p.pyi", "_analysis.pyi", "_core.pyi", "_gui.pyi")),

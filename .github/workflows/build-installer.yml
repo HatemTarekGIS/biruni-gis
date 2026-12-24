@@ -10,7 +10,7 @@
 # but the artifact of this run).
 #
 # Expected: about 30-60 minutes, about 6-8 GB of disk (MSI 0.6 GB, extracted engine/stage about 2.6 GB,
-# installer 0.55 GB, tools, temporary compression files); a standard windows-latest runner has far more free space than that.
+# installer 0.3 GB, tools, temporary compression files); a standard windows-latest runner has far more free space than that.
 name: Build installer
 
 on:
@@ -84,7 +84,8 @@ jobs:
           if (-not (Test-Path $setup)) { throw "missing $setup" }
           $mb = (Get-Item $setup).Length / 1MB
           Write-Host ("{0}: {1:N0} MB" -f $setup, $mb)
-          if ($mb -lt 300 -or $mb -gt 1500) { throw "installer size $mb MB is outside the expected range" }
+          # the slim installer is about 295 MB (scripts/trim_engine.py): far below the floor, something is missing
+          if ($mb -lt 250 -or $mb -gt 1500) { throw "installer size $mb MB is outside the expected range" }
           $want = ((Get-Content "$setup.sha256" -Raw).Trim() -split "\s+")[0]
           $got = (Get-FileHash $setup -Algorithm SHA256).Hash
           if ($want -ne $got) { throw ".sha256 file ($want) does not match the installer ($got)" }

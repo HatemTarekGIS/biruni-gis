@@ -9,6 +9,9 @@
               may not redistribute), app payload, launcher, then the Inno Setup
               installer in dist\.
 
+  -StageOnly : make the release stage (<OutDir>\stage) and stop before Inno Setup, to try a new engine.
+              -OutDir and -Downloads put the stage and take the inputs elsewhere than the repository.
+
   -CrashHandlerOnly <exe> : build only the crash reporter to that path and stop (used by
               tests\test_crashhandler.py; touches nothing in engine\).
 
@@ -18,6 +21,9 @@
 #>
 param(
     [switch]$Dev,
+    [switch]$StageOnly,
+    [string]$OutDir = "",
+    [string]$Downloads = "",
     [string]$Msi = "",
     [string]$Iscc = "",
     [string]$CrashHandlerOnly = ""
@@ -25,6 +31,7 @@ param(
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 $App = Join-Path $Root "app"
+if (-not $Downloads) { $Downloads = Join-Path $Root "_downloads" }
 $Icon = Join-Path $App "plugins\biruni\resources\branding\biruni.ico"
 
 # ---- version (single source: app\plugins\biruni\version.py) ----------------
@@ -112,7 +119,7 @@ function Patch-Engine($engine) {
 
 function Add-Tools($engine) {
     # the command-line tools of engine-tools.txt (WhiteboxTools core, LibreDWG) into engine\tools (safe to repeat)
-    python -I (Join-Path $PSScriptRoot "add_tools.py") $engine (Join-Path $Root "_downloads\tools")
+    python -I (Join-Path $PSScriptRoot "add_tools.py") $engine (Join-Path $Downloads "tools")
     if ($LASTEXITCODE -ne 0) { throw "add_tools.py failed" }
 }
 
@@ -141,15 +148,15 @@ if ($Dev) {
 }
 
 # ---- release ----------------------------------------------------------------
-$Dist = Join-Path $Root "dist"
+$Dist = if ($OutDir) { $OutDir } else { Join-Path $Root "dist" }
 $Stage = Join-Path $Dist "stage"
 if (-not $Msi) {
-    $Msi = Get-ChildItem (Join-Path $Root "_downloads") -Filter "QGIS-OSGeo4W-*.msi" |
+    $Msi = Get-ChildItem $Downloads -Filter "QGIS-OSGeo4W-*.msi" |
         Sort-Object Name | Select-Object -Last 1 -ExpandProperty FullName
 }
 if (-not $Msi -or -not (Test-Path $Msi)) { throw "QGIS MSI not found (use -Msi)" }
 if (-not $Iscc) { $Iscc = Join-Path $Root "_tools\InnoSetup\ISCC.exe" }
-if (-not (Test-Path $Iscc)) { throw "Inno Setup compiler not found: $Iscc" }
+if (-not $StageOnly -and -not (Test-Path $Iscc)) { throw "Inno Setup compiler not found: $Iscc" }
 
 if (Test-Path $Stage) { Remove-Item $Stage -Recurse -Force }
 New-Item -ItemType Directory -Force $Stage | Out-Null
@@ -164,7 +171,7 @@ Move-Item $engineSrc.FullName (Join-Path $Stage "engine")
 Remove-Item $msiOut -Recurse -Force
 
 # packages with a security fix newer than the MSI (engine-packages.txt); before the exclusions and the trimming
-python -I (Join-Path $PSScriptRoot "upgrade_engine.py") (Join-Path $Stage "engine") (Join-Path $Root "_downloads\osgeo4w")
+python -I (Join-Path $PSScriptRoot "upgrade_engine.py") (Join-Path $Stage "engine") (Join-Path $Downloads "osgeo4w")
 if ($LASTEXITCODE -ne 0) { throw "upgrade_engine.py failed" }
 
 Write-Host "2/5 removing components that may not be redistributed"
@@ -187,6 +194,10 @@ Copy-Item (Join-Path $Root "NOTICE.txt") (Join-Path $Stage "NOTICE.txt")
 Write-Host "4/5 building the launcher and the crash reporter"
 Build-Launcher (Join-Path $Stage "Biruni GIS.exe")
 Install-CrashHandler (Join-Path $Stage "engine")
+if ($StageOnly) {
+    Write-Host "stage: $Stage (no installer)"
+    return
+}
 
 Write-Host "5/5 building the installer (this takes a while)"
 & $Iscc /Q "/DAppVersion=$Version" "/DStageDir=$Stage" "/DOutDir=$Dist" (Join-Path $Root "installer\biruni.iss")

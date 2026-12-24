@@ -18,9 +18,10 @@ GOES = ["apps/qt6/qml/QtQuick/a.pdb", "apps/Python312/DLLs/python312_d.dll", SIT
         SITE + "duckdb/__init__.py", SITE + "_duckdb.cp312-win_amd64.pyd", SITE + "plotly/labextension/x.js",
         SITE + "networkx/licenses/LICENSE.txt", SITE + "pythonwin/License.txt", "apps/qt6/qml/QtQuick/qmldir",
         "apps/qt6/bin/Qt6QuickControls2Basic.dll", SITE + "PyQt6/QtBluetooth.pyd", "apps/Python312/DLLs/python312.dll",
+        "bin/libpdal_plugin_reader_arrow.dll",
         "apps/grass/grass85/locale/de/LC_MESSAGES/grassmods.mo", "apps/grass/grass85/locale/zh_CN/LC_MESSAGES/a.mo",
         "apps/grass/grass85/lib/grass_gis.8.5.lib", "apps/qgis/i18n/qgis_pt_PT.qm"]
-STAYS = ["bin/qgis-bin.exe", "bin/gdal313.dll", "bin/libabc_d.dll", "apps/Python312/python312.dll", "apps/Python312/DLLs/_ssl.pyd",
+STAYS = ["bin/qgis-bin.exe", "bin/gdal313.dll", "bin/libpdal_plugin_writer_arrow.dll", "bin/libabc_d.dll", "apps/Python312/python312.dll", "apps/Python312/DLLs/_ssl.pyd",
          SITE + "pandas/core/a.py",
          SITE + "pandas/_testing/a.py", SITE + "pandas/tests/LICENSE.txt", SITE + "sipbuild/LICENSE", SITE + "x/LICENSE.c.txt",
          "apps/qgis/i18n/qgis_ar.qm", "apps/qgis/i18n/qgis_pt_BR.qm", "apps/qgis/i18n/qgis_en_US.qm",

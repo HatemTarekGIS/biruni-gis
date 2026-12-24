@@ -47,7 +47,7 @@ $Msi = @{
 # Where each archive of scripts\engine-tools.txt comes from (the file itself carries the sha256).
 $ToolUrls = @{
     "WhiteboxTools_win_amd64.zip"      = "https://www.whiteboxgeo.com/WBT_Windows/WhiteboxTools_win_amd64.zip"
-    "libredwg-0.14-win64.zip"          = "https://github.com/LibreDWG/libredwg/releases/download/0.14/libredwg-0.14-win64.zip"
+    "libredwg-0.15-win64.zip"          = "https://github.com/LibreDWG/libredwg/releases/download/0.15/libredwg-0.15-win64.zip"
     "restic_0.20.0_windows_amd64.zip"  = "https://github.com/restic/restic/releases/download/v0.20.0/restic_0.20.0_windows_amd64.zip"
     "RTKLIB_EX_2.5.1.zip"              = "https://github.com/rtklibexplorer/RTKLIB/releases/download/v2.5.1/RTKLIB_EX_2.5.1.zip"
 }

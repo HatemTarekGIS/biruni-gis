@@ -50,10 +50,10 @@ unmodified official builds, each with its licence text in its folder):
                      https://www.whiteboxgeo.com  source: https://github.com/jblindsay/whitebox-tools
                      (only the core program: not Whitebox Workflows, not the paid Whitebox
                      Toolset Extension or its installer)
-  LibreDWG 0.14 .... GPL-3.0 or later, Copyright (C) Free Software Foundation, Inc.
+  LibreDWG 0.15 .... GPL-3.0 or later, Copyright (C) Free Software Foundation, Inc.
                      https://www.gnu.org/software/libredwg/  (dwg2dxf, dxf2dwg, dwgread, libredwg-0.dll)
-                     corresponding source: https://github.com/LibreDWG/libredwg/releases/download/0.14/libredwg-0.14.tar.xz
-                     (sha256 62ebb73b984f865960f20ed26619ea5f8789d5e3fd088fa40a2598384da81275),
+                     corresponding source: https://github.com/LibreDWG/libredwg/releases/download/0.15/libredwg-0.15.tar.xz
+                     (sha256 fa24ad4798fcb68ac3432bc6658f037a58d094bde764fa2ca32d86a25266b48d),
                      also provided by Biruni GIS on request; see engine\tools\libredwg\SOURCE.txt
   GNU libiconv ..... LGPL-2.1 or later (libiconv-2.dll, with LibreDWG)  https://www.gnu.org/software/libiconv/
   restic 0.20.0 .... BSD-2-Clause, Copyright (c) 2014, Alexander Neumann
