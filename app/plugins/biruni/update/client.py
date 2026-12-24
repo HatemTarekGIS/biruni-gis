@@ -439,11 +439,16 @@ def stage(manifest, base_url, running_dir, updates=None, progress=None, cancelle
     version = manifest["version"]
     if not VERSION_RE.match(str(version)):
         raise UpdateError("not a version number")
+    final = os.path.join(updates, version)
+    tmp = os.path.join(updates, f"_staging-{version}")
+    if os.path.isdir(updates):
+        _old_leftovers(updates, os.path.basename(tmp))
+    if _whole(updates, version, running_dir, signed["manifest"]):
+        _set_next(updates, version)     # already there, and perhaps another window runs from it: not built again
+        return {"version": version, "downloaded": 0, "bytes": 0, "copied": 0}
     copy, get = plan(manifest, running_dir)
     parts = os.path.join(updates, PARTS)
     done, total = _download(get, base_url.rstrip("/") + "/", parts, progress, cancelled)
-    tmp = os.path.join(updates, f"_staging-{version}")
-    _old_leftovers(updates, os.path.basename(tmp))
     shutil.rmtree(tmp, ignore_errors=True)
     dest = os.path.join(tmp, "biruni")
     os.makedirs(dest)
@@ -469,18 +474,31 @@ def stage(manifest, base_url, running_dir, updates=None, progress=None, cancelle
         with open(os.path.join(dest, boot.MARK), "w", encoding="utf-8") as f:
             json.dump({"version": version, "verified": True, "files": len(manifest["files"]),
                        "staged": dt.datetime.now().isoformat(timespec="seconds")}, f)
-        final = os.path.join(updates, version)
         shutil.rmtree(final, ignore_errors=True)
         os.replace(tmp, final)
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
         raise
+    _set_next(updates, version)
+    shutil.rmtree(parts, ignore_errors=True)
+    return {"version": version, "downloaded": done, "bytes": total, "copied": len(copy)}
+
+
+def _set_next(updates, version):
     state = boot.read_state(updates)
     state["next"] = version
     state["bad"] = [v for v in state.get("bad") or [] if v != version]   # published again: try it again
     boot.write_state(updates, state)
-    shutil.rmtree(parts, ignore_errors=True)
-    return {"version": version, "downloaded": done, "bytes": total, "copied": len(copy)}
+
+
+def _whole(updates, version, running_dir, signed_list):
+    """True when the copy of this very list is already there and proves itself, as boot.py will ask at its start."""
+    try:
+        with open(os.path.join(boot.copy_dir(updates, version), boot.MANIFEST), "rb") as f:
+            same = f.read() == signed_list
+    except OSError:
+        return False
+    return same and boot.usable(updates, version, boot.installed_pins(running_dir))
 
 
 def staged_version():

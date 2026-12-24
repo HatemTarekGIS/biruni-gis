@@ -16,12 +16,14 @@ import tempfile
 from osgeo import gdal
 from qgis.core import Qgis, QgsPointXY, QgsProject, QgsRasterLayer
 from qgis.gui import QgsMapTool, QgsRubberBand
+from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QObject, Qt
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (QDialog, QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
                                  QMessageBox, QPushButton, QSlider, QVBoxLayout)
 
 from .i18n import tr
+from .safe_write import OutputInUse, is_inside, refuse_same, safe_output
 from .theme import TOKENS
 from .version import APP_NAME
 from .widgets import panel_qss, rtl_labels
@@ -178,6 +180,11 @@ def export_geotiff(src, placement, crs_wkt, out_path, north_up=True, world_file=
     return out_path
 
 
+def _not_empty(path):
+    if not os.path.getsize(path):
+        raise OSError(tr("{file} was not written.").format(file=os.path.basename(path)))
+
+
 # ---- live placement on the map ---------------------------------------------------------------------------
 class AlignTool(QgsMapTool):
     """Drag = move, Shift+drag = turn, Ctrl+drag = resize. In two-point mode: click on the image, then on
@@ -324,7 +331,7 @@ class QuickAligner(QObject):
 
     def _update_layer(self):
         vrt = self._vrt()
-        if self.layer is None:
+        if self.layer is None or sip.isdeleted(self.layer):     # the map was cleared while placing
             self.layer = QgsRasterLayer(vrt, tr("{n} (placing)").format(n=self.name), "gdal")
             self.layer.setCrs(self.crs)
             self.layer.renderer().setOpacity(self.opacity)
@@ -368,7 +375,7 @@ class QuickAligner(QObject):
 
     def set_opacity(self, value):
         self.opacity = value
-        if self.layer is not None:
+        if self.layer is not None and not sip.isdeleted(self.layer):
             self.layer.renderer().setOpacity(value)
             self.layer.triggerRepaint()
 
@@ -379,7 +386,14 @@ class QuickAligner(QObject):
 
     # -- finishing --
     def save(self, out_path, north_up=True, world_file=False):
-        export_geotiff(self.src, self.placement, self.crs.toWkt(), out_path, north_up, world_file)
+        """-> the path of the GeoTIFF. It is complete and in place before the placement (and its work folders) end."""
+        refuse_same([out_path], [self.image_path, self.src])
+        if any(d and is_inside(out_path, d) for d in (self.tmp, self._page_dir)):
+            raise OutputInUse(tr("This folder is temporary: it is removed when the placement ends. Choose another "
+                                 "folder. Nothing was changed."))
+        with safe_output(out_path, check=_not_empty) as out:
+            export_geotiff(self.src, self.placement, self.crs.toWkt(), out.tmp, north_up, world_file)
+        out_path = out.path
         self.close()
         lyr = QgsRasterLayer(out_path, os.path.splitext(os.path.basename(out_path))[0], "gdal")
         if lyr.isValid():
@@ -396,7 +410,8 @@ class QuickAligner(QObject):
         self.canvas.scene().removeItem(self.links)
         if self.canvas.mapTool() is self.tool:
             self.canvas.setMapTool(self.previous_tool) if self.previous_tool else self.canvas.unsetMapTool(self.tool)
-        if self.layer is not None and QgsProject.instance().mapLayer(self.layer.id()):
+        if self.layer is not None and not sip.isdeleted(self.layer) \
+                and QgsProject.instance().mapLayer(self.layer.id()):
             QgsProject.instance().removeMapLayer(self.layer.id())
         self.layer = None
         if self.panel is not None:
@@ -509,7 +524,7 @@ class AlignPanel(QDialog):
                                                         ext.xMaximum(), ext.yMaximum()))
 
     def _save(self):
-        folder = os.path.dirname(self.aligner.src)
+        folder = os.path.dirname(self.aligner.image_path)     # not of src: a PDF's page picture is temporary
         try:
             from .project import project_folder
 
@@ -523,7 +538,7 @@ class AlignPanel(QDialog):
         if not path:
             return
         try:
-            self.aligner.save(path, north_up=True, world_file=True)
+            path = self.aligner.save(path, north_up=True, world_file=True)
         except Exception as e:  # noqa: BLE001
             QMessageBox.warning(self, APP_NAME, str(e))
             return
