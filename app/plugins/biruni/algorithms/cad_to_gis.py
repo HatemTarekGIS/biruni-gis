@@ -13,6 +13,7 @@ from qgis.core import (Qgis, QgsAbstractGeometry, QgsCircularString, QgsCompound
                        QgsWkbTypes)
 from qgis.PyQt.QtCore import QMetaType
 
+from .. import safe_write
 from ..i18n import tr
 from ..survey import dxf as dxfmod
 from .base import BiruniAlgorithm
@@ -209,6 +210,19 @@ def scan_cad_layers(path, encoding="", close_tol=0.001, feedback=None):
     finally:
         if temp_dir:
             shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+def _stored(path, table):
+    """Features really in ``table`` (-1: it cannot be read); the file is closed again at once."""
+    from osgeo import gdal
+
+    with gdal.ExceptionMgr(useExceptions=False):
+        ds = gdal.OpenEx(path, gdal.OF_VECTOR)
+        lyr = ds.GetLayerByName(table) if ds is not None else None
+        n = lyr.GetFeatureCount() if lyr is not None else -1
+        del lyr
+        ds = None
+    return n
 
 
 class CadToGis(BiruniAlgorithm):
@@ -529,11 +543,6 @@ class CadToGis(BiruniAlgorithm):
             r["v"]["label"] = " | ".join(texts) if texts else None
 
     def _write(self, recs, attr_tags, per_layer, crs, out_path, context, feedback):
-        if os.path.exists(out_path):
-            try:
-                os.remove(out_path)
-            except OSError:
-                raise QgsProcessingException(tr("Cannot overwrite {p} - is it open?").format(p=out_path))
         buckets = []    # (table, display, kind, records, attribute tags)
         for kind in ORDER:
             if not recs[kind]:
@@ -547,8 +556,32 @@ class CadToGis(BiruniAlgorithm):
                                     by_layer[layer], attr_tags.get(layer, [])))
             else:
                 buckets.append((kind, tr(KINDS[kind][0]), kind, recs[kind], attr_tags.get("", [])))
-        used = set()
+        if not buckets:
+            return []          # nothing to write: whatever is at out_path stays
+        had_old = os.path.exists(out_path)
+        lost = {}              # table -> features the engine refused
+
+        def complete(path):    # a write that failed on closing shows only in the file
+            for table, _display, count in tables:
+                if _stored(path, table) != count:
+                    raise OSError(tr("{file} was not written completely.").format(file=os.path.basename(path)))
+
         tables = []
+        try:
+            with safe_write.safe_output(out_path, check=complete) as out:
+                self._write_tables(buckets, crs, out.tmp, context, tables, lost)
+                if lost and had_old:    # a short table never replaces a good file
+                    raise QgsProcessingException(tr(
+                        "{n} features could not be written. The existing {file} was not changed. Choose another name "
+                        "for the output.").format(n=sum(lost.values()), file=os.path.basename(out_path)))
+        except OSError as e:
+            raise QgsProcessingException(str(e))
+        for table, n in lost.items():
+            feedback.pushWarning(tr("{n} features could not be written to {table}.").format(n=n, table=table))
+        return tables
+
+    def _write_tables(self, buckets, crs, out_path, context, tables, lost):
+        used = set()
         first = True
         for table, display, kind, rows, tags in buckets:
             base, k = table, 2
@@ -593,18 +626,20 @@ class CadToGis(BiruniAlgorithm):
             if writer is None or writer.hasError():
                 raise QgsProcessingException(writer.errorMessage() if writer else out_path)
             first = False
-            for r in rows:
-                f = QgsFeature(fields)
-                g = r["g"]
-                if g.wkbType() != wkb:
-                    coerced = g.coerceToType(wkb)
-                    g = coerced[0] if coerced else g
-                f.setGeometry(g)
-                for name, _t in BASE_FIELDS[kind]:
-                    f.setAttribute(name, r["v"].get(name))
-                for tag, fname in tag_fields.items():
-                    f.setAttribute(fname, r["v"].get("_attribs", {}).get(tag))
-                writer.addFeature(f)
-            del writer
-            tables.append((table, display, len(rows)))
-        return tables
+            try:
+                for r in rows:
+                    f = QgsFeature(fields)
+                    g = r["g"]
+                    if g.wkbType() != wkb:
+                        coerced = g.coerceToType(wkb)
+                        g = coerced[0] if coerced else g
+                    f.setGeometry(g)
+                    for name, _t in BASE_FIELDS[kind]:
+                        f.setAttribute(name, r["v"].get(name))
+                    for tag, fname in tag_fields.items():
+                        f.setAttribute(fname, r["v"].get("_attribs", {}).get(tag))
+                    if not writer.addFeature(f):
+                        lost[table] = lost.get(table, 0) + 1
+            finally:
+                del writer     # closed even when a write dies, so the half file can go
+            tables.append((table, display, len(rows) - lost.get(table, 0)))
