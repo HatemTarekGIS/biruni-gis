@@ -315,12 +315,24 @@ class OrgRelayDialog(QDialog):
         if self._on_changed is not None:
             self._on_changed()
 
+    def _stay(self):
+        """While a deployment runs the dialog stays: closed, its result (the address and the mailbox secret) would be
+        lost although the relay exists."""
+        if self._busy:
+            self.status_lbl.setText(tr("The relay is still being deployed. This window closes when it has finished."))
+        return self._busy
+
     def closeEvent(self, event):  # noqa: N802
+        if self._stay():
+            event.ignore()
+            return
         self.token_edit.clear()
         self._timer.stop()
         super().closeEvent(event)
 
     def reject(self):
+        if self._stay():
+            return
         self.token_edit.clear()
         self._timer.stop()
         super().reject()

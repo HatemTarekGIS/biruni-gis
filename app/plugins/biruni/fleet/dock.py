@@ -861,12 +861,27 @@ class FleetDock(QDockWidget):
         """A new project, or one just opened: the layer went with the old one and comes back with the next refresh
         (unless the user had turned it off)."""
         self.layer._forget()
+        if self._server() is None:     # with receiving on, the service still writes to the folder it started with
+            self._detach()
         if self.isVisible():
             QTimer.singleShot(0, self._after_project)
 
+    def _detach(self):
+        """Let go of the folder of the project that was closed: its vehicles are not drawn on the next one, and no rule
+        or place is saved into it. The next refresh or showing attaches the new project's folder."""
+        self._clear_trip()
+        self._drop_marker()
+        self.folder, self._store, self.sel = "", None, ""
+        self.model = FleetModel()
+        self._pops = []
+        self._trip_cache = {}
+
     def _after_project(self):
         if not sip.isdeleted(self) and self.isVisible():
-            self.refresh()
+            if self.folder:
+                self.refresh()
+            else:
+                self.attach()
 
     # ---- alerts
     def _show_alerts(self):
@@ -1177,14 +1192,18 @@ class FleetDock(QDockWidget):
     def export_excel(self, path=None):
         """The day's workbook (the day of the Trips tab). Returns the path, or None."""
         day = self.date.date().toString("yyyy-MM-dd")
+        if self._store is None:        # said before a file is asked for
+            self._say(tr("There are no tracks to report yet: no photo folder is open. Start vehicle tracking first."))
+            return None
         if not isinstance(path, str):
             default = os.path.join(self.folder or os.path.expanduser("~"), "fleet", f"vehicles-{day}.xlsx")
-            os.makedirs(os.path.dirname(default), exist_ok=True)
+            try:
+                os.makedirs(os.path.dirname(default), exist_ok=True)
+            except OSError:
+                default = os.path.join(os.path.expanduser("~"), os.path.basename(default))
             path, _ = QFileDialog.getSaveFileName(self, tr("Vehicles report"), default, "Excel (*.xlsx)")
             if not path:
                 return None
-        if self._store is None:
-            return None
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             summary = self.model.day_summary(self._store, day)

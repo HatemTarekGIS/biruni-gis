@@ -969,10 +969,11 @@ class PhotoStore:
         for c_id, c_rec in self.consents.items():
             self.ledger.mark(c_id, "office", sha=c_rec.get("sha") or "", ssha=c_rec.get("ssha") or "")
 
-    def set_mirror_folder(self, mirror_folder):
+    def set_mirror_folder(self, mirror_folder, sync=True):
+        """sync False: the caller copies the earlier photos itself, on a thread (copies.MirrorSync)."""
         self.ledger.set_mirror_folder(mirror_folder)
-        if self.ledger.mirror_folder:
-            self.ledger.sync_all_to_mirror(self.records.values())
+        if sync and self.ledger.mirror_folder:
+            self.ledger.sync_all_to_mirror(list(self.records.values()))
 
     @property
     def jobs(self):
@@ -1247,6 +1248,16 @@ class PhotoStore:
             self.blocked = read_blocked(self.folder)
             return bool(device_id and device_id in self.blocked)
 
+    def _reread_log(self):
+        """Before photos.jsonl is written again from memory: what another store of this folder added or changed since
+        (the backup computer's intake, a second computer's dialog) is taken in, not overwritten. Call under lock."""
+        for r in read_log(self.folder):
+            mine = self.records.get(r["id"])
+            if mine is None:
+                self.records[r["id"]] = r
+            else:
+                mine.update(r)          # the file's last line of a photo is the newest word on it
+
     def unify_name(self, new_name, device_id=None, old_names=(), devices=()):
         """Unify surveyor name across matching records in memory, photos.jsonl, and surveyor_keys.json."""
         new_name = _text(new_name, 40)
@@ -1256,6 +1267,7 @@ class PhotoStore:
         devices = {d for d in (device_id, *devices) if d}
         changed = 0
         with self.lock:
+            self._reread_log()
             for r in self.records.values():
                 if is_member(r.get("device_id"), (r.get("surveyor"), r.get("by")), devices, old_set):
                     r["surveyor"] = new_name
@@ -1309,6 +1321,7 @@ class PhotoStore:
                     and (extra is None or (r.get("est_k"), r.get("est_m"), r.get("est_fin")) == extra))
             if same:
                 return False
+            self._reread_log()
             if "lat0" not in r:
                 r["lat0"], r["lon0"] = r.get("lat"), r.get("lon")
             r["lat"], r["lon"], r["est_r"], r["est_state"] = lat, lon, est_r, est_state
@@ -2884,6 +2897,12 @@ def phone_texts(tr):
             # fallback ladder (ladder_page.py)
             "ladKeep": tr("{n} positions kept on the phone - they are sent when the computer is in reach."),
             "ladCatch": tr("Sending {n} earlier positions…"),
+            "handNeedPc": tr("They reach the office only while its computer is on."),
+            "ladDrive": tr("{n} positions are in Google Drive - the computer has not confirmed them yet."),
+            "ladLost": tr("{n} old positions were removed from this phone before the computer confirmed them."),
+            "posOrphan": tr("{n} positions from another office link are still on this phone. "
+                            "Open that office's link to "
+                            "send them."),
             "ladVia": tr("Sending through: {name}"),
             "chTunnel": tr("direct address"),
             "chRelay": tr("public relay"),
@@ -4048,7 +4067,8 @@ async function count(){if(!SENT_LOADED){SENT_LOADED=true;sent=Math.max(sent,sent
   else if(typeof LAD==='object'&&LAD._items.length)LAD.drawPill();
   else $('waitPill').classList.add('hide')}
  $('lWait').textContent=hasPending?wt:bare(T.queued);
- $('handInfo').textContent=c?T.handCarry.replace('{n}',c):'';
+ $('handInfo').textContent=c?T.handCarry.replace('{n}',c)+' '
+   +(T.handNeedPc||'They reach the office only while its computer is on.'):'';
  $('waitBox').classList.toggle('warn',hasPending);
  if(typeof updateUnsentBanner==='function')await updateUnsentBanner();
  if(typeof xpStrip==='function'){try{await xpStrip()}catch(e){}}   /* the always-visible unsent strip (page_export.py) */

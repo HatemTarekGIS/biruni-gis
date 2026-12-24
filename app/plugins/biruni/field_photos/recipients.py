@@ -363,7 +363,7 @@ def import_files(paths, store, handover_key, pack=None):
     from . import bundle, drive, plain
     from .server import BlockedDeviceError
 
-    out = {"imported": 0, "skipped": 0, "refused": []}
+    out = {"imported": 0, "skipped": 0, "refused": [], "records": []}     # records: for the map
     checks = []
     for k in ((pack or {}).get("keys") or {}).values():
         if isinstance(k, str) and len(k) == 43:
@@ -384,6 +384,7 @@ def import_files(paths, store, handover_key, pack=None):
                 continue
             out["imported"] += r["imported"]
             out["skipped"] += r["skipped"]
+            out["records"] += r.get("records") or []
             out["refused"] += [(p, why) for _i, why in r["refused"]]
             continue
         if plain.is_plain(blob):
@@ -391,7 +392,8 @@ def import_files(paths, store, handover_key, pack=None):
                 meta, data = handover_key.open(blob)
                 meta = dict(meta, route="drive")
                 meta.pop("preview", None)
-                _rec, new = store.save(meta, data, ssha=hashlib.sha256(blob).hexdigest())
+                rec, new = store.save(meta, data, ssha=hashlib.sha256(blob).hexdigest())
+                out["records"].append(rec)
             except BlockedDeviceError as b:
                 out["refused"].append((p, b.reason))
             except Exception as e:  # noqa: BLE001 - one bad file does not stop the others
@@ -414,7 +416,8 @@ def import_files(paths, store, handover_key, pack=None):
                     raise drive.BfpError("photo id does not match its header")
                 meta = dict(meta, sk=sk, route="drive")
                 meta.pop("preview", None)
-                _rec, new = store.save(meta, data, ssha=h["sha"])
+                rec, new = store.save(meta, data, ssha=h["sha"])
+                out["records"].append(rec)
             except BlockedDeviceError as b:
                 last = b.reason
                 continue

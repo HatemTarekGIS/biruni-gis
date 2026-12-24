@@ -238,7 +238,7 @@ class CopyLedger:
                 rel_path = os.path.join(day, os.path.basename(src_path))
             dst = os.path.join(mf, rel_path)
             os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
-            part = dst + ".part"
+            part = f"{dst}.{threading.get_ident()}.part"     # the server and the catch-up pass can meet on one file
             with open(src_path, "rb") as rf, open(part, "wb") as wf:
                 while True:
                     buf = rf.read(1 << 20)
@@ -289,13 +289,16 @@ class CopyLedger:
         except OSError:
             return False
 
-    def sync_all_to_mirror(self, records=(), state_files=()):
-        """Mirror any office photos or state files not yet mirrored into `self.mirror_folder`."""
+    def sync_all_to_mirror(self, records=(), state_files=(), stop=None, progress=None):
+        """Mirror any office photos or state files not yet mirrored into `self.mirror_folder`. stop: an Event that
+        ends the pass; progress(done, failed): called after each photo that needed a copy."""
         mf = self.mirror_folder
         if not mf:
             return 0
-        done = 0
+        done = failed = 0
         for r in records or ():
+            if stop is not None and stop.is_set():
+                break
             if not isinstance(r, dict) or r.get("preview"):
                 continue
             iid = r.get("id")
@@ -307,6 +310,10 @@ class CopyLedger:
                 continue
             if self.write_mirror_file(iid, p, expected_sha=r.get("sha") or "", ssha=r.get("ssha") or ""):
                 done += 1
+            else:
+                failed += 1
+            if progress is not None:
+                progress(done, failed)
         for iid, spath, ssha in state_files or ():
             if not iid or not spath or not os.path.isfile(spath):
                 continue
@@ -316,3 +323,69 @@ class CopyLedger:
             if self.write_mirror_file(iid, spath, ssha=ssha):
                 done += 1
         return done
+
+
+def mirror_tracks(folder, mirror_folder, keep_days=0):
+    """The day tracks of the shifts (tracks/<day>/<device>.jsonl) copied to the second copy folder, where this computer
+    or another reads them as they are. A day past the office's retention goes there too. Returns (copied, failed)."""
+    from .shift_tracks import TrackStore
+
+    root = os.path.join(folder, "tracks")
+    same = lambda p: os.path.normcase(os.path.abspath(p))
+    if not mirror_folder or same(mirror_folder) == same(folder):
+        return 0, 0
+    copied = failed = 0
+    for d, _dirs, names in os.walk(root):
+        for name in names:
+            if not name.endswith((".jsonl", ".json")):
+                continue
+            src = os.path.join(d, name)
+            dst = os.path.join(mirror_folder, "tracks", os.path.relpath(src, root))
+            part = f"{dst}.{threading.get_ident()}.part"
+            try:
+                a = os.stat(src)
+                try:
+                    b = os.stat(dst)
+                    if b.st_size == a.st_size and b.st_mtime_ns >= a.st_mtime_ns:
+                        continue
+                except FileNotFoundError:
+                    pass
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                with open(src, "rb") as rf, open(part, "wb") as wf:
+                    wf.write(rf.read())
+                    wf.flush()
+                    os.fsync(wf.fileno())
+                os.replace(part, dst)
+                copied += 1
+            except OSError:
+                failed += 1
+    if keep_days:
+        TrackStore(mirror_folder).purge(keep_days)
+    return copied, failed
+
+
+class MirrorSync(threading.Thread):
+    """The catch-up of the second copy, away from the window: the photos taken in before the folder was chosen (or
+    while it was unplugged), then the day tracks. `done`, `failed`, `total` and `is_alive()` say where it stands."""
+
+    def __init__(self, ledger, records, keep_days=0):
+        super().__init__(daemon=True, name="biruni-second-copy")
+        self.ledger = ledger
+        self.records = [r for r in records if not r.get("preview") and r.get("photo")
+                        and not ((ledger.get(r.get("id")) or {}).get("places") or {}).get("mirror")]
+        self.keep_days = keep_days
+        self.total = len(self.records)
+        self.done = self.failed = self.track_failed = 0
+        self.cancel = threading.Event()
+
+    def _progress(self, done, failed):
+        self.done, self.failed = done, failed
+
+    def run(self):
+        try:
+            self.ledger.sync_all_to_mirror(self.records, stop=self.cancel, progress=self._progress)
+            if not self.cancel.is_set():
+                self.track_failed = mirror_tracks(self.ledger.folder, self.ledger.mirror_folder, self.keep_days)[1]
+        except OSError:
+            self.failed = self.total - self.done
+

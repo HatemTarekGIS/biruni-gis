@@ -43,8 +43,39 @@ def mode_label(mode):
 
 
 def _min_to_qtime(m):
-    m = max(0, min(1439, int(m)))
+    m = max(0, min(1440, int(m))) % 1440      # the end of the day shows as 00:00, and is read back as 24:00
     return QTime(m // 60, m % 60)
+
+
+def split_overnight(day, f_min, t_min):
+    """The policy rows of one period: a period that ends on the next day is two rows (an end equal to the start is no
+    period)."""
+    if t_min > f_min:
+        return [[day, f_min, t_min]]
+    return [[day, f_min, 1440], [(day + 1) % 7, 0, t_min]] if t_min < f_min else []
+
+
+def hour_rows(rows):
+    """(shown, others): shown = {day: (from, to)} with an overnight period joined again (to < from); others = the rows
+    the dialog has no place for, kept as they are."""
+    rows = [(int(r[0]), int(r[1]), int(r[2])) for r in rows or () if isinstance(r, (list, tuple)) and len(r) == 3]
+    nights = {}
+    for d, f_min, t_min in list(rows):
+        nxt = (d + 1) % 7
+        if t_min != 1440 or f_min <= 0 or (d, f_min, t_min) not in rows or d in nights:
+            continue
+        tail = next((r for r in rows if r[0] == nxt and r[1] == 0 and r[2] < f_min), None)
+        if tail is not None:
+            rows.remove((d, f_min, t_min))
+            rows.remove(tail)
+            nights[d] = (f_min, tail[2])
+    shown, others = dict(nights), []
+    for d, f_min, t_min in rows:
+        if d in shown:
+            others.append([d, f_min, t_min])
+        else:
+            shown[d] = (f_min, t_min)
+    return shown, others
 
 
 def _qtime_to_min(qt, is_end=False):
@@ -208,11 +239,7 @@ class TrackingDialog(QDialog):
         self.veh_chk.setChecked(bool(doc.get("veh")))
         self.walk_chk.setChecked(bool(doc.get("walk")) and not doc.get("veh"))
 
-        hrs = doc.get("hours") or []
-        by_day = {}
-        for r in hrs:
-            if isinstance(r, (list, tuple)) and len(r) == 3 and r[0] not in by_day:
-                by_day[int(r[0])] = (int(r[1]), int(r[2]))
+        by_day, self._other_hours = hour_rows(doc.get("hours"))
         has_hrs = bool(by_day)
         self.use_hours_chk.setChecked(has_hrs)
         for d_idx, chk, t_from, t_to in self.day_rows:
@@ -220,7 +247,7 @@ class TrackingDialog(QDialog):
                 chk.setChecked(True)
                 f_m, t_m = by_day[d_idx]
                 t_from.setTime(_min_to_qtime(f_m))
-                t_to.setTime(_min_to_qtime(min(1439, t_m)))
+                t_to.setTime(_min_to_qtime(t_m))
             else:
                 chk.setChecked(d_idx in (0, 1, 2, 3, 4) and not has_hrs)
                 t_from.setTime(QTime(8, 0))
@@ -269,9 +296,9 @@ class TrackingDialog(QDialog):
                 continue
             f_min = _qtime_to_min(t_from.time(), is_end=False)
             t_min = _qtime_to_min(t_to.time(), is_end=True)
-            if t_min <= f_min:
-                t_min = min(1440, f_min + 60)
-            out.append([d_idx, f_min, t_min])
+            out += split_overnight(d_idx, f_min, t_min)
+        ticked = {d for d, chk, _f, _t in self.day_rows if chk.isChecked()}
+        out += [r for r in getattr(self, "_other_hours", ()) if r[0] in ticked and r not in out]
         return out
 
     def collect_per_ids(self):
@@ -302,6 +329,16 @@ class TrackingDialog(QDialog):
 
     def save_policy(self):
         mode = self.mode_combo.currentData() or "live"
+        if self.use_hours_chk.isChecked():
+            ticked = [(f, t) for _d, chk, f, t in self.day_rows if chk.isChecked()]
+            why = ""
+            if not ticked:          # no rows at all would mean no restriction: the opposite of what was asked
+                why = tr("Tick at least one day, or untick the restriction. Nothing was saved.")
+            elif any(f.time() == t.time() and f.time() != QTime(0, 0) for f, t in ticked):
+                why = tr("A day starts and ends at the same time. Correct it. Nothing was saved.")
+            if why:
+                self.status_lbl.setText(why)
+                return None
         hours = self.collect_hours()
         per_ids = self.collect_per_ids()
         jobs = self.collect_jobs()

@@ -193,15 +193,11 @@ def _backfill_unknown_surveyor(lyr):
     s_idx = lyr.fields().indexOf("surveyor")
     if s_idx < 0:
         return
-    sub = lyr.subsetString()
-    if sub:
-        lyr.setSubsetString("")
     unk = tr("Unknown")
-    updates = {f.id(): {s_idx: unk} for f in lyr.getFeatures() if not f["surveyor"]}
+    with unfiltered(lyr) as all_:     # every stored row, whatever the map shows, also while the layer is being edited
+        updates = {f.id(): {s_idx: unk} for f in all_.getFeatures() if not f["surveyor"]}
     if updates:
         lyr.dataProvider().changeAttributeValues(updates)
-    if sub:
-        lyr.setSubsetString(sub)
 
 
 def open_layer(folder, add=True):
@@ -248,14 +244,11 @@ def add_records(lyr, records, answers=False):
     preview); returns the features added. answers: these records got answers just now, fill the cells still empty."""
     if not records:
         return []
-    sub = lyr.subsetString()
-    if sub:
-        lyr.setSubsetString("")
-    try:
-        missing = [QgsField(n, t) for n, t in FIELDS if lyr.fields().indexOf(n) < 0]
-        if missing and lyr.dataProvider().addAttributes(missing):
-            lyr.updateFields()
-        existing = {f["photo_id"]: f for f in lyr.getFeatures()}
+    missing = [QgsField(n, t) for n, t in FIELDS if lyr.fields().indexOf(n) < 0]
+    if missing and lyr.dataProvider().addAttributes(missing):
+        lyr.updateFields()
+    with unfiltered(lyr) as all_:     # a filter in the map (or unsaved edits) must not make a photo twice
+        existing = {f["photo_id"]: f for f in all_.getFeatures()}
         have = set(existing)
         feats = []
         p_idx = lyr.fields().indexOf("photo")
@@ -349,9 +342,6 @@ def add_records(lyr, records, answers=False):
             team.notify_added(lyr, added)  # a layer shared in a team room: the others get the phone's points too
             return added
         return []
-    finally:
-        if sub:
-            lyr.setSubsetString(sub)
 
 
 def update_photo_positions(lyr, records):
@@ -361,17 +351,14 @@ def update_photo_positions(lyr, records):
     recs = {r["id"]: r for r in records or () if isinstance(r, dict) and r.get("pos_src") == "steps"}
     if not recs:
         return 0
-    sub = lyr.subsetString()
-    if sub:
-        lyr.setSubsetString("")
-    try:
-        names = ("pos_source", "est_radius_m", "est_state", "est_anchors", "accuracy_m")
-        if any(lyr.fields().indexOf(n) < 0 for n in names):
-            lyr.dataProvider().addAttributes([QgsField(n, t) for n, t in FIELDS if lyr.fields().indexOf(n) < 0])
-            lyr.updateFields()
+    names = ("pos_source", "est_radius_m", "est_state", "est_anchors", "accuracy_m")
+    if any(lyr.fields().indexOf(n) < 0 for n in names):
+        lyr.dataProvider().addAttributes([QgsField(n, t) for n, t in FIELDS if lyr.fields().indexOf(n) < 0])
+        lyr.updateFields()
+    with unfiltered(lyr) as all_:     # every stored row, whatever the map shows
         idx = {n: lyr.fields().indexOf(n) for n in names}
         geoms, attrs = {}, {}
-        for f in lyr.getFeatures():
+        for f in all_.getFeatures():
             r = recs.get(f["photo_id"])
             if r is None:
                 continue
@@ -392,9 +379,6 @@ def update_photo_positions(lyr, records):
             lyr.updateExtents()
             lyr.triggerRepaint()
         return len(set(attrs) | set(geoms))
-    finally:
-        if sub:
-            lyr.setSubsetString(sub)
 
 
 # ---- the team: where each phone is (live), and the way it went (kept) ------------------------------
@@ -764,7 +748,7 @@ def daily_report_data(records, day=None):
         if r.get("acc") is not None:
             g["accs"].append(float(r["acc"]))
         taken = r.get("taken") or ""
-        if _local_day(taken) == day or str(taken).startswith(day):
+        if _local_day(taken) == day:     # one day only: the local one
             g["today_count"] += 1
             if g["first_photo"] is None or taken < g["first_photo"]:
                 g["first_photo"] = taken
@@ -826,6 +810,8 @@ def _daily_report_file(path, records, day=None):
                                       QMarginsF(12, 12, 12, 12), QPageLayout.Unit.Millimeter))
         pdf.setResolution(300)
         painter = QPainter(pdf)
+        if is_rtl:          # AlignLeft then means the leading side: the right
+            painter.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         mm = 300 / 25.4
         page_w = (210 - 24) * mm
         y = 4 * mm
@@ -847,21 +833,23 @@ def _daily_report_file(path, records, day=None):
                          int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), summary)
         y += 10 * mm
         cols = [
-            (tr("Field member"), 0.24),
-            (tr("Device ID"), 0.18),
-            (tr("Photos today"), 0.10),
-            (tr("Photos in total"), 0.10),
+            (tr("Field member"), 0.20),
+            (tr("Device ID"), 0.15),
+            (tr("Photos today"), 0.09),
+            (tr("Photos in total"), 0.09),
             (tr("First photo"), 0.14),
             (tr("Last photo"), 0.14),
-            (tr("Originals on the phone"), 0.10),
+            (tr("Originals on the phone"), 0.09),
+            (tr("Accuracy"), 0.10),
         ]
         font.setBold(True)
         painter.setFont(font)
         x = 0.0
         for label, frac in cols:
             w = page_w * frac
-            painter.drawRect(QRectF(x, y, w, 8 * mm))
-            painter.drawText(QRectF(x + 1.5 * mm, y, w - 3 * mm, 8 * mm),
+            left = page_w - x - w if is_rtl else x
+            painter.drawRect(QRectF(left, y, w, 8 * mm))
+            painter.drawText(QRectF(left + 1.5 * mm, y, w - 3 * mm, 8 * mm),
                              int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), label)
             x += w
         y += 8 * mm
@@ -879,12 +867,14 @@ def _daily_report_file(path, records, day=None):
                 r["first_photo"],
                 r["last_photo"],
                 str(r["waiting_originals"]),
+                _lri(f"± {r['avg_accuracy_m']:.1f} m") if r["avg_accuracy_m"] is not None else "—",
             ]
             x = 0.0
             for val, (_label, frac) in zip(vals, cols):
                 w = page_w * frac
-                painter.drawRect(QRectF(x, y, w, 7.5 * mm))
-                painter.drawText(QRectF(x + 1.5 * mm, y, w - 3 * mm, 7.5 * mm),
+                left = page_w - x - w if is_rtl else x
+                painter.drawRect(QRectF(left, y, w, 7.5 * mm))
+                painter.drawText(QRectF(left + 1.5 * mm, y, w - 3 * mm, 7.5 * mm),
                                  int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), str(val))
                 x += w
             y += 7.5 * mm
@@ -1786,21 +1776,83 @@ class FieldPhotosDock(QDockWidget):
         self.mirror_folder.setText(p)
         self._update_mirror_warning()
         if self.server is not None and hasattr(self.server, "store"):
-            self.server.store.set_mirror_folder(p)
+            self.server.store.set_mirror_folder(p, sync=False)
+        self._sync_second_copy()
         return True
+
+    def _sync_second_copy(self):
+        """Copy to the second folder, on a thread, what it does not have yet: photos taken in before it was chosen or
+        while it was away, and the day tracks. Works with receiving on or off."""
+        from .copies import CopyLedger, MirrorSync
+        from .server import read_log
+        from .shift_tracks import keep_days
+
+        old = getattr(self, "_mirror_job", None)
+        if old is not None:
+            old.cancel.set()
+        self._mirror_job = None
+        self._tracks_copied = time.monotonic()
+        mirror = self._mirror_folder()
+        if not mirror:
+            return None
+        try:
+            if self.server is not None:
+                ledger = self.server.store.ledger
+                with self.server.store.lock:
+                    records = list(self.server.store.records.values())
+                folder = self.server.store.folder
+            else:
+                folder = self._active_folder()
+                records = read_log(folder)
+                if not records and not os.path.isdir(os.path.join(folder, "tracks")):
+                    return None
+                ledger = CopyLedger(folder, mirror_folder=mirror)
+            job = self._mirror_job = MirrorSync(ledger, records, keep_days(folder))
+        except OSError as e:
+            self.mirror_warn.setText(tr("It could not be done: {e}").format(e=e))
+            self.mirror_warn.show()
+            return None
+        job.start()
+        self._watch_second_copy()
+        return job
+
+    def _watch_second_copy(self):
+        job = getattr(self, "_mirror_job", None)
+        self._update_mirror_warning()
+        if job is not None and job.is_alive():
+            QTimer.singleShot(500, self._watch_second_copy)
+
+    def _one_copy_only(self):
+        """How many photos this computer holds once and only once: the phones keep those."""
+        if self.server is None:
+            return 0
+        store = self.server.store
+        with store.lock:
+            ids = [r["id"] for r in store.records.values() if not r.get("preview")]
+        return sum(1 for i in ids if store.ledger.count(i) < 2)
 
     def _update_mirror_warning(self):
         from .copies import different_volume
 
         mf = self._mirror_folder()
+        job = getattr(self, "_mirror_job", None)
+        text = ""
         if not mf:
-            self.mirror_warn.setText(tr("No second copy folder is set. Set one on another disk so every photo has 2 copies."))
-            self.mirror_warn.show()
+            text = tr("No second copy folder is set. Set one on another disk so every photo has 2 copies.")
+            held = self._one_copy_only()
+            if held:
+                text += " " + tr("Photos with one copy only, which the phones therefore keep: {n}.").format(n=held)
+        elif job is not None and job.is_alive():
+            if job.total:
+                text = tr("Copying the earlier photos to the second copy folder: {done} of {total}.").format(
+                    done=job.done, total=job.total)
+        elif job is not None and (job.failed or job.track_failed):
+            text = tr("Files that could not be copied to the second copy folder: {n}. Check that it is connected and "
+                      "has free space, then choose it again.").format(n=job.failed + job.track_failed)
         elif not different_volume(self._folder(), mf):
-            self.mirror_warn.setText(tr("The second copy folder is on the same volume as the main photo folder."))
-            self.mirror_warn.show()
-        else:
-            self.mirror_warn.hide()
+            text = tr("The second copy folder is on the same volume as the main photo folder.")
+        self.mirror_warn.setText(text)
+        self.mirror_warn.setVisible(bool(text))
 
     def _pick_mirror_folder(self):
         d = QFileDialog.getExistingDirectory(self, tr("Second copy folder (another volume)"),
@@ -2312,8 +2364,27 @@ class FieldPhotosDock(QDockWidget):
                          "from another computer). Issue new ones in the team list.").format(n=lost), "warn", 15)
         self.plugin.activity.log("field_photos", "started", mode, mode, 1)
         self._nag_keys_once()
+        self._offer_second_copy()
+        self._sync_second_copy()
         self._offer_indoor()
         self._offer_plain()
+
+    def _offer_second_copy(self):
+        """Once, at the first start with no second copy: without one the phones never free a photo."""
+        s = QgsSettings()
+        if self._mirror_folder() or s.value(KEY + "second-copy-asked", ""):
+            return
+        s.setValue(KEY + "second-copy-asked", "1")
+        from ..version import APP_NAME
+
+        bar = self.iface.messageBar()
+        item = bar.createMessage(APP_NAME, tr(
+            "Choose a second copy folder on another disk. Until a photo has 2 copies, the phone keeps it and fills "
+            "up."))
+        btn = QPushButton(tr("Choose the folder…"))
+        btn.clicked.connect(self._pick_mirror_folder)
+        item.layout().addWidget(btn)
+        bar.pushWidget(item, Qgis.MessageLevel.Warning, 0)
 
     # ---- photo encryption: the office's choice (plain.py, recipients.set_plain) ---------------------------------
     def _show_seal_choice(self):
@@ -2638,6 +2709,7 @@ class FieldPhotosDock(QDockWidget):
         self._allow_new_work(True)
         self._status(tr("Stopped. {n} photos received - they are in the folder and on the map.")
                      .format(n=self.received))
+        self._sync_second_copy()
 
     def shutdown(self):
         self.stop()
@@ -2743,8 +2815,13 @@ class FieldPhotosDock(QDockWidget):
                      "in the chat if you want to send it."), secs=10)
 
     # ---- events ----------------------------------------------------------------
+    # day tracks reach the second copy this often while phones are received (and once more at Stop)
+    TRACKS_COPY_S = 600
+
     def _read_events(self):
         self._keep_last_sealed()
+        if self.server is not None and time.monotonic() - getattr(self, "_tracks_copied", 0) > self.TRACKS_COPY_S:
+            self._sync_second_copy()
         box = self._downloading
         if box is not None:
             if box["done"]:
@@ -3375,7 +3452,7 @@ class FieldPhotosDock(QDockWidget):
             if r.get("acc") is not None:
                 g["accs"].append(float(r["acc"]))
             taken = r.get("taken") or ""
-            if _local_day(taken) == today or str(taken).startswith(today):
+            if _local_day(taken) == today:
                 g["today_count"] += 1
             if taken > g["last_photo"]:
                 g["last_photo"] = taken
@@ -3575,7 +3652,9 @@ class FieldPhotosDock(QDockWidget):
                 dt.timezone.utc).isoformat(timespec="seconds")
             day_str = now_local.strftime("%Y-%m-%d")
             clauses.append(
-                f'(("taken" >= {q(start_utc)} AND "taken" <= {q(end_utc)}) OR "taken" LIKE {q(day_str + "%")})'
+                f'(("taken" >= {q(start_utc)} AND "taken" <= {q(end_utc)})'
+                # a time written without a zone is already local; one with a zone is judged by the range above only
+                f' OR ("taken" LIKE {q(day_str + "%")} AND LENGTH("taken") <= 19))'
             )
         expr = " AND ".join(clauses)
         lyr.setSubsetString(expr)
@@ -4136,7 +4215,11 @@ class FieldPhotosDock(QDockWidget):
                 self._say(tr("Select the features to send (at most {n}).").format(n=MAX_GUIDE_FEATURES), "warn")
                 return
             feats = list(lyr.getFeatures())
-        self._set_guide(guide_items(lyr, feats), None)
+        cut = None
+        if len(feats) > MAX_GUIDE_FEATURES:
+            cut = tr("Only the first {n} of the {total} selected features were sent to the phones' guide.").format(
+                n=MAX_GUIDE_FEATURES, total=len(feats))
+        self._set_guide(guide_items(lyr, feats), cut)
 
     def send_indoor(self, units):
         """The rooms of the indoor map go to the phones (needs a started session): (rooms sent, levels)."""
