@@ -5,6 +5,7 @@ from qgis.core import (Qgis, QgsProcessingException, QgsProcessingParameterCrs, 
                        QgsProcessingParameterFeatureSource, QgsProcessingParameterFile, QgsProcessingParameterNumber,
                        QgsProcessingParameterRasterDestination, QgsProcessingParameterString, QgsUnitTypes)
 
+from .. import safe_write
 from ..i18n import tr
 from .base import BiruniAlgorithm
 from .scan_to_parcels import PlanTransform, ScanToParcels, kind_label
@@ -85,6 +86,8 @@ def georef_file(path, page, dpi, pairs, kind, crs, dest):
 
     if not path or not os.path.exists(path):
         raise ValueError(tr("Choose the PDF or the image."))
+    # the window calls this directly, past the guard of the Processing tool: the writer empties dest first
+    safe_write.refuse_same([os.path.abspath(dest)], [os.path.abspath(path)])
     if path.lower().endswith(".pdf"):
         pages = pdf_page_count(path)
         if page > pages:
