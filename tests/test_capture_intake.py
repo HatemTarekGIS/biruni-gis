@@ -765,6 +765,23 @@ def test_progress_dialog_opens_and_filters():
 test_photo_with_and_without_cap()
 test_state_via_http_sealed()
 test_state_via_drive_bfp()
+def test_half_an_emoji_never_costs_the_record():
+    folder = os.path.join(work, "half-emoji")
+    half = chr(0xD83D)      # the phone cut a text in the middle of an emoji
+    form = [{"name": "remark", "type": "text", "label": "Remark"}, {"name": "code", "type": "barcode", "label": "Code"}]
+    store = fs.PhotoStore(folder, form=form)
+    meta = {"id": "halfemoji-0001", "lat": 24.7, "lon": 46.7, "t": 1_760_000_000_000, "note": "crack " + half,
+            "by": "Ali" + half, "kind": "pole", "device": "Android" + half,
+            "f": {"remark": "wide " + half, "code": "A1" + half, "gone": "old " + half}}
+    rec, new = store.save(meta, JPEG)
+    check(new is True and rec["note"] == "crack" and rec["by"] == "Ali", f"half an emoji is dropped, the note stays ({rec['note']!a})")
+    check(rec["fields"] == {"remark": "wide", "code": "A1"}, f"the answers are kept ({rec['fields']!a})")
+    lines = open(os.path.join(folder, fs.LOG_NAME), encoding="utf-8").read().splitlines()
+    check(len(lines) == 1 and json.loads(lines[0])["id"] == "halfemoji-0001", "the record is in the log")
+    check(list(fs.PhotoStore(folder).records) == ["halfemoji-0001"], "it is there after a restart")
+
+
+test_half_an_emoji_never_costs_the_record()
 test_state_replay_and_out_of_order_rev()
 test_state_security_blocked_and_revoked()
 test_bad_job_id_path_refused()

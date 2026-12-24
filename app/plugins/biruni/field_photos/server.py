@@ -32,6 +32,7 @@ from ..gps import walkfit as _wf
 from ..i18n import tr
 from ..journal import append_line
 from ..local_server import ExclusiveServer
+from ..safe_write import write_small
 from . import (heading, page_avg, page_copy, page_day, page_export, page_gnss, page_heading, page_nav,
                page_notices, page_quality, page_safe, page_scan, page_shift, photo_quality)
 from .plain import PlainError
@@ -48,6 +49,7 @@ MAX_PHOTO = 40 * 1024 * 1024
 LOG_NAME = "photos.jsonl"
 CONSENTS_NAME = "consents.jsonl"
 BLOCKED_NAME = "blocked_devices.json"
+LET_IN_NAME = "let_in.json"      # when a phone was last let in again: {"at": ms}
 REJECTED_NAME = "rejected.jsonl"
 DEVICES_NAME = "devices.json"   # the public key each member's (or device's) phone first signed with: {key: {...}}
 SURVEYOR_KEYS_NAME = "surveyor_keys.json"
@@ -93,7 +95,8 @@ def _num(v, lo=None, hi=None):
 
 
 def _text(v, n):
-    return str(v).strip()[:n] if v not in (None, "") else ""
+    # a phone that cuts a text in the middle of an emoji sends half of it: no file and no layer can keep that half
+    return str(v).encode("utf-8", "ignore").decode("utf-8").strip()[:n] if v not in (None, "") else ""
 
 
 def clean_meta(m, form=()):
@@ -765,6 +768,16 @@ def read_blocked(folder):
         return {}
 
 
+def read_let_in(folder):
+    """When this office last let a phone in again (approved, unblocked, a new code), ms; 0: never."""
+    try:
+        with open(os.path.join(folder, LET_IN_NAME), encoding="utf-8") as f:
+            at = json.load(f).get("at")
+        return at if type(at) is int and 0 < at < T_MAX else 0
+    except (OSError, ValueError, AttributeError, RecursionError):
+        return 0
+
+
 def write_blocked(folder, blocked):
     os.makedirs(folder, exist_ok=True)
     path = os.path.join(folder, BLOCKED_NAME)
@@ -929,6 +942,7 @@ class PhotoStore:
             known_answers(self.form, r)
         self.consents = {r["id"]: r for r in read_consents(folder)}
         self.blocked = read_blocked(folder)
+        self.let_in = read_let_in(folder)
         self.surveyor_keys = read_surveyor_keys(folder)
         if self.surveyor_keys.get("plain"):
             try:
@@ -1013,12 +1027,24 @@ class PhotoStore:
             self.surveyor_keys = read_surveyor_keys(self.folder)
             return self.surveyor_keys.get("qr_mode", "shared")
 
+    def _let_in(self):
+        """A phone the office refused may be accepted from now on. The number goes to the phones (`ap` in `ping`, `hello` and
+        `cgot`), and each sends again what was refused (page_notices.py). Without the file they ask again by the clock."""
+        self.let_in = max(int(time.time() * 1000), self.let_in + 1)
+        try:
+            write_small(os.path.join(self.folder, LET_IN_NAME), json.dumps({"at": self.let_in}))
+        except OSError:
+            pass
+
     def set_qr_mode(self, mode):
         mode = "per_surveyor" if mode == "per_surveyor" else "shared"
         with self.lock:
             self.surveyor_keys = read_surveyor_keys(self.folder)
+            was = self.surveyor_keys.get("qr_mode")
             self.surveyor_keys["qr_mode"] = mode
             write_surveyor_keys(self.folder, self.surveyor_keys)
+            if mode == "shared" and was == "per_surveyor":
+                self._let_in()
         return mode
 
     def issue_surveyor_key(self, name, surveyor_id=None, rotate=False):
@@ -1055,6 +1081,7 @@ class PhotoStore:
             self.blocked = read_blocked(self.folder)
             if self.blocked.pop(sid, None) is not None:
                 write_blocked(self.folder, self.blocked)
+            self._let_in()
             return dict(entry)
 
     def list_surveyor_keys(self):
@@ -1079,6 +1106,7 @@ class PhotoStore:
             e["pending"] = []
             e["last"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
             write_devices(self.folder, devs)
+            self._let_in()
             return True
 
     def forget_device(self, key):
@@ -1088,6 +1116,7 @@ class PhotoStore:
             if devs["devices"].pop(str(key), None) is None:
                 return False
             write_devices(self.folder, devs)
+            self._let_in()
             return True
 
     def revoke_surveyor_key(self, target, reason=""):
@@ -1136,6 +1165,7 @@ class PhotoStore:
             self.blocked = read_blocked(self.folder)
             if self.blocked.pop(hit["id"], None) is not None:
                 write_blocked(self.folder, self.blocked)
+            self._let_in()
             return dict(hit)
 
     def resolve_pos(self, pos):
@@ -1209,6 +1239,7 @@ class PhotoStore:
                 survs[device_id]["revoked"] = False
                 survs[device_id]["reason"] = ""
                 write_surveyor_keys(self.folder, self.surveyor_keys)
+            self._let_in()
 
     def is_blocked(self, device_id):
         with self.lock:
@@ -1962,6 +1993,7 @@ class PhotoServer:
                     self._send(200, json.dumps({"ok": True, "nl": 1, "hs": 1, "pe": 1, "sm": 1, "vt": 1, "wk": 1, "xm": 1,
                                                 "now": int(time.time() * 1000), "eod": server.eod_hour,
                                                 "pn": 1 if server._plain_now() else 0,
+                                                **({"ap": server.store.let_in} if server.store.let_in else {}),
                                                 **({"full": 1} if server.is_full() else {})}).encode("utf-8"))
                 elif route == "manifest.webmanifest":
                     name = (server.brand_doc.get("n") if isinstance(server.brand_doc, dict) else "") or "Biruni GIS"
@@ -2626,6 +2658,8 @@ class PhotoServer:
     def _bridge_config_bytes(self):
         d = json.loads(self.bridge_config.decode("utf-8"))
         d["eod"] = self.eod_hour
+        if self.store.let_in:
+            d["ap"] = self.store.let_in
         if self.drive_on is not None:
             d["dr"] = 1 if self.drive_on else 0
         if getattr(self, "rl", None):

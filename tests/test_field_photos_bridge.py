@@ -380,6 +380,9 @@ js("fix={lat:24.7136,lon:46.6753,acc:5,alt:null,heading:null,t:Date.now()};$('me
 check(wait(lambda: any(e[0] == "pos" and e[1]["name"] == "Ali" for e in drain()), 15),
       "the phone's position reaches the PC over the direct channel")
 ring = [[46.6750, 24.7130], [46.6760, 24.7130], [46.6760, 24.7140], [46.6750, 24.7140], [46.6750, 24.7130]]
+# the office lets a phone in again: every phone hears of it at once and sends again what was refused
+srv.store.unblock_device("some-phone")
+check(wait(lambda: js("REF.ap") == srv.store.let_in, 15), f"on the direct line the phone hears it ({js('REF.ap')})")
 srv.set_guide([{"k": "poly", "n": "قطعة 12", "c": [ring]}, {"k": "pt", "n": "P-17", "c": [46.6800, 24.7136]}])
 check(wait(lambda: js("GUIDE.v") == 1, 15), "the PC's guide reaches the phone by itself")
 check(js("$('guideCard').classList.contains('hide')") is False and "قطعة 12" in (js("$('gtext').textContent") or ""),
@@ -721,6 +724,11 @@ ok_rhi = wait(lambda: js("$('dot').className.includes('relay')") is True, 8.0)
 ok_rhi_relay = wait(lambda: js("RELAY === true && $('dot').className.includes('relay')") is True, 12.0)
 check(ok_rhi and ok_rhi_relay and (js("window._droppedProbes") or 0) >= 1,
       f"a PC that ignores rchave still links through rhi (relay={js('RELAY')}, dropped={js('window._droppedProbes')})")
+
+# 3b) A phone behind the relays hears at once that the office lets phones in again
+js("REF.apAt = 0; 1")
+srv.store.unblock_device("some-phone")
+check(wait(lambda: js("REF.ap") == srv.store.let_in, 20), f"over the relays the phone hears it too ({js('REF.ap')})")
 
 # 4) Receiver stopped: chip leaves `relay`
 # (it says so after 9 to 19 s: two unanswered questions, then sometimes one more try to connect. It then tries again

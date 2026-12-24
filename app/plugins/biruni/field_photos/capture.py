@@ -78,7 +78,7 @@ def _text(v, n):
 def _barcode(v):
     if v in (None, ""):
         return ""
-    return CTRL_RE.sub(" ", str(v)).strip()[:250]
+    return CTRL_RE.sub(" ", _HALF_RE.sub("", str(v))).strip()[:250]
 
 
 def clean_shot(raw):

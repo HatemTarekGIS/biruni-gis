@@ -40,6 +40,29 @@ def check(cond, msg):
 work = tempfile.mkdtemp(prefix="biruni-members-")
 cert = os.path.join(work, "cert")
 store = fs.PhotoStore(os.path.join(work, "photos"))
+
+# ---- the phones are told when the office lets one in again ----
+office = fs.PhotoStore(os.path.join(work, "let-in"))
+check(office.let_in == 0, "nobody was let in again yet: nothing is said")
+steps = []
+k1 = office.issue_surveyor_key("Ali")
+steps.append(office.let_in)
+office.issue_surveyor_key("Ali")
+check(office.let_in == steps[-1], "showing the same code again says nothing")
+office.block_device("dev-1", "x")
+check(office.let_in == steps[-1], "blocking says nothing")
+office.unblock_device("dev-1")
+steps.append(office.let_in)
+office.revoke_surveyor_key(k1["id"])
+check(office.let_in == steps[-1], "cancelling a code says nothing")
+office.issue_surveyor_key("Ali", rotate=True)
+steps.append(office.let_in)
+office.set_qr_mode("per_surveyor")
+check(office.let_in == steps[-1], "asking for personal codes says nothing")
+office.set_qr_mode("shared")
+steps.append(office.let_in)
+check(steps == sorted(set(steps)) and steps[0] > 0, f"a code, an unblocking, a new code, the shared code: each says so {steps}")
+check(fs.PhotoStore(office.folder).let_in == steps[-1], "it is known after a restart")
 d = map_dock(type("S", (), {"store": store, "stop": lambda self: None})())
 d._cert_folder = lambda: cert
 bars, said = [], []

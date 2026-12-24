@@ -1452,7 +1452,7 @@ async function signedTun(){
  const m={t:'tun',h:CFG.tun,tt:CFG.tt||0};await SIG._sign(m);return m}
 function rhelloObj(sid){const v=v2Fields();
  return {t:'rhello',sid:sid,kinds:CFG.kinds,lang:CFG.lang,form:CFG.form||[],pk:CFG.pk||'',rl:CFG.rl||null,
-  pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',tt:CFG.tt||0,tp:CFG.tp||0,org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,vt:1,wk:1,xm:1,...drOf(),now:Date.now(),eod:CFG.eod??18,cv:v.cv,sq:v.sq}}
+  pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',tt:CFG.tt||0,tp:CFG.tp||0,org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,vt:1,wk:1,xm:1,...drOf(),now:Date.now(),ap:CFG.ap||0,eod:CFG.eod??18,cv:v.cv,sq:v.sq}}
 const ports=new Set();let GUIDE_TXT='{"v":0,"items":[]}',GV=0,BRL_MSG='';   /* every phone: on its own channel, or carried */
 async function brandLogo(g){let h='';try{const b=g&&g.br&&JSON.parse(g.br.l);h=b&&b.lg&&b.lg.h||''}catch(e){}
  if(!h){BRL_MSG='';return}if(BRL_MSG){try{if(JSON.parse(BRL_MSG).h===h)return}catch(e){}}
@@ -1494,7 +1494,7 @@ async function onRelay(o,kind,s,relay){
   const ids=o.ids.filter(x=>typeof x==='string'&&x.length<80).slice(0,100);let r={};
   try{r=await (await fetch('copy-status',{method:'POST',body:JSON.stringify({ids:ids})})).json()}catch(x){}
   const items=Array.isArray(r.items)?r.items:[],rt=typeof r.rt==='number'?r.rt:Date.now();
-  await SIG.send({t:'rcgot',tun:await signedTun(),nonce:o.nonce,rt:rt,items:items},true);return}
+  await SIG.send({t:'rcgot',ap:CFG.ap||0,tun:await signedTun(),nonce:o.nonce,rt:rt,items:items},true);return}
  if(o.t==='rpos'){const p=Object.assign({},o.p||{},{route:(kind==='own'||kind==='org')?kind:'relay'});
   fetch('pos',{method:'POST',body:JSON.stringify(p)}).catch(()=>{});return}
  if(o.t==='rhs'&&o.h&&typeof o.h==='object'){const h=Object.assign({},o.h,{route:(kind==='own'||kind==='org')?kind:'relay'});
@@ -1543,7 +1543,7 @@ async function handle(P,data){
   const items=Array.isArray(r.items)?r.items:[],rt=typeof r.rt==='number'?r.rt:Date.now();
   const cs=items.map(x=>x[0]+':'+x[1]+':'+(x[2]||'')).join(',');
   const g=await IDSIGN('BRCP1|'+m.nonce+'|'+rt+'|'+cs)||{};
-  try{P.send(JSON.stringify({t:'cgot',tun:await signedTun(),nonce:m.nonce,rt:rt,items:items,ip:g.pub,is:g.sig}))}catch(x){}}
+  try{P.send(JSON.stringify({t:'cgot',ap:CFG.ap||0,tun:await signedTun(),nonce:m.nonce,rt:rt,items:items,ip:g.pub,is:g.sig}))}catch(x){}}
  else if(m.t==='dhave'&&Array.isArray(m.ids)&&typeof m.nonce==='string'&&m.nonce.length<80){
   /* which of these photos does this PC hold as full originals (receipts: the phone may free its Drive copies) */
   const ids=m.ids.filter(x=>typeof x==='string'&&x.length<80).slice(0,200);let r={};
@@ -1575,7 +1575,7 @@ function serve(ch,end,pc){ch.binaryType='arraybuffer';const P={send:s=>ch.send(s
     if(m.t==='hi'&&typeof m.e==='string'&&m.e.length<200&&!v.key){const kp=await E2E.pair();v.key=await E2E.key(kp.kp,m.e);ports.add(v.P);
      const g=await IDSIGN('BRH1|'+m.e+'|'+kp.pub)||{};
      const v2=v2Fields(),ho={t:'hello',kinds:CFG.kinds,lang:CFG.lang,
-      form:CFG.form||[],pk:CFG.pk||'',rl:CFG.rl||null,pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',tt:CFG.tt||0,tp:CFG.tp||0,org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,vt:1,wk:1,xm:1,...drOf(),now:Date.now(),eod:CFG.eod??18,cv:v2.cv,sq:v2.sq,e:kp.pub};
+      form:CFG.form||[],pk:CFG.pk||'',rl:CFG.rl||null,pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',tt:CFG.tt||0,tp:CFG.tp||0,org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,vt:1,wk:1,xm:1,...drOf(),now:Date.now(),ap:CFG.ap||0,eod:CFG.eod??18,cv:v2.cv,sq:v2.sq,e:kp.pub};
      const g3=await IDSIGN('BRH3|'+m.e+'|'+kp.pub+'|'+await shx(JSON.stringify(ho)))||{};
      ch.send(JSON.stringify({t:'fwd',to:v.id,m:JSON.stringify(Object.assign(ho,{ip:g.pub,is:g.sig,is3:g3.sig}))}));
       tell({type:'phone',ua:String(m.ua||'').slice(0,160),via:true});if(GV)v.P.send('{"t":"guide","g":'+GUIDE_TXT+'}');if(BRL_MSG)v.P.send(BRL_MSG)}
@@ -1584,7 +1584,7 @@ function serve(ch,end,pc){ch.binaryType='arraybuffer';const P={send:s=>ch.send(s
    if(p[0]===0)await handle(v.P,dec.decode(p.slice(1)));else await handle(v.P,p.slice(1).buffer)}).catch(()=>{})};
  const gone=id=>{const v=carried.get(id);if(v){ports.delete(v.P);carried.delete(id)}};
  ch.onopen=()=>{ports.add(P);ch.send(JSON.stringify({t:'hello',kinds:CFG.kinds,lang:CFG.lang,form:CFG.form||[],
-  pk:CFG.pk||'',rl:CFG.rl||null,pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',tt:CFG.tt||0,tp:CFG.tp||0,org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,vt:1,wk:1,xm:1,...drOf(),now:Date.now(),eod:CFG.eod??18}));
+  pk:CFG.pk||'',rl:CFG.rl||null,pl:CFG.pl||null,mb:CFG.mb||null,lad:CFG.lad?1:0,tun:CFG.tun||'',tt:CFG.tt||0,tp:CFG.tp||0,org:CFG.org||'',nl:1,hs:1,pe:1,sm:1,vt:1,wk:1,xm:1,...drOf(),now:Date.now(),ap:CFG.ap||0,eod:CFG.eod??18}));
    if(GV)ch.send('{"t":"guide","g":'+GUIDE_TXT+'}');if(BRL_MSG)ch.send(BRL_MSG)};
  ch.onclose=()=>{ports.delete(P);for(const id of [...carried.keys()])gone(id);end()};
  ch.onmessage=e=>{
@@ -1608,9 +1608,11 @@ class LocalRelay{
 let LAST_TUN='',LAST_ORG='';
 setInterval(async()=>{try{
  const c=await (await fetch('bridge-config',{cache:'no-store'})).json();
- if(c&&typeof c==='object'){const dr0=CFG.dr;CFG=c;
+ if(c&&typeof c==='object'){const dr0=CFG.dr,ap0=CFG.ap||0;CFG=c;
   /* turned on or off while phones are connected: they hear it now, not at their next visit */
-  if(CFG.dr!==dr0&&CFG.pk&&drOf().dr!==undefined)for(const p of ports)try{p.send(JSON.stringify({t:'hello',pk:CFG.pk,rl:CFG.rl||null,dr:CFG.dr}))}catch(e){}
+  const ap1=!!CFG.ap&&CFG.ap!==ap0;   /* a phone was let in again: what the office refused is sent again */
+  if((CFG.dr!==dr0&&drOf().dr!==undefined||ap1)&&CFG.pk)for(const p of ports)try{p.send(JSON.stringify({t:'hello',pk:CFG.pk,rl:CFG.rl||null,...drOf(),ap:CFG.ap||0}))}catch(e){}
+  if(ap1)SIG.send(rhelloObj(''),true);
   if(!CFG.tun)LAST_TUN='';
   if(CFG.tun&&CFG.tun!==LAST_TUN){LAST_TUN=CFG.tun;
    const tun=await signedTun(),msg=JSON.stringify(tun);

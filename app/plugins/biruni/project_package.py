@@ -33,7 +33,7 @@ from .version import APP_NAME
 PRIVATE_NAMES = frozenset({
     "consents.jsonl", "devices.json", "blocked_devices.json", "surveyor_keys.json", "rejected.jsonl",
     "handover-p256.key", "drive_archive_pw.dat", "drive_archive.json", "drive_seen.json", "mailbox_seen.json",
-    "mailbox_state.json", "copies.jsonl"})
+    "mailbox_state.json", "copies.jsonl", "positions.journal", "let_in.json"})
 PRIVATE_SUFFIXES = (".key", ".pem", ".pfx", ".p12")
 PRIVATE_DIRS = frozenset({"keybackup", ".history", ".biruni", "__pycache__"})
 LOCAL_DIRS = frozenset({".history", ".biruni", "__pycache__"})   # project versions, recovery journals: stay local
