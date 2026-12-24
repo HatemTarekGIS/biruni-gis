@@ -211,6 +211,9 @@ for i, (cid, name) in enumerate(CARDS[:n_cards]):
     plain = grab()                      # the same moment without the mark (relative times move)
     js(pg, "BiruniDash.feed(%s);1" % __import__("json").dumps(msg))
     shot = grab()
+    end = time.monotonic() + 15         # a busy machine paints the mark later: a picture without it proves nothing
+    while time.monotonic() < end and np.abs(arr(shot) - arr(plain)).mean() < 0.05:
+        shot = grab()
     if i == 0:
         first = (cid, shot)
         check(js(pg, "document.querySelectorAll('.guardL').length") == 2, "the mark is two click-through layers")
