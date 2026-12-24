@@ -213,7 +213,8 @@ def large_utf8():
 def arabic_digit_csv():
     from biruni.add_data import detect, dialog
 
-    path = write("ar.csv", "الاسم,lon,lat\nمدرسة ٥,٣١٫٢٣,٣٠٫٠٤\nمسجد,31.25,30.05\nخطأ,abc,30\n" + "بيت,31.26,30.06\n" * 4 + "")
+    path = write("ar.csv", "الاسم,lon,lat\nمدرسة ٥,٣١٫٢٣,٣٠٫٠٤\nمسجد,31.25,30.05\nخطأ,abc,30\n"
+                 + "بيت,31.26,30.06\n" * 4)
     item = detect.detect(path, "EPSG:4326")[0]
     check(item["xy"] == ("lon", "lat"), "columns")
     layer = dialog.make_layer(item)
@@ -319,6 +320,11 @@ def dialog_says():
     QgsProject.instance().clear()
 
 
+def prices_are_not_places():
+    _h, _d, det = table([["price", "area"], ["250000", "120000"], ["300000", "150000"]])
+    check(det.mode == "", f"two six-figure columns without names are not coordinates ({det.mode})")
+
+
 def speed():
     import time
 
@@ -335,7 +341,7 @@ def speed():
 
 for fn in (spaced_thousands, decimal_comma, which_is_which, gdal_options, mixed_wkt, utf16_and_western, identifiers,
            one_cut_value, large_utf8, arabic_digit_csv, field_to_finish, text_dates, utm_band_s, dates_and_signs,
-           dialog_says, speed):
+           dialog_says, prices_are_not_places, speed):
     part(fn)
 print("ALL PASS" if not failures else f"{len(failures)} FAILED")
 app.exitQgis()

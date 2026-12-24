@@ -426,6 +426,11 @@ def _from_xy(det, data, xy):
     return det
 
 
+def _by_values_alone(xy):
+    # two unnamed six-figure columns may be prices or areas: not offered as places on their own
+    return xy is not None and (xy.sure or xy.kind == "geographic")
+
+
 def detect(headers, data):
     det = Detection()
     if not headers or not data:
@@ -464,12 +469,12 @@ def detect(headers, data):
                    and _column(data, i)]
         pair = _pick_by_values(data, numeric)
         if pair is None:
-            return _from_xy(det, data, xy) if xy else det
+            return _from_xy(det, data, xy) if _by_values_alone(xy) else det
         lon_c, lat_c = pair
     xs, hx = _angles(_column(data, lon_c))
     ys, hy = _angles(_column(data, lat_c))
     if not xs or not ys:
-        return _from_xy(det, data, xy) if xy else det
+        return _from_xy(det, data, xy) if _by_values_alone(xy) else det
     det.dms = _is_dms(_column(data, lon_c)) or _is_dms(_column(data, lat_c))
     geo = max(map(abs, xs)) <= 180 and max(map(abs, ys)) <= 180
     if geo:
