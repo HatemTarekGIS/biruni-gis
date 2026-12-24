@@ -132,6 +132,8 @@ def download(names, feedback=None, fetch=None, target=None):
             result[name] = tr("not downloaded: {e}").format(e=e)
         if feedback is not None:
             feedback.setProgress(100 * (i + 1) / max(len(items), 1))
+    # the engine keeps the operations it has built: without this a new grid waits for a restart
+    QgsCoordinateTransform.invalidateCache()
     return result
 
 

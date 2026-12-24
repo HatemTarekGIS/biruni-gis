@@ -161,7 +161,8 @@ def transformations():
     prj.setTransformContext(tc)
     found = crs_doctor.datum_findings(lyr, prj, RIYADH)
     check(len(found) == 1 and found[0].severity == "warning" and "Kuwait" in found[0].detail
-          and found[0].fixes and "Saudi Arabia" in found[0].fixes[0]["label"] and "±18 m" in found[0].fixes[0]["label"],
+          and found[0].fixes and all("Saudi Arabia" in f["label"] for f in found[0].fixes)
+          and any("±18 m" in f["label"] for f in found[0].fixes),
           "a Kuwait transformation chosen earlier is named as wrong, with the Saudi one and its accuracy offered")
     prj.clear()
     prj.setCrs(CRS("EPSG:4326"))

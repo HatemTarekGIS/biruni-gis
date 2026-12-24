@@ -381,8 +381,9 @@ class GuessCrs(BiruniAlgorithm):
                 feedback.pushInfo(f"  • {o['name']} ({acc}; {o['shift_m']:.1f} m)")
         grids = [g for g in info["missing"] if g["downloadable"]]
         if grids:
-            feedback.pushInfo(tr("More accurate with the official grid {g}: download it with 'Download shift "
-                                 "grids'.").format(g=", ".join(g["name"] for g in grids[:3])))
+            feedback.pushInfo(tr("More accurate with the official grid {g}: it can be downloaded from the "
+                                 "«Transformation truth» panel of the layer.").format(
+                g=", ".join(g["name"] for g in grids[:3])))
         return {"TRANSFORMS": [o["name"] for o in ops], "TRANSFORM_SPREAD_M": info["spread_m"],
                 "MISSING_GRIDS": [g["name"] for g in info["missing"]]}
 
