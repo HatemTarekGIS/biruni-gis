@@ -211,18 +211,48 @@ check(not lyr.actions().actions() and len(rc.held(lyr)) == 1, "a changed command
 project.clear()
 
 
-# the user's own action: typed in a dialog and accepted
-class Editor(QDialog):
-    def __init__(self, text):
+# the user's own action: typed in the engine's action editor and accepted. Stand-ins with the engine's class names.
+class QgsAttributeActionPropertiesDialog(QDialog):
+    def __init__(self, text=""):
         super().__init__()
-        QPlainTextEdit(text, self)
+        self.edit = QPlainTextEdit(text, self)
         QPushButton("OK", self)
 
 
-editor = Editor("notepad.exe mine.txt")
-editor.show()
-editor.accept()
+class QgsVectorLayerProperties(QgsAttributeActionPropertiesDialog):      # abstract, notes, map tip
+    pass
+
+
+def use(dialog, typed=None):
+    dialog.show()
+    if typed is not None:
+        dialog.edit.setPlainText(typed)
+    dialog.accept()
+    pump()
+
+
+# text the sender put in a field a dialog shows is not the user's: pressing OK allows nothing
+sent = "calc.exe /received"
+project.addMapLayer(points())
+use(QgsVectorLayerProperties(sent))                  # the abstract holds the command, OK
+use(QgsVectorLayerProperties(), typed=sent)          # even typed there: not an editor of commands
+use(QgsAttributeActionPropertiesDialog(sent))        # an editor accepted without a change
+only().actions().addAction(action(Type.Generic, "x", sent))
+only().styleChanged.emit()
+lyr = settle()
+check(not lyr.actions().actions() and len(rc.held(lyr)) == 1, "text a dialog only showed allows nothing")
+# "Allow" allows what was shown, not what arrived while the dialog was open
+dialog = rc.HeldDialog(gate.holding(), iface.window)
+lyr.actions().addAction(action(Type.Generic, "late", "calc.exe /late\u202e"))
+rc.gate(lyr)
+dialog.allow.click()
 pump()
+check(names(lyr) == ["x"] and len(rc.held(lyr)) == 1, "a command that arrived after the reading stays held")
+text = rc.HeldDialog(gate.holding(), iface.window).text.toPlainText()
+check("<U+202E>" in text and "\u202e" not in text, "a character that reorders text is written out")
+project.clear()
+
+use(QgsAttributeActionPropertiesDialog(), typed="notepad.exe mine.txt")
 project.addMapLayer(points())
 only().actions().addAction(action(Type.Generic, "mine", "notepad.exe mine.txt"))
 only().styleChanged.emit()
@@ -238,6 +268,37 @@ copy = lyr.clone()
 project.addMapLayer(copy)
 pump()
 check(names(copy) == ["mine"], "a duplicated layer too")
+project.clear()
+
+# a command that takes its target from the data is allowed for this folder only
+url = '[% "a" %]'
+project.addMapLayer(points())
+use(QgsAttributeActionPropertiesDialog(), typed=url)
+only().actions().addAction(action(Type.OpenUrl, "open", url))
+only().styleChanged.emit()
+settle()
+project.write(work + "/url.qgs")
+os.makedirs(work + "/elsewhere")
+project.write(work + "/elsewhere/url.qgs")          # "Save As"
+pump()
+check(names(only()) == ["open"], '"Save As" keeps the user\'s own')
+project.clear()                                     # another project: what was typed is forgotten
+check(not rc._typed, "what was typed belongs to its project")
+project.read(work + "/elsewhere/url.qgs")
+check(names(settle()) == ["open"], "and the copy opens as saved")
+project.clear()
+received = points()
+received.actions().addAction(action(Type.OpenUrl, "open", url))
+os.makedirs(work + "/from a stranger")
+gate.uninstall()
+project.addMapLayer(received)
+project.write(work + "/from a stranger/job.qgs")
+project.clear()
+gate.install()
+project.read(work + "/from a stranger/job.qgs")
+lyr = settle()
+check(not lyr.actions().actions() and len(rc.held(lyr)) == 1,
+      "the same field command in another sender's project asks again")
 project.clear()
 
 # a team room's map still loses everything

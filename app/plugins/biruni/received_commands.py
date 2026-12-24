@@ -5,7 +5,7 @@ The engine's "never run embedded scripts" leaves Generic and Open URL layer acti
 program) and a QML widget of the attribute form (it opens a file by itself when the form shows). When a layer arrives
 or takes a style, these are taken out and kept in the layer (saved with the project), one bar says so, and the user
 reads the exact text before allowing it. Allowed commands are remembered by a fingerprint of their text; a command the
-user typed in this session is the user's own.
+user typed in the action or QML editor, while this project is open, is the user's own.
 """
 import hashlib
 import html
@@ -28,7 +28,12 @@ HELD = "biruni/held-actions"                 # the layer's property: what was ta
 ALLOWED = "biruni/allowed-commands"          # <key>/<fingerprint> = the layer it was allowed for
 SCOPES = ("Feature", "Canvas", "Field", "Layer")
 WEB = ("http://", "https://", "mailto:")
-_typed = set()                               # command texts the user accepted in a dialog of this session
+# The only two dialogs in which a user writes what runs. Never the layer, project or program properties: their
+# abstract, notes, map tip and metadata fields hold whatever text the sender put there.
+ACTION_EDITOR = "QgsAttributeActionPropertiesDialog"       # its class
+QML_EDITOR = "QML Form Configuration Widget"               # its object name
+_typed = set()       # command texts the user wrote in those dialogs, while this project is open
+_passed = set()      # (kind, command) the user allowed or wrote while this project is open: kept through "Save As"
 
 
 def can_start_programs(kind, command):
@@ -39,22 +44,33 @@ def can_start_programs(kind, command):
     return True
 
 
+def _name(kind):
+    return str(getattr(kind, "name", kind))
+
+
 def fingerprint(kind, command, layer):
-    """Of the command's text and type. A command that names the project's or the layer's folder starts another file
-    in another folder, so there the folder counts too."""
+    """Of the command's text and type. A command that takes part of itself from the data or from where the project
+    lies (``[% "url" %]``, ``@project_folder``) starts something else elsewhere, so there the folders count too."""
     where = ""
-    if re.search(r"@(project|layer)_(folder|home|path)|@layer\b", command):
+    if re.search(r"\[%|@(project|layer)", command):
         name = QgsProject.instance().fileName()
         where = os.path.normcase(os.path.dirname(name)) + "|" + os.path.normcase(os.path.dirname(layer.source()))
-    return hashlib.sha256("\0".join((str(getattr(kind, "name", kind)), command, where)).encode("utf-8", "replace")).hexdigest()
+    return hashlib.sha256("\0".join((_name(kind), command, where)).encode("utf-8", "replace")).hexdigest()
+
+
+def _remember(kind, command, layer):
+    _passed.add((_name(kind), command))
+    QgsSettings().setValue(f"{ALLOWED}/{fingerprint(kind, command, layer)}", layer.name())
 
 
 def _allowed(kind, command, layer):
-    mark = fingerprint(kind, command, layer)
     if command.strip() in _typed:
-        QgsSettings().setValue(f"{ALLOWED}/{mark}", layer.name())
+        _remember(kind, command, layer)
         return True
-    return QgsSettings().contains(f"{ALLOWED}/{mark}")
+    if not QgsSettings().contains(f"{ALLOWED}/{fingerprint(kind, command, layer)}"):
+        return False
+    _passed.add((_name(kind), command))
+    return True
 
 
 def _action_from(xml):
@@ -81,6 +97,17 @@ def _qml_elements(container, path=()):
             yield list(path) + [i], sip.cast(element, QgsAttributeEditorQmlElement)
         elif element.type() == Qgis.AttributeEditorType.Container:
             yield from _qml_elements(sip.cast(element, QgsAttributeEditorContainer), path + (i,))
+
+
+def _on_layer(layer):
+    """(kind, text) of every action and QML code that is on the layer now."""
+    for action in layer.actions().actions():
+        if can_start_programs(action.type(), action.command()):
+            yield action.type(), action.command()
+    form = layer.editFormConfig()
+    for _path, element in _qml_elements(form.invisibleRootContainer()):
+        if element.qmlCode().strip():
+            yield "qml", element.qmlCode()
 
 
 def held(layer):
@@ -168,17 +195,25 @@ def gate(layer):
     return len(items)
 
 
-def allow(layers):
-    """The user read the commands of these layers and allows them."""
-    for layer in layers:
-        for item in held(layer):
-            if "qml" in item:
-                kind, command = "qml", str(item["qml"])
-            else:
-                action = _action_from(item["action"])
-                kind, command = action.type(), action.command()
-            QgsSettings().setValue(f"{ALLOWED}/{fingerprint(kind, command, layer)}", layer.name())
+def allow(shown):
+    """The user read these (layer, held item) and allows them: nothing that arrived after they were shown."""
+    layers = {}
+    for layer, item in shown:
+        if "qml" in item:
+            kind, command = "qml", str(item["qml"])
+        else:
+            action = _action_from(item["action"])
+            kind, command = action.type(), action.command()
+        _remember(kind, command, layer)
+        layers[layer.id()] = layer
+    for layer in layers.values():
         _keep(layer, _put_back(layer, held(layer)))
+
+
+def _visible(text):
+    """Characters that reorder or hide text are written out, so the command reads as what it is."""
+    return re.sub("[\x00-\x08\x0b-\x1f\x7f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]",
+                  lambda m: f"<U+{ord(m.group()):04X}>", text)
 
 
 class HeldDialog(QDialog):
@@ -186,7 +221,6 @@ class HeldDialog(QDialog):
 
     def __init__(self, layers, parent=None):
         super().__init__(parent)
-        self.layers = layers
         self.setWindowTitle(tr("Commands held back"))
         self.resize(640, 460)
         box = QVBoxLayout(self)
@@ -194,11 +228,12 @@ class HeldDialog(QDialog):
                           "only if you know who sent the file and what they do."))
         intro.setWordWrap(True)
         box.addWidget(intro)
+        self.shown = [(layer, item) for layer in layers for item in held(layer)]
         parts = []
-        for layer in layers:
-            for item in held(layer):
-                name, kind, text = described(item)
-                parts.append(f"=== {layer.name()} | {name} | {kind}\n{text}")
+        for layer, item in self.shown:
+            name, kind, text = described(item)
+            title = " ".join(f"{layer.name()} | {name} | {kind}".split())     # a name cannot fake a second entry
+            parts.append(f"=== {_visible(title)}\n{_visible(text)}")
         self.text = QPlainTextEdit("\n\n".join(parts))
         self.text.setReadOnly(True)
         self.text.setLayoutDirection(Qt.LayoutDirection.LeftToRight)     # commands read left to right
@@ -215,7 +250,7 @@ class HeldDialog(QDialog):
         box.addWidget(buttons)
 
     def _allow(self):
-        allow(self.layers)
+        allow(self.shown)
         self.accept()
 
 
@@ -225,18 +260,19 @@ class Gate(QObject):
         self.iface, self.project = iface, project
         self.bar = None
         self._hooked = {}          # layer id -> the undoing of its connections
+        self._opened = {}          # an editor that is showing -> the texts it opened with
 
     def install(self):
         self.project.layersAdded.connect(self._added)
         self.project.readProject.connect(self._all)
-        self.project.projectSaved.connect(self._all)      # typed commands are now remembered with their folder
-        self.project.cleared.connect(self._drop_bar)
+        self.project.projectSaved.connect(self._saved)
+        self.project.cleared.connect(self._cleared)
         QApplication.instance().installEventFilter(self)
         self._added(list(self.project.mapLayers().values()))
 
     def uninstall(self):
         for signal, slot in ((self.project.layersAdded, self._added), (self.project.readProject, self._all),
-                             (self.project.projectSaved, self._all), (self.project.cleared, self._drop_bar)):
+                             (self.project.projectSaved, self._saved), (self.project.cleared, self._cleared)):
             signal.disconnect(slot)
         for layer_id, undo in self._hooked.items():
             if self.project.mapLayer(layer_id) is not None:     # a deleted layer's signals must not be touched
@@ -246,15 +282,42 @@ class Gate(QObject):
         self._drop_bar()
 
     def eventFilter(self, obj, event):  # noqa: N802
-        # what the user typed in an editor and accepted (a new action, a QML widget) is the user's own
-        if event.type() == QEvent.Type.Hide and isinstance(obj, QDialog) and not isinstance(obj, HeldDialog) \
-                and obj.result() == QDialog.DialogCode.Accepted:
-            for child in obj.findChildren(QObject):
-                read = getattr(child, "toPlainText", None) or (
-                    getattr(child, "text", None) if child.inherits("QsciScintilla") else None)
-                if read is not None and read().strip():
-                    _typed.add(read().strip())
+        kind = event.type()
+        if kind not in (QEvent.Type.Show, QEvent.Type.Hide) or event.spontaneous() or not isinstance(obj, QDialog):
+            return False
+        if obj.metaObject().className() != ACTION_EDITOR and obj.objectName() != QML_EDITOR:
+            return False
+        if kind == QEvent.Type.Show:
+            self._opened[sip.unwrapinstance(obj)] = self._texts(obj)
+            return False
+        # only what the user changed is the user's own: what the editor opened with may have come from anywhere
+        before = self._opened.pop(sip.unwrapinstance(obj), None)
+        if before is not None and obj.result() == QDialog.DialogCode.Accepted:
+            _typed.update(self._texts(obj) - before)
         return False
+
+    @staticmethod
+    def _texts(editor):
+        """The command or code text(s) of one of the two editors."""
+        found = set()
+        for child in editor.findChildren(QObject):
+            read = child.text if child.inherits("QsciScintilla") else getattr(child, "toPlainText", None)
+            if read is not None and read().strip():
+                found.add(read().strip())
+        return found
+
+    def _cleared(self):
+        _typed.clear()             # another project: its data must not inherit what was written for this one
+        _passed.clear()
+        self._drop_bar()
+
+    def _saved(self):
+        """After "Save As" the folder is another: what passed in this project stays allowed there."""
+        for layer in self.project.mapLayers().values():
+            if isinstance(layer, QgsVectorLayer):
+                for kind, command in _on_layer(layer):
+                    if (_name(kind), command) in _passed or command.strip() in _typed:
+                        _remember(kind, command, layer)
 
     def _added(self, layers):
         for layer in layers:
