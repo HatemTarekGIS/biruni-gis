@@ -110,7 +110,10 @@ def key_age_days(settings, name=KEY):
 # The private key stays on this PC (DPAPI) and reaches only the hidden receiver page, in its own address (&s=).
 ID_STORE = "biruni/bridge/identities"
 ID_KEEP = 24
+# the keys that phones and printed papers keep for long: their identities are never dropped to make room
+ID_LASTING = (KEY, "biruni/gps/bridge-key", "biruni/dashboard/paper-bridge-key")
 _IDS = {}
+_PASSING = {}      # identities of throwaway keys (a live share): for this run only, never stored
 
 
 def _id_new():
@@ -144,10 +147,13 @@ def identity_slot(key):
 def identity(key, settings=None):
     """This PC's identity for one bridge key: (private key as PKCS#8 b64u, pin). Kept (DPAPI) as long as the key, so
     a QR code that stays the same (Field Photos, Phone GPS, printed live papers) keeps its pin; a new key gets a new
-    identity. The newest ID_KEEP are kept. settings: another settings store (a key backup's tests); not cached."""
+    identity. The ID_KEEP used last are kept, and always those of the ID_LASTING keys (trim_identities).
+    settings: another settings store (a key backup's tests); not cached."""
     import json as _json
 
     h = identity_slot(key)
+    if h in _PASSING:
+        return _PASSING[h]
     if settings is None and h in _IDS:
         return _IDS[h]
     sk = None
@@ -164,14 +170,18 @@ def identity(key, settings=None):
             d = _json.loads(st.value(ID_STORE, "") or "{}")
         except ValueError:
             d = {}
+        if not isinstance(d, dict):
+            d = {}
         if h in d:
             sk = unprotect(d[h]) or None
         if not sk:
             sk = _id_new()
             d.pop(h, None)
             d[h] = protect(sk)
-            while len(d) > ID_KEEP:
-                d.pop(next(iter(d)))
+            trim_identities(d, st, keep=h)
+            st.setValue(ID_STORE, _json.dumps(d))
+        elif next(reversed(d)) != h:       # used now: the last to go
+            d[h] = d.pop(h)
             st.setValue(ID_STORE, _json.dumps(d))
     except Exception:  # noqa: BLE001 - no settings (a test, a script): an identity for this run only
         sk = sk or _id_new()
@@ -179,6 +189,31 @@ def identity(key, settings=None):
         return (sk, id_pin(sk))
     _IDS[h] = (sk, id_pin(sk))
     return _IDS[h]
+
+
+def trim_identities(stored, settings, keep=""):
+    """Drops from `stored` (slot -> protected key, the one used last at the end) what is over ID_KEEP, the longest
+    unused first. The identities of the keys in use for long (ID_LASTING) and `keep` always stay."""
+    from .tunnel import unprotect
+
+    if len(stored) <= ID_KEEP:
+        return
+    stay = {keep}
+    for name in ID_LASTING:
+        k = unprotect(settings.value(name, "") or "")
+        if k:
+            stay.add(identity_slot(k))
+    for h in [h for h in stored if h not in stay][:len(stored) - ID_KEEP]:
+        del stored[h]
+
+
+def passing_key():
+    """A new key for a link that dies with this run (a live share). Its identity is never stored, so it cannot push
+    out the identity of a link that phones keep."""
+    k = new_key()
+    sk = _id_new()
+    _PASSING[identity_slot(k)] = (sk, id_pin(sk))
+    return k
 
 
 def forget_cached_identities():
@@ -192,6 +227,8 @@ def forget_identity(key):
     import json as _json
 
     h = hashlib.sha256(("biruni-bridge-id:" + key).encode("ascii")).hexdigest()[:24]
+    if _PASSING.pop(h, None):
+        return
     _IDS.pop(h, None)
     try:
         from qgis.core import QgsSettings
