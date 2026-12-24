@@ -521,7 +521,11 @@ class PortalDialog(QDialog):
             return
         d = QFileDialog.getExistingDirectory(self, tr("Publish to a folder"))
         if d:
-            self.portal.publish(d)
+            try:
+                self.portal.publish(d)
+            except (core.PortalError, OSError) as e:
+                self._warn(str(e))
+                return
             QMessageBox.information(self, tr("Signed portal"), tr("Published to {0}").format(d))
 
     def _copy_link(self):

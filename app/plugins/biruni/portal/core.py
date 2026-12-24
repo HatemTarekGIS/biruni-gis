@@ -16,6 +16,8 @@ import secrets
 import shutil
 import time
 
+from .. import safe_write, swap_in
+from ..i18n import tr
 from . import crypto as C
 
 KEY = "biruni/portal/key"
@@ -197,6 +199,73 @@ def open_item(folder, index, item_id, priv):
     raise PortalError("not a member")
 
 
+# ---- folders: only a portal's own files are ever written over or removed -----------------------------------------------
+HOSTING_FILES = (".nojekyll", "CNAME", "README.md")           # a host's own files may be there already
+_IGNORED = {".git", ".gitignore", ".gitattributes", ".nojekyll", "cname", "readme.md", "license", "desktop.ini"}
+
+
+def _foreign(folder):
+    """``folder`` holds files of somebody's, more than what a web host or a repository puts there."""
+    try:
+        return any(n.lower() not in _IGNORED and not n.startswith(".biruni_tmp_") for n in os.listdir(folder))
+    except FileNotFoundError:
+        return False
+
+
+def _not_ours(folder):
+    return tr("The folder {folder} already holds other files, so nothing was changed. Choose an empty folder, or a new "
+              "subfolder such as {sub}.").format(folder=folder, sub=os.path.join(folder, "portal"))
+
+
+def _manifests(folder, index=None):
+    """The item manifests of the portal in ``folder``."""
+    try:
+        index = index or json.loads(safe_write.read_marker(folder, INDEX)["index"])
+        return [json.loads(e["m"]) for e in index["items"]]
+    except (KeyError, TypeError, ValueError):
+        return []
+
+
+def _inside_items(rel):
+    return isinstance(rel, str) and bool(re.fullmatch(r"items/i_[0-9a-f]{10}/[^/\\]+", rel))
+
+
+def _item_files(folder):
+    """The item files the portal in ``folder`` lists (relative names)."""
+    out = set()
+    for m in _manifests(folder):
+        for rel in ((m.get("file") or {}).get("path"), m.get("thumb")):
+            if _inside_items(rel):
+                out.add(rel)
+    return out
+
+
+def _linked_files(folder, box, index=None):
+    """The files in ``folder`` that the portal's own links point to by a relative address (a map service kept inside
+    the portal folder): they are copied with the portal, and never removed."""
+    out = set()
+    try:
+        index = index or json.loads(safe_write.read_marker(folder, INDEX)["index"])
+    except (KeyError, TypeError, ValueError):
+        return out
+    for m in _manifests(folder, index):
+        url = m.get("url")
+        if not url and (m.get("file") or {}).get("name") == "link.url":
+            try:
+                url = open_item(folder, index, m["id"], box).decode("utf-8")
+            except (PortalError, OSError, ValueError, KeyError):
+                continue
+        rel = str(url or "").split("#")[0].split("?")[0].replace("\\", "/").strip("/")
+        if not rel or ":" in rel or ".." in rel.split("/") or rel.split("/")[0] in ("items", "."):
+            continue
+        p = os.path.join(folder, *rel.split("/"))
+        if os.path.isfile(p):
+            out.add(rel)
+        elif os.path.isdir(p):
+            out |= {f"{rel}/{f}" for f in swap_in.files(p) if ".biruni_tmp_" not in f}
+    return out
+
+
 # ---- the owner's side ---------------------------------------------------------------------------------------------------
 class Portal:
     """A portal folder opened by its owner (``seed`` = the portal key; this user's by default)."""
@@ -214,6 +283,8 @@ class Portal:
         seed = seed or my_seed()
         if os.path.exists(os.path.join(folder, INDEX)):
             raise PortalError("a portal already exists in this folder")
+        if _foreign(folder):        # the portal folder is published as it is: it starts empty
+            raise PortalError(_not_ours(folder))
         os.makedirs(os.path.join(folder, "items"), exist_ok=True)
         idx = {"v": 1, "kind": "biruni-portal", "id": new_id("p"), "name": str(name or "")[:120],
                "about": str(about or "")[:2000],
@@ -253,18 +324,39 @@ class Portal:
         return doc
 
     def publish(self, dest):
-        """Copy the portal (as it is: signed, sealed) to another folder - a gh-pages worktree, a share, a stick."""
-        if os.path.abspath(dest) == os.path.abspath(self.folder):
+        """Copy the portal (as it is: signed, sealed) to another folder - a gh-pages worktree, a share, a stick.
+
+        ``dest`` is empty, new, or holds this portal already; only the portal's own files are written there or
+        removed from there, and the old copy stays whole when anything fails."""
+        if safe_write.real(dest) == safe_write.real(self.folder):
             return dest
-        shutil.copytree(self.folder, dest, dirs_exist_ok=True,
-                        ignore=shutil.ignore_patterns("*.tmp"))
-        # items removed here are removed there too
-        keep = {self._m(it)["id"] for it in self.index["items"]}
-        items = os.path.join(dest, "items")
-        for d in os.listdir(items) if os.path.isdir(items) else []:
-            if d not in keep:
-                shutil.rmtree(os.path.join(items, d), ignore_errors=True)
+        state = safe_write.folder_state(dest, INDEX, lambda d: json.loads(d["index"])["id"] == self.index["id"])
+        if state == "foreign" and _foreign(dest):
+            raise PortalError(_not_ours(dest))
+        old = _item_files(dest) if state == "ours" else set()
+        own = _item_files(self.folder) | {INDEX, SCRIPT, "index.html"}
+        own |= {n for n in HOSTING_FILES if os.path.isfile(os.path.join(self.folder, n))
+                and not os.path.exists(os.path.join(dest, n))}
+        linked = self._linked_files()
+        was_linked = _linked_files(dest, self._box) if state == "ours" else set()
+        new = {r for r in own | linked if os.path.isfile(os.path.join(self.folder, *r.split("/")))}
+        replaced = old | was_linked | ({INDEX, SCRIPT, "index.html"} if state == "ours" else set())
+        mine = sorted(r for r in new - replaced if os.path.exists(os.path.join(dest, *r.split("/"))))
+        if mine:
+            raise PortalError(tr("{file} in the folder does not belong to this portal and would be replaced. Move it, "
+                                 "or choose another folder. Nothing was changed.").format(file=mine[0]))
+        os.makedirs(dest, exist_ok=True)
+        with swap_in.staging(dest) as stage:
+            for rel in new:
+                to = os.path.join(stage, *rel.split("/"))
+                os.makedirs(os.path.dirname(to), exist_ok=True)
+                shutil.copy2(os.path.join(self.folder, *rel.split("/")), to)
+            # items removed here are removed there too
+            swap_in.swap_in(stage, dest, remove=old - new)
         return dest
+
+    def _linked_files(self):
+        return _linked_files(self.folder, self._box, self.index)
 
     # -- items ---------------------------------------------------------------------------------------------------------
     @staticmethod
