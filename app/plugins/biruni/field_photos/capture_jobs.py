@@ -516,6 +516,11 @@ def export_job_report_dialog(store, job_id, records=(), iface=None, parent=None,
 
     try:
         res = write_report(path, model, map_image=map_img, progress=_on_progress)
+    except OSError as e:
+        QgsMessageLog.logMessage(f"field photos: report for {job_id} was not written: {e!r}", "Biruni GIS",
+                                 Qgis.MessageLevel.Warning)
+        QMessageBox.warning(parent, tr("Capture Job Report"), str(e))
+        return None
     finally:
         dlg.setValue(100)
         dlg.close()
@@ -919,7 +924,14 @@ class JobsDialog(QDialog):
         from .archive import archive_notes, build_job_archive
 
         ledger = getattr(getattr(self.server, "store", None), "ledger", None)
-        res = build_job_archive(self.store, jid, records=self.records, ledger=ledger, iface=self.iface)
+        try:
+            res = build_job_archive(self.store, jid, records=self.records, ledger=ledger, iface=self.iface)
+        except OSError as e:
+            QgsMessageLog.logMessage(f"field photos: archive for {jid} could not be built: {e!r}", "Biruni GIS",
+                                     Qgis.MessageLevel.Warning)
+            self.status_lbl.setText(str(e))
+            QMessageBox.warning(self, self.windowTitle(), str(e))
+            return None
         from .archive_drive import schedule_after_archive
 
         schedule_after_archive(self.store, jid, res, ledger)

@@ -20,29 +20,30 @@ def check(ok, msg):
         FAILS.append(msg)
 
 
-short = {"item": "Pole", "mode": "auto", "completed_label": "yes"}
-long_ = {"item": "Building 4 / Floor 2 / East wing / Electrical room / Panel B / Breaker 17 corner", "mode": "required",
-         "completed_label": "yes"}
-check(cr._pq_row_lines(short) == 1, "a short row is one line")
-check(cr._pq_row_lines(long_) in (2, 3), f"a long path wraps ({cr._pq_row_lines(long_)})")
-check(cr._pq_row_lines({"item": "x" * 2000}) == 3, "wrapping is capped at 3 lines like the drawing")
+def model_with(rows):
+    stats = {"repeat_rows": [], "choice_rows": [], "number_rows": [], "section_photo_rows": [], "extra_photos": 0,
+             "total_photos": 0, "position_quality_rows": rows, "missing_and_skipped": []}
+    return {"stats": stats}
 
-# height used per page stays within the drawable area for every page
-max_h = cr.A4_H - 2 * cr.MARGIN - 36.0
-for rows in ([short] * 40, [long_] * 40, [short, long_] * 25):
-    chunks = []
-    cur, lines = [], 0
-    for r in rows:
-        n = cr._pq_row_lines(r)
-        if cur and lines + n > 18:
-            chunks.append(cur)
-            cur, lines = [], 0
-        cur.append(r)
-        lines += n
-    chunks.append(cur)
-    worst = max(14.0 + 6.8 + sum(cr._pq_row_lines(r) for r in c) * 6.8 for c in chunks)
-    check(worst <= max_h and sum(len(c) for c in chunks) == len(rows),
-          f"{len(rows)} rows fit in {len(chunks)} blocks, tallest {worst:.0f} of {max_h:.0f} mm")
+
+def row(n, item):
+    return {"item": f"{item} {n}", "mode": "required", "completed_label": "yes", "readings": 8, "spread": 0.5,
+            "best_accuracy": 2.0, "duration": 12.0}
+
+
+short = "Pole"
+long_ = "Building 4 / Floor 2 / East wing / Electrical room / Panel B / Breaker 17 corner"
+endless = "word " * 400
+
+# every row is on a page, whole, and no page is taller than the drawable area
+for name, items in (("short", [short] * 80), ("long", [long_] * 80), ("endless", [short, endless] * 5)):
+    rows = [row(i, item) for i, item in enumerate(items)]
+    pages = cr._build_stats_pages(model_with(rows), rtl=False)
+    parts = [part for page in pages for kind, part in page if kind == "position_quality"]
+    got = " ".join(line for part in parts for cells, _h, _s in part for line, _d in cells[0]).split()
+    check(got == " ".join(r["item"] for r in rows).split(), f"{name}: every word of every row is laid out once")
+    worst = max(sum(h for _k, part in page for _c, h, _s in part) for page in pages)
+    check(worst <= cr._BOTTOM - cr._TOP, f"{name}: {len(pages)} pages, tallest rows {worst:.0f} mm")
 
 app.exitQgis()
 print("ALL PASS" if not FAILS else f"{len(FAILS)} FAILED")

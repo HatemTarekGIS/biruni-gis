@@ -377,14 +377,14 @@ def test_pdf_written_ar_rtl():
 
     planned = cr.plan_report_pages(model, map_image=map_img)
     # Expected pages:
-    # 1 Cover + 1 Map + 1 Stats + Photo pages (Facades:1, Entrance:1, Stairs:1, Roof:1, Floor 28 photos -> 5 pages, Services:1) + 1 Appendix + 1 Signatures = 15 pages
+    # 1 Cover + 1 Map + 1 Stats + Photo pages (Facades:1, Entrance:1, Stairs:1, Roof:1, Floor 28 photos -> 5 pages, Services:1) + 1 Appendix + 1 Signatures = 15 pages, and 5 pages of item data (answers and notes)
     expected_pages = len(planned)
     sample_pdf_path = os.path.join(SCRATCH_DIR, "sample_report_ar.pdf")
     res = cr.write_report(sample_pdf_path, model, map_image=map_img, lang="ar")
 
     check(os.path.isfile(sample_pdf_path) and os.path.getsize(sample_pdf_path) > 20_000,
           f"pdf_written_ar_rtl: sample_report_ar.pdf written ({os.path.getsize(sample_pdf_path):,} bytes)")
-    check(res["pages"] == expected_pages and expected_pages == 15,
+    check(res["pages"] == expected_pages and expected_pages == 20,
           f"pdf_written_ar_rtl: page count matches expected ({res['pages']} pages)")
 
     # Render page 1 (cover), stats page, and first photo page through the same draw function to PNGs in SCRATCH_DIR
