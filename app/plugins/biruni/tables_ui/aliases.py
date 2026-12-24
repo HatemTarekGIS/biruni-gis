@@ -9,6 +9,8 @@ LABELS = dict(photo_id="Photo number", photo="Photo", taken="Taken at", kind="Ki
               level_id="Level", unit_id="Room", seen="Last seen")
 TECHNICAL = {"gnss_class", "gnss_sats", "gnss_l5", "gnss_cn0", "gnss_hdop", "acc68_m", "acc95_m", "gnss_flags"}
 TABLES = {"field_photos", "field_team_track"}
+# set only on layers Biruni creates (not by styling or other work on the user's own layers)
+OWN_LAYERS = ("biruni/field-team", "biruni/volatile", "biruni/gps-role", "biruni/gnss-post-points")
 
 
 def apply(layer):
@@ -18,10 +20,10 @@ def apply(layer):
     if layer.providerType() != "memory":
         uri = QgsProviderRegistry.instance().decodeUri(layer.providerType(), layer.source())
         name = uri.get("layerName") or uri.get("table") or name
-    if name not in TABLES and not any(k.startswith("biruni/") for k in layer.customPropertyKeys()):
-        return
     fields = layer.fields()
     names = fields.names()
+    if name not in TABLES and "photo_id" not in names and not set(OWN_LAYERS).intersection(layer.customPropertyKeys()):
+        return
     for i, field in enumerate(fields):
         label = LABELS.get(field.name())
         if field.name() == "name" and (name == "field_team_track" or "seen" in names):
