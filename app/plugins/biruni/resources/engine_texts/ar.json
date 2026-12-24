@@ -15047,9 +15047,6 @@
  "CrsWidgetWrapper": {
   "Select CRS": "اختيار نظام الإحداثيات"
  },
- "DBManagerPlugin": {
-  "The DB Manager plugin will be removed in a future QGIS release. Please install the \"DB Manager (community)\" replacement plugin instead.": "The DB Manager plugin will be removed in a future Biruni release. Please install the \"DB Manager (community)\" replacement plugin instead."
- },
  "DatasetIdentify": {
   "Output file": "ملف الناتج"
  },
@@ -15202,14 +15199,12 @@
   "Show Details...": "إظهار التفاصيل..."
  },
  "QObject": {
-  "A valid QGIS expression string, e.g \"road_name\" = 'MAIN RD'": "A valid Biruni expression string, e.g \"road_name\" = 'MAIN RD'",
   "Add autoincremental field": "إضافة حقل ترقيم تلقائي",
   "Add geometry attributes": "إضافة سمات الشكل الهندسي",
   "Affine transform": "تحويل تآلفي",
   "Aggregate": "تجميع",
   "Aggregated": "الناتج بعد التجميع",
   "Aggregates": "دوال التجميع",
-  "An existing QGIS authentication ID string": "An existing Biruni authentication ID string",
   "Aspect": "اتجاه الميل",
   "Assign projection": "تعيين نظام الإحداثيات",
   "Basic statistics for fields": "إحصاءات أساسية للحقول",
@@ -15220,13 +15215,6 @@
   "Buffered": "الناتج بعد التطبيق",
   "By comparing to": "بالمقارنة مع",
   "By comparing to the features from": "بالمقارنة مع العناصر من",
-  "Calculates the result of a QGIS expression and makes it available for use in other parts of the model.": "Calculates the result of a Biruni expression and makes it available for use in other parts of the model.",
-  "Calculating %1 requires a QGIS build based on SFCGAL 2.1 or later": "Calculating %1 requires a Biruni build based on SFCGAL 2.1 or later",
-  "Calculating a helmert transformation requires a QGIS build based GSL": "Calculating a helmert transformation requires a Biruni build based GSL",
-  "Calculating a projective transformation requires a QGIS build based GSL": "Calculating a projective transformation requires a Biruni build based GSL",
-  "Calculating concaveHull requires a QGIS build based on GEOS 3.11 or later": "Calculating concaveHull requires a Biruni build based on GEOS 3.11 or later",
-  "Calculating concaveHullOfPolygons requires a QGIS build based on GEOS 3.11 or later": "Calculating concaveHullOfPolygons requires a Biruni build based on GEOS 3.11 or later",
-  "Calculating constrainedDelaunayTriangulation requires a QGIS build based on GEOS 3.11 or later": "Calculating constrainedDelaunayTriangulation requires a Biruni build based on GEOS 3.11 or later",
   "Cancel": "إلغاء",
   "Cartography": "الرسم الخرائطي",
   "Centroids": "المراكز الهندسية",
@@ -15244,8 +15232,6 @@
   "Create points layer from table": "إنشاء طبقة نقاط من جدول",
   "Create spatial index": "إنشاء فهرس مكاني",
   "Creates a selection in a vector layer based on the spatial relationship with features in an additional layer.": "ينشئ تحديدًا في طبقة متجهة بناءً على العلاقة المكانية مع عناصر في طبقة إضافية.",
-  "Creates a style database by extracting all symbols, color ramps, text formats and label settings from a QGIS project.": "Creates a style database by extracting all symbols, color ramps, text formats and label settings from a Biruni project.",
-  "Creates a vector layer that only contains features matching a QGIS expression from an input layer.": "Creates a vector layer that only contains features matching a Biruni expression from an input layer.",
   "Delete duplicate geometries": "حذف الأشكال الهندسية المكررة",
   "Densified": "الناتج بعد التكثيف",
   "Densify by interval": "تكثيف حسب الفاصل",
@@ -15265,7 +15251,6 @@
   "Explode lines": "تفكيك الخطوط",
   "Exploded": "الناتج بعد التفكيك",
   "Export print layout as PDF": "تصدير تخطيط الطباعة بصيغة PDF",
-  "Exports a vector layer to a SpatiaLite database, creating a new table.\n\nPrior to this a connection between QGIS and the SpatiaLite database has to be created (for example through the QGIS Browser panel).": "Exports a vector layer to a SpatiaLite database, creating a new table.\n\nPrior to this a connection between Biruni and the SpatiaLite database has to be created (for example through the Biruni Browser panel).",
   "Expression": "التعبير",
   "Extend lines": "تمديد الخطوط",
   "Extended": "الناتج بعد التمديد",
@@ -15298,7 +15283,6 @@
   "Grid extent": "نطاق الشبكة",
   "Grid size": "حجم الشبكة",
   "Group by expression (NULL to group all features)": "التجميع حسب تعبير (NULL لتجميع كل العناصر)",
-  "HTML items cannot be rendered because this QGIS install was built without WebKit support. These items will be missing from the export.": "HTML items cannot be rendered because this Biruni install was built without WebKit support. These items will be missing from the export.",
   "HTML report": "تقرير HTML",
   "Hillshade": "تظليل التضاريس",
   "Horizontal spacing": "التباعد الأفقي",
@@ -15348,8 +15332,6 @@
   "Name for the feature identifier column": "اسم عمود معرّف العنصر",
   "Nearest neighbour": "أقرب جار",
   "New field name": "اسم الحقل الجديد",
-  "No QGIS auth method plugins found in:\n%1\n": "No Biruni auth method plugins found in:\n%1\n",
-  "No authentication methods can be used. Check your QGIS installation": "No authentication methods can be used. Check your Biruni installation",
   "Non-matching": "غير المطابقة",
   "Number of joined features from input table": "عدد العناصر المربوطة من الجدول المُدخل",
   "Number of unique values": "عدد القيم الفريدة",
@@ -15372,12 +15354,6 @@
   "Points from table": "النقاط المنشأة من الجدول",
   "Points to path": "نقاط إلى مسار",
   "Polygonize": "خطوط إلى مضلعات (إغلاق المساحات)",
-  "QGIS PDAL provider": "Biruni PDAL provider",
-  "QGIS QML Style": "QML Style",
-  "QGIS can display the actual points of a virtual point cloud only if the referenced point cloud files are in COPC or EPT format.": "Biruni can display the actual points of a virtual point cloud only if the referenced point cloud files are in COPC or EPT format.",
-  "QGIS geometry cannot be converted to a GEOS geometry": "Biruni geometry cannot be converted to a GEOS geometry",
-  "QGIS geometry type %1 is not supported by GDAL": "Biruni geometry type %1 is not supported by GDAL",
-  "QGIS native provider": "Biruni native provider",
   "QGIS starting in non-interactive mode not supported.\nYou are seeing this message most likely because you have no DISPLAY environment variable set.\n": "Biruni تبدأ في الوضع غير التبادلي غير معتمد.\n ترى هذه الرسالة على الأرجح لأنك لم تفعل عرض مجموعة البيئة المتغيرة.\n",
   "Random points in polygons": "نقاط عشوائية في المضلعات",
   "Raster analysis": "التحليل الشبكي",
@@ -15393,8 +15369,6 @@
   "Remaining fields": "الحقول المتبقية",
   "Rename field": "إعادة تسمية الحقل",
   "Renamed": "الناتج بعد إعادة التسمية",
-  "Rendering PDF requires a QGIS build with PDF4Qt library support": "Rendering PDF requires a Biruni build with PDF4Qt library support",
-  "Rendering web pages requires a QGIS build with PDF4Qt library support": "Rendering web pages requires a Biruni build with PDF4Qt library support",
   "Repair method": "طريقة الإصلاح",
   "Reproject layer": "إعادة إسقاط الطبقة",
   "Reprojected": "المُعاد إسقاطه",
@@ -15414,10 +15388,8 @@
   "Select within distance": "تحديد ضمن مسافة",
   "Selected (attribute)": "المحدد (حسب السمة)",
   "Selection attribute": "سمة التحديد",
-  "Selects features from a vector layer based on a QGIS expression.": "Selects features from a vector layer based on a Biruni expression.",
   "Set layer style": "ضبط نمط الطبقة",
   "Simplified": "الناتج بعد التبسيط",
-  "Simplifying coverages requires a QGIS build based on GEOS 3.12 or later": "Simplifying coverages requires a Biruni build based on GEOS 3.12 or later",
   "Single parts": "المفردات",
   "Slope": "الانحدار",
   "Smooth": "تنعيم",
@@ -15426,7 +15398,6 @@
   "Snapped geometry": "الشكل الهندسي بعد المحاذاة",
   "Sort ascending": "ترتيب تصاعدي",
   "Sort nulls first": "وضع القيم الفارغة أولًا",
-  "Specify the underlying format in which data are stored for VPC output.\nSelect COPC if you need to render the output VPC in QGIS. LAZ/LAS may be faster to process, however only allow rendering of the point cloud extents.": "Specify the underlying format in which data are stored for VPC output.\nSelect COPC if you need to render the output VPC in Biruni. LAZ/LAS may be faster to process, however only allow rendering of the point cloud extents.",
   "Split": "المقسوم",
   "Split vector layer": "تقسيم طبقة متجهة",
   "Split with lines": "تقسيم بالخطوط",
@@ -15437,42 +15408,13 @@
   "Table field 2": "حقل الجدول الثاني",
   "Target CRS": "نظام الإحداثيات الهدف",
   "Temporary Output": "ناتج مؤقت",
-  "The \"extend to the polygon boundary\" option requires a QGIS build based on SFCGAL 2.3 or later.": "The \"extend to the polygon boundary\" option requires a Biruni build based on SFCGAL 2.3 or later.",
-  "The VPC file will contain LAS or LAZ files. Such files cannot be properly rendered in QGIS, only the point cloud extents will be displayed. Use COPC as VPC Output Format for proper rendering.": "The VPC file will contain LAS or LAZ files. Such files cannot be properly rendered in Biruni, only the point cloud extents will be displayed. Use COPC as VPC Output Format for proper rendering.",
-  "The input layers contain LAZ or LAS files. The resulting VPC layer data will be not displayed in QGIS.": "The input layers contain LAZ or LAS files. The resulting VPC layer data will be not displayed in Biruni.",
-  "The keep collapsed option for making geometries valid requires a QGIS build based on GEOS 3.10 or later": "The keep collapsed option for making geometries valid requires a Biruni build based on GEOS 3.10 or later",
-  "The structured method to make geometries valid requires a QGIS build based on GEOS 3.10 or later": "The structured method to make geometries valid requires a Biruni build based on GEOS 3.10 or later",
-  "There was an error loading a plugin. The following diagnostic information may help the QGIS developers resolve the issue:\n%1.": "There was an error loading a plugin. The following diagnostic information may help the Biruni developers resolve the issue:\n%1.",
-  "This QGIS build does not include the PDAL library dependency required for opening LAS or LAZ point clouds.": "This Biruni build does not include the PDAL library dependency required for opening LAS or LAZ point clouds.",
-  "This algorithm calculates the result of a QGIS expression and makes it available for use in other parts of the model.": "This algorithm calculates the result of a Biruni expression and makes it available for use in other parts of the model.",
-  "This algorithm combines multiple QGIS style databases into a single style database. If any symbols exist with duplicate names between the different source databases these will be renamed to have unique names in the output combined database.": "This algorithm combines multiple Biruni style databases into a single style database. If any symbols exist with duplicate names between the different source databases these will be renamed to have unique names in the output combined database.",
-  "This algorithm creates a new vector layer that only contains matching features from an input layer. The criteria for adding features to the resulting layer is based on a QGIS expression.\n\nFor help with QGIS expression functions, see the inbuilt help for specific functions which is available in the expression builder.": "This algorithm creates a new vector layer that only contains matching features from an input layer. The criteria for adding features to the resulting layer is based on a Biruni expression.\n\nFor help with Biruni expression functions, see the inbuilt help for specific functions which is available in the expression builder.",
-  "This algorithm creates a selection in a vector layer. The criteria for selecting features is based on a QGIS expression.\n\nFor help with QGIS expression functions, see the inbuilt help for specific functions which is available in the expression builder.": "This algorithm creates a selection in a vector layer. The criteria for selecting features is based on a Biruni expression.\n\nFor help with Biruni expression functions, see the inbuilt help for specific functions which is available in the expression builder.",
   "This algorithm creates a selection in a vector layer. The criteria for selecting features is based on the spatial relationship between each feature and the features in an additional layer.": "تنشئ هذه الخوارزمية تحديدًا في طبقة متجهة. ويعتمد معيار تحديد العناصر على العلاقة المكانية بين كل عنصر والعناصر الموجودة في طبقة إضافية.",
-  "This algorithm exports a vector layer to a PostgreSQL database, creating a new table.\n\nPrior to this a connection between QGIS and the PostgreSQL database has to be created (for example through the QGIS Browser panel).": "This algorithm exports a vector layer to a PostgreSQL database, creating a new table.\n\nPrior to this a connection between Biruni and the PostgreSQL database has to be created (for example through the Biruni Browser panel).",
-  "This algorithm extracts all style objects (including symbols, color ramps, text formats and label settings) from a QGIS project.\n\nThe extracted symbols are saved to a QGIS style database (XML format), which can be managed and imported via the Style Manager dialog.": "This algorithm extracts all style objects (including symbols, color ramps, text formats and label settings) from a Biruni project.\n\nThe extracted symbols are saved to a Biruni style database (XML format), which can be managed and imported via the Style Manager dialog.",
-  "This algorithm performs a SQL database query on a PostgreSQL database connected to QGIS and loads the query results as a new layer.": "This algorithm performs a SQL database query on a PostgreSQL database connected to Biruni and loads the query results as a new layer.",
-  "This algorithm performs a validity check on the geometries of a vector layer.\n\nThe geometries are classified in three groups (valid, invalid and error), and a vector layer is generated with the features in each of these categories.\n\nBy default the algorithm uses the strict OGC definition of polygon validity, where a polygon is marked as invalid if a self-intersecting ring causes an interior hole. If the 'Ignore ring self intersections' option is checked, then this rule will be ignored and a more lenient validity check will be performed.\n\nThe GEOS method is faster and performs better on larger geometries, but is limited to only returning the first error encountered in a geometry. The QGIS method will be slower but reports all errors encountered in the geometry, not just the first.": "This algorithm performs a validity check on the geometries of a vector layer.\n\nThe geometries are classified in three groups (valid, invalid and error), and a vector layer is generated with the features in each of these categories.\n\nBy default the algorithm uses the strict OGC definition of polygon validity, where a polygon is marked as invalid if a self-intersecting ring causes an interior hole. If the 'Ignore ring self intersections' option is checked, then this rule will be ignored and a more lenient validity check will be performed.\n\nThe GEOS method is faster and performs better on larger geometries, but is limited to only returning the first error encountered in a geometry. The Biruni method will be slower but reports all errors encountered in the geometry, not just the first.",
-  "This algorithm requires a QGIS build based on GEOS 3.11 or later": "This algorithm requires a Biruni build based on GEOS 3.11 or later",
-  "This algorithm requires a QGIS installation with PDAL support enabled.": "This algorithm requires a Biruni installation with PDAL support enabled.",
-  "This algorithm requires a QGIS installation with Qt process feature enabled": "This algorithm requires a Biruni installation with Qt process feature enabled",
-  "This algorithm sets a vector layer's renderer to a categorized renderer using matching symbols from a style database. If no style file is specified, symbols from the user's current style library are used instead.\n\nThe specified expression (or field name) is used to create categories for the renderer. A category will be created for each unique value within the layer.\n\nEach category is individually matched to the symbols which exist within the specified QGIS XML style database. Whenever a matching symbol name is found, the category's symbol will be set to this matched symbol.\n\nThe matching is case-insensitive by default, but can be made case-sensitive if required.\n\nOptionally, non-alphanumeric characters in both the category value and symbol name can be ignored while performing the match. This allows for greater tolerance when matching categories to symbols.\n\nIf desired, tables can also be output containing lists of the categories which could not be matched to symbols, and symbols which were not matched to categories.": "This algorithm sets a vector layer's renderer to a categorized renderer using matching symbols from a style database. If no style file is specified, symbols from the user's current style library are used instead.\n\nThe specified expression (or field name) is used to create categories for the renderer. A category will be created for each unique value within the layer.\n\nEach category is individually matched to the symbols which exist within the specified Biruni XML style database. Whenever a matching symbol name is found, the category's symbol will be set to this matched symbol.\n\nThe matching is case-insensitive by default, but can be made case-sensitive if required.\n\nOptionally, non-alphanumeric characters in both the category value and symbol name can be ignored while performing the match. This allows for greater tolerance when matching categories to symbols.\n\nIf desired, tables can also be output containing lists of the categories which could not be matched to symbols, and symbols which were not matched to categories.",
-  "This algorithm sorts a vector layer according to an expression. Be careful, it might not work as expected with some providers, the order might not be kept every time.\n\nFor help with QGIS expression functions, see the inbuilt help for specific functions which is available in the expression builder.": "This algorithm sorts a vector layer according to an expression. Be careful, it might not work as expected with some providers, the order might not be kept every time.\n\nFor help with Biruni expression functions, see the inbuilt help for specific functions which is available in the expression builder.",
-  "This algorithm updates existing geometries (or creates new geometries) for input features by use of a QGIS expression. This allows complex geometry modifications which can utilize all the flexibility of the QGIS expression engine to manipulate and create geometries for output features.\n\nFor help with QGIS expression functions, see the inbuilt help for specific functions which is available in the expression builder.": "This algorithm updates existing geometries (or creates new geometries) for input features by use of a Biruni expression. This allows complex geometry modifications which can utilize all the flexibility of the Biruni expression engine to manipulate and create geometries for output features.\n\nFor help with Biruni expression functions, see the inbuilt help for specific functions which is available in the expression builder.",
-  "This operation requires a QGIS build based SFCGAL.": "This operation requires a Biruni build based SFCGAL.",
-  "This operation requires a QGIS build based on SFCGAL 2.1 or later": "This operation requires a Biruni build based on SFCGAL 2.1 or later",
-  "This operation requires a QGIS build based on SFCGAL 2.3 or later": "This operation requires a Biruni build based on SFCGAL 2.3 or later",
-  "This processing algorithm requires a QGIS installation with SFCGAL support enabled. Please use a version of QGIS that includes SFCGAL.": "This processing algorithm requires a Biruni engine installation with SFCGAL support enabled. Please use a version of the Biruni engine that includes SFCGAL.",
   "Tolerance": "السماحية",
-  "Too many files opened (%1). Cannot open %2. You may raise the limit with the 'ulimit -n number_of_files' command before starting QGIS.": "Too many files opened (%1). Cannot open %2. You may raise the limit with the 'ulimit -n number_of_files' command before starting Biruni.",
   "Transect": "مقاطع عرضية",
   "Translate": "إزاحة (نقل)",
   "Unique ID fields": "حقول المعرّف الفريد",
   "Unique values": "القيم الفريدة",
   "Unjoinable features from first layer": "عناصر الطبقة الأولى التي تعذّر ربطها",
-  "Updates existing geometries (or creates new geometries) for input features by use of a QGIS expression.": "Updates existing geometries (or creates new geometries) for input features by use of a Biruni expression.",
-  "Using %1 requires a QGIS build based on SFCGAL 2.1 or later": "Using %1 requires a Biruni build based on SFCGAL 2.1 or later",
-  "Validating coverages requires a QGIS build based on GEOS 3.12 or later": "Validating coverages requires a Biruni build based on GEOS 3.12 or later",
   "Value": "القيمة",
   "Vector creation": "إنشاء المتجهات",
   "Vector general": "المتجهات: عام",
@@ -15483,12 +15425,10 @@
   "Vertical spacing": "التباعد الرأسي",
   "Vertices": "الرؤوس",
   "Voronoi polygons": "مضلعات فورونوي",
-  "When enabled, all the individual files in the virtual point cloud will also be converted to COPC format to allow rendering of their points in QGIS.\nWhen disabled, the format of each individual file will be preserved. This is faster, however only the extent will be rendered for files using formats other than COPC and EPT.": "When enabled, all the individual files in the virtual point cloud will also be converted to COPC format to allow rendering of their points in Biruni.\nWhen disabled, the format of each individual file will be preserved. This is faster, however only the extent will be rendered for files using formats other than COPC and EPT.",
   "Where the features (geometric predicate)": "حيث تكون العناصر (العلاقة المكانية)",
   "Z factor": "معامل Z",
   "Zonal Statistics": "إحصاءات النطاقات",
-  "Zonal statistics": "إحصاءات النطاقات",
-  "expression:SOME EXPRESSION to use a data defined value calculated using a custom QGIS expression": "expression:SOME EXPRESSION to use a data defined value calculated using a custom Biruni expression"
+  "Zonal statistics": "إحصاءات النطاقات"
  },
  "QPlatformTheme": {
   "Abort": "إيقاف",
@@ -15527,12 +15467,9 @@
   "Cancel": "إلغاء",
   "Layers": "الطبقات",
   "QGIS": "Biruni",
-  "QGIS - %1 ('%2')": "('%2') %1 - Biruni",
   "QGIS Authentication": "مصادقة Biruni",
   "Ready": "جاهز",
-  "Running": "الإصدار الجاري تشغيله",
-  "Running QGIS in a Wayland session will result in a degraded experience due to limitations in the underlying Qt library and current versions of the Wayland protocol.": "Running the Biruni engine in a Wayland session will result in a degraded experience due to limitations in the underlying Qt library and current versions of the Wayland protocol.",
-  "This project file was saved by QGIS version %1. When saving this project file, QGIS will update it to version %2, possibly rendering it unusable with older versions of QGIS.": "This project file was saved by Biruni engine version %1. When saving this project file, Biruni engine will update it to version %2, possibly rendering it unusable with older versions of the Biruni engine."
+  "Running": "الإصدار الجاري تشغيله"
  },
  "Qgs3DAlgorithms": {
   "QGIS (3D)": "Biruni (ثلاثي الأبعاد)"
@@ -15544,9 +15481,6 @@
  },
  "QgsAbstractFileContentSourceLineEdit": {
   "Select File…": "اختيار ملف…"
- },
- "QgsAdvancedSettingsWidgetBase": {
-  "<html><head/><body><p>Changes on this page are dangerous and can break your QGIS installation in various ways. Any change you make is applied immediately, without clicking the <span style=\" font-style:italic;\">OK</span> button.</p></body></html>": "<html><head/><body><p>Changes on this page are dangerous and can break your Biruni installation in various ways. Any change you make is applied immediately, without clicking the <span style=\" font-style:italic;\">OK</span> button.</p></body></html>"
  },
  "QgsAppLayerTreeViewMenuProvider": {
   "Add Layer Notes…": "إضافة ملاحظات للطبقة…",
@@ -15564,9 +15498,6 @@
   "Set &Project CRS from Layer": "ضبط نظام إحداثيات ال&مشروع من الطبقة",
   "Set Layer Scale &Visibility…": "ضبط مدى &ظهور الطبقة بالمقياس…",
   "Show &Labels": "إظهار ال&تسميات"
- },
- "QgsAttributeActionPropertiesDialogBase": {
-  "Enter the name of an action here. The name should be unique (QGIS will make it unique if necessary).": "Enter the name of an action here. The name should be unique (Biruni will make it unique if necessary)."
  },
  "QgsAttributeForm": {
   "&Flash Features": "&وميض العناصر",
@@ -15607,15 +15538,6 @@
   "Toggle multi edit mode": "تبديل وضع التحرير المتعدد",
   "Zoom map to the selected rows (Ctrl+J)": "قرّب الخريطة إلى الصفوف المحددة (Ctrl+J)"
  },
- "QgsAttributesFormProperties": {
-  "QGIS forms can have a Python function that is called when the form is opened.\nUse this function to add extra logic to your forms.": "Biruni forms can have a Python function that is called when the form is opened.\nUse this function to add extra logic to your forms."
- },
- "QgsAuthOAuth2Edit": {
-  "Defined configurations are JSON-formatted files, with a single configuration per file. This allows configurations to be swapped out via filesystem tools without affecting user configurations. It is recommended to use the Configure tab’s export function, then edit the resulting file. See QGIS documentation for further details.": "Defined configurations are JSON-formatted files, with a single configuration per file. This allows configurations to be swapped out via filesystem tools without affecting user configurations. It is recommended to use the Configure tab’s export function, then edit the resulting file. See Biruni documentation for further details."
- },
- "QgsAuthSettingsWidget": {
-  "Configurations store encrypted credentials in the QGIS authentication storage.": "Configurations store encrypted credentials in the Biruni authentication storage."
- },
  "QgsBrowserWidget": {
   "Type here to filter visible items…": "اكتب هنا لتصفية العناصر الظاهرة…"
  },
@@ -15652,14 +15574,8 @@
  "QgsCoordinateReferenceSystemModel": {
   "Projected": "مسقط"
  },
- "QgsCptCityColorRampDialog": {
-  "Error - cpt-city gradient files not found.\n\nYou have two means of installing them:\n\n1) Install the \"Color Ramp Manager\" python plugin (you must enable Experimental plugins in the plugin manager) and use it to download latest cpt-city package.\nYou can install the entire cpt-city archive or a selection for QGIS.\n\n2) Download the complete archive (in svg format) and unzip it to your QGIS settings directory [%1] .\n\nThis file can be found at [%2]\nand current file is [%3]": "Error - cpt-city gradient files not found.\n\nYou have two means of installing them:\n\n1) Install the \"Color Ramp Manager\" python plugin (you must enable Experimental plugins in the plugin manager) and use it to download latest cpt-city package.\nYou can install the entire cpt-city archive or a selection for Biruni.\n\n2) Download the complete archive (in svg format) and unzip it to your Biruni settings directory [%1] .\n\nThis file can be found at [%2]\nand current file is [%3]"
- },
  "QgsCredentialDialog": {
   "Cancel": "إلغاء"
- },
- "QgsDateTimeEditWrapper": {
-  "The usual date/time widget QDateTimeEdit cannot be configured to allow NULL values. For that the QGIS custom widget QgsDateTimeEdit needs to be used.": "The usual date/time widget QDateTimeEdit cannot be configured to allow NULL values. For that the Biruni custom widget QgsDateTimeEdit needs to be used."
  },
  "QgsDelimitedTextSourceSelectBase": {
   "Cancel": "إلغاء",
@@ -15685,21 +15601,16 @@
   "Cancel": "إلغاء"
  },
  "QgsExpressionBuilderWidget": {
-  "Loads or updates functions from current script file in QGIS.\n\nNote the functions will only be stored when saving the project.": "Loads or updates functions from current script file in Biruni.\n\nNote the functions will only be stored when saving the project.",
-  "Loads or updates functions from current script file in QGIS.\n\nSaved scripts are auto loaded on QGIS startup.": "Loads or updates functions from current script file in Biruni.\n\nSaved scripts are auto loaded on Biruni startup.",
-  "Saves current script file and loads or updates its functions in QGIS.\n\nSaved scripts are auto loaded on QGIS startup.": "Saves current script file and loads or updates its functions in Biruni.\n\nSaved scripts are auto loaded on Biruni startup.",
   "Show Help": "إظهار المساعدة"
  },
  "QgsExpressionBuilderWidgetBase": {
   "Add current expression to user expressions": "أضف التعبير الحالي إلى تعابير المستخدم",
   "Clear the expression editor": "امسح محرر التعبير",
-  "Create a new function file based on the template file.\n\nChange the name of the script and save to allow QGIS to auto load on startup.": "Create a new function file based on the template file.\n\nChange the name of the script and save to allow Biruni to auto load on startup.",
   "Expected format:": "الصيغة المتوقعة:",
   "Export User Expressions": "تصدير تعابير المستخدم",
   "Import User Expressions": "استيراد تعابير المستخدم",
   "Only show values in use": "إظهار القيم المستخدمة فقط",
   "Remove selected expression from user expressions": "أزل التعبير المحدد من تعابير المستخدم",
-  "Run the current editor text in QGIS (also saves current script).\n\nUse this when testing your functions.\n\nSaved scripts are auto loaded on QGIS startup.": "Run the current editor text in Biruni (also saves current script).\n\nUse this when testing your functions.\n\nSaved scripts are auto loaded on Biruni startup.",
   "Toggle Comment on Selected Lines": "تبديل التعليق على الأسطر المحددة"
  },
  "QgsExpressionPreviewWidget": {
@@ -15716,17 +15627,11 @@
   "&Close": "إ&غلاق",
   "Zoom to Features": "تقريب إلى العناصر"
  },
- "QgsExpressionTreeView": {
-  "The imported expressions are from newer version of QGIS (%1) and some of the expression might not work the current version (%2). Are you sure you want to continue?": "The imported expressions are from newer version of the Biruni engine (%1) and some of the expression might not work the current version (%2). Are you sure you want to continue?"
- },
  "QgsExtentGroupBoxWidget": {
   "Calculate from": "الحساب من",
   "Current Layer Extent": "نطاق الطبقة الحالية",
   "Draw on Canvas": "رسم على الخريطة",
   "Map Canvas Extent": "نطاق لوحة الخريطة"
- },
- "QgsExternalResourceConfigDlg": {
-  "<html><head/><body><p>Select how to store path in the attribute field</p><p><br/>- Absolute path: stores the filenames with their absolute full paths</p><p>- Relative to project path: stores the filenames with relative paths from the current QGIS project path.</p><p>For example, if your QGIS project is in <span style=\" font-style:italic;\">&quot;/home/user/my_project.qgs&quot;</span> and your filename is <span style=\" font-style:italic;\">&quot;/home/user/data/files/test.pdf&quot;</span>, the attribute will only store <span style=\" font-style:italic;\">&quot;data/files/test.pdf&quot;</span>.</p><p><br/>- Relative to default path: stores the filenames with relative paths from the default path set just above.</p><p>For example, if your default path is <span style=\" font-style:italic;\">&quot;/home/user/data/&quot;</span> and your filename is <span style=\" font-style:italic;\">&quot;/home/user/data/files/test.pdf&quot;</span>, the attribute will only store <span style=\" font-style:italic;\">&quot;files/test.pdf&quot;</span>.</p><p><br/></p></body></html>": "<html><head/><body><p>Select how to store path in the attribute field</p><p><br/>- Absolute path: stores the filenames with their absolute full paths</p><p>- Relative to project path: stores the filenames with relative paths from the current Biruni project path.</p><p>For example, if your Biruni project is in <span style=\" font-style:italic;\">&quot;/home/user/my_project.qgs&quot;</span> and your filename is <span style=\" font-style:italic;\">&quot;/home/user/data/files/test.pdf&quot;</span>, the attribute will only store <span style=\" font-style:italic;\">&quot;data/files/test.pdf&quot;</span>.</p><p><br/>- Relative to default path: stores the filenames with relative paths from the default path set just above.</p><p>For example, if your default path is <span style=\" font-style:italic;\">&quot;/home/user/data/&quot;</span> and your filename is <span style=\" font-style:italic;\">&quot;/home/user/data/files/test.pdf&quot;</span>, the attribute will only store <span style=\" font-style:italic;\">&quot;files/test.pdf&quot;</span>.</p><p><br/></p></body></html>"
  },
  "QgsFeatureFilterWidget": {
   "Advanced Filter (Expression)": "تصفية متقدمة (تعبير)",
@@ -15742,30 +15647,11 @@
   "Field Calculator": "حاسبة الحقول",
   "Only update 0 selected feature(s)": "تحديث 0 من العناصر المحددة فقط"
  },
- "QgsFieldItemGuiProvider": {
-  "\nThis field is a geometry column, its removal may make the table unusable by QGIS!": "\nThis field is a geometry column, its removal may make the table unusable by Biruni!",
-  "\nThis field is part of a primary key, its removal may make the table unusable by QGIS!": "\nThis field is part of a primary key, its removal may make the table unusable by Biruni!"
- },
- "QgsGdalCredentialOptionsWidget": {
-  "Potentially sensitive credentials are configured! <b>These will be stored in plain text within the QGIS project</b>.": "Potentially sensitive credentials are configured! <b>These will be stored in plain text within the Biruni project</b>."
- },
- "QgsGpsDeviceOptionsWidget": {
-  "In the download and upload commands there can be special words that will be replaced by QGIS when the commands are used. These words are:": "In the download and upload commands there can be special words that will be replaced by Biruni when the commands are used. These words are:"
- },
  "QgsGpsOptionsWidgetBase": {
   "Geometry Options": "خيارات الأشكال الهندسية"
  },
  "QgsGraduatedSymbolRendererWidget": {
   "Advanced": "خيارات متقدمة"
- },
- "QgsGrassOptionsBase": {
-  "The version of GRASS which was used to build the GRASS provider and plugin in QGIS. Exactly the same version must be used on runtime.": "The version of GRASS which was used to build the GRASS provider and plugin in the Biruni engine. Exactly the same version must be used on runtime."
- },
- "QgsIdeOptionsWidget": {
-  "QGIS Code Editor": "Biruni Code Editor"
- },
- "QgsInstallGridShiftFileDialog": {
-  "The %1 grid shift file has been successfully installed. Please restart QGIS for this change to take effect.": "The %1 grid shift file has been successfully installed. Please restart Biruni for this change to take effect."
  },
  "QgsLayerMetadataFormatter": {
   "Abstract": "الملخص"
@@ -15830,41 +15716,16 @@
   "Unl&ock All": "إلغاء قفل ال&كل"
  },
  "QgsLayoutDesignerDialog": {
-  "<p>The SVG export function in QGIS has several problems due to bugs and deficiencies in the underlying Qt SVG library. In particular, there are problems with layers not being clipped to the map bounding box.</p>": "<p>The SVG export function in Biruni has several problems due to bugs and deficiencies in the underlying Qt SVG library. In particular, there are problems with layers not being clipped to the map bounding box.</p>",
   "Add Dynamic Text": "إضافة نص ديناميكي",
-  "If you require a vector-based output file from QGIS it is suggested that you try exporting to PDF if the SVG output is not satisfactory.</p>": "If you require a vector-based output file from Biruni it is suggested that you try exporting to PDF if the SVG output is not satisfactory.</p>",
   "New Layout…": "تخطيط جديد…",
-  "QGIS Layout Designer": "Biruni Layout Designer",
   "Undo History": "سجل التراجع"
- },
- "QgsLayoutHtmlWidgetBase": {
-  "Evaluate QGIS expressions in HTML source": "Evaluate Biruni expressions in HTML source"
- },
- "QgsLayoutItemHtml": {
-  "The item cannot be rendered because this QGIS install was built without WebKit support.": "The item cannot be rendered because this Biruni install was built without WebKit support."
- },
- "QgsLayoutManagerDialog": {
-  "Use <i>Settings --> Options --> Layouts --> Layout Paths</i> to configure the folders in which QGIS will search for print layout templates.": "Use <i>Settings --> Options --> Layouts --> Layout Paths</i> to configure the folders in which Biruni will search for print layout templates."
  },
  "QgsLayoutWidgetBase": {
   "Export Settings": "إعدادات التصدير",
   "Resize Layout to Content": "تغيير حجم التخطيط ليناسب المحتوى"
  },
- "QgsMapCoordsDialogBase": {
-  "<html><head/><body><p>Enter X and Y coordinates (DMS (<span style=\" font-style:italic;\">dd mm ss.ss</span>), DD (<span style=\" font-style:italic;\">dd.dd</span>) or projected coordinates (<span style=\" font-style:italic;\">mmmm.mm</span>)) which correspond with the selected point on the image. Alternatively, click the button with icon of a pencil and then click a corresponding point on map canvas of QGIS to fill in coordinates of that point.</p></body></html>": "<html><head/><body><p>Enter X and Y coordinates (DMS (<span style=\" font-style:italic;\">dd mm ss.ss</span>), DD (<span style=\" font-style:italic;\">dd.dd</span>) or projected coordinates (<span style=\" font-style:italic;\">mmmm.mm</span>)) which correspond with the selected point on the image. Alternatively, click the button with icon of a pencil and then click a corresponding point on map canvas of Biruni to fill in coordinates of that point.</p></body></html>"
- },
  "QgsMapLayer": {
   "3D Symbology": "الرموز ثلاثية الأبعاد"
- },
- "QgsMapLayerComboBoxPlugin": {
-  "A combo box to list the layers registered in QGIS. Layers might be filtered according to their type.": "A combo box to list the layers registered in Biruni. Layers might be filtered according to their type."
- },
- "QgsMapLayerLoadStyleDialog": {
-  "QGIS Layer Style File, SLD File": "Biruni Layer Style File, SLD File"
- },
- "QgsMapLayerSaveStyleDialog": {
-  "As QGIS QML style file": "As QML style file",
-  "QGIS Layer Style File (*.qml)": "Biruni Layer Style File (*.qml)"
  },
  "QgsMapLayerServerPropertiesWidgetBase": {
   "Attribution": "الإسناد",
@@ -15890,9 +15751,6 @@
  "QgsMessageViewer": {
   "QGIS Message": "رسالة Biruni"
  },
- "QgsMetadataWidget": {
-  "Ok, it seems valid according to the QGIS Schema.": "Ok, it seems valid according to the Biruni Schema."
- },
  "QgsMetadataWidgetBase": {
   "Key Dates": "التواريخ المهمة",
   "Published": "تاريخ النشر",
@@ -15900,13 +15758,6 @@
  },
  "QgsModelDesignerDialogBase": {
   "Close": "إغلاق"
- },
- "QgsMssqlNewConnectionBase": {
-  "If checked, QGIS will skip extent calculation when loading layers and thus speeds up loading time. This requires manually setting the extent in dedicated columns (qgis_xmin, qgis_xmax, qgis_ymin, qgis_ymax) in the geometry_columns metadata table.": "If checked, Biruni will skip extent calculation when loading layers and thus speeds up loading time. This requires manually setting the extent in dedicated columns (qgis_xmin, qgis_xmax, qgis_ymin, qgis_ymax) in the geometry_columns metadata table.",
-  "If checked, QGIS will skip primary key calculation when loading views and thus speeds up loading time. This requires manually setting the primary key(s) name in a dedicated qgis_pkey column in the geometry_columns metadata table.": "If checked, Biruni will skip primary key calculation when loading views and thus speeds up loading time. This requires manually setting the primary key(s) name in a dedicated qgis_pkey column in the geometry_columns metadata table."
- },
- "QgsNativeAlgorithms": {
-  "QGIS (native c++)": "Biruni (native c++)"
  },
  "QgsNewGeoPackageLayerDialog": {
   "New GeoPackage Layer": "طبقة GeoPackage جديدة"
@@ -15919,40 +15770,23 @@
  "QgsNewHttpConnection": {
   "QGIS": "Biruni"
  },
- "QgsNewHttpConnectionBase": {
-  "Determines whether to return data as simple features or as complex features where nested data structures are exposed by QGIS as JSON": "Determines whether to return data as simple features or as complex features where nested data structures are exposed by Biruni as JSON"
- },
  "QgsNewMemoryLayerDialogBase": {
   "<i><b>Warning:</b> Temporary scratch layers are not saved and will be discarded when QGIS is closed.</i>": "<i><b>تحذير:</b>طبقة scratch المؤقتة لم يتم تخزينها و سيتم حذفها عند إغلاق Biruni"
- },
- "QgsO2": {
-  "You can close this window and return to QGIS.": "You can close this window and return to Biruni."
- },
- "QgsOWSSourceSelect": {
-  "Several WMS servers have been added to the server list. Note that if you access the Internet via a web proxy, you will need to set the proxy settings in the QGIS options dialog.": "Several WMS servers have been added to the server list. Note that if you access the Internet via a web proxy, you will need to set the proxy settings in the Biruni options dialog."
  },
  "QgsOWSSourceSelectBase": {
   "Ready": "جاهز"
  },
  "QgsOptions": {
-  "<h1>Default projection for new projects</h1>Select a projection that should be used for new projects that are created in QGIS.": "<h1>Default projection for new projects</h1>Select a projection that should be used for new projects that are created in Biruni.",
-  "One or more drivers have been disabled. This will only take effect after QGIS is restarted.": "One or more drivers have been disabled. This will only take effect after Biruni is restarted.",
   "Options": "الخيارات",
-  "QGIS": "Biruni",
-  "QGIS is compiled without OpenCL support. GPU acceleration is not available.": "Biruni is compiled without OpenCL support. GPU acceleration is not available.",
-  "QGIS restart required": "Biruni restart required"
+  "QGIS": "Biruni"
  },
  "QgsOptionsBase": {
-  "<html><head/><body><p>If respect screen DPI is activated, symbology on the map canvas will be rendered with appropriate screen DPI. This means that a symbol with 1mm size will be rendered with 1mm size on every screen (provided it is configured correctly at the system).</p><p><span style=\" font-weight:600;\">Note:</span></p><p>If disabled, this will activate legacy behavior (QGIS &lt;= 3.20) and will render symbology on the map canvas smaller on HiDPI screens.</p><p>Requires a restart</p></body></html>": "<html><head/><body><p>If respect screen DPI is activated, symbology on the map canvas will be rendered with appropriate screen DPI. This means that a symbol with 1mm size will be rendered with 1mm size on every screen (provided it is configured correctly at the system).</p><p><span style=\" font-weight:600;\">Note:</span></p><p>If disabled, this will activate legacy behavior (Biruni &lt;= 3.20) and will render symbology on the map canvas smaller on HiDPI screens.</p><p>Requires a restart</p></body></html>",
-  "<html><head/><body><p>Some of the internal C++ processing core algorithms and renderers can take advantage of an OpenCL compatible device to increase the performances.<br/><span style=\" font-weight:600;\">QGIS OpenCL support is highly experimental and can crash QGIS because of bugs in the underlying libraries, enable at your own risk!</span></p></body></html>": "<html><head/><body><p>Some of the internal C++ processing core algorithms and renderers can take advantage of an OpenCL compatible device to increase the performances.<br/><span style=\" font-weight:600;\">Biruni OpenCL support is highly experimental and can crash Biruni because of bugs in the underlying libraries, enable at your own risk!</span></p></body></html>",
-  "<html><head/><body><p>The connection cache stores all authentication connections data even when the connection fails.<br/>If you make any change to the authentication configurations or to the certification authorities, you should clear the authentication cache or<br/>restart QGIS. <br/>When this option is checked, the authentication cache will be automatically cleared every time an SSL error occurs and you choose to abort the connection.<br/></p></body></html>": "<html><head/><body><p>The connection cache stores all authentication connections data even when the connection fails.<br/>If you make any change to the authentication configurations or to the certification authorities, you should clear the authentication cache or<br/>restart Biruni. <br/>When this option is checked, the authentication cache will be automatically cleared every time an SSL error occurs and you choose to abort the connection.<br/></p></body></html>",
   "Advanced": "خيارات متقدمة",
   "Check QGIS version at startup": "التحقق من الإصدار عند بدء التشغيل",
   "Contextual Help (F1)": "المساعدة السياقية (F1)",
   "Copy features as": "نسخ العناصر بصيغة",
   "Documentation Paths": "مسارات التوثيق",
   "Font  (QGIS restart required)": "الخط (يلزم إعادة التشغيل)",
-  "Font <i>(QGIS restart required)</i>": "Font <i>(Biruni restart required)</i>",
   "Map Render": "عرض الخريطة",
   "Path(s) to search for QGIS help": "مسارات البحث عن ملفات المساعدة",
   "Show QGIS news feed on welcome page": "إظهار الأخبار في صفحة الترحيب",
@@ -15961,64 +15795,24 @@
   "Startup": "بدء التشغيل",
   "Suppress attribute form pop-up after feature creation": "عدم إظهار نموذج السمات بعد إنشاء العنصر",
   "Tab": "علامة جدولة (Tab)",
-  "The following OpenCL devices were found on this system (changing the default device requires QGIS to be restarted).": "The following OpenCL devices were found on this system (changing the default device requires Biruni to be restarted).",
   "UI theme  (QGIS restart required)": "سمة الواجهة (يلزم إعادة التشغيل)"
- },
- "QgsOracleNewConnectionBase": {
-  "Allow saving/loading QGIS projects in the database": "Allow saving/loading Biruni projects in the database"
- },
- "QgsOracleProjectStorageDialog": {
-  "Storage of QGIS projects is not enabled for this database connection.": "Storage of Biruni projects is not enabled for this database connection."
  },
  "QgsPalettedRendererWidgetBase": {
   "Cancel": "إلغاء"
- },
- "QgsPdalAlgorithms": {
-  "QGIS (PDAL)": "Biruni (PDAL)"
- },
- "QgsPgNewConnectionBase": {
-  "Allow saving/loading QGIS layer metadata in the database": "Allow saving/loading Biruni layer metadata in the database",
-  "Allow saving/loading QGIS projects in the database": "Allow saving/loading Biruni projects in the database"
- },
- "QgsPluginInstaller": {
-  "If you haven't canceled the download manually, it might be caused by a timeout. In this case consider increasing the connection timeout value in QGIS options.": "If you haven't canceled the download manually, it might be caused by a timeout. In this case consider increasing the connection timeout value in Biruni options.",
-  "If you haven't canceled the download manually, it was most likely caused by a timeout. In this case consider increasing the connection timeout value in QGIS options window.": "If you haven't canceled the download manually, it was most likely caused by a timeout. In this case consider increasing the connection timeout value in Biruni options window.",
-  "Plugin designed for QGIS {minVersion} - {maxVersion}": "Plugin designed for Biruni {minVersion} - {maxVersion}",
-  "QGIS Python Install from ZIP Plugin Installer": "Biruni Python Install from ZIP Plugin Installer",
-  "QGIS has detected an obsolete plugin that masks its more recent version shipped with this copy of QGIS. This is likely due to files associated with a previous installation of QGIS. Do you want to remove the old plugin right now and unmask the more recent version?": "Biruni engine has detected an obsolete plugin that masks its more recent version shipped with this copy of the Biruni engine. This is likely due to files associated with a previous installation of the Biruni engine. Do you want to remove the old plugin right now and unmask the more recent version?",
-  "Server response is 200 OK, but doesn't contain plugin metadata. This is most likely caused by a proxy or a wrong repository URL. You can configure proxy settings in QGIS options.": "Server response is 200 OK, but doesn't contain plugin metadata. This is most likely caused by a proxy or a wrong repository URL. You can configure proxy settings in Biruni options.",
-  "The Zip file is not a valid QGIS python plugin. No root folder was found inside.": "The Zip file is not a valid Biruni python plugin. No root folder was found inside."
  },
  "QgsPluginInstallerPluginErrorDialogBase": {
   "The plugin seems to be invalid or have unfulfilled dependencies. It has been installed, but can't be loaded. If you really need this plugin, you can contact its author or <a href=\"http://lists.osgeo.org/mailman/listinfo/qgis-user\">QGIS users group</a> and try to solve the problem. If not, you can just uninstall it. Here is the error message below:": "يبدو أن المكون الإضافي غير صالح أو أنه يحتوي على تبعيات غير مكتملة. تم تثبيته ولكن لا يمكن تحميله. إذا كنت حقًا بحاجة إلى هذا المكون الإضافي ، فيمكنك الاتصال بمؤلفه أو مجموعة مستخدمي Biruni ومحاولة حل المشكلة. إذا لم يكن كذلك ، يمكنك فقط إلغاء تثبيته. فيما يلي رسالة الخطأ أدناه:"
  },
  "QgsPluginManager": {
-  "<h3>All Plugins</h3><p>On the left you see the list of all plugins available for your QGIS, both installed and available for download. Some plugins come with your QGIS installation while most of them are made available via the plugin repositories.</p><p>You can temporarily enable or disable a plugin. To <i>enable</i> or <i>disable</i> a plugin, click its checkbox or double-click its name…</p><p>Plugins showing in <span style='color:red'>red</span> are not loaded because there is a problem. They are also listed on the 'Invalid' tab. Click on the plugin name to see more details, or to reinstall or uninstall this plugin.</p>": "<h3>All Plugins</h3><p>On the left you see the list of all plugins available for your Biruni, both installed and available for download. Some plugins come with your Biruni installation while most of them are made available via the plugin repositories.</p><p>You can temporarily enable or disable a plugin. To <i>enable</i> or <i>disable</i> a plugin, click its checkbox or double-click its name…</p><p>Plugins showing in <span style='color:red'>red</span> are not loaded because there is a problem. They are also listed on the 'Invalid' tab. Click on the plugin name to see more details, or to reinstall or uninstall this plugin.</p>",
-  "<h3>Installed Plugins</h3><p>Here you only see plugins <b>installed on your QGIS</b>.</p><p>Click on the name to see details. </p><p>Click the checkbox or double-click the name to <i>activate</i> or <i>deactivate</i> the plugin.</p><p>You can change the sorting via the context menu (right click).</p>": "<h3>Installed Plugins</h3><p>Here you only see plugins <b>installed on your Biruni</b>.</p><p>Click on the name to see details. </p><p>Click the checkbox or double-click the name to <i>activate</i> or <i>deactivate</i> the plugin.</p><p>You can change the sorting via the context menu (right click).</p>",
   "Install Plugin": "تثبيت الإضافة",
   "Reinstall Plugin": "إعادة تثبيت الإضافة"
  },
  "QgsPluginManagerBase": {
-  "<html><head/><body><p><span style=\" font-weight:600;\">Deprecated plugins are generally unsuitable for production use.</span> These plugins are unmaintained, and should be considered 'obsolete' tools. QGIS does not recommend installing these plugins unless you still need it and there are no other alternatives available.</p></body></html>": "<html><head/><body><p><span style=\" font-weight:600;\">Deprecated plugins are generally unsuitable for production use.</span> These plugins are unmaintained, and should be considered 'obsolete' tools. Biruni does not recommend installing these plugins unless you still need it and there are no other alternatives available.</p></body></html>",
-  "<html><head/><body><p><span style=\" font-weight:600;\">Experimental plugins are generally unsuitable for production use.</span> These plugins are in early stages of development, and should be considered 'incomplete' or 'proof of concept' tools. QGIS does not recommend installing these plugins unless you intend to use them for testing purposes.</p></body></html>": "<html><head/><body><p><span style=\" font-weight:600;\">Experimental plugins are generally unsuitable for production use.</span> These plugins are in early stages of development, and should be considered 'incomplete' or 'proof of concept' tools. Biruni does not recommend installing these plugins unless you intend to use them for testing purposes.</p></body></html>",
-  "<html><head/><body><p><span style=\" font-weight:600;\">If this function is enabled, QGIS will inform you every 3 days when a plugin update is available.</span> Otherwise, fetching repositories will be performed during opening of the Plugin Manager window.</p></body></html>": "<html><head/><body><p><span style=\" font-weight:600;\">If this function is enabled, Biruni will inform you every 3 days when a plugin update is available.</span> Otherwise, fetching repositories will be performed during opening of the Plugin Manager window.</p></body></html>",
   "Configure an additional plugin repository": "إعداد مستودع إضافات آخر",
   "Install, reinstall or upgrade the selected plugin": "تثبيت الإضافة المحددة أو إعادة تثبيتها أو ترقيتها",
   "Uninstall Plugin": "إلغاء تثبيت الإضافة",
   "Uninstall the selected plugin": "إلغاء تثبيت الإضافة المحددة",
   "Upgrade all upgradeable plugins": "ترقية كل الإضافات القابلة للترقية"
- },
- "QgsPostgresDataItemGuiProvider": {
-  "Cannot setup versioning of QGIS projects in schema “%1”.": "Cannot setup versioning of Biruni projects in schema “%1”.",
-  "QGIS Project Versioning": "Biruni Project Versioning",
-  "Versioning of QGIS projects already active in schema “%1”.": "Versioning of Biruni projects already active in schema “%1”.",
-  "Versioning of QGIS projects setup in schema “%1”.": "Versioning of Biruni projects setup in schema “%1”."
- },
- "QgsPostgresProjectStorageDialog": {
-  "Could not setup QGIS project versioning.": "Could not setup Biruni project versioning.",
-  "Do you want to enable versioning of QGIS projects in the schema “%1”?\nThis will create a new table in the schema and store older versions of QGIS projects there.": "Do you want to enable versioning of Biruni engine projects in the schema “%1”?\nThis will create a new table in the schema and store older versions of Biruni engine projects there.",
-  "Enable versioning of QGIS projects": "Enable versioning of Biruni projects",
-  "Storage of QGIS projects is not enabled for this database connection.": "Storage of Biruni projects is not enabled for this database connection."
  },
  "QgsPostgresProvider": {
   "The table has no column suitable for use as a key. QGIS requires a primary key, a PostgreSQL oid column or a ctid for tables.": "الجدول ليس له عمود مناسبة للاستخدام كمفتاح. يتطلب Biruni مفتاح أساسي، عمود OID بوستغريسكل أو ctid للجداول."
@@ -16052,8 +15846,7 @@
  },
  "QgsProjectProperties": {
   "Filter layers…": "تصفية الطبقات…",
-  "Project Properties": "خصائص المشروع",
-  "TS file generated with source language %1.\n- open it with Qt Linguist\n- translate strings\n- save the TS file with the suffix of the target language (e.g. _de.ts)\n- release to get the QM file including the suffix (e.g. aproject_de.qm)\n- open the original QGIS file (e.g. aproject.qgs)\n- if your QGIS is set to use a specific language and the QM file for that language is found, the translated QGIS project will be generated on the fly.\n- you will be redirected to this new project (e.g. aproject_de.qgs).": "TS file generated with source language %1.\n- open it with Qt Linguist\n- translate strings\n- save the TS file with the suffix of the target language (e.g. _de.ts)\n- release to get the QM file including the suffix (e.g. aproject_de.qm)\n- open the original Biruni file (e.g. aproject.qgs)\n- if your Biruni is set to use a specific language and the QM file for that language is found, the translated Biruni project will be generated on the fly.\n- you will be redirected to this new project (e.g. aproject_de.qgs)."
+  "Project Properties": "خصائص المشروع"
  },
  "QgsProjectPropertiesBase": {
   "Add geometry to feature response": "إضافة الشكل الهندسي إلى استجابة العنصر",
@@ -16085,9 +15878,7 @@
   "Cancel": "إلغاء"
  },
  "QgsStatusBarCoordinatesWidget": {
-  "Current map coordinate (Easting, Northing)": "إحداثيات الخريطة الحالية (شرقي، شمالي)",
-  "QGIS Contributors": "Biruni Contributors",
-  "QGIS Hackfests": "Biruni Hackfests"
+  "Current map coordinate (Easting, Northing)": "إحداثيات الخريطة الحالية (شرقي، شمالي)"
  },
  "QgsStyleItemsListWidget": {
   "Save Symbol": "حفظ الرمز"
@@ -16104,16 +15895,9 @@
   "Modify Group": "تعديل المجموعة",
   "Thumbnail size": "حجم الصورة المصغرة"
  },
- "QgsStyleXmlDataItem": {
-  "QGIS style library": "Biruni style library"
- },
  "QgsSymbolSelectorDialogBase": {
   "Move down": "تحريك لأسفل",
   "Move up": "تحريك لأعلى"
- },
- "QgsTextFormatWidgetBase": {
-  "Duplicate label removal is not available on this QGIS installation": "Duplicate label removal is not available on this Biruni installation",
-  "Label spacing is not available on this QGIS installation": "Label spacing is not available on this Biruni installation"
  },
  "QgsVectorLayer": {
   "Legend": "وسيلة الإيضاح"
@@ -16130,7 +15914,6 @@
   "Layer Properties - %1": "خصائص الطبقة - %1"
  },
  "QgsVectorLayerPropertiesBase": {
-  "<html><head/><body><p>Some data providers can notify QGIS (e.g. PostgreSQL) with a message. If this is the case for this layer's data provider, notification will refresh the layer. </p></body></html>": "<html><head/><body><p>Some data providers can notify Biruni (e.g. PostgreSQL) with a message. If this is the case for this layer's data provider, notification will refresh the layer. </p></body></html>",
   "Data Dependencies": "تبعيات البيانات",
   "Display": "الاسم والتلميح"
  },
@@ -16151,9 +15934,6 @@
  },
  "QgsVirtualLayerSourceSelect": {
   "MultiPolygon": "مضلع متعدد"
- },
- "QgsVirtualLayerSourceSelectBase": {
-  "Embedded layers can be added to have SQL queries with layers that are independent from layers loaded by the current QGIS project.\nIn particular, saving a virtual layer with embedded layers to a QLR file can be done to reuse its definition in another project.": "Embedded layers can be added to have SQL queries with layers that are independent from layers loaded by the current Biruni project.\nIn particular, saving a virtual layer with embedded layers to a QLR file can be done to reuse its definition in another project."
  },
  "QgsWMSSourceSelectBase": {
   "Ready": "جاهز"
@@ -16176,10 +15956,6 @@
  "contour": {
   "Contour": "خطوط الكنتور"
  },
- "grasslabels": {
-  "Import raster into GRASS from QGIS view": "Import raster into GRASS from Biruni view",
-  "Link GDAL supported raster loaded in QGIS as GRASS raster": "Link GDAL supported raster loaded in Biruni as GRASS raster"
- },
  "merge": {
   "Merge": "دمج الطبقات الشبكية"
  },
@@ -16194,10 +15970,6 @@
  },
  "translate": {
   "Translate (convert format)": "تحويل الصيغة"
- },
- "variable_help": {
-  "QGIS platform, e.g., 'desktop' or 'server'.": "Biruni platform, e.g., 'desktop' or 'server'.",
-  "Two letter identifier for current QGIS locale.": "Two letter identifier for current Biruni locale."
  },
  "warp": {
   "Warp (reproject)": "إعادة الإسقاط الشبكي"
