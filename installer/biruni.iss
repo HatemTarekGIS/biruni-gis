@@ -143,6 +143,9 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=
 ; files generated after installation (engine environment, Python caches)
 Type: filesandordirs; Name: "{app}\engine"
 Type: filesandordirs; Name: "{app}\app"
+; the copies of the program that updates put in the user's folder (nothing of the user's own is kept there)
+Type: filesandordirs; Name: "{localappdata}\Biruni GIS\updates"
+Type: dirifempty; Name: "{localappdata}\Biruni GIS"
 
 [Code]
 { Privacy page. SignPath Foundation's terms: software that sends data to systems the user did not name must describe
