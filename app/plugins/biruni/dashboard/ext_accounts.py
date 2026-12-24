@@ -298,6 +298,9 @@ function frag(card){const a=[];if(card)a.push('c='+card);if(KB)a.push('k='+KB);i
 const waiters=[];
 function waitAcct(ms){return new Promise(res=>{const w={res:res,t:setTimeout(()=>{const i=waiters.indexOf(w);if(i>=0)waiters.splice(i,1);res({t:'acct_err',why:'timeout'})},ms||15000)};waiters.push(w)})}
 function got(m){const w=waiters.shift();if(w){clearTimeout(w.t);w.res(m)}}
+/* the account behind the card is gone or changed: the card kept on this phone is of no use; a paper's page asks again */
+BD.on('acct_end',()=>{forget();try{history.replaceState(null,'',location.pathname+location.search+frag(null))}catch(e){}
+ if(P&&MODE==='lan')setTimeout(()=>location.reload(),1500)});
 ['acct_info','acct_card','acct_err','acct_out'].forEach(t=>BD.on(t,m=>{if(t==='acct_card'){store(m);
   if(MODE!=='lan'||live){try{history.replaceState(null,'',location.pathname+location.search+frag(m.card))}catch(e){}}}got(m)}));
 let live=false;

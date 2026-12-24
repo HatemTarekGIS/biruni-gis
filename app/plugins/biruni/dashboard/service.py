@@ -130,6 +130,7 @@ class DashboardService(QObject):
         self._check.start()
         self.basemaps = basemap.Basemaps(self.project, self)
         self.reload(push=False)
+        accounts.listeners.add(self)
 
     # ---- the desk's calls -----------------------------------------------------------------------------------------
     def connect(self, send, transport="lan", definition=None, addr=None):
@@ -155,6 +156,7 @@ class DashboardService(QObject):
             self.computers.pop(i, None)
         self._cache.clear()
         self._watch()
+        self.check_cards()
         if not push:
             return
         for s in list(self.sessions):
@@ -178,6 +180,7 @@ class DashboardService(QObject):
             self._welcome(session)
 
     def stop(self):
+        accounts.listeners.discard(self)
         self._debounce.stop()
         self._check.stop()
         self._work.stop()
@@ -298,6 +301,11 @@ class DashboardService(QObject):
         except Exception:  # noqa: BLE001
             pass
         self._watch()
+        self.check_cards()
+
+    # ---- who may still look ------------------------------------------------------------------------------------------
+    def check_cards(self):
+        """End the sessions whose card expired, was revoked or lost its account. Only those: the others see nothing."""
         now = time.time()
         revoked = None
         for s in list(self.sessions):
@@ -305,11 +313,25 @@ class DashboardService(QObject):
                 continue
             if revoked is None:
                 revoked = cards.revoked(self.project)
-            why = "expired" if float(s.card.get("exp") or 0) < now else ("revoked" if s.card["id"] in revoked else "")
-            if why:
-                s._out({"t": "error", "why": why})
-                s._out({"t": "bye"})
-                s.close()
+            if float(s.card.get("exp") or 0) < now:
+                self._end(s, "expired")
+            elif s.card["id"] in revoked or s.card.get("parent") in revoked:
+                self._end(s, "revoked")
+            else:
+                self._gone(s)
+
+    def _end(self, s, why):
+        s._out({"t": "error", "why": why})
+        s._out({"t": "bye"})
+        s.close()
+
+    def _gone(self, s):
+        """True (and the session is ended) when its account was removed, turned off or changed."""
+        if s.closed or not accounts.ended(s.card, self.project):
+            return s.closed
+        s._out({"t": "acct_end"})     # the page forgets the card it keeps and asks again
+        self._end(s, "revoked")       # what every page, also an older one, already understands
+        return True
 
     def flush(self):
         """Apply the gathered changes and send every session what changed."""
@@ -337,6 +359,8 @@ class DashboardService(QObject):
             return
         t = msg["t"]
         try:
+            if t != "hello" and s.ready and self._gone(s):
+                return
             if t == "hello":
                 self._hello(s, msg)
             elif not s.ready:
@@ -366,6 +390,12 @@ class DashboardService(QObject):
                 card = cards.parse(msg.get("card"), project=self.project)
             except cards.CardError as e:
                 s._out({"t": "error", "why": e.why})
+                return
+            if accounts.ended(card, self.project):
+                s._out({"t": "acct_end"})
+                s._out({"t": "error", "why": "revoked"})
+                if s.ready:
+                    s.close()
                 return
             if card.get("dash") not in self.defs:
                 s._out({"t": "error", "why": "removed"})
@@ -407,6 +437,8 @@ class DashboardService(QObject):
         self._pause(0.0)
 
     def _explain_now(self, s, msg):
+        if self._gone(s):
+            return
         c = self._computer(s)
         try:
             out = c.explain(str(msg.get("widget", "")), msg.get("key"), s.card, s.filters)
@@ -494,7 +526,7 @@ class DashboardService(QObject):
 
     def _push(self, s):
         d = self._def_of(s)
-        if d is None:
+        if d is None or self._gone(s):
             return
         (res, eff) = self._result(s)
         titles = {w["id"]: w.get("title", "") for w in d.get("widgets") or []}
