@@ -594,6 +594,9 @@ check(len(prj.mapLayers()) == before + 1, "14. Open as a table adds the values a
 dlg.keep_box.setChecked(False)
 check(not ck.enabled(), "14. the check box switches the setting")
 dlg.keep_box.setChecked(True)
+ask.answers[:] = [False]
+[b for b in dlg.rows[0].findChildren(type(dlg.delete_all_btn)) if b.property("act") == "delete"][0].click()
+check(len(copy_files()) == 1, "14. Delete on one copy asks first, and No keeps it")
 ask.answers[:] = [True]
 dlg._delete_all()
 check(not copy_files() and dlg.empty.isVisibleTo(dlg), "14. Delete all, after the question, empties the list")
