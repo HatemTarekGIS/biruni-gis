@@ -171,6 +171,17 @@ def _own_context():
     return context
 
 
+def _rows(layer, selected=False):
+    """Rows of the layer, or None. On a database file the engine only estimates a layer of 100,000 rows or more, and
+    its estimate does not know the layer's filter: such a number is not shown."""
+    if selected:
+        return layer.selectedFeatureCount()
+    n = layer.featureCount()
+    if n < 0 or (n >= 100000 and layer.subsetString() and layer.providerType() in ("ogr", "spatialite")):
+        return None
+    return n
+
+
 def _count(value, context):
     """Features the tool will be given from this value; None when that is not known without reading."""
     if isinstance(value, (list, tuple)):
@@ -184,10 +195,10 @@ def _count(value, context):
         if value.filterExpression:
             return None
         limit = value.featureLimit
-        n = layer.selectedFeatureCount() if value.selectedFeaturesOnly else layer.featureCount()
+        n = _rows(layer, value.selectedFeaturesOnly)
     else:
-        n = layer.featureCount()
-    if n < 0:
+        n = _rows(layer)
+    if n is None:
         return None
     return min(n, limit) if limit and limit > 0 else n
 
@@ -220,7 +231,7 @@ def before_run(host, parameters, facts):
             layer = names.resolve(parameters.get(name), context) or _active_layer()
             definition, value = alg.parameterDefinition(name), layer
             if isinstance(layer, QgsVectorLayer):
-                ticket.count_in = layer.selectedFeatureCount() or max(layer.featureCount(), 0) or None
+                ticket.count_in = layer.selectedFeatureCount() or _rows(layer) or None
                 ticket.selected_only = layer.selectedFeatureCount() > 0
         elif definition is not None:
             layer = names.resolve(value, context)
@@ -321,8 +332,7 @@ def _output(label, value, ticket, context, temporary):
             counted = layer
             if not out["is_new"] and path:          # an old layer over a file written again: ask the file
                 counted = QgsVectorLayer(value, "count", "ogr")
-            n = counted.featureCount() if counted.isValid() else -1
-            out["count"] = n if n >= 0 else None
+            out["count"] = _rows(counted) if counted.isValid() else None
     else:
         out["name"] = os.path.basename(path)
     if out["path"]:

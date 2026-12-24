@@ -185,6 +185,22 @@ item = result.announce(r, None)
 shown = " ".join(b.toPlainText() for b in item.findChildren(QTextBrowser))
 check('a & b < c <img src="x.png">' in shown, f"a layer's name is shown as it is, never read as markup ({shown!r})")
 
+# ---- a filtered table too large for the engine to count ---------------------------------------------------------
+from osgeo import ogr  # noqa: E402
+
+big = os.path.join(os.path.dirname(tif), "big.gpkg")
+store = ogr.GetDriverByName("GPKG").CreateDataSource(big)
+rows = store.CreateLayer("big", geom_type=ogr.wkbNone)
+rows.CreateField(ogr.FieldDefn("n", ogr.OFTInteger))
+store.ExecuteSQL("WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x<150000) "
+                 "INSERT INTO big(n) SELECT x FROM c")
+rows = store = None
+table = QgsVectorLayer(big + "|layername=big", "big", "ogr")
+QgsProject.instance().addMapLayer(table)
+check(result._count(table, None) == 150000, "a whole table is counted")
+table.setSubsetString("n <= 7")
+check(result._count(table, None) in (None, 7), f"the engine's guess ({table.featureCount()}) is not shown as a count")
+
 # ---- words -----------------------------------------------------------------------------------------------------
 from qgis.core import QgsCoordinateReferenceSystem as Crs  # noqa: E402
 
