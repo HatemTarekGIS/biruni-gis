@@ -53,8 +53,10 @@ def _remote_ok(provider, source):
 
 def sanitize(layer):
     """Take away what could run on this computer when a layer from another one is opened: Python form code,
-    layer actions (they can run commands) and HTML map tips."""
+    QML form widgets, layer actions (they can run commands), also those held for the user, and HTML map tips."""
     from qgis.core import Qgis, QgsVectorLayer
+
+    from ..received_commands import HELD, _qml_elements
 
     if not isinstance(layer, QgsVectorLayer):
         return
@@ -63,7 +65,10 @@ def sanitize(layer):
     cfg.setInitCode("")
     cfg.setInitFunction("")
     cfg.setInitFilePath("")
+    for _path, element in _qml_elements(cfg.invisibleRootContainer()):
+        element.setQmlCode("")
     layer.setEditFormConfig(cfg)
+    layer.removeCustomProperty(HELD)
     layer.actions().clearActions()
     layer.setMapTipTemplate("")
 

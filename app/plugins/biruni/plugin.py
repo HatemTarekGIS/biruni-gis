@@ -465,8 +465,13 @@ class BiruniPlugin(QObject):
 
             return undo
 
+        def received_commands():  # layer actions that came with a file wait for the user's "Allow"
+            from . import received_commands as mod
+
+            return mod.install(self)
+
         skip = set(filter(None, os.environ.get("BIRUNI_SKIP_EXTRAS", "").split(",")))  # for tracking down issues
-        parts = (("dead places", dead_places), ("no engine help", no_engine_help), ("message bar look", bar_look),
+        parts = (("received commands", received_commands), ("dead places", dead_places), ("no engine help", no_engine_help), ("message bar look", bar_look),
                  ("window look", window_look),
                  ("engine icon theme", engine_icons.install_theme), ("engine icons", self._install_engine_icons),
                  ("menus", self._install_menus), ("autosave", autosave), ("area filter", area_filter),
