@@ -233,6 +233,24 @@ def _write(layer, path, report, only_selected, measures, tolerance, round_to):
         report["sidecar"] = sidecar(path)
 
 
+def save_gpkg(layer, path, table):
+    """Every feature of ``layer`` as the table ``table`` of a new GeoPackage, which keeps true arcs."""
+    opts = QgsVectorFileWriter.SaveVectorOptions()
+    opts.driverName = "GPKG"
+    opts.layerName = table
+    if layer.fields().lookupField("fid") >= 0:
+        opts.layerOptions = ["FID=biruni_fid"]     # the data's own "fid" column is not the key of the table
+    res = QgsVectorFileWriter.writeAsVectorFormatV3(layer, path, QgsProject.instance().transformContext(), opts)
+    if res[0] != QgsVectorFileWriter.WriterError.NoError:
+        raise OSError(tr("The GeoPackage could not be written: {e}").format(e=res[1]))
+    back = QgsVectorLayer(f"{path}|layername={table}", "written", "ogr")
+    whole = back.isValid() and back.featureCount() == layer.featureCount()
+    _release(back)
+    del back
+    if not whole:
+        raise OSError(tr("The GeoPackage could not be read back after writing."))
+
+
 def restore(path, name=None):
     """The shapefile at ``path`` as a layer with its arcs back (a memory layer; the shapefile is not changed).
 

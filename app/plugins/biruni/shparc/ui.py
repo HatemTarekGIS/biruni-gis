@@ -1,12 +1,16 @@
 """The buttons of the shapefile that remembers its arcs: write the current layer, open such a file with its
 arcs back, and the offer made when a shapefile that has arcs kept beside it is added to the map."""
 import os
+import re
 
-from qgis.core import Qgis, QgsProject, QgsSettings, QgsVectorLayer
-from qgis.PyQt.QtCore import QTimer
+from qgis.core import Qgis, QgsExpression, QgsProject, QgsSettings, QgsVectorLayer, QgsVectorLayerJoinInfo
+from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtWidgets import QFileDialog, QMessageBox, QPushButton
+from qgis.PyQt.QtXml import QDomDocument
 
-from ..i18n import tr
+from .. import safe_write, stored_layer
+from ..i18n import is_rtl, tr
+from ..ui_kit.dialogs import run_dialog
 from ..version import APP_NAME
 from . import io
 
@@ -49,12 +53,24 @@ def export_ui(plugin):
         return None
     if not path.lower().endswith(".shp"):
         path += ".shp"
+    origin = lyr.customProperty(MARK, "") or lyr.source().split("|")[0]
+    over = safe_write.same_data(path, origin)     # back into its own shapefile: every row, or rows would be lost
+    if over and stored_layer.has_filter(lyr):
+        try:
+            stored_layer.guard_rewrite(lyr)       # the unfiltered copy does not carry unsaved edits
+        except stored_layer.UnsavedEdits as e:
+            _bar(plugin, str(e), Qgis.MessageLevel.Warning, 0)
+            return None
     only = False
-    if lyr.selectedFeatureCount():
+    if lyr.selectedFeatureCount() and not over:
         only = QMessageBox.question(mw, tr("Shapefile with its arcs"), tr(
             "Write only the {n} selected features?").format(n=lyr.selectedFeatureCount())) == QMessageBox.StandardButton.Yes
     QgsSettings().setValue(DIR_KEY, os.path.dirname(path))
-    rep = io.export(lyr, path, only_selected=only)
+    if over:
+        with stored_layer.unfiltered(lyr) as every:
+            rep = io.export(every, path)
+    else:
+        rep = io.export(lyr, path, only_selected=only)
     chosen, path = path, rep["path"]
     text, level = export_report(rep, path)
     if rep["renamed"]:
@@ -68,22 +84,124 @@ def export_ui(plugin):
     return rep
 
 
+def ask_restore(parent, name, note=""):
+    """"gpkg", "temporary" or None (cancel): what takes the plain layer's place."""
+    box = QMessageBox(QMessageBox.Icon.Question, APP_NAME, "", QMessageBox.StandardButton.NoButton, parent)
+    text = tr("Restoring the arcs puts a new layer in the place of {name}. The shapefile is not changed. Save the new "
+              "layer as a GeoPackage to keep its arcs; a temporary copy is lost when the program closes.").format(
+        name=name)
+    box.setText(text + ("\n\n" + note if note else ""))
+    box.setLayoutDirection(Qt.LayoutDirection.RightToLeft if is_rtl() else Qt.LayoutDirection.LeftToRight)
+    keep = box.addButton(tr("Save as GeoPackage…"), QMessageBox.ButtonRole.AcceptRole)
+    temporary = box.addButton(tr("Temporary copy"), QMessageBox.ButtonRole.ActionRole)
+    box.addButton(QMessageBox.StandardButton.Cancel)
+    box.setDefaultButton(keep)
+    run_dialog(box)
+    return "gpkg" if box.clickedButton() is keep else "temporary" if box.clickedButton() is temporary else None
+
+
+def _renamed(old, new):
+    """{name in the plain shapefile: name in the restored layer} for the names the format had shortened."""
+    return {a: b for a, b in zip(old.dataProvider().fields().names(), new.fields().names()) if a != b}
+
+
+def _filter_for(replace, layer):
+    """The plain layer's filter in the restored layer's field names, or None when it cannot be applied there."""
+    text = replace.subsetString()
+    names = _renamed(replace, layer)
+    if names:
+        word = re.compile(r"""('(?:[^']|'')*')|"([^"]*)"|\b(""" + "|".join(map(re.escape, names)) + r""")\b""")
+        text = word.sub(lambda m: m.group(1) or QgsExpression.quotedColumnRef(
+            names.get(m.group(2), m.group(2)) if m.group(2) is not None else names[m.group(3)]), text)
+    expr = QgsExpression(text)
+    if expr.hasParserError() or any(layer.fields().lookupField(c) < 0 for c in expr.referencedColumns()):
+        return None
+    return text
+
+
+def _save_gpkg(plugin, layer, path):
+    """``layer`` saved as a GeoPackage the user chooses -> the layer that reads it, or None."""
+    out, _f = QFileDialog.getSaveFileName(plugin.iface.mainWindow(), tr("Save the layer with its arcs"),
+                                          os.path.splitext(path)[0] + ".gpkg", "GeoPackage (*.gpkg)")
+    if not out:
+        return None
+    if not out.lower().endswith(".gpkg"):
+        out += ".gpkg"
+    table = os.path.splitext(os.path.basename(out))[0]
+    try:
+        with safe_write.safe_output(out, keep_previous=True) as result:
+            io.save_gpkg(layer, result.tmp, table)
+    except OSError as e:
+        _bar(plugin, str(e), Qgis.MessageLevel.Warning, 0)
+        return None
+    if result.previous:
+        _bar(plugin, tr("The file that was there is kept as {name}.").format(name=os.path.basename(result.previous)),
+             Qgis.MessageLevel.Info)
+    saved = QgsVectorLayer(f"{result.path}|layername={table}", layer.name(), "ogr")
+    return saved if saved.isValid() else None
+
+
+def _take_over(replace, layer, subset):
+    """``layer`` gets the style, labels, joins and filter of ``replace`` and its place in the contents list."""
+    doc = QDomDocument()
+    replace.exportNamedStyle(doc)
+    layer.importNamedStyle(doc)
+    names = _renamed(replace, layer)
+    for join in layer.vectorJoins():
+        layer.removeJoin(join.joinLayerId())
+    for join in replace.vectorJoins():
+        join = QgsVectorLayerJoinInfo(join)
+        join.setTargetFieldName(names.get(join.targetFieldName(), join.targetFieldName()))
+        layer.addJoin(join)
+    if subset:
+        layer.setSubsetString(subset)
+    project = QgsProject.instance()
+    root = project.layerTreeRoot()
+    node = root.findLayer(replace.id())
+    project.addMapLayer(layer, node is None)
+    if node is not None:
+        parent = node.parent()
+        new = parent.insertLayer(parent.children().index(node), layer)
+        new.setItemVisibilityChecked(node.itemVisibilityChecked())
+        new.setExpanded(node.isExpanded())
+        if root.hasCustomLayerOrder():
+            root.setCustomLayerOrder([layer if x.id() == replace.id() else x for x in root.customLayerOrder()
+                                      if x.id() != layer.id()])
+    if replace.isEditable():
+        replace.rollBack()                    # nothing was changed: unsaved edits stopped us before
+    replace.dataProvider().reloadData()       # lets go of the file, so the arcs can be saved back into it
+    project.removeMapLayer(replace.id())
+
+
 def add(plugin, path, replace=None):
     """Add the shapefile at ``path`` with its arcs back; ``replace``: the plain layer it takes the place of."""
+    if replace is not None:
+        try:
+            stored_layer.guard_rewrite(replace)
+        except stored_layer.UnsavedEdits as e:
+            _bar(plugin, str(e), Qgis.MessageLevel.Warning, 0)
+            return None
     layer, rep = io.restore(path, replace.name() if replace is not None else None)
     if layer is None:
         _bar(plugin, tr("The shapefile could not be opened."), Qgis.MessageLevel.Warning, 8)
         return None
-    layer.setCustomProperty(MARK, path)
+    temporary = True
     if replace is not None:
-        try:
-            layer.setRenderer(replace.renderer().clone())
-        except Exception:  # noqa: BLE001 - a style that does not fit: the default one
-            pass
-    QgsProject.instance().addMapLayer(layer)
-    if replace is not None:
-        replace.dataProvider().reloadData()   # lets go of the file, so the arcs can be saved back into it
-        QgsProject.instance().removeMapLayer(replace.id())
+        subset = _filter_for(replace, layer) if replace.subsetString() else ""
+        note = "" if subset is not None else tr("Its filter cannot be applied to the new layer, which will show "
+                                                "every feature: {f}").format(f=replace.subsetString())
+        choice = ask_restore(plugin.iface.mainWindow(), replace.name(), note)
+        if choice is None:
+            return None
+        if choice == "gpkg":
+            layer, temporary = _save_gpkg(plugin, layer, path), False
+            if layer is None:
+                return None
+    if replace is None:
+        QgsProject.instance().addMapLayer(layer)
+    else:
+        _take_over(replace, layer, subset)
+    layer.setCustomProperty(MARK, path)     # after the style, which brings the old layer's properties with it
     if not rep["restored"] and not rep["changed"]:
         text = tr("This shapefile has no arcs kept beside it; it is added as it is.")
     else:
@@ -91,6 +209,8 @@ def add(plugin, path, replace=None):
         if rep["changed"]:
             text += " " + tr("{c} were changed by another program since: they are as that program left them.").format(
                 c=rep["changed"])
+    if temporary:
+        text += " " + tr("This is a temporary layer: save it as a GeoPackage to keep it.")
     _bar(plugin, text)
     return layer
 
