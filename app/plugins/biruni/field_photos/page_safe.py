@@ -30,6 +30,9 @@ const ALLOWED_BFX_ST=new Set([0,1,2,3,9]);
 const SAFE_SEQ_KEY='biruni-seq',SAFE_RV_KEY='biruni-rv-count',SAFE_EX_KEY='biruni-ex-count';
 var iosBlocked=false,persistRefused=false,quotaStopped=false,lowSpaceWarn=false,spaceFreeBytes=null,deferredPrompt=null;
 var safeUnloadArmed=false,safeMemTimer=null,safeRetrying=false,safeRescueItem=null;
+/* the latch: a write failed, so the camera stays stopped until a test write worked. safeWriteKind: 'quota' or 'other' */
+var safeWriteBad=false,safeWriteKind='';
+const SAFE_PROBE='#probe',SAFE_LATCH='biruni-nostore';
 var safeSeqMem=0,safeRvMem=0,safeExMem=0,safeCheckOffset=0,safeChecking=false;
 var lastBuildMeta={skipped:0,unsealed:0};
 
@@ -209,22 +212,28 @@ function fmtExportTime(ts){
 function updatePersistBanner(){const b=$('persistWarn');if(!b)return;
  b.textContent=T.persistWarn||'Browser storage is not marked persistent. Keep this page open or export a backup bundle before closing.';
  b.classList.toggle('hide',!persistRefused)}
+/* why the camera is stopped */
+function stopText(){return ''+(safeWriteBad&&safeWriteKind!=='quota'
+ ?(T.storeFail||'This phone could not save. The camera is stopped until saving works again: the page tries by itself. Free some space on the phone, or close other pages of Biruni.')
+ :(T.quotaStop||'Phone storage is full. Capture is stopped so queued items are not lost — connect to the office or export a backup bundle.'))}
+/* the line beside the camera button: short, the banner says the rest */
+function stopHint(){return T.camStop||'Camera stopped'}
 function updateQuotaBanner(){const b=$('quotaWarn');if(!b)return;
- b.textContent=''+(T.quotaStop||'Phone storage is full. Capture is stopped so queued items are not lost — connect to the office or export a backup bundle.');
+ b.textContent=stopText();
  b.classList.toggle('red',quotaStopped);
- b.classList.toggle('hide',!quotaStopped)}
+ b.classList.toggle('hide',!quotaStopped||mem.length>0)}   /* photos in memory: their banner says that the camera is stopped too */
 function updateLowSpaceBanner(){const b=$('lowSpaceWarn');if(!b)return;
  const show=lowSpaceWarn&&!quotaStopped&&spaceFreeBytes!=null;
  b.textContent=show?(''+(T.spaceFree||'Free space on phone: {s}').replace('{s}',fmtBytes(spaceFreeBytes))):'';
  b.classList.toggle('hide',!show)}
 function updateSpaceInfo(){const el=$('spaceInfo');if(!el)return;
  el.textContent=spaceFreeBytes!=null?(T.spaceFree||'Free space on phone: {s}').replace('{s}',fmtBytes(spaceFreeBytes)):''}
-function setQuotaStopped(on){quotaStopped=!!on;updateQuotaBanner();updateLowSpaceBanner();
+function setQuotaStopped(on){const was=quotaStopped;quotaStopped=!!on||safeWriteBad;updateQuotaBanner();updateLowSpaceBanner();
  const blk=iosBlocked||quotaStopped;
  if($('shot'))$('shot').disabled=blk||!shotFix();
- if($('shotHint'))$('shotHint').textContent=quotaStopped?(T.quotaStop||''):shotFix()?T.shoot:T.waiting;
+ if($('shotHint'))$('shotHint').textContent=quotaStopped?stopHint():shotFix()?T.shoot:ntWaitText();
  if($('capShoot'))$('capShoot').disabled=blk;
- if(quotaStopped)toast(T.quotaStop||'Phone storage is full.')}
+ if(quotaStopped&&!was)toast(stopText())}
 async function checkPersist(){
  let ok=true;
  if(window.BIRUNI_PERSISTED!=null){ok=!!window.BIRUNI_PERSISTED}
@@ -242,7 +251,7 @@ async function checkStorageSpace(needBytes){
    lowSpaceWarn=free<(HEADROOM_BYTES+CAMERA_RESERVE_BYTES);
    updateLowSpaceBanner();
    if(free<HEADROOM_BYTES+needBytes){setQuotaStopped(true);return false}
-   if(quotaStopped&&free>=HEADROOM_BYTES*2)setQuotaStopped(false)}}catch(e){}
+   if(quotaStopped&&!safeWriteBad&&free>=HEADROOM_BYTES*2)setQuotaStopped(false)}}catch(e){}
  return !quotaStopped}
 async function checkPreCameraSpace(){
  if(!navigator.storage||typeof navigator.storage.estimate!=='function')return true;
@@ -261,7 +270,7 @@ if($('capShoot'))$('capShoot').addEventListener('click',()=>{checkPreCameraSpace
 /* ---- All rooms & orphans ---- */
 async function allRooms(){
  let a=[];
- if(db){try{a=await tx('readonly',s=>s.getAll())||[]}catch(e){}}
+ if(db){try{a=(await tx('readonly',s=>s.getAll())||[]).filter(x=>x&&x.id!==SAFE_PROBE)}catch(e){}}
  if(!mem.length)return a;
  const byId=new Map();
  for(const x of a)if(x&&x.id!=null)byId.set(x.id,x);
@@ -283,7 +292,8 @@ async function updateCloseGuard(){
  let extraMem=0;
  for(const m of mem)if(m&&((m.room||'')!==ROOM||itemSt(m)>=2))extraMem++;
  const n=notAtOffice.length+extraMem;
- const needGuard=n>0||memIds.size>0;
+ let posMem=0;try{posMem=LAD.unsaved()}catch(e){}   /* positions the phone could not write */
+ const needGuard=n>0||memIds.size>0||posMem>0;
  setUnloadArmed(needGuard);
  const baseTitle=String(document.title||'').replace(/^\(\d+\)\s*/,'');
  document.title=n>0?('('+n+') '+baseTitle):baseTitle;
@@ -301,13 +311,47 @@ async function updateCloseGuard(){
 function updateMemBanner(){
  const b=$('memWarn');if(!b)return;
  const n=mem.length;
+ updateQuotaBanner();
  if(!n){b.classList.add('hide');b.textContent='';return}
- b.textContent=''+(T.memOnlyWarn||'{n} photos are held in memory only. Do not close this page.').replace('{n}',n);
+ b.textContent=''+(T.memOnlyWarn||'{n} photos are held in memory only. Do not close this page.').replace('{n}',n)
+  +(quotaStopped?' '+(T.camStopLong||'The camera is stopped until saving works again.'):'');
  b.classList.remove('hide');
+}
+/* a real write of a few MB (what a photo needs), read back and removed: only this lifts the stop */
+async function safeTestWrite(bytes){
+ const size=Math.max(2097152,Math.min(6291456,Math.round(+bytes||0)));
+ try{
+  if(!db)return false;
+  const part=crypto.getRandomValues(new Uint8Array(65536)),parts=[];
+  for(let i=0;i<size;i+=part.length)parts.push(part);
+  await tx('readwrite',s=>s.put({id:SAFE_PROBE,room:SAFE_PROBE,st:3,c:2,blob:new Blob(parts),meta:{id:SAFE_PROBE,t:0,sealed:1}}));
+  const x=await tx('readonly',s=>s.get(SAFE_PROBE));
+  return !!(x&&x.blob&&x.blob.size>=size);
+ }catch(e){return false}
+ finally{try{if(db)await tx('readwrite',s=>s.delete(SAFE_PROBE))}catch(e){}}
+}
+function safeLatch(err){
+ const q=!!err&&(err.name==='QuotaExceededError'||err.code===22||/quota/i.test(String(err.message||err)));
+ safeWriteBad=true;safeWriteKind=q?'quota':'other';keep(SAFE_LATCH,safeWriteKind);
+ setQuotaStopped(true);
+ if(!safeMemTimer)safeMemTimer=setInterval(safeRetryMem,10000);
+}
+function safeUnlatch(){
+ safeWriteBad=false;safeWriteKind='';keep(SAFE_LATCH,null);
+ setQuotaStopped(false);
+ toast(T.storeOk||'Saving works again. The camera is ready.');
+}
+/* at start: a test write the last session left, and a stop that has not been lifted yet */
+async function safeBoot(){
+ try{if(db)await tx('readwrite',s=>s.delete(SAFE_PROBE))}catch(e){}
+ const k=kept(SAFE_LATCH);if(!k)return;
+ safeWriteBad=true;safeWriteKind=k==='quota'?'quota':'other';setQuotaStopped(true);
+ if(!safeMemTimer)safeMemTimer=setInterval(safeRetryMem,10000);
+ await safeRetryMem();
 }
 async function safeRetryMem(){
  if(safeRetrying)return false;
- if(!mem.length){
+ if(!mem.length&&!safeWriteBad){
   if(safeMemTimer){clearInterval(safeMemTimer);safeMemTimer=null}
   updateMemBanner();safeHideRescue();await updateCloseGuard();
   return true;
@@ -317,26 +361,29 @@ async function safeRetryMem(){
   const ndb=await openDb();
   if(ndb)db=ndb;
   if(!db)return false;
-  const snap=mem.slice();
+  const snap=mem.slice();let big=0;
   for(const it of snap){
    try{
     await tx('readwrite',s=>s.put(it));
-    mem=mem.filter(x=>x.id!==it.id);
+    big=Math.max(big,(it.blob&&it.blob.size)||0);
+    mem=mem.filter(x=>x!==it);
+    if(typeof capKept==='function')capKept(it.id);   /* now the job may count this photo */
    }catch(e){}
   }
-  if(!mem.length){
+  if(!mem.length&&safeWriteBad&&await safeTestWrite(big*1.5))safeUnlatch();
+  if(!mem.length&&!safeWriteBad){
    if(safeMemTimer){clearInterval(safeMemTimer);safeMemTimer=null}
    safeHideRescue();
   }
   updateMemBanner();
   await updateCloseGuard();
-  return mem.length===0;
+  return mem.length===0&&!safeWriteBad;
  }finally{safeRetrying=false}
 }
 function safePutFailed(item,err){
+ safeLatch(err);
  updateMemBanner();
  updateCloseGuard();
- if(!safeMemTimer&&mem.length)safeMemTimer=setInterval(safeRetryMem,10000);
 }
 
 /* ---- Single-item rescue ---- */
@@ -736,6 +783,11 @@ def texts(tr):
         "persistWarn": tr("Browser storage is not marked persistent. Keep this page open or export a backup bundle before closing."),
         "spaceFree": tr("Free space on phone: {s}"),
         "quotaStop": tr("Phone storage is full. Capture is stopped so queued items are not lost — connect to the office or export a backup bundle."),
+        "storeFail": tr("This phone could not save. The camera is stopped until saving works again: the page tries by itself. "
+                        "Free some space on the phone, or close other pages of Biruni."),
+        "camStop": tr("Camera stopped"),
+        "camStopLong": tr("The camera is stopped until saving works again."),
+        "storeOk": tr("Saving works again. The camera is ready."),
         "unsentBanner": tr("{n} items not protected for {d} days"),
         "exportTitle": tr("Backup of waiting photos"),
         "exportBtn": tr("Save a backup file (.bfx)"),

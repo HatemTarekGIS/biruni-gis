@@ -314,6 +314,10 @@ function dayNote(id,s,why){try{const x=dayBadge(s);if(!x||id==null)return;id=Str
    if(dayRank(x.st,x.pv)<=dayRank(r.st,r.pv))return;
    r.st=x.st;r.pv=x.pv;if(x.st===9&&why)r.why=String(why).slice(0,200);r.at=NOW();if((x.st===2||x.st===3)&&!r.a2)r.a2=NOW();
    dayFixDt(r);st.put(r)}}).then(dayChanged))}catch(e){}}
+/* the one way a state goes down: what the office refused is sent again (page_notices.py) */
+function dayAgain(id){try{if(id==null)return;id=String(id);
+ dayQueue(()=>dayTx('readwrite',st=>{const g=st.get(id);g.onsuccess=()=>{const r=g.result;if(!r||r.st!==9)return;
+   r.st=0;r.pv=0;r.why='';r.at=NOW();st.put(r)}}).then(dayChanged))}catch(e){}}
 function dayChanged(){try{clearTimeout(DAY.ct);DAY.ct=setTimeout(()=>{try{dayEntry();if(DAY.open)dayLoad(DAY.day,true)}catch(e){}},500)}catch(e){}}
 /* the keys of the photos still on this phone: a live join, never read from the log's own state */
 async function dayHeld(){const s=new Set();s.ok=true;

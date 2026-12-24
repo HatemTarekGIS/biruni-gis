@@ -64,7 +64,7 @@ function drawGuide(){const cv=$('gmap');if($('guideCard').classList.contains('hi
    part.forEach((p,i)=>{const[a,b]=S(p);i?g.lineTo(a,b):g.moveTo(a,b)});g.stroke()})}
   else{const[a,b]=S(s.xy[0][0]);g.fillStyle=acc;g.beginPath();g.arc(a,b,6,0,7);g.fill();
    if(s.it.n){g.fillStyle=col('--text');g.font='600 12px system-ui,sans-serif';g.textAlign='center';g.fillText(s.it.n,a,b-10)}}});
- const t=$('gtext');if(!fix){t.textContent=T.waiting;t.className='gtext';return}
+ const t=$('gtext');if(!fix){t.textContent=ntWaitText();t.className='gtext';return}
  const n=nearest(P);if(!n){t.textContent='—';return}
  const[mx,my]=S([0,0]),[nx,ny]=S([n.x,n.y]);g.setLineDash([5,5]);g.strokeStyle=col('--dim');g.lineWidth=1.5;g.beginPath();
  g.moveTo(mx,my);g.lineTo(nx,ny);g.stroke();g.setLineDash([]);
@@ -149,7 +149,7 @@ function navDraw(){const card=$('navCard');if(!card)return;const t=navTarget();
  $('navCal').textContent=T.navCal||'Move the phone in a figure of eight to calibrate the compass';
  $('navArr').textContent=T.navArrived||'You have arrived';
  const txt=$('navText'),arw=$('navArrow');
- if(typeof fix==='undefined'||!fix){txt.textContent=T.waiting||'';arw.parentNode.classList.add('hide');
+ if(typeof fix==='undefined'||!fix){txt.textContent=ntWaitText()||'';arw.parentNode.classList.add('hide');
   $('navArr').classList.add('hide');$('navCal').classList.add('hide');return}
  const d=navDist(fix,t),b=navBrg(fix,t),h=navHeading(),fd=typeof fmtD==='function'?fmtD(d):Math.round(d)+' m';
  let s=(T.target||'{d} to {name}').replace('{d}',()=>fd).replace('{name}',()=>navName(t));
