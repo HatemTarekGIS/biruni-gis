@@ -72,7 +72,10 @@ namespace Biruni
 
             var psi = new ProcessStartInfo(qgis);
             psi.UseShellExecute = false;
-            psi.WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            // A folder of our own, not Documents: the engine puts the folder it starts in on Python's search path.
+            string start = Path.Combine(profiles, "start");
+            Directory.CreateDirectory(start);
+            psi.WorkingDirectory = start;
             psi.EnvironmentVariables["QGIS_PLUGINPATH"] = Path.Combine(app, "plugins");
             psi.EnvironmentVariables["BIRUNI_HOME"] = app;
             psi.EnvironmentVariables["BIRUNI_ROOT"] = root;

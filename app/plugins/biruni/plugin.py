@@ -8,7 +8,11 @@ from qgis.PyQt.QtGui import QAction, QKeySequence
 from qgis.PyQt.QtWidgets import (QApplication, QDockWidget, QLabel, QMenu, QMessageBox, QToolBar,
                                  QToolButton, QWidgetAction)
 
-from . import engine_icons, i18n, icons
+from . import import_guard
+
+import_guard.install()      # first: nothing below may be loaded from a project's folder, Documents or the start folder
+
+from . import engine_icons, i18n, icons  # noqa: E402
 from .activity import ActivityLogger
 from .algorithms import BiruniProvider
 from .branding import Branding
@@ -67,6 +71,8 @@ class BiruniPlugin(QObject):
         self._crashed_before = self._optional("crash log", self._start_crash_log)
         self._optional("message bar", lambda: __import__("biruni.bar_guard", fromlist=["x"]).hold(self.iface))  # first: see there
         i18n.init()
+        # before any handler of Biruni's own: the engine puts each opened project's folder on Python's search path
+        self._undo_guard = self._optional("import guard", lambda: import_guard.watch(QgsProject.instance()))
         # the bundled libraries are reachable from the start, whichever window needs them first
         self._optional("bundled libraries", lambda: __import__("biruni.vendor", fromlist=["x"]).ensure_vendor())
         self._optional("project trust default", lambda: __import__("biruni.project_doctor", fromlist=["x"]).apply_trust_default())
@@ -476,8 +482,9 @@ class BiruniPlugin(QObject):
                  ("field photos drive", field_photos_drive))
         self._extra_unloads = [u for u in (self._optional(name, fn) for name, fn in parts
                                            if name.replace(" ", "_") not in skip) if u]
-        if getattr(self, "_undo_texts", None):
-            self._extra_unloads.insert(0, self._undo_texts)
+        for undo in (getattr(self, "_undo_texts", None), getattr(self, "_undo_guard", None)):
+            if undo:
+                self._extra_unloads.insert(0, undo)
 
     def _first_run_layout(self):
         """Contents (layers) on one side, catalogue (browser) on the other -
