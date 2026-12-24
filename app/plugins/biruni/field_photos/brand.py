@@ -482,9 +482,6 @@ def prepare_logo(path):
     from qgis.PyQt.QtCore import QBuffer, QByteArray, QIODevice, Qt
     from qgis.PyQt.QtGui import QImage, QImageReader
 
-    if hasattr(QImageReader, "setAllocationLimit"):
-        QImageReader.setAllocationLimit(LOGO_ALLOC_LIMIT_MB)
-
     ba = QByteArray(raw)
     buf = QBuffer(ba)
     buf.open(QIODevice.OpenModeFlag.ReadOnly)
@@ -498,7 +495,15 @@ def prepare_logo(path):
     if sz.width() > MAX_LOGO_INPUT_DIM or sz.height() > MAX_LOGO_INPUT_DIM:
         raise BrandError("logo_dimensions_too_large")
 
-    img = reader.read()
+    # the limit is the whole process's: a logo lowers it only while it is decoded
+    limit = QImageReader.allocationLimit() if hasattr(QImageReader, "setAllocationLimit") else None
+    if limit is not None:
+        QImageReader.setAllocationLimit(LOGO_ALLOC_LIMIT_MB)
+    try:
+        img = reader.read()
+    finally:
+        if limit is not None:
+            QImageReader.setAllocationLimit(limit)
     if img.isNull():
         raise BrandError("logo_decode_failed")
     if img.width() <= 0 or img.height() <= 0 or img.width() > MAX_LOGO_INPUT_DIM or img.height() > MAX_LOGO_INPUT_DIM:

@@ -2,7 +2,8 @@
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QColor, QPixmap
 from qgis.PyQt.QtWidgets import (QColorDialog, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
-                                 QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSplitter, QVBoxLayout, QWidget)
+                                 QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QSplitter,
+                                 QVBoxLayout, QWidget)
 
 from ..i18n import tr
 from ..seal import core as seal_core
@@ -165,7 +166,7 @@ class BrandDialog(QDialog):
 
         foot = QHBoxLayout()
         self.remove_btn = QPushButton(tr("Remove identity"))
-        self.remove_btn.clicked.connect(self.remove_identity)
+        self.remove_btn.clicked.connect(self._confirm_remove)
         foot.addWidget(self.remove_btn)
         foot.addStretch(1)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
@@ -362,6 +363,17 @@ class BrandDialog(QDialog):
         self._notify_dock()
         self.accept()
         return True
+
+    def _ask_remove(self):
+        return QMessageBox.question(
+            self, tr("Remove identity"),
+            tr("Remove the company name, welcome text, colour and logo now? Cancel does not bring them back."),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes
+
+    def _confirm_remove(self):
+        if self._ask_remove():
+            self.remove_identity()
 
     def remove_identity(self):
         """Clear company identity and logo files, refresh live preview and dock."""

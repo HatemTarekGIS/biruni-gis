@@ -210,10 +210,10 @@ class Presence:
     def _write_locked(self, now_s=None):
         if not self.path:
             return
-        os.makedirs(self.folder, exist_ok=True)
         tmp = f"{self.path}.{os.getpid()}.{threading.get_ident()}.tmp"
         doc = {"v": 1, "rows": list(self._rows.values())}
         try:
+            os.makedirs(self.folder, exist_ok=True)   # inside: a drive that went away must not stop the positions
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(doc, f, ensure_ascii=False, indent=1)
                 f.flush()

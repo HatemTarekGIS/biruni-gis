@@ -3,8 +3,8 @@ import datetime as dt
 import os
 import re
 
-from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsProject, QgsRectangle,
-                       QgsVectorLayer)
+from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsCsException, QgsGeometry,
+                       QgsProject, QgsRectangle, QgsVectorLayer)
 from qgis.PyQt.QtCore import QDate, Qt, QUrl
 from qgis.PyQt.QtGui import QDesktopServices
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout,
@@ -154,18 +154,29 @@ def zoom_map_to_job(job_id, store=None, records=(), iface=None, layer=None, fold
         for cand in QgsProject.instance().mapLayers().values():
             if isinstance(cand, QgsVectorLayer) and cand.isValid():
                 src = os.path.normcase(cand.source().split("|")[0])
-                if src == gpkg_norm or cand.fields().indexOf("job_id") >= 0:
+                # the photos layer only: any other layer with a job_id field holds somebody else's coordinates
+                if src == gpkg_norm and cand.fields().indexOf("job_id") >= 0:
                     lyr = cand
                     break
 
     if lyr is not None and isinstance(lyr, QgsVectorLayer) and lyr.isValid():
         j_idx = lyr.fields().indexOf("job_id")
-        if j_idx >= 0 and jid:
+        if j_idx >= 0 and jid and lyr.geometryType() == Qgis.GeometryType.Point:
+            to_wgs = None
+            if lyr.crs().isValid():
+                to_wgs = QgsCoordinateTransform(lyr.crs(), QgsCoordinateReferenceSystem("EPSG:4326"),
+                                                QgsProject.instance())
             for f in lyr.getFeatures():
                 if f["job_id"] == jid:
                     fids.append(f.id())
                     if not f.geometry().isEmpty():
-                        pt = f.geometry().asPoint()
+                        g = QgsGeometry(f.geometry())
+                        try:
+                            if to_wgs is not None:
+                                g.transform(to_wgs)
+                        except QgsCsException:
+                            continue
+                        pt = g.centroid().asPoint()
                         pts.append((pt.x(), pt.y()))
             if fids:
                 lyr.selectByIds(fids)
