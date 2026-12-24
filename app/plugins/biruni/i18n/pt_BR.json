@@ -12555,5 +12555,10 @@
  "Say which coordinate system the numbers of the layer are in. No number in the file changes.": "Indique em que sistema estão os números da camada. Nenhum número do arquivo muda.",
  "Write the layer in another coordinate system into a new file. The original stays as it is.": "Grave a camada em outro sistema de coordenadas em um novo arquivo. O original fica como está.",
  "See which operation converts the layer to the map, how accurate it is, and what the others would give.": "Veja qual operação converte a camada para o mapa, sua exatidão e o que as outras dariam.",
- "Convert heights between what satellites measure and sea level, into a new layer.": "Converta alturas entre o que os satélites medem e o nível do mar, em uma nova camada."
+ "Convert heights between what satellites measure and sea level, into a new layer.": "Converta alturas entre o que os satélites medem e o nível do mar, em uma nova camada.",
+ "Transformation chosen": "Transformação escolhida",
+ "Choice undone": "Escolha desfeita",
+ "Kept the one the project was saved with": "Mantida a que foi salva com o projeto",
+ "Accepted the new one": "Nova aceita",
+ "Kept the current one": "Mantida a atual"
 }

@@ -74,7 +74,7 @@ class Fakes:
     def __init__(self):
         self.ops = fake_candidates()
         self.pinned, self.undone, self.points = [], [], []
-        self.history = [{"when": "2026-12-24", "who": "Surveyor", "what": "Use this transformation",
+        self.history = [{"when": "2026-12-24", "who": "Surveyor", "what": "pin",
                          "from": "EPSG:1111", "to": "EPSG:9362+9383", "metres": 11.4}]
 
     def candidates(self, src, dst, lonlat=(), context=None):

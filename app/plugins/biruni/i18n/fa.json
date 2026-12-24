@@ -12555,5 +12555,10 @@
  "Say which coordinate system the numbers of the layer are in. No number in the file changes.": "مشخص کنید اعداد لایه در کدام سامانه مختصات هستند. هیچ عددی در فایل تغییر نمی‌کند.",
  "Write the layer in another coordinate system into a new file. The original stays as it is.": "لایه را در سامانه مختصات دیگری در فایلی جدید بنویسید. فایل اصلی دست‌نخورده می‌ماند.",
  "See which operation converts the layer to the map, how accurate it is, and what the others would give.": "ببینید کدام عملیات لایه را به نقشه تبدیل می‌کند، دقت آن چقدر است و بقیه چه نتیجه‌ای می‌دهند.",
- "Convert heights between what satellites measure and sea level, into a new layer.": "ارتفاع‌ها را میان آنچه ماهواره‌ها اندازه می‌گیرند و سطح دریا، در لایه‌ای جدید تبدیل کنید."
+ "Convert heights between what satellites measure and sea level, into a new layer.": "ارتفاع‌ها را میان آنچه ماهواره‌ها اندازه می‌گیرند و سطح دریا، در لایه‌ای جدید تبدیل کنید.",
+ "Transformation chosen": "تبدیل انتخاب شد",
+ "Choice undone": "انتخاب واگرد شد",
+ "Kept the one the project was saved with": "همان تبدیل ذخیره‌شده با پروژه حفظ شد",
+ "Accepted the new one": "تبدیل جدید پذیرفته شد",
+ "Kept the current one": "تبدیل فعلی حفظ شد"
 }

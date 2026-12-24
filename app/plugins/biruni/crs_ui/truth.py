@@ -41,6 +41,13 @@ def accuracy_of(op):
     return facts.metres(op.accuracy)
 
 
+def decision_words(what):
+    """The words of crs.record's history in the user's language."""
+    return {"pin": tr("Transformation chosen"), "undo": tr("Choice undone"),
+            "keep previous": tr("Kept the one the project was saved with"),
+            "accept new": tr("Accepted the new one"), "keep current": tr("Kept the current one")}.get(what, str(what))
+
+
 def area_words(area):
     return fmt.isolate(area.rstrip(". ")) if area else tr("not known")
 
@@ -767,8 +774,9 @@ class TruthPanel(ThemedDialog):
             lay.addWidget(wrapped(tr("No decision was made in this project yet.")))
         for item in items[:30]:
             parts = [fmt.date(item.get("when")), fmt.isolate(item.get("who", "")),
-                     str(item.get("what", ""))]
-            change = f"{item.get('from', '')} → {item.get('to', '')}" if item.get("to") else ""
+                     decision_words(item.get("what", ""))]
+            before, after = item.get("from", ""), item.get("to", "")
+            change = f"{before} → {after}" if before and after and before != after else after
             if change:
                 parts.append(fmt.isolate(change))
             metres = item.get("metres")

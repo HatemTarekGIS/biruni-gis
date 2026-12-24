@@ -132,4 +132,48 @@ with crs_fakes.no_builders():
     check(panel.sections and not panel.build_errors, "the same system on both sides does not fail")
     panel.close()
 
+# the real parts of Biruni, nothing in place of them
+from biruni.crs import operations as real_ops  # noqa: E402
+from biruni.crs import record as real_record  # noqa: E402
+
+project = QgsProject.instance()
+project.clear()
+project.setCrs(CRS("EPSG:32638"))
+plan = crs_fakes.point_layer("EPSG:20438", [(670000, 2730000), (670900, 2730800)], "Riyadh plan")
+project.addMapLayer(plan)
+place = real_ops.layer_place(plan)
+ops = real_ops.candidates(plan.crs(), project.crs(), [place])
+check(ops[0].chain and ops[0].accuracy == 3, f"the route comes first: {ops[0].key}")
+p = truth.TruthPanel(plugin, layer=plan)
+check(not p.build_errors and set(p.sections) >= {"use", "others", "control", "height", "history", "grids"},
+      f"every section, with the real parts {p.build_errors}")
+check("18" in texts(p, "use") and "No decision" in texts(p, "history"), "the engine's own operation is in use")
+with patch.object(truth, "confirm", lambda parent, text: True):
+    buttons(p, "others", "Use this transformation")[0].click()
+use = real_ops.in_use(plan.crs(), project.crs(), project, [place])
+check(use.operation.key == ops[0].key and use.source == "rule", "a click stores the route in the project")
+check("Transformation chosen" in texts(p, "history") and "pin" not in texts(p, "history"),
+      f"the history says it in words: {texts(p, 'history')[-160:]}")
+p.close()
+real_ops.undo(project, real_ops.saved_token(project, plan.crs(), project.crs()))
+p = truth.TruthPanel(plugin, layer=plan)
+check("Choice undone" in texts(p, "history") and real_record.history(project)[0]["what"] == "undo", "and the undo too")
+x, y, _z = real_ops.transform(ops[0], plan.crs(), project.crs(), 670000, 2730000)
+lon, lat = real_ops.to_lonlat(project.crs(), x, y)
+p.cp_name.setText("BM-1")
+p.cp_x.setText("670000")
+p.cp_y.setText("2730000")
+p.cp_known.setText(f"{lat:.9f}, {lon:.9f}")
+p.add_point()
+scores = truth.control.check(truth.control.load(project), plan.crs(), CRS("EPSG:4326"),
+                             real_ops.candidates(plan.crs(), CRS("EPSG:4326"), [place]))
+direct = next(s for s in scores if s.operation.key == "EPSG:1111")
+check(scores[0].operation.key == ops[0].key and scores[0].rms < 0.01 and 11 < direct.rms < 12
+      and "BM-1" in texts(p, "control") and f"{direct.rms:.1f}" in texts(p, "control"),
+      f"a known point typed as latitude, longitude: {scores[0].rms:.4f} m by the route, {direct.rms:.1f} m by the other")
+words = {truth.decision_words(w) for w in ("pin", "undo", "keep previous", "accept new", "keep current")}
+check(len(words) == 5 and not words & {"pin", "undo", "keep previous", "accept new", "keep current"}, "every kind of line")
+p.close()
+project.clear()
+
 sys.exit(done())

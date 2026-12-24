@@ -12822,5 +12822,10 @@
  "Say which coordinate system the numbers of the layer are in. No number in the file changes.": "حدّد نظام الإحداثيات الذي كُتبت به أرقام الطبقة. لا يتغير أي رقم في الملف.",
  "Write the layer in another coordinate system into a new file. The original stays as it is.": "اكتب الطبقة بنظام إحداثيات آخر في ملف جديد، ويبقى الأصل كما هو.",
  "See which operation converts the layer to the map, how accurate it is, and what the others would give.": "اعرف التحويل المستعمل بين الطبقة والخريطة ودقته، وما تعطيه التحويلات الأخرى.",
- "Convert heights between what satellites measure and sea level, into a new layer.": "حوّل الارتفاعات بين ما تقيسه الأقمار الصناعية ومستوى سطح البحر، في طبقة جديدة."
+ "Convert heights between what satellites measure and sea level, into a new layer.": "حوّل الارتفاعات بين ما تقيسه الأقمار الصناعية ومستوى سطح البحر، في طبقة جديدة.",
+ "Transformation chosen": "اختيار تحويل",
+ "Choice undone": "التراجع عن الاختيار",
+ "Kept the one the project was saved with": "الإبقاء على التحويل المحفوظ مع المشروع",
+ "Accepted the new one": "قبول التحويل الجديد",
+ "Kept the current one": "الإبقاء على التحويل الحالي"
 }

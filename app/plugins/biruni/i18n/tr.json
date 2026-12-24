@@ -12555,5 +12555,10 @@
  "Say which coordinate system the numbers of the layer are in. No number in the file changes.": "Katmandaki sayıların hangi koordinat sisteminde olduğunu belirtin. Dosyadaki hiçbir sayı değişmez.",
  "Write the layer in another coordinate system into a new file. The original stays as it is.": "Katmanı başka bir koordinat sisteminde yeni bir dosyaya yazın. Özgün dosya olduğu gibi kalır.",
  "See which operation converts the layer to the map, how accurate it is, and what the others would give.": "Katmanı haritaya hangi işlemin dönüştürdüğünü, doğruluğunu ve diğerlerinin ne vereceğini görün.",
- "Convert heights between what satellites measure and sea level, into a new layer.": "Yükseklikleri uydu ölçümü ile deniz seviyesi arasında yeni bir katmana dönüştürün."
+ "Convert heights between what satellites measure and sea level, into a new layer.": "Yükseklikleri uydu ölçümü ile deniz seviyesi arasında yeni bir katmana dönüştürün.",
+ "Transformation chosen": "Dönüşüm seçildi",
+ "Choice undone": "Seçim geri alındı",
+ "Kept the one the project was saved with": "Projeyle kaydedilen korundu",
+ "Accepted the new one": "Yenisi kabul edildi",
+ "Kept the current one": "Geçerli olan korundu"
 }
