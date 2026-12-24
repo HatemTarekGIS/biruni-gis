@@ -15,6 +15,7 @@ from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QFo
                                  QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton, QScrollArea,
                                  QVBoxLayout, QWidget)
 
+from ..crs import heights
 from ..i18n import tr
 from ..project import project_gpkg
 from ..theme import TOKENS
@@ -79,8 +80,8 @@ def translate_error(code, message=""):
         "no_rtklib": tr("RTKLIB (rnx2rtkp.exe) is not installed."),
         "base_no_position": tr("The base file has no position of its own. Enter the latitude, longitude and height "
                                "of the base point."),
-        "no_geoid": tr("The base height above sea level could not be converted: the EGM2008 geoid grid is not "
-                       "installed. Connect to the internet once, or enter the ellipsoidal height."),
+        "no_geoid": tr("The base height above sea level could not be converted: no geoid grid could be read. "
+                       "Enter the ellipsoidal height."),
     }
     base = texts.get(code)
     if base and message and code in ("no_nav", "no_solutions", "bad_input"):
@@ -113,31 +114,37 @@ def translate_method(method):
     }.get(method, str(method))
 
 
-def geoid_separation(lat, lon, offline=False):
-    """EGM2008 geoid height N (metres above the ellipsoid) at a place, bilinear between grid posts; None when the
-    grid is not there. h = H + N."""
-    from osgeo import gdal
+class Separation(float):
+    """A geoid height that says which model it came from."""
 
+    def __new__(cls, value, model):
+        self = super().__new__(cls, value)
+        self.model = model
+        return self
+
+
+def geoid_separation(lat, lon, offline=False):
+    """Geoid height N (metres above the ellipsoid) at a place, h = H + N: from EGM2008 when its grid is here or can
+    be downloaded, else from the EGM96 grid that comes with Biruni (about 1 m); None when neither can be read."""
     from .. import proj_grids
     from ..algorithms.gnss_quality import EGM2008_GRID, ensure_egm2008_geoid
 
     path = proj_grids.installed_grids().get(EGM2008_GRID)
     if not (path and os.path.isfile(path)):
         path = None if offline else ensure_egm2008_geoid()[0]
-    if not path:
-        return None
-    with gdal.ExceptionMgr(useExceptions=True):
-        ds = gdal.Open(path)
-        gt, w, h = ds.GetGeoTransform(), ds.RasterXSize, ds.RasterYSize
-        col = ((lon - gt[0]) % 360.0) / gt[1] - 0.5          # grids run 0..360 or -180..180
-        row = min(max((lat - gt[3]) / gt[5] - 0.5, 0.0), h - 1.0)
-        x0, y0 = math.floor(col), min(int(row), h - 2)
-        fx, fy = col - x0, row - y0
-        band = ds.GetRasterBand(1)
-        v = [[float(band.ReadAsArray((x0 + i) % w, y0 + j, 1, 1)[0][0]) for i in (0, 1)] for j in (0, 1)]
-        ds = None
-    n = (v[0][0] * (1 - fx) + v[0][1] * fx) * (1 - fy) + (v[1][0] * (1 - fx) + v[1][1] * fx) * fy
-    return n if math.isfinite(n) and abs(n) < 200 else None
+    if path:
+        n = heights.sample_grid(path, lat, lon)
+        return None if n is None else Separation(n, heights.EGM2008)
+    n = heights.undulation(lat, lon, heights.EGM96)
+    return None if n is None else Separation(n, heights.EGM96)
+
+
+def base_height_note(n, model):
+    """What to say about a base height that was converted from sea level."""
+    if model == heights.EGM96:
+        return tr("The EGM2008 grid is not on this computer, so the base height was converted from sea level with the "
+                  "EGM96 geoid (N = {n:.2f} m): the heights may be wrong by about 1 m.").format(n=n)
+    return tr("The base height was converted from sea level with the EGM2008 geoid (N = {n:.2f} m).").format(n=n)
 
 
 def parse_base_llh(lat_text, lon_text, alt_text):
@@ -234,7 +241,10 @@ def add_result_point(result, name="", source_file="", prj=None):
     feat = QgsFeature(layer.fields())
     feat.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(float(result["lon"]), float(result["lat"]))))
     method = result.get("method", "code")
-    warns = "; ".join(translate_warning(w) for w in (result.get("warnings") or []))
+    warns = [translate_warning(w) for w in (result.get("warnings") or [])]
+    if result.get("base_geoid_model") == heights.EGM96:     # the point itself has to say its base was rough
+        warns.append(base_height_note(result["base_geoid_n"], heights.EGM96))
+    warns = "; ".join(warns)
     values = {
         "name": name or os.path.splitext(os.path.basename(source_file or ""))[0] or tr("GNSS point"),
         "created_at": _utc_qdt(),
@@ -350,7 +360,7 @@ class GnssSolveTask(QgsTask):
                 self.geoid_n = self.geoid(base_llh[0], base_llh[1], offline=self.offline)
                 if self.geoid_n is None:
                     raise solve.SolveError("no_geoid", "no geoid grid")
-                base_llh = (base_llh[0], base_llh[1], base_llh[2] + self.geoid_n)
+                base_llh = (base_llh[0], base_llh[1], base_llh[2] + float(self.geoid_n))
 
             self.result = self.solver(
                 log=log,
@@ -366,7 +376,8 @@ class GnssSolveTask(QgsTask):
                 opener=self.opener,
             )
             if self.result is not None and self.geoid_n is not None:
-                self.result["base_geoid_n"] = self.geoid_n
+                self.result["base_geoid_n"] = float(self.geoid_n)
+                self.result["base_geoid_model"] = getattr(self.geoid_n, "model", heights.EGM2008)
             return True
         except solve.SolveError as e:
             self.error_code = e.code
@@ -798,8 +809,7 @@ class GnssPostDialog(QDialog):
             notes.append(tr("From the base point: ±{rel:.2f} m (68%). The base point itself: ±{base:.1f} m.").format(
                 rel=res["relative_r68"], base=res["base_r68"]))
         if res.get("base_geoid_n") is not None:
-            notes.append(tr("The base height was converted from sea level with the EGM2008 geoid (N = {n:.2f} m).")
-                         .format(n=res["base_geoid_n"]))
+            notes.append(base_height_note(res["base_geoid_n"], res.get("base_geoid_model")))
         if not ok:
             notes.append(tr("A refused result cannot be added as a point. Check the base coordinates, navigation "
                             "file or antenna environment."))

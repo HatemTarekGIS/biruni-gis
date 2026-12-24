@@ -30,6 +30,7 @@ from qgis.core import (QgsBlockingNetworkRequest, QgsCoordinateReferenceSystem, 
 from qgis.PyQt.QtCore import QMetaType, QUrl
 from qgis.PyQt.QtNetwork import QNetworkRequest
 
+from ..crs import heights
 from ..i18n import tr
 from ..version import APP_NAME, VERSION
 from . import data_rights
@@ -605,6 +606,7 @@ class DownloadDem(RightsMixin, BiruniAlgorithm):
             feedback.pushWarning(tr("Some elevation tiles do not exist here (sea or outside the coverage) and were "
                                     "left empty."))
         _warp(urls, out, r, utm_for(r), 30, feedback, nodata=-32767, out_type=gdal.GDT_Float32, progress=(0, 85))
+        heights.mark_raster(out, heights.EGM2008)      # a label inside the file: no value changes
         results = {"OUTPUT": out}
         if self.parameterAsBoolean(parameters, "HILLSHADE", context):
             hs = self.parameterAsOutputLayer(parameters, "HILLSHADE_OUTPUT", context)

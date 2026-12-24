@@ -5,6 +5,7 @@ sentences of an epoch share the same UTC time. The parser merges them and
 emits one Fix per epoch.
 """
 import datetime as dt
+import math
 from dataclasses import dataclass, field
 
 KNOTS_TO_KMH = 1.852
@@ -24,6 +25,7 @@ class Fix:
     quality: int = None               # GGA fix quality (0 = none, 1 = GPS, 2 = DGPS, 4/5 = RTK)
     valid: bool = True
     sentences: set = field(default_factory=set)
+    geoid_sep: float = None           # GGA: metres from the ellipsoid to the receiver's geoid (alt is above it)
 
     @property
     def accuracy_m(self):
@@ -160,6 +162,8 @@ class NmeaParser:
             d["satellites"] = _int(parts[7])
             d["hdop"] = _float(parts[8])
             d["alt"] = _float(parts[9])
+            sep = _float(parts[11]) if len(parts) > 11 else None
+            d["geoid_sep"] = sep if sep is not None and math.isfinite(sep) else None
             if d["satellites"] is not None:
                 self.last_sats = d["satellites"]
         if d.get("rmc") and d.get("gga") and not self._emitted:
@@ -178,7 +182,7 @@ class NmeaParser:
         return Fix(time=t, lat=d["lat"], lon=d["lon"], alt=d.get("alt"), speed_kmh=d.get("speed_kmh"),
                    course=d.get("course"), satellites=d.get("satellites", self.last_sats),
                    hdop=d.get("hdop", self.last_hdop), quality=d.get("quality"), valid=valid,
-                   sentences={k for k in ("rmc", "gga") if d.get(k)})
+                   sentences={k for k in ("rmc", "gga") if d.get(k)}, geoid_sep=d.get("geoid_sep"))
 
 
 def make_sentences(time_utc, lat, lon, speed_kmh=0.0, course=0.0, alt=0.0, sats=10, hdop=0.9):

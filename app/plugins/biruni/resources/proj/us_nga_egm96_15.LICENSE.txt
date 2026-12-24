@@ -1,0 +1,16 @@
+us_nga_egm96_15.tif - EGM96 worldwide geoid undulation grid, 15 arc-minute
+
+Source:   US National Geospatial-Intelligence Agency (NGA), http://earth-info.nga.mil
+          converted to GeoTIFF and distributed by OSGeo PROJ-data
+          https://cdn.proj.org/us_nga_egm96_15.tif
+Licence:  Public Domain
+Size:     2710815 bytes
+SHA-256:  db493027562c9b004d7220fa881f5603adada4e1c5029b933fa7de4547b0e78d
+
+Text of PROJ-data's us_nga_README.txt for this grid (https://cdn.proj.org/us_nga_README.txt):
+
+    Worldwide: EGM96 geoid model
+    Source: NGA, http://earth-info.nga.mil/GandG/wgs84/gravitymod/egm96/egm96.html
+    Format: GeoTIFF converted from GTX
+    License: Public Domain
+    15 minute worldwide geoid undulation grid that transforms physical heights to WGS84 ellipsoidal heights.

@@ -9,7 +9,8 @@ import tempfile
 
 from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsFeature, QgsFeatureSink, QgsField, QgsFields,
                        QgsGeometry, QgsPointXY, QgsProcessingException, QgsProcessingParameterBoolean,
-                       QgsProcessingParameterFeatureSink, QgsProcessingParameterFile)
+                       QgsProcessingParameterFeatureSink, QgsProcessingParameterFile,
+                       QgsProcessingUtils)
 from qgis.PyQt.QtCore import QDate, QDateTime, QMetaType, QTime
 
 from ..i18n import tr
@@ -333,6 +334,7 @@ class PhotosToPoints(BiruniAlgorithm):
                 ])
                 sink.addFeature(feat, QgsFeatureSink.Flag.FastInsert)
 
+            self._points = dest
             feedback.pushInfo(tr("{ok} geotagged photo(s) added; {miss} photo(s) had no GPS position.").format(
                 ok=len(geotagged), miss=len(missing_rows)))
             return {
@@ -347,3 +349,15 @@ class PhotosToPoints(BiruniAlgorithm):
         finally:
             if tmp and os.path.isdir(tmp):
                 shutil.rmtree(tmp, ignore_errors=True)
+
+    def postProcessAlgorithm(self, context, feedback):  # noqa: N802
+        """Labels the height as the camera wrote it: a phone does not say what it is measured from."""
+        try:
+            layer = QgsProcessingUtils.mapLayerFromString(getattr(self, "_points", ""), context)
+            if layer is not None:
+                index = layer.fields().indexOf("altitude_m")
+                if index >= 0:
+                    layer.setFieldAlias(index, tr("Photo height (m), reference uncertain"))
+        except Exception as e:  # noqa: BLE001 - a label must never break a finished run
+            feedback.pushDebugInfo(str(e))
+        return {}

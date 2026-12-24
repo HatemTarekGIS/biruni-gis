@@ -35,6 +35,7 @@ f = fixes[0]
 check(abs(f.lat - 48.1173) < 1e-4 and abs(f.lon - 11.516667) < 1e-5, f"lat/lon {f.lat}, {f.lon}")
 check(abs(f.speed_kmh - 41.48) < 0.01, f"speed 22.4 kn = 41.48 km/h, got {f.speed_kmh}")
 check(f.satellites == 8 and f.hdop == 0.9 and f.alt == 545.4 and f.accuracy_m == 4.5, "GGA fields merged")
+check(f.geoid_sep == 46.9 and f.alt == 545.4, f"geoid separation read, altitude unchanged ({f.geoid_sep})")
 check(f.time == dt.datetime(1994, 3, 23, 12, 35, 19, tzinfo=dt.timezone.utc), f"time {f.time}")
 check(p.feed("$GPRMC,123520,A,4807.038,N,01131.000,E,0,0,230394,,*00\r\n") == [], "bad checksum ignored")
 

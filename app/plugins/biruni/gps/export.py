@@ -9,6 +9,7 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
                        QgsVectorLayer, QgsWkbTypes)
 from qgis.PyQt.QtCore import QDateTime
 
+from ..crs import heights
 from ..i18n import tr
 from .analysis import simplify_points, smooth_points
 from .recorder import ROLE_KEY
@@ -86,10 +87,21 @@ def _find_companion_points(layer, prj=None):
     return None
 
 
+def _height_note(layer, ele_field):
+    """What the elevations of an export are measured from, in words. The numbers themselves go out as they are."""
+    kind, text = heights.kind_of(layer)
+    # a coordinate system speaks for the geometry's Z, not for a number in a column
+    if ele_field and kind in (heights.EGM96, heights.EGM2008, heights.ELLIPSOID, heights.NATIONAL) \
+            and not layer.customProperty(heights.KIND_PROPERTY):
+        text = heights.kind_text(heights.AS_GIVEN)
+    return text
+
+
 def extract_layer_tracks(layer, time_field="", group_field="", name_field="", ele_field="",
                          transform_context=None, simplify_m=0.0, smooth_window=0, prj=None):
     """Read a QGIS point or line vector layer into a list of tracks:
-    ``[{"name": str, "points": [(time_utc|None, lat, lon, alt|None)]}]`` and skipped count -> (tracks, skipped)."""
+    ``[{"name": str, "points": [(time_utc|None, lat, lon, alt|None)]}]`` and skipped count -> (tracks, skipped).
+    Each track also carries "heights": what its elevations are measured from."""
     if layer is None or not layer.isValid():
         raise ValueError(tr("Choose a valid point or line layer."))
     gtype = layer.geometryType()
@@ -199,7 +211,19 @@ def extract_layer_tracks(layer, time_field="", group_field="", name_field="", el
             if simplify_m and float(simplify_m) > 0:
                 pts5 = simplify_points(pts5, float(simplify_m))
             trk["points"] = [(t, la, lo, alt) for t, la, lo, _v, alt in pts5]
+    note = _height_note(comp, "alt") if comp is not None else _height_note(layer, efield)
+    for trk in tracks:
+        if any(p[3] is not None for p in trk["points"]):
+            trk["heights"] = note
     return tracks, skipped
+
+
+def _heights_line(tracks):
+    notes = []
+    for trk in tracks:
+        if trk.get("heights") and trk["heights"] not in notes:
+            notes.append(trk["heights"])
+    return tr("Elevations are written as stored. {what}.").format(what="; ".join(notes)) if notes else ""
 
 
 def _geom_line_parts(g):
@@ -256,6 +280,9 @@ def write_gpx(tracks, path, creator="Biruni GIS"):
         raise ValueError(tr("There are no track points to export."))
     ns = "http://www.topografix.com/GPX/1/1"
     root = ET.Element("gpx", {"version": "1.1", "creator": creator, "xmlns": ns})
+    line = _heights_line(non_empty)
+    if line:
+        ET.SubElement(ET.SubElement(root, "metadata"), "desc").text = line
     for idx, trk in enumerate(non_empty, 1):
         te = ET.SubElement(root, "trk")
         ne = ET.SubElement(te, "name")
@@ -285,6 +312,9 @@ def write_kml(tracks, path, doc_name="Biruni GIS Tracks", include_points=True):
     kml = ET.Element("kml", {"xmlns": "http://www.opengis.net/kml/2.2"})
     doc = ET.SubElement(kml, "Document")
     ET.SubElement(doc, "name").text = doc_name
+    line = _heights_line(non_empty)
+    if line:
+        ET.SubElement(doc, "description").text = line
 
     st = ET.SubElement(doc, "Style", {"id": "biruniTrack"})
     ls_style = ET.SubElement(st, "LineStyle")
