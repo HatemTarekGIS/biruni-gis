@@ -21,7 +21,7 @@ def stop_flight(canvas, land=True):
             done()
 
 
-def fly(canvas, centre, mupp, rot, duration_ms=700, on_done=None, history=None):
+def fly(canvas, centre, mupp, rot, duration_ms=700, on_done=None, history=None, on_abort=None):
     """Fly the canvas to (centre, map units per pixel, rotation). duration_ms <= 0 jumps."""
     stop_flight(canvas, land=False)
     if history is not None:
@@ -89,7 +89,11 @@ def fly(canvas, centre, mupp, rot, duration_ms=700, on_done=None, history=None):
     anim.valueChanged.connect(step)
     anim.finished.connect(finished)
     anim._land = land  # noqa: SLF001 - stop_flight() lands at once
-    anim._abort = release  # noqa: SLF001 - or leaves the map where it is
+    def abort():
+        if release() and on_abort is not None:
+            on_abort()
+
+    anim._abort = abort  # noqa: SLF001 - or leaves the map where it is
     _ACTIVE[id(canvas)] = anim
     anim.start()
     return anim
