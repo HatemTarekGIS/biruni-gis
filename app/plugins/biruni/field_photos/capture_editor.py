@@ -427,7 +427,7 @@ class CondBox(QWidget):
 
     def _scalar(self, text, q):
         text = text.strip()
-        if q is not None and q["type"] in ("number", "integer") or text.replace(".", "", 1).lstrip("-").isdigit():
+        if q is not None and q["type"] in ("number", "integer"):   # "007" of a text or a choice stays as written
             try:
                 n = float(text)
                 return int(n) if n == int(n) else n
@@ -748,7 +748,7 @@ class SimulatorPane(QWidget):
             return None
         qs = [q for q in self.doc.questions(self.scope)]
         raw = self._typed()
-        rows, problems, shown = {}, [], []
+        rows, problems, shown, missing = {}, [], [], []      # missing: what no row shows
         look = {}
         for q in qs:
             if q["type"] == "info":
@@ -765,6 +765,7 @@ class SimulatorPane(QWidget):
                 rows[q["name"]] = "empty"
                 if q.get("req"):
                     problems.append(tr("«{label}» is required").format(label=q["label"]))
+                    missing.append(problems[-1])
                 continue
             clean = capture.clean_values([q], {q["name"]: self._as_value(q, raw[q["name"]])})
             if q["name"] not in clean or (q["type"] == "choice" and clean[q["name"]] not in (q.get("choices") or ())):
@@ -789,7 +790,8 @@ class SimulatorPane(QWidget):
                 complete = complete and not need.get("need_photos") and not need.get("missing_q")
                 if need.get("need_photos"):
                     problems.append(tr("{n} more photos are needed").format(n=need["need_photos"]))
-        self.last = {"complete": complete, "rows": rows, "problems": problems}
+                    missing.append(problems[-1])
+        self.last = {"complete": complete, "rows": rows, "problems": problems, "missing": missing}
         self._show(self.last)
         return self.last
 
@@ -849,9 +851,8 @@ class SimulatorPane(QWidget):
                     "hidden": tr("hidden by its condition")}[state]
             it = QListWidgetItem(ic(*icon[state]), f"{q['label']}: {text}")
             self.lines.addItem(it)
-        for p in res["problems"]:
-            if "required" in p or "photos" in p:
-                self.lines.addItem(QListWidgetItem(ic("alert-triangle", t["warn"]), p))
+        for p in res["missing"]:
+            self.lines.addItem(QListWidgetItem(ic("alert-triangle", t["warn"]), p))
 
 
 # ---- the editor ---------------------------------------------------------------------------------------------------
@@ -2168,13 +2169,9 @@ class TemplateEditor(QDialog):
         super().reject()
 
     def closeEvent(self, e):  # noqa: N802
-        if self.doc.dirty:
-            answer = self._ask_unsaved()
-            if answer == "cancel" or (answer == "save" and not self.save(close=False)):
-                e.ignore()
-                return
-        release_preview(self)
-        super().closeEvent(e)
+        super().closeEvent(e)     # a visible dialog closes through reject(), which asks; asking here too asked twice
+        if e.isAccepted():
+            release_preview(self)
 
     def done(self, r):
         release_preview(self)
@@ -2187,8 +2184,15 @@ class TemplateEditor(QDialog):
             return None
         dlg = HistoryDialog(self.doc.id, self.settings_dir, self)
         dlg.restored.connect(self._after_restore)
+        dlg.may_restore = lambda: not self.doc.dirty or self._ask_drop_edits()
         dlg.exec()
         return dlg
+
+    def _ask_drop_edits(self):
+        return QMessageBox.question(
+            self, tr("Version history"), tr("Restoring replaces the changes you have not saved. Restore anyway?"),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes
 
     def _after_restore(self, schema):
         """A version was made current again on disk: load it into the editor (drops unsaved edits)."""

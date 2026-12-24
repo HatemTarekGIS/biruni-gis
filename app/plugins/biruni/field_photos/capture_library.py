@@ -436,9 +436,20 @@ def lint(schema):
 
     def check_cond(cond, scope, where, label):
         for c in (cond or {}).get("c") or () if isinstance(cond, dict) else ():
-            if isinstance(c, dict) and c.get("q") not in scope:
+            if not isinstance(c, dict):
+                continue
+            if c.get("q") not in scope:
                 out.append(_lint_item("warn", "dangling_cond", where,
                                       tr("The condition on «{label}» points at a question that is not available there").format(label=label)))
+                continue
+            q = scope[c.get("q")]
+            if c.get("op") not in ("eq", "ne", "in") or q.get("type") not in ("choice", "multi") or q.get("other"):
+                continue
+            have = [str(x).strip() for x in q.get("choices") or ()]
+            v = c.get("v")
+            if have and any(str(x) not in have for x in (v if isinstance(v, list) else [v])):
+                out.append(_lint_item("warn", "cond_value", where,
+                                      tr("The condition on «{label}» waits for a value that is not one of the choices").format(label=label)))
 
     def dup_labels(items, where, what):
         seen = set()
@@ -470,13 +481,13 @@ def lint(schema):
                                           tr("The question «{label}» has fewer than two choices").format(label=q["label"])))
             # conditions are judged on the raw input: the cleaner already drops the dangling ones
             rq = {q.get("name") or q.get("label"): q for q in (rn.get("q") or ()) if isinstance(q, dict)}
-            earlier = set(scope)
+            earlier = dict(scope)
             for q in rn.get("q") or ():
                 if isinstance(q, dict):
                     check_cond(q.get("if"), earlier, f"{n['id']}.{q.get('name') or ''}", str(q.get("label") or ""))
-                    earlier.add(q.get("name") or q.get("label"))
+                    earlier[q.get("name") or q.get("label")] = q
             check_cond(rn.get("if"), scope, n["id"], n["label"])
-            names = set(scope) | {k for k in rq}
+            names = dict(scope, **{str(k): q for k, q in rq.items()})
             walk(rn.get("nodes"), n.get("nodes") or [], names, n["id"])
 
     dup_labels(s.get("job") or [], "", tr("questions"))
@@ -484,12 +495,12 @@ def lint(schema):
         if q["type"] in ("choice", "multi") and len(q.get("choices") or ()) < 2:
             out.append(_lint_item("warn", "choice_few", f".{q['name']}",
                                   tr("The question «{label}» has fewer than two choices").format(label=q["label"])))
-    earlier = set()
+    earlier = {}
     for q in raw.get("job") or ():
         if isinstance(q, dict):
             check_cond(q.get("if"), earlier, f".{q.get('name') or ''}", str(q.get("label") or ""))
-            earlier.add(q.get("name") or q.get("label"))
-    walk(raw.get("nodes"), s["nodes"], set(), "")
+            earlier[q.get("name") or q.get("label")] = q
+    walk(raw.get("nodes"), s["nodes"], {}, "")
     if not missing(s, None, ()):
         out.append(_lint_item("warn", "empty_job", "", tr("This template can be finished without doing anything")))
     size = schema_summary(s)["bytes"]

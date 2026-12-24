@@ -626,6 +626,40 @@ class EditorDoc:
                 n[key] = copy.deepcopy(v)
         self._do("prop", go, node_ref(nid), coalesce)
 
+    def _renamed_choices(self, scope, name, names):
+        """Conditions on question `name` of `scope`, and its default, follow the new names of its choices."""
+        if not names:
+            return
+
+        def new(v):
+            return names.get(v, v) if isinstance(v, str) else v
+
+        def fix(holder):
+            for c in (holder.get("if") or {}).get("c") or ():
+                if c.get("q") != name:
+                    continue
+                if isinstance(c.get("v"), list):
+                    c["v"] = [new(v) for v in c["v"]]
+                elif "v" in c:
+                    c["v"] = new(c["v"])
+
+        def walk(node):
+            for q in node.get("q") or ():
+                fix(q)
+            for child in node.get("nodes") or ():
+                fix(child)
+                if not any(q["name"] == name for q in child.get("q") or ()):    # its own question of that name hides ours
+                    walk(child)
+
+        q = self.question(scope, name)
+        if isinstance(q.get("def"), str):
+            q["def"] = ";".join(new(x.strip()) for x in q["def"].split(";")) if q["type"] == "multi" else new(q["def"])
+        if scope:
+            walk(self.node(scope))
+        else:
+            for other in self.job_questions:
+                fix(other)
+
     def set_question(self, scope, name, key, value, coalesce=None):
         """Set one property of a question; None removes it. Changing `type` fixes up what the new type needs."""
         if key not in QUESTION_KEYS:
@@ -663,7 +697,10 @@ class EditorDoc:
                     c = str(c).strip()[:60]
                     if c:
                         out.append(c)
-                q["choices"] = out[:capture.MAX_CHOICES]
+                old, q["choices"] = list(q.get("choices") or ()), out[:capture.MAX_CHOICES]
+                if len(old) == len(q["choices"]):     # the same places, a new word: renamed (not moved or swapped)
+                    self._renamed_choices(scope, name, {a: b for a, b in zip(old, q["choices"])
+                                                        if a != b and a not in q["choices"] and b not in old})
                 return
             if key in ("min", "max"):
                 if v in (None, ""):

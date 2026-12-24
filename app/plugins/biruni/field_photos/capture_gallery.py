@@ -265,6 +265,7 @@ class HistoryDialog(QDialog):
         super().__init__(parent)
         self.sid = sid
         self._settings_dir = settings_dir
+        self.may_restore = None      # the editor's question about its unsaved changes
         self.setObjectName("CapHistory")
         self.setWindowTitle(tr("Version history"))
         self.resize(900, 560)
@@ -372,7 +373,7 @@ class HistoryDialog(QDialog):
 
     def _restore(self):
         rev = self.selected_rev()
-        if rev is None:
+        if rev is None or (self.may_restore is not None and not self.may_restore()):
             return
         try:
             s = capture_library.restore(self.sid, rev, self._settings_dir)
