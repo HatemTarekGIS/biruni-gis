@@ -1,5 +1,6 @@
 r"""A tool given its own input as the output stops before any work and leaves the file byte for byte
-(review 12-24: D-12, L16-05, L17-01, L17-12).
+(review 12-24: D-12, L16-05, L17-01, L17-12),
+also when the tool makes the file names itself inside a chosen folder.
 
 Run:  engine\bin\python-qgis.bat tests\test_tool_output_is_input.py
 """
@@ -176,6 +177,26 @@ def selected_only():
     QgsProject.instance().removeMapLayer(layer.id())
 
 
+def bundle_on_its_own_files():
+    """The parcel bundle chooses its own names inside the folder: they may be the input's."""
+    out = folder()
+    os.makedirs(os.path.join(out, "12"))
+    shp = os.path.join(out, "12", "12.shp")
+    ds = ogr.GetDriverByName("ESRI Shapefile").CreateDataSource(shp)
+    lyr = ds.CreateLayer("12", UTM, ogr.wkbPolygon)
+    lyr.CreateField(ogr.FieldDefn("PARCEL_NO", ogr.OFTString))
+    lyr.CreateField(ogr.FieldDefn("KEEP_ME", ogr.OFTString))
+    f = ogr.Feature(lyr.GetLayerDefn())
+    f.SetField("PARCEL_NO", "12")
+    f.SetField("KEEP_ME", "x")
+    f.SetGeometry(ogr.CreateGeometryFromWkt(
+        "POLYGON((500050 2700050,500050 2700090,500090 2700090,500090 2700050,500050 2700050))"))
+    lyr.CreateFeature(f)
+    ds = None
+    refused("Parcel bundle: it would write the input shapefile", "biruni:parcelbundle",
+            {"INPUT": shp, "NUMBER": "PARCEL_NO", "OUTPUT": out}, os.path.join(out, "12"))
+
+
 def vector_tools():
     d = folder()
     shp = square(os.path.join(d, "plots.shp"))
@@ -183,7 +204,8 @@ def vector_tools():
             {"INPUT": shp, "OUTPUT": shp}, d)
 
 
-for case in (demtool, stockpile, georeference, vector_tools, selected_only):
+for case in (demtool, stockpile, georeference, vector_tools, selected_only,
+             bundle_on_its_own_files):
     try:
         case()
     except Exception as e:  # noqa: BLE001
