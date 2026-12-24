@@ -6,7 +6,7 @@ from osgeo import ogr
 
 from . import data as D
 from . import geometry as G
-from ._base import ExecuteError, missing_callable, unsupported
+from ._base import ExecuteError, fail, missing_callable, unsupported
 
 _GEOM_TOKENS = {"SHAPE@", "SHAPE@XY", "SHAPE@TRUECENTROID", "SHAPE@X", "SHAPE@Y", "SHAPE@Z", "SHAPE@M",
                 "SHAPE@JSON", "SHAPE@WKB", "SHAPE@WKT", "SHAPE@AREA", "SHAPE@LENGTH"}
@@ -368,6 +368,23 @@ def _hashable(v):
         return repr(v)
 
 
+_RELATIONS = {"INTERSECTS", "INTERSECT", "CONTAINS", "WITHIN", "TOUCHES", "CROSSES", "OVERLAPS", "EQUALS", "DISJOINT",
+              "ENVELOPE_INTERSECTS", "INDEX_INTERSECTS"}
+
+
+def _filter_geometry(spatial_filter, srs, relationship):
+    """The geometry of a cursor's spatial filter. A filter or a relationship that cannot be read is an error:
+    ignoring it would let an UpdateCursor reach every row."""
+    if spatial_filter is None:
+        return None
+    if str(relationship or "INTERSECTS").upper() not in _RELATIONS:
+        fail(800, f"The value is not a member of {' | '.join(sorted(_RELATIONS))}: {relationship}")
+    filt = G.to_ogr(spatial_filter, srs)
+    if filt is None:
+        fail(999999, "The spatial filter is not a geometry")
+    return filt
+
+
 def _relate(g, other, relation):
     r = relation.upper()
     if r in ("INTERSECTS", "INTERSECT"):
@@ -394,9 +411,9 @@ class UpdateCursor(_Base):
                  sql_clause=(None, None), datum_transformation=None, explicit=False, spatial_filter=None,
                  spatial_relationship="INTERSECTS", search_order="ATTRIBUTEFIRST"):
         super().__init__(in_table, field_names, spatial_reference)
-        _distinct, _top, order = _sql_clause(sql_clause)
+        _distinct, top, order = _sql_clause(sql_clause)
         self._order = order
-        filt = G.to_ogr(spatial_filter, self._layer_srs) if spatial_filter is not None else None
+        filt = _filter_geometry(spatial_filter, self._layer_srs, spatial_relationship)
         fids = []
         for f in self._src.features(where_clause):
             if filt is not None:
@@ -409,10 +426,10 @@ class UpdateCursor(_Base):
                 desc = order[k][1]
                 fids.sort(key=lambda r: (r[1][k] is None, r[1][k]) if not desc else
                           (r[1][k] is not None, r[1][k]), reverse=desc)
-        self._fids = [fid for fid, _r in fids]
+        self._fids = [fid for fid, _r in fids][:top]
         self._pos = 0
         self._current = None
-        self._ds, self._lyr = D.open_layer(self._src.ref, update=True)
+        self._ds, self._lyr = self._src.write()
         self._tx = self._src.ref.kind == "gpkg" and self._ds.StartTransaction() == 0
         self._closed = False
         D.register_live(self)
@@ -476,12 +493,13 @@ class UpdateCursor(_Base):
         self._lyr = None
         self._ds = None
         self._current = None
+        self._src.written()
 
 
 class InsertCursor(_Base):
     def __init__(self, in_table, field_names, datum_transformation=None, explicit=False):
         super().__init__(in_table, field_names)
-        self._ds, self._lyr = D.open_layer(self._src.ref, update=True)
+        self._ds, self._lyr = self._src.write()
         self._defn = self._lyr.GetLayerDefn()
         self._tx = self._src.ref.kind == "gpkg" and self._ds.StartTransaction() == 0
         self._closed = False
@@ -518,6 +536,7 @@ class InsertCursor(_Base):
             self._lyr.SyncToDisk()
         self._lyr = None
         self._ds = None
+        self._src.written()
 
 
 # ---------------------------------------------------------------- Walk

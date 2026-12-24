@@ -1,15 +1,21 @@
 """Data access for the arcpy shim, all through GDAL/OGR: catalog paths (folders, shapefiles, file geodatabases with
 feature datasets, GeoPackages, memory), feature layers with selections, fields, Describe, List* and Exists."""
+import contextlib
 import datetime
 import fnmatch
 import glob
+import inspect
 import os
 import re
 import shutil
+import sys
 import weakref
 
 from osgeo import gdal, ogr, osr
 
+from .. import safe_write, stored_layer
+from ..i18n import tr
+from . import _base
 from . import geometry as G
 from ._base import ExecuteError, env, fail, temp_path, unsupported
 
@@ -130,6 +136,8 @@ def parse(value, want="vector"):
     if isinstance(value, FeatureLayer):
         return value.ref
     if isinstance(value, mp.Layer):
+        if not value.dataSource:  # a group layer: its empty path would mean the whole current folder
+            fail(732, tr("{name} is not a layer with data. Nothing was changed.").format(name=value.name))
         return parse(value.dataSource, want)
     if isinstance(value, Ref):
         return value
@@ -178,7 +186,8 @@ def parse(value, want="vector"):
     if ext in VECTOR_FILE_EXT:
         return Ref("file", p)
     # no extension: an existing dataset first, else what the tool wants to write
-    for cand in (".shp", ".dbf", ".tif", ".csv"):
+    # a table never takes the name of a shapefile: writing it would replace the whole shapefile
+    for cand in ((".dbf", ".csv") if want == "table" else (".shp", ".dbf", ".tif", ".csv")):
         if os.path.exists(p + cand):
             return Ref("raster" if cand == ".tif" else "file", p + cand)
     if want == "raster":
@@ -237,6 +246,10 @@ def open_layer(ref, update=False):
     ds = open_ds(ref, update)
     if ds is None:
         fail(732, f"Input Dataset: Dataset {ref.path} does not exist or is not supported")
+    # a folder or a whole database names no table: never take "the first one" for it
+    if not ref.name and (ref.kind in ("folder", "gdbws", "fd") or (ref.kind == "gpkgws" and ds.GetLayerCount() != 1)):
+        fail(732, tr("{name} is not a table or a feature class. Give its full path. Nothing was changed.").format(
+            name=ref.path))
     if ref.name:
         lyr = ds.GetLayerByName(ref.name)
         if lyr is None:
@@ -290,7 +303,7 @@ def Exists(dataset):  # noqa: N802
         return False
     if isinstance(dataset, FeatureLayer):
         return True
-    if isinstance(dataset, str) and dataset in LAYERS:
+    if isinstance(dataset, str) and (dataset in LAYERS or map_layers(dataset)):
         return True
     try:
         return exists_ref(parse(dataset))
@@ -342,6 +355,8 @@ def delete_ref(ref):
             os.remove(ref.container)
         return
     base, ext = os.path.splitext(ref.container)
+    if ext.lower() == ".dbf" and os.path.isfile(base + ".shp"):
+        fail(601, tr("{file} is part of a shapefile. Nothing was deleted.").format(file=os.path.basename(ref.container)))
     if ext.lower() in (".shp", ".dbf"):
         for side in SHP_SIDECARS:
             for cand in (base + side, base + side.upper()):
@@ -355,6 +370,7 @@ def delete_ref(ref):
 def check_output(out, want="vector"):
     """Ref for a tool output: refuses an existing one unless overwriteOutput, else deletes it first."""
     ref = parse(out, want)
+    refuse_input(ref)
     if isinstance(out, str) and out in LAYERS:
         LAYERS.pop(out)
     if exists_ref(ref):
@@ -448,8 +464,23 @@ class FeatureLayer:
         self.name = name
         self.ref = ref
         self.where = where or None
-        self.selection = None  # None = no selection; else a set of FIDs
+        self.only = None  # None, or the FIDs this layer is made of (beyond its definition query)
+        self.selection = None  # None = no selection; else a set of FIDs, which may be empty
         self.is_table = is_table
+
+    def restriction(self):
+        """None, or the only FIDs a tool may see, apart from the SQL of ``where`` and the selection."""
+        return self.only
+
+    def whole(self):
+        """Every stored row, so a tool may read the file itself."""
+        return not self.where and self.selection is None and self.restriction() is None
+
+    def before_write(self):
+        pass
+
+    def after_write(self):
+        pass
 
     @property
     def dataSource(self):  # noqa: N802
@@ -475,11 +506,7 @@ class FeatureLayer:
         return set(self.selection) if self.selection is not None else None
 
     def setSelectionSet(self, oidList=None, method="NEW"):  # noqa: N802,N803
-        ids = set(int(i) for i in (oidList or []))
-        m = (method or "NEW").upper()
-        cur = self.selection or set()
-        self.selection = (ids if m == "NEW" else cur | ids if m == "UNION" else cur - ids
-                          if m == "REMOVE" else cur & ids if m == "INTERSECT" else ids) or None
+        self.selection = combined_ids(self.selection, oidList, method)
 
     def __str__(self):
         return self.name
@@ -491,15 +518,223 @@ class FeatureLayer:
         return f"<FeatureLayer '{self.name}'>"
 
 
+def combined_ids(current, oid_list, method):
+    """setSelectionSet: only "no list at all" clears; an empty result stays an empty selection, never "all rows"."""
+    m = str(method or "NEW").upper()
+    if oid_list is None and m == "NEW":
+        return None
+    ids = set(int(i) for i in (oid_list or []))
+    cur = current or set()
+    if m == "UNION":
+        return cur | ids
+    if m == "REMOVE":
+        return cur - ids
+    if m == "INTERSECT":
+        return cur & ids
+    return ids
+
+
+class MapFeatureLayer(FeatureLayer):
+    """A layer of the map, as the user sees it: its selection lives in the map layer itself, and its definition
+    query is the one the map applies."""
+
+    def __init__(self, qlayer, ref):
+        self._q = qlayer
+        self.name = qlayer.name()
+        self.ref = ref
+        self.only = None
+        self.is_table = not qlayer.isSpatial()
+
+    @property
+    def where(self):
+        return None  # applied by the map layer itself, see restriction()
+
+    @property
+    def definitionQuery(self):  # noqa: N802
+        return self._q.subsetString()
+
+    @definitionQuery.setter
+    def definitionQuery(self, value):  # noqa: N802
+        from . import mp
+        mp.set_definition_query(self._q, value)
+
+    @property
+    def selection(self):
+        from . import mp
+        return mp.get_selection(self._q)
+
+    @selection.setter
+    def selection(self, ids):
+        from . import mp
+        mp.set_selection(self._q, ids)
+
+    def restriction(self):
+        from qgis.core import Qgis, QgsFeatureRequest, QgsProviderRegistry
+
+        from . import mp
+
+        q = self._q
+        parts = QgsProviderRegistry.instance().decodeUri(q.providerType(), q.source()) or {}
+        if not q.subsetString() and not parts.get("geometryType"):
+            return None
+        mp.reload_data(q)  # rows written since the layer was read
+        request = QgsFeatureRequest().setNoAttributes()
+        request.setFlags(Qgis.FeatureRequestFlag.NoGeometry)
+        return {f.id() for f in q.getFeatures(request)}
+
+    def before_write(self):
+        stored_layer.guard_rewrite(self._q)
+
+    def after_write(self):
+        from . import mp
+        mp.reload_data(self._q)
+        self._q.updateFields()
+        self._q.updateExtents()
+        self._q.triggerRepaint()
+
+
+def map_layers(value):
+    """The layers of the map's contents list called ``value`` (a name, or Group\\Layer)."""
+    qc = sys.modules.get("qgis.core")
+    if qc is None or not isinstance(value, str):
+        return []
+    text = value.strip().strip('"').replace("/", "\\")
+    if not text or _is_mem(text) or os.path.isabs(text) or ":" in text[:3] or text.startswith("\\"):
+        return []
+    found, exact = [], []
+    for node in qc.QgsProject.instance().layerTreeRoot().findLayers():
+        layer = node.layer()
+        if not isinstance(layer, qc.QgsVectorLayer):
+            continue
+        parts, parent = [layer.name()], node.parent()
+        while parent is not None and parent.parent() is not None:
+            parts.insert(0, parent.name())
+            parent = parent.parent()
+        names = (layer.name(), "\\".join(parts))
+        if text in names:
+            exact.append(layer)
+        elif text.lower() in (n.lower() for n in names):
+            found.append(layer)
+    return exact or found
+
+
+def toc_layer(value):
+    """The one map layer a name means, None when it names none, an error when it could mean two things."""
+    layers = map_layers(value)
+    if not layers:
+        return None
+    if len(layers) > 1:
+        fail(732, tr("Several layers are called {name}. Rename one, or give Group\\Layer. Nothing was changed.").format(
+            name=value))
+    if env.workspace:
+        ref = parse(value)
+        if exists_ref(ref):
+            other = safe_write.layer_path(layers[0])
+            if not other or not safe_write.same_data(_address(ref), layers[0].source()):
+                fail(732, tr("{name} is both a layer of the map and a dataset of the workspace. Give the full path. "
+                             "Nothing was changed.").format(name=value))
+    return layers[0]
+
+
 def as_layer(value):
-    """A FeatureLayer when value names one (or a Result holding one), else None."""
+    """A FeatureLayer when value names one (a script layer, a map layer or its name, or a Result), else None."""
     if isinstance(value, FeatureLayer):
         return value
     if hasattr(value, "getOutput") and not isinstance(value, str):
         return as_layer(value.getOutput(0))
     if isinstance(value, str) and value in LAYERS:
         return LAYERS[value]
-    return None
+    from . import mp
+    if isinstance(value, mp.Layer):
+        return value._as_feature_layer() if value.isFeatureLayer else None
+    layer = toc_layer(value)
+    return mp.Layer(layer)._as_feature_layer() if layer is not None else None
+
+
+# ---------------------------------------------------------------- an output is never one of the inputs
+
+_INPUTS = []  # for each running tool (innermost last): the addresses it reads
+
+_INPUT_ARG = re.compile(r"(?i)^(in_|inputs?$|input_|template$|(target|join|clip|erase|identity|near|select)_)")
+_NOT_A_PATH = ("field", "coor", "layer_or", "_join")
+_OUTPUT_ARG = re.compile(r"(?i)^(out_|output)")
+# folders and databases the output goes into, and names: the dataset itself is checked when it is created
+_NOT_AN_OUTPUT = {"out_path", "out_folder_path", "out_folder", "output_folder", "output_location",
+                  "output_geodatabase", "out_dataset_path", "out_name", "out_coor_system", "out_layer", "out_view",
+                  "out_alias", "out_version", "output_data"}
+
+
+def _address(ref):
+    """One text for one dataset, in the form safe_write.same_data compares."""
+    if ref.kind == "mem":
+        return "mem:" + str(ref.name).lower()
+    if ref.kind in ("gdb", "gpkg", "excel", "fd"):
+        return f"{ref.container}|layername={ref.name or ref.dataset}"
+    return ref.container
+
+
+def register_input(value):
+    """Remember what the running tool reads, so that it cannot write over it."""
+    if _INPUTS and value:
+        _INPUTS[-1].add(value)
+
+
+def refuse_input(ref, also=()):
+    """An error when writing ``ref`` would destroy something this tool (or this raster) was made from."""
+    out = _address(ref)
+    for source in set(also).union(*_INPUTS[-1:]):
+        if (out == source) if out.startswith("mem:") else safe_write.same_data(out, source):
+            fail(725, tr("The output {file} is also an input. Choose another name for the output. "
+                         "Nothing was changed.").format(file=ref.base_name))
+
+
+def _listed(value):
+    if isinstance(value, (list, tuple)):
+        return [v[0] if isinstance(v, (list, tuple)) and v else v for v in value]
+    if isinstance(value, str) and ";" in value:
+        return [s.strip().strip("'\"") for s in value.split(";") if s.strip()]
+    return [value]
+
+
+def _read_addresses(value):
+    from . import mp
+    from .sa import Raster
+
+    value = _unwrap(value)
+    if isinstance(value, Raster):
+        return [p for p in (value._path, *value._from) if p]
+    if isinstance(value, mp.Layer) and not value.isFeatureLayer:
+        return [value.dataSource]
+    layer = as_layer(value)
+    if layer is not None:
+        return [_address(layer.ref)]
+    if not isinstance(value, (str, os.PathLike)) or str(value) in ("", "#"):
+        return []
+    ref = parse(value)
+    return [_address(ref)] if exists_ref(ref) else []
+
+
+@contextlib.contextmanager
+def _guard(fn, args, kwargs):
+    """Around every tool: note its inputs and refuse an output that is one of them before any work."""
+    given = inspect.signature(fn).bind_partial(*args, **kwargs).arguments
+    reads = set(_INPUTS[-1]) if _INPUTS else set()
+    for name, value in given.items():
+        if _INPUT_ARG.match(name) and not any(part in name.lower() for part in _NOT_A_PATH):
+            for item in _listed(value):
+                reads.update(_read_addresses(item))
+    _INPUTS.append(reads)
+    try:
+        for name, value in given.items():
+            if fn.__name__ != "Rename" and _OUTPUT_ARG.match(name) and name.lower() not in _NOT_AN_OUTPUT \
+                    and isinstance(value, (str, os.PathLike)) and str(value) not in ("", "#"):
+                refuse_input(parse(value))
+        yield
+    finally:
+        _INPUTS.pop()
+
+
+_base.GUARD = _guard
 
 
 def _unwrap(value):
@@ -553,8 +788,10 @@ class Source:
         value = _unwrap(value)
         from . import mp
         self.layer = as_layer(value)
-        if self.layer is None and isinstance(value, mp.Layer):
-            self.layer = value._as_feature_layer()
+        if self.layer is None and isinstance(value, mp.Layer) and value.isRasterLayer:
+            value = value.dataSource
+        elif self.layer is None and isinstance(value, mp.Layer):
+            parse(value)
         if self.layer is not None:
             self.ref = self.layer.ref
         else:
@@ -562,6 +799,17 @@ class Source:
             if not exists_ref(self.ref):
                 fail(732, f"Input Dataset: Dataset {value} does not exist or is not supported")
         self.name = self.layer.name if self.layer else self.ref.base_name
+        register_input(_address(self.ref))
+
+    def write(self):
+        """The dataset opened for changing."""
+        if self.layer is not None:
+            self.layer.before_write()
+        return open_layer(self.ref, True)
+
+    def written(self):
+        if self.layer is not None:
+            self.layer.after_write()
 
     def open(self, where=None, update=False):
         ds, lyr = open_layer(self.ref, update)
@@ -572,12 +820,15 @@ class Source:
                 fail(358, f"The SQL expression is invalid: {sql}")
         return ds, lyr
 
-    def features(self, where=None, update=False):
+    def features(self, where=None, update=False, selected=True):
+        """The rows a tool works on: definition query, and the selection unless ``selected`` is False."""
         ds, lyr = self.open(where, update)
-        sel = self.layer.selection if self.layer else None
+        only = self.layer.restriction() if self.layer else None
+        sel = self.layer.selection if self.layer and selected else None
         lyr.ResetReading()
         for f in lyr:
-            if sel is not None and f.GetFID() not in sel:
+            fid = f.GetFID()
+            if (only is not None and fid not in only) or (sel is not None and fid not in sel):
                 continue
             yield f
         ds = None  # noqa: F841 - keep the dataset alive while iterating
@@ -693,6 +944,14 @@ def field_index(defn, name):
         if defn.GetFieldDefn(j).GetName().lower() == low:
             return j
     return -1
+
+
+def require_fields(wanted, available):
+    """Error 000728 for the first name that is not a field: a tool that changes data never guesses or skips."""
+    have = {str(n).lower() for n in available}
+    for name in wanted:
+        if str(name).lower() not in have:
+            fail(728, tr("Field {field} does not exist. Nothing was changed.").format(field=name))
 
 
 def geom_for_layer(g, lyr):
@@ -983,7 +1242,7 @@ class Describe:
         value = _unwrap(value)
         from . import mp
         if isinstance(value, mp.Layer):
-            value = value._as_feature_layer()
+            value = value._as_feature_layer() if value.isFeatureLayer else value.dataSource
         lyr_obj = as_layer(value)
         if lyr_obj is not None:
             self._layer(lyr_obj)
@@ -1377,9 +1636,9 @@ def TestSchemaLock(dataset):  # noqa: N802
 def materialize(value):
     """An OGR-openable (path, layer name) for a source; filtered layers / memory data go to a temp GeoPackage."""
     src = Source(value)
-    if src.layer is None or (not src.layer.where and src.layer.selection is None):
+    if src.layer is None or src.layer.whole():
         if src.ref.kind in ("file",):
-            return src.ref.container, None
+            return src.ref.container, src.ref.name
         if src.ref.kind in ("gdb", "gpkg"):
             return src.ref.container, src.ref.name
     tmp = temp_path(".gpkg")

@@ -38,13 +38,12 @@ def ExportTable(in_table, out_table, where_clause=None, use_field_alias_as_name=
     return D.copy_source(in_table, out_table, where_clause or None, want="table")
 
 
-def _batch(inputs, out_folder):
-    outs = []
+def _batch(inputs, out_folder, want="vector"):
     base = D.full_path(out_folder)
-    for item in _inputs(inputs):
-        src = D.Source(item)
-        outs.append(D.copy_source(item, os.path.join(base, src.ref.base_name)))
-    return outs
+    plan = [(item, os.path.join(base, D.Source(item).ref.base_name)) for item in _inputs(inputs)]
+    for _item, out in plan:  # all of them before the first is written
+        D.refuse_input(D.parse(out, want))
+    return [D.copy_source(item, out, want=want) for item, out in plan]
 
 
 @tool("conversion.FeatureClassToGeodatabase")
@@ -61,10 +60,8 @@ def FeatureClassToShapefile(Input_Features, Output_Folder):  # noqa: N802,N803
 
 @tool("conversion.TableToGeodatabase")
 def TableToGeodatabase(Input_Table, Output_Geodatabase):  # noqa: N802,N803
-    base = D.full_path(Output_Geodatabase)
-    for item in _inputs(Input_Table):
-        D.copy_source(item, os.path.join(base, D.Source(item).ref.base_name), want="table")
-    return base
+    _batch(Input_Table, Output_Geodatabase, "table")
+    return D.full_path(Output_Geodatabase)
 
 
 @tool("conversion.TableToExcel")
@@ -78,6 +75,7 @@ def TableToExcel(Input_Table, Output_Excel_File, Use_field_alias_as_column_heade
             out += ".xlsx"
     src = D.Source(Input_Table)
     sheet = src.ref.base_name[:31] or "Sheet1"
+    D.refuse_input(D.Ref("file", out))
     if os.path.exists(out):
         from ._base import env
         if not env.overwriteOutput:

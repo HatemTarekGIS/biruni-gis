@@ -1,6 +1,7 @@
 """Shared state of the arcpy shim: errors, environment settings, messages, tool results and script parameters.
 
 Nothing here touches data; it only depends on the standard library so it can be imported first."""
+import contextlib
 import datetime
 import functools
 import os
@@ -469,6 +470,10 @@ def note_output(path):
         CREATED.append(path)
 
 
+# set by data.py: GUARD(fn, args, kwargs) -> context manager that runs around every tool
+GUARD = None
+
+
 def tool(qualname, *outputs_are_created):
     """Decorator for geoprocessing tools: arcpy-like messages, ExecuteError on failure, a Result back."""
     def deco(fn):
@@ -479,7 +484,8 @@ def tool(qualname, *outputs_are_created):
             start = datetime.datetime.now()
             _emit(0, f"Start Time: {start:%A, %B %d, %Y %I:%M:%S %p}", record_only=True)
             try:
-                out = fn(*args, **kwargs)
+                with GUARD(fn, args, kwargs) if GUARD else contextlib.nullcontext():
+                    out = fn(*args, **kwargs)
             except ExecuteError:
                 raise
             except (KeyboardInterrupt, SystemExit):
