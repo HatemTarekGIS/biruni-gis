@@ -93,13 +93,25 @@ class PackageDialog(KitDialog):
             self.fit()
 
 
+class _PackingDialog(KitDialog):
+    """Escape and the close button stop the packaging: a hidden window would let it go on unseen."""
+
+    on_stop = None
+
+    def reject(self):
+        if self.on_stop is not None:
+            self.on_stop()      # the window stays until the work has stopped
+        else:
+            super().reject()
+
+
 class ProgressWindow(pkg.Progress):
     """The window of a ZIP being made, with a Cancel button. It follows ``pkg.Progress``: ``update``, ``cancelled``."""
 
     def __init__(self, parent, plugin=None):
         self._cancel = False
         self._text = None
-        self.dlg = KitDialog(plugin, "BiruniPackaging", tr("Package project"), "file-zip", "", parent, width=460)
+        self.dlg = _PackingDialog(plugin, "BiruniPackaging", tr("Package project"), "file-zip", "", parent, width=460)
         dlg = self.dlg
         dlg.setWindowModality(Qt.WindowModality.WindowModal)
         self.line = ElidedLabel(tr("Preparing the package…"))
@@ -111,6 +123,7 @@ class ProgressWindow(pkg.Progress):
         self.stop = button(tr("Cancel"), "Secondary", self._on_cancel)
         dlg.foot(end=[self.stop])
         dlg.finish()
+        dlg.on_stop = self._on_cancel
         dlg.show()
 
     def _on_cancel(self, _checked=False):
@@ -129,6 +142,7 @@ class ProgressWindow(pkg.Progress):
         return self._cancel
 
     def close(self):
+        self.dlg.on_stop = None
         self.dlg.release()
         self.dlg.close()
         self.dlg.deleteLater()
