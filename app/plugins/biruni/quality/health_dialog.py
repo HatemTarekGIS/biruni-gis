@@ -4,15 +4,13 @@ import csv
 import html
 
 from qgis.core import QgsFeedback, QgsIconUtils, QgsProject, QgsSettings, QgsVectorLayer
-from qgis.gui import QgsProjectionSelectionDialog
 from qgis.PyQt.QtCore import QSize, Qt
 from qgis.PyQt.QtWidgets import (QApplication, QDialog, QFileDialog, QHBoxLayout, QLabel, QProgressBar,
                                  QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
-from .. import icons
+from .. import crs_ui, icons
 from ..i18n import tr
 from ..theme import TOKENS
-from ..ui_kit.dialogs import run_dialog
 from . import health
 
 ROLE = Qt.ItemDataRole.UserRole
@@ -270,12 +268,9 @@ class HealthDialog(QDialog):
         self.scan()
 
     def _set_crs(self, layer):
-        dlg = QgsProjectionSelectionDialog(self)
-        dlg.setWindowTitle(tr("Coordinate system of {layer}").format(layer=layer.name()))
-        if QgsProject.instance().crs().isValid():
-            dlg.setCrs(QgsProject.instance().crs())
-        if run_dialog(dlg):
-            layer.setCrs(dlg.crs())
+        crs = crs_ui.choose(self, layer.crs(), "define", layer=layer)
+        if crs is not None and crs.isValid():
+            layer.setCrs(crs)
             layer.triggerRepaint()
 
     def export_csv(self):

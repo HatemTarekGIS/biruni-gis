@@ -3,14 +3,14 @@ import html
 import os
 
 from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsPointXY, QgsProject, QgsSettings)
-from qgis.gui import QgsCustomDropHandler, QgsProjectionSelectionWidget
+from qgis.gui import QgsCustomDropHandler
 from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtGui import QBrush, QColor
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
                                  QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
                                  QTableWidget, QTableWidgetItem, QVBoxLayout)
 
-from . import smart_table as st, theme, widgets
+from . import crs_ui, smart_table as st, theme, widgets
 from .i18n import tr
 from .project import copy_vector_into_gpkg, project_folder, project_gpkg
 from .ui_kit.dialogs import keep_one
@@ -83,7 +83,7 @@ class SmartTableDialog(QDialog):
         self.xcol.currentIndexChanged.connect(self._on_manual_change)
         self.ycol.currentIndexChanged.connect(self._on_manual_change)
         form.addRow(tr("Columns"), cols)
-        self.crs = QgsProjectionSelectionWidget()
+        self.crs = crs_ui.field()
         self.crs.crsChanged.connect(lambda *_: self._refresh_summary())
         form.addRow(tr("Coordinate system"), self.crs)
         self.name = QLineEdit()

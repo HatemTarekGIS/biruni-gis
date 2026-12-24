@@ -1,10 +1,10 @@
 """Reversible takeover of the map controls inside QgsStatusBar."""
 from qgis.core import QgsMessageLog, QgsProject, QgsSettings
-from qgis.gui import QgsProjectionSelectionDialog, QgsStatusBar
+from qgis.gui import QgsStatusBar
 from qgis.PyQt.QtCore import QEvent, QTimer
 from qgis.PyQt.QtWidgets import QApplication, QBoxLayout, QLineEdit, QMenu, QMessageBox, QWidget
 
-from .. import edit_guard, icons
+from .. import crs_ui, edit_guard, icons
 from ..i18n import tr
 from ..ui_kit import safe, tokens, takeover
 from ..version import APP_NAME
@@ -201,14 +201,9 @@ class Strip(QWidget, Navigation, Menus, Selection):
             elif key == "goto":
                 self.begin_address()
             elif key == "crs":
-                dialog = QgsProjectionSelectionDialog(self)
-                try:
-                    dialog.setCrs(self.canvas.mapSettings().destinationCrs())
-                    if dialog.exec() and not self.closed and dialog.crs().isValid():
-                        QgsProject.instance().setCrs(dialog.crs())
-                finally:
-                    if safe.alive(dialog):
-                        dialog.deleteLater()
+                crs = crs_ui.choose(self, self.canvas.mapSettings().destinationCrs(), "project")
+                if crs is not None and not self.closed and crs.isValid():
+                    QgsProject.instance().setCrs(crs)
             elif key == "rotation":
                 self.rotate(0)
             elif key == "edits":

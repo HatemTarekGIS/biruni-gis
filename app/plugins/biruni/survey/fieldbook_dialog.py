@@ -5,13 +5,12 @@ import os
 from qgis.core import (Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsFeature, QgsField, QgsFields,
                        QgsGeometry, QgsPoint, QgsProject, QgsProviderRegistry, QgsSettings, QgsTask,
                        QgsVectorFileWriter, QgsVectorLayer)
-from qgis.gui import QgsProjectionSelectionWidget
 from qgis.PyQt.QtCore import QMetaType, Qt
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
                                  QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QProgressBar,
                                  QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
-from .. import free_names, safe_files
+from .. import crs_ui, free_names, safe_files
 from ..i18n import tr
 from ..theme import TOKENS
 from ..version import APP_NAME
@@ -231,7 +230,7 @@ class FieldbookDialog(QDialog):
         _c2, out_lay = card(root)
         form = QFormLayout()
         form.setHorizontalSpacing(12)
-        self.crs_widget = QgsProjectionSelectionWidget()
+        self.crs_widget = crs_ui.field()
         proj_crs = QgsProject.instance().crs()
         if not proj_crs.isValid():
             proj_crs = next((l.crs() for l in QgsProject.instance().mapLayers().values() if l.crs().isValid()),

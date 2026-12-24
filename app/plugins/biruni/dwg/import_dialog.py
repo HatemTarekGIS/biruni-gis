@@ -4,12 +4,12 @@ import os
 
 from qgis.core import (Qgis, QgsApplication, QgsProcessingContext, QgsProcessingFeedback, QgsProject, QgsTask,
                        QgsVectorLayer)
-from qgis.gui import QgsProjectionSelectionWidget
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
                                  QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QProgressBar,
                                  QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
 
+from .. import crs_ui
 from ..algorithms import cad_to_gis as c2g
 from ..free_names import free_path
 from ..i18n import tr
@@ -152,7 +152,7 @@ class CadImportDialog(QDialog):
         _c, lay = card(root)
         form = QFormLayout()
         form.setHorizontalSpacing(12)
-        self.crs_widget = QgsProjectionSelectionWidget()
+        self.crs_widget = crs_ui.field()
         proj_crs = QgsProject.instance().crs()
         if not proj_crs.isValid():
             proj_crs = next((l.crs() for l in QgsProject.instance().mapLayers().values() if l.crs().isValid()),
@@ -486,7 +486,7 @@ class SaveDxfDialog(QDialog):
         _c, lay = card(root)
         form = QFormLayout()
         form.setHorizontalSpacing(12)
-        self.crs_widget = QgsProjectionSelectionWidget()
+        self.crs_widget = crs_ui.field()
         default_crs = (selected[0].crs() if selected else
                        (self._layers[0].crs() if self._layers else QgsProject.instance().crs()))
         self.crs_widget.setCrs(default_crs)

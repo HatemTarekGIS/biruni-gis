@@ -10,14 +10,13 @@ import os
 
 from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsFeature, QgsField, QgsFieldConstraints, QgsProject,
                        QgsSettings, QgsVectorFileWriter, QgsVectorLayer, QgsWkbTypes)
-from qgis.gui import QgsProjectionSelectionWidget
 from qgis.PyQt.QtCore import QMetaType, Qt
 from qgis.PyQt.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout,
                                  QHeaderView, QLabel, QLineEdit, QMessageBox, QPushButton, QRadioButton, QSpinBox,
                                  QTableWidget, QTableWidgetItem, QVBoxLayout)
 from qgis.PyQt.QtXml import QDomDocument
 
-from . import project as bp, project_package as pkg, theme, widgets
+from . import crs_ui, project as bp, project_package as pkg, theme, widgets
 from .charter import apply as charter_apply, model as charter_model, travel as charter_travel
 from .i18n import tr
 from .version import APP_NAME, VERSION
@@ -577,7 +576,7 @@ class FromCharterDialog(QDialog):
             self.geom_combo.addItem(tr(label), key)
         self.geom_combo.currentIndexChanged.connect(self._sync_crs_enabled)
         form.addRow(tr("Geometry type"), self.geom_combo)
-        self.crs_widget = QgsProjectionSelectionWidget()
+        self.crs_widget = crs_ui.field()
         prj_crs = QgsProject.instance().crs()
         self.crs_widget.setCrs(prj_crs if prj_crs.isValid() else QgsCoordinateReferenceSystem("EPSG:4326"))
         form.addRow(tr("Coordinate system"), self.crs_widget)
