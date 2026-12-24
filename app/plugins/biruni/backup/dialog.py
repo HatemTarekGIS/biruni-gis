@@ -7,7 +7,8 @@ import time
 
 from qgis.core import QgsApplication, QgsSettings
 from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout,
+from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog,
+                                 QFormLayout, QHBoxLayout,
                                  QInputDialog, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QTabWidget,
                                  QVBoxLayout, QWidget)
 
@@ -32,6 +33,11 @@ def _hint(text):
     return lab
 
 
+def _ltr(text):
+    """A path or a date keeps its own order inside a right-to-left window."""
+    return f"\u2066{text}\u2069"
+
+
 class RestoreChooser(QDialog):
     """A backup holds the photo folders, the archive, the keys and the folders the office added: any can come back."""
 
@@ -44,7 +50,7 @@ class RestoreChooser(QDialog):
         f = QFormLayout()
         self.when, self.what = QComboBox(), QComboBox()
         for b in backups:
-            self.when.addItem(b["time"][:16].replace("T", " "), b["id"])
+            self.when.addItem(_ltr(b["time"][:16].replace("T", " ")), b["id"])
         f.addRow(tr("Backup made on"), self.when)
         f.addRow(tr("What to restore"), self.what)
         v.addLayout(f)
@@ -66,7 +72,7 @@ class RestoreChooser(QDialog):
         self.what.clear()
         self.what.addItem(tr("Everything in this backup"), "")
         for p in self.backups[self.when.currentData()]["folders"]:
-            self.what.addItem(p, p)
+            self.what.addItem(_ltr(p), p)
             if os.path.normcase(os.path.abspath(p)) == self.photos:
                 self.what.setCurrentIndex(self.what.count() - 1)
         if before is not None and self.what.findData(before) >= 0:

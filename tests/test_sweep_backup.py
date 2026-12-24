@@ -157,6 +157,8 @@ if listed.get("status") == "ok":
     from biruni.backup import dialog  # noqa: E402
 
     chooser = dialog.RestoreChooser(None, listed["backups"], e.photos)
+    check(all(c.itemText(i)[0] == "\u2066" for c, i in ((chooser.when, 0), (chooser.what, 1))),
+          "dates and paths keep their own order in a right-to-left window")
     check(os.path.normcase(chooser.what.currentData()) == os.path.normcase(e.photos) and chooser.what.count() > 2,
           "the window offers each folder and the photos first")
 other_volume(False)
