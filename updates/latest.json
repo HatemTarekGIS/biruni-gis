@@ -1,5 +1,5 @@
 {
-"expires": 1802004886,
+"expires": 1802007175,
 "files": {
 "__init__.py": [
 "daa72be6b7bc917c4355db40e16293ec753394afd11c6dc34c36f25bfb6e30cd",
@@ -1042,24 +1042,28 @@
 175
 ],
 "field_photos/archive.py": [
-"126f3a680d554ec080e6820213e24634e0b1aefd332be5b56a4776f356383116",
-24858
+"df09ba21ecb4eb2307e098d8858d72f45b8f4e55b30f81b3a036813bb8006f66",
+38941
 ],
 "field_photos/archive_drive.py": [
-"97ec8f6032cda9bf47fd9e310abb7a0026d0e578bc168f344628b9c1d5545ebc",
-29252
+"1b08140fce327ddf277cb4b3a032b9b4765b57e14541cf8982c744f37179e67f",
+31900
+],
+"field_photos/archive_index.py": [
+"f17395b20737d33a6ab2cb771d53faf13da6c4fc5380f28a2bbd2e6fd55e51b3",
+18650
 ],
 "field_photos/archive_search.py": [
-"8e2cdaac16147ccec9d8ef75f0df16cb43bba476806cfc311e04ce7d84852a8f",
-16105
+"36bf3f77b919fbd816b779b592e8653b26fcd61e2c1e84bb126db0165468b940",
+16511
 ],
 "field_photos/archive_xlsx.py": [
-"42b0ec33cab43062cbca4be97cc44b11810eadfa0b50a186a8e635ff613eebe5",
-29130
+"22a556aab9a70c00cfeca68422fa8ef9bc18951e92693a7acc8374216152ff44",
+25947
 ],
 "field_photos/backup_intake.py": [
-"79f456dccea816c29b2fa62d22a16a58aaedba045edad5a1d6605eb30c1eb183",
-8146
+"f1f2359216a6ebf48c4b360d1c227072d4bee457b3905c2aae6d5e75ed6449bb",
+8821
 ],
 "field_photos/brand.py": [
 "d1a8a2c8c2f5f41d6531f6543a5ba82ed7f8f9e855776c1aea8fb6e8b735906a",
@@ -1070,8 +1074,8 @@
 15798
 ],
 "field_photos/bridge.py": [
-"8ff2a32854065c85913e1a14543543555b90232627d3d2b71c4ef83cfee97bce",
-125305
+"eaf133ab57b0216aa3606668bfc96e277a93fc25a2fbb4382521ca1c2f278a14",
+127412
 ],
 "field_photos/bridge_host.py": [
 "51f7770104b9adfd97d174c176f0960f73b9fa1571d2910ddb6c332db922a445",
@@ -1082,8 +1086,8 @@
 12120
 ],
 "field_photos/capture.py": [
-"905d50df928cb50d35e124ec4840eab20c8361783471d018816914c0f981927c",
-59532
+"bbc12922742741f6999bde68c27047b80d958963057239bfa077010834e0fc97",
+63266
 ],
 "field_photos/capture_catalog.py": [
 "c2855661cd9d264438fa99509005bf4fb576edf4f6ee9c146b4413710c84546e",
@@ -1110,20 +1114,20 @@
 49064
 ],
 "field_photos/capture_jobs.py": [
-"f2262f8e04916321c32281a09f13706738ac1853a35517c4ab6e370a656cea16",
-39249
+"7192c4a65bdc3be8d2aa4dfa3efb4ebd53118a9366d59892364ccaef7b873b11",
+40123
 ],
 "field_photos/capture_library.py": [
 "e83bb5e6a7c005e2034134c6602fcd99bce567d5573a22ab02520803e50aa183",
 22117
 ],
 "field_photos/capture_progress.py": [
-"5ebd6a79c8bed2121d37a00ec93bfd6f0075412c65cf8e5f6d1eb3d03f27f55b",
-30106
+"d7b323ab87a4845de57f6e01272889c466e92364f79b0e22b0bb8d484266108d",
+31799
 ],
 "field_photos/capture_report.py": [
-"6038f28025d85e7c3c599a54082506217cdeb7ebbd2b808eef92c74382db13a8",
-71461
+"b1d39b8a8edac344ff73b3d958068fd0372a3cb8c47ebd0288f15742a87c4202",
+73155
 ],
 "field_photos/capture_templates.py": [
 "c2d93e7eeb7fedbe361d2992b49d464804e581522f8a4697edf0aab44fab7a15",
@@ -1138,36 +1142,36 @@
 44807
 ],
 "field_photos/copies.py": [
-"34c717d3b16ecbe998484a2cd49bf7b623939705ce195e018f3e43baeddc3d75",
-12137
+"cdf66a1fb1f26b4eb27addae845654f8cd610ce2c75538719748cbdc4a0dcb92",
+12008
 ],
 "field_photos/dock.py": [
-"ae7344d18040d23ba9260b8668d646c86fa439b623ad99e39c6215ab05caafe4",
-217904
+"49e45feb9b067aab581db35112389f196134223cb4bb8a4ee2493694cfe2418f",
+235697
 ],
 "field_photos/drive.py": [
-"ad504e4532612c4538244c8bbde4d9579c1d93341341a4986d962737514f6190",
-26107
+"a4c01d6250bf4c03f3ca0242e5efacaadc2cf2d09ba007dad0249d70e420d315",
+28946
 ],
 "field_photos/drive_guide.py": [
 "ff03dada51ea52562884f898ce7c4a0fd6905ae6a029c538a5640169fb6a0051",
 7325
 ],
 "field_photos/drive_page.py": [
-"acb2ecbbb2de94fe5b727746a6679ae2e03282e173341486762daaf984854522",
-44920
+"db049b17b49e83c5f71f522ad3779dd4c466d56be2ac80d60e7f9c2e0e52d048",
+45264
 ],
 "field_photos/drive_return.py": [
 "a14ba7e360ac7117e8a4bf7adead115e5522dce9471cea4a5f9b1d2ac4cfae5e",
 5684
 ],
 "field_photos/emergency.py": [
-"784815979b8838439e8985a556fc319e679248e68b808c3527d3f092ec81ae08",
-7510
+"6d7b09e04848dc70e7d48ec2f6ae0cf47b44fbeb5e855ec2f056b1e67f6110c8",
+7980
 ],
 "field_photos/envelope.py": [
-"9fd0bd89056ea61e6083d57761a1748a7f92de2338638ff67c8ac57cccc46d31",
-7046
+"7283741c5cb36f65b5e146b69560d58774e224ddb6f9a9494a076735dd51db07",
+7151
 ],
 "field_photos/export_manifest.py": [
 "0844f7dcdb6502a887cf96024c730359f21d472bbaafcaa34a7f12205c4846f1",
@@ -1182,8 +1186,8 @@
 16455
 ],
 "field_photos/handover.py": [
-"13ced7c6c218b88a5763a316c1397a835d21187c2305c4a007e43bca0bd6e872",
-18783
+"86c989ca517768c80b0169d175f98e492015a0cc50ca0ce6d438a24fa796518b",
+19070
 ],
 "field_photos/heading.py": [
 "94c056f750ded1f4e06d4064ea8d2264c930d04d4db2e5b50e1b9e9535d62c75",
@@ -1194,16 +1198,16 @@
 16485
 ],
 "field_photos/ladder.py": [
-"311f13152be95b655e9f8df20b24af1d328fa969cd33054c36ab72cf7ba3aa92",
-21572
+"66645a548680c2fe8d2ff25d90a401cb5140bbe30eb3e9b8fde18dfca9b78caf",
+28011
 ],
 "field_photos/ladder_page.py": [
-"7d2d3af9b2cda92417784a34e24dcd1638e89c63cc81eedc9724917a73684354",
-17294
+"04aeaa78dff8a070c957ed507b752d625cecd0213a42da9d617af04cd5c8870a",
+19886
 ],
 "field_photos/mailbox.py": [
-"92a5e137fa9d3c934c1df4054e84899e4ad507d5f50864f881d4fcb6b692d86a",
-21562
+"6f6a2c600e8d8f4923e02b69ce88de033bcb4f2a30229266c701191bc0d64843",
+22301
 ],
 "field_photos/mailbox_health.py": [
 "d7aae1f6b955b0b332723d4724bc79ded1629fbbd419266e7c25ada2f1de0d40",
@@ -1218,16 +1222,16 @@
 8727
 ],
 "field_photos/org_relay.py": [
-"1ae63146c73d298342387259e175265d9fbe379ceeca0e985626a9a7a226a6d4",
-17168
+"79bdb5970a705fcfbba4971b23ada4cc9332df6b5f3cb03a5e9871cb6f77289b",
+17209
 ],
 "field_photos/org_relay_dialog.py": [
 "99743c26aa578d2c234c51c32caaf8ab196789726fa90e84767724bec52bbe6e",
 14208
 ],
 "field_photos/org_relay_worker.js": [
-"472a67cc2bc520aea2d1b84723743c0e013b55350baead43357714d214326316",
-33114
+"6489adb40560e56c5e8412c6561f95a49b4c680e75f6ac54c2023c0e7d4c69af",
+33626
 ],
 "field_photos/page_avg.py": [
 "6ca3ccaf0739bb8fdb02f1d8ed2e9246b93747c3e38b41f495920c2ca1dc1a5e",
@@ -1238,8 +1242,8 @@
 7846
 ],
 "field_photos/page_day.py": [
-"117388c96fc51b51b4abaa3b98ff00af5aba41553b4d16d71491c506e4af1b62",
-97903
+"3cab0f4b036220c38e4a435bffe33c7fab3c6560c1c706371c3b1b6758ea81b5",
+98250
 ],
 "field_photos/page_export.py": [
 "e571331c56efe5ffd86699a0ff8b1d7fb2b5140a06c7d19e0b1ddf4dbc6444e2",
@@ -1254,24 +1258,28 @@
 10742
 ],
 "field_photos/page_nav.py": [
-"7255f532c0d89d669f3d0eb50e4fe16685e9cadcca53377d8f18691dc287888e",
-14499
+"0e189fb7aac9067d218cae4bc89ed8d57f3a050c67295d8a1a235e606abda2c5",
+14505
+],
+"field_photos/page_notices.py": [
+"b2b20271152ffe619830907a39811a947c0b561efc37386d900c481e738bfa43",
+14886
 ],
 "field_photos/page_quality.py": [
 "849089b00bcf5f6d27d35501aeee6a797b82d62705632b9f96517e5a82889012",
 15803
 ],
 "field_photos/page_safe.py": [
-"64d97df508823ce0920838506afa82014c0df560361e347408c1e0dd66666569",
-41179
+"0fba49b66201598ec3a97e6895250dbb8c8a56e2ec3b7c6be92044798e89236d",
+44372
 ],
 "field_photos/page_scan.py": [
 "54defc65f31a60e375fc77fd1fbce6f87117650072c364495f7bbc31613ffe43",
 20093
 ],
 "field_photos/page_shift.py": [
-"f59455f67a81da369a7551a624d0164b81e4b0674ad0980d8ceca23e82e5bae2",
-42997
+"98096572665324e50ebb95e4211925ad44c9cbbd1c3acab43ddf63438f554332",
+44405
 ],
 "field_photos/parts.py": [
 "93d1020e9367c9cdb3d269151dba3d4f9e3af2955867efcee75619dee5485192",
@@ -1302,8 +1310,8 @@
 9326
 ],
 "field_photos/recipients.py": [
-"5c97aeeb1af998f998f6e70d812d411411f9d79ee4448e4973d20d4b19c1adcd",
-18448
+"0848d383b07064300cba337e9904dd1806d5fdd02283769b99e9811fc06011f6",
+18587
 ],
 "field_photos/relay_pool.py": [
 "99ced8528d78ea9f3b1f7d0d8841fcf7851f6e262e36b6b0f7bcbad8cf5ec101",
@@ -1318,16 +1326,16 @@
 4203
 ],
 "field_photos/server.py": [
-"49a405d4ad20aa09177ec863fce5dabc0ff40a682a4a3f01fa78cde843d1eb38",
-315334
+"ed5c63cb73d04bb639fbf74d95dd1201087d5a2d97bb394ed72ec83b19bc5284",
+330443
 ],
 "field_photos/shift_layer.py": [
 "ea08c5cd684a3c1cd7ef1ebc268fa3c93627efa87eddb7c0378a572b9f063e2c",
 8648
 ],
 "field_photos/shift_tracks.py": [
-"b3dad92c7a339392f64a2d67c6301f05ce81df507faa7d38b132a1558a51abe2",
-43280
+"60025f0ddf7335da70486508d55855b553a812007ea6460739d678ed27ad3a21",
+44617
 ],
 "field_photos/tracking_dialog.py": [
 "86481cbf611241d8685a39bce8691287c5681106b19fd594e931ad6122500334",
@@ -1766,32 +1774,32 @@
 7907
 ],
 "i18n/ar.json": [
-"4683af9b261e5e588b6e0cf118cf48e9c71216608f97276fea557055650a6bce",
-1432027
+"587717c5b89a08127d13059daecbfc1b6c508a31439ee177b1d51c6d3d0f5eb9",
+1442262
 ],
 "i18n/es.json": [
-"a13c455d443af8389ac82b7d977d74d60edec302404f6b97c2d15c6f10968ad7",
-1198916
+"87beee99a53e4e61fda321e4623ac97fa49f4046be0b48094d1aa0305510a048",
+1207693
 ],
 "i18n/fa.json": [
-"c5d617382958a893020ecfb3259ecbeefdbad937194cf394eec5a7ecf38e0d5f",
-1474816
+"10071b3dba71a8aedd16e5ec27e31374c02a939cffbee92160205aca0d95194a",
+1485864
 ],
 "i18n/fr.json": [
-"19baf421aa4a0354ce7d7ca2865cb98de564bed0097c80f913edb11087754908",
-1239740
+"17c73907287a79ecd3630174ee8568a525daeb547c1f063b08014a757442f322",
+1248977
 ],
 "i18n/pt_BR.json": [
-"df88fd12613ac2a98f48ae9b6b5d224ee78b479e586be46fbf030cd82a39146f",
-1192397
+"0e9adaea3389d45a9898bafbff89490b79dd759c828fa3b490dd7f368392b647",
+1201185
 ],
 "i18n/synonyms/ar.json": [
 "0789ddf571bcf204852b08e09fccc9aa9e44863cd070e2849c7a5509e54e633d",
 91752
 ],
 "i18n/tr.json": [
-"bc3ec70dee3abc2e23039943aed2c0c3c7e81fa1ace04483cf491cfdcda89479",
-1186518
+"f3bc50df6d01aebae2aac3ebb6d97c4601de599efe2f014d75c128f91ccf6535",
+1195074
 ],
 "icons.py": [
 "c9290dc8170d79b435b4bc1e9e3ff53789c5879bbdf5c6dbe958970cf6191dab",
@@ -1912,6 +1920,10 @@
 "instances.py": [
 "9f92d70493d6ea41b30ad72eb479eb0f2d7a83b961baa6dbf33dad5f3d7ec8fb",
 3343
+],
+"journal.py": [
+"eab78e7599c5921ae52962ddaa8acec74733e3be9ef8c06c7cef340a0d9f2ced",
+13524
 ],
 "layer_info.py": [
 "18255e2bcb978acccd2746c3a2c37cfdd692ed4e3446f6447d6350536745deb5",
@@ -2042,8 +2054,8 @@
 18720
 ],
 "live_share/share.py": [
-"e14c07a46e18c79a3db9e18da932ff280964afd41f8ca159f8e93f709490501c",
-22139
+"06fef429e1743c26dbf33fecaf30e804f0bb013739d81692454e552fb6d85024",
+22208
 ],
 "live_share/viewer.py": [
 "28e395c0e537e7fb153e8ddd760e3fa90eba97bb5a90a4ec4fa5843bd62b9e73",
@@ -2362,8 +2374,8 @@
 14292
 ],
 "phone_hub/features.py": [
-"014073dcdb4a521c95caad918919487f528deea814ffe8d94c195d9646845623",
-4855
+"23e81e6d0f3d262756c10f9117f06409cef07ec017b2f9fd30682266f8dcf76b",
+4862
 ],
 "phone_hub/server.py": [
 "8d3325b84145f8b6c695928951e2e54992452565cadd644be79b7e4c428d3463",
@@ -2442,8 +2454,8 @@
 521
 ],
 "project_package.py": [
-"07aa3b59993f154c7fd9f5e224facf39e3c4c8bf98d09406b24da4b5dd4507f9",
-39417
+"0fd3ededf24280437125f6223298bc78f5f6bb516ad280eb940af61b6f68b834",
+39453
 ],
 "project_ui/__init__.py": [
 "a03ce7ef7de26dd57559241a3aeb6f3780a5acbb1fc99937644c80eda5679fc1",
@@ -10050,7 +10062,7 @@
 12211
 ],
 "version.py": [
-"400ce4e09545e7f417a567aff9b7742a2171b7b25bc3d265fceb9c299672e69d",
+"7a1bc66ba6bc834d50b29ee27b74dee3778beb10576f377f5acfae3cd46479ad",
 2023
 ],
 "watermark/__init__.py": [
@@ -10096,10 +10108,10 @@
 },
 "format": "biruni-update",
 "notes": {
-"ar": "النسخ الاحتياطية والاستعادة أصبحت أدق: استرجاع طبقة واحدة لا يمس بقية قاعدة البيانات، وآخر نسخة من كل طبقة لا تُحذف، والطبقات المؤقتة تدخل في سجل المشروع. إرجاع نسخة معدّلة يعرض ما سيتغير قبل الكتابة ولا يحذف شيئاً دون علمك. مقفل الملفات لا يستبدل ملفاً موجوداً دون سؤال. إصلاح أسماء DWG العربية وعرض سحابات النقاط من مجلدات بأسماء عربية، واستعادة الأقواس مع حفظها في GeoPackage. الانضمام المتأخر إلى غرفة الفريق لا يغلق خريطتك إلا بإذنك.",
-"en": "More exact backups and restores: putting one layer back leaves the rest of the database alone, the newest backup of each layer is never removed, and temporary layers are part of the project history. Bringing back an edited copy shows what will change before anything is written and deletes nothing without your knowledge. Locking a file never replaces an existing one without asking. Fixed: Arabic names in DWG files, point clouds in folders with Arabic names, and restored arcs can be saved in a GeoPackage. Joining a team room late closes your map only when you agree."
+"ar": "العمل الميداني: المواقع تُحفظ على قرص المكتب قبل إبلاغ الهاتف باستلامها، فلا تضيع عند انقطاع الكهرباء أو إغلاق البرنامج. ملف تالف واحد لا يوقف استقبال بقية الصور، والكميات الكبيرة المتأخرة لا تجمّد النافذة. إذا امتلأ قرص المكتب ظهر ذلك في المكتب وعلى الهاتف، وتبقى الصور على الهاتف حتى تتوفر مساحة. وما رفضه المكتب يُعاد إرساله تلقائياً عند قبول الهاتف. أرشيف المهام لا يستبدل نسخة سليمة بصورة تالفة، ومهمتان بالاسم نفسه لا تختلطان. مهم: إن كان لمؤسستك خادم ترحيل خاص فاضغط «نشر» في إعداداته مرة أخرى، وإن طلب هاتف الربط من جديد فامسح رمز المكتب مرة واحدة.",
+"en": "Field work: positions are written on the office's disk before the phone is told they arrived, so a power cut or a closed program no longer loses them. One damaged file no longer stops the other photos, and a large backlog no longer freezes the window. When the office's disk is full, the office and the phone both say so and the photos stay on the phone until there is room. What the office refused is sent again by itself once the phone is accepted. The job archive never replaces a good copy with a damaged photo, and two jobs with the same name no longer mix. Important: an organisation with its own relay should press Deploy again, and a phone that asks to be linked again needs the office's code scanned once."
 },
-"published": "2026-12-24T12:55:00+00:00",
-"seq": 1798116886,
-"version": "0.6.1"
+"published": "2026-12-24T13:33:12+00:00",
+"seq": 1798119175,
+"version": "0.6.2"
 }
