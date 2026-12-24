@@ -1,5 +1,6 @@
 """Dialogs of the locked safe: lock a database (wizard), sign in, users and rights, lock a project."""
 import datetime as dt
+import json
 import os
 
 from qgis.core import QgsSettings
@@ -11,6 +12,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QDa
                                  QListWidgetItem, QMessageBox, QPushButton, QSplitter, QStackedWidget, QTableWidget,
                                  QTableWidgetItem, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
+from .. import safe_write
 from ..i18n import format_date, is_rtl, tr
 from ..ui_kit.dialogs import run_dialog
 from . import passwords
@@ -18,6 +20,64 @@ from .widgets import (PasswordField, SecureDialog, StrengthMeter, card, glyph, h
                       tokens)
 
 KEY = "biruni/secure/"
+
+
+def _in_use(path):
+    """True when ``path`` is being worked with right now: a layer of the map reads it, or a locked database or
+    project from it is open."""
+    from . import project_lock, runtime
+
+    key = runtime._key(path)
+    return bool(safe_write.loaded_sources_inside(path)) or key in runtime._sessions or key in project_lock._open
+
+
+def _free_name(path):
+    stem, ext = os.path.splitext(path)
+    i = 2
+    while os.path.exists(f"{stem}_{i}{ext}"):
+        i += 1
+    return f"{stem}_{i}{ext}"
+
+
+def _what_is_there(path):
+    when = dt.datetime.fromtimestamp(os.path.getmtime(path)).strftime("%Y-%m-%d %H:%M")
+    text = tr("{file} already exists. It was last changed on {date}.").format(file=os.path.basename(path), date=when)
+    if path.lower().endswith(".bgpkg"):
+        try:
+            from .container import LockedFile
+
+            n = len(json.loads(LockedFile(path).manifest_bytes.decode("utf-8"))["users"])
+            text += " " + tr("It has {n} users, with their rights and merged changes.").format(n=n)
+        except Exception:  # noqa: BLE001 - not a locked database that can be read: the date is all there is
+            pass
+    return text
+
+
+def _ask_existing(parent, title, path, free):
+    """The file is already there -> the path to write (``free`` or ``path`` itself), or "" to stop."""
+    box = QMessageBox(QMessageBox.Icon.Warning, title, _what_is_there(path), QMessageBox.StandardButton.NoButton,
+                      parent)
+    box.setLayoutDirection(Qt.LayoutDirection.RightToLeft if is_rtl() else Qt.LayoutDirection.LeftToRight)
+    other = box.addButton(tr("Use the name {name}").format(name=os.path.basename(free)),
+                          QMessageBox.ButtonRole.AcceptRole)
+    replace = box.addButton(tr("Replace it"), QMessageBox.ButtonRole.DestructiveRole)
+    cancel = box.addButton(tr("Cancel"), QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(other)
+    box.setEscapeButton(cancel)
+    run_dialog(box)
+    return free if box.clickedButton() is other else path if box.clickedButton() is replace else ""
+
+
+def _output(parent, title, path):
+    """Where a new locked file may be written: never over an existing one without the question. "" = stop."""
+    if not os.path.exists(path):
+        return path
+    chosen = _ask_existing(parent, title, path, _free_name(path))
+    if chosen == path and _in_use(path):
+        QMessageBox.warning(parent, title, tr("{file} is open now. Close it first, or choose another name. Nothing "
+                                              "was changed.").format(file=os.path.basename(path)))
+        return ""
+    return chosen
 
 
 def _busy(fn, *a, **k):
@@ -376,6 +436,10 @@ class LockDatabaseWizard(SecureDialog):
                 return self._say(tr("Choose where to write the locked file."))
             if os.path.abspath(self.out.text()) == os.path.abspath(self.src.text()):
                 return self._say(tr("The locked file must be a new file, not the GeoPackage itself."))
+            out = _output(self, tr("Lock a database"), os.path.abspath(self.out.text().strip()))
+            if not out:
+                return
+            self.out.setText(out)
             return self._go(1)
         if i == 1:
             if not self.admin_name.text().strip():
@@ -402,8 +466,9 @@ class LockDatabaseWizard(SecureDialog):
 
         out = os.path.abspath(self.out.text().strip())
         try:
-            _busy(container.create, self.src.text(), self.chosen_layers(), out, self.admin_name.text(),
-                  self.pw1.text(), self.code)
+            with safe_write.safe_output(out, keep_previous=True) as made:     # the file it replaces is kept
+                _busy(container.create, self.src.text(), self.chosen_layers(), made.tmp, self.admin_name.text(),
+                      self.pw1.text(), self.code)
         except Exception as e:  # noqa: BLE001
             QMessageBox.critical(self, tr("Lock a database"), str(e))
             return
@@ -415,7 +480,9 @@ class LockDatabaseWizard(SecureDialog):
         self.done_title.setText(tr("The database is locked."))
         self.done_text.setText(tr("{file} - {n} layers. Add users and give each one his rights in Users and "
                                   "permissions, then send each one his copy.").format(
-            file=os.path.basename(out), n=len(self.chosen_layers())))
+            file=os.path.basename(out), n=len(self.chosen_layers()))
+            + (" " + tr("The file it replaced is kept as {name}.").format(name=os.path.basename(made.previous))
+               if made.previous else ""))
         self._go(3)
 
     def _finish(self, action):
@@ -999,7 +1066,23 @@ class UsersDialog(SecureDialog):
         path, _ = QFileDialog.getSaveFileName(self, tr("Write the copy…"), default, tr("Locked database") + " (*.bgpkg)")
         if not path:
             return
-        _busy(self.s.send_to, uids, path, self.only_visible.isChecked())
+        from .container import LockError
+
+        if safe_write.real(path) == safe_write.real(self.s.path) or (
+                os.path.exists(path) and os.path.samefile(path, self.s.path)):
+            return QMessageBox.warning(self, self.windowTitle(), tr(
+                "This is the database itself. Choose another name for the copy. Nothing was changed."))
+        if _in_use(path):
+            return QMessageBox.warning(self, self.windowTitle(), tr(
+                "{file} is open now. Close it first, or choose another name. Nothing was changed.").format(
+                file=os.path.basename(path)))
+        try:
+            with safe_write.safe_output(path) as made:
+                _busy(self.s.send_to, uids, made.tmp, self.only_visible.isChecked())
+        except LockError as e:
+            return QMessageBox.warning(self, self.windowTitle(), lock_error_text(e))
+        except OSError as e:
+            return QMessageBox.warning(self, self.windowTitle(), str(e))
         self.state.setText(tr("Copy written: {file}").format(file=os.path.basename(path)))
         self.refresh()
 
@@ -1223,8 +1306,12 @@ class LockProjectDialog(SecureDialog):
         out = self.out.text().strip()
         if not out.lower().endswith(".bproj"):
             out += ".bproj"
+        out = _output(self, self.windowTitle(), os.path.abspath(out))
+        if not out:
+            return
         try:
-            _busy(project_lock.lock, self.project_path, self.chosen(), out, self.pw1.text())
+            with safe_write.safe_output(out, keep_previous=True) as made:     # the file it replaces is kept
+                _busy(project_lock.lock, self.project_path, self.chosen(), made.tmp, self.pw1.text())
         except Exception as e:  # noqa: BLE001
             return QMessageBox.critical(self, self.windowTitle(), str(e))
         self.out_path = out
