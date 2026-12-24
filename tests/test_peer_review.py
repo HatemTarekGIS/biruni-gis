@@ -209,6 +209,13 @@ try:
 except ValueError:
     check(True, "an unknown verdict is refused")
 res = store.results(rev, rec, store.names_of(d1["id"]))
+check(res["partial"] is None or res["partial"]["of_lots"] > res["partial"]["lots"], "coverage is stated only when partial")
+some = store.results(rev, rec, {})
+lots_done = [r for r in some["lots"] if r["done"]]
+if len(lots_done) < len(some["lots"]):
+    p = some["partial"]
+    check(p and p["lots"] == len(lots_done) and p["N"] < p["of_N"] and f"{p['lots']}/{p['of_lots']}" in
+          store.csv_text(some), f"the figure says it covers only the reviewed lots: {p}")
 by = {r["lot"]: r for r in res["lots"]}
 check(by[lot_a]["decision"] == "accept" and by[lot_a]["errors"] == 0 and by[lot_a]["done"] == plan_a["n"],
       f"Amal's lot: all {plan_a['n']} reviewed, none wrong, accepted")
@@ -319,6 +326,16 @@ check(page.startswith("<!doctype html>") and recs[0]["seed"] in page and "Parcel
 res_d.show_map()
 check(rev.subsetString().startswith('"draw"') and isinstance(rev.renderer(), ui.QgsCategorizedSymbolRenderer),
       "shown on the map, coloured by verdict")
+
+# one lot unreviewed: the «whole delivery» says what it covers
+half = dict(res_d.res, partial={"lots": 1, "of_lots": 2, "N": 10, "of_N": 25})
+check("1 of 2 lots" in ui.report_html(half, res_d._record()), "the report says which part the figure covers")
+
+# another map: the dock lets the last one's tables go
+prj.clear()
+app.processEvents()
+check(dock.rev is None and not dock.rows and not dock.ok_b.isEnabled() and dock.draw.count() == 0,
+      "the review dock empties with the map")
 
 if failures:
     print(f"\n{len(failures)} FAILED")

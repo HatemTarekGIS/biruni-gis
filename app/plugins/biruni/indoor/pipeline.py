@@ -28,7 +28,7 @@ def parse_plans(text, base_dir=""):
 
 
 def run(plans, crs, out_dir, opts=None, min_door_width=0.9, storey=3.5, units=0.0, encoding="",
-        venue_name="", feedback=None):
+        venue_name="", feedback=None, city="", country=""):
     """plans: [(path, level_id, name)]. Returns dict(gpkg, imdf, imdf_skipped, report, report_path, levels,
     nodes, edges)."""
     opts = opts or Options()
@@ -56,7 +56,12 @@ def run(plans, crs, out_dir, opts=None, min_door_width=0.9, storey=3.5, units=0.
     gpkg = store.write_gpkg(os.path.join(out_dir, "indoor.gpkg"), crs, levels, nodes, edges)
     imdf = os.path.join(out_dir, "indoor_imdf.zip")
     venue = venue_name or os.path.splitext(os.path.basename(plans[0][0]))[0]
-    why = store.write_imdf(imdf, crs, levels, venue)
+    why = store.write_imdf(imdf, crs, levels, venue, city=city, country=country)
+    gap = "" if why else store.imdf_gap(city, country)
+    if gap:
+        extra.append(gap)
+        if feedback:
+            feedback.pushWarning(gap)
     if why:
         extra.append(tr("IMDF was not written: {why}.").format(why=why))
         imdf = ""

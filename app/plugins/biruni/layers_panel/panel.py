@@ -250,7 +250,8 @@ class LayersPanel(QObject):
     def toggle_solo(self, layers=None):
         if self.solo is None:
             return False
-        if self.solo.active():
+        # a layer named while another one is soloed means "show this one", not "come back"
+        if self.solo.active() and (not layers or {lyr.id() for lyr in layers} == self.solo.soloed_ids()):
             self.solo.restore()
             return False
         layers = layers or self.view.selectedLayers() or ([self.view.currentLayer()] if self.view.currentLayer() else [])

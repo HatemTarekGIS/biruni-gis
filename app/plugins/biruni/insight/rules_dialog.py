@@ -1,11 +1,13 @@
 """The window of the rules learned from the data: learn, then read each rule with its support and open it to
 see the features that break it - zoom to them or select them. The rules learned here are the ones the
 drawing tool checks new features against (learned.broken_rules)."""
+import time
+
 from qgis.core import Qgis, QgsFeedback, QgsProject, QgsVectorLayer
 from qgis.gui import QgsMapLayerComboBox
-from qgis.PyQt.QtCore import QSize, Qt
+from qgis.PyQt.QtCore import QEvent, QObject, QSize, Qt
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QDialog, QHBoxLayout, QLabel, QProgressBar, QPushButton,
-                                 QTreeWidget, QTreeWidgetItem, QVBoxLayout)
+                                 QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..i18n import is_rtl, tr
 from . import learned
@@ -13,6 +15,23 @@ from .spell_dialog import feature_labels
 
 ROLE = Qt.ItemDataRole.UserRole
 SHOWN = 500     # exceptions listed under a rule (all of them are selected / zoomed to)
+
+
+_INPUT = {QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease, QEvent.Type.MouseButtonDblClick,
+          QEvent.Type.KeyPress, QEvent.Type.KeyRelease, QEvent.Type.Shortcut, QEvent.Type.ShortcutOverride,
+          QEvent.Type.Wheel, QEvent.Type.ContextMenu, QEvent.Type.Drop, QEvent.Type.Close}
+
+
+class _OnlyThisWindow(QObject):
+    """While the rules are learned, only this window takes input: a layer removed or a project closed under
+    the reading loop would pull the data away from it."""
+
+    def __init__(self, window):
+        super().__init__(window)
+        self.window = window
+
+    def eventFilter(self, obj, event):  # noqa: N802
+        return event.type() in _INPUT and isinstance(obj, QWidget) and obj.window() is not self.window
 
 
 class RulesDialog(QDialog):
@@ -99,10 +118,15 @@ class RulesDialog(QDialog):
         self.feedback.progressChanged.connect(self._progress)
         self._busy(True)
         self.summary.setText(tr("Learning from the data…"))
+        guard = _OnlyThisWindow(self)
+        app = QApplication.instance()
+        app.installEventFilter(guard)
+        self._shown_at = 0.0
         try:
-            self.rules = learned.learn(layers=layers, feedback=self.feedback)
+            self.rules = learned.learn(layers=layers, feedback=self.feedback, tick=self._breathe)
             cancelled = self.feedback.isCanceled()
         finally:
+            app.removeEventFilter(guard)
             self.feedback = None
             self._busy(False)
         self._fill()
@@ -112,6 +136,16 @@ class RulesDialog(QDialog):
     def _progress(self, value):
         self.progress.setValue(int(value))
         QApplication.processEvents()
+
+    def _breathe(self):
+        if time.monotonic() - self._shown_at > 0.05:
+            self._shown_at = time.monotonic()
+            QApplication.processEvents()
+
+    def done(self, result):
+        if self.feedback is not None:      # closed while learning: stop, do not go on behind a closed window
+            self.feedback.cancel()
+        super().done(result)
 
     def _busy(self, busy):
         self.progress.setVisible(busy)

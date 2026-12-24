@@ -108,8 +108,28 @@ def delete_book(name, project=None):
     project.writeEntry(ENTRY_SCOPE, ENTRY_KEY, json.dumps(data, ensure_ascii=False, separators=(",", ":")))
 
 
+# the settings the pages themselves come from: after a change of one of these the kept pages are old
+PAGE_SETTINGS = ("source", "layer", "paper", "orientation", "scale_mode", "scale", "max_pages", "overlap", "fewest",
+                 "order", "naming", "name_field", "rotation_field", "grid", "rtl_view")
+
+
+def made_from(book):
+    return [book.get(k) for k in PAGE_SETTINGS]
+
+
+def outdated(book):
+    """The kept pages were made with other settings (unknown for books of earlier versions)."""
+    return "made_from" in book and book["made_from"] != made_from(book)
+
+
 def page_list(book):
-    return [P.Page.from_dict(d) for d in book.get("pages") or []]
+    pages = [P.Page.from_dict(d) for d in book.get("pages") or []]
+    _neighbours(book, pages)  # they are not kept with the pages, and the arrows and page links come from them
+    return pages
+
+
+def _neighbours(book, pages):
+    P.find_neighbours(pages, sequence=book.get("source", "grid") == "strips", reverse=bool(book.get("rtl_view")))
 
 
 # ---- where the book is drawn ------------------------------------------------------------------------------------
@@ -269,8 +289,11 @@ def make_pages(book, project=None, feedback=None):
                 fw, _fh = P.frame_mm(paper, landscape, grid)
                 if line.length() / (fw * s / 1000.0) > max_pages * 1.6:
                     continue
-                trial = P.strip_pages(line, paper, landscape, s, overlap * fw * s / 1000.0, grid,
-                                      reverse_view=rtl_view)
+                try:
+                    trial = P.strip_pages(line, paper, landscape, s, overlap * fw * s / 1000.0, grid,
+                                          reverse_view=rtl_view)
+                except ValueError:  # too many pages at this scale: try the next, smaller one
+                    continue
                 if len(trial) <= max_pages:
                     scale = s
                     break
@@ -327,7 +350,7 @@ def finish(book, page_list, rtl=False, renumber=True):
     if naming == "given" and src not in ("index", "features", "stops"):
         naming = "number"
     P.number_pages(page_list, naming)
-    P.find_neighbours(page_list, sequence=src == "strips", reverse=bool(book.get("rtl_view")))
+    _neighbours(book, page_list)
     return page_list
 
 
@@ -337,6 +360,7 @@ def build(book, project=None, rtl=False):
     pl = make_pages(book, project)
     finish(book, pl, rtl)
     book["pages"] = [p.to_dict() for p in pl]
+    book["made_from"] = made_from(book)
     return pl
 
 

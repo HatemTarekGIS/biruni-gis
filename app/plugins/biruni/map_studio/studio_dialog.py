@@ -13,6 +13,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QF
 
 from .. import icons
 from ..i18n import tr
+from ..project_ui import ask
 from ..theme import TOKENS
 from ..ui_kit.dialogs import run_dialog
 from . import auto_layout, intents, optional, outputs
@@ -41,6 +42,7 @@ class StudioDialog(QDialog):
         self.project = QgsProject.instance()
         self.layout = None
         self.purpose = None
+        self._undo = []  # looks of the layers before each change made from this window
         self.themes = optional("themes")
         self.doctor = optional("doctor")
         self.setWindowTitle(tr("Map Studio"))
@@ -137,6 +139,10 @@ class StudioDialog(QDialog):
             apply = QPushButton(tr("Apply"))
             apply.clicked.connect(self.apply_theme)
             row.addWidget(apply)
+            self.undo_btn = QPushButton(tr("Undo"))
+            self.undo_btn.clicked.connect(self.undo_colours)
+            self.undo_btn.setEnabled(self._themed())
+            row.addWidget(self.undo_btn)
             v.addLayout(row)
         else:
             self.theme = None
@@ -241,11 +247,35 @@ class StudioDialog(QDialog):
             return
         tid = self.theme.currentData()
         if tid:
+            self._remember(self._snapshot())
             try:
                 self.themes.apply_theme(auto_layout.drawn_layers(self.project), tid, self.purpose)
             except TypeError:
                 self.themes.apply_theme(auto_layout.drawn_layers(self.project), tid)
             self.rebuild()
+
+    def _themed(self):
+        return any(self.themes.current_theme(lyr) for lyr in self.project.mapLayers().values())
+
+    def _snapshot(self):
+        if self.themes is None:
+            return None
+        return self.themes.snapshot(self.project.mapLayers().values(), self.project)
+
+    def _remember(self, snap):
+        if snap is not None:
+            self._undo.append(snap)
+            if getattr(self, "undo_btn", None) is not None:
+                self.undo_btn.setEnabled(True)
+
+    def undo_colours(self):
+        """Take back the last change to the layers; with none from this window, the themes applied before."""
+        if self._undo:
+            self.themes.restore(self._undo.pop(), self.project)
+        else:
+            self.themes.undo_theme(self.project.mapLayers().values(), self.project)
+        self.undo_btn.setEnabled(bool(self._undo) or self._themed())
+        self.rebuild()
 
     def run_doctor(self):
         if self.doctor is None or self.layout is None:
@@ -272,7 +302,14 @@ class StudioDialog(QDialog):
         f = it.data(Qt.ItemDataRole.UserRole) if it is not None else None
         if f is None or self.doctor is None or not getattr(f, "fixable", False):
             return
+        if self.doctor.changes_layers(f) and not ask.confirm(
+                self, tr("This fix changes the layer itself"),
+                tr("Its colours or labels change on the main map too: {t}").format(t=f.title), tr("Change the layer"),
+                plugin=self.plugin):
+            return
+        before = self._snapshot() if self.doctor.changes_layers(f) else None
         msg = self.doctor.fix(self.layout, f)
+        self._remember(before)
         self.refresh_preview()
         self.run_doctor()
         if msg:
@@ -281,9 +318,15 @@ class StudioDialog(QDialog):
     def fix_all(self):
         if self.doctor is None or self.layout is None:
             return
-        self.doctor.fix_all(self.layout, getattr(self, "_found", []))
+        done = self.doctor.fix_all(self.layout, getattr(self, "_found", []), self.purpose, layers=False)
         self.refresh_preview()
         self.run_doctor()
+        left = [f for f in self._found if f.fixable and self.doctor.changes_layers(f)]
+        if left:
+            done.append(tr("Not changed, because they change the layers on the main map too (select one and press "
+                           "Fix selected): {n}").format(n=len(left)))
+        if done:
+            self.info.setText("\n".join(done))
 
     def _register(self):
         """Put the layout in the project's layout manager (once) so it is saved with the project."""

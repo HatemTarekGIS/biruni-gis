@@ -121,6 +121,7 @@ ds = None
 demlyr = QgsRasterLayer(dem, "DEM")
 project.addMapLayer(demlyr)
 topo, parts = products.topographic_map(demlyr, project, purpose="report", lang="en")
+check(demlyr.opacity() == 1.0, "the DEM itself stays as visible as it was")
 check(parts["contours"].featureCount() > 5 and parts["interval"] in (2, 5, 10), f"contours every {parts['interval']}")
 check(parts["spots"].featureCount() >= 20, "spot heights placed")
 top_spot = max(f["elev"] for f in parts["spots"].getFeatures())
@@ -146,6 +147,8 @@ streets.dataProvider().addFeatures([sf])
 for lyr in (parcels, streets):
     project.addMapLayer(lyr)
 sub = products.subdivision_plan(parcels, project, streets=streets, width_field="width", purpose="report", lang="ar")
+words = parcels.labeling().settings().fieldName + streets.labeling().settings().fieldName
+check("m²" in words and "Street, " in words and "شارع" not in words, "unit and street words follow the language")
 sides = project.mapLayersByName("Side lengths") or [l for l in project.mapLayers().values() if l.name() == "أطوال الأضلاع"]
 check(sides and sides[0].featureCount() == 6 * 3 + 1, "shared parcel sides written once")
 check(any(type(i).__name__ == "QgsLayoutFrame" for i in sub.items()), "areas table on the plan")

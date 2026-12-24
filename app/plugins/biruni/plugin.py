@@ -475,8 +475,14 @@ class BiruniPlugin(QObject):
 
             return mod.install(self)
 
+        def symbol_paths():  # Biruni's symbols in a saved map still draw after its own folder was updated away
+            from .map_studio import symbols
+
+            return symbols.install()
+
         skip = set(filter(None, os.environ.get("BIRUNI_SKIP_EXTRAS", "").split(",")))  # for tracking down issues
-        parts = (("received commands", received_commands), ("dead places", dead_places), ("no engine help", no_engine_help), ("message bar look", bar_look),
+        parts = (("symbol paths", symbol_paths), ("received commands", received_commands), ("dead places", dead_places),
+                 ("no engine help", no_engine_help), ("message bar look", bar_look),
                  ("window look", window_look),
                  ("engine icon theme", engine_icons.install_theme), ("engine icons", self._install_engine_icons),
                  ("menus", self._install_menus), ("autosave", autosave), ("area filter", area_filter),

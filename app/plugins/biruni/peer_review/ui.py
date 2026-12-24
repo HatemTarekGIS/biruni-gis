@@ -400,6 +400,10 @@ class ReviewDock(QDockWidget):
         self.zoom_b.clicked.connect(self._zoom)
         self.ok_b.clicked.connect(lambda: self._verdict("ok"))
         self.err_b.clicked.connect(lambda: self._verdict("error"))
+        project = QgsProject.instance()      # another map: its own tables, never the last one's layers
+        project.cleared.connect(self._map_changed)
+        project.readProject.connect(self._map_changed)
+        self._quiet = False
         self.refresh()
 
     def refresh_theme(self):
@@ -408,6 +412,14 @@ class ReviewDock(QDockWidget):
         th = getattr(self.plugin, "theme", None)
         t = th.tokens() if th is not None else TOKENS["dark" if self.palette().window().color().lightness() < 128 else "light"]
         self._blind.setStyleSheet(f"color: {t['text_dim']};")
+
+    def _map_changed(self, *_):
+        self._quiet = True      # opening a map keeps its own view
+        try:
+            self.rows = []
+            self.refresh()
+        finally:
+            self._quiet = False
 
     def refresh(self):
         self.rev, self.drw = tables()
@@ -465,7 +477,7 @@ class ReviewDock(QDockWidget):
         self._zoom()
 
     def _zoom(self):
-        if not self.rows:
+        if not self.rows or self._quiet:
             return
         r = self.rows[self.i]
         lyr = source_layer(r)
@@ -596,6 +608,8 @@ class ResultsDialog(QDialog):
                       "most {up} ({urate}). Decision: {d}.").format(
                 est=f"{t['est']:.1f}", N=t["N"], rate=_pct(t["rate"]), up=t["upper"], urate=_pct(t["upper_rate"]),
                 d=tr(DECISION[res["decision"]]))
+            if res["partial"]:
+                text = coverage_text(res["partial"]) + " " + text
         else:
             text = tr("Nothing has been reviewed yet.")
         if res["changed"]:
@@ -656,6 +670,11 @@ class ResultsDialog(QDialog):
             f.write(text)
 
 
+def coverage_text(p):
+    return tr("Only {k} of {m} lots have reviews: the figure covers {n} of {all} features, not the whole "
+              "delivery.").format(k=p["lots"], m=p["of_lots"], n=p["N"], all=p["of_N"])
+
+
 def report_html(res, record):
     from ..i18n import is_rtl
 
@@ -678,6 +697,8 @@ def report_html(res, record):
         total = (f"<p><b>{html.escape(tr('The whole delivery'))}:</b> {t['est']:.1f} / {t['N']} "
                  f"({_pct(t['rate'])}), {html.escape(tr('at most'))} {_pct(t['upper_rate'])} — "
                  f"<b>{html.escape(tr(DECISION[res['decision']]))}</b></p>")
+        if res.get("partial"):
+            total += f"<p>{html.escape(coverage_text(res['partial']))}</p>"
     return (f"<!doctype html><html dir='{'rtl' if rtl else 'ltr'}'><head><meta charset='utf-8'>"
             f"<title>{html.escape(tr('Peer Review Results'))}</title><style>body{{font-family:'Segoe UI',Tahoma,"
             "sans-serif;margin:2em;color:#1f2328}table{border-collapse:collapse}td,th{border:1px solid #d0d7de;"

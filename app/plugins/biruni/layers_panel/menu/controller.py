@@ -144,6 +144,9 @@ class LayerMenu(EngineMenuHook):
         info = plate.summary(layers, group, selected)
         for key, (text, _) in OWN.items():
             self.actions[key].setText(tr(text))
+        solo = getattr(self.panel, "solo", None)
+        if solo is not None and solo.active() and solo.soloed_ids() == set(self.ids):
+            self.actions["solo"].setText(tr("Show all again"))
         sections = {name: [] for name in catalog.SECTIONS}
         candidates = {}
         keep = []

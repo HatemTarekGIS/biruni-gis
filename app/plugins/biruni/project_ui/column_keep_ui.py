@@ -122,6 +122,10 @@ class ColumnCopiesDialog(KitDialog):
         if copy is None:
             return
         if b.property("act") == DELETE:
+            if not ask.confirm(self, tr("Delete this copy of deleted fields?"),
+                               tr("The values of these fields cannot be brought back afterwards."), tr("Delete"),
+                               kind="warning", plugin=self.plugin):
+                return
             ck.delete_copy(copy)
             self.refresh()
             return

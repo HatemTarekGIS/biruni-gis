@@ -46,9 +46,26 @@ SEMANTIC = [
 ]
 
 
+# English stems that any ending may follow; every other English word takes only a plural or a compound ending
+_STEMS = {"resid", "commerc", "indust", "manufact", "warehous", "logist", "govern", "municip", "ministr", "educat",
+          "universit", "relig", "cemeter", "recreat", "agri", "utilit", "infrastr", "electric", "undevelop",
+          "accommod", "transport", "communic", "entertain", "admin", "construct", "extract", "quarr", "fisher"}
+_ENDING = r"(?:s|es|ing|ping|y|ies|ry|ery|care|land|lands|way|ways|yard|front|side|place)?(?![a-z])"
+
+
+def _whole_word(alt):
+    """«mall» is not in "small" and «sea» is not in "research"; Arabic stays as it was."""
+    word = re.match(r"[a-z]+", alt)
+    if not word:
+        return alt
+    end = "" if word.group() in _STEMS else _ENDING
+    return rf"(?<![a-z])(?:{alt}){end}"
+
+
 def _rx(pattern):
     """A pattern compiled with the same letter unification as the values (ة→ه, ى→ي, أ→ا…)."""
-    return re.compile(arabic_text.light_normalise(pattern)[0].lower())
+    pattern = arabic_text.light_normalise(pattern)[0].lower()
+    return re.compile("|".join(_whole_word(a) for a in pattern.split("|")))
 
 
 _SEMANTIC_RX = [(cid, _rx(p)) for cid, _en, _ar, _c, p in SEMANTIC]

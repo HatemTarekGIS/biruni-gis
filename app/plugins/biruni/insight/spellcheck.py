@@ -481,9 +481,9 @@ def _typed(layer, idx, value):
     return value if kind != "text" else str(value)
 
 
-def accept(findings, project=None):
+def accept(findings, project=None, written=None):
     """Write the suggestions of ``findings`` into their layers, as one undoable edit per layer. The layers are
-    left in edit mode for the user to save or undo. Returns the number of values changed."""
+    left in edit mode for the user to save or undo. Returns the number of values changed; the findings that were written are added to ``written``."""
     project = project or QgsProject.instance()
     by_layer = defaultdict(list)
     for f in findings:
@@ -500,6 +500,8 @@ def accept(findings, project=None):
             idx = layer.fields().indexOf(f.field)
             if idx >= 0 and layer.changeAttributeValue(f.fid, idx, _typed(layer, idx, f.suggestion)):
                 changed += 1
+                if written is not None:
+                    written.append(f)
         layer.endEditCommand()
         layer.triggerRepaint()
     return changed

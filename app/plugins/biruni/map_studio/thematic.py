@@ -17,10 +17,11 @@ from qgis.core import (Qgis, QgsCategorizedSymbolRenderer, QgsClassificationEqua
                        QgsProperty, QgsReadWriteContext, QgsRendererCategory, QgsRendererRange, QgsRuleBasedRenderer,
                        QgsSingleSymbolRenderer, QgsSizeScaleTransformer, QgsSymbol, QgsSymbolLayer, QgsUnitTypes,
                        QgsVectorLayer, QgsWkbTypes)
-from qgis.PyQt.QtCore import QMetaType
+from qgis.PyQt.QtCore import QMetaType, Qt
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtXml import QDomDocument
 
+from .. import metres
 from ..i18n import format_number, tr
 from . import themes
 
@@ -147,11 +148,28 @@ def analyse(layer, field, vals=None):
     return info
 
 
+def _text(v):
+    """How a value is written on a map: a date as 2026-01-31 (not its program form), a whole number without «.0»."""
+    if hasattr(v, "toString"):
+        return v.toString(Qt.DateFormat.ISODate)
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return str(v)
+
+
 def _category_counts(vals):
     counts = {}
     for v in vals:
-        counts[str(v)] = counts.get(str(v), 0) + 1
+        counts[_text(v)] = counts.get(_text(v), 0) + 1
     return dict(sorted(counts.items(), key=lambda kv: -kv[1]))
+
+
+def _raw_values(vals):
+    """{written value: the value itself}: filters and categories need the value, not its text."""
+    out = {}
+    for v in vals:
+        out.setdefault(_text(v), v)
+    return out
 
 
 def recommend(layer, field, second_field=None, info=None):
@@ -252,9 +270,10 @@ def nice_breaks(breaks, lo, hi):
 
 
 def _decimals(unit):
-    if unit <= 0 or unit >= 1:
+    """Decimals that write every multiple of ``unit`` exactly: 2.5 needs one, 0.25 two."""
+    if unit <= 0:
         return 0
-    return min(6, math.ceil(-math.log10(unit) - 1e-9))
+    return next((d for d in range(7) if abs(round(unit, d) - unit) <= 1e-9 * unit), 6)
 
 
 def class_label(lower, upper, count, decimals):
@@ -347,8 +366,7 @@ def normalise(layer, field, by="area", out_name=None):
     field (by=<field name>). Returns the new field name."""
     _backup(layer)
     if by == "area":
-        crs = layer.crs().authid() or "EPSG:4326"
-        expr = (f'"{field}" / nullif(area(transform($geometry, \'{crs}\', \'EPSG:6933\')) / 1000000.0, 0)')
+        expr = f'"{field}" / nullif({_area_km2(layer)}, 0)'
         name = out_name or f"{field}_per_km2"[:60]
     else:
         expr = f'"{field}" / nullif("{by}", 0)'
@@ -357,6 +375,23 @@ def normalise(layer, field, by="area", out_name=None):
         layer.addExpressionField(expr, QgsField(name, QMetaType.Type.Double))
         _note(layer, "virtual", name)
     return name
+
+
+def _area_km2(layer):
+    """The expression for a feature's ground area. A system without a code is named by its definition, and a drawing
+    in its own metres is measured as it is; no system at all is not guessed."""
+    crs = layer.crs()
+    if not crs.isValid():
+        raise ValueError(tr("The layer has no coordinate system, so areas cannot be known. Set it, then try again."))
+    unit = metres.unit_metres(crs)
+    if not crs.isGeographic():
+        local = unit is not None and metres.is_local(crs, layer.extent())
+        usable = QgsCoordinateTransform(crs, EQUAL_AREA,
+                                        QgsProject.instance().transformContext()).isValid()
+        if local or not usable:
+            return f"area($geometry) * {(unit or 1.0) ** 2!r} / 1000000.0"
+    source = crs.authid() or "WKT:" + crs.toWkt()
+    return f"area(transform($geometry, {QgsExpression.quotedString(source)}, 'EPSG:6933')) / 1000000.0"
 
 
 # ---- renderers ----------------------------------------------------------------------------------------------
@@ -381,13 +416,13 @@ def _categorized(layer, field, options):
     info = analyse(layer, field)
     counts = info.get("categories") or _category_counts(_values(layer, field))
     keys = list(counts)
+    raw = _raw_values(_values(layer, field))
     other = keys[MAX_CATEGORIES - 1:] if len(keys) > MAX_CATEGORIES else []
     shown = keys[:MAX_CATEGORIES - 1] if other else keys
     colors = themes.safe_qualitative(len(shown))
     cats = []
-    numeric = _numeric(layer, field)
     for key, color in zip(shown, colors):
-        value = layer.fields().field(field).convertCompatible(key) if numeric else key
+        value = raw.get(key, key)
         cats.append(QgsRendererCategory(value, _base_symbol(layer, color), f"{key} ({counts[key]})"))
     if other:
         n = sum(counts[k] for k in other)
@@ -450,7 +485,8 @@ def _diverging(layer, field, options):
     base = 10 ** math.floor(math.log10(step_raw))
     step = next(base * m for m in (1, 2, 2.5, 5, 10) if base * m >= step_raw)
     bounds = [mid + step * i for i in range(-per_side, per_side + 1)]
-    pal = DIVERGING if per_side == 3 else _diverging_colors(per_side)
+    # the classes meet at the middle value, so the middle (white) colour has no class of its own
+    pal = DIVERGING[:3] + DIVERGING[4:] if per_side == 3 else _diverging_colors(per_side)
     return _graduated(layer, field, dict(options, unit=step), colors=pal[:2 * per_side], bounds=bounds) \
         and tr("Two colours meet at {m}; each class is {s} wide.").format(m=format_number(mid, _decimals(step)),
                                                                           s=format_number(step, _decimals(step)))
@@ -469,17 +505,22 @@ def _proportional(layer, field, options):
     max_size = float(options.get("max_size", 14.0))
     min_size = float(options.get("min_size", 1.0))
     color = options.get("color", "#D55E00")
-    marker = QgsMarkerSymbol.createSimple({"name": "circle", "color": QColor(color).name(),
-                                           "outline_color": "#FFFFFF", "outline_width": "0.3"})
-    marker.setOpacity(0.85)
-    t = QgsSizeScaleTransformer(QgsSizeScaleTransformer.ScaleType.Area, 0.0, max(info["max"], 1e-12),
-                                min_size, max_size, 0.0, 0.5)
-    prop = QgsProperty.fromField(field)
-    prop.setTransformer(t)
-    marker.setDataDefinedSize(prop)
-    if layer.geometryType() == Qgis.GeometryType.Point:
-        sym = marker
-    else:
+    signed = info["min"] < 0  # losses are as big as their amount and have their own colour
+    size_of = f'abs("{field}")' if signed else field
+    largest = max(abs(info["max"]), abs(info["min"])) if signed else info["max"]
+    point = layer.geometryType() == Qgis.GeometryType.Point
+
+    def circle(fill):
+        marker = QgsMarkerSymbol.createSimple({"name": "circle", "color": QColor(fill).name(),
+                                               "outline_color": "#FFFFFF", "outline_width": "0.3"})
+        marker.setOpacity(0.85)
+        t = QgsSizeScaleTransformer(QgsSizeScaleTransformer.ScaleType.Area, 0.0, max(largest, 1e-12),
+                                    min_size, max_size, 0.0, 0.5)
+        prop = QgsProperty.fromExpression(size_of) if signed else QgsProperty.fromField(field)
+        prop.setTransformer(t)
+        marker.setDataDefinedSize(prop)
+        if point:
+            return marker
         from qgis.core import QgsCentroidFillSymbolLayer, QgsSimpleFillSymbolLayer
 
         sym = QgsFillSymbol()
@@ -489,16 +530,27 @@ def _proportional(layer, field, options):
         centroid.setSubSymbol(marker)
         centroid.setPointOnSurface(True)
         sym.appendSymbolLayer(centroid)
-    r = QgsSingleSymbolRenderer(sym)
-    if layer.geometryType() == Qgis.GeometryType.Point:
+        return sym
+
+    if signed:
+        expr = f"""CASE WHEN "{field}" < 0 THEN 'below' WHEN "{field}" >= 0 THEN 'above' END"""
+        r = QgsCategorizedSymbolRenderer(expr, [
+            QgsRendererCategory("above", circle(color), tr("{f}: zero and above").format(f=field)),
+            QgsRendererCategory("below", circle("#0072B2"), tr("{f}: below zero").format(f=field))])
+    else:
+        r = QgsSingleSymbolRenderer(circle(color))
+    if point:
         legend = QgsDataDefinedSizeLegend()
         legend.setLegendType(QgsDataDefinedSizeLegend.LegendType.LegendCollapsed)
         r.setDataDefinedSizeLegend(legend)
-    r.setOrderBy(QgsFeatureRequest.OrderBy([QgsFeatureRequest.OrderByClause(field, False)]))
+    r.setOrderBy(QgsFeatureRequest.OrderBy([QgsFeatureRequest.OrderByClause(size_of, False)]))
     r.setOrderByEnabled(True)  # big circles first, small ones drawn on top
     layer.setRenderer(r)
-    return tr("Circle area grows with the value (largest {v}); big circles are drawn under small ones.") \
-        .format(v=format_number(info["max"], 0))
+    msg = tr("Circle area grows with the value (largest {v}); big circles are drawn under small ones.") \
+        .format(v=format_number(largest, 0))
+    if signed:
+        msg += " " + tr("Values below zero are blue circles.")
+    return msg
 
 
 def _bivariate(layer, field, options):
@@ -511,12 +563,16 @@ def _bivariate(layer, field, options):
     def klass(f, q):
         return f'CASE WHEN "{f}" <= {q[0]!r} THEN 1 WHEN "{f}" <= {q[1]!r} THEN 2 ELSE 3 END'
 
-    expr = f"concat({klass(field, qa)}, '-', {klass(second, qb)})"
+    empty = f'"{field}" IS NULL OR "{second}" IS NULL'
+    expr = f"CASE WHEN {empty} THEN 'none' ELSE concat({klass(field, qa)}, '-', {klass(second, qb)}) END"
     words = {1: tr("low"), 2: tr("medium"), 3: tr("high")}
     cats = []
     for (a, b), color in sorted(BIVARIATE.items(), key=lambda kv: (kv[0][1], kv[0][0])):
         label = f"{field}: {words[a]} · {second}: {words[b]}"
         cats.append(QgsRendererCategory(f"{a}-{b}", _base_symbol(layer, color), label))
+    request = QgsFeatureRequest(QgsExpression(empty)).setFlags(QgsFeatureRequest.Flag.NoGeometry).setNoAttributes()
+    if next(layer.getFeatures(request.setLimit(1)), None) is not None:
+        cats.append(QgsRendererCategory("none", _base_symbol(layer, "#BDBDBD"), tr("No data")))
     layer.setRenderer(QgsCategorizedSymbolRenderer(expr, cats))
     return tr("3 × 3 colours: {a} goes from grey to pink, {b} from grey to blue.").format(a=field, b=second)
 
@@ -615,26 +671,30 @@ def hexbin(layer, field, options, project=None):
     grid = processing.run("native:creategrid", {
         "TYPE": 4, "EXTENT": ext.buffered(size), "HSPACING": size, "VSPACING": size * math.sqrt(3) / 2,
         "CRS": layer.crs(), "OUTPUT": "memory:"})["OUTPUT"]
-    stat = options.get("stat", "count")
-    params = {"POLYGONS": grid, "POINTS": layer, "FIELD": "n", "OUTPUT": "memory:"}
-    if field and _numeric(layer, field) and stat == "sum":
-        params["WEIGHT"] = field
-    counted = processing.run("native:countpointsinpolygon", params)["OUTPUT"]
-    out = QgsVectorLayer(f"Polygon?crs={layer.crs().authid()}&field=n:double", tr("{l}: hexagons").format(
-        l=layer.name()), "memory")
+    numeric = bool(field) and _numeric(layer, field)
+    summed = numeric and options.get("stat", "sum") == "sum"
+    counted = processing.run("native:countpointsinpolygon", {"POLYGONS": grid, "POINTS": layer, "FIELD": "n",
+                                                             "OUTPUT": "memory:"})["OUTPUT"]
+    if summed:  # a hexagon with points stays, whatever they add up to (zero and losses included)
+        counted = processing.run("native:countpointsinpolygon", {
+            "POLYGONS": counted, "POINTS": layer, "WEIGHT": field, "FIELD": "total", "OUTPUT": "memory:"})["OUTPUT"]
+    what = tr("sum of {f}").format(f=field) if summed else tr("number of points")
+    out = QgsVectorLayer("Polygon?field=n:double", tr("{l}: hexagons ({what})").format(l=layer.name(), what=what),
+                         "memory")
+    out.setCrs(layer.crs())
     feats = []
     for f in counted.getFeatures():
         if (f["n"] or 0) > 0:
             nf = QgsFeature(out.fields())
             nf.setGeometry(f.geometry())
-            nf.setAttributes([float(f["n"])])
+            nf.setAttributes([float(f["total" if summed else "n"])])
             feats.append(nf)
     out.dataProvider().addFeatures(feats)
     out.updateExtents()
     _backup(layer)
     _add_companion(layer, out, project)
     _graduated(out, "n", dict(options, palette=options.get("palette", "magma")))
-    return out, tr("{n} hexagons with data.").format(n=len(feats))
+    return out, tr("{n} hexagons with data; colour = {what}.").format(n=len(feats), what=what)
 
 
 def flow_lines(layer, field, options, project=None):
@@ -699,12 +759,13 @@ def small_multiples(layer, field, options, project=None):
     """A print layout with one small map per value of `field` (at most 12), each showing only its features,
     with a shared legend. Returns (layout, message)."""
     project = project or QgsProject.instance()
-    values = list(_category_counts(_values(layer, field)))
+    raw = _raw_values(_values(layer, field))
+    values = list(raw)
     try:
         values.sort(key=float)
     except ValueError:
         values.sort()
-    values = values[:12]
+    total, values = len(values), values[:12]
     if not values:
         raise ValueError(tr("The field has no values."))
     clone = layer.clone()
@@ -714,7 +775,9 @@ def small_multiples(layer, field, options, project=None):
     if inner is None:
         inner = QgsRuleBasedRenderer(QgsSymbol.defaultSymbol(layer.geometryType()))
     root = QgsRuleBasedRenderer.Rule(None)
-    gate = QgsRuleBasedRenderer.Rule(None, 0, 0, f'to_string("{field}") = @map_id')
+    cases = " ".join(f"WHEN @map_id = {QgsExpression.quotedString(v)} THEN "
+                     f"{QgsExpression.createFieldEqualityExpression(field, raw[v])}" for v in values)
+    gate = QgsRuleBasedRenderer.Rule(None, 0, 0, f"CASE {cases} ELSE FALSE END")
     for child in inner.rootRule().children():
         gate.appendChild(child.clone())
     root.appendChild(gate)
@@ -749,7 +812,7 @@ def small_multiples(layer, field, options, project=None):
         r, c = divmod(i, cols)
         x, y = margin + c * (cell_w + gap), top + r * (cell_h + gap)
         m = QgsLayoutItemMap(layout)
-        m.setId(str(value))
+        m.setId(value)
         m.attemptMove(QgsLayoutPoint(x, y + 6, QgsUnitTypes.LayoutUnit.LayoutMillimeters))
         m.attemptResize(QgsLayoutSize(cell_w, cell_h - 6, QgsUnitTypes.LayoutUnit.LayoutMillimeters))
         m.setLayers([clone])
@@ -758,12 +821,15 @@ def small_multiples(layer, field, options, project=None):
         m.zoomToExtent(extent.buffered(max(extent.width(), extent.height()) * 0.03))  # setExtent resizes the item
         layout.addLayoutItem(m)
         cap = QgsLayoutItemLabel(layout)
-        cap.setText(str(value))
+        cap.setText(value)
         cap.attemptMove(QgsLayoutPoint(x, y, QgsUnitTypes.LayoutUnit.LayoutMillimeters))
         cap.attemptResize(QgsLayoutSize(cell_w, 6, QgsUnitTypes.LayoutUnit.LayoutMillimeters))
         layout.addLayoutItem(cap)
     project.layoutManager().addLayout(layout)
-    return layout, tr("{n} maps, one per {f}.").format(n=n, f=field)
+    msg = tr("{n} maps, one per {f}.").format(n=n, f=field)
+    if total > n:
+        msg += " " + tr("The field has {t} values: only the first {n} have a map.").format(t=total, n=n)
+    return layout, msg
 
 
 def _unique_layout_name(project, name):

@@ -234,6 +234,22 @@ check(owner(al, fid3) == "host first" and owner(al, fid1) == "host second" and r
       f"the earlier pack fills the gap and the waiting one follows ({rep})")
 check(A.since == host.store.head(), "Mona is at the head of the stream")
 
+# ---- too far behind for hand packs -------------------------------------------------------------------------------
+keep = core.DOWN_KEEP
+core.DOWN_KEEP = 2                              # in the field: 20,000 changes
+for n in range(5):
+    set_owner(host, hl, fid3, f"far {n}")
+host.store.put("pigeon_seen_map", {})           # nothing known of anyone: the packs start DOWN_KEEP from the head
+rep_far = core.open_data(A, core.make(host)[0])
+core.DOWN_KEEP = keep
+core.DOWN_KEEP = 2
+check(rep_far.get("too_far") and rep_far["waiting"] == 0,
+      f"a computer too far behind is told so, not «waiting for earlier ones» ({rep_far})")
+from biruni.pigeon import ui as pigeon_ui  # noqa: E402
+
+check(any("fresh copy" in ln for ln in pigeon_ui.report_lines(rep_far)), "and what to do")
+core.DOWN_KEEP = keep
+
 # ---- the window ---------------------------------------------------------------------------------------------------
 from biruni.pigeon import ui  # noqa: E402
 

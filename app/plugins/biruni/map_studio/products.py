@@ -5,7 +5,7 @@ import os
 
 import numpy as np
 from osgeo import gdal
-from qgis.core import (Qgis, QgsCategorizedSymbolRenderer, QgsCoordinateTransform, QgsFeature, QgsField,
+from qgis.core import (QgsExpression, Qgis, QgsCategorizedSymbolRenderer, QgsCoordinateTransform, QgsFeature, QgsField,
                        QgsFillSymbol, QgsGeometry, QgsLayoutExporter, QgsLayoutFrame, QgsLayoutItemAttributeTable,
                        QgsLayoutItemLabel, QgsLayoutItemMap, QgsLayoutItemPage, QgsLayoutItemPicture,
                        QgsLayoutMultiFrame, QgsLayoutObject, QgsLayoutPoint, QgsLayoutSize, QgsLayoutTable,
@@ -150,7 +150,6 @@ def topographic_map(dem, project=None, interval=0.0, title=None, lang=None, purp
     contours = QgsVectorLayer(cont, tr("Contours"), "ogr")
     cartography.style_contours(contours, "elev", interval=interval)
     spots = spot_heights(path, dem_layer.crs())
-    dem_layer.setOpacity(0.0 if dem_layer.opacity() == 1 else dem_layer.opacity())
     for lyr in (hill, contours, spots):
         project.addMapLayer(lyr)
     layout = auto_layout.build(project, purpose, layers=[spots, contours, hill], title=title or tr("Topographic map"),
@@ -235,17 +234,19 @@ def subdivision_plan(parcels, project=None, number_field=None, streets=None, wid
     sym = QgsFillSymbol.createSimple({"color": "#FBF7EC", "outline_color": "#333333", "outline_width": "0.35"})
     parcels.setRenderer(QgsSingleSymbolRenderer(sym))
     area = area_expression(parcels, project)
-    # area as «600 م²» (or «600.5 م²»); the LRM keeps the number before the unit in a right-to-left line
+    # area as «600 m²» (or «600.5 m²»); the LRM keeps the number before the unit in a right-to-left line
     _label_layer(parcels, f"{num} || '\\n' || '‎' || regexp_replace(format_number({area}, 2), '\\\\.00$', '') "
-                          f"|| ' م²'", size=8)
+                          f"|| {QgsExpression.quotedString(' ' + tr('m²'))}", size=8)
     sides = _side_lines(parcels)
     project.addMapLayer(sides)
     layers = [sides, parcels]
     if streets is not None:
         width = f'"{width_field}"' if width_field else None
         name = f'"{name_field}"' if name_field else "''"
-        expr = (f"trim(coalesce({name}, '') || ' ' || 'شارع عرض ' || format_number({width}, 0) || 'م')"
-                if width else f"coalesce({name}, 'شارع')")
+        before, _, after = tr("Street, {w} m wide").partition("{w}")
+        expr = (f"trim(coalesce({name}, '') || ' ' || {QgsExpression.quotedString(before)} || "
+                f"format_number({width}, 0) || {QgsExpression.quotedString(after)})"
+                if width else f"coalesce({name}, {QgsExpression.quotedString(tr('Street'))})")
         _label_layer(streets, expr, size=7.5, line=streets.geometryType() == Qgis.GeometryType.Line)
         layers.insert(0, streets)
     layout = auto_layout.build(project, purpose, layers=layers, title=title or tr("Subdivision plan"), lang=lang)

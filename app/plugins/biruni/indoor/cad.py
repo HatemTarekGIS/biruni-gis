@@ -19,7 +19,7 @@ from ..i18n import tr
 from ..survey import dxf as dxfmod
 
 # $INSUNITS -> metres
-INSUNITS = {1: 0.0254, 2: 0.3048, 4: 0.001, 5: 0.01, 6: 1.0, 14: 0.1}
+INSUNITS = {1: 0.0254, 2: 0.3048, 4: 0.001, 5: 0.01, 6: 1.0, 10: 0.9144, 14: 0.1, 21: 1200 / 3937}
 
 
 @dataclass
@@ -453,6 +453,12 @@ def guess_scale(plan):
     return 1.0
 
 
+def door_size(plan, s):
+    """The usual door-swing radius in metres at ``s`` metres per unit, or None with too few swings to tell."""
+    radii = sorted(a.r for a in plan.arcs if 75 <= a.sweep <= 105)
+    return radii[len(radii) // 2] * s if len(radii) >= 3 else None
+
+
 def scale_plan(plan, s):
     if s == 1.0:
         return plan
@@ -512,4 +518,8 @@ def read_plan(path, units=0.0, encoding="", feedback=None):
         for folder in work:
             shutil.rmtree(folder, ignore_errors=True)
     s = units if units and units > 0 else guess_scale(plan)
+    door = door_size(plan, s)
+    if door is not None and not 0.4 <= door <= 2.5:     # the header is often left at the template's units
+        plan.warnings.append(tr("At one drawing unit = {u} m the doors are {d} m wide. Check the drawing units and "
+                                "set them in the tool.").format(u=f"{s:g}", d=f"{door:.3g}"))
     return scale_plan(plan, s)
