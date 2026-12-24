@@ -6,13 +6,13 @@ the deflection from the previous segment, the total length and (polygons) the ar
 """
 import math
 
-from qgis.core import Qgis, QgsDistanceArea, QgsPointXY, QgsProject, QgsUnitTypes
+from qgis.core import Qgis, QgsPointXY, QgsProject, QgsUnitTypes
 from qgis.gui import QgsMapCanvasItem
 from qgis.PyQt.QtCore import QPointF, QRectF, Qt
 from qgis.PyQt.QtGui import QColor, QFont, QFontMetricsF, QPen
 
 from ..i18n import tr
-from . import entry
+from . import entry, ground
 
 
 def _area(points):
@@ -76,41 +76,45 @@ def hud_lines(values, convention="azimuth", dms=False, length_unit="m", area_uni
 
 
 class Measurer:
-    """Lengths and areas of the sketch in the project's units: planar on a projected map, on the
-    ellipsoid on a geographic one."""
+    """Lengths, directions and areas of the sketch as they will be built (ground.py), in the project's units."""
 
     def __init__(self, crs, project=None):
         project = project or QgsProject.instance()
         self.crs = crs
-        self.da = None
-        map_units = crs.mapUnits() if crs.isValid() else Qgis.DistanceUnit.Meters
-        if crs.isValid() and crs.isGeographic():
-            self.da = QgsDistanceArea()
-            self.da.setSourceCrs(crs, project.transformContext())
-            self.da.setEllipsoid(project.ellipsoid() if project.ellipsoid() not in ("", "NONE") else "EPSG:7030")
-            map_units = Qgis.DistanceUnit.Meters
-        self.length_unit = project.distanceUnits()
-        self.area_unit = project.areaUnits()
-        self.length_factor = QgsUnitTypes.fromUnitToUnitFactor(map_units, self.length_unit)
-        self.area_factor = QgsUnitTypes.fromUnitToUnitFactor(QgsUnitTypes.distanceToAreaUnit(map_units),
-                                                             self.area_unit)
-        self.length_label = QgsUnitTypes.toAbbreviatedString(self.length_unit)
-        self.area_label = QgsUnitTypes.toAbbreviatedString(self.area_unit)
+        self.ground = None          # the drawing tool hands over the frame of its sketch
+        unit = project.distanceUnits()
+        if unit in (Qgis.DistanceUnit.Degrees, Qgis.DistanceUnit.Unknown):
+            unit = Qgis.DistanceUnit.Meters
+        area = project.areaUnits()
+        if area in (Qgis.AreaUnit.SquareDegrees, Qgis.AreaUnit.Unknown):
+            area = Qgis.AreaUnit.SquareMeters
+        self.length_unit, self.area_unit = unit, area
+        self.length_factor = QgsUnitTypes.fromUnitToUnitFactor(Qgis.DistanceUnit.Meters, unit)
+        self.area_factor = QgsUnitTypes.fromUnitToUnitFactor(Qgis.AreaUnit.SquareMeters, area)
+        self.length_label = QgsUnitTypes.toAbbreviatedString(unit)
+        self.area_label = QgsUnitTypes.toAbbreviatedString(area)
+
+    def _frame(self, at):
+        if self.ground is None:
+            self.ground = ground.Ground(self.crs, at)
+        return self.ground
 
     def length(self, p, q):
-        if self.da is None:
-            return math.hypot(q[0] - p[0], q[1] - p[1])
-        return self.da.measureLine(QgsPointXY(*p), QgsPointXY(*q))
+        g = self._frame(p)
+        return math.dist(g.w(p), g.w(q))
 
     def area(self, ring):
-        if self.da is None:
-            return _area(ring)
-        from qgis.core import QgsGeometry
-
-        return self.da.measureArea(QgsGeometry.fromPolygonXY([[QgsPointXY(*p) for p in ring]]))
+        g = self._frame(ring[0])
+        return _area([g.w(p) for p in ring])
 
     def lines(self, points, cursor, polygon, convention="azimuth", dms=False):
-        v = sketch_values(points, cursor, polygon, self.length, self.area)
+        pts = list(points) + ([cursor] if cursor is not None else [])
+        if not pts:
+            return []
+        g = self._frame(pts[0])
+        v = sketch_values([g.w(p) for p in points], g.w(cursor) if cursor is not None else None, polygon)
+        if v["direction"] is not None:      # shown from the map's north, as it is typed
+            v["direction"] = (v["direction"] - g.north(pts[-2])) % 360.0
         return hud_lines(v, convention, dms, self.length_label, self.area_label, 2, self.length_factor,
                          self.area_factor)
 

@@ -49,7 +49,8 @@ def near_pt(p, x, y, tol=1e-6):
     return abs(p[0] - x) <= tol and abs(p[1] - y) <= tol
 
 
-CRS = QgsCoordinateReferenceSystem("EPSG:32638")
+# World Mercator: its metres are true ground metres at (0, 0), where these fixtures are (UTM 38 is 0.3 % off there)
+CRS = QgsCoordinateReferenceSystem("EPSG:3395")
 project = QgsProject.instance()
 project.setCrs(CRS)
 project.setEllipsoid("NONE")
@@ -66,7 +67,7 @@ check(near(canvas.mapUnitsPerPixel(), 0.125), "offscreen canvas: 0.125 m per pix
 cad = QgsAdvancedDigitizingDockWidget(canvas)
 
 
-def mem(kind, name, fields="field=kind:string&field=n:integer", crs="EPSG:32638"):
+def mem(kind, name, fields="field=kind:string&field=n:integer", crs="EPSG:3395"):
     lyr = QgsVectorLayer(f"{kind}?crs={crs}&{fields}", name, "memory")
     project.addMapLayer(lyr)
     return lyr

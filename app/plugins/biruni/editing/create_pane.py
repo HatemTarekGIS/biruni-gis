@@ -149,6 +149,7 @@ class CreateFeaturesPane(QDockWidget):
         self.tool_buttons = {}
         self.options = self._load_options()
         self._connected = []
+        self._refreshing = False
         self._build()
         self.refresh()
         self._connect()
@@ -229,7 +230,7 @@ class CreateFeaturesPane(QDockWidget):
         self.sides.setRange(3, 360)
         self.sides.setValue(int(self.options["sides"]))
         self.sides.valueChanged.connect(lambda x: self._set("sides", x))
-        self.gap = self._spin(0, 1000, 3, "fill_tolerance", tr("Gaps up to this size are closed (map units)"))
+        self.gap = self._spin(0, 1000, 3, "fill_tolerance", tr("Gaps up to this size are closed"))
         self.chord = self._spin(0.0001, 100, 4, "chord", tr("Largest gap between an arc and its straight "
                                                            "segments when the layer cannot store curves"))
         self.convention = QComboBox()
@@ -363,6 +364,31 @@ class CreateFeaturesPane(QDockWidget):
         return [self.tree.topLevelItem(i).text(0) for i in range(self.tree.topLevelItemCount())]
 
     def refresh(self):
+        """Rebuild the list (a layer came or went). The tool in hand and its sketch stay as they are when their
+        layer and template are still the same."""
+        if self.tool is not None and self._tool_orphaned():
+            self._drop_tool()
+        self._refreshing = True
+        try:
+            self._rebuild_list()
+        finally:
+            self._refreshing = False
+
+    def _tool_orphaned(self):
+        """The layer being drawn on has left the project."""
+        try:
+            return QgsProject.instance().mapLayer(self.tool.layer.id()) is None
+        except RuntimeError:        # already deleted
+            return True
+
+    def _drop_tool(self):
+        canvas = self.iface.mapCanvas()
+        if canvas.mapTool() is self.tool:
+            canvas.unsetMapTool(self.tool)
+        self.tool.deleteLater()
+        self.tool = None
+
+    def _rebuild_list(self):
         keep = self.current()
         self.tree.clear()
         for lyr in self.layers():
@@ -461,7 +487,11 @@ class CreateFeaturesPane(QDockWidget):
             self.tools_grid.addWidget(b, n // 6, n % 6)
             self.tool_buttons[tid] = b
         if self.tool is not None and self.tool.layer is lyr and self.tool.mode in self.tool_buttons:
-            self.start_tool(self.tool.mode)
+            if self._refreshing and self.tool.template.to_dict() == t.to_dict():
+                self.tool_buttons[self.tool.mode].setChecked(True)
+                self._show_options(self.tool.mode)
+            else:
+                self.start_tool(self.tool.mode)
 
     def tool_ids(self):
         return list(self.tool_buttons)

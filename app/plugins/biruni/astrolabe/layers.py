@@ -1,7 +1,7 @@
 """Where the astrolabe's commands get their features (``LayerSource``) and where their results go (``commit``).
 
-Everything is worked out in one CRS in metres: the project's when it is projected in metres, else the UTM zone
-under the middle of the map - so "15" on the outer ring is 15 m whatever the layers are stored in.
+Everything is worked out in one CRS in metres: the project's when its metres are true ground metres, else the UTM
+zone under the middle of the map - so "15" on the outer ring is 15 m whatever the layers are stored in.
 """
 from collections import Counter
 
@@ -10,6 +10,7 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
                        QgsVectorLayer, QgsVectorLayerSimpleLabeling, QgsVectorLayerUtils, QgsWkbTypes)
 from qgis.PyQt.QtCore import QMetaType
 
+from .. import metres
 from .engine import LINE, POINT, POLYGON, Item, stepping_stone
 
 PREVIEW_CAP = 1500     # features of one target worked out for the preview (the command itself runs on all)
@@ -18,8 +19,14 @@ MAX_LAYERS = 5         # layers offered on the rings (the current layer first)
 
 def work_crs(project, canvas):
     crs = project.crs()
-    if crs.isValid() and not crs.isGeographic() and crs.mapUnits() == Qgis.DistanceUnit.Meters:
-        return crs
+    if crs.isValid():
+        try:
+            src, c = canvas.mapSettings().destinationCrs(), canvas.extent().center()
+            if src.isValid() and src != crs:
+                c = QgsCoordinateTransform(src, crs, project).transform(c)
+        except Exception:  # noqa: BLE001 - an empty map
+            c = None
+        return metres.work_crs(crs, c, "length")
     wgs = QgsCoordinateReferenceSystem("EPSG:4326")
     try:
         src = canvas.mapSettings().destinationCrs()

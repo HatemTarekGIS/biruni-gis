@@ -245,7 +245,8 @@ from qgis.PyQt.QtWidgets import QMainWindow  # noqa: E402
 from biruni import i18n  # noqa: E402
 from biruni.editing import modify_pane, modify_tools as mt  # noqa: E402
 
-CRS = QgsCoordinateReferenceSystem("EPSG:32638")
+# World Mercator: its metres are true ground metres at (0, 0), where these fixtures are (UTM 38 is 0.3 % off there)
+CRS = QgsCoordinateReferenceSystem("EPSG:3395")
 project = QgsProject.instance()
 project.setCrs(CRS)
 canvas = QgsMapCanvas()
@@ -259,7 +260,7 @@ cad = QgsAdvancedDigitizingDockWidget(canvas)
 
 
 def mem(kind, name, fields="field=kind:string&field=n:integer"):
-    lyr = QgsVectorLayer(f"{kind}?crs=EPSG:32638&{fields}", name, "memory")
+    lyr = QgsVectorLayer(f"{kind}?crs=EPSG:3395&{fields}", name, "memory")
     project.addMapLayer(lyr)
     return lyr
 

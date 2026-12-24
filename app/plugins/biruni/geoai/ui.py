@@ -14,6 +14,7 @@ from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
                                  QHBoxLayout, QLabel, QMessageBox, QProgressDialog, QPushButton, QVBoxLayout)
 
+from .. import metres
 from ..i18n import tr
 from ..version import APP_NAME
 from . import core, model
@@ -332,7 +333,7 @@ class SmartDigitisePanel(QDialog):
             return
         s = self._segmenter()
         self.say(tr("Found: {a:.1f} m², sure at {q:.0f}%. Seen in {e:.1f} s, drawn in {d:.2f} s.").format(
-            a=self.shape.area(), q=min(100.0, max(0.0, self.score * 100)), e=s.last_encode, d=s.last_decode))
+            a=metres.area_m2(self.shape, lyr.crs() if lyr is not None else None), q=min(100.0, max(0.0, self.score * 100)), e=s.last_encode, d=s.last_decode))
 
     def clear(self):
         self.points, self.box, self.shape, self.raw = [], None, None, None

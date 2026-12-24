@@ -12,7 +12,7 @@ remembered for the session; favourites are kept in the settings.
 Nothing is built before the pane is first opened; map tools are set only while an interactive tool is
 open, and every change goes through the layer's edit buffer in one edit command (one Undo step).
 """
-from qgis.core import QgsApplication, QgsIconUtils, QgsProject, QgsSettings, QgsUnitTypes, QgsVectorLayer
+from qgis.core import Qgis, QgsApplication, QgsIconUtils, QgsProject, QgsSettings, QgsUnitTypes, QgsVectorLayer
 from qgis.PyQt.QtCore import QSize, Qt, QTimer
 from qgis.PyQt.QtGui import QFont
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDockWidget, QDoubleSpinBox,
@@ -26,6 +26,7 @@ from ..arabic_text import normalise
 from ..i18n import tr
 from ..ui_kit import safe
 from ..ui_kit import tokens as tk
+from . import ground
 from . import modify_geom as mg
 from . import modify_tools as mt
 from .strip import INFO, SUCCESS, WARNING, StripArea
@@ -453,6 +454,7 @@ class ModifyFeaturesPane(QDockWidget):
         self.stack.setCurrentIndex(1)
         self.fill_selection()
         self._build_options()
+        self._refresh_feature_options()     # the selection was often made before the tool was opened
         self._install_map_tool()
         self._need_selection_strip()
         self._schedule_preview()
@@ -584,9 +586,11 @@ class ModifyFeaturesPane(QDockWidget):
 
     # ---- options --------------------------------------------------------------------------------------
     def _unit(self):
-        crs = self.canvas.mapSettings().destinationCrs()
-        u = crs.mapUnits() if crs.isValid() else None
-        return QgsUnitTypes.toAbbreviatedString(u) if u is not None else ""
+        """The unit the typed lengths are read in (ground.typed_metres)."""
+        u = QgsProject.instance().distanceUnits()
+        if u in (Qgis.DistanceUnit.Degrees, Qgis.DistanceUnit.Unknown):
+            u = Qgis.DistanceUnit.Meters
+        return QgsUnitTypes.toAbbreviatedString(u)
 
     def _saved(self, tid):
         vals = dict(mt.defaults(tid))
@@ -928,7 +932,7 @@ class ModifyFeaturesPane(QDockWidget):
                                                   "to pick another source.").format(f=mt.display_name(lyr, f),
                                                                                      l=lyr.name()))
                 return 0
-            n = mt.write(out, tl.name, ctx, self.values().get("chord", 0.01))
+            n = mt.write(out, tl.name, ctx, self.values().get("chord", 0.01) * ground.typed_metres())
         except mt.Refusal as ex:
             self.strips.clear(SUCCESS)
             self.strips.show_message(INFO if ex.level == "info" else WARNING, ex.message)
@@ -1062,8 +1066,9 @@ class ModifyFeaturesPane(QDockWidget):
             self._clear_preview()
             return []
         try:
-            out = mt.run(self.current.id, self.context(), self.values())
-            geoms = out.geometries()
+            ctx = self.context()
+            out = mt.run(self.current.id, ctx, self.values())
+            geoms = [ctx.on_canvas(mg.flat(g)) if ctx.ground().changed else g for g in out.geometries()]
         except (mt.Refusal, Exception):  # noqa: BLE001 - a preview never raises
             geoms = []
         if self._band is None:

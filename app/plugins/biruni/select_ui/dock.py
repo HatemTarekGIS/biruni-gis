@@ -33,6 +33,8 @@ class SelectDock(KitDock):
         self._last_ref = {}                 # target id -> the reference used with it last
         self._ids = None                    # ids of the last finished count
         self._fresh = False                 # that count is for what the tabs say now
+        self._counted_ref = None            # the selected reference ids it used ("only the selected")
+        self._watched = {}                  # ids of the layers whose edits make it old
         self._last = (0, 0)
         self._busy_view = False
         canvas = plugin.iface.mapCanvas()
@@ -424,7 +426,9 @@ class SelectDock(KitDock):
         loc = self._location_active()
         view = self._view_for(lyr) if self.show_map.isChecked() and self.isVisible() else None
         snap = sources.snapshot(lyr)
+        context = engine.expression_context(lyr) if expr else None
         lyr = None
+        self._counted_ref = None
         if not expr and not loc:
             self._jobs.cancel()
             self.preview.clear()
@@ -439,7 +443,8 @@ class SelectDock(KitDock):
             unknown = [c for c in e.referencedColumns() if c not in self._kinds and c != "*"]
             if unknown:
                 return self._fail(tr("The count could not be completed: {e}").format(e=", ".join(unknown)))
-        args = {"snap": snap, "expression": expr, "loc": None, "view": view}
+        args = {"snap": snap, "expression": expr, "loc": None, "view": view, "context": context}
+        self._watch([sp.target, sp.reference] if loc else [sp.target])
         ids = [sp.target]
         if loc:
             rl = safe.layer(sp.reference)
@@ -447,8 +452,10 @@ class SelectDock(KitDock):
                 return self._fail(tr("The layer is no longer in the map"))
             args["loc"] = {"relation": sp.relation, "distance": sp.distance}
             args["ref"] = sources.snapshot(rl)
-            if sp.only_selected and rl.selectedFeatureCount():
-                args["ref_ids"] = list(rl.selectedFeatureIds())
+            if sp.only_selected:
+                self._counted_ref = set(rl.selectedFeatureIds())
+                if self._counted_ref:
+                    args["ref_ids"] = list(self._counted_ref)
             if sp.in_view:
                 args["ref_view"] = self._extent_in(rl)
             ids.append(sp.reference)
@@ -541,9 +548,58 @@ class SelectDock(KitDock):
 
     def _on_extent(self):
         """The map moved: the picture of the matches is for the old view. A quick count refreshes it."""
-        if self._closed or not self.show_map.isChecked() or not self.isVisible() or self._ids is None:
+        if self._closed:
+            return
+        if self.spec.in_view and self._location_active():
+            self._outdated(700)             # the matches themselves depend on the view
+            return
+        if not self.show_map.isChecked() or not self.isVisible() or self._ids is None:
             return
         self.later.call("_recount", delay_ms=700)
+
+    def _outdated(self, delay_ms=150):
+        """What the count was made from changed: it must not be applied, and it is made again."""
+        if self._fresh:
+            self._fresh = False
+            self._select_state()
+        if self.isVisible():
+            self.later.call("_recount", delay_ms=delay_ms)
+
+    def _ref_selection_changed(self):
+        """True when "only the selected features" is on and they are no longer the counted ones."""
+        sp = self.spec
+        if not sp.only_selected or not self._location_active() or self._counted_ref is None:
+            return False
+        rl = safe.layer(sp.reference)
+        return rl is not None and set(rl.selectedFeatureIds()) != self._counted_ref
+
+    def _watch(self, lids):
+        """Follow the edits of the layers the count reads."""
+        want = {lid for lid in lids if lid}
+        for lid in [k for k in self._watched if k not in want]:
+            self._unwatch(lid)
+        for lid in want - set(self._watched):
+            lyr = safe.layer(lid)
+            if lyr is None:
+                continue
+            for name in ("layerModified", "dataChanged", "afterCommitChanges", "afterRollBack"):
+                getattr(lyr, name).connect(self._on_edited)
+            self._watched[lid] = True
+
+    def _unwatch(self, lid):
+        del self._watched[lid]
+        lyr = safe.layer(lid)
+        if lyr is None:
+            return
+        for name in ("layerModified", "dataChanged", "afterCommitChanges", "afterRollBack"):
+            try:
+                getattr(lyr, name).disconnect(self._on_edited)
+            except (TypeError, RuntimeError):
+                pass
+
+    def _on_edited(self, *_args):
+        if not self._closed:
+            self._outdated()
 
     def _on_visible(self, visible):
         if self._closed:
@@ -574,6 +630,8 @@ class SelectDock(KitDock):
     def _apply(self, _checked=False):
         if not self._fresh or self._ids is None or len(self._ids) == 0:
             return
+        if self._ref_selection_changed():
+            return self._outdated(0)
         lyr = safe.layer(self.spec.target)
         if lyr is None:
             return self._fail(tr("The layer is no longer in the map"))
@@ -586,6 +644,8 @@ class SelectDock(KitDock):
         self.after.set_selection(n)
 
     def _on_selection(self, _layer=None):
+        if not self._closed and self._ref_selection_changed():
+            self._outdated()
         self.later.call("_after_state", delay_ms=60)
 
     def _after_state(self):
@@ -705,6 +765,8 @@ class SelectDock(KitDock):
     def shutdown(self):
         if self._closed:
             return
+        for lid in list(self._watched):
+            self._unwatch(lid)
         self._jobs.teardown()
         self.preview.teardown()
         self.data_tab.teardown()

@@ -4,8 +4,9 @@ import math
 import time
 from array import array
 
-from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsExpression, QgsFeature,
-                       QgsFeatureRequest, QgsFeedback, QgsGeometry, QgsRectangle, QgsSpatialIndex)
+from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsExpression,
+                       QgsExpressionContext, QgsExpressionContextUtils, QgsFeature, QgsFeatureRequest, QgsFeedback,
+                       QgsGeometry, QgsProject, QgsRectangle, QgsSpatialIndex)
 
 CHECK = 1000            # features between two looks at the cancel flag and the clock
 SPLIT = 200             # up to this many reference features: one box query each; above: one spatial index
@@ -91,6 +92,8 @@ class _Run:
         self.ref = args.get("ref")
         self.loc = args.get("loc")
         self.expr = args.get("expression") or ""
+        self.context = args.get("context")
+        self._needs_geometry = False
         self.ref_ids = args.get("ref_ids")
         self.ref_view = args.get("ref_view")
         self.strategy = args.get("strategy")
@@ -124,13 +127,17 @@ class _Run:
             req.setFilterRect(rect)
         if self.expr:
             req.setFilterExpression(self.expr)
+            if self.context is not None:       # $area, @layer, @project_… as in the engine's own selection
+                req.setExpressionContext(self.context)
             if self._cols is None:
-                self._cols = sorted(QgsExpression(self.expr).referencedColumns())
+                parsed = QgsExpression(self.expr)
+                self._cols = sorted(parsed.referencedColumns())
+                self._needs_geometry = parsed.needsGeometry()
             if QgsFeatureRequest.ALL_ATTRIBUTES not in self._cols:
                 req.setSubsetOfAttributes(self._cols, self.snap.source.fields())
         else:
             req.setNoAttributes()
-        if not geometry:
+        if not geometry and not (self.expr and self._needs_geometry):
             req.setFlags(_NO_GEOMETRY)
         return req
 
@@ -279,12 +286,18 @@ class _Run:
         return out
 
 
+def expression_context(layer):
+    """What an expression is evaluated in when ``layer`` is filtered. Build it on the main thread."""
+    return QgsExpressionContext(QgsExpressionContextUtils.globalProjectLayerScopes(layer))
+
+
 def select_work(args, feedback):
     """The work of one count: -> {"ids": array('q'), "n", "total", "partial", "geoms": [wkb], "ref_n", "seconds"}.
 
     args: snap (target Snap), expression (the data part, text or ""), loc (None or {"relation", "distance"}),
     ref (Snap), ref_ids (selected reference ids or None), ref_view (box in the reference's CRS or None),
     view ({"rect": box in the target's CRS, "map_crs_wkt", "mupp"} or None: the map shows the matches),
+    context (expression_context of the target, or None),
     strategy (None, "boxes" or "index": for tests), max_seconds."""
     t0 = time.monotonic()
     run = _Run(args, feedback)
@@ -313,6 +326,8 @@ def select_work(args, feedback):
 
 def matching_ids(snap, expression="", loc=None, ref=None, ref_ids=None, ref_view=None, strategy=None):
     """The ids ``select_work`` finds, here and now (main thread: only for small layers and tests)."""
+    layer = QgsProject.instance().mapLayer(snap.lid) if expression else None
     out = select_work({"snap": snap, "expression": expression, "loc": loc, "ref": ref, "ref_ids": ref_ids,
+                       "context": expression_context(layer) if layer is not None else None,
                        "ref_view": ref_view, "strategy": strategy}, QgsFeedback())
     return set(out["ids"]), out

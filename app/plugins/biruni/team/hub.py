@@ -36,6 +36,7 @@ from http.server import BaseHTTPRequestHandler
 
 from qgis.PyQt.QtCore import QObject, QTimer, pyqtSignal
 
+from .. import metres
 from ..i18n import tr
 from ..local_server import ExclusiveServer
 from ..safe_files import sqlite_uri
@@ -1125,7 +1126,8 @@ class Hub(QObject):
                 og.fromWkb(bytes.fromhex(other_st["g"]))
                 if not og.isNull() and og.isGeosValid() and g.overlaps(og):
                     inter = g.intersection(og)
-                    if not inter.isNull() and inter.area() > 0.0001:
+                    # more than 1 cm² on the ground: in degrees a plain 0.0001 is about a square kilometre
+                    if not inter.isNull() and metres.area_m2(inter, lyr.crs()) > 0.0001:
                         return "topology: overlap detected"
         except Exception as e:
             self._log_error(f"shared-node topology check: {e}")
