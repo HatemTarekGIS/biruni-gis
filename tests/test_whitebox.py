@@ -106,6 +106,32 @@ moved = [f.geometry().asPoint() for f in res["SNAPPED"].getFeatures()]
 check(len(moved) == 2 and abs(moved[0].x() - xy(66.7, 190, n)[0]) <= 1.6 * CELL,
       f"the point clicked two cells off the valley floor was moved onto the stream ({moved[0].x() - X0:.0f} m)")
 
+# ---- several points on one stream, on a valley that can be counted by hand (review 12-24, L18-04) ------------------
+# 21 columns, 30 rows, 10 m cells; every row drains sideways to column 10 and the axis drains south, so a point on
+# the axis in row R has exactly (R + 1) * 21 cells above it.
+r, c = np.mgrid[0:30, 0:21]
+chain = write_dem("chain.tif", 100.0 - r + 10.0 * np.abs(c - 10))
+cpts = QgsVectorLayer("Point?crs=EPSG:32637&field=name:string", "chain", "memory")
+feats = []
+for row in (24, 9, 17, 9):                      # downstream first; the last is a second point on one spot
+    f = QgsFeature(cpts.fields())
+    f.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(*xy(10, row, 30))))
+    feats.append(f)
+cpts.dataProvider().addFeatures(feats)
+res = processing.run("biruni:wbtwatershed", {"INPUT": chain, "POINTS": cpts, "SNAP": 0, "OUTPUT": "TEMPORARY_OUTPUT"},
+                     context=ctx, feedback=fb)
+got = {f["outlet"]: f for f in res["OUTPUT"].getFeatures()}
+ground = CELL * CELL / 0.9996 ** 2 / 1e6        # km² of one cell on the ground, on UTM's central meridian
+print("     " + "; ".join(f"{k}: {f['area_km2']} ({f['own_area_km2']})" for k, f in sorted(got.items())))
+for k, cells, own in ((1, 525, 147), (2, 210, 210), (3, 378, 168), (4, 210, 210)):
+    f = got.get(k)
+    check(f is not None and abs(f["area_km2"] - cells * ground) < 2e-4 and abs(f["own_area_km2"] - own * ground) < 2e-4,
+          f"point {k}: whole area {cells} cells, its own part {own}")
+check(len(got) == 4 and got[3]["flows_to"] == 1 and got[2]["flows_to"] == 3 and not got[1]["flows_to"],
+      "each point says which point it flows to")
+check(len(got) == 4 and got[1].geometry().contains(QgsGeometry.fromPointXY(QgsPointXY(*xy(3, 2, 30)))),
+      "the polygon of the downstream point reaches the top of the valley")
+
 # ---- ponding: a sloping street with two bowls, one 2 m deep (kept), one 0.1 m (left out) ----------------------
 m = 120
 r, c = np.mgrid[0:m, 0:m]
@@ -128,6 +154,16 @@ if spots:
     check(s.geometry().contains(QgsGeometry.fromPointXY(QgsPointXY(*xy(40, 40, m)))), "it is where the bowl is")
     check(0 < s["volume_m3"] < math.pi * 60 ** 2 * 2.0 / 3 * 1.2, f"its volume is at most the cone's ({s['volume_m3']} m³)")
 check(os.path.exists(res["DEPTH"]), "the water depth raster is written when asked")
+# heights the raster declares in feet: the depth is still reported in metres
+feet = write_dem("street_ft.tif", z / 0.3048)
+ds = gdal.Open(feet, gdal.GA_Update)
+ds.GetRasterBand(1).SetUnitType("ft")
+ds = None
+res = processing.run("biruni:wbtponding", {"INPUT": feet, "MIN_DEPTH": 0.3, "MIN_AREA": 100,
+                                           "OUTPUT": "TEMPORARY_OUTPUT"}, context=ctx, feedback=fb)
+ft = list(res["OUTPUT"].getFeatures())
+check(len(ft) == 1 and len(spots) == 1 and abs(ft[0]["max_depth_m"] - spots[0]["max_depth_m"]) < 0.05,
+      f"a DEM in feet: depth in metres ({[f['max_depth_m'] for f in ft]})")
 flat = write_dem("flat.tif", 10 - 0.05 * r)
 res = processing.run("biruni:wbtponding", {"INPUT": flat, "MIN_DEPTH": 0.3, "MIN_AREA": 100,
                                            "OUTPUT": "TEMPORARY_OUTPUT"}, context=ctx, feedback=fb)

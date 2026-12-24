@@ -180,6 +180,39 @@ ek = enu_err(simr, resk["lat"], resk["lon"], resk["alt"])
 check(resk["path"] == "ppk" and resk["label"] == "Float" and resk["method"] == "ppk_float" and resk["quality"].get(rtklib.Q_FLOAT, 0) > 0,
       f"PPK path: label {resk['label']} (ambiguity resolution is off in the preset), quality {resk['quality']}")
 check(math.hypot(ek[0], ek[1]) < 0.15 and abs(ek[2]) < 0.3, f"PPK float, 10 min, 300 m baseline: {math.hypot(ek[0], ek[1]) * 100:.1f} cm horizontal, {ek[2] * 100:.1f} cm vertical")
+
+# a base phone nobody surveyed: a relative result, never better than the base's own fix (review 12-24, L09 D2)
+d2, nav2 = files("ppk_rel", simr)
+resr = solve.improve(logr, workdir=d2, manual_nav=nav2, use_products=False, base_log=logb,
+                     preset_overrides={"pos1-snrmask_r": "off", "pos1-snrmask_b": "off"})
+base_fix = logb.phone_position()
+want = max(5.0, base_fix["acc"])
+check(resr["relative"] and resr["base_source"] == "phone" and "relative" in resr["label"]
+      and "relative_phone_base" in resr["warnings"] and resr["r68"] >= want and resr["r95"] == 2 * resr["r68"]
+      and resr["sigma_u"] >= 1.5 * want,
+      f"phone base without coordinates: {resr['label']}, ±{resr['r68']:.2f} m (base ±{want:.1f} m)")
+check(resk["relative"] is False and resk["base_source"] == "known" and resk["r68"] < 1.0,
+      "a surveyed base: not relative")
+
+# the same from a RINEX base file, and one whose header has no position
+base_obs = os.path.join(d2, "base_in.obs")
+rinex.convert(logb, base_obs)
+d3, nav3 = files("ppk_hdr", simr)
+resh = solve.improve(logr, workdir=d3, manual_nav=nav3, use_products=False, base_obs=base_obs,
+                     preset_overrides={"pos1-snrmask_r": "off", "pos1-snrmask_b": "off"})
+check(resh["relative"] and resh["base_source"] == "header" and resh["r68"] >= 5.0
+      and "relative_header_base" in resh["warnings"], f"RINEX header base: relative, ±{resh['r68']:.2f} m")
+with open(base_obs, encoding="ascii") as fh:
+    text = fh.read().splitlines(True)
+text = [("%14.4f%14.4f%14.4f%18sAPPROX POSITION XYZ\n" % (0, 0, 0, "")) if "APPROX POSITION XYZ" in ln else ln
+        for ln in text]
+with open(base_obs, "w", encoding="ascii") as fh:
+    fh.writelines(text)
+try:
+    solve.improve(logr, workdir=d3, manual_nav=nav3, use_products=False, base_obs=base_obs)
+    check(False, "a base without any position was solved")
+except solve.SolveError as e:
+    check(e.code == "base_no_position", f"base without a position: refused ({e.code})")
 t_ppk = time.time() - t2
 
 print(f"timing: code {t_code:.0f} s, ppp {t_ppp:.0f} s, ppk {t_ppk:.0f} s")

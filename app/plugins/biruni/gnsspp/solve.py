@@ -8,6 +8,10 @@ Paths (PLAN_gnss.md section 4):
     ppk   a base station's observations (RINEX or a second phone log): static baseline, float. Label "Float";
           "Fixed" only when ambiguity resolution was switched on by a person (it is off in the preset).
 
+A PPK result is only as good as the base position it starts from. With coordinates typed for the base it is a
+position; with none, the base is where its phone (or its RINEX header) says it is, so the result is **relative** to
+that point and the base's own uncertainty is added to what is reported.
+
 Nothing here claims more than was measured: ``estimate()`` is the plan's honest estimate (it never goes below the
 scatter of the epochs themselves), and ``agreement()`` refuses to call a result an improvement when it lands far from
 what the phone itself reported. All numbers are defaults in CONSTANTS and "uncalibrated" until field data exists.
@@ -42,6 +46,7 @@ CONSTANTS = {
     "gate_min_m": 10.0,               # a result this close to the phone is never refused
     "gate_k": 3.0,                    # ... else it must be within k x the phone's own accuracy + the result's r95
     "gate_phone_acc_floor_m": 5.0,
+    "unknown_base_floor_r68_m": 5.0,  # a base nobody surveyed is never counted as better than this
 }
 
 LABELS = {"code": "Code", "ppp": "PPP", "ppk_float": "Float", "ppk_fixed": "Fixed"}
@@ -346,8 +351,8 @@ def improve(log=None, workdir=None, base_log=None, base_obs=None, base_llh=None,
             use_products=True, gnss_class=None, phone=None, force_path=None, rinex_opts=None, preset_overrides=None,
             progress=None, cancelled=None, opener=None, constants=CONSTANTS, rover_obs=None):
     """Raw log (RawLog) or RINEX observation file (``rover_obs``) -> result dict. Never changes the inputs.
-    ``base_log`` (RawLog) or ``base_obs`` (a RINEX file) with ``base_llh`` (the base's known position) turn on the PPK
-    path. ``force_path`` ('code'/'ppp'/'ppk') is for tests. Raises SolveError with a code the dialog can translate."""
+    ``base_log`` (RawLog) or ``base_obs`` (a RINEX file) turn on the PPK path; ``base_llh`` is the base's known
+    position (lat, lon, ellipsoidal height), without it the result is relative to the base. ``force_path`` ('code'/'ppp'/'ppk') is for tests. Raises SolveError with a code the dialog can translate."""
     say = progress or (lambda frac, text: None)
     work = workdir or rtklib.ascii_workdir()
     os.makedirs(work, exist_ok=True)
@@ -357,6 +362,8 @@ def improve(log=None, workdir=None, base_log=None, base_obs=None, base_llh=None,
         phone = log.phone_position()
     warnings = []
     want_base = bool(base_log is not None or base_obs)
+    if base_llh is not None and (len(base_llh) != 3 or any(v is None or not math.isfinite(v) for v in base_llh)):
+        raise SolveError("bad_input", "the base needs latitude, longitude and ellipsoidal height")
     if rover_obs and log is None:
         say(0.05, "Reading the RINEX observation file")
         rs = rinex_summary(rover_obs)
@@ -396,6 +403,7 @@ def improve(log=None, workdir=None, base_log=None, base_obs=None, base_llh=None,
 
     # base station
     base_path = None
+    base_source, base_acc = None, 0.0          # "known" / "phone" / "header", and the r68 of an unsurveyed base (m)
     if want_base:
         if base_obs:
             base_path = _stage_ascii(base_obs, work, "base.obs")
@@ -405,8 +413,19 @@ def improve(log=None, workdir=None, base_log=None, base_obs=None, base_llh=None,
             bs = rinex.convert(base_log, base_path, opts=bo)
             if len(bs.epochs) < constants["min_epochs"]:
                 raise SolveError("base_too_short", "the base log has only %d usable epochs" % len(bs.epochs))
-        if not base_llh:
-            warnings.append("base_position_from_header")
+        floor = constants["unknown_base_floor_r68_m"]
+        if base_llh:
+            base_source = "known"
+        elif base_obs:
+            if not rinex_summary(base_obs)["approx_llh"]:
+                raise SolveError("base_no_position", "the base RINEX header has no position")
+            base_source, base_acc = "header", floor
+        else:
+            fix = base_log.phone_position()
+            if not fix:
+                raise SolveError("base_no_position", "the base log has no position fix")
+            acc = fix.get("acc")
+            base_source, base_acc = "phone", max(acc, floor) if acc and math.isfinite(acc) else floor
 
     if cancelled is not None and cancelled():
         raise SolveError("cancelled", "cancelled")
@@ -460,12 +479,24 @@ def improve(log=None, workdir=None, base_log=None, base_obs=None, base_llh=None,
     est = estimate(path, duration, comb, constants)
     agr = agreement(comb["lat"], comb["lon"], est["r95"], phone, constants)
     label, method = method_label(path, comb["quality"])
+    # the check above compares with the rover's phone; what is reported also carries the base's own error
+    r68, sigma_u = est["r68"], comb["sigma_u"]
+    relative = path == "ppk" and base_source in ("phone", "header")
+    if relative:
+        r68 = math.hypot(r68, base_acc)
+        sigma_u = math.hypot(sigma_u, 1.5 * base_acc)          # GNSS height is about 1.5 times worse
+        label += " (relative)"
+        warnings.append("relative_phone_base" if base_source == "phone" else "relative_header_base")
+    if want_base and path != "ppk":
+        warnings.append("base_not_used")
     say(1.0, "Done")
     return {
         "ok": agr["ok"], "method": method, "label": label, "path": path, "path_reason": why,
-        "lat": comb["lat"], "lon": comb["lon"], "alt": comb["alt"], "r68": est["r68"], "r95": est["r95"],
+        "lat": comb["lat"], "lon": comb["lon"], "alt": comb["alt"], "r68": r68,
+        "r95": r68 * constants["r95_over_r68"], "relative": relative, "relative_r68": est["r68"],
+        "base_source": base_source if path == "ppk" else None, "base_r68": base_acc if relative else None,
         "n_eff": est["n_eff"], "n_epochs": comb["n"], "n_used": comb["n_used"], "duration_s": duration,
-        "sigma_h": comb["sigma_h"], "sigma_u": comb["sigma_u"], "quality": comb["quality"],
+        "sigma_h": comb["sigma_h"], "sigma_u": sigma_u, "quality": comb["quality"],
         "dist_to_phone_m": agr["dist_m"], "agreement": agr, "refused": None if agr["ok"] else REFUSED,
         "phone": phone, "gnss_class": cls, "systems": systems, "warnings": warnings,
         "nav_source": nav_src, "products": prod_label, "stats": stats, "first_gps_s": first_s,

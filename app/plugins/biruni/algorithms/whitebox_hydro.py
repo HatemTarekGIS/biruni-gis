@@ -24,10 +24,13 @@ from .. import tool_paths
 from .. import whitebox as wbt
 from ..i18n import tr
 from .base import BiruniAlgorithm
+from .dem_derivatives import declared_height_unit, ground_units
 
 
 BIG_DEM_CELLS = 50_000_000
 MIN_STREAM_CELLS = 10
+# WhiteboxTools D8 pointer: value -> (rows down, columns right)
+D8_STEPS = {1: (-1, 1), 2: (0, 1), 4: (1, 1), 8: (1, 0), 16: (1, -1), 32: (0, -1), 64: (-1, -1), 128: (-1, 0)}
 
 
 def _round_down(x, digits=3):
@@ -36,6 +39,38 @@ def _round_down(x, digits=3):
         return 0.0
     k = digits - 1 - math.floor(math.log10(x))
     return math.floor(x * 10 ** k) / 10 ** k
+
+
+def next_outlets(d8, cells):
+    """{outlet cell: the first other outlet cell downstream of it, or None}, along the D8 pointer. A cell walked
+    once is remembered, so many outlets on one long wadi cost one walk."""
+    h, w = d8.shape
+    wanted, found, memo = set(cells), {}, {}
+    for start in wanted:
+        path, at, hit = [], start, None
+        while True:
+            step = D8_STEPS.get(int(d8[at]))
+            if step is None:
+                break
+            at = (at[0] + step[0], at[1] + step[1])
+            if not (0 <= at[0] < h and 0 <= at[1] < w) or len(path) > d8.size:
+                break
+            if at in wanted:
+                hit = at
+                break
+            if at in memo:
+                hit = memo[at]
+                break
+            path.append(at)
+        for c in path:
+            memo[c] = hit
+        found[start] = hit
+    return found
+
+
+def _polygons(g):
+    """The polygon parts of a geometry made valid (regions of cells that touch at a corner are not)."""
+    return [p for p in g.makeValid().asGeometryCollection() if p.type() == Qgis.GeometryType.Polygon]
 
 
 def _why(e):
@@ -93,6 +128,7 @@ class _WhiteboxAlgorithm(BiruniAlgorithm):
             raise QgsProcessingException(tr("Could not read {p}").format(p=dem.source()))
         try:
             nd = src.GetRasterBand(1).GetNoDataValue()
+            self.height_m = declared_height_unit(src) or 1.0      # metres per unit of the heights
             gdal.Translate(os.path.join(wd, "dem.tif"), src, format="GTiff", outputType=gdal.GDT_Float32,
                            bandList=[1], noData=nd if nd is not None else -32768.0)
         finally:
@@ -214,7 +250,9 @@ class WatershedAtPoints(_WhiteboxAlgorithm):
     NAME = "Watershed above points"
     HELP = ("The area that drains to each chosen point - a culvert, a bridge, a dam site, the place a wadi crosses "
             "a road - with its area. Each point is first moved to the strongest flow within the snapping distance, "
-            "so a point clicked next to the stream still finds it. Runs on WhiteboxTools (free, open source).")
+            "so a point clicked next to the stream still finds it. With several points on one stream, area_km2 is "
+            "the whole area above the point (use it for design) and own_area_km2 only the part below the points "
+            "upstream of it. Runs on WhiteboxTools (free, open source).")
     INPUT, POINTS, SNAP, OUTPUT, SNAPPED = "INPUT", "POINTS", "SNAP", "OUTPUT", "SNAPPED"
 
     def initAlgorithm(self, config=None):  # noqa: N802
@@ -240,8 +278,9 @@ class WatershedAtPoints(_WhiteboxAlgorithm):
             raise QgsProcessingException(self.invalidSourceError(parameters, self.POINTS))
         wd = self._start(dem, context, feedback)
         snap = self.parameterAsDouble(parameters, self.SNAP, context)
-        if self.crs.isGeographic():
-            snap /= 111320.0
+        centre = dem.extent().center()
+        gx, gy = ground_units(self.crs, centre.x(), centre.y(), context)      # typed metres -> map units
+        snap /= math.sqrt(gx * gy)
         to_dem = QgsCoordinateTransform(src.sourceCrs(), self.crs, context.transformContext()) \
             if src.sourceCrs() != self.crs else None
         pts = []
@@ -278,29 +317,71 @@ class WatershedAtPoints(_WhiteboxAlgorithm):
         self._wbt("Watershed", feedback, (60, 85), d8_pntr="d8.tif", pour_pts="snapped.shp", output="ws.tif")
         arr, nd, gt, wkt = self._read("ws.tif")
         import numpy as np
+        from osgeo import gdal
 
         lab = np.where((arr > 0) & (arr != (nd if nd is not None else -32768)), arr, 0).astype("int64")
         regions = self._regions(lab, gt, wkt)
+
+        # WhiteboxTools gives each cell to the first outlet downstream of it, so a region is only the part between
+        # the points. The whole basin of a point is its own region and those of every point upstream.
+        order = {}
+        for n, (g, _attrs) in enumerate(self._features(os.path.join(wd, "snapped.shp"))[1], 1):
+            order[n] = g
+        inverse = gdal.InvGeoTransform(gt)
+        h, w = lab.shape
+        cell_of, label_of = {}, {}
+        for n, g in order.items():
+            p = g.asPoint()
+            col, row = (math.floor(v) for v in gdal.ApplyGeoTransform(inverse, p.x(), p.y()))
+            if 0 <= row < h and 0 <= col < w and lab[row, col] in regions:
+                cell_of[n] = (row, col)
+                label_of[(row, col)] = int(lab[row, col])      # points on one cell share its area
+        below = next_outlets(self._read("d8.tif")[0], label_of)
+        above = {c: [] for c in label_of}
+        for c, d in below.items():
+            if d is not None:
+                above[d].append(c)
+        own = {c: self.da.measureArea(regions[k]) for c, k in label_of.items()}
+        total, whole, waiting = {}, {}, {c: len(v) for c, v in above.items()}
+        ready = [c for c, v in waiting.items() if not v]
+        while ready:                                            # upstream first
+            c = ready.pop()
+            total[c] = own[c] + sum(total[u] for u in above[c])
+            whole[c] = regions[label_of[c]]
+            if above[c]:
+                parts = [p for g in [whole[c]] + [whole[u] for u in above[c]] for p in _polygons(g)]
+                whole[c] = QgsGeometry.unaryUnion(parts)
+                whole[c].convertToMultiType()
+            d = below[c]
+            if d is not None:
+                waiting[d] -= 1
+                if not waiting[d]:
+                    ready.append(d)
 
         fields = QgsFields()
         fields.append(QgsField("outlet", QMetaType.Type.Int))
         fields.append(QgsField("point_fid", QMetaType.Type.LongLong))
         fields.append(QgsField("area_km2", QMetaType.Type.Double))
         fields.append(QgsField("area_ha", QMetaType.Type.Double))
+        fields.append(QgsField("own_area_km2", QMetaType.Type.Double))
+        fields.append(QgsField("flows_to", QMetaType.Type.Int))
         sink, sid = self.parameterAsSink(parameters, self.OUTPUT, context, fields, Qgis.WkbType.MultiPolygon,
                                          self.crs)
-        order = {}
-        for n, (g, _attrs) in enumerate(self._features(os.path.join(wd, "snapped.shp"))[1], 1):
-            order[n] = g
-        for k in sorted(regions):
-            g = regions[k]
-            area = self.da.measureArea(g)
-            n = int(k)
-            fid = pts[n - 1][0] if 0 < n <= len(pts) else None
+        first = {}
+        for n, c in cell_of.items():
+            first.setdefault(c, n)
+        for n in sorted(cell_of, key=lambda n: (-total[cell_of[n]], n)):    # the largest first: drawn underneath
+            c = cell_of[n]
             feat = QgsFeature(fields)
-            feat.setGeometry(g)
-            feat.setAttributes([n, fid, round(area / 1e6, 4), round(area / 1e4, 2)])
+            feat.setGeometry(whole[c])
+            feat.setAttributes([n, pts[n - 1][0], round(total[c] / 1e6, 4), round(total[c] / 1e4, 2),
+                                round(own[c] / 1e6, 4), first[below[c]] if below[c] is not None else None])
             sink.addFeature(feat, QgsFeatureSink.Flag.FastInsert)
+        nested = sum(1 for v in above.values() if v)
+        if nested:
+            feedback.pushWarning(tr("{n} points have other points upstream: area_km2 is the whole area above a point "
+                                    "(use it for design), own_area_km2 only the part below the upstream points.")
+                                 .format(n=nested))
         out = {self.OUTPUT: sid}
         pf = QgsFields()
         pf.append(QgsField("outlet", QMetaType.Type.Int))
@@ -312,7 +393,7 @@ class WatershedAtPoints(_WhiteboxAlgorithm):
                 feat.setAttributes([n])
                 psink.addFeature(feat, QgsFeatureSink.Flag.FastInsert)
             out[self.SNAPPED] = pid
-        missing = len(pts) - len(regions)
+        missing = len(pts) - len(cell_of)
         if missing > 0:
             feedback.pushWarning(tr("{n} points drain no area (on the edge of the DEM, or outside it).").format(
                 n=missing))
@@ -355,6 +436,7 @@ class PondingSpots(_WhiteboxAlgorithm):
         if nd is not None:
             depth[depth == nd] = 0
         depth[~np.isfinite(depth)] = 0
+        depth *= self.height_m
         wet = depth > 0
         lab, n = ndimage.label(wet, structure=np.ones((3, 3)))
         feedback.setProgress(70)
@@ -459,7 +541,7 @@ class FloodZoneAlongStreams(_WhiteboxAlgorithm):
                   output="hand.tif")
 
         hand, nd, gt, wkt = self._read("hand.tif")
-        ok = np.isfinite(hand) & (hand >= 0) & (hand <= height)
+        ok = np.isfinite(hand) & (hand >= 0) & (hand * self.height_m <= height)
         if nd is not None:
             ok &= hand != nd
         lab, n = ndimage.label(ok, structure=np.ones((3, 3)))

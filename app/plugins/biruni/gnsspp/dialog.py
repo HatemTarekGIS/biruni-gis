@@ -9,7 +9,7 @@ from qgis.core import (Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsFe
                        QgsGeometry, QgsMarkerSymbol, QgsPointXY, QgsProject, QgsSingleSymbolRenderer, QgsTask,
                        QgsVectorFileWriter, QgsVectorLayer)
 from qgis.PyQt.QtCore import QDate, QDateTime, QMetaType, Qt, QTime
-from qgis.PyQt.QtWidgets import (QCheckBox, QDialog, QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout,
+from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout,
                                  QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton, QScrollArea,
                                  QVBoxLayout, QWidget)
 
@@ -47,6 +47,8 @@ POINT_FIELDS = [
     ("source_file", QMetaType.Type.QString),
     ("uncalibrated", QMetaType.Type.Bool),
     ("warnings", QMetaType.Type.QString),
+    ("base_source", QMetaType.Type.QString),
+    ("base_acc_r68_m", QMetaType.Type.Double),
 ]
 
 _SOLUTION_STATUS = {
@@ -71,6 +73,10 @@ def translate_error(code, message=""):
         "no_solutions": tr("RTKLIB could not compute a position from these files."),
         "cancelled": tr("Post-processing was cancelled."),
         "no_rtklib": tr("RTKLIB (rnx2rtkp.exe) is not installed."),
+        "base_no_position": tr("The base file has no position of its own. Enter the latitude, longitude and height "
+                               "of the base point."),
+        "no_geoid": tr("The base height above sea level could not be converted: the EGM2008 geoid grid is not "
+                       "installed. Connect to the internet once, or enter the ellipsoidal height."),
     }
     base = texts.get(code)
     if base and message and code in ("no_nav", "no_solutions", "bad_input"):
@@ -81,6 +87,12 @@ def translate_error(code, message=""):
 def translate_warning(code):
     texts = {
         "base_position_from_header": tr("Base coordinates were taken from the base RINEX header."),
+        "relative_phone_base": tr("RELATIVE result: no base coordinates were entered, so the base phone's own GPS "
+                                  "fix was used. The position is only as good as that fix."),
+        "relative_header_base": tr("RELATIVE result: no base coordinates were entered, so the position in the base "
+                                   "RINEX header was used, which is often a single GPS fix."),
+        "base_not_used": tr("The base station was not used: the carrier phase is missing or the session is too "
+                            "short."),
         "no_antenna_file": tr("Satellite antenna file was not available; PPP height may be less accurate."),
         "no_precise_products": tr("Precise orbits and clocks were not available; fell back to broadcast orbits."),
         "ppp_on_broadcast_orbits": tr("PPP ran with broadcast orbits instead of precise products."),
@@ -97,17 +109,46 @@ def translate_method(method):
     }.get(method, str(method))
 
 
+def geoid_separation(lat, lon, offline=False):
+    """EGM2008 geoid height N (metres above the ellipsoid) at a place, bilinear between grid posts; None when the
+    grid is not there. h = H + N."""
+    from osgeo import gdal
+
+    from .. import proj_grids
+    from ..algorithms.gnss_quality import EGM2008_GRID, ensure_egm2008_geoid
+
+    path = proj_grids.installed_grids().get(EGM2008_GRID)
+    if not (path and os.path.isfile(path)):
+        path = None if offline else ensure_egm2008_geoid()[0]
+    if not path:
+        return None
+    with gdal.ExceptionMgr(useExceptions=True):
+        ds = gdal.Open(path)
+        gt, w, h = ds.GetGeoTransform(), ds.RasterXSize, ds.RasterYSize
+        col = ((lon - gt[0]) % 360.0) / gt[1] - 0.5          # grids run 0..360 or -180..180
+        row = min(max((lat - gt[3]) / gt[5] - 0.5, 0.0), h - 1.0)
+        x0, y0 = math.floor(col), min(int(row), h - 2)
+        fx, fy = col - x0, row - y0
+        band = ds.GetRasterBand(1)
+        v = [[float(band.ReadAsArray((x0 + i) % w, y0 + j, 1, 1)[0][0]) for i in (0, 1)] for j in (0, 1)]
+        ds = None
+    n = (v[0][0] * (1 - fx) + v[0][1] * fx) * (1 - fy) + (v[1][0] * (1 - fx) + v[1][1] * fx) * fy
+    return n if math.isfinite(n) and abs(n) < 200 else None
+
+
 def parse_base_llh(lat_text, lon_text, alt_text):
-    """Parse optional base coordinates -> (lat, lon, alt) or None; raises ValueError when incomplete/invalid."""
+    """Parse optional base coordinates -> (lat, lon, height) or None when all are blank; raises ValueError when
+    incomplete/invalid. A blank height is not 0 m: in Riyadh that is 600 m of error."""
     vals = [s.strip() for s in (lat_text, lon_text, alt_text)]
     if not any(vals):
         return None
-    if not all(vals[:2]):
-        raise ValueError(tr("Enter both latitude and longitude for the base station, or leave all base coordinates blank."))
+    if not all(vals):
+        raise ValueError(tr("Enter the latitude, longitude and height of the base station, or leave all three "
+                            "blank."))
     try:
         lat = float(vals[0].replace(",", "."))
         lon = float(vals[1].replace(",", "."))
-        alt = float(vals[2].replace(",", ".")) if vals[2] else 0.0
+        alt = float(vals[2].replace(",", "."))
     except ValueError as e:
         raise ValueError(tr("Base station coordinates must be numbers (WGS 84 degrees and metres).")) from e
     if not (-90 <= lat <= 90 and -180 <= lon <= 180 and math.isfinite(alt)):
@@ -201,7 +242,8 @@ def add_result_point(result, name="", source_file="", prj=None):
         "h_acc_r68_m": round(float(result["r68"]), 4),
         "acc95_m": round(float(result["r95"]), 4),
         "v_acc_m": round(float(result["sigma_u"]), 4) if result.get("sigma_u") is not None else None,
-        "solution_status": _SOLUTION_STATUS.get(method, "Single"),
+        # a relative fix is no better than the single fix its base came from
+        "solution_status": "Single" if result.get("relative") else _SOLUTION_STATUS.get(method, "Single"),
         "phone_diff_m": round(float(result["dist_to_phone_m"]), 3) if result.get("dist_to_phone_m") is not None else None,
         "epochs_used": int(result.get("n_used") or 0),
         "epochs_total": int(result.get("n_epochs") or 0),
@@ -212,6 +254,8 @@ def add_result_point(result, name="", source_file="", prj=None):
         "source_file": os.path.basename(source_file or ""),
         "uncalibrated": bool(result.get("uncalibrated", True)),
         "warnings": warns or None,
+        "base_source": result.get("base_source"),
+        "base_acc_r68_m": result.get("base_r68"),
     }
     for k, v in values.items():
         if layer.fields().indexOf(k) >= 0:
@@ -228,11 +272,14 @@ class GnssSolveTask(QgsTask):
     """Runs RTKLIB download (if explicitly consented) and solve.improve() off the UI thread."""
 
     def __init__(self, rover_paths, base_path="", base_llh=None, manual_nav="", offline=False,
-                 download_rtklib=False, opener=None, solver=None):
+                 download_rtklib=False, opener=None, solver=None, sea_level=False, geoid=None):
         super().__init__(tr("GNSS post-processing"), QgsTask.Flag.CanCancel)
         self.rover_paths = list(rover_paths)
         self.base_path = base_path or ""
         self.base_llh = base_llh
+        self.sea_level = bool(sea_level)          # base_llh[2] is above sea level, not above the ellipsoid
+        self.geoid = geoid or geoid_separation
+        self.geoid_n = None
         self.manual_nav = manual_nav or ""
         self.offline = bool(offline)
         self.download_rtklib = bool(download_rtklib)
@@ -293,19 +340,29 @@ class GnssSolveTask(QgsTask):
                 else:
                     base_log = rawlog.parse_file(self.base_path)
 
+            base_llh = self.base_llh
+            if base_llh and self.sea_level and self.base_path:
+                self._on_progress(0.04, tr("Getting the geoid height at the base…"))
+                self.geoid_n = self.geoid(base_llh[0], base_llh[1], offline=self.offline)
+                if self.geoid_n is None:
+                    raise solve.SolveError("no_geoid", "no geoid grid")
+                base_llh = (base_llh[0], base_llh[1], base_llh[2] + self.geoid_n)
+
             self.result = self.solver(
                 log=log,
                 rover_obs=rover_obs,
                 workdir=work,
                 base_log=base_log,
                 base_obs=base_obs,
-                base_llh=self.base_llh,
+                base_llh=base_llh,
                 manual_nav=self.manual_nav or None,
                 offline=self.offline,
                 progress=self._on_progress,
                 cancelled=self.isCanceled,
                 opener=self.opener,
             )
+            if self.result is not None and self.geoid_n is not None:
+                self.result["base_geoid_n"] = self.geoid_n
             return True
         except solve.SolveError as e:
             self.error_code = e.code
@@ -334,13 +391,14 @@ def _dialog_qss(t):
 class GnssPostDialog(QDialog):
     """GNSS post-processing window (command ``gnss_post``)."""
 
-    def __init__(self, plugin=None, parent=None, confirm_download=None, opener=None, solver=None):
+    def __init__(self, plugin=None, parent=None, confirm_download=None, opener=None, solver=None, geoid=None):
         mw = parent or (plugin.iface.mainWindow() if plugin and getattr(plugin, "iface", None) else None)
         super().__init__(mw)
         self.plugin = plugin
         self._confirm_download = confirm_download
         self._opener = opener
         self._solver = solver
+        self._geoid = geoid
         self._rover_paths = []
         self._task = None
         self._result = None
@@ -426,11 +484,16 @@ class GnssPostDialog(QDialog):
         self.base_lon.setPlaceholderText(tr("Lon (deg)"))
         self.base_alt = QLineEdit()
         self.base_alt.setPlaceholderText(tr("Height (m)"))
+        self.base_height_kind = QComboBox()
+        self.base_height_kind.addItem(tr("Ellipsoidal height (GNSS)"), False)
+        self.base_height_kind.addItem(tr("Height above sea level"), True)
         coord_row.addWidget(self.base_lat, 1)
         coord_row.addWidget(self.base_lon, 1)
         coord_row.addWidget(self.base_alt, 1)
         bf.addRow(tr("Known base (WGS 84)"), coord_row)
-        bf.addRow("", hint(tr("Leave blank to read the base position from the RINEX header.")))
+        bf.addRow(tr("The height is"), self.base_height_kind)
+        bf.addRow("", hint(tr("Enter all three for a surveyed base point. Left blank, the result is only relative "
+                              "to the base, as uncertain as the base's own GPS fix.")))
         base_lay.addWidget(self.base_box)
         self.base_box.setVisible(False)
 
@@ -587,6 +650,9 @@ class GnssPostDialog(QDialog):
                 return
         base_path = self.base_edit.text().strip() if self.base_check.isChecked() else ""
         base_llh = None
+        if self.base_check.isChecked() and not base_path:
+            self.show_error(tr("Choose the base station file, or untick the base station."))
+            return
         if base_path:
             if not os.path.isfile(base_path):
                 self.show_error(tr("Base file not found: {p}").format(p=base_path))
@@ -628,6 +694,8 @@ class GnssPostDialog(QDialog):
             download_rtklib=download_rtklib,
             opener=self._opener,
             solver=self._solver,
+            sea_level=bool(self.base_height_kind.currentData()),
+            geoid=self._geoid,
         )
         task.progressChanged.connect(self._on_task_progress)
         task.taskCompleted.connect(self._on_task_finished)
@@ -688,8 +756,11 @@ class GnssPostDialog(QDialog):
             else:
                 self.banner.setText(tr("Not improved: the result disagrees with the phone's position."))
         else:
-            self.banner.setObjectName("OkBanner")
-            self.banner.setText(tr("Position computed ({m}).").format(m=translate_method(res.get("method"))))
+            relative = bool(res.get("relative"))
+            self.banner.setObjectName("WarnBanner" if relative else "OkBanner")
+            text = (tr("Relative position computed ({m}): the base point is not surveyed.") if relative
+                    else tr("Position computed ({m})."))
+            self.banner.setText(text.format(m=translate_method(res.get("method"))))
         self.banner.style().unpolish(self.banner)
         self.banner.style().polish(self.banner)
 
@@ -714,6 +785,12 @@ class GnssPostDialog(QDialog):
                             "(uncalibrated defaults)."))
         for w in res.get("warnings") or []:
             notes.append(translate_warning(w))
+        if res.get("relative"):
+            notes.append(tr("From the base point: ±{rel:.2f} m (68%). The base point itself: ±{base:.1f} m.").format(
+                rel=res["relative_r68"], base=res["base_r68"]))
+        if res.get("base_geoid_n") is not None:
+            notes.append(tr("The base height was converted from sea level with the EGM2008 geoid (N = {n:.2f} m).")
+                         .format(n=res["base_geoid_n"]))
         if not ok:
             notes.append(tr("A refused result cannot be added as a point. Check the base coordinates, navigation "
                             "file or antenna environment."))

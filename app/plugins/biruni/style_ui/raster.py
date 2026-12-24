@@ -1,8 +1,11 @@
 """Raster cards: grey, colours by value, hillshade and true colours, with brightness, contrast and transparency."""
+import math
+
 from qgis.core import (Qgis, QgsColorRampShader, QgsContrastEnhancement, QgsHillshadeRenderer, QgsMultiBandColorRenderer,
                        QgsRasterLayer, QgsRasterShader, QgsRectangle, QgsSingleBandGrayRenderer,
                        QgsSingleBandPseudoColorRenderer)
 
+from ..algorithms.dem_derivatives import declared_height_unit, ground_units
 from ..i18n import tr
 from . import sets
 
@@ -53,6 +56,23 @@ def _enhancement(layer, band, lo, hi):
     return ce
 
 
+def z_factor(layer):
+    """Map units per height unit, for the hillshade card: a DEM in degrees would otherwise be shaded as if one degree
+    were one metre. The renderer takes one factor, so the two axes of degrees get their geometric mean."""
+    centre = layer.extent().center()
+    gx, gy = ground_units(layer.crs(), centre.x(), centre.y())
+    height = None
+    if layer.providerType() == "gdal":
+        from osgeo import gdal
+
+        with gdal.ExceptionMgr(useExceptions=True):
+            try:
+                height = declared_height_unit(gdal.Open(layer.source()))
+            except RuntimeError:  # a source only the provider can open
+                pass
+    return (height or 1.0) / math.sqrt(gx * gy)
+
+
 def apply(layer, mode, set_key=sets.SAFE):
     """Give the raster the renderer of ``mode``; opacity, brightness and contrast stay as they were."""
     if not isinstance(layer, QgsRasterLayer) or mode not in MODES:
@@ -79,6 +99,7 @@ def apply(layer, mode, set_key=sets.SAFE):
         r.setClassificationMax(hi)
     elif mode == "shade":
         r = QgsHillshadeRenderer(p, 1, 315.0, 45.0)
+        r.setZFactor(z_factor(layer))
     else:
         r = QgsMultiBandColorRenderer(p, 1, 2, 3)
         if p.dataType(1) != Qgis.DataType.Byte:
