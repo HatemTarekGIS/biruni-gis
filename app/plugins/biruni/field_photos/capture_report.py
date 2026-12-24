@@ -5,19 +5,22 @@ Built on the existing Arabic PDF engine in `survey/report_pdf.py` (QPdfWriter + 
 `seal.core.seal_file(path, certificate=True)`.
 """
 import datetime as dt
+import functools
 import math
 import os
+import unicodedata
 
 from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsMapRendererCustomPainterJob,
                        QgsMapSettings, QgsPointXY, QgsProject, QgsRectangle)
 from qgis.PyQt.QtCore import QMarginsF, QPointF, QRectF, QSize, Qt
-from qgis.PyQt.QtGui import (QColor, QImage, QImageReader, QPageSize, QPainter, QPdfWriter, QPen,
-                             QPolygonF, QTextOption)
+from qgis.PyQt.QtGui import (QColor, QFont, QImage, QImageReader, QPageSize, QPainter, QPdfWriter, QPen,
+                             QPolygonF, QTextLayout, QTextOption)
 
 from .. import i18n
 from ..i18n import tr
+from ..safe_write import safe_output
 from ..seal.core import office as seal_office, seal_file
-from ..survey.report_pdf import A4_H, A4_W, ACCENT, GRID, INK, LIGHT, MARGIN, _Pen, _table, font_family
+from ..survey.report_pdf import A4_H, A4_W, ACCENT, GRID, INK, LIGHT, MARGIN, _Pen, font_family
 from . import brand as _brand
 from .archive_xlsx import dir_quality_fields, direction_method_word, direction_of, quality_of, step_basis, step_k
 from .capture import clean_cap, clean_schema, missing, progress_counts, schema_key, stats, tree
@@ -541,6 +544,8 @@ def report_model(job, merged_state, records=(), folder="", brand_folder=None):
         }
         # camera direction and picture quality: keys only for a photo that has them, so any other photo is as it was
         entry.update(dir_quality_fields(rec))
+        if rec_note and not is_extra:        # a key only for a photo with its own note
+            entry["photo_note"] = rec_note
         if step_caption:     # the count of fixes behind a step photo: a key only for such a photo, any other is as it was
             entry["est_k"] = step_k(rec)
         if dir_caption:
@@ -946,28 +951,204 @@ def _col_layout(x, w, widths, rtl):
     return xs
 
 
-def _draw_table(pen, x, y, w, header, rows, widths, rtl=True, row_h=6.2, size=8.2, rtl_cols=None, accent=None):
-    """Draw a table using survey/report_pdf._table in RTL, or mirrored column order in LTR."""
-    hdr_color = accent if accent is not None else ACCENT
-    if rtl and hdr_color == ACCENT:
-        return _table(pen, x, y, w, header, rows, widths, row_h=row_h, size=size, rtl_cols=rtl_cols)
-    rtl_cols = rtl_cols or ([True] * len(header) if rtl else [False] * len(header))
-    xs = _col_layout(x, w, widths, rtl=rtl)
-    pen.box(x, y, w, row_h, fill=hdr_color, color=hdr_color)
-    for (cx, cw), h in zip(xs, header):
-        pen.text(cx + 1, y, cw - 2, row_h, h, size, True, "center", QColor("white"), rtl=rtl)
-    y += row_h
-    for i, row in enumerate(rows):
-        lines = max(1, max(math.ceil(len(str(v)) * size * 0.19 / max(cw - 2, 1)) for v, (_, cw) in zip(row, xs)))
-        rh = row_h * min(lines, 3)
-        pen.box(x, y, w, rh, fill=LIGHT if i % 2 else None)
-        for (cx, cw), v, col_rtl in zip(xs, row, rtl_cols):
-            cell_align = ("right" if col_rtl else "center") if rtl else ("right" if col_rtl else "left")
-            pen.text(cx + 1, y, cw - 2, rh, v, size, False, cell_align, rtl=col_rtl)
+# ---- tables: measured line by line, so a long cell or a long list goes to the next page instead of being cut -------
+_HEAD_H = 23.0                                           # what _draw_header_banner takes
+_TOP = MARGIN + _HEAD_H
+_BOTTOM = A4_H - MARGIN - 7.0                            # the footer starts below
+_MEASURE_DPI = 300.0
+_RTL_MARKS = ("R", "AL")
+
+
+@functools.lru_cache(maxsize=1)
+def _measure_device():
+    img = QImage(1, 1, QImage.Format.Format_RGB32)
+    img.setDotsPerMeterX(int(round(_MEASURE_DPI / 0.0254)))
+    img.setDotsPerMeterY(int(round(_MEASURE_DPI / 0.0254)))
+    return img
+
+
+def _direction(text, default):
+    """Right to left for a paragraph with Arabic in a right-to-left report (or that starts in Arabic in a
+    left-to-right one), left to right for a Latin one; isolated runs (dates, numbers) do not count."""
+    depth = 0
+    latin = False
+    for ch in text:
+        if ch in (LRI, "\u2067", "\u2068"):
+            depth += 1
+        elif ch == PDI:
+            depth = max(0, depth - 1)
+        elif not depth:
+            kind = unicodedata.bidirectional(ch)
+            if kind in _RTL_MARKS:
+                return True
+            if kind == "L":
+                if not default:
+                    return False
+                latin = True
+    return False if latin else default
+
+
+@functools.lru_cache(maxsize=8192)
+def _wrap(text, w_mm, size, bold=False, rtl=True):
+    """The lines ``text`` takes in ``w_mm`` millimetres: ((line, right to left), ...). A word wider than the cell is
+    broken inside, never cut off."""
+    dev = _measure_device()
+    font = QFont(font_family())
+    font.setPointSizeF(size)
+    font.setBold(bold)
+    width = max(w_mm * 0.97, 1.0) * _MEASURE_DPI / 25.4        # a little spare for another resolution's rounding
+    opt = QTextOption()
+    opt.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+    out = []
+    for par in str(text).replace("\r\n", "\n").replace("\r", "\n").replace("\u2028", "\n").split("\n"):
+        direction = _direction(par, rtl)
+        opt.setTextDirection(Qt.LayoutDirection.RightToLeft if direction else Qt.LayoutDirection.LeftToRight)
+        layout = QTextLayout(par, font, dev)
+        layout.setTextOption(opt)
+        units = par.encode("utf-16-le", "surrogatepass")          # Qt counts in UTF-16
+        layout.beginLayout()
+        found = []
+        while True:
+            line = layout.createLine()
+            if not line.isValid():
+                break
+            line.setLineWidth(width)
+            a, n = line.textStart(), line.textLength()
+            found.append((units[2 * a:2 * (a + n)].decode("utf-16-le", "replace").rstrip(), direction))
+        layout.endLayout()
+        out.extend(found or [("", direction)])
+    return tuple(out)
+
+
+def _line_h(size):
+    return size * 0.46                                           # mm per line of ``size`` points
+
+
+def _table_block(rows, widths, header=None, title="", rtl=True, rtl_cols=None, size=8.0, row_h=6.0,
+                 label_cols=(), stripes=True, empty_text=""):
+    return {"rows": rows, "widths": widths, "header": header, "title": title, "rtl": rtl,
+            "rtl_cols": rtl_cols or [rtl] * len(widths), "size": size, "row_h": row_h, "label_cols": label_cols,
+            "stripes": stripes, "empty_text": empty_text}
+
+
+class _Part(list):
+    """The rows of one table that sit on one page: (cell lines, height, stripe)."""
+
+    def __init__(self, block, head_lines=None, title_lines=()):
+        super().__init__()
+        self.block, self.head_lines, self.title_lines = block, head_lines, title_lines
+
+
+def _cells(block, values, size, bold_cols=()):
+    w = A4_W - 2 * MARGIN
+    return [_wrap(str(v), w * frac - 2, size, i in bold_cols, block["rtl_cols"][i])
+            for i, (v, frac) in enumerate(zip(values, block["widths"]))]
+
+
+def _row_height(block, cells):
+    return max(block["row_h"], max((len(c) for c in cells), default=1) * _line_h(block["size"]) + 1.6)
+
+
+def _flow(blocks, first_top=_TOP, top=_TOP, bottom=_BOTTOM):
+    """Pages of (kind, _Part). Every row of every block is on exactly one page, or split between two."""
+    pages = [[]]
+    y = first_top
+    size_title = 9.5
+    for kind, block in blocks:
+        title_lines = _wrap(block["title"], A4_W - 2 * MARGIN, size_title, True, block["rtl"]) if block["title"] else ()
+        title_h = len(title_lines) * _line_h(size_title) + 1.8 if title_lines else 0.0
+        head = _cells(block, block["header"], block["size"], range(len(block["widths"]))) if block["header"] else None
+        head_h = _row_height(block, head) if head else 0.0
+        rows = []
+        for i, values in enumerate(block["rows"]):
+            cells = _cells(block, values, block["size"], block["label_cols"])
+            rows.append((cells, _row_height(block, cells), bool(block["stripes"] and i % 2)))
+        part = None
+        i = 0
+        while True:
+            if part is None:
+                need = title_h + head_h
+                if rows:
+                    # a title and its header never sit alone at the foot of a page
+                    need += min(rows[i][1], 3 * _line_h(block["size"]) + 1.6)
+                else:
+                    need += 9.0
+                if y + need > bottom and (pages[-1] or y > top):
+                    pages.append([])
+                    y = top
+                part = _Part(block, head, title_lines)
+                pages[-1].append((kind, part))
+                y += title_h + head_h
+            if i >= len(rows):
+                break
+            cells, height, stripe = rows[i]
+            room = bottom - y
+            if height <= room:
+                part.append((cells, height, stripe))
+                y += height
+                i += 1
+                continue
+            if height > bottom - top - title_h - head_h:          # taller than a page: split between its lines
+                fit = int((room - 1.6) / _line_h(block["size"]))
+                if fit >= 1:
+                    now = [c[:fit] for c in cells]
+                    part.append((now, _row_height(block, now), stripe))
+                    rest = [c[fit:] for c in cells]
+                    rows[i] = (rest, _row_height(block, rest), stripe)
+            pages.append([])
+            y = top
+            part = None
+        y += 9.0 + 4 if not rows else 4
+    return pages
+
+
+def _draw_part(pen, part, y, accent):
+    """One table, or the piece of it that is on this page. Returns the y under it."""
+    block = part.block
+    x0, w = MARGIN, A4_W - 2 * MARGIN
+    rtl, size = block["rtl"], block["size"]
+    lh = _line_h(size)
+    align_side = "right" if rtl else "left"
+    xs = _col_layout(x0, w, block["widths"], rtl=rtl)
+
+    def _lines(cx, cw, top_y, height, lines, ink, align, bold, text_size):
+        step = _line_h(text_size)
+        ty = top_y + (height - len(lines) * step) / 2.0
+        for text, direction in lines:
+            if text:
+                # the direction turns Qt's "right" into the leading edge: name the edge by the line's own direction
+                side = align if align == "center" or not direction else {"right": "left", "left": "right"}[align]
+                pen.text(cx + 1, ty - 0.6, cw - 2, step + 1.2, text, text_size, bold, side, ink, rtl=direction,
+                         wrap=False)
+            ty += step
+
+    if part.title_lines:
+        step = _line_h(9.5)
+        _lines(x0 - 1, w + 2, y, len(part.title_lines) * step, part.title_lines, accent, align_side, True, 9.5)
+        y += len(part.title_lines) * step + 1.8
+    if part.head_lines:
+        head_h = _row_height(block, part.head_lines)
+        pen.box(x0, y, w, head_h, fill=accent, color=accent)
+        for (cx, cw), lines in zip(xs, part.head_lines):
+            _lines(cx, cw, y, head_h, lines, QColor("white"), "center", True, size)
+        y += head_h
+    if not block["rows"]:
+        pen.box(x0, y, w, 8, fill=LIGHT, color=accent, width=0.25)
+        pen.text(x0 + 2, y + 1, w - 4, 6, block["empty_text"], 8.5, False,
+                 "left", OK_INK, rtl=rtl)        # "left" is the leading edge: the right one in Arabic
+        return y + 8 + 4
+    for cells, height, stripe in part:
+        pen.box(x0, y, w, height, fill=LIGHT if stripe else None)
+        for i, ((cx, cw), lines, col_rtl) in enumerate(zip(xs, cells, block["rtl_cols"])):
+            label = i in block["label_cols"]
+            if label and lines:
+                pen.box(cx, y, cw, height, fill=LIGHT)
+            align = ("right" if col_rtl else "center") if rtl else ("right" if col_rtl else "left")
+            _lines(cx, cw, y, height, lines, INK, align, label, size)
         for cx, _ in (xs[:-1] if rtl else xs[1:]):
-            pen.line(cx, y, cx, y + rh)
-        y += rh
-    return y
+            pen.line(cx, y, cx, y + height)
+        y += height
+    return y + 4
 
 
 def _draw_header_banner(pen, model, title_txt, subtitle_txt="", rtl=True):
@@ -1025,27 +1206,6 @@ def _draw_footer(pen, page_no, total_pages, rtl=True):
         pen.text(x0 + w / 2, fy, w / 2, 4.5, page_str, 7.5, False, "right", GRID, rtl=False)
 
 
-def _draw_key_value_grid(pen, x0, y, w, pairs, rtl=True, row_h=7.2, label_w=36.0):
-    """Draw (label, value) pairs two per row, mirrored for RTL/LTR."""
-    rows = [pairs[i:i + 2] for i in range(0, len(pairs), 2)]
-    half = w / 2.0
-    align = "right" if rtl else "left"
-    for row in rows:
-        for j, (label, value) in enumerate(row):
-            bx = (x0 + w - (j + 1) * half) if rtl else (x0 + j * half)
-            pen.box(bx, y, half, row_h)
-            if rtl:
-                pen.box(bx + half - label_w, y, label_w, row_h, fill=LIGHT)
-                pen.text(bx + half - label_w + 1, y, label_w - 2, row_h, label, 8.2, True, "right", INK, rtl=True)
-                pen.text(bx + 1.5, y, half - label_w - 3, row_h, value, 8.5, False, "right", INK, rtl=True)
-            else:
-                pen.box(bx, y, label_w, row_h, fill=LIGHT)
-                pen.text(bx + 1.5, y, label_w - 3, row_h, label, 8.2, True, "left", INK, rtl=False)
-                pen.text(bx + label_w + 1.5, y, half - label_w - 3, row_h, value, 8.5, False, "left", INK, rtl=False)
-        y += row_h
-    return y
-
-
 def _cover_template_text(model):
     """Template title and revision for the cover; an office template also keeps its id@rev for audit."""
     title = model.get("template_title") or "—"
@@ -1055,7 +1215,59 @@ def _cover_template_text(model):
     return f"{title} · {tr('Revision {n}').format(n=_lri(rev))}" if rev else title
 
 
-def _draw_cover_page(painter, pen, model, page_no, total_pages, rtl=True):
+def _surveyors_text(model, rtl):
+    return ("\u060c " if rtl else ", ").join(model.get("surveyors") or ()) or "—"
+
+
+def _grid_block(pairs, title, rtl, label_w):
+    """(label, value) pairs, two per row, the first label on the reading side."""
+    w = A4_W - 2 * MARGIN
+    frac = label_w / w
+    rows = []
+    for i in range(0, len(pairs), 2):
+        row = [x for pair in pairs[i:i + 2] for x in pair]
+        rows.append(row + [""] * (4 - len(row)))
+    return _table_block(rows, [frac, 0.5 - frac, frac, 0.5 - frac], title=title, rtl=rtl, size=8.4, row_h=7.2,
+                        label_cols=(0, 2), stripes=False)
+
+
+def _cover_has_brand(model):
+    return _brand_logo_image(model) is not None or bool(_brand_name(model))
+
+
+def _build_cover_pages(model, rtl):
+    """The job details, job questions and photos per section: what does not fit the cover continues on more pages."""
+    company_name = _brand_name(model)
+    pct = model.get("percent", 0)
+    meta_pairs = [
+        (tr("Job title:"), model.get("title") or "—"),
+        (tr("Template:"), _cover_template_text(model)),
+        (tr("Job number"), _lri(model.get("job_no") or model.get("job_id") or "—")),
+        (tr("Client / owner"), model.get("client") or "—"),
+        (tr("First photo"), _lri(model.get("first_photo") or "—")),
+        (tr("Last photo"), _lri(model.get("last_photo") or "—")),
+        (tr("Field member"), _surveyors_text(model, rtl)),
+        (tr("Office"), model.get("office") or company_name or "—"),
+        (tr("Status"), tr("Closed") if model.get("status") == "closed" else tr("In progress")),
+        (tr("Completion"),
+         f"{_lri(str(pct) + '%')} ({_lri(str(model.get('done_count', 0)) + '/' + str(model.get('total_count', 0)))})"),
+    ]
+    blocks = [("details", _grid_block(meta_pairs, tr("Job details"), rtl, 38.0))]
+    job_qs = model.get("job_questions") or []
+    if job_qs:
+        blocks.append(("job_questions",
+                       _grid_block([(q["label"], str(q["value"])) for q in job_qs], tr("Job questions"), rtl, 42.0)))
+    sec_rows = [(s["label"], _lri(str(s["count"]))) for s in model["stats"]["section_photo_rows"]]
+    if model["stats"]["extra_photos"]:
+        sec_rows.append((tr("Extra photo for this job"), _lri(str(model["stats"]["extra_photos"]))))
+    sec_rows.append((tr("Total"), _lri(str(model["stats"]["total_photos"]))))
+    blocks.append(("cover_sections", _table_block(sec_rows, [0.72, 0.28], [tr("Section"), tr("Photos")],
+                                                  tr("Photos per section"), rtl, [rtl, False], 8.5, 6.5)))
+    first_top = _TOP + (19.0 if _cover_has_brand(model) else 0.0) + 20.0
+    return _flow(blocks, first_top=first_top)
+
+
+def _draw_cover_page(painter, pen, model, page_no, total_pages, rtl=True, blocks=None):
     x0, w = MARGIN, A4_W - 2 * MARGIN
     accent = _model_accent(model)
     y = _draw_header_banner(
@@ -1102,50 +1314,17 @@ def _draw_cover_page(painter, pen, model, page_no, total_pages, rtl=True):
              9, True, align, OK_INK if complete else WARN_INK, rtl=rtl)
     y += 20
 
-    # Primary metadata table
-    pen.text(x0, y, w, 6, tr("Job details"), 10, True, align, accent, rtl=rtl)
-    y += 6.5
-    surveyors_txt = "، ".join(model["surveyors"]) if (rtl and model.get("surveyors")) else (
-        ", ".join(model.get("surveyors") or ()) or "—"
-    )
-    meta_pairs = [
-        (tr("Job title:"), model.get("title") or "—"),
-        (tr("Template:"), _cover_template_text(model)),
-        (tr("Job number"), _lri(model.get("job_no") or model.get("job_id") or "—")),
-        (tr("Client / owner"), model.get("client") or "—"),
-        (tr("First photo"), _lri(model.get("first_photo") or "—")),
-        (tr("Last photo"), _lri(model.get("last_photo") or "—")),
-        (tr("Field member"), surveyors_txt),
-        (tr("Office"), model.get("office") or company_name or "—"),
-        (tr("Status"), tr("Closed") if model.get("status") == "closed" else tr("In progress")),
-        (tr("Completion"), f"{_lri(str(pct) + '%')} ({_lri(str(model.get('done_count', 0)) + '/' + str(model.get('total_count', 0)))})"),
-    ]
-    y = _draw_key_value_grid(pen, x0, y, w, meta_pairs, rtl=rtl, row_h=7.5, label_w=38.0) + 5
+    for _kind, part in (_build_cover_pages(model, rtl)[0] if blocks is None else blocks):
+        y = _draw_part(pen, part, y, accent)
 
-    # Job questions answered when creating the job
-    job_qs = model.get("job_questions") or []
-    if job_qs:
-        pen.text(x0, y, w, 6, tr("Job questions"), 10, True, align, accent, rtl=rtl)
-        y += 6.5
-        q_pairs = [(q["label"], str(q["value"])) for q in job_qs]
-        y = _draw_key_value_grid(pen, x0, y, w, q_pairs, rtl=rtl, row_h=7.2, label_w=42.0) + 5
+    _draw_footer(pen, page_no, total_pages, rtl=rtl)
 
-    # Section overview table on the cover
-    sec_rows = [(s["label"], _lri(str(s["count"]))) for s in model["stats"]["section_photo_rows"]]
-    if model["stats"]["extra_photos"]:
-        sec_rows.append((tr("Extra photo for this job"), _lri(str(model["stats"]["extra_photos"]))))
-    sec_rows.append((tr("Total"), _lri(str(model["stats"]["total_photos"]))))
-    if sec_rows:
-        pen.text(x0, y, w, 6, tr("Photos per section"), 10, True, align, accent, rtl=rtl)
-        y += 6.5
-        y = _draw_table(
-            pen, x0, y, w,
-            [tr("Section"), tr("Photos")],
-            sec_rows,
-            [0.72, 0.28],
-            rtl=rtl, row_h=6.5, size=8.5, rtl_cols=[rtl, False], accent=accent,
-        )
 
+def _draw_flow_page(pen, model, heading, blocks, page_no, total_pages, rtl=True):
+    y = _draw_header_banner(pen, model, heading, model.get("title") or "", rtl=rtl)
+    accent = _model_accent(model)
+    for _kind, part in blocks:
+        y = _draw_part(pen, part, y, accent)
     _draw_footer(pen, page_no, total_pages, rtl=rtl)
 
 
@@ -1229,180 +1408,93 @@ def _draw_map_page(painter, pen, model, map_image, page_no, total_pages, rtl=Tru
     _draw_footer(pen, page_no, total_pages, rtl=rtl)
 
 
-def _build_stats_pages(model):
-    """Split statistics tables across one or more pages so large missing/choice tables never overflow A4."""
+def _build_stats_pages(model, rtl=None):
+    """The statistics tables, laid out by measured height over as many pages as they need."""
+    if rtl is None:
+        rtl = i18n.is_rtl()
     st = model["stats"]
     blocks = []
 
+    def _add(kind, title, header, rows, widths, rtl_cols, size=8.0, empty_text=""):
+        blocks.append((kind, _table_block(rows, widths, header, title, rtl, rtl_cols, size, 6.0,
+                                          empty_text=empty_text)))
+
     if st["repeat_rows"]:
-        blocks.append(("repeats", st["repeat_rows"]))
+        _add("repeats", tr("Instances per repeating item"), [tr("Item"), tr("Count")],
+             [(r["label"], _lri(str(r["count"]))) for r in st["repeat_rows"]], [0.72, 0.28], [rtl, False], 8.2)
     if st["choice_rows"]:
-        blocks.append(("choices", st["choice_rows"]))
+        _add("choices", tr("Choice and yes/no tallies"), [tr("Question"), tr("Tallies")],
+             [(r["label"], r["summary"]) for r in st["choice_rows"]], [0.42, 0.58], [rtl, rtl])
     if st["number_rows"]:
-        blocks.append(("numbers", st["number_rows"]))
-    sec_rows = list(st["section_photo_rows"])
+        _add("numbers", tr("Sums and averages"), [tr("Question"), tr("Count"), tr("Sum"), tr("Average")],
+             [(r["label"], _lri(str(r["count"])), _lri(str(r["sum"])), _lri(str(r["avg"]))) for r in st["number_rows"]],
+             [0.46, 0.18, 0.18, 0.18], [rtl, False, False, False])
+    sec_rows = [(r["label"], _lri(str(r["count"]))) for r in st["section_photo_rows"]]
     if st["extra_photos"]:
-        sec_rows.append({"label": tr("Extra photo for this job"), "count": st["extra_photos"]})
-    sec_rows.append({"label": tr("Total"), "count": st["total_photos"]})
-    blocks.append(("section_photos", sec_rows))
+        sec_rows.append((tr("Extra photo for this job"), _lri(str(st["extra_photos"]))))
+    sec_rows.append((tr("Total"), _lri(str(st["total_photos"]))))
+    _add("section_photos", tr("Photos per section"), [tr("Section"), tr("Photos")], sec_rows, [0.72, 0.28],
+         [rtl, False], 8.2)
 
-    pq_rows = st.get("position_quality_rows") or []
+    pq_rows = [
+        (
+            r["item"],
+            r["mode"],
+            _lri(str(r["readings"])) if r["readings"] is not None else "—",
+            _lri(f"±{r['spread']:.1f}") if r["spread"] is not None else "—",
+            _lri(f"±{r['best_accuracy']:.1f}") if r["best_accuracy"] is not None else "—",
+            _lri(_format_dur_s(r["duration"])) if r["duration"] is not None else "—",
+            r["completed_label"],
+        )
+        for r in st.get("position_quality_rows") or []
+    ]
     if pq_rows:
-        # chunk by the drawn height (long item paths wrap to up to 3 lines), not by a fixed row count
-        chunk, chunk_lines = [], 0
-        for r in pq_rows:
-            n = _pq_row_lines(r)
-            if chunk and chunk_lines + n > 18:
-                blocks.append(("position_quality", chunk))
-                chunk, chunk_lines = [], 0
-            chunk.append(r)
-            chunk_lines += n
-        if chunk:
-            blocks.append(("position_quality", chunk))
+        _add("position_quality", tr("Position quality"),
+             [tr("Item"), tr("Averaging mode"), tr("Readings"), tr("Spread (m)"), tr("Best accuracy (m)"),
+              tr("Duration (s)"), tr("Completed")],
+             pq_rows, [0.28, 0.13, 0.10, 0.13, 0.15, 0.11, 0.10], [rtl, rtl, False, False, False, False, rtl], 7.4)
 
-    ha_rows = st.get("hidden_answer_rows") or []
-    for i in range(0, len(ha_rows), 16):
-        blocks.append(("hidden_answers", ha_rows[i:i + 16]))
-    rm_rows = st.get("removed_rows") or []
-    for i in range(0, len(rm_rows), 16):
-        blocks.append(("removed", rm_rows[i:i + 16]))
-
-    ms_rows = st["missing_and_skipped"]
-    if ms_rows:
-        chunk_size = 16
-        for i in range(0, len(ms_rows), chunk_size):
-            blocks.append(("missing", ms_rows[i:i + chunk_size]))
-    else:
-        blocks.append(("missing", []))
-
-    pages = []
-    cur_page = []
-    cur_h = 0.0
-    max_h = A4_H - 2 * MARGIN - 36.0
-    for kind, rows in blocks:
-        if kind == "position_quality":
-            est_h = 14.0 + 6.8 + sum(_pq_row_lines(r) for r in rows) * 6.8
-        else:
-            est_h = 14.0 + max(1, len(rows)) * 6.8
-        if cur_page and (cur_h + est_h > max_h):
-            pages.append(cur_page)
-            cur_page = [(kind, rows)]
-            cur_h = est_h
-        else:
-            cur_page.append((kind, rows))
-            cur_h += est_h
-    if cur_page or not pages:
-        pages.append(cur_page)
-    return pages
+    hidden = st.get("hidden_answer_rows") or []
+    if hidden:
+        _add("hidden_answers", tr("Answers to questions hidden by a condition"),
+             [tr("Path"), tr("Question"), tr("Answer")],
+             [(r["path_label"], r["label"], r["value"]) for r in hidden], [0.40, 0.30, 0.30], [rtl, rtl, rtl], 7.8)
+    removed = st.get("removed_rows") or []
+    if removed:
+        _add("removed", tr("Removed items (their photos are in the appendix)"),
+             [tr("Path"), tr("Photos"), tr("Question"), tr("Answer")],
+             [(r["path_label"], _lri(str(r["photos"])), r["label"] or "—", r["value"] or "—") for r in removed],
+             [0.38, 0.12, 0.25, 0.25], [rtl, False, rtl, rtl], 7.8)
+    _add("missing", tr("Missing and skipped items"), [tr("Path"), tr("State"), tr("Reason / details")],
+         [(r["path_label"], r["status_label"], r["reason"]) for r in st["missing_and_skipped"]], [0.40, 0.22, 0.38],
+         [rtl, rtl, rtl], 7.8, tr("All required items are complete with no skipped items."))
+    return _flow(blocks)
 
 
-_PQ_WIDTHS = [0.28, 0.13, 0.10, 0.13, 0.15, 0.11, 0.10]
-_PQ_SIZE = 7.4
+def _build_answer_pages(model, rtl=None):
+    """Every answer and note of every item, with or without photos: the photo captions have room for the start only."""
+    if rtl is None:
+        rtl = i18n.is_rtl()
 
+    def _notes(photos):
+        return [(f"{tr('Note')} — {_lri(ph.get('local_time') or ph.get('id') or '')}",
+                 ph.get("note") if ph.get("extra") else ph.get("photo_note"))
+                for ph in photos if (ph.get("note") if ph.get("extra") else ph.get("photo_note"))]
 
-def _pq_row_lines(r):
-    """How many text lines (1 to 3) a position-quality row takes, with the same wrap rule as _draw_table."""
-    w = A4_W - 2 * MARGIN
-    cells = ((r.get("item"), _PQ_WIDTHS[0]), (r.get("mode"), _PQ_WIDTHS[1]), (r.get("completed_label"), _PQ_WIDTHS[6]))
-    lines = max(math.ceil(len(str(v or "")) * _PQ_SIZE * 0.19 / max(f * w - 2, 1)) for v, f in cells)
-    return min(3, max(1, lines))
+    blocks = []
 
+    def _add(title, rows):
+        if rows:
+            blocks.append(("answers", _table_block(rows, [0.34, 0.66], [tr("Question"), tr("Answer")], title, rtl,
+                                                   [rtl, rtl], 8.0, 6.0)))
 
-def _draw_stats_page(painter, pen, model, blocks, page_no, total_pages, rtl=True):
-    x0, w = MARGIN, A4_W - 2 * MARGIN
-    accent = _model_accent(model)
-    y = _draw_header_banner(pen, model, tr("Statistics"), model.get("title") or "", rtl=rtl)
-    align = "right" if rtl else "left"
-
-    for kind, rows in blocks:
-        if y > A4_H - MARGIN - 28:
-            break
-        if kind == "repeats":
-            pen.text(x0, y, w, 6, tr("Instances per repeating item"), 9.5, True, align, accent, rtl=rtl)
-            y += 6.2
-            t_rows = [(r["label"], _lri(str(r["count"]))) for r in rows]
-            y = _draw_table(pen, x0, y, w, [tr("Item"), tr("Count")], t_rows, [0.72, 0.28],
-                            rtl=rtl, row_h=6.0, size=8.2, rtl_cols=[rtl, False], accent=accent) + 4
-        elif kind == "choices":
-            pen.text(x0, y, w, 6, tr("Choice and yes/no tallies"), 9.5, True, align, accent, rtl=rtl)
-            y += 6.2
-            t_rows = [(r["label"], r["summary"]) for r in rows]
-            y = _draw_table(pen, x0, y, w, [tr("Question"), tr("Tallies")], t_rows, [0.42, 0.58],
-                            rtl=rtl, row_h=6.0, size=8.0, rtl_cols=[rtl, rtl], accent=accent) + 4
-        elif kind == "numbers":
-            pen.text(x0, y, w, 6, tr("Sums and averages"), 9.5, True, align, accent, rtl=rtl)
-            y += 6.2
-            t_rows = [(r["label"], _lri(str(r["count"])), _lri(str(r["sum"])), _lri(str(r["avg"]))) for r in rows]
-            y = _draw_table(pen, x0, y, w, [tr("Question"), tr("Count"), tr("Sum"), tr("Average")],
-                            t_rows, [0.46, 0.18, 0.18, 0.18],
-                            rtl=rtl, row_h=6.0, size=8.0, rtl_cols=[rtl, False, False, False], accent=accent) + 4
-        elif kind == "section_photos":
-            pen.text(x0, y, w, 6, tr("Photos per section"), 9.5, True, align, accent, rtl=rtl)
-            y += 6.2
-            t_rows = [(r["label"], _lri(str(r["count"]))) for r in rows]
-            y = _draw_table(pen, x0, y, w, [tr("Section"), tr("Photos")], t_rows, [0.72, 0.28],
-                            rtl=rtl, row_h=6.0, size=8.2, rtl_cols=[rtl, False], accent=accent) + 4
-        elif kind == "position_quality":
-            pen.text(x0, y, w, 6, tr("Position quality"), 9.5, True, align, accent, rtl=rtl)
-            y += 6.2
-            t_rows = [
-                (
-                    r["item"],
-                    r["mode"],
-                    _lri(str(r["readings"])) if r["readings"] is not None else "—",
-                    _lri(f"±{r['spread']:.1f}") if r["spread"] is not None else "—",
-                    _lri(f"±{r['best_accuracy']:.1f}") if r["best_accuracy"] is not None else "—",
-                    _lri(_format_dur_s(r["duration"])) if r["duration"] is not None else "—",
-                    r["completed_label"],
-                )
-                for r in rows
-            ]
-            y = _draw_table(
-                pen, x0, y, w,
-                [
-                    tr("Item"),
-                    tr("Averaging mode"),
-                    tr("Readings"),
-                    tr("Spread (m)"),
-                    tr("Best accuracy (m)"),
-                    tr("Duration (s)"),
-                    tr("Completed"),
-                ],
-                t_rows,
-                _PQ_WIDTHS,
-                rtl=rtl, row_h=6.8, size=_PQ_SIZE,
-                rtl_cols=[rtl, rtl, False, False, False, False, rtl],
-                accent=accent,
-            ) + 4
-        elif kind == "hidden_answers":
-            pen.text(x0, y, w, 6, tr("Answers to questions hidden by a condition"), 9.5, True, align, accent, rtl=rtl)
-            y += 6.2
-            t_rows = [(r["path_label"], r["label"], r["value"]) for r in rows]
-            y = _draw_table(pen, x0, y, w, [tr("Path"), tr("Question"), tr("Answer")], t_rows, [0.40, 0.30, 0.30],
-                            rtl=rtl, row_h=6.0, size=7.8, rtl_cols=[rtl, rtl, rtl], accent=accent) + 4
-        elif kind == "removed":
-            pen.text(x0, y, w, 6, tr("Removed items (their photos are in the appendix)"), 9.5, True, align, accent,
-                     rtl=rtl)
-            y += 6.2
-            t_rows = [(r["path_label"], _lri(str(r["photos"])), r["label"] or "—", r["value"] or "—") for r in rows]
-            y = _draw_table(pen, x0, y, w, [tr("Path"), tr("Photos"), tr("Question"), tr("Answer")], t_rows,
-                            [0.38, 0.12, 0.25, 0.25], rtl=rtl, row_h=6.0, size=7.8,
-                            rtl_cols=[rtl, False, rtl, rtl], accent=accent) + 4
-        elif kind == "missing":
-            pen.text(x0, y, w, 6, tr("Missing and skipped items"), 9.5, True, align, accent, rtl=rtl)
-            y += 6.2
-            if not rows:
-                pen.box(x0, y, w, 8, fill=LIGHT, color=accent, width=0.25)
-                pen.text(x0 + 2, y + 1, w - 4, 6, tr("All required items are complete with no skipped items."),
-                         8.5, False, align, OK_INK, rtl=rtl)
-                y += 11
-            else:
-                t_rows = [(r["path_label"], r["status_label"], r["reason"]) for r in rows]
-                y = _draw_table(pen, x0, y, w, [tr("Path"), tr("State"), tr("Reason / details")],
-                                t_rows, [0.40, 0.22, 0.38],
-                                rtl=rtl, row_h=6.0, size=7.8, rtl_cols=[rtl, rtl, rtl], accent=accent) + 4
-
-    _draw_footer(pen, page_no, total_pages, rtl=rtl)
+    for item in model.get("items") or ():
+        rows = list(item.get("answers") or ())
+        if item.get("note"):
+            rows.append((tr("Note"), item["note"]))
+        _add(item.get("path_label") or item.get("label") or "", rows + _notes(item.get("photos") or ()))
+    _add(tr("Appendix: Extra photos"), _notes(model.get("extra_photos") or ()))
+    return _flow(blocks) if blocks else []
 
 
 def _draw_photo_grid_page(painter, pen, model, heading, photos, page_no, total_pages, rtl=True):
@@ -1507,8 +1599,18 @@ def _draw_photo_grid_page(painter, pen, model, heading, photos, page_no, total_p
         if ph.get("note"):
             details.append(f"{tr('Note')}: {ph['note']}")
         if details:
-            rem_h = max(4.5, (cy + cell_h - 1.0) - line_y)
-            pen.text(cx + 2, line_y, cell_w - 4, rem_h, "\n".join(details), 6.9, False, align, INK, rtl=rtl)
+            # what the cell has no room for ends in "…"; the item data pages hold all of it
+            step = _line_h(6.9)
+            fit = max(1, int((cy + cell_h - 0.8 - line_y) / step))
+            lines = _wrap("\n".join(details), cell_w - 4, 6.9, False, rtl)
+            shown = list(lines[:fit])
+            if len(lines) > fit:
+                shown[-1] = (shown[-1][0].rstrip() + " …", shown[-1][1])
+            for text, direction in shown:
+                side = {"right": "left", "left": "right"}[align] if direction else align
+                pen.text(cx + 2, line_y - 0.5, cell_w - 4, step + 1.0, text, 6.9, False, side, INK, rtl=direction,
+                         wrap=False)
+                line_y += step
 
     _draw_footer(pen, page_no, total_pages, rtl=rtl)
 
@@ -1567,10 +1669,14 @@ def _draw_signatures_page(painter, pen, model, page_no, total_pages, rtl=True):
 
 def plan_report_pages(model, map_image=None):
     """Return an ordered list of page descriptors `[{"kind": ..., ...}]` for `model`."""
-    pages = [{"kind": "cover"}]
+    rtl = i18n.is_rtl()
+    cover, *more = _build_cover_pages(model, rtl)
+    pages = [{"kind": "cover", "blocks": cover}]
+    pages.extend({"kind": "cover_more", "blocks": blk} for blk in more)
     pages.append({"kind": "map", "map_image": map_image})
-    for blk in _build_stats_pages(model):
+    for blk in _build_stats_pages(model, rtl):
         pages.append({"kind": "stats", "blocks": blk})
+    pages.extend({"kind": "answers", "blocks": blk} for blk in _build_answer_pages(model, rtl))
 
     for sec in model.get("sections") or ():
         sec_photos = sec.get("photos") or []
@@ -1608,11 +1714,12 @@ def draw_report_page(painter, dpmm, model, page_spec, page_no=1, total_pages=1, 
 
     kind = page_spec["kind"]
     if kind == "cover":
-        _draw_cover_page(painter, pen, model, page_no, total_pages, rtl=rtl)
+        _draw_cover_page(painter, pen, model, page_no, total_pages, rtl=rtl, blocks=page_spec.get("blocks"))
+    elif kind in ("cover_more", "stats", "answers"):
+        heading = tr({"cover_more": "Job details", "stats": "Statistics", "answers": "Item data"}[kind])
+        _draw_flow_page(pen, model, heading, page_spec.get("blocks") or (), page_no, total_pages, rtl=rtl)
     elif kind == "map":
         _draw_map_page(painter, pen, model, page_spec.get("map_image"), page_no, total_pages, rtl=rtl)
-    elif kind == "stats":
-        _draw_stats_page(painter, pen, model, page_spec.get("blocks") or (), page_no, total_pages, rtl=rtl)
     elif kind in ("photos", "appendix"):
         _draw_photo_grid_page(painter, pen, model, page_spec.get("heading") or "",
                               page_spec.get("photos") or (), page_no, total_pages, rtl=rtl)
@@ -1647,6 +1754,44 @@ def render_report_page_png(path, model, page_index=0, map_image=None, dpi=150, l
             i18n.init(prev_code)
 
 
+class _Cancelled(Exception):
+    """The user stopped the export: the report that was there stays."""
+
+
+def _write_pdf(path, model, pages, rtl, progress):
+    """Draw ``pages`` into a new PDF at ``path``; OSError when it could not be written whole."""
+    total = len(pages)
+    writer = QPdfWriter(path)
+    writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
+    writer.setPageMargins(QMarginsF(0, 0, 0, 0))
+    writer.setResolution(300)
+    writer.setTitle(f"{tr('Capture Job Report')} — {model.get('title') or model.get('job_id') or ''}")
+    writer.setCreator("Biruni GIS")
+
+    failed = OSError(tr("{file} was not written.").format(file=os.path.basename(path)))
+    painter = QPainter(writer)
+    ok = painter.isActive()
+    try:
+        if not ok:
+            raise failed
+        dpmm = writer.width() / A4_W
+        for i, page_spec in enumerate(pages):
+            if progress is not None and progress(i, total) is False:
+                raise _Cancelled
+            if i > 0 and not writer.newPage():
+                raise failed
+            draw_report_page(painter, dpmm, model, page_spec, i + 1, total, rtl=rtl)
+        if progress is not None and progress(total, total) is False:
+            raise _Cancelled
+    finally:
+        ok = painter.end() and ok
+    # a full disk says nothing: a whole PDF ends with its end mark
+    with open(path, "rb") as f:
+        f.seek(max(0, os.path.getsize(path) - 1024))
+        if not ok or b"%%EOF" not in f.read():
+            raise failed
+
+
 def write_report(path, model, map_image=None, progress=None, lang=None):
     """Write the ordered capture job report to `path` as an A4 PDF and seal it with `seal_file(path, certificate=True)`.
     Returns `{"pdf": path, "pages": len(pages), "seal": sealed, "cancelled": False}`."""
@@ -1657,40 +1802,10 @@ def write_report(path, model, map_image=None, progress=None, lang=None):
         rtl = i18n.is_rtl()
         pages = plan_report_pages(model, map_image=map_image)
         total = len(pages)
-        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-
-        writer = QPdfWriter(path)
-        writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
-        writer.setPageMargins(QMarginsF(0, 0, 0, 0))
-        writer.setResolution(300)
-        writer.setTitle(f"{tr('Capture Job Report')} — {model.get('title') or model.get('job_id') or ''}")
-        writer.setCreator("Biruni GIS")
-
-        painter = QPainter(writer)
-        cancelled = False
         try:
-            dpmm = writer.width() / A4_W
-            for i, page_spec in enumerate(pages):
-                if progress is not None:
-                    res = progress(i, total)
-                    if res is False:
-                        cancelled = True
-                        break
-                if i > 0:
-                    writer.newPage()
-                draw_report_page(painter, dpmm, model, page_spec, i + 1, total, rtl=rtl)
-            if not cancelled and progress is not None:
-                if progress(total, total) is False:
-                    cancelled = True
-        finally:
-            painter.end()
-
-        if cancelled:
-            try:
-                if os.path.isfile(path):
-                    os.remove(path)
-            except OSError:
-                pass
+            with safe_output(path) as out:
+                _write_pdf(out.tmp, model, pages, rtl, progress)
+        except _Cancelled:
             return {"pdf": path, "pages": total, "seal": None, "cancelled": True}
 
         sealed = seal_file(path, certificate=True)

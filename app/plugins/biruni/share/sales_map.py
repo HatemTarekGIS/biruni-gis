@@ -11,6 +11,9 @@ and notes in the browser and download the result as a small statuses file;
 Biruni reads that file back into the plots layer. Files that come back are
 untrusted: they are checked against a strict format, and every text is escaped
 when it is shown.
+
+A plot number used by more than one plot (the same number in two blocks) is told apart by its block and, failing
+that, by where the plot is; a status that names only the number is then applied to none of them.
 """
 import base64
 import html
@@ -68,6 +71,8 @@ HEADERS = {  # what a column of the statuses sheet may be called, tried in this 
               "total price", "cost", "value", "amount"),
     "area": ("المساحه", "مساحة القطعه", "مساحه م2", "المسطح", "area", "plot area", "area m2", "size", "m2"),
     "notes": ("ملاحظات", "ملاحظه", "notes", "note", "remarks", "comments", "comment"),
+    "block": ("رقم البلك", "رقم البلوك", "البلك", "بلك", "البلوك", "بلوك", "رقم المربع", "المربع", "block",
+              "block no", "block number"),
     "number": ("رقم", "number", "no", "id"),   # only when nothing above named the plot column
 }
 _WORDS = {  # then a word inside a longer name ("حالة الوحدة", "Price SAR")
@@ -114,6 +119,33 @@ def plot_key(value):
     if s.isdigit():
         s = str(int(s))
     return s
+
+
+_BLOCK_WORDS = re.compile(r"^(?:رقم البلك|رقم البلوك|رقم المربع|البلك|البلوك|المربع|بلك|بلوك|مربع|block)\s*")
+
+
+def block_key(value):
+    """The key a block is matched by: 'بلك 3', 'Block 03' and 3 are all '3'."""
+    if value is None:
+        return ""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    s = _BLOCK_WORDS.sub("", normalise(str(value))).replace(" ", "")
+    return str(int(s)) if s.isdigit() else s
+
+
+def _where(geom):
+    """Where a plot is, "lon,lat" of the middle of its box (``geom`` in WGS84)."""
+    c = geom.boundingBox().center()
+    return f"{c.x():.6f},{c.y():.6f}"
+
+
+def _same_place(a, b):
+    try:
+        (ax, ay), (bx, by) = [tuple(float(v) for v in s.split(",")) for s in (a, b)]
+    except (ValueError, AttributeError):
+        return False
+    return abs(ax - bx) < 5e-6 and abs(ay - by) < 5e-6
 
 
 def status_key(value):
@@ -178,7 +210,7 @@ def _match_columns(row):
             found[role] = index
             free[index] = None
 
-    for role in ("no", "status", "price", "area", "notes"):
+    for role in ("no", "status", "price", "area", "notes", "block"):
         take(role, rv.find_header(free, HEADERS[role]))
     take("no", rv.find_header(free, HEADERS["number"]))
     for role in ("status", "price", "area", "notes", "no"):
@@ -192,8 +224,9 @@ def _match_columns(row):
 
 
 def read_status_table(path, sheet=None):
-    """Rows of an Excel / CSV statuses sheet keyed by plot. Returns (rows {key: row}, columns {role: header},
-    problems). A row is {"no", "status", "label", "price", "area", "notes"}."""
+    """Rows of an Excel / CSV statuses sheet keyed by plot ("number|block" where the row names a block). Returns
+    (rows {key: row}, columns {role: header}, problems). A row is {"no", "key", "block", "status", "label", "price",
+    "area", "notes"}."""
     from ..smart_table import read_rows
 
     rows = read_rows(path, sheet)
@@ -224,7 +257,8 @@ def read_status_table(path, sheet=None):
             continue
         status, label = status_key(cell("status")) if "status" in columns else (None, None)
         notes, _ = clean_text(cell("notes"), MAX_NOTES)
-        item = {"no": clean_text(no, MAX_NO)[0], "status": status, "label": label, "price": amounts["price"][0][i],
+        block = block_key(cell("block"))
+        item = {"no": clean_text(no, MAX_NO)[0], "key": key, "block": block, "status": status, "label": label, "price": amounts["price"][0][i],
                 "area": amounts["area"][0][i], "notes": notes,
                 "unread": {role: clean_text(amounts[role][1][i], MAX_LABEL)[0]
                            for role in amounts if i in amounts[role][1]}}
@@ -232,6 +266,8 @@ def read_status_table(path, sheet=None):
             message = (tr("Row {r}: the price of plot {n} could not be read: {v}") if role == "price"
                        else tr("Row {r}: the area of plot {n} could not be read: {v}"))
             problems.append(message.format(r=k, n=item["no"], v=text))
+        if block:
+            key = f"{key}|{block}"
         if key in out:
             problems.append(tr("Row {r}: plot {n} appears twice; the last row is used.").format(r=k, n=item["no"]))
         out[key] = item
@@ -251,6 +287,8 @@ class SalesData:
         self.problems = []         # notes about the sheet
         self.columns = {}          # role -> the sheet column it was read from
         self.unread = []           # (plot number, "price" | "area", the text that could not be read)
+        self.duplicates = []       # numbers (with their block) that more than one plot carries
+        self.ambiguous = []        # numbers of sheet rows that name more than one plot: applied to none
         self.bounds = QgsRectangle()
         self.bounds.setNull()
 
@@ -263,7 +301,7 @@ def _value(feature, field):
 
 
 def collect(layer, number_field, status_field=None, price_field=None, area_field=None, notes_field=None, table=None,
-            sheet=None, project=None):
+            sheet=None, project=None, block_field=None):
     """The plots of `layer` with their number, status, price, area and notes, from the layer's fields and / or a
     statuses sheet (the sheet wins where it has a value)."""
     if not isinstance(layer, QgsVectorLayer) or layer.geometryType() != Qgis.GeometryType.Polygon:
@@ -277,7 +315,6 @@ def collect(layer, number_field, status_field=None, price_field=None, area_field
     xform = QgsCoordinateTransform(layer.crs(), WGS84, project.transformContext())
     data = SalesData()
     data.labels = dict(status_labels())
-    seen = set()
     plots = []
     for f in layer.getFeatures():
         g = f.geometry()
@@ -287,13 +324,30 @@ def collect(layer, number_field, status_field=None, price_field=None, area_field
         if number is None or str(number).strip() == "":
             continue
         plots.append((f, number))
+    block_field = block_field if block_field in layer.fields().names() else None
+    ids = [(plot_key(n), block_key(_value(f, block_field)) if block_field else "") for f, n in plots]
+    number_count, block_count = {}, {}
+    for key, block in ids:
+        number_count[key] = number_count.get(key, 0) + 1
+        block_count[(key, block)] = block_count.get((key, block), 0) + 1
+    by_number = {}                 # number -> the sheet rows that carry it
+    for r in sheet_rows.values():
+        by_number.setdefault(r["key"], []).append(r)
+    used, taken = set(), set()     # sheet rows used; page ids given
     prices = read_amounts([_value(f, price_field) for f, _n in plots])
     areas = read_amounts([_value(f, area_field) for f, _n in plots])
     for i, (f, number) in enumerate(plots):
         g = f.geometry()
-        key = plot_key(number)
-        row = sheet_rows.get(key, {})
-        seen.add(key)
+        key, block = ids[i]
+        # the sheet's row for this plot: by number and block, or by the number alone when only one plot has it
+        row = sheet_rows.get(f"{key}|{block}") if block else None
+        if row is None and number_count[key] == 1:
+            found = by_number.get(key, [])
+            row = found[0] if len(found) == 1 and not (block and found[0]["block"]) else sheet_rows.get(key)
+        if row is None:
+            row = {}
+        else:
+            used.add(id(row))
         status, label = status_key(_value(f, status_field)) if status_field else (UNKNOWN, data.labels[UNKNOWN])
         if row.get("status") and row["status"] != UNKNOWN:
             status, label = row["status"], row["label"]
@@ -320,7 +374,22 @@ def collect(layer, number_field, status_field=None, price_field=None, area_field
         except Exception:  # noqa: BLE001
             continue
         data.bounds.combineExtentWith(geom.boundingBox())
-        data.plots.append({"n": no_text, "k": key, "s": status, "p": price,
+        extra = {}
+        if block:
+            extra["b"] = clean_text(_value(f, block_field), MAX_NO)[0]
+        if number_count[key] > 1:
+            # "u" is what the page tells this plot by; a number used once keeps the number alone, as before
+            where = _where(geom)
+            uid = f"{key}|{block}" if block and block_count[(key, block)] == 1 else f"{key}|{block}@{where}"
+            while uid in taken:
+                uid += "#"
+            taken.add(uid)
+            extra.update(u=uid, at=where)
+            if block_count[(key, block)] > 1:
+                label_no = f"{no_text} ({extra['b']})" if block else no_text
+                if label_no not in data.duplicates:
+                    data.duplicates.append(label_no)
+        data.plots.append({**extra, "n": no_text, "k": key, "s": status, "p": price,
                            "a": round(area, 1) if area is not None else None, "t": notes,
                            "g": json.loads(geom.asJson(7))["coordinates"],
                            "m": geom.isMultipart()})
@@ -328,14 +397,18 @@ def collect(layer, number_field, status_field=None, price_field=None, area_field
         data.labels.setdefault(status, label)
         if status == UNKNOWN:
             data.without_status.append(no_text)
-    data.unmatched = [r["no"] for k, r in sheet_rows.items() if k not in seen]
+    for r in sheet_rows.values():
+        if id(r) in used:
+            continue
+        label_no = f"{r['no']} ({r['block']})" if r["block"] else r["no"]
+        (data.ambiguous if number_count.get(r["key"], 0) > 1 else data.unmatched).append(label_no)
     data.problems = problems
     data.columns = columns
     return data
 
 
 def _columns_line(columns):
-    names = {"no": tr("Plot number"), "status": tr("Status"), "price": tr("Price"), "area": tr("Area (m²)"),
+    names = {"block": tr("Block"), "no": tr("Plot number"), "status": tr("Status"), "price": tr("Price"), "area": tr("Area (m²)"),
              "notes": tr("Notes")}
     return tr("Columns read from the sheet: {c}").format(
         c="، ".join(f"{names[role]} = «{header}»" for role, header in columns.items() if role in names))
@@ -374,6 +447,7 @@ def _page_text():
         "editor_note": tr("Editor copy: changes stay in this browser until you download them. Send the downloaded "
                           "file to whoever updates the plan in Biruni."),
         "no_storage": tr("This browser does not keep changes if you close the page: download them before closing."),
+        "block": tr("Block"), "several": tr("{n} plots have this number."),
         "m2": tr("m²"), "legend": tr("Legend"), "all": tr("All"), "number": tr("Plot number"),
     }
 
@@ -417,6 +491,13 @@ class SalesMapResult:
         if d.without_status:
             lines.append(tr("{n} plots have no status: {v}").format(n=len(d.without_status),
                                                                     v=", ".join(d.without_status[:15])))
+        if d.duplicates:
+            lines.append(tr("{n} plot numbers are used by more than one plot, each drawn by itself: {v}").format(
+                n=len(d.duplicates), v=", ".join(d.duplicates[:15])))
+        if d.ambiguous:
+            lines.append(tr("{n} rows of the sheet name more than one plot and were not applied: {v}. Choose a block "
+                            "field and give the sheet a block column.").format(
+                n=len(d.ambiguous), v=", ".join(d.ambiguous[:15])))
         if d.unmatched:
             lines.append(tr("{n} rows of the sheet match no plot on the map: {v}").format(
                 n=len(d.unmatched), v=", ".join(str(x) for x in d.unmatched[:15])))
@@ -435,15 +516,17 @@ class SalesMapResult:
 
 def export_sales_map(layer, path, number_field, status_field=None, price_field=None, area_field=None,
                      notes_field=None, table=None, sheet=None, title="", phone="", currency="", basemap="osm",
-                     show_prices=True, editor=False, map_id=None, project=None, show_notes=False):
+                     show_prices=True, editor=False, map_id=None, project=None, show_notes=False,
+                     block_field=None):
     """Write the sales page (and, with editor=True, the editor copy next to it). Returns a SalesMapResult.
     show_notes: the notes go to the buyers too; the editor copy always has them."""
-    private = marked(layer) & {number_field, status_field, price_field, area_field, notes_field} \
+    private = marked(layer) & {number_field, status_field, price_field, area_field, notes_field, block_field} \
         if isinstance(layer, QgsVectorLayer) else set()
     if private:
         raise ValueError(tr("These columns are marked personal and cannot be published: {c}. Nothing was written. "
                             "Choose other columns.").format(c=", ".join(sorted(private))))
-    data = collect(layer, number_field, status_field, price_field, area_field, notes_field, table, sheet, project)
+    data = collect(layer, number_field, status_field, price_field, area_field, notes_field, table, sheet, project,
+                   block_field)
     if not data.plots:
         raise ValueError(tr("The layer has no plots with a number."))
     map_id = map_id if map_id and ID_RE.match(map_id) else uuid.uuid4().hex[:16]
@@ -479,9 +562,9 @@ def parse_status_file(path):
     ext = os.path.splitext(path)[1].lower()
     if ext in (".csv", ".xlsx", ".xlsm", ".xls", ".ods"):
         rows, headers, problems = read_status_table(path)
-        items = [{"key": k, "no": r["no"], "status": r["status"], "label": r["label"], "price": r["price"],
+        items = [{"key": r["key"], "block": r["block"], "at": "", "no": r["no"], "status": r["status"], "label": r["label"], "price": r["price"],
                   "notes": r["notes"], "has_notes": "notes" in headers, "has_price": "price" in headers}
-                 for k, r in rows.items()]
+                 for r in rows.values()]
         return {"map_id": "", "file": name, "columns": headers}, items, problems
     try:
         size = os.path.getsize(path)
@@ -542,10 +625,12 @@ def parse_status_file(path):
         notes, cut = clean_text(notes, MAX_NOTES) if isinstance(notes, str) else ("", False)
         if cut:
             warnings.append(tr("{f}: the notes of plot {n} were too long and were shortened.").format(f=name, n=no))
-        if key in seen:
+        block = block_key(p.get("b")) if isinstance(p.get("b"), (str, int)) else ""
+        at = p.get("at") if isinstance(p.get("at"), str) and len(p.get("at")) <= 40 else ""
+        if (key, block, at) in seen:
             continue
-        seen.add(key)
-        items.append({"key": key, "no": no, "status": status, "label": label,
+        seen.add((key, block, at))
+        items.append({"key": key, "block": block, "at": at, "no": no, "status": status, "label": label,
                       "price": float(price) if price is not None else None, "notes": notes,
                       "has_notes": "t" in p, "has_price": "p" in p})
     return {"map_id": map_id, "file": name}, items, warnings
@@ -556,6 +641,7 @@ class StatusImportResult:
         self.updated = 0
         self.unchanged = 0
         self.not_found = []
+        self.ambiguous = []        # numbers that name more than one plot: nothing was written for them
         self.warnings = []
         self.map_id = ""
         self.columns = {}
@@ -567,6 +653,10 @@ class StatusImportResult:
         if self.not_found:
             lines.append(tr("{n} plots of the file are not in the layer: {v}").format(
                 n=len(self.not_found), v=", ".join(self.not_found[:15])))
+        if self.ambiguous:
+            lines.append(tr("{n} numbers belong to more than one plot and were not changed: {v}. Choose the block "
+                            "field, or change these plots in the layer.").format(
+                n=len(self.ambiguous), v=", ".join(self.ambiguous[:15])))
         return "\n".join(lines)
 
 
@@ -583,7 +673,7 @@ def _ensure_field(layer, name, typ):
 
 
 def import_sales_status(layer, path, number_field, status_field, price_field=None, notes_field=None, commit=True,
-                        expected_map_id=None):
+                        expected_map_id=None, block_field=None):
     """Write the statuses (and prices / notes) of a statuses file or sheet into the plots layer. Missing status,
     price or notes fields are added. Changes go through the layer's edit buffer (undoable); they are saved unless
     the layer was already being edited or commit is False."""
@@ -617,9 +707,21 @@ def import_sales_status(layer, path, number_field, status_field, price_field=Non
         n_idx = layer.fields().indexOf(notes_field) if notes_field else -1
         if status_field and s_idx < 0:
             raise ValueError(tr("Stop editing the layer first, so the status field can be added."))
+    block_field = block_field if block_field and layer.fields().indexOf(block_field) >= 0 else None
     by_key = {}
     for f in layer.getFeatures():
         by_key.setdefault(plot_key(f[number_field]), []).append(f)
+    to_wgs = QgsCoordinateTransform(layer.crs(), WGS84, QgsProject.instance().transformContext())
+
+    def place(f):
+        g = QgsGeometry(f.geometry())
+        if QgsWkbTypes.isCurvedType(g.wkbType()):
+            g = QgsGeometry(g.constGet().segmentize())
+        try:
+            g.transform(to_wgs)
+        except Exception:  # noqa: BLE001
+            return ""
+        return _where(g)
     price_numeric = p_idx >= 0 and layer.fields().at(p_idx).isNumeric()
 
     def fit(idx, value):
@@ -637,8 +739,15 @@ def import_sales_status(layer, path, number_field, status_field, price_field=Non
     try:
         for it in items:
             feats = by_key.get(it["key"])
+            if feats and it["block"] and block_field:
+                feats = [f for f in feats if block_key(f[block_field]) == it["block"]]
             if not feats:
                 result.not_found.append(it["no"])
+                continue
+            if len(feats) > 1 and it["at"]:
+                feats = [f for f in feats if _same_place(place(f), it["at"])] or feats
+            if len(feats) > 1:          # one status is never given to several plots that share a number
+                result.ambiguous.append(f"{it['no']} ({it['block']})" if it["block"] else it["no"])
                 continue
             for f in feats:
                 changes = {}
@@ -770,7 +879,7 @@ function stOf(p){ return statuses[p.s] || statuses.unknown || {label: p.s, color
 var edits = {};
 if (D.editor && store) { try { edits = JSON.parse(store.getItem(SKEY) || '{}') || {}; } catch (e) { edits = {}; } }
 var dirty = false;
-function apply(p){ var e = edits[p.k]; if (!e) return p;
+function apply(p){ var e = edits[p.u || p.k]; if (!e) return p;
   var q = {}; for (var a in p) q[a] = p[a];
   if (typeof e.s === 'string') q.s = e.s; if ('p' in e) q.p = e.p; if ('t' in e) q.t = e.t; return q; }
 function ensureStatus(k, label){ if (statuses[k]) return; var c = ['#2f7ed8','#8e5bd0','#1aa3a3','#c2569b','#7a8b2a','#b5651d'];
@@ -799,7 +908,8 @@ L.control.layers(bases, null, {position: D.rtl ? 'topleft' : 'topright', collaps
 L.control.scale({imperial: false, position: D.rtl ? 'bottomright' : 'bottomleft'}).addTo(map);
 
 var hidden = {}, filter = {aMin: null, aMax: null, pMin: null, pMax: null};
-var layers = {};  // plot key -> leaflet layer
+var layers = {};  // plot id -> leaflet layer
+function idOf(p){ return p.u || p.k; }   // the number, unless more than one plot carries it
 function geo(p){ return {type: 'Feature', properties: {}, geometry: {type: p.m ? 'MultiPolygon' : 'Polygon', coordinates: p.g}}; }
 function style(p){ var c = stOf(p).color; return {color: '#26323f', weight: 1, fillColor: c, fillOpacity: .6}; }
 function visible(p){
@@ -813,14 +923,15 @@ function visible(p){
 var group = L.featureGroup().addTo(map);
 D.plots.forEach(function(p0, index){
   var l = L.geoJSON(geo(p0), {style: function(){ return style(apply(p0)); }});
-  l.on('click', function(){ openCard(p0.k); });
+  l.on('click', function(){ openCard(idOf(p0)); });
   if (index < 1000) l.bindTooltip(esc(p0.n), {permanent: true, direction: 'center', className: 'plotlbl'});
-  layers[p0.k] = {layer: l, plot: p0};
+  layers[idOf(p0)] = {layer: l, plot: p0};
 });
-var byKey = {}; D.plots.forEach(function(p){ byKey[p.k] = p; });
+var byId = {}, byNo = {};
+D.plots.forEach(function(p){ byId[idOf(p)] = p; (byNo[p.k] = byNo[p.k] || []).push(idOf(p)); });
 function refresh(){
   var n = 0, counts = {};
-  D.plots.forEach(function(p0){ var p = apply(p0), it = layers[p0.k];
+  D.plots.forEach(function(p0){ var p = apply(p0), it = layers[idOf(p0)];
     counts[p.s] = (counts[p.s] || 0) + 1;
     it.layer.setStyle(style(p));
     var show = visible(p);
@@ -854,6 +965,7 @@ function openCard(k){
   var it = layers[k]; if (!it) return; openKey = k;
   var p = apply(it.plot), st = stOf(p), h = '<h3>' + esc(T.plot) + ' ' + esc(p.n) + '</h3>';
   h += '<span class="st" style="background:' + esc(st.color) + '">' + esc(st.label) + '</span><table>';
+  if (p.b) h += row(T.block, p.b);
   if (p.a !== null && p.a !== undefined) h += row(T.area, fmt(p.a));
   if (D.prices && p.p !== null && p.p !== undefined) h += row(T.price, fmt(p.p) + (D.currency ? ' ' + D.currency : ''));
   if (p.t) h += row(T.notes, p.t);
@@ -888,9 +1000,11 @@ function editCard(k){
 }
 function persist(){ if (!store) return; try { store.setItem(SKEY, JSON.stringify(edits)); } catch (e) { say(T.no_storage); } }
 
-function find(){ var k = key($('q').value); if (!k) return; var it = layers[k];
-  if (!it) { say(T.not_found); return; }
-  map.fitBounds(it.layer.getBounds(), {maxZoom: 19, padding: [40, 40]}); openCard(k); }
+function find(){ var k = key($('q').value); if (!k) return; var ids = byNo[k];
+  if (!ids) { say(T.not_found); return; }
+  var box = L.latLngBounds([]); ids.forEach(function(i){ box.extend(layers[i].layer.getBounds()); });
+  map.fitBounds(box, {maxZoom: 19, padding: [40, 40]}); openCard(ids[0]);
+  if (ids.length > 1) say(tpl(T.several, {n: ids.length})); }
 $('go').onclick = find; $('q').onkeydown = function(e){ if (e.key === 'Enter') find(); };
 $('fbtn').onclick = function(){ var f = $('filters'); f.style.display = f.style.display === 'block' ? 'none' : 'block'; };
 function num(id){ var v = $(id).value; return v === '' ? null : Number(v); }
@@ -905,7 +1019,8 @@ function download(name, type, text){
   setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 500); }
 function safeName(s){ return String(s || 'plots').replace(/[\\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) || 'plots'; }
 function currentPlots(){ return D.plots.map(function(p0){ var p = apply(p0), o = {n: p.n, s: p.s, p: p.p === undefined ? null : p.p, t: p.t || ''};
-  if (p.s.indexOf('x:') === 0) o.l = stOf(p).label; return o; }); }
+  if (p.s.indexOf('x:') === 0) o.l = stOf(p).label;
+  if (p.b) o.b = p.b; if (p.at) o.at = p.at; return o; }); }
 if (D.editor) {
   $('editbar').style.display = 'block'; $('eNote').textContent = T.editor_note + (store ? '' : ' ' + T.no_storage);
   $('dJson').textContent = T.download_json; $('dCsv').textContent = T.download_csv; $('oFile').textContent = T.open_file;
@@ -915,8 +1030,11 @@ if (D.editor) {
   $('dCsv').onclick = function(){
     function q(v){ v = String(v === null || v === undefined ? '' : v); if (/^[=+\-@]/.test(v)) v = "'" + v;
       return '"' + v.replace(/"/g, '""') + '"'; }
-    var lines = [[T.number, T.status, T.price, T.area, T.notes].map(q).join(',')];
-    D.plots.forEach(function(p0){ var p = apply(p0); lines.push([p.n, stOf(p).label, p.p, p.a, p.t].map(q).join(',')); });
+    var blocks = D.plots.some(function(p){ return p.b; });
+    var head = [T.number, T.status, T.price, T.area, T.notes]; if (blocks) head.push(T.block);
+    var lines = [head.map(q).join(',')];
+    D.plots.forEach(function(p0){ var p = apply(p0), r = [p.n, stOf(p).label, p.p, p.a, p.t]; if (blocks) r.push(p.b);
+      lines.push(r.map(q).join(',')); });
     download(safeName(D.title) + '.csv', 'text/csv', '﻿' + lines.join('\r\n')); dirty = false; };
   $('oFile').onclick = function(){ $('fileIn').click(); };
   $('fileIn').onchange = function(){
@@ -930,7 +1048,11 @@ if (D.editor) {
       var n = 0;
       d.plots.slice(0, 100000).forEach(function(p){
         if (!p || (typeof p.n !== 'string' && typeof p.n !== 'number') || typeof p.s !== 'string') return;
-        var k = key(p.n); if (!byKey[k]) return;
+        var ids = byNo[key(p.n)] || [];
+        if (ids.length > 1) ids = ids.filter(function(i){ var x = byId[i];
+          return (p.at && x.at === p.at) || (!p.at && p.b && x.b === p.b); });
+        if (ids.length !== 1) return;      // a number on several plots needs its place or block
+        var k = ids[0];
         var s = p.s;
         if (s.indexOf('x:') === 0) { if (typeof p.l !== 'string' || !p.l) return; ensureStatus(s, p.l.slice(0, D.limits.label)); }
         else if (!statuses[s]) return;

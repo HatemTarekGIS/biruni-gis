@@ -21,6 +21,7 @@ STATUS_NAMES = ("status", "state", "الحالة", "حالة")
 PRICE_NAMES = ("price", "السعر", "سعر")
 AREA_NAMES = ("area_m2", "area", "المساحة", "مساحة")
 NOTES_NAMES = ("notes", "note", "ملاحظات")
+BLOCK_NAMES = ("block", "block_no", "blk", "رقم_البلك", "رقم البلك", "البلك", "بلك", "بلوك", "البلوك", "المربع")
 TABLE_FILTER = "Excel / CSV (*.xlsx *.xlsm *.xls *.ods *.csv)"
 
 
@@ -68,6 +69,10 @@ class _PlotsForm:
         form.addRow(tr("Plots layer"), self.layer)
         self.number = QgsFieldComboBox()
         form.addRow(tr("Plot number field"), self.number)
+        self.block = QgsFieldComboBox()
+        self.block.setAllowEmptyFieldName(True)
+        self.block.setToolTip(tr("Only when plot numbers repeat from one block to another."))
+        form.addRow(tr("Block field"), self.block)
         self.layer.layerChanged.connect(self._layer_changed)
 
     def _layer_changed(self, layer=None):
@@ -75,6 +80,9 @@ class _PlotsForm:
         for combo in self._field_combos():
             combo.setLayer(layer)
         _pick(self.number, NUMBER_NAMES)
+        self.block.setLayer(layer)
+        self.block.setField("")
+        _pick(self.block, BLOCK_NAMES)
         self._pick_fields()
 
     def _field_combos(self):
@@ -248,7 +256,7 @@ class SalesMapDialog(QDialog, _PlotsForm):
                 sheet=self.sheet.currentData() if table else None, title=self.title.text().strip(),
                 phone=self.phone.text(), currency=self.currency.text().strip(), basemap=self.basemap.currentData(),
                 show_prices=self.show_prices.isChecked(), editor=self.editor.isChecked(), map_id=map_id,
-                show_notes=self.show_notes.isChecked())
+                show_notes=self.show_notes.isChecked(), block_field=self.block.currentField() or None)
         except PermissionError:
             QApplication.restoreOverrideCursor()
             QMessageBox.warning(self, APP_NAME, tr("The file is open in another program. Close it and try again."))
@@ -283,14 +291,15 @@ class SalesMapDialog(QDialog, _PlotsForm):
 
     def _bring_back(self):
         dlg = BringBackSalesDialog(self.plugin, self.layer.currentLayer(), self.number.currentField(),
-                                   self.status.currentField(), self.price.currentField(), self.notes.currentField())
+                                   self.status.currentField(), self.price.currentField(), self.notes.currentField(),
+                                   self.block.currentField())
         run_dialog(dlg)
 
 
 class BringBackSalesDialog(QDialog, _PlotsForm):
     """Write the statuses downloaded from the editor copy (or an Excel sheet) into the plots layer."""
 
-    def __init__(self, plugin, layer=None, number=None, status=None, price=None, notes=None):
+    def __init__(self, plugin, layer=None, number=None, status=None, price=None, notes=None, block=None):
         super().__init__(plugin.iface.mainWindow())
         self.plugin = plugin
         self.iface = plugin.iface
@@ -330,7 +339,7 @@ class BringBackSalesDialog(QDialog, _PlotsForm):
             self.layer.setLayer(layer)
         self._layer_changed()
         for combo, value in ((self.number, number), (self.status, status), (self.price, price),
-                             (self.notes, notes)):
+                             (self.notes, notes), (self.block, block)):
             if value:
                 combo.setField(value)
 
@@ -356,7 +365,8 @@ class BringBackSalesDialog(QDialog, _PlotsForm):
             result = import_sales_status(layer, path, self.number.currentField(),
                                          self.status.currentField() or "status", self.price.currentField() or None,
                                          self.notes.currentField() or None,
-                                         expected_map_id=layer.customProperty(MAP_ID_KEY) or None)
+                                         expected_map_id=layer.customProperty(MAP_ID_KEY) or None,
+                                         block_field=self.block.currentField() or None)
         except (SalesFileError, ValueError) as e:
             QApplication.restoreOverrideCursor()
             QMessageBox.warning(self, APP_NAME, str(e))

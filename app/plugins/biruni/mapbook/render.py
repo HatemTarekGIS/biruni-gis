@@ -326,6 +326,7 @@ class BookLayout:
         self.map_items = {}    # book page number -> layout map
         self.legends = {}
         self.tables = {}
+        self.cut = {}          # page number -> (rows shown, features on the page) where the table holds only some
         self.qr_urls = {}
         self.kinds = []        # what each layout page is: cover / contents / map / index / back
         self.index_entries = []
@@ -854,7 +855,13 @@ class BookLayout:
         fields = [f for f in self.book.get("table_fields") or [] if layer.fields().indexOf(f) >= 0]
         if not fields:
             fields = [f.name() for f in layer.fields()][:3]
-        _text(self.layout, tr("Features on this page"), (x, y, w, 4.5), k, 8, True, INK)
+        shown = int(self.book.get("table_rows", 12) or 12)
+        total = len(page_features(layer, p, self.crs, [], 10 ** 7, self.project))
+        head = tr("Features on this page")
+        if total > shown:                       # never a table that looks complete and is not
+            self.cut[p.number] = (shown, total)
+            head = tr("Features on this page ({shown} of {total})").format(shown=_d(shown), total=_d(total))
+        _text(self.layout, head, (x, y, w, 4.5), k, 8, True, INK)
         table = QgsLayoutItemAttributeTable.create(self.layout)
         table.setVectorLayer(layer)
         cols = []
@@ -867,7 +874,7 @@ class BookLayout:
         table.setColumns(cols)
         table.setFilterFeatures(True)
         table.setFeatureFilter(_filter_expression(layer, p, self.crs, self.project))
-        table.setMaximumNumberOfFeatures(int(self.book.get("table_rows", 12) or 12))
+        table.setMaximumNumberOfFeatures(shown)
         table.setContentTextFormat(_fmt(6.5))
         table.setHeaderTextFormat(_fmt(6.5, True))
         table.setCellMargin(0.7)
@@ -1196,7 +1203,19 @@ def export_book(book, page_list, pdf_path, project=None, per_page="", per_page_f
     if feedback:
         feedback(100, tr("Done"))
     return {"pdf": pdf_path, "layout": bl.layout, "builder": bl, "links": n_links, "bookmarks": n_marks,
+            "cut": dict(bl.cut),
             "pages": len(bl.pages), "pdf_pages": len(bl.plan), "files": files, "seal": sealed}
+
+
+def cut_note(res):
+    """Which pages' tables list only part of their features ("" when every table is whole)."""
+    cut = res.get("cut") or {}
+    if not cut:
+        return ""
+    numbers = sorted(cut)
+    pages = ", ".join(str(n) for n in numbers[:20]) + ("…" if len(numbers) > 20 else "")
+    return tr("The feature table lists only part of the features on {n} pages: {pages}.").format(n=len(numbers),
+                                                                                              pages=pages)
 
 
 def render_page_png(bl, number, path, dpi=110, layout_page=False):

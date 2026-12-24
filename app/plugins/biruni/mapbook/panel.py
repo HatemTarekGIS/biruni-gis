@@ -493,13 +493,17 @@ class MapBookPanel(QDockWidget):
         text = tr("{n} pages.").format(n=len(self.pages))
         if self.book.get("source") == "grid" and self.book.get("plain_pages"):
             text += " " + tr("A plain grid over the same area needs {n}.").format(n=self.book["plain_pages"])
+        if B.route_note(self.book):
+            text += " " + B.route_note(self.book)
         self.status.setText(text)
         return True
 
     def _why(self, code):
         return {"choose the layer": tr("Choose the layer the pages come from."),
                 "no data": tr("No visible data to make the pages from."),
-                "no lines": tr("The layer has no lines.")}.get(code, tr("The pages could not be made: {e}").format(
+                "no lines": tr("The layer has no lines."),
+                "too many pieces": tr("The lines make too many separate pieces for a strip book. Use a layer that holds "
+                                      "only the route.")}.get(code, tr("The pages could not be made: {e}").format(
                     e=code))
 
     def refresh_list(self):
@@ -665,6 +669,9 @@ class MapBookPanel(QDockWidget):
         QApplication.restoreOverrideCursor()
         B.save_book(self.book, self.project, self.pages)
         msg = tr("Map book saved: {n} map pages, {links} page links.").format(n=res["pages"], links=res["links"])
+        for note in (B.route_note(self.book), render.cut_note(res)):
+            if note:
+                msg += " " + note
         self.status.setText(msg + "\n" + path)
         if self.iface is not None:
             try:

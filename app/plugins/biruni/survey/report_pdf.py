@@ -1,5 +1,7 @@
 """Survey report (تقرير رفع مساحي) as an A4 PDF - one page per parcel, Arabic right to left.
 
+A parcel with more corners, longer boundaries or longer notes than one sheet holds continues on further sheets.
+
 Drawn with QPainter, so Arabic letters are joined and ordered by Qt's text
 engine (the same on screen, in a PNG and in the PDF). Layout: title block,
 parcel data, the parcel sketch with side lengths, corner numbers and north
@@ -10,8 +12,8 @@ import os
 from dataclasses import dataclass, field
 
 from qgis.PyQt.QtCore import QMarginsF, QPointF, QRectF, Qt
-from qgis.PyQt.QtGui import (QColor, QFont, QFontDatabase, QImage, QPageSize, QPainter, QPdfWriter, QPen,
-                             QPolygonF, QTextOption)
+from qgis.PyQt.QtGui import (QColor, QFont, QFontDatabase, QFontMetricsF, QImage, QPageSize, QPainter, QPdfWriter,
+                             QPen, QPolygonF, QTextOption)
 
 A4_W, A4_H = 210.0, 297.0
 MARGIN = 12.0
@@ -102,7 +104,7 @@ class _Pen:
         self.p.drawLine(self.pt(x1, y1), self.pt(x2, y2))
 
 
-def _table(pen, x, y, w, header, rows, widths, row_h=6.0, size=8.0, rtl_cols=None):
+def _table(pen, x, y, w, header, rows, widths, row_h=6.0, size=8.0, rtl_cols=None, heights=None):
     """Table laid out right to left: the first column is the rightmost. Returns the bottom y."""
     rtl_cols = rtl_cols or [True] * len(header)
     xs, cur = [], x + w
@@ -116,7 +118,7 @@ def _table(pen, x, y, w, header, rows, widths, row_h=6.0, size=8.0, rtl_cols=Non
     y += row_h
     for i, row in enumerate(rows):
         lines = max(1, max(math.ceil(len(str(v)) * size * 0.19 / max(cw - 2, 1)) for v, (_, cw) in zip(row, xs)))
-        rh = row_h * min(lines, 3)
+        rh = heights[i] if heights else row_h * min(lines, 3)
         pen.box(x, y, w, rh, fill=LIGHT if i % 2 else None)
         for (cx, cw), v, rtl in zip(xs, row, rtl_cols):
             pen.text(cx + 1, y, cw - 2, rh, v, size, False, "right" if rtl else "center", rtl=rtl)
@@ -214,60 +216,236 @@ def _qr_image(text):
         return None
 
 
-def draw_page(painter, page, dpmm, page_no=1, pages=1):
-    pen = _Pen(painter, dpmm)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-    painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+# ---- what goes on which sheet ---------------------------------------------------------------------------------------
+_SEE_NEXT = "انظر الصفحة التالية"
+_BOUND_HEAD = ["الاتجاه", "الطول (م)", "الحد / المجاور"]
+_BOUND_W = [0.14, 0.18, 0.68]
+_COORD_HEAD = ["النقطة", "الشرقي (E)", "الشمالي (N)"]
+_INFO_LABEL = 30.0
+_BOTTOM = A4_H - MARGIN - 6.0
+
+
+def _lines(text, width_mm, size, bold=False):
+    """How many lines ``text`` takes in a cell ``width_mm`` wide."""
+    dpi = 300.0
+    dev = QImage(1, 1, QImage.Format.Format_RGB32)
+    dev.setDotsPerMeterX(int(round(dpi / 0.0254)))
+    dev.setDotsPerMeterY(int(round(dpi / 0.0254)))
+    font = QFont(font_family())
+    font.setPointSizeF(size)
+    font.setBold(bold)
+    fm = QFontMetricsF(font, dev)
+    box = QRectF(0, 0, max(width_mm * 0.97, 1.0) * dpi / 25.4, 1e7)
+    flags = int(Qt.TextFlag.TextWordWrap) | int(Qt.AlignmentFlag.AlignRight)
+    return max(1, int(round(fm.boundingRect(box, flags, str(text)).height() / fm.lineSpacing())))
+
+
+def _text_h(lines, size):
+    return lines * size * 0.44 + 1.4
+
+
+def _info_rows(page):
+    """The parcel data two pairs per row, each row as high as its longest value."""
+    half = (A4_W - 2 * MARGIN) / 2
+    info = list(page.info)
+    rows = [info[i:i + 2] for i in range(0, len(info), 2)]
+    return [(row, max(6.5, _text_h(max(_lines(v, half - _INFO_LABEL - 2, 8.5) for _, v in row), 8.5)))
+            for row in rows]
+
+
+def _bound_lines(row, w):
+    return max(_lines(v, w * f - 2, 8.5) for v, f in zip(row, _BOUND_W))
+
+
+def _split_boundaries(rows, per_row=8):
+    """The boundaries as short rows: a side made of many pieces goes over several of them."""
+    out = []
+    for direction, lengths, names in rows:
+        a, b = str(lengths).split(" + "), str(names).split(" + ")
+        for i in range(0, max(len(a), len(b)), per_row):
+            out.append((direction if not i else f"{direction} (تتمة)", " + ".join(a[i:i + per_row]),
+                        " + ".join(b[i:i + per_row])))
+    return out
+
+
+def _notes_w():
+    return A4_W - 2 * MARGIN - 72.0 - 48.0 - 4
+
+
+def sheets(page):
+    """The sheets of one parcel. The first has the sketch, the area and the signature; what it cannot hold whole goes
+    on the following ones: the rest of the corners, the full boundaries, the full notes."""
+    w = A4_W - 2 * MARGIN
+    rows = [(str(n), f"{X:,.3f}", f"{Y:,.3f}") for n, X, Y in page.corners]
+    bound_lines = [_bound_lines(r, w) for r in page.boundaries]
+    bound_long = any(n > 3 for n in bound_lines) or sum(bound_lines) > 14
+    notes_long = bool(page.notes) and _text_h(_lines(page.notes, _notes_w() - 2, 7.5), 7.5) > 20.0
+    bound = [(r[0], _SEE_NEXT, _SEE_NEXT) for r in page.boundaries] if bound_long else list(page.boundaries)
+    heights = [6.0 * (1 if bound_long else n) for n in bound_lines]
+    y = MARGIN + 25 + sum(h for _, h in _info_rows(page)) + 3
+    n_rows = len(rows)
+    coord_row = 5.5 if n_rows <= 16 else 4.6
+    fixed = 45.0 + 3 + (6 + 6.0 + sum(heights) + 3) + (6 + coord_row + 3) + 16 + 24
+    room = max(1, int((_BOTTOM - y - fixed) / coord_row))        # corner rows in each of the two blocks
+    fits = n_rows <= 8 and n_rows <= room or n_rows > 8 and math.ceil(n_rows / 2) <= room
+    first = rows if fits else rows[:2 * max(1, room - 1)]        # a line is kept for "continued"
+    out = [{"first": True, "rows": first, "more": not fits, "bound": bound, "heights": heights, "notes": not notes_long}]
+    rest = rows[len(first):]
+    bound_rest = _split_boundaries(page.boundaries) if bound_long else []
+    bound_h = [max(6.0, _text_h(_bound_lines(r, w), 8.5)) for r in bound_rest]
+    notes_rest = page.notes.split("\n") if notes_long else []
+    # continuation sheets: boundaries, then notes, then corners
+    top = MARGIN + 25 + 6.5 + 3
+    limit = _BOTTOM - 20                                          # the signature line
+    cur, y = None, limit
+    i = 0
+    while i < len(bound_rest) or notes_rest or rest:
+        if cur is None:
+            cur = {"first": False, "rows": [], "bound": [], "heights": [], "notes_text": ""}
+            out.append(cur)
+            y = top
+        if i < len(bound_rest):
+            head = 0 if cur["bound"] else 12.0
+            if y + head + bound_h[i] > limit and y > top:
+                cur = None
+                continue
+            y += head + bound_h[i]
+            cur["bound"].append(bound_rest[i])
+            cur["heights"].append(bound_h[i])
+            i += 1
+        elif notes_rest:
+            take = []
+            used = 9.4
+            while notes_rest:
+                h = _lines(notes_rest[0], w - 4, 8.5) * 8.5 * 0.42
+                if y + used + h > limit and (take or y > top):
+                    break
+                used += h
+                take.append(notes_rest.pop(0))
+            if not take:
+                cur = None
+                continue
+            cur["notes_text"] = "\n".join(take)
+            cur["notes_h"] = used - 8.0
+            y += used
+        else:
+            per_block = int((limit - y - 6 - 6.0 - 3) / 6.0 * 1.0)
+            if per_block < 1:
+                cur = None
+                continue
+            cur["rows"], rest = rest[:2 * per_block], rest[2 * per_block:]
+            cur = None
+    return out
+
+
+def _title_block(painter, pen, page, sub_title=""):
     x0, w = MARGIN, A4_W - 2 * MARGIN
-    # title block
     y = MARGIN
     pen.box(x0, y, w, 22, fill=LIGHT, color=ACCENT, width=0.4)
     pen.text(x0 + w - 70, y + 2, 68, 8, page.office or "المكتب الهندسي", 11, True, "right", ACCENT)
-    pen.text(x0 + w - 70, y + 11, 68, 8, f"‎{page.date}‎", 8, False, "right")
-    pen.text(x0 + 40, y + 3, w - 110, 10, page.title, 15, True, "center", INK)
+    pen.text(x0 + w - 70, y + 11, 68, 8, f"\u200e{page.date}\u200e", 8, False, "right")
+    pen.text(x0 + 40, y + 3, w - 110, 10, page.title + sub_title, 15, True, "center", INK)
     pen.text(x0 + 40, y + 13, w - 110, 7, page.crs, 7.5, False, "center", INK, rtl=False)
     qr = _qr_image(page.qr_text) if page.qr_text else None
     if qr is not None:
         painter.drawImage(pen.r(x0 + 2, y + 1, 20, 20), qr)
-    y += 25
+
+
+def _coord_table(pen, y, rows, row_h):
+    """Corner rows in one or two blocks, the first on the right. Returns the bottom y."""
+    x0, w = MARGIN, A4_W - 2 * MARGIN
+    half = math.ceil(len(rows) / 2)
+    blocks = [rows] if len(rows) <= 8 else [rows[:half], rows[half:]]
+    bw = w if len(blocks) == 1 else (w - 4) / 2
+    bottoms = []
+    for i, b in enumerate(blocks):
+        bx = x0 + w - (i + 1) * bw - (4 * i if i else 0)
+        bottoms.append(_table(pen, bx, y, bw, _COORD_HEAD, b, [0.2, 0.4, 0.4], row_h, 8.0, [False, False, False]))
+    return max(bottoms)
+
+
+def _page_line(pen, page_no, pages):
+    x0, w = MARGIN, A4_W - 2 * MARGIN
+    pen.line(x0, A4_H - MARGIN - 4, x0 + w, A4_H - MARGIN - 4)
+    pen.text(x0, A4_H - MARGIN - 4, w / 2, 4, f"{page_no} / {pages}", 7, False, "left", GRID, rtl=False)
+    pen.text(x0 + w / 2, A4_H - MARGIN - 4, w / 2, 4, "أُعدّ ببرنامج Biruni GIS", 7, False, "right", GRID)
+
+
+def _draw_continuation(painter, pen, page, sheet, page_no, pages):
+    x0, w = MARGIN, A4_W - 2 * MARGIN
+    _title_block(painter, pen, page, " (تتمة)")
+    y = MARGIN + 25
+    label, value = page.info[0] if page.info else ("", "")
+    pen.box(x0, y, w, 6.5)
+    pen.box(x0 + w - _INFO_LABEL, y, _INFO_LABEL, 6.5, fill=LIGHT)
+    pen.text(x0 + w - _INFO_LABEL + 1, y, _INFO_LABEL - 2, 6.5, label, 8, True, "right")
+    pen.text(x0 + 1, y, w - _INFO_LABEL - 2, 6.5, value, 8.5, False, "right")
+    y += 9.5
+    if sheet["bound"]:
+        pen.text(x0, y, w, 6, "بيان الحدود والأطوال", 9.5, True, "right", ACCENT)
+        y = _table(pen, x0, y + 6, w, _BOUND_HEAD, sheet["bound"], _BOUND_W, 6.0, 8.5, [True, False, True],
+                   sheet["heights"]) + 3
+    if sheet["notes_text"]:
+        h = sheet["notes_h"]
+        pen.text(x0, y, w, 6, "ملاحظات", 9.5, True, "right", ACCENT)
+        pen.box(x0, y + 6, w, h)
+        pen.text(x0 + 2, y + 6, w - 4, h, sheet["notes_text"], 8.5, False, "right")
+        y += 6 + h + 2
+    if sheet["rows"]:
+        pen.text(x0, y, w, 6, "جدول إحداثيات نقاط القطعة (تتمة)", 9.5, True, "right", ACCENT)
+        _coord_table(pen, y + 6, sheet["rows"], 6.0)
+    foot = A4_H - MARGIN - 22
+    pen.text(x0 + w - 110, foot, 110, 6, "المهندس المساح: " + (page.engineer or ""), 8.5, True, "right")
+    pen.text(x0 + w - 110, foot + 8, 110, 6, "التوقيع: ..............................", 8.5, False, "right")
+    pen.box(x0, foot, 48, 16, color=GRID)
+    pen.text(x0, foot + 1, 48, 5, "ختم المكتب", 8, True, "center", GRID)
+    _page_line(pen, page_no, pages)
+
+
+def draw_page(painter, page, dpmm, page_no=1, pages=1, sheet=None):
+    """One sheet of a parcel (``sheet``: an entry of ``sheets(page)``; the first one when not given)."""
+    sheet = sheet or sheets(page)[0]
+    pen = _Pen(painter, dpmm)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+    if not sheet["first"]:
+        _draw_continuation(painter, pen, page, sheet, page_no, pages)
+        return
+    x0, w = MARGIN, A4_W - 2 * MARGIN
+    _title_block(painter, pen, page)
+    y = MARGIN + 25
     # parcel data, two pairs per row
-    info = list(page.info)
-    rows = [info[i:i + 2] for i in range(0, len(info), 2)]
     half = w / 2
-    for row in rows:
+    for row, rh in _info_rows(page):
         for j, (label, value) in enumerate(row):
             bx = x0 + w - (j + 1) * half
-            pen.box(bx, y, half, 6.5)
-            pen.box(bx + half - 30, y, 30, 6.5, fill=LIGHT)
-            pen.text(bx + half - 29, y, 28, 6.5, label, 8, True, "right")
-            pen.text(bx + 1, y, half - 32, 6.5, value, 8.5, False, "right")
-        y += 6.5
+            pen.box(bx, y, half, rh)
+            pen.box(bx + half - _INFO_LABEL, y, _INFO_LABEL, rh, fill=LIGHT)
+            pen.text(bx + half - 29, y, 28, rh, label, 8, True, "right")
+            pen.text(bx + 1, y, half - 32, rh, value, 8.5, False, "right")
+        y += rh
     y += 3
     # sketch: whatever height is left once the tables below have their room
     n_rows = len(page.corners)
-    per_block = n_rows if n_rows <= 8 else math.ceil(n_rows / 2)
+    rows = sheet["rows"]
+    per_block = len(rows) if len(rows) <= 8 else math.ceil(len(rows) / 2)
     coord_row = 5.5 if n_rows <= 16 else 4.6
-    below = (6 + 6.0 * (1 + len(page.boundaries)) + 3) + (6 + coord_row * (1 + per_block) + 3) + 16 + 30
-    sketch_h = max(45.0, min(100.0, A4_H - MARGIN - 6 - y - 3 - below))
+    more = 5.0 if sheet["more"] else 0.0
+    below = (6 + 6.0 + sum(sheet["heights"]) + 3) + (6 + coord_row * (1 + per_block) + more + 3) + 16 + 24
+    sketch_h = max(45.0, min(100.0, _BOTTOM - y - 3 - below))
     _sketch(pen, page, x0, y, w, sketch_h)
     y += sketch_h + 3
     # boundaries
     pen.text(x0, y, w, 6, "بيان الحدود والأطوال", 9.5, True, "right", ACCENT)
-    y = _table(pen, x0, y + 6, w, ["الاتجاه", "الطول (م)", "الحد / المجاور"], page.boundaries,
-               [0.14, 0.18, 0.68], 6.0, 8.5, [True, False, True]) + 3
+    y = _table(pen, x0, y + 6, w, _BOUND_HEAD, sheet["bound"], _BOUND_W, 6.0, 8.5, [True, False, True],
+               sheet["heights"]) + 3
     # corner coordinates, in one or two blocks
     pen.text(x0, y, w, 6, "جدول إحداثيات نقاط القطعة", 9.5, True, "right", ACCENT)
-    y += 6
-    rows = [(str(n), f"{X:,.3f}", f"{Y:,.3f}") for n, X, Y in page.corners]
-    blocks = [rows] if len(rows) <= 8 else [rows[:math.ceil(len(rows) / 2)], rows[math.ceil(len(rows) / 2):]]
-    bw = w if len(blocks) == 1 else (w - 4) / 2
-    row_h = coord_row
-    bottoms = []
-    for i, b in enumerate(blocks):
-        bx = x0 + w - (i + 1) * bw - (4 * i if i else 0)
-        bottoms.append(_table(pen, bx, y, bw, ["النقطة", "الشرقي (E)", "الشمالي (N)"], b, [0.2, 0.4, 0.4],
-                              row_h, 8.0, [False, False, False]))
-    y = max(bottoms) + 3
+    y = _coord_table(pen, y + 6, rows, coord_row)
+    if sheet["more"]:
+        pen.text(x0, y, w, 5, f"تتمة النقاط ({n_rows - len(rows)}) في الصفحة التالية", 8, True, "right", ACCENT)
+        y += 5
+    y += 3
     # area
     pen.box(x0, y, w, 13, fill=LIGHT, color=ACCENT, width=0.35)
     pen.text(x0 + 2, y + 0.5, w - 4, 6, f"المساحة: {page.area:,.2f} م²", 10, True, "right", INK)
@@ -288,12 +466,11 @@ def draw_page(painter, page, dpmm, page_no=1, pages=1):
     pen.box(x0 + stamp_w + 2, foot_top, notes_w, foot_h, color=GRID)
     pen.text(x0 + stamp_w + 3, foot_top + 1, notes_w - 2, 5, "ملاحظات", 8, True, "right", ACCENT)
     if page.notes:
-        pen.text(x0 + stamp_w + 3, foot_top + 6, notes_w - 2, foot_h - 7, page.notes, 7.5, False, "right")
+        pen.text(x0 + stamp_w + 3, foot_top + 6, notes_w - 2, foot_h - 7,
+                 page.notes if sheet["notes"] else _SEE_NEXT, 7.5, False, "right")
     pen.box(x0, foot_top, stamp_w, foot_h, color=GRID)
     pen.text(x0, foot_top + 1, stamp_w, 5, "ختم المكتب", 8, True, "center", GRID)
-    pen.line(x0, A4_H - MARGIN - 4, x0 + w, A4_H - MARGIN - 4)
-    pen.text(x0, A4_H - MARGIN - 4, w / 2, 4, f"{page_no} / {pages}", 7, False, "left", GRID, rtl=False)
-    pen.text(x0 + w / 2, A4_H - MARGIN - 4, w / 2, 4, "أُعدّ ببرنامج Biruni GIS", 7, False, "right", GRID)
+    _page_line(pen, page_no, pages)
 
 
 def write_pdf(path, pages, title="", creator="Biruni GIS"):
@@ -306,16 +483,17 @@ def write_pdf(path, pages, title="", creator="Biruni GIS"):
     painter = QPainter(writer)
     try:
         dpmm = writer.width() / A4_W
-        for i, page in enumerate(pages):
+        planned = [(page, sheet) for page in pages for sheet in sheets(page)]
+        for i, (page, sheet) in enumerate(planned):
             if i:
                 writer.newPage()
-            draw_page(painter, page, dpmm, i + 1, len(pages))
+            draw_page(painter, page, dpmm, i + 1, len(planned), sheet)
     finally:
         painter.end()
     return path
 
 
-def render_png(path, page, dpi=110):
+def render_png(path, page, dpi=110, sheet=0):
     """The same page as a picture (previews and checks)."""
     dpmm = dpi / 25.4
     img = QImage(int(A4_W * dpmm), int(A4_H * dpmm), QImage.Format.Format_RGB32)
@@ -324,7 +502,8 @@ def render_png(path, page, dpi=110):
     img.fill(QColor("white"))
     painter = QPainter(img)
     try:
-        draw_page(painter, page, dpmm)
+        planned = sheets(page)
+        draw_page(painter, page, dpmm, sheet + 1, len(planned), planned[sheet])
     finally:
         painter.end()
     img.save(path)
