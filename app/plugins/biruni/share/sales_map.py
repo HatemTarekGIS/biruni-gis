@@ -29,6 +29,7 @@ from .. import i18n
 from ..arabic_text import normalise
 from ..i18n import tr
 from ..version import APP_NAME
+from .columns import marked
 from .webmap import BASEMAPS, WEB_DIR
 
 FORMAT = "biruni-sales-status"
@@ -376,14 +377,22 @@ class SalesMapResult:
 
 def export_sales_map(layer, path, number_field, status_field=None, price_field=None, area_field=None,
                      notes_field=None, table=None, sheet=None, title="", phone="", currency="", basemap="osm",
-                     show_prices=True, editor=False, map_id=None, project=None):
-    """Write the sales page (and, with editor=True, the editor copy next to it). Returns a SalesMapResult."""
+                     show_prices=True, editor=False, map_id=None, project=None, show_notes=False):
+    """Write the sales page (and, with editor=True, the editor copy next to it). Returns a SalesMapResult.
+    show_notes: the notes go to the buyers too; the editor copy always has them."""
+    private = marked(layer) & {number_field, status_field, price_field, area_field, notes_field} \
+        if isinstance(layer, QgsVectorLayer) else set()
+    if private:
+        raise ValueError(tr("These columns are marked personal and cannot be published: {c}. Nothing was written. "
+                            "Choose other columns.").format(c=", ".join(sorted(private))))
     data = collect(layer, number_field, status_field, price_field, area_field, notes_field, table, sheet, project)
     if not data.plots:
         raise ValueError(tr("The layer has no plots with a number."))
     map_id = map_id if map_id and ID_RE.match(map_id) else uuid.uuid4().hex[:16]
     digits = sales_phone(phone)
     plots = data.plots if show_prices else [dict(p, p=None) for p in data.plots]
+    if not show_notes:
+        plots = [dict(p, t="") for p in plots]
     b = data.bounds
     bases = {"osm": BASEMAPS["osm"], "satellite": SATELLITE}
     payload = {

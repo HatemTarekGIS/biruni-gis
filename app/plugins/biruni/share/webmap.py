@@ -13,7 +13,7 @@ from qgis.PyQt.QtCore import QDate, QDateTime, QTime
 from .. import i18n, safe_files
 from ..i18n import tr
 from ..version import APP_NAME
-from .columns import limits
+from .columns import limits, published_fields
 from .styles import ExpressionEvaluator, LayerStyler, geometry_kind, label_expression
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "resources", "web")
@@ -69,7 +69,7 @@ def popup_fields(layer, chosen=None):
 def _layer_data(layer, project, simplify_m=0.0, labels=True, extent=None, chosen=None, notes=None):
     kind = geometry_kind(layer)
     xform = QgsCoordinateTransform(layer.crs(), WGS84, project.transformContext())
-    fields = popup_fields(layer, chosen)
+    fields = popup_fields(layer, set(published_fields(layer, chosen)))
     labels_ok, legend_ok, said = limits(layer, chosen)
     labels = labels and labels_ok
     label_of = ExpressionEvaluator(layer, label_expression(layer) if labels else None)
@@ -110,7 +110,7 @@ def _layer_data(layer, project, simplify_m=0.0, labels=True, extent=None, chosen
             feats.append({"type": "Feature", "properties": props, "geometry": json.loads(g.asJson(6))})
         legend = styler.legend()
         styles = styler.styles
-    if len(legend or ()) > 1 and not legend_ok:
+    if not legend_ok:      # also a single entry: its text may be a value
         legend = []
     if n_labels >= MAX_LABELS:
         said = said + [tr("{name}: only the first {n} labels were written.").format(name=layer.name(), n=MAX_LABELS)]

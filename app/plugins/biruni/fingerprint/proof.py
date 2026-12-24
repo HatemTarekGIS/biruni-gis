@@ -19,6 +19,7 @@ import datetime as dt
 
 from qgis.core import QgsFeatureRequest, QgsGeometry, QgsRectangle, QgsWkbTypes
 
+from ..share.columns import marked
 from . import core
 
 KIND = "biruni-area-proof"
@@ -68,6 +69,8 @@ def prove(layer, area, tolerance, cert=None, index=0, feedback=None):
         t = core.build(layer, feedback=feedback, commit=True, sums=True)     # as a certificate is made
         name = layer.name()
         layers, made, index = [core.code_part(core.certificate([(name, t)])["layers"][0])], None, 0
+    if {n.lower() for n in marked(layer)} & set(t.fields):     # the proof shows every column of the features inside
+        raise core.FingerprintError("personal")
     step = t.step
     _inner_g, eng = _inner(area, tolerance)
     lower = {f.name().lower(): i for i, f in enumerate(layer.fields())}

@@ -7,7 +7,7 @@ from osgeo import ogr, osr
 from qgis.core import QgsCoordinateTransform, QgsFeatureRequest, QgsGeometry, QgsVectorLayer, QgsWkbTypes
 
 from ..i18n import tr
-from .columns import expression_allowed
+from .columns import allowed_names, expression_allowed
 from .styles import ExpressionEvaluator, LayerStyler, geometry_kind, label_expression
 from .webmap import WGS84, json_value
 
@@ -77,11 +77,12 @@ def export_kmz(layers, path, project=None, fields=None, notes=None):
             out.CreateField(ogr.FieldDefn("Name", ogr.OFTString))
             used = {"name", "description"}
             chosen = (fields or {}).get(lyr.id())
+            allowed = allowed_names(lyr, chosen)
             cols = []
             for i, fld in enumerate(lyr.fields()):
                 if i in set(lyr.dataProvider().pkAttributeIndexes()) and lyr.providerType() == "ogr":
                     continue
-                if lyr.editorWidgetSetup(i).type() == "Hidden" or (chosen is not None and fld.name() not in chosen):
+                if lyr.editorWidgetSetup(i).type() == "Hidden" or fld.name() not in allowed:
                     continue
                 col = _field_name(fld.name(), used)
                 out.CreateField(ogr.FieldDefn(col, ogr.OFTString))
@@ -89,7 +90,8 @@ def export_kmz(layers, path, project=None, fields=None, notes=None):
             defn = out.GetLayerDefn()
             xform = QgsCoordinateTransform(lyr.crs(), WGS84, project.transformContext())
             naming = _name_expression(lyr)
-            if naming and chosen is not None and not expression_allowed(naming, lyr, set(chosen)):
+            every = chosen is None and allowed >= set(lyr.fields().names())
+            if naming and not every and not expression_allowed(naming, lyr, allowed):
                 naming = None
                 if notes is not None:
                     notes.append(tr("{name}: the labels show a column that is not published, so they were left out.")

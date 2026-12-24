@@ -54,7 +54,7 @@ class SendForReviewDialog(_ShareDialog):
         self._buttons(tr("Create"))
 
     def options(self):
-        opts = {"labels": self.labels.isChecked()}
+        opts = {"labels": self.labels.isChecked(), "fields": self.layers.fields(), "notes": self.notes}
         if self.view_only.isChecked():
             canvas = self.iface.mapCanvas()
             opts["extent"] = QgsReferencedRectangle(canvas.extent(), canvas.mapSettings().destinationCrs())
@@ -91,6 +91,7 @@ class SendForReviewDialog(_ShareDialog):
                                 tr("The web map is {mb} MB - it may open slowly on phones. Simplify the shapes or "
                                    "publish fewer features to make it smaller.").format(mb=round(size)))
         self._log("review_send", os.path.basename(path), len(layers), path)
+        self._say_notes()
         QgsProject.instance().writeEntry("biruni", "review/last_id", review_id)
         QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.dirname(path)))
         QMessageBox.information(

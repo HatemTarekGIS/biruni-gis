@@ -16,6 +16,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QDateTimeEdit, QD
 
 from .. import background, theme, widgets
 from ..i18n import is_rtl, tr
+from ..share.columns import marked, marks, set_marks
 from ..version import APP_NAME
 from . import branch, live
 from .store import Diwan, DiwanError, wkb_of
@@ -413,6 +414,7 @@ class DiwanDock(QDockWidget):
                     f.setAttribute(i, plain_value(value))
             feats.append(f)
         mem.dataProvider().addFeatures(feats)
+        set_marks(mem, marks(lyr))      # the past of a layer keeps its personal marks
         mem.setReadOnly(True)
         QgsProject.instance().addMapLayer(mem)
         self.iface.messageBar().pushInfo(APP_NAME, tr("{n} features as they were on {t} (a read-only layer).").format(
@@ -431,12 +433,15 @@ class DiwanDock(QDockWidget):
             path += ".shp"
         try:
             with Diwan(found[0]) as d:
-                n = d.export(found[1], path)
+                private = marked(lyr)
+                n = d.export(found[1], path, leave_out=private)
         except (DiwanError, RuntimeError) as e:
             QMessageBox.warning(self, APP_NAME, str(e))
             return
-        self.iface.messageBar().pushSuccess(APP_NAME, tr("{n} features exported with their identities to {f}.").format(
-            n=n, f=os.path.basename(path)))
+        text = tr("{n} features exported with their identities to {f}.").format(n=n, f=os.path.basename(path))
+        if private:
+            text += " " + tr("Left out, marked personal: {c}.").format(c=", ".join(sorted(private)))
+        self.iface.messageBar().pushSuccess(APP_NAME, text)
 
     def bring_back(self):
         lyr = self.layer()

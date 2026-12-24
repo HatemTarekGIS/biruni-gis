@@ -76,12 +76,11 @@ def build(svc, s, wid):
     w = next((x for x in d.get("widgets") or [] if x.get("id") == wid), None)
     if w is None or w.get("type") != "map":
         return {"t": "show_err", "why": "no film"}
-    if s.card is not None:
-        from . import model
+    from . import model
 
-        if wid not in model.allowed(d, s.card):
-            return {"t": "show_err", "why": "no film"}
-    hide = set((s.card or {}).get("hide") or ())
+    if wid not in model.allowed(d, s.card, svc.project):
+        return {"t": "show_err", "why": "no film"}
+    hide = model.hidden_for(s.card, model.sources_of(d, w), model.private_of(d, svc.project))
     res, _eff = svc._result(s)
     md = (res.get("widgets") or {}).get(wid) or {}
     layers = md.get("layers") if isinstance(md.get("layers"), list) else None

@@ -1,7 +1,13 @@
-"""Labels and legend texts are values too: do they show a column that is not to be shown? Used by everything that
-publishes a layer with some of its columns left out (map service, Publish My Map, See My Map).
+"""Which columns of a layer may leave this PC. Every publisher asks here (published_fields / allowed_names), and
+labels and legend texts are values too, so they are checked against the same answer (limits).
+
+The user's marks are kept with the layer: {column: true (personal, never leaves) / false (not personal)}. A column
+without a mark is personal when it looks so (pubmap.build.fields_of): the column pickers leave it unticked, and it
+leaves only when the user ticks it.
 """
-from qgis.core import (QgsExpression, QgsFeatureRequest, QgsRenderContext, QgsRuleBasedLabeling,
+import json
+
+from qgis.core import (QgsExpression, QgsFeatureRequest, QgsProject, QgsRenderContext, QgsRuleBasedLabeling,
                        QgsVectorLayerSimpleLabeling)
 
 from ..i18n import tr
@@ -12,6 +18,64 @@ _INDIRECT = {"env", "eval", "eval_template", "attribute", "attributes", "represe
              "relation_aggregate", "overlay_intersects", "overlay_contains", "overlay_crosses", "overlay_equals",
              "overlay_touches", "overlay_disjoint", "overlay_within", "overlay_nearest", "raster_value", "from_json",
              "json_to_map", "decode_uri", "layer_property", "lookup", "@feature"}
+
+
+MARKS = "biruni/personal"      # layer custom property, saved in the project with the layer
+
+
+def _own_marks(layer):
+    try:
+        d = json.loads(layer.customProperty(MARKS) or "{}")
+        return {str(k): bool(v) for k, v in d.items()}
+    except (TypeError, ValueError, AttributeError, RecursionError):
+        return {}
+
+
+def _data_of(layer):
+    return layer.providerType(), layer.source().split("|subset=")[0]
+
+
+def marks(layer):
+    """{column: personal} as the user marked them, on this layer or on another one that shows the same data."""
+    out = _own_marks(layer)
+    for other in QgsProject.instance().mapLayers().values():
+        if other.id() != layer.id() and other.customProperty(MARKS) and _data_of(other) == _data_of(layer):
+            for name, personal in _own_marks(other).items():
+                out[name] = personal or out.get(name, False)
+    return out
+
+
+def set_marks(layer, changes):
+    """changes: {column: True (personal) / False (not personal) / None (no mark)}."""
+    now = _own_marks(layer)
+    for name, personal in changes.items():
+        if personal is None:
+            now.pop(name, None)
+        else:
+            now[name] = bool(personal)
+    if now != _own_marks(layer):
+        layer.setCustomProperty(MARKS, json.dumps(now, ensure_ascii=False, sort_keys=True))
+        QgsProject.instance().setDirty(True)
+
+
+def marked(layer):
+    """The columns the user marked personal: they never leave, ticked or not."""
+    return {name for name, personal in marks(layer).items() if personal}
+
+
+def allowed_names(layer, chosen):
+    """Every column whose values may show (popups, labels, titles, legend texts): chosen (None: all of them), never
+    a marked one."""
+    return set(layer.fields().names() if chosen is None else chosen) - marked(layer)
+
+
+def published_fields(layer, chosen):
+    """The columns a publisher writes, in the layer's order: chosen (None: all) less those kept back, those the
+    attribute form hides and the file's own key."""
+    from .webmap import popup_fields
+
+    allowed = allowed_names(layer, chosen)
+    return [layer.fields()[i].name() for i, _t in popup_fields(layer, allowed)]
 
 
 def _columns(expression, layer):
@@ -76,11 +140,11 @@ def legend_allowed(layer, chosen):
 
 
 def limits(layer, chosen):
-    """What else must stay out when only `chosen` columns are published. chosen None: every column is.
+    """What else must stay out when only `chosen` columns are published (None: all but the marked ones).
     -> (labels may be shown, legend texts may be shown, [what to tell the user])"""
-    if chosen is None:
+    if chosen is None and not marked(layer):
         return True, True, []
-    chosen, notes = set(chosen), []
+    chosen, notes = allowed_names(layer, chosen), []
     labels, legend = labels_allowed(layer, chosen), legend_allowed(layer, chosen)
     if not labels:
         notes.append(tr("{name}: the labels show a column that is not published, so they were left out.")

@@ -51,8 +51,9 @@ class TotalsDialog(QDialog):
         v = QVBoxLayout(self)
         intro = QLabel(tr("A proof of how many features an area has, their area or length and the totals of their "
                           "numeric fields, without the features: the parts of the data all inside the area are given "
-                          "by their sums only, and only the features on its edge show their shape. Anyone checks it "
-                          "from the file alone, against the code of the delivery certificate."))
+                          "by their sums only, features near its edge carry their own numbers, and those crossing it "
+                          "show their shape. Anyone checks it from the file alone, against the code of the delivery "
+                          "certificate."))
         intro.setWordWrap(True)
         v.addWidget(intro)
         form = QFormLayout()
@@ -86,8 +87,9 @@ class TotalsDialog(QDialog):
         row.addWidget(pick)
         form.addRow(tr("Delivery certificate"), row)
         v.addLayout(form)
-        note = QLabel(tr("The totals of every numeric field are in the proof, square by square (not feature by "
-                         "feature)."))
+        note = QLabel(tr("The proof carries every numeric field: totals for the parts all inside the area, and the "
+                         "numbers of single features near its edge. Do not share it if one feature's numbers are "
+                         "private."))
         note.setWordWrap(True)
         v.addWidget(note)
         self.out = QLabel("")
@@ -140,6 +142,9 @@ class TotalsDialog(QDialog):
             pr = totals.prove_totals(data, area, tol, self.cert, index)
         except core.FingerprintError as e:
             msg = str(e)
+            if msg == "personal":
+                msg = tr("This layer has numeric columns marked personal, and this proof would carry their values. "
+                         "Nothing was written.")
             if msg == "old certificate":
                 msg = tr("This certificate was made by an older version, without the sums a totals proof needs: "
                          "make a new certificate of the layer.")

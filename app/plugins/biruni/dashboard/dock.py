@@ -14,7 +14,7 @@ from qgis.PyQt.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QDockWidg
                                  QVBoxLayout, QWidget)
 
 from ..i18n import tr
-from . import model
+from . import model, private_note
 
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
 MAX_ZONE_POINTS = 400        # a zone is simplified to keep the link (and its QR code) short
@@ -68,6 +68,11 @@ def all_fields(d):
                 if f.name() not in out:
                     out.append(f.name())
     return out
+
+
+def locked_fields(d):
+    """The columns no card can show: the dashboard's personal list and the user's marks."""
+    return {n for names in model.private_of(d).values() for n in names}
 
 
 def personal_fields(d):
@@ -183,12 +188,15 @@ class CardDialog(QDialog):
         g.setToolTip(tr("Tick the fields this card must not show."))
         gl = QVBoxLayout(g)
         self.hidden_list = QListWidget()
-        personal = personal_fields(d)
+        personal, locked = personal_fields(d), locked_fields(d)
         for name in all_fields(d):
             it = QListWidgetItem(name)
             it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            it.setCheckState(Qt.CheckState.Checked if name in personal else Qt.CheckState.Unchecked)
-            if name in personal:
+            it.setCheckState(Qt.CheckState.Checked if name in personal | locked else Qt.CheckState.Unchecked)
+            if name in locked:
+                it.setFlags(it.flags() & ~Qt.ItemFlag.ItemIsEnabled)
+                it.setToolTip(tr("marked personal"))
+            elif name in personal:
                 it.setToolTip(tr("It looks personal, so it is hidden unless you untick it."))
             self.hidden_list.addItem(it)
         self.hidden_list.setMaximumHeight(120)
@@ -729,7 +737,15 @@ class DashboardDock(QDockWidget):
         self.list.blockSignals(False)
         self._selected()
 
+    def _say_private(self):
+        d = self.current()
+        text = private_note.news(d) if d else ""
+        bar = getattr(getattr(self.plugin, "iface", None), "messageBar", None)
+        if text and bar is not None:
+            bar().pushWarning(APP_NAME, text)
+
     def _selected(self, *_a):
+        self._say_private()
         self._fill_cards(self.sharing.viewers() if self.sharing is not None else [])
         has = self.current() is not None
         for b in (self.share_b, self.tv_b):

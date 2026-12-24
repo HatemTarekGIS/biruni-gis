@@ -58,7 +58,11 @@ class Scope:
         return self.layers is None or layer.id() in self.layers
 
     def column(self, layer, name):
-        return self.layers is None or name in self.layers.get(layer.id(), ())
+        return name in self._shown(layer)
+
+    def shown_columns(self, layer):
+        """The columns whose values they may see: the chosen ones, never a personal one (share/columns.py)."""
+        return self._shown(layer)
 
     def title_allowed(self, layer):
         from ..share.columns import expression_allowed
@@ -66,7 +70,9 @@ class Scope:
         return expression_allowed(layer.displayExpression(), layer, self._shown(layer))
 
     def _shown(self, layer):
-        return set(layer.fields().names() if self.layers is None else self.layers.get(layer.id(), ()))
+        from ..share.columns import allowed_names
+
+        return allowed_names(layer, None if self.layers is None else self.layers.get(layer.id(), ()))
 
     def rect(self):
         return QgsRectangle(*self.area) if self.area else None
@@ -167,11 +173,13 @@ class ScopeDialog(QDialog):
                 continue
             known = now.layers is not None and lyr.id() in now.layers
             for d in fields_of(lyr):
-                it = QTreeWidgetItem(top, [d["title"] + ("  " + tr("(looks personal)") if d["personal"] else "")])
+                note = "(" + tr("marked personal") + ")" if d["locked"] else tr("(looks personal)")
+                it = QTreeWidgetItem(top, [d["title"] + ("  " + note if d["personal"] else "")])
                 it.setData(0, ROLE, d["name"])
                 it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                 ticked = now.column(lyr, d["name"]) if known else not d["personal"]
-                it.setCheckState(0, on if ticked else off)
+                it.setCheckState(0, on if ticked and not d["locked"] else off)
+                it.setDisabled(d["locked"])
 
     def scope(self):
         layers = {}

@@ -29,6 +29,7 @@ from qgis.PyQt.QtGui import QColor
 from .. import i18n
 from ..i18n import tr
 from ..version import APP_NAME
+from .columns import limits, published_fields
 from .styles import ExpressionEvaluator, LayerStyler, geometry_kind, label_expression
 from .webmap import BASEMAPS, MAX_LABELS, WEB_DIR, json_value, popup_fields
 
@@ -73,13 +74,15 @@ def status_labels():
 
 # ---- the review page --------------------------------------------------------------------------------------------
 
-def _layer_data(layer, project, labels=True, extent=None):
+def _layer_data(layer, project, labels=True, extent=None, chosen=None, notes=None):
     """The layer as GeoJSON (WGS84) with its style, popup values and a reference per feature."""
     kind = geometry_kind(layer)
     xform = QgsCoordinateTransform(layer.crs(), WGS84, project.transformContext())
-    fields = popup_fields(layer)
-    from .columns import labels_allowed
-    labels = labels and labels_allowed(layer, set(layer.fields().names()))
+    fields = popup_fields(layer, set(published_fields(layer, chosen)))
+    labels_ok, _legend_ok, said = limits(layer, chosen)      # the page has no legend
+    if notes is not None:
+        notes.extend(x for x in said if not labels_ok)
+    labels = labels and labels_ok
     label_of = ExpressionEvaluator(layer, label_expression(layer) if labels else None)
     request = QgsFeatureRequest()
     if extent is not None:
@@ -159,7 +162,8 @@ def export_review_page(layers, path, title="", instructions="", deadline=None, b
     """Write the review page for `layers` (vector layers, top of the map first). Returns (path, review_id).
 
     deadline: QDate, datetime.date or text (optional). options: labels (default True), extent
-    (QgsReferencedRectangle), project (QgsProject), review_id (to reissue a page of an existing review)."""
+    (QgsReferencedRectangle), project (QgsProject), review_id (to reissue a page of an existing review),
+    fields ({layer id: [columns to publish]}), notes (a list that gets what was left out)."""
     options = options or {}
     project = options.get("project") or QgsProject.instance()
     extent = options.get("extent")
@@ -173,7 +177,8 @@ def export_review_page(layers, path, title="", instructions="", deadline=None, b
         if extent is not None:
             rect = QgsCoordinateTransform(extent.crs(), lyr.crs(), project.transformContext()) \
                 .transformBoundingBox(extent)
-        data, b = _layer_data(lyr, project, options.get("labels", True), rect)
+        data, b = _layer_data(lyr, project, options.get("labels", True), rect,
+                              (options.get("fields") or {}).get(lyr.id()), options.get("notes"))
         out_layers.append(data)
         if not b.isNull():
             total.combineExtentWith(b)

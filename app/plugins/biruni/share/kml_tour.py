@@ -21,6 +21,8 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
 from ..i18n import tr
 from ..version import APP_NAME
 from .styles import ExpressionEvaluator, LayerStyler, geometry_kind, label_expression
+from ..pubmap.build import default_fields
+from .columns import allowed_names, expression_allowed, published_fields
 from .webmap import WGS84, json_value, popup_fields
 
 KML_NS = ('xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2" '
@@ -157,8 +159,13 @@ def build_tour_kml(layers, title="", fly_seconds=3.0, wait_seconds=2.0, tilt=45.
         if kind is None:
             continue
         xf = QgsCoordinateTransform(lyr.crs(), WGS84, project.transformContext())
-        name_of = ExpressionEvaluator(lyr, label_expression(lyr) or lyr.displayExpression() or None)
-        fields = popup_fields(lyr)
+        naming = label_expression(lyr) or lyr.displayExpression() or None
+        chosen = default_fields(lyr)     # there is no column picker here: what looks personal stays
+        allowed = allowed_names(lyr, chosen)
+        if naming and not allowed >= set(lyr.fields().names()) and not expression_allowed(naming, lyr, allowed):
+            naming = None
+        name_of = ExpressionEvaluator(lyr, naming)
+        fields = popup_fields(lyr, set(published_fields(lyr, chosen)))
         req = QgsFeatureRequest()
         if selected_only and lyr.selectedFeatureCount():
             req.setFilterFids(lyr.selectedFeatureIds())
