@@ -1,4 +1,5 @@
 """What the buttons, keys and menus of Map Stops do."""
+import html
 import os
 
 from qgis.core import Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsSettings
@@ -104,7 +105,8 @@ def go_history(plugin, step):
     def done():
         h.suspended -= 1
 
-    fly(canvas, centre, mupp, f.rot, min(450, setting("fly_ms")) if setting("fly") else 0, done, h)
+    # a flight replaced by another one gives its hold back too, or nothing is recorded any more
+    fly(canvas, centre, mupp, f.rot, min(450, setting("fly_ms")) if setting("fly") else 0, done, h, done)
     return True
 
 
@@ -190,7 +192,7 @@ class PhoneDialog(QDialog):
         from ..theme import TOKENS
 
         dim = TOKENS["dark" if self.palette().window().color().lightness() < 128 else "light"]["text_dim"]
-        name = QLabel(f"<b>{stop.name}</b>  <span style='color:{dim}'>{format_scale(stop.scale)}</span>")
+        name = QLabel(f"<b>{html.escape(stop.name)}</b>  <span style='color:{dim}'>{format_scale(stop.scale)}</span>")
         name.setAlignment(Qt.AlignmentFlag.AlignCenter)
         v.addWidget(name)
         row = QHBoxLayout()
@@ -300,7 +302,7 @@ def import_dialog(plugin):
     store = store_for(plugin)
     try:
         added = import_into(store, path, setting("scope"))
-    except (OSError, ValueError, KeyError) as e:
+    except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as e:
         _warn(plugin, tr("Could not import {file}: {e}").format(file=os.path.basename(path), e=e))
         return None
     _info(plugin, tr("Imported {n} saved views from {file}.").format(n=len(added), file=os.path.basename(path)),
