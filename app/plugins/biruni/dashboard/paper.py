@@ -21,6 +21,7 @@ import os
 import secrets
 import time
 
+from ..safe_write import safe_output
 from ..secure import crypto
 from . import cards
 
@@ -491,28 +492,45 @@ def render_png(p, layers, path=None, ppm=4.0, lang="ar", basemap=None):
     painter = QPainter(img)
     draw(painter, p, layers, ppm, lang, basemap)
     painter.end()
-    if path:
-        img.save(path, "PNG")
+    if path and not img.save(path, "PNG"):
+        raise _not_written(path)
     return img
+
+
+def _not_written(path):
+    from ..i18n import tr
+
+    return OSError(tr("{file} could not be written. Close it if it is open, or choose another folder.").format(
+        file=os.path.basename(path)))
 
 
 def render_pdf(p, layers, path, lang="ar", basemap=None, dpi=300):
     """The paper as a PDF page of its own size (vector drawing)."""
+    if os.path.exists(path) and not os.access(path, os.W_OK):
+        raise _not_written(path)        # a read-only file is one to keep
+    with safe_output(path) as out:      # the old sheet stays as it was unless the new one is complete
+        _write_pdf(p, layers, out.tmp, path, lang, basemap, dpi)
+    return path
+
+
+def _write_pdf(p, layers, tmp, path, lang, basemap, dpi):
     from qgis.PyQt.QtCore import QMarginsF, QSizeF
     from qgis.PyQt.QtGui import QPageLayout, QPageSize, QPainter, QPdfWriter
 
     w, h = p["page"]
-    pdf = QPdfWriter(path)
+    pdf = QPdfWriter(tmp)
     pdf.setResolution(dpi)
     ps = QPageSize(QSizeF(w, h), QPageSize.Unit.Millimeter, "", QPageSize.SizeMatchPolicy.ExactMatch)
     pdf.setPageLayout(QPageLayout(ps, QPageLayout.Orientation.Portrait, QMarginsF(0, 0, 0, 0),
                                   QPageLayout.Unit.Millimeter))
     pdf.setTitle(p.get("title") or "Biruni live printed map")
     pdf.setCreator("Biruni GIS")
-    painter = QPainter(pdf)
+    painter = QPainter()
+    if not painter.begin(pdf):
+        raise _not_written(path)
     draw(painter, p, layers, dpi / 25.4, lang, basemap)
-    painter.end()
-    return path
+    if not painter.end():
+        raise _not_written(path)
 
 
 # ---- the map of a dashboard ------------------------------------------------------------------------------------------
@@ -619,12 +637,12 @@ def make_paper(d, widget_id=None, size="A4", orient="landscape", project=None, p
         raise ValueError("the map is empty")
     p = make_passport(d.get("id"), w["id"], d.get("title") or w.get("title") or "", box, size, orient,
                       next_code(project), url_fn=url_fn)
-    save_passport(p, project)
     bm = basemap_image(p, project) if with_basemap else None
     if pdf_path:
         render_pdf(p, layers, pdf_path, lang, bm)
     if png_path:
         render_png(p, layers, png_path, 4.0, lang, bm)
+    save_passport(p, project)          # only a sheet that was really written gets a passport
     return p
 
 
@@ -697,7 +715,7 @@ def print_ui(plugin, dock=None):
                            (getattr(dock, "sharing", None) or None), lang) if where else None
         p = make_paper(d, wbox.currentData(), sbox.currentData(), obox.currentData(), pdf_path=path, lang=lang,
                        url_fn=url_fn)
-    except ValueError as e:
+    except (ValueError, OSError) as e:
         QMessageBox.warning(parent, tr("Live printed map"), str(e))
         return None
     QDesktopServices.openUrl(QUrl.fromLocalFile(path))

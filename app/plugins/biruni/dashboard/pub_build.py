@@ -578,10 +578,28 @@ def build(definition, key, seed, dash_id, rev, title="", by="", project=None, to
     pub["title"] = title
     pictures = sum(len(v.get("items") or []) for v in init.values() if isinstance(v, dict) and "total" in v and "items" in v)
     say(80, tr("Sealing the file…"))
-    parts = {"dash.json.gz": _gz({"v": 1, "def": pub, "plan": plan, "init": init, "meta": meta}), "xf.json.gz": _gz(xf)}
     info = {"v": 1, "title": title, "by": (by or "").strip()[:80], "made": meta["made"], "mode": xf["mode"], "k": k,
             "widgets": [x["id"] for x in pub["widgets"]]}
-    blob = pub_pack.pack_dashboard(parts, info, key, seed, dash_id, rev, exp, password)
+    xf_gz, smaller, cut = _gz(xf), list(MAX_MAP[1:]), 0
+    while True:
+        parts = {"dash.json.gz": _gz({"v": 1, "def": pub, "plan": plan, "init": init, "meta": meta}),
+                 "xf.json.gz": xf_gz}
+        try:
+            blob = pub_pack.pack_dashboard(parts, info, key, seed, dash_id, rev, exp, password)
+            break
+        except pub_pack.PackError as e:
+            if str(e) != "too large":
+                raise
+            done = False
+            while smaller and not done:          # the largest size of map that still changes something
+                n = smaller.pop(0)
+                done = _thin_maps(init, n)
+            if not done:
+                raise BuildError(tr("The dashboard is too large for one file. Remove a widget or filter the data, "
+                                    "then publish again. Nothing was published.")) from e
+            cut = n
+    if cut:
+        warnings.append(tr("To fit in one file, each layer of a map shows at most {n} of its features.").format(n=cut))
     if len(blob) > pub_pack.WARN_FILE:
         warnings.append(tr("The file is {n} MB: it will open slowly on phones with a weak connection.").format(
             n=round(len(blob) / 1e6, 1)))
@@ -589,6 +607,22 @@ def build(definition, key, seed, dash_id, rev, title="", by="", project=None, to
     listing = describe(d, project, include, srcs, left_out, totals_only, k, pictures, ignores)
     return {"data": blob, "size": len(blob), "pub": crypto.public_key(seed).hex(), "mode": xf["mode"], "k": k,
             "warnings": warnings, "listing": listing}
+
+
+def _thin_maps(init, n):
+    """Keep at most n features, evenly picked, in every map layer. -> True when something was left out."""
+    cut = False
+    for value in init.values():
+        if not isinstance(value, dict):
+            continue
+        for layer in value.get("layers") if isinstance(value.get("layers"), list) else [value]:
+            geo = layer.get("geojson") if isinstance(layer, dict) else None
+            feats = geo.get("features") if isinstance(geo, dict) else None
+            if feats and len(feats) > n:
+                step = len(feats) / n
+                geo["features"] = [feats[int(j * step)] for j in range(n)]
+                cut = True
+    return cut
 
 
 def describe(d, project, include, srcs, left_out, totals_only, k, thumbs=0, ignores=None):

@@ -34,7 +34,10 @@ if handler is not None:
         allowed = card.get("widgets")
         if allowed not in (None, "*"):
             papers = [p for p in papers if p.get("widget") in allowed]
-        session._out({"t": "paper_list", "papers": papers[:20]})
+        newest = {}       # codes come round again after 32 prints: the newest sheet of each code is the one known
+        for p in papers:
+            newest.setdefault(p.get("code"), p)
+        session._out({"t": "paper_list", "papers": list(newest.values())[:40]})
 
 
 ACTIONS = [("paper_print", "Print a live map", "scan", lambda plugin, dock: _paper.print_ui(plugin, dock))]
@@ -50,7 +53,7 @@ TEXTS = {
            "paper_unverified": "This paper was not signed by this dashboard's computer",
            "paper_tip": "Tap a parcel on the paper to see its details",
            "paper_demo_note": "Simulated camera: the same tracker locks onto the printed markers",
-           "paper_noprint": "No paper printed yet — the demo uses a paper made from this map",
+           "paper_unknown": "This sheet is not known. Print a new one from Biruni.", "paper_noprint": "No paper printed yet — the demo uses a paper made from this map",
            "paper_kind": "A live printed map from Biruni GIS",
            "paper_hint": "Point a phone camera at this paper to see it live", "paper_check": "Check code"},
     "ar": {"paper_btn": "الخريطة المطبوعة الحيّة", "paper_title": "الخريطة المطبوعة الحيّة",
@@ -63,7 +66,7 @@ TEXTS = {
            "paper_unverified": "هذه الورقة غير موقّعة من حاسوب هذه اللوحة",
            "paper_tip": "اضغط على قطعة في الورقة لترى تفاصيلها",
            "paper_demo_note": "كاميرا محاكاة: المتتبّع نفسه يثبت على العلامات المطبوعة",
-           "paper_noprint": "لم تُطبع ورقة بعد — يستخدم العرض ورقة من هذه الخريطة",
+           "paper_unknown": "هذه الورقة غير معروفة. اطبع ورقة جديدة من بيروني.", "paper_noprint": "لم تُطبع ورقة بعد — يستخدم العرض ورقة من هذه الخريطة",
            "paper_kind": "خريطة مطبوعة حيّة من بيروني",
            "paper_hint": "وجّه كاميرا الهاتف إلى هذه الورقة لتراها حيّة", "paper_check": "رمز التحقق"},
     "es": {"paper_btn": "Mapa impreso en vivo", "paper_title": "Mapa impreso en vivo",
@@ -76,7 +79,7 @@ TEXTS = {
            "paper_unverified": "Este papel no está firmado por el equipo de este panel",
            "paper_tip": "Toque una parcela del papel para ver sus datos",
            "paper_demo_note": "Cámara simulada: el mismo seguidor se fija en los marcadores impresos",
-           "paper_noprint": "Aún no se imprimió ningún papel: la demostración usa uno hecho con este mapa",
+           "paper_unknown": "Esta hoja no se reconoce. Imprima una nueva desde Biruni.", "paper_noprint": "Aún no se imprimió ningún papel: la demostración usa uno hecho con este mapa",
            "paper_kind": "Un mapa impreso en vivo de Biruni GIS",
            "paper_hint": "Apunte la cámara de un teléfono a este papel para verlo en vivo",
            "paper_check": "Código de verificación"},
@@ -90,7 +93,7 @@ TEXTS = {
            "paper_unverified": "Ce papier n'est pas signé par l'ordinateur de ce tableau de bord",
            "paper_tip": "Touchez une parcelle du papier pour voir ses détails",
            "paper_demo_note": "Caméra simulée : le même suivi s'accroche aux repères imprimés",
-           "paper_noprint": "Aucun papier imprimé : la démo utilise un papier fait de cette carte",
+           "paper_unknown": "Cette feuille n’est pas reconnue. Imprimez-en une nouvelle depuis Biruni.", "paper_noprint": "Aucun papier imprimé : la démo utilise un papier fait de cette carte",
            "paper_kind": "Une carte imprimée en direct de Biruni GIS",
            "paper_hint": "Pointez la caméra d'un téléphone vers ce papier pour le voir vivant",
            "paper_check": "Code de vérification"},
@@ -104,7 +107,7 @@ TEXTS = {
               "paper_unverified": "Este papel não foi assinado pelo computador deste painel",
               "paper_tip": "Toque num lote do papel para ver os detalhes",
               "paper_demo_note": "Câmera simulada: o mesmo rastreador trava nos marcadores impressos",
-              "paper_noprint": "Nenhum papel impresso ainda: a demonstração usa um feito com este mapa",
+              "paper_unknown": "Esta folha não é reconhecida. Imprima uma nova pelo Biruni.", "paper_noprint": "Nenhum papel impresso ainda: a demonstração usa um feito com este mapa",
               "paper_kind": "Um mapa impresso ao vivo do Biruni GIS",
               "paper_hint": "Aponte a câmera de um celular para este papel para vê-lo ao vivo",
               "paper_check": "Código de verificação"},
@@ -118,7 +121,7 @@ TEXTS = {
            "paper_unverified": "Bu kâğıt bu panonun bilgisayarınca imzalanmamış",
            "paper_tip": "Ayrıntılar için kâğıttaki bir parsele dokunun",
            "paper_demo_note": "Benzetilmiş kamera: aynı izleyici basılı işaretlere kilitlenir",
-           "paper_noprint": "Henüz kâğıt basılmadı: tanıtım bu haritadan yapılmış bir kâğıt kullanır",
+           "paper_unknown": "Bu kâğıt tanınmıyor. Biruni’den yeni bir tane yazdırın.", "paper_noprint": "Henüz kâğıt basılmadı: tanıtım bu haritadan yapılmış bir kâğıt kullanır",
            "paper_kind": "Biruni GIS'ten canlı basılı bir harita",
            "paper_hint": "Canlı görmek için telefon kamerasını bu kâğıda tutun", "paper_check": "Doğrulama kodu"},
     "fa": {"paper_btn": "نقشهٔ چاپی زنده", "paper_title": "نقشهٔ چاپی زنده",
@@ -131,7 +134,7 @@ TEXTS = {
            "paper_unverified": "این کاغذ با رایانهٔ این داشبورد امضا نشده است",
            "paper_tip": "برای دیدن جزئیات، روی قطعه‌ای در کاغذ بزنید",
            "paper_demo_note": "دوربین شبیه‌سازی‌شده: همان ردیاب روی نشانه‌های چاپی قفل می‌شود",
-           "paper_noprint": "هنوز کاغذی چاپ نشده — نمایش از کاغذی ساخته‌شده از این نقشه استفاده می‌کند",
+           "paper_unknown": "این برگه شناخته‌شده نیست. برگهٔ تازه‌ای از بیرونی چاپ کنید.", "paper_noprint": "هنوز کاغذی چاپ نشده — نمایش از کاغذی ساخته‌شده از این نقشه استفاده می‌کند",
            "paper_kind": "نقشهٔ چاپی زنده‌ای از Biruni GIS",
            "paper_hint": "دوربین تلفن را به این کاغذ بگیرید تا آن را زنده ببینید", "paper_check": "کد بررسی"},
 }
@@ -366,16 +369,19 @@ function pose(markers,p){const pm={};for(const m of p.m)pm[m[0]]=m;let pairs=[];
   sz/=pairs.length;if(we>Math.max(2.5,.06*sz))pairs=pairs.filter(q=>q!==worst);else break}
  let rms=0,n=0;for(const q of pairs)for(let i=0;i<4;i++){const r=app(H,q.src[i][0],q.src[i][1]);rms+=(r[0]-q.dst[i][0])**2+(r[1]-q.dst[i][1])**2;n++}
  return {H:H,n:pairs.length,ids:pairs.map(q=>q.id),rms:Math.sqrt(rms/n)}}
-function pickPaper(markers){const codes=markers.filter(m=>m.id>=FIXED).map(m=>m.id);
+function pickPaper(markers){const codes=markers.filter(m=>m.id>=FIXED).map(m=>m.id);PV.unknown=false;
  for(const c of codes){const p=PV.papers.find(x=>x.code===c);if(p)return p}
- if(PV.paper&&(!codes.length||codes.includes(PV.paper.code)))return PV.paper;return PV.papers[0]||PV.paper}
+ if(PV.paper&&(!codes.length||codes.includes(PV.paper.code)))return PV.paper;
+ /* never another sheet's map: with a code that is not ours, or no code and several sheets, there is no answer */
+ if(codes.length){PV.unknown=PV.papers.length>0;return null}return PV.papers.length===1?PV.papers[0]:null}
 /* one-euro filter (Casiez et al.) on the frame corners: still when held still, quick when moved */
 function OneEuro(minCut,beta){let x=null,dx=null,t0=0;const al=(c,dt)=>{const r=2*Math.PI*c*dt;return r/(r+1)};
  return {f:(v,t)=>{if(x===null||t-t0>.5){x=v.slice();dx=v.map(()=>0);t0=t;return x}const dt=Math.max(1e-3,t-t0);t0=t;
   const ad=al(1,dt);for(let i=0;i<v.length;i++){const d=(v[i]-x[i])/dt;dx[i]=dx[i]+ad*(d-dx[i]);const c=minCut+beta*Math.abs(dx[i]),a=al(c,dt);x[i]=x[i]+a*(v[i]-x[i])}return x},reset:()=>{x=null}}}
 const FILT=OneEuro(1.4,.018);
 function frameCorners(p){const f=p.frame;return [[f[0],f[1]],[f[2],f[1]],[f[2],f[3]],[f[0],f[3]]]}
-function track(markers,t){const p=pickPaper(markers);PV.seen=markers;if(!p){PV.Hraw=null;return null}PV.paper=p;
+function track(markers,t){const p=pickPaper(markers);PV.seen=markers;
+ if(!p){PV.Hraw=null;if(PV.unknown&&!(t-PV.unkT<4)){PV.unkT=t;msg(T('paper_unknown'),3500)}return null}PV.paper=p;
  const r=pose(markers,p);if(!r){PV.Hraw=null;return null}PV.Hraw=r.H;PV.lastSeen=t;PV.used=r.n;PV.rms=r.rms;
  const fc=frameCorners(p),v=[];for(const c of fc){const q=app(r.H,c[0],c[1]);v.push(q[0],q[1])}const s=FILT.f(v,t);
  const H=homog(fc,[[s[0],s[1]],[s[2],s[3]],[s[4],s[5]],[s[6],s[7]]]);if(H)PV.H=H;return PV.H}
@@ -722,6 +728,7 @@ BD.on('paper_list',m=>{const ps=Array.isArray(m.papers)?m.papers.filter(p=>p&&Ar
 BD.onBuild(()=>{init();const w=mapWidget(),b=$('paperBtn');if(w&&!b){BD.button('paperBtn',T('paper_btn'),'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 9h8v6H8z',()=>open(false))}else if(!w&&b)b.remove();
  if(PV.open){$('paperName').textContent=(BD.state.def||{}).title||'';kpis()}});
 BD.onData(()=>{if(PV.open){kpis();PV.featRev=-1}});
+BD.onLang(()=>BD.retitle('paperBtn',T('paper_btn')));
 BD.paper={scene:drawScene,detect:DET.detect,pose:pose,homog:homog,apply:app,inv:inv,open:open,close:close,demo:startDemo,camH:camH,renderPaper:renderPaper,
  makePassport:makePassport,layout:layout,state:PV,view:V,dict:DICT,measure:measure,shakeCam:shakeCam,setMode:setMode,setFrozen:setFrozen,
  stabBase:stabBase,warpTo:warpTo,toScreen:(x,y)=>{if(!V.bgOv)return null;const q=app(V.bgOv,x,y),r=V.cv.getBoundingClientRect();return [r.left+q[0]*r.width/V.cv.width,r.top+q[1]*r.height/V.cv.height]}};

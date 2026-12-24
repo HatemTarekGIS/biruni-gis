@@ -28,7 +28,13 @@ const HP=new URLSearchParams(location.hash.slice(1)),peers=new Map(),viewers=new
 function put(ch,o){try{if(ch.readyState!=='open')return;const s=JSON.stringify(o);
  if(s.length<=PART){ch.send(s);return}
  const id=Math.random().toString(36).slice(2),n=Math.ceil(s.length/PART);
- if(n>64)return;
+ if(n>64){
+  /* too large for one message (a viewer takes 64 parts at most): widgets go one by one, and what still does not
+     fit is named to the viewer instead of being dropped in silence */
+  const ids=o.t==='data'&&o.widgets?Object.keys(o.widgets):[];
+  if(ids.length>1){for(const k of ids)put(ch,Object.assign({},o,{widgets:{[k]:o.widgets[k]}}))}
+  else ch.send(JSON.stringify({t:'error',why:'toobig'}));
+  return}
  for(let i=0;i<n;i++)ch.send(JSON.stringify({t:'part',id:id,i:i,n:n,d:s.slice(i*PART,(i+1)*PART)}))}catch(e){}}
 async function onOffer(o){if(o.t!=='offer'||!o.sid||peers.has(o.sid))return;
  if(peers.size>=MAXV)return;

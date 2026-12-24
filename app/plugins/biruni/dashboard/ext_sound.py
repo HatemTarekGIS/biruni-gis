@@ -327,6 +327,7 @@ BD.on('sound_token',m=>{const p=payloadFor(String(m.token||''));if(!p)return;las
  const b=document.createElement('button');b.type='button';b.textContent=BD.t('ext_sound_again');b.onclick=()=>play(lastCode);box.appendChild(b);
  BD.sheet(BD.t('ext_sound_invite'),box);play(lastCode)});
 let inviteBtn=null;
+BD.onLang(()=>{BD.retitle('ext_sound_inv',BD.t('ext_sound_invite'));BD.retitle('ext_sound_lis',BD.t('ext_sound_listen'))});
 BD.onBuild(()=>{const st=BD.state;if(inviteBtn||window.__extLinkSnap)return;if(BD.transport!=='preview')return;
  inviteBtn=BD.button('ext_sound_inv',BD.t('ext_sound_invite'),ANT,()=>BD.send({t:'sound_token',minutes:120}))});
 

@@ -39,7 +39,7 @@ TEXTS = {
         "busy": "The computer is busy. Trying again…", "ended": "Sharing of this dashboard has ended.",
         "insecure": "This browser cannot open a secure direct link. Use a recent Chrome, Safari, Edge or Firefox.",
         "p2pfail": "This network does not allow a direct link to the computer. Try another network or Wi-Fi.",
-        "pcoff": "The computer is not answering. It may be off or no longer sharing.",
+        "toobig": "Too much data to send over this link. Show fewer features on the map.", "pcoff": "The computer is not answering. It may be off or no longer sharing.",
         "error": "Error: {why}", "hidden": "Hidden for privacy",
         "hiddenWhy": "Too few features to show this safely.", "hiddenItem": "hidden",
         "explain": "Behind this number", "features": "{n} features", "more": "More features are not listed.",
@@ -70,7 +70,7 @@ TEXTS = {
         "busy": "الحاسوب مشغول. جارٍ المحاولة مرة أخرى…", "ended": "انتهت مشاركة لوحة المعلومات هذه.",
         "insecure": "لا يستطيع هذا المتصفح فتح اتصال مباشر آمن. استخدم إصدارًا حديثًا من Chrome أو Safari أو Edge أو Firefox.",
         "p2pfail": "لا تسمح هذه الشبكة باتصال مباشر بالحاسوب. جرّب شبكة أخرى أو Wi-Fi.",
-        "pcoff": "الحاسوب لا يستجيب. ربما أُغلق أو أوقف المشاركة.",
+        "toobig": "البيانات أكبر من أن تُرسل عبر هذا الرابط. اعرض عناصر أقل على الخريطة.", "pcoff": "الحاسوب لا يستجيب. ربما أُغلق أو أوقف المشاركة.",
         "error": "خطأ: {why}", "hidden": "مخفي حفاظًا على الخصوصية",
         "hiddenWhy": "عدد المعالم أقل من أن يُعرض بأمان.", "hiddenItem": "مخفي",
         "explain": "ما وراء هذا الرقم", "features": "{n} معلمًا", "more": "توجد معالم أخرى غير مدرجة.",
@@ -101,7 +101,7 @@ TEXTS = {
         "busy": "El ordenador está ocupado. Reintentando…", "ended": "Se dejó de compartir este panel.",
         "insecure": "Este navegador no puede abrir un enlace directo seguro. Use un Chrome, Safari, Edge o Firefox reciente.",
         "p2pfail": "Esta red no permite un enlace directo con el ordenador. Pruebe otra red o Wi-Fi.",
-        "pcoff": "El ordenador no responde. Puede estar apagado o haber dejado de compartir.",
+        "toobig": "Demasiados datos para este enlace. Muestre menos elementos en el mapa.", "pcoff": "El ordenador no responde. Puede estar apagado o haber dejado de compartir.",
         "error": "Error: {why}", "hidden": "Oculto por privacidad",
         "hiddenWhy": "Hay muy pocos elementos para mostrarlo con seguridad.", "hiddenItem": "oculto",
         "explain": "Detrás de este número", "features": "{n} elementos", "more": "Hay más elementos sin listar.",
@@ -132,7 +132,7 @@ TEXTS = {
         "busy": "L'ordinateur est occupé. Nouvel essai…", "ended": "Le partage de ce tableau de bord est terminé.",
         "insecure": "Ce navigateur ne peut pas ouvrir de lien direct sécurisé. Utilisez un Chrome, Safari, Edge ou Firefox récent.",
         "p2pfail": "Ce réseau ne permet pas de lien direct avec l'ordinateur. Essayez un autre réseau ou le Wi-Fi.",
-        "pcoff": "L'ordinateur ne répond pas. Il est peut-être éteint ou ne partage plus.",
+        "toobig": "Trop de données pour ce lien. Affichez moins d’entités sur la carte.", "pcoff": "L'ordinateur ne répond pas. Il est peut-être éteint ou ne partage plus.",
         "error": "Erreur : {why}", "hidden": "Masqué pour la confidentialité",
         "hiddenWhy": "Trop peu d'entités pour l'afficher sans risque.", "hiddenItem": "masqué",
         "explain": "Derrière ce nombre", "features": "{n} entités", "more": "D'autres entités ne sont pas listées.",
@@ -163,7 +163,7 @@ TEXTS = {
         "busy": "O computador está ocupado. Tentando de novo…", "ended": "O compartilhamento deste painel terminou.",
         "insecure": "Este navegador não consegue abrir um link direto seguro. Use um Chrome, Safari, Edge ou Firefox recente.",
         "p2pfail": "Esta rede não permite um link direto com o computador. Tente outra rede ou Wi-Fi.",
-        "pcoff": "O computador não responde. Pode estar desligado ou ter parado de compartilhar.",
+        "toobig": "Dados demais para este link. Mostre menos feições no mapa.", "pcoff": "O computador não responde. Pode estar desligado ou ter parado de compartilhar.",
         "error": "Erro: {why}", "hidden": "Oculto por privacidade",
         "hiddenWhy": "Poucas feições para mostrar com segurança.", "hiddenItem": "oculto",
         "explain": "Por trás deste número", "features": "{n} feições", "more": "Há mais feições não listadas.",
@@ -194,7 +194,7 @@ TEXTS = {
         "busy": "Bilgisayar meşgul. Yeniden deneniyor…", "ended": "Bu panelin paylaşımı sona erdi.",
         "insecure": "Bu tarayıcı güvenli doğrudan bağlantı açamıyor. Güncel bir Chrome, Safari, Edge veya Firefox kullanın.",
         "p2pfail": "Bu ağ bilgisayarla doğrudan bağlantıya izin vermiyor. Başka bir ağ veya Wi-Fi deneyin.",
-        "pcoff": "Bilgisayar yanıt vermiyor. Kapalı olabilir ya da paylaşımı durdurmuş olabilir.",
+        "toobig": "Bu bağlantı için veri çok büyük. Haritada daha az öğe gösterin.", "pcoff": "Bilgisayar yanıt vermiyor. Kapalı olabilir ya da paylaşımı durdurmuş olabilir.",
         "error": "Hata: {why}", "hidden": "Gizlilik için gizlendi",
         "hiddenWhy": "Güvenle göstermek için çok az obje var.", "hiddenItem": "gizli",
         "explain": "Bu sayının arkasında", "features": "{n} obje", "more": "Listelenmeyen başka objeler var.",
@@ -225,7 +225,7 @@ TEXTS = {
         "busy": "رایانه مشغول است. تلاش دوباره…", "ended": "اشتراک این داشبورد پایان یافت.",
         "insecure": "این مرورگر نمی‌تواند پیوند مستقیم امن باز کند. از نسخهٔ تازهٔ Chrome، Safari، Edge یا Firefox استفاده کنید.",
         "p2pfail": "این شبکه اجازهٔ پیوند مستقیم با رایانه را نمی‌دهد. شبکهٔ دیگر یا Wi-Fi را امتحان کنید.",
-        "pcoff": "رایانه پاسخ نمی‌دهد. شاید خاموش است یا دیگر به اشتراک نمی‌گذارد.",
+        "toobig": "داده برای این پیوند بیش از حد بزرگ است. عوارض کمتری روی نقشه نشان دهید.", "pcoff": "رایانه پاسخ نمی‌دهد. شاید خاموش است یا دیگر به اشتراک نمی‌گذارد.",
         "error": "خطا: {why}", "hidden": "برای حفظ حریم خصوصی پنهان شد",
         "hiddenWhy": "تعداد عارضه‌ها برای نمایش امن کم است.", "hiddenItem": "پنهان",
         "explain": "پشت این عدد", "features": "{n} عارضه", "more": "عارضه‌های دیگری فهرست نشده‌اند.",
@@ -753,7 +753,10 @@ function setLang(l){LANG=l;T=Object.assign({},ALL.en,ALL[l]||{});RTL=(l==='ar'||
  h.lang=l.replace('_','-');h.dir=RTL?'rtl':'ltr';for(const k in NF)delete NF[k];
  $('tvBtn').title=T.tv;$('tvBtn').setAttribute('aria-label',T.tv);$('setBtn').title=T.settings;$('setBtn').setAttribute('aria-label',T.settings);
  $('sheetClose').setAttribute('aria-label',T.close);$('waitText').textContent=T.waiting;$('by').textContent=TRANSPORT==='static'&&T.byStatic?T.byStatic:T.by;
- header();setConn(S.conn);if(S.def)build();if(S.bannerKey)banner(S.bannerKey,S.bannerEnd)}
+ header();setConn(S.conn);if(S.def){build();redrawExt()}if(S.bannerKey)banner(S.bannerKey,S.bannerEnd)}
+/* build() makes the widgets anew: the extensions add theirs again, and take the new language */
+function redrawExt(){const run=(hs,m)=>{for(const h of hs){try{h(m)}catch(e){console.error(e)}}};
+ run(EXT.lang,LANG);run(EXT.build,{t:'dash',def:S.def});run(EXT.data,{t:'data',widgets:S.data,rev:S.rev})}
 function setTheme(t){if(!THEMES.includes(t))t='biruni-light';S.theme=t;document.documentElement.dataset.theme=t;
  document.querySelector('meta[name=color-scheme]').content=(t==='biruni-dark'||t==='tv-wall'||t==='high-contrast')?'dark':'light';
  for(const id in S.widgets){const x=S.widgets[id];if(x.redraw)x.redraw()}}
@@ -1250,7 +1253,7 @@ $('xpill').onclick=()=>setXF(null);
 window.BiruniDash={version:2,setXF:(f,k)=>setXF(f,k,'api'),transport:TRANSPORT,feed:m=>onMessage(typeof m==='string'?JSON.parse(m):m),onSend:null,state:S,
  setTheme:t=>setTheme(t),setLang:l=>setLang(pick(l)||'en'),setTV:on=>setTV(!!on),themes:THEMES.slice(),explain:explain,openSeal:openSeal,close:closeSheet,
  send:o=>send(o),on:(t,fn)=>{(EXT.on[t]=EXT.on[t]||[]).push(fn)},onData:fn=>EXT.data.push(fn),onBuild:fn=>EXT.build.push(fn),onLang:fn=>EXT.lang.push(fn),
- t:k=>T[k]!==undefined?T[k]:k,lang:()=>LANG,rtl:()=>RTL,widgets:()=>S.widgets,sheet:(title,body)=>{$('sheetTitle').textContent=title;const b=$('sheetBody');b.textContent='';if(body)b.appendChild(body);$('sheet').classList.remove('hide');$('scrim').classList.remove('hide')},toast:m=>toast(m),button:(id,label,svgPath,fn)=>{const b=document.createElement('button');b.className='icon';b.type='button';b.id=id;b.title=label;b.setAttribute('aria-label',label);b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+svgPath+'"/></svg>';b.onclick=fn;$('extBtns').appendChild(b);return b}};
+ t:k=>T[k]!==undefined?T[k]:k,lang:()=>LANG,rtl:()=>RTL,widgets:()=>S.widgets,retitle:(id,label)=>{const b=$(id);if(b){b.title=label;b.setAttribute('aria-label',label)}},sheet:(title,body)=>{$('sheetTitle').textContent=title;const b=$('sheetBody');b.textContent='';if(body)b.appendChild(body);$('sheet').classList.remove('hide');$('scrim').classList.remove('hide')},toast:m=>toast(m),button:(id,label,svgPath,fn)=>{const b=document.createElement('button');b.className='icon';b.type='button';b.id=id;b.title=label;b.setAttribute('aria-label',label);b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+svgPath+'"/></svg>';b.onclick=fn;$('extBtns').appendChild(b);return b}};
 setTheme(kept('biruni-dash-theme')||'biruni-light');
 setLang(pick(kept('biruni-lang'))||pick(HASHL)||pick(DEFLANG)||pick(navigator.language)||'en');
 if(S.tv)setTV(true);
