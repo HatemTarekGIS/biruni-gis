@@ -14,6 +14,7 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
                        QgsProject, QgsRectangle)
 from qgis.PyQt.QtCore import QDate, QDateTime, QMetaType, QTime
 
+from .. import read_values as rv
 from ..extent_check import has_place
 from ..i18n import tr
 from ..smart_table import ARABIC_DIGITS, normalise_text, parse_angle
@@ -47,6 +48,7 @@ GEO_RE = re.compile(r"geo:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)")
 PAIR_TEXT_RE = re.compile(r"(?<![\d.])(-?\d{1,3}\.\d{3,})\s*[,;\s]\s*(-?\d{1,3}\.\d{3,})(?![\d.])")
 DMS_TEXT_RE = re.compile(r"(\d{1,3}\s*°[^°\n]{0,18}?[NSns])[\s,]*(\d{1,3}\s*°[^°\n]{0,18}?[EWew])")
 # UTM typed in a message: e.g. "UTM 38N 674123 2733456", "36N E:330000 N:3325000", "37R 512345.5, 2734567.2"
+BAND_S_NORTHING = (3_540_000.0, 4_430_000.0)     # northings of latitude 32° to 40° north
 UTM_RE = re.compile(
     r"(?:(?:\butm\b|\bzone\b|منطقة)\s*[:\-]?\s*)?"
     r"\b([1-5]?\d|60)\s*([C-HJ-NP-Xc-hj-np-x]|شمال|جنوب)\b\s*[:,\-;/]?\s*"
@@ -117,12 +119,8 @@ def read_chat(path):
             raise ValueError("the chat file is larger than 50 MB")
     if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
         return data.decode("utf-16")
-    for enc in ("utf-8-sig", "cp1256"):
-        try:
-            return data.decode(enc)
-        except UnicodeDecodeError:
-            continue
-    return data.decode("utf-8", "replace")
+    text = rv.decode_text(data).text        # one damaged letter does not turn the whole chat into cp1256
+    return data.decode("utf-8", "replace") if text is None else text
 
 
 def parse_messages(text):
@@ -225,8 +223,15 @@ def _resolve_en(lbl1, v1, lbl2, v2, e_lo, e_hi, n_lo, n_hi):
     return None
 
 
-def parse_utm_text(s, default_zone=None):
-    """Parse a typed UTM coordinate string -> (lat, lon) in WGS 84, or None."""
+def _band_s(northing, area_lat):
+    """"S" after a UTM zone is latitude band S (32° to 40° north: Iraq, Syria, Turkey) when the northing lies in
+    it and the project or chat is not in the south; else it means South."""
+    return BAND_S_NORTHING[0] <= northing <= BAND_S_NORTHING[1] and not (area_lat is not None and area_lat < 0)
+
+
+def parse_utm_text(s, default_zone=None, area_lat=None, notes=None):
+    """Parse a typed UTM coordinate string -> (lat, lon) in WGS 84, or None. ``notes`` (a list) gets "band S"
+    when the letter S was read as the latitude band."""
     m = UTM_RE.search(s)
     if m:
         zone = int(m.group(1))
@@ -244,6 +249,10 @@ def parse_utm_text(s, default_zone=None):
                          100_000.0, 900_000.0, 0.0, 10_000_000.0)
         if en is None:
             return None
+        if band.upper() == "S" and _band_s(en[1], area_lat):
+            north = True
+            if notes is not None:
+                notes.append("band S")
         epsg = (32600 if north else 32700) + zone
         return _to_wgs84(en[0], en[1], epsg)
     if default_zone is not None:
@@ -275,7 +284,7 @@ def parse_itm_text(s):
     return None
 
 
-def find_location(text, default_utm_zone=None):
+def find_location(text, default_utm_zone=None, area_lat=None, notes=None):
     """(lat, lon, link, line) or (lat, lon, link, line, kind) of the first position in a message, or
     ('short', link, line) for a short link that needs the internet, ('live',) for a live location, or None."""
     for line in text.splitlines():
@@ -294,7 +303,7 @@ def find_location(text, default_utm_zone=None):
         itm = parse_itm_text(s)
         if itm is not None:
             return itm[0], itm[1], "", line.strip(), "itm"
-        utm = parse_utm_text(s, default_zone=default_utm_zone)
+        utm = parse_utm_text(s, default_zone=default_utm_zone, area_lat=area_lat, notes=notes)
         if utm is not None:
             return utm[0], utm[1], "", line.strip(), "utm"
         mm = PAIR_TEXT_RE.search(s)
@@ -434,7 +443,16 @@ def extract(text, order=AUTO, sender_filter="", date_from=None, date_to=None, lo
         used = "mdy" if found != "ymd" else "ymd"
     else:
         used = found or "dmy"
-    points, short, live = [], [], []
+    points, short, live, band_s = [], [], [], []
+    area_lat = project_center[0] if project_center else None
+    if area_lat is None:        # the chat's own map links say where the team is
+        links = []
+        for m in messages:
+            if "http" in m["text"] or "geo:" in m["text"]:
+                loc = find_location(m["text"])
+                if loc and loc[0] not in ("short", "live") and len(loc) < 5 and loc[2]:
+                    links.append(loc[0])
+        area_lat = sorted(links)[len(links) // 2] if links else None
     needle = (sender_filter or "").strip().lower()
     for i, m in enumerate(messages):
         if needle and needle not in m["sender"].lower():
@@ -442,7 +460,10 @@ def extract(text, order=AUTO, sender_filter="", date_from=None, date_to=None, lo
         when = to_datetime(m, used)
         if when is not None and ((date_from and when.date() < date_from) or (date_to and when.date() > date_to)):
             continue
-        loc = find_location(m["text"], default_utm_zone=default_utm_zone)
+        notes = []
+        loc = find_location(m["text"], default_utm_zone=default_utm_zone, area_lat=area_lat, notes=notes)
+        if notes:
+            band_s.append(m["line"])
         if loc is None:
             continue
         if loc[0] == "short":
@@ -462,7 +483,7 @@ def extract(text, order=AUTO, sender_filter="", date_from=None, date_to=None, lo
                        "message": LABEL_RE.sub("", line) or line,
                        "context": context_for(messages, i, default_utm_zone=default_utm_zone),
                        "link": link, "line": m["line"], "typed": typed, "coord_kind": coord_kind})
-    info = {"messages": len(messages), "short": short, "live": live, "order": used,
+    info = {"messages": len(messages), "short": short, "live": live, "order": used, "band_s": band_s,
             "order_guessed": found is None and order == AUTO,
             "swap_suspects": [] if lon_first else swap_suspects(points, project_center=project_center)}
     return points, info
@@ -567,6 +588,10 @@ class WhatsAppLocations(BiruniAlgorithm):
         if info["order_guessed"]:
             feedback.pushWarning(tr("The dates could be day/month or month/day; read as day first. Choose the "
                                     "order of the dates if they look wrong."))
+        if info["band_s"]:
+            listed = ", ".join(str(n) for n in info["band_s"][:20]) + ("…" if len(info["band_s"]) > 20 else "")
+            feedback.pushWarning(tr("The letter S after the UTM zone was read as latitude band S (32° to 40° north), "
+                                    "not South, in lines: {lines}").format(lines=listed))
         if info["swap_suspects"]:
             feedback.pushWarning(tr("{n} typed coordinates look swapped (longitude first?) for the chat or project "
                                     "area. Run again with 'Typed coordinates are written longitude first (x, y)' "
