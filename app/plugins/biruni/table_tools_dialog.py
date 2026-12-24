@@ -2,7 +2,7 @@
 names and aliases, highlighting presets, natural sort and type-ahead editing."""
 import os
 
-from qgis.core import QgsVectorLayer
+from qgis.core import QgsProject, QgsVectorLayer
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QButtonGroup, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
                                  QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
@@ -189,13 +189,37 @@ class TableToolsDialog(QDialog):
                                          labels, 0, False)
         if not ok:
             return
+        entry = items[labels.index(label)]
         try:
-            tt.restore_backup(self.layer, items[labels.index(label)])
+            tt.restore_backup(self.layer, entry)
+        except tt.SeparateCopyOnly as e:
+            self._offer_copy(entry, str(e))
+            return
         except Exception as e:  # noqa: BLE001
             QMessageBox.warning(self, APP_NAME, str(e))
             return
-        self._bar().pushSuccess(APP_NAME, tr("The layer was put back from the backup."))
+        self._bar().pushSuccess(APP_NAME, tr("The layer was put back from the backup. What it held before is kept "
+                                             "as a backup too."))
         self._load_fields()
+
+    def _offer_copy(self, entry, why):
+        if QMessageBox.question(self, APP_NAME, why + "\n\n" + tr("Add the backup to the map as a separate copy?"),
+                                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                QMessageBox.StandardButton.Yes) != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            source = tt.backup_as_copy(self.layer, entry)
+        except OSError as e:
+            QMessageBox.warning(self, APP_NAME, str(e))
+            return
+        copy = QgsVectorLayer(source, tr("{name} (backup)").format(name=self.layer.name()),
+                              self.layer.providerType())
+        if not copy.isValid():
+            QMessageBox.warning(self, APP_NAME, tr("The copy was written but could not be opened: {path}").format(
+                path=source))
+            return
+        QgsProject.instance().addMapLayer(copy)
+        self._bar().pushSuccess(APP_NAME, tr("The backup was added to the map as a separate copy."))
 
     # ---- highlight --------------------------------------------------------
     def _highlight_tab(self):

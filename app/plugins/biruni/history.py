@@ -344,10 +344,9 @@ class ProjectHistory(QObject):
         """Put what is on the screen into the project's files, so that a version made now really holds it. -> why it
         cannot be done, or ''."""
         prj = QgsProject.instance()
-        names = [lyr.name() for lyr in pending_edits(prj)]
-        if names:
-            return tr("These layers have edits that are not saved: {names}. Save or discard them first.").format(
-                names=", ".join(names[:5]) + ("…" if len(names) > 5 else ""))
+        why = self._unsaved_why()
+        if why:
+            return why
         if prj.isDirty():
             self._own_save = True    # this save is part of the version being made: no automatic one beside it
             try:
@@ -355,6 +354,34 @@ class ProjectHistory(QObject):
                     return prj.error() or tr("The project could not be saved.")
             finally:
                 QTimer.singleShot(0, self._saved_by_us)
+        return ""
+
+    @staticmethod
+    def _unsaved_why():
+        names = [lyr.name() for lyr in pending_edits(QgsProject.instance())]
+        if not names:
+            return ""
+        return tr("These layers have edits that are not saved: {names}. Save or discard them first.").format(
+            names=", ".join(names[:5]) + ("…" if len(names) > 5 else ""))
+
+    def _keep_temporary_layers(self, gpkg):
+        """A restore closes the project, and what a temporary layer holds is only in memory: those with features go
+        into the project database first, so the copy of the present state holds them. -> why that failed, or ''."""
+        from .autosave import _memory_layers
+        from .project_package import store_memory_layers
+        from .stored_layer import stored_count
+
+        prj = QgsProject.instance()
+        layers = [lyr for lyr in _memory_layers(prj) if stored_count(lyr)]      # a filter hides, it does not empty
+        if not layers:
+            return ""
+        names = [lyr.name() for lyr in layers if not lyr.customProperty("biruni/field-team")]
+        if gpkg:
+            names = [r.name for r in store_memory_layers(layers, gpkg) if r.status == "failed"]
+            prj.setDirty(True)          # the layers now point at the database: the project must say so
+        if names:
+            return tr("The version was not restored: these temporary layers could not be saved to the project "
+                      "first: {names}. Save or remove them, then try again.").format(names=", ".join(names[:5]))
         return ""
 
     def _saved_by_us(self):
@@ -392,7 +419,7 @@ class ProjectHistory(QObject):
             return False
         from .project_ui import ask
 
-        why = self._write_current()
+        why = self._unsaved_why() or self._keep_temporary_layers(gpkg) or self._write_current()
         if why:
             ask.notify(self.iface.mainWindow(), "warning", why, plugin=self.plugin)
             return False

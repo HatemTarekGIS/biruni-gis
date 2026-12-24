@@ -16,15 +16,19 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import time
+import uuid
 
+from osgeo import gdal, ogr
 from qgis.core import (Qgis, QgsAttributeTableConfig, QgsConditionalStyle, QgsDefaultValue, QgsEditorWidgetSetup,
                        QgsExpression, QgsFeatureRequest, QgsField, QgsFieldConstraints, QgsProject, QgsProviderRegistry,
                        QgsVectorLayer, QgsVectorLayerJoinInfo, qgsfunction)
 from qgis.PyQt.QtCore import QMetaType, Qt
 from qgis.PyQt.QtGui import QColor
+from qgis.PyQt.QtXml import QDomDocument
 
-from . import arabic_text, safe_write, stored_layer
+from . import arabic_text, history, safe_write, stored_layer
 from .i18n import tr
 
 STYLE_TAG = "Biruni: "                       # names of the conditional styles written here
@@ -33,6 +37,10 @@ AUTOCOMPLETE_PROP = "biruni/autocomplete"    # layer custom property: previous e
 LIVE_JOIN_PROP = "biruni/live_joins"         # layer custom property: live joins made here (JSON)
 TEMP_PREFIX = "_bz"                          # temporary field names while rewriting (shapefile-safe)
 BATCH = 5000
+BACKUP_KEEP = 5                              # backups kept of one layer
+BACKUP_MAX_BYTES = 2 * 1024 ** 3             # and of all layers of a folder together
+BACKUP_INFO = "biruni_backup.json"
+_made_now = set()                            # backup folders of this session
 
 
 # ---------------------------------------------------------------- field order
@@ -122,8 +130,13 @@ def backups(layer):
     return [b for b in items if os.path.isdir(b.get("dir", ""))]
 
 
-def backup(layer):
-    """Copies the layer's files into <folder>/.biruni-backup/<name>-<time>/ and remembers it on the layer."""
+class SeparateCopyOnly(RuntimeError):
+    """The data holds other layers too and one of them cannot be put back alone: nothing was changed."""
+
+
+def backup(layer, keep=()):
+    """Copies the layer's files into <folder>/.biruni-backup/<name>-<time>/ and remembers it on the layer.
+    ``keep``: backup folders that must survive the clean-up that follows."""
     files = _data_files(layer)
     if not files:
         return None
@@ -131,51 +144,334 @@ def backup(layer):
     folder = os.path.dirname(first.rstrip("\\/")) or "."
     stamp = time.strftime("%Y%m%d-%H%M%S")
     name = os.path.splitext(os.path.basename(first.rstrip("\\/")))[0]
-    target = os.path.join(folder, ".biruni-backup", f"{name}-{stamp}")
-    n = 2
-    while os.path.exists(target):
-        target = os.path.join(folder, ".biruni-backup", f"{name}-{stamp}-{n}")
-        n += 1
+    root = os.path.join(folder, ".biruni-backup")
+    # the number only grows within one second: a name freed by the clean-up would make the newest look oldest
+    taken = [int(m[1] or 1) for m in (re.fullmatch(re.escape(f"{name}-{stamp}") + r"(?:-(\d+))?", d)
+             for d in (os.listdir(root) if os.path.isdir(root) else [])) if m]
+    target = os.path.join(root, f"{name}-{stamp}" + (f"-{max(taken) + 1}" if taken else ""))
     os.makedirs(target)
     copied = []
-    for kind, path in files:
-        dest = os.path.join(target, os.path.basename(path.rstrip("\\/")))
-        if kind == "dir":
-            shutil.copytree(path, dest)
+    table = _table_name(layer, first) if _is_gpkg(first) else ""
+    try:
+        if _is_gpkg(first):   # SQLite's own copy: one whole file, journal included
+            dest = os.path.join(target, os.path.basename(first))
+            history.sqlite_copy(first, dest)
+            copied.append(["file", first, dest])
         else:
-            shutil.copy2(path, dest)
-        copied.append([kind, path, dest])
+            for kind, path in files:
+                dest = os.path.join(target, os.path.basename(path.rstrip("\\/")))
+                if kind == "dir":
+                    shutil.copytree(path, dest)
+                else:
+                    shutil.copy2(path, dest)
+                copied.append([kind, path, dest])
+        safe_write.write_small(os.path.join(target, BACKUP_INFO), json.dumps(
+            {"file": os.path.basename(first.rstrip("\\/")), "table": table}, ensure_ascii=False))
+    except BaseException:
+        shutil.rmtree(target, ignore_errors=True)   # half a backup must never look like one
+        raise
     entry = {"dir": target, "time": time.strftime("%Y-%m-%d %H:%M"), "files": copied}
+    _made_now.add(safe_write.real(target))
+    _prune(root, [target, *keep])
     items = backups(layer) + [entry]
-    layer.setCustomProperty(BACKUPS_PROP, json.dumps(items[-10:], ensure_ascii=False))
+    layer.setCustomProperty(BACKUPS_PROP, json.dumps(items[-BACKUP_KEEP:], ensure_ascii=False))
     return entry
 
 
-def restore_backup(layer, entry):
-    """Puts the backed-up files back and reloads the layer."""
-    if layer.isEditable():
-        raise RuntimeError(tr("Save or discard the edits of this layer first."))
+def _size(folder):
+    total = 0
+    for root, _dirs, names in os.walk(folder):
+        for n in names:
+            try:
+                total += os.path.getsize(os.path.join(root, n))
+            except OSError:
+                pass
+    return total
+
+
+def _prune(root, protect):
+    """Backups expire: the newest BACKUP_KEEP of each layer stay, and all together stay within BACKUP_MAX_BYTES
+    (extra copies go before the last copy of a layer). Never removed: ``protect`` and the newest copy made in this
+    session of each layer. Only folders Biruni named are touched."""
+    found = []
+    for name in os.listdir(root):
+        path = os.path.join(root, name)
+        m = re.fullmatch(r"(.+)-(\d{8}-\d{6})(?:-(\d+))?", name)
+        if not m or not os.path.isdir(path):
+            continue
+        info = safe_write.read_marker(path, BACKUP_INFO)
+        # an old backup does not say which layer it was made for: it only counts towards the size
+        key = (str(info.get("file")).lower(), str(info.get("table")).lower()) if info else (m[1].lower(), None)
+        found.append({"path": path, "key": key, "when": (m[2], int(m[3] or 1)), "size": _size(path)})
+    found.sort(key=lambda b: b["when"], reverse=True)
+    count, session = {}, set()
+    safe = {safe_write.real(p) for p in protect}
+    for b in found:
+        k = b["key"]
+        b["n"] = count[k] = count.get(k, 0) + 1
+        if k not in session and safe_write.real(b["path"]) in _made_now:
+            session.add(k)
+            safe.add(safe_write.real(b["path"]))
+    total = sum(b["size"] for b in found)
+    loose = [b for b in reversed(found) if safe_write.real(b["path"]) not in safe]      # oldest first
+    for b in [x for x in loose if x["key"][1] is not None and x["n"] > BACKUP_KEEP]:
+        shutil.rmtree(b["path"], ignore_errors=True)
+        total -= b["size"]
+        loose.remove(b)
+    for b in sorted(loose, key=lambda x: (x["n"] == 1, x["when"])):
+        if total <= BACKUP_MAX_BYTES:
+            break
+        shutil.rmtree(b["path"], ignore_errors=True)
+        total -= b["size"]
+
+
+# ---------------------------------------------------------------- putting a backup back
+def _is_gpkg(path):
+    return path.lower().endswith(".gpkg") and os.path.isfile(path)
+
+
+def _table_name(layer, path):
+    """The table of a GeoPackage this layer reads."""
+    parts = QgsProviderRegistry.instance().decodeUri(layer.providerType(), layer.source())
+    if parts.get("layerName"):
+        return parts["layerName"]
+    ds = ogr.Open(path)
+    if ds is None:
+        return ""
+    i = parts.get("layerId")
+    lyr = ds.GetLayer(int(i) if i not in (None, "") else 0)
+    name = lyr.GetName() if lyr is not None else ""
+    ds = None
+    return name
+
+
+def _q(name):
+    return '"' + str(name).replace('"', '""') + '"'
+
+
+def _object(con, db, name, kind="table"):
+    return con.execute(f"SELECT name, sql FROM {db}.sqlite_master WHERE type=? AND name=? COLLATE NOCASE",
+                       (kind, name)).fetchone()
+
+
+def _rtrees(con, db, table):
+    if not _object(con, db, "gpkg_geometry_columns"):
+        return []
+    cols = con.execute(f"SELECT column_name FROM {db}.gpkg_geometry_columns WHERE lower(table_name)=lower(?)",
+                       (table,)).fetchall()
+    return [f"rtree_{table}_{c}" for (c,) in cols]
+
+
+def _copy_rows(con, meta, where, value, keep_existing=False):
+    """The rows of one of the GeoPackage's own tables, from the backup."""
+    cols = [r[1] for r in con.execute(f"PRAGMA bak.table_info({_q(meta)})")]
+    have = {r[1] for r in con.execute(f"PRAGMA main.table_info({_q(meta)})")}
+    names = ", ".join(_q(c) for c in cols if c in have)
+    con.execute(f"INSERT {'OR IGNORE ' if keep_existing else ''}INTO main.{_q(meta)} ({names}) "
+                f"SELECT {names} FROM bak.{_q(meta)} WHERE {where}", (value,))
+
+
+def _sequence(con, db, table):
+    if not _object(con, db, "sqlite_sequence"):
+        return 0
+    row = con.execute(f"SELECT seq FROM {db}.sqlite_sequence WHERE lower(name)=lower(?)", (table,)).fetchone()
+    return row[0] if row else 0
+
+
+def _replace_table(con, table):
+    """``table`` of main becomes what it is in bak: rows, columns, indexes, spatial index and registration. The other
+    tables and the saved styles are not touched."""
+    found = _object(con, "bak", table)
+    if not found:
+        raise RuntimeError(tr("This backup does not hold the layer {name}. Nothing was changed.").format(name=table))
+    table, create = found
+    objects = con.execute("SELECT type, sql FROM bak.sqlite_master WHERE lower(tbl_name)=lower(?) "
+                          "AND type IN ('index', 'trigger') AND sql IS NOT NULL ORDER BY type", (table,)).fetchall()
+    seq = max(_sequence(con, "main", table), _sequence(con, "bak", table))
+    for rtree in _rtrees(con, "main", table):
+        con.execute(f"DROP TABLE IF EXISTS main.{_q(rtree)}")
+    con.execute(f"DROP TABLE IF EXISTS main.{_q(table)}")   # its own triggers and indexes go with it
+    con.execute(create)
+    con.execute(f"INSERT INTO main.{_q(table)} SELECT * FROM bak.{_q(table)}")
+    for rtree in _rtrees(con, "bak", table):
+        made = _object(con, "bak", rtree)
+        if made:
+            con.execute(made[1])
+            con.execute(f"INSERT INTO main.{_q(made[0])} SELECT * FROM bak.{_q(made[0])}")
+    for _kind, sql in objects:   # after the rows: the triggers need functions only GDAL has
+        con.execute(sql)
+    for meta in ("gpkg_contents", "gpkg_geometry_columns", "gpkg_extensions", "gpkg_data_columns",
+                 "gpkg_ogr_contents"):
+        theirs = _object(con, "bak", meta)
+        if not theirs:
+            continue
+        if not _object(con, "main", meta):
+            con.execute(theirs[1])
+        con.execute(f"DELETE FROM main.{_q(meta)} WHERE lower(table_name)=lower(?)", (table,))
+        _copy_rows(con, meta, "lower(table_name)=lower(?)", table)
+    if _object(con, "bak", "gpkg_geometry_columns"):
+        for (srs,) in con.execute("SELECT srs_id FROM bak.gpkg_geometry_columns WHERE lower(table_name)=lower(?)",
+                                  (table,)).fetchall():
+            _copy_rows(con, "gpkg_spatial_ref_sys", "srs_id=?", srs, keep_existing=True)
+    if seq and _object(con, "main", "sqlite_sequence"):
+        con.execute("DELETE FROM main.sqlite_sequence WHERE lower(name)=lower(?)", (table,))
+        con.execute("INSERT INTO main.sqlite_sequence (name, seq) VALUES (?, ?)", (table, seq))
+
+
+def _restore_table(path, saved, table):
+    """One table of a GeoPackage, in one transaction: the file may stay open, and a failure changes nothing."""
+    con = sqlite3.connect(path, timeout=10, isolation_level=None)
+    try:
+        con.execute("ATTACH DATABASE ? AS bak", (saved,))
+        con.execute("BEGIN IMMEDIATE")
+        try:
+            _replace_table(con, table)
+            con.execute("COMMIT")
+        except BaseException:
+            if con.in_transaction:
+                con.execute("ROLLBACK")
+            raise
+    except sqlite3.Error as e:
+        raise RuntimeError(tr("The data could not be written (is it open in another program?). Nothing was "
+                              "changed. {e}").format(e=e)) from e
+    finally:
+        con.close()
+
+
+def _only_layer(path):
+    """True when the data at ``path`` holds one layer and nothing else."""
+    ds = ogr.Open(path)
+    if ds is None:
+        return False
+    one = ds.GetLayerCount() == 1
+    ds = None
+    if one and os.path.isdir(path):
+        raster = gdal.OpenEx(path, gdal.OF_RASTER)
+        one = raster is None or not raster.GetSubDatasets()
+        raster = None
+    return one
+
+
+def _put_folder(saved, original):
+    """A File Geodatabase folder is exchanged whole: the old one goes only when the new one is in place."""
+    tag = uuid.uuid4().hex[:8]
+    new, old = f"{original}.{tag}.new", f"{original}.{tag}.old"
+    try:
+        shutil.copytree(saved, new)
+        os.rename(original, old)
+        try:
+            os.rename(new, original)
+        except OSError:
+            os.rename(old, original)
+            raise
+    finally:
+        shutil.rmtree(new, ignore_errors=True)
+    shutil.rmtree(old, ignore_errors=True)
+
+
+def _put_files(files):
+    for kind, original, saved in files:
+        if kind == "dir":
+            _put_folder(saved, original)
+        elif os.path.splitext(original)[1].lower() in safe_write.SQLITE_EXT:
+            history.sqlite_copy(saved, original)   # all or nothing, open or not
+        elif not original.lower().endswith((".gpkg-wal", ".gpkg-shm", "-wal", "-shm")):
+            shutil.copy2(saved, original)
+
+
+def _restore_whole(layer, entry, present):
+    """Data that is one layer only: the files go back. The layer keeps its style."""
     source, name, provider = layer.source(), layer.name(), layer.providerType()
+    style = QDomDocument("qgis")
+    layer.exportNamedStyle(style)
+    remembered = layer.customProperty(BACKUPS_PROP, "[]")
     # point the layer away so its provider closes the files before they are replaced
     layer.setDataSource("Point?crs=EPSG:4326", name, "memory")
     try:
-        for kind, original, saved in entry["files"]:
-            if kind == "dir":
-                if os.path.isdir(original):
-                    shutil.rmtree(original)
-                shutil.copytree(saved, original)
-            else:
-                shutil.copy2(saved, original)
-        for suffix in ("-wal", "-shm"):  # SQLite journals from after the backup no longer belong to the file
-            originals = {o for k, o, s in entry["files"]}
-            for _kind, original, _saved in entry["files"]:
-                j = original + suffix
-                if j not in originals and os.path.exists(j):
-                    os.remove(j)
+        try:
+            _put_files(entry["files"])
+        except (OSError, sqlite3.Error) as e:
+            if present:
+                try:
+                    _put_files(present["files"])
+                except (OSError, sqlite3.Error):
+                    raise RuntimeError(tr("The layer could not be put back. A full copy of its data is in "
+                                          "{folder}.").format(folder=present["dir"])) from e
+            raise RuntimeError(tr("The data could not be written (is it open in another program?). Nothing was "
+                                  "changed. {e}").format(e=e)) from e
+        for _kind, original, _saved in entry["files"]:
+            stem, ext = os.path.splitext(original)
+            if ext.lower() == ".shp" and os.path.exists(stem + ".qix"):   # an index of the newer shapes
+                try:
+                    os.remove(stem + ".qix")
+                except OSError:
+                    pass
     finally:
         layer.setDataSource(source, name, provider)
-    layer.reload()
-    layer.triggerRepaint()
+        layer.importNamedStyle(style)
+        layer.setCustomProperty(BACKUPS_PROP, remembered)
+
+
+def _sharing(layer):
+    """The map's layers on the same table as ``layer`` (itself first)."""
+    return [layer] + [o for o in QgsProject.instance().mapLayers().values()
+                      if o is not layer and isinstance(o, QgsVectorLayer)
+                      and safe_write.same_data(layer.source(), o.source())]
+
+
+def _main_file(entry):
+    """The file of a backup that names the dataset (of a shapefile's parts, the .shp)."""
+    return next((f for f in entry["files"] if f[1].lower().endswith(".shp")), entry["files"][0])
+
+
+def restore_backup(layer, entry, keep_present=True):
+    """Puts this layer back as the backup holds it, and no other layer. The present state is backed up first.
+
+    GeoPackage: the one table. A shapefile or other single-layer data: its files. Data that holds other layers and
+    cannot give one back alone raises SeparateCopyOnly."""
+    if layer.isEditable():
+        raise RuntimeError(tr("Save or discard the edits of this layer first."))
+    twins = _sharing(layer)
+    for other in twins[1:]:
+        stored_layer.guard_rewrite(other)
+    if not entry["files"] or not all(os.path.exists(saved) for _k, _o, saved in entry["files"]):
+        raise RuntimeError(tr("The backup is not complete. Nothing was changed."))
+    _kind, original, saved = _main_file(entry)
+    if _is_gpkg(original):
+        table = _table_name(layer, original)
+        if keep_present:
+            backup(layer, keep=[entry["dir"]])
+        _restore_table(original, saved, table)
+    else:
+        if not original.lower().endswith(".shp") and not (_only_layer(original) and _only_layer(saved)):
+            raise SeparateCopyOnly(tr("{file} holds other layers too, so this layer cannot be put back alone. "
+                                      "Nothing was changed.").format(file=os.path.basename(original)))
+        _restore_whole(layer, entry, backup(layer, keep=[entry["dir"]]) if keep_present else None)
+    for lyr in twins:
+        lyr.dataProvider().reloadData()
+        lyr.updateFields()
+        lyr.reload()
+        lyr.updateExtents()
+        lyr.triggerRepaint()
+
+
+def backup_as_copy(layer, entry):
+    """The backup as data of its own beside the original -> the new layer's address. Nothing else is changed."""
+    _kind, original, saved = _main_file(entry)
+    stem, ext = os.path.splitext(original.rstrip("\\/"))
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    target = f"{stem} (backup {stamp}){ext}"
+    n = 2
+    while os.path.exists(target):
+        target = f"{stem} (backup {stamp}) {n}{ext}"
+        n += 1
+    if os.path.isdir(saved):
+        shutil.copytree(saved, target)
+    else:
+        shutil.copy2(saved, target)
+    parts = dict(QgsProviderRegistry.instance().decodeUri(layer.providerType(), layer.source()))
+    parts["path"] = target
+    return QgsProviderRegistry.instance().encodeUri(layer.providerType(), parts)
 
 
 class RewriteResult:
@@ -266,7 +562,7 @@ def _put_back(layer, saved, wanted):
     if p.name() == "memory" or set(wanted) <= {f.name() for f in p.fields()}:
         return
     try:
-        restore_backup(layer, saved)
+        restore_backup(layer, saved, keep_present=False)     # the present state is the broken one
     except Exception as e:  # noqa: BLE001
         raise RuntimeError(tr("The layer could not be put back. A full copy of its data is in {folder}.").format(
             folder=saved["dir"])) from e

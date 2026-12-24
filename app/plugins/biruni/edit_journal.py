@@ -31,11 +31,12 @@ import sqlite3
 import time
 import uuid
 
-from qgis.core import (QgsFeature, QgsField, QgsGeometry, QgsProject, QgsProviderRegistry, QgsSettings,
-                       QgsVectorLayer)
+from qgis.core import (Qgis, QgsFeature, QgsField, QgsGeometry, QgsMessageLog, QgsProject, QgsProviderRegistry,
+                       QgsSettings, QgsVectorLayer)
 from qgis.PyQt.QtCore import QDate, QDateTime, QMetaType, QObject, Qt, QTime, QTimer
 
 from .safe_files import sqlite_uri
+from .version import APP_NAME
 
 ENABLED_KEY = "biruni/autosave/edit-journal"
 QUIET_MS = 3_000        # write this long after the last change ...
@@ -442,17 +443,24 @@ class EditJournal(QObject):
 
     def _hook(self, lyr):
         lid = lyr.id()
+        # the slots hold the layer's id, never the layer: a slot that holds its own sender is a cycle that Python's
+        # collector may clear, and then nothing is journaled, silently
+        def then(method, *a, **k):
+            layer = QgsProject.instance().mapLayer(lid)
+            if layer is not None:
+                method(layer, *a, **k)
+
         pairs = [
-            (lyr.featureAdded, lambda fid, l=lyr: self._touch(l, fid)),
-            (lyr.featureDeleted, lambda fid, l=lyr: self._touch(l, fid)),
-            (lyr.geometryChanged, lambda fid, g, l=lyr: self._touch(l, fid)),
-            (lyr.attributeValueChanged, lambda fid, i, v, l=lyr: self._touch(l, fid)),
-            (lyr.attributeAdded, lambda i, l=lyr: self._touch(l, fields=True)),
-            (lyr.attributeDeleted, lambda i, l=lyr: self._touch(l, fields=True)),
-            (lyr.editingStarted, lambda l=lyr: self._started(l)),
-            (lyr.afterCommitChanges, lambda l=lyr: self._ended(l)),
-            (lyr.afterRollBack, lambda l=lyr: self._ended(l)),
-            (lyr.editingStopped, lambda l=lyr: self._ended(l)),
+            (lyr.featureAdded, lambda fid: then(self._touch, fid)),
+            (lyr.featureDeleted, lambda fid: then(self._touch, fid)),
+            (lyr.geometryChanged, lambda fid, g: then(self._touch, fid)),
+            (lyr.attributeValueChanged, lambda fid, i, v: then(self._touch, fid)),
+            (lyr.attributeAdded, lambda i: then(self._touch, fields=True)),
+            (lyr.attributeDeleted, lambda i: then(self._touch, fields=True)),
+            (lyr.editingStarted, lambda: then(self._started)),
+            (lyr.afterCommitChanges, lambda: then(self._ended)),
+            (lyr.afterRollBack, lambda: then(self._ended)),
+            (lyr.editingStopped, lambda: then(self._ended)),
         ]
         self.hooked[lid] = [sig.connect(slot) for sig, slot in pairs]
 
@@ -661,22 +669,27 @@ def source_changed(entry, lyr):
 def restore(path, prj=None):
     """Put the edits of a journal back into the layers' edit buffers (unsaved, one undo step per layer).
 
-    Returns a report: {"layers": [(name, restored counts dict)], "skipped": [texts], "missing": [layer names]}."""
+    Returns a report: {"layers": [(name, restored counts dict)], "skipped": [texts], "missing": [layer names],
+    "done": [journal layer ids restored], "kept": [journal layer ids not restored]}."""
     from .i18n import tr
 
     prj = prj or QgsProject.instance()
     entries = read_journal(path)
-    report = {"layers": [], "skipped": [], "missing": []}
+    report = {"layers": [], "skipped": [], "missing": [], "done": [], "kept": []}
     for e in entries:
         lyr = _match(e, prj)
         if lyr is None or not lyr.isValid():
             report["missing"].append(e["name"])
+            report["kept"].append(e["layer_id"])
             continue
         changed_outside = source_changed(e, lyr)
-        if not lyr.isEditable() and not lyr.startEditing():
+        was_editing = lyr.isEditable()
+        if not was_editing and not lyr.startEditing():
             report["skipped"].append(tr("{name}: the layer cannot be edited").format(name=lyr.name()))
+            report["kept"].append(e["layer_id"])
             continue
         done = {"added": 0, "changed": 0, "deleted": 0, "skipped": 0}
+        refused = False
         lyr.beginEditCommand(tr("Restore unsaved edits"))
         try:
             have = set(lyr.fields().names())
@@ -695,7 +708,7 @@ def restore(path, prj=None):
             dels = [r["fid"] for r in e["deleted"] if exists(r["fid"])]
             done["skipped"] += len(e["deleted"]) - len(dels)
             if dels:
-                lyr.deleteFeatures(dels)
+                refused |= not lyr.deleteFeatures(dels)
                 done["deleted"] = len(dels)
             for r in e["changed"]:
                 if not exists(r["fid"]):
@@ -704,10 +717,10 @@ def restore(path, prj=None):
                 if r["geom"] is not None:
                     g = QgsGeometry()
                     g.fromWkb(r["geom"])
-                    lyr.changeGeometry(r["fid"], g)
+                    refused |= not lyr.changeGeometry(r["fid"], g)
                 vals = {names.index(k): decode(v) for k, v in r["attrs"].items() if k in names}
                 if vals:
-                    lyr.changeAttributeValues(r["fid"], vals)
+                    refused |= not lyr.changeAttributeValues(r["fid"], vals)
                 done["changed"] += 1
             feats = []
             fields = lyr.fields()
@@ -724,10 +737,20 @@ def restore(path, prj=None):
                     f.setGeometry(g)
                 feats.append(f)
             if feats:
-                lyr.addFeatures(feats)
+                refused |= not lyr.addFeatures(feats)
                 done["added"] = len(feats)
-        finally:
-            lyr.endEditCommand()
+        except Exception as err:  # noqa: BLE001 - one layer must not stop the others
+            QgsMessageLog.logMessage(f"edits not restored: {err!r}", APP_NAME, Qgis.MessageLevel.Warning)
+            refused = True
+        if refused:        # all of a layer or none of it: it stays in the journal and is offered again
+            lyr.destroyEditCommand()
+            if not was_editing:
+                lyr.rollBack()
+            report["skipped"].append(tr("{name}: its edits could not all be put back, so none were").format(
+                name=lyr.name()))
+            report["kept"].append(e["layer_id"])
+            continue
+        lyr.endEditCommand()
         lyr.triggerRepaint()
         if changed_outside:
             report["skipped"].append(tr("{name}: the data was changed by another program since these edits were "
@@ -736,7 +759,25 @@ def restore(path, prj=None):
             report["skipped"].append(tr("{name}: {n} edit(s) were skipped because their features no longer "
                                         "exist").format(name=lyr.name(), n=done["skipped"]))
         report["layers"].append((lyr.name(), done))
+        # nothing at all found its feature: this is not the data the edits were made on
+        nothing = done["skipped"] and not (done["added"] or done["changed"] or done["deleted"])
+        report["kept" if nothing else "done"].append(e["layer_id"])
     return report
+
+
+def settle(path, report):
+    """After restore(): the restored layers leave the journal, the others stay in it to be offered again."""
+    if not report["kept"]:
+        remove_file(path)
+        return
+    con = sqlite3.connect(path, timeout=10)
+    try:
+        with con:
+            for lid in report["done"]:
+                con.execute("DELETE FROM feats WHERE layer_id=?", (lid,))
+                con.execute("DELETE FROM layers WHERE layer_id=?", (lid,))
+    finally:
+        con.close()
 
 
 def report_text(report):

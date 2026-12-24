@@ -226,6 +226,49 @@ check(prj.title() == "before the failure" and len(prj.mapLayers()) == 1,
       f"… and the project is open again as it was ({prj.title()})")
 prj.clear()
 
+# ---- D-04: temporary layers with features are in the copy of the present state --------------------------------
+r5, q5, g5 = create_folder_structure(tempfile.mkdtemp(), "Temp")
+copy_vector_into_gpkg(pts, g5)
+prj.addMapLayer(QgsVectorLayer(g5 + "|layername=points", "points", "ogr"))
+prj.setTitle("old state")
+prj.write(q5)
+old5 = history.make_version(r5, q5, g5, note="old")
+scratch = QgsVectorLayer("Point?crs=EPSG:4326&field=name:string", "scratch", "memory")
+feats = []
+for i in range(25):
+    f = QgsFeature(scratch.fields())
+    f.setGeometry(QgsGeometry.fromWkt(f"POINT({i} {i})"))
+    f.setAttributes([f"s{i}"])
+    feats.append(f)
+scratch.dataProvider().addFeatures(feats)
+scratch.setSubsetString("\"name\" = 'nothing'")          # a filter that hides everything does not empty it
+prj.addMapLayer(scratch)
+del scratch
+check(hist.restore(old5) and prj.title() == "old state", "restore with a temporary layer in the map works")
+present = next(v for v in history.list_versions(r5) if v["path"] != old5)
+check(hist.restore(present["path"]), "the present state can be restored from the list")
+back = prj.mapLayersByName("scratch")
+check(len(back) == 1 and back[0].isValid(), "… and it still has the temporary layer")
+if back:
+    back[0].setSubsetString("")
+    check(back[0].featureCount() == 25, f"… with its 25 features ({back[0].featureCount()})")
+del back
+prj.clear()
+
+# the crash-recovery copy is not read over temporary features added since the offer appeared
+from biruni import autosave  # noqa: E402
+
+rec = q5[:-len(".qgz")] + autosave.SUFFIX
+__import__("shutil").copy2(q5, rec)
+prj.read(q5)
+work = QgsVectorLayer("Point?crs=EPSG:4326", "added later", "memory")
+work.dataProvider().addFeatures([QgsFeature(work.fields())])
+prj.addMapLayer(work)
+del work
+check(autosave.AutoSaver(None).restore_all(rec, None, q5) is False and len(prj.mapLayersByName("added later")) == 1
+      and os.path.exists(rec), "the automatic copy waits while temporary features are in the map")
+prj.clear()
+
 # ---- D1: the history budget, the protected versions and the free-space rule (synthetic versions) ----------------
 import json as _json
 
