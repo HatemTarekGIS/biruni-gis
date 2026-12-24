@@ -308,6 +308,23 @@ check(photos.state(real) == (True, {"url": "https://example.org/f/#k=1"}), "fiel
 PhotosPanel.url = Label("")
 check(photos.state(real) == (True, None), "a tunnel not open yet: on, no link")
 check(smap.state(real) == (True, {"url": SharePanel.link}), "see my map: its link")
+
+
+class ModeCombo(Combo):
+    def findData(self, v):
+        return v
+
+    def setCurrentIndex(self, v):
+        self.v = v
+
+
+for was, want in (("own", "own"), ("bridge", "bridge"), ("local", "local"), ("gone", "bridge")):
+    PhotosPanel.server, PhotosPanel._downloading, PhotosPanel.mode = None, None, ModeCombo(was)
+    PhotosPanel.start = lambda self: None
+    photos._dock = lambda _p: fd._DOCK[id(real)]
+    photos.start(real)
+    check(PhotosPanel.mode.v == want, f"Start keeps the way the office chose: {was} -> {PhotosPanel.mode.v}")
+del photos._dock
 del fd._DOCK[id(real)], ld._DOCK[id(real)]
 
 hd.close_dock(plugin)
