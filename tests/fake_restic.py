@@ -2,7 +2,7 @@ r"""A stand-in for restic in tests (no network, no binary): run as [sys.executab
 
 The repository is a folder: config.json {"pw": sha256(password)}, snaps/<id>/ (a copy of each source, under the path restic
 would show: C:\a\b -> C/a/b), snaps/<id>.json (tag, time, paths), calls.log (one line per call: the arguments only, never
-the password). Switches are files in the repository: FAIL_CHECK (check fails), LOCK (exit 11).
+the password). Switches are files in the repository: FAIL_CHECK (check fails), LOCK (exit 11), STALL (backup hangs).
 Files whose name ends with .locked are "unreadable": backup still makes a snapshot and exits 3.
 """
 import hashlib
@@ -60,6 +60,12 @@ def main(argv):
         out({"version": 2})
         return 0
     if cmd == "backup":
+        if os.path.exists(os.path.join(repo, "STALL")):      # alive and talking, but getting nowhere
+            end = time.time() + 40
+            while time.time() < end:
+                out({"message_type": "status", "files_done": 1, "bytes_done": 10, "total_files": 9, "total_bytes": 90})
+                time.sleep(0.2)
+            return 1
         tag = rest[rest.index("--tag") + 1]
         paths = [a for a in rest if a not in ("--json", "--tag", tag)]
         sid = hashlib.sha256(f"{time.time()}{len(os.listdir(snaps))}".encode()).hexdigest()[:8]
@@ -70,7 +76,10 @@ def main(argv):
                 for fn in files:
                     full = os.path.join(root, fn)
                     if fn.endswith(".locked"):
-                        out({"message_type": "error", "item": full, "during": "archival", "error": {"message": "locked"}})
+                        # as the real program does: errors go to stderr, progress and the summary to stdout
+                        sys.stderr.write(json.dumps({"message_type": "error", "item": full, "during": "archival",
+                                                     "error": {"message": "locked " + "x" * 200}}) + "\n")
+                        sys.stderr.flush()
                         bad.append(full)
                         continue
                     dst = os.path.join(base, *snap_rel(full).split("/"))

@@ -8,7 +8,10 @@ Rules that matter:
   name typed in full.
 - state.json (atomic) holds the last result of each job for the health rows; log.jsonl holds one line per job and
   never a secret.
+- state["jobs"][kind] = {"status", "code", "text", "at"}: each job's own last outcome. No job writes another's.
+  A run that did nothing (disk away, nothing to do) never covers a failure.
 """
+import contextlib
 import hashlib
 import json
 import os
@@ -26,6 +29,8 @@ from .restic import PARTIAL, WRONG_PASSWORD, Restic, ResticError
 PHOTOS_SETTING = "biruni/field-photos/folder"
 MIRROR_SETTING = "biruni/field-photos/mirror-folder"
 CHECK_PARTS = 13
+FAILED = ("error", "failed")
+_STATE_LOCK = threading.RLock()    # the window and the timer each have an engine of their own
 DEFAULTS = {"enabled": False, "repo": "", "kind": "usb", "extra-paths": "", "backup-hours": 24, "check-days": 7,
             "restore-days": 30, "vault-days": 7, "auto-intake": False, "org-name": "",
             "sync-enabled": False, "sync-role": "office", "sync-lan-only": False, "offsite-remote": ""}
@@ -113,6 +118,25 @@ def save_state(cert_folder, state):
         f.flush()
         os.fsync(f.fileno())
     os.replace(p + ".tmp", p)
+
+
+@contextlib.contextmanager
+def changing_state(cert_folder):
+    """``with changing_state(cert) as st:`` change st; it is read and written with no other job in between."""
+    with _STATE_LOCK:
+        st = load_state(cert_folder)
+        yield st
+        save_state(cert_folder, st)
+
+
+def record_job(cert_folder, kind, status, at, code=None, text="", **more):
+    """The job's own result record. Writes nothing of any other job."""
+    with changing_state(cert_folder) as st:
+        jobs = st.get("jobs") if isinstance(st.get("jobs"), dict) else {}
+        if status in ("deferred", "nothing") and (jobs.get(kind) or {}).get("status") in FAILED:
+            return
+        jobs[kind] = dict(more, status=status, code=code, text=str(text or "")[:300], at=at)
+        st["jobs"] = jobs
 
 
 def append_log(cert_folder, kind, **fields):
@@ -224,61 +248,90 @@ class Engine:
         return out
 
     def _record(self, key, value):
-        st = load_state(self.cert)
-        st[key] = value
-        save_state(self.cert, st)
+        with changing_state(self.cert) as st:
+            st[key] = value
         return st
 
+    def _done(self, kind, status, **more):
+        record_job(self.cert, kind, status, self.now(), **more)
+
     def _fail(self, kind, e):
-        code = getattr(e, "code", None)
-        st = load_state(self.cert)
-        st["last_error_code"] = code
-        if code == WRONG_PASSWORD:
-            st["password_bad"] = True
-        save_state(self.cert, st)
-        append_log(self.cert, kind, ok=False, code=code, error=str(e)[:300])
-        return {"status": "error", "code": code, "error": str(e)}
+        from .tools import ToolError
+
+        code = "tool" if isinstance(e, ToolError) else getattr(e, "code", None)
+        text = str(getattr(e, "message", "") or e)[:300] or type(e).__name__
+        with changing_state(self.cert) as st:
+            if kind == "backup":
+                st["last_error_code"] = code        # also read by older versions
+            if code == WRONG_PASSWORD:
+                st["password_bad"] = True
+        self._done(kind, "error", code=code, text=text)
+        append_log(self.cert, kind, ok=False, code=code, error=text)
+        return {"status": "error", "code": code, "error": text}
+
+    def _job(self, kind, work):
+        """One job at a time; whatever goes wrong is kept as this job's result."""
+        with self.lock:
+            try:
+                return work()
+            except Exception as e:  # noqa: BLE001 - a job in a thread must never fail without a trace
+                return self._fail(kind, e)
 
     # ---- jobs -------------------------------------------------------------------------------------------------------
     def run_backup(self, on_event=None):
-        with self.lock:
-            return self._run_backup(on_event)
+        return self._job("backup", lambda: self._run_backup(on_event))
 
     def _run_backup(self, on_event):
         if not self.repo:
             return {"status": "not-configured"}
         if not target_present(self.repo):
             self._record("last_deferred", {"at": self.now(), "reason": "target absent"})
+            self._done("backup", "deferred")
             append_log(self.cert, "backup", ok=None, deferred=True)
             return {"status": "deferred", "reason": "target absent"}
-        try:
-            r = self.restic()
-            if not r.exists():
-                r.init()
-            res = r.backup(self.sources(), "biruni", on_event=on_event)
-            same_vol = {}
-            ok, why = self.volumes_ok()
-            marked = 0
-            if res["snapshot"] and ok:
-                marked = self.mark_from_dump(r, res["snapshot"])
-            same_vol = {"ok": ok, "why": why}
-        except (ResticError, OSError) as e:
-            return self._fail("backup", e)
-        except Exception as e:  # noqa: BLE001 - ToolError and the like
-            return self._fail("backup", e)
-        st = load_state(self.cert)
-        st["repo_init"] = True
-        st["password_bad"] = False
-        st["last_error_code"] = None
-        st.setdefault("first_backup", self.now())
-        st["last_backup"] = {"at": self.now(), "code": res["code"], "snapshot": res["snapshot"],
-                             "unreadable": res["unreadable"][:50], "new": res["new"], "marked": marked}
-        st["volume"] = same_vol
-        save_state(self.cert, st)
-        append_log(self.cert, "backup", ok=res["code"] in (0, PARTIAL), code=res["code"], snapshot=res["snapshot"],
-                   unreadable=len(res["unreadable"]), marked=marked, volume_ok=same_vol.get("ok"))
-        return {"status": "ok" if res["code"] == 0 else "partial", "code": res["code"], "snapshot": res["snapshot"],
-                "unreadable": res["unreadable"], "marked": marked, "volume": same_vol}
+        ok, why = self.volumes_ok()
+        expected = [(i, p, sha) for i, p, sha, done in self.photo_items() if sha and not done] if ok else []
+        missing = [p for p in extra_paths(self.get) if not os.path.exists(p)]
+        r = self.restic()
+        if not r.exists():
+            r.init()
+        res = r.backup(self.sources(), "biruni", on_event=on_event)
+        if not res["snapshot"]:
+            raise ResticError(res["code"], "no snapshot was made")
+        marked = self.mark_from_dump(r, res["snapshot"]) if ok else 0
+        unverified = self._unverified(expected, res["unreadable"])
+        status = "partial" if res["code"] != 0 or missing or unverified else "ok"
+        more = {"skipped": res["skipped"], "unreadable": res["unreadable"][:50], "missing": missing[:20],
+                "unverified": unverified}
+        with changing_state(self.cert) as st:
+            st["repo_init"] = True
+            st["password_bad"] = False
+            st["last_error_code"] = None
+            st.setdefault("first_backup", self.now())
+            st["last_backup"] = dict(more, at=self.now(), code=res["code"], snapshot=res["snapshot"], new=res["new"],
+                                     marked=marked)
+            st["volume"] = {"ok": ok, "why": why}
+        self._done("backup", status, code=res["code"])
+        append_log(self.cert, "backup", ok=True, code=res["code"], snapshot=res["snapshot"], unreadable=res["skipped"],
+                   missing=len(missing), unverified=unverified, marked=marked, volume_ok=ok)
+        return dict(more, status=status, code=res["code"], snapshot=res["snapshot"], unreadable=res["unreadable"],
+                    marked=marked, volume={"ok": ok, "why": why})
+
+    def _unverified(self, expected, unreadable):
+        """How many good originals that were there before the run are not proven to be in the snapshot."""
+        led = self.ledger()
+        skipped = {os.path.normcase(os.path.abspath(p)) for p in unreadable}
+        n = 0
+        for iid, path, sha in expected:
+            if ((led.get(iid) or {}).get("places") or {}).get("backup"):
+                continue
+            if os.path.normcase(os.path.abspath(path)) in skipped:
+                continue        # already counted
+            try:
+                n += copies.sha256_file(path) == sha    # a photo that is gone or changed here is another matter
+            except OSError:
+                pass
+        return n
 
     def mark_from_dump(self, r, snap):
         """Dump each day folder of the snapshot that holds photos not yet marked, hash every file as a stream, and
@@ -314,68 +367,108 @@ class Engine:
                     out[key] = None if key in out and out[key] != h else h    # the same name twice: ambiguous
         return out
 
+    def _absent(self, kind):
+        """The result of a job that has nowhere to work, or None."""
+        if not self.repo:
+            return {"status": "not-configured"}
+        if not target_present(self.repo):
+            self._done(kind, "deferred")
+            return {"status": "deferred"}
+        return None
+
+    def _opened(self):
+        """The repository answered: the password is not the trouble."""
+        with changing_state(self.cert) as st:
+            st["password_bad"] = False
+
     def run_check(self):
-        with self.lock:
-            if not self.repo or not target_present(self.repo):
-                return {"status": "deferred"}
-            k = int(self.now() // (7 * 86400)) % CHECK_PARTS + 1
-            subset = f"{k}/{CHECK_PARTS}"
-            try:
-                ok, detail = self.restic().check(subset)
-            except Exception as e:  # noqa: BLE001
-                return self._fail("check", e)
-            self._record("last_check", {"at": self.now(), "ok": ok, "detail": detail[:300], "subset": subset})
-            append_log(self.cert, "check", ok=ok, subset=subset)
-            return {"status": "ok" if ok else "failed", "subset": subset, "detail": detail}
+        return self._job("check", self._run_check)
+
+    def _run_check(self):
+        away = self._absent("check")
+        if away:
+            return away
+        k = int(self.now() // (7 * 86400)) % CHECK_PARTS + 1
+        subset = f"{k}/{CHECK_PARTS}"
+        ok, detail = self.restic().check(subset)
+        self._opened()
+        self._record("last_check", {"at": self.now(), "ok": ok, "detail": detail[:300], "subset": subset})
+        self._done("check", "ok" if ok else "failed", text="" if ok else detail)
+        append_log(self.cert, "check", ok=ok, subset=subset, error="" if ok else detail[:300])
+        return {"status": "ok" if ok else "failed", "subset": subset, "detail": detail}
 
     def run_restore_test(self, rng=random):
         """Restore one random day folder (only photos already marked `backup`) from the latest snapshot into a
         temporary folder with --verify, compare each file with the ledger and the live file, delete the temp folder."""
-        with self.lock:
-            if not self.repo or not target_present(self.repo):
-                return {"status": "deferred"}
-            led = self.ledger()
-            by_dir = {}
-            for iid, path, sha, done in self.photo_items():
-                if done:
-                    by_dir.setdefault(os.path.dirname(os.path.abspath(path)), []).append((iid, path, sha))
-            if not by_dir:
-                return {"status": "nothing", "detail": "no photo is marked backup yet"}
-            folder = rng.choice(sorted(by_dir))
-            tmp = tempfile.mkdtemp(prefix="restore-", dir=self._tmp_root())
-            try:
-                r = self.restic()
-                snaps = sorted(r.snapshots(), key=lambda s: str(s.get("time") or ""))
-                if not snaps:
-                    return {"status": "nothing", "detail": "no snapshot"}
-                snap = str(snaps[-1].get("id") or snaps[-1].get("short_id") or "latest")
-                r.restore(snap, snapshot_path(folder), tmp)
-                bad = []
-                for iid, path, sha in by_dir[folder]:
-                    got = os.path.join(tmp, *snapshot_path(path).strip("/").split("/"))
+        return self._job("restore", lambda: self._run_restore_test(rng))
+
+    def _nothing(self, detail):
+        self._done("restore", "nothing", text=detail)
+        return {"status": "nothing", "detail": detail}
+
+    def _latest_snapshot(self, r):
+        snaps = sorted(r.snapshots(), key=lambda s: str(s.get("time") or ""))
+        return str(snaps[-1].get("id") or snaps[-1].get("short_id") or "latest") if snaps else ""
+
+    def _run_restore_test(self, rng):
+        away = self._absent("restore")
+        if away:
+            return away
+        by_dir = {}
+        for iid, path, sha, done in self.photo_items():
+            if done:
+                by_dir.setdefault(os.path.dirname(os.path.abspath(path)), []).append((iid, path, sha))
+        if not by_dir:
+            return self._nothing("no photo is marked backup yet")
+        folder = rng.choice(sorted(by_dir))
+        tmp = tempfile.mkdtemp(prefix="restore-", dir=self._tmp_root())
+        try:
+            r = self.restic()
+            snap = self._latest_snapshot(r)
+            if not snap:
+                return self._nothing("no snapshot")
+            r.restore(snap, snapshot_path(folder), tmp)
+            bad = []
+            for iid, path, sha in by_dir[folder]:
+                got = os.path.join(tmp, *snapshot_path(path).strip("/").split("/"))
+                try:
+                    with open(got, "rb") as f:
+                        h = _sha_stream(f)
+                except OSError:
+                    bad.append(iid)
+                    continue
+                live = ""
+                if os.path.isfile(path):
                     try:
-                        with open(got, "rb") as f:
-                            h = _sha_stream(f)
+                        live = copies.sha256_file(path)
                     except OSError:
-                        bad.append(iid)
-                        continue
-                    live = ""
-                    if os.path.isfile(path):
-                        try:
-                            live = copies.sha256_file(path)
-                        except OSError:
-                            live = ""
-                    if (sha and h != sha) or (live and h != live):
-                        bad.append(iid)
-                res = {"at": self.now(), "ok": not bad, "checked": len(by_dir[folder]), "mismatches": bad[:50],
-                       "folder": os.path.basename(folder)}
-            except Exception as e:  # noqa: BLE001
-                return self._fail("restore", e)
-            finally:
-                shutil.rmtree(tmp, ignore_errors=True)
-            self._record("last_restore", res)
-            append_log(self.cert, "restore", ok=res["ok"], checked=res["checked"], mismatches=len(res["mismatches"]))
-            return dict(res, status="ok" if res["ok"] else "failed")
+                        live = ""
+                if (sha and h != sha) or (live and h != live):
+                    bad.append(iid)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        res = {"at": self.now(), "ok": not bad, "checked": len(by_dir[folder]), "mismatches": bad[:50],
+               "folder": os.path.basename(folder)}
+        self._opened()
+        self._record("last_restore", res)
+        self._done("restore", "ok" if res["ok"] else "failed", mismatches=len(bad))
+        append_log(self.cert, "restore", ok=res["ok"], checked=res["checked"], mismatches=len(res["mismatches"]))
+        return dict(res, status="ok" if res["ok"] else "failed")
+
+    def restore_latest(self, target):
+        """The "Restore…" button: the photo folder of the newest snapshot, into ``target``."""
+        def work():
+            r = self.restic()
+            snap = self._latest_snapshot(r)
+            if not snap:
+                self._done("recover", "nothing")
+                return {"status": "nothing", "detail": "no snapshot"}
+            r.restore(snap, snapshot_path(self.photos), target)
+            self._done("recover", "ok")
+            append_log(self.cert, "recover", ok=True)
+            return {"status": "ok", "folder": target}
+
+        return self._job("recover", work)
 
     def _tmp_root(self):
         d = os.path.join(backup_dir(self.cert), "restore-tmp")
@@ -385,34 +478,37 @@ class Engine:
     def run_vault_snapshot(self):
         """Keys and lists only (never photos): the key backups, the recipients list, the surveyor codes. The shards wait
         in the vault's outbox until a holder takes them; the health row nags while any are unplaced."""
-        with self.lock:
-            paths = [p for p in (os.path.join(self.cert, "keybackup"), os.path.join(self.cert, "recipients.json"),
-                                 os.path.join(self.photos, "surveyor_keys.json")) if os.path.exists(p)]
-            if not paths:
-                return {"status": "nothing"}
-            try:
-                if self.vault_factory is not None:
-                    v = self.vault_factory()
-                else:
-                    from ..team_vault.core import Vault
+        return self._job("vault", self._run_vault_snapshot)
 
-                    v = Vault(self.vault_root or None)
-                v.snapshot(paths, label="biruni-auto")
-                unplaced = sum(len(s) for s in v.outbox().values())
-            except Exception as e:  # noqa: BLE001
-                return self._fail("vault", e)
-            self._record("last_vault", {"at": self.now(), "unplaced": unplaced})
-            append_log(self.cert, "vault", ok=True, unplaced=unplaced)
-            return {"status": "ok", "unplaced": unplaced}
+    def _run_vault_snapshot(self):
+        paths = [p for p in (os.path.join(self.cert, "keybackup"), os.path.join(self.cert, "recipients.json"),
+                             os.path.join(self.photos, "surveyor_keys.json")) if os.path.exists(p)]
+        if not paths:
+            self._done("vault", "nothing")
+            return {"status": "nothing"}
+        if self.vault_factory is not None:
+            v = self.vault_factory()
+        else:
+            from ..team_vault.core import Vault
+
+            v = Vault(self.vault_root or None)
+        v.snapshot(paths, label="biruni-auto")
+        unplaced = sum(len(s) for s in v.outbox().values())
+        self._record("last_vault", {"at": self.now(), "unplaced": unplaced})
+        self._done("vault", "ok")
+        append_log(self.cert, "vault", ok=True, unplaced=unplaced)
+        return {"status": "ok", "unplaced": unplaced}
 
     def run_offsite(self):
         """Copy the restic repository to the configured remote with ``rclone copy --immutable``."""
         from . import offsite
 
-        with self.lock:
+        def work():
             remote = str(setting(self.get, "offsite-remote") or "").strip()
             rc = self._rclone_factory(self.cert) if self._rclone_factory is not None else None
             return offsite.run_offsite(self.cert, self.repo, remote, rclone=rc, now=self.now)
+
+        return self._job("offsite", work)
 
     # ---- the only way to prune --------------------------------------------------------------------------------------
     def org_name(self):
@@ -434,6 +530,11 @@ class Engine:
         if not policy:
             raise ValueError("a keep policy is needed")
         with self.lock:
-            self.restic().forget_prune(policy)
+            try:
+                self.restic().forget_prune(policy)
+            except Exception as e:
+                self._fail("prune", e)      # kept: the window may be closed by now
+                raise
+            self._done("prune", "ok")
             append_log(self.cert, "prune", ok=True, policy=policy)
         return True

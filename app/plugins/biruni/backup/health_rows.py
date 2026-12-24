@@ -4,7 +4,8 @@ import os
 
 from ..health import checks
 from ..i18n import tr
-from . import engine, secret
+from . import engine, results, secret, syncthing
+from .restic import LOCKED
 
 GROUP = "Backup"
 DAY = 86400.0
@@ -23,6 +24,13 @@ def _stale(now, at, warn_d, bad_d):
     """ok / warn / bad by age in days."""
     d = (now - float(at)) / DAY
     return "bad" if d >= bad_d else "warn" if d >= warn_d else "ok"
+
+
+def _could_not(rid, title, rec):
+    """A job that did not get as far as a result."""
+    code = rec.get("code")
+    text = tr("The last attempt failed: {why}").format(why=results.reason(code, rec.get("text")))
+    return _row(rid, title, "warn" if code == LOCKED else "bad", text, "backup")
 
 
 def _check_backup(ctx):
@@ -53,30 +61,35 @@ def _backup_rows(ctx):
 
     # ---- backup_last --------------------------------------------------------------------------------------------------
     lb = st.get("last_backup") or {}
-    err = st.get("last_error_code")
+    jobs = st.get("jobs") or {}
+    rec = jobs.get("backup")
+    if rec is None and st.get("last_error_code") is not None:      # a state written by an older version
+        rec = {"status": "error", "code": st["last_error_code"]}
+    why = results.reason(rec.get("code"), rec.get("text")) if rec and rec.get("status") == "error" else ""
     if cfg["repo"]:
         if not lb.get("at"):
-            rows.append(_row("backup_last", "Backup", "bad" if err is not None else "warn",
-                             tr("The backup has not run yet (last error code: {c}).").format(c=err) if err is not None
+            rows.append(_row("backup_last", "Backup", "bad" if why else "warn",
+                             tr("The backup has not run yet. The last attempt failed: {why}").format(why=why) if why
                              else tr("The backup has not run yet. It runs while Biruni is open."), "backup"))
         else:
             age = _days(now, lb["at"])
-            names = [os.path.basename(str(p)) or str(p) for p in (lb.get("unreadable") or [])]
             lvl = _stale(now, lb["at"], 2, 7)
             text = tr("Last backup {n} day(s) ago.").format(n=age)
-            if err is not None:
-                lvl, text = "bad", tr("The last attempt failed (code {c}); the last good backup was {n} day(s) ago.").format(
-                    c=err, n=age)
-            elif int(lb.get("code") or 0) == 3:
+            left_out = results.not_complete(lb)
+            if why:
+                lvl, text = "bad", tr("The last attempt failed: {why} The last good backup was {n} day(s) ago.").format(
+                    why=why, n=age)
+            elif left_out:
                 lvl = "bad" if lvl == "bad" else "warn"
-                text = tr("The last backup skipped {n} unreadable file(s): {names}.").format(
-                    n=len(names), names="، ".join(names[:5]))
+                text = left_out
             rows.append(_row("backup_last", "Backup", lvl, text, "backup"))
 
         # ---- backup_check ---------------------------------------------------------------------------------------------
         lc = st.get("last_check") or {}
         ref = lc.get("at") or st.get("first_backup")
-        if lc.get("at") and not lc.get("ok"):
+        if (jobs.get("check") or {}).get("status") == "error":
+            rows.append(_could_not("backup_check", "Backup check", jobs["check"]))
+        elif lc.get("at") and not lc.get("ok"):
             rows.append(_row("backup_check", "Backup check", "bad", tr("The last check of the backup failed."), "backup"))
         elif ref:
             lvl = _stale(now, ref, 10, 21)
@@ -89,7 +102,9 @@ def _backup_rows(ctx):
         # ---- backup_restore -------------------------------------------------------------------------------------------
         lr = st.get("last_restore") or {}
         ref = lr.get("at") or st.get("first_backup")
-        if lr.get("at") and not lr.get("ok"):
+        if (jobs.get("restore") or {}).get("status") == "error":
+            rows.append(_could_not("backup_restore", "Restore test", jobs["restore"]))
+        elif lr.get("at") and not lr.get("ok"):
             rows.append(_row("backup_restore", "Restore test", "bad", tr(
                 "A test restore did not match the originals ({n} file(s)). Check the backup disk."
             ).format(n=len(lr.get("mismatches") or [])), "backup"))
@@ -151,7 +166,10 @@ def _side_rows(ctx):
 
     # ---- vault_auto -------------------------------------------------------------------------------------------------------
     lv = st.get("last_vault") or {}
-    if lv.get("at"):
+    jobs = st.get("jobs") or {}
+    if (jobs.get("vault") or {}).get("status") == "error":
+        rows.append(_could_not("vault_auto", "Keys in the vault", jobs["vault"]))
+    elif lv.get("at"):
         n = int(lv.get("unplaced") or 0)
         rows.append(_row("vault_auto", "Keys in the vault", "warn" if n else "ok", tr(
             "{n} shard(s) of the keys snapshot are not with a holder yet.").format(n=n) if n
@@ -182,12 +200,23 @@ def _side_rows(ctx):
                 rows.append(_row(f"sync:{pid}", "PC sync", "ok", tr(
                     "In sync with {name} (100%).").format(name=name), None))
 
+    # ---- folder sync was set up, but nothing runs it (review 12-24, L03-03) ----------------------------------------------
+    off_notice = engine.as_bool(ctx.setting(engine.SETTINGS + "sync-notice-off", False))
+    if not off_notice and syncthing.configured(ctx.cert_folder, cfg["sync-enabled"]):
+        rows.append(_row("sync_off", "PC sync", "warn", tr(
+            "Folder sync is set up on this computer, but Biruni does not run it, so no copy is being made on the other "
+            "computer. Use a backup disk or a second copy folder."), "backup"))
+
     # ---- offsite (9d: amber after 7 days; red after 30 days or on a failure) ----------------------------------------------
     lo = st.get("last_offsite") or {}
+    if (jobs.get("recover") or {}).get("status") == "error":
+        rows.append(_could_not("backup_recover", "Restore", jobs["recover"]))
+    off = jobs.get("offsite") or {}
     if cfg.get("offsite-remote") or lo:
-        if lo.get("at") and lo.get("ok") is False:
+        if off.get("status") == "error" or (lo.get("at") and lo.get("ok") is False):
+            why = results.reason(off.get("code"), off.get("text") or lo.get("error"))
             rows.append(_row("offsite", "Off-site copy", "bad", tr(
-                "The last off-site copy failed. Check the remote connection."), "backup"))
+                "The last off-site copy failed. Check the remote connection.") + " " + why, "backup"))
         elif lo.get("at"):
             ref = lo.get("last_ok_at") or lo["at"]
             lvl = _stale(now, ref, 7, 30)

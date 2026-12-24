@@ -162,6 +162,14 @@ def start(plugin):
         sch = Scheduler(lambda: make_engine(plugin), lambda k, d=None: s.value(k, d), cert)
         _SCHEDULERS[id(plugin)] = sch
     sch.start()
+    from qgis.PyQt.QtCore import QTimer
+
+    from .second_copy import Asker
+
+    if getattr(sch, "asker", None) is None:
+        sch.asker = Asker(plugin)
+        sch.timer.timeout.connect(sch.asker.look)
+        QTimer.singleShot(30000, sch.asker.look)
     try:
         from ..field_photos import backup_intake
 

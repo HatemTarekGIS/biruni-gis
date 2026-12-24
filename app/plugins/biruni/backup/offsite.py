@@ -189,29 +189,33 @@ def run_offsite(cert_folder, repo, remote, rclone=None, now=time.time):
     if not repo or not target:
         return {"status": "not-configured"}
     if not engine.target_present(repo):
+        engine.record_job(cert_folder, "offsite", "deferred", now_s)
         return {"status": "deferred", "reason": "target absent"}
     rc = rclone if rclone is not None else Rclone(cert_folder=cert_folder)
     try:
         rc.copy_immutable(repo, target)
     except Exception as e:  # noqa: BLE001
-        code = getattr(e, "code", 1)
-        msg = rc._scrub(str(e))[:300]
-        st = engine.load_state(cert_folder)
-        prev = st.get("last_offsite") or {}
-        st["last_offsite"] = {
-            "at": now_s,
-            "ok": False,
-            "last_ok_at": prev.get("last_ok_at") or (prev.get("at") if prev.get("ok") else None),
-            "code": code,
-            "error": msg,
-            "remote": target,
-        }
-        engine.save_state(cert_folder, st)
+        from .tools import ToolError
+
+        code = "tool" if isinstance(e, ToolError) else getattr(e, "code", 1)
+        msg = rc._scrub(str(getattr(e, "message", "") or e))[:300]
+        with engine.changing_state(cert_folder) as st:
+            prev = st.get("last_offsite") or {}
+            st["last_offsite"] = {
+                "at": now_s,
+                "ok": False,
+                "last_ok_at": prev.get("last_ok_at") or (prev.get("at") if prev.get("ok") else None),
+                "code": code,
+                "error": msg,
+                "remote": target,
+            }
+        # rclone's own codes are not restic's: the words go on the record, the number stays in the log
+        engine.record_job(cert_folder, "offsite", "error", now_s, code=code if code == "tool" else None, text=msg)
         engine.append_log(cert_folder, "offsite", ok=False, code=code, error=msg, remote=target)
         return {"status": "error", "code": code, "error": msg}
 
-    st = engine.load_state(cert_folder)
-    st["last_offsite"] = {"at": now_s, "ok": True, "last_ok_at": now_s, "code": 0, "error": "", "remote": target}
-    engine.save_state(cert_folder, st)
+    with engine.changing_state(cert_folder) as st:
+        st["last_offsite"] = {"at": now_s, "ok": True, "last_ok_at": now_s, "code": 0, "error": "", "remote": target}
+    engine.record_job(cert_folder, "offsite", "ok", now_s)
     engine.append_log(cert_folder, "offsite", ok=True, code=0, remote=target)
     return {"status": "ok", "remote": target}
