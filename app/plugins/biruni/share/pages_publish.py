@@ -20,21 +20,25 @@ The folder also gets a README with the three publishing steps, a .nojekyll
 file (GitHub Pages serves files as they are) and, optionally, the portfolio
 page at portfolio/index.html with a link from the map.
 """
+import hashlib
 import html
 import json
 import os
+import re
 import shutil
 import tempfile
 
 from qgis.core import QgsProject, QgsVectorLayer
 
 from .. import i18n, safe_files
+from ..safe_write import clear_owned, read_marker, write_small
 from ..i18n import tr
 from ..version import APP_NAME
 from .styles import geometry_kind
 from .webmap import _layer_data, export_web_map, file_size_mb
 
 SIZE_LIMIT_MB = 25           # inline pages above this are slow to open
+MANIFEST = ".biruni-site.json"     # the files the last publish wrote, with their digests
 GITHUB_FILE_LIMIT_MB = 100   # GitHub refuses larger files; it warns from 50 MB
 MAPLIBRE_VERSION = "6.16.0"     # resources/web/maplibre (BSD-3-Clause)
 PMTILES_VERSION = "4.5.0"       # resources/web/pmtiles (BSD-3-Clause)
@@ -63,8 +67,9 @@ def publish_site(layers, out_dir, title="", mode="auto", basemap="osm", portfoli
               and geometry_kind(lyr) is not None]
     if not layers:
         raise ValueError(tr("Choose at least one vector layer."))
-    notes = []
+    notes, written = [], []
     os.makedirs(out_dir, exist_ok=True)
+    before = _earlier(out_dir)      # read before index.html is written over
     title = title or project.title() or APP_NAME
     index = os.path.join(out_dir, "index.html")
     if basemap_pack and mode == "auto":
@@ -77,7 +82,8 @@ def publish_site(layers, out_dir, title="", mode="auto", basemap="osm", portfoli
             mode = "inline"
     if mode == "tiles":
         notes.clear()
-        _tiles_site(layers, out_dir, index, title, project, max_zoom, basemap, basemap_pack, progress, fields, notes)
+        written = _tiles_site(layers, out_dir, index, title, project, max_zoom, basemap, basemap_pack, progress, fields,
+                              notes)
     has_portfolio = False
     if portfolio is not None:
         from ..portfolio import export_portfolio
@@ -86,12 +92,58 @@ def publish_site(layers, out_dir, title="", mode="auto", basemap="osm", portfoli
                          portfolio.get("author", ""), portfolio.get("description", ""), portfolio.get("stats"))
         has_portfolio = True
         _add_portfolio_link(index)
+        written += ["portfolio/index.html"] + _portfolio_pictures(out_dir)
     with open(os.path.join(out_dir, ".nojekyll"), "w", encoding="utf-8") as f:
         f.write("")
     with open(os.path.join(out_dir, "README.md"), "w", encoding="utf-8", newline="\n") as f:
         f.write(readme_text(title, mode, has_portfolio))
+    _keep_list(out_dir, before, written + ["index.html", ".nojekyll", "README.md"])
     files, warnings = site_files(out_dir)
     return {"index": index, "mode": mode, "files": files, "warnings": notes + warnings}
+
+
+# ---- what an earlier publish wrote -------------------------------------------------------
+# A layer that was renamed, removed or lost a column must not stay online in the old data file. Only files this program
+# wrote, and that are still as it wrote them, are removed.
+def _digest(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def _earlier(out_dir):
+    """{relative path: digest, or None for a site made before the list was kept}"""
+    d = read_marker(out_dir, MANIFEST)
+    if d is not None and isinstance(d.get("files"), dict):
+        return d["files"]
+    try:    # an older tiles site names its data files in its own page
+        with open(os.path.join(out_dir, "index.html"), encoding="utf-8") as f:
+            page = f.read()
+    except (OSError, UnicodeDecodeError):
+        return {}
+    if '"source_layer":' not in page or "new pmtiles.Protocol()" not in page:
+        return {}
+    return {m: None for m in re.findall(r'"file":"(data/[^"/\\]+\.pmtiles)"', page)}
+
+
+def _portfolio_pictures(out_dir):
+    with open(os.path.join(out_dir, "portfolio", "index.html"), encoding="utf-8") as f:
+        return ["portfolio/" + html.unescape(n) for n in re.findall(r"<img src='([^'/\\]+\.png)'", f.read())]
+
+
+def _keep_list(out_dir, before, written):
+    gone = []
+    for name, digest in before.items():
+        p = os.path.join(out_dir, *str(name).split("/"))
+        if name not in written and os.path.isfile(p) and (digest is None or _digest(p) == digest):
+            gone.append(name)
+    stuck = clear_owned(out_dir, gone)
+    files = {n: _digest(os.path.join(out_dir, *n.split("/"))) for n in written
+             if os.path.isfile(os.path.join(out_dir, *n.split("/")))}
+    files.update({n: before[n] for n in stuck})     # tried again the next time
+    write_small(os.path.join(out_dir, MANIFEST), json.dumps({"files": files}, ensure_ascii=False))
 
 
 def site_files(out_dir):
@@ -99,6 +151,8 @@ def site_files(out_dir):
     files, warnings = [], []
     for root, _dirs, names in os.walk(out_dir):
         for n in names:
+            if n == MANIFEST:
+                continue
             p = os.path.join(root, n)
             rel = os.path.relpath(p, out_dir).replace("\\", "/")
             mb = os.path.getsize(p) / (1024 * 1024)
@@ -253,7 +307,7 @@ def _tiles_site(layers, out_dir, index, title, project, max_zoom, basemap="osm",
         if _cut_basemap(basemap_pack, os.path.join(data_dir, "basemap.pmtiles"), bounds, progress) is not None:
             base = {"file": "data/basemap.pmtiles", "layers": om.web_basemap_layers(),
                     "attribution": om.OSM_ATTRIBUTION}
-    om.copy_web_assets(out_dir, basemap=base is not None)
+    assets = om.copy_web_assets(out_dir, basemap=base is not None)
     payload = {"title": title, "layers": entries, "bounds": bounds, "rtl": i18n.is_rtl(),
                "basemap": base, "online": basemap != "none" and base is None,
                "fontFaces": om.font_faces(), "osm": om.OSM_ATTRIBUTION,
@@ -268,6 +322,7 @@ def _tiles_site(layers, out_dir, index, title, project, max_zoom, basemap="osm",
             .replace("%%DATA%%", blob))
     with open(index, "w", encoding="utf-8", newline="\n") as f:
         f.write(page)
+    return assets + [e["file"] for e in entries] + ([base["file"]] if base else [])
 
 
 TILES_TEMPLATE = r"""<!doctype html>
