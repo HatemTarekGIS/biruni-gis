@@ -9,7 +9,7 @@
 import json
 import time
 
-from qgis.core import QgsFeatureRequest, QgsProject, QgsVectorLayer
+from qgis.core import QgsExpressionContext, QgsExpressionContextUtils, QgsFeatureRequest, QgsProject, QgsVectorLayer
 from qgis.PyQt.QtCore import QObject
 from qgis.PyQt.QtWidgets import QInputDialog, QMessageBox
 
@@ -95,7 +95,8 @@ def set_ids(layer, entry):
         return _spec_ids(layer, entry["spec"])
     if entry.get("expression"):
         req = QgsFeatureRequest().setFilterExpression(entry["expression"]).setNoAttributes()
-        req.setFlags(QgsFeatureRequest.Flag.NoGeometry)
+        # $area, @layer_name and the like as when the set was made; no NoGeometry flag: $area needs the shape
+        req.setExpressionContext(QgsExpressionContext(QgsExpressionContextUtils.globalProjectLayerScopes(layer)))
         return {f.id() for f in layer.getFeatures(req)}
     return {int(f) for f in entry.get("fids", [])}
 

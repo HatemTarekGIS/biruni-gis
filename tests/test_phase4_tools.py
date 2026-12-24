@@ -218,6 +218,10 @@ def l29_06():
     check(ids == {1}, f"$area in square metres on a layer in degrees ({area:,.0f} m²): {ids}")
     ids, _ = engine.matching_ids(sources.snapshot(lyr), f"abs($area - {area}) < {area * 0.001}")
     check(ids == {1}, "... and it is the ground area")
+    from biruni import selection_sets
+
+    ids = selection_sets.set_ids(lyr, {"expression": "$area > 1000 AND @layer_name = 'Polygon'"})
+    check(ids == {1}, f"a saved set made of an expression: {ids}")
     canvas.setLayers([lyr])
     dock = select_ui.open(plugin, "data", lyr.id())
     testing.pump(50)
