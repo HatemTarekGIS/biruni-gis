@@ -710,8 +710,10 @@ ctx = QgsProcessingContext()
 ctx.setProject(QgsProject.instance())
 fb = Feedback()
 out_shp = os.path.join(OUT, "alg copy.shp")
-params = {"SCRIPT": apath, "ARGS": f'world "{os.path.join(DATA, "parcels.shp")}" "{out_shp}"', "ADD_OUTPUTS": True,
-          "TRUSTED": True}
+params = {"SCRIPT": apath, "ARGS": f'world "{os.path.join(DATA, "parcels.shp")}" "{out_shp}"', "ADD_OUTPUTS": True}
+from biruni.algorithms import run_arcpy_script as ras  # noqa: E402
+
+ras.remember_trusted(ras.script_fingerprint(apath), apath)          # as after the user's "Run this script"
 results, ok = alg.run(params, ctx, fb)
 check(ok and json.loads(results["OUTPUTS"]).get("3") == "8", "algorithm runs the script with quoted arguments")
 check("hello world" in fb.info and "careful" in fb.warn and "bad thing" in fb.err,
@@ -720,7 +722,8 @@ check(os.path.isfile(out_shp) and out_shp in results["CREATED"], "created datase
 check(len(ctx.layersToLoadOnCompletion()) == 1, "created dataset queued to be added to the map")
 fb2 = Feedback()
 bad_script = write_script("fails.py", "import arcpy\narcpy.cartography.SimplifyPolygon('a', 'b')\n")
-results2, ok2 = alg.run({"SCRIPT": bad_script, "TRUSTED": True}, QgsProcessingContext(), fb2)
+ras.remember_trusted(ras.script_fingerprint(bad_script), bad_script)
+results2, ok2 = alg.run({"SCRIPT": bad_script}, QgsProcessingContext(), fb2)
 check(not ok2 and any("not available in Biruni yet" in e for e in fb2.err), "algorithm reports unsupported calls")
 from biruni.algorithms.run_arcpy_script import split_arguments  # noqa: E402
 check(split_arguments('a "C:\\x y\\z.shp" 3') == ["a", "C:\\x y\\z.shp", "3"] and

@@ -24,6 +24,7 @@ from qgis.core import Qgis, QgsDataProvider, QgsMessageLog, QgsPathResolver, Qgs
 from qgis.PyQt.QtCore import QObject, QTimer, pyqtSignal
 from qgis.PyQt.QtWidgets import QPushButton
 
+from .safe_files import UnsafeFile, read_member
 from .i18n import tr
 from .ui_kit import safe
 from .version import APP_NAME
@@ -176,16 +177,19 @@ def project_text(path):
     return "\n".join(_SOURCE.findall(_xml(path)))
 
 
+PROJECT_LIMIT = 256 * 1024 * 1024     # a project's XML; more than this is not read for addresses
+
+
 def _xml(path):
     try:
         if path.lower().endswith(".qgz"):
             with zipfile.ZipFile(path) as z:
                 name = next((n for n in z.namelist() if n.lower().endswith(".qgs")), "")
-                return z.read(name).decode("utf-8", "replace") if name else ""
+                return read_member(z, name, PROJECT_LIMIT, 0).decode("utf-8", "replace") if name else ""
         if path.lower().endswith(".qgs"):
             with open(path, "rb") as f:
-                return f.read().decode("utf-8", "replace")
-    except (OSError, zipfile.BadZipFile, RuntimeError, NotImplementedError):
+                return f.read(PROJECT_LIMIT).decode("utf-8", "replace")
+    except (OSError, zipfile.BadZipFile, RuntimeError, NotImplementedError, UnsafeFile):
         pass
     return ""
 

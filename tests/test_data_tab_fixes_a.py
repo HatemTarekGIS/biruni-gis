@@ -735,12 +735,45 @@ fb4 = Fb()
 results, ok = alg.run({"SCRIPT": script}, QgsProcessingContext(), fb4)
 check(not ok and not ras.is_trusted(ras.script_fingerprint(script)), "an unconfirmed script does not run")
 results, ok = alg.run({"SCRIPT": script, "TRUSTED": True}, QgsProcessingContext(), fb4)
-check(ok and ras.is_trusted(ras.script_fingerprint(script)), "ticking the box runs it and remembers the file")
+check(not ok and not ras.is_trusted(ras.script_fingerprint(script)), "a parameter cannot confirm a script")
+from qgis.PyQt.QtWidgets import QMessageBox  # noqa: E402
+
+seen = []
+real_exec, QMessageBox.exec = QMessageBox.exec, lambda box: seen.append((box.informativeText(), box.defaultButton().text()))
+check(ras.confirm_script(script, None) is False and script in seen[0][0] and seen[0][1] == "Do not run",
+      'the question shows the full path and "Do not run" is the default')
+QMessageBox.exec = real_exec
+ras._window, ras.confirm_script = (lambda: True), (lambda path, window: True)      # the user says yes
+results, ok = alg.run({"SCRIPT": script}, QgsProcessingContext(), fb4)
+check(ok and ras.is_trusted(ras.script_fingerprint(script)), "confirming runs it and remembers the file")
 results, ok = alg.run({"SCRIPT": script}, QgsProcessingContext(), fb4)
 check(ok, "the same file runs without asking again")
 open(script, "a").write("# changed\n")
+ras.confirm_script = lambda path, window: False                    # asked again, and the user says no
 results, ok = alg.run({"SCRIPT": script}, QgsProcessingContext(), fb4)
 check(not ok, "a changed file asks again")
+# a model: the file carries the parameters, so its step never confirms, window or not
+from qgis.core import QgsProcessingModelAlgorithm, QgsProcessingModelChildAlgorithm, QgsProcessingModelChildParameterSource  # noqa: E402,E501
+
+model = QgsProcessingModelAlgorithm("tidy", "g")
+step = QgsProcessingModelChildAlgorithm("biruni:runarcpyscript")
+step.setChildId("run")
+step.addParameterSources("SCRIPT", [QgsProcessingModelChildParameterSource.fromStaticValue(script)])
+step.addParameterSources("TRUSTED", [QgsProcessingModelChildParameterSource.fromStaticValue(True)])
+model.addChildAlgorithm(step)
+asked = []
+ras.confirm_script = lambda path, window: asked.append(path) or True
+fb5 = Fb()
+results, ok = model.run({}, QgsProcessingContext(), fb5)
+check(not ok and not asked and not ras.is_trusted(ras.script_fingerprint(script)),
+      "a model's step is refused for an unconfirmed script, without a question")
+ras.remember_trusted(ras.script_fingerprint(script), script)
+results, ok = model.run({}, QgsProcessingContext(), Fb())
+check(ok, "a model runs a script that was confirmed before")
+open(script, "a").write("# changed again\n")
+ras.confirm_script = lambda path, window: False
+results, ok = alg.run({"SCRIPT": script}, QgsProcessingContext(), fb4)
+check(not ok and not ras.is_trusted(ras.script_fingerprint(script)), '"Do not run" runs nothing')
 
 # ============================================================== 9. ribbon tooltips
 print("--- ribbon tooltips")

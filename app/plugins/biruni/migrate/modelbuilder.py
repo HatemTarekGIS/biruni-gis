@@ -19,6 +19,7 @@ import struct
 import zipfile
 from dataclasses import dataclass, field
 
+from ..safe_files import UnsafeFile, read_member
 from ..i18n import tr
 
 TOOLBOX_EXTENSIONS = (".atbx", ".tbx")
@@ -67,9 +68,18 @@ class Toolbox:
 
 
 # ---- reading --------------------------------------------------------------------------------------------------
+MEMBER_LIMIT = 32 * 1024 * 1024       # one file inside a toolbox: a model or a script is far smaller
+
+
+def _member(z, name):
+    return read_member(z, name, MEMBER_LIMIT)
+
+
 def _json(z, name):
     try:
-        return json.loads(z.read(name).decode("utf-8-sig"))
+        return json.loads(_member(z, name).decode("utf-8-sig"))
+    except UnsafeFile:
+        raise
     except (KeyError, ValueError, UnicodeDecodeError):
         return None
 
@@ -87,6 +97,13 @@ def resolve(text, rc):
 
 
 def read_atbx(path):
+    try:
+        return _read_atbx(path)
+    except UnsafeFile as e:
+        raise ToolboxError(str(e)) from e
+
+
+def _read_atbx(path):
     try:
         z = zipfile.ZipFile(path)
     except (OSError, zipfile.BadZipFile) as e:
@@ -115,7 +132,7 @@ def read_atbx(path):
             typ = (content.get("type") or "").lower()
             if base + "tool.model" in names or typ == "modeltool":
                 info.kind = "model"
-                raw = z.read(base + "tool.model") if base + "tool.model" in names else b""
+                raw = _member(z, base + "tool.model") if base + "tool.model" in names else b""
                 if raw.lstrip()[:1] == b"{":
                     try:
                         info.graph = json.loads(raw.decode("utf-8-sig"))
@@ -128,7 +145,7 @@ def read_atbx(path):
             elif "script" in typ or base + "tool.script.execute.py" in names:
                 info.kind = "script"
                 try:
-                    info.script = z.read(base + "tool.script.execute.py").decode("utf-8", "replace")
+                    info.script = _member(z, base + "tool.script.execute.py").decode("utf-8", "replace")
                 except KeyError:
                     info.script_path = content.get("script_path") or ""
             else:

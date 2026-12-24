@@ -25,7 +25,7 @@ from collections import deque
 from urllib.parse import quote
 
 from qgis.core import Qgis, QgsApplication, QgsMessageLog, QgsNetworkAccessManager, QgsProject, QgsSettings
-from qgis.PyQt.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, QUrl, pyqtSignal
+from qgis.PyQt.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, QUrl, pyqtSignal, qVersion
 from qgis.PyQt.QtGui import QDesktopServices
 from qgis.PyQt.QtNetwork import QNetworkReply, QNetworkRequest
 from qgis.PyQt.QtWidgets import (QDialog, QDialogButtonBox, QLabel, QMessageBox, QPlainTextEdit, QPushButton,
@@ -61,6 +61,24 @@ def is_newer(remote, local=VERSION):
 
 QUIET = "BIRUNI_NO_UPDATES"
 _quiet = {"set": False}
+
+
+# An update of Biruni's own code cannot replace the engine: a copy installed long ago keeps its old libraries and
+# their known holes until the user installs the new installer over it.
+MIN_QT, MIN_PILLOW = "6.11.3", "13.0.0"
+ENGINE_NOTICE_KEY = "biruni/last-engine-notice"
+UNSANDBOXED_KEY = "biruni/browser-without-sandbox"     # written by field_photos/bridge.py at its last start
+NOTICE_EVERY_S = 7 * 86400
+
+
+def old_engine(qt=None, pillow=None):
+    if pillow is None:
+        try:
+            from PIL import __version__ as pillow
+        except ImportError:
+            pillow = ""
+    return parse_version(qt or qVersion()) < parse_version(MIN_QT) or \
+        bool(pillow) and parse_version(pillow) < parse_version(MIN_PILLOW)
 
 
 def quiet_updates():
@@ -272,7 +290,38 @@ class Support(QObject):
         act.triggered.connect(self.set_auto)
         return act
 
+    def engine_notice(self, now=None):
+        """At most once a week, never at the first start: say that the engine or the hidden browser is not safe."""
+        s = QgsSettings()
+        old, open_browser = old_engine(), s.value(UNSANDBOXED_KEY, False, type=bool)
+        if not (old or open_browser) or not HOMEPAGE or not s.value("biruni/first-run-done", False, type=bool):
+            return False
+        now = time.time() if now is None else now
+        try:
+            last = float(s.value(ENGINE_NOTICE_KEY, 0) or 0)
+        except (TypeError, ValueError):
+            last = 0
+        if 0 <= now - last < NOTICE_EVERY_S:
+            return False
+        s.setValue(ENGINE_NOTICE_KEY, now)
+        words = []
+        if old:
+            words.append(tr("This copy runs on an old engine with known security faults, and updates cannot replace "
+                            "it. Download the new installer and install it over this copy."))
+        if open_browser:
+            words.append(tr("The hidden browser that receives phone data had to start without its protection "
+                            "(sandbox). Installing the new installer over this copy restores it."))
+        bar = self.iface.messageBar()
+        item = bar.createMessage(APP_NAME, " ".join(words))
+        get = QPushButton(tr("Download"))
+        get.clicked.connect(lambda: (QDesktopServices.openUrl(QUrl(f"{HOMEPAGE}/releases/latest")),
+                                     bar.popWidget(item)))
+        item.layout().addWidget(get)
+        bar.pushWidget(item, Qgis.MessageLevel.Warning, 0)
+        return True
+
     def auto_check(self):
+        self.engine_notice()          # local: shown also when the update checks are off
         self.apply_installer_choice()
         from .update import client
 

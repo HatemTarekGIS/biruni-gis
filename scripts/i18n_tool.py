@@ -13,6 +13,7 @@ Checks: not empty; the same {placeholders}; the same number of line breaks for s
 same HTML tags; "Biruni" kept. Persian gets ی/ک (not Arabic ي/ك); digits follow the Arabic file's choice.
 """
 import glob
+import hashlib
 import json
 import os
 import re
@@ -70,19 +71,24 @@ def polish(english, text, lang, arabic):
     return text
 
 
+def key_id(english):
+    return hashlib.sha1(english.encode("utf-8")).hexdigest()[:16]
+
+
 def todo(work, chunk=150, langs=DEFAULT_LANGS):
     keys = source_strings()
     have = {lang: _load(os.path.join(I18N, f"{lang}.json")) for lang in langs}
     missing = [k for k in keys if any(k not in have[lang] for lang in langs)]
     os.makedirs(os.path.join(work, "src"), exist_ok=True)
     os.makedirs(os.path.join(work, "out"), exist_ok=True)
-    ids = {str(i): k for i, k in enumerate(missing)}
+    # an id of the string itself, not its place in today's list: an answer left in out/ can never go to another string
+    ids = {key_id(k): k for k in missing}
     with open(os.path.join(work, "keys.json"), "w", encoding="utf-8") as f:
         json.dump({"langs": langs, "keys": ids}, f, ensure_ascii=False, indent=0)
     for old in glob.glob(os.path.join(work, "src", "c*.json")):
         os.remove(old)
     for n, start in enumerate(range(0, len(missing), chunk)):
-        part = {str(i): missing[i] for i in range(start, min(start + chunk, len(missing)))}
+        part = {key_id(k): k for k in missing[start:start + chunk]}
         with open(os.path.join(work, "src", f"c{n:03d}.json"), "w", encoding="utf-8") as f:
             json.dump(part, f, ensure_ascii=False, indent=0)
     print(f"{len(missing)} strings to translate into {', '.join(langs)} in "
@@ -94,11 +100,14 @@ def merge(work, force=False):
     langs, ids = meta["langs"], meta["keys"]
     arabic = _load(os.path.join(I18N, "ar.json"))
     files = {lang: _load(os.path.join(I18N, f"{lang}.json")) for lang in langs}
-    added, rejected = {lang: 0 for lang in langs}, []
+    added, rejected, stale = {lang: 0 for lang in langs}, [], 0
     for path in sorted(glob.glob(os.path.join(work, "out", "*.json"))):
         for sid, values in _load(path).items():
             english = ids.get(sid)
-            if english is None or not isinstance(values, list) or len(values) != len(langs):
+            if english is None:      # an answer of an earlier round
+                stale += 1
+                continue
+            if not isinstance(values, list) or len(values) != len(langs):
                 rejected.append((os.path.basename(path), sid, "-", "bad entry"))
                 continue
             for lang, text in zip(langs, values):
@@ -115,6 +124,8 @@ def merge(work, force=False):
         _save(os.path.join(I18N, f"{lang}.json"), files[lang])
     for lang in langs:
         print(f"{lang}: +{added[lang]} → {len(files[lang])}/{len(valid)}")
+    if stale:
+        print(f"{stale} answers of an earlier round ignored")
     for r in rejected:
         print("REJECTED", *r)
     return not rejected

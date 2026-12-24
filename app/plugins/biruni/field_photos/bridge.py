@@ -1852,6 +1852,12 @@ class BridgeHost:
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QTWEBENGINE_CHROMIUM_FLAGS=flags, BIRUNI_BRIDGE_URL=url)
         env.pop("QTWEBENGINE_DISABLE_SANDBOX", None)
         self.sandboxed = sandbox_ready(exe)
+        try:    # for the notice at the next start (support.engine_notice)
+            from qgis.core import QgsSettings
+
+            QgsSettings().setValue("biruni/browser-without-sandbox", not self.sandboxed)
+        except ImportError:
+            pass
         if not self.sandboxed:
             # an engine installed before scripts/patch_engine.py placed the sandbox's libraries: without them the
             # sandboxed page dies at start, so it runs as before (our own page only, no other site is opened)

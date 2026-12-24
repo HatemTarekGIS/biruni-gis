@@ -6,6 +6,8 @@ import shlex
 from qgis.core import (Qgis, QgsProcessingContext, QgsProcessingException, QgsProcessingOutputString,
                        QgsProcessingParameterBoolean, QgsProcessingParameterFile, QgsProcessingParameterString,
                        QgsRasterLayer, QgsSettings, QgsVectorLayer)
+from qgis.PyQt.QtCore import QThread
+from qgis.PyQt.QtWidgets import QApplication, QMessageBox
 
 from ..i18n import tr
 from .base import BiruniAlgorithm
@@ -28,6 +30,37 @@ def is_trusted(fingerprint):
 
 def remember_trusted(fingerprint, path):
     QgsSettings().setValue(f"{TRUST_KEY}/{fingerprint}", path)
+
+
+def in_a_model(context):
+    """A model's steps run with the model's own expression scopes."""
+    scopes = context.expressionContext()
+    return any(scopes.scope(i).name() in ("algorithm_inputs", "Model") for i in range(scopes.scopeCount()))
+
+
+def _window():
+    """The main window when this is the main thread of the program with a window, else None."""
+    import qgis.utils
+
+    app = QApplication.instance()
+    if qgis.utils.iface is None or app is None or QThread.currentThread() != app.thread():
+        return None
+    return qgis.utils.iface.mainWindow()
+
+
+def confirm_script(path, window):
+    """The one way a script becomes trusted: the user reads its full path and says so. "Do not run" is the default."""
+    box = QMessageBox(QMessageBox.Icon.Warning, tr("Run this script?"),
+                      tr("This script has not been confirmed on this computer. It runs with all your rights: run it "
+                         "only if you trust who wrote it."), QMessageBox.StandardButton.NoButton, window)
+    box.setInformativeText("\u2066" + os.path.abspath(path) + "\u2069")     # the path reads left to right
+    run = box.addButton(tr("Run this script"), QMessageBox.ButtonRole.AcceptRole)
+    run.setAutoDefault(False)
+    keep = box.addButton(tr("Do not run"), QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(keep)
+    box.setEscapeButton(keep)
+    box.exec()
+    return box.clickedButton() is run
 
 
 def split_arguments(text):
@@ -58,7 +91,8 @@ class RunArcpyScript(BiruniAlgorithm):
             "your rights on this computer: run only scripts you trust. Biruni asks you to confirm each script "
             "once and remembers its fingerprint; if the file changes it asks again.")
 
-    SCRIPT, ARGS, WORKSPACE, ADD, TRUSTED = "SCRIPT", "ARGS", "WORKSPACE", "ADD_OUTPUTS", "TRUSTED"
+    # no "I trust this" parameter: a model or a file would fill it in for the user
+    SCRIPT, ARGS, WORKSPACE, ADD = "SCRIPT", "ARGS", "WORKSPACE", "ADD_OUTPUTS"
     OUTPUTS, CREATED = "OUTPUTS", "CREATED"
 
     def flags(self):
@@ -75,8 +109,6 @@ class RunArcpyScript(BiruniAlgorithm):
             Qgis.ProcessingFileParameterBehavior.Folder, optional=True))
         self.addParameter(QgsProcessingParameterBoolean(
             self.ADD, tr("Add the datasets the script creates to the map"), True))
-        self.addParameter(QgsProcessingParameterBoolean(
-            self.TRUSTED, tr("I trust this script: it runs with all my rights on this computer"), False))
         self.addOutput(QgsProcessingOutputString(self.OUTPUTS, tr("Output parameters")))
         self.addOutput(QgsProcessingOutputString(self.CREATED, tr("Created datasets")))
 
@@ -91,11 +123,14 @@ class RunArcpyScript(BiruniAlgorithm):
         add = self.parameterAsBoolean(parameters, self.ADD, context)
         fingerprint = script_fingerprint(path)
         if not is_trusted(fingerprint):
-            if not self.parameterAsBoolean(parameters, self.TRUSTED, context):
+            window = None if in_a_model(context) else _window()
+            if window is None:
                 raise QgsProcessingException(tr(
-                    "This script has not been confirmed on this computer yet. It would run with all your rights, "
-                    "so run only scripts you trust. Tick \"I trust this script\" to run it; Biruni then remembers "
-                    "this exact file and does not ask again unless the script changes."))
+                    "Nothing was run. This script has not been confirmed on this computer yet, and a model or a run "
+                    "without a window cannot confirm it. Run it once with the tool \"Run ArcGIS Python (arcpy) script\", "
+                    "then run the model again: {0}").format(os.path.abspath(path)))
+            if not confirm_script(path, window) or script_fingerprint(path) != fingerprint:
+                raise QgsProcessingException(tr("Nothing was run: the script was not confirmed."))
             remember_trusted(fingerprint, path)
 
         def on_message(sev, text):
