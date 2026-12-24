@@ -245,8 +245,9 @@ root.findLayer(hatch.id()).setItemVisibilityChecked(False)
 # ---- unit helpers -------------------------------------------------------------
 check(abs(to_pt(10, Qgis.RenderUnit.Millimeters) - 28.3465) < 1e-3, "10 mm -> 28.35 pt")
 check(cim_color(QColor(10, 20, 30, 128))["values"] == [10, 20, 30, 50.2], "QColor -> CIM RGB with alpha 0-100")
-check(to_arcade('"name" || \' (\' || "code" || \')\'') == ('$feature.name + " (" + $feature.code + ")"', True),
-      "QGIS concatenation -> Arcade")
+check(to_arcade('"name" || \' (\' || "code" || \')\'') == (
+    'IIf($feature.name == null || $feature.code == null, null, Text($feature.name) + " (" + Text($feature.code) + ")")',
+    True), "QGIS concatenation -> Arcade (an empty field blanks the label, numbers are not added)")
 check(to_arcade("upper(\"name\")")[0] == "Upper($feature.name)", "upper() -> Upper()")
 check(to_arcade('"Arabic name"', True)[0] == '$feature["Arabic name"]', "field with a space -> $feature[\"...\"]")
 check(to_arcade("name", False) == ("$feature.name", True), "plain field -> $feature.name")

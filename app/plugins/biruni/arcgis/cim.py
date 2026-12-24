@@ -9,7 +9,9 @@ Anything else gets a sensible default and a warning - never an exception."""
 import re
 import warnings
 
-from qgis.core import (Qgis, QgsCategorizedSymbolRenderer, QgsExpression, QgsFillSymbol, QgsFontMarkerSymbolLayer,
+from qgis.core import (Qgis, QgsCategorizedSymbolRenderer, QgsExpression, QgsExpressionNodeBinaryOperator,
+                       QgsExpressionNodeColumnRef, QgsExpressionNodeFunction, QgsExpressionNodeLiteral,
+                       QgsExpressionNodeUnaryOperator, QgsFillSymbol, QgsFontMarkerSymbolLayer,
                        QgsGraduatedSymbolRenderer, QgsLinePatternFillSymbolLayer, QgsLineSymbol,
                        QgsMarkerLineSymbolLayer, QgsMarkerSymbol, QgsPalLayerSettings, QgsPointPatternFillSymbolLayer,
                        QgsRasterMarkerSymbolLayer, QgsRendererCategory, QgsRendererRange, QgsRuleBasedLabeling,
@@ -86,6 +88,88 @@ _COMPLEX = re.compile(r"(\bvar\b|\breturn\b|\bfunction\b|\bdef\b|\bfor\b|\bwhile
                       re.IGNORECASE)
 _ARCADE_FIELD = re.compile(r"\$feature\s*(?:\.\s*([^\W\d]\w*)|\[\s*([\"'])(.*?)\2\s*\])")
 _BRACKET_FIELD = re.compile(r"\[([^\[\]\"']+)\]")
+_ARCADE_REF = r"\$feature(?:\.\w+|\[\"(?:[^\"\\]|\\.)*\"\])"
+# the NULL test Biruni writes in front of a label: QGIS does that by itself, so it is taken off again
+_NULL_GUARD = re.compile(rf"IIf\(((?:{_ARCADE_REF} == null)(?: \|\| {_ARCADE_REF} == null)*), null, (.*)\)",
+                         re.DOTALL)
+_TEXT_OF_FIELD = re.compile(rf"\bText\(({_ARCADE_REF})\)")
+_TEXT_FUNCS = {"to_string", "concat", "upper", "lower", "title", "left", "right", "trim", "replace"}
+_KNOWN = set(_FUNCS.values()) | {"concat", "replace"}
+
+
+def _strip_guard(src):
+    m = _NULL_GUARD.fullmatch(src)
+    if not m or set(referenced_fields(m.group(1))) != set(referenced_fields(m.group(2))):
+        return src, False
+    return _TEXT_OF_FIELD.sub(r"\1", m.group(2)), True
+
+
+def _nodes(node):
+    yield node
+    kids = []
+    if isinstance(node, QgsExpressionNodeBinaryOperator):
+        kids = [node.opLeft(), node.opRight()]
+    elif isinstance(node, QgsExpressionNodeUnaryOperator):
+        kids = [node.operand()]
+    elif isinstance(node, QgsExpressionNodeFunction) and node.args():
+        kids = node.args().list()
+    for kid in kids:
+        yield from _nodes(kid)
+
+
+def _is_text(node):
+    if isinstance(node, QgsExpressionNodeLiteral):
+        return isinstance(node.value(), str)
+    if isinstance(node, QgsExpressionNodeFunction):
+        return QgsExpression.Functions()[node.fnIndex()].name() in _TEXT_FUNCS
+    if isinstance(node, QgsExpressionNodeBinaryOperator):
+        name = node.op().name
+        return name == "boConcat" or name == "boPlus" and (_is_text(node.opLeft()) or _is_text(node.opRight()))
+    return False
+
+
+def _join_text(node, engine, guarded):
+    """The tree written again with text joined the way ArcGIS joins it: Arcade + and VBScript & take an empty
+    value as empty text (concat), VBScript + and a guarded Biruni label give nothing (||)."""
+    def joins(n):
+        if not isinstance(n, QgsExpressionNodeBinaryOperator):
+            return None
+        name = n.op().name
+        if name == "boConcat":
+            return "concat"
+        if name == "boPlus" and (_is_text(n.opLeft()) or _is_text(n.opRight())):
+            return "concat" if engine == "arcade" and not guarded else "||"
+        return None
+
+    def parts(n, how):
+        if joins(n) == how:
+            return parts(n.opLeft(), how) + parts(n.opRight(), how)
+        return [wrapped(n)]
+
+    def wrapped(n):
+        text = write(n)
+        return f"({text})" if isinstance(n, QgsExpressionNodeBinaryOperator) and joins(n) != "concat" else text
+
+    def write(n):
+        how = joins(n)
+        if how == "concat":
+            return "concat(" + ", ".join(parts(n, how)) + ")"
+        if how:
+            return " || ".join(parts(n, how))
+        if isinstance(n, QgsExpressionNodeBinaryOperator):
+            return f"{wrapped(n.opLeft())} {n.text()} {wrapped(n.opRight())}"
+        if isinstance(n, QgsExpressionNodeUnaryOperator):
+            return f"{'NOT ' if n.op().name == 'uoNot' else '-'}{wrapped(n.operand())}"
+        if isinstance(n, QgsExpressionNodeFunction) and n.args():
+            name = QgsExpression.Functions()[n.fnIndex()].name()
+            return f"{name}({', '.join(write(a) for a in n.args().list())})"
+        if isinstance(n, QgsExpressionNodeColumnRef):
+            return QgsExpression.quotedColumnRef(n.name())
+        return n.dump()
+
+    if not any(joins(n) for n in _nodes(node)):
+        return None
+    return write(node)
 
 
 def referenced_fields(expr):
@@ -108,6 +192,9 @@ def translate_expression(expr, engine="Arcade"):
     if not src:
         return None, False, True
     fields = referenced_fields(src)
+    guarded = False
+    if engine == "arcade":
+        src, guarded = _strip_guard(src)
     if _COMPLEX.search(src):
         return (fields[0] if fields else None), False, False
     out, i, n, has_str = [], 0, len(src), False
@@ -154,12 +241,17 @@ def translate_expression(expr, engine="Arcade"):
             out.append(" OR ")
             i += 2
             continue
+        m = re.match(r"(==|!=)\s*null\b", src[i:]) if engine == "arcade" else None
+        if m:
+            out.append(" IS NULL" if m.group(1) == "==" else " IS NOT NULL")
+            i += len(m.group(0))
+            continue
         if src.startswith("==", i):
             out.append(" = ")
             i += 2
             continue
         if ch == "&" and engine == "vbscript":
-            out.append("\x00")
+            out.append(" || ")
             has_str = True
             i += 1
             continue
@@ -177,13 +269,25 @@ def translate_expression(expr, engine="Arcade"):
             continue
         out.append("\x00" if ch == "+" else ch)
         i += 1
-    text = "".join(out).replace("\x00", " || " if has_str else " + ").strip()
+    # Python's + between text is a join; Arcade and VBScript are decided operand by operand below
+    plus = " || " if has_str and engine == "python" else " + "
+    text = "".join(out).replace("\x00", plus).strip()
     text = re.sub(r"\s{2,}", " ", text)
     lone = re.fullmatch(r'"([^"]+)"', text)
     if lone:
         return lone.group(1), False, True
-    if QgsExpression(text).hasParserError():
+    e = QgsExpression(text)
+    if e.hasParserError() or e.rootNode() is None:
         return (fields[0] if fields else None), False, False
+    # a name QGIS would read as a field or function of its own (Count, $view, a variable) is not a translation
+    for node in _nodes(e.rootNode()):
+        if isinstance(node, QgsExpressionNodeColumnRef) and node.name() not in fields:
+            return (fields[0] if fields else None), False, False
+        if isinstance(node, QgsExpressionNodeFunction) \
+                and QgsExpression.Functions()[node.fnIndex()].name() not in _KNOWN:
+            return (fields[0] if fields else None), False, False
+    if engine != "python":
+        text = _join_text(e.rootNode(), engine, guarded) or text
     return text, True, True
 
 

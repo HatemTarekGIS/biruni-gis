@@ -17,7 +17,7 @@ from qgis.core import (Qgis, QgsExpression,QgsExpressionNodeBinaryOperator,
                        QgsExpressionNodeColumnRef, QgsExpressionNodeCondition, QgsExpressionNodeFunction,
                        QgsExpressionNodeInOperator, QgsExpressionNodeLiteral, QgsExpressionNodeUnaryOperator,
                        QgsMarkerSymbol, QgsRenderContext, QgsRuleBasedLabeling, QgsVectorLayerSimpleLabeling)
-from qgis.PyQt.QtCore import QBuffer, QByteArray, QIODevice, QSize, Qt
+from qgis.PyQt.QtCore import QBuffer, QByteArray, QIODevice, QMetaType, QSize, Qt
 from qgis.PyQt.QtGui import QColor
 
 from ..i18n import tr
@@ -73,11 +73,14 @@ def _has(flags, flag):
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _ARCADE_FUNCS = {"upper": "Upper", "lower": "Lower", "title": "Proper", "round": "Round", "abs": "Abs",
                  "sqrt": "Sqrt", "floor": "Floor", "ceil": "Ceil", "to_string": "Text", "to_real": "Number",
-                 "left": "Left", "right": "Right", "trim": "Trim", "length": "Count", "if": "IIf",
-                 "coalesce": "DefaultValue", "concat": None}
+                 "left": "Left", "right": "Right", "trim": "Trim", "length": "Count"}
+_TEXT_FUNCS = {"upper", "lower", "title", "trim", "left", "right", "to_string"}
 _BIN = {"boOr": "||", "boAnd": "&&", "boEQ": "==", "boNE": "!=", "boLE": "<=", "boGE": ">=", "boLT": "<",
         "boGT": ">", "boPlus": "+", "boMinus": "-", "boMul": "*", "boDiv": "/", "boMod": "%", "boConcat": "+",
         "boIs": "==", "boIsNot": "!="}
+_PREC = {"||": 1, "&&": 2, "==": 3, "!=": 3, "<": 4, ">": 4, "<=": 4, ">=": 4, "+": 5, "-": 5, "*": 6, "/": 6,
+         "%": 6}
+_ATOM = 8
 
 
 class _Untranslatable(Exception):
@@ -88,54 +91,279 @@ def arcade_field(name):
     return f"$feature.{name}" if _IDENT.match(name or "") else "$feature[%s]" % json.dumps(name, ensure_ascii=False)
 
 
-def _arcade(node):
-    if isinstance(node, QgsExpressionNodeColumnRef):
-        return arcade_field(node.name())
-    if isinstance(node, QgsExpressionNodeLiteral):
-        v = node.value()
-        if v is None or (hasattr(v, "isNull") and v.isNull()):
-            return "null"
-        if isinstance(v, bool):
-            return "true" if v else "false"
-        if isinstance(v, (int, float)):
-            return repr(v)
-        return json.dumps(str(v), ensure_ascii=False)
-    if isinstance(node, QgsExpressionNodeBinaryOperator):
-        op = _BIN.get(node.op().name)
-        if op is None:
-            if node.op().name == "boPow":
-                return f"Pow({_arcade(node.opLeft())}, {_arcade(node.opRight())})"
-            raise _Untranslatable(node.op().name)
-        return f"{_arcade(node.opLeft())} {op} {_arcade(node.opRight())}"
-    if isinstance(node, QgsExpressionNodeUnaryOperator):
-        inner = _arcade(node.operand())
-        return f"!({inner})" if node.op().name == "uoNot" else f"-{inner}"
-    if isinstance(node, QgsExpressionNodeFunction):
+def _wrap(code, prec, parent, right=False):
+    """Brackets where Arcade would otherwise group the operand differently."""
+    if prec < parent or (prec == parent and right) or (parent in (3, 4) and prec in (3, 4)):
+        return f"({code})"
+    return code
+
+
+class _A:
+    """One translated node. ``nulls``: (is null, is not null) tests for "QGIS gives NULL here" - Arcade would
+    give 0 or empty text instead, so they are written out. ``maybe``: the code itself can give null."""
+
+    def __init__(self, code, prec=_ATOM, nulls=(), kind=None, maybe=False, blank=False, if_null=None):
+        self.code, self.prec, self.nulls, self.kind, self.maybe = code, prec, list(nulls), kind, maybe
+        self.blank = blank      # an empty field already gives empty text: no test needed around a whole label
+        self.if_null = if_null  # what a comparison answers in Arcade for an empty field (None: not known)
+
+    def strict(self):
+        """The NULL tests a parent that passes NULL on must repeat."""
+        out = list(self.nulls)
+        if self.maybe:
+            c = _wrap(self.code, self.prec, 4)
+            out.append((f"{c} == null", f"{c} != null"))
+        return out
+
+    def sealed(self):
+        """The same value as one piece of code that gives null where QGIS gives NULL."""
+        if not self.nulls:
+            return self
+        tests = [t for t, _ in self.nulls]
+        if "true" in tests:
+            return _A("null", kind=self.kind, maybe=True)
+        return _A(f"IIf({' || '.join(tests)}, null, {self.code})", kind=self.kind, maybe=True)
+
+
+def _union(*lists):
+    out = []
+    for items in lists:
+        out += [x for x in items if x not in out]
+    return out
+
+
+def _number(text):
+    try:
+        float(text)
+        return True
+    except ValueError:
+        return False
+
+
+class _Arcade:
+    """A QGIS expression tree -> Arcade with QGIS's own grouping and NULL rules. ``exact`` turns False where
+    the two can still show something different."""
+
+    def __init__(self, fields=None):
+        self.fields = fields or {}
+        self.exact = True
+
+    def value(self, node):
+        a = self.node(node)
+        if a.kind == "bool":
+            self.exact = False  # QGIS shows 1 and 0, Arcade true and false
+        return a
+
+    def truth(self, node, want=True):
+        """Code that is true exactly when the condition is TRUE in QGIS (FALSE when want is False)."""
+        if isinstance(node, QgsExpressionNodeBinaryOperator) and node.op().name in ("boAnd", "boOr"):
+            op = "&&" if (node.op().name == "boAnd") == want else "||"
+            left, right = self.truth(node.opLeft(), want), self.truth(node.opRight(), want)
+            return _A(f"{_wrap(left.code, left.prec, _PREC[op])} {op} "
+                      f"{_wrap(right.code, right.prec, _PREC[op], True)}", _PREC[op])
+        if isinstance(node, QgsExpressionNodeUnaryOperator) and node.op().name == "uoNot":
+            return self.truth(node.operand(), not want)
+        if isinstance(node, QgsExpressionNodeLiteral) and isinstance(node.value(), bool):
+            return _A("true" if node.value() == want else "false")
+        a = self.node(node)
+        tests = a.strict()
+        if any(t == "true" for t, _ in tests):
+            return _A("false")
+        code, prec = a.code, a.prec
+        if a.kind != "bool":
+            if a.kind == "text":
+                self.exact = False
+            code, prec = f"Boolean({code})", _ATOM
+        if not want:
+            code, prec = f"!({code})", 7
+        # "$feature.code > 2" is already false for an empty field: no need to test it first
+        if not tests or a.if_null is not None and a.if_null != want:
+            return _A(code, prec, kind="bool")
+        parts = [n for _, n in tests] + [_wrap(code, prec, 2, True)]
+        return _A(" && ".join(parts), 2, kind="bool")
+
+    def compared(self, left_node, left, right_node, right):
+        """= and < between text and a number: QGIS converts, Arcade does not always."""
+        if left.kind and right.kind and left.kind != right.kind and "bool" not in (left.kind, right.kind):
+            self.exact = False
+        for node, other in ((left_node, right), (right_node, left)):
+            v = node.value() if isinstance(node, QgsExpressionNodeLiteral) else None
+            if isinstance(v, str) and _number(v) and other.kind is None:
+                self.exact = False
+
+    @staticmethod
+    def if_null(name, left_node, right_node):
+        """"field <op> literal" when the field is empty: == never matches, < and > read it as 0."""
+        for column, other, flip in ((left_node, right_node, False), (right_node, left_node, True)):
+            if not isinstance(column, QgsExpressionNodeColumnRef) or not isinstance(other, QgsExpressionNodeLiteral):
+                continue
+            v = other.value()
+            if name in ("boEQ", "boNE") and isinstance(v, (str, int, float)):
+                return name == "boNE"
+            if isinstance(v, (int, float)):
+                a, b = (v, 0) if flip else (0, v)
+                return {"boLT": a < b, "boGT": a > b, "boLE": a <= b, "boGE": a >= b}.get(name)
+        return None
+
+    def node(self, node):
+        if isinstance(node, QgsExpressionNodeColumnRef):
+            f = arcade_field(node.name())
+            return _A(f, nulls=[(f"{f} == null", f"{f} != null")], kind=self.fields.get(node.name()), blank=True)
+        if isinstance(node, QgsExpressionNodeLiteral):
+            v = node.value()
+            if v is None or (hasattr(v, "isNull") and v.isNull()):
+                return _A("null", nulls=[("true", "false")])
+            if isinstance(v, bool):
+                return _A("true" if v else "false")
+            if isinstance(v, (int, float)):
+                return _A(repr(v), 7 if v < 0 else _ATOM, kind="num")
+            return _A(json.dumps(str(v), ensure_ascii=False), kind="text")
+        if isinstance(node, QgsExpressionNodeBinaryOperator):
+            return self.binary(node)
+        if isinstance(node, QgsExpressionNodeUnaryOperator):
+            if node.op().name == "uoNot":
+                return self.either(node)
+            a = self.value(node.operand())
+            if a.strict():
+                self.exact = False  # QGIS gives 0 for minus an empty field, nothing for minus an empty result
+            code = f"({a.code})" if a.prec < 7 or a.code.startswith("-") else a.code
+            return _A(f"-{code}", 7, a.strict(), "num")
+        if isinstance(node, QgsExpressionNodeFunction):
+            return self.function(node)
+        if isinstance(node, QgsExpressionNodeCondition):
+            pairs = [(wt.whenExp(), wt.thenExp()) for wt in node.conditions()]
+            return self.choose("When", pairs, node.elseExp())
+        if isinstance(node, QgsExpressionNodeInOperator):
+            return self.in_list(node)
+        raise _Untranslatable(type(node).__name__)
+
+    def either(self, node):
+        """AND / OR / NOT used as a value: true, false or null."""
+        yes, no = self.truth(node), self.truth(node, False)
+        return _A(f"When({yes.code}, true, {no.code}, false, null)", kind="bool", maybe=True)
+
+    def binary(self, node):
+        name = node.op().name
+        if name in ("boAnd", "boOr"):
+            return self.either(node)
+        if name == "boConcat":
+            parts, nulls = [], []
+            for n in self.chain(node):
+                a = self.value(n)
+                if isinstance(n, QgsExpressionNodeLiteral) and a.kind == "text":
+                    parts.append(a.code)
+                    continue
+                if a.kind == "date":
+                    self.exact = False
+                nulls = _union(nulls, a.strict())
+                parts.append(f"Text({a.code})")
+            return _A(" + ".join(parts), 5, nulls, "text")
+        if name not in _BIN and name not in ("boPow", "boIntDiv"):
+            raise _Untranslatable(name)
+        left, right = self.value(node.opLeft()), self.value(node.opRight())
+        if name in ("boIs", "boIsNot"):
+            a, b = left.sealed(), right.sealed()
+            op = _BIN[name]
+            return _A(f"{_wrap(a.code, a.prec, 3)} {op} {_wrap(b.code, b.prec, 3, True)}", 3, kind="bool")
+        nulls = _union(left.strict(), right.strict())
+        if name == "boIntDiv" and nulls:
+            self.exact = False  # QGIS divides an empty field as 0 here, unlike everywhere else
+        if name == "boPow":
+            return _A(f"Pow({left.code}, {right.code})", nulls=nulls, kind="num")
+        if name in ("boDiv", "boMod", "boIntDiv"):
+            v = node.opRight().value() if isinstance(node.opRight(), QgsExpressionNodeLiteral) else None
+            if not (isinstance(v, (int, float)) and v):
+                c = _wrap(right.code, right.prec, 4)  # by zero: NULL in QGIS, infinity in Arcade
+                nulls.append((f"{c} == 0", f"{c} != 0"))
+        op = "/" if name == "boIntDiv" else _BIN[name]
+        prec = _PREC[op]
+        code = f"{_wrap(left.code, left.prec, prec)} {op} {_wrap(right.code, right.prec, prec, True)}"
+        if name == "boIntDiv":
+            return _A(f"Floor({code})", nulls=nulls, kind="num")
+        if prec in (3, 4):
+            self.compared(node.opLeft(), left, node.opRight(), right)
+            return _A(code, prec, nulls, "bool", if_null=self.if_null(name, node.opLeft(), node.opRight()))
+        kind = "num"
+        if name != "boPlus" and "text" in (left.kind, right.kind):
+            self.exact = False  # text in a sum: QGIS and Arcade do not read it the same way
+        if name == "boPlus":
+            kinds = {left.kind, right.kind}
+            if kinds == {"text", "num"}:
+                self.exact = False  # QGIS adds "3" + 4, Arcade joins them
+            kind = "text" if "text" in kinds else "num" if kinds == {"num"} else None
+        return _A(code, prec, nulls, kind)
+
+    def chain(self, node):
+        if isinstance(node, QgsExpressionNodeBinaryOperator) and node.op().name == "boConcat":
+            return self.chain(node.opLeft()) + self.chain(node.opRight())
+        return [node]
+
+    def choose(self, func, pairs, other):
+        parts, kinds = [], set()
+        for when, then in pairs:
+            v = self.value(then).sealed()
+            parts += [self.truth(when).code, v.code]
+            kinds.add(v.kind)
+        last = self.value(other).sealed() if other is not None else _A("null", maybe=True)
+        parts.append(last.code)
+        if other is not None:
+            kinds.add(last.kind)
+        return _A(f"{func}({', '.join(parts)})", kind=kinds.pop() if len(kinds) == 1 else None, maybe=True)
+
+    def in_list(self, node):
+        left = self.value(node.node())
+        tests = []
+        for n in node.list().list():
+            item = self.value(n)
+            if item.strict():
+                self.exact = False  # a NULL in the list changes the answer in QGIS only
+            self.compared(node.node(), left, n, item)
+            item = item.sealed()
+            tests.append(f"{_wrap(left.code, left.prec, 3)} == {_wrap(item.code, item.prec, 3, True)}")
+        code, prec = " || ".join(tests) or "false", 1 if len(tests) > 1 else 3
+        if node.isNotIn():
+            code, prec = f"!({code})", 7
+        return _A(code, prec, left.strict(), "bool")
+
+    def function(self, node):
         fn = QgsExpression.Functions()[node.fnIndex()].name().lower()
-        args = [_arcade(a) for a in (node.args().list() if node.args() else [])]
-        if fn == "concat":
-            return "(" + " + ".join(args) + ")" if args else '""'
-        if fn == "to_int" and args:
-            return f"Floor(Number({args[0]}))"
+        nodes = node.args().list() if node.args() else []
+        if fn == "if" and len(nodes) == 3:
+            return self.choose("IIf", [(nodes[0], nodes[1])], nodes[2])
+        args = [self.value(n) for n in nodes]
+        if fn == "concat":  # NULL counts as empty text here, as in Text()
+            parts = [a.code if isinstance(n, QgsExpressionNodeLiteral) and a.kind == "text"
+                     else f"Text({a.sealed().code})" for n, a in zip(nodes, args)]
+            return _A(" + ".join(parts) or '""', 5 if len(parts) > 1 else _ATOM, kind="text")
+        if fn == "coalesce" and args:
+            parts = []
+            for a in args[:-1]:
+                tests = a.strict()
+                if not tests:
+                    parts += ["true", a.code]
+                    continue
+                parts += [" && ".join(n for _, n in tests), a.code]
+            last = args[-1].sealed()
+            kinds = {a.kind for a in args}
+            kind = kinds.pop() if len(kinds) == 1 else None
+            if not parts:
+                return last
+            return _A(f"When({', '.join(parts + [last.code])})", kind=kind, maybe=True)
+        nulls = _union(*[a.strict() for a in args])
+        codes = [a.code for a in args]
+        if fn == "to_int" and args:  # QGIS rounds to the nearest whole number
+            return _A(f"Round(Number({codes[0]}))", nulls=nulls, kind="num")
+        if fn == "title":
+            self.exact = False  # QGIS leaves a one-letter word in small letters, Proper() does not
         if fn not in _ARCADE_FUNCS:
             raise _Untranslatable(fn)
-        return f"{_ARCADE_FUNCS[fn]}({', '.join(args)})"
-    if isinstance(node, QgsExpressionNodeCondition):
-        parts = []
-        for wt in node.conditions():
-            parts += [_arcade(wt.whenExp()), _arcade(wt.thenExp())]
-        parts.append(_arcade(node.elseExp()) if node.elseExp() else "null")
-        return f"When({', '.join(parts)})"
-    if isinstance(node, QgsExpressionNodeInOperator):
-        left = _arcade(node.node())
-        items = [_arcade(n) for n in node.list().list()]
-        test = " || ".join(f"{left} == {i}" for i in items) or "false"
-        return f"!({test})" if node.isNotIn() else f"({test})"
-    raise _Untranslatable(type(node).__name__)
+        return _A(f"{_ARCADE_FUNCS[fn]}({', '.join(codes)})", nulls=nulls,
+                  kind="text" if fn in _TEXT_FUNCS else "num",
+                  blank=fn in _TEXT_FUNCS and len(args) == 1 and args[0].blank)
 
 
-def to_arcade(text, is_expression=True):
-    """A QGIS label field / expression -> (Arcade expression, exact)."""
+def to_arcade(text, is_expression=True, fields=None):
+    """A QGIS label field / expression -> (Arcade expression, exact). fields: {name: "num"|"text"|"date"}."""
     text = (text or "").strip()
     if not text:
         return None, True
@@ -144,14 +372,38 @@ def to_arcade(text, is_expression=True):
     e = QgsExpression(text)
     if e.hasParserError() or e.rootNode() is None:
         return None, False
+    if isinstance(e.rootNode(), QgsExpressionNodeColumnRef):
+        return arcade_field(e.rootNode().name()), True
+    tr_ = _Arcade(fields)
     try:
-        out = _arcade(e.rootNode())
+        a = tr_.value(e.rootNode())
+        out = a.code if a.blank else a.sealed().code
     except _Untranslatable:
         cols = sorted(e.referencedColumns())
         return (arcade_field(cols[0]) if cols else None), False
-    if out.startswith("(") and out.endswith(")") and out.count("(") == 1:
-        out = out[1:-1]
-    return out, True
+    return out, tr_.exact
+
+
+_SQL_OPS = {"boOr", "boAnd", "boEQ", "boNE", "boLE", "boGE", "boLT", "boGT", "boLike", "boNotLike", "boIs",
+            "boIsNot", "boPlus", "boMinus", "boMul"}
+
+
+def _plain_sql(node):
+    """Only what means the same in the SQL of ArcGIS: fields, numbers, text and the common operators."""
+    if isinstance(node, QgsExpressionNodeColumnRef):
+        return True
+    if isinstance(node, QgsExpressionNodeLiteral):
+        return not isinstance(node.value(), bool)
+    if isinstance(node, QgsExpressionNodeBinaryOperator):
+        return node.op().name in _SQL_OPS and _plain_sql(node.opLeft()) and _plain_sql(node.opRight())
+    if isinstance(node, QgsExpressionNodeUnaryOperator):
+        return _plain_sql(node.operand())
+    if isinstance(node, QgsExpressionNodeInOperator):
+        return _plain_sql(node.node()) and all(_plain_sql(n) for n in node.list().list())
+    if isinstance(node, QgsExpressionNodeFunction):
+        name = QgsExpression.Functions()[node.fnIndex()].name().lower()
+        return name in ("upper", "lower") and all(_plain_sql(n) for n in node.args().list())
+    return False
 
 
 def to_sql(expr):
@@ -162,9 +414,7 @@ def to_sql(expr):
     e = QgsExpression(text)
     if e.hasParserError():
         return text, False  # provider SQL QGIS cannot parse (e.g. native OGR SQL): keep as written
-    exact = not re.search(r"\b[a-z_][a-z0-9_]*\s*\(", text, re.IGNORECASE) or re.fullmatch(
-        r"[^()]*\b(upper|lower)\s*\([^()]*\)[^()]*", text, re.IGNORECASE) is not None
-    return text, exact
+    return text, e.rootNode() is not None and _plain_sql(e.rootNode())
 
 
 # ---- symbol layers ---------------------------------------------------------
@@ -567,8 +817,8 @@ class SymbolWriter:
             self.warn(tr("label backgrounds and shadows are not written"))
         return d
 
-    def _label_class(self, settings, name, geom, where=None):
-        arcade, exact = to_arcade(settings.fieldName, settings.isExpression)
+    def _label_class(self, settings, name, geom, where=None, kinds=None):
+        arcade, exact = to_arcade(settings.fieldName, settings.isExpression, kinds)
         if not arcade:
             self.warn(tr("a label expression could not be written"))
             return None
@@ -600,8 +850,10 @@ class SymbolWriter:
         if lab is None:
             return []
         geom = layer.geometryType()
+        kinds = {f.name(): "num" if f.isNumeric() else "date" if f.isDateOrTime() else
+                 "text" if f.type() == QMetaType.Type.QString else None for f in layer.fields()}
         if isinstance(lab, QgsVectorLayerSimpleLabeling):
-            lc = self._label_class(lab.settings(), "Class 1", geom)
+            lc = self._label_class(lab.settings(), "Class 1", geom, kinds=kinds)
             return [lc] if lc else []
         if isinstance(lab, QgsRuleBasedLabeling):
             out = []
@@ -617,7 +869,7 @@ class SymbolWriter:
                         if not exact:
                             self.warn(tr("a label rule filter may need checking in ArcGIS Pro"))
                         lc = self._label_class(child.settings(), child.description() or f"Class {len(out) + 1}",
-                                               geom, where)
+                                               geom, where, kinds)
                         if lc:
                             out.append(lc)
                     walk(child, f)
