@@ -21,11 +21,11 @@ class KeyVault(private val ctx: Context, private val sealerOf: () -> Sealer = { 
         false
     }
 
-    /** The settings, or null when there are none or they cannot be opened (a wiped Keystore key). They are checked again. */
+    /** The settings, or null when there are none or they cannot be opened (a wiped Keystore key, or a busy Keystore). They are checked again. */
     @Synchronized
     fun load(): SendConfig? {
         val raw = NativeCrypto.unb64u(prefs.getString("v", null)) ?: return null
-        val plain = sealerOf().open(raw) ?: return null
+        val plain = try { sealerOf().open(raw) } catch (e: KeyUnavailable) { null } ?: return null
         return try { SendConfig.parse(JSONObject(String(plain, Charsets.UTF_8))) } catch (e: Exception) { null }
     }
 

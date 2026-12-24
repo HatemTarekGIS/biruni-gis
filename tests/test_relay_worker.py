@@ -308,6 +308,49 @@ const FRAME = 'A'.repeat(32);
   assert.equal(h.rooms.get(topic(399)).msgs.length, 2, 'the newest room kept its replay');
 }
 
+// a dropped replay message lets go of its memory: one quiet message at the head of the queue, then 48 busy sockets of one
+// network, inside every limit. What the hub still refers to, and what the process really holds, stay near the counted bytes.
+{
+  const h = new Hub({ roomPerHour: 600, dayBudget: 1600000 });
+  let t = 1e12;
+  let k = 0;
+  h.join('quiet', T1, t, 'net0');
+  assert.equal(h.message('quiet', FRAME, t).close, undefined);
+  const ids = [];
+  for (let r = 0; r < 12; r++) {
+    for (let s = 0; s < 4; s++) {
+      const id = `m${r}_${s}`;
+      assert.equal(h.join(id, 'biruni' + (r + 9000).toString(16).padStart(40, '0'), t, 'net1').close, undefined);
+      ids.push(id);
+    }
+  }
+  const heap = () => { gc(); return process.memoryUsage().heapUsed + process.memoryUsage().external; };
+  const before = heap();
+  let sent = 0;
+  for (let step = 0; step < 200; step++) {
+    t += 200;
+    for (const id of ids) {
+      if (!h.message(id, Buffer.alloc(89990, 66).toString('latin1') + String(1e9 + k++), t).close) sent += 1;
+    }
+  }
+  const held = h.fifo.reduce((n, m) => n + m.text.length, 0);
+  assert.equal(sent > 5000, true, 'sent ' + sent);
+  assert.equal(held, h.replayBytes, `the hub counts ${h.replayBytes} and still refers to ${held}`);
+  const grown = heap() - before;
+  assert.equal(grown < 24 * 1024 * 1024, true, 'the process grew by ' + grown);
+  assert.equal(h.fifo.length <= 2 * 97 + 1025, true, 'queue entries ' + h.fifo.length);
+  // the quiet message is still replayed, and so are the last ones of a busy room
+  assert.deepEqual(h.join('late', T1, t, 'net2').replay, [FRAME]);
+  const busy = h.rooms.get('biruni' + (9000).toString(16).padStart(40, '0')).msgs;
+  assert.equal(busy.length, 2);
+  assert.equal(busy.every((m) => m.text.length === 90000), true);
+  // once everything is too old nothing is left
+  h.join('end', T2, t + 120000, 'net2');
+  h.join('end2', T2, t + 120001, 'net2');
+  assert.equal(h.replayBytes, 0);
+  assert.equal(h.fifo.slice(h.fifoHead).length, 0);
+}
+
 // pruning needs no timer: every call looks at up to 20 rooms
 {
   const h = new Hub();
@@ -412,7 +455,7 @@ console.log('HUB_JS_OK');
 """
 
 p_hub = subprocess.run(
-    [NODE, "--input-type=module", "-e", NODE_SCRIPT],
+    [NODE, "--expose-gc", "--input-type=module", "-e", NODE_SCRIPT],
     cwd=RELAY,
     capture_output=True,
     text=True,
@@ -496,7 +539,7 @@ await test('v_without_binding', async () => {
   const env = {};
   const rv = await call(env, '/v');
   assert.equal(rv.status, 200);
-  assert.deepEqual(rv.data, { rel: 3, mb: false });
+  assert.deepEqual(rv.data, { rel: 4, mb: false });
   assert.equal(rv.headers.get('Cache-Control'), 'no-store');
 
   const rt = await call(env, '/t');
@@ -527,11 +570,11 @@ await test('v_without_binding', async () => {
 await test('v_binding_without_secret', async () => {
   const r1 = await call({ MB: new FakeR2() }, '/v');
   assert.equal(r1.status, 200);
-  assert.deepEqual(r1.data, { rel: 3, mb: false });
+  assert.deepEqual(r1.data, { rel: 4, mb: false });
 
   const r2 = await call({ MB_SECRET: SECRET }, '/v');
   assert.equal(r2.status, 200);
-  assert.deepEqual(r2.data, { rel: 3, mb: false });
+  assert.deepEqual(r2.data, { rel: 4, mb: false });
 });
 
 await test('relay_route_unchanged', async () => {
@@ -555,7 +598,7 @@ const sha1 = crypto.createHash('sha256').update(payload1).digest('hex');
 
 await test('sign_and_put_ok', async () => {
   const rv = await call(env, '/v');
-  assert.deepEqual(rv.data, { rel: 3, mb: true });
+  assert.deepEqual(rv.data, { rel: 4, mb: true });
 
   const rs = await call(env, '/mb/sign', {
     method: 'POST',

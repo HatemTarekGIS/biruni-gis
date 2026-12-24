@@ -73,7 +73,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *     share opens the share sheet with the file ({ok:false, err:"none"} when there is none or it is still being written);
  *     delete answers err "busy" while recording. No position is ever sent to the page: state has counts only.
  *   the shift object (hello, state, tick) also has: kind, native (bool), st (a|m|s|p|v for a vehicle, q|w|h|r for a walk shift),
- *     wait (rows waiting), okAt (ms, 0 = never), walk (bool: a walk shift is in force) and fc:{end, sh, say, sav}: the battery
+ *     wait (rows waiting), held (only when not 0: rows kept on the phone that its key cannot open, not in wait and not sent), okAt (ms, 0 = never), walk (bool: a walk shift is in force) and fc:{end, sh, say, sav}: the battery
  *     forecast last announced (end = when the battery runs out, sh = when the shift ends, both ms, null when not known or the
  *     history is too thin to say; say = it may not last to the shift's end) and whether the saving mode is on (sav).
  *   openSettings {what: "battery" | "app" | "location" | "notify"}
@@ -124,7 +124,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 @SuppressLint("RequiresFeature")
 class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageListener {
     private val main = Handler(Looper.getMainLooper())
-    private val queue by lazy { FixQueue(act) }
+    private val queue by lazy { FixQueue.of(act) }
     private var proxy: JavaScriptReplyProxy? = null
     // a request waiting for a permission dialog: the request itself carries its op (shiftStart or gnssStart)
     private var pendingStart: Pair<String, JSONObject>? = null
@@ -588,6 +588,8 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
         )
         s.save(act)
         val q = queue
+        // another shift was still open when its service was killed: the office is told that it is over
+        if (!resume && !ShiftService.running) for (e in ShiftLogic.lateEnd(old, now, "killed")) q.add(old.rt, old.sh, e)
         if (resume) {
             if (old.lastFix > 0 && now > old.lastFix) Items.gap(now, now - old.lastFix, "killed")?.let { q.add(s.rt, s.sh, it) }
             Items.event(now, "resume", "killed")?.let { q.add(s.rt, s.sh, it) }
@@ -705,6 +707,8 @@ class NativeBridge(private val act: MainActivity) : WebViewCompat.WebMessageList
                 .put("wn", wnOf(ShiftService.live?.warnedCount() ?: 0))
                 .put("wait", waiting ?: if (ShiftState.validRoom(s.rt)) queue.count(s.rt) else 0L)
                 .put("okAt", ShiftLive.okAt)
+            val held = if (ShiftState.validRoom(s.rt)) queue.held(s.rt) else 0L
+            if (held > 0) o.put("held", held)
         }
         return o
     }

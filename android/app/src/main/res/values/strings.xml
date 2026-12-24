@@ -5,6 +5,8 @@
     <string name="shift_title">Biruni is recording your location for this shift</string>
     <string name="shift_text">Recording continues with the screen locked.</string>
     <string name="shift_paused">Paused</string>
+    <string name="shift_ended">The shift has ended</string>
+    <string name="shift_ending">Sending the last positions.</string>
     <string name="shift_pause">Pause</string>
     <string name="shift_resume">Resume</string>
     <string name="shift_stop">End shift</string>

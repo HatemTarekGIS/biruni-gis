@@ -141,6 +141,22 @@ Python libraries bundled in app\python
 The licence texts are in each package's *.dist-info folder.
 
 -------------------------------------------------------------------------------
+Libraries in the Android app (Biruni Field, the APK; source: the android folder)
+-------------------------------------------------------------------------------
+All under the Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0):
+  AndroidX: core, core-ktx, webkit, browser, activity, annotation, arch.core, collection,
+            concurrent-futures, interpolator, lifecycle, profileinstaller, savedstate,
+            startup, tracing, versionedparcelable
+                     Copyright The Android Open Source Project
+                     https://developer.android.com/jetpack/androidx
+  Kotlin standard library, kotlinx.coroutines, JetBrains annotations
+                     Copyright JetBrains s.r.o. and Kotlin contributors  https://kotlinlang.org
+  Guava ListenableFuture    Copyright The Guava Authors  https://github.com/google/guava
+  JSpecify annotations      Copyright The JSpecify Authors  https://jspecify.dev
+The app shows the phone page (above) in the phone's own Android System WebView, which is
+not part of the APK.
+
+-------------------------------------------------------------------------------
 Online data services used on request (not bundled)
 -------------------------------------------------------------------------------
   OpenStreetMap via the Overpass API ..... (c) OpenStreetMap contributors, ODbL
@@ -162,10 +178,18 @@ Online data services used on request (not bundled)
                                            https://github.com/cloudflare/cloudflared)
                                            is downloaded on first use, not bundled;
                                            photos pass through and are not stored
-  Biruni bridge (Field photos) ........... the phone page is served by GitHub Pages
-                                           (hatemtarekgis.github.io/biruni-gis/p/);
-                                           phone and PC meet through public Nostr
-                                           relays and ntfy.sh with small encrypted
-                                           messages that are not kept, and Google and
-                                           Cloudflare STUN servers; the photos go
-                                           directly from the phone to the PC (WebRTC)
+  Biruni bridge (Field photos) ........... the phone page is served by Cloudflare Pages
+                                           (photos.biruni-gis.com/p/); phone and PC meet
+                                           through public Nostr relays, ntfy.sh, public MQTT
+                                           brokers (HiveMQ, EMQX, Mosquitto), the
+                                           organisation's own relay if it has one and
+                                           Biruni's own (relay.biruni-gis.com), with
+                                           encrypted messages, and Google and Cloudflare
+                                           STUN servers. The photos go from the phone to the
+                                           PC directly (WebRTC), through a teammate's phone,
+                                           through a Cloudflare tunnel, or by way of the
+                                           office's Google Drive folder or cloud mailbox;
+                                           small encrypted previews and positions can also
+                                           pass through the relays
+  Syncthing, rclone (folder sync, off-site backup) .. fetched from GitHub on first use, see above
+  PROJ shift grids ....................... cdn.proj.org, open licences, downloaded on request

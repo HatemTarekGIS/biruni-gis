@@ -90,7 +90,7 @@ class ShiftService : Service(), LocationListener, MotionGate.Callback {
 
     override fun onCreate() {
         super.onCreate()
-        queue = FixQueue(this)
+        queue = FixQueue.of(this)
         blog = BatteryLog(File(filesDir, "battery.log"))
         channel()
         dropOldLearned()
@@ -106,6 +106,8 @@ class ShiftService : Service(), LocationListener, MotionGate.Callback {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // the last positions are going out: a second End, or a Pause, would put a second row behind the `end` the office gets
+        if (ending && intent?.action in ON_RUNNING) return START_NOT_STICKY
         when (intent?.action) {
             ACT_START -> start()
             ACT_PAUSE, ACT_RESUME -> {
@@ -113,7 +115,11 @@ class ShiftService : Service(), LocationListener, MotionGate.Callback {
                 if (l == null) { stopSelf(); return START_NOT_STICKY }    // a stale notification button
                 apply(if (intent.action == ACT_PAUSE) l.userPause(now()) else l.userResume(now()))
             }
-            ACT_STOP -> apply(logic?.stop(now(), intent.getStringExtra("why") ?: "user") ?: ShiftLogic.Step(emptyList(), ShiftLogic.Action.STOP))
+            ACT_STOP -> {
+                val why = intent.getStringExtra("why") ?: "user"
+                val l = logic
+                if (l != null) apply(l.stop(now(), why)) else endKilled(why)
+            }
             ACT_POLICY -> policy()
             ACT_SAVER_ON, ACT_SAVER_OFF -> {
                 if (logic == null) { stopSelf(); return START_NOT_STICKY }       // a stale notification button
@@ -127,6 +133,13 @@ class ShiftService : Service(), LocationListener, MotionGate.Callback {
             }
         }
         return START_NOT_STICKY
+    }
+
+    /** End was pressed for a shift whose service was killed: the office is told from the saved state; the page sends the row. */
+    private fun endKilled(why: String) {
+        state = ShiftState.load(this)
+        for (it in ShiftLogic.lateEnd(state, now(), why)) queue.add(state.rt, state.sh, it)
+        finish()
     }
 
     /** A start inside a service that still holds a walk (the start command came twice): the heading reference is about to be
@@ -328,7 +341,7 @@ class ShiftService : Service(), LocationListener, MotionGate.Callback {
 
     private fun pumpWalk() {
         val c = walk ?: return
-        if (ending || logic?.paused == true) return
+        if (ending || !onDuty()) return
         syncWatch()
         store(c.tick(el(), now()))
         afterStep()
@@ -473,6 +486,16 @@ class ShiftService : Service(), LocationListener, MotionGate.Callback {
         notifyNow()
     }
 
+    /** The hours and the cap, asked at every event that wakes the phone and not only by the ticker (its clock stands still while
+     *  the phone sleeps). false = the shift is paused, or this ended it: nothing is recorded. */
+    private fun onDuty(): Boolean {
+        val l = logic ?: return false
+        if (ending) return false
+        val s = l.tick(now())
+        if (s.action != ShiftLogic.Action.NONE) apply(s)
+        return !ending && !l.paused
+    }
+
     private fun tick() {
         val l = logic ?: return
         if (ending) return
@@ -488,6 +511,8 @@ class ShiftService : Service(), LocationListener, MotionGate.Callback {
             store(c.tick(el(), now()))
             if (c.checkSilence(el(), flushedOnce)) walkFallback("silent") else startFlush()
         }
+        // the settings could not be opened when the shift began (a busy Keystore): asked for again
+        if (!ending && sender == null && state.send) KeyVault(this).load()?.let { buildSender(it) }
         if (waitRows > 0) sender?.kick()
         maybeForecast()
         if (el() - lastLogAt >= LOG_MS) log("tick")
@@ -496,6 +521,7 @@ class ShiftService : Service(), LocationListener, MotionGate.Callback {
 
     private fun apply(step: ShiftLogic.Step?) {
         step ?: return
+        if (ending) return
         val v = veh
         if (v != null && step.action == ShiftLogic.Action.PAUSE) store(v.pause(el(), now()))
         if (step.action == ShiftLogic.Action.PAUSE) walk?.let { pendingFixes.clear(); store(it.pause(el(), now())); stopSensors() }
@@ -551,6 +577,7 @@ class ShiftService : Service(), LocationListener, MotionGate.Callback {
             // the last flush: at most 2 minutes, with the notification still up; then the settings are wiped
             gate?.arm(false)
             gate?.wakeAt(null)
+            notifyNow()                       // "sending the last positions", without buttons
             s.finalFlush(FINAL_MS) { main.post { if (gen == myGen) close() } }
         } else {
             close()
@@ -619,6 +646,7 @@ class ShiftService : Service(), LocationListener, MotionGate.Callback {
         if (ending) return
         val t = now()      // the phone's clock, like the page's fixes; the PC corrects drift on arrival
         TrackStats.fixes.incrementAndGet()
+        if (!onDuty()) return      // the hours ended while the phone slept: this fix is not recorded, and the GPS is off now
         val v = veh
         if (v != null) {
             if (!loc.latitude.isFinite() || !loc.longitude.isFinite()) return
@@ -634,7 +662,7 @@ class ShiftService : Service(), LocationListener, MotionGate.Callback {
         }
         val c = walk
         if (c != null) {
-            if (!loc.latitude.isFinite() || !loc.longitude.isFinite() || l.paused) return
+            if (!loc.latitude.isFinite() || !loc.longitude.isFinite()) return
             // a fix that states no accuracy counts as just acceptable, never as good (the evaluator does the same)
             pendingFixes.add(PFix(el(), t, loc.latitude, loc.longitude, if (loc.hasAccuracy()) loc.accuracy.toDouble() else WalkPolicy.P_ACC_OK_M,
                 if (loc.hasAltitude()) loc.altitude else null, if (loc.hasSpeed()) loc.speed.toDouble() else null))
@@ -667,7 +695,7 @@ class ShiftService : Service(), LocationListener, MotionGate.Callback {
 
     // ---- the motion sensor, the charger, the alarm (MotionGate)
     override fun onMotion() {
-        if (ending || logic?.paused == true) return
+        if (!onDuty()) return
         syncWatch()
         veh?.let { store(it.onMotion(el(), now())) }
         walk?.let { store(it.onMotion(el(), now())) }
@@ -675,6 +703,7 @@ class ShiftService : Service(), LocationListener, MotionGate.Callback {
     }
 
     override fun onBattery(level: Double, charging: Boolean) {
+        onDuty()                   // the charger or a battery step woke the phone: the hours are looked at for nothing
         if (ending) return
         syncWatch()
         veh?.let { store(it.onBattery(el(), now(), level, charging)) }
@@ -724,15 +753,18 @@ class ShiftService : Service(), LocationListener, MotionGate.Callback {
         }
     }
 
-    /** The next moment the phone must wake by itself (elapsed ms): the policy's beat or check, a retry, or the watchdog. */
-    private fun nextWake(@Suppress("UNUSED_PARAMETER") l: ShiftLogic, v: VehicleCore?, c: WalkCore?): Long? {
+    /** The next moment the phone must wake by itself (elapsed ms): the hours' next start or end, the cap, the policy's beat or
+     *  check, a retry, or the watchdog. The hours cost one alarm per change, whatever the kind of shift. */
+    private fun nextWake(l: ShiftLogic, v: VehicleCore?, c: WalkCore?): Long? {
         val e = el()
         val due = ArrayList<Long>()
+        val wall = now()
+        due.add(e + maxOf(0L, l.nextChange(wall) - wall) + AFTER_CHANGE_MS)
         v?.dueElapsed(e)?.let { due.add(it) }
         c?.dueElapsed(e)?.let { due.add(it) }
         val s = sender
         if (s != null && waitRows > 0) s.core.nextAttemptAt(s.core.now())?.let { due.add(it) }
-        if (v != null || c != null) {                  // hours and the 12 h cap are looked at at least this often
+        if (v != null || c != null) {                  // a clock that was set, or an alarm the phone dropped: looked at this often
             if (watchAt <= e) watchAt = e + WATCHDOG_MS
             due.add(watchAt)
         }
@@ -809,13 +841,14 @@ class ShiftService : Service(), LocationListener, MotionGate.Callback {
 
     private fun note(): Notification {
         val s = ShiftState.load(this)
-        val paused = logic?.paused ?: s.paused
+        val paused = !ending && (logic?.paused ?: s.paused)
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
         fun act(a: String, code: Int) = PendingIntent.getService(this, code,
             Intent(this, ShiftService::class.java).setAction(a), PendingIntent.FLAG_IMMUTABLE)
-        val title = s.title.ifBlank { getString(R.string.shift_title) }
+        val title = if (ending) getString(R.string.shift_ended) else s.title.ifBlank { getString(R.string.shift_title) }
         val text = when {
+            ending -> getString(R.string.shift_ending)
             paused -> getString(R.string.shift_paused)
             s.vehicle -> stateText(veh?.state ?: "").let { st ->
                 if (waitRows > 0) st + " · " + getString(R.string.shift_waiting, waitRows) else st
@@ -833,6 +866,7 @@ class ShiftService : Service(), LocationListener, MotionGate.Callback {
             .setOngoing(true)
             .setContentIntent(open)
             .setCategory(Notification.CATEGORY_SERVICE)
+        if (ending) return b.build()          // nothing left to press: the shift is over
         val pauseTxt = if (paused) getString(R.string.shift_resume) else s.pauseTxt.ifBlank { getString(R.string.shift_pause) }
         b.addAction(Notification.Action.Builder(null, pauseTxt, act(if (paused) ACT_RESUME else ACT_PAUSE, 1)).build())
         b.addAction(Notification.Action.Builder(null, s.stopTxt.ifBlank { getString(R.string.shift_stop) }, act(ACT_STOP, 2)).build())
@@ -862,6 +896,9 @@ class ShiftService : Service(), LocationListener, MotionGate.Callback {
         const val ACT_POLICY = "policy"
         const val ACT_SAVER_ON = "saver_on"
         const val ACT_SAVER_OFF = "saver_off"
+        /** What only a running shift can take; a start is not here: a new shift may begin during the old one's last sending. */
+        private val ON_RUNNING = setOf(ACT_PAUSE, ACT_RESUME, ACT_STOP, ACT_POLICY, ACT_SAVER_ON, ACT_SAVER_OFF)
+        private const val AFTER_CHANGE_MS = 1_000L          // the alarm comes just after the change, never just before it
         private const val CHANNEL = "shift"
         private const val NOTE_ID = 7
         private const val TICK_MS = 60_000L

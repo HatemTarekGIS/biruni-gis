@@ -84,6 +84,29 @@ class SenderCoreTest {
 
     // ---- sending and acknowledging
 
+    /** Rows wait but cannot be read now (the Keystore): never "all sent", and the next try is not a second later for ever. */
+    @Test fun rowsThatCannotBeReadNowAreAPauseAndNotAnEmptyQueue() {
+        val shut = object : RowStore {
+            override fun drain(rt: String, after: Long, max: Int) = emptyList<FixQueue.Row>()
+            override fun ack(rt: String, upto: Long) = 0
+            override fun count(rt: String) = 3L
+        }
+        val c = SenderCore(shut, "rt1", cfg(), epoch, tunnel = { tunnelCarrier }, relay = { relayCarrier },
+            clock = { mono }, wall = { wall }, rnd = Random(7))
+        var tries = 0
+        val end = mono + 3_600_000L
+        while (mono < end) {
+            assertEquals(SenderCore.Result.FAILED, c.flushOnce())
+            tries++
+            val at = c.nextAttemptAt(mono)!!
+            assertTrue(at - mono >= 5_000L)
+            advance(at - mono)
+        }
+        assertTrue("$tries tries in an hour", tries <= 20)
+        assertFalse(c.healthy(mono))
+        assertTrue(tunnelSent.isEmpty() && relaySent.isEmpty())
+    }
+
     @Test fun nothingToSendIsEmpty() {
         assertEquals(SenderCore.Result.EMPTY, core().flushOnce())
         assertTrue(tunnelSent.isEmpty())
