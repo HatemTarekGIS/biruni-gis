@@ -7,7 +7,8 @@ import re
 
 from osgeo import ogr, osr
 
-from ._base import ExecuteError, unsupported
+from ..i18n import tr
+from ._base import ExecuteError, tool_warning, unsupported
 
 _TRAD = osr.OAMS_TRADITIONAL_GIS_ORDER
 
@@ -746,10 +747,12 @@ def _rings_to_polygon(rings, has_z=False):
     items.sort(key=lambda t: -t[0])
     shells = []  # [poly_with_holes, outer_poly, depth]
     for _area, ring, poly in items:
-        probe = ogr.Geometry(ogr.wkbPoint)
-        p = ring.GetPoint(0)
-        probe.AddPoint_2D(p[0], p[1])
-        containers = [s for s in shells if s[1].Contains(probe) or s[1].Intersects(probe)]
+        # a point inside the ring, not one of its corners: rings that only touch at a corner are two parts
+        probe = poly.PointOnSurface()
+        if probe is None or probe.IsEmpty():
+            probe = ogr.Geometry(ogr.wkbPoint)
+            probe.AddPoint_2D(*ring.GetPoint(0)[:2])
+        containers = [s for s in shells if s[1].Contains(probe)]
         depth = len(containers)
         if depth % 2 == 1:
             innermost = containers[-1]
@@ -1231,17 +1234,56 @@ class Geometry:
         out.append(self.positionAlongLine(e).firstPoint)
         return Polyline(Array(out), self._sr)
 
+    def _ellipsoid(self, method):
+        """For a geodesic method: (QgsDistanceArea, to longitude/latitude, back). None means work in map units."""
+        m = str(method or "GEODESIC").upper()
+        if m == "PLANAR":
+            return None
+        if self._sr is None or self._sr._empty:
+            tool_warning(tr("The geometry has no coordinate system, so distances are in its own units (PLANAR)."))
+            return None
+        if m != "GEODESIC":
+            tool_warning(tr("The method {method} is not available: GEODESIC was used.").format(method=m))
+        from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransformContext, QgsDistanceArea
+        geo = self._sr._srs.CloneGeogCS()
+        geo.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+        crs = QgsCoordinateReferenceSystem.fromWkt(geo.ExportToWkt())
+        da = QgsDistanceArea()
+        da.setSourceCrs(crs, QgsCoordinateTransformContext())
+        da.setEllipsoid(crs.ellipsoidAcronym() or "EPSG:7030")
+        return da, transform(self._sr._srs, geo), transform(geo, self._sr._srs)
+
     def angleAndDistanceTo(self, other, method="GEODESIC"):  # noqa: N802
+        """(angle clockwise from north, distance): degrees and metres on the ellipsoid unless PLANAR."""
         a = self.firstPoint if self._kind == "point" else self.centroid
-        o = to_ogr(other, self._sr._srs if self._sr is not None and not self._sr._empty else None)
-        dx, dy = o.Centroid().GetX() - a.X, o.Centroid().GetY() - a.Y
-        return (math.degrees(math.atan2(dx, dy)), math.hypot(dx, dy))
+        o = to_ogr(other, self._sr._srs if self._sr is not None and not self._sr._empty else None).Centroid()
+        found = self._ellipsoid(method)
+        if found is None:
+            dx, dy = o.GetX() - a.X, o.GetY() - a.Y
+            return (math.degrees(math.atan2(dx, dy)), math.hypot(dx, dy))
+        from qgis.core import QgsPointXY
+        da, to_geo, _back = found
+        p, q = (a.X, a.Y), (o.GetX(), o.GetY())
+        if to_geo is not None:
+            p, q = to_geo.TransformPoint(*p)[:2], to_geo.TransformPoint(*q)[:2]
+        p, q = QgsPointXY(*p), QgsPointXY(*q)
+        if p == q:
+            return (0.0, 0.0)
+        return ((math.degrees(da.bearing(p, q)) + 180) % 360 - 180, da.measureLine(p, q))
 
     def pointFromAngleAndDistance(self, angle, distance, method="GEODESIC"):  # noqa: N802
         a = self.firstPoint if self._kind == "point" else self.centroid
         r = math.radians(float(angle))
-        return PointGeometry(Point(a.X + float(distance) * math.sin(r), a.Y + float(distance) * math.cos(r)),
-                             self._sr)
+        found = self._ellipsoid(method)
+        if found is None:
+            return PointGeometry(Point(a.X + float(distance) * math.sin(r), a.Y + float(distance) * math.cos(r)),
+                                 self._sr)
+        from qgis.core import QgsPointXY
+        da, to_geo, back = found
+        p = (a.X, a.Y) if to_geo is None else to_geo.TransformPoint(a.X, a.Y)[:2]
+        q = da.computeSpheroidProject(QgsPointXY(*p), float(distance), r)
+        q = (q.x(), q.y()) if back is None else back.TransformPoint(q.x(), q.y())[:2]
+        return PointGeometry(Point(*q), self._sr)
 
     # misc ------------------------------------------------------------------------
     def __eq__(self, other):

@@ -468,8 +468,9 @@ def Frequency(in_table, out_table, frequency_fields, summary_fields=None):  # no
     t = D.read_all(in_table)
     names = [fd.GetName() for fd in t["fields"]]
     lower = {n.lower(): i for i, n in enumerate(names)}
-    keys = [lower[n.lower()] for n in _names(frequency_fields) if n.lower() in lower]
-    sums = [lower[n.lower()] for n in _names(summary_fields) if n.lower() in lower]
+    D.require_fields(_names(frequency_fields) + _names(summary_fields), names)
+    keys = [lower[n.lower()] for n in _names(frequency_fields)]
+    sums = [lower[n.lower()] for n in _names(summary_fields)]
     groups = collections.OrderedDict()
     for _fid, _g, vals in t["rows"]:
         groups.setdefault(tuple(vals[k] for k in keys), []).append(vals)

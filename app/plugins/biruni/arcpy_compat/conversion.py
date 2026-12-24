@@ -10,9 +10,7 @@ from .management import _inputs
 
 
 def _join(out_path, out_name):
-    if D._is_mem(str(out_path)):
-        return f"memory\\{out_name}"
-    return os.path.join(D.full_path(out_path), str(out_name))
+    return D.mem_member(out_path, out_name) or os.path.join(D.full_path(out_path), str(out_name))
 
 
 @tool("conversion.FeatureClassToFeatureClass")

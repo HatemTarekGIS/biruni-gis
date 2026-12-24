@@ -87,10 +87,20 @@ def _is_mem(text):
     return low.startswith("memory\\") or low.startswith("in_memory\\")
 
 
+def _mem_workspace(text):
+    """"in_memory" or "memory" by itself: the workspace, not a folder of that name."""
+    return str(text).strip().strip('"').rstrip("\\/").lower() in ("memory", "in_memory")
+
+
+def mem_member(workspace, name):
+    """"memory\\name" when ``workspace`` is the memory workspace, else None."""
+    return f"memory\\{name}" if _mem_workspace(workspace) or _is_mem(str(workspace)) else None
+
+
 def full_path(value):
     """Catalog path string, joined to env.workspace when relative."""
     p = os.fspath(value).strip().strip('"') if not isinstance(value, str) else value.strip().strip('"')
-    if _is_mem(p):
+    if _is_mem(p) or _mem_workspace(p):
         return p
     if not os.path.isabs(p) and not re.match(r"^[A-Za-z]:", p) and not p.startswith("\\\\"):
         ws = env.workspace
@@ -142,6 +152,8 @@ def parse(value, want="vector"):
     if isinstance(value, Ref):
         return value
     p = full_path(value)
+    if _mem_workspace(p):
+        return Ref("mem", "memory")
     if _is_mem(p):
         name = re.split(r"[\\/]", p, maxsplit=1)[1]
         return Ref("mem", "memory", name)
@@ -247,7 +259,7 @@ def open_layer(ref, update=False):
     if ds is None:
         fail(732, f"Input Dataset: Dataset {ref.path} does not exist or is not supported")
     # a folder or a whole database names no table: never take "the first one" for it
-    if not ref.name and (ref.kind in ("folder", "gdbws", "fd") or (ref.kind == "gpkgws" and ds.GetLayerCount() != 1)):
+    if not ref.name and (ref.kind in ("folder", "gdbws", "fd", "mem") or (ref.kind == "gpkgws" and ds.GetLayerCount() != 1)):
         fail(732, tr("{name} is not a table or a feature class. Give its full path. Nothing was changed.").format(
             name=ref.path))
     if ref.name:
@@ -266,7 +278,7 @@ def open_layer(ref, update=False):
 def exists_ref(ref):
     try:
         if ref.kind == "mem":
-            return _mem_ds().GetLayerByName(ref.name) is not None
+            return not ref.name or _mem_ds().GetLayerByName(ref.name) is not None
         if ref.kind == "folder":
             return os.path.isdir(ref.container)
         if ref.kind in ("gdbws",):
@@ -314,6 +326,10 @@ def Exists(dataset):  # noqa: N802
 def delete_ref(ref):
     if ref.kind == "mem":
         ds = _mem_ds()
+        if not ref.name:
+            for i in reversed(range(ds.GetLayerCount())):
+                ds.DeleteLayer(i)
+            return
         for i in range(ds.GetLayerCount()):
             if ds.GetLayer(i).GetName().lower() == ref.name.lower():
                 ds.DeleteLayer(i)

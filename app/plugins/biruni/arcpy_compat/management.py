@@ -225,8 +225,7 @@ def _geom_type(geometry_type, has_z=False):
 def CreateFeatureclass(out_path, out_name, geometry_type="POLYGON", template=None, has_m="DISABLED",  # noqa: N802
                        has_z="DISABLED", spatial_reference=None, config_keyword=None, spatial_grid_1=0,
                        spatial_grid_2=0, spatial_grid_3=0, out_alias=None, oid_type=None):
-    path = os.path.join(D.full_path(out_path), str(out_name)) if not D._is_mem(str(out_path)) else \
-        f"memory\\{out_name}"
+    path = D.mem_member(out_path, out_name) or os.path.join(D.full_path(out_path), str(out_name))
     z = str(has_z or "").upper() in ("ENABLED", "SAME_AS_TEMPLATE", "TRUE") or has_z is True
     fields = []
     srs = G.osr_of(spatial_reference)
@@ -242,8 +241,7 @@ def CreateFeatureclass(out_path, out_name, geometry_type="POLYGON", template=Non
 
 @tool("management.CreateTable")
 def CreateTable(out_path, out_name, template=None, config_keyword=None, out_alias=None, oid_type=None):  # noqa: N802
-    path = os.path.join(D.full_path(out_path), str(out_name)) if not D._is_mem(str(out_path)) else \
-        f"memory\\{out_name}"
+    path = D.mem_member(out_path, out_name) or os.path.join(D.full_path(out_path), str(out_name))
     fields = []
     for t in _inputs(template) if template not in (None, "", "#") else []:
         fields += D.Source(t).info()["fields"]
@@ -602,7 +600,10 @@ def CalculateField(in_table, field, expression, expression_type="PYTHON3", code_
             value = eval(code, ns)  # noqa: S307 - the expression of the script being run
         except Exception as e:  # noqa: BLE001
             fail(539, f"Error running expression: {expr}\n{type(e).__name__}: {e}")
+        if et == "ARCADE" and text_field and isinstance(value, float) and value.is_integer():
+            value = int(value)  # Arcade writes 3, not 3.0
         return {idx: value}
+    text_field = info["fields"][idx].GetType() == ogr.OFTString
     _calc_rows(src, fn, None)
     return in_table if isinstance(in_table, str) else src.ref.path
 
