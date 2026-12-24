@@ -27,6 +27,8 @@ set "OSGEO4W_DESKTOP=%TEMP%\biruni-no-links"
 
 call "%OSGEO4W_ROOT%\bin\o4w_env.bat"
 pushd "%OSGEO4W_ROOT%"
+rem textreplace (the scripts of GDAL, pip and others) asks for both names of the root
+set "OSGEO4W_ROOT_MSYS=%OSGEO4W_ROOT:\=/%"
 
 rem Generic package scripts (textreplace templates, crssync, grass fontcap ...)
 for %%f in ("etc\postinstall\*.bat") do (

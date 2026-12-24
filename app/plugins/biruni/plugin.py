@@ -480,8 +480,14 @@ class BiruniPlugin(QObject):
 
             return symbols.install()
 
+        def python_gdal_tools():  # merge, polygonize ... also in an engine whose scripts were never written
+            from . import gdal_tools
+
+            return gdal_tools.install()
+
         skip = set(filter(None, os.environ.get("BIRUNI_SKIP_EXTRAS", "").split(",")))  # for tracking down issues
         parts = (("symbol paths", symbol_paths), ("received commands", received_commands), ("dead places", dead_places),
+                 ("gdal tools", python_gdal_tools),
                  ("no engine help", no_engine_help), ("message bar look", bar_look),
                  ("window look", window_look),
                  ("engine icon theme", engine_icons.install_theme), ("engine icons", self._install_engine_icons),

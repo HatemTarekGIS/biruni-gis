@@ -53,6 +53,7 @@
   {"key":"mindmap","ar":"خريطة الشيفرة","desc":"يفهرس الأوامر والملفات والاختبارات.","tab":"build","globs":["scripts/dev/mindmap*"]},
   {"key":"shapefile guard","ar":"حارس ملفات Shapefile","desc":"يوقف الحفظ إن تغيّر الملف بعد بدء التحرير.","tab":"background","globs":["app/plugins/biruni/shapefile_guard.py","app/plugins/biruni/held_edits.py"]},
   {"key":"dead places","ar":"أجهزة الشبكة المطفأة","desc":"فتح المشروع فورًا وإن كانت طبقاته على أجهزة لا تستجيب، ثم إعادة اتصالها، وحجز الخوادم الغريبة حتى يسمح بها المستخدم.","tab":"background","globs":["app/plugins/biruni/dead_places.py","app/plugins/biruni/strange_hosts.py"]},
+  {"key":"gdal tools","ar":"أدوات GDAL المكتوبة ببايثون","desc":"تشغيل دمج الراستر والحاسبة والتحويل إلى مضلعات وغيرها وإن نقصت ملفاتها في المحرك.","tab":"background","globs":["app/plugins/biruni/gdal_tools.py"]},
   {"key":"edit crs guard","ar":"تحذير اختلاف نظام الإحداثيات","desc":"تحذير عند بدء التحرير إن كان نظام الطبقة لا يطابق نظام الخريطة.","tab":"background","globs":["app/plugins/biruni/edit_crs_guard.py"]},
   {"key":"column keep","ar":"نسخة الحقول المحذوفة","desc":"حفظ قيم الحقل قبل حذفه وإعادته عند الحاجة.","tab":"background","globs":["app/plugins/biruni/column_keep.py","app/plugins/biruni/project_ui/column_keep_ui.py"]},
   {"key":"expression mirror","ar":"محرر التعبيرات العربي","desc":"عرض النص العربي بترتيبه الصحيح في محرر التعبيرات.","tab":"background","globs":["app/plugins/biruni/expr_mirror/*.py"]},

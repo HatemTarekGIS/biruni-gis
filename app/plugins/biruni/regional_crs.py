@@ -146,7 +146,8 @@ CATALOG = [
       transforms=["2002 7-parameter Bursa-Wolf vs 2003 10-parameter Molodensky-Badekas (many tools still use 2002)"],
       note="EPSG:5174 is the 'modified central belt' used by KLIS cadastral data.", bbox=(124, 33, 132, 39)),
     E("JP", "jp-plane", "Japan Plane Rectangular CS I-XIX (JGD2011, JGD2000, Tokyo)", "平面直角座標系",
-      patterns=["JGD2011 / Japan Plane Rectangular CS %", "JGD2000 / Japan Plane Rectangular CS %",
+      # JGD20__: 2000 and 2011; EPSG 13.108 (PROJ 9.9.1) names the codes of JGD2011 "JGD2024"
+      patterns=["JGD20__ / Japan Plane Rectangular CS %",
                 "Tokyo / Japan Plane Rectangular CS %"],
       axis="Japanese surveys write X = north, Y = east: survey CSVs load with X and Y swapped.",
       note="Picking the wrong zone shifts data by tens of km; Tokyo datum vs JGD differs by hundreds of metres.",
@@ -185,7 +186,7 @@ CATALOG = [
                                                                      "EPSG:25829", "EPSG:25830", "EPSG:25831"],
       grids=["es_ign_SPED2ETV2.tif"], transforms=["ED50 to ETRS89 by the PENR2009 NTv2 grid"], bbox=(-19, 27, 5, 44)),
     E("FR", "fr-lambert", "NTF Lambert I-IV / II étendu, Lambert 93, CC42-CC50", "Lambert",
-      codes=["EPSG:2154"], patterns=["RGF93 v1 / CC%", "NTF (Paris) / Lambert %"], grids=["fr_ign_gr3df97a.tif"],
+      codes=["EPSG:2154"], patterns=["%RGF93 v1% / CC%", "NTF (Paris) / Lambert %"], grids=["fr_ign_gr3df97a.tif"],
       transforms=["NTF to RGF93 by the gr3df97a grid"], note="The millions digit of Y gives the old Lambert zone.",
       bbox=(-6, 41, 10, 52)),
     E("DE", "de-gk", "DHDN Gauß-Krüger zones 2-5 and ETRS89 / UTM 32N, 33N", "Gauß-Krüger",

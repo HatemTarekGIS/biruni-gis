@@ -92,6 +92,13 @@ Type: filesandordirs; Name: "{app}\app\plugins\biruni"
 ; the engine's Pillow is a newer one (scripts/engine-packages.txt): nothing of the old one stays between its files
 Type: filesandordirs; Name: "{app}\engine\apps\Python312\Lib\site-packages\PIL"
 Type: filesandordirs; Name: "{app}\engine\apps\Python312\Lib\site-packages\pillow-*.dist-info"
+; the same for the packages that are newer since 0.7.0
+Type: filesandordirs; Name: "{app}\engine\apps\Python312\Lib\site-packages\GDAL-*.egg-info"
+Type: filesandordirs; Name: "{app}\engine\apps\Python312\Lib\site-packages\certifi"
+Type: filesandordirs; Name: "{app}\engine\apps\Python312\Lib\site-packages\certifi-*.dist-info"
+Type: filesandordirs; Name: "{app}\engine\apps\Python312\Lib\site-packages\pyarrow"
+Type: filesandordirs; Name: "{app}\engine\apps\Python312\Lib\site-packages\pyarrow-*.dist-info"
+Type: files; Name: "{app}\engine\bin\libpdal_plugin_reader_arrow.dll"
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "{#AppName}"
