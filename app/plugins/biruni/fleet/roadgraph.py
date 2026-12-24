@@ -97,7 +97,7 @@ def parse_overpass(body, box, caps=CAPS):
         raise RoadDataError("too many elements", kind="too_big")
     s, w, n, e = box
     m = caps["margin_deg"]
-    ways, verts, seen = [], 0, set()
+    ways, verts, seen, far = [], 0, set(), 0
     for el in els:
         if not isinstance(el, dict) or el.get("type") != "way":
             continue
@@ -128,7 +128,8 @@ def parse_overpass(body, box, caps=CAPS):
             lats.append(lat)
             ids.append(nid)
         if not any(inside):
-            raise RoadDataError("a way outside the requested area")
+            far += 1        # a long road can cross the box without a vertex in it: leave that road, not the answer
+            continue
         a = max(0, inside.index(True) - 1)
         b = min(len(inside) - 1, len(inside) - 1 - inside[::-1].index(True) + 1)
         if b - a < 1:
@@ -139,6 +140,8 @@ def parse_overpass(body, box, caps=CAPS):
             raise RoadDataError("too much road data", kind="too_big")
         seen.add(wid)
         ways.append((wid, tuple(ids), lons, lats, oneway_code(tags, hw), hw))
+    if far and not ways:
+        raise RoadDataError("a way outside the requested area")
     return ways
 
 

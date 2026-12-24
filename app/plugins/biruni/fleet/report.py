@@ -39,7 +39,7 @@ def hms(seconds):
 def clock(t_ms, tz=None):
     if not isinstance(t_ms, (int, float)):
         return ""
-    return dt.datetime.fromtimestamp(t_ms / 1000, tz or dt.datetime.now().astimezone().tzinfo).strftime("%Y-%m-%d %H:%M:%S")
+    return dt.datetime.fromtimestamp(t_ms / 1000, tz).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def type_text(type_):

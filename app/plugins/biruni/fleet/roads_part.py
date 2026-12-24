@@ -74,7 +74,7 @@ def match_trips(store, folder, dev, trips_, feedback=None, transport=None, gate=
             key, day = roadmatch.trip_key(trip), roadcache.utc_day(trip["t0"])
             hit = roadcache.get(folder, dev, day, key) if folder else None
             if hit is not None:
-                out["results"][trip["t0"]] = hit
+                out["results"][trip["t0"]] = dict(hit, key=key)
                 out["cached"] += 1
             else:
                 need.append((trip, key, day))
@@ -105,7 +105,7 @@ def match_trips(store, folder, dev, trips_, feedback=None, transport=None, gate=
             entry = {"t0": trip["t0"], "tier": tier, "summary": m["summary"], "parts": m["parts"]}
             if not m["aborted"] and folder:
                 roadcache.put(folder, dev, day, key, entry)
-            out["results"][trip["t0"]] = entry
+            out["results"][trip["t0"]] = dict(entry, key=key)     # key: the points it was matched from
             if feedback is not None:
                 feedback.setProgress(100.0 * (i + 1) / len(need))
     except Exception as e:  # noqa: BLE001 - a worker must not raise
@@ -281,14 +281,18 @@ class Part:
 
     def _entry(self, dev, trip):
         """The match of a trip from memory or the cache, or None."""
+        key = roadmatch.trip_key(trip)
         e = self.matches.get((dev, trip["t0"]))
         if e is not None:
-            return e
+            if e.get("key") == key:
+                return e
+            del self.matches[(dev, trip["t0"])]     # the trip has grown since: its road length and line are old
         folder = self._folder()
         if not folder:
             return None
-        e = roadcache.get(folder, dev, roadcache.utc_day(trip["t0"]), roadmatch.trip_key(trip))
+        e = roadcache.get(folder, dev, roadcache.utc_day(trip["t0"]), key)
         if e is not None:
+            e = dict(e, key=key)
             self._remember(dev, trip["t0"], e)
         return e
 
@@ -324,7 +328,8 @@ class Part:
             self._cell(i, e)
             if e is None and dev_sel and dev == dev_sel and self._worth(trip):
                 missing.append(trip)
-        if missing and not self._blocked(dev_sel, missing):
+        busy = missing and all(self._running_for(dev_sel, t["t0"]) for t in missing)   # a live trip must not cancel
+        if missing and not busy and not self._blocked(dev_sel, missing):               # its own job for ever
             self._start("day", dev_sel, missing)
         self._refresh_note()
 
@@ -427,7 +432,7 @@ class Part:
         rows = dock.trip_table.selectionModel().selectedRows()
         if rows and 0 <= rows[0].row() < len(dock._trip_rows):
             i = rows[0].row()
-            e = self.matches.get((dock._trip_devs[i], dock._trip_rows[i]["t0"]))
+            e = self._entry(dock._trip_devs[i], dock._trip_rows[i])
             dock.draw_trip(dock._trip_rows[i], e, zoom=False)
 
     # ---- the note under the table
