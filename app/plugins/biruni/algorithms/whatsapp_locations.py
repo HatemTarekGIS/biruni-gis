@@ -44,6 +44,8 @@ LINK_RE = re.compile(r"(?:[?&](?:q|query|ll|sll|daddr|destination|center)=(?:loc
                      r"(-?\d+(?:\.\d+)?)\s*,\s*\+?(-?\d+(?:\.\d+)?)")
 OSM_RE = re.compile(r"mlat=(-?\d+(?:\.\d+)?)&mlon=(-?\d+(?:\.\d+)?)")
 GEO_RE = re.compile(r"geo:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)")
+# the pin of a place link; the "@" pair of the same link is only where the map was looking
+PIN_RE = re.compile(r"!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)")
 # decimal degrees typed in a message: at least three decimals, so prices and times are not taken
 PAIR_TEXT_RE = re.compile(r"(?<![\d.])(-?\d{1,3}\.\d{3,})\s*[,;\s]\s*(-?\d{1,3}\.\d{3,})(?![\d.])")
 DMS_TEXT_RE = re.compile(r"(\d{1,3}\s*°[^°\n]{0,18}?[NSns])[\s,]*(\d{1,3}\s*°[^°\n]{0,18}?[EWew])")
@@ -291,9 +293,10 @@ def find_location(text, default_utm_zone=None, area_lat=None, notes=None):
         for url in URL_RE.findall(line):
             url = url.rstrip(").,،>]")
             u = unquote(unquote(url))
-            for rx in (OSM_RE, GEO_RE, LINK_RE):
-                mm = rx.search(u)
-                if mm:
+            for rx in (OSM_RE, PIN_RE, GEO_RE, LINK_RE):
+                found = list(rx.finditer(u))
+                if found:
+                    mm = found[-1 if rx is PIN_RE else 0]
                     lat, lon = float(mm.group(1)), float(mm.group(2))
                     if _valid(lat, lon):
                         return lat, lon, url, line.strip()
