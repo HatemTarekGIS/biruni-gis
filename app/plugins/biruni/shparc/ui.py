@@ -55,7 +55,12 @@ def export_ui(plugin):
             "Write only the {n} selected features?").format(n=lyr.selectedFeatureCount())) == QMessageBox.StandardButton.Yes
     QgsSettings().setValue(DIR_KEY, os.path.dirname(path))
     rep = io.export(lyr, path, only_selected=only)
+    chosen, path = path, rep["path"]
     text, level = export_report(rep, path)
+    if rep["renamed"]:
+        text = tr("{file} is open in another program, so the result was written as {name}.").format(
+            file=os.path.basename(chosen), name=os.path.basename(path)) + " " + text
+        level = Qgis.MessageLevel.Warning
     _bar(plugin, text, level)
     activity = getattr(plugin, "activity", None)
     if activity is not None and not rep["error"]:
@@ -77,6 +82,7 @@ def add(plugin, path, replace=None):
             pass
     QgsProject.instance().addMapLayer(layer)
     if replace is not None:
+        replace.dataProvider().reloadData()   # lets go of the file, so the arcs can be saved back into it
         QgsProject.instance().removeMapLayer(replace.id())
     if not rep["restored"] and not rep["changed"]:
         text = tr("This shapefile has no arcs kept beside it; it is added as it is.")
