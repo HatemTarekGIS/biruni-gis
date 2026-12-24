@@ -245,6 +245,12 @@ class Description:
     def text_en(self):
         return "\n".join([t for t in (self.side_en(d) for d in DIRS_ORDER) if t] + [self.area_en()])
 
+    decimals = 3        # of the corner coordinates: 8 when they are degrees
+    crs_name = ""       # named in the text and Excel files
+    degrees = False
+    holes = ()          # [[(no, x, y)]] of the inner boundaries, numbered after the outer corners
+    other_parts = 0     # parts of the parcel that the sides and corners do not describe
+
     def corners_text(self, decimals=3):
         return "; ".join(f"{n}: {x:.{decimals}f}, {y:.{decimals}f}" for n, x, y in self.corners)
 
@@ -452,6 +458,21 @@ def outer_ring(geom):
     return [(q.x(), q.y()) for q in ring]
 
 
+def inner_rings(geom):
+    """The rings of the holes of every part, as [(x, y)] without the closing point."""
+    polys = geom.asMultiPolygon() if geom.isMultipart() else [geom.asPolygon()]
+    return [[(q.x(), q.y()) for q in ring][:-1] for poly in polys for ring in poly[1:]]
+
+
+def hole_corners(geom, first):
+    """[[(no, x, y)]] of the hole rings, each numbered like the outer corners and going on from ``first``."""
+    out = []
+    for ring in inner_rings(geom):
+        out.append([(first + n, x, y) for n, x, y in corner_table(ring)])
+        first += len(ring)
+    return out
+
+
 def describe_geometry(geom, finder=None, own=None, style="saudi", default=DEFAULTS[0], corner_geom=None):
     """Description of one parcel geometry (projected, metres). corner_geom: the same parcel in the system
     the corner coordinates are reported in (default: geom)."""
@@ -463,7 +484,10 @@ def describe_geometry(geom, finder=None, own=None, style="saudi", default=DEFAUL
             for e in edges:
                 e.neighbours = finder.edge(e.p, e.q, own)
     corners = corner_table(outer_ring(corner_geom) if corner_geom is not None else ring)
-    return Description(sides, abs(geom.area()), corners, style, default)
+    desc = Description(sides, abs(geom.area()), corners, style, default)
+    desc.holes = hole_corners(corner_geom if corner_geom is not None else geom, len(corners))
+    desc.other_parts = len(geom.asMultiPolygon()) - 1 if geom.isMultipart() else 0
+    return desc
 
 
 # ---- shared parameters -------------------------------------------------------------------------
@@ -595,6 +619,13 @@ def _clean_number(v):
     return str(v).strip()
 
 
+def coordinate_heads(desc):
+    """The names of the two coordinate columns."""
+    if desc.degrees:
+        return tr("Longitude"), tr("Latitude")
+    return "E", "N"
+
+
 def write_text(path, items):
     """Plain UTF-8 text: one block per parcel."""
     with open(path, "w", encoding="utf-8-sig", newline="\r\n") as f:
@@ -602,9 +633,19 @@ def write_text(path, items):
             title, desc = item[0], item[1]
             local = item[2] if len(item) > 2 else None
             f.write(f"{title}\n{desc.text_ar()}\n\n{desc.text_en()}\n\n")
-            f.write("رقم النقطة\tالشرقي (E)\tالشمالي (N)\n")
+            places = desc.decimals
+            if desc.crs_name:
+                f.write(f"نظام الإحداثيات: {desc.crs_name}\n")
+            head = "خط الطول\tخط العرض" if desc.degrees else "الشرقي (E)\tالشمالي (N)"
+            f.write(f"رقم النقطة\t{head}\n")
             for n, x, y in desc.corners:
-                f.write(f"{n}\t{x:.3f}\t{y:.3f}\n")
+                f.write(f"{n}\t{x:.{places}f}\t{y:.{places}f}\n")
+            for k, hole in enumerate(desc.holes, 1):
+                f.write(f"\nفتحة داخلية رقم {k} (خارج المساحة)\nرقم النقطة\t{head}\n")
+                for n, x, y in hole:
+                    f.write(f"{n}\t{x:.{places}f}\t{y:.{places}f}\n")
+            if desc.other_parts:
+                f.write(f"\nتنبيه: القطعة من أكثر من جزء، والحدود والنقاط أعلاه لأكبر جزء فقط.\n")
             if local:
                 f.write(f"\n{local['text']}\n\n")
                 head, rows = local["table"]
@@ -625,9 +666,16 @@ def write_excel(path, items):
                             tr("Area in words")],
          [[it[0], it[1].side_ar("N"), it[1].side_ar("S"), it[1].side_ar("E"), it[1].side_ar("W"),
            round(it[1].area, 2), area_words(it[1].area)] for it in items]),
-        (tr("Corners"), [tr("Parcel"), tr("Point"), "E", "N"],
-         [[it[0], n, round(x, 3), round(y, 3)] for it in items for n, x, y in it[1].corners]),
+        (tr("Corners"), [tr("Parcel"), tr("Point"), *(coordinate_heads(items[0][1]) if items else ("E", "N")),
+                         tr("Coordinate system")],
+         [[it[0], n, round(x, it[1].decimals), round(y, it[1].decimals), it[1].crs_name]
+          for it in items for n, x, y in it[1].corners]),
     ]
+    holes = [[it[0], k, n, round(x, it[1].decimals), round(y, it[1].decimals)]
+             for it in items for k, hole in enumerate(it[1].holes, 1) for n, x, y in hole]
+    if holes:
+        sheets.append((tr("Hole corners"), [tr("Parcel"), tr("Hole"), tr("Point"),
+                                            *coordinate_heads(items[0][1])], holes))
     locals_ = [(it[0], it[2]) for it in items if len(it) > 2 and it[2]]
     if locals_:
         columns = locals_[0][1]["table"][0]
@@ -733,6 +781,7 @@ class ParcelDescription(BiruniAlgorithm):
                 fields.append(QgsField(name, t))
         sink, dest = self.parameterAsSink(parameters, self.OUTPUT, context, fields, source.wkbType(), crs)
         items, total, done = [], source.featureCount() or 1, 0
+        holed, parted = [], []
         for n, f in enumerate(source.getFeatures()):
             if feedback.isCanceled():
                 return {}
@@ -745,6 +794,14 @@ class ParcelDescription(BiruniAlgorithm):
             # corner coordinates stay the layer's own unless its grid contradicts the lengths beside them
             desc = describe_geometry(wg, finder, f.id(), style, default,
                                      corner_geom=g if work == crs or crs.isGeographic() else wg)
+            shown = crs if work == crs or crs.isGeographic() else work
+            desc.degrees = shown.isGeographic()
+            desc.decimals = 8 if desc.degrees else 3
+            desc.crs_name = f"{shown.authid()} {shown.description()}".strip()
+            if desc.holes:
+                holed.append(num or str(f.id()))
+            if desc.other_parts:
+                parted.append(num or str(f.id()))
             title = f"قطعة رقم {num}" if num else f"{tr('Parcel')} {f.id()}"
             local = None
             if lang:
@@ -759,7 +816,7 @@ class ParcelDescription(BiruniAlgorithm):
             values = {"parcel_no": num or str(f.id()), "north": desc.side_ar("N"), "south": desc.side_ar("S"),
                       "east": desc.side_ar("E"), "west": desc.side_ar("W"), "desc_ar": desc.text_ar(),
                       "desc_en": desc.text_en(), "area_m2": round(desc.area, 3), "area_words": area_words(desc.area),
-                      "corners": desc.corners_text(8 if crs.isGeographic() else 3)}
+                      "corners": desc.corners_text(desc.decimals)}
             if local:
                 values.update({"language": lang, "desc_local": local["text"]})
             for k, v in values.items():
@@ -768,6 +825,13 @@ class ParcelDescription(BiruniAlgorithm):
             sink.addFeature(out, QgsFeatureSink.Flag.FastInsert)
             done += 1
             feedback.setProgress(100 * n / total)
+        if holed:
+            feedback.pushWarning(tr("Parcels with holes: {n}. The sides describe the outer boundary; the corners of "
+                                    "each hole are listed apart and the area leaves the holes out.")
+                                 .format(n=", ".join(holed)))
+        if parted:
+            feedback.pushWarning(tr("Parcels of several separate parts: {n}. The sides and corners describe the "
+                                    "largest part only; the area counts all parts.").format(n=", ".join(parted)))
         result = {self.OUTPUT: dest, "PARCEL_COUNT": done}
         text = self.parameterAsFileOutput(parameters, self.TEXT, context)
         if text:

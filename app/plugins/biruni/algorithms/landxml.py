@@ -90,27 +90,35 @@ def read_landxml(path):
         out["surfaces"].append({"name": surf.get("name", f"Surface {len(out['surfaces']) + 1}"), "points": pts,
                                 "faces": faces, "hidden": hidden})
     for parcel in root.iter("Parcel"):
-        geom = parcel.find("CoordGeom")
-        if geom is None:
+        geoms = parcel.findall("CoordGeom")
+        if not geoms:
             continue
-        ring = []
-        for el in geom:
-            try:
-                start = _point_of(el.find("Start"), names)
-                end = _point_of(el.find("End"), names)
-            except ValueError:
-                continue
-            if not ring:
-                ring.append(start)
-            if el.tag == "Curve":
-                centre = _point_of(el.find("Center"), names)
-                ring.extend(_arc(start, end, centre, el.get("rot", "ccw"))[1:])
-            ring.append(end)
+        ring = _coord_ring(geoms[0], names)
         if len(ring) >= 3:
             area = parcel.get("area")
+            holes = [_coord_ring(g, names) for g in geoms[1:] if g.get("name", "").startswith("hole")]
             out["parcels"].append({"name": parcel.get("name", ""), "area": float(area) if area else None,
-                                   "desc": parcel.get("desc", ""), "ring": ring})
+                                   "desc": parcel.get("desc", ""), "ring": ring,
+                                   "holes": [h for h in holes if len(h) >= 3]})
     return out
+
+
+def _coord_ring(geom, names):
+    """The vertices (northing, easting) of one CoordGeom, arcs made of short pieces."""
+    ring = []
+    for el in geom:
+        try:
+            start = _point_of(el.find("Start"), names)
+            end = _point_of(el.find("End"), names)
+        except ValueError:
+            continue
+        if not ring:
+            ring.append(start)
+        if el.tag == "Curve":
+            centre = _point_of(el.find("Center"), names)
+            ring.extend(_arc(start, end, centre, el.get("rot", "ccw"))[1:])
+        ring.append(end)
+    return ring
 
 
 def _point_of(el, names):
@@ -273,11 +281,15 @@ class LandXmlImport(BiruniAlgorithm):
             af.append(QgsField(n, t))
         asink, aid = self.parameterAsSink(parameters, self.PARCELS, context, af, Qgis.WkbType.Polygon, crs)
         for p in data["parcels"]:
-            ring = [QgsPoint(e, n) for n, e in p["ring"]]
-            if (ring[0].x(), ring[0].y()) != (ring[-1].x(), ring[-1].y()):
-                ring.append(ring[0].clone())
             poly = QgsPolygon()
-            poly.setExteriorRing(QgsLineString(ring))
+            for k, vertices in enumerate([p["ring"], *p["holes"]]):
+                ring = [QgsPoint(e, n) for n, e in vertices]
+                if (ring[0].x(), ring[0].y()) != (ring[-1].x(), ring[-1].y()):
+                    ring.append(ring[0].clone())
+                if k:
+                    poly.addInteriorRing(QgsLineString(ring))
+                else:
+                    poly.setExteriorRing(QgsLineString(ring))
             g = QgsGeometry(poly)
             f = QgsFeature(af)
             f.setGeometry(g)
@@ -392,7 +404,7 @@ def raster_grid_tin(path, step=1, max_points=250_000):
 
 
 def write_landxml(path, points=(), parcels=(), surface=None, epsg="", units="meter", name="Biruni GIS"):
-    """points: [(name, code, desc, e, n, z)]; parcels: [(name, desc, area, [(e, n)])];
+    """points: [(name, code, desc, e, n, z)]; parcels: [(name, desc, area, [(e, n)], [hole rings])];
     surface: (name, [(e, n, z)], [(i, j, k)]) with 0-based indices."""
     ET.register_namespace("", NS)
     now = datetime.datetime.now()
@@ -435,21 +447,23 @@ def write_landxml(path, points=(), parcels=(), surface=None, epsg="", units="met
             f.text = f"{i + 1} {j + 1} {k + 1}"
     if parcels:
         pe = ET.SubElement(root, f"{{{NS}}}Parcels")
-        for pname, desc, area, ring in parcels:
+        for pname, desc, area, ring, *holes in parcels:
             attrs = {"name": str(pname)}
             if area is not None:
                 attrs["area"] = f"{area:.3f}"
             if desc:
                 attrs["desc"] = str(desc)
             p = ET.SubElement(pe, f"{{{NS}}}Parcel", attrs)
-            cgeom = ET.SubElement(p, f"{{{NS}}}CoordGeom")
-            pts = list(ring)
-            if pts and pts[0] != pts[-1]:
-                pts.append(pts[0])
-            for (e1, n1), (e2, n2) in zip(pts, pts[1:]):
-                line = ET.SubElement(cgeom, f"{{{NS}}}Line")
-                ET.SubElement(line, f"{{{NS}}}Start").text = f"{_fmt(n1)} {_fmt(e1)}"
-                ET.SubElement(line, f"{{{NS}}}End").text = f"{_fmt(n2)} {_fmt(e2)}"
+            # the outer boundary, then one CoordGeom per hole (the schema lets a parcel have several)
+            for k, vertices in enumerate([ring, *(holes[0] if holes else [])]):
+                cgeom = ET.SubElement(p, f"{{{NS}}}CoordGeom", {"name": f"hole-{k}"} if k else {})
+                pts = list(vertices)
+                if pts and pts[0] != pts[-1]:
+                    pts.append(pts[0])
+                for (e1, n1), (e2, n2) in zip(pts, pts[1:]):
+                    line = ET.SubElement(cgeom, f"{{{NS}}}Line")
+                    ET.SubElement(line, f"{{{NS}}}Start").text = f"{_fmt(n1)} {_fmt(e1)}"
+                    ET.SubElement(line, f"{{{NS}}}End").text = f"{_fmt(n2)} {_fmt(e2)}"
     tree = ET.ElementTree(root)
     ET.indent(tree, space=" ")
     tree.write(path, encoding="utf-8", xml_declaration=True)
@@ -585,7 +599,7 @@ class LandXmlExport(BiruniAlgorithm):
                 z = v.z() * vf if v.is3D() and math.isfinite(v.z()) else None
                 points.append((f[name_f] if name_f else f.id(), f[code_f] if code_f else "", "", v.x(), v.y(), z))
 
-        parcels = []
+        parcels, holed = [], []
         src = sources[1]
         if src is not None:
             pname_f = self.parameterAsString(parameters, self.PARCEL_NAME, context)
@@ -598,9 +612,11 @@ class LandXmlExport(BiruniAlgorithm):
                     g.transform(xf)
                 for part in (g.asMultiPolygon() if g.isMultipart() else [g.asPolygon()]):
                     if part:
-                        ring = [(p.x(), p.y()) for p in part[0]]
-                        parcels.append((f[pname_f] if pname_f else f.id(), "",
-                                        abs(QgsGeometry.fromPolygonXY([part[0]]).area()), ring))
+                        ring, *holes = [[(p.x(), p.y()) for p in r] for r in part]
+                        name = f[pname_f] if pname_f else f.id()
+                        if holes and str(name) not in holed:
+                            holed.append(str(name))
+                        parcels.append((name, "", abs(QgsGeometry.fromPolygonXY(part).area()), ring, holes))
 
         surface = None
         sname = self.parameterAsString(parameters, self.SURFACE_NAME, context) or "Surface"
@@ -642,6 +658,10 @@ class LandXmlExport(BiruniAlgorithm):
         if not points and not parcels and surface is None:
             raise QgsProcessingException(tr("Give points, parcels or a surface to write."))
 
+        if holed:
+            feedback.pushWarning(tr("Parcels with holes: {n}. The holes are written as further boundaries of the "
+                                    "parcel; some programs show the outer boundary only.")
+                                 .format(n=", ".join(holed)))
         out = self.parameterAsFileOutput(parameters, self.OUTPUT, context)
         epsg = crs.authid().split(":")[1] if crs.isValid() and crs.authid().startswith("EPSG:") else ""
         write_landxml(out, points, parcels, surface, epsg)
