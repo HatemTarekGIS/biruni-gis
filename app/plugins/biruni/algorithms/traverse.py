@@ -6,8 +6,9 @@ from qgis.core import (Qgis, QgsFeature, QgsFeatureSink, QgsField, QgsFields, Qg
 from qgis.PyQt.QtCore import QMetaType
 
 from ..i18n import tr
-from ..survey.cogo import Traverse, course_from_text, format_bearing
-from ..survey.cogo_geom import traverse_geometry
+from ..read_values import sort_key
+from ..survey.cogo import RadiusTooSmall, course_from_text, format_bearing
+from ..survey.cogo_geom import Layout
 from .base import BiruniAlgorithm
 
 OUTPUTS = ["Polygon (closed parcel)", "Line"]
@@ -73,7 +74,11 @@ class TraverseFromTable(BiruniAlgorithm):
 
         rows = list(source.getFeatures())
         if of:
-            rows.sort(key=lambda f: (f[of] is None, f[of]))
+            rows.sort(key=lambda f: sort_key(f[of]))         # "2" before "10": CSV numbers are often text
+            unordered = sum(1 for f in rows if sort_key(f[of])[0] == 2)
+            if unordered:
+                feedback.pushWarning(tr("{n} rows have no value in the order field: they were put at the end. "
+                                        "Check the order of the courses.").format(n=unordered))
         courses = []
         skipped = 0
         for n, f in enumerate(rows, start=1):
@@ -83,6 +88,10 @@ class TraverseFromTable(BiruniAlgorithm):
                 continue
             try:
                 courses.append(course_from_text(b, d, f[rf] if rf else None))
+            except RadiusTooSmall as e:
+                raise QgsProcessingException(tr("Row {n}: the radius {r} m is too small for the distance {d} m, so "
+                                                "there is no such arc. Nothing was created. Correct the radius or "
+                                                "the distance.").format(n=n, r=f"{e.radius:g}", d=f"{e.distance:g}"))
             except ValueError:
                 raise QgsProcessingException(tr("Row {n}: cannot read bearing '{b}' / distance '{d}'.").format(
                     n=n, b=b, d=d))
@@ -92,10 +101,14 @@ class TraverseFromTable(BiruniAlgorithm):
         if len(courses) < (3 if polygon else 1):
             raise QgsProcessingException(tr("Not enough courses: {n}.").format(n=len(courses)))
 
-        trav = Traverse((start.x(), start.y()), courses)
+        layout = Layout(crs, (start.x(), start.y()), courses, context)
+        trav = layout.trav
+        if layout.frame.assumed_metres:
+            feedback.pushWarning(tr("No coordinate system was chosen: the map units were taken as metres."))
         results = {}
         if closed:
             dx, dy, lin = trav.misclosure()
+            dx, dy = layout.delta(dx, dy)
             prec = trav.precision()
             feedback.pushInfo(tr("Misclosure: dX {dx}, dY {dy}, linear {e} over {L} - precision 1:{p}").format(
                 dx=f"{dx:+.4f}", dy=f"{dy:+.4f}", e=f"{lin:.4f}", L=f"{trav.total_length:.3f}",
@@ -103,7 +116,7 @@ class TraverseFromTable(BiruniAlgorithm):
             results.update({"MISCLOSURE": lin, "PRECISION": prec})
             if adjust:
                 trav.adjust()
-        geom = traverse_geometry(trav, polygon)
+        geom = layout.geometry(polygon)
         if polygon and not closed:
             feedback.pushWarning(tr("The traverse is not closed: the polygon is closed with a straight line."))
         if polygon:
@@ -137,9 +150,10 @@ class TraverseFromTable(BiruniAlgorithm):
             for k, (p, raw) in enumerate(zip(trav.adjusted, trav.points)):
                 c = trav.courses[k] if k < len(trav.courses) else None
                 o = QgsFeature(pf)
-                o.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(*p)))
-                o.setAttributes([k + 1, p[0], p[1], raw[0], raw[1],
-                                 format_bearing(c.bearing) if c else None, c.distance if c else None])
+                at, was = layout.point(p), layout.point(raw)
+                o.setGeometry(QgsGeometry.fromPointXY(at))
+                o.setAttributes([k + 1, at.x(), at.y(), was.x(), was.y(),
+                                 format_bearing(courses[k].bearing) if c else None, c.distance if c else None])
                 psink.addFeature(o, QgsFeatureSink.Flag.FastInsert)
             results[self.POINTS] = pdest
         return results
