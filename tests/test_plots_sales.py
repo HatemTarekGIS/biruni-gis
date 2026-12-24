@@ -283,7 +283,7 @@ def page_data(path):
 
 html_path = os.path.join(TMP, "sales.html")
 res = sm.export_sales_map(plots_lyr, html_path, "plot_no", status_field="status", price_field="price",
-                          notes_field="notes", title="مخطط النخيل", phone="+966 50 123 4567", currency="ريال",
+                          notes_field="notes", show_notes=True, title="مخطط النخيل", phone="+966 50 123 4567", currency="ريال",
                           editor=True)
 text, data, blob = page_data(html_path)
 check(len(data["plots"]) == 6 and data["phone"] == "966501234567" and data["editor"] is False,

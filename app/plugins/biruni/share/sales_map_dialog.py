@@ -160,6 +160,8 @@ class SalesMapDialog(QDialog, _PlotsForm):
         self.show_prices = QCheckBox(tr("Show prices to buyers"))
         self.show_prices.setChecked(True)
         form.addRow("", self.show_prices)
+        self.show_notes = QCheckBox(tr("Show notes to buyers"))
+        form.addRow("", self.show_notes)
         self.editor = QCheckBox(tr("Also create the editor copy for the sales coordinator"))
         self.editor.setChecked(s.value(SETTINGS + "editor", True, type=bool))
         form.addRow("", self.editor)
@@ -245,7 +247,8 @@ class SalesMapDialog(QDialog, _PlotsForm):
                 notes_field=self.notes.currentField() or None, table=table,
                 sheet=self.sheet.currentData() if table else None, title=self.title.text().strip(),
                 phone=self.phone.text(), currency=self.currency.text().strip(), basemap=self.basemap.currentData(),
-                show_prices=self.show_prices.isChecked(), editor=self.editor.isChecked(), map_id=map_id)
+                show_prices=self.show_prices.isChecked(), editor=self.editor.isChecked(), map_id=map_id,
+                show_notes=self.show_notes.isChecked())
         except PermissionError:
             QApplication.restoreOverrideCursor()
             QMessageBox.warning(self, APP_NAME, tr("The file is open in another program. Close it and try again."))
