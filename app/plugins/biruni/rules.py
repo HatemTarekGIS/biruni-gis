@@ -36,6 +36,7 @@ AUTO = {
 # labels listed for the translation extractor
 TITLES = [v[0] for v in AUTO.values()]
 TAG = "biruni_rule"   # marks expression constraints written by this tool
+NULL_VALUE = "{2839923C-8B7D-419E-B84B-CA2FE9B80EC7}"   # the engine's "no value" entry of a value map
 
 
 @dataclass
@@ -47,6 +48,9 @@ class FieldRule:
     maximum: float = None
     auto: str = ""                                 # key of AUTO
     expression: str = ""                           # custom default expression (when auto == "custom")
+    labels: dict = field(default_factory=dict)     # value list: code -> the label the form shows
+    on_update: bool = False                        # custom expression: worked out again on every edit
+    null_entry: list = field(default_factory=list)
 
     def is_empty(self):
         return not (self.required or self.unique or self.values or self.minimum is not None
@@ -144,72 +148,98 @@ def read_rules(layer):
         if setup.type() == "ValueMap":
             cfg = setup.config().get("map", [])
             items = cfg if isinstance(cfg, list) else [{k: v} for k, v in cfg.items()]
-            r.values = [str(list(d.values())[0]) for d in items if d]
+            for d in items:
+                if not d:
+                    continue
+                label, code = list(d.items())[0]
+                if code == NULL_VALUE:
+                    r.null_entry = [d]
+                    continue
+                r.values.append(str(code))
+                r.labels[str(code)] = str(label)
         else:
             r.minimum, r.maximum = _limits(layer, idx)
         d = layer.defaultValueDefinition(idx)
         if d.isValid():
             r.auto = "custom"
             r.expression = d.expression()
+            r.on_update = d.applyOnUpdate()
             for key, (_label, expr, on_update) in AUTO.items():
                 if expr and expr.format(f=f.name()) == d.expression() and on_update == d.applyOnUpdate():
-                    r.auto, r.expression = key, ""
+                    r.auto, r.expression, r.on_update = key, "", False
                     break
         rules[f.name()] = r
     return rules
 
 
-def apply_rules(layer, rules):
-    """Write the rules of ``{field name: FieldRule}`` into the layer."""
+def set_flags(layer, idx, required, unique):
+    """The "required" and "unique" constraints of one field."""
+    for flag, on in ((QgsFieldConstraints.Constraint.ConstraintNotNull, required),
+                     (QgsFieldConstraints.Constraint.ConstraintUnique, unique)):
+        if on:
+            layer.setFieldConstraint(idx, flag, QgsFieldConstraints.ConstraintStrength.ConstraintStrengthHard)
+        else:
+            layer.removeFieldConstraint(idx, flag)
+
+
+def apply_rules(layer, rules, before=None):
+    """Write the rules of ``{field name: FieldRule}`` into the layer. ``before`` ({name: FieldRule} as read):
+    only what differs from it is written, so lists, labels and defaults nobody changed stay as they are."""
     for name, r in rules.items():
         idx = layer.fields().indexFromName(name)
         if idx < 0:
             continue
-        fld = layer.fields().at(idx)
-        numeric = fld.isNumeric()
-        # constraints
-        for flag, on in ((QgsFieldConstraints.Constraint.ConstraintNotNull, r.required),
-                         (QgsFieldConstraints.Constraint.ConstraintUnique, r.unique)):
-            if on:
-                layer.setFieldConstraint(idx, flag, QgsFieldConstraints.ConstraintStrength.ConstraintStrengthHard)
-            else:
-                layer.removeFieldConstraint(idx, flag)
-        checks, desc = [], []
-        q = '"' + name.replace('"', '""') + '"'
-        if r.values:
-            vals = ", ".join(str(_number(v)) if numeric and _number(v) is not None else _quote(v) for v in r.values)
-            checks.append(f"{q} IN ({vals})")
-            desc.append(tr("one of: {v}").format(v=", ".join(r.values)))
-        if r.minimum is not None:
-            checks.append(f"{q} >= {num_text(r.minimum)}")
-            desc.append(tr("at least {n}").format(n=num_text(r.minimum)))
-        if r.maximum is not None:
-            checks.append(f"{q} <= {num_text(r.maximum)}")
-            desc.append(tr("at most {n}").format(n=num_text(r.maximum)))
-        current = layer.constraintExpression(idx)
-        if checks:
-            layer.setConstraintExpression(idx, f"{q} IS NULL OR ({' AND '.join(checks)}) /* {TAG} */",
-                                          tr("Must be {d}").format(d=", ".join(desc)))
-            layer.setFieldConstraint(idx, QgsFieldConstraints.Constraint.ConstraintExpression,
-                                     QgsFieldConstraints.ConstraintStrength.ConstraintStrengthHard)
-        elif current and TAG in current:
-            layer.setConstraintExpression(idx, "")
-            layer.removeFieldConstraint(idx, QgsFieldConstraints.Constraint.ConstraintExpression)
-        # edit widget
-        if r.values:
-            layer.setEditorWidgetSetup(idx, QgsEditorWidgetSetup("ValueMap", {"map": [{v: v} for v in r.values]}))
-        elif numeric and (r.minimum is not None or r.maximum is not None):
-            layer.setEditorWidgetSetup(idx, number_widget())
-        elif layer.editorWidgetSetup(idx).type() in ("ValueMap", "Range"):
-            layer.setEditorWidgetSetup(idx, QgsEditorWidgetSetup())
-        # automatic value
-        if r.auto and r.auto != "custom":
-            _label, expr, on_update = AUTO[r.auto]
-            layer.setDefaultValueDefinition(idx, QgsDefaultValue(expr.format(f=name), on_update))
-        elif r.auto == "custom" and r.expression:
-            layer.setDefaultValueDefinition(idx, QgsDefaultValue(r.expression, False))
-        else:
-            layer.setDefaultValueDefinition(idx, QgsDefaultValue())
+        numeric = layer.fields().at(idx).isNumeric()
+        was = (before or {}).get(name)
+        if was is None or (r.required, r.unique) != (was.required, was.unique):
+            set_flags(layer, idx, r.required, r.unique)
+        if was is None or (r.values, r.minimum, r.maximum) != (was.values, was.minimum, was.maximum):
+            _apply_values(layer, idx, name, numeric, r)
+        if was is None or (r.auto, r.expression) != (was.auto, was.expression):
+            _apply_auto(layer, idx, name, r)
+
+
+def _apply_values(layer, idx, name, numeric, r):
+    """The constraint and the edit widget of the allowed values or limits."""
+    checks, desc = [], []
+    q = '"' + name.replace('"', '""') + '"'
+    if r.values:
+        vals = ", ".join(str(_number(v)) if numeric and _number(v) is not None else _quote(v) for v in r.values)
+        checks.append(f"{q} IN ({vals})")
+        desc.append(tr("one of: {v}").format(v=", ".join(r.values)))
+    if r.minimum is not None:
+        checks.append(f"{q} >= {num_text(r.minimum)}")
+        desc.append(tr("at least {n}").format(n=num_text(r.minimum)))
+    if r.maximum is not None:
+        checks.append(f"{q} <= {num_text(r.maximum)}")
+        desc.append(tr("at most {n}").format(n=num_text(r.maximum)))
+    current = layer.constraintExpression(idx)
+    if checks:
+        layer.setConstraintExpression(idx, f"{q} IS NULL OR ({' AND '.join(checks)}) /* {TAG} */",
+                                      tr("Must be {d}").format(d=", ".join(desc)))
+        layer.setFieldConstraint(idx, QgsFieldConstraints.Constraint.ConstraintExpression,
+                                 QgsFieldConstraints.ConstraintStrength.ConstraintStrengthHard)
+    elif current and TAG in current:
+        layer.setConstraintExpression(idx, "")
+        layer.removeFieldConstraint(idx, QgsFieldConstraints.Constraint.ConstraintExpression)
+    # edit widget
+    if r.values:
+        layer.setEditorWidgetSetup(idx, QgsEditorWidgetSetup("ValueMap", {"map": r.null_entry + [{r.labels.get(v, v): v} for v in r.values]}))
+    elif numeric and (r.minimum is not None or r.maximum is not None):
+        layer.setEditorWidgetSetup(idx, number_widget())
+    elif layer.editorWidgetSetup(idx).type() in ("ValueMap", "Range"):
+        layer.setEditorWidgetSetup(idx, QgsEditorWidgetSetup())
+
+
+def _apply_auto(layer, idx, name, r):
+    """The default value of the field."""
+    if r.auto and r.auto != "custom":
+        _label, expr, on_update = AUTO[r.auto]
+        layer.setDefaultValueDefinition(idx, QgsDefaultValue(expr.format(f=name), on_update))
+    elif r.auto == "custom" and r.expression:
+        layer.setDefaultValueDefinition(idx, QgsDefaultValue(r.expression, r.on_update))
+    else:
+        layer.setDefaultValueDefinition(idx, QgsDefaultValue())
 
 
 def problems(layer, limit=1000):
@@ -247,7 +277,7 @@ class RulesDialog(QDialog):
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         self.rows = []
-        rules = read_rules(layer)
+        rules = self.before = read_rules(layer)
         pk = set(layer.primaryKeyAttributes())
         for r, fld in enumerate(layer.fields()):
             rule = rules.get(fld.name(), FieldRule())
@@ -267,14 +297,15 @@ class RulesDialog(QDialog):
             if rule.auto == "custom":
                 auto.setToolTip(rule.expression)
             self._custom = {}
-            auto.activated.connect(lambda _i, a=auto, f=fld.name(): self._maybe_custom(a, f))
+            was = auto.currentIndex()
+            auto.activated.connect(lambda _i, a=auto, f=fld.name(), w=was: self._maybe_custom(a, f, w))
             if r in pk or fld.name().lower() in ("fid", "objectid"):
                 for w in (req.findChild(QCheckBox), uni.findChild(QCheckBox), vals, mn, mx, auto):
                     w.setEnabled(False)
             for c, w in enumerate((name, req, uni, vals, mn, mx, auto)):
                 self.table.setCellWidget(r, c, w)
             self.rows.append((fld.name(), req.findChild(QCheckBox), uni.findChild(QCheckBox), vals, mn, mx, auto,
-                              rule.expression))
+                              vals.text()))
         self.table.resizeColumnsToContents()
         self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         v.addWidget(self.table, 1)
@@ -296,32 +327,38 @@ class RulesDialog(QDialog):
         h.addWidget(cb)
         return w
 
-    def _maybe_custom(self, combo, fname):
+    def _maybe_custom(self, combo, fname, was=0):
         if combo.currentData() != "custom":
             return
         from qgis.gui import QgsExpressionBuilderDialog
 
-        dlg = QgsExpressionBuilderDialog(self.layer, self._custom.get(fname, ""), self)
+        old = self.before.get(fname, FieldRule())
+        dlg = QgsExpressionBuilderDialog(self.layer, self._custom.get(fname, old.expression), self)
         dlg.setWindowTitle(tr("Custom expression…"))
         if run_dialog(dlg):
             self._custom[fname] = dlg.expressionText()
             combo.setToolTip(dlg.expressionText())
         else:
-            combo.setCurrentIndex(0)
+            combo.setCurrentIndex(was)
 
     def _apply(self):
         rules = {}
-        for name, req, uni, vals, mn, mx, auto, old_expr in self.rows:
+        for name, req, uni, vals, mn, mx, auto, old_values in self.rows:
             if not req.isEnabled():
                 continue
-            values = [s.strip() for s in vals.text().replace("،", ",").split(",") if s.strip()]
+            was = self.before.get(name, FieldRule())
+            values = was.values   # the box left as it was: codes that hold a comma are not split
+            if vals.text() != old_values:
+                values = [s.strip() for s in vals.text().replace("،", ",").split(",") if s.strip()]
             lo, hi = _number(mn.text()) if mn.text().strip() else None, _number(mx.text()) if mx.text().strip() else None
             if (mn.text().strip() and lo is None) or (mx.text().strip() and hi is None):
                 QMessageBox.warning(self, APP_NAME, tr("{f}: the minimum and maximum must be numbers.").format(f=name))
                 return
+            custom = auto.currentData() == "custom"
             rules[name] = FieldRule(req.isChecked(), uni.isChecked(), values, lo, hi, auto.currentData(),
-                                    self._custom.get(name, old_expr))
-        apply_rules(self.layer, rules)
+                                    self._custom.get(name, was.expression) if custom else "",
+                                    was.labels, was.on_update, was.null_entry)
+        apply_rules(self.layer, rules, self.before)
         self.layer.triggerRepaint()
         from qgis.core import QgsProject
 

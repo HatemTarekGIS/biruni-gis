@@ -231,13 +231,14 @@ def read_charter(layer, lists=None):
                 spec["required"], spec["unique"] = r.required, r.unique
                 if r.auto == "custom":
                     spec["auto"], spec["default"] = "custom", r.expression
+                    spec["on_update"] = bool(r.on_update)
                 elif r.auto:
                     spec["auto"] = r.auto
                 if r.values or r.minimum is not None or r.maximum is not None:
                     lid = unique_list_id(slug(f"{layer.name()}_{fld.name()}"), lists, seeded)
                     if r.values:
                         lst = new_list(fld.name(), fld.name(), "codes",
-                                       [{"code": v, lang: v} for v in r.values], lid=lid)
+                                       [{"code": v, lang: r.labels.get(v, v)} for v in r.values], lid=lid)
                     else:
                         lst = new_list(fld.name(), fld.name(), "range", lid=lid, min=r.minimum, max=r.maximum)
                     seeded[lid] = lst

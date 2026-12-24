@@ -7,6 +7,7 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
                        QgsProcessingParameterFileDestination, QgsProcessingParameterNumber,
                        QgsProcessingParameterString, QgsVectorLayer, QgsWkbTypes)
 
+from .. import metres
 from ..i18n import tr
 from .base import BiruniAlgorithm
 
@@ -174,9 +175,22 @@ class ExportNationalFormat(BiruniAlgorithm):
                 rows.append((f, g))
             return rows
 
+        def warn_holes(rows, labels):
+            """These formats hold one boundary per parcel: say which parcels lose their holes."""
+            holed = [label for (_f, g), label in zip(rows, labels)
+                     if any(len(p) > 1 for p in (g.asMultiPolygon() if g.isMultipart() else [g.asPolygon()]))]
+            if holed:
+                feedback.pushWarning(tr("This format holds no holes: only the outer boundary was written for the "
+                                        "parcels {n}.").format(n=", ".join(holed)))
+
         try:
             if fmt == "sima":
-                rows = target(source.sourceCrs())
+                crs = source.sourceCrs()
+                if crs.isValid() and not metres.is_true_metre(crs, source.sourceExtent(), context):
+                    raise QgsProcessingException(tr("SIMA holds plane coordinates in metres, and {crs} is in degrees "
+                                                    "or other units. Nothing was written: save the layer in your "
+                                                    "plane rectangular zone first.").format(crs=crs.authid()))
+                rows = target(crs)
                 pts, plots = [], []
                 for i, (f, g) in enumerate(rows, 1):
                     label = str(f[id_field]) if id_field else str(i)
@@ -187,6 +201,8 @@ class ExportNationalFormat(BiruniAlgorithm):
                         p = g.asPoint()
                         pts.append((i, label, p.x(), p.y(), None))
                 sima.write(out, pts, plots)
+                if polygons:
+                    warn_holes(rows, [str(f[id_field]) if id_field else str(i) for i, (f, _g) in enumerate(rows, 1)])
                 count = len(plots) or len(pts)
             elif fmt == "sigef_ods":
                 if not polygons:
@@ -204,6 +220,7 @@ class ExportNationalFormat(BiruniAlgorithm):
                         start += len(verts)
                         perimeters.append(verts)
                 sigef_ods.write(out, perimeters, {"denominacao": os.path.splitext(os.path.basename(out))[0]})
+                warn_holes(rows, [str(f[id_field]) if id_field else str(i) for i, (f, _g) in enumerate(rows, 1)])
                 count = len(perimeters)
             else:
                 if not polygons:

@@ -90,14 +90,59 @@ def match_fields(charter, layer):
     return out
 
 
-def _rename_in_expr(expr, renames):
-    def sub(m):
-        name = m.group(1).replace('""', '"')
-        return '"' + renames.get(name, name).replace('"', '""') + '"'
+# current_value('x') | a text | "a column" | a comment (kept) | a bare word that is not a function or a variable
+_TOKEN = re.compile(r"""current_value\(\s*'((?:[^']|'')*)'\s*\)|'(?:[^'\\]|\\.|'')*'|"((?:[^"]|"")*)"|"""
+                    r"""--[^\n]*|/\*.*?\*/|(?<![\w@$])([^\W\d]\w*)(?![\w(]|\s*\()""", re.S)
 
-    expr = re.sub(r'"((?:[^"]|"")*)"', sub, expr)
-    return re.sub(r"current_value\('((?:[^']|'')*)'\)",
-                  lambda m: "current_value('" + renames.get(m.group(1), m.group(1)).replace("'", "''") + "')", expr)
+
+def _rename_in_expr(expr, renames):
+    def quoted(name):
+        return '"' + name.replace('"', '""') + '"'
+
+    def sub(m):
+        current, column, word = m.groups()
+        if current is not None and current in renames:
+            return "current_value('" + renames[current].replace("'", "''") + "')"
+        if column is not None and column.replace('""', '"') in renames:
+            return quoted(renames[column.replace('""', '"')])
+        if word is not None and word in renames:
+            return quoted(renames[word])
+        return m.group(0)
+
+    return _TOKEN.sub(sub, expr)
+
+
+def rename_refs(charter, renames):
+    """A charter whose fields were renamed {old: new}: every place that names a field follows (all at once)."""
+    c = model.clean_charter(charter)
+    if not renames:
+        return c
+
+    def ren(n):
+        return renames.get(n, n)
+
+    def keyed(d):
+        # a renamed key wins over what an earlier, deleted field of that name left behind
+        out = {f: v for f, v in d.items() if f not in renames and f not in renames.values()}
+        out.update({renames[f]: v for f, v in d.items() if f in renames})
+        out.update({f: v for f, v in d.items() if f not in renames and f not in out
+                    and f not in [renames[x] for x in d if x in renames]})
+        return out
+
+    for spec in c["fields"]:
+        if spec.get("auto") == "custom" and spec.get("default"):
+            spec["default"] = _rename_in_expr(spec["default"], renames)
+    c["kind_field"] = ren(c["kind_field"])
+    for k in c["kinds"]:
+        k["defaults"], k["lists"] = keyed(k["defaults"]), keyed(k["lists"])
+        k["required"] = [ren(f) for f in k["required"]]
+    for r in c["rules"]:
+        r["expr"] = _rename_in_expr(r.get("expr") or "", renames)
+        r["field"] = ren(r.get("field") or "")
+    for ln in c["links"]:
+        ln["parents"] = [ren(p) for p in ln["parents"]]
+        ln["child"] = ren(ln.get("child") or "")
+    return c
 
 
 def remap(charter, layer, mapping, add_missing=True, list_ids=None):

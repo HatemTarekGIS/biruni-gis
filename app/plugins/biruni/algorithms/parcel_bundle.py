@@ -26,7 +26,7 @@ from ..survey.report_pdf import ReportPage, write_pdf
 from .base import BiruniAlgorithm
 from .parcel_description import (DEFAULTS, DIRS_ORDER, NUMBER_FIELDS, STYLES, _clean_number, add_neighbour_parameters,
                                  area_words, build_finder, centre_wgs, describe_geometry, fmt_length, guess_field,
-                                 outer_ring, whole_layer, write_text)
+                                 inner_rings, outer_ring, whole_layer, write_text)
 
 OWNER_FIELDS = ("owner", "owner_name", "ownername", "المالك", "اسم_المالك", "اسم المالك", "مالك")
 CITY_FIELDS = ("city", "city_name", "المدينة", "مدينة", "المحافظة")
@@ -167,11 +167,14 @@ def write_kroki_dxf(path, desc, info, crs_name):
     arrow, and below it the title block, the boundaries table and the coordinates table."""
     d = _Dxf()
     ring = [(x, y) for _, x, y in desc.corners]
+    every = desc.corners + [c for hole in desc.holes for c in hole]
     xs, ys = [p[0] for p in ring], [p[1] for p in ring]
     minx, maxx, miny, maxy = min(xs), max(xs), min(ys), max(ys)
     span = max(maxx - minx, maxy - miny, 1.0)
     th = max(span * 0.028, 0.2)
     d.polyline(ring)
+    for hole in desc.holes:
+        d.polyline([(x, y) for _, x, y in hole])
     cx, cy = (minx + maxx) / 2, (miny + maxy) / 2
     for side in desc.sides.values():
         for e in side:
@@ -183,7 +186,7 @@ def write_kroki_dxf(path, desc, info, crs_name):
                 rot += 180
             d.text((x1 + x2) / 2 + nx * th * 1.2, (y1 + y2) / 2 + ny * th * 1.2, th * 0.8,
                    f"{fmt_length(e.length)} م", "LENGTHS", rot % 360, 1)
-    for n, x, y in desc.corners:
+    for n, x, y in every:
         d.circle(x, y, th * 0.25)
         ox, oy = x - cx, y - cy
         k = math.hypot(ox, oy) or 1
@@ -230,7 +233,7 @@ def write_kroki_dxf(path, desc, info, crs_name):
     y -= th * 1.2
     top = y
     header = ("النقطة", "الشرقي (E)", "الشمالي (N)")
-    body = [(str(n), f"{x:.3f}", f"{yy:.3f}") for n, x, yy in desc.corners]
+    body = [(str(n), f"{x:.3f}", f"{yy:.3f}") for n, x, yy in every]
     for r, row in enumerate([header] + body):
         y0 = top - r * row_h
         centres = [(right + cols[0]) / 2, (cols[0] + cols[1]) / 2, (cols[1] + left) / 2]
@@ -249,6 +252,8 @@ def write_kml(path, name, geom_wgs, desc_text, corners_wgs):
         return " ".join(f"{x:.8f},{y:.8f},0" for x, y in ring)
 
     ring = outer_ring(geom_wgs)
+    inner = "".join(f"<innerBoundaryIs><LinearRing><coordinates>{coords(hole + hole[:1])}</coordinates></LinearRing>"
+                    "</innerBoundaryIs>" for hole in inner_rings(geom_wgs))
     marks = "".join(f"<Placemark><name>{n}</name><styleUrl>#pt</styleUrl><Point><coordinates>{x:.8f},{y:.8f},0"
                     f"</coordinates></Point></Placemark>" for n, x, y in corners_wgs)
     kml = ('<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document>'
@@ -258,7 +263,7 @@ def write_kml(path, name, geom_wgs, desc_text, corners_wgs):
            '<Style id="pt"><IconStyle><scale>0.6</scale></IconStyle></Style>'
            f"<Placemark><name>{escape(name)}</name><description>{escape(desc_text)}</description>"
            "<styleUrl>#parcel</styleUrl><Polygon><outerBoundaryIs><LinearRing><coordinates>"
-           f"{coords(ring)}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>"
+           f"{coords(ring)}</coordinates></LinearRing></outerBoundaryIs>{inner}</Polygon></Placemark>"
            f"<Folder><name>{escape('نقاط القطعة')}</name>{marks}</Folder></Document></kml>")
     with open(path, "w", encoding="utf-8") as f:
         f.write(kml)
@@ -477,6 +482,13 @@ class ParcelBundle(BiruniAlgorithm):
                 skipped.append(num)
                 continue
             desc = describe_geometry(g, finder, f.id(), style, default)
+            desc.crs_name = f"{work.authid()} {work.description()}"
+            every = desc.corners + [c for hole in desc.holes for c in hole]
+            if desc.holes and want[self.PDF]:
+                left_out = tr("The PDF report draws and lists the outer boundary only; the holes are in the other "
+                              "files.")
+                feedback.pushWarning(f"{title}: {left_out}")
+                log.append(f"{title}: {left_out}")
             base = safe_name(num, f"parcel_{f.id()}")
             while base in used:
                 base += "_"
@@ -489,9 +501,9 @@ class ParcelBundle(BiruniAlgorithm):
             for key, name in (("N", "NORTH"), ("S", "SOUTH"), ("E", "EAST"), ("W", "WEST")):
                 attrs[name] = utf8_cut(desc.side_ar(key))[0]
             if want[self.SHP]:
-                ring = [QgsPointXY(x, y) for _, x, y in desc.corners]
-                write_shapefiles(folder, base, QgsGeometry.fromPolygonXY([ring + [ring[0]]]), work, attrs,
-                                 desc.corners, context.transformContext())
+                rings = [[QgsPointXY(x, y) for _, x, y in c] for c in [desc.corners, *desc.holes]]
+                write_shapefiles(folder, base, QgsGeometry.fromPolygonXY([r + r[:1] for r in rings]), work, attrs,
+                                 every, context.transformContext())
             write_text(os.path.join(folder, base + ".txt"), [(title, desc)])
             if want[self.DXF]:
                 write_kroki_dxf(os.path.join(folder, base + ".dxf"), desc, dict(info, title="كروكي القطعة"),
@@ -499,7 +511,7 @@ class ParcelBundle(BiruniAlgorithm):
             wgs = QgsGeometry(g)
             wgs.transform(to_wgs)
             corners_wgs = []
-            for cn, x, y in desc.corners:
+            for cn, x, y in every:
                 p = to_wgs.transform(QgsPointXY(x, y))
                 corners_wgs.append((cn, p.x(), p.y()))
             if want[self.KML]:

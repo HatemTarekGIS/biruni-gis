@@ -388,9 +388,11 @@ class ExportPhotos(BiruniAlgorithm):
                 keys = []
                 if gid_field and feat[gid_field]:
                     keys.append(("gid", str(feat[gid_field]).strip("{}").lower()))
-                if oid_field and feat[oid_field] is not None:
-                    keys.append(("oid", int(feat[oid_field])))
-                keys.append(("oid", int(feat.id())))
+                if oid_field:
+                    if feat[oid_field] is not None:
+                        keys.append(("oid", int(feat[oid_field])))
+                else:   # the feature id is the ObjectID only where the layer has no such column of its own
+                    keys.append(("oid", int(feat.id())))
                 for k in keys:
                     if k in attach:
                         items += [(n, b, None, m) for n, m, b in attach[k]]

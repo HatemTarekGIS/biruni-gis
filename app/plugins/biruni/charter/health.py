@@ -4,6 +4,7 @@
 """
 from collections import Counter, defaultdict
 
+from qgis.PyQt import sip
 from qgis.core import QgsExpression, QgsExpressionContext, QgsExpressionContextUtils, QgsFeatureRequest
 from qgis.PyQt.QtCore import QObject, QTimer, pyqtSignal
 
@@ -57,6 +58,7 @@ def evaluate(layer, charter=None, lists=None, limit=500000):
     ctx = QgsExpressionContext()
     ctx.appendScopes(QgsExpressionContextUtils.globalProjectLayerScopes(layer))
     compiled, errors, items = [], [], []
+    pairs = {ch.id: ch.link[3] for ch in all_checks if ch.link}
     for ch in all_checks:
         it = HealthItem(ch)
         items.append(it)
@@ -99,6 +101,8 @@ def evaluate(layer, charter=None, lists=None, limit=500000):
                 r = e.evaluate(ctx)
                 if e.hasEvalError():
                     ok = True
+                elif it.id in pairs:   # a long linked choice: the expression gives the pair, NULL when empty
+                    ok = r is None or (hasattr(r, "isNull") and r.isNull()) or str(r) in pairs[it.id]
                 else:
                     ok = bool(r) and not (hasattr(r, "isNull") and r.isNull())
             if not ok:
@@ -150,7 +154,8 @@ class HealthWatcher(QObject):
 
     def stop(self):
         self._timer.stop()
-        for sig in self._signals:
+        # the signals of a layer that is gone (project closed) must not be touched: that ends the program
+        for sig in ([] if sip.isdeleted(self.layer) else self._signals):
             try:
                 sig.disconnect(self.schedule)
             except (TypeError, RuntimeError):
