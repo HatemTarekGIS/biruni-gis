@@ -6,6 +6,8 @@ File: MAGIC, then records [kind 1 byte][length 8 bytes][payload]:
   B  an encrypted piece (id + AES-256-GCM ciphertext; its SHA-256 is in the signed manifest)
   C  a user's change set (appended; encrypted with the layer's key, signed by the user)
   A  an activity-log entry (appended; encrypted to the administrator only, signed by its author)
+  H  a change set the administrator's save could not apply, kept for later (a user's own view never replays it;
+     a program up to 0.6.2 passes over it)
 Appended records are chained (each one carries the SHA-256 of the one before it), so a record removed
 from the middle is noticed; records cut from the end cannot be noticed offline.
 
@@ -93,17 +95,25 @@ def _record(kind, payload):
     return kind + len(payload).to_bytes(8, "big")
 
 
-def write_records(path, records):
-    """Writes a whole file next to the target, then replaces it (a crash never leaves half a file)."""
+def write_records(path, records, unchanged=None):
+    """Writes a whole file next to the target, then replaces it (a crash never leaves half a file). ``unchanged()``
+    is asked just before the swap; False: the target is left as it is. -> written or not"""
     tmp = f"{path}.{uuid.uuid4().hex[:6]}.part"
-    with open(tmp, "wb") as f:
-        f.write(MAGIC)
-        for kind, payload in records:
-            f.write(_record(kind, payload))
-            f.write(payload)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, path)
+    try:
+        with open(tmp, "wb") as f:
+            f.write(MAGIC)
+            for kind, payload in records:
+                f.write(_record(kind, payload))
+                f.write(payload)
+            f.flush()
+            os.fsync(f.fileno())
+        if unchanged is not None and not unchanged():
+            return False
+        os.replace(tmp, path)
+        return True
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
 
 
 def tail_hash(path):
@@ -201,6 +211,7 @@ class LockedFile:
     def __init__(self, path):
         self.path = path
         self.manifest_bytes, self.signature, self.blobs, self.appended = None, b"", {}, []
+        self.held = []
         for kind, payload in read_records(path):
             if kind == b"M":
                 self.manifest_bytes = bytes(payload)
@@ -211,6 +222,8 @@ class LockedFile:
                 self.blobs[bytes(payload[2:2 + n]).decode("ascii")] = payload[2 + n:]
             elif kind in (b"C", b"A"):
                 self.appended.append((kind, bytes(payload)))
+            elif kind == b"H":
+                self.held.append(bytes(payload))
         if self.manifest_bytes is None:
             raise LockError("damaged", "no manifest")
         try:
@@ -233,6 +246,24 @@ class LockedFile:
 
     def users(self):
         return {u["uid"]: u for u in self.manifest["users"]}
+
+    def all_records(self):
+        """Every record as it is in the file, to write it again elsewhere."""
+        return ([(b"M", self.manifest_bytes), (b"S", self.signature)]
+                + [(b"B", blob_record(bid, ct)) for bid, ct in self.blobs.items()]
+                + [(b"H", p) for p in self.held] + self.appended)
+
+    def change_sets(self):
+        """[(envelope, payload)] of the change sets: those held from earlier saves, then the appended ones."""
+        out = []
+        for payload in self.held + [p for k, p in self.appended if k == b"C"]:
+            try:
+                env = json.loads(payload.decode("utf-8"))
+            except ValueError:
+                continue
+            if isinstance(env, dict):
+                out.append((env, payload))
+        return out
 
     def records(self):
         """[(kind, envelope, chain_ok)] of the appended records, in file order."""
@@ -325,6 +356,7 @@ class Session:
         self.uid, self.name, self.role = rec["uid"], wrap.get("name", ""), rec.get("role", "user")
         self.is_admin = self.role == "admin"
         self.seed = crypto.unb64(wrap["seed"])
+        self.uk = b"" if self.is_admin else crypto.unb64(wrap["uk"])
         self.recovered = False
         self.folder = gpkg.private_name()
         self.mounted = {}  # lid -> MountedLayer
@@ -341,8 +373,7 @@ class Session:
             self.rights = {lid: RIGHTS for lid in self.keys}
         else:
             self.m = lf.manifest
-            uk = crypto.unb64(wrap["uk"])
-            grants = _unseal_json(uk, rec["grants"], _aad(self.family, "grants", self.uid)) \
+            grants = _unseal_json(self.uk, rec["grants"], _aad(self.family, "grants", self.uid)) \
                 if rec.get("grants") else {"keys": {}, "fkeys": {}}
             self.keys = {lid: crypto.unb64(k) for lid, k in grants.get("keys", {}).items()}
             self.fkeys = {lid: {f: crypto.unb64(k) for f, k in d.items()} for lid, d in grants.get("fkeys", {}).items()}
@@ -475,25 +506,69 @@ class Session:
         if self.is_admin:
             return self._admin_save()
         out = []
-        for ml in self.changed_layers():
+        changed = self.changed_layers()
+        if not changed:
+            return out
+        keys, newer = self._keys_now()
+        for ml in changed:
             changes = gpkg.diff(ml.base, ml.path, ml.name)
             if gpkg.is_empty(changes):
                 ml.hash0 = crypto.sha256(gpkg.mem_read(ml.path))
                 continue
-            ct = crypto.seal_json(self.keys[ml.lid], changes, _aad(self.family, "changes", ml.lid, self.uid))
+            # reopen: the file no longer takes this session's keys. The change is stored all the same (it exists
+            # nowhere else); the administrator, who keeps the old keys, decides about it.
+            reopen = keys is None or ml.lid not in keys
+            key = self.keys[ml.lid] if reopen else keys[ml.lid]
+            ct = crypto.seal_json(key, changes, _aad(self.family, "changes", ml.lid, self.uid))
             self._append(b"C", {"type": "changes", "lid": ml.lid, "id": uuid.uuid4().hex,
                                 "base": self.lf.manifest["version"], "ct": ct})
             counts = {k: len(changes[k]) for k in ("adds", "edits", "deletes")}
             refused = [op for op, r in (("adds", "a"), ("edits", "e"), ("deletes", "d"))
                        if counts[op] and r not in ml.rights]
-            out.append({"lid": ml.lid, "layer": ml.name, **counts, "not_allowed": refused})
+            out.append({"lid": ml.lid, "layer": ml.name, **counts, "not_allowed": refused, "reopen": reopen,
+                        "newer": newer})
             gpkg.mem_wipe(ml.base)
             ml.base = gpkg.copy_mem(ml.path, self.folder, "base_" + ml.name)
             ml.hash0 = crypto.sha256(gpkg.mem_read(ml.path))
         if out:
-            self.log("save", {"layers": [{k: v for k, v in o.items() if k != "lid"} for o in out]})
-            self.lf = LockedFile(self.path)
+            self.log("save", {"layers": [{k: v for k, v in o.items() if k not in ("lid", "reopen", "newer")}
+                                         for o in out]})
+            if not newer:  # else what is in memory stays what this session opened
+                self.lf = LockedFile(self.path)
         return out
+
+    def _keys_now(self):
+        """(the layer keys the file on the disk gives this user, whether the administrator saved since it was opened).
+        The keys are None when this session can no longer write: a new password, disabled, removed or expired."""
+        fresh = LockedFile(self.path)
+        if fresh.family != self.family:
+            raise LockError("changed_elsewhere")
+        if fresh.manifest_bytes == self.lf.manifest_bytes:
+            return dict(self.keys), False
+        if not fresh.signature_ok() or fresh.manifest["admin_pub"] != self.lf.manifest["admin_pub"]:
+            raise LockError("tampered", "manifest signature")
+        rec = fresh.users().get(self.uid)
+        if (rec is None or rec.get("disabled") or not rec.get("grants") or _expired(rec)
+                or rec.get("pub") != crypto.b64(crypto.public_key(self.seed))):
+            return None, True
+        try:
+            grants = _unseal_json(self.uk, rec["grants"], _aad(self.family, "grants", self.uid))
+        except crypto.CryptoError:
+            return None, True
+        return {lid: crypto.unb64(k) for lid, k in grants.get("keys", {}).items()}, True
+
+    def save_elsewhere(self, path):
+        """When the file cannot be written (a share gone, read only, full): the file as it was opened is written to
+        ``path`` and the unsaved work is saved there. Every later save goes there too."""
+        old, old_lf = self.path, self.lf
+        write_records(path, old_lf.all_records())
+        self.path = path
+        try:
+            self.lf = LockedFile(path)
+            return self.save()
+        except BaseException:
+            self.path, self.lf = old, old_lf
+            raise
 
     def close(self):
         if self.closed:
@@ -506,7 +581,7 @@ class Session:
         gpkg.wipe_folder(self.folder)
         self.mounted.clear()
         self.keys = {}
-        self.seed = b""
+        self.seed = self.uk = b""
         if self.is_admin:
             self.mk = self.box_priv = b""
         gpkg.release_memory_temp()
@@ -574,6 +649,8 @@ class Session:
                                                "admin_pub": self.m["admin_pub"]})
         else:
             seed, uk = os.urandom(32), crypto.random_key()
+            if rec.get("pub"):  # work signed before the reset can still be checked
+                self.akeys.setdefault("old_pubs", {}).setdefault(uid, []).append(rec["pub"])
             rec["pub"] = crypto.b64(crypto.public_key(seed))
             self._set_password(rec, password, {"uid": uid, "name": name, "seed": crypto.b64(seed),
                                                "uk": crypto.b64(uk), "admin_pub": self.m["admin_pub"]})
@@ -625,6 +702,8 @@ class Session:
         rec = self._user(uid)
         if rec.get("role") == "admin":
             raise PermissionError("the administrator cannot be removed")
+        if rec.get("pub"):  # work already sent is still known to be the user's
+            self.akeys.setdefault("old_pubs", {}).setdefault(uid, []).append(rec["pub"])
         self.m["users"] = [u for u in self.m["users"] if u["uid"] != uid]
         self.model_dirty = True
 
@@ -657,15 +736,22 @@ class Session:
     # ---- saving a new version ------------------------------------------------------------------------------
     def _admin_save(self):
         self._need_admin()
+        set_aside_cut(self.path)
         fresh = LockedFile(self.path)
         if fresh.manifest_bytes != self.lf.manifest_bytes:
             raise LockError("changed_elsewhere")
         self.lf = fresh
-        report = None
-        if any(k == b"C" and env and env.get("id") not in self.akeys.get("merged", [])
-               for k, env, _ in fresh.records()):
-            report = self.merge(None)
-        self._collect_audit(fresh)
+        report = self.merge(None) if self.pending(fresh) else None
+        # a write that fails must leave the session able to try again
+        before = copy.deepcopy(self.akeys), dict(self.keys), copy.deepcopy(self.m)
+        try:
+            self._write_version(fresh)
+        except BaseException:
+            self.akeys, self.keys, self.m = before
+            raise
+        return report
+
+    def _write_version(self, fresh):
         m = self.m
         old_layers = {x["id"]: x for x in fresh.manifest["layers"]}
         new_layers, blobs = [], {}
@@ -700,7 +786,8 @@ class Session:
                 gpkg.mem_wipe(path)
             main, split = gpkg.strip_fields(plain, name, protected)
             del plain
-            if rotate:
+            if rotate:  # change sets sealed with the old key are still opened at merge
+                self.akeys.setdefault("old_keys", {}).setdefault(lid, []).append(info["key"])
                 info["key"] = crypto.b64(crypto.random_key())
                 self.keys[lid] = crypto.unb64(info["key"])
             key = self.keys[lid]
@@ -749,29 +836,54 @@ class Session:
                         fkeys.setdefault(lid, {})[fe["id"]] = next(
                             v["key"] for v in self.akeys["fields"][lid].values() if v["id"] == fe["id"])
             u["grants"] = crypto.seal_json(uk, {"keys": keys, "fkeys": fkeys}, _aad(self.family, "grants", u["uid"]))
-        # the activity log, folded into a piece only the administrator opens
-        archive = self.read_audit()
-        akey = crypto.hkdf(self.mk, self.family.encode("ascii"), b"biruni-locked-archive")
-        blobs["AUDIT"] = crypto.seal(akey, crypto.canonical({"entries": archive}), _aad(self.family, "blob", "AUDIT"),
-                                     compress=True)
-        m["archive"] = {"blob": "AUDIT", "hash": crypto.sha256(blobs["AUDIT"])}
-        m["version"] = int(m.get("version", 1)) + 1
-        m["saved"] = _now()
-        m["admin_keys"] = crypto.seal_json(self.mk, self.akeys, _aad(self.family, "admin"))
-        self._write(self.path, m, blobs)
+        # users add to the file while this runs: what arrived is carried into the new one, not replaced away
+        version = int(m.get("version", 1)) + 1
+        for _ in range(8):
+            size = os.path.getsize(self.path)
+            late = LockedFile(self.path)
+            if late.manifest_bytes != fresh.manifest_bytes:
+                raise LockError("changed_elsewhere")
+            self._collect_audit(late)
+            # the activity log, folded into a piece only the administrator opens
+            archive = self.read_audit()
+            akey = crypto.hkdf(self.mk, self.family.encode("ascii"), b"biruni-locked-archive")
+            blobs["AUDIT"] = crypto.seal(akey, crypto.canonical({"entries": archive}),
+                                         _aad(self.family, "blob", "AUDIT"), compress=True)
+            m["archive"] = {"blob": "AUDIT", "hash": crypto.sha256(blobs["AUDIT"])}
+            m["version"] = version
+            m["saved"] = _now()
+            m["admin_keys"] = crypto.seal_json(self.mk, self.akeys, _aad(self.family, "admin"))
+            if self._write(self.path, m, blobs, self._carried(late), lambda: os.path.getsize(self.path) == size):
+                break
+        else:
+            raise LockError("changed_elsewhere")
         self.lf = LockedFile(self.path)
         self.m = copy.deepcopy(self.lf.manifest)
         self.audit_import = []
         self.model_dirty = False
         for ml in self.mounted.values():
             ml.hash0 = crypto.sha256(gpkg.mem_read(ml.path))
-        return report
 
-    def _write(self, path, m, blobs):
+    def _carried(self, lf):
+        """The change sets that go into the new file: those not looked at yet stay as they are, those with something
+        refused are held."""
+        out, held = [], set()
+        users, src_users = self.users_now(), lf.users()
+        for env, payload in lf.change_sets():
+            key = self._record_key(lf, env, users, src_users)[0]
+            if key in self.akeys.get("refused", {}):
+                if key not in held:
+                    held.add(key)
+                    out.append((b"H", payload))
+            elif key not in self.akeys.get("merged", []):
+                out.append((b"C", payload))
+        return out
+
+    def _write(self, path, m, blobs, extra=(), unchanged=None):
         mb = crypto.canonical(m)
         sig = crypto.sign(self.seed, SIG_PREFIX + mb)
         records = [(b"M", mb), (b"S", sig)] + [(b"B", blob_record(bid, ct)) for bid, ct in blobs.items()]
-        write_records(path, records)
+        return write_records(path, records + list(extra), unchanged)
 
     # ---- the activity log ----------------------------------------------------------------------------------
     def _archive(self, lf=None):
@@ -824,12 +936,51 @@ class Session:
         return sorted(out, key=lambda e: e.get("t", 0))
 
     # ---- merging returned copies -----------------------------------------------------------------------------
-    def merge(self, path=None):
+    def users_now(self):
+        return {u["uid"]: u for u in self.m["users"]}
+
+    def _record_key(self, src, env, users, src_users):
+        """(the name a change set is remembered by, signed with a password since reset, signature good or not)"""
+        rid, uid = str(env.get("id")), env.get("uid")
+        if src.record_signature_ok(env, users):
+            return rid, False, True
+        pubs = [(src_users.get(uid) or {}).get("pub")] + self.akeys.get("old_pubs", {}).get(uid, [])
+        for pub in pubs:
+            if pub and src.record_signature_ok(env, {uid: {"pub": pub}}):
+                cur = users.get(uid)
+                return rid, bool(cur) and cur.get("pub") != pub, True
+        # a forged or damaged one never takes the place of the real record of the same id
+        return f"{rid}!{crypto.sha256(str(env.get('sig')).encode('utf-8'))[:16]}", False, False
+
+    def pending(self, lf=None):
+        """The change sets of the file (or of ``lf``) nobody has looked at yet."""
+        self._need_admin()
+        lf = lf or self.lf
+        users, src_users = self.users_now(), lf.users()
+        seen = set(self.akeys.get("merged", [])) | set(self.akeys.get("refused", {}))
+        return [env for env, _ in lf.change_sets() if self._record_key(lf, env, users, src_users)[0] not in seen]
+
+    def _open_changes(self, src_akeys, env):
+        """The change set, opened with the key of the copy, of the file as it is now, or of an earlier version."""
+        lid, uid = env.get("lid"), env.get("uid")
+        keys = [(src_akeys["layers"].get(lid) or {}).get("key"), (self.akeys["layers"].get(lid) or {}).get("key")]
+        keys += self.akeys.get("old_keys", {}).get(lid, [])[::-1]
+        for k in dict.fromkeys(k for k in keys if k):
+            try:
+                return _unseal_json(crypto.unb64(k), env["ct"], _aad(self.family, "changes", lid, uid))
+            except (crypto.CryptoError, KeyError):
+                continue
+        return None
+
+    def merge(self, path=None, retry=None):
         """Verifies every change set of a returned copy (or of this file, path=None) against its author's
         signature and rights, applies the allowed changes to the layers in memory, and reports the rest.
-        Save afterwards to write them. Returns a list of {user, layer, op, count, ok, reason}."""
+        What is refused stays to be applied later: ``retry`` (the default when a file is chosen) looks at it again,
+        with the rights as they are now. Save afterwards to write. Returns a list of {user, layer, op, count, ok,
+        reason}."""
         self._need_admin()
-        src = LockedFile(path) if path else LockedFile(self.path)
+        retry = path is not None if retry is None else retry
+        src = LockedFile(path or self.path)
         if src.family != self.family:
             raise LockError("other_family")
         if not src.signature_ok() or src.manifest["admin_pub"] != self.m["admin_pub"]:
@@ -837,6 +988,8 @@ class Session:
         src_akeys = _unseal_json(self.mk, src.manifest["admin_keys"], _aad(self.family, "admin"))
         src_users = src.users()
         merged = self.akeys.setdefault("merged", [])
+        done_ids = set(merged)
+        refused = self.akeys.setdefault("refused", {})
         fidmaps = self.akeys.setdefault("fidmap", {})
         report = []
         lnames = {}
@@ -846,75 +999,121 @@ class Session:
                                                      _aad(self.family, "meta", x["id"]))["name"]
             except (crypto.CryptoError, KeyError):
                 pass
+        rows = []  # of the change set in hand
 
         def add(user, layer, op, count, ok, reason=""):
             if count:
-                report.append({"user": user, "layer": layer, "op": op, "count": count, "ok": ok, "reason": reason})
+                rows.append({"user": user, "layer": layer, "op": op, "count": count, "ok": ok, "reason": reason})
 
-        for kind, env, chain_ok in src.records():
-            if kind != b"C" or not env or env.get("id") in merged:
-                continue
+        def settle(key, env, before, done, waiting, adds=()):
+            why = sorted([r["op"], r["reason"], r["count"]] for r in rows if not r["ok"])
+            if waiting:
+                refused[key] = {"why": why, "done": done, "uid": env.get("uid"), "lid": env.get("lid"),
+                                "adds": list(adds)}
+            else:
+                refused.pop(key, None)
+            # anything applied counts as merged, so that an older Biruni never applies it a second time
+            if (not waiting or any(done.values())) and key not in done_ids:
+                merged.append(key)
+                done_ids.add(key)
+            # looked at again with the same answer: nothing new to say
+            if not (before and why == before["why"] and not any(r["ok"] for r in rows)):
+                report.extend(rows)
+            rows.clear()
+
+        now_users = self.users_now()
+        for env, _ in src.change_sets():
             uid, lid = env.get("uid"), env.get("lid")
+            key, old_password, signed = self._record_key(src, env, now_users, src_users)
+            before = refused.get(key)
+            if before is None and key in done_ids:
+                continue
+            if before is not None and not retry:
+                continue
             uname = self.akeys["users"].get(uid, {}).get("name") or src_akeys["users"].get(uid, {}).get("name", "?")
             lname = lnames.get(lid, src_akeys["layers"].get(lid, {}).get("name", "?"))
-            merged.append(env.get("id"))
-            if not src.record_signature_ok(env, {u["uid"]: u for u in self.m["users"]}):
-                add(uname, lname, "all", 1, False, "signature")
+            done = {k: list((before or {}).get("done", {}).get(k, [])) for k in ("adds", "edits", "deletes")}
+            changes = self._open_changes(src_akeys, env) if signed else None
+            if changes is None:
+                add(uname, lname, "all", 1, False, "unreadable" if signed else "signature")
+                settle(key, env, before, done, True)
                 continue
-            try:
-                changes = _unseal_json(crypto.unb64(src_akeys["layers"][lid]["key"]), env["ct"],
-                                             _aad(self.family, "changes", lid, uid))
-            except (crypto.CryptoError, KeyError):
-                add(uname, lname, "all", 1, False, "unreadable")
+            left = {}  # what of it is not applied yet
+            for k in ("adds", "edits", "deletes"):
+                had_done = set(done[k])
+                left[k] = [it for it in changes.get(k, []) if (it if k == "deletes" else it["fid"]) not in had_done]
+            new_fids = [it["fid"] for it in left["adds"]]
+            if old_password and not retry:
+                add(uname, lname, "all", 1, False, "old_password")
+                settle(key, env, before, done, True, new_fids)
                 continue
-            cur = next((u for u in self.m["users"] if u["uid"] == uid), None)
-            n_add, n_edit, n_del = (len(changes.get(k, [])) for k in ("adds", "edits", "deletes"))
+            cur = now_users.get(uid)
             if changes.get("schema"):
                 add(uname, lname, "schema", 1, False, "schema")
             if cur is None or _expired(cur) or cur.get("disabled") or lid not in self.akeys["layers"]:
-                for op, n in (("add", n_add), ("edit", n_edit), ("delete", n_del)):
-                    add(uname, lname, op, n, False, "user_removed" if lid in self.akeys["layers"] else "no_layer")
+                for op, k in (("add", "adds"), ("edit", "edits"), ("delete", "deletes")):
+                    add(uname, lname, op, len(left[k]), False,
+                        "user_removed" if lid in self.akeys["layers"] else "no_layer")
+                settle(key, env, before, done, any(left.values()), new_fids)
                 continue
-            had = norm_rights((src_users.get(uid, {}).get("rights") or {}).get(lid))
             now = norm_rights((cur.get("rights") or {}).get(lid))
+            was = src_users.get(uid, {})
+            # a first look: allowed when the copy was made and now. Looked at again by the administrator: now.
+            had = now if before else norm_rights((was.get("rights") or {}).get(lid))
             eff = "".join(ch for ch in RIGHTS if ch in had and ch in now)
             by_id = {}
             for fname, v in list(src_akeys.get("fields", {}).get(lid, {}).items()) + \
                     list(self.akeys.get("fields", {}).get(lid, {}).items()):
                 by_id[v["id"]] = fname
-            hidden = {by_id.get(f) for f in (src_users.get(uid, {}).get("hidden") or {}).get(lid, [])} | \
-                     {by_id.get(f) for f in (cur.get("hidden") or {}).get(lid, [])}
+            hidden = {by_id.get(f) for f in (cur.get("hidden") or {}).get(lid, [])}
+            if not before:
+                hidden |= {by_id.get(f) for f in (was.get("hidden") or {}).get(lid, [])}
             hidden.discard(None)
-            allowed = {"adds": [], "edits": [], "deletes": []}
             if "v" not in eff:
-                for op, n in (("add", n_add), ("edit", n_edit), ("delete", n_del)):
-                    add(uname, lname, op, n, False, "no_view")
+                for op, k in (("add", "adds"), ("edit", "edits"), ("delete", "deletes")):
+                    add(uname, lname, op, len(left[k]), False, "no_view")
+                settle(key, env, before, done, any(left.values()), new_fids)
                 continue
-            for op, right, key in (("add", "a", "adds"), ("edit", "e", "edits"), ("delete", "d", "deletes")):
-                items = changes.get(key, [])
+            fmap = fidmaps.setdefault(f"{uid}|{lid}", {})
+            # the user's numbers of new features still refused: nothing else may be changed in their place
+            unborn = {str(f) for k, r in refused.items() if k != key and r.get("uid") == uid and r.get("lid") == lid
+                      for f in r.get("adds", []) if str(f) not in fmap}
+            unborn |= {str(f) for f in new_fids} if "a" not in eff else set()
+            allowed = {"adds": [], "edits": [], "deletes": []}
+            waiting = False
+            for op, right, k in (("add", "a", "adds"), ("edit", "e", "edits"), ("delete", "d", "deletes")):
+                items = left[k]
                 if not items:
                     continue
                 if right not in eff:
                     add(uname, lname, op, len(items), False, "no_" + op)
+                    waiting = True
                     continue
-                if key == "deletes":
-                    allowed[key] = items
-                    continue
-                ok_items = [it for it in items if not (set((it.get("attrs") or {})) & hidden)]
-                add(uname, lname, op, len(items) - len(ok_items), False, "hidden_field")
-                allowed[key] = ok_items
-            if not any(allowed.values()):
-                continue
-            ml = self.mounted.get(lid)
-            if ml is None:
-                self.mount()
-                ml = self.mounted[lid]
-            fmap = fidmaps.setdefault(f"{uid}|{lid}", {})
-            done = gpkg.apply(ml.path, ml.name, allowed, fmap, keep_fids=False)
-            add(uname, lname, "add", done["adds"], True)
-            add(uname, lname, "edit", done["edits"], True)
-            add(uname, lname, "delete", done["deletes"], True)
-            add(uname, lname, "missing", len(done["missing"]), False, "missing")
+                if k != "adds":
+                    ready = [it for it in items if str(it if k == "deletes" else it["fid"]) not in unborn]
+                    add(uname, lname, "missing", len(items) - len(ready), False, "missing")
+                    waiting = waiting or len(ready) < len(items)
+                    items = ready
+                if k != "deletes":
+                    ok_items = [it for it in items if not (set((it.get("attrs") or {})) & hidden)]
+                    add(uname, lname, op, len(items) - len(ok_items), False, "hidden_field")
+                    waiting = waiting or len(ok_items) < len(items)
+                    items = ok_items
+                allowed[k] = items
+            if any(allowed.values()):
+                ml = self.mounted.get(lid)
+                if ml is None:
+                    self.mount()
+                    ml = self.mounted[lid]
+                got = gpkg.apply(ml.path, ml.name, allowed, fmap, keep_fids=False)
+                add(uname, lname, "add", got["adds"], True)
+                add(uname, lname, "edit", got["edits"], True)
+                add(uname, lname, "delete", got["deletes"], True)
+                add(uname, lname, "missing", len(got["missing"]), False, "missing")
+                for k in allowed:
+                    done[k] += [it if k == "deletes" else it["fid"] for it in allowed[k]]
+            added = set(done["adds"])
+            settle(key, env, before, done, waiting, [f for f in new_fids if f not in added])
         self._collect_audit(src)
         ok = sum(r["count"] for r in report if r["ok"])
         bad = sum(r["count"] for r in report if not r["ok"])

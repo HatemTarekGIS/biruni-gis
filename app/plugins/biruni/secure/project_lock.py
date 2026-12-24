@@ -16,6 +16,7 @@ import re
 import uuid
 import zipfile
 
+from .. import safe_write
 from . import crypto
 from . import gpkg
 
@@ -143,14 +144,20 @@ def project_data_files(project_path):
     return sorted(out, key=lambda x: (not x[1], x[0].lower()))
 
 
+def _stem(path):
+    return os.path.splitext(os.path.basename(path))[0].lower()
+
+
 def _companions(path):
+    """The dataset's files: those with exactly its stem, and those named after its whole name (a.shp.xml)."""
     folder, base = os.path.split(path)
-    stem = os.path.splitext(base)[0].lower()
+    stem = _stem(path)
     out = [path]
     try:
         for n in os.listdir(folder):
             full = os.path.join(folder, n)
-            if full != path and os.path.isfile(full) and n.lower().split(".")[0] == stem.split(".")[0] \
+            if full != path and os.path.isfile(full) \
+                    and (_stem(n) == stem or n.lower().startswith(base.lower() + ".")) \
                     and os.path.splitext(n)[1].lower() not in PROJECT_EXTS + (EXT, ".bgpkg"):
                 out.append(full)
     except OSError:
@@ -158,19 +165,35 @@ def _companions(path):
     return out
 
 
-def _arcname(path, home, used):
-    p = os.path.normcase(path)
-    if p.startswith(os.path.normcase(home) + os.sep):
-        rel = os.path.relpath(path, home).replace("\\", "/")
-    else:
-        rel = "external/" + os.path.basename(path)
-    base, n = rel, 2
-    while rel.lower() in used:
-        stem, ext = os.path.splitext(base)
-        rel = f"{stem}_{n}{ext}"
-        n += 1
-    used.add(rel.lower())
-    return rel
+def _arcnames(files, home):
+    """{source file: name inside the package}. The files of one dataset are renamed together, so that a second
+    "parcels" never takes the first one's projection."""
+    groups = {}
+    for c in files:
+        folder = os.path.dirname(c)
+        groups.setdefault((os.path.normcase(folder), _stem(c)), {})[os.path.normcase(os.path.normpath(c))] = c
+    used, out = set(), {}
+    for (_, stem), group in groups.items():
+        rels = {}
+        for key, c in group.items():
+            if key.startswith(os.path.normcase(home) + os.sep):
+                rels[key] = os.path.relpath(c, home).replace("\\", "/")
+            else:
+                rels[key] = "external/" + os.path.basename(c)
+
+        def numbered(rel, n):
+            head, _, name = rel.rpartition("/")
+            if n > 1:
+                name = f"{name[:len(stem)]}_{n}{name[len(stem):]}"
+            return f"{head}/{name}" if head else name
+
+        n = 1
+        while any(numbered(r, n).lower() in used for r in rels.values()):
+            n += 1
+        for key, rel in rels.items():
+            out[key] = numbered(rel, n)
+            used.add(out[key].lower())
+    return out
 
 
 def _header_and_body(path):
@@ -180,17 +203,28 @@ def _header_and_body(path):
         raise ProjectLockError("not_locked")
     n = int.from_bytes(data[len(MAGIC):len(MAGIC) + 4], "big")
     start = len(MAGIC) + 4
-    header = json.loads(data[start:start + n].decode("utf-8"))
+    try:
+        header = json.loads(data[start:start + n].decode("utf-8"))
+        if not all(isinstance(header[k], str) for k in ("family", "wrap")) or not isinstance(header["kdf"], dict):
+            raise ValueError("header")
+    except (ValueError, KeyError, TypeError, RecursionError) as e:
+        raise ProjectLockError("damaged") from e
     return header, data[start + n:]
 
 
 def _write(path, header, body):
     hb = crypto.canonical(header)
     tmp = f"{path}.{uuid.uuid4().hex[:6]}.part"
-    with open(tmp, "wb") as f:
-        f.write(MAGIC + len(hb).to_bytes(4, "big") + hb)
-        f.write(body)
-    os.replace(tmp, path)
+    try:
+        with open(tmp, "wb") as f:
+            f.write(MAGIC + len(hb).to_bytes(4, "big") + hb)
+            f.write(body)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
 
 
 def lock(project_path, files, out_path, password):
@@ -198,12 +232,7 @@ def lock(project_path, files, out_path, password):
     pointing to their files (not locked). The original files are not changed."""
     xml, qgd = read_project_xml(project_path)
     home = os.path.dirname(os.path.abspath(project_path))
-    used, arcs = set(), {}
-    for f in files:
-        for c in _companions(os.path.abspath(f)):
-            key = os.path.normcase(os.path.normpath(c))
-            if key not in arcs:
-                arcs[key] = _arcname(c, home, used)
+    arcs = _arcnames([c for f in files for c in _companions(os.path.abspath(f))], home)
 
     def to_token(value):
         prefix, path, rest = _split_source(value)
@@ -238,29 +267,50 @@ class LockedProject:
         self.path = os.path.abspath(path)
         self.header, body = _header_and_body(self.path)
         fam = self.header["family"]
-        try:
+        try:  # only the key's own wrapping can say that the password is wrong
             kek = crypto.derive(password, self.header["kdf"])
-            self.dk = crypto.unb64(crypto.unseal_json(kek, self.header["wrap"], f"{fam}|wrap".encode(), max_size=crypto.MAX_SMALL)["dk"])
-            data = crypto.unseal(self.dk, body, f"{fam}|project".encode(), max_size=crypto.MAX_BLOB)
+            self.dk = crypto.unb64(crypto.unseal_json(kek, self.header["wrap"], f"{fam}|wrap".encode(),
+                                                      max_size=crypto.MAX_SMALL)["dk"])
         except crypto.CryptoError as e:
             raise ProjectLockError("wrong_password") from e
+        except (ValueError, KeyError, TypeError) as e:
+            raise ProjectLockError("damaged") from e
+        try:
+            data = crypto.unseal(self.dk, body, f"{fam}|project".encode(), max_size=crypto.MAX_BLOB)
+        except crypto.CryptoError as e:
+            raise ProjectLockError("damaged") from e
         self.folder = gpkg.private_name()
         self.root = f"{gpkg.ROOT}/{self.folder}"
         self.files = []
         self.aux = {}
         gpkg.hold_memory_temp()
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            _validate_zip(z)
-            self.xml = z.read("project.qgs").decode("utf-8")
-            for n in z.namelist():
-                if n.startswith("data/") and not n.endswith("/"):
-                    rel = n[5:]
-                    gpkg.mem_write(f"{self.root}/{rel}", z.read(n))
-                    self.files.append(rel)
-                elif n.startswith("aux/"):
-                    self.aux[n[4:]] = z.read(n)
-        del data
         self.closed = False
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                _validate_zip(z)
+                self.xml = z.read("project.qgs").decode("utf-8")
+                for n in z.namelist():
+                    if n.startswith("data/") and not n.endswith("/"):
+                        rel = n[5:]
+                        self.files.append(rel)
+                        gpkg.mem_write(f"{self.root}/{rel}", z.read(n))
+                    elif n.startswith("aux/"):
+                        self.aux[n[4:]] = z.read(n)
+        except BaseException as e:
+            self.close()
+            if isinstance(e, (zipfile.BadZipFile, KeyError, ValueError)):
+                raise ProjectLockError("damaged") from e
+            raise
+        del data
+
+    def check_password(self, password):
+        fam = self.header["family"]
+        try:
+            kek = crypto.derive(password, self.header["kdf"])
+            crypto.unseal_json(kek, self.header["wrap"], f"{fam}|wrap".encode(), max_size=crypto.MAX_SMALL)
+        except crypto.CryptoError:
+            return False
+        return True
 
     @property
     def name(self):
@@ -288,8 +338,9 @@ class LockedProject:
             self.xml = z.read(name).decode("utf-8").replace(self.root, TOKEN)
             self.aux = {os.path.basename(n): z.read(n) for n in z.namelist() if n.lower().endswith(".qgd")}
 
-    def save(self):
-        """Encrypts the project and the data files (as they are now in memory) back into the .bproj."""
+    def save(self, path=None):
+        """Encrypts the project and the data files (as they are now in memory) back into the .bproj, or into
+        ``path`` when that cannot be written."""
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
             z.writestr("project.qgs", self.xml.encode("utf-8"))
@@ -298,7 +349,7 @@ class LockedProject:
             for rel in self.files:
                 z.writestr("data/" + rel, gpkg.mem_read(f"{self.root}/{rel}"))
         body = crypto.seal(self.dk, buf.getvalue(), f"{self.header['family']}|project".encode())
-        _write(self.path, self.header, body)
+        _write(path or self.path, self.header, body)
 
     def change_password(self, password):
         kdf = crypto.new_kdf()
@@ -307,23 +358,27 @@ class LockedProject:
         self.header["wrap"] = crypto.seal_json(kek, {"dk": crypto.b64(self.dk)}, f"{self.header['family']}|wrap".encode())
         self.save()
 
-    def unlock_to(self, folder):
+    def unlock_to(self, folder, replace=False):
         """Removes the lock: writes the project and its files, not encrypted, into a folder. Returns the
-        project file written."""
-        os.makedirs(folder, exist_ok=True)
+        project file written. Files already there are replaced only when ``replace`` says so."""
         out = _inside(folder, self.name + ".qgz")
         for n in self.aux:
             _relative(n)
         targets = [(rel, _inside(folder, rel)) for rel in self.files]
+        if not replace and any(os.path.exists(p) for p in [out] + [dst for _, dst in targets]):
+            raise ProjectLockError("exists")
+        safe_write.refuse_loaded(folder)
+        os.makedirs(folder, exist_ok=True)
         for rel, dst in targets:
             os.makedirs(os.path.dirname(dst), exist_ok=True)
-            with open(dst, "wb") as f:
-                f.write(gpkg.mem_read(f"{self.root}/{rel}"))
+            safe_write.write_small(dst, gpkg.mem_read(f"{self.root}/{rel}"))
         xml = self.xml.replace(TOKEN, os.path.abspath(folder).replace("\\", "/"))
-        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr(self.name + ".qgs", xml.encode("utf-8"))
             for n, data in self.aux.items():
                 z.writestr(n, data)
+        safe_write.write_small(out, buf.getvalue())
         return out
 
     def close(self):
@@ -335,7 +390,8 @@ class LockedProject:
         gpkg.wipe_folder(self.folder)
         self.dk = b""
         gpkg.release_memory_temp()
-        _open.pop(_key(self.path), None)
+        if _open.get(_key(self.path)) is self:  # a second copy opened for a dialog leaves the open one alone
+            del _open[_key(self.path)]
 
 
 # ---- the project storage: Open and Save of "biruni-locked:<path>" -------------------------------------------
@@ -382,17 +438,22 @@ def ensure_storage():
             if lp is None or lp.closed:
                 return False
             device.seek(0)
-            lp.take_qgz(bytes(device.readAll()))
-            lp.save()
+            try:
+                lp.take_qgz(bytes(device.readAll()))
+                lp.save()
+            except OSError as e:  # the engine then says that the project was not saved
+                context.pushMessage(str(e))
+                return False
             return True
 
         def removeProject(self, uri_):  # noqa: N802
             return False
 
-        def readProjectStorageMetadata(self, uri_, metadata):  # noqa: N802
+        def readProjectStorageMetadata(self, uri_):  # noqa: N802
             lp = get(path_of(uri_) or "")
+            metadata = QgsProjectStorage.Metadata()
             metadata.name = lp.name if lp else os.path.basename(path_of(uri_) or "")
-            return True
+            return True, metadata
 
     st = LockedProjectStorage()
     QgsApplication.projectStorageRegistry().registerProjectStorage(st)

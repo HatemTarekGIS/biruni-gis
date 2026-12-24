@@ -101,8 +101,7 @@ def open_database(plugin, path):
     s = dlg.session
     attach(plugin, s)
     if s.is_admin:
-        pending = [env for kind, env, _ in s.lf.records()
-                   if kind == b"C" and env and env.get("id") not in s.akeys.get("merged", [])]
+        pending = s.pending()
         if pending and QMessageBox.question(
                 _mw(plugin), tr("Locked database"),
                 tr("This file holds {n} change sets from users, not merged yet. Check them against each user's "
@@ -212,8 +211,9 @@ def _after_commit(plugin, lyr):
     QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
     try:
         out = s.save()
-    except LockError as e:
-        _bar(plugin, lock_error_text(e), "warn")
+    except (LockError, OSError) as e:
+        _save_failed(plugin, lock_error_text(e) if isinstance(e, LockError) else str(e),
+                     lambda: save_elsewhere(plugin, s))
         return
     finally:
         QApplication.restoreOverrideCursor()
@@ -222,6 +222,12 @@ def _after_commit(plugin, lyr):
             _bar(plugin, "; ".join(report_line(r) for r in out[:4]))
         _bar(plugin, tr("Saved into the locked database (version {n}).").format(n=s.m.get("version")), "ok")
         return
+    if any(o["reopen"] for o in out or []):
+        _keep_on_screen(plugin, tr("The administrator changed your access while the file was open. Your changes are "
+                                   "stored in the file for the administrator. Close it and open it again."))
+        return
+    if any(o["newer"] for o in out or []):
+        _bar(plugin, tr("The administrator saved a new version of this file. Close it and open it again to see it."))
     for o in out or []:
         _bar(plugin, tr("{layer}: your changes are recorded in the locked file and signed with your key. The "
                         "administrator merges them.").format(layer=o["layer"]), "ok")
@@ -230,6 +236,119 @@ def _after_commit(plugin, lyr):
                              for k in o["not_allowed"])
             _bar(plugin, tr("{layer}: the {what} are not within your rights - the administrator's merge will refuse "
                             "them.").format(layer=o["layer"], what=what), "warn")
+
+
+# ---- a save that did not happen ----------------------------------------------------------------------------------
+def _keep_on_screen(plugin, text, button="", action=None):
+    """A warning that stays until the user closes it."""
+    if plugin is None:
+        return
+    from qgis.core import Qgis
+    from qgis.PyQt.QtWidgets import QPushButton
+
+    bar = plugin.iface.messageBar()
+    item = bar.createMessage(tr("Locked database"), text)
+    if action is not None:
+        b = QPushButton(button)
+        b.clicked.connect(lambda *_: action())
+        item.layout().addWidget(b)
+    bar.pushWidget(item, Qgis.MessageLevel.Warning, 0)
+
+
+def _save_failed(plugin, why, elsewhere):
+    QgsProject.instance().setDirty(True)  # closing Biruni asks first
+    _keep_on_screen(plugin, tr("Your changes are NOT saved yet: {why} They are still in this window - do not close "
+                               "it. Save them to another file, or make the change again when the file can be "
+                               "written.").format(why=why), tr("Save to another file…"), elsewhere)
+
+
+def _other_file(plugin, path):
+    """Asks where to write instead of ``path``; "" = no."""
+    stem, ext = os.path.splitext(path)
+    out, _ = QFileDialog.getSaveFileName(_mw(plugin), tr("Save to another file…"),
+                                         os.path.join(os.path.expanduser("~"), os.path.basename(stem) + " - 2" + ext),
+                                         "*" + ext)
+    if not out:
+        return ""
+    if os.path.exists(out):  # nothing that is there is ever replaced here
+        QMessageBox.warning(_mw(plugin), tr("Save to another file…"),
+                            tr("{file} already exists. Choose a new name. Nothing was changed.").format(
+                                file=os.path.basename(out)))
+        return ""
+    return out
+
+
+def save_elsewhere(plugin, s):
+    from .container import LockError
+    from .dialogs import lock_error_text
+
+    out = _other_file(plugin, s.path)
+    if not out:
+        return
+    try:
+        s.save_elsewhere(out)
+    except (LockError, OSError) as e:
+        _save_failed(plugin, lock_error_text(e) if isinstance(e, LockError) else str(e),
+                     lambda: save_elsewhere(plugin, s))
+        return
+    _bar(plugin, tr("Saved into {path}. Later saves of this session go there too.").format(path=out), "ok")
+
+
+# ---- locked projects: edits reach the .bproj ----------------------------------------------------------------------
+def _locked_project_of(layer):
+    from . import project_lock
+
+    source = layer.source()
+    return next((lp for lp in project_lock._open.values() if lp.root + "/" in source), None)
+
+
+def _watch_layers(layers):
+    for lyr in layers:
+        if isinstance(lyr, QgsVectorLayer) and _locked_project_of(lyr) is not None:
+            lyr.afterCommitChanges.connect(lambda lyr=lyr: _after_project_commit(lyr))
+
+
+def _save_project_copy(lp):
+    plugin = _hooks["plugin"]
+    out = _other_file(plugin, lp.path)
+    if not out:
+        return
+    try:
+        lp.save(out)
+    except OSError as e:
+        _save_failed(plugin, str(e), lambda: _save_project_copy(lp))
+        return
+    _bar(plugin, tr("Saved into {path}.").format(path=out), "ok")
+
+
+def _after_project_commit(lyr):
+    """Save Edits means saved: the .bproj is written at once, as a normal layer's file is."""
+    lp = _locked_project_of(lyr)
+    if lp is None or lp.closed:
+        return
+    try:
+        lp.save()
+    except OSError as e:
+        _save_failed(_hooks["plugin"], str(e), lambda: _save_project_copy(lp))
+
+
+def _saved_as():
+    """"Save As" wrote a locked project's layers as a normal project, which holds none of their data: the locked
+    project stays the open one."""
+    from . import project_lock
+
+    prj = QgsProject.instance()
+    written = prj.fileName()
+    if not written or project_lock.path_of(written):
+        return
+    lp = next((p for p in map(_locked_project_of, prj.mapLayers().values()) if p is not None), None)
+    if lp is None:
+        return
+    prj.setFileName(project_lock.uri(lp.path))
+    prj.setDirty(True)
+    _keep_on_screen(_hooks["plugin"], tr("A locked project cannot be saved under another name: {file} does not hold "
+                                         "the locked data. The locked project stays open. For a copy without the lock, "
+                                         "use Remove the lock.").format(file=written))
 
 
 # ---- export, print, copy (interface level) -------------------------------------------------------------------------
@@ -275,6 +394,8 @@ def _connect(plugin):
     prj = QgsProject.instance()
     prj.layersRemoved.connect(lambda *_: QTimer.singleShot(0, _sweep))
     prj.cleared.connect(lambda: QTimer.singleShot(0, _sweep))
+    prj.layersAdded.connect(_watch_layers)
+    prj.projectSaved.connect(lambda: QTimer.singleShot(0, _saved_as))
     if plugin is not None:
         plugin.iface.currentLayerChanged.connect(lambda *_: QTimer.singleShot(0, lambda: _apply_policy(plugin)))
         QApplication.clipboard().dataChanged.connect(lambda: _clipboard_changed(plugin))
@@ -289,8 +410,9 @@ def _sweep():
         if not any(prj.mapLayer(lid) is not None for lid in entry["layers"]):
             close_session(k)
     current = prj.fileName()
+    in_use = [_locked_project_of(lyr) for lyr in prj.mapLayers().values()]
     for lp in list(project_lock._open.values()):
-        if project_lock.uri(lp.path) != current:
+        if project_lock.uri(lp.path) != current and lp not in in_use:  # never wipe what the map still reads
             lp.close()
     _apply_policy(_hooks["plugin"])
 
@@ -371,7 +493,7 @@ def manage_users(plugin, merge_own=False):
     d = UsersDialog(s, plugin, _mw(plugin), on_saved=lambda: reload_layers(s.path))
     if merge_own:
         d.tabs.setCurrentIndex(2)
-        d.merge_file(s.path)
+        d.merge_file(s.path, retry=False)  # what was refused before is applied only when the file is chosen
     run_dialog(d)
     if temporary:
         s.close()
@@ -392,12 +514,24 @@ def open_project(plugin, path):
             finally:
                 QApplication.restoreOverrideCursor()
             break
-        except project_lock.ProjectLockError:
+        except project_lock.ProjectLockError as e:
+            if e.code != "wrong_password":  # asking again cannot help
+                QMessageBox.warning(_mw(plugin), tr("Locked project"), tr("The file is damaged or incomplete."))
+                return None
             QMessageBox.warning(_mw(plugin), tr("Locked project"), tr("Wrong password."))
+        except OSError as e:
+            QMessageBox.warning(_mw(plugin), tr("Locked project"), str(e))
+            return None
     if plugin is not None:
         from ..open_project import leave_current
 
-        if not leave_current(plugin.iface):
+        stay = True
+        try:
+            stay = not leave_current(plugin.iface)
+        finally:
+            if stay:
+                lp.close()  # nothing decrypted is left behind
+        if stay:
             return None
     project_lock.register(lp)
     _connect(plugin)
