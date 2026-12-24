@@ -34,6 +34,38 @@ RATE_HEADERS = {
 _ALEF = str.maketrans("أإآٱىة", "اااايه")
 
 
+# The units a rate can be given in, spelled as unit_key leaves them: how many metres or square metres make one.
+_LENGTH = {1.0: "m مط م متر lm ml rm rmt mtr mtrs meter meters metre metres linm linearmeter linearmetre runningmeter "
+                "runningmetre مترطولي امتار",
+           100.0: "100m 100م hm 100متر",
+           1000.0: "km كم كيلو كيلومتر kilometer kilometers kilometre kilometres 1000m 1000م"}
+_AREA = {1.0: "m2 sqm sqmt sqmeter sqmetre squaremeter squaremetre م2 مم مربع مترمربع م2مسطح ممربع ممسطح مترمسطح مسطح",
+         100.0: "100m2 100م2",
+         1000.0: "1000m2 1000م2",
+         4200.0 + 5.0 / 6: "feddan فدان",                                                  # the Egyptian feddan
+         10000.0: "ha hectare hectares هكتار",
+         1e6: "km2 sqkm كم2 كيلومترمربع"}
+_OTHER = "m3 cum cbm م3 مترمكعب ممكعب l liter litre لتر t ton tons tonne طن kg كجم كغم كيلوجرام"
+
+
+def unit_key(unit):
+    """A unit as written, without what varies in writing it: «م.ط» and «م ط», "m²" and "m^2"."""
+    s = norm(unit).replace("²", "2").replace("³", "3")
+    return re.sub(r"[\s.\-_^/·()]", "", s)
+
+
+def unit_factor(unit, kind):
+    """How much of the measured quantity (m for "length", m² for "area", one for "count") makes one ``unit``
+    of the rates sheet. None: that unit does not measure this, so its rate must not price it."""
+    key = unit_key(unit)
+    tables = {"length": _LENGTH, "area": _AREA}
+    if kind in tables:
+        return next((f for f, names in tables[kind].items() if key in names.split()), None)
+    # a count: "pole", "set" and the like are all fine, a unit of length, area, volume or weight is not
+    known = [n for t in tables.values() for names in t.values() for n in names.split()] + _OTHER.split()
+    return None if key in known else 1.0
+
+
 def norm(value):
     """Comparable text: Arabic digits and letter variants unified, case and spaces folded, 3.0 -> '3'."""
     if value is None:
@@ -144,6 +176,11 @@ def _sheet_title(text, used):
     return name
 
 
+def _quantity_format(row):
+    """A quantity turned into km or hectares needs a third decimal to still say what was measured."""
+    return "#,##0.000" if row.get("converted") else "#,##0.00"
+
+
 def write_boq(path, rows, details, group_names, vat=0.0, currency="", title="", period=""):
     """The workbook. rows: [{layer, item, unit, quantity, rate, description}] (rate may be None);
     details: [{layer, fid, item, groups: [..], date, quantity, unit}]."""
@@ -216,7 +253,7 @@ def write_boq(path, rows, details, group_names, vat=0.0, currency="", title="", 
                 cell.value = v
             cell.border = box
         summary.cell(row=r, column=4).alignment = Alignment(wrap_text=True)
-        summary.cell(row=r, column=6).number_format = "#,##0.00"
+        summary.cell(row=r, column=6).number_format = _quantity_format(row)
         summary.cell(row=r, column=7).number_format = money
         summary.cell(row=r, column=8).number_format = money
     last = h + len(rows)
@@ -262,8 +299,8 @@ def write_boq(path, rows, details, group_names, vat=0.0, currency="", title="", 
             r += 1
             set_safe_cell(ws.cell(row=r, column=1), value).border = box
             for k, q in enumerate(table[value]):
-                cell = ws.cell(row=r, column=k + 2, value=round(q, 3) if q else None)
-                cell.number_format, cell.border = "#,##0.00", box
+                cell = ws.cell(row=r, column=k + 2, value=round(q, 6) if q else None)
+                cell.number_format, cell.border = _quantity_format(rows[k]), box
             cell = ws.cell(row=r, column=n + 2, value=f"=SUMPRODUCT(B{r}:{lc}{r},B$3:{lc}$3)" if n else 0)
             cell.number_format, cell.border = money, box
         tot = r + 1
@@ -271,7 +308,7 @@ def write_boq(path, rows, details, group_names, vat=0.0, currency="", title="", 
         for c in range(2, n + 3):
             col = get_column_letter(c)
             cell = ws.cell(row=tot, column=c, value=f"=SUM({col}4:{col}{r})" if r >= 4 else 0)
-            cell.number_format = money if c == n + 2 else "#,##0.00"
+            cell.number_format = money if c == n + 2 else _quantity_format(rows[c - 2])
         for c in range(1, n + 3):
             cell = ws.cell(row=tot, column=c)
             cell.font, cell.fill, cell.border = Font(bold=True), total_fill, box
@@ -285,7 +322,7 @@ def write_boq(path, rows, details, group_names, vat=0.0, currency="", title="", 
            [22, 11, 20] + [16] * len(group_names) + [12, 14, 9])
     for k, d in enumerate(details):
         r = k + 2
-        vals = [d["layer"], d["fid"], d["item"]] + list(d["groups"]) + [d["date"], round(d["quantity"], 3),
+        vals = [d["layer"], d["fid"], d["item"]] + list(d["groups"]) + [d["date"], round(d["quantity"], 6),
                                                                        d["unit"]]
         for c, v in enumerate(vals, 1):
             set_safe_cell(ws.cell(row=r, column=c), v)
@@ -377,7 +414,7 @@ class Quantities(BiruniAlgorithm):
             feedback.pushInfo(tr("{n} rates read.").format(n=len(rates)))
 
         units = {Qgis.GeometryType.Line: tr("m"), Qgis.GeometryType.Polygon: tr("m²")}
-        totals = OrderedDict()           # (layer, item) -> [quantity, unit]
+        totals = OrderedDict()           # (layer, item) -> [quantity, unit, what was measured]
         details = []
         skipped_period = skipped_empty = 0
         n_layers = len(layers)
@@ -391,6 +428,9 @@ class Quantities(BiruniAlgorithm):
                 if name and idx < 0:
                     feedback.reportError(tr("{layer}: no field named {f}").format(layer=layer.name(), f=name))
             unit = tr("units") if i_qty >= 0 else units.get(gtype, tr("No."))
+            # a quantity field holds what its owner put in it; only what is measured here has a known unit
+            kind = None if i_qty >= 0 else {Qgis.GeometryType.Line: "length",
+                                            Qgis.GeometryType.Polygon: "area"}.get(gtype, "count")
             da = QgsDistanceArea()
             da.setSourceCrs(layer.crs(), context.transformContext())
             ell = context.ellipsoid()
@@ -437,7 +477,7 @@ class Quantities(BiruniAlgorithm):
                     groups.append("-" if v is None or str(v) in ("", "NULL") else
                                   (str(int(v)) if isinstance(v, float) and v.is_integer() else normalise_text(v)))
                 key = (layer.name(), item)
-                slot = totals.setdefault(key, [0.0, unit])
+                slot = totals.setdefault(key, [0.0, unit, kind])
                 slot[0] += q
                 details.append({"layer": layer.name(), "fid": f.id(), "item": item, "groups": groups, "date": day,
                                 "quantity": q, "unit": unit})
@@ -448,15 +488,38 @@ class Quantities(BiruniAlgorithm):
 
         rows = []
         unpriced = 0
+        misfits, converted = [], {}      # rate unit that cannot price the item; (layer, item) -> (factor, unit)
         layer_order = {lyr.name(): k for k, lyr in enumerate(layers)}
-        for (lname, item), (q, unit) in sorted(totals.items(), key=lambda kv: (layer_order[kv[0][0]],
-                                                                                norm(kv[0][1]))):
+        for (lname, item), (q, unit, kind) in sorted(totals.items(), key=lambda kv: (layer_order[kv[0][0]],
+                                                                                      norm(kv[0][1]))):
             r = match_rate(rates, lname, item) if rates else None
             if rates and r is None:
                 unpriced += 1
-            rows.append({"layer": lname, "item": item, "unit": (r["unit"] if r and r["unit"] else unit),
-                         "quantity": round(q, 3), "rate": r["rate"] if r else None,
-                         "description": r["description"] if r else ""})
+            shown = r["unit"] if r and r["unit"] else unit
+            price, note = r["rate"] if r else None, r["description"] if r else ""
+            factor = unit_factor(r["unit"], kind) if r and r["unit"] and kind else 1.0
+            if factor is None:
+                misfits.append(f"{lname} - {item}" if item else lname)
+                misfits[-1] += f" ({shown} ≠ {unit})"
+                why = tr("Not priced: the rate is per {u}, the quantity is in {m}.").format(u=shown, m=unit)
+                shown, price, note, factor = unit, None, f"{why} {note}".strip(), 1.0
+            elif factor != 1.0:
+                converted[(lname, item)] = (factor, shown)
+            rows.append({"layer": lname, "item": item, "unit": shown,
+                         "quantity": round(q / factor, 3 if factor == 1.0 else 6), "rate": price,
+                         "description": note, "converted": factor != 1.0})
+        for d in details:
+            if (d["layer"], d["item"]) in converted:
+                factor, d["unit"] = converted[(d["layer"], d["item"])]
+                d["quantity"] /= factor
+        if misfits:
+            feedback.reportError(tr("Not priced, the unit of the rate does not fit what was measured: {items}. "
+                                    "Correct the unit in the rates sheet and run again.").format(
+                                        items="; ".join(misfits)))
+        if converted:
+            feedback.pushInfo(tr("Quantities turned into the unit of their rate: {items}.").format(items="; ".join(
+                f"{lname} - {item} ({u})" if item else f"{lname} ({u})"
+                for (lname, item), (_f, u) in converted.items())))
         if unpriced:
             feedback.reportError(tr("{n} items have no rate in the rates sheet: fill them in on the Rates sheet "
                                     "of the workbook.").format(n=unpriced))
@@ -488,7 +551,7 @@ class Quantities(BiruniAlgorithm):
             fields.append(QgsField(name, typ))
         result = {self.XLSX: xlsx, "ITEM_COUNT": len(rows), "FEATURE_COUNT": len(details),
                   "TOTAL_AMOUNT": round(amount, 2), "VAT_AMOUNT": round(vat_amount, 2),
-                  "GRAND_TOTAL": round(amount + vat_amount, 2), "UNPRICED_COUNT": unpriced}
+                  "GRAND_TOTAL": round(amount + vat_amount, 2), "UNPRICED_COUNT": unpriced + len(misfits)}
         sink, dest = self.parameterAsSink(parameters, self.OUTPUT, context, fields, Qgis.WkbType.NoGeometry)
         if sink is not None:
             for r in rows:
