@@ -14,6 +14,7 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
                        QgsProcessingParameterNumber, QgsProcessingParameterPoint, QgsProcessingParameterString)
 from qgis.PyQt.QtCore import QMetaType
 
+from .. import metres, read_values as rv
 from ..i18n import tr
 from ..survey.cogo import normalize_digits
 from ..survey.transform import PlaneTransform, fit_affine, fit_similarity
@@ -41,8 +42,11 @@ def elevation_factor(radius, ellipsoid_height):
 def point_scale_factor(crs, x, y, transform_context, step=50.0):
     """Grid distance / ellipsoid distance at (x, y) of a projected system, measured
     over short lines in four directions (equal for a conformal projection)."""
-    geo = QgsCoordinateReferenceSystem(crs.geographicCrsAuthId()) if crs.geographicCrsAuthId() else \
-        QgsCoordinateReferenceSystem("EPSG:4326")
+    geo = QgsCoordinateReferenceSystem(crs.geographicCrsAuthId())
+    if not geo.isValid():           # a custom system names it «:»
+        geo = crs.toGeographicCrs()
+    if not geo.isValid():
+        geo = QgsCoordinateReferenceSystem("EPSG:4326")
     xf = QgsCoordinateTransform(crs, geo, transform_context)
     da = QgsDistanceArea()
     da.setSourceCrs(geo, transform_context)
@@ -161,7 +165,8 @@ class GroundGrid(BiruniAlgorithm):
         centre = extent.center() if not extent.isNull() else QgsPointXY(0, 0)
 
         if self.parameterAsEnum(parameters, self.FACTOR_MODE, context) == 0:
-            if not crs.isValid() or crs.isGeographic():
+            unit = metres.unit_metres(crs)
+            if unit is None or abs(unit - 1.0) > 1e-9:   # a foot grid would read as a factor of 3.28
                 raise QgsProcessingException(tr("The layer must be in a projected system (metres) to compute the "
                                                 "scale factor, or give the factor yourself."))
             height = self.parameterAsDouble(parameters, self.HEIGHT, context)
@@ -248,30 +253,46 @@ except ImportError:  # pragma: no cover
 
 # ---- localization (site calibration) ---------------------------------------------
 
-def parse_control(text):
+def _control_tokens(tokens, decimal_comma=False):
+    """(name, numbers) of one line: the words and the number before the coordinates are its name. None when the
+    numbers are not 4 or 6 coordinates (with or without a point number)."""
+    words, nums = [], []
+    for t in tokens:
+        try:
+            nums.append(float(t.replace(",", ".") if decimal_comma else t))
+        except ValueError:
+            if not nums:
+                words.append(t)
+    if len(nums) in (5, 7):  # the first one belongs to the name («BM 1», or a point number)
+        first = nums.pop(0)
+        words.append(str(int(first)) if first == int(first) else str(first))
+    return (" ".join(words), nums) if len(nums) in (4, 6) else None
+
+
+def parse_control(text, unused=None):
     """Control pairs from a calibration or control-point file, any separator.
-    Each line: [name] local E N [H]  grid E N [H] (a leading name or point number
-    is kept as the name). Returns [(name, (e, n, h|None), (E, N, H|None))]."""
+    Each line: [name] local E N [H]  grid E N [H]; decimal commas are read when
+    the values are separated by spaces, semicolons or tabs. Returns
+    [(name, (e, n, h|None), (E, N, H|None))]. Lines with numbers that could not
+    be used are added to ``unused`` as (line number, text)."""
     pairs = []
-    for line in (text or "").splitlines():
+    for number, line in enumerate((text or "").splitlines(), 1):
         s = normalize_digits(line).strip()
         if not s or s.startswith(("#", "//", ";")):
             continue
-        tokens = [t for t in re.split(r"[,\t;| ]+", s) if t]
-        name = ""
-        nums = []
-        for t in tokens:
-            try:
-                nums.append(float(t))
-            except ValueError:
-                if not nums and not name:
-                    name = t
-        if len(nums) in (5, 7) and not name:  # a numeric point number
-            name = str(int(nums[0])) if nums[0] == int(nums[0]) else str(nums[0])
-            nums = nums[1:]
+        read = _control_tokens([t for t in re.split(r"[,\t;| ]+", s) if t])
+        if read is None:
+            chunks = [t.rstrip(",") for t in re.split(r"[\t;| ]+", s) if t.rstrip(",")]
+            if all(rv.parse_number(t, decimal=",") is not None for t in chunks if "," in t):
+                read = _control_tokens(chunks, decimal_comma=True)
+        if read is None:
+            if unused is not None and any(c.isdigit() for c in s):
+                unused.append((number, line.strip()))
+            continue
+        name, nums = read
         if len(nums) == 4:
             pairs.append((name, (nums[0], nums[1], None), (nums[2], nums[3], None)))
-        elif len(nums) == 6:
+        else:
             pairs.append((name, (nums[0], nums[1], nums[2]), (nums[3], nums[4], nums[5])))
     return pairs
 
@@ -394,10 +415,13 @@ class Localization(BiruniAlgorithm):
         cal_path = self.parameterAsFile(parameters, self.CALIBRATION_IN, context)
         pairs = []
         vres = []
+        saved_crs = ""
         if cal_path:
             try:
                 with open(cal_path, encoding="utf-8") as f:
-                    plane, vertical = calibration_from_json(json.load(f))
+                    data = json.load(f)
+                plane, vertical = calibration_from_json(data)
+                saved_crs = str(data.get("crs") or "")
             except (OSError, ValueError, KeyError, TypeError) as e:
                 raise QgsProcessingException(tr("The calibration file could not be read: {e}").format(e=e))
             feedback.pushInfo(tr("Using the saved calibration {p}.").format(p=os.path.basename(cal_path)))
@@ -415,7 +439,13 @@ class Localization(BiruniAlgorithm):
                 with open(path, encoding="utf-8-sig", errors="replace") as f:
                     text = f.read()
             text += "\n" + (self.parameterAsString(parameters, self.CONTROL_TEXT, context) or "")
-            pairs = parse_control(text)
+            unused = []
+            pairs = parse_control(text, unused)
+            for number, line in unused[:20]:
+                feedback.pushWarning(tr("Line {n} was not used (it needs local E N [H] and grid E N [H]): {t}")
+                                     .format(n=number, t=line[:80]))
+            if len(unused) > 20:
+                feedback.pushWarning(tr("{n} more lines were not used.").format(n=len(unused) - 20))
             method = self.parameterAsEnum(parameters, self.METHOD, context)
             minimum = 2 if method == 0 else 3
             if len(pairs) < minimum:
@@ -437,6 +467,13 @@ class Localization(BiruniAlgorithm):
                     e=f"{math.sqrt(sum(r * r for r in vres) / len(vres)):.4f}"))
 
         crs = self.parameterAsCrs(parameters, self.CRS, context)
+        to_grid = self.parameterAsEnum(parameters, self.DIRECTION, context) == 0
+        # the saved system is the grid's: it names the output only when the output is grid coordinates
+        if not crs.isValid() and saved_crs and to_grid:
+            crs = QgsCoordinateReferenceSystem(saved_crs)
+            if crs.isValid():
+                feedback.pushInfo(tr("The output uses the coordinate system saved with the calibration: {c}.")
+                                  .format(c=crs.authid()))
         results = {"SCALE": plane.scale, "ROTATION": plane.rotation, "RMSE": plane.rmse, "POINTS": len(pairs)}
         out_cal = self.parameterAsFileOutput(parameters, self.CALIBRATION_OUT, context)
         if out_cal:
@@ -445,7 +482,6 @@ class Localization(BiruniAlgorithm):
                           ensure_ascii=False, indent=1)
             results[self.CALIBRATION_OUT] = out_cal
 
-        to_grid = self.parameterAsEnum(parameters, self.DIRECTION, context) == 0
         source = self.parameterAsSource(parameters, self.INPUT, context) if parameters.get(self.INPUT) else None
         if source is not None:
             if to_grid:
