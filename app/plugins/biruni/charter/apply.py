@@ -11,7 +11,9 @@ Everything is a standard QGIS mechanism, so the charter works in every QGIS form
 * validation rules   -> part of the constraint expression of their field (errors: hard, warnings: soft)
 * required / unique / automatic values -> rules.apply_rules (Biruni's attribute rules)
 """
+import hashlib
 import os
+import secrets
 
 from qgis.core import (Qgis, QgsCategorizedSymbolRenderer, QgsDefaultValue, QgsEditorWidgetSetup, QgsExpression,
                        QgsFeature, QgsField, QgsFieldConstraints, QgsProject, QgsRendererCategory, QgsSymbol,
@@ -21,7 +23,7 @@ from qgis.PyQt.QtGui import QColor
 
 from ..i18n import tr
 from ..rules import num_text
-from . import model
+from . import model, travel
 from .model import TAG, NUMERIC, pick
 
 CHOICES_PROP = "biruni/charter-choices"
@@ -29,6 +31,10 @@ CHOICES_TABLE = "biruni_charter_choices"
 SEP = "|"      # between the values of several parent fields
 PAIR = "#"     # between the parent key and the child value
 INLINE_PAIRS = 3000
+OWNER_ROW = "__owner__"   # the row of the lookup table that says which project writes it
+OWNER_ENTRY = "/charter/owner"
+MINE = "BiruniCharter"    # marks the edit widgets the charter wrote, so that only those are ever removed
+NULL_VALUE = "{2839923C-8B7D-419E-B84B-CA2FE9B80EC7}"   # the engine's "no value" entry of a value map
 
 
 # ---- expression helpers ------------------------------------------------------------------------------------
@@ -78,6 +84,7 @@ class Check:
     def __init__(self, cid, field, expr, title, level="error", kind="", hard=True):
         self.id, self.field, self.expr, self.title = cid, field, expr, title
         self.level, self.kind, self.hard = level, kind, hard
+        self.link = None   # a linked choice too long to write out: (link, parents, child, allowed pairs)
 
 
 def checks(charter, lists, fields=None):
@@ -143,15 +150,21 @@ def checks(charter, lists, fields=None):
         if child not in names or not parents or len(parents) != len(ln["parents"]):
             continue
         pairs = [f"{key}{PAIR}{code}" for key, codes in ln["pairs"].items() for code in codes]
-        if not pairs or len(pairs) > INLINE_PAIRS:
+        if not pairs:
             continue
         nulls = " OR ".join(f"{qn(p)} IS NULL" for p in parents)
-        out.append(Check(f"link:{ln['id']}", child,
-                         f"{qn(child)} IS NULL OR {nulls} OR ({parent_key_expr(parents)} || '{PAIR}' || "
-                         f"{_text_of(child)}) IN {in_list(pairs)}",
-                         tr("{f} does not go with {p}").format(
-                             f=model.field_label(specs[child]),
-                             p=", ".join(model.field_label(specs[p]) for p in parents)), kind="link"))
+        key = f"{parent_key_expr(parents)} || '{PAIR}' || {_text_of(child)}"
+        # too long for a list inside the expression: health checks a set, the form asks the lookup table
+        big = len(pairs) > INLINE_PAIRS
+        ch = Check(f"link:{ln['id']}", child,
+                   "" if big else f"{qn(child)} IS NULL OR {nulls} OR ({key}) IN {in_list(pairs)}",
+                   tr("{f} does not go with {p}").format(
+                       f=model.field_label(specs[child]),
+                       p=", ".join(model.field_label(specs[p]) for p in parents)), kind="link")
+        if big:
+            ch.expr = f"CASE WHEN {qn(child)} IS NULL OR {nulls} THEN NULL ELSE {key} END"
+            ch.link = (ln["id"], parents, child, set(pairs))
+        out.append(ch)
     # validation rules across fields
     for r in c["rules"]:
         if not r.get("expr"):
@@ -173,6 +186,17 @@ def rule_field(expr, names):
         return ""
     # keep the order in which they appear in the text
     return min(cols, key=lambda n: (expr.find(f'"{n}"') if f'"{n}"' in expr else expr.find(n)) % 10 ** 6)
+
+
+def lookup_expr(choices, ch):
+    """The form's check of a long linked choice: is there such a row in the lookup table?"""
+    lid, parents, child, _pairs = ch.link
+    at = [f"coalesce(to_string(attribute(@parent, {ql(p)})), '')" for p in parents]
+    key = f" || '{SEP}' || ".join(at)
+    nulls = " OR ".join(f"{qn(p)} IS NULL" for p in parents)
+    return (f"{qn(child)} IS NULL OR {nulls} OR aggregate({ql(choices.id())}, 'count', \"code\", "
+            f"\"list\" = {ql(lid)} AND \"parent\" = {key} AND "
+            f"\"code\" = coalesce(to_string(attribute(@parent, {ql(child)})), '')) > 0")
 
 
 # ---- the fields of the data --------------------------------------------------------------------------------
@@ -295,6 +319,86 @@ CHOICE_FIELDS = (("list", QMetaType.Type.QString), ("parent", QMetaType.Type.QSt
                  ("ord", QMetaType.Type.Int))
 
 
+def _owner(project):
+    """What the lookup table is stamped with: the project's file name, or an id until it has one."""
+    if project.fileName():
+        return os.path.basename(project.fileName()).lower()
+    own, _ok = project.readEntry(model.SCOPE, OWNER_ENTRY, "")
+    if not own:
+        own = secrets.token_hex(8)
+        project.writeEntry(model.SCOPE, OWNER_ENTRY, own)
+    return own
+
+
+def _table_for(project, gpkg, mine=None):
+    """The table of a GeoPackage this project may write without destroying another project's lists. ``mine``:
+    the list ids of a project that already reads the plain table (made before tables had an owner)."""
+    me = _owner(project)
+    own = f"{CHOICES_TABLE}_{hashlib.sha1(me.encode('utf-8')).hexdigest()[:8]}"
+    if not os.path.exists(gpkg):
+        return CHOICES_TABLE
+    for name in (CHOICES_TABLE, own):
+        t = QgsVectorLayer(f"{gpkg}|layername={name}", "t", "ogr")
+        if not t.isValid():
+            return name
+        owners, ids = set(), set()
+        for f in t.getFeatures():
+            if f["list"] == OWNER_ROW:
+                owners.add(f["parent"])
+            else:
+                ids.add(f["list"])
+        if owners == {me} or (not owners and mine is not None and ids <= mine):
+            return name
+    return own
+
+
+def _new_table(project, gpkg, name):
+    """An empty lookup table in a GeoPackage as a layer, or None when it cannot be written."""
+    spec = "None?" + "&".join(f"field={n}:{'integer' if t == QMetaType.Type.Int else 'string'}"
+                              for n, t in CHOICE_FIELDS)
+    mem = QgsVectorLayer(spec, CHOICES_TABLE, "memory")
+    if not gpkg:
+        return mem
+    opts = QgsVectorFileWriter.SaveVectorOptions()
+    opts.driverName = "GPKG"
+    opts.layerName = name
+    opts.fileEncoding = "UTF-8"
+    opts.actionOnExistingFile = (QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteLayer
+                                 if os.path.exists(gpkg) else
+                                 QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteFile)
+    err, _msg, *_ = QgsVectorFileWriter.writeAsVectorFormatV3(mem, gpkg, project.transformContext(), opts)
+    if err != QgsVectorFileWriter.WriterError.NoError:
+        return None
+    disk = QgsVectorLayer(f"{gpkg}|layername={name}", CHOICES_TABLE, "ogr")
+    return disk if disk.isValid() else None
+
+
+def _keep_own_table(project, lyr, lists):
+    """Moves the project's lookup layer to a table of its own when the one it reads belongs to another project.
+    The layer keeps its id, so the forms keep finding it."""
+    if lyr.providerType() != "ogr":
+        return
+    gpkg, _sep, rest = lyr.source().partition("|layername=")
+    current = rest.split("|")[0]
+    if not current.startswith(CHOICES_TABLE):
+        return
+    mine = set(lists)
+    for other in model.charter_layers(project):
+        mine |= {ln["id"] for ln in model.stored_charter(other)["links"]}
+    name = _table_for(project, gpkg, mine if current == CHOICES_TABLE else None)
+    if name == current or _new_table(project, gpkg, name) is None:
+        return
+    lyr.setDataSource(f"{gpkg}|layername={name}", lyr.name(), "ogr")
+    for other in project.mapLayers().values():
+        if not isinstance(other, QgsVectorLayer):
+            continue
+        for idx in range(other.fields().count()):
+            w = other.editorWidgetSetup(idx)
+            if w.type() == "ValueRelation" and w.config().get("Layer") == lyr.id():
+                other.setEditorWidgetSetup(idx, QgsEditorWidgetSetup(
+                    "ValueRelation", dict(w.config(), LayerSource=lyr.source())))
+
+
 def choices_layer(project=None, create=True, near=None):
     """The project's lookup table (kept in the project's GeoPackage, else in charter_lists.gpkg next to the project
     or the layer; a temporary table only when there is no file at all)."""
@@ -313,23 +417,9 @@ def choices_layer(project=None, create=True, near=None):
         src = proj._layer_file(near)
         if src:  # never inside the user's own data file
             gpkg = os.path.join(os.path.dirname(src), "charter_lists.gpkg")
-    spec = "None?" + "&".join(f"field={n}:{'integer' if t == QMetaType.Type.Int else 'string'}"
-                              for n, t in CHOICE_FIELDS)
-    mem = QgsVectorLayer(spec, CHOICES_TABLE, "memory")
-    lyr = mem
-    if gpkg:
-        opts = QgsVectorFileWriter.SaveVectorOptions()
-        opts.driverName = "GPKG"
-        opts.layerName = CHOICES_TABLE
-        opts.fileEncoding = "UTF-8"
-        opts.actionOnExistingFile = (QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteLayer
-                                     if os.path.exists(gpkg) else
-                                     QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteFile)
-        err, _msg, *_ = QgsVectorFileWriter.writeAsVectorFormatV3(mem, gpkg, project.transformContext(), opts)
-        if err == QgsVectorFileWriter.WriterError.NoError:
-            disk = QgsVectorLayer(f"{gpkg}|layername={CHOICES_TABLE}", CHOICES_TABLE, "ogr")
-            if disk.isValid():
-                lyr = disk
+    lyr = _new_table(project, gpkg, _table_for(project, gpkg)) if gpkg else None
+    if lyr is None:
+        lyr = _new_table(project, None, CHOICES_TABLE)
     lyr.setName(tr("Charter lists"))
     lyr.setCustomProperty(CHOICES_PROP, True)
     project.addMapLayer(lyr, False)
@@ -369,8 +459,11 @@ def choice_rows(project=None, lists=None):
 def sync_choices(project=None, lists=None, near=None):
     """Rewrites the lookup table from the lists and linked choices of the project. Returns the layer."""
     project = project or QgsProject.instance()
+    lists = model.project_lists(project) if lists is None else lists
     lyr = choices_layer(project, True, near)
+    _keep_own_table(project, lyr, lists)
     rows = choice_rows(project, lists)
+    rows.append((OWNER_ROW, _owner(project), "", "", "", "", -1))
     p = lyr.dataProvider()
     ids = [f.id() for f in p.getFeatures()]
     if ids:
@@ -395,7 +488,7 @@ def default_expression(spec):
 
     auto = spec.get("auto") or ""
     if auto == "custom":
-        return spec.get("default") or "", False
+        return spec.get("default") or "", bool(spec.get("on_update"))
     if auto in attr_rules.AUTO and attr_rules.AUTO[auto][1]:
         _label, expr, on_update = attr_rules.AUTO[auto]
         return expr.format(f=spec["name"]), on_update
@@ -412,6 +505,7 @@ def apply_config(layer, charter, lists, project=None, refresh_only=False):
 
     project = project or QgsProject.instance()
     c = model.clean_charter(charter)
+    previous = model.stored_charter(layer)
     lang = model.ui_lang()
     fields = layer.fields()
     specs = {f["name"]: f for f in c["fields"] if fields.indexOf(f["name"]) >= 0}
@@ -441,15 +535,13 @@ def apply_config(layer, charter, lists, project=None, refresh_only=False):
             layer.setFieldAlias(idx, label)
         else:
             layer.removeFieldAlias(idx)
-        # required / unique / automatic value - Biruni's attribute rules
-        r = attr_rules.FieldRule(required=bool(spec.get("required")), unique=bool(spec.get("unique")))
-        if spec.get("auto") in attr_rules.AUTO:
-            r.auto = spec["auto"]
-        elif spec.get("auto") == "custom" and spec.get("default"):
-            r.auto, r.expression = "custom", spec["default"]
-        attr_rules.apply_rules(layer, {name: r})
+        # required / unique - the same field constraints as Biruni's attribute rules
+        attr_rules.set_flags(layer, idx, bool(spec.get("required")), bool(spec.get("unique")))
         # default value, per kind
         base, on_update = default_expression(spec)
+        now = layer.defaultValueDefinition(idx)
+        if spec.get("auto") == "custom" and now.expression() == base:
+            on_update = now.applyOnUpdate()   # "apply on update" set in the layer's properties stays
         if kf and name != kf:
             whens = [f"WHEN {qn(kf)} = {literal(k['code'], _numeric(specs[kf]))} THEN "
                      f"{literal(k['defaults'][name], num)}" for k in c["kinds"]
@@ -474,19 +566,23 @@ def apply_config(layer, charter, lists, project=None, refresh_only=False):
                    "LayerProviderName": choices.providerType(), "Key": "code", "Value": f"label_{lang}",
                    "FilterExpression": " AND ".join(flt), "AllowNull": not spec.get("required"),
                    "OrderByValue": False, "OrderByField": True, "OrderByFieldName": "ord",
-                   "AllowMulti": False, "UseCompleter": False, "NofColumns": 1}
+                   "AllowMulti": False, "UseCompleter": False, "NofColumns": 1, MINE: True}
             layer.setEditorWidgetSetup(idx, QgsEditorWidgetSetup("ValueRelation", cfg))
         elif lst and lst["kind"] == "codes" and model.list_codes(lst):
-            layer.setEditorWidgetSetup(idx, QgsEditorWidgetSetup("ValueMap", {"map": [
-                {model.item_label(i, lang): str(i["code"])} for i in lst["items"] if str(i.get("code", ""))]}))
+            items = [{model.item_label(i, lang): str(i["code"])} for i in lst["items"] if str(i.get("code", ""))]
+            layer.setEditorWidgetSetup(idx, QgsEditorWidgetSetup(
+                "ValueMap", {"map": _null_entry(layer, idx) + items, MINE: True}))
         elif lst and lst["kind"] == "range" and num:
             layer.setEditorWidgetSetup(idx, attr_rules.number_widget())
-        elif layer.editorWidgetSetup(idx).type() in ("ValueMap", "Range", "ValueRelation"):
+        elif _charter_widget(project, layer, idx, previous, name):
             layer.setEditorWidgetSetup(idx, QgsEditorWidgetSetup())
         # one constraint expression for everything the charter checks on this field
         hard = [ch for ch in all_checks if ch.field == name and ch.expr and ch.kind != "required" and ch.hard]
         soft = [ch for ch in all_checks if ch.field == name and ch.expr and not ch.hard and ch.kind == "rule"]
         use = hard or soft
+        for ch in use:
+            if ch.link and choices is not None:
+                ch.expr = lookup_expr(choices, ch)
         current = layer.constraintExpression(idx)
         if use:
             expr = " AND ".join(f"({ch.expr})" for ch in use) + f" /* {TAG} */"
@@ -502,12 +598,43 @@ def apply_config(layer, charter, lists, project=None, refresh_only=False):
         if refresh_only:
             relabel_kind_symbols(layer, c, lang)
         else:
-            apply_kind_symbols(layer, c, lang)
+            apply_kind_symbols(layer, c, lang, previous)
     stored = model.write_charter(layer, c)
     layer.triggerRepaint()
     if not refresh_only:
         project.setDirty(True)
     return stored
+
+
+def _null_entry(layer, idx):
+    """The "no value" choice of a value map the field already has, which a rewrite keeps."""
+    w = layer.editorWidgetSetup(idx)
+    cfg = w.config().get("map", []) if w.type() == "ValueMap" else []
+    items = cfg if isinstance(cfg, list) else [{k: v} for k, v in cfg.items()]
+    return [d for d in items if NULL_VALUE in d.values()]
+
+
+def _charter_widget(project, layer, idx, previous, name):
+    """Whether the field's list widget is one the charter wrote (only those are removed with their list)."""
+    w = layer.editorWidgetSetup(idx)
+    if w.type() not in ("ValueMap", "Range", "ValueRelation"):
+        return False
+    cfg = w.config()
+    if cfg.get(MINE):
+        return True
+    if w.type() == "ValueRelation":
+        table = project.mapLayer(cfg.get("Layer", ""))
+        return table is not None and bool(table.customProperty(CHOICES_PROP, False))
+    if previous is None:
+        return False
+    spec = model.find_field(previous, name)   # widgets of older versions carry no mark
+    return bool((spec and spec.get("list")) or (previous["kind_field"] == name and previous["kinds"]))
+
+
+def _value_key(v):
+    if v is None or str(v) == "NULL":
+        return ""
+    return str(int(v)) if isinstance(v, float) and v.is_integer() else str(v)
 
 
 def relabel_kind_symbols(layer, charter, lang=None):
@@ -517,34 +644,63 @@ def relabel_kind_symbols(layer, charter, lang=None):
         return
     labels = {str(k["code"]): model.item_label(k, lang) for k in charter["kinds"]}
     for i, cat in enumerate(r.categories()):
-        v = cat.value()
-        key = "" if v is None else (str(int(v)) if isinstance(v, float) and v.is_integer() else str(v))
+        key = _value_key(cat.value())
         if key in labels:
             r.updateCategoryLabel(i, labels[key])
-        elif key in ("", "NULL"):
+        elif not key:
             r.updateCategoryLabel(i, tr("Other"))
 
 
-def apply_kind_symbols(layer, charter, lang=None):
+def apply_kind_symbols(layer, charter, lang=None, previous=None):
+    """The map symbol of each subtype. Symbols already on the map are kept: only a new code gets a new one and
+    only a colour changed in the charter is painted over."""
     lang = lang or model.ui_lang()
     kf = charter["kind_field"]
     num = _numeric(model.find_field(charter, kf))
+    before = None   # {code: colour} of the symbols the charter asked for last time
+    if previous and previous.get("kind_symbols") and previous["kind_field"] == kf:
+        before = {str(k["code"]): k.get("color") or "" for k in previous["kinds"]}
+    r = layer.renderer()
+    old = None
+    if isinstance(r, QgsCategorizedSymbolRenderer):
+        attr = r.classAttribute()
+        renamed = layer.fields().indexOf(attr) < 0 and before is not None
+        old = r if attr == kf or renamed else None
+    if old is None and before == {str(k["code"]): k.get("color") or "" for k in charter["kinds"]}:
+        return   # the user chose another style since; nothing about the subtypes changed
+    have = {_value_key(c.value()): c for c in old.categories()} if old is not None else {}
     cats = []
     for k in charter["kinds"]:
-        sym = QgsSymbol.defaultSymbol(layer.geometryType())
-        if k.get("color"):
-            sym.setColor(QColor(k["color"]))
+        code, color = str(k["code"]), k.get("color") or ""
         value = k["code"]
         if num:
             try:
                 value = int(k["code"]) if float(k["code"]).is_integer() else float(k["code"])
             except ValueError:
                 pass
-        cats.append(QgsRendererCategory(value, sym, model.item_label(k, lang)))
-    other = QgsSymbol.defaultSymbol(layer.geometryType())
-    other.setColor(QColor("#9AA5B1"))
-    cats.append(QgsRendererCategory(None, other, tr("Other")))
-    layer.setRenderer(QgsCategorizedSymbolRenderer(kf, cats))
+        cat = have.get(code)
+        sym = cat.symbol().clone() if cat is not None else QgsSymbol.defaultSymbol(layer.geometryType())
+        if color and (cat is None or before is None or before.get(code) != color):
+            sym.setColor(QColor(color))
+        cats.append(QgsRendererCategory(value, sym, model.item_label(k, lang),
+                                        cat.renderState() if cat is not None else True))
+    codes = {str(k["code"]) for k in charter["kinds"]}
+    for key, cat in have.items():   # "Other" and the user's own categories; removed subtypes go
+        if key not in codes and key not in (before or {}):
+            cats.append(QgsRendererCategory(cat.value(), cat.symbol().clone(),
+                                            cat.label() if key else tr("Other"), cat.renderState()))
+    if old is None:
+        other = QgsSymbol.defaultSymbol(layer.geometryType())
+        other.setColor(QColor("#9AA5B1"))
+        cats.append(QgsRendererCategory(None, other, tr("Other")))
+        new = QgsCategorizedSymbolRenderer(kf, cats)
+    else:
+        new = old.clone()
+        new.setClassAttribute(kf)
+        new.deleteAllCategories()
+        for cat in cats:
+            new.addCategory(cat)
+    layer.setRenderer(new)
 
 
 def apply_charter(layer, charter, lists, deleted=(), project=None, section="", log=True):
@@ -564,7 +720,15 @@ def apply_charter(layer, charter, lists, deleted=(), project=None, section="", l
     merged_new = dict(old_lists)
     merged_new.update(lists)
     changes = model.describe_changes(old, charter, old_lists, merged_new)
+    renames = schema_changes(layer, charter, deleted)[1]
     text = apply_schema(layer, charter, deleted)
+    if renames:
+        # whatever still names a column by its old name follows it (the window has usually done this already)
+        current = {f["name"] for f in charter["fields"]}
+        charter = travel.rename_refs(charter, {a: b for a, b in renames.items() if a not in current})
+        stored_now = model.stored_charter(layer)
+        if stored_now is not None:
+            model.write_charter(layer, travel.rename_refs(stored_now, renames))
     merged = dict(old_lists)
     merged.update(lists)
     model.save_project_lists(merged, project)

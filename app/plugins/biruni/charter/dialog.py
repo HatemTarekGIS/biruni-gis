@@ -19,9 +19,10 @@ from ..rules import num_text
 from ..ui_kit import safe
 from ..ui_kit import tokens as tk
 from ..version import APP_NAME
-from . import model
+from . import model, travel
 
 ROLE = Qt.ItemDataRole.UserRole
+REF = ROLE + 1
 EDITABLE = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEditable
 CHECKABLE = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsUserCheckable
 READONLY = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
@@ -263,6 +264,7 @@ class FieldsPage(Page):
         new = not spec.get("orig")
         self.table.setItem(r, 0, _item(spec["name"], READONLY if pk else EDITABLE, spec.get("orig") or "",
                                        tr("The layer's key") if pk else ""))
+        self.table.item(r, 0).setData(REF, spec["name"])   # the name the rules of the charter use
         self.table.setItem(r, 1, _item(spec.get("alias_ar"), arabic=True))
         self.table.setItem(r, 2, _item(spec.get("alias_en")))
         self.table.setCellWidget(r, 3, self._type_combo(spec, new))
@@ -291,10 +293,15 @@ class FieldsPage(Page):
 
     def save(self):
         old = {f.get("orig") or "": f for f in self.charter["fields"] if f.get("orig")}
+        by_name = {f["name"]: f for f in self.charter["fields"]}
+        names = [(_text(self.table, r, 0) or self.table.item(r, 0).data(ROLE) or "").lower()
+                 for r in range(self.table.rowCount())]
+        renames = {}
         fields = []
         for r in range(self.table.rowCount()):
             orig = self.table.item(r, 0).data(ROLE) or ""
-            spec = dict(old.get(orig) or model.field_spec("", orig=""))
+            ref = self.table.item(r, 0).data(REF)
+            spec = dict(old.get(orig) or by_name.get(ref) or model.field_spec("", orig=""))
             spec["name"] = _text(self.table, r, 0) or orig
             spec["orig"] = orig
             spec["alias_ar"], spec["alias_en"] = _text(self.table, r, 1), _text(self.table, r, 2)
@@ -311,7 +318,13 @@ class FieldsPage(Page):
             spec["desc"] = _text(self.table, r, 11)
             if spec["name"]:
                 fields.append(spec)
+                # a name shared with another row is not final: the rules wait for it to be unique
+                if spec["name"] != ref and names.count(spec["name"].lower()) == 1:
+                    renames[ref] = spec["name"]
+                    self.table.item(r, 0).setData(REF, spec["name"])
         self.charter["fields"] = fields
+        if renames:
+            self.win.charter = travel.rename_refs(self.charter, renames)
 
     def add_field(self):
         self.save()
@@ -599,9 +612,11 @@ class KindsPage(Page):
         split.addWidget(down)
         self.v.addWidget(split, 1)
         self.current = -1
+        self._kept = {}   # row id -> the subtype's dict (a dict put on a table item comes back as a copy)
 
     def load(self):
         self.current = -1
+        self._kept = {}
         self.field.clear()
         self.field.addItem("—", "")
         for f in self.charter["fields"]:
@@ -621,7 +636,9 @@ class KindsPage(Page):
     def _add_kind_row(self, k):
         r = self.kinds.rowCount()
         self.kinds.insertRow(r)
-        self.kinds.setItem(r, 0, _item(k.get("code"), data=k))
+        uid = len(self._kept) + 1
+        self._kept[uid] = dict(k)
+        self.kinds.setItem(r, 0, _item(k.get("code"), data=uid))
         self.kinds.setItem(r, 1, _item(k.get("ar"), arabic=True))
         self.kinds.setItem(r, 2, _item(k.get("en")))
         col = _item(k.get("color") or "", READONLY, tip=tr("Double-click to choose a colour"))
@@ -650,7 +667,7 @@ class KindsPage(Page):
 
     def _kind_at(self, r):
         it = self.kinds.item(r, 0) if r >= 0 else None
-        return it.data(ROLE) if it is not None else None
+        return self._kept.get(it.data(ROLE)) if it is not None else None
 
     def _show_rules(self, r):
         self.current = r
@@ -702,7 +719,7 @@ class KindsPage(Page):
             k["color"] = _text(self.kinds, r, 3)
             if k["code"]:
                 kinds.append(k)
-                self.kinds.item(r, 0).setData(ROLE, k)
+                self._kept[self.kinds.item(r, 0).data(ROLE)] = k
         self.charter["kinds"] = kinds
 
     def add_kind(self):
@@ -716,6 +733,7 @@ class KindsPage(Page):
     def remove_kind(self):
         r = self.kinds.currentRow()
         if r >= 0:
+            self.current = -1   # before the row goes: the grid below still shows the removed subtype
             self.kinds.removeRow(r)
             self.current = -1
             self._show_rules(self.kinds.currentRow())
@@ -1047,12 +1065,16 @@ class LearnPage(Page):
         charter, lists, changed = learn.accept(self.layer, self.proposals, self.charter, self.lists,
                                                self.fix.isChecked())
         self.win.charter, self.win.lists = charter, lists
-        self.win.apply(section="learn", quiet=True)
-        msg = tr("The proposals were applied to the charter.")
+        applied = self.win.apply(section="learn", quiet=True)
+        if applied:
+            msg = tr("The proposals were applied to the charter.")
+        else:   # the reason is on the status line: keep it
+            msg = self.win.status.text() + " " + tr("The proposals are in this window but were not applied: "
+                                                    "fix the problem, then press Apply.")
         if changed:
             msg += " " + tr("{n} features got one spelling - Undo (Ctrl+Z) takes them back; save the layer to keep "
                             "them.").format(n=changed)
-        self.win.say(msg)
+        self.win.say(msg, error=not applied)
         self.proposals = []
         self.table.setRowCount(0)
 
