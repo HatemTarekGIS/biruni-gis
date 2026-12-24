@@ -210,6 +210,7 @@ for _ in range(5):
 check(len(Bar.items) == 1 and "again remembers its arcs" in Bar.items[0].text, "adding such a shapefile to the map offers to restore its arcs")
 from qgis.PyQt.QtWidgets import QPushButton  # noqa: E402
 
+ui.ask_restore = lambda parent, name, note="": "temporary"     # it asks first now (G1-05)
 Bar.items[0].findChild(QPushButton).click()
 layers = list(QgsProject.instance().mapLayers().values())
 check(len(layers) == 1 and layers[0].providerType() == "memory" and layers[0].name() == "again" and
@@ -222,6 +223,120 @@ for _ in range(5):
     app.processEvents()
 check(len(Bar.items) == n_before, "an ordinary shapefile is added without an offer")
 undo()
+
+# ---- 7. restoring never costs edits, the filter or the file layer (review 12-24, G1-05) ----------------------------
+from qgis.core import (QgsPalLayerSettings, QgsVectorLayerJoinInfo,  # noqa: E402
+                       QgsVectorLayerSimpleLabeling)
+
+pr_ = QgsProject.instance()
+pr_.clear()
+src = os.path.join(folder, "قطع", "parcels g5.shp")
+os.makedirs(os.path.dirname(src))
+io.export(lyr, src)
+choice, asked = [None], []
+ui.ask_restore = lambda parent, name, note="": (asked.append((name, note)), choice[0])[1]
+
+
+def scene():
+    """The shapefile in a group, between two layers, with a filter, labels and a join."""
+    pr_.clear()
+    Bar.said.clear()
+    plain_ = QgsVectorLayer(src, "parcels g5", "ogr")
+    table = QgsVectorLayer("None?field=no:integer&field=zone:string", "zones", "memory")
+    row = QgsFeature(table.fields())
+    row.setAttributes([2, "B"])
+    table.dataProvider().addFeatures([row])
+    group = pr_.layerTreeRoot().addGroup("survey")
+    for x in (QgsVectorLayer("Point?crs=EPSG:32638", "above", "memory"), plain_,
+              QgsVectorLayer("Point?crs=EPSG:32638", "below", "memory")):
+        pr_.addMapLayer(x, False)
+        group.addLayer(x)
+    pr_.addMapLayer(table, False)
+    join = QgsVectorLayerJoinInfo()
+    join.setJoinLayer(table)
+    join.setTargetFieldName("parcel_num")
+    join.setJoinFieldName("no")
+    join.setUsingMemoryCache(True)
+    plain_.addJoin(join)
+    labels = QgsPalLayerSettings()
+    labels.fieldName = "owner"
+    plain_.setLabeling(QgsVectorLayerSimpleLabeling(labels))
+    plain_.setLabelsEnabled(True)
+    plain_.setSubsetString('"parcel_num" > 1')
+    group.findLayer(plain_.id()).setItemVisibilityChecked(False)
+    return plain_, group
+
+
+def order(group):
+    return [n.name() for n in group.children()]
+
+
+# unsaved edits
+plain_, group = scene()
+choice[0] = "temporary"
+plain_.startEditing()
+first = next(plain_.getFeatures())
+plain_.changeAttributeValue(first.id(), plain_.fields().indexOf("owner"), "changed")
+ui.add(plugin, src, replace=plain_)
+check(pr_.mapLayer(plain_.id()) is not None and plain_.isModified() and not asked and "unsaved edits" in Bar.said[-1],
+      "unsaved edits: refused and said so, the layer and its edit stay")
+plain_.rollBack()
+
+# the question, and Cancel
+plain_, group = scene()
+choice[0] = None
+ident = plain_.id()
+got = ui.add(plugin, src, replace=plain_)
+check(got is None and asked and pr_.mapLayer(ident) is not None and len(pr_.mapLayers()) == 4,
+      "it asks first; Cancel changes nothing")
+
+# a temporary copy keeps the filter, the style, the join and the place
+choice[0] = "temporary"
+got = ui.add(plugin, src, replace=plain_)
+check(got is not None and got.providerType() == "memory" and got.subsetString() and got.featureCount() == 2,
+      f"temporary copy: the filter is kept ({got.subsetString()!r}, {got.featureCount()} shown)")
+check(got.labelsEnabled() and got.labeling().settings().fieldName == "owner", "…and the labels")
+check(len(got.vectorJoins()) == 1 and {f["zones_zone"] for f in got.getFeatures()} >= {"B"}, "…and the join")
+check(order(group) == ["above", "parcels g5", "below"]
+      and not group.findLayer(got.id()).itemVisibilityChecked(), f"…its place and visibility ({order(group)})")
+check("temporary" in Bar.said[-1], "…and it is said that the layer is temporary")
+
+# saved as a GeoPackage: a file layer with true arcs
+plain_, group = scene()
+choice[0] = "gpkg"
+gpkg = os.path.join(folder, "قطع", "with arcs.gpkg")
+real_save = ui.QFileDialog.getSaveFileName
+ui.QFileDialog.getSaveFileName = staticmethod(lambda *a, **k: (gpkg, ""))
+got = ui.add(plugin, src, replace=plain_)
+ui.QFileDialog.getSaveFileName = real_save
+check(got is not None and got.providerType() == "ogr" and os.path.samefile(got.source().split("|")[0], gpkg), "GeoPackage: the new layer reads the saved file")
+check(got.featureCount() == 2 and got.labelsEnabled() and len(got.vectorJoins()) == 1
+      and order(group)[1] == "parcels g5", "…with the filter, labels, join and place")
+stored = list(QgsVectorLayer(gpkg, "g", "ogr").getFeatures())
+check(len(stored) == 3 and sum(f.geometry().constGet().hasCurvedSegments() for f in stored) == 2,
+      "…all three features in it, the arcs as arcs")
+
+# saving back into the shapefile with a filter on writes every row, not the shown ones
+ui.QFileDialog.getSaveFileName = staticmethod(lambda *a, **k: (src, ""))
+plain_, group = scene()
+choice[0] = "temporary"
+got = ui.add(plugin, src, replace=plain_)
+
+
+class Active(Iface):
+    def activeLayer(self):  # noqa: N802
+        return got
+
+
+class Back:
+    iface = Active()
+
+
+rep = ui.export_ui(Back())
+ui.QFileDialog.getSaveFileName = real_save
+check(not rep["error"] and QgsVectorLayer(src, "s", "ogr").featureCount() == 3 and got.featureCount() == 2,
+      "saving a filtered layer back into its shapefile keeps every row")
+pr_.clear()
 
 print(f"\n{'FAILED: ' + str(len(failures)) if failures else 'ALL PASSED'}", flush=True)
 os._exit(1 if failures else 0)

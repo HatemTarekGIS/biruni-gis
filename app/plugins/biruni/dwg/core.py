@@ -8,6 +8,8 @@ Writing: dxf2dwg writes AutoCAD 2000 (AC1015) drawings only - LibreDWG cannot wr
 AutoCAD since 2000 opens them. An AutoCAD 2000 drawing keeps its texts in a code page, not in Unicode, so the DXF
 is first put in the code page that holds its texts (Arabic: Windows-1256); a character no code page holds is
 written as \\U+XXXX, which AutoCAD shows.
+
+The two tools cannot open a name that is not ASCII or is very long, so they are given plain ones (tool_paths).
 """
 import os
 import re
@@ -15,7 +17,9 @@ import shutil
 import tempfile
 
 from .. import external_tools as xt
+from .. import safe_write
 from .. import text_encoding as te
+from .. import tool_paths
 
 TOOL = "libredwg"
 READ_TIMEOUT = 600
@@ -59,21 +63,37 @@ def to_dxf(path, out=None, feedback=None):
         raise DwgError("not dwg")
     if ver < "AC1012":
         raise DwgError("too old")
-    made = None
-    if out is None:
-        made = tempfile.mkdtemp(prefix="biruni_dwg_")
-        out = os.path.join(made, os.path.splitext(os.path.basename(path))[0] + ".dxf")
+    made = work = staged = None
     try:
-        code, text = xt.run([exe, "-y", "-o", out, path], cwd=os.path.dirname(exe), feedback=feedback,
+        if out is None:
+            made = tool_paths.work_dir("biruni_dwg_")
+            out = os.path.join(made, os.path.splitext(os.path.basename(path))[0] + ".dxf")
+        src, dst = path, out
+        if not (tool_paths.plain(path) and tool_paths.plain(out)):
+            work = made or tool_paths.work_dir("biruni_dwg_")
+            if not tool_paths.plain(path):
+                src = staged = tool_paths.stage_in(path, work, "input.dwg", feedback)
+            if not tool_paths.plain(out):
+                dst = os.path.join(work, "output.dxf")
+        code, text = xt.run([exe, "-y", "-o", dst, src], cwd=os.path.dirname(exe), feedback=feedback,
                             timeout=READ_TIMEOUT)
         if code is None:
             raise DwgError("timeout" if getattr(text, "timed_out", False) else "cancelled")
-        if code != 0 or not os.path.isfile(out) or os.path.getsize(out) < 100:
+        if code != 0 or not os.path.isfile(dst) or os.path.getsize(dst) < 100:
             raise DwgError("failed: " + _lines(text))
-    except BaseException:
+        if dst != out:
+            tool_paths.move(dst, out)
+    except BaseException as e:
         if made:
             shutil.rmtree(made, ignore_errors=True)
+        if isinstance(e, tool_paths.Cancelled):
+            raise DwgError("cancelled") from e
         raise
+    finally:
+        if staged:
+            tool_paths.unstage(staged)
+        if work and work != made:
+            shutil.rmtree(work, ignore_errors=True)
     return out
 
 
@@ -184,21 +204,18 @@ def prepare_dxf(path_in, path_out):
 
 
 def to_dwg(dxf_path, out, feedback=None):
-    """Write the DXF as an AutoCAD 2000 DWG at ``out``. Returns {"codepage", "escaped"}.
+    """Write the DXF as an AutoCAD 2000 DWG at ``out``. Returns {"codepage", "escaped", "entities"}.
 
-    The drawing is written beside ``out`` first and only moved over it when it is complete and read back whole, so
-    a failure, a timeout or a cancel never costs the user the DWG that was there. Raises DwgError("cancelled") or
-    DwgError("timeout") when the tool was stopped."""
+    The drawing is written in a work folder first and only put at ``out`` when it is complete and read back whole,
+    so a failure, a timeout or a cancel never costs the user the DWG that was there. Raises DwgError("cancelled")
+    or DwgError("timeout") when the tool was stopped."""
     exe = xt.exe(TOOL, "dxf2dwg.exe")
     if exe is None:
         raise DwgError("missing")
-    work = tempfile.mkdtemp(prefix="biruni_dwg_")
-    part = os.path.splitext(out)[0] + ".biruni-part.dwg"
+    work = tool_paths.work_dir("biruni_dwg_")
     try:
-        tmp = os.path.join(work, "drawing.dxf")
+        tmp, part = os.path.join(work, "drawing.dxf"), os.path.join(work, "part.dwg")
         cp, escaped = prepare_dxf(dxf_path, tmp)
-        if os.path.exists(part):
-            os.remove(part)
         code, text = xt.run([exe, "-y", "--as", "r2000", "-o", part, tmp], cwd=os.path.dirname(exe),
                             feedback=feedback, timeout=WRITE_TIMEOUT)
         if code is None:
@@ -213,12 +230,9 @@ def to_dwg(dxf_path, out, feedback=None):
         got = len(dxfmod.read(back).entities)
         if got < want:
             raise DwgError(f"lost {want - got} of {want}")
-        os.replace(part, out)
+        # the map's layers are asked about by the caller, on the main thread: this may run on a worker
+        with safe_write.safe_output(out, loaded_ok=True) as result:
+            tool_paths.move(part, result.tmp)
     finally:
-        if os.path.exists(part):
-            try:
-                os.remove(part)
-            except OSError:
-                pass
         shutil.rmtree(work, ignore_errors=True)
     return {"codepage": cp, "escaped": escaped, "entities": got}

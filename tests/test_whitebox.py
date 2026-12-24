@@ -163,6 +163,17 @@ try:
 except Exception as e:  # noqa: BLE001
     check("ancel" in str(e) or "cancel" in str(e).lower(), f"cancelled: stopped ({str(e)[:40]})")
 
+# ---- a temporary folder WhiteboxTools cannot take (a Windows user called O'Neil; review 12-24, G1-01) --------------
+real_tmp = tempfile.tempdir
+tempfile.tempdir = os.path.join(tmp, "O'Neil")
+os.makedirs(tempfile.tempdir)
+try:
+    out = processing.run("biruni:wbtponding", {"INPUT": pond, "OUTPUT": "TEMPORARY_OUTPUT"}, context=ctx, feedback=fb)
+    check(out["OUTPUT"].featureCount() > 0, "an apostrophe in the temporary folder: the tool still runs")
+except Exception as e:  # noqa: BLE001
+    check(False, f"an apostrophe in the temporary folder: {str(e)[-150:]}")
+tempfile.tempdir = real_tmp
+
 print()
 print("FAILED: %d" % len(failures) if failures else "ALL PASSED")
 app.exitQgis()

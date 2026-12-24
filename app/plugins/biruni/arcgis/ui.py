@@ -222,7 +222,10 @@ def install(plugin):
     handlers = (ArcGISDropHandler(plugin), ArcGISProjectOpenHandler(plugin))
     plugin.iface.registerCustomDropHandler(handlers[0])
     plugin.iface.registerCustomProjectOpenHandler(handlers[1])
-    return handlers
+    # LAS/LAZ the engine cannot index (dropped or added any way): installed here, with the other file handlers
+    from .. import point_index
+
+    return (*handlers, point_index.install(plugin))
 
 
 def uninstall(plugin, handlers):
@@ -230,3 +233,5 @@ def uninstall(plugin, handlers):
         return
     plugin.iface.unregisterCustomDropHandler(handlers[0])
     plugin.iface.unregisterCustomProjectOpenHandler(handlers[1])
+    for undo in handlers[2:]:
+        undo()

@@ -429,6 +429,11 @@ class Plugin:
         def messageBar(cls):  # noqa: N802
             return cls.bar
 
+        @classmethod
+        def mainWindow(cls):  # noqa: N802
+            return None
+
+
 
 def attrs(path, name):
     from osgeo import ogr
@@ -478,6 +483,7 @@ def test_shparc():
     rep = io.export(lyr, shp)
     check("open in this map" in rep["error"] and count(shp) == 1, f"export over the open layer is refused ({rep['error'][:80]})")
     # restore the arcs, then save back to the same file: what the dialog offers
+    ui.ask_restore = lambda *a: "temporary"      # it asks before it replaces the layer (G1-05)
     back = ui.add(Plugin(), shp, replace=lyr)
     rep = io.export(back, shp)
     check(not rep["error"] and rep.get("path") == shp and count(shp) == 1,

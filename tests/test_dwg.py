@@ -163,6 +163,66 @@ try:
 except Exception as e:  # noqa: BLE001
     check("not a DWG" in str(e), "a .dwg that is not one: said so")
 
+# ---- names the command-line tools cannot take themselves (review 12-24, G1-01) -------------------------------------
+import shutil  # noqa: E402
+
+LONG = os.path.join("x" * 120, "y" * 120)
+for label, folder, name in (("Arabic", "مشروع المياه", "مخطط الأرض"), ("Persian", "پروژه آب", "گچ"),
+                            ("Turkish", "ğışİ", "çizim İ"), ("Chinese", "工程图", "图纸"),
+                            ("symbols", "a #b %c & d;e'f", "n #1 & 50%"), ("long path", LONG, "drawing")):
+    d = os.path.join(TMP, folder)
+    os.makedirs(d, exist_ok=True)
+    src_in = os.path.join(d, name + ".dxf")
+    shutil.copy(src, src_in)
+    dst = os.path.join(d, name + ".dwg")
+    try:
+        dwg.to_dwg(src_in, dst)
+        back = dwg.to_dxf(dst)
+        _d, kn, tn, _b = summary(back)
+        ok = kn == k0 and tn == t0 and os.path.splitext(os.path.basename(back))[0] == name
+        shutil.rmtree(os.path.dirname(back), ignore_errors=True)
+        dwg.to_dxf(dst, os.path.join(d, name + " 2.dxf"))
+        left = sorted(os.listdir(d))
+        check(ok and left == sorted([name + ".dxf", name + ".dwg", name + " 2.dxf"]),
+              f"{label}: DWG written and read back, nothing left beside it ({len(left)} files)")
+    except Exception as e:  # noqa: BLE001
+        check(False, f"{label}: {str(e)[-200:]}")
+
+# a temporary folder that is itself not plain (a Windows user with an Arabic name)
+real_tmp = tempfile.tempdir
+tempfile.tempdir = os.path.join(TMP, "مؤقت المستخدم")
+os.makedirs(tempfile.tempdir)
+try:
+    dst = os.path.join(TMP, "مشروع المياه", "temp.dwg")
+    dwg.to_dwg(src, dst)
+    back = dwg.to_dxf(dst)
+    check(summary(back)[1] == k0, "an Arabic temporary folder: DWG written and read")
+    shutil.rmtree(os.path.dirname(back), ignore_errors=True)
+    check(not os.listdir(tempfile.tempdir), "…and nothing left in it")
+except Exception as e:  # noqa: BLE001
+    check(False, f"an Arabic temporary folder: {str(e)[-200:]}")
+tempfile.tempdir = real_tmp
+
+# a failure or a cancel leaves the old drawing and no work folder
+old = os.path.join(TMP, "مشروع المياه", "old.dwg")
+open(old, "wb").write(b"AC1015 the drawing that was there")
+before = {n for n in os.listdir(tempfile.gettempdir()) if n.startswith("biruni_dwg_")}
+
+
+class Stop:
+    def isCanceled(self):  # noqa: N802
+        return True
+
+
+try:
+    dwg.to_dwg(src, old, Stop())
+    check(False, "cancel was not noticed")
+except dwg.DwgError as e:
+    check(str(e) == "cancelled" and open(old, "rb").read() == b"AC1015 the drawing that was there",
+          "Cancel: the old drawing untouched")
+check({n for n in os.listdir(tempfile.gettempdir()) if n.startswith("biruni_dwg_")} <= before,
+      "…and no work folder left")
+
 # ---- the buttons ----------------------------------------------------------------------------------------------
 from qgis.PyQt.QtWidgets import QWidget  # noqa: E402
 
