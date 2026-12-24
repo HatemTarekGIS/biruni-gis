@@ -16,6 +16,7 @@ from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox
                                  QWidget)
 
 from ..i18n import tr
+from ..share.columns import marked
 from . import core
 from . import crypto as C
 from . import page
@@ -257,11 +258,19 @@ class PortalDialog(QDialog):
                 opts = QgsVectorFileWriter.SaveVectorOptions()
                 opts.driverName = "GPKG"
                 opts.layerName = _safe(lyr.name())
+                private = marked(lyr)         # a column marked personal never leaves
+                if private:
+                    keep = [i for i, f in enumerate(lyr.fields()) if f.name() not in private]
+                    opts.attributes = keep
+                    opts.skipAttributeCreation = not keep      # an empty list means every column
                 err = QgsVectorFileWriter.writeAsVectorFormatV3(lyr, tmp, QgsProject.instance().transformContext(), opts)
                 if err[0] != QgsVectorFileWriter.WriterError.NoError:
                     self._warn(tr("The layer could not be written: {0}").format(err[1]))
                     return
                 self._add_file(tmp)
+                if private:
+                    QMessageBox.information(self, tr("Signed portal"), tr("Left out, marked personal: {c}.").format(
+                        c=", ".join(sorted(private))))
             finally:
                 shutil.rmtree(work, ignore_errors=True)
         elif isinstance(lyr, QgsRasterLayer) and os.path.isfile(lyr.source()):

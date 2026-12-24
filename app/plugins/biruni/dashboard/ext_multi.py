@@ -191,11 +191,15 @@ function addSheet(){
  const f=el('form','mxForm');const inp=el('input',null,null,f);inp.type='url';inp.placeholder=T('mx_paste');inp.required=true;
  const nm=el('input',null,null,f);nm.placeholder=T('mx_name');
  const err=el('p','mxNote',null,f);
- let stream=null,video=null,timer=0;
- const stop=()=>{clearInterval(timer);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;if(video)video.remove();video=null};
+ let stream=null,video=null,timer=0,watch=0,asked=0;
+ const stop=()=>{asked++;clearInterval(timer);clearInterval(watch);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;if(video)video.remove();video=null};
+ /* the sheet closes by its button, the dark background or Escape, or shows something else: the camera goes with it */
+ const open=()=>{const s=document.getElementById('sheet');return f.isConnected&&!(s&&s.classList.contains('hide'))};
  if('BarcodeDetector' in window&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){
   const sc=el('button','mxBtn',T('mx_scan'),f);sc.type='button';
-  sc.onclick=async()=>{try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+  sc.onclick=async()=>{stop();const my=asked;watch=setInterval(()=>{if(!open())stop()},250);
+   try{const got=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+   if(my!==asked||!open()){got.getTracks().forEach(t=>t.stop());return}stream=got;
    video=el('video',null,null,f);video.playsInline=true;video.muted=true;video.srcObject=stream;await video.play();
    const det=new BarcodeDetector({formats:['qr_code']});
    timer=setInterval(async()=>{try{const r=await det.detect(video);if(r&&r[0]&&r[0].rawValue){inp.value=r[0].rawValue;stop()}}catch(e){}},300)}
@@ -205,8 +209,7 @@ function addSheet(){
  f.onsubmit=e=>{e.preventDefault();const u=inp.value.trim();
   if(!okSrc(u)){err.textContent=T('mx_bad');return}
   stop();cfg.s.push({n:nm.value.trim(),u:u});saveHash();BD.close();build()};
- BD.sheet(T('mx_add'),f);
- const sheetClose=document.getElementById('sheetClose');if(sheetClose)sheetClose.addEventListener('click',stop,{once:true})}
+ BD.sheet(T('mx_add'),f)}
 build();
 BD.multi={sources:()=>src.map(s=>({name:s.head.textContent,live:!!s.last,def:!!s.def})),config:()=>cfg,render:render};
 """

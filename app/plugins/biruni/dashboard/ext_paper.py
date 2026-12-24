@@ -661,13 +661,15 @@ function loop(){if(!PV.open)return;V.raf=requestAnimationFrame(loop);const now=p
  if(now-(V.stT||0)>250){V.stT=now;setState()}
  if(!V.demo&&'BarcodeDetector' in window&&now-V.qrT>1500&&PV.paper&&PV.paper.sig){V.qrT=now;try{new BarcodeDetector({formats:['qr_code']}).detect(V.an).then(rs=>{for(const r of rs){const s=String(r.rawValue||'');
    let ok=null;if(s.indexOf('BLP1.')===0)ok=PV.papers.some(p=>s==='BLP1.'+p.id+'.'+p.code+'.'+b64u(p.sig));else if(s.indexOf('#')>0){const q=new URLSearchParams(s.slice(s.indexOf('#')+1)).get('p');if(q)ok=PV.papers.some(p=>p.id===q&&(!p.url||p.url===s))}if(ok!==null&&ok!==PV.verified){PV.verified=ok;msg(ok?T('paper_verified'):T('paper_unverified'),4000)}}}).catch(()=>{})}catch(e){}}}
-function stopCam(){if(V.stream){for(const tr of V.stream.getTracks())tr.stop();V.stream=null}if(V.video){V.video.srcObject=null}}
+function stopCam(){V.camGen=(V.camGen||0)+1;if(V.stream){for(const tr of V.stream.getTracks())tr.stop();V.stream=null}if(V.video){V.video.srcObject=null}}
 async function startCamera(){stopCam();V.demo=null;FILT.reset();PV.H=null;PV.locked=false;$('paperCamBtn').classList.add('on');$('paperDemoBtn').classList.remove('on');
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){msg(T('paper_nocam'),5000);return startDemo()}
- try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});V.stream=st;
+ const my=V.camGen,stale=()=>!PV.open||my!==V.camGen;   /* closed, or another source chosen, while the phone asked */
+ try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});
+  if(stale()){st.getTracks().forEach(x=>x.stop());return}V.stream=st;
   if(!V.video){V.video=document.createElement('video');V.video.playsInline=true;V.video.muted=true;V.video.setAttribute('playsinline','');V.video.style.cssText='position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none';($('paperView')||document.body).appendChild(V.video)}
   V.video.srcObject=st;await V.video.play();const vw=V.video.videoWidth||1280,vh=V.video.videoHeight||720,k=Math.min(1,1920/Math.max(vw,vh));setSize(Math.round(vw*k),Math.round(vh*k));msg(T('paper_search'),4500)}
- catch(e){msg(T('paper_nocam'),5000);startDemo()}}
+ catch(e){if(stale())return;msg(T('paper_nocam'),5000);startDemo()}}
 function startDemo(){stopCam();$('paperDemoBtn').classList.add('on');$('paperCamBtn').classList.remove('on');FILT.reset();PV.H=null;PV.locked=false;PV.err=null;PV.firstLock=null;
  const port=window.innerHeight>window.innerWidth*1.1;setSize(port?720:1280,port?1280:720);
  let p=PV.papers[0]||PV.paper;if(!p){p=makePassport('A4','landscape');if(p&&!PV.papers.length)msg(T('paper_noprint'),5000)}

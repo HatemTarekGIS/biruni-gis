@@ -317,8 +317,8 @@ class DashboardService(QObject):
                 self._end(s, "expired")
             elif s.card["id"] in revoked or s.card.get("parent") in revoked:
                 self._end(s, "revoked")
-            else:
-                self._gone(s)
+            elif not self._gone(s) and accounts.outdated(s.card, self.defs.get(s.dash_id), self.project):
+                self._ask_again(s)
 
     def _end(self, s, why):
         s._out({"t": "error", "why": why})
@@ -329,9 +329,12 @@ class DashboardService(QObject):
         """True (and the session is ended) when its account was removed, turned off or changed."""
         if s.closed or not accounts.ended(s.card, self.project):
             return s.closed
+        self._ask_again(s)
+        return True
+
+    def _ask_again(self, s):
         s._out({"t": "acct_end"})     # the page forgets the card it keeps and asks again
         self._end(s, "revoked")       # what every page, also an older one, already understands
-        return True
 
     def flush(self):
         """Apply the gathered changes and send every session what changed."""
@@ -391,7 +394,8 @@ class DashboardService(QObject):
             except cards.CardError as e:
                 s._out({"t": "error", "why": e.why})
                 return
-            if accounts.ended(card, self.project):
+            if accounts.ended(card, self.project) or accounts.outdated(card, self.defs.get(card.get("dash")),
+                                                                       self.project):
                 s._out({"t": "acct_end"})
                 s._out({"t": "error", "why": "revoked"})
                 if s.ready:

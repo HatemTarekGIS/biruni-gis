@@ -321,6 +321,14 @@ def _gpkg(project):
 
 def _con(gpkg):
     con = sqlite3.connect(gpkg, timeout=20)
+    try:
+        return _tables(con)
+    except sqlite3.Error:
+        con.close()
+        raise
+
+
+def _tables(con):
     con.execute(f"CREATE TABLE IF NOT EXISTS {TABLE} (id TEXT PRIMARY KEY, title TEXT, def TEXT, updated REAL)")
     con.execute(f"CREATE TABLE IF NOT EXISTS {CARDS} (id TEXT PRIMARY KEY, dash TEXT, name TEXT, iat REAL, "
                 "exp REAL, payload TEXT)")
@@ -350,7 +358,8 @@ def _put_entries(project, name, value):
 
 
 def load_all(project=None):
-    """The dashboards of the project, in the order they were saved."""
+    """The dashboards of the project, in the order they were saved. Both places are read: a project that gained a
+    GeoPackage after its first dashboard still has the older ones in its own entries."""
     project = project or QgsProject.instance()
     gpkg = _gpkg(project)
     if gpkg:
@@ -365,8 +374,15 @@ def load_all(project=None):
                 out.append(json.loads(raw))
             except ValueError:
                 pass
-        return out
+        have = {d.get("id") for d in out}
+        return [d for d in _entries(project, ENTRY).values() if d.get("id") not in have] + out
     return list(_entries(project, ENTRY).values())
+
+
+def _forget_entry(project, dash_id):
+    e = _entries(project, ENTRY)
+    if e.pop(dash_id, None) is not None:
+        _put_entries(project, ENTRY, e)
 
 
 def get(project, dash_id):
@@ -388,6 +404,7 @@ def save(project, definition):
             con.commit()
         finally:
             con.close()
+        _forget_entry(project, d["id"])
     else:
         e = _entries(project, ENTRY)
         e[d["id"]] = d
@@ -405,10 +422,7 @@ def delete(project, dash_id):
             con.commit()
         finally:
             con.close()
-    else:
-        e = _entries(project, ENTRY)
-        e.pop(dash_id, None)
-        _put_entries(project, ENTRY, e)
+    _forget_entry(project, dash_id)
 
 
 # ---- issued and revoked cards (kept where the definitions are) -------------------------------------------------
@@ -439,6 +453,8 @@ def issued_cards(project=None, dash_id=None):
             rows = [json.loads(r[0]) for r in con.execute(f"SELECT payload FROM {CARDS} ORDER BY iat")]
         finally:
             con.close()
+        have = {r.get("id") for r in rows}
+        rows = [r for r in _entries(project, "dashboard_cards").values() if r.get("id") not in have] + rows
     else:
         rows = list(_entries(project, "dashboard_cards").values())
     return [r for r in rows if dash_id is None or r.get("dash") == dash_id]

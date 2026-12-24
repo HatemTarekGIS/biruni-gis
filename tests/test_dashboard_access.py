@@ -143,6 +143,24 @@ check(ended(v[0], v[1], mark) and refused(v[2]), "turning visitors off ends thei
 accounts.set_visitor(DID, True, widgets=["k1"], hide=[], project=prj, definition=D)
 check(refused(v[2]), "turning visitors on again does not revive an old visitor card")
 
+# the default visitor template hides a layer added after it was saved, also from a visitor who is already in
+accounts.set_visitor(DID, True, widgets=["k1"], project=prj, definition=D)
+v = visit()
+check(v[0].ready and not v[0].closed, "a visitor of the default template is in")
+svc.check_cards()
+check(not v[0].closed, "and stays in while nothing changes")
+late = QgsVectorLayer("Point?crs=EPSG:4326&field=mobile:string", "late", "memory")
+prj.addMapLayer(late)
+D["sources"]["s2"] = {"layer": late.id(), "filter": ""}
+model.save(prj, D)
+mark = len(v[1])
+svc.reload()
+check(ended(v[0], v[1], mark) and refused(v[2]), "a layer added to the dashboard ends the cards that would show it")
+w = visit()
+check(w[0].ready and "mobile" in cards.parse(w[2], project=prj)["hide"], "the next visitor card hides its columns")
+svc.check_cards()
+check(not w[0].closed, "and is good")
+
 # ---- L21 D5: a revoked card stays revoked when the project's store changes --------------------------------------
 card = cards.issue(DID, "guest", project=prj)
 cid = cards.parse(card, project=prj)["id"]

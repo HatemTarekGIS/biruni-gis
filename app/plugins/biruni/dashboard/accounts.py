@@ -206,10 +206,11 @@ def set_visitor(dash_id, on=True, widgets=None, hide=None, zone=None, filters=No
     d = definition or _def(dash_id, project)
     if widgets is None:
         widgets = [w["id"] for w in (d or {}).get("widgets") or [] if w.get("type") in ("map", "choropleth")]
-    if hide is None:
+    default = hide is None
+    if default:
         hide = visitor_hide(d, project)
     rec = _template(widgets, hide, zone, filters, hours)
-    rec["on"] = bool(on)
+    rec["on"], rec["explicit"] = bool(on), not default
     old = acc["visitor"]
     if old.get("gen"):
         rec["gen"] = old["gen"]
@@ -254,25 +255,40 @@ def visitor_hide(d, project=None):
 
 
 # ---- cards for visitors and users --------------------------------------------------------------------------------
-def _card(dash_id, name, t, exp, kind):
+def _card(dash_id, name, t, exp, kind, gen=None):
     """A signed card from template t, NOT added to the project's list of issued cards."""
     now = time.time()
     payload = {"v": 1, "id": model.new_id("c"), "dash": dash_id, "name": str(name or "")[:80],
                "widgets": t.get("widgets", "*"), "hide": list(t.get("hide") or []), "zone": t.get("zone"),
                "filters": t.get("filters"), "input": False, "iat": round(now, 3), "exp": round(float(exp), 3),
-               "acct": kind, "gen": generation(t)}
+               "acct": kind, "gen": gen or generation(t)}
     body = crypto.canonical(payload)
     sig = crypto.sign(cards.seed(), body)
     return f"{cards.PREFIX}.{cards.b64u(body)}.{cards.b64u(sig)}", payload
 
 
+def _visitor_hide_now(v, d, project):
+    """What the visitor template hides today: when the list is the default it is worked out again, so a layer added
+    since it was saved is kept back too."""
+    hide = set(v.get("hide") or ())
+    return hide if v.get("explicit") else hide | set(visitor_hide(d, project))
+
+
 def visitor_card(dash_id, project=None):
-    acc = load(dash_id, project)
-    v = acc["visitor"]
+    v = load(dash_id, project)["visitor"]
     if not v.get("on"):
         raise AccountError("no visitors")
     exp = time.time() + float(v.get("hours") or VISITOR_HOURS) * 3600
-    return _card(dash_id, "Visitor", v, exp, "visitor")
+    now = dict(v, hide=sorted(_visitor_hide_now(v, _def(dash_id, project), project)))
+    return _card(dash_id, "Visitor", now, exp, "visitor", generation(v))
+
+
+def outdated(card, definition, project=None):
+    """A visitor's card made before a layer was added shows columns of it that a new card keeps back."""
+    if (card or {}).get("acct") != "visitor":
+        return False
+    v = _peek(card.get("dash"), project).get("visitor") or {}
+    return not _visitor_hide_now(v, definition, project) <= set(card.get("hide") or ())
 
 
 def card_key(card):
