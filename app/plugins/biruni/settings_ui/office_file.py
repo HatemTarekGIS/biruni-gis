@@ -83,10 +83,13 @@ def looks_private(text):
     return bool(_DRIVE.search(text)) or "\\\\" in text or "://" in text or "@" in text
 
 
-def _why_private(text):
-    """Why a text may not be exported, or ""."""
+def _why_private(text, typed=False):
+    """Why a text may not be exported, or "". ``typed``: the office's own name, which the user typed to be read by others
+    and sees before saving; a Windows user called "office" must not make "Nile Survey Office" impossible."""
     if looks_private(text):
         return tr("It looks like a folder or an address.")
+    if typed:
+        return ""
     names, home = _computer_names()
     folded = text.casefold()
     if len(home) > 3 and (home.casefold() in folded or home.replace("\\", "/").casefold() in folded):
@@ -138,7 +141,7 @@ def _collect():
             value = [s for s in value if store.SCALE.fullmatch(s)][:store.SCALES_MAX]
         if row.id in _EMPTY_IS_NOTHING and not value:
             continue
-        why = next((w for w in map(_why_private, _strings(value)) if w), "")
+        why = next((w for w in (_why_private(t, row.id == "office.name") for t in _strings(value)) if w), "")
         if why:
             left.append((row.name, why))
             continue
@@ -160,7 +163,7 @@ def render(name):
     name = str(name or "").strip()
     if len(name) > store.TEXT_MAX or store._bad_characters(name):
         raise ValueError(tr("The office name must be at most {n} characters of plain text.").format(n=store.TEXT_MAX))
-    why = _why_private(name)
+    why = _why_private(name, True)
     if why:
         raise ValueError(tr("The office name cannot go into the file.") + " " + why)
     values, left = _collect()

@@ -167,14 +167,23 @@ check(re.fullmatch(r"\d{4}-\d{2}-\d{2}", content["made"]) is not None, "no time 
 
 # hostile values in rows that travel are left out and named
 name_row, word_row = registry.row("office.name"), registry.row("look.null_word")
-for bad in (f"Office of {getpass.getuser()}", "C:\\Users\\x", "\\\\server\\share", "https://x.example",
-            "a@b.example", platform.node(), os.path.expanduser("~")):
+for bad in ("C:\\Users\\x", "\\\\server\\share", "https://x.example",
+            "a@b.example", os.path.expanduser("~")):
     name_row.store.write(bad[:80])
-    made = office_file.render("Canary Office")
+    made = office_file.render("Canary Office")          # the name as typed now; the row holds the bad one
     check("office.name" not in json.loads(made.data)["rows"] and any(n == name_row.name for n, _w in made.left_out),
           f"left out and named: {bad[:30]!r}")
+# the office's own name is typed to be read by others: a Windows user called "office" does not refuse it
+mine = f"Survey office {getpass.getuser()}"
+name_row.store.write(mine)
+content2 = json.loads(office_file.render(mine).data)
+check(content2["office"] == mine and content2["rows"]["office.name"] == mine, "the office's own name is the user's choice")
+word_before = word_row.store.read().value
+word_row.store.write(getpass.getuser()[:80])
+check("look.null_word" not in json.loads(office_file.render("x").data)["rows"], "in any other text it stays out")
+word_row.store.write(word_before)
 name_row.store.write("Canary Office")
-for bad in ("C:\\x", getpass.getuser(), "bad\u202eword"):
+for bad in ("C:\\x", "bad\u202eword"):
     try:
         office_file.render(bad)
         check(False, f"a bad office name was taken: {bad!r}")
