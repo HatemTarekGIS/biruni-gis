@@ -284,8 +284,8 @@ def make_connector(svc):
                 p["f"] = "json"   # Client.request parses JSON (works on every ArcGIS Server/Portal version)
                 try:
                     data = client.request(query_url, p, post=True)
-                except RestError as e:
-                    raise CadastreError(str(e)) from e
+                except RestError as e:     # also: the sign-in is not sent to a server other than the connection's
+                    raise CadastreError(tr(str(e))) from e
                 return parse_arcgis_response(data)
             try:
                 body = _fetch_qgis(query_url + "?" + urllib.parse.urlencode(params), authcfg=svc.authcfg,
@@ -695,7 +695,7 @@ class CustomCadastreDialog(QDialog):
         def done(fields, error):
             self.inspect_btn.setEnabled(True)
             if error is not None:
-                self.status.setText(tr("Could not read fields: {e}").format(e=error))
+                self.status.setText(tr("Could not read fields: {e}").format(e=tr(str(error))))
                 return
             cur = self.ref_edit.currentText()
             self.ref_edit.clear()
