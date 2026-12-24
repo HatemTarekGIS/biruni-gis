@@ -1,11 +1,15 @@
 import contextlib
+import csv
+import io
 import os
 import re
 
-from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsProcessingException,
+from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeatureRequest, QgsField,
+                       QgsProcessingException,
                        QgsProcessingParameterBoolean, QgsProcessingParameterCrs, QgsProcessingParameterEnum,
                        QgsProcessingParameterFolderDestination, QgsProcessingParameterMultipleLayers,
-                       QgsVectorFileWriter)
+                       QgsReferencedRectangle, QgsVectorFileWriter, QgsWkbTypes)
+from qgis.PyQt.QtCore import QMetaType
 
 from .. import safe_write
 from ..i18n import tr
@@ -34,6 +38,100 @@ def safe_name(text, driver=""):
 
 class _LayerFailed(Exception):
     pass
+
+
+def _cut_bytes(text, size):
+    """The first whole letters of ``text`` that fit in ``size`` bytes of UTF-8."""
+    return text.encode("utf-8")[:size].decode("utf-8", "ignore")
+
+
+def short_names(names):
+    """{long name: name of at most 10 bytes} for a shapefile, whole letters and no two alike."""
+    taken = {n.lower() for n in names if len(n.encode("utf-8")) <= 10}
+    out = {}
+    for name in names:
+        if len(name.encode("utf-8")) <= 10:
+            continue
+        short, k = _cut_bytes(name, 10), 0
+        while short.lower() in taken:
+            k += 1
+            short = _cut_bytes(name, 9 - len(str(k))) + f"_{k}"
+        taken.add(short.lower())
+        out[name] = short
+    return out
+
+
+class _Rename(QgsVectorFileWriter.FieldValueConverter):
+    def __init__(self, names):
+        super().__init__()
+        self.names = names
+
+    def fieldDefinition(self, field):  # noqa: N802
+        out = QgsField(field)
+        out.setName(self.names.get(field.name(), field.name()))
+        return out
+
+    def convert(self, index, value):
+        return value
+
+    def clone(self):
+        return _Rename(self.names)
+
+
+def _too_long(layer, indexes, selected):
+    """{field name: values longer than the 254 bytes a shapefile holds}, of the rows being exported."""
+    fields = layer.fields()
+    text = [i for i in indexes if fields[i].type() == QMetaType.Type.QString]
+    counts = {}
+    if not text:
+        return counts
+    request = QgsFeatureRequest().setFlags(Qgis.FeatureRequestFlag.NoGeometry).setSubsetOfAttributes(text)
+    for f in (layer.getSelectedFeatures(request) if selected else layer.getFeatures(request)):
+        for i in text:
+            v = f[i]
+            if isinstance(v, str) and len(v) > 63 and len(v.encode("utf-8", "replace")) > 254:
+                counts[fields[i].name()] = counts.get(fields[i].name(), 0) + 1
+    return counts
+
+
+def _say_losses(layer, driver, indexes, selected, feedback):
+    """What the file of this layer does not hold as the layer does."""
+    name = layer.name()
+    if layer.subsetString() and not selected:
+        feedback.pushWarning(tr("{layer}: the layer has a filter, so only the features it shows were exported."
+                                ).format(layer=name))
+    if layer.isSpatial() and driver in ("ESRI Shapefile", "GeoJSON", "KML") and QgsWkbTypes.isCurvedType(layer.wkbType()):
+        feedback.pushWarning(tr("{layer}: this format holds no curves, so they were written as straight segments. "
+                                "GeoPackage keeps them.").format(layer=name))
+    if layer.isSpatial() and driver == "XLSX":
+        feedback.pushWarning(tr("{layer}: an Excel file holds the table only, not the shapes.").format(layer=name))
+    if driver != "ESRI Shapefile":
+        return
+    for field, n in _too_long(layer, indexes, selected).items():
+        feedback.pushWarning(tr("{layer}, field {field}: {n} values are longer than the 254 bytes a shapefile holds "
+                                "and were cut. GeoPackage keeps them whole.").format(layer=name, field=field, n=n))
+    stamps = [layer.fields()[i].name() for i in indexes if layer.fields()[i].type() == QMetaType.Type.QDateTime]
+    if stamps:
+        feedback.pushWarning(tr("{layer}: a shapefile has no date and time field, so {fields} was written as text."
+                                ).format(layer=name, fields=", ".join(stamps)))
+
+
+def _name_table(layer, path, renamed, feedback):
+    """Beside the shapefile: which short name stands for which field."""
+    table = path[:-4] + ".shp.fields.csv"
+    if not renamed:
+        with contextlib.suppress(OSError):
+            os.remove(table)        # ours, from an earlier export: it would be wrong now
+        return
+    out = io.StringIO(newline="")
+    w = csv.writer(out)
+    w.writerow(["name in shapefile", "original name"])
+    w.writerows([short, long] for long, short in renamed.items())
+    safe_write.write_small(table, out.getvalue().encode("utf-8-sig"))
+    feedback.pushWarning(tr("{layer}: a shapefile holds only 10 bytes of a field name, so these were shortened: "
+                            "{fields}. The list is in {file}.").format(
+        layer=layer.name(), fields=", ".join(f"{long} = {short}" for long, short in renamed.items()),
+        file=os.path.basename(table)))
 
 
 @contextlib.contextmanager
@@ -88,22 +186,35 @@ class ExportLayers(BiruniAlgorithm):
             # QGIS's own DXF writer: one drawing, one CAD layer per GIS layer, with symbology.
             import processing
 
+            from ..dwg import ui as dwg
+
+            spatial = [lyr for lyr in layers if lyr.isSpatial()]
+            left = [lyr.name() for lyr in layers if not lyr.isSpatial()]
+            if not spatial:
+                raise QgsProcessingException(tr("Nothing was exported."))
+            if left:
+                feedback.pushWarning(tr("Not in the DXF, because they have no shapes: {layers}.").format(
+                    layers=", ".join(left)))
+            target = crs if crs.isValid() else spatial[0].crs()
+            extent = dwg.layers_extent(spatial, target)
             path = os.path.join(folder, "export.dxf")
             try:
                 with _replacing(path, feedback) as out:
                     processing.run("native:dxfexport", {
-                        "LAYERS": [lyr.id() for lyr in layers], "SYMBOLOGY_MODE": 0, "SYMBOLOGY_SCALE": 1000,
-                        "CRS": crs if crs.isValid() else layers[0].crs(), "SELECTED_FEATURES_ONLY": selected,
+                        "LAYERS": [lyr.id() for lyr in spatial], "SYMBOLOGY_MODE": 0, "SYMBOLOGY_SCALE": 1000,
+                        "CRS": target, "SELECTED_FEATURES_ONLY": selected, "ENCODING": "CP1256",
+                        "EXTENT": None if extent is None else QgsReferencedRectangle(extent, target),
                         "USE_LAYER_TITLE": True, "FORCE_2D": False, "MTEXT": True,
                         "EXPORT_LINES_WITH_ZERO_WIDTH": False, "OUTPUT": out.tmp,
                     }, context=context, feedback=feedback, is_child_algorithm=True)
                     if feedback.isCanceled():
                         raise QgsProcessingException(tr("Export was cancelled."))
+                    dwg._fix_dxf_codepage(out.tmp, None)     # the engine writes UTF-8 under another header
             except OSError as e:
                 raise QgsProcessingException(str(e))
             from ..scrub import after_export
             after_export([out.path], feedback)   # files that leave the office carry no user names or local folders
-            return {self.FOLDER: folder, "COUNT": len(layers)}
+            return {self.FOLDER: folder, "COUNT": len(spatial)}
 
         used, plan = set(), []
         single_path = os.path.join(folder, f"export.{ext}")
@@ -122,7 +233,7 @@ class ExportLayers(BiruniAlgorithm):
         except safe_write.OutputInUse as e:
             raise QgsProcessingException(str(e))
 
-        written, failed = [], []
+        written, failed, renames = [], [], {}
 
         def write(i, layer, name, path):
             """One layer into ``path`` -> the engine's message when it failed, else ""."""
@@ -135,6 +246,11 @@ class ExportLayers(BiruniAlgorithm):
             from .. import scrub
             if scrub.enabled() and scrub.hidden_fields(layer):
                 opts.attributes = scrub.visible_indexes(layer)   # fields hidden in the form never leave the office
+            if driver == "ESRI Shapefile":
+                indexes = opts.attributes or list(range(len(layer.fields())))
+                renames[i] = short_names([layer.fields()[j].name() for j in indexes])
+                if renames[i]:
+                    opts.fieldValueConverter = converter = _Rename(renames[i])  # noqa: F841 - kept while writing
             if crs.isValid() and crs != layer.crs():
                 opts.ct = QgsCoordinateTransform(layer.crs(), crs, context.transformContext())
             if single:
@@ -154,6 +270,9 @@ class ExportLayers(BiruniAlgorithm):
         def done(layer, path):
             written.append(path)
             feedback.pushInfo(tr("Exported {layer}").format(layer=layer.name()))
+            from .. import scrub
+            indexes = scrub.visible_indexes(layer) if scrub.enabled() else list(range(len(layer.fields())))
+            _say_losses(layer, driver, indexes, selected, feedback)
 
         if single:
             try:
@@ -199,6 +318,8 @@ class ExportLayers(BiruniAlgorithm):
                     continue
                 if extra_cpg:
                     safe_write.write_small(out.path[:-4] + ".cpg", "UTF-8")
+                if driver == "ESRI Shapefile":
+                    _name_table(layer, out.path, renames.get(i), feedback)
                 done(layer, out.path)
             if not written:
                 raise QgsProcessingException(tr("Nothing was exported."))

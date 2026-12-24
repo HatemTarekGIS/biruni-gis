@@ -9,6 +9,7 @@ from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import QApplication, QFileDialog, QProgressDialog
 
 from .. import safe_write
+from .. import text_encoding as te
 from ..extent_check import has_place, with_room
 from ..i18n import tr
 from ..ui_kit.dialogs import run_dialog
@@ -64,10 +65,36 @@ def _chosen(plugin):
     return sel
 
 
+def layers_extent(layers, target_crs):
+    """What the layers cover, in ``target_crs``, with room around it (one point is a place too); None: nothing."""
+    from qgis.core import QgsCoordinateTransform, QgsProject
+
+    ext = None
+    for l in layers:
+        e = l.extent()
+        if not has_place(e):
+            continue
+        if target_crs.isValid() and l.crs().isValid() and l.crs() != target_crs:
+            e = QgsCoordinateTransform(l.crs(), target_crs, QgsProject.instance()).transformBoundingBox(e)
+        ext = e if ext is None else (ext.combineExtentWith(e) or ext)
+    return None if ext is None else with_room(ext, geographic=target_crs.isValid() and target_crs.isGeographic())
+
+
+def _fitting_codepage(text):
+    """The code page that holds the drawing's texts: Arabic first, then the other Windows ones."""
+    for enc in ["cp1256", "cp1252"] + [c for c in te.DXF_CODEPAGES if c != "utf-8"]:
+        try:
+            text.encode(enc)
+            return enc
+        except (UnicodeEncodeError, LookupError):
+            continue
+    return "cp1256"
+
+
 def _fix_dxf_codepage(path, codepage="ANSI_1256", encoding="cp1256"):
     """Ensure the DXF file is encoded in ``encoding`` (Windows-1256 for Arabic) and declares ``codepage`` in
     its header. Qt6's QgsDxfExport may write UTF-8 bytes even when asked for cp1256; re-encoding keeps Arabic
-    layer names and text labels readable in every AutoCAD version."""
+    layer names and text labels readable in every AutoCAD version. ``codepage`` None: the one that fits."""
     import codecs
     import re
 
@@ -77,6 +104,9 @@ def _fix_dxf_codepage(path, codepage="ANSI_1256", encoding="cp1256"):
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
         text = raw.decode(encoding, "replace")
+    if codepage is None:
+        encoding = _fitting_codepage(text)
+        codepage = te.DXF_CODEPAGES.get(encoding, "ANSI_1256")
     nl = "\r\n" if "\r\n" in text else "\n"
     if re.search(r"\$DWGCODEPAGE\s*\r?\n\s*3\s*\r?\n", text):
         text = re.sub(r"(\$DWGCODEPAGE\s*\r?\n\s*3\s*\r?\n)[^\r\n]*",
@@ -93,7 +123,7 @@ def _fix_dxf_codepage(path, codepage="ANSI_1256", encoding="cp1256"):
 def export_layers_dxf(layers, path, crs=None, include_labels=True, symbology_scale=1000.0):
     """The layers as an AutoCAD 2000 DXF (Windows-1256, so Arabic layer names, attributes and labels keep their
     letters). Written beside the target first; only a whole drawing replaces the file that was there."""
-    from qgis.core import QgsCoordinateTransform, QgsDxfExport, QgsMapSettings, QgsProject
+    from qgis.core import QgsDxfExport, QgsMapSettings
     from qgis.PyQt.QtCore import QFile, QIODevice
 
     layers = [l for l in (layers or []) if isinstance(l, QgsVectorLayer) and l.isValid()]
@@ -107,16 +137,9 @@ def export_layers_dxf(layers, path, crs=None, include_labels=True, symbology_sca
     ms = QgsMapSettings()
     ms.setLayers(layers)
     ms.setDestinationCrs(target_crs)
-    ext = None
-    for l in layers:
-        e = l.extent()
-        if not has_place(e):   # one point or a straight line is a place too
-            continue
-        if target_crs.isValid() and l.crs().isValid() and l.crs() != target_crs:
-            e = QgsCoordinateTransform(l.crs(), target_crs, QgsProject.instance()).transformBoundingBox(e)
-        ext = e if ext is None else (ext.combineExtentWith(e) or ext)
+    ext = layers_extent(layers, target_crs)
     if ext is not None:
-        ms.setExtent(with_room(ext, geographic=target_crs.isValid() and target_crs.isGeographic()))
+        ms.setExtent(ext)
     ex.setMapSettings(ms)
     ex.setDestinationCrs(target_crs)
     ex.setSymbologyExport(Qgis.FeatureSymbologyExport.PerFeature if include_labels
