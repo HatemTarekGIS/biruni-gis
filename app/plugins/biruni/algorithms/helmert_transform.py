@@ -1,4 +1,4 @@
-from qgis.core import (Qgis, QgsFeature, QgsFeatureSink, QgsField, QgsFields, QgsGeometry, QgsPointXY,
+from qgis.core import (Qgis, QgsCoordinateTransform, QgsCsException, QgsFeature, QgsFeatureSink, QgsField, QgsFields, QgsGeometry, QgsPointXY,
                        QgsProcessingException, QgsProcessingParameterCrs, QgsProcessingParameterEnum,
                        QgsProcessingParameterFeatureSink, QgsProcessingParameterFeatureSource,
                        QgsProcessingParameterString)
@@ -47,17 +47,33 @@ class SimilarityTransform(BiruniAlgorithm):
             self.RESIDUALS, tr("Control point errors"), Qgis.ProcessingSourceType.VectorPoint, optional=True,
             createByDefault=False))
 
-    def _pairs(self, parameters, context):
+    def _pairs(self, parameters, context, drawing, real):
+        """``drawing`` and ``real``: the systems a control line's start and end are wanted in."""
         pairs = []
         control = self.parameterAsSource(parameters, self.CONTROL, context)
         if control is not None:
+            def moves(target):
+                own = control.sourceCrs()
+                if own.isValid() and target.isValid() and own != target:
+                    return QgsCoordinateTransform(own, target, context.transformContext())
+                return None
+
+            to_drawing, to_real = moves(drawing), moves(real)
             for f in control.getFeatures():
                 g = f.geometry()
                 if g.isNull() or g.isEmpty():
                     continue
                 verts = list(g.vertices())
-                if len(verts) >= 2:
-                    pairs.append(((verts[0].x(), verts[0].y()), (verts[-1].x(), verts[-1].y())))
+                if len(verts) < 2:
+                    continue
+                a, b = QgsPointXY(verts[0].x(), verts[0].y()), QgsPointXY(verts[-1].x(), verts[-1].y())
+                try:
+                    a = to_drawing.transform(a) if to_drawing else a
+                    b = to_real.transform(b) if to_real else b
+                except QgsCsException:
+                    raise QgsProcessingException(tr("A control line cannot be converted to the layer's coordinate "
+                                                    "system."))
+                pairs.append(((a.x(), a.y()), (b.x(), b.y())))
         text = self.parameterAsString(parameters, self.CONTROL_TEXT, context)
         if text and text.strip():
             try:
@@ -71,7 +87,10 @@ class SimilarityTransform(BiruniAlgorithm):
         if source is None:
             raise QgsProcessingException(self.invalidSourceError(parameters, self.INPUT))
         label, fit, minimum = METHODS[self.parameterAsEnum(parameters, self.METHOD, context)]
-        pairs = self._pairs(parameters, context)
+        crs = self.parameterAsCrs(parameters, self.CRS, context)
+        if not crs.isValid():
+            crs = source.sourceCrs()
+        pairs = self._pairs(parameters, context, source.sourceCrs(), crs)
         if len(pairs) < minimum:
             raise QgsProcessingException(tr("This method needs at least {n} control points; {m} given.").format(
                 n=minimum, m=len(pairs)))
@@ -80,9 +99,6 @@ class SimilarityTransform(BiruniAlgorithm):
         except ValueError:
             raise QgsProcessingException(tr("The control points do not define a transformation "
                                             "(they coincide or lie on one line)."))
-        crs = self.parameterAsCrs(parameters, self.CRS, context)
-        if not crs.isValid():
-            crs = source.sourceCrs()
         qt = QTransform(*t.qtransform_args())
 
         sink, dest = self.parameterAsSink(parameters, self.OUTPUT, context, source.fields(), source.wkbType(), crs)

@@ -20,6 +20,9 @@ from qgis.core import (Qgis, QgsAbstractGeometryTransformer, QgsCoordinateRefere
                        QgsDistanceArea, QgsGeometry, QgsPointXY, QgsProject, QgsRectangle, QgsUnitTypes)
 
 TOLERANCE = 0.001          # point scale within 0.1 %
+# tools that give the numbers of the drawing itself (flat sizes, plots from lines, comparing versions) leave its
+# grid only when it is plainly wrong: Web Mercator, not a zone used a few degrees past its edge
+DRAWING = 0.005
 _CELL = 10000.0            # metres: one scale answer serves this square (the scale hardly changes inside it)
 _CACHE = {}
 
@@ -127,6 +130,17 @@ def is_true_metre(crs, extent=None, context=None):
     return k is not None and abs(k - 1.0) <= TOLERANCE
 
 
+def grid_unit(crs, extent=None, context=None, tolerance=TOLERANCE):
+    """Metres in one map unit when a length read off the grid IS the ground length (within ``tolerance``) at the
+    centre of ``extent``: 1.0 for a true metre system, 0.3048... for a true foot system. None otherwise: measure on the
+    ellipsoid, or build in ``work_crs``."""
+    per_unit = unit_metres(crs)
+    if per_unit is None:
+        return None
+    k = point_scale(crs, extent, context)
+    return per_unit if k is not None and abs(k - 1.0) <= tolerance else None
+
+
 def utm_crs(lon, lat):
     """The WGS 84 UTM zone of a place."""
     zone = min(60, max(1, int((_wrap(lon) + 180) // 6) + 1))
@@ -147,7 +161,9 @@ def work_crs(crs, extent=None, purpose="length", context=None):
     if lonlat is None:
         return crs
     lon, lat = lonlat
-    geo = crs if crs.isGeographic() else QgsCoordinateReferenceSystem(crs.geographicCrsAuthId() or "EPSG:4326")
+    geo = crs if crs.isGeographic() else crs.toGeographicCrs()     # a custom system has no id to look up
+    if not geo.isValid():
+        geo = _wgs84()
     if purpose == "area":
         from .algorithms.base import equal_area_crs
 

@@ -231,12 +231,13 @@ err = max(gc.haversine_km(*t, f.geometry().asPoint().x(), f.geometry().asPoint()
           for t, f in zip(truth, copy.getFeatures()))
 check(copy.crs().authid() == "EPSG:4326" and err < 1.0, f"copy moved back to WGS 84 ({err:.2f} m)")
 
+# Kuwait City: several transformations are really made for this place (in Riyadh only one is, see below)
 ain = QgsVectorLayer("Point?crs=EPSG:20438", "ain", "memory")
-q = QgsCoordinateTransform(WGS84, QgsCoordinateReferenceSystem("EPSG:20438"), CTX).transform(QgsPointXY(46.7, 24.7))
+q = QgsCoordinateTransform(WGS84, QgsCoordinateReferenceSystem("EPSG:20438"), CTX).transform(QgsPointXY(47.98, 29.37))
 f = QgsFeature()
 f.setGeometry(QgsGeometry.fromPointXY(q))
 ain.dataProvider().addFeatures([f])
-res = processing.run("biruni:guesscrs", {"INPUT": ain, "LOCATION": "46.7,24.7 [EPSG:4326]", "OUTPUT": "memory:"},
+res = processing.run("biruni:guesscrs", {"INPUT": ain, "LOCATION": "47.98,29.37 [EPSG:4326]", "OUTPUT": "memory:"},
                      context=ctx, feedback=fb)
 check(len(res["TRANSFORMS"]) >= 2 and res["TRANSFORM_SPREAD_M"] > 1.0,
       f"competing Ain el Abd transformations reported ({len(res['TRANSFORMS'])}, {res['TRANSFORM_SPREAD_M']:.1f} m)")
@@ -274,6 +275,9 @@ check("Istituto Geografico Militare" in proj_grids.licence_note("it") and proj_g
       "licensed grids explained")
 spread = proj_grids.transformation_spread(QgsCoordinateReferenceSystem("EPSG:20438"), q.x(), q.y())
 check(len(spread["ops"]) >= 2 and spread["ops"][0]["shift_m"] == 0.0, f"spread helper ({spread['spread_m']:.1f} m)")
+r = QgsCoordinateTransform(WGS84, QgsCoordinateReferenceSystem("EPSG:20438"), CTX).transform(QgsPointXY(46.7, 24.7))
+here = proj_grids.transformation_spread(QgsCoordinateReferenceSystem("EPSG:20438"), r.x(), r.y())
+check([o["area"].split(" ")[0] for o in here["ops"]] == ["Saudi"], "Riyadh: only the Saudi transformation")
 
 # live download (only when the network works)
 try:

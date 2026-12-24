@@ -20,6 +20,7 @@ from qgis.core import (Qgis, QgsCoordinateTransform, QgsDistanceArea, QgsFeature
                        QgsSpatialIndex, QgsWkbTypes)
 from qgis.PyQt.QtCore import QMetaType
 
+from .. import metres
 from ..i18n import tr
 from .base import BiruniAlgorithm
 
@@ -265,6 +266,9 @@ class LinesToPlots(BiruniAlgorithm):
         min_area = self.parameterAsDouble(parameters, self.MIN_AREA, context)
         only_numbered = self.parameterAsBool(parameters, self.ONLY_NUMBERED, context)
         crs = layers[0].crs()
+        if crs.isGeographic():   # «0.5 map units» would be 50 km
+            raise QgsProcessingException(tr("These lines are in degrees: reproject them to a projected system (metres) "
+                                            "first, so the joining distances mean metres."))
         eps = max(tol * 0.01, 1e-4)
 
         feedback.pushInfo(tr("Reading the lines…"))
@@ -337,12 +341,14 @@ class LinesToPlots(BiruniAlgorithm):
                      if not (g.constGet().numInteriorRings() > 0 and g.area() > 3 * median and len(polys) > 2)]
 
         numbers = self._numbers(polys, texts, text_field, crs, context)
+        # read off the grid where it is true (a foot grid converted), else measured on the ground
+        extent = QgsRectangle()
+        for g in polys:
+            extent.combineExtentWith(g.boundingBox())
+        unit = metres.grid_unit(crs, extent, context, metres.DRAWING) if crs.isValid() else 1.0
         da = QgsDistanceArea()
         da.setSourceCrs(crs, context.transformContext())
-        if crs.isGeographic():
-            da.setEllipsoid(crs.ellipsoidAcronym() or "EPSG:7030")
-        else:
-            da.setEllipsoid("NONE")
+        da.setEllipsoid("NONE" if unit else crs.ellipsoidAcronym() or "EPSG:7030")
 
         fields = QgsFields()
         for name, typ in (("plot_no", QMetaType.Type.QString), ("label", QMetaType.Type.QString),
@@ -359,7 +365,7 @@ class LinesToPlots(BiruniAlgorithm):
         psink, psink_id = self.parameterAsSink(parameters, self.PROBLEMS, context, pfields, Qgis.WkbType.Point, crs)
 
         def measure(a, b):
-            return da.measureLine(a, b)
+            return da.measureLine(a, b) * (unit or 1.0)
 
         written = numbered = 0
         for n, g in enumerate(polys):
@@ -381,8 +387,9 @@ class LinesToPlots(BiruniAlgorithm):
             c = g.centroid().asPoint()
             f = QgsFeature(fields)
             f.setGeometry(g)
-            f.setAttributes([normalise_digits(label) or None, label or None, round(da.measureArea(g), 3),
-                             round(da.measurePerimeter(g), 3), round(c.x(), 4), round(c.y(), 4), len(sides),
+            f.setAttributes([normalise_digits(label) or None, label or None,
+                             round(da.measureArea(g) * (unit or 1.0) ** 2, 3),
+                             round(da.measurePerimeter(g) * (unit or 1.0), 3), round(c.x(), 4), round(c.y(), 4), len(sides),
                              " - ".join(f"{s:.2f}" for s in sides), "; ".join(note) or None])
             sink.addFeature(f, QgsFeatureSink.Flag.FastInsert)
             written += 1

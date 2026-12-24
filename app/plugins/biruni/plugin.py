@@ -974,11 +974,16 @@ class BiruniPlugin(QObject):
             pass
         prj = QgsProject.instance()
         first = not prj.mapLayers()
-        if first:
+        # an empty map with no system (or degrees) takes the basemap's; one the user set up in metres is kept
+        switch = first and (not prj.crs().isValid() or prj.crs().isGeographic())
+        if switch:
             prj.setCrs(QgsCoordinateReferenceSystem("EPSG:3857"))
+            self.iface.messageBar().pushInfo(APP_NAME, tr(
+                "The map now uses Web Mercator for the basemap: distances and areas on it read too large. After "
+                "adding your data, choose the right zone with «Why Don't My Layers Line Up?»."))
         prj.addMapLayer(layer, False)
         prj.layerTreeRoot().addLayer(layer)  # bottom of the layer list
-        if zoom_world or first:
+        if (zoom_world or first) and prj.crs().authid() == "EPSG:3857":   # the numbers below are Web Mercator
             canvas = self.iface.mapCanvas()
             canvas.setExtent(QgsRectangle(-17000000, -7000000, 17000000, 11500000))
             canvas.refresh()
