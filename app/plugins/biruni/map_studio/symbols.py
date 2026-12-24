@@ -201,8 +201,11 @@ def repair_path(kept):
     m = _KEPT.search(kept)
     if not m or m.group(1) not in DRAWN and m.group(1) not in POIS:
         return kept
+    # the old file when it is still there: the same look. Never one on another computer: a project from outside must
+    # not make this one contact it
+    local = None if kept.replace("\\", "/").startswith("//") else kept
     try:
-        return embedded(m.group(1), kept)  # the old file when it is still there: the same look
+        return embedded(m.group(1), local)
     except OSError:
         return kept
 

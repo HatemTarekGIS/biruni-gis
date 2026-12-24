@@ -247,13 +247,18 @@ def _no_value(v):
     return v is None or (hasattr(v, "isNull") and v.isNull())
 
 
+def _countable(v):
+    """A value to count by; a list (a list field) cannot be a key itself."""
+    return repr(v) if isinstance(v, (list, dict)) else v
+
+
 def _unique_counts(layer, fields):
     """{field index: {value: how many features have it}} in one pass over the layer."""
     counts = {idx: {} for idx in fields}
     req = QgsFeatureRequest().setFlags(Qgis.FeatureRequestFlag.NoGeometry).setSubsetOfAttributes(list(fields))
     for f in layer.getFeatures(req):
         for idx, seen in counts.items():
-            v = f[idx]
+            v = _countable(f[idx])
             if not _no_value(v):
                 seen[v] = seen.get(v, 0) + 1
     return counts
@@ -287,7 +292,7 @@ def problems(layer, limit=1000):
                     errs.append("check failed")
                 if required and _no_value(v):
                     errs.append("value is NULL")
-                if not _no_value(v) and counts[idx].get(v, 0) > 1:
+                if not _no_value(v) and counts[idx].get(_countable(v), 0) > 1:
                     errs.append("value is not unique")
                 ok = not errs
             else:

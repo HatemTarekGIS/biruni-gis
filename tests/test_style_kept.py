@@ -117,6 +117,12 @@ sym = sy.marker("mosque", 8, "#2E8B57", "#FFFFFF")
 check(sym.symbolLayer(0).path().startswith("base64:"), "new markers carry their drawing")
 check(sy.repair_path("C:/data/roads.shp") == "C:/data/roads.shp" and
       sy.repair_path("C:/mine/symbols/mosque.svg") == "C:/mine/symbols/mosque.svg", "other paths are not touched")
+seen, real = [], sy.embedded
+sy.embedded = lambda i, file=None: seen.append(file) or real(i)
+for far in ("//evil.example/s/biruni/resources/symbols/poi/mosque.svg", r"\\evil.example\s\biruni\resources\symbols\poi\mosque.svg"):
+    check(sy.repair_path(far).startswith("base64:"), "a symbol path on another computer gets the drawing of this one")
+check(seen == [None, None], "and that computer is never asked")
+sy.embedded = real
 
 style = QgsStyle()
 style.createMemoryDatabase()

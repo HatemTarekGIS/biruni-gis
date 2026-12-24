@@ -115,6 +115,11 @@ def rules_unique():
     took = time.perf_counter() - t
     check(not bad and took < 8, f"20,000 unique numbers are checked in {took:.1f} s")
 
+    listed = QgsVectorLayer("NoGeometry?field=no:int&field=tags:string[]", "listed", "memory")
+    _rows(listed, [(1, ["a", "b"]), (2, ["a", "b"]), (3, ["c"])])
+    listed.setFieldConstraint(1, kinds.ConstraintUnique, hard)
+    check(len(rules.problems(listed)) == 2, "a field that holds lists can be unique too")
+
 
 def explainer():
     for text, want in (("Field 'Area' does not exist", "field_not_found"),
