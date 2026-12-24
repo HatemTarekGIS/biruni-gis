@@ -19,7 +19,7 @@ from biruni.ui_kit import testing  # noqa: E402
 
 check, done = testing.checker()
 shots = sys.argv[1] if len(sys.argv) > 1 else None
-plugin = T.make_plugin()
+plugin = T.make_plugin(os.environ.get("SWEEP_THEME", "light"))
 plugin.activity = None
 mw = plugin.iface.mainWindow()
 mw.setCentralWidget(plugin.iface.mapCanvas())
@@ -52,7 +52,7 @@ for cls, name in ((CogoDock, "cogo"), (TrackingDock, "gps")):
     check(area.horizontalScrollBar().maximum() == 0, f"{name}: no sideways scroll bar")
     check(dock.width() <= 420, f"{name}: and the panel stays narrow ({dock.width()})")
     picture(dock, f"{name}_{LANG}")
-    if name == "cogo":
+    if name == "cogo" and LANG == "en":      # the Arabic title has no "&"
         title = dock.windowTitle()
         shown = title.replace("&&", "\0").replace("&", "").replace("\0", "&")
         check("&" in shown, f"the & shows in the panel title: {shown!r}")
