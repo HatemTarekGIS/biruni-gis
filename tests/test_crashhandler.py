@@ -326,6 +326,34 @@ def test_standalone():
     check(res.get("recovery_definite") is True, "a temporary map's copy counts")
     os.remove(os.path.join(tmpmap, "temporary.0123456789ab.autosave.qgz"))
 
+    # two windows, one crashes: only its own temporary copy is promised, not the one of the window still open
+    runs = os.path.join(tmpmap, "instances")
+    os.makedirs(runs, exist_ok=True)
+    open(os.path.join(runs, "aaaaaaaaaaaa1111.alive"), "wb").close()                # a window opened before
+    time.sleep(1.2)
+    crashed = subprocess.Popen(["ping", "-n", "60", "127.0.0.1"], stdout=subprocess.DEVNULL, creationflags=NOWIN)
+    time.sleep(1.2)
+    open(os.path.join(runs, "bbbbbbbbbbbb2222.alive"), "wb").close()                # the run that crashed
+    time.sleep(1.2)
+    open(os.path.join(runs, "cccccccccccc3333.alive"), "wb").close()                # a window opened after
+    for other in ("aaaaaaaaaaaa", "cccccccccccc"):
+        with open(os.path.join(tmpmap, f"temporary.{other}.autosave.qgz"), "wb") as f:
+            f.write(b"z")
+    info2 = os.path.join(outs, "two-windows.txt")
+    write_info(info2, info_lines(crashed.pid))
+    rc, res, rep = run_handler(info2, os.path.join(outs, "rec-other"))
+    check(not res.get("recovery_definite"), "the copy of another open window is not promised")
+    with open(os.path.join(tmpmap, "temporary.bbbbbbbbbbbb.autosave.qgz"), "wb") as f:
+        f.write(b"z")
+    write_info(info2, info_lines(crashed.pid))
+    rc, res, rep = run_handler(info2, os.path.join(outs, "rec-own"))
+    check(res.get("recovery_definite") is True, "the copy of the window that crashed counts")
+    kill_tree(crashed.pid)
+    for name in os.listdir(tmpmap):
+        if name.endswith(".qgz"):
+            os.remove(os.path.join(tmpmap, name))
+    shutil.rmtree(runs)
+
     # session log: python stack, redaction; old reports pruned
     os.makedirs(crash_dir, exist_ok=True)
     for i in range(7):

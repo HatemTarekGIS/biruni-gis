@@ -111,8 +111,9 @@ namespace Biruni
         // BIRUNI_NO_SPLASH and BIRUNI_PROFILES_PATH stay.
         static readonly string[] DeveloperNames = {
             "BIRUNI_UPDATES", "BIRUNI_TOOLS", "BIRUNI_TEAM_NTFY", "BIRUNI_CF_API", "BIRUNI_SELFTEST",
-            "BIRUNI_PROFILE_START", "BIRUNI_MB_BASE" };
-        static readonly string[] DeveloperPrefixes = { "BIRUNI_BRIDGE_", "BIRUNI_DRIVE_" };
+            "BIRUNI_PROFILE_START", "BIRUNI_MB_BASE", "BIRUNI_RNX2RTKP", "BIRUNI_GNSS_CACHE", "BIRUNI_BRAND_DIR",
+            "BIRUNI_PREVIEW_TEST", "BIRUNI_SCAN_TEST", "BIRUNI_SKIP_EXTRAS" };
+        static readonly string[] DeveloperPrefixes = { "BIRUNI_BRIDGE_", "BIRUNI_DRIVE_", "BIRUNI_PUBMAP_" };
 
         internal static void StripDeveloperSettings(System.Collections.Specialized.StringDictionary env)
         {

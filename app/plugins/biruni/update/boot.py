@@ -217,23 +217,33 @@ def _is_link(path):
     return os.path.islink(path) or getattr(os.path, "isjunction", lambda p: False)(path)
 
 
+BUSY = "could not be read just now: "       # the start of a reason that says nothing about the copy itself
+
+
+def _busy(e):
+    """An error that passes by itself (a virus scanner holds the file, a disk that wakes up), not a missing file."""
+    return isinstance(e, OSError) and not isinstance(e, (FileNotFoundError, NotADirectoryError)) and e.errno is not None
+
+
 def verify_copy(d, version, pins, vendor_dir=None):
     """"" when the staged copy in ``d`` proves itself, else the reason (English, for the log): the signed list inside it
     verifies with a key of ``pins``, says this version, and the copy holds exactly the files it lists with their size
     and SHA-256 (plus the ``.biruni-*`` files at the top)."""
     try:
         data = _read(os.path.join(d, MANIFEST), MAX_MANIFEST)
-    except OSError:
-        return "the copy has no signed list inside it"
-    sigs = legacy = ""
+    except OSError as e:
+        return BUSY + MANIFEST if _busy(e) else "the copy has no signed list inside it"
+    sigs = legacy = busy = ""
     try:
         sigs = _read(os.path.join(d, MANIFEST_SIGS), 65536).decode("utf-8", "replace")
-    except OSError:
-        pass
+    except OSError as e:
+        busy = BUSY + MANIFEST_SIGS if _busy(e) else ""
     try:
         legacy = _read(os.path.join(d, MANIFEST_SIG), 4096).decode("ascii", "replace").strip()
-    except OSError:
-        pass
+    except OSError as e:
+        busy = busy or (BUSY + MANIFEST_SIG if _busy(e) else "")
+    if busy:
+        return busy
     if not verify_manifest(data, sigs, legacy, pins.get("keys") or [], pins.get("revoked") or [], vendor_dir):
         return "the signed list inside the copy is not signed by a key this installation trusts"
     try:
@@ -257,7 +267,11 @@ def verify_copy(d, version, pins, vendor_dir=None):
             ent = listed.get(rel)
             if not (isinstance(ent, (list, tuple)) and len(ent) == 2):
                 return "a file that is not in the signed list: " + rel
-            if _is_link(p) or os.path.getsize(p) != ent[1]:
+            try:
+                size = os.path.getsize(p)
+            except OSError as e:
+                return BUSY + rel if _busy(e) else "a file of the signed list is missing: " + rel
+            if _is_link(p) or size != ent[1]:
                 return "a file that differs from the signed list: " + rel
             seen.add(rel)
             todo.append((rel, p, ent[0]))
@@ -268,18 +282,19 @@ def verify_copy(d, version, pins, vendor_dir=None):
     def same(item):
         try:
             return _sha256_file(item[1]) == item[2]
-        except OSError:
-            return False
+        except OSError as e:
+            return None if _busy(e) else False
 
     # hashing waits on the disk (and on virus scanners opening each file) more than it computes: a few threads at once
     # make the check about three times faster on a cold disk, and hashlib lets go of the interpreter while it hashes
     from concurrent.futures import ThreadPoolExecutor
 
     with ThreadPoolExecutor(max_workers=4) as pool:
-        for item, ok in zip(todo, pool.map(same, todo)):
-            if not ok:
-                return "a file that differs from the signed list: " + item[0]
-    return ""
+        answers = list(zip(todo, pool.map(same, todo)))
+    for item, ok in answers:
+        if ok is False:
+            return "a file that differs from the signed list: " + item[0]
+    return next((BUSY + item[0] for item, ok in answers if ok is None), "")
 
 
 def usable(updates, version, pins=None, vendor_dir=None):
@@ -294,10 +309,12 @@ def usable(updates, version, pins=None, vendor_dir=None):
         LAST_WHY[0] = "no such copy"
         return False
     try:
+        with open(os.path.join(d, "version.py"), "rb"):      # read below by folder_version, which cannot say "held"
+            pass
         with open(os.path.join(d, MARK), encoding="utf-8") as f:
             mark = json.load(f)
-    except (OSError, ValueError):
-        LAST_WHY[0] = "no mark"
+    except (OSError, ValueError) as e:
+        LAST_WHY[0] = BUSY + MARK if _busy(e) else "no mark"
         return False
     if not (mark.get("version") == version and mark.get("verified") is True and folder_version(d) == version):
         LAST_WHY[0] = "the mark does not match"
@@ -307,6 +324,10 @@ def usable(updates, version, pins=None, vendor_dir=None):
         LAST_WHY[0] = why
         return False
     return True
+
+
+STARTING = 60             # seconds in which another window may still be on its way to begin()
+BUSY_WAITS = (0.3, 1.0)   # a file that is held is asked for again after this many seconds
 
 
 def pick(installed_dir):
@@ -320,19 +341,33 @@ def pick(installed_dir):
     pins = installed_pins(installed_dir)
     vendor = os.path.normpath(os.path.join(installed_dir, "..", "..", "python"))
 
-    proved = {}
+    proved, held = {}, set()
 
     def good(version):
         """usable(), once per version in this start; a copy that is there but fails its proof goes to ``bad`` (the
-        installed copy runs)."""
+        installed copy runs). A copy with a file that something else holds is asked again, and stays for the next
+        start: that is no fault of the copy."""
         if version not in proved:
-            ok = proved[version] = usable(updates, version, pins, vendor)
-            if not ok and LAST_WHY[0] not in ("", "no such copy", "not a version") and version not in bad:
+            ok = usable(updates, version, pins, vendor)
+            for wait in BUSY_WAITS:
+                if ok or not LAST_WHY[0].startswith(BUSY):
+                    break
+                time.sleep(wait)
+                ok = usable(updates, version, pins, vendor)
+            proved[version] = ok
+            if not ok and LAST_WHY[0].startswith(BUSY):
+                held.add(version)
+            elif not ok and LAST_WHY[0] not in ("", "no such copy", "not a version") and version not in bad:
                 bad.append(version)
         return proved[version]
 
-    if state.get("trial") and state.get("current"):
-        # the version on trial never said it started well: back to the one before
+    try:
+        since = time.time() - float(state.get("trial_since") or 0)
+    except (TypeError, ValueError):
+        since = STARTING
+    if state.get("trial") and state.get("current") and not 0 <= since < STARTING:
+        # the version on trial never said it started well: back to the one before. Not in its first minute: a second
+        # window opened together with the first finds the mark of a start that is still going on
         bad.append(state["current"])
         state.update(current=state.get("previous"), previous=None, trial=False, bad=bad[-20:])
         changed = True
@@ -342,8 +377,9 @@ def pick(installed_dir):
             if state.get("current") != nxt:
                 state["previous"] = state.get("current")
             state.update(current=nxt, trial=True, trial_since=time.time())
-        state["next"] = None
-        changed = True
+        if nxt not in held:
+            state["next"] = None
+            changed = True
     cur = state.get("current")
     installed = parse_version(folder_version(installed_dir))
     # a full install of the same or a newer version than the staged copies: they will never run again (an unparsable
@@ -359,7 +395,7 @@ def pick(installed_dir):
     chosen = None
     if cur and cur not in bad and parse_version(cur) > installed and good(cur):
         chosen = copy_dir(updates, cur)
-    elif state.get("trial"):
+    elif state.get("trial") and cur not in held:
         state["trial"] = False   # nothing to try: the installed copy runs
         changed = True
     if bad != list(state.get("bad") or []):

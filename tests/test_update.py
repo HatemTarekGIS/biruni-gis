@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
@@ -218,6 +219,8 @@ check(s1.get("version") == "0.2.1" and s1.get("marker") == "the update" and UPDA
       f"the next start runs the update, every module from the user's folder ({s1})")
 st = boot.read_state(UPDATES)
 check(st.get("current") == "0.2.1" and st.get("trial") is True and not st.get("next"), "… on trial")
+st["trial_since"] = time.time() - 300       # not a second window of the same moment
+boot.write_state(UPDATES, st)
 s2 = start()
 st = boot.read_state(UPDATES)
 check(s2.get("version") == "0.2.0" and "0.2.1" in st.get("bad", []),
@@ -282,7 +285,6 @@ check(installed in (out.get("from") or "") and out.get("marker") is None,
 # ======================================================================================================================
 import hashlib  # noqa: E402
 import importlib.util  # noqa: E402
-import time  # noqa: E402
 
 PUBLISH = os.path.join(ROOT, "scripts", "publish_update.py")
 seed2, seed3 = os.urandom(32), os.urandom(32)

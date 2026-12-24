@@ -104,6 +104,9 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "
 ; the program then drops an older value of its own (support.apply_installer_choice).
 Filename: "{app}\app\config\qgis_global_settings.ini"; Section: "biruni"; Key: "check-updates"; String: "{code:UpdateCheckValue}"
 Filename: "{app}\app\config\qgis_global_settings.ini"; Section: "biruni"; Key: "installer-choice"; String: "{code:UpdateCheckStamp}"
+; The language of the first start: the one chosen for the installation. A default too, so a language chosen in the
+; program wins; an installation that is upgraded keeps the default it had.
+Filename: "{app}\app\config\qgis_global_settings.ini"; Section: "locale"; Key: "userLocale"; String: "{code:FirstLanguage}"
 
 [Registry]
 ; Offer Biruni GIS in "Open with" for QGIS projects without taking over the default app.
@@ -120,6 +123,10 @@ Root: HKA; Subkey: "Software\Classes\.lyrx\OpenWithProgids"; ValueType: none; Va
 [Run]
 Filename: "{app}\engine\apps\Python312\python.exe"; Parameters: "-I ""{tmp}\trim_engine.py"" ""{app}\engine"""; StatusMsg: "{cm:PreparingEngine}"; Flags: runhidden waituntilterminated
 Filename: "{cmd}"; Parameters: "/c """"{app}\app\scripts\engine-postinstall.bat"" ""{app}\engine"""""; StatusMsg: "{cm:PreparingEngine}"; Flags: runhidden waituntilterminated
+; "add rule" adds a second rule of the same name, so the ones of an earlier installation go first.
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Biruni GIS GPS (UDP)"""; Flags: runhidden waituntilterminated; Check: IsAdminInstallMode
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Biruni GIS GPS (TCP)"""; Flags: runhidden waituntilterminated; Check: IsAdminInstallMode
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Biruni GIS GPS (browser)"""; Flags: runhidden waituntilterminated; Check: IsAdminInstallMode
 ; Phone GPS: let phones on the network reach Biruni on the NMEA port only (UDP + TCP 10110).
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""Biruni GIS GPS (UDP)"" dir=in action=allow protocol=UDP profile=private,domain localport=10110 program=""{app}\engine\bin\qgis-bin.exe"""; Flags: runhidden waituntilterminated; Check: IsAdminInstallMode
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""Biruni GIS GPS (TCP)"" dir=in action=allow protocol=TCP profile=private,domain localport=10110 program=""{app}\engine\bin\qgis-bin.exe"""; Flags: runhidden waituntilterminated; Check: IsAdminInstallMode
@@ -145,7 +152,7 @@ Type: filesandordirs; Name: "{app}\app"
 var
   PrivacyPage: TWizardPage;
   UpdateCheckBox: TNewCheckBox;
-  StampText: String;
+  StampText, LanguageText: String;
 
 function SwitchGiven(const Name: String): Boolean;
 var
@@ -192,8 +199,22 @@ begin
   Result := StampText;
 end;
 
+function FirstLanguage(Param: String): String;
+begin
+  if LanguageText = '' then begin
+    LanguageText := GetPreviousData('FirstLanguage', '');
+    if LanguageText = '' then
+      if (GetPreviousData('UpdateCheckStamp', '') = '') and (ActiveLanguage = 'arabic') then
+        LanguageText := 'ar'
+      else
+        LanguageText := 'en_US';
+  end;
+  Result := LanguageText;
+end;
+
 procedure RegisterPreviousData(PreviousDataKey: Integer);
 begin
+  SetPreviousData(PreviousDataKey, 'FirstLanguage', FirstLanguage(''));
   if UpdateCheckOn then
     SetPreviousData(PreviousDataKey, 'UpdateCheck', 'yes')
   else

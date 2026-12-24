@@ -283,9 +283,11 @@ namespace Biruni.Crash
                 if (appdata.Length == 0) appdata = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
                 // temporary.<run>.autosave.qgz (one for each window); older versions wrote temporary.autosave.qgz
                 string dir = Path.Combine(appdata, @"Biruni GIS\autosave");
+                string run = CrashedRun(Path.Combine(dir, "instances"));
+                string pattern = run.Length > 0 ? "temporary." + run + ".*" : "temporary.*";
                 DateTime newest = DateTime.MinValue;
                 if (Directory.Exists(dir))
-                    foreach (string tmp in Directory.GetFiles(dir, "temporary.*"))
+                    foreach (string tmp in Directory.GetFiles(dir, pattern))
                         if (tmp.EndsWith(".autosave.qgz", StringComparison.OrdinalIgnoreCase) &&
                             File.GetLastWriteTime(tmp) > newest)
                             newest = File.GetLastWriteTime(tmp);
@@ -296,6 +298,32 @@ namespace Biruni.Crash
                 }
             }
             catch { }
+        }
+
+        // The run that crashed, as recovery copies carry it (12 characters), or "" when it cannot be told: every run
+        // creates <run>.alive a moment after it starts, so it is the first one created after the crashed process
+        // began. Without this the copy of another window that is still open was promised to the user.
+        string CrashedRun(string folder)
+        {
+            try
+            {
+                if (Info.Pid == 0 || !Directory.Exists(folder)) return "";
+                DateTime began;
+                using (Process p = Process.GetProcessById((int)Info.Pid)) began = p.StartTime.ToUniversalTime();
+                string best = "";
+                DateTime first = DateTime.MaxValue;
+                foreach (string f in Directory.GetFiles(folder, "*.alive"))
+                {
+                    DateTime made = File.GetCreationTimeUtc(f);
+                    if (made >= began && made < first)
+                    {
+                        first = made;
+                        best = Path.GetFileNameWithoutExtension(f);
+                    }
+                }
+                return best.Length > 12 ? best.Substring(0, 12) : best;
+            }
+            catch { return ""; }
         }
 
         // ---- the crashed process -----------------------------------------------------------------------------
@@ -843,7 +871,9 @@ namespace Biruni.Crash
                     restart = form.RestartRequested;
                     reopen = form.ReopenProject;
                 }
-                if (!session.Ready) worker.Join(5000);
+                // closing the window does not cut the dump short: the window is gone, the writing goes on. A disk that
+                // hangs must not keep the crashed program in memory for ever.
+                if (!session.Ready) worker.Join(restart ? 20000 : 120000);
             }
             catch (Exception ex)
             {
