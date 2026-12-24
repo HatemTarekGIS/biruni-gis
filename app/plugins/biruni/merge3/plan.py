@@ -20,6 +20,7 @@ from .model import ASK, LATER, OURS, THEIRS, Merged, Question, State
 
 PAGE = 500
 FREE_SPACE = 100 * 1024 * 1024
+PER_FEATURE = 4 * 1024           # of the plan's file, for a feature that changed (2.4 KB measured on parcels)
 MIXED = "mixed"
 BY_LOOK = {"shape": model.FOUND_BY_LOOK, "values": model.FOUND_BY_LOOK, "unsure": model.UNSURE}
 
@@ -184,10 +185,11 @@ def build(source, spool_dir, feedback=None):
     in ``spool_dir``, raises merge3.Cancelled when ``feedback`` is cancelled and leaves nothing behind then.
     Memory grows with the keys the scan returns, not with the features."""
     os.makedirs(spool_dir, exist_ok=True)
-    if shutil.disk_usage(spool_dir).free < FREE_SPACE:
-        raise OSError("not enough free disk space for the comparison")
     _check(feedback)
     scan = source.scan(feedback)
+    needed = max(FREE_SPACE, PER_FEATURE * (len(scan.theirs) + len(scan.added) + len(scan.missing)))
+    if shutil.disk_usage(spool_dir).free < needed:
+        raise OSError("not enough free disk space for the comparison")
     store = spool.Spool(spool_dir)
     try:
         return _build(source, scan, store, feedback)
