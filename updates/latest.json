@@ -1,5 +1,5 @@
 {
-"expires": 1802023290,
+"expires": 1802025796,
 "files": {
 "__init__.py": [
 "daa72be6b7bc917c4355db40e16293ec753394afd11c6dc34c36f25bfb6e30cd",
@@ -610,8 +610,8 @@
 23730
 ],
 "commands.py": [
-"cc1868f9f64c98e132ef10afe96fac72eedaadcef9c0afaf68e82e53759b7006",
-73746
+"7fd0748e08bd4b9ca29cc6a94381ec1ea0ec3aa0585b930c10ffc8ba6e0b48d8",
+74612
 ],
 "conflate/__init__.py": [
 "07e2e240364679ea0e5f0b35acff602dc9f00adcc744654470dd27f966974576",
@@ -646,8 +646,8 @@
 13708
 ],
 "coverage/ui.py": [
-"00ad2330a730c149f28dbc76ae9f1c3a6f6d232517e9150b3a2ec27e0b1cc145",
-9309
+"8f87fa2e5a95228cd9e9f74900404eb49a59184e0ad3aaf30d4efbdd5cd73f50",
+9718
 ],
 "crashlog.py": [
 "e960bb87481a6cc2e16c5a4bde2a753122dc0be399221ec0469dda0374c8d715",
@@ -682,8 +682,8 @@
 8118
 ],
 "dashboard/builder.py": [
-"717a281e6f17c245412daa33c0af37d35da4202f8ae296f84fbecd77f0f87a27",
-71527
+"daf8bb226f10f7d225ab074e5e38cc6c660b47ddf9f0eab22c29b0595bbf8627",
+72989
 ],
 "dashboard/cards.py": [
 "d29cba1d9222686ba457059a89457be8fa77c4c9f7baebbcb2302a055fa5e93f",
@@ -706,12 +706,12 @@
 17588
 ],
 "dashboard/designer/dialog.py": [
-"80e728a71a200b605d2a2cbd996bafeb230a1efbcf3d78977c5aa0497da9ddf6",
-44180
+"a06e91b66a07ef1e9dcb45daf5a70a69b4f55c10a1f5a957806d812f6b9503f9",
+45039
 ],
 "dashboard/designer/inspector.py": [
-"6dbb0c0323738e6f8c5cb2b40cbd7c9e685753aa94ae16ce1ba40682fa213faa",
-27922
+"96accbb6a9074cc9d4b62334e7933643fd526fff6e0ec7263ff7806df9b8abf8",
+28096
 ],
 "dashboard/designer/render.py": [
 "8e5077f9046dbdf3b0fa9db24258ec3ec78219f9502e481e4c107300589565dd",
@@ -726,16 +726,16 @@
 7364
 ],
 "dashboard/designer/work.py": [
-"4a45239055776a3902a6719887d6859d883d66af97a00276df669eb13bcfd76b",
+"855a4e0b9021aa6f37cf97a670987f65fea9dc9423211caedbc5a11cf047b663",
 9110
 ],
 "dashboard/dock.py": [
-"11ca6aba927f5599904c3cf72528d5892898936043cea2efb22ac8913928c7c7",
-37328
+"405e0fcb531fd2b22a21100021f914f1e8cc45ea3f4836a4a27b8359d2840b45",
+37624
 ],
 "dashboard/ext_accounts.py": [
-"4fd18b7753e9d924d1a0b3626b52edff62cf60ffca4170e3e221d7f8febea12a",
-24186
+"45dd0ab3e5490764ff35ec870357515fc8db6bbad97204e7696fff7c1b0d183e",
+24218
 ],
 "dashboard/ext_guard.py": [
 "e61fe8345662fbed6b35fa019561872f5ef2f8545a87ef794548b3c7292677bc",
@@ -754,32 +754,32 @@
 22920
 ],
 "dashboard/ext_paper.py": [
-"bf81dab6119e28f8fd51d08b1ad459d48c650419c308bc2f52c73d37c773157e",
-79381
+"6c56efd5a7bdf27f365a2251cd21914859e012f83d2c7dfab2cb71234011a150",
+80587
 ],
 "dashboard/ext_show.py": [
-"eb3d08daa7f5e2af1c98ef257ec8930a53b612de6ba4367309376d20da232ed4",
-57286
+"62021b973a33a6ba84e51fd3781d14ce59e860719169ff4853e85acd00caffa2",
+57472
 ],
 "dashboard/ext_sound.py": [
-"795edb00b3049cfca9b0747b5c94e1e1b9133ebd1fc4f4dade37f71f80ee5136",
-27027
+"dad0f870234da1b627ec54953f8b3beaa80bdb10ff1805afe8bab831f665b1fb",
+27151
 ],
 "dashboard/film.py": [
-"8cbcb972acb1365bc4c8f256d6bcdf5bbf2f0c7d53a6a293e442f5557e0a05b3",
-7058
+"524ad85cf0b497d05b6e43e133a8f4e817bf260ffcad585166ec5f32274fb4f6",
+7364
 ],
 "dashboard/forecast.py": [
 "3b6c0cec83e8adaa6ca70c0ce0463dcba3f96579c1fb8b096eb47871717c5463",
 6312
 ],
 "dashboard/guard.py": [
-"cb4da0cfe2ee073249af4f97677bf589faad7e6c3bed8334e83ec9c0fe1eb819",
-12573
+"23b5310e160d66a01cbf6654ac672e7fdb207af2537c703de0d2766114a4a652",
+12778
 ],
 "dashboard/host.py": [
-"7fc4d896a0be3ac1b245d2613b5d3e3c4ab1808a83634b9eeed150751f12c798",
-5222
+"7324b609931acd08fad4459742479f696269a2a492f7774e61e177d5b75b7de2",
+5627
 ],
 "dashboard/mapdata.py": [
 "f9387090cb28c7c74afdee080bee0294df83b218b6704b72dcffcddee6ad536f",
@@ -790,8 +790,8 @@
 3742
 ],
 "dashboard/model.py": [
-"47e6ac641cb0d467d67e8cb6f9a0e53d463a84a4ce8d085713d3bd07710bf676",
-22277
+"cc01a3ae8de1d275672935108fe5b2c1f766fa78fcffb9d8d8331e60e9cd1345",
+23081
 ],
 "dashboard/multi.py": [
 "c7e960c06f28ccfcb82010b7ce7deb3961525c6fd699f8f0de7b7898e16bbe61",
@@ -802,16 +802,16 @@
 9252
 ],
 "dashboard/page.py": [
-"5abb023ccac3b922cffe79116aef5e811b35eaeb019d3bb04c149c805683020b",
-135884
+"f16aaec6a08b3736ec509b08c3259870a98dcda36faf8eb0e02b777877ffd8d3",
+136982
 ],
 "dashboard/paper.py": [
-"8ab86ea22d313deea4f9479dfecf1ef032b0eaddfebe592dc692d652df17c633",
-29902
+"6795567f94bd3ce216a0fef5adf944ff19f0b8bae5c927cd3432a3d362a1f544",
+30715
 ],
 "dashboard/photos.py": [
-"4cf3e90a766f2db78553884f1368a06d450ec6e9268b49908169e68f9fc7d094",
-5190
+"6b1919cc577c6e487f004eb3e389307b1c9670d6bd4425d6b63ce4e80ea01f48",
+5264
 ],
 "dashboard/private_note.py": [
 "da43a32faf663b7be886507e9026afda35978f11c2b90e78d44ede5ea73c371f",
@@ -822,8 +822,8 @@
 17464
 ],
 "dashboard/pub_build.py": [
-"5de8ff27ae60e8346eed0144f494b33fae82b866abcb0838187599d9e4e0c1c8",
-30062
+"1eecb998abac9f868078988d7667346b49adfbbff7e61d76e1a0c96e07933324",
+31568
 ],
 "dashboard/pub_dialog.py": [
 "b7fb50c79d4e847c00127b94b2b96661dc810a06eac2a605442901463d286436",
@@ -838,20 +838,20 @@
 3540
 ],
 "dashboard/seals.py": [
-"d136b5c5c6a75fcbdc9d36d79c45b40a033eb230d564ee9a481bf112c4c65b36",
-6295
+"ac06ba7e80439fde9ea58896e77053d2cf3ba421cd7f41bf35b632b2b5da0e40",
+7055
 ],
 "dashboard/server.py": [
 "2005e61cb5b744a8242250b002957de85755e61a4f902cb8a85a014deaa360c4",
 21576
 ],
 "dashboard/service.py": [
-"63b0db4046e47531d894507fbf18e4a27dea25bdd1a4bb06c47e40578c24cbee",
-22765
+"10da0f1ec38ce5550bc66dd3f8e0cc44f05cccb29183ef080485952b0b0342a4",
+22874
 ],
 "dashboard/sharing.py": [
-"a2bd6a162864f76ff1d388c6dfd228e392617cca33aa68bd32887d095ee1cc9d",
-4512
+"56b15bf059f8364f59cd97a6337fdf0cdaea7e883f9a33ef0ffbc9ecdb8fad68",
+4644
 ],
 "dashboard/showkit.py": [
 "693edcd2f5ff495f42cb23dc95e4bba7ee96e101f4f2f3a21cfa4835b01baad1",
@@ -866,8 +866,8 @@
 4598
 ],
 "dashboard/templates_catalog.py": [
-"d4d17cefba01fee6c3373db6ccd76265f918565d8c3bf7ee4a7ece2e26bc7204",
-35842
+"b4caa9b04c6bd9f7175629c18d4c47e494a8603190ab682ef6a10bcb635482de",
+36958
 ],
 "dashboard/wall.py": [
 "1e5cf7016537c85144cf888726feefe8e7ec3ba58d33c297937aae9235316152",
@@ -898,16 +898,16 @@
 12640
 ],
 "diwan/dock.py": [
-"bd16df9dc8665d7fe15b57c552df58a45ae9769cd9f6cf147fbdf5f0519dca07",
-29939
+"c7261bcf3eccfcda429f9ba28f6028b7d116975bccaff6114714d08fdcae56a0",
+29978
 ],
 "diwan/live.py": [
 "68b770117aff9ba25188fa56b38aa6a59cf442e0f8a5766e732e49e6f0afa9fe",
 3643
 ],
 "diwan/store.py": [
-"00406ef33fb13618f6f80f6ab6b41ab6b7903eb3de697651aa2cd1458f4de6fc",
-41702
+"01dc561bc561c71718d298b1ca28faaebc85b1f6315b3a8072fd0d9e1f69b444",
+43560
 ],
 "dwg/__init__.py": [
 "7b65626fbf6e3fbb0357071e8c6fdbf0b6d7b4bcccde8a61153410ee6dc0f232",
@@ -918,8 +918,8 @@
 10199
 ],
 "dwg/import_dialog.py": [
-"f9286ebc2d41cb38c5ba5b63019532bff0cfefacb0f418d88360992dc6882e9c",
-24780
+"df7b79dbffa051022ed254e33ff9911b5a69ff0c5bed1d6e5c048411ad7e9662",
+25031
 ],
 "dwg/ui.py": [
 "c51f27a35db6b80a64e675ce397e0c8156d08bdf381259444a3645a59c2fc203",
@@ -1006,8 +1006,8 @@
 14877
 ],
 "engine_pages.py": [
-"4e449de42bbd52315e8e8978d3cf9a9a95b46c9169eb1902db4c075588bade58",
-3664
+"a3c8ac31a5c312e1af333cbf52d94315ad3693075bbf9372eabfdcfd39c23d3a",
+4788
 ],
 "engine_texts.py": [
 "e830b35eccd5b67ce8ce8ecdca6c9db52182c8ceb617462892b7dc4af17a46b3",
@@ -1638,8 +1638,8 @@
 1206
 ],
 "from_pro.py": [
-"75a95190c0664afee7e5235eb61a4c3be81048b87e95bfda736259ffcf3dc46f",
-17702
+"42bae8bb37dbe0c34ea1819ac14872954a631486379cf84a0b865e4dc9b9173e",
+17778
 ],
 "geoai/__init__.py": [
 "cd47cb148c8de35ed28915605bce4fb83f759c3c7407baf6008197f6af2a3c0e",
@@ -1654,8 +1654,8 @@
 9800
 ],
 "geoai/ui.py": [
-"57c8ad14f0e1794331ffa7adbd43087294091590f3cd54fce39f21f93c51078d",
-17832
+"f1f0f5e6548f8210158f6c4f34abe93f186742f9e0d54e0ff635e55aea121cba",
+17888
 ],
 "georef_pdf_ui.py": [
 "27c15d42d056ed948cf7db297815044a4d7aff921d9158784bbbc35a7b67c753",
@@ -1802,32 +1802,32 @@
 7907
 ],
 "i18n/ar.json": [
-"4abf8c3f0511b367938d907ce04cfbe5f9421d905f19fd3a3287cb63ccfe0204",
-1518829
+"a4864cf93e34e403e4c66cabbceb0b71ad1f896a64c402657c91ec2905dcf37b",
+1524298
 ],
 "i18n/es.json": [
-"680dcdebfcba2636ec2156119b58b0a2569c7abdccf564b817c7f9cec254b484",
-1273183
+"f763814cdb2a11c491c1b9dcd1235ec938fce5fabdc97d9fe419e8f79f69d962",
+1277819
 ],
 "i18n/fa.json": [
-"5950c57db0bdf8a8da030ddb304be7e11e2a71e5320abbc85966ebb6853b6f92",
-1566718
+"8927dca2a0c3dabf8bc8a35a4d488fc3fa5a3ae541c16b3df43a197bad553c6e",
+1572382
 ],
 "i18n/fr.json": [
-"1d6dfbbcfe26f84654bfecb8634d48494117bd92cbd978605b0caa51ea209865",
-1317437
+"722aa1eb60af502b429ecced58dd4cddf3f20b56f3883df6488fd00c2e050f0e",
+1322196
 ],
 "i18n/pt_BR.json": [
-"59820a0537d6b7fa734041d6e3e599ef85ad0fb3d5377aac3c325e85ad836813",
-1266282
+"0f0af37a82ae5f1d84e05d4ca3272c3dfb5ffc68b8a915cd0f1e78cedcfdcd06",
+1270874
 ],
 "i18n/synonyms/ar.json": [
 "0789ddf571bcf204852b08e09fccc9aa9e44863cd070e2849c7a5509e54e633d",
 91752
 ],
 "i18n/tr.json": [
-"09a4043ac8e457110590b1c4258991d1cde43113dc0a9769d768d6e1bbbf3066",
-1259774
+"581a31012e7ade394fa40f7b4fd46745d3c63d6c0131db01c72440ba93770d4b",
+1264341
 ],
 "icons.py": [
 "c9290dc8170d79b435b4bc1e9e3ff53789c5879bbdf5c6dbe958970cf6191dab",
@@ -1850,8 +1850,8 @@
 16801
 ],
 "identify_ui/htmlclean.py": [
-"f642cc39d65b4f96243c1c9439438d585a9a471b433d2650261c0e1e5e582b16",
-3907
+"ed190dc52a8cfb11038b9b9ef7dea029e116c793f76103dd6e388e3b2839c341",
+4273
 ],
 "identify_ui/htmlview.py": [
 "7379e7f7d36541e3ed0b4e1d566375ff21865dda46f8de1e5d5bc7c18ed91fe2",
@@ -2226,8 +2226,8 @@
 37557
 ],
 "mapservice/dialog.py": [
-"a7ac7a6122a1ae93ac6162db84fee42df11b2d900faf30b7855e4f53e966f824",
-12339
+"3b63019355d634c07b0bf60781096140fa64f78bffdc3c5a490e24ab3d59574a",
+12426
 ],
 "mapservice/ogc.py": [
 "85907530b5b3541934fdaae9cf4cc007d47986d6fbad4b132693987a47d92f5f",
@@ -2394,8 +2394,8 @@
 19349
 ],
 "peer_review/ui.py": [
-"78ae0488c1e9b5c54e7d7b94fcb58a149859f7ef2e0233e1338cd36a510e9faa",
-33174
+"fb7555c63b847607fdf4726bb4adf53476b5f7cb3dc88a3a5ee52a17f6176542",
+33239
 ],
 "performance.py": [
 "5cf177714c13a7ba04ee4dd077e9cb1b1a6bcce006d6edb0a8015f91b5badf27",
@@ -2502,8 +2502,8 @@
 4316
 ],
 "project_ui/base.py": [
-"2405eaa55eeeaea922dd36d533c4efb775fb3d29943e92b3c3f55e1aa63c04d4",
-11589
+"a1ba49d6ac86226d5b72486eb77d00143938db563a0a7cb880c810519299d38c",
+11856
 ],
 "project_ui/column_keep_ui.py": [
 "98332a485ae03229696504292cbc5e182b0eb16613f2bde8e9b1e53704b71e04",
@@ -2514,8 +2514,8 @@
 28128
 ],
 "project_ui/health_ui.py": [
-"32f73c113089e181cbd9e7a33c660acd73c4f74c79370f78b8986df0e9dc6b37",
-18923
+"660343fb3f8d15d6ae3ee6ab3a10ad64a785b1c551b2220746ba591f6fc0708f",
+18973
 ],
 "project_ui/history_ui.py": [
 "5189a58580ad83e823b62f56b3c82c5c43c1bfd4d3703a82b0a9ef76e96919f3",
@@ -2570,8 +2570,8 @@
 9875
 ],
 "pubmap/dialog.py": [
-"f50dcec02dbd7508954b07c2bbe941b05271b6e9dfd5a3a25322ff8c38980e35",
-25952
+"4f54593f96cde0529c8065cea99838cc1dd2d1cf064bd6cffc952bafe317ce8d",
+26002
 ],
 "pubmap/gdrive.py": [
 "223e7b80e91d12678eeaf1b9a281014068d5fb08151a738d731f96e7ee528e16",
@@ -2678,8 +2678,8 @@
 14147
 ],
 "regions/custom_cadastre.py": [
-"61ddcb9e61d25a63407bb0b3a5881a65fe99324f06159274a0c067554ae5289c",
-29626
+"7642cde09f954779a780ed80072411fb3d5f7c6a7e819d17c79e87d2e0628250",
+29773
 ],
 "regions/detect.py": [
 "30eb3d68415af82e782951d44e0d283f1f1485cfa45c16796e7c041bacbd7a0e",
@@ -2722,60 +2722,60 @@
 3362816
 ],
 "resources/engine_texts/ar.json": [
-"7c4536fcde775d57b929bc6e5957c7b1228d5a7f6d31fd52411489793220f853",
-2242529
+"4ed4e2de117490ff23ab98963c59b4ca9c4a0167f25d1cf12c9ef1334d303504",
+2195716
 ],
 "resources/engine_texts/ar.qm": [
-"5a6a8ae52c55474d6b42d4c2399c51072a892050a06cd03fb5191c717b6a3b68",
-2588951
+"f9f4c7b8cfc4ba3d403a88f48eb2386330111fdc70a0a72812bfc52cccb2ef2f",
+2517266
 ],
 "resources/engine_texts/en.json": [
-"b43e7ff4a2d36d00922451db27aae4a0786d2f7b17f876f9fe7e56b712bc0148",
-56940
+"a3915191651abab6752c915912225d8cceaec595a071b9146e1da10826492f88",
+57094
 ],
 "resources/engine_texts/en.qm": [
-"4d05fc8046127e1f270ea359094fdb5b52be6af8409e6c2293e80f583fa62277",
-87243
+"eef2dc8eb23c9b096cc196861f1987530260a656187f1ed3f92aae9408ed8c98",
+87523
 ],
 "resources/engine_texts/es.json": [
-"737d93c066b2a14f77fa64c85384c3a8f38300f37327f84f6c8666a470e5ed0b",
-59999
+"b7183e399b1ec50aa031844c846085205367b3520f1f7c10ad1ed09df8f3490a",
+60182
 ],
 "resources/engine_texts/es.qm": [
-"897f2da52c4690c0219e7f93c3b7b59e7e8f3a4b43f27abbbba8f4efb9c98517",
-92588
+"81e74e57c9cf2b393abccac82a000c6979afeec4fa963b57dca39964ad6c79f5",
+92920
 ],
 "resources/engine_texts/fa.json": [
-"b43e7ff4a2d36d00922451db27aae4a0786d2f7b17f876f9fe7e56b712bc0148",
-56940
+"89b4b2858ae2e01ea57b80abe70f9c78592d4a3e60924caee4eb752dcc9f987d",
+57141
 ],
 "resources/engine_texts/fa.qm": [
-"4d05fc8046127e1f270ea359094fdb5b52be6af8409e6c2293e80f583fa62277",
-87243
+"93d964fe0ba465478833cf81836b148e11be68c65bc277dca98308b059f5bd21",
+87515
 ],
 "resources/engine_texts/fr.json": [
-"d4ab872236d368e73f807e74e1f7706643f1159b8b11c3371596646bcb713090",
-60736
+"4639843fd84c9f319574dbad1f19c8ced5cd21f13808f046f483bbbcba375380",
+60921
 ],
 "resources/engine_texts/fr.qm": [
-"ae864a1c9c151b76a57b2aad22469aa0d1a092ed8def32e20db14b1b2870ae89",
-94172
+"61749299ab0460309ed27438a0cd242d72ec63223bd83a943982e1944070cb28",
+94506
 ],
 "resources/engine_texts/pt.json": [
-"85431ce541669671fef60b8811f4744fc8effcca8c60af1673b70e1438e5d169",
-59136
+"d090d85cacfc75209e944bc5f42acdfe1f7e98c294590d20238204dd559eeac4",
+59313
 ],
 "resources/engine_texts/pt.qm": [
-"dbc4315773ee0b3166b63541e7110c7384ec85482aa4ac3ecaec5fe25f523354",
-90759
+"357f5c4f99b07f4fb8b6f748baa63e845df0613115fbe3226f00876c1ef9fdd7",
+91077
 ],
 "resources/engine_texts/tr.json": [
-"3d8a42615a8c97d3eb16581d42ce33ba974290f7c910b43d310755f39ae5be1e",
-57305
+"8323d8f82030e569f3bd3a2ebb368a678c5e42b219af9ed2a07cf6cff74a06e5",
+57482
 ],
 "resources/engine_texts/tr.qm": [
-"8aa363a8223bdd0830384aecf427edceba80579a9b1fa14d9cd6ae0b90e996b0",
-87443
+"a9e4d1c37fac11c014966500ebd98f27b6af5ab93b4c24da9f5ea06192f7f145",
+87747
 ],
 "resources/engine_theme/3d.svg": [
 "64a4c3d4e9c7632ceb8696055ef4aaccf5d00fead3750e8b11924f417ec78352",
@@ -9366,8 +9366,8 @@
 59227
 ],
 "share/sales_map_dialog.py": [
-"a4cf483de097be272e452a04d0e8972e3ed697315644d6df4f3fa424d9877e0f",
-18151
+"fa008784712db079cc30bebb558740dd0fe29b3836806fa492cd55624c28f57a",
+18188
 ],
 "share/styles.py": [
 "e5b333656f0c486600d55ca164cb63bff28bed36546c210933eadb52615c2b72",
@@ -9418,12 +9418,12 @@
 27932
 ],
 "smart_table_dialog.py": [
-"dbe38d45d63afdd75c66b1845e0d73f31d2fe85b5eaefb03d0365e1cb2bab1df",
-21835
+"11677c17e6a07bc1882f2477c39409f190defa97396b5172a10173a44bbf5394",
+21884
 ],
 "spatial_filter.py": [
-"bb9dc628b6ec5ebc18f0a10502b6340c3bbe4d81cb1505ef571c272f5a7845ed",
-13498
+"db13d42e3d2ff381a57418d7e923dde3c76a3bb76b3ecc2d9635e2950de7dda7",
+14036
 ],
 "spatial_stats/__init__.py": [
 "e6f152d2f938c4de984e8bc2bb4e7bc2914e65135012d9ef6235ab6dc7816901",
@@ -9550,20 +9550,20 @@
 3061
 ],
 "stops/model.py": [
-"dd075bd0f766fe4c2dbc2d9ff9d3f9bf2df26b93eb0c08493410f306e269b3de",
-46172
+"bd7af720c196e40200d46f287683389704a65395b3b87944e2bbe308e78f7217",
+48562
 ],
 "stops/pane.py": [
-"0c42be0bb952a905bd5330bb27ae1f790031743c09c4e2e7411155a36365a052",
-28301
+"0dc2e029676d8387e5b9e2bd1e4b99571bcead5e0c7513557aa38ac610074540",
+29755
 ],
 "stops/stoplist.py": [
 "3ba49d1d6d58d8e343fdf8e717c26853e0e2ac1f556d3642b93068fe5847f4d4",
 28949
 ],
 "stops/tour.py": [
-"a4d20b93d30d82a403394b726678ffebab604ec3e3a93edee547b83dcd8c89d7",
-7154
+"dcaf50568a9b752584c81bd0117af3b58757ba121f7756ddc7d2b3aa82d759aa",
+7808
 ],
 "stored_layer.py": [
 "70e06fb75bb4921a6ae365b5ff85e8691ad1cea70c8bb52c35bcc1c73ed58c9b",
@@ -9574,8 +9574,8 @@
 5222
 ],
 "style_ui/apply.py": [
-"48d04c683eaf9d718961aeb2acc304bcb1c3a9fbb9e45365c137da0516f5f0a9",
-16373
+"e6a646b93a120238aed58ef53df6663466ec02efde1747f113e2df6e7aba1f41",
+18728
 ],
 "style_ui/cards.py": [
 "8d243c1565c83c859683d1132cc072b834c5e6f508c78d83a3e1b82a47934e96",
@@ -9594,8 +9594,8 @@
 2312
 ],
 "style_ui/dock.py": [
-"85a28d9cebd52ceeef794f6ca8655445a56a7b7e6945c647ce27e94bafd153db",
-40345
+"7cc08c656ddd8ba6d0f49cc35931021b937a0cd32c6a26edce25c17b3b035c85",
+42467
 ],
 "style_ui/guard.py": [
 "beea7081e14091331705185899a1a1d12f784281ae8ed727ca1ce785418b2eac",
@@ -9642,8 +9642,8 @@
 11143
 ],
 "survey/cogo_dock.py": [
-"c2fa7331949d80298d3a9b19b98d62c5fd89d0f75953c79bcc839f9dfd114921",
-20180
+"f38be992b9117713e9855e8f0a6564bbaf24b03457ca87d27b7143d2e9e38347",
+21024
 ],
 "survey/cogo_geom.py": [
 "19073e4cf73975b7cb45475b5ded442fc9935e4e3647d443e9e5df01d8ae2fc3",
@@ -9686,8 +9686,8 @@
 140
 ],
 "tables_ui/aliases.py": [
-"32d0acaa8603c5b3af76ebdd1c0d591b3d7fed3daa89d42b6b2ea8109af4df3e",
-1927
+"8e49b27ae866d873dfcb54aa4afbfd3bcb4339d89457c1d6e43a7731a7c5b7d7",
+2139
 ],
 "tables_ui/controls.py": [
 "d20b62dc3ee2e98c2a86c7f263b61182e11e178d0ad90fb2a5f123c60f9a0ab1",
@@ -9834,8 +9834,8 @@
 18109
 ],
 "team/timemachine.py": [
-"9e735117ecc3e5f9f9e325fc992daa47ce5ad69f8fa0701acd0fae1c2f9e36a3",
-11546
+"55fa189e6dc0b6b00661bb42355b9cdb3bf9ba2bc8e34c679ee8d3a27a1cb884",
+12364
 ],
 "team/wire.py": [
 "a50ad4e265afec6783f8d70942443c41394cd922aa1b5c3bbb6fd10d2e723ce1",
@@ -9850,12 +9850,12 @@
 6993
 ],
 "team_compute/jobs.py": [
-"ccfafae4a88525ba4f422059f6b5f822442aca93a2aeaa0ef4b2f6b1da501afe",
-19594
+"32de57e70a31789244cd54b9b1e110672ec3446aaec49927f8b93becbc647f55",
+20193
 ],
 "team_compute/owner.py": [
-"ab799d5644954bb7c2ea8dad4522afc11e3c414697698b13f6ff63a243c3a753",
-13358
+"85b3ac081022f34ce688eee12916666cc3981d6299fb4c15d5206d59fb8082aa",
+15600
 ],
 "team_compute/runner.py": [
 "c8a1deca919faa9d044c519adcb156e242fcb2cf7f956d629214de91d8ae26c2",
@@ -9866,12 +9866,12 @@
 9059
 ],
 "team_compute/ui.py": [
-"6ed4e6efcbbbf05fed106d85552f1da02633295e808cb873ef18a14e56002241",
-19814
+"d635ff20a4543ff189fa0ca07b62581a84d6d3775d41c9df12c7dbc1295abe53",
+22215
 ],
 "team_compute/worker.py": [
-"2c399339f02d1828a8d1c9eb77b610596d9ae957dab5981f78a6cc8e70e52460",
-9953
+"cdb1613fec4a763c423cfa3bd8d54be2503affef93f6f69473cdf1c9aaed3a05",
+11477
 ],
 "team_vault/SPEC.md": [
 "773462fa2d5177951dcc9d148567008e95a1aff09ab16cf7ed39859f8c8c3721",
@@ -9886,8 +9886,8 @@
 40340
 ],
 "team_vault/net.py": [
-"9083e9b2d5d86857b8bb590e3a6d8409c8c640a2ac0bf9a682d780e82c9067be",
-40850
+"61d8a1e5069f24a264d98c7752b3b7f31434b8d70848ab3cc038cf6ff37fe666",
+40985
 ],
 "team_vault/rs.py": [
 "90fc90eb98a714e0b35ab24b4f60622181d4913a5e858614ee6de3883b59fc7d",
@@ -9902,8 +9902,8 @@
 6141
 ],
 "team_vault/ui.py": [
-"b3732c1cba73c9eb3d2fbc3b4a3e064177deecf17aece81522a1f4331505ee0b",
-24262
+"44ef02f25acf7d085be4f1da0d3e6753f8988678f57cc7f62782fa395cdd13d5",
+25764
 ],
 "text_encoding.py": [
 "a6fbd105645fd92c9446843fdf0f58cf1014639be4e16e731b275f5986c1350c",
@@ -9914,8 +9914,8 @@
 15036
 ],
 "timesheet.py": [
-"11a43fbae711483a309a4eaf198d7325a9c0db34c8da7be70acae7c5838cd4b5",
-12426
+"0f2937a3e44d935284b65649ac99a290ade1c9e9e33cd3e48308905914e18bd9",
+12518
 ],
 "tool_guard.py": [
 "efdceb789a2fbd9ce8030e4acb5a19067cd5be35ddcc7eb2873a317b8439d49d",
@@ -9934,8 +9934,8 @@
 26911
 ],
 "tracking.py": [
-"bcd75f4de880809a0680793c32741323c645881bfda02207c5dbcdc598fd1e54",
-35429
+"2eaeb57f0b9570ffcd397a48daa0823681a7eba79fac52ff85b6c4f7b989cc12",
+35824
 ],
 "trends_ui.py": [
 "fbec842d55021416fb62fb4bfd9edcf6b454f29a49aa3bded37ca3ba6a8ddaf0",
@@ -9954,8 +9954,8 @@
 10064
 ],
 "ui_kit/chips.py": [
-"6fb222711c8e210af7ef9ba545983c3995a9e3297bd103861f3e4ebb362febd6",
-11754
+"12d08074f57dd3eaaf4509245b8f7e94a1dd41de4d49455c3cfdcdc9690fa217",
+11944
 ],
 "ui_kit/count.py": [
 "417eebc9ee696a9c45dc34ec6e8204b4b1f0695c98f39f8e11042478ef2e4557",
@@ -9966,8 +9966,8 @@
 12327
 ],
 "ui_kit/dialogs.py": [
-"2ea6d468a9e76ebabb79e3bef59ad320cc475c1c948795edcf6bd68606c76b22",
-976
+"4aed60d60f64a09c5cfd991b230e6b5daab04f6c069f08c8cc0b9dab7d17682b",
+4314
 ],
 "ui_kit/dock.py": [
 "df125ff568591f98f2ffdb1b4dde309a7c9ea1b2f7ded33028e36918ae67eb88",
@@ -10062,12 +10062,12 @@
 3017
 ],
 "vault/catalog.py": [
-"bc4b9a30468cb01269c7eb0cf1d2f93e060a1606e442aa00a0a17ee7c6871155",
-17380
+"55ca8b70dd8c5af7070ef1071aa5b2bf5e0f9ac70faa594b80ca87c1136b2116",
+17601
 ],
 "vault/dock.py": [
-"31a0df42afca71008756432e2ff73b4ca6e456965875e25fb2c4da595c0e4219",
-99597
+"11ba1a43322fc14f8fd0645e5bcd186ae35c616f7d3e4c96633008cc093d1c7e",
+99519
 ],
 "vault/kinds.py": [
 "6964767993ab395a9424f587d8f31876b2fd8fe8fc38949a680f71f1272c8bd3",
@@ -10082,8 +10082,8 @@
 13458
 ],
 "vault/thumbs.py": [
-"7e1d4de67538efe491325174f5c9cad72c5f0dfe8064ef47a8d36927a9f0f737",
-10590
+"285bee2d2f76e4b0ef251c9e7ca82e7fbceeed1a17bd392a0b7c325b9d4c95a5",
+11072
 ],
 "vault/usage.py": [
 "78e42288cc508b594329fd37a41a7683dd00bcce7699757f4566d8a1fa0507ce",
@@ -10102,7 +10102,7 @@
 12211
 ],
 "version.py": [
-"861f2134bede49a9a7354441d10460cffe9fcba34722e5398212c256bef0e84d",
+"ffb0cc400ed64b9f0a25b073410d33d99c9db6ec58c1bcf7f9637fa3f412727f",
 2023
 ],
 "watermark/__init__.py": [
@@ -10138,8 +10138,8 @@
 9671
 ],
 "window_skin.py": [
-"8f1ec1efcffd2a3016562d9a2b80a1e95d421d2041de96d8b766bc5ce005c844",
-7087
+"a496c8454b0d90c41209dcdb84fed0308dd6749872a8e756ca9c1984bcefe856",
+8231
 ],
 "workbench.py": [
 "ba80f7a4fabcaa82c3da596e2c2be31155d9d848c0a6e081b0f657388d1eb3cb",
@@ -10148,10 +10148,10 @@
 },
 "format": "biruni-update",
 "notes": {
-"ar": "استعادة النسخ الاحتياطية: تعمل الآن مع المجلدات داخل C:\\Users ومع الأسماء التي فيها أقواس [ ]، وتختار تاريخ النسخة والمجلد الذي تريد استعادته. إن كنت قد جرّبت الاستعادة من قبل ولم تجد ملفاتك فأعد المحاولة. صور الميدان: مجلد النسخة الثانية يستقبل الصور السابقة أيضًا، ويُصحَّح وقت الصور إذا كانت ساعة الهاتف خاطئة، وتعمل ساعات العمل التي تمتد بعد منتصف الليل، ولا يُسجَّل في النموذج تاريخ أو رقم أو «لا» لم يكتبه أحد. الغرف: يعمل البرنامج بلا توقف أثناء تجهيز نسخة عضو جديد، وتُقبل الأرقام العربية في رمز الغرفة. الخرائط: الخرائط السداسية تجمع قيم الحقل، والقيم السالبة تظهر، وخرائط التاريخ تُرسم، ويمكن التراجع عن تغيير الألوان، ولا تُستبدل صفحات كتاب الخرائط التي عدّلتها بيدك. البيانات: فحص قاعدة «قيمة غير مكررة» صار سريعًا في الطبقات الكبيرة، ويُحفظ مسار GPS في ملف بجوار المشروع بدلًا من طبقة مؤقتة، وتُنبَّه إذا كان التحديد المحفوظ يذكر حقلًا أو طبقة لم تعد موجودة. تتبع المركبات وصيغ المساحة الوطنية وملفات GNSS: إصلاحات في الدقة والرسائل. مهم: النقل المشفّر بالضوء بين حاسوبين يحتاج إلى الإصدار 0.6.6 على الحاسوبين. ولا يمكن تنزيل خريطة OpenStreetMap للعمل دون اتصال لأن شروطها تمنع ذلك.",
-"en": "Restoring backups now works for folders under C:\\Users and for names with brackets [ ], and you choose the date and the folder to restore. If you tried a restore before and did not find your files, try again. Field photos: the second copy folder also receives the earlier photos, the time of photos is corrected when the phone's clock is wrong, working hours may run past midnight, and a form never records a date, a number or a \"no\" that nobody entered. Rooms: the program keeps working while the copy for a new member is prepared, and Arabic digits are accepted in the room code. Maps: hexagon maps add up the field, values below zero are shown, date maps are drawn, colour changes can be undone, and map book pages you changed by hand are not replaced. Data: the \"unique value\" rule is checked quickly on large layers, a GPS track is kept in a file beside the project instead of a temporary layer, and you are told when a saved selection names a field or layer that is gone. Vehicle tracking, national survey formats and GNSS files: corrections in accuracy and messages. Important: sealed Light Sync transfers between two computers need 0.6.6 on both. OpenStreetMap can no longer be downloaded for offline use, because its terms forbid it."
+"ar": "لوحات المعلومات: مؤشر «نسبة الإنجاز» يعرض النسبة الصحيحة، وإغلاق المصمم يسألك قبل فقد عملك، ولا يُعلن حفظ ملف PDF إلا إذا حُفظ فعلًا، والرابط المجدَّد وكلمة المرور الجديدة يعملان عند من فتح اللوحة من قبل، والعرض على الهاتف أوضح. خزنة الفريق: تفتح نافذتها فورًا مع الشبكة البطيئة، وحفظ المشروع أثناء عرض تاريخ سابق لا يحفظ الطبقة القديمة. لوحة النمط: تحريك منزلق واحد لا يغيّر الحدود ولا المقاسات الأخرى، وتُعاد قراءة القيم بعد التعديل، وتبقى تسمياتك وأسماء الحقول كما كتبتها. المشاهد المحفوظة: لا تضيع الملاحظة عند الانتقال السريع إلى مشهد آخر، ولا يُستبدل ملف المشاهد إذا تعذرت قراءته. حوسبة الفريق: يعيد البرنامج المحاولة عند انقطاع الشبكة قبل أن يكمل وحده، وتخرج النتيجة بنظام إحداثيات الطبقة نفسه. النوافذ: لا تُقطع الأزرار والنصوص، والنوافذ الطويلة تتحرك داخل الشاشات الصغيرة، ومفتاح Enter لا يضغط زرًا غير مقصود، وصار مزيد من نوافذ الإعدادات بالعربية.",
+"en": "Dashboards: the \"Percent done\" gauge shows the right number, closing the designer asks before your work is lost, a PDF is reported as saved only when it was, renewed links and new passwords work for people who opened the dashboard before, and the page reads better on a phone. Team Vault: its window opens at once on a slow network, and saving the project while a past date is shown no longer saves the old layer. Style panel: moving one slider no longer changes the outline or the other sizes, values are read again after edits, and your labels and field names stay as you wrote them. Saved Views: a note is not lost when you move quickly to another view, and the file of views is never replaced when it cannot be read. Team Computing: a lost connection is tried again before this computer goes on alone, and results keep the layer's own coordinate system. Windows: buttons and texts are not cut, tall windows scroll on small screens, Enter does not press an unintended button, and more settings windows are in Arabic."
 },
-"published": "2026-12-24T18:01:47+00:00",
-"seq": 1798135290,
-"version": "0.6.6"
+"published": "2026-12-24T18:43:29+00:00",
+"seq": 1798137796,
+"version": "0.6.7"
 }
