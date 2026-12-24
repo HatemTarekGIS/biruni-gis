@@ -5,14 +5,21 @@ signed with the dashboard key of this Windows user (kept encrypted in the settin
 so only this PC can issue one, and a card for another PC, an altered card, an expired or a revoked one is
 refused. The PC applies the card before any number is computed (data.py): the zone cuts the sources, hidden
 fields never leave the PC, forced filters cannot be changed by the viewer.
+
+A revocation is remembered in three places and a card is refused when any of them names it: the project's GeoPackage,
+the project file (which one is written depends on whether a GeoPackage exists, and that changes) and this Windows
+user's settings (an older copy of the project does not forget). A list that cannot be read refuses the card.
 """
 import base64
 import json
+import os
 import secrets
+import sqlite3
 import time
 
 from qgis.core import QgsGeometry, QgsProject, QgsSettings
 
+from ..safe_files import sqlite_uri
 from ..secure import crypto
 from . import model
 
@@ -20,6 +27,9 @@ KEY = "biruni/dashboard/key"
 PREFIX = "BDC1"
 MAX_LEN = 64 * 1024          # a card is read from a link: no card is bigger than this
 _TEST_SEED = []              # tests: a fixed key instead of the user's
+REVOKED_KEY = "biruni/dashboard/revoked"
+KEEP_UNKNOWN = 400 * 86400   # how long a revocation is remembered when the card's end is not known
+MAX_REMEMBERED = 5000
 
 
 class CardError(Exception):
@@ -112,8 +122,8 @@ def parse(card, dash_id=None, now=None, project=None, revoked_ids=None):
         raise CardError("other dashboard")
     if float(payload.get("exp") or 0) < (now if now is not None else time.time()):
         raise CardError("expired")
-    ids = revoked_ids if revoked_ids is not None else revoked(project)
-    if payload["id"] in ids or payload.get("parent") in ids:
+    ids, whole = (revoked_ids, True) if revoked_ids is not None else revocations(project)
+    if not whole or payload["id"] in ids or payload.get("parent") in ids:
         raise CardError("revoked")
     return payload
 
@@ -127,8 +137,33 @@ def verify(card, dash_id=None, now=None, project=None):
         return False
 
 
+def _remembered():
+    """{card id: until} of this Windows user."""
+    try:
+        v = json.loads(QgsSettings().value(REVOKED_KEY, "") or "{}")
+        return {str(k): float(t) for k, t in v.items()}
+    except (ValueError, TypeError, AttributeError):
+        return {}
+
+
+def _remember(cards_until):
+    now = time.time()
+    kept = {k: t for k, t in _remembered().items() if t > now}
+    kept.update(cards_until)
+    if len(kept) > MAX_REMEMBERED:
+        kept = dict(sorted(kept.items(), key=lambda x: x[1])[-MAX_REMEMBERED:])
+    QgsSettings().setValue(REVOKED_KEY, json.dumps(kept))
+
+
 def revoke(card_id, dash_id="", project=None):
     project = project or QgsProject.instance()
+    exp = {}
+    try:
+        exp = {c.get("id"): float(c.get("exp") or 0) for c in model.issued_cards(project)}
+    except Exception:  # noqa: BLE001 - the list only says how long to remember
+        pass
+    unknown = time.time() + KEEP_UNKNOWN
+    _remember({card_id: exp.get(card_id) or unknown})     # first: it holds even if the project cannot be written
     model.revoke_card(project, card_id, dash_id)
     children = {}
     for c in model.issued_cards(project):
@@ -136,15 +171,32 @@ def revoke(card_id, dash_id="", project=None):
     pending = [card_id]
     while pending:
         for child in children.pop(pending.pop(), ()):
+            _remember({child["id"]: exp.get(child["id"]) or unknown})
             model.revoke_card(project, child["id"], child["dash"])
             pending.append(child["id"])
 
 
-def revoked(project=None):
+def revocations(project=None):
+    """(every revoked card id that can be read, True when every list could be read)."""
+    project = project or QgsProject.instance()
+    ids, whole = set(_remembered()), True
     try:
-        return model.revoked_ids(project or QgsProject.instance())
-    except Exception:  # noqa: BLE001
-        return set()
+        ids |= set(model._entries(project, "dashboard_revoked"))
+        gpkg = model._gpkg(project)
+        if gpkg and os.path.getsize(gpkg):
+            con = sqlite3.connect(sqlite_uri(gpkg, mode="ro"), uri=True, timeout=2)   # reading writes nothing
+            try:
+                if con.execute("SELECT 1 FROM sqlite_master WHERE name=?", (model.REVOKED,)).fetchone():
+                    ids |= {r[0] for r in con.execute(f"SELECT id FROM {model.REVOKED}")}
+            finally:
+                con.close()
+    except (sqlite3.Error, OSError):
+        whole = False
+    return ids, whole
+
+
+def revoked(project=None):
+    return revocations(project)[0]
 
 
 def issued(dash_id=None, project=None):
