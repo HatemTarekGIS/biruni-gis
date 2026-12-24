@@ -246,6 +246,11 @@ res_mm = rec.recognize(plan_mm)
 check(plan_mm.scale == 0.001 and len(res_mm.units) == 9 and
       abs(max(s.geom.area() for s in res_mm.units) - max(s.geom.area() for s in res0.units)) < 0.01,
       f"a plan in millimetres is recognised as such ({plan_mm.scale}, {len(res_mm.units)} spaces)")
+pin = pmm.replace(".dxf", "_inches.dxf")
+make_plan(pin, 0, k=1000.0, insunits=1)           # millimetres under a header that still says inches
+check(any("doors are" in w for w in cad.read_plan(pin).warnings), "units that give impossible doors are questioned")
+check(not any("doors are" in w for w in plan.warnings + plan_mm.warnings), "and sensible units are not")
+check(cad.INSUNITS[10] == 0.9144 and abs(cad.INSUNITS[21] - 0.3048006096) < 1e-9, "yards and US survey feet are known")
 check(res0.stats["slivers_dropped"] >= 1, f"thin wall faces dropped ({res0.stats['slivers_dropped']})")
 
 # ---- the whole pipeline -------------------------------------------------------------------------------------
