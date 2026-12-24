@@ -88,14 +88,23 @@ Versions found this way are logged with `how = 'external'` and the time of recon
 sidecar `<file>.diwan.json`:
 
 ```json
-{"diwan": "0.1", "file_id": "…", "table": "parcels", "exported_at": "…", "uids": ["…", "…"]}
+{"diwan": "0.1", "file_id": "…", "table": "parcels", "exported_at": "…", "uids": ["…", "…"], "state": "…"}
 ```
 
 *Bringing back* an edited copy: each feature of the copy is matched by its `diwan_uid`; a feature without one
-(a format that lost the field, or a new feature) is matched by identical geometry and attributes, else it is
-new. Features listed in the sidecar's `uids` and missing from the copy were deleted in the copy; features that
-were not exported are never touched. The differences are written to the table and logged with
-`how = 'import:<format>'`.
+(a format that lost the field, or a new feature) is matched by the same geometry and attributes, else it is
+new. Of several rows with one uid (split or copied) one is that feature - the untouched one, else the first - and
+the others are new. Geometry is compared vertex by vertex within a tolerance on X, Y, Z and M (ring direction,
+start vertex and single/multi of one part do not matter), after transforming the copy to the table's coordinate
+system; a copy that states none and lies far from the layer is refused. A copy without geometry changes values
+only.
+
+The plan (added, changed, deleted) is shown before anything is written. Features listed in the sidecar's `uids`
+and missing from the copy were deleted in the copy; the user chooses whether to delete them, and the choice is off
+when more than a fifth are missing or the copy has no `diwan_uid` field. Features that were not exported are never
+touched. The sidecar's `state` (a fingerprint of the table at export) tells that the table changed since, which is
+said before writing. The writes are one transaction, after a copy of the file is kept beside it
+(`<name>.before-return-<time>.gpkg`), and are logged with `how = 'import:<format>'`.
 
 ## Branches and synchronising (0.2)
 
