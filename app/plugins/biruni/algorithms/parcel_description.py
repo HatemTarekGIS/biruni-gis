@@ -68,6 +68,11 @@ def _below_1000(n):
     return " و".join(parts)
 
 
+def _construct(words):
+    """A dual before its noun drops the nun: مائتا ألف، ألفا متر."""
+    return words[:-1] if words.endswith(("مائتان", "ألفان", "مليونان")) else words
+
+
 def _scale(k, one, two, plural, accusative):
     if k == 1:
         return one
@@ -77,7 +82,7 @@ def _scale(k, one, two, plural, accusative):
         return f"{_below_1000(k)} {plural}"
     if 11 <= k % 100 <= 99:
         return f"{_below_1000(k)} {accusative}"
-    return f"{_below_1000(k)} {one}"
+    return f"{_construct(_below_1000(k))} {one}"
 
 
 def number_words(n):
@@ -117,7 +122,7 @@ def area_words(area):
         elif whole == 2:
             text = "متران مربعان"
         else:
-            text = f"{number_words(whole)} {_square_metres(whole)}"
+            text = f"{_construct(number_words(whole))} {_square_metres(whole)}"
     else:
         frac = f"صفر {_ONES[hundredths]}" if hundredths < 10 else number_words(hundredths)
         text = f"{number_words(whole)} فاصلة {frac} متراً مربعاً"

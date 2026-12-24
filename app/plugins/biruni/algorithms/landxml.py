@@ -14,7 +14,7 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
                        QgsProcessingParameterField, QgsProcessingParameterFile,
                        QgsProcessingParameterFileDestination, QgsProcessingParameterNumber,
                        QgsProcessingParameterRasterDestination, QgsProcessingParameterRasterLayer,
-                       QgsProcessingParameterString)
+                       QgsProcessingParameterString, QgsUnitTypes)
 from qgis.PyQt.QtCore import QMetaType
 
 from .. import metres, safe_files
@@ -48,7 +48,7 @@ def read_landxml(path):
     points:{id:(n,e,z)}, faces:[(a,b,c)], hidden}], 'parcels': [{name, area, ring:
     [(n,e)]}]}"""
     root = _strip_ns(safe_files.safe_xml_parse(path))
-    out = {"units": "", "epsg": "", "points": [], "surfaces": [], "parcels": []}
+    out = {"units": "", "epsg": "", "points": [], "surfaces": [], "parcels": [], "straight": 0}
     units = root.find("Units")
     if units is not None and len(units):
         u = units[0]
@@ -93,18 +93,19 @@ def read_landxml(path):
         geoms = parcel.findall("CoordGeom")
         if not geoms:
             continue
-        ring = _coord_ring(geoms[0], names)
+        ring = _coord_ring(geoms[0], names, out)
         if len(ring) >= 3:
             area = parcel.get("area")
-            holes = [_coord_ring(g, names) for g in geoms[1:] if g.get("name", "").startswith("hole")]
+            holes = [_coord_ring(g, names, out) for g in geoms[1:] if g.get("name", "").startswith("hole")]
             out["parcels"].append({"name": parcel.get("name", ""), "area": float(area) if area else None,
                                    "desc": parcel.get("desc", ""), "ring": ring,
                                    "holes": [h for h in holes if len(h) >= 3]})
     return out
 
 
-def _coord_ring(geom, names):
-    """The vertices (northing, easting) of one CoordGeom, arcs made of short pieces."""
+def _coord_ring(geom, names, out):
+    """The vertices (northing, easting) of one CoordGeom, arcs made of short pieces. A curve that cannot be
+    drawn (a spiral, a curve without a centre) is its chord and is counted in out["straight"]."""
     ring = []
     for el in geom:
         try:
@@ -115,10 +116,38 @@ def _coord_ring(geom, names):
         if not ring:
             ring.append(start)
         if el.tag == "Curve":
-            centre = _point_of(el.find("Center"), names)
-            ring.extend(_arc(start, end, centre, el.get("rot", "ccw"))[1:])
+            try:
+                centre = _point_of(el.find("Center"), names)
+            except ValueError:
+                out["straight"] += 1
+            else:
+                ring.extend(_arc(start, end, centre, el.get("rot", "ccw"))[1:])
+        elif el.tag == "Spiral":
+            out["straight"] += 1
+        elif el.tag == "IrregularLine":
+            between = _point_list(el)
+            if between is None:
+                out["straight"] += 1
+            else:
+                ring.extend(p for p in between if p not in (start, end))
         ring.append(end)
     return ring
+
+
+def _point_list(el):
+    """The points of an IrregularLine (PntList2D or PntList3D), or None when there is no readable list."""
+    for tag, size in (("PntList2D", 2), ("PntList3D", 3)):
+        node = el.find(tag)
+        if node is None:
+            continue
+        try:
+            vals = [float(v) for v in (node.text or "").split()]
+        except ValueError:
+            return None
+        if len(vals) % size:
+            return None
+        return [(vals[i], vals[i + 1]) for i in range(0, len(vals), size)]
+    return None
 
 
 def _point_of(el, names):
@@ -242,6 +271,16 @@ class LandXmlImport(BiruniAlgorithm):
             crs = QgsCoordinateReferenceSystem(f"EPSG:{data['epsg']}")
         if data["units"]:
             feedback.pushInfo(tr("Units: {u}").format(u=data["units"]))
+        if data["units"].startswith("Imperial") and crs.isValid():
+            metres = QgsUnitTypes.fromUnitToUnitFactor(crs.mapUnits(), Qgis.DistanceUnit.Meters)
+            if abs(metres - 0.3048) > 0.001:
+                feedback.pushWarning(tr("The file is in {u}, but the coordinate system is not in feet: lengths "
+                                        "and areas would be wrong. Check the coordinate system.").format(
+                                            u=data["units"]))
+        if data["straight"]:
+            feedback.pushWarning(tr("{n} sides are curves that cannot be drawn (a spiral, or a curve without a "
+                                    "centre): they are straight lines now. Check those parcels.").format(
+                                        n=data["straight"]))
 
         pf = QgsFields()
         for n, t in (("name", QMetaType.Type.QString), ("code", QMetaType.Type.QString),
