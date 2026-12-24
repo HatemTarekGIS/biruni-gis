@@ -22,6 +22,7 @@ from . import facts
 WIRED = "biruniCrs"
 STRIP = "BiruniCrsStrip"
 DIALOG_CLASS = "QgsProjectionSelectionDialog"
+WIDGET_CLASS = "QgsProjectionSelectionWidget"
 BUTTON_TIP = "Select CRS"
 
 
@@ -34,6 +35,13 @@ def select_button(widget):
     tips = {BUTTON_TIP, QCoreApplication.translate("QgsProjectionSelectionWidget", BUTTON_TIP)}
     button = buttons[0]
     return button if button.toolTip() in tips and button.menu() is None else None
+
+
+def selection_widgets(root):
+    """Every selection widget under ``root``. Found by the name of its class: one that the engine itself made comes to
+    Python as a plain QWidget, so a search by type sees only those made in Python."""
+    return [sip.cast(w, QgsProjectionSelectionWidget) for w in root.findChildren(QWidget)
+            if w.metaObject().className() == WIDGET_CLASS]
 
 
 def _inside_engine_dialog(widget):
@@ -102,7 +110,7 @@ class Guard(QObject):
     def sweep(self, root):
         """Wires every selection widget under ``root`` that can be. -> how many were newly wired."""
         n = 0
-        for widget in root.findChildren(QgsProjectionSelectionWidget):
+        for widget in selection_widgets(root):
             try:
                 n += bool(self.wire(widget))
             except Exception as exc:  # noqa: BLE001 - that widget keeps the engine's dialog

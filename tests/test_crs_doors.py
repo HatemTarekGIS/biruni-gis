@@ -119,6 +119,20 @@ with patch.object(crs_ui, "choose", answer):
     guard.on_window(host2.windowHandle())
     check(widget2.property(hook.WIRED) is True, "a window that gets the focus is looked at")
 
+    # a window the engine builds itself: its widgets do not come to Python under their own type
+    from qgis.core import QgsProcessingContext, QgsProcessingParameterCrs
+    from qgis.gui import QgsGui, QgsProcessingGui
+
+    parameter = QgsProcessingParameterCrs("c", "c")        # the wrapper only points at it
+    made_by_engine = QgsGui.processingGuiRegistry().createParameterWidgetWrapper(
+        parameter, QgsProcessingGui.WidgetType.Standard)
+
+    context = QgsProcessingContext()
+    host5 = QDialog(mw)
+    QVBoxLayout(host5).addWidget(made_by_engine.createWrappedWidget(context))
+    found = hook.selection_widgets(host5)
+    check(len(found) == 1 and guard.sweep(host5) == 1, f"a widget made by the engine is wired too ({len(found)})")
+
     host3, widget3 = window(Proxy.Filter.FilterVertical)
     asked.clear()
     check(guard.sweep(host3) == 0 and click(widget3) == 1 and not asked,

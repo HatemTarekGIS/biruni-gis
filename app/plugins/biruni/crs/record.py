@@ -136,7 +136,7 @@ class _Watch(QObject):
         self.opened = False
         self.links = ((project.cleared, self.on_cleared), (project.readProject, self.on_read),
                       (project.layersAdded, self.on_changed), (project.crsChanged, self.on_changed),
-                      (project.writeProject, self.on_write), (project.transformContextChanged, self.on_context))
+                      (project.layersRemoved, self.on_changed), (project.writeProject, self.on_write), (project.transformContextChanged, self.on_context))
         for signal, slot in self.links:
             signal.connect(slot)
 
@@ -222,8 +222,24 @@ class _Watch(QObject):
         except Exception as e:  # noqa: BLE001 - a save never fails because of this record
             self.log("save", e)
 
+    def settle_meeting(self):
+        """Takes the question away when the layer and the map no longer meet (another map system, the layer removed)."""
+        if self.meeting is None:
+            return
+        from . import operations
+
+        item, src, dst = self.meeting
+        if (operations.crs_id(src), operations.crs_id(dst)) in _cross_pairs(self.project):
+            return
+        self.meeting = None
+        self.asked.discard("meeting")
+        if item in self.bars:
+            self.bars.remove(item)
+            self.plugin.iface.messageBar().popWidget(item)
+
     def check(self):
         try:
+            self.settle_meeting()
             if self.opened:
                 self.opened = False
                 self.check_drift()

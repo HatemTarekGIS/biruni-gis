@@ -269,6 +269,18 @@ def question():
     reopen("kept")
     check(not watch.bars, "a project with a decision is not asked again")
 
+    fresh("EPSG:20438")
+    check(len(watch.bars) == 1, "the question again in a new project")
+    prj.setCrs(CRS("EPSG:20438"))
+    turn()
+    check(not watch.bars and not watch.meeting, "the map took the layer's system: the question goes away")
+    prj.setCrs(CRS("EPSG:32638"))
+    turn()
+    check(len(watch.bars) == 1, "and comes back when the two meet again")
+    prj.removeAllMapLayers()
+    turn()
+    check(not watch.bars, "the layer was removed: the question goes away")
+
     fresh("EPSG:20438", map_crs="EPSG:20437")
     check(not watch.bars, "no question when the map is on the same datum")
     fresh()

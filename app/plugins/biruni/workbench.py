@@ -42,6 +42,7 @@ _LEAN = (
     "map_stops", "new_stop", "manage_stops", "rename_project", "select_previous", "select_next", "map_tips",
     "panel_overview",
     "shortcuts", "view/Interface/plugins",
+    "home/Selection/spatial_filter", "home/Selection/spatial_filter_clear", "home/Selection/feature_counts",
 )
 
 WORKBENCHES = {
@@ -54,7 +55,6 @@ WORKBENCHES = {
         "editing and delivery to the authorities",
         tabs=(),
         groups=_LEAN_GROUPS + (
-            "home/Area Filter",
             "data/From ArcGIS", "data/Project Data",
             "edit/Attributes", "edit/Data Charter", "team/Protect",
             "analysis/Spatial Statistics", "analysis/Networks & Water", "analysis/Automation",
@@ -87,7 +87,6 @@ WORKBENCHES = {
         "delivery checks",
         tabs=(),
         groups=_LEAN_GROUPS + (
-            "home/Area Filter",
             "data/From ArcGIS",
             "edit/Data Charter", "team/Protect",
             "analysis/Spatial Statistics", "analysis/Networks & Water", "analysis/Automation",
@@ -128,7 +127,6 @@ WORKBENCHES = {
         "Student / researcher", "school", "Analysis and statistics, open data and maps",
         tabs=(),
         groups=_LEAN_GROUPS + (
-            "home/Area Filter",
             "data/From ArcGIS",
             "edit/Precision", "edit/Data Charter", "team/Protect", "edit/Survey",
             "analysis/Engineering Office",
@@ -163,7 +161,6 @@ WORKBENCHES = {
         "GIS analyst", "chart-dots-3", "Data, analysis and processing, and quality",
         tabs=(),
         groups=_LEAN_GROUPS + (
-            "home/Area Filter",
             "data/Field work",
             "edit/Precision", "team/Protect", "edit/Survey",
             "analysis/Engineering Office",

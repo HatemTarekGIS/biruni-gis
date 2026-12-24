@@ -42,7 +42,7 @@ def accuracy_of(op):
 
 
 def area_words(area):
-    return fmt.isolate(area) if area else tr("not known")
+    return fmt.isolate(area.rstrip(". ")) if area else tr("not known")
 
 
 def confirm(parent, text):
