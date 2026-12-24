@@ -19,3 +19,6 @@ __pycache__/
 
 # npm packages of relay/ and stats/ (installed by "npm ci --ignore-scripts" before a deploy)
 node_modules/
+
+# the engine writes its style library where a test runs
+/symbology-style.db
