@@ -533,14 +533,13 @@ def Reclassify(in_raster, reclass_field, remap, missing_values="DATA"):  # noqa:
     table = remap.remapTable if hasattr(remap, "remapTable") else [
         [float(x) for x in item.split()] for item in str(remap).split(";") if item.strip()]
     ranged = isinstance(remap, RemapRange) or (table and len(table[0]) == 3)
-    data = np.ma.filled(a, np.nan).astype(float)
-    for i, row in enumerate(table):
+    data = np.ma.filled(a.astype(float), np.nan)  # NaN does not fit an integer array
+    if ranged:  # lowest first: a value on a shared boundary stays in the lower range, as in Pro
+        table = sorted(table, key=lambda row: float(row[0]))
+    for row in table:
         if ranged:
             lo, hi, new = row
-            sel = (data >= float(lo)) & ((data < float(hi)) if i < len(table) - 1 else (data <= float(hi)))
-            if i > 0:
-                sel |= (data == float(lo)) & ~done
-            sel &= ~done
+            sel = (data >= float(lo)) & (data <= float(hi)) & ~done
         else:
             old, new = row
             if str(old).upper() == "NODATA":
