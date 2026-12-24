@@ -63,7 +63,11 @@ class MainActivity : Activity() {
     private var driveHeldAt = 0L
     @Volatile var resumed = false                  // in front of the user (between onResume and onPause)
         private set
-    private var nativePaused = false               // the page rests behind another app because the shift sends by itself
+    // the page rests behind another app because the shift sends by itself (its timers are the whole process's: see PageRest)
+    private val rest = PageRest(object : PageRest.Timers {
+        override fun pauseAll() = web.pauseTimers()
+        override fun resumeAll() = web.resumeTimers()
+    })
     private val handler = Handler(Looper.getMainLooper())
     private var linkDialog: AlertDialog? = null    // "Open this link?" for a page that cannot ask itself
     private var shotCleanup: Runnable? = null      // deletes the camera's temp file two minutes after the page took it
@@ -103,6 +107,7 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun makeWeb(savedInstanceState: Bundle?, url: String? = null) {
         web = WebView(this)
+        rest.wake()         // an Activity that was closed while its page rested left the timers of the whole process stopped
         // Android 15+ draws apps edge to edge: the page sits inside the system bars, which show the brand teal
         val frame = FrameLayout(this)
         frame.setBackgroundColor(getColor(R.color.brand))
@@ -188,7 +193,7 @@ class MainActivity : Activity() {
         super.onResume()
         resumed = true
         WorkService.stop()      // in front again: the page sends by itself
-        if (nativePaused) { nativePaused = false; web.resumeTimers() }
+        rest.wake()
         web.onResume()
         bridge?.onVisible()
         flushDrive()
@@ -270,9 +275,8 @@ class MainActivity : Activity() {
         // The exception: a shift that sends by itself, with the office confirming, and a page with nothing of its own
         // to send: then the page rests too (its timers stop, so it no longer polls and pings behind the screen)
         if (bridge?.nativeRest() == true) {
-            nativePaused = true
             web.onPause()
-            web.pauseTimers()
+            rest.rest()
         } else if (!kept && !ShiftState.load(this).on) web.onPause()
         super.onPause()
     }
@@ -281,14 +285,12 @@ class MainActivity : Activity() {
      *  over again as soon as it is not (nothing confirmed for 10 minutes, or the page has work of its own). */
     fun recheckRest() {
         if (resumed || isFinishing) return
-        val rest = bridge?.nativeRest() == true
-        if (rest && !nativePaused && ShiftService.running) {
-            nativePaused = true
+        val may = bridge?.nativeRest() == true
+        if (may && !rest.resting && ShiftService.running) {
             web.onPause()
-            web.pauseTimers()
-        } else if (!rest && nativePaused) {
-            nativePaused = false
-            web.resumeTimers()
+            rest.rest()
+        } else if (!may && rest.resting) {
+            rest.wake()
             if (ShiftService.running || WorkService.running) web.onResume()     // as it was before it rested
         }
     }
@@ -301,6 +303,7 @@ class MainActivity : Activity() {
         WorkService.stop()
         bridge?.stopGnss("destroy")
         bridge?.close()
+        rest.wake()             // while there is still a WebView to say it through: the process may outlive this Activity
         web.destroy()
         super.onDestroy()
     }
@@ -383,8 +386,7 @@ class MainActivity : Activity() {
             bridge = null
             (view.parent as? ViewGroup)?.removeView(view)
             view.destroy()
-            makeWeb(null, Origins.reloadUrl(last, intent?.dataString))
-            nativePaused = false         // a fresh page: it runs until the next check says it may rest
+            makeWeb(null, Origins.reloadUrl(last, intent?.dataString))      // a fresh page: it runs until the next check says it may rest
             // a page that is rebuilt behind another app rests, unless a shift or the work service needs it running
             if (!resumed && !ShiftService.running && !WorkService.running) web.onPause()
             return true
