@@ -34,6 +34,7 @@ import uuid
 from dataclasses import dataclass, field
 
 from osgeo import gdal, ogr, osr
+from qgis.core import QgsCircularString, QgsGeometry, QgsPoint
 
 from ..safe_write import refuse_same, safe_output
 from .rest import REFUSED_CODES, RestError, capabilities, edit_rights, oid_field
@@ -228,6 +229,47 @@ def esri_to_ogr(g, has_z=False, has_m=False):
             for ring in part:
                 poly.AddGeometry(line(ogr.wkbLinearRing, ring))
             out.AddGeometry(poly)
+    return out
+
+
+def _curve(part):
+    """The vertices of one curve ring or path, true curves turned into straight segments."""
+    out = [part[0]]
+    for seg in part[1:]:
+        if isinstance(seg, (list, tuple)):
+            out.append(seg)
+            continue
+        x0, y0 = out[-1][:2]
+        if "c" in seg:                        # a circular arc: [end, a point on the way]
+            end, mid = seg["c"]
+            arc = QgsCircularString(QgsPoint(x0, y0), QgsPoint(mid[0], mid[1]), QgsPoint(end[0], end[1]))
+            out.extend([p.x(), p.y()] for p in list(arc.curveToLine().vertices())[1:])
+        elif "b" in seg:                      # a cubic Bezier: [end, control, control]
+            end, c1, c2 = seg["b"]
+            for k in range(1, 33):
+                t = k / 32
+                w = ((1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3)
+                out.append([sum(a * p[i] for a, p in zip(w, ((x0, y0), c1, c2, end))) for i in (0, 1)])
+        else:                                 # an elliptic arc: no service sends one unasked
+            raise ValueError("The service sent a kind of curve that cannot be read.")
+    return out
+
+
+def esri_to_qgs(g):
+    """A query answer's geometry -> QgsGeometry (null when empty): parts and holes as the server means them."""
+    if not isinstance(g, dict):
+        return QgsGeometry()
+    for curved, plain in (("curveRings", "rings"), ("curvePaths", "paths")):
+        if g.get(curved):
+            g = {plain: [_curve(p) for p in g[curved]]}
+    shape = esri_to_ogr(g)
+    if shape is None:
+        return QgsGeometry()
+    shape.FlattenTo2D()
+    if not g.get("points") and ogr.GT_Flatten(shape.GetGeometryType()) != ogr.wkbPoint and shape.GetGeometryCount() == 1:
+        shape = shape.GetGeometryRef(0).Clone()     # one part is a plain polygon or line
+    out = QgsGeometry()
+    out.fromWkb(bytes(shape.ExportToIsoWkb()))
     return out
 
 
