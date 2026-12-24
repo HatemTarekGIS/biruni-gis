@@ -432,6 +432,7 @@ class UpdateCursor(_Base):
         self._ds, self._lyr = self._src.write()
         self._tx = self._src.ref.kind == "gpkg" and self._ds.StartTransaction() == 0
         self._closed = False
+        self._deleted = []
         D.register_live(self)
 
     def __iter__(self):
@@ -469,6 +470,7 @@ class UpdateCursor(_Base):
         if self._current is None:
             raise RuntimeError("deleteRow called without a current row")
         self._lyr.DeleteFeature(self._current.GetFID())
+        self._deleted.append(self._current.GetFID())
         self._current = None
 
     def _flush(self):
@@ -493,7 +495,7 @@ class UpdateCursor(_Base):
         self._lyr = None
         self._ds = None
         self._current = None
-        self._src.written()
+        self._src.written(self._deleted if commit else ())
 
 
 class InsertCursor(_Base):

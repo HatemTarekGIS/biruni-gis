@@ -467,6 +467,7 @@ class FeatureLayer:
         self.only = None  # None, or the FIDs this layer is made of (beyond its definition query)
         self.selection = None  # None = no selection; else a set of FIDs, which may be empty
         self.is_table = is_table
+        _SCRIPT_LAYERS.add(self)
 
     def restriction(self):
         """None, or the only FIDs a tool may see, apart from the SQL of ``where`` and the selection."""
@@ -516,6 +517,71 @@ class FeatureLayer:
 
     def __repr__(self):
         return f"<FeatureLayer '{self.name}'>"
+
+
+_SCRIPT_LAYERS = weakref.WeakSet()
+
+
+def _id_holders(ref):
+    """Everything that remembers rows of this dataset by number: script layers and selections of the map."""
+    address = _address(ref)
+
+    def here(other):
+        return safe_write.same_data(address, _address(other))
+
+    holders = [layer for layer in _SCRIPT_LAYERS
+               if (layer.only is not None or layer.selection is not None) and here(layer.ref)]
+    qc = sys.modules.get("qgis.core")
+    if qc is None or ref.kind == "mem":
+        return holders
+    from . import mp
+    for q in qc.QgsProject.instance().mapLayers().values():
+        if not isinstance(q, qc.QgsVectorLayer) or q.providerType() != "ogr" or mp.get_selection(q) is None:
+            continue
+        other = mp._file_ref(q)
+        if here(other):
+            holders.append(MapFeatureLayer(q, other))
+    return holders
+
+
+def _row_numbers(ref):
+    ds, lyr = open_layer(ref)
+    lyr.ResetReading()
+    return {f.GetFID() for f in lyr}
+
+
+class _HeldRows:
+    """A shapefile renumbers its rows when some are deleted, so remembered numbers are carried over to the
+    new ones; where that cannot be told for certain they become empty, never other rows."""
+
+    def __init__(self, ref):
+        self.ref = ref
+        self.held = []
+        for layer in _id_holders(ref):
+            only = None if isinstance(layer, MapFeatureLayer) else layer.only
+            selection = layer.selection
+            self.held.append((layer, only, selection if selection is None else set(selection)))
+        self.before = _row_numbers(ref) if self.held else set()
+
+    def carry(self, deleted):
+        if not self.held:
+            return
+        after = _row_numbers(self.ref)
+        left = sorted(self.before - set(deleted))
+        if set(left) <= after and (deleted or self.before <= after):
+            new = {i: i for i in left}
+        elif len(left) == len(after):
+            new = dict(zip(left, sorted(after)))
+        else:
+            new = {}
+        for layer, only, selection in self.held:
+            if isinstance(layer, MapFeatureLayer):
+                from . import mp
+                mp.reload_data(layer._q)
+            elif only is not None:
+                layer.only = {new[i] for i in only if i in new}
+            if selection is not None:
+                layer.selection = {new[i] for i in selection if i in new}
 
 
 def combined_ids(current, oid_list, method):
@@ -805,11 +871,14 @@ class Source:
         """The dataset opened for changing."""
         if self.layer is not None:
             self.layer.before_write()
+        self._rows = _HeldRows(self.ref)
         return open_layer(self.ref, True)
 
-    def written(self):
+    def written(self, deleted=()):
+        """Call once the dataset is closed. ``deleted`` are the numbers the rows had when it was opened."""
         if self.layer is not None:
             self.layer.after_write()
+        self._rows.carry(deleted)
 
     def open(self, where=None, update=False):
         ds, lyr = open_layer(self.ref, update)

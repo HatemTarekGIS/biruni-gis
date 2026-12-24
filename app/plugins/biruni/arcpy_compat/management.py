@@ -373,7 +373,7 @@ def _delete_selected(in_rows):
         ds.CommitTransaction()
     lyr.SyncToDisk()
     ds = None
-    src.written()
+    src.written(fids)
     # the selected rows are gone with their selection; an empty selection stays, or a second call would delete all
     if src.layer is not None and fids:
         src.layer.selection = None
@@ -398,11 +398,12 @@ def TruncateTable(in_table):  # noqa: N802
         fail(1150, tr("Truncate Table removes every row, but {name} has a selection or a definition query. "
                       "Use Delete Rows for those rows only. Nothing was changed.").format(name=layer.name))
     ds, lyr = src.write()
-    for fid in [f.GetFID() for f in lyr]:
+    fids = [f.GetFID() for f in lyr]
+    for fid in fids:
         lyr.DeleteFeature(fid)
     lyr.SyncToDisk()
     ds = None
-    src.written()
+    src.written(fids)
     return src.ref.path
 
 
@@ -951,12 +952,14 @@ def RepairGeometry(in_features, delete_null="DELETE_NULL", validation_method="ES
     fids = src.fids()
     ds, lyr = src.write()
     drop = str(delete_null).upper() in ("DELETE_NULL", "TRUE")
+    dropped = []
     for fid in fids:
         f = lyr.GetFeature(fid)
         g = f.GetGeometryRef()
         if g is None or g.IsEmpty():
             if drop:
                 lyr.DeleteFeature(fid)
+                dropped.append(fid)
             continue
         if not g.IsValid():
             fixed = g.MakeValid()
@@ -966,7 +969,7 @@ def RepairGeometry(in_features, delete_null="DELETE_NULL", validation_method="ES
             lyr.SetFeature(f)
     lyr.SyncToDisk()
     ds = None
-    src.written()
+    src.written(dropped)
     return src.ref.path
 
 
@@ -1186,7 +1189,7 @@ def DeleteIdentical(in_dataset, fields, xy_tolerance=None, z_tolerance=None):  #
         lyr.DeleteFeature(fid)
     lyr.SyncToDisk()
     ds = None
-    src.written()
+    src.written(dup)
     return src.ref.path
 
 

@@ -242,6 +242,46 @@ def selection_and_definition_query():
     check(rows(p) == [0, 1, 3], "the empty selection survives a calculation and a new query")
 
 
+def selection_outlives_changes():
+    for ext in (".shp", ".gpkg"):
+        p = make(os.path.join(folder(), "a" + ext), "a")
+        q = on_map(p, "parcels", "a" if ext == ".gpkg" else None)
+        lyr = map_layer("parcels")
+        arcpy.management.SelectLayerByAttribute(lyr, "NEW_SELECTION", "V < 2")
+        arcpy.management.AddField(lyr, "NEW", "LONG")
+        arcpy.management.CalculateField(lyr, "NEW", "1", "PYTHON3")
+        arcpy.management.DeleteField(lyr, ["NEW"])
+        check(len(q.selectedFeatureIds()) == 2, f"the selection stays after field changes ({ext})")
+        list(_delete_all(lyr))
+        arcpy.management.DeleteFeatures(lyr)
+        arcpy.management.CalculateField(lyr, "V", "100", "PYTHON3")
+        check(rows(p) == [2, 3, 4], f"after a cursor removed the selected rows nothing else is touched ({rows(p)})")
+        QgsProject.instance().removeAllMapLayers()
+
+
+def remembered_rows_follow_a_shapefile_renumbering():
+    p = make(os.path.join(folder(), "a.shp"), n=6)
+    q = on_map(p, "parcels")
+    other = on_map(p, "again")
+    arcpy.management.MakeFeatureLayer(p, "script", "V >= 0")
+    arcpy.management.SelectLayerByAttribute("script", "NEW_SELECTION", "V IN (3, 4)")
+    arcpy.management.MakeFeatureLayer("script", "cut")
+    arcpy.management.SelectLayerByAttribute("script", "CLEAR_SELECTION")
+    arcpy.management.SelectLayerByAttribute(map_layer("parcels"), "NEW_SELECTION", "V = 5")
+    arcpy.management.SelectLayerByAttribute(map_layer("again"), "NEW_SELECTION", "V IN (0, 4)")
+    with arcpy.da.UpdateCursor(p, ["V"], "V IN (0, 1)") as cur:
+        for _row in cur:
+            cur.deleteRow()
+    check(sorted(q.getFeature(i)["V"] for i in q.selectedFeatureIds()) == [5], "a map selection follows its row")
+    check(sorted(other.getFeature(i)["V"] for i in other.selectedFeatureIds()) == [4],
+          "a second map layer on the file keeps only its surviving selected row")
+    arcpy.management.DeleteFeatures("cut")
+    check(rows(p) == [2, 5], f"a script layer still means the rows it was made from ({rows(p)})")
+    arcpy.management.DeleteIdentical(p, ["KIND"])
+    arcpy.management.DeleteFeatures(map_layer("parcels"))
+    check(rows(p) == [2], f"the selection still means its row after two renumberings ({rows(p)})")
+
+
 def geometry_type_part_of_a_file():
     d = folder()
     p = os.path.join(d, "mix.gpkg")
@@ -445,6 +485,7 @@ def raster_output_is_input():
 
 for c in (selection_then_delete, users_selection_is_used, empty_selection_is_empty, empty_set_from_script,
           user_selects_after_empty, definition_query, selection_and_definition_query,
+          selection_outlives_changes, remembered_rows_follow_a_shapefile_renumbering,
           geometry_type_part_of_a_file, layer_id_source,
           truncate_and_workspace, unsaved_edits, toc_names, toc_and_workspace_disagree, delete_tool_on_a_map_layer,
           delete_identical_fields, delete_field_names, join_field_names, long_shapefile_name, output_is_input,
