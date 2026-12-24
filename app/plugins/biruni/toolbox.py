@@ -3,16 +3,18 @@ recently used tools, and a description pane - like a geoprocessing pane."""
 import html
 
 from qgis.core import QgsApplication, QgsSettings
-from qgis.PyQt.QtCore import QSize, Qt
+from qgis.PyQt.QtCore import QDate, QSize, Qt, QTimer
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QDockWidget, QHBoxLayout, QLabel, QLineEdit,
                                  QPushButton, QSplitter, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from . import icons, search_text
-from .i18n import tr
+from .i18n import format_date, tr
 from .toolbox_catalog import CATEGORIES, COMMANDS, LABELS
 
 FAV_KEY = "biruni/toolbox/favorites"
 RECENT_KEY = "biruni/toolbox/recent"
+RUNS = "runs"             # the category of the last runs, read from the engine's history
+RUN_KEY = "run:"
 ROLE = Qt.ItemDataRole.UserRole
 CATEGORY_ROLE = Qt.ItemDataRole.UserRole + 1
 
@@ -46,6 +48,13 @@ class ToolboxDock(QDockWidget):
         self.setObjectName("BiruniToolbox")
         self.tools = {}
         self._hay = {}           # tool key -> folded search text
+        self._runs = []          # the last runs, newest first
+        self._runs_stale = False
+        self._runs_timer = QTimer(self)      # a run writes to the history twice: read it once, afterwards
+        self._runs_timer.setSingleShot(True)
+        self._runs_timer.setInterval(800)
+        self._runs_timer.timeout.connect(self.refresh_runs)
+        self._watch_history()
         body = QWidget()
         body.setObjectName("BiruniToolbox")
         v = QVBoxLayout(body)
@@ -93,6 +102,13 @@ class ToolboxDock(QDockWidget):
         split.setStretchFactor(0, 3)
         split.setStretchFactor(1, 1)
         v.addWidget(split, 1)
+
+        self.ours_btn = QPushButton(tr("Use Biruni's tool window again"))
+        self.ours_btn.setObjectName("ToolboxAll")
+        self.ours_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.ours_btn.clicked.connect(self._use_our_window)
+        self.ours_btn.hide()
+        v.addWidget(self.ours_btn, 0, Qt.AlignmentFlag.AlignLeft)
 
         self.all_btn = QPushButton()
         self.all_btn.setObjectName("ToolboxAll")
@@ -142,7 +158,104 @@ class ToolboxDock(QDockWidget):
                                      "world-pin", alg.name())
         n = len(reg.algorithms())
         self.all_btn.setText(tr("All tools ({n}) …").format(n=n))
+        self._read_runs()
+        self._show_way_back()
         self.populate()
+
+    # ---- the last runs -------------------------------------------------------------------------------------
+    def _watch_history(self):
+        try:
+            from qgis.gui import QgsGui
+
+            registry = QgsGui.historyProviderRegistry()
+            registry.entryAdded.connect(self._history_changed)
+            registry.entryUpdated.connect(self._history_changed)
+            registry.historyCleared.connect(self._history_changed)
+        except Exception:  # noqa: BLE001 - without the signals the list is read when the panel is shown
+            self._runs_stale = True
+
+    def _history_changed(self, *_):
+        if self.isVisible():
+            self._runs_timer.start()
+        else:
+            self._runs_stale = True
+
+    def _read_runs(self):
+        try:
+            from .tool_window import runs
+
+            self._runs = runs.recent(10)
+        except Exception:  # noqa: BLE001 - the toolbox works without the list
+            self._runs = []
+        self._runs_stale = False
+
+    def refresh_runs(self):
+        """Reads the history again and redraws that category only: the user's open categories stay open."""
+        self._read_runs()
+        for i in range(self.tree.topLevelItemCount()):
+            cat = self.tree.topLevelItem(i)
+            if cat.data(0, CATEGORY_ROLE) == RUNS:
+                cat.takeChildren()
+                if self._fill_runs(cat):
+                    return
+                break
+        self.populate()
+
+    def _fill_runs(self, cat):
+        words = search_text.fold(self.search.text()).split()
+        t = self.plugin.theme.tokens()
+        added = 0
+        for i, run in enumerate(self._runs):
+            title = self._run_title(run)
+            hay = search_text.fold(f"{title} {run['alg_id']}")
+            if not all(w in hay for w in words):
+                continue
+            item = QTreeWidgetItem(cat, [title])
+            item.setData(0, ROLE, RUN_KEY + str(i))
+            item.setToolTip(0, f"{title}\n{tr('Run again with the same settings')}")
+            item.setIcon(0, icons.icon("clock-hour-4", t["icon"]))
+            added += 1
+        return added
+
+    @staticmethod
+    def _run_when(run):
+        when = run["when"]
+        day = QDate(when.year, when.month, when.day)
+        days = day.daysTo(QDate.currentDate())
+        if days == 0:
+            return "\u2066" + when.strftime("%H:%M") + "\u2069"
+        return tr("Yesterday") if days == 1 else format_date(day)
+
+    def _run_title(self, run):
+        parts = [run["name"]]
+        if run["input"]:
+            parts.append("\u2068" + run["input"] + "\u2069")
+        parts.append(self._run_when(run))
+        return " · ".join(parts)
+
+    def _run_of(self, key):
+        if key and key.startswith(RUN_KEY):
+            i = int(key[len(RUN_KEY):])
+            return self._runs[i] if i < len(self._runs) else None
+        return None
+
+    def showEvent(self, event):  # noqa: N802
+        super().showEvent(event)
+        self._show_way_back()
+        if self._runs_stale and self.tools:
+            self._runs_timer.start()
+
+    # ---- the way back from the engine's window ----------------------------------------------------------------
+    def _show_way_back(self):
+        from .tool_window import ENGINE_KEY
+
+        self.ours_btn.setVisible(QgsSettings().value(ENGINE_KEY, False, type=bool))
+
+    def _use_our_window(self):
+        from . import tool_window
+
+        tool_window.set_enabled(True)
+        self._show_way_back()
 
     def _favorites(self):
         return [k for k in (QgsSettings().value(FAV_KEY, [], type=list) or []) if k in self.tools]
@@ -185,6 +298,18 @@ class ToolboxDock(QDockWidget):
 
         add_category(tr("Favorites"), "star", self._favorites(), True)
         add_category(tr("Recent"), "clock-hour-4", self._recent(), True)
+        if self._runs:
+            cat = QTreeWidgetItem(self.tree, [tr("Last runs")])
+            cat.setData(0, CATEGORY_ROLE, RUNS)
+            cat.setIcon(0, icons.icon("clock-hour-4", t["accent"]))
+            f = cat.font(0)
+            f.setBold(True)
+            cat.setFont(0, f)
+            cat.setFlags(Qt.ItemFlag.ItemIsEnabled)
+            if self._fill_runs(cat):
+                cat.setExpanded(True)
+            else:
+                self.tree.takeTopLevelItem(self.tree.indexOfTopLevelItem(cat))
         if getattr(self, "country_entries", None):
             add_category(tr("My country: {c}").format(c=self.country_name), "world-pin", self.country_entries, False,
                          "country")
@@ -204,6 +329,15 @@ class ToolboxDock(QDockWidget):
                 self.tree.setCurrentItem(it)
 
     def _describe(self, key):
+        run = self._run_of(key)
+        self.run_btn.setText(tr("Open with the same settings") if run else tr("Open tool"))
+        if run is not None:
+            self.run_btn.setEnabled(True)
+            self.fav_btn.setVisible(False)
+            self.info_label.setText(f"<b>{html.escape(run['name'])}</b><br>"
+                                    f"<span>{html.escape(self._run_title(run))}</span><br>"
+                                    f"<span>{html.escape(tr('Opens the tool filled in. It does not start it.'))}</span>")
+            return
         tool = self.tools.get(key)
         self.run_btn.setEnabled(tool is not None)
         self.fav_btn.setVisible(tool is not None)
@@ -227,7 +361,7 @@ class ToolboxDock(QDockWidget):
     def _context_menu(self, pos):
         item = self.tree.itemAt(pos)
         key = item.data(0, ROLE) if item else None
-        if not key:
+        if not key or key.startswith(RUN_KEY):
             return
         from .menus.panels import Popup
         from .menus.specs.panels import tool_spec
@@ -256,6 +390,17 @@ class ToolboxDock(QDockWidget):
         self.populate()
 
     def run(self, key):
+        past = self._run_of(key)
+        if past is not None:
+            from .tool_window import runs
+
+            try:
+                runs.rerun(past)
+            except Exception as e:  # noqa: BLE001 - a slot: the panel stays
+                from qgis.core import Qgis, QgsMessageLog
+
+                QgsMessageLog.logMessage(f"run again: {e!r}", "Biruni GIS", Qgis.MessageLevel.Warning)
+            return
         if not key or key not in self.tools:
             return
         recent = [key] + [k for k in self._recent() if k != key]
