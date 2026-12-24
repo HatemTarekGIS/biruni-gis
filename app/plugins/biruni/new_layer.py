@@ -39,7 +39,9 @@ def fields_of(spec, shapefile=False):
         name = " ".join(str(name or "").split())
         if not name:
             raise Refused(tr("Every field must have a name."))
-        if name.lower() in seen or name.lower() in ("fid", "geom", "ogc_fid"):
+        if name.lower() in ("fid", "geom", "ogc_fid"):
+            raise Refused(tr("The file keeps the name «{f}» for itself: choose another field name.").format(f=name))
+        if name.lower() in seen:
             raise Refused(tr("Two fields have the same name: {f}").format(f=name))
         if shapefile and len(name.encode("utf-8")) > 10:
             raise Refused(tr("A Shapefile cuts field names after 10 letters (5 in Arabic): shorten «{f}», or choose a "
