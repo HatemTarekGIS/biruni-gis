@@ -11,13 +11,13 @@ Minimal Cloudflare Worker + Durable Object WebSocket relay for the Biruni bridge
 ## Abuse limits per network (no address is stored)
 - The Worker reads `CF-Connecting-IP`, cuts IPv6 to its /64 and hands that to the hub in a header (`X-Biruni-Ip`, always overwritten; a header from the caller never gets through). The hub turns it into the first 16 hex characters of `SHA-256(daily random key | network)`. The key is kept in the object's storage as `salt:<utc day>` and older keys are deleted. The code lives only in memory and in each socket's attachment (so it survives hibernation); it is never logged and never written to storage. It cannot be turned back into an address without the day's key.
 - Per network: at most 48 open sockets, 30 new rooms per hour, and 1/16 of `DAY_BUDGET` messages per day; over any of them the join or message closes with `1013`. These per-network counters are in memory only: they start again when the object hibernates (which needs every socket idle).
-- Replay (the last 60 seconds for a socket that joins late) is bounded by bytes: at most 8 messages and 256 KB per room, and 24 MB for the whole hub; the oldest goes first. Expired messages are removed on every join and message (up to 20 rooms per call, round robin); the object keeps no timer, so it can hibernate.
+- Replay (the last 60 seconds for a socket that joins late) is bounded by bytes: at most 8 messages and 256 KB per room, and 24 MB for the whole hub; the oldest goes first, and a dropped message frees its text at once, so the bytes counted are the bytes held. Expired messages are removed on every join and message (up to 20 rooms per call, round robin); the object keeps no timer, so it can hibernate.
 
 ## What survives a hibernation
 The day's message count and the blocked rooms are written to the object's storage (`snap`, a few hundred bytes) every 256 accepted messages, when the UTC day changes, and when a room becomes blocked, and are read back when the object wakes. So the daily budget and a room block are not reset by a hibernation, except for at most 255 messages.
 
 ## Mailbox (organization relays with R2)
-- `/v` answers `{"rel":3,"mb":<bool>}` (`rel` 3 = per-network limits, byte-bounded replay, persisted counters, mailbox caps).
+- `/v` answers `{"rel":4,"mb":<bool>}` (`rel` 3 = per-network limits, byte-bounded replay, persisted counters, mailbox caps; 4 = a dropped replay message also frees its memory).
 - `POST /mb/sign` is refused (`411` no declared length, `413` over 1 KB) before the body is read. `PUT /mb/rc/...` checks the token first, then the declared length (at most 256 KB), and reads at most that much.
 - Quotas on `/mb/sign`: at most 1000 objects and 2 GB per device, and about 2000 objects per room; over, the answer is `429` with `Retry-After: 3600`.
 

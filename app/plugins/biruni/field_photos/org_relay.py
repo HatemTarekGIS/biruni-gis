@@ -17,8 +17,9 @@ API = CF_API
 # BIRUNI_CF_API is for tests only: it is honoured when it points at this computer, never at another host
 _LOOPBACK_HOSTS = ("127.0.0.1", "localhost")
 TIMEOUT = 30
-# what the deployed relay should answer on /v (1013 backoff, per-network limits, bounded replay, persisted counters)
-CURRENT_REL = 3
+# what the deployed relay should answer on /v (1013 backoff, per-network limits, persisted counters,
+# and since 4 a replay whose real memory is bounded too)
+CURRENT_REL = 4
 ROOM_PER_HOUR_DEFAULT = 1200
 DAY_BUDGET_DEFAULT = 1000000
 ROOM_PER_HOUR_RANGE = (300, 100000)

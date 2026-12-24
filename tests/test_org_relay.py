@@ -60,7 +60,7 @@ class FakeCloudflareState:
         self.lock_body = None
         self.lifecycle_body = None
         self.v_mb = True
-        self.v_rel = 3
+        self.v_rel = 4
         self.redirect_to = None
 
 
@@ -315,7 +315,7 @@ def run_captured(fn):
 # 5a. Fresh deploy: call order, Authorization header, multipart metadata + bundle, subdomain POST
 STATE.reset()
 res1 = run_captured(lambda: org_relay.deploy(SENTINEL))
-check(res1 == {"host": "biruni-relay.myorg.workers.dev", "account": "acc1", "rel": 3},
+check(res1 == {"host": "biruni-relay.myorg.workers.dev", "account": "acc1", "rel": 4},
       f"fresh deploy returns expected host, account and the relay version it answers ({res1})")
 expected_order = [
     ("GET", "/client/v4/accounts"),
@@ -610,7 +610,7 @@ dlg_adv.day_spin.setValue(2000000)
 dlg_adv.mb_check.setChecked(False)
 dlg_adv.token_edit.setText(SENTINEL)
 STATE.multipart_parts.clear()
-STATE.v_rel = 2
+STATE.v_rel = 3
 run_captured(dlg_adv.start_deploy)
 deadline = time.monotonic() + 10
 while time.monotonic() < deadline and dlg_adv._busy:
@@ -619,10 +619,10 @@ while time.monotonic() < deadline and dlg_adv._busy:
 check(plain_vars() == {"ROOM_PER_HOUR": "2400", "DAY_BUDGET": "2000000"}
       and org_relay_dialog.load_limits() == (2400, 2000000),
       f"the dialog sends the chosen limits and remembers them ({plain_vars()})")
-check("older version" in dlg_adv.status_lbl.text(), f"after a deploy that answers rel 2 the dialog offers a redeploy ({dlg_adv.status_lbl.text()})")
+check("older version" in dlg_adv.status_lbl.text(), f"after a deploy that answers rel 3 the dialog offers a redeploy ({dlg_adv.status_lbl.text()})")
 dlg_adv.close()
 
-dlg_old = OrgRelayDialog()      # org host is set now: the open probe asks /v (rel 2)
+dlg_old = OrgRelayDialog()      # org host is set now: the open probe asks /v (rel 3)
 deadline = time.monotonic() + 10
 while time.monotonic() < deadline and "older version" not in dlg_old.status_lbl.text():
     qapp.processEvents()
@@ -631,7 +631,7 @@ check("older version" in dlg_old.status_lbl.text(),
       f"opening the dialog on an old relay says so ({dlg_old.status_lbl.text()})")
 check(dlg_old.room_spin.value() == 2400, "the dialog opens with the limits used last")
 dlg_old.close()
-STATE.v_rel = 3
+STATE.v_rel = 4
 dlg_new = OrgRelayDialog()
 for _ in range(60):
     qapp.processEvents()

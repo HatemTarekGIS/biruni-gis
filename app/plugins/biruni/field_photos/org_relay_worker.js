@@ -38,6 +38,7 @@ class Hub {
     this.fifo = [];                    // every replay message, oldest first (dead ones are skipped)
     this.fifoHead = 0;
     this.replayBytes = 0;
+    this.replayCount = 0;              // live messages in the fifo; the rest are dead entries without their text
     this.dirty = false;                // the owner should write snapshot() to storage
     this._pruneIt = null;
   }
@@ -141,14 +142,20 @@ class Hub {
     return e;
   }
 
+  // The fifo keeps a dead entry until it is compacted, so the entry lets go of its text (up to 90 KB) and its room here:
+  // otherwise the memory in use would be many times the counted bytes.
   _dropMsg(m) {
     if (m.dead) return;
-    m.dead = true;
-    this.replayBytes -= m.text.length;
+    const len = m.text.length;
     const room = m.room;
+    m.dead = true;
+    m.text = '';
+    m.room = null;
+    this.replayBytes -= len;
+    this.replayCount -= 1;
     const i = room.msgs.indexOf(m);
     if (i >= 0) room.msgs.splice(i, 1);
-    room.bytes -= m.text.length;
+    room.bytes -= len;
   }
 
   _expire(room, now) {
@@ -168,8 +175,9 @@ class Hub {
 
   _compactFifo() {
     while (this.fifoHead < this.fifo.length && this.fifo[this.fifoHead].dead) this.fifoHead += 1;
-    if (this.fifoHead > 1024 && this.fifoHead * 2 > this.fifo.length) {
-      this.fifo = this.fifo.slice(this.fifoHead);
+    // dead entries behind a live head count too: the queue is never longer than twice the live messages plus 1024
+    if (this.fifo.length > 2 * this.replayCount + 1024) {
+      this.fifo = this.fifo.filter((m) => !m.dead);
       this.fifoHead = 0;
     }
   }
@@ -345,6 +353,7 @@ class Hub {
     room.bytes += text.length;
     this.fifo.push(m);
     this.replayBytes += text.length;
+    this.replayCount += 1;
     while (room.msgs.length > REPLAY_MAX || room.bytes > REPLAY_ROOM_BYTES) {
       this._dropMsg(room.msgs[0]);
     }
@@ -550,7 +559,7 @@ async function mailbox(request, env, url) {
   const hasMb = !!(env && env.MB && env.MB_SECRET);
   if (path === '/v') {
     if (method !== 'GET') return json(405, { error: 'method' }, origin);
-    return json(200, { rel: 3, mb: hasMb }, origin);
+    return json(200, { rel: 4, mb: hasMb }, origin);
   }
   if (path === '/t') {
     if (method !== 'GET') return json(405, { error: 'method' }, origin);

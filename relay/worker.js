@@ -172,7 +172,7 @@ async function mailbox(request, env, url) {
   const hasMb = !!(env && env.MB && env.MB_SECRET);
   if (path === '/v') {
     if (method !== 'GET') return json(405, { error: 'method' }, origin);
-    return json(200, { rel: 3, mb: hasMb }, origin);
+    return json(200, { rel: 4, mb: hasMb }, origin);
   }
   if (path === '/t') {
     if (method !== 'GET') return json(405, { error: 'method' }, origin);
