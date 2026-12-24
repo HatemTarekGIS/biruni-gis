@@ -26,7 +26,8 @@ class Layer:
 
     def add(self, wkt, **attrs):
         for k, v in attrs.items():
-            kind = "float" if isinstance(v, float) else "int" if isinstance(v, int) and not isinstance(v, bool) else "str"
+            whole = isinstance(v, int) and not isinstance(v, bool)
+            kind = "float" if isinstance(v, float) else "int" if whole else "str"
             if k not in self.fields:
                 self.fields[k] = kind
                 if v is None:

@@ -7,8 +7,8 @@ import os
 import threading
 import time
 
-from qgis.core import (Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeature, QgsGeometry, QgsHeatmapRenderer, QgsMessageLog, QgsPointXY,
-                       QgsMapLayer, QgsProject, QgsRectangle, QgsStyle, QgsVectorLayer)
+from qgis.core import (Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeature, QgsGeometry, QgsHeatmapRenderer,
+                       QgsMessageLog, QgsPointXY, QgsMapLayer, QgsProject, QgsRectangle, QgsStyle, QgsVectorLayer)
 from qgis.gui import QgsRubberBand, QgsVertexMarker
 from qgis.PyQt.QtCore import QObject, QPointF, QRectF, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QIcon, QKeySequence, QPainter, QPainterPath, QPen, QPixmap
