@@ -60,12 +60,65 @@ try:
     check(gd.parse_base_llh("", "", "") is None, "blank base coordinates -> None")
     check(gd.parse_base_llh("24.7136", "46.6753", "610.5") == (24.7136, 46.6753, 610.5),
           "valid base coordinates parsed")
-    for bad in (("24.7", "", ""), ("95.0", "46.0", "0"), ("abc", "46.0", "0")):
+    for bad in (("24.7136", "46.6753", ""), ("24.7", "", ""), ("95.0", "46.0", "0"), ("abc", "46.0", "0")):
         try:
             gd.parse_base_llh(*bad)
             check(False, f"invalid base coords {bad} raised ValueError")
         except ValueError:
             check(True, f"invalid base coords {bad} refused")
+
+    # ---- the base height given above sea level (review 12-24, L09 D3) ---------------------------
+    from osgeo import gdal
+
+    grid = os.path.join(TMP, "geoid.tif")          # N = 2 + 0.5 * lon - lat, linear: bilinear sampling is exact
+    ds = gdal.GetDriverByName("GTiff").Create(grid, 360, 180, 1, gdal.GDT_Float32)
+    ds.SetGeoTransform([0.0, 1.0, 0.0, 90.0, 0.0, -1.0])
+    import numpy as np
+
+    gx, gy = np.meshgrid(np.arange(360) + 0.5, 90.0 - np.arange(180) - 0.5)
+    ds.GetRasterBand(1).WriteArray((2 + 0.5 * gx - gy).astype("float32"))
+    ds = None
+    from biruni import proj_grids
+    from biruni.algorithms.gnss_quality import EGM2008_GRID
+
+    real_installed = proj_grids.installed_grids
+    proj_grids.installed_grids = lambda: {EGM2008_GRID: grid}
+    got = gd.geoid_separation(24.7136, 46.6753, offline=True)
+    check(abs(got - (2 + 0.5 * 46.6753 - 24.7136)) < 1e-4, f"geoid height read from the grid ({got:.4f})")
+    proj_grids.installed_grids = lambda: {}
+    check(gd.geoid_separation(24.7136, 46.6753, offline=True) is None, "no grid offline -> None, not zero")
+    proj_grids.installed_grids = real_installed
+
+    seen = []
+
+    def spy_solver(**kw):
+        seen.append(kw["base_llh"])
+        raise solve.SolveError("no_solutions", "spy")
+
+    base_file = os.path.join(TMP, "base.txt")
+    with open(base_file, "w", encoding="utf-8") as fh:
+        fh.write(gs.Sim(start=(2448, 302400.0), n=30, systems="G").raw_text())
+    real_locate = rtklib.locate
+    rtklib.locate = lambda download=False, progress=None: "fake.exe"
+    try:
+        for n_value, kind, expected in ((-12.5, 1, 598.0), (-12.5, 0, 610.5), (None, 1, None)):
+            seen.clear()
+            task = gd.GnssSolveTask([base_file], base_path=base_file, base_llh=(24.7, 46.6, 610.5),
+                                    solver=spy_solver, sea_level=bool(kind), geoid=lambda *a, **k: n_value)
+            task.run()
+            if expected is None:
+                check(not seen and task.error_code == "no_geoid", "no geoid grid: refused, not solved with H as h")
+            else:
+                check(seen and abs(seen[0][2] - expected) < 1e-9, f"height kind {kind}: the solver gets {expected}")
+        dlg = gd.GnssPostDialog()
+        dlg.rover_edit.setText(base_file)
+        dlg.base_check.setChecked(True)
+        dlg.start_solve()
+        check(dlg._task is None and dlg.banner.objectName() == "RefusedBanner",
+              "base ticked without a base file: asked, not solved without it")
+        dlg.close()
+    finally:
+        rtklib.locate = real_locate
 
     # ---- products.py https & size limit guards ------------------------------------------------
     try:
