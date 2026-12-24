@@ -135,8 +135,10 @@ def poly_layer(wkts, crs="EPSG:32636"):
     return lyr
 
 
-rect = "POLYGON((0 0, 100 0, 100 40, 0 40, 0 0))"
-lshape = "POLYGON((0 0, 60 0, 60 20, 20 20, 20 60, 0 60, 0 0))"  # concave, area 2000
+# a real place in the zone: at x = 0, 500 km off the central meridian, a grid metre is not a ground metre
+rect = "POLYGON((500000 3000000, 500100 3000000, 500100 3000040, 500000 3000040, 500000 3000000))"
+lshape = ("POLYGON((500000 3000000, 500060 3000000, 500060 3000020, 500020 3000020, 500020 3000060, 500000 3000060, "
+          "500000 3000000))")  # concave, area 2000
 res = processing.run("biruni:subdividepolygon", {"INPUT": poly_layer([rect, lshape]), "MODE": 0, "PARTS": 3,
                                                  "DIRECTION": 1, "OUTPUT": "memory:"}, context=ctx, feedback=fb)
 parts = list(out(res["OUTPUT"]).getFeatures())

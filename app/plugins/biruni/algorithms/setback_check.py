@@ -9,13 +9,15 @@ polygon), a *rear* when it is parallel to a front and touches none, otherwise a
 *side*. Without streets every side uses the side setback."""
 import math
 
-from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeature, QgsFeatureSink,
+from qgis.core import (Qgis, QgsCoordinateTransform, QgsFeature, QgsFeatureSink,
                        QgsField, QgsFields, QgsGeometry, QgsPointXY, QgsProcessingException,
+                       QgsProcessingFeatureSourceDefinition,
                        QgsProcessingParameterFeatureSink, QgsProcessingParameterFeatureSource,
                        QgsProcessingParameterField, QgsProcessingParameterFile, QgsProcessingParameterNumber,
                        QgsSpatialIndex)
 from qgis.PyQt.QtCore import QMetaType
 
+from .. import metres
 from ..i18n import tr
 from ..smart_table import parse_number, read_rows, split_header
 from .base import BiruniAlgorithm, polygonal
@@ -113,13 +115,17 @@ class _Streets:
 
     def __init__(self, geoms):
         self.geoms = geoms
-        self.index = QgsSpatialIndex()
+        # with the geometries stored, "nearest" is by true distance, not by bounding box (a long diagonal street's
+        # box covers points that are far from the street)
+        self.index = QgsSpatialIndex(flags=QgsSpatialIndex.Flag.FlagStoreFeatureGeometries)
         for i, g in geoms.items():
-            self.index.addFeature(i, g.boundingBox())
+            f = QgsFeature(i)
+            f.setGeometry(g)
+            self.index.addFeature(f)
 
     def distance(self, point):
         pg = QgsGeometry.fromPointXY(point)
-        near = self.index.nearestNeighbor(point, 4)
+        near = self.index.nearestNeighbor(point, 1)
         return min((self.geoms[i].distance(pg) for i in near), default=math.inf)
 
 
@@ -147,13 +153,6 @@ def classify_sides(sides, streets, front_dist):
         if parallel and not touches:
             kinds[k] = "rear"
     return kinds
-
-
-def _utm_for(extent, crs, transform_context):
-    to_wgs = QgsCoordinateTransform(crs, QgsCoordinateReferenceSystem("EPSG:4326"), transform_context)
-    c = to_wgs.transform(extent.center())
-    zone = min(60, max(1, int((c.x() + 180) // 6) + 1))
-    return QgsCoordinateReferenceSystem(f"EPSG:{(32600 if c.y() >= 0 else 32700) + zone}")
 
 
 class SetbackCheck(BiruniAlgorithm):
@@ -234,11 +233,13 @@ class SetbackCheck(BiruniAlgorithm):
         if rules and not use_name:
             raise QgsProcessingException(tr("A rules table needs the use / zoning field of the parcels."))
 
-        # Work in metres: geographic layers are measured in their UTM zone
+        # Work in ground metres: degrees, Web Mercator and feet are measured in the UTM zone of the parcels
         out_crs = parcels.sourceCrs()
-        work = out_crs
-        if not work.isValid() or work.isGeographic():
-            work = _utm_for(parcels.sourceExtent(), out_crs, context.transformContext())
+        frame = metres.WorkFrame(out_crs, parcels.sourceExtent(), context, "length")
+        work = frame.work
+        if frame.assumed_metres:
+            feedback.pushWarning(tr("The layer has no coordinate system: its units were taken as metres."))
+        elif frame.changed:
             feedback.pushInfo(tr("Measuring in {crs} (metres).").format(crs=work.authid()))
         tc = context.transformContext()
 
@@ -247,15 +248,15 @@ class SetbackCheck(BiruniAlgorithm):
                 return None
             return QgsCoordinateTransform(src.sourceCrs(), work, tc)
 
-        back = QgsCoordinateTransform(work, out_crs, tc) if work != out_crs else None
-
         def load(src, xf):
             for f in src.getFeatures():
                 g = f.geometry()
                 if g.isNull() or g.isEmpty():
                     continue
                 g = QgsGeometry(g)
-                if xf:
+                if isinstance(xf, metres.WorkFrame):
+                    g = xf.to_work(g)
+                elif xf:
                     g.transform(xf)
                 if not g.isGeosValid():
                     g = g.makeValid()
@@ -264,7 +265,7 @@ class SetbackCheck(BiruniAlgorithm):
         pid_use, parcel_geom, parcel_attrs = {}, {}, {}
         pindex = QgsSpatialIndex()
         i_use = parcels.fields().lookupField(use_name) if use_name else -1
-        for f, g in load(parcels, to_work(parcels)):
+        for f, g in load(parcels, frame):
             g = polygonal(g)
             if g is None:
                 continue
@@ -337,8 +338,8 @@ class SetbackCheck(BiruniAlgorithm):
         def violation(geom, pid, bid, rule, required=None, actual=None, shortfall=None, side_no=None, side=""):
             g = polygonal(geom) if geom is not None else None
             area = g.area() if g else 0.0
-            if g is not None and back:
-                g.transform(back)
+            if g is not None:
+                g = frame.back(g)
             feat = QgsFeature(vf)
             if g is not None:
                 feat.setGeometry(g)
@@ -348,10 +349,16 @@ class SetbackCheck(BiruniAlgorithm):
             vsink.addFeature(feat, QgsFeatureSink.Flag.FastInsert)
             count["v"] += 1
 
-        # Buildings standing on no parcel
-        for bid, pid in owner.items():
-            if pid is None:
-                violation(bgeom[bid], None, bid, tr("No parcel"))
+        # Buildings standing on no parcel. With only some parcels selected, the others stand on the rest of the layer
+        source_def = parameters.get(self.PARCELS)
+        partial = isinstance(source_def, QgsProcessingFeatureSourceDefinition) and source_def.selectedFeaturesOnly
+        orphans = [bid for bid, pid in owner.items() if pid is None]
+        if partial and orphans:
+            feedback.pushWarning(tr("Only the selected parcels were checked: {n} buildings that stand on none of "
+                                    "them were not reported.").format(n=len(orphans)))
+            orphans = []
+        for bid in orphans:
+            violation(bgeom[bid], None, bid, tr("No parcel"))
 
         missing_rules = set()
         noncompliant = 0
@@ -418,9 +425,7 @@ class SetbackCheck(BiruniAlgorithm):
             if nv:
                 noncompliant += 1
             status = tr("Non-compliant") if nv else (tr("Compliant") if bids else tr("No buildings"))
-            g = QgsGeometry(pg)
-            if back:
-                g.transform(back)
+            g = frame.back(pg)
             feat = QgsFeature(sf)
             feat.setGeometry(g)
             feat.setAttributes(list(parcel_attrs[pid]) + [pid, rule_set, len(bids), round(parea, 3),
@@ -432,7 +437,7 @@ class SetbackCheck(BiruniAlgorithm):
         if missing_rules:
             feedback.reportError(tr("No rules for these uses, the default values were used: {u}").format(
                 u=", ".join(sorted(missing_rules))))
-        unowned = sum(1 for p in owner.values() if p is None)
+        unowned = len(orphans)
         feedback.pushInfo(tr("{p} parcels checked: {n} non-compliant, {v} violations, {b} buildings on no "
                              "parcel.").format(p=len(parcel_geom), n=noncompliant, v=count["v"], b=unowned))
         return {self.VIOLATIONS: vid, self.SUMMARY: sid, "VIOLATION_COUNT": count["v"],

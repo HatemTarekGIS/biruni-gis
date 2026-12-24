@@ -1,22 +1,18 @@
 import math
 
-from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeature, QgsFeatureSink,
-                       QgsField, QgsFields, QgsGeometry, QgsPointXY, QgsProcessingException,
+from qgis.core import (Qgis, QgsFeature, QgsFeatureSink, QgsField, QgsFields, QgsGeometry, QgsPointXY, QgsProcessingException,
                        QgsProcessingParameterBoolean, QgsProcessingParameterEnum, QgsProcessingParameterFeatureSink,
                        QgsProcessingParameterFeatureSource, QgsProcessingParameterNumber)
 from qgis.PyQt.QtCore import QMetaType
 
+from .. import metres
 from ..i18n import tr
-from .base import BiruniAlgorithm, equal_area_crs, polygonal
+from ..survey.cogo_geom import grid_turn
+from .base import BiruniAlgorithm, polygonal
 
 MODES = ["Equal parts", "Parts of a given area (the rest is the last part)", "Cut off one area"]
 DIRECTIONS = ["Parallel to the longest side", "Perpendicular to the longest side", "Fixed bearing"]
 AREA_TOLERANCE = 1e-5     # m² (well inside the promised 0.0001 m²)
-
-
-def utm_for(lon, lat):
-    zone = min(60, max(1, int((lon + 180) // 6) + 1))
-    return QgsCoordinateReferenceSystem(f"EPSG:{32600 + zone if lat >= 0 else 32700 + zone}")
 
 
 def longest_side_azimuth(geom):
@@ -98,8 +94,8 @@ class SubdividePolygon(BiruniAlgorithm):
     HELP = ("Divides parcels with parallel cut lines: into equal parts, into parts of a given area (the "
             "remainder becomes the last part), or cuts off one part of a given area. The cut lines run parallel "
             "or perpendicular to the longest side, or along a bearing you choose. Each area is found to within "
-            "0.0001 m². Works on concave and multi-part parcels; parcels in degrees are measured on the ground, "
-            "in an equal-area system centred on each parcel. Tick 'Selected features only' to divide just the selected parcels.")
+            "0.0001 m². Works on concave and multi-part parcels. Areas are ground square metres: parcels in degrees, "
+            "Web Mercator or feet are measured in an equal-area system, not in map units. Tick 'Selected features only' to divide just the selected parcels.")
 
     INPUT, MODE, PARTS, AREA, DIRECTION, BEARING, REVERSE, OUTPUT = (
         "INPUT", "MODE", "PARTS", "AREA", "DIRECTION", "BEARING", "REVERSE", "OUTPUT")
@@ -149,6 +145,10 @@ class SubdividePolygon(BiruniAlgorithm):
             extra.append(name)
         sink, dest = self.parameterAsSink(parameters, self.OUTPUT, context, fields, Qgis.WkbType.MultiPolygon, crs)
 
+        # one frame for the whole run: neighbours stay shared, and untouched corners come back exactly
+        frame = metres.WorkFrame(crs, source.sourceExtent(), context, "area")
+        if frame.assumed_metres:
+            feedback.pushWarning(tr("The layer has no coordinate system: its units were taken as metres."))
         total = source.featureCount() or 1
         made = skipped = 0
         for i, f in enumerate(source.getFeatures()):
@@ -159,15 +159,8 @@ class SubdividePolygon(BiruniAlgorithm):
                 continue
             if QgsGeometry(g).constGet().hasCurvedSegments():
                 g = QgsGeometry(g.constGet().segmentize())
-            back = None
-            if crs.isGeographic():
-                # a parcel in degrees is measured on the ground: in an equal-area system centred on it, so every
-                # part has exactly the ground area (ellipsoid) asked for
-                c = g.centroid().asPoint()
-                local = equal_area_crs(c.x(), c.y(), crs)
-                to_local = QgsCoordinateTransform(crs, local, context.transformContext())
-                back = QgsCoordinateTransform(local, crs, context.transformContext())
-                g.transform(to_local)
+            turn = grid_turn(frame, g.boundingBox().center())        # a typed bearing is one of the layer's grid
+            g = frame.to_work(g)
             g = polygonal(g.makeValid()) if not g.isGeosValid() else g
             if g is None:
                 skipped += 1
@@ -178,7 +171,7 @@ class SubdividePolygon(BiruniAlgorithm):
             elif direction == 1:
                 az = longest_side_azimuth(g) + 90
             else:
-                az = bearing
+                az = bearing + turn
             if mode == 0:
                 targets = [total_area * k / parts for k in range(1, parts)]
             elif mode == 1:
@@ -203,8 +196,7 @@ class SubdividePolygon(BiruniAlgorithm):
                 if piece is None:
                     continue
                 area = piece.area()
-                if back is not None:
-                    piece.transform(back)
+                piece = frame.back(piece)
                 o = QgsFeature(fields)
                 o.setGeometry(piece)
                 o.setAttributes(list(f.attributes()) + [f.id(), k, area])
