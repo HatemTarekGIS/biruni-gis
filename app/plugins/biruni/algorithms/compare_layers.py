@@ -2,13 +2,14 @@
 added, deleted, moved, reshaped and which attributes changed - as one layer and an Excel summary."""
 from collections import Counter, defaultdict
 
-from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeature, QgsFeatureSink,
+from qgis.core import (Qgis, QgsCoordinateTransform, QgsFeature, QgsFeatureSink,
                        QgsField, QgsFields, QgsGeometry, QgsProcessingException, QgsProcessingParameterBoolean,
                        QgsProcessingParameterFeatureSink, QgsProcessingParameterFeatureSource,
                        QgsProcessingParameterField, QgsProcessingParameterFileDestination,
-                       QgsProcessingParameterNumber, QgsSpatialIndex, QgsUnitTypes, QgsWkbTypes)
+                       QgsProcessingParameterNumber, QgsSpatialIndex, QgsWkbTypes)
 from qgis.PyQt.QtCore import QMetaType
 
+from .. import metres
 from ..i18n import tr
 from .base import BiruniAlgorithm
 from .delivery_check import Book, is_null, show
@@ -95,22 +96,17 @@ class CompareLayers(BiruniAlgorithm):
     # ---- setup -------------------------------------------------------------------------------------------
     @staticmethod
     def _work_crs(new, context, feedback):
-        """A metric CRS for measuring: the layer's own when it is projected, else the UTM zone of the data."""
+        """A CRS to measure in and its metres per unit: the layer's own where its grid is true to scale, else the
+        UTM zone of the data (degrees, Web Mercator)."""
         crs = new.sourceCrs()
-        if crs.isValid() and not crs.isGeographic() and crs.mapUnits() != Qgis.DistanceUnit.Unknown:
-            return crs, QgsUnitTypes.fromUnitToUnitFactor(crs.mapUnits(), Qgis.DistanceUnit.Meters)
-        if crs.isValid():
-            ext = new.sourceExtent()
-            wgs = QgsCoordinateReferenceSystem("EPSG:4326")
-            c = ext.center() if not ext.isNull() else None  # a single point has an empty extent
-            if c is not None:
-                try:
-                    c = QgsCoordinateTransform(crs, wgs, context.transformContext()).transform(c)
-                except Exception:
-                    c = None
-            if c is not None and -180 <= c.x() <= 180 and -80 <= c.y() <= 84:
-                zone = min(int((c.x() + 180) // 6) + 1, 60)
-                return QgsCoordinateReferenceSystem(f"EPSG:{(32600 if c.y() >= 0 else 32700) + zone}"), 1.0
+        ext = new.sourceExtent()
+        unit = metres.grid_unit(crs, ext, context, metres.DRAWING)
+        if unit is not None:
+            return crs, unit
+        if crs.isValid() and not ext.isNull():
+            work = metres.work_crs(crs, ext, "length", context)
+            if work != crs:
+                return work, 1.0
         feedback.pushWarning(tr("The layer has no usable coordinate system: distances are in layer units."))
         return crs, 1.0
 

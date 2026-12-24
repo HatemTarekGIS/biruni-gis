@@ -9,7 +9,7 @@ expropriation files (نزع الملكية).
 import math
 import os
 
-from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeature, QgsFeatureRequest,
+from qgis.core import (Qgis, QgsCoordinateTransform, QgsFeature, QgsFeatureRequest,
                        QgsFeatureSink, QgsField, QgsFields, QgsFillSymbol, QgsGeometry, QgsLayoutExporter,
                        QgsLayoutItemLabel, QgsLayoutItemMap, QgsLayoutItemPicture, QgsLayoutItemScaleBar,
                        QgsLayoutPoint, QgsLayoutSize, QgsLineSymbol, QgsPalLayerSettings, QgsPrintLayout,
@@ -22,24 +22,12 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
 from qgis.PyQt.QtCore import QMetaType
 from qgis.PyQt.QtGui import QColor, QFont
 
+from .. import metres
 from ..i18n import is_rtl, tr
 from .base import BiruniAlgorithm, polygonal
 
 MODES = ["One page per parcel", "Strip sheets along the route"]
 PAPERS = {"A4": (297, 210), "A3": (420, 297)}
-
-
-def _utm_for(extent_wgs84):
-    c = extent_wgs84.center()
-    zone = int(math.floor((c.x() + 180) / 6)) % 60 + 1
-    return QgsCoordinateReferenceSystem(f"EPSG:{(32700 if c.y() < 0 else 32600) + zone}")
-
-
-def _work_crs(crs, extent):
-    if crs.isValid() and not crs.isGeographic() and crs.authid() not in ("EPSG:3857", "EPSG:900913"):
-        return crs
-    xf = QgsCoordinateTransform(crs, QgsCoordinateReferenceSystem("EPSG:4326"), QgsProject.instance())
-    return _utm_for(xf.transformBoundingBox(extent))
 
 
 class ParcelAtlas(BiruniAlgorithm):
@@ -100,7 +88,10 @@ class ParcelAtlas(BiruniAlgorithm):
         sheet_len = self.parameterAsDouble(parameters, self.SHEET_LENGTH, context)
         paper = list(PAPERS)[self.parameterAsEnum(parameters, self.PAPER, context)]
 
-        work = _work_crs(parcels.sourceCrs(), parcels.sourceExtent())
+        # widths, lengths and areas are metres: degrees, feet and Web Mercator are worked in the UTM zone
+        work = metres.work_crs(parcels.sourceCrs(), parcels.sourceExtent(), "length", context)
+        if work != parcels.sourceCrs():
+            feedback.pushInfo(tr("Widths, lengths and areas are measured in {crs}.").format(crs=work.authid()))
         tc = context.transformContext()
         to_work_r = QgsCoordinateTransform(route.sourceCrs(), work, tc)
         to_work_p = QgsCoordinateTransform(parcels.sourceCrs(), work, tc)

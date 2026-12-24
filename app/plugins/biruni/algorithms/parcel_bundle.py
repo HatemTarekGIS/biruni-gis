@@ -19,7 +19,7 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
                        QgsVectorLayer)
 from qgis.PyQt.QtCore import QDate, QMetaType
 
-from .. import safe_write, swap_in
+from .. import metres, safe_write, swap_in
 from ..i18n import tr
 from ..safe_write import OutputInUse, safe_output
 from ..survey.report_pdf import ReportPage, write_pdf
@@ -36,16 +36,16 @@ KSA = (34.4, 15.9, 55.8, 32.3)                  # lon/lat box of Saudi Arabia
 DBF_TEXT = 254
 
 
-def target_crs(chosen, source_crs, lon, lat):
-    """The chosen system; otherwise KSA-GRF17 / UTM in Saudi Arabia, the layer's own projected system, or the
-    WGS 84 UTM zone."""
+def target_crs(chosen, source_crs, lon, lat, extent=None):
+    """The chosen system; otherwise KSA-GRF17 / UTM in Saudi Arabia, the layer's own system where it is true metres
+    at ``extent`` (in that system), or the WGS 84 UTM zone."""
     if chosen is not None and chosen.isValid():
         return chosen
     zone = int((lon + 180) // 6) + 1
     if KSA[0] <= lon <= KSA[2] and KSA[1] <= lat <= KSA[3] and 36 <= zone <= 40:
         return QgsCoordinateReferenceSystem(f"EPSG:{9356 + zone - 36}")
     if source_crs.isValid() and not source_crs.isGeographic():
-        return source_crs
+        return metres.work_crs(source_crs, extent)
     return QgsCoordinateReferenceSystem(f"EPSG:{(32600 if lat >= 0 else 32700) + zone}")
 
 
@@ -418,7 +418,14 @@ class ParcelBundle(BiruniAlgorithm):
         crs = source.sourceCrs()
         lon, lat = centre_wgs(crs, source.sourceExtent(), context)
         chosen = self.parameterAsCrs(parameters, self.CRS, context) if parameters.get(self.CRS) else None
-        work = target_crs(chosen, crs, lon, lat)
+        work = target_crs(chosen, crs, lon, lat, source.sourceExtent())
+        if chosen is not None and chosen.isValid():
+            there = QgsCoordinateTransform(crs, chosen, context.transformContext()).transformBoundingBox(
+                source.sourceExtent())
+            work = metres.work_crs(chosen, there, "length", context)
+            if work != chosen:     # these are legal measurements: never taken off a stretched or foot grid
+                feedback.pushWarning(tr("{a} is not true metres here: the files and measurements are in {b}.")
+                                     .format(a=chosen.authid(), b=work.authid()))
         feedback.pushInfo(tr("Files in {crs}.").format(crs=f"{work.authid()} - {work.description()}"))
         finder, _ = build_finder(self, parameters, context, source, fnum, work, layer)
         style = ("saudi", "egypt")[self.parameterAsEnum(parameters, self.STYLE, context)]

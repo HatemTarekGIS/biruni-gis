@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import tempfile
 
-from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsDistanceArea, QgsFeature,
+from qgis.core import (Qgis, QgsCoordinateTransform, QgsDistanceArea, QgsFeature,
                        QgsFeatureSink, QgsField, QgsFields, QgsGeometry, QgsPointXY, QgsProcessingException,
                        QgsProcessingParameterBoolean, QgsProcessingParameterCrs, QgsProcessingParameterEnum,
                        QgsProcessingParameterFeatureSink, QgsProcessingParameterFeatureSource,
@@ -18,7 +18,7 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
                        QgsUnitTypes, QgsWkbTypes)
 from qgis.PyQt.QtCore import QMetaType
 
-from .. import tool_paths
+from .. import metres, tool_paths
 from ..i18n import tr
 from .base import BiruniAlgorithm
 
@@ -580,13 +580,11 @@ class ElevationProfile(BiruniAlgorithm):
         if lines.featureCount() == 0:
             raise QgsProcessingException(tr("The lines layer has no features."))
         rcrs = dem.crs()
-        if rcrs.isGeographic():
-            ext = dem.extent()
-            c = ext.center()
-            zone = int((c.x() + 180) // 6) + 1
-            work_crs = QgsCoordinateReferenceSystem(f"EPSG:{(32600 if c.y() >= 0 else 32700) + zone}")
-        else:
+        # the raster's own grid where it is true to scale (feet converted); degrees and Web Mercator go to UTM
+        if metres.grid_unit(rcrs, dem.extent(), context, metres.DRAWING) is not None:
             work_crs = rcrs
+        else:
+            work_crs = metres.work_crs(rcrs, dem.extent(), "length", context)
         to_work = QgsCoordinateTransform(lines.sourceCrs(), work_crs, context.transformContext())
         to_dem = QgsCoordinateTransform(work_crs, rcrs, context.transformContext())
         # the lines are measured in the units of the working system (feet for a DEM in feet): the step and the
@@ -597,12 +595,20 @@ class ElevationProfile(BiruniAlgorithm):
             step *= per_metre
         else:
             step = dem.rasterUnitsPerPixelX()
-            if rcrs.isGeographic():
+            if work_crs != rcrs:
                 da = QgsDistanceArea()
                 da.setSourceCrs(rcrs, context.transformContext())
                 da.setEllipsoid("EPSG:7030")
                 c = dem.extent().center()
-                step = da.measureLine(QgsPointXY(c.x(), c.y()), QgsPointXY(c.x() + step, c.y()))
+                step = da.measureLine(QgsPointXY(c.x(), c.y()), QgsPointXY(c.x() + step, c.y())) * per_metre
+        # heights are written in metres, whatever the raster holds them in
+        from osgeo import gdal
+
+        ds = gdal.Open(dem.source())
+        height = vertical_factor(ds.GetRasterBand(1), horizontal_factor(dem))[0] if ds is not None else 1.0
+        ds = None
+        if height != 1.0:
+            feedback.pushInfo(tr("Heights in feet are converted to metres."))
         fields = QgsFields()
         for name, typ in (("line_id", QMetaType.Type.LongLong), ("distance", QMetaType.Type.Double),
                           ("elevation", QMetaType.Type.Double)):
@@ -634,13 +640,13 @@ class ElevationProfile(BiruniAlgorithm):
                     p = part.interpolate(min(d, length)).asPoint()
                     pd = QgsPointXY(to_dem.transform(p))
                     value, ok = provider.sample(pd, 1)
-                    elev = float(value) if ok and value == value else None
+                    elev = float(value) * height if ok and value == value else None
                     feat = QgsFeature(fields)
                     feat.setGeometry(QgsGeometry.fromPointXY(pd))
-                    metres = (offset + min(d, length)) / per_metre
-                    feat.setAttributes([f.id(), round(metres, 3), elev])
+                    along = (offset + min(d, length)) / per_metre
+                    feat.setAttributes([f.id(), round(along, 3), elev])
                     sink.addFeature(feat, QgsFeatureSink.Flag.FastInsert)
-                    rows.append((f.id(), metres, elev))
+                    rows.append((f.id(), along, elev))
                     if elev is not None:
                         stats["min"] = elev if stats["min"] is None else min(stats["min"], elev)
                         stats["max"] = elev if stats["max"] is None else max(stats["max"], elev)
@@ -842,6 +848,12 @@ class StockpileVolume(BiruniAlgorithm):
             finally:
                 bds = None
         cell = abs(gt[1] * gt[5]) * hf * hf             # m²
+        # a Web Mercator cell is smaller on the ground than on the grid: take its ground size
+        scale = metres.point_scale(surf.crs(), surf.extent(), context)
+        if scale is not None and abs(scale - 1.0) > metres.TOLERANCE:
+            cell /= scale * scale
+            feedback.pushWarning(tr("{c} is not true to scale here: areas and volumes are taken at the ground size "
+                                    "of the cells.").format(c=surf.crs().authid() or surf.crs().description()))
         wkt = ds.GetProjection()
         sigma_z = self.parameterAsDouble(parameters, self.SIGMA_Z, context)
         cell_side = math.sqrt(cell)

@@ -20,6 +20,7 @@ from qgis.PyQt.QtCore import QMetaType
 from ..field_photos.archive_xlsx import append_safe_row
 from .. import bearings as brg
 from .. import boundary_languages as dl
+from .. import metres
 from .. import units as un
 from ..i18n import is_rtl, tr
 from .base import BiruniAlgorithm
@@ -422,12 +423,16 @@ class NeighbourFinder:
 
 
 def working_crs(crs, extent_centre_wgs):
-    """The system lengths and areas are measured in: the layer's own when projected, else its UTM zone."""
-    if crs.isValid() and not crs.isGeographic():
+    """The system lengths and areas are measured in: the layer's own when its units are true metres where the data
+    is, else (degrees, feet, Web Mercator) the UTM zone."""
+    if not crs.isValid():
         return crs
     lon, lat = extent_centre_wgs
-    zone = int((lon + 180) // 6) + 1
-    return QgsCoordinateReferenceSystem(f"EPSG:{(32600 if lat >= 0 else 32700) + zone}")
+    if crs.isGeographic():
+        return metres.utm_crs(lon, lat)
+    centre = QgsCoordinateTransform(QgsCoordinateReferenceSystem("EPSG:4326"), crs,
+                                    QgsProject.instance()).transform(QgsPointXY(lon, lat))
+    return metres.work_crs(crs, centre)
 
 
 def centre_wgs(source_crs, extent, context):
@@ -690,9 +695,12 @@ class ParcelDescription(BiruniAlgorithm):
                                                                                                 NUMBER_FIELDS)
         crs = source.sourceCrs()
         work = working_crs(crs, centre_wgs(crs, source.sourceExtent(), context))
-        if work != crs:
+        if work != crs and crs.isGeographic():
             feedback.pushInfo(tr("Lengths and areas are measured in {crs} (the layer is in degrees).").format(
                 crs=work.authid()))
+        elif work != crs:
+            feedback.pushInfo(tr("The layer's system is not true metres: lengths, areas and corner coordinates are "
+                                 "given in {crs}.").format(crs=work.authid()))
         finder, parcels = build_finder(self, parameters, context, source, number_field, work, layer)
         style = ("saudi", "egypt")[self.parameterAsEnum(parameters, self.STYLE, context)]
         default_index = self.parameterAsEnum(parameters, self.DEFAULT, context)
@@ -734,7 +742,9 @@ class ParcelDescription(BiruniAlgorithm):
             wg = QgsGeometry(g)
             wg.transform(xf)
             num = parcels[f.id()][1] if f.id() in parcels else ""
-            desc = describe_geometry(wg, finder, f.id(), style, default, corner_geom=g)
+            # corner coordinates stay the layer's own unless its grid contradicts the lengths beside them
+            desc = describe_geometry(wg, finder, f.id(), style, default,
+                                     corner_geom=g if work == crs or crs.isGeographic() else wg)
             title = f"قطعة رقم {num}" if num else f"{tr('Parcel')} {f.id()}"
             local = None
             if lang:

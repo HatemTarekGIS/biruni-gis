@@ -7,7 +7,8 @@ import os
 import xml.etree.ElementTree as ET
 
 from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeature, QgsFeatureSink,
-                       QgsField, QgsFields, QgsGeometry, QgsLineString, QgsPoint, QgsPolygon,
+                       QgsField, QgsFields, QgsGeometry, QgsLineString, QgsPoint, QgsPointXY,
+                       QgsPolygon,
                        QgsProcessingException, QgsProcessingParameterBoolean, QgsProcessingParameterCrs,
                        QgsProcessingParameterFeatureSink, QgsProcessingParameterFeatureSource,
                        QgsProcessingParameterField, QgsProcessingParameterFile,
@@ -16,7 +17,7 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
                        QgsProcessingParameterString)
 from qgis.PyQt.QtCore import QMetaType
 
-from .. import safe_files
+from .. import metres, safe_files
 from ..i18n import tr
 from .base import BiruniAlgorithm
 
@@ -508,6 +509,19 @@ class LandXmlExport(BiruniAlgorithm):
         self.addParameter(QgsProcessingParameterFileDestination(self.OUTPUT, tr("LandXML file"),
                                                                 "LandXML (*.xml)"))
 
+    @staticmethod
+    def _raster_heights(raster, feedback):
+        """Metres in one height unit of the surface raster."""
+        from osgeo import gdal
+
+        from .point_cloud import horizontal_factor, vertical_factor
+
+        ds = gdal.Open(raster.source())
+        factor = vertical_factor(ds.GetRasterBand(1), horizontal_factor(raster))[0] if ds is not None else 1.0
+        if factor != 1.0:
+            feedback.pushInfo(tr("Heights in feet are converted to metres."))
+        return factor
+
     def processAlgorithm(self, parameters, context, feedback):  # noqa: N802
         crs = self.parameterAsCrs(parameters, self.CRS, context)
         sources = [self.parameterAsSource(parameters, k, context) if parameters.get(k) else None
@@ -525,6 +539,29 @@ class LandXmlExport(BiruniAlgorithm):
             raise QgsProcessingException(tr("LandXML needs grid coordinates: choose a projected coordinate system "
                                             "(metres)."))
         tctx = context.transformContext()
+        # the file says metres: a foot or Web Mercator system is written in the UTM zone of the data instead
+        if crs.isValid():
+            own = [(s.sourceCrs(), s.sourceExtent()) for s in sources if s is not None]
+            if raster is not None:
+                own.append((raster.crs(), raster.extent()))
+            src_crs, extent = next((o for o in own if o[0].isValid()), (crs, None))
+            if extent is not None and src_crs != crs:
+                extent = QgsCoordinateTransform(src_crs, crs, tctx).transformBoundingBox(extent)
+            work = metres.work_crs(crs, extent, "length", context)
+            if work != crs:
+                feedback.pushWarning(tr("{a} is not true metres here: the file is written in {b}.")
+                                     .format(a=crs.authid(), b=work.authid()))
+                crs = work
+        said = []
+
+        def height_factor(src_crs):
+            """Heights of a layer in feet are in feet too."""
+            if src_crs.mapUnits() not in (Qgis.DistanceUnit.Feet, Qgis.DistanceUnit.FeetUSSurvey):
+                return 1.0
+            if not said:
+                said.append(True)
+                feedback.pushInfo(tr("Heights in feet are converted to metres."))
+            return metres.unit_metres(src_crs)
 
         def xform(src_crs):
             return QgsCoordinateTransform(src_crs, crs, tctx) if crs.isValid() and src_crs.isValid() \
@@ -536,6 +573,7 @@ class LandXmlExport(BiruniAlgorithm):
             name_f = self.parameterAsString(parameters, self.NAME_FIELD, context)
             code_f = self.parameterAsString(parameters, self.CODE_FIELD, context)
             xf = xform(src.sourceCrs())
+            vf = height_factor(src.sourceCrs())
             for f in src.getFeatures():
                 g = f.geometry()
                 if g.isNull() or g.isEmpty():
@@ -544,7 +582,7 @@ class LandXmlExport(BiruniAlgorithm):
                     g = QgsGeometry(g)
                     g.transform(xf)
                 v = next(g.vertices())
-                z = v.z() if v.is3D() and math.isfinite(v.z()) else None
+                z = v.z() * vf if v.is3D() and math.isfinite(v.z()) else None
                 points.append((f[name_f] if name_f else f.id(), f[code_f] if code_f else "", "", v.x(), v.y(), z))
 
         parcels = []
@@ -568,6 +606,14 @@ class LandXmlExport(BiruniAlgorithm):
         sname = self.parameterAsString(parameters, self.SURFACE_NAME, context) or "Surface"
         if raster is not None:
             pts, faces, step = raster_grid_tin(raster.source())
+            xf = xform(raster.crs())
+            vf = self._raster_heights(raster, feedback)
+            if xf or vf != 1.0:
+                moved = []
+                for x, y, z in pts:
+                    p = xf.transform(QgsPointXY(x, y)) if xf else QgsPointXY(x, y)
+                    moved.append((p.x(), p.y(), z * vf))
+                pts = moved
             if step > 1:
                 feedback.pushInfo(tr("The raster was thinned to every {n}th cell for the surface.").format(n=step))
             surface = (sname, pts, faces)
@@ -575,6 +621,7 @@ class LandXmlExport(BiruniAlgorithm):
             src = sources[2]
             zf = self.parameterAsString(parameters, self.Z_FIELD, context)
             xf = xform(src.sourceCrs())
+            vf = height_factor(src.sourceCrs())
             seen = {}
             for f in src.getFeatures():
                 g = f.geometry()
@@ -587,7 +634,7 @@ class LandXmlExport(BiruniAlgorithm):
                 z = f[zf] if zf else (v.z() if v.is3D() else None)
                 if z is None or not math.isfinite(float(z)):
                     continue
-                seen[(round(v.x(), 4), round(v.y(), 4))] = (v.x(), v.y(), float(z))  # duplicates: last wins
+                seen[(round(v.x(), 4), round(v.y(), 4))] = (v.x(), v.y(), float(z) * vf)  # duplicates: last wins
             pts = list(seen.values())
             if len(pts) < 3:
                 raise QgsProcessingException(tr("At least three points with heights are needed for a surface."))

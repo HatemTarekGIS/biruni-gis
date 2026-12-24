@@ -2,9 +2,11 @@ import math
 
 from qgis.core import (Qgis, QgsDistanceArea, QgsFeature, QgsFeatureSink, QgsField, QgsFields,
                        QgsProcessingException, QgsProcessingParameterEnum, QgsProcessingParameterFeatureSink,
-                       QgsProcessingParameterFeatureSource, QgsProcessingParameterNumber, QgsWkbTypes)
+                       QgsProcessingParameterFeatureSource, QgsProcessingParameterNumber, QgsUnitTypes,
+                       QgsWkbTypes)
 from qgis.PyQt.QtCore import QMetaType
 
+from .. import metres
 from ..i18n import tr
 from .base import BiruniAlgorithm
 
@@ -73,6 +75,14 @@ class GeometryAttributes(BiruniAlgorithm):
         elif not ellipsoidal and crs.isGeographic():
             raise QgsProcessingException(tr("The layer uses geographic coordinates (degrees): flat measurements "
                                             "are not meaningful. Use 'True size on the Earth' instead."))
+        # «flat» is read off the grid; a grid that is not true to scale here (Web Mercator) gives no size at all
+        stretched = not ellipsoidal and crs.isValid() and metres.unit_metres(crs) is not None and \
+            metres.grid_unit(crs, source.sourceExtent(), context, metres.DRAWING) is None
+        if stretched:
+            ellipsoidal = True
+            feedback.pushWarning(tr("{c} is not true to scale where this layer is, so sizes read flat from it would be "
+                                    "wrong: they are measured on the ellipsoid instead.")
+                                 .format(c=crs.authid() or crs.description()))
         da = QgsDistanceArea()
         da.setSourceCrs(crs, context.transformContext())
         if ellipsoidal:
@@ -80,7 +90,7 @@ class GeometryAttributes(BiruniAlgorithm):
             if not ell or ell.upper() == "NONE":  # no project ellipsoid -> the layer's own
                 ell = crs.ellipsoidAcronym() or "EPSG:7030"
             da.setEllipsoid(ell)
-            if not crs.isGeographic():
+            if not crs.isGeographic() and not stretched:
                 feedback.pushInfo(tr("Measured on the ellipsoid ({e}): true sizes on the ground. They differ slightly "
                                      "from the flat sizes of the map grid (up to about 0.1%); choose 'Flat (layer "
                                      "CRS)' to get the grid sizes.").format(e=ell))
@@ -107,6 +117,23 @@ class GeometryAttributes(BiruniAlgorithm):
 
         sink, dest = self.parameterAsSink(parameters, self.OUTPUT, context, fields, source.wkbType(), crs)
         total = source.featureCount() or 1
+        # without a coordinate system the engine converts nothing (a factor of 1): the numbers are metres
+        area_per_m2 = 1.0 if crs.isValid() else \
+            QgsUnitTypes.fromUnitToUnitFactor(Qgis.AreaUnit.SquareMeters, a_unit)
+        length_per_m = 1.0 if crs.isValid() else \
+            QgsUnitTypes.fromUnitToUnitFactor(Qgis.DistanceUnit.Meters, l_unit)
+
+        def area_of(g):
+            if crs.isValid():
+                return da.convertAreaMeasurement(da.measureArea(g), a_unit)
+            return metres.area_m2(g, crs) * area_per_m2
+
+        def length_of(g, perimeter=False):
+            if crs.isValid():
+                return da.convertLengthMeasurement(da.measurePerimeter(g) if perimeter else da.measureLength(g),
+                                                   l_unit)
+            return metres.length_m(g, crs) * length_per_m
+
         unmeasured = invalid = 0
         for i, f in enumerate(source.getFeatures()):
             if feedback.isCanceled():
@@ -118,12 +145,11 @@ class GeometryAttributes(BiruniAlgorithm):
                     invalid += 1
                 if gtype == Qgis.GeometryType.Polygon:
                     c = g.centroid().asPoint()
-                    vals = [round(da.convertAreaMeasurement(da.measureArea(g), a_unit), dec),
-                            round(da.convertLengthMeasurement(da.measurePerimeter(g), l_unit), dec),
+                    vals = [round(area_of(g), dec), round(length_of(g, True), dec),
                             round(c.x(), 8), round(c.y(), 8)]
                 elif gtype == Qgis.GeometryType.Line:
                     verts = list(g.vertices())
-                    vals = [round(da.convertLengthMeasurement(da.measureLength(g), l_unit), dec),
+                    vals = [round(length_of(g), dec),
                             verts[0].x(), verts[0].y(), verts[-1].x(), verts[-1].y()]
                 elif gtype == Qgis.GeometryType.Point:
                     p = g.asPoint() if not g.isMultipart() else g.centroid().asPoint()
