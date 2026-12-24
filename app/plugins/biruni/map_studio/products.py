@@ -7,8 +7,9 @@ import numpy as np
 from osgeo import gdal
 from qgis.core import (Qgis, QgsCategorizedSymbolRenderer, QgsCoordinateTransform, QgsFeature, QgsField,
                        QgsFillSymbol, QgsGeometry, QgsLayoutExporter, QgsLayoutFrame, QgsLayoutItemAttributeTable,
-                       QgsLayoutItemLabel, QgsLayoutItemMap, QgsLayoutItemPicture, QgsLayoutObject, QgsLayoutPoint,
-                       QgsLayoutSize, QgsMapRendererParallelJob, QgsMapSettings, QgsPalLayerSettings, QgsPointXY,
+                       QgsLayoutItemLabel, QgsLayoutItemMap, QgsLayoutItemPage, QgsLayoutItemPicture,
+                       QgsLayoutMultiFrame, QgsLayoutObject, QgsLayoutPoint, QgsLayoutSize, QgsLayoutTable,
+                       QgsMapRendererParallelJob, QgsMapSettings, QgsPalLayerSettings, QgsPointXY, QgsPrintLayout,
                        QgsProject, QgsProperty, QgsRasterLayer, QgsRendererCategory, QgsSingleSymbolRenderer,
                        QgsSymbol, QgsTextBufferSettings, QgsVectorLayer, QgsVectorLayerSimpleLabeling)
 from qgis.PyQt.QtCore import QMetaType, QSize, Qt
@@ -272,7 +273,8 @@ def _make_room(layout, right_mm):
                 item.attemptMove(QgsLayoutPoint(max(5, page_w - right_mm - item.rect().width() - 4), p.y()))
 
 
-def _areas_table(layout, parcels, number_field):
+def _area_columns(layout, parcels, number_field):
+    """A table of every parcel's number and area, its header on each of its frames."""
     table = QgsLayoutItemAttributeTable.create(layout)
     table.setVectorLayer(parcels)
     cols = table.columns()
@@ -283,16 +285,55 @@ def _areas_table(layout, parcels, number_field):
     area = QgsLayoutTableColumn(tr("Area (m²)"))
     area.setAttribute("round($area, 2)")
     table.setColumns(table.columns() + [area])
-    table.setMaximumNumberOfFeatures(60)
+    table.setMaximumNumberOfFeatures(10 ** 6)
+    table.setHeaderMode(QgsLayoutTable.HeaderMode.AllFrames)
     table.setHeaderTextFormat(auto_layout._fmt(7, True))
     table.setContentTextFormat(auto_layout._fmt(7))
     layout.addMultiFrame(table)
-    frame = QgsLayoutFrame(layout, table)
-    page = layout.pageCollection().page(0).pageSize()
-    _make_room(layout, 50)
-    frame.attemptMove(QgsLayoutPoint(page.width() - 48, 22))
-    frame.attemptResize(QgsLayoutSize(40, min(160, page.height() - 50)))
+    return table
+
+
+def _frames_needed(layout, parcels, number_field, first_h, next_h):
+    """How many frames the whole table takes, the first ``first_h`` mm high and the others ``next_h``: tried on a
+    spare layout whose pages are as high as the following frames."""
+    spare = QgsPrintLayout(layout.project())
+    spare.initializeDefaults()
+    spare.pageCollection().page(0).setPageSize(QgsLayoutSize(40, next_h))
+    table = _area_columns(spare, parcels, number_field)
+    frame = QgsLayoutFrame(spare, table)
+    frame.attemptResize(QgsLayoutSize(40, first_h))
+    table.setResizeMode(QgsLayoutMultiFrame.ResizeMode.ExtendToNextPage)
     table.addFrame(frame)
+    table.refreshAttributes()
+    table.recalculateFrameSizes()
+    return max(1, table.frameCount())
+
+
+def _areas_table(layout, parcels, number_field):
+    """Every parcel is listed: what the column beside the map does not hold goes in columns on further pages."""
+    page = layout.pageCollection().page(0).pageSize()
+    pw, ph = page.width(), page.height()
+    first_h, next_h = min(160, ph - 50), ph - 20
+    count = _frames_needed(layout, parcels, number_field, first_h, next_h)
+    table = _area_columns(layout, parcels, number_field)
+    _make_room(layout, 50)
+    per_page = max(1, int((pw - 10) // 45))
+    for i in range(count):
+        frame = QgsLayoutFrame(layout, table)
+        if not i:
+            frame.attemptMove(QgsLayoutPoint(pw - 48, 22))
+            frame.attemptResize(QgsLayoutSize(40, first_h))
+        else:
+            sheet, column = divmod(i - 1, per_page)
+            if not column:
+                extra = QgsLayoutItemPage(layout)
+                extra.setPageSize(page)
+                layout.pageCollection().addPage(extra)
+            x = pw - 48 - column * 45 if is_rtl() else 8 + column * 45
+            frame.attemptMove(QgsLayoutPoint(x, 10), page=sheet + 1)
+            frame.attemptResize(QgsLayoutSize(40, next_h))
+        table.addFrame(frame)
+    table.refreshAttributes()
     return table
 
 
