@@ -182,7 +182,9 @@ def apply_to_layers(layers, geometry, crs, project=None, exclude=(), progress=No
     project = project or QgsProject.instance()
     if is_active(project):
         clear_layers(project)
-    state = {"layers": {}, "wkt": geometry.asWkt(), "crs": crs.toWkt() if crs.isValid() else ""}
+    # a layer being edited could not be cleared: its original filter must not be forgotten
+    state = {"layers": dict(_state(project).get("layers", {})), "wkt": geometry.asWkt(),
+             "crs": crs.toWkt() if crs.isValid() else ""}
     result = {"filtered": {}, "skipped": []}
     for layer in layers:
         if not isinstance(layer, QgsVectorLayer) or layer.id() in exclude or not layer.isValid() \
@@ -210,6 +212,7 @@ def apply_to_layers(layers, geometry, crs, project=None, exclude=(), progress=No
             result["skipped"].append((layer.name(), tr("the filter was refused")))
             continue
         state["layers"][layer.id()] = old
+        _save_state(state, project)     # at once: a failure further on must not lose this original
         result["filtered"][layer.id()] = len(ids)
     _save_state(state if state["layers"] else {}, project)
     return result
