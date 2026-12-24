@@ -14,6 +14,8 @@ import os
 import re
 from dataclasses import dataclass, field
 
+from . import read_values as rv
+
 ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 
 LON_NAMES = ("lon", "long", "lng", "longitude", "longtitude", "x", "easting", "east", "e", "x_coord", "xcoord",
@@ -44,7 +46,11 @@ def parse_number(value):
         return None
     if isinstance(value, (int, float)):
         return float(value) if math.isfinite(value) else None
-    s = normalise_text(value).replace(" ", "").replace("\u00a0", "").replace("\u202f", "").replace("'", "")
+    s = normalise_text(value)
+    if re.search(r"[\s']", s):
+        if re.fullmatch(r"[+-]?[\d\s.,']+", s):       # thousands written apart, in threes: «30 30 0» is not 30300
+            return rv.parse_number(value)
+        return None
     if not s:
         return None
     s = _plain_number_text(s)
@@ -102,6 +108,9 @@ def parse_angle(value):
     if re.fullmatch(r"-?[\d.,]+", s):
         plain = parse_number(s)
         return (plain, "") if plain is not None else (None, "")
+    plain = rv.parse_number(value)          # «500 000» is half a million, not 500 degrees
+    if plain is not None:
+        return plain, ""
     low = s.lower()
     had_minutes = re.search(r"\d\s*m\s*\d", low) is not None
     low = re.sub(r"(\d)\s*[dm]\s*(?=\d)", r"\1 ", low)          # 12d30m5s -> 12 30 5s
@@ -115,6 +124,11 @@ def parse_angle(value):
         hemi = (m.group(1) or m.group(2))
         low = low[:m.start()] + " " + low[m.end():]
     sign = -1 if re.match(r"^\s*-", low) else 1
+    hemi_key = hemi if hemi in _HEMI else ""
+    letter = {"ش": "n", "ج": "s", "ق": "e", "غ": "w"}.get(hemi_key, hemi_key)
+    grouped = rv.parse_number(low)          # «500 000 E»
+    if grouped is not None and re.search(r"\d \d{3}", low):
+        return (abs(grouped) * _HEMI[hemi_key] if hemi_key else grouped), letter
     nums = re.findall(r"\d+(?:\.\d+)?", low)
     if not nums or len(nums) > 3:
         return None, ""
@@ -124,12 +138,10 @@ def parse_angle(value):
     if mnt >= 60 or sec >= 60:
         return None, ""
     deg = d + mnt / 60 + sec / 3600
-    hemi_key = hemi if hemi in _HEMI else ""
     if hemi_key:
         deg *= _HEMI[hemi_key]
     else:
         deg *= sign
-    letter = {"ش": "n", "ج": "s", "ق": "e", "غ": "w"}.get(hemi_key, hemi_key)
     return deg, letter
 
 
@@ -186,14 +198,11 @@ def _read_csv_text(text, limit=None):
 
 
 def _read_csv(path):
-    raw = open(path, "rb").read()
-    for enc in ("utf-8-sig", "cp1256", "latin-1"):
-        try:
-            text = raw.decode(enc)
-            break
-        except UnicodeDecodeError:
-            continue
-    return _read_csv_text(text)
+    with open(path, "rb") as f:
+        decoded = rv.decode_text(f.read())
+    if decoded.text is None:
+        raise ValueError(f"not a text file: {os.path.basename(path)}")
+    return _read_csv_text(decoded.text)
 
 
 def read_text_rows(text, limit=MAX_CLIPBOARD_ROWS):
@@ -275,18 +284,32 @@ def read_rows(path, sheet=None, limit=None):
     if ext in (".xls", ".ods"):
         from osgeo import gdal, ogr
 
-        gdal.SetConfigOption("OGR_XLS_HEADERS", "DISABLE")
-        gdal.SetConfigOption("OGR_ODS_HEADERS", "DISABLE")
-        ds = ogr.Open(path)
-        lyr = ds.GetLayerByName(sheet) if sheet else ds.GetLayer(0)
-        rows = []
-        for f in lyr:
-            rows.append([f.GetField(i) for i in range(f.GetFieldCount())])
-            if limit and len(rows) >= limit:
-                break
+        # for this thread and this read only: left set, every later open of such a file loses its column names
+        with gdal.config_options({"OGR_XLS_HEADERS": "DISABLE", "OGR_ODS_HEADERS": "DISABLE"}):
+            ds = ogr.Open(path)
+            lyr = None if ds is None else ds.GetLayerByName(sheet) if sheet else ds.GetLayer(0)
+            if lyr is None:
+                raise ValueError(f"cannot read {os.path.basename(path)}")
+            rows = []
+            for f in lyr:       # the driver reads the sheet lazily: still inside the options
+                rows.append([f.GetField(i) for i in range(f.GetFieldCount())])
+                if limit and len(rows) >= limit:
+                    break
+            lyr = ds = None
         return rows
     rows = _read_csv(path)
     return rows[:limit] if limit else rows
+
+
+def _is_header(first):
+    texty = sum(1 for c in first if normalise_text(c) and parse_number(c) is None)
+    return texty >= max(1, len([c for c in first if normalise_text(c)]) // 2)
+
+
+def row_numbers(rows):
+    """The number in the file (1 = first line) of every data row that split_header returns for ``rows``."""
+    full = [(n, r) for n, r in enumerate(rows, 1) if any(normalise_text(c) for c in r)]
+    return [n for n, _r in full[1 if full and _is_header(full[0][1]) else 0:]]
 
 
 def split_header(rows):
@@ -297,8 +320,7 @@ def split_header(rows):
     width = max(len(r) for r in rows)
     rows = [list(r) + [None] * (width - len(r)) for r in rows]
     first = rows[0]
-    texty = sum(1 for c in first if normalise_text(c) and parse_number(c) is None)
-    if texty >= max(1, len([c for c in first if normalise_text(c)]) // 2):
+    if _is_header(first):
         headers = [normalise_text(c) or f"column_{i + 1}" for i, c in enumerate(first)]
         data = rows[1:]
     else:
@@ -360,6 +382,7 @@ class Detection:
     y: int = -1               # column index of lat / northing
     swapped: bool = False     # the columns were named the other way round
     dms: bool = False         # values are written as degrees-minutes-seconds
+    sure: bool = True         # False: which column is x and which is y must be checked by the user
     notes: list = field(default_factory=list)
 
 
@@ -390,10 +413,26 @@ def _is_dms(values):
     return any(re.search(r"[°'\"dmsº′″]|\d\s+\d", normalise_text(v)) for v in values[:20] if isinstance(v, str))
 
 
+def _filled(data, i):
+    return sum(1 for r in data[:200] if i < len(r) and normalise_text(r[i]))
+
+
+def _from_xy(det, data, xy):
+    det.mode = GEOGRAPHIC if xy.kind == "geographic" else PROJECTED
+    det.x, det.y, det.swapped, det.sure = xy.x, xy.y, xy.swapped, xy.sure
+    det.dms = _is_dms(_column(data, xy.x)) or _is_dms(_column(data, xy.y))
+    if xy.swapped:
+        det.notes.append("swapped")
+    return det
+
+
 def detect(headers, data):
     det = Detection()
     if not headers or not data:
         return det
+    xy = rv.xy_columns(headers, data)
+    # named coordinate columns come before "lat, lon" in one column: «30,044» under «lat» is not a pair
+    named_xy = xy if xy is not None and xy.by == "header" else None
     # 1. a single column holding links, "lat, lon" pairs or WKT
     for i, h in sorted(enumerate(headers), key=lambda t: -_name_score(t[1], PAIR_NAMES)):
         vals = _column(data, i, 60)
@@ -402,6 +441,10 @@ def detect(headers, data):
         if sum(1 for v in vals if WKT_RE.match(normalise_text(v))) >= 0.8 * len(vals):
             det.mode, det.x = WKT, i
             return det
+        if named_xy and min(_filled(data, named_xy.x), _filled(data, named_xy.y)) >= 0.5 * _filled(data, i):
+            continue
+        if not _name_score(h, PAIR_NAMES) and all(re.fullmatch(r"-?\d+,\d+", normalise_text(v)) for v in vals):
+            continue        # decimal commas, not "lat,lon"
         pair_thresh = 0.5 if _name_score(h, PAIR_NAMES) > 0 else 0.8
         if sum(1 for v in vals if parse_pair(v)) >= max(1, pair_thresh * len(vals)) and not all(
                 parse_number(v) is not None for v in vals):
@@ -409,6 +452,8 @@ def detect(headers, data):
             return det
 
     # 2. two columns, by header names then by values
+    if named_xy:
+        return _from_xy(det, data, named_xy)
     lon_c = max(range(len(headers)), key=lambda i: _name_score(headers[i], LON_NAMES))
     lat_c = max(range(len(headers)), key=lambda i: _name_score(headers[i], LAT_NAMES))
     named = _name_score(headers[lon_c], LON_NAMES) > 0 and _name_score(headers[lat_c], LAT_NAMES) > 0 \
@@ -419,12 +464,12 @@ def detect(headers, data):
                    and _column(data, i)]
         pair = _pick_by_values(data, numeric)
         if pair is None:
-            return det
+            return _from_xy(det, data, xy) if xy else det
         lon_c, lat_c = pair
     xs, hx = _angles(_column(data, lon_c))
     ys, hy = _angles(_column(data, lat_c))
     if not xs or not ys:
-        return det
+        return _from_xy(det, data, xy) if xy else det
     det.dms = _is_dms(_column(data, lon_c)) or _is_dms(_column(data, lat_c))
     geo = max(map(abs, xs)) <= 180 and max(map(abs, ys)) <= 180
     if geo:
@@ -441,6 +486,10 @@ def detect(headers, data):
             det.swapped = True
             det.notes.append("swapped")
     det.x, det.y = lon_c, lat_c
+    if not named:       # a guess from the values: sure only when the two ways of guessing agree
+        det.sure = xy is not None and xy.sure and (xy.x, xy.y) == (det.x, det.y)
+    elif det.swapped:
+        det.sure = False
     return det
 
 
@@ -487,12 +536,26 @@ def utm_epsg(lon, lat):
 class Located:
     rows: list            # (row index, x, y, wkt or None)
     failed: list          # row indexes without a usable location
+    others: list = field(default_factory=list)   # further layers: the other kinds of shape of a WKT column
 
 
 def locate(data, det):
     ok, bad = [], []
     if not det.mode:
         return Located([], list(range(len(data))))
+    comma = set()
+    if det.mode in (GEOGRAPHIC, PROJECTED):
+        comma = {i for i in (det.x, det.y)
+                 if rv.coordinate_decimal([r[i] for r in data[:200] if i < len(r)]) == ","}
+
+    def coordinate(r, i):
+        v = r[i]
+        if i in comma and isinstance(v, str) and "." not in v:
+            n = rv.parse_number(v, ",")
+            if n is not None:
+                return n
+        return parse_angle(v)[0]
+
     for k, r in enumerate(data):
         try:
             if det.mode == WKT:
@@ -509,8 +572,7 @@ def locate(data, det):
                 else:
                     ok.append((k, p[1], p[0], None))
                 continue
-            x, _ = parse_angle(r[det.x])
-            y, _ = parse_angle(r[det.y])
+            x, y = coordinate(r, det.x), coordinate(r, det.y)
             if x is None or y is None or (det.mode == GEOGRAPHIC and (abs(y) > 90 or abs(x) > 180)) \
                     or (x == 0 and y == 0):
                 bad.append(k)
@@ -531,45 +593,67 @@ def column_type(values):
     if all(isinstance(v, (dt.date, dt.datetime)) for v in vals):
         return "date"
     nums = [parse_number(v) for v in vals]
-    if all(n is not None for n in nums) and not any(isinstance(v, str) and re.match(r"^0\d", v.strip())
-                                                    for v in vals):
+    if all(n is not None for n in nums) and not any(
+            isinstance(v, str) and (re.match(r"^0\d", v.strip()) or rv.is_identifier(v)) for v in vals):
         return "int" if all(float(n).is_integer() and abs(n) < 2 ** 53 for n in nums) else "double"
     return "string"
 
 
 def build_layer(headers, data, det, crs, name):
     """Memory point (or WKT geometry) layer with every column, typed.
-    Returns (layer, Located)."""
-    from qgis.core import QgsFeature, QgsField, QgsGeometry, QgsPointXY, QgsVectorLayer, QgsWkbTypes
-    from qgis.PyQt.QtCore import QDate, QDateTime, QMetaType
+    Returns (layer, Located). A WKT column holding several kinds of shape gives one layer per kind: the first is
+    returned, the rest are in Located.others."""
+    from qgis.core import QgsGeometry, QgsWkbTypes
 
     located = locate(data, det)
-    geom_type = "Point"
-    if det.mode == WKT and located.rows:
-        g = QgsGeometry.fromWkt(located.rows[0][3])
-        geom_type = QgsWkbTypes.displayString(QgsWkbTypes.multiType(g.wkbType())) if not g.isNull() else "Point"
+    types = [column_type([r[i] for r in data if i < len(r)]) for i in range(len(headers))]
+    if det.mode != WKT:
+        rows = [(k, _point(x, y)) for k, x, y, _w in located.rows]
+        return _memory_layer("Point", headers, types, data, rows, crs, name), located
+    groups = {}             # kind of shape -> [(row, geometry)]
+    for k, _x, _y, wkt in located.rows:
+        g = QgsGeometry.fromWkt(wkt)
+        if g.isNull():
+            located.failed.append(k)
+        else:
+            groups.setdefault(g.type(), []).append((k, g))
+    located.failed.sort()
+    layers = []
+    for rows in groups.values():
+        first = next((g for _k, g in rows if QgsWkbTypes.hasZ(g.wkbType())), rows[0][1])
+        geom_type = QgsWkbTypes.displayString(QgsWkbTypes.multiType(first.wkbType()))
+        for _k, g in rows:
+            g.convertToMultiType()
+        layer_name = f"{name} ({geom_type})" if len(groups) > 1 else name
+        layers.append(_memory_layer(geom_type, headers, types, data, rows, crs, layer_name))
+    if not layers:
+        layers = [_memory_layer("Point", headers, types, data, [], crs, name)]
+    located.others = layers[1:]
+    return layers[0], located
+
+
+def _point(x, y):
+    from qgis.core import QgsGeometry, QgsPointXY
+
+    return QgsGeometry.fromPointXY(QgsPointXY(x, y))
+
+
+def _memory_layer(geom_type, headers, types, data, rows, crs, name):
+    from qgis.core import QgsFeature, QgsField, QgsVectorLayer
+    from qgis.PyQt.QtCore import QDate, QDateTime, QMetaType
+
     layer = QgsVectorLayer(f"{geom_type}?crs={crs.authid() or 'EPSG:4326'}", name, "memory")
     if not crs.authid():
         layer.setCrs(crs)
-    types = [column_type([r[i] for r in data if i < len(r)]) for i in range(len(headers))]
     qtypes = {"int": QMetaType.Type.LongLong, "double": QMetaType.Type.Double, "date": QMetaType.Type.QDateTime,
               "string": QMetaType.Type.QString}
     layer.dataProvider().addAttributes([QgsField(h, qtypes[t]) for h, t in zip(headers, types)])
     layer.updateFields()
     feats = []
-    for k, x, y, wkt in located.rows:
+    for k, geometry in rows:
         r = data[k]
         f = QgsFeature(layer.fields())
-        if wkt:
-            g = QgsGeometry.fromWkt(wkt)
-            if g.isNull():
-                located.failed.append(k)
-                continue
-            if QgsWkbTypes.isMultiType(layer.wkbType()):
-                g.convertToMultiType()
-            f.setGeometry(g)
-        else:
-            f.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(x, y)))
+        f.setGeometry(geometry)
         attrs = []
         for i, t in enumerate(types):
             v = r[i] if i < len(r) else None
@@ -587,4 +671,4 @@ def build_layer(headers, data, det, crs, name):
         feats.append(f)
     layer.dataProvider().addFeatures(feats)
     layer.updateExtents()
-    return layer, located
+    return layer

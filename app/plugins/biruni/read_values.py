@@ -522,6 +522,11 @@ def _coords(sample, i):
     return (nums, dec) if len(nums) >= 0.8 * len(cells) else (None, None)
 
 
+def coordinate_decimal(values):
+    """The decimal mark to read one column of coordinates with ("30,044" in every cell is 30.044), or None."""
+    return _coords([[v] for v in values], 0)[1]
+
+
 def _inside(vals, lo, hi):
     return all(lo <= v <= hi for v in vals)
 
