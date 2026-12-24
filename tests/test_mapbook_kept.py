@@ -119,7 +119,7 @@ panel.pages[0].manual = True
 panel.scale.setCurrentText("1:5,000")
 many = len(panel.pages)
 res = panel.export(os.path.join(work, "f.pdf"))
-check(res is not None and len(panel.pages) == many and "Make pages" in panel.status.text(),
+check(res is not None and len(panel.pages) == many and "Make the pages" in panel.status.text(),
       "pages moved by hand are kept, and the export says they are old")
 
 print("ALL PASS" if not failures else f"{len(failures)} FAILURE(S)")

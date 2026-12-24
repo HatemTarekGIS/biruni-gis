@@ -675,7 +675,7 @@ class MapBookPanel(QDockWidget):
         old = ""
         if B.outdated(self.book):
             old = tr("The pages were made with other settings and were kept because you changed some by hand. Press "
-                     "Make pages to make them again.")
+                     "Make the pages to make them again.")
         kept = ""
         if res.get("kept_layouts"):
             kept = tr("The layout you had changed was kept as «{name}».").format(name=res["kept_layouts"][0])
