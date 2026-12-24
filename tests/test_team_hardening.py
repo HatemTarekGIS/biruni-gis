@@ -110,8 +110,12 @@ class Hardening(unittest.TestCase):
         f = frames.Frame(1, 1, 1, 1, 0, b'0'*8, b'a')
         self.assertIsNone(frames.unpack(frames.pack(f)))
         data = files.pack('a.txt', b'abc', 'phrase')
-        with self.assertRaises(files.FileError):
-            files.unpack(data.replace(b'a.txt', b'b.txt'), 'phrase')
+        self.assertNotIn(b'a.txt', data)       # the name is inside the seal (L10-07)
+        for altered in (data.replace(b'BLF3', b'BLF2', 1), data.replace(b'"p":', b'"q":', 1),
+                        data[:-1] + bytes([data[-1] ^ 1])):
+            self.assertNotEqual(altered, data)
+            with self.assertRaises(files.FileError):
+                files.unpack(altered, 'phrase')
         with patch('os.replace', side_effect=OSError):
             dest = self.root/'old'
             dest.write_bytes(b'old')
