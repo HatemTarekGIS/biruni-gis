@@ -31,10 +31,12 @@ import tempfile
 import threading
 import time
 from collections import deque
+from contextlib import closing
 from http.server import BaseHTTPRequestHandler
 
 from qgis.PyQt.QtCore import QObject, QTimer, pyqtSignal
 
+from ..i18n import tr
 from ..local_server import ExclusiveServer
 from ..safe_files import sqlite_uri
 from ..secure import crypto
@@ -109,6 +111,19 @@ def _src(src):
     if isinstance(src.get("scale"), (int, float)):
         out["scale"] = int(src["scale"])
     return out or None
+
+
+def _copy_gpkg(path, dest, tables):
+    """SQLite's online copy of one shared GeoPackage. A copy without the layers' tables is a failure, not a copy."""
+    with closing(sqlite3.connect(sqlite_uri(path), uri=True)) as src, closing(sqlite3.connect(dest)) as dst:
+        src.backup(dst)
+        found = {r[0].lower() for r in dst.execute("SELECT name FROM sqlite_master WHERE type IN ('table', 'view')")}
+        listed = "gpkg_contents" in found and dst.execute(
+            "SELECT 1 FROM gpkg_contents WHERE data_type IN ('features', 'attributes')").fetchone()
+        if not listed or any(t.lower() not in found for t in tables):
+            raise OSError(tr("Nothing was copied from {0}: the copy holds no layer table. Check that the layers of "
+                             "this file open, then try again.").format(path))
+        dst.execute("PRAGMA journal_mode=DELETE")     # one file, no -wal beside it
 
 
 class Hub(QObject):
@@ -1234,19 +1249,21 @@ class Hub(QObject):
 
     # ---- the room's files for a new member ------------------------------------------------------------
     def _copy_shared_gpkgs(self, folder):
-        files, sources = {}, {}
-        for key, lyr in self.layers.items():
-            path = lyr.dataProvider().dataSourceUri().split("|")[0]
-            if path not in sources:
+        """Copy every shared GeoPackage into ``folder``; on a failure the folder (made for this copy) is removed."""
+        files, sources, tables = {}, {}, {}
+        for lyr in self.layers.values():
+            path, _, rest = lyr.dataProvider().dataSourceUri().partition("|")
+            tables.setdefault(path, []).extend(p[len("layername="):] for p in rest.split("|")
+                                               if p.startswith("layername="))
+        try:
+            for path, wanted in tables.items():
                 name = f"{len(sources) + 1}_{os.path.basename(path)}"
-                src = sqlite3.connect(sqlite_uri(path), uri=True)
-                dst = sqlite3.connect(os.path.join(folder, name))
-                src.backup(dst)
-                dst.execute("PRAGMA journal_mode=DELETE")
-                dst.close()
-                src.close()
+                _copy_gpkg(path, os.path.join(folder, name), wanted)
                 sources[path] = name
                 files[name] = os.path.getsize(os.path.join(folder, name))
+        except (OSError, sqlite3.Error):
+            shutil.rmtree(folder, ignore_errors=True)
+            raise
         layer_files = {key: sources[lyr.dataProvider().dataSourceUri().split("|")[0]]
                        for key, lyr in self.layers.items()}
         return files, layer_files
@@ -1354,18 +1371,20 @@ class Hub(QObject):
     def backup(self, folder, keep=24):
         """A copy of the shared files as they are now (SQLite's online backup), in folder/<time>/."""
         dest = os.path.join(folder, time.strftime("%Y%m%d-%H%M%S"))
+        made = not os.path.isdir(dest)
         os.makedirs(dest, exist_ok=True)
-        done = set()
+        tables = {}
         for lyr in self.layers.values():
-            path = lyr.dataProvider().dataSourceUri().split("|")[0]
-            if path in done:
-                continue
-            done.add(path)
-            src = sqlite3.connect(sqlite_uri(path), uri=True)
-            dst = sqlite3.connect(os.path.join(dest, os.path.basename(path)))
-            src.backup(dst)
-            dst.close()
-            src.close()
+            path, _, rest = lyr.dataProvider().dataSourceUri().partition("|")
+            tables.setdefault(path, []).extend(p[len("layername="):] for p in rest.split("|")
+                                               if p.startswith("layername="))
+        try:
+            for path, wanted in tables.items():
+                _copy_gpkg(path, os.path.join(dest, os.path.basename(path)), wanted)
+        except (OSError, sqlite3.Error):
+            if made:        # nothing half-made stays, and no older backup is pruned for it
+                shutil.rmtree(dest, ignore_errors=True)
+            raise
         old = sorted(d for d in os.listdir(folder) if os.path.isdir(os.path.join(folder, d)))
         for d in old[:-keep]:
             shutil.rmtree(os.path.join(folder, d), ignore_errors=True)

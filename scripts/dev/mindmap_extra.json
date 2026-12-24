@@ -56,5 +56,6 @@
   {"key":"edit crs guard","ar":"تحذير اختلاف نظام الإحداثيات","desc":"تحذير عند بدء التحرير إن كان نظام الطبقة لا يطابق نظام الخريطة.","tab":"background","globs":["app/plugins/biruni/edit_crs_guard.py"]},
   {"key":"column keep","ar":"نسخة الحقول المحذوفة","desc":"حفظ قيم الحقل قبل حذفه وإعادته عند الحاجة.","tab":"background","globs":["app/plugins/biruni/column_keep.py","app/plugins/biruni/project_ui/column_keep_ui.py"]},
   {"key":"expression mirror","ar":"محرر التعبيرات العربي","desc":"عرض النص العربي بترتيبه الصحيح في محرر التعبيرات.","tab":"background","globs":["app/plugins/biruni/expr_mirror/*.py"]},
-  {"key":"wheel guard","ar":"حارس عجلة الفأرة","desc":"تحرّك العجلة الصفحة ولا تغيّر القائمة تحت المؤشر.","tab":"background","globs":["app/plugins/biruni/wheel_guard.py"]}
+  {"key":"wheel guard","ar":"حارس عجلة الفأرة","desc":"تحرّك العجلة الصفحة ولا تغيّر القائمة تحت المؤشر.","tab":"background","globs":["app/plugins/biruni/wheel_guard.py"]},
+  {"key":"received commands","ar":"أوامر المشاريع المستلمة","desc":"تُحجز الأوامر التي تصل مع مشروع أو طبقة حتى يقرأها المستخدم ويسمح بها.","tab":"background","globs":["app/plugins/biruni/received_commands.py","app/plugins/biruni/import_guard.py"]}
 ]

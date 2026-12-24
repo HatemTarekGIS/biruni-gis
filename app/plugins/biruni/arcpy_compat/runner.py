@@ -6,6 +6,7 @@ import os
 import sys
 import traceback
 
+from .. import import_guard
 from . import _base
 from .py2fix import PY2_BUILTINS, fix_python2
 
@@ -111,13 +112,15 @@ def run_script(path, args=None, on_message=None, on_progress=None, workspace=Non
     _base.add_progress_handler(progress)
     old_argv, old_path, old_cwd = list(sys.argv), list(sys.path), os.getcwd()
     sys.argv = [path] + args
-    sys.path.insert(0, os.path.dirname(path))
     ns = {"__name__": "__main__", "__file__": path, "__builtins__": builtins, "arcpy": arcpy}
     if py2:
         ns.update(PY2_BUILTINS)
     out_w, err_w = _LineWriter(0, emit), _LineWriter(1, emit)
     try:
-        with contextlib.redirect_stdout(out_w), contextlib.redirect_stderr(err_w):
+        # the script's own folder is importable while it runs, even when it is the project's folder
+        with import_guard.allowed(os.path.dirname(path)), contextlib.redirect_stdout(out_w), \
+                contextlib.redirect_stderr(err_w):
+            sys.path.insert(0, os.path.dirname(path))
             try:
                 exec(code, ns)  # noqa: S102 - running the user's script is the point
                 result["ok"] = True

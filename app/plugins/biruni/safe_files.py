@@ -16,6 +16,7 @@ import re
 import stat
 import warnings
 import xml.etree.ElementTree as ET
+import xml.parsers.expat
 import zipfile
 import zlib
 from urllib.parse import quote
@@ -152,6 +153,28 @@ def _check_xml_head(head):
             raise UnsafeFile("it declares entities (<!DOCTYPE)")
 
 
+class _RootReached(Exception):
+    pass
+
+
+def _check_prolog(data):
+    """UnsafeFile for a DOCTYPE or an ENTITY anywhere before the root element, however far (a long comment pushed it
+    past the part the text search looks at, L12-18). Only that part is parsed."""
+    def declared(*_):
+        raise UnsafeFile("it declares entities (<!DOCTYPE)")
+
+    def root(*_):
+        raise _RootReached
+
+    parser = xml.parsers.expat.ParserCreate()
+    parser.StartDoctypeDeclHandler = parser.EntityDeclHandler = declared
+    parser.StartElementHandler = root
+    try:
+        parser.Parse(data, True)
+    except (_RootReached, xml.parsers.expat.ExpatError):     # a broken file: the real parse says what is wrong
+        pass
+
+
 # the one declaration every QGIS project file starts with (it has no entities in it)
 QGIS_DOCTYPE = re.compile(rb"<!DOCTYPE\s+qgis\s+PUBLIC\s+'http://mrcc\.com/qgis\.dtd'\s+'SYSTEM'\s*>")
 
@@ -166,11 +189,12 @@ def safe_xml_bytes(data, max_bytes=XML_MAX_BYTES, qgis_doctype=False):
     if qgis_doctype:
         data = QGIS_DOCTYPE.sub(b"", data, count=1) if QGIS_DOCTYPE.search(data[:XML_HEAD]) else data
     _check_xml_head(data[:XML_HEAD])
+    _check_prolog(data)
     return ET.fromstring(data)
 
 
 def safe_xml_parse(path, max_bytes=XML_MAX_BYTES, qgis_doctype=False):
-    """The root element of the XML file at ``path``; UnsafeFile when it has a DOCTYPE/ENTITY in its first 64 KB or is
+    """The root element of the XML file at ``path``; UnsafeFile when it has a DOCTYPE/ENTITY or is
     larger than ``max_bytes``; ET.ParseError for XML that is not well formed."""
     size = os.path.getsize(path)
     if size > max_bytes:

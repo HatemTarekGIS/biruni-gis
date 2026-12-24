@@ -253,7 +253,9 @@ check(m2["version"] == "0.4.0" and client.stage(m2, URL, step)["version"] == "0.
 check(client.check(URL, pub, "0.2.0", revoked=[])["version"] == "0.2.5", "back on the old copy, its list is still accepted (same number)")
 check(client.check(URL, pub, "0.3.0", revoked=[]) is None, "a copy newer than the step is told there is nothing")
 r = publish(newest, "--refresh")
-check(r.returncode != 0 and "--step" in r.stdout + r.stderr, "--refresh asks for the step's folder")
+check(r.returncode == 0 and [json.load(open(os.path.join(up, n + ".json"), encoding="utf-8"))["version"]
+                             for n in ("manifest", "latest")] == ["0.2.5", "0.4.0"],
+      "--refresh signs each published list again: the step stays without its folder")
 r = publish(newest, "--refresh", "--step", step)
 check(r.returncode == 0 and json.load(open(os.path.join(up, "manifest.json"), encoding="utf-8"))["seq"] > man["seq"], "--refresh of both")
 r = publish(small("n5", "0.5.0", 3, "a"), "--step", small("n6", "0.6.0", 3, "a"))

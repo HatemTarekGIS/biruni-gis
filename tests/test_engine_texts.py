@@ -7,7 +7,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "app", "plugins"), os.path.join(ROOT, "scripts")]
-from qgis.core import QgsApplication  # noqa: E402
+from qgis.core import QgsApplication, QgsSettings  # noqa: E402
 
 app = QgsApplication([], True)
 app.initQgis()
@@ -95,6 +95,9 @@ check("and the engine's own are all still there", tr("APIRequestResponseDialog",
 app.removeTranslator(whole)
 app.installTranslator(engine)
 check("undone", tr("SomeDialog", "Random colors") == "Random colors")
+FLAG = "locale/overrideFlag"          # a language another test saved in this profile would win over setLocale()
+saved = QgsSettings().value(FLAG)
+QgsSettings().setValue(FLAG, False)
 QgsApplication.setLocale(QLocale("en"))
 undo = engine_texts.install(Plugin(mw))
 check("English: only the program's name changes", tr("QgisApp", "Exit QGIS") == "Exit Biruni")
@@ -102,6 +105,7 @@ check("the engine's version is named as the engine's", "Biruni engine" in tr("Qg
 undo()
 QgsApplication.setLocale(QLocale("de"))
 check("a language without texts: nothing to do", engine_texts.install(Plugin(mw)) is None)
+QgsSettings().setValue(FLAG, saved) if saved is not None else QgsSettings().remove(FLAG)
 credits = ("Check QGIS Version", "Donate to QGIS", "QGIS Home Page", "QGIS Sustaining Members")  # never shown: removed actions
 for path in glob.glob(os.path.join(engine_texts.FOLDER, "*.json")):
     left = [s for rows in json.load(open(path, encoding="utf-8")).values() for s, t in rows.items() if "QGIS" in t and s not in credits]

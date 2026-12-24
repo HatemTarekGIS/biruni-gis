@@ -419,10 +419,60 @@ check(r.returncode != 0 and "not newer" in r.stdout + r.stderr, "the same versio
 r = publish_to(site2, src2, "--key", key_file, "--key", key2_file, "--refresh")
 seq_b = json.load(open(os.path.join(site2, "updates", "manifest.json"), encoding="utf-8"))["seq"]
 check(r.returncode == 0 and seq_b > seq_a, f"--refresh publishes the same version with a higher seq ({seq_a} -> {seq_b})")
+# the source has moved on (unreleased work, a new version number): --refresh still publishes only what was published
+map_a = json.load(open(os.path.join(site2, "updates", "latest.json"), encoding="utf-8"))["files"]
 set_version(src2, "0.2.3")
-r = publish_to(site2, src2, "--key", key_file, "--refresh")
-check(r.returncode != 0, "--refresh is for the published version only")
+with open(os.path.join(src2, "about.py"), "a", encoding="utf-8") as f:
+    f.write("# not released\n")
+r = publish_to(site2, src2, "--key", key_file, "--key", key2_file, "--refresh")
+again_m = json.load(open(os.path.join(site2, "updates", "latest.json"), encoding="utf-8"))
+check(r.returncode == 0 and again_m["version"] == "0.2.2" and again_m["files"] == map_a,
+      "--refresh keeps the published version and files, whatever the source holds")
 set_version(src2, "0.2.2")
+
+# a published list that Biruni's keys did not sign is never signed again; a half-copied file is written again
+site_t = os.path.join(work, "site_t")
+check(publish_to(site_t, src2, "--key", key_file).returncode == 0, "published for the damage tests")
+blob_sha = json.load(open(os.path.join(site_t, "updates", "latest.json"), encoding="utf-8"))["files"]["about.py"][0]
+blob = os.path.join(site_t, "updates", "files", blob_sha[:2], blob_sha)
+whole = open(blob, "rb").read()
+open(blob, "wb").write(whole[:20])
+r = publish_to(site_t, src2, "--key", key_file, "--refresh")
+check(r.returncode != 0 and "damaged" in r.stdout + r.stderr, "--refresh refuses a list whose file is half there")
+set_version(src2, "0.2.3")
+r = publish_to(site_t, src2, "--key", key_file)
+with open(blob, "rb") as f:
+    now_whole = f.read()
+set_version(src2, "0.2.2")
+check(r.returncode == 0 and (now_whole == whole or len(now_whole) > 20), "a half-copied file is copied again")
+with open(os.path.join(site_t, "updates", "latest.json"), "ab") as f:
+    f.write(b" ")
+r = publish_to(site_t, src2, "--key", key_file, "--refresh")
+check(r.returncode != 0 and "not signed" in r.stdout + r.stderr, "--refresh refuses a list that was altered")
+
+# a folder of a git work tree must be committed
+repo = os.path.join(work, "repo", "biruni")
+shutil.copytree(src2, repo, ignore=ignore)
+
+
+GIT = shutil.which("git") or os.path.join(os.environ.get("ProgramFiles", ""), "Git", "cmd", "git.exe")
+
+
+def git(*args):
+    subprocess.run([GIT, "-C", os.path.dirname(repo), "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.autocrlf=false", *args],
+                   check=True, capture_output=True)
+
+
+git("init", "-q")
+git("add", "-A")
+git("commit", "-qm", "x")
+r = publish_to(os.path.join(work, "site_g1"), repo, "--key", key_file)
+check(r.returncode == 0, "a committed folder publishes " + (r.stdout + r.stderr)[-300:])
+open(os.path.join(repo, "left over.bak"), "w").write("x")
+r = publish_to(os.path.join(work, "site_g2"), repo, "--key", key_file)
+check(r.returncode != 0 and "left over.bak" in r.stdout + r.stderr, "an untracked file is refused and named")
+r = publish_to(os.path.join(work, "site_g3"), repo, "--key", key_file, "--allow-uncommitted")
+check(r.returncode == 0, "--allow-uncommitted publishes it anyway")
 
 # ---- a protected key file: asked for its passphrase; the plain one is read as before -----------------------------------
 text = crypto.protect_seed(seed, "a long pass phrase")
