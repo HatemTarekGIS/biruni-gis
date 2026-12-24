@@ -18,6 +18,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import shutil
 import sqlite3
 import tempfile
@@ -27,7 +28,7 @@ import urllib.request
 from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsGeometry, QgsProject,
                        QgsRasterLayer, QgsRectangle, QgsVectorLayer, QgsWkbTypes)
 
-from .. import i18n
+from .. import i18n, safe_write, swap_in
 from ..i18n import tr
 from ..secure import crypto
 from ..version import APP_NAME
@@ -62,6 +63,14 @@ _TEST_SEED = []                # tests: a fixed key instead of this PC's dashboa
 
 class MapServiceError(Exception):
     pass
+
+
+class FolderNotOurs(MapServiceError):
+    """The output folder holds files a map service did not write. ``suggestion``: a subfolder that can be used."""
+
+    def __init__(self, message, suggestion):
+        super().__init__(message)
+        self.suggestion = suggestion
 
 
 # ---- small helpers --------------------------------------------------------------------------------------------
@@ -241,16 +250,15 @@ def _sha(path):
     return h.hexdigest()
 
 
-def _sign(out_dir, title, signer):
-    """manifest.json (canonical bytes) + manifest.sig. -> (public key hex, fingerprint)"""
+def _sign(out_dir, title, signer, names=None):
+    """manifest.json (canonical bytes) + manifest.sig. -> (public key hex, fingerprint)
+    names: the files of the service (default: every file of the folder, which then holds nothing else)."""
     files = {}
-    for root, _dirs, names in os.walk(out_dir):
-        for n in names:
-            p = os.path.join(root, n)
-            rel = os.path.relpath(p, out_dir).replace(os.sep, "/")
-            if rel in (MANIFEST, SIGNATURE):
-                continue
-            files[rel] = {"sha256": _sha(p), "size": os.path.getsize(p)}
+    for rel in swap_in.files(out_dir) if names is None else sorted(names):
+        p = os.path.join(out_dir, *rel.split("/"))
+        if rel in (MANIFEST, SIGNATURE) or not os.path.isfile(p):
+            continue
+        files[rel] = {"sha256": _sha(p), "size": os.path.getsize(p)}
     seed = _seed()
     pub = crypto.public_key(seed)
     man = {"v": 1, "format": FORMAT, "title": title,
@@ -339,18 +347,80 @@ def verify(where, expected_pub=None, files=True):
 
 
 # ---- publish --------------------------------------------------------------------------------------------------
+# ---- the folder: only a map service's own files are ever replaced or removed ------------------------------------
+ROOT_FILES = (MANIFEST, SIGNATURE, "service.json", "tiles.json", "index.html", "README.md", ".nojekyll")
+_OGC_ROOT = r"ogc/(index\.(html|json)|about\.html|(api|conformance|collections)/index\.html)"
+
+
+def _is_ours(folder):
+    return safe_write.folder_state(folder, "service.json", lambda m: m["format"] == FORMAT)
+
+
+def _service_name(rel):
+    """``rel`` is a name a map service writes."""
+    from ..share import offline_maps as om
+
+    lib = {r for _s, r in om.ASSETS + OWN_ASSETS} | {"lib/LICENSE-basemap-style.txt"}
+    return rel in ROOT_FILES or rel in lib or bool(re.fullmatch(
+        r"data/[a-z0-9-]+\.(fgb|pmtiles)|" + _OGC_ROOT + r"|ogc/collections/[a-z0-9-]+/(index\.html|items(-\d+\.json)?)"
+        r"|xyz/(metadata\.json|\d+/\d+/\d+\.pbf)", rel))
+
+
+def _old_files(folder):
+    """The files of the service that is in ``folder`` now, by its own list. A service of an older version has no
+    list in service.json: it is worked out from what service.json says it holds, and a signed one is limited to
+    what its manifest names too (that manifest also named other files that lay in the folder)."""
+    if _is_ours(folder) != "ours":
+        return set()
+    svc = safe_write.read_marker(folder, "service.json")
+    listed = svc.get("files")
+    if not isinstance(listed, list):
+        here = set(swap_in.files(folder))
+        ids, named = set(), set()
+        try:
+            for e in svc.get("layers") or ():
+                ids.add(str(e["id"]))
+                named.add(str(e["fgb"]))
+            for key in ("tiles", "raster", "basemap"):
+                if svc.get(key):
+                    named.add(str(svc[key]["file"]))
+        except (KeyError, TypeError):
+            pass
+        for rel in here:
+            m = re.fullmatch(r"ogc/collections/([^/]+)/.+", rel)
+            if rel in ROOT_FILES or rel.startswith("lib/") or (svc.get("tilejson") and rel.startswith("xyz/")) or (
+                    svc.get("ogc") and (re.fullmatch(_OGC_ROOT, rel) or (m and m.group(1) in ids))):
+                named.add(rel)
+        if not svc.get("tilejson"):
+            named.discard("tiles.json")
+        man = safe_write.read_marker(folder, MANIFEST)
+        if man and isinstance(man.get("files"), dict):
+            named &= set(man["files"]) | {MANIFEST, SIGNATURE, "service.json"}
+        listed = named
+    return {r for r in map(str, listed) if _service_name(r)}
+
+
+def _check_folder(out_dir):
+    """FolderNotOurs unless ``out_dir`` is empty or already holds a map service."""
+    if os.path.exists(out_dir) and not os.path.isdir(out_dir):
+        raise MapServiceError(tr("Choose a folder, not a file."))
+    if _is_ours(out_dir) != "foreign":
+        return
+    sub, k = os.path.join(out_dir, "map-service"), 2
+    while _is_ours(sub) == "foreign":
+        sub, k = os.path.join(out_dir, f"map-service-{k}"), k + 1
+    raise FolderNotOurs(tr("The folder {folder} already holds other files, so nothing was changed. Choose an empty "
+                           "folder, or a new subfolder such as {sub}.").format(folder=out_dir, sub=sub), sub)
+
+
 def publish(layers, out_dir, title="", options=None, project=None, progress=None):
-    """Write the map service folder.
+    """Write the map service folder: an empty or new one, or one that holds a map service already (only the files
+    of that service are replaced or removed, and only when the new one is complete).
 
     layers: vector layers (top of the map first); options: see DEFAULTS. progress: callable(percent, text).
     -> dict(index, folder, layers: [dict(id, name, count, fgb, collection)], raster, files: [(path, bytes)],
             signed, pub, fingerprint, link_suffix, warnings, bounds, ogc, tilejson)"""
-    from ..share import offline_maps as om
     from ..scrub.core import project_author
-    from ..share.columns import labels_allowed, legend_allowed
-    from ..share.pages_publish import _cut_basemap, _labels, _paint
-    from . import ogc as ogc_mod
-    from . import viewer
 
     o = dict(DEFAULTS)
     o.update(options or {})
@@ -367,13 +437,21 @@ def publish(layers, out_dir, title="", options=None, project=None, progress=None
     title = title or project.title() or APP_NAME
     signer = o.get("signer") or project_author(project)     # never the Windows user: it is published
     out_dir = os.path.abspath(out_dir)
+    _check_folder(out_dir)
     os.makedirs(out_dir, exist_ok=True)
-    for old in ("data", "ogc", "xyz", "lib"):        # a new publish replaces what the old one wrote
-        shutil.rmtree(os.path.join(out_dir, old), ignore_errors=True)
-    for old in (MANIFEST, SIGNATURE, "tiles.json", "service.json"):
-        if os.path.exists(os.path.join(out_dir, old)):
-            os.remove(os.path.join(out_dir, old))
-    data_dir = os.path.join(out_dir, "data")
+    with swap_in.staging(out_dir) as stage:          # built aside: the old service works until the new one is whole
+        return _build(layers, raster, stage, out_dir, title, signer, o, project, say)
+
+
+def _build(layers, raster, stage, out_dir, title, signer, o, project, say):
+    """The service in ``stage``, then into ``out_dir``. -> publish()'s result"""
+    from ..share import offline_maps as om
+    from ..share.columns import labels_allowed, legend_allowed
+    from ..share.pages_publish import _cut_basemap, _labels, _paint
+    from . import ogc as ogc_mod
+    from . import viewer
+
+    data_dir = os.path.join(stage, "data")
     os.makedirs(data_dir, exist_ok=True)
     warnings, entries, used = [], [], set()
     bounds = QgsRectangle()
@@ -429,7 +507,7 @@ def publish(layers, out_dir, title="", options=None, project=None, progress=None
             tiles_info = {"file": "data/map.pmtiles", "min_zoom": int(o["min_zoom"]), "max_zoom": int(o["max_zoom"])}
             if o.get("xyz"):
                 say(62, tr("Tiles as files"))
-                _translate(os.path.join(out_dir, "xyz"), gpkg, "MVT", format="MVT", datasetCreationOptions=co + [
+                _translate(os.path.join(stage, "xyz"), gpkg, "MVT", format="MVT", datasetCreationOptions=co + [
                     "COMPRESS=NO", "FORMAT=DIRECTORY", "TILE_EXTENSION=pbf"])
         rinfo = None
         if raster is not None:
@@ -455,7 +533,7 @@ def publish(layers, out_dir, title="", options=None, project=None, progress=None
         ogc_url = tilejson = None
         if o.get("ogc") and entries:
             say(75, "OGC API - Features")
-            ogc_mod.write(os.path.join(out_dir, "ogc"), title, o.get("description") or "",
+            ogc_mod.write(os.path.join(stage, "ogc"), title, o.get("description") or "",
                           [{"id": e["id"], "title": e["name"], "bbox": e["bbox"], "features": e["_full"],
                             "fields": e["fields"]} for e in entries], int(o.get("page_size") or 1000),
                           o.get("base_url") or "")
@@ -463,7 +541,7 @@ def publish(layers, out_dir, title="", options=None, project=None, progress=None
         if o.get("xyz") and entries:
             tilejson = "tiles.json"
             base_url = (o.get("base_url") or "").rstrip("/")
-            _dump(os.path.join(out_dir, tilejson), {
+            _dump(os.path.join(stage, tilejson), {
                 "tilejson": "3.0.0", "name": title, "description": o.get("description") or "",
                 "attribution": "", "scheme": "xyz", "minzoom": int(o["min_zoom"]), "maxzoom": int(o["max_zoom"]),
                 "bounds": bb or [-180, -85.0511, 180, 85.0511],
@@ -474,31 +552,38 @@ def publish(layers, out_dir, title="", options=None, project=None, progress=None
         for e in entries:
             e.pop("_full", None)
         say(85, tr("Viewer"))
-        om.copy_web_assets(out_dir, basemap=base is not None)
+        om.copy_web_assets(stage, basemap=base is not None)
         for src, rel in OWN_ASSETS:
-            shutil.copyfile(os.path.join(WEB, src), os.path.join(out_dir, *rel.split("/")))
+            shutil.copyfile(os.path.join(WEB, src), os.path.join(stage, *rel.split("/")))
         service = {"format": FORMAT, "title": title, "description": o.get("description") or "",
                    "bounds": bb, "tiles": tiles_info, "raster": rinfo, "basemap": base,
                    "online_basemap": o.get("basemap") == "osm" and base is None,
                    "layers": [{k: v for k, v in e.items() if k not in ("layers", "legend")} for e in entries],
                    "ogc": ogc_url, "tilejson": tilejson, "base_url": (o.get("base_url") or "").rstrip("/"),
                    "generator": APP_NAME}
-        _dump(os.path.join(out_dir, "service.json"), service, compact=False)
-        viewer.write(os.path.join(out_dir, "index.html"), title, o.get("description") or "", entries, service,
+        viewer.write(os.path.join(stage, "index.html"), title, o.get("description") or "", entries, service,
                      rtl=i18n.is_rtl(), lang=("ar" if i18n.is_rtl() else (i18n.lang() or "en")))
-        with open(os.path.join(out_dir, ".nojekyll"), "w", encoding="utf-8") as f:
+        with open(os.path.join(stage, ".nojekyll"), "w", encoding="utf-8") as f:
             f.write("")
-        with open(os.path.join(out_dir, "README.md"), "w", encoding="utf-8", newline="\n") as f:
+        with open(os.path.join(stage, "README.md"), "w", encoding="utf-8", newline="\n") as f:
             f.write(readme(title, ogc_url, tilejson))
+        sign = o.get("sign", True)
+        written = set(swap_in.files(stage)) | {"service.json"} | ({MANIFEST, SIGNATURE} if sign else set())
+        _dump(os.path.join(stage, "service.json"), dict(service, files=sorted(written)), compact=False)
         pub = fp = ""
-        if o.get("sign", True):
+        if sign:
             say(95, tr("Signing"))
-            pub, fp = _sign(out_dir, title, signer)
-        files = []
-        for root, _d, names in os.walk(out_dir):
-            for nm in names:
-                p = os.path.join(root, nm)
-                files.append((os.path.relpath(p, out_dir).replace(os.sep, "/"), os.path.getsize(p)))
+            pub, fp = _sign(stage, title, signer)
+        files = [(rel, os.path.getsize(os.path.join(stage, *rel.split("/")))) for rel in swap_in.files(stage)]
+        old = _old_files(out_dir)
+        mine = [r for r, _s in files if r not in old and os.path.exists(os.path.join(out_dir, *r.split("/")))]
+        if mine:
+            raise MapServiceError(tr("{file} in the folder was not written by this map service and would be replaced. "
+                                     "Move it, or choose another folder. Nothing was changed.").format(file=mine[0]))
+        try:
+            swap_in.swap_in(stage, out_dir, remove=old, project=project)
+        except safe_write.OutputInUse as e:
+            raise MapServiceError(str(e)) from e
         say(100, "")
         return {"index": os.path.join(out_dir, "index.html"), "folder": out_dir,
                 "layers": [{"id": e["id"], "name": e["name"], "count": e["count"], "fgb": e["fgb"],
@@ -521,6 +606,7 @@ def rebase(out_dir, base_url, sign=True):
     with open(svc_path, encoding="utf-8") as f:
         svc = json.load(f)
     old = (svc.get("base_url") or "").rstrip("/")
+    mine = _old_files(out_dir)          # other files that lie in the folder are not rewritten and not signed
     ogc_dir = os.path.join(out_dir, "ogc")
     new_root = base_url + "/ogc/"
 
@@ -544,9 +630,9 @@ def rebase(out_dir, base_url, sign=True):
     if os.path.isdir(ogc_dir):
         for root, _d, names in os.walk(ogc_dir):
             for nm in names:
-                if nm == "about.html":
-                    continue
                 p = os.path.join(root, nm)
+                if nm == "about.html" or os.path.relpath(p, out_dir).replace(os.sep, "/") not in mine:
+                    continue
                 try:
                     with open(p, encoding="utf-8") as f:
                         obj = json.load(f)
@@ -572,7 +658,8 @@ def rebase(out_dir, base_url, sign=True):
     if sign and os.path.exists(os.path.join(out_dir, MANIFEST)):
         with open(os.path.join(out_dir, MANIFEST), encoding="utf-8") as f:
             man = json.load(f)
-        _sign(out_dir, man.get("title") or svc.get("title") or "", (man.get("signer") or {}).get("name", ""))
+        _sign(out_dir, man.get("title") or svc.get("title") or "", (man.get("signer") or {}).get("name", ""),
+              names=mine)
     return n
 
 
