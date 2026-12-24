@@ -5,6 +5,7 @@ import re
 from osgeo import ogr
 
 from . import data as D
+from . import editlog
 from . import geometry as G
 from ._base import ExecuteError, fail, missing_callable, unsupported
 
@@ -618,27 +619,54 @@ def Describe(value, datatype=None):  # noqa: N802
 
 
 class Editor:
-    """Edit sessions are not needed here: every edit is saved as it is made."""
+    """Edits are written as they are made; a session remembers what was there, to discard them as Pro does."""
 
     def __init__(self, workspace, multiuser_mode=False):
         self.workspace = workspace
-        self.isEditing = False
+        self.levels = []
+
+    @property
+    def isEditing(self):  # noqa: N802
+        return bool(self.levels)
+
+    def _begin(self):
+        """A new level: the session, or one operation inside it."""
+        level = {}
+        self.levels.append(level)
+        for cursor in list(D._LIVE):  # a cursor opened earlier will not ask again before it writes
+            if not cursor._closed:
+                editlog.remember(cursor._src, [level])
 
     def startEditing(self, with_undo=True, multiuser_mode=True):  # noqa: N802
-        self.isEditing = True
+        if not self.levels:
+            self._begin()
+            editlog.EDITORS.append(self)
 
     def stopEditing(self, save_changes=True):  # noqa: N802
+        if not self.levels:
+            return
         D.flush_live()
-        self.isEditing = False
+        try:
+            if not save_changes:
+                editlog.restore(self.levels[0])
+        finally:
+            self.levels = []
+            if self in editlog.EDITORS:
+                editlog.EDITORS.remove(self)
 
     def startOperation(self):  # noqa: N802
-        pass
+        if self.levels:
+            self._begin()
 
     def stopOperation(self):  # noqa: N802
         D.flush_live()
+        if len(self.levels) > 1:
+            self.levels.pop()
 
     def abortOperation(self):  # noqa: N802
-        pass
+        if len(self.levels) > 1:
+            D.flush_live()
+            editlog.restore(self.levels.pop())
 
     def undoOperation(self):  # noqa: N802
         unsupported("da.Editor.undoOperation")

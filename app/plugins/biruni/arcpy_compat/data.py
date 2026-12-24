@@ -871,6 +871,8 @@ class Source:
         """The dataset opened for changing."""
         if self.layer is not None:
             self.layer.before_write()
+        from . import editlog
+        editlog.remember(self)  # an Editor session can discard what follows
         self._rows = _HeldRows(self.ref)
         return open_layer(self.ref, True)
 

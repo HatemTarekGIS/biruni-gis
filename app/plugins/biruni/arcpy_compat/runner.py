@@ -7,6 +7,7 @@ import sys
 import traceback
 
 from .. import import_guard
+from ..i18n import tr
 from . import _base
 from .py2fix import PY2_BUILTINS, fix_python2
 
@@ -62,6 +63,20 @@ class _LineWriter(io.TextIOBase):
 
 class ScriptCancelled(BaseException):
     """BaseException so neither the script's `except Exception` nor the message plumbing swallows it."""
+
+
+def _end_sessions(ok, emit):
+    """A script that ends with an edit session open: a failed one saves nothing (as in Pro), a good one is kept."""
+    from . import editlog
+    for editor in list(editlog.EDITORS):
+        try:
+            editor.stopEditing(ok)
+            text = (tr("The script ended with an edit session open. Its edits were saved.") if ok else
+                    tr("The script failed with an edit session open. Its edits were discarded."))
+        except Exception as e:  # noqa: BLE001 - the script's own error must still be reported
+            text = str(e)
+        emit(1, text)
+    del editlog.EDITORS[:]
 
 
 def run_script(path, args=None, on_message=None, on_progress=None, workspace=None, cancel_check=None):
@@ -141,6 +156,7 @@ def run_script(path, args=None, on_message=None, on_progress=None, workspace=Non
                 out_w.flush()
                 err_w.flush()
     finally:
+        _end_sessions(result["ok"], emit if result["error"] != "Cancelled" else lambda *m: messages.append(m))
         for c in list(D._LIVE):
             try:
                 c._close()

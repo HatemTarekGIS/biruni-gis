@@ -44,7 +44,7 @@ COVERAGE = {
     "env.addOutputsToMap": (S, ""), "env.qualifiedFieldNames": (P, "Accepted, no effect"),
     # ---- da
     "da.SearchCursor": (S, ""), "da.UpdateCursor": (S, ""), "da.InsertCursor": (S, ""), "da.Walk": (S, ""),
-    "da.Describe": (S, ""), "da.Editor": (P, "Edits are saved immediately; no undo"),
+    "da.Describe": (S, ""), "da.Editor": (P, "Edits can be discarded; no undo or redo"),
     "da.FeatureClassToNumPyArray": (S, ""), "da.TableToNumPyArray": (S, ""), "da.ListDomains": (P, ""),
     "da.ListSubtypes": (P, ""),
     # ---- management
