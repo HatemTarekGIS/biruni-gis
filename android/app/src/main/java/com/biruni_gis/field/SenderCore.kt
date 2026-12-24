@@ -154,7 +154,12 @@ class SenderCore(
     fun flushOnce(): Result {
         val now = clock()
         val rows = store.drain(rt, 0, MAX_ITEMS)
-        if (rows.isEmpty()) return Result.EMPTY
+        if (rows.isEmpty()) {
+            // rows wait that cannot be opened now (the Keystore): a pause like after a failed send, never "all sent"
+            if (store.count(rt) == 0L) return Result.EMPTY
+            if (now >= backoff.until) backoff.onFail(now)
+            return Result.FAILED
+        }
         val route = pick(now) ?: return Result.WAIT
         val c = cfg
         val carrier = (if (route == Route.TUNNEL) tunnel(c.tun) else relay())

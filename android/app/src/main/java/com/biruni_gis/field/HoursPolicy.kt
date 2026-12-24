@@ -44,6 +44,21 @@ class HoursPolicy(private val rows: List<IntArray>, private val tzMin: Int) {
         return null
     }
 
+    /** When the next working-hours block starts (ms), or null when there are no hours or `nowMs` is inside them. */
+    fun startAfter(nowMs: Long): Long? {
+        if (rows.isEmpty() || inHours(nowMs)) return null
+        val shifted = nowMs + tzMin * 60_000L
+        val day = (Math.floorMod(Math.floorDiv(shifted, 86_400_000L) + 4, 7L)).toInt()
+        val intoDay = Math.floorMod(shifted, 86_400_000L)
+        return rows.filter { it[1] < it[2] }.minOfOrNull {
+            val d = Math.floorMod(it[0] - day, 7) * 86_400_000L + it[1] * 60_000L - intoDay
+            nowMs + if (d > 0) d else d + 7 * 86_400_000L
+        }
+    }
+
+    /** The next moment `inHours` changes (ms), or null when it never does. */
+    fun nextChange(nowMs: Long): Long? = if (inHours(nowMs)) endAfter(nowMs) else startAfter(nowMs)
+
     companion object {
         fun parse(hours: String?, tzMin: Int): HoursPolicy {
             val out = ArrayList<IntArray>()
