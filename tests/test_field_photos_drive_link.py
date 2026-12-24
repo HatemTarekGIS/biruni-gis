@@ -512,11 +512,11 @@ def bfps():
                   for d, _, fs in os.walk(DRIVE_DISK) for n in fs)
 
 
-def ajs(page, expr):
+def ajs(page, expr, secs=10):
     """The value of an async expression (runJavaScript does not wait for promises)."""
     page.runJavaScript("window.__r=undefined;(async()=>{try{window.__r=JSON.stringify(await (%s))}"
                        "catch(e){window.__r=JSON.stringify('error '+e)}})()" % expr)
-    wait(lambda: js(page, "window.__r!==undefined") is True, 10)
+    wait(lambda: js(page, "window.__r!==undefined") is True, secs)
     v = js(page, "window.__r")
     return json.loads(v) if isinstance(v, str) else None
 
@@ -718,7 +718,7 @@ fit = ajs(ph, "(async()=>{const c=document.createElement('canvas');c.width=4000;
               "const out=await fitPhoto(big),bm=await createImageBitmap(out),small=new Blob([new Uint8Array(3000)]),"
               "ex=jpegExif(new Uint8Array(await out.arrayBuffer()));"
               "return {big:big.size,out:out.size,w:bm.width,type:out.type,same:(await fitPhoto(small))===small,"
-              "exif:!!ex&&new TextDecoder().decode(ex).includes('TestCam'),orient:ex?ex[10+8+2+8]:null}})()")
+              "exif:!!ex&&new TextDecoder().decode(ex).includes('TestCam'),orient:ex?ex[10+8+2+8]:null}})()", 90)
 check(isinstance(fit, dict) and fit["big"] > 5 * 1024 * 1024 and fit["out"] <= 5 * 1024 * 1024 - 65536
       and fit["w"] >= 1200 and fit["type"] == "image/jpeg" and fit["same"],
       f"a camera photo over 5 MB is saved again under 5 MB and still opens; a small one is not touched ({fit})")

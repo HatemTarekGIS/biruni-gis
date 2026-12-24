@@ -223,7 +223,11 @@ js(r"""(() => {
 })();1""")
 check(wait(lambda: (js("LAD.backlog") or 0) == 0, 20), "on recovery, backlog drains to 0")
 wait(lambda: len([e[1] for e in drain() if e[0] == "pos"]) >= 5, 10)
-rec_pos = [e[1] for e in drain() if e[0] == "pos"]
+all_pos = [e[1] for e in drain() if e[0] == "pos"]
+all_seqs = [p["seq"] for p in all_pos]
+check(all_seqs == sorted(set(all_seqs)), f"nothing arrives twice or out of order ({all_seqs})")
+# the page also tells its own position now and then (every 30 s, a change of network): only the five of this test count
+rec_pos = [p for p in all_pos if p["lon"] == 46.677]
 seqs = [p["seq"] for p in rec_pos]
 check(len(rec_pos) == 5 and seqs == sorted(seqs) and len(set(seqs)) == 5,
       f"every seq arrives once, in order ({seqs})")
