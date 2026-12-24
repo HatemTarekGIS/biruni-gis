@@ -24,6 +24,7 @@ Memory: one file at a time, whatever the size of the job (ZIP64 above 4 GB). A c
 Marking: the CopyLedger place ``gdrive`` and ``drive_archive.json`` (job state) are written only after the
 written file was re-hashed; a failed or truncated write is never marked.
 """
+import glob
 import hashlib
 import hmac
 import io
@@ -42,9 +43,9 @@ from qgis.core import Qgis, QgsApplication, QgsMessageLog, QgsSettings
 
 from .. import safe_files
 from ..i18n import tr
-from .archive import choose_job_folder, names_for_job, safe_code_token, safe_win_name
+from .archive import FILES_MARKER, choose_job_folder, names_for_job, safe_code_token, safe_win_name
 from .archive_index import JOB_MARKER, marker_job_id, workbook_job_id
-from .copies import CopyLedger, sha256_file
+from .copies import CopyLedger, different_volume, sha256_file
 
 KEY = "biruni/field-photos/"
 K_ENABLED = KEY + "drive-archive"
@@ -63,6 +64,9 @@ TMP_SUFFIX = ".biruni-tmp"
 
 _STATE_LOCK = threading.Lock()
 _THREADS = []
+_COPY_LOCK = threading.Lock()      # one copy at a time: they share the job's record and its temporary names
+_AT_EXIT = []
+NAMES_ENTRY = "names.json"         # inside an encrypted ZIP: which numbered entry is which file
 
 
 class DriveArchiveError(Exception):
@@ -604,6 +608,29 @@ def _same_path(a, b):
     return bool(a and b) and os.path.normcase(os.path.abspath(str(a))) == os.path.normcase(os.path.abspath(b))
 
 
+def _clear_old_work(age=86400):
+    """Working folders left in %TEMP% by a copy that was cut short: they hold plain photos."""
+    for d in glob.glob(os.path.join(glob.escape(tempfile.gettempdir()), "biruni_drive_*")):
+        try:
+            if time.time() - os.path.getmtime(d) > age:
+                shutil.rmtree(d, ignore_errors=True)
+        except OSError:
+            continue
+
+
+def _independent(store_folder, target):
+    """The copy in `target` outlives the disk of the photos: another disk, or a folder Google Drive (or another cloud
+    program) takes away."""
+    from ..team import cloudfs
+    from .drive import suggest_roots
+
+    if different_volume(store_folder, target) or cloudfs.kind(target) != "plain":
+        return True
+    here = os.path.normcase(os.path.abspath(target))
+    roots = (os.path.normcase(os.path.abspath(r)) for r in suggest_roots())
+    return any(here == r or here.startswith(r.rstrip("\\/") + os.sep) for r in roots)
+
+
 def archive_job_to_drive(store, job_id, build_result, target=None, fmt=None, level=None, ledger=None, password=None):
     """Copy the P7 archive of `job_id` (the dictionary `build_job_archive` returned) into the Drive folder.
 
@@ -622,7 +649,10 @@ def archive_job_to_drive(store, job_id, build_result, target=None, fmt=None, lev
     store_folder = store.folder
     if ledger is None:
         ledger = CopyLedger(store_folder)
-    code = safe_code_token(build_result.get("job_no") or job_id, fallback=job_id, max_len=24)
+    number = build_result.get("job_no")
+    if fmt == "aes" and not build_result.get("numbered", True):
+        number = ""      # without a job number this is the client or the title, and a ZIP shows its names to anybody
+    code = safe_code_token(number or job_id, fallback=job_id, max_len=24)
     photo_by_path = {os.path.normcase(os.path.abspath(p["archive_path"])): p for p in build_result.get("photos", ())
                      if p.get("archive_path")}
 
@@ -630,6 +660,9 @@ def archive_job_to_drive(store, job_id, build_result, target=None, fmt=None, lev
     items = []   # (zip/rel name, file that holds the bytes, their SHA-256, photo dict or None)
     used = set()
     bytes_src = 0
+    report = os.path.basename(str(build_result.get("pdf_path") or ""))
+    names = {}       # numbered entry -> the file's own path, kept inside the encrypted ZIP
+    _clear_old_work()
     work = tempfile.mkdtemp(prefix="biruni_drive_")
     try:
         for dirpath, _dirs, files in os.walk(job_dir):
@@ -646,13 +679,27 @@ def archive_job_to_drive(store, job_id, build_result, target=None, fmt=None, lev
                         f.write(data)
                 if fmt == "aes":
                     ext = os.path.splitext(fn)[1].lower()
-                    name = fn if photo else (f"{code}{ext}" if ext in (".xlsx", ".pdf") else safe_win_name(fn))
+                    if fn in (JOB_MARKER, FILES_MARKER):
+                        name = safe_win_name(fn)
+                    elif report and fn.startswith(report):     # the report and the seal files beside it, together
+                        name = f"{code}.pdf{fn[len(report):]}"
+                    elif ext == ".xlsx":
+                        name = f"{code}{ext}"
+                    else:
+                        name = f"{code}_{len(names) + 1:04d}{ext}"
                     name = _unique(name, used)
+                    names[name] = os.path.relpath(full, job_dir).replace("\\", "/")
                 else:
                     name = os.path.relpath(full, job_dir).replace("\\", "/")
                 items.append((name, src, hashlib.sha256(data).hexdigest(), photo))
         if not items:
             raise DriveArchiveError("empty archive")
+        if names:
+            data = json.dumps(names, ensure_ascii=False, sort_keys=True).encode("utf-8")
+            src = os.path.join(work, NAMES_ENTRY)
+            with open(src, "wb") as f:
+                f.write(data)
+            items.append((NAMES_ENTRY, src, hashlib.sha256(data).hexdigest(), None))
         return _copy_items(store_folder, job_id, items, work, bytes_src, target, fmt, level, ledger, password, code,
                            job_dir)
     finally:
@@ -715,9 +762,10 @@ def _copy_items(store_folder, job_id, items, work, bytes_src, target, fmt, level
 
     # only a byte-identical copy protects the original: a recompressed photo is a lighter archive, not a second copy
     # (the 2-copy delete rule must never count it)
+    apart = PLACE + ("_apart" if _independent(store_folder, res["target_path"]) else "_same")
     for photo in (verified_photos if level == "original" else []):
         if photo.get("id"):
-            ledger.mark(photo["id"], PLACE)
+            ledger.mark(photo["id"], PLACE, places=(apart,))
     res["ok"] = res["failed"] == 0
     res["archived"] = res["ok"]
     if res["ok"]:
@@ -743,8 +791,9 @@ def schedule_after_archive(store, job_id, build_result, ledger=None):
     def run():
         why = ""
         try:
-            res = archive_job_to_drive(store, job_id, build_result, target=cfg["target"], fmt=cfg["format"],
-                                       level=cfg["level"], ledger=ledger)
+            with _COPY_LOCK:
+                res = archive_job_to_drive(store, job_id, build_result, target=cfg["target"], fmt=cfg["format"],
+                                           level=cfg["level"], ledger=ledger)
             if not res["ok"]:
                 why = tr("{n} of {total} files could not be written.").format(
                     n=res["failed"], total=res["failed"] + res["written"] + res["reused"])
@@ -762,6 +811,9 @@ def schedule_after_archive(store, job_id, build_result, ledger=None):
                 pass        # the photo folder itself cannot be written: the message below is all there is
         told.done.emit(str(store.folder), str(build_result.get("job_no") or job_id), why)
 
+    if not _AT_EXIT:       # closing Biruni waits for the copy: cut short, it leaves half a file in the Drive folder
+        _AT_EXIT.append(True)
+        QgsApplication.instance().aboutToQuit.connect(lambda: wait_all())
     t = threading.Thread(target=run, name="biruni-drive-archive", daemon=True)
     _THREADS[:] = [x for x in _THREADS if x.is_alive()]
     _THREADS.append(t)
