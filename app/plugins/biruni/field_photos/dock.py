@@ -26,6 +26,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, 
                                  QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..i18n import is_rtl, lang, tr
+from ..safe_write import safe_output
 from ..stored_layer import unfiltered
 from . import folders
 from .archive_xlsx import step_k
@@ -794,8 +795,24 @@ def daily_report_data(records, day=None):
     }
 
 
+def check_whole(path):
+    """OSError unless the file at ``path`` is whole: a full disk says nothing while a PDF or a page is drawn."""
+    ends = {".pdf": b"%%EOF", ".html": b"</html>"}.get(os.path.splitext(path)[1].lower(), b"")
+    with open(path, "rb") as f:
+        f.seek(max(0, os.path.getsize(path) - 1024))
+        tail = f.read()
+    if not tail or ends not in tail:
+        raise OSError(tr("{file} was not written completely.").format(file=os.path.basename(path)))
+
+
 def write_daily_report(path, records, day=None):
-    """Write the daily report as HTML or PDF; returns the report summary dict."""
+    """Write the daily report as HTML or PDF; returns the report summary dict. OSError when it could not be
+    written whole: the file that was there stays."""
+    with safe_output(path, check=check_whole) as out:
+        return _daily_report_file(out.tmp, records, day)
+
+
+def _daily_report_file(path, records, day=None):
     rep = daily_report_data(records, day=day)
     is_rtl = lang() in ("ar", "fa")
     direction = "rtl" if is_rtl else "ltr"
@@ -1002,7 +1019,13 @@ def room_url(unit_id, label="", level=None):
 
 def room_labels_pdf(units, path, per_row=3, per_col=5):
     """Sheets of stickers, one per room: its code and its number. The code works with the field photos
-    page (it places the photo in the room) and alone (the phone's camera opens the room's page)."""
+    page (it places the photo in the room) and alone (the phone's camera opens the room's page). OSError when
+    the file could not be written whole."""
+    with safe_output(path, check=check_whole) as out:
+        return _room_labels_file(units, out.tmp, per_row, per_col)
+
+
+def _room_labels_file(units, path, per_row, per_col):
     from qgis.PyQt.QtCore import QMarginsF, QRectF
     from qgis.PyQt.QtGui import QFont, QImage, QPageLayout, QPageSize, QPainter, QPdfWriter
 
@@ -2042,7 +2065,8 @@ class FieldPhotosDock(QDockWidget):
         from ..version import APP_NAME
 
         bar = self.iface.messageBar()
-        lv = {"ok": Qgis.MessageLevel.Success, "warn": Qgis.MessageLevel.Warning}.get(level, Qgis.MessageLevel.Info)
+        lv = {"ok": Qgis.MessageLevel.Success, "warn": Qgis.MessageLevel.Warning,
+              "warning": Qgis.MessageLevel.Warning}.get(level, Qgis.MessageLevel.Info)
         bar.pushWidget(bar.createMessage(APP_NAME, text), lv, secs)
 
     def _show_drive_ui(self, on):
@@ -3626,40 +3650,40 @@ class FieldPhotosDock(QDockWidget):
         photos_dir = os.path.join(os.path.dirname(os.path.abspath(out_path)), f"{stem}_photos")
         os.makedirs(photos_dir, exist_ok=True)
         copied_feats = []
+        taken = {}                  # name in the folder -> the photo it holds: two days can use one file name
         for f in feats:
             nf = QgsFeature(fields)
             nf.setGeometry(f.geometry())
             nf.setAttributes(f.attributes())
             src = f["photo"] or ""
             if src and os.path.isfile(src):
-                dst = os.path.join(photos_dir, os.path.basename(src))
-                if os.path.abspath(src) != os.path.abspath(dst):
+                key = os.path.normcase(os.path.abspath(src))
+                base, end = os.path.splitext(os.path.basename(src))
+                name, k = base + end, 2
+                while taken.setdefault(name.lower(), key) != key:
+                    name, k = f"{base} ({k}){end}", k + 1
+                dst = os.path.join(photos_dir, name)
+                if key != os.path.normcase(os.path.abspath(dst)):
                     shutil.copy2(src, dst)
                 nf["photo"] = dst
             copied_feats.append(nf)
-        ext = os.path.splitext(out_path)[1].lower()
-        if ext == ".gpkg":
-            opts = QgsVectorFileWriter.SaveVectorOptions()
-            opts.driverName = "GPKG"
-            opts.layerName = LAYER
-            w = QgsVectorFileWriter.create(out_path, fields, Qgis.WkbType.Point, WGS84,
-                                           QgsProject.instance().transformContext(), opts)
-            w.addFeatures(copied_feats)
-            del w
-        elif ext == ".xlsx":
-            opts = QgsVectorFileWriter.SaveVectorOptions()
-            opts.driverName = "XLSX"
-            opts.layerName = LAYER
-            w = QgsVectorFileWriter.create(out_path, fields, Qgis.WkbType.Point, WGS84,
-                                           QgsProject.instance().transformContext(), opts)
-            if w.hasError() == QgsVectorFileWriter.WriterError.NoError:
-                w.addFeatures(copied_feats)
-                del w
+        driver = {".gpkg": "GPKG", ".xlsx": "XLSX"}.get(os.path.splitext(out_path)[1].lower())
+        with safe_output(out_path) as out:
+            if driver is None:
+                self._write_csv_export(out.tmp, fields, copied_feats)
             else:
+                opts = QgsVectorFileWriter.SaveVectorOptions()
+                opts.driverName = driver
+                opts.layerName = LAYER
+                w = QgsVectorFileWriter.create(out.tmp, fields, Qgis.WkbType.Point, WGS84,
+                                               QgsProject.instance().transformContext(), opts)
+                ok = w.hasError() == QgsVectorFileWriter.WriterError.NoError
+                ok = ok and (not copied_feats or w.addFeatures(copied_feats)) and w.flushBuffer()
+                why = w.errorMessage()
                 del w
-                self._write_csv_export(out_path, fields, copied_feats)
-        else:
-            self._write_csv_export(out_path, fields, copied_feats)
+                if not ok:
+                    raise OSError(" ".join(x for x in (tr("{file} was not written completely.").format(
+                        file=os.path.basename(out_path)), why) if x))
         return {"path": out_path, "photos_dir": photos_dir, "count": len(copied_feats)}
 
     def _write_csv_export(self, out_path, fields, feats):
@@ -3778,7 +3802,11 @@ class FieldPhotosDock(QDockWidget):
             "GeoPackage (*.gpkg);;CSV / Excel (*.csv *.xlsx)",
         )
         if path:
-            res = self.export_surveyor_work(sel[0], path)
+            try:
+                res = self.export_surveyor_work(sel[0], path)
+            except OSError as e:
+                self._say(str(e), "warning")
+                return
             self._say(tr("Exported {n} photos for {who}.").format(n=res["count"], who=who), "ok")
 
     def _unify_selected_surveyor(self):
@@ -3855,7 +3883,11 @@ class FieldPhotosDock(QDockWidget):
             "PDF (*.pdf);;HTML (*.html)",
         )
         if path:
-            self.save_daily_report(path, day=day)
+            try:
+                self.save_daily_report(path, day=day)
+            except OSError as e:
+                self._say(str(e), "warning")
+                return
             self._say(tr("Daily report saved: {p}").format(p=path), "ok")
             QDesktopServices.openUrl(QUrl.fromLocalFile(path))
 
@@ -5014,7 +5046,11 @@ def room_codes(plugin):
                                           os.path.join(folder, "room_codes.pdf"), "PDF (*.pdf)")
     if not path:
         return None
-    n = room_labels_pdf(units, path)
+    try:
+        n = room_labels_pdf(units, path)
+    except OSError as e:
+        plugin.iface.messageBar().pushWarning(APP_NAME, str(e))
+        return None
     plugin.iface.messageBar().pushSuccess(
         APP_NAME, tr("{n} room codes written. Print them and stick each on its room's door.").format(n=n))
     QDesktopServices.openUrl(QUrl.fromLocalFile(path))

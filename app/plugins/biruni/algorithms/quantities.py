@@ -418,6 +418,14 @@ class Quantities(BiruniAlgorithm):
         details = []
         skipped_period = skipped_empty = 0
         n_layers = len(layers)
+        # "Pipes" as lines and "Pipes" as areas are two things: metres are never added to square metres
+        names, real = {}, {}            # layer id -> its name in the bill; that name -> the layer's own name
+        for layer in layers:
+            shapes = {QgsWkbTypes.geometryType(o.wkbType()) for o in layers if o.name() == layer.name()}
+            gtype = QgsWkbTypes.geometryType(layer.wkbType())
+            word = {Qgis.GeometryType.Line: tr("Lines"), Qgis.GeometryType.Polygon: tr("Polygons")}.get(gtype, tr("Points"))
+            names[layer.id()] = f"{layer.name()} ({word})" if len(shapes) > 1 else layer.name()
+            real[names[layer.id()]] = layer.name()
         for li, layer in enumerate(layers):
             if feedback.isCanceled():
                 return {}
@@ -476,10 +484,10 @@ class Quantities(BiruniAlgorithm):
                     v = attrs[gi] if gi >= 0 else None
                     groups.append("-" if v is None or str(v) in ("", "NULL") else
                                   (str(int(v)) if isinstance(v, float) and v.is_integer() else normalise_text(v)))
-                key = (layer.name(), item)
+                key = (names[layer.id()], item)
                 slot = totals.setdefault(key, [0.0, unit, kind])
                 slot[0] += q
-                details.append({"layer": layer.name(), "fid": f.id(), "item": item, "groups": groups, "date": day,
+                details.append({"layer": key[0], "fid": f.id(), "item": item, "groups": groups, "date": day,
                                 "quantity": q, "unit": unit})
                 feedback.setProgress(80 * (li + i / total) / n_layers)
 
@@ -489,10 +497,10 @@ class Quantities(BiruniAlgorithm):
         rows = []
         unpriced = 0
         misfits, converted = [], {}      # rate unit that cannot price the item; (layer, item) -> (factor, unit)
-        layer_order = {lyr.name(): k for k, lyr in enumerate(layers)}
+        layer_order = {names[lyr.id()]: k for k, lyr in enumerate(layers)}
         for (lname, item), (q, unit, kind) in sorted(totals.items(), key=lambda kv: (layer_order[kv[0][0]],
                                                                                       norm(kv[0][1]))):
-            r = match_rate(rates, lname, item) if rates else None
+            r = match_rate(rates, real[lname], item) if rates else None
             if rates and r is None:
                 unpriced += 1
             shown = r["unit"] if r and r["unit"] else unit

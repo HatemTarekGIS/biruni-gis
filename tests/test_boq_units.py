@@ -130,5 +130,13 @@ ws = wb["Rates"]
 notes = [ws.cell(r, 5).value or "" for r in range(2, 8)]
 check(sum("ton" in n or "trip" in n or "m3" in n for n in notes) == 3, f"and marked in the workbook ({notes})")
 
+# two layers with one name, lines and areas: metres are not added to square metres, and both find their rate
+one = layer("LineString", "works", [(f"LINESTRING({X0} {Y0},{X0 + 100} {Y0})", "A")])
+two = layer("Polygon", "works", [(f"POLYGON(({X0} {Y0},{X0 + 10} {Y0},{X0 + 10} {Y0 + 10},{X0} {Y0 + 10},{X0} {Y0}))", "A")])
+out = run([one, two], [["works", "A", "", "2"]], "same_name")
+got = sorted((r["layer"], round(r["quantity"], 1), r["unit"], r["rate"]) for r in out[0]["OUTPUT"].getFeatures())
+check(len(got) == 2 and {g[2] for g in got} == {tr("m"), tr("m²")} and all(near(g[1], 100) and g[3] == 2 for g in got),
+      f"two layers of one name stay apart ({got})")
+
 print(f"\n{'FAILED: ' + str(len(failures)) if failures else 'ALL PASSED'}", flush=True)
 os._exit(1 if failures else 0)

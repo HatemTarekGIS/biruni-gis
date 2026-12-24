@@ -345,6 +345,39 @@ check(rep_data["total_today"] == 4 and rep_data["waiting_originals"] == 1
       and os.path.isfile(pdf_rep) and os.path.getsize(pdf_rep) > 1000,
       f"daily report saved as both HTML and PDF ({rep_data['total_today']} today, {rep_data['waiting_originals']} waiting)")
 
+# A file held open by another program (Acrobat, Excel) is not reported as saved, and stays as it was
+exp_xlsx = d.export_surveyor_work("dev_ahmed_000001", os.path.join(work, "export", "ahmed.xlsx"))["path"]
+check(open(exp_xlsx, "rb").read(2) == b"PK", "the Excel export is an Excel file")
+for held, again in ((pdf_rep, lambda: d.save_daily_report(pdf_rep)), (html_rep, lambda: d.save_daily_report(html_rep)),
+                    (exp_gpkg["path"], lambda: d.export_surveyor_work("dev_ahmed_000001", exp_gpkg["path"])),
+                    (exp_xlsx, lambda: d.export_surveyor_work("dev_ahmed_000001", exp_xlsx)),
+                    (exp_csv["path"], lambda: d.export_surveyor_work("dev_ahmed_000001", exp_csv["path"]))):
+    with open(held, "rb") as f:
+        before, said = f.read(), ""
+        try:
+            again()
+        except OSError as e:
+            said = str(e)
+        f.seek(0)
+        check(os.path.basename(held) in said and f.read() == before,
+              f"{os.path.basename(held)} held open: said so, the old file is whole ({said})")
+fd.QFileDialog.getSaveFileName, keep_dlg = staticmethod(lambda *a, **k: (pdf_rep, "")), fd.QFileDialog.getSaveFileName
+said, d._say, keep_say = [], (lambda text, level="info", secs=6: said.append((text, level))), d._say
+with open(pdf_rep, "rb"):
+    d._save_daily_report_dialog()
+d._say, fd.QFileDialog.getSaveFileName = keep_say, keep_dlg
+check(len(said) == 1 and said[0][1] == "warning", f"the button answers with one warning, not with «saved» ({said})")
+
+# a drawing cut by a full disk (no end mark) is refused too
+cut = os.path.join(work, "cut.pdf")
+open(cut, "wb").write(open(pdf_rep, "rb").read()[:-200])
+try:
+    fd.check_whole(cut)
+    said = ""
+except OSError as e:
+    said = str(e)
+check("cut.pdf" in said, f"a PDF without its end is refused ({said})")
+
 # Per-surveyor QR mode vs Shared QR mode
 d.set_qr_mode("per_surveyor")
 check(d.qr_mode_value() == "per_surveyor", "switched to per-surveyor QR mode")
