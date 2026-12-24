@@ -141,6 +141,20 @@ class TimeMachine(QDialog):
         self.now_btn.clicked.connect(lambda: self.slider.setValue(STEPS))
         self.bring_btn.clicked.connect(self.bring_back)
         self._layer_changed()
+        QgsProject.instance().projectSaved.connect(self._keep_out_of_file)
+
+    def _keep_out_of_file(self):
+        """Saved while the past is on the map: the file is written again, at once, without the past layer and with
+        the shared layer shown (the layer tree is already written when the engine first tells of a save)."""
+        if self.ghost is None:
+            return          # also the second write below
+        at = self._at
+        self._drop_ghost()
+        self._show_original(True)
+        project = QgsProject.instance()
+        project.write()
+        self.show_moment(at)
+        project.setDirty(False)
 
     # ---- time -----------------------------------------------------------------------------------------------
     def key(self):
@@ -211,8 +225,8 @@ class TimeMachine(QDialog):
     def _show_original(self, on):
         lyr = self.node.layers.get(self.key()) if self.key() else None
         root = QgsProject.instance().layerTreeRoot()
-        if self.hidden is not None and (on or (lyr is not None and self.hidden.id() != lyr.id())):
-            node = root.findLayer(self.hidden.id())
+        if self.hidden is not None and (on or (lyr is not None and self.hidden != lyr.id())):
+            node = root.findLayer(self.hidden)        # by id: the map may have been closed meanwhile
             if node is not None:
                 node.setItemVisibilityChecked(True)
             self.hidden = None
@@ -220,7 +234,7 @@ class TimeMachine(QDialog):
             node = root.findLayer(lyr.id())
             if node is not None and node.isVisible():
                 node.setItemVisibilityChecked(False)
-                self.hidden = lyr
+                self.hidden = lyr.id()
 
     def show_moment(self, ts=None):
         ts = self.ts() if ts is None else ts
@@ -279,4 +293,8 @@ class TimeMachine(QDialog):
         self._player.stop()
         self._drop_ghost()
         self._show_original(True)
+        try:
+            QgsProject.instance().projectSaved.disconnect(self._keep_out_of_file)
+        except TypeError:
+            pass
         super().done(r)

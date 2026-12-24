@@ -132,18 +132,20 @@ def layer_entry(lyr, key_prefix="layer"):
     return e
 
 
-def tree_entry(node, project):
+def tree_entry(node, project, prefix=""):
     """A group of the layer tree as an item with its layers (and sub-groups) inside."""
     from qgis.core import QgsLayerTreeGroup, QgsLayerTreeLayer
 
-    out = []
+    out, seen = [], {}
     for child in node.children():
         if isinstance(child, QgsLayerTreeLayer) and child.layer() is not None:
             out.append(layer_entry(child.layer()))
         elif isinstance(child, QgsLayerTreeGroup):
-            g = Entry("item", f"group:{child.name()}:{id(child)}", child.name(), "folder",
-                      subtitle=tr("Layer group"))
-            g.children = tree_entry(child, project)
+            # by its place in the tree: id(child) is another number at every rebuild, so an open group closed
+            nth = seen[child.name()] = seen.get(child.name(), 0) + 1
+            path = f"{prefix}{child.name()}#{nth}"
+            g = Entry("item", f"group:{path}", child.name(), "folder", subtitle=tr("Layer group"))
+            g.children = tree_entry(child, project, path + "/")
             g.count = sum(1 for c in walk(g.children) if c.layer_type)
             g.facts = {"layers": [], "group_count": g.count}
             out.append(g)

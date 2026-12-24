@@ -255,6 +255,19 @@ def make_photo(path, side=SIZE):
 
 
 # ---- layouts (main thread) -------------------------------------------------------------------------------------
+def layout_stamp(layout):
+    """A fingerprint of everything in a layout. The XML is put in canonical form first: Qt writes attributes in
+    another order in every run."""
+    import xml.etree.ElementTree as ET
+
+    from qgis.core import QgsReadWriteContext
+    from qgis.PyQt.QtXml import QDomDocument
+
+    doc = QDomDocument()
+    doc.appendChild(layout.writeXml(doc, QgsReadWriteContext()))
+    return hashlib.sha1(ET.canonicalize(doc.toString()).encode("utf-8")).hexdigest()
+
+
 def layout_image(layout, width=150):
     """The first page of a print layout, small."""
     from qgis.core import QgsLayoutExporter
