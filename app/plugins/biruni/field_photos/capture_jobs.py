@@ -165,6 +165,7 @@ class JobStore:
         self.lock = threading.Lock()
         self.jobs = {}
         self.last_archive_error = ""
+        self.last_archive_notes = []      # what the office must know about the last archive (archive.archive_notes)
         self.reload()
 
     def reload(self):
@@ -279,6 +280,7 @@ class JobStore:
     def close_job(self, job_id, build_archive=True, records=None, archive_root=None, ledger=None, iface=None):
         job = self.set_status(job_id, "closed")
         self.last_archive_error = ""
+        self.last_archive_notes = []
         if build_archive:
             try:
                 from .archive import build_job_archive
@@ -291,8 +293,10 @@ class JobStore:
                     ledger=ledger,
                     iface=iface,
                 )
+                from .archive import archive_notes
                 from .archive_drive import schedule_after_archive
 
+                self.last_archive_notes = archive_notes(res)
                 schedule_after_archive(self, job_id, res, ledger)
             except Exception as e:  # noqa: BLE001 - the job stays closed; callers show the recorded error
                 self.last_archive_error = str(e) or repr(e)
@@ -912,7 +916,7 @@ class JobsDialog(QDialog):
         jid = self.selected_job_id()
         if not jid:
             return None
-        from .archive import build_job_archive
+        from .archive import archive_notes, build_job_archive
 
         ledger = getattr(getattr(self.server, "store", None), "ledger", None)
         res = build_job_archive(self.store, jid, records=self.records, ledger=ledger, iface=self.iface)
@@ -920,7 +924,16 @@ class JobsDialog(QDialog):
 
         schedule_after_archive(self.store, jid, res, ledger)
         self.status_lbl.setText(tr("Archive built: {p}").format(p=res["job_dir"]))
+        self._tell_archive_notes(archive_notes(res))
         return res
+
+    def _tell_archive_notes(self, notes):
+        """What the archive could not do goes into a message of its own; the rest beside the status."""
+        for text, _warning in notes:
+            self.status_lbl.setText(f"{self.status_lbl.text()}\n{text}".strip())
+        serious = [text for text, warning in notes if warning]
+        if serious:
+            QMessageBox.warning(self, self.windowTitle(), "\n\n".join(serious))
 
     def _open_archive_search(self, modal=True):
         from .archive_search import ArchiveSearchDialog
@@ -945,6 +958,8 @@ class JobsDialog(QDialog):
             ) + f' ({tr("Build job archive")})'
             self.status_lbl.setText(message)
             QMessageBox.warning(self, self.windowTitle(), message)
+        elif self.store.last_archive_notes:
+            self._tell_archive_notes(self.store.last_archive_notes)
 
     def _reopen_selected(self):
         jid = self.selected_job_id()

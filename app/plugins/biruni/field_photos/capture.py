@@ -67,8 +67,12 @@ def _int(v, lo=None, hi=None):
     return int(v) if v is not None and v == int(v) else None
 
 
+# half of an emoji (a phone cut the text there): no file can hold it, and it would stop the whole job from being kept
+_HALF_RE = re.compile("[\ud800-\udfff]")
+
+
 def _text(v, n):
-    return str(v).strip()[:n] if v not in (None, "") else ""
+    return _HALF_RE.sub("", str(v)).strip()[:n] if v not in (None, "") else ""
 
 
 def _barcode(v):
@@ -1125,6 +1129,8 @@ def tree(schema, state=None, records=()):
 
     roots = [r for r in (_eval_node(n, "", [], [], "") for n in (s.get("nodes") or ())) if r is not None]
     extra_ph = list(ph_map.get("*") or ())
+    removed = _removed_slots(s, inst, shown_keys | {f"*:{n}" for n in hidden_nids}, ans_map, note_map, ph_map,
+                             rec_by_slot)
     if hidden_nids:
         # photos taken before an item became hidden stay visible as extra photos, never lost
         for hk, recs in rec_by_slot.items():
@@ -1137,11 +1143,76 @@ def tree(schema, state=None, records=()):
         "job": job_id,
         "roots": roots,
         "extra_records": extra_records,
-        "extra_photo_ids": list(dict.fromkeys([r["id"] for r in extra_records] + extra_ph)),
+        "extra_photo_ids": list(dict.fromkeys([r["id"] for r in extra_records] + extra_ph)),  # as the phone counts them
     }
     if hidden_nids:
         res["hidden"] = sorted(hidden_nids)
+    if removed:
+        # the photos of a removed item stay with the job as extra photos, marked with the item they were taken for
+        have = {r["id"] for r in extra_records}
+        extra_records.extend(r for row in removed for r in rec_by_slot.get(row["k"]) or () if r["id"] not in have)
+        res["removed"] = removed
+        res["removed_photos"] = {pid: row["path_label"] for row in removed for pid in row["photo_ids"]}
     return res
+
+
+def _removed_slots(schema, inst, shown_keys, ans_map, note_map, ph_map, rec_by_slot):
+    """What was recorded for items the job no longer has, because their repeat instance (or one above it) was removed:
+    a list of {k, id, path_label, photo_ids, answers: [(question, value)], note} in a stable order. An instance removed
+    empty (the phone adds the required ones by itself) gives nothing. Photos of an item the template does not know come
+    here too. `shown_keys`: what the tree shows, with "*:<node>" for a node hidden by a condition (not removed)."""
+    gone = {}
+
+    def is_gone(iid):
+        if iid not in gone:
+            gone[iid] = False                   # a loop of parents ends here
+            info = inst.get(iid)
+            gone[iid] = bool(info) and (bool(info.get("del")) or is_gone(info.get("p") or ""))
+        return gone[iid]
+
+    nodes, order = {}, {}
+
+    def walk(items):
+        for n in items or ():
+            order[n["id"]] = len(order)
+            nodes[n["id"]] = n
+            walk(n.get("nodes"))
+
+    walk(schema.get("nodes"))
+    keys = {k for src in (rec_by_slot, ph_map, ans_map, note_map) for k in src if k != "*" and ":" in k}
+    out = []
+    for k in keys:
+        iid, nid = k.split(":", 1)
+        recs = rec_by_slot.get(k) or []
+        if k in shown_keys or not (is_gone(iid) or (recs and f"*:{nid}" not in shown_keys)):
+            continue
+        node = nodes.get(nid) or {}
+        questions = {q["name"]: q for q in node.get("q") or ()}
+        answers = []
+        for name, raw in (ans_map.get(k) or {}).items():
+            val = raw[0] if isinstance(raw, (list, tuple)) and raw else raw
+            if val not in (None, "", []):
+                answers.append((questions.get(name) or {"name": name, "label": name}, val))
+        pair = note_map.get(k)
+        note = str((pair[0] if isinstance(pair, (list, tuple)) and pair else pair) or "")
+        pids = list(dict.fromkeys([r["id"] for r in recs] + list(ph_map.get(k) or ())))
+        if not (pids or answers or note):
+            continue
+        parts, at, seen = [], iid, set()
+        while at and at in inst and at not in seen:
+            seen.add(at)
+            info = inst[at]
+            n = nodes.get(info.get("n"))
+            if n:
+                parts.insert(0, _instance_title(n, f"{at}:{n['id']}", ans_map, info.get("o") or 1))
+            at = info.get("p") or ""
+        if node and (inst.get(iid) or {}).get("n") != nid:
+            parts.append(node["label"])
+        said = next((r["cap"]["pl"] for r in recs if (r.get("cap") or {}).get("pl")), "")   # the path the phone wrote
+        label = " › ".join(parts) or said or k
+        out.append({"k": k, "id": nid, "path_label": label, "photo_ids": pids, "answers": answers, "note": note})
+    out.sort(key=lambda r: (order.get(r["id"], len(order)), r["path_label"], r["k"]))
+    return out
 
 
 def missing(schema, state=None, records=()):
@@ -1290,7 +1361,7 @@ def stats(schema, state=None, records=()):
         "choices": choices,
         "sums": sums,
         "section_photos": section_photos,
-        "extra_photos": len(t.get("extra_photo_ids") or ()),
+        "extra_photos": len(set(t.get("extra_photo_ids") or ()) | set(t.get("removed_photos") or ())),
         "skipped": skipped,
         "missing": miss,
         "complete": len(miss) == 0,

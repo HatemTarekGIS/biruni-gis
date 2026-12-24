@@ -13,7 +13,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QDateEdit, QDialo
 
 from ..i18n import tr
 from .archive import INDEX_FILENAME, get_archive_root
-from .archive_xlsx import read_global_index
+from .archive_index import DAMAGED, LAYOUT, LOCKED, read_rows
 
 _DATE_RE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
 
@@ -66,10 +66,12 @@ def search_archive(
     date_to=None,
     surveyor="",
     query="",
+    state=None,
 ):
     """Search `فهرس الأرشيف.xlsx` at `archive_root` by client, ref_no, district, date range, or surveyor.
 
     Returns a list of matching index row dicts, each enriched with `folder_path` (absolute path to the job folder).
+    `state`: a list that gets the state of the index file (`archive_index.OK`, `DAMAGED`...).
     """
     index_path = (
         archive_root
@@ -77,7 +79,9 @@ def search_archive(
         else os.path.join(str(archive_root or ""), INDEX_FILENAME)
     )
     root_dir = os.path.dirname(os.path.abspath(index_path))
-    rows = read_global_index(index_path)
+    rows, found = read_rows(index_path)
+    if state is not None:
+        state.append(found)
 
     q_client = str(client or "").strip().lower()
     q_ref = str(ref_no or "").strip().lower()
@@ -347,8 +351,10 @@ class ArchiveSearchDialog(QDialog):
     def run_search(self, *_a):
         d_from = self.from_date.date() if self.date_box.isChecked() else None
         d_to = self.to_date.date() if self.date_box.isChecked() else None
+        state = []
         self.results = search_archive(
             self.archive_root,
+            state=state,
             client=self.client_edit.text(),
             ref_no=self.ref_edit.text(),
             district=self.district_edit.text(),
@@ -373,7 +379,10 @@ class ArchiveSearchDialog(QDialog):
             self.table.addTopLevelItem(it)
         if self.table.topLevelItemCount() > 0:
             self.table.setCurrentItem(self.table.topLevelItem(0))
-        self.status_lbl.setText(tr("{n} jobs found.").format(n=len(self.results)))
+        text = tr("{n} jobs found.").format(n=len(self.results))
+        if state[0] in (DAMAGED, LAYOUT, LOCKED):
+            text += " " + tr("The archive index cannot be read, so older jobs may be missing from this list.")
+        self.status_lbl.setText(text)
         return self.results
 
     def selected_entry(self):

@@ -350,6 +350,14 @@ class ProgressView(QWidget):
             tw.addChild(self._build_tree_item(ch))
         return tw
 
+    @staticmethod
+    def _removed_answers(row):
+        from .capture_report import _format_answer_value
+
+        parts = [f"{q.get('label') or q['name']}: {_format_answer_value(v, q.get('type'), q.get('unit'))}"
+                 for q, v in row["answers"]]
+        return " · ".join(parts + ([row["note"]] if row["note"] else [])) or "—"
+
     def _review_item(self, texts, meta):
         it = QTreeWidgetItem(texts)
         it.setIcon(4, self._state_icon("alert-triangle", "warn"))
@@ -390,8 +398,9 @@ class ProgressView(QWidget):
             self.tree.addTopLevelItem(self._build_tree_item(root_node))
 
         # Extra photos bucket (cap.k == '*')
-        extra_recs = self.tree_model.get("extra_records") or []
-        extra_pids = self.tree_model.get("extra_photo_ids") or []
+        removed_pids = set(self.tree_model.get("removed_photos") or ())
+        extra_recs = [r for r in self.tree_model.get("extra_records") or [] if r.get("id") not in removed_pids]
+        extra_pids = [pid for pid in self.tree_model.get("extra_photo_ids") or [] if pid not in removed_pids]
         if extra_recs or extra_pids:
             rec_ids = {r["id"] for r in extra_recs if isinstance(r, dict) and r.get("id")}
             pend_extra = len([pid for pid in extra_pids if pid not in rec_ids])
@@ -417,6 +426,25 @@ class ProgressView(QWidget):
                 "photo_ids": set(extra_pids),
             })
             self.tree.addTopLevelItem(ext_it)
+
+        # What was recorded for items that were removed on a phone: nothing of it is lost, the office sees it here
+        removed = self.tree_model.get("removed") or []
+        if removed:
+            have = {r["id"] for r in self.tree_model.get("extra_records") or []}
+            label = tr("Removed items ({n})").format(n=len(removed))
+            rows = [(row["path_label"], row["photo_ids"], {row["k"]}, self._removed_answers(row)) for row in removed]
+            top = None
+            for text, pids, keys, answers in [(label, sorted(removed_pids), {r["k"] for r in removed}, "—"), *rows]:
+                pending = len([pid for pid in pids if pid not in have])
+                it = self._review_item([text, "—", str(len(pids)), answers, tr("Review"), str(pending)], {
+                    "kind": "removed", "k": "", "path_label": text, "req": False, "done": False, "skipped": False,
+                    "missing": True, "pending_count": pending, "slot_keys": keys, "photo_ids": set(pids),
+                })
+                if top is None:
+                    top = it
+                else:
+                    top.addChild(it)
+            self.tree.addTopLevelItem(top)
 
         # Bucket for photos without an item during this job (old page)
         if self.unbound_records:
