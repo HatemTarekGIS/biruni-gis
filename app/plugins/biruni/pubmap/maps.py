@@ -31,11 +31,28 @@ def new():
     return {"id": pack.new_id(), "key": crypto.random_key(), "rev": 0, "fields": {}, "title": "", "by": "", **MORE, "pubs": []}
 
 
+def _entry_id(project):
+    """The map's id as the project file itself states it: it travels with a moved or renamed project."""
+    return (project or QgsProject.instance()).readEntry("Biruni", "/pubmap", "")[0]
+
+
+def _moved_from(records, mid):
+    """The path under which the map with this id was kept and which is gone now; "" otherwise. A copy made with
+    "Save As" while the original still exists does not take over the original's public link."""
+    return next((s for s, d in records.items()
+                 if mid and isinstance(d, dict) and d.get("id") == mid and not os.path.exists(s)), "")
+
+
 def load(project=None):
     """The map of this project. -> dict(id, key: bytes, rev, fields, title, by); a new one when there is none."""
     from ..field_photos.tunnel import unprotect
 
-    d = _all().get(_slot(project))
+    records, slot = _all(), _slot(project)
+    d = records.get(slot)
+    was = "" if d or not slot else _moved_from(records, _entry_id(project))
+    if was:           # moved or renamed: kept under the new name at once, so a later copy is seen to be a copy
+        d = records[slot] = records.pop(was)
+        QgsSettings().setValue(SETTING, json.dumps(records, ensure_ascii=False))
     try:
         key = crypto.unb64(unprotect(d["key"]))
         if len(key) != 32:                # another Windows user: the key cannot be read here
@@ -56,10 +73,13 @@ def save(m, project=None):
     if not slot or not key:
         return False
     d = _all()
+    d.pop(_moved_from(d, m["id"]), None)  # the project was moved or renamed: one record, under its new name
     d.pop(slot, None)                     # the newest last
     d[slot] = {"id": m["id"], "key": key, "rev": m["rev"], "fields": m["fields"], "title": m["title"], "by": m["by"],
                **{k: m.get(k, v) for k, v in MORE.items()}}
     for old in list(d)[:-MAX_MAPS]:
         del d[old]
     QgsSettings().setValue(SETTING, json.dumps(d, ensure_ascii=False))
+    if _entry_id(project) != m["id"]:
+        (project or QgsProject.instance()).writeEntry("Biruni", "/pubmap", m["id"])
     return True

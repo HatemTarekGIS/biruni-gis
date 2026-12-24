@@ -180,10 +180,8 @@ def formats(lon, lat, extra_crs=()):
 
 def _ddm(value, positive, negative):
     hemi = positive if value >= 0 else negative
-    v = abs(value)
-    d = int(v)
-    m = (v - d) * 60
-    return f"{d}°{m:07.4f}'{hemi}"
+    d, m = divmod(round(abs(value) * 60, 4), 60)       # rounded first: never 29°60.0000'
+    return f"{int(d)}°{m:07.4f}'{hemi}"
 
 
 def points_layer(name):

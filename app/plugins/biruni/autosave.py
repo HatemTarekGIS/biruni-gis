@@ -205,6 +205,16 @@ def keep_before_restore(project_file):
     return dest
 
 
+def _unhide(path):
+    """A file taken from a recovery copy must not keep its Hidden attribute: the user's project would vanish."""
+    try:
+        import ctypes
+
+        ctypes.windll.kernel32.SetFileAttributesW(path, 0x80)     # FILE_ATTRIBUTE_NORMAL
+    except Exception:
+        pass
+
+
 def _hide(path):
     try:
         import ctypes
@@ -433,6 +443,7 @@ def keep_copy(rec):
     gpkg = _sidecars(rec)[0]
     dest = gpkg[:-len(".gpkg")] + f".{dt.datetime.now():%Y%m%d-%H%M%S}.gpkg"
     shutil.copy2(gpkg, dest)
+    _unhide(dest)            # the user is told this path: they must be able to see the file
     return dest
 
 
@@ -783,10 +794,11 @@ class AutoSaver(QObject):
         history, activity, folder defaults - sees the right file). A temporary map is opened from the copy and
         becomes an unsaved temporary map again."""
         prj = QgsProject.instance()
+        before = None
         if project_file and os.path.exists(project_file):
             # the plain file first: the history version below needs a <Name>.gpkg and may not be made
             try:
-                keep_before_restore(project_file)
+                before = keep_before_restore(project_file)
             except OSError as e:
                 if self.iface is not None:
                     self.iface.messageBar().pushWarning(
@@ -808,8 +820,18 @@ class AutoSaver(QObject):
         try:
             prj.setDirty(False)
             if project_file:
+                _unhide(project_file)        # a hidden file cannot be opened for writing
                 shutil.copy2(rec, project_file)
+                _unhide(project_file)
                 ok = prj.read(project_file)
+                if not ok and before:        # the copy cannot be opened: the file goes back as it was
+                    shutil.copy2(before, project_file)
+                    _unhide(project_file)
+                    prj.read(project_file)
+                    if self.iface is not None:
+                        self.iface.messageBar().pushWarning(APP_NAME, tr(
+                            "The automatic copy could not be opened. The project file was put back as it was, and the "
+                            "copy is kept here: {path}").format(path=rec))
             else:
                 ok = prj.read(rec)
                 if ok:

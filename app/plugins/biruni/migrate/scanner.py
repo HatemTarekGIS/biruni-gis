@@ -801,8 +801,10 @@ def summary_text(items):
     if data:
         shp = sum(it.counts.get("shapefiles", 0) for it in items if it.kind == "shapefiles")
         gdb = sum(1 for it in items if it.kind == "geodatabase")
+        ok = sum(1 for it in items if it.kind == "geodatabase" and it.status in ("ok", "changes")) + sum(
+            it.counts.get("shapefiles", 0) - it.counts.get("incomplete", 0) for it in items if it.kind == "shapefiles")
         sentences.append(tr("Data: {g} geodatabases and {s} shapefiles, {ok} of {n} open as they are.").format(
-            g=gdb, s=shp, ok=data["ok"] + data["changes"], n=sum(data.values())))
+            g=gdb, s=shp, ok=ok, n=gdb + shp))      # counted as datasets, not as the folders that hold them
     lay = s.get("layout")
     if lay:
         sentences.append(tr("{n} layout files to rebuild.").format(n=sum(lay.values())))

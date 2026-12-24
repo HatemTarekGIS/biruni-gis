@@ -43,6 +43,8 @@ class PublishMapDialog(QDialog):
         super().__init__(parent)
         self.plugin = plugin
         self.map = maps.load()
+        self.opened_for = maps._slot(None)       # this window belongs to one project
+        QgsProject.instance().cleared.connect(self._project_gone)
         self.saved_path = self.link = ""
         self.setObjectName("BiruniPublishMap")
         self.setWindowTitle(tr("Publish My Map"))
@@ -157,6 +159,24 @@ class PublishMapDialog(QDialog):
         if self.online and self.map["state"]:
             self._show_online()
 
+    def _project_gone(self):
+        """Another project was opened: this window holds the first one's link and must not write it there."""
+        try:
+            QgsProject.instance().cleared.disconnect(self._project_gone)
+        except TypeError:
+            pass
+        self.opened_for = None
+        self.close()
+
+    def _same_project(self):
+        now = maps._slot(None)
+        if self.opened_for == "":                  # opened before the project had a name
+            self.opened_for = now
+        if now == self.opened_for:
+            return True
+        self._tell(tr("The project changed since this window was opened. Close it and open Publish My Map again."))
+        return False
+
     def _look(self):
         from ..field_photos.capture_ui import tokens
         from ..widgets import panel_qss
@@ -229,6 +249,8 @@ class PublishMapDialog(QDialog):
     def run(self, path=None, quiet=False):
         from ..share.widgets import default_path
 
+        if not self._same_project():
+            return None
         if path is None:
             path, _f = QFileDialog.getSaveFileName(self, tr("Save the map file"), default_path(
                 self.title.text().strip(), ".bmap"), tr("Biruni map") + " (*.bmap)")
@@ -384,6 +406,8 @@ class PublishMapDialog(QDialog):
 
     def publish(self):
         """Build, upload and share. -> the link, or None after a message"""
+        if not self._same_project():
+            return None
         if not QgsProject.instance().fileName():
             self._tell(tr("Save the project first: Biruni keeps the map's link with it, to update or remove the map later."))
             return None
@@ -472,6 +496,8 @@ class PublishMapDialog(QDialog):
             return False
 
     def pause_or_resume(self):
+        if not self._same_project():
+            return
         live, fid = self.map["state"] == "live", self.map["file"]
         if self._do((lambda d: d.pause(fid)) if live else (lambda d: d.share(fid)), tr("Talking to Google Drive…")):
             self.map["state"] = "paused" if live else "live"
@@ -479,6 +505,8 @@ class PublishMapDialog(QDialog):
             self._show_online()
 
     def remove(self):
+        if not self._same_project():
+            return
         if not self._ask(tr("Remove this map for good? Its link stops working, the file is deleted from your Google Drive, "
                             "and copies on readers' devices are erased when they next open it with internet.")):
             return
@@ -505,6 +533,8 @@ class PublishMapDialog(QDialog):
         self.copy_btn.setText(tr("Copied"))
 
     def new_link(self):
+        if not self._same_project():
+            return
         if self.map["file"]:
             if not self._ask(tr("Start a new link? The map under the old link is deleted from your Google Drive, and the "
                                 "old link stops working for everyone. Then publish to get the new link.")):

@@ -299,6 +299,7 @@ def datum_findings(layer, project, centre_wgs84):
     if not shifts:
         return []
     current = project.transformContext().calculateCoordinateOperation(src, dst)
+    used = current or _engine_choice(src, dst, centre_wgs84, shifts, project)    # "": nothing was set by hand
     elsewhere = next((o for o in every if o.proj == current and not covers(o.bounds, centre_wgs84)), None) \
         if current else None
     spread_m = max(s["offset_m"] for s in shifts)
@@ -306,12 +307,12 @@ def datum_findings(layer, project, centre_wgs84):
         return []
     lines = []
     for s in shifts:
-        lines.append(f"• {_op_label(s)}: {s['offset_m']:.1f} m" + (" ✓" if s["proj"] == current else ""))
+        lines.append(f"• {_op_label(s)}: {s['offset_m']:.1f} m" + (" ✓" if s["proj"] == used else ""))
     best = min((s for s in shifts if s["available"]), key=lambda s: (s["accuracy"] if s["accuracy"] and
                                                                       s["accuracy"] > 0 else 1e9),
                default=None)
     fixes = []
-    if best is not None and best["proj"] != current:
+    if best is not None and best["proj"] != used:
         fixes.append({"label": tr("Use the most accurate: {n}").format(n=_op_label(best)), "action": "set_transform",
                       "src": src.authid(), "dst": dst.authid(), "proj": best["proj"]})
     if elsewhere is not None:
@@ -334,6 +335,18 @@ def _op_label(s):
     if s.get("area"):
         facts.append(s["area"].split(". ")[0].rstrip("."))
     return s["name"] + (f" ({', '.join(facts)})" if facts else "")
+
+
+def _engine_choice(src, dst, centre_wgs84, shifts, project):
+    """The candidate the engine uses when none is set: the one that lands where its own transform does, or ""."""
+    context = project.transformContext()
+    try:
+        p = QgsCoordinateTransform(WGS84, src, context).transform(QgsPointXY(*centre_wgs84))
+        p = QgsCoordinateTransform(src, dst, context).transform(p)
+        back = QgsCoordinateTransform(dst, WGS84, context).transform(p)
+    except QgsCsException:
+        return ""
+    return next((s["proj"] for s in shifts if _distance_m((back.x(), back.y()), s["lonlat"]) < 0.001), "")
 
 
 def transformation_shifts(src, dst, centre_wgs84, ops):
