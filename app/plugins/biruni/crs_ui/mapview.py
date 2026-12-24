@@ -64,9 +64,13 @@ class MapView(QWidget):
         if self.would_be:
             xs.append(self.would_be[0])
             ys.append(self.would_be[1])
-        if not xs:
-            self._view = (-180.0, -60.0, 180.0, 80.0)
-            return
+        if not xs:                              # no data yet: the area of the system itself
+            near = [box for box in self.area if 0 < box[2] - box[0] < 70]
+            if not near:
+                self._view = (-180.0, -60.0, 180.0, 80.0)
+                return
+            xs.append((near[0][0] + near[0][2]) / 2)
+            ys.append((near[0][1] + near[0][3]) / 2)
         for west, south, east, north in self.area:
             if east - west < 70 and abs((west + east) / 2 - xs[0]) < 50:
                 xs += [west, east]

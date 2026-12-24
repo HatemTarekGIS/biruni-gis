@@ -253,4 +253,13 @@ f.combo.activated.emit(index)
 check(f.crs().authid() == "EPSG:32636", "the list holds recent systems to pick from")
 check(not field().crs().isValid(), "an empty field has no system")
 
+from biruni.crs_ui.mapview import MapView  # noqa: E402
+
+view = MapView()
+view.show_state(None, None, [(42.0, 16.0, 48.0, 32.0)], "Saudi Arabia")
+west, south, east, north = view._view
+check(36 < west < 42 and 48 < east < 60, f"without data the map shows the system's own area: {west:.0f} to {east:.0f}")
+view.show_state(None, None, [(-180.0, -90.0, 180.0, 90.0)], "World")
+check(view._view[0] == -180.0, "and the world for a system of the whole world")
+
 sys.exit(done())
