@@ -435,6 +435,8 @@ def report_model(job, merged_state, records=(), folder="", brand_folder=None):
     photo_dts = []
     points = []
 
+    removed_photos = t.get("removed_photos") or {}      # photo id -> the path of the item that was removed
+
     def _add_surveyor(name):
         nm = str(name or "").strip()
         if nm and nm != tr("Unknown") and nm not in seen_surveyors:
@@ -450,6 +452,9 @@ def report_model(job, merged_state, records=(), folder="", brand_folder=None):
         pid = rec.get("id") or ""
         path_lbl = (tr("Extra photo for this job") if is_extra
                     else (item_node.get("path_label") or (rec.get("cap") or {}).get("pl") or ""))
+        gone = is_extra and pid in removed_photos
+        if gone:
+            path_lbl = tr("Removed item: {path}").format(path=removed_photos[pid])
         taken_raw = rec.get("taken") or rec.get("t") or ""
         dt_obj = _parse_iso_dt(taken_raw)
         if dt_obj is not None:
@@ -542,6 +547,8 @@ def report_model(job, merged_state, records=(), folder="", brand_folder=None):
             entry["dir_caption"] = dir_caption
         if quality_caption:
             entry["quality_caption"] = quality_caption
+        if gone:
+            entry["removed"] = True
         return entry
 
     hidden_rows = []
@@ -654,6 +661,16 @@ def report_model(job, merged_state, records=(), folder="", brand_folder=None):
         _make_photo_entry(r, {}, tr("Appendix: Extra photos"), is_extra=True)
         for r in (t.get("extra_records") or ())
     ]
+
+    # what was recorded for items the surveyors removed: kept in the job, shown apart from what the job still has
+    removed_rows = []
+    for row in t.get("removed") or ():
+        base = {"k": row["k"], "path_label": row["path_label"], "photos": len(row["photo_ids"])}
+        lines = [(q.get("label") or q["name"], _format_answer_value(v, q.get("type"), q.get("unit")))
+                 for q, v in row["answers"]]
+        if row["note"]:
+            lines.append((tr("Note"), row["note"]))
+        removed_rows += [dict(base, label=lbl, value=v) for lbl, v in lines] or [dict(base, label="", value="")]
 
     # Build rich stats tables
     repeat_rows = []
@@ -826,6 +843,7 @@ def report_model(job, merged_state, records=(), folder="", brand_folder=None):
             "missing": list(miss_list),
             "missing_and_skipped": missing_and_skipped,
             "hidden_answer_rows": hidden_rows,
+            "removed_rows": removed_rows,
         },
         "sections": sections,
         "items": ordered_items,
@@ -1245,6 +1263,9 @@ def _build_stats_pages(model):
     ha_rows = st.get("hidden_answer_rows") or []
     for i in range(0, len(ha_rows), 16):
         blocks.append(("hidden_answers", ha_rows[i:i + 16]))
+    rm_rows = st.get("removed_rows") or []
+    for i in range(0, len(rm_rows), 16):
+        blocks.append(("removed", rm_rows[i:i + 16]))
 
     ms_rows = st["missing_and_skipped"]
     if ms_rows:
@@ -1359,6 +1380,14 @@ def _draw_stats_page(painter, pen, model, blocks, page_no, total_pages, rtl=True
             t_rows = [(r["path_label"], r["label"], r["value"]) for r in rows]
             y = _draw_table(pen, x0, y, w, [tr("Path"), tr("Question"), tr("Answer")], t_rows, [0.40, 0.30, 0.30],
                             rtl=rtl, row_h=6.0, size=7.8, rtl_cols=[rtl, rtl, rtl], accent=accent) + 4
+        elif kind == "removed":
+            pen.text(x0, y, w, 6, tr("Removed items (their photos are in the appendix)"), 9.5, True, align, accent,
+                     rtl=rtl)
+            y += 6.2
+            t_rows = [(r["path_label"], _lri(str(r["photos"])), r["label"] or "—", r["value"] or "—") for r in rows]
+            y = _draw_table(pen, x0, y, w, [tr("Path"), tr("Photos"), tr("Question"), tr("Answer")], t_rows,
+                            [0.38, 0.12, 0.25, 0.25], rtl=rtl, row_h=6.0, size=7.8,
+                            rtl_cols=[rtl, False, rtl, rtl], accent=accent) + 4
         elif kind == "missing":
             pen.text(x0, y, w, 6, tr("Missing and skipped items"), 9.5, True, align, accent, rtl=rtl)
             y += 6.2
