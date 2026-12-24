@@ -256,7 +256,14 @@ async function walkShot(meta,p){try{
  meta.lat=e.lat;meta.lon=e.lon;meta.acc=e.r===null?undefined:e.r;
  if(e.age!==null)meta.fix_age=Math.round(e.age);
  meta.ws=ws;return true}catch(x){return false}}
-/* relay what the app recorded: in order, into the page's own sealed queue, then tell the app it may forget it */
+/* the newest item of the app that is stored here: when the app never got our acknowledgement it hands the same items over
+   again. Only the same shift counts, so an app installed again (its numbers start over) is never taken for the old one. */
+let APP_SEEN=null;
+function appSeen(){if(APP_SEEN&&APP_SEEN.room===ROOM)return APP_SEEN;APP_SEEN={i:0,t:0,sh:''};try{const o=JSON.parse(kept('biruni-appq-'+ROOM)||'null');if(o&&+o.i>0&&typeof o.sh==='string')APP_SEEN={i:+o.i,t:+o.t||0,sh:o.sh}}catch(e){}
+ APP_SEEN.room=ROOM;return APP_SEEN}
+function appHas(seen,it,t){return !!seen.sh&&seen.sh===String(it.sh||'')&&+it.i>0&&+it.i<=seen.i&&t<=seen.t}
+/* relay what the app recorded: in order, into the page's own sealed queue, then tell the app it may forget it. The app
+   deletes what we acknowledge, so that is only what the phone's storage really holds: the first failure ends the round */
 async function appDrain(){if(!APP.ok)return;if(APP.busy){APP.again=true;return}   /* asked while relaying: once more after */
  const rt=await appRt();if(!rt)return;APP.busy=true;APP.again=false;
  try{for(let round=0;round<25;round++){
@@ -265,16 +272,23 @@ async function appDrain(){if(!APP.ok)return;if(APP.busy){APP.again=true;return} 
      nothing to ack; any items that came with it are left in the app */
   if(r&&r.ok&&r.native===true)break;
   if(!r||!r.ok||!Array.isArray(r.items)||!r.items.length)break;
-  let upto=0;
+  let upto=0,fail=false;const lad=typeof LAD==='object'&&typeof LAD.keep==='function',seen=appSeen();
   for(const it of r.items){const b=(it&&typeof it.b==='object'&&it.b)||{};
    if(!(b.g&&!SM_CAP)&&!(b.g>=4&&!WK_CAP)){   /* an older office gets the positions only (walk items only from wk:1) */
     const item=Object.assign({id:DEVID,name:shiftWho(),sk:SURVKEY||undefined},b,{sh:String(it.sh||''),src:'app'});
-    if(typeof LAD==='object'&&LAD.cap)await LAD.push(item);else if(typeof sendPos==='function')await sendPos(item,true)}
-   if(b.g===1)SHIFT.g++;else if(!b.g)SHIFT.n++;
+    if(!(lad&&appHas(seen,it,+b.t||0))){
+     let ok=false;
+     if(lad)ok=await LAD.keep(item);   /* also before the office was heard: the queue waits for it */
+     else if(typeof sendPos==='function'){try{await sendPos(item,true);ok=true}catch(e){}}   /* the office's own page: sent, or not */
+     if(!ok){fail=true;break}
+     if(b.g===1)SHIFT.g++;else if(!b.g)SHIFT.n++;
+     if(lad){seen.i=+it.i||0;seen.t=+b.t||0;seen.sh=String(it.sh||'')}}}
    upto=Math.max(upto,+it.i||0)}
   if(!upto)break;
-  await appCall('ack',{rt:rt,upto:upto});
-  if(r.items.length<200)break}}
+  if(lad){if(!(await LAD.sync()))break;keep('biruni-appq-'+ROOM,JSON.stringify({i:seen.i,t:seen.t,sh:seen.sh}))}
+  const ak=await appCall('ack',{rt:rt,upto:upto});
+  if(lad){if(ak&&ak.ok){APP_SEEN=null;keep('biruni-appq-'+ROOM,null)}LAD.tick()}   /* the app forgot them: nothing to compare with */
+  if(fail||r.items.length<200)break}}
  catch(e){}finally{APP.busy=false;shiftSave();shiftDraw();if(APP.again)setTimeout(appDrain,0);else appSendSync().catch(()=>{})}}
 /* Background sending (cap work1): tell the app what the phone still has, so it can keep the page alive behind another
    app. n = items not yet safe (sent states 0-2 and the position queue; refused ones are not counted), s = those this

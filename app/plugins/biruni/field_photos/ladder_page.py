@@ -102,7 +102,7 @@ const LAD=(()=>{
  const lad={
   epoch:'',seq:0,upto:0,u2:0,cap:false,db:null,_items:[],_pushes:0,_waitSince:0,_lastProbe:0,_lastRelayProbe:0,
   _ticking:false,_timer:null,_ready:null,_resolveReady:null,_startedAt:0,_lastDriveClean:0,_driveBusy:false,
-  _cleaning:false,
+  _cleaning:false,_late:new Set(),_lateAt:0,
   init(){
    if(this._ready)return this._ready;
    this._startedAt=Date.now();
@@ -161,26 +161,70 @@ const LAD=(()=>{
    if(this._items.length>50000){const extra=this._items.splice(0,this._items.length-50000);drop.push(...extra)}
    if(this.db&&drop.length){try{await this._tx('readwrite',s=>{for(const x of drop)s.delete(keyFor(x.q))})}catch(e){}}
   },
+  /* what has to go when there is too much: the oldest positions outside a shift; those of a shift, and its markers,
+     only above their own limit (20,000) */
+  _over(){
+   const lim=GPSMODE?50000:2000;
+   if(this._items.length<=lim)return [];
+   const own=x=>!!(x.p&&(x.p.sh||x.p.g));
+   let a=0,b=0;for(const x of this._items)if(own(x))a++;else b++;
+   a=GPSMODE?0:a-20000;b-=lim;
+   if(a<=0&&b<=0)return [];
+   const drop=[];this._items=this._items.filter(x=>{if(own(x)?a-->0:b-->0){drop.push(x);return false}return true});
+   return drop},
+  /* positions that could not be written: the page still sends them from memory, and writes them when it can */
+  unsaved(){if(!this._late.size)return 0;const live=new Set(this._items);return [...this._late].filter(x=>live.has(x)).length},
+  async _rewrite(){
+   if(!this._late.size||Date.now()-this._lateAt<10000)return;
+   this._lateAt=Date.now();
+   if(!this.db)this.db=await openPosDb();
+   if(!this.db)return;
+   const live=new Set(this._items),w=[...this._late].filter(x=>live.has(x)).slice(0,500);
+   for(const x of [...this._late])if(!live.has(x))this._late.delete(x);
+   if(!w.length)return;
+   try{await this._tx('readwrite',s=>{for(const x of w)s.put(x,keyFor(x.q))});for(const x of w)this._late.delete(x)}catch(e){}
+  },
+  /* one item the Android app hands over. True only when it is written in the phone's storage: the app forgets what the
+     page acknowledges, so memory is not enough here. Several of them are made safe against a power cut by sync(). */
+  async keep(p){
+   await this.init();
+   if(this._items.length>=20000)return false;   /* the app keeps them; it is asked again once some were sent */
+   if(!this.db)this.db=await openPosDb();
+   if(!this.db)return false;
+   const q=++this.seq;keep('biruni-lad-q-'+ROOM,String(q));
+   const item={q:q,t:p.t||Date.now(),p:p};
+   try{await this._tx('readwrite',s=>s.put(item,keyFor(q)))}
+   catch(e){if(this.seq===q){this.seq=q-1;keep('biruni-lad-q-'+ROOM,String(this.seq))}return false}
+   const l=this._items[this._items.length-1];this._items.push(item);
+   if(l&&l.q>q)this._items.sort((a,b)=>a.q-b.q);
+   this.drawPill();return true},
+  /* everything written so far is on the disk, not only with the system */
+  async sync(){
+   if(!this.db)return false;
+   try{return await new Promise(res=>{
+    const t=this.db.transaction('p','readwrite',{durability:'strict'}),s=t.objectStore('p');
+    const last=this._items[this._items.length-1];if(last)s.put(last,keyFor(last.q));
+    t.oncomplete=()=>res(true);t.onerror=t.onabort=()=>res(false)})}catch(e){return false}},
   async push(p){
    await this.init();
    this.seq++;keep('biruni-lad-q-'+ROOM,String(this.seq));
    const item={q:this.seq,t:p.t||Date.now(),p:p};
    const iv=typeof plMode==='function'&&['photo','1','5','15'].includes(plMode());
    /* a shift keeps the whole track, not just the newest; its markers (pause, end) too, even once it is paused */
-   const sh=(typeof shiftActive==='function'&&shiftActive())||!!(p&&p.g);
+   const sh=(typeof shiftActive==='function'&&shiftActive())||!!(p&&(p.g||p.sh));
    if(GPSMODE||iv||sh){
     this._items.push(item);
-    const cap=GPSMODE?50000:sh?20000:2000;
-    if(this._items.length>cap){
-     const drop=this._items.splice(0,this._items.length-cap);
+    const drop=this._over();
+    if(drop.length){
      if(this.db){try{await this._tx('readwrite',s=>{for(const x of drop)s.delete(keyFor(x.q))})}catch(e){}}
     }
     if(this.db){
-     try{await this._tx('readwrite',s=>s.put(item,keyFor(item.q)))}catch(e){}
+     try{await this._tx('readwrite',s=>s.put(item,keyFor(item.q)))}catch(e){this._late.add(item)}
      this._pushes++;if(this._pushes%100===0)await this._prune();
-    }else if(this._items.length>(GPSMODE?600:2000))this._items.splice(0,this._items.length-(GPSMODE?600:2000));
+    }else{this._late.add(item);
+     if(GPSMODE&&this._items.length>600)this._items.splice(0,this._items.length-600)}
    }else{this._items=this._items.filter(x=>x.p&&x.p.sh).concat([item])}   /* unsent shift items stay */
-   this.drawPill();this.tick();
+   this.drawPill();this.tick();if(this._late.size)this._rewrite();
   },
   _markSent(c,now){
    c.lastSent=now;c.unacked=(c.unacked||0)+1;

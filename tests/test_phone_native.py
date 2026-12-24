@@ -156,6 +156,7 @@ try:
       tick(x){this.onmessage({data:JSON.stringify(Object.assign({ev:'tick',queued:F.q.length,shift:F.shift},x||{}))})}};
      await LAD.init();LAD.db=null;LAD._items=[];LAD.tick=()=>{};LAD.cap=true;
      const realPush=LAD.push.bind(LAD);LAD.push=async p=>{window.PUSHED.push(JSON.parse(JSON.stringify(p)));await realPush(p)};
+     const realKeep=LAD.keep.bind(LAD);LAD.keep=async p=>{window.PUSHED.push(JSON.parse(JSON.stringify(p)));return await realKeep(p)};
      SHIFT.room=null;SM_CAP=false;APP.ok=false;APP.rtRoom=null;
      await appHello();return true})()""")
 
