@@ -340,7 +340,7 @@ def notice_text(layer, n):
     text = tr("Heights in “{layer}” (EGM96, sea level) are now converted to ellipsoidal heights.").format(
         layer=layer.name())                       # short: the message bar shows two lines
     if n is not None:
-        text += " " + tr("The difference here is {n} m.").format(n=f"\u200e{n:+.1f}")
+        text += " " + tr("The difference here is {n} m.").format(n=f"\u2066{n:+.1f}\u2069")
     return text
 
 

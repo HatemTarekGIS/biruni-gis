@@ -225,7 +225,8 @@ class ConvertHeights(BiruniAlgorithm):
             if not geometry.isNull():
                 out.setGeometry(geometry)
             out.setAttributes(values)
-            sink.addFeature(out, QgsFeatureSink.Flag.FastInsert)
+            if not sink.addFeature(out, QgsFeatureSink.Flag.FastInsert):
+                raise QgsProcessingException(self.writeFeatureError(sink, parameters, "OUTPUT"))
             feedback.setProgress(100 * (k + 1) / total)
 
         feedback.pushInfo(tr("{n} heights converted.").format(n=done))
