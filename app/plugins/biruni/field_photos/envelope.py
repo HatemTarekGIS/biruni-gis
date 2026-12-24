@@ -87,7 +87,10 @@ def unpack_plain(plain):
     n = int.from_bytes(plain[:4], "big")
     if n <= 0 or 4 + n > len(plain):
         raise EnvelopeError("damaged")
-    meta = json.loads(plain[4:4 + n].decode("utf-8"))
+    try:
+        meta = json.loads(plain[4:4 + n].decode("utf-8"))
+    except (ValueError, RecursionError) as e:
+        raise EnvelopeError("damaged") from e
     if not isinstance(meta, dict):
         raise EnvelopeError("damaged")
     return meta, plain[4 + n:]

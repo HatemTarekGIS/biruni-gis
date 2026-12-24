@@ -96,9 +96,13 @@ class HandoverKey:
 
         if plain.is_plain(blob):
             pas = self.plain_auths() if callable(self.plain_auths) else plain.remembered(self.folder)
-            return plain.open_item(blob, pas, self.plain_codes() if callable(self.plain_codes) else ())
+            meta, data = plain.open_item(blob, pas, self.plain_codes() if callable(self.plain_codes) else ())
+            meta["_plain"] = True       # it came as a normal picture: said here, never by the phone
+            return meta, data
         out = self.open_sealed(blob)
         self.last_sealed = time.time()
+        if isinstance(out[0], dict):
+            out[0].pop("_plain", None)
         return out
 
     def open_sealed(self, blob):
@@ -123,7 +127,10 @@ class HandoverKey:
         n = int.from_bytes(plain[:4], "big")
         if n <= 0 or 4 + n > len(plain):
             raise ValueError("damaged")
-        meta = json.loads(plain[4:4 + n].decode("utf-8"))
+        try:
+            meta = json.loads(plain[4:4 + n].decode("utf-8"))
+        except (ValueError, RecursionError) as e:
+            raise ValueError("damaged") from e
         if not isinstance(meta, dict):
             raise ValueError("damaged")
         return meta, plain[4 + n:]

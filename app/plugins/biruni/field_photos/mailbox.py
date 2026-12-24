@@ -317,6 +317,7 @@ class MailboxIntake:
         self.seen_path = os.path.join(store.folder, SEEN_NAME)
         self.objects, self.rc_hashes = self._load_seen()
         self.rc_times = {}   # device -> when its receipt was written last (monotonic): rewritten at least daily
+        self._later = drive.Later(interval)
         self._stop = threading.Event()
         self._lock = threading.Lock()
         self.thread = None
@@ -421,7 +422,7 @@ class MailboxIntake:
                 self.events.put(("mailbox", dict(state_doc, error=err_msg)))
             return dict(out, error=err_msg)
 
-        changed = False
+        changed = full = False
         total_bytes = 0
         month_puts = 0
         now_dt = dt.datetime.fromtimestamp(now, dt.timezone.utc)
@@ -435,8 +436,10 @@ class MailboxIntake:
             if not m or m.group(1) != self.room:
                 continue
             dev, name = m.group(2), m.group(3)
-            size = int(obj.get("size") or 0)
-            up = int(obj.get("up") or 0)
+            try:
+                size, up = int(obj.get("size") or 0), int(obj.get("up") or 0)
+            except (TypeError, ValueError, OverflowError):
+                continue
             total_bytes += max(0, size)
             if up >= month_start_ms:
                 month_puts += 1
@@ -445,6 +448,13 @@ class MailboxIntake:
             with self._lock:
                 cur_entry = self.objects.get(key)
             if isinstance(cur_entry, list) and cur_entry[:2] == stamp:
+                continue
+            if full or self._later.early(key, stamp):
+                continue
+            if not self.store.has_room(drive.MIN_ROOM):
+                full = True
+                if self.events is not None:
+                    self.events.put(("full", {"at": time.time()}))
                 continue
             try:
                 _st, blob = self._req("GET", "/mb/" + key)
@@ -462,11 +472,14 @@ class MailboxIntake:
                     self.events.put(("rejected", {"device_id": b.device_id, "reason": b.reason}))
                 out["refused"].append((key, b.reason))
                 ok = 0
-            except (drive.BfpError, ValueError, TypeError, KeyError) as x:
+            except (OSError, MemoryError) as x:  # the folder refused it: it stays in the mailbox, and the panel says so
+                if self.events is not None:
+                    self.events.put(("full", {"error": str(x), "at": time.time()}))
+                self._later.wait(key, stamp)
+                continue
+            except Exception as x:  # noqa: BLE001 - whatever one file does, the files after it are read
                 out["refused"].append((key, self._scrub(str(x) or type(x).__name__)))
                 ok = 0
-            except OSError:
-                continue
             else:
                 if new:
                     out["new"] += 1
