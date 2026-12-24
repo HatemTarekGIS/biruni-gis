@@ -86,7 +86,15 @@ try:
     got = gd.geoid_separation(24.7136, 46.6753, offline=True)
     check(abs(got - (2 + 0.5 * 46.6753 - 24.7136)) < 1e-4, f"geoid height read from the grid ({got:.4f})")
     proj_grids.installed_grids = lambda: {}
-    check(gd.geoid_separation(24.7136, 46.6753, offline=True) is None, "no grid offline -> None, not zero")
+    fallback = gd.geoid_separation(24.7136, 46.6753, offline=True)     # the bundled EGM96 grid answers, and says so
+    check(fallback is not None and fallback.model == "egm96" and abs(fallback + 7.6) < 0.2,
+          f"no EGM2008 offline -> EGM96, named ({fallback})")
+    from biruni.crs import heights
+
+    real_path = heights.grid_path
+    heights.grid_path = lambda *a: None
+    check(gd.geoid_separation(24.7136, 46.6753, offline=True) is None, "no grid at all -> None, not zero")
+    heights.grid_path = real_path
     proj_grids.installed_grids = real_installed
 
     seen = []

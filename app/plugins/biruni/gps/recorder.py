@@ -12,6 +12,7 @@ from qgis.core import (QgsCoordinateReferenceSystem, QgsFeature, QgsField, QgsFi
                        QgsVectorLayer)
 from qgis.PyQt.QtCore import QDate, QDateTime, QMetaType, Qt, QTime
 
+from ..crs import heights
 from ..i18n import tr
 from .analysis import analyse, distance_area
 from .. import team
@@ -22,7 +23,8 @@ WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
 LAYERS = {  # role: (table, geometry, [(field, type)])
     "points": ("gps_points", "Point", [
         ("track_id", "s"), ("time", "t"), ("lat", "d"), ("lon", "d"), ("alt", "d"), ("speed_kmh", "d"),
-        ("course", "d"), ("satellites", "i"), ("hdop", "d"), ("accuracy_m", "d")]),
+        ("course", "d"), ("satellites", "i"), ("hdop", "d"), ("accuracy_m", "d"), ("geoid_sep", "d"),
+        ("alt_ref", "s")]),
     "tracks": ("gps_tracks", "LineString", [
         ("track_id", "s"), ("name", "s"), ("start", "t"), ("end", "t"), ("duration_min", "d"),
         ("moving_min", "d"), ("distance_km", "d"), ("avg_kmh", "d"), ("moving_avg_kmh", "d"),
@@ -91,6 +93,36 @@ def _style(role, layer, accent="#0E7C74"):
         sym = QgsMarkerSymbol.createSimple({"name": "circle", "color": "#F59E0B", "size": "4",
                                             "outline_color": "#ffffff", "outline_width": "0.5"})
     layer.setRenderer(QgsSingleSymbolRenderer(sym))
+
+
+def height_ref(fix):
+    """What a fix's height is measured from: the phone's browser does not say; a receiver's GGA height is above sea
+    level on its own geoid when it sends the separation."""
+    if "browser" in getattr(fix, "sentences", ()):
+        return heights.PHONE
+    return heights.RECEIVER if getattr(fix, "geoid_sep", None) else heights.AS_GIVEN
+
+
+def height_alias(kind):
+    """The label of the "alt" column for a layer whose heights are of this kind."""
+    return {heights.PHONE: tr("Phone height (m), reference uncertain"),
+            heights.RECEIVER: tr("Height above sea level (m), receiver's geoid"),
+            heights.MIXED: tr("Altitude (m), reference differs between tracks")}.get(kind, tr("Altitude (m)"))
+
+
+def _label_heights(layer, kind):
+    """Records on the points layer what its heights are (labels only: no number changes)."""
+    have = layer.customProperty(heights.KIND_PROPERTY)
+    if have in (kind, heights.MIXED):
+        return
+    if have or layer.featureCount() > 0:      # older points of another kind, or of one nobody recorded
+        kind = heights.MIXED
+    index = layer.fields().indexOf("alt")
+    if index >= 0:
+        ours = {""} | {height_alias(k) for k in (heights.PHONE, heights.RECEIVER, heights.MIXED, heights.AS_GIVEN)}
+        if layer.attributeAlias(index) in ours:
+            layer.setFieldAlias(index, height_alias(kind))
+    layer.setCustomProperty(heights.KIND_PROPERTY, kind)
 
 
 def ensure_layers():
@@ -200,10 +232,17 @@ class TrackRecorder:
 
     def _add_point_feature(self, fix):
         lyr = self.layers["points"]
-        f = _feature(lyr, QgsGeometry.fromPointXY(QgsPointXY(fix.lon, fix.lat)), {
+        values = {
             "track_id": self.track_id, "time": fix.time, "lat": fix.lat, "lon": fix.lon, "alt": fix.alt,
             "speed_kmh": fix.speed_kmh, "course": fix.course, "satellites": fix.satellites, "hdop": fix.hdop,
-            "accuracy_m": fix.accuracy_m})
+            "accuracy_m": fix.accuracy_m}
+        if fix.alt is not None:
+            kind = height_ref(fix)
+            _label_heights(lyr, kind)
+            values.update({"geoid_sep": fix.geoid_sep, "alt_ref": kind})
+        # a layer made before these columns keeps its own schema
+        values = {k: v for k, v in values.items() if lyr.fields().indexOf(k) >= 0}
+        f = _feature(lyr, QgsGeometry.fromPointXY(QgsPointXY(fix.lon, fix.lat)), values)
         ok, out = lyr.dataProvider().addFeatures([f])
         if ok:
             team.notify_added(lyr, out)

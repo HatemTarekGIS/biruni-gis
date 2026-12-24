@@ -153,6 +153,13 @@ try:
     check(res_none["GEOID_USED"] is None and "ortho_h" not in res_none["OUTPUT"].fields().names(),
           "GEOID_MODE=None skips geoid correction")
 
+    # ---- EGM96 (bundled) is one more choice: no download, and the three old choices keep their numbers ----
+    check(gm_param.options()[:3] == [gq.tr(x) for x in gq.GEOID_MODES[:3]] and gq.GEOID_EGM96 == 3,
+          "the old choices keep their places")
+    res_96 = processing.run("biruni:gnssquality", {"INPUT": lyr, "GEOID_MODE": gq.GEOID_EGM96, "OUTPUT": "memory:"})
+    cairo = next(f["geoid_n"] for f in res_96["OUTPUT"].getFeatures() if f["name"] == "Cairo")
+    check("EGM96" in res_96["GEOID_USED"] and abs(cairo - 15.40) < 0.2, f"EGM96 at Cairo N = {cairo:.3f}")
+
     # ---- 5) Cancel does not return a fake complete result -------------------------------------
     fbc = Feedback()
     fbc.cancel()

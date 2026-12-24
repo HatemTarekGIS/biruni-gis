@@ -11,7 +11,7 @@ import math
 import os
 import re
 
-from qgis.core import (Qgis, QgsCoordinateTransform, QgsFeature, QgsFeatureSink, QgsField, QgsFields,
+from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeature, QgsFeatureSink, QgsField, QgsFields,
                        QgsProcessing, QgsProcessingException, QgsProcessingParameterEnum,
                        QgsProcessingParameterFeatureSink, QgsProcessingParameterFeatureSource,
                        QgsProcessingParameterField, QgsProcessingParameterFileDestination,
@@ -21,6 +21,7 @@ from qgis.PyQt.QtCore import QMetaType
 
 from .. import proj_grids
 from ..arabic_text import light_normalise, normalise
+from ..crs import heights
 from ..i18n import is_rtl, tr
 from .base import BiruniAlgorithm
 
@@ -30,8 +31,9 @@ GEOID_MODES = [
     "EGM2008 (PROJ-data, 2.5' global, downloads once)",
     "Custom geoid raster (chosen below)",
     "None (keep ellipsoidal heights)",
+    "EGM96 (comes with Biruni, 15' global, about 1 m)",        # added last: saved models keep their meaning
 ]
-GEOID_EGM2008, GEOID_CUSTOM, GEOID_NONE = 0, 1, 2
+GEOID_EGM2008, GEOID_CUSTOM, GEOID_NONE, GEOID_EGM96 = 0, 1, 2, 3
 
 # role -> names (normalised: lower case, no spaces/underscores/dots), checked in order; Arabic too.
 # Vertical and per-axis roles come first so the generic "accuracy" cannot take them.
@@ -226,7 +228,8 @@ class GnssQuality(BiruniAlgorithm):
             "OSGeo PROJ-data (cdn.proj.org) to compute orthometric heights H = h - N (minus antenna height). "
             "EGM2008 grid licence: Public domain (Disclaimed, US National Geospatial-Intelligence Agency / NGA, "
             "distributed via OSGeo PROJ-data). You can also choose a custom geoid raster or turn geoid "
-            "correction off.")
+            "correction off, or choose EGM96, which comes with Biruni, works without the internet and is good to "
+            "about 1 m.")
 
     def initAlgorithm(self, config=None):  # noqa: N802
         self.addParameter(QgsProcessingParameterFeatureSource(
@@ -302,6 +305,7 @@ class GnssQuality(BiruniAlgorithm):
 
         geoid = None
         geoid_name = ""
+        egm96 = None                  # the path of the bundled grid, read between its posts by crs.heights
         has_heights = ("height" in roles) or QgsWkbTypes.hasZ(src.wkbType())
         if custom_geoid is not None and geoid_mode != GEOID_NONE:
             geoid = custom_geoid
@@ -318,20 +322,31 @@ class GnssQuality(BiruniAlgorithm):
                     feedback.pushWarning(tr("Could not open EGM2008 geoid grid at {p}.").format(p=path))
             elif err:
                 feedback.pushWarning(tr("EGM2008 geoid was not applied: {e}").format(e=err))
+                feedback.pushWarning(tr("The EGM96 model comes with Biruni and works without the internet (about 1 m): "
+                                        "choose it under “Geoid model”."))
+        elif geoid_mode == GEOID_EGM96 and has_heights:
+            egm96 = heights.grid_path(heights.EGM96)
+            if egm96:
+                geoid_name = "EGM96 (us_nga_egm96_15.tif)"
+                feedback.pushInfo(tr("Geoid model: EGM96, about 1 m (us_nga_egm96_15.tif, NGA Public Domain)."))
+            else:
+                feedback.pushWarning(tr("The EGM96 grid that comes with Biruni is missing: no orthometric heights."))
+        with_geoid = geoid is not None or egm96 is not None
 
-        if antenna and geoid is None:
+        if antenna and not with_geoid:
             feedback.pushWarning(tr("The antenna height was not applied: it is subtracted only when a geoid model "
                                     "computes the orthometric height."))
 
         xf = None
-        if geoid is not None:
-            xf = QgsCoordinateTransform(src.sourceCrs(), geoid.crs(), context.transformContext())
+        if with_geoid:
+            to = geoid.crs() if geoid is not None else QgsCoordinateReferenceSystem("EPSG:4326")
+            xf = QgsCoordinateTransform(src.sourceCrs(), to, context.transformContext())
 
         new = [("gnss_ok", QMetaType.Type.Bool), ("gnss_reasons", QMetaType.Type.QString),
                ("h_acc_m", QMetaType.Type.Double), ("v_acc_m", QMetaType.Type.Double),
                ("fix_class", QMetaType.Type.QString), ("pdop_value", QMetaType.Type.Double),
                ("satellites_n", QMetaType.Type.Int)]
-        if geoid is not None:
+        if with_geoid:
             new += [("geoid_n", QMetaType.Type.Double), ("ortho_h", QMetaType.Type.Double)]
         # a layer that already holds these columns (a second run on the output) gets them replaced, not kept
         replaced = {n for n, _t in new}
@@ -369,12 +384,16 @@ class GnssQuality(BiruniAlgorithm):
             attrs = f.attributes()
             vals = [attrs[i] for i in keep] + [ok, "; ".join(reasons) or None, q.get("h_acc"), q.get("v_acc"),
                                            tr(FIX_NAMES[q["fix"]]), q.get("pdop"), q.get("sats")]
-            if geoid is not None:
+            if with_geoid:
                 n_val = h_val = None
                 g = f.geometry()
                 if not g.isNull():
                     try:
-                        n_val = sample_geoid(geoid, xf, g.asPoint())
+                        if egm96:
+                            p = xf.transform(g.asPoint())
+                            n_val = heights.sample_grid(egm96, p.y(), p.x())
+                        else:
+                            n_val = sample_geoid(geoid, xf, g.asPoint())
                     except Exception:  # noqa: BLE001 - outside the model
                         n_val = None
                     h = None

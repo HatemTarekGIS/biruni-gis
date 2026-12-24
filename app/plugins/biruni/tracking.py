@@ -14,9 +14,10 @@ from qgis.PyQt.QtWidgets import (QSizePolicy, QCheckBox, QComboBox, QDockWidget,
                                  QLabel, QLineEdit, QPushButton, QSpinBox, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 
 from . import icons
+from .crs import heights
 from .field_photos import relay_pool
 from .gps import deadreckon
-from .gps.recorder import TrackRecorder, default_track_name
+from .gps.recorder import TrackRecorder, default_track_name, height_ref
 from .gps.source import DEFAULT_PORT, NmeaSource, local_addresses, serial_ports
 from .i18n import tr
 
@@ -268,6 +269,7 @@ class TrackingDock(QDockWidget):
         live.setObjectName("GpsCard")
         g = QGridLayout(live)
         self.values = {}
+        self.keys = {}
         items = [("fix", tr("Fix")), ("accuracy", tr("Accuracy")), ("speed", tr("Speed")),
                  ("heading", tr("Heading")), ("sats", tr("Satellites")), ("alt", tr("Altitude")),
                  ("pos", tr("Position")), ("age", tr("Last update"))]
@@ -281,6 +283,7 @@ class TrackingDock(QDockWidget):
             g.addWidget(key, r * 2, c)
             g.addWidget(val, r * 2 + 1, c)
             self.values[k] = val
+            self.keys[k] = key
         v.addWidget(live)
 
         rec = QFrame()
@@ -618,6 +621,7 @@ class TrackingDock(QDockWidget):
         self.values["heading"].setText(f"{fix.course:.0f}°" if fix.course is not None else "—")
         self.values["sats"].setText(str(fix.satellites) if fix.satellites is not None else "—")
         self.values["alt"].setText(f"{fix.alt:.1f} m" if fix.alt is not None else "—")
+        self._label_altitude(fix)
         self.values["pos"].setText(f"{fix.lat:.6f}, {fix.lon:.6f}")
         self.state.setText(tr("Receiving positions"))
         self.record_btn.setEnabled(fix.valid or self.recorder.recording)
@@ -625,6 +629,18 @@ class TrackingDock(QDockWidget):
             self._draw(fix, t)
             if self.recorder.add(fix):
                 self._refresh_record_info()
+
+    def _label_altitude(self, fix):
+        """Says what the shown height is measured from."""
+        kind = height_ref(fix) if fix.alt is not None else None
+        label = {heights.PHONE: tr("Phone height"), heights.RECEIVER: tr("Height above sea level")}.get(
+            kind, tr("Altitude"))
+        tip = heights.kind_text(kind) if kind else ""
+        if kind == heights.RECEIVER:
+            tip += "\n" + tr("Geoid separation: {n} m").format(n=f"\u200e{fix.geoid_sep:+.1f}")
+        self.keys["alt"].setText(label)
+        self.keys["alt"].setToolTip(tip)
+        self.values["alt"].setToolTip(tip)
 
     def _draw(self, fix, t):
         canvas = self.iface.mapCanvas()
