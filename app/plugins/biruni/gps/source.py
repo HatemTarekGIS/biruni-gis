@@ -1,6 +1,8 @@
 """NMEA sources: a phone on the same Wi-Fi (it sends to this PC over UDP/TCP,
 or this PC connects to it over TCP) or a Bluetooth / USB serial port (phones
 with a Bluetooth GPS app, external GNSS receivers)."""
+import time
+
 from qgis.PyQt.QtCore import QObject, QTimer, pyqtSignal
 from qgis.PyQt.QtNetwork import QAbstractSocket, QHostAddress, QNetworkInterface, QTcpServer, QTcpSocket, QUdpSocket
 
@@ -13,6 +15,7 @@ MODE_CONNECT = "connect"  # this PC connects to the phone
 MODE_SERIAL = "serial"    # Bluetooth / USB COM port
 MODE_BROWSER = "browser"  # the phone's web browser (QR code, no app)
 MODE_BRIDGE = "bridge"    # the phone's web browser from anywhere, over the Biruni bridge (no certificate warning)
+QUIET_S = 10.0           # a phone silent this long may be replaced by its own new connection
 BRIDGE_PORT = 10114       # the bridge's local photo server for GPS (10112 is Field Photos)
 GPS_BRIDGE_KEY = "biruni/gps/bridge-key"  # its own key: Field Photos' phones never reach it
 
@@ -245,10 +248,17 @@ class NmeaSource(QObject):
     def _accept(self):
         while self._server and self._server.hasPendingConnections():
             s = self._server.nextPendingConnection()
-            if any(c.state() == QAbstractSocket.SocketState.ConnectedState for c in self._clients):
+            here = [c for c in self._clients if c.state() == QAbstractSocket.SocketState.ConnectedState]
+            quiet = time.monotonic() - QUIET_S
+            if any(c.peerAddress() != s.peerAddress() or getattr(c, "heard", 0.0) > quiet for c in here):
                 s.close()           # one phone at a time: a second sender is turned away
                 s.deleteLater()
                 continue
+            for c in here:          # the same phone again after silence: it dropped off without closing
+                self._clients.remove(c)
+                c.abort()
+                c.deleteLater()
+            s.heard = time.monotonic()
             s.readyRead.connect(lambda s=s: self._read_stream(s))
             s.disconnected.connect(lambda s=s: self._clients.remove(s) if s in self._clients else None)
             self._clients.append(s)
@@ -270,6 +280,7 @@ class NmeaSource(QObject):
             self._handle(bytes(dg.data()))
 
     def _read_stream(self, dev):
+        dev.heard = time.monotonic()
         try:
             self._handle(bytes(dev.readAll()))
         except RuntimeError:
