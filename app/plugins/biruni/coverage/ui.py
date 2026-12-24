@@ -7,6 +7,7 @@ from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox
 from ..i18n import tr
 from ..version import APP_NAME
 from . import core
+from ..safe_text import bar_text
 
 
 
@@ -179,7 +180,7 @@ class CoverageDialog(QDialog):
             parts.append(tr("{c} parcels would have been left with nothing: left.").format(c=res.emptied))
         text = " ".join(parts)
         self.out.setText(text)
-        self.plugin.iface.messageBar().pushMessage(APP_NAME, text, Qgis.MessageLevel.Success, 10)
+        self.plugin.iface.messageBar().pushMessage(APP_NAME, bar_text(text), Qgis.MessageLevel.Success, 10)
         return res
 
     def clean(self):

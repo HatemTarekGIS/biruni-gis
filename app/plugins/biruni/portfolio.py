@@ -16,6 +16,7 @@ from .i18n import tr
 from .project import project_folder, safe_name
 from .scrub.core import project_author
 from .version import APP_NAME
+from .safe_text import bar_text
 
 PAGE = """<!doctype html>
 <html lang="{lang}" dir="{dir}"><head><meta charset="utf-8">
@@ -132,6 +133,6 @@ class PortfolioDialog(QDialog):
         finally:
             QApplication.restoreOverrideCursor()
         QDesktopServices.openUrl(QUrl.fromLocalFile(path))
-        self.plugin.iface.messageBar().pushSuccess(APP_NAME, tr("Portfolio page with {n} maps: {p}").format(
-            n=n, p=path))
+        self.plugin.iface.messageBar().pushSuccess(APP_NAME, bar_text(tr("Portfolio page with {n} maps: {p}").format(
+            n=n, p=path)))
         self.accept()

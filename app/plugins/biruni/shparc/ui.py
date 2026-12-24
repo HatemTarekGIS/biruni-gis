@@ -13,13 +13,14 @@ from ..i18n import is_rtl, tr
 from ..ui_kit.dialogs import run_dialog
 from ..version import APP_NAME
 from . import io
+from ..safe_text import bar_text
 
 DIR_KEY = "biruni/shparc/dir"
 MARK = "biruni/shparc-from"     # on a layer restored from a shapefile: that shapefile's path
 
 
 def _bar(plugin, text, level=Qgis.MessageLevel.Success, seconds=14):
-    plugin.iface.messageBar().pushMessage(APP_NAME, text, level, seconds)
+    plugin.iface.messageBar().pushMessage(APP_NAME, bar_text(text), level, seconds)
 
 
 def _start_dir():
@@ -236,7 +237,7 @@ def install(plugin):
         except RuntimeError:
             return
         bar = plugin.iface.messageBar()
-        item = bar.createMessage(APP_NAME, tr("{name} remembers its arcs.").format(name=lyr.name()))
+        item = bar.createMessage(APP_NAME, bar_text(tr("{name} remembers its arcs.").format(name=lyr.name())))
         btn = QPushButton(tr("Restore the arcs"))
 
         def go(_=False):

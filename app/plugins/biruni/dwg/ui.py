@@ -15,6 +15,7 @@ from ..i18n import tr
 from ..ui_kit.dialogs import run_dialog
 from ..version import APP_NAME
 from . import core
+from ..safe_text import bar_text
 
 DIR_KEY = "biruni/dwg_dir"
 
@@ -28,7 +29,7 @@ def _remember(path):
 
 
 def _bar(plugin, text, level=Qgis.MessageLevel.Success, seconds=10):
-    plugin.iface.messageBar().pushMessage(APP_NAME, text, level, seconds)
+    plugin.iface.messageBar().pushMessage(APP_NAME, bar_text(text), level, seconds)
 
 
 def _missing(plugin):

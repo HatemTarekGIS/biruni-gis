@@ -24,6 +24,7 @@ from .capture import tree as build_tree
 from .capture_jobs import _schema_label, resolve_job_schema
 from .capture_ui import (CardFrame, Chip, EmptyState, FlowGrid, IconBadge, MeterBar, MoreButton, SearchBox, lri, qss,
                          tokens)
+from ..safe_text import shown as safe_shown
 
 CARD = (336, 172)
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
@@ -356,7 +357,7 @@ class JobCard(CardFrame):
         self.setFixedSize(*CARD)
         label, kind, icon = status_info(row["status"])
         self.setAccessibleName(f"{row['title']} - {label}")
-        self.setToolTip(f"{row['title']}\n{lri(row['id'])}")
+        self.setToolTip(safe_shown(f"{row['title']}\n{lri(row['id'])}"))
 
         top = QHBoxLayout()
         top.setSpacing(10)
@@ -763,7 +764,7 @@ class SchemaOutlineDialog(QDialog):
         self.resize(640, 520)
         s = clean_schema(schema)
         v = QVBoxLayout(self)
-        head = QLabel(f"{s['title']}  {lri('(' + s['id'] + '@' + str(s['rev']) + ')')}")
+        head = QLabel(safe_shown(f"{s['title']}  {lri('(' + s['id'] + '@' + str(s['rev']) + ')')}"))
         head.setObjectName("Title")
         v.addWidget(head)
         self.tree = QTreeWidget()
@@ -933,7 +934,7 @@ class JobDetail(QWidget):
 
     @staticmethod
     def _heading(text):
-        lab = QLabel(text)
+        lab = QLabel(safe_shown(text))
         lab.setObjectName("Title")
         return lab
 
@@ -1062,7 +1063,7 @@ class JobDetail(QWidget):
         self.due_lbl.style().unpolish(self.due_lbl)
         self.due_lbl.style().polish(self.due_lbl)
         if row.get("note"):
-            self.due_lbl.setText(self.due_lbl.text() + "\n" + row["note"])
+            self.due_lbl.setText(safe_shown(self.due_lbl.text() + "\n" + row["note"]))
 
         # job data
         self._clear(self.data_box)

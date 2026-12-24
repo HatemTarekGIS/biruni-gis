@@ -20,6 +20,7 @@ from ..ui_kit import safe
 from ..ui_kit import tokens as tk
 from ..version import APP_NAME
 from . import model, travel
+from ..safe_text import shown as safe_shown
 
 ROLE = Qt.ItemDataRole.UserRole
 REF = ROLE + 1
@@ -1617,8 +1618,8 @@ class CharterWindow(QDialog):
         if self.layer is None:
             return
         if self.ask and QMessageBox.question(
-                self, APP_NAME, tr("Copy {l} into a GeoPackage and use the copy from now on? The original file is "
-                                   "not changed.").format(l=self.layer.name())) != QMessageBox.StandardButton.Yes:
+                self, APP_NAME, safe_shown(tr("Copy {l} into a GeoPackage and use the copy from now on? The original file is "
+                                   "not changed.").format(l=self.layer.name()))) != QMessageBox.StandardButton.Yes:
             return
         try:
             path = rebuild_into_gpkg(self.layer)

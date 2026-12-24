@@ -1,7 +1,6 @@
 """The Team Room panel: open a room or join one; then the team, the host's control panel, conflicts and
 the activity of the room."""
 import datetime as dt
-import html
 import json
 import os
 import threading
@@ -24,6 +23,8 @@ from ..statusbar import feed
 from ..ui_kit.dialogs import run_dialog
 from . import area, current, drive_ui, provenance, rules, rules_ui, session, wire
 from .overlay import Overlay, color_of
+from ..safe_text import bar_text
+from ..safe_text import shown as safe_shown
 
 ROOMS_KEY = "biruni/team/rooms-folder"
 
@@ -505,7 +506,7 @@ class HistoryDialog(QDialog):
                 m.setIconSize(9)
                 m.setPenWidth(2)
                 when = dt.datetime.fromtimestamp(e["ts"]).strftime("%Y-%m-%d %H:%M")
-                m.setToolTip(f"{e.get('name', '')} · {when}")
+                m.setToolTip(safe_shown(f"{e.get('name', '')} · {when}"))
                 self.markers.append(m)
         self.photos = QListWidget()
         last = self.entries[-1] if self.entries else None
@@ -959,7 +960,7 @@ class TeamDock(QDockWidget):
         if n is None:
             return
         host = n.role == "host"
-        self.title.setText(n.store.get("room_name", "") or tr("Team room"))
+        self.title.setText(safe_shown(n.store.get("room_name", "") or tr("Team room")))
         self.badge.setText(tr("Host (server)") if host else tr("Member"))
         states = {"host": tr("This computer is the room's server. Keep it on while the team works."),
                   "connected": tr("Connected - edits are shared as you work."),
@@ -1146,7 +1147,7 @@ class TeamDock(QDockWidget):
         from qgis.core import Qgis
         lv = {0: Qgis.MessageLevel.Info, 1: Qgis.MessageLevel.Warning, 2: Qgis.MessageLevel.Success}[level]
         # plain text: names and notices come from other members, and the message bar reads HTML (links)
-        self.iface.messageBar().pushMessage(tr("Team room"), html.escape(text), lv, secs)
+        self.iface.messageBar().pushMessage(tr("Team room"), bar_text(text), lv, secs)
 
     def _status(self, level, text):
         msgs = {"lost": tr("The room's host cannot be reached. Keep working - your edits will be sent later."),
@@ -1346,8 +1347,8 @@ class TeamDock(QDockWidget):
         """A message with a button, not a window: a timer must not interrupt the user's work."""
         bar = self.iface.messageBar()
         res = self._ready[tag]
-        item = bar.createMessage(tr("Team room"), tr("You were let in to the room {name}.").format(
-            name=html.escape(res["hello"]["room"].get("name") or res["name"])))
+        item = bar.createMessage(tr("Team room"), bar_text(tr("You were let in to the room {name}.").format(
+            name=res["hello"]["room"].get("name") or res["name"])))
         b = QPushButton(tr("Open the Room"))
         b.clicked.connect(lambda: QTimer.singleShot(0, lambda: (bar.popWidget(item), self.open_ready(tag))))
         item.layout().addWidget(b)
@@ -1472,7 +1473,7 @@ class TeamDock(QDockWidget):
             return
         missing = self._missing_box_members()
         if missing:
-            lab.setText(tr("Give these members the new code yourself: {names}").format(names=", ".join(missing)))
+            lab.setText(safe_shown(tr("Give these members the new code yourself: {names}").format(names=", ".join(missing))))
             lab.setVisible(True)
         else:
             lab.setVisible(False)
@@ -1573,8 +1574,8 @@ class TeamDock(QDockWidget):
             self.folder_table.setVisible(bool(rows))
             waiting = list(self.node.hub.waiting.values()) if self.node.hub else []
             if waiting:
-                self.folder_waiting.setText(tr("Waiting to join: {names}").format(
-                    names=", ".join(r.get("name") or "?" for r in waiting)))
+                self.folder_waiting.setText(safe_shown(tr("Waiting to join: {names}").format(
+                    names=", ".join(r.get("name") or "?" for r in waiting))))
                 self.folder_waiting.setVisible(True)
             else:
                 self.folder_waiting.setVisible(False)
@@ -1621,7 +1622,7 @@ class TeamDock(QDockWidget):
                 extra.append(tr("{0} waiting: a teammate's clock is ahead").format(s["peer_waiting"]))
             if extra:
                 text = " · ".join([text] + extra)
-        lab.setText(text)
+        lab.setText(safe_shown(text))
 
     def time_machine(self):
         if self.node is None:
@@ -1769,10 +1770,10 @@ class TeamDock(QDockWidget):
         if not count:
             self._bar(tr("{name} changed nothing in that time.").format(name=m.get("name", "")), 0)
             return
-        r = QMessageBox.question(self, tr("Take back this member's work"), tr(
+        r = QMessageBox.question(self, tr("Take back this member's work"), safe_shown(tr(
             "Put the {n} features {name} changed back as they were before? What others changed in them afterwards "
             "is kept. Everyone gets the result; each feature can still be brought back from its history.").format(
-            n=count, name=m.get("name", "")))
+            n=count, name=m.get("name", ""))))
         if r != QMessageBox.StandardButton.Yes:
             return
         done, left = n.revert_member(m["id"], since)
@@ -1788,7 +1789,7 @@ class TeamDock(QDockWidget):
             return
         name = next((m.get("name", "") for m in n.hub.store.members() if m["id"] == member_id), "?")
         bar = self.iface.messageBar()
-        item = bar.createMessage(tr("Team room"), html.escape(tr(
+        item = bar.createMessage(tr("Team room"), bar_text(tr(
             "{name} is deleting many features at once. Their deletions wait for you.").format(name=name)))
         yes, no = QPushButton(tr("Allow")), QPushButton(tr("Refuse"))
 
@@ -1950,7 +1951,7 @@ class TeamDock(QDockWidget):
             if missing:
                 msg += "\n\n" + tr("Give these members the new code yourself: {names}").format(
                     names=", ".join(missing))
-            QMessageBox.information(self, tr("Change the room code"), msg)
+            QMessageBox.information(self, tr("Change the room code"), safe_shown(msg))
 
     def _freeze_toggled(self, on):
         if self.node and self.node.hub:
@@ -2128,7 +2129,7 @@ def on_project_read(plugin):
                 from qgis.core import Qgis
 
                 plugin.iface.messageBar().pushMessage(
-                    tr("Team room"), html.escape(tr(
+                    tr("Team room"), bar_text(tr(
                         "The room of this map ({name}) was not opened: its code cannot be read on this computer. "
                         "Open the map again and enter the room's code.").format(name=need.name or "?")),
                     Qgis.MessageLevel.Warning, 12)

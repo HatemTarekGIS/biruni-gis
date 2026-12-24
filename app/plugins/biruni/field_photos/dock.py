@@ -33,6 +33,8 @@ from . import folders
 from .archive_xlsx import step_k
 from .folders import default_folder  # noqa: F401 - asked for here by older callers
 from .server import PHOTO_ROOM, is_member, known_answers, nameless, read_surveyor_keys
+from ..safe_text import bar_text
+from ..safe_text import shown as safe_shown
 
 KEY = "biruni/field-photos/"
 P_SCOPE = "Biruni"
@@ -1736,7 +1738,7 @@ class FieldPhotosDock(QDockWidget):
             self.member_box.hide()
             return
         if len(items) == 1:
-            self.member_title.setText(tr("Field member: {name}").format(name=items[0].text(0)))
+            self.member_title.setText(safe_shown(tr("Field member: {name}").format(name=items[0].text(0))))
         else:
             self.member_title.setText(tr("{n} field members selected").format(n=len(items)))
         self.member_box.show()
@@ -1963,7 +1965,7 @@ class FieldPhotosDock(QDockWidget):
             if self.iface is not None:
                 from ..version import APP_NAME
 
-                self.iface.messageBar().pushWarning(APP_NAME, message)
+                self.iface.messageBar().pushWarning(APP_NAME, bar_text(message))
             return
         if payload:
             self.server.set_capture(payload)
@@ -2094,7 +2096,7 @@ class FieldPhotosDock(QDockWidget):
             notes.append(tr("The bundle could not be imported: {e}").format(e=f"{name}: {err}"))
         if notes:
             details = [f"{i}: {why}" for i, why in (res.get("refused") or ())[:8]]
-            QMessageBox.warning(self, tr("Import phone backup…"), "\n".join([msg] + notes + details))
+            QMessageBox.warning(self, tr("Import phone backup…"), safe_shown("\n".join([msg] + notes + details)))
             msg = f"{msg} " + " ".join(notes)
         self._say(msg, "warn" if notes else "ok", 10 if notes else 6)
 
@@ -2120,7 +2122,7 @@ class FieldPhotosDock(QDockWidget):
         bar = self.iface.messageBar()
         lv = {"ok": Qgis.MessageLevel.Success, "warn": Qgis.MessageLevel.Warning,
               "warning": Qgis.MessageLevel.Warning}.get(level, Qgis.MessageLevel.Info)
-        bar.pushWidget(bar.createMessage(APP_NAME, text), lv, secs)
+        bar.pushWidget(bar.createMessage(APP_NAME, bar_text(text)), lv, secs)
 
     def _show_drive_ui(self, on):
         self.drive_frame.setVisible(on)
@@ -4156,7 +4158,7 @@ class FieldPhotosDock(QDockWidget):
                 tr("Whoever the office's folder in Google Drive is shared with can still see or delete the photos in "
                    "it. Remove those who left from the sharing of this folder in Google Drive."))
         bar = self.iface.messageBar()
-        item = bar.createMessage(APP_NAME, text)
+        item = bar.createMessage(APP_NAME, bar_text(text))
         if folder:
             btn = QPushButton(tr("Open folder"))
             btn.clicked.connect(lambda: self._show_in_explorer(folder))
@@ -4258,7 +4260,7 @@ class FieldPhotosDock(QDockWidget):
         from ..version import APP_NAME
 
         bar = self.iface.messageBar()
-        item = bar.createMessage(APP_NAME, text)
+        item = bar.createMessage(APP_NAME, bar_text(text))
         if layer is not None:
             btn = QPushButton(tr("Show"))
             btn.clicked.connect(lambda: (self.iface.setActiveLayer(layer), self.iface.zoomToActiveLayer()))
@@ -4363,8 +4365,8 @@ class FieldPhotosDock(QDockWidget):
                              "It was kept. The choice may not have reached the phone yet: ask them to open the page "
                              "while this computer is receiving.").format(
                                  who=bare[-1].get("by") or tr("a phone")), "warn", 20)
-        self.last_info.setText(" · ".join(x for x in (r.get("kind"), r.get("taken", "").replace("T", " ")[:19]) if x)
-                               + acc + prev_tag + (f"\n{r['note']}" if r.get("note") else "") + self._answers(r))
+        self.last_info.setText(safe_shown(" · ".join(x for x in (r.get("kind"), r.get("taken", "").replace("T", " ")[:19]) if x)
+                               + acc + prev_tag + (f"\n{r['note']}" if r.get("note") else "") + self._answers(r)))
         canvas = self.iface.mapCanvas()
         xf = QgsCoordinateTransform(WGS84, canvas.mapSettings().destinationCrs(), QgsProject.instance())
         geoms = []
@@ -5133,7 +5135,7 @@ def room_codes(plugin):
     try:
         n = room_labels_pdf(units, path)
     except OSError as e:
-        plugin.iface.messageBar().pushWarning(APP_NAME, str(e))
+        plugin.iface.messageBar().pushWarning(APP_NAME, bar_text(str(e)))
         return None
     plugin.iface.messageBar().pushSuccess(
         APP_NAME, tr("{n} room codes written. Print them and stick each on its room's door.").format(n=n))

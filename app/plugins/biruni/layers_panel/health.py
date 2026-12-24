@@ -24,6 +24,8 @@ from qgis.PyQt.QtCore import QCoreApplication, QObject, Qt, QTimer
 
 from ..i18n import tr
 from ..theme import TOKENS
+from ..safe_text import bar_text
+from ..safe_text import shown as safe_shown
 
 SLOW_SECONDS = 1.0  # a layer taking at least this long to draw gets the "slow" badge
 SEVERITY = ("broken", "edits", "slow", "empty", "crs")  # the most serious first: its icon is the badge's
@@ -434,7 +436,7 @@ class Health(QObject):
     def _say(self, text, success=True):
         try:
             bar = self.iface.messageBar()
-            (bar.pushSuccess if success else bar.pushWarning)(tr("Layers"), text)
+            (bar.pushSuccess if success else bar.pushWarning)(tr("Layers"), bar_text(text))
         except Exception:  # noqa: BLE001 - a message is a nicety
             pass
 
@@ -525,8 +527,8 @@ class Health(QObject):
         box = QMessageBox(self.view.window())
         box.setIcon(QMessageBox.Icon.Information)
         box.setWindowTitle(tr("Another coordinate system"))
-        box.setText(tr("«{name}» is stored in {layer}, while the map is shown in {map}.").format(
-            name=layer.name(), layer=layer.crs().userFriendlyIdentifier(), map=crs.userFriendlyIdentifier()))
+        box.setText(safe_shown(tr("«{name}» is stored in {layer}, while the map is shown in {map}.").format(
+            name=layer.name(), layer=layer.crs().userFriendlyIdentifier(), map=crs.userFriendlyIdentifier())))
         box.setInformativeText(tr("This is fine: the layer is reprojected while drawing, so it lines up with the "
                                   "others. Measurements use the map's system. For large layers, saving a copy in "
                                   "the map's system makes drawing faster."))

@@ -20,6 +20,8 @@ from ..share.columns import marked, marks, set_marks
 from ..version import APP_NAME
 from . import branch, live
 from .store import Diwan, DiwanError, wkb_of
+from ..safe_text import bar_text
+from ..safe_text import shown as safe_shown
 
 _DOCK = {}
 ROLE = Qt.ItemDataRole.UserRole
@@ -198,8 +200,8 @@ class DiwanDock(QDockWidget):
         if lyr is None:
             self.state.setText(tr("Choose a layer in the Layers panel."))
         elif path is None:
-            self.state.setText(tr("The Diwan keeps GeoPackage layers. Save “{l}” to a GeoPackage first.").format(
-                l=lyr.name()))
+            self.state.setText(safe_shown(tr("The Diwan keeps GeoPackage layers. Save “{l}” to a GeoPackage first.").format(
+                l=lyr.name())))
         elif found is None:
             self.state.setText(tr("“{f}” is an ordinary GeoPackage.").format(f=os.path.basename(path)))
         else:
@@ -418,8 +420,8 @@ class DiwanDock(QDockWidget):
         set_marks(mem, marks(lyr))      # the past of a layer keeps its personal marks
         mem.setReadOnly(True)
         QgsProject.instance().addMapLayer(mem)
-        self.iface.messageBar().pushInfo(APP_NAME, tr("{n} features as they were on {t} (a read-only layer).").format(
-            n=len(feats), t=label))
+        self.iface.messageBar().pushInfo(APP_NAME, bar_text(tr("{n} features as they were on {t} (a read-only layer).").format(
+            n=len(feats), t=label)))
 
     def export(self):
         lyr = self.layer()
@@ -442,7 +444,7 @@ class DiwanDock(QDockWidget):
         text = tr("{n} features exported with their identities to {f}.").format(n=n, f=os.path.basename(path))
         if private:
             text += " " + tr("Left out, marked personal: {c}.").format(c=", ".join(sorted(private)))
-        self.iface.messageBar().pushSuccess(APP_NAME, text)
+        self.iface.messageBar().pushSuccess(APP_NAME, bar_text(text))
 
     def bring_back(self):
         lyr = self.layer()
@@ -450,7 +452,7 @@ class DiwanDock(QDockWidget):
         if found is None:
             return
         if lyr.isEditable() and lyr.isModified():
-            QMessageBox.information(self, APP_NAME, tr("Save or discard the edits of “{l}” first.").format(l=lyr.name()))
+            QMessageBox.information(self, APP_NAME, safe_shown(tr("Save or discard the edits of “{l}” first.").format(l=lyr.name())))
             return
         path, _f = QFileDialog.getOpenFileName(self, tr("Bring back an edited copy"), "",
                                                ";;".join(tr(f) for f, _e in FORMATS) + ";;" + tr("All files (*)"))
@@ -473,8 +475,8 @@ class DiwanDock(QDockWidget):
             if delete is None:
                 return
             if lyr.isEditable() and lyr.isModified():
-                QMessageBox.information(self, APP_NAME, tr("Save or discard the edits of “{l}” first.").format(
-                    l=lyr.name()))
+                QMessageBox.information(self, APP_NAME, safe_shown(tr("Save or discard the edits of “{l}” first.").format(
+                    l=lyr.name())))
                 return
 
             def write():
@@ -494,7 +496,7 @@ class DiwanDock(QDockWidget):
             if counts.get("backup"):
                 text += " " + tr("The file as it was is kept beside it: {f}.").format(
                     f=os.path.basename(counts["backup"]))
-            self.iface.messageBar().pushSuccess(APP_NAME, text)
+            self.iface.messageBar().pushSuccess(APP_NAME, bar_text(text))
             self.refresh()
 
         background.run(work, planned)
@@ -588,9 +590,9 @@ class DiwanDock(QDockWidget):
         except (DiwanError, OSError) as e:
             QMessageBox.warning(self, APP_NAME, str(e))
             return
-        self.iface.messageBar().pushSuccess(APP_NAME, tr("The branch “{b}” is ready: {f}. Give it to whoever works "
+        self.iface.messageBar().pushSuccess(APP_NAME, bar_text(tr("The branch “{b}” is ready: {f}. Give it to whoever works "
                                                          "on it; sync it when it comes back.").format(
-            b=name.strip(), f=os.path.basename(path)))
+            b=name.strip(), f=os.path.basename(path))))
         self.refresh()
 
     def sync(self):
@@ -599,7 +601,7 @@ class DiwanDock(QDockWidget):
         if found is None:
             return
         if lyr.isEditable() and lyr.isModified():
-            QMessageBox.information(self, APP_NAME, tr("Save or discard the edits of “{l}” first.").format(l=lyr.name()))
+            QMessageBox.information(self, APP_NAME, safe_shown(tr("Save or discard the edits of “{l}” first.").format(l=lyr.name())))
             return
         with Diwan(found[0]) as d:
             is_branch, main_path = d.meta("role") == "branch", d.meta("main_path")
@@ -628,7 +630,7 @@ class DiwanDock(QDockWidget):
             if r["conflicts"]:
                 text += " " + tr("{n} conflicts kept the main file's value: see the list in the Diwan panel.").format(
                     n=len(r["conflicts"]))
-            self.iface.messageBar().pushSuccess(APP_NAME, text)
+            self.iface.messageBar().pushSuccess(APP_NAME, bar_text(text))
             self.refresh()
 
         background.run(lambda: branch.sync(main, br, who=name), done)

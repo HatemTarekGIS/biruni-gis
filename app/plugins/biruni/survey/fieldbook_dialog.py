@@ -16,6 +16,7 @@ from ..theme import TOKENS
 from ..version import APP_NAME
 from ..widgets import card, hint, panel_qss, rtl_labels, title
 from . import fieldbook as fb
+from ..safe_text import bar_text
 
 DIR_KEY = "biruni/fieldbook_dir"
 DELIM_CHOICES = [("", "Automatic"), (",", "Comma (,)"), (";", "Semicolon (;)"), ("\t", "Tab"), (" ", "Space")]
@@ -499,7 +500,7 @@ class FieldbookDialog(QDialog):
         msg = tr("Imported {n} survey point(s) ({s} line(s) skipped).").format(
             n=len(self._result.points), s=self._result.skipped_count)
         if self.plugin is not None and hasattr(self.plugin, "iface"):
-            self.plugin.iface.messageBar().pushSuccess(APP_NAME, msg)
+            self.plugin.iface.messageBar().pushSuccess(APP_NAME, bar_text(msg))
         self.accept()
 
     def _cancel_or_close(self):

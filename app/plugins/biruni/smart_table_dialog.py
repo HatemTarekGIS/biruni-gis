@@ -15,6 +15,7 @@ from .i18n import tr
 from .project import copy_vector_into_gpkg, project_folder, project_gpkg
 from .ui_kit.dialogs import keep_one
 from .version import APP_NAME
+from .safe_text import bar_text
 
 CRS_KEY = "biruni/smart-table-crs"
 DIR_KEY = "biruni/smart-table-dir"
@@ -425,9 +426,9 @@ class SmartTableDialog(QDialog):
                             "(right-click the layer, Export, Save Features As).")
         if self.iface is not None:
             if located.failed or not gpkg:
-                self.iface.messageBar().pushWarning(APP_NAME, msg)
+                self.iface.messageBar().pushWarning(APP_NAME, bar_text(msg))
             else:
-                self.iface.messageBar().pushSuccess(APP_NAME, msg)
+                self.iface.messageBar().pushSuccess(APP_NAME, bar_text(msg))
         self.accept()
 
 

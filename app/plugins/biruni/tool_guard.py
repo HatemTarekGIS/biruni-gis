@@ -6,6 +6,7 @@ the question is asked at the three doors every run goes through: the tool window
 import functools
 
 from .algorithms.base import same_file_message
+from .safe_text import bar_text
 
 _MARK = "_biruni_guarded"
 
@@ -74,7 +75,7 @@ def _batch(old):
             return parameters, ok
         bar = getattr(self.parent, "messageBar", None)
         if bar is not None:
-            bar().pushWarning("", msg)
+            bar().pushWarning("", bar_text(msg))
         return {}, False
     return row
 

@@ -22,6 +22,7 @@ from . import project as bp, row_count, safe_write, theme, widgets
 from .algorithms.base import BiruniAlgorithm
 from .i18n import tr
 from .version import APP_NAME
+from .safe_text import bar_text
 
 _LAST_DIR = "biruni/export-gdb-dir"
 
@@ -522,7 +523,7 @@ class ExportGdbDialog(QDialog):
                 "Export failed.")
             self.status.setText(msg)
             if self.plugin and getattr(self.plugin, "iface", None):
-                self.plugin.iface.messageBar().pushWarning(APP_NAME, msg)
+                self.plugin.iface.messageBar().pushWarning(APP_NAME, bar_text(msg))
             return
         self.report_tree.clear()
         for e in ([] if rep.kept_old else rep.exported):
@@ -543,7 +544,7 @@ class ExportGdbDialog(QDialog):
         if self.plugin and getattr(self.plugin, "iface", None):
             bar = self.plugin.iface.messageBar()
             partial = rep.failed or rep.kept_old or not rep.exported
-            (bar.pushWarning if partial else bar.pushSuccess)(APP_NAME, summary)
+            (bar.pushWarning if partial else bar.pushSuccess)(APP_NAME, bar_text(summary))
 
 
 def open_export_gdb(plugin):

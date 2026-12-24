@@ -13,6 +13,7 @@ from ..share.columns import marked
 from . import core, disclose
 from .proof_ui import _why
 from .ui import PROOF, _bar, _dir, _remember, _vectors, _zoom
+from ..safe_text import shown as safe_shown
 
 SHARED = "-shared.gpkg"
 
@@ -126,7 +127,7 @@ class ShareDialog(QDialog):
             names = [e["name"] for e in self.cert["layers"]]
             index = names.index(lyr.name()) if lyr.name() in names else (0 if len(names) == 1 else -1)
             if index < 0:
-                self.out.setText(tr("The certificate has no layer named «{n}».").format(n=lyr.name()))
+                self.out.setText(safe_shown(tr("The certificate has no layer named «{n}».").format(n=lyr.name())))
                 return None
         try:
             doc, keep, shown = disclose.share(lyr, hide, self.cert, index, only)

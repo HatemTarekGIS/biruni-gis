@@ -15,6 +15,9 @@ from qgis.PyQt.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QDockWidg
 
 from ..i18n import tr
 from . import model, private_note
+from ..safe_text import bar_text
+from ..version import APP_NAME
+from ..safe_text import shown as safe_shown
 
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
 MAX_ZONE_POINTS = 400        # a zone is simplified to keep the link (and its QR code) short
@@ -246,7 +249,7 @@ class CardDialog(QDialog):
             self.z_all.setChecked(True)
             return
         self.zone = (QgsGeometry.unaryUnion(geoms), lyr.crs())
-        self.z_info.setText(tr("Zone: {n} selected polygon(s) of {layer}.").format(n=len(geoms), layer=lyr.name()))
+        self.z_info.setText(safe_shown(tr("Zone: {n} selected polygon(s) of {layer}.").format(n=len(geoms), layer=lyr.name())))
 
     def _draw_zone(self):
         if self.plugin is None:
@@ -742,7 +745,7 @@ class DashboardDock(QDockWidget):
         text = private_note.news(d) if d else ""
         bar = getattr(getattr(self.plugin, "iface", None), "messageBar", None)
         if text and bar is not None:
-            bar().pushWarning(APP_NAME, text)
+            bar().pushWarning(APP_NAME, bar_text(text))
 
     def _selected(self, *_a):
         self._say_private()
@@ -808,8 +811,8 @@ class DashboardDock(QDockWidget):
         if d is None:
             return
         if ask and QMessageBox.question(self, tr("Live dashboards"),
-                                        tr("Delete the dashboard «{t}»? Its cards stop working.").format(
-                                            t=d.get("title") or d["id"])) != QMessageBox.StandardButton.Yes:
+                                        safe_shown(tr("Delete the dashboard «{t}»? Its cards stop working.").format(
+                                            t=d.get("title") or d["id"]))) != QMessageBox.StandardButton.Yes:
             return
         from . import cards
 
@@ -863,8 +866,8 @@ class DashboardDock(QDockWidget):
         if p is None:
             return
         if ask and QMessageBox.question(self, tr("Live dashboards"),
-                                        tr("Revoke the card «{n}»? Its link stops working at once.").format(
-                                            n=p.get("name") or p["id"])) != QMessageBox.StandardButton.Yes:
+                                        safe_shown(tr("Revoke the card «{n}»? Its link stops working at once.").format(
+                                            n=p.get("name") or p["id"]))) != QMessageBox.StandardButton.Yes:
             return
         from . import cards
 

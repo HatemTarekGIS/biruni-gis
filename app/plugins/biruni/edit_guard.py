@@ -11,6 +11,7 @@ from qgis.PyQt.QtWidgets import QPushButton
 
 from .i18n import tr
 from .version import APP_NAME
+from .safe_text import bar_text
 
 
 def unsaved_edit_layers(project=None):
@@ -69,7 +70,7 @@ class EditGuard(QObject):
         if not layers:
             return None
         bar = self.iface.messageBar()
-        item = bar.createMessage(APP_NAME, message_text(layers))
+        item = bar.createMessage(APP_NAME, bar_text(message_text(layers)))
         save = QPushButton(tr("Save all edits"))
         save.clicked.connect(lambda: self._save(layers))
         show = QPushButton(tr("Show the layers"))
@@ -85,8 +86,8 @@ class EditGuard(QObject):
         saved, failed = save_all([lyr for lyr in layers if lyr.isEditable()])
         bar = self.iface.messageBar()
         if failed:
-            bar.pushCritical(APP_NAME, tr("These edits could not be saved: {f}").format(
-                f="; ".join(f"{n}: {e}" for n, e in failed)))
+            bar.pushCritical(APP_NAME, bar_text(tr("These edits could not be saved: {f}").format(
+                f="; ".join(f"{n}: {e}" for n, e in failed))))
         elif saved:
             bar.pushSuccess(APP_NAME, tr("Edits saved in {n} layers.").format(n=len(saved)))
 

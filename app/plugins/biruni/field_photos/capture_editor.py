@@ -25,6 +25,7 @@ from .capture_editdoc import (TEMPLATE, EditorDoc, EditRefused, node_kind, node_
 from .capture_gallery import (KIND_ICON, TYPE_ICON, ContentsTree, HistoryDialog, claim_preview, ic, make_preview_panel,
                               node_detail, question_detail, release_preview)
 from .capture_ui import Chip, MeterBar, MoreButton, lri, qss, tokens
+from ..safe_text import shown as safe_shown
 
 NEW_MIME = "application/x-biruni-capture-new"
 JOB_REF = ("job",)
@@ -658,7 +659,7 @@ class SimulatorPane(QWidget):
     def _add_input(self, q):
         t = q["type"]
         if t == "info":
-            lab = QLabel(q["label"])
+            lab = QLabel(safe_shown(q["label"]))
             lab.setObjectName("Hint")
             lab.setWordWrap(True)
             self.form.addRow(lab)
@@ -985,7 +986,7 @@ class TemplateEditor(QDialog):
         self.palette_buttons = {}
 
         def group(title):
-            lab = QLabel(title)
+            lab = QLabel(safe_shown(title))
             lab.setObjectName("Hint")
             v.addWidget(lab)
 

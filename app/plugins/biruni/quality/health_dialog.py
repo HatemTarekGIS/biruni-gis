@@ -12,6 +12,7 @@ from .. import crs_ui, icons
 from ..i18n import tr
 from ..theme import TOKENS
 from . import health
+from ..safe_text import bar_text
 
 ROLE = Qt.ItemDataRole.UserRole
 SEVERITY = {  # severity -> (icon, theme token)
@@ -241,8 +242,8 @@ class HealthDialog(QDialog):
             return
         layer.selectByIds(issue.fids)
         self.iface.setActiveLayer(layer)
-        self.iface.messageBar().pushInfo(tr("Check my data"), tr("{n} features selected in {layer}.")
-                                         .format(n=len(issue.fids), layer=layer.name()))
+        self.iface.messageBar().pushInfo(tr("Check my data"), bar_text(tr("{n} features selected in {layer}.")
+                                         .format(n=len(issue.fids), layer=layer.name())))
 
     def fix(self):
         issue, layer = self._current()
@@ -255,8 +256,8 @@ class HealthDialog(QDialog):
             if n:
                 self.iface.messageBar().pushSuccess(
                     tr("Check my data"),
-                    tr("Fixed {n} features in {layer}. The layer is in edit mode: save the edits to keep the "
-                       "changes, or undo them.").format(n=n, layer=issue.layer_name))
+                    bar_text(tr("Fixed {n} features in {layer}. The layer is in edit mode: save the edits to keep the "
+                       "changes, or undo them.").format(n=n, layer=issue.layer_name)))
             else:
                 self.iface.messageBar().pushWarning(tr("Check my data"),
                                                     tr("Nothing could be fixed automatically."))

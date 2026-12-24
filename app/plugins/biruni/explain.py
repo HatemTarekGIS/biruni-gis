@@ -23,6 +23,7 @@ from qgis.PyQt.QtWidgets import QApplication
 
 from .explain_rules import ACTION_LABELS, PATH, RULES
 from .i18n import tr
+from .safe_text import bar_text
 
 APP_NAME = "Biruni GIS"
 REPEAT_SECONDS = 60      # the same kind of error is announced once a minute
@@ -194,7 +195,7 @@ class Explainer(QObject):
         from qgis.PyQt.QtWidgets import QPushButton
 
         bar = iface.messageBar()
-        item = bar.createMessage(tr(entry["rule"]["title"]), "")
+        item = bar.createMessage(bar_text(tr(entry["rule"]["title"])), "")
         button = QPushButton(tr("See why and how to fix"))
         button.clicked.connect(lambda _=False, e=entry: self.show_dialog(e))
         item.layout().addWidget(button)

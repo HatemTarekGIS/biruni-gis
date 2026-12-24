@@ -22,6 +22,7 @@ from qgis.PyQt.QtCore import Qt
 
 from .i18n import tr
 from .version import APP_NAME
+from .safe_text import bar_text
 
 SIMPLE = (str, int, float, bool, type(None))
 
@@ -379,7 +380,7 @@ class SessionScriptDialog(QDialog):
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(make_script(steps))
         QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.dirname(path)))
-        self.plugin.iface.messageBar().pushSuccess(APP_NAME, tr("Script saved: {p}").format(p=path))
+        self.plugin.iface.messageBar().pushSuccess(APP_NAME, bar_text(tr("Script saved: {p}").format(p=path)))
 
     def save_model(self):
         steps = self.chosen()
@@ -402,7 +403,7 @@ class SessionScriptDialog(QDialog):
             dlg.show()
         except Exception:  # noqa: BLE001
             pass
-        self.plugin.iface.messageBar().pushSuccess(APP_NAME, tr("Model saved: {p}").format(p=path))
+        self.plugin.iface.messageBar().pushSuccess(APP_NAME, bar_text(tr("Model saved: {p}").format(p=path)))
 
 
 def open_dialog(plugin):

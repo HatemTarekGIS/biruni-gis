@@ -16,6 +16,7 @@ from ..i18n import tr
 from ..widgets import fit_narrow
 from . import book as B
 from . import pages as P
+from ..safe_text import bar_text
 
 KEY = "biruni/mapbook/"
 _PANELS = {}
@@ -685,7 +686,7 @@ class MapBookPanel(QDockWidget):
         self.status.setText(msg + "\n" + path)
         if self.iface is not None:
             try:
-                self.iface.messageBar().pushSuccess(tr("Map Book"), msg + " " + path)
+                self.iface.messageBar().pushSuccess(tr("Map Book"), bar_text(msg + " " + path))
             except Exception:  # noqa: BLE001
                 pass
         return res

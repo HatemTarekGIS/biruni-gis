@@ -22,6 +22,7 @@ from ..ui_kit.section import Section
 from . import convert, facts
 from .mapview import MapView
 from .style import ThemedDialog, start_labels, wrapped
+from ..safe_text import bar_text
 
 MAX_CARDS = 30
 NEAR = 6
@@ -751,7 +752,7 @@ class ChooserDialog(ThemedDialog):
         if warn:
             text += " " + tr("An approximate transformation was used.")
         level = Qgis.MessageLevel.Warning if warn else Qgis.MessageLevel.Success
-        self.iface.messageBar().pushMessage(tr("Coordinate system"), text, level)
+        self.iface.messageBar().pushMessage(tr("Coordinate system"), bar_text(text), level)
 
     def finish(self, crs):
         self.result_crs = crs

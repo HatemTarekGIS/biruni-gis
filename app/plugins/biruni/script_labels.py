@@ -31,6 +31,7 @@ from qgis.PyQt.QtGui import QFont, QFontDatabase, QRawFont
 
 from . import arabic_text as at
 from .i18n import tr
+from .safe_text import bar_text
 
 GROUP = "Biruni"
 AUTO_KEY = "biruni/arabic-labels/auto"  # kept from the Arabic-only version so users' choice carries over
@@ -811,8 +812,8 @@ def _check_layers(layers, announce=True):
         from .version import APP_NAME
 
         names = "، ".join(fixed) if any(at.has_arabic(n) for n in fixed) else ", ".join(fixed)
-        iface.messageBar().pushInfo(APP_NAME, tr("Labels fixed on {layers}: {what}.").format(
-            layers=names, what="; ".join(sorted({c for v in fixed.values() for c in v}))))
+        iface.messageBar().pushInfo(APP_NAME, bar_text(tr("Labels fixed on {layers}: {what}.").format(
+            layers=names, what="; ".join(sorted({c for v in fixed.values() for c in v})))))
 
 
 def _on_render(*_):

@@ -36,6 +36,7 @@ from .i18n import tr
 from .ui_kit.dialogs import run_dialog
 from .version import APP_NAME, HOMEPAGE, REPO, VERSION
 from .version import UPDATE_KEY, UPDATE_KEYS, UPDATE_LIST, UPDATE_URL
+from .safe_text import bar_text
 
 CHECK_KEY = "biruni/check-updates"
 LAST_CHECK_KEY = "biruni/last-update-check"
@@ -328,7 +329,7 @@ class Support(QObject):
             words.append(tr("The hidden browser that receives phone data had to start without its protection "
                             "(sandbox). Installing the new installer over this copy restores it."))
         bar = self.iface.messageBar()
-        item = bar.createMessage(APP_NAME, " ".join(words))
+        item = bar.createMessage(APP_NAME, bar_text(" ".join(words)))
         get = QPushButton(tr("Download"))
         get.clicked.connect(lambda: (QDesktopServices.openUrl(QUrl(f"{HOMEPAGE}/releases/latest")),
                                      bar.popWidget(item)))
@@ -460,7 +461,7 @@ class Support(QObject):
                 # the user reads what to do; one tap tries again
                 text = (tr("Could not reach the update server just now. Check the internet connection and try again.")
                         if ev.get("net") else tr("Could not check for updates.") + " " + ev["error"])
-                item = bar.createMessage(APP_NAME, text)
+                item = bar.createMessage(APP_NAME, bar_text(text))
                 b = QPushButton(tr("Try again"))
                 b.clicked.connect(lambda: QTimer.singleShot(0, lambda: (bar.popWidget(item), self.check(manual=True))))
                 item.layout().addWidget(b)
@@ -480,7 +481,7 @@ class Support(QObject):
                     n=r["downloaded"], kb=max(1, round(r["bytes"] / 1024)))
             if note:
                 text += " " + note
-            item = bar.createMessage(APP_NAME, text)
+            item = bar.createMessage(APP_NAME, bar_text(text))
             if os.environ.get("BIRUNI_LAUNCHER"):
                 b = QPushButton(tr("Restart now"))
                 b.clicked.connect(lambda: QTimer.singleShot(0, lambda: (bar.popWidget(item), self.restart())))
@@ -555,7 +556,7 @@ class Support(QObject):
         if not manual and QgsSettings().value(SKIP_KEY, "") == tag:
             return False
         bar = self.iface.messageBar()
-        item = bar.createMessage(APP_NAME, tr("A new version is available: {v}").format(v=tag.lstrip("v")))
+        item = bar.createMessage(APP_NAME, bar_text(tr("A new version is available: {v}").format(v=tag.lstrip("v"))))
         get = QPushButton(tr("Download"))
         get.clicked.connect(lambda: (QDesktopServices.openUrl(QUrl(url)), bar.popWidget(item)))
         skip = QPushButton(tr("Skip this version"))
@@ -646,8 +647,8 @@ class Support(QObject):
             title = (redact(dlg.text()).splitlines() or ["Problem report"])[0][:80]
             QDesktopServices.openUrl(QUrl(f"https://github.com/{REPO}/issues/new?title={quote(title)}"
                                           f"&body={quote(body)}"))
-        self.iface.messageBar().pushSuccess(APP_NAME, tr("The report was saved: {p}").format(p=path) + " " +
-                                            tr("Open the folder to review before sending."))
+        self.iface.messageBar().pushSuccess(APP_NAME, bar_text(tr("The report was saved: {p}").format(p=path) + " " +
+                                            tr("Open the folder to review before sending.")))
         return path
 
 

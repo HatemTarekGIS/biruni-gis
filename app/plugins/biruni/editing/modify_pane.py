@@ -30,6 +30,7 @@ from . import ground
 from . import modify_geom as mg
 from . import modify_tools as mt
 from .strip import INFO, SUCCESS, WARNING, StripArea
+from ..safe_text import shown as safe_shown
 
 KEY = "biruni/editing/modify/"
 _PANES = {}
@@ -446,7 +447,7 @@ class ModifyFeaturesPane(QDockWidget):
         self.pivot = None
         self.source = None
         self.tool_icon.setPixmap(self._icon(tl.icon).pixmap(22, 22))
-        self.tool_name.setText(tl.name)
+        self.tool_name.setText(safe_shown(tl.name))
         self.strips.clear()
         self.hint.setText(tl.hint)
         self.hint.setVisible(bool(tl.hint))

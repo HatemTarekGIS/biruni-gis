@@ -17,6 +17,7 @@ from qgis.PyQt.QtWidgets import QApplication, QPushButton
 from .i18n import tr
 from .ui_kit import safe
 from .version import APP_NAME
+from .safe_text import bar_text
 
 SETTING = "biruni/edit-crs/warn"
 LIMIT_M = 1e-6          # about 700 times the noise of an exact pair, 40 times below the smallest gap seen in practice
@@ -274,7 +275,7 @@ class EditCrsGuard(QObject):
             return
         if QApplication.isRightToLeft():
             text += "‏"      # the bar is laid out left to right: without it the full stop jumps to the front
-        item = bar.createMessage(APP_NAME, text)
+        item = bar.createMessage(APP_NAME, bar_text(text))
         if item is None:
             return
         for label, name, arg in buttons:
