@@ -9,6 +9,7 @@ import shutil
 import tempfile
 import time
 import xml.etree.ElementTree as ET
+from xml.sax import saxutils
 import zipfile
 
 from qgis.core import (Qgis, QgsApplication, QgsLayoutItemLabel, QgsLayoutItemLegend, QgsLayoutItemPicture,
@@ -264,26 +265,50 @@ def where_used(target, folders, include_history=False, should_stop=None):
 
 
 # ---- renaming a project folder ------------------------------------------------------------------------
+def _xml(text):
+    """``text`` as QGIS writes it in the project file."""
+    return saxutils.escape(text, {'"': "&quot;"})
+
+
+def _spellings(text):
+    """The ways ``text`` can stand in the project file."""
+    out = [saxutils.escape(text), _xml(text), saxutils.escape(text, {'"': "&quot;", "'": "&apos;"})]
+    if "&" not in text and "<" not in text:
+        out.append(text)
+    return list(dict.fromkeys(out))
+
+
 def rewrite_project_xml(text, old_root, new_root, old_stem, new_stem):
     """Point the project at its renamed folder and database; also renames the title when it was the name."""
     def repl_root(s, a, b):
         for variant in {a, a.replace("\\", "/"), a.replace("/", "\\")}:
-            s = re.sub(re.escape(variant) + r"(?=[\\/\"'|<&?]|$)", lambda _m: b.replace("\\", "/"), s,
-                       flags=re.IGNORECASE)
+            for written in _spellings(variant):
+                s = re.sub(re.escape(written) + r"(?=[\\/\"'|<?]|&(?!amp;)|$)",
+                           lambda _m: _xml(b.replace("\\", "/")), s, flags=re.IGNORECASE)
         return s
 
     if old_root and new_root and _norm(old_root) != _norm(new_root):
         text = repl_root(text, os.path.abspath(old_root), os.path.abspath(new_root))
     if old_stem != new_stem:
-        gp = re.escape(old_stem) + r"\.gpkg(?=[|\"'<&?]|$)"
-        text = re.sub(r"(\./|\.\\)" + gp, lambda m: m.group(1) + new_stem + ".gpkg", text, flags=re.IGNORECASE)
-        base = re.escape(os.path.abspath(new_root).replace("\\", "/")) + r"/" if new_root else None
-        if base:
-            text = re.sub("(" + base + ")" + gp, lambda m: m.group(1) + new_stem + ".gpkg", text,
-                          flags=re.IGNORECASE)
-        text = re.sub(r"<title>" + re.escape(old_stem) + r"</title>", f"<title>{new_stem}</title>", text)
-        text = re.sub(r'projectname="' + re.escape(old_stem) + '"', f'projectname="{new_stem}"', text)
+        new = _xml(new_stem)
+        old = "(?:" + "|".join(re.escape(w) for w in _spellings(old_stem)) + ")"
+        gp = old + r"\.gpkg(?=[|\"'<&?]|%7C|$)"
+        text = re.sub(r"(\./|\.\\)" + gp, lambda m: m.group(1) + new + ".gpkg", text, flags=re.IGNORECASE)
+        if new_root:
+            root = os.path.abspath(new_root).replace("\\", "/")
+            base = "(?:" + "|".join(re.escape(w) for w in _spellings(root)) + ")/"
+            text = re.sub("(" + base + ")" + gp, lambda m: m.group(1) + new + ".gpkg", text, flags=re.IGNORECASE)
+        text = re.sub("<title>" + old + "</title>", lambda _m: f"<title>{new}</title>", text)
+        text = re.sub('projectname="' + old + '"', lambda _m: f'projectname="{new}"', text)
     return text
+
+
+def _parses(data):
+    try:
+        safe_files.safe_xml_bytes(data, qgis_doctype=True)
+    except (ET.ParseError, safe_files.UnsafeFile):
+        return False
+    return True
 
 
 def rewrite_qgz(path, old_root, new_root, old_stem, new_stem, out_path=None):
@@ -298,8 +323,11 @@ def rewrite_qgz(path, old_root, new_root, old_stem, new_stem, out_path=None):
                 stem, ext = os.path.splitext(item.filename)
                 name = (new_stem + ext) if stem == old_stem else item.filename
                 if ext.lower() == ".qgs":
-                    data = rewrite_project_xml(data.decode("utf-8"), old_root, new_root, old_stem,
-                                               new_stem).encode("utf-8")
+                    new = rewrite_project_xml(data.decode("utf-8"), old_root, new_root, old_stem,
+                                              new_stem).encode("utf-8")
+                    if _parses(data) and not _parses(new):     # never replace a project with one that cannot open
+                        raise RenameError(tr("The project file could not be rewritten for the new name."))
+                    data = new
                 zout.writestr(name, data)
         os.replace(tmp, out_path)
         if os.path.abspath(out_path) != os.path.abspath(path) and os.path.exists(path):
@@ -318,7 +346,17 @@ def check_name(name):
     return name
 
 
-def rename_project_files(qgz, new_name, check_locks=True):
+def _belongs(name, stem):
+    """True for a file Biruni or QGIS made as part of the project ``stem``: a data file that only shares the name
+    (<stem>.shp, <stem>.tif, <stem>.geojson ...) is the user's, and the project points at it by that name."""
+    if not name.lower().startswith(stem.lower() + "."):
+        return False
+    rest = name[len(stem) + 1:].lower()
+    return bool(re.fullmatch(r"(qgz~?|qgd|(gpkg|activity\.sqlite)(-wal|-shm|-journal|\.aux\.xml)?"
+                             r"|autosave\.(qgz|json|memory(\.[0-9-]+)?\.gpkg(-wal|-shm|-journal)?))", rest))
+
+
+def rename_project_files(qgz, new_name, check_locks=True, keep_backup=False):
     """Rename a closed project: its folder (when the folder carries the project name), <Name>.qgz,
     <Name>.gpkg and their companions, the copies in the project history, and the paths inside the
     project files. Returns the new .qgz path. Everything done is undone if a step fails."""
@@ -334,7 +372,7 @@ def rename_project_files(qgz, new_name, check_locks=True):
     new_root = os.path.join(os.path.dirname(old_root), new_name) if folder_project else old_root
     if folder_project and os.path.exists(new_root) and _norm(new_root) != _norm(old_root):
         raise RenameError(tr("A folder with this name already exists: {p}").format(p=new_root))
-    companions = [f for f in os.listdir(old_root) if f.startswith(old_stem + ".") or f == old_stem + ".gpkg"]
+    companions = [f for f in os.listdir(old_root) if _belongs(f, old_stem)]
     if not folder_project:
         for f in companions:
             if os.path.exists(os.path.join(old_root, new_name + f[len(old_stem):])):
@@ -365,11 +403,21 @@ def rename_project_files(qgz, new_name, check_locks=True):
         shutil.copy2(new_qgz, backup)
         done.append(lambda: shutil.copy2(backup, new_qgz))
         rewrite_qgz(new_qgz, old_root, new_root, old_stem, new_name)
-        for qa in [f for f in os.listdir(root) if f.lower().endswith(".autosave.qgz") and f.startswith(new_name)]:
+        qa = os.path.join(root, new_name + ".autosave.qgz")
+        if os.path.exists(qa):
             try:
-                rewrite_qgz(os.path.join(root, qa), old_root, new_root, old_stem, new_name)
-            except (OSError, zipfile.BadZipFile):
+                rewrite_qgz(qa, old_root, new_root, old_stem, new_name)
+            except (OSError, zipfile.BadZipFile, RenameError):
                 pass
+        recovery = os.path.join(root, ".biruni", "recovery")      # unsaved edits a crash left follow the project
+        if os.path.isdir(recovery):
+            journal = re.escape(old_stem) + r"(\.[0-9a-f]+\.journal\.sqlite(-wal|-shm|-journal)?)"
+            for f in os.listdir(recovery):
+                m = re.fullmatch(journal, f, re.IGNORECASE)
+                if m:
+                    src, dst = os.path.join(recovery, f), os.path.join(recovery, new_name + m.group(1))
+                    os.rename(src, dst)
+                    done.append(lambda s=src, d=dst: os.rename(d, s))
         hist = os.path.join(root, ".history")
         if os.path.isdir(hist):
             for v in os.listdir(hist):
@@ -377,15 +425,16 @@ def rename_project_files(qgz, new_name, check_locks=True):
                 if not os.path.isdir(vd):
                     continue
                 for f in os.listdir(vd):
-                    if f.startswith(old_stem + "."):
+                    if _belongs(f, old_stem):
                         dst = os.path.join(vd, new_name + f[len(old_stem):])
                         os.rename(os.path.join(vd, f), dst)
                         if dst.lower().endswith(".qgz"):
                             try:
                                 rewrite_qgz(dst, old_root, new_root, old_stem, new_name)
-                            except (OSError, zipfile.BadZipFile):
+                            except (OSError, zipfile.BadZipFile, RenameError):
                                 pass
-        os.remove(backup)
+        if not keep_backup:
+            os.remove(backup)
     except Exception as e:
         for undo in reversed(done):
             try:
@@ -454,7 +503,7 @@ def rename_open_project(iface, new_name, wait=2.0):
     deadline = time.time() + wait
     while True:
         try:
-            new = rename_project_files(path, new_name, check_locks=False)
+            new = rename_project_files(path, new_name, check_locks=False, keep_backup=True)
             break
         except RenameError:
             if time.time() > deadline:
@@ -462,7 +511,11 @@ def rename_open_project(iface, new_name, wait=2.0):
                 raise
             QApplication.processEvents()
             time.sleep(0.25)
-    iface.addProject(new)
+    if iface.addProject(new) is False:
+        raise RenameError(tr("The renamed project could not be opened. Its copy from before the rename is {path}.")
+                          .format(path=new + ".rename-backup"))
+    if os.path.exists(new + ".rename-backup"):
+        os.remove(new + ".rename-backup")
     return new
 
 
