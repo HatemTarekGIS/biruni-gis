@@ -81,7 +81,7 @@ for start, new in (("Roads", "Roads & Water"), ("A & B", "plain"), ("خطة", "�
     nroot = os.path.dirname(renamed)
     why = opens(renamed, new, start)
     check(not why, f"{start!r} -> {new!r} opens {why}")
-    check(os.path.exists(os.path.join(nroot, start + ".geojson")) and os.path.exists(os.path.join(nroot, start + ".shp")),
+    check(all(os.path.exists(os.path.join(nroot, start + e)) for e in (".geojson", ".shp")),
           f"{new!r}: data files that only share the name keep theirs")
     prj.clear()
     vdir = os.path.join(nroot, ".history", os.path.basename(version))

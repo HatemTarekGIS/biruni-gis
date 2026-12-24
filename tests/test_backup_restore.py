@@ -139,7 +139,8 @@ except Exception:  # noqa: BLE001
 lock.rollback()
 lock.close()
 check(refused and names(parcels) == ["fid", "b", "name"] and parcels.featureCount() == 30
-      and open_(gpkg, "pipes", add=False).featureCount() == 50, f"a busy file is refused, unchanged ({time.time() - t:.0f} s)")
+      and open_(gpkg, "pipes", add=False).featureCount() == 50,
+      f"a busy file is refused, unchanged ({time.time() - t:.0f} s)")
 
 # unsaved edits on the same table through another layer
 twin = open_(gpkg, "parcels")
@@ -198,7 +199,8 @@ except tt.SeparateCopyOnly as e:
 check(refused and open_(gdb, "two", add=False).featureCount() == 2, "a geodatabase with other layers is left alone")
 source = tt.backup_as_copy(one, entry)
 copy = QgsVectorLayer(source, "copy", "ogr")
-check(copy.isValid() and copy.featureCount() == 1 and source.split("|")[0] != gdb, "the backup opens as a separate copy")
+check(copy.isValid() and copy.featureCount() == 1 and source.split("|")[0] != gdb,
+      "the backup opens as a separate copy")
 copy = None
 prj.removeAllMapLayers()
 
