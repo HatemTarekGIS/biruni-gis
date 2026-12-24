@@ -162,6 +162,15 @@ def open_blob(key, blob):
     return envelope.open(blob, key, pub)
 
 
+def _other_content(path, data):
+    """There is a file at ``path`` and it is not ``data``."""
+    try:
+        with open(path, "rb") as f:
+            return f.read() != bytes(data)
+    except OSError:
+        return os.path.lexists(path)
+
+
 def open_files(shares, paths, out_folder):
     """Open sealed files (.bfp, or raw sealed items) with 3 shares and write their pictures into ``out_folder``.
     Returns {"opened": [(path, out path)], "refused": [(path, reason)]}. The key lives only during this call."""
@@ -176,10 +185,15 @@ def open_files(shares, paths, out_folder):
             out["refused"].append((p, str(e) or type(e).__name__))
             continue
         name = re.sub(r"[^\w.-]+", "_", str(meta.get("id") or os.path.splitext(os.path.basename(p))[0]))[:80]
-        target = os.path.join(out_folder, name + (".jpg" if bytes(data[:2]) == b"\xff\xd8" else ".bin"))
+        ext = ".jpg" if bytes(data[:2]) == b"\xff\xd8" else ".bin"
+        stem, n = name, 1
+        while _other_content(os.path.join(out_folder, name + ext), data):    # another picture has that name already
+            n += 1
+            name = f"{stem}_{n}"
+        target = os.path.join(out_folder, name + ext)
         with open(target, "wb") as f:
             f.write(data)
-        with open(os.path.join(out_folder, name + ".json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(out_folder, name + ".json"), "w", encoding="utf-8", errors="replace") as f:
             json.dump(meta, f, ensure_ascii=False, indent=1)
         out["opened"].append((p, target))
     del key

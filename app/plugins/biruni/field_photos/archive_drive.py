@@ -35,11 +35,12 @@ import threading
 import time
 import zlib
 
-from qgis.core import QgsApplication, QgsSettings
+from qgis.core import Qgis, QgsApplication, QgsMessageLog, QgsSettings
 
 from .. import safe_files
 from ..i18n import tr
-from .archive import safe_code_token, safe_win_name
+from .archive import choose_job_folder, names_for_job, safe_code_token, safe_win_name
+from .archive_index import JOB_MARKER, marker_job_id, workbook_job_id
 from .copies import CopyLedger, sha256_file
 
 KEY = "biruni/field-photos/"
@@ -241,13 +242,16 @@ def write_aes_zip(path, entries, password):
         os.fsync(f.fileno())
 
 
-def read_aes_zip(path, password):
-    """Read back an AES ZIP written by `write_aes_zip` (or any AE-1/AE-2 stored/deflated one): ``{name: bytes}``."""
+def read_aes_zip(path, password, only=None):
+    """Read back an AES ZIP written by `write_aes_zip` (or any AE-1/AE-2 stored/deflated one): ``{name: bytes}``.
+    `only(name)`: which entries (all of them by default)."""
     import zipfile
 
     out = {}
     with zipfile.ZipFile(path) as zf, open(path, "rb") as f:
         for info in zf.infolist():
+            if only is not None and not only(info.filename):
+                continue
             f.seek(info.header_offset)
             hdr = f.read(30)
             if len(hdr) < 30 or struct.unpack("<I", hdr[:4])[0] != 0x04034B50:
@@ -447,9 +451,13 @@ def _write_atomic(src, dst):
 
 
 def _put_verified(src, dst, expected_sha):
-    """Write and re-hash the written file; delete it and return False when it does not match."""
+    """Write and re-hash the written file; delete it and return False when it does not match. When nothing could be
+    written (a full disk, a file held by another program) the older copy under `dst` stays."""
     try:
         _write_atomic(src, dst)
+    except OSError:
+        return False
+    try:
         ok = os.path.isfile(dst) and sha256_file(dst) == expected_sha
     except OSError:
         ok = False
@@ -470,6 +478,46 @@ def _unique(name, used):
         n += 1
     used.add(cand.lower())
     return cand
+
+
+def _zip_owner(path, password=""):
+    """The id of the job an archive ZIP belongs to, by its marker or its `<job no>.xlsx`; None when it does not say."""
+    import zipfile
+
+    def wanted(name):
+        base = name.rsplit("/", 1)[-1].lower()
+        return base in (JOB_MARKER, JOB_MARKER.lstrip(".")) or (base.endswith(".xlsx") and "/" not in name)
+
+    try:
+        if path.endswith(".encrypted.zip"):
+            found = read_aes_zip(path, password, only=wanted)
+        else:
+            with zipfile.ZipFile(path) as zf:
+                found = {n: zf.read(n) for n in zf.namelist() if wanted(n)}
+    except Exception:  # noqa: BLE001 - damaged, not a ZIP, or locked with another password
+        return None
+    markers = [marker_job_id(d) for n, d in found.items() if n.lower().endswith(".json")]
+    books = [workbook_job_id(io.BytesIO(d)) for n, d in found.items() if n.lower().endswith(".xlsx")]
+    return next((jid for jid in markers + books if jid), None)
+
+
+def _choose_zip(target, code, ext, job_id, password, state):
+    """The ZIP of `job_id` in `target`: the plain `<job code>` name, unless that file is another job's."""
+    for name in names_for_job(code, job_id):
+        path = os.path.join(target, name + ext)
+        if not os.path.lexists(path):
+            return path
+        owner = _zip_owner(path, password)
+        if owner is None:         # the file does not say: this computer's own record of what it wrote there
+            here = {jid for jid, rec in state.items() if _same_path((rec or {}).get("target"), path)}
+            owner = job_id if here == {job_id} else None
+        if owner == job_id:
+            return path
+    raise DriveArchiveError(tr("No free folder name for this job in {folder}.").format(folder=target))
+
+
+def _same_path(a, b):
+    return bool(a and b) and os.path.normcase(os.path.abspath(str(a))) == os.path.normcase(os.path.abspath(b))
 
 
 def archive_job_to_drive(store, job_id, build_result, target=None, fmt=None, level=None, ledger=None, password=None):
@@ -518,7 +566,8 @@ def archive_job_to_drive(store, job_id, build_result, target=None, fmt=None, lev
     fingerprint = hashlib.sha256(
         json.dumps([fmt, level] + [[n, hashlib.sha256(d).hexdigest()] for n, d, _p, _s in items]).encode()
     ).hexdigest()
-    prev = load_state(store_folder)["jobs"].get(job_id) or {}
+    state = load_state(store_folder)["jobs"]
+    prev = state.get(job_id) or {}
 
     res = {"job_id": job_id, "format": fmt, "level": level, "written": 0, "reused": 0, "failed": 0,
            "bytes_src": bytes_src, "bytes_out": 0, "ok": False, "archived": False, "quota": quota_status(target)}
@@ -527,7 +576,8 @@ def archive_job_to_drive(store, job_id, build_result, target=None, fmt=None, lev
     verified_photos = []
     try:
         if fmt == "folder":
-            root = os.path.join(target, os.path.basename(os.path.normpath(job_dir)))
+            claims = [(rec["target"], jid) for jid, rec in state.items() if isinstance(rec, dict) and rec.get("target")]
+            root = choose_job_folder(target, os.path.basename(os.path.normpath(job_dir)), job_id, claims)
             res["target_path"] = root
             for name, data, photo, _sz in items:
                 dst = os.path.join(root, *name.split("/"))
@@ -549,9 +599,7 @@ def archive_job_to_drive(store, job_id, build_result, target=None, fmt=None, lev
                 password = password or load_password()
                 if not password:
                     raise DriveArchiveError("no archive password (enable the encrypted ZIP option first)")
-                dst = os.path.join(target, f"{code}.encrypted.zip")
-            else:
-                dst = os.path.join(target, f"{code}.zip")
+            dst = _choose_zip(target, code, ".encrypted.zip" if fmt == "aes" else ".zip", job_id, password, state)
             res["target_path"] = dst
             if (prev.get("fingerprint") == fingerprint and prev.get("archived") and os.path.isfile(dst)
                     and sha256_file(dst) == prev.get("sha")):
@@ -623,8 +671,9 @@ def schedule_after_archive(store, job_id, build_result, ledger=None):
         try:
             archive_job_to_drive(store, job_id, build_result, target=cfg["target"], fmt=cfg["format"],
                                  level=cfg["level"], ledger=ledger)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as e:  # noqa: BLE001
+            QgsMessageLog.logMessage(f"field photos: the Drive archive of {job_id} was not written: {e!r}",
+                                     "Biruni GIS", Qgis.MessageLevel.Warning)
 
     t = threading.Thread(target=run, name="biruni-drive-archive", daemon=True)
     _THREADS[:] = [x for x in _THREADS if x.is_alive()]

@@ -88,6 +88,11 @@ try:
     out = emergency.open_files(paths[1:4], [bfp_path], os.path.join(work, "opened"))
     check(len(out["opened"]) == 1 and open(out["opened"][0][1], "rb").read() == pic,
           "open_files writes the picture out with 3 parts")
+    open(out["opened"][0][1], "wb").write(b"another picture")
+    more = emergency.open_files(paths[1:4], [bfp_path], os.path.join(work, "opened"))
+    check(open(out["opened"][0][1], "rb").read() == b"another picture"
+          and open(more["opened"][0][1], "rb").read() == pic,
+          "open_files never writes over another picture of the same name")
     check(all(refused(emergency.recover, list(c)) for c in itertools.combinations(paths, 2)),
           "2 parts do not make the key (any pair)")
     check(refused(emergency.recover, [paths[0], paths[0], paths[1]]) != "", "the same part twice does not count as 3")

@@ -9,6 +9,9 @@ Creates and updates the local office archive for a job on job close or via the "
     re-hashed from disk, verified against the original SHA-256, and then marked `archive` in CopyLedger.
   - Extra photos go in `99 صور إضافية`.
   - Rebuilds are idempotent: unchanged files are not recopied, and newly arrived photos are added.
+  - A job folder belongs to one job (`.biruni-job.json` says which). Another job of the same number and title gets its
+    own folder with the job id after the name. Folders from before the marker stay in place: see `_folder_owner`.
+  - `.biruni-files.json` remembers which file is which photo. A file Biruni has no record of is never overwritten.
   - The sealed PDF report (`capture_report`) and `<job no>.xlsx` + `فهرس الأرشيف.xlsx` (`archive_xlsx`) are written.
 """
 import hashlib
@@ -20,7 +23,9 @@ import time
 from qgis.core import QgsSettings
 
 from ..i18n import tr
-from .archive_xlsx import DIR_QUALITY_KEYS, dir_quality_fields
+from ..safe_write import read_marker, write_small
+from .archive_index import DAMAGED, JOB_MARKER, LAYOUT, LOCKED, marker_job_id, read_rows, workbook_job_id, write_row
+from .archive_xlsx import DIR_QUALITY_KEYS, dir_quality_fields, index_entry
 from .capture import clean_cap, clean_schema, schema_key, tree
 from .copies import CopyLedger, sha256_file
 
@@ -30,8 +35,10 @@ EXTRA_PHOTOS_DIRNAME = "99 صور إضافية"
 INDEX_FILENAME = "فهرس الأرشيف.xlsx"
 MAX_ARCHIVE_PATH = 235
 BASIS_EXT = ".basis.json"
+FILES_MARKER = ".biruni-files.json"
+SYSTEM_FILES = {"desktop.ini", "thumbs.db", ".ds_store"}
 
-_WIN_UNSAFE_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]+')
+_WIN_UNSAFE_RE = re.compile("[<>:\"/\\\\|?*\\x00-\\x1f\\ud800-\\udfff]+")
 _WS_RE = re.compile(r"\s+")
 _WIN_RESERVED = {
     "CON", "PRN", "AUX", "NUL",
@@ -150,48 +157,209 @@ def _resolve_original_photo(rec, folder):
     return ""
 
 
-def _copy_verified(src_path, dst_path, expected_sha=""):
-    """Copy `src_path` to `dst_path` atomically (if needed), re-hash from disk, and verify against `expected_sha`.
+def _copy_verified(src_path, dst_path, expected_sha="", dst_sha=""):
+    """Copy `src_path` to `dst_path` (if needed) and verify what was written against `expected_sha`.
 
-    Idempotent on rebuild: if `dst_path` already exists with matching size and SHA-256, it is not recopied.
-    Returns `(copied_now: bool, sha_hex: str)`.
+    The copy is written beside `dst_path`, re-hashed from disk, and only then takes its name: a copy that went wrong
+    leaves the older file as it was. Idempotent on rebuild: a `dst_path` with the same SHA-256 is not recopied
+    (`dst_sha`: its hash when the caller has just read it). Returns `(copied_now: bool, sha_hex: str)`.
     """
     src_sha = expected_sha or sha256_file(src_path)
-    src_size = os.path.getsize(src_path)
     os.makedirs(os.path.dirname(os.path.abspath(dst_path)), exist_ok=True)
 
     if os.path.isfile(dst_path):
         try:
-            if os.path.getsize(dst_path) == src_size:
-                existing_sha = sha256_file(dst_path)
-                if existing_sha == src_sha:
-                    return False, existing_sha
+            if not dst_sha and os.path.getsize(dst_path) == os.path.getsize(src_path):
+                dst_sha = sha256_file(dst_path)
+            if dst_sha == src_sha:
+                return False, src_sha
         except OSError:
             pass
 
     part = dst_path + ".part"
-    with open(src_path, "rb") as rf, open(part, "wb") as wf:
-        while True:
-            buf = rf.read(1 << 20)
-            if not buf:
-                break
-            wf.write(buf)
-        wf.flush()
-        os.fsync(wf.fileno())
-    os.replace(part, dst_path)
+    try:
+        with open(src_path, "rb") as rf, open(part, "wb") as wf:
+            while True:
+                buf = rf.read(1 << 20)
+                if not buf:
+                    break
+                wf.write(buf)
+            wf.flush()
+            os.fsync(wf.fileno())
+        got = sha256_file(part)
+        if got != src_sha:
+            raise IOError(f"archive copy hash mismatch for {dst_path}: expected {src_sha}, got {got}")
+        os.replace(part, dst_path)
+    finally:
+        if os.path.exists(part):
+            os.remove(part)
+    return True, src_sha
 
-    dst_sha = sha256_file(dst_path)
-    if dst_sha != src_sha:
+
+# ---- whose folder ----------------------------------------------------------------------------------------------------
+def _folder_owner(folder, claims=()):
+    """The id of the job a folder belongs to; "" when it is nobody's (missing or empty); None when it has files and
+    nothing says whose they are. A folder from before the marker is known by the job id in its own `<job no>.xlsx`
+    (the newest one: two jobs may have written there), then by the archive index (`claims`: [(folder, job id)])."""
+    if not os.path.isdir(folder):
+        return ""
+    if not any(n.lower() not in SYSTEM_FILES for _d, _s, names in os.walk(folder) for n in names):
+        return ""
+    d = read_marker(folder, JOB_MARKER)
+    jid = marker_job_id(json.dumps(d)) if d is not None else ""
+    if jid:
+        return jid
+    books = [os.path.join(folder, n) for n in os.listdir(folder) if n.lower().endswith(".xlsx") and n[:2] != "~$"]
+    books = [b for b in books if os.path.isfile(b)]
+    for b in sorted(books, key=os.path.getmtime, reverse=True):
+        jid = workbook_job_id(b)
+        if jid:
+            return jid
+    here = os.path.normcase(os.path.abspath(folder))
+    return next((jid for path, jid in claims if jid and os.path.normcase(os.path.abspath(path)) == here), None)
+
+
+def names_for_job(name, job_id, max_len=70):
+    """`name`, then `name (job id)`: what a job's folder or file is called when another job has the plain name."""
+    out = [name]
+    for tail in dict.fromkeys((f" ({job_id[:8]})", f" ({job_id})")):
+        out.append(name[:max(8, max_len - len(tail))].rstrip(". ") + tail)
+    return out + [f"{out[-1]} {n}" for n in range(2, 20)]
+
+
+def choose_job_folder(root, name, job_id, claims=(), known=None):
+    """Where the archive of `job_id` goes inside `root`: the folder that is already its own, else the first name that
+    no other job has. Folders are never renamed or moved. `known(folder)`: whether a folder that nothing identifies
+    has photos of this job."""
+    paths = [os.path.join(root, n) for n in names_for_job(name, job_id)]
+    for p in paths:
+        d = read_marker(p, JOB_MARKER)
+        if d is not None and marker_job_id(json.dumps(d)) == job_id:
+            return p
+    for p in paths:
+        owner = _folder_owner(p, claims)
+        if owner in ("", job_id) or (owner is None and known is not None and known(p)):
+            return p
+    raise OSError(tr("No free folder name for this job in {folder}.").format(folder=root))
+
+
+def _has_photo_of(folder, sources):
+    """One of the files of `folder` is one of the photos `sources` (paths), byte for byte."""
+    sizes = {}
+    for p in sources:
         try:
-            os.remove(dst_path)
+            sizes.setdefault(os.path.getsize(p), []).append(p)
+        except OSError:
+            continue
+    for d, _s, names in os.walk(folder):
+        for n in names:
+            full = os.path.join(d, n)
+            try:
+                same = sizes.get(os.path.getsize(full)) if n.lower().endswith(".jpg") else None
+                if same and sha256_file(full) in {sha256_file(p) for p in same}:
+                    return True
+            except OSError:
+                continue
+    return False
+
+
+# ---- which file is which photo ---------------------------------------------------------------------------------------
+class _JobFiles:
+    """The photos of one job folder: `{photo id: {"p": path inside the folder, "s": SHA-256}}`, kept in `FILES_MARKER`.
+    A photo keeps its file name from build to build, whatever arrives later; a new one gets a free number."""
+
+    def __init__(self, job_dir):
+        self.job_dir = job_dir
+        d = (read_marker(job_dir, FILES_MARKER) or {}).get("files")
+        self.files = {pid: dict(e) for pid, e in (d.items() if isinstance(d, dict) else ())
+                      if isinstance(e, dict) and isinstance(e.get("p"), str) and isinstance(e.get("s"), str)
+                      and not os.path.isabs(e["p"]) and ".." not in e["p"].split("/")}
+        self.saved = json.dumps(self.files, sort_keys=True)
+        self.taken, self.next, self.loose, self.recorded = {}, {}, None, {}
+        for e in self.files.values():
+            folder, _sep, name = e["p"].rpartition("/")
+            self.recorded.setdefault(os.path.normcase(folder), set()).add(os.path.normcase(name))
+
+    def save(self):
+        now = json.dumps(self.files, sort_keys=True)
+        if now != self.saved:
+            write_small(os.path.join(self.job_dir, FILES_MARKER), json.dumps(
+                {"biruni_files": 1, "files": self.files}, ensure_ascii=False, separators=(",", ":"), sort_keys=True))
+            self.saved = now
+
+    def path(self, pid):
+        """The file of a photo when it is still there, or ""."""
+        e = self.files.get(pid)
+        p = os.path.join(self.job_dir, *e["p"].split("/")) if e else ""
+        return p if p and os.path.isfile(p) else ""
+
+    def _loose(self):
+        """{SHA-256: [paths]} of the pictures in the folder that no photo is recorded for (an archive from before the
+        record, or a build that was cut short). Read once, and only when a photo without a record comes."""
+        if self.loose is None:
+            self.loose = {}
+            mine = {os.path.normcase(e["p"].replace("/", os.sep)) for e in self.files.values()}
+            for d, _s, names in os.walk(self.job_dir):
+                for n in names:
+                    full = os.path.join(d, n)
+                    if n.lower().endswith(".jpg") and os.path.normcase(os.path.relpath(full, self.job_dir)) not in mine:
+                        try:
+                            self.loose.setdefault(sha256_file(full), []).append(full)
+                        except OSError:
+                            continue
+        return self.loose
+
+    def good_copy(self, pid, sha):
+        """A file of this folder that holds exactly this photo, or ""."""
+        p = self.path(pid)
+        try:
+            if p and sha256_file(p) == sha:
+                return p
         except OSError:
             pass
-        raise IOError(f"archive copy hash mismatch for {dst_path}: expected {src_sha}, got {dst_sha}")
-    return True, dst_sha
+        return next(iter(self._loose().get(sha) or ()), "")
+
+    def _free(self, target_dir, stem, number):
+        """A name no file and no photo has, `number` when it can be."""
+        key = os.path.normcase(target_dir)
+        if key not in self.taken:
+            self.taken[key] = {os.path.normcase(n) for n in os.listdir(target_dir)}
+            rel = os.path.relpath(target_dir, self.job_dir).replace(os.sep, "/")
+            self.taken[key] |= self.recorded.get(os.path.normcase(rel), set())
+        taken, at = self.taken[key], (key, stem)
+        name = f"{stem}_{number:02d}.jpg"
+        while os.path.normcase(name) in taken:
+            self.next[at] = self.next.get(at, 0) + 1
+            name = f"{stem}_{self.next[at]:02d}.jpg"
+        taken.add(os.path.normcase(name))
+        return os.path.join(target_dir, name)
+
+    def put(self, pid, src, sha, target_dir, stem, number):
+        """The photo `pid` (the file `src`, whose hash is `sha`) into `target_dir`. -> (path, copied now)"""
+        os.makedirs(target_dir, exist_ok=True)
+        dst = dst_sha = ""
+        e, old = self.files.get(pid), self.path(pid)
+        if old and os.path.normcase(os.path.dirname(old)) == os.path.normcase(target_dir):
+            dst_sha = sha256_file(old)
+            if dst_sha in (sha, e["s"]):         # as we left it (a preview gives way to its original); else not ours
+                dst = old
+        if not dst:
+            here = [p for p in self._loose().get(sha) or ()
+                    if os.path.normcase(os.path.dirname(p)) == os.path.normcase(target_dir)]
+            if here:
+                dst, dst_sha = here[0], sha
+                self.loose[sha].remove(dst)
+            else:
+                dst, dst_sha = self._free(target_dir, stem, number), ""
+        copied, sha = _copy_verified(src, dst, expected_sha=sha, dst_sha=dst_sha)
+        if pid:
+            self.files[pid] = {"p": os.path.relpath(dst, self.job_dir).replace(os.sep, "/"), "s": sha}
+        return dst, copied
 
 
-def _report_basis_fingerprint(job, merged_state, model):
-    """Return a stable fingerprint of everything that can affect the PDF report."""
+def _report_basis_fingerprint(job, merged_state, model, hashes=None):
+    """Return a stable fingerprint of everything that can affect the PDF report. `hashes`: {path: SHA-256} of the
+    photos read a moment ago."""
     job_basis = dict(job or {})
     job_basis.pop("st", None)
     photos = []
@@ -204,7 +372,7 @@ def _report_basis_fingerprint(job, merged_state, model):
         path = str(photo.get("photo_path") or "")
         if path and os.path.isfile(path):
             try:
-                item["sha256"] = sha256_file(path)
+                item["sha256"] = (hashes or {}).get(path) or sha256_file(path)
             except OSError:
                 stat = os.stat(path)
                 item["file"] = {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns}
@@ -215,8 +383,10 @@ def _report_basis_fingerprint(job, merged_state, model):
         photos.append(item)
     photos.sort(key=lambda item: (item["id"], json.dumps(item, ensure_ascii=False, sort_keys=True, default=str)))
     basis = {"job": job_basis, "state": merged_state or {}, "photos": photos}
+    if (model.get("stats") or {}).get("removed_rows"):
+        basis["removed"] = model["stats"]["removed_rows"]
     raw = json.dumps(basis, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str)
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    return hashlib.sha256(raw.encode("utf-8", "surrogatepass")).hexdigest()
 
 
 def _basis_matches(pdf_path, fingerprint):
@@ -239,7 +409,7 @@ def _write_basis(pdf_path, fingerprint):
 
 
 def _find_or_build_sealed_pdf(job_dir, store_folder, job, model, merged_state=None, iface=None,
-                              pdf_source_path=None):
+                              pdf_source_path=None, hashes=None):
     """Copy an existing sealed PDF report for the job into `job_dir`, or generate and seal one there."""
     from ..seal import core as seal_core
     from .capture_report import render_location_map, write_report
@@ -247,7 +417,7 @@ def _find_or_build_sealed_pdf(job_dir, store_folder, job, model, merged_state=No
     job_no, _title = job_number_and_title(job)
     safe_no = safe_win_name(job_no, fallback=job.get("id") or "report", max_len=40)
     dst_pdf = os.path.join(job_dir, f"{safe_no}.pdf")
-    fingerprint = _report_basis_fingerprint(job, merged_state, model)
+    fingerprint = _report_basis_fingerprint(job, merged_state, model, hashes)
 
     # 1. Check if caller supplied a pre-built sealed PDF or if one exists in jobs/<job_id>/
     cand_pdfs = []
@@ -301,9 +471,9 @@ def build_job_archive(
     """Build or update the office archive for `job_id`.
 
     Returns a dictionary summarizing the archive location, copied/skipped photo counts, Excel paths,
-    PDF path, and photo rows.
+    PDF path, and photo rows; `archive_notes` puts what the office must know about it into words.
     """
-    from .archive_xlsx import strip_bidi_isolate, update_global_index, write_job_xlsx
+    from .archive_xlsx import strip_bidi_isolate, write_job_xlsx
     from .capture_jobs import resolve_job_schema
     from .capture_report import report_model
     from .server import read_log
@@ -341,8 +511,25 @@ def build_job_archive(
     job_code = safe_code_token(job_no, fallback=job["id"], max_len=24)
     raw_job_dir_name = job_folder_name(job, merged)
     clamped_job_dir_name, _ = _clamp_rel_dir(archive_root, raw_job_dir_name, [])
-    job_dir = os.path.join(archive_root, clamped_job_dir_name)
+    index_path = os.path.join(archive_root, INDEX_FILENAME)
+    plain_dir = os.path.join(archive_root, clamped_job_dir_name)
+    claims = []
+    if os.path.isdir(plain_dir) and read_marker(plain_dir, JOB_MARKER) is None:     # an archive from before the marker
+        claims = [(os.path.join(archive_root, str(r["folder"])), r["job_id"])
+                  for r in reversed(read_rows(index_path)[0]) if r.get("folder")]
+
+    def _known(folder):
+        mine = [r for r in records if isinstance(r, dict) and (clean_cap(r.get("cap")) or {}).get("j") == job["id"]]
+        return _has_photo_of(folder, [p for p in (_resolve_original_photo(r, store_folder) for r in mine) if p])
+
+    job_dir = choose_job_folder(archive_root, clamped_job_dir_name, job["id"], claims, _known)
+    own_folder = os.path.normcase(job_dir) != os.path.normcase(plain_dir) and not os.path.isdir(job_dir)
+    clamped_job_dir_name = os.path.basename(job_dir)
     os.makedirs(job_dir, exist_ok=True)
+    marker = read_marker(job_dir, JOB_MARKER) or {}
+    if marker_job_id(json.dumps(marker)) != job["id"]:       # the folder is this job's from here on, also if we stop
+        marker = {"biruni_job": 1, "job": job["id"]}
+        write_small(os.path.join(job_dir, JOB_MARKER), json.dumps(marker, ensure_ascii=False))
 
     st_in = dict(merged) if isinstance(merged, dict) else {}
     if job_id and not st_in.get("job"):
@@ -359,9 +546,54 @@ def build_job_archive(
     archived_photos = []
     copied_count = 0
     reused_count = 0
+    files = _JobFiles(job_dir)
+    hashes = {}
+    kept_ids, changed_ids, missing_ids = [], [], []
+
+    def _place(rec, target_dir, stem, number):
+        """The photo of `rec` into `target_dir`: (path, its SHA-256, the original's path, the original's SHA-256), or
+        None when there is no file of it anywhere. The ledger hears of it only when the archived copy is the photo as
+        it was received: an original that was damaged since then never replaces a good copy."""
+        nonlocal copied_count, reused_count
+        pid = rec.get("id") or ""
+        src = _resolve_original_photo(rec, store_folder)
+        received = "" if rec.get("preview") else str(rec.get("sha") or (ledger.get(pid) or {}).get("sha") or "")
+        now = sha256_file(src) if src else ""
+        good = now and (not received or now == received)
+        want, source = now, src
+        if not good:
+            old = files.path(pid)
+            want = received or (files.files[pid]["s"] if old else "")
+            source = files.good_copy(pid, want) if want else ""
+            if source:
+                good = True
+                kept_ids.append(pid)
+            elif src:
+                changed_ids.append(pid)
+                if old:                          # neither is the photo we received: the archive stays as it is
+                    reused_count += 1
+                    return old, sha256_file(old), src, want
+                want, source = now, src
+            else:
+                missing_ids.append(pid)
+                if old:
+                    reused_count += 1
+                    return old, sha256_file(old), src, want
+                return None
+        dst, copied_now = files.put(pid, source, want, target_dir, stem, number)
+        if copied_now:
+            copied_count += 1
+        else:
+            reused_count += 1
+        # Mark CopyLedger 'archive' ONLY after the copy is re-hashed and verified; a preview is not a copy of the photo
+        if pid and good and not rec.get("preview"):
+            ledger.mark(pid, "archive", sha=want, ssha=str(rec.get("ssha") or ""))
+        if pid in model_photo_by_id and source != src:
+            model_photo_by_id[pid]["photo_path"] = dst          # the report shows the good copy
+        hashes[dst if source != src else src] = want
+        return dst, want, src or dst, received or want
 
     def _archive_slot_photos(slot_item, sec_folder_name, instance_folders):
-        nonlocal copied_count, reused_count
         recs = slot_item.get("records") or []
         if not recs:
             return
@@ -379,29 +611,16 @@ def build_job_archive(
 
         for idx, rec in enumerate(recs, 1):
             pid = rec.get("id") or ""
-            src_path = _resolve_original_photo(rec, store_folder)
-            if not src_path or not os.path.isfile(src_path):
-                continue
-            orig_sha = sha256_file(src_path)
-            ssha = str(rec.get("ssha") or "")
-
             # Ensure filename + path stays well under 240 chars
             base_prefix = f"{job_code}_{item_path_short}"
             max_prefix_len = max(12, MAX_ARCHIVE_PATH - len(os.path.abspath(target_dir)) - 10)
             if len(base_prefix) > max_prefix_len:
                 base_prefix = base_prefix[:max_prefix_len].rstrip("_-.")
-            arch_filename = f"{base_prefix}_{idx:02d}.jpg"
-            dst_path = os.path.join(target_dir, arch_filename)
-
-            copied_now, verified_sha = _copy_verified(src_path, dst_path, expected_sha=orig_sha)
-            if copied_now:
-                copied_count += 1
-            else:
-                reused_count += 1
-
-            # Mark CopyLedger 'archive' ONLY after the copy is re-hashed and verified
-            if pid:
-                ledger.mark(pid, "archive", sha=verified_sha, ssha=ssha)
+            placed = _place(rec, target_dir, base_prefix, idx)
+            if placed is None:
+                continue
+            dst_path, verified_sha, src_path, orig_sha = placed
+            arch_filename = os.path.basename(dst_path)
 
             mp = model_photo_by_id.get(pid) or {}
             rel_path = os.path.relpath(dst_path, job_dir)
@@ -464,25 +683,17 @@ def build_job_archive(
     if extra_recs:
         extra_dir = os.path.join(job_dir, EXTRA_PHOTOS_DIRNAME)
         os.makedirs(extra_dir, exist_ok=True)
-        extra_short = safe_code_token("extra", fallback="extra", max_len=16)
-        for idx, rec in enumerate(extra_recs, 1):
+        removed_photos = t.get("removed_photos") or {}      # taken for an item that was removed later: marked as such
+        numbers = {"extra": 0, "removed": 0}
+        for rec in extra_recs:
             pid = rec.get("id") or ""
-            src_path = _resolve_original_photo(rec, store_folder)
-            if not src_path or not os.path.isfile(src_path):
+            extra_short = "removed" if pid in removed_photos else "extra"
+            numbers[extra_short] += 1
+            placed = _place(rec, extra_dir, f"{job_code}_{extra_short}", numbers[extra_short])
+            if placed is None:
                 continue
-            orig_sha = sha256_file(src_path)
-            ssha = str(rec.get("ssha") or "")
-            arch_filename = f"{job_code}_{extra_short}_{idx:02d}.jpg"
-            dst_path = os.path.join(extra_dir, arch_filename)
-
-            copied_now, verified_sha = _copy_verified(src_path, dst_path, expected_sha=orig_sha)
-            if copied_now:
-                copied_count += 1
-            else:
-                reused_count += 1
-
-            if pid:
-                ledger.mark(pid, "archive", sha=verified_sha, ssha=ssha)
+            dst_path, verified_sha, src_path, orig_sha = placed
+            arch_filename = os.path.basename(dst_path)
 
             mp = model_photo_by_id.get(pid) or {}
             rel_path = os.path.relpath(dst_path, job_dir)
@@ -496,7 +707,7 @@ def build_job_archive(
                 "original_path": src_path,
                 "sha": verified_sha,
                 "orig_sha": orig_sha,
-                "path_label": tr("Extra photo for this job"),
+                "path_label": mp.get("path_label") or tr("Extra photo for this job"),
                 "lat": rec.get("lat") if rec.get("lat") is not None else mp.get("lat"),
                 "lon": rec.get("lon") if rec.get("lon") is not None else mp.get("lon"),
                 "acc": rec.get("acc") if rec.get("acc") is not None else mp.get("acc"),
@@ -518,9 +729,12 @@ def build_job_archive(
             })
             archived_photos[-1].update(dir_quality_fields(rec, mp))
 
+    files.save()
+
     # Copy or build the sealed PDF report
     pdf_path = _find_or_build_sealed_pdf(
-        job_dir, store_folder, job, model, merged_state=st_in, iface=iface, pdf_source_path=pdf_source_path
+        job_dir, store_folder, job, model, merged_state=st_in, iface=iface, pdf_source_path=pdf_source_path,
+        hashes=hashes,
     )
 
     # Write `<job no>.xlsx` and atomically update `فهرس الأرشيف.xlsx`
@@ -528,8 +742,11 @@ def build_job_archive(
     xlsx_path = os.path.join(job_dir, f"{safe_xlsx_stem}.xlsx")
     write_job_xlsx(xlsx_path, job, model, archived_photos)
 
-    index_path = os.path.join(archive_root, INDEX_FILENAME)
-    index_row = update_global_index(index_path, job, model, job_dir)
+    index_row = index_entry(index_path, job, model, job_dir)
+    if marker.get("row") != index_row:
+        marker["row"] = index_row
+        write_small(os.path.join(job_dir, JOB_MARKER), json.dumps(marker, ensure_ascii=False))
+    index_result = write_row(index_path, index_row)
 
     return {
         "job_id": job["id"],
@@ -541,8 +758,42 @@ def build_job_archive(
         "pdf_path": pdf_path,
         "index_path": index_path,
         "index_row": index_row,
+        "index_state": index_result["state"],
+        "index_written": index_result["path"],
+        "own_folder": own_folder,
+        "kept_ids": kept_ids,
+        "changed_ids": changed_ids,
+        "missing_ids": missing_ids,
         "photos": archived_photos,
         "copied_count": copied_count,
         "reused_count": reused_count,
         "built_at": int(time.time() * 1000),
     }
+
+
+def archive_notes(res):
+    """What the office must know about a finished archive: [(text, it is a warning)]."""
+    out = []
+    if res.get("own_folder"):
+        out.append((tr("Another job has the same number and title, so this one has its own folder: {folder}").format(
+            folder=os.path.basename(res["job_dir"])), False))
+    name = os.path.basename(res.get("index_written") or "")
+    state = res.get("index_state")
+    if state in (DAMAGED, LAYOUT, LOCKED) and not name:
+        out.append((tr("The archive index could not be written. Close it in Excel, then build the archive of this job "
+                       "again."), True))
+    elif state == LOCKED:
+        out.append((tr("The archive index is open in another program or cannot be reached. It was not changed. The row "
+                       "of this job is in {file} and moves into the index next time.").format(file=name), True))
+    elif state in (DAMAGED, LAYOUT):
+        out.append((tr("The archive index could not be read, so it was left as it is. The row of this job is in "
+                       "{file}. Restore the index from a backup, or move it away to have a new one made.").format(
+                           file=name), True))
+    for key, text in (
+            ("kept_ids", tr("{n} photos on this computer are damaged or missing. The archive kept its good copies.")),
+            ("changed_ids", tr("{n} photos on this computer changed after they were received and the archive has no "
+                               "good copy. They do not count as archived.")),
+            ("missing_ids", tr("{n} photos are missing on this computer and are not in the archive as received."))):
+        if res.get(key):
+            out.append((text.format(n=len(res[key])), True))
+    return out

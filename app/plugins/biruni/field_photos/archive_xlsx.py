@@ -27,6 +27,8 @@ ACCENT_SOFT = "DDF0EE"
 _FORMULA_TRIGGERS = ("=", "+", "-", "@", "\t", "\r", "\n")
 _FORMULA_LEAD_CHARS = ("=", "+", "-", "@")
 _BIDI_ISOLATES = ("\u2066", "\u2069")
+# characters an XML file cannot hold (a barcode or a pasted text may carry them): one would stop the whole workbook
+_NOT_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 
 
 def strip_bidi_isolate(value):
@@ -74,7 +76,7 @@ def set_safe_cell(cell, value):
     `quotePrefix = True` and Text number format `"@"`, keeping visible text intact.
     """
     if isinstance(value, str):
-        value = strip_bidi_isolate(value)
+        value = _NOT_XML.sub("", strip_bidi_isolate(value))
         if is_formula_trigger(value):
             cell.value = value
             cell.data_type = "s"
@@ -271,8 +273,12 @@ def _extract_job_fields(job, model):
 def _atomic_save_workbook(wb, path):
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     part = f"{path}.{os.getpid()}.tmp.xlsx"
-    wb.save(part)
-    os.replace(part, path)
+    try:
+        wb.save(part)
+        os.replace(part, path)
+    finally:
+        if os.path.exists(part):
+            os.remove(part)
 
 
 def write_job_xlsx(path, job, model, archived_photos, rtl=None):
@@ -567,67 +573,34 @@ def write_job_xlsx(path, job, model, archived_photos, rtl=None):
             r.get("label") or "",
         ])
 
+    for r in st.get("removed_rows") or ():
+        append_safe_row(ws_stats, [
+            tr("Removed items"),
+            r.get("path_label") or "",
+            strip_bidi_isolate(r["value"]) if r.get("label") else r.get("photos") or 0,
+            r.get("label") or tr("Photos"),
+        ])
+
     _atomic_save_workbook(wb, path)
     return path
 
 
 def read_global_index(index_path):
-    """Read existing rows from `فهرس الأرشيف.xlsx` if present."""
-    if not index_path or not os.path.isfile(index_path):
-        return []
-    from openpyxl import load_workbook
+    """The rows of the archive index, with those waiting beside it (`archive_index.read_rows`)."""
+    from .archive_index import read_rows
 
-    try:
-        wb = load_workbook(index_path, data_only=False)
-    except Exception:  # noqa: BLE001
-        return []
-    ws = wb.active
-    rows = []
-    for row_idx in range(2, ws.max_row + 1):
-        code = ws.cell(row=row_idx, column=1).value
-        if code in (None, ""):
-            continue
-        link_cell = ws.cell(row=row_idx, column=10)
-        folder_link = ""
-        if link_cell.hyperlink and link_cell.hyperlink.target:
-            folder_link = str(link_cell.hyperlink.target)
-        elif link_cell.value:
-            folder_link = str(link_cell.value)
-        job_id_val = ws.cell(row=row_idx, column=11).value
-        rows.append({
-            "code": str(code).strip(),
-            "title": str(ws.cell(row=row_idx, column=2).value or "").strip(),
-            "client": str(ws.cell(row=row_idx, column=3).value or "").strip(),
-            "ref_no": str(ws.cell(row=row_idx, column=4).value or "").strip(),
-            "district": str(ws.cell(row=row_idx, column=5).value or "").strip(),
-            "dates": str(ws.cell(row=row_idx, column=6).value or "").strip(),
-            "surveyors": str(ws.cell(row=row_idx, column=7).value or "").strip(),
-            "percent": ws.cell(row=row_idx, column=8).value,
-            "status": str(ws.cell(row=row_idx, column=9).value or "").strip(),
-            "folder": folder_link,
-            "job_id": str(job_id_val or code).strip(),
-        })
-    wb.close()
-    return rows
+    return read_rows(index_path)[0]
 
 
-def update_global_index(index_path, job, model, job_dir, rtl=None):
-    """Atomically rewrite `فهرس الأرشيف.xlsx` at the archive root with one row per job."""
-    from openpyxl import Workbook
-    from openpyxl.styles import Alignment, Font, PatternFill
-    from openpyxl.utils import get_column_letter
-
-    if rtl is None:
-        rtl = is_rtl()
-
+def index_entry(index_path, job, model, job_dir):
+    """The row of one job in the archive index."""
     info = _extract_job_fields(job, model)
     archive_root = os.path.dirname(os.path.abspath(index_path))
     try:
         rel_folder = os.path.relpath(os.path.abspath(job_dir), archive_root)
     except ValueError:
         rel_folder = os.path.abspath(job_dir)
-
-    new_entry = {
+    return {
         "code": info["job_no"] or info["job_id"],
         "title": info["title"],
         "client": info["client"],
@@ -641,77 +614,11 @@ def update_global_index(index_path, job, model, job_dir, rtl=None):
         "job_id": info["job_id"],
     }
 
-    existing = read_global_index(index_path)
-    merged_rows = []
-    replaced = False
-    for r in existing:
-        same_job = (
-            (r.get("job_id") and info["job_id"] and r["job_id"] == info["job_id"])
-            or (r.get("code") == new_entry["code"])
-        )
-        if same_job:
-            if not replaced:
-                merged_rows.append(new_entry)
-                replaced = True
-        else:
-            merged_rows.append(r)
-    if not replaced:
-        merged_rows.append(new_entry)
 
-    wb = Workbook()
-    ws = wb.active
-    ws.title = tr("Archive index")[:31]
-    ws.sheet_view.rightToLeft = bool(rtl)
+def update_global_index(index_path, job, model, job_dir, rtl=None):
+    """Write the job's row into `فهرس الأرشيف.xlsx` (see `archive_index`: the rest of the file stays as it is)."""
+    from .archive_index import write_row
 
-    headers = [
-        tr("Job number"),
-        tr("Job title:"),
-        tr("Client / owner"),
-        tr("Reference no."),
-        tr("District"),
-        tr("Dates"),
-        tr("Field member"),
-        tr("Completion"),
-        tr("Status"),
-        tr("Folder"),
-        tr("Job ID"),
-    ]
-    widths = [18, 30, 26, 18, 22, 28, 24, 14, 16, 36, 16]
-    head_font = Font(bold=True, color="FFFFFF")
-    head_fill = PatternFill("solid", fgColor=ACCENT)
-    link_font = Font(color="0563C1", underline="single")
-
-    append_safe_row(ws, headers)
-    for c in ws[1]:
-        c.font = head_font
-        c.fill = head_fill
-        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-    ws.freeze_panes = "A2"
-
-    for row_idx, r in enumerate(merged_rows, start=2):
-        folder_val = r.get("folder") or ""
-        append_safe_row(ws, [
-            r.get("code") or "",
-            r.get("title") or "",
-            r.get("client") or "",
-            r.get("ref_no") or r.get("deed_no") or "",
-            r.get("district") or "",
-            r.get("dates") or "",
-            r.get("surveyors") or "",
-            r.get("percent") if r.get("percent") is not None else "",
-            r.get("status") or "",
-            folder_val,
-            r.get("job_id") or r.get("code") or "",
-        ])
-        fcell = ws.cell(row=row_idx, column=10)
-        if folder_val:
-            fcell.hyperlink = folder_val.replace("\\", "/")
-            fcell.font = link_font
-
-    if merged_rows:
-        ws.auto_filter.ref = f"A1:{get_column_letter(len(headers))}{len(merged_rows) + 1}"
-    for i, w in enumerate(widths, start=1):
-        ws.column_dimensions[get_column_letter(i)].width = w
-
-    _atomic_save_workbook(wb, index_path)
-    return new_entry
+    entry = index_entry(index_path, job, model, job_dir)
+    write_row(index_path, entry, rtl)
+    return entry
