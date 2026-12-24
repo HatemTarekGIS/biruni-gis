@@ -18,7 +18,13 @@ Writes into SITE/updates/ (the gh-pages checkout, served at version.UPDATE_URL):
                       while a step is there they see nothing new, so a later release goes out without --step.
 
 Bump VERSION in app/plugins/biruni/version.py first: a version not newer than the one published is refused
-(--refresh publishes the same version again with a new "seq"/"expires", for a list that is about to expire).
+
+--refresh is for a list that is about to expire: it signs the ALREADY PUBLISHED file map again with a new "seq" and
+"expires" (each list its own, so a step stays a step). No file is taken from the source tree; only its version.py is
+read for the trusted keys, and the published list must verify with one of them first.
+
+A normal publish refuses a plugin folder in a git work tree that has uncommitted or untracked files (every file of the
+folder reaches every user); --allow-uncommitted publishes it anyway.
 
 The key file (default _secrets/update-signing.key) is read by secure.crypto.load_signing_seed: the plain hex file used so
 far works exactly as before, with no question asked; a protected file (BKS1, made with --protect-key) asks for its
@@ -50,6 +56,7 @@ import getpass
 import json
 import os
 import shutil
+import subprocess
 import sys
 import time
 
@@ -113,6 +120,48 @@ def read_list(out, name):
     return m.get("version", ""), m["seq"] if isinstance(m.get("seq"), int) else 0
 
 
+def uncommitted(source):
+    """The files of ``source`` that are not exactly as committed (changed, deleted, untracked or ignored by git but
+    still shipped). [] for a folder outside any git work tree (a copy made for a step or a test)."""
+    here = os.path.abspath(source)
+    while not os.path.exists(os.path.join(here, ".git")):
+        if os.path.dirname(here) == here:
+            return []
+        here = os.path.dirname(here)
+    # python-qgis.bat starts with a PATH of the engine's own: git is also looked for where its installer puts it
+    exe = shutil.which("git") or next((p for p in (os.path.join(os.environ.get(v, ""), "Git", "cmd", "git.exe")
+                                                   for v in ("ProgramFiles", "ProgramW6432", "LOCALAPPDATA",
+                                                             "ProgramFiles(x86)")) if os.path.isfile(p)), "git")
+
+    def git(*args):
+        r = subprocess.run([exe, "-C", source, "-c", "core.quotepath=off", *args], capture_output=True,
+                           encoding="utf-8", errors="replace")
+        return r.returncode, r.stdout
+
+    try:
+        status = git("status", "--porcelain", "--untracked-files=all", "--", ".")
+        tracked = git("ls-files", "-z", "--", ".")
+    except OSError:
+        sys.exit("git was not found, so the folder cannot be checked: use --allow-uncommitted to publish it anyway")
+    if status[0] or tracked[0]:
+        sys.exit("git could not check the folder: use --allow-uncommitted to publish it anyway")
+    bad = [line[3:] for line in status[1].splitlines() if line]
+    bad += sorted(set(client.files_of(source)) - set(tracked[1].split("\0")))
+    return list(dict.fromkeys(bad))
+
+
+def put_blob(out, path, sha, size):
+    """Copy a file into files/ under its sha. -> True when it was written. A blob left half-copied by an interrupted
+    publish is written again: every user who needed it would fail its check for ever."""
+    blob = os.path.join(out, "files", sha[:2], sha)
+    if os.path.isfile(blob) and os.path.getsize(blob) == size and client.sha256_file(blob) == sha:
+        return False
+    os.makedirs(os.path.dirname(blob), exist_ok=True)
+    shutil.copyfile(path, blob + ".part")
+    os.replace(blob + ".part", blob)
+    return True
+
+
 def write_list(out, names, source, version, seq, seeds, pubs, notes, engine=""):
     """Put the files of ``source`` that are not there yet, and its signed list under every name of ``names``."""
     files, new, new_bytes = {}, 0, 0
@@ -121,10 +170,7 @@ def write_list(out, names, source, version, seq, seeds, pubs, notes, engine=""):
             continue
         sha, size = client.sha256_file(path), os.path.getsize(path)
         files[rel] = [sha, size]
-        blob = os.path.join(out, "files", sha[:2], sha)
-        if not os.path.isfile(blob):
-            os.makedirs(os.path.dirname(blob), exist_ok=True)
-            shutil.copyfile(path, blob)
+        if put_blob(out, path, sha, size):
             new += 1
             new_bytes += size
     manifest = {"format": client.FORMAT, "version": version,
@@ -132,6 +178,13 @@ def write_list(out, names, source, version, seq, seeds, pubs, notes, engine=""):
                 "seq": seq, "expires": seq + 45 * 86400, "notes": notes, "files": files}
     if engine:
         manifest["engine"] = engine
+    sign_list(out, names, manifest, seeds, pubs)
+    print(f"version {version}: {len(files)} files, {new} new ({new_bytes / 1e6:.2f} MB) in {out}; "
+          f"seq {seq}, {len(seeds)} signature(s)")
+
+
+def sign_list(out, names, manifest, seeds, pubs):
+    version = manifest["version"]
     data = json.dumps(manifest, ensure_ascii=False, indent=0, sort_keys=True).encode("utf-8")
     sig = crypto.sign(seeds[0], data).hex()                    # the legacy signature: first key, raw bytes
     assert client.verify(data, sig, pubs[0])
@@ -147,8 +200,49 @@ def write_list(out, names, source, version, seq, seeds, pubs, notes, engine=""):
             json.dump(sigs, f, indent=0)
     with open(os.path.join(out, f"manifest-{version}.json"), "wb") as f:
         f.write(data)
-    print(f"version {version}: {len(files)} files, {new} new ({new_bytes / 1e6:.2f} MB) in {out}; "
-          f"seq {seq}, {len(seeds)} signature(s)")
+
+
+def published_list(out, name, keys, revoked):
+    """The published list ``name`` after checking that one of Biruni's own keys signed it and that every file it names
+    is whole: nothing else is ever signed again."""
+    def read(suffix, default=None):
+        try:
+            with open(os.path.join(out, name + suffix), "rb") as f:
+                return f.read()
+        except OSError:
+            return default
+
+    data = read(".json")
+    if not boot.verify_manifest(data, read(".sigs", b""), read(".sig", b"").decode("ascii", "replace").strip(),
+                                keys, revoked):
+        sys.exit(f"--refresh: {name}.json is not signed by a key of version.py: nothing was changed")
+    manifest = json.loads(data.decode("utf-8"))
+    for rel, (sha, size) in manifest["files"].items():
+        blob = os.path.join(out, "files", sha[:2], sha)
+        if not os.path.isfile(blob) or os.path.getsize(blob) != size or client.sha256_file(blob) != sha:
+            sys.exit(f"--refresh: the published file of {rel} is missing or damaged: nothing was changed")
+    return manifest
+
+
+def refresh(out, seeds, pubs, keys, revoked, notes, engine):
+    names = [n for n in ("latest", "manifest") if os.path.isfile(os.path.join(out, n + ".json"))]
+    if not names:
+        sys.exit("--refresh: nothing is published yet")
+    lists = {n: published_list(out, n, keys, revoked) for n in names}       # all checked before any is written
+    lists.setdefault("latest", lists[names[0]])
+    lists.setdefault("manifest", lists[names[0]])
+    seq = max(int(time.time()), *(m.get("seq", 0) + 1 for m in lists.values()))
+    now = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    newest = max(lists.values(), key=lambda m: boot.parse_version(m["version"]))
+    for name, manifest in sorted(lists.items(), key=lambda kv: kv[1] is newest):   # the newest keeps its kept copy
+        manifest = dict(manifest, seq=seq, expires=seq + 45 * 86400, published=now)
+        if notes and lists[name] is newest:
+            manifest["notes"] = notes
+        if engine:
+            manifest["engine"] = engine
+        sign_list(out, (name,), manifest, seeds, pubs)
+        print(f"{name}: version {manifest['version']} signed again, {len(manifest['files'])} files unchanged; "
+              f"seq {seq}, {len(seeds)} signature(s)")
 
 
 def main():
@@ -162,6 +256,8 @@ def main():
     ap.add_argument("--new-key", action="store_true")
     ap.add_argument("--protect-key", action="store_true", help="protect the key file with a passphrase")
     ap.add_argument("--refresh", action="store_true", help="publish the current version again with a new seq/expires")
+    ap.add_argument("--allow-uncommitted", action="store_true",
+                    help="publish a folder with uncommitted or untracked files")
     ap.add_argument("--source", default=PLUGIN)
     ap.add_argument("--step", help="a folder of Biruni's code for manifest.*, the list that copies up to 0.5.0 read")
     ap.add_argument("--step-notes-ar", default="")
@@ -181,7 +277,7 @@ def main():
         except (OSError, crypto.CryptoError) as e:
             sys.exit(f"cannot read the key file {path}: {e}")
     pubs = [crypto.public_key(sd).hex() for sd in seeds]
-    for source in filter(None, (a.source, a.step)):
+    for source in filter(None, (a.source, None if a.refresh else a.step)):
         pinned, revoked = pinned_keys(source)
         if not pinned or pubs[0] != pinned[0]:
             sys.exit("the first key is not the one in version.py (UPDATE_KEY): Biruni would refuse the update")
@@ -190,21 +286,20 @@ def main():
                 sys.exit("a key that is in UPDATE_KEYS_REVOKED cannot sign")
             if pub not in pinned:
                 sys.exit("this key is not in version.py (UPDATE_KEYS): Biruni would refuse the update")
-    version = boot.folder_version(a.source)
     out = os.path.join(a.site, "updates")
+    notes = {k: v for k, v in (("ar", a.notes_ar), ("en", a.notes_en)) if v}
+    if a.refresh:      # the published file map again: --source gives the trusted keys only, --step nothing
+        return refresh(out, seeds, pubs, *pinned_keys(a.source), notes, a.engine)
+    for source in filter(None, () if a.allow_uncommitted else (a.source, a.step)):
+        bad = uncommitted(source)
+        if bad:
+            sys.exit(f"{len(bad)} uncommitted or untracked files in {source} would reach every user: "
+                     f"{', '.join(bad[:5])}. Commit or remove them (or --allow-uncommitted).")
+    version = boot.folder_version(a.source)
     (was_old, seq_old), (was_new, seq_new) = read_list(out, "manifest"), read_list(out, "latest")
     was = max(was_old, was_new, key=boot.parse_version)
-    if a.refresh and not was:
-        sys.exit("--refresh: nothing is published yet")
-    if was:
-        same = boot.parse_version(version) == boot.parse_version(was)
-        if a.refresh:
-            if not same:
-                sys.exit(f"--refresh publishes the published version again ({was}); this source says {version}")
-            if was_old and was_new and was_old != was_new and not a.step:
-                sys.exit(f"manifest.json names the step {was_old}: give its folder with --step, or publish a new version")
-        elif boot.parse_version(version) <= boot.parse_version(was):
-            sys.exit(f"version {version} is not newer than the published {was}: bump VERSION in version.py first")
+    if was and boot.parse_version(version) <= boot.parse_version(was):
+        sys.exit(f"version {version} is not newer than the published {was}: bump VERSION in version.py first")
     step = boot.folder_version(a.step) if a.step else ""
     if a.step:
         with open(os.path.join(a.step, "version.py"), encoding="utf-8") as f:
@@ -213,7 +308,6 @@ def main():
         if not boot.VERSION_RE.match(step) or boot.parse_version(step) >= boot.parse_version(version):
             sys.exit(f"the step ({step or 'no version'}) must be older than the version being published ({version})")
     seq = max(int(time.time()), seq_old + 1, seq_new + 1)     # always higher than before: a copy refuses a lower one
-    notes = {k: v for k, v in (("ar", a.notes_ar), ("en", a.notes_en)) if v}
     write_list(out, ("latest",) if a.step else ("latest", "manifest"), a.source, version, seq, seeds, pubs, notes, a.engine)
     if a.step:
         step_notes = {k: v for k, v in (("ar", a.step_notes_ar), ("en", a.step_notes_en)) if v}
