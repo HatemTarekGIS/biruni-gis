@@ -983,6 +983,13 @@ def set_value(f, i, v):
         f.SetFieldNull(i)
         return
     t = f.GetFieldType(i)
+    if t in (ogr.OFTDate, ogr.OFTDateTime, ogr.OFTTime) and isinstance(v, str):
+        f.SetFieldNull(i)
+        if v.strip():
+            f.SetField(i, v)
+            if not f.IsFieldSetAndNotNull(i):
+                raise ValueError(f"'{v}' is not a date")
+        return
     if isinstance(v, datetime.datetime):
         f.SetField(i, v.year, v.month, v.day, v.hour, v.minute, v.second + v.microsecond / 1e6, 0)
         return
@@ -1005,6 +1012,8 @@ def set_value(f, i, v):
                 return
             v = float(v)
         v = int(round(float(v)))
+        if t == ogr.OFTInteger and not -2 ** 31 <= v < 2 ** 31:
+            raise OverflowError(f"{v} does not fit a whole number field")
         if t == ogr.OFTInteger64:
             f.SetFieldInteger64(i, v)
         else:
@@ -1020,6 +1029,42 @@ def set_value(f, i, v):
         f.SetField(i, v if isinstance(v, str) else str(v))
         return
     f.SetField(i, v)
+
+
+def too_long(f, i, v, ref):
+    """The text does not fit its field. A shapefile counts bytes, the other formats characters."""
+    fd = f.GetFieldDefnRef(i)
+    if v is None or fd.GetType() != ogr.OFTString or fd.GetWidth() <= 0:
+        return False
+    text = str(v)
+    shp = ref.kind == "file" and ref.container.lower().endswith((".shp", ".dbf"))
+    return (len(text.encode("utf-8")) if shp else len(text)) > fd.GetWidth()
+
+
+class Losses:
+    """Values a tool could not write whole, counted per field and said at the end."""
+
+    def __init__(self):
+        self.bad = {}
+        self.cut = {}
+
+    def set(self, f, i, v, ref):
+        name = f.GetFieldDefnRef(i).GetName()
+        if too_long(f, i, v, ref):
+            self.cut[name] = self.cut.get(name, 0) + 1
+        try:
+            set_value(f, i, v)
+        except (ValueError, TypeError, OverflowError):
+            f.SetFieldNull(i)
+            self.bad[name] = self.bad.get(name, 0) + 1
+
+    def report(self):
+        for found, text in ((self.bad, tr("These values do not fit their field and were left empty (field: how "
+                                          "many): {list}")),
+                            (self.cut, tr("These texts are longer than their field and were cut (field: how many): "
+                                          "{list}"))):
+            if found:
+                _base.tool_warning(text.format(list=", ".join(f"{k}: {n}" for k, n in found.items())))
 
 
 def field_index(defn, name):
@@ -1099,21 +1144,21 @@ class Writer:
         self.defn = self.lyr.GetLayerDefn()
         self.tx = self.ref.kind == "gpkg" and self.ds.StartTransaction() == 0
         self.count = 0
+        self.losses = Losses()
 
     def add(self, values, geom=None):
         f = ogr.Feature(self.defn)
         for idx, v in zip(self.map, values):
             if idx >= 0:
-                try:
-                    set_value(f, idx, v)
-                except (ValueError, TypeError, OverflowError):
-                    f.SetFieldNull(idx)
+                self.losses.set(f, idx, v, self.ref)
         if geom is not None and self.defn.GetGeomType() != ogr.wkbNone:
             g = geom.Clone()
             if self.ct is not None:
                 g.Transform(self.ct)
             f.SetGeometry(geom_for_layer(g, self.lyr))
-        self.lyr.CreateFeature(f)
+        if self.lyr.CreateFeature(f) != 0:
+            fail(999999, tr("Row {n} could not be written to {name}. The output is incomplete.").format(
+                n=self.count + 1, name=self.ref.path))
         self.count += 1
         return f.GetFID()
 
@@ -1127,6 +1172,7 @@ class Writer:
         self.ds = None
         from ._base import note_output
         note_output(self.ref.path)
+        self.losses.report()
         return self.ref.path
 
 

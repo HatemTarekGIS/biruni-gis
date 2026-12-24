@@ -204,6 +204,10 @@ class _Base:
             if kind == "geom":
                 self._set_geom(f, arg, v, lyr)
             else:
+                # an UpdateCursor hands back the whole row: only a value the script changed is judged
+                if D.too_long(f, arg, v, self._src.ref) and D.get_value(f, arg) != v:
+                    name = f.GetFieldDefnRef(arg).GetName()
+                    raise RuntimeError(f"The row contains a bad value: the text is longer than field {name}")
                 try:
                     D.set_value(f, arg, v)
                 except (ValueError, TypeError, OverflowError) as e:

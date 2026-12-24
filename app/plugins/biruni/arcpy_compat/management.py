@@ -504,6 +504,7 @@ def _calc_rows(src, fn, field_index_or_names, ensure=None):
     srs = lyr.GetSpatialRef()
     sr = G.SpatialReference._from_osr(srs) if srs is not None else None
     tx = src.ref.kind == "gpkg" and ds.StartTransaction() == 0
+    cut = D.Losses()
     try:
         for fid in fids:
             f = lyr.GetFeature(fid)
@@ -517,8 +518,12 @@ def _calc_rows(src, fn, field_index_or_names, ensure=None):
                     cache["g"] = G.wrap(g.Clone(), sr) if g is not None and not g.IsEmpty() else None
                 return cache["g"]
             for idx, value in fn(f, geom).items():
+                if D.too_long(f, idx, value, src.ref):
+                    name = f.GetFieldDefnRef(idx).GetName()
+                    cut.cut[name] = cut.cut.get(name, 0) + 1
                 D.set_value(f, idx, value)
-            lyr.SetFeature(f)
+            if lyr.SetFeature(f) != 0:
+                fail(999999, tr("A row could not be written to {name}.").format(name=src.ref.path))
         if tx:
             ds.CommitTransaction()
             tx = False
@@ -528,6 +533,7 @@ def _calc_rows(src, fn, field_index_or_names, ensure=None):
     lyr.SyncToDisk()
     ds = None
     src.written()
+    cut.report()
 
 
 # (dataset, name a script asked for) -> the name the format really gave the field (a shapefile cuts it)
@@ -813,34 +819,56 @@ def Append(inputs, target, schema_type="TEST", field_mapping=None, subtype=None,
            match_fields=None, update_geometry=None, enforce_domains=None, feature_service_mode=None):
     tsrc = D.Source(target)
     tinfo = tsrc.info()
-    tnames = [fd.GetName().lower() for fd in tinfo["fields"]]
-    tables = [D.read_all(it, expression or None, target_srs=tinfo["srs"]) for it in _inputs(inputs)]
-    if str(schema_type or "TEST").upper() == "TEST":
-        for t in tables:
-            missing = [n for n in tnames if n not in {fd.GetName().lower() for fd in t["fields"]}]
-            if missing:
-                tool_warning(f"WARNING: fields {', '.join(missing)} are missing in the input; they are left empty")
+    tnames = [fd.GetName() for fd in tinfo["fields"]]
+    items = _inputs(inputs)
+    tables = [D.read_all(it, expression or None, target_srs=tinfo["srs"]) for it in items]
+    test = str(schema_type or "TEST").upper() == "TEST"
+    computed = {"shape_length", "shape_area", "shape_leng", "objectid", "fid"}  # the database keeps these
+    for t in tables:  # every input is checked before the first row is written
+        names = {fd.GetName().lower() for fd in t["fields"]}
+        missing = [n for n in tnames if n.lower() not in names and n.lower() not in computed]
+        extra = [fd.GetName() for fd in t["fields"] if fd.GetName().lower() not in
+                 {n.lower() for n in tnames} | computed]
+        if test and missing:
+            fail(466, tr("{name} does not have these fields of the target: {fields}. Nothing was appended. Use "
+                         "schema_type NO_TEST to leave them empty.").format(name=t["name"], fields=", ".join(missing)))
+        if extra:
+            tool_warning(tr("These fields of the input are not in the target and were not appended: {fields}").format(
+                fields=", ".join(extra)))
+        kind, wanted = t["geom_type"], tinfo["geom_type"]
+        if ogr.wkbNone not in (kind, wanted) and ogr.wkbUnknown not in (ogr.GT_Flatten(kind), ogr.GT_Flatten(wanted)) \
+                and O.dim_of_type(kind) != O.dim_of_type(wanted):
+            fail(466, tr("{name} holds another kind of shape than the target. Nothing was appended.").format(
+                name=t["name"]))
     ds, lyr = tsrc.write()
     defn = lyr.GetLayerDefn()
     tx = tsrc.ref.kind == "gpkg" and ds.StartTransaction() == 0
-    for t in tables:
-        mapping = [D.field_index(defn, fd.GetName()) for fd in t["fields"]]
-        for _fid, g, vals in t["rows"]:
-            f = ogr.Feature(defn)
-            for idx, v in zip(mapping, vals):
-                if idx >= 0:
-                    try:
-                        D.set_value(f, idx, v)
-                    except (ValueError, TypeError, OverflowError):
-                        f.SetFieldNull(idx)
-            if g is not None and defn.GetGeomType() != ogr.wkbNone:
-                f.SetGeometry(D.geom_for_layer(g, lyr))
-            lyr.CreateFeature(f)
-    if tx:
-        ds.CommitTransaction()
+    losses = D.Losses()
+    written = 0
+    try:
+        for t in tables:
+            mapping = [D.field_index(defn, fd.GetName()) for fd in t["fields"]]
+            for _fid, g, vals in t["rows"]:
+                f = ogr.Feature(defn)
+                for idx, v in zip(mapping, vals):
+                    if idx >= 0:
+                        losses.set(f, idx, v, tsrc.ref)
+                if g is not None and defn.GetGeomType() != ogr.wkbNone:
+                    f.SetGeometry(D.geom_for_layer(g, lyr))
+                if lyr.CreateFeature(f) != 0:
+                    fail(999999, tr("A row could not be appended to {name}. Rows appended before it: {n}").format(
+                        name=tsrc.ref.path, n=0 if tx else written))
+                written += 1
+        if tx:
+            ds.CommitTransaction()
+            tx = False
+    finally:
+        if tx:
+            ds.RollbackTransaction()
     lyr.SyncToDisk()
     ds = None
     tsrc.written()
+    losses.report()
     return tsrc.ref.path
 
 
