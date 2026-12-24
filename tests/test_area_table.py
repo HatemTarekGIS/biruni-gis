@@ -11,8 +11,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app", "plugins"))
 
-from qgis.core import (Qgis, QgsApplication, QgsFeature, QgsGeometry, QgsLayoutExporter, QgsLayoutItemMap,  # noqa: E402
-                       QgsProject, QgsVectorLayer)
+from qgis.core import (Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform,  # noqa: E402
+                       QgsDistanceArea, QgsExpression, QgsExpressionContext, QgsExpressionContextUtils, QgsFeature,
+                       QgsGeometry, QgsLayoutExporter, QgsLayoutItemMap, QgsProject, QgsVectorLayer)
 
 app = QgsApplication([], True)
 app.initQgis()
@@ -28,6 +29,10 @@ def check(ok, msg):
     print(("PASS " if ok else "FAIL ") + msg, flush=True)
     if not ok:
         FAILS.append(msg)
+
+
+def i_id(item):
+    return item.id() if hasattr(item, "id") else ""
 
 
 work = tempfile.mkdtemp(prefix="biruni_areas_")
@@ -63,6 +68,41 @@ for n in (6, 140, 700):
     if sample and n == 140:
         layout = products.subdivision_plan(parcels, project, purpose="report", lang="ar")
         QgsLayoutExporter(layout).exportToPdf(sample, settings)
+
+# beside the table the map is narrower: legend, scale bar and north arrow find their places again
+for lang in ("en", "ar"):
+    layout = products.subdivision_plan(parcels, project, purpose="report", lang=lang)
+    boxes = [(type(i).__name__[13:], i.sceneBoundingRect()) for i in layout.items()
+             if type(i).__name__ in ("QgsLayoutItemLegend", "QgsLayoutItemScaleBar") or i_id(i) == "north"]
+    hits = [(a[0], b[0]) for k, a in enumerate(boxes) for b in boxes[k + 1:] if a[1].intersects(b[1])]
+    check(len(boxes) == 3 and not hits, f"{lang}: {[b[0] for b in boxes]} do not cover each other: {hits}")
+
+# the column says m²: also in a project that shows acres, and in one that measures flat on Web Mercator
+truth = 600.0
+for units, ellipsoid, code in ((Qgis.AreaUnit.Acres, "EPSG:7030", "EPSG:32637"), (Qgis.AreaUnit.SquareMeters, "NONE", "EPSG:3857"),
+                               (Qgis.AreaUnit.SquareMeters, "NONE", "EPSG:32637")):
+    project.clear()
+    project.setCrs(QgsCoordinateReferenceSystem(code))
+    project.setEllipsoid(ellipsoid)
+    project.setAreaUnits(units)
+    lyr = QgsVectorLayer(f"Polygon?crs={code}&field=parcel_no:string", "Parcels", "memory")
+    g = QgsGeometry.fromWkt("POLYGON((500000 2700000,500020 2700000,500020 2700030,500000 2700030,500000 2700000))")
+    g.transform(QgsCoordinateTransform(QgsCoordinateReferenceSystem("EPSG:32637"), lyr.crs(), project))
+    f = QgsFeature(lyr.fields())
+    f.setGeometry(g)
+    lyr.dataProvider().addFeatures([f])
+    project.addMapLayer(lyr)
+    context = QgsExpressionContext(QgsExpressionContextUtils.globalProjectLayerScopes(lyr))
+    context.setFeature(next(lyr.getFeatures()))
+    e = QgsExpression(products.area_expression(lyr, project))
+    e.prepare(context)
+    e.setAreaUnits(project.areaUnits())
+    da = QgsDistanceArea()
+    da.setSourceCrs(lyr.crs(), project.transformContext())
+    da.setEllipsoid(ellipsoid)
+    e.setGeomCalculator(da)
+    got = e.evaluate(context)
+    check(abs(got - truth) < 1.0, f"{code}, {ellipsoid}: {got:.2f} m² (600)")
 app.exitQgis()
 print("ALL PASS" if not FAILS else f"{len(FAILS)} FAILED")
 sys.exit(1 if FAILS else 0)

@@ -11,13 +11,13 @@ from qgis.core import (Qgis, QgsCategorizedSymbolRenderer, QgsCoordinateTransfor
                        QgsLayoutMultiFrame, QgsLayoutObject, QgsLayoutPoint, QgsLayoutSize, QgsLayoutTable,
                        QgsMapRendererParallelJob, QgsMapSettings, QgsPalLayerSettings, QgsPointXY, QgsPrintLayout,
                        QgsProject, QgsProperty, QgsRasterLayer, QgsRendererCategory, QgsSingleSymbolRenderer,
-                       QgsSymbol, QgsTextBufferSettings, QgsVectorLayer, QgsVectorLayerSimpleLabeling)
+                       QgsSymbol, QgsTextBufferSettings, QgsUnitTypes, QgsVectorLayer, QgsVectorLayerSimpleLabeling)
 from qgis.PyQt.QtCore import QMetaType, QSize, Qt
 from qgis.PyQt.QtGui import QColor, QFont, QImage, QPainter
 
 from .. import metres
 from ..i18n import is_rtl, lang as ui_lang, tr
-from . import auto_layout
+from . import auto_layout, placement
 
 # ---- land use ----------------------------------------------------------------------------------------------
 # (keywords in English/Arabic, colour) - common planning colours; national standards come from palettes.py
@@ -234,8 +234,9 @@ def subdivision_plan(parcels, project=None, number_field=None, streets=None, wid
     num = f'"{number_field}"' if number_field else "$id"
     sym = QgsFillSymbol.createSimple({"color": "#FBF7EC", "outline_color": "#333333", "outline_width": "0.35"})
     parcels.setRenderer(QgsSingleSymbolRenderer(sym))
+    area = area_expression(parcels, project)
     # area as «600 م²» (or «600.5 م²»); the LRM keeps the number before the unit in a right-to-left line
-    _label_layer(parcels, f"{num} || '\\n' || '‎' || regexp_replace(format_number($area, 2), '\\\\.00$', '') "
+    _label_layer(parcels, f"{num} || '\\n' || '‎' || regexp_replace(format_number({area}, 2), '\\\\.00$', '') "
                           f"|| ' م²'", size=8)
     sides = _side_lines(parcels)
     project.addMapLayer(sides)
@@ -248,11 +249,11 @@ def subdivision_plan(parcels, project=None, number_field=None, streets=None, wid
         _label_layer(streets, expr, size=7.5, line=streets.geometryType() == Qgis.GeometryType.Line)
         layers.insert(0, streets)
     layout = auto_layout.build(project, purpose, layers=layers, title=title or tr("Subdivision plan"), lang=lang)
-    _areas_table(layout, parcels, number_field)
+    _areas_table(layout, parcels, number_field, lang)
     return layout
 
 
-def _make_room(layout, right_mm):
+def _make_room(layout, right_mm, lang=None):
     """Narrow the main map so a column of right_mm on the right side of the page stays free, and refit it."""
     mp = next((i for i in layout.items() if isinstance(i, QgsLayoutItemMap)), None)
     if mp is None:
@@ -265,12 +266,28 @@ def _make_room(layout, right_mm):
         extent = mp.extent()
         mp.attemptResize(QgsLayoutSize(r.width() - over, r.height()))
         mp.zoomToExtent(extent)
-    for item in layout.items():                          # legends/boxes that sat in that column move left of it
-        if item is not mp and hasattr(item, "positionWithUnits") and type(item).__name__ in (
-                "QgsLayoutItemLegend", "QgsLayoutItemScaleBar"):
-            p = item.positionWithUnits()
-            if p.x() + item.rect().width() > page_w - right_mm:
-                item.attemptMove(QgsLayoutPoint(max(5, page_w - right_mm - item.rect().width() - 4), p.y()))
+    # the legend, scale bar and north arrow find their places again: moved one by one they landed on each other
+    kinds = {"QgsLayoutItemLegend": "legend", "QgsLayoutItemScaleBar": "scale"}
+    items = [(kinds.get(type(i).__name__) or "north", i) for i in layout.items()
+             if type(i).__name__ in kinds or (isinstance(i, QgsLayoutItemPicture) and i.id() == "north")]
+    items.sort(key=lambda pair: ("legend", "scale", "north").index(pair[0]))
+    placement.place(mp, items, rtl=is_rtl(lang) if lang else is_rtl(), layers=mp.layers() or None)
+
+
+def area_expression(parcels, project):
+    """The expression of a parcel's area in m². ``$area`` alone is in the project's area unit, and flat (Web
+    Mercator's own, 20 % too large at Riyadh) in a project that measures without an ellipsoid."""
+    if (project.ellipsoid() or "NONE").upper() != "NONE":
+        factor = QgsUnitTypes.fromUnitToUnitFactor(project.areaUnits(), Qgis.AreaUnit.SquareMeters)
+        return "$area" if factor == 1.0 else f"($area * {factor!r})"
+    crs, extent = parcels.crs(), parcels.extent()
+    unit = metres.grid_unit(crs, extent, tolerance=metres.DRAWING) if crs.isValid() else 1.0
+    if unit is not None:
+        return "area($geometry)" if unit == 1.0 else f"(area($geometry) * {unit * unit!r})"
+    work = metres.work_crs(crs, extent)
+    if not crs.authid() or not work.authid():
+        return "$area"
+    return f"area(transform($geometry, '{crs.authid()}', '{work.authid()}'))"
 
 
 def _area_columns(layout, parcels, number_field):
@@ -283,7 +300,7 @@ def _area_columns(layout, parcels, number_field):
     from qgis.core import QgsLayoutTableColumn  # noqa: PLC0415
 
     area = QgsLayoutTableColumn(tr("Area (m²)"))
-    area.setAttribute("round($area, 2)")
+    area.setAttribute(f"round({area_expression(parcels, layout.project())}, 2)")
     table.setColumns(table.columns() + [area])
     table.setMaximumNumberOfFeatures(10 ** 6)
     table.setHeaderMode(QgsLayoutTable.HeaderMode.AllFrames)
@@ -309,14 +326,14 @@ def _frames_needed(layout, parcels, number_field, first_h, next_h):
     return max(1, table.frameCount())
 
 
-def _areas_table(layout, parcels, number_field):
+def _areas_table(layout, parcels, number_field, lang=None):
     """Every parcel is listed: what the column beside the map does not hold goes in columns on further pages."""
     page = layout.pageCollection().page(0).pageSize()
     pw, ph = page.width(), page.height()
     first_h, next_h = min(160, ph - 50), ph - 20
     count = _frames_needed(layout, parcels, number_field, first_h, next_h)
     table = _area_columns(layout, parcels, number_field)
-    _make_room(layout, 50)
+    _make_room(layout, 50, lang)
     per_page = max(1, int((pw - 10) // 45))
     for i in range(count):
         frame = QgsLayoutFrame(layout, table)
