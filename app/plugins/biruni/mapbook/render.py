@@ -21,7 +21,7 @@ from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, Qgs
 from qgis.PyQt.QtCore import QSize, Qt
 from qgis.PyQt.QtGui import QColor, QFont, QFontMetricsF
 
-from .. import i18n
+from .. import i18n, metres
 from .. import mapsheet as MS
 from . import book as B
 from . import pages as P
@@ -244,7 +244,7 @@ def page_features(layer, page, crs, fields, limit=50, project=None):
 def _filter_expression(layer, page, crs, project):
     poly = page.polygon()
     poly.transform(QgsCoordinateTransform(crs, layer.crs(), project))
-    return f"intersects($geometry, geom_from_wkt('{poly.asWkt(3)}'))"
+    return f"intersects($geometry, geom_from_wkt('{poly.asWkt(metres.decimals_for(layer.crs()))}'))"
 
 
 def name_index(book, page_list, crs, project):

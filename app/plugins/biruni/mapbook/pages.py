@@ -218,7 +218,7 @@ def fit_pages(items, paper, orientation="auto", scale_mode="best", fixed_scale=0
         frame_for(p, paper, grid)
         if geom.type() == Qgis.GeometryType.Polygon:
             simple = geom if geom.constGet().nCoordinates() <= 400 else geom.simplify(max(w, h) / 400.0)
-            p.core = simple.asWkt(3)
+            p.core = simple.asWkt(8)   # enough for degrees too
         pages.append(p)
     return pages
 
@@ -381,7 +381,7 @@ def grid_pages(cover, paper, landscape, scale, overlap=0.0, grid=True, fewest=Tr
     for r, c, rect in cells:
         ctr = rect.center()
         p = Page(ctr.x(), ctr.y(), W, H, 0.0, scale, landscape, key=f"{r},{c}", row=r, col=c,
-                 core=QgsGeometry.fromRect(rect).asWkt(3))
+                 core=QgsGeometry.fromRect(rect).asWkt(8))
         pages.append(p)
     return pages, method, plain
 

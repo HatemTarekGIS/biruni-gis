@@ -12,8 +12,7 @@ import math
 import os
 import re
 
-from qgis.core import (QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsDistanceArea,
-                       QgsFeature, QgsGeometry, QgsLayoutExporter, QgsLayoutFrame, QgsLayoutItemLabel,
+from qgis.core import (QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeature, QgsGeometry, QgsLayoutExporter, QgsLayoutFrame, QgsLayoutItemLabel,
                        QgsLayoutItemLegend, QgsLayoutItemManualTable, QgsLayoutItemMap, QgsLayoutItemMapGrid,
                        QgsLayoutItemPage, QgsLayoutItemPicture, QgsLayoutItemScaleBar, QgsLayoutItemShape,
                        QgsLayoutMeasurement, QgsLayoutPoint, QgsLayoutSize, QgsLayoutTableColumn, QgsPalLayerSettings,
@@ -22,7 +21,7 @@ from qgis.core import (QgsApplication, QgsCoordinateReferenceSystem, QgsCoordina
 from qgis.PyQt.QtCore import QRectF, Qt
 from qgis.PyQt.QtGui import QColor, QFont
 
-from . import i18n
+from . import i18n, metres
 from .extent_check import has_area, has_place, with_room
 from .i18n import tr
 
@@ -82,22 +81,48 @@ def _signed_area(pts):
                for k in range(len(pts))) / 2
 
 
+def sheet_parcel(geom, crs, map_crs, context=None):
+    """The parcel and the one system its sheet is drawn and measured in (table, grid, map and the printed name):
+    the map's own when it is true to scale where the parcel is, else the parcel's own, else the UTM zone."""
+    if crs is None or not crs.isValid():
+        return QgsGeometry(geom), crs
+    tc = context or QgsProject.instance().transformContext()
+
+    def moved(target):
+        g = QgsGeometry(geom)
+        if target != crs:
+            g.transform(QgsCoordinateTransform(crs, target, tc))
+        return g
+
+    base = map_crs if map_crs is not None and map_crs.isValid() else crs
+    for target in (base, crs):
+        g = moved(target)
+        if metres.grid_unit(target, g.boundingBox()) is not None:
+            return g, target
+    work = metres.work_crs(base, moved(base).boundingBox())
+    return moved(work), work
+
+
 def corner_rows(geom, crs, arabic=False):
-    """Rows (no, x, y, side to next, bearing) and the totals (perimeter, area)."""
+    """Rows (no, x, y, side to next, bearing) and the totals (perimeter and area, always in metres). ``geom`` is
+    in the system of the sheet (see ``sheet_parcel``)."""
     pts = polygon_corners(geom)
-    da = QgsDistanceArea()
-    da.setSourceCrs(crs, QgsProject.instance().transformContext())
-    da.setEllipsoid(crs.ellipsoidAcronym() or "EPSG:7030")
-    projected = not crs.isGeographic()
+    valid = crs is not None and crs.isValid()
+    # sides read off the coordinates are ground lengths only where the grid is true to scale
+    unit = metres.grid_unit(crs, geom.boundingBox()) if valid else 1.0
+    geographic = valid and crs.isGeographic()
     rows = []
     perimeter = 0.0
     for k, p in enumerate(pts):
         q = pts[(k + 1) % len(pts)]
-        side = math.hypot(q.x() - p.x(), q.y() - p.y()) if projected else da.measureLine(p, q)
+        side = math.hypot(q.x() - p.x(), q.y() - p.y()) * unit if unit else \
+            metres.length_m(QgsGeometry.fromPolylineXY([QgsPointXY(p), QgsPointXY(q)]), crs)
         perimeter += side
-        fmt = "{:.3f}" if projected else "{:.7f}"
-        rows.append([str(k + 1), fmt.format(p.x()), fmt.format(p.y()), f"{side:.2f}", dms_text(bearing_deg(p, q))])
-    area = geom.area() if projected else da.measureArea(geom)
+        fmt = "{:.7f}" if geographic else "{:.3f}"
+        bearing = math.degrees(metres.measure(crs).bearing(QgsPointXY(p), QgsPointXY(q))) % 360 if geographic \
+            else bearing_deg(p, q)
+        rows.append([str(k + 1), fmt.format(p.x()), fmt.format(p.y()), f"{side:.2f}", dms_text(bearing)])
+    area = geom.area() * unit * unit if unit else metres.area_m2(geom, crs)
     if arabic:
         rows = [[digits(c, True) if k == 0 else ltr(digits(c, True)) for k, c in enumerate(r)] for r in rows]
     return pts, rows, perimeter, area
@@ -154,7 +179,8 @@ def _box(layout, rect, fill="#FFFFFF", stroke="#1E252B", width=0.35):
 
 
 def corners_layer(pts, crs, name, arabic=False):
-    lyr = QgsVectorLayer(f"Point?crs={crs.authid()}&field=no:integer&field=label:string", name, "memory")
+    lyr = QgsVectorLayer("Point?field=no:integer&field=label:string", name, "memory")
+    lyr.setCrs(crs)   # not by name: a work system may have none
     feats = []
     for k, p in enumerate(pts):
         f = QgsFeature(lyr.fields())
@@ -278,6 +304,7 @@ def build_layout(project, opt):
     parcel_layer = None
     if opt.parcel is not None:
         geom, pcrs = opt.parcel
+        geom, pcrs = sheet_parcel(geom, pcrs, project.crs())
         corner_pts, rows, perimeter, area = corner_rows(geom, pcrs, ad)
         parcel_layer = corners_layer(corner_pts, pcrs, tr("Corners - {name}").format(name=name), ad)
 
@@ -292,16 +319,17 @@ def build_layout(project, opt):
                               -grid_pad - (8 if corners else 0))
     mp.attemptMove(QgsLayoutPoint(inner.x(), inner.y()))
     mp.attemptResize(QgsLayoutSize(inner.width(), inner.height()))
-    mp.setCrs(project.crs())
+    # one system on the whole sheet: the parcel's table decides it when the map's own cannot give true numbers
+    sheet_crs = parcel_layer.crs() if parcel_layer is not None and parcel_layer.crs().isValid() else project.crs()
+    mp.setCrs(sheet_crs)
     extent = opt.extent
     if not has_area(extent):
         extent = _layers_extent(project)
     if parcel_layer is not None:
-        t = QgsCoordinateTransform(parcel_layer.crs(), project.crs(), project)
-        pe = t.transformBoundingBox(parcel_layer.extent())
-        extent = pe
+        t = QgsCoordinateTransform(parcel_layer.crs(), sheet_crs, project)
+        extent = t.transformBoundingBox(parcel_layer.extent())
     if has_place(extent):   # one point or a straight line gets a window around it
-        e = with_room(extent, geographic=project.crs().isGeographic())
+        e = with_room(extent, geographic=sheet_crs.isGeographic())
         e.scale(1.15)
         mp.zoomToExtent(e)
     if opt.scale:
@@ -389,7 +417,7 @@ def build_layout(project, opt):
 
     bottom = panel.bottom() - 4
     # details at the bottom of the panel
-    crs = project.crs()
+    crs = sheet_crs
     details = [tr("Coordinate system: {crs}").format(crs=crs.description() + (f" ({crs.authid()})"
                                                                               if crs.authid() else "")),
                tr("Date: {d}").format(d=ltr(digits(dt.date.today().strftime("%d/%m/%Y"), True)) if ad
@@ -413,7 +441,9 @@ def build_layout(project, opt):
 
     # corner table (when a parcel is given)
     if rows:
-        heads = [tr("Point"), tr("X / Easting"), tr("Y / Northing"), tr("Side (m)"), tr("Bearing")]
+        feet = sheet_crs.mapUnits() in (Qgis.DistanceUnit.Feet, Qgis.DistanceUnit.FeetUSSurvey)
+        heads = [tr("Point"), tr("X / Easting (ft)") if feet else tr("X / Easting"),
+                 tr("Y / Northing (ft)") if feet else tr("Y / Northing"), tr("Side (m)"), tr("Bearing")]
         if rtl:
             heads = list(reversed(heads))
             rows = [list(reversed(r)) for r in rows]

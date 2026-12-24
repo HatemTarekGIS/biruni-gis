@@ -14,6 +14,7 @@ from qgis.core import (Qgis, QgsCategorizedSymbolRenderer, QgsCoordinateTransfor
 from qgis.PyQt.QtCore import QMetaType, QSize, Qt
 from qgis.PyQt.QtGui import QColor, QFont, QImage, QPainter
 
+from .. import metres
 from ..i18n import is_rtl, lang as ui_lang, tr
 from . import auto_layout
 
@@ -159,22 +160,31 @@ def topographic_map(dem, project=None, interval=0.0, title=None, lang=None, purp
 def _side_lines(parcels):
     """Each parcel side as a line with its length (m), for labels along the sides."""
     crs = parcels.crs()
-    out = QgsVectorLayer(f"LineString?crs={crs.authid()}", tr("Side lengths"), "memory")
+    unit = metres.grid_unit(crs, parcels.extent(), tolerance=metres.DRAWING) if crs.isValid() else 1.0
+    places = metres.decimals_for(crs)   # 3 decimals of a degree would join sides 100 m apart
+    ground = None if unit else metres.measure(crs)
+    out = QgsVectorLayer("LineString", tr("Side lengths"), "memory")
+    out.setCrs(crs)
     out.dataProvider().addAttributes([QgsField("length", QMetaType.Type.Double)])
     out.updateFields()
     seen, feats = set(), []
     for f in parcels.getFeatures():
         g = f.geometry()
+        if g.isNull() or g.isEmpty():
+            continue
         for ring in (g.asMultiPolygon() if g.isMultipart() else [g.asPolygon()]):
             pts = ring[0] if ring else []
             for a, b in zip(pts, pts[1:]):
-                key = tuple(sorted(((round(a.x(), 3), round(a.y(), 3)), (round(b.x(), 3), round(b.y(), 3)))))
+                key = tuple(sorted(((round(a.x(), places), round(a.y(), places)),
+                                    (round(b.x(), places), round(b.y(), places)))))
                 if key in seen or a == b:
                     continue
                 seen.add(key)
                 nf = QgsFeature(out.fields())
-                nf.setGeometry(QgsGeometry.fromPolylineXY([a, b]))
-                nf.setAttributes([round(a.distance(b), 2)])
+                side = QgsGeometry.fromPolylineXY([a, b])
+                nf.setGeometry(side)
+                nf.setAttributes([round(a.distance(b) * unit if unit else ground.convertLengthMeasurement(
+                    ground.measureLine(a, b), Qgis.DistanceUnit.Meters), 2)])
                 feats.append(nf)
     out.dataProvider().addFeatures(feats)
     sym = QgsSymbol.defaultSymbol(out.geometryType())
