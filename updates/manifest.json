@@ -1,5 +1,5 @@
 {
-"expires": 1802011347,
+"expires": 1802013985,
 "files": {
 "__init__.py": [
 "daa72be6b7bc917c4355db40e16293ec753394afd11c6dc34c36f25bfb6e30cd",
@@ -22,12 +22,12 @@
 30653
 ],
 "add_data/detect.py": [
-"e5f205841e57428efad605e49ef87aa1f496677c5348e47d9627359e94506525",
-29495
+"78bde93346c70c535398b809c346ee3cf018c9ec450746f4c85e0ec7502214a9",
+31990
 ],
 "add_data/dialog.py": [
-"bc83d10cc4d59f0a02a02fdf842b7c2c194c5205ee5a492e2ba33aa29c2f256c",
-49293
+"c80508edf72d940481d6133e9836762d1e56a973876658e9a13957759890db69",
+49727
 ],
 "add_data/kinds.py": [
 "cc0cc22481d0a0d4dc4d5d6a2056adf679f6ecb3ca262dfd5dd32c040bada0b8",
@@ -66,12 +66,12 @@
 22613
 ],
 "algorithms/clean_table.py": [
-"96b52f3cefffeaeacd579b79449e38b2f463c67c2f6fd23c6a7314b8d1169fe0",
-28165
+"ecb36313a2550ff3bf279d5e53090a90dfb6c2e27d4f663f579ef888069ad325",
+28298
 ],
 "algorithms/compare_layers.py": [
-"0189f41aa87785f78bb7945b4a0937d1207947a5704e5accf6010cb056e9b033",
-22974
+"31992d277b76c732831aab495f7e4e94781771e75f4c3190fd8ef89ac0c0e7ca",
+22463
 ],
 "algorithms/convert_dates.py": [
 "5232e736aa229be7a36f337d5f0610921a30b499d6e240c83ba4abf6e92dbcf2",
@@ -86,8 +86,8 @@
 39223
 ],
 "algorithms/dem_derivatives.py": [
-"1a3fddfc9e2800905c6d788b6f09600b578a5d353109363252776f728865be82",
-24970
+"4ca7506be6790cad435b6597608c13a55e2bedf5eaa21c8a12e753abc49c5fe9",
+30767
 ],
 "algorithms/eudr_check.py": [
 "5949c3fa625d39ec19f26c51946752f4543db7139993d2cb30ac5722eeba2f86",
@@ -110,20 +110,20 @@
 5326
 ],
 "algorithms/field_to_finish.py": [
-"2abbdd3b906a14f7856d96c323310ccd08f793e26e489e403b891cd279bb5b32",
-23739
+"d44e316ad459a0d0d95a2deaf4f86176507785bbb303034cfe271c5cb28d4014",
+25626
 ],
 "algorithms/fix_text_encoding.py": [
-"9db272b7c2b20babc5086ed50a4fe5e10e25cb950f548d37e90701253dfe0e37",
-12832
+"170b44db7c7bccf4d801fcbc53dd1ce369bbcca9ba5210392bd681572a70b83b",
+13444
 ],
 "algorithms/four_colors.py": [
 "b4f78a2e409e841e0a897c962ee5a335471bcbfb34a75c58b1d028df16eaa8f5",
 10232
 ],
 "algorithms/geometry_attributes.py": [
-"54455470a3e71e32d8cc49a51519bbaef87c77a2c9a2f51bcb58ac0370656baf",
-8267
+"3c68d21f5842b6504b7e57328fcf33b6871efc98eca3538ec9b77382c73029a0",
+9698
 ],
 "algorithms/georef_pdf.py": [
 "fc94a0791f241634a683532fbcd4fc94efbf52c5e61711384a0bb8e3d05027f5",
@@ -134,16 +134,16 @@
 24271
 ],
 "algorithms/ground_grid.py": [
-"2bb43282a871b9514d18dd763696dcf8b6107496f1e2ebefc4ab0ffdf3d2db7d",
-26254
+"19951d5a7a0238e983de4e2238e661d260c9ad047b0611fa9fd432652a96ef9a",
+28359
 ],
 "algorithms/guess_crs.py": [
-"aeb5a09557e7785034a6cace4c3a499373453f3c1d6dada8bdf4a55d60ff761e",
-34951
+"6aed9063e48f168041a531b509c2b4d654bffb7628e759b12dc659c5ab2a8b8d",
+35005
 ],
 "algorithms/helmert_transform.py": [
-"3009fb8152c183b1c93662a543ca8fc330e1ec9b094e26401132ce791aa9a785",
-6951
+"5b549abbec95c279e182a0d4eea637706fadbff81e53c05f5c73631809aaa153",
+7927
 ],
 "algorithms/hydrology.py": [
 "152187ecc1ffda027210903c7f42ffa94c3b13bf4ec38c5f90f1b539f51302ae",
@@ -162,12 +162,12 @@
 14870
 ],
 "algorithms/landxml.py": [
-"46b26f6b55efc4929387e8674ed6778818e5a3cecfce6b0ec7013962a2dc5468",
-28678
+"56f7f1e0fb0b7cf97a20fcf515ea1e1f27f704f8041838fd8b00f4a679a13788",
+30971
 ],
 "algorithms/lines_to_plots.py": [
-"c28909c283de9339327653d9a7e67551a0ddf50cdae643b68c27772e2dcfbd4f",
-25171
+"6366ed9c85774cf16ef8e73466495c04f3bf8df656acf8c16b20193ca6220f5d",
+25796
 ],
 "algorithms/live_qr.py": [
 "5b7ff74b4589ad34b81c5a557124763444dcd1bda757a0da7164f8a40bb69808",
@@ -218,16 +218,16 @@
 14334
 ],
 "algorithms/parcel_atlas.py": [
-"0fa2fed48ae56169cee7ab61be9c2b7533948d5483781269b14bb6e549bd2a35",
-22040
+"4d6993fbc5868fad0b72b4491d68b58c66e97951e34b68d56ac38d1eae42f911",
+21803
 ],
 "algorithms/parcel_bundle.py": [
-"77a38a0b9a09f3f6c5d0105c5e0847f0374a799bda9f70b0344065da64af9d8b",
-29988
+"be906bad57522a2d55d5f63f5488d796709900ae20da0af328dd1ea114367d6b",
+30669
 ],
 "algorithms/parcel_description.py": [
-"34256b9673ebad09bf43f196b90986f1a69add0fd0f681f1b4618c7494cbb2a6",
-36680
+"2437ed6de08d119bc4c3699f15519a19d1e5ebe69bf76d39330382818e9ee040",
+37336
 ],
 "algorithms/parcel_geometry.py": [
 "7861a0f4c6b930de80b8aa539e82f223d23441111696b14a79cccde01023ceca",
@@ -238,8 +238,8 @@
 14959
 ],
 "algorithms/point_cloud.py": [
-"662b48477fb28bd915c0de696dcf83d17ff64f97f98357161d2486d47f26c38a",
-65925
+"23fcbdd0f49763aa22ebd077768f9bf44cebe994941bf4de93cf90764579d1c4",
+66823
 ],
 "algorithms/quantities.py": [
 "fdd5793415274fb5b3c927644228efc9d2964118827ee4472b62d68e15ee13ef",
@@ -258,16 +258,16 @@
 8092
 ],
 "algorithms/setback_check.py": [
-"c22bc86fb66f96e3e97ed60da1b0beaf51aaf4d8f9d6fa1eca5359418940250a",
-23169
+"b2446b20fbaa509e82789b448de618643b1ba740806d8b29e688bddb64589f1d",
+23722
 ],
 "algorithms/spell_values.py": [
 "85b9d49424d631a1bbd6f3c8a125a9247fe491e9c46465a5b5f3d27de4984392",
 16655
 ],
 "algorithms/ss_autocorr.py": [
-"92c2dade88c5d4fc1a55fe80d0eb88a281dc6ffdbe2a6bafadba7064a009c145",
-93777
+"af703718961a836a1abdfe818f2a9cb331a6e49fd795569e5be21a12a96fcac0",
+96564
 ],
 "algorithms/ss_points.py": [
 "e6958f2d08532819be6061ac1a1f4a6a2448111154654cb078b99a45c18f7a4e",
@@ -278,40 +278,40 @@
 33351
 ],
 "algorithms/subdivide_polygon.py": [
-"b0e0fd2b63486220a36578868132be1af3f67058c168f67ed2588c4c40d0b1fa",
-10503
+"edc21da1fabaf2b87d6a5ddab0c7cfadb987dc3aa390fefc9d3460542611b8bb",
+10236
 ],
 "algorithms/survey_fieldbook.py": [
-"6ea788df5654727995eebb215110dde31780e70cdc33f79c915fe7cd88e102fe",
-8590
+"e136900a145ec6f084ea5434c6459212181cf43ecebe0d9a396f7f5ff997460e",
+9271
 ],
 "algorithms/terrain_style.py": [
-"6223d4ac6a7413720f629bde753bd9362ced9dbc2ab24b759ae4d78ccaaade0b",
-9277
+"ae1b88d64496bb1200a1d7f63d51862ef870d0bc976afcae0972ae211f156f99",
+9196
 ],
 "algorithms/topology_check.py": [
 "22a26b9dd36c16c9c7a3b11bf30461cd2fa7cb947a61422467f4a613dc0e99ff",
 9628
 ],
 "algorithms/traverse.py": [
-"9c438bc381648c3b03b4331cf1d530acd47ead4ecfa9d2567ebdce8264621c6c",
-8685
+"ac358a72851f3867d000309ebf02702df56be64ab208ba1ce3db895220bed398",
+9747
 ],
 "algorithms/whatsapp_locations.py": [
-"dc79d2f516c34b59a95f51363ea6f0853a77b964b7b262639d8d1bba532de2f4",
-27360
+"62ee0f3c6d33654ad00adaf2c5e578f29980ca6d5124eb78239d82fa49b31be2",
+29121
 ],
 "algorithms/whitebox_hydro.py": [
-"a6fe378e4a6a4c1c644d7a1bce39e3c4976a960d52ba6eb430194a77a0cb8d68",
-26005
+"2cd0846c4235879e063a439409102ef79d3f648be698c11d22aaff0f2a30defd",
+30233
 ],
 "arabic_labels.py": [
 "841523f6adc6665343e025fa1b8bb88a1af07b085f0ee15bd2b76e20dc7a1441",
 1455
 ],
 "arabic_text.py": [
-"3d107ad348f03204c064c6efd92c8d7670e00c1f813f102b7b8bd7fdf34c2b01",
-36736
+"1363bb4f04d76b84206d71f3d6e0a27d1bbcaef05490556883e0639486fd7998",
+37279
 ],
 "arcgis/__init__.py": [
 "e170edc604f0775fb63cb1923643a180168cd0ee1a570e2239426a9d4f54ebb3",
@@ -446,8 +446,8 @@
 5758
 ],
 "arcpy_compat/sa.py": [
-"5a69ba26a7804bf0be4a54a8c48e7b312fd60e57f5725f6acb02ef70e744aa20",
-26971
+"badca7fb4d950bdc76adcd2b07d3fac519110d11de6c2d83ff74f2717dca7f12",
+26903
 ],
 "astrolabe/__init__.py": [
 "f8991477c66cdd3f88a2f3248ead8142f9ce40477344cd980c79ef113dd6f64c",
@@ -466,8 +466,8 @@
 12884
 ],
 "astrolabe/layers.py": [
-"6734b6c23044dd0c11b5da13fb75e10db980032b464e4fbddc84a53d07af3872",
-12645
+"031984f535f7dbe462fdc5b6e926e7bb3a789af7fd3c42b72e56e1525b42f36a",
+12927
 ],
 "autosave.py": [
 "eb838d9b0956d13c7edde617ba4891cc8dc5f6e8a44e3ae36d6c2cecb86c6395",
@@ -546,12 +546,12 @@
 6692
 ],
 "calendars.py": [
-"6ea2504fa0db3a7b10976b9fdc227fbd73e714703c717fd0376810a4b48c10ce",
-15681
+"ca18499aec738f100b31d31a2b647e65f98787eca3e205022901137d63d1cf40",
+16087
 ],
 "cartography.py": [
-"672230c01cf3d2205e8d705b02c2d4dce7ace23e7da0a9049f55a952d0f8d6e7",
-24023
+"0f5a7b6a1c4bd5693d3fcf2fd4bb78196f11f13aa6577c1a3db37a80fc219bb8",
+24473
 ],
 "centering.py": [
 "99287d5f74b760231fde9ff86c7792d7fd03d99ef9831d53652f1a335bbfbe82",
@@ -650,8 +650,8 @@
 33204
 ],
 "crs_doctor.py": [
-"dffad7b2fd6ed2e98d3b9f2e56eb2872c8f73b0189c5ba825aeeb1ebe87bb381",
-21448
+"d7a94e78ce4abac7f8572aff1b0cb44c1779da22aa11251b3ca1799e2337731c",
+22679
 ],
 "dashboard/SPEC.md": [
 "05fd93090dc0cfc7398ca0d593b02dc4dd7b7a12d981fda94e0b87cd345e26f6",
@@ -870,8 +870,8 @@
 15467
 ],
 "dem_derivatives_ui.py": [
-"71cb3b766304ca7f5a49f460e5f1ac5d1cd9daaaa4ae94a4794f2c5c68c36be3",
-19020
+"6c220b9ba7921f5b021df7c0255f11e8f4078ac549b1f456bdad516cdd40736b",
+19247
 ],
 "devtools.py": [
 "f6358e9c0df970bf4d678ce908cae5521362a32a56259373d2823e8363d9a727",
@@ -938,12 +938,12 @@
 6754
 ],
 "editing/construct.py": [
-"a802ab797f8b49af2b2b644917d2b78d7f7f204294d82ca9b03e1c288ac7223f",
-52257
+"5a3300ebfaecde027f4016a669fb03a9580c2dc87e3d438abf0abddcdcea437d",
+57288
 ],
 "editing/create_pane.py": [
-"f5d555fd8536ce91e71bcee8c7eb372b8811ed8ea1d2018b8cd2f798ec0c9f7e",
-25205
+"14ec7af008f172f3b30a6fe1d4b0b4f1ef9c052562f8b667368730b37ad17075",
+26333
 ],
 "editing/entry.py": [
 "df5d0d65cd4f2bbd25313d26a56b566c968caa1d37fad81d654b1981d21da170",
@@ -953,21 +953,25 @@
 "f7ad8a21399b4e42dc2fc9d7112e68baae4247530e514a8fc2346fa0ce3b8be7",
 6879
 ],
+"editing/ground.py": [
+"95c04f7fb56bdbd00582ea6fb8a4dc7510ac36bf9f474ea93d45efe8acbf7b41",
+2905
+],
 "editing/hud.py": [
-"0780bdab09a4520d113f0803261d1f92e580d97e1fb074063553a4c1cdb0fc2e",
-8658
+"0579551f78e32ea04041cd67460834b3f9d5834f29ff0d6243d3daadd4a9018d",
+8732
 ],
 "editing/modify_geom.py": [
 "fd73384aaffd46b9686889f718948c51b3ea069a2e452d3195fea681cb9386a9",
 37150
 ],
 "editing/modify_pane.py": [
-"1e455226f91f1dd5e47aa958cab2a7fdc5a935b83259ffbd4036dea91d17859d",
-49370
+"1412477225fb490390347ffc191dbde2f70bd491b6b9e0fc32b07ce5f09ac280",
+49716
 ],
 "editing/modify_tools.py": [
-"6ea31d496f084ce769b11dd268b88c65a0fd95e94710f96092c2394297be5d03",
-46567
+"0d55aeab9431a33729c9d2ef62f2ad89f816baaff62bb2c1c59e62a23e9f6b05",
+48743
 ],
 "editing/review_save.py": [
 "974df2d1b5479cd4bedda24e998ad0c1317f7409ba68800ed3e2b21fe5817293",
@@ -1638,8 +1642,8 @@
 9800
 ],
 "geoai/ui.py": [
-"cebbea45fd130909ca41720af6527df58dbbbba9826e538437aa27f57e072f35",
-17761
+"57c8ad14f0e1794331ffa7adbd43087294091590f3cd54fce39f21f93c51078d",
+17832
 ],
 "georef_pdf_ui.py": [
 "da8d4b859c954ade3c16e50bc102e9ffc634997eb446e7f152517b6a9dd0ce76",
@@ -1666,8 +1670,8 @@
 640
 ],
 "gnsspp/dialog.py": [
-"eabf2ba738947a4c96916d6c3aa21495b0f855a8ec8d481a4eb1c6cc48d409df",
-32078
+"fa9ef20486f4ca2092f1d94c3df27cd47afe62b3583566b16f26fa4ff27f807b",
+36829
 ],
 "gnsspp/gtime.py": [
 "f62c9ef6d2d25b5454718b3928e37546b771217c38a677aa89b9eda54938c5cd",
@@ -1694,8 +1698,8 @@
 7963
 ],
 "gnsspp/solve.py": [
-"d744c1416fc4f53b06c25ab7a4bd01bb6a59e889c604233c16e37fba80b27b26",
-23936
+"60ce3a33a42e641061710c90839aeab0133e51f7f8dc7e1d61dda01540dc4214",
+26060
 ],
 "gps/__init__.py": [
 "e47fbd2dabb758391cc6854934b8918f920010a86c084a5ef7fe4644eb4e999a",
@@ -1786,32 +1790,32 @@
 7907
 ],
 "i18n/ar.json": [
-"87b88cd0cab8c4bcce97d7d74c221e7ed31f2cee925417f0b65cd31eddde1456",
-1461451
+"69ff9776170ed9749ae0d89ed117b950a2862f4634db5ff4cb8768929c409301",
+1479449
 ],
 "i18n/es.json": [
-"788ddcbac1622db5e1d986345d836aa565de46be3d7546c31110c320e9cd51e0",
-1224126
+"65a7b874a288540fcd5e1154c9e2211ca71037f85d60951b4ef2a2d40cbe5619",
+1239134
 ],
 "i18n/fa.json": [
-"48bfb8b03c8244dad32ad0519dc937e7957489841bf32b1c9741e30ca62140ae",
-1506393
+"03b2b5aba1aaf7768f66436f714c3a879979000e5faea37b98badf2a6a6eff9b",
+1524772
 ],
 "i18n/fr.json": [
-"f4f004f78727c9d823b047eeddf079ebc91cd13ca9eb6e47f72a24ff6ae4b11e",
-1266308
+"acf2eb0c2fc0e4fd110e873ec6a89967799075274e687c95072807eb3d9016c7",
+1281892
 ],
 "i18n/pt_BR.json": [
-"bc6b7b8f9ff3af7dee9384e5c0af27b6ffd04895e48ac793cb584435986fb6df",
-1217441
+"d71ad8b1ca03ae4884b7fbd0f699208cc1a8771cc05e7b03904c88dae1e8a521",
+1232318
 ],
 "i18n/synonyms/ar.json": [
 "0789ddf571bcf204852b08e09fccc9aa9e44863cd070e2849c7a5509e54e633d",
 91752
 ],
 "i18n/tr.json": [
-"2d36a28fe1fbaee4d2ce31626473411489553f7a5ddcceafcbcce728deddb8a0",
-1211110
+"488097c65e90f89c6314327c756f390b8ee94ed157deb3c21a29d5dbaafbd0b4",
+1226025
 ],
 "icons.py": [
 "c9290dc8170d79b435b4bc1e9e3ff53789c5879bbdf5c6dbe958970cf6191dab",
@@ -1910,12 +1914,12 @@
 635
 ],
 "insight/common.py": [
-"fb348e469c3e11920cd301f7e1fae65e21ffa6cee769a656d4de47ebb76d8e42",
-12425
+"58579fec207d4a4bdbe68f8d16e9e2476569a11a1e96161b34ed0cced308af30",
+12476
 ],
 "insight/learned.py": [
-"653757644e8cba2cbef34dee3554bc44588dfd7464913346498fdfab2c3f294a",
-29224
+"e6f316e80eac729fc0aeff9faaeacde9fbc9575057a589d33b61cf16bf2a2757",
+29199
 ],
 "insight/rules_dialog.py": [
 "7da91bd979e2b7edb2ece89b9fd5a757a866d96d4a8396b52fd7b0057908e6f6",
@@ -2138,8 +2142,8 @@
 6541
 ],
 "map_studio/products.py": [
-"3098b887d42c13efaf1a7965e6d0826397c8bbb8475673a478884cc9fbebb993",
-21142
+"b24df4f920b3fa7cb3cef9f6013a03e8b64466401ad02a325b434ad99ca232c0",
+21773
 ],
 "map_studio/smart_labels.py": [
 "0e4fe876c6cef67b260e1c850bf953b16316367e277d9a94d0c8f35f382a8dbb",
@@ -2178,8 +2182,8 @@
 17240
 ],
 "mapbook/pages.py": [
-"b801e9edb2b7b4b4721645daa8a4beada23cd4df42f4edbec618e3e459b22753",
-26510
+"520003ed57c1bbdfb188c06bc3143a8080eefe3b22092b3df102d00fba213433",
+26537
 ],
 "mapbook/panel.py": [
 "9963cef14ace171cdadfe5476fa0051aeff6f0b5994681dc002d7e978fec993f",
@@ -2190,8 +2194,8 @@
 9733
 ],
 "mapbook/render.py": [
-"f96a2c418975f33bb931039e3f56edb666ad599c3b69974563b510a4fdaf14d5",
-55393
+"2a0c2de9ea995c36936eb059130e4b49e09c4ab9dde9f058f774c8ba0bd47708",
+55432
 ],
 "mapservice/SPEC.md": [
 "91746aa51877b1f5253bae01025a38b62f014470b448cd28b804f29d1d353801",
@@ -2226,8 +2230,8 @@
 53620
 ],
 "mapsheet.py": [
-"885ee19948d46b1fbc5d48a9bb9217cf4617f7dd130d11507d5716cbf9c852dc",
-28487
+"8e1f0ee100b7794b4795da59389adf3cc68645991ad35f3359de24ef55e1928f",
+30237
 ],
 "mapsheet_dialog.py": [
 "be44295810cb363bfecb28489373fa0cba91764b6dc9a6d7280e96d5e1eb1fc5",
@@ -2321,6 +2325,10 @@
 "edf457ea368ff3e0e5cabd26cc24c69b7387e5bfb7df7eddee5c2b71cf6e2a7e",
 506
 ],
+"metres.py": [
+"c3702c4dabf03d71bf2eb50aa9e8e4406d2fed8a7fc278410a249bb282020cb4",
+13319
+],
 "migrate/__init__.py": [
 "12ed5a6cd20c238fc2133337bedc8031ce66c3225e72209db9e3f689fedcaae9",
 908
@@ -2410,8 +2418,8 @@
 1481
 ],
 "plugin.py": [
-"157062f651ba290cff4113864c2efc843c104d02fbacff317c96d3b2f1ea44d8",
-42383
+"62e06dd94b964654fc5240355102ce1565fc7dd841f1e1ccc2e7a62e45eac41d",
+42926
 ],
 "point_index.py": [
 "14e8b5ddf43dbe7257c5614606ffdd59d4c5e77475890ff787a570a0398aea1e",
@@ -2450,8 +2458,8 @@
 23939
 ],
 "proj_grids.py": [
-"2a9fbf2a64afdd4443781a188aff627548cf6c716b878ec0970c17083a8c7f84",
-6715
+"683d8e8b145488d70b5b5a8d6a013e6707e8e287f628efd318375b55aca8bc41",
+7829
 ],
 "project.py": [
 "6dfc0aedcb515bc30fae7ff3e1219c65f43c3860e4d14f6c47dafcbb702b6723",
@@ -2632,6 +2640,10 @@
 "quick_start.py": [
 "b2f82879d28e6f568e21015109d70ec8b1b244c8dd15a3a43d8c311c8ddd4792",
 2265
+],
+"read_values.py": [
+"d48004da135f19c37b29929f2fd3cc61bd818ab63b47958be0e313217aedddb4",
+26709
 ],
 "received_commands.py": [
 "052e82ab434219f5b8d272d94cff48b66bc507b9b5d07503ffa9ebe8750485ec",
@@ -9238,12 +9250,12 @@
 4295
 ],
 "select_ui/dock.py": [
-"351594f3a8151cfe0fa3f338f71259c49af341d72271c6cc1a45d506a3b07774",
-29001
+"4ccbc6a6f58b39bdc7669feeb3076065b95088d3324ae37bf765618e7e0b077a",
+31631
 ],
 "select_ui/engine.py": [
-"17f8aff0004c80511b0783bc0133cdf694cde1339d6457c1fb9f8cd627eb8c1b",
-13326
+"9239f372db2e2baf6bacbdf94c71ca38061bc2895794a4f33aa5f22154580e1c",
+14246
 ],
 "select_ui/location_tab.py": [
 "480d52ecd52f600069c304e480fa36be30b0978c7736fb6442b1075a7666771e",
@@ -9274,8 +9286,8 @@
 15775
 ],
 "selection_sets.py": [
-"c3a03a6d3081efedd0387f59c125282434538a1e3d23bd59bd03ac5dd856e905",
-9117
+"142e2f427484f4fc353def905d332d560230e34c15e5eb2193ef56f448c93472",
+9334
 ],
 "session_script.py": [
 "8ff2d8a54c52ea91259e0806cbb677a5b106ac8006793954e10996659b9b9cd0",
@@ -9334,8 +9346,8 @@
 11498
 ],
 "share/sales_map.py": [
-"b56a573b52158927674f5fb1caaf33b2cd09cb9c9023ea6ba720a9b818f9ac9c",
-48061
+"41e9e65d98929c857ae522fa884953a2ae6c5c8143df18264c39639c926e70cc",
+52367
 ],
 "share/sales_map_dialog.py": [
 "f69e2649de1f6af6cd507fbe2990a019ee9c46be022e6b7d7cff9da4554d0e29",
@@ -9386,12 +9398,12 @@
 12201
 ],
 "smart_table.py": [
-"ac636755495c557f6725d8c0fad1e56603f802f6d060c6bb2b5613aa9f42480a",
-23772
+"a8431df454d5929304c9ace85a45af60323a03be045a020308ee649615b1553f",
+27932
 ],
 "smart_table_dialog.py": [
-"368e2acac4044ce9bcd19fc8b6e0a1604df4a7ca8f952aebc6a4bb59a1a79d76",
-20038
+"dbe38d45d63afdd75c66b1845e0d73f31d2fe85b5eaefb03d0365e1cb2bab1df",
+21835
 ],
 "spatial_filter.py": [
 "d93b30029507e854bc219370ec446ba9283ddd1371d68bac464c602719a632c2",
@@ -9574,8 +9586,8 @@
 4281
 ],
 "style_ui/raster.py": [
-"97343ad9c4b4147e85bb6401ead0ad8866e4100a3d3e93748f259c62ae22018b",
-5047
+"2307f4230ac5a40618451003663a6ae10a2b6bb4753ad9e265ed18698341ce8c",
+5136
 ],
 "style_ui/sets.py": [
 "be2068ca3d21b471000aadacdf3eb1c7dfb0be7fc76d76f0acf8b8e68b6ea697",
@@ -9610,28 +9622,28 @@
 51
 ],
 "survey/cogo.py": [
-"9f69925ee1c1f6586fe1a808f00cbdf07805257648d043bffdaff6e3e80c3d6a",
-10112
+"56b28e3ffbab3a13ad87088cbc9a41bbeb17a94e199c5dd9d5630f3c29976a5b",
+11143
 ],
 "survey/cogo_dock.py": [
-"e0c1760c907f22be3ec3b188697fd80382f62e90bbe441421a72c2d56afb875e",
-19214
+"c2fa7331949d80298d3a9b19b98d62c5fd89d0f75953c79bcc839f9dfd114921",
+20180
 ],
 "survey/cogo_geom.py": [
-"14dfc37ed13131312384b8386bf4de01fcf9e57f690743c82cfbb7670577c374",
-1191
+"19073e4cf73975b7cb45475b5ded442fc9935e4e3647d443e9e5df01d8ae2fc3",
+2904
 ],
 "survey/dxf.py": [
 "0d0f28e41b128aa268be04420fbb3e0b5584af11b637bbcbd32252c162fbaadd",
 17436
 ],
 "survey/fieldbook.py": [
-"a9c1b85c7f183e84ca4d66126e264169638500f9d15b1471641b5111b9aa41d6",
-39391
+"68ccc0c4a576e4abc93de828b75139d50898239e90b9c67b5a964cd5495c26d3",
+43651
 ],
 "survey/fieldbook_dialog.py": [
-"7e8d4a012c9f5a6f184c5f8c585226d9f5e140dadf0174908d985402a009014e",
-20750
+"85b4787256888214a7e075d65103ce0e000c28d61ad83caf0420f63b96b7916b",
+23781
 ],
 "survey/report_pdf.py": [
 "6094d9d7a1083fe799186dfdfec747760ff3a6bec1eb0b0db5db37ebde28e15f",
@@ -9650,8 +9662,8 @@
 44559
 ],
 "table_tools_dialog.py": [
-"48031106bfff35dbfd0b673c60416c24dace8efe0b97f5c14cff73c9bdc13da1",
-16685
+"68f3e4d554f4219cb6facf67131bb6746ca3dcab56b0f3e6042758bc7bf157b8",
+16812
 ],
 "tables_ui/__init__.py": [
 "ff3a6796082f3d6caef12e5d921651d4f90cb7ddcb06ab83a8d14577ea600833",
@@ -9754,8 +9766,8 @@
 90083
 ],
 "team/hub.py": [
-"8047c1fe90c617c1f8a94b87419f36cba4c7028e72430b690d4e5fbd4728516d",
-87951
+"036017c3c51df9ccdf995f6ac89b3a9cde286c1203f5c717d462ccebe1aa303c",
+88101
 ],
 "team/link.py": [
 "2af808de8eec77c81ec6c2b6dbf2b3cecdc0a4baaa316fdd6d280b700870c647",
@@ -9838,8 +9850,8 @@
 9059
 ],
 "team_compute/ui.py": [
-"620830acb879a844f4336edf954a4c7b7f24744e00963971c82e4b66e164609f",
-18798
+"6ed4e6efcbbbf05fed106d85552f1da02633295e808cb873ef18a14e56002241",
+19814
 ],
 "team_compute/worker.py": [
 "ed17ba052310016c778e93df33091aca340888c4b721327081ffaadf007c14b5",
@@ -9878,8 +9890,8 @@
 24262
 ],
 "text_encoding.py": [
-"66ae28b7e2027f70bed4414712c2560413bf4b2ebbf2365f1fc849fb3c5ee9f5",
-30505
+"a6fbd105645fd92c9446843fdf0f58cf1014639be4e16e731b275f5986c1350c",
+31142
 ],
 "theme.py": [
 "0a680921b08efa4a2c272957dc1737d98c6a4b31c64eda77c291e2636dc47fc7",
@@ -10074,7 +10086,7 @@
 12211
 ],
 "version.py": [
-"0355ff41f70535d003f038877aecc6bf7008b32d5faa1c91da97841e2ad5cc37",
+"1ea3922b05225c2826444e369b22a129219770497489606eda20ce5277a88d46",
 2023
 ],
 "watermark/__init__.py": [
@@ -10120,10 +10132,10 @@
 },
 "format": "biruni-update",
 "notes": {
-"ar": "النسخ الاحتياطي والملفات المقفلة: ما يحفظه غيرك في ملف مقفل أثناء عملك لا يضيع، والنسخة الاحتياطية لا تُعلن ناجحة إلا إذا اكتملت، وأرشيف Google Drive يكتب الصور الكثيرة دون أن يملأ الذاكرة. غرفة الفريق: الجهاز الذي انقطع عن الشبكة لا يصبح مضيفًا من تلقاء نفسه، والتعديل الذي تعذرت كتابته ينتظر ثم يُكتب، ومفتاح المالك ينقل غرفك إلى جهاز جديد. للأعضاء في مكان آخر اختر Google Drive عند فتح الغرفة. الخزنة: اللقطات الكبيرة تصل إلى كل الأعضاء، والاسترجاع يكتب في مجلد جديد ولا يستبدل ملفاتك. الخصوصية: الحقول التي تعلّمها شخصية لا تظهر في أي صفحة منشورة، وحذف حساب من لوحة المعلومات ينهي دخوله فورًا. مهم: من سجّل الدخول إلى لوحة معلومات يسجّل الدخول مرة أخرى، وأعد نشر صفحاتك المنشورة مرة واحدة لتصلها هذه الحماية.",
-"en": "Backup and locked files: what someone else saves into a locked file while you work is no longer lost, a backup says it succeeded only when it is complete, and the Google Drive archive writes many photos without filling the memory. Team rooms: a computer that lost its network no longer makes itself the host, a change that could not be written waits and is written later, and the owner key moves your rooms to a new computer. For members in another place choose Google Drive when you open the room. Vault: large snapshots reach every member, and a restore writes into a new folder, never over your files. Privacy: fields you mark as personal never appear on a published page, and removing an account from a dashboard ends its access at once. Important: people signed in to a dashboard sign in once more, and publish your pages again once so that they get this protection."
+"ar": "أرقام أصح: الأطوال والمساحات أمتار حقيقية على الأرض حتى لو كانت الخريطة بنظام Web Mercator أو بالدرجات أو بالقدم، في الرسم بأطوال مكتوبة وتقسيم القطع والارتدادات ومخطط القطعة وملفات القطع والميل وتظليل التضاريس. تغيّر اتجاه المنحنيات في أداة الأضلاع والاتجاهات: «منحنى إلى اليسار» يعني الآن أن مركزه على يسار اتجاه السير كما في علم المساحة. ما رسمته سابقًا بمنحنيات لا يتغير، لكنه كان معكوسًا: راجعه وأعد رسمه من أرقامه. الجداول: تُقرأ الأرقام العربية والفواصل والتواريخ كما كُتبت، وما تعذرت قراءته يُذكر برقم صفه بدل أن يُحذف في صمت. نظم الإحداثيات: لا تُعرض إلا تحويلات المرجع المخصصة لمكان بياناتك. حوض التصريف: لكل نقطة كامل المساحة التي تصب فيها. مهم: إن حسبت مساحات أو أحجامًا أو ميولًا من طبقة بنظام Web Mercator أو بالدرجات أو بالقدم فأعد حسابها.",
+"en": "More correct numbers: lengths and areas are true metres on the ground even when the map is in Web Mercator, degrees or feet: typed lengths while drawing, dividing parcels, setbacks, the parcel sheet and files, slope and hillshade. The side of curves changed in the bearings and distances tool: «curve to the left» now means that its centre is on the left of the direction of travel, as surveyors use it. What you drew with curves before does not change, but it was mirrored: check it and draw it again from its figures. Tables: Arabic digits, separators and dates are read as they were written, and what cannot be read is named with its row instead of being dropped in silence. Coordinate systems: only the datum transformations made for the place of your data are offered. Watersheds: every point gets the whole area that drains to it. Important: if you worked out areas, volumes or slopes from a layer in Web Mercator, degrees or feet, work them out again."
 },
-"published": "2026-12-24T14:42:40+00:00",
-"seq": 1798123347,
-"version": "0.6.3"
+"published": "2026-12-24T15:26:39+00:00",
+"seq": 1798125985,
+"version": "0.6.4"
 }
