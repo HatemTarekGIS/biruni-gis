@@ -30,13 +30,13 @@ CATEGORIES = [
     ]),
     ("survey", "Survey & CAD", "compass", [
         "cmd:create_features", "cmd:modify_features", "cmd:cogo", "biruni:parceldescription", "biruni:parcelbundle",
-        "biruni:importfieldbook", "biruni:fieldtofinish", "biruni:groundgrid", "biruni:localization", "biruni:landxmlimport",
+        "biruni:importfieldbook", "biruni:fieldtofinish", "biruni:groundgrid", "biruni:localization", "biruni:convertheights", "biruni:landxmlimport",
         "biruni:landxmlexport", "biruni:orthotiles", "biruni:traverse", "biruni:subdividepolygon",
         "biruni:similaritytransform", "biruni:cadtogis", "biruni:floorplantoindoor", "biruni:indoorroute",
         "cmd:coords", "biruni:geometryattributes", "biruni:numberfeatures", "cmd:map_sheet",
     ]),
     ("conversion", "Convert", "transform", [
-        "native:savefeatures", "native:reprojectlayer", "biruni:guesscrs", "biruni:wrongplace", "native:createpointslayerfromtable", "native:pointstopath",
+        "native:savefeatures", "native:reprojectlayer", "biruni:convertheights", "biruni:guesscrs", "biruni:wrongplace", "native:createpointslayerfromtable", "native:pointstopath",
         "qgis:linestopolygons", "native:polygonstolines", "native:polygonize", "native:explodelines",
         "native:multiparttosingleparts", "native:collect", "native:centroids", "native:pointonsurface",
         "native:extractvertices", "native:exporttospreadsheet", "native:dxfexport", "gdal:convertformat",

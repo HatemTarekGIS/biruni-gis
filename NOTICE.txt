@@ -88,6 +88,9 @@ Biruni GIS assets
                      OpenTopoMap style (c) OpenTopoMap (CC-BY-SA)
   World sample data  Natural Earth (public domain)  https://www.naturalearthdata.com
                      app/plugins/biruni/resources/data
+  EGM96 geoid grid . Public domain, US National Geospatial-Intelligence Agency (NGA);
+                     GeoTIFF from PROJ-data (cdn.proj.org) -
+                     app/plugins/biruni/resources/proj; see its LICENSE.txt
   Leaflet 1.9.4 .... BSD 2-Clause, Copyright (c) 2010-2023 Volodymyr Agafonkin,
                      (c) 2010-2011 CloudMade - app/plugins/biruni/resources/web
                      (embedded in exported web maps); see LEAFLET-LICENSE.txt

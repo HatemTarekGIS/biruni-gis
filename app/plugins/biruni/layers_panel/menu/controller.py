@@ -13,7 +13,7 @@ from . import catalog, plate, rank
 OWN = {"solo": ("Show only this layer", "layers/solo"),
        "charter": ("Data Charter…", "license"), "qfield_send": ("Send to the field", "device-mobile-up"),
        "copies_certificate": ("Fingerprint and certificate", "fingerprint")}
-FIXES = ("repair", "save", "scale", "add", "remove", "crs")
+FIXES = ("repair", "save", "scale", "add", "remove", "crs", "truth")
 
 
 def compact_screen():
@@ -70,7 +70,8 @@ class LayerMenu(EngineMenuHook):
         for key, (_, name) in OWN.items():
             self.actions[key].setIcon(icons.icon(name, colours["icon"]))
         for key, name in (("save", "device-floppy"), ("repair", "replace"), ("scale", "ruler"),
-                          ("add", "plus"), ("remove", "trash"), ("crs", "world")):
+                          ("add", "plus"), ("remove", "trash"), ("crs", "world"),
+                          ("truth", "arrows-exchange")):
             self.actions[key].setIcon(icons.icon(name, colours["accent"]))
 
     def _reset_charter(self):
@@ -194,8 +195,7 @@ class LayerMenu(EngineMenuHook):
                 text = describe(problem, layer, health.render_times.get(layer.id()), QgsProject.instance().crs())
                 plate.heading(menu, text, colours, problem=True)
                 fixes = health.fixes(layer, [problem])
-                if fixes:
-                    label, key = fixes[0]
+                for label, key in fixes[:2 if problem == "crs" else 1]:
                     action = self.actions[key]
                     action.setText(plate.isolate_codes(label))
                     menu.addAction(action)

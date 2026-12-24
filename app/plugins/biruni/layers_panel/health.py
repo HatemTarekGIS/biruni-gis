@@ -61,6 +61,13 @@ def problems_of(layer, project_crs=None, seconds=None):
     return out
 
 
+def other_datum(layer):
+    """Whether converting the layer to the map goes from one datum to another, where the choice of operation matters."""
+    from ..crs.operations import datum_id
+
+    return datum_id(layer.crs()) != datum_id(QgsProject.instance().crs())
+
+
 def nice_scale(value):
     """The round scale (1, 2 or 5 × 10ⁿ) at or below value: 37,412 → 20,000."""
     if not value or value <= 0 or math.isnan(value):
@@ -374,6 +381,8 @@ class Health(QObject):
                 out.append((tr("Remove it from the map"), "remove"))
             elif key == "crs":
                 out.append((tr("What does this mean?"), "crs"))
+                if other_datum(layer):
+                    out.append((tr("Transformation truth…"), "truth"))
         return out
 
     def run_fix(self, layer_id, key):
@@ -397,6 +406,10 @@ class Health(QObject):
             project.removeMapLayer(layer_id)
         elif key == "crs":
             self.explain_crs(layer)
+        elif key == "truth":
+            from ..crs_ui import truth
+
+            truth.open(self.plugin, layer=layer)
 
     def _indicator_clicked(self):
         self.on_click(self.sender().property("layerId"))

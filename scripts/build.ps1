@@ -188,6 +188,8 @@ Trim-Engine (Join-Path $Stage "engine")
 Write-Host "3/5 copying the Biruni app payload"
 robocopy $App (Join-Path $Stage "app") /E /XD __pycache__ /XF *.pyc /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE)" }
+# the sea level grid also beside the engine's own: tools that run as separate programs look only there
+Copy-Item (Join-Path $Stage "app\plugins\biruni\resources\proj\us_nga_egm96_15.tif") (Join-Path $Stage "engine\share\proj")
 Copy-Item (Join-Path $Root "LICENSE") (Join-Path $Stage "LICENSE.txt")
 Copy-Item (Join-Path $Root "NOTICE.txt") (Join-Path $Stage "NOTICE.txt")
 

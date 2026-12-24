@@ -102,7 +102,8 @@ def history_spec(history):
 
 
 FIXES = {"repair": "replace", "save": "device-floppy", "scale": "ruler", "simplify": "adjustments",
-         "overviews": "stack", "add": "plus", "remove": "trash", "crs": "world"}
+         "overviews": "stack", "add": "plus", "remove": "trash", "crs": "world",
+         "truth": "arrows-exchange"}
 
 
 def health_spec(lid, problems):

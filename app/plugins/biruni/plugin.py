@@ -485,8 +485,23 @@ class BiruniPlugin(QObject):
 
             return gdal_tools.install()
 
+        def height_grid():  # Biruni's sea level model, before anything asks for a conversion of heights
+            from .crs import heights
+
+            return heights.install(self)
+
+        def coordinate_record():  # which operation a project was saved with, and the question about Ain el Abd
+            from .crs import record
+
+            return record.install(self)
+
+        def coordinate_doors():  # the engine's buttons for choosing a system open Biruni's window
+            from .crs_ui import hook
+
+            return hook.install(self)
+
         skip = set(filter(None, os.environ.get("BIRUNI_SKIP_EXTRAS", "").split(",")))  # for tracking down issues
-        parts = (("symbol paths", symbol_paths), ("received commands", received_commands), ("dead places", dead_places),
+        parts = (("height grid", height_grid), ("symbol paths", symbol_paths), ("received commands", received_commands), ("dead places", dead_places),
                  ("gdal tools", python_gdal_tools),
                  ("no engine help", no_engine_help), ("message bar look", bar_look),
                  ("window look", window_look),
@@ -501,7 +516,8 @@ class BiruniPlugin(QObject):
                  ("layers panel", layers_panel), ("surfaces", surfaces), ("locked files", locked_files),
                  ("service sign-in", service_sign_in), ("team rooms", team_rooms), ("diwan", diwan),
                  ("astrolabe", astrolabe), ("shapefile arcs", shapefile_arcs),
-                 ("field photos drive", field_photos_drive))
+                 ("field photos drive", field_photos_drive), ("coordinate record", coordinate_record),
+                 ("coordinate doors", coordinate_doors))
         self._extra_unloads = [u for u in (self._optional(name, fn) for name, fn in parts
                                            if name.replace(" ", "_") not in skip) if u]
         for undo in (getattr(self, "_undo_texts", None), getattr(self, "_undo_guard", None)):
@@ -704,6 +720,10 @@ class BiruniPlugin(QObject):
         g.large("measure")
         g.large("attribute_table")
         g.smalls("statistics", "map_tips", "coords")
+        g = r.group(home, "Coordinate Systems")
+        g.large("map_crs")
+        g.large("crs_truth")
+        g.smalls("layer_crs", "convert_crs", "crs_doctor")
         g = r.group(home, "Learn")
         g.large("learn")
 

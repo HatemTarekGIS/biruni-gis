@@ -81,8 +81,13 @@ class CrsDoctorDialog(QDialog):
             box.setWordWrap(True)
             box.setTextFormat(Qt.TextFormat.RichText)
             lay.addWidget(box)
-            if f.fixes:
+            compare = f.kind == "datum" and f.layer_id
+            if f.fixes or compare:
                 row = QHBoxLayout()
+                if compare:
+                    b = QPushButton(tr("Transformation truth…"))
+                    b.clicked.connect(lambda _=False, lid=f.layer_id: self._truth(lid))
+                    row.addWidget(b)
                 for fix in f.fixes:
                     b = QPushButton(fix["label"])
                     b.clicked.connect(lambda _=False, fx=fix: self._apply(fx))
@@ -91,6 +96,13 @@ class CrsDoctorDialog(QDialog):
                 lay.addLayout(row)
         lay.addStretch(1)
         self.scroll.setWidget(body)
+
+    def _truth(self, layer_id):
+        from .crs_ui import truth
+
+        layer = QgsProject.instance().mapLayer(layer_id)
+        if layer is not None:
+            truth.open(self.plugin, layer=layer, parent=self).finished.connect(lambda _r: self.refresh())
 
     def _apply(self, fix):
         from . import crs_doctor
