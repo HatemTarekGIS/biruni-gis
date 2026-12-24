@@ -41,6 +41,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 
 from qgis.core import (Qgis, QgsFeature, QgsMessageLog, QgsProject, QgsSettings, QgsVectorFileWriter, QgsVectorLayer)
 from qgis.PyQt.QtCore import QMetaType, QObject, Qt, QTimer
@@ -703,8 +704,8 @@ class AutoSaver(QObject):
             bar.popWidget(item)
             if rec is not None:
                 discard(rec)
-            if jpath is not None:
-                ej.discard_left(project_file, self.temp_dir)
+            if jpath is not None:       # only what was listed: an older journal was never shown
+                ej.remove_file(jpath)
 
         def show_details():
             from qgis.PyQt.QtWidgets import QMessageBox
@@ -737,16 +738,27 @@ class AutoSaver(QObject):
         if jpath is None or not ok:
             return ok
         report = ej.restore(jpath, QgsProject.instance())
-        ej.discard_left(project_file, self.temp_dir)
         if self.journal is not None:   # the restored buffers are journaled again by this session
             for lid in list(QgsProject.instance().mapLayers()):
                 lyr = QgsProject.instance().mapLayer(lid)
                 if ej.journaled(lyr) and lyr.isEditable():
                     self.journal._touch(lyr, full=True)
+            self.journal.flush()        # written again before the old journal is touched
+        try:
+            ej.settle(jpath, report)
+        except (OSError, sqlite3.Error) as e:        # the whole journal stays
+            QgsMessageLog.logMessage(f"journal not updated: {e!r}", APP_NAME, Qgis.MessageLevel.Warning)
         if self.iface is not None:
-            self.iface.messageBar().pushSuccess(
-                APP_NAME, tr("Unsaved edits restored - check them, then save the layers.") + "\n" +
-                ej.report_text(report))
+            bar = self.iface.messageBar()
+            if not report["kept"]:
+                bar.pushSuccess(APP_NAME, tr("Unsaved edits restored - check them, then save the layers.") + "\n" +
+                                ej.report_text(report))
+            else:
+                head = (tr("Some unsaved edits could not be restored.") if report["done"]
+                        else tr("No unsaved edits could be restored."))
+                bar.pushMessage(APP_NAME, head + " " + tr(
+                    "They are kept in {path} and offered again when the project is opened.").format(path=jpath) +
+                    "\n" + ej.report_text(report), Qgis.MessageLevel.Warning, 0)
         return report
 
     def _nothing_unsaved(self, prj):
