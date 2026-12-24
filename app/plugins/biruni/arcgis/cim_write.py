@@ -16,7 +16,8 @@ import re
 from qgis.core import (Qgis, QgsExpression,QgsExpressionNodeBinaryOperator,
                        QgsExpressionNodeColumnRef, QgsExpressionNodeCondition, QgsExpressionNodeFunction,
                        QgsExpressionNodeInOperator, QgsExpressionNodeLiteral, QgsExpressionNodeUnaryOperator,
-                       QgsMarkerSymbol, QgsRenderContext, QgsRuleBasedLabeling, QgsVectorLayerSimpleLabeling)
+                       QgsMarkerSymbol, QgsRenderContext, QgsRuleBasedLabeling, QgsSingleBandGrayRenderer,
+                       QgsVectorLayerSimpleLabeling)
 from qgis.PyQt.QtCore import QBuffer, QByteArray, QIODevice, QMetaType, QSize, Qt
 from qgis.PyQt.QtGui import QColor
 
@@ -702,6 +703,8 @@ class SymbolWriter:
         """QgsSymbol -> CIMSymbolReference."""
         if sym is None:
             return None
+        if sym.usesMapUnits():
+            self.warn(tr("sizes in map units or metres are written as the same number of millimetres"))
         t = sym.type()
         if t == Qgis.SymbolType.Marker:
             return ref(self.marker_symbol(sym))
@@ -756,23 +759,64 @@ class SymbolWriter:
             return str(int(v))
         return str(v)
 
+    @staticmethod
+    def _class_fields(attr):
+        """(fields, delimiter) of a class attribute that is one field or fields joined by a fixed text."""
+        def column(node):
+            if isinstance(node, QgsExpressionNodeFunction) and node.args() and node.args().count() == 2 \
+                    and QgsExpression.Functions()[node.fnIndex()].name() == "coalesce":
+                first, other = node.args().list()
+                if not (isinstance(other, QgsExpressionNodeLiteral) and other.value() == "<Null>"):
+                    return None
+                node = first
+            return node.name() if isinstance(node, QgsExpressionNodeColumnRef) else None
+
+        e = QgsExpression(attr or "")
+        root = None if e.hasParserError() else e.rootNode()
+        if isinstance(root, QgsExpressionNodeFunction) and root.args() \
+                and QgsExpression.Functions()[root.fnIndex()].name() == "concat":
+            args = root.args().list()
+            names = [column(n) for n in args[0::2]]
+            seps = {n.value() if isinstance(n, QgsExpressionNodeLiteral) else None for n in args[1::2]}
+            if len(args) > 2 and len(args) % 2 and all(names) and len(seps) == 1:
+                sep = seps.pop()
+                if isinstance(sep, str) and sep:
+                    return names, sep
+            return None, None
+        name = column(root) if root is not None else None
+        return ([name], None) if name else (None, None)
+
     def _unique(self, r):
-        field = self._field_of(r.classAttribute(), tr("Categorized symbology"))
+        fields, delim = self._class_fields(r.classAttribute())
+        if fields is None:
+            field = self._field_of(r.classAttribute(), tr("Categorized symbology"))
+            fields = [field] if field else []
+        elif len(fields) > 3:  # ArcGIS Pro takes three at most
+            self.warn(tr("{what} by an expression is written by its first field")
+                      .format(what=tr("Categorized symbology")))
+            fields, delim = fields[:1], None
         classes, default = [], None
         for cat in r.categories():
             v = cat.value()
-            if v == "" or (isinstance(v, list) and not v):
-                default = cat
+            if v is None or v == "" or (hasattr(v, "isNull") and v.isNull()) or (isinstance(v, list) and not v):
+                default = cat  # QGIS's "all other values"
                 continue
             values = v if isinstance(v, list) else [v]
+            rows = [[self._value_text(x)] for x in values]
+            if delim:
+                rows = [row[0].split(delim) for row in rows]
+                if any(len(row) != len(fields) for row in rows):
+                    self.warn(tr("a class value holds the field separator: check it in ArcGIS Pro"))
             classes.append({"type": "CIMUniqueValueClass", "editable": True, "label": cat.label() or str(values[0]),
                             "patch": "Default", "symbol": self.symbol(cat.symbol()),
-                            "values": [{"type": "CIMUniqueValue", "fieldValues": [self._value_text(x)]}
-                                       for x in values],
+                            "values": [{"type": "CIMUniqueValue", "fieldValues": row} for row in rows],
                             "visible": bool(cat.renderState())})
-        d = {"type": "CIMUniqueValueRenderer", "fields": [field] if field else [],
-             "groups": [{"type": "CIMUniqueValueGroup", "classes": classes, "heading": field or ""}],
+        heading = ", ".join(fields)
+        d = {"type": "CIMUniqueValueRenderer", "fields": fields,
+             "groups": [{"type": "CIMUniqueValueGroup", "classes": classes, "heading": heading}],
              "useDefaultSymbol": default is not None, "polygonSymbolColorTarget": "Fill"}
+        if delim:
+            d["fieldDelimiter"] = delim
         if default is not None:
             d["defaultSymbol"] = self.symbol(default.symbol())
             d["defaultLabel"] = default.label() or "<all other values>"
@@ -799,6 +843,8 @@ class SymbolWriter:
         font = fmt.font()
         style = font.styleName() or " ".join(s for s, on in (("Bold", font.bold()), ("Italic", font.italic())) if on)
         size = fmt.size()
+        if {Qgis.RenderUnit.MapUnits, Qgis.RenderUnit.MetersInMapUnits} & {fmt.sizeUnit(), fmt.buffer().sizeUnit()}:
+            self.warn(tr("sizes in map units or metres are written as the same number of millimetres"))
         if fmt.sizeUnit() != Qgis.RenderUnit.Points:
             size = to_pt(size, fmt.sizeUnit())
         d = {"type": "CIMTextSymbol", "blockProgression": "TTB", "depth3D": 1, "extrapolateBaselines": True,
@@ -936,6 +982,9 @@ class SymbolWriter:
                  "stretchType": "MinimumMaximum",
                  "colorRamp": {"type": "CIMLinearContinuousColorRamp", "fromColor": cim_color(QColor("black")),
                                "toColor": cim_color(QColor("white"))}}
+            if r.gradient() == QgsSingleBandGrayRenderer.Gradient.WhiteToBlack:
+                ramp = d["colorRamp"]
+                ramp["fromColor"], ramp["toColor"] = ramp["toColor"], ramp["fromColor"]
             if ce is not None:
                 d.update(useCustomStretchMinMax=True, customStretchMin=ce.minimumValue(),
                          customStretchMax=ce.maximumValue())

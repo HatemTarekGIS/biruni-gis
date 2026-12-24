@@ -19,7 +19,7 @@ from qgis.core import (Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCo
                        QgsLayoutItemShape, QgsLayoutMeasurement, QgsLayoutPoint, QgsLayoutSize, QgsLegendRenderer,
                        QgsLegendStyle, QgsPrintLayout, QgsProject, QgsRectangle, QgsRenderContext, QgsUnitTypes)
 from qgis.PyQt.QtCore import QBuffer, QByteArray, QIODevice, QPointF, Qt
-from qgis.PyQt.QtGui import QColor, QPolygonF, QTextDocument
+from qgis.PyQt.QtGui import QColor, QPolygonF, QTextDocument, QTransform
 
 from ..i18n import tr
 from .cim import Converter, color, crs_from_spatial_reference
@@ -266,8 +266,18 @@ class LayoutReader:
             if el.get("visible") is False:
                 it.setVisibility(False)
             if el.get("rotation") and not isinstance(it, QgsLayoutItemLabel):
-                it.setItemRotation(-float(el["rotation"]))
+                self._turn(it, el, el["rotation"])
         return items
+
+    def _turn(self, item, el, angle):
+        """CIM: the stored shape turned counter-clockwise by angle around rotationCenter."""
+        item.setItemRotation(-float(angle))
+        rc = el.get("rotationCenter") or {}
+        if "x" not in rc or "y" not in rc:
+            return
+        centre, pivot = item.mapToScene(item.rect().center()), self.point(float(rc["x"]), float(rc["y"]))
+        turned = QTransform().rotate(-float(angle)).map(centre - pivot) + pivot
+        item.attemptMoveBy(turned.x() - centre.x(), turned.y() - centre.y())
 
     # -- map frames --
     def _map(self, el):
@@ -518,8 +528,9 @@ class LayoutReader:
             self.place(lbl, self.rect(_points(shape) or _points(el.get("frame"))))
             lbl.setVAlign({"Top": Qt.AlignmentFlag.AlignTop, "Center": Qt.AlignmentFlag.AlignVCenter}
                           .get(v, Qt.AlignmentFlag.AlignBottom))
-        if el.get("rotation"):
-            lbl.setItemRotation(-float(el["rotation"]))
+        angle = el.get("rotation") or ts.get("angle")
+        if angle:
+            self._turn(lbl, el, angle)
         return lbl
 
     def _picture(self, el, g):
@@ -656,6 +667,11 @@ class LayoutWriter:
 
     def _page_pt(self, scene_pt):
         return [round(scene_pt.x(), 4), round(self.H - scene_pt.y(), 4)]
+
+    def _flat_pt(self, it, p):
+        """An item point on the page before rotation: CIM stores the shape unturned and turns it itself."""
+        centre = it.rect().center()
+        return it.mapToScene(centre) + (p - centre)
 
     def _base(self, cim_type, it):
         r = it.rect()
@@ -885,8 +901,16 @@ class LayoutWriter:
                 return fh.read(), path
         return None, path
 
+    @staticmethod
+    def _is_north_arrow(path):
+        """By the arrows folder or the file's own name: a logo in a "North_Riyadh" folder is a picture."""
+        p = (path or "").replace("\\", "/").lower()
+        if p.startswith("base64:"):
+            return False
+        return "/north_arrows/" in p or p.endswith(".svg") and "north" in p.rsplit("/", 1)[-1]
+
     def _picture(self, it):
-        if it.linkedMap() is not None or "north" in (it.picturePath() or "").lower():
+        if it.linkedMap() is not None or self._is_north_arrow(it.picturePath()):
             d = self._base("CIMMarkerNorthArrow", it)
             d.update({"anchor": "CenterPoint", "lockedAspectRatio": True,
                       "mapFrame": self._map_frame_name(it.linkedMap()),
@@ -941,10 +965,12 @@ class LayoutWriter:
         ha = it.hAlign()
         h = "Center" if ha & Qt.AlignmentFlag.AlignHCenter else "Right" if ha & Qt.AlignmentFlag.AlignRight else "Left"
         ts.update(horizontalAlignment=h, verticalAlignment="Top")
+        if it.itemRotation():
+            ts["angle"] = -float(it.itemRotation())  # Pro turns text by its symbol, not by the element
         r = it.rect()
         mx, my = it.marginX(), it.marginY()
         x = {"Left": mx, "Center": r.width() / 2, "Right": r.width() - mx}[h]
-        p = it.mapToScene(QPointF(x, max(my, 0)))
+        p = self._flat_pt(it, QPointF(x, max(my, 0)))
         d["graphic"] = {"type": "CIMTextGraphic", "symbol": ref(ts), "text": text,
                         "shape": {"x": round(p.x(), 4), "y": round(self.H - p.y(), 4)},
                         "placement": "Unspecified", "blendingMode": "Alpha"}
@@ -964,7 +990,7 @@ class LayoutWriter:
             pts = [r.topLeft(), r.topRight(), r.bottomRight(), r.bottomLeft()]
             if it.cornerRadius().length():
                 self.warn(tr("rounded corners are written square"))
-        ring = [self._page_pt(it.mapToScene(p)) for p in pts]
+        ring = [self._page_pt(self._flat_pt(it, p)) for p in pts]
         ring.append(ring[0])
         d["graphic"] = {"type": "CIMPolygonGraphic", "symbol": ref(self.sw.fill_symbol(it.symbol())),
                         "blendingMode": "Alpha", "placement": "Unspecified", "polygon": {"rings": [ring]}}
@@ -972,7 +998,7 @@ class LayoutWriter:
 
     def _nodes(self, it):
         d = self._base("CIMGraphicElement", it)
-        pts = [self._page_pt(it.mapToScene(p)) for p in it.nodes()]
+        pts = [self._page_pt(self._flat_pt(it, p)) for p in it.nodes()]
         if isinstance(it, QgsLayoutItemPolygon):
             pts.append(pts[0])
             d["graphic"] = {"type": "CIMPolygonGraphic", "symbol": ref(self.sw.fill_symbol(it.symbol())),

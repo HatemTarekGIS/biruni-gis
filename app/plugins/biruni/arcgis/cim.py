@@ -592,17 +592,23 @@ class Converter:
         if not fields:
             return QgsSingleSymbolRenderer(self.symbol(r.get("defaultSymbol"), geom_type))
         delim = r.get("fieldDelimiter") or ","
+        # "" is QGIS's "all other values": an ArcGIS <Null> class needs a value of its own, or it takes them all
+        null = any("<Null>" in (v.get("fieldValues") or []) for g in r.get("groups") or []
+                   for c in g.get("classes") or [] for v in c.get("values") or [])
+        refs = [QgsExpression.quotedColumnRef(f) for f in fields]
+        if null:
+            refs = [f"coalesce({ref}, '<Null>')" for ref in refs]
         if len(fields) == 1:
-            attr = fields[0]
+            attr = refs[0] if null else fields[0]
         else:
             sep = QgsExpression.quotedString(delim)
-            attr = "concat(" + f", {sep}, ".join(QgsExpression.quotedColumnRef(f) for f in fields) + ")"
+            attr = "concat(" + f", {sep}, ".join(refs) + ")"
         cats = []
         for group in r.get("groups") or []:
             for cls in group.get("classes") or []:
                 values = []
                 for v in cls.get("values") or []:
-                    parts = ["" if x == "<Null>" else str(x) for x in v.get("fieldValues") or []]
+                    parts = [str(x) for x in v.get("fieldValues") or []]
                     values.append(delim.join(parts))
                 if not values:
                     continue
