@@ -516,10 +516,22 @@ def analyse_toolbox(path):
     scripts = [t for t in box.tools if t.kind == "script"]
     protected = sum(1 for m in models if m.protected)
     steps = mapped = 0
+    noted = []  # what the conversion itself will tell the user to check: such a toolbox is not "100%"
     for m in models:
-        for t in m.tools:
+        conv = None
+        if m.graph:  # the real conversion (in memory), so the verdict is what the import will do
+            try:
+                conv = mb.convert_model(m, path)
+            except Exception as e:  # noqa: BLE001 - a damaged model must not stop the scan
+                noted.append(f"{m.title}: {e}")
+        if conv is None:
+            results = [(t, mb.tool_status(t) == "mapped") for t in m.tools]
+        else:
+            results = [(s.tool, bool(s.algorithm)) for s in conv.steps]
+            noted += conv.warnings + [f"{s.title}: {n}" for s in conv.steps if s.algorithm for n in s.notes]
+        for t, ok in results:
             steps += 1
-            if mb.tool_status(t) == "mapped":
+            if ok:
                 mapped += 1
             else:
                 item.missing.append(("tool", t))
@@ -548,7 +560,8 @@ def analyse_toolbox(path):
     if protected or (box.kind == "tbx" and models) or mapped < steps or script_missing:
         item.status = "needs"
     else:
-        item.status = "ok" if readable else "unknown"
+        item.status = "changes" if noted else "ok" if readable else "unknown"
+    item.details += noted
     parts = [tr("{n} models").format(n=len(models))]
     if steps:
         parts.append(tr("{done} of {total} steps convert").format(done=mapped, total=steps))
