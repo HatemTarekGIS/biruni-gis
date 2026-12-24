@@ -16,8 +16,14 @@ Lessons applied from years of real survey files:
 """
 import math
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 
+# $INSUNITS -> metres (0 and the units nobody draws a site in say nothing)
+UNIT_METRES = {1: 0.0254, 2: 0.3048, 3: 1609.344, 4: 0.001, 5: 0.01, 6: 1.0, 7: 1000.0, 10: 0.9144, 14: 0.1,
+               21: 1200 / 3937}
+_WESTERN = {"cp1250", "cp1252", "cp1254"}
+_ARABIC = re.compile("[\u0621-\u064a]{2}")
 OTHER_TYPES = {"SPLINE", "ELLIPSE", "HATCH", "SOLID", "3DFACE", "TRACE", "REGION", "MLINE", "LEADER"}
 
 
@@ -43,6 +49,8 @@ class Entity:
     block: str = ""
     scale: tuple = (1.0, 1.0)
     attribs: dict = field(default_factory=dict)
+    z: float = 0.0                # the height, when the whole entity has one
+    zs: dict = None               # {(x, y): z} when its vertices differ
 
 
 @dataclass
@@ -56,6 +64,11 @@ class Drawing:
     other_handles: set = field(default_factory=set)
     skipped_paper: int = 0
     blocks_ignored: int = 0
+    skipped: Counter = field(default_factory=Counter)     # type -> entities that are not read at all
+    others: dict = field(default_factory=dict)            # handle -> (type, layer) of the entities GDAL reads
+    open_section: str = ""                                # the section the file ends inside of (a cut file)
+    complete: bool = False                                # the file ends with EOF
+    detected: bool = False                                # the encoding is not the one the header names
 
 
 # ---- text ---------------------------------------------------------------
@@ -182,6 +195,19 @@ def read(path, encoding=""):
     return parse_bytes(raw, encoding)
 
 
+def _looks_arabic(raw):
+    """Arabic bytes under a header that names a Western code page (many Arabic offices save drawings so)."""
+    from ..text_encoding import rank_encodings
+
+    samples = [ln.strip() for ln in raw.split(b"\n") if not ln.isascii()][:500]
+    if not samples:
+        return False
+    scores = {e: sc for e, sc, _script in rank_encodings(samples, ["cp1252", "cp1256"])}
+    if scores.get("cp1256", 0) <= scores.get("cp1252", 0) + 0.1:
+        return False
+    return sum(bool(_ARABIC.search(x.decode("cp1256", "replace"))) for x in samples) * 2 >= len(samples)
+
+
 def parse_bytes(raw, encoding=""):
     version, codepage = sniff(raw)
     d = Drawing(version=version, codepage=codepage)
@@ -191,6 +217,8 @@ def parse_bytes(raw, encoding=""):
         enc = "utf-8"
     else:
         enc = codepage_to_python(codepage)
+        if enc in _WESTERN and _looks_arabic(raw):
+            enc, d.detected = "cp1256", True
     if raw.startswith(b"\xef\xbb\xbf"):
         raw, enc = raw[3:], "utf-8"
     d.encoding = enc
@@ -222,6 +250,7 @@ def parse_text(text, d=None):
                 section, records = None, []
                 continue
             if v == "EOF":
+                d.complete = True
                 break
             records.append((v, []))
             continue
@@ -237,6 +266,7 @@ def parse_text(text, d=None):
             continue
         if records:
             records[-1][1].append((code, value))
+    d.open_section = section or ""
     return d
 
 
@@ -275,6 +305,19 @@ def _paper(vals):
     return any(c == 67 and v.strip() == "1" for c, v in vals)
 
 
+def _z(vals, code=30):
+    z = next((_float(v) for c, v in vals if c == code), 0.0)
+    return z if math.isfinite(z) else 0.0
+
+
+def _heights(e, xyz):
+    """Set the height of ``e`` from [(x, y, z)] of its vertices."""
+    if len({z for _x, _y, z in xyz}) > 1:
+        e.zs = {(x, y): z for x, y, z in xyz}
+    elif xyz:
+        e.z = xyz[0][2]
+
+
 def _entities(records, d):
     i = 0
     n = len(records)
@@ -282,7 +325,7 @@ def _entities(records, d):
         typ, vals = records[i]
         i += 1
         if typ == "POLYLINE":
-            verts = []
+            verts, heights = [], []
             while i < n and records[i][0] in ("VERTEX", "SEQEND"):
                 vt, vv = records[i]
                 i += 1
@@ -291,6 +334,7 @@ def _entities(records, d):
                 flags = int(next((_float(v) for c, v in vv if c == 70), 0))
                 if flags & 16 or flags & 128 and not flags & 64:   # spline frame / polyface face
                     continue
+                heights.append(_z(vv))
                 verts.append((next((_float(v) for c, v in vv if c == 10), 0.0),
                               next((_float(v) for c, v in vv if c == 20), 0.0),
                               next((_float(v) for c, v in vv if c == 42), 0.0)))
@@ -299,6 +343,7 @@ def _entities(records, d):
                 continue
             flags = int(next((_float(v) for c, v in vals if c == 70), 0))
             if flags & (16 | 64):        # 3D mesh / polyface mesh
+                d.skipped["POLYLINE (mesh)"] += 1
                 continue
             e = _common(Entity("poly", "POLYLINE"), vals)
             e.verts, e.closed = verts, bool(flags & 1)
@@ -306,6 +351,10 @@ def _entities(records, d):
                 e.mirrored = False
             if e.mirrored:
                 e.verts = [(-x, y, -b) for x, y, b in e.verts]
+            if flags & 8:
+                _heights(e, [(x, y, z) for (x, y, _b), z in zip(e.verts, heights)])
+            else:                        # a flat polyline: one elevation, in the header
+                e.z = -_z(vals) if e.mirrored else _z(vals)
             d.entities.append(e)
             continue
         if typ == "INSERT":
@@ -330,8 +379,9 @@ def _entities(records, d):
             e.rotation = _float(g.get(50, "0"))
             e.scale = (_float(g.get(41, "1"), 1.0), _float(g.get(42, "1"), 1.0))
             e.attribs = attribs
+            e.z = _z(vals)
             if e.mirrored:
-                e.x = -e.x
+                e.x, e.z = -e.x, -e.z
             d.entities.append(e)
             continue
         if typ in ("VERTEX", "SEQEND", "ATTRIB"):
@@ -360,14 +410,17 @@ def _entity(typ, vals, d):
                 verts[-1][2] = _float(v)
         e.verts = [tuple(v) for v in verts]
         e.closed = bool(int(_float(g.get(70, "0"))) & 1)
+        e.z = _z(vals, 38)
         if e.mirrored:
             e.verts = [(-x, y, -b) for x, y, b in e.verts]
+            e.z = -e.z
         return e
     if typ == "LINE":
         e = _common(Entity("line", typ), vals)
         e.verts = [(_float(g.get(10, "0")), _float(g.get(20, "0")), 0.0),
                    (_float(g.get(11, "0")), _float(g.get(21, "0")), 0.0)]
         e.mirrored = False          # LINE is in world coordinates
+        _heights(e, [(x, y, _z(vals, c)) for (x, y, _b), c in zip(e.verts, (30, 31))])
         return e
     if typ in ("ARC", "CIRCLE"):
         e = _common(Entity("arc" if typ == "ARC" else "circle", typ), vals)
@@ -376,14 +429,20 @@ def _entity(typ, vals, d):
         if typ == "ARC":
             e.angles = (_float(g.get(50, "0")), _float(g.get(51, "0")))
         e.center = (cx, cy)
-        return e if e.radius > 0 else None
+        e.z = -_z(vals) if e.mirrored else _z(vals)
+        if e.radius > 0:
+            return e
+        d.skipped[typ + " (no size)"] += 1
+        return None
     if typ == "POINT":
         e = _common(Entity("point", typ), vals)
         e.x, e.y = _float(g.get(10, "0")), _float(g.get(20, "0"))
         e.mirrored = False
+        e.z = _z(vals)
         return e
     if typ in ("TEXT", "MTEXT", "ATTDEF"):
         if typ == "ATTDEF":
+            d.skipped[typ] += 1
             return None
         e = _common(Entity("text", typ), vals)
         e.style = g.get(7, "STANDARD").strip()
@@ -412,14 +471,19 @@ def _entity(typ, vals, d):
         font = d.styles.get(e.style.upper(), "")
         if is_arabic_keyboard_font(font):
             e.text = decode_xarb(e.text)
+        e.z = _z(vals)
         if e.mirrored:
-            e.x = -e.x
+            e.x, e.z = -e.x, -e.z
         return e if e.text else None
     if typ in OTHER_TYPES:
         e = _common(Entity("other", typ), vals)
         if e.handle:
             d.other_handles.add(e.handle.upper())
+            d.others[e.handle.upper()] = (typ, e.layer)
+        else:
+            d.skipped[typ] += 1
         return None
+    d.skipped[typ] += 1
     return None
 
 

@@ -496,55 +496,64 @@ def extract(where, out, bbox, min_zoom=0, max_zoom=None, progress=None, plan_=No
 # ---- MBTiles --------------------------------------------------------------------------------------------------
 def to_mbtiles(where, out, progress=None):
     """The tiles of a PMTiles archive as an MBTiles file (rows counted from the south, as MBTiles does)."""
+    from .. import safe_write
+
     r = Reader(where)
     try:
         h = r.header
         meta = r.metadata()
-        if os.path.exists(out):
-            os.remove(out)
-        con = sqlite3.connect(out)
-        try:
-            con.execute("CREATE TABLE metadata (name TEXT, value TEXT)")
-            con.execute("CREATE TABLE tiles (zoom_level INTEGER, tile_column INTEGER, tile_row INTEGER, "
-                        "tile_data BLOB)")
-            w, s, e, n = h["bounds"]
-            cx, cy, cz = h["center"]
-            fmt = FORMAT_OF.get(h["tile_type"], "pbf")
-            rows = {"name": (meta or {}).get("name", os.path.splitext(os.path.basename(where))[0]),
-                    "format": fmt, "minzoom": str(h["min_zoom"]), "maxzoom": str(h["max_zoom"]),
-                    "bounds": f"{w},{s},{e},{n}", "center": f"{cx},{cy},{cz}",
-                    "attribution": (meta or {}).get("attribution", "")}
-            if fmt == "pbf":
-                rows["json"] = json.dumps({"vector_layers": (meta or {}).get("vector_layers", [])},
-                                          ensure_ascii=False)
-            con.executemany("INSERT INTO metadata VALUES (?, ?)", list(rows.items()))
-            entries = list(r.entries())
-            total = len(entries) or 1
-            cache = {}
-            batch = []
-            for i, (tid, off, length) in enumerate(entries):
-                z, x, y = id_to_zxy(tid)
-                if (off, length) not in cache:
-                    cache.clear()
-                    cache[(off, length)] = r.src.read(h["data_offset"] + off, length)
-                data = cache[(off, length)]
-                if h["tile_compression"] == 1 and fmt == "pbf":
-                    data = _gzip(data)            # vector MBTiles are gzip-compressed
-                batch.append((z, x, (1 << z) - 1 - y, data))
-                if len(batch) >= 2000:
-                    con.executemany("INSERT INTO tiles VALUES (?, ?, ?, ?)", batch)
-                    batch = []
-                    if progress is not None and progress(100.0 * i / total) is False:
-                        raise PMTilesError("cancelled")
-            if batch:
-                con.executemany("INSERT INTO tiles VALUES (?, ?, ?, ?)", batch)
-            con.execute("CREATE UNIQUE INDEX tile_index ON tiles (zoom_level, tile_column, tile_row)")
-            con.commit()
-        finally:
-            con.close()
-        return len(entries)
+        # written beside and swapped in when whole: a copy that stops halfway is never taken for the basemap
+        with safe_write.safe_output(out) as made:
+            count = _mbtiles(r, h, meta, where, made.tmp, progress)
+        return count
+    except sqlite3.Error as e:
+        raise PMTilesError(str(e)) from e
     finally:
         r.close()
+
+
+def _mbtiles(r, h, meta, where, out, progress):
+    con = sqlite3.connect(out)
+    try:
+        con.execute("CREATE TABLE metadata (name TEXT, value TEXT)")
+        con.execute("CREATE TABLE tiles (zoom_level INTEGER, tile_column INTEGER, tile_row INTEGER, "
+                    "tile_data BLOB)")
+        w, s, e, n = h["bounds"]
+        cx, cy, cz = h["center"]
+        fmt = FORMAT_OF.get(h["tile_type"], "pbf")
+        rows = {"name": (meta or {}).get("name", os.path.splitext(os.path.basename(where))[0]),
+                "format": fmt, "minzoom": str(h["min_zoom"]), "maxzoom": str(h["max_zoom"]),
+                "bounds": f"{w},{s},{e},{n}", "center": f"{cx},{cy},{cz}",
+                "attribution": (meta or {}).get("attribution", "")}
+        if fmt == "pbf":
+            rows["json"] = json.dumps({"vector_layers": (meta or {}).get("vector_layers", [])},
+                                      ensure_ascii=False)
+        con.executemany("INSERT INTO metadata VALUES (?, ?)", list(rows.items()))
+        entries = list(r.entries())
+        total = len(entries) or 1
+        cache = {}
+        batch = []
+        for i, (tid, off, length) in enumerate(entries):
+            z, x, y = id_to_zxy(tid)
+            if (off, length) not in cache:
+                cache.clear()
+                cache[(off, length)] = r.src.read(h["data_offset"] + off, length)
+            data = cache[(off, length)]
+            if h["tile_compression"] == 1 and fmt == "pbf":
+                data = _gzip(data)            # vector MBTiles are gzip-compressed
+            batch.append((z, x, (1 << z) - 1 - y, data))
+            if len(batch) >= 2000:
+                con.executemany("INSERT INTO tiles VALUES (?, ?, ?, ?)", batch)
+                batch = []
+                if progress is not None and progress(100.0 * i / total) is False:
+                    raise PMTilesError("cancelled")
+        if batch:
+            con.executemany("INSERT INTO tiles VALUES (?, ?, ?, ?)", batch)
+        con.execute("CREATE UNIQUE INDEX tile_index ON tiles (zoom_level, tile_column, tile_row)")
+        con.commit()
+        return len(entries)
+    finally:
+        con.close()
 
 
 def info(where):

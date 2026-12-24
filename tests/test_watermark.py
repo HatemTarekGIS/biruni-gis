@@ -111,6 +111,70 @@ check(g_a.touches(g_b) and inter.area() == 0 and inter.length() > 19.99,
 raw = open(os.path.join(root, "a.gpkg"), "rb").read()
 check(ea["key"].encode() not in raw and bytes.fromhex(ea["key"]) not in raw, "the secret is not in the copy")
 
+# ---- the copy holds everything, or nothing is written and the reason is said (L30-01, L30-06) ------
+def made(layer, name):
+    path = os.path.join(root, name)
+    try:
+        return core.mark(layer, "Office D", path, reg=reg), path, ""
+    except core.WatermarkError as ex:
+        return None, path, str(ex)
+
+
+def stored(path):
+    ds = ogr.Open(path)
+    return ds.GetLayer(0).GetFeatureCount(), [ds.GetLayer(0).GetLayerDefn().GetFieldDefn(i).GetName()
+                                              for i in range(ds.GetLayer(0).GetLayerDefn().GetFieldCount())]
+
+
+from osgeo import ogr  # noqa: E402
+
+dup = QgsVectorLayer("Point?crs=EPSG:32638&field=fid:integer&field=owner:string", "Points", "memory")
+pts = []
+for i in range(40):
+    f = QgsFeature(dup.fields())
+    f.setAttributes([i // 4, f"مالك {i}"])   # a "fid" column that repeats, as in a shapefile made from a GeoPackage
+    f.setGeometry(QgsGeometry.fromWkt(f"POINT({500000.1 + i * 7.3} {2700000.2 + i * 3.1})"))
+    pts.append(f)
+dup.dataProvider().addFeatures(pts)
+e, path, why = made(dup, "dup.gpkg")
+n, names = stored(path) if os.path.exists(path) else (0, [])
+check(e is not None and e["features"] == 40 and n == 40 and "fid" in names,
+      f"a repeating fid column: all 40 written ({n}) and the column kept {why}")
+
+curves = QgsVectorLayer("CompoundCurve?crs=EPSG:32638", "Curves", "memory")
+cf = []
+for i in range(30):
+    f = QgsFeature(curves.fields())
+    x, y = 500000.0 + i * 50, 2700000.0
+    f.setGeometry(QgsGeometry.fromWkt(f"COMPOUNDCURVE(CIRCULARSTRING({x} {y},{x + 10} {y + 10},{x + 20} {y}))"))
+    cf.append(f)
+curves.dataProvider().addFeatures(cf)
+before = len(core.register(reg))
+e, path, why = made(curves, "curves.gpkg")
+check(e is None and not os.path.exists(path) and len(core.register(reg)) == before and "curve" in why,
+      "curves cannot carry the mark: refused, nothing written or registered: " + why[:90])
+
+few = QgsVectorLayer("Point?crs=EPSG:32638", "Few", "memory")
+few.dataProvider().addFeatures([QgsFeature(x) for x in pts[:5]])
+with open(os.path.join(root, "few.gpkg"), "wb") as fh:
+    fh.write(b"yesterday")
+e, path, why = made(few, "few.gpkg")
+check(e is None and open(path, "rb").read() == b"yesterday" and len(core.register(reg)) == before,
+      "too few coordinates to trace: refused, the file that was there is untouched: " + why[:90])
+
+big = QgsVectorLayer("Point?crs=EPSG:32638&field=n:integer", "Big", "memory")
+bf = []
+for i in range(20000):
+    f = QgsFeature(big.fields())
+    f.setAttributes([i])
+    f.setGeometry(QgsGeometry.fromWkt(f"POINT({500000.1 + (i % 200) * 7.3} {2700000.2 + (i // 200) * 3.1})"))
+    bf.append(f)
+big.dataProvider().addFeatures(bf)
+t0 = time.time()
+e, path, why = made(big, "big.gpkg")
+print(f"     20,000 points marked and read back in {time.time() - t0:.2f} s")
+check(e is not None and stored(path)[0] == 20000, "20,000 features written " + why)
+
 # ---- the dialogs ----------------------------------------------------------------------------------
 from qgis.PyQt.QtWidgets import QWidget  # noqa: E402
 

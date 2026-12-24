@@ -302,6 +302,7 @@ def read_dxf(path, encoding="", feedback=None):
             fb = feedback or QgsProcessingFeedback()
             for layer, _h, g, sub in CadToGis._gdal_others(None, path, d.other_handles, fb):
                 if QgsWkbTypes.geometryType(g.wkbType()) == Qgis.GeometryType.Polygon:
+                    g.get().dropZValue()     # a floor plan is flat
                     if g.constGet().hasCurvedSegments():
                         from qgis.core import QgsGeometry
                         g = QgsGeometry(g.constGet().segmentize())

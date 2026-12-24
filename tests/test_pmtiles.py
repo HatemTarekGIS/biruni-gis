@@ -146,6 +146,84 @@ check(os.path.exists(mbt) and vt.isValid() and vt.sourceMaxZoom() == 16, f"the p
       f"(zoom {vt.sourceMinZoom()}-{vt.sourceMaxZoom()})")
 mt = os.path.getmtime(mbt)
 check(om.mbtiles_for(pack) == mbt and os.path.getmtime(mbt) == mt, "the MBTiles copy is made once")
+
+# ---- a conversion that stopped halfway is never used as a whole basemap (L13-18) --------------------
+import shutil  # noqa: E402
+import sqlite3  # noqa: E402
+
+
+def tiles_in(path):
+    con = sqlite3.connect(path)
+    try:
+        return con.execute("SELECT COUNT(*) FROM tiles").fetchone()[0]
+    except sqlite3.Error:
+        return -1
+    finally:
+        con.close()
+
+
+whole = tiles_in(mbt)
+half_dir = tempfile.mkdtemp()
+half_pack = os.path.join(half_dir, "half.pmtiles")
+shutil.copy2(pack, half_pack)
+half_mbt = os.path.join(half_dir, "half.mbtiles")
+
+
+def stop(_percent):
+    return False
+
+
+real_insert_limit = pm.Reader.entries
+
+
+def broken(self):
+    for i, e in enumerate(real_insert_limit(self)):
+        if i == 3:
+            raise KeyboardInterrupt
+        yield e
+
+
+pm.Reader.entries = broken
+try:
+    om.mbtiles_for(half_pack)
+except KeyboardInterrupt:
+    pass
+finally:
+    pm.Reader.entries = real_insert_limit
+check(not os.path.exists(half_mbt) and not [f for f in os.listdir(half_dir) if f.startswith(".biruni")],
+      "an interrupted conversion leaves no file behind")
+con = sqlite3.connect(half_mbt)                      # what an earlier version left: tables, no tiles, a newer time
+con.execute("CREATE TABLE IF NOT EXISTS metadata (name TEXT, value TEXT)")
+con.execute("CREATE TABLE IF NOT EXISTS tiles (zoom_level INTEGER, tile_column INTEGER, tile_row INTEGER, "
+            "tile_data BLOB)")
+con.commit()
+con.close()
+om.mbtiles_for(half_pack)
+check(tiles_in(half_mbt) == whole, f"a half-made copy from before is made again ({tiles_in(half_mbt)} of {whole} tiles)")
+own = os.path.join(half_dir, "own.pmtiles")
+shutil.copy2(pack, own)
+con = sqlite3.connect(os.path.join(half_dir, "own.mbtiles"))
+con.execute("CREATE TABLE tiles (zoom_level INTEGER, tile_column INTEGER, tile_row INTEGER, tile_data BLOB)")
+con.execute("CREATE INDEX mine ON tiles (zoom_level)")
+con.commit()
+con.close()
+om.mbtiles_for(own)
+check(tiles_in(os.path.join(half_dir, "own.mbtiles")) == 0, "somebody's own finished MBTiles is left as it is")
+
+# a pack that cannot be made keeps the one that was there
+kept = os.path.join(half_dir, "kept.pmtiles")
+with open(kept, "wb") as fh:
+    fh.write(b"yesterday")
+real_translate = gdal.VectorTranslate
+gdal.VectorTranslate = lambda *a, **k: None
+try:
+    om.make_pack([parcels], kept, 0, 4)
+except om.OfflineMapError:
+    pass
+finally:
+    gdal.VectorTranslate = real_translate
+with open(kept, "rb") as fh:
+    check(fh.read() == b"yesterday", "a pack that fails leaves the earlier one")
 warn = om.style_layer(vt)
 check(vt.renderer() is not None and vt.labeling() is not None and len(vt.renderer().styles()) > 20,
       f"styled with the basemap style ({len(vt.renderer().styles())} styles, {len(warn)} converter notes)")

@@ -17,9 +17,11 @@ import math
 import os
 import secrets
 
+from osgeo import gdal
 from qgis.core import (QgsAbstractGeometryTransformer, QgsApplication, QgsCoordinateTransformContext, QgsFeature,
-                       QgsFeatureRequest, QgsGeometry, QgsVectorFileWriter, QgsWkbTypes)
+                       QgsFeatureRequest, QgsFields, QgsGeometry, QgsVectorFileWriter, QgsWkbTypes)
 
+from .. import safe_write
 from ..fingerprint import core as fp
 
 SIDE = 0.25          # how far from the step a mark puts a coordinate, in steps
@@ -120,50 +122,104 @@ def mark(layer, recipient, path, note="", fids=None, reg=None):
     _cell, step = fp.grid_for(layer)
     register(reg)  # refuse before writing a copy if its key cannot be recorded
     key = secrets.token_bytes(32)
-    if os.path.exists(path):
-        os.remove(path)
+    safe_write.refuse_same([path], [layer.source()])
+    with safe_write.safe_output(path) as out:     # the file that was there goes only when the copy is whole
+        n, curved = _write(layer, out.tmp, key, step, fids)
+        entry = {"recipient": recipient, "note": note, "layer": layer.name(), "features": n, "file": out.target,
+                 "made": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                 "crs": layer.crs().authid(), "step": step, "key": key.hex()}
+        _check_traceable(out.tmp, entry, curved)
+        _remember(entry, reg)     # before the swap: a copy is never left without its key
+    return dict(entry, unmarked=curved)
+
+
+def _write(layer, path, key, step, fids):
+    """Every feature of ``layer`` (or of ``fids``), marked, into a new GeoPackage. -> (written, left unmarked)."""
     opts = QgsVectorFileWriter.SaveVectorOptions()
     opts.driverName = "GPKG"
     opts.layerName = layer.name()
     opts.fileEncoding = "UTF-8"
     keys = set(layer.primaryKeyAttributes())
-    from qgis.core import QgsFields
     fields = QgsFields()
     idx = []
     for i, f in enumerate(layer.fields()):
-        if i not in keys:
+        if i not in keys or f.name().lower() not in ("fid", "ogc_fid"):     # only the file's own numbering goes
             fields.append(f)
             idx.append(i)
+    # the copy's own numbering must not take the name of a field: a "fid" that repeats would lose features
+    taken = {f.name().lower() for f in fields} | {"geom"}
+    fid, k = "fid", 1
+    while fid in taken:
+        fid, k = f"fid_{k}", k + 1
+    opts.layerOptions = [f"FID={fid}"]
     w = QgsVectorFileWriter.create(path, fields, layer.wkbType(), layer.crs(), QgsCoordinateTransformContext(), opts)
     if w.hasError() != QgsVectorFileWriter.WriterError.NoError:
         raise WatermarkError(w.errorMessage())
     req = QgsFeatureRequest()
     if fids is not None:
         req.setFilterFids(list(fids))
-    n = 0
+    n = curved = failed = 0
+    why = ""
     for f in layer.getFeatures(req):
         nf = QgsFeature(fields)
         if f.hasGeometry():
-            nf.setGeometry(mark_geometry(QgsGeometry(f.geometry()), key, step))
+            g = QgsGeometry(f.geometry())
+            curved += QgsWkbTypes.isCurvedType(g.wkbType())
+            nf.setGeometry(mark_geometry(g, key, step))
         nf.setAttributes([f.attribute(i) for i in idx])
-        w.addFeature(nf)
-        n += 1
+        if w.addFeature(nf):
+            n += 1
+        else:
+            failed, why = failed + 1, why or w.errorMessage()
+    flushed = w.flushBuffer()
     del w
-    entry = {"recipient": recipient, "note": note, "layer": layer.name(), "features": n, "file": path,
-             "made": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-             "crs": layer.crs().authid(), "step": step, "key": key.hex()}
-    _remember(entry, reg)
-    return entry
+    expected = len(fids) if fids is not None else layer.featureCount()
+    ds = gdal.OpenEx(path, gdal.OF_VECTOR)
+    stored = ds.GetLayer(0).GetFeatureCount() if ds is not None else -1
+    ds = None
+    if failed or not flushed or stored != n or (expected >= 0 and n != expected):
+        from ..i18n import tr
+        total = max(expected, n + failed)
+        raise WatermarkError(tr("Only {n} of {m} features could be written, so no copy was made. Nothing was "
+                                "changed.").format(n=max(stored, 0), m=total) + (f" ({why})" if why else ""))
+    return n, curved
+
+
+def _check_traceable(path, entry, curved):
+    """The copy is read back: a mark that cannot be found again is not a mark, and is not reported as one."""
+    ds = gdal.OpenEx(path, gdal.OF_VECTOR)     # GDAL itself: the engine's pool would hold the file open
+
+    def shapes():
+        for f in ds.GetLayer(0):
+            g = f.GetGeometryRef()
+            q = QgsGeometry()
+            if g is not None:
+                q.fromWkb(bytes(g.ExportToIsoWkb()))
+            yield q
+
+    marks, _seen = _marks(shapes(), entry["step"])
+    ds = None
+    if _sure(_findings(marks, copies=[entry])[0]):
+        return
+    from ..i18n import tr
+    if curved:
+        raise WatermarkError(tr("The layer's shapes are curves, which cannot carry the mark, so no copy was made. "
+                                "Nothing was changed. Turn the curves into straight segments first."))
+    raise WatermarkError(tr("The layer has too few corner points to carry a mark that can be found again, so no "
+                            "copy was made. Nothing was changed."))
 
 
 def read_marks(layer, limit=LIMIT):
     """The coordinates of ``layer`` that carry a mark: {(qx, qy): (side x or None, side y or None)}."""
     _cell, step = fp.grid_for(layer)
+    return _marks((f.geometry() for f in layer.getFeatures(QgsFeatureRequest().setNoAttributes())), step, limit)
+
+
+def _marks(geometries, step, limit=LIMIT):
     lo, hi = BAND
     out = {}
     seen = 0
-    for f in layer.getFeatures(QgsFeatureRequest().setNoAttributes()):
-        g = f.geometry()
+    for g in geometries:
         if g is None or g.isNull():
             continue
         for p in g.constGet().vertices():
@@ -198,6 +254,10 @@ def find(layer, reg=None, copies=None):
     """[Finding] of every copy in the register, the likeliest first; the first is the one when its rate is high
     and its z far from chance (see who())."""
     marks, _seen = read_marks(layer)
+    return _findings(marks, reg, copies), len(marks)
+
+
+def _findings(marks, reg=None, copies=None):
     out = []
     for e in (copies if copies is not None else register(reg)):
         key = bytes.fromhex(e["key"])
@@ -212,12 +272,14 @@ def find(layer, reg=None, copies=None):
                 agree += sy == by
         out.append(Finding(e, agree, total))
     out.sort(key=lambda f: -f.z)
-    return out, len(marks)
+    return out
 
 
 def who(layer, reg=None, copies=None):
     """The Finding of the copy this layer is, or None when no copy of the register is in it."""
     found, _n = find(layer, reg, copies)
-    if found and found[0].total >= 24 and found[0].rate >= 0.9 and found[0].z >= 4.5:   # chance: < 1 in 250,000
-        return found[0]
-    return None
+    return found[0] if found and _sure(found[0]) else None
+
+
+def _sure(f):
+    return f.total >= 24 and f.rate >= 0.9 and f.z >= 4.5     # chance: < 1 in 250,000

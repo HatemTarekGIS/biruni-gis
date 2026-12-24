@@ -6,6 +6,7 @@ from qgis.core import Qgis, QgsProject, QgsVectorLayer
 from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
                                  QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout)
 
+from .. import safe_write
 from ..fingerprint.ui import _bar, _dir, _remember, _vectors
 from ..i18n import tr
 from . import core
@@ -80,11 +81,16 @@ class MarkDialog(QDialog):
         _remember(path)
         try:
             e = core.mark(lyr, self.who.text(), path, self.note.text().strip(), fids, reg)
-        except (core.WatermarkError, OSError) as ex:
+        except (core.WatermarkError, OSError, safe_write.SameData) as ex:
             self.out.setText(tr("The copy could not be written: {e}").format(e=ex))
             return None
         text = tr("Saved: {n} features of «{l}» marked for «{w}». The same delivery certificate checks it.").format(
             n=e["features"], l=lyr.name(), w=e["recipient"])
+        if e["unmarked"]:
+            text += " " + tr("{n} features with curved shapes are in the copy but carry no mark.").format(
+                n=e["unmarked"])
+        if lyr.subsetString() and not self.only.isChecked():
+            text += " " + tr("The layer has a filter: only the features it shows were copied.")
         self.out.setText(text)
         _bar(self.plugin, text)
         return e

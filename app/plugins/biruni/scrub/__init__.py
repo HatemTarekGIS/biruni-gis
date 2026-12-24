@@ -94,6 +94,16 @@ def open_dialog(plugin):
     path, _f = QFileDialog.getOpenFileName(mw, tr("Remove Hidden Details Before Sending"), "", flt)
     if not path:
         return None
+    from .. import safe_write, stored_layer
+    from qgis.core import QgsProject, QgsVectorLayer
+
+    mine = safe_write.real(path)
+    for layer in QgsProject.instance().mapLayers().values():
+        p = safe_write.layer_path(layer)
+        if p and safe_write.real(p) == mine and isinstance(layer, QgsVectorLayer) and stored_layer.has_unsaved(layer):
+            QMessageBox.warning(mw, tr("Remove Hidden Details Before Sending"), tr(
+                "{name} has unsaved edits. Save or discard them first. Nothing was changed.").format(name=layer.name()))
+            return None
     stem, ext = os.path.splitext(path)
     out = stem + "_clean" + ext
     try:

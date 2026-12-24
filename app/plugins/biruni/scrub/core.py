@@ -7,6 +7,8 @@ geometry, visible attribute values) is never changed: values that look like loca
 
 Pure Python + sqlite3 + zipfile; no network, no new dependency."""
 import getpass
+import html
+import io
 import os
 import re
 import shutil
@@ -14,10 +16,20 @@ import sqlite3
 import uuid
 import zipfile
 
-from .. import safe_files
+from .. import safe_files, safe_write
 
-# a folder of a computer: C:\..., D:/..., \\server\share\..., file:///...
-_PATH = re.compile(r"(?i)(?:file:/{2,3}|\b[a-z]:[\\/]|\\\\[^\\/\s\"'<>|]+[\\/])[^\"'<>|\r\n\t]*")
+# something that looks like a folder of a computer; only used to warn, never to change a text
+_LOOKS = re.compile(r"(?i)(?:file:/{2,3}|\b[a-z]:[\\/]|\\\\[^\\/\s\"'<>|]+[\\/])[^\"'<>|\r\n\t]*")
+
+
+# a value that is nothing but a path (one kind of slash): C:\..., D:/..., \\server\share\..., file:///...
+_WHOLE = re.compile(r"(?i)\s*(?:file:/{2,3}[^\\\"'<>|\r\n\t]+|[a-z]:\\[^/\"<>|*?\r\n\t]*|[a-z]:/[^\\\"<>|*?\r\n\t]*"
+                    r"|\\\\[^\\/\s\"'<>|?*]+\\[^/\"<>|*?\r\n\t]*)\s*")
+_SEG = r"[^\\/:*?\"<>|\r\n\t]"
+# a path inside a sentence: a drive or a share and at least one folder, one kind of slash. "Block A:\P500" is not one
+_INSIDE = re.compile(r"(?i)(?:\bfile:/{2,3})?(?:\b[a-z]:(?P<a>[\\/])|\\\\[^\\/\s\"'<>|]+(?P<b>\\))"
+                     r"(?:" + _SEG + r"+?(?(a)(?P=a)|(?P=b)))+"
+                     r"(?:" + _SEG + r"*?\.[a-z0-9]{1,8}(?![\w.])|[^\\/:*?\"<>|\s]*)")
 
 
 def _who():
@@ -83,32 +95,112 @@ def _short(s, n=40):
     return s if len(s) <= n else s[:n - 1] + "…"
 
 
-def _strip_path(s):
-    """A local path -> its file name only (the folders of this computer go)."""
-    s = s.rstrip("\\/")
-    base = re.split(r"[\\/]", s)[-1]
-    return base
+def _strip_path(s, names=()):
+    """A local path -> its file name only (the folders of this computer go; a user's name goes too)."""
+    base = re.split(r"[\\/]", s.strip().rstrip("\\/"))[-1]
+    return "-" if base.casefold() in {n.casefold() for n in names or ()} else base
 
 
 def clean_text(text, rc=None, kind="paths of this computer", names=None):
-    """Local paths in a text become file names; user names become '-'. -> new text"""
+    """A description: a path in it becomes its file name. Ordinary words are never touched, also when one of them
+    is the name of this account. -> new text"""
     n = [0]
-    first = [""]
 
     def sub(m):
         n[0] += 1
-        first[0] = first[0] or m.group(0)
-        return _strip_path(m.group(0))
+        return _strip_path(m.group(0), names)
 
-    out = _PATH.sub(sub, text)
+    if _WHOLE.fullmatch(text):
+        n[0], out = 1, _strip_path(text, names)
+    else:
+        out = _INSIDE.sub(sub, text)
     if rc is not None:
-        rc.add(kind, n[0], first[0])
-    for who in names or ():
-        k = len(re.findall(re.escape(who), out, flags=re.I))
-        if k:
-            out = re.sub(re.escape(who), "-", out, flags=re.I)
-            if rc is not None:
-                rc.add("user names", k, "")
+        rc.add(kind, n[0], "")
+    return out
+
+
+def _value(v, names):
+    """A value that is nothing but a path -> its file name; anything else as it is."""
+    return _strip_path(v, names) if _WHOLE.fullmatch(v) else v
+
+
+def _save(path, data):
+    """Whole or not at all; in place only when the engine still holds the file it has just written."""
+    try:
+        safe_write.write_small(path, data)
+    except PermissionError:
+        with open(path, "wb") as fh:
+            fh.write(data.encode("utf-8") if isinstance(data, str) else data)
+
+
+# ---- XML (styles, KML): the tags are never touched, only the values that hold a path or an author -----------------
+_TOKEN = re.compile(r"<!\[CDATA\[.*?\]\]>|<!--.*?-->|<\?.*?\?>|<![^>]*>|<(?:[^<>\"']|\"[^\"]*\"|'[^']*')*>|[^<]+|<", re.S)
+_ATTR = re.compile(r"""([\w:.\-]+)(\s*=\s*)(?:"([^"]*)"|'([^']*)')""")
+_AUTHOR_KEYS = {"author", "owner", "user", "username", "lastsavedby"}
+_LINKS = {"href", "sourcehref", "targethref", "styleurl", "src"}
+_EMBEDDED = re.compile(r"""(?i)((?:src|href)\s*=\s*(?:"|'|&quot;|&apos;))((?:file:|[a-z]:[\\/]|\\\\)[^"'<>&\r\n]+)""")
+
+
+def _local(name):
+    return name.rsplit(":", 1)[-1].lower()
+
+
+def _xml(text, names, data=False):
+    """-> (new text, values changed). With ``data`` (KML) the placemarks are the user's data: only links, and the
+    pictures a description shows, are cleaned."""
+    count = [0]
+    open_tags = []
+
+    def changed(old, new):
+        count[0] += new != old
+        return new
+
+    def attribute(m):
+        name, eq, q = m.group(1), m.group(2), '"' if m.group(3) is not None else "'"
+        v = m.group(3) if m.group(3) is not None else m.group(4)
+        if data and _local(name) not in _LINKS:
+            return m.group(0)
+        if _local(name) in _AUTHOR_KEYS and v:
+            return name + eq + q + changed(v, "") + q
+        return name + eq + q + changed(v, _value(v, names)) + q
+
+    out = []
+    for m in _TOKEN.finditer(text):
+        t = m.group(0)
+        if t.startswith(("<!", "<?")) or t == "<":
+            if t.startswith("<![CDATA["):
+                body = t[9:-3]
+                if data:
+                    body = _EMBEDDED.sub(lambda e: e.group(1) + changed(e.group(2), _strip_path(e.group(2), names)), body)
+                else:
+                    body = changed(body, _value(body, names))
+                t = "<![CDATA[" + body + "]]>"
+        elif t.startswith("</"):
+            if open_tags:
+                open_tags.pop()
+        elif t.startswith("<"):
+            tag = re.match(r"<\s*([^\s/>]+)", t)
+            t = _ATTR.sub(attribute, t)
+            if tag and not t.endswith("/>"):
+                open_tags.append(_local(tag.group(1)))
+        elif t.strip():
+            here = open_tags[-1] if open_tags else ""
+            if not data:
+                t = changed(t, "" if here in _AUTHOR_KEYS else _value(t, names))
+            elif here in _LINKS:
+                t = changed(t, _value(t, names))
+            elif here == "description":
+                t = _EMBEDDED.sub(lambda e: e.group(1) + changed(e.group(2), _strip_path(e.group(2), names)), t)
+        out.append(t)
+    return "".join(out), count[0]
+
+
+def _style(text, rc, names):
+    """A style (QML, SLD, form): paths and authors go. A path kept inside an expression is only reported."""
+    out, n = _xml(text, names)
+    rc.add("paths in styles", n, "")
+    if _INSIDE.search(html.unescape(out)):
+        rc.warn("a style still mentions a folder of this computer (inside an expression or a text)")
     return out
 
 
@@ -154,7 +246,7 @@ def _gpkg(path, rc, opt):
                 for c in ("styleQML", "styleSLD", "description", "ui"):
                     v = rec.get(c)
                     if isinstance(v, str) and v:
-                        nv = clean_text(v, sub, "paths in styles", names)
+                        nv = clean_text(v, sub, "paths in styles", names) if c == "description" else _style(v, sub, names)
                         if nv != v:
                             upd[c] = nv
                 if upd:
@@ -205,7 +297,7 @@ def _warn_values_sqlite(con, rc):
         for c in cols:
             for (v,) in con.execute(f'SELECT "{_sql(c)}" FROM "{_sql(t)}" WHERE "{_sql(c)}" LIKE \'%:\\%\' OR "{_sql(c)}" LIKE \'%:/%\' '
                                     f'OR "{_sql(c)}" LIKE \'\\\\%\' LIMIT 50'):
-                if isinstance(v, str) and _PATH.search(v):
+                if isinstance(v, str) and _LOOKS.search(v):
                     n += 1
                     first = first or v
     if n:
@@ -231,12 +323,11 @@ def _shp(path, rc, opt):
             os.remove(full)
             rc.add("metadata files beside the shapefile", 1, f)
         elif ext in (".qml", ".sld"):
-            with open(full, encoding="utf-8", errors="replace") as fh:
+            with open(full, encoding="utf-8", errors="surrogateescape", newline="") as fh:
                 t = fh.read()
-            nt = clean_text(t, rc, "paths in styles", opt["names"])
+            nt = _style(t, rc, opt["names"])
             if nt != t:
-                with open(full, "w", encoding="utf-8") as fh:
-                    fh.write(nt)
+                _save(full, nt.encode("utf-8", errors="surrogateescape"))
     drop = (opt.get("drop_fields") or {})
     fields = set(drop.get(stem, [])) | set(drop.get("*", []))
     if fields:
@@ -272,43 +363,54 @@ def _dxf(path, rc, opt):
         text = raw.decode(enc, errors="surrogateescape")
     lines = text.split(nl.decode())
     names = opt["names"]
-    in_header, var = False, None
-    paths, first = 0, ""
+    own = {n.casefold() for n in names}
+    section, record, var = "", "", None
+    paths, people = 0, 0
     for i in range(0, len(lines) - 1, 2):
         code_s, val = lines[i].strip(), lines[i + 1]
         try:
             code = int(code_s)
         except ValueError:
             continue
-        if code == 2 and val.strip() == "HEADER":
-            in_header = True
-        elif code == 0 and val.strip() == "ENDSEC":
-            in_header = False
-        if in_header and code == 9:
+        if code == 0:
+            record = val.strip()
+            if record == "ENDSEC":
+                section = ""
+            continue
+        if code == 2 and record == "SECTION" and not section:
+            section = val.strip()
+            continue
+        if section == "HEADER" and code == 9:
             var = val.strip()
             continue
-        if in_header and var in _DXF_HEADER_BLANK and code in (1, 3) and val.strip():
+        if section == "HEADER" and var in _DXF_HEADER_BLANK and code in (1, 3) and val.strip():
             rc.add("drawing properties (" + var + ")", 1, val)
             lines[i + 1] = ""
             continue
-        if in_header and var in _DXF_HEADER_GUID and code == 2:
+        if section == "HEADER" and var in _DXF_HEADER_GUID and code == 2:
             lines[i + 1] = "{" + str(uuid.uuid4()).upper() + "}"
             rc.add("drawing tracking ids (" + var + ")", 1, "")
             continue
-        if code in _DXF_TEXT_CODES and _PATH.search(val):
-            nv = _PATH.sub(lambda m: _strip_path(m.group(0)), val)
-            if nv != val:
-                paths += 1
-                first = first or val
-                lines[i + 1] = nv
-        if code in _DXF_TEXT_CODES and names:
-            for who in names:
-                if re.search(re.escape(who), lines[i + 1], flags=re.I) and code in (1000,):
-                    lines[i + 1] = re.sub(re.escape(who), "-", lines[i + 1], flags=re.I)
-                    rc.add("user names", 1, "")
-    rc.add("paths of this computer", paths, first)
-    with open(path, "wb") as fh:
-        fh.write(nl.decode().join(lines).encode(enc, errors="surrogateescape"))
+        if code not in _DXF_TEXT_CODES:
+            continue
+        # the texts and attributes of the drawing are its data; extended data, the tables, the references to
+        # other files and the objects behind the drawing are not
+        if code >= 1000:
+            if val.strip().casefold() in own:
+                lines[i + 1] = "-"
+                people += 1
+                continue
+            nv = clean_text(val, names=names)
+        elif section in ("HEADER", "TABLES", "OBJECTS") or record == "BLOCK":
+            nv = _value(val, names)
+        else:
+            continue
+        if nv != val:
+            paths += 1
+            lines[i + 1] = nv
+    rc.add("paths of this computer", paths, "")
+    rc.add("user names", people, "")
+    _save(path, nl.decode().join(lines).encode(enc, errors="surrogateescape"))
 
 
 # ---- KML / KMZ -------------------------------------------------------------------------------------------------
@@ -321,7 +423,10 @@ def _kml_text(t, rc, opt):
         prev = _KML_AUTHOR.search(t).group(0)
         t = _KML_AUTHOR.sub("", t)
         rc.add("author", n, re.sub(r"<[^>]+>", " ", prev).strip())
-    t = clean_text(t, rc, "paths of this computer", opt["names"])
+    t, n = _xml(t, opt["names"], data=True)
+    rc.add("paths of this computer", n, "")
+    if _INSIDE.search(t):
+        rc.warn("some values look like paths of this computer (left as they are: they are data)")
     for f in (opt.get("drop_fields") or {}).get("*", []):
         pat = re.compile(r"<(SimpleData|Data)\s+name=\"" + re.escape(f) + r"\"[^>]*>.*?</\1>", re.S)
         k = len(pat.findall(t))
@@ -334,12 +439,11 @@ def _kml_text(t, rc, opt):
 
 
 def _kml(path, rc, opt):
-    with open(path, encoding="utf-8", errors="replace") as fh:
+    with open(path, encoding="utf-8", errors="replace", newline="") as fh:
         t = fh.read()
     nt = _kml_text(t, rc, opt)
     if nt != t:
-        with open(path, "w", encoding="utf-8") as fh:
-            fh.write(nt)
+        _save(path, nt)
 
 
 def _rezip(path, fn):
@@ -440,9 +544,10 @@ def _csv(path, rc, opt):
         rows = [[v for i, v in enumerate(r) if i not in kill] for r in rows]
         for i in kill:
             rc.add("hidden fields", 1, head[i])
-        with open(path, "w", encoding="utf-8", newline="") as fh:
-            csv.writer(fh).writerows(rows)
-    n = sum(1 for r in rows[1:] for v in r if _PATH.search(v))
+        out = io.StringIO(newline="")
+        csv.writer(out).writerows(rows)
+        _save(path, out.getvalue())
+    n = sum(1 for r in rows[1:] for v in r if _LOOKS.search(v))
     if n:
         rc.warn(f"{n} values look like paths of this computer (left as they are: they are data)", "")
 
@@ -503,10 +608,10 @@ def _pdf(path, rc, opt):
     if b"/Encrypt" in b:
         rc.warn("the PDF is encrypted: its properties could not be cleaned", "")
     for who in opt["names"]:
-        if who.encode("utf-8", errors="ignore") and re.search(re.escape(who.encode("utf-8")), bytes(b), flags=re.I):
+        word = rb"(?<![A-Za-z0-9])" + re.escape(who.encode("utf-8", errors="ignore")) + rb"(?![A-Za-z0-9])"
+        if re.search(word, bytes(b), flags=re.I):
             rc.warn("the user name still appears in the PDF (inside page content or a compressed part)", who[:2] + "…")
-    with open(path, "wb") as fh:
-        fh.write(bytes(b))
+    _save(path, bytes(b))
 
 
 # ---- GeoJSON ---------------------------------------------------------------------------------------------------
@@ -527,8 +632,7 @@ def _geojson(path, rc, opt):
             rc.add("hidden fields", 1, x)
     if "description" in d and isinstance(d["description"], str):
         d["description"] = clean_text(d["description"], rc, "paths in descriptions", opt["names"])
-    with open(path, "w", encoding="utf-8") as fh:
-        json.dump(d, fh, ensure_ascii=False)
+    _save(path, json.dumps(d, ensure_ascii=False))
 
 
 HANDLERS = {".gpkg": _gpkg, ".shp": _shp, ".dxf": _dxf, ".kml": _kml, ".kmz": _kmz, ".xlsx": _xlsx, ".csv": _csv,
@@ -546,31 +650,60 @@ def scrub_file(path, out_path=None, options=None):
     opt["names"] = sorted(set(opt.get("names") or ()) | _who(), key=len, reverse=True)
     ext = os.path.splitext(path)[1].lower()
     fn = HANDLERS.get(ext)
-    target = out_path or path
-    rc = Receipt(target)
+    rc = Receipt(out_path or path)
     if fn is None:
         rc.warn("this kind of file is not cleaned", ext)
-        if out_path and out_path != path:
-            shutil.copy2(path, out_path)
-        return rc
-    if out_path and os.path.abspath(out_path) != os.path.abspath(path):
-        if ext == ".shp":
-            folder, name = os.path.split(path)
-            stem = os.path.splitext(name)[0]
-            ostem = os.path.splitext(os.path.basename(out_path))[0]
-            for f in os.listdir(folder or "."):
-                if f.lower().startswith(stem.lower() + "."):
-                    shutil.copy2(os.path.join(folder, f), os.path.join(os.path.dirname(out_path) or ".", ostem + f[len(stem):]))
-            dk = opt.get("drop_fields") or {}
-            if stem in dk:
-                dk = dict(dk)
-                dk[ostem] = dk[stem]
-                opt["drop_fields"] = dk
-        else:
-            shutil.copy2(path, out_path)
     stem = os.path.splitext(os.path.basename(path))[0]
     drop = opt.get("drop_fields") or {}
-    if stem in drop and ext != ".gpkg":
-        opt["drop_fields"] = dict(drop, **{"*": sorted(set(drop.get("*", [])) | set(drop[stem]))})
-    fn(target, rc, opt)
+    if not out_path or os.path.abspath(out_path) == os.path.abspath(path):
+        if fn is not None:
+            if stem in drop and ext != ".gpkg":
+                opt["drop_fields"] = dict(drop, **{"*": sorted(set(drop.get("*", [])) | set(drop[stem]))})
+            fn(path, rc, opt)
+        return rc
+    # a copy: made and cleaned out of sight, then put in place whole; a failure leaves no half-cleaned file
+    safe_write.refuse_same([out_path], [path])
+    styles = {}
+    with safe_write.safe_output(out_path, keep_previous=True) as out:
+        _copy(path, out.tmp)
+        ostem = os.path.splitext(os.path.basename(out_path))[0]
+        if stem in drop:
+            key = ostem if ext in (".shp", ".gpkg") else "*"
+            opt["drop_fields"] = dict(drop, **{key: sorted(set(drop.get(key, [])) | set(drop[stem]))})
+        if fn is not None:
+            fn(out.tmp, rc, opt)
+        if ext == ".shp":     # a style is not part of the dataset's swap: put beside it afterwards
+            folder = os.path.dirname(out.tmp)
+            for f in os.listdir(folder):
+                if f.lower().endswith((".qml", ".sld")):
+                    with open(os.path.join(folder, f), "rb") as fh:
+                        styles[f] = fh.read()
+                    os.remove(os.path.join(folder, f))
+    for f, data in styles.items():
+        _save(os.path.join(os.path.dirname(out.path), f), data)
+    if out.previous:
+        rc.warn("the earlier clean copy was kept as " + os.path.basename(out.previous))
     return rc
+
+
+def _copy(path, out):
+    """``path`` as it is now, at ``out``: a shapefile with its parts, a GeoPackage with the rows still in its log."""
+    ext = os.path.splitext(path)[1].lower()
+    if ext == ".gpkg":
+        source = sqlite3.connect(safe_files.sqlite_uri(path), uri=True)
+        try:
+            target = sqlite3.connect(out)
+            try:
+                source.backup(target)
+                target.execute("PRAGMA journal_mode=DELETE")
+            finally:
+                target.close()
+        finally:
+            source.close()
+    elif ext == ".shp":
+        stem, ostem = os.path.splitext(path)[0], os.path.splitext(out)[0]
+        for e in [e for e in safe_write.SHAPEFILE if e != ".shp.xml"] + [".qml", ".sld"]:
+            if os.path.isfile(stem + e):
+                shutil.copy2(stem + e, ostem + e)
+    else:
+        shutil.copy2(path, out)
