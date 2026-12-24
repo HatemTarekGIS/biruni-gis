@@ -6,8 +6,10 @@ standard library. The state of the updates is one small file, ``state.json``, in
     {"current": "0.2.3", "previous": "0.2.2", "next": "0.2.4", "trial": false, "bad": ["0.2.1"]}
 
 * ``next`` - staged by an update and verified: it becomes current at this start, on trial.
-* ``trial`` - a version on trial that did not say it started well (``healthy``) before Biruni was opened again
-  is taken for broken: it goes to ``bad`` and the previous copy runs instead.
+* ``trial`` - set by ``pick`` for a version's first start. The ``pick`` of an installed Biruni (which an update can never
+  change) takes a start that still finds it set for a failure, so the copy clears it as its first step (``begin``) and
+  judges itself: ``probation`` in the state and one file in ``_running`` per start that is not ready yet. LIMIT starts
+  that died before the ready point (``healthy``) send it to ``bad``; a second window or a clean exit (``ended``) do not.
 * A copy is used only when it is newer than the installed one: installing a newer Biruni wins over any update.
 * A copy is used only when it proves itself at every start: the signed list it was built from sits inside it
   (``.biruni-manifest.json`` and its signatures), it must verify against the keys of the INSTALLED version.py (a copy
@@ -76,10 +78,18 @@ def read_state(updates):
 
 def write_state(updates, state):
     os.makedirs(updates, exist_ok=True)
-    tmp = os.path.join(updates, STATE + ".tmp")
+    tmp = os.path.join(updates, f"{STATE}.{os.getpid()}.tmp")     # two windows may write at once
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f, indent=1)
-    os.replace(tmp, os.path.join(updates, STATE))
+    for attempt in range(10):
+        try:
+            os.replace(tmp, os.path.join(updates, STATE))
+            return
+        except PermissionError:      # another window is reading it this moment
+            if attempt == 9:
+                os.remove(tmp)
+                raise
+            time.sleep(0.05)
 
 
 VERSION_RE = re.compile(r"^\d{1,3}\.\d{1,3}\.\d{1,3}\Z")
@@ -365,17 +375,149 @@ def pick(installed_dir):
     return chosen
 
 
-def healthy():
-    """Biruni started well with the copy it runs: the trial is over, and copies other than this one and the one
-    before are removed."""
+# ---- the trial, judged by the copy itself ----------------------------------------------------------------------------
+RUNNING = "_running"      # starts that have not reached the ready point; "_" also keeps older healthy() away from it
+LIMIT = 2                 # this many failed starts, not one: a killed process or a power cut proves nothing
+_start = {"file": None, "path": None}
+
+
+def running_version(updates):
+    """The version of the staged copy this code runs from, or None (the installed copy, tests)."""
+    folder = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    version = os.path.basename(os.path.dirname(folder))
+    try:
+        if VERSION_RE.match(version) and os.path.samefile(folder, copy_dir(updates, version)):
+            return version
+    except OSError:
+        pass
+    return None
+
+
+def _probation(state, version):
+    p = state.get("probation")
+    return p if isinstance(p, dict) and p.get("version") == version else None
+
+
+def _sweep(updates, version):
+    """Removes the files of ``version``'s starts that are over: a live start holds its file open, so Windows refuses to
+    remove it. True when there was one: a start that neither got ready nor closed by itself."""
+    folder, dead = os.path.join(updates, RUNNING), False
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return False
+    for name in names:
+        path = os.path.join(folder, name)
+        if name.startswith(version + "-") and path != _start["path"]:
+            try:
+                os.remove(path)
+                dead = True
+            except OSError:
+                pass
+    return dead
+
+
+def ended():
+    """This start is over without a failure: it got ready, or Biruni was closed. Touches its own file only (the
+    updates may already be quiet while Biruni closes)."""
+    f, path = _start["file"], _start["path"]
+    _start.update(file=None, path=None)
+    if f is not None:
+        try:
+            f.close()
+            os.remove(path)
+        except OSError:
+            pass
+
+
+def begin():
+    """The first step of a staged copy (plugin.py), before anything that could fail. Never raises."""
+    try:
+        _begin()
+    except Exception:  # noqa: BLE001 - the judge must never be what stops Biruni
+        ended()
+
+
+def _begin():
+    updates = root()
+    if not updates or _start["file"] is not None:
+        return
+    version = running_version(updates)
+    state = read_state(updates)
+    if not version or state.get("current") != version:
+        return
+    record = None if state.get("trial") else _probation(state, version)      # "trial" set: a fresh trial
+    if not state.get("trial") and not record:
+        return
+    folder = os.path.join(updates, RUNNING)
+    try:
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, f"{version}-{os.getpid()}-{os.urandom(4).hex()}")
+        _start.update(file=open(path, "xb"), path=path)
+    except OSError:
+        return      # nothing can be counted: "trial" stays for pick() to judge
+    died = _sweep(updates, version)
+    if record:
+        fails, back = int(record.get("fails") or 0) + died, record.get("back")
+    else:
+        # an update over one still unproven goes back past it
+        unproven = _probation(state, state.get("previous"))
+        if unproven:
+            state["previous"] = unproven.get("back")
+        fails, back = 0, state.get("previous")
+    state["trial"] = False
+    if fails >= LIMIT:      # from the next start the one before runs
+        state["bad"] = (list(state.get("bad") or []) + [version])[-20:]
+        state.update(current=back, previous=None)
+        state.pop("probation", None)
+    else:
+        state["probation"] = {"version": version, "fails": fails, "back": back}
+    try:
+        write_state(updates, state)
+    except OSError:
+        ended()
+        return
+    if fails >= LIMIT:
+        ended()
+
+
+def healthy(others=False):
+    """Biruni started well with the copy it runs: that copy is current and no longer on trial, whatever another window
+    decided meanwhile. Copies other than it, the one before and a staged one are removed, unless ``others`` windows are
+    open: they may run from any of them."""
     updates = root()
     if not updates or not os.path.isdir(updates):
+        ended()
         return
+    version = running_version(updates)
     state = read_state(updates)
-    if state.get("trial"):
-        state["trial"] = False
-        write_state(updates, state)
-    keep = {state.get("current"), state.get("previous"), state.get("next")}
+    if not state:       # not there or unreadable this moment: judge nothing, delete nothing
+        ended()
+        return
+    before = json.dumps(state, sort_keys=True)
+    if version:
+        if version in (state.get("bad") or []):
+            state["bad"] = [v for v in state["bad"] if v != version]
+        current = state.get("current")
+        if current != version and (not current or parse_version(current) < parse_version(version)):
+            state.update(previous=current, current=version)
+        if state.get("current") == version:
+            state["trial"] = False
+        if _probation(state, version):
+            del state["probation"]
+    if json.dumps(state, sort_keys=True) != before:
+        try:
+            write_state(updates, state)
+        except OSError:
+            pass
+    ended()
+    if version:
+        _sweep(updates, version)
+    if others:
+        return
+    record = state.get("probation")
+    keep = {state.get("current"), state.get("previous"), state.get("next"), version,
+            record.get("version") if isinstance(record, dict) else None}
     for name in os.listdir(updates):
         p = os.path.join(updates, name)
         if os.path.isdir(p) and name not in keep and not name.startswith("_"):

@@ -201,21 +201,37 @@ class Support(QObject):
 
     def install(self):
         self._signal().connect(self._on_message)
-        QgsApplication.instance().aboutToQuit.connect(quiet_updates)
-        # a copy that an update started on trial: it is kept once Biruni has run a while
+        from .update import boot
+
+        self._boot = boot     # held: while Biruni closes, an import would run it afresh
+        QgsApplication.instance().aboutToQuit.connect(self._closing)
+        # a copy that an update started on trial: it is kept as soon as the start-up is over (the timer: when this
+        # plugin was loaded after it)
+        self.iface.initializationCompleted.connect(self._started)
         QTimer.singleShot(20000, self._healthy)
 
-    @staticmethod
-    def _healthy():
-        try:
-            from .update import boot
+    def _started(self):
+        QTimer.singleShot(0, self._healthy)     # after everything else that waits for the start-up
 
-            boot.healthy()
+    def _healthy(self):
+        try:
+            from . import instances
+
+            self._boot.healthy(others=instances.others_alive())
         except Exception:  # noqa: BLE001
             pass
 
-    def unload(self):
+    def _closing(self):
+        if getattr(self, "_boot", None) is not None:
+            self._boot.ended()     # a clean exit is not a failed start
         quiet_updates()
+
+    def unload(self):
+        self._closing()
+        try:
+            self.iface.initializationCompleted.disconnect(self._started)
+        except (AttributeError, TypeError):
+            pass
         try:
             self._signal().disconnect(self._on_message)
         except TypeError:

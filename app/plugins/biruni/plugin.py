@@ -1,6 +1,10 @@
 """Biruni GIS plugin entry: wires theme, branding, ribbon shell and start page."""
 import os
 
+from .update import boot as _update_boot
+
+_update_boot.begin()     # first: a copy on trial counts this start before anything that could fail
+
 from qgis.core import (QgsApplication, QgsCoordinateReferenceSystem, QgsDataSourceUri, QgsProject,
                        QgsRasterLayer, QgsRectangle, QgsSettings)
 from qgis.PyQt.QtCore import QObject, QSize, Qt, QTimer
