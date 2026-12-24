@@ -6,6 +6,8 @@ import difflib
 import re
 import unicodedata
 
+from . import read_values as rv
+
 _DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫٬", "01234567890123456789.,")
 # One character in, one character out, so positions survive (see light_normalise).
 _LETTERS = str.maketrans("أإآٱىةؤ", "اااايهو")
@@ -190,7 +192,7 @@ _NUM_RE = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?")
 
 
 def parse_number(value):
-    """The first number in a value: 20.50, ٢٠٫٥, 20,5 (decimal comma), 1,250.75;
+    """The first number in a value: 20.50, ٢٠٫٥, 20,5 (decimal comma), 1,250.75, -5, 5- (typed right to left);
     None when there is none."""
     if isinstance(value, bool) or value is None:
         return None
@@ -200,7 +202,18 @@ def parse_number(value):
     m = _NUM_RE.search(s)
     if not m:
         return None
-    return number_from_match(m.group(0))
+    n = number_from_match(m.group(0))
+    return -n if n is not None and _has_minus(s, m.start(), m.end()) else n
+
+
+def _has_minus(s, start, end):
+    """The number at s[start:end] is written with a minus sign; the hyphen of «قطعة-5» and «5-7» is not one."""
+    before, after = rv.clean(s[:start]), rv.clean(s[end:])
+    if before == "-":
+        return True
+    if before.endswith("-") and s[start - 1] not in " \t" and not before[:-1][-1:].isalnum():
+        return True
+    return not before and after == "-"
 
 
 def number_from_match(t):
