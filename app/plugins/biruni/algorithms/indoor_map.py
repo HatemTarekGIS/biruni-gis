@@ -84,6 +84,9 @@ class FloorPlanToIndoorMap(BiruniAlgorithm):
                                        defaultValue=0)
         p.setFlags(p.flags() | Qgis.ProcessingParameterFlag.Advanced)
         self.addParameter(p)
+        for name, text in (("CITY", tr("City (for the IMDF address)")),
+                           ("COUNTRY", tr("Country code, two letters like SA or EG (for the IMDF address)"))):
+            self.addParameter(QgsProcessingParameterString(name, text, optional=True))
         self.addParameter(QgsProcessingParameterFolderDestination(self.OUTPUT, tr("Output folder")))
 
     def processAlgorithm(self, parameters, context, feedback):  # noqa: N802
@@ -117,7 +120,8 @@ class FloorPlanToIndoorMap(BiruniAlgorithm):
                 storey=self.parameterAsDouble(parameters, self.STOREY, context),
                 units=UNITS[self.parameterAsEnum(parameters, self.UNITS, context)][1],
                 encoding=dxfmod.ENCODINGS[self.parameterAsEnum(parameters, self.ENCODING, context)][0],
-                feedback=feedback)
+                feedback=feedback, city=self.parameterAsString(parameters, "CITY", context),
+                country=self.parameterAsString(parameters, "COUNTRY", context))
         except ValueError as e:
             if str(e) == "binary DXF":
                 raise QgsProcessingException(tr("Binary DXF files are not supported: save the drawing as an ASCII "

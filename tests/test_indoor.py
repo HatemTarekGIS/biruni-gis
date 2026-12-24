@@ -210,6 +210,14 @@ make_plan(p1, 1)
 check(rec.layer_role("A-WALL") == "wall" and rec.layer_role("جدران") == "wall" and rec.layer_role("A-DOOR") == "door",
       "layer roles: walls and doors in English and Arabic")
 check(rec.layer_role("A-FURN") == "ignore" and rec.layer_role("A-ANNO-TEXT") == "ignore", "furniture/annotation ignored")
+want = {"A-WALL-RESIDENTIAL": "wall", "Residential walls": "wall", "A-WALL-SELECT": "wall", "SKYLIGHT WALL": "wall",
+        "STR-WALL": "wall", "A-STR-WALLS": "wall", "STR": "stairs", "A-STR": "stairs", "STAIRS": "stairs",
+        "IntWalls": "wall", "EXTWALL": "wall", "WALL01": "wall", "A-DOOR-FIRE": "door", "FIREDOOR": "door",
+        "A-WALL-HATCH": "ignore", "A-WALL-IDEN": "ignore", "Furniture": "ignore", "A-ELEC": "ignore",
+        "Lighting": "ignore", "HATCHING": "ignore", "Equipment": "ignore", "A-ANNO-DIMS": "ignore",
+        "Residential": None, "Selection": None, "الجدران": "wall", "A-FLOR-STRS": "stairs", "A-WINDOW": "wall"}
+got = {k: rec.layer_role(k) for k, v in want.items() if rec.layer_role(k) != v}
+check(not got, f"layer names are read word by word: {got}")
 check(rec.category_of("مكتب") == "office" and rec.category_of("دورة مياه") == "restroom"
       and rec.category_of("المصعد") == "elevator" and rec.category_of("Lab") == "lab"
       and rec.category_of("Label") is None and rec.category_of("قاعة المحاضرات") == "classroom",
@@ -379,6 +387,36 @@ check(len(lv_ids) == 2 and all(f["properties"]["level_id"] in lv_ids for f in un
 check(len(docs["opening.geojson"]["features"]) == 17 and
       all(f["geometry"]["type"] == "LineString" for f in docs["opening.geojson"]["features"]), "IMDF openings")
 check(any(f["properties"]["name"] == {"ar": "مكتب 101"} for f in units_j), "IMDF Arabic names tagged 'ar'")
+# the members the published IMDF 1.0 (OGC 20-094) requires, and every reference between features
+NEEDS = {"address": {"address", "unit", "locality", "province", "country", "postal_code"},
+         "venue": {"category", "restriction", "name", "alt_name", "hours", "phone", "website", "display_point",
+                   "address_id"},
+         "building": {"name", "alt_name", "category", "restriction", "display_point", "address_id"},
+         "footprint": {"category", "name", "building_ids"},
+         "level": {"category", "restriction", "outdoor", "ordinal", "name", "short_name", "display_point",
+                   "address_id", "building_ids"},
+         "unit": {"category", "restriction", "accessibility", "name", "alt_name", "display_point", "level_id"},
+         "opening": {"category", "accessibility", "access_control", "door", "name", "alt_name", "display_point",
+                     "level_id"}}
+out_ad = os.path.join(work, "ad.zip")
+store.write_imdf(out_ad, crs if hasattr(crs, "authid") else QgsCoordinateReferenceSystem(crs), result["levels"],
+                 "Tower", city="Riyadh", country="sa")
+with zipfile.ZipFile(out_ad) as z:
+    full = {n[:-8]: json.loads(z.read(n))["features"] for n in z.namelist() if n.endswith(".geojson")}
+missing = {k: NEEDS[k] - set(f["properties"]) for k, v in full.items() for f in v if NEEDS[k] - set(f["properties"])}
+check(set(full) == set(NEEDS) and all(full.values()) and not missing,
+      f"every required feature and member ({sorted(full)}; missing {missing})")
+ids = {f["id"]: f["feature_type"] for v in full.values() for f in v}
+ad = full["address"][0]
+check(ad["geometry"] is None and ad["properties"]["locality"] == "Riyadh" and ad["properties"]["country"] == "SA"
+      and ids.get(full["venue"][0]["properties"]["address_id"]) == "address", "the venue points to its address")
+check(full["building"][0]["geometry"] is None and full["footprint"][0]["geometry"]["type"] in
+      ("Polygon", "MultiPolygon") and [ids.get(b) for b in full["footprint"][0]["properties"]["building_ids"]] ==
+      ["building"] and full["footprint"][0]["properties"]["category"] == "ground",
+      "the building's extent is a footprint")
+check(store.imdf_gap("Riyadh", "SA") == "" and store.imdf_gap("", "SA") and store.imdf_gap("Cairo", "Egypt"),
+      "a missing city or country code is said, never guessed")
+
 why = store.write_imdf(os.path.join(work, "x.zip"), QgsCoordinateReferenceSystem(), result["levels"], "x")
 check(bool(why) and not os.path.exists(os.path.join(work, "x.zip")), f"no IMDF without a CRS: {why}")
 

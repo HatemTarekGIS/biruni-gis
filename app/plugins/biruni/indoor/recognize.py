@@ -105,12 +105,41 @@ def _words_match(norm, words):
     return None
 
 
+# layer names are matched word by word: «iden» is not in "residential" and «elec» is not in "select"
+_ENDINGS_FOLLOW = {"furn", "anno", "equip", "eqpm", "hatch", "ceil", "plumb", "fixt", "elec", "light", "mech", "symb",
+                   "title", "dimension"}
+_JOINED = {"door", "wall", "stair", "stairs", "room", "wand", "column", "window", "glaz", "partition", "struct",
+           "elevator"}       # may be written onto another word: INTWALL, FIREDOOR, DOORFRAME
+
+
+def _layer_match(tokens, words):
+    for w in words:
+        w = _norm(w)
+        if not w:
+            continue
+        if " " in w:
+            if f" {w} " in f" {' '.join(tokens)} ":
+                return w
+            continue
+        for t in tokens:
+            bare = t.rstrip("0123456789") or t
+            if bare in (w, w + "s") or w in _ENDINGS_FOLLOW and bare.startswith(w):
+                return w
+            if w in _JOINED and (bare.startswith(w) or bare.endswith((w, w + "s"))):
+                return w
+    return None
+
+
 def layer_role(name):
     n = _norm(name)
-    for role, words in LAYER_ROLES:
-        if _words_match(n, words):
-            return role
-    return None
+    tokens = n.split()
+    tokens += [at._strip_article(t) for t in tokens if at._strip_article(t) != t]
+    found = [role for role, words in LAYER_ROLES if _layer_match(tokens, words)]
+    if not found:
+        return None
+    if found[0] == "stairs" and "wall" in found and not _layer_match(tokens, ["stair", "سلم", "سلالم", "درج"]):
+        return "wall"        # «STR-WALL» is a structural wall
+    return found[0]
 
 
 def category_of(text):
@@ -237,6 +266,7 @@ class LevelResult:
     footprint: QgsGeometry = None
     warnings: list = field(default_factory=list)
     stats: dict = field(default_factory=dict)
+    roles: dict = field(default_factory=dict)      # layer -> what it was read as
 
 
 @dataclass
@@ -488,6 +518,7 @@ def recognize(plan, opts=None):
     for ins in plan.inserts:
         if ins.block not in block_roles:
             block_roles[ins.block] = layer_role(ins.block)
+    res.roles = {name: role for name, role in roles.items() if role}
     has_walls = any(roles.get(ln.layer) == "wall" for ln in plan.lines)
     if not has_walls:
         res.warnings.append(tr("No wall layer was recognised (WALL, A-WALL, جدار, حوائط…): all lines that are not "

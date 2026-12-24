@@ -181,8 +181,16 @@ def imdf_problem(crs):
     return None
 
 
-def write_imdf(path, crs, levels, venue_name, venue_category="businesscampus"):
-    """Apple IMDF 1.0 archive (manifest, venue, building, level, unit, opening) in WGS 84.
+def imdf_gap(city, country):
+    """What the archive still lacks to be accepted ("" when the address is whole). Never guessed."""
+    if (city or "").strip() and len((country or "").strip()) == 2 and country.strip().isalpha():
+        return ""
+    return tr("The IMDF address has no city or two-letter country code, so Apple's check will refuse the archive. "
+              "Give both and run again.")
+
+
+def write_imdf(path, crs, levels, venue_name, venue_category="businesscampus", city="", country=""):
+    """Apple IMDF 1.0 archive (manifest, address, venue, building, footprint, level, unit, opening) in WGS 84.
     Returns None when written, else the reason it was skipped."""
     from qgis.core import Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsGeometry, QgsProject
 
@@ -217,17 +225,33 @@ def write_imdf(path, crs, levels, venue_name, venue_category="businesscampus"):
     def fc(feats):
         return {"type": "FeatureCollection", "features": feats}
 
-    feats = {k: [] for k in ("venue", "building", "level", "unit", "opening")}
+    feats = {k: [] for k in ("address", "venue", "building", "footprint", "level", "unit", "opening")}
     footprints = [res.footprint for _l, _n, _e, res in levels if res.footprint is not None and not res.footprint.isEmpty()]
     if not footprints:
         return tr("no level outline was recognised")
     venue_geom = QgsGeometry.unaryUnion(footprints)
     venue_id, building_id = uid("venue", "venue"), uid("building", "building")
+    address_id = uid("address", "venue")
+    code = (country or "").strip().upper()
+    feats["address"].append({"id": address_id, "type": "Feature", "feature_type": "address", "geometry": None,
+                             "properties": {"address": venue_name or "Venue", "unit": None,
+                                            "locality": (city or "").strip() or None, "province": None,
+                                            "country": code if len(code) == 2 and code.isalpha() else None,
+                                            "postal_code": None, "postal_code_ext": None,
+                                            "postal_code_vanity": None}})
+    under = [r.footprint for lv, _n, _e, r in levels if int(lv) < 0 and r.footprint in footprints]
+    above = [r.footprint for lv, _n, _e, r in levels if int(lv) >= 0 and r.footprint in footprints]
+    for category, parts in (("ground", above), ("subterranean", under)):
+        if parts:
+            feats["footprint"].append({"id": uid("footprint", category), "type": "Feature",
+                                       "feature_type": "footprint", "geometry": geo(QgsGeometry.unaryUnion(parts)),
+                                       "properties": {"category": category, "name": None,
+                                                      "building_ids": [building_id]}})
     feats["venue"].append({"id": venue_id, "type": "Feature", "feature_type": "venue", "geometry": geo(venue_geom),
                            "properties": {"category": venue_category, "restriction": None,
                                           "name": label(venue_name) or {"en": "Venue"}, "alt_name": None,
                                           "hours": None, "phone": None, "website": None,
-                                          "display_point": point(venue_geom), "address_id": None}})
+                                          "display_point": point(venue_geom), "address_id": address_id}})
     feats["building"].append({"id": building_id, "type": "Feature", "feature_type": "building", "geometry": None,
                               "properties": {"name": label(venue_name), "alt_name": None,
                                              "category": "unspecified", "restriction": None,
@@ -238,7 +262,7 @@ def write_imdf(path, crs, levels, venue_name, venue_category="businesscampus"):
         lid = uid("level", level_id)
         feats["level"].append({"id": lid, "type": "Feature", "feature_type": "level", "geometry": geo(res.footprint),
                                "properties": {"category": "unspecified", "restriction": None, "outdoor": False,
-                                              "ordinal": int(level_id), "name": {"en": name},
+                                              "ordinal": int(level_id), "name": label(name),
                                               "short_name": {"en": str(level_id)},
                                               "display_point": point(res.footprint), "address_id": None,
                                               "building_ids": [building_id]}})
@@ -305,6 +329,11 @@ def report(levels, nodes, edges, min_door_width, extra=()):
         if narrow:
             out.append("  " + tr("Doors narrower than {w} m (not accessible) ({n}): {ids}").format(
                 w=f"{min_door_width:g}", n=len(narrow), ids=", ".join(narrow)))
+        for role, text in (("wall", tr("Layers read as walls")), ("door", tr("Layers read as doors")),
+                           ("ignore", tr("Layers left out"))):
+            named = sorted(n for n, r in res.roles.items() if r == role)
+            if named:
+                out.append(f"  {text}: " + ", ".join(named[:40]) + ("…" if len(named) > 40 else ""))
         for w in res.warnings:
             out.append("  ! " + w)
     out.append("")
