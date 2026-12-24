@@ -144,10 +144,11 @@ def save_services(services):
 
 
 def upsert_service(svc):
+    given = (svc.id or "").strip()   # empty: a new service, never one that takes another's place
     clean = validate_service(svc)
     items = load_services()
     used_ids = {s.id for s in items}
-    if not any(s.id == clean.id for s in items):
+    if not given or given not in used_ids:
         base, k = clean.id, 2
         while clean.id in used_ids:
             clean.id, k = f"{base}_{k}", k + 1
@@ -408,6 +409,10 @@ def inspect_fields(url, kind, typename="", arcgis_conn="", authcfg="", get=None)
             else:
                 body = _fetch_qgis(url + "?f=json", authcfg=authcfg, timeout=TIMEOUT)
                 data = json.loads(body.decode("utf-8-sig"))
+        error = data.get("error")
+        if error:       # the server refused: its words, not "0 fields"
+            why = (error.get("message") or error.get("code")) if isinstance(error, dict) else error
+            raise RuntimeError(tr("The service answered with an error: {e}").format(e=str(why)[:300]))
         return [f.get("name") for f in (data.get("fields") or []) if isinstance(f, dict) and f.get("name")]
 
     # WFS DescribeFeatureType
