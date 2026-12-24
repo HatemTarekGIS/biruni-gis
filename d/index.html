@@ -1,4 +1,4 @@
-<!doctype html><html lang="en" dir="ltr" data-theme="biruni-light"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-E7ZAz4uAGRLSKwxc1fSnjsMht6Cf9cd025WdcO/HIQ0='; style-src 'sha256-ljlnwoKZLzEbStuYLrd70a635Zo+rRNg12oqVlJPoLM='; img-src data: blob:; connect-src wss://nos.lol wss://relay.primal.net wss://nostr.mom wss://relay.snort.social wss://relay.nostr.net wss://offchain.pub wss://nostr.bitcoiner.social wss://yabu.me wss://nostr.red5d.dev wss://nostr.rblb.it https://ntfy.sh wss://ntfy.sh wss://broker.hivemq.com:8884 wss://broker.emqx.io:8084 wss://test.mosquitto.org:8081 wss://broker-cn.emqx.io:8084 wss://relay.biruni-gis.com; worker-src blob:; frame-src 'self'; base-uri 'none'; form-action 'none'">
+<!doctype html><html lang="en" dir="ltr" data-theme="biruni-light"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-a408ZRYWppocvUQOFfTOuvBI+5w/41rsJCFmfsLiEIM='; style-src 'sha256-ljlnwoKZLzEbStuYLrd70a635Zo+rRNg12oqVlJPoLM='; img-src data: blob:; connect-src wss://nos.lol wss://relay.primal.net wss://nostr.mom wss://relay.snort.social wss://relay.nostr.net wss://offchain.pub wss://nostr.bitcoiner.social wss://yabu.me wss://nostr.red5d.dev wss://nostr.rblb.it https://ntfy.sh wss://ntfy.sh wss://broker.hivemq.com:8884 wss://broker.emqx.io:8084 wss://test.mosquitto.org:8081 wss://broker-cn.emqx.io:8084 wss://relay.biruni-gis.com; worker-src blob:; frame-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
@@ -2078,12 +2078,22 @@ BD.onBuild(()=>{const st=BD.state;if(inviteBtn||window.__extLinkSnap)return;if(B
 
 /* ---- the listener: no card yet - "Listen to join" ---- */
 const HP=new URLSearchParams(location.hash.slice(1)),J=HP.get('j');
-async function listen(){const box=document.createElement('div');box.className='ext_sound_box';box.appendChild(waveSvg());
+/* one listening at a time, and the microphone is let go as soon as its sheet is closed or shows something else */
+let stopListening=null;
+async function listen(){if(stopListening)stopListening();const box=document.createElement('div');box.className='ext_sound_box';box.appendChild(waveSvg());
  const t=document.createElement('p');t.textContent=BD.t('ext_sound_hint');box.appendChild(t);
  const meter=document.createElement('div');meter.className='ext_sound_meter';const bar=document.createElement('i');meter.appendChild(bar);box.appendChild(meter);
  BD.sheet(BD.t('ext_sound_listen'),box);
- let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
- catch(e){t.textContent=BD.t('ext_sound_nomic');return}
+ const sheet=document.getElementById('sheet');
+ let stream=null,off=false,watch=null,release=()=>{};
+ const stop=()=>{off=true;clearInterval(watch);release();if(stream)stream.getTracks().forEach(x=>x.stop());stream=null;if(stopListening===stop)stopListening=null};
+ stopListening=stop;
+ const open=()=>box.isConnected&&!(sheet&&sheet.classList.contains('hide'));
+ watch=setInterval(()=>{if(!open())stop()},250);
+ let got;try{got=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
+ catch(e){stop();t.textContent=BD.t('ext_sound_nomic');return}
+ if(off||!open()){got.getTracks().forEach(x=>x.stop());stop();return}
+ stream=got;
  const ctx=new (window.AudioContext||window.webkitAudioContext)(),sr=ctx.sampleRate,src=ctx.createMediaStreamSource(stream);
  const proc=ctx.createScriptProcessor(4096,1,1),keep=Math.round(4*sr);let buf=new Float32Array(0),busy=false,done=false;
  proc.onaudioprocess=e=>{if(done)return;const inp=e.inputBuffer.getChannelData(0);let pk=0;for(let i=0;i<inp.length;i+=8)pk=Math.max(pk,Math.abs(inp[i]));
@@ -2091,8 +2101,9 @@ async function listen(){const box=document.createElement('div');box.className='e
   const from=buf.length+inp.length-nb.length;nb.set(buf.subarray(Math.max(0,from)),0);nb.set(inp,nb.length-inp.length);buf=nb};
  src.connect(proc);proc.connect(ctx.destination);
  const scan=setInterval(()=>{if(busy||done||buf.length<sr*2)return;busy=true;try{const r=decodeSamples(buf,sr);const p=r&&parsePayload(r.payload);
-   if(p){done=true;clearInterval(scan);t.textContent=BD.t('ext_sound_heard');stream.getTracks().forEach(x=>x.stop());try{proc.disconnect();ctx.close()}catch(x){}go(p)}}
-  finally{busy=false}},400)}
+   if(p){t.textContent=BD.t('ext_sound_heard');stop();go(p)}}
+  finally{busy=false}},400);
+ release=()=>{done=true;clearInterval(scan);try{proc.disconnect();src.disconnect();ctx.close()}catch(x){}}}
 function go(p){const lang=BD.lang();
  if(p.mode==='bridge'){const base=BD.transport==='bridge'?location.pathname:'https://biruni-gis.com/d/';
   const frag='k='+p.key+'&j='+p.token+'&l='+lang+'&p=2';
@@ -2550,13 +2561,15 @@ function loop(){if(!PV.open)return;V.raf=requestAnimationFrame(loop);const now=p
  if(now-(V.stT||0)>250){V.stT=now;setState()}
  if(!V.demo&&'BarcodeDetector' in window&&now-V.qrT>1500&&PV.paper&&PV.paper.sig){V.qrT=now;try{new BarcodeDetector({formats:['qr_code']}).detect(V.an).then(rs=>{for(const r of rs){const s=String(r.rawValue||'');
    let ok=null;if(s.indexOf('BLP1.')===0)ok=PV.papers.some(p=>s==='BLP1.'+p.id+'.'+p.code+'.'+b64u(p.sig));else if(s.indexOf('#')>0){const q=new URLSearchParams(s.slice(s.indexOf('#')+1)).get('p');if(q)ok=PV.papers.some(p=>p.id===q&&(!p.url||p.url===s))}if(ok!==null&&ok!==PV.verified){PV.verified=ok;msg(ok?T('paper_verified'):T('paper_unverified'),4000)}}}).catch(()=>{})}catch(e){}}}
-function stopCam(){if(V.stream){for(const tr of V.stream.getTracks())tr.stop();V.stream=null}if(V.video){V.video.srcObject=null}}
+function stopCam(){V.camGen=(V.camGen||0)+1;if(V.stream){for(const tr of V.stream.getTracks())tr.stop();V.stream=null}if(V.video){V.video.srcObject=null}}
 async function startCamera(){stopCam();V.demo=null;FILT.reset();PV.H=null;PV.locked=false;$('paperCamBtn').classList.add('on');$('paperDemoBtn').classList.remove('on');
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){msg(T('paper_nocam'),5000);return startDemo()}
- try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});V.stream=st;
+ const my=V.camGen,stale=()=>!PV.open||my!==V.camGen;   /* closed, or another source chosen, while the phone asked */
+ try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});
+  if(stale()){st.getTracks().forEach(x=>x.stop());return}V.stream=st;
   if(!V.video){V.video=document.createElement('video');V.video.playsInline=true;V.video.muted=true;V.video.setAttribute('playsinline','');V.video.style.cssText='position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none';($('paperView')||document.body).appendChild(V.video)}
   V.video.srcObject=st;await V.video.play();const vw=V.video.videoWidth||1280,vh=V.video.videoHeight||720,k=Math.min(1,1920/Math.max(vw,vh));setSize(Math.round(vw*k),Math.round(vh*k));msg(T('paper_search'),4500)}
- catch(e){msg(T('paper_nocam'),5000);startDemo()}}
+ catch(e){if(stale())return;msg(T('paper_nocam'),5000);startDemo()}}
 function startDemo(){stopCam();$('paperDemoBtn').classList.add('on');$('paperCamBtn').classList.remove('on');FILT.reset();PV.H=null;PV.locked=false;PV.err=null;PV.firstLock=null;
  const port=window.innerHeight>window.innerWidth*1.1;setSize(port?720:1280,port?1280:720);
  let p=PV.papers[0]||PV.paper;if(!p){p=makePassport('A4','landscape');if(p&&!PV.papers.length)msg(T('paper_noprint'),5000)}
@@ -2628,6 +2641,9 @@ function frag(card){const a=[];if(card)a.push('c='+card);if(KB)a.push('k='+KB);i
 const waiters=[];
 function waitAcct(ms){return new Promise(res=>{const w={res:res,t:setTimeout(()=>{const i=waiters.indexOf(w);if(i>=0)waiters.splice(i,1);res({t:'acct_err',why:'timeout'})},ms||15000)};waiters.push(w)})}
 function got(m){const w=waiters.shift();if(w){clearTimeout(w.t);w.res(m)}}
+/* the account behind the card is gone or changed: the card kept on this phone is of no use; a paper's page asks again */
+BD.on('acct_end',()=>{forget();try{history.replaceState(null,'',location.pathname+location.search+frag(null))}catch(e){}
+ if(P&&MODE==='lan')setTimeout(()=>location.reload(),1500)});
 ['acct_info','acct_card','acct_err','acct_out'].forEach(t=>BD.on(t,m=>{if(t==='acct_card'){store(m);
   if(MODE!=='lan'||live){try{history.replaceState(null,'',location.pathname+location.search+frag(m.card))}catch(e){}}}got(m)}));
 let live=false;
@@ -3075,11 +3091,15 @@ function addSheet(){
  const f=el('form','mxForm');const inp=el('input',null,null,f);inp.type='url';inp.placeholder=T('mx_paste');inp.required=true;
  const nm=el('input',null,null,f);nm.placeholder=T('mx_name');
  const err=el('p','mxNote',null,f);
- let stream=null,video=null,timer=0;
- const stop=()=>{clearInterval(timer);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;if(video)video.remove();video=null};
+ let stream=null,video=null,timer=0,watch=0,asked=0;
+ const stop=()=>{asked++;clearInterval(timer);clearInterval(watch);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;if(video)video.remove();video=null};
+ /* the sheet closes by its button, the dark background or Escape, or shows something else: the camera goes with it */
+ const open=()=>{const s=document.getElementById('sheet');return f.isConnected&&!(s&&s.classList.contains('hide'))};
  if('BarcodeDetector' in window&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){
   const sc=el('button','mxBtn',T('mx_scan'),f);sc.type='button';
-  sc.onclick=async()=>{try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+  sc.onclick=async()=>{stop();const my=asked;watch=setInterval(()=>{if(!open())stop()},250);
+   try{const got=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+   if(my!==asked||!open()){got.getTracks().forEach(t=>t.stop());return}stream=got;
    video=el('video',null,null,f);video.playsInline=true;video.muted=true;video.srcObject=stream;await video.play();
    const det=new BarcodeDetector({formats:['qr_code']});
    timer=setInterval(async()=>{try{const r=await det.detect(video);if(r&&r[0]&&r[0].rawValue){inp.value=r[0].rawValue;stop()}}catch(e){}},300)}
@@ -3089,8 +3109,7 @@ function addSheet(){
  f.onsubmit=e=>{e.preventDefault();const u=inp.value.trim();
   if(!okSrc(u)){err.textContent=T('mx_bad');return}
   stop();cfg.s.push({n:nm.value.trim(),u:u});saveHash();BD.close();build()};
- BD.sheet(T('mx_add'),f);
- const sheetClose=document.getElementById('sheetClose');if(sheetClose)sheetClose.addEventListener('click',stop,{once:true})}
+ BD.sheet(T('mx_add'),f)}
 build();
 BD.multi={sources:()=>src.map(s=>({name:s.head.textContent,live:!!s.last,def:!!s.def})),config:()=>cfg,render:render};
 

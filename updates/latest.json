@@ -1,5 +1,5 @@
 {
-"expires": 1802007175,
+"expires": 1802011347,
 "files": {
 "__init__.py": [
 "daa72be6b7bc917c4355db40e16293ec753394afd11c6dc34c36f25bfb6e30cd",
@@ -482,36 +482,44 @@
 581
 ],
 "backup/dialog.py": [
-"584da9bdbef8ab8ec2ee642b756e23d48f678e607ad4717f6c51c685fdbf8f4d",
-17420
+"af3013a96f52dad33b36e4a7d9a12888aa4f71566af1c330663b27b1789e4b0c",
+15714
 ],
 "backup/engine.py": [
-"553f0a8a5447c187c397e1023343fb7fe2cfa647842f5a39c4554532212cfeca",
-19577
+"9035ae4e4eb6e31b5b98280fc964fa91ad9e71bb6e3cb1a6e634415521e3591f",
+23784
 ],
 "backup/health_rows.py": [
-"bd43f6ceb90756b9fa045ccecfd45d501a988c255eb1e1da7a31f5b29b49f512",
-11254
+"6382bfeaf34298925d9813b2d3ec7417fbb30823c3299b8050c50dd7092d622f",
+13021
 ],
 "backup/offsite.py": [
-"8dfe4b03ab303bf31c68dfcce745197e57ce38945b23e4c09ad8f25fea2604b5",
-8187
+"ab60618d956b6ade4f920231011b7d41f351003a6d33370df0965a29b3d9af91",
+8620
 ],
 "backup/restic.py": [
-"4650e7860526839e1ab9c966afa3775856dae625d7c531199273c08ff03ea727",
-7494
+"60604c688c4981e66915df0c7b0998219e8f8b9fbd48e6d087d60f2bbcefdec8",
+11781
+],
+"backup/results.py": [
+"5cb42b71843623dd43aa02cba3d85572040000d94555a5c6a0164172d0406454",
+4390
 ],
 "backup/schedule.py": [
-"28b11618a93ee2780407823a8d353412d159ff43c4e58861fee267aac66b03d8",
-6953
+"dbdd4d54f147842ab915404e30684b7a6bbcab142010e81b49d7835de767e9d2",
+7207
+],
+"backup/second_copy.py": [
+"cf043baeef65778b344b12988ba0810df69ec6fa52201c84076e60b5262da448",
+3042
 ],
 "backup/secret.py": [
 "803d1d0b675d5002d3def74b74415c44f07b37e22f9c29d5b35fd4e88f5169ef",
 1912
 ],
 "backup/syncthing.py": [
-"ad3d81b9989224f369534e64abb32fdde7aaf911b3a72f3950adb3b6b3267b7f",
-17653
+"894c3a7803a212fe98dd6db5ce5e7dcf0388f1b964fffbf827568f74e4d1c502",
+18363
 ],
 "backup/tools.py": [
 "aa1c21a5878359fbfa234a4f316582b80ad2a3150b25cfa585b874ea9f707079",
@@ -654,28 +662,28 @@
 322
 ],
 "dashboard/accounts.py": [
-"b0aeb7aebc3bdaf70c2e8cb534e592f4c4615ffd4d243e10ace8473b50ced008",
-17842
+"ac5c185d296f88f73e04da72f0eefa2f9342a26035fb0c437ca234310b04bbeb",
+21295
 ],
 "dashboard/accounts_ui.py": [
 "ab8613798e6e234d585cc73b8eddcd0ff85cb905dd7c2aff1e419b969d070b2f",
 10529
 ],
 "dashboard/basemap.py": [
-"3ffba4362d58ecc2b1008b3c0c7096680cdbf99ab0e9767cde44f13871f22291",
-6965
+"9775da17a275ddbae1b54abf0cffc3e8dc38571556e15f54b5284747e5dec4e7",
+8118
 ],
 "dashboard/builder.py": [
 "717a281e6f17c245412daa33c0af37d35da4202f8ae296f84fbecd77f0f87a27",
 71527
 ],
 "dashboard/cards.py": [
-"a720b4dd42cead1b464178b916b091e65db07f66a4d1b6d8f4002bbfc3a8b0bf",
-5414
+"d29cba1d9222686ba457059a89457be8fa77c4c9f7baebbcb2302a055fa5e93f",
+7750
 ],
 "dashboard/data.py": [
-"94a7dc6ecc0c8600c79bf4d53b154cdfeef3258baed4a5e2cf7fc440e6eb53d1",
-43994
+"ca1040dad55da70810e867c98c3d339904122b356f71e52d64ba19c7ecd73de3",
+44169
 ],
 "dashboard/designer/__init__.py": [
 "e0f95d1041c1638cf511806d0ea1668971ce9b2a8289128f05e972aeea4a3ad2",
@@ -690,8 +698,8 @@
 17588
 ],
 "dashboard/designer/dialog.py": [
-"a8f5dc2c67accefc6c83a8bbc7400a4a4f064d648c7dbaa424bc5ef274199809",
-42745
+"80e728a71a200b605d2a2cbd996bafeb230a1efbcf3d78977c5aa0497da9ddf6",
+44180
 ],
 "dashboard/designer/inspector.py": [
 "6dbb0c0323738e6f8c5cb2b40cbd7c9e685753aa94ae16ce1ba40682fa213faa",
@@ -714,12 +722,12 @@
 9110
 ],
 "dashboard/dock.py": [
-"f0f4f0ebd628a4f9bec3ec859a54d11d1d9d77b1a5224ca56372900418944de7",
-36641
+"11ca6aba927f5599904c3cf72528d5892898936043cea2efb22ac8913928c7c7",
+37328
 ],
 "dashboard/ext_accounts.py": [
-"63ea5f4d2873ff9bb94b7cf72e5267154c985b68481dc19f029170bbacb062ad",
-23881
+"4fd18b7753e9d924d1a0b3626b52edff62cf60ffca4170e3e221d7f8febea12a",
+24186
 ],
 "dashboard/ext_guard.py": [
 "e61fe8345662fbed6b35fa019561872f5ef2f8545a87ef794548b3c7292677bc",
@@ -734,24 +742,24 @@
 15176
 ],
 "dashboard/ext_multi.py": [
-"1a4091a159a10d25c7d3bb2cec22bcefd02b353133cb942e693ae129679ac187",
-22605
+"24b26037dc2409012ced1ed7135c2ddc46272873a222f91cf3c7ddfabce4cd86",
+22920
 ],
 "dashboard/ext_paper.py": [
-"25e36f2d6b167ee25124cef880272a852df7da626fd2b2018dae7fb2e608e223",
-79162
+"bf81dab6119e28f8fd51d08b1ad459d48c650419c308bc2f52c73d37c773157e",
+79381
 ],
 "dashboard/ext_show.py": [
 "eb3d08daa7f5e2af1c98ef257ec8930a53b612de6ba4367309376d20da232ed4",
 57286
 ],
 "dashboard/ext_sound.py": [
-"99a6d31e4959bb12e9331b2dff13d39187290c8f8517046388b7f5d935456780",
-26358
+"795edb00b3049cfca9b0747b5c94e1e1b9133ebd1fc4f4dade37f71f80ee5136",
+27027
 ],
 "dashboard/film.py": [
-"a330db179a6e7c5aafa98319c760d37d1184062e2d84989558cf3f302c331011",
-7039
+"8cbcb972acb1365bc4c8f256d6bcdf5bbf2f0c7d53a6a293e442f5557e0a05b3",
+7058
 ],
 "dashboard/forecast.py": [
 "3b6c0cec83e8adaa6ca70c0ce0463dcba3f96579c1fb8b096eb47871717c5463",
@@ -770,12 +778,12 @@
 19564
 ],
 "dashboard/meeting.py": [
-"215f3d7ddb09c19f3b1dddd5c2c21748dce7cef525cfede721b0371e4fd3aecf",
-2845
+"a26ec6681923b80c64451bdc6659dcd875e73b09ceb4420d016fb783ed1c04c2",
+3742
 ],
 "dashboard/model.py": [
-"91f4c95f827a42c9051fb7bda98911474e248e3a0a41c5ba8cdb599a781245d9",
-18723
+"47e6ac641cb0d467d67e8cb6f9a0e53d463a84a4ce8d085713d3bd07710bf676",
+22277
 ],
 "dashboard/multi.py": [
 "c7e960c06f28ccfcb82010b7ce7deb3961525c6fd699f8f0de7b7898e16bbe61",
@@ -797,17 +805,21 @@
 "4cf3e90a766f2db78553884f1368a06d450ec6e9268b49908169e68f9fc7d094",
 5190
 ],
+"dashboard/private_note.py": [
+"da43a32faf663b7be886507e9026afda35978f11c2b90e78d44ede5ea73c371f",
+1005
+],
 "dashboard/profiler.py": [
 "a805fa481c79d5fd7b29f305f35a1716baef047c08c9ad69447fd852d1afbe0b",
 17464
 ],
 "dashboard/pub_build.py": [
-"46e355210d5c030a276cb6c069ebebb32e753cd1da6536b04cb073527ea0648d",
-28848
+"5de8ff27ae60e8346eed0144f494b33fae82b866abcb0838187599d9e4e0c1c8",
+30062
 ],
 "dashboard/pub_dialog.py": [
-"cb0b3fcadb9922bc1b71d8ac21a7bb333cc4aa8cd8d5070b871c1d6897699753",
-30547
+"b7fb50c79d4e847c00127b94b2b96661dc810a06eac2a605442901463d286436",
+31060
 ],
 "dashboard/pub_pack.py": [
 "b02031eab70820b100c795e5f514f2ace1d3b6c178c931ae033db1317ea44902",
@@ -826,8 +838,8 @@
 21576
 ],
 "dashboard/service.py": [
-"eb7320e44866fd002bf89cfdc0d8874733a65c8e610194ba533721501d11f6f0",
-21148
+"63b0db4046e47531d894507fbf18e4a27dea25bdd1a4bb06c47e40578c24cbee",
+22765
 ],
 "dashboard/sharing.py": [
 "a2bd6a162864f76ff1d388c6dfd228e392617cca33aa68bd32887d095ee1cc9d",
@@ -878,16 +890,16 @@
 12640
 ],
 "diwan/dock.py": [
-"ae776cb593a752ec7b750ce5cedaecd3c830aee718b7c775c44520ec58c9b845",
-29614
+"bd16df9dc8665d7fe15b57c552df58a45ae9769cd9f6cf147fbdf5f0519dca07",
+29939
 ],
 "diwan/live.py": [
 "68b770117aff9ba25188fa56b38aa6a59cf442e0f8a5766e732e49e6f0afa9fe",
 3643
 ],
 "diwan/store.py": [
-"93360f3437984a737eee4a70814b8dd5a06d965b3ffba1f3669616f1128c59e7",
-41398
+"00406ef33fb13618f6f80f6ab6b41ab6b7903eb3de697651aa2cd1458f4de6fc",
+41702
 ],
 "dwg/__init__.py": [
 "7b65626fbf6e3fbb0357071e8c6fdbf0b6d7b4bcccde8a61153410ee6dc0f232",
@@ -1046,8 +1058,8 @@
 38941
 ],
 "field_photos/archive_drive.py": [
-"1b08140fce327ddf277cb4b3a032b9b4765b57e14541cf8982c744f37179e67f",
-31900
+"47efb236fd74c4ee4b6488ce563fa830075df45c38eadbd1357d2febbf425d25",
+38594
 ],
 "field_photos/archive_index.py": [
 "f17395b20737d33a6ab2cb771d53faf13da6c4fc5380f28a2bbd2e6fd55e51b3",
@@ -1382,24 +1394,24 @@
 33830
 ],
 "fingerprint/disclose.py": [
-"a09088fb452ccd02e4d22fb519ec8478dba99709ce779f884e3afa0fab504ba3",
-9459
+"cd11e242fea2858f757fe13f19c8709d4caf8c25a22cb615b004c4a29f728011",
+9610
 ],
 "fingerprint/disclose_ui.py": [
-"b41c6dfb43569b4a41982c6b253ec88ae191d4463ff383241b7fffc861acf0b1",
-9815
+"27f77aae3fb67f6f0bb0181976cc05d3f3a114f78febda8fb48cd4feaf3db7b1",
+10158
 ],
 "fingerprint/passport.py": [
 "2137a1b229b34770062829c837bb7260e363fb189b74fbe998cf26fd4cd31308",
 3026
 ],
 "fingerprint/proof.py": [
-"9b4092d02163acdf7a8e32a3dd52bd1ea1caadfd962bcce368921a47d7a6ab91",
-8872
+"6c7c5cfffd58a1cfe82233b2222776f05f0e2d949e9e3992b85bce07e2d4390e",
+9072
 ],
 "fingerprint/proof_ui.py": [
-"36b4b9f0200117ba40e6c5597cc24baf66a11503dc87223ba6cfe75860880cd4",
-11646
+"3480f9d33eb650bb9d47cd65ce815f1e91194343833850efb0d11f11ef27d398",
+11841
 ],
 "fingerprint/stamp.py": [
 "c29d887a26af1e2b5d01bd7a2d506489ca65563bdd404dad8b22089d5af71e2d",
@@ -1410,12 +1422,12 @@
 4891
 ],
 "fingerprint/totals.py": [
-"910b8f4d80897a9cda06f55657acb9a6d0c3b8c0351ee344a6c5248ad02176f4",
-11950
+"faa9f4952851017bf7d33fc7d9cdc95f2ec38353e15781da45344d48250b4147",
+12177
 ],
 "fingerprint/totals_ui.py": [
-"7b19c4da881484fd3a7541b023bafda15a02b6c26dc05f7a2f6384727bd5e597",
-11165
+"771fb4644962b5a2ca0e0d1318f8cce9514ab6b2708c7aa41120bb6fb81296e9",
+11548
 ],
 "fingerprint/ui.py": [
 "fce61402c79a5693d611eaa8bdd2d138d9d85680cff19178e7e824c29615dd1f",
@@ -1742,8 +1754,8 @@
 30306
 ],
 "health/__init__.py": [
-"bf502b2e910bd713d52461dafd09a7269808579b89110b4f2ff77440efc671ca",
-1173
+"3d1b3f909c8364f5bc8fd50d9de3b6c38cdfeafad70ded449bd9950b9dd4882c",
+1393
 ],
 "health/checks.py": [
 "ee8060a77e5b247af526e988ba428bb7c251f03a5193a77eaae905e774ae93f5",
@@ -1774,32 +1786,32 @@
 7907
 ],
 "i18n/ar.json": [
-"587717c5b89a08127d13059daecbfc1b6c508a31439ee177b1d51c6d3d0f5eb9",
-1442262
+"87b88cd0cab8c4bcce97d7d74c221e7ed31f2cee925417f0b65cd31eddde1456",
+1461451
 ],
 "i18n/es.json": [
-"87beee99a53e4e61fda321e4623ac97fa49f4046be0b48094d1aa0305510a048",
-1207693
+"788ddcbac1622db5e1d986345d836aa565de46be3d7546c31110c320e9cd51e0",
+1224126
 ],
 "i18n/fa.json": [
-"10071b3dba71a8aedd16e5ec27e31374c02a939cffbee92160205aca0d95194a",
-1485864
+"48bfb8b03c8244dad32ad0519dc937e7957489841bf32b1c9741e30ca62140ae",
+1506393
 ],
 "i18n/fr.json": [
-"17c73907287a79ecd3630174ee8568a525daeb547c1f063b08014a757442f322",
-1248977
+"f4f004f78727c9d823b047eeddf079ebc91cd13ca9eb6e47f72a24ff6ae4b11e",
+1266308
 ],
 "i18n/pt_BR.json": [
-"0e9adaea3389d45a9898bafbff89490b79dd759c828fa3b490dd7f368392b647",
-1201185
+"bc6b7b8f9ff3af7dee9384e5c0af27b6ffd04895e48ac793cb584435986fb6df",
+1217441
 ],
 "i18n/synonyms/ar.json": [
 "0789ddf571bcf204852b08e09fccc9aa9e44863cd070e2849c7a5509e54e633d",
 91752
 ],
 "i18n/tr.json": [
-"f3bc50df6d01aebae2aac3ebb6d97c4601de599efe2f014d75c128f91ccf6535",
-1195074
+"2d36a28fe1fbaee4d2ce31626473411489553f7a5ddcceafcbcce728deddb8a0",
+1211110
 ],
 "icons.py": [
 "c9290dc8170d79b435b4bc1e9e3ff53789c5879bbdf5c6dbe958970cf6191dab",
@@ -2046,16 +2058,16 @@
 11411
 ],
 "live_share/scope.py": [
-"f9710125d9a73ff7a39fef5311efd89598c53327afc21f8de0dca2e5fd4e2638",
-8145
+"a558eed2a997693874ebf0495f8aa2bbc8f9f7c9ec2f02dabd2a1db84e63ea84",
+8487
 ],
 "live_share/server.py": [
 "4f3a2924dbcbca8fec653d0c2b485cbfad75e75d76907af03f43585841fbdc62",
 18720
 ],
 "live_share/share.py": [
-"06fef429e1743c26dbf33fecaf30e804f0bb013739d81692454e552fb6d85024",
-22208
+"985f0105546ee3f52dcac63fc9ac6fb1786a3754b09228adb64c09c266cb131b",
+22243
 ],
 "live_share/viewer.py": [
 "28e395c0e537e7fb153e8ddd760e3fa90eba97bb5a90a4ec4fa5843bd62b9e73",
@@ -2414,16 +2426,16 @@
 548
 ],
 "portal/core.py": [
-"58f66bf484c967bf47edd51555aab282aa653e7daba7168c0e4e819955685c69",
-26330
+"72aa61904ae9f24d62c8c67cde4ad5643690e4b5fd520e37af8384ac6ad89200",
+30292
 ],
 "portal/crypto.py": [
 "95ba64103a9750932b7c310f479d5dc3354fecae0f04487d016268fc84610dc3",
 8700
 ],
 "portal/dialog.py": [
-"b9d790106f722334a840a7cb862fea12d28a68cb0235d8938eae3e18d7359856",
-26131
+"15281f670560ba46b41b6b964b898560e2f4a2f0aacd5341cc7baf92581f7ae9",
+27162
 ],
 "portal/page.py": [
 "fcd242fdbc35bbaad8096297056933988cf2af2d29591bcbde6100d36d8d4801",
@@ -2530,12 +2542,12 @@
 160
 ],
 "pubmap/build.py": [
-"5351e23ca911be9e8e7f87cd1fb693cc153c47072bdc2d3200b5852cff063a46",
-9588
+"7f32ec9db96ca6ad63f3135e44f6e792f35487bbc310630c3951d7144b834f71",
+9875
 ],
 "pubmap/dialog.py": [
-"5e67e402b72dfa4aca0b0f6a291a793a14c68efb0f0d979e86054b13a78afddf",
-24644
+"93d36144d502fe9dfebfd6bd56ec86e3d814a94da76521f92d586e5774ea9eba",
+24808
 ],
 "pubmap/gdrive.py": [
 "223e7b80e91d12678eeaf1b9a281014068d5fb08151a738d731f96e7ee528e16",
@@ -9142,8 +9154,8 @@
 109
 ],
 "seal/core.py": [
-"8fe3f8750c8f2c9a629cdf71f5434ecbb5800cb2f64b25c45704fde50597ebda",
-15081
+"9cb235399c57773ceb7c3bc727e353e9e43e9581850c30501c9c09d9347b14aa",
+15945
 ],
 "seal/ed25519.py": [
 "dffbe96bd2297251bd7c48cc0df73abeba2fbf5dfc40cbad72a96e7c94acdc6a",
@@ -9166,8 +9178,8 @@
 8272
 ],
 "secure/container.py": [
-"43e4d86ad7599f818183919f95fabcbe63f07e5bcb14a929ad46a7145f792c10",
-48709
+"c0a4bbb56bff76c8146a0df66d4a144156c1f3a7c66c71b21bfef94aefca2143",
+59490
 ],
 "secure/crypto.py": [
 "5841d0a9e97d932d939a49ed60787132b62f59db3e591c3b31a03123bbe885c4",
@@ -9178,12 +9190,12 @@
 11053
 ],
 "secure/dialogs.py": [
-"cf2ccfdb73d8f222f978bd18eaa527d6a47b9a5dafd871dbe856226289c91eb1",
-64471
+"03f2a7626a55b8b321fb80d26dddf1105d813f4424134d23f26215a2897f5814",
+67291
 ],
 "secure/door.py": [
-"e7ddfd635a483d5e2039719ce179a4a621f371bdc882b23d733c3a69188d07d6",
-17396
+"9660598180ab970716d4a9d6dbf91f5d07c4d301844ebd95b4e5e7c44e232272",
+18109
 ],
 "secure/gpkg.py": [
 "6a0b1f1af313e7a92b4e453273f4189574ddc9280db690e4258a54a5f144803c",
@@ -9198,12 +9210,12 @@
 2708
 ],
 "secure/project_lock.py": [
-"b16f7752ee03dd45ddfc18560b0ca3d01c862caf494dffe964c15b0cb2e5b504",
-15146
+"29e2a35d69a0c09ab5eacec2de99bdf3c9d5a121d41364751da50c3cbc77f0dc",
+18098
 ],
 "secure/runtime.py": [
-"4c1a0198c84f5a09d46c0fa61d4720d6021c7c82d01394a14b9a5d43e68d5b11",
-17224
+"134d46328a6c8639b82de6b7e5593466af4cd029f369f413941e0dee26fcdafb",
+22927
 ],
 "secure/widgets.py": [
 "5189b710d8b78556f5f35a97c234e1cbdc050af789fabf35f233b4e468e5d131",
@@ -9278,16 +9290,16 @@
 146
 ],
 "share/columns.py": [
-"77f2fe8adb9e2606e2a6a9c8cfafe5574240951c23b8eb5e6efac82d0aab3cee",
-3967
+"1aa47c7cf9c4a2670dd74c0804411dc9e295f97f2efa9e2a4bb88bd3b4355ea5",
+6456
 ],
 "share/kml_tour.py": [
-"c0098e72a637c87d018026af5e74affe3958c9428a243561b29006949be7f67d",
-14329
+"8201f983d6cb510361adffb459551d693b4df082ac9361190794563d9fdc496e",
+14789
 ],
 "share/kmz.py": [
-"236bf56bd6bb7582086592dad27bbe7fa458309cd4f68a43d92bed906ff378aa",
-5737
+"da88c12f3f2151f4b9acab360a7fe9ed2fa33e5aa3a18f9d724048363aa08663",
+5840
 ],
 "share/offline_maps.py": [
 "15921fd37bc1e62236e1991beda57fdf0ae7160145ed4b4a712f3590f0834c4c",
@@ -9298,8 +9310,8 @@
 13053
 ],
 "share/pages_publish.py": [
-"cf3b67961599d6c08b4cee16a4d218269231234e987258a730ca23f5ce19abb4",
-18461
+"f7d31767e61f9d1598daa552e413727ae403cdb221a29f2068a98a4c2fe06a26",
+21073
 ],
 "share/pmtiles.py": [
 "a2d1f193a04f2a73e30c0a7aad229176582f370eacba79b649d6e70c741024e9",
@@ -9314,36 +9326,36 @@
 16254
 ],
 "share/review.py": [
-"dcf56000e2ab3ee1b902e434eb65ae0565951928f2245cc19c448057699a73bf",
-57559
+"2a2d05296819325347168048b2d4d8f8e5079e4ee79e32e3daf654e19dc699eb",
+57942
 ],
 "share/review_dialog.py": [
-"038772f1b4948de515bd626b6f579b4a334db70d60988e15aa2a8025e27f7c42",
-11419
+"20491c9c6e9008562154eaa033c5118e66b851cd557e776f64b5e804c5870ec1",
+11498
 ],
 "share/sales_map.py": [
-"be35b0c5b80d0e20fd53fdf1c8ec537b2631523e5a29b757d0477a537a5567f7",
-47486
+"b56a573b52158927674f5fb1caaf33b2cd09cb9c9023ea6ba720a9b818f9ac9c",
+48061
 ],
 "share/sales_map_dialog.py": [
-"dcd9763a13c92c2bacb24191ef6dcef169e6ae5b3c5928cf4293dd10935d0d3e",
-17268
+"f69e2649de1f6af6cd507fbe2990a019ee9c46be022e6b7d7cff9da4554d0e29",
+17429
 ],
 "share/styles.py": [
 "e5b333656f0c486600d55ca164cb63bff28bed36546c210933eadb52615c2b72",
 7285
 ],
 "share/webmap.py": [
-"23262954679bc9f4c787eafc42bd5b4138be9ed26ad656d1960afcde9cf7b287",
-14861
+"14af352e370775c5e6318d3acc5f7c53b135ca55f428ec229987f496418b0cf8",
+14935
 ],
 "share/webmap_dialog.py": [
 "4bb9070e26adfb9c3633ca499f07bf9d1582b280f40fbf9991a1c5d6e4addf10",
 11365
 ],
 "share/widgets.py": [
-"a845584b6da751cfabb252a43b2aea19a083d5068e132b1454e7845eb2527ba9",
-7653
+"95dbf6c9e92d254d3a21f1648bb83604976cfd9d8e9cd2e28eff721a4dd85937",
+7810
 ],
 "sheet_presets.py": [
 "6d549baf4843481acb26b84bec8adc4f85553aaa6cd66b952c231bfa60acd434",
@@ -9698,8 +9710,8 @@
 2800
 ],
 "team/SPEC.md": [
-"3e9cc38456451de1601206bc917b38beeafe955490ec15434341c96315b1f97d",
-12119
+"6b9d0277d6ebdf35bc3c500743d089205a4ff9ed48ed2d370e099b2e6b248198",
+13275
 ],
 "team/__init__.py": [
 "6d299cd0a15233cd82e58032b0f41eb1eaf958685db49692c3a41c0b708c6f85",
@@ -9722,32 +9734,32 @@
 2000
 ],
 "team/dock.py": [
-"907b75a69fef43d6cefb3e7a7c6bacd35102dc727765654657df0f63064eeaf8",
-93136
+"05620fce9d8f8e4f13bbb0eb9e08cb68fee28cbee487defe13d931a6bbff16c3",
+99548
 ],
 "team/drive_ui.py": [
-"5f5196233a48d3dab8bc1302aef196287704ac6cb6e0a965a383054ef4c50fd2",
-13452
+"8c18da32e8834f7560514ec9322fc3cd9f35a71c82c66e6b1e8b133d776ccb58",
+13463
 ],
 "team/features.py": [
-"24ba395a30b6c93776c6ad2ee7508900f68e6f82d1131facc5e765a7e8290d88",
-6052
+"49cfdfab3729bfda4aefd5719b47f09fadfa27bb5a3db884d00896bcf10dede8",
+6784
 ],
 "team/finder.py": [
-"0e685ac7ae0d00c4328d27ab63e26db170bd5226e5832372e6e65c9c89dd502a",
-3748
+"83d72b34abd35cb8938d7d7bcfcad29bb0a77bdc75deef54f2657bb0bfc59c39",
+6587
 ],
 "team/folder.py": [
-"2a15f3b9902ee36a98aac66b788169050e51905a58693523d36de30b5b1bbb9d",
-86661
+"3827c93af0c32a3af84ec0e904583cbd0260164bab6d881e06580ff02bd44824",
+90083
 ],
 "team/hub.py": [
-"922b42323ee907af3370ba55bc0aa911b4e0b36569feff7d90880da3f6717531",
-83031
+"8047c1fe90c617c1f8a94b87419f36cba4c7028e72430b690d4e5fbd4728516d",
+87951
 ],
 "team/link.py": [
-"0b6c299dd2e60cade8d8f93bb36ebe9498963aecf69adb451326ddc25be1ad09",
-33484
+"2af808de8eec77c81ec6c2b6dbf2b3cecdc0a4baaa316fdd6d280b700870c647",
+34070
 ],
 "team/lww.py": [
 "00e98ee84eefc24d5f02523b669b915d6b3cf52cfb892c565f91eea7fcb966cd",
@@ -9758,16 +9770,16 @@
 15438
 ],
 "team/node.py": [
-"aa346c3aa031a6893c44ba8479de172a0589522283e3e2a84df66fb4e0b51827",
-80910
+"53493b799fcae773be6de9aedd3b774f5394934fdf9dc43eee9a8310fd9aefee",
+90898
 ],
 "team/overlay.py": [
 "c07a90bafe36d0ae6bd9de14334dca7da738b22e351fb79cb2741a4c8503fa37",
 3501
 ],
 "team/peer.py": [
-"e370aca8ab68838dc23b32c2ae93df46b1903f7c25eb3cf30c1d2b976492b4af",
-14325
+"bd00d305a88f2d6cfc03f4101d58fe0466d51b85ffdda2dd9fb01feea9ec1088",
+15575
 ],
 "team/provenance.py": [
 "576dd33f012ab8f41420b3bd931db430a3a6193101aead3807ea9cc84455794c",
@@ -9782,24 +9794,24 @@
 12973
 ],
 "team/session.py": [
-"ebd0e5d50a71981442968d4d4f18f9f2a0e5009f0efdc663481954b3e3457406",
-24023
+"bc8f13cfca4573246f728b1e5902054d9bb8e03b1ec271feb9d835beb38adb36",
+27088
 ],
 "team/snapshot.py": [
-"026ede8ec6e5c3fc4fd06ce6f23aa7148fe22b06cf8ffd33c775816f1688f08a",
-6837
+"d876e7497c66c961503795db322da241570dd9bc2c8ae0f7e14ad1943a8a410b",
+7054
 ],
 "team/store.py": [
-"509a3b7fa12f81effe373dd03fc702de753003c0ea14fb2ae080d41c79bc5e5c",
-17099
+"81bc64c56000355bb4c36c9c6b469f5cd2b736ef215acc894466b4fb4fc96c23",
+18109
 ],
 "team/timemachine.py": [
 "9e735117ecc3e5f9f9e325fc992daa47ce5ad69f8fa0701acd0fae1c2f9e36a3",
 11546
 ],
 "team/wire.py": [
-"95b6a9f5f62840d64cec94f887d0e504abd10e7f6f043c796822599e53a7f08f",
-15709
+"a50ad4e265afec6783f8d70942443c41394cd922aa1b5c3bbb6fd10d2e723ce1",
+15835
 ],
 "team_compute/__init__.py": [
 "44bdc5f807005ddf1217f1b0a7030951d2e4390ed100ae12491a244e74ef66ca",
@@ -9834,20 +9846,20 @@
 9765
 ],
 "team_vault/SPEC.md": [
-"73738b398bf42bd2b01cfe7d6b8542957e12b67615062082f8e0b97d9c505cd7",
-6330
+"773462fa2d5177951dcc9d148567008e95a1aff09ab16cf7ed39859f8c8c3721",
+6929
 ],
 "team_vault/__init__.py": [
-"4bf600bd424da1fb550ca3711bb7f28f6994dc337d1e6796acca67a66f302eea",
-4151
+"890aa737bb5c68116f1eddd305eb8253e471442ce17680b4977eea5a4244616d",
+4533
 ],
 "team_vault/core.py": [
-"2c160b8c6a56d02d01e7f6a0f775dc7ad6ab6bd13bc0f1ba89282a5522fb73ba",
-33014
+"130ef078eec471c531dbdc1008bd32a0fbd1a2c4e35fdcc64393c69e0d9ebf01",
+40340
 ],
 "team_vault/net.py": [
-"aeeb49af05e2726c2020837e50e8d6870b241741f0092df55801cbc7d17a7be4",
-38336
+"7ea4d28794031d729b06c0f7f1766f739d2012bd03af8fff24221ceb21184af8",
+40662
 ],
 "team_vault/rs.py": [
 "90fc90eb98a714e0b35ab24b4f60622181d4913a5e858614ee6de3883b59fc7d",
@@ -9858,12 +9870,12 @@
 2292
 ],
 "team_vault/store.py": [
-"f24008c316e288fe28e592b9fdbc11986c76215cf966236e0fb3ac5e1b1e40e2",
-5791
+"eb99f7d6205e532bef883a48fcf513cee6c62bc0696e4f0ead161b2cc5dd4739",
+6141
 ],
 "team_vault/ui.py": [
-"472656a778158391918fbeeef52daf5c372cc2f77d8d05bdb463bf7a54832824",
-23282
+"b3732c1cba73c9eb3d2fbc3b4a3e064177deecf17aece81522a1f4331505ee0b",
+24262
 ],
 "text_encoding.py": [
 "66ae28b7e2027f70bed4414712c2560413bf4b2ebbf2365f1fc849fb3c5ee9f5",
@@ -10022,20 +10034,20 @@
 3017
 ],
 "vault/catalog.py": [
-"287dd22fb95e84416a05a8721bf7767c4699dcbde96a17fd3bd2be7d88aa995a",
-17089
+"bc4b9a30468cb01269c7eb0cf1d2f93e060a1606e442aa00a0a17ee7c6871155",
+17380
 ],
 "vault/dock.py": [
-"5a751bc8cf76ccfdf80b058a9d3f6529b790bf56dc9924197950096b3c2da2aa",
-99579
+"31a0df42afca71008756432e2ff73b4ca6e456965875e25fb2c4da595c0e4219",
+99597
 ],
 "vault/kinds.py": [
 "6964767993ab395a9424f587d8f31876b2fd8fe8fc38949a680f71f1272c8bd3",
 7144
 ],
 "vault/preview.py": [
-"ba93006c704ac896923b857e10ad451fa6afee09fe7bacaf9b5f3be97ae134d9",
-12534
+"3324f60eab1da4f5cb32641d243c14162c422dd2746ff7352ee83fa8ba6735f7",
+12540
 ],
 "vault/scan.py": [
 "35741b3918dfab1c0683f25f9164b9b1ac92c4382cca49b5c1ea2f188f90cd25",
@@ -10062,7 +10074,7 @@
 12211
 ],
 "version.py": [
-"7a1bc66ba6bc834d50b29ee27b74dee3778beb10576f377f5acfae3cd46479ad",
+"0355ff41f70535d003f038877aecc6bf7008b32d5faa1c91da97841e2ad5cc37",
 2023
 ],
 "watermark/__init__.py": [
@@ -10108,10 +10120,10 @@
 },
 "format": "biruni-update",
 "notes": {
-"ar": "العمل الميداني: المواقع تُحفظ على قرص المكتب قبل إبلاغ الهاتف باستلامها، فلا تضيع عند انقطاع الكهرباء أو إغلاق البرنامج. ملف تالف واحد لا يوقف استقبال بقية الصور، والكميات الكبيرة المتأخرة لا تجمّد النافذة. إذا امتلأ قرص المكتب ظهر ذلك في المكتب وعلى الهاتف، وتبقى الصور على الهاتف حتى تتوفر مساحة. وما رفضه المكتب يُعاد إرساله تلقائياً عند قبول الهاتف. أرشيف المهام لا يستبدل نسخة سليمة بصورة تالفة، ومهمتان بالاسم نفسه لا تختلطان. مهم: إن كان لمؤسستك خادم ترحيل خاص فاضغط «نشر» في إعداداته مرة أخرى، وإن طلب هاتف الربط من جديد فامسح رمز المكتب مرة واحدة.",
-"en": "Field work: positions are written on the office's disk before the phone is told they arrived, so a power cut or a closed program no longer loses them. One damaged file no longer stops the other photos, and a large backlog no longer freezes the window. When the office's disk is full, the office and the phone both say so and the photos stay on the phone until there is room. What the office refused is sent again by itself once the phone is accepted. The job archive never replaces a good copy with a damaged photo, and two jobs with the same name no longer mix. Important: an organisation with its own relay should press Deploy again, and a phone that asks to be linked again needs the office's code scanned once."
+"ar": "النسخ الاحتياطي والملفات المقفلة: ما يحفظه غيرك في ملف مقفل أثناء عملك لا يضيع، والنسخة الاحتياطية لا تُعلن ناجحة إلا إذا اكتملت، وأرشيف Google Drive يكتب الصور الكثيرة دون أن يملأ الذاكرة. غرفة الفريق: الجهاز الذي انقطع عن الشبكة لا يصبح مضيفًا من تلقاء نفسه، والتعديل الذي تعذرت كتابته ينتظر ثم يُكتب، ومفتاح المالك ينقل غرفك إلى جهاز جديد. للأعضاء في مكان آخر اختر Google Drive عند فتح الغرفة. الخزنة: اللقطات الكبيرة تصل إلى كل الأعضاء، والاسترجاع يكتب في مجلد جديد ولا يستبدل ملفاتك. الخصوصية: الحقول التي تعلّمها شخصية لا تظهر في أي صفحة منشورة، وحذف حساب من لوحة المعلومات ينهي دخوله فورًا. مهم: من سجّل الدخول إلى لوحة معلومات يسجّل الدخول مرة أخرى، وأعد نشر صفحاتك المنشورة مرة واحدة لتصلها هذه الحماية.",
+"en": "Backup and locked files: what someone else saves into a locked file while you work is no longer lost, a backup says it succeeded only when it is complete, and the Google Drive archive writes many photos without filling the memory. Team rooms: a computer that lost its network no longer makes itself the host, a change that could not be written waits and is written later, and the owner key moves your rooms to a new computer. For members in another place choose Google Drive when you open the room. Vault: large snapshots reach every member, and a restore writes into a new folder, never over your files. Privacy: fields you mark as personal never appear on a published page, and removing an account from a dashboard ends its access at once. Important: people signed in to a dashboard sign in once more, and publish your pages again once so that they get this protection."
 },
-"published": "2026-12-24T13:33:12+00:00",
-"seq": 1798119175,
-"version": "0.6.2"
+"published": "2026-12-24T14:42:40+00:00",
+"seq": 1798123347,
+"version": "0.6.3"
 }
