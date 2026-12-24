@@ -19,11 +19,13 @@ import os
 import re
 import secrets
 import shutil
+import sqlite3
 import tempfile
 import threading
 import urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
+from .. import safe_write
 from . import pmtiles as pm
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "resources", "web")
@@ -132,6 +134,20 @@ def register_font():
     _font_done = True
 
 
+def _half_made(mbt):
+    """A copy an earlier version did not finish: the index over the tiles is the last thing written."""
+    con = sqlite3.connect(mbt)
+    try:
+        kind = con.execute("SELECT type FROM sqlite_master WHERE name='tiles'").fetchone()
+        if kind is None:
+            return True
+        return kind[0] == "table" and not con.execute("PRAGMA index_list(tiles)").fetchall()
+    except sqlite3.Error:
+        return True
+    finally:
+        con.close()
+
+
 def mbtiles_for(path):
     """The MBTiles copy of a PMTiles file (made, or made again when the PMTiles file is newer)."""
     mbt = os.path.splitext(path)[0] + ".mbtiles"
@@ -142,7 +158,7 @@ def mbtiles_for(path):
         folder = os.path.join(QgsApplication.qgisSettingsDirPath(), "biruni", "basemaps")
         os.makedirs(folder, exist_ok=True)
         mbt = os.path.join(folder, os.path.splitext(os.path.basename(path))[0] + ".mbtiles")
-    if not os.path.exists(mbt) or os.path.getmtime(mbt) < os.path.getmtime(path):
+    if not os.path.exists(mbt) or os.path.getmtime(mbt) < os.path.getmtime(path) or _half_made(mbt):
         pm.to_mbtiles(path, mbt)
     return mbt
 
@@ -250,16 +266,15 @@ def make_pack(layers, out, min_zoom=0, max_zoom=14, simplify=True, project=None)
             if err[0] != QgsVectorFileWriter.WriterError.NoError:
                 raise OfflineMapError(err[1])
             names[lyr.name()] = n
-        if os.path.exists(out):
-            os.remove(out)
         opts = [f"MINZOOM={min_zoom}", f"MAXZOOM={max_zoom}", "NAME=" + os.path.splitext(os.path.basename(out))[0]]
         if simplify:
             opts += ["SIMPLIFICATION=1", f"SIMPLIFICATION_MAX_ZOOM={max(min_zoom, max_zoom - 1)}"]
-        ds = gdal.VectorTranslate(out, gpkg, options=gdal.VectorTranslateOptions(format="PMTiles",
-                                                                                datasetCreationOptions=opts))
-        if ds is None:
-            raise OfflineMapError(gdal.GetLastErrorMsg() or "PMTiles")
-        ds = None  # noqa: F841 - flush to the disk
+        with safe_write.safe_output(out, project=project) as made:     # the earlier pack goes only for a whole one
+            ds = gdal.VectorTranslate(made.tmp, gpkg, options=gdal.VectorTranslateOptions(
+                format="PMTiles", datasetCreationOptions=opts))
+            if ds is None:
+                raise OfflineMapError(gdal.GetLastErrorMsg() or "PMTiles")
+            ds = None  # noqa: F841 - flush to the disk
         return names
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
