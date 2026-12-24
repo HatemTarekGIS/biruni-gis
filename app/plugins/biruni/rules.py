@@ -9,7 +9,8 @@ attribute rules and default values.
 import re
 from dataclasses import dataclass, field
 
-from qgis.core import (Qgis, QgsDefaultValue, QgsEditorWidgetSetup, QgsFieldConstraints, QgsVectorLayer,
+from qgis.core import (Qgis, QgsDefaultValue, QgsEditorWidgetSetup, QgsExpression, QgsExpressionContext,
+                       QgsExpressionContextUtils, QgsFeatureRequest, QgsFieldConstraints, QgsVectorLayer,
                        QgsVectorLayerUtils)
 from qgis.PyQt.QtCore import QMetaType, Qt
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QHeaderView,
@@ -242,12 +243,55 @@ def _apply_auto(layer, idx, name, r):
         layer.setDefaultValueDefinition(idx, QgsDefaultValue())
 
 
+def _no_value(v):
+    return v is None or (hasattr(v, "isNull") and v.isNull())
+
+
+def _unique_counts(layer, fields):
+    """{field index: {value: how many features have it}} in one pass over the layer."""
+    counts = {idx: {} for idx in fields}
+    req = QgsFeatureRequest().setFlags(Qgis.FeatureRequestFlag.NoGeometry).setSubsetOfAttributes(list(fields))
+    for f in layer.getFeatures(req):
+        for idx, seen in counts.items():
+            v = f[idx]
+            if not _no_value(v):
+                seen[v] = seen.get(v, 0) + 1
+    return counts
+
+
 def problems(layer, limit=1000):
-    """(fid, field, message) for existing features that break the rules."""
+    """(fid, field, message) for existing features that break the rules.
+
+    The engine checks a "unique" field by searching the whole layer for every value, which freezes the window on a
+    large layer: such fields are checked here from one count of their values."""
+    unique = [i for i in range(layer.fields().count())
+              if layer.fieldConstraints(i) & QgsFieldConstraints.Constraint.ConstraintUnique]
+    counts = _unique_counts(layer, unique) if unique else {}
+    context = QgsExpressionContext(QgsExpressionContextUtils.globalProjectLayerScopes(layer))
+    checks = {}
+    for idx in unique:
+        flags = layer.fieldConstraints(idx)
+        text = layer.constraintExpression(idx)
+        expr = QgsExpression(text) if text and flags & QgsFieldConstraints.Constraint.ConstraintExpression else None
+        if expr is not None:
+            expr.prepare(context)
+        checks[idx] = (bool(flags & QgsFieldConstraints.Constraint.ConstraintNotNull), expr)
     out = []
     for f in layer.getFeatures():
+        context.setFeature(f)
         for idx, fld in enumerate(layer.fields()):
-            ok, errs = QgsVectorLayerUtils.validateAttribute(layer, f, idx)
+            if idx in checks:
+                required, expr = checks[idx]
+                v, errs = f[idx], []
+                if expr is not None and not expr.evaluate(context):
+                    errs.append("check failed")
+                if required and _no_value(v):
+                    errs.append("value is NULL")
+                if not _no_value(v) and counts[idx].get(v, 0) > 1:
+                    errs.append("value is not unique")
+                ok = not errs
+            else:
+                ok, errs = QgsVectorLayerUtils.validateAttribute(layer, f, idx)
             if not ok:
                 out.append((f.id(), fld.name(), "; ".join(errs)))
                 if len(out) >= limit:
