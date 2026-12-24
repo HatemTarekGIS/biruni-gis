@@ -19,6 +19,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QD
                                  QStackedWidget, QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..i18n import tr
+from ..open_project import leave_current, temporary_with_features
 from ..statusbar import feed
 from ..ui_kit.dialogs import run_dialog
 from . import area, current, drive_ui, provenance, rules, rules_ui, session, wire
@@ -238,6 +239,7 @@ class JoinDialog(QDialog):
         self.setWindowTitle(tr("Join a team room"))
         self.result_data = None
         self._cancel = False
+        self._asked_tag = ""      # the Drive request this window made: cancelling takes it back
         v = QVBoxLayout(self)
         self.mode_drive = QRadioButton(tr("Through Google Drive - the host need not be online"))
         self.mode_net = QRadioButton(tr("On this network or direct link (host is online)"))
@@ -331,10 +333,6 @@ class JoinDialog(QDialog):
         if not session.codes.normalize(self.code.text()):
             self.state.setText(tr("That is not a room code: it has 16 letters and digits, like K7QM-2D9X-HR4P-8WZT."))
             return
-        if QgsProject.instance().isDirty() and QMessageBox.question(
-                self, tr("Join a team room"), tr("The current map has unsaved changes. Close it without saving?")) \
-                != QMessageBox.StandardButton.Yes:
-            return
         session.set_my_name(self.me.text())
         from qgis.core import QgsSettings
         QgsSettings().setValue(ROOMS_KEY, self.folder.text())
@@ -343,6 +341,8 @@ class JoinDialog(QDialog):
         use_drive = self.mode_drive.isChecked()
         drive_folder = self.drive_folder.text().strip() or None
         offline_ok = self.offline_cb.isChecked()
+        self._cancel = False
+        self._asked_tag = asked = session.codes.RoomKeys(code).tag if use_drive else ""
 
         def run():
             try:
@@ -357,6 +357,8 @@ class JoinDialog(QDialog):
                                              lambda: self._cancel)
                 self.bridge.done.emit(res, "")
             except Exception as e:  # noqa: BLE001
+                if asked and self._cancel:
+                    session.remove_pending_join(asked)     # saved after Cancel was pressed
                 self.bridge.done.emit(None, str(e))
 
         threading.Thread(target=run, daemon=True).start()
@@ -398,8 +400,15 @@ class JoinDialog(QDialog):
         self.accept()
 
     def _stop(self):
-        self._cancel = True
         self.reject()
+
+    def reject(self):
+        """Cancel, Escape and the window's close button alike: the request is taken back."""
+        if self.result_data is None:
+            self._cancel = True
+            if self._asked_tag:
+                session.remove_pending_join(self._asked_tag)
+        super().reject()
 
 
 class HistoryDialog(QDialog):
@@ -545,6 +554,8 @@ class TeamDock(QDockWidget):
         self._area_bands = []
         self._areas_key = None
         self._pending_busy = False
+        self._ready = {}      # tag -> a join the host accepted that waits for the user's word
+        self._opening = False
         self._refresh = QTimer(self)
         self._refresh.setSingleShot(True)
         self._refresh.setInterval(400)
@@ -591,8 +602,13 @@ class TeamDock(QDockWidget):
         cv.addWidget(b2)
         self.pending_label = QLabel()
         self.pending_label.setWordWrap(True)
+        self.pending_label.setTextFormat(Qt.TextFormat.PlainText)      # room names come from other people
         self.pending_label.setVisible(False)
         cv.addWidget(self.pending_label)
+        self.ready_button = QPushButton(tr("Open the Room"))
+        self.ready_button.setVisible(False)
+        self.ready_button.clicked.connect(lambda: self.open_ready(next(iter(self._ready), "")))
+        cv.addWidget(self.ready_button)
         sv.addWidget(card)
         sv.addStretch(1)
         self.pages.addWidget(start)
@@ -1192,14 +1208,87 @@ class TeamDock(QDockWidget):
         d = JoinDialog(self.iface.mainWindow())
         if d.exec() != QDialog.DialogCode.Accepted or not d.result_data:
             return
-        if current() is not None:
-            session.close_room(current())
-        node, gone = session.finish_join(d.result_data)
-        self.attach(node)
-        text = tr("You are in the room. Edit as usual: your work is shared as you go.")
-        if gone:
-            text += " " + tr("Some layers are files only the host has: {names}").format(names=", ".join(gone[:5]))
-        self._bar(text, 2, 12)
+        self.open_ready(self._keep(d.result_data))
+
+    # ---- a join the host accepted -------------------------------------------------------------------------
+    def _keep(self, res):
+        """Hold the accepted join until it is opened. -> the room's tag."""
+        tag = session.codes.RoomKeys(res["code"]).tag
+        self._ready[tag] = res
+        if res.get("drive_folder"):      # over Drive it can be asked for again after a restart
+            session.save_pending_join(res["code"], os.path.dirname(res["folder"]), drive_folder=res["drive_folder"],
+                                      room_name=res["hello"]["room"].get("name", ""),
+                                      offline_ok=bool(res.get("offline_ok")))
+        self._refresh_pending()
+        return tag
+
+    @staticmethod
+    def _unsaved():
+        prj = QgsProject.instance()
+        return bool(prj.isDirty() or temporary_with_features(prj) or any(
+            isinstance(x, QgsVectorLayer) and x.isEditable() and x.isModified() for x in prj.mapLayers().values()))
+
+    def _may_replace_map(self, name):
+        """The room's map takes the place of the one on screen: only on the user's word when that one holds anything.
+        False: later."""
+        unsaved = self._unsaved()
+        if not unsaved and not QgsProject.instance().mapLayers():
+            return True
+        box = QMessageBox(QMessageBox.Icon.Question, tr("Team room"),
+                          tr("You were let in to the room {name}. Opening it closes the map on screen.")
+                          .format(name=name), parent=self.iface.mainWindow())
+        notes = []
+        if unsaved:
+            notes.append(tr("The map has unsaved changes: you are asked about saving them before it is closed."))
+        temporary = temporary_with_features()
+        if temporary:
+            notes.append(tr("Temporary layers: {names}").format(names=", ".join(temporary[:5])))
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setInformativeText("\n".join(notes))
+        yes = box.addButton(tr("Open the Room"), QMessageBox.ButtonRole.AcceptRole)
+        later = box.addButton(tr("Later"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(yes)
+        box.setEscapeButton(later)
+        run_dialog(box)
+        if box.clickedButton() is not yes:
+            return False
+        return not unsaved or leave_current(self.iface)    # the engine's questions: save, discard or stay
+
+    def open_ready(self, tag):
+        res = self._ready.get(tag)
+        if res is None or self.node is not None or self._opening:
+            return
+        self._opening = True
+        try:
+            if not self._may_replace_map(res["hello"]["room"].get("name") or res["name"]):
+                return
+            if current() is not None:
+                session.close_room(current())
+            try:
+                node, gone = session.finish_join(res)
+            except Exception as e:  # noqa: BLE001 - kept: it can be tried again
+                self._bar(tr("The room could not be opened: {e}").format(e=e), 1, 10)
+                return
+            del self._ready[tag]
+            self.attach(node)
+            text = tr("You are in the room. Edit as usual: your work is shared as you go.")
+            if gone:
+                text += " " + tr("Some layers are files only the host has: {names}").format(names=", ".join(gone[:5]))
+            self._bar(text, 2, 12)
+        finally:
+            self._opening = False
+            self._refresh_pending()
+
+    def _offer_ready(self, tag):
+        """A message with a button, not a window: a timer must not interrupt the user's work."""
+        bar = self.iface.messageBar()
+        res = self._ready[tag]
+        item = bar.createMessage(tr("Team room"), tr("You were let in to the room {name}.").format(
+            name=html.escape(res["hello"]["room"].get("name") or res["name"])))
+        b = QPushButton(tr("Open the Room"))
+        b.clicked.connect(lambda: QTimer.singleShot(0, lambda: (bar.popWidget(item), self.open_ready(tag))))
+        item.layout().addWidget(b)
+        bar.pushWidget(item, Qgis.MessageLevel.Info, 0)
 
     def leave(self):
         if self.node is None:
@@ -1324,15 +1413,21 @@ class TeamDock(QDockWidget):
             lab.setVisible(False)
 
     def _refresh_pending(self):
-        items = session.pending_joins()
-        if self.node is not None or not items:
+        waiting = [it for it in session.pending_joins() if it["tag"] not in self._ready]
+        self.ready_button.setVisible(self.node is None and bool(self._ready))
+        if self.node is not None or not (waiting or self._ready):
             self.pending_label.setVisible(False)
             self._pending_timer.stop()
             return
-        lines = [tr("Waiting for the host to let you in: {room}").format(room=it.get("room") or it["tag"][:8])
-                 for it in items]
+        lines = [tr("You were let in to the room {name}.").format(name=res["hello"]["room"].get("name") or res["name"])
+                 for res in self._ready.values()]
+        lines += [tr("Waiting for the host to let you in: {room}").format(room=it.get("room") or it["tag"][:8])
+                  for it in waiting]
         self.pending_label.setText("\n".join(lines))
         self.pending_label.setVisible(True)
+        if not waiting:
+            self._pending_timer.stop()
+            return
         if not self._pending_timer.isActive():
             self._pending_timer.start()
         self._poll_pending_joins()
@@ -1340,7 +1435,7 @@ class TeamDock(QDockWidget):
     def _poll_pending_joins(self):
         if self.node is not None or self._pending_busy:
             return
-        items = session.pending_joins()
+        items = [it for it in session.pending_joins() if it["tag"] not in self._ready]
         if not items:
             self._refresh_pending()
             return
@@ -1373,15 +1468,12 @@ class TeamDock(QDockWidget):
             self._bar(tr("The host did not let you in."), 1, 8)
             self._refresh_pending()
             return
-        if res is not None and self.node is None:
-            if current() is not None:
-                session.close_room(current())
-            node, gone = session.finish_join(res)
-            self.attach(node)
-            text = tr("You are in the room. Edit as usual: your work is shared as you go.")
-            if gone:
-                text += " " + tr("Some layers are files only the host has: {names}").format(names=", ".join(gone[:5]))
-            self._bar(text, 2, 12)
+        if res is not None:
+            tag = self._keep(res)
+            if self._unsaved() or QgsProject.instance().mapLayers():
+                self._offer_ready(tag)
+            else:
+                self.open_ready(tag)      # nothing on screen to lose
         self._refresh_pending()
 
     def refresh_folder(self):
