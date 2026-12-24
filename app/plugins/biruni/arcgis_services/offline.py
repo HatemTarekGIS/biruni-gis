@@ -436,24 +436,27 @@ def _table(ds, name):
     for column, kind in _TABLES[name]:
         if defn.GetFieldIndex(column) < 0:
             _ok(lyr.CreateField(ogr.FieldDefn(column, kind)))
+    if name == BASE:         # asked for once per feature: without it a big layer takes hours
+        ds.ExecuteSQL(f'CREATE INDEX IF NOT EXISTS "{BASE}_oid" ON "{BASE}" (layer, oid)')
     return lyr
 
 
-def _mine(ds, name, table):
-    """[feature] of our table ``name`` that belongs to the layer ``table``."""
+def _mine(ds, name, table, oid=None):
+    """[feature] of our table ``name`` that belongs to the layer ``table`` (only those of one object id)."""
     lyr = ds.GetLayerByName(name)
     if lyr is None:
         return []
-    lyr.SetAttributeFilter("layer = '{}'".format(table.replace("'", "''")))
+    only = "" if oid is None else f" AND oid = {int(oid)}"
+    lyr.SetAttributeFilter("layer = '{}'".format(table.replace("'", "''")) + only)
     lyr.ResetReading()
     out = list(lyr)
     lyr.SetAttributeFilter(None)
     return out
 
 
-def _delete_rows(ds, name, table, match=lambda f: True):
+def _delete_rows(ds, name, table, match=lambda f: True, oid=None):
     lyr = ds.GetLayerByName(name)
-    for fid in [f.GetFID() for f in _mine(ds, name, table) if match(f)]:
+    for fid in [f.GetFID() for f in _mine(ds, name, table, oid) if match(f)]:
         _ok(lyr.DeleteFeature(fid))
 
 
@@ -739,7 +742,7 @@ def _editable_values(meta, vals):
 
 def _entry(ds, table, oid, fid, local, server, local_geom, server_geom, edit_date=None, gid=None, stale=False):
     """The snapshot of one feature: the row it lives in, what that row held and what the server held."""
-    _delete_rows(ds, BASE, table, lambda f: f["oid"] == oid)
+    _delete_rows(ds, BASE, table, oid=oid)
     _add_row(ds, BASE, {"layer": table, "oid": int(oid), "fid_row": fid, "local": json.dumps(local),
                         "server": json.dumps(server), "local_geom": local_geom, "server_geom": server_geom,
                         "edit_date": None if edit_date is None else int(edit_date), "gid": gid,
@@ -871,7 +874,7 @@ def _ack_add(ds, table, meta, item, new_oid, gid):
                 row.SetFieldNull(meta["gid_field"])
         _ok(lyr.SetFeature(row))
     if item.get("replaces") is not None:
-        _delete_rows(ds, BASE, table, lambda f: f["oid"] == item["replaces"])
+        _delete_rows(ds, BASE, table, oid=item["replaces"])
     sent = item["feature"]
     _entry(ds, table, new_oid, item["fid"], item["local"], _editable_values(meta, sent["attributes"]),
            item["local_geom"], geom_hash(sent.get("geometry")), gid=gid, stale=True)
@@ -942,7 +945,7 @@ def _send(client, path, table, meta, kind, chunk, batch, base, rep, use_gids):
                 _forget(ds, table, {item["fid"]})
             else:
                 rep.deleted += 1
-                _delete_rows(ds, BASE, table, lambda f: f["oid"] == item["oid"])
+                _delete_rows(ds, BASE, table, oid=item["oid"])
     return failed
 
 
@@ -1310,7 +1313,8 @@ def _pull(client, path, table, meta, info, rep, base, theirs, sent_now, everythi
             f = row_of(o)
             if f is not None:
                 _ok(lyr.DeleteFeature(f.GetFID()))
-        _delete_rows(ds, BASE, table, lambda f: f["oid"] in set(gone))
+        gone = set(gone)
+        _delete_rows(ds, BASE, table, lambda f: f["oid"] in gone)
 
 
 def _push_attrs(meta, vals):
