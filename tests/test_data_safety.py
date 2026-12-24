@@ -132,11 +132,17 @@ crashlog.stop()
 check(crashlog.kept_logs(where) == [found], "the crash log is kept for problem reports")
 
 # ---- 5. problem reports receive the messages -------------------------------------------------------------
+from qgis.PyQt.QtCore import QObject, pyqtSignal  # noqa: E402
+
 from biruni.support import Support  # noqa: E402
 
 
+class _Iface(QObject):
+    initializationCompleted = pyqtSignal()
+
+
 class _P:
-    iface = None
+    iface = _Iface()
 
 
 sup = Support(_P())
