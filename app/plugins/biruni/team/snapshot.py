@@ -4,6 +4,7 @@ local files. On the member's computer the layers are pointed at the copies in th
 import glob
 import os
 import re
+from urllib.parse import unquote
 
 from qgis.core import QgsLayerDefinition, QgsMapLayer, QgsProject, QgsReadWriteContext
 from qgis.PyQt.QtXml import QDomDocument
@@ -42,11 +43,14 @@ def _remote_ok(provider, source):
     """A web layer (a basemap, a web service) on http(s) - kept. Anything that reads files or network shares
     (/vsicurl, \\\\server, file:, a virtual layer's query) is not: a host could point it at the member's own
     files or make Windows send the member's login to another machine."""
-    low = source.lower()
     if provider not in REMOTE_PROVIDERS:
         return False
-    if "\\\\" in source or "file:" in low or "/vsi" in low:
-        return False
+    # an XYZ or WMS source holds its address encoded (url=https%3A%2F%2F...): checked as it will be read
+    plain = unquote(source)
+    for text in (source, plain):
+        if "\\\\" in text or "file:" in text.lower() or "/vsi" in text.lower():
+            return False
+    source = plain
     urls = re.findall(r"(?:url=['\"]?|^)(\w+)://", source)   # an ArcGIS service writes url='https://…'
     return bool(urls) and all(u.lower() in ("http", "https") for u in urls)
 
