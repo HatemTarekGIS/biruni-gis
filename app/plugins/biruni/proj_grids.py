@@ -17,6 +17,17 @@ WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
 
 
 
+def covers(bounds, lonlat):
+    """Is the place inside a transformation's area of use (WGS 84 degrees)? True when either is not known. An area
+    across the antimeridian has its west edge east of its east edge."""
+    if lonlat is None or bounds is None or bounds.isNull():
+        return True
+    lon, lat = lonlat
+    west, east = bounds.xMinimum(), bounds.xMaximum()
+    inside = west <= lon <= east if west <= east else lon >= west or lon <= east
+    return inside and bounds.yMinimum() <= lat <= bounds.yMaximum()
+
+
 def install_dir():
     """Biruni's writable proj folder (inside the user profile; PROJ searches it)."""
     d = os.path.join(QgsApplication.qgisSettingsDirPath(), "proj")
@@ -44,23 +55,25 @@ def installed_grids():
     return out
 
 
-def operations(src, dst):
-    """The transformations PROJ knows between two systems: dicts with name, accuracy (m, -1 unknown),
-    available, proj, missing grids."""
+def operations(src, dst, lonlat=None):
+    """The transformations PROJ knows between two systems: dicts with name, accuracy (m, -1 unknown), area of use,
+    available, proj, missing grids. With ``lonlat`` (where the data is) only those made for that place."""
     out = []
     for op in QgsDatumTransform.operations(src, dst):
+        if not covers(op.bounds, lonlat):
+            continue
         missing = [{"name": g.shortName, "url": g.url, "open_license": g.openLicense, "direct": g.directDownload}
                    for g in op.grids if not g.isAvailable]
         out.append({"name": op.name, "accuracy": op.accuracy, "available": op.isAvailable, "proj": op.proj,
-                    "missing": missing})
+                    "area": op.areaOfUse, "missing": missing})
     return out
 
 
-def missing_grids(src, dst):
+def missing_grids(src, dst, lonlat=None):
     """The grids that would make better transformations between two systems possible, best accuracy first:
     dicts with name, url, open_license, direct, operation, accuracy, downloadable."""
     seen, out = set(), []
-    ops = operations(src, dst)
+    ops = operations(src, dst, lonlat)
     ops.sort(key=lambda o: o["accuracy"] if o["accuracy"] is not None and o["accuracy"] >= 0 else 1e9)
     for op in ops:
         for g in op["missing"]:
@@ -123,14 +136,20 @@ def download(names, feedback=None, fetch=None, target=None):
 
 
 def transformation_spread(crs, x, y, context=None, dst=WGS84):
-    """How far apart the available transformations put one point (x, y in crs): {ops: [{name, accuracy, lon,
-    lat, shift_m}], spread_m, missing: [grid dicts]}. shift_m is measured from the first (default) one."""
+    """How far apart the available transformations put one point (x, y in crs): {ops: [{name, accuracy, area, lon,
+    lat, shift_m}], spread_m, missing: [grid dicts]}. Only transformations made for that place; shift_m is measured
+    from the first of them."""
     from .algorithms.guess_crs import haversine_km
 
     context = context or QgsCoordinateTransformContext()
-    out = {"ops": [], "spread_m": 0.0, "missing": missing_grids(crs, dst)}
+    try:
+        g = QgsCoordinateTransform(crs, WGS84, context).transform(QgsPointXY(x, y))
+        lonlat = (g.x(), g.y()) if math.isfinite(g.x()) and math.isfinite(g.y()) else None
+    except Exception:  # noqa: BLE001 - outside what the projection can hold
+        lonlat = None
+    out = {"ops": [], "spread_m": 0.0, "missing": missing_grids(crs, dst, lonlat)}
     points = []
-    for op in operations(crs, dst):
+    for op in operations(crs, dst, lonlat):
         if not op["available"]:
             continue
         try:
@@ -143,7 +162,8 @@ def transformation_spread(crs, x, y, context=None, dst=WGS84):
         if not (math.isfinite(p.x()) and math.isfinite(p.y())):
             continue
         points.append(p)
-        out["ops"].append({"name": op["name"], "accuracy": op["accuracy"], "lon": p.x(), "lat": p.y()})
+        out["ops"].append({"name": op["name"], "accuracy": op["accuracy"], "area": op["area"], "lon": p.x(),
+                           "lat": p.y()})
     if points:
         base = points[0]
         for o, p in zip(out["ops"], points):

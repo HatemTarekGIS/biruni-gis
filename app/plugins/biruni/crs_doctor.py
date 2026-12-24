@@ -28,6 +28,7 @@ from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, Qgs
                        QgsVectorLayer)
 
 from .i18n import tr
+from .proj_grids import covers
 
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
 FAR_KM = 300            # a layer this far from every other layer is "somewhere else"
@@ -290,33 +291,49 @@ def datum_findings(layer, project, centre_wgs84):
             src.datumEnsemble().name() == dst.datumEnsemble().name():
         return []
     try:
-        ops = QgsDatumTransform.operations(src, dst)
+        every = QgsDatumTransform.operations(src, dst)
     except Exception:  # noqa: BLE001
         return []
-    shifts = transformation_shifts(src, dst, centre_wgs84, ops)
-    if len(shifts) < 2:
-        return []
-    spread_m = max(s["offset_m"] for s in shifts)
-    if spread_m < 0.5:
+    # a transformation made for another country is not "more accurate" here: only those whose area holds the data
+    shifts = transformation_shifts(src, dst, centre_wgs84, [o for o in every if covers(o.bounds, centre_wgs84)])
+    if not shifts:
         return []
     current = project.transformContext().calculateCoordinateOperation(src, dst)
+    elsewhere = next((o for o in every if o.proj == current and not covers(o.bounds, centre_wgs84)), None) \
+        if current else None
+    spread_m = max(s["offset_m"] for s in shifts)
+    if elsewhere is None and (len(shifts) < 2 or spread_m < 0.5):
+        return []
     lines = []
     for s in shifts:
-        acc = f" (±{s['accuracy']:g} m)" if s["accuracy"] and s["accuracy"] > 0 else ""
-        lines.append(f"• {s['name']}{acc}: {s['offset_m']:.1f} m" + (" ✓" if s["proj"] == current else ""))
+        lines.append(f"• {_op_label(s)}: {s['offset_m']:.1f} m" + (" ✓" if s["proj"] == current else ""))
     best = min((s for s in shifts if s["available"]), key=lambda s: (s["accuracy"] if s["accuracy"] and
                                                                       s["accuracy"] > 0 else 1e9),
                default=None)
     fixes = []
     if best is not None and best["proj"] != current:
-        fixes.append({"label": tr("Use the most accurate: {n}").format(n=best["name"]), "action": "set_transform",
+        fixes.append({"label": tr("Use the most accurate: {n}").format(n=_op_label(best)), "action": "set_transform",
                       "src": src.authid(), "dst": dst.authid(), "proj": best["proj"]})
+    if elsewhere is not None:
+        return [Finding("datum", "warning", layer, tr("The chosen datum transformation is for another area"),
+                        tr("The map converts this layer with «{n}», which is made for: {area}. The data is not "
+                           "there. The ones made for this place are:").format(n=elsewhere.name,
+                                                                              area=elsewhere.areaOfUse)
+                        + "\n" + "\n".join(lines), fixes, {"spread_m": spread_m, "shifts": shifts})]
     return [Finding("datum", "warning" if spread_m >= 5 else "info", layer,
                     tr("The datum transformation moves this layer by up to {m:.0f} m").format(m=spread_m),
                     tr("{a} and the map ({b}) use different datums. The ways to convert between them put the data "
                        "this far from the first one:").format(a=src.authid() or src.description(),
                                                               b=dst.authid() or dst.description())
                     + "\n" + "\n".join(lines), fixes, {"spread_m": spread_m, "shifts": shifts})]
+
+
+def _op_label(s):
+    """A transformation with its accuracy and where it is meant for: «name (±18 m, Saudi Arabia - onshore)»."""
+    facts = [f"±{s['accuracy']:g} m"] if s["accuracy"] and s["accuracy"] > 0 else []
+    if s.get("area"):
+        facts.append(s["area"].split(". ")[0].rstrip("."))
+    return s["name"] + (f" ({', '.join(facts)})" if facts else "")
 
 
 def transformation_shifts(src, dst, centre_wgs84, ops):
@@ -342,7 +359,7 @@ def transformation_shifts(src, dst, centre_wgs84, ops):
         if ref is None:
             ref = back
         out.append({"name": op.name, "proj": op.proj, "accuracy": op.accuracy, "available": op.isAvailable,
-                    "lonlat": (back.x(), back.y()),
+                    "area": op.areaOfUse, "lonlat": (back.x(), back.y()),
                     "offset_m": _distance_m((ref.x(), ref.y()), (back.x(), back.y()))})
     return out
 

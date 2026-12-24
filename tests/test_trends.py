@@ -250,7 +250,11 @@ nulls = mem("Point", "EPSG:4326", [("POINT(0 0)", []), ("POINT(0.0001 0)", []), 
 nulls.setName("null_island")
 brazil = mem("Point", "EPSG:4326", [("POINT(-47.9 -15.8)", []), ("POINT(-47.8 -15.7)", [])])
 brazil.setName("far")
-ain = mem("Point", "EPSG:20438", [(f"POINT({674100 + 30 * k} {2733150 + 25 * k})", []) for k in range(5)])
+# Kuwait City (UTM 38N): more than one transformation is made for it; in Riyadh only one is
+from qgis.core import QgsCoordinateTransform  # noqa: E402
+_kw = QgsCoordinateTransform(QgsCoordinateReferenceSystem("EPSG:4326"), QgsCoordinateReferenceSystem("EPSG:20438"),
+                             prj).transform(QgsPointXY(47.98, 29.37))
+ain = mem("Point", "EPSG:20438", [(f"POINT({_kw.x() + 30 * k} {_kw.y() + 25 * k})", []) for k in range(5)])
 ain.setName("ain_el_abd")
 for lyr in (good, m_as_deg, d_as_m, swapped, nulls, brazil, ain):
     prj.addMapLayer(lyr)
@@ -290,6 +294,8 @@ if n_ops >= 2:
           "Ain el Abd datum finding")
 else:
     print(f"     datum check skipped: {n_ops} transformation(s) available")
+riyadh = mem("Point", "EPSG:20438", [("POINT(674100 2733150)", [])])
+check(cd.datum_findings(riyadh, prj, (46.72, 24.71)) == [], "Riyadh: no transformation of another country offered")
 check(findings[0].severity == "error" and findings[-1].severity in ("info", "warning"), "most serious first")
 fix = next(fx for fx in next(fd for fd in findings if fd.kind == "metres_as_degrees").fixes
            if fx["action"] == "assign_crs" or fx["action"] == "guess")
