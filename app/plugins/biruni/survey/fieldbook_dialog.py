@@ -425,7 +425,9 @@ class FieldbookDialog(QDialog):
         self.skipped_table.setRowCount(len(sk))
         for r, item in enumerate(sk):
             self.skipped_table.setItem(r, 0, QTableWidgetItem(str(item.line_no)))
-            self.skipped_table.setItem(r, 1, QTableWidgetItem(tr(item.reason)))
+            why = item.reason
+            why = tr(why.text).format(**why.args) if hasattr(why, "text") else tr(why)
+            self.skipped_table.setItem(r, 1, QTableWidgetItem(why))
             self.skipped_table.setItem(r, 2, QTableWidgetItem(item.raw.strip()[:120]))
 
         self.tabs.setTabText(0, tr("Points ({n})").format(n=len(res.points)))

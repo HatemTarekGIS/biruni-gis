@@ -47,6 +47,15 @@ class SurveyPoint:
     source_type: str = "coordinate"  # coordinate, station, sideshot, wgs84
 
 
+class _Why(str):
+    """A reason with its numbers kept apart, so the window can translate the sentence and put them back."""
+
+    def __new__(cls, text, **args):
+        said = super().__new__(cls, text.format(**args))
+        said.text, said.args = text, args
+        return said
+
+
 @dataclass
 class SkippedLine:
     line_no: int
@@ -312,7 +321,7 @@ def _jxl_point_from_elem(elem, idx):
         elev = _try_float(_child_text(grid, "Elevation"))
         if north is not None and east is not None:
             return SurveyPoint(name, east, north, elev, code, desc, idx, "coordinate"), None
-        return None, f"Point '{name}' has incomplete <Grid> coordinates"
+        return None, _Why("Point '{name}' has incomplete <Grid> coordinates", name=name)
 
     wgs = _child_elem(elem, "WGS84")
     if wgs is not None:
@@ -321,9 +330,9 @@ def _jxl_point_from_elem(elem, idx):
         h = _try_float(_child_text(wgs, "Height"))
         if lat is not None and lon is not None:
             return SurveyPoint(name, lon, lat, h, code, desc, idx, "wgs84"), None
-        return None, f"Point '{name}' has incomplete <WGS84> coordinates"
+        return None, _Why("Point '{name}' has incomplete <WGS84> coordinates", name=name)
 
-    return None, f"Point '{name}' has no <Grid> or <WGS84> coordinates"
+    return None, _Why("Point '{name}' has no <Grid> or <WGS84> coordinates", name=name)
 
 
 def parse_jxl(data, is_path=False):
@@ -479,14 +488,14 @@ def parse_gts7(text):
 
         if tag in ("NEZ", "PT", "XYZ"):
             if len(parts) < 4:
-                skipped.append(SkippedLine(line_no, raw, f"{tag} record needs point ID, N, E"))
+                skipped.append(SkippedLine(line_no, raw, _Why("{tag} record needs point ID, N, E", tag=tag)))
                 continue
             pt_id = parts[1]
             c1 = _try_float(parts[2])
             c2 = _try_float(parts[3])
             z = _try_float(parts[4]) if len(parts) >= 5 and parts[4] != "" else None
             if not pt_id or c1 is None or c2 is None:
-                skipped.append(SkippedLine(line_no, raw, f"invalid coordinates in {tag} record"))
+                skipped.append(SkippedLine(line_no, raw, _Why("invalid coordinates in {tag} record", tag=tag)))
                 continue
             e, n = (c1 * scale, c2 * scale) if tag == "XYZ" else (c2 * scale, c1 * scale)
             if z is None and len(parts) >= 5 and parts[4] != "":
@@ -522,7 +531,7 @@ def parse_gts7(text):
                     cur_ih = _try_float(parts[2]) * scale
                 station = (ref.easting, ref.northing, ref.elevation, cur_ih)
             else:
-                skipped.append(SkippedLine(line_no, raw, f"incomplete station record ({tag})"))
+                skipped.append(SkippedLine(line_no, raw, _Why("incomplete station record ({tag})", tag=tag)))
             continue
 
         if tag == "BK":
@@ -553,10 +562,11 @@ def parse_gts7(text):
         if tag in ("SS", "FS", "TR"):
             # SS,pt,hr,hz(DDD.MMSS),va(DDD.MMSS),sd[,code[,desc]]
             if len(parts) < 6:
-                skipped.append(SkippedLine(line_no, raw, f"{tag} polar shot needs pt, hr, hz, va, sd"))
+                skipped.append(SkippedLine(line_no, raw, _Why("{tag} polar shot needs pt, hr, hz, va, sd", tag=tag)))
                 continue
             if station is None or bs_az_deg is None:
-                skipped.append(SkippedLine(line_no, raw, f"{tag} polar shot before station/backsight setup"))
+                why = _Why("{tag} polar shot before station/backsight setup", tag=tag)
+                skipped.append(SkippedLine(line_no, raw, why))
                 continue
             pt_id = parts[1]
             hr = _try_float(parts[2])
@@ -564,7 +574,7 @@ def parse_gts7(text):
             va = ddd_mmss_to_deg(parts[4])
             sd = _try_float(parts[5])
             if not pt_id or hz is None or va is None or sd is None:
-                skipped.append(SkippedLine(line_no, raw, f"invalid observation values in {tag} record"))
+                skipped.append(SkippedLine(line_no, raw, _Why("invalid observation values in {tag} record", tag=tag)))
                 continue
             hr_m = (hr * scale) if hr is not None else cur_hr
             sd_m = sd * scale
@@ -581,7 +591,7 @@ def parse_gts7(text):
             add_point(SurveyPoint(pt_id, e, n, z, code, desc, line_no, "sideshot"))
             continue
 
-        skipped.append(SkippedLine(line_no, raw, f"unrecognised Topcon GTS-7 record '{tag}'"))
+        skipped.append(SkippedLine(line_no, raw, _Why("unrecognised Topcon GTS-7 record '{tag}'", tag=tag)))
 
     return ParseResult("Topcon GTS-7", points, skipped, len(lines))
 
@@ -721,7 +731,7 @@ def parse_sdr33(text):
             z = None if station[2] is None else station[2] + sd * math.cos(va_rad) + station[3] - cur_hr
             points.append(SurveyPoint(pid, e, n, z, code, desc, line_no, "sideshot"))
             continue
-        skipped.append(SkippedLine(line_no, raw, f"unrecognised SDR33 record type '{rec}'"))
+        skipped.append(SkippedLine(line_no, raw, _Why("unrecognised SDR33 record type '{rec}'", rec=rec)))
 
     return ParseResult("Sokkia SDR33", points, skipped, len(lines), warnings=warnings)
 
@@ -963,7 +973,8 @@ def parse_csv(text, delimiter=None, has_header=None, columns=None):
         first_data = False
         need = max(e_col, n_col)
         if len(cells) <= need:
-            skipped.append(SkippedLine(line_no, raw, f"too few columns ({len(cells)}, need at least {need + 1})"))
+            why = _Why("too few columns ({n}, need at least {need})", n=len(cells), need=need + 1)
+            skipped.append(SkippedLine(line_no, raw, why))
             continue
         e = _try_float(cells[e_col])
         n = _try_float(cells[n_col])

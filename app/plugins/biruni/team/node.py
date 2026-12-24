@@ -1226,7 +1226,7 @@ class Node(QObject):
             except Exception as e:  # noqa: BLE001 - keep the room going
                 if kind == "pull":
                     self._join_gen += 1
-                self.status.emit("warn", f"{kind}: {e}"[:300])
+                self.status.emit("warn", f"fault:{kind}: {e}"[:300])
         if (self.role == "member" and self.state != "connected" and not self._rejoining
                 and time.time() - self._found_at > 3):
             self._look_for_host()

@@ -256,8 +256,8 @@ def _point_on_segment(pt, s1, s2, tol):
     if l2 < tol * tol:
         return False
     t = ((pt[0] - s1[0]) * dx + (pt[1] - s1[1]) * dy) / l2
-    if t <= 0.001 or t >= 0.999:
-        return False  # too close to endpoints (already a vertex)
+    if not 0 < t < 1 or _pt_dist(pt, s1) <= tol or _pt_dist(pt, s2) <= tol:
+        return False  # beyond the edge, or on a vertex it already has (a distance: 0.1 % of a long edge is metres)
     proj_x, proj_y = s1[0] + t * dx, s1[1] + t * dy
     return _pt_dist(pt, (proj_x, proj_y)) <= tol
 
