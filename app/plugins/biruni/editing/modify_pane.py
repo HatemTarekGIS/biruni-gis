@@ -894,7 +894,10 @@ class ModifyFeaturesPane(QDockWidget):
     def _remember_options(self):
         if self.current is None:
             return
-        vals = {k: v for k, v in self.values().items() if k != "moves"}
+        try:
+            vals = {k: v for k, v in self.values().items() if k != "moves"}
+        except mt.Refusal:      # a coordinate typed half way must not keep the user in the tool
+            return
         _SESSION["opts"][self.current.id] = vals
 
     def reset_options(self):
@@ -943,6 +946,8 @@ class ModifyFeaturesPane(QDockWidget):
         msg = tr("{tool} completed: 1 feature.") if n == 1 else tr("{tool} completed: {n} features.")
         if out.skipped:
             msg += " " + tr("{n} left as they were.").format(n=out.skipped)
+        if out.note:
+            msg += " " + out.note
         self.strips.show_message(SUCCESS, msg.format(tool=tl.name, n=n))
         self._clear_preview()
         self.canvas.refresh()

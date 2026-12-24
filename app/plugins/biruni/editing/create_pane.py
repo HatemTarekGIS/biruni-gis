@@ -519,6 +519,7 @@ class CreateFeaturesPane(QDockWidget):
         old = self.tool
         self.tool = construct.ConstructTool(canvas, cad, lyr, t, mode, self.options)
         self.tool.featuresCreated.connect(self._created)
+        self.tool.message.connect(self._say)
         canvas.setMapTool(self.tool)
         if old is not None:
             old.deleteLater()
@@ -527,6 +528,11 @@ class CreateFeaturesPane(QDockWidget):
             b.setChecked(True)
         self._show_options(mode)
         return self.tool
+
+    def _say(self, text):
+        bar = getattr(self.iface, "messageBar", None)
+        if bar is not None:
+            bar().pushInfo(tr("Create Features"), text)
 
     def _created(self, layer, fids):
         bar = getattr(self.iface, "messageBar", None)

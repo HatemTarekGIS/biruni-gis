@@ -101,7 +101,12 @@ def _replay(layer, items):
 
 
 class SaveRefused(Exception):
-    """The layer refused the save; its changes are back as unsaved edits. The message is for the user."""
+    """The layer refused the save; what was not saved is back as unsaved edits. The message is for the user."""
+
+
+def _half_saved(layer, n, errors):
+    return tr("“{l}” refused part of the save. {n} change(s) were saved and cannot be taken back; the others are "
+              "still unsaved: {e}").format(l=layer.name(), n=n, e=errors)
 
 
 def save(layer, keep, rest="keep"):
@@ -113,6 +118,9 @@ def save(layer, keep, rest="keep"):
     if not others:
         if not layer.commitChanges(False):   # like "Save edits": the layer stays in edit mode
             errors = "; ".join(layer.commitErrors()[:3])
+            done = len(chosen) - len(changes(layer))
+            if done:
+                raise SaveRefused(_half_saved(layer, done, errors))
             raise SaveRefused(tr("“{l}” refused the save: {e}").format(l=layer.name(), e=errors))
         return len(chosen), 0
     if schema_changed(layer):
@@ -123,8 +131,16 @@ def save(layer, keep, rest="keep"):
         _replay(layer, chosen)
         if not layer.commitChanges(False):
             errors = "; ".join(layer.commitErrors()[:3])
+            # the engine saves in steps: what a step before the refusal wrote is saved, and is not applied twice
+            # only chosen ones were applied, so what is still unsaved is read from the layer itself: an added
+            # feature has a new temporary id after being applied again and cannot be matched by it
+            unsaved = changes(layer)
+            written = len(chosen) - len(unsaved)
             layer.rollBack(False)
-            _replay(layer, items)          # nothing is lost: every change is unsaved again
+            layer.startEditing()
+            _replay(layer, unsaved + others)
+            if written:
+                raise SaveRefused(_half_saved(layer, written, errors))
             raise SaveRefused(tr("“{l}” refused the save, so nothing was saved; all its changes are still "
                                  "there: {e}").format(l=layer.name(), e=errors))
     if rest == "keep":

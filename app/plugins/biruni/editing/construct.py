@@ -249,6 +249,10 @@ def along_distances(length, spacing=None, parts=None, include_ends=True):
 
 
 # ---- the map tool ---------------------------------------------------------------------------------------
+def _xy_key(x, y):
+    return round(x, 8), round(y, 8)
+
+
 class ConstructTool(QgsMapToolAdvancedDigitizing):
     featuresCreated = pyqtSignal(object, list)   # layer, [feature ids]
     message = pyqtSignal(str)
@@ -266,6 +270,7 @@ class ConstructTool(QgsMapToolAdvancedDigitizing):
         self.verts = []          # placed vertices (x, y) in map CRS
         self.segs = []           # per segment: None (straight) or (mx, my) (arc middle point)
         self.typed = set()       # indexes of vertices placed by a typed length and direction (a traverse)
+        self.zs = {}             # (x, y) of a snapped 3D vertex or edge -> its height
         self.closure_opener = None  # (info) -> "adjust" | "keep" | None: asks what to do with a misclosure
         self.pending = None      # arc middle point / arc end waiting for its second click
         self.cursor = None
@@ -315,6 +320,7 @@ class ConstructTool(QgsMapToolAdvancedDigitizing):
     def reset(self):
         self.verts, self.segs = [], []
         self.typed = set()
+        self.zs = {}
         self.pending = None
         self._ground = None
         self.locks, self.dir_lock = {}, None
@@ -392,6 +398,10 @@ class ConstructTool(QgsMapToolAdvancedDigitizing):
         if m is not None and m.hasEdge():
             a, b = m.edgePoints()
             self.edge = ((a.x(), a.y()), (b.x(), b.y()))
+        if m is not None and m.layer() is not None and (m.hasVertex() or m.hasEdge()):
+            z = m.interpolatedPoint(self.map_crs()).z()
+            if not math.isnan(z):
+                self.zs[_xy_key(m.point().x(), m.point().y())] = z
 
     # -- constraints --
     def _base(self):
@@ -683,6 +693,7 @@ class ConstructTool(QgsMapToolAdvancedDigitizing):
                 self.pending = None
             elif self.verts:
                 self.verts.pop()
+                self.typed.discard(len(self.verts))     # a point clicked in its place was not typed
                 if self.segs and len(self.segs) >= len(self.verts):
                     self.segs.pop()
             else:
@@ -1094,12 +1105,25 @@ class ConstructTool(QgsMapToolAdvancedDigitizing):
         if QgsWkbTypes.isCurvedType(g.wkbType()) and not QgsWkbTypes.isCurvedType(wkb):
             tol = self._chord_metres() / self.metres_per_map_unit()
             g = QgsGeometry(g.constGet().segmentize(tol, QgsAbstractGeometry.SegmentationToleranceType.MaximumDifference))
+        heights = []
+        if QgsWkbTypes.hasZ(wkb) and self.zs:
+            for i, v in enumerate(g.vertices()):
+                z = self.zs.get(_xy_key(v.x(), v.y()))
+                if z is not None:
+                    heights.append((i, z))
         ct = self.to_layer()
         if not ct.isShortCircuited():
             g.transform(ct)
         geom = g.get()
         if QgsWkbTypes.hasZ(wkb) and not geom.is3D():
             geom.addZValue(0)
+        if heights:
+            all_points = list(g.vertices())
+            for i, z in heights:
+                v = all_points[i].clone()
+                v.setZ(z)
+                g.moveVertex(v, i)
+            geom = g.get()
         if QgsWkbTypes.hasM(wkb) and not geom.isMeasure():
             geom.addMValue(0)
         if QgsWkbTypes.isMultiType(wkb) and not g.isMultipart():
@@ -1115,6 +1139,12 @@ class ConstructTool(QgsMapToolAdvancedDigitizing):
             self.error = tr("The layer cannot be edited.")
             self.message.emit(self.error)
             return []
+        if not QgsWkbTypes.isMultiType(layer.wkbType()):      # keeping one part only would lose the others
+            whole, geoms = len(geoms), [p for g in geoms
+                                        for p in (g.asGeometryCollection() if g.isMultipart() else [g])]
+            if len(geoms) > whole:
+                self.message.emit(tr("The result has {n} separate parts and the layer stores single parts: each "
+                                     "part is a feature of its own.").format(n=len(geoms)))
         feats = [tpl.make_feature(layer, self.fit_to_layer(g), self.template) for g in geoms]
         renumber(layer, feats)
         label = tr("Create feature") if len(feats) == 1 else tr("Create {n} features").format(n=len(feats))
