@@ -449,6 +449,44 @@ def apply_theme(layers, theme_id, purpose=None, project=None, background=True):
     return done
 
 
+def snapshot(layers, project=None):
+    """The look of the vector layers (colours, labels) and the page background, to take one change back."""
+    project = project or QgsProject.instance()
+    styles = {}
+    for layer in layers:
+        if not isinstance(layer, QgsVectorLayer):
+            continue
+        style = QgsMapLayerStyle()
+        style.readFromLayer(layer)
+        styles[layer.id()] = (style.xmlData(), layer.customProperty(BACKUP_KEY), layer.customProperty(THEME_KEY))
+    return {"styles": styles, "background": project.backgroundColor().name(),
+            "old-background": project.readEntry(PROJECT_SCOPE, "theme-background-backup")[0]}
+
+
+def restore(snap, project=None):
+    """Put back what ``snapshot`` kept. Returns the number of layers restored (removed ones are skipped)."""
+    project = project or QgsProject.instance()
+    n = 0
+    for layer_id, (xml, backup, theme) in snap["styles"].items():
+        layer = project.mapLayer(layer_id)
+        if layer is None:
+            continue
+        QgsMapLayerStyle(xml).writeToLayer(layer)
+        for key, value in ((BACKUP_KEY, backup), (THEME_KEY, theme)):
+            if value is None:
+                layer.removeCustomProperty(key)
+            else:
+                layer.setCustomProperty(key, value)
+        layer.triggerRepaint()
+        n += 1
+    project.setBackgroundColor(QColor(snap["background"]))
+    if snap["old-background"]:
+        project.writeEntry(PROJECT_SCOPE, "theme-background-backup", snap["old-background"])
+    else:
+        project.removeEntry(PROJECT_SCOPE, "theme-background-backup")
+    return n
+
+
 def undo_theme(layers, project=None):
     """Put back the styles the layers had before the first theme was applied. Returns the number restored."""
     project = project or QgsProject.instance()

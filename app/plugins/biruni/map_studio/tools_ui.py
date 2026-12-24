@@ -4,7 +4,7 @@ Map products (land use, topographic, subdivision plan, before/after, statistical
 by scale, bilingual labels, label importance, the hidden-labels report and the automatic caption."""
 import os
 
-from qgis.core import QgsMapLayerProxyModel, QgsVectorLayer
+from qgis.core import Qgis, QgsMapLayerProxyModel, QgsVectorLayer
 from qgis.gui import QgsFieldComboBox, QgsMapLayerComboBox
 from qgis.PyQt.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout,
                                  QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget)
@@ -102,6 +102,34 @@ def _run(p, fn):
         return None
 
 
+def _restyle(p, layers, fn, text):
+    """Run a tool that changes the layers' own style and say so with an Undo button. None when it failed."""
+    from . import themes
+
+    snap = themes.snapshot(layers)
+
+    def call():
+        return fn(), True
+
+    done = _run(p, call)
+    if done is None:
+        return None
+    for layer in layers:
+        layer.triggerRepaint()
+    bar = p.iface.messageBar()
+    item = bar.createMessage(APP_NAME, text)
+    button = QPushButton(tr("Undo"))
+    button.clicked.connect(lambda _=False: themes.restore(snap))
+    button.clicked.connect(item.dismiss)
+    item.layout().addWidget(button)
+    bar.pushWidget(item, Qgis.MessageLevel.Success, 20)
+    return done[0]
+
+
+def _changed(layer):
+    return tr("The style of «{l}» changed.").format(l=layer.name())
+
+
 def _open_layout(p, layout):
     if layout is not None:
         p.iface.openLayoutDesigner(layout)
@@ -114,7 +142,8 @@ def land_use(p):
     v = _ask(p, tr("Land use map"), [("layer", tr("Land use polygons"), "polygon"),
                                        ("field", tr("Use field"), "field:layer")])
     if v and v["layer"] is not None and v["field"]:
-        _open_layout(p, _run(p, lambda: products.land_use_map(v["layer"], v["field"], lang=lang())))
+        _open_layout(p, _restyle(p, [v["layer"]], lambda: products.land_use_map(v["layer"], v["field"], lang=lang()),
+                                 _changed(v["layer"])))
 
 
 def topographic(p):
@@ -134,9 +163,10 @@ def subdivision(p):
                                           ("width", tr("Street width field"), "optfield:streets"),
                                           ("name", tr("Street name field"), "optfield:streets")])
     if v and v["parcels"] is not None:
-        _open_layout(p, _run(p, lambda: products.subdivision_plan(
+        layers = [v["parcels"]] + ([v["streets"]] if v["streets"] is not None else [])
+        _open_layout(p, _restyle(p, layers, lambda: products.subdivision_plan(
             v["parcels"], number_field=v["number"], streets=v["streets"], width_field=v["width"],
-            name_field=v["name"], lang=lang())))
+            name_field=v["name"], lang=lang()), _changed(v["parcels"])))
 
 
 def swipe(p):
@@ -179,8 +209,7 @@ def place_icons(p):
     v = _ask(p, tr("Icons from names"), [("layer", tr("Points"), "vector"), ("field", tr("Name or type field"),
                                                                              "field:layer")])
     if v and v["layer"] is not None and v["field"]:
-        _run(p, lambda: symbols.apply_icons(v["layer"], v["field"]))
-        v["layer"].triggerRepaint()
+        _restyle(p, [v["layer"]], lambda: symbols.apply_icons(v["layer"], v["field"]), _changed(v["layer"]))
 
 
 def symbols_by_scale(p):
@@ -190,16 +219,16 @@ def symbols_by_scale(p):
     if not isinstance(lyr, QgsVectorLayer):
         _done(p, tr("Choose a vector layer in the Layers panel first."), ok=False)
         return
-    _run(p, lambda: symbols.scale_dependent(lyr))
-    lyr.triggerRepaint()
-    _done(p, tr("Simple dots when zoomed out, full symbols when zoomed in."))
+    _restyle(p, [lyr], lambda: symbols.scale_dependent(lyr),
+             tr("Simple dots when zoomed out, full symbols when zoomed in."))
 
 
 def install_symbols(p):
     from . import symbols
 
     n = _run(p, symbols.install_style)
-    _done(p, tr("Biruni symbols added to the style library."))
+    if n is not None:  # the failure has been said already
+        _done(p, tr("Biruni symbols added to the style library."))
     return n
 
 
@@ -210,8 +239,7 @@ def bilingual_labels(p):
                                                 ("ar", tr("Arabic name field"), "field:layer"),
                                                 ("en", tr("English name field"), "field:layer")])
     if v and v["layer"] is not None and v["ar"] and v["en"]:
-        _run(p, lambda: smart_labels.bilingual(v["layer"], v["ar"], v["en"]))
-        v["layer"].triggerRepaint()
+        _restyle(p, [v["layer"]], lambda: smart_labels.bilingual(v["layer"], v["ar"], v["en"]), _changed(v["layer"]))
 
 
 def label_priorities(p):
@@ -220,8 +248,7 @@ def label_priorities(p):
     v = _ask(p, tr("Label importance"), [("layer", tr("Layer"), "vector"),
                                          ("field", tr("Class or rank field"), "field:layer")])
     if v and v["layer"] is not None and v["field"]:
-        _run(p, lambda: smart_labels.priorities(v["layer"], v["field"]))
-        v["layer"].triggerRepaint()
+        _restyle(p, [v["layer"]], lambda: smart_labels.priorities(v["layer"], v["field"]), _changed(v["layer"]))
 
 
 def hidden_labels(p):

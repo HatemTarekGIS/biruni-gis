@@ -6,12 +6,14 @@ Tabler icon (MIT licence, bundled in _vendor) on a coloured disc. The SVGs live 
 are written once by generate() (also called on demand), and install_style() adds them to the QGIS style
 library under the tag "Biruni".
 """
+import base64
 import os
 import re
 
-from qgis.core import (QgsCategorizedSymbolRenderer, QgsFillSymbol, QgsLinePatternFillSymbolLayer,
-                       QgsMarkerSymbol, QgsRendererCategory, QgsRuleBasedRenderer, QgsSimpleMarkerSymbolLayer,
-                       QgsStyle, QgsSvgMarkerSymbolLayer, QgsSymbol)
+from qgis.core import (QgsCategorizedSymbolRenderer, QgsFillSymbol, QgsGraduatedSymbolRenderer, QgsLinePatternFillSymbolLayer,
+                       QgsMarkerSymbol, QgsPathResolver, QgsRenderContext, QgsRendererCategory, QgsRuleBasedRenderer,
+                       QgsSimpleMarkerSymbolLayer, QgsStyle, QgsSvgMarkerSymbolLayer, QgsSymbol)
+from qgis.PyQt.QtCore import QTimer
 from qgis.PyQt.QtGui import QColor
 
 from .. import arabic_text
@@ -178,12 +180,70 @@ def all_ids():
     return list(DRAWN) + list(POIS)
 
 
+# a symbol file of a Biruni folder, as projects and styles of earlier versions keep it
+_KEPT = re.compile(r"(?:^|[/\\])biruni[/\\]resources[/\\]symbols[/\\](?:survey|utility|road|poi)[/\\]([a-z0-9_]+)\.svg$",
+                   re.I)
+_reader = None
+
+
+def embedded(symbol_id, file=None):
+    """The drawing itself, so a saved map does not depend on a folder that an update removes or another PC lacks."""
+    if file is None or not os.path.isfile(file):
+        file = path(symbol_id)
+        if not os.path.exists(file):
+            generate()
+    with open(file, "rb") as f:
+        return "base64:" + base64.b64encode(f.read()).decode("ascii")
+
+
+def repair_path(kept):
+    """For every path a project reads: a Biruni symbol file becomes its drawing, anything else stays."""
+    m = _KEPT.search(kept)
+    if not m or m.group(1) not in DRAWN and m.group(1) not in POIS:
+        return kept
+    try:
+        return embedded(m.group(1), kept)  # the old file when it is still there: the same look
+    except OSError:
+        return kept
+
+
+def repair_style(style=None):
+    """Symbols Biruni added to the style library whose file is gone get their drawing again. Returns the count."""
+    style = style or QgsStyle.defaultStyle()
+    n = 0
+    for name in style.symbolsWithTag(QgsStyle.StyleEntity.SymbolEntity, style.tagId(TAG)):
+        sym = style.symbol(name)
+        stale = [s for s in (sym.symbolLayers() if sym is not None else [])
+                 if isinstance(s, QgsSvgMarkerSymbolLayer) and _KEPT.search(s.path()) and not os.path.exists(s.path())]
+        for layer in stale:
+            layer.setPath(repair_path(layer.path()))
+        if stale:
+            tags = style.tagsOfSymbol(QgsStyle.StyleEntity.SymbolEntity, name)
+            if style.addSymbol(name, sym, True):
+                style.tagSymbol(QgsStyle.StyleEntity.SymbolEntity, name, tags)
+                n += 1
+    return n
+
+
+def install():
+    """Read saved symbol paths through ``repair_path`` from now on. Returns the undo."""
+    global _reader
+    _reader = QgsPathResolver.setPathPreprocessor(repair_path)
+    QTimer.singleShot(0, repair_style)
+
+    def uninstall():
+        global _reader
+        if _reader:
+            QgsPathResolver.removePathPreprocessor(_reader)
+            _reader = None
+
+    return uninstall
+
+
 def marker(symbol_id, size=6.0, fill=None, outline=None):
     """A marker symbol drawing one library SVG (colours default to the symbol's own)."""
-    if not os.path.exists(path(symbol_id)):
-        generate()
     f0, o0 = default_colours(symbol_id)
-    layer = QgsSvgMarkerSymbolLayer(path(symbol_id), size)
+    layer = QgsSvgMarkerSymbolLayer(embedded(symbol_id), size)
     layer.setFillColor(QColor(fill or f0))
     layer.setStrokeColor(QColor(outline or o0))
     layer.setStrokeWidth(0.2)
@@ -295,8 +355,15 @@ def scale_dependent(layer, threshold=50000, dot_size=1.6, dot_colour="#555555", 
                 expr = f'"{current.classAttribute()}" = ' + (str(v) if isinstance(v, (int, float))
                                                              else "'" + str(v).replace("'", "''") + "'")
             near.appendChild(QgsRuleBasedRenderer.Rule(cat.symbol().clone(), 0, 0, expr, cat.label()))
+    elif isinstance(current, (QgsGraduatedSymbolRenderer, QgsRuleBasedRenderer)):
+        near = QgsRuleBasedRenderer.Rule(None, 0, 0, "", tr("Zoomed in"))  # every class stays, not only the first
+        near.setMinimumScale(threshold)
+        near.setMaximumScale(0)
+        converted = QgsRuleBasedRenderer.convertFromRenderer(current, layer)  # held: its rules live only as long
+        for child in converted.rootRule().children():
+            near.appendChild(child.clone())
     else:
-        sym = (current.symbols(None)[0].clone() if current is not None and current.symbols(None)
+        sym = (current.symbols(QgsRenderContext())[0].clone() if current is not None and current.symbols(QgsRenderContext())
                else QgsSymbol.defaultSymbol(layer.geometryType()))
         near = QgsRuleBasedRenderer.Rule(sym, 0, 0, "", tr("Zoomed in"))
         near.setMinimumScale(threshold)

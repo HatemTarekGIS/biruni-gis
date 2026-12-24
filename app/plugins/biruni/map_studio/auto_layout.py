@@ -21,6 +21,7 @@ from .. import i18n, mapsheet
 from ..extent_check import has_area, has_place, with_room
 from ..i18n import tr
 from . import intents, placement
+from .sources import credits
 
 RTL_LANGS = {"ar", "fa", "ur", "he", "ckb", "ps"}
 PT_MM = 0.3528
@@ -52,48 +53,6 @@ def layer_title(layer):
         if t:
             return t
     return clean_name(layer.name())
-
-
-_CREDIT_RULES = [
-    (r"openstreetmap|tile\.osm|osm\.org|\bosm\b|overpass", "© OpenStreetMap contributors"),
-    (r"opentopomap", "© OpenTopoMap (CC-BY-SA)"),
-    (r"arcgisonline|server\.arcgisonline|\besri\b|world_imagery", "Esri"),
-    (r"google", "Google"),
-    (r"sentinel|copernicus|eox", "Contains modified Copernicus Sentinel data"),
-    (r"overture", "Overture Maps Foundation"),
-    (r"worldcover", "ESA WorldCover"),
-    (r"geoboundaries", "geoBoundaries (CC BY 4.0)"),
-    (r"srtm|copernicus.?dem|glo-?30|opentopography", "Copernicus DEM / OpenTopography"),
-    (r"natural.?earth|world\.gpkg", "Natural Earth"),
-]
-
-
-def credits(layers):
-    """Data credits found in the layers (sources, names, attribution and rights metadata), in order, unique."""
-    out = []
-
-    def add(text):
-        # the same source said twice (our rule and the provider's own attribution) is credited once
-        if not text or text in out:
-            return
-        key = re.sub(r"[^a-z]", "", text.lower())
-        for brand in ("openstreetmap", "esri", "google", "copernicus"):
-            if brand in key and any(brand in re.sub(r"[^a-z]", "", o.lower()) for o in out):
-                return
-        out.append(text)
-
-    for lyr in layers:
-        hay = " ".join([lyr.source(), lyr.name(), lyr.providerType()]).lower()
-        for pattern, credit in _CREDIT_RULES:
-            if re.search(pattern, hay):
-                add(credit)
-        try:
-            add(lyr.serverProperties().attribution().strip())
-        except Exception:  # noqa: BLE001
-            pass
-        for r in lyr.metadata().rights() or []:
-            add(r.strip())
-    return out
 
 
 # ---- layers and extent -----------------------------------------------------------------------------------------

@@ -21,7 +21,7 @@ from qgis.PyQt.QtCore import QRectF
 from qgis.PyQt.QtGui import QColor, QFont
 
 from ..i18n import tr
-from . import themes
+from . import sources, themes
 
 PT_TO_MM = 25.4 / 72.0
 MARGIN_MM = 4.0
@@ -34,15 +34,6 @@ TECHNICAL = ("technical", "survey")
 
 PLACEHOLDERS = re.compile(r"lorem|ipsum|^\s*(title|map title|text|label|subtitle|عنوان|عنوان الخريطة|نص)\s*$",
                           re.I)
-CREDITS = {
-    "OpenStreetMap": (r"openstreetmap|tile\.osm|osm\.org", "© OpenStreetMap contributors"),
-    "Esri": (r"arcgisonline|arcgis\.com|esri", "Esri, Maxar, Earthstar Geographics"),
-    "Google": (r"google", "Map data © Google"),
-    "Copernicus": (r"copernicus|sentinel|s2cloudless|eox", "Contains modified Copernicus Sentinel data"),
-    "Mapbox": (r"mapbox", "© Mapbox © OpenStreetMap"),
-    "CARTO": (r"carto|cartocdn", "© CARTO © OpenStreetMap contributors"),
-    "OpenTopoMap": (r"opentopomap", "© OpenTopoMap (CC-BY-SA)"),
-}
 RAW_NAME = re.compile(r"(^layer_?\d*$)|(\.(shp|gpkg|tif|tiff|csv|kml|kmz|geojson|json|dxf|xlsx?)$)|(_)|"
                       r"(^[a-z0-9]+$)|(^Q[A-Z_]+$)", re.I)
 
@@ -294,27 +285,20 @@ def _check_legend(layout, out):
                                True))
 
 
-def _source_text(lyr):
-    return f"{lyr.source()} {lyr.name()} {lyr.providerType()}".lower()
-
-
 def _check_credits(layout, out):
     mp = _main_map(layout)
     if mp is None:
         return
-    text = " ".join(_label_text(lab) for lab in _labels(layout)).lower()
-    missing = []
-    for provider, (pattern, credit) in CREDITS.items():
-        used = any(re.search(pattern, _source_text(lyr)) for lyr in _map_layers(mp))
-        if used and provider.lower() not in text and credit.lower() not in text and "©" not in text:
-            missing.append(credit)
+    text = " ".join(_label_text(lab) for lab in _labels(layout))
+    missing = sources.missing(sources.credits(_map_layers(mp)), text)
     if missing:
         out.append(Finding("credits", "error", tr("Data credits missing"),
                            tr("The basemap or data needs: {c}").format(c="; ".join(missing)), mp.uuid(), True,
                            {"credits": missing}))
 
 
-_SCALE_TEXT = re.compile(r"1\s*:\s*([\d,.\s٠-٩٬]+)")
+# «1:2500», «1 : 2,500», «١:٢٥٠٠»: thousands come in threes and never run on into the next line or a date
+_SCALE_TEXT = re.compile(r"(?<![\d.,])[1١۱]\s*:\s*(\d{1,3}(?:[,٬. \u00a0\u202f]\d{3})+(?!\d)|\d+)")
 
 
 def _check_scale(layout, out):
@@ -346,7 +330,7 @@ def _check_scale(layout, out):
             m = _SCALE_TEXT.search(_label_text(lab))
             if not m or "[%" in lab.text():
                 continue
-            digits = re.sub(r"[^\d٠-٩]", "", m.group(1)).translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
+            digits = re.sub(r"\D", "", m.group(1))
             if digits and abs(float(digits) - mp.scale()) / mp.scale() > 0.05:
                 out.append(Finding("scale-text", "error", tr("Written scale does not match the map"),
                                    tr("The text says 1:{a}, the map is at 1:{b:,.0f}.").format(a=digits, b=mp.scale()),
@@ -894,14 +878,22 @@ def fix(layout, finding):
         return tr("Could not fix: {e}").format(e=e)
 
 
-def fix_all(layout, findings, purpose=None, rounds=3):
+# fixes that rewrite the project layer's own colours or labels, so they change the main map too
+LAYER_FIXES = ("colour-blind", "label-contrast", "map-labels-small", "script-labels")
+
+
+def changes_layers(finding):
+    return finding.id in LAYER_FIXES
+
+
+def fix_all(layout, findings, purpose=None, rounds=3, layers=True):
     """Fix every fixable finding; placement fixes go last because the other fixes add and resize items. Fixing
     can reveal new things (a scale bar once linked shows its units), so the layout is checked again and fixed
-    for up to ``rounds`` passes. Returns what was done."""
+    for up to ``rounds`` passes. ``layers=False`` leaves the layers' own style alone. Returns what was done."""
     done = []
     failed = tr("Could not fix: {e}").split("{")[0]
     for _ in range(rounds):
-        order = sorted((f for f in findings if f.fixable),
+        order = sorted((f for f in findings if f.fixable and (layers or not changes_layers(f))),
                        key=lambda f: 1 if f.id in ("overlap", "off-page", "in-margin") else 0)
         messages = [m for m in (fix(layout, f) for f in order) if m and not m.startswith(failed)]
         done += messages
