@@ -4,7 +4,8 @@
 Nothing is removed from the window: the engine reads every page when the window is accepted, so only the entries in the
 list at the side are hidden."""
 from qgis.PyQt.QtCore import QModelIndex, QSortFilterProxyModel, Qt
-from qgis.PyQt.QtWidgets import QGroupBox, QLineEdit, QListWidget, QStackedWidget, QTreeView, QTreeWidget
+from qgis.PyQt.QtWidgets import (QGroupBox, QLineEdit, QListWidget, QSplitter, QStackedWidget, QTreeView,
+                                 QTreeWidget)
 
 PAGES = frozenset({
     "QgsUserProfileOptionsWidgetBase", "QgsAdvancedSettingsWidgetBase",     # options
@@ -14,6 +15,7 @@ WINDOWS = frozenset({"QgsOptions", "QgsProjectProperties", "QgsVectorLayerProper
                      "QgsMeshLayerProperties", "QgsVectorTileLayerProperties", "QgsPointCloudLayerProperties",
                      "QgsTiledSceneLayerProperties"})
 GONE = "biruniGone"
+WIDENED = "biruniWidened"
 
 
 def _indexes(model, parent=QModelIndex()):
@@ -33,6 +35,28 @@ def _hide_named(tree, names):
         index = model.index(row, 0)
         if index.data() in names:
             tree.setRowHidden(row, QModelIndex(), True)
+
+
+def widen_list(window):
+    """The list of pages at the side as wide as its longest name (the Arabic names were cut off), once: a width the
+    user drags afterwards stays. Never more than two fifths of the window."""
+    split = window.findChild(QSplitter, "mOptionsSplitter")
+    tree = window.findChild(QTreeView, "mOptionsTreeView")
+    if split is None or tree is None or tree.model() is None or split.property(WIDENED) or split.count() < 2:
+        return
+    split.setProperty(WIDENED, True)
+    side = next((n for n in range(split.count()) if split.widget(n).isAncestorOf(tree) or split.widget(n) is tree),
+                None)
+    if side is None:
+        return
+    sizes = split.sizes()
+    short = tree.sizeHintForColumn(0) - tree.viewport().width()      # measured on what is shown: frame and bar included
+    more = min(short, window.width() * 2 // 5 - sizes[side])
+    if more > 0:
+        other = 1 if side == 0 else 0
+        sizes[side] += more
+        sizes[other] -= more
+        split.setSizes(sizes)
 
 
 def tidy(window, later=None):
@@ -66,6 +90,7 @@ def tidy(window, later=None):
                 if box is not None:
                     box.hide()
         _hide_named(tree, names)
+        widen_list(window)
         done = len(names)
     elif side is not None and side.count() == stack.count():
         for n in gone:

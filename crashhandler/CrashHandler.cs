@@ -589,6 +589,15 @@ namespace Biruni.Crash
             }
         }
 
+        // Windows 11 still says "Windows 10" in ProductName; only the build number tells them apart
+        static string ProductName(string name, string build)
+        {
+            int n;
+            if (int.TryParse(build, NumberStyles.Integer, CultureInfo.InvariantCulture, out n) && n >= 22000)
+                return name.Replace("Windows 10", "Windows 11");
+            return name;
+        }
+
         static string WindowsVersion()
         {
             try
@@ -601,7 +610,7 @@ namespace Biruni.Crash
                         string disp = Convert.ToString(k.GetValue("DisplayVersion"), CultureInfo.InvariantCulture);
                         string build = Convert.ToString(k.GetValue("CurrentBuild"), CultureInfo.InvariantCulture);
                         string ubr = Convert.ToString(k.GetValue("UBR"), CultureInfo.InvariantCulture);
-                        string s = name + (disp.Length > 0 ? " " + disp : "") + " (build " + build + (ubr.Length > 0 ? "." + ubr : "") + ")";
+                        string s = ProductName(name, build) + (disp.Length > 0 ? " " + disp : "") + " (build " + build + (ubr.Length > 0 ? "." + ubr : "") + ")";
                         return s + (Environment.Is64BitOperatingSystem ? ", 64-bit" : ", 32-bit");
                     }
                 }

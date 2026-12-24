@@ -9,7 +9,7 @@ import re
 
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtGui import QBrush, QColor, QTextCharFormat, QTextCursor
+from qgis.PyQt.QtGui import QBrush, QColor, QPalette, QTextCharFormat, QTextCursor
 from qgis.PyQt.QtWidgets import QDialog, QGraphicsView, QTextBrowser, QWidget
 
 from .theme import TOKENS
@@ -18,6 +18,7 @@ CANVASES = frozenset({"mAreaCanvas", "georefCanvas"})       # the preview of a c
 PROCESSING = "QgsProcessingDialogBase"          # the object name of the form inside a processing tool's window
 LAYOUT = "QgsLayoutDesignerDialog"
 INFO_VIEWS = frozenset({"teMetadataViewer"})
+HELP_PAGE = "wvDetails"                          # the Plugin Manager's page
 INKED = "biruniInked"
 
 # the colours the engine writes into a page of HTML, and what each one is in Biruni
@@ -60,6 +61,24 @@ def ink_info(view, t):
     html = view.toHtml()
     new = recolour(html, t, {**PAGE_INKS, "#ffffff": "base"})
     if new.lower() == html.lower():            # the same colours, written in capitals or not
+        return False
+    bar = view.verticalScrollBar()
+    where = bar.value()
+    view.document().setDefaultStyleSheet("")
+    view.setHtml(new)
+    bar.setValue(where)
+    return True
+
+
+def ink_help_page(view, t):
+    """The Plugin Manager's page writes the dark palette's colours into its words, also on a light window: the blocks
+    go and the words take the theme's colour. Other colours (the red of a broken plugin) stay. -> True when changed."""
+    html = view.toHtml()
+    plain = {"#ffffff", "#000000", view.palette().color(QPalette.ColorRole.Text).name()}
+    new = re.sub(r"\s*background-color:\s*#[0-9a-fA-F]{6};", "", html)
+    new = re.sub(r"(?<![-\w])color:\s*(#[0-9a-fA-F]{6})",
+                 lambda m: "color:" + t["text"] if m.group(1).lower() in plain else m.group(0), new)
+    if new.lower() == html.lower():
         return False
     bar = view.verticalScrollBar()
     where = bar.value()
@@ -126,6 +145,10 @@ def dress(window, t, watch=None):
             ink_info(view, t)
             if watch is not None:
                 watch(view)
+        elif view.objectName() == HELP_PAGE:
+            ink_help_page(view, t)
+            if watch is not None:
+                watch(view)
     form = window.findChild(QWidget, PROCESSING)
     if form is not None:
         _processing(form, window, t, watch)
@@ -155,6 +178,8 @@ def again(window, t):
     for view in window.findChildren(QTextBrowser):
         if view.objectName() in INFO_VIEWS:
             ink_info(view, t)
+        elif view.objectName() == HELP_PAGE:
+            ink_help_page(view, t)
         elif view.objectName() == "txtLog":
             view.setProperty(INKED, ink_log(view, t, int(view.property(INKED) or 0)))
 

@@ -252,7 +252,7 @@ class Board:
             with self._lock:
                 self._expire()
                 fn = {"work_post": self._post, "work_get": self._get, "work_put": self._put,
-                      "work_take": self._take, "work_claim": self._claim, "work_info": self._info,
+                      "work_take": self._take, "work_claim": self._claim, "work_info": self._info, "work_alive": self._alive,
                       "work_end": self._end}.get(path)
                 if fn is None:
                     return 404, {"error": "unknown request"}
@@ -351,6 +351,17 @@ class Board:
                             "data": job["tiles"][o["tid"]]}
         return {}
 
+    def _alive(self, msg, member):
+        """A worker that is busy and asks for nothing still counts as here."""
+        w = self.workers.get(member["id"])
+        if w is not None:
+            w.update(seen=time.time(), beats=True)
+            w["busy"] = int(msg.get("busy") or 0) if isinstance(msg.get("busy"), int) else 0
+        else:
+            self.workers[member["id"]] = {"name": member.get("name", ""), "busy": 0, "seen": time.time(),
+                                          "beats": True}
+        return {}
+
     def _claim(self, msg, member):
         job = self._job(msg, member)
         want = msg.get("tid")
@@ -396,7 +407,8 @@ class Board:
 
     def _workers(self):
         now = time.time()
-        return [{"id": k, "name": v["name"], "limit": v.get("limit", ""), "busy": v.get("busy", 0)}
+        return [{"id": k, "name": v["name"], "limit": v.get("limit", ""), "busy": v.get("busy", 0),
+                 "beats": v.get("beats", False)}
                 for k, v in self.workers.items() if now - v["seen"] < SEEN]
 
     def _info(self, msg, member):

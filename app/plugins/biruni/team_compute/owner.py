@@ -21,6 +21,7 @@ CHECK_SHARE = 0.10
 TAKE_TIMEOUT = 600          # seconds a worker may keep a tile
 CHECK_WAIT = 30             # seconds a second opinion may take before this computer gives it
 POST_BYTES = 3 << 20        # bytes of tiles sent in one message
+RETRY_WAITS = (0.5, 2, 5)   # seconds before a message that did not get through is sent again
 
 
 def pubs_of(node):
@@ -52,9 +53,12 @@ class Owner:
     in ``result`` (the tiles' results by tid) or ``error``."""
 
     def __init__(self, link, task, params, tiles, pubs, trust=None, on_trust=None, run=run_local, local_slots=1,
-                 check_share=CHECK_SHARE, take_timeout=TAKE_TIMEOUT, check_wait=CHECK_WAIT, seed=None, poll=0.4, me=None, layer=None):
+                 check_share=CHECK_SHARE, take_timeout=TAKE_TIMEOUT, check_wait=CHECK_WAIT, seed=None, poll=0.4, me=None, layer=None,
+                 retry_waits=RETRY_WAITS):
         self.layer = layer
         self.offline = False
+        self.retry_waits = retry_waits
+        self._beating = set()       # workers that say they are alive while busy: their silence means they are gone
         self.link = link
         self.me = me                # this computer's member id: the tiles its own lane took
         self.task = task
@@ -108,14 +112,24 @@ class Owner:
     # ---- the loop ------------------------------------------------------------------------------------------
     def _call(self, path, msg):
         if not self.offline:
-            try:
-                return self.link.call(path, msg)
-            except Exception:  # the host or its board disappeared
-                self.offline = True
-                self.workers = []
-                for tid, state in self.tiles_state.items():
-                    if state != ("working", "here"):
-                        self._queue_local(tid)
+            for attempt, wait in enumerate((*self.retry_waits, None)):
+                try:
+                    return self.link.call(path, msg)
+                except jobs.JobError as e:     # the board answered: asking again changes nothing
+                    if attempt and path == "work_post" and str(e) == "bad tile id":
+                        return {}              # the first try had arrived; only its answer was lost
+                    self._say(f"{path} refused: {e}")
+                    break
+                except Exception as e:  # noqa: BLE001 - a network hiccup, or the host is gone
+                    self._say(f"{path} did not get through: {e}")
+                    if wait is None or self._cancel.wait(wait):
+                        break
+            self.offline = True
+            self.workers = []
+            self._say("working on this computer alone")
+            for tid, state in self.tiles_state.items():
+                if state != ("working", "here"):
+                    self._queue_local(tid)
         return {}
 
     def _main(self):
@@ -130,8 +144,8 @@ class Owner:
         except Exception as e:  # noqa: BLE001 - shown to the user
             self.error = str(e)
         finally:
-            try:
-                self._call("work_end", {"job": self.job})
+            try:      # even after giving up: the workers must not go on computing tiles nobody collects
+                self.link.call("work_end", {"job": self.job})
             except Exception:  # noqa: BLE001
                 pass
             self.on_trust(self.trust)
@@ -163,6 +177,9 @@ class Owner:
         for tid, result, err in done:
             self._from_local(tid, result, err)
         offers = r.get("offers") or {}
+        self._recover(offers, {res.get("tid") for res in r.get("results") or []})
+        present = {w.get("id") for w in self.workers}
+        self._beating.update(w.get("id") for w in self.workers if w.get("beats"))
         for oid, o in offers.items():
             tid = o["tid"]
             if tid in self.accepted or tid in self.local_q:
@@ -170,12 +187,29 @@ class Owner:
             if o["state"] == "taken" and o["by"] and now - o["at"] > self.take_timeout and o["by"] != self.me:
                 self._say(f"timeout {tid} {o['by'][:6]}")
                 self._queue_local(tid)
+            elif o["state"] == "taken" and o["by"] in self._beating - present and now - o["at"] > jobs.SEEN:
+                self._say(f"gone {tid} {o['by'][:6]}")
+                self._queue_local(tid)
             elif o["check"] and o["state"] != "done" and tid in self.held and now - self.held[tid]["since"] > \
                     self.check_wait:
                 self._queue_local(tid)
             if o["state"] == "taken" and o["by"] and o["by"] != self.me and not o["check"]:
                 self.tiles_state[tid] = ("working", o["by"])
         self._local_lane()
+
+    def _recover(self, offers, answered):
+        """Tiles the board counts as answered, or as taken by this computer, that never reached it: an answer to
+        one of its messages was lost on the way."""
+        states = {}
+        for o in offers.values():
+            if o["state"] == "taken" and o["by"] == self.me:
+                states.setdefault(o["tid"], set()).add("mine")
+            else:
+                states.setdefault(o["tid"], set()).add(o["state"])
+        for tid, seen in states.items():
+            if tid in self.tiles and tid not in answered and tid not in self.accepted and seen <= {"done", "mine"} \
+                    and self.tiles_state[tid] != ("working", "here"):
+                self._queue_local(tid)
 
     def _queue_local(self, tid):
         if tid not in self.local_q and tid not in self.accepted:

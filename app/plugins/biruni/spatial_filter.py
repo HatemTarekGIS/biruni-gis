@@ -286,7 +286,7 @@ def apply(iface, layers=None, geometry=None, crs=None):
         return None
     n = len(result["filtered"])
     shown = sum(result["filtered"].values())
-    msg = tr("{n} layers show only the {k} features inside the area.").format(n=n, k=shown)
+    msg = shown_text(n, shown)
     if result["skipped"]:
         msg += " " + tr("Not filtered: {l}.").format(l=", ".join(f"{a} ({b})" for a, b in result["skipped"]))
     _push_banner(iface, msg, Qgis.MessageLevel.Success if n else Qgis.MessageLevel.Warning)
@@ -302,6 +302,15 @@ def clear(iface):
                                        Qgis.MessageLevel.Info, 4)
         iface.mapCanvas().refreshAllLayers()
     return n
+
+
+def shown_text(n, k):
+    """How many layers show how many features (one tr() literal per form, for the translators)."""
+    if n == 1:
+        return (tr("1 layer shows only 1 feature inside the area.") if k == 1 else
+                tr("1 layer shows only the {k} features inside the area.").format(k=k))
+    return (tr("{n} layers show only 1 feature inside the area.").format(n=n) if k == 1 else
+            tr("{n} layers show only the {k} features inside the area.").format(n=n, k=k))
 
 
 def _push_banner(iface, text, level):
@@ -324,5 +333,6 @@ def check_on_open(iface):
     """Call after a project is read: if layers were left filtered to an area, say so and offer to clear."""
     if is_active():
         n = len(filtered_layer_ids())
-        _push_banner(iface, tr("{n} layers of this project show only the features inside an area.").format(n=n),
+        _push_banner(iface, tr("1 layer of this project shows only the features inside an area.") if n == 1 else
+                     tr("{n} layers of this project show only the features inside an area.").format(n=n),
                      Qgis.MessageLevel.Info)

@@ -1,7 +1,8 @@
 """Play the stops as a tour: fly to each in order, stay a few seconds with its name and note as a caption on the
 map, then the next. Esc ends it; Space pauses; ← / → go to the previous / next stop."""
 from qgis.PyQt.QtCore import QEvent, QObject, QSize, Qt, QTimer
-from qgis.PyQt.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QToolButton, QVBoxLayout
+from qgis.PyQt.QtWidgets import (QAbstractSpinBox, QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
+                                 QPlainTextEdit, QTextEdit, QToolButton, QVBoxLayout)
 
 from .. import icons
 from ..i18n import native_digits, tr
@@ -162,12 +163,22 @@ class Tour(QObject):
         stop_flight(self.canvas, land=False)
         _TOURS.pop(id(self.plugin), None)
 
+    def _keys_are_taken(self):
+        """True while somebody types, or works in a dialog, a menu or another window: the keys are theirs."""
+        if QApplication.activeModalWidget() is not None or QApplication.activePopupWidget() is not None:
+            return True
+        w = QApplication.focusWidget()
+        if w is None:
+            return False
+        typing = (QLineEdit, QPlainTextEdit, QTextEdit, QAbstractSpinBox, QComboBox)
+        return isinstance(w, typing) or w.window() is not self.canvas.window()
+
     def eventFilter(self, obj, ev):  # noqa: N802
         if not self.running:
             return False
         if ev.type() == QEvent.Type.Resize and obj is self.canvas:
             self.caption.place()
-        elif ev.type() == QEvent.Type.KeyPress:
+        elif ev.type() == QEvent.Type.KeyPress and not self._keys_are_taken():
             k = ev.key()
             rtl = QApplication.layoutDirection() == Qt.LayoutDirection.RightToLeft
             if k == Qt.Key.Key_Escape:

@@ -329,6 +329,13 @@ class TrackingDock(QDockWidget):
         self.mode.currentIndexChanged.connect(self._mode_changed)
         self._fill_ports()
         self._mode_changed()
+        QTimer.singleShot(0, self._fit_width)
+
+    def _fit_width(self):
+        """Never narrower than what the panel holds: texts and buttons were cut off at 300."""
+        area = self.widget()
+        need = area.widget().minimumSizeHint().width() + area.verticalScrollBar().sizeHint().width()
+        self.setMinimumWidth(max(300, need))
 
     def refresh_theme(self):
         from .widgets import rtl_labels
@@ -347,6 +354,7 @@ class TrackingDock(QDockWidget):
         if hasattr(self, "drive_tip") and hasattr(self, "drive_box"):
             warn = t.get("warning", TOKENS["light"]["warning"])
             self.drive_tip.setStyleSheet("" if self.drive_box.isChecked() else f"color: {warn};")
+        self._fit_width()
 
     def _qr_shown(self, on):
         self.qr.setMinimumHeight(self.qr.pixmap().height() if on else 0)   # never squeezed: a cut code cannot be scanned
@@ -381,6 +389,7 @@ class TrackingDock(QDockWidget):
         port = self.listen_port.value()
         self.address.setText(f"{ips[0]} : {port}" if ips else tr("No network found"))
         self.address.setToolTip("\n".join(f"{ip} : {port}" for ip in ips))
+        self._fit_width()
 
     # ---- connection -----------------------------------------------------
     def toggle_connection(self):

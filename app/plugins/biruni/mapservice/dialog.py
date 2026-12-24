@@ -10,6 +10,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QD
                                  QProgressDialog, QPushButton, QSpinBox, QVBoxLayout)
 
 from ..i18n import tr
+from ..ui_kit.dialogs import fit_screen, keep_one
 from ..version import APP_NAME
 from . import core
 
@@ -110,6 +111,7 @@ class MapServiceDialog(QDialog):
         bb.accepted.connect(self.run)
         bb.rejected.connect(self.reject)
         v.addWidget(bb)
+        fit_screen(self)
 
     def options(self):
         rid = self.raster.currentData()
@@ -215,7 +217,7 @@ class MapServiceDialog(QDialog):
 def open_dialog(plugin):
     """The Publish a map service dialog (kept on the plugin so it is not collected). -> the dialog"""
     dlg = MapServiceDialog(plugin)
-    plugin._map_service_dialog = dlg
+    keep_one(plugin, "_map_service_dialog", dlg)
     dlg.show()
     return dlg
 

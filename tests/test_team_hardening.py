@@ -132,7 +132,7 @@ class Hardening(unittest.TestCase):
         link = Mock()
         link.call.side_effect = ConnectionError()
         o = owner.Owner(link, 'bufferdissolve', {}, [{'tid':'1', 'data':{}}], {},
-                        run=lambda *a: {'geoms':[]}, poll=0.01)
+                        run=lambda *a: {'geoms':[]}, poll=0.01, retry_waits=(0.01, 0.01))     # retries, then alone
         o.start()
         self.assertTrue(o.done.wait(3))
         self.assertEqual(o.result, {'1':{'geoms':[]}})

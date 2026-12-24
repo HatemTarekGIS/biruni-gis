@@ -14,6 +14,7 @@ from ..i18n import tr
 from . import classes, sets
 
 MAX_SHOWN = 50
+ENDLESS = 1e300     # the open end of a class when not every value was read (survives the style XML)
 BASE_COLOUR = "#2a9d8f"
 CARDS = ("single", "type", "color", "size", "heat", "cluster")
 
@@ -48,6 +49,29 @@ def kind_of(layer):
 
 def edge(look, fill):
     return look.outline or sets.darken(fill, 0.4)
+
+
+def _follows_fill(symbol_layer):
+    """True when the outline is the automatic darker shade of its fill (not a colour somebody chose)."""
+    if not hasattr(symbol_layer, "fillColor"):
+        return False
+    return symbol_layer.strokeColor().name() == sets.darken(symbol_layer.fillColor().name(), 0.4)
+
+
+def chosen_outline(layer):
+    """The outline colour of the first symbol when it does not simply follow the fill, else ""."""
+    r = layer.renderer() if isinstance(layer, QgsVectorLayer) else None
+    if r is None:
+        return ""
+    if r.type() == "pointCluster" and r.embeddedRenderer() is not None:
+        r = r.embeddedRenderer()
+    items = _each_symbol(r)
+    if not items or isinstance(items[0][2], QgsLineSymbol) or not items[0][2].symbolLayerCount():
+        return ""
+    sl = items[0][2].symbolLayer(0)
+    if not hasattr(sl, "strokeColor") or _follows_fill(sl):
+        return ""
+    return sl.strokeColor().name()
 
 
 def make_symbol(kind, look, color=None):
@@ -127,14 +151,17 @@ def graduated(layer, field, summary, look, by="color", n=classes.DEFAULT_CLASSES
     ranges = []
     colours = sets.number_colours(look.set_key, count)
     for i in range(count):
+        low, high = bounds[i], bounds[i + 1]
+        # a scan that stopped early saw only some values: the end classes take everything beyond them
+        low = -ENDLESS if i == 0 and summary.get("partial") else low
+        high = ENDLESS if i == count - 1 and summary.get("partial") else high
         if by == "size":
             frac = i / (count - 1) if count > 1 else 1.0
             sym = make_symbol(kind, look)
             _set_size(sym, *_size_span(kind, look), frac)
         else:
             sym = make_symbol(kind, look, colours[i])
-        ranges.append(QgsRendererRange(bounds[i], bounds[i + 1], sym, classes.label(bounds[i], bounds[i + 1], decimals),
-                                       True))
+        ranges.append(QgsRendererRange(low, high, sym, classes.label(bounds[i], bounds[i + 1], decimals), True))
     renderer = QgsGraduatedSymbolRenderer(field, ranges)
     renderer.setGraduatedMethod(Qgis.GraduatedMethod.Size if by == "size" else Qgis.GraduatedMethod.Color)
     renderer.setSourceSymbol(make_symbol(kind, look))
@@ -174,37 +201,48 @@ def cluster(layer, look, tolerance=22.0):
 
 
 def labels(layer, field):
-    """Simple labels from one field, with a white halo so they read on any colour; an empty field switches them off."""
+    """Labels from one field; an empty field switches them off. Simple labelling that is already there keeps its
+    look (size, colour, placement); a layer without any gets a white halo so the text reads on any colour."""
     _vector(layer)
     if not field:
         layer.setLabelsEnabled(False)
-        layer.setLabeling(None)
         return
     _check_field(layer, field)
-    settings = QgsPalLayerSettings()
+    lab = layer.labeling()
+    if lab is not None and lab.type() == "simple":
+        settings = QgsPalLayerSettings(lab.settings())
+    else:
+        settings = QgsPalLayerSettings()
+        fmt = QgsTextFormat()
+        fmt.setSize(9)
+        buf = QgsTextBufferSettings()
+        buf.setEnabled(True)
+        buf.setSize(1.0)
+        buf.setColor(QColor("#ffffff"))
+        fmt.setBuffer(buf)
+        settings.setFormat(fmt)
     settings.fieldName = field
     settings.isExpression = False
-    fmt = QgsTextFormat()
-    fmt.setSize(9)
-    buf = QgsTextBufferSettings()
-    buf.setEnabled(True)
-    buf.setSize(1.0)
-    buf.setColor(QColor("#ffffff"))
-    fmt.setBuffer(buf)
-    settings.setFormat(fmt)
     layer.setLabeling(QgsVectorLayerSimpleLabeling(settings))
     layer.setLabelsEnabled(True)
 
 
-def label_field(layer):
-    """The field of simple labels, or "" when labels are off or built some other way."""
+def label_value(layer):
+    """What the labels show: a field name, an expression, or "" when they are off."""
     if not isinstance(layer, QgsVectorLayer) or not layer.labelsEnabled():
         return ""
     lab = layer.labeling()
     if lab is None or lab.type() != "simple":
         return ""
-    s = lab.settings()
-    return "" if s.isExpression else s.fieldName
+    return lab.settings().fieldName
+
+
+def label_field(layer):
+    """The field of simple labels, or "" when labels are off or built some other way."""
+    name = label_value(layer)
+    if not name or layer.labeling().settings().isExpression:
+        return ""
+    return name
 
 
 # ---- the quick controls, in place --------------------------------------------------------------------------
@@ -229,53 +267,61 @@ def _put(renderer, holder, i, symbol):
         renderer.updateRangeSymbol(i, symbol)
 
 
-def restyle(layer, look, kind=None):
-    """Bring every symbol of the current renderer to ``look`` (size, width, outline) and keep its colour. A size
-    by number renderer keeps its steps and scales them. Returns False when the renderer has no such symbols."""
+def restyle(layer, look, kind=None, parts=None):
+    """Write the named parts of ``look`` ("size", "width", "outline_w", "outline") to every symbol of the current
+    renderer; everything else stays as it is. A size by number renderer keeps its steps and scales them. Returns
+    False when the renderer has no such symbols. By default the outline colour is written only when one is chosen."""
     kind = kind or kind_of(layer)
+    if parts is None:
+        parts = {"size", "width", "outline_w"} | ({"outline"} if look.outline else set())
     r = layer.renderer()
     if r is None:
         return False
     if r.type() == "pointCluster" and r.embeddedRenderer() is not None:
-        return restyle_inner(r.embeddedRenderer(), look)
+        return restyle_inner(r.embeddedRenderer(), look, parts)
     if r.type() not in ("singleSymbol", "categorizedSymbol", "graduatedSymbol"):
         return False
     by_size = r.type() == "graduatedSymbol" and r.graduatedMethod() == Qgis.GraduatedMethod.Size
     items = _each_symbol(r)
     for n, (holder, i, sym) in enumerate(items):
-        if by_size:
+        if by_size and ("width" if kind == "line" else "size") in parts:
             frac = n / (len(items) - 1) if len(items) > 1 else 1.0
             _set_size(sym, *_size_span(kind, look), frac)
-        _style_symbol(sym, look, size=not by_size)
+        _style_symbol(sym, look, parts - ({"size", "width"} if by_size else set()))
         _put(r, holder, i, sym)
     return True
 
 
-def restyle_inner(renderer, look):
+def restyle_inner(renderer, look, parts):
     for holder, i, sym in _each_symbol(renderer):
-        _style_symbol(sym, look, size=True)
+        _style_symbol(sym, look, parts)
         _put(renderer, holder, i, sym)
     return True
 
 
-def _style_symbol(sym, look, size=True):
-    if isinstance(sym, QgsMarkerSymbol):
-        if size:
-            sym.setSize(look.size)
-        _outline(sym, look)
-    elif isinstance(sym, QgsLineSymbol):
-        if size:
+def _style_symbol(sym, look, parts):
+    if isinstance(sym, QgsLineSymbol):
+        if "width" in parts:
             sym.setWidth(look.width)
-    else:
-        _outline(sym, look)
-
-
-def _outline(sym, look):
+        return
+    if isinstance(sym, QgsMarkerSymbol) and "size" in parts:
+        sym.setSize(look.size)
     for i in range(sym.symbolLayerCount()):
         sl = sym.symbolLayer(i)
         if hasattr(sl, "setStrokeWidth"):
-            sl.setStrokeWidth(look.outline_w)
-            sl.setStrokeColor(QColor(edge(look, sl.fillColor().name() if hasattr(sl, "fillColor") else look.color)))
+            if "outline_w" in parts:
+                sl.setStrokeWidth(look.outline_w)
+            if "outline" in parts:
+                sl.setStrokeColor(QColor(edge(look, sl.fillColor().name() if hasattr(sl, "fillColor") else look.color)))
+
+
+def _fill_with(sym, colour, look):
+    """A new fill colour: an outline that followed the fill follows it on, a chosen outline colour stays."""
+    follow = [k for k in range(sym.symbolLayerCount())
+              if not look.outline and not isinstance(sym, QgsLineSymbol) and _follows_fill(sym.symbolLayer(k))]
+    sym.setColor(QColor(colour))
+    for k in follow:
+        sym.symbolLayer(k).setStrokeColor(QColor(sets.darken(colour, 0.4)))
 
 
 def recolor(layer, look, key=None):
@@ -307,12 +353,7 @@ def recolor(layer, look, key=None):
 
 
 def _paint(renderer, holder, i, sym, colour, look):
-    sym.setColor(QColor(colour))
-    if not look.outline:
-        for k in range(sym.symbolLayerCount()):
-            sl = sym.symbolLayer(k)
-            if hasattr(sl, "setStrokeColor") and not isinstance(sym, QgsLineSymbol):
-                sl.setStrokeColor(QColor(sets.darken(colour, 0.4)))
+    _fill_with(sym, colour, look)
     _put(renderer, holder, i, sym)
 
 
@@ -327,8 +368,7 @@ def set_color(layer, look, color):
         return False
     sym = r.symbol().clone()
     look.color = color
-    sym.setColor(QColor(color))
-    _outline(sym, look)
+    _fill_with(sym, color, look)
     r.setSymbol(sym)
     return True
 
@@ -361,11 +401,7 @@ def set_row_color(layer, i, color, look):
     r = layer.renderer()
     cats = r.categories()       # copies: the symbol dies with this list, so the list is kept while it is used
     sym = cats[i].symbol().clone()
-    sym.setColor(QColor(color))
-    for k in range(sym.symbolLayerCount()):
-        sl = sym.symbolLayer(k)
-        if hasattr(sl, "setStrokeColor") and not isinstance(sym, QgsLineSymbol) and not look.outline:
-            sl.setStrokeColor(QColor(sets.darken(color, 0.4)))
+    _fill_with(sym, color, look)
     r.updateCategorySymbol(i, sym)
 
 
@@ -409,10 +445,15 @@ def read_look(layer, look):
     if not items:
         return look
     sym = items[0][2]
+    base = 1.0
+    if r.type() == "graduatedSymbol" and r.graduatedMethod() == Qgis.GraduatedMethod.Size:
+        # the first class is the smallest step, not the base size the slider holds
+        lo, hi = _size_span("line" if isinstance(sym, QgsLineSymbol) else "point", Look(size=1.0, width=1.0))
+        base = lo if len(items) > 1 else hi
     if isinstance(sym, QgsMarkerSymbol):
-        look.size = round(sym.size(), 2)
+        look.size = round(sym.size() / base, 2)
     elif isinstance(sym, QgsLineSymbol):
-        look.width = round(sym.width(), 2)
+        look.width = round(sym.width() / base, 2)
     if sym.symbolLayerCount():
         sl = sym.symbolLayer(0)
         if hasattr(sl, "strokeWidth") and not isinstance(sym, QgsLineSymbol):

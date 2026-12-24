@@ -27,6 +27,7 @@ from . import apply, cards, categories, classes, copy, guard, raster, sets, slid
 
 THROTTLE_MS = 80
 CACHE = 40
+NUMBER_SECONDS = 120       # the number cards read the whole layer; a newer choice cancels the reading
 PROP_SET = "biruni/style/set"
 KIND_WORD = {"point": "Points", "line": "Lines", "polygon": "Polygons"}
 FIELD_CARDS = ("type", "color", "size")
@@ -52,6 +53,8 @@ class StyleDock(KitDock):
         self._look = apply.Look()
         self._undo = undo.UndoStore()
         self._cache = OrderedDict()
+        self._watched = set()         # layers whose edits empty the cache
+        self._edits = 0
         self._profile = {}
         self._counts = {}
         self._pending = None          # (card, field, generation) while a values job runs
@@ -361,7 +364,20 @@ class StyleDock(KitDock):
         self._fill_copy()
         self.layer_changed.emit(self._lid)
 
+    def _watch(self, layer):
+        """Counted values go stale when the features are edited, not only when their number changes."""
+        if layer.id() in self._watched:
+            return
+        self._watched.add(layer.id())
+        for signal in (layer.attributeValueChanged, layer.committedAttributeValuesChanges, layer.dataChanged):
+            self._conns.connect(signal, self._values_stale)
+
+    def _values_stale(self, *_args):
+        self._edits += 1          # part of every cache key, so a job that is running now cannot put old values back
+        self._cache.clear()
+
     def _load_vector(self, layer):
+        self._watch(layer)
         self._fields = [(f.name(), sources.kind_of(f), layer.attributeDisplayName(i))
                         for i, f in enumerate(layer.fields())]
         key = layer.customProperty(PROP_SET) or sets.SAFE
@@ -373,7 +389,7 @@ class StyleDock(KitDock):
             self._cards_kind = self._kind
         self.cards.set_current(self._card)
         self._sync_all(layer)
-        sig = (self._lid, _signature(layer))
+        sig = (self._lid, _signature(layer), self._edits)
         got = self._cache.get(("profile",) + sig)
         if got is not None:
             self._profile = got
@@ -438,8 +454,8 @@ class StyleDock(KitDock):
             self.s_width.set_value(round(self._look.width / 0.1))
             self.s_edge.set_value(round(self._look.outline_w / 0.05))
             self.fill_swatch.set_color(self._look.color)
-            edge = self._look.outline or sets.darken(self._look.color, 0.4)
-            self.edge_swatch.set_color(edge, auto=not self._look.outline)
+            own = self._look.outline or apply.chosen_outline(layer)
+            self.edge_swatch.set_color(own or sets.darken(self._look.color, 0.4), auto=not own)
             palette = sets.type_colours(self._look.set_key, 8)
             self.fill_swatch.set_palette_colors(palette)
             self.edge_swatch.set_palette_colors(palette, allow_auto=True)
@@ -462,8 +478,11 @@ class StyleDock(KitDock):
 
     def _fill_label_slot(self, layer):
         items = [("", tr("Off"))] + [(n, a or n) for n, _k, a in self._fields]
+        current = apply.label_value(layer)
+        if current and current not in [n for n, _a in items]:
+            items.append((current, tr("Expression")))      # made elsewhere: shown as it is, not as "Off"
         self.label_slot.set_items(items)
-        self.label_slot.set_current(apply.label_field(layer))
+        self.label_slot.set_current(current)
 
     def _fill_rows(self, layer):
         rows = []
@@ -506,7 +525,7 @@ class StyleDock(KitDock):
         if layer is None or self._closed:
             return
         self._profile = result
-        self._cache_put(("profile", self._lid, _signature(layer)), result)
+        self._cache_put(("profile", self._lid, _signature(layer), self._edits), result)
         self._show_wait(False)
         self._show_suggestions()
         if self._card in FIELD_CARDS:
@@ -559,6 +578,10 @@ class StyleDock(KitDock):
         if layer is None or self._locked or self._closed:
             return False
         self._clear_notes()
+        if self._pending is not None:       # an older reading must not paint over this choice when it ends
+            self._values_jobs.cancel()
+            self._pending = None
+            self._show_wait(False)
         try:
             if self._kind == "raster":
                 self._push_undo(layer)
@@ -611,7 +634,7 @@ class StyleDock(KitDock):
 
     # ---- values for the cards that read a field --------------------------------------------------------
     def _values_key(self, layer, card, field):
-        return ("types" if card == "type" else "numbers", self._lid, _signature(layer), field)
+        return ("types" if card == "type" else "numbers", self._lid, _signature(layer), self._edits, field)
 
     def _get_values(self, layer, card, field, counts_only=False):
         key = self._values_key(layer, card, field)
@@ -623,6 +646,8 @@ class StyleDock(KitDock):
         self._show_wait(True)
         snap = sources.snapshot(layer)
         args = {"snap": snap, "field": field, "limit": 200}
+        if card != "type":
+            args["max_seconds"] = NUMBER_SECONDS      # a class range from part of the rows would hide the rest
         work = stats.distinct_counts if card == "type" else stats.number_summary
         gen = self._values_jobs.submit(work, args, (self._lid,))
         self._pending = (card, field, gen, counts_only, key)
@@ -669,6 +694,18 @@ class StyleDock(KitDock):
             return
         self._card, self._field = card, field
         self._finish(layer)
+        if card != "type":
+            self._warn_numbers(data)
+
+    def _warn_numbers(self, data):
+        """Say what a number style could not place."""
+        said = []
+        if data.get("nulls"):
+            said.append(tr("Features with no value in this field are not drawn: {n}").format(n=fmt.count(data["nulls"])))
+        if data.get("partial"):
+            said.append(tr("Not every value was read. The first and last classes also take the values beyond them."))
+        if said:
+            self._say("warning", "\n".join(said))
 
     def _cache_put(self, key, value):
         self._cache[key] = value
@@ -740,15 +777,15 @@ class StyleDock(KitDock):
 
     def _on_size(self, v):
         self._look.size = v * 0.1
-        self._look_changed("look")
+        self._look_changed("size")
 
     def _on_width(self, v):
         self._look.width = v * 0.1
-        self._look_changed("look")
+        self._look_changed("width")
 
     def _on_edge(self, v):
         self._look.outline_w = v * 0.05
-        self._look_changed("look")
+        self._look_changed("outline_w")
 
     def _on_bright(self, v):
         self._look_changed("bright")
@@ -788,8 +825,9 @@ class StyleDock(KitDock):
         else:
             if "opacity" in want:
                 layer.setOpacity(1.0 - self.s_transp.value() / 100.0)
-            if "look" in want:
-                apply.restyle(layer, self._look)
+            parts = want & {"size", "width", "outline_w", "outline"}
+            if parts:
+                apply.restyle(layer, self._look, parts=parts)
             if "fill" in want:
                 apply.set_color(layer, self._look, self._look.color)
         self._refresh_views(layer)
@@ -803,7 +841,7 @@ class StyleDock(KitDock):
         self._push_undo(layer)
         self._look.color = color
         self.fill_swatch.set_color(color)
-        if not self._look.outline:
+        if not self._look.outline and not apply.chosen_outline(layer):
             self.edge_swatch.set_color(sets.darken(color, 0.4), auto=True)
         self._schedule("fill")
 
@@ -819,7 +857,7 @@ class StyleDock(KitDock):
         self._push_undo(layer)
         self._look.outline = color
         self.edge_swatch.set_color(color or sets.darken(self._look.color, 0.4), auto=not color)
-        self._schedule("look")
+        self._schedule("outline")
 
     def _on_edge_more(self):
         c = QgsColorDialog.getColor(QColor(self._look.outline or "#444444"), self, tr("Outline"))
@@ -831,7 +869,7 @@ class StyleDock(KitDock):
 
     def _on_label_field(self, name):
         layer = self._layer()
-        if layer is None or self._locked:
+        if layer is None or self._locked or (name and name == apply.label_value(layer)):
             return
         self._push_undo(layer)
         try:

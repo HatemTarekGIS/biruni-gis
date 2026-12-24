@@ -33,6 +33,47 @@ LIMIT_TEXT = {"light": "Light: one tile at a time, lowest priority",
               "half": "Half: half of the processor",
               "full": "Full: all the processor but one core"}
 LIMIT_SHORT = {"light": "Light", "half": "Half", "full": "Full"}
+# what the board, the owner and a tile's process say, in the user's language
+REASONS = {
+    "cancelled": "Cancelled",
+    "no such job": "The host no longer has this job.",
+    "no such tile": "The host no longer has this job.",
+    "not your job": "The host refused the request.",
+    "not your tile": "The host refused the request.",
+    "refused": "The host refused the request.",
+    "unknown request": "The computer that hosts the room runs an older Biruni.",
+    "bad tile": "A piece of the work was refused as not valid.",
+    "bad tile id": "A piece of the work was refused as not valid.",
+    "bad parameters": "A value is outside the allowed range.",
+    "no job id": "The host refused the request.",
+    "tile too large": "A piece of the work is too large (very large features).",
+    "a tile is too large": "A piece of the work is too large (very large features).",
+    "a tile is too large (very large features)": "A piece of the work is too large (very large features).",
+    "result too large": "A result is too large to send back.",
+    "the board is full": "The host is holding too much work already. Try again when the other jobs end.",
+    "not a vector tool": "This tool does not work on this kind of layer.",
+    "not a raster tool": "This tool does not work on this kind of layer.",
+    "cannot read the raster": "The raster could not be read.",
+    "a tile came back with the wrong size": "A piece of the result came back with the wrong size.",
+    "the tile took too long": "A piece of the work took too long.",
+    "the tool stopped without an answer": "The tool stopped without an answer.",
+    "a tile failed on this computer": "A piece of the work failed on this computer.",
+}
+
+
+def explain(why):
+    """``why`` (from the engine side, in English) in the user's language; a tool's own error text stays, after a
+    sentence that says what happened."""
+    why = str(why)
+    if why in REASONS:
+        return tr(REASONS[why])
+    if " must be " in why:
+        return tr("A value is outside the allowed range.")
+    if why.startswith("bad tile"):
+        return tr(REASONS["bad tile"])
+    return tr("A piece of the work failed on this computer.") + " \u2066" + why + "\u2069"
+
+
 STATE_COLOR = {"waiting": "#9aa3ad", "working": "#3b82c4", "checking": "#d99a1e", "done": "#3d9a5b"}
 
 
@@ -262,12 +303,14 @@ class RunDialog(QDialog):
             else:
                 self.meta, self.tiles = owner.make_tiles(key, lyr)
         except jobs.JobError as e:
-            QMessageBox.warning(self, tr("Team Computing"), str(e))
+            QMessageBox.warning(self, tr("Team Computing"), explain(e))
             return
         if not self.tiles:
             QMessageBox.information(self, tr("Team Computing"), tr("The layer has nothing to compute."))
             return
         self.layer = lyr
+        # taken now: the layer may be removed, or closed with its project, before the job ends
+        self.layer_name, self.crs = lyr.name(), lyr.crs()
         n = os.cpu_count() or 2
         if self.node is not None and worker.link_of(self.node) is not None:
             room = worker.room_id(self.node)
@@ -310,12 +353,12 @@ class RunDialog(QDialog):
         self.go.setEnabled(True)
         self.stop.setEnabled(False)
         if j.error:
-            self.status.setText(tr("Stopped: {why}").format(why=j.error))
+            self.status.setText(tr("Stopped: {why}").format(why=explain(j.error)))
             return
         try:
             self._finish(j)
         except Exception as e:  # noqa: BLE001
-            QMessageBox.warning(self, tr("Team Computing"), str(e))
+            QMessageBox.warning(self, tr("Team Computing"), explain(e))
 
     def _finish(self, j):
         from . import split
@@ -328,14 +371,13 @@ class RunDialog(QDialog):
             self.status.setText(tr("Done: {path}").format(path=self.out_path))
             return
         st = split.stitch_vector(key, j.params, j.result)
-        crs = self.layer.crs().authid() or "EPSG:4326"
         if key == "overlapsgaps":
-            ov = QgsVectorLayer(f"MultiPolygon?crs={crs}", tr("Overlaps") + " — " + self.layer.name(), "memory")
+            ov = self._memory(tr("Overlaps"))
             ov.dataProvider().addAttributes([QgsField("feature_a", QMetaType.Type.LongLong),
                                              QgsField("feature_b", QMetaType.Type.LongLong),
                                              QgsField("area", QMetaType.Type.Double)])
             ov.updateFields()
-            gp = QgsVectorLayer(f"MultiPolygon?crs={crs}", tr("Gaps") + " — " + self.layer.name(), "memory")
+            gp = self._memory(tr("Gaps"))
             gp.dataProvider().addAttributes([QgsField("gap_id", QMetaType.Type.Int),
                                              QgsField("area", QMetaType.Type.Double)])
             gp.updateFields()
@@ -344,13 +386,19 @@ class RunDialog(QDialog):
             QgsProject.instance().addMapLayers([ov, gp])
             self.status.setText(tr("Done: {o} overlaps and {g} gaps.").format(o=len(st["overlaps"]), g=len(st["gaps"])))
         else:
-            out = QgsVectorLayer(f"MultiPolygon?crs={crs}", tr("Buffer") + " — " + self.layer.name(), "memory")
+            out = self._memory(tr("Buffer"))
             if st["geom"]:
                 out.dataProvider().addFeatures([self._feat(out, st["geom"], [])])
             QgsProject.instance().addMapLayer(out)
             self.status.setText(tr("Done."))
         self.plugin.iface.messageBar().pushMessage(tr("Team Computing"), self.status.text(), Qgis.MessageLevel.Success,
                                                    6)
+
+    def _memory(self, what):
+        """An empty result layer in exactly the input's coordinate system (a custom one has no code to name it by)."""
+        out = QgsVectorLayer("MultiPolygon", what + " — " + self.layer_name, "memory")
+        out.setCrs(self.crs)
+        return out
 
     @staticmethod
     def _feat(layer, wkb, attrs):

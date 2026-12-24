@@ -14,6 +14,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QButtonGroup, QComboBox, QDi
 
 from ..extent_check import has_place, with_room
 from ..i18n import tr
+from ..ui_kit.dialogs import fit_screen
 from . import sampling, store
 
 
@@ -225,6 +226,7 @@ class DrawDialog(QDialog):
         v.addWidget(bb)
         self.layer.currentIndexChanged.connect(self._layer_changed)
         self._layer_changed()
+        fit_screen(self)
 
     @staticmethod
     def _rate(value):

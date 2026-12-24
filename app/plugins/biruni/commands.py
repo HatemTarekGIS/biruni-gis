@@ -7,10 +7,12 @@ from pathlib import Path
 
 from qgis.PyQt import sip
 
-from qgis.core import QgsApplication
+from qgis.core import QgsApplication, QgsSettings
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QAction
 from qgis.PyQt.QtWidgets import QDockWidget
+
+from .ui_kit.dialogs import run_dialog
 
 
 class Command:
@@ -996,11 +998,29 @@ def vault_for_browser(plugin, force=False):
     return vault
 
 
+TOOL_SIZED = "biruni/tool-window-sized"
+
+
+def grow_tool_window(dlg, main):
+    """The engine's tool windows first open about 530 x 390, with the parameters cut. Once per profile such a window
+    gets a usable size; after that the engine remembers what the user chose."""
+    try:
+        window = dlg.window()
+        if window is main or not window.isWindow() or QgsSettings().value(TOOL_SIZED, False, type=bool):
+            return
+        QgsSettings().setValue(TOOL_SIZED, True)
+        room = window.screen().availableGeometry()
+        window.resize(max(window.width(), min(900, room.width() - 80)),
+                      max(window.height(), min(640, room.height() - 120)))
+    except (AttributeError, RuntimeError):
+        pass
+
+
 def _dialog(p, module, cls):
     import importlib
 
     mod = importlib.import_module(f"{__package__}.{module}")
-    getattr(mod, cls)(p).exec()
+    run_dialog(getattr(mod, cls)(p))      # freed after it closes
 
 
 class CommandRunner:
@@ -1108,3 +1128,4 @@ class CommandRunner:
             QgsMessageLog.logMessage(f"{alg_id}: dialog not watched ({e})", "Biruni")
         dlg.show()
         dlg.raise_()
+        grow_tool_window(dlg, self.mw)

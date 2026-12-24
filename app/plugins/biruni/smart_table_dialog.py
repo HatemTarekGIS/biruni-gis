@@ -13,6 +13,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QD
 from . import smart_table as st, theme, widgets
 from .i18n import tr
 from .project import copy_vector_into_gpkg, project_folder, project_gpkg
+from .ui_kit.dialogs import keep_one
 from .version import APP_NAME
 
 CRS_KEY = "biruni/smart-table-crs"
@@ -433,7 +434,7 @@ class SmartTableDialog(QDialog):
 def open_dialog(plugin, path=None):
     dlg = SmartTableDialog(plugin, path)
     dlg.show()
-    plugin._smart_dialog = dlg  # keep a reference while it is open
+    keep_one(plugin, "_smart_dialog", dlg)  # keep a reference while it is open
     return dlg
 
 
