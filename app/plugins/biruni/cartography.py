@@ -126,6 +126,21 @@ def contour_interval(values):
     return Counter(gaps).most_common(1)[0][0]
 
 
+def label_decimals(interval, values=()):
+    """The fewest decimals (0 to 3) that write the interval and every elevation as they are: 0.25 needs two, and
+    with one the contour 1.25 is printed as 1.3."""
+    numbers = [interval]
+    for v in values:
+        try:
+            numbers.append(float(v))
+        except (TypeError, ValueError):     # NULL or text
+            pass
+    for d in range(3):
+        if all(abs(round(v, d) - v) < 1e-4 for v in numbers if math.isfinite(v)):
+            return d
+    return 3
+
+
 def index_expression(field, interval, index_every):
     step = interval * index_every
     return f"abs({_quote_field(field)} / {step!r} - round({_quote_field(field)} / {step!r})) < 0.000001"
@@ -152,13 +167,13 @@ def style_contours(layer, field=None, interval=0.0, index_every=5, size=7.5, dec
     field = field or guess_elevation_field(layer)
     if not field:
         raise ValueError(tr("The contour layer needs a numeric elevation field."))
+    values = layer.uniqueValues(layer.fields().indexOf(field), 100000)
     if interval <= 0:
-        idx = layer.fields().indexOf(field)
-        interval = contour_interval(layer.uniqueValues(idx, 100000))
+        interval = contour_interval(values)
     if interval <= 0:
         raise ValueError(tr("Could not work out the contour interval; give it."))
     if decimals is None:
-        decimals = 0 if abs(interval - round(interval)) < 1e-9 else max(1, min(3, -int(math.floor(math.log10(interval)))))
+        decimals = label_decimals(interval, values)
     is_index = index_expression(field, interval, index_every)
 
     root = QgsRuleBasedRenderer.Rule(None)

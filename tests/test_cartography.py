@@ -111,6 +111,29 @@ render([par], QgsRectangle(499990, 2699990, 500250, 2700060), "tabular_ar.png", 
 # ---- contours -------------------------------------------------------------------------------------------------------
 check(carto.contour_interval([100, 105, 110, 115, 125, None]) == 5.0, "contour interval = most common gap")
 check(carto.contour_interval([10.5, 11.0, 11.5]) == 0.5, "decimal interval")
+# the number written on a contour is its elevation (review 12-24, L25-02): 0.25 and 0.125 printed 1.3 and 3.8
+from qgis.core import QgsExpression as _Expr, QgsExpressionContext as _Ctx  # noqa: E402
+
+for step, first in ((0.25, 0.0), (0.125, 0.0), (0.5, 0.0), (1.0, 0.5), (5.0, 100.0)):
+    lines = QgsVectorLayer("LineString?crs=EPSG:32637&field=elev:double", f"c{step}", "memory")
+    made = []
+    for k in range(41):
+        f = QgsFeature(lines.fields())
+        f.setAttributes([first + k * step])
+        f.setGeometry(QgsGeometry.fromWkt(f"LINESTRING(500000 {2700000 + k}, 500100 {2700000 + k})"))
+        made.append(f)
+    lines.dataProvider().addFeatures(made)
+    carto.style_contours(lines)
+    labeling = lines.labeling()
+    expr = _Expr(labeling.settings().fieldName)
+    context = _Ctx()
+    wrong = []
+    for f in lines.getFeatures():
+        context.setFeature(f)
+        text = str(expr.evaluate(context)).replace(",", "")
+        if abs(float(text) - f["elev"]) > 1e-9:
+            wrong.append((f["elev"], text))
+    check(not wrong, f"contour labels for interval {step:g} from {first:g} are the elevations ({wrong[:3]})")
 n = 200
 yy, xx = np.mgrid[0:n, 0:n]
 z = (300 + 80 * np.exp(-((xx - 70) ** 2 + (yy - 90) ** 2) / 1500)
