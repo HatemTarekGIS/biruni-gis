@@ -174,7 +174,7 @@ def _numeric_checks(name, vals, n, lang, role="value"):
         out.append((STOP, say({"ar": "«{f}» ليس حقلًا رقميًا.", "en": "“{f}” is not a numeric field."}, lang, f=name)))
         return out
     if empty:
-        out.append((WARN, say({"ar": "«{f}»: {e} من {n} معلم بدون قيمة؛ ستُستبعد من التحليل.",
+        out.append((WARN, say({"ar": "«{f}»: {e} من {n} عنصر بدون قيمة؛ ستُستبعد من التحليل.",
                                "en": "“{f}”: {e} of {n} features have no value; they will be left out."},
                               lang, f=name, e=empty, n=len(vals))))
     if not nums:
@@ -182,7 +182,7 @@ def _numeric_checks(name, vals, n, lang, role="value"):
         return out
     lo, hi = min(nums), max(nums)
     if lo == hi:
-        out.append((STOP, say({"ar": "«{f}» له القيمة نفسها ({v}) في كل المعالم: لا يوجد ما يُحلَّل.",
+        out.append((STOP, say({"ar": "«{f}» له القيمة نفسها ({v}) في كل العناصر: لا يوجد ما يُحلَّل.",
                                "en": "“{f}” has the same value ({v}) everywhere: there is nothing to analyse."},
                               lang, f=name, v=f"{lo:g}")))
         return out
@@ -373,11 +373,11 @@ def inspect(layer, field=None, question_id=None, field2=None):
     # geometry quality
     dup, empty, multi = _duplicates(layer)
     if empty:
-        out.append((WARN, say({"ar": "{e} معلم بلا هندسة؛ سيُستبعد.", "en": "{e} features have no geometry; they "
+        out.append((WARN, say({"ar": "{e} عنصر بلا هندسة؛ سيُستبعد.", "en": "{e} features have no geometry; they "
                                                                          "will be left out."}, lang, e=empty)))
     if dup:
         point_q = q is not None and q["geometry"] == "point"
-        out.append((WARN, say({"ar": "{d} معلم في موقع مكرر{x}.", "en": "{d} features sit on the same spot as "
+        out.append((WARN, say({"ar": "{d} عنصر في موقع مكرر{x}.", "en": "{d} features sit on the same spot as "
                                                                        "another{x}."}, lang, d=dup,
                               x=say({"ar": "؛ أدوات أنماط النقاط تراها مسافة صفر - قد تكون أحداثًا متكررة "
                                            "(اجمعها في حقل عدد) أو تكرارًا بالخطأ",
@@ -422,11 +422,11 @@ def inspect(layer, field=None, question_id=None, field2=None):
             for nm in names:
                 out += [m for m in _numeric_checks(nm, _values(layer, nm), n, lang) if m[0] != OK]
             if names and n < 10 * len(names):
-                out.append((WARN, say({"ar": "{n} معلم لـ{k} متغير: يُنصح بعشرة معالم على الأقل لكل متغير.",
+                out.append((WARN, say({"ar": "{n} عنصر لـ{k} متغير: يُنصح بعشرة عناصر على الأقل لكل متغير.",
                                        "en": "{n} features for {k} variables: about ten features per variable are "
                                              "advised."}, lang, n=n, k=len(names))))
             if names and n < 50:
-                out.append((WARN, say({"ar": "أقل من 50 معلمًا: الانحدار الموزون جغرافيًا (GWR) سيكون ضعيفًا؛ "
+                out.append((WARN, say({"ar": "أقل من 50 عنصرًا: الانحدار الموزون جغرافيًا (GWR) سيكون ضعيفًا؛ "
                                              "اكتفِ بـ OLS.",
                                        "en": "Fewer than 50 features: geographically weighted regression (GWR) will "
                                              "be weak; stay with OLS."}, lang)))

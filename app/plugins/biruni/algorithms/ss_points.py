@@ -190,7 +190,7 @@ class _StatsTool(BiruniAlgorithm):
         d.cases = cs
         if d.skipped:
             d.notes.append({"en": f"{d.skipped} features without a usable geometry were left out.",
-                            "ar": f"استُبعدت {d.skipped} معالم بلا شكل هندسي صالح."})
+                            "ar": f"استُبعدت {d.skipped} عناصر بلا شكل هندسي صالح."})
         if d.bad_weight:
             d.notes.append({"en": f"{d.bad_weight} points with an empty, negative or non-numeric weight were left out.",
                             "ar": f"استُبعدت {d.bad_weight} نقاط وزنها فارغ أو سالب أو غير رقمي."})

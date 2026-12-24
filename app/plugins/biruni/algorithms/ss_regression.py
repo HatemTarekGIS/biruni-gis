@@ -309,7 +309,7 @@ class SpatialOLS(_RegressionBase):
         if mode == 1:
             dist = self.parameterAsDouble(parameters, self.DISTANCE, context) or R.default_band(coords)
             w, isl = R.band_weights(coords, dist)
-            neigh = say({"ar": "كل المعالم في حدود {d} م", "en": "all features within {d} m"}, lang, d=R.fmt(dist))
+            neigh = say({"ar": "كل العناصر في حدود {d} م", "en": "all features within {d} m"}, lang, d=R.fmt(dist))
             if isl:
                 feedback.reportError(tr("{n} features had no neighbour inside the distance band; their nearest "
                                         "feature was used.").format(n=isl))
@@ -362,7 +362,7 @@ class SpatialOLS(_RegressionBase):
                          float(res["se_robust"][j]), float(res["p_robust"][j]),
                          float(res["vif"][j - 1]) if j > 0 else "-"])
         fit_rows = [
-            [s("عدد المعالم", "Features"), res["n"]],
+            [s("عدد العناصر", "Features"), res["n"]],
             ["R²", res["r2"]], [s("R² المعدّل", "Adjusted R²"), res["adj_r2"]], ["AICc", res["aicc"]],
             [s("اختبار F (كل المعاملات معًا)", "F test (all slopes together)"), res["f"]],
             [s("قيمة p لاختبار F", "p of F"), res["f_p"]],
@@ -546,7 +546,7 @@ class SpatialGWR(_RegressionBase):
         s = lambda ar, en, **v: say({"ar": ar, "en": en}, lang, **v)  # noqa: E731
         g = cmp["ols"]
         fit_rows = [
-            [s("عدد المعالم", "Features"), res["n"]],
+            [s("عدد العناصر", "Features"), res["n"]],
             [s("الجوار", "Neighbourhood"), G.kernel_words(res["kernel"], res["bandwidth"], lang)],
             [s("عدد المعاملات الفعلي (ENP = tr S)", "Effective number of parameters (ENP = tr S)"), res["enp"]],
             ["AICc GWR", res["aicc"]], ["AICc OLS", g["aicc"]], [s("انخفاض AICc", "AICc drop"), cmp["aicc_drop"]],
@@ -578,7 +578,7 @@ class SpatialGWR(_RegressionBase):
              "table": {"columns": [s("المتغير", "Variable"), "OLS", s("الأدنى", "Min"), "Q1", s("الوسيط", "Median"),
                                    "Q3", s("الأعلى", "Max"), s("معنوي", "Significant")], "rows": coef_rows},
              "images": [G.chart_coefficients(coords, res, lang)],
-             "warnings": [s("{b} معلم رقم الشرط عندها أكبر من 30.", "{b} features have a condition number "
+             "warnings": [s("{b} عنصر رقم الشرط عندها أكبر من 30.", "{b} features have a condition number "
                             "above 30.", b=int(np.sum(res["cond"] > G.COND_LIMIT)))]
              if np.any(res["cond"] > G.COND_LIMIT) else []},
             {"heading": s("ما لا تعنيه النتيجة", "What this does not mean"), "paragraphs": G.caveats(lang)},

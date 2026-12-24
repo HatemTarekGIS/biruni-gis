@@ -291,7 +291,7 @@ def compare_with_ols(res, y, X, names=None):
 
 def kernel_words(kernel, bw, lang=None):
     if kernel == ADAPTIVE_BISQUARE:
-        return say({"ar": "أقرب {k} معلم حول كل معلم (bisquare متكيّف)",
+        return say({"ar": "أقرب {k} عنصر حول كل عنصر (bisquare متكيّف)",
                     "en": "the nearest {k} features around each feature (adaptive bisquare)"}, lang, k=int(round(bw)))
     kind = "Gaussian" if kernel == FIXED_GAUSSIAN else "bisquare"
     return say({"ar": "مسافة ثابتة {d} م ({k})", "en": "a fixed distance of {d} m ({k})"}, lang,
@@ -321,7 +321,7 @@ def answer_text(res, cmp, y_name, lang=None):
         sig = res["significant"][:, j]
         pos = int(np.sum(sig & (b > 0)))
         neg = int(np.sum(sig & (b < 0)))
-        parts.append(say({"ar": "«{x}»: المعامل المحلي بين {lo} و{hi}؛ موجب ومعنوي في {pos} معلم، سالب ومعنوي "
+        parts.append(say({"ar": "«{x}»: المعامل المحلي بين {lo} و{hi}؛ موجب ومعنوي في {pos} عنصر، سالب ومعنوي "
                                 "في {neg}، وغير معنوي في الباقي ({ns}).",
                           "en": "“{x}”: the local coefficient ranges from {lo} to {hi}; significantly positive at "
                                 "{pos} features, significantly negative at {neg}, not significant at the other "
@@ -329,7 +329,7 @@ def answer_text(res, cmp, y_name, lang=None):
                          pos=pos, neg=neg, ns=res["n"] - pos - neg))
     bad = int(np.sum(res["cond"] > COND_LIMIT))
     if bad:
-        parts.append(say({"ar": "في {b} معلم رقم الشرط أكبر من 30: المتغيرات متشابهة محليًا والمعاملات هناك غير "
+        parts.append(say({"ar": "في {b} عنصر رقم الشرط أكبر من 30: المتغيرات متشابهة محليًا والمعاملات هناك غير "
                                 "موثوقة.",
                           "en": "{b} features have a condition number above 30: the variables overlap locally and "
                                 "the coefficients there are unreliable."}, lang, b=bad))
