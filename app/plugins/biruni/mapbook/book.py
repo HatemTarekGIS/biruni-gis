@@ -11,6 +11,7 @@ import math
 from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeature, QgsFeatureRequest,
                        QgsGeometry, QgsProject, QgsRectangle, QgsVectorLayer)
 
+from ..i18n import tr
 from . import pages as P
 
 ENTRY_SCOPE, ENTRY_KEY = "Biruni", "mapbook"
@@ -189,6 +190,19 @@ def _value(f, field):
     return v
 
 
+# more separate lines than this are a network, not a route
+MAX_ROUTE_PARTS = 300
+
+
+def route_note(book):
+    """What a strip book covers: the number of separate pieces and their metres ("" for any other book)."""
+    r = book.get("route")
+    if book.get("source") != "strips" or not r:
+        return ""
+    return tr("Route pieces: {n}, length covered: {m} m. Every piece has its pages.").format(
+        n=r["parts"], m=f"{r['length']:,.0f}")
+
+
 # ---- the sources ------------------------------------------------------------------------------------------------
 def make_pages(book, project=None, feedback=None):
     """Pages from the book's source, in the book's CRS (not yet ordered or numbered). Returns the list; the book
@@ -237,7 +251,14 @@ def make_pages(book, project=None, feedback=None):
         lines = [g for _f, g in _features(layer, crs, project) if g.type() == Qgis.GeometryType.Line]
         if not lines:
             raise ValueError("no lines")
-        line = QgsGeometry.unaryUnion(lines).mergeLines()
+        parts = P.route_parts(lines)
+        if not parts:
+            raise ValueError("no lines")
+        if len(parts) > MAX_ROUTE_PARTS:
+            raise ValueError("too many pieces")
+        line = QgsGeometry.collectGeometry(parts) if len(parts) > 1 else parts[0]
+        book["route"] = {"parts": len(parts), "length": sum(g.length() for g in parts)}
+        max_pages = max(int(book.get("max_pages", 24)), len(parts))     # every piece needs a page of its own
         landscape = orient != "portrait"
         overlap = float(book.get("overlap", 0.0) or 0.0)
         rtl_view = bool(book.get("rtl_view", False))
@@ -246,11 +267,11 @@ def make_pages(book, project=None, feedback=None):
             # the largest standard scale that keeps the book to max_pages pages
             for s in P.BOOK_SCALES:
                 fw, _fh = P.frame_mm(paper, landscape, grid)
-                if line.length() / (fw * s / 1000.0) > int(book.get("max_pages", 24)) * 1.6:
+                if line.length() / (fw * s / 1000.0) > max_pages * 1.6:
                     continue
                 trial = P.strip_pages(line, paper, landscape, s, overlap * fw * s / 1000.0, grid,
                                       reverse_view=rtl_view)
-                if len(trial) <= int(book.get("max_pages", 24)):
+                if len(trial) <= max_pages:
                     scale = s
                     break
             scale = scale or P.BOOK_SCALES[-1]

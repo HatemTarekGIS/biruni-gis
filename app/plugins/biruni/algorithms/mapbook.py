@@ -124,8 +124,14 @@ class MapBook(BiruniAlgorithm):
         try:
             pages = B.build(book, project, i18n.is_rtl(lang or None))
         except ValueError as e:
-            raise QgsProcessingException(tr("The pages could not be made: {e}").format(e=e)) from e
+            why = str(e)
+            if why == "too many pieces":
+                why = tr("The lines make too many separate pieces for a strip book. Use a layer that holds only the "
+                         "route.")
+            raise QgsProcessingException(tr("The pages could not be made: {e}").format(e=why)) from e
         feedback.pushInfo(tr("{n} pages.").format(n=len(pages)))
+        if B.route_note(book):
+            feedback.pushInfo(B.route_note(book))
         if src == "features" and len(pages) > BIG_BOOK:
             feedback.pushWarning(tr("This book has {n} pages, one for each feature. Writing it can take several "
                                     "minutes.").format(n=len(pages)))

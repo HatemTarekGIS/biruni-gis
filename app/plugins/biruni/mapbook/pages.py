@@ -421,14 +421,50 @@ def _fits(line, start, end, W, H, pad):
     return w <= W * (1 - 2 * pad) + 1e-9 and h <= H * (1 - 2 * pad) + 1e-9
 
 
+def route_parts(lines):
+    """The single lines of a route: pieces that meet end to end are joined, lines are never cut where they cross,
+    a repeated line counts once, and the pieces come in travel order (each one next to the end of the one before)."""
+    singles, seen = [], set()
+    for g in lines:
+        for part in g.asGeometryCollection():
+            key = part.asWkt(6)
+            if part.length() > 0 and key not in seen:
+                seen.add(key)
+                singles.append(part)
+    if len(singles) < 2:
+        return singles
+    merged = QgsGeometry.collectGeometry(singles).mergeLines()
+    parts = [g for g in merged.asGeometryCollection() if g.length() > 0]
+    ends = [(g.constGet().startPoint(), g.constGet().endPoint()) for g in parts]
+    order = sorted(range(len(parts)), key=lambda k: (ends[k][0].x(), ends[k][0].y()))
+    if len(parts) <= 1000:          # nearest next piece; a network bigger than this is refused by the book anyway
+        left, order = order[1:], order[:1]
+        while left:
+            tail = ends[order[-1]][1]
+            k = min(left, key=lambda j: (ends[j][0].x() - tail.x()) ** 2 + (ends[j][0].y() - tail.y()) ** 2)
+            left.remove(k)
+            order.append(k)
+    return [parts[k] for k in order]
+
+
 def strip_pages(line, paper, landscape, scale, overlap_m=0.0, grid=True, pad=0.06, reverse_view=False):
     """Pages along a route: each page turned so the route runs along it (left to right; right to left when
     ``reverse_view``), as long a stretch per page as the frame holds, ``overlap_m`` of route repeated on the next
-    page. ``line``: a single-part line geometry in a metric CRS."""
+    page. ``line``: a line geometry in a metric CRS; every part of it gets its pages, and the chainage runs on from
+    part to part."""
     if line.isMultipart():
-        merged = line.mergeLines()
-        line = merged if not merged.isMultipart() else QgsGeometry.fromPolylineXY(
-            max(merged.asMultiPolyline(), key=lambda pl: QgsGeometry.fromPolylineXY(pl).length()))
+        pages, offset = [], 0.0
+        for part in route_parts([line]):
+            for p in _strip_part(part, paper, landscape, scale, overlap_m, grid, pad, reverse_view):
+                p.chain = (p.chain[0] + offset, p.chain[1] + offset)
+                p.key = f"{p.chain[0]:.3f}"
+                pages.append(p)
+            offset += part.length()
+        return pages
+    return _strip_part(line, paper, landscape, scale, overlap_m, grid, pad, reverse_view)
+
+
+def _strip_part(line, paper, landscape, scale, overlap_m, grid, pad, reverse_view):
     fw, fh = frame_mm(paper, landscape, grid)
     W, H = fw * scale / 1000.0, fh * scale / 1000.0
     total = line.length()
