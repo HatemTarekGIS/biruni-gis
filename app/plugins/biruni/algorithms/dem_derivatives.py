@@ -6,7 +6,8 @@ import tempfile
 
 import numpy as np
 from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsCsException, QgsDistanceArea,
-                       QgsGeometry, QgsPointXY, QgsProcessingException, QgsProcessingParameterBoolean, QgsProcessingParameterEnum,
+                       QgsGeometry, QgsPointXY, QgsProcessingException, QgsProcessingParameterBoolean,
+                       QgsProcessingParameterEnum,
                        QgsProcessingParameterFeatureSource, QgsProcessingParameterNumber,
                        QgsProcessingParameterRasterDestination, QgsProcessingParameterRasterLayer,
                        QgsProcessingParameterVectorDestination, QgsProject, QgsRectangle)
@@ -157,6 +158,32 @@ def _strips(ds, crs):
     change = sum(abs(math.log(b[i] / a[i])) for a, b in zip(probes, probes[1:]) for i in (0, 1))
     rows = min(STRIP_ROWS, max(1, math.ceil(h / max(1, math.ceil(change / SCALE_STEP)))))
     return [(y, min(h, y + rows), *at((y + min(h, y + rows)) / 2)) for y in range(0, h, rows)]
+
+
+def dem_scales(ds):
+    """(xscale, yscale) of an open raster for one gdal.DEMProcessing call: its middle row."""
+    crs, gt = _raster_crs(ds), ds.GetGeoTransform()
+    col, row = ds.RasterXSize / 2, ds.RasterYSize / 2
+    gx, gy = ground_units(crs, gt[0] + gt[1] * col + gt[2] * row, gt[3] + gt[4] * col + gt[5] * row)
+    height = declared_height_unit(ds) or 1.0
+    return gx / height, gy / height
+
+
+def z_factor(layer):
+    """Map units per height unit for a tool or renderer that takes ONE factor: a DEM in degrees would otherwise be
+    read as if one degree were one metre. The two axes of degrees get their geometric mean."""
+    from osgeo import gdal
+
+    centre = layer.extent().center()
+    gx, gy = ground_units(layer.crs(), centre.x(), centre.y())
+    height = None
+    if layer.providerType() == "gdal":
+        with gdal.ExceptionMgr(useExceptions=True):
+            try:
+                height = declared_height_unit(gdal.Open(layer.source()))
+            except RuntimeError:  # a source only the provider can open
+                pass
+    return (height or 1.0) / math.sqrt(gx * gy)
 
 
 def _unit_notes(ds, crs):

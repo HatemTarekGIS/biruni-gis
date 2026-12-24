@@ -408,6 +408,9 @@ class DemDerivativesDialog(QDialog):
                 added.append(lyr.name())
         msg = tr("Added: {layers}").format(layers=", ".join(added))
         self.status_label.setText(msg)
+        notes = (outputs.get("slope") or {}).get("notes") or []
+        if notes:       # what had to be assumed about the units: the figures depend on it
+            QMessageBox.information(self, APP_NAME, "\n\n".join(notes))
         if self.plugin is not None and hasattr(self.plugin, "iface"):
             self.plugin.iface.messageBar().pushSuccess(APP_NAME, msg)
         self.accept()

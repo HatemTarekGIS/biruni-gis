@@ -1,11 +1,10 @@
 """Raster cards: grey, colours by value, hillshade and true colours, with brightness, contrast and transparency."""
-import math
 
 from qgis.core import (Qgis, QgsColorRampShader, QgsContrastEnhancement, QgsHillshadeRenderer, QgsMultiBandColorRenderer,
                        QgsRasterLayer, QgsRasterShader, QgsRectangle, QgsSingleBandGrayRenderer,
                        QgsSingleBandPseudoColorRenderer)
 
-from ..algorithms.dem_derivatives import declared_height_unit, ground_units
+from ..algorithms.dem_derivatives import z_factor
 from ..i18n import tr
 from . import sets
 
@@ -54,23 +53,6 @@ def _enhancement(layer, band, lo, hi):
     ce.setMaximumValue(hi)
     ce.setContrastEnhancementAlgorithm(QgsContrastEnhancement.ContrastEnhancementAlgorithm.StretchToMinimumMaximum)
     return ce
-
-
-def z_factor(layer):
-    """Map units per height unit, for the hillshade card: a DEM in degrees would otherwise be shaded as if one degree
-    were one metre. The renderer takes one factor, so the two axes of degrees get their geometric mean."""
-    centre = layer.extent().center()
-    gx, gy = ground_units(layer.crs(), centre.x(), centre.y())
-    height = None
-    if layer.providerType() == "gdal":
-        from osgeo import gdal
-
-        with gdal.ExceptionMgr(useExceptions=True):
-            try:
-                height = declared_height_unit(gdal.Open(layer.source()))
-            except RuntimeError:  # a source only the provider can open
-                pass
-    return (height or 1.0) / math.sqrt(gx * gy)
 
 
 def apply(layer, mode, set_key=sets.SAFE):

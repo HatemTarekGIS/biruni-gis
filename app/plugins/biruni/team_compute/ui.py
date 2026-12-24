@@ -160,6 +160,7 @@ class RunDialog(QDialog):
         self.timer.setInterval(300)
         self.timer.timeout.connect(self._tick)
         self.task.currentIndexChanged.connect(self._task_changed)
+        self.source.activated.connect(self._source_changed)
         self._task_changed()
         if self.node is None:
             self.status.setText(tr("No team room is open: the tool runs on this computer alone, in tiles."))
@@ -210,11 +211,29 @@ class RunDialog(QDialog):
                 w.setValue(int(default))
             else:
                 w = QDoubleSpinBox()
-                w.setDecimals(4)
+                w.setDecimals(9 if name == "Z_FACTOR" else 4)
                 w.setRange(lo, min(hi, 1e12))
                 w.setValue(default)
             self.widgets[name] = w
             self.params_form.addRow(tr(LABELS.get(name, name)), w)
+        self._source_changed()
+
+    def _source_changed(self):
+        """A DEM in degrees, feet or Web Mercator needs its own Z factor: 1 reads a degree as a metre."""
+        w = self.widgets.get("Z_FACTOR")
+        lyr = QgsProject.instance().mapLayer(self.source.currentData() or "")
+        if w is None or not isinstance(lyr, QgsRasterLayer):
+            return
+        from ..algorithms.dem_derivatives import z_factor
+
+        try:
+            z = z_factor(lyr)
+        except Exception:  # noqa: BLE001 - a system the ground size cannot be worked out in
+            return
+        w.setValue(z)
+        self.status.setText(tr("The Z factor was set from the coordinate system of this DEM. In degrees it is one "
+                               "average for both directions: for exact slope figures use «Contours and slope from "
+                               "elevation (DEM)».") if lyr.crs().isGeographic() else "")
 
     def _params(self):
         out = {}

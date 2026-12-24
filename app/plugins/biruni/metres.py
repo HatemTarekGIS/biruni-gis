@@ -23,6 +23,7 @@ TOLERANCE = 0.001          # point scale within 0.1 %
 # tools that give the numbers of the drawing itself (flat sizes, plots from lines, comparing versions) leave its
 # grid only when it is plainly wrong: Web Mercator, not a zone used a few degrees past its edge
 DRAWING = 0.005
+LOCAL = 100000.0           # metres from the zero of a grid: numbers this small are a drawing's own (see is_local)
 _CELL = 10000.0            # metres: one scale answer serves this square (the scale hardly changes inside it)
 _CACHE = {}
 
@@ -89,12 +90,34 @@ def centre_lonlat(crs, extent=None, context=None):
     return _wrap(p.x()), p.y()
 
 
+def is_local(crs, extent, context=None):
+    """The numbers are not places of ``crs``: a drawing typed in its own metres from 0,0 or 1000,1000 while the project
+    names a zone. True when the middle of ``extent`` is within 100 km of the zero of the grid and that place lies
+    outside the area the system is made for. Judged by place, such lines came out 0.27 % too long."""
+    per_unit = unit_metres(crs)
+    c = _centre(extent)
+    if per_unit is None or c is None or max(abs(c[0]), abs(c[1])) * per_unit > LOCAL:
+        return False
+    b = crs.bounds()                                       # WGS 84
+    if b.isNull():
+        return False
+    key = "local", crs.authid() or crs.toProj()
+    if key not in _CACHE:                                  # one answer for the zero of a system
+        from .proj_grids import covers
+
+        zero = centre_lonlat(crs, QgsPointXY(0, 0), context)
+        _CACHE[key] = zero is None or not covers(b, zero)
+    return _CACHE[key]
+
+
 def point_scale(crs, extent=None, context=None):
     """Grid distance / ground distance at the centre of ``extent`` for a projected system, in ground metres per
     metre of the grid's own unit (1.0 = true). None for degrees, no system, or when it cannot be computed."""
     per_unit = unit_metres(crs)
     if per_unit is None:
         return None
+    if is_local(crs, extent, context):
+        return 1.0
     c = _centre(extent)
     if c is None:
         lonlat = centre_lonlat(crs, None, context)
@@ -253,8 +276,9 @@ def measure(crs, context=None):
 
 def length_m(geom, crs, context=None):
     """Ground length (or perimeter) in metres. Without a coordinate system the numbers are taken as metres."""
-    if crs is None or not crs.isValid():
-        return _perimeter(geom) if geom.type() == Qgis.GeometryType.Polygon else geom.length()
+    if crs is None or not crs.isValid() or is_local(crs, geom.boundingBox(), context):
+        plain = _perimeter(geom) if geom.type() == Qgis.GeometryType.Polygon else geom.length()
+        return plain * (unit_metres(crs) or 1.0)
     da = measure(crs, context)
     v = da.measurePerimeter(geom) if geom.type() == Qgis.GeometryType.Polygon else da.measureLength(geom)
     return da.convertLengthMeasurement(v, Qgis.DistanceUnit.Meters)
@@ -267,8 +291,8 @@ def _perimeter(geom):
 
 def area_m2(geom, crs, context=None):
     """Ground area in square metres. Without a coordinate system the numbers are taken as metres."""
-    if crs is None or not crs.isValid():
-        return geom.area()
+    if crs is None or not crs.isValid() or is_local(crs, geom.boundingBox(), context):
+        return geom.area() * (unit_metres(crs) or 1.0) ** 2
     da = measure(crs, context)
     return da.convertAreaMeasurement(da.measureArea(geom), Qgis.AreaUnit.SquareMeters)
 

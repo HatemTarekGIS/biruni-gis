@@ -173,6 +173,18 @@ sq = QgsGeometry.fromWkt("Polygon ((0 0, 100 0, 100 100, 0 100, 0 0))")
 check(none.assumed_metres and not none.changed and m.area_m2(sq, CRS(), context) == 10000
       and m.length_m(sq, CRS(), context) == 400, "no system: metres, and said so")
 
+# a drawing typed in its own metres while the project names a zone (12-24): 100 is 100, not 100.27
+for crs, name in (("EPSG:32638", "UTM 38"), ("EPSG:32736", "UTM 36 south"), ("EPSG:22992", "Egypt Red Belt")):
+    for x, y in ((0, 0), (1000, 1000), (50000, 20000)):
+        c, at = CRS(crs), QgsPointXY(x, y)
+        g = QgsGeometry.fromWkt(f"Polygon (({x} {y}, {x + 100} {y}, {x + 100} {y + 100}, {x} {y + 100}, {x} {y}))")
+        check(m.is_true_metre(c, at) and not m.WorkFrame(c, g.boundingBox()).changed and m.area_m2(g, c) == 10000
+              and m.length_m(g, c) == 400, f"{name}: local numbers from {x},{y} are metres as typed")
+check(not m.is_local(CRS("EPSG:32636"), QgsPointXY(20000, 2900000)),
+      "the Egyptian western desert in zone 36 (easting 20 km) is a place, not local numbers")
+check(not m.is_local(CRS("EPSG:3857"), QgsPointXY(0, 0)) and not m.is_local(CRS("EPSG:4326"), QgsPointXY(0, 0)),
+      "zero of Web Mercator and of degrees is a place")
+
 start = time.perf_counter()
 for i in range(20000):
     m.is_true_metre(CRS("EPSG:32638"), QgsPointXY(668000 + i % 500, 2734000 + i % 300))

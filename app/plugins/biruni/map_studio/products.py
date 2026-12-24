@@ -131,6 +131,7 @@ def topographic_map(dem, project=None, interval=0.0, title=None, lang=None, purp
     """Hillshade + contours (index contours labelled, cut under their numbers) + spot heights + grid.
     Returns (layout, {'hillshade':…, 'contours':…, 'spots':…})."""
     from .. import cartography  # noqa: PLC0415
+    from ..algorithms.dem_derivatives import z_factor  # noqa: PLC0415
 
     project = project or QgsProject.instance()
     dem_layer = dem if isinstance(dem, QgsRasterLayer) else QgsRasterLayer(dem, os.path.basename(str(dem)))
@@ -139,7 +140,7 @@ def topographic_map(dem, project=None, interval=0.0, title=None, lang=None, purp
     if not interval:
         relief = max(stats.maximumValue - stats.minimumValue, 1)
         interval = next(i for i in (0.5, 1, 2, 5, 10, 20, 25, 50, 100, 200, 500) if relief / i <= 40)
-    shade = _run("native:hillshade", {"INPUT": path, "Z_FACTOR": 1.5, "AZIMUTH": 315, "V_ANGLE": 45,
+    shade = _run("native:hillshade", {"INPUT": path, "Z_FACTOR": 1.5 * z_factor(dem_layer), "AZIMUTH": 315, "V_ANGLE": 45,
                                       "OUTPUT": "TEMPORARY_OUTPUT"})["OUTPUT"]
     hill = QgsRasterLayer(shade, tr("Hillshade"))
     hill.setOpacity(0.55)

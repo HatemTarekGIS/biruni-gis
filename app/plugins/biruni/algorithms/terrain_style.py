@@ -9,6 +9,7 @@ from qgis.PyQt.QtGui import QColor, QPainter
 
 from ..i18n import tr
 from .base import BiruniAlgorithm
+from .dem_derivatives import z_factor
 
 # relative position 0..1 on land (sea level → highest point) → colour
 TERRAIN_PRESETS = [
@@ -103,11 +104,7 @@ def style_terrain(layer, preset=0, classes=10, smooth=False, hillshade=True, opa
     shade = QgsRasterLayer(layer.source(), tr("Hillshade of {n}").format(n=layer.name()), layer.providerType())
     hr = QgsHillshadeRenderer(shade.dataProvider(), 1, 315.0, 45.0)
     hr.setMultiDirectional(True)
-    z = 1.0
-    if layer.crs().isGeographic():  # degrees across, metres up
-        lat = layer.extent().center().y()
-        z = 1.0 / (111320.0 * max(math.cos(math.radians(lat)), 0.05))
-    hr.setZFactor(z)
+    hr.setZFactor(z_factor(layer))      # degrees, feet or Web Mercator across, metres up
     shade.setRenderer(hr)
     shade.setOpacity(opacity)
     shade.setBlendMode(QPainter.CompositionMode.CompositionMode_Multiply)

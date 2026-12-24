@@ -558,12 +558,17 @@ def Reclassify(in_raster, reclass_field, remap, missing_values="DATA"):  # noqa:
     return Raster._from_array(out, r._gt, r._wkt, r)
 
 
-def _dem(in_raster, mode, **kw):
+def _dem(in_raster, mode, z_factor=1.0, **kw):
     path = raster_path(in_raster)
     src = gdal.Open(path)
-    srs = src.GetSpatialRef()
-    if srs is not None and srs.IsGeographic() and "scale" not in kw and mode != "aspect":
-        kw["scale"] = 111120.0
+    if mode != "aspect":        # metres of ground per map unit: degrees, feet and Web Mercator are not metres
+        from ..algorithms.dem_derivatives import dem_scales
+
+        srs = src.GetSpatialRef()
+        if srs is not None and srs.IsGeographic() and 0 < z_factor < 0.001:
+            kw["scale"] = 1.0 / z_factor        # 0.00000912 and the like: the script converts degrees itself
+        else:
+            kw["xscale"], kw["yscale"] = (v / z_factor for v in dem_scales(src))
     ds = gdal.DEMProcessing("", src, mode, format="MEM", computeEdges=True, **kw)
     if ds is None:
         fail(999999, f"{mode} failed")
@@ -579,15 +584,7 @@ def _dem(in_raster, mode, **kw):
 def Slope(in_raster, output_measurement="DEGREE", z_factor=1, method="PLANAR", z_unit="METER",  # noqa: N802
           analysis_target_device=None):
     fmt = "percent" if str(output_measurement).upper().startswith("PERCENT") else "degree"
-    kw = {"slopeFormat": fmt}
-    zf = float(z_factor or 1)
-    src = gdal.Open(raster_path(in_raster))
-    srs = src.GetSpatialRef()
-    if srs is not None and srs.IsGeographic():
-        kw["scale"] = 111120.0 / zf
-    elif zf != 1:
-        kw["scale"] = 1.0 / zf
-    return _dem(in_raster, "slope", **kw)[0]
+    return _dem(in_raster, "slope", float(z_factor or 1), slopeFormat=fmt)[0]
 
 
 def Aspect(in_raster, method="PLANAR", z_unit="METER", project_geodesic_azimuths=None,  # noqa: N802
@@ -602,12 +599,7 @@ def Aspect(in_raster, method="PLANAR", z_unit="METER", project_geodesic_azimuths
 
 
 def Hillshade(in_raster, azimuth=315, altitude=45, model_shadows="NO_SHADOWS", z_factor=1):  # noqa: N802
-    kw = {"azimuth": float(azimuth), "altitude": float(altitude), "zFactor": float(z_factor or 1)}
-    src = gdal.Open(raster_path(in_raster))
-    srs = src.GetSpatialRef()
-    if srs is not None and srs.IsGeographic():
-        kw["scale"] = 111120.0
-    r = _dem(in_raster, "hillshade", **kw)[0]
+    r = _dem(in_raster, "hillshade", float(z_factor or 1), azimuth=float(azimuth), altitude=float(altitude))[0]
     return Int(r)
 
 

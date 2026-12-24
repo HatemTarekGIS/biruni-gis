@@ -5,11 +5,12 @@ import os
 import shutil
 import sys
 import tempfile
+import types
 
 import numpy as np
 from osgeo import gdal, osr
 from pyproj import CRS, Geod, Transformer
-from qgis.core import QgsApplication, QgsProcessingFeedback, QgsRasterLayer
+from qgis.core import QgsApplication, QgsProcessingFeedback, QgsProject, QgsRasterLayer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "app", "plugins"))
@@ -146,6 +147,32 @@ try:
         raster.apply(layer, "shade")
         z = layer.renderer().zFactor()
         check(abs(z / expected - 1) < 0.01, f"card {name}: z factor {z:.3g} (expected {expected:.3g})")
+    # the same rule in the other places that shade or slope a DEM (they had one constant for degrees, 1 for the rest)
+    from biruni.algorithms.terrain_style import style_terrain
+    from biruni.arcpy_compat import sa
+
+    for name in ("deg_30_east_20", "deg_24_north_20", "merc_north", "feet_east", "utm_east"):
+        path = os.path.join(TMP, name + ".tif")
+        a = np.ma.compressed(sa.Slope(path)._read())
+        check(abs(a.mean() - 20.0) < 0.15, f"arcpy Slope {name}: {a.mean():.2f} (true 20)")
+    a = np.ma.compressed(sa.Slope(os.path.join(TMP, "deg_30_north_20.tif"), z_factor=1 / 110852)._read())
+    check(abs(a.mean() - 20.0) < 0.15, f"arcpy Slope with the script's own degree factor: {a.mean():.2f}")
+    layer = QgsRasterLayer(os.path.join(TMP, "merc_north.tif"), "merc", "gdal")
+    shade = style_terrain(layer)
+    check(abs(shade.renderer().zFactor() * 0.866 - 1) < 0.01, "terrain colours: Web Mercator is not metres")
+
+    # team computing offers the factor of the chosen DEM, and the box can hold it
+    from biruni.team_compute import ui as team_ui
+
+    deg = QgsRasterLayer(os.path.join(TMP, "deg_30_north_20.tif"), "deg", "gdal")
+    QgsProject.instance().addMapLayer(deg)
+    dlg = next(c for c in vars(team_ui).values() if isinstance(c, type) and hasattr(c, "_source_changed"))
+    box = dlg(types.SimpleNamespace(iface=types.SimpleNamespace(mainWindow=lambda: None), team=None))
+    box.task.setCurrentIndex(box.task.findData("slope"))
+    box.source.setCurrentIndex(box.source.findData(deg.id()))
+    box._source_changed()
+    z = box.widgets["Z_FACTOR"].value()
+    check(abs(z * math.sqrt(96486 * 110852) - 1) < 0.01, f"team computing: Z factor {z:.3g} for degrees")
 finally:
     shutil.rmtree(TMP, ignore_errors=True)
 
