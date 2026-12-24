@@ -24,7 +24,7 @@ from .store import Diwan, DiwanError, wkb_of
 _DOCK = {}
 ROLE = Qt.ItemDataRole.UserRole
 FORMATS = [("Shapefile (*.shp)", ".shp"), ("GeoJSON (*.geojson)", ".geojson"), ("GeoPackage (*.gpkg)", ".gpkg"),
-           ("KML (*.kml)", ".kml"), ("DXF (*.dxf)", ".dxf"), ("CSV (*.csv)", ".csv"),
+           ("KML (*.kml)", ".kml"), ("CSV (*.csv)", ".csv"),
            ("File geodatabase (*.gdb)", ".gdb"), ("FlatGeobuf (*.fgb)", ".fgb")]
 
 
@@ -398,8 +398,9 @@ class DiwanDock(QDockWidget):
         with Diwan(found[0]) as d:
             past = d.state_at(found[1], when)
         label = self.when.dateTime().toString("yyyy-MM-dd HH:mm")
-        mem = QgsVectorLayer(f"{QgsWkbTypes.displayString(lyr.wkbType())}?crs={lyr.crs().authid()}",
+        mem = QgsVectorLayer(QgsWkbTypes.displayString(lyr.wkbType()),
                              tr("{l} as it was on {t}").format(l=lyr.name(), t=label), "memory")
+        mem.setCrs(lyr.crs())           # a custom system has no code to write in the address
         mem.dataProvider().addAttributes(list(lyr.fields()))
         mem.updateFields()
         feats = []
