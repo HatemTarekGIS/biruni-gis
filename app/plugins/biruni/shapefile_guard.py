@@ -232,10 +232,16 @@ class ShapefileGuard(QObject):
         shp = shapefile_of(lyr)
         if not shp:
             return
+        ours = self._others(shp)
         s = self.sessions[lyr.id()] = _Session(shp)
         s.mark, why = take_mark(shp)
         if why == "busy":
-            self._say_busy(lyr)
+            self._say_busy(lyr, ours=any(o.mark for o in ours))
+
+    def _others(self, shp):
+        """The sessions of this program on the same file (the same shapefile added as two layers)."""
+        key = os.path.normcase(os.path.abspath(shp))
+        return [o for o in self.sessions.values() if os.path.normcase(os.path.abspath(o.shp)) == key]
 
     def _stopped(self, lyr):
         s = self.sessions.get(lyr.id())
@@ -243,6 +249,9 @@ class ShapefileGuard(QObject):
             return
         self.sessions.pop(lyr.id())
         drop_mark(s.mark)
+        if s.mark:          # another layer of this file is still being edited: the mark stays on it
+            for other in self._others(s.shp)[:1]:
+                other.mark = other.mark or take_mark(s.shp)[0]
         if s.changed:
             lyr.reload()               # the edits were dropped: show the file as it is now
 
@@ -313,10 +322,13 @@ class ShapefileGuard(QObject):
             item.layout().addWidget(b)
         bar.pushWidget(item, level, seconds)
 
-    def _say_busy(self, lyr):
+    def _say_busy(self, lyr, ours=False):
         relay = self.relays[lyr.id()]
-        self._show(lyr, "busy", tr("«{l}» is being edited by someone else now. A shapefile takes one editor at a time: "
-                                   "wait until they finish, or work on a GeoPackage copy.").format(l=lyr.name()),
+        text = (tr("«{l}» reads a shapefile that you are already editing through another layer. Save or cancel there "
+                   "first: a shapefile takes one edit at a time.") if ours else
+                tr("«{l}» is being edited by someone else now. A shapefile takes one editor at a time: "
+                   "wait until they finish, or work on a GeoPackage copy."))
+        self._show(lyr, "busy", text.format(l=lyr.name()),
                    [(tr("Stop editing"), relay.stop_editing)], Qgis.MessageLevel.Warning)
 
     def _say_held(self, lyr):

@@ -6,8 +6,10 @@ one cp:CadastralParcel per parcel with areaValue (m²), a gml:MultiSurface of Po
 ring anti-clockwise, holes clockwise), localId / namespace and an optional national cadastral reference.
 Coordinates must be ETRS89 UTM (EPSG 25828-25831) - or REGCAN95 UTM 28 (EPSG 4083) in the Canaries -
 with two decimals. validate() re-reads a file and checks that structure."""
+import collections
 import datetime
 import math
+import re
 from xml.sax.saxutils import escape
 
 from .common import FormatError
@@ -48,9 +50,14 @@ def write(path, parcels, epsg, namespace="ES.LOCAL.CP"):
                           f"EPSG {epsg}: reproject the parcels first.")
     srs = f"http://www.opengis.net/def/crs/EPSG/0/{epsg}"
     stamp = datetime.datetime.now().replace(microsecond=0).isoformat()
-    members = []
+    members, used = [], set()
     for p in parcels:
         pid = escape(str(p["id"]))
+        gid, k = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(p["id"])) or "parcel", 2     # gml:id: no spaces, unique
+        base = gid
+        while gid in used:
+            gid, k = f"{base}-{k}", k + 1
+        used.add(gid)
         surfaces, area = [], 0.0
         for k, rings in enumerate(p["polygons"], 1):
             rings = [[(float(x), float(y)) for x, y, *_ in r] for r in rings if len(r) >= 3]
@@ -63,7 +70,7 @@ def write(path, parcels, epsg, namespace="ES.LOCAL.CP"):
                 f"<gml:interior><gml:LinearRing><gml:posList srsDimension=\"2\" count=\"{len(h)}\">"
                 f"{_poslist(h)}</gml:posList></gml:LinearRing></gml:interior>" for h in holes)
             surfaces.append(
-                f"<gml:surfaceMember><gml:Surface gml:id=\"Surface_{namespace}.{pid}.{k}\" srsName=\"{srs}\">"
+                f"<gml:surfaceMember><gml:Surface gml:id=\"Surface_{namespace}.{gid}.{k}\" srsName=\"{srs}\">"
                 f"<gml:patches><gml:PolygonPatch><gml:exterior><gml:LinearRing>"
                 f"<gml:posList srsDimension=\"2\" count=\"{len(outer)}\">{_poslist(outer)}</gml:posList>"
                 f"</gml:LinearRing></gml:exterior>{interiors}</gml:PolygonPatch></gml:patches></gml:Surface>"
@@ -74,11 +81,11 @@ def write(path, parcels, epsg, namespace="ES.LOCAL.CP"):
         ref = escape(str(p.get("reference") or ""))
         label = escape(str(p.get("label") or p["id"]))
         members.append(
-            f"<member><cp:CadastralParcel gml:id=\"{namespace}.{pid}\">"
+            f"<member><cp:CadastralParcel gml:id=\"{namespace}.{gid}\">"
             f"<cp:areaValue uom=\"m2\">{int(round(value))}</cp:areaValue>"
             f"<cp:beginLifespanVersion xsi:nil=\"true\" nilReason=\"other:unpopulated\"></cp:beginLifespanVersion>"
             f"<cp:endLifespanVersion xsi:nil=\"true\" nilReason=\"other:unpopulated\"></cp:endLifespanVersion>"
-            f"<cp:geometry><gml:MultiSurface gml:id=\"MultiSurface_{namespace}.{pid}\" srsName=\"{srs}\">"
+            f"<cp:geometry><gml:MultiSurface gml:id=\"MultiSurface_{namespace}.{gid}\" srsName=\"{srs}\">"
             + "".join(surfaces) +
             f"</gml:MultiSurface></cp:geometry>"
             f"<cp:inspireId><Identifier xmlns=\"{NS['base']}\"><localId>{pid}</localId>"
@@ -111,6 +118,12 @@ def validate(path):
     parcels = root.findall(f".//{{{NS['cp']}}}CadastralParcel")
     if not parcels:
         problems.append("No cp:CadastralParcel found.")
+    ids = [v for el in root.iter() for v in [el.get(f"{{{NS['gml']}}}id")] if v is not None]
+    for v in sorted({v for v in ids if not re.fullmatch(r"[^\W\d][\w.-]*", v)}):
+        problems.append(f"{v}: gml:id may hold only letters, digits, dot, hyphen and underscore.")
+    for v, count in collections.Counter(ids).items():
+        if count > 1:
+            problems.append(f"{v}: gml:id is used {count} times.")
     for cp in parcels:
         pid = cp.get(f"{{{NS['gml']}}}id")
         if cp.find(f"{{{NS['cp']}}}areaValue") is None:

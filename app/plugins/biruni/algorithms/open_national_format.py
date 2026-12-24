@@ -1,6 +1,6 @@
 import os
 
-from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeatureRequest,
+from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeatureRequest, QgsVariantUtils,
                        QgsProcessing, QgsProcessingContext, QgsProcessingException, QgsProcessingParameterCrs,
                        QgsProcessingParameterEnum, QgsProcessingParameterFeatureSource,
                        QgsProcessingParameterField, QgsProcessingParameterFile,
@@ -232,13 +232,29 @@ class ExportNationalFormat(BiruniAlgorithm):
                 epsg = 4083 if (lat < 30 and lon < -12) else 25800 + max(28, min(31, zone))
                 rows = target(QgsCoordinateReferenceSystem(f"EPSG:{epsg}"))
                 ref_field = self.parameterAsString(parameters, self.REF_FIELD, context)
-                parcels = []
+                parcels, unnamed, seen, twice = [], 0, set(), []
                 for i, (f, g) in enumerate(rows, 1):
                     polys = g.asMultiPolygon() if g.isMultipart() else [g.asPolygon()]
-                    parcels.append({"id": str(f[id_field]) if id_field else str(i),
+                    pid = str(i)
+                    if id_field:
+                        value = f[id_field]
+                        if QgsVariantUtils.isNull(value) or not str(value).strip():
+                            unnamed += 1        # an empty id would be written as "NULL"; the row number stands in
+                        else:
+                            pid = str(value)
+                    if pid in seen:
+                        twice.append(pid)
+                    seen.add(pid)
+                    parcels.append({"id": pid,
                                     "reference": str(f[ref_field]) if ref_field and f[ref_field] else "",
                                     "polygons": [[[(p.x(), p.y()) for p in ring] for ring in poly] for poly in polys],
                                     "area": g.area()})
+                if unnamed:
+                    feedback.pushWarning(tr("{n} parcels have no identifier: their row number was written instead.")
+                                         .format(n=unnamed))
+                if twice:
+                    feedback.pushWarning(tr("These identifiers are used by more than one parcel: {n}. Correct them "
+                                            "before sending the file.").format(n=", ".join(dict.fromkeys(twice))))
                 catastro_gml.write(out, parcels, epsg)
                 problems = catastro_gml.validate(out)
                 for p in problems:

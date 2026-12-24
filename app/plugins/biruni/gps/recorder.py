@@ -2,6 +2,7 @@
 statistics, and the stops. Layers live in the project database (project
 folder) or in temporary layers that are kept when the map is saved."""
 import bisect
+import collections
 import datetime as dt
 import os
 import uuid
@@ -99,7 +100,7 @@ def ensure_layers():
     prj = QgsProject.instance()
     found = {lyr.customProperty(ROLE_KEY): lyr for lyr in prj.mapLayers().values()
              if isinstance(lyr, QgsVectorLayer) and lyr.customProperty(ROLE_KEY)}
-    gpkg = project_gpkg()
+    gpkg = project_gpkg() or _beside_project(prj)
     group = None
     for role, (table, geom, spec) in LAYERS.items():
         if role in found and found[role].isValid():
@@ -114,7 +115,9 @@ def ensure_layers():
                 mem.updateFields()
                 opts = QgsVectorFileWriter.SaveVectorOptions()
                 opts.driverName, opts.layerName = "GPKG", table
-                opts.actionOnExistingFile = QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteLayer
+                opts.actionOnExistingFile = (QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteLayer
+                                             if os.path.exists(gpkg)
+                                             else QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteFile)
                 QgsVectorFileWriter.writeAsVectorFormatV3(mem, gpkg, prj.transformContext(), opts)
                 candidate = QgsVectorLayer(f"{gpkg}|layername={table}", name, "ogr")
             if candidate.isValid():
@@ -134,6 +137,15 @@ def ensure_layers():
     return found
 
 
+def _beside_project(prj):
+    """"<project> - GPS.gpkg" beside a saved project that is not a Biruni folder: a track on disk, not in memory."""
+    path = prj.fileName()
+    folder = os.path.dirname(path)
+    if not path or not os.path.isdir(folder):
+        return None
+    return os.path.join(folder, os.path.splitext(os.path.basename(path))[0] + " - GPS.gpkg")
+
+
 class TrackRecorder:
     """Records one track at a time from incoming fixes."""
 
@@ -150,10 +162,25 @@ class TrackRecorder:
         self.source = ""
         self.t0 = None
         self._late_n = 0
+        self._skews = collections.deque(maxlen=20)     # PC clock minus fix time of the last live fixes (seconds)
+
+    def heard(self, fix):
+        """A live (not queued) fix arrived now: how far this computer's clock is from the phone's."""
+        if fix.valid and fix.time is not None:
+            self._skews.append((dt.datetime.now(dt.timezone.utc) - self._utc(fix.time)).total_seconds())
+
+    def _ahead(self):
+        """Seconds this computer's clock is ahead of the positions'; 0 when it is not, or nothing was heard."""
+        return max(0.0, min(self._skews, default=0.0))     # the smallest delay is the nearest to the clocks' gap
 
     @property
     def recording(self):
         return self.track_id is not None
+
+    @property
+    def temporary(self):
+        """True when the tracks are only in temporary layers, which are lost unless they are saved to a file."""
+        return any(lyr.providerType() == "memory" for lyr in (self.layers or {}).values())
 
     def start(self, name, source=""):
         self.layers = ensure_layers()
@@ -188,7 +215,7 @@ class TrackRecorder:
         if fix.accuracy_m is not None and fix.accuracy_m > self.MAX_ACCURACY_M:
             return False
         t = self._utc(fix.time)
-        if self.t0 is not None and (t - self.t0).total_seconds() < -5:
+        if self.t0 is not None and (t - self.t0).total_seconds() < -5 - self._ahead():     # old queued positions
             return False
         if self.points and t <= self._utc(self.points[-1][0]):
             return self._insert(fix)

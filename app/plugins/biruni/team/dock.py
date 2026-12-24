@@ -7,8 +7,8 @@ import os
 import threading
 import time
 
-from qgis.core import (Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeature, QgsGeometry, QgsHeatmapRenderer, QgsPointXY,
-                       QgsMapLayer, QgsProject, QgsRectangle, QgsStyle, QgsVectorLayer)
+from qgis.core import (Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeature, QgsGeometry, QgsHeatmapRenderer,
+                       QgsMessageLog, QgsPointXY, QgsMapLayer, QgsProject, QgsRectangle, QgsStyle, QgsVectorLayer)
 from qgis.gui import QgsRubberBand, QgsVertexMarker
 from qgis.PyQt.QtCore import QObject, QPointF, QRectF, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QIcon, QKeySequence, QPainter, QPainterPath, QPen, QPixmap
@@ -1201,6 +1201,11 @@ class TeamDock(QDockWidget):
                     "frozen": tr("Editing is frozen by the host; your change was not kept."),
                     "outside your area": tr("That feature is outside your area of work; your change was not kept."),
                 }.get(why, tr("The host did not accept a change: {w}").format(w=why)), 1)
+        elif text.startswith(("rejoin:", "fault:")):   # the engine's own words are English: kept in the log
+            QgsMessageLog.logMessage(text, "Biruni", Qgis.MessageLevel.Warning)
+            self._bar(tr("Could not reconnect to the room yet. Your edits are kept and it is tried again.")
+                      if text.startswith("rejoin:") else
+                      tr("Something received from the room could not be handled. See the message log."), 1)
         elif text.startswith("external:"):
             self._bar(tr("Joining from outside could not start: {e}").format(e=text.split(":", 1)[1]), 1)
         elif level == "warn" and text:
@@ -1992,10 +1997,10 @@ class TeamDock(QDockWidget):
     def _heat(self):
         n = self.node
         crs = QgsProject.instance().crs()
-        out = QgsVectorLayer(f"Point?crs={crs.authid() or 'EPSG:4326'}&field=member:string&field=time:string",
-                             tr("Today's team work"), "memory")
+        out = QgsVectorLayer("Point?field=member:string&field=time:string", tr("Today's team work"), "memory")
+        out.setCrs(crs)   # also a custom system, which has no authority code to write in the address
         feats = []
-        since = time.time() - 86400
+        since = time.mktime(dt.date.today().timetuple())   # today, not the last 24 hours
         seq = 0
         while True:
             rows = n.store.since(seq, 5000)

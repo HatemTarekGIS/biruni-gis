@@ -530,6 +530,75 @@ def unseal_welcome(data, box_priv, joiner_id, marker_pub, marker_maker, tag):
     return body
 
 
+def _linked_copy(folder):
+    """The same files under a second folder (hard links: instant), safe from the first one being removed."""
+    out = tempfile.mkdtemp(prefix="biruni-base-pack-", dir=os.path.dirname(folder) or None)
+
+    def link(src, dst):
+        try:
+            os.link(src, dst)
+        except OSError:
+            shutil.copyfile(src, dst)
+
+    shutil.copytree(folder, out, copy_function=link, dirs_exist_ok=True)
+    return out
+
+
+def _pack_base(job, stage_dir):
+    """Zip the files of job["source"] and seal them in parts under stage_dir. Touches files only, so it may run in a
+    thread. job["result"]: (id, key, parts, [(staged file, size)]), or None when the zip is over the limit."""
+    pkg_id = uuid.uuid4().hex[:12]
+    pkg_key = crypto.random_key()
+    parts, staged, tmp_zip = [], [], None
+    try:
+        fd, tmp_zip = tempfile.mkstemp(prefix="base-", suffix=".zip", dir=stage_dir)
+        os.close(fd)
+        # zipped into a file, then read 8 MB at a time, each part sealed and kept in a file of its own until the
+        # worker moves it to the folder: the package (up to 2 GB) is never whole in memory
+        with zipfile.ZipFile(tmp_zip, "w", zipfile.ZIP_DEFLATED) as zf:
+            for root_d, _dirs, fnames in os.walk(job["source"]):
+                for fn in sorted(fnames):
+                    full = os.path.join(root_d, fn)
+                    zf.write(full, os.path.relpath(full, job["source"]).replace("\\", "/"))
+        if os.path.getsize(tmp_zip) > MAX_BASE:
+            return
+        with open(tmp_zip, "rb") as zin:
+            idx = 0
+            while True:
+                chunk = zin.read(BASE_PART)
+                if not chunk and idx:
+                    break
+                aad = (BASE_AAD.decode("ascii") + f"{pkg_id}|{idx}").encode("utf-8")
+                sealed = crypto.seal(pkg_key, chunk, aad)
+                pname = f"base-{pkg_id}-{idx:04d}.bpb"
+                sfile = os.path.join(stage_dir, pname + ".stage")
+                with open(sfile, "wb") as sf:
+                    sf.write(sealed)
+                staged.append((sfile, len(sealed)))
+                parts.append({"name": pname, "sha": _sha(sealed), "size": len(sealed)})
+                idx += 1
+                short = len(chunk) < BASE_PART
+                del sealed, chunk
+                if short:
+                    break
+        job["result"] = (pkg_id, pkg_key, parts, staged)
+    except Exception as e:  # noqa: BLE001 - raised or shown by the thread that asked
+        job["error"] = e
+        for sfile, _size in staged:
+            try:
+                os.remove(sfile)
+            except OSError:
+                pass
+    finally:
+        if tmp_zip:
+            try:
+                os.remove(tmp_zip)
+            except OSError:
+                pass
+        if job["thread"] is not None:
+            shutil.rmtree(job["source"], ignore_errors=True)
+
+
 def extract_base(host_dir, base_info, dest_folder, report=lambda *a: None, parts_data=None):
     """Verify SHA, unseal, and extract base package parts into ``dest_folder`` safely.
 
@@ -657,6 +726,15 @@ def _scan_welcome_and_base(hd, fmap, me_id, box_priv, marker, tag, out, min_made
     return None
 
 
+def _extract_or_clear(host_dir, base_info, dest, parts_data):
+    """extract_base into a folder made for it, which is removed again when the package cannot be unpacked."""
+    try:
+        return extract_base(host_dir, base_info, dest, parts_data=parts_data)
+    except BaseException:
+        shutil.rmtree(dest, ignore_errors=True)
+        raise
+
+
 class FolderCarrier:
     """Carries one room's packs through one folder.
 
@@ -685,6 +763,8 @@ class FolderCarrier:
         self._too_large_at = 0.0
         self._need_rebase_join = False
         self._base_too_large_flag = False
+        self._pack = None            # a base package being made in the background
+        self._pack_failed_at = 0.0
         _CARRIERS[node] = self
         self.status = {
             "last": None,
@@ -854,103 +934,86 @@ class FolderCarrier:
         self.status["state"] = "base-too-large"
         self.node.status.emit("warn", "base-too-large")
 
-    def _ensure_base_pkg(self, files, writes, my_dir, now, meta):
-        """Reuse an existing valid base package or build, zip, split and seal a new one."""
+    def _packing(self):
+        """True while the base package is being zipped and sealed in the background."""
+        return self._pack is not None and self._pack["thread"] is not None and self._pack["thread"].is_alive()
+
+    def _ensure_base_pkg(self, files, writes, my_dir, now, meta, background=False):
+        """Reuse an existing valid base package, or build a new one. -> the package, or None when there is none yet.
+
+        The database copy is made here (only this thread may read the map); zipping and sealing up to 2 GB runs in a
+        thread of its own when ``background``, and a later round takes the finished parts."""
         st = self.node.store
         head = st.head()
         pkg = st.get("folder_base_pkg")
-        if (pkg and (head - int(pkg.get("head") or 0)) < BASE_REUSE_HEAD
+        if (self._pack is None and pkg and (head - int(pkg.get("head") or 0)) < BASE_REUSE_HEAD
                 and (now - float(pkg.get("made") or 0)) < BASE_REUSE_AGE
                 and all(p["name"] in files and os.path.isfile(os.path.join(my_dir, p["name"]))
                         for p in (pkg.get("parts") or []))):
             self._base_too_large_flag = False
             return dict(pkg, _fresh=False)
-        if self.node.hub is None:
-            return None
-        base_info = self.node.hub.make_base()
-        if sum((base_info.get("files") or {}).values()) > MAX_BASE:
-            self._base_too_large()
-            return None
-        stage_dir = os.path.join(os.path.dirname(st.path), "stage")
-        os.makedirs(stage_dir, exist_ok=True)
-        for old in os.listdir(stage_dir):      # what an earlier, interrupted package left
-            try:
-                if time.time() - os.path.getmtime(os.path.join(stage_dir, old)) > 3600:
-                    os.remove(os.path.join(stage_dir, old))
-            except OSError:
-                pass
-        pkg_id = uuid.uuid4().hex[:12]
-        pkg_key = crypto.random_key()
-        parts = []
-        staged = []
-        fd, tmp_zip = tempfile.mkstemp(prefix="base-", suffix=".zip", dir=stage_dir)
-        os.close(fd)
-        try:
-            # zipped into a file, then read 8 MB at a time, each part sealed and kept in a file of its own until the
-            # worker moves it to the folder: the package (up to 2 GB) is never whole in memory
-            with zipfile.ZipFile(tmp_zip, "w", zipfile.ZIP_DEFLATED) as zf:
-                for root_d, _dirs, fnames in os.walk(base_info["dir"]):
-                    for fn in sorted(fnames):
-                        full = os.path.join(root_d, fn)
-                        rel = os.path.relpath(full, base_info["dir"]).replace("\\", "/")
-                        zf.write(full, rel)
-            if os.path.getsize(tmp_zip) > MAX_BASE:
+        job = self._pack
+        if job is None:
+            if self.node.hub is None or (background and now - self._pack_failed_at < 60):
+                return None
+            base_info = self.node.hub.make_base()
+            if sum((base_info.get("files") or {}).values()) > MAX_BASE:
                 self._base_too_large()
                 return None
-            self._base_too_large_flag = False
-            new_writes = []
-            with open(tmp_zip, "rb") as zin:
-                idx = 0
-                while True:
-                    chunk = zin.read(BASE_PART)
-                    if not chunk and idx:
-                        break
-                    aad = (BASE_AAD.decode("ascii") + f"{pkg_id}|{idx}").encode("utf-8")
-                    sealed = crypto.seal(pkg_key, chunk, aad)
-                    pname = f"base-{pkg_id}-{idx:04d}.bpb"
-                    sfile = os.path.join(stage_dir, pname + ".stage")
-                    with open(sfile, "wb") as sf:
-                        sf.write(sealed)
-                    staged.append(sfile)
-                    new_writes.append((os.path.join(my_dir, pname), _Staged(sfile, len(sealed)), False))
-                    sha = _sha(sealed)
-                    files[pname] = sha
-                    parts.append({"name": pname, "sha": sha, "size": len(sealed)})
-                    idx += 1
-                    short = len(chunk) < BASE_PART
-                    del sealed, chunk
-                    if short:
-                        break
-            writes.extend(new_writes)
-        except BaseException:
-            for sfile in staged:
+            stage_dir = os.path.join(os.path.dirname(st.path), "stage")
+            os.makedirs(stage_dir, exist_ok=True)
+            for old in os.listdir(stage_dir):      # what an earlier, interrupted package left
                 try:
-                    os.remove(sfile)
+                    if time.time() - os.path.getmtime(os.path.join(stage_dir, old)) > 3600:
+                        os.remove(os.path.join(stage_dir, old))
                 except OSError:
                     pass
-            for part in parts:
-                files.pop(part["name"], None)
-            raise
-        finally:
-            try:
-                os.remove(tmp_zip)
-            except OSError:
-                pass
-        if pkg:
+            job = {"tag": self.node.keys.tag, "info": base_info, "made": now, "thread": None, "result": None,
+                   "error": None, "source": base_info["dir"]}
+            if background:
+                job["source"] = _linked_copy(base_info["dir"])     # the hub may replace its folder meanwhile
+                job["thread"] = threading.Thread(target=_pack_base, args=(job, stage_dir), daemon=True,
+                                                 name="biruni-room-base")
+                self._pack = job
+                job["thread"].start()
+                return None
+            _pack_base(job, stage_dir)
+        elif job["thread"] is not None:
+            if background and job["thread"].is_alive():
+                return None
+            job["thread"].join()
+        self._pack = None
+        if job["error"] is not None:
+            if background:
+                self._pack_failed_at = now
+                self.status.update(state="error", error=str(job["error"]))
+                return None
+            raise job["error"]
+        if job["result"] is None:
+            self._base_too_large()
+            return None
+        if job["tag"] != self.node.keys.tag:      # the room's code changed while it was being made
+            return None
+        self._base_too_large_flag = False
+        pkg_id, pkg_key, parts, staged = job["result"]
+        for part, (sfile, size) in zip(parts, staged):
+            writes.append((os.path.join(my_dir, part["name"]), _Staged(sfile, size), False))
+            files[part["name"]] = part["sha"]
+        old_pkg = st.get("folder_base_pkg")
+        if old_pkg:
             old_pkgs = list(st.get("folder_old_base_pkgs") or [])
-            old_pkgs.append(pkg)
+            old_pkgs.append(old_pkg)
             meta["folder_old_base_pkgs"] = old_pkgs
-        new_pkg = {
+        return {
             "id": pkg_id,
             "key": crypto.b64(pkg_key),
-            "head": base_info["head"],
-            "made": now,
+            "head": job["info"]["head"],
+            "made": job["made"],
             "parts": parts,
-            "left_out": base_info["left_out"],
+            "left_out": job["info"]["left_out"],
             "welcomed": [],
             "_fresh": True,
         }
-        return new_pkg
 
     def _make_welcome_blob(self, joiner_id, xpub, kind, reason, member_dict, pkg):
         node = self.node
@@ -1052,7 +1115,7 @@ class FolderCarrier:
         return removed
 
     # ---- writing --------------------------------------------------------------------------------------------
-    def _build_writes(self, force=False):
+    def _build_writes(self, force=False, background=False):
         """Build (writes, deletes, meta_updates) on the main thread without writing to disk."""
         node = self.node
         st = node.store
@@ -1067,8 +1130,8 @@ class FolderCarrier:
         meta = {}
         if host:
             self._collect_waiting_joins(meta)
-        welcomes_due = bool(self._pending_welcomes) and (not self._base_too_large_flag
-                                                        or now - self._too_large_at > 600)
+        welcomes_due = bool(self._pending_welcomes) and not self._packing() and (not self._base_too_large_flag
+                                                                                 or now - self._too_large_at > 600)
         urgent = welcomes_due if host else bool(self._need_rebase_join)
         last_at = st.get("folder_written_at")
         if not force and not urgent and last_at is not None and now - float(last_at) < WRITE_EVERY:
@@ -1204,7 +1267,7 @@ class FolderCarrier:
                 pending = list(self._pending_welcomes)
                 welcomed = []
                 need_pkg = any(kind == "welcome" for _, _, kind, _, _ in pending)
-                pkg = self._ensure_base_pkg(files, writes, my_dir, now, meta) if need_pkg else None
+                pkg = (self._ensure_base_pkg(files, writes, my_dir, now, meta, background) if need_pkg else None)
                 welcome_n = dict(st.get("folder_welcome_n") or {})
                 for jid, xpub, kind, reason, mdict in pending:
                     if kind == "welcome" and pkg is None:
@@ -1224,7 +1287,7 @@ class FolderCarrier:
                     meta["folder_base_pkg"] = pkg
                 meta["folder_welcome_n"] = welcome_n
                 meta["_welcomed"] = welcomed
-                if need_pkg and pkg is None:
+                if need_pkg and pkg is None and not self._packing():
                     self._too_large_at = now
 
             from_seq = _from_seq(files, file_after, file_hi, head)
@@ -1724,8 +1787,7 @@ class FolderCarrier:
             replay_ops.append(r_op)
         # nothing is deleted before the new copy is unpacked and open (R2-8): a full disk here tries again later
         dest = _unique_data_dir(node.room_folder())
-        snap = extract_base(os.path.join(self.base, "d-" + marker["maker"]), wbody["base"], dest,
-                            parts_data=parts_data)
+        snap = _extract_or_clear(os.path.join(self.base, "d-" + marker["maker"]), wbody["base"], dest, parts_data)
         earlier = (st.get("folder_replay") or {}).get("ops") or []
         st.put("folder_replay", {"at": time.time(), "ops": earlier + replay_ops})
         node.rebase(wbody["room_info"], snap, ())
@@ -1817,8 +1879,8 @@ class FolderCarrier:
         if rw is not None:
             wbody = rw["welcome"]
             dest = _unique_data_dir(self.node.room_folder())
-            snap = extract_base(os.path.join(self.base, "d-" + rw["marker"]["maker"]), wbody["base"], dest,
-                                parts_data=rw["parts"])
+            snap = _extract_or_clear(os.path.join(self.base, "d-" + rw["marker"]["maker"]), wbody["base"], dest,
+                                     rw["parts"])
             self.node.rebase(wbody["room_info"], snap, ())
             self.node.member = wbody["member"]
             st.put("rank", self.node.member.get("rank", 99))
@@ -1900,7 +1962,7 @@ class FolderCarrier:
             self._miss_scans = 0
 
         if build_next:
-            self._pending = self._build_writes(force=False)
+            self._pending = self._build_writes(force=False, background=True)
         if self._base_too_large_flag and self.status.get("state") == "ok":
             self.status["state"] = "base-too-large"
         return rep
@@ -1953,7 +2015,7 @@ class FolderCarrier:
         ctx = self._ctx()
         writes, deletes, meta = self._pending
         if not writes and not deletes and self._marker_ok is not None:   # the first scan checks the marker
-            writes, deletes, meta = self._build_writes(force=False)
+            writes, deletes, meta = self._build_writes(force=False, background=True)
         self._pending = ([], [], {})
         self._inflight_meta = meta
         self._scan_thread = threading.Thread(
@@ -2036,6 +2098,7 @@ def on_code_changed(node):
         c._pending_welcomes = []
         c._keep_welcomes()
         c._need_rebase_join = False
+        c._pack = None
         c.status["state"] = _initial_state(c.folder, c.base)
     if pigeon._role(node) == "host":
         create_room_folder(node, folder)

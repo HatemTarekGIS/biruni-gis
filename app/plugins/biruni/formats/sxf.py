@@ -52,10 +52,12 @@ def read(path, rsc=None):
         for f in lyr:
             g = f.GetGeometryRef()
             kind = _KIND.get(ogr.GT_Flatten(g.GetGeometryType()), "point") if g else "none"
-            if kind == "point" and g is not None and ogr.GT_Flatten(g.GetGeometryType()) == ogr.wkbMultiPoint:
-                g = g.GetGeometryRef(0)
+            parts = [g]
+            if g is not None and ogr.GT_Flatten(g.GetGeometryType()) == ogr.wkbMultiPoint:
+                parts = [g.GetGeometryRef(k) for k in range(g.GetGeometryCount())]     # every point, not the first
             attrs = {n: f.GetField(n) for n in names if f.GetField(n) is not None}
-            ds.layer(lyr.GetName(), kind).add(g.ExportToIsoWkt() if g is not None else None, **attrs)
+            for part in parts:
+                ds.layer(lyr.GetName(), kind).add(part.ExportToIsoWkt() if part is not None else None, **attrs)
     ds.crs = srs
     if not ds.count():
         raise FormatError("The SXF file contains no objects.")

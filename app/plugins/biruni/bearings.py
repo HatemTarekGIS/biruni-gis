@@ -155,10 +155,14 @@ def format(az, notation="azimuth", lang="en", sec_decimals=0, gon_decimals=4, se
     """A bearing as text in a notation; quadrant letters follow the language (O for West in es/pt/fr …)."""
     az %= 360
     lang2 = (lang or "en").split("-")[0].lower()
+    # rounded before it is wrapped: a bearing just under a full turn is 0, never 360°00'00"
     if notation == "gon":
-        return f"{az / 0.9:.{gon_decimals}f} gr"
+        return f"{round(az / 0.9, gon_decimals) % 400:.{gon_decimals}f} gr"
     if notation == "azimuth_decimal":
-        return f"{az:.4f}°"
+        return f"{round(az, 4) % 360:.4f}°"
+    step = 3600 * 10 ** sec_decimals if seconds else 60
+    if notation not in ("quadrant", "quadrant_ph"):
+        az = round(az * step) / step % 360
     if notation == "wcb":
         return format_dms(az, sec_decimals, pad=True, seconds=seconds)
     if notation in ("quadrant", "quadrant_ph"):

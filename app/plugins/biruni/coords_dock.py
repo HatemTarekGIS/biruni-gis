@@ -21,7 +21,7 @@ class CoordinatesDock(QDockWidget):
         self.setObjectName("BiruniCoords")
         self.position = None
         self.marker = None
-        self.layer = None
+        self.layer_id = None
         self.tool = None
         self._prev_tool = None
         self._build()
@@ -177,10 +177,13 @@ class CoordinatesDock(QDockWidget):
         if pos is None:
             return
         prj = QgsProject.instance()
-        if self.layer is None or prj.mapLayer(self.layer.id()) is None:
-            self.layer = coords.points_layer(tr("Coordinate points"))
-            prj.addMapLayer(self.layer)
-        coords.add_point(self.layer, self.input.text().strip(), *pos)
+        # the id, not the object: a removed layer's object raises when it is touched
+        layer = prj.mapLayer(self.layer_id) if self.layer_id else None
+        if layer is None:
+            layer = coords.points_layer(tr("Coordinate points"))
+            prj.addMapLayer(layer)
+            self.layer_id = layer.id()
+        coords.add_point(layer, self.input.text().strip(), *pos)
         self.go_to()
 
     def _toggle_pick(self, on):

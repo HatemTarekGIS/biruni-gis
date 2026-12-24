@@ -3,7 +3,7 @@ named places, and the allowed area (a polygon layer of the project, kept as WKT 
 from qgis.core import (
     Qgis,
     QgsCoordinateReferenceSystem,
-    QgsCoordinateTransform,
+    QgsCoordinateTransform, QgsCsException,
     QgsGeometry,
     QgsProject,
     QgsVectorLayer,
@@ -36,12 +36,17 @@ def area_wkt(layer):
             return None
         g = f.geometry()
         if g is not None and not g.isEmpty():
+            g = QgsGeometry(g)
+            g.convertToStraightSegment()     # curved boundaries (.crv shapefiles) as straight pieces
             geoms.append(g)
     if not geoms:
         return None
     xf = QgsCoordinateTransform(layer.crs(), QgsCoordinateReferenceSystem("EPSG:4326"), QgsProject.instance().transformContext())
     whole = QgsGeometry.collectGeometry(geoms)
-    if whole.transform(xf) != Qgis.GeometryOperationResult.Success:
+    try:
+        if whole.transform(xf) != Qgis.GeometryOperationResult.Success:
+            return None
+    except QgsCsException:
         return None
     wkt = whole.asWkt(7)
     if len(wkt) > alerts.WKT_MAX:

@@ -59,18 +59,40 @@ def _ordinate_xy(el):
     return _num(x), _num(y)
 
 
-def _cadnum(el):
-    """The cadastral number of the record holding el: the nearest ancestor that carries one, as an
-    attribute (old schemas) or anywhere inside it (new schemas keep it in object/common_data)."""
-    while el is not None:
-        for name in _CADNUM:
-            if el.get(name):
-                return el.get(name)
-        for d in el.iter():
-            if _local(d.tag) in _CADNUM and (d.text or "").strip():
-                return d.text.strip()
-        el = el.getparent()
+_IDENT = {"object", "Object", "common_data", "CommonData", "general_info"}   # where a record keeps its own number
+_BLOCK = {"cadastral_block", "CadastralBlock", "cadastral_blocks", "CadastralBlocks"}
+
+
+def _own_number(el):
+    """The number el states for itself: an attribute, a child, or a child of its identification wrappers."""
+    for name in _CADNUM:
+        if el.get(name):
+            return el.get(name)
+    for c in el:
+        if _local(c.tag) in _CADNUM and (c.text or "").strip():
+            return c.text.strip()
+        if _local(c.tag) in _IDENT:
+            found = _own_number(c)
+            if found:
+                return found
     return ""
+
+
+def _cadnum(el):
+    """(number, "") of the record holding el, or ("", kind) when the outline has no number of its own (a zone, a
+    boundary of the quarter itself): the quarter's number is not the number of what is drawn in it."""
+    kind = ""
+    while el is not None:
+        tag = _local(el.tag)
+        if tag in _BLOCK:
+            return "", kind or tag
+        found = _own_number(el)
+        if found:
+            return found, ""
+        if tag.endswith(("_record", "_boundaries", "Zone", "Bound")):
+            kind = kind or tag
+        el = el.getparent()
+    return "", kind or "outline"
 
 
 def _ancestor(el, names):
@@ -84,6 +106,7 @@ def read_rosreestr(root):
     ds = Dataset(ID)
     parcels = {}  # cadnum -> {contour element: [rings]}
     order = []
+    others = {}   # contour (or ring) without a number of its own -> (kind, [rings])
     for ring_el in root.iter():
         if _local(ring_el.tag) not in _RING:
             continue
@@ -97,7 +120,10 @@ def read_rosreestr(root):
         if len(dedup) < 3:
             continue
         contour = _ancestor(ring_el, _CONTOUR)
-        cad = _cadnum(ring_el)
+        cad, kind = _cadnum(ring_el)
+        if not cad:
+            others.setdefault(ring_el.getparent() if contour is None else contour, (kind, []))[1].append(dedup)
+            continue
         if cad not in parcels:
             parcels[cad] = {}
             order.append(cad)
@@ -108,13 +134,19 @@ def read_rosreestr(root):
         wkt = multipolygon_wkt(polys)
         if wkt:
             lyr.add(wkt, cad_number=cad, contours=len(polys))
+    if others:
+        extra = ds.layer("other_outlines", "polygon")
+        for kind, rings in others.values():
+            extra.add(multipolygon_wkt([rings]), kind=kind)
+        ds.notes.append(f"{len(extra)} outlines have no cadastral number of their own (zones, quarter boundaries): "
+                        "they are in the layer other_outlines, not among the parcels.")
     sk = next((el.text.strip() for el in root.iter() if _local(el.tag) in ("sk_id", "CoordSystem", "EntSys")
                and (el.text or "").strip()), None)
     if sk is None:
         sk = next((el.get("Name") for el in root.iter() if _local(el.tag) == "CoordSystem" and el.get("Name")), None)
     if sk:
         ds.notes.append(f"Coordinate system named in the file: {sk} - choose its МСК zone.")
-    if not len(lyr):
+    if not len(lyr) and not others:
         raise FormatError("No parcel outlines were found in this Rosreestr XML (an extract without "
                           "coordinates, or an unknown schema).")
     return ds

@@ -12,6 +12,8 @@ spaces do not matter, and the dashes are optional. Everything a room needs comes
 import hashlib
 import secrets
 
+from ..survey.cogo import normalize_digits
+
 ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 _READ = {"O": "0", "I": "1", "L": "1", "U": "V"}
 LENGTH = 16
@@ -29,7 +31,8 @@ def pretty(raw):
 
 def normalize(text):
     """The code's 16 characters from what the user typed or pasted, or None."""
-    s = "".join(_READ.get(c, c) for c in (text or "").upper() if c.isalnum())
+    text = normalize_digits(text or "")   # an Arabic or Persian keyboard types its own digits
+    s = "".join(_READ.get(c, c) for c in text.upper() if c.isalnum())
     if len(s) != LENGTH or any(c not in ALPHABET for c in s):
         return None
     return s

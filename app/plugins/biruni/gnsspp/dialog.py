@@ -1,9 +1,11 @@
 """GNSS post-processing dialog: raw phone log or RINEX -> RTKLIB via QgsTask -> honest result card
 and "Add as a point" into the project GeoPackage."""
 import datetime as dt
+import http.client
 import math
 import os
 import shutil
+import zlib
 
 from qgis.core import (Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsFeature, QgsField, QgsFields,
                        QgsGeometry, QgsMarkerSymbol, QgsPointXY, QgsProject, QgsSingleSymbolRenderer, QgsTask,
@@ -72,6 +74,8 @@ def translate_error(code, message=""):
         "no_products": tr("Precise orbits and clocks are not available for this date."),
         "no_solutions": tr("RTKLIB could not compute a position from these files."),
         "cancelled": tr("Post-processing was cancelled."),
+        "cut_off": tr("A download or a file was cut off before its end. Check the internet connection and the files, "
+                      "then try again."),
         "no_rtklib": tr("RTKLIB (rnx2rtkp.exe) is not installed."),
         "base_no_position": tr("The base file has no position of its own. Enter the latitude, longitude and height "
                                "of the base point."),
@@ -367,6 +371,11 @@ class GnssSolveTask(QgsTask):
         except solve.SolveError as e:
             self.error_code = e.code
             self.error_message = e.message
+            return False
+        except (http.client.HTTPException, EOFError, zlib.error) as e:
+            # a cut-off download or file: the solver is not to blame
+            self.error_code = "cut_off"
+            self.error_message = type(e).__name__
             return False
         except (rawlog.RawLogError, rtklib.RtklibError, ValueError, OSError) as e:
             self.error_code = "no_solutions" if isinstance(e, rtklib.RtklibError) else "bad_input"

@@ -13,7 +13,7 @@ const store = makeStore(), db = cacheDb('biruni-dash', {maps: 20, bytes: 200e6, 
 const T = () => ALL[API.lang()] || ALL[API.lang().split('_')[0]] || ALL.en;
 const fmt = (s, o) => s.replace(/\{(\w+)\}/g, (m, k) => o && o[k] !== undefined ? o[k] : m);
 
-let link = null, cur = null, engine = null, filters = {}, pw = '', checked = 0, looking = null, byHand = 0, screen = null, held = null;
+let link = null, cur = null, engine = null, filters = {}, pw = '', checked = 0, looking = null, byHand = 0, screen = null, held = null, wasExpired = null;
 
 // ---- what stands in front of the dashboard ---------------------------------------------------------------------------
 function gate(head, text, values, o = {}) {
@@ -82,7 +82,7 @@ function fail(e) {
   cur = null; gate('notopen', c, {n: MAX_FILE / 1e6}, {open: true});
 }
 async function begin() {
-  closeAll(); cur = null; checked = 0; link = readLink(location.hash);
+  closeAll(); wasExpired = null; cur = null; checked = 0; link = readLink(location.hash);
   if (!window.crypto || !crypto.subtle || !window.indexedDB || typeof DecompressionStream === 'undefined') return gate('notopen', 'oldbrowser');
   if (!link) return gate('welcome', 'nolink');
   const L = link; L.slot = hex(await sha(L.key));
@@ -90,6 +90,9 @@ async function begin() {
   const rec = await db.get(L.slot); if (link !== L) return;
   if (rec) {
     try { await saved(rec); if (Date.now() - checked > LIM.fresh) look(); return; } catch (e) {
+      if (e instanceof Bad && e.code === 'expired' && L.file) {      // the publisher may have renewed it: look before saying so
+        await db.drop(L.slot); wasExpired = L; return look();
+      }
       if (e instanceof Bad && ['password', 'wrongpw', 'expired'].includes(e.code)) return fail(e);
       await db.drop(L.slot);
     }
@@ -118,7 +121,11 @@ function look(force) {
       await db.drop(L.slot); cur = null; engine = null; document.title = 'Biruni GIS';
       return gate('gone_h', 'gone', null, {again: true});
     }
-    if (c === 'expired') return fail(e);
+    if (c === 'expired' || wasExpired === L) return fail(new Bad('expired'));
+    if (cur && (c === 'password' || c === 'wrongpw')) {      // the publisher changed the password: the copy here is the old one
+      await db.drop(L.slot); cur = null; engine = null; pw = '';
+      return gate('pw_h', 'pw_new', null, {pass: true});
+    }
     if (cur) { checked = Date.now(); return; }
     if (c === 'off') return gate('welcome', 'needfile', null, {open: true});
     if (c === 'password' || c === 'wrongpw') return fail(e);

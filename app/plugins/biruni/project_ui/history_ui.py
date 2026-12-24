@@ -123,10 +123,12 @@ class HistoryDialog(KitDialog):
         self.tree.clear()
         self.versions = {v["path"]: v for v in versions}
         self._days = []
-        from ..history import summary_line
+        from ..history import MAX_AUTO_BYTES, summary_line, too_big_text
 
-        self.total.setText(summary_line("", self._db_size(), versions))
-        self.total.setVisible(bool(versions))
+        size = self._db_size()
+        big = [too_big_text()] if size > MAX_AUTO_BYTES else []
+        self.total.setText("\n".join(([summary_line("", size, versions)] if versions else []) + big))
+        self.total.setVisible(bool(versions or big))
         if not versions:
             self.stack.show_empty("history", tr("No copies yet"),
                                   tr("A copy is kept every time the project is saved."), tr("Save a version now…"))

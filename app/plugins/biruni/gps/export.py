@@ -214,7 +214,8 @@ def _vertices_to_points(g, xf, t0, alt0):
     for v in g.vertices():
         p = xf.transform(QgsPointXY(v.x(), v.y())) if xf else QgsPointXY(v.x(), v.y())
         z = float(v.z()) if has_z and math.isfinite(v.z()) else alt0
-        pts.append((t0, p.y(), p.x(), z))
+        # one time for a whole line is its start: on every vertex it would read as infinite speed
+        pts.append((None if pts else t0, p.y(), p.x(), z))
     return pts
 
 

@@ -375,7 +375,7 @@ QSlider::handle:horizontal:disabled {{ background: {t['text_dim']}; }}
 
     # ---- the clock
     def _tz(self):
-        return self.rd.tz if self.rd is not None and self.rd.tz else dt.datetime.now().astimezone().tzinfo
+        return self.rd.tz if self.rd is not None and self.rd.tz else None   # None: this computer's clock on that date
 
     def _hm(self, t_ms):
         return dt.datetime.fromtimestamp(t_ms / 1000, self._tz()).strftime("%H:%M")

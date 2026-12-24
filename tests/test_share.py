@@ -285,7 +285,7 @@ check(qfield.SRC_FIELD not in fresh.fields().names(), "tracking column never rea
 check(wells.featureCount() == 3 and wells.getFeature(wid[0])["depth"] == 99, "temporary layer updated")
 del fresh
 
-# zip package + offline basemap (needs the internet)
+# zip package + offline basemap (tiles from this disk)
 zpath = qfield.package_for_qfield(prj, out_dir, make_zip=True)
 check(zpath.endswith(".zip") and zipfile.ZipFile(zpath).testzip() is None and
       any(n.endswith(qfield.MANIFEST) for n in zipfile.ZipFile(zpath).namelist()), "ZIP field package")
@@ -314,6 +314,24 @@ try:
     check(False, "a huge tile count must be refused")
 except ValueError as e:
     check("tiles" in str(e), f"tile cap: {e}")
+# OpenStreetMap forbids downloading its tiles in advance: refused before anything is written
+try:
+    qfield.package_for_qfield(prj, out_dir, basemap_zoom=(14, 16), folder_name="osm basemap")
+    check(False, "an OpenStreetMap offline basemap must be refused")
+except ValueError as e:
+    check("OpenStreetMap" in str(e) and not os.path.exists(os.path.join(out_dir, "osm basemap")), "OSM tiles not downloaded")
+prj.removeMapLayer(osm.id())
+from qgis.PyQt.QtCore import QUrl  # noqa: E402
+from qgis.PyQt.QtGui import QColor, QImage  # noqa: E402
+
+png = os.path.join(out_dir, "tile.png")
+img = QImage(256, 256, QImage.Format.Format_RGB32)
+img.fill(QColor("#88aa88"))
+img.save(png)
+url = QUrl.fromLocalFile(png).toString() + "?z%3D{z}%26x%3D{x}%26y%3D{y}"
+osm = QgsRasterLayer(f"type=xyz&url={url}&zmax=19&zmin=0", "Local tiles", "wms")
+prj.addMapLayer(osm)
+prj.write()
 try:
     bfolder = qfield.package_for_qfield(prj, out_dir, basemap_zoom=(14, 16), folder_name="with basemap")
     mb = os.path.join(bfolder, "data", "basemap.mbtiles")
@@ -336,8 +354,8 @@ try:
     check("Offline basemap" in names and names["Offline basemap"].isValid(), "field project has the offline basemap")
     check(not fp.layerTreeRoot().findLayer(osm.id()).isVisible(), "online basemap switched off in the field copy")
     fp.clear()
-except Exception as e:  # offline machine
-    print(f"SKIP offline basemap: {e}")
+except Exception as e:  # noqa: BLE001
+    check(False, f"offline basemap: {e!r}")
 
 # ---- dialogs (built offscreen; message boxes and the browser stubbed) ------------
 from qgis.PyQt.QtWidgets import QMessageBox  # noqa: E402

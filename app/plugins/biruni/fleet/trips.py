@@ -398,14 +398,13 @@ def totals(trips, stops, gaps):
 def day_bounds(day, tz=None):
     """(start, end) in ms of a calendar day "YYYY-MM-DD" on the clock of tz (default: this computer's)."""
     d = dt.date.fromisoformat(day)
-    tz = tz or dt.datetime.now().astimezone().tzinfo
+    # tz None stays None: a naive time takes the offset of its own date, so summer time is right all year
     lo = dt.datetime(d.year, d.month, d.day, tzinfo=tz)
     hi = dt.datetime.combine(d + dt.timedelta(days=1), dt.time(), tzinfo=tz)
     return int(lo.timestamp() * 1000), int(hi.timestamp() * 1000)
 
 
 def local_day(t_ms, tz=None):
-    tz = tz or dt.datetime.now().astimezone().tzinfo
     return dt.datetime.fromtimestamp(t_ms / 1000, tz).strftime("%Y-%m-%d")
 
 
