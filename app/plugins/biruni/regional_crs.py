@@ -73,7 +73,8 @@ def E(cc, eid, label, local="", codes=(), patterns=(), proj="", transforms=(), g
 CATALOG = [
     # ---- Middle East & North Africa ----
     E("SA", "sa-ain-el-abd", "Ain el Abd 1970 / UTM 36N-40N", "عين العبد", codes=[f"EPSG:{c}" for c in range(20436, 20441)],
-      transforms=["Ain el Abd to WGS 84 (several sets, about 10-25 m apart)"],
+      transforms=["Ain el Abd to WGS 84: the direct set and the routes through the Saudi frames differ by about "
+                  "11-38 m"],
       note="Old Saudi and Kuwaiti plans. Lands 100-300 m from WGS 84 positions.", bbox=(34, 16, 56, 33)),
     E("SA", "sa-ksa-grf17", "KSA-GRF17 / UTM 36N-40N", "الإطار المرجعي السعودي", codes=[f"EPSG:{c}" for c in range(9356, 9361)],
       note="Current Saudi national frame (GASGI); practically WGS 84 for mapping.", bbox=(34, 16, 56, 33)),

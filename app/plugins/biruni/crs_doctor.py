@@ -20,15 +20,16 @@ Checks
 * measuring in degrees (geographic project) or in Web Mercator (areas and
   lengths too large away from the equator)
 """
+import html
 import math
 import os
 
-from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsCsException, QgsDatumTransform,
-                       QgsDistanceArea, QgsFeatureRequest, QgsGeometry, QgsPointXY, QgsProject, QgsRasterLayer,
-                       QgsVectorLayer)
+from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsCsException, QgsDistanceArea,
+                       QgsFeatureRequest, QgsGeometry, QgsPointXY, QgsProject, QgsRasterLayer, QgsVectorLayer)
+from qgis.PyQt.QtWidgets import QPushButton
 
+from .crs import operations, record
 from .i18n import tr
-from .proj_grids import covers
 
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
 FAR_KM = 300            # a layer this far from every other layer is "somewhere else"
@@ -282,98 +283,124 @@ def _measurement_findings(project, centres):
 
 # ---- datum transformations ----------------------------------------------------------------
 def datum_findings(layer, project, centre_wgs84):
-    """When layer and project datums differ: the available transformations, how far apart they put the
-    data, and which one is used now."""
+    """When layer and project datums differ: the available operations (the composed routes included), how far apart
+    they put the data, and which one is used now."""
     src, dst = layer.crs(), project.crs()
-    if centre_wgs84 is None or not src.isValid() or not dst.isValid():
+    if centre_wgs84 is None or not src.isValid() or not dst.isValid() or \
+            operations.datum_id(src) == operations.datum_id(dst):
         return []
-    if src.datumEnsemble().isValid() and dst.datumEnsemble().isValid() and \
-            src.datumEnsemble().name() == dst.datumEnsemble().name():
-        return []
+    every = operations.candidates(src, dst, [centre_wgs84])
+    # an operation made for another country is not "more accurate" here: only those whose area holds the data
+    here = [o for o in every if o.available and o.inside is not False]
+    shifts = transformation_shifts(src, dst, centre_wgs84, here)
     try:
-        every = QgsDatumTransform.operations(src, dst)
-    except Exception:  # noqa: BLE001
+        use = operations.in_use(src, dst, project, [centre_wgs84])
+    except Exception:  # noqa: BLE001 - a point no operation can place
         return []
-    # a transformation made for another country is not "more accurate" here: only those whose area holds the data
-    shifts = transformation_shifts(src, dst, centre_wgs84, [o for o in every if covers(o.bounds, centre_wgs84)])
+    used = use.operation.proj if use.operation is not None else ""
+    if use.fallback and use.source != "engine" and use.operation is not None:
+        return [_missing_grid(layer, project, src, dst, centre_wgs84, use.operation, here)]
     if not shifts:
         return []
-    current = project.transformContext().calculateCoordinateOperation(src, dst)
-    used = current or _engine_choice(src, dst, centre_wgs84, shifts, project)    # "": nothing was set by hand
-    elsewhere = next((o for o in every if o.proj == current and not covers(o.bounds, centre_wgs84)), None) \
-        if current else None
+    stored = use.source != "engine"
+    elsewhere = use.operation if stored and use.operation is not None and use.operation.inside is False else None
     spread_m = max(s["offset_m"] for s in shifts)
     if elsewhere is None and (len(shifts) < 2 or spread_m < 0.5):
         return []
-    lines = []
-    for s in shifts:
-        lines.append(f"• {_op_label(s)}: {s['offset_m']:.1f} m" + (" ✓" if s["proj"] == used else ""))
-    best = min((s for s in shifts if s["available"]), key=lambda s: (s["accuracy"] if s["accuracy"] and
-                                                                      s["accuracy"] > 0 else 1e9),
-               default=None)
-    fixes = []
+    lines = [f"• {_op_label(s)}: {s['offset_m']:.1f} m" + (" ✓" if s["proj"] == used else "") for s in shifts]
+    ranked = [s for s in shifts if s["accuracy"] is not None]
+    best = ranked[0] if ranked else None
+    offered = []
     if best is not None and best["proj"] != used:
-        fixes.append({"label": tr("Use the most accurate: {n}").format(n=_op_label(best)), "action": "set_transform",
-                      "src": src.authid(), "dst": dst.authid(), "proj": best["proj"]})
+        offered.append((tr("Use the one with the best stated accuracy: {n}").format(n=_op_label(best)), best))
+    # a composed route is offered next to the best single published operation, never instead of it
+    single = next((s for s in ranked if not s["op"].chain), None)
+    if best is not None and best["op"].chain and single is not None and single["proj"] != used:
+        offered.append((tr("Use: {n}").format(n=_op_label(single)), single))
+    fixes = [{"label": label, "action": "set_transform", "layer": layer.id(), "src": src.authid(),
+              "dst": dst.authid(), "src_crs": src, "dst_crs": dst, "proj": s["proj"]} for label, s in offered]
+    notes = []
+    if fixes and use.operation is not None:
+        notes.append(_move_note(project, src, dst, centre_wgs84, use.operation, offered[0][1]["op"]))
+    if stored:
+        notes.append(tr("The operation marked ✓ is stored in the project."))
+    rule = record.rule_for(project, src, dst)
+    if rule is not None:
+        fixes.append({"label": tr("Go back to: {n}").format(n=rule.get("from") or tr("the engine's choice")),
+                      "action": "undo_transform", "layer": layer.id(), "src": src.authid(), "dst": dst.authid(),
+                      "src_crs": src, "dst_crs": dst})
+    tail = "".join("\n" + n for n in notes if n)
+    data = {"spread_m": spread_m, "shifts": shifts}
     if elsewhere is not None:
         return [Finding("datum", "warning", layer, tr("The chosen datum transformation is for another area"),
                         tr("The map converts this layer with «{n}», which is made for: {area}. The data is not "
-                           "there. The ones made for this place are:").format(n=elsewhere.name,
-                                                                              area=elsewhere.areaOfUse)
-                        + "\n" + "\n".join(lines), fixes, {"spread_m": spread_m, "shifts": shifts})]
+                           "there. The ones made for this place are:").format(n=elsewhere.name, area=elsewhere.area)
+                        + "\n" + "\n".join(lines) + tail, fixes, data)]
     return [Finding("datum", "warning" if spread_m >= 5 else "info", layer,
                     tr("The datum transformation moves this layer by up to {m:.0f} m").format(m=spread_m),
                     tr("{a} and the map ({b}) use different datums. The ways to convert between them put the data "
                        "this far from the first one:").format(a=src.authid() or src.description(),
                                                               b=dst.authid() or dst.description())
-                    + "\n" + "\n".join(lines), fixes, {"spread_m": spread_m, "shifts": shifts})]
+                    + "\n" + "\n".join(lines) + tail, fixes, data)]
+
+
+def _move_note(project, src, dst, centre_wgs84, used, chosen):
+    """What choosing ``chosen`` would do, told before the click."""
+    try:
+        east, north = operations.shift(used, chosen, src, dst, centre_wgs84)
+        _pairs, layers = operations.affected(project, chosen, src, dst)
+    except Exception:  # noqa: BLE001 - the finding stands without the note
+        return ""
+    if math.hypot(east, north) < 0.5:
+        return ""
+    return tr("Choosing the first fix moves {n} layer(s) on the map by about {d} m towards the {way}. No file is "
+              "rewritten. Anything traced over imagery with the present operation will then sit that far off."
+              ).format(n=len(layers), d=f"{math.hypot(east, north):.1f}", way=operations.direction_text(east, north))
+
+
+def _missing_grid(layer, project, src, dst, centre_wgs84, wanted, here):
+    """The project asks for an operation whose grid is not on this computer."""
+    try:
+        running, _fallback = operations.engine_use(src, dst, project.transformContext(), centre_wgs84)
+    except Exception:  # noqa: BLE001
+        running = ""
+    other = next((o for o in here if o.proj == running), None) or \
+        next((o for o in here if running and operations.same_place(o.proj, running, src, dst, [centre_wgs84])), None)
+    grids = ", ".join(g["name"] for g in wanted.grids if not g["here"]) or "?"
+    text = tr("The project asks for «{n}», which needs the grid file {g}. It is not on this computer, so an "
+              "approximate operation is used instead.").format(n=wanted.name, g=grids)
+    if other is not None:
+        text += "\n" + tr("In use now: {n}").format(n=f"{other.name} ({operations.accuracy_text(other)})")
+    return Finding("datum", "warning", layer, tr("An approximate operation is in use"), text, [],
+                   {"missing": grids, "shifts": [], "spread_m": 0.0})
 
 
 def _op_label(s):
     """A transformation with its accuracy and where it is meant for: «name (±18 m, Saudi Arabia - onshore)»."""
-    facts = [f"±{s['accuracy']:g} m"] if s["accuracy"] and s["accuracy"] > 0 else []
-    if s.get("area"):
-        facts.append(s["area"].split(". ")[0].rstrip("."))
+    op = s["op"]
+    facts = [operations.accuracy_text(op)] if op.accuracy is not None and op.accuracy > 0 else []
+    if op.area:
+        facts.append(op.area.split(". ")[0].rstrip("."))
     return s["name"] + (f" ({', '.join(facts)})" if facts else "")
-
-
-def _engine_choice(src, dst, centre_wgs84, shifts, project):
-    """The candidate the engine uses when none is set: the one that lands where its own transform does, or ""."""
-    context = project.transformContext()
-    try:
-        p = QgsCoordinateTransform(WGS84, src, context).transform(QgsPointXY(*centre_wgs84))
-        p = QgsCoordinateTransform(src, dst, context).transform(p)
-        back = QgsCoordinateTransform(dst, WGS84, context).transform(p)
-    except QgsCsException:
-        return ""
-    return next((s["proj"] for s in shifts if _distance_m((back.x(), back.y()), s["lonlat"]) < 0.001), "")
 
 
 def transformation_shifts(src, dst, centre_wgs84, ops):
     """For each candidate operation: where the layer centre lands, and its offset in metres from the first."""
-    to_src = QgsCoordinateTransform(WGS84, src, QgsProject.instance().transformContext())
     try:
-        p_src = to_src.transform(QgsPointXY(*centre_wgs84))
+        x, y = operations.from_lonlat(src, *centre_wgs84)
     except QgsCsException:
         return []
     out = []
     ref = None
     for op in ops:
-        if not op.isAvailable:
-            continue
-        xf = QgsCoordinateTransform(src, dst, QgsProject.instance().transformContext())
-        xf.setCoordinateOperation(op.proj)
-        xf.setAllowFallbackTransforms(False)
         try:
-            p = xf.transform(p_src)
-            back = QgsCoordinateTransform(dst, WGS84, QgsProject.instance().transformContext()).transform(p)
-        except QgsCsException:
+            p = operations.transform(op, src, dst, x, y)
+            back = operations.to_lonlat(dst, p[0], p[1])
+        except Exception:  # noqa: BLE001 - an operation that cannot place this point
             continue
-        if ref is None:
-            ref = back
-        out.append({"name": op.name, "proj": op.proj, "accuracy": op.accuracy, "available": op.isAvailable,
-                    "area": op.areaOfUse, "lonlat": (back.x(), back.y()),
-                    "offset_m": _distance_m((ref.x(), ref.y()), (back.x(), back.y()))})
+        ref = ref or back
+        out.append({"name": op.name, "proj": op.proj, "accuracy": op.accuracy, "available": op.available,
+                    "area": op.area, "lonlat": back, "offset_m": math.hypot(*operations.offset(ref, back)), "op": op})
     return out
 
 
@@ -396,12 +423,16 @@ def apply_fix(fix, project=None, iface=None):
     if action == "project_crs":
         project.setCrs(QgsCoordinateReferenceSystem(fix["crs"]))
         return tr("The map now uses {c}.").format(c=_crs_label(fix["crs"]))
-    if action == "set_transform":
-        tc = project.transformContext()
-        tc.addCoordinateOperation(QgsCoordinateReferenceSystem(fix["src"]), QgsCoordinateReferenceSystem(fix["dst"]),
-                                  fix["proj"])
-        project.setTransformContext(tc)
-        return tr("Transformation chosen for {a} → {b}.").format(a=fix["src"], b=fix["dst"])
+    if action in ("set_transform", "undo_transform"):
+        src = fix.get("src_crs") or QgsCoordinateReferenceSystem(fix["src"])
+        dst = fix.get("dst_crs") or QgsCoordinateReferenceSystem(fix["dst"])
+        if action == "undo_transform":
+            token = operations.saved_token(project, src, dst)
+            if token is None:
+                return tr("There is nothing to undo.")
+            operations.undo(project, token)
+            return tr("The previous operation is back.")
+        return _choose(fix, project, src, dst, iface)
     if action == "select_null_island":
         ids = null_island_ids(lyr, project)
         lyr.selectByIds(ids)
@@ -413,6 +444,43 @@ def apply_fix(fix, project=None, iface=None):
             processing.execAlgorithmDialog("biruni:guesscrs", {"INPUT": lyr.id()} if lyr else {})
         return tr("Opened «What coordinate system is this?».")
     raise ValueError(action)
+
+
+def _choose(fix, project, src, dst, iface):
+    """Writes the chosen operation for every pair in use; the token for undoing it is left in the fix."""
+    layer = project.mapLayer(fix.get("layer", "")) if fix.get("layer") else None
+    place = operations.layer_place(layer) if layer is not None else None
+    every = operations.candidates(src, dst, [place] if place else [])
+    op = next((o for o in every if o.proj == fix["proj"]), None) or \
+        operations.Operation("proj:fix", fix["proj"], fix["proj"])
+    token = operations.pin(project, op, src, dst)
+    fix["undo"] = token
+    text = tr("Transformation chosen for {a} → {b}.").format(a=src.authid() or src.description(),
+                                                          b=dst.authid() or dst.description())
+    moved = tr("The operation of {n} layer(s) changed; on the map they moved {d} m. The numbers in the files did not "
+               "change.").format(n=token["layers"], d=f"{token['metres'] or 0:.1f}")
+    if iface is not None:
+        _offer_undo(iface, project, token, moved)
+    return text + " " + moved
+
+
+def _offer_undo(iface, project, token, text):
+    bar = iface.messageBar()
+    item = bar.createMessage(tr("Coordinates"), html.escape(text))
+    button = QPushButton(tr("Undo"))
+
+    def back(_checked=False):
+        try:
+            # only while this choice is still the project's: another project may be open by now
+            if any(r["key"] == token["key"] and (r["a"], r["b"]) == token["datums"] for r in record.rules(project)):
+                operations.undo(project, token)
+            bar.popWidget(item)
+        except Exception as error:  # noqa: BLE001 - called by Qt
+            bar.pushWarning(tr("Coordinates"), str(error))
+
+    button.clicked.connect(back)
+    item.layout().addWidget(button)
+    bar.pushWidget(item, Qgis.MessageLevel.Success, 0)
 
 
 def null_island_ids(layer, project=None):

@@ -295,7 +295,9 @@ if n_ops >= 2:
 else:
     print(f"     datum check skipped: {n_ops} transformation(s) available")
 riyadh = mem("Point", "EPSG:20438", [("POINT(674100 2733150)", [])])
-check(cd.datum_findings(riyadh, prj, (46.72, 24.71)) == [], "Riyadh: no transformation of another country offered")
+# Riyadh has Saudi Arabia's own set and the routes through the Saudi frames, and no other country's
+here = [s["name"] + s["area"] for fd in cd.datum_findings(riyadh, prj, (46.72, 24.71)) for s in fd.data["shifts"]]
+check(len(here) == 3 and all("Saudi Arabia" in s for s in here), "Riyadh: no transformation of another country offered")
 check(findings[0].severity == "error" and findings[-1].severity in ("info", "warning"), "most serious first")
 fix = next(fx for fx in next(fd for fd in findings if fd.kind == "metres_as_degrees").fixes
            if fx["action"] == "assign_crs" or fx["action"] == "guess")

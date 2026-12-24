@@ -138,8 +138,8 @@ RULES = [
          tr("A datum shift grid is missing"),
          tr("The best transformation between the two coordinate systems needs a grid file that is not "
             "installed, so a less accurate one was used (shifts of a few metres are possible)."),
-         tr("For survey work, open Settings → Options → Transformations, or use projected data in one datum. "
-            "For maps at city scale the difference is usually not visible."),
+         tr("For survey work, run «Why Don't My Layers Line Up?» to see which operation is used and how accurate "
+            "it is said to be, or use data in one datum. The difference can reach tens of metres."),
          "options",
          ["PROJ: proj_create_operations: grid egm96_15.gtx not found",
           "Cannot find proj.db", "Transformation grid 'ntv2_0.gsb' could not be found"]),
