@@ -9,6 +9,7 @@ from qgis.PyQt.QtCore import QLocale
 SETTING = "biruni/region"
 _WORLD = os.path.join(os.path.dirname(os.path.dirname(__file__)), "resources", "data", "world.gpkg")
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
+WIDE = 90   # degrees: wider than this is a picture of the world, not the user's area
 _countries_layer = None
 
 
@@ -41,7 +42,7 @@ def from_project(project=None):
     """Country under the centre of the project's data (all layers' combined extent)."""
     project = project or QgsProject.instance()
     ctx = project.transformContext()
-    extent = None
+    found = []      # (is a vector layer, extent in degrees)
     for lyr in project.mapLayers().values():
         if not lyr.isValid() or not lyr.crs().isValid() or lyr.extent().isNull():  # a single point is "empty"
             continue
@@ -51,13 +52,19 @@ def from_project(project=None):
             continue
         if not (-180 <= e.center().x() <= 180 and -90 <= e.center().y() <= 90):
             continue
-        if extent is None:
-            extent = QgsRectangle(e)
-        else:
+        found.append((isinstance(lyr, QgsVectorLayer), e))
+    # a world basemap or world map says nothing about where the work is: the user's own local data first
+    local = [(v, e) for v, e in found if e.width() <= WIDE and e.height() <= WIDE]
+    for group in ([e for v, e in local if v], [e for _v, e in local], [e for _v, e in found]):
+        if not group:
+            continue
+        extent = QgsRectangle(group[0])
+        for e in group[1:]:
             extent.combineExtentWith(e)
-    if extent is None:
-        return ""
-    return country_at(extent.center().x(), extent.center().y())
+        cc = country_at(extent.center().x(), extent.center().y())
+        if cc:
+            return cc
+    return ""
 
 
 def from_locale(name=None):
