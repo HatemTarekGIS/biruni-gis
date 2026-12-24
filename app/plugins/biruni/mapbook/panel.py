@@ -669,8 +669,9 @@ class MapBookPanel(QDockWidget):
         QApplication.restoreOverrideCursor()
         B.save_book(self.book, self.project, self.pages)
         msg = tr("Map book saved: {n} map pages, {links} page links.").format(n=res["pages"], links=res["links"])
-        if B.route_note(self.book):
-            msg += " " + B.route_note(self.book)
+        for note in (B.route_note(self.book), render.cut_note(res)):
+            if note:
+                msg += " " + note
         self.status.setText(msg + "\n" + path)
         if self.iface is not None:
             try:

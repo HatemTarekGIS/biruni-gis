@@ -165,6 +165,8 @@ class MapBook(BiruniAlgorithm):
                 sink.addFeature(f, QgsFeatureSink.Flag.FastInsert)
         feedback.pushInfo(tr("Map book saved: {n} map pages, {links} page links.").format(n=res["pages"],
                                                                                      links=res["links"]))
+        if render.cut_note(res):
+            feedback.pushWarning(render.cut_note(res))
         out = {self.OUTPUT: path, "PAGE_COUNT": res["pages"], "LINKS": res["links"], "FILES": res["files"]}
         if sid:
             out[self.PAGES] = sid

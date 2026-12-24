@@ -276,6 +276,14 @@ for p in pl:
     got = len(t.contents())
     tab_ok = tab_ok and got == len(want)
 check(tab_ok, "each page's table lists the blocks on that page")
+# a table that holds only some of the page's features says how many, on the page and in the result
+short = B.new_book(name="Short table", source="grid", scale=1000, paper="A4", orientation="landscape",
+                   table_layer=blocks.id(), table_fields=["code"], table_rows=1, lang="en")
+res1 = R.export_book(short, B.build(short, prj), os.path.join(OUT, "short.pdf"), prj, add_to_manager=False)
+said = [i.text() for i in res1["layout"].items() if hasattr(i, "text") and "(1 of " in i.text()]
+check(res1["cut"] and len(said) == len(res1["cut"]) and "Features" in said[0] and R.cut_note(res1),
+      f"cut tables are named: {res1['cut']} {said[:1]}")
+check(R.cut_note({"cut": {}}) == "", "whole tables say nothing")
 check(bl.index_entries and any(e["name"] == "طريق العليا" for e in bl.index_entries), "name index made by the "
                                                                                       "map book index tool")
 olaya = next(e for e in bl.index_entries if e["name"] == "طريق العليا")
