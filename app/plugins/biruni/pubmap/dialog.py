@@ -189,12 +189,15 @@ class PublishMapDialog(QDialog):
             chosen = kept.get(lyr.id())
             it.setCheckState(0, on if (chosen is not None or (not kept and (node is None or node.isVisible()))) else off)
             for f in build.fields_of(lyr):
-                text = f["title"] + ("  (" + tr("may hold personal data") + ")" if f["personal"] else "")
+                note = tr("marked personal") if f["locked"] else tr("may hold personal data")
+                text = f["title"] + ("  (" + note + ")" if f["personal"] else "")
                 ch = QTreeWidgetItem([text])
                 ch.setData(0, ROLE, f["name"])
                 ch.setData(0, ROLE + 1, f["personal"])
                 ch.setFlags(ch.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-                ch.setCheckState(0, on if (f["name"] in chosen if chosen is not None else not f["personal"]) else off)
+                ticked = f["name"] in chosen if chosen is not None else not f["personal"]
+                ch.setCheckState(0, on if ticked and not f["locked"] else off)
+                ch.setDisabled(f["locked"])
                 it.addChild(ch)
             self.tree.addTopLevelItem(it)
         if self.tree.topLevelItemCount() == 1:

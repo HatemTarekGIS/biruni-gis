@@ -9,6 +9,7 @@ from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox
                                  QVBoxLayout)
 
 from ..i18n import tr
+from ..share.columns import marked
 from . import core, disclose
 from .proof_ui import _why
 from .ui import PROOF, _bar, _dir, _remember, _vectors, _zoom
@@ -71,10 +72,14 @@ class ShareDialog(QDialog):
         lyr = self.current()
         if lyr is None:
             return
+        locked = {n.lower() for n in marked(lyr)}
         for n in core.field_names(lyr):
             it = QListWidgetItem(n)
             it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            it.setCheckState(Qt.CheckState.Unchecked)
+            it.setCheckState(Qt.CheckState.Checked if n in locked else Qt.CheckState.Unchecked)
+            if n in locked:
+                it.setFlags(it.flags() & ~Qt.ItemFlag.ItemIsEnabled)
+                it.setToolTip(tr("marked personal"))
             self.fields.addItem(it)
         self.only.setChecked(False)
         self.only.setEnabled(lyr.selectedFeatureCount() > 0)
@@ -87,7 +92,8 @@ class ShareDialog(QDialog):
         names = {n.lower() for n in names}
         for i in range(self.fields.count()):
             it = self.fields.item(i)
-            it.setCheckState(Qt.CheckState.Checked if it.text() in names else Qt.CheckState.Unchecked)
+            on = it.text() in names or not it.flags() & Qt.ItemFlag.ItemIsEnabled
+            it.setCheckState(Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
 
     def pick_cert(self, path=None):
         if path is None:

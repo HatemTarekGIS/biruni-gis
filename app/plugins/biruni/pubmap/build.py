@@ -16,7 +16,7 @@ from qgis.core import QgsProject, QgsRectangle, QgsVectorLayer
 
 from ..i18n import tr
 from ..mapservice import core as ms
-from ..share.columns import labels_allowed, legend_allowed
+from ..share.columns import labels_allowed, legend_allowed, published_fields
 from ..version import APP_NAME
 from . import pack
 
@@ -42,7 +42,9 @@ class BuildError(Exception):
 
 
 def fields_of(layer):
-    """The columns that can be published. -> [dict(index, name, title, personal)]"""
+    """The columns that can be published. -> [dict(index, name, title, personal, locked)]
+    personal: marked so by the user, or (with no mark) looks so. locked: marked, so it can never be chosen."""
+    from ..share.columns import marks
     from ..share.webmap import popup_fields
 
     out = [{"index": i, "name": layer.fields()[i].name(), "title": t, "personal": False}
@@ -58,9 +60,11 @@ def fields_of(layer):
             seen[k] += 1
             s = re.sub(r"[\s()-]", "", str(v))
             hits[k] += bool(_EMAIL.match(s) or _LONG_NUMBER.match(s))
+    mine = marks(layer)
     for k, d in enumerate(out):
-        d["personal"] = bool(_PERSONAL.search(d["name"]) or _PERSONAL.search(d["title"])
-                             or (seen[k] and hits[k] * 2 >= seen[k]))
+        looks = bool(_PERSONAL.search(d["name"]) or _PERSONAL.search(d["title"])
+                     or (seen[k] and hits[k] * 2 >= seen[k]))
+        d["personal"], d["locked"] = mine.get(d["name"], looks), mine.get(d["name"]) is True
     return out
 
 
@@ -107,7 +111,7 @@ def collect(layers, fields, project, say):
         if total > MAX_FEATURES:
             raise BuildError(tr("There are too many features for one map (the limit is {n}). Choose fewer layers, or "
                                 "filter them first.").format(n=f"{MAX_FEATURES:,}"))
-        chosen = set(fields.get(lyr.id(), ()))
+        chosen = set(published_fields(lyr, fields.get(lyr.id(), ())))
         avail = fields_of(lyr)
         # _collect() matches the display name or the real name: two columns may share a display name
         hide = [d["name"] for d in avail if d["name"] not in chosen]
@@ -123,7 +127,7 @@ def collect(layers, fields, project, say):
                             .format(name=lyr.name()))
         legend = [{"label": x.get("label") or "", "color": (x.get("style") or {}).get("fillColor")
                    or (x.get("style") or {}).get("color") or "#3388ff"} for x in d["legend"] or []]
-        if len(legend) > 1 and not legend_allowed(lyr, chosen):
+        if legend and not legend_allowed(lyr, chosen):
             legend = []
             warnings.append(tr("{name}: the colours follow a column that is not published, so the legend was left "
                                "out.").format(name=lyr.name()))

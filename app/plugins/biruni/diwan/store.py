@@ -594,9 +594,10 @@ class Diwan:
         return fid
 
     # -- converting --
-    def export(self, table, out_path, driver=None):
+    def export(self, table, out_path, driver=None, leave_out=()):
         """Write ``table`` to any vector format GDAL writes (by ``driver`` or the file extension), each feature
-        with its uid in a ``diwan_uid`` field, plus the sidecar out_path + '.diwan.json'. -> features written."""
+        with its uid in a ``diwan_uid`` field, plus the sidecar out_path + '.diwan.json'. ``leave_out``: columns that
+        are not written (bringing the copy back leaves them as they are). -> features written."""
         from osgeo import gdal, ogr
 
         gdal.UseExceptions()
@@ -617,10 +618,14 @@ class Diwan:
         dst = drv.CreateDataSource(out_path)
         sdefn = slyr.GetLayerDefn()
         dlyr = dst.CreateLayer(table, slyr.GetSpatialRef(), slyr.GetGeomType())
-        names = []
+        kept = []      # (column in the table, its name)
+        leave_out = {n.lower() for n in leave_out}
         for i in range(sdefn.GetFieldCount()):
+            name = sdefn.GetFieldDefn(i).GetName()
+            if name.lower() in leave_out:
+                continue
             dlyr.CreateField(sdefn.GetFieldDefn(i))
-            names.append(sdefn.GetFieldDefn(i).GetName())
+            kept.append((i, name))
         dlyr.CreateField(ogr.FieldDefn(UID_FIELD, ogr.OFTString))
         ddefn = dlyr.GetLayerDefn()
         uid_idx = ddefn.GetFieldIndex(UID_FIELD)
@@ -631,10 +636,10 @@ class Diwan:
             g = f.GetGeometryRef()
             if g is not None:
                 out.SetGeometry(g.Clone())
-            for i, n in enumerate(names):
+            for k, (i, n) in enumerate(kept):
                 j = ddefn.GetFieldIndex(n)
                 if j < 0 and len(n) > 10:            # a shapefile shortens long names
-                    j = i
+                    j = k
                 if j >= 0 and not f.IsFieldNull(i):
                     _set_value(out, j, _value(f, i))
             uid = ids.get(f.GetFID())

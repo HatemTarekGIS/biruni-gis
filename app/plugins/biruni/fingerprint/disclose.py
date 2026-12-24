@@ -18,6 +18,7 @@ from qgis.core import (QgsCoordinateTransformContext, QgsFeature, QgsFeatureRequ
                        QgsVectorFileWriter, QgsVectorLayer)
 
 from ..safe_files import sqlite_uri
+from ..share.columns import marked
 from . import core
 
 KIND = "biruni-shared"
@@ -49,7 +50,8 @@ def share(layer, hide, cert=None, index=0, only=None, feedback=None):
         t = core.build(layer, feedback=feedback, commit=True, sums=True)     # as a certificate is made
         name, index, made = layer.name(), 0, None
         layers = [core.code_part(core.certificate([(name, t)])["layers"][0])]
-    hide = {h.lower() for h in hide}
+    # a column marked personal stays out whatever was ticked
+    hide = {h.lower() for h in hide} | ({n.lower() for n in marked(layer)} & set(t.fields))
     if hide - set(t.fields):
         raise core.FingerprintError("fields missing: " + ", ".join(sorted(hide - set(t.fields))))
     shown = [n for n in t.fields if n not in hide]

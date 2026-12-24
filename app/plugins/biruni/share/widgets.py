@@ -99,11 +99,13 @@ class LayerColumns(QTreeWidget):
         self.blockSignals(True)
         try:
             for f in fields_of(lyr) if lyr is not None else ():
-                ch = QTreeWidgetItem([f["title"] + ("  (" + tr("may hold personal data") + ")" if f["personal"] else "")])
+                note = tr("marked personal") if f["locked"] else tr("may hold personal data")
+                ch = QTreeWidgetItem([f["title"] + ("  (" + note + ")" if f["personal"] else "")])
                 ch.setData(0, self.ID, f["name"])
                 ch.setData(0, self.PERSONAL, f["personal"])
                 ch.setFlags(ch.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                 ch.setCheckState(0, Qt.CheckState.Unchecked if f["personal"] else Qt.CheckState.Checked)
+                ch.setDisabled(f["locked"])      # the user marked it: it never leaves
                 it.addChild(ch)
         finally:
             self.blockSignals(False)

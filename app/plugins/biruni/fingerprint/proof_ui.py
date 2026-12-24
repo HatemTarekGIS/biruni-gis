@@ -25,6 +25,8 @@ def _why(e):
         "old certificate": tr("This certificate was made by an older version, without the boxes a proof needs: "
                               "make a new certificate of the layer."),
         "reach": tr("The certificate does not match the data."),
+        "personal": tr("This layer has columns marked personal, and this proof would show their values. Nothing was "
+                       "written. Make a shared copy without them instead."),
     }.get(s, s)
 
 

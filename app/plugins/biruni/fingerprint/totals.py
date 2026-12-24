@@ -14,6 +14,7 @@ import datetime as dt
 
 from qgis.core import QgsCoordinateReferenceSystem, QgsFeatureRequest, QgsGeometry, QgsRectangle, QgsUnitTypes, QgsWkbTypes
 
+from ..share.columns import marked
 from . import core
 
 KIND = "biruni-totals"
@@ -94,6 +95,8 @@ def prove_totals(layer, area, tolerance, cert=None, index=0, feedback=None):
         name, index, made = layer.name(), 0, None
         layers = [core.code_part({"name": name, "root": t.root, "reach": t.reach, "commit": t.commit,
                                   "sums": t.sums})]
+    if {n.lower() for n in marked(layer)} & {n.lower() for n in t.sum_fields}:
+        raise core.FingerprintError("personal")     # the totals and the edge squares carry every numeric column
     ar = _Area(area, tolerance, t.step)
     edge = {}           # leaf key -> fids whose own box crosses the edge
 

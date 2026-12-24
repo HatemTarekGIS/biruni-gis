@@ -364,12 +364,13 @@ class MapService(QObject):
             v = QgsExpression(lyr.displayExpression()).evaluate(ctx)
             title = "" if v is None else _text(v)
         attrs = []
+        allowed = self.scope.shown_columns(lyr)
         formatters = QgsApplication.fieldFormatterRegistry()
         for idx, field in enumerate(lyr.fields()):
             if len(attrs) == MAX_FIELDS:
                 break
             setup = lyr.editorWidgetSetup(idx)
-            if setup.type() == "Hidden" or not self.scope.column(lyr, field.name()):
+            if setup.type() == "Hidden" or field.name() not in allowed:
                 continue
             value = f.attribute(idx)
             if isinstance(value, (bytes, bytearray, QByteArray)):
