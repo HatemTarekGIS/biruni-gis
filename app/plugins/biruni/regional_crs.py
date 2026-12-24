@@ -15,6 +15,8 @@ import sqlite3
 
 from qgis.core import QgsCoordinateReferenceSystem, QgsProjUtils, QgsRectangle
 
+from .safe_files import sqlite_uri
+
 # ---- the catalogue ----------------------------------------------------------------------------
 CAPE_FOOT = 0.3148584          # metres (Clarke's Cape foot - South African SG diagrams)
 GOLD_COAST_FOOT = 0.3047997    # metres (Ghana National Grid - built into EPSG:2136)
@@ -279,7 +281,7 @@ def pattern_codes(pattern):
     db = proj_db()
     if db:
         try:
-            con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+            con = sqlite3.connect(sqlite_uri(db), uri=True)
             try:
                 for code, name in con.execute("SELECT code, name FROM projected_crs WHERE auth_name='EPSG' AND "
                                               "deprecated=0 AND name LIKE ? ORDER BY code", (pattern,)):

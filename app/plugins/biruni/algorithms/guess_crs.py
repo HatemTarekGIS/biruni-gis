@@ -16,6 +16,7 @@ from qgis.PyQt.QtCore import QMetaType
 from .. import regional_crs
 from ..extent_check import has_place
 from ..i18n import lang, tr
+from ..safe_files import sqlite_uri
 from ..smart_table import normalise_text
 from .base import BiruniAlgorithm
 
@@ -152,7 +153,7 @@ def _base_codes(location=None):
     if db is None:
         return codes
     try:
-        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        con = sqlite3.connect(sqlite_uri(db), uri=True)
     except sqlite3.Error:
         return codes
     try:

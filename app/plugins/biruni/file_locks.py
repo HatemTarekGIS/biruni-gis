@@ -16,6 +16,7 @@ from ctypes import wintypes
 from qgis.core import QgsProviderRegistry
 
 from .i18n import tr
+from .safe_files import sqlite_uri
 
 MAX_FILES = 3000            # a File Geodatabase can hold thousands of files; the Restart Manager takes them all
 SQLITE_SUFFIXES = ("-wal", "-shm", "-journal")
@@ -252,7 +253,7 @@ def lock_files(path):
 def sqlite_busy(path):
     """True when another connection is writing to the GeoPackage/SQLite file right now."""
     try:
-        con = sqlite3.connect(f"file:{path}?mode=rw", uri=True, timeout=0.2)
+        con = sqlite3.connect(sqlite_uri(path, "rw"), uri=True, timeout=0.2)
     except sqlite3.Error:
         return False
     try:

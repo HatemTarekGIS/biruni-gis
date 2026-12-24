@@ -17,6 +17,7 @@ import sqlite3
 from qgis.core import (QgsCoordinateTransformContext, QgsFeature, QgsFeatureRequest, QgsFields, QgsGeometry,
                        QgsVectorFileWriter, QgsVectorLayer)
 
+from ..safe_files import sqlite_uri
 from . import core
 
 KIND = "biruni-shared"
@@ -116,7 +117,7 @@ def write(layer, doc, keep, shown, path):
 def read(path):
     """[(layer name, document)] of a shared copy; [] when it is not one."""
     try:
-        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+        con = sqlite3.connect(sqlite_uri(path), uri=True, timeout=5)
         try:
             rows = con.execute(f"SELECT layer, doc FROM {TABLE}").fetchall()
         finally:

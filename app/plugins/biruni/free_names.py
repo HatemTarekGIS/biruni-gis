@@ -20,10 +20,10 @@ def free_table(gpkg, name):
     if not os.path.exists(gpkg):
         return name
     import sqlite3
-    from pathlib import Path
+    from .safe_files import sqlite_uri
 
     try:
-        con = sqlite3.connect(Path(gpkg).resolve().as_uri() + "?mode=ro", uri=True, timeout=10)
+        con = sqlite3.connect(sqlite_uri(gpkg), uri=True, timeout=10)
         try:
             taken = {str(r[0]).lower() for r in con.execute("select name from sqlite_master")}
         finally:

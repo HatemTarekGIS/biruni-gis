@@ -21,6 +21,8 @@ import statistics
 from qgis.core import (QgsCoordinateTransform, QgsDistanceArea, QgsFeature, QgsFeatureRequest, QgsGeometry, QgsPointXY,
                        QgsProject, QgsProviderRegistry, QgsRectangle, QgsSpatialIndex, QgsVectorLayer, QgsWkbTypes)
 
+from ..safe_files import sqlite_uri
+
 FORMAT = 1
 KIND = "biruni-spatial-rules"
 PROP = "biruni/georules"
@@ -340,7 +342,7 @@ def document(layer, rules):
 
 def _gpkg_read(path, name):
     try:
-        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+        con = sqlite3.connect(sqlite_uri(path), uri=True, timeout=5)
         try:
             row = con.execute(f"SELECT rules FROM {TABLE} WHERE layer=?", (name,)).fetchone()
         finally:

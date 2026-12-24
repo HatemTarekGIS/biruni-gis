@@ -18,6 +18,7 @@ import warnings
 import xml.etree.ElementTree as ET
 import zipfile
 import zlib
+from urllib.parse import quote
 
 MAX_TOTAL = 2 * 1024 ** 3
 MAX_FILES = 20000
@@ -31,6 +32,14 @@ QT_ALLOCATION_MB = 512
 
 class UnsafeFile(ValueError):
     """A file that is not opened because of what it asks for (the reason is in the message)."""
+
+
+def sqlite_uri(path, mode="ro"):
+    """The address for ``sqlite3.connect(..., uri=True)``. A path put into ``file:{path}`` as it is breaks at ``#``,
+    ``?`` and ``%``: the database then opens empty or not at all, and a backup made from it is empty (L14-01)."""
+    p = os.path.abspath(path).replace("\\", "/")
+    # a network path keeps its two slashes after an empty host ("file:////server/share"): SQLite refuses a host name
+    return "file://" + ("" if p.startswith("/") else "/") + quote(p, safe="/:") + "?mode=" + mode
 
 
 # ---- ZIP -----------------------------------------------------------------------------------------------------------

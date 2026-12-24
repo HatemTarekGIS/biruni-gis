@@ -16,7 +16,6 @@ import re
 import sqlite3
 import time
 from bisect import bisect_left
-from pathlib import Path
 
 from qgis.core import (Qgis, QgsApplication, QgsFeature, QgsFeatureRequest, QgsField, QgsMessageLog, QgsProject,
                        QgsProviderRegistry, QgsSettings, QgsVectorLayer)
@@ -25,6 +24,7 @@ from qgis.PyQt.QtWidgets import QApplication, QPushButton
 
 from .edit_journal import _field_dict, _field_from
 from .i18n import tr
+from .safe_files import sqlite_uri
 from .version import APP_NAME
 
 SETTING = "biruni/column-keep/on"
@@ -467,7 +467,7 @@ def _confirmed(path):
 
 
 def _open_ro(path):
-    return sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True, timeout=5)
+    return sqlite3.connect(sqlite_uri(path), uri=True, timeout=5)
 
 
 def _int_list(v, limit):

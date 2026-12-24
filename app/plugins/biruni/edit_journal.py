@@ -35,6 +35,8 @@ from qgis.core import (QgsFeature, QgsField, QgsGeometry, QgsProject, QgsProvide
                        QgsVectorLayer)
 from qgis.PyQt.QtCore import QDate, QDateTime, QMetaType, QObject, Qt, QTime, QTimer
 
+from .safe_files import sqlite_uri
+
 ENABLED_KEY = "biruni/autosave/edit-journal"
 QUIET_MS = 3_000        # write this long after the last change ...
 MAX_WAIT_S = 15.0       # ... but at least this often while editing goes on
@@ -287,7 +289,7 @@ def read_journal(path):
     if not path or not os.path.exists(path):
         return []
     try:
-        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=2)
+        con = sqlite3.connect(sqlite_uri(path), uri=True, timeout=2)
     except sqlite3.Error:
         return []
     try:
@@ -315,7 +317,7 @@ def read_journal(path):
 
 def journal_session(path):
     try:
-        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=2)
+        con = sqlite3.connect(sqlite_uri(path), uri=True, timeout=2)
         try:
             row = con.execute("SELECT value FROM meta WHERE key='session'").fetchone()
             return row[0] if row else ""

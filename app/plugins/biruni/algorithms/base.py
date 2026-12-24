@@ -1,6 +1,6 @@
 import time
 
-from qgis.core import QgsProcessingAlgorithm
+from qgis.core import QgsProcessingAlgorithm, QgsProcessingException
 from qgis.PyQt.QtCore import QCoreApplication, QEventLoop, QThread
 
 from ..i18n import tr
@@ -47,6 +47,65 @@ class BiruniAlgorithm(QgsProcessingAlgorithm):
 
     def createInstance(self):  # noqa: N802
         return type(self)()
+
+    # An output that is one of the inputs erases it before it is read (D-09, L17-01). Asked twice: the dialog and
+    # processing.run call checkParameterValues, a model calls only prepareAlgorithm.
+    def checkParameterValues(self, parameters, context):  # noqa: N802
+        ok, msg = super().checkParameterValues(parameters, context)
+        if ok:
+            msg = same_file_message(self, parameters, context)
+            ok = not msg
+        return ok, msg
+
+    def prepareAlgorithm(self, parameters, context, feedback):  # noqa: N802
+        msg = same_file_message(self, parameters, context)
+        if msg:
+            raise QgsProcessingException(msg)
+        return super().prepareAlgorithm(parameters, context, feedback)
+
+
+def _output_address(value):
+    """The address a destination parameter was given ("" for a temporary one)."""
+    from qgis.core import QgsProcessingOutputLayerDefinition, QgsProperty
+
+    if isinstance(value, QgsProcessingOutputLayerDefinition):
+        value = value.sink
+    if isinstance(value, QgsProperty):
+        value = value.staticValue()
+    return value if isinstance(value, str) else ""
+
+
+def _input_addresses(alg, definition, parameters, context):
+    """The files an input parameter names: layers, lists of layers, plain files."""
+    kind, name = definition.type(), definition.name()
+    if parameters.get(name) in (None, ""):
+        return []
+    if kind == "file":
+        return [alg.parameterAsFile(parameters, name, context)]
+    if kind == "multilayer":
+        return [lyr.source() for lyr in alg.parameterAsLayerList(parameters, name, context) or ()]
+    if kind in ("source", "vector", "raster", "layer", "mesh", "pointcloud", "maplayer"):
+        lyr = alg.parameterAsLayer(parameters, name, context)
+        return [lyr.source()] if lyr is not None else []
+    return []
+
+
+def same_file_message(alg, parameters, context):
+    """The reason this run would erase its own input, or ""."""
+    from .. import safe_write
+
+    outputs, inputs = [], []
+    for d in alg.parameterDefinitions():
+        if d.isDestination():
+            if d.type() != "folderDestination":
+                outputs.append(_output_address(parameters.get(d.name())))
+        else:
+            inputs += _input_addresses(alg, d, parameters, context)
+    try:
+        safe_write.refuse_same([o for o in outputs if o], [i for i in inputs if i])
+    except safe_write.SameData as e:
+        return str(e)
+    return ""
 
 
 def ellipsoid_of(context, crs=None):

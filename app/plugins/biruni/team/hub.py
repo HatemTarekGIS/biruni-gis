@@ -36,6 +36,7 @@ from http.server import BaseHTTPRequestHandler
 from qgis.PyQt.QtCore import QObject, QTimer, pyqtSignal
 
 from ..local_server import ExclusiveServer
+from ..safe_files import sqlite_uri
 from ..secure import crypto
 from . import area, features, lww, merge, peer, rules, wire
 
@@ -1238,7 +1239,7 @@ class Hub(QObject):
             path = lyr.dataProvider().dataSourceUri().split("|")[0]
             if path not in sources:
                 name = f"{len(sources) + 1}_{os.path.basename(path)}"
-                src = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+                src = sqlite3.connect(sqlite_uri(path), uri=True)
                 dst = sqlite3.connect(os.path.join(folder, name))
                 src.backup(dst)
                 dst.execute("PRAGMA journal_mode=DELETE")
@@ -1360,7 +1361,7 @@ class Hub(QObject):
             if path in done:
                 continue
             done.add(path)
-            src = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+            src = sqlite3.connect(sqlite_uri(path), uri=True)
             dst = sqlite3.connect(os.path.join(dest, os.path.basename(path)))
             src.backup(dst)
             dst.close()
