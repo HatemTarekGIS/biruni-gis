@@ -35,7 +35,7 @@ from ..safe_write import clear_owned, read_marker, write_small
 from ..i18n import tr
 from ..version import APP_NAME
 from .styles import geometry_kind
-from .webmap import _layer_data, export_web_map, file_size_mb
+from .webmap import BASEMAPS, _layer_data, export_web_map, file_size_mb
 
 SIZE_LIMIT_MB = 25           # inline pages above this are slow to open
 MANIFEST = ".biruni-site.json"     # the files the last publish wrote, with their digests
@@ -309,7 +309,7 @@ def _tiles_site(layers, out_dir, index, title, project, max_zoom, basemap="osm",
                     "attribution": om.OSM_ATTRIBUTION}
     assets = om.copy_web_assets(out_dir, basemap=base is not None)
     payload = {"title": title, "layers": entries, "bounds": bounds, "rtl": i18n.is_rtl(),
-               "basemap": base, "online": basemap != "none" and base is None,
+               "basemap": base, "online": BASEMAPS.get(basemap, BASEMAPS["osm"]) if base is None else None,
                "fontFaces": om.font_faces(), "osm": om.OSM_ATTRIBUTION,
                "text": {"layers": tr("Layers"), "made": tr("Made with {app}").format(app=APP_NAME),
                         "basemap": tr("Basemap"),
@@ -360,8 +360,8 @@ if (D.basemap) {
   style.sources.basemap = {type: "vector", url: "pmtiles://" + base + D.basemap.file, attribution: D.basemap.attribution};
   style.layers = D.basemap.layers;
 } else if (D.online) {
-  style.sources.osm = {type: "raster", tileSize: 256, maxzoom: 19,
-    tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"], attribution: D.osm};
+  style.sources.osm = {type: "raster", tileSize: 256, maxzoom: D.online.maxZoom,
+    tiles: [D.online.url], attribution: D.online.attribution};
   style.layers.push({id: "osm", type: "raster", source: "osm"});
 }
 const map = new maplibregl.Map({container: "map", style: style, center: [0, 20], zoom: 2});

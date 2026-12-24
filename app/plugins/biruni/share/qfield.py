@@ -17,6 +17,7 @@ Return: the field folder (or its GeoPackage, or a ZIP of it) is compared with
         saving.
 """
 import hashlib
+import filecmp
 import json
 import math
 import os
@@ -25,6 +26,7 @@ import tempfile
 import zipfile
 from dataclasses import dataclass, field
 from datetime import datetime
+from urllib.parse import unquote
 
 from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsEditorWidgetSetup, QgsFeature,
                        QgsFeatureRequest, QgsField, QgsFields, QgsGeometry, QgsProject, QgsProviderRegistry,
@@ -166,6 +168,14 @@ def online_basemaps(project):
             if isinstance(lyr, QgsRasterLayer) and lyr.providerType() in ONLINE_PROVIDERS]
 
 
+def _refuse_bulk_osm(layers):
+    """OpenStreetMap's tile servers forbid downloading areas in advance: say so instead of doing it."""
+    if any("tile.openstreetmap.org" in unquote(lyr.source()).lower() for lyr in layers):
+        raise ValueError(tr("OpenStreetMap does not allow its map tiles to be downloaded for offline use. Nothing was "
+                            "written. Make the copy without the offline basemap, or remove the OpenStreetMap layer "
+                            "and use a basemap that allows it."))
+
+
 def data_extent(project):
     """Combined extent of the project's vector layers, in lon/lat."""
     wgs = QgsCoordinateReferenceSystem("EPSG:4326")
@@ -221,6 +231,7 @@ def package_for_qfield(project, out_dir, extent=None, basemap_zoom=None, feedbac
     if basemap_zoom:  # check before anything is written
         if not online_basemaps(project):
             raise ValueError(tr("The project has no online basemap to take offline."))
+        _refuse_bulk_osm(online_basemaps(project))
         area = extent or data_extent(project)
         if area is None:
             raise ValueError(tr("The project has no data to take the extent from."))
@@ -333,14 +344,24 @@ def _package(project, clone, folder, gpkg, qgz, extent, area, basemap_zoom, feed
 
 
 def _copy_with_sidecars(path, dest_dir):
+    """Copy a raster and its side files; -> the copy. Another folder's file of the same name keeps its own copy."""
     src_dir, fname = os.path.split(path)
-    stem = os.path.splitext(fname)[0]
-    for f in os.listdir(src_dir):
-        if f == fname or f.startswith(stem + "."):
-            target = os.path.join(dest_dir, f)
-            if not os.path.exists(target):
-                shutil.copy2(os.path.join(src_dir, f), target)
-    return os.path.join(dest_dir, fname)
+    stem, ext = os.path.splitext(fname)
+    parts = [f for f in os.listdir(src_dir) if f == fname or f.startswith(stem + ".")]
+
+    def same(a, b):
+        return os.path.getsize(a) == os.path.getsize(b) and filecmp.cmp(a, b, shallow=False)
+
+    new, k = stem, 2
+    while True:
+        targets = [(os.path.join(src_dir, f), os.path.join(dest_dir, new + f[len(stem):])) for f in parts]
+        if all(not os.path.exists(t) or same(s, t) for s, t in targets):    # free, or this very raster again
+            break
+        new, k = f"{stem}_{k}", k + 1
+    for s, t in targets:
+        if not os.path.exists(t):
+            shutil.copy2(s, t)
+    return os.path.join(dest_dir, new + ext)
 
 
 MAX_TILES = 20000
@@ -369,6 +390,7 @@ def render_basemap(project, layers, extent, zoom, out_file, feedback=None, max_t
     algorithm blocks when it runs in the main thread)."""
     import sqlite3
 
+    _refuse_bulk_osm(layers)
     from qgis.core import QgsMapRendererCustomPainterJob, QgsMapSettings
     from qgis.PyQt.QtCore import QBuffer, QByteArray, QIODevice, QSize
     from qgis.PyQt.QtGui import QColor, QImage, QPainter
