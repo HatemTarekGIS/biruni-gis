@@ -77,7 +77,7 @@ except ValueError:
 
 # ---- row by row -------------------------------------------------------------------------------------------------------
 BAD = {model.BOOL: (1, 0, "true", None, [], {}), model.INT: (True, "5", 2.5, 1e999, -5, 10 ** 12, None, [1]),
-       model.CHOICE: ("zz", True, 99, None, [], {"a": 1}),
+       model.FLOAT: (True, "5", None, -10 ** 12, 10 ** 12, [1]), model.CHOICE: ("zz", True, 99, None, [], {"a": 1}),
        model.TEXT: (5, None, "x" * 81, "a\u202eb", "a\x00b", "a\nb", "\ud800", "C:\\Windows", "\\\\host\\x",
                     "file:///x", "a@b", ["a"]),
        model.FONT: (5, "No Such Font", "C:\\f.ttf", "a\u2066"),

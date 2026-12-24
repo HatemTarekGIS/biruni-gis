@@ -232,7 +232,7 @@ from biruni.project_ui import ask  # noqa: E402
 target = os.path.join(shared, "from_window")
 dialog = office_ui.ExportDialog(None, plug)
 dialog._ask_path = lambda: target
-check(dialog.table.topLevelItemCount() == 3 + dialog.summary.count, "the export shows every row of the file")
+check(dialog.table.topLevelItemCount() == 2 + dialog.summary.count, "the export shows every row of the file")
 check(dialog.raw.toPlainText() == dialog.summary.data.decode("utf-8"), "and the file itself")
 dialog.name_edit.setText("C:\\nope")
 check(not dialog.save_button.isEnabled() and dialog.summary is None, "a path as office name cannot be saved")

@@ -35,7 +35,7 @@ def value_text(row, value):
     if row.kind in (model.CRS_LIST, model.SCALES):
         return _latin(", ".join(value)) if value else tr("(none)")
     if value == "":
-        return tr("(empty)")
+        return tr("The engine's choice") if row.kind == model.FONT else tr("(empty)")
     if row.kind in (model.TEXT, model.FONT):
         return _FSI + str(value) + _END
     text = _latin(value)
@@ -117,9 +117,8 @@ class ExportDialog(KitDialog):
         import json
 
         content = json.loads(self.summary.data)
-        head = ((tr("Office name"), _FSI + content["office"] + _END), (tr("Date"), _latin(content["made"])),
-                (tr("Biruni version"), _latin(content["biruni"])))
-        for name, shown in head:
+        # the office's name is in the field above; the date and the version are the rest of the file
+        for name, shown in ((tr("Date"), _latin(content["made"])), (tr("Biruni version"), _latin(content["biruni"]))):
             self.table.addTopLevelItem(QTreeWidgetItem([name, shown]))
         for row_id, value in content["rows"].items():
             row = registry.row(row_id)
