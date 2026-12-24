@@ -293,7 +293,7 @@ function dayTx(mode,fn){return dayDb().then(d=>new Promise(res=>{if(!d){res(null
 function dayQueue(fn){DAY.q=DAY.q.then(fn).catch(()=>{});return DAY.q}
 /* ---- a photo was kept (the seam in the capture code) ---- */
 function dayRow(m,room){const num=v=>typeof v==='number'&&isFinite(v),t=num(+m.t)?+m.t:Date.now();
- const r={id:String(m.id),room:String(room||''),t:t,tu:(m.tu===1||m.tu===true)?1:0,dt:null,d:'',
+ const r={id:String(m.id),room:String(room||''),t:t,tu:(m.tu===1||m.tu===true)?1:0,dt:num(m.dt)?m.dt:null,d:'',
   lat:num(m.lat)&&num(m.lon)?m.lat:null,lon:num(m.lat)&&num(m.lon)?m.lon:null,acc:num(m.acc)?Math.round(m.acc*10)/10:null,
   k:String(m.kind||'').slice(0,40),nt:String(m.note||'').slice(0,80),j:'',st:0,pv:0,why:'',at:NOW(),a2:0,bf:0};
  try{const w=m.ws;if(w&&typeof w==='object'&&w.v===1){r.ps=1;r.er=num(w.r)&&w.r>=0?Math.round(w.r*10)/10:null;r.sk=Number.isInteger(w.k)&&w.k>=0&&w.k<=6?w.k:null}}catch(e){}
@@ -345,7 +345,7 @@ async function dayBackfill(){try{if(!await dayDb()||typeof db==='undefined'||!db
   if(!x&&typeof mem!=='undefined'&&mem)x=mem.find(y=>y&&String(y.id)===k)||null;
   if(!x||x.carried||x.cap||!x.meta||String(k).indexOf('js')===0&&x.meta.cs)continue;
   const m=x.meta||{},st=typeof x.st==='number'?x.st:0,num=v=>typeof v==='number'&&isFinite(v),t=num(+m.t)?+m.t:(num(x.t0)?x.t0:(x.at||Date.now()));
-  const r={id:String(k),room:String(x.room||''),t:t,tu:(x.tu||m.tu)?1:0,dt:null,d:'',lat:num(m.lat)&&num(m.lon)?m.lat:null,lon:num(m.lat)&&num(m.lon)?m.lon:null,
+  const r={id:String(k),room:String(x.room||''),t:t,tu:(x.tu||m.tu)?1:0,dt:num(m.dt)?m.dt:null,d:'',lat:num(m.lat)&&num(m.lon)?m.lat:null,lon:num(m.lat)&&num(m.lon)?m.lon:null,
    acc:num(m.acc)?Math.round(m.acc*10)/10:null,k:String(m.kind||'').slice(0,40),nt:String(m.note||'').slice(0,80),j:'',st:st,
    pv:(st===0&&x.prevSent)?1:0,why:String(x.why||'').slice(0,200),at:x.at||NOW(),a2:(st===2||st===3)?(x.at||NOW()):0,bf:1};
   try{const w=m.ws;if(w&&typeof w==='object'&&w.v===1){r.ps=1;r.er=num(w.r)&&w.r>=0?Math.round(w.r*10)/10:null;r.sk=Number.isInteger(w.k)&&w.k>=0&&w.k<=6?w.k:null}}catch(e){}

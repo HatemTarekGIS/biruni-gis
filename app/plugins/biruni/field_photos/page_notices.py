@@ -22,8 +22,8 @@ that something changed (`ap`, see refAp) send them all at once.
 CSS = (
     ".ntcol{flex:1;min-width:0;overflow-wrap:anywhere}"
     ".banner.row.nt{flex-wrap:wrap}.banner.row.nt .ntcol{flex:1 1 220px}"
-    ".banner.red.nt .ghost{border-color:var(--poor);color:var(--poor);flex:none;min-height:40px}"
-    ".banner.amber.nt .ghost{border-color:var(--fair);color:var(--fair);flex:none;min-height:40px}"
+    ".banner.red.nt .ghost{border-color:var(--poor);color:var(--poor);flex:none;min-height:44px}"
+    ".banner.amber.nt .ghost{border-color:var(--fair);color:var(--fair);flex:none;min-height:44px}"
 )
 
 HTML = (
@@ -32,6 +32,7 @@ HTML = (
     '<div class="banner red row nt hide" id="refWarn" role="status"><div class="ntcol" id="refText"></div>'
     '<button class="ghost" id="refBtn" type="button"></button></div>'
     '<div class="banner amber hide" id="fullWarn" role="status"></div>'
+    '<div class="banner amber hide" id="clockWarn" role="status"></div>'
     '<div class="sheet hide" id="capRmSheet"><div class="panel"><div class="grab"></div>'
     '<div class="cpath" id="capRmTitle"></div><div class="dstate" id="capRmBody"></div>'
     '<button class="primary cfin" id="capRmKeep" type="button"></button>'
@@ -41,7 +42,7 @@ HTML = (
 JS = r"""/* ---- one notice per problem, and refused items asked again (see page_notices.py) ---- */
 var NT={loc:0,fixAt:0,watch:null,perm:false,full:false,fullN:0,fullUntil:0,blk:false,nRef:0,nPerm:0,why:'',refRoom:null,refBusy:false};
 (function ntPlace(){let after=$('st');if(!after)return;
- for(const id of ['locWarn','refWarn','fullWarn']){const e=$(id);if(e){after.parentNode.insertBefore(e,after.nextSibling);after=e}}})();
+ for(const id of ['locWarn','refWarn','fullWarn','clockWarn']){const e=$(id);if(e){after.parentNode.insertBefore(e,after.nextSibling);after=e}}})();
 /* a text of the office inside a sentence of this page keeps its own direction */
 function ntIso(s){return '\u2068'+s+'\u2069'}
 
@@ -50,6 +51,12 @@ function ntLink(){if(typeof KEYB==='undefined'||window.__pv)return '';   /* the 
  if(typeof hasBridgeKey==='function'&&!hasBridgeKey())return 'nokey';
  return window.isSecureContext&&window.RTCPeerConnection?'':'insecure'}
 function ntBlocked(){refLoad();return NT.blk}
+
+/* ---- the clock: photos are corrected (server.py, putItem); the surveyor is told so it gets set right ---- */
+function ntClock(){const e=$('clockWarn');if(!e)return;
+ const off=typeof SKEW_OK==='boolean'&&SKEW_OK&&Math.abs(SKEW)>300000,t=off?(T.clockOff||''):'';
+ if(e.textContent!==t)e.textContent=t;e.classList.toggle('hide',!off)}
+setInterval(ntClock,5000);
 
 /* ---- the location ---- */
 function ntLocText(c){
@@ -160,6 +167,8 @@ function ntLabel(){ntLoc();ntFull()}
 def texts(tr):
     return {
         "tryAgain": tr("Try again"),
+        "clockOff": tr("The clock of this phone is wrong. The time of your photos is corrected. "
+                       "Set the phone to set its date and time automatically."),
         "noLink": tr("Not linked"),
         "chipBlocked": tr("Not accepted"),
         "keptBlocked": tr("Saved on the phone. The office does not accept this phone now."),

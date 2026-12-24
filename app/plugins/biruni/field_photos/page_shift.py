@@ -214,7 +214,7 @@ async function appStart(resume){const rt=await appRt();if(!rt)return false;
  if(!r||!r.ok){const e=r&&r.err;if(e==='hidden'){shiftDraw();return false}   /* the app was not in front: nothing to say, the next tap works */
  toast(e==='notify'?(T.shiftNeedNotify||''):e==='location'?(T.shiftNeedLocation||''):(T.shiftAppFail||''));
   shiftDraw();return false}
- APP.mode=mode;APP.sendOn=!!(sd&&r.send===true);APP.sendSig=APP.sendOn?sd.tun+'|'+sd.to.join(','):'';
+ APP.mode=mode;APP.polSig=appPolSig(mode,l);APP.sendOn=!!(sd&&r.send===true);APP.sendSig=APP.sendOn?sd.tun+'|'+sd.to.join(','):'';
  Object.assign(SHIFT,{app:true,on:true,interrupted:false,paused:false,sh:sh,kind:APP.sendOn?o.kind:'person',native:false,st:'',wait:0,okAt:0,
   walk:wantWalk&&r.walk===true,fc:null,wn:0});
  if(SHIFT.walk)SHIFT.st='q';   /* a walk shift says what it is doing from the first moment */
@@ -382,12 +382,18 @@ function shiftStop(why){if(!SHIFT.on&&!SHIFT.interrupted)return;
  try{if(SHIFT.lock)SHIFT.lock.release()}catch(e){}SHIFT.lock=null;
  if(typeof wake==='function'&&typeof started!=='undefined'&&started)wake();
  shiftDim(false);shiftWarn('');const nb=$('shiftNote');if(nb)nb.classList.add('hide');shiftDraw()}
+function appPolSig(m,l){return JSON.stringify([m,(l&&l.hours)||[],(l&&l.tz)||0])}
 /* the policy decides: outside the work hours (or consent withdrawn) the shift pauses, and resumes by itself */
 function shiftPolicyTick(now){if(!SHIFT.on)return;
- if(SHIFT.app){   /* the app keeps the hours and the 12 h itself; the page passes on consent and mode changes */
-  const m=typeof plMode==='function'?plMode():'off';
-  if(!shiftAllowed()){if(plWhy()==='consent')shiftStop('consent');return}
-  if(m!==APP.mode){APP.mode=m;const v=typeof plGet==='function'?plGet():null,l=v&&v.lst;
+ if(SHIFT.app){   /* the app keeps the hours and the 12 h itself; the page passes on consent and policy changes */
+  const v=typeof plGet==='function'?plGet():null,l=v&&v.lst,raw=l?plRawMode(l):'off';
+  let m=typeof plMode==='function'?plMode():'off';
+  if(!shiftAllowed()){
+   /* new hours that need a consent not given end the shift, whether this moment is inside them or not */
+   if((l&&!plHasConsent(l,raw))||plWhy()==='consent'){shiftStop('consent');return}
+   m=raw}   /* only outside the hours: the app pauses by itself, once it has them */
+  const sig=appPolSig(m,l);
+  if(sig!==APP.polSig){APP.polSig=sig;APP.mode=m;
    appCall('shiftPolicy',{mode:m,hours:(l&&Array.isArray(l.hours))?l.hours:[],tz:(l&&typeof l.tz==='number')?l.tz:0})}
   appSendSync().catch(()=>{});
   return}

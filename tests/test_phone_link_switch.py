@@ -112,6 +112,20 @@ def l(k, pin=None, extra=""):
     return f"{BASE}#k={k}" + (f"&i={pin}" if pin else "") + f"&l=en&p=2&c=2{extra}"
 
 
+# 0. a page that has no link yet takes the first one handed to it (the app's ev:link) and starts with it
+ready = []
+page.loadFinished.connect(ready.append)
+page.setHtml(csp_page, QUrl(BASE))
+wait(lambda: bool(ready), 20)
+page.loadFinished.disconnect(ready.append)
+wait(lambda: js("typeof linkFromApp==='function'&&typeof KEYB==='string'") is True, 15)
+js("localStorage.clear();1")
+js(f"linkFromApp({json.dumps(l(k1, p1))});1")
+wait(lambda: False, 1.5)
+load(BASE)
+check(js("KEYB") == k1, "the first link handed to a page without one is taken, and the page starts with it")
+js("localStorage.clear();1")
+
 # 1. the first link is adopted
 check(load(l(k1, p1)), "the page opens with the first link")
 s = state()

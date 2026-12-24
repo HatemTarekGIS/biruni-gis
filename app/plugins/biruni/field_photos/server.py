@@ -33,7 +33,7 @@ from ..i18n import tr
 from ..journal import append_line
 from ..local_server import ExclusiveServer
 from ..safe_write import write_small
-from . import (heading, page_avg, page_copy, page_day, page_export, page_gnss, page_heading, page_nav,
+from . import (heading, page_access, page_avg, page_copy, page_day, page_export, page_gnss, page_heading, page_nav,
                page_notices, page_quality, page_safe, page_scan, page_shift, photo_quality)
 from .plain import PlainError
 from .capture import DEV_RE as CAP_DEV_RE, JOB_ID_RE, TEXT_PATTERNS, _barcode, clean_cap, clean_gps
@@ -142,9 +142,10 @@ def clean_meta(m, form=()):
     cap = clean_cap(m.get("cap"))
     if cap is not None:
         out["cap"] = cap
-    if shifted and t_raw:
+    if t_raw and abs(t - t_raw) > 120 * 1000:
         # the time the phone's own clock gave, kept beside the corrected one
         out["taken_raw"] = dt.datetime.fromtimestamp(t_raw / 1000, dt.timezone.utc).isoformat(timespec="seconds")
+    if shifted and t_raw:
         out["time_shift"] = True
     avg_best = _num(m.get("avg_best"), 0, 100000)
     if avg_best is not None:
@@ -3207,8 +3208,8 @@ _PAGE_TEMPLATE = r"""<!doctype html><html lang="__LANG__" dir="__DIR__"><head><m
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png"><title>Biruni GIS</title>
 <style>
-:root{--bg:#F4F6F8;--card:#FFFFFF;--text:#14181D;--dim:#5F6B76;--line:#E1E6EB;--accent:#12A594;--ink:#FFFFFF;
- --soft:#E1F4F1;--good:#12A36E;--fair:#C98A12;--poor:#D24B4B;--shadow:0 1px 2px rgba(16,24,32,.05),0 6px 20px rgba(16,24,32,.06)}
+:root{--bg:#F4F6F8;--card:#FFFFFF;--text:#14181D;--dim:#5F6B76;--line:#E1E6EB;--accent:#0A756A;--ink:#FFFFFF;
+ --soft:#E1F4F1;--good:#0B7A52;--fair:#8A5F05;--poor:#B93535;--shadow:0 1px 2px rgba(16,24,32,.05),0 6px 20px rgba(16,24,32,.06)}
 @media (prefers-color-scheme:dark){:root{--bg:#0E1114;--card:#171B20;--text:#E8ECEF;--dim:#97A3AE;--line:#262C33;
  --accent:#2CC5B4;--ink:#05201C;--soft:#11302C;--good:#3DD39A;--fair:#E8B04B;--poor:#F07070;--shadow:none}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -3739,7 +3740,7 @@ function drawFormIn(box,form,vmap,onch,opts){if(!box)return;box.textContent='';o
     const u=document.createElement('span');u.className='unit';u.textContent=f.unit;w.append(i,u);d.appendChild(w)}else d.appendChild(i);
    if(f.type==='barcode'&&typeof scanField==='function')scanField(d,f)}
   box.appendChild(d)});
- applyCond()}
+ applyCond();if(typeof acFields==='function')acFields(box)}
 function drawForm(){drawFormIn($('form'),FORM,vals,saveVals)}
 /* checked before the camera opens: null and the field marked when something is missing or wrong */
 /* ctx: the answers of the ancestor items, for the conditions of the questions (the items of a job); a question the
@@ -3931,6 +3932,7 @@ async function sealRecord(it){if(!it)return it;
   const r={id:it.id,blob:orig,prev:prev,prevSent:!!it.prevSent,meta:{id:it.id,sealed:1,t:it.meta.t||Date.now()},
    room:it.room||ROOM,carried:!!it.carried,pk:PCKEY,st:st,c:c,h:it.h||h,at:at};
   if(tu){r.tu=1;r.meta.tu=1;r.t0=it.t0||it.meta.t}
+  if(typeof it.meta.dt==='number')r.meta.dt=it.meta.dt;
   if(it.why)r.why=it.why;for(const k of REF_KEYS)if(it[k]!=null)r[k]=it[k];
   if(it.cn){r.cn=1;r.meta.cn=1}
   if(it.cap){r.cap=1;if(it.csj)r.csj=it.csj}return r}catch(e){return it}}   /* pk: the key it is sealed for (.bfp kid) */
@@ -3952,7 +3954,10 @@ async function putItem(it){
   const nm=($('me')&&$('me').value||kept('biruni-me')||'').trim().slice(0,40);
   if(!it.meta.by&&nm)it.meta.by=nm;
   if(!it.meta.surveyor)it.meta.surveyor=it.meta.by||nm;
-  if(!SKEW_OK){it.tu=1;it.t0=it.meta.t;it.meta.tu=1}}
+  if(!SKEW_OK){it.tu=1;it.t0=it.meta.t;it.meta.tu=1}
+  /* a clock known to be wrong when the photo was taken: the difference of that moment goes with it, sealed too */
+  else if(!it.at&&it.meta.lat!=null&&it.meta.t&&Math.abs(SKEW)>120000){
+   it.tu=1;it.t0=it.meta.t;it.meta.tu=1;it.meta.dt=Math.max(-2592000000,Math.min(2592000000,SKEW))}}
  if(it&&typeof it.st!=='number')it.st=0;
  if(it&&typeof it.c!=='number')it.c=0;
  if(it&&!it.at)it.at=NOW();
@@ -4056,7 +4061,7 @@ async function count(){if(!SENT_LOADED){SENT_LOADED=true;sent=Math.max(sent,sent
    phone never tried again and said "Waiting to send" while the computer got nothing */
 function within(ms){const c=new AbortController();setTimeout(()=>c.abort(),ms);return c.signal}
 async function sendItem(it){const m=await devSigned(Object.assign({},it.meta),new Uint8Array(await it.blob.arrayBuffer()));
- if((it.tu||(it.meta&&it.meta.tu))&&SKEW_OK)m.dt=Math.max(-2592000000,Math.min(2592000000,SKEW));
+ if((it.tu||(it.meta&&it.meta.tu))&&SKEW_OK&&typeof m.dt!=='number')m.dt=Math.max(-2592000000,Math.min(2592000000,SKEW));
  const r=await fetch('photo?m='+encodeURIComponent(JSON.stringify(m)),{method:'POST',
   body:it.blob,headers:{'Content-Type':it.blob.type||'image/jpeg'},signal:within(60000+it.blob.size/20)});
  let j=null;try{j=await r.json()}catch(e){}
@@ -5097,6 +5102,7 @@ $('sheet').onclick=e=>{if(e.target===$('sheet'))$('sheet').classList.add('hide')
 /*MOD:export*/
 /*MOD:heading*/
 /*MOD:quality*/
+/*MOD:access*/
 setLang(pick(kept('biruni-lang'))||pick(HASHL)||pick(DEF)||pick(navigator.language)||'en');
 if(typeof brBoot==='function')brBoot();
 checkIosGate();
@@ -5108,7 +5114,7 @@ try{const g=JSON.parse(kept('biruni-guide-'+ROOM)||'null');if(g)setGuide(g)}catc
 
 
 _PAGE_MODULES = (page_nav, page_scan, page_gnss, page_avg, page_notices, page_shift, page_safe, page_day, page_copy,
-                 page_export, page_heading, page_quality)
+                 page_export, page_heading, page_quality, page_access)
 
 
 def js_pattern(src):
@@ -5161,6 +5167,7 @@ def _compose_page():
         .replace("/*MOD:export*/", page_export.JS, 1)
         .replace("/*MOD:heading*/", page_heading.JS, 1)
         .replace("/*MOD:quality*/", page_quality.JS, 1)
+        .replace("/*MOD:access*/", page_access.JS, 1)
         .replace("__CAP_PATS__", cap_patterns_json(), 1)
     )
 

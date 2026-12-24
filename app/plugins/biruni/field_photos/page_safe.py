@@ -133,7 +133,14 @@ function linkSwitch(){const p=LINK_PEND;LINK_PEND=null;if($('linkSheet'))$('link
  try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
  try{location.reload()}catch(e){}}
 /* the app hands over a link it was opened with (cap link1): the same question, no reload when it is the same link */
-function linkFromApp(url){const r=linkConsider(url);if(r==='bad')toast(T.iosPasteBad||'That link is not a valid Biruni field photos link.');
+function linkFromApp(url){
+ /* a page without a link has nothing to lose: take this one and start with it */
+ const n=!hasBridgeKey()&&typeof KEYB==='string'?validateBridgeLink(url):null;
+ if(n){keep('biruni-last-link',location.origin+location.pathname+n.hash);
+  try{history.replaceState(null,'',location.pathname+location.search+n.hash)}catch(e){}
+  if(n.i)keep('biruni-pin-'+n.k.slice(0,16),n.i);
+  try{location.reload()}catch(e){}return}
+ const r=linkConsider(url);if(r==='bad')toast(T.iosPasteBad||'That link is not a valid Biruni field photos link.');
  else if(r==='same'){const v=validateBridgeLink(url);if(v&&v.k===KEYB)keep('biruni-last-link',location.origin+location.pathname+v.hash)}}
 window.addEventListener('hashchange',()=>{const h=location.hash;if(!h||h.length<2)return;
  const u=location.origin+location.pathname+h;try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
@@ -160,6 +167,7 @@ async function applyBridgeLink(raw){
  if($('iosPaste'))$('iosPaste').classList.remove('bad');
  if(linkConsider(raw)==='ask')return false;   /* another project or office computer: the sheet asks first */
  HASHX=v.hash;
+ if(typeof HP==='object')HP=new URLSearchParams(v.hash.slice(1));   /* the next link is compared with this one */
  try{history.replaceState(null,'',v.hash)}catch(e){try{location.hash=v.hash}catch(x){}}
  keep('biruni-last-link',location.origin+location.pathname+v.hash);
  ROOM=v.k.slice(0,12);

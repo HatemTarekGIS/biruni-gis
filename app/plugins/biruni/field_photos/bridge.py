@@ -1318,7 +1318,7 @@ const TP={cap:false,rest:new Map(),until:0,step:0,
 async function sendTunnel(it){
  if(!TP.ok()||!TP.fits(it)||lineOpen())return 0;
  const id=it.id,nonce=rid(),h=it.h||await blobSha(it.blob),size=it.blob.size,cs=262144,k=Math.ceil(size/cs);
- const meta={...it.meta};if((it.tu||meta.tu)&&SKEW_OK)meta.dt=Math.max(-2592000000,Math.min(2592000000,SKEW));
+ const meta={...it.meta};if((it.tu||meta.tu)&&SKEW_OK&&typeof meta.dt!=='number')meta.dt=Math.max(-2592000000,Math.min(2592000000,SKEW));
  let result=0,i=0,own=false;const tries=new Uint8Array(k);
  const f={kind:'original',nonce,h,tun:true,resolve:r=>{result=r}};
  acks.set(id,f);
@@ -1350,7 +1350,7 @@ async function sendItem(it){
 async function sendLine(it,blob,kind){
  const buf=new Uint8Array(await blob.arrayBuffer()),nonce=rid();
  const baseMeta=Object.assign({},it.meta);
- if((it.tu||(it.meta&&it.meta.tu))&&SKEW_OK)baseMeta.dt=Math.max(-2592000000,Math.min(2592000000,SKEW));
+ if((it.tu||(it.meta&&it.meta.tu))&&SKEW_OK&&typeof baseMeta.dt!=='number')baseMeta.dt=Math.max(-2592000000,Math.min(2592000000,SKEW));
  const meta=kind==='preview'?Object.assign(baseMeta,{preview:true}):baseMeta;
  const h=kind==='original'?(it.h||(typeof blobSha==='function'?await blobSha(blob):'')):'';
  const done=new Promise((resolve,reject)=>{acks.set(it.id,{kind:kind,nonce:nonce,h:h,line:true,resolve:resolve,reject:reject});
