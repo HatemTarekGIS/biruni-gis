@@ -5,6 +5,7 @@ import fnmatch
 import os
 
 from ..i18n import tr
+from . import ignored
 from ._base import fail, missing_callable, unsupported
 
 # Map layers whose last selection matched nothing. The map itself cannot tell that from "no selection", and a tool
@@ -304,6 +305,7 @@ class Map:
         self._p.addMapLayer(lyr)
         return Layer(lyr)
 
+    @ignored.carried("mp.Map.addLayer")
     def addLayer(self, add_layer_or_layerfile, add_position="AUTO_ARRANGE"):  # noqa: N802
         if isinstance(add_layer_or_layerfile, Layer) and add_layer_or_layerfile._l is not None:
             self._p.addMapLayer(add_layer_or_layerfile._l.clone())

@@ -1197,7 +1197,21 @@ def read_all(value, where=None, target_srs=None):
     return info
 
 
-def copy_source(value, out, where=None, want="vector", target_srs=None, alias=None):
+def _sorted(rows, fields, sort):
+    """sort_field: "NAME ASCENDING;POP DESCENDING" or [["NAME", "ASCENDING"], ...]."""
+    spec = [s.split() for s in sort.split(";") if s.strip()] if isinstance(sort, str) else \
+        [s.split() if isinstance(s, str) else list(s) for s in sort]
+    names = [fd.GetName().lower() for fd in fields]
+    require_fields([item[0] for item in spec], names)
+    rows = list(rows)
+    for item in reversed(spec):
+        i = names.index(str(item[0]).lower())
+        rows.sort(key=lambda r: (r[0][i] is not None, r[0][i]),
+                  reverse=len(item) > 1 and str(item[1]).upper().startswith("DESC"))
+    return rows
+
+
+def copy_source(value, out, where=None, want="vector", target_srs=None, alias=None, sort=None):
     """Copy features (respecting layer selection/definition query) to a new dataset."""
     src = Source(value)
     info = src.info()
@@ -1211,12 +1225,15 @@ def copy_source(value, out, where=None, want="vector", target_srs=None, alias=No
         geom_type = ogr.wkbNone
     w = Writer(out, geom_type, srs, info["fields"], want, alias=alias)
     n = len(info["fields"])
-    for f in src.features(where):
-        g = f.GetGeometryRef()
-        g = g.Clone() if g is not None else None
-        if g is not None and ct is not None:
-            g.Transform(ct)
-        w.add(raw_values(f, n), g)
+    def rows():
+        for f in src.features(where):
+            g = f.GetGeometryRef()
+            g = g.Clone() if g is not None else None
+            if g is not None and ct is not None:
+                g.Transform(ct)
+            yield raw_values(f, n), g
+    for values, g in _sorted(rows(), info["fields"], sort) if sort not in (None, "", "#", []) else rows():
+        w.add(values, g)
     return w.close()
 
 

@@ -102,7 +102,8 @@ def run_script(path, args=None, on_message=None, on_progress=None, workspace=Non
         if cancel_check is not None and cancel_check():
             raise ScriptCancelled("Cancelled")
 
-    result = {"ok": False, "error": None, "outputs": {}, "created": [], "messages": messages, "python2": False}
+    result = {"ok": False, "error": None, "outputs": {}, "created": [], "to_map": [], "messages": messages,
+              "python2": False}
     text = read_source(path)
     try:
         code, py2 = compile_script(text, path)
@@ -122,6 +123,7 @@ def run_script(path, args=None, on_message=None, on_progress=None, workspace=Non
     D.LAYERS.clear()
     mp.forget_empty_selections()
     del _base.CREATED[:]
+    _base.NOT_FOR_THE_MAP.clear()
     _base.set_script_parameters(args)
     _base.add_handler(emit)
     _base.add_progress_handler(progress)
@@ -172,6 +174,7 @@ def run_script(path, args=None, on_message=None, on_progress=None, workspace=Non
         _base.remove_progress_handler(progress)
         result["outputs"] = _base.script_outputs()
         result["created"] = list(_base.CREATED)
+        result["to_map"] = [p for p in _base.CREATED if p not in _base.NOT_FOR_THE_MAP]
         _base.set_script_parameters(None)
         if not was_installed:
             uninstall()

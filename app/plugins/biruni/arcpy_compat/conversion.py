@@ -5,6 +5,7 @@ from osgeo import gdal, ogr
 
 from ..i18n import tr
 from . import data as D
+from . import ignored
 from ._base import AddMessage, env, fail, missing_callable, note_output, tool, tool_warning, unsupported
 from .management import _inputs
 
@@ -22,7 +23,7 @@ def FeatureClassToFeatureClass(in_features, out_path, out_name, where_clause=Non
 @tool("conversion.ExportFeatures")
 def ExportFeatures(in_features, out_features, where_clause=None, use_field_alias_as_name=None,  # noqa: N802
                    field_mapping=None, sort_field=None):
-    return D.copy_source(in_features, out_features, where_clause or None)
+    return D.copy_source(in_features, out_features, where_clause or None, sort=sort_field)
 
 
 @tool("conversion.TableToTable")
@@ -34,7 +35,7 @@ def TableToTable(in_rows, out_path, out_name, where_clause=None, field_mapping=N
 @tool("conversion.ExportTable")
 def ExportTable(in_table, out_table, where_clause=None, use_field_alias_as_name=None, field_mapping=None,  # noqa
                 sort_field=None):
-    return D.copy_source(in_table, out_table, where_clause or None, want="table")
+    return D.copy_source(in_table, out_table, where_clause or None, want="table", sort=sort_field)
 
 
 def _batch(inputs, out_folder, want="vector"):
@@ -84,6 +85,36 @@ def TableToExcel(Input_Table, Output_Excel_File, Use_field_alias_as_column_heade
     return out
 
 
+def _excel_from_row(path, sheet, row, out):
+    """Field names on row ``row`` of the sheet; the data is what follows."""
+    ds = gdal.OpenEx(path, gdal.OF_VECTOR, allowed_drivers=["XLSX", "XLS", "CSV"], open_options=["HEADERS=DISABLE"])
+    lyr = ds.GetLayerByName(sheet)
+    if lyr is None:
+        fail(732, f"Input Excel File: Sheet {sheet} does not exist")
+    width = lyr.GetLayerDefn().GetFieldCount()
+    cells = [[f.GetFieldAsString(i) for i in range(width)] for f in lyr]
+    if len(cells) < row:
+        fail(800, f"field_names_row is {row}, but the sheet has {len(cells)} rows")
+    names, body = cells[row - 1], cells[row:]
+    fields, columns = [], []
+    for i, name in enumerate(names):
+        given = [r[i] for r in body if r[i] != ""]
+        kind = ogr.OFTString
+        for test, found in ((int, ogr.OFTInteger64), (float, ogr.OFTReal)):
+            try:
+                if given and all(test(v) is not None for v in given):
+                    kind = found
+                    break
+            except ValueError:
+                pass
+        fields.append(ogr.FieldDefn(name or f"Field{i + 1}", kind))
+        columns.append(i)
+    w = D.Writer(out, ogr.wkbNone, None, fields, want="table")
+    for r in body:
+        w.add([r[i] if r[i] != "" else None for i in columns])
+    return w.close()
+
+
 @tool("conversion.ExcelToTable")
 def ExcelToTable(Input_Excel_File, Output_Table, Sheet=None, field_names_row=1, cell_range=None):  # noqa: N802,N803
     path = D.full_path(Input_Excel_File)
@@ -95,6 +126,8 @@ def ExcelToTable(Input_Excel_File, Output_Table, Sheet=None, field_names_row=1, 
     ds = None
     if cell_range:
         unsupported("conversion.ExcelToTable with a cell range")
+    if int(field_names_row or 0) > 1:
+        return _excel_from_row(path, name, int(field_names_row), Output_Table)
     return D.copy_source(D.Ref("excel", path, name), Output_Table, want="table")
 
 
@@ -127,6 +160,9 @@ def KMLToLayer(in_kml_file, output_folder, output_data=None, include_groundoverl
 @tool("conversion.RasterToPolygon")
 def RasterToPolygon(in_raster, out_polygon_features, simplify="SIMPLIFY", raster_field="Value",  # noqa: N802
                     create_multipart_features="SINGLE_OUTER_PART", max_vertices_per_feature=None):
+    # Pro smooths the outlines unless told not to, so even the default has to be said
+    if simplify not in (False, "NO_SIMPLIFY"):
+        ignored.warn("conversion.RasterToPolygon", "simplify")
     from .sa import raster_path
     src = gdal.Open(raster_path(in_raster))
     band = src.GetRasterBand(1)

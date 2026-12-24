@@ -56,7 +56,7 @@ COVERAGE = {
     "management.CalculateField": (S, "PYTHON3 and single-line ARCADE; simple VB; no SQL"),
     "management.CalculateFields": (S, ""), "management.CalculateGeometryAttributes": (S, ""),
     "management.AddGeometryAttributes": (S, ""), "management.AddXY": (S, ""),
-    "management.JoinField": (S, ""), "management.Merge": (P, "Field mappings ignored"),
+    "management.JoinField": (S, ""), "management.Merge": (P, "Field mappings not applied: a warning says so"),
     "management.Append": (P, "Fields matched by name; field mappings ignored"),
     "management.Dissolve": (S, ""), "management.Project": (P, "No choice of datum transformation"),
     "management.CreateFeatureclass": (S, ""), "management.CreateTable": (S, ""),

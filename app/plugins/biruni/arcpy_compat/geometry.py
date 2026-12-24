@@ -8,6 +8,7 @@ import re
 from osgeo import ogr, osr
 
 from ..i18n import tr
+from . import ignored
 from ._base import ExecuteError, tool_warning, unsupported
 
 _TRAD = osr.OAMS_TRADITIONAL_GIS_ORDER
@@ -1090,11 +1091,13 @@ class Geometry:
     def generalize(self, max_offset):
         return self._wrap(self._g.SimplifyPreserveTopology(float(max_offset)), self._kind)
 
+    @ignored.carried("Geometry.densify")
     def densify(self, method, distance, deviation=None):
         g = self._g.Clone()
         g.Segmentize(float(distance))
         return self._wrap(g, self._kind)
 
+    @ignored.carried("Geometry.projectAs")
     def projectAs(self, spatial_reference, transformation_name=None):  # noqa: N802
         sr = as_sr(spatial_reference)
         if sr is None or sr._empty or self._sr is None or self._sr._empty:
@@ -1451,6 +1454,7 @@ class Extent:
     def equals(self, second_geometry):
         return self.polygon.equals(second_geometry)
 
+    @ignored.carried("Geometry.projectAs")
     def projectAs(self, spatial_reference, transformation_name=None):  # noqa: N802
         return self.polygon.projectAs(spatial_reference).extent
 

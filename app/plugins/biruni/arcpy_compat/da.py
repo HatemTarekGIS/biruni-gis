@@ -8,6 +8,7 @@ from ..i18n import tr
 from . import data as D
 from . import editlog
 from . import geometry as G
+from . import ignored
 from ._base import ExecuteError, fail, missing_callable, unsupported
 
 _GEOM_TOKENS = {"SHAPE@", "SHAPE@XY", "SHAPE@TRUECENTROID", "SHAPE@X", "SHAPE@Y", "SHAPE@Z", "SHAPE@M",
@@ -269,6 +270,8 @@ class SearchCursor(_Base):
     def __init__(self, in_table, field_names, where_clause=None, spatial_reference=None, explode_to_points=False,
                  sql_clause=(None, None), datum_transformation=None, spatial_filter=None,
                  spatial_relationship="INTERSECTS", search_order="ATTRIBUTEFIRST"):
+        ignored.check("da.SearchCursor", SearchCursor.__init__, (self, in_table, field_names),
+                      {"datum_transformation": datum_transformation})
         super().__init__(in_table, field_names, spatial_reference)
         self._where = where_clause
         self._explode = explode_to_points
@@ -416,6 +419,8 @@ class UpdateCursor(_Base):
     def __init__(self, in_table, field_names, where_clause=None, spatial_reference=None, explode_to_points=False,
                  sql_clause=(None, None), datum_transformation=None, explicit=False, spatial_filter=None,
                  spatial_relationship="INTERSECTS", search_order="ATTRIBUTEFIRST"):
+        ignored.check("da.UpdateCursor", UpdateCursor.__init__, (self, in_table, field_names),
+                      {"datum_transformation": datum_transformation})
         super().__init__(in_table, field_names, spatial_reference)
         _distinct, top, order = _sql_clause(sql_clause)
         self._order = order
@@ -506,6 +511,8 @@ class UpdateCursor(_Base):
 
 class InsertCursor(_Base):
     def __init__(self, in_table, field_names, datum_transformation=None, explicit=False):
+        ignored.check("da.InsertCursor", InsertCursor.__init__, (self, in_table, field_names),
+                      {"datum_transformation": datum_transformation})
         super().__init__(in_table, field_names)
         self._ds, self._lyr = self._src.write()
         self._defn = self._lyr.GetLayerDefn()

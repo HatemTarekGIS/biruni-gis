@@ -8,6 +8,8 @@ import os
 import sys
 import tempfile
 
+from ..i18n import tr
+
 NOT_YET = "not available in Biruni yet"
 
 
@@ -210,6 +212,7 @@ class _Env:
             value = value if isinstance(value, SpatialReference) else SpatialReference(value)
         if name in ("workspace", "scratchWorkspace") and value:
             value = os.path.normpath(os.fspath(value))
+        _say_if_ignored(name, value)
         values[name] = value
 
     def __getitem__(self, name):
@@ -248,6 +251,18 @@ class _Env:
     def reset(self):
         object.__getattribute__(self, "_values").clear()
         object.__getattribute__(self, "_values").update(self._DEFAULTS)
+
+
+# settings that change Pro's results and that Biruni keeps without applying
+_NOT_APPLIED = ("extent", "mask", "snapRaster", "XYTolerance", "XYResolution", "geographicTransformations",
+                "outputZFlag", "outputMFlag", "outputZValue")
+
+
+def _say_if_ignored(name, value):
+    if name not in _NOT_APPLIED or value in (None, "", "Same As Input") or ("env", name) in WARNED:
+        return
+    WARNED.add(("env", name))
+    _emit(1, tr("arcpy.env.{name} is not applied by Biruni. The results can differ from ArcGIS Pro.").format(name=name))
 
 
 env = _Env()
@@ -320,6 +335,7 @@ def set_script_parameters(values):
     """The runner gives the script arguments here; None means 'read sys.argv' (standalone behaviour)."""
     _params["values"] = None if values is None else list(values)
     _params["outputs"] = {}
+    WARNED.clear()
 
 
 def script_outputs():
@@ -465,10 +481,18 @@ class Result:
 CREATED = []  # outputs written by tools during a run, so the runner can add them to the map
 
 
+NOT_FOR_THE_MAP = set()  # created while env.addOutputsToMap was off
+
+
 def note_output(path):
     if path and isinstance(path, str) and path not in CREATED:
         CREATED.append(path)
+        if not env.addOutputsToMap:
+            NOT_FOR_THE_MAP.add(path)
 
+
+CHECK = None  # set by ignored.py: says which arguments of a call are not carried out
+WARNED = set()  # (tool, argument or setting) already said in this script run
 
 # set by data.py: GUARD(fn, args, kwargs) -> context manager that runs around every tool
 GUARD = None
@@ -484,6 +508,8 @@ def tool(qualname, *outputs_are_created):
             start = datetime.datetime.now()
             _emit(0, f"Start Time: {start:%A, %B %d, %Y %I:%M:%S %p}", record_only=True)
             try:
+                if CHECK:
+                    CHECK(qualname, fn, args, kwargs)
                 with GUARD(fn, args, kwargs) if GUARD else contextlib.nullcontext():
                     out = fn(*args, **kwargs)
             except ExecuteError:

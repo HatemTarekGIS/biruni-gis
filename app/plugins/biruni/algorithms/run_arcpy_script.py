@@ -154,7 +154,7 @@ class RunArcpyScript(BiruniAlgorithm):
         if not res["ok"]:
             raise QgsProcessingException(tr("The script stopped: {0}").format(res["error"] or ""))
         if add:
-            self._load(res["created"], context)
+            self._load(res["to_map"], context)
         outputs = {str(k): str(v) for k, v in res["outputs"].items()}
         if outputs:
             feedback.pushInfo(tr("Output parameters: {0}").format(json.dumps(outputs, ensure_ascii=False)))

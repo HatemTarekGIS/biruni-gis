@@ -209,7 +209,7 @@ def CopyRows(in_rows, out_table, config_keyword=None):  # noqa: N802
 @tool("management.ExportTable")
 def ExportTable(in_table, out_table, where_clause=None, use_field_alias_as_name=None, field_mapping=None,  # noqa: N802
                 sort_field=None):
-    return D.copy_source(in_table, out_table, where_clause or None, want="table")
+    return D.copy_source(in_table, out_table, where_clause or None, want="table", sort=sort_field)
 
 
 def _geom_type(geometry_type, has_z=False):

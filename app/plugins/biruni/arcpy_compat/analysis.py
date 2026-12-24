@@ -4,6 +4,7 @@ import os
 
 from osgeo import ogr
 
+from ..i18n import tr
 from . import _ops as O
 from . import data as D
 from . import geometry as G
@@ -503,6 +504,12 @@ def Near(in_features, near_features, search_radius=None, location="NO_LOCATION",
     i_x = _ensure_field(src, names.get("NEAR_X", "NEAR_X"), "DOUBLE") if want_loc else None
     i_y = _ensure_field(src, names.get("NEAR_Y", "NEAR_Y"), "DOUBLE") if want_loc else None
     i_a = _ensure_field(src, names.get("NEAR_ANGLE", "NEAR_ANGLE"), "DOUBLE") if want_ang else None
+    per_unit = 1.0
+    if distance_unit not in (None, "", "#"):
+        if srs is not None and srs.IsGeographic():
+            tool_warning(tr("Near: the data is in degrees, so distance_unit is not applied: NEAR_DIST is in degrees."))
+        else:
+            per_unit = O.distance_in_units(f"1 {distance_unit}", srs)[0]
     same = D.Source(in_features).ref.path.lower() in [D.Source(n).ref.path.lower() for n in _inputs(near_features)]
 
     def fn(f, geom):
@@ -516,7 +523,7 @@ def Near(in_features, near_features, search_radius=None, location="NO_LOCATION",
                 dist = g.Distance(idx.geom(k))
                 if (d is None or dist <= d) and (best is None or dist < best[1]):
                     best = (k, dist)
-        out = {i_fid: near[best[0]][0] if best else -1, i_dist: best[1] if best else -1}
+        out = {i_fid: near[best[0]][0] if best else -1, i_dist: best[1] / per_unit if best else -1}
         if best and (want_loc or want_ang):
             other = idx.geom(best[0])
             p = _nearest_point(g, other)
