@@ -281,6 +281,14 @@ class PortalDialog(QDialog):
             self._warn(str(e))
         self._refresh()
 
+    def _try(self, fn, *args):
+        """A change to the portal: -> its result, or None after telling the user why it did not happen."""
+        try:
+            return fn(*args)
+        except Exception as e:  # noqa: BLE001
+            self._warn(str(e))
+            return None
+
     def _remove_item(self):
         it = self.items.currentItem()
         if not it or not self._need():
@@ -288,13 +296,16 @@ class PortalDialog(QDialog):
         if QMessageBox.question(self, tr("Signed portal"), tr("Remove this item from the portal?")) != \
                 QMessageBox.StandardButton.Yes:
             return
-        self.portal.remove_item(it.data(Qt.ItemDataRole.UserRole))
+        self._try(self.portal.remove_item, it.data(Qt.ItemDataRole.UserRole))
         self._refresh()
 
     def _sweep(self):
         if not self._need():
             return
-        gone = self.portal.sweep()
+        gone = self._try(self.portal.sweep)
+        if gone is None:
+            self._refresh()
+            return
         QMessageBox.information(self, tr("Signed portal"), tr("{0} expired items taken out.").format(len(gone)))
         self._refresh()
 
@@ -345,7 +356,7 @@ class PortalDialog(QDialog):
             return
         name, ok = QInputDialog.getText(self, tr("New group"), tr("Group name (e.g. Survey team, Municipality)"))
         if ok and name.strip():
-            self.portal.add_group(name.strip())
+            self._try(self.portal.add_group, name.strip())
             self._refresh()
 
     def _del_group(self):
@@ -355,13 +366,13 @@ class PortalDialog(QDialog):
         if QMessageBox.question(self, tr("Signed portal"), tr(
                 "Delete this group? Its items that belong to no other group are removed too.")) == \
                 QMessageBox.StandardButton.Yes:
-            self.portal.remove_group(gid)
+            self._try(self.portal.remove_group, gid)
             self._refresh()
 
     def _rotate(self):
         gid = self._gid()
         if gid:
-            self.portal.rotate_group(gid)
+            self._try(self.portal.rotate_group, gid)
             self._refresh()
 
     def _add_card(self):
@@ -388,7 +399,7 @@ class PortalDialog(QDialog):
                 "Add {0}? Check the key with them by phone: {1}").format(card["name"], C.key_print(card["box"]))) != \
                 QMessageBox.StandardButton.Yes:
             return
-        self.portal.add_member(gid, card=text.strip())
+        self._try(self.portal.add_member, gid, text.strip())
         self._refresh()
 
     def _make_key(self):
@@ -415,7 +426,7 @@ class PortalDialog(QDialog):
         priv, card = C.new_member_key(name.strip())
         with open(path, "w", encoding="utf-8") as f:
             f.write(C.key_file(name.strip(), priv, pw))
-        self.portal.add_member(gid, card=card)
+        self._try(self.portal.add_member, gid, card)
         self._refresh()
 
     def _remove_member(self):
@@ -426,7 +437,7 @@ class PortalDialog(QDialog):
                 "Remove this member? The group key is replaced and the group's files are sealed again. "
                 "What they already downloaded stays with them.")) != QMessageBox.StandardButton.Yes:
             return
-        if not self.portal.remove_member(gid, it.data(Qt.ItemDataRole.UserRole)):
+        if self._try(self.portal.remove_member, gid, it.data(Qt.ItemDataRole.UserRole)) is False:
             self._warn(tr("The owner cannot be removed."))
         self._refresh()
 
@@ -478,7 +489,7 @@ class PortalDialog(QDialog):
     def _unfollow(self):
         it = self.flist.currentItem()
         if it and self._need():
-            self.portal.unfollow(it.data(Qt.ItemDataRole.UserRole))
+            self._try(self.portal.unfollow, it.data(Qt.ItemDataRole.UserRole))
             self._refresh()
 
     def _check(self):

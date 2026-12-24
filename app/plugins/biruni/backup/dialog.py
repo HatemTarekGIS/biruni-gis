@@ -1,5 +1,5 @@
-"""The "Backup and sync" window: choose the backup disk, see what ran, run a job now, sync folders between PCs
-(Syncthing, 9c), and copy the restic repository off-site (rclone, 9d). Not modal (the window stays usable; jobs run in
+"""The "Backup and sync" window: choose the backup disk, see what ran, run a job now, and copy the restic repository
+off-site (rclone, 9d). Folder sync (9c) is not offered: nothing runs it; who had set it up is told so. Not modal (the window stays usable; jobs run in
 a background thread and report back)."""
 import json
 import os
@@ -13,10 +13,9 @@ from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, 
 
 from .. import background
 from ..i18n import tr
-from . import SETTINGS, engine, offsite, schedule, secret, syncthing, tools
+from . import SETTINGS, engine, offsite, results, schedule, secret, syncthing, tools
 
 KINDS = (("usb", "USB disk"), ("nas", "Network folder (NAS)"), ("folder", "Another folder"))
-ROLES = (("office", "Office or branch (send only)"), ("center", "Main centre (receive only, keep versions)"))
 
 
 def _hint(text):
@@ -45,11 +44,24 @@ class BackupDialog(QDialog):
         self.status = QLabel("")
         self.status.setWordWrap(True)
         v.addWidget(self.status)
+        self.sync_notice = QWidget()
+        n = QHBoxLayout(self.sync_notice)
+        n.setContentsMargins(0, 0, 0, 0)
+        self.sync_notice_text = QLabel(tr(
+            "Folder sync is set up on this computer, but Biruni does not run it, so no copy is being made on the other "
+            "computer. Use a backup disk or a second copy folder."))
+        self.sync_notice_text.setWordWrap(True)
+        n.addWidget(self.sync_notice_text, 1)
+        read = QPushButton(tr("Stop reminding me"))
+        read.setAutoDefault(False)
+        read.setToolTip(tr("Your sync settings and files are kept."))
+        read.clicked.connect(self.sync_notice_read)
+        n.addWidget(read)
+        v.addWidget(self.sync_notice)
         self.tabs = QTabWidget()
         v.addWidget(self.tabs)
         self._target_tab()
         self._schedule_tab()
-        self._sync_tab()
         self._offsite_tab()
         self._log_tab()
         row = QHBoxLayout()
@@ -99,6 +111,10 @@ class BackupDialog(QDialog):
         save = QPushButton(tr("Save"))
         save.clicked.connect(self.save)
         f.addRow(save)
+        dl_restic = QPushButton(tr("Download restic"))
+        dl_restic.setAutoDefault(False)
+        dl_restic.clicked.connect(lambda _=False: self.download_tool("restic"))
+        f.addRow(dl_restic)
         f.addRow(_hint(tr(
             "Biruni never deletes old backups by itself. A program that runs as you could delete them too, so keep a "
             "second disk and swap the two every week.")))
@@ -121,46 +137,6 @@ class BackupDialog(QDialog):
             self.spins[key] = sp
         f.addRow(_hint(tr("Backups run only while Biruni is open. The office safety check shows how old the last one is.")))
         self.tabs.addTab(w, tr("Schedule"))
-
-    def _sync_tab(self):
-        w = QWidget()
-        f = QFormLayout(w)
-        self.sync_enabled = QCheckBox(tr("Sync the photos folder with another office computer"))
-        f.addRow(self.sync_enabled)
-        self.sync_role = QComboBox()
-        for k, label in ROLES:
-            self.sync_role.addItem(tr(label), k)
-        f.addRow(tr("This computer's role"), self.sync_role)
-        self.sync_lan = QCheckBox(tr("Local network only (no internet discovery or relays)"))
-        f.addRow(self.sync_lan)
-        self.my_dev_id = QLineEdit()
-        self.my_dev_id.setReadOnly(True)
-        self.my_dev_id.setPlaceholderText(tr("Install Syncthing to see this computer's ID"))
-        f.addRow(tr("This computer's ID"), self.my_dev_id)
-        pr = QHBoxLayout()
-        self.peer_id = QLineEdit()
-        self.peer_id.setPlaceholderText(tr("The other computer's Syncthing ID"))
-        self.peer_name = QLineEdit()
-        self.peer_name.setPlaceholderText(tr("Label (for example: Main centre)"))
-        add_btn = QPushButton(tr("Add computer"))
-        add_btn.clicked.connect(self.add_sync_peer)
-        pr.addWidget(self.peer_id, 2)
-        pr.addWidget(self.peer_name, 1)
-        pr.addWidget(add_btn)
-        f.addRow(tr("Other computer"), pr)
-        sr = QHBoxLayout()
-        save_sync = QPushButton(tr("Save"))
-        save_sync.clicked.connect(self.save)
-        dl_sync = QPushButton(tr("Download Syncthing"))
-        dl_sync.clicked.connect(lambda _=False: self.download_tool("syncthing"))
-        sr.addWidget(save_sync)
-        sr.addWidget(dl_sync)
-        f.addRow(sr)
-        f.addRow(_hint(tr(
-            "Syncing keeps a live copy on another computer, so work continues if this computer breaks. A synced folder "
-            "is NOT a backup: damage or a mistake can travel to the other computer before it is noticed, and a synced "
-            "peer at 100% never marks photos as backed up.")))
-        self.tabs.addTab(w, tr("Sync between PCs"))
 
     def _offsite_tab(self):
         w = QWidget()
@@ -204,10 +180,6 @@ class BackupDialog(QDialog):
         self.auto_intake.setChecked(cfg["auto-intake"])
         for key, sp in self.spins.items():
             sp.setValue(cfg[key])
-        self.sync_enabled.setChecked(cfg["sync-enabled"])
-        ri = self.sync_role.findData(cfg["sync-role"])
-        self.sync_role.setCurrentIndex(max(0, ri))
-        self.sync_lan.setChecked(cfg["sync-lan-only"])
         self.offsite_remote.setText(cfg["offsite-remote"])
 
     def save(self):
@@ -221,15 +193,10 @@ class BackupDialog(QDialog):
         set_("auto-intake", self.auto_intake.isChecked())
         for key, sp in self.spins.items():
             set_(key, int(sp.value()))
-        set_("sync-enabled", self.sync_enabled.isChecked())
-        set_("sync-role", self.sync_role.currentData())
-        set_("sync-lan-only", self.sync_lan.isChecked())
         remote = self.offsite_remote.text().strip()
         set_("offsite-remote", remote)
         if remote:
             offsite.ensure_password(self.cert)
-        if self.sync_enabled.isChecked():
-            syncthing.ensure_gui_lock(syncthing.default_home(self.cert), self.cert, lan_only=self.sync_lan.isChecked())
         if first:
             pw, _created = secret.ensure_password(self.cert)
             box = QMessageBox(QMessageBox.Icon.Information, tr("Backup password"), tr(
@@ -245,7 +212,8 @@ class BackupDialog(QDialog):
             self.repo.setText(d)
 
     # ---- running jobs --------------------------------------------------------------------------------------------------
-    def _run(self, name, fn):
+    def _run(self, name, fn, say=None):
+        """``say(result)`` -> the line shown when it is done."""
         if self.busy:
             return
         self.busy = True
@@ -258,45 +226,39 @@ class BackupDialog(QDialog):
             for b in self.btns.values():
                 b.setEnabled(True)
             if err is not None:
+                self.refresh()
                 self.status.setText(tr("It could not be done: {e}").format(e=err))
             else:
                 self.refresh()
+                if say is not None:
+                    self.status.setText(say(res))
             self.fill_log()
 
         background.run(fn, done)
+
+    def _run_job(self, kind, fn):
+        name = tr(dict(results.JOBS)[kind])
+        self._run(name, fn, say=lambda res: results.sentence(kind, res))
 
     def _engine(self):
         return schedule.make_engine(self.plugin)
 
     def back_up_now(self):
         self.save()
-        eng = self._engine()
-        self._run(tr("Back up now"), eng.run_backup)
+        self._run_job("backup", self._engine().run_backup)
 
     def verify_now(self):
-        eng = self._engine()
-        self._run(tr("Check the backup now"), eng.run_check)
+        self._run_job("check", self._engine().run_check)
 
     def test_restore(self):
-        eng = self._engine()
-        self._run(tr("Test restoring a sample"), eng.run_restore_test)
+        self._run_job("restore", self._engine().run_restore_test)
 
     def restore(self):
         target = QFileDialog.getExistingDirectory(self, tr("Restore…"), os.path.expanduser("~"))
         if not target:
             return
         eng = self._engine()
-
-        def work():
-            with eng.lock:
-                r = eng.restic()
-                snaps = sorted(r.snapshots(), key=lambda s: str(s.get("time") or ""))
-                if not snaps:
-                    raise RuntimeError("no snapshot")
-                r.restore(str(snaps[-1].get("id")), engine.snapshot_path(eng.photos), target)
-            return target
-
-        self._run(tr("Restore…"), work)
+        self._run_job("recover", lambda: eng.restore_latest(target))
 
     def free_space(self):
         eng = self._engine()
@@ -308,26 +270,11 @@ class BackupDialog(QDialog):
             QMessageBox.warning(self, tr("Delete old backups (administrator)…"), tr("The name does not match; nothing was deleted."))
             return
         policy = {"keep-daily": 30, "keep-weekly": 26, "keep-monthly": 24}
-        self._run(tr("Delete old backups (administrator)…"), lambda: eng.admin_prune(policy, text))
+        self._run(tr("Delete old backups (administrator)…"), lambda: eng.admin_prune(policy, text),
+                  say=lambda _r: tr("Old backups were deleted."))
 
     def download_tool(self, name):
-        self._run(name, lambda: tools.download(name))
-
-    def add_sync_peer(self):
-        self.save()
-        pid = self.peer_id.text().strip()
-        if not pid:
-            return
-        name = self.peer_name.text().strip()
-        role = self.sync_role.currentData() or "office"
-        eng = self._engine()
-        st = syncthing.Syncthing(cert_folder=self.cert, lan_only=self.sync_lan.isChecked())
-        st.ensure_gui_lock()
-        st.add_peer(pid, name=name)
-        st.share(eng.photos, pid, role=role)
-        self.peer_id.clear()
-        self.peer_name.clear()
-        self.refresh()
+        self._run(name, lambda: tools.download(name), say=lambda _r: tr("{job} finished.").format(job=name))
 
     def configure_offsite(self):
         self.save()
@@ -339,24 +286,27 @@ class BackupDialog(QDialog):
 
     def copy_offsite_now(self):
         self.save()
-        eng = self._engine()
-        self._run(tr("Copy off-site now"), eng.run_offsite)
+        self._run_job("offsite", self._engine().run_offsite)
 
     # ---- what is shown --------------------------------------------------------------------------------------------------
+    def sync_notice_read(self):
+        self.s.setValue(SETTINGS + "sync-notice-off", True)
+        self.sync_notice.hide()
+
     def refresh(self):
         st = engine.load_state(self.cert)
-        lb = st.get("last_backup") or {}
-        if lb.get("at"):
-            self.status.setText(tr("Last backup: {t}.").format(t=time.strftime("%Y-%m-%d %H:%M", time.localtime(lb["at"]))))
-        else:
-            self.status.setText(tr("No backup has run yet."))
-        try:
-            if tools.find("syncthing"):
-                did = syncthing.device_id(cert_folder=self.cert)
-                if did:
-                    self.my_dev_id.setText(did)
-        except Exception:  # noqa: BLE001
-            pass
+        off = engine.as_bool(self.s.value(SETTINGS + "sync-notice-off", False))
+        enabled = engine.as_bool(self.s.value(SETTINGS + "sync-enabled", False))
+        self.sync_notice.setVisible(not off and syncthing.configured(self.cert, enabled))
+        if not self.busy:
+            when = lambda t: time.strftime("%Y-%m-%d %H:%M", time.localtime(t))   # noqa: E731
+            lb = st.get("last_backup") or {}
+            lines = [tr("Last backup: {t}.").format(t=when(lb["at"])) if lb.get("at") else tr("No backup has run yet.")]
+            if results.not_complete(lb):
+                lines.append(results.not_complete(lb))
+            for job, at, why in results.failures(st):
+                lines.append(tr("{job} failed on {t}: {why}").format(job=job, t=when(at), why=why))
+            self.status.setText("\n".join(lines))
         self.fill_log()
 
     def fill_log(self):
@@ -367,7 +317,8 @@ class BackupDialog(QDialog):
                     try:
                         r = json.loads(raw)
                         lines.append(f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(r.get('at', 0)))}  {r.get('kind')}  "
-                                     f"{'ok' if r.get('ok') else 'deferred' if r.get('deferred') else 'FAILED'}")
+                                     f"{'ok' if r.get('ok') else 'deferred' if r.get('deferred') else 'FAILED'}"
+                                     f"{'' if r.get('ok') else '  ' + str(r.get('error') or '')[:120]}")
                     except ValueError:
                         continue
         except OSError:

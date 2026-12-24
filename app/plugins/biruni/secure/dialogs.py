@@ -733,7 +733,10 @@ def _why(reason):
             "no_view": tr("no right to see this layer"), "hidden_field": tr("it touches a hidden field"),
             "user_removed": tr("this user was removed or disabled"),
             "no_layer": tr("the layer is no longer in the database"), "unreadable": tr("unreadable"),
-            "signature": tr("forged or damaged"), "schema": tr("only the administrator changes fields")}.get(reason, reason)
+            "signature": tr("forged or damaged"),
+            "old_password": tr("made before the password was reset - choose this file under Merge to apply it"),
+            "missing": tr("the features do not exist"),
+            "schema": tr("only the administrator changes fields")}.get(reason, reason)
 
 
 def report_line(r):
@@ -1092,14 +1095,16 @@ class UsersDialog(SecureDialog):
         if path:
             self.merge_file(path)
 
-    def merge_file(self, path):
+    def merge_file(self, path, retry=None):
         from .container import LockError
 
         try:
-            rep = _busy(self.s.merge, path)
+            rep = _busy(self.s.merge, path, retry)
             _busy(self.s.save)
         except LockError as e:
             return QMessageBox.warning(self, self.windowTitle(), lock_error_text(e))
+        except OSError as e:
+            return self._not_saved(e)
         self.show_report(rep)
         if self.on_saved:
             self.on_saved()
@@ -1206,12 +1211,30 @@ class UsersDialog(SecureDialog):
             rep = _busy(self.s.save)
         except LockError as e:
             return QMessageBox.warning(self, self.windowTitle(), lock_error_text(e))
+        except OSError as e:
+            return self._not_saved(e)
         if rep:
             self.show_report(rep)
             self.tabs.setCurrentIndex(2)
         if self.on_saved:
             self.on_saved()
         self.refresh()
+
+    def _not_saved(self, error):
+        from . import runtime
+
+        box = QMessageBox(QMessageBox.Icon.Warning, self.windowTitle(), tr(
+            "Your changes are NOT saved yet: {why} They are still in this window - do not close it. Save them to "
+            "another file, or make the change again when the file can be written.").format(why=str(error)),
+            QMessageBox.StandardButton.NoButton, self)
+        box.setLayoutDirection(Qt.LayoutDirection.RightToLeft if is_rtl() else Qt.LayoutDirection.LeftToRight)
+        other = box.addButton(tr("Save to another file…"), QMessageBox.ButtonRole.AcceptRole)
+        box.setDefaultButton(other)
+        box.addButton(tr("Cancel"), QMessageBox.ButtonRole.RejectRole)
+        run_dialog(box)
+        if box.clickedButton() is other:
+            runtime.save_elsewhere(self.plugin, self.s)
+            self.refresh()
 
     def closeEvent(self, e):  # noqa: N802
         if self.s.model_dirty and not self.s.closed:
@@ -1371,18 +1394,56 @@ class RemoveLockDialog(SecureDialog):
     def _go(self):
         from . import project_lock
 
+        path = self.path.text()
+        live = project_lock.get(path) if path else None
         try:
-            lp = _busy(project_lock.LockedProject, self.path.text(), self.pw.text())
-        except project_lock.ProjectLockError:
-            self.error.setText(tr("Wrong password."))
-            self.error.show()
-            return
+            if live is not None and not live.closed:  # open now: its data, with what was saved since, is in memory
+                if not _busy(live.check_password, self.pw.text()):
+                    return self._fail(tr("Wrong password."))
+                lp = live
+            else:
+                lp = _busy(project_lock.LockedProject, path, self.pw.text())
+        except project_lock.ProjectLockError as e:
+            return self._fail(tr("Wrong password.") if e.code == "wrong_password"
+                              else tr("The file is damaged or incomplete."))
         except OSError as e:
-            self.error.setText(str(e))
-            self.error.show()
-            return
+            return self._fail(str(e))
         try:
-            self.result_project = _busy(lp.unlock_to, self.folder.text())
+            written = self._write_unlocked(lp)
         finally:
-            lp.close()
-        self.accept()
+            if lp is not live:
+                lp.close()
+        if written:
+            self.result_project = written
+            self.accept()
+
+    def _fail(self, text):
+        self.error.setText(text)
+        self.error.show()
+
+    def _write_unlocked(self, lp):
+        """The project written into the chosen folder, or None (the reason is shown)."""
+        from . import project_lock
+
+        folder = self.folder.text().strip()
+        if not folder:
+            return self._fail(tr("Choose a folder. Nothing was changed."))
+        try:
+            try:
+                return _busy(lp.unlock_to, folder)
+            except project_lock.ProjectLockError as e:
+                if e.code != "exists":
+                    raise
+            free, i = f"{folder}_2", 2
+            while os.path.exists(free):
+                i += 1
+                free = f"{folder}_{i}"
+            chosen = _ask_existing(self, self.windowTitle(), folder, free)
+            if not chosen:
+                return None
+            self.folder.setText(chosen)
+            return _busy(lp.unlock_to, chosen, chosen == folder)
+        except project_lock.ProjectLockError:
+            return self._fail(tr("The file is damaged or incomplete."))
+        except OSError as e:
+            return self._fail(str(e))

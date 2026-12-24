@@ -89,14 +89,30 @@ def key_pair():
     from ..field_photos.tunnel import protect, unprotect
 
     s = _settings()
-    seed = b""
-    stored = s.value(KEY + "key", "") or ""
-    if stored:
+
+    def read(stored):
         try:
-            seed = base64.b64decode(unprotect(stored))
+            return base64.b64decode(unprotect(stored)) if stored else b""
         except ValueError:
-            seed = b""
+            return b""
+
+    stored = s.value(KEY + "key", "") or ""
+    kept = s.value(KEY + "key_previous", "") or ""
+    if kept and len(read(kept)) == 32:  # it can be read again: the office keeps its own key
+        stored = kept
+        s.setValue(KEY + "key", kept)
+        s.remove(KEY + "key_previous")
+    seed = read(stored)
     if len(seed) != 32:  # first time, or a profile from another user: a new key
+        if stored:  # never overwrite the only copy of a key that could not be read this once
+            if not kept:
+                s.setValue(KEY + "key_previous", stored)
+            from qgis.core import Qgis, QgsMessageLog
+
+            from ..i18n import tr
+            QgsMessageLog.logMessage(tr("The office seal key could not be read. A new one was made, so the office "
+                                        "fingerprint is different. The old key is kept and returns when it can be "
+                                        "read."), "Biruni", Qgis.MessageLevel.Warning)
         seed = secrets.token_bytes(32)
         s.setValue(KEY + "key", protect(base64.b64encode(seed).decode("ascii")))
     pub = public_key(seed)

@@ -11,6 +11,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import secrets
 import socket
 import subprocess
@@ -25,6 +26,28 @@ from .restic import _flags, clean_env
 API_KEY_FILE = "syncthing_api.dat"
 GUI_PW_FILE = "syncthing_gui.dat"
 FOLDER_ID = "biruni-photos"
+
+
+def configured(cert_folder, enabled=False):
+    """True when somebody set folder sync up here (the switch, a shared folder or a polled computer). Reads only."""
+    from . import engine
+
+    if enabled or engine.load_state(cert_folder).get("sync_peers"):
+        return True
+    try:
+        root = ET.parse(os.path.join(default_home(cert_folder), "config.xml")).getroot()
+    except (OSError, ET.ParseError):
+        return False
+    return any(f.attrib.get("id") == FOLDER_ID for f in root.findall("folder"))
+
+
+def check_device_id(text):
+    """A computer's ID as Syncthing writes it, or ValueError."""
+    pid = str(text or "").strip().upper()
+    plain = re.sub(r"[\s-]", "", pid)
+    if len(plain) != 56 or not re.fullmatch(r"[A-Z0-9]+", plain):
+        raise ValueError("this is not a Syncthing device ID")
+    return "-".join(plain[i:i + 7] for i in range(0, 56, 7))
 
 
 class SyncthingError(Exception):
@@ -289,7 +312,8 @@ class Syncthing:
         return cfg_path, ET.parse(cfg_path).getroot()
 
     def device_id(self):
-        """Return this computer's Syncthing device ID (via REST when running, or ``--device-id --home``, or config.xml)."""
+        """Return this computer's Syncthing device ID (via REST when running, or ``--device-id --home``), or "".
+        Never taken from config.xml: the computers listed there may all be others."""
         try:
             st = self._rest_get("/rest/system/status")
             if isinstance(st, dict) and st.get("myID"):
@@ -302,18 +326,11 @@ class Syncthing:
                 return out.splitlines()[-1].strip()
         except Exception:  # noqa: BLE001
             pass
-        _p, root = self._config_root()
-        for dev in root.findall("device"):
-            did = (dev.attrib.get("id") or "").strip()
-            if did:
-                return did
         return ""
 
     def add_peer(self, peer_id, name=""):
         """Add or update a peer device in ``config.xml``."""
-        peer_id = str(peer_id or "").strip().upper()
-        if not peer_id:
-            raise ValueError("peer device ID is required")
+        peer_id = check_device_id(peer_id)
         cfg_path, root = self._config_root()
         dev = next((d for d in root.findall("device") if (d.attrib.get("id") or "").upper() == peer_id), None)
         if dev is None:
@@ -423,23 +440,22 @@ class Syncthing:
         if self.cert:
             from . import engine
 
-            st = engine.load_state(self.cert)
-            peers = st.setdefault("sync_peers", {})
-            prev = peers.get(peer_id) or {}
-            if seen_at is None:
-                seen_at = prev.get("seen_at")
-            if pct >= 100.0:
-                below_since = None
-            else:
-                below_since = prev.get("below_100_since") or now_s
-            peers[peer_id] = {
-                "completion": pct,
-                "seen_at": seen_at,
-                "below_100_since": below_since,
-                "updated_at": now_s,
-                "name": str(data.get("name") or prev.get("name") or peer_id[:7]),
-            }
-            engine.save_state(self.cert, st)
+            with engine.changing_state(self.cert) as st:
+                peers = st.setdefault("sync_peers", {})
+                prev = peers.get(peer_id) or {}
+                if seen_at is None:
+                    seen_at = prev.get("seen_at")
+                if pct >= 100.0:
+                    below_since = None
+                else:
+                    below_since = prev.get("below_100_since") or now_s
+                peers[peer_id] = {
+                    "completion": pct,
+                    "seen_at": seen_at,
+                    "below_100_since": below_since,
+                    "updated_at": now_s,
+                    "name": str(data.get("name") or prev.get("name") or peer_id[:7]),
+                }
         # Decision 1: A Syncthing peer at 100% NEVER marks `backup` in the ledger.
         return {"peer": peer_id, "completion": pct, "seen_at": seen_at}
 
