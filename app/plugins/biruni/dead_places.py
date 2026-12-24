@@ -7,6 +7,9 @@ path it reads to ``QgsPathResolver``; here the computers named in the project ar
 instead of after the wait. Nothing is lost: the prefix goes away again when the project is written, and "Try again"
 connects the layers in place, with their styles.
 
+A computer outside the office that the user never allowed is not asked at all: its layers are kept back in the same
+way until the user allows it (see ``strange_hosts``).
+
 Only silence counts as dead. A computer that answers in any way, a shared folder Windows keeps a copy of (Offline
 Files) and web folders (``\\server@SSL``) are left to the engine as before.
 """
@@ -18,18 +21,21 @@ import socket
 import threading
 import time
 import zipfile
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 from qgis.core import Qgis, QgsDataProvider, QgsMessageLog, QgsPathResolver, QgsProject
 from qgis.PyQt.QtCore import QObject, QTimer, pyqtSignal
 from qgis.PyQt.QtWidgets import QPushButton
 
-from .safe_files import UnsafeFile, read_member
+from . import strange_hosts
 from .i18n import tr
+from .safe_files import UnsafeFile, read_member
 from .ui_kit import safe
 from .version import APP_NAME
 
 PREFIX = "offline:"
+SHUT = PREFIX + "db:"              # before a database's address, written so that no driver finds a server in it
+_SHUT = re.compile(r"offline(?::|%3A)db(?::|%3A)([\w.~%-]+)")
 _WRITTEN = re.compile(r"offline(?::|%3A)(?=[\\/]|%5C|%2F|[A-Za-z](?::|%3A))")      # some sources are web-encoded
 WAIT = 2.6                         # seconds for all computers together while a project opens
 WAIT_AGAIN = 8.0                   # "Try again" waits longer: it does not hold the window
@@ -196,17 +202,21 @@ def _xml(path):
 
 def real(source):
     """A layer's source as it is in the project file."""
-    return _WRITTEN.sub("", source)
+    return _WRITTEN.sub("", _SHUT.sub(lambda m: unquote(m.group(1)), source))
+
+
+_EMPTIED = ("delimitedtext", "postgres", "mssql", "oracle", "hana", "postgresraster")
 
 
 def held_source(layer):
     """The source of a layer that was kept back, "" for any other layer."""
-    if _WRITTEN.search(layer.source()):
+    if _WRITTEN.search(layer.source()) or _SHUT.search(layer.source()):
         return real(layer.source())
-    if not layer.isValid() and layer.providerType() == "delimitedtext":     # this one empties an address it cannot read
+    if not layer.isValid() and layer.providerType() in _EMPTIED:     # these empty an address they cannot read
         m = _SOURCE.search(layer.originalXmlProperties())
-        src = html.unescape(m.group(1)) if m else ""
-        return src if places(src) else ""
+        src = real(html.unescape(m.group(1))) if m else ""
+        return src if places(src) or strange_hosts.strange(src, layer.project().fileName() if layer.project() else "") \
+            else ""
     return ""
 
 
@@ -222,7 +232,8 @@ class DeadPlaces(QObject):
         self.ids = None
         self.said = []                      # what was shown, for the tests
         self._again = None
-        self._shown = None                  # the message that is out now
+        self._shown = {}                    # the messages that are out now, by kind
+        self.strangers = set()              # computers kept back since the project began to open
         self.known.late = self.answered.emit
         self.answered.connect(self._connect_slow)
 
@@ -246,8 +257,12 @@ class DeadPlaces(QObject):
     # ---- called by the engine for every path ---------------------------------------------------------------------
     def on_read(self, path):
         try:
-            if _WRITTEN.match(path):            # a project saved by a copy of Biruni that stopped half way
+            if _WRITTEN.match(path) or _SHUT.match(path):     # saved by a copy of Biruni that stopped half way
                 path = real(path)
+            strangers = strange_hosts.strange(path, self.project.fileName()) if len(path) > 3 else ()
+            if strangers:                       # not contacted in any way, not even to see whether they are on
+                self.strangers |= strangers
+                return SHUT + quote(path, safe="") if strange_hosts.database(path) else PREFIX + path
             found = places(path) if len(path) > 3 else None
             if not found:
                 return path
@@ -256,7 +271,8 @@ class DeadPlaces(QObject):
                 name = self.project.fileName()
                 if name and name != self.read_for:       # the others in the same project: one wait for all of them
                     self.read_for = name
-                    every = {**places(project_text(name)), **found}
+                    every = {**{h: s for h, s in places(project_text(name)).items()
+                                if not strange_hosts.strange(s, name)}, **found}
                 self.known.check(every)
             return PREFIX + path if any(self.known.state(h) is False for h in found) else path
         except Exception:  # noqa: BLE001 - the engine calls this: an error would stop the project from opening
@@ -271,6 +287,7 @@ class DeadPlaces(QObject):
 
     def _cleared(self):
         self.read_for = None
+        self.strangers.clear()
         self.known.forget_silent()
 
     def _read(self, *_):
@@ -280,9 +297,55 @@ class DeadPlaces(QObject):
         except Exception:  # noqa: BLE001 - a slot that raises takes the program down
             pass
 
+    def _strange(self, layer):
+        return strange_hosts.strange(held_source(layer), self.project.fileName())
+
+    def _ask_about_strangers(self):
+        """Computers outside the office that this file names: say so, and let the user allow them."""
+        hosts = sorted(self.strangers - strange_hosts.allowed())
+        if not hosts:
+            return
+        names = ", ".join("\u2066" + h + "\u2069" for h in hosts[:3]) + (" …" if len(hosts) > 3 else "")
+        self._show(tr("This file uses data on a computer outside your network: {h}. Biruni did not contact it, because "
+                      "Windows may send it your sign-in. Allow it only if you know it.").format(h=names),
+                   Qgis.MessageLevel.Warning, [(tr("Allow"), lambda *_: self.allow(hosts))], kind="strangers")
+
+    def _ask_now(self):
+        try:
+            self._ask_about_strangers()
+        except Exception:  # noqa: BLE001 - a slot that raises takes the program down
+            self._log()
+
+    def allow(self, hosts):
+        """The user knows these computers: remembered, and their layers are connected."""
+        try:
+            mine = [(lyr, held_source(lyr)) for lyr in self.waiting() if self._strange(lyr) & set(hosts)]
+            others = self.strangers & set(hosts) - {h for _l, src in mine for h in strange_hosts.named(src)}
+            strange_hosts.allow(hosts)
+            self.strangers -= set(hosts)
+            for lyr, src in mine:
+                if strange_hosts.database(src):         # a database has no shared folder to ask for first
+                    self._connect(lyr, src)
+            if others:      # a picture, a symbol, a layer of an imported file: read once, while the file opens
+                self._show(tr("Allowed. Open or import the file again to load what it keeps on {h}.").format(
+                    h=", ".join("\u2066" + h + "\u2069" for h in sorted(others)[:3])), Qgis.MessageLevel.Info, [],
+                    kind="strangers")
+            if self.waiting():
+                self.try_again()
+        except Exception:  # noqa: BLE001 - a slot that raises takes the program down
+            self._log()
+
+    def _connect(self, lyr, src):
+        options = QgsDataProvider.ProviderOptions()
+        options.transformContext = self.project.transformContext()
+        lyr.setDataSource(src, lyr.name(), lyr.providerType(), options)
+        lyr.triggerRepaint()
+
     def _tell(self, again=False):
         try:
-            layers = self.waiting()
+            if not again:
+                self._ask_about_strangers()
+            layers = [lyr for lyr in self.waiting() if not self._strange(lyr)]
             if not layers:
                 return
             hosts = sorted({h for lyr in layers for h in places(held_source(lyr))})
@@ -301,7 +364,8 @@ class DeadPlaces(QObject):
             return
         found = {}
         for lyr in self.waiting():
-            found.update(places(held_source(lyr)))
+            if not self._strange(lyr):
+                found.update(places(held_source(lyr)))
         self.known.forget(found)
         done = threading.Event()
 
@@ -332,14 +396,11 @@ class DeadPlaces(QObject):
             n = 0
             for lyr in self.waiting():
                 src = held_source(lyr)
-                if any(self.known.state(h) is not True for h in places(src)):
+                if self._strange(lyr) or any(self.known.state(h) is not True for h in places(src)):
                     continue
-                options = QgsDataProvider.ProviderOptions()
-                options.transformContext = self.project.transformContext()
-                lyr.setDataSource(src, lyr.name(), lyr.providerType(), options)
-                lyr.triggerRepaint()
+                self._connect(lyr, src)
                 n += 1
-            if self.waiting():
+            if any(not self._strange(lyr) for lyr in self.waiting()):
                 if n or not quiet:
                     self._tell(again=True)
             elif n:
@@ -347,14 +408,15 @@ class DeadPlaces(QObject):
         except Exception:  # noqa: BLE001
             self._log()
 
-    def _show(self, text, level, buttons, seconds=0):
+    def _show(self, text, level, buttons, seconds=0, kind="silent"):
         self.said.append(text)
         if self.iface is None:
             return
         bar = self.iface.messageBar()
-        if self._shown is not None and safe.alive(self._shown):
-            bar.popWidget(self._shown)
-        item = self._shown = bar.createMessage(APP_NAME, text)
+        old = self._shown.get(kind)
+        if old is not None and safe.alive(old):
+            bar.popWidget(old)
+        item = self._shown[kind] = bar.createMessage(APP_NAME, text)
         for label, slot in buttons:
             b = QPushButton(label)
             b.clicked.connect(slot)
@@ -377,6 +439,14 @@ def install(plugin):
     if _instance is None:
         _instance = DeadPlaces(plugin.iface)
         _instance.install()
+
+
+def kept_back(hosts):
+    """Another reader of received files (ArcGIS projects) left these computers alone: the user is asked as for a
+    project."""
+    if _instance is not None:
+        _instance.strangers |= set(hosts)
+        QTimer.singleShot(0, _instance._ask_now)
 
 
 def uninstall():

@@ -12287,5 +12287,8 @@
  "A piece of the work took too long.": "Une partie du travail a pris trop de temps.",
  "The tool stopped without an answer.": "L'outil s'est arrêté sans réponse.",
  "A piece of the work failed on this computer.": "Une partie du travail a échoué sur cet ordinateur.",
- "{h} hours · {a} {c}": "{h} heures · {a} {c}"
+ "{h} hours · {a} {c}": "{h} heures · {a} {c}",
+ "This file uses data on a computer outside your network: {h}. Biruni did not contact it, because Windows may send it your sign-in. Allow it only if you know it.": "Ce fichier utilise des données d’un ordinateur extérieur à votre réseau : {h}. Biruni ne l’a pas contacté, car Windows pourrait lui envoyer votre identifiant. Autorisez-le seulement si vous le connaissez.",
+ "Allowed. Open or import the file again to load what it keeps on {h}.": "Autorisé. Ouvrez ou importez de nouveau le fichier pour charger ce qu’il conserve sur {h}.",
+ "the data is on a computer outside your network that was not contacted: {path}": "les données sont sur un ordinateur extérieur à votre réseau, qui n’a pas été contacté : {path}"
 }

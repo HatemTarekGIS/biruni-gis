@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from qgis.core import (QgsCoordinateReferenceSystem, QgsDataSourceUri, QgsLayerTreeGroup, QgsProject,
                        QgsRasterLayer, QgsRectangle, QgsReferencedRectangle, QgsVectorLayer, QgsVectorTileLayer)
 
-from .. import safe_files
+from .. import dead_places, safe_files, strange_hosts
 from ..i18n import tr
 from .cim import Converter, crs_from_spatial_reference
 from .mxd import MXD_EXTENSIONS, MxdError, package_candidates, read_mxd
@@ -264,7 +264,7 @@ class _Document:
         if not ws or factory in ("FeatureService", "SDE", "XYEvent"):
             return factory, ws
         full = ws if os.path.isabs(ws) else os.path.join(self.base, ws)
-        if os.path.exists(full):
+        if strange_hosts.strange(full, self.path) or os.path.exists(full):       # a stranger's: _path says so
             return factory, ws
         for path, fac in package_candidates(ws, factory, self.base):
             if _has_dataset(path, fac, lyr.dataset):
@@ -363,6 +363,11 @@ class _Builder:
     def _path(self, p, must_exist=True):
         p = (p or "").strip().strip('"')
         full = os.path.normpath(p if os.path.isabs(p) else os.path.join(self.doc.base, p))
+        strangers = strange_hosts.strange(full, self.doc.path)
+        if strangers:
+            dead_places.kept_back(strangers)
+            raise _Skip(tr("the data is on a computer outside your network that was not contacted: {path}").format(
+                path=full))
         if os.path.exists(full) or not must_exist:
             return full
         # moved projects: look for the same name next to the document

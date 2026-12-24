@@ -21,6 +21,7 @@ from qgis.core import (Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCo
 from qgis.PyQt.QtCore import QBuffer, QByteArray, QIODevice, QPointF, Qt
 from qgis.PyQt.QtGui import QColor, QPolygonF, QTextDocument, QTransform
 
+from .. import strange_hosts
 from ..i18n import tr
 from .cim import Converter, color, crs_from_spatial_reference
 from .cim_write import MM_TO_PT, SymbolWriter, cim_color, ref, spatial_reference
@@ -537,6 +538,8 @@ class LayoutReader:
         pic = QgsLayoutItemPicture(self.layout)
         self.layout.addLayoutItem(pic)
         src = g.get("sourceURL") or ""
+        if strange_hosts.strange(src):            # a picture on a stranger's computer: the copy in the file is used
+            src = ""
         data = None if (src and os.path.isfile(src)) else self.binary(g.get("referenceURI"))
         if src and os.path.isfile(src):
             pic.setPicturePath(src)

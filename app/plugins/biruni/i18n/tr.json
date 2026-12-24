@@ -12287,5 +12287,8 @@
  "A piece of the work took too long.": "İşin bir parçası çok uzun sürdü.",
  "The tool stopped without an answer.": "Araç yanıt vermeden durdu.",
  "A piece of the work failed on this computer.": "İşin bir parçası bu bilgisayarda başarısız oldu.",
- "{h} hours · {a} {c}": "{h} saat · {a} {c}"
+ "{h} hours · {a} {c}": "{h} saat · {a} {c}",
+ "This file uses data on a computer outside your network: {h}. Biruni did not contact it, because Windows may send it your sign-in. Allow it only if you know it.": "Bu dosya ağınızın dışındaki bir bilgisayardaki verileri kullanıyor: {h}. Windows oturum bilgilerinizi gönderebileceği için Biruni ona bağlanmadı. Yalnızca tanıyorsanız izin verin.",
+ "Allowed. Open or import the file again to load what it keeps on {h}.": "İzin verildi. {h} üzerinde tuttuklarını yüklemek için dosyayı yeniden açın veya içe aktarın.",
+ "the data is on a computer outside your network that was not contacted: {path}": "veriler ağınızın dışındaki, bağlanılmayan bir bilgisayarda: {path}"
 }

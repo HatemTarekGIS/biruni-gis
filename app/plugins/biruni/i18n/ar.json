@@ -12554,5 +12554,8 @@
  "A piece of the work took too long.": "استغرق جزء من العمل وقتًا أطول من اللازم.",
  "The tool stopped without an answer.": "توقفت الأداة دون رد.",
  "A piece of the work failed on this computer.": "فشل جزء من العمل على هذا الحاسوب.",
- "{h} hours · {a} {c}": "ساعات العمل: {h} · {a} {c}"
+ "{h} hours · {a} {c}": "ساعات العمل: {h} · {a} {c}",
+ "This file uses data on a computer outside your network: {h}. Biruni did not contact it, because Windows may send it your sign-in. Allow it only if you know it.": "يستخدم هذا الملف بيانات على حاسوب خارج شبكتك: {h}. لم يتصل به Biruni لأن Windows قد يرسل إليه بيانات دخولك. اسمح به فقط إن كنت تعرفه.",
+ "Allowed. Open or import the file again to load what it keeps on {h}.": "سُمح به. افتح الملف أو استورده مرة أخرى لتحميل ما يحفظه على {h}.",
+ "the data is on a computer outside your network that was not contacted: {path}": "البيانات على حاسوب خارج شبكتك لم يُتصل به: {path}"
 }
