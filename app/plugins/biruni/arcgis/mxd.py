@@ -100,11 +100,12 @@ def _streams(data):
             return b"".join(out)[:size]
         return chain(e[5], size)[:size]
 
-    found = {}
+    found, seen = {}, set()
 
     def walk(i, depth=0):
-        if i >= _END or i >= len(entries) or depth > 64:
+        if i >= _END or i >= len(entries) or i in seen or depth > 64:      # a damaged tree may link back to itself
             return
+        seen.add(i)
         name, typ, left, right, _child, _s, _z = entries[i]
         walk(left, depth + 1)
         if typ == 2:
