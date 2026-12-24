@@ -67,9 +67,10 @@ class Sealer:
         msg = {"ts": self.now(), "n": secrets.token_hex(8), "m": obj}
         return crypto.seal(self.key, crypto.canonical(msg), AAD, compress=True)
 
-    def open(self, blob, replay=True):
+    def open(self, blob, replay=True, max_size=MAX_OPEN):
+        """``max_size``: what the message may unpack to (the host passes less, by the kind of request)."""
         try:
-            msg = json.loads(crypto.unseal(self.key, blob, AAD, max_size=MAX_OPEN).decode("utf-8"))
+            msg = json.loads(crypto.unseal(self.key, blob, AAD, max_size=max_size).decode("utf-8"))
         except (crypto.CryptoError, ValueError, UnicodeDecodeError):
             raise WireError("wrong room key", 403) from None
         now = self.now()

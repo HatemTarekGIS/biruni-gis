@@ -1,8 +1,29 @@
 """A feature as a state ({"g": WKB hex, "a": {field: value}}) and back, through the layer's
 data provider (what is on disk, not the edit buffer)."""
+import sqlite3
+from contextlib import closing
+
 from qgis.core import QgsFeature, QgsFeatureRequest, QgsGeometry, QgsVectorLayer
 
 from ..edit_journal import decode, encode
+from ..safe_files import sqlite_uri
+
+
+def busy(layer):
+    """Another program holds the layer's GeoPackage for writing: nothing can be written to it now (and what is read
+    from it then cannot be trusted either)."""
+    path = layer.source().split("|")[0]
+    if not path.lower().endswith(".gpkg"):
+        return False
+    try:
+        with closing(sqlite3.connect(sqlite_uri(path, "rw"), uri=True, timeout=0.5, isolation_level=None)) as con:
+            con.execute("BEGIN IMMEDIATE")
+            con.execute("ROLLBACK")
+    except sqlite3.OperationalError as e:
+        return "locked" in str(e) or "busy" in str(e)
+    except sqlite3.Error:
+        return False
+    return False
 
 
 def key_fields(layer):

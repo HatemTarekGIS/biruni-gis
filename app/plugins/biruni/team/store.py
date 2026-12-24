@@ -150,6 +150,18 @@ class Store:
     def last(self, n):
         return list(reversed(self._rows(f"SELECT {', '.join(OP_COLS)} FROM ops ORDER BY seq DESC LIMIT ?", (n,))))
 
+    def field_renames(self, layer):
+        """[(old name, new name)] of a layer's columns, in the order they were renamed."""
+        with self._lock:
+            rows = self.con.execute("SELECT state FROM ops WHERE layer=? AND kind='field' ORDER BY seq",
+                                    (layer,)).fetchall()
+        out = []
+        for (text,) in rows:
+            st = json.loads(text) if text else None
+            if st and st.get("action") == "rename" and st.get("new"):
+                out.append(((st.get("field") or {}).get("name"), st["new"]))
+        return out
+
     def feature_history(self, layer, fid):
         return self._rows(f"SELECT {', '.join(OP_COLS)} FROM ops WHERE layer=? AND fid=? ORDER BY seq", (layer, fid))
 
@@ -187,11 +199,19 @@ class Store:
             self.con.execute("INSERT OR REPLACE INTO outbox (uid, ts, body) VALUES (?, ?, ?)",
                              (op["uid"], time.time(), json.dumps(op)))
 
-    def outbox(self, limit=200):
+    def outbox(self, limit=200, skip=()):
         with self._lock:
             # in the order they were made (the row order): a computer's clock set back must not send an older
             # state after a newer one
-            rows = self.con.execute("SELECT body FROM outbox ORDER BY rowid LIMIT ?", (limit,)).fetchall()
+            if not skip:
+                rows = self.con.execute("SELECT body FROM outbox ORDER BY rowid LIMIT ?", (limit,)).fetchall()
+            else:   # past the ones that wait for an answer: they never hold back what came after them
+                rows = []
+                for uid, body in self.con.execute("SELECT uid, body FROM outbox ORDER BY rowid"):
+                    if uid not in skip:
+                        rows.append((body,))
+                        if len(rows) >= limit:
+                            break
         return [json.loads(r[0]) for r in rows]
 
     def outbox_op(self, uid):

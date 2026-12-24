@@ -37,6 +37,8 @@ LIVE_MS = 1500          # quiet time after a change before it is saved and sent
 LOST_S = 8              # seconds without the host before looking for it
 ELECTION_S = 12         # seconds before the first member in the join order takes over the room
 ELECTION_STEP = 8       # ... and this much longer for each member before it
+REJOIN_WAIT_S = 120     # how long a new host's "wait" is waited on before it is looked for again
+RETRY_S = (3, 30)       # what could not be written is tried again after ... doubling up to ...
 ZONE_S = 10 * 60        # how long someone's edits mark their work area
 PUBLISH_S = 60 * 60     # how often the host leaves its outside address on ntfy (once at the start, then hourly): only
                         # computers of version 0.4.1 still look there; newer ones ask the relays (finder.py)
@@ -57,6 +59,11 @@ def _rect_of(state, crs_from, crs_to):
         except Exception:  # noqa: BLE001 - outside the projection's area
             return None
     return g.boundingBox()
+
+
+def _nets():
+    """The networks this computer is on (the first three parts of each address)."""
+    return {a.rsplit(".", 1)[0] for a in wire.local_addresses()}
 
 
 class Node(QObject):
@@ -83,7 +90,18 @@ class Node(QObject):
         self.roster = store.get("roster", [])
         self.presence = {}
         self.recent = {}                   # author id -> [(time, rect, name)]
-        self.deferred = store.get("deferred") or {}   # {layer key: [entries]} waiting for an edit to be saved
+        self.deferred = store.get("deferred") or {}   # {layer key: [entries]} not written yet: an edit not saved, or
+        self._flushing = {}                           # the file held by another program. _flushing: tried right now
+        self.reverts = store.get("reverts") or {}      # {uid: refused change still to be undone in the file}
+        self._retry = QTimer(self)
+        self._retry.setSingleShot(True)
+        self._retry.timeout.connect(self._retry_unwritten)
+        self._retry_s = RETRY_S[0]
+        self._lock_said = 0.0
+        self._rejoining = False
+        self._join_gen = 0        # changes with every new connection: what an old one brought late is dropped
+        self._online = None       # False: the last search reached no relay, so this computer is the one cut off
+        self._home_nets = None    # the networks this computer was on when it last followed a host
         self.state = "idle"
         self.epoch = store.get("epoch", 1)
         self.since = store.get("since", 0)
@@ -165,6 +183,8 @@ class Node(QObject):
             sig.connect(slot)
             self._links.append(("", sig, slot))
         self._recover_pending()
+        if self.deferred or self.reverts:
+            self._retry_later()
 
     def detach_layers(self):
         for _key, sig, slot in self._links:
@@ -176,6 +196,7 @@ class Node(QObject):
         for t in self._timers.values():
             t.stop()
         self._timers = {}
+        self._retry.stop()
 
     def _layer_gone(self, key):
         # the layer is still alive while it says it will be deleted: let go of its signals now - disconnecting
@@ -577,73 +598,107 @@ class Node(QObject):
 
     # ---- the stream ---------------------------------------------------------------------------------------
     def apply_entry(self, e):
-        """Write one stream entry into this computer's copy (members)."""
+        """Write one stream entry into this computer's copy (members). What cannot be written now is kept and tried
+        again: it is recorded as applied only once it is in the file."""
         key = e["layer"]
         lyr = self.layers.get(key)
+        if lyr is None:
+            if key in (self.store.get("layers") or {}):   # the shared layer left the map: written when it is back
+                self._defer(e)
+                return
+        elif e["kind"] != "field":
+            self._apply_run([e])
+            return
         if self.store.has(e["uid"]):
             if e["author"] == self.me_id:
                 self.store.drop_outbox(e["uid"])
-            peer.unwait(self.store, [e["uid"]])
             return
-        mode_on = rules.peer_apply(self.store, self.lookup_member)
-        if lyr is not None and e["kind"] == "field":
-            st = e.get("state") or {}
-            fd = st.get("field") or {}
-            pr = lyr.dataProvider()
-            idx = pr.fields().indexOf(fd.get("name", ""))
-            action = st.get("action", "add")
+        if lyr is not None:
             if lyr.isEditable() and lyr.isModified():
                 self.commit_layer(key)      # the fields change under the edits otherwise
-            if action == "add" and fd and idx < 0:
-                pr.addAttributes([_field_from(fd)])
-            elif action == "delete" and idx >= 0:
-                column_keep.keep_direct(lyr, [idx])
-                pr.deleteAttributes([idx])
-            elif action == "rename" and idx >= 0 and st.get("new") and pr.fields().indexOf(st["new"]) < 0:
-                pr.renameAttributes({idx: st["new"]})
-            lyr.updateFields()
-        elif lyr is not None:
-            fid = int(e["fid"])
-            waiting = [w for w in self.deferred.get(key, []) if int(w["fid"]) == fid]
-            if waiting or features.is_pending(lyr, fid):
-                self.deferred.setdefault(key, []).append(e)
-                self._save_deferred()
-                self.commit_soon(key)
+            if self.deferred.get(key):      # behind what already waits for this layer, in the stream's order
+                self._defer(e)
                 return
-            if mode_on:
-                regs = self.store.regs(key, fid)
-                live = features.stored_state(lyr, fid)
-                dead = self.store.dead(key, fid)
-                hlc, _ = lww.delta(e)
-                live2, regs2, dead2, _ch = lww.apply(regs, live, dead, e)
-                if live2 != live:
-                    if live2 is None:
-                        features.delete_stored(lyr, fid)
-                    else:
-                        features.write_state(lyr, fid, live2)
-                    lyr.triggerRepaint()
-                self.store.put_regs(key, fid, regs2)
-                self.store.put_dead(key, fid, dead2)
-                peer.observe(self, hlc)
-            else:
-                if e["kind"] == "del":
-                    features.delete_stored(lyr, fid)
-                else:
-                    features.write_state(lyr, fid, e["state"] or {})
-                lyr.triggerRepaint()
+            if features.busy(lyr) or not self._apply_field(lyr, e.get("state") or {}):
+                self._defer(e)
+                self._unwritten()
+                return
         self.store.append(e)
         self._note(e)
         peer.unwait(self.store, [e["uid"]])
 
+    def _apply_field(self, lyr, st):
+        fd = st.get("field") or {}
+        pr = lyr.dataProvider()
+        idx = pr.fields().indexOf(fd.get("name", ""))
+        action = st.get("action", "add")
+        ok = True
+        if action == "add" and fd and idx < 0:
+            ok = pr.addAttributes([_field_from(fd)])
+        elif action == "delete" and idx >= 0:
+            column_keep.keep_direct(lyr, [idx])
+            ok = pr.deleteAttributes([idx])
+        elif action == "rename" and idx >= 0 and st.get("new") and pr.fields().indexOf(st["new"]) < 0:
+            ok = pr.renameAttributes({idx: st["new"]})
+        lyr.updateFields()
+        return ok
+
+    # ---- what could not be written ------------------------------------------------------------------------------
+    def _defer(self, e):
+        self.deferred.setdefault(e["layer"], []).append(e)
+        self._save_deferred()
+
+    def _retry_later(self):
+        if not self._retry.isActive():
+            self._retry.start(int(self._retry_s * 1000))
+
+    def _unwritten(self):
+        """A change did not reach the file: said (not every few seconds) and tried again."""
+        self._retry_later()
+        if time.time() - self._lock_said > 60:
+            self._lock_said = time.time()
+            self.status.emit("warn", "locked")
+
+    def _retry_unwritten(self):
+        self._retry_s = min(self._retry_s * 2, RETRY_S[1])
+        for uid, r in list(self.reverts.items()):
+            self._undo_refused(uid, r)
+        for key in [k for k in self.deferred if k in self.layers]:
+            self._flush_deferred(key)
+        waiting = self.store.get("peer_wait") or {}
+        if any(w.get("why") == "locked" for w in waiting.values() if isinstance(w, dict)):
+            peer.retry(self)
+            waiting = self.store.get("peer_wait") or {}
+        if (any(k in self.layers for k in self.deferred) or self.reverts
+                or any(w.get("why") == "locked" for w in waiting.values() if isinstance(w, dict))):
+            self._retry_later()
+        else:
+            self._retry_s = RETRY_S[0]
+            self.changed.emit()
+
     def _flush_deferred(self, key):
         waiting = self.deferred.pop(key, [])
-        self._save_deferred()
-        if waiting:
+        if not waiting:
+            return
+        outer = self._flushing.get(key)
+        self._flushing[key] = waiting       # still on disk while it is tried: a crash must not lose it
+        try:
             self.apply_entries(waiting)
+        except Exception:
+            self.deferred[key] = waiting + self.deferred.get(key, [])
+            self._retry_later()
+            raise
+        finally:
+            if outer is None:
+                self._flushing.pop(key, None)
+            else:
+                self._flushing[key] = outer
+            self._save_deferred()
 
     def _save_deferred(self):
         # on disk: the stream position moves on past them, so a crash must not lose them
-        self.store.put("deferred", self.deferred)
+        keys = set(self.deferred) | set(self._flushing)
+        self.store.put("deferred", {k: self._flushing.get(k, []) + self.deferred.get(k, []) for k in keys})
 
     def apply_entries(self, entries):
         """Write a pull's stream entries into this computer's copy at once: one read and one write per layer, one
@@ -667,7 +722,8 @@ class Node(QObject):
         fids = {}
         for e in run:
             fids.setdefault(e["layer"], set()).add(int(e["fid"]))
-        current = {key: features.stored_states(self.layers[key], f) for key, f in fids.items()}
+        held = {key for key in fids if features.busy(self.layers[key])}
+        current = {key: {} if key in held else features.stored_states(self.layers[key], f) for key, f in fids.items()}
         live_map, regs_map, dead_map, lww_dirty = {}, {}, {}, {}
         observed, unwait_uids = [], []
         for e in run:
@@ -678,11 +734,14 @@ class Node(QObject):
                 unwait_uids.append(e["uid"])
                 continue
             lyr = self.layers[key]
-            waiting = [w for w in self.deferred.get(key, []) if int(w["fid"]) == fid]
-            if waiting or features.is_pending(lyr, fid):
-                self.deferred.setdefault(key, []).append(e)
-                self._save_deferred()
-                self.commit_soon(key)
+            # behind a change of this feature that waits, or a change of the columns that waits
+            waiting = [w for w in self.deferred.get(key, []) if w["kind"] == "field" or int(w["fid"]) == fid]
+            if key in held or waiting or features.is_pending(lyr, fid):
+                self._defer(e)
+                if key in held:
+                    self._unwritten()
+                else:
+                    self.commit_soon(key)
                 continue
             ch = changes.setdefault(key, {})
             old = ch[fid][0] if fid in ch else current[key].get(fid)
@@ -703,17 +762,25 @@ class Node(QObject):
             seen.add(e["uid"])
             done.append(e)
             unwait_uids.append(e["uid"])
+        failed = set()
         for key, ch in changes.items():
             lyr = self.layers[key]
             todo = {fid: (a, b) for fid, (a, b) in ch.items() if a != b}
             if todo and not features.write_states(lyr, todo):
                 for fid, (_old, new) in todo.items():   # one the file refused must not stop the others
-                    if new is None:
-                        features.delete_stored(lyr, fid)
-                    else:
-                        features.write_state(lyr, fid, new)
+                    ok = features.delete_stored(lyr, fid) if new is None else features.write_state(lyr, fid, new)
+                    if not ok:
+                        failed.add((key, fid))
             if todo:
                 lyr.triggerRepaint()
+        if failed:   # recorded only what was written: the rest is kept and tried again
+            for e in done:
+                if (e["layer"], int(e["fid"])) in failed:
+                    self._defer(e)
+                    unwait_uids.remove(e["uid"])
+            done = [e for e in done if (e["layer"], int(e["fid"])) not in failed]
+            lww_dirty = {k: v for k, v in lww_dirty.items() if k not in failed}
+            self._unwritten()
         if lww_dirty:
             self.store.save_lww(list(lww_dirty.values()))
         for hlc in observed:
@@ -777,6 +844,8 @@ class Node(QObject):
     def start_host(self, epoch=None):
         was_member = self.store.get("role") == "member"
         self.stop_network()
+        for key in [k for k in self.deferred if k in self.layers]:
+            self._flush_deferred(key)
         self.epoch = epoch or self.store.get("epoch", 1)
         self.store.put("epoch", self.epoch)
         if self.store.get("sid_epoch") != self.epoch or not self.store.get("sid"):
@@ -786,6 +855,9 @@ class Node(QObject):
             self.store.put("sid", uuid.uuid4().hex)
             self.store.put("sid_epoch", self.epoch)
         self.store.put("role", "host")
+        # whose room the members know it as: kept apart from the roster, which lists whoever holds it now
+        owner = self.store.get("owner") or next((m.get("id") for m in self.roster if m.get("host")), None)
+        self.store.put("owner", self.me_id if was_member else owner or self.me_id)
         me = self._me_member(uuid.uuid4().hex)
         me["rank"] = self.my_rank() if self.roster else 0
         self.store.put("rank", me["rank"])
@@ -917,6 +989,10 @@ class Node(QObject):
                     left = True
                     self.status.emit("warn", "clock-ahead")
                     continue
+                if r.get("status") == "wait":   # the file could not be written: it stays
+                    left = True
+                    self._unwritten()
+                    continue
                 if r.get("conflicts"):
                     self._keep_conflict(dict(r, layer=r.get("layer", op["layer"]), fid=r.get("fid", op["fid"])))
                 if r.get("status") == "refused" and op.get("hlc") is None:
@@ -1032,6 +1108,7 @@ class Node(QObject):
         self._lost_since = None
         self._stop = threading.Event()
         self._sent_ok = set()
+        self._home_nets = _nets() or None
         self._threads = [threading.Thread(target=self._puller, daemon=True),
                          threading.Thread(target=self._pusher, daemon=True)]
         for t in self._threads:
@@ -1044,7 +1121,12 @@ class Node(QObject):
     def _puller(self):
         stop, client, token = self._stop, self.client, self.member["token"]
         since, rv, pts = self.since, 0, 0
+        gen = self._join_gen
         while not stop.is_set():
+            if gen != self._join_gen:   # a pull was not applied: ask again from the last point that was
+                gen, since, rv = self._join_gen, self.since, 0
+                stop.wait(2)
+                continue
             try:
                 r = client.call("pull", {"token": token, "since": since, "wait": 20, "rv": rv, "view": self._view,
                                          "pts": pts}, timeout=35)
@@ -1059,7 +1141,7 @@ class Node(QObject):
             if r.get("members"):
                 rv = r.get("rv", 0)
             pts = r.get("now", 0) - 0.5
-            self._q.put(("pull", dict(r, since=since)))
+            self._q.put(("pull", dict(r, since=since, gen=gen)))
 
     def _pusher(self):
         stop, client, token = self._stop, self.client, self.member["token"]
@@ -1072,7 +1154,7 @@ class Node(QObject):
             try:
                 if p is not None:
                     client.call("presence", {"token": token, "p": p}, timeout=10)
-                ops = next(by_size([o for o in self.store.outbox(100) if o["uid"] not in self._sent_ok]), [])
+                ops = next(by_size(self.store.outbox(100, skip=self._sent_ok)), [])
                 if ops:
                     r = client.call("push", {"token": token, "ops": ops}, timeout=70)
                     self._q.put(("pushed", r))
@@ -1081,6 +1163,8 @@ class Node(QObject):
                 stop.wait(2)
 
     def stop_network(self):
+        self._join_gen += 1
+        self._rejoining = False
         self._stop.set()
         self._wake.set()
         self._threads = []
@@ -1105,7 +1189,7 @@ class Node(QObject):
             # wait a moment for the outbox, then say goodbye
             end = time.time() + 3
             while time.time() < end:
-                ops = next(by_size([o for o in self.store.outbox(100) if o["uid"] not in self._sent_ok]), [])
+                ops = next(by_size(self.store.outbox(100, skip=self._sent_ok)), [])
                 if not ops:
                     break
                 try:
@@ -1132,15 +1216,20 @@ class Node(QObject):
                 kind, val = self._q.get_nowait()
             except queue.Empty:
                 break
+            if kind == "pull" and val.get("gen", self._join_gen) != self._join_gen:
+                continue   # from a connection, or a position, that was given up
             try:
                 getattr(self, "_on_" + kind.replace("-", "_"))(val)
             except Exception as e:  # noqa: BLE001 - keep the room going
+                if kind == "pull":
+                    self._join_gen += 1
                 self.status.emit("warn", f"{kind}: {e}"[:300])
-        if self.role == "member" and self.state != "connected" and time.time() - self._found_at > 3:
+        if (self.role == "member" and self.state != "connected" and not self._rejoining
+                and time.time() - self._found_at > 3):
             self._look_for_host()
         if self.role == "host" and time.time() - self._checked > 30:
             self._checked = time.time()
-            self._look_for_host(network_only=True)
+            self._look_for_host()
         if self.role == "host" and self.external_url and time.time() - self._published > PUBLISH_S:
             self._publish()
 
@@ -1309,15 +1398,34 @@ class Node(QObject):
         op = self.store.outbox_op(uid) if uid else None
         if not op or op.get("kind") == "field":
             return
-        lyr = self.layers.get(op["layer"])
-        fid = int(op["fid"])
-        if lyr is None or features.is_pending(lyr, fid):
+        self._undo_refused(uid, {"layer": op["layer"], "fid": int(op["fid"]), "base": op.get("base"),
+                                 "state": op.get("state")})
+
+    def _undo_refused(self, uid, r):
+        """Put back what was there before a refused change; when the file cannot be written now, later."""
+        lyr = self.layers.get(r["layer"])
+        fid, ok = r["fid"], False
+        if lyr is not None and not features.is_pending(lyr, fid) and not features.busy(lyr):
+            cur = features.stored_state(lyr, fid)
+            if uid in self.reverts and cur != r["state"]:
+                ok = True     # changed again since: that change stands
+            elif r["state"] is None and cur is not None:
+                ok = True     # a refused deletion, and the feature is already back, perhaps newer
+            elif r["base"] is None:
+                ok = features.delete_stored(lyr, fid)
+            else:
+                ok = features.write_state(lyr, fid, r["base"])
+            lyr.triggerRepaint()
+        if ok:
+            if self.reverts.pop(uid, None) is not None:
+                self.store.put("reverts", self.reverts)
             return
-        if op.get("base") is None:
-            features.delete_stored(lyr, fid)
-        else:
-            features.write_state(lyr, fid, op["base"])
-        lyr.triggerRepaint()
+        if lyr is None:
+            return
+        if uid not in self.reverts:
+            self.reverts[uid] = r
+            self.store.put("reverts", self.reverts)
+        self._unwritten()
 
     def _keep_conflict(self, x):
         c = {"uid": x["uid"], "layer": x.get("layer"), "fid": x.get("fid"), "other": x.get("other", ""),
@@ -1335,7 +1443,20 @@ class Node(QObject):
             self.status.emit("warn", "clock-wrong" if status == "clock" else "lost")
             self.changed.emit()
 
-    def _look_for_host(self, network_only=False):
+    def takes_over(self):
+        """This member may make itself the host when the host is gone. Never one that reaches the room from outside
+        (its address is a link or a tunnel, or the room is open to the outside), one that came by carrier pigeon or a
+        shared folder without the host right, or one with changes it could not write: the host is far, not gone, and
+        two hosts that never meet split the room."""
+        if self.store.get("pigeon_only") or self.store.get("external"):
+            return False
+        if str(self.address or "").startswith((LINK, "https:")):
+            return False
+        if self.store.get("folder_carrier"):   # the office network's election is not its business
+            return rules.may_host(self.store, self.lookup_member, self.me_id)
+        return not (self.deferred or self.reverts)
+
+    def _look_for_host(self):
         if self._finding:
             return
         self._finding = True
@@ -1345,21 +1466,40 @@ class Node(QObject):
 
             self._finder = Finder(self.keys, self.sealer)
         finder = self._finder
-        # the relays and ntfy only for a room that can be reached from outside (its setting, or an address by link)
-        outside = bool(self.store.get("external")) or str(self.address or "").startswith(LINK)
+        host = self.role == "host"
+        external = bool(self.store.get("external"))
+        # the relays and ntfy only for a room that can be reached from outside (its setting, or an address by link);
+        # a host looks over the relays too, without joining anyone and never on ntfy
+        outside = external or str(self.address or "").startswith(LINK)
+        finder.watch = host
+        how = {"outside": outside, "network_only": host and not external}
+        if host:
+            how["ntfy"] = False
+        probe = not host and self.was_connected and self.takes_over()
 
         def find():
             try:
-                infos = finder.find(outside=outside, network_only=network_only)
+                infos = finder.find(**how)
             except Exception:  # noqa: BLE001 - a search that failed is a search that found nothing
                 infos = []
+            if probe and not infos:
+                from .finder import relay_reachable
+
+                self._q.put(("online", relay_reachable()))
             self._q.put(("found", infos))
 
         threading.Thread(target=find, daemon=True).start()
 
+    def _on_online(self, reached):
+        self._online = reached is not False
+
     def _on_found(self, infos):
+        from .finder import best_hosts, host_key, new_order
+
         self._finding = False
         self._found_at = time.time()
+        if self._rejoining:
+            return
         # only hosts signed by a member of this room's roster who was not removed: the room code alone is not
         # enough to become the host (members would follow it and take its copy of the map)
         roster = self.store.members() or self.roster
@@ -1367,23 +1507,20 @@ class Node(QObject):
         infos = [i for i in infos if i.get("address") and i.get("hid") != self.me_id
                  and wire.announce_ok(self.keys.tag, i, r_check)]
         if self.store.get("folder_carrier"):
-            from . import rules
-
             def _lookup(cid):
                 m = next((r for r in self.roster if r.get("id") == cid), None)
                 return m or next((r for r in r_check if r.get("id") == cid), None)
 
             infos = [i for i in infos
                      if (_lookup(i.get("hid")) or {}).get("host") or rules.may_host(self.store, _lookup, i.get("hid"))]
-        # the host that more members reach wins (a laptop alone at home never takes the room from the office),
-        # then the later epoch, then the earlier place in the join order
-        infos.sort(key=lambda i: (-int(i.get("on", 0)), -int(i.get("epoch", 0)), int(i.get("rank", 99))))
+        # the later stream wins, then the host more members reach, then the earlier place in the join order
+        infos = best_hosts(infos)
         if self.role == "host":
             if infos and self.hub is not None:
                 mine = self.hub.where()
                 best = infos[0]
-                if (best.get("on", 0), best["epoch"], -best.get("rank", 99)) > (mine["on"], self.epoch,
-                                                                                  -self.my_rank()):
+                by_epoch = new_order(infos)
+                if host_key(best, by_epoch) > host_key(dict(mine, rank=self.my_rank(), hid=self.me_id), by_epoch):
                     self.status.emit("warn", "handover")
                     self.rejoin(best)
             return
@@ -1398,10 +1535,13 @@ class Node(QObject):
             return
         if not self.was_connected:
             return  # opened away from the room: keep working; the edits wait for the host
-        if self.store.get("pigeon_only"):
-            return  # the room travels by carrier pigeon here: the host is far, not gone; never take the room over
-        if self.store.get("folder_carrier") and not rules.may_host(self.store, self.lookup_member, self.me_id):
-            return  # it came through the shared folder: the office network's election is not its business
+        if not self.takes_over():
+            return
+        # cut off (no relay answers), or on another network than the one the host was followed from: the room did
+        # not lose its host, this computer lost the room. The take-over time starts again when it is back.
+        if self._online is False or (self._home_nets and not self._home_nets & _nets()):
+            self._lost_since = time.time()
+            return
         lost = time.time() - (self._lost_since or time.time())
         others = sorted([m for m in self.roster if not m.get("host") and m.get("state") != "out"],
                         key=lambda m: m.get("rank", 99))
@@ -1417,7 +1557,7 @@ class Node(QObject):
 
     def reconnect(self, info):
         """Follow the same host again (after opening the map, or a new address): no copy to refresh."""
-        if getattr(self, "_reconnecting", False):
+        if getattr(self, "_reconnecting", False) or self._rejoining:
             return
         self._reconnecting = True
         client = wire.Client(self.sealer, info["address"])
@@ -1452,8 +1592,14 @@ class Node(QObject):
         self.status.emit("ok", "back")
 
     def rejoin(self, info):
-        """Join the room's (new) host: send what it lacks, then refresh this computer's copy."""
+        """Join the room's (new) host: send what it lacks, then refresh this computer's copy. One at a time."""
+        if self._rejoining:
+            return
         self.stop_network()
+        self._rejoining = True
+        gen = self._join_gen
+        stop = self._stop = threading.Event()
+        self.client = None
         self.role = "member"
         self.state = "rejoining"
         self._tick.start()
@@ -1465,23 +1611,31 @@ class Node(QObject):
         def run():
             try:
                 hello = {"id": ident["id"], "name": ident["name"], "pub": self.pub, "xpub": self.xpub}
+                give_up = time.monotonic() + REJOIN_WAIT_S
                 while True:
+                    if stop.is_set():
+                        return
                     r = wire.say_hello(client, hello, ident["seed"], self.keys.tag)
                     if r.get("status") == "ok":
                         break
-                    if r.get("status") == "refused":
-                        self._q.put(("rejoin_failed", r.get("why", "refused")))
+                    if r.get("status") == "refused" or time.monotonic() > give_up:
+                        self._q.put(("join_done", (gen, False, r.get("why", r.get("status")))))
                         return
-                    time.sleep(2)
+                    stop.wait(2)
                 token = r["member"]["token"]
                 # every change this computer has that the new host lacks, page by page (only the last 3000
                 # were sent: days of work apart were lost)
                 seq = 0
+                # ... and what waits to be written here: the new copy replaces the file it waits for
+                later = [e for items in list(self.deferred.values()) for e in items]
                 while True:
                     page = self.store.since(seq, 2000)
-                    if not page:
+                    if page:
+                        seq = page[-1]["seq"]
+                    elif later:
+                        page, later = later, []
+                    else:
                         break
-                    seq = page[-1]["seq"]
                     missing = set(client.call("have", {"token": token, "uids": [e["uid"] for e in page]})["missing"])
                     replay = [dict({"uid": e["uid"], "layer": e["layer"], "fid": e["fid"], "kind": e["kind"],
                                     "base_ver": max(0, (e["ver"] or 1) - 1), "base": e["prev"], "state": e["state"],
@@ -1490,19 +1644,34 @@ class Node(QObject):
                                    **({"hlc": e["lww"]["hlc"], "set": e["lww"]["set"]} if e.get("lww") else {}))
                               for e in page if e["uid"] in missing and e["kind"] != "field" and ":n:" not in e["uid"]]
                     for part in by_size(replay):
-                        client.call("push", {"token": token, "ops": part}, timeout=120)
+                        answer = client.call("push", {"token": token, "ops": part}, timeout=120)
+                        if any(x.get("status") == "wait" for x in answer.get("results", [])):
+                            raise OSError("the host cannot write its file now")   # sent again in a moment
                 own = self.store.outbox(10000)
                 results = []
                 for part in by_size(own):
                     results += client.call("push", {"token": token, "ops": part}, timeout=120).get("results", [])
                 snap = download_snapshot(client, token, self.room_folder(), lambda *a: None)
-                self._q.put(("resync", (info, r, snap, results)))
+                self._q.put(("join_done", (gen, True, (info, r, snap, results))))
             except Exception as e:  # noqa: BLE001
-                self._q.put(("rejoin_failed", str(e)))
+                self._q.put(("join_done", (gen, False, str(e))))
 
         threading.Thread(target=run, daemon=True).start()
 
+    def _on_join_done(self, args):
+        gen, ok, val = args
+        if gen != self._join_gen:
+            return
+        if not ok:
+            self._on_rejoin_failed(val)
+            return
+        try:
+            self._on_resync(val)
+        except Exception as e:  # noqa: BLE001 - tried again from the start
+            self._on_rejoin_failed(str(e))
+
     def _on_rejoin_failed(self, why):
+        self._rejoining = False
         self.state = "reconnecting"
         self._lost_since = self._lost_since or time.time()
         self.status.emit("warn", "rejoin:" + str(why))
@@ -1511,6 +1680,9 @@ class Node(QObject):
     def rebase(self, room_info, snap, results=()):
         """Point layers at ``snap`` and adopt ``room_info``'s epoch, sid, settings, and roster."""
         point_layers_at(self, snap)
+        self.deferred, self.reverts = {}, {}   # what waited for the old file is in the new copy, or was sent on
+        self._save_deferred()
+        self.store.put("reverts", {})
         self.store.put("room_name", room_info.get("name", ""))
         self.epoch = int(room_info.get("epoch", 1))
         self.store.put("epoch", self.epoch)
@@ -1673,6 +1845,11 @@ class Node(QObject):
     def resolve(self, conflict, keep_mine):
         if keep_mine:
             lyr = self.layers.get(conflict["layer"])
+            if lyr is not None and any(i.get("gone") and lyr.fields().indexOf(i.get("field", "")) < 0
+                                       for i in conflict.get("items", [])):
+                self.status.emit("warn", "column-gone")   # kept in the list: there is nowhere to put the value yet
+                return
+            lyr = self.layers.get(conflict["layer"])
             if lyr is not None:
                 cur = features.stored_state(lyr, conflict["fid"]) or {"g": None, "a": {}}
                 new = {"g": cur.get("g"), "a": dict(cur.get("a") or {})}
@@ -1771,10 +1948,13 @@ def download_snapshot(client, token, folder, progress, cancelled=lambda: False):
 
 def point_layers_at(node, snap):
     """Point the shared layers at a fresh copy (after a change of host) and take its versions."""
-    for key, lyr in node.layers.items():
+    for key, lyr in node.layers.items():   # every unsaved edit is saved first: pointing away would drop it
         if lyr.isEditable():
             node.commit_layer(key)
-            lyr.commitChanges(True)
+            if not lyr.commitChanges(True):
+                raise OSError(tr("The edits of the layer {name} could not be saved, so its new copy was not opened. "
+                                 "Save or undo them, then wait a moment.").format(name=lyr.name()))
+    for key, lyr in node.layers.items():
         table = (node.store.get("layers", {}).get(key) or {}).get("table", "")
         from .snapshot import inside
 

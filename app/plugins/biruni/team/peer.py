@@ -150,7 +150,9 @@ def _apply_batch(node, items, rep=None):
         key = op.get("layer")
         if key in node.layers:
             fids_by_layer.setdefault(key, set()).add(int(op["fid"]))
-    orig_states = {key: features.stored_states(node.layers[key], fids) for key, fids in fids_by_layer.items()}
+    held = {key for key in fids_by_layer if features.busy(node.layers[key])}
+    orig_states = {key: {} if key in held else features.stored_states(node.layers[key], fids)
+                   for key, fids in fids_by_layer.items()}
 
     live_map, regs_map, dead_map, ver_map = {}, {}, {}, {}
     changes = {}
@@ -182,6 +184,14 @@ def _apply_batch(node, items, rep=None):
             done_uids.append(uid)
             continue
         fid = int(op["fid"])
+        # the file is held, or the change names a column this copy does not have (renamed meanwhile): it waits, for
+        # the file or for the host's own entry
+        names = {f.name() for f in lyr.fields()}
+        if key in held or any(n not in names for n in ((op.get("state") or {}).get("a") or {})):
+            wait_updates[uid] = {"op": op, "maker": maker, "why": "locked" if key in held else "unknown"}
+            if key in held:
+                node._unwritten()
+            continue
         if features.is_pending(lyr, fid):
             wait_updates[uid] = {"op": op, "maker": maker, "why": "editing"}
             node.commit_soon(key)
@@ -234,17 +244,26 @@ def _apply_batch(node, items, rep=None):
         entries.append(entry)
         done_uids.append(uid)
 
+    failed = set()
     for key, ch in changes.items():
         lyr = node.layers[key]
         todo = {fid: (old, new) for fid, (old, new) in ch.items() if old != new}
         if todo and not features.write_states(lyr, todo):
             for fid, (_old, new) in todo.items():
-                if new is None:
-                    features.delete_stored(lyr, fid)
-                else:
-                    features.write_state(lyr, fid, new)
+                ok = features.delete_stored(lyr, fid) if new is None else features.write_state(lyr, fid, new)
+                if not ok:
+                    failed.add((key, fid))
         if todo:
             lyr.triggerRepaint()
+    if failed:   # recorded only what was written: the rest waits and is tried again
+        for op, maker, _who, _r in items:
+            if (op.get("layer"), int(op["fid"])) in failed:
+                wait_updates[str(op.get("uid") or "")] = {"op": op, "maker": maker, "why": "locked"}
+        lost = {e["uid"] for e in entries if (e["layer"], int(e["fid"])) in failed}
+        entries = [e for e in entries if e["uid"] not in lost]
+        done_uids = [u for u in done_uids if u not in lost]
+        lww_dirty = {k: v for k, v in lww_dirty.items() if k not in failed}
+        node._unwritten()
 
     if lww_dirty:
         st.save_lww(list(lww_dirty.values()))

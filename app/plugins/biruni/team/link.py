@@ -130,7 +130,8 @@ async function onOffer(o){if(o.t==='who')return onWho(o);
 /* a member: asks the host, and again whenever the link drops (another computer may hold the room by then) */
 function LINKGOOD(){const x=peers.get(1);return !!(x&&x.ch&&x.ch.readyState==='open')}
 function later(){clearTimeout(retry);retry=setTimeout(connect,backoff);backoff=Math.min(backoff*2,30000)}
-async function connect(){if(linking||peers.has(1))return;if(!SIG.up()){state({linking:1});return later()}
+async function connect(){
+ if(HP.get('wo')==='1'||linking||peers.has(1))return;if(!SIG.up()){state({linking:1});return later()}
  linking=true;state({linking:1});const my=sid=rid(),me=pc=new RTCPeerConnection({iceServers:BR.ice});
  const drop=()=>{if(pc===me){pc=null;linking=false;try{me.close()}catch(e){}
   SIG._pcHeard=false;SIG._startedAt=Date.now();   /* our own relay waits its 10 s again before it is opened */
@@ -578,7 +579,8 @@ class MemberLink(_Link):
 
     role = "m"
 
-    def __init__(self, key):
+    def __init__(self, key, watch=False):
+        """watch: only asks who holds the room, never joins (the page of a computer that is a host itself)."""
         super().__init__(key)
         self._next = 0
         self._wait = {}          # id -> [event, status, body, host's date]
@@ -588,7 +590,8 @@ class MemberLink(_Link):
         self._heard = {}         # question id -> [infos] the hosts answered
         self.used = False        # a room client has this link's address (the page is not only a scout)
         self.scouted = time.monotonic()
-        self.start_page()
+        self.watch = watch
+        self.start_page("&wo=1" if watch else "")
 
     @property
     def address(self):
@@ -653,10 +656,10 @@ class MemberLink(_Link):
         self._control(6, {"t": "who", "qid": qid})
         return qid
 
-    def heard(self):
-        """The announcements the hosts answered so far: [info], one per host, the newest of each."""
+    def heard(self, asked=None):
+        """The announcements the hosts answered so far (to the questions ``asked``): [info], one per host."""
         with self._lock:
-            lists = list(self._heard.values())
+            lists = [v for q, v in self._heard.items() if asked is None or q in asked]
         by = {}
         for lst in lists:
             for info in lst:
@@ -668,15 +671,18 @@ class MemberLink(_Link):
         end = time.monotonic() + wait
         last = 0.0
         found = []
+        asked = set()            # an answer to an earlier search says nothing about now
         while time.monotonic() < end and not cancelled():
             if self.state.get("relays", 0) > 0 and time.monotonic() - last >= gap:
-                self.ask()
+                asked.add(self.ask())
                 last = time.monotonic()
-            found = self.heard()
+            found = self.heard(asked)
             if found:
                 time.sleep(0.4)   # the other hosts of a split room answer a moment later
-                found = self.heard()
-                break
+                found = self.heard(asked)
+                # a host that watches hears its own page first: the others get the rest of the wait
+                if not self.watch:
+                    break
             time.sleep(0.1)
         out = []
         for info in found:
@@ -686,7 +692,7 @@ class MemberLink(_Link):
         return out
 
 
-def _member(room_key, scout=False):
+def _member(room_key, scout=False, watch=False):
     """This computer's link to the room (made when there is none or its page ended)."""
     key = link_key(room_key)
     now = time.monotonic()
@@ -696,10 +702,10 @@ def _member(room_key, scout=False):
                 _MEMBERS.pop(k, None)
                 m.stop()
         m = _MEMBERS.get(key)
-        if m is None or not m.running():
+        if m is None or not m.running() or (m.watch and not watch):
             if m is not None:
                 m.stop()
-            m = _MEMBERS[key] = MemberLink(key)
+            m = _MEMBERS[key] = MemberLink(key, watch=watch)
         if scout:
             m.scouted = now
         return m
@@ -710,10 +716,10 @@ def member_address(room_key):
     return _member(room_key).address
 
 
-def find_hosts(room_key, wait=8.0, cancelled=lambda: False):
+def find_hosts(room_key, wait=8.0, cancelled=lambda: False, watch=False):
     """The hosts of the room that answer over the signalling relays: [info], each with "address". The page that
     asks is this computer's own link to the room, which is the one a joined member goes on using."""
-    return _member(room_key, scout=True).look(wait, cancelled)
+    return _member(room_key, scout=True, watch=watch).look(wait, cancelled)
 
 
 def stop_member(room_key):

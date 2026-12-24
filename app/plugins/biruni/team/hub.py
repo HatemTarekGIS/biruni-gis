@@ -41,6 +41,7 @@ from ..local_server import ExclusiveServer
 from ..safe_files import sqlite_uri
 from ..secure import crypto
 from . import area, features, lww, merge, peer, rules, wire
+from .finder import ORDER
 
 BLOCK = 1_000_000          # feature ids handed out at a time
 PULL_WAIT = 20             # seconds a pull waits for news
@@ -144,6 +145,8 @@ class Hub(QObject):
         self._deletes = {}               # member id -> times of its last deletions (the guard)
         self.held = {}                   # member id -> [(op, member)] deletions waiting for the host's answer
         self._guard_off = False
+        self._released = []              # [(op, member)] allowed deletions that could not be carried out yet
+        self._released_at = 0.0
         self.refused_for = {}            # member id -> [uids] of held deletions the host refused (told at its pull)
         self._areas = area.Checker()     # members' areas of work, made ready once per layer
         self._rules = (None, {}, [])     # [I06] (settings seen, verified constitution layers, verified grants)
@@ -238,7 +241,7 @@ class Hub(QObject):
         on = sum(1 for k, v in list(self.presence.items()) if k != self.me.get("id") and now - v["ts"] < 30)
         info = {"port": self.port, "epoch": self.epoch, "rank": self.me.get("rank", 0), "head": self.store.head(),
                 "name": self.store.get("room_name", ""), "host": self.me.get("name", ""), "since": self.started,
-                "on": on, "hid": self.me.get("id"), "sid": self.store.get("sid")}
+                "on": on, "hid": self.me.get("id"), "sid": self.store.get("sid"), "v": ORDER}
         if url:
             info["url"] = str(url)
         return self.announce(info) if self.announce else info
@@ -612,6 +615,11 @@ class Hub(QObject):
         """One turn of the main thread: the changes that arrived since the last turn are decided one by one (in
         order) and written together - one write per layer and one to the record, whatever their number - so a
         hundred people editing at once cost about what one does."""
+        if self._released and time.time() - self._released_at > 1:
+            self._released_at = time.time()
+            items, self._released = self._released, []
+            for op, member in items:
+                self._carry_out(op, member)
         jobs, self.deferred = self.deferred, []
         n = sum(len(j.msg.get("ops") or []) for j in jobs if j.kind == "push")
         t_end = time.perf_counter() + 0.08
@@ -655,8 +663,7 @@ class Hub(QObject):
                 e = r.pop("_entry", None) if isinstance(r, dict) else None
                 if e is not None:
                     if e.get("seq") is None:
-                        r.update(status="refused", why=e.get("_why") or "cannot write")
-                        r.pop("conflicts", None)
+                        self._not_written(r, e)
                     else:
                         r["seq"] = e["seq"]
             job.finish({"results": job.result_list, "head": self.store.head()})
@@ -707,10 +714,18 @@ class Hub(QObject):
             e = r.pop("_entry", None)
             if e is not None:
                 if e.get("seq") is None:
-                    r.update(status="refused", why=e.get("_why") or "cannot write")
+                    self._not_written(r, e)
                 else:
                     r["seq"] = e["seq"]
         return r
+
+    @staticmethod
+    def _not_written(r, e):
+        """The file did not take a change. "wait": its author keeps it and sends it again (a file held by another
+        program, a full disk). "refused" (the author's copy goes back) only for what the file will never take."""
+        why = e.get("_why") or "cannot write"
+        r.update(status="refused" if "constraint" in why.lower() else "wait", why=why)
+        r.pop("conflicts", None)
 
     def _member(self, cid):
         """The roster entry of a member id (the host itself included), or None."""
@@ -747,15 +762,11 @@ class Hub(QObject):
 
     def release(self, member_id, allow):
         """The host's answer about a member's held deletions: carried out, or refused (the member's copy gets the
-        features back). -> how many."""
+        features back). -> how many were carried out (allowed) or refused. One that meets an unsaved edit or a file
+        held by another program is carried out a little later."""
         items = self.held.pop(member_id, [])
         if allow:
-            self._guard_off = True
-            try:
-                for op, member in items:
-                    self.apply_remote(op, member)
-            finally:
-                self._guard_off = False
+            return sum(1 for op, member in items if self._carry_out(op, member))
         else:
             self.refused_for.setdefault(member_id, []).extend(op["uid"] for op, _m in items)
             if rules.peer_apply(self.store, self._member):
@@ -767,6 +778,69 @@ class Hub(QObject):
                 batch.flush()
             self._bump()
         return len(items)
+
+    def _carry_out(self, op, member):
+        """One allowed deletion. -> True when it is done."""
+        guard, self._guard_off = self._guard_off, True
+        try:
+            r = self.apply_remote(op, member)
+        finally:
+            self._guard_off = guard
+        status = r.get("status") if isinstance(r, dict) else r
+        if status in ("later", "wait"):
+            self._released.append((op, member))
+            return False
+        if status in ("ok", "merged"):
+            return True
+        # not done (someone changed the feature meanwhile, a right taken away): the member is told, and gets the
+        # feature as it is now
+        key, fid = op["layer"], int(op["fid"])
+        self.refused_for.setdefault(member["id"], []).append(op["uid"])
+        lyr = self.layers.get(key)
+        cur = features.stored_state(lyr, fid) if lyr is not None else None
+        if cur is not None and op.get("hlc") is None:
+            self.record({"uid": f"{op['uid']}:x", "layer": key, "fid": fid, "kind": "put", "author": self.me["id"],
+                         "name": self.me.get("name", ""), "ts": time.time()}, cur, cur,
+                        self.store.version(key, fid) + 1, note="refused")
+        self._bump()
+        return False
+
+    def _renamed(self, key, lyr, op):
+        """``op`` made before the host renamed or deleted columns: its values under the new names. -> (op,
+        [(column, value)] changed values whose column is gone: kept as a conflict for their author)."""
+        names = {f.name() for f in lyr.fields()}
+        state, base = op.get("state") or {}, op.get("base") or {}
+        unknown = [n for n in {**(base.get("a") or {}), **(state.get("a") or {})} if n not in names]
+        if not unknown:
+            return op, []
+        new_names = {}
+        renames = self.store.field_renames(key)
+        for n in unknown:
+            cur = n
+            for old, new in renames:
+                if cur == old:
+                    cur = new
+            new_names[n] = cur if cur in names else None
+        lost = [(n, v) for n, v in (state.get("a") or {}).items()
+                if n in new_names and new_names[n] is None and v != (base.get("a") or {}).get(n)
+                and op.get("kind") != "del"]
+
+        def moved(st):
+            if not st:
+                return st
+            a = {new_names.get(n, n): v for n, v in (st.get("a") or {}).items() if new_names.get(n, n) is not None}
+            return dict(st, a=a)
+
+        out = dict(op, state=moved(op.get("state")), base=moved(op.get("base")))
+        if op.get("set") is not None:
+            out["set"] = [f"a:{new_names.get(s[2:]) or s[2:]}" if s.startswith("a:") else s for s in op["set"]]
+        return out, lost
+
+    def _gone(self, out, op, cur, lost):
+        """Add the values of deleted columns to a decision, as a conflict kept for their author."""
+        items = [{"what": "field", "field": n, "mine": v, "theirs": "", "gone": True} for n, v in lost]
+        out.update(self._conflict(op, cur, out.get("conflicts", []) + items, applied=True))
+        return out
 
     @staticmethod
     def _signed(op, pub):
@@ -823,6 +897,9 @@ class Hub(QObject):
             op["author"], op["name"] = member["id"], member.get("name", "")
             who = member
 
+        lost = []
+        if lyr is not None:
+            op, lost = self._renamed(key, lyr, op)
         hlc, reg_set = lww.delta(op)
         if int(hlc[0]) > int(peer.wall(self) * 1000) + peer.SKEW_MS:
             return {"uid": uid, "status": "future"}
@@ -876,7 +953,7 @@ class Hub(QObject):
         out = {"uid": uid, "status": "ok", "_entry": e}
         if flags:
             out["flags"] = flags
-        return out
+        return self._gone(out, op, cur, lost) if lost else out
 
     def decide_op(self, op, member, batch, force=False):
         uid = str(op.get("uid", ""))
@@ -888,6 +965,8 @@ class Hub(QObject):
         lyr = self.layers.get(key)
         if lyr is None:
             return {"uid": uid, "status": "refused", "why": "no such layer"}
+        if batch.busy(key):   # nothing read from it now would be true (a deletion would look already done)
+            return {"uid": uid, "status": "wait", "why": "locked"}
         if op.get("hlc") is not None and rules.peer_apply(self.store, self._member):
             return self._decide_lww(op, member, batch, force=force)
         if self.frozen and member is not self.me:
@@ -926,6 +1005,7 @@ class Hub(QObject):
         if features.is_pending(lyr, fid) and not force:
             self.commit_now(key)
             return "later"
+        op, lost = self._renamed(key, lyr, op)
         cur = batch.state(key, fid)
         cur_ver = batch.version(key, fid)
         base_ver = int(op.get("base_ver") or 0)
@@ -984,7 +1064,7 @@ class Hub(QObject):
             out["flags"] = flags
         if conflicts:
             out.update(self._conflict(op, cur, conflicts, applied=True))
-        return out
+        return self._gone(out, op, cur, lost) if lost else out
 
     # ---- [I06 second piece] shared-node geometry propagation ------------------------------------------
     def _neighbours_at_node(self, key, lyr, fid, pt, batch, tol=None):
@@ -1453,6 +1533,12 @@ class _Batch:
         self.entries = []
         self.uids = set()
         self.count = 0
+        self._busy = {}
+
+    def busy(self, key):
+        if key not in self._busy:
+            self._busy[key] = features.busy(self.hub.layers[key])
+        return self._busy[key]
 
     def state(self, key, fid):
         k = (key, fid)
@@ -1523,6 +1609,10 @@ MAX_JOBS = 400                 # requests waiting for the host's main thread; mo
 MAX_PUSH_OPS = 500             # changes in one push (a member's own part is 100: node.by_size)
 MAX_MESSAGE = 4 << 20          # bytes of any message but a push of changes
 MAX_PUSH = 64 << 20
+# ... and once unpacked: a few hundred KB can unpack to hundreds of MB (a part of a push is about 16 MB: node.by_size)
+MAX_OPENED = 32 << 20
+MAX_OPENED_PUSH = 128 << 20
+_UNPACKING_PUSH = threading.BoundedSemaphore(2)   # pushes unpacked at once: the memory they take together is bounded
 
 
 def clean_presence(p):
@@ -1607,7 +1697,8 @@ class _Handler(BaseHTTPRequestHandler):
     def do_POST(self):  # noqa: N802
         hub = self.server.hub
         n = int(self.headers.get("Content-Length") or 0)
-        limit = MAX_PUSH if self.path.strip("/").split("?")[0] == "push" else MAX_MESSAGE
+        push = self.path.strip("/").split("?")[0] == "push"
+        limit = MAX_PUSH if push else MAX_MESSAGE
         if n <= 0 or n > limit:
             self.send_response(413)
             self.send_header("Content-Length", "0")
@@ -1617,7 +1708,11 @@ class _Handler(BaseHTTPRequestHandler):
         hub.stats["bytes_in"] += n
         hub.stats["requests"] += 1
         try:
-            msg = hub.sealer.open(blob) or {}
+            if push:
+                with _UNPACKING_PUSH:
+                    msg = hub.sealer.open(blob, max_size=MAX_OPENED_PUSH) or {}
+            else:
+                msg = hub.sealer.open(blob, max_size=MAX_OPENED) or {}
         except wire.WireError:
             # the same empty 403 for a wrong key, an old message and a repeat: the text would tell anyone on the
             # network that a Biruni host listens here, and what its clock says. The member's side shows its own

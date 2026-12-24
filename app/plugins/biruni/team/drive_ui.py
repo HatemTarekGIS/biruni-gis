@@ -282,7 +282,7 @@ class DriveRoomDialog(QDialog):
             return
         try:
             rf.use_folder(self.node, d)
-        except rf.FolderError as e:
+        except (OSError, rf.FolderError) as e:
             why = e.args[0] if e.args else ""
             msg = tr("No team room was found in that folder.") if why == "no-room-here" else tr(
                 "Could not use that folder.")
