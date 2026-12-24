@@ -733,7 +733,7 @@ class AutoSaver(QObject):
 
         ok = True
         if rec is not None:
-            ok = self.restore(rec, project_file)
+            ok = self._nothing_unsaved(QgsProject.instance()) and self.restore(rec, project_file)
         if jpath is None or not ok:
             return ok
         report = ej.restore(jpath, QgsProject.instance())
@@ -748,6 +748,20 @@ class AutoSaver(QObject):
                 APP_NAME, tr("Unsaved edits restored - check them, then save the layers.") + "\n" +
                 ej.report_text(report))
         return report
+
+    def _nothing_unsaved(self, prj):
+        """Restoring reads another project over this one: the offer can be answered after the user went on working,
+        and unsaved edits and temporary features would go with the map."""
+        from .open_project import temporary_with_features
+        from .project_doctor import pending_edits
+
+        names = [lyr.name() for lyr in pending_edits(prj)]
+        names += [n for n in temporary_with_features(prj) if n not in names]
+        if names and self.iface is not None:
+            self.iface.messageBar().pushWarning(APP_NAME, tr(
+                "The automatic copy was not restored: these layers hold work that is not saved: {names}. Save it or "
+                "remove the layers, then open the project again.").format(names=", ".join(names[:5])))
+        return not names
 
     def restore(self, rec, project_file):
         """Put the recovery copy back.
