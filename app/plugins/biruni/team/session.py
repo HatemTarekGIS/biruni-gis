@@ -87,7 +87,11 @@ def import_owner_key(path, password):
         assert len(seed) == 32
     except Exception as e:  # noqa: BLE001
         raise ValueError("not an owner key, or a wrong password") from e
-    QgsSettings().setValue(IDENT_KEY, _protect(json.dumps({"id": cid, "seed": seed.hex()})))
+    s = QgsSettings()
+    now = identity()
+    if now["id"] != cid:        # the identity this computer had is kept, protected as before: a wrong load is not final
+        s.setValue(f"{IDENT_KEY}_before/{now['id']}", s.value(IDENT_KEY, ""))
+    s.setValue(IDENT_KEY, _protect(json.dumps({"id": cid, "seed": seed.hex()})))
 
 
 def fresh_record(folder):
