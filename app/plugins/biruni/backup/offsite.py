@@ -9,6 +9,7 @@ Rules:
   window; Biruni stores only the remote target (e.g. ``office-cloud:biruni-backup``).
 """
 import os
+import re
 import secrets
 import subprocess
 import time
@@ -176,7 +177,10 @@ class Rclone:
         except FileNotFoundError:
             os.makedirs(os.path.dirname(self.config_file), exist_ok=True)
         # the password reaches rclone through the environment: the command line names only the variable
-        self.extra_env["BIRUNI_RCLONE_PW"] = self._password_value()
+        pw = self._password_value()
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", pw):      # echo would change any other sign, and lock it with a wrong word
+            raise OffsiteError(None, "the password holds signs the command window changes")
+        self.extra_env["BIRUNI_RCLONE_PW"] = pw
         try:
             self.run(["--password-command", "cmd /c echo %BIRUNI_RCLONE_PW%", "config", "encryption", "set"])
         finally:
