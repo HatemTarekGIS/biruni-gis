@@ -115,6 +115,16 @@ host = FakeHost("native:buffer", buffer(good.id()))
 host.fix(got["selection-ignored"])
 run = processing.run("native:buffer", {**host.values, "OUTPUT": "TEMPORARY_OUTPUT"})
 check(run["OUTPUT"].featureCount() == 3, "6: after the fix the run takes the three")
+
+# a condition written in the form (Advanced options of the input): never dropped by a fix, never counted wrongly
+conditioned = QgsProcessingFeatureSourceDefinition(good.id(), True, filterExpression="n < 2")
+from biruni.tool_window.findings import _definition  # noqa: E402
+
+for new in (_definition(conditioned, None, False), _definition(conditioned, "another", None)):
+    check(new.filterExpression == "n < 2", "a fix keeps the condition of the input")
+got = found("native:buffer", buffer(conditioned), run_deep=True)
+check(not {"selected-only", "selection-ignored", "ok"} & set(got) and "features:" not in got["expected"].text,
+      f"with a condition no number is promised {sorted(got)}")
 check("selection-ignored" not in found("biruni:cleantable", {"INPUT": good.id(), "OUTPUT": temp()}),
       "6: no hint where the form has no box")
 good.removeSelection()

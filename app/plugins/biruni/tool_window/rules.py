@@ -58,6 +58,8 @@ class _Check:
         return min(n, limit) if n >= 0 and limit is not None else n
 
     def processed(self, layer):
+        if layer.param in self.x.get("condition", ()):
+            return -1           # the form's own condition on the input: how many pass it is not known
         return layer.selected if layer.selected_only else self.count(layer)
 
     def is_main(self, layer):
@@ -76,6 +78,7 @@ class _Check:
     def inputs(self):
         for f in self.vectors():
             n = self.count(f)
+            known = f.param not in self.x.get("condition", ())      # without a condition written in the form
             stop = self.is_main(f) and self.f.alg_id not in tables.EMPTY_OK
             if n == 0 and not f.has_filter and stop:                                                    # 1
                 self.add("empty", STOP, tr("\u201c{layer}\u201d has no features: the tool has nothing to work on.")
@@ -85,7 +88,7 @@ class _Check:
                          tr("The filter of \u201c{layer}\u201d hides all its features.").format(layer=_name(f.name)),
                          f.param, [Fix("unfilter", tr("Remove the layer's filter"), LAYER,
                                        {"lid": f.lid, "op": "unfilter"})])
-            elif n > 0 and f.has_filter:                                                                # 3
+            elif n > 0 and f.has_filter and known:                                                         # 3
                 self.add("filtered", INFO, tr("\u201c{layer}\u201d has a filter: the tool works on the visible "
                                               "features only ({n}).").format(layer=_name(f.name), n=_count(n)),
                          f.param)
@@ -94,11 +97,11 @@ class _Check:
                                                    "selected in \u201c{layer}\u201d.").format(layer=_name(f.name)),
                          f.param, [Fix("use-all", tr("Use all features"), SET,
                                        {"param": f.param, "selected": False})])
-            elif f.selected_only and f.selected > 0 and n >= 0:                                         # 5
+            elif f.selected_only and f.selected > 0 and n >= 0 and known:                                  # 5
                 self.add("selected-only", INFO, tr("The tool works on the selected features only: {n} of {m} in "
                                                    "\u201c{layer}\u201d.").format(
                     n=_count(f.selected), m=_count(max(n, f.selected)), layer=_name(f.name)), f.param)
-            elif not f.selected_only and f.selected > 0 and n > f.selected and self.is_main(f) \
+            elif known and not f.selected_only and f.selected > 0 and n > f.selected and self.is_main(f) \
                     and f.param in self.x.get("boxed", ()):                                             # 6
                 self.add("selection-ignored", INFO, tr("Features selected in \u201c{layer}\u201d: {n}. The tool will "
                                                        "work on all of them ({m}).").format(

@@ -282,7 +282,7 @@ def _layer_fact(facts, param, layer, context):
 
 def _add_input(facts, definition, value, context, project):
     override, check = False, None
-    selected_only = iterate = False
+    selected_only = iterate = condition = False
     limit = -1
     if isinstance(value, QgsProcessingFeatureSourceDefinition):
         selected_only = value.selectedFeaturesOnly
@@ -290,6 +290,7 @@ def _add_input(facts, definition, value, context, project):
         override = definition_flag(value, "FlagOverrideDefaultGeometryCheck")
         check = value.geometryCheck if override else None
         limit = value.featureLimit
+        condition = bool(value.filterExpression)
         value = value.source
     value = static(value)
     if value is UNKNOWN or value is None or value == "":
@@ -306,6 +307,8 @@ def _add_input(facts, definition, value, context, project):
         fact.selected_only, fact.iterate = selected_only, iterate
         if limit is not None and limit >= 0:
             facts.extra["limit"][fact.lid] = limit
+        if condition:
+            facts.extra["condition"].add(fact.param)
         if override:
             facts.extra["check"][fact.lid] = check
         facts.inputs.append(fact)
@@ -550,7 +553,7 @@ def gather(alg, parameters, context, project):
                         "outputs": {}, "distances": [], "fields": [], "targets": [], "main": "", "same": [],
                         "cannot": "", "expected": None, "disk": None, "estimate": None, "match": False,
                         "invalid_check": None, "in_project": set(), "project_file": "", "outputs_folder": "",
-                        "transform": None, "places": {}, "boxed": set()})
+                        "transform": None, "places": {}, "boxed": set(), "condition": set()})
 
     def attempt(where, fn):
         try:
@@ -589,6 +592,8 @@ def gather(alg, parameters, context, project):
 
         main = next((f for f in facts.inputs if f.param == facts.extra["main"]), None)
         n = -1 if main is None else main.selected if main.selected_only else main.count
+        if main is not None and main.param in facts.extra["condition"]:
+            n = -1
         return timing.estimate(alg.id(), n) if n > 0 else None
 
     facts.extra["estimate"] = attempt("time", estimate)

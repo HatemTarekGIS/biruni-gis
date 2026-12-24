@@ -53,7 +53,7 @@ def _definition(value, param_value_is_layer_id, selected=None):
         source = value.source if param_value_is_layer_id is None else param_value_is_layer_id
         return QgsProcessingFeatureSourceDefinition(
             source, value.selectedFeaturesOnly if selected is None else selected, value.featureLimit, value.flags,
-            value.geometryCheck)
+            value.geometryCheck, value.filterExpression)
     source = value if param_value_is_layer_id is None else param_value_is_layer_id
     return source if not selected else QgsProcessingFeatureSourceDefinition(source, True)
 
@@ -101,7 +101,7 @@ def _side_run(data, host):
                 if project.mapLayer(layer.id()) is None:
                     project.addMapLayer(layer)
                 if isinstance(value, QgsProcessingFeatureSourceDefinition):
-                    # the copy already holds only the selected features: the box goes off
+                    # the copy already holds only the selected features that pass the input's condition
                     new = QgsProcessingFeatureSourceDefinition(layer.id(), False, value.featureLimit, value.flags,
                                                                value.geometryCheck)
                 else:
