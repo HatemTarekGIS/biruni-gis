@@ -39,6 +39,14 @@ def boot(lang="en", mode="light", install=True):
 
         _complete.provider = BiruniProvider()
         QgsApplication.processingRegistry().addProvider(_complete.provider)
+    if QgsApplication.processingRegistry().providerById("sagang") is None:      # the SAGA tools of the program
+        try:
+            from processing_saga_nextgen.processing.provider import SagaNextGenAlgorithmProvider
+
+            _complete.saga = SagaNextGenAlgorithmProvider()
+            QgsApplication.processingRegistry().addProvider(_complete.saga)
+        except Exception as e:  # noqa: BLE001 - a tree without the plugin still tests the rest
+            print("no SAGA provider:", e)
     if lang != "en":
         from biruni import engine_texts, i18n
 

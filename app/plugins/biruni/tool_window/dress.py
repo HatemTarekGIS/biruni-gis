@@ -32,8 +32,10 @@ from .style import qss
 
 ATTRIBUTE = "_biruni_dress"
 DEBOUNCE = 400      # ms after the last change before the form is checked again
-# Findings after which the engine's own yes/no box about unmatched systems is not asked a second time (rule 18)
-CRS_WARNINGS = {"crs_no_reproject", "crs_mismatch", "rule18", "18"}
+# The finding after which the engine's own yes/no box about unmatched systems is not asked a second time (rule 18)
+CRS_WARNINGS = {getattr(fd, "CRS_QUESTION", "crs-no-reproject")}
+# The engine's own refusal of the values (rule 34): a half-filled form is not scolded, so it is said once Run is asked for
+AFTER_RUN_ONLY = {"engine"}
 
 
 def dress(widget):
@@ -426,12 +428,10 @@ class Dress(QObject):
             parameters = self.host.parameters()
             context = self.host.context()
             facts = facts_mod.gather(self.host.alg, parameters, context, QgsProject.instance())
-            if self.pressed:
-                facts.extra["pressed"] = True
             self.facts = facts
             key = self._key(parameters, context)
             deep = self._deep[1] if self._deep and self._deep[0] == key else None
-            found = list(rules.check(facts, deep) or [])
+            found = [f for f in rules.check(facts, deep) or [] if self.pressed or f.id not in AFTER_RUN_ONLY]
         except Exception as e:  # noqa: BLE001 - a check that fails says nothing and stops nothing
             log(f"check {self.host.alg_id}: {type(e).__name__}: {e}")
             self._show_findings([])

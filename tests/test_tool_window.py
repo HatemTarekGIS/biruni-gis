@@ -95,6 +95,13 @@ def anyway():
 
 
 check(not runs(w, anyway), "not even when asked for")
+w.close()
+sample[:] = [fd.Finding("engine", fd.STOP, "The engine refuses this value.")]
+w = open_buffer()
+d = tool_window.dressing(w)
+d.check_now()
+check(w.runButton().isEnabled() and not d.findings, "the engine's own refusal waits for the first press of Run")
+check(not runs(w) and d.findings and not w.runButton().isEnabled(), "which then says it and holds the run")
 sample[:] = [fd.Finding("x", fd.WARN, "Careful.")]
 d.check_now()
 check(w.runButton().isEnabled() and not d._marked, "a warning leaves Run enabled, and the mark goes")
