@@ -11,6 +11,7 @@ Pure Python (urllib), so it can run and be tested without the engine:
 Tokens are kept in memory only; a token that expires (498/499) is renewed once and the request is sent again."""
 import base64
 import hashlib
+import http.client
 import json
 import secrets
 import ssl
@@ -36,14 +37,19 @@ class RestError(Exception):
 
 
 class NeedsConfirmation(RestError):
-    """The password would be sent somewhere the user has not agreed to: the sign-in address is not https, is on a
-    different server than the connection, or the server certificate is not being checked. The window asks the user;
-    after a yes it calls Client.approve_token_url(e.url) and repeats the request. ``problems`` is a list of
-    "insecure", "host", "certificate"."""
+    """A secret would be sent somewhere the user has not agreed to. The window asks, then repeats the request.
+
+    The password: the sign-in address is not https, is on a different server than the connection, or the certificate
+    is not being checked ("insecure", "host", "certificate"; Client.approve_token_url). The key or token:
+    ``problems`` is ["credentials"] and the address is not the connection's server (Client.approve_host)."""
 
     def __init__(self, url, problems):
-        super().__init__("The sign-in needs your confirmation before the password is sent.", 499)
+        message = ("The saved sign-in was not sent: this address is on another server than the connection."
+                   if "credentials" in problems else
+                   "The sign-in needs your confirmation before the password is sent.")
+        super().__init__(message, 499)
         self.url, self.problems = url, list(problems)
+        self.host = urllib.parse.urlparse(url).netloc
 
 
 def _is_local(host):
@@ -53,7 +59,12 @@ def _is_local(host):
 def _same_family(a, b):
     """Same server, or both inside arcgis.com (ArcGIS Online signs in on one host and serves on others)."""
     a, b = (a or "").lower(), (b or "").lower()
-    return a == b or (a.endswith("arcgis.com") and b.endswith("arcgis.com"))
+    return a == b or all(h == "arcgis.com" or h.endswith(".arcgis.com") for h in (a, b))
+
+
+# the server answered and refused the whole request: nothing of it was applied
+REFUSED_CODES = (400, 401, 403, 498, 499)
+EDIT_TIMEOUT = 180          # applyEdits is slow on a busy server; giving up early only leaves it in doubt
 
 
 AUTH_NONE, AUTH_TOKEN, AUTH_APIKEY, AUTH_OAUTH = "none", "token", "apikey", "oauth"
@@ -122,14 +133,16 @@ class Client:
         self._ctx = None if conn.verify_ssl else ssl._create_unverified_context()  # noqa: S323 - user's choice
         self._opener = opener
         self._token_url = None
+        self._federated = None      # hosts of a portal's own servers (asked once)
 
     # ---- low level -------------------------------------------------------------------------------------------
-    def _open(self, req):
+    def _open(self, req, timeout=None):
+        timeout = max(timeout or 0, self.timeout)
         if self._opener is not None:
-            return self._opener.open(req, timeout=self.timeout)
-        return urllib.request.urlopen(req, timeout=self.timeout, context=self._ctx)  # noqa: S310 - http(s) only
+            return self._opener.open(req, timeout=timeout)
+        return urllib.request.urlopen(req, timeout=timeout, context=self._ctx)  # noqa: S310 - http(s) only
 
-    def raw(self, url, params=None, post=False, headers=None):
+    def raw(self, url, params=None, post=False, headers=None, timeout=None):
         """One HTTP request -> parsed JSON (dict); raises RestError."""
         params = dict(params or {})
         params.setdefault("f", "json")
@@ -144,7 +157,7 @@ class Client:
         else:
             req = urllib.request.Request(url + ("&" if "?" in url else "?") + data.decode("ascii"), headers=hdrs)
         try:
-            with self._open(req) as r:
+            with self._open(req, timeout) as r:
                 body = r.read()
         except urllib.error.HTTPError as e:
             body = e.read() or b""
@@ -153,7 +166,7 @@ class Client:
             except ValueError:
                 raise RestError(f"HTTP {e.code}: {e.reason}", e.code) from e
             return self._check(d, e.code)
-        except (urllib.error.URLError, OSError, ValueError) as e:
+        except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as e:
             reason = getattr(e, "reason", e)
             raise RestError(f"The server could not be reached: {reason}") from e
         try:
@@ -172,22 +185,50 @@ class Client:
             raise RestError(f"HTTP {http}", http)
         return d
 
-    def request(self, url, params=None, post=False):
+    # -- where the key or token may go --
+    def _own_url(self):
+        return self.portal_url() if self.conn.is_portal else self.root
+
+    def trusts(self, url):
+        """The connection's own server (its host, not over a weaker scheme), arcgis.com for arcgis.com, a portal's
+        own servers, or a host the user agreed to."""
+        t, b = urllib.parse.urlparse(url), urllib.parse.urlparse(self._own_url())
+        host, base = (t.hostname or "").lower(), (b.hostname or "").lower()
+        if host in (self.conn.extra.get("approved_hosts") or []):
+            return True
+        if b.scheme.lower() == "https" and t.scheme.lower() != "https":
+            return False
+        if _same_family(host, base):
+            return True
+        if self.conn.is_portal:
+            if self._federated is None:
+                self._federated = []        # asking the portal comes back here for the portal's own address
+                self._federated = [(urllib.parse.urlparse(u).hostname or "").lower() for u in self.portal_servers()]
+            return host in self._federated
+        return False
+
+    def approve_host(self, url):
+        """The user agreed to send the sign-in to the server of this address (kept for this session only)."""
+        self.conn.extra.setdefault("approved_hosts", []).append((urllib.parse.urlparse(url).hostname or "").lower())
+
+    def request(self, url, params=None, post=False, timeout=None):
         """Request with the connection's credentials; a refused or expired token is renewed once."""
         params = dict(params or {})
+        if self.conn.auth != AUTH_NONE and not self.trusts(url):
+            raise NeedsConfirmation(url, ["credentials"])
         token = self.ensure_token()
         if token:
             params["token"] = token
             post = True    # a token or API key goes in the request body, not in the address (proxy and server logs)
         try:
-            return self.raw(url, params, post)
+            return self.raw(url, params, post, timeout=timeout)
         except RestError as e:
             if e.code in TOKEN_CODES and self.conn.auth in (AUTH_TOKEN, AUTH_OAUTH):
                 self.conn.token = ""
                 token = self.ensure_token(force=True)
                 if token:
                     params["token"] = token
-                    return self.raw(url, params, True)
+                    return self.raw(url, params, True, timeout=timeout)
             if e.code in TOKEN_CODES and self.conn.auth == AUTH_NONE:
                 raise RestError("This service needs a sign-in: edit the connection and enter a user name and "
                                 "password (or an API key).", e.code) from e
@@ -423,13 +464,14 @@ class Client:
         return self.request(layer_url.rstrip("/") + "/query", params, post=True)
 
     def query_all(self, layer_url, where="1=1", out_fields="*", geometry=True, out_sr=None, info=None,
-                  progress=None):
+                  progress=None, extra=None):
         """Every feature that matches -> list of {'attributes', 'geometry'} (pages through the layer)."""
         info = info or self.info(layer_url)
         page = int(info.get("maxRecordCount") or 1000) or 1000
         base = {"where": where, "outFields": out_fields, "returnGeometry": "true" if geometry else "false"}
         if out_sr:
             base["outSR"] = out_sr
+        base.update(extra or {})
         adv = info.get("advancedQueryCapabilities") or {}
         feats = []
         if adv.get("supportsPagination") or info.get("supportsPagination"):
@@ -457,7 +499,9 @@ class Client:
         return feats
 
     # ---- editing -----------------------------------------------------------------------------------------------
-    def apply_edits(self, layer_url, adds=None, updates=None, deletes=None, rollback=False):
+    def apply_edits(self, layer_url, adds=None, updates=None, deletes=None, rollback=False, use_global_ids=False):
+        """``use_global_ids`` keeps the GlobalIDs of ``adds``; send updates and deletes in a call without it (with it
+        the server finds them by GlobalID instead of object id)."""
         params = {"rollbackOnFailure": "true" if rollback else "false"}
         if adds:
             params["adds"] = json.dumps(adds)
@@ -465,7 +509,9 @@ class Client:
             params["updates"] = json.dumps(updates)
         if deletes:
             params["deletes"] = ",".join(str(i) for i in deletes)
-        return self.request(layer_url.rstrip("/") + "/applyEdits", params, post=True)
+        if use_global_ids:
+            params["useGlobalIds"] = "true"
+        return self.request(layer_url.rstrip("/") + "/applyEdits", params, post=True, timeout=EDIT_TIMEOUT)
 
 
 # ---- layer facts -------------------------------------------------------------------------------------------------

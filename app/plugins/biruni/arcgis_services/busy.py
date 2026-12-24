@@ -7,8 +7,9 @@ answers True/False; ``ctl.say(text)`` changes the line shown in the box. A call 
 (sending edits to a server) is run with ``cancellable=False``: the box then has no Cancel button.
 
 The result of ``fn`` is returned; an exception of ``fn`` is raised again in the caller. If the user cancels, Cancelled
-is raised at once; a request already on its way finishes in the background and its answer is dropped. ``fn`` must not
-touch widgets, layers or the project.
+is raised at once; a request already on its way finishes in the background and its answer is dropped. With
+``finish_step=True`` (work that writes) Cancel only asks: the box stays until ``fn`` itself has stopped, so what the
+user is told afterwards is true. ``fn`` must not touch widgets, layers or the project.
 """
 import threading
 import time
@@ -39,7 +40,7 @@ class Control:
         self.text = text
 
 
-def run_in_thread(parent, text, fn, cancellable=True, delay_ms=400, title=None):
+def run_in_thread(parent, text, fn, cancellable=True, delay_ms=400, title=None, finish_step=False):
     ctl = Control()
     ctl.text = text
     box = {"done": False}
@@ -58,7 +59,8 @@ def run_in_thread(parent, text, fn, cancellable=True, delay_ms=400, title=None):
 
     def cancel():
         ctl._cancel.set()
-        loop.quit()
+        if not finish_step:
+            loop.quit()
 
     def tick():
         if box["done"]:
@@ -76,9 +78,15 @@ def run_in_thread(parent, text, fn, cancellable=True, delay_ms=400, title=None):
                 dlg.canceled.connect(cancel)
             dlg.show()
             state["dlg"] = dlg
-        if dlg is not None and ctl.text != state["shown"]:
-            dlg.setLabelText(ctl.text)
-            state["shown"] = ctl.text
+        text_now = ctl.text
+        if dlg is not None and finish_step and ctl.cancelled():
+            text_now = tr("Stopping after the current step…")
+            if not dlg.isVisible():          # pressing Cancel hides the box by itself
+                dlg.setCancelButton(None)
+                dlg.show()
+        if dlg is not None and text_now != state["shown"]:
+            dlg.setLabelText(text_now)
+            state["shown"] = text_now
 
     timer = QTimer()
     timer.setInterval(40)
