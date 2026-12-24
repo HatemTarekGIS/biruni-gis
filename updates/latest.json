@@ -1,13 +1,13 @@
 {
-"expires": 1802001970,
+"expires": 1802004886,
 "files": {
 "__init__.py": [
 "daa72be6b7bc917c4355db40e16293ec753394afd11c6dc34c36f25bfb6e30cd",
 1238
 ],
 "activity.py": [
-"b40d5243a331feaff622457f0107d1f77d80d2b4fe982c1d49c9926e36443dc4",
-13231
+"bb73ec8dd3c227b29c985f093aa93c62926d3e6f95364a90613a1d3e070071c6",
+13244
 ],
 "activity_report.py": [
 "c0392f04206c4c33a5331ef1ca02a5b9dac21c7fa5cd3e4bb65c44c0a1d1d24b",
@@ -26,8 +26,8 @@
 29495
 ],
 "add_data/dialog.py": [
-"c981584f373f7ab99d580525a8594fe281c387dc20b6c30261b382371d8a747f",
-48965
+"bc83d10cc4d59f0a02a02fdf842b7c2c194c5205ee5a492e2ba33aa29c2f256c",
+49293
 ],
 "add_data/kinds.py": [
 "cc0cc22481d0a0d4dc4d5d6a2056adf679f6ecb3ca262dfd5dd32c040bada0b8",
@@ -238,8 +238,8 @@
 14959
 ],
 "algorithms/point_cloud.py": [
-"245256b43ce8eac39f11c6231239563d6f11c62d0facb5c0e10fe5e982c2283c",
-64048
+"662b48477fb28bd915c0de696dcf83d17ff64f97f98357161d2486d47f26c38a",
+65925
 ],
 "algorithms/quantities.py": [
 "fdd5793415274fb5b3c927644228efc9d2964118827ee4472b62d68e15ee13ef",
@@ -302,8 +302,8 @@
 27360
 ],
 "algorithms/whitebox_hydro.py": [
-"26ca561bac8e76576a17d206a76db5c60c8409d94d33fb3e88b3017b6cfd22c5",
-25879
+"a6fe378e4a6a4c1c644d7a1bce39e3c4976a960d52ba6eb430194a77a0cb8d68",
+26005
 ],
 "arabic_labels.py": [
 "841523f6adc6665343e025fa1b8bb88a1af07b085f0ee15bd2b76e20dc7a1441",
@@ -346,8 +346,8 @@
 31575
 ],
 "arcgis/ui.py": [
-"d75a9f6b50916d81470fbacc964a3118579ebf7eba4bb365296b7d39581e15bb",
-9757
+"6e6703ff3ba77c06a2db9aee4ce5dffbc1280483d55a2e4fe8a46a9661e267bd",
+9977
 ],
 "arcgis/writer.py": [
 "3d78ebb577a6695127b1503b26a6b3885b62b18a7a19ff5077922490024d36f5",
@@ -470,8 +470,8 @@
 12645
 ],
 "autosave.py": [
-"a7fede0299ba116f8aeea346dbc29607af302fb8d0abe47b2116f5d9b7ce6bfe",
-36456
+"eb838d9b0956d13c7edde617ba4891cc8dc5f6e8a44e3ae36d6c2cecb86c6395",
+38152
 ],
 "background.py": [
 "8a259fef6473ad77c3e01514025b3157591e1577bde63c4749ea00d2f3f23f18",
@@ -602,16 +602,16 @@
 144
 ],
 "conflate/fields.py": [
-"6b5033a743d57852a9699e7f7e7ed786bbc7dc26872cd7cd78caf415fca372af",
-10163
+"e3e6dd3011e9fd51590135f3fe30893c3a312fa02af49755e226e043e4758d9c",
+10498
 ],
 "conflate/match.py": [
 "a5ef4bcecc7694e9b63ad692f1d0fd81b1feb650d1d97e3b38ba4695417abc39",
 9649
 ],
 "conflate/ui.py": [
-"9a9d3a62ad86a6ffaef108c45447f5aa320ecc4e8240ca03bc9fe36a8dd887df",
-9312
+"6e509971867276853b9700697b4e7d2e0f0b0288e14e4b6d22eabbeac69971d1",
+11341
 ],
 "coords.py": [
 "4233bb0aaf737e1b2e2754a74378e3873fd9623962cdeffb33cea29c49948b2a",
@@ -866,8 +866,8 @@
 19106
 ],
 "diwan/SPEC.md": [
-"5bfaab9a3461c7128f9ac40ef413981c112ab11ac1bce0c0691b6c7ba03cca13",
-7602
+"01f8053689ade915fd977d6f05c24f784c268fab1f5195f2cea924d08dcb9b91",
+8478
 ],
 "diwan/__init__.py": [
 "bfcd6eb0cf225325c121888e04a69e19b8d0aef809ffa23657e638ea9ac80657",
@@ -878,32 +878,32 @@
 12640
 ],
 "diwan/dock.py": [
-"8d7e42fc7dbb28524f6334eea2d1bda6d72ff45f3ded8a5ba960a9939fbd50c3",
-26480
+"ae776cb593a752ec7b750ce5cedaecd3c830aee718b7c775c44520ec58c9b845",
+29614
 ],
 "diwan/live.py": [
 "68b770117aff9ba25188fa56b38aa6a59cf442e0f8a5766e732e49e6f0afa9fe",
 3643
 ],
 "diwan/store.py": [
-"2782f5c437b38de8e87697897e04624afc9ab6a799f1ab90a39cc0a7e492a20b",
-27140
+"93360f3437984a737eee4a70814b8dd5a06d965b3ffba1f3669616f1128c59e7",
+41398
 ],
 "dwg/__init__.py": [
 "7b65626fbf6e3fbb0357071e8c6fdbf0b6d7b4bcccde8a61153410ee6dc0f232",
 95
 ],
 "dwg/core.py": [
-"07904dfad7adcb432bc101c9d16cadfa80e9b61628780e72a6ed0d06002d5648",
-9323
+"fa2c6856f6441fbb991b0a91fd85b76ae56244afed2e6263c6b389dbab11936f",
+10199
 ],
 "dwg/import_dialog.py": [
 "e94abebbf47af102a074329268f51a7bd133e5f77881f2d2efe3c6d431488b2c",
 23027
 ],
 "dwg/ui.py": [
-"b04432f089865a861cb4cb7384749bd4e3b5c14c74353eade9a1b427a7ab4a0e",
-12343
+"fdaa4fba47ab41cfeac3f6f92e5a3af123bf2aa08e3c3aba8475847e90d98590",
+12413
 ],
 "edit_crs_guard.py": [
 "aba27d64b23f4dad91387e7cf7195ff0381b6ddbe140577560beed9a73650f37",
@@ -914,8 +914,8 @@
 3968
 ],
 "edit_journal.py": [
-"674679e65562b6bc092db51c6de7a10a30c0719617b5dd417d8d101624388403",
-31654
+"cba202939414c178d210207d7c4dd5e6e252f0b957b833be9d0f92d15f9a797c",
+33709
 ],
 "editing/__init__.py": [
 "8e3faa9c4fa201fa42a32bf8ba291c2941b579b51cda575f9fcce5595d1747fc",
@@ -1758,40 +1758,40 @@
 2655
 ],
 "history.py": [
-"135c0c98f80568ce0b8e064af100a1efd3d933a617e54ecc113844751fd6c960",
-18634
+"7197d5523813ff2e1ed9483ba0c6b2ff08eb241e2cef3cb3c53b1f6c87a34e55",
+20042
 ],
 "i18n.py": [
 "6486e83713054f878965dc13934b30e7d959307e9c5acd79a4ebb0955500cdfb",
 7907
 ],
 "i18n/ar.json": [
-"1b3048db2bb6ff393b9da5e3010bbfcd21c5ec42ab8c2775beb007492b6fa032",
-1421087
+"4683af9b261e5e588b6e0cf118cf48e9c71216608f97276fea557055650a6bce",
+1432027
 ],
 "i18n/es.json": [
-"af7e1f9c13af19981d292b6d09f00e2106d19f2791fcf6292a98e401c94f4cc6",
-1189353
+"a13c455d443af8389ac82b7d977d74d60edec302404f6b97c2d15c6f10968ad7",
+1198916
 ],
 "i18n/fa.json": [
-"7a497ef08fbe9feaa5dea49b6b8c0b51d44addbc0445889d6bc14fefcc0a404b",
-1462964
+"c5d617382958a893020ecfb3259ecbeefdbad937194cf394eec5a7ecf38e0d5f",
+1474816
 ],
 "i18n/fr.json": [
-"217b5fac5c06d44d7f4d0128749ba2dbfd4c75eba1a6ac26e5d6568209821d48",
-1229623
+"19baf421aa4a0354ce7d7ca2865cb98de564bed0097c80f913edb11087754908",
+1239740
 ],
 "i18n/pt_BR.json": [
-"a6bcea9256015ff0456f46008f8eafc0344fa25b834e6fdebde69f9b4b75c0e5",
-1182827
+"df88fd12613ac2a98f48ae9b6b5d224ee78b479e586be46fbf030cd82a39146f",
+1192397
 ],
 "i18n/synonyms/ar.json": [
 "0789ddf571bcf204852b08e09fccc9aa9e44863cd070e2849c7a5509e54e633d",
 91752
 ],
 "i18n/tr.json": [
-"61658b900700f35c2b22ed1ad5dac7d683919a4abb313541e48fdcfbdfe502dc",
-1177136
+"bc3ec70dee3abc2e23039943aed2c0c3c7e81fa1ace04483cf491cfdcda89479",
+1186518
 ],
 "icons.py": [
 "c9290dc8170d79b435b4bc1e9e3ff53789c5879bbdf5c6dbe958970cf6191dab",
@@ -2326,8 +2326,8 @@
 3695
 ],
 "open_project.py": [
-"93324a64642bb346674e931bdc57b0415770cd2b124579f21e3fcfe80d69948f",
-1431
+"b2006e51f4a750456f37ed9ef822c634004c5620b991f08fbc3352dea117d9b5",
+1532
 ],
 "panes.py": [
 "5265bf4143815a96b8a22be19ae2876dbb198669faf8aa806403f8f5efee6606",
@@ -2386,8 +2386,12 @@
 1481
 ],
 "plugin.py": [
-"2d1c635e868008a1cc7a4e860c53181ddad7ab45a2cd331eb642f1795937103f",
-42240
+"157062f651ba290cff4113864c2efc843c104d02fbacff317c96d3b2f1ea44d8",
+42383
+],
+"point_index.py": [
+"14e8b5ddf43dbe7257c5614606ffdd59d4c5e77475890ff787a570a0398aea1e",
+9511
 ],
 "portal/SPEC.md": [
 "1480573e87da1c36fa812128475bee90eca964b12ab81de059ea011d5a1ff450",
@@ -2430,8 +2434,8 @@
 20404
 ],
 "project_doctor.py": [
-"e5dc656b3e004f04b4af03528ac65290a3b37c675a2ebe360a3c42add5691bbb",
-35566
+"a2593c569bdafbb5fd2e39c984d1e3cb637a75339f9f405bdbd44fd0e38ec47f",
+38056
 ],
 "project_doctor_dialog.py": [
 "379e895072b5521f28fdff0ccc2c614af2782fcc0ef28f8fbe29ffec2dd9a203",
@@ -2598,8 +2602,8 @@
 9420
 ],
 "quick_align.py": [
-"f2ef73013c543fd15a53eeeb366837d008208bcfc3017a5fc2a4c8ea04498a52",
-23682
+"8109abfdd1cc652068a53f2deee4a2f647a339eb3434c608bbc7866c4fb9830f",
+24685
 ],
 "quick_start.py": [
 "b2f82879d28e6f568e21015109d70ec8b1b244c8dd15a3a43d8c311c8ddd4792",
@@ -9162,8 +9166,8 @@
 11053
 ],
 "secure/dialogs.py": [
-"a340ec27cac1afb0aebe638454519d1858fe82162b4975e0c848ffeeb624d5c3",
-60209
+"cf2ccfdb73d8f222f978bd18eaa527d6a47b9a5dafd871dbe856226289c91eb1",
+64471
 ],
 "secure/door.py": [
 "e7ddfd635a483d5e2039719ce179a4a621f371bdc882b23d733c3a69188d07d6",
@@ -9290,12 +9294,12 @@
 21772
 ],
 "share/qfield.py": [
-"d063191c294100ba1873c0be59eec927442c03a7dcac11c6c9e283a3e204a4df",
-27814
+"3fbc0dca06bdd2bc93801438415df9fa834de2c3aa01e911af7c12eaf657bdb3",
+33210
 ],
 "share/qfield_dialog.py": [
-"dfbf670b71db7f8aee3c54cda2cb86c1841a80de211edc7997461ba384061da6",
-14845
+"a4f5ca1171c36da0b5eeeb8b30ff33609ee9e48ccfeca05ea1081fcb51f7cb6a",
+16254
 ],
 "share/review.py": [
 "dcf56000e2ab3ee1b902e434eb65ae0565951928f2245cc19c448057699a73bf",
@@ -9350,12 +9354,12 @@
 5518
 ],
 "shparc/io.py": [
-"d99ccf15723e8aad60d67ec1870912a9cd471773fd1d1fc3fc00e59a59a394ae",
-12755
+"4f893f85fc4c2763010ef19ad9ee7841915b61b0e2c18d6f2728371dcc5b67fc",
+13697
 ],
 "shparc/ui.py": [
-"6739259530c6e22bf36ecebaf43e7834f00ecdc5384237d9ca01ec0be6a56994",
-6162
+"849533059c2cd4f64847a7a9e2a5feb0e8a25238ecf25921ae24a65680cbf34f",
+12201
 ],
 "smart_table.py": [
 "ac636755495c557f6725d8c0fad1e56603f802f6d060c6bb2b5613aa9f42480a",
@@ -9570,8 +9574,8 @@
 3830
 ],
 "support.py": [
-"ea14d79fc1f3d525155c4f56bd4b25e4ba3b25f1f4dc8a6649196c532a1d7377",
-31787
+"024f981e8fe59fbe4c3b9820308c5df2a93beea6887a94f53b8b3f2b12bb0bad",
+32508
 ],
 "surfaces/__init__.py": [
 "e2759695a91053af8e42eac830a4feecaf545c96c651fac1cbe6422f05f63094",
@@ -9618,12 +9622,12 @@
 4054
 ],
 "table_tools.py": [
-"4050b3ee3cd0fcdcbc22f32bc20b3eed9ecf158ffea11ddd3af8f3d13ffa7af6",
-31009
+"58c604813730f686a471be82a6e6646bc0889aa5bc148f6f70bfb4535a3bcd52",
+44559
 ],
 "table_tools_dialog.py": [
-"89382883582032ea36a52fe5d55aba2d12abd10981a6c9cc328ec8302cbcd974",
-15416
+"48031106bfff35dbfd0b673c60416c24dace8efe0b97f5c14cff73c9bdc13da1",
+16685
 ],
 "tables_ui/__init__.py": [
 "ff3a6796082f3d6caef12e5d921651d4f90cb7ddcb06ab83a8d14577ea600833",
@@ -9706,8 +9710,8 @@
 2000
 ],
 "team/dock.py": [
-"c5e8d300deec4a41b1acaeed6f9632f04995b415deb54e5cb87a01512b86f4ad",
-88268
+"907b75a69fef43d6cefb3e7a7c6bacd35102dc727765654657df0f63064eeaf8",
+93136
 ],
 "team/drive_ui.py": [
 "5f5196233a48d3dab8bc1302aef196287704ac6cb6e0a965a383054ef4c50fd2",
@@ -9865,6 +9869,10 @@
 "efdceb789a2fbd9ce8030e4acb5a19067cd5be35ddcc7eb2873a317b8439d49d",
 3446
 ],
+"tool_paths.py": [
+"af0ea75fb67ea0ea4129674a208b776dd7c4ca44f884f615124c6a4af47d3e8f",
+3433
+],
 "toolbox.py": [
 "27dc9b7ae876e09da619c9a5b2e4d0e2f300be47c5fdfe351940bef176c1057a",
 12002
@@ -9990,12 +9998,12 @@
 172
 ],
 "update/boot.py": [
-"5e55b6464ec957fb1db11ad172a15cab09b62c3d2ad21292b2238de084f43fac",
-16365
+"cb82b943a9fbf4eaa23f9f478d6d37d9746d4cdab36eb60609c9c4fd9d73e923",
+21983
 ],
 "update/client.py": [
-"b3415e85653897ea6590b8b723e12122d48c58fb2cea9755699a50237256fa98",
-21351
+"38a739c8f425a5311cad5a6f214cd4c612ba734b79425adf52216713c77fbea5",
+22151
 ],
 "vault/__init__.py": [
 "eb2d993adff8f6ad75d2d0efa959ef98a37f7330ea45411593780bb42ac148a8",
@@ -10042,7 +10050,7 @@
 12211
 ],
 "version.py": [
-"e4bdf9a19a4b4191323369a8105b17df307e6f0e89b83de3fb753df8e75deafd",
+"400ce4e09545e7f417a567aff9b7742a2171b7b25bc3d265fceb9c299672e69d",
 2023
 ],
 "watermark/__init__.py": [
@@ -10088,10 +10096,10 @@
 },
 "format": "biruni-update",
 "notes": {
-"ar": "تحديث أمان وحماية للبيانات. التصدير والنسخ والأدوات لا تستبدل ملفاتك قبل اكتمال النتيجة وفحصها، وتُحفظ النسخة السابقة عند الاستبدال، ولا تقبل أي أداة أن يكون ناتجها هو ملف الإدخال نفسه. الطبقات المصفّاة تُنسخ وتُصدَّر بكل صفوفها إلا إذا اخترت غير ذلك. مزامنة نسخ ArcGIS دون اتصال أصبحت لا تكرّر العناصر ولا تكتب على عنصر آخر؛ النسخ المنزَّلة بإصدار أقدم يلزم تنزيلها من جديد. المشاريع التي تصلك من غيرك لا تشغّل أوامر أو سكربتات قبل أن تقرأها وتسمح بها.",
-"en": "A safety update for your data. Exports, copies and tools no longer replace your files before the result is complete and checked, the previous copy is kept, and no tool accepts its own input as its output. Filtered layers are copied and exported with all their rows unless you choose otherwise. Syncing offline ArcGIS copies no longer duplicates features or writes over another one; copies downloaded with an older version must be downloaded again. Projects you receive from others run no command or script until you read it and allow it."
+"ar": "النسخ الاحتياطية والاستعادة أصبحت أدق: استرجاع طبقة واحدة لا يمس بقية قاعدة البيانات، وآخر نسخة من كل طبقة لا تُحذف، والطبقات المؤقتة تدخل في سجل المشروع. إرجاع نسخة معدّلة يعرض ما سيتغير قبل الكتابة ولا يحذف شيئاً دون علمك. مقفل الملفات لا يستبدل ملفاً موجوداً دون سؤال. إصلاح أسماء DWG العربية وعرض سحابات النقاط من مجلدات بأسماء عربية، واستعادة الأقواس مع حفظها في GeoPackage. الانضمام المتأخر إلى غرفة الفريق لا يغلق خريطتك إلا بإذنك.",
+"en": "More exact backups and restores: putting one layer back leaves the rest of the database alone, the newest backup of each layer is never removed, and temporary layers are part of the project history. Bringing back an edited copy shows what will change before anything is written and deletes nothing without your knowledge. Locking a file never replaces an existing one without asking. Fixed: Arabic names in DWG files, point clouds in folders with Arabic names, and restored arcs can be saved in a GeoPackage. Joining a team room late closes your map only when you agree."
 },
-"published": "2026-12-24T12:06:22+00:00",
-"seq": 1798113970,
-"version": "0.6.0"
+"published": "2026-12-24T12:55:00+00:00",
+"seq": 1798116886,
+"version": "0.6.1"
 }
