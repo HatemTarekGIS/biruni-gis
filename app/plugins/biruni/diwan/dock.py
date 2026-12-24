@@ -10,12 +10,12 @@ from qgis.core import QgsFeature, QgsGeometry, QgsProject, QgsSettings, QgsVecto
 from qgis.gui import QgsRubberBand
 from qgis.PyQt.QtCore import QByteArray, QDateTime, Qt
 from qgis.PyQt.QtGui import QColor
-from qgis.PyQt.QtWidgets import (QAbstractItemView, QDateTimeEdit, QDockWidget, QFileDialog, QHBoxLayout,
+from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QDateTimeEdit, QDockWidget, QFileDialog, QHBoxLayout,
                                  QInputDialog, QLabel, QListWidget, QListWidgetItem, QMessageBox, QPushButton,
                                  QVBoxLayout, QWidget)
 
 from .. import background, theme, widgets
-from ..i18n import tr
+from ..i18n import is_rtl, tr
 from ..version import APP_NAME
 from . import branch, live
 from .store import Diwan, DiwanError, wkb_of
@@ -39,6 +39,19 @@ def how_words(how):
     if how.startswith("import:"):
         return tr("brought back from {f}").format(f=how.split(":", 1)[1])
     return how
+
+
+def plain_value(v):
+    """A value of a stored version as a layer takes it (binary values are kept as base64)."""
+    if isinstance(v, dict) and "base64" in v:
+        return QByteArray(base64.b64decode(v["base64"]))
+    return v
+
+
+def error_words(e):
+    if isinstance(e, DiwanError):
+        return tr(e.text).format(**e.values) if e.values else tr(e.text)
+    return str(e)
 
 
 def op_words(op):
@@ -331,9 +344,7 @@ class DiwanDock(QDockWidget):
                 idx = fields.indexOf(name)
                 if idx < 0 or idx in pk:
                     continue
-                if isinstance(value, dict) and "base64" in value:
-                    value = QByteArray(base64.b64decode(value["base64"]))
-                f.setAttribute(idx, value)
+                f.setAttribute(idx, plain_value(value))
             if lyr.addFeature(f):
                 added += 1
         if added:
@@ -369,6 +380,7 @@ class DiwanDock(QDockWidget):
         fields = lyr.fields()
         for name, value in (h["attrs"] or {}).items():
             i = fields.indexOf(name)
+            value = plain_value(value)
             if i >= 0 and lyr.getFeature(fid).attribute(i) != value:
                 lyr.changeAttributeValue(fid, i, value)
         lyr.endEditCommand()
@@ -398,7 +410,7 @@ class DiwanDock(QDockWidget):
             for name, value in state["attrs"].items():
                 i = mem.fields().indexOf(name)
                 if i >= 0:
-                    f.setAttribute(i, value)
+                    f.setAttribute(i, plain_value(value))
             feats.append(f)
         mem.dataProvider().addFeatures(feats)
         mem.setReadOnly(True)
@@ -442,20 +454,78 @@ class DiwanDock(QDockWidget):
 
         def work():
             with Diwan(found[0]) as d:
-                return d.bring_back(found[1], path, who=name)
+                return d.plan_bring_back(found[1], path)
+
+        def planned(plan, error):
+            if error is not None:
+                QMessageBox.warning(self, APP_NAME, error_words(error))
+                return
+            if not (plan.sets or plan.adds or plan.dels):
+                QMessageBox.information(self, APP_NAME, tr("The copy has no changes. Nothing was changed."))
+                return
+            delete = self.confirm_return(plan)
+            if delete is None:
+                return
+            if lyr.isEditable() and lyr.isModified():
+                QMessageBox.information(self, APP_NAME, tr("Save or discard the edits of “{l}” first.").format(
+                    l=lyr.name()))
+                return
+
+            def write():
+                with Diwan(found[0]) as d:
+                    return d.apply_bring_back(plan, name, delete)
+
+            background.run(write, done)
 
         def done(counts, error):
             if error is not None:
-                QMessageBox.warning(self, APP_NAME, str(error))
+                QMessageBox.warning(self, APP_NAME, error_words(error))
                 return
             lyr.reload()
             lyr.triggerRepaint()
-            self.iface.messageBar().pushSuccess(APP_NAME, tr(
-                "The copy is back: {c} changed, {a} added, {d} deleted, {s} unchanged - each recorded in the "
-                "history.").format(c=counts["change"], a=counts["add"], d=counts["delete"], s=counts["same"]))
+            text = tr("The copy is back: {c} changed, {a} added, {d} deleted, {s} unchanged - each recorded in the "
+                      "history.").format(c=counts["change"], a=counts["add"], d=counts["delete"], s=counts["same"])
+            if counts.get("backup"):
+                text += " " + tr("The file as it was is kept beside it: {f}.").format(
+                    f=os.path.basename(counts["backup"]))
+            self.iface.messageBar().pushSuccess(APP_NAME, text)
             self.refresh()
 
-        background.run(work, done)
+        background.run(work, planned)
+
+    def return_question(self, plan):
+        """(the question shown before anything is written, its tick box for deletions or None)."""
+        c = plan.counts
+        box = QMessageBox(self)
+        box.setWindowTitle(tr("Bring back an edited copy"))
+        box.setLayoutDirection(Qt.LayoutDirection.RightToLeft if is_rtl() else Qt.LayoutDirection.LeftToRight)
+        box.setText(tr("The copy would change {c} features, add {a} and leave {s} unchanged. {d} features are not "
+                       "in the copy.").format(c=c["change"], a=c["add"], s=c["same"], d=c["delete"]))
+        notes = []
+        if plan.main_changed:
+            notes.append(tr("The main file changed since this copy was made. Where both changed the same feature, "
+                            "the copy's version replaces the newer one."))
+        if plan.partial:
+            notes.append(tr("The copy looks like a part of the data, so nothing is deleted unless you tick the box."))
+        box.setInformativeText("\n\n".join(notes))
+        tick = None
+        if plan.dels:
+            tick = QCheckBox(tr("Delete the {d} features that are not in the copy").format(d=c["delete"]))
+            tick.setChecked(not plan.partial)
+            box.setCheckBox(tick)
+        go = box.addButton(tr("Bring back"), QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(go)
+        box.go = go
+        return box, tick
+
+    def confirm_return(self, plan):
+        """None when the user stops; else whether to delete."""
+        box, tick = self.return_question(plan)
+        box.exec()
+        if box.clickedButton() is not box.go:
+            return None
+        return tick is not None and tick.isChecked()
 
     # -- branches --
     def _fill_branches(self, found):

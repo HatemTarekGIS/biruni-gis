@@ -212,9 +212,11 @@ def convert(v, factor):
     return v if x is None else x * factor
 
 
-def copy_values(a, b, pairs, proposals=(), new=(), label="Values copied from another layer"):
+def copy_values(a, b, pairs, proposals=(), new=(), label="Values copied from another layer", blanks=False,
+                stats=None):
     """B's values into A's edits by the matched ``pairs``: each proposal's field of B into its field of A (converted),
-    each name in ``new`` (a field of B) into a new field of A. One step to undo. Returns the values written."""
+    each name in ``new`` (a field of B) into a new field of A. An empty value of B leaves A's value unless
+    ``blanks``; ``stats``["skipped"] counts them. One step to undo. Returns the values written."""
     from qgis.core import QgsField
 
     if not a.isEditable() and not a.startEditing():
@@ -234,7 +236,7 @@ def copy_values(a, b, pairs, proposals=(), new=(), label="Values copied from ano
             fld.setName(name)
             a.addAttribute(fld)
             targets.append((a.fields().indexOf(name), b.fields().indexOf(n), None))
-        written = 0
+        written = skipped = 0
         for p in pairs:
             f = fb.get(p[1])
             if f is None:
@@ -242,10 +244,16 @@ def copy_values(a, b, pairs, proposals=(), new=(), label="Values copied from ano
             for ia, ib, factor in targets:
                 if ia < 0 or ib < 0:
                     continue
-                a.changeAttributeValue(p[0], ia, convert(f.attribute(ib), factor))
+                v = f.attribute(ib)
+                if _null(v) and not blanks:
+                    skipped += 1
+                    continue
+                a.changeAttributeValue(p[0], ia, convert(v, factor))
                 written += 1
     except Exception:
         a.destroyEditCommand()
         raise
     a.endEditCommand()
+    if stats is not None:
+        stats["skipped"] = skipped
     return written

@@ -5,7 +5,8 @@ from qgis.core import QgsFeedback, QgsProject, QgsReferencedRectangle, QgsVector
 from qgis.PyQt.QtCore import Qt, QUrl
 from qgis.PyQt.QtGui import QDesktopServices
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QDialog, QDialogButtonBox, QFileDialog,
-                                 QFormLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox,
+                                 QFormLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget,
+                                 QMessageBox,
                                  QProgressDialog, QPushButton, QRadioButton, QSpinBox, QTableWidget,
                                  QTableWidgetItem, QVBoxLayout)
 
@@ -228,6 +229,10 @@ class BringBackDialog(QDialog):
         self.note = QLabel()
         self.note.setWordWrap(True)
         v.addWidget(self.note)
+        self.unsure = QListWidget()
+        self.unsure.setMaximumHeight(120)
+        self.unsure.setVisible(False)
+        v.addWidget(self.unsure)
         self.force = QCheckBox(tr("Also apply the conflicting changes (the field version wins)"))
         self.force.setEnabled(False)
         v.addWidget(self.force)
@@ -257,6 +262,7 @@ class BringBackDialog(QDialog):
         if not p or not os.path.exists(p):
             return
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        self._drop_diff()
         try:
             self.diff = qfield.compare_field_copy(QgsProject.instance(), p)
         except Exception as e:
@@ -291,11 +297,30 @@ class BringBackDialog(QDialog):
         if conflicts:
             notes.append(tr("{n} features were also changed in the office after the copy was made - they are "
                             "left as they are unless you tick the box below.").format(n=conflicts))
+        self.unsure.clear()
+        for ld in d.layers:
+            for x in ld.unsure:
+                text = (tr("{layer}: deleted in the field - {what}") if x["kind"] == "deleted"
+                        else tr("{layer}: changed in the field - {what}"))
+                self.unsure.addItem(text.format(layer=ld.name, what=x["label"]))
+        self.unsure.setVisible(self.unsure.count() > 0)
+        if self.unsure.count():
+            notes.append(tr("{n} field changes cannot be matched to a feature with certainty. They are not applied: "
+                            "check the features listed below by hand.").format(n=self.unsure.count()))
         if not d.count():
             notes.append(tr("No changes were made in the field."))
         self.note.setText("\n".join(notes))
         self.force.setEnabled(conflicts > 0)
-        self.apply_btn.setEnabled(d.count() > 0)
+        self.apply_btn.setEnabled(d.count() > self.unsure.count())
+
+    def _drop_diff(self):
+        if self.diff is not None:
+            self.diff.close()
+            self.diff = None
+
+    def done(self, result):
+        self._drop_diff()
+        super().done(result)
 
     def _apply(self):
         if self.diff is None:
@@ -316,11 +341,15 @@ class BringBackDialog(QDialog):
         total = sum(counts.values())
         act = getattr(self.plugin, "activity", None)
         if act is not None:
-            act.log("share", "field_returned", os.path.basename(self.diff.folder), "", total, self.diff.folder)
+            returned = self.path.text().strip()
+            total -= counts.get("skipped", 0)
+            act.log("share", "field_returned", os.path.basename(returned), "", total, returned)
         self.iface.mapCanvas().refreshAllLayers()
-        QMessageBox.information(
-            self, APP_NAME,
-            tr("{a} added, {m} modified and {d} deleted features were applied. The layers are in edit mode: "
-               "review the changes, then Save Edits - or Undo to go back.")
-            .format(a=counts["added"], m=counts["modified"], d=counts["deleted"]))
+        text = tr("{a} added, {m} modified and {d} deleted features were applied. The layers are in edit mode: "
+                  "review the changes, then Save Edits - or Undo to go back.").format(
+                      a=counts["added"], m=counts["modified"], d=counts["deleted"])
+        if counts.get("skipped"):
+            text += "\n\n" + tr("{n} changes were left out: their features changed after the comparison. Compare "
+                                 "again to see them.").format(n=counts["skipped"])
+        QMessageBox.information(self, APP_NAME, text)
         self.accept()
