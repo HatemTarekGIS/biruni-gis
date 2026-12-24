@@ -199,6 +199,26 @@ prj.clear()
 sh.outside = real_outside
 QgsSettings().remove(sh.KEY)
 
+# ---- a project another tool wrote: the engine keeps no copy of its layers -----------------------------------------------
+sh.outside = lambda h: h == "127.0.0.1" or real_outside(h)
+two = [SOURCES["pg"][1], SOURCES["pg"][1].replace("dbname='g'", "dbname='h'")]
+open(P, "w", encoding="utf-8").write(
+    '<!DOCTYPE qgis PUBLIC "http://mrcc.com/qgis.dtd" "SYSTEM"><qgis version="4.2.3" projectname="p"><projectlayers>'
+    + "".join(f'<maplayer type="vector" geometry="Point"><id>l{k}</id><datasource>{html.escape(src)}</datasource><layername>n'
+              f'</layername><provider encoding="UTF-8">postgres</provider></maplayer>' for k, src in enumerate(two))
+    + "</projectlayers></qgis>")
+n = len(hits)
+prj.read(P)
+check(len(hits) == n and len(guard.waiting()) == 2, f"its databases are kept back too: {len(guard.waiting())}")
+prj.write(S)
+saved = [x for x in sources(open(S, encoding="utf-8").read()) if x]
+check(saved == sorted(two), f"and a save keeps their addresses: {saved}")
+prj.read(S)
+check(len(guard.waiting()) == 2 and len(prj.mapLayers()) == 2, "also after it is opened again")
+prj.clear()
+testing.pump(100)
+sh.outside = real_outside
+
 # ---- the office's own server is as before -----------------------------------------------------------------------------
 check(guard.on_read(r"\\filer\maps\a.shp") == r"\\filer\maps\a.shp", "a plain server name is not kept back")
 check(guard.on_read("dbname='g' host=10.0.0.4 table=\"p\".\"t\"") == "dbname='g' host=10.0.0.4 table=\"p\".\"t\"", "nor a private address")

@@ -26,6 +26,7 @@ from urllib.parse import quote, unquote
 from qgis.core import Qgis, QgsDataProvider, QgsMessageLog, QgsPathResolver, QgsProject
 from qgis.PyQt.QtCore import QObject, QTimer, pyqtSignal
 from qgis.PyQt.QtWidgets import QPushButton
+from qgis.PyQt.QtXml import QDomDocument
 
 from . import strange_hosts
 from .i18n import tr
@@ -220,6 +221,38 @@ def held_source(layer):
     return ""
 
 
+def keep_originals(project):
+    """A database layer that was kept back has an empty address, and a save writes the project from the copy of the
+    layer the engine kept. From a project another tool wrote it can keep none, and gives the layer a new id: that copy
+    is then taken from the project file, or a save would lose the address."""
+    bare = [lyr for lyr in project.mapLayers().values() if not lyr.isValid() and lyr.providerType() in _EMPTIED
+            and not lyr.originalXmlProperties()]
+    if not bare:
+        return
+    doc = QDomDocument()
+    if not doc.setContent(_xml(project.fileName())):
+        return
+    nodes, by_id, by_name = doc.elementsByTagName("maplayer"), {}, {}
+    for k in range(nodes.count()):
+        node = nodes.at(k)
+        text = [node.firstChildElement(t).text() for t in ("id", "layername", "provider")]
+        by_id[text[0]] = node
+        by_name.setdefault(tuple(text[1:]), []).append(node)
+    for lyr in bare:
+        node = by_id.get(lyr.id())
+        if node is None:
+            same = by_name.get((lyr.name(), lyr.providerType()), [])
+            node = same.pop(0) if same else None
+        if node is None:
+            continue
+        one = QDomDocument()
+        top = one.appendChild(one.importNode(node, True))
+        name = top.firstChildElement("id").firstChild()
+        if not name.isNull():
+            name.setNodeValue(lyr.id())
+        lyr.setOriginalXmlProperties(one.toString())
+
+
 class DeadPlaces(QObject):
     answered = pyqtSignal()                 # from a thread: a slow computer is there after all
 
@@ -294,6 +327,7 @@ class DeadPlaces(QObject):
         try:
             self.read_for = None
             QTimer.singleShot(0, self._tell)
+            keep_originals(self.project)
         except Exception:  # noqa: BLE001 - a slot that raises takes the program down
             pass
 
