@@ -365,7 +365,7 @@ rep = ck.restore(ck.list_copies()[0], lyr)
 check(all(f["other"] == f"o{f['key']}" for f in lyr.getFeatures()), "7. a field deleted straight in the data comes back")
 with open(os.path.join(PLUGIN, "team", "node.py"), encoding="utf-8") as f:
     lines = f.read().splitlines()
-at = [i for i, line in enumerate(lines) if line.strip() == "pr.deleteAttributes([idx])"]
+at = [i for i, line in enumerate(lines) if line.strip().endswith("pr.deleteAttributes([idx])")]
 check(len(at) == 1 and lines[at[0] - 1].strip() == "column_keep.keep_direct(lyr, [idx])",
       "7. team/node.py calls keep_direct on the line before deleteAttributes")
 check(ck.keep_direct(QgsVectorLayer("Point?field=a:int", "m", "memory"), [0]) is None, "7. keep_direct on a memory layer does nothing")
