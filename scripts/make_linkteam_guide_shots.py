@@ -1178,7 +1178,6 @@ def _run_desktop(only_part, platform):
         odlg = _tdock.OpenDialog(plug_rm.iface.mainWindow())
         odlg.name.setText("مشروع حي النخيل")
         odlg.me.setText("خالد")
-        odlg.outside.setChecked(True)
         save_grab(odlg, "tm-open-room", "room", width=460)
         odlg.close()
 
@@ -1315,7 +1314,7 @@ def _run_desktop(only_part, platform):
         # 6. tm-control-panel + 7. tm-let-in
         td_rm.tabs.setCurrentIndex(1)
         td_rm._panel_numbers()
-        for cb_r in (td_rm.door, td_rm.approve, td_rm.outside):
+        for cb_r in (td_rm.door, td_rm.approve):
             cb_r.blockSignals(True)
             cb_r.setChecked(True)
             cb_r.blockSignals(False)

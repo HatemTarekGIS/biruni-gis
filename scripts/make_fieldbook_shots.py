@@ -1478,6 +1478,10 @@ def _run_desktop(lang, only, platform):
         def health(name):
             def go():
                 dlg = HealthDialog(None, ctx_factory=lambda: ctx_)
+                end = time.time() + 30          # the checks run in the background
+                while not dlg.refresh_btn.isEnabled() and time.time() < end:
+                    app.processEvents()
+                    time.sleep(0.02)
                 save_grab(dlg, name, "protect", width=860)
             return go
         step("fb-health", health("fb-health"))
