@@ -3368,7 +3368,7 @@ input.in:focus{border-color:var(--accent)}
 .panel button.primary{justify-content:center;text-align:center;background:var(--accent);color:var(--ink);font-weight:700}
 .panel button.ghost{width:auto;justify-content:center;text-align:center;font-size:15px;font-weight:600;border:1px solid var(--accent);color:var(--accent)}
 .hide{display:none!important}
-.dframe{display:block;width:100%;height:84px;border:0;margin-top:8px;background:transparent}
+.dframe{display:block;width:100%;height:84px;border:0;margin-top:8px;background:transparent;opacity:0}.dframe.on{opacity:1}
 .dstate{font-size:14px;color:var(--dim);margin-top:4px}.dcount{font-weight:700;font-variant-numeric:tabular-nums}
 .dstrip{order:9;flex:1 1 100%;display:flex;align-items:center;gap:10px;padding:6px 12px;border-radius:13px;
  background:var(--soft);font-size:13px;font-weight:600;line-height:1.35}.dstrip span{flex:1;min-width:0}

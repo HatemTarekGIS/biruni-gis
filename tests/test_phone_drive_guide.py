@@ -211,7 +211,8 @@ shot("e_inapp_en")
 
 # the server says dr only after the panel has said which
 srv = type("S", (), {})()
-srv.__dict__.update(bridge_config=b'{"pk":"x"}', eod_hour=18, ladder=None, drive_on=None)
+srv.__dict__.update(bridge_config=b'{"pk":"x"}', eod_hour=18, ladder=None, drive_on=None,
+                    store=type("Store", (), {"let_in": 0})())
 for v, want in ((None, None), (True, 1), (False, 0)):
     srv.drive_on = v
     d = json.loads(server.PhotoServer._bridge_config_bytes(srv))
