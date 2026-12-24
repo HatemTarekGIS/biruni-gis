@@ -1,4 +1,4 @@
-"""The "Backup and sync" window: choose the backup disk, see what ran, run a job now, and copy the restic repository
+"""The "Backup" window: choose the backup disk, see what ran, run a job now, and copy the restic repository
 off-site (rclone, 9d). Folder sync (9c) is not offered: nothing runs it; who had set it up is told so. Not modal (the window stays usable; jobs run in
 a background thread and report back)."""
 import json
@@ -34,7 +34,7 @@ class BackupDialog(QDialog):
     def __init__(self, plugin=None, parent=None):
         super().__init__(parent or (plugin.iface.mainWindow() if plugin is not None and hasattr(plugin, "iface") else None))
         self.plugin = plugin
-        self.setWindowTitle(tr("Backup and sync"))
+        self.setWindowTitle(tr("Backup"))
         self.setModal(False)
         self.setWindowModality(Qt.WindowModality.NonModal)
         self.busy = False
