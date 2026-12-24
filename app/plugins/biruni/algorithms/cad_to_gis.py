@@ -4,7 +4,7 @@ import os
 import re
 import shutil
 
-from qgis.core import (Qgis, QgsAbstractGeometry, QgsCircularString, QgsCompoundCurve, QgsCurvePolygon, QgsFeature,
+from qgis.core import (Qgis, QgsAbstractGeometry, QgsAbstractGeometryTransformer, QgsCircularString, QgsCompoundCurve, QgsCurvePolygon, QgsFeature,
                        QgsField, QgsFields, QgsGeometry, QgsLineString, QgsPoint, QgsPointXY,
                        QgsProcessingContext, QgsProcessingException, QgsProcessingParameterBoolean,
                        QgsProcessingParameterCrs, QgsProcessingParameterEnum, QgsProcessingParameterFile,
@@ -13,7 +13,7 @@ from qgis.core import (Qgis, QgsAbstractGeometry, QgsCircularString, QgsCompound
                        QgsWkbTypes)
 from qgis.PyQt.QtCore import QMetaType
 
-from .. import safe_write
+from .. import metres, safe_write
 from ..i18n import tr
 from ..survey import dxf as dxfmod
 from .base import BiruniAlgorithm
@@ -123,6 +123,54 @@ def entity_geometry(e, close_tol):
     return None
 
 
+class _Heights(QgsAbstractGeometryTransformer):
+    def __init__(self, zs):
+        super().__init__()
+        self.zs = zs
+
+    def transformPoint(self, x, y, z, m):  # noqa: N802
+        return True, x, y, self.zs.get((x, y), z), m
+
+
+def with_heights(g, e):
+    """The geometry with the entity's heights (a flat entity stays flat)."""
+    if not e.zs and not e.z:
+        return g
+    a = g.constGet().clone()
+    a.addZValue(0.0 if e.zs else e.z)
+    if e.zs:
+        a.transform(_Heights(e.zs))
+    return QgsGeometry(a)
+
+
+class _Scale(QgsAbstractGeometryTransformer):
+    def __init__(self, k):
+        super().__init__()
+        self.k = k
+
+    def transformPoint(self, x, y, z, m):  # noqa: N802
+        return True, x * self.k, y * self.k, z * self.k, m
+
+
+def unit_name(insunits):
+    return {1: tr("inches"), 2: tr("feet"), 3: tr("miles"), 4: tr("millimetres"), 5: tr("centimetres"),
+            6: tr("metres"), 7: tr("kilometres"), 10: tr("yards"), 14: tr("decimetres"),
+            21: tr("US survey feet")}.get(insunits, str(insunits))
+
+
+def unit_factor(insunits, crs):
+    """What one drawing unit is in the coordinate system's units, or None when they agree or one says nothing."""
+    drawing, system = dxfmod.UNIT_METRES.get(insunits), metres.unit_metres(crs)
+    if not drawing or not system or abs(drawing / system - 1) < 1e-5:
+        return None
+    return drawing / system
+
+
+def _ring(curve):
+    """A ring of a polygon as a polygon of its own."""
+    return _polygon(curve.clone())
+
+
 def safe_table(name):
     s = re.sub(r"[^\w]+", "_", name, flags=re.UNICODE).strip("_")
     return s or "layer"
@@ -189,7 +237,7 @@ def scan_cad_layers(path, encoding="", close_tol=0.001, feedback=None):
                             h = (f.GetField("EntityHandle") or "").upper()
                             if h not in drawing.other_handles:
                                 continue
-                            cname = f.GetField("Layer") or "0"
+                            cname = drawing.others[h][1]
                             rec = by_layer.setdefault(cname, {"name": cname, "total": 0, "polygons": 0, "lines": 0,
                                                               "points": 0, "blocks": 0, "texts": 0, "other": 0})
                             rec["other"] += 1
@@ -205,6 +253,7 @@ def scan_cad_layers(path, encoding="", close_tol=0.001, feedback=None):
             "encoding": drawing.encoding,
             "total_entities": sum(x["total"] for x in layers),
             "skipped_paper": drawing.skipped_paper,
+            "insunits": drawing.insunits,
             "layers": layers,
         }
     finally:
@@ -238,9 +287,9 @@ class CadToGis(BiruniAlgorithm):
             "SHX fonts (xarb), are decoded. AutoCAD DWG drawings (R13 to 2018) are read too: they are turned "
             "into DXF first with LibreDWG, shipped with the program.")
 
-    INPUT, CRS, SPLIT, LABELS, BUILD, CURVES, CLOSE_TOL, ENCODING, SELECTED_LAYERS, OUTPUT = (
+    INPUT, CRS, SPLIT, LABELS, BUILD, CURVES, CLOSE_TOL, ENCODING, SELECTED_LAYERS, SCALE, OUTPUT = (
         "INPUT", "CRS", "SPLIT", "LABELS", "BUILD_POLYGONS", "KEEP_CURVES", "CLOSE_TOLERANCE", "ENCODING",
-        "SELECTED_LAYERS", "OUTPUT")
+        "SELECTED_LAYERS", "SCALE_UNITS", "OUTPUT")
 
     def initAlgorithm(self, config=None):  # noqa: N802
         self.addParameter(QgsProcessingParameterFile(
@@ -263,6 +312,8 @@ class CadToGis(BiruniAlgorithm):
             Qgis.ProcessingNumberParameterType.Double, 0.001, minValue=0.0))
         self.addParameter(QgsProcessingParameterEnum(
             self.ENCODING, tr("Text encoding"), [tr(e[1]) for e in dxfmod.ENCODINGS], defaultValue=0))
+        self.addParameter(QgsProcessingParameterBoolean(
+            self.SCALE, tr("Convert the drawing's units to the units of the coordinate system"), defaultValue=False))
         self.addParameter(QgsProcessingParameterFileDestination(
             self.OUTPUT, tr("GeoPackage"), "GeoPackage (*.gpkg)"))
 
@@ -305,7 +356,7 @@ class CadToGis(BiruniAlgorithm):
         feedback.pushInfo(tr("DWG drawing (AutoCAD {v}) read with LibreDWG.").format(v=dwg.NAMES.get(ver, ver)))
         return out
 
-    def _gdal_others(self, path, handles, feedback):
+    def _gdal_others(self, path, handles, feedback, got=None):
         """Geometries of the entity types read by GDAL (splines, ellipses, hatches…)."""
         from osgeo import gdal, ogr
 
@@ -329,7 +380,10 @@ class CadToGis(BiruniAlgorithm):
                     qg.fromWkb(bytes(g.ExportToIsoWkb()))
                     if qg.isNull():
                         continue
-                    qg.get().dropZValue()
+                    if all(not v.z() for v in qg.constGet().vertices()):
+                        qg.get().dropZValue()
+                    if got is not None:
+                        got.add(h)
                     sub = f.GetField("SubClasses") or ""
                     out.append((f.GetField("Layer") or "0", h, qg, sub))
                 ds = None
@@ -367,6 +421,30 @@ class CadToGis(BiruniAlgorithm):
             path = self._from_dwg(path, feedback)
 
         drawing = self._read(path, encoding, feedback)
+        if drawing.open_section in ("ENTITIES", "BLOCKS", "TABLES", "HEADER"):
+            raise QgsProcessingException(tr("The drawing file is incomplete (it ends in its middle), so nothing was "
+                                            "imported and nothing was changed. Get a whole copy of the file."))
+        notes = []      # what the user has to be told when the import is over
+
+        def warn(text):
+            notes.append(text)
+            feedback.pushWarning(text)
+
+        if not drawing.complete:
+            warn(tr("The drawing file looks incomplete (it has no end mark): check that nothing is missing."))
+        if drawing.detected:
+            warn(tr("The drawing says its texts are Western European, but they are Arabic: they were read as "
+                    "Windows-1256."))
+        factor = unit_factor(drawing.insunits, crs)
+        scale = factor if factor and self.parameterAsBool(parameters, self.SCALE, context) else 1.0
+        if factor:
+            unit = unit_name(drawing.insunits)
+            if scale == 1.0:
+                warn(tr("The drawing says its unit is {u}, not the unit of the coordinate system: nothing was "
+                        "converted. If the drawing really is in {u}, import it again with the units converted."
+                        ).format(u=unit))
+            else:
+                feedback.pushInfo(tr("The drawing's coordinates were converted from {u}.").format(u=unit))
         feedback.pushInfo(tr("Drawing {v}, text encoding {e}, {n} entities.").format(
             v=drawing.version or "R12", e=drawing.encoding, n=len(drawing.entities)))
         if drawing.skipped_paper:
@@ -391,10 +469,13 @@ class CadToGis(BiruniAlgorithm):
                 continue
             r = entity_geometry(e, close_tol)
             if r is None:
+                drawing.skipped[e.dxf_type + " " + tr("(no length or size)")] += 1
                 continue
             kept_layers.add(e.layer)
             kind, g, source = r
-            vals = {"cad_layer": e.layer, "handle": e.handle, "color": e.color}
+            g = with_heights(g, e)
+            vals = {"cad_layer": e.layer, "handle": e.handle, "color": e.color,
+                    "elevation": None if e.zs else e.z}
             if kind == "polygons":
                 vals["source"] = source
             elif kind == "lines":
@@ -412,13 +493,17 @@ class CadToGis(BiruniAlgorithm):
                 vals["_attribs"] = e.attribs
             recs[kind].append({"g": g, "v": vals})
 
-        for layer, handle, g, sub in self._gdal_others(path, drawing.other_handles, feedback):
+        read = set()
+        for layer, handle, g, sub in self._gdal_others(path, drawing.other_handles, feedback, read):
+            layer = drawing.others[handle][1]     # our reading of the name: GDAL only knows the header's code page
             all_layers.add(layer)
             if selected_set is not None and layer.casefold() not in selected_set:
                 skipped_layer_entities += 1
                 continue
             kept_layers.add(layer)
-            vals = {"cad_layer": layer, "handle": handle, "color": None}
+            height = {round(v.z(), 9) for v in g.constGet().vertices()} if g.constGet().is3D() else {0.0}
+            vals = {"cad_layer": layer, "handle": handle, "color": None,
+                    "elevation": height.pop() if len(height) == 1 else None}
             gt = QgsWkbTypes.geometryType(g.wkbType())
             name = sub.split(":")[-1].replace("AcDb", "").upper() or "OTHER"
             if gt == Qgis.GeometryType.Polygon:
@@ -428,17 +513,40 @@ class CadToGis(BiruniAlgorithm):
                 vals["entity"] = name
                 recs["lines"].append({"g": g, "v": vals})
 
+        for handle in drawing.other_handles - read:
+            drawing.skipped[drawing.others[handle][0]] += 1
+        if drawing.skipped:
+            warn(tr("Not imported, because these entities cannot be read: {list}.").format(
+                list=", ".join(f"{k}: {n}" for k, n in sorted(drawing.skipped.items()))))
+        if recs["blocks"]:
+            feedback.pushInfo(tr("Block inserts are imported as points: the drawing inside a block is not."))
+
         if selected_set is not None:
             if not any(recs.values()):
                 raise QgsProcessingException(tr("None of the chosen CAD layers were found in the drawing."))
             feedback.pushInfo(tr("Imported {k} of {m} CAD layers ({n} entities skipped from other layers).").format(
                 k=len(kept_layers), m=len(all_layers), n=skipped_layer_entities))
 
+        self._drop_repeated_hatches(recs, feedback)
         if build:
             self._build_polygons(recs, per_layer, feedback)
 
         if labels and recs["texts"] and recs["polygons"]:
             self._assign_labels(recs)
+        if scale != 1.0:
+            move = _Scale(scale)
+            for rows in recs.values():
+                for r in rows:
+                    a = r["g"].constGet().clone()
+                    a.transform(move)
+                    r["g"] = QgsGeometry(a)
+                    for key in ("elevation", "height"):
+                        if r["v"].get(key):
+                            r["v"][key] *= scale
+        heights = sum(1 for rows in recs.values() for r in rows if r["g"].constGet().is3D())
+        if heights:
+            feedback.pushInfo(tr("{n} entities have heights: kept in the geometry and in the 'elevation' field."
+                                 ).format(n=heights))
 
         for r in recs["polygons"]:
             r["v"]["area"] = r["g"].area()
@@ -459,7 +567,7 @@ class CadToGis(BiruniAlgorithm):
                     bb = r["g"].boundingBox()
                     reach = max(reach, abs(bb.xMinimum()), abs(bb.xMaximum()), abs(bb.yMinimum()), abs(bb.yMaximum()))
             if reach > 360:
-                feedback.pushWarning(tr("The coordinate system is in degrees, but the drawing's coordinates reach "
+                warn(tr("The coordinate system is in degrees, but the drawing's coordinates reach "
                                         "{v:,.0f}: it is probably in metres. Choose a projected coordinate system "
                                         "(for example the UTM zone of the site), or the layers will be in the wrong "
                                         "place.").format(v=reach))
@@ -485,7 +593,75 @@ class CadToGis(BiruniAlgorithm):
         feedback.pushInfo(summary)
         counts = {k: len(v) for k, v in recs.items()}
         return {self.OUTPUT: out_path, "LAYERS": [t[0] for t in tables], "SKIPPED_ENTITIES": skipped_layer_entities,
+                "NOTES": notes,
                 **{k.upper(): n for k, n in counts.items()}}
+
+    def _drop_repeated_hatches(self, recs, feedback):
+        """A hatched parcel is its outline and its hatch: one polygon, not two. The hatch also says which inner
+        outlines are holes; such an outline (with no hatch and no text of its own) is kept as a line."""
+        rows = recs["polygons"]
+        hatches = [r for r in rows if r["v"].get("source") == "hatch"]
+        if not hatches:
+            return
+        outlines = [r for r in rows if r["v"].get("source") != "hatch"]
+        index = QgsSpatialIndex()
+        for i, r in enumerate(outlines):
+            index.addFeature(i, r["g"].boundingBox())
+
+        def outline(ring, layer):
+            """The outline on ``layer`` that is this ring."""
+            box, area = ring.boundingBox(), ring.area()
+            tol = max(box.width(), box.height()) * 0.002
+            for i in index.intersects(box):
+                r = outlines[i]
+                if r["v"]["cad_layer"] != layer or abs(r["g"].area() - area) > area * 0.005:
+                    continue
+                b = r["g"].boundingBox()
+                if (abs(b.xMinimum() - box.xMinimum()) <= tol and abs(b.xMaximum() - box.xMaximum()) <= tol
+                        and abs(b.yMinimum() - box.yMinimum()) <= tol and abs(b.yMaximum() - box.yMaximum()) <= tol):
+                    return r
+            return None
+
+        drop, hatched, holes = set(), set(), []
+        for h in hatches:
+            found = []
+            for part in h["g"].asGeometryCollection():
+                polygon = part.constGet()
+                ring = polygon.exteriorRing()
+                if ring is None:
+                    break
+                r = outline(_ring(ring), h["v"]["cad_layer"])
+                if r is None:
+                    break
+                found.append((r, [polygon.interiorRing(i) for i in range(polygon.numInteriorRings())]))
+            else:
+                drop.add(id(h))
+                for r, inner in found:
+                    if id(r) not in hatched:
+                        hatched.add(id(r))
+                        holes.extend((r, _ring(x)) for x in inner)
+        texts = QgsSpatialIndex()
+        for i, t in enumerate(recs["texts"]):
+            texts.addFeature(i, t["g"].boundingBox())
+        for r, ring in holes:
+            island = outline(ring, r["v"]["cad_layer"])
+            shape = r["g"].constGet().clone()
+            if not isinstance(shape, QgsCurvePolygon):
+                continue
+            source = island["g"] if island else ring
+            shape.addInteriorRing(source.constGet().exteriorRing().clone())
+            r["g"] = QgsGeometry(shape)
+            if island and island is not r and id(island) not in hatched and not any(
+                    source.intersects(recs["texts"][i]["g"]) for i in texts.intersects(source.boundingBox())):
+                drop.add(id(island))
+                recs["lines"].append({"g": QgsGeometry(source.constGet().exteriorRing().clone()), "v": {
+                    "cad_layer": island["v"]["cad_layer"], "handle": island["v"]["handle"],
+                    "color": island["v"]["color"], "entity": "HOLE", "elevation": island["v"].get("elevation")}})
+        recs["polygons"] = [r for r in rows if id(r) not in drop]
+        n = sum(1 for h in hatches if id(h) in drop)
+        if n:
+            feedback.pushInfo(tr("{n} hatches repeat an outline on their layer: each shape was imported once.").format(
+                n=n))
 
     def _build_polygons(self, recs, per_layer, feedback):
         groups = {}
@@ -590,11 +766,15 @@ class CadToGis(BiruniAlgorithm):
                 k += 1
             used.add(table.lower())
             fields = QgsFields()
-            for name, t in BASE_FIELDS[kind]:
+            base_fields = list(BASE_FIELDS[kind])
+            has_z = any(r["g"].constGet().is3D() for r in rows)
+            if has_z:
+                base_fields.append(("elevation", "d"))
+            for name, t in base_fields:
                 fields.append(QgsField(name, _TYPES[t]))
             tag_fields = {}
             if kind == "blocks":
-                taken = {n.lower() for n, _ in BASE_FIELDS[kind]} | {"fid"}
+                taken = {n.lower() for n, _ in base_fields} | {"fid"}
                 for tag in tags:
                     fname = re.sub(r"[^\w]+", "_", tag, flags=re.UNICODE).strip("_") or "attr"
                     if fname.lower() in taken:
@@ -616,6 +796,8 @@ class CadToGis(BiruniAlgorithm):
                     (Qgis.WkbType.MultiLineString if multi else Qgis.WkbType.LineString)
             else:
                 wkb = Qgis.WkbType.Point
+            if has_z:
+                wkb = QgsWkbTypes.addZ(wkb)
             opts = QgsVectorFileWriter.SaveVectorOptions()
             opts.driverName = "GPKG"
             opts.layerName = table
@@ -630,11 +812,15 @@ class CadToGis(BiruniAlgorithm):
                 for r in rows:
                     f = QgsFeature(fields)
                     g = r["g"]
+                    if has_z and not g.constGet().is3D():
+                        a = g.constGet().clone()
+                        a.addZValue(0.0)
+                        g = QgsGeometry(a)
                     if g.wkbType() != wkb:
                         coerced = g.coerceToType(wkb)
                         g = coerced[0] if coerced else g
                     f.setGeometry(g)
-                    for name, _t in BASE_FIELDS[kind]:
+                    for name, _t in base_fields:
                         f.setAttribute(name, r["v"].get(name))
                     for tag, fname in tag_fields.items():
                         f.setAttribute(fname, r["v"].get("_attribs", {}).get(tag))

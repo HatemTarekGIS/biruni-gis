@@ -172,6 +172,11 @@ class CadImportDialog(QDialog):
         opts_row.addWidget(self.chk_build)
         opts_row.addWidget(self.chk_curves)
         form.addRow("", opts_row)
+        self.chk_units = QCheckBox("")
+        self.chk_units.setVisible(False)
+        form.addRow("", self.chk_units)
+        self._insunits = 0
+        self.crs_widget.crsChanged.connect(lambda _c: self._update_units())
 
         out_row = QHBoxLayout()
         out_row.setSpacing(6)
@@ -291,6 +296,8 @@ class CadImportDialog(QDialog):
             self.summary.setText(error or tr("Could not read the CAD drawing."))
             return
         self._layers_info = info["layers"]
+        self._insunits = info.get("insunits", 0)
+        self._update_units()
         self.table.blockSignals(True)
         self.table.setRowCount(len(self._layers_info))
         for row, rec in enumerate(self._layers_info):
@@ -305,6 +312,16 @@ class CadImportDialog(QDialog):
         self.table.blockSignals(False)
         self._apply_filter()
         self._update_summary()
+
+    def _update_units(self):
+        """Offer to convert when the drawing names another unit than the coordinate system's."""
+        other = c2g.unit_factor(self._insunits, self.crs_widget.crs()) is not None
+        self.chk_units.setVisible(other)
+        if other:
+            self.chk_units.setText(tr("The drawing's unit is {u}: convert it to the coordinate system's unit").format(
+                u=c2g.unit_name(self._insunits)))
+        else:
+            self.chk_units.setChecked(False)
 
     def _apply_filter(self):
         needle = self.search.text().strip().casefold()
@@ -369,6 +386,7 @@ class CadImportDialog(QDialog):
             "BUILD_POLYGONS": self.chk_build.isChecked(),
             "KEEP_CURVES": self.chk_curves.isChecked(),
             "ENCODING": self.enc_combo.currentIndex(),
+            "SCALE_UNITS": self.chk_units.isChecked(),
             "OUTPUT": out_path,
         }
         self.import_btn.setEnabled(False)
@@ -403,6 +421,8 @@ class CadImportDialog(QDialog):
             n=len(result.get("LAYERS", [])), f=os.path.basename(out_path))
         if self.plugin is not None and hasattr(self.plugin, "iface"):
             self.plugin.iface.messageBar().pushSuccess(APP_NAME, msg)
+        if result.get("NOTES"):
+            QMessageBox.information(self, APP_NAME, "\n\n".join(result["NOTES"]))
         self.accept()
 
     def _cancel_or_close(self):
