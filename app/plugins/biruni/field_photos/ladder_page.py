@@ -72,6 +72,12 @@ const LAD=(()=>{
  const BATCH_MS=()=>typeof BR!=='undefined'&&BR.batchMs!=null?BR.batchMs:10000;
  const PRIMARY_TTL_MS=()=>typeof BR!=='undefined'&&BR.primaryTtl!=null?BR.primaryTtl:90000;
  const PROBE_RELAY_MS=60000;
+ /* our own relays close a team that fills them. A computer that tells the team's size (tn) is sent less often there:
+    one batch every 24 s, or one second per phone; its answers may come 30 s apart (lk) */
+ const capped=c=>!!c&&(c.id==='own'||c.id==='org');
+ const gapFor=(l,c)=>capped(c)&&l.teamN?Math.max(24000,Math.min(60000,l.teamN*1000))
+  :(c.relay&&l._items.length<=60)?BATCH_MS():c.minGap;
+ const stallFor=(l,c)=>capped(c)&&l.bundled?45000:3000;
  const CH=[
   {id:'direct',minGap:900,ready:()=>typeof lineOpen==='function'&&lineOpen(),
    send:s=>{lineText(JSON.stringify({t:'lp',s:s}));return true},okAt:0,fails:0,unacked:0,waitMs:0,until:0,lastSent:-1},
@@ -102,7 +108,7 @@ const LAD=(()=>{
  const lad={
   epoch:'',seq:0,upto:0,u2:0,cap:false,db:null,_items:[],_pushes:0,_waitSince:0,_lastProbe:0,_lastRelayProbe:0,
   _ticking:false,_timer:null,_ready:null,_resolveReady:null,_startedAt:0,_lastDriveClean:0,_driveBusy:false,
-  _cleaning:false,_late:new Set(),_lateAt:0,
+  _cleaning:false,_late:new Set(),_lateAt:0,teamN:0,bundled:false,lost:0,
   init(){
    if(this._ready)return this._ready;
    this._startedAt=Date.now();
@@ -111,6 +117,8 @@ const LAD=(()=>{
    this.seq=parseInt(kept('biruni-lad-q-'+ROOM)||'0',10)||0;
    this.upto=parseInt(kept('biruni-lad-u-'+ROOM)||'0',10)||0;
    this.u2=parseInt(kept('biruni-lad-u2-'+ROOM)||'0',10)||0;
+   this.lost=parseInt(kept('biruni-lad-lost-'+ROOM)||'0',10)||0;
+   if(this.lost)this._tellLost();
    if(typeof TUNH==='string'&&/^[a-z0-9-]{3,80}$/.test(TUNH)){this.cap=true;SIG.tunnel(TUNH)}
    if(typeof ORGH==='string'&&/^[a-z0-9-]{1,63}\.[a-z0-9-]{1,63}\.workers\.dev$/.test(ORGH)){this.cap=true;SIG.org(ORGH)}
    if(typeof GDRIVE!=='undefined'&&GDRIVE)this.cap=true;
@@ -147,18 +155,38 @@ const LAD=(()=>{
    if(p.id==='drive')return T.driveTitle||'Google Drive';
    return T.chRelay||'public relay'},
   statusText(){return !!this.viaName()},
+  _lostText(){return (T.ladLost||'{n} old positions were removed from this phone before the computer confirmed them.')
+   .replace('{n}',this.lost)},
+  _tellLost(){if(typeof toast==='function')toast(this._lostText())},
   drawPill(){const wp=$('waitPill');if(!wp)return;const n=this._items.length;
-   if(!n){if(GPSMODE)wp.classList.add('hide');return}
-   const stalled=!!(this._waitSince&&(Date.now()-this._waitSince)>=3000);
-   const active=lineOpen()||(!!this.primary()&&!stalled);
-   const tpl=active?(T.ladCatch||'Sending {n} earlier positions…'):
+   if(!n){if(GPSMODE){if(this.lost){wp.textContent=this._lostText();wp.classList.remove('hide')}
+     else wp.classList.add('hide')}
+    return}
+   const p=this.primary();
+   const stalled=!!(this._waitSince&&(Date.now()-this._waitSince)>=stallFor(this,p));
+   const active=lineOpen()||(!!p&&!stalled);
+   /* in the office's Google Drive is not yet confirmed: the phone cannot read the computer's answer there */
+   const inDrive=!active&&this._items.every(x=>x.dv);
+   const tpl=active?(T.ladCatch||'Sending {n} earlier positions…'):inDrive?
+    (T.ladDrive||'{n} positions are in Google Drive - the computer has not confirmed them yet.'):
     (T.ladKeep||'{n} positions kept on the phone - they are sent when the computer is in reach.');
    wp.textContent=tpl.replace('{n}',n);wp.classList.remove('hide')},
+  /* positions kept here for another office link: they are sent only from that link */
+  async others(){
+   if(!this.db)this.db=await openPosDb();
+   if(!this.db)return 0;
+   try{const all=await this._tx('readonly',s=>s.getAllKeys())||[];
+    return all.filter(k=>String(k).indexOf(ROOM+':')!==0).length}catch(e){return 0}},
+  _count(drop){
+   const n=drop.filter(x=>!x.dv).length;
+   if(!n)return;
+   this.lost+=n;keep('biruni-lad-lost-'+ROOM,String(this.lost));this._tellLost()},
   async _prune(){
    const cut=Date.now()-10*24*3600*1000;
    const drop=this._items.filter(x=>(x.t||0)<cut);
    this._items=this._items.filter(x=>(x.t||0)>=cut);
    if(this._items.length>50000){const extra=this._items.splice(0,this._items.length-50000);drop.push(...extra)}
+   this._count(drop);
    if(this.db&&drop.length){try{await this._tx('readwrite',s=>{for(const x of drop)s.delete(keyFor(x.q))})}catch(e){}}
   },
   /* what has to go when there is too much: the oldest positions outside a shift; those of a shift, and its markers,
@@ -216,6 +244,7 @@ const LAD=(()=>{
     this._items.push(item);
     const drop=this._over();
     if(drop.length){
+     if(GPSMODE||sh)this._count(drop);   /* a tracked walk; the newest-only queue of the photo page drops by design */
      if(this.db){try{await this._tx('readwrite',s=>{for(const x of drop)s.delete(keyFor(x.q))})}catch(e){}}
     }
     if(this.db){
@@ -228,7 +257,7 @@ const LAD=(()=>{
   },
   _markSent(c,now){
    c.lastSent=now;c.unacked=(c.unacked||0)+1;
-   const gap=(c.relay&&this._items.length<=60)?BATCH_MS():c.minGap;
+   const gap=gapFor(this,c);
    if(c.unacked>=3){c.waitMs=c.waitMs?Math.min(60000,c.waitMs*2):2000;c.until=now+c.waitMs}
    else c.until=now+gap;
   },
@@ -299,7 +328,8 @@ const LAD=(()=>{
   },
   async tick(){
    if(this._ticking||!this.cap||!BK)return;
-   const now=typeof NOW==='function'?NOW():Date.now();
+   /* every channel timer runs on the phone's own clock, as onAck sets them; NOW() is only for what is sent */
+   const now=Date.now(),stamp=typeof NOW==='function'?NOW():now;
    if(typeof GDRIVE!=='undefined'&&GDRIVE&&typeof DRV==='object'&&DRV.ok()&&(now-this._lastDriveClean)>=60000){
     this._lastDriveClean=now;this._driveClean();
    }
@@ -309,11 +339,12 @@ const LAD=(()=>{
     const items=this._items;
     const pick=items.length<=60?items:items.slice(0,50).concat(items.slice(-10));
     const env={t:'lpos',v:1,d:DEVID,e:this.epoch,lo:items[0].q,bl:items.length,
-     b:pick.map(x=>[x.q,x.p]),n:rid(),ts:now,sk:skewNow()};
+     b:pick.map(x=>[x.q,x.p]),n:rid(),ts:stamp,sk:skewNow(),lk:1};
     if(typeof noteSentN==='function')noteSentN(env.n);
     if(typeof buildHs==='function'){try{const h=await buildHs();if(h)env.hs=h}catch(e){}}
     const live=CH.filter(c=>c.id!=='drive');
-    const primary=this.primary(now),stalled=!!(primary&&this._waitSince&&(now-this._waitSince>=3000));
+    const primary=this.primary(now),
+     stalled=!!(primary&&this._waitSince&&(now-this._waitSince>=stallFor(this,primary)));
     let sealed=null;
     const pack=async()=>{if(!sealed)sealed=await seal(typeof lposInner==='function'?await lposInner(env):env,true);return sealed};
     if(!primary||stalled){
@@ -365,6 +396,7 @@ const LAD=(()=>{
    if(ID.pin&&o.is2!=null&&!await IDOK(o.ip,o.is2,'BRLA2|'+o.d+'|'+o.e+'|'+o.upto+'|'+(o.u2||0)))return;
    const u=+o.upto||0,u2=+o.u2||0;
    if(u>this.seq||u2>this.seq)return;   /* an acknowledgement of positions this phone never numbered: ignored */
+   this.teamN=Number.isInteger(o.tn)&&o.tn>0?Math.min(o.tn,1000):0;this.bundled=o.lk===1;
    if(typeof pcProof==='function')pcProof();
    if(u2>this.u2){this.u2=u2;keep('biruni-lad-u2-'+ROOM,String(this.u2))}
    if(u>this.upto){
@@ -375,7 +407,7 @@ const LAD=(()=>{
    }
    const now=Date.now(),was=this.primary(now),ch=CH.find(c=>c.id===kind);
    if(ch){
-    const gap=(ch.relay&&this._items.length<=60)?BATCH_MS():ch.minGap;
+    const gap=gapFor(this,ch);
     ch.okAt=now;ch.unacked=0;ch.waitMs=0;ch.fails=0;
     ch.until=ch.lastSent>=0?Math.min(ch.until,ch.lastSent+gap):0;
    }

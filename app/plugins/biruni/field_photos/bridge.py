@@ -1283,6 +1283,9 @@ async function onSignal(o,kind){
  else if(o.t==='rcgot')handleCopyGot(o);
  else if(o.t==='ltime'){if(typeof LAD==='object')LAD.tick()}
  else if(o.t==='lack'&&typeof LAD==='object')LAD.onAck(o,kind);
+ else if(o.t==='lacks'&&Array.isArray(o.s)&&typeof LAD==='object'){   /* each one is signed: onAck checks it */
+  for(const x of o.s.slice(0,60)){const a=typeof x==='string'?await unseal(x):null;
+   if(a&&a.t==='lack')await LAD.onAck(a,kind)}}
  else if(o.t==='tun')takeTun(o.h,o.tt);
  else if(o.t==='org'&&typeof LAD==='object')LAD.onOrg(o.h)}
 async function sendRelayPreview(it){
@@ -1473,6 +1476,15 @@ async function onOffer(o){if(o.t!=='offer'||typeof o.sid!=='string'||!IDRE.test(
  setTimeout(()=>{if(pc.iceConnectionState==='new'||pc.iceConnectionState==='checking')end()},45000);
  try{await pc.setRemoteDescription({type:'offer',sdp:o.sdp});await pc.setLocalDescription(await pc.createAnswer());
   await gathered(pc,3000);await SIG.send({t:'answer',sid:o.sid,sdp:pc.localDescription.sdp},!!o.z)}catch(e){end()}}
+/* our own relays close an office that answers every envelope, so there the answers go together. An answer covers all
+   before it: only the newest of each phone is kept, and only for phones that said they read a bundle (lk) */
+const LACKS={own:new Map(),org:new Map()};
+async function sendLacks(){
+ for(const kind of ['own','org']){const m=LACKS[kind];if(!m.size)continue;
+  const s=[...m.values()].slice(0,60);for(const k of [...m.keys()].slice(0,60))m.delete(k);
+  const o={t:'lacks',s:s,n:rid(),ts:NOW()};SIG.seen.add(o.n);
+  try{const z=await seal(o,true);if(!(await SIG.sendRaw(z,kind)))await SIG.sendAll(z)}catch(e){}}}
+setInterval(sendLacks,BR.lackMs||30000);
 /* a phone that sends from the same first position again did not get the acknowledgement of the last time */
 const LPOS=new Map();
 function ackLost(o){const d=String(o.d||'').slice(0,64),lo=+o.lo||0,now=Date.now(),p=LPOS.get(d);
@@ -1484,6 +1496,8 @@ async function onRelay(o,kind,s,relay){
   const via=kind==='nostr'||kind==='ntfy'?'relay':(kind||'relay'),lost=ackLost(o);
   try{const r=await fetch('lpos?via='+encodeURIComponent(via),{method:'POST',body:s});
    if(r.status===200){const ack=await r.text();
+    const a=ack&&LACKS[kind]?await unseal(ack):null;
+    if(a&&a.t==='lack'&&a.lk===1){LACKS[kind].set(a.d+'|'+a.e,ack);return}
     if(ack&&lost)await SIG.sendAll(ack);
     else if(ack&&!(await SIG.sendOn(relay,ack))&&!(await SIG.sendRaw(ack,kind)))await SIG.sendAll(ack)}}catch(x){}return}
  if(o.t==='offer')return onOffer(o);

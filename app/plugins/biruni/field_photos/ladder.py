@@ -3,6 +3,7 @@ import base64
 import binascii
 import bisect
 import hashlib
+import http.client
 import json
 import math
 import queue
@@ -311,6 +312,10 @@ class Ladder:
             "ip": ip, "is": is_sig, "is2": is2_sig,
         }
         ack.update(self._ack_extra(d, e, env.get("n")))
+        team = self._team_size(now_ms)          # every phone counts, also an old one
+        if env.get("lk") == 1:                  # a new page only: an old phone's answer is exactly as before
+            ack["tn"] = team                    # it sends less often on our own relay when the team is big
+            ack["lk"] = 1                       # and reads bundled answers (bridge.py holds them on our relay)
         return accepted, self.seal(ack)
 
     @staticmethod
@@ -332,6 +337,11 @@ class Ladder:
         if drift < -MIN_DRIFT_MS and abs(drift) <= MAX_CLOCK_DRIFT_MS:
             return float(drift)
         return 0.0
+
+    def _team_size(self, now_ms):
+        """How many phones were heard in the last quarter of an hour."""
+        with self._lock:
+            return max(1, len({d for (d, _e), st in self._states.items() if now_ms - st["at"] < 900_000}))
 
     def _ack_extra(self, d, e, rn):
         """The vehicle fields of an ack (contract section 4): rn = the nonce of the envelope answered, th = tunnel
@@ -592,7 +602,7 @@ class TunnelLink:
                 return True
         except urllib.error.HTTPError:
             return True
-        except OSError:
+        except (OSError, http.client.HTTPException):   # a broken answer (a sign-in page's gateway) is not internet
             return False
 
     @staticmethod
@@ -600,7 +610,7 @@ class TunnelLink:
         try:
             with urllib.request.urlopen(url, data=data, timeout=10) as r:
                 return r.status == 200
-        except OSError:
+        except (OSError, http.client.HTTPException):
             return False
 
     def _watch(self, t, url):

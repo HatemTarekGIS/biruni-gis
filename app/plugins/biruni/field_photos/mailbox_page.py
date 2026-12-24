@@ -62,7 +62,8 @@ async function mbUpload(it,d){const tag=await BFP.tag(KEYB);if(d.tag!==tag)retur
  if(rec&&rec.room===tag&&rec.st==='done')return true;
  if(!rec||rec.room!==tag||!rec.head){
   const drec=await dget(it.id);
-  const n=(drec&&drec.room===tag&&Number.isInteger(drec.n)&&drec.n>0)?drec.n:dnext();
+  /* after a 409 the store already holds another file under this name: the next one takes a new number */
+  const n=(rec&&rec.room===tag&&rec.next)||((drec&&drec.room===tag&&Number.isInteger(drec.n)&&drec.n>0)?drec.n:dnext());
   const body=new Uint8Array(await it.blob.arrayBuffer());
   const h={room:tag,dev:DEVID,kid:await BFP.kid(it.pk||PCKEY),id:it.id,n:n,t:+it.meta.t||Date.now(),pub:k.pub,
    cert:await BFP.cert(KEYB,SURVKEY,k.pub,DEVID)};
@@ -109,7 +110,9 @@ async function mbPump(){const d=mbActive();if(!d)return;
    try{const ok=await mbUpload(fresh,curD);
     if(ok){await mbMark(fresh.id);MBX.fails=0;MBX.until=0}}
    catch(e){const st=e&&e.status;
-    if(st===409){await ddrop('#m'+fresh.id);MBX.again=true;break}
+    if(st===409){const tag=await BFP.tag(KEYB);
+     await dput({id:'#m'+fresh.id,item:fresh.id,room:tag,next:dnext(),st:'q'});
+     MBX.fails++;const ms=ddelay(MBX.fails,e&&e.ra);MBX.until=Date.now()+ms;mbLater(ms);break}
     else if(st===401||st===403){MBX.dead=true;break}
     else if(st===404||st===501){MBX.until=Date.now()+3600000;mbLater(3600000);break}
     else if(st===413){MBX.skip.add(fresh.id);continue}

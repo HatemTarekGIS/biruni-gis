@@ -474,10 +474,14 @@ async function updateOrphanBanner(){
  const b=$('orphanWarn');
  const allIt=await allRooms();
  const n=allIt.filter(x=>x&&(x.room||'')!==ROOM&&(itemSt(x)<3||itemSt(x)===9)).length;
+ let pn=0;try{pn=await LAD.others()}catch(e){}   /* positions are kept apart from the photos */
+ const pt=pn?(T.posOrphan||"{n} positions from another office link are still on this phone. "
+   +"Open that office's link to send them.").replace('{n}',pn):'';
  if(b){
-  if(!n){b.classList.add('hide');b.textContent=''}
+  if(!n){b.classList.toggle('hide',!pt);b.textContent=pt}
   else{
-   b.textContent=''+(T.orphanWarn||'{n} items from another office link are still on this phone.').replace('{n}',n);
+   b.textContent=''+(T.orphanWarn||'{n} items from another office link are still on this phone.')
+     .replace('{n}',n)+(pt?' '+pt:'');
    b.classList.remove('hide');
   }
  }

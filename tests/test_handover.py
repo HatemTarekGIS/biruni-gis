@@ -201,7 +201,8 @@ import base64  # noqa: E402
 blobs = {c["id"]: base64.urlsafe_b64decode(c["b"] + "=" * (-len(c["b"]) % 4)) for c in carried}
 check(all(b[:1] == b"\x01" and b"\xff\xd8\xff\xe0" not in b[:200] and b"secret note" not in b for b in blobs.values()),
       "it cannot open them: no picture, no note in what it holds")
-check(wait(lambda: taker.js("$('handInfo').textContent") == texts["en"]["handCarry"].replace("{n}", "2"), 10),
+check(wait(lambda: taker.js("$('handInfo').textContent")
+           == texts["en"]["handCarry"].replace("{n}", "2") + " " + texts["en"]["handNeedPc"], 10),
       "it says it is carrying two photos for teammates")
 check(giver.js("(async()=>{window._g=(await all()).length})();1") == 1 and wait(lambda: giver.js("window._g") == 2, 5),
       "the giver keeps its photos too, until one of the two reaches the computer")
