@@ -17,14 +17,14 @@ import math
 from qgis.core import (Qgis, QgsAbstractGeometry, QgsCircle, QgsCircularString, QgsCompoundCurve,
                        QgsCoordinateTransform, QgsCurvePolygon, QgsEllipse, QgsFeatureRequest, QgsGeometry,
                        QgsLineString, QgsPoint, QgsPointXY, QgsPolygon, QgsProject, QgsRectangle,
-                       QgsRegularPolygon, QgsTracer, QgsUnitTypes, QgsVectorLayer, QgsWkbTypes)
+                       QgsRegularPolygon, QgsTracer, QgsVectorLayer, QgsWkbTypes)
 from qgis.gui import QgsMapToolAdvancedDigitizing, QgsRubberBand
 from qgis.PyQt.QtCore import Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor
 
 from ..i18n import tr
 from ..rules import renumber
-from . import autoshape, entry, fill, hud
+from . import autoshape, entry, fill, ground, hud
 from . import templates as tpl
 
 POINT, LINE, POLYGON = "point", "line", "polygon"
@@ -172,6 +172,53 @@ def tangent_arc_mid(a, az, b):
     return c[0] + r * math.cos(am), c[1] + r * math.sin(am)
 
 
+def arc_points(a, m, b, pieces=8):
+    """The arc a → m → b as ``pieces`` short arcs: their 2·pieces + 1 points (a, m and b exactly)."""
+    c, r = circle_centre(a, m, b)
+    if c is None:
+        return [a, m, b]
+    a0, am, a1 = (math.atan2(p[1] - c[1], p[0] - c[0]) for p in (a, m, b))
+    ccw = _cross(_sub(m, a), _sub(b, m)) > 0
+    turn = 2 * math.pi
+    first, second = ((am - a0) % turn, (a1 - am) % turn) if ccw else (-((a0 - am) % turn), -((am - a1) % turn))
+    out = [a]
+    for start, sweep, end in ((a0, first, m), (am, second, b)):
+        out += [(c[0] + r * math.cos(start + sweep * i / pieces), c[1] + r * math.sin(start + sweep * i / pieces))
+                for i in range(1, pieces)] + [end]
+    return out
+
+
+def refined(curve):
+    """A curve geometry with every arc as several short arcs, so that it keeps its shape when its points are
+    moved to a system that stretches one axis more than the other (degrees, Web Mercator)."""
+    def fine(part):
+        if isinstance(part, QgsCircularString):
+            pts = [(part.pointN(i).x(), part.pointN(i).y()) for i in range(part.numPoints())]
+            out = pts[:1]
+            for i in range(0, len(pts) - 2, 2):
+                out += arc_points(*pts[i:i + 3])[1:]
+            return _circular(out)
+        if isinstance(part, QgsCompoundCurve):
+            cc = QgsCompoundCurve()
+            for i in range(part.nCurves()):
+                cc.addCurve(fine(part.curveAt(i)))
+            return cc
+        return part.clone()
+
+    g = curve.constGet()
+    if isinstance(g, QgsCurvePolygon):
+        poly = QgsCurvePolygon()
+        poly.setExteriorRing(fine(g.exteriorRing()))
+        return QgsGeometry(poly)
+    return QgsGeometry(fine(g))
+
+
+def _circular(points):
+    cs = QgsCircularString()
+    cs.setPoints([QgsPoint(*p) for p in points])
+    return cs
+
+
 def arc_end_direction(a, m, b):
     """Azimuth of the tangent at the end b of the arc a → m → b."""
     c, _ = circle_centre(a, m, b)
@@ -225,8 +272,9 @@ class ConstructTool(QgsMapToolAdvancedDigitizing):
         self.raw_cursor = None
         self.match = None
         self.edge = None         # ((x1, y1), (x2, y2)) of the segment under the cursor
-        self.locks = {}          # "L": map units, "A": azimuth, "D": deflection, "X", "Y"
+        self.locks = {}          # "L": metres, "A": azimuth, "D": deflection, "X", "Y"
         self.dir_lock = None     # azimuth from P / R
+        self._ground = None      # where lengths and angles are worked out (ground.py), one per sketch
         self.field = None
         self.buffer = ""
         self.error = ""
@@ -268,6 +316,7 @@ class ConstructTool(QgsMapToolAdvancedDigitizing):
         self.verts, self.segs = [], []
         self.typed = set()
         self.pending = None
+        self._ground = None
         self.locks, self.dir_lock = {}, None
         self.field, self.buffer, self.error = None, "", ""
         self.freehand_on = False
@@ -296,11 +345,19 @@ class ConstructTool(QgsMapToolAdvancedDigitizing):
     def map_crs(self):
         return self.canvas().mapSettings().destinationCrs()
 
-    def metres_per_map_unit(self):
+    def ground(self):
+        """The frame of this sketch: chosen at its first vertex (at the cursor before there is one)."""
         crs = self.map_crs()
-        if not crs.isValid():
-            return 1.0
-        return QgsUnitTypes.fromUnitToUnitFactor(crs.mapUnits(), Qgis.DistanceUnit.Meters) or 1.0
+        if self._ground is None or self._ground.crs != crs:
+            anchor = self.verts[0] if self.verts else self.raw_cursor
+            if anchor is None:
+                c = self.canvas().extent().center()
+                anchor = (c.x(), c.y())
+            self._ground = ground.Ground(crs, anchor)
+        return self._ground
+
+    def metres_per_map_unit(self):
+        return self.ground().unit()
 
     def to_layer(self):
         return QgsCoordinateTransform(self.map_crs(), self.layer.crs(), QgsProject.instance())
@@ -311,6 +368,7 @@ class ConstructTool(QgsMapToolAdvancedDigitizing):
     def measurer(self):
         if self._measurer is None or self._measurer.crs != self.map_crs():
             self._measurer = hud.Measurer(self.map_crs())
+        self._measurer.ground = self.ground()
         return self._measurer
 
     def _cad_on(self):
@@ -346,10 +404,11 @@ class ConstructTool(QgsMapToolAdvancedDigitizing):
     def _prev_direction(self):
         if len(self.verts) < 2:
             return None
-        a, b = self.verts[-2], self.verts[-1]
+        g = self.ground()
+        a, b = g.w(self.verts[-2]), g.w(self.verts[-1])
         mid = self.segs[-1] if self.segs else None
         if mid is not None:
-            return arc_end_direction(a, mid, b)
+            return arc_end_direction(a, g.w(mid), b)
         return entry.azimuth(a[0], a[1], b[0], b[1])
 
     def _perpendicular_step(self):
@@ -359,50 +418,55 @@ class ConstructTool(QgsMapToolAdvancedDigitizing):
         if self.mode == "rectangle" and len(self.verts) == 2:
             return (self._prev_direction() + 90.0) % 360.0
         if self.mode == "ellipse" and len(self.verts) == 2:
-            a, b = self.verts
+            a, b = (self.ground().w(v) for v in self.verts)
             return (entry.azimuth(a[0], a[1], b[0], b[1]) + 90.0) % 360.0
         return None
 
     def constrain(self, p):
-        """Apply the typed / locked values to a cursor point (x, y)."""
+        """Apply the typed / locked values to a cursor point (x, y). Lengths and angles are those on the ground."""
         base = self._base()
         x, y = p if p is not None else (base if base is not None else (0.0, 0.0))
         if base is None:
             return self.locks.get("X", x), self.locks.get("Y", y)
+        perp = self._perpendicular_step()
+        if not self.locks and self.dir_lock is None and perp is None:
+            return x, y          # untouched: a snapped point stays exactly where it snapped
+        g = self.ground()
+        o, c = g.w(base), g.w((x, y))
+        v = _sub(c, o)
         az, signed = None, True
         if "A" in self.locks:
-            az = self.locks["A"]
+            az = self.locks["A"] + g.north(base)
         elif "D" in self.locks and self._prev_direction() is not None:
             az = (self._prev_direction() + self.locks["D"]) % 360.0
         elif self.dir_lock is not None:
-            az, signed = self.dir_lock, False
-        else:
-            perp = self._perpendicular_step()
-            if perp is not None:
-                az, signed = perp, False
+            az, signed = self.dir_lock + g.north(base), False
+        elif perp is not None:
+            az, signed = perp, False
         if az is not None and not signed:
             u = unit_of(az)
-            if _dot((x - base[0], y - base[1]), u) < 0 and "L" not in self.locks:
+            if _dot(v, u) < 0 and "L" not in self.locks:
                 az = (az + 180.0) % 360.0
-            elif "L" in self.locks and p is not None and _dot((x - base[0], y - base[1]), u) < 0:
+            elif "L" in self.locks and p is not None and _dot(v, u) < 0:
                 az = (az + 180.0) % 360.0
         if az is not None:
             u = unit_of(az)
             if "L" in self.locks:
                 d = self.locks["L"]
-            elif "X" in self.locks and abs(u[0]) > 1e-12:
-                d = (self.locks["X"] - base[0]) / u[0]
-            elif "Y" in self.locks and abs(u[1]) > 1e-12:
-                d = (self.locks["Y"] - base[1]) / u[1]
             else:
-                d = _dot((x - base[0], y - base[1]), u)
-            return base[0] + d * u[0], base[1] + d * u[1]
+                if "X" in self.locks or "Y" in self.locks:   # where the direction meets the typed coordinate
+                    q = _sub(g.m((o[0] + u[0], o[1] + u[1])), base)
+                    for k, i in (("X", 0), ("Y", 1)):
+                        if k in self.locks and abs(q[i]) > 1e-12 * math.hypot(*q):
+                            t = (self.locks[k] - base[i]) / q[i]
+                            hit = [base[0] + t * q[0], base[1] + t * q[1]]
+                            hit[i] = self.locks[k]
+                            return tuple(hit)
+                d = _dot(v, u)
+            return g.m((o[0] + d * u[0], o[1] + d * u[1]))
         if "L" in self.locks:
-            v = (x - base[0], y - base[1])
-            if v == (0.0, 0.0):
-                v = (0.0, 1.0)
-            u = _norm(v)
-            return base[0] + self.locks["L"] * u[0], base[1] + self.locks["L"] * u[1]
+            u = _norm(v if v != (0.0, 0.0) else (0.0, 1.0))
+            return g.m((o[0] + self.locks["L"] * u[0], o[1] + self.locks["L"] * u[1]))
         return self.locks.get("X", x), self.locks.get("Y", y)
 
     # -- mouse --
@@ -453,6 +517,8 @@ class ConstructTool(QgsMapToolAdvancedDigitizing):
         before = len(self.verts)
         self.locks, self.dir_lock = {}, None
         self.field, self.buffer = None, ""
+        if not self.verts:
+            self._ground = None      # the frame is chosen where the sketch starts
         if mode == "point":
             self.commit([QgsGeometry.fromPointXY(QgsPointXY(*p))])
         elif mode == "point_distance":
@@ -502,6 +568,7 @@ class ConstructTool(QgsMapToolAdvancedDigitizing):
                     self.segs.append(None)
             return
         a = self.verts[-1]
+        g = self.ground()
         if seg == "arc3":
             if self.pending is None:
                 self.pending = p
@@ -513,16 +580,18 @@ class ConstructTool(QgsMapToolAdvancedDigitizing):
                 return
             end, side_point = self.pending, p
             self.pending = None
-            r = self.opt.get("radius") or 0.0
-            side = 1 if _cross(_sub(end, a), _sub(side_point, a)) >= 0 else -1
+            r = (self.opt.get("radius") or 0.0) * ground.typed_metres()
+            side = 1 if _cross(_sub(g.w(end), g.w(a)), _sub(g.w(side_point), g.w(a))) >= 0 else -1
             if r > 0:
-                mid = arc_mid_radius(a, end, r, side)
+                mid = arc_mid_radius(g.w(a), g.w(end), r, side)
+                mid = g.m(mid) if mid is not None else None
             else:
                 mid = side_point   # through the clicked point
             p = end
         else:   # tangent arc
             prev = self._prev_direction()
-            mid = tangent_arc_mid(a, prev, p) if prev is not None else None
+            mid = tangent_arc_mid(g.w(a), prev, g.w(p)) if prev is not None else None
+            mid = g.m(mid) if mid is not None else None
         if mid is None or p == a:
             self.verts.append(p)
             self.segs.append(None)
@@ -638,8 +707,9 @@ class ConstructTool(QgsMapToolAdvancedDigitizing):
             if self.edge is None:
                 self.error = tr("Point at a segment first, then press P or R.")
             else:
-                (x1, y1), (x2, y2) = self.edge
-                az = entry.azimuth(x1, y1, x2, y2)
+                g = self.ground()
+                (x1, y1), (x2, y2) = (g.w(q) for q in self.edge)
+                az = (entry.azimuth(x1, y1, x2, y2) - g.north(self.edge[0])) % 360.0
                 self.dir_lock = az if key == Qt.Key.Key_P else (az + 90.0) % 360.0
                 self.locks.pop("A", None)
                 self.locks.pop("D", None)
@@ -676,14 +746,22 @@ class ConstructTool(QgsMapToolAdvancedDigitizing):
                 not 2 <= len(self.verts) <= 3:
             return None
         key = tuple(self.verts)
+        g = self.ground()
+        verts = [g.w(v) for v in self.verts]
         if self._suggest[0] != key:
             x0, y0, x1, y1 = autoshape.near_rect(self.verts)
             try:
                 near = self.features_near(QgsRectangle(x0, y0, x1, y1), (), extra=[self.layer])
+                if g.changed:        # "square" and "the same size" mean on the ground
+                    near = [g.frame.to_work(n) for n in near]
             except Exception:  # noqa: BLE001 - no suggestion rather than a broken tool
                 near = []
-            self._suggest = (key, autoshape.suggestions(self.verts, near))
-        return autoshape.pick(self._suggest[1], self.verts, self.cursor)
+            self._suggest = (key, autoshape.suggestions(verts, near))
+        cursor = g.w(self.cursor) if self.cursor is not None else None
+        s = autoshape.pick(self._suggest[1], verts, cursor)
+        if s is None or not g.changed:
+            return s
+        return ([g.m(q) for q in s[0]],) + tuple(s[1:])
 
     def rule_notes(self):
         """What the polygon being drawn breaks among the rules learned from this layer's data
@@ -728,10 +806,12 @@ class ConstructTool(QgsMapToolAdvancedDigitizing):
             return True
         try:
             if f == "L":
-                v = entry.length_value(text, self.metres_per_map_unit())
+                unit = ground.typed_metres()
+                value, per = entry.parse_length(text)
+                v = value * (per or unit)          # metres on the ground
                 if self.mode == "polyline" and self.opt.get("segment") == "arc_radius" or \
                         self.mode in ("polygon", "auto_complete") and self.opt.get("segment") == "arc_radius":
-                    self.opt["radius"] = abs(v)
+                    self.opt["radius"] = abs(v) / unit
                 else:
                     self.locks["L"] = v
             elif f == "A":
@@ -775,9 +855,11 @@ class ConstructTool(QgsMapToolAdvancedDigitizing):
                     geoms = [QgsGeometry.fromPolygonXY([pl + [pl[0]]])] if len(pl) >= 3 else None
             elif mode in ("polygon", "right_angle_polygon"):
                 if mode == "right_angle_polygon" and len(self.verts) >= 3:
-                    c = square_close(self.verts)
-                    if c is not None and math.hypot(c[0] - self.verts[0][0], c[1] - self.verts[0][1]) > 1e-9:
-                        self.verts.append(c)
+                    g = self.ground()
+                    w = [g.w(v) for v in self.verts]
+                    c = square_close(w)
+                    if c is not None and math.dist(c, w[0]) > 1e-6:
+                        self.verts.append(g.m(c))
                         self.segs.append(None)
                 if mode == "polygon" and not self._close_traverse():
                     self._refresh()
@@ -807,20 +889,20 @@ class ConstructTool(QgsMapToolAdvancedDigitizing):
         """A polygon whose sides were typed (lengths and directions) and that comes back near its start is a
         closed traverse: its misclosure and precision (1:N) are shown, and the error can be distributed by
         the compass (Bowditch) rule. False when the user chose to go on drawing."""
-        info = traverse_closure(self.verts, self.typed, self.segs)
+        g = self.ground()
+        w = [g.w(v) for v in self.verts]
+        info = traverse_closure(w, self.typed, self.segs)
         if info is None:
             return True
-        if info["linear"] <= 1e-9:
+        if info["linear"] <= 1e-6:
             self.verts.pop()   # it closes exactly: the last point is the first
             return True
-        mpu = self.metres_per_map_unit()
-        info.update(linear_m=info["linear"] * mpu, dx_m=info["dx"] * mpu, dy_m=info["dy"] * mpu,
-                    perimeter_m=info["perimeter"] * mpu)
+        info.update(linear_m=info["linear"], dx_m=info["dx"], dy_m=info["dy"], perimeter_m=info["perimeter"])
         answer = (self.closure_opener or _default_closure_opener)(info)
         if answer is None:
             return False
         if answer == "adjust":
-            self.verts = bowditch(self.verts)[:-1]
+            self.verts = [g.m(q) for q in bowditch(w)[:-1]]
             self.segs = self.segs[:len(self.verts) - 1]
             self.message.emit(tr("Closed by the compass rule: misclosure {e} m, precision 1:{n}.").format(
                 e=f"{info['linear_m']:.3f}", n=f"{info['precision']:,.0f}"))
@@ -835,6 +917,9 @@ class ConstructTool(QgsMapToolAdvancedDigitizing):
             segs.append(None)
         if not any(s is not None for s in segs):
             return QgsGeometry(QgsLineString([QgsPoint(x, y) for x, y in pts]))
+        g = self.ground()                        # arcs are circles on the ground
+        pts = [g.w(q) for q in pts]
+        segs = [None if s is None else g.w(s) for s in segs]
         cc = QgsCompoundCurve()
         run = [pts[0]]
         for i, s in enumerate(segs):
@@ -848,7 +933,19 @@ class ConstructTool(QgsMapToolAdvancedDigitizing):
             run = [b]
         if len(run) >= 2:
             cc.addCurve(QgsLineString([QgsPoint(x, y) for x, y in run]))
-        return QgsGeometry(cc)
+        return self._on_map(QgsGeometry(cc))
+
+    def _chord_metres(self):
+        return max(self.opt.get("chord", 0.01) * ground.typed_metres(), 1e-9)
+
+    def _on_map(self, geom):
+        """A work geometry back in the map's system (arcs in short pieces, so they stay round on the ground)."""
+        g = self.ground()
+        if not g.changed:
+            return geom
+        if QgsWkbTypes.isCurvedType(geom.wkbType()):
+            geom = refined(geom)
+        return g.frame.back(geom)
 
     def polygon_geometry(self):
         line = self.line_geometry(closed=True)   # keep it alive while its ring is copied
@@ -861,6 +958,11 @@ class ConstructTool(QgsMapToolAdvancedDigitizing):
         return QgsGeometry(poly)
 
     def shape_geometry(self, pts):
+        frame = self.ground()
+        g = self._shape_on_ground([frame.w(q) for q in pts])
+        return None if g is None else self._on_map(g)
+
+    def _shape_on_ground(self, pts):
         mode = self.mode
         if mode == "rectangle" and len(pts) == 3:
             corners = rectangle_points(*pts)
@@ -891,7 +993,7 @@ class ConstructTool(QgsMapToolAdvancedDigitizing):
                 return None
             az = entry.azimuth(c[0], c[1], e1[0], e1[1])
             ell = QgsEllipse(QgsPoint(*c), a, b, az)
-            tol = max(self.opt.get("chord", 0.01), 1e-9)
+            tol = self._chord_metres()
             big = max(a, b)
             n = int(math.ceil(math.pi / math.acos(max(-1.0, 1 - tol / big)))) if tol < big else 32
             return QgsGeometry(ell.toPolygon(min(max(n, 32), 1440)))
@@ -955,25 +1057,33 @@ class ConstructTool(QgsMapToolAdvancedDigitizing):
             a, b = pl[0], pl[-1]
             q = a if a.distance(QgsPointXY(*p)) <= b.distance(QgsPointXY(*p)) else b
             return [QgsGeometry.fromPointXY(q)]
+        g = self.ground()
+        if g.changed:
+            line = g.frame.to_work(line)         # spacing is a distance on the ground
         length = line.length()
         if self.opt.get("along") == "parts":
             ds = along_distances(length, parts=self.opt.get("parts", 4), include_ends=self.opt.get("include_ends", True))
         else:
-            ds = along_distances(length, spacing=self.opt.get("spacing", 10.0),
+            ds = along_distances(length, spacing=self.opt.get("spacing", 10.0) * ground.typed_metres(),
                                  include_ends=self.opt.get("include_ends", True))
-        return [line.interpolate(d) for d in ds]
+        out = [line.interpolate(d) for d in ds]
+        return [g.frame.back(q) for q in out] if g.changed else out
 
     def fill_at(self, p):
         ext = self.canvas().extent()
         geoms = self.features_near(ext, (Qgis.GeometryType.Line, Qgis.GeometryType.Polygon))
-        return fill.fill_face(QgsPointXY(*p), geoms, self.opt.get("fill_tolerance", 0.1), ext)
+        return fill.fill_face(QgsPointXY(*p), geoms, self._gap(), ext)
 
     def auto_complete_geometry(self):
         sketch = self.line_geometry()
         rect = sketch.boundingBox()
-        rect.grow(max(rect.width(), rect.height()) * 0.5 + self.opt.get("fill_tolerance", 0.1))
+        rect.grow(max(rect.width(), rect.height()) * 0.5 + self._gap())
         polys = self.features_near(rect, (Qgis.GeometryType.Polygon,), extra=[self.layer])
-        return fill.auto_complete(sketch, polys, self.opt.get("fill_tolerance", 0.1))
+        return fill.auto_complete(sketch, polys, self._gap())
+
+    def _gap(self):
+        """The gap tolerance (a length on the ground) in map units."""
+        return self.opt.get("fill_tolerance", 0.1) * ground.typed_metres() / self.metres_per_map_unit()
 
     # -- writing the features --
     def fit_to_layer(self, g):
@@ -982,7 +1092,7 @@ class ConstructTool(QgsMapToolAdvancedDigitizing):
         g = QgsGeometry(g)
         wkb = self.layer.wkbType()
         if QgsWkbTypes.isCurvedType(g.wkbType()) and not QgsWkbTypes.isCurvedType(wkb):
-            tol = max(self.opt.get("chord", 0.01), 1e-9) / self.metres_per_map_unit()
+            tol = self._chord_metres() / self.metres_per_map_unit()
             g = QgsGeometry(g.constGet().segmentize(tol, QgsAbstractGeometry.SegmentationToleranceType.MaximumDifference))
         ct = self.to_layer()
         if not ct.isShortCircuited():
@@ -1065,12 +1175,13 @@ class ConstructTool(QgsMapToolAdvancedDigitizing):
                 out.append(tr("Polygon area") + f": {math.pi * r * r * m.area_factor:,.2f} {m.area_label}")
             return out
         if self.mode == "rectangle" and len(base_pts) == 2 and cur is not None:
-            c = rectangle_points(base_pts[0], base_pts[1], cur)
-            w = m.length(c[1], c[2])
-            ln = m.length(c[0], c[1])
+            g = m.ground
+            c = rectangle_points(g.w(base_pts[0]), g.w(base_pts[1]), g.w(cur))
+            w = math.dist(c[1], c[2])
+            ln = math.dist(c[0], c[1])
             return [tr("Length") + f": {ln * m.length_factor:,.2f} {m.length_label}",
                     tr("Width") + f": {w * m.length_factor:,.2f} {m.length_label}",
-                    tr("Polygon area") + f": {m.area(c) * m.area_factor:,.2f} {m.area_label}"]
+                    tr("Polygon area") + f": {fill.polygon_area(c) * m.area_factor:,.2f} {m.area_label}"]
         if not base_pts:
             return []
         return m.lines(base_pts, cur, polygon, self.opt.get("convention", "azimuth"), self.opt.get("dms", False))

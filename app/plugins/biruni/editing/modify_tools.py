@@ -3,14 +3,17 @@ selected features (``run``), how the result is written (``write``: one edit comm
 Undo step per apply and the crash journal sees it) and the small map tools that collect clicks and
 sketches.
 
-Geometry is worked on in the map's CRS (typed distances are map units, like the rest of the editing
-tools) and written back in each layer's CRS, with curves densified when the layer cannot store them,
+Geometry is worked on where the units are true metres (ground.py: the map's CRS when it is one, else
+the UTM zone of the place; typed distances are lengths on the ground) and written back in each layer's CRS,
+with curves densified when the layer cannot store them,
 Z / M added when the layer has them and single / multi type kept. A result that is empty or not valid
 is never written: the whole apply is refused with a message instead.
 """
+import math
+
 from qgis.core import (Qgis, QgsAbstractGeometry, QgsCoordinateTransform, QgsExpression,
                        QgsExpressionContext, QgsExpressionContextUtils, QgsFeatureRequest, QgsGeometry,
-                       QgsPointXY, QgsProject, QgsRectangle, QgsUnitTypes, QgsVectorLayer,
+                       QgsPointXY, QgsProject, QgsRectangle, QgsVectorLayer,
                        QgsVectorLayerUtils, QgsWkbTypes)
 from qgis.gui import QgsMapTool, QgsRubberBand
 from qgis.PyQt.QtCore import Qt, pyqtSignal
@@ -18,7 +21,7 @@ from qgis.PyQt.QtGui import QColor
 
 from ..i18n import tr
 from ..rules import renumber
-from . import construct
+from . import construct, ground
 from . import modify_geom as mg
 
 SECTION_IDS = ("alignment", "construct", "divide", "reshape", "combine", "attributes", "cleanup")
@@ -227,6 +230,7 @@ class Context:
         self.active = active
         self.pivot = pivot           # (x, y) map CRS
         self.source = None           # transfer: (layer, feature)
+        self._ground = None
 
     def map_crs(self):
         return self.canvas.mapSettings().destinationCrs()
@@ -235,15 +239,41 @@ class Context:
         a, b = (layer.crs(), self.map_crs()) if to_map else (self.map_crs(), layer.crs())
         return QgsCoordinateTransform(a, b, QgsProject.instance())
 
+    def ground(self):
+        """One frame for the whole run, at the first selected feature (else the middle of the map)."""
+        if self._ground is None:
+            at = None
+            for layer, fids in self.selected.items():
+                for f in layer.getFeatures(QgsFeatureRequest().setFilterFids(list(fids)[:1])):
+                    if f.hasGeometry():
+                        g = QgsGeometry(f.geometry())
+                        g.transform(self._ct(layer))
+                        c = g.boundingBox().center()
+                        at = (c.x(), c.y())
+                if at:
+                    break
+            if at is None:
+                c = self.canvas.extent().center()
+                at = (c.x(), c.y())
+            self._ground = ground.Ground(self.map_crs(), at)
+        return self._ground
+
     def to_map(self, layer, g):
+        """A layer geometry in the system the tools work in (the map's when its units are true metres)."""
         g = QgsGeometry(g)
         ct = self._ct(layer)
         if not ct.isShortCircuited():
             g.transform(ct)
-        return g
+        frame = self.ground()
+        return frame.frame.to_work(g) if frame.changed else g
+
+    def on_canvas(self, g):
+        """A work geometry in the map's system."""
+        frame = self.ground()
+        return frame.frame.back(g) if frame.changed else g
 
     def feature_geoms(self, layer, fids):
-        """[(feature, geometry in map CRS)] of ``fids`` (features without geometry left out)."""
+        """[(feature, work geometry)] of ``fids`` (features without geometry left out)."""
         out = []
         if not fids:
             return out
@@ -252,20 +282,20 @@ class Context:
                 out.append((f, self.to_map(layer, f.geometry())))
         return out
 
-    def metres_per_unit(self):
-        crs = self.map_crs()
-        if not crs.isValid():
-            return 1.0
-        return QgsUnitTypes.fromUnitToUnitFactor(crs.mapUnits(), Qgis.DistanceUnit.Meters) or 1.0
+    def mupp(self):
+        """Metres of ground in one pixel."""
+        return self.canvas.mapUnitsPerPixel() * self.ground().unit()
 
     def search_radius(self, px=12):
-        return px * self.canvas.mapUnitsPerPixel()
+        return px * self.mupp()
 
     def features_at(self, p, kinds=ALL, layers=None, px=12):
-        """[(layer, feature, map geometry, distance)] near map point ``p`` (nearest first)."""
+        """[(layer, feature, work geometry, distance)] near work point ``p`` (nearest first)."""
         r = self.search_radius(px)
-        rr = max(r, self.canvas.mapUnitsPerPixel() * 0.5)
+        rr = max(r, self.mupp() * 0.5)
         rect = QgsRectangle(p[0] - rr, p[1] - rr, p[0] + rr, p[1] + rr)
+        if self.ground().changed:
+            rect = self.on_canvas(QgsGeometry.fromRect(rect)).boundingBox()
         pg = QgsGeometry.fromPointXY(QgsPointXY(*p))
         out = []
         cand = layers if layers is not None else [lyr for lyr in self.canvas.layers() if isinstance(lyr, QgsVectorLayer)]
@@ -337,12 +367,14 @@ def _check_editable(layer):
 
 
 def fit_to_layer(g, layer, ctx, chord=0.01):
-    """A map-CRS geometry made right for ``layer`` (curves, CRS, Z/M, single/multi); None if impossible."""
+    """A work geometry made right for ``layer`` (curves, CRS, Z/M, single/multi); None if impossible."""
     g = QgsGeometry(g)
     wkb = layer.wkbType()
-    if QgsWkbTypes.isCurvedType(g.wkbType()) and not QgsWkbTypes.isCurvedType(wkb):
-        tol = max(chord, 1e-9) / ctx.metres_per_unit()
-        g = QgsGeometry(g.constGet().segmentize(tol, QgsAbstractGeometry.SegmentationToleranceType.MaximumDifference))
+    curved = QgsWkbTypes.isCurvedType(g.wkbType())
+    if curved and not (QgsWkbTypes.isCurvedType(wkb) and ctx.ground().keeps_curves):
+        g = QgsGeometry(g.constGet().segmentize(max(chord, 1e-9),
+                                                QgsAbstractGeometry.SegmentationToleranceType.MaximumDifference))
+    g = ctx.on_canvas(g)
     ct = ctx._ct(layer, to_map=False)
     if not ct.isShortCircuited():
         g.transform(ct)
@@ -455,7 +487,7 @@ def _pivot(opts, ctx, g, all_geoms):
     if mode == "click":
         if ctx.pivot is None:
             raise Refusal(tr("Click the map to choose the pivot point."), "info")
-        return ctx.pivot
+        return ctx.ground().w(ctx.pivot)
     if mode == "selection":
         return mg.centre(QgsGeometry.unaryUnion([QgsGeometry(x) for x in all_geoms]).centroid())
     return mg.centre(g)
@@ -471,6 +503,18 @@ def run(tid, ctx, opts, inputs=None):
     fn = globals().get("_run_" + tid)
     if fn is None:
         raise Refusal(tr("This tool is not available."), "warning")
+    # typed lengths are lengths on the ground; the clicks and sketches arrive in the map's system
+    unit = ground.typed_metres()
+    for opt in options(tid):
+        if opt.kind == "length":
+            o[opt.key] = o[opt.key] * unit
+    frame = ctx.ground()
+    if frame.changed:
+        if inputs.get("points"):
+            inputs = dict(inputs, points=[frame.w(p) for p in inputs["points"]])
+        for key in ("line", "geometry"):
+            if inputs.get(key) is not None:
+                inputs = dict(inputs, **{key: frame.frame.to_work(inputs[key])})
     try:
         return fn(t, ctx, o, inputs)
     except mg.GeometryError as ex:
@@ -527,15 +571,25 @@ def _run_align_edge(t, ctx, o, inputs):
     return out
 
 
+def _map_vector(ctx, dx, dy):
+    """A move "east and north on the map" in the work system."""
+    frame = ctx.ground()
+    if not frame.changed:
+        return dx, dy
+    a = math.radians(frame.north(frame.anchor))
+    return dx * math.cos(a) + dy * math.sin(a), dy * math.cos(a) - dx * math.sin(a)
+
+
 def _run_transform(t, ctx, o, inputs):
     tg = targets(t, ctx)
     allg = [g for _l, fs in tg for _f, g in fs]
     if not (o["dx"] or o["dy"] or o["angle"] or abs(o["factor"] - 1) > 1e-12):
         raise Refusal(tr("Type a distance, an angle or a scale."), "info")
     out = Outcome()
+    dx, dy = _map_vector(ctx, o["dx"], o["dy"])
     for lyr, feats in tg:
         for f, g in feats:
-            out.edit(lyr).updates[f.id()] = mg.transform(g, o["dx"], o["dy"], o["angle"], o["factor"],
+            out.edit(lyr).updates[f.id()] = mg.transform(g, dx, dy, o["angle"], o["factor"],
                                                          _pivot(o, ctx, g, allg))
     return out
 
@@ -544,10 +598,11 @@ def _run_repeat_copy(t, ctx, o, inputs):
     tg = targets(t, ctx)
     allg = [g for _l, fs in tg for _f, g in fs]
     out = Outcome()
+    dx, dy = _map_vector(ctx, o["dx"], o["dy"])
     for lyr, feats in tg:
         for f, g in feats:
             attrs = _attrs_of(f, lyr)
-            for c in mg.repeat_copies(g, o["count"], o["dx"], o["dy"], o["dangle"], _pivot(o, ctx, g, allg)):
+            for c in mg.repeat_copies(g, o["count"], dx, dy, o["dangle"], _pivot(o, ctx, g, allg)):
                 out.edit(lyr).adds.append((c, attrs))
     return out
 
@@ -590,8 +645,7 @@ def _run_fillet(t, ctx, o, inputs):
     at, _dist = mg.closest_vertex(g, p)
     curves = QgsWkbTypes.isCurvedType(lyr.wkbType())
     out = Outcome()
-    out.edit(lyr).updates[f.id()] = mg.fillet(g, at, o["radius"], curves=curves,
-                                              chord=o["chord"] / ctx.metres_per_unit())
+    out.edit(lyr).updates[f.id()] = mg.fillet(g, at, o["radius"], curves=curves, chord=o["chord"])
     return out
 
 
@@ -640,7 +694,7 @@ def _run_split_parts(t, ctx, o, inputs):
 
 def _run_split_at_point(t, ctx, o, inputs):
     p = _point(inputs)
-    hits = _selected_hits(t, ctx, p, px=max(12, o["tolerance"] / max(ctx.canvas.mapUnitsPerPixel(), 1e-12)))
+    hits = _selected_hits(t, ctx, p, px=max(12, o["tolerance"] / max(ctx.mupp(), 1e-12)))
     out = Outcome()
     for lyr, f, g, _d in hits[:1]:
         _check_editable(lyr)
@@ -785,9 +839,9 @@ def _run_shared_edge(t, ctx, o, inputs):
         raise Refusal(tr("The two polygons must be in the same layer."), "warning")
     _check_editable(la)
     try:
-        na, nb = mg.shared_edge_reshape(ga, gb, line, ctx.canvas.mapUnitsPerPixel())
+        na, nb = mg.shared_edge_reshape(ga, gb, line, ctx.mupp())
     except mg.GeometryError:
-        nb, na = mg.shared_edge_reshape(gb, ga, line, ctx.canvas.mapUnitsPerPixel())
+        nb, na = mg.shared_edge_reshape(gb, ga, line, ctx.mupp())
     out = Outcome()
     out.edit(la).updates[fa.id()] = na
     out.edit(la).updates[fb.id()] = nb
