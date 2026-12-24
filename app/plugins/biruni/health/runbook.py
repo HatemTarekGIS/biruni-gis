@@ -1,4 +1,5 @@
-"""Printed emergency runbook: one-page A4 Arabic PDF with zero secrets (no-loss P4)."""
+"""Printed emergency runbook: one-page A4 PDF with zero secrets (no-loss P4), laid out in the direction of the
+interface language."""
 import os
 import socket
 import time
@@ -6,7 +7,7 @@ import time
 from qgis.PyQt.QtCore import QMarginsF
 from qgis.PyQt.QtGui import QColor, QImage, QPageSize, QPainter, QPdfWriter
 
-from ..i18n import tr
+from ..i18n import is_rtl, tr
 from ..survey.report_pdf import A4_H, A4_W, ACCENT, GRID, INK, LIGHT, MARGIN, _Pen, _table
 from . import owners
 
@@ -14,6 +15,23 @@ LRI = "\u2066"
 PDI = "\u2069"
 WARN_BG = QColor("#fff7e6")
 WARN_INK = QColor("#9a5b00")
+
+
+class _SheetPen(_Pen):
+    """The sheet is written once, right to left; in a left-to-right language each text turns with it."""
+
+    def text(self, x, y, w, h, s, size=9.0, bold=False, align="right", color=INK, rtl=True, wrap=True):
+        if rtl and not is_rtl():
+            rtl, align = False, "left" if align == "right" else align
+        super().text(x, y, w, h, s, size, bold, align, color, rtl, wrap)
+
+
+def _sheet_table(pen, x, y, w, header, rows, widths, rtl_cols, **kw):
+    """_table puts the first column on the right: mirrored for a left-to-right language."""
+    if not is_rtl():
+        header, widths, rtl_cols = header[::-1], widths[::-1], rtl_cols[::-1]
+        rows = [row[::-1] for row in rows]
+    return _table(pen, x, y, w, header, rows, widths, rtl_cols=rtl_cols, **kw)
 
 
 def _lri(text):
@@ -105,7 +123,7 @@ def runbook_model(ctx):
 
 def draw_runbook(painter, model, dpmm):
     """Draw the one-page A4 emergency sheet using `survey.report_pdf._Pen`."""
-    pen = _Pen(painter, dpmm)
+    pen = _SheetPen(painter, dpmm)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
     painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
     x0, w = MARGIN, A4_W - 2 * MARGIN
@@ -135,7 +153,8 @@ def draw_runbook(painter, model, dpmm):
         (tr("Who holds the key backup"), model.get("backup_holder") or "—"),
         (tr("Where the key backup is kept"), model.get("backup_where") or "—"),
     ]
-    y = _table(pen, x0, y, w, [tr("Item"), tr("Details")], kb_rows, [0.34, 0.66], row_h=7.0, size=8.5, rtl_cols=[True, True]) + 5
+    y = _sheet_table(pen, x0, y, w, [tr("Item"), tr("Details")], kb_rows, [0.34, 0.66], [True, True],
+                     row_h=7.0, size=8.5) + 5
 
     # Section 2: 3-of-5 Emergency Key Holders
     k_val = int(model.get("k") or 3)
@@ -151,10 +170,10 @@ def draw_runbook(painter, model, dpmm):
     for i in range(of_val):
         h_name = holders[i] if i < len(holders) and holders[i] else tr("Not assigned")
         holder_rows.append((f"{i + 1} / {of_val}", h_name, "biruni-emergency-%d-….bek" % (i + 1)))
-    y = _table(
+    y = _sheet_table(
         pen, x0, y, w,
         [tr("Share"), tr("Holder name"), tr("Share file (.bek)")],
-        holder_rows, [0.16, 0.48, 0.36], row_h=6.8, size=8.5, rtl_cols=[False, True, False],
+        holder_rows, [0.16, 0.48, 0.36], [False, True, False], row_h=6.8, size=8.5,
     ) + 5
 
     # Section 3: Service Account Owners
@@ -165,10 +184,10 @@ def draw_runbook(painter, model, dpmm):
         (tr("Cloudflare (Worker / Tunnel)"), model.get("cf_owner") or "—"),
         (tr("Domain"), model.get("domain_owner") or "—"),
     ]
-    y = _table(
+    y = _sheet_table(
         pen, x0, y, w,
         [tr("Service"), tr("Owner & organisation email")],
-        srv_rows, [0.34, 0.66], row_h=6.8, size=8.5, rtl_cols=[True, True],
+        srv_rows, [0.34, 0.66], [True, True], row_h=6.8, size=8.5,
     ) + 5
 
     # Section 4: Step-by-step recovery
