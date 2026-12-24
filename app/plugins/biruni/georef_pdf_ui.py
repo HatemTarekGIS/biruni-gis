@@ -325,10 +325,22 @@ class GeorefPdfPanel(QDialog):
             return
         self.aligner.close()
 
-    def closeEvent(self, e):  # noqa: N802
+    def _leave(self):
         if self.aligner.panel is self:
+            if self._task is not None:
+                self._task.cancel()     # it reads the files that are removed now
             self.aligner.panel = None
             self.aligner.close()
+
+    def reject(self):   # Escape only hides a dialog: placing mode and its temporary layer would stay
+        if self._task is not None and self.aligner.panel is self:
+            self._task.cancel()         # Escape while it writes: stop the writing first
+            return
+        self._leave()
+        super().reject()
+
+    def closeEvent(self, e):  # noqa: N802
+        self._leave()
         super().closeEvent(e)
 
 
