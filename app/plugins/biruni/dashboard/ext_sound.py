@@ -332,12 +332,22 @@ BD.onBuild(()=>{const st=BD.state;if(inviteBtn||window.__extLinkSnap)return;if(B
 
 /* ---- the listener: no card yet - "Listen to join" ---- */
 const HP=new URLSearchParams(location.hash.slice(1)),J=HP.get('j');
-async function listen(){const box=document.createElement('div');box.className='ext_sound_box';box.appendChild(waveSvg());
+/* one listening at a time, and the microphone is let go as soon as its sheet is closed or shows something else */
+let stopListening=null;
+async function listen(){if(stopListening)stopListening();const box=document.createElement('div');box.className='ext_sound_box';box.appendChild(waveSvg());
  const t=document.createElement('p');t.textContent=BD.t('ext_sound_hint');box.appendChild(t);
  const meter=document.createElement('div');meter.className='ext_sound_meter';const bar=document.createElement('i');meter.appendChild(bar);box.appendChild(meter);
  BD.sheet(BD.t('ext_sound_listen'),box);
- let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
- catch(e){t.textContent=BD.t('ext_sound_nomic');return}
+ const sheet=document.getElementById('sheet');
+ let stream=null,off=false,watch=null,release=()=>{};
+ const stop=()=>{off=true;clearInterval(watch);release();if(stream)stream.getTracks().forEach(x=>x.stop());stream=null;if(stopListening===stop)stopListening=null};
+ stopListening=stop;
+ const open=()=>box.isConnected&&!(sheet&&sheet.classList.contains('hide'));
+ watch=setInterval(()=>{if(!open())stop()},250);
+ let got;try{got=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
+ catch(e){stop();t.textContent=BD.t('ext_sound_nomic');return}
+ if(off||!open()){got.getTracks().forEach(x=>x.stop());stop();return}
+ stream=got;
  const ctx=new (window.AudioContext||window.webkitAudioContext)(),sr=ctx.sampleRate,src=ctx.createMediaStreamSource(stream);
  const proc=ctx.createScriptProcessor(4096,1,1),keep=Math.round(4*sr);let buf=new Float32Array(0),busy=false,done=false;
  proc.onaudioprocess=e=>{if(done)return;const inp=e.inputBuffer.getChannelData(0);let pk=0;for(let i=0;i<inp.length;i+=8)pk=Math.max(pk,Math.abs(inp[i]));
@@ -345,8 +355,9 @@ async function listen(){const box=document.createElement('div');box.className='e
   const from=buf.length+inp.length-nb.length;nb.set(buf.subarray(Math.max(0,from)),0);nb.set(inp,nb.length-inp.length);buf=nb};
  src.connect(proc);proc.connect(ctx.destination);
  const scan=setInterval(()=>{if(busy||done||buf.length<sr*2)return;busy=true;try{const r=decodeSamples(buf,sr);const p=r&&parsePayload(r.payload);
-   if(p){done=true;clearInterval(scan);t.textContent=BD.t('ext_sound_heard');stream.getTracks().forEach(x=>x.stop());try{proc.disconnect();ctx.close()}catch(x){}go(p)}}
-  finally{busy=false}},400)}
+   if(p){t.textContent=BD.t('ext_sound_heard');stop();go(p)}}
+  finally{busy=false}},400);
+ release=()=>{done=true;clearInterval(scan);try{proc.disconnect();src.disconnect();ctx.close()}catch(x){}}}
 function go(p){const lang=BD.lang();
  if(p.mode==='bridge'){const base=BD.transport==='bridge'?location.pathname:'https://biruni-gis.com/d/';
   const frag='k='+p.key+'&j='+p.token+'&l='+lang+'&p=2';
