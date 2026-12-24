@@ -44,6 +44,9 @@ def report_lines(rep):
         lines.append(tr("Changes of the room written into this map: {n}").format(n=rep["applied"]))
     if rep["carried"]:
         lines.append(tr("Packs kept to carry on to the others: {n}").format(n=rep["carried"]))
+    if rep.get("too_far"):
+        lines.append(tr("This computer is more than {n} changes behind, so hand packs cannot bring it up to date. "
+                        "Connect it to the network, or get a fresh copy of the room's map.").format(n=core.DOWN_KEEP))
     if rep["waiting"]:
         lines.append(tr("Packs waiting for earlier ones (a gap in the room's changes): {n}").format(n=rep["waiting"]))
     if rep["conflicts"]:
@@ -153,6 +156,7 @@ class PigeonDialog(QDialog):
                     total[k] += rep[k]
                 total["refused"] += rep["refused"]
                 total["waiting"] = rep["waiting"]
+                total["too_far"] = total.get("too_far") or rep.get("too_far")
         if total is not None:
             self.result.setText("\n".join(report_lines(total)))
         self._refresh()

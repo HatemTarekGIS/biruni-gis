@@ -386,9 +386,13 @@ def results(reviews, record, names=None, conf=0.95):
                     "drawn": len(mine), "done": len(done), "errors": x, "bounds": b, "decision": decision,
                     "categories": cats, "unassigned": sum(1 for r in mine if not r["reviewer"])})
     total = sampling.stratified([(r["N"], r["done"], r["errors"]) for r in out if r["done"]], conf)
+    partial = None          # the figure above speaks only for the lots that have reviews
+    if total and any(not r["done"] for r in out):
+        partial = {"lots": sum(1 for r in out if r["done"]), "of_lots": len(out), "N": total["N"],
+                   "of_N": sum(r["N"] for r in out)}
     decisions = {r["decision"] for r in out}
     whole = "reject" if "reject" in decisions else ("pending" if "pending" in decisions else "accept")
-    return {"lots": out, "total": total, "decision": whole, "changed": sum(1 for r in rows if r["changed"]),
+    return {"lots": out, "total": total, "partial": partial, "decision": whole, "changed": sum(1 for r in rows if r["changed"]),
             "conf": conf}
 
 
@@ -413,7 +417,9 @@ def csv_text(res):
             r["lot"], r["name"], r["N"], r["n"], r["c"], r["done"], r["errors"], pct(b, "rate"),
             pct(b, "upper_rate"), pct(b, "lo_rate"), pct(b, "hi_rate"), r["decision"]))
     t = res["total"]
-    emit(("ALL", "", t["N"] if t else "", "", "", t["n"] if t else "",
+    p = res.get("partial")
+    covers = f"{p['lots']}/{p['of_lots']} lots, {p['N']}/{p['of_N']} features" if p else ""
+    emit(("ALL", covers, t["N"] if t else "", "", "", t["n"] if t else "",
                                            t["x"] if t else "", pct(t, "rate"), pct(t, "upper_rate"),
                                            pct(t, "lo_rate"), pct(t, "hi_rate"), res["decision"]))
     return out.getvalue()

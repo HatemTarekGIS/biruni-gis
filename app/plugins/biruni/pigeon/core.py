@@ -343,7 +343,7 @@ def open_data(node, data, via_folder=False):
             continue
         r = _member_take(node, body, rep)
         _carry(st, body, blob, waiting=(r == "waiting"))
-        if r != "waiting":
+        if r not in ("waiting", "far"):
             _mark_seen(st, pid)
         rep["carried"] += 1
     if not host:
@@ -426,6 +426,9 @@ def _member_take(node, body, rep):
     if hi <= since:
         return "had"
     if after > since:
+        if int(body.get("head") or 0) - since > DOWN_KEEP:   # the earlier changes are never packed: waiting is no use
+            rep["too_far"] = True
+            return "far"
         return "waiting"
     entries = [e for e in body.get("ops") or [] if int(e.get("seq") or 0) > since]
     if entries:
