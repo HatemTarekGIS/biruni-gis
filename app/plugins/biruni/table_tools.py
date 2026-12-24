@@ -19,12 +19,12 @@ import shutil
 import time
 
 from qgis.core import (Qgis, QgsAttributeTableConfig, QgsConditionalStyle, QgsDefaultValue, QgsEditorWidgetSetup,
-                       QgsExpression, QgsFeatureRequest, QgsField, QgsFieldConstraints, QgsProviderRegistry,
+                       QgsExpression, QgsFeatureRequest, QgsField, QgsFieldConstraints, QgsProject, QgsProviderRegistry,
                        QgsVectorLayer, QgsVectorLayerJoinInfo, qgsfunction)
 from qgis.PyQt.QtCore import QMetaType, Qt
 from qgis.PyQt.QtGui import QColor
 
-from . import arabic_text
+from . import arabic_text, safe_write, stored_layer
 from .i18n import tr
 
 STYLE_TAG = "Biruni: "                       # names of the conditional styles written here
@@ -187,7 +187,9 @@ class RewriteResult:
 
 
 def rewrite_fields(layer, order, renames=None):
-    """Rewrites the fields of the data in `order` (field names; missing ones keep
+    """Every stored row is rewritten: a filter on the layer is lifted on a second layer and stays on this one.
+
+    Rewrites the fields of the data in `order` (field names; missing ones keep
     their relative place at the end), renaming per `renames` {old: new}. The
     primary key stays first. Feature ids, geometries and values are kept.
 
@@ -216,6 +218,7 @@ def rewrite_fields(layer, order, renames=None):
     if shapefile and any(len(n.encode("utf-8")) > 10 for n in final):
         raise RuntimeError(tr("Shapefile field names are limited to 10 characters (5 Arabic letters)."))
 
+    _guard_table(layer, renames)
     saved = _layer_settings(layer)
     if p.name() == "memory":  # nothing to copy: undoing is the reverse rewrite
         result.backup = {"memory": True, "order": movable, "renames": renames}
@@ -230,17 +233,68 @@ def rewrite_fields(layer, order, renames=None):
                             (QgsFieldConstraints.Constraint.ConstraintUnique, "unique")):
             if c.constraintOrigin(flag) == QgsFieldConstraints.ConstraintOrigin.ConstraintOriginProvider:
                 result.dropped.append(f"{n}: {label}")
+    failed = ""
     try:
-        _rewrite(layer, wanted, final)
-    except Exception:
-        if p.name() != "memory" and result.backup:
-            restore_backup(layer, result.backup)
-        raise
+        # the data is rewritten through a layer that sees every row (L12-01)
+        with stored_layer.unfiltered(layer) as whole:
+            try:
+                _rewrite(whole, wanted, final)
+            finally:
+                whole = None
+    except Exception as e:  # noqa: BLE001 - raised again below, when nothing holds the second layer any more
+        failed = str(e) or type(e).__name__
+    if failed:
+        _put_back(layer, result.backup, wanted)
+        raise RuntimeError(failed)
+    if stored_layer.has_filter(layer):          # the fields changed under the layer in the map
+        p.reloadData()
+        layer.updateFields()
+        layer.reload()
     result.changed = True
     result.renamed = renames
     _apply_layer_settings(layer, saved, renames)
     view_order(layer, list(locked) + final + [n for n in table_order(layer)[0] if n not in final and n not in locked])
     return result
+
+
+def _put_back(layer, saved, wanted):
+    """After a rewrite that stopped. The old columns are normally still there; only when they are gone are the files
+    of the backup put back."""
+    p = layer.dataProvider()
+    p.reloadData()
+    layer.updateFields()
+    if p.name() == "memory" or set(wanted) <= {f.name() for f in p.fields()}:
+        return
+    try:
+        restore_backup(layer, saved)
+    except Exception as e:  # noqa: BLE001
+        raise RuntimeError(tr("The layer could not be put back. A full copy of its data is in {folder}.").format(
+            folder=saved["dir"])) from e
+
+
+def _guard_table(layer, renames):
+    """Stops before anything is written when the rewrite would take somebody's work with it."""
+    path = safe_write.layer_path(layer)
+    for other in QgsProject.instance().mapLayers().values():
+        if path and isinstance(other, QgsVectorLayer) and safe_write.same_data(layer.source(), other.source()):
+            stored_layer.guard_rewrite(other)        # the same table, being edited as another layer
+    if not stored_layer.has_filter(layer):
+        return
+    if layer.dataProvider().name() == "memory":
+        raise RuntimeError(tr("{name} has a filter. Clear the filter first. Nothing was changed.").format(
+            name=layer.name()))
+    for old in renames:
+        if re.search(rf"(?<!\w){re.escape(old)}(?!\w)", layer.subsetString(), re.IGNORECASE):
+            raise RuntimeError(tr("The filter of {name} uses the field {field}. Clear the filter before renaming it. "
+                                  "Nothing was changed.").format(name=layer.name(), field=old))
+
+
+def _check_all_copied(provider, copied):
+    """The old columns go only when the new ones hold every row."""
+    stored = provider.featureCount()
+    if stored >= 0 and copied < stored:
+        raise RuntimeError(tr("Only {n} of {total} rows could be copied. Nothing was changed.").format(
+            n=copied, total=stored))
 
 
 def _rewrite(layer, wanted, final):
@@ -259,25 +313,33 @@ def _rewrite(layer, wanted, final):
         f.setName(t)
         f.setConstraints(QgsFieldConstraints())
         new_fields.append(f)
-    if not p.addAttributes(new_fields):
-        raise RuntimeError(tr("The data refused the new fields: {e}").format(e="; ".join(p.errors()[-3:])))
-    layer.updateFields()
-    pf = p.fields()
-    src = [pf.indexOf(n) for n in wanted]
-    dst = [pf.indexOf(t) for t in temps]
-    if min(dst) < 0:
-        raise RuntimeError(tr("The data refused the new fields: {e}").format(e="; ".join(p.errors()[-3:])))
-    req = QgsFeatureRequest().setFlags(QgsFeatureRequest.Flag.NoGeometry).setSubsetOfAttributes(src)
-    batch = {}
-    for feat in p.getFeatures(req):
-        attrs = feat.attributes()
-        batch[feat.id()] = {d: attrs[s] for s, d in zip(src, dst)}
-        if len(batch) >= BATCH:
-            if not p.changeAttributeValues(batch):
-                raise RuntimeError("; ".join(p.errors()[-3:]))
-            batch = {}
-    if batch and not p.changeAttributeValues(batch):
-        raise RuntimeError("; ".join(p.errors()[-3:]))
+    try:
+        if not p.addAttributes(new_fields):
+            raise RuntimeError(tr("The data refused the new fields: {e}").format(e="; ".join(p.errors()[-3:])))
+        layer.updateFields()
+        pf = p.fields()
+        src = [pf.indexOf(n) for n in wanted]
+        dst = [pf.indexOf(t) for t in temps]
+        if min(dst) < 0:
+            raise RuntimeError(tr("The data refused the new fields: {e}").format(e="; ".join(p.errors()[-3:])))
+        req = QgsFeatureRequest().setFlags(QgsFeatureRequest.Flag.NoGeometry).setSubsetOfAttributes(src)
+        batch, copied = {}, 0
+        for feat in p.getFeatures(req):
+            copied += 1
+            attrs = feat.attributes()
+            batch[feat.id()] = {d: attrs[s] for s, d in zip(src, dst)}
+            if len(batch) >= BATCH:
+                if not p.changeAttributeValues(batch):
+                    raise RuntimeError("; ".join(p.errors()[-3:]))
+                batch = {}
+        if batch and not p.changeAttributeValues(batch):
+            raise RuntimeError("; ".join(p.errors()[-3:]))
+        _check_all_copied(p, copied)
+    except Exception:
+        pf = p.fields()                  # the old columns are untouched: only the half-filled new ones go
+        p.deleteAttributes([i for i in (pf.indexOf(t) for t in temps) if i >= 0])
+        layer.updateFields()
+        raise
     if not p.deleteAttributes(src):
         raise RuntimeError(tr("The old fields could not be removed: {e}").format(e="; ".join(p.errors()[-3:])))
     layer.updateFields()
