@@ -6,6 +6,7 @@ styling panel or the layout designer.
 """
 import math
 import re
+import urllib.parse
 from collections import Counter
 
 from qgis.core import (Qgis, QgsAuxiliaryLayer, QgsField, QgsLayoutExporter, QgsLayoutItemLabel,
@@ -226,6 +227,18 @@ def _sample(provider, x, y):
     return val if ok else None
 
 
+def _reversed(g):
+    """The line(s) walked the other way; heights, measures and curves are kept."""
+    from qgis.core import QgsGeometry
+
+    if not g.isMultipart():
+        return QgsGeometry(g.constGet().reversed())
+    out = g.constGet().createEmptyWithSameType()
+    for i in range(g.constGet().numGeometries()):
+        out.addGeometry(g.constGet().geometryN(i).reversed())
+    return QgsGeometry(out)
+
+
 def orient_uphill(layer, dem, field=None):
     """Turn contour lines so that higher ground is on their left: QGIS then writes the numbers with their top
     towards higher ground. Returns how many lines were turned (edits are left in the edit buffer)."""
@@ -233,6 +246,14 @@ def orient_uphill(layer, dem, field=None):
 
     prov = dem.dataProvider()
     xform = QgsCoordinateTransform(layer.crs(), dem.crs(), QgsProject.instance())
+    pixel = dem.rasterUnitsPerPixelX()
+    if layer.crs() != dem.crs():    # the pixel size in the lines' own units (degrees are not metres)
+        from qgis.core import QgsGeometry, QgsPointXY
+
+        c = dem.extent().center()
+        step = QgsGeometry.fromPolylineXY([c, QgsPointXY(c.x() + pixel, c.y())])
+        step.transform(QgsCoordinateTransform(dem.crs(), layer.crs(), QgsProject.instance()))
+        pixel = step.length()
     turns = {}
     for f in layer.getFeatures():
         g = f.geometry()
@@ -248,7 +269,7 @@ def orient_uphill(layer, dem, field=None):
                 ln = math.hypot(dx, dy)
                 if ln == 0:
                     continue
-                off = max(ln * 0.5, dem.rasterUnitsPerPixelX() * 1.5)
+                off = max(ln * 0.5, pixel * 1.5)
                 mx, my = (a.x() + b.x()) / 2, (a.y() + b.y()) / 2
                 left = xform.transform(mx - dy / ln * off, my + dx / ln * off)
                 right = xform.transform(mx + dy / ln * off, my - dx / ln * off)
@@ -257,11 +278,7 @@ def orient_uphill(layer, dem, field=None):
                     continue
                 votes += 1 if zl > zr else -1
         if votes < 0:
-            parts = [list(reversed(line)) for line in lines]
-            from qgis.core import QgsGeometry
-
-            turns[f.id()] = (QgsGeometry.fromMultiPolylineXY(parts) if g.isMultipart()
-                             else QgsGeometry.fromPolylineXY(parts[0]))
+            turns[f.id()] = _reversed(g)
     if not turns:
         return 0
     if not layer.isEditable():
@@ -464,7 +481,9 @@ def add_pdf_links(path, links, page_sizes_mm):
         k = 72.0 / 25.4
         x1, y1 = x * k, (ph - y - h) * k
         x2, y2 = (x + w) * k, (ph - y) * k
-        safe = url.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)").encode("latin-1", "replace")
+        # a PDF address is ASCII: other letters are percent-encoded, what is already encoded is left alone
+        ascii_url = urllib.parse.quote(url, safe=":/?#[]@!$&'()*+,;=%\\")
+        safe = ascii_url.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)").encode("ascii")
         body = (b"<< /Type /Annot /Subtype /Link /Rect [%.2f %.2f %.2f %.2f] /Border [0 0 0] "
                 b"/A << /Type /Action /S /URI /URI (" % (x1, y1, x2, y2) + safe + b") >> >>")
         new.append((next_num, body))
