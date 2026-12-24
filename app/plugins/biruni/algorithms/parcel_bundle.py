@@ -19,8 +19,9 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
                        QgsVectorLayer)
 from qgis.PyQt.QtCore import QDate, QMetaType
 
-from .. import safe_write
+from .. import safe_write, swap_in
 from ..i18n import tr
+from ..safe_write import OutputInUse, safe_output
 from ..survey.report_pdf import ReportPage, write_pdf
 from .base import BiruniAlgorithm
 from .parcel_description import (DEFAULTS, DIRS_ORDER, NUMBER_FIELDS, STYLES, _clean_number, add_neighbour_parameters,
@@ -317,6 +318,32 @@ def _write(layer, path, transform_context):
             f.write("UTF-8")
 
 
+ZIP_MARK = b"Biruni parcel delivery"
+
+
+def _our_zip(path):
+    try:
+        with zipfile.ZipFile(path) as z:
+            return z.comment == ZIP_MARK
+    except (OSError, zipfile.BadZipFile):
+        return False
+
+
+def write_zip(out_dir, names):
+    """One ZIP of the files ``names`` (relative to ``out_dir``), named like the folder -> its path. A ZIP of that
+    name that this tool did not make stays: the new one gets a number."""
+    stem = safe_name(os.path.basename(out_dir.rstrip("\\/")), "parcels")
+    path, k = os.path.join(out_dir, stem + ".zip"), 2
+    while os.path.exists(path) and not _our_zip(path):
+        path, k = os.path.join(out_dir, f"{stem}_{k}.zip"), k + 1
+    with safe_output(path) as out:
+        with zipfile.ZipFile(out.tmp, "w", zipfile.ZIP_DEFLATED) as z:
+            z.comment = ZIP_MARK
+            for rel in names:
+                z.write(os.path.join(out_dir, *rel.split("/")), rel)
+    return out.path
+
+
 class ParcelBundle(BiruniAlgorithm):
     ID = "parcelbundle"
     NAME = "Parcel deliverable bundle"
@@ -370,6 +397,14 @@ class ParcelBundle(BiruniAlgorithm):
         return self.parameterAsString(parameters, key, context) or guess_field(fields, names)
 
     def processAlgorithm(self, parameters, context, feedback):  # noqa: N802
+        out_dir = self.parameterAsString(parameters, self.OUTPUT, context)
+        os.makedirs(out_dir, exist_ok=True)
+        # everything is written aside first: the ZIP holds what this run wrote and nothing else (L17-02), and a run
+        # that stops halfway leaves the folder as it was
+        with swap_in.staging(out_dir) as stage:
+            return self._prepare(parameters, context, feedback, out_dir, stage)
+
+    def _prepare(self, parameters, context, feedback, out_dir, stage):
         source = self.parameterAsSource(parameters, self.INPUT, context)
         if source is None:
             raise QgsProcessingException(self.invalidSourceError(parameters, self.INPUT))
@@ -396,8 +431,6 @@ class ParcelBundle(BiruniAlgorithm):
         date = QDate.fromString(date_text, "yyyy-MM-dd")
         want = {k: self.parameterAsBoolean(parameters, k, context) for k in (self.SHP, self.DXF, self.KML, self.PDF,
                                                                             self.ZIP)}
-        out_dir = self.parameterAsString(parameters, self.OUTPUT, context)
-        os.makedirs(out_dir, exist_ok=True)
         xf = QgsCoordinateTransform(crs, work, context.transformContext())
         to_wgs = QgsCoordinateTransform(work, QgsCoordinateReferenceSystem("EPSG:4326"), context.transformContext())
 
@@ -441,7 +474,7 @@ class ParcelBundle(BiruniAlgorithm):
             while base in used:
                 base += "_"
             used.add(base)
-            folder = os.path.join(out_dir, base)
+            folder = os.path.join(stage, base)
             os.makedirs(folder, exist_ok=True)
             attrs = {"PARCEL_NO": num, "OWNER": utf8_cut(info["owner"])[0],
                      "CITY": info["city"], "DISTRICT": info["district"], "PLAN_NO": info["plan"],
@@ -484,20 +517,19 @@ class ParcelBundle(BiruniAlgorithm):
             done.append(num)
             feedback.setProgress(100 * n / total)
 
-        with open(os.path.join(out_dir, "checks.txt"), "w", encoding="utf-8-sig") as fh:
+        with open(os.path.join(stage, "checks.txt"), "w", encoding="utf-8-sig") as fh:
             fh.write("\n".join(log) or tr("All parcels passed the checks."))
-        if not done:
-            raise QgsProcessingException(tr("No parcel could be prepared:") + "\n" + "\n".join(log))
-        result = {self.OUTPUT: out_dir, "PARCEL_COUNT": len(done), "SKIPPED_COUNT": len(skipped),
-                  "CRS": work.authid()}
-        if want[self.ZIP]:
-            zpath = os.path.join(out_dir, safe_name(os.path.basename(out_dir.rstrip("\\/")), "parcels") + ".zip")
-            with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
-                for root, _, files in os.walk(out_dir):
-                    for fn in files:
-                        full = os.path.join(root, fn)
-                        if os.path.abspath(full) != os.path.abspath(zpath):
-                            z.write(full, os.path.relpath(full, out_dir))
-            result["ZIP"] = zpath
+        written = swap_in.files(stage)
+        try:
+            if not done:
+                swap_in.swap_in(stage, out_dir, project=context.project())
+                raise QgsProcessingException(tr("No parcel could be prepared:") + "\n" + "\n".join(log))
+            swap_in.swap_in(stage, out_dir, project=context.project())
+            result = {self.OUTPUT: out_dir, "PARCEL_COUNT": len(done), "SKIPPED_COUNT": len(skipped),
+                      "CRS": work.authid()}
+            if want[self.ZIP]:
+                result["ZIP"] = write_zip(out_dir, written)
+        except OutputInUse as e:
+            raise QgsProcessingException(str(e)) from e
         feedback.pushInfo(tr("{n} parcels prepared, {s} skipped.").format(n=len(done), s=len(skipped)))
         return result

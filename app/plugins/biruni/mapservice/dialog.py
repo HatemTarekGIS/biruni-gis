@@ -141,6 +141,13 @@ class MapServiceDialog(QDialog):
 
         try:
             info = core.publish(layers, self.folder.path(), self.title.text().strip(), opts, progress=say)
+        except core.FolderNotOurs as e:
+            if prog is not None:
+                prog.close()
+            self.folder.edit.setText(e.suggestion)     # one more press of Publish uses the new subfolder
+            if not quiet:
+                QMessageBox.warning(self, APP_NAME, str(e))
+            return None
         except Exception as e:  # noqa: BLE001 - shown to the user
             if prog is not None:
                 prog.close()

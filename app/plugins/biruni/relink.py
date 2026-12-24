@@ -11,9 +11,9 @@ import re
 import threading
 from dataclasses import dataclass, field
 
-from qgis.core import (Qgis, QgsLayerTreeGroup, QgsMapLayer, QgsProject, QgsProviderRegistry, QgsRasterLayer,
+from qgis.core import (Qgis, QgsDataSourceUri, QgsLayerTreeGroup, QgsMapLayer, QgsProject, QgsProviderRegistry, QgsRasterLayer,
                        QgsSettings, QgsVectorLayer)
-from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtCore import Qt, QUrl, QUrlQuery
 from qgis.PyQt.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel,
                                  QLineEdit, QProgressBar, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
@@ -395,6 +395,7 @@ def _build_uri(match, old_layer=None):
         return f"{match.path}|layername={match.layer_name}"
     if old_layer is not None and old_layer.providerType() == match.provider:
         parts = dict(doc.source_parts(old_layer))
+        parts.pop("subset", None)          # put back after, so a filter that does not fit cannot stop the repair
         if ext not in _CONTAINER_EXTS:
             parts.pop("layerName", None)
             parts.pop("layerId", None)
@@ -405,14 +406,47 @@ def _build_uri(match, old_layer=None):
     return match.path
 
 
+def source_filter(layer):
+    """The filter written in the layer's address: a broken layer has no provider to ask."""
+    provider = layer.providerType()
+    try:
+        if provider == "ogr":
+            return (QgsProviderRegistry.instance().decodeUri(provider, layer.source()) or {}).get("subset") or ""
+        if provider == "delimitedtext":
+            query = QUrlQuery(QUrl.fromEncoded(layer.source().encode("utf-8")))
+            return query.queryItemValue("subset", QUrl.ComponentFormattingOption.FullyDecoded)
+        if provider in ("postgres", "spatialite", "mssql", "oracle", "hana"):
+            return QgsDataSourceUri(layer.source()).sql()
+    except Exception:  # noqa: BLE001 - a provider that cannot take its address apart
+        pass
+    return layer.subsetString() if isinstance(layer, QgsVectorLayer) else ""
+
+
+def _takes_filter(layer, text):
+    """Apply ``text`` to ``layer``; False when this data cannot take it. A GeoPackage reads an unknown "name" as a
+    plain text and shows nothing instead of failing, so the quoted names are looked up first."""
+    bare = re.sub(r"'(?:[^']|'')*'", "''", text)
+    names = re.findall(r'"((?:[^"]|"")+)"', bare)
+    if any(layer.fields().lookupField(n) < 0 and n.lower() not in ("fid", "rowid") for n in names):
+        return False
+    return layer.subsetString() == text or layer.setSubsetString(text)
+
+
 def relink_project_layer(layer, match):
-    """Repoint a broken project layer to ``match`` keeping styling, joins, labels and layer-tree position."""
+    """Repoint a broken project layer to ``match`` keeping styling, joins, labels, filter and layer-tree position.
+    -> (done, why not); done with a text: relinked, but something the user must know."""
     old_source, old_provider = layer.source(), layer.providerType()
+    keep = source_filter(layer) if isinstance(layer, QgsVectorLayer) else ""
     uri = _build_uri(match, layer)
     layer.setDataSource(uri, layer.name(), match.provider)
     if layer.isValid():
+        note = ""
+        if keep and not _takes_filter(layer, keep):
+            layer.setCustomProperty("biruni/lost_filter", keep)
+            note = tr("the new source cannot take the filter, so all rows are shown. The filter was: {filter}").format(
+                filter=keep)
         layer.triggerRepaint()
-        return True, ""
+        return True, note
     layer.setDataSource(old_source, layer.name(), old_provider)
     return False, tr("the file could not be opened")
 
@@ -446,7 +480,7 @@ def relink_arcgis_item(item, match, project=None):
 def relink_items(items, project=None):
     """Apply all approved items at once. Returns {'relinked', 'failed', 'skipped', 'layers'}."""
     project = project or QgsProject.instance()
-    relinked, failed, skipped, added_layers = [], [], [], []
+    relinked, failed, skipped, added_layers, warnings = [], [], [], [], []
     done_arcgis = set()
     for it in items:
         target = it.choice
@@ -457,6 +491,8 @@ def relink_items(items, project=None):
             ok, why = relink_project_layer(it.layer, target)
             if ok:
                 relinked.append(it.name)
+                if why:
+                    warnings.append((it.name, why))
             else:
                 failed.append((it.name, why))
         elif it.kind == "arcgis":
@@ -474,7 +510,8 @@ def relink_items(items, project=None):
                               if (x.arcgis_source, x.name, x.old_path) not in done_arcgis]
     if relinked:
         project.setDirty(True)
-    return {"relinked": relinked, "failed": failed, "skipped": skipped, "layers": added_layers}
+    return {"relinked": relinked, "failed": failed, "skipped": skipped, "layers": added_layers,
+            "warnings": warnings}
 
 
 # ---- dialog ----------------------------------------------------------------------------------------------
@@ -750,7 +787,9 @@ class RelinkDialog(QDialog):
                 msg += " " + tr("{n} skipped.").format(n=len(r["skipped"]))
             if r["failed"]:
                 msg += " " + tr("Could not open: {names}").format(names=", ".join(n for n, _w in r["failed"]))
-            if r["failed"] or not r["relinked"]:
+            for name, note in r["warnings"]:
+                msg += " " + tr("{name}: {note}").format(name=name, note=note)
+            if r["failed"] or r["warnings"] or not r["relinked"]:
                 bar.pushWarning(APP_NAME, msg)
             else:
                 bar.pushSuccess(APP_NAME, msg)
