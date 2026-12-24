@@ -129,11 +129,17 @@ def find(name, pins=None, tools_dir=None):
     ent = _pin(name, pins)
     if is_placeholder(ent):
         raise ToolError(name + ": the pinned hashes are not set; refusing to look for it")
+    refused = None
     for d in _candidates(name, ent, tools_dir):
         for fn in (exe_name(ent), name + ".exe", name):
             p = os.path.join(d, fn)
             if os.path.isfile(p):
-                return verified(p, name, pins)
+                try:
+                    return verified(p, name, pins)
+                except ToolError as e:      # an older copy under the plain name: the pinned one may be further on
+                    refused = refused or e
+    if refused is not None:
+        raise refused
     return None
 
 

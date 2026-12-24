@@ -23,6 +23,7 @@ import threading
 import time
 
 from ..field_photos import copies
+from ..i18n import tr
 from . import SETTINGS, secret
 from .restic import PARTIAL, WRONG_PASSWORD, Restic, ResticError
 
@@ -31,6 +32,7 @@ MIRROR_SETTING = "biruni/field-photos/mirror-folder"
 CHECK_PARTS = 13
 FAILED = ("error", "failed")
 _STATE_LOCK = threading.RLock()    # the window and the timer each have an engine of their own
+_JOB_LOCKS = {}                    # one job at a time for one office, whoever started it
 DEFAULTS = {"enabled": False, "repo": "", "kind": "usb", "extra-paths": "", "backup-hours": 24, "check-days": 7,
             "restore-days": 30, "vault-days": 7, "auto-intake": False, "org-name": "",
             "sync-enabled": False, "sync-role": "office", "sync-lan-only": False, "offsite-remote": ""}
@@ -191,7 +193,7 @@ class Engine:
         self._ledger = ledger
         self.archive_root, self.vault_root, self.vault_factory = archive_root, vault_root, vault_factory
         self.now = now
-        self.lock = threading.Lock()      # one job at a time
+        self.lock = _JOB_LOCKS.setdefault(os.path.normcase(os.path.abspath(cert_folder)), threading.Lock())
 
     # ---- pieces -----------------------------------------------------------------------------------------------------
     @property
@@ -285,9 +287,16 @@ class Engine:
         if not self.repo:
             return {"status": "not-configured"}
         if not target_present(self.repo):
-            self._record("last_deferred", {"at": self.now(), "reason": "target absent"})
+            st = load_state(self.cert)
+            before = st.get("last_deferred") or {}
+            logged = before.get("logged") or 0
+            # the timer comes here every few minutes while the disk is away: one line in the log for a day
+            say = self.now() - logged >= 86400 or logged <= ((st.get("last_backup") or {}).get("at") or 0)
+            self._record("last_deferred", {"at": self.now(), "reason": "target absent",
+                                           "logged": self.now() if say else logged})
             self._done("backup", "deferred")
-            append_log(self.cert, "backup", ok=None, deferred=True)
+            if say:
+                append_log(self.cert, "backup", ok=None, deferred=True)
             return {"status": "deferred", "reason": "target absent"}
         ok, why = self.volumes_ok()
         expected = [(i, p, sha) for i, p, sha, done in self.photo_items() if sha and not done] if ok else []
@@ -419,7 +428,7 @@ class Engine:
             if done:
                 by_dir.setdefault(os.path.dirname(os.path.abspath(path)), []).append((iid, path, sha))
         if not by_dir:
-            return self._nothing("no photo is marked backup yet")
+            return self._nothing("no photo is marked backup yet" if self.photo_items() else "no field photos")
         folder = rng.choice(sorted(by_dir))
         tmp = tempfile.mkdtemp(prefix="restore-", dir=self._tmp_root())
         try:
@@ -455,15 +464,40 @@ class Engine:
         append_log(self.cert, "restore", ok=res["ok"], checked=res["checked"], mismatches=len(res["mismatches"]))
         return dict(res, status="ok" if res["ok"] else "failed")
 
-    def restore_latest(self, target):
-        """The "Restore…" button: the photo folder of the newest snapshot, into ``target``."""
+    def list_backups(self):
+        """What can be restored: {"status", "backups": [{"id", "time", "folders"}]}, the newest first."""
+        def work():
+            if not self.repo:
+                return {"status": "not-configured"}
+            rows = sorted(self.restic().snapshots(), key=lambda s: str(s.get("time") or ""), reverse=True)
+            out = [{"id": str(s.get("id") or s.get("short_id") or ""), "time": str(s.get("time") or ""),
+                    "folders": [str(p) for p in s.get("paths") or []]} for s in rows]
+            out = [b for b in out if b["id"]]
+            if not out:
+                return {"status": "nothing", "detail": "no snapshot"}
+            return {"status": "ok", "backups": out}
+
+        return self._job("recover", work)
+
+    def restore_latest(self, target, snapshot="", folder=None):
+        """The "Restore…" button, into ``target``: one ``folder`` of a ``snapshot`` (by default the photo folder of
+        the newest one), or everything in it when ``folder`` is ""."""
         def work():
             r = self.restic()
-            snap = self._latest_snapshot(r)
+            snap = snapshot or self._latest_snapshot(r)
             if not snap:
                 self._done("recover", "nothing")
                 return {"status": "nothing", "detail": "no snapshot"}
-            r.restore(snap, snapshot_path(self.photos), target)
+            what = self.photos if folder is None else folder
+            if what:
+                folders = [what]
+            else:
+                folders = next((s.get("paths") or [] for s in r.snapshots()
+                                if snap in (s.get("id"), s.get("short_id"))), [])
+                if not folders:
+                    raise ResticError(None, tr("The backup does not say what it holds."))
+            for f in folders:
+                r.restore(snap, snapshot_path(f), target)
             self._done("recover", "ok")
             append_log(self.cert, "recover", ok=True)
             return {"status": "ok", "folder": target}
