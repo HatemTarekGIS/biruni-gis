@@ -830,6 +830,9 @@ class RulesPage(Page):
     def count(self):
         from .health import evaluate
 
+        if self.layer is None:
+            self.win.say(tr("Choose a layer first."), error=True)
+            return {}
         self.save()
         rep = evaluate(self.layer, self.charter, self.lists)
         counts = {it.id: it.count for it in rep.items}
@@ -1214,6 +1217,9 @@ class SharePage(Page):
     def export(self):
         from .travel import export_charter
 
+        if self.layer is None:
+            self.win.say(tr("Choose a layer first."), error=True)
+            return None
         self.win.save_all()
         path = self._path(tr("Export the charter"), f"{self.layer.name()}.charter.json", tr("Charter (*.charter.json)"))
         if path:
@@ -1288,6 +1294,9 @@ class SharePage(Page):
     def use_phone_form(self):
         from .travel import phone_form
 
+        if self.layer is None:
+            self.win.say(tr("Choose a layer first."), error=True)
+            return None
         self.win.save_all()
         form = phone_form(self.charter, self.lists)
         QgsSettings().setValue("biruni/field-photos/form", json.dumps(form, ensure_ascii=False))
@@ -1297,6 +1306,9 @@ class SharePage(Page):
     def save_phone_form(self):
         from .travel import phone_form
 
+        if self.layer is None:
+            self.win.say(tr("Choose a layer first."), error=True)
+            return None
         self.win.save_all()
         form = phone_form(self.charter, self.lists)
         path = self._path(tr("Save the phone form"), f"{self.layer.name()}_form.json", tr("Form (*.json)"))

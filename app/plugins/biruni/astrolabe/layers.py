@@ -274,13 +274,23 @@ def commit(steps, outs, source, name_of, text_of, command=""):
             if multi and not g.isMultipart():
                 g.convertToMultiType()
             return g
+        def pieces(geom, fit=fit, multi=multi):
+            g = fit(geom)  # a layer of single parts cannot save a shape left in two pieces
+            return (g.asGeometryCollection() or [g]) if not multi and g.isMultipart() else [g]
         lyr.beginEditCommand(command or "Astrolabe")
         for fid, item in e["changed"].items():
-            lyr.changeGeometry(fid, fit(item.geom))
+            first, *others = pieces(item.geom)
+            lyr.changeGeometry(fid, first)
+            if others:  # each further piece is a feature of its own, with the same values
+                values = lyr.getFeature(fid).attributes()
+                attrs = {n: v for n, v in enumerate(values) if n not in keys}
+                for part in others:
+                    lyr.addFeature(QgsVectorLayerUtils.createFeature(lyr, part, attrs))
             result["changed"] += 1
         for item in e["added"]:
             attrs = {n: v for n, v in enumerate(item.attrs or []) if n not in keys}
-            lyr.addFeature(QgsVectorLayerUtils.createFeature(lyr, fit(item.geom), attrs))
+            for part in pieces(item.geom):
+                lyr.addFeature(QgsVectorLayerUtils.createFeature(lyr, part, attrs))
             result["changed"] += 1
         lyr.endEditCommand()
         lyr.triggerRepaint()

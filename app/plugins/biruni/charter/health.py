@@ -18,11 +18,19 @@ class HealthItem:
     def __init__(self, check):
         self.id, self.field, self.title = check.id, check.field, check.title
         self.level, self.kind = check.level, check.kind
-        self.fids = []
+        self.fids = []  # the features that can be listed and selected, at most MAX_FIDS
+        self.total = 0
 
     @property
     def count(self):
-        return len(self.fids)
+        return self.total
+
+
+def note(item, fid):
+    """One more feature fails: counted always, listed while the list has room."""
+    item.total += 1
+    if len(item.fids) < MAX_FIDS:
+        item.fids.append(fid)
 
 
 class HealthReport:
@@ -94,7 +102,7 @@ def evaluate(layer, charter=None, lists=None, limit=500000):
                     first[it.field][key] = feat.id()
                     continue
                 if seen[it.field][key] == 2:
-                    it.fids.append(first[it.field][key])
+                    note(it, first[it.field][key])
                     bad_err.add(first[it.field][key])
                 ok = False
             else:
@@ -106,8 +114,7 @@ def evaluate(layer, charter=None, lists=None, limit=500000):
                 else:
                     ok = bool(r) and not (hasattr(r, "isNull") and r.isNull())
             if not ok:
-                if len(it.fids) < MAX_FIDS:
-                    it.fids.append(feat.id())
+                note(it, feat.id())
                 (bad_err if it.level == "error" else bad_warn).add(feat.id())
         if total >= limit:
             break
