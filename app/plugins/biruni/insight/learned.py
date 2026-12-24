@@ -304,8 +304,9 @@ def _mine_overlaps(snap, feedback=None):
         return []
     found = topo.find_overlaps(snap.geoms, snap.index, relative=0.001, feedback=feedback)
     bad = {}
+    area_of = c.measurer(snap.crs)[0]
     for a, b, inter in found:
-        area = c.fmt(inter.area() * (c.METRES_PER_DEGREE ** 2 if c.is_geographic(snap.crs) else 1), 1)
+        area = c.fmt(area_of(inter), 1)
         bad.setdefault(a, (b, area))
         bad.setdefault(b, (a, area))
     n = len(snap.geoms)

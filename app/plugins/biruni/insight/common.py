@@ -9,10 +9,11 @@ import math
 import re
 from collections import Counter
 
-from qgis.core import (Qgis, QgsCoordinateTransform, QgsDistanceArea, QgsFeatureRequest, QgsGeometry, QgsProject,
+from qgis.core import (Qgis, QgsCoordinateTransform, QgsFeatureRequest, QgsGeometry, QgsProject,
                        QgsRectangle, QgsSpatialIndex, QgsVectorLayer)
 from qgis.PyQt.QtCore import QMetaType
 
+from .. import metres
 from .. import arabic_text as at
 
 MAX_FEATURES = 250000
@@ -242,14 +243,13 @@ class Snapshot:
 
 
 def measurer(crs):
-    """area(g) / length(g) in square metres / metres: planar in a projected system, on the ellipsoid in degrees."""
-    if not is_geographic(crs):
+    """area(g) / length(g) in square metres / metres: planar where the units are true metres (or there is no
+    system), on the ellipsoid elsewhere (degrees, Web Mercator, feet)."""
+    if crs is None or not crs.isValid() or metres.is_true_metre(crs):
         return (lambda g: g.area()), (lambda g: g.length())
-    da = QgsDistanceArea()
-    da.setSourceCrs(crs, QgsProject.instance().transformContext())
-    da.setEllipsoid(QgsProject.instance().ellipsoid() if QgsProject.instance().ellipsoid() not in ("", "NONE")
-                    else "EPSG:7030")
-    return da.measureArea, da.measureLength
+    da = metres.measure(crs)
+    return ((lambda g: da.convertAreaMeasurement(da.measureArea(g), Qgis.AreaUnit.SquareMeters)),
+            (lambda g: da.convertLengthMeasurement(da.measureLength(g), Qgis.DistanceUnit.Meters)))
 
 
 def vector_layers(project=None):
