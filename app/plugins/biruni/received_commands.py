@@ -46,7 +46,7 @@ def fingerprint(kind, command, layer):
     if re.search(r"@(project|layer)_(folder|home|path)|@layer\b", command):
         name = QgsProject.instance().fileName()
         where = os.path.normcase(os.path.dirname(name)) + "|" + os.path.normcase(os.path.dirname(layer.source()))
-    return hashlib.sha256("\0".join((str(kind), command, where)).encode("utf-8", "replace")).hexdigest()
+    return hashlib.sha256("\0".join((str(getattr(kind, "name", kind)), command, where)).encode("utf-8", "replace")).hexdigest()
 
 
 def _allowed(kind, command, layer):
@@ -127,9 +127,11 @@ def _put_back(layer, items):
             if form is None:
                 form = layer.editFormConfig()
                 qml = list(_qml_elements(form.invisibleRootContainer()))
-            for path, element in qml:
-                if path == item.get("path") and element.name() == item.get("name") and not element.qmlCode():
-                    element.setQmlCode(item["qml"])
+            place = next((e for path, e in qml if path == item.get("path") and e.name() == item.get("name")), None)
+            if place is None or place.qmlCode() not in ("", item["qml"]):
+                left.append(item)          # the form changed since: the code stays held, not thrown away
+                continue
+            place.setQmlCode(item["qml"])
     if form is not None:
         layer.setEditFormConfig(form)
     return left

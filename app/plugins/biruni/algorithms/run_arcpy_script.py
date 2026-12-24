@@ -127,7 +127,7 @@ class RunArcpyScript(BiruniAlgorithm):
             if window is None:
                 raise QgsProcessingException(tr(
                     "Nothing was run. This script has not been confirmed on this computer yet, and a model or a run "
-                    "without a window cannot confirm it. Run it once with \"Run arcpy Script\" from the toolbox, "
+                    "without a window cannot confirm it. Run it once with the tool \"Run ArcGIS Python (arcpy) script\", "
                     "then run the model again: {0}").format(os.path.abspath(path)))
             if not confirm_script(path, window) or script_fingerprint(path) != fingerprint:
                 raise QgsProcessingException(tr("Nothing was run: the script was not confirmed."))
