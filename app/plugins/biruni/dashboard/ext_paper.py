@@ -729,7 +729,7 @@ BD.onBuild(()=>{init();const w=mapWidget(),b=$('paperBtn');if(w&&!b){BD.button('
  if(PV.open){$('paperName').textContent=(BD.state.def||{}).title||'';kpis()}});
 BD.onData(()=>{if(PV.open){kpis();PV.featRev=-1}});
 BD.onLang(()=>BD.retitle('paperBtn',T('paper_btn')));
-BD.paper={scene:drawScene,detect:DET.detect,pose:pose,homog:homog,apply:app,inv:inv,open:open,close:close,demo:startDemo,camH:camH,renderPaper:renderPaper,
+BD.paper={scene:drawScene,pick:pickPaper,detect:DET.detect,pose:pose,homog:homog,apply:app,inv:inv,open:open,close:close,demo:startDemo,camH:camH,renderPaper:renderPaper,
  makePassport:makePassport,layout:layout,state:PV,view:V,dict:DICT,measure:measure,shakeCam:shakeCam,setMode:setMode,setFrozen:setFrozen,
  stabBase:stabBase,warpTo:warpTo,toScreen:(x,y)=>{if(!V.bgOv)return null;const q=app(V.bgOv,x,y),r=V.cv.getBoundingClientRect();return [r.left+q[0]*r.width/V.cv.width,r.top+q[1]*r.height/V.cv.height]}};
 """
