@@ -11,7 +11,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QDialog, QFileDialog, 
                                  QLabel, QLineEdit, QListWidget, QListWidgetItem, QProgressBar, QPushButton,
                                  QScrollArea, QSizePolicy, QSplitter, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
-from .. import icons
+from .. import icons, point_index
 from ..i18n import format_number, tr
 from . import detect
 from .kinds import icon_name, kind_name, tint
@@ -919,7 +919,12 @@ class AddDataDialog(QDialog):
         layers and the names that did not open."""
         items = sorted(items, key=lambda i: detect.DRAW_ORDER.get(i["kind"], 6))
         layers, failed = [], []
+        self.indexing = 0     # point clouds that appear when their index is built
         for it in items:
+            if it.get("layer_type") == "pointcloud" and point_index.takes(it["uri"]):
+                point_index.add(self.iface, it["uri"], it["name"])
+                self.indexing += 1
+                continue
             lyr = make_layer(it)
             if lyr is None:
                 failed.append(it["name"])
@@ -957,7 +962,7 @@ class AddDataDialog(QDialog):
         if self.browser is not None:
             self.browser.sync_ticks()
         keep = self.keep_open.isChecked() if keep_open is None else keep_open
-        if layers and not keep:
+        if (layers or self.indexing) and not keep:
             self.accept()
         return layers
 

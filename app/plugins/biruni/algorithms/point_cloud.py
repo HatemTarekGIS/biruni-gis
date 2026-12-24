@@ -18,6 +18,7 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
                        QgsUnitTypes, QgsWkbTypes)
 from qgis.PyQt.QtCore import QMetaType
 
+from .. import tool_paths
 from ..i18n import tr
 from .base import BiruniAlgorithm
 
@@ -91,10 +92,39 @@ def run_pdal(args, feedback=None):
     return out
 
 
+def _pdal_cannot_write(path):
+    """A name PDAL's writers fail on: "#" is its template mark, the COPC writer stops on non-ASCII, and no path
+    longer than Windows' 260."""
+    full = os.path.abspath(path)
+    return "#" in full or len(full) >= tool_paths.LONG or (full.lower().endswith(".copc.laz") and not full.isascii())
+
+
+def _plain_names(stages, work, feedback=None):
+    """The stages with plain names where PDAL needs them -> (stages, [(written there, belongs here)])."""
+    out, moves = [], []
+    for i, stage in enumerate(stages):
+        name = stage if isinstance(stage, str) else stage.get("filename")
+        if name:
+            writes = not isinstance(stage, str) and stage.get("type", "").startswith("writers.")
+            ext = ".copc.laz" if name.lower().endswith(".copc.laz") else os.path.splitext(name)[1]
+            alias = os.path.join(work, f"file{i}{ext}")
+            if writes and _pdal_cannot_write(name):
+                moves.append((alias, name))
+            elif not writes and len(os.path.abspath(name)) >= tool_paths.LONG and os.path.isfile(name):
+                tool_paths.stage_in(name, work, f"file{i}{ext}", feedback)
+            else:
+                alias = None
+            if alias:
+                stage = alias if isinstance(stage, str) else dict(stage, filename=alias)
+        out.append(stage)
+    return out, moves
+
+
 def run_pipeline(stages, feedback=None, metadata=False):
     """Run a PDAL pipeline (list of stages); returns its metadata when asked."""
-    work = tempfile.mkdtemp(prefix="biruni_pdal_")
+    work = tool_paths.work_dir("biruni_pdal_")
     try:
+        stages, moves = _plain_names(stages, work, feedback)
         path = os.path.join(work, "pipeline.json")
         with open(path, "w", encoding="utf-8") as f:
             json.dump({"pipeline": stages}, f)
@@ -104,6 +134,8 @@ def run_pipeline(stages, feedback=None, metadata=False):
             args += ["--metadata", meta]
         if run_pdal(args, feedback) is None:
             return None
+        for made, wanted in moves:
+            tool_paths.move(made, wanted)
         if metadata:
             with open(meta, encoding="utf-8") as f:
                 return json.load(f)
@@ -114,7 +146,15 @@ def run_pipeline(stages, feedback=None, metadata=False):
 
 def summary(path, feedback=None):
     """Point count, bounds and coordinate system (WKT, '' when none) of a point cloud file."""
-    out = run_pdal(["info", "--summary", path], feedback)
+    work = None
+    try:
+        if len(os.path.abspath(path)) >= tool_paths.LONG and os.path.isfile(path):
+            work = tool_paths.work_dir("biruni_pdal_")
+            path = tool_paths.stage_in(path, work, "input" + os.path.splitext(path)[1], feedback)
+        out = run_pdal(["info", "--summary", path], feedback)
+    finally:
+        if work:
+            shutil.rmtree(work, ignore_errors=True)
     s = json.loads(out)["summary"]
     srs = s.get("srs") or {}
     return {"count": int(s.get("num_points", 0)), "bounds": s["bounds"], "wkt": srs.get("wkt") or "",
