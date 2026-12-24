@@ -665,7 +665,7 @@ class WrongPlace(BiruniAlgorithm):
                     g = QgsGeometry(f.geometry())
                     if not g.isNull():
                         if best["factor"] != 1.0:
-                            g.transform(scale)
+                            g.transform(scale, 0.0, best["factor"])   # heights are in the same unit
                         g, _crs = apply_to_geometry(g, best["crs"], best["swapped"])
                         f.setGeometry(g)
                     csink.addFeature(f, QgsFeatureSink.Flag.FastInsert)
