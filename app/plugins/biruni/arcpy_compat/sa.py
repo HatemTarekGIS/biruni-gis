@@ -9,7 +9,9 @@ from osgeo import gdal, osr
 
 from . import data as D
 from . import geometry as G
-from ._base import ExecuteError, env, fail, missing_callable, note_output, temp_path, unsupported
+from . import ignored
+from ..i18n import tr
+from ._base import ExecuteError, env, fail, missing_callable, note_output, temp_path, tool_warning, unsupported
 
 _F_NODATA = -3.4028234663852886e38
 _I_NODATA = -2147483648
@@ -525,6 +527,7 @@ class RemapRange:
         self.remapTable = [list(x) for x in (remapTable or [])]
 
 
+@ignored.carried("sa.Reclassify")
 def Reclassify(in_raster, reclass_field, remap, missing_values="DATA"):  # noqa: N802
     r = _r(in_raster)
     a = r._read()
@@ -533,14 +536,13 @@ def Reclassify(in_raster, reclass_field, remap, missing_values="DATA"):  # noqa:
     table = remap.remapTable if hasattr(remap, "remapTable") else [
         [float(x) for x in item.split()] for item in str(remap).split(";") if item.strip()]
     ranged = isinstance(remap, RemapRange) or (table and len(table[0]) == 3)
-    data = np.ma.filled(a, np.nan).astype(float)
-    for i, row in enumerate(table):
+    data = np.ma.filled(a.astype(float), np.nan)  # NaN does not fit an integer array
+    if ranged:  # lowest first: a value on a shared boundary stays in the lower range, as in Pro
+        table = sorted(table, key=lambda row: float(row[0]))
+    for row in table:
         if ranged:
             lo, hi, new = row
-            sel = (data >= float(lo)) & ((data < float(hi)) if i < len(table) - 1 else (data <= float(hi)))
-            if i > 0:
-                sel |= (data == float(lo)) & ~done
-            sel &= ~done
+            sel = (data >= float(lo)) & (data <= float(hi)) & ~done
         else:
             old, new = row
             if str(old).upper() == "NODATA":
@@ -581,12 +583,14 @@ def _dem(in_raster, mode, z_factor=1.0, **kw):
     return result, src
 
 
+@ignored.carried("sa.Slope")
 def Slope(in_raster, output_measurement="DEGREE", z_factor=1, method="PLANAR", z_unit="METER",  # noqa: N802
           analysis_target_device=None):
     fmt = "percent" if str(output_measurement).upper().startswith("PERCENT") else "degree"
     return _dem(in_raster, "slope", float(z_factor or 1), slopeFormat=fmt)[0]
 
 
+@ignored.carried("sa.Aspect")
 def Aspect(in_raster, method="PLANAR", z_unit="METER", project_geodesic_azimuths=None,  # noqa: N802
            analysis_target_device=None):
     r, src = _dem(in_raster, "aspect", zeroForFlat=False)
@@ -598,11 +602,13 @@ def Aspect(in_raster, method="PLANAR", z_unit="METER", project_geodesic_azimuths
     return Raster._from_array(out, r._gt, r._wkt, r)
 
 
+@ignored.carried("sa.Hillshade")
 def Hillshade(in_raster, azimuth=315, altitude=45, model_shadows="NO_SHADOWS", z_factor=1):  # noqa: N802
     r = _dem(in_raster, "hillshade", float(z_factor or 1), azimuth=float(azimuth), altitude=float(altitude))[0]
     return Int(r)
 
 
+@ignored.carried("sa.ExtractByMask")
 def ExtractByMask(in_raster, in_mask_data, extraction_area="INSIDE", analysis_extent=None):  # noqa: N802
     r = _r(in_raster)
     mref = D.parse(in_mask_data) if D.as_layer(in_mask_data) is None else None
@@ -633,6 +639,7 @@ def ExtractByAttributes(in_raster, where_clause):  # noqa: N802
     return Raster._from_array(np.ma.array(a.data.copy(), mask=np.ma.getmaskarray(a) | ~cond), r._gt, r._wkt, r)
 
 
+@ignored.carried("sa.CellStatistics")
 def CellStatistics(in_rasters_or_constants, statistics_type="MEAN", ignore_nodata="DATA",  # noqa: N802
                    process_as_multiband=None, percentile_value=None, percentile_interpolation_type=None):
     items = list(in_rasters_or_constants)
@@ -682,10 +689,13 @@ def RasterToNumPyArray(in_raster, lower_left_corner=None, ncols=None, nrows=None
     return arrays[0] if len(arrays) == 1 else np.stack(arrays)
 
 
+@ignored.carried("sa.NumPyArrayToRaster")
 def NumPyArrayToRaster(in_array, lower_left_corner=None, x_cell_size=None, y_cell_size=None,  # noqa: N802
                        value_to_nodata=None, nodata_to_value=None):
     a = np.asarray(in_array)
     if a.ndim == 3:
+        if a.shape[0] > 1:
+            tool_warning(tr("NumPyArrayToRaster: only the first of {n} bands was written.").format(n=a.shape[0]))
         a = a[0]
     xc = float(x_cell_size or 1.0)
     yc = float(y_cell_size or xc)

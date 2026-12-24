@@ -87,10 +87,20 @@ def _is_mem(text):
     return low.startswith("memory\\") or low.startswith("in_memory\\")
 
 
+def _mem_workspace(text):
+    """"in_memory" or "memory" by itself: the workspace, not a folder of that name."""
+    return str(text).strip().strip('"').rstrip("\\/").lower() in ("memory", "in_memory")
+
+
+def mem_member(workspace, name):
+    """"memory\\name" when ``workspace`` is the memory workspace, else None."""
+    return f"memory\\{name}" if _mem_workspace(workspace) or _is_mem(str(workspace)) else None
+
+
 def full_path(value):
     """Catalog path string, joined to env.workspace when relative."""
     p = os.fspath(value).strip().strip('"') if not isinstance(value, str) else value.strip().strip('"')
-    if _is_mem(p):
+    if _is_mem(p) or _mem_workspace(p):
         return p
     if not os.path.isabs(p) and not re.match(r"^[A-Za-z]:", p) and not p.startswith("\\\\"):
         ws = env.workspace
@@ -142,6 +152,8 @@ def parse(value, want="vector"):
     if isinstance(value, Ref):
         return value
     p = full_path(value)
+    if _mem_workspace(p):
+        return Ref("mem", "memory")
     if _is_mem(p):
         name = re.split(r"[\\/]", p, maxsplit=1)[1]
         return Ref("mem", "memory", name)
@@ -247,7 +259,7 @@ def open_layer(ref, update=False):
     if ds is None:
         fail(732, f"Input Dataset: Dataset {ref.path} does not exist or is not supported")
     # a folder or a whole database names no table: never take "the first one" for it
-    if not ref.name and (ref.kind in ("folder", "gdbws", "fd") or (ref.kind == "gpkgws" and ds.GetLayerCount() != 1)):
+    if not ref.name and (ref.kind in ("folder", "gdbws", "fd", "mem") or (ref.kind == "gpkgws" and ds.GetLayerCount() != 1)):
         fail(732, tr("{name} is not a table or a feature class. Give its full path. Nothing was changed.").format(
             name=ref.path))
     if ref.name:
@@ -266,7 +278,7 @@ def open_layer(ref, update=False):
 def exists_ref(ref):
     try:
         if ref.kind == "mem":
-            return _mem_ds().GetLayerByName(ref.name) is not None
+            return not ref.name or _mem_ds().GetLayerByName(ref.name) is not None
         if ref.kind == "folder":
             return os.path.isdir(ref.container)
         if ref.kind in ("gdbws",):
@@ -314,6 +326,10 @@ def Exists(dataset):  # noqa: N802
 def delete_ref(ref):
     if ref.kind == "mem":
         ds = _mem_ds()
+        if not ref.name:
+            for i in reversed(range(ds.GetLayerCount())):
+                ds.DeleteLayer(i)
+            return
         for i in range(ds.GetLayerCount()):
             if ds.GetLayer(i).GetName().lower() == ref.name.lower():
                 ds.DeleteLayer(i)
@@ -871,6 +887,8 @@ class Source:
         """The dataset opened for changing."""
         if self.layer is not None:
             self.layer.before_write()
+        from . import editlog
+        editlog.remember(self)  # an Editor session can discard what follows
         self._rows = _HeldRows(self.ref)
         return open_layer(self.ref, True)
 
@@ -965,6 +983,13 @@ def set_value(f, i, v):
         f.SetFieldNull(i)
         return
     t = f.GetFieldType(i)
+    if t in (ogr.OFTDate, ogr.OFTDateTime, ogr.OFTTime) and isinstance(v, str):
+        f.SetFieldNull(i)
+        if v.strip():
+            f.SetField(i, v)
+            if not f.IsFieldSetAndNotNull(i):
+                raise ValueError(f"'{v}' is not a date")
+        return
     if isinstance(v, datetime.datetime):
         f.SetField(i, v.year, v.month, v.day, v.hour, v.minute, v.second + v.microsecond / 1e6, 0)
         return
@@ -987,6 +1012,8 @@ def set_value(f, i, v):
                 return
             v = float(v)
         v = int(round(float(v)))
+        if t == ogr.OFTInteger and not -2 ** 31 <= v < 2 ** 31:
+            raise OverflowError(f"{v} does not fit a whole number field")
         if t == ogr.OFTInteger64:
             f.SetFieldInteger64(i, v)
         else:
@@ -1002,6 +1029,42 @@ def set_value(f, i, v):
         f.SetField(i, v if isinstance(v, str) else str(v))
         return
     f.SetField(i, v)
+
+
+def too_long(f, i, v, ref):
+    """The text does not fit its field. A shapefile counts bytes, the other formats characters."""
+    fd = f.GetFieldDefnRef(i)
+    if v is None or fd.GetType() != ogr.OFTString or fd.GetWidth() <= 0:
+        return False
+    text = str(v)
+    shp = ref.kind == "file" and ref.container.lower().endswith((".shp", ".dbf"))
+    return (len(text.encode("utf-8")) if shp else len(text)) > fd.GetWidth()
+
+
+class Losses:
+    """Values a tool could not write whole, counted per field and said at the end."""
+
+    def __init__(self):
+        self.bad = {}
+        self.cut = {}
+
+    def set(self, f, i, v, ref):
+        name = f.GetFieldDefnRef(i).GetName()
+        if too_long(f, i, v, ref):
+            self.cut[name] = self.cut.get(name, 0) + 1
+        try:
+            set_value(f, i, v)
+        except (ValueError, TypeError, OverflowError):
+            f.SetFieldNull(i)
+            self.bad[name] = self.bad.get(name, 0) + 1
+
+    def report(self):
+        for found, text in ((self.bad, tr("These values do not fit their field and were left empty (field: how "
+                                          "many): {list}")),
+                            (self.cut, tr("These texts are longer than their field and were cut (field: how many): "
+                                          "{list}"))):
+            if found:
+                _base.tool_warning(text.format(list=", ".join(f"{k}: {n}" for k, n in found.items())))
 
 
 def field_index(defn, name):
@@ -1081,21 +1144,21 @@ class Writer:
         self.defn = self.lyr.GetLayerDefn()
         self.tx = self.ref.kind == "gpkg" and self.ds.StartTransaction() == 0
         self.count = 0
+        self.losses = Losses()
 
     def add(self, values, geom=None):
         f = ogr.Feature(self.defn)
         for idx, v in zip(self.map, values):
             if idx >= 0:
-                try:
-                    set_value(f, idx, v)
-                except (ValueError, TypeError, OverflowError):
-                    f.SetFieldNull(idx)
+                self.losses.set(f, idx, v, self.ref)
         if geom is not None and self.defn.GetGeomType() != ogr.wkbNone:
             g = geom.Clone()
             if self.ct is not None:
                 g.Transform(self.ct)
             f.SetGeometry(geom_for_layer(g, self.lyr))
-        self.lyr.CreateFeature(f)
+        if self.lyr.CreateFeature(f) != 0:
+            fail(999999, tr("Row {n} could not be written to {name}. The output is incomplete.").format(
+                n=self.count + 1, name=self.ref.path))
         self.count += 1
         return f.GetFID()
 
@@ -1109,6 +1172,7 @@ class Writer:
         self.ds = None
         from ._base import note_output
         note_output(self.ref.path)
+        self.losses.report()
         return self.ref.path
 
 
@@ -1133,7 +1197,21 @@ def read_all(value, where=None, target_srs=None):
     return info
 
 
-def copy_source(value, out, where=None, want="vector", target_srs=None, alias=None):
+def _sorted(rows, fields, sort):
+    """sort_field: "NAME ASCENDING;POP DESCENDING" or [["NAME", "ASCENDING"], ...]."""
+    spec = [s.split() for s in sort.split(";") if s.strip()] if isinstance(sort, str) else \
+        [s.split() if isinstance(s, str) else list(s) for s in sort]
+    names = [fd.GetName().lower() for fd in fields]
+    require_fields([item[0] for item in spec], names)
+    rows = list(rows)
+    for item in reversed(spec):
+        i = names.index(str(item[0]).lower())
+        rows.sort(key=lambda r: (r[0][i] is not None, r[0][i]),
+                  reverse=len(item) > 1 and str(item[1]).upper().startswith("DESC"))
+    return rows
+
+
+def copy_source(value, out, where=None, want="vector", target_srs=None, alias=None, sort=None):
     """Copy features (respecting layer selection/definition query) to a new dataset."""
     src = Source(value)
     info = src.info()
@@ -1147,12 +1225,15 @@ def copy_source(value, out, where=None, want="vector", target_srs=None, alias=No
         geom_type = ogr.wkbNone
     w = Writer(out, geom_type, srs, info["fields"], want, alias=alias)
     n = len(info["fields"])
-    for f in src.features(where):
-        g = f.GetGeometryRef()
-        g = g.Clone() if g is not None else None
-        if g is not None and ct is not None:
-            g.Transform(ct)
-        w.add(raw_values(f, n), g)
+    def rows():
+        for f in src.features(where):
+            g = f.GetGeometryRef()
+            g = g.Clone() if g is not None else None
+            if g is not None and ct is not None:
+                g.Transform(ct)
+            yield raw_values(f, n), g
+    for values, g in _sorted(rows(), info["fields"], sort) if sort not in (None, "", "#", []) else rows():
+        w.add(values, g)
     return w.close()
 
 

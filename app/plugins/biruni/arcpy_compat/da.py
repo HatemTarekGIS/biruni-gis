@@ -4,8 +4,11 @@ import re
 
 from osgeo import ogr
 
+from ..i18n import tr
 from . import data as D
+from . import editlog
 from . import geometry as G
+from . import ignored
 from ._base import ExecuteError, fail, missing_callable, unsupported
 
 _GEOM_TOKENS = {"SHAPE@", "SHAPE@XY", "SHAPE@TRUECENTROID", "SHAPE@X", "SHAPE@Y", "SHAPE@Z", "SHAPE@M",
@@ -202,6 +205,10 @@ class _Base:
             if kind == "geom":
                 self._set_geom(f, arg, v, lyr)
             else:
+                # an UpdateCursor hands back the whole row: only a value the script changed is judged
+                if D.too_long(f, arg, v, self._src.ref) and D.get_value(f, arg) != v:
+                    name = f.GetFieldDefnRef(arg).GetName()
+                    raise RuntimeError(f"The row contains a bad value: the text is longer than field {name}")
                 try:
                     D.set_value(f, arg, v)
                 except (ValueError, TypeError, OverflowError) as e:
@@ -263,6 +270,8 @@ class SearchCursor(_Base):
     def __init__(self, in_table, field_names, where_clause=None, spatial_reference=None, explode_to_points=False,
                  sql_clause=(None, None), datum_transformation=None, spatial_filter=None,
                  spatial_relationship="INTERSECTS", search_order="ATTRIBUTEFIRST"):
+        ignored.check("da.SearchCursor", SearchCursor.__init__, (self, in_table, field_names),
+                      {"datum_transformation": datum_transformation})
         super().__init__(in_table, field_names, spatial_reference)
         self._where = where_clause
         self._explode = explode_to_points
@@ -410,6 +419,8 @@ class UpdateCursor(_Base):
     def __init__(self, in_table, field_names, where_clause=None, spatial_reference=None, explode_to_points=False,
                  sql_clause=(None, None), datum_transformation=None, explicit=False, spatial_filter=None,
                  spatial_relationship="INTERSECTS", search_order="ATTRIBUTEFIRST"):
+        ignored.check("da.UpdateCursor", UpdateCursor.__init__, (self, in_table, field_names),
+                      {"datum_transformation": datum_transformation})
         super().__init__(in_table, field_names, spatial_reference)
         _distinct, top, order = _sql_clause(sql_clause)
         self._order = order
@@ -500,6 +511,8 @@ class UpdateCursor(_Base):
 
 class InsertCursor(_Base):
     def __init__(self, in_table, field_names, datum_transformation=None, explicit=False):
+        ignored.check("da.InsertCursor", InsertCursor.__init__, (self, in_table, field_names),
+                      {"datum_transformation": datum_transformation})
         super().__init__(in_table, field_names)
         self._ds, self._lyr = self._src.write()
         self._defn = self._lyr.GetLayerDefn()
@@ -618,27 +631,54 @@ def Describe(value, datatype=None):  # noqa: N802
 
 
 class Editor:
-    """Edit sessions are not needed here: every edit is saved as it is made."""
+    """Edits are written as they are made; a session remembers what was there, to discard them as Pro does."""
 
     def __init__(self, workspace, multiuser_mode=False):
         self.workspace = workspace
-        self.isEditing = False
+        self.levels = []
+
+    @property
+    def isEditing(self):  # noqa: N802
+        return bool(self.levels)
+
+    def _begin(self):
+        """A new level: the session, or one operation inside it."""
+        level = {}
+        self.levels.append(level)
+        for cursor in list(D._LIVE):  # a cursor opened earlier will not ask again before it writes
+            if not cursor._closed:
+                editlog.remember(cursor._src, [level])
 
     def startEditing(self, with_undo=True, multiuser_mode=True):  # noqa: N802
-        self.isEditing = True
+        if not self.levels:
+            self._begin()
+            editlog.EDITORS.append(self)
 
     def stopEditing(self, save_changes=True):  # noqa: N802
+        if not self.levels:
+            return
         D.flush_live()
-        self.isEditing = False
+        try:
+            if not save_changes:
+                editlog.restore(self.levels[0])
+        finally:
+            self.levels = []
+            if self in editlog.EDITORS:
+                editlog.EDITORS.remove(self)
 
     def startOperation(self):  # noqa: N802
-        pass
+        if self.levels:
+            self._begin()
 
     def stopOperation(self):  # noqa: N802
         D.flush_live()
+        if len(self.levels) > 1:
+            self.levels.pop()
 
     def abortOperation(self):  # noqa: N802
-        pass
+        if len(self.levels) > 1:
+            D.flush_live()
+            editlog.restore(self.levels.pop())
 
     def undoOperation(self):  # noqa: N802
         unsupported("da.Editor.undoOperation")
@@ -667,38 +707,50 @@ def ListReplicas(*a, **k):  # noqa: N802
     return []
 
 
-def _np_dtype(values):
-    vals = [v for v in values if v is not None]
-    if vals and all(isinstance(v, bool) for v in vals):
-        return "?"
-    if vals and all(isinstance(v, int) for v in vals):
-        return "<i8"
-    if vals and all(isinstance(v, (int, float)) for v in vals):
-        return "<f8"
-    if vals and all(isinstance(v, tuple) for v in vals):
-        return ("<f8", (2,))
-    width = max([len(str(v)) for v in vals] or [1])
-    return f"<U{max(1, width)}"
+def _np_kind(cur, kind, arg):
+    """'i' whole number, 'f' floating point, 'xy' a pair, 't' anything written as text."""
+    if kind == "oid":
+        return "i"
+    if kind == "geom":
+        if arg in ("SHAPE@XY", "SHAPE@TRUECENTROID"):
+            return "xy"
+        return "f" if arg in ("SHAPE@X", "SHAPE@Y", "SHAPE@Z", "SHAPE@M", "SHAPE@AREA", "SHAPE@LENGTH") else "t"
+    t = cur._info["fields"][arg].GetType()
+    return "i" if t in (ogr.OFTInteger, ogr.OFTInteger64) else "f" if t == ogr.OFTReal else "t"
 
 
 def FeatureClassToNumPyArray(in_table, field_names, where_clause=None, spatial_reference=None,  # noqa: N802
                              explode_to_points=False, skip_nulls=False, null_value=None):
+    """NULL is NaN in a floating point column and 'None' in a text one; a whole number column has no NULL, so
+    without null_value or skip_nulls it is an error, never 0 (as Esri documents it)."""
     import numpy as np
     with SearchCursor(in_table, field_names, where_clause, spatial_reference, explode_to_points) as cur:
         names = list(cur.fields)
+        kinds = [_np_kind(cur, kind, arg) for kind, arg in cur._plan]
+        cur._plan.append(("oid", None))  # for a skip_nulls function, which is told the row
         rows = []
         for row in cur:
+            row, oid = list(row[:-1]), row[-1]
+            if null_value is not None:  # replaced before skip_nulls looks
+                row = [(null_value.get(n) if isinstance(null_value, dict) else null_value) if v is None else v
+                       for n, v in zip(names, row)]
             if skip_nulls and any(v is None for v in row):
+                if callable(skip_nulls):
+                    skip_nulls(oid)
                 continue
-            if null_value is not None:
-                row = tuple((null_value.get(n) if isinstance(null_value, dict) else null_value) if v is None else v
-                            for n, v in zip(names, row))
-            rows.append(tuple(row))
-    cols = list(zip(*rows)) if rows else [[] for _ in names]
-    dtype = [(n, _np_dtype(c)) for n, c in zip(names, cols)]
-    fixed = [tuple((0 if v is None and d[1] in ("<i8", "<f8", "?") else "" if v is None and
-                    str(d[1]).startswith("<U") else v) for v, d in zip(r, dtype)) for r in rows]
-    return np.array(fixed, dtype=dtype)
+            rows.append(row)
+    for i, (name, kind) in enumerate(zip(names, kinds)):
+        empty = {"f": float("nan"), "xy": (float("nan"), float("nan")), "t": "None"}.get(kind)
+        for row in rows:
+            if row[i] is None:
+                if empty is None:
+                    fail(999999, tr("Field {field} has NULL values, and a whole number column cannot hold NULL. "
+                                    "Give null_value or skip_nulls=True.").format(field=name))
+                row[i] = empty
+    fixed = {"i": "<i8", "f": "<f8", "xy": ("<f8", (2,))}
+    dtype = [(name, fixed.get(kind) or f"<U{max([len(str(r[i])) for r in rows] + [1])}")
+             for i, (name, kind) in enumerate(zip(names, kinds))]
+    return np.array([tuple(r) for r in rows], dtype=dtype)
 
 
 TableToNumPyArray = FeatureClassToNumPyArray

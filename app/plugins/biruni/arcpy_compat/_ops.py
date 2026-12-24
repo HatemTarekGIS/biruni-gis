@@ -1,5 +1,6 @@
 """Helpers shared by the geoprocessing tools: spatial index, statistics, distances, field-calculator expressions."""
 import datetime
+import decimal
 import math
 import random
 import re
@@ -352,16 +353,34 @@ def arcade_expression(expr, field_names):
 
 def _arcade_ns(geom_getter):
     def a_round(v, n=0):
-        return None if v is None else round(float(v), int(n))
+        if v is None:
+            return None
+        k = 10 ** int(n)
+        r = math.floor(float(v) * k + 0.5) / k  # half up, as Arcade rounds (Python rounds half to even)
+        return int(r) if int(n) <= 0 else r
+
+    def a_floor(v, n=0):
+        k = 10 ** int(n)
+        return math.floor(float(v) * k) / k
+
+    def a_ceil(v, n=0):
+        k = 10 ** int(n)
+        return math.ceil(float(v) * k) / k
 
     def a_text(v, fmt=None):
         if v is None:
             return ""
-        return str(v)
+        if fmt is not None:
+            return _number_text(v, str(fmt))
+        return str(int(v)) if isinstance(v, float) and v.is_integer() else str(v)
 
     def a_number(v, fmt=None):
+        text = str(v).strip()
+        if fmt is not None:
+            _number_pattern(str(fmt))
+            text = text.replace(",", "")
         try:
-            return float(v)
+            return float(text[:-1]) / 100 if fmt is not None and text.endswith("%") else float(text)
         except (TypeError, ValueError):
             return float("nan")
 
@@ -408,8 +427,8 @@ def _arcade_ns(geom_getter):
         "__a_left": lambda s, n: str(s or "")[:int(n)], "__a_right": lambda s, n: str(s or "")[-int(n):] if n else "",
         "__a_mid": lambda s, start, n=None: str(s or "")[int(start):(int(start) + int(n)) if n is not None else None],
         "__a_text": a_text, "__a_number": a_number, "__a_iif": lambda c, a, b: a if c else b,
-        "__a_isempty": lambda v: v is None or v == "", "__a_floor": lambda v, n=0: math.floor(float(v)),
-        "__a_ceil": lambda v, n=0: math.ceil(float(v)), "__a_sqrt": lambda v: math.sqrt(float(v)),
+        "__a_isempty": lambda v: v is None or v == "", "__a_floor": a_floor,
+        "__a_ceil": a_ceil, "__a_sqrt": lambda v: math.sqrt(float(v)),
         "__a_max": lambda *v: max(v[0]) if len(v) == 1 and isinstance(v[0], (list, tuple)) else max(v),
         "__a_min": lambda *v: min(v[0]) if len(v) == 1 and isinstance(v[0], (list, tuple)) else min(v),
         "__a_area": a_area, "__a_length": a_length, "__a_area_geo": a_area_geo, "__a_length_geo": a_length_geo,
@@ -423,25 +442,83 @@ def _arcade_ns(geom_getter):
     }
 
 
-def vb_expression(expr, field_names):
-    """Very simple VB expressions: [Field] references and & concatenation."""
-    lowered = {n.lower(): n for n in field_names}
+_NUMBER_PATTERN = re.compile(r"([#0,]*)(?:\.(0*)(#*))?(%?)")
 
-    def repl(m):
-        n = lowered.get(m.group(1).lower())
-        if n is None:
-            raise ExecuteError(f"ERROR 000539: Invalid field {m.group(1)}")
-        return f"__row[{n!r}]"
-    py = re.sub(r"\[([^\]]+)\]", repl, expr)
-    if re.search(r"\b(Dim|If|Then|End|Set)\b", py):
+
+def _number_pattern(fmt):
+    m = _NUMBER_PATTERN.fullmatch(fmt)
+    if not m or not fmt:
+        raise ExecuteError(f"ERROR 999999: the Arcade format '{fmt}' is not available in Biruni yet (number "
+                           "patterns made of # 0 , . % only).")
+    return m
+
+
+def _number_text(value, fmt):
+    """Text(number, "#,###.00")."""
+    whole, zeros, optional, percent = _number_pattern(fmt).groups()
+    if isinstance(value, (datetime.date, str)):
+        raise ExecuteError(f"ERROR 999999: Text() with a format is available for numbers only, not '{value}'.")
+    number = decimal.Decimal(str(value)) * (100 if percent else 1)
+    places = len(zeros or "") + len(optional or "")
+    number = number.quantize(decimal.Decimal(1).scaleb(-places), rounding=decimal.ROUND_HALF_UP)
+    head, _, tail = f"{abs(number):f}".partition(".")
+    tail = tail[:len(zeros or "")] + tail[len(zeros or ""):].rstrip("0")
+    head = "" if head == "0" and "0" not in whole else head.zfill(whole.count("0"))
+    if "," in whole and head:
+        head = re.sub(r"\B(?=(\d{3})+$)", ",", head)
+    sign = "-" if number < 0 else ""
+    return sign + head + ("." + tail if tail else "") + percent
+
+
+def vb_concat(*values):
+    """VB's &: every side as text, an empty one as nothing."""
+    return "".join("" if v is None else str(int(v)) if isinstance(v, float) and v.is_integer() else str(v)
+                   for v in values)
+
+
+def vb_expression(expr, field_names):
+    """Very simple VB expressions: [Field] references and & concatenation. Text in quotes is left as it is."""
+    lowered = {n.lower(): n for n in field_names}
+    if re.search(r"\b(Dim|If|Then|End|Set)\b", re.sub(r'"(?:[^"]|"")*"', "", expr)):
         raise ExecuteError("ERROR 999999: arcpy CalculateField VB code blocks are not available in Biruni yet.")
-    py = py.replace("&", "+")
-    return py
+
+    def joined(parts):
+        return parts[0] if len(parts) == 1 else f"__vb_cat({', '.join(p.strip() or 'None' for p in parts)})"
+
+    # one frame per open bracket: [finished arguments, the & parts of the one being read]
+    frames = [[[], [""]]]
+    for m in re.finditer(r'"((?:[^"]|"")*)"|\[([^\]]+)\]|([&(),])|([^"\[&(),]+)|(.)', expr):
+        text, field, mark, other, odd = m.groups()
+        parts = frames[-1][1]
+        if text is not None:
+            parts[-1] += repr(text.replace('""', '"'))
+        elif field is not None:
+            name = lowered.get(field.lower())
+            if name is None:
+                raise ExecuteError(f"ERROR 000539: Invalid field {field}")
+            parts[-1] += f"__row[{name!r}]"
+        elif mark == "&":
+            parts.append("")
+        elif mark == "(":
+            frames.append([[], [""]])
+        elif mark == ")" and len(frames) > 1:
+            done, last = frames.pop()
+            frames[-1][1][-1] += "(" + ", ".join(done + [joined(last)]) + ")"
+        elif mark == ",":
+            frames[-1][0].append(joined(parts))
+            frames[-1][1] = [""]
+        else:
+            parts[-1] += other or odd or mark
+    if len(frames) != 1:
+        raise ExecuteError(f"ERROR 000539: Invalid expression {expr}")
+    done, last = frames[0]
+    return ", ".join(done + [joined(last)]).strip()
 
 
 def base_namespace():
     from . import _arcpy as arcpy
-    return {"math": math, "datetime": datetime, "random": random, "re": re, "arcpy": arcpy, "statistics": statistics}
+    return {"math": math, "datetime": datetime, "random": random, "re": re, "arcpy": arcpy, "statistics": statistics,
+            "__vb_cat": vb_concat}
 
 
 def arcade_namespace(geom_getter):

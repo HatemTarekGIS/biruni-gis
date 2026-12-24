@@ -7,6 +7,7 @@ import sys
 import traceback
 
 from .. import import_guard
+from ..i18n import tr
 from . import _base
 from .py2fix import PY2_BUILTINS, fix_python2
 
@@ -64,6 +65,20 @@ class ScriptCancelled(BaseException):
     """BaseException so neither the script's `except Exception` nor the message plumbing swallows it."""
 
 
+def _end_sessions(ok, emit):
+    """A script that ends with an edit session open: a failed one saves nothing (as in Pro), a good one is kept."""
+    from . import editlog
+    for editor in list(editlog.EDITORS):
+        try:
+            editor.stopEditing(ok)
+            text = (tr("The script ended with an edit session open. Its edits were saved.") if ok else
+                    tr("The script failed with an edit session open. Its edits were discarded."))
+        except Exception as e:  # noqa: BLE001 - the script's own error must still be reported
+            text = str(e)
+        emit(1, text)
+    del editlog.EDITORS[:]
+
+
 def run_script(path, args=None, on_message=None, on_progress=None, workspace=None, cancel_check=None):
     """Execute an arcpy script. Returns {"ok", "error", "outputs", "created", "messages", "python2"}."""
     from . import data as D
@@ -87,7 +102,8 @@ def run_script(path, args=None, on_message=None, on_progress=None, workspace=Non
         if cancel_check is not None and cancel_check():
             raise ScriptCancelled("Cancelled")
 
-    result = {"ok": False, "error": None, "outputs": {}, "created": [], "messages": messages, "python2": False}
+    result = {"ok": False, "error": None, "outputs": {}, "created": [], "to_map": [], "messages": messages,
+              "python2": False}
     text = read_source(path)
     try:
         code, py2 = compile_script(text, path)
@@ -107,6 +123,7 @@ def run_script(path, args=None, on_message=None, on_progress=None, workspace=Non
     D.LAYERS.clear()
     mp.forget_empty_selections()
     del _base.CREATED[:]
+    _base.NOT_FOR_THE_MAP.clear()
     _base.set_script_parameters(args)
     _base.add_handler(emit)
     _base.add_progress_handler(progress)
@@ -141,6 +158,7 @@ def run_script(path, args=None, on_message=None, on_progress=None, workspace=Non
                 out_w.flush()
                 err_w.flush()
     finally:
+        _end_sessions(result["ok"], emit if result["error"] != "Cancelled" else lambda *m: messages.append(m))
         for c in list(D._LIVE):
             try:
                 c._close()
@@ -156,6 +174,7 @@ def run_script(path, args=None, on_message=None, on_progress=None, workspace=Non
         _base.remove_progress_handler(progress)
         result["outputs"] = _base.script_outputs()
         result["created"] = list(_base.CREATED)
+        result["to_map"] = [p for p in _base.CREATED if p not in _base.NOT_FOR_THE_MAP]
         _base.set_script_parameters(None)
         if not was_installed:
             uninstall()
