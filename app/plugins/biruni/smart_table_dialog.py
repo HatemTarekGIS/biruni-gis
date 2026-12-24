@@ -274,6 +274,8 @@ class SmartTableDialog(QDialog):
         self.table.clear()
         self.table.setColumnCount(len(self.headers))
         self.table.setRowCount(len(shown))
+        # the numbers of the file, the ones the messages name
+        self.table.setVerticalHeaderLabels([str(n) for n in self.numbers[:len(shown)]])
         self.table.setHorizontalHeaderLabels(self.headers)
         hot = {self.xcol.currentIndex()} | ({self.ycol.currentIndex()} if self.mode.currentData() in
                                             (st.GEOGRAPHIC, st.PROJECTED) else set())
@@ -312,7 +314,7 @@ class SmartTableDialog(QDialog):
         parts = [tr("<b>{ok} of {all} rows</b> have a location.").format(ok=n_ok, all=n_all)]
         warning = f"<span style='color:{self._tokens()['warning']}'>"
         if located.failed:
-            parts.append(tr("Rows without a location: {rows}").format(rows=self._row_list(located.failed)))
+            parts.append(tr("Rows without a location: {rows}").format(rows=self._row_list(located.failed)) + ".")
         if two and not self.det.sure:
             parts.append(warning + tr("Please check the columns: «{x}» is read as X (longitude or easting) and "
                                       "«{y}» as Y (latitude or northing). ↔ swaps them.").format(
