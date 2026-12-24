@@ -24,7 +24,16 @@ _AUTH = ((AUTH_NONE, "Anonymous (no sign-in)"), (AUTH_TOKEN, "User name and pass
 
 
 def _confirm_token_url(parent, e):
-    """Ask whether the password may go to a sign-in address that is not https, or on another server."""
+    """Ask whether the password may go to a sign-in address that is not https, or on another server - or the key or
+    token to a server the connection is not for."""
+    if "credentials" in e.problems:
+        box = QMessageBox(QMessageBox.Icon.Warning, tr("Confirm the server"),
+                          tr("This address is on the server {host}, which is not the server of this connection. It may "
+                             "come from a file or a project made by somebody else.").format(host=e.host) + "\n" +
+                          e.url + "\n\n" + tr("Send your sign-in (key or token) to {host}?").format(host=e.host),
+                          QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, parent)
+        box.setDefaultButton(QMessageBox.StandardButton.No)
+        return box.exec() == QMessageBox.StandardButton.Yes
     reasons = []
     if "insecure" in e.problems:
         reasons.append(tr("The address does not use https, so the password would travel unencrypted."))
@@ -46,9 +55,13 @@ def with_approval(parent, client, call):
         return call()
     except NeedsConfirmation as e:
         if not _confirm_token_url(parent, e):
-            raise RestError("The sign-in was cancelled: the password was not sent.") from e
-        client.approve_token_url(e.url)
-        return call()
+            raise RestError("The saved sign-in was not sent, and nothing was done." if "credentials" in e.problems
+                            else "The sign-in was cancelled: the password was not sent.") from e
+        if "credentials" in e.problems:
+            client.approve_host(e.url)
+        else:
+            client.approve_token_url(e.url)
+        return with_approval(parent, client, call)
 
 
 # ---- a connection ---------------------------------------------------------------------------------------------------
@@ -420,34 +433,54 @@ def take_offline_to_map(client, url, path, project=None, name=None, say=None, pa
     progress box and Cancel; a copy that holds edits not sent yet is never replaced (offline.take_offline refuses)."""
     def job(ctl):
         def progress(n):
-            ctl.say(tr("Downloading features… {n}").format(n=n))
             ctl.check()
+            ctl.say(tr("Downloading features… {n}").format(n=n))
         return offline.take_offline(client, url, path, progress=progress)
 
     try:
         table = with_approval(parent, client, lambda: run_in_thread(
-            parent, tr("Downloading the layer…"), job, title=tr("Take Offline")))
+            parent, tr("Downloading the layer…"), job, title=tr("Take Offline"), finish_step=True))
     except Cancelled:
         if say:
             say(tr("The download was cancelled. Nothing was changed."))
         return None
     except (RestError, offline.OfflineError) as e:
         if say:
-            say(tr("The layer could not be taken offline: {e}").format(e=tr(str(e))))
+            say(tr("The layer could not be taken offline: {e}").format(e=_why(e)))
         return None
     lyr = QgsVectorLayer(f"{path}|layername={table}", (name or table) + " " + tr("(offline)"), "ogr")
     meta = offline.offline_layers(path).get(table) or {}
-    idx = lyr.fields().indexOf(meta.get("oid_field", ""))
-    if idx >= 0:   # the server's object id links each feature to the service: not to be edited by hand
-        cfg = lyr.editFormConfig()
-        cfg.setReadOnly(idx, True)
-        lyr.setEditFormConfig(cfg)
+    cfg = lyr.editFormConfig()
+    for column in (meta.get("oid_field"), meta.get("gid_field")):
+        idx = lyr.fields().indexOf(column or "")
+        if idx >= 0:   # the server's ids link each feature to the service: not to be edited by hand
+            cfg.setReadOnly(idx, True)
+    lyr.setEditFormConfig(cfg)
     lyr.setCustomProperty(PROP_OFFLINE, url)
     (project or QgsProject.instance()).addMapLayer(lyr)
     if say:
         say(tr("{n} features copied. Edit the offline layer, then use Sync to send your edits back.")
             .format(n=lyr.featureCount()))
     return lyr
+
+
+def _why(e):
+    """The words of an error, translated."""
+    return e.text(tr) if isinstance(e, offline.OfflineError) else tr(str(e))
+
+
+def _ask_resend(parent, e):
+    """An earlier send may or may not have arrived -> offline.SEND, offline.HOLD or None (decide later)."""
+    box = QMessageBox(QMessageBox.Icon.Question, tr("Sync with the service"), e.text(tr), parent=parent)
+    hold = box.addButton(tr("Do not send them"), QMessageBox.ButtonRole.AcceptRole)
+    send = box.addButton(tr("Send them again"), QMessageBox.ButtonRole.DestructiveRole)
+    later = box.addButton(tr("Decide later"), QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(later)
+    box.setEscapeButton(later)
+    box.setInformativeText(tr("Do not send them: they stay in your copy, marked as not sent. Send them again: if they "
+                              "had arrived, the service will have them twice."))
+    box.exec()
+    return offline.HOLD if box.clickedButton() == hold else offline.SEND if box.clickedButton() == send else None
 
 
 # ---- sync -----------------------------------------------------------------------------------------------------------
@@ -468,8 +501,11 @@ class SyncDialog(QDialog):
         super().__init__(parent)
         self.path, self.table = path, table
         self.meta = offline.offline_layers(path)[table]
-        self.conn = conn or connections.load(self.meta.get("connection") or "") or \
-            connections.find_for_url(self.meta["url"])
+        named = connections.load(self.meta.get("connection") or "")
+        # the name and the address come from the file: a connection made for that server is preferred
+        if named is None or not (named.is_portal or Client(named).trusts(self.meta["url"])):
+            named = connections.find_for_url(self.meta["url"]) or named
+        self.conn = conn or named
         self.setWindowTitle(tr("Sync with the service"))
         self.setMinimumWidth(520)
         lay = QVBoxLayout(self)
@@ -494,44 +530,106 @@ class SyncDialog(QDialog):
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         self.go = bb.addButton(tr("Sync Now"), QDialogButtonBox.ButtonRole.ActionRole)
         self.go.clicked.connect(self.run)
+        self.keep = bb.addButton(tr("Keep my edits as a layer…"), QDialogButtonBox.ButtonRole.ActionRole)
+        self.keep.clicked.connect(lambda: self.keep_edits())
+        self.keep.setVisible(False)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
         self.refresh_counts()
 
     def refresh_counts(self):
-        p = offline.pending(self.path, self.table)
-        self.counts.setText(tr("Not sent yet: {a} added, {c} changed, {d} deleted.").format(
-            a=len(p.adds), c=len(p.updates), d=len(p.deletes)))
+        try:
+            p = offline.pending(self.path, self.table)
+        except offline.OfflineError as e:      # an old or damaged copy: nothing is sent, the work can be kept
+            self.counts.setText("")
+            self.result.setText(e.text(tr))
+            self.go.setEnabled(False)
+            self.keep.setVisible(True)
+            return None
+        text = tr("Not sent yet: {a} added, {c} changed, {d} deleted.").format(
+            a=len(p.adds), c=len(p.updates), d=len(p.deletes))
+        if p.held:
+            text += " " + tr("Kept here and not sent: {n}.").format(n=len(p.held))
+        self.counts.setText(text)
+        self.counts.setWordWrap(True)
         return p
+
+    def keep_edits(self, path=None):
+        """The features of this copy as they are now, in a new file that is an ordinary layer."""
+        if path is None:
+            stem = os.path.splitext(self.path)[0]
+            path, _ = QFileDialog.getSaveFileName(self, tr("Keep my edits as a layer…"), stem + "_edits.gpkg",
+                                                  "GeoPackage (*.gpkg)")
+            if not path:
+                return None
+        try:
+            path = offline.keep_as_layer(self.path, self.table, path)
+        except (offline.OfflineError, OSError, ValueError, RuntimeError) as e:
+            self.result.setText(_why(e))
+            return None
+        lyr = QgsVectorLayer(f"{path}|layername={self.table}", self.table + " " + tr("(my edits)"), "ogr")
+        QgsProject.instance().addMapLayer(lyr)
+        self.result.setText(tr("Your edits are in {file}, as an ordinary layer. Now download the layer again into a "
+                               "new file.").format(file=os.path.basename(path)))
+        return lyr
 
     def run(self):
         if self.conn is None:
             self.result.setText(tr("No saved connection for this service: add one in the ArcGIS services browser."))
             return None
-        policy = self.policy.checkedButton().property("policy")
-        client = Client(self.conn)
+        if not self.go.isEnabled():          # a second press while the first one runs
+            return None
+        self.go.setEnabled(False)
         try:
-            # sending edits cannot be stopped half way: the progress box has no Cancel button
-            rep = with_approval(self, client, lambda: run_in_thread(
-                self, tr("Sending your edits to the service…"),
-                lambda ctl: offline.sync(client, self.path, self.table, policy=policy), cancellable=False,
-                title=tr("Sync with the service")))
+            rep = self._run(self.policy.checkedButton().property("policy"), Client(self.conn))
+        except Cancelled:
+            self.result.setText(tr("Stopped. What was sent is recorded; the rest is still in your copy."))
+            rep = None
         except (RestError, offline.OfflineError) as e:
-            self.result.setText(tr("Sync failed: {e}").format(e=tr(str(e))))
+            self.result.setText(tr("Sync failed: {e}").format(e=_why(e)))
+            rep = None
+        finally:
+            self.go.setEnabled(True)
+        if rep is None:
+            self._reload()
             return None
         connections.remember_token(self.conn)
         lines = [rep.text(tr)]
         for fid, oid, why in rep.conflicts[:20]:
             lines.append("• " + tr("Object {oid}: {why}").format(oid=oid, why=tr(why)))
         for what, msg in rep.errors[:20]:
-            lines.append("• " + f"{what}: {msg}")
+            lines.append("• " + f"{what}: {tr(msg)}")
+        if rep.held:
+            lines.append(tr("Held back: another part of the same feature did not go, so these were not sent. They "
+                            "stay in your copy."))
         self.result.setText("\n".join(lines))
+        self._reload()
+        return rep
+
+    def _run(self, policy, client, unsure=None):
+        def job(ctl):
+            def progress(done, total):
+                ctl.check()      # between two requests: everything sent so far is already recorded
+                ctl.say(tr("Sending your edits… {done} of {total}").format(done=done, total=total))
+            return offline.sync(client, self.path, self.table, policy=policy, progress=progress, unsure=unsure)
+
+        try:
+            return with_approval(self, client, lambda: run_in_thread(
+                self, tr("Sending your edits to the service…"), job, title=tr("Sync with the service"),
+                finish_step=True))
+        except offline.Undecided as e:
+            answer = _ask_resend(self, e)
+            if answer is None:
+                raise
+            return self._run(policy, client, answer)
+
+    def _reload(self):
+        """The copy was rewritten: the map and the counts follow."""
         self.refresh_counts()
         for lyr in QgsProject.instance().mapLayers().values():
             if offline_source(lyr) == (self.path, self.table):
                 lyr.reload()
                 lyr.triggerRepaint()
-        return rep
 
 
 # ---- entry points for the ribbon ------------------------------------------------------------------------------------
