@@ -102,8 +102,12 @@ def _backup_rows(ctx):
         # ---- backup_restore -------------------------------------------------------------------------------------------
         lr = st.get("last_restore") or {}
         ref = lr.get("at") or st.get("first_backup")
-        if (jobs.get("restore") or {}).get("status") == "error":
-            rows.append(_could_not("backup_restore", "Restore test", jobs["restore"]))
+        rt = jobs.get("restore") or {}
+        if rt.get("status") == "error":
+            rows.append(_could_not("backup_restore", "Restore test", rt))
+        elif not lr.get("at") and rt.get("status") == "nothing" and rt.get("text") == "no field photos":
+            rows.append(_row("backup_restore", "Restore test", "na", tr(
+                "There are no field photos here, so there is no restore to test."), None))
         elif lr.get("at") and not lr.get("ok"):
             rows.append(_row("backup_restore", "Restore test", "bad", tr(
                 "A test restore did not match the originals ({n} file(s)). Check the backup disk."

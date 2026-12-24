@@ -337,6 +337,7 @@ class Outcome:
     def __init__(self):
         self.edits = {}
         self.extra = ""        # a remark added to the success message
+        self.note = ""         # a sentence the user reads after it
         self.skipped = 0
 
     def edit(self, layer):
@@ -424,7 +425,7 @@ def write(outcome, label, ctx, chord=0.01):
                 adds.append(QgsVectorLayerUtils.createFeature(lyr, pg, vals))
         renumber(lyr, adds)  # a split piece or a copy is a new feature: it gets its own number
         prepared.append((e, ups, adds))
-    n = 0
+    n, done = 0, []
     for e, ups, adds in prepared:
         lyr = e.layer
         lyr.beginEditCommand(label)
@@ -440,8 +441,12 @@ def write(outcome, label, ctx, chord=0.01):
             ok &= lyr.deleteFeatures(list(e.deletes))
         if not ok:
             lyr.destroyEditCommand()
+            for other in done:      # the layers before it go back too, so that nothing changed
+                other.undoStack().undo()
+                other.triggerRepaint()
             raise Refusal(tr("“{l}” refused the change; nothing was changed.").format(l=lyr.name()), "warning")
         lyr.endEditCommand()
+        done.append(lyr)
         lyr.triggerRepaint()
         n += len(set(ups) | set(e.attrs)) + len(adds) + len(e.deletes)
     return n
@@ -678,6 +683,9 @@ def _run_split_sketch(t, ctx, o, inputs):
             pieces = mg.split_by_line(g, blade)
             if pieces and len(pieces) > 1:
                 _add_pieces(out, lyr, f, pieces)
+                if QgsWkbTypes.isCurvedType(f.geometry().wkbType()) and \
+                        not any(QgsWkbTypes.isCurvedType(x.wkbType()) for x in pieces):
+                    out.note = tr("The arcs of the split features became short straight segments.")
     if not out.count():
         raise Refusal(tr("The line does not cross the selected features."), "info")
     return out

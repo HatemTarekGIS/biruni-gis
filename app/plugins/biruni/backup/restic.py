@@ -8,6 +8,7 @@ import collections
 import contextlib
 import json
 import os
+import re
 import subprocess
 import threading
 import time
@@ -247,8 +248,24 @@ class Restic:
             raise ResticError(p.returncode, self._scrub(_reason(text.splitlines())))
         return p.returncode == OK, self._scrub(_reason(text.splitlines()))
 
-    def restore(self, snap, include, target):
-        self.run(["restore", snap, "--target", target, "--include", include, "--verify"])
+    def restore(self, snap, folder, target):
+        """Bring one ``folder`` of the snapshot ("/C/a/b") back as ``target``\\C\\a\\b.
+
+        It is named as a part of the snapshot, not with --include: restic reads [ ] there as a pattern (and restores
+        nothing), and it also restores the folders above, which fails on Windows for anything below C:\\Users."""
+        folder = folder.rstrip("/")
+        parts = [x for x in folder.split("/") if x]
+        dst = os.path.join(target, *parts)
+        try:
+            self.run(["restore", f"{snap}:{folder}", "--target", dst, "--verify"])
+        except ResticError as e:
+            if e.code in (NO_REPO, LOCKED, WRONG_PASSWORD) or len(parts) < 2:
+                raise
+            parent, name = folder.rsplit("/", 1)      # a single file cannot be named that way: it is picked out
+            self.run(["restore", f"{snap}:{parent}", "--target", os.path.dirname(dst), "--include",
+                      "/" + re.sub(r"([\[*?])", r"[\1]", name), "--verify"])
+            if not os.path.isfile(dst):
+                raise e
 
     @contextlib.contextmanager
     def dump_tar(self, snap, folder):

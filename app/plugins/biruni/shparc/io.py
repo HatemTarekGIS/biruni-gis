@@ -113,17 +113,29 @@ def sidecar(path):
     return os.path.splitext(path)[0] + EXT
 
 
+def _read(side):
+    """The .crv file as {"format", "arcs": {mark: wkt}, "fields": {short: full}}, or {} when it cannot be trusted:
+    it comes with the data, so it may be cut, hand-edited or somebody else's file."""
+    try:
+        with open(side, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError, RecursionError):
+        return {}
+    if not isinstance(d, dict) or d.get("format") != FORMAT:
+        return {}
+    for key in ("arcs", "fields"):
+        part = d.get(key)
+        d[key] = {k: v for k, v in part.items() if isinstance(v, str)} if isinstance(part, dict) else {}
+    return d
+
+
 def remembers(path):
     """The shapefile at ``path`` has arcs kept beside it."""
     side = sidecar(path)
     if not path.lower().endswith(".shp") or not os.path.isfile(side):
         return False
-    try:
-        with open(side, encoding="utf-8") as f:
-            d = json.load(f)
-        return d.get("format") == FORMAT and bool(d.get("arcs") or d.get("fields"))
-    except (OSError, ValueError):
-        return False
+    d = _read(side)
+    return bool(d.get("arcs") or d.get("fields"))
 
 
 def _release(layer):
@@ -260,13 +272,9 @@ def restore(path, name=None):
     shp = QgsVectorLayer(path, name or os.path.splitext(os.path.basename(path))[0], "ogr")
     if not shp.isValid():
         return None, report
-    try:
-        with open(sidecar(path), encoding="utf-8") as f:
-            doc = json.load(f)
-    except (OSError, ValueError):
-        doc = {}
-    known = doc.get("arcs") or {} if doc.get("format") == FORMAT else {}
-    renamed = doc.get("fields") or {} if doc.get("format") == FORMAT else {}
+    doc = _read(sidecar(path))
+    known = doc.get("arcs") or {}
+    renamed = doc.get("fields") or {}
     fields = QgsFields()
     for fld in shp.fields():
         fld = QgsField(fld)
@@ -285,7 +293,8 @@ def restore(path, name=None):
             wkt = known.get(mark)
             if wkt:
                 true = QgsGeometry.fromWkt(wkt)
-                if not true.isNull():
+                # only a curved shape of the same kind can be what these short lines came from
+                if not true.isNull() and true.type() == g.type() and true.constGet().hasCurvedSegments():
                     g = true
                     used.add(mark)
                     report["restored"] += 1

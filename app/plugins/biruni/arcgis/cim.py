@@ -195,7 +195,10 @@ def translate_expression(expr, engine="Arcade"):
     guarded = False
     if engine == "arcade":
         src, guarded = _strip_guard(src)
-    if _COMPLEX.search(src):
+    # words and semicolons inside quotes or a field name are not code
+    code = re.sub(r'"(?:""|[^"])*"' if engine == "vbscript" else r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', '""', src)
+    code = _BRACKET_FIELD.sub("[]", code) if engine == "vbscript" else _ARCADE_FIELD.sub("$feature", code)
+    if _COMPLEX.search(code):
         return (fields[0] if fields else None), False, False
     out, i, n, has_str = [], 0, len(src), False
     while i < n:
@@ -784,7 +787,9 @@ class Converter:
         if band > layer.bandCount():
             band = 1
         if t == "CIMRasterRGBColorizer":
-            bands = [int(cz.get(k, i)) + 1 for i, k in enumerate(("redBandIndex", "greenBandIndex", "blueBandIndex"))]
+            keys = ("redBandIndex", "greenBandIndex", "blueBandIndex")
+            omitted = any(k in cz for k in keys)     # Pro leaves a zero out: a missing one of the three is band 1
+            bands = [int(cz.get(k, 0 if omitted else i)) + 1 for i, k in enumerate(keys)]
             if layer.bandCount() >= 3 and all(1 <= b <= layer.bandCount() for b in bands) and bands != [1, 2, 3]:
                 layer.setRenderer(QgsMultiBandColorRenderer(provider, *bands))
             return

@@ -7,12 +7,14 @@ import time
 
 from qgis.core import QgsApplication, QgsSettings
 from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout,
+from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout,
                                  QInputDialog, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QTabWidget,
                                  QVBoxLayout, QWidget)
 
 from .. import background
 from ..i18n import tr
+from ..ui_kit.dialogs import run_dialog
+from ..widgets import rtl_labels
 from . import SETTINGS, engine, offsite, results, schedule, secret, syncthing, tools
 
 KINDS = (("usb", "USB disk"), ("nas", "Network folder (NAS)"), ("folder", "Another folder"))
@@ -28,6 +30,47 @@ def _hint(text):
     lab.setWordWrap(True)
     lab.setStyleSheet(f"color:{TOKENS['dark' if dark else 'light']['text_dim']}")
     return lab
+
+
+class RestoreChooser(QDialog):
+    """A backup holds the photo folders, the archive, the keys and the folders the office added: any can come back."""
+
+    def __init__(self, parent, backups, photos):
+        super().__init__(parent)
+        self.setWindowTitle(tr("Restore"))
+        self.backups = {b["id"]: b for b in backups}
+        self.photos = os.path.normcase(os.path.abspath(photos)) if photos else ""
+        v = QVBoxLayout(self)
+        f = QFormLayout()
+        self.when, self.what = QComboBox(), QComboBox()
+        for b in backups:
+            self.when.addItem(b["time"][:16].replace("T", " "), b["id"])
+        f.addRow(tr("Backup made on"), self.when)
+        f.addRow(tr("What to restore"), self.what)
+        v.addLayout(f)
+        self.buttons = QDialogButtonBox()
+        ok = self.buttons.addButton(tr("Choose where to restore…"), QDialogButtonBox.ButtonRole.AcceptRole)
+        cancel = self.buttons.addButton(tr("Cancel"), QDialogButtonBox.ButtonRole.RejectRole)
+        ok.setDefault(True)
+        cancel.setAutoDefault(False)
+        self.buttons.accepted.connect(self.accept)
+        self.buttons.rejected.connect(self.reject)
+        v.addWidget(self.buttons)
+        self.when.currentIndexChanged.connect(self.fill)
+        self.fill()
+        rtl_labels(self)
+        self.resize(520, self.sizeHint().height())
+
+    def fill(self):
+        before = self.what.currentData()
+        self.what.clear()
+        self.what.addItem(tr("Everything in this backup"), "")
+        for p in self.backups[self.when.currentData()]["folders"]:
+            self.what.addItem(p, p)
+            if os.path.normcase(os.path.abspath(p)) == self.photos:
+                self.what.setCurrentIndex(self.what.count() - 1)
+        if before is not None and self.what.findData(before) >= 0:
+            self.what.setCurrentIndex(self.what.findData(before))
 
 
 class BackupDialog(QDialog):
@@ -212,8 +255,8 @@ class BackupDialog(QDialog):
             self.repo.setText(d)
 
     # ---- running jobs --------------------------------------------------------------------------------------------------
-    def _run(self, name, fn, say=None):
-        """``say(result)`` -> the line shown when it is done."""
+    def _run(self, name, fn, say=None, then=None):
+        """``say(result)`` -> the line shown when it is done; ``then(result)`` goes on from there."""
         if self.busy:
             return
         self.busy = True
@@ -232,6 +275,8 @@ class BackupDialog(QDialog):
                 self.refresh()
                 if say is not None:
                     self.status.setText(say(res))
+                if then is not None:
+                    then(res)
             self.fill_log()
 
         background.run(fn, done)
@@ -254,11 +299,27 @@ class BackupDialog(QDialog):
         self._run_job("restore", self._engine().run_restore_test)
 
     def restore(self):
+        eng = self._engine()
+        self._run(tr("Restore"), eng.list_backups, then=lambda res: self._restore_from(eng, res))
+
+    def _restore_from(self, eng, res):
+        if res.get("status") != "ok":
+            self.status.setText(results.sentence("recover", res))
+            return
+        chosen = self.choose_restore(res["backups"], eng.photos)
+        if chosen is None:
+            return
         target = QFileDialog.getExistingDirectory(self, tr("Restore…"), os.path.expanduser("~"))
         if not target:
             return
-        eng = self._engine()
-        self._run_job("recover", lambda: eng.restore_latest(target))
+        self._run_job("recover", lambda: eng.restore_latest(target, *chosen))
+
+    def choose_restore(self, backups, photos):
+        """Which backup and which of its folders: (snapshot id, folder or "" for all), or None."""
+        dlg = RestoreChooser(self, backups, photos)
+        if run_dialog(dlg) != QDialog.DialogCode.Accepted:
+            return None
+        return dlg.when.currentData(), dlg.what.currentData()
 
     def free_space(self):
         eng = self._engine()

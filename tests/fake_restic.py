@@ -8,6 +8,7 @@ Files whose name ends with .locked are "unreadable": backup still makes a snapsh
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import tarfile
@@ -117,9 +118,15 @@ def main(argv):
     if cmd == "restore":
         snap = rest[0]
         target = rest[rest.index("--target") + 1]
-        inc = rest[rest.index("--include") + 1]
-        src = os.path.join(snaps, snap, *inc.strip("/").split("/"))
-        dst = os.path.join(target, *inc.strip("/").split("/"))
+        snap, _sep, sub = snap.partition(":")      # <snapshot>:<folder inside it>
+        src = os.path.join(snaps, snap, *[x for x in sub.split("/") if x])
+        dst = target
+        if "--include" in rest:                    # one name, its pattern signs quoted
+            name = re.sub(r"\[(.)\]", r"\1", rest[rest.index("--include") + 1]).strip("/")
+            src, dst = os.path.join(src, name), os.path.join(target, name)
+        elif not os.path.isdir(src):
+            sys.stderr.write("Fatal: path not found\n")
+            return 1
         if os.path.isdir(src):
             shutil.copytree(src, dst, dirs_exist_ok=True)
         elif os.path.isfile(src):

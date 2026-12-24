@@ -21,6 +21,13 @@ from ..journal import append_line
 LEDGER_NAME = "copies.jsonl"
 PLACES = ("office", "mirror", "drive_mb", "r2", "backup", "archive", "gdrive")
 NON_MAILBOX_PLACES = ("office", "mirror", "backup", "archive", "gdrive")
+# kept beside a place, never counted themselves: where its copy went. A copy known only on the photos' own disk is not
+# a second copy; a ledger from before these notes has neither and counts as it did
+NOTES = ("archive_same", "archive_apart", "gdrive_same", "gdrive_apart")
+
+
+def _counted(places, names):
+    return sum(1 for p in names if places.get(p) and (places.get(p + "_apart") or not places.get(p + "_same")))
 
 
 def sha256_bytes(data):
@@ -119,7 +126,7 @@ class CopyLedger:
                         continue
                     if isinstance(r, dict) and isinstance(r.get("id"), str) and r["id"]:
                         places = r.get("places")
-                        places = {k: int(v) for k, v in places.items() if k in PLACES and v} if isinstance(places, dict) else {}
+                        places = {k: int(v) for k, v in places.items() if k in PLACES + NOTES and v} if isinstance(places, dict) else {}
                         prev = self.records.get(r["id"])
                         if prev is not None:
                             merged = dict(prev["places"])
@@ -154,7 +161,7 @@ class CopyLedger:
             if p and p not in to_mark:
                 to_mark.append(p)
         for p in to_mark:
-            if p not in PLACES:
+            if p not in PLACES + NOTES:
                 raise ValueError(f"unknown copy place: {p}")
         now_ms = int(time.time() * 1000)
         with self.lock:
@@ -190,7 +197,7 @@ class CopyLedger:
             r = self.records.get(item_id)
             if not r:
                 return 0
-            return sum(1 for p in PLACES if r["places"].get(p))
+            return _counted(r["places"], PLACES)
 
     def non_mailbox_count(self, item_id):
         """Verified non-mailbox copies (office, mirror, backup, archive). Drive mailbox may be trashed at >= 2."""
@@ -198,7 +205,7 @@ class CopyLedger:
             r = self.records.get(item_id)
             if not r:
                 return 0
-            return sum(1 for p in NON_MAILBOX_PLACES if r["places"].get(p))
+            return _counted(r["places"], NON_MAILBOX_PLACES)
 
     def receipt_info(self, item_id):
         """Return (count, hash_hex, h8) for `item_id`, preferring `ssha` over `sha`."""
@@ -206,7 +213,7 @@ class CopyLedger:
             r = self.records.get(item_id)
             if not r:
                 return 0, "", ""
-            c = sum(1 for p in PLACES if r["places"].get(p))
+            c = _counted(r["places"], PLACES)
             h = r.get("ssha") or r.get("sha") or ""
             return c, h, h[:8]
 

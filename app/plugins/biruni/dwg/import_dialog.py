@@ -52,13 +52,13 @@ class _ImportTask(QgsTask):
         self.on_done = on_done
         self.result = None
         self.error = None
+        self.feedback = QgsProcessingFeedback()
 
     def run(self):
         import processing
 
-        fb = QgsProcessingFeedback()
+        fb = self.feedback
         fb.progressChanged.connect(lambda p: self.setProgress(p))
-        self.taskTerminated.connect(fb.cancel)
         ctx = QgsProcessingContext()
         try:
             self.result = processing.run("biruni:cadtogis", self.params, context=ctx, feedback=fb)
@@ -68,10 +68,12 @@ class _ImportTask(QgsTask):
             return False
 
     def cancel(self):
+        self.feedback.cancel()      # the running import looks at this, not at the task
         super().cancel()
 
     def finished(self, ok):
-        self.on_done(ok, self.result, self.error, self.isCanceled())
+        written = bool(self.result and self.result.get("OUTPUT"))     # too late to cancel: say what happened
+        self.on_done(ok or written, self.result, self.error, self.isCanceled() and not written)
 
 
 class CadImportDialog(QDialog):
@@ -83,6 +85,7 @@ class CadImportDialog(QDialog):
         self._scan_task = None
         self._import_task = None
         self._layers_info = []
+        self._proposed_for = None
         self.output_path = None
         self.setObjectName("BiruniCadImport")
         self.setWindowTitle(tr("CAD to GIS — Choose CAD Layers"))
@@ -256,7 +259,9 @@ class CadImportDialog(QDialog):
         if not path or not os.path.exists(path):
             return
         self.path_edit.setText(path)
-        self.out_edit.setText(self._default_gpkg(path))
+        if path != self._proposed_for or not self.out_edit.text().strip():      # not on a new encoding
+            self.out_edit.setText(self._default_gpkg(path))
+            self._proposed_for = path
         enc = self.enc_combo.currentData() or ""
         if synchronous:
             try:
@@ -441,6 +446,7 @@ class SaveDxfDialog(QDialog):
         super().__init__(parent or (plugin.iface.mainWindow() if plugin and hasattr(plugin, "iface") else None))
         self.plugin = plugin
         self.saved_path = None
+        self._confirmed = None       # a path the file window has already asked about
         self.setObjectName("BiruniSaveDxf")
         self.setWindowTitle(tr("Save Layers as DXF"))
         self.resize(560, 470)
@@ -530,6 +536,7 @@ class SaveDxfDialog(QDialog):
             if not path.lower().endswith(".dxf"):
                 path += ".dxf"
             self.out_edit.setText(path)
+            self._confirmed = path
 
     def chosen_layers(self):
         out = []
@@ -550,6 +557,10 @@ class SaveDxfDialog(QDialog):
             return
         if not path.lower().endswith(".dxf"):
             path += ".dxf"
+        if os.path.exists(path) and path != self._confirmed and QMessageBox.question(
+                self, APP_NAME, tr("«{f}» already exists. Replace it?").format(
+                    f=os.path.basename(path))) != QMessageBox.StandardButton.Yes:
+            return
         ui._remember(path)
         try:
             ui.export_layers_dxf(layers, path, crs=self.crs_widget.crs(),

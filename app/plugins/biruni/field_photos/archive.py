@@ -27,7 +27,7 @@ from ..safe_write import read_marker, write_small
 from .archive_index import DAMAGED, JOB_MARKER, LAYOUT, LOCKED, marker_job_id, read_rows, workbook_job_id, write_row
 from .archive_xlsx import DIR_QUALITY_KEYS, dir_quality_fields, index_entry
 from .capture import clean_cap, clean_schema, schema_key, tree
-from .copies import CopyLedger, sha256_file
+from .copies import CopyLedger, different_volume, sha256_file
 
 ARCHIVE_SETTING_KEY = "biruni/field-photos/archive-root"
 DEFAULT_ARCHIVE_DIRNAME = "أرشيف بيروني"
@@ -334,6 +334,15 @@ class _JobFiles:
         taken.add(os.path.normcase(name))
         return os.path.join(target_dir, name)
 
+    def _drop_empty(self, folder):
+        """The folders a moved file leaves empty, up to the job's own (rmdir takes nothing that holds anything)."""
+        while os.path.normcase(folder) != os.path.normcase(self.job_dir):
+            try:
+                os.rmdir(folder)
+            except OSError:
+                return
+            folder = os.path.dirname(folder)
+
     def put(self, pid, src, sha, target_dir, stem, number):
         """The photo `pid` (the file `src`, whose hash is `sha`) into `target_dir`. -> (path, copied now)"""
         os.makedirs(target_dir, exist_ok=True)
@@ -349,6 +358,10 @@ class _JobFiles:
             if here:
                 dst, dst_sha = here[0], sha
                 self.loose[sha].remove(dst)
+            elif old and sha256_file(old) == sha:      # its section or floor was renamed: the file moves with it
+                dst, dst_sha = self._free(target_dir, stem, number), sha
+                os.replace(old, dst)
+                self._drop_empty(os.path.dirname(old))
             else:
                 dst, dst_sha = self._free(target_dir, stem, number), ""
         copied, sha = _copy_verified(src, dst, expected_sha=sha, dst_sha=dst_sha)
@@ -547,6 +560,7 @@ def build_job_archive(
     copied_count = 0
     reused_count = 0
     files = _JobFiles(job_dir)
+    apart = "archive_apart" if different_volume(store_folder, job_dir) else "archive_same"
     hashes = {}
     kept_ids, changed_ids, missing_ids = [], [], []
 
@@ -587,7 +601,7 @@ def build_job_archive(
             reused_count += 1
         # Mark CopyLedger 'archive' ONLY after the copy is re-hashed and verified; a preview is not a copy of the photo
         if pid and good and not rec.get("preview"):
-            ledger.mark(pid, "archive", sha=want, ssha=str(rec.get("ssha") or ""))
+            ledger.mark(pid, "archive", sha=want, ssha=str(rec.get("ssha") or ""), places=(apart,))
         if pid in model_photo_by_id and source != src:
             model_photo_by_id[pid]["photo_path"] = dst          # the report shows the good copy
         hashes[dst if source != src else src] = want
@@ -748,7 +762,17 @@ def build_job_archive(
         write_small(os.path.join(job_dir, JOB_MARKER), json.dumps(marker, ensure_ascii=False))
     index_result = write_row(index_path, index_row)
 
+    older = []
+    with os.scandir(archive_root) as entries:
+        for d in entries:
+            if d.is_dir() and os.path.normcase(d.path) != os.path.normcase(job_dir):
+                m = read_marker(d.path, JOB_MARKER)
+                if m is not None and marker_job_id(json.dumps(m)) == job["id"]:
+                    older.append(d.name)
+
     return {
+        "older_folders": sorted(older),
+        "numbered": bool(str((job.get("data") or {}).get("job_no") or "").strip()),
         "job_id": job["id"],
         "job_no": job_no,
         "title": title,
@@ -777,6 +801,9 @@ def archive_notes(res):
     if res.get("own_folder"):
         out.append((tr("Another job has the same number and title, so this one has its own folder: {folder}").format(
             folder=os.path.basename(res["job_dir"])), False))
+    if res.get("older_folders"):
+        out.append((tr("This job also has a folder under an earlier name, left as it is: {folder}").format(
+            folder="، ".join(res["older_folders"][:3])), False))
     name = os.path.basename(res.get("index_written") or "")
     state = res.get("index_state")
     if state in (DAMAGED, LAYOUT, LOCKED) and not name:

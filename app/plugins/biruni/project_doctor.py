@@ -241,7 +241,7 @@ def _same_dataset(path, target):
         return True
     sa, ea = os.path.splitext(a)
     sb, eb = os.path.splitext(b)
-    shp = {".shp", ".shx", ".dbf", ".prj", ".cpg", ".qix"}
+    shp = {".shp", ".shx", ".dbf", ".prj", ".cpg", ".qix", ".crv"}
     return ea in shp and eb in shp and sa == sb
 
 

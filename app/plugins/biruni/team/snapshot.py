@@ -77,7 +77,7 @@ def sanitize(layer):
     layer.setMapTipTemplate("")
 
 
-SIDECARS = (".shp", ".shx", ".dbf", ".prj", ".cpg", ".qix", ".sbn", ".sbx", ".qmd", ".qml",
+SIDECARS = (".shp", ".shx", ".dbf", ".prj", ".cpg", ".qix", ".sbn", ".sbx", ".crv", ".qmd", ".qml",
             ".tfw", ".tifw", ".jgw", ".pgw", ".aux.xml", ".ovr", ".prj")
 
 

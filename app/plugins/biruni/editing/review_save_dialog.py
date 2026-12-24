@@ -54,6 +54,7 @@ class ReviewDialog(QDialog):
         self.rest.addItem(tr("keep them as unsaved edits"), "keep")
         self.rest.addItem(tr("discard them"), "drop")
         row.addWidget(self.rest)
+        self.rest.currentIndexChanged.connect(lambda _i: self._count() if hasattr(self, "save_btn") else None)
         row.addStretch(1)
         v.addLayout(row)
         bb = QDialogButtonBox()
@@ -151,6 +152,12 @@ class ReviewDialog(QDialog):
     def save(self):
         keep = self.ticked()
         rest = self.rest.currentData()
+        dropped = len(self.items) - len(keep)
+        if rest == "drop" and dropped and QMessageBox.question(
+                self, APP_NAME, tr("Discard {n} unticked change(s)? They cannot be brought back.").format(n=dropped),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+            return
         saved = left = 0
         problems = []
         for lyr in {c.layer for c in self.items.values()}:

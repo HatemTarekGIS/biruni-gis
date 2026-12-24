@@ -78,12 +78,36 @@ class Scheduler:
         if self.running:
             return None
         cfg = engine.config(self.get)
-        present = engine.target_present(cfg["repo"]) if cfg["repo"] else False
-        jobs = due(engine.load_state(self.cert), cfg, self.now(), present)
-        if cfg["enabled"] and cfg["repo"] and not present:
-            eng = self.factory()
-            eng.run_backup()          # records the deferral (no process is started)
+        if not cfg["enabled"] or not cfg["repo"]:
             return None
+        started = []
+
+        def probed(present, err):
+            self.running = None
+            if err is None:
+                started.append(self._start(cfg, present))
+
+        # a network disk that is off can take long to say so: it is asked off the window's thread
+        self.running = "probe"
+        self._runner()(lambda: engine.target_present(cfg["repo"]), probed)
+        return started[0] if started else None
+
+    def _runner(self):
+        if self.runner is not None:
+            return self.runner
+        from .. import background
+
+        return background.run
+
+    def _start(self, cfg, present):
+        from . import engine
+
+        if not present:
+            self.running = "backup"
+            # records the deferral (no process is started)
+            self._runner()(self.factory().run_backup, lambda _r, _e: setattr(self, "running", None))
+            return None
+        jobs = due(engine.load_state(self.cert), cfg, self.now(), present)
         jobs = [j for j in jobs if self.now() - self.tried.get(j, -1e12) >= RETRY_S]   # a failing job is not hammered
         if not jobs:
             return None
@@ -100,12 +124,7 @@ class Scheduler:
             if self.on_result is not None:
                 self.on_result(job, res, err)
 
-        runner = self.runner
-        if runner is None:
-            from .. import background
-
-            runner = background.run
-        runner(fn, done)
+        self._runner()(fn, done)
         return job
 
 

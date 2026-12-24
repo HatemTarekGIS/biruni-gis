@@ -217,6 +217,9 @@ def facts(item, project_crs_name=""):
             out.append(tr("This file does not exist (any more)."))
         elif note == "folder":
             out.append(tr("No map data found in this folder."))
+        elif note == "missing shx":
+            out.append(tr("The .shx file of this shapefile is missing, so it cannot be opened. Copy it back from "
+                          "where the shapefile came from."))
         elif note == "empty archive":
             out.append(tr("Nothing that can be read was found inside."))
         else:
@@ -246,6 +249,9 @@ def facts(item, project_crs_name=""):
             out.append(tr("{n} points").format(n=format_number(n, 0)))
         else:
             out.append(tr("1 feature") if n == 1 else tr("{n} features").format(n=format_number(n, 0)))
+    if item.get("readable_rows") is not None:
+        out.append(tr("damaged: only {m} of {n} can be read").format(m=format_number(item["readable_rows"], 0),
+                                                                    n=format_number(item["count"], 0)))
     if item.get("pixels"):
         w, h = item["pixels"]
         out.append(tr("{w} × {h} pixels").format(w=format_number(w, 0), h=format_number(h, 0)))
