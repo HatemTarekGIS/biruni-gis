@@ -342,7 +342,10 @@ class HijriDates(BiruniAlgorithm):
         while fields.indexOf(new_name) >= 0:
             new_name += "_"
         fields.append(QgsField(new_name, QMetaType.Type.QDate if to_greg else QMetaType.Type.QString))
-        fields.append(QgsField(f"{new_name[:8]}_ok", QMetaType.Type.QString))
+        ok_name, k = f"{new_name[:8]}_ok", 2
+        while fields.indexOf(ok_name) >= 0:         # hijri_date_a and hijri_date_b give the same short name
+            ok_name, k = f"{new_name[:6]}{k}_ok", k + 1
+        fields.append(QgsField(ok_name, QMetaType.Type.QString))
         sink, sink_id = self.parameterAsSink(parameters, self.OUTPUT, context, fields, source.wkbType(),
                                              source.sourceCrs())
         done = failed = approx = 0

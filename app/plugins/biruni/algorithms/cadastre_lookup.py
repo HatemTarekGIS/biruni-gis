@@ -69,7 +69,12 @@ class Parcel:
 def parse_geojson(data, crs="EPSG:4326"):
     """[(QgsGeometry, properties)] of a GeoJSON FeatureCollection (bytes, str or dict)."""
     if isinstance(data, (bytes, str)):
-        data = json.loads(data)
+        try:
+            data = json.loads(data)
+        except ValueError as e:         # a maintenance or sign-in page instead of the answer
+            raise CadastreError(tr("The cadastre service did not answer with data. Try again later.")) from e
+    if not isinstance(data, dict):
+        raise CadastreError(tr("The cadastre service did not answer with data. Try again later."))
     out = []
     for f in data.get("features") or []:
         g = f.get("geometry")

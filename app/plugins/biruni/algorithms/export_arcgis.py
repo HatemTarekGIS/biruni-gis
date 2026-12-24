@@ -51,6 +51,10 @@ class ExportToArcGISPro(BiruniAlgorithm):
         path = self.parameterAsFileOutput(parameters, self.OUTPUT, context)
         if os.path.splitext(path)[1].lower() != ext:
             path = os.path.splitext(path)[0] + ext
+            if os.path.exists(path):        # the save window asked about another name, not about this one
+                raise QgsProcessingException(tr("{p} already exists, and the chosen format has that ending. Choose it "
+                                                "as the output file to replace it, or give another name. Nothing was "
+                                                "changed.").format(p=path))
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         try:
             if ext == ".aprx":

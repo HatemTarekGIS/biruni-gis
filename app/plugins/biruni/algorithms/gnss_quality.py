@@ -111,6 +111,10 @@ def fix_class(value):
     return "unknown"
 
 
+CELL_UNITS = {"mm": 0.001, "cm": 0.01, "m": 1.0, "مم": 0.001, "ملم": 0.001, "سم": 0.01, "م": 1.0, "متر": 1.0,
+              "ft": 0.3048, "in": 0.0254}
+
+
 def to_metres(value, field_name=""):
     """An accuracy cell as metres; centimetre/millimetre columns are recognised by name."""
     if value is None or value == "":
@@ -127,10 +131,13 @@ def to_metres(value, field_name=""):
         except ValueError:
             v = None
     if v is None:
-        m = re.search(r"-?\d+(?:\.\d+)?", text)
+        m = re.search(r"(-?\d+(?:\.\d+)?)\s*([^\d\s()\[\]±,;]*)", text)
         if not m:
             return None
-        v = float(m.group())
+        v = float(m.group(1))
+        unit = CELL_UNITS.get(m.group(2).lower().rstrip("."))
+        if unit:                        # the cell says its own unit: it counts over the column's name
+            return v * unit
     k = key(field_name)
     if k.endswith("mm") or "(mm)" in (field_name or "").lower():
         return v / 1000
@@ -275,6 +282,10 @@ class GnssQuality(BiruniAlgorithm):
                 if role == "h_acc":
                     roles.pop("e_acc", None)
                     roles.pop("n_acc", None)
+        column = roles.pop("antenna", None)     # never subtracted per point: not listed as used
+        if column:
+            feedback.pushWarning(tr("The antenna height column {f} is not applied: type the antenna height in its box "
+                                    "if the heights still need it subtracted.").format(f=column))
         found = ", ".join(f"{r}={n}" for r, n in roles.items())
         feedback.pushInfo(tr("Columns used: {c}").format(c=found or tr("none found")))
         if not any(r in roles for r in ("h_acc", "e_acc", "v_acc", "fix", "pdop", "sats")):
@@ -307,6 +318,10 @@ class GnssQuality(BiruniAlgorithm):
                     feedback.pushWarning(tr("Could not open EGM2008 geoid grid at {p}.").format(p=path))
             elif err:
                 feedback.pushWarning(tr("EGM2008 geoid was not applied: {e}").format(e=err))
+
+        if antenna and geoid is None:
+            feedback.pushWarning(tr("The antenna height was not applied: it is subtracted only when a geoid model "
+                                    "computes the orthometric height."))
 
         xf = None
         if geoid is not None:
