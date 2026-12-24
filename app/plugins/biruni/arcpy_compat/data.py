@@ -32,7 +32,7 @@ RASTER_EXT = {".tif", ".tiff", ".img", ".jpg", ".jpeg", ".png", ".asc", ".bil", 
               ".ecw", ".bmp", ".gif", ".nc", ".hdf", ".dt0", ".dt1", ".dt2", ".flt", ".sdat", ".rst", ".bip",
               ".bsq", ".grd", ".hgt", ".xyz"}
 SHP_SIDECARS = (".shp", ".shx", ".dbf", ".prj", ".cpg", ".sbn", ".sbx", ".qix", ".fbn", ".fbx", ".ain", ".aih",
-                ".atx", ".ixs", ".mxs", ".shp.xml", ".qmd", ".fix")
+                ".atx", ".ixs", ".mxs", ".shp.xml", ".qmd", ".fix", ".crv")
 
 GEOM_TYPES = {"POINT": ogr.wkbPoint, "MULTIPOINT": ogr.wkbMultiPoint, "POLYLINE": ogr.wkbLineString,
               "LINE": ogr.wkbLineString, "POLYGON": ogr.wkbPolygon, "MULTIPATCH": None}

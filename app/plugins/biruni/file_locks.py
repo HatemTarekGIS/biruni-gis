@@ -74,7 +74,7 @@ def dataset_files(path):
     folder, name = os.path.split(path)
     stem, ext = os.path.splitext(name)
     ext = ext.lower()
-    if ext in (".shp", ".shx", ".dbf", ".prj", ".cpg", ".qix", ".sbn", ".sbx"):
+    if ext in (".shp", ".shx", ".dbf", ".prj", ".cpg", ".qix", ".sbn", ".sbx", ".crv"):
         files = [f for f in glob.glob(os.path.join(glob.escape(folder), glob.escape(stem) + ".*"))
                  if os.path.splitext(f)[0].lower() == os.path.join(folder, stem).lower()]
         return sorted(set(files + ([path] if os.path.exists(path) else [])))

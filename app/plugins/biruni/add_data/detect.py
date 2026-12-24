@@ -322,6 +322,42 @@ def raster_kind(path, bands, dtype):
     return "image"
 
 
+def _cut_short(path):
+    """A .shp or .dbf shorter than its own header says (True also when the header cannot be read)."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(32)
+        if ext_of(path) == ".shp":
+            need = int.from_bytes(head[24:28], "big") * 2
+        else:
+            need = int.from_bytes(head[8:10], "little") + int.from_bytes(head[4:8], "little") \
+                * int.from_bytes(head[10:12], "little")
+        return len(head) < 32 or os.path.getsize(path) < need
+    except OSError:
+        return False
+
+
+def readable_rows(dataset, layer, total):
+    """How many of the ``total`` rows the file announces can really be read, or None when nothing is wrong. The
+    engine opens a cut file, reports the announced count and only complains row by row."""
+    gdal, _ogr, _osr = _gdal()
+    with _raising():
+        try:
+            ds = gdal.OpenEx(dataset, gdal.OF_VECTOR | gdal.OF_READONLY)
+            lyr = ds.GetLayerByName(layer) or ds.GetLayer(0)
+        except (RuntimeError, AttributeError):
+            return None
+        good = bad = 0
+        while good + bad <= total:
+            try:
+                if lyr.GetNextFeature() is None:
+                    break
+                good += 1
+            except RuntimeError:
+                bad += 1
+    return good if bad or good < total else None
+
+
 def detect_with_engine(source, path, query_path=None, container=""):
     """Items for every layer the engine finds in a file (or File Geodatabase / archive)."""
     from qgis.core import Qgis, QgsProviderRegistry
@@ -388,6 +424,13 @@ def detect_with_engine(source, path, query_path=None, container=""):
             if names.count(inner) > 1 and it.get("geometry"):  # one table split by geometry (DXF, GeoJSON …)
                 it["name"] = f"{it['name']} {_geom_word(it.get('cad_kind') or it.get('gps_kind') or kind)}"
             it["kind"] = kind
+            if provider == "ogr" and count and size is not None and size < COUNT_MAX_BYTES and not container:
+                stem = os.path.splitext(path)[0]
+                if e == ".gdb" or (e in (".shp", ".dbf") and
+                                   any(_cut_short(stem + x) for x in (".shp", ".dbf") if os.path.isfile(stem + x))):
+                    rows = readable_rows(uri.split("|")[0], inner, count)
+                    if rows is not None:
+                        it["readable_rows"] = rows
             if provider == "ogr" and kind not in ("table", "spreadsheet"):
                 dataset = uri.split("|")[0]
                 if dataset not in facts:
@@ -758,4 +801,6 @@ def detect(source, project_crs=""):
         return items
     if e in ARCHIVE_EXT:
         return [_item(source, path, kind="archive", size=dataset_size(path), note="empty archive")]
+    if e == ".shp" and not any(os.path.isfile(os.path.splitext(path)[0] + x) for x in (".shx", ".SHX")):
+        return [unknown(source, path, note="missing shx")]
     return [unknown(source, path)]
