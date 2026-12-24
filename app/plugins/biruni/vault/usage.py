@@ -1,9 +1,11 @@
 """Where a file is used in the project (layers, layouts, map themes, Map Stops), and renaming / deleting files
 safely (a shapefile is renamed or deleted with all its parts; its seal follows it)."""
 import os
+import shutil
 
 from qgis.core import QgsLayoutItemMap, QgsProject, QgsProviderRegistry
 
+from .. import safe_write
 from .kinds import SEAL_SUFFIXES
 from .scan import sidecars
 
@@ -107,32 +109,37 @@ def rename_dataset(path, new_stem):
     for _src, dst in moves:
         if os.path.exists(dst):
             raise FileExistsError(dst)
-    for src, dst in moves:
-        os.rename(src, dst)
+    safe_write._swap(moves, {})          # all or nothing: a part that is held puts the others back
     return os.path.join(folder, new_stem + ext)
 
 
+class NoRecycleBin(OSError):
+    """A file cannot go to the Recycle Bin (network or removable drive, or held by a program). Nothing of it was
+    removed; ``files``: what is still there."""
+
+    def __init__(self, files):
+        super().__init__(files[0])
+        self.files = files
+
+
 def delete_dataset(path, trash=True):
-    """Moves a dataset with all its parts to the Recycle Bin (deletes it where there is none, or when trash is
-    False). Returns the files."""
+    """Moves a dataset with all its parts to the Recycle Bin; ``trash=False`` deletes them for good, which only the
+    user may ask for: where the Bin cannot take a file, NoRecycleBin is raised instead. Returns the files."""
     from qgis.PyQt.QtCore import QFile
 
     files = parts_of(path)
-    for f in files:
-        if not os.path.exists(f):
-            continue
-        ok = False
+    there = [f for f in files if os.path.exists(f)]
+    for i, f in enumerate(there):
         if trash:
             try:
                 res = QFile.moveToTrash(f)
                 ok = bool(res[0] if isinstance(res, tuple) else res)
             except Exception:  # noqa: BLE001
                 ok = False
-        if not ok and os.path.exists(f):
-            if os.path.isdir(f):
-                import shutil
-
-                shutil.rmtree(f)
-            else:
-                os.remove(f)
+            if not ok and os.path.exists(f):
+                raise NoRecycleBin(there[i:])
+        elif os.path.isdir(f):
+            shutil.rmtree(f)
+        else:
+            os.remove(f)
     return files

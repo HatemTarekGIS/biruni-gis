@@ -1990,19 +1990,35 @@ class VaultDock(QDockWidget):
         return new
 
     def delete(self, e, ask=True, trash=True):
-        from .usage import delete_dataset, parts_of
+        from .usage import NoRecycleBin, delete_dataset, parts_of
 
         if layers_of(e.path):
             self._say(tr("«{name}» is on the map: remove it from the map before deleting the file.").format(
                 name=e.title), warn=True)
             return None
         parts = parts_of(e.path)
+        def names(files):
+            shown = "\n".join("\u200e" + os.path.basename(f) for f in files[:12])
+            return shown + ("\n…" if len(files) > 12 else "")
+
+        yes, no = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No
         if ask and QMessageBox.question(
                 self, tr("Delete"), tr("Move «{name}» to the Recycle Bin? ({n} files)").format(
-                    name=e.title, n=len(parts))) != QMessageBox.StandardButton.Yes:
+                    name=e.title, n=len(parts)) + "\n\n" + names(parts), yes | no, no) != yes:
             return None
         try:
-            gone = delete_dataset(e.path, trash=trash)
+            try:
+                gone = delete_dataset(e.path, trash=trash)
+            except NoRecycleBin as err:
+                if not ask or QMessageBox.question(self, tr("Delete"), tr(
+                        "These files cannot be moved to the Recycle Bin (a network or removable drive, or a file "
+                        "that is open). Delete them permanently? This cannot be undone.") + "\n\n" + names(err.files),
+                        yes | no, no) != yes:
+                    self._say(tr("«{name}» could not be deleted.").format(name=e.title), warn=True)
+                    self.rescan()
+                    return None
+                gone = parts
+                delete_dataset(e.path, trash=False)
         except OSError:
             self._say(tr("«{name}» could not be deleted.").format(name=e.title), warn=True)
             return None

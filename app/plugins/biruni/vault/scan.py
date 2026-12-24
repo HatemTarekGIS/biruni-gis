@@ -4,7 +4,8 @@ import datetime
 import hashlib
 import os
 
-from .kinds import DATA_KINDS, IMAGE_EXT, SEAL_SUFFIXES, SIDECAR_EXT, file_kind
+from .. import safe_write
+from .kinds import DATA_KINDS, IMAGE_EXT, file_kind
 
 SKIP_DIRS = {"__pycache__", ".git", ".svn", "node_modules", "cache", ".cache", "$recycle.bin", "system volume information"}
 MAX_FILES = 4000
@@ -21,26 +22,39 @@ def _gdal():
     return gdal, ogr, osr
 
 
+# The companion files of each file type, by name (L15-05: "everything with the same stem" took a shapefile's table
+# and coordinate system away with a picture). After the stem: "a.tfw". After the whole name: "a.tif.aux.xml".
+_OF_STEM = {
+    ".shp": [e for e in safe_write.SHAPEFILE if e != ".shp"] + [".qmd"],
+    ".tif": [".tfw", ".tifw", ".ovr", ".msk"], ".tiff": [".tfw", ".tifw", ".ovr", ".msk"],
+    ".jpg": [".jgw", ".jpgw"], ".jpeg": [".jgw", ".jpgw"], ".png": [".pgw", ".pngw"],
+    ".img": [".rrd", ".ige"], ".mif": [".mid"], ".tab": [".dat", ".map", ".id", ".ind"], ".csv": [".csvt"],
+}
+# these two can belong to any picture of the same stem: taken only when there is no other one
+_SHARED = {".tif": [".prj", ".wld"], ".tiff": [".prj", ".wld"], ".jpg": [".prj", ".wld"], ".jpeg": [".prj", ".wld"],
+           ".png": [".prj", ".wld"], ".img": [".prj"]}
+
+
 def sidecars(path):
     """The files a dataset is made of (a shapefile is several files; a seal is not part of it)."""
-    base, ext = os.path.splitext(path)
     folder = os.path.dirname(path) or "."
-    if ext.lower() not in (".shp", ".tif", ".tiff", ".jpg", ".png", ".img", ".mif", ".tab"):
-        return [path]
-    stem = os.path.basename(base).lower()
     name = os.path.basename(path).lower()
-    out = []
+    stem, ext = os.path.splitext(name)
     try:
-        for f in os.listdir(folder):
-            low = f.lower()
-            if low.endswith(SEAL_SUFFIXES):
-                continue
-            s, e = os.path.splitext(low)
-            if low == name or low.startswith(name + ".") or (s == stem and (e in SIDECAR_EXT or e == ".dbf")):
-                out.append(os.path.join(folder, f))
+        here = {f.lower(): f for f in os.listdir(folder)}
     except OSError:
         return [path]
-    return out or [path]
+    want = [name] + [stem + e for e in _OF_STEM.get(ext, ())]
+    if ext in safe_write.SQLITE_EXT:
+        want += [name + e for e in safe_write.SQLITE]
+    else:
+        want += [name + ".aux.xml"]
+    if ext in (".tif", ".tiff", ".jpg", ".jpeg", ".png", ".img"):
+        want += [name + ".ovr", name + ".msk"]
+    others = [stem + e for e in (".shp", ".tif", ".tiff", ".jpg", ".jpeg", ".png", ".img", ".mif", ".tab") if e != ext]
+    if not any(o in here for o in others):
+        want += [stem + e for e in _SHARED.get(ext, ())]
+    return [os.path.join(folder, here[n]) for n in dict.fromkeys(want) if n in here] or [path]
 
 
 def dataset_size(path):
