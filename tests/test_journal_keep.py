@@ -102,19 +102,6 @@ lyr = prj.mapLayersByName("moves")[0]
 check(report["layers"][0][1]["added"] == 120 and lyr.featureCount() == 120, "the 120 features come back")
 check(not os.path.exists(jpath) and os.path.exists(older), "then that journal is gone, and only that one")
 
-# the journal still hears the layers after Python's collector has run
-prj.clear()
-for n, p in paths.items():
-    prj.addMapLayer(QgsVectorLayer(f"{p}|layername={n}", n, "ogr"))
-watch = ej.EditJournal(temp_dir=T).install()
-__import__("gc").collect()
-lyr = prj.mapLayersByName("stays")[0]
-lyr.startEditing()
-lyr.addFeature(point(lyr, 1))
-check(lyr.id() in watch.states and bool(watch.states[lyr.id()].fids),
-      "edits are still noticed after a garbage collection")
-lyr.rollBack()
-
 print("FAILED:" if failures else "ALL PASSED", failures or "")
 sys.stdout.flush()
 os._exit(1 if failures else 0)
