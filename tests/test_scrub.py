@@ -261,6 +261,88 @@ check(len(b) == len(pdf) and WHO.encode() not in b and b"Plan 12" in b, "PDF: au
 sx = int(re.search(rb"startxref\s+(\d+)", b).group(1))
 check(b[sx:sx + 4] == b"xref" and all(b[o:o + 1].isdigit() for o in offs), "PDF: the cross-reference table still points right")
 
+# ---- ordinary words, labels and tags are data (L29-01, L29-02) ----------------------------------
+import xml.etree.ElementTree as ET  # noqa: E402
+
+for who in ("User", "Name", "Ali"):
+    kml = f"""<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Superuser road, Alignment A</name>
+<Style id="s"><IconStyle><Icon><href>C:\\Users\\{who}\\icons\\pin.png</href></Icon></IconStyle></Style>
+<Placemark><name>Ali Street username</name><description>see C:\\a\\b.txt then 3/4 of parcels</description>
+<ExtendedData><Data name="user_id"><value>Block A:\\P500 m2</value></Data></ExtendedData>
+<Point><coordinates>46.7,24.7</coordinates></Point></Placemark></Document></kml>"""
+    p = os.path.join(tmp, f"words_{who}.kml")
+    with open(p, "w", encoding="utf-8") as fh:
+        fh.write(kml)
+    core.scrub_file(p, None, {"names": [who]})
+    t = open(p, encoding="utf-8").read()
+    try:
+        root_ = ET.fromstring(t.encode("utf-8"))
+        texts = [e.text for e in root_.iter()]
+    except ET.ParseError as ex:
+        texts, root_ = [str(ex)], None
+    check(root_ is not None and "pin.png" in texts and "Superuser road, Alignment A" in texts
+          and "Ali Street username" in texts and 'name="user_id"' in t,
+          f"KML, account {who}: still XML, names and tags untouched, the icon's folder gone")
+    check("see C:\\a\\b.txt then 3/4 of parcels" in texts and "Block A:\\P500 m2" in texts,
+          f"KML, account {who}: a description and a value are data, left as they are")
+
+pairs = ["0", "SECTION", "2", "HEADER", "9", "$ACADVER", "1", "AC1015", "0", "ENDSEC", "0", "SECTION", "2", "ENTITIES",
+         "0", "MTEXT", "8", "0", "10", "1.0", "20", "1.0", "40", "1.0", "1", "Block A:\\P500 m2",
+         "0", "TEXT", "8", "0", "10", "1.0", "20", "1.0", "40", "1.0", "1", "see C:\\a\\b.txt then 3/4",
+         "1001", "ACAD", "1000", "Ali Hassan", "1000", "C:\\Users\\Ali\\x\\base.dwg",
+         "0", "ENDSEC", "0", "SECTION", "2", "OBJECTS",
+         "0", "IMAGEDEF", "1", "C:\\Users\\Ali\\pictures\\site.jpg", "0", "ENDSEC", "0", "EOF"]
+dl = os.path.join(tmp, "labels.dxf")
+with open(dl, "w", encoding="utf-8", newline="") as fh:
+    fh.write("\r\n".join(pairs) + "\r\n")
+core.scrub_file(dl, None, {"names": ["Ali"]})
+t = open(dl, encoding="utf-8").read()
+check("Block A:\\P500 m2" in t and "see C:\\a\\b.txt then 3/4" in t and "Ali Hassan" in t,
+      "DXF: labels and ordinary text are left as they are")
+check("Users" not in t and "base.dwg" in t and "site.jpg" in t, "DXF: extended data and image paths lose the folder")
+check(core.clean_text("see C:\\a\\b.txt then 3/4 of parcels") == "see b.txt then 3/4 of parcels"
+      and core.clean_text("Block A:\\P500 m2") == "Block A:\\P500 m2"
+      and core.clean_text("made in C:\\Users\\x y\\Plan 12\\a.qgz today") == "made in a.qgz today",
+      "a description loses only the folders of a real path: " + core.clean_text("see C:\\a\\b.txt then 3/4 of parcels"))
+
+# ---- a GeoPackage that is open keeps its newest rows in the copy (L29-03) -------------------------
+wg = os.path.join(tmp, "live.gpkg")
+ds = ogr.GetDriverByName("GPKG").CreateDataSource(wg)
+ds.CreateLayer("t", geom_type=ogr.wkbPoint).CreateField(ogr.FieldDefn("n", ogr.OFTInteger))
+ds = None
+live = sqlite3.connect(wg)
+live.execute("PRAGMA journal_mode=WAL")
+live.execute("PRAGMA wal_autocheckpoint=0")
+live.execute("CREATE TABLE notes (n INTEGER)")
+live.executemany("INSERT INTO notes VALUES (?)", [(i,) for i in range(5)])
+live.commit()
+wo = os.path.join(tmp, "live_clean.gpkg")
+core.scrub_file(wg, wo, {})
+con = sqlite3.connect(wo)
+try:
+    n = con.execute("SELECT COUNT(*) FROM notes").fetchone()[0]
+except sqlite3.OperationalError:
+    n = -1
+con.close()
+live.close()
+check(n == 5, f"an open GeoPackage: the clean copy holds the newest rows ({n} of 5)")
+
+# a cleaning that fails leaves no half-cleaned "_clean" file, and the earlier one stays
+bad = os.path.join(tmp, "bad.geojson")
+with open(bad, "w", encoding="utf-8") as fh:
+    fh.write("{not json")
+bo = os.path.join(tmp, "bad_clean.geojson")
+with open(bo, "w", encoding="utf-8") as fh:
+    fh.write("earlier")
+try:
+    core.scrub_file(bad, bo, {})
+    failed = False
+except ValueError:
+    failed = True
+check(failed and open(bo, encoding="utf-8").read() == "earlier" and not [f for f in os.listdir(tmp) if f.startswith(".biruni")],
+      "a failed cleaning leaves the earlier copy and no uncleaned file")
+
 # ---- the Export Layers tool: hidden fields never leave, the file comes out clean ---------------------------------
 mem = QgsVectorLayer("Polygon?crs=EPSG:32638", "parcels", "memory")
 pr = mem.dataProvider()
