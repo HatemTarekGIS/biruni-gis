@@ -442,6 +442,12 @@ check(eaten and {n.layerId() for n in root.findLayers() if n.isVisible()} == {po
 panel.alt_click.eventFilter(view.viewport(), press)
 check(ticks() == before, "Alt+click again restores")
 
+view.setCurrentLayer(lines)
+panel.toggle_solo([lines])
+check(panel.toggle_solo([points]) and {n.layerId() for n in root.findLayers() if n.isVisible()} == {points.id()},
+      "asking to show only another layer shows that one instead of bringing all back")
+check(panel.toggle_solo([points]) is False and ticks() == before, "asking for the soloed one again restores")
+
 # ---- smart arrange ---------------------------------------------------------------------------------------------------
 root.setHasCustomLayerOrder(True)
 root.setCustomLayerOrder(list(reversed(root.layerOrder())))
