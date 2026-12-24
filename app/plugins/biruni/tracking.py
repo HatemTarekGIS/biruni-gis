@@ -594,6 +594,7 @@ class TrackingDock(QDockWidget):
                 self._refresh_record_info()
             return
         self.last_fix = fix
+        self.recorder.heard(fix)
         if fix.valid:
             self._dr_fix = fix
             self._dr_at = time.monotonic()
@@ -724,7 +725,10 @@ class TrackingDock(QDockWidget):
             if st and st.points >= 2:
                 summary = tr("{km} km in {min} min, {stops} stops").format(
                     km=round(st.distance_m / 1000, 2), min=round(st.duration_s / 60, 1), stops=len(st.stops))
-                self.rec_info.setText(tr("Saved: {name} - {summary}").format(name=name, summary=summary))
+                done = (tr("Recorded in temporary layers: {name} - {summary}. Save the project, or export these "
+                           "layers to a file, or the track is lost.") if self.recorder.temporary
+                        else tr("Saved: {name} - {summary}"))
+                self.rec_info.setText(done.format(name=name, summary=summary))
                 self.plugin.activity.log("gps", "track_recorded", name, tid, st.points, summary)
                 QgsProject.instance().setDirty(True)
             else:

@@ -55,16 +55,29 @@ def cert_paths(folder):
     return os.path.join(folder, "biruni-gps-cert.pem"), os.path.join(folder, "biruni-gps-key.pem")
 
 
+def _expired(cert):
+    """True when the certificate ends within a day, or cannot be read."""
+    from cryptography import x509
+
+    try:
+        with open(cert, "rb") as f:
+            c = x509.load_pem_x509_certificate(f.read())
+    except (OSError, ValueError):
+        return True
+    end = getattr(c, "not_valid_after_utc", None) or c.not_valid_after.replace(tzinfo=dt.timezone.utc)
+    return end < dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=1)
+
+
 def ensure_certificate(folder, addresses):
     """A self-signed certificate for this PC's local addresses (made once,
-    remade when the addresses change)."""
+    remade when the addresses change or it expires)."""
     cert, key = cert_paths(folder)
     meta = os.path.join(folder, "biruni-gps-cert.json")
     want = sorted(set(addresses) | {"127.0.0.1"})
     if os.path.exists(cert) and os.path.exists(key) and os.path.exists(meta):
         try:
             with open(meta, encoding="utf-8") as f:
-                if sorted(json.load(f).get("ips", [])) == want:
+                if sorted(json.load(f).get("ips", [])) == want and not _expired(cert):
                     return cert, key
         except (OSError, ValueError):
             pass

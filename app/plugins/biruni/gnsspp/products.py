@@ -15,12 +15,14 @@ user picked by hand (``use_file``) are all there is; the callers say so in plain
 """
 import datetime as _dt
 import gzip
+import http.client
 import os
 import shutil
 import tempfile
 import time
 import urllib.error
 import urllib.request
+import zlib
 
 from . import gtime
 
@@ -166,6 +168,10 @@ def _download(url, dest, opener=None, progress=None, cancelled=None, min_bytes=6
                     f.write(buf)
                     if progress is not None:
                         progress(done, total)
+                if total and done < total:      # a dropped connection can end a read without any error
+                    raise ProductError("%s: download interrupted (%d of %d bytes)" % (url, done, total))
+        except http.client.HTTPException as e:
+            raise ProductError("%s: download interrupted (%s)" % (url, type(e).__name__)) from e
         except urllib.error.HTTPError as e:
             raise ProductError("%s: HTTP %s" % (url, e.code)) from e
         except (urllib.error.URLError, OSError, TimeoutError) as e:
@@ -194,7 +200,7 @@ def _gunzip(src, dest):
         with gzip.open(src, "rb") as a, open(part, "wb") as b:
             shutil.copyfileobj(a, b, 1 << 20)
         os.replace(part, dest)
-    except (OSError, EOFError) as e:
+    except (OSError, EOFError, zlib.error) as e:
         raise ProductError("%s: damaged gzip (%s)" % (src, e)) from e
     finally:
         if os.path.exists(part):

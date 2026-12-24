@@ -12,6 +12,7 @@ import gzip
 import json
 import math
 import struct
+import zlib
 from decimal import Decimal
 
 import numpy as np
@@ -216,7 +217,7 @@ def read_bgn1(data):
     body = data[8 + n:]
     try:
         text = gzip.decompress(body).decode("utf-8", "replace")
-    except (OSError, EOFError) as e:
+    except (OSError, EOFError, zlib.error) as e:
         raise RawLogError("BGN1 body is not gzip") from e
     return hdr, text
 
@@ -230,7 +231,10 @@ def parse_bytes(data):
             log.meta.setdefault(k, v)
         return log
     if data[:2] == b"\x1f\x8b":
-        data = gzip.decompress(data)
+        try:
+            data = gzip.decompress(data)
+        except (OSError, EOFError, zlib.error) as e:
+            raise RawLogError("the log file is damaged or cut off: copy it from the phone again") from e
     return parse_text(data.decode("utf-8", "replace"))
 
 
