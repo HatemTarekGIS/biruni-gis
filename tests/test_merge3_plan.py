@@ -226,6 +226,34 @@ check([g.kind for g in p.groups() if g.kind != "NOT_IN_COPY"] == ["NO_BASE"] and
 p.close()
 
 
+# deleted here, and the copy's only change cannot be read: it is still said
+gone = {"u0": feature(0)}
+row = sent(feature(0))
+row.a["n"] = "twelve"
+_s, p = build(gone, {}, [("u0", row)])
+check(p.open() == 1 and p.groups()[0].kind == "UNREADABLE" and not p.patch().adds, f"unreadable on a deleted one {p.counts}")
+p.close()
+row.a["name"] = "z"
+_s, p = build(gone, {}, [("u0", row)])
+for g in p.groups():
+    p.answer(THEIRS, like=g.like)
+    p.answer(OURS, like=g.like) if g.kind == "UNREADABLE" else None
+patch = p.patch()
+check([(a.a["name"], a.a["n"]) for _k, a in patch.adds] == [("z", 1)], f"taken back without the bad value {patch.adds}")
+p.close()
+
+
+# a source that hands back no row for a feature it listed as changed: never deleted without the tick
+class Vanishing(fx.MemorySource):
+    def states(self, keys):
+        return {k: (b, o, None, i) for k, (b, o, _t, i) in super().states(keys).items()}
+
+
+p = plan.build(Vanishing(SC, gone, {"u0": feature(0)}, [("u0", row)], image={"u0": sent(feature(0))}), folder)
+check(p.counts["missing"] == 1 and p.groups() and p.groups()[0].kind == "NOT_IN_COPY", f"listed, not silent {p.counts}")
+p.close()
+
+
 class Stop:
     def __init__(self, after):
         self.left = after

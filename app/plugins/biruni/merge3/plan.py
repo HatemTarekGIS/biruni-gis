@@ -122,6 +122,7 @@ def _with_problems(merged, base, ours, theirs, info, schema):
     held = (merged.held or theirs).copy() if adding else None
     taken = {q.id for q in merged.questions}
     questions = []
+    gone = ours is None and not adding          # deleted here: "keep" means as it was when sent
     for p in info.problems:
         qid = core.field_id(p.field) if p.field else core.SHAPE_ID
         choices, note = p.choices, p.note
@@ -134,9 +135,7 @@ def _with_problems(merged, base, ours, theirs, info, schema):
                         held.g = shape.fit_dims(p.value, schema.z, schema.m)[0]
             else:
                 choices = (OURS,)
-        elif ours is None:
-            continue                # deleted here and changed there: core asks about the whole feature
-        else:
+        elif not gone:
             now = _value_of(ours, p.field)
             if model.THEIRS in choices and p.value is not None and (
                     now == p.value if not p.field else values.same(now, p.value, model.TEXT, 0)):
@@ -150,8 +149,8 @@ def _with_problems(merged, base, ours, theirs, info, schema):
             n += 1
         taken.add(qid)
         shown = p.value if THEIRS in choices and p.value is not None else p.raw
-        q = core.question(p.kind, p.field, _value_of(base, p.field), _value_of(ours, p.field), shown, choices,
-                          note=note, qid=qid)
+        q = core.question(p.kind, p.field, _value_of(base, p.field), _value_of(base if gone else ours, p.field),
+                          shown, choices, note=note, qid=qid)
         questions.append(q)
     if not questions:
         return merged
@@ -241,7 +240,7 @@ def _build(source, scan, store, feedback):
             merged = core.merge_feature(base, ours, theirs, schema, valid=source.valid)
             preset = None
             if theirs is None:
-                if key in scan.missing:
+                if ours is not None:        # sent and not in the copy: always listed with its tick
                     merged, preset = _missing(merged, base, ours, source.partial)
                     if merged is None:
                         counts["same"] += 1

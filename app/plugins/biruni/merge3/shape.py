@@ -588,8 +588,10 @@ def _flat(g):
     return pts, spans
 
 
-def _radius(base, spans, to_main, tol):
-    """How far a sent point may sit from the base point it was made from (main units), independent of them."""
+def _radius(base, spans, to_main, tol, arcs=False):
+    """How far a sent point may sit from the base point it was made from, in main units. A format may round (six
+    decimals of a degree are centimetres), so it is wide, but never a fifth of the shortest edge: no point can
+    be taken for its neighbour. ``arcs``: the image holds points the base never had, so it is tight."""
     edge, xs, ys = math.inf, [], []
     for a, b, ring in spans:
         n = b - a
@@ -602,7 +604,7 @@ def _radius(base, spans, to_main, tol):
             xs.append(p[0])
             ys.append(p[1])
     span = max(max(xs) - min(xs), max(ys) - min(ys)) if xs else 0.0
-    wide = min(0.2 * edge, 1e-4 * span)
+    wide = min(0.2 * edge, (1e-4 if arcs else 1e-2) * span)
     return wide if to_main else max(10 * tol.xy, wide)
 
 
@@ -656,7 +658,7 @@ def graft(image, theirs, base, to_main, tol):
     if i_pts:
         conv = convert(i_pts)
         near = _Near(b_pts)
-        radius = _radius(b_pts, b_spans, to_main, tol)
+        radius = _radius(b_pts, b_spans, to_main, tol, gb.curved())
         single = len(i_pts) == 1 and len(b_pts) == 1
         for i, (x, y) in enumerate(conv):
             z = i_pts[i][2] if gi.z and gb.z else None

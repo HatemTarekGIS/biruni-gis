@@ -279,6 +279,15 @@ got = shape.graft(flat_image, fx.polygon([p + (9,) for p in ring]), base3, None,
 check(not got.changed and got.extra, "heights given to a copy that had none are reported")
 got = shape.graft(flat_image, fx.polygon([p + (9,) for p in ring]), flat_image, None, T)
 check(not got.changed and got.extra, "heights for a flat layer are reported")
+# a format that rounds coordinates (degrees, 6 decimals): the points the copy left alone stay the base's own
+deg = [(31.2000004123, 30.0500004456), (31.2009004789, 30.0500004111), (31.2009004222, 30.0509004333),
+       (31.2000004444, 30.0509004555)]
+rounded = [(round(x, 6), round(y, 6)) for x, y in deg]
+moved_ = [rounded[0], (rounded[1][0] + 1e-4, rounded[1][1]), rounded[2], rounded[3]]
+got = shape.graft(fx.polygon(rounded), fx.polygon(moved_), fx.polygon(deg), None, model.Tol(1e-9))
+kept = set(wkb.read(got.wkb).rings[0]) & set(wkb.read(fx.polygon(deg)).rings[0])
+check(len(kept) == 3, f"rounded image: {len(kept)} of 3 untouched points are the base's")
+
 # arcs
 arc = wkb.write(wkb.Geom(10, False, False, kids=[wkb.Geom(8, pts=[(0, 0), (5, 5), (10, 0), (5, -5), (0, 0)])]))
 lin = fx.polygon([(0, 0), (1.5, 3.5), (5, 5), (8.5, 3.5), (10, 0), (5, -5)])
