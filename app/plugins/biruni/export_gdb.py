@@ -6,8 +6,6 @@ progress and Cancel off the UI thread, and produces a clear per-layer report.
 """
 import os
 import re
-import shutil
-import uuid
 from dataclasses import dataclass, field
 
 from qgis.core import (QgsApplication, QgsCoordinateReferenceSystem, QgsProcessing, QgsProcessingAlgRunnerTask,
@@ -20,7 +18,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QDialogB
                                  QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
                                  QProgressBar, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
-from . import project as bp, theme, widgets
+from . import project as bp, safe_write, theme, widgets
 from .algorithms.base import BiruniAlgorithm
 from .i18n import tr
 from .version import APP_NAME
@@ -43,6 +41,7 @@ class GdbExportReport:
     skipped: list = field(default_factory=list)    # [(layer_name, reason)]
     failed: list = field(default_factory=list)     # [(layer_name, reason)]
     cancelled: bool = False
+    kept_old: bool = False      # some layers failed: the geodatabase that was there is unchanged
 
     def total_features(self):
         return sum(e["features"] for e in self.exported)
@@ -142,8 +141,9 @@ def export_layers_to_gdb(layers, out_path, overwrite=True, only_selected=False, 
                          transform_context=None, feedback=None, arcgis_pro_32=False):
     """Export ``layers`` (list of QgsVectorLayer) into a File Geodatabase folder ``out_path`` (.gdb).
 
-    Writes into a sibling temporary .gdb first and moves it into place only on
-    success so an existing .gdb is never damaged on error or cancel.
+    Writes into a temporary .gdb beside it and moves it into place only on success, so an existing .gdb is never
+    damaged on error or cancel. When a layer failed or was skipped, an existing .gdb is left as it is
+    (``report.kept_old``). One that the open map reads is refused (safe_write.OutputInUse).
     Returns GdbExportReport.
     """
     out_path = (out_path or "").strip()
@@ -169,14 +169,17 @@ def export_layers_to_gdb(layers, out_path, overwrite=True, only_selected=False, 
         return report
 
     tc = transform_context or QgsProject.instance().transformContext()
-    tmp_gdb = os.path.join(parent, f".biruni_tmp_{uuid.uuid4().hex[:8]}.gdb")
     used = set()
     total = max(len(layers), 1)
-    try:
+
+    class Leave(Exception):
+        """Nothing goes into place."""
+
+    def write(tmp_gdb):
         for idx, lyr in enumerate(layers):
             if feedback is not None and feedback.isCanceled():
                 report.cancelled = True
-                return report
+                raise Leave
             if not isinstance(lyr, QgsVectorLayer):
                 report.skipped.append((getattr(lyr, "name", lambda: str(lyr))(), tr("not a vector layer")))
                 continue
@@ -240,31 +243,29 @@ def export_layers_to_gdb(layers, out_path, overwrite=True, only_selected=False, 
                 "aliases": kept,
             })
 
-        if feedback is not None and feedback.isCanceled():
-            report.cancelled = True
-            return report
-
-        if not report.exported:
-            return report
-
-        old = ""
-        if os.path.exists(out_path):        # set the old one aside first: it comes back if the swap fails
-            old = os.path.join(parent, f".biruni_old_{uuid.uuid4().hex[:8]}.gdb")
-            os.replace(out_path, old)
-        try:
-            os.replace(tmp_gdb, out_path)
-        except OSError:
-            if old:
-                os.replace(old, out_path)
-            raise
-        if old:
-            shutil.rmtree(old, ignore_errors=True) if os.path.isdir(old) else os.remove(old)
-        if feedback is not None:
-            feedback.setProgress(100)
+    had_old = os.path.exists(out_path)
+    try:
+        with safe_write.safe_output(out_path) as out:
+            write(out.tmp)
+            if feedback is not None and feedback.isCanceled():
+                report.cancelled = True
+                raise Leave
+            if not report.exported:
+                raise Leave
+            if had_old and (report.failed or report.skipped):   # a partial copy never replaces a complete one
+                report.kept_old = True
+                raise Leave
+    except Leave:
         return report
-    finally:
-        if os.path.isdir(tmp_gdb):
-            shutil.rmtree(tmp_gdb, ignore_errors=True)
+    if feedback is not None:
+        feedback.setProgress(100)
+    return report
+
+
+def kept_message(report):
+    return tr("Some layers could not be exported ({layers}). The existing {file} was not changed. Fix or leave out "
+              "those layers, then export again.").format(
+        layers=", ".join(f"{n}: {w}" for n, w in report.failed + report.skipped), file=os.path.basename(report.path))
 
 
 # ---- Processing algorithm -------------------------------------------------------------------------------
@@ -281,6 +282,7 @@ class ExportToFileGdb(BiruniAlgorithm):
     SELECTED_ONLY = "SELECTED_ONLY"
     CRS = "CRS"
     PRO_32 = "PRO_32"
+    last_kept = None    # a run that kept the old geodatabase ends with an error: its report, for the dialog
 
     def initAlgorithm(self, config=None):  # noqa: N802
         self.addParameter(QgsProcessingParameterMultipleLayers(
@@ -302,10 +304,16 @@ class ExportToFileGdb(BiruniAlgorithm):
         pro_32 = self.parameterAsBoolean(parameters, self.PRO_32, context)
         if not layers:
             raise QgsProcessingException(tr("Choose at least one vector layer to export."))
-        report = export_layers_to_gdb(
-            layers, out, overwrite=True, only_selected=selected_only,
-            target_crs=crs if crs.isValid() else None,
-            transform_context=context.transformContext(), feedback=feedback, arcgis_pro_32=pro_32)
+        try:
+            report = export_layers_to_gdb(
+                layers, out, overwrite=True, only_selected=selected_only,
+                target_crs=crs if crs.isValid() else None,
+                transform_context=context.transformContext(), feedback=feedback, arcgis_pro_32=pro_32)
+        except safe_write.OutputInUse as e:
+            raise QgsProcessingException(str(e))
+        if report.kept_old:
+            ExportToFileGdb.last_kept = report
+            raise QgsProcessingException(kept_message(report))
         if report.cancelled:
             raise QgsProcessingException(tr("Export was cancelled."))
         if not report.exported:
@@ -465,8 +473,14 @@ class ExportGdbDialog(QDialog):
                 self, APP_NAME, tr("«{f}» already exists and may hold other layers. Replace the whole file?").format(
                     f=os.path.basename(out))) != QMessageBox.StandardButton.Yes:
             return
+        try:
+            safe_write.refuse_loaded(os.path.abspath(out))
+        except safe_write.OutputInUse as e:
+            self.status.setText(str(e))
+            return
         QgsSettings().setValue(_LAST_DIR, os.path.dirname(os.path.abspath(out)))
 
+        ExportToFileGdb.last_kept = None
         self._alg = ExportToFileGdb()
         self._alg.initAlgorithm()
         self._context = QgsProcessingContext()
@@ -499,6 +513,8 @@ class ExportGdbDialog(QDialog):
         self.progress.setVisible(False)
         self.export_btn.setEnabled(True)
         rep = (results or {}).get("REPORT")
+        if rep is None and ExportToFileGdb.last_kept is not None:
+            ok, rep = True, ExportToFileGdb.last_kept
         self.report = rep
         if not ok or rep is None:
             msg = tr("Export was cancelled.") if (self._feedback and self._feedback.isCanceled()) else tr(
@@ -508,7 +524,7 @@ class ExportGdbDialog(QDialog):
                 self.plugin.iface.messageBar().pushWarning(APP_NAME, msg)
             return
         self.report_tree.clear()
-        for e in rep.exported:
+        for e in ([] if rep.kept_old else rep.exported):
             self.report_tree.addTopLevelItem(QTreeWidgetItem([
                 e["layer"], e["table"], str(e["features"]), str(e["aliases"]), tr("Exported")]))
         for n, w in rep.skipped:
@@ -520,10 +536,13 @@ class ExportGdbDialog(QDialog):
             n=len(rep.exported), f=rep.total_features(), a=rep.total_aliases(), p=rep.path)
         if rep.failed or rep.skipped:
             summary += " " + tr("{n} skipped or failed.").format(n=len(rep.failed) + len(rep.skipped))
+        if rep.kept_old:
+            summary = kept_message(rep)
         self.status.setText(summary)
         if self.plugin and getattr(self.plugin, "iface", None):
             bar = self.plugin.iface.messageBar()
-            (bar.pushWarning if (rep.failed or not rep.exported) else bar.pushSuccess)(APP_NAME, summary)
+            partial = rep.failed or rep.kept_old or not rep.exported
+            (bar.pushWarning if partial else bar.pushSuccess)(APP_NAME, summary)
 
 
 def open_export_gdb(plugin):

@@ -8,6 +8,7 @@ from qgis.core import Qgis, QgsSettings, QgsVectorLayer
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import QApplication, QFileDialog, QProgressDialog
 
+from .. import safe_write
 from ..extent_check import has_place, with_room
 from ..i18n import tr
 from ..ui_kit.dialogs import run_dialog
@@ -91,7 +92,7 @@ def _fix_dxf_codepage(path, codepage="ANSI_1256", encoding="cp1256"):
 
 def export_layers_dxf(layers, path, crs=None, include_labels=True, symbology_scale=1000.0):
     """The layers as an AutoCAD 2000 DXF (Windows-1256, so Arabic layer names, attributes and labels keep their
-    letters). Written to a temporary sibling file first and replaced on success."""
+    letters). Written beside the target first; only a whole drawing replaces the file that was there."""
     from qgis.core import QgsCoordinateTransform, QgsDxfExport, QgsMapSettings, QgsProject
     from qgis.PyQt.QtCore import QFile, QIODevice
 
@@ -123,30 +124,26 @@ def export_layers_dxf(layers, path, crs=None, include_labels=True, symbology_sca
     ex.setSymbologyScale(float(symbology_scale or 1000.0))
     ex.addLayers([QgsDxfExport.DxfLayer(l) for l in layers])
 
-    part = os.path.splitext(path)[0] + ".biruni-part.dxf"
-    f = QFile(part)
-    if not f.open(QIODevice.OpenModeFlag.WriteOnly | QIODevice.OpenModeFlag.Truncate):
-        raise OSError(part)
-    try:
-        res = ex.writeToFile(f, "cp1256")
-    finally:
-        f.close()
-    if res != QgsDxfExport.ExportResult.Success:
+    with safe_write.safe_output(path, check=_whole_dxf) as out:
+        f = QFile(out.tmp)
+        if not f.open(QIODevice.OpenModeFlag.WriteOnly | QIODevice.OpenModeFlag.Truncate):
+            raise OSError(path)
         try:
-            os.remove(part)
-        except OSError:
-            pass
-        raise core.DwgError(f"failed: DXF export {res}")
-    try:
-        _fix_dxf_codepage(part, "ANSI_1256")
-        os.replace(part, path)
-    finally:
-        if os.path.exists(part):
-            try:
-                os.remove(part)
-            except OSError:
-                pass
+            res = ex.writeToFile(f, "cp1256")
+        finally:
+            f.close()
+        if res != QgsDxfExport.ExportResult.Success:
+            raise core.DwgError(f"failed: DXF export {res}")
+        _fix_dxf_codepage(out.tmp, "ANSI_1256")
     return path
+
+
+def _whole_dxf(path):
+    """A drawing ends with EOF: one cut short (a full disk) never replaces a good file."""
+    with open(path, "rb") as f:
+        f.seek(max(0, os.path.getsize(path) - 64))
+        if f.read().split()[-1:] != [b"EOF"]:
+            raise OSError(tr("The DXF was not written completely. Nothing was changed."))
 
 
 class _Cancel:

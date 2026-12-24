@@ -11,9 +11,11 @@ document like ArcGIS Pro does: shapefiles, file geodatabases, rasters,
 GeoPackage (as SQLite), Excel/CSV tables and ArcGIS feature services. Data
 ArcGIS cannot read directly (memory layers, GeoJSON, KML, PostGIS, ...) can be
 copied into a file geodatabase next to the document (copy_data=True)."""
+import contextlib
 import json
 import os
 import re
+import shutil
 import uuid
 import zipfile
 from dataclasses import dataclass, field
@@ -22,6 +24,7 @@ from qgis.core import (Qgis, QgsCoordinateTransform, QgsLayerTreeGroup, QgsLayer
                        QgsProviderRegistry, QgsRasterLayer, QgsRectangle, QgsSymbol, QgsVectorFileWriter,
                        QgsVectorLayer)
 
+from .. import safe_write, stored_layer
 from ..extent_check import has_area, has_place, with_room
 from ..i18n import tr
 from .cim_write import SymbolWriter, spatial_reference, to_sql
@@ -147,9 +150,57 @@ class _Writer:
         self.layer_uris = {}      # QgsMapLayer id -> uri
         self.children = {}        # group uri -> child uris
         self._used = set()
-        self.gdb = None
+        self.gdb = None           # the copied data: staged, then in its place after commit()
         self._gdb_used = set()
+        self._stage = ""          # our own folder the data is built in
+        self._links = []          # connections that will name the copied data
+        self._read_gdbs = set()   # geodatabases the document reads where they are
+        self._placed = None
         self._current = None
+
+    # -- the copied data takes its place only when the whole document can be written --
+    def __enter__(self):
+        return self
+
+    def __exit__(self, kind, *exc):
+        if kind is not None and self._placed is not None:
+            # the old document stays, so the data it reads comes back
+            with contextlib.suppress(OSError):
+                os.rename(self._placed.path, os.path.join(self._stage, "undone.gdb"))
+                if self._placed.previous:
+                    os.rename(self._placed.previous, self._placed.path)
+        if self._stage:
+            shutil.rmtree(self._stage, ignore_errors=True)
+        return False
+
+    def commit(self):
+        """Put the copied data beside the document and name it in the connections. A geodatabase the map reads is
+        never replaced: the data then goes to the next free number."""
+        if not self.report.copied:
+            self.gdb = None
+            return
+        first = target = os.path.join(self.base, f"{self.stem}_data.gdb")
+        i = 2
+        while (safe_write.real(target) in self._read_gdbs or safe_write.loaded_sources_inside(target)
+               or safe_write.loaded_sources_inside(target, self.project)):
+            target, i = os.path.join(self.base, f"{self.stem}_data_{i}.gdb"), i + 1
+        with safe_write.safe_output(target, keep_previous=True, numbered=True, project=self.project) as out:
+            os.rename(self.gdb, out.tmp)
+        self._placed, self.gdb = out, out.path
+        name = os.path.basename(out.path)
+        for link in self._links:
+            link["workspaceConnectionString"] = f"DATABASE={self.rel(out.path)}"
+        self.report.copied = [(layer, f"{name}/{t.split('/', 1)[1]}") for layer, t in self.report.copied]
+        self.report.files.append(out.path)
+        if target != first:
+            self.warn(tr("{file} is read by this map, so it was left as it is. The copied data is in "
+                                        "{name}.").format(file=os.path.basename(first), name=name))
+        if out.renamed:
+            self.warn(tr("{file} is open in another program, so the result was written as {name}.").format(
+                file=os.path.basename(target), name=name))
+        if out.previous:
+            self.warn(tr("The previous copy of {file} was kept as {name}.").format(
+                file=os.path.basename(target), name=os.path.basename(out.previous)))
 
     # -- helpers --
     def warn(self, text):
@@ -175,11 +226,9 @@ class _Writer:
     def _copy(self, layer):
         """Copy a vector layer into <document>_data.gdb; returns the table name."""
         if self.gdb is None:
-            self.gdb = os.path.join(self.base, f"{self.stem}_data.gdb")
-            if os.path.isdir(self.gdb):
-                import shutil
-
-                shutil.rmtree(self.gdb)
+            self._stage = os.path.join(self.base, f".biruni_tmp_{uuid.uuid4().hex[:8]}")
+            os.makedirs(self._stage)
+            self.gdb = os.path.join(self._stage, f"{self.stem}_data.gdb")
         base = _gdb_name(layer.name())
         name, k = base, 2
         while name.lower() in self._gdb_used:
@@ -193,20 +242,17 @@ class _Writer:
         opts.actionOnExistingFile = (QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteLayer
                                      if os.path.isdir(self.gdb)
                                      else QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteFile)
-        subset = layer.subsetString()
-        if subset:  # copy every feature: the filter is written as the definition query
-            layer.setSubsetString("")
-        try:
-            err, msg, *_ = QgsVectorFileWriter.writeAsVectorFormatV3(
-                layer, self.gdb, self.project.transformContext(), opts)
-        finally:
-            if subset:
-                layer.setSubsetString(subset)
+        try:  # copy every feature: the filter is written as the definition query
+            if stored_layer.has_filter(layer):
+                stored_layer.guard_rewrite(layer)    # the unfiltered twin would miss the unsaved edits
+            with stored_layer.unfiltered(layer) as every:
+                err, msg, *_ = QgsVectorFileWriter.writeAsVectorFormatV3(
+                    every, self.gdb, self.project.transformContext(), opts)
+        except RuntimeError as e:
+            raise _Skip(str(e))
         if err != QgsVectorFileWriter.WriterError.NoError:
             raise _Skip(tr("could not be copied into the file geodatabase: {msg}").format(msg=msg))
         self.report.copied.append((layer.name(), f"{os.path.basename(self.gdb)}/{name}"))
-        if self.gdb not in self.report.files:
-            self.report.files.append(self.gdb)
         return name
 
     def vector_connection(self, layer):
@@ -216,8 +262,12 @@ class _Writer:
             if not self.copy_data:
                 raise _Skip(path)
             name = self._copy(layer)
-            return {"type": "CIMStandardDataConnection", "workspaceConnectionString": f"DATABASE={self.rel(self.gdb)}",
+            link = {"type": "CIMStandardDataConnection", "workspaceConnectionString": "",   # filled by commit()
                     "workspaceFactory": "FileGDB", "dataset": name, "datasetType": dtype}
+            self._links.append(link)
+            return link
+        if factory == "FileGDB":
+            self._read_gdbs.add(safe_write.real(path))
         if factory == "FeatureService":
             return {"type": "CIMStandardDataConnection", "workspaceConnectionString": f"URL={path}",
                     "workspaceFactory": "FeatureService", "dataset": dataset, "datasetType": dtype}
@@ -242,6 +292,7 @@ class _Writer:
         src = layer.source()
         m = re.match(r'^OpenFileGDB:"?(.+?\.gdb)"?:(.+)$', src, re.IGNORECASE)
         if m:
+            self._read_gdbs.add(safe_write.real(m.group(1)))
             return {"type": "CIMStandardDataConnection", "workspaceConnectionString": f"DATABASE={self.rel(m.group(1))}",
                     "workspaceFactory": "FileGDB", "dataset": m.group(2), "datasetType": "esriDTRasterDataset"}
         path = _decode(layer).get("path") or src
@@ -498,38 +549,40 @@ def _nodes_for(project, items):
 def write_lyrx(path, items=None, project=None, copy_data=False):
     """Layer file for some layers / groups (layer tree nodes or QgsMapLayers; None = everything)."""
     project = project or QgsProject.instance()
-    w = _Writer(project, path, copy_data)
-    top = w.nodes(_nodes_for(project, items))
-    if not top and not w.tables:
-        raise WriteError(tr("Nothing could be written: {why}").format(
-            why="; ".join(f"{n}: {r}" for n, r in w.report.skipped) or tr("no layers")))
-    doc = w.header("CIMLayerDocument")
-    doc.update({"layers": top, "layerDefinitions": w.defs, "rGBColorProfile": "sRGB IEC61966-2.1",
-                "cMYKColorProfile": "U.S. Web Coated (SWOP) v2"})
-    if w.tables:
-        doc["tables"] = w.tables
-        doc["tableDefinitions"] = w.table_defs
-    _write_json(w.out, doc)
-    w.report.files.insert(0, w.out)
-    return w.report
+    with _Writer(project, path, copy_data) as w:
+        top = w.nodes(_nodes_for(project, items))
+        if not top and not w.tables:
+            raise WriteError(tr("Nothing could be written: {why}").format(
+                why="; ".join(f"{n}: {r}" for n, r in w.report.skipped) or tr("no layers")))
+        w.commit()
+        doc = w.header("CIMLayerDocument")
+        doc.update({"layers": top, "layerDefinitions": w.defs, "rGBColorProfile": "sRGB IEC61966-2.1",
+                    "cMYKColorProfile": "U.S. Web Coated (SWOP) v2"})
+        if w.tables:
+            doc["tables"] = w.tables
+            doc["tableDefinitions"] = w.table_defs
+        _write_json(w.out, doc)
+        w.report.files.insert(0, w.out)
+        return w.report
 
 
 def write_mapx(path, project=None, copy_data=False, map_name=None, extent=None, items=None):
     """Map file with the whole layer tree (or `items`)."""
     project = project or QgsProject.instance()
-    w = _Writer(project, path, copy_data)
-    top = w.nodes(_nodes_for(project, items))
-    if not top and not w.tables:
-        raise WriteError(tr("Nothing could be written: {why}").format(
-            why="; ".join(f"{n}: {r}" for n, r in w.report.skipped) or tr("no layers")))
-    m = w.map_definition(map_name or project.title() or w.stem or "Map", top, extent)
-    doc = w.header("CIMMapDocument")
-    doc.update({"mapDefinition": m, "layerDefinitions": w.defs})
-    if w.table_defs:
-        doc["tableDefinitions"] = w.table_defs
-    _write_json(w.out, doc)
-    w.report.files.insert(0, w.out)
-    return w.report
+    with _Writer(project, path, copy_data) as w:
+        top = w.nodes(_nodes_for(project, items))
+        if not top and not w.tables:
+            raise WriteError(tr("Nothing could be written: {why}").format(
+                why="; ".join(f"{n}: {r}" for n, r in w.report.skipped) or tr("no layers")))
+        m = w.map_definition(map_name or project.title() or w.stem or "Map", top, extent)
+        w.commit()
+        doc = w.header("CIMMapDocument")
+        doc.update({"mapDefinition": m, "layerDefinitions": w.defs})
+        if w.table_defs:
+            doc["tableDefinitions"] = w.table_defs
+        _write_json(w.out, doc)
+        w.report.files.insert(0, w.out)
+        return w.report
 
 
 _DOC_INFO = ("<CIMDocumentInfo xsi:type='typens:CIMDocumentInfo' "
@@ -564,88 +617,89 @@ def write_aprx(path, project=None, copy_data=False, layouts=True, map_name=None,
     from .layouts import LayoutWriter
 
     project = project or QgsProject.instance()
-    w = _Writer(project, path, copy_data)
-    top = w.nodes(_nodes_for(project, None))
-    name = map_name or project.title() or "Map"
-    m = w.map_definition(name, top, extent)
-    parts = {MAP_URI[8:]: m}
-    for d in w.defs + w.table_defs:
-        parts[d["uRI"][8:]] = d
+    with _Writer(project, path, copy_data) as w:
+        top = w.nodes(_nodes_for(project, None))
+        name = map_name or project.title() or "Map"
+        m = w.map_definition(name, top, extent)
+        parts = {MAP_URI[8:]: m}
+        for d in w.defs + w.table_defs:
+            parts[d["uRI"][8:]] = d
 
-    layout_items, binaries = [], {}
-    if layouts:
-        used = set()
-        for lay in project.layoutManager().printLayouts():
-            lw = LayoutWriter(project, MAP_URI, w.crs, w.layer_uris)
-            try:
-                cim = lw.convert(lay)
-            except Exception as e:  # noqa: BLE001
-                w.report.skipped.append((lay.name(), tr("layout not written: {e}").format(e=e)))
-                continue
-            uri = f"CIMPATH=Layout/{_safe_part(lay.name(), used)}.json"
-            cim["uRI"] = uri
-            parts[uri[8:]] = cim
-            layout_items.append((lay.name(), uri, list(lw.binaries)))
-            binaries.update(lw.binaries)
-            w.report.layouts.append(lay.name())
-            w.report.warnings.extend(f"{lay.name()}: {x}" for x in lw.warnings)
+        layout_items, binaries = [], {}
+        if layouts:
+            used = set()
+            for lay in project.layoutManager().printLayouts():
+                lw = LayoutWriter(project, MAP_URI, w.crs, w.layer_uris)
+                try:
+                    cim = lw.convert(lay)
+                except Exception as e:  # noqa: BLE001
+                    w.report.skipped.append((lay.name(), tr("layout not written: {e}").format(e=e)))
+                    continue
+                uri = f"CIMPATH=Layout/{_safe_part(lay.name(), used)}.json"
+                cim["uRI"] = uri
+                parts[uri[8:]] = cim
+                layout_items.append((lay.name(), uri, list(lw.binaries)))
+                binaries.update(lw.binaries)
+                w.report.layouts.append(lay.name())
+                w.report.warnings.extend(f"{lay.name()}: {x}" for x in lw.warnings)
 
-    # Index.json: one node per part, children = what the part refers to
-    ids = {}
-    for fname in list(parts) + [u[8:] for u in binaries]:
-        ids[fname] = len(ids)
-    nodes = []
-    for fname, d in parts.items():
-        t = d.get("type")
-        if t == "CIMMap":
-            kind, kids = "Map", [ids[u[8:]] for u in [x["uRI"] for x in w.defs + w.table_defs]]
-        elif t == "CIMLayout":
-            kind = "Layout"
-            kids = [ids[MAP_URI[8:]]] + [ids[u[8:]] for _n, lu, bins in layout_items if lu[8:] == fname
-                                         for u in bins]
-        else:
-            kind, kids = "Layer", [ids[u[8:]] for u in w.children.get(d.get("uRI"), [])]
-        nodes.append({"NodeId": ids[fname], "NodeType": kind, "FileName": fname,
-                      "ChildNodeIds": ",".join(str(k) for k in kids)})
-    for u in binaries:
-        nodes.append({"NodeId": ids[u[8:]], "NodeType": "BinaryReference", "FileName": u[8:], "ChildNodeIds": ""})
-    index = {"DocumentType": "Index", "MajorVersion": 1, "MinorVersion": 0, "PatchVersion": 0,
-             "NumberOfNodes": len(nodes), "Nodes": sorted(nodes, key=lambda n: n["NodeId"])}
-
-    items = [{"type": "CIMProjectItem", "iD": str(uuid.uuid4()), "catalogPath": ".", "pathHint": w.base,
-              "itemType": "FolderConnection", "name": os.path.basename(w.base) or w.base,
-              "pathSaveRelative": True}]
-    if w.gdb:
-        items.append({"type": "CIMProjectItem", "iD": str(uuid.uuid4()), "catalogPath": w.rel(w.gdb),
-                      "pathHint": w.gdb, "itemType": "GDB", "name": os.path.basename(w.gdb),
-                      "pathSaveRelative": True})
-    items.append({"type": "CIMProjectItem", "iD": str(uuid.uuid4()), "catalogPath": MAP_URI, "itemType": "Map",
-                  "name": name, "propertiesXML": _MAP_PROPS.format(v=CIM_VERSION)})
-    for lname, luri, _b in layout_items:
-        items.append({"type": "CIMProjectItem", "iD": str(uuid.uuid4()), "catalogPath": luri,
-                      "itemType": "Layout", "name": lname})
-    view = {"type": "CIMMapView", "viewableObjectPath": MAP_URI, "viewType": "esri_mapping_mapPane",
-            "instanceID": 1, "viewingMode": "Map", "verticalExaggerationScaleFactor": 1}
-    ext = m.get("defaultExtent")
-    cam = _camera(QgsRectangle(ext["xmin"], ext["ymin"], ext["xmax"], ext["ymax"]) if ext else None, w.crs)
-    if cam:
-        view["camera"] = cam
-    gis = {"type": "CIMGISProject", "views": [view], "projectItems": items}
-    if w.gdb:
-        gis["defaultGeoDatabase"] = w.gdb
-
-    tmp = w.out + ".tmp"
-    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
+        # Index.json: one node per part, children = what the part refers to
+        ids = {}
+        for fname in list(parts) + [u[8:] for u in binaries]:
+            ids[fname] = len(ids)
+        nodes = []
         for fname, d in parts.items():
-            z.writestr(fname, _dump(d).encode("utf-8"))
-        for u, data in binaries.items():
-            z.writestr(u[8:], data)
-        z.writestr("Index.json", json.dumps(index, indent=2))
-        z.writestr("DocumentInfo.xml", _DOC_INFO.format(v=CIM_VERSION, b=CIM_BUILD, t=escape(w.out)))
-        z.writestr("GISProject.json", _dump(gis).encode("utf-8"))
-    os.replace(tmp, w.out)
-    w.report.files.insert(0, w.out)
-    return w.report
+            t = d.get("type")
+            if t == "CIMMap":
+                kind, kids = "Map", [ids[u[8:]] for u in [x["uRI"] for x in w.defs + w.table_defs]]
+            elif t == "CIMLayout":
+                kind = "Layout"
+                kids = [ids[MAP_URI[8:]]] + [ids[u[8:]] for _n, lu, bins in layout_items if lu[8:] == fname
+                                             for u in bins]
+            else:
+                kind, kids = "Layer", [ids[u[8:]] for u in w.children.get(d.get("uRI"), [])]
+            nodes.append({"NodeId": ids[fname], "NodeType": kind, "FileName": fname,
+                          "ChildNodeIds": ",".join(str(k) for k in kids)})
+        for u in binaries:
+            nodes.append({"NodeId": ids[u[8:]], "NodeType": "BinaryReference", "FileName": u[8:], "ChildNodeIds": ""})
+        index = {"DocumentType": "Index", "MajorVersion": 1, "MinorVersion": 0, "PatchVersion": 0,
+                 "NumberOfNodes": len(nodes), "Nodes": sorted(nodes, key=lambda n: n["NodeId"])}
+
+        w.commit()
+        items = [{"type": "CIMProjectItem", "iD": str(uuid.uuid4()), "catalogPath": ".", "pathHint": w.base,
+                  "itemType": "FolderConnection", "name": os.path.basename(w.base) or w.base,
+                  "pathSaveRelative": True}]
+        if w.gdb:
+            items.append({"type": "CIMProjectItem", "iD": str(uuid.uuid4()), "catalogPath": w.rel(w.gdb),
+                          "pathHint": w.gdb, "itemType": "GDB", "name": os.path.basename(w.gdb),
+                          "pathSaveRelative": True})
+        items.append({"type": "CIMProjectItem", "iD": str(uuid.uuid4()), "catalogPath": MAP_URI, "itemType": "Map",
+                      "name": name, "propertiesXML": _MAP_PROPS.format(v=CIM_VERSION)})
+        for lname, luri, _b in layout_items:
+            items.append({"type": "CIMProjectItem", "iD": str(uuid.uuid4()), "catalogPath": luri,
+                          "itemType": "Layout", "name": lname})
+        view = {"type": "CIMMapView", "viewableObjectPath": MAP_URI, "viewType": "esri_mapping_mapPane",
+                "instanceID": 1, "viewingMode": "Map", "verticalExaggerationScaleFactor": 1}
+        ext = m.get("defaultExtent")
+        cam = _camera(QgsRectangle(ext["xmin"], ext["ymin"], ext["xmax"], ext["ymax"]) if ext else None, w.crs)
+        if cam:
+            view["camera"] = cam
+        gis = {"type": "CIMGISProject", "views": [view], "projectItems": items}
+        if w.gdb:
+            gis["defaultGeoDatabase"] = w.gdb
+
+        tmp = w.out + ".tmp"
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
+            for fname, d in parts.items():
+                z.writestr(fname, _dump(d).encode("utf-8"))
+            for u, data in binaries.items():
+                z.writestr(u[8:], data)
+            z.writestr("Index.json", json.dumps(index, indent=2))
+            z.writestr("DocumentInfo.xml", _DOC_INFO.format(v=CIM_VERSION, b=CIM_BUILD, t=escape(w.out)))
+            z.writestr("GISProject.json", _dump(gis).encode("utf-8"))
+        os.replace(tmp, w.out)
+        w.report.files.insert(0, w.out)
+        return w.report
 
 
 def layout_to_pagx(path, layout, project=None):

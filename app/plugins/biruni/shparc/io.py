@@ -20,6 +20,8 @@ from qgis.core import (QgsCircularString, QgsCompoundCurve, QgsCurvePolygon, Qgs
                        QgsVectorFileWriter, QgsVectorLayer, QgsWkbTypes)
 from qgis.PyQt.QtCore import QMetaType
 
+from .. import safe_write
+from ..i18n import tr
 from . import arcs
 
 FORMAT = "biruni-shapefile-arcs"
@@ -124,22 +126,47 @@ def remembers(path):
         return False
 
 
+def _release(layer):
+    """The engine keeps a file it read open for a minute or so; that stops the next save from replacing it."""
+    layer.dataProvider().reloadData()
+
+
+class _Abandon(Exception):
+    pass
+
+
 def export(layer, path, only_selected=False, measures=True, tolerance=arcs.LENGTH_TOLERANCE, round_to=arcs.ROUND_TO):
-    """Write ``layer`` as a shapefile at ``path`` with its arcs kept in ``<name>.crv``.
+    """Write ``layer`` as a shapefile at ``path`` with its arcs kept in ``<name>.crv``. The shapefile that was there
+    is replaced only by a complete new one; when another program holds it, the new one gets a numbered name.
 
     -> {"features", "curved", "arcs", "max_length_diff", "max_area_diff", "not_rounded", "fields" (names that
-    were shortened), "sidecar" (path or None), "error" (text or "")}"""
+    were shortened), "sidecar" (path or None), "path" (where it was written), "renamed", "error" (text or "")}"""
     report = {"features": 0, "curved": 0, "arcs": 0, "max_length_diff": 0.0, "max_area_diff": 0.0, "not_rounded": 0,
-              "fields": {}, "sidecar": None, "error": ""}
+              "fields": {}, "sidecar": None, "path": path, "renamed": False, "error": ""}
+    try:
+        with safe_write.safe_output(path, numbered=True) as out:
+            _write(layer, out.tmp, report, only_selected, measures, tolerance, round_to)
+            if report["error"]:
+                raise _Abandon
+    except _Abandon:
+        return report
+    except OSError as e:
+        report["error"] = str(e)
+        return report
+    report.update(path=out.path, renamed=out.renamed, sidecar=sidecar(out.path) if report["sidecar"] else None)
+    return report
+
+
+def _write(layer, path, report, only_selected, measures, tolerance, round_to):
     kind = QgsWkbTypes.geometryType(layer.wkbType())
     polygon, line = kind == QgsWkbTypes.GeometryType.PolygonGeometry, kind == QgsWkbTypes.GeometryType.LineGeometry
     fields = QgsFields(layer.fields())
-    extra = []
+    measured = []          # (name, column): recalculated for every feature, whether the column is new or not
     if measures and (polygon or line):
         for name in ((AREA_FIELD, PERIMETER_FIELD) if polygon else (LENGTH_FIELD,)):
-            if fields.indexOf(name) < 0:
+            if fields.lookupField(name) < 0:
                 fields.append(QgsField(name, QMetaType.Type.Double, "double", 24, 4))
-                extra.append(name)
+            measured.append((name, fields.lookupField(name)))
     wkb = QgsWkbTypes.dropM(QgsWkbTypes.linearType(layer.wkbType()))
     if polygon or line:
         wkb = QgsWkbTypes.multiType(wkb)
@@ -147,24 +174,18 @@ def export(layer, path, only_selected=False, measures=True, tolerance=arcs.LENGT
     opts.driverName = "ESRI Shapefile"
     opts.fileEncoding = "UTF-8"
     opts.layerOptions = ["ENCODING=UTF-8"]
-    for ext in (".shp", ".shx", ".dbf", ".prj", ".cpg", EXT):   # a clean start: no arcs of an older file
-        old = os.path.splitext(path)[0] + ext
-        if os.path.exists(old):
-            try:
-                os.remove(old)
-            except OSError as e:
-                report["error"] = str(e)
-                return report
     writer = QgsVectorFileWriter.create(path, fields, wkb, layer.crs(), QgsProject.instance().transformContext(), opts)
     if writer.hasError() != QgsVectorFileWriter.WriterError.NoError:
-        report["error"] = writer.errorMessage()
-        return report
+        report["error"] = writer.errorMessage() or tr("write failed")
+        return
     stats, curved = Stats(), {}     # record number -> the true shape (WKT)
     request = layer.getSelectedFeatures() if only_selected else layer.getFeatures()
     for n, f in enumerate(request):
         g = f.geometry()
         out = QgsFeature(fields)
         attrs = list(f.attributes())
+        attrs += [None] * (fields.count() - len(attrs))
+        values = {}
         lin = g
         if g is not None and not g.isNull():
             if g.constGet().hasCurvedSegments():
@@ -172,32 +193,34 @@ def export(layer, path, only_selected=False, measures=True, tolerance=arcs.LENGT
                 curved[n] = g.asWkt(17)
                 if polygon:
                     report["max_area_diff"] = max(report["max_area_diff"], abs(lin.area() - g.area()))
-            if polygon and extra:
-                attrs += [g.area(), g.length()][:len(extra)]
-            elif line and extra:
-                attrs += [g.length()]
+            values = {AREA_FIELD: g.area(), PERIMETER_FIELD: g.length(), LENGTH_FIELD: g.length()}
             out.setGeometry(lin)
-        elif extra:
-            attrs += [None] * len(extra)
+        for name, column in measured:
+            attrs[column] = values.get(name)
         out.setAttributes(attrs)
         if not writer.addFeature(out):
-            report["error"] = writer.errorMessage()
+            report["error"] = writer.errorMessage() or tr("write failed")
             break
         report["features"] += 1
     del writer   # the file is closed
     if report["error"]:
-        return report
+        return
     report.update(curved=len(curved), arcs=stats.arcs, max_length_diff=stats.max_length_diff, not_rounded=stats.not_rounded)
     # what was really written: the fingerprints of the short lines, and the field names the format shortened
     back = QgsVectorLayer(path, "written", "ogr")
     kept = {}
-    if back.isValid():
+    if not back.isValid() or back.featureCount() != report["features"]:
+        report["error"] = tr("The shapefile could not be read back after writing.")
+    else:
         for n, f in enumerate(back.getFeatures()):
             if n in curved and f.hasGeometry():
                 kept[fingerprint(f.geometry())] = curved[n]
         names = [x.name() for x in back.fields()]
         report["fields"] = {short: full.name() for short, full in zip(names, fields) if short != full.name()}
+    _release(back)
     del back
+    if report["error"]:
+        return
     if kept or report["fields"]:
         doc = {"format": FORMAT, "version": VERSION,
                "about": "The true shapes (with arcs) of features of the shapefile of the same name. A feature is "
@@ -208,7 +231,6 @@ def export(layer, path, only_selected=False, measures=True, tolerance=arcs.LENGT
         with open(sidecar(path), "w", encoding="utf-8", newline="\n") as f:
             json.dump(doc, f, ensure_ascii=False, indent=1)
         report["sidecar"] = sidecar(path)
-    return report
 
 
 def restore(path, name=None):
@@ -254,6 +276,7 @@ def restore(path, name=None):
         feats.append(new)
     pr.addFeatures(feats)
     out.updateExtents()
+    _release(shp)
     report["features"] = len(feats)
     report["changed"] = len(set(known) - used)
     return out, report
