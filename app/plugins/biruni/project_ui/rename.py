@@ -91,8 +91,8 @@ class RenamePanel(QWidget):
             doc.check_name(new)
         except doc.RenameError as e:
             return str(e) if new else ""
-        if new == stem:
-            return ""
+        if new.lower() == stem.lower():
+            return ""       # capitals only: Windows would call it the same file
         clash = os.path.join(os.path.dirname(root), new) if os.path.basename(root) == stem else \
             os.path.join(root, new + ".qgz")
         if os.path.exists(clash):

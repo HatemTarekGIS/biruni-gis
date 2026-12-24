@@ -228,7 +228,12 @@ class AlignTool(QgsMapTool):
             if e.button() != Qt.MouseButton.LeftButton:
                 return
             if self.pending is None:
-                self.pending = self.aligner.placement.to_pixel(p.x(), p.y())
+                place, near = self.aligner.placement, 2 * self.canvas().mapUnitsPerPixel()
+                if any(math.dist(place.to_map(*pixel), (p.x(), p.y())) <= near for pixel, _map in self.pairs):
+                    self.aligner.iface.messageBar().pushInfo(
+                        APP_NAME, tr("This point of the image is already used: click another one."))
+                    return
+                self.pending = place.to_pixel(p.x(), p.y())
             else:
                 self.pairs.append((self.pending, (p.x(), p.y())))
                 self.pending = None
@@ -544,10 +549,17 @@ class AlignPanel(QDialog):
             return
         self.aligner.iface.messageBar().pushSuccess(APP_NAME, tr("Saved: {p}").format(p=path))
 
-    def closeEvent(self, e):  # noqa: N802
+    def _leave(self):
         if self.aligner.panel is self:
             self.aligner.panel = None
             self.aligner.close()
+
+    def reject(self):   # Escape only hides a dialog: placing mode and its temporary layer would stay
+        self._leave()
+        super().reject()
+
+    def closeEvent(self, e):  # noqa: N802
+        self._leave()
         super().closeEvent(e)
 
 

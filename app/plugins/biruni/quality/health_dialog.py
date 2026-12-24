@@ -250,6 +250,8 @@ class HealthDialog(QDialog):
         issue, layer = self._current()
         if issue is None:
             return
+        if layer is None and issue.layer_id:
+            return self.scan()      # the layer was removed since the check
         if issue.fix is not None:
             n = issue.fix()
             if n:
@@ -287,12 +289,18 @@ class HealthDialog(QDialog):
         s.setValue("biruni/health/export_dir", path.rsplit("/", 1)[0])
         labels = {"error": tr("Error"), "warning": tr("Warning"), "info": tr("Note")}
         # utf-8-sig so Excel shows Arabic text correctly
-        with open(path, "w", newline="", encoding="utf-8-sig") as f:
-            w = csv.writer(f)
-            w.writerow([tr("Severity"), tr("Layer"), tr("Problem"), tr("Count"), tr("Feature ids")])
-            for it in self.issues:
-                w.writerow([labels[it.severity], it.layer_name, it.text(), it.count,
-                            " ".join(str(x) for x in it.fids[:5000])])
+        try:
+            with open(path, "w", newline="", encoding="utf-8-sig") as f:
+                w = csv.writer(f)
+                w.writerow([tr("Severity"), tr("Layer"), tr("Problem"), tr("Count"), tr("Feature ids")])
+                for it in self.issues:
+                    w.writerow([labels[it.severity], it.layer_name, it.text(), it.count,
+                                " ".join(str(x) for x in it.fids[:5000])])
+        except OSError as e:
+            self.iface.messageBar().pushWarning(
+                tr("Check my data"), tr("The list was not saved: {e}. If the file is open in another program, "
+                                        "close it and try again.").format(e=html.escape(str(e))))
+            return
         self.iface.messageBar().pushSuccess(tr("Check my data"),
                                             tr("Saved {path}").format(path=html.escape(path)))
 

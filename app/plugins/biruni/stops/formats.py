@@ -372,8 +372,8 @@ def _placemark(pm, group, wgs, pics):
         heading = _ftext(cam, "heading") or 0.0
     if lon is None or lat is None:
         coords = _find(pm, "coordinates")
-        if coords is not None and coords.text:
-            first = coords.text.strip().split()[0].split(",")
+        if coords is not None and coords.text and coords.text.split():
+            first = coords.text.split()[0].split(",")
             lon, lat = _num(first[0]), _num(first[1]) if len(first) > 1 else None
     if lon is None or lat is None:
         return None

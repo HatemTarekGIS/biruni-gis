@@ -804,7 +804,11 @@ def _contour_style(p):
         return
     dems = [l for l in QgsProject.instance().mapLayers().values()
             if isinstance(l, QgsRasterLayer) and l in p.iface.layerTreeView().selectedLayers()]
-    info = cartography.style_contours(lyr, dem=dems[0] if dems else None)
+    try:
+        info = cartography.style_contours(lyr, dem=dems[0] if dems else None)
+    except ValueError as e:
+        p.iface.messageBar().pushWarning(APP_NAME, str(e))
+        return
     lyr.triggerRepaint()
     p.iface.messageBar().pushSuccess(APP_NAME, tr("Contours styled: interval {i}, labelled index contours every {s}.")
                                      .format(i=f"{info['interval']:g}", s=f"{info['index_step']:g}"))

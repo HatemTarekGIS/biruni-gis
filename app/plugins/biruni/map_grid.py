@@ -326,8 +326,9 @@ def add_grid(layout_map, style="auto", lang="en", zone_mode="extended", interval
             # each zone annotates its own half of the frame; the east zone's lines in a second colour
             gw.setAnnotationDisplay(G.DisplayMode.HideAll, G.BorderSide.Right)
             ge.setAnnotationDisplay(G.DisplayMode.HideAll, G.BorderSide.Left)
-            for g in (gw, ge):
-                g.setAnnotationDisplay(G.DisplayMode.HideAll, G.BorderSide.Top)
+            # the two zones' eastings on opposite sides, or they are written over each other
+            gw.setAnnotationDisplay(G.DisplayMode.HideAll, G.BorderSide.Top)
+            ge.setAnnotationDisplay(G.DisplayMode.HideAll, G.BorderSide.Bottom)
             ge.setGridLineColor(QColor(200, 70, 60, 140))
             ge.setFrameStyle(G.FrameStyle.NoFrame)
             grids += [gw, ge]

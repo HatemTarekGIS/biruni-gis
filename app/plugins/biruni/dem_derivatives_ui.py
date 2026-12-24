@@ -5,6 +5,7 @@ import shutil
 import tempfile
 
 from qgis.core import (Qgis, QgsApplication, QgsProject, QgsRasterLayer, QgsTask, QgsVectorLayer)
+from qgis.PyQt import sip
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout,
                                  QHBoxLayout, QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton,
@@ -102,6 +103,7 @@ class DemDerivativesDialog(QDialog):
         super().__init__(parent or (plugin.iface.mainWindow() if plugin and hasattr(plugin, "iface") else None))
         self.plugin = plugin
         self._task = None
+        self._closed = False
         self.setObjectName("BiruniDemDerivatives")
         self.setWindowTitle(tr("Contours and Slope from Elevation (DEM)"))
         self.resize(560, 490)
@@ -348,7 +350,10 @@ class DemDerivativesDialog(QDialog):
         bid = self.boundary_combo.currentData()
         if bid:
             blyr = QgsProject.instance().mapLayer(bid)
-            if blyr is not None:
+            if blyr is None:    # removed while the window was open: clipping must not be skipped in silence
+                QMessageBox.warning(self, APP_NAME, tr("The boundary layer is no longer in the map. Choose it again."))
+                return
+            else:
                 try:
                     cut_dir, cut_path, nodata = self._prepare_cutline(blyr, dem_layer.source())
                 except Exception as e:  # noqa: BLE001
@@ -379,6 +384,8 @@ class DemDerivativesDialog(QDialog):
 
     def _on_finished(self, ok, outputs, error, cancelled):
         self._task = None
+        if self._closed:    # the window was closed: the job was stopped, nothing is added
+            return
         self.run_btn.setEnabled(True)
         self.progress.setVisible(False)
         if cancelled:
@@ -415,6 +422,12 @@ class DemDerivativesDialog(QDialog):
             self.plugin.iface.messageBar().pushSuccess(APP_NAME, msg)
         self.accept()
 
+    def reject(self):
+        self._closed = True
+        if self._task is not None:
+            self._task.cancel()
+        super().reject()
+
     def _cancel_or_close(self):
         if self._task is not None:
             self._task.cancel()
@@ -423,13 +436,23 @@ class DemDerivativesDialog(QDialog):
         self.reject()
 
 
+_open = None    # the window on screen: it does not block the map, so something has to hold it
+
+
 def open_dialog(plugin, dem_layer=None):
     """Open the Contours & Slope dialog for any DEM layer (or right after a DEM download)."""
+    global _open
+    if _open is not None and not sip.isdeleted(_open) and _open.isVisible():
+        if _open._task is not None:     # working: show it, do not stop it
+            _open.raise_()
+            return _open
+        _open.close()
     dlg = DemDerivativesDialog(plugin=plugin, dem_layer=dem_layer)
     if dlg.dem_combo.count() == 0:
         if plugin is not None and hasattr(plugin, "iface"):
             plugin.iface.messageBar().pushMessage(
                 APP_NAME, tr("Add an elevation raster (DEM) to the map first."), Qgis.MessageLevel.Warning, 8)
         return None
-    dlg.exec()
+    _open = dlg
+    dlg.show()
     return dlg

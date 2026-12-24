@@ -12,7 +12,8 @@ import re
 
 from qgis.core import (QgsApplication, QgsProcessingDestinationParameter, QgsProcessingModelAlgorithm,
                        QgsProcessingModelChildAlgorithm, QgsProcessingModelChildParameterSource,
-                       QgsProcessingModelOutput, QgsProcessingModelParameter)
+                       QgsProcessingModelOutput, QgsProcessingModelParameter,
+                       QgsProcessingParameterMapLayer)
 from qgis.PyQt.QtCore import QDateTime, QPointF, QUrl
 from qgis.PyQt.QtGui import QDesktopServices
 from qgis.PyQt.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QLabel,
@@ -107,6 +108,20 @@ def analyse(steps):
     variables = {}  # value key -> var name
     inputs = []
     used = set()
+    def classify(value, i, name):
+        if isinstance(value, (list, tuple)):     # several layers: each may be a file or an earlier result
+            items = [classify(v, i, name) for v in value]
+            return ("list", items) if any(kind != "value" for kind, _v in items) else ("value", value)
+        k = _key(value)
+        if k and k in produced:
+            return ("link", produced[k])
+        if _looks_like_file(value):
+            if k not in variables:
+                variables[k] = var_name(value, used)
+                inputs.append((variables[k], value, i, name))
+            return ("var", variables[k])
+        return ("value", value)
+
     for i, st in enumerate(steps):
         alg = algorithm(st["alg"])
         dest = {d.name() for d in alg.destinationParameterDefinitions()} if alg else set()
@@ -115,16 +130,7 @@ def analyse(steps):
             if name in dest:
                 plan[name] = ("output", value)
                 continue
-            k = _key(value)
-            if k and k in produced:
-                plan[name] = ("link", produced[k])
-            elif _looks_like_file(value):
-                if k not in variables:
-                    variables[k] = var_name(value, used)
-                    inputs.append((variables[k], value, i, name))
-                plan[name] = ("var", variables[k])
-            else:
-                plan[name] = ("value", value)
+            plan[name] = classify(value, i, name)
         st["plan"] = plan
         for out_name, out_value in st["results"].items():
             k = _key(out_value)
@@ -134,10 +140,31 @@ def analyse(steps):
             k = _key(st["inputs"].get(name))
             if k and k not in ("temporary_output", "memory:") and k not in produced:
                 produced[k] = (i, name)
-    consumed = {p[1][0] for st in steps for p in st["plan"].values() if p[0] == "link"}
+    consumed = {j for st in steps for j in _linked(st["plan"].values())}
     for i, st in enumerate(steps):
         st["leaf"] = i not in consumed
     return inputs
+
+
+def _linked(plan):
+    """The steps whose results these planned values use."""
+    for kind, val in plan:
+        if kind == "link":
+            yield val[0]
+        elif kind == "list":
+            yield from _linked(val)
+
+
+def _text(kind, val):
+    """A planned value as Python source, or None when it cannot be written."""
+    if kind == "var":
+        return val
+    if kind == "link":
+        return f"step{val[0] + 1}[{val[1]!r}]"
+    if kind == "list":
+        items = [_text(*item) for item in val]
+        return None if None in items else "[" + ", ".join(items) + "]"
+    return _literal(val)
 
 
 def _literal(v):
@@ -162,28 +189,29 @@ def make_script(steps, title=""):
         for var, value, _i, _p in inputs:
             lines.append(f"{var} = {value!r}")
         lines.append("")
+    left_out = set()
     for i, st in enumerate(steps):
         alg = algorithm(st["alg"])
         name = alg.displayName() if alg else st["alg"]
         lines.append(f"# {i + 1}. {name} ({st['alg']}) - {st['time']:%H:%M}")
         args, fallback = [], False
         for pname, (kind, val) in st["plan"].items():
-            if kind == "var":
-                txt = val
-            elif kind == "link":
-                txt = f"step{val[0] + 1}[{val[1]!r}]"
-            elif kind == "output":
+            if kind == "output":
                 txt = repr("TEMPORARY_OUTPUT") if not st["leaf"] and not _looks_like_file(val) else _literal(val)
                 if txt is None:
                     txt = repr("TEMPORARY_OUTPUT")
             else:
-                txt = _literal(val)
+                txt = _text(kind, val)
             if txt is None:
                 fallback = True
                 break
             args.append(f"    {pname!r}: {txt},")
         call = "processing.runAndLoadResults" if st["leaf"] else "processing.run"
-        if fallback and st.get("python"):
+        needs_left_out = bool(left_out.intersection(_linked(st["plan"].values())))
+        if needs_left_out or (fallback and not st.get("python")):
+            left_out.add(i)     # half a call would run and do something else
+            lines.append("# " + tr("Left out: a value of this step cannot be written into a script."))
+        elif fallback:
             lines.append(f"step{i + 1} = " + st["python"].replace("processing.run(", call + "(", 1))
         else:
             lines.append(f"step{i + 1} = {call}({st['alg']!r}, {{")
@@ -205,6 +233,8 @@ def make_model(steps, name="Recorded steps", group="Biruni"):
         definition = alg.parameterDefinition(pname).clone() if alg and alg.parameterDefinition(pname) else None
         if definition is None:
             continue
+        if definition.type() == "multilayer":     # one file out of a list of layers
+            definition = QgsProcessingParameterMapLayer(var.lower())
         definition.setName(var.lower())
         definition.setDescription(os.path.basename(value.split("|")[0]) or var)
         definition.setDefaultValue(value)
@@ -232,19 +262,22 @@ def make_model(steps, name="Recorded steps", group="Biruni"):
                     out.setChildOutputName(pname)
                     outputs[oname] = out
                 continue
-            if kind == "var":
-                src = QgsProcessingModelChildParameterSource.fromModelParameter(val.lower())
-            elif kind == "link":
-                src = QgsProcessingModelChildParameterSource.fromChildOutput(child_ids[val[0]], val[1])
-            else:
-                src = QgsProcessingModelChildParameterSource.fromStaticValue(val)
-            child.addParameterSources(pname, [src])
+            items = val if kind == "list" else [(kind, val)]
+            child.addParameterSources(pname, [_source(k, v, child_ids) for k, v in items])
         if outputs:
             child.setModelOutputs(outputs)
         model.addChildAlgorithm(child)
         child_ids.append(child.childId())
     model.updateDestinationParameters()
     return model
+
+
+def _source(kind, val, child_ids):
+    if kind == "var":
+        return QgsProcessingModelChildParameterSource.fromModelParameter(val.lower())
+    if kind == "link":
+        return QgsProcessingModelChildParameterSource.fromChildOutput(child_ids[val[0]], val[1])
+    return QgsProcessingModelChildParameterSource.fromStaticValue(val)
 
 
 def save_model(model, path):

@@ -252,20 +252,24 @@ class MapSheetDialog(QDialog):
         saved.update({k: v for k, v in self._field_values().items() if k not in ("owner", "parcel_no",
                                                                                   "lot_no", "survey_no")})
         s.setValue(KEY + "fields", saved)
+        options = self.options()
+        path = ""
+        if pdf:     # the file name first: a cancelled save must not leave a sheet and a layer in the project
+            folder = project_folder()
+            start = os.path.join(folder, "exports") if folder else os.path.expanduser("~")
+            name = mapsheet.layout_name(QgsProject.instance(), options.title)
+            path, _ = QFileDialog.getSaveFileName(self, tr("Save as PDF"), os.path.join(
+                start, (safe_name(name) or "map") + ".pdf"), "PDF (*.pdf)")
+            if not path:
+                return
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
-            layout = mapsheet.build_layout(QgsProject.instance(), self.options())
+            layout = mapsheet.build_layout(QgsProject.instance(), options)
         finally:
             QApplication.restoreOverrideCursor()
         if not pdf:
             self.iface.openLayoutDesigner(layout)
             self.accept()
-            return
-        folder = project_folder()
-        start = os.path.join(folder, "exports") if folder else os.path.expanduser("~")
-        path, _ = QFileDialog.getSaveFileName(self, tr("Save as PDF"), os.path.join(
-            start, (safe_name(layout.name()) or "map") + ".pdf"), "PDF (*.pdf)")
-        if not path:
             return
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:

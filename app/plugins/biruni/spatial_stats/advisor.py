@@ -305,7 +305,9 @@ def inspect(layer, field=None, question_id=None, field2=None):
     """Look at the data before a tool runs. Returns [(level, message)], level 'ok' | 'warn' | 'stop'.
     field: the main value field; field2: the second field (a name, or a list of names for explanatory
     variables)."""
-    from qgis.core import QgsVectorLayer
+    from qgis.core import Qgis, QgsVectorLayer
+
+    from .. import metres
 
     lang = None
     q = question(question_id) if question_id else None
@@ -358,6 +360,13 @@ def inspect(layer, field=None, question_id=None, field2=None):
         out.append((OK, say({"ar": "الإحداثيات بالدرجات ({c}): الأداة ستقيس المسافات بالأمتار في نطاق UTM المحلي.",
                              "en": "Coordinates are in degrees ({c}): the tool will measure distances in metres in "
                                    "the local UTM zone."}, lang, c=crs.authid())))
+    elif (crs.mapUnits() == Qgis.DistanceUnit.Meters
+          and metres.grid_unit(crs, layer.extent(), tolerance=metres.DRAWING) is None):
+        out.append((WARN, say({"ar": "نظام الإحداثيات {c} يمطّ المسافات في موقع البيانات، والأداة تقيس بوحداته كما هي. "
+                                     "أعد إسقاط الطبقة إلى UTM أولًا للحصول على مسافات صحيحة.",
+                               "en": "Coordinate system {c} stretches distances where this data is, and the tool "
+                                     "measures in its units as they are. Reproject the layer to UTM first for true "
+                                     "distances."}, lang, c=crs.authid())))
     else:
         out.append((OK, say({"ar": "نظام الإحداثيات {c} مُسقط: المسافات صحيحة.",
                              "en": "Coordinate system {c} is projected: distances are fine."}, lang, c=crs.authid())))

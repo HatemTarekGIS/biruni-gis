@@ -23,6 +23,7 @@ from qgis.PyQt.QtCore import QRectF, Qt
 from qgis.PyQt.QtGui import QColor, QFont
 
 from . import i18n, metres
+from . import project as bp, project_package as pkg
 from .extent_check import has_area, has_place, with_room
 from .i18n import tr
 
@@ -179,7 +180,20 @@ def _box(layout, rect, fill="#FFFFFF", stroke="#1E252B", width=0.35):
     return shape
 
 
-def corners_layer(pts, crs, name, arabic=False):
+def _stored(lyr, project):
+    """The corners in the project's database: a memory layer is empty when the project is opened again."""
+    gpkg = bp.project_gpkg(project) if project is not None else None
+    if not gpkg or not os.path.exists(gpkg):
+        return lyr
+    try:
+        table = pkg.write_layer_to_gpkg(lyr, gpkg)
+    except (OSError, RuntimeError):
+        return lyr      # the sheet is still right today
+    out = QgsVectorLayer(f"{gpkg}|layername={table}", lyr.name(), "ogr")
+    return out if out.isValid() else lyr
+
+
+def corners_layer(pts, crs, name, arabic=False, project=None):
     lyr = QgsVectorLayer("Point?field=no:integer&field=label:string", name, "memory")
     lyr.setCrs(crs)   # not by name: a work system may have none
     feats = []
@@ -190,6 +204,7 @@ def corners_layer(pts, crs, name, arabic=False):
         feats.append(f)
     lyr.dataProvider().addFeatures(feats)
     lyr.updateExtents()
+    lyr = _stored(lyr, project)
     from qgis.core import QgsMarkerSymbol, QgsTextBufferSettings
 
     lyr.renderer().setSymbol(QgsMarkerSymbol.createSimple({"name": "circle", "color": "#D64545", "size": "1.8",
@@ -253,6 +268,15 @@ def _grid_lang(opt, preset):
     return ui if ui in GRID_LETTERS and ui != "ar" else "en"
 
 
+def layout_name(project, title):
+    """The name the next sheet with this title gets."""
+    name = base = title or tr("Map")
+    k = 2
+    while project.layoutManager().layoutByName(name) is not None:
+        name, k = f"{base} ({k})", k + 1
+    return name
+
+
 def build_layout(project, opt):
     """Create the print layout (added to the project's layout manager)."""
     rtl = opt.rtl
@@ -260,11 +284,8 @@ def build_layout(project, opt):
     ad = opt.arabic_digits
     layout = QgsPrintLayout(project)
     layout.initializeDefaults()
-    name = opt.title or tr("Map")
     manager = project.layoutManager()
-    base, k = name, 2
-    while manager.layoutByName(name) is not None:
-        name, k = f"{base} ({k})", k + 1
+    name = layout_name(project, opt.title)
     layout.setName(name)
     from . import sheet_presets
 
@@ -307,7 +328,7 @@ def build_layout(project, opt):
         geom, pcrs = opt.parcel
         geom, pcrs = sheet_parcel(geom, pcrs, project.crs())
         corner_pts, rows, perimeter, area = corner_rows(geom, pcrs, ad)
-        parcel_layer = corners_layer(corner_pts, pcrs, tr("Corners - {name}").format(name=name), ad)
+        parcel_layer = corners_layer(corner_pts, pcrs, tr("Corners - {name}").format(name=name), ad, project)
 
     # map
     mp = QgsLayoutItemMap(layout)

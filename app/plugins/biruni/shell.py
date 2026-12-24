@@ -171,11 +171,14 @@ class Shell(QObject):
     def _all_ui_actions(self):
         seen, out = set(), []
 
+        # by the engine's object, not id(): a freed Python wrapper's id is given to the next one, which then
+        # looked "seen" and lost its shortcut
         def walk_menu(menu):
             for a in menu.actions():
-                if id(a) in seen:
+                key = sip.unwrapinstance(a)
+                if key in seen:
                     continue
-                seen.add(id(a))
+                seen.add(key)
                 if a.menu() is not None:
                     walk_menu(a.menu())
                 elif not a.isSeparator():
@@ -184,8 +187,8 @@ class Shell(QObject):
         walk_menu(self.mw.menuBar())
         for tb in self._main_toolbars():
             for a in tb.actions():
-                if id(a) not in seen and not a.isSeparator():
-                    seen.add(id(a))
+                if sip.unwrapinstance(a) not in seen and not a.isSeparator():
+                    seen.add(sip.unwrapinstance(a))
                     out.append(a)
         return out
 
