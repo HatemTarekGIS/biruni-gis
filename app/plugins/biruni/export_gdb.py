@@ -18,7 +18,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QDialogB
                                  QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
                                  QProgressBar, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
-from . import project as bp, safe_write, theme, widgets
+from . import project as bp, row_count, safe_write, theme, widgets
 from .algorithms.base import BiruniAlgorithm
 from .i18n import tr
 from .version import APP_NAME
@@ -235,7 +235,7 @@ def export_layers_to_gdb(layers, out_path, overwrite=True, only_selected=False, 
                     aliases[fld.name()] = al
                     aliases.setdefault(fld.name().lower(), al)
             kept = _apply_aliases_ogr(tmp_gdb, table, aliases)
-            feat_count = lyr.selectedFeatureCount() if only_selected else lyr.featureCount()
+            feat_count = lyr.selectedFeatureCount() if only_selected else row_count.count(lyr)
             report.exported.append({
                 "layer": lyr.name(),
                 "table": table,
@@ -361,7 +361,8 @@ class ExportGdbDialog(QDialog):
         self.list.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         for lyr in QgsProject.instance().mapLayers().values():
             if isinstance(lyr, QgsVectorLayer) and lyr.isValid():
-                it = QListWidgetItem(f"{lyr.name()} ({lyr.featureCount()})")
+                n = row_count.shown(lyr)
+                it = QListWidgetItem(lyr.name() if n is None else f"{lyr.name()} ({n})")
                 it.setData(Qt.ItemDataRole.UserRole, lyr.id())
                 it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                 it.setCheckState(Qt.CheckState.Checked)

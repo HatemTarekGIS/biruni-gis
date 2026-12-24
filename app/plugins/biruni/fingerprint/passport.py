@@ -8,6 +8,7 @@ better after the code was sent.
 """
 import hashlib
 
+from .. import row_count
 from . import core
 
 
@@ -26,10 +27,11 @@ def results(layer, rules, project=None):
     ck = gr.Checker(layer, rules, project)
     found = ck.check()
     out = []
+    of = row_count.count(layer)
     for r in rules:
         fids = {v.fid for v in found if v.rule is r}
         out.append({"kind": r["kind"], "params": r.get("params", {}), "level": r.get("level", "error"),
-                    "broken": None if any(m is r for m in ck.missing) else len(fids), "of": layer.featureCount()})
+                    "broken": None if any(m is r for m in ck.missing) else len(fids), "of": of})
     return out
 
 

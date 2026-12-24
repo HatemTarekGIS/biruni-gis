@@ -7,6 +7,7 @@ import os
 
 from qgis.core import QgsProject, QgsRasterLayer, QgsSettings, QgsVectorLayer
 
+from .. import row_count
 from ..arabic_text import normalise
 from ..i18n import tr
 from .kinds import kind_name, kind_title
@@ -108,8 +109,7 @@ def layer_entry(lyr, key_prefix="layer"):
         f["no_crs"] = True
     if is_vec and lyr.isValid():
         if lyr.providerType() not in REMOTE:
-            n = lyr.featureCount()
-            f["count"] = n if n is not None and n >= 0 else None
+            f["count"] = row_count.shown(lyr)
         f["fields"] = [(fl.name(), fl.typeName()) for fl in lyr.fields()]
         if not lyr.isSpatial():
             f.pop("no_crs", None)
@@ -215,7 +215,7 @@ def mapbooks_group(project):
             e = g.add(Entry("item", f"atlas:{lay.name()}", lay.name(), "mapbook",
                             subtitle=tr("A page for every feature of {layer}").format(
                                 layer=cov.name() if cov is not None else "?"), layout=lay.name()))
-            e.facts = {"pages": cov.featureCount() if cov is not None else None}
+            e.facts = {"pages": row_count.shown(cov) if cov is not None else None}
     g.count = len(g.children)
     return g
 

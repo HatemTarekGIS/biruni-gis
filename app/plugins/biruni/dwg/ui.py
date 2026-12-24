@@ -8,7 +8,7 @@ from qgis.core import Qgis, QgsSettings, QgsVectorLayer
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import QApplication, QFileDialog, QProgressDialog
 
-from .. import safe_write
+from .. import row_count, safe_write
 from .. import text_encoding as te
 from ..extent_check import has_place, with_room
 from ..i18n import tr
@@ -129,7 +129,7 @@ def export_layers_dxf(layers, path, crs=None, include_labels=True, symbology_sca
     layers = [l for l in (layers or []) if isinstance(l, QgsVectorLayer) and l.isValid()]
     if not layers:
         raise core.DwgError("no layers")
-    if not any(l.featureCount() > 0 for l in layers):
+    if all(row_count.is_empty(l) for l in layers):
         raise core.DwgError("empty layers")
     target_crs = crs if (crs is not None and crs.isValid()) else layers[0].crs()
 
@@ -237,9 +237,13 @@ def save_ui(plugin, out=None, dxf=None):
     if not out.lower().endswith(".dwg"):
         out += ".dwg"
     _remember(out)
-    many = sum(max(0, l.featureCount()) for l in layers)
-    if many > 10000:     # LibreDWG's writer slows down with the size: 2,000 features take a second, 20,000 a minute
-        _bar(plugin, tr("Writing {n} features as a DWG takes a few minutes.").format(n=many), Qgis.MessageLevel.Info, 8)
+    counts = [row_count.shown(l) for l in layers]
+    many = sum(n for n in counts if n is not None)
+    # LibreDWG's writer slows down with the size: 2,000 features take a second, 20,000 a minute
+    if None in counts or many > 10000:
+        text = tr("Writing a large layer as a DWG may take a few minutes.") if None in counts else \
+            tr("Writing {n} features as a DWG takes a few minutes.").format(n=many)
+        _bar(plugin, text, Qgis.MessageLevel.Info, 8)
         QApplication.processEvents()
     work_dir = None
     try:

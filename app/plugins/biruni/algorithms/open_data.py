@@ -32,6 +32,7 @@ from qgis.PyQt.QtNetwork import QNetworkRequest
 
 from ..crs import heights
 from ..i18n import tr
+from .. import row_count
 from ..version import APP_NAME, VERSION
 from . import data_rights
 from .base import BiruniAlgorithm
@@ -893,7 +894,7 @@ class PeopleInPolygons(BiruniAlgorithm):
         poly_src = self.parameterAsSource(parameters, "POLYGONS", context)
         if raster is None or not raster.isValid():
             raise QgsProcessingException(tr("Choose a valid population raster."))
-        if poly_src is None or poly_src.featureCount() == 0:
+        if poly_src is None or row_count.is_empty(poly_src):
             raise QgsProcessingException(tr("The polygon layer has no features."))
         rows, total = people_in_polygons(raster.source(), poly_src, feedback=feedback, project=context.project())
         fields = QgsFields(poly_src.fields())

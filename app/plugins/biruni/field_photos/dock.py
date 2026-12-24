@@ -26,6 +26,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, 
                                  QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..i18n import is_rtl, lang, tr
+from .. import row_count
 from ..safe_write import safe_output
 from ..stored_layer import unfiltered
 from . import folders
@@ -4211,7 +4212,7 @@ class FieldPhotosDock(QDockWidget):
             return
         feats = list(lyr.getSelectedFeatures())
         if not feats:
-            if lyr.featureCount() > MAX_GUIDE_FEATURES:
+            if row_count.more_than(lyr, MAX_GUIDE_FEATURES):
                 self._say(tr("Select the features to send (at most {n}).").format(n=MAX_GUIDE_FEATURES), "warn")
                 return
             feats = list(lyr.getFeatures())

@@ -20,7 +20,7 @@ from qgis.core import (QgsCircularString, QgsCompoundCurve, QgsCurvePolygon, Qgs
                        QgsVectorFileWriter, QgsVectorLayer, QgsWkbTypes)
 from qgis.PyQt.QtCore import QMetaType
 
-from .. import safe_write
+from .. import row_count, safe_write
 from ..i18n import tr
 from . import arcs
 
@@ -256,7 +256,7 @@ def save_gpkg(layer, path, table):
     if res[0] != QgsVectorFileWriter.WriterError.NoError:
         raise OSError(tr("The GeoPackage could not be written: {e}").format(e=res[1]))
     back = QgsVectorLayer(f"{path}|layername={table}", "written", "ogr")
-    whole = back.isValid() and back.featureCount() == layer.featureCount()
+    whole = back.isValid() and back.featureCount() == row_count.count(layer)
     _release(back)
     del back
     if not whole:

@@ -21,7 +21,7 @@ from qgis.PyQt.QtCore import QMetaType, Qt
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtXml import QDomDocument
 
-from .. import metres
+from .. import metres, row_count
 from ..i18n import format_number, tr
 from . import themes
 
@@ -68,7 +68,7 @@ SAMPLE = 50_000      # features read to say what a field holds
 
 
 def is_big(layer):
-    return layer.featureCount() > SAMPLE
+    return row_count.more_than(layer, SAMPLE)
 
 
 def _values(layer, field, limit=0):

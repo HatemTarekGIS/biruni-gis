@@ -148,7 +148,7 @@ def profile_layer(args, feedback=None):
     order = {nm: i for i, (nm, _k, _a) in enumerate(fields)}
     out_fields.sort(key=lambda f: order.get(f["name"], 999))
     prof = {"lid": snap.lid, "name": snap.name, "geom": snap.geometry_kind, "count": max(n, 0) if partial else n,
-            "total": snap.count, "scanned": n, "partial": partial, "fields": out_fields}
+            "total": snap.count if snap.count >= 0 else snap.rows(feedback) if partial else n, "scanned": n, "partial": partial, "fields": out_fields}
     assign_roles(prof)
     return prof
 

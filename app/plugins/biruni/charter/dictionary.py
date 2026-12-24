@@ -6,6 +6,7 @@ import html
 
 from qgis.core import QgsProject
 
+from .. import row_count
 from ..rules import num_text
 from ..version import APP_NAME
 from . import model
@@ -108,10 +109,17 @@ def _default_text(spec):
     return _e(spec.get("default") or "")
 
 
+def _count_text(layer, read):
+    """The layer's count; a dash when it is not known without reading and ``read`` is off (the health check reads
+    the layer anyway, so with it on the features are counted)."""
+    n = row_count.count(layer) if read else row_count.shown(layer)
+    return "—" if n is None else str(n)
+
+
 def layer_section(layer, lists, health=True):
     c = model.stored_charter(layer)
     out = [f"<h2>{_e(layer.name())}</h2>",
-           f"<p class='sub'>{_w('features')}: {layer.featureCount()}</p>"]
+           f"<p class='sub'>{_w('features')}: {_count_text(layer, health)}</p>"]
     if not c:
         out.append(f"<p>{_w('none')}</p>")
         return "\n".join(out)
@@ -218,7 +226,7 @@ def build_html(layers=None, project=None, health=True, log=True):
              f"<h2>{_w('layers')}</h2><table>" + _row([_w("layer"), _w("features"), _w("fields")], head=True)]
     for lyr in layers:
         c = model.stored_charter(lyr) or {"fields": []}
-        parts.append(_row([_e(lyr.name()), str(lyr.featureCount()), str(len(c["fields"]))]))
+        parts.append(_row([_e(lyr.name()), _count_text(lyr, health), str(len(c["fields"]))]))
     parts.append("</table>")
     for lyr in layers:
         parts.append(layer_section(lyr, lists, health))

@@ -31,7 +31,7 @@ from qgis.PyQt.QtNetwork import QNetworkReply, QNetworkRequest
 from qgis.PyQt.QtWidgets import (QDialog, QDialogButtonBox, QLabel, QMessageBox, QPlainTextEdit, QPushButton,
                                  QVBoxLayout)
 
-from . import crashlog, i18n
+from . import crashlog, i18n, row_count
 from .i18n import tr
 from .ui_kit.dialogs import run_dialog
 from .version import APP_NAME, HOMEPAGE, REPO, VERSION
@@ -584,7 +584,7 @@ class Support(QObject):
             "project_crs": prj.crs().authid(),
             "layers": [{"name": lyr.name(), "provider": lyr.providerType(), "valid": lyr.isValid(),
                         "crs": lyr.crs().authid(),
-                        "features": lyr.featureCount() if hasattr(lyr, "featureCount") else None}
+                        "features": row_count.shown(lyr) if hasattr(lyr, "featureCount") else None}
                        for lyr in prj.mapLayers().values()],
         }
 

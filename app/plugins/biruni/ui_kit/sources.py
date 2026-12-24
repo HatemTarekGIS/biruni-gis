@@ -4,6 +4,8 @@ from dataclasses import dataclass, field
 from qgis.core import QgsProject, QgsVectorLayerFeatureSource
 from qgis.PyQt.QtCore import QMetaType
 
+from .. import row_count
+
 _DATES = (QMetaType.Type.QDate, QMetaType.Type.QDateTime)
 _INTS = (QMetaType.Type.Int, QMetaType.Type.UInt, QMetaType.Type.LongLong, QMetaType.Type.ULongLong,
          QMetaType.Type.Short, QMetaType.Type.UShort, QMetaType.Type.Char, QMetaType.Type.SChar, QMetaType.Type.UChar)
@@ -34,12 +36,22 @@ class Snap:
     source: object
     fields: list = field(default_factory=list)   # [(name, kind, alias)]
     crs_wkt: str = ""
-    count: int = -1
+    count: int = -1                              # -1: not known without reading, see rows()
     transform_context: object = None
     geometry_kind: str = ""                      # "point", "line", "polygon", "none"
 
     def field_names(self):
         return [f[0] for f in self.fields]
+
+    def rows(self, feedback=None):
+        """The number of features, read from the source the first time it is not known: for a task. -1 when the
+        task was cancelled meanwhile."""
+        if self.count < 0:
+            n = row_count.of_source(self.source, feedback)
+            if n is None:
+                return -1
+            self.count = n
+        return self.count
 
     def kind(self, name):
         return next((k for n, k, _a in self.fields if n == name), "other")
@@ -52,6 +64,7 @@ def snapshot(layer):
     gt = layer.geometryType()
     kind = {Qgis.GeometryType.Point: "point", Qgis.GeometryType.Line: "line",
             Qgis.GeometryType.Polygon: "polygon"}.get(gt, "none")
+    n = row_count.shown(layer)
     return Snap(layer.id(), layer.name(), QgsVectorLayerFeatureSource(layer),
                 [(f.name(), kind_of(f), layer.attributeDisplayName(i)) for i, f in enumerate(layer.fields())],
-                layer.crs().toWkt(), layer.featureCount(), QgsProject.instance().transformContext(), kind)
+                layer.crs().toWkt(), -1 if n is None else n, QgsProject.instance().transformContext(), kind)

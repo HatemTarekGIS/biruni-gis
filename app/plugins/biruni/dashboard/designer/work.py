@@ -61,7 +61,7 @@ class SnapLayer:
                 "polygon": Qgis.GeometryType.Polygon}.get(self._snap.geometry_kind, Qgis.GeometryType.Null)
 
     def featureCount(self):
-        return self._snap.count
+        return self._snap.rows()
 
 
 class ShimProject(QgsProject):
@@ -151,7 +151,7 @@ def shapes_job(args, feedback=None):
                 req.setFilterExpression(ent["where"])
             crs = QgsCoordinateReferenceSystem.fromWkt(snap.crs_wkt)
             tr = QgsCoordinateTransform(crs, WGS84, snap.transform_context) if crs.isValid() and crs != WGS84 else None
-            step = max(1, math.ceil(max(snap.count, 1) / MAP_FEATURES))
+            step = max(1, math.ceil(max(snap.rows(feedback), 1) / MAP_FEATURES))
             geoms, cats = [], []
             for i, f in enumerate(snap.source.getFeatures(req)):
                 if i % 256 == 0 and (time.monotonic() > until or (feedback is not None and feedback.isCanceled())):

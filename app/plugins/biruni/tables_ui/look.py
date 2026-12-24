@@ -5,7 +5,7 @@ from qgis.PyQt.QtCore import QObject, QSize, Qt
 from qgis.PyQt.QtGui import QAction, QColor, QPalette
 from qgis.PyQt.QtWidgets import QApplication, QAbstractButton, QDockWidget, QMainWindow, QToolButton
 
-from .. import icons, i18n
+from .. import icons, i18n, row_count
 from ..i18n import tr
 from ..ui_kit import fmt, safe, taskbar, tokens
 from ..ui_kit.takeover import ActionIcons
@@ -146,9 +146,9 @@ class TableLook(QObject):
         if layer is None or window is None:
             return
         dual = dual_view(self.parent())
-        total = dual.featureCount() if dual else layer.featureCount()
+        total = dual.featureCount() if dual else row_count.shown(layer)
         pattern = "{layer}: {n} features, {s} selected" if total else "{layer}: {n} features"
-        n, s = fmt.count(total), fmt.count(layer.selectedFeatureCount())
+        n, s = "-" if total is None else fmt.count(total), fmt.count(layer.selectedFeatureCount())
         if i18n.is_rtl():
             n, s = fmt.isolate(n), fmt.isolate(s)
         self.writing = True

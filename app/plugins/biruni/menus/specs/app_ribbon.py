@@ -1,7 +1,7 @@
 """Ribbon and header contents. Labels here are translated before presentation."""
 from qgis.core import QgsApplication, QgsDataSourceUri, QgsProject, QgsVectorLayer
 
-from ... import i18n, version, workbench
+from ... import i18n, row_count, version, workbench
 from ...command_tips import tip_for
 from ...commands import CATALOG
 from ...i18n import tr
@@ -81,7 +81,8 @@ def selections(plugin):
                         reason="" if enabled else reason or tr(hint)))
     if not valid:
         return simple(*rows)
-    total = layer.featureCount() if layer.providerType() not in REMOTE else -1
+    total = row_count.shown(layer) if layer.providerType() not in REMOTE else None
+    total = -1 if total is None else total
     status = tr("{selected} of {total} selected").format(selected=isolate(count), total=isolate(total)) \
         if total >= 0 else tr("{n} selected").format(n=isolate(count))
     header = PlateFacts("select", layer.name() + " · " + status)

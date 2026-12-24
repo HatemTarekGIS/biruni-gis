@@ -11,6 +11,7 @@ from qgis.PyQt.QtCore import QDateTime, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QKeySequence, QShortcut
 from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
+from .. import row_count
 from ..i18n import tr
 from ..ui_kit import fmt, safe, sources, stats
 from ..ui_kit import tokens as tk
@@ -331,7 +332,8 @@ class StyleDock(KitDock):
         if kind == "raster":
             return tr("Raster") + " · " + tr("Bands: {n}").format(n=fmt.count(layer.bandCount()))
         word = {"point": tr("Points"), "line": tr("Lines"), "polygon": tr("Polygons")}[kind]
-        return word + " · " + tr("{n} features").format(n=fmt.count(layer.featureCount()))
+        n = row_count.shown(layer)
+        return word if n is None else word + " · " + tr("{n} features").format(n=fmt.count(n))
 
     def _load(self):
         if self._closed:
@@ -535,7 +537,10 @@ class StyleDock(KitDock):
         layer = self._layer()
         if layer is None or self._kind in ("raster", "other", ""):
             return []
-        return suggest.suggest(self._kind, self._profile, self._fields, layer.featureCount())
+        n = row_count.shown(layer)
+        if n is None:          # the advice only asks whether there are many: read no further than that
+            n = row_count.exact(layer, limit=max(suggest.BIG_POINTS, 20000) + 1)
+        return suggest.suggest(self._kind, self._profile, self._fields, n)
 
     def suggestion_text(self, s):
         alias = {n: a for n, _k, a in self._fields}
