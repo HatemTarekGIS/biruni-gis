@@ -82,7 +82,7 @@ def _ancestor(el, names):
 
 def read_rosreestr(root):
     ds = Dataset(ID)
-    parcels = {}  # cadnum -> {contour element id: [rings]}
+    parcels = {}  # cadnum -> {contour element: [rings]}
     order = []
     for ring_el in root.iter():
         if _local(ring_el.tag) not in _RING:
@@ -101,7 +101,7 @@ def read_rosreestr(root):
         if cad not in parcels:
             parcels[cad] = {}
             order.append(cad)
-        parcels[cad].setdefault(id(contour), []).append(dedup)
+        parcels[cad].setdefault(contour, []).append(dedup)     # the element itself: id() of a passing one repeats
     lyr = ds.layer("parcels", "polygon")
     for cad in order:
         polys = list(parcels[cad].values())
