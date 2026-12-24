@@ -31,8 +31,8 @@ from urllib.parse import parse_qs, urlsplit
 from ..gps import walkfit as _wf
 from ..i18n import tr
 from ..local_server import ExclusiveServer
-from . import (heading, page_avg, page_copy, page_day, page_export, page_gnss, page_heading, page_nav, page_quality,
-               page_safe, page_scan, page_shift, photo_quality)
+from . import (heading, page_avg, page_copy, page_day, page_export, page_gnss, page_heading, page_nav,
+               page_notices, page_quality, page_safe, page_scan, page_shift, photo_quality)
 from .plain import PlainError
 from .capture import DEV_RE as CAP_DEV_RE, JOB_ID_RE, TEXT_PATTERNS, _barcode, clean_cap, clean_gps
 
@@ -2725,6 +2725,8 @@ def phone_texts(tr):
             "eodDismiss": tr("Keep open & send now"),
             # iOS install gate, persistent storage, unsent banner & sealed export (phase P2)
             **page_safe.texts(tr),
+            # one notice per problem, refused items sent again
+            **page_notices.texts(tr),
             # tracking modes & consent (phase P5)
             "consTitle": tr("Location sharing with the office"),
             "consBody": tr("The office requested location sharing in mode: {mode}. If you decline, you can still take photos and each photo keeps its own coordinates."),
@@ -3407,7 +3409,7 @@ function label(){document.title=T.title;$('hero').textContent=T.hero;$('introTex
  $('share').setAttribute('aria-label',T.share);
  $('me').placeholder=T.me;$('roomBtn').textContent=T.scanRoom;$('roomOff').setAttribute('aria-label',T.leaveRoom);if(room)$('roomHint').textContent=T.tapRoom;if(!avg)$('avgBtn').textContent=T.avg;
  $('lHand').textContent=T.hand;$('giveBtn').textContent=T.handGiveBtn;$('takeBtn').textContent=T.handTakeBtn;
- $('handCancel').textContent=T.handCancel;$('lSent').textContent=bare(T.sent);$('lWait').textContent=bare(T.queued);$('shotHint').textContent=shotFix()?T.shoot:T.waiting;
+ $('handCancel').textContent=T.handCancel;$('lSent').textContent=bare(T.sent);$('lWait').textContent=bare(T.queued);$('shotHint').textContent=shotFix()?T.shoot:typeof ntWaitText==='function'?ntWaitText():T.waiting;
  $('shot').setAttribute('aria-label',T.shoot);$('langBtn').setAttribute('aria-label',T.language);
  $('langCode').textContent=LANG.split('_')[0].toUpperCase();const e=$('list').querySelector('.empty');if(e)e.textContent=T.none;
  if(privMode&&$('privWarn'))$('privWarn').textContent=T.incognito||'';
@@ -3429,6 +3431,7 @@ function label(){document.title=T.title;$('hero').textContent=T.hero;$('introTex
  if($('exportBtn'))$('exportBtn').textContent=T.exportBtn||'Save a backup file (.bfx)';
  if(typeof updatePersistBanner==='function')updatePersistBanner();
  if(typeof updateQuotaBanner==='function')updateQuotaBanner();
+ if(typeof ntLabel==='function')ntLabel();
  if(typeof updateSpaceInfo==='function')updateSpaceInfo();
  if(typeof count==='function')count();
  if(typeof plUpdateUi==='function')plUpdateUi(false);
@@ -3606,7 +3609,7 @@ function roomLabel(u){return [u.num,u.n].filter(Boolean).join(' · ')||u.id}
 function showIndoor(){const on=!!(INDOOR&&INDOOR.units.length);$('roomRow').classList.toggle('hide',!on);
  if(!on&&room)setRoom(null);$('roomBtn').textContent=T.scanRoom}
 function setRoom(u){room=u||null;$('roomOff').classList.toggle('hide',!room);$('roomPlan').classList.toggle('hide',!room);
- if(!room){indoorFix=null;$('roomName').textContent='';if(!fix){const sf=shotFix();$('shot').disabled=!sf;$('shotHint').textContent=sf?T.shoot:T.waiting;
+ if(!room){indoorFix=null;$('roomName').textContent='';if(!fix){const sf=shotFix();$('shot').disabled=!sf;$('shotHint').textContent=sf?T.shoot:ntWaitText();
   $('pos').classList.remove('inroom');$('pos').textContent='—';$('acc').textContent=''}
   else showFix();return}
  indoorFix={lat:u.p[1],lon:u.p[0],acc:u.r,alt:null,heading:null,t:Date.now(),level:u.lv,unit:u.id};
@@ -3713,9 +3716,11 @@ async function sealRecord(it){if(!it)return it;
   const r={id:it.id,blob:orig,prev:prev,prevSent:!!it.prevSent,meta:{id:it.id,sealed:1,t:it.meta.t||Date.now()},
    room:it.room||ROOM,carried:!!it.carried,pk:PCKEY,st:st,c:c,h:it.h||h,at:at};
   if(tu){r.tu=1;r.meta.tu=1;r.t0=it.t0||it.meta.t}
-  if(it.why)r.why=it.why;
+  if(it.why)r.why=it.why;for(const k of REF_KEYS)if(it[k]!=null)r[k]=it[k];
   if(it.cn){r.cn=1;r.meta.cn=1}
   if(it.cap){r.cap=1;if(it.csj)r.csj=it.csj}return r}catch(e){return it}}   /* pk: the key it is sealed for (.bfp kid) */
+/* why, and how often, the office refused an item (page_notices.py) goes with it when it is sealed later */
+const REF_KEYS=['rk','rs','rn','np'];
 function openDb(){return new Promise(r=>{try{const q=indexedDB.open('biruni-photos',1);
  q.onupgradeneeded=()=>q.result.createObjectStore('q',{keyPath:'id'});q.onsuccess=()=>r(q.result);
  q.onerror=()=>r(null)}catch(e){r(null)}})}
@@ -3724,7 +3729,9 @@ function tx(mode,fn){return new Promise((res,rej)=>{let t;
  else t=db.transaction('q',mode);
  const q=fn(t.objectStore('q'));
  t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})}
-async function put(it){
+/* keeps an item in the phone's storage: {it, ok}. ok only when it really is there; otherwise it is held in this page's
+   memory, the camera stops (page_safe.py) and nobody may say "saved" or acknowledge it */
+async function putItem(it){
  if(it&&it.meta&&!it.meta.sealed&&!it.carried){
   if(!it.meta.device_id)it.meta.device_id=DEVID;
   const nm=($('me')&&$('me').value||kept('biruni-me')||'').trim().slice(0,40);
@@ -3735,29 +3742,33 @@ async function put(it){
  if(it&&typeof it.c!=='number')it.c=0;
  if(it&&!it.at)it.at=NOW();
  it=await sealRecord(it);let putErr=null;
- if(db){try{await tx('readwrite',s=>s.put(it));return it}catch(e){putErr=e;
-  if(e&&(e.name==='QuotaExceededError'||e.code===22||/quota/i.test(String(e.message||e)))&&typeof setQuotaStopped==='function')setQuotaStopped(true)}}
+ if(!db)db=await openDb();
+ if(db){try{await tx('readwrite',s=>s.put(it));mem=mem.filter(x=>x.id!==it.id);return {it:it,ok:true}}catch(e){putErr=e}}
  mem=mem.filter(x=>x.id!==it.id);mem.push(it);
  if(typeof safePutFailed==='function')safePutFailed(it,putErr);
- return it}
+ return {it:it,ok:false}}
+async function put(it){return (await putItem(it)).it}
+/* true: the item is held in this page's memory only, not saved */
+function inMem(id){return mem.some(x=>x.id===id)}
 async function all(){if(typeof allRooms==='function')return (await allRooms()).filter(x=>(x.room||'')===ROOM);
  let a=[];if(db){try{a=await tx('readonly',s=>s.getAll())||[]}catch(e){}}
  return a.concat(mem).filter(x=>(x.room||'')===ROOM)}
 async function getItem(id){if(db){try{const x=await tx('readonly',s=>s.get(id));if(x)return x}catch(e){}}
  return mem.find(x=>x.id===id)||null}
-async function setState(id,st,c,why){
+async function setState(id,st,c,why,more){
  const x=await getItem(id);if(!x)return null;
- const nc=Math.max(x.c||0,typeof c==='number'?c:0);
+ const nc=Math.max(x.c||0,typeof c==='number'?c:0),was=itemSt(x);
+ if((st===2||st===3||nc>=2)&&was!==2&&was!==3&&typeof refTaken==='function'){refTaken(x);x.rn=0}   /* taken, whichever way it went */
  if(st===3||nc>=2){await del(id);bumpSent(id);mark(id,'✓✓');await count();return {id:id,st:3,c:Math.max(2,nc)}}
  x.st=st;x.c=nc;x.at=NOW();
- if(why!=null)x.why=String(why);
- if(st>=1){x.prev=null;x.prevSent=true}
+ if(why!=null)x.why=String(why);if(more)Object.assign(x,more);
+ if(st>=1&&st!==9){x.prev=null;x.prevSent=true}   /* a refused one keeps its small preview: it is sent again */
  if(db){try{await tx('readwrite',s=>s.put(x))}catch(e){}}
  const m=mem.find(y=>y.id===id);if(m)Object.assign(m,x);
  mark(id,badgeFor(x),x.why);await count();return x}
 async function sealWaiting(){if(!PCKEY)return;const a=await all();
- for(const x of a)if(x.meta&&!x.meta.sealed)await put(x)}
-async function del(id){mem=mem.filter(x=>x.id!==id);if(db){try{await tx('readwrite',s=>s.delete(id))}catch(e){}}}
+ for(const x of a)if(x.meta&&!x.meta.sealed&&!mem.some(m=>m.id===x.id&&m.meta&&m.meta.sealed))await put(x)}
+async function del(id){if(typeof capKept==='function')capKept(id);mem=mem.filter(x=>x.id!==id);if(db){try{await tx('readwrite',s=>s.delete(id))}catch(e){}}}
 /* the preview arrived: mark the photo, only if it is still waiting (Google Drive may have taken it meanwhile) */
 async function prevDone(id){if(db){try{const x=await tx('readonly',s=>s.get(id));
    if(x){x.prevSent=true;x.prev=null;await tx('readwrite',s=>s.put(x));return true}}catch(e){}}
@@ -3773,13 +3784,17 @@ async function checkPrivate(){if(window.BIRUNI_INCOGNITO!=null){setPrivate(!!win
   catch(e){setPrivate(true);return true}}
  setPrivate(false);return false}
 function drvLinked(){try{return typeof DRV==='object'&&DRV.go()}catch(e){return false}}
-function chip(state){if(state==='off'&&drvLinked())state='drv';$('dot').className='dot '+state;
- $('chipText').textContent=state==='on'?T.online:state==='wait'?T.linking:state==='drv'?(T.viaDrive||'Through Google Drive')
+/* what the page says about the link; a page without its link, or refused by the office, never says "Connected" */
+function chip(state){if(state==='off'&&drvLinked())state='drv';
+ const no=typeof ntLink==='function'&&ntLink()==='nokey',blk=!no&&state!=='wait'&&state!=='off'&&typeof ntBlocked==='function'&&ntBlocked();
+ if(no||blk)state='off';$('dot').className='dot '+state;
+ $('chipText').textContent=no?(T.noLink||'Not linked'):blk?(T.chipBlocked||'Not accepted'):state==='on'?T.online:state==='wait'?T.linking:state==='drv'?(T.viaDrive||'Through Google Drive')
   :state==='relay'?(T.viaRelay||'Connected via relays'):T.offline}
 /* Hatem 12-14: in the street the line often cannot open, but with Google Drive linked the work still reaches
    the office - say so, and keep the chip in step when Drive is linked or ends */
 setInterval(()=>{try{if(lastSt&&!lastSt[0])status(lastSt[0],lastSt[1])}catch(e){}},5000);
-function status(on,key){lastSt=[on,key];const b=$('st');
+function status(on,key){lastSt=[on,key];const b=$('st'),fixed=typeof ntLink==='function'?ntLink():'';
+ if(fixed){on=false;key=fixed}   /* cleared by a link, never by the sending loop */
  chip(on?'on':key==='connecting'?'wait':(key==='relayMode'||key==='ladVia'||key==='relayUp')?'relay':'off');
  if(on){b.classList.add('hide')}else{
   b.textContent=key==='ladVia'&&typeof LAD==='object'
@@ -3793,7 +3808,7 @@ function mark(id,s,why){if(typeof dayNote==='function')dayNote(id,s,why);const e
  e.className='badge'+((s==='✓'||s==='✓✓')?' ok':s==='✗'?' bad':s==='↑'?' cloud':'');
  if(why)e.title=String(why);else e.removeAttribute('title')}
 let SENT_LOADED=false;
-async function count(){if(!SENT_LOADED){SENT_LOADED=true;sent=Math.max(sent,sentLoad())}const a=(await all()).filter(x=>!x.cap),
+async function count(){if(!SENT_LOADED){SENT_LOADED=true;sent=Math.max(sent,sentLoad())}const every=await all(),a=every.filter(x=>!x.cap),
   a0=a.filter(x=>itemSt(x)===0),a1=a.filter(x=>itemSt(x)===1),a2=a.filter(x=>itemSt(x)===2),a9=a.filter(x=>itemSt(x)===9),
   n0=a0.length,n1=a1.length,n2=a2.length,n9=a9.length,n=n0+n1+n2,p=a0.filter(x=>x.prevSent).length,c=a.filter(x=>x.carried&&itemSt(x)<3).length;
  $('nSent').textContent=sent;$('nWait').textContent=n;
@@ -3803,10 +3818,10 @@ async function count(){if(!SENT_LOADED){SENT_LOADED=true;sent=Math.max(sent,sent
   wt0=p?(p===n0?(typeof DRV==='object'&&DRV.on&&DRV.go()&&dTxt?dTxt:pTxt):wTxt+' · '+pTxt):(T.waitingPhotos||'{n} photos waiting').replace('{n}',n0);
  let wt=wt0;
  if(n1||n2||n9){const parts=[];
+  if(n9)parts.push((T.countRefused||'{n} refused — kept on this phone').replace('{n}',n9));   /* first: the header cuts the end */
   if(n0)parts.push(wt0);
   if(n1)parts.push((T.countCloud||'↑ {n} in the cloud, waiting for the office').replace('{n}',n1));
   if(n2)parts.push((T.countOffice||'{n} at the office, waiting for 2nd copy').replace('{n}',n2));
-  if(n9)parts.push((T.countRefused||'{n} refused — kept on this phone').replace('{n}',n9));
   wt=parts.join(' · ')}
  const hasPending=(n+n9)>0;
  if($('waitPill')){if(hasPending){$('waitPill').textContent=wt;$('waitPill').classList.remove('hide')}
@@ -3817,6 +3832,7 @@ async function count(){if(!SENT_LOADED){SENT_LOADED=true;sent=Math.max(sent,sent
  $('waitBox').classList.toggle('warn',hasPending);
  if(typeof updateUnsentBanner==='function')await updateUnsentBanner();
  if(typeof xpStrip==='function'){try{await xpStrip()}catch(e){}}   /* the always-visible unsent strip (page_export.py) */
+ if(typeof ntRefused==='function')ntRefused(every);
  if(typeof checkStorageSpace==='function')checkStorageSpace();
  if(typeof appWork==='function')appWork()}
 /*SEND{*/
@@ -3834,7 +3850,7 @@ async function sendItem(it){const m=await devSigned(Object.assign({},it.meta),ne
  if(r.status!==200&&j&&j.reason)return {status:r.status,reason:j.reason};
  return r.status}
 async function alive(){try{const r=await fetch('ping',{cache:'no-store',signal:within(15000)});if(!r.ok)return false;
- try{const j=await r.json();if(j&&j.nl===1)setNl(true);if(j&&j.hs===1)setHsCap(true);if(j&&j.pe===1)setPeCap(true);if(j&&j.sm===1&&typeof setSmCap==='function')setSmCap(true);if(j&&j.vt===1&&typeof setVtCap==='function')setVtCap(true);if(j&&j.wk===1&&typeof setWkCap==='function')setWkCap(true);if(j&&j.xm===1&&typeof setXmCap==='function')setXmCap(true);if(j&&typeof j.now==='number')noteTime(j.now);
+ try{const j=await r.json();if(j&&j.nl===1)setNl(true);if(j&&j.hs===1)setHsCap(true);if(j&&j.pe===1)setPeCap(true);if(j&&j.sm===1&&typeof setSmCap==='function')setSmCap(true);if(j&&j.vt===1&&typeof setVtCap==='function')setVtCap(true);if(j&&j.wk===1&&typeof setWkCap==='function')setWkCap(true);if(j&&j.xm===1&&typeof setXmCap==='function')setXmCap(true);if(j&&typeof j.now==='number')noteTime(j.now);if(j&&typeof refAp==='function')refAp(j.ap);
   if(j&&typeof j.pn==='number'&&!plBridge()){PLAIN_LOCAL=j.pn===1;if(typeof drivePlainLine==='function')drivePlainLine()}
   if(j&&typeof j.eod==='number')setEodHour(j.eod)}catch(e){}
  return true}catch(e){return false}}
@@ -3851,8 +3867,8 @@ async function copyPoll(){const a=(await all()).filter(x=>{const s=itemSt(x);ret
    if(c>=2)await setState(id,3,c);else if(c===1&&itemSt(it)<2)await setState(id,2,1)}}catch(e){}}
 function offline(){status(false,'lost')}
 async function sendPos(p){const t0=performance.now();
- await fetch('pos',{method:'POST',body:JSON.stringify(p),headers:{'Content-Type':'application/json'},signal:within(15000)});
- PING=Math.round(performance.now()-t0)}
+ const r=await fetch('pos',{method:'POST',body:JSON.stringify(p),headers:{'Content-Type':'application/json'},signal:within(15000)});
+ if(!r.ok)throw new Error('pos '+r.status);PING=Math.round(performance.now()-t0)}
 async function pollGuide(){try{const g=await (await fetch('guide?v='+GUIDE.v,{cache:'no-store',signal:within(15000)})).json();
  if(g&&g.v!==GUIDE.v)setGuide(g)}catch(e){}}
 setInterval(()=>pollGuide(),5000);
@@ -4029,10 +4045,10 @@ async function recordConsent(accept){const v=plGet();if(!v||!v.lst)return null;
  if(st.walk===1)bodyObj.walk=1;
  const blob=new Blob(['BCN1'+JSON.stringify(bodyObj)],{type:'application/octet-stream'});
  const meta={id:recId,t:now,cn:1,device_id:DEVID,surveyor:who,by:who,sk:SURVKEY||undefined};
- for(const x of await all()){if((x.cn||(x.meta&&x.meta.cn))&&x.id.startsWith('cn-'+DEVID+'-')&&x.id!==recId){
+ const it=await put({id:recId,blob:blob,meta:meta,room:ROOM,cn:1,cap:1});   /* the older ones go once this one is kept */
+ if(!inMem(recId))for(const x of await all()){if((x.cn||(x.meta&&x.meta.cn))&&x.id.startsWith('cn-'+DEVID+'-')&&x.id!==recId){
   if((typeof DRV==='object'&&DRV.holds&&DRV.holds(x.id))||(typeof acks==='object'&&acks&&acks.has(x.id)))continue;
   await del(x.id)}}
- const it=await put({id:recId,blob:blob,meta:meta,room:ROOM,cn:1,cap:1});
  if(a)tellPos(true);
  flush();if(typeof drivePump==='function')drivePump();
  if(typeof reportHs==='function')reportHs();
@@ -4280,8 +4296,9 @@ function handReceive(h,ch){ch.binaryType='arraybuffer';let cur=null,q=Promise.re
    at:+m.at||Date.now(),size:+m.size,parts:[],got:0};
   else if(m.t==='end'&&cur&&m.id&&cur.id===String(m.id).replace(/[^A-Za-z0-9-]/g,'').slice(0,80)){const c=cur;cur=null;
    if(c.got!==c.size)return;
-   if(!(await all()).some(x=>x.id===c.id))await put({id:c.id,blob:new Blob(c.parts,{type:'application/octet-stream'}),
-    meta:{id:c.id,sealed:1,t:c.at},room:ROOM,carried:true});
+   if((await all()).some(x=>x.id===c.id)){if(inMem(c.id))return}
+   else if(!(await putItem({id:c.id,blob:new Blob(c.parts,{type:'application/octet-stream'}),
+    meta:{id:c.id,sealed:1,t:c.at},room:ROOM,carried:true})).ok)return;   /* not in the storage: the teammate is not told "got" */
    h.n++;said();ch.send(JSON.stringify({t:'got',id:m.id}))}
   else if(m.t==='done'){h.done=true;await sleepH(300);handClose();toast(T.handTook.replace('{n}',h.n));count();flush()}}).catch(()=>{})};
  ch.onclose=()=>{if(HAND===h&&!h.done){h.done=true;handClose();toast(h.n?T.handTook.replace('{n}',h.n):T.handFail);count()}}}
@@ -4302,21 +4319,26 @@ function capLoadState(jid,sref){if(!jid)return null;
 const capSaveLocal=()=>{if(CAPST&&CAPJOB)keep(capStateKey(CAPJOB),JSON.stringify(CAPST))};
 function capTouch(){if(!CAPST)return;CAPST.rev=(+CAPST.rev||0)+1;CAPST.t=Date.now();CAPST.by=capWho();
  capSaveLocal();clearTimeout(CAPTM);CAPTM=setTimeout(capSnap,3000)}
+/* a photo belongs to its item from the moment it is kept (or the office has it), not from the tap */
+const CAPLATE=new Map();
+function capPhoto(b,id){if(!CAPST||CAPST.job!==b.j)return;const arr=CAPST.ph[b.k]||(CAPST.ph[b.k]=[]);
+ if(!arr.includes(id))arr.push(id);capTouch();capDraw()}
+function capKept(id){const b=CAPLATE.get(id);if(b){CAPLATE.delete(id);capPhoto(b,id)}}
 async function capSnap(){clearTimeout(CAPTM);CAPTM=0;if(!CAPST||!CAPJOB)return null;
  const jid=CAPJOB,rev=+CAPST.rev||1,now=Date.now(),id='js'+rev.toString(36)+'-'+capRand(9);
  const snap=Object.assign({},CAPST,{dev:DEVID,rev:rev,t:CAPST.t||now});
  const blob=new Blob(['BCS1'+JSON.stringify(snap)],{type:'application/octet-stream'});
  const meta={id:id,t:now,cs:{j:jid,rev:rev},device_id:DEVID,surveyor:snap.by||'',by:snap.by||'',sk:SURVKEY||undefined};
- for(const x of await all()){if(x.cap&&(x.csj===jid||(x.meta&&x.meta.cs&&x.meta.cs.j===jid))){
+ const it=await put({id:id,blob:blob,meta:meta,room:ROOM,cap:1,csj:jid});   /* the older states go once this one is kept */
+ if(!inMem(id))for(const x of await all()){if(x.id!==id&&x.cap&&(x.csj===jid||(x.meta&&x.meta.cs&&x.meta.cs.j===jid))){
   if((typeof DRV==='object'&&DRV.holds&&DRV.holds(x.id))||(typeof acks==='object'&&acks&&acks.has(x.id)))continue;
   await del(x.id)}}
- const it=await put({id:id,blob:blob,meta:meta,room:ROOM,cap:1,csj:jid});
  flush();if(typeof drivePump==='function')drivePump();if(typeof mbPump==='function')mbPump();return it}
 function capFallbackFix(){const j=capJobObj();if(!j)return null;
  if(CAPLASTFIX&&CAPLASTFIX.j===j.id)return {lat:CAPLASTFIX.lat,lon:CAPLASTFIX.lon,acc:CAPLASTFIX.acc||999,alt:null,heading:null,t:Date.now()};
  const l=j.loc;return Array.isArray(l)&&l.length===2&&isFinite(l[0])&&isFinite(l[1])?{lat:+l[1],lon:+l[0],acc:999,alt:null,heading:null,t:Date.now()}:null}
 function capSyncShutter(){const sf=shotFix(),blk=(typeof iosBlocked!=='undefined'&&iosBlocked)||(typeof quotaStopped!=='undefined'&&quotaStopped);
- $('shot').disabled=!sf||blk;$('shotHint').textContent=quotaStopped?(T.quotaStop||''):sf?T.shoot:T.waiting}
+ $('shot').disabled=!sf||blk;$('shotHint').textContent=quotaStopped?stopHint():sf?T.shoot:ntWaitText()}
 /* text presets: the sources come from capture.TEXT_PATTERNS (generated by the server), so the phone and the PC agree */
 const CAP_PATS=__CAP_PATS__,CAP_RX={};
 function capPatOk(preset,text){const src=CAP_PATS[preset];if(!src)return true;
@@ -4506,6 +4528,24 @@ function capRemove(node,iid){if(!CAPST||!node||!node.repeat||!CAPST.inst[iid])re
  const now=Date.now(),markDel=id=>{if(CAPST.inst[id]&&!CAPST.inst[id].del)CAPST.inst[id].del=now;
   for(const c of Object.keys(CAPST.inst))if((CAPST.inst[c].p||'')===id)markDel(c)};
  markDel(iid);if(CAPSHEET&&CAPSHEET.iid===iid)capCloseSheet();capTouch();capDraw();return true}
+/* how many photos an added item, and everything under it, holds */
+function capPhotosOf(iid){if(!CAPST)return 0;const ids=new Set([iid]);let more=true,n=0;
+ while(more){more=false;for(const c of Object.keys(CAPST.inst))if(!ids.has(c)&&ids.has(CAPST.inst[c].p||'')){ids.add(c);more=true}}
+ const mine=k=>ids.has(String(k).split(':')[0]);
+ for(const k of Object.keys(CAPST.ph||{}))if(mine(k)&&Array.isArray(CAPST.ph[k]))n+=CAPST.ph[k].length;
+ for(const b of CAPLATE.values())if(b&&b.j===CAPST.job&&mine(b.k))n++;
+ return n}
+/* the Remove button: an item with photos is removed only after a question (removing cannot be undone on the phone) */
+function capAskRemove(node,iid,label){const n=capPhotosOf(iid),sh=$('capRmSheet'),inf=CAPST&&CAPST.inst[iid];
+ if(!n||!sh||!inf||capLive(node.id,inf.p||'').length<=(node.repeat.min||0))return capRemove(node,iid);
+ $('capRmTitle').textContent=(T.capRmTitle||'Remove {name}?').replace('{name}',ntIso(label||node.label||''));
+ $('capRmBody').textContent=(T.capRmBody||'This item has photos: {n}. They are still sent to the office, but the item is no longer part of the job. This cannot be undone.').replace('{n}',n);
+ $('capRmKeep').textContent=T.capRmKeep||'Keep the item';$('capRmGo').textContent=T.capRmGo||'Remove the item';
+ const close=()=>sh.classList.add('hide');
+ $('capRmKeep').onclick=close;sh.onclick=e=>{if(e.target===sh)close()};
+ $('capRmGo').onclick=()=>{close();capRemove(node,iid)};
+ sh.classList.remove('hide');try{$('capRmKeep').focus()}catch(e){}
+ return null}
 function capProgress(t){let done=0,total=0;
  function walkSlot(it){if(!(it.children&&it.children.length)||it.photos[0]>0||it.q.length>0){
    if(it.req||it.own_done||it.skipped){total++;if(it.own_done||it.skipped)done++}}
@@ -4544,7 +4584,7 @@ function capDraw(){const card=$('capCard');if(!card)return;
   btn.append(capEl('span','',it.label),m);btn.onclick=()=>capOpen(it.k);row.appendChild(btn);
   if(repNode&&it.iid){const delB=capEl('button','ghost cdel',T.capRemove||'Remove');delB.type='button';
    delB.disabled=repNode.instance_count<=(repNode.repeat.min||0);
-   delB.onclick=e=>{e.stopPropagation();capRemove(repNode.node,it.iid)};row.appendChild(delB)}
+   delB.onclick=e=>{e.stopPropagation();capAskRemove(repNode.node,it.iid,it.label)};row.appendChild(delB)}
   wrap.appendChild(row);if(it.node&&typeof it.node.hint==='string'&&it.node.hint)wrap.appendChild(capEl('div','cnh',it.node.hint));
   for(const ch of it.children||[])wrap.appendChild(renderItem(ch,depth+1));return wrap}
  function renderItem(it,depth){if(it.kind!=='repeat')return renderSlot(it,depth,null);
@@ -4630,8 +4670,8 @@ function capSkip(){if(!CAPSHEET||!CAPST)return;const k=CAPSHEET.k,r=$('capReason
  CAPST.skip[k]=[r,Date.now()];capTouch();capCloseSheet()}
 function capShot(){if(!CAPSHEET||!CAPST||CAPSHEET.kind==='repeat')return;
  if((typeof iosBlocked!=='undefined'&&iosBlocked)||(typeof quotaStopped!=='undefined'&&quotaStopped)){
-  if(quotaStopped)toast(T.quotaStop||'Phone storage is full.');return}
- const sf=shotFix();if(!sf){toast(T.waiting);return}if(!requireName())return;
+  if(quotaStopped)toast(stopText());return}
+ const sf=shotFix();if(!sf){toast(ntWaitText());return}if(!requireName())return;
  const qDefs=CAPSHEET.qAll||[],checked=checkForm(qDefs,CAPSHEET.vmap||{},$('capForm'),CAPSHEET.ctx);if(!checked)return;
  const shotG=(CAPSHEET.node&&CAPSHEET.node.shot)||null;
  const k=CAPSHEET.k,noteTxt=($('capNote').value||'').trim();
@@ -4671,14 +4711,18 @@ $('capJob').onchange=()=>capSelectJob($('capJob').value);$('capFin').onclick=cap
 $('capSkipBtn').onclick=capSkip;$('capDoneBtn').onclick=capDone;
 $('capPrev').onclick=()=>{if(CAPPAGE>0){CAPPAGE--;capDraw()}};$('capNext').onclick=()=>{CAPPAGE++;capDraw()};$('capSheet').onclick=e=>{if(e.target===$('capSheet'))capCloseSheet()};
 /*}CAP*/
+async function refused(it,st,why,au){if(typeof refNoted!=='function'){await setState(it.id,9,0,why);return}
+ refNoted(it,st,au);await setState(it.id,9,0,why,{rk:refKind(st,au),rs:st,rn:(+it.rn||0)+1})}
 async function flush(){if(busy)return;busy=true;
  let arrived=0;try{const allItems=(await all()).filter(x=>itemSt(x)<1).sort((a,b)=>a.meta.t-b.meta.t),
    rOnly=typeof relayOnly==='function'&&relayOnly(),tun=typeof TP==='object'&&TP.ok(),
-   items=rOnly?allItems.filter(x=>(!x.prevSent&&!x.carried)||(tun&&TP.fits(x)&&!driveFirst(x))):allItems;
+   items=rOnly?allItems.filter(x=>(!x.prevSent&&!x.carried&&!x.np)||(tun&&TP.fits(x)&&!driveFirst(x))):allItems;
   let tried=0;for(const it of items){
+   if(!it.cap&&typeof ntFullWait==='function'&&ntFullWait())continue;   /* the office has no room: photos wait, small records still try */
    const res=await sendItem(it),st=typeof res==='object'&&res?res.status:res,au=!(typeof res==='object'&&res&&res.auth===false);
    if(!st)continue;   /* 0: another way (Google Drive) is sending this one */
    tried++;
+   if((st===200||st===202)&&typeof refTaken==='function'){refTaken(it);if(!it.cap)ntOfficeRoom()}
    if(st===200){
     const rc=(typeof res==='object'&&res&&typeof res.c==='number')?res.c:(NL?1:2);
     const rh=(typeof res==='object'&&res&&res.h)||'';
@@ -4688,14 +4732,14 @@ async function flush(){if(busy)return;busy=true;
     else{await setState(it.id,2,rc);bumpSent(it.id);arrived++;if(typeof copyPoll==='function')setTimeout(copyPoll,1500)}}
    else if(st===202){if(it.cap){if(au)await del(it.id);else await setState(it.id,2,1)}else if(await prevDone(it.id))mark(it.id,'◐')}
    else if(st===403){
+    /* never deleted, whatever it is: the office may let this phone in later (page_notices.py sends it again) */
     const why=String((typeof res==='object'&&res&&res.reason)||T.blocked||'403').slice(0,200);
-    if((it.cap||!NL)&&au){await del(it.id);if(!it.cap)mark(it.id,'✗',why)}
-    else await setState(it.id,9,0,why);   /* a refusal nobody signed is only a hint: the copy on this phone stays */
-    status(false,'blocked')}
-   else if(st===400||st===413||(st>=400&&st<500&&st!==429)){
+    await refused(it,st,why,au)}
+   else if(st===429)break;   /* too many at once: the office is there, the rest goes with the next round */
+   else if(st>=400&&st<500){
     const why=String((typeof res==='object'&&res&&res.reason)||('HTTP '+st)).slice(0,200);
-    if((it.cap||!NL)&&au){await del(it.id);if(!it.cap)mark(it.id,'✗',why)}
-    else await setState(it.id,9,0,why)}
+    await refused(it,st,why,au||!!(res&&res.sg))}
+   else if(st===507){if(typeof ntOfficeFull==='function'&&!(it.cap&&NT.full))ntOfficeFull()}   /* no room at the office: said so, the item stays */
    else throw new Error(st);count()}
   const ok=tried?true:await alive();
   if(ok&&!rOnly)status(true,'connected');else if(!ok)offline()}catch(e){offline()}
@@ -4725,13 +4769,13 @@ function thumb(it,s){const e=$('list').querySelector('.empty');if(e)e.remove();
  d.dataset.id=it.id;sp.className='badge';d.append(sp);picTile(d,u,it);
  $('list').prepend(d);mark(it.id,s);while($('list').children.length>9)$('list').lastChild.remove();
  $('last').replaceChildren();picTile($('last'),u,{meta:it.meta})}
-function onFix(p){const c=p.coords,first=!fix;fix={lat:c.latitude,lon:c.longitude,acc:c.accuracy,alt:c.altitude,
+function onFix(p){if(typeof ntLocOk==='function')ntLocOk();const c=p.coords,first=!fix;fix={lat:c.latitude,lon:c.longitude,acc:c.accuracy,alt:c.altitude,
  heading:c.heading,speed:c.speed,t:p.timestamp};if(!room)showFix();const a=Math.round(c.accuracy),q=a<=8?'good':a<=20?'fair':'poor';
  if(typeof avgOnFix==='function')avgOnFix(p);else if(avg)avg.pts.push({lat:c.latitude,lon:c.longitude,acc:c.accuracy});if(typeof shiftOnFix==='function')shiftOnFix();tellPos();drawGuide();
  $('accBar').className=q;$('accBar').style.width=Math.max(6,Math.min(100,100-(a-3)*2.2))+'%';
  if(compass==null&&c.heading!=null&&!isNaN(c.heading))showDir(c.heading);
  const blk=(typeof iosBlocked!=='undefined'&&iosBlocked)||(typeof quotaStopped!=='undefined'&&quotaStopped);
- $('shot').disabled=blk;$('shotHint').textContent=quotaStopped?(T.quotaStop||''):T.shoot;if(first&&navigator.vibrate)navigator.vibrate(15)}
+ $('shot').disabled=blk;$('shotHint').textContent=quotaStopped?stopHint():T.shoot;if(first&&navigator.vibrate)navigator.vibrate(15)}
 let gdraw=0;function showFix(){if(!fix)return;const a=Math.round(fix.acc),q=a<=8?'good':a<=20?'fair':'poor';
  $('pos').classList.remove('inroom');$('pos').textContent=fix.lat.toFixed(6)+', '+fix.lon.toFixed(6);$('acc').className='acc '+q;$('acc').textContent='± '+a+' m';if(typeof gqHead==='function')gqHead()}
 function showDir(h){if(typeof hdgShow==='function'){try{const r=hdgShow(h);if(typeof r==='number'&&isFinite(r))h=r}catch(e){}}   /* the camera direction may replace the top-edge one (page_heading.py) */
@@ -4743,11 +4787,10 @@ async function wake(){if(typeof shiftWake==='function'&&SHIFT.on)return shiftWak
 const RUNK='biruni-run-'+ROOM,RUN_MS=12*3600e3;
 function runMark(){try{keep(RUNK,String(Date.now()))}catch(e){}}
 async function start(ev){if(typeof iosBlocked!=='undefined'&&iosBlocked)return;runMark();
- if(!window.isSecureContext||!navigator.geolocation){status(false,'insecure');return}
+ if(!window.isSecureContext||!navigator.geolocation){NT.loc='insecure';ntLoc();return}
  try{if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission)await DeviceOrientationEvent.requestPermission()}catch(e){}
  window.addEventListener('deviceorientationabsolute',onCompass);window.addEventListener('deviceorientation',onCompass);
- navigator.geolocation.watchPosition(onFix,e=>status(false,T.denied+' ('+e.message+')'),
-  {enableHighAccuracy:true,maximumAge:0,timeout:30000});wake();started=true;document.body.classList.add('working');
+ ntWatch();wake();started=true;document.body.classList.add('working');
  if(typeof appWork==='function')appWork(true,!!ev);   /* a click passes its event: only a real tap may ask for notifications */
  $('intro').classList.add('hide');$('work').classList.remove('hide');$('bar').classList.remove('hide');flush();pollGuide();drawGuide()}
 setInterval(()=>{tellPos(true);if(started)runMark()},30000);
@@ -4778,10 +4821,11 @@ $('me').onchange=()=>{keep('biruni-me',$('me').value.trim());if($('meCard'))$('m
 $('share').checked=kept('biruni-share')!=='0';$('share').onchange=()=>{keep('biruni-share',$('share').checked?'1':'0');tellPos(true)};
 /* another picture for the shot in hand (a retake): a fresh position, time and direction, then the camera. Call it inside
    a tap, the camera opens only from one. `base` is the old shot when it was stored already. False without a position. */
-function shotAgain(base){const b=pending||base;if(!b)return false;const sf=shotFix();if(!sf)return false;
+function shotAgain(base){const b=pending||base;if(!b)return false;
+ if(typeof quotaStopped!=='undefined'&&quotaStopped){toast(stopText());return false}const sf=shotFix();if(!sf)return false;
  if(!pending)pending=Object.assign({},b);pending.fix=sf;pending.at=Date.now();pending.compass=compass;$('file').click();return true}
 $('shot').onclick=()=>{if((typeof iosBlocked!=='undefined'&&iosBlocked)||(typeof quotaStopped!=='undefined'&&quotaStopped)){
-  if(quotaStopped)toast(T.quotaStop||'Phone storage is full.');return}
+  if(quotaStopped)toast(stopText());return}
  const sf=shotFix();if(!sf)return;if(!requireName())return;
  const inJob=!!(capJobObj()&&capSchema());
  const f=inJob?{}:answers();if(!f)return;
@@ -4809,18 +4853,20 @@ $('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f
  if(pg&&pg.pq&&typeof pg.pq==='object')meta.pq=pg.pq;
  if(typeof walkShot==='function')await walkShot(meta,p);   /* poor sky and an app that counts steps: the step-placed position */
  if(typeof safeSeq==='function'){const sq=safeSeq();if(typeof sq==='number'&&isFinite(sq)&&sq>=0)meta.seq=Math.trunc(sq)}
- if(capBind){meta.cap=capBind;CAPLASTFIX={j:capBind.j,lat:p.lat,lon:p.lon,acc:p.acc};
-  if(CAPST&&CAPST.job===capBind.j){const arr=CAPST.ph[capBind.k]||(CAPST.ph[capBind.k]=[]);
-   if(!arr.includes(meta.id))arr.push(meta.id);capTouch();capDraw()}}
+ if(capBind){meta.cap=capBind;CAPLASTFIX={j:capBind.j,lat:p.lat,lon:p.lon,acc:p.acc}}
  const it={id:meta.id,blob:blob,meta:meta,room:ROOM};pending=null;CAPSEL=null;
  const saved=await put(it);
  if(typeof dayAdd==='function')dayAdd(it.meta,ROOM);
+ const ok=!inMem(it.id);   /* false: only in this page's memory */
+ if(capBind){if(ok)capPhoto(capBind,meta.id);else CAPLATE.set(meta.id,capBind)}   /* the job counts it once it is really kept */
  if(typeof copyKeep==='function')copyKeep(blob,it.meta);   /* the worker's own plain copy on the phone */
- if(mem.some(x=>x.id===saved.id)&&typeof safeRescue==='function')safeRescue(saved);
+ if(!ok&&typeof safeRescue==='function')safeRescue(saved);
  thumb(it,'…');$('note').value='';if(!capBind)afterShot();
  tellPos(true,'shot');
  const hint=pg&&typeof pg.hint==='string'?pg.hint:'',tmsg=[wmsg,hint].filter(Boolean).join(' · ');
- toast(tmsg?T.kept+' · '+tmsg:T.kept);
+ const kmsg=!ok?(T.keptNot||'NOT saved: this phone could not store the photo. It is only in memory. Do not close this page.')
+  :typeof ntBlocked==='function'&&ntBlocked()?(T.keptBlocked||'Saved on the phone. The office does not accept this phone now.'):T.kept;
+ toast(tmsg?kmsg+' · '+tmsg:kmsg);
  if(typeof pqAfter==='function'){try{pqAfter(saved||it,pg,pbase)}catch(e){}}
  count();flush();if(typeof drivePump==='function')drivePump();if(typeof mbPump==='function')mbPump()};
 $('langBtn').onclick=()=>{const box=$('langs');box.textContent='';Object.keys(ALL).forEach(k=>{const b=document.createElement('button');
@@ -4828,6 +4874,7 @@ $('langBtn').onclick=()=>{const box=$('langs');box.textContent='';Object.keys(AL
  b.onclick=()=>{keep('biruni-lang',k);setLang(k);$('sheet').classList.add('hide')};box.appendChild(b)});
  $('sheet').classList.remove('hide')};
 $('sheet').onclick=e=>{if(e.target===$('sheet'))$('sheet').classList.add('hide')};
+/*MOD:notices*/
 /*MOD:shift*/
 /*MOD:safe*/
 /*MOD:day*/
@@ -4841,12 +4888,12 @@ checkIosGate();
 try{const c=JSON.parse(kept('biruni-cap-'+ROOM)||'null');if(c)capSet(c)}catch(e){}
 try{const g=JSON.parse(kept('biruni-guide-'+ROOM)||'null');if(g)setGuide(g)}catch(e){}
 {const e=document.createElement('div');e.className='empty';e.textContent=T.none;$('list').appendChild(e)}
-(async()=>{probeSkew();db=await openDb();if(typeof NEWLINK==='object'&&NEWLINK&&typeof linkConsider==='function')setTimeout(()=>linkConsider(NEWLINK.url),400);await checkPrivate();await checkPersist();await checkStorageSpace(0);await ensureSkTag();if(typeof plUpdateUi==='function')plUpdateUi(true);await sealWaiting();if(typeof driveStart==='function')driveStart();if(typeof mbStart==='function')mbStart();const w=await all();w.filter(it=>!it.carried&&!it.cap).slice(-9).forEach(it=>thumb(it,badgeFor(it)));await count();flush()})();
+(async()=>{probeSkew();db=await openDb();if(typeof NEWLINK==='object'&&NEWLINK&&typeof linkConsider==='function')setTimeout(()=>linkConsider(NEWLINK.url),400);await checkPrivate();await checkPersist();await checkStorageSpace(0);await ensureSkTag();if(typeof plUpdateUi==='function')plUpdateUi(true);await sealWaiting();if(typeof safeBoot==='function')await safeBoot();if(typeof driveStart==='function')driveStart();if(typeof mbStart==='function')mbStart();const w=await all();w.filter(it=>!it.carried&&!it.cap).slice(-9).forEach(it=>thumb(it,badgeFor(it)));if(typeof refTick==='function')await refTick('start');await count();flush()})();
 </script></body></html>"""
 
 
-_PAGE_MODULES = (page_nav, page_scan, page_gnss, page_avg, page_shift, page_safe, page_day, page_copy, page_export,
-                 page_heading, page_quality)
+_PAGE_MODULES = (page_nav, page_scan, page_gnss, page_avg, page_notices, page_shift, page_safe, page_day, page_copy,
+                 page_export, page_heading, page_quality)
 
 
 def js_pattern(src):
@@ -4891,6 +4938,7 @@ def _compose_page():
         .replace("/*MOD:scan*/", page_scan.JS, 1)
         .replace("/*MOD:gnss*/", page_gnss.JS, 1)
         .replace("/*MOD:avg*/", page_avg.JS, 1)
+        .replace("/*MOD:notices*/", page_notices.JS, 1)
         .replace("/*MOD:shift*/", page_shift.JS, 1)
         .replace("/*MOD:safe*/", page_safe.JS, 1)
         .replace("/*MOD:day*/", page_day.JS, 1)

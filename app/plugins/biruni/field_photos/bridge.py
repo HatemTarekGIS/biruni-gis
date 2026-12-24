@@ -1021,6 +1021,7 @@ function hello(m,how){if(!m||typeof m!=='object')return;const trusted=!ID.pin||!
  if(m&&m.vt===1&&typeof setVtCap==='function')setVtCap(true);
  if(m&&m.wk===1&&typeof setWkCap==='function')setWkCap(true);
  if(m&&m.xm===1&&typeof setXmCap==='function')setXmCap(true);
+ if(trusted&&typeof refAp==='function')refAp(m.ap);
  if(m&&typeof m.now==='number')noteTime(m.now,how==='signed'?'signed':how==='chan'?'chan':'weak');
  if(m&&typeof m.eod==='number'&&typeof setEodHour==='function')setEodHour(m.eod);
  /* the tunnel and relay hosts the PC names are signed on their own: an unauthenticated hello cannot send the phone elsewhere */
@@ -1076,6 +1077,7 @@ async function handleCopyGot(m){
  if(!isP&&!q)return;
  const cs=m.items.map(x=>Array.isArray(x)?(x[0]+':'+x[1]+':'+(x[2]||'')):'').join(',');
  if(ID.pin&&!await IDOK(m.ip,m.is,'BRCP1|'+m.nonce+'|'+(m.rt||0)+'|'+cs)){SIG.refused=(SIG.refused||0)+1;return}
+ if(typeof refAp==='function')refAp(m.ap);
  if(m.tun&&await tunOK(m.tun))takeTun(m.tun.h,m.tun.tt);
  if(isP&&PROBES.has(m.nonce)){const t=PROBES.get(m.nonce);PROBES.delete(m.nonce);if(Date.now()-t<=60000)pcProof()}
  if(q&&COPY_REQ===q){COPY_REQ=null;pcProof();if(typeof m.rt==='number')noteTime(m.rt);await copyRows(m.items,q.ids)}
@@ -1094,7 +1096,7 @@ async function handleAck(m,line){const f=m&&typeof m==='object'&&typeof m.id==='
  if(f.tun){
   if(!ID.pin||ID.tofu||!v3||m.kind!=='original'){bad();return}
   /* the office itself refused this photo: the copy stays on the phone, marked, and is not sent again and again */
-  if(m.status===400||m.status===403){pcProof();acks.delete(m.id);f.resolve({status:m.status,reason:String(m.reason||'').slice(0,200),auth:false});return}
+  if(m.status===400||m.status===403){pcProof();acks.delete(m.id);f.resolve({status:m.status,reason:String(m.reason||'').slice(0,200),auth:false,sg:1});return}   /* sg: verified as the office's own answer */
   if(m.status!==200||!m.is2||!f.h||m.h!==f.h){bad();return}}
  if(m.status===200){
   if(k==='original'&&(m.is2!=null||m.h!=null||m.c!=null)){
@@ -1293,6 +1295,7 @@ async function sendTunnel(it){
     if(r.status!==200)continue;
     const m=await unseal(await readCapped(r,16384));if(!m||m.id!==id)continue;
     if(m.t==='rack'){await handleAck(m,false);own=true;break}
+    if(m.t==='tp'&&m.e==='full'){if(typeof ntOfficeFull==='function')ntOfficeFull();own=true;break}   /* no room at the office */
     if(m.t!=='tp'||m.e||!Array.isArray(m.need)){own=m.e==='hash'||m.e==='clear';break}
     const j=m.need[0];if(!Number.isInteger(j)||j<0||j>=k)break;i=j}
    catch(e){}finally{clearTimeout(timer)}}
@@ -1303,7 +1306,8 @@ async function sendItem(it){
  if(lineOpen()&&typeof driveFirst==='function'&&driveFirst(it)){
   if(it.prevSent||!it.prev||NOPREV.has(it.id))return 0;
   let st=0;try{st=await sendLine(it,it.prev,'preview')}catch(e){if(!lineOpen())throw e}
-  if(st===202)return 202;NOPREV.add(it.id);return 0}   /* a refused preview never deletes the photo Drive will carry */
+  if(st===202)return 202;NOPREV.add(it.id);
+  if((st&&st.status||st)===403&&typeof refBlk==='function')refBlk(true);return 0}   /* a refused preview never deletes the photo Drive will carry */
  if(DRV.holds(it.id))return 0;const own=(lineOpen()||TP.ok()&&TP.fits(it)&&!driveFirst(it))&&!DRV.HOLD.has(it.id);
  if(own)DRV.HOLD.set(it.id,'line');try{return await sendItem1(it)}finally{if(own)DRV.HOLD.delete(it.id)}}
 async function sendLine(it,blob,kind){
@@ -1324,7 +1328,7 @@ async function sendItem1(it){
  if(TP.ok()&&TP.fits(it)&&!driveFirst(it)){
   try{const r=await sendTunnel(it);if(r)return r}catch(e){}
   if(lineOpen())return 0}
- if(it.prevSent||it.carried)return 0;
+ if(it.prevSent||it.carried||it.np)return 0;
  if(RELAY&&SIG.up())return await sendRelayPreview(it);
  throw new Error('closed')}
 async function alive(){if(lineOpen())return true;if(RELAY&&SIG.up())return true;connect();return false}
