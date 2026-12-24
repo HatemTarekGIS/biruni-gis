@@ -21,11 +21,12 @@ import re
 import uuid
 from datetime import datetime, timezone
 
-from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsDistanceArea, QgsField,
+from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsField,
                        QgsGeometry, QgsProject, QgsRectangle, QgsVectorLayer, QgsWkbTypes)
 from qgis.PyQt.QtCore import QMetaType
 
-from .. import i18n
+from .. import i18n, metres
+from .. import read_values as rv
 from ..arabic_text import normalise
 from ..i18n import tr
 from ..version import APP_NAME
@@ -59,14 +60,24 @@ STATUS_WORDS = {
                  "under offer", "under contract"),
     "sold": ("مباع", "مباعه", "مبيوع", "مبيوعه", "بيع", "تم البيع", "منتهي", "sold", "sold out", "closed"),
 }
-HEADERS = {  # what a column of the statuses sheet may be called (compared after Arabic normalisation)
-    "no": ("رقم القطعه", "رقم القطع", "القطعه", "قطعه", "رقم", "plot no", "plot number", "plot", "parcel", "number",
-           "no", "id", "lot", "unit"),
-    "status": ("الحاله", "حاله", "حالة البيع", "status", "state", "sale status"),
-    "price": ("السعر", "سعر", "سعر البيع", "القيمه", "المبلغ", "price", "cost", "value", "amount"),
-    "area": ("المساحه", "مساحه", "المسطح", "area", "size", "m2"),
-    "notes": ("ملاحظات", "ملاحظه", "الملاحظات", "notes", "note", "remarks", "comments", "comment"),
+HEADERS = {  # what a column of the statuses sheet may be called, tried in this order (whole names first)
+    "no": ("رقم القطعه", "رقم القطع", "قطعه رقم", "القطعه", "قطعه", "رقم الوحده", "plot no", "plot number", "plot",
+           "parcel", "parcel no", "parcel number", "lot", "lot no", "unit", "unit no"),
+    "status": ("الحاله", "حالة البيع", "حالة القطعه", "status", "state", "sale status", "plot status"),
+    "price": ("السعر", "سعر البيع", "السعر الاجمالي", "سعر القطعه", "القيمه", "المبلغ", "price", "sale price",
+              "total price", "cost", "value", "amount"),
+    "area": ("المساحه", "مساحة القطعه", "مساحه م2", "المسطح", "area", "plot area", "area m2", "size", "m2"),
+    "notes": ("ملاحظات", "ملاحظه", "notes", "note", "remarks", "comments", "comment"),
+    "number": ("رقم", "number", "no", "id"),   # only when nothing above named the plot column
 }
+_WORDS = {  # then a word inside a longer name ("حالة الوحدة", "Price SAR")
+    "status": ("حاله", "status"), "price": ("سعر", "price"), "area": ("مساحه", "مسطح", "area"),
+    "notes": ("ملاحظات", "ملاحظه", "notes", "remarks"), "no": ("قطعه", "plot", "parcel"),
+}
+# a column about the buyer or a payment is none of these; a price per metre is not the price
+_FOREIGN = {"جوال", "هاتف", "تلفون", "موبايل", "هويه", "عميل", "مالك", "مشتري", "تاريخ", "عربون", "دفعه", "مقدم",
+            "خصم", "مدفوع", "متبقي", "phone", "mobile", "tel", "national", "identity", "client", "customer", "owner",
+            "buyer", "date", "deposit", "discount", "paid", "remaining"}
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
 
 SATELLITE = {"url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg",
@@ -129,21 +140,20 @@ def status_key(value):
 
 
 def parse_price(value):
-    """A price from a number or text ('1,250,000', '١٬٢٥٠٬٠٠٠ ريال'); None when there is none."""
-    if value is None or isinstance(value, bool):
-        return None
-    if isinstance(value, (int, float)):
-        v = float(value)
-    else:
-        s = str(value).translate(_DIGITS).replace("٬", ",").replace("٫", ".")
-        s = re.sub(r"[^\d.,-]", "", s)
-        if s.count(",") and s.count(".") <= 1:
-            s = s.replace(",", "")
-        try:
-            v = float(s)
-        except ValueError:
-            return None
-    return v if math.isfinite(v) and 0 <= v <= MAX_PRICE else None
+    """A price from a number or a whole cell ('1,250,000', 'ر.س ١٬٢٥٠٬٠٠٠'); None when it cannot be read."""
+    v = rv.parse_number(value, money=True)
+    return v if v is not None and 0 <= v <= MAX_PRICE else None
+
+
+def read_amounts(values):
+    """A column of prices or areas: ([number or None], {index: text} of the cells that hold something unreadable).
+    The decimal mark is decided from the whole column."""
+    column = rv.read_numbers(values, money=True)
+    out, unread = column.values, {i: text for i, text, _why in column.unread}
+    for i, v in enumerate(out):
+        if v is not None and not 0 <= v <= MAX_PRICE:
+            out[i], unread[i] = None, str(values[i])
+    return out, unread
 
 
 def sales_phone(text):
@@ -157,17 +167,28 @@ def sales_phone(text):
 
 # ---- the statuses sheet -------------------------------------------------------------------------------------------
 
-def _match_header(name):
-    n = normalise(name)
-    if not n:
-        return None
-    for key, words in HEADERS.items():  # exact first: "رقم" is the number, "سعر البيع" is the price
-        if n in words:
-            return key
-    for key, words in HEADERS.items():
-        if any(len(w) > 2 and w in n for w in words):
-            return key
-    return None
+def _match_columns(row):
+    """{role: column index} of a header row. A whole name anywhere in the row wins over a word inside one, and a
+    column is used once."""
+    free = [c if isinstance(c, str) else None for c in row]
+    found = {}
+
+    def take(role, index):
+        if index is not None and role not in found:
+            found[role] = index
+            free[index] = None
+
+    for role in ("no", "status", "price", "area", "notes"):
+        take(role, rv.find_header(free, HEADERS[role]))
+    take("no", rv.find_header(free, HEADERS["number"]))
+    for role in ("status", "price", "area", "notes", "no"):
+        for j, cell in enumerate(free):
+            words = set(rv.norm_header(cell or "").split())
+            per_metre = role == "price" and any("متر" in w or "meter" in w or "metre" in w or w in ("م2", "m2", "sqm")
+                                                for w in words)
+            if role not in found and words & set(_WORDS[role]) and not words & _FOREIGN and not per_metre:
+                take(role, j)
+    return found
 
 
 def read_status_table(path, sheet=None):
@@ -178,18 +199,21 @@ def read_status_table(path, sheet=None):
     rows = read_rows(path, sheet)
     header_row, columns = None, {}
     for i, r in enumerate(rows[:15]):  # the header may sit a few rows down under a title
-        found = {}
-        for j, cell in enumerate(r):
-            role = _match_header(cell) if isinstance(cell, str) else None
-            if role and role not in found:
-                found[role] = j
+        found = _match_columns(r)
         if "no" in found and len(found) >= 2:
             header_row, columns = i, found
             break
     if header_row is None:
         raise SalesFileError(tr("The sheet needs a plot number column and a status (or price) column."))
     out, problems = {}, []
-    for k, r in enumerate(rows[header_row + 1:], header_row + 2):
+    body = rows[header_row + 1:]
+    amounts = {}
+    for role in ("price", "area"):
+        j = columns.get(role)
+        amounts[role] = read_amounts([r[j] if j is not None and j < len(r) else None for r in body])
+    for i, r in enumerate(body):
+        k = header_row + 2 + i
+
         def cell(role):
             j = columns.get(role)
             return r[j] if j is not None and j < len(r) else None
@@ -200,9 +224,14 @@ def read_status_table(path, sheet=None):
             continue
         status, label = status_key(cell("status")) if "status" in columns else (None, None)
         notes, _ = clean_text(cell("notes"), MAX_NOTES)
-        area = parse_price(cell("area"))
-        item = {"no": clean_text(no, MAX_NO)[0], "status": status, "label": label, "price": parse_price(cell("price")),
-                "area": area, "notes": notes}
+        item = {"no": clean_text(no, MAX_NO)[0], "status": status, "label": label, "price": amounts["price"][0][i],
+                "area": amounts["area"][0][i], "notes": notes,
+                "unread": {role: clean_text(amounts[role][1][i], MAX_LABEL)[0]
+                           for role in amounts if i in amounts[role][1]}}
+        for role, text in item["unread"].items():
+            message = (tr("Row {r}: the price of plot {n} could not be read: {v}") if role == "price"
+                       else tr("Row {r}: the area of plot {n} could not be read: {v}"))
+            problems.append(message.format(r=k, n=item["no"], v=text))
         if key in out:
             problems.append(tr("Row {r}: plot {n} appears twice; the last row is used.").format(r=k, n=item["no"]))
         out[key] = item
@@ -220,6 +249,8 @@ class SalesData:
         self.unmatched = []        # sheet rows with no plot on the map
         self.without_status = []   # plots without a status
         self.problems = []         # notes about the sheet
+        self.columns = {}          # role -> the sheet column it was read from
+        self.unread = []           # (plot number, "price" | "area", the text that could not be read)
         self.bounds = QgsRectangle()
         self.bounds.setNull()
 
@@ -240,16 +271,14 @@ def collect(layer, number_field, status_field=None, price_field=None, area_field
     if number_field not in layer.fields().names():
         raise ValueError(tr("Choose the field with the plot numbers."))
     project = project or QgsProject.instance()
-    sheet_rows, problems = {}, []
+    sheet_rows, problems, columns = {}, [], {}
     if table:
-        sheet_rows, _, problems = read_status_table(table, sheet)
+        sheet_rows, columns, problems = read_status_table(table, sheet)
     xform = QgsCoordinateTransform(layer.crs(), WGS84, project.transformContext())
-    da = QgsDistanceArea()
-    da.setSourceCrs(layer.crs(), project.transformContext())
-    da.setEllipsoid(layer.crs().ellipsoidAcronym() or "EPSG:7030")
     data = SalesData()
     data.labels = dict(status_labels())
     seen = set()
+    plots = []
     for f in layer.getFeatures():
         g = f.geometry()
         if g is None or g.isNull() or g.isEmpty():
@@ -257,16 +286,31 @@ def collect(layer, number_field, status_field=None, price_field=None, area_field
         number = _value(f, number_field)
         if number is None or str(number).strip() == "":
             continue
+        plots.append((f, number))
+    prices = read_amounts([_value(f, price_field) for f, _n in plots])
+    areas = read_amounts([_value(f, area_field) for f, _n in plots])
+    for i, (f, number) in enumerate(plots):
+        g = f.geometry()
         key = plot_key(number)
         row = sheet_rows.get(key, {})
         seen.add(key)
         status, label = status_key(_value(f, status_field)) if status_field else (UNKNOWN, data.labels[UNKNOWN])
         if row.get("status") and row["status"] != UNKNOWN:
             status, label = row["status"], row["label"]
-        price = row.get("price") if row.get("price") is not None else parse_price(_value(f, price_field))
-        area = row.get("area") if row.get("area") is not None else parse_price(_value(f, area_field))
+        no_text = clean_text(str(int(number)) if isinstance(number, float) and number.is_integer() else number,
+                             MAX_NO)[0]
+        # the sheet wins where it says something; what it says unreadably is not replaced by an older figure
+        amount = {}
+        for role, column in (("price", prices), ("area", areas)):
+            value, text = row.get(role), row.get("unread", {}).get(role)
+            if value is None and text is None:
+                value, text = column[0][i], column[1].get(i)
+            if text is not None:
+                data.unread.append((no_text, role, clean_text(text, MAX_LABEL)[0]))
+            amount[role] = value
+        price, area = amount["price"], amount["area"]
         if area is None:
-            area = da.measureArea(g)
+            area = metres.area_m2(g, layer.crs())
         notes = row.get("notes") or clean_text(_value(f, notes_field), MAX_NOTES)[0]
         geom = QgsGeometry(g)
         if QgsWkbTypes.isCurvedType(geom.wkbType()):
@@ -276,8 +320,6 @@ def collect(layer, number_field, status_field=None, price_field=None, area_field
         except Exception:  # noqa: BLE001
             continue
         data.bounds.combineExtentWith(geom.boundingBox())
-        no_text = clean_text(str(int(number)) if isinstance(number, float) and number.is_integer() else number,
-                             MAX_NO)[0]
         data.plots.append({"n": no_text, "k": key, "s": status, "p": price,
                            "a": round(area, 1) if area is not None else None, "t": notes,
                            "g": json.loads(geom.asJson(7))["coordinates"],
@@ -288,7 +330,15 @@ def collect(layer, number_field, status_field=None, price_field=None, area_field
             data.without_status.append(no_text)
     data.unmatched = [r["no"] for k, r in sheet_rows.items() if k not in seen]
     data.problems = problems
+    data.columns = columns
     return data
+
+
+def _columns_line(columns):
+    names = {"no": tr("Plot number"), "status": tr("Status"), "price": tr("Price"), "area": tr("Area (m²)"),
+             "notes": tr("Notes")}
+    return tr("Columns read from the sheet: {c}").format(
+        c="، ".join(f"{names[role]} = «{header}»" for role, header in columns.items() if role in names))
 
 
 def _status_list(data):
@@ -370,6 +420,14 @@ class SalesMapResult:
         if d.unmatched:
             lines.append(tr("{n} rows of the sheet match no plot on the map: {v}").format(
                 n=len(d.unmatched), v=", ".join(str(x) for x in d.unmatched[:15])))
+        for role, message in (("price", tr("{n} prices could not be read and were left empty: {v}")),
+                              ("area", tr("{n} areas could not be read; the measured area was used: {v}"))):
+            bad = [f"{no} «{text}»" for no, r, text in d.unread if r == role]
+            if bad:
+                more = " " + tr("… and {n} more.").format(n=len(bad) - 30) if len(bad) > 30 else ""
+                lines.append(message.format(n=len(bad), v=", ".join(bad[:30])) + more)
+        if d.columns:
+            lines.append(_columns_line(d.columns))
         if not self.phone_ok:
             lines.append(tr("No valid sales phone number: the WhatsApp and call buttons are hidden."))
         return "\n".join(lines)
@@ -424,7 +482,7 @@ def parse_status_file(path):
         items = [{"key": k, "no": r["no"], "status": r["status"], "label": r["label"], "price": r["price"],
                   "notes": r["notes"], "has_notes": "notes" in headers, "has_price": "price" in headers}
                  for k, r in rows.items()]
-        return {"map_id": "", "file": name}, items, problems
+        return {"map_id": "", "file": name, "columns": headers}, items, problems
     try:
         size = os.path.getsize(path)
     except OSError as e:
@@ -500,9 +558,12 @@ class StatusImportResult:
         self.not_found = []
         self.warnings = []
         self.map_id = ""
+        self.columns = {}
 
     def summary(self):
         lines = [tr("{u} plots updated, {s} unchanged.").format(u=self.updated, s=self.unchanged)]
+        if self.columns:
+            lines.append(_columns_line(self.columns))
         if self.not_found:
             lines.append(tr("{n} plots of the file are not in the layer: {v}").format(
                 n=len(self.not_found), v=", ".join(self.not_found[:15])))
@@ -530,6 +591,7 @@ def import_sales_status(layer, path, number_field, status_field, price_field=Non
     result = StatusImportResult()
     result.warnings = list(warnings)
     result.map_id = meta.get("map_id", "")
+    result.columns = meta.get("columns", {})
     if expected_map_id and result.map_id and result.map_id != expected_map_id:
         from qgis.PyQt.QtWidgets import QApplication, QMessageBox
 
@@ -583,7 +645,9 @@ def import_sales_status(layer, path, number_field, status_field, price_field=Non
                 if s_idx >= 0 and it["status"] and it["status"] != UNKNOWN:
                     changes[s_idx] = fit(s_idx, it["label"])
                 if p_idx >= 0 and it["price"] is not None:
-                    changes[p_idx] = it["price"] if price_numeric else fit(p_idx, f"{it['price']:g}")
+                    # written out in full: "{:g}" made 1234567 into 1.23457e+06
+                    changes[p_idx] = it["price"] if price_numeric else fit(
+                        p_idx, f"{it['price']:.3f}".rstrip("0").rstrip("."))
                 if n_idx >= 0 and it.get("has_notes"):
                     changes[n_idx] = fit(n_idx, it["notes"] or None)
                 changes = {i: v for i, v in changes.items() if f.attribute(i) != v}

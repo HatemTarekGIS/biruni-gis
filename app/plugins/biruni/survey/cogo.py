@@ -4,9 +4,12 @@ compass (Bowditch) adjustment.
 Conventions: a bearing is an azimuth in degrees, clockwise from grid north.
 A course goes from the current point along `bearing` for `distance`. With a
 radius the course is a circular arc whose chord has that bearing; `distance`
-is the chord length, or the arc length when `arc_length` is set; the arc
-bulges to the right of the direction of travel for side "R", to the left
-for side "L".
+is the chord length, or the arc length when `arc_length` is set.
+
+Side of a curve, as in a deed: "R" is a curve to the right (the path turns
+right, the centre of the circle is on the right of the direction of travel, so
+the arc bulges to the left of the chord); "L" is a curve to the left (centre on
+the left, arc bulging to the right).
 """
 import math
 import re
@@ -133,10 +136,10 @@ def parse_radius(text):
     if ("يسار" in t or "LEFT" in up or re.search(r"(^|[^A-Z])L([^A-Z]|$)", up)
             or up.startswith("-")):
         side = "L"
-    num = re.search(r"\d+(?:[.,]\d+)?", t)
+    num = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:(usft|ft|km|كم)(?![a-z]))?", t.lower())
     if not num:
         raise ValueError(text)
-    r = float(num.group(0).replace(",", "."))
+    r = float(num.group(1).replace(",", ".")) * _UNITS.get(num.group(2), 1.0)
     return (r, side) if r > 0 else (None, None)
 
 
@@ -158,9 +161,21 @@ class Course:
         return bool(self.radius)
 
 
+class RadiusTooSmall(ValueError):
+    """No circle of this radius passes through both ends of the course."""
+
+    def __init__(self, radius, distance):
+        super().__init__(f"radius {radius} is too small for {distance}")
+        self.radius, self.distance = radius, distance
+
+
 def course_from_text(bearing, distance, radius=None, arc_length=False):
     r, side = parse_radius(radius)
-    return Course(parse_bearing(bearing), parse_distance(distance), r, side or "R", arc_length)
+    d = parse_distance(distance)
+    # longer than the diameter (or than half the circle), beyond what rounding the figures explains
+    if r and d > (math.pi if arc_length else 2) * r + max(0.02, r * 1e-4):
+        raise RadiusTooSmall(r, d)
+    return Course(parse_bearing(bearing), d, r, side or "R", arc_length)
 
 
 def _step(x, y, az, d):
@@ -169,7 +184,7 @@ def _step(x, y, az, d):
 
 
 def arc_midpoint(p1, p2, radius, side):
-    """Middle point of the minor arc of `radius` from p1 to p2, bulging right/left of p1->p2."""
+    """Middle point of the minor arc of `radius` from p1 to p2: a curve to the `side` ("R"/"L") of travel."""
     dx, dy = p2[0] - p1[0], p2[1] - p1[1]
     c = math.hypot(dx, dy)
     if c == 0 or not radius:
@@ -177,7 +192,7 @@ def arc_midpoint(p1, p2, radius, side):
     r = max(radius, c / 2)
     sag = r - math.sqrt(max(r * r - c * c / 4, 0.0))
     nx, ny = dy / c, -dx / c            # right-hand normal of the chord
-    if side == "L":
+    if side != "L":                     # centre on the right: the arc bulges to the left
         nx, ny = -nx, -ny
     return (p1[0] + dx / 2 + nx * sag, p1[1] + dy / 2 + ny * sag)
 
@@ -257,7 +272,8 @@ class Traverse:
     def area(self, adjusted=True):
         """Area enclosed by the (closed) traverse, arcs included."""
         pts = self.adjusted if adjusted else self.points
-        ring = list(pts)
+        # from the first station: the products of seven-figure coordinates would cost millimetres
+        ring = [(x - pts[0][0], y - pts[0][1]) for x, y in pts]
         if ring[0] != ring[-1]:
             ring.append(ring[0])
         s = 0.0
@@ -267,7 +283,7 @@ class Traverse:
         for c, p1, p2 in zip(self.courses, pts, pts[1:]):
             if c.is_curve():
                 seg = segment_area(math.hypot(p2[0] - p1[0], p2[1] - p1[1]), c.radius)
-                s += seg if c.side == "R" else -seg
+                s += seg if c.side == "L" else -seg      # "L" bulges right: outwards when counter-clockwise
         return abs(s)
 
     def perimeter(self):

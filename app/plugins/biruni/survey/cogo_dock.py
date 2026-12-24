@@ -3,7 +3,7 @@ the figure live on the map with its misclosure, and create the parcel."""
 import datetime as dt
 
 from qgis.core import (Qgis, QgsAbstractGeometry, QgsCoordinateTransform, QgsFeature, QgsField, QgsFields,
-                       QgsGeometry, QgsPointXY, QgsProject, QgsVectorFileWriter, QgsVectorLayer,
+                       QgsCsException, QgsGeometry, QgsPointXY, QgsProject, QgsVectorFileWriter, QgsVectorLayer,
                        QgsVectorLayerUtils, QgsWkbTypes)
 from qgis.gui import QgsMapToolEmitPoint, QgsRubberBand
 from qgis.PyQt.QtCore import QMetaType, Qt
@@ -12,10 +12,10 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QDo
                                  QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPushButton, QScrollArea,
                                  QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from .. import icons
+from .. import icons, metres
 from ..i18n import tr
-from .cogo import Traverse, course_from_text, normalize_digits
-from .cogo_geom import traverse_geometry
+from .cogo import RadiusTooSmall, course_from_text, normalize_digits
+from .cogo_geom import Layout
 
 TABLES = {"polygon": ("cogo_parcels", "COGO parcels"), "line": ("cogo_lines", "COGO lines")}
 
@@ -88,12 +88,16 @@ class CourseTable(QTableWidget):
     def courses(self):
         """(courses, errors) - errors are row numbers that cannot be read."""
         out, bad = [], []
+        self.small_radius = []          # rows whose radius cannot reach both ends
         for r in range(self.rowCount()):
             vals = [(self.item(r, c).text().strip() if self.item(r, c) else "") for c in range(3)]
             if not vals[0] and not vals[1]:
                 continue
             try:
                 out.append(course_from_text(vals[0], vals[1], vals[2] or None))
+            except RadiusTooSmall:
+                self.small_radius.append(r + 1)
+                bad.append(r + 1)
             except ValueError:
                 bad.append(r + 1)
         return out, bad
@@ -110,6 +114,7 @@ class CogoDock(QDockWidget):
         self.pick_tool = None
         self._prev_tool = None
         self.traverse = None
+        self.layout = None
         self._build()
 
     # ---- UI --------------------------------------------------------------
@@ -226,7 +231,10 @@ class CogoDock(QDockWidget):
             self.crs_label.setText(tr("The map is in degrees ({c}). Set the project to a projected coordinate "
                                       "system in metres (e.g. UTM) to lay out distances.").format(c=crs.authid()))
         else:
-            self.crs_label.setText(tr("Coordinates in {c}").format(c=f"{crs.authid()} - {crs.description()}"))
+            text = tr("Coordinates in {c}").format(c=f"{crs.authid()} - {crs.description()}")
+            if not metres.is_true_metre(crs, self.iface.mapCanvas().extent()):
+                text += "\n" + tr("Distances are typed in metres and laid out as metres on the ground.")
+            self.crs_label.setText(text)
 
     def _on_visibility(self, visible):
         if visible:
@@ -275,9 +283,14 @@ class CogoDock(QDockWidget):
     def compute(self):
         start = self._start()
         courses, bad = self.table.courses()
+        self.layout = None
         if start is None or not courses:
             return None, bad
-        trav = Traverse(start, courses)
+        try:
+            self.layout = Layout(self._crs(), start, courses)
+        except (ValueError, QgsCsException):     # a start point the projection cannot hold (half typed)
+            return None, bad
+        trav = self.layout.trav
         if self.closed.isChecked() and self.adjust.isChecked() and len(courses) >= 2:
             trav.adjust()
         return trav, bad
@@ -288,7 +301,11 @@ class CogoDock(QDockWidget):
         self.traverse = trav
         if bad:
             self.result.setObjectName("CogoBad")
-            self.result.setText(tr("Cannot read row(s): {rows}").format(rows=", ".join(map(str, bad))))
+            text = tr("Cannot read row(s): {rows}").format(rows=", ".join(map(str, bad)))
+            if self.table.small_radius:
+                text += "\n" + tr("The radius is too small for the distance in row(s): {rows}").format(
+                    rows=", ".join(map(str, self.table.small_radius)))
+            self.result.setText(text)
         elif trav is None:
             self.result.setObjectName("CogoHint")
             self.result.setText(tr("Enter the start point and the courses."))
@@ -297,6 +314,7 @@ class CogoDock(QDockWidget):
             lines = [tr("{n} courses, length {L} m").format(n=len(trav.courses), L=f"{trav.total_length:.3f}")]
             if self.closed.isChecked() and len(trav.courses) >= 2:
                 dx, dy, lin = trav.misclosure()
+                dx, dy = self.layout.delta(dx, dy)
                 prec = trav.precision()
                 lines.append(tr("Misclosure: dX {dx}, dY {dy}, linear {e} m").format(
                     dx=f"{dx:+.4f}", dy=f"{dy:+.4f}", e=f"{lin:.4f}"))
@@ -326,7 +344,7 @@ class CogoDock(QDockWidget):
             return
         canvas = self.iface.mapCanvas()
         polygon = self.closed.isChecked() and len(trav.courses) >= 2
-        geom = traverse_geometry(trav, polygon)
+        geom = self.layout.geometry(polygon)
         if self.band is None:
             self.band = QgsRubberBand(canvas, Qgis.GeometryType.Polygon)
             self._style_band()
@@ -389,7 +407,7 @@ class CogoDock(QDockWidget):
         if trav is None or bad:
             return None
         polygon = kind == "polygon"
-        geom = traverse_geometry(trav, polygon)
+        geom = self.layout.geometry(polygon)
         layer = self._target_layer(kind)
         if layer.crs() != self._crs():
             geom.transform(QgsCoordinateTransform(self._crs(), layer.crs(), QgsProject.instance()))

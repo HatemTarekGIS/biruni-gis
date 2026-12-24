@@ -16,6 +16,7 @@ import os
 import re
 from dataclasses import dataclass, field
 
+from .. import read_values as rv
 from .. import safe_files
 
 MAX_FILE_BYTES = 64 * 1024 * 1024
@@ -118,6 +119,9 @@ _GSI_WORD_RE = re.compile(r"^\*?(\d{2})([^\s+-]{4})([+-])([^\s]+)$")
 _GTS7_TAGS = {"NEZ", "XYZ", "PT", "OC", "STN", "BK", "BS", "SS", "FS", "TR", "NOTE", "JOB", "DATE", "UNIT", "IH",
               "HR", "PC"}
 _SDR_PREFIX_RE = re.compile(r"^(00|01|02|03|06|07|08|09|10|13)[A-Z0-9]{2}")
+# to recognise a file: the derivation code after the record type starts with a letter (00NM, 08KI, 09F1) and no
+# separator follows. A list numbered 1001, 1002… is not an SDR file.
+_SDR_DETECT_RE = re.compile(r"^(00|01|02|03|06|07|08|09|10|13)[A-Z][A-Z0-9](?![,;\t])")
 
 
 def detect_format(text, filename=""):
@@ -136,8 +140,8 @@ def detect_format(text, filename=""):
     lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()][:30]
     if not lines:
         return "csv"
-    if any(_SDR_PREFIX_RE.match(ln) for ln in lines[:10]):
-        if sum(1 for ln in lines[:15] if _SDR_PREFIX_RE.match(ln)) >= max(1, min(3, len(lines))):
+    if ext != ".csv" or lines[0].startswith("00NM"):
+        if sum(1 for ln in lines[:15] if _SDR_DETECT_RE.match(ln)) >= max(1, min(3, len(lines))):
             return "sdr33"
     gsi_hits = 0
     for ln in lines[:15]:
@@ -485,6 +489,8 @@ def parse_gts7(text):
                 skipped.append(SkippedLine(line_no, raw, f"invalid coordinates in {tag} record"))
                 continue
             e, n = (c1 * scale, c2 * scale) if tag == "XYZ" else (c2 * scale, c1 * scale)
+            if z is None and len(parts) >= 5 and parts[4] != "":
+                skipped.append(SkippedLine(line_no, raw, "elevation was not read (point kept without a height)"))
             z = z * scale if z is not None else None
             code = parts[5] if len(parts) >= 6 else cur_code
             desc = parts[6] if len(parts) >= 7 else ""
@@ -494,12 +500,17 @@ def parse_gts7(text):
             continue
 
         if tag in ("OC", "STN"):
+            # a new set-up: nothing of the last station (its position or its orientation) carries over
+            station, bs_az_deg, bs_hz_deg = None, None, 0.0
             # OC,pt,N,E,Z[,ih[,code]]  or  STN,pt,ih[,desc] (referencing previously seen point)
             if len(parts) >= 4 and _try_float(parts[2]) is not None and _try_float(parts[3]) is not None:
                 pt_id = parts[1]
                 n = _try_float(parts[2]) * scale
                 e = _try_float(parts[3]) * scale
-                z = _try_float(parts[4]) * scale if len(parts) >= 5 and parts[4] != "" else 0.0
+                z = _try_float(parts[4]) if len(parts) >= 5 else None
+                if z is None and len(parts) >= 5 and parts[4] != "":
+                    skipped.append(SkippedLine(line_no, raw, "station elevation was not read (station kept)"))
+                z = None if z is None else z * scale
                 if len(parts) >= 6 and _try_float(parts[5]) is not None:
                     cur_ih = _try_float(parts[5]) * scale
                 code = parts[6] if len(parts) >= 7 else "STN"
@@ -509,7 +520,7 @@ def parse_gts7(text):
                 ref = by_id[parts[1]]
                 if len(parts) >= 3 and _try_float(parts[2]) is not None:
                     cur_ih = _try_float(parts[2]) * scale
-                station = (ref.easting, ref.northing, ref.elevation or 0.0, cur_ih)
+                station = (ref.easting, ref.northing, ref.elevation, cur_ih)
             else:
                 skipped.append(SkippedLine(line_no, raw, f"incomplete station record ({tag})"))
             continue
@@ -562,7 +573,7 @@ def parse_gts7(text):
             hd = sd_m * math.sin(va_rad)
             e = station[0] + hd * math.sin(az_rad)
             n = station[1] + hd * math.cos(az_rad)
-            z = station[2] + sd_m * math.cos(va_rad) + station[3] - hr_m
+            z = None if station[2] is None else station[2] + sd_m * math.cos(va_rad) + station[3] - hr_m
             code = parts[6] if len(parts) >= 7 else cur_code
             desc = parts[7] if len(parts) >= 8 else ""
             if not desc and code:
@@ -654,6 +665,7 @@ def parse_sdr33(text):
             continue
         if rec == "02":
             # Station record: 02TP + ID(16) + N(16) + E(16) + Z(16) + HI(16) + Desc(16)
+            station, bs_az_deg, bs_hz_deg = None, None, 0.0      # a new set-up needs its own backsight
             parsed = _sdr_fields(raw)
             if parsed is None:
                 skipped.append(SkippedLine(line_no, raw, "malformed SDR33 station (02) record"))
@@ -664,7 +676,7 @@ def parse_sdr33(text):
             hi = hi * scale if hi is not None else 0.0
             code_raw = raw[84:].strip() if len(raw) > 84 else ("" if hi else tail)
             code, desc = _split_code_desc(code_raw)
-            station = (e, n, z or 0.0, hi)
+            station = (e, n, z, hi)
             points.append(SurveyPoint(pid, e, n, z, code or "STN", desc, line_no, "station"))
             continue
         if rec == "07":
@@ -706,7 +718,7 @@ def parse_sdr33(text):
             hd = sd * math.sin(va_rad)
             e = station[0] + hd * math.sin(az_rad)
             n = station[1] + hd * math.cos(az_rad)
-            z = station[2] + sd * math.cos(va_rad) + station[3] - cur_hr
+            z = None if station[2] is None else station[2] + sd * math.cos(va_rad) + station[3] - cur_hr
             points.append(SurveyPoint(pid, e, n, z, code, desc, line_no, "sideshot"))
             continue
         skipped.append(SkippedLine(line_no, raw, f"unrecognised SDR33 record type '{rec}'"))
@@ -764,8 +776,50 @@ def _split_csv_lines(text, delimiter):
             yield i, raw, [c.strip() for c in row]
 
 
-def guess_csv_columns(headers, sample_rows, has_header):
-    """Auto-guess column indices for point_id, easting, northing, elevation, code, description."""
+def _starts_with_coordinates(rows):
+    """True when the first three columns read as easting, northing, height: there is no point number."""
+    seen = 0
+    for r in rows[:30]:
+        if len(r) < 3:
+            continue
+        a, b, c = (_try_float(v) for v in r[:3])
+        if a is None or b is None or abs(a) < 1000 or abs(b) < 1000:
+            return False
+        if r[2] != "" and (c is None or abs(c) > 9000 or abs(c) >= abs(b) / 10):
+            return False
+        seen += 1
+    return seen > 0
+
+
+def _northing_first(rows, i, j):
+    """Column i holds seven-figure northings and column j six-figure eastings (UTM written N before E)."""
+    pairs = [(_try_float(r[i]), _try_float(r[j])) for r in rows[:30] if len(r) > max(i, j)]
+    return bool(pairs) and all(a is not None and b is not None and 1_000_000 <= a <= 10_000_000
+                               and 100_000 <= b < 1_000_000 for a, b in pairs)
+
+
+def _guessed(mapping, sample_rows, warnings):
+    """Say which columns were taken by their position, putting N before E right when the values show it."""
+    e, n = mapping["easting"], mapping["northing"]
+    swapped = _northing_first(sample_rows, e, n)
+    if swapped:
+        mapping["easting"], mapping["northing"] = n, e
+    if mapping["point_id"] is None:
+        warnings.append(
+            "No column names were recognised: the columns were read as northing, easting, elevation. Check them."
+            if swapped else
+            "No column names were recognised: the columns were read as easting, northing, elevation. Check them.")
+    else:
+        warnings.append(
+            "No column names were recognised: the columns were read as point number, northing, easting. Check them."
+            if swapped else
+            "No column names were recognised: the columns were read as point number, easting, northing. Check them.")
+
+
+def guess_csv_columns(headers, sample_rows, has_header, warnings=None):
+    """Auto-guess column indices for point_id, easting, northing, elevation, code, description. What had to be
+    guessed from positions is added to `warnings`."""
+    warnings = [] if warnings is None else warnings
     mapping = {"point_id": None, "easting": None, "northing": None, "elevation": None, "code": None, "description": None}
     if has_header:
         for idx, name in enumerate(headers):
@@ -774,14 +828,26 @@ def guess_csv_columns(headers, sample_rows, has_header):
                 if mapping[role] is None and (key in syns or name.strip().lower() in syns):
                     mapping[role] = idx
                     break
+    if has_header:                       # longer names: "الإحداثي الشرقي", "Point Easting"
+        for idx, name in enumerate(headers):
+            axis, strong = rv.axis_of(name)
+            role = {"x": "easting", "lon": "easting", "y": "northing", "lat": "northing"}.get(axis)
+            if role and strong and mapping[role] is None and idx not in mapping.values():
+                mapping[role] = idx
     if mapping["easting"] is not None and mapping["northing"] is not None:
         return mapping
 
     # Fallback by position (P, E, N, Z, Code, Desc) or numeric columns
     ncols = len(headers)
+    if ncols >= 3 and mapping["easting"] is None and mapping["northing"] is None \
+            and _starts_with_coordinates(sample_rows):
+        mapping.update({"point_id": None, "easting": 0, "northing": 1, "elevation": 2})
+        for idx, role in ((3, "code"), (4, "description")):
+            if idx < ncols and mapping[role] is None:
+                mapping[role] = idx
+        _guessed(mapping, sample_rows, warnings)
+        return mapping
     if ncols >= 3:
-        # Check whether column 0 is numeric or ID-like
-        first_vals = [r[0] for r in sample_rows[:10] if len(r) > 0]
         if ncols >= 5:
             mapping["point_id"] = mapping["point_id"] if mapping["point_id"] is not None else 0
             mapping["easting"] = mapping["easting"] if mapping["easting"] is not None else 1
@@ -801,17 +867,10 @@ def guess_csv_columns(headers, sample_rows, has_header):
             else:
                 mapping["code"] = 3
         elif ncols == 3:
-            c0_num = all(_try_float(v) is not None for v in first_vals) if first_vals else False
-            if c0_num and all(_try_float(r[1]) is not None and _try_float(r[2]) is not None
-                              for r in sample_rows[:5] if len(r) >= 3):
-                # Could be E, N, Z or Pt, E, N
-                mapping["point_id"] = 0
-                mapping["easting"] = 1
-                mapping["northing"] = 2
-            else:
-                mapping["point_id"] = 0
-                mapping["easting"] = 1
-                mapping["northing"] = 2
+            mapping["point_id"] = 0
+            mapping["easting"] = 1
+            mapping["northing"] = 2
+        _guessed(mapping, sample_rows, warnings)
     return mapping
 
 
@@ -820,9 +879,15 @@ def inspect_csv(text, delimiter=None, has_header=None, max_rows=30):
     delim = delimiter if delimiter else detect_delimiter(text)
     rows_iter = list(_split_csv_lines(text, delim))
     if not rows_iter:
-        return {"delimiter": delim, "has_header": False, "headers": [], "rows": [], "mapping": {}}
+        return {"delimiter": delim, "has_header": False, "headers": [], "rows": [], "mapping": {}, "warnings": []}
     first_cells = rows_iter[0][2]
-    if has_header is None:
+    warnings = []
+    if has_header and not rv.looks_like_header(first_cells):
+        has_header = False
+        warnings.append("The first row holds numbers, so it was read as a point, not as column names.")
+    elif has_header is None and not rv.looks_like_header(first_cells):
+        has_header = False                  # "1,500000,2500000,10,C": the C is a code, not a column name
+    elif has_header is None:
         # Row 0 is a header if none of its middle cells parse as floats or it matches known header names
         low = [c.strip().lower() for c in first_cells]
         all_syns = set().union(*_COL_SYNONYMS.values())
@@ -838,8 +903,9 @@ def inspect_csv(text, delimiter=None, has_header=None, max_rows=30):
         max_c = max(len(r[2]) for r in rows_iter[:max_rows])
         headers = [f"Col {i + 1}" for i in range(max_c)]
         data_rows = [r[2] for r in rows_iter[:max_rows]]
-    mapping = guess_csv_columns(headers, data_rows, has_header)
-    return {"delimiter": delim, "has_header": has_header, "headers": headers, "rows": data_rows, "mapping": mapping}
+    mapping = guess_csv_columns(headers, data_rows, has_header, warnings)
+    return {"delimiter": delim, "has_header": has_header, "headers": headers, "rows": data_rows, "mapping": mapping,
+            "warnings": warnings}
 
 
 def _resolve_col(spec, headers):
@@ -918,7 +984,15 @@ def parse_csv(text, delimiter=None, has_header=None, columns=None):
             code, desc = _split_code_desc(code)
         points.append(SurveyPoint(pt_id, e, n, z, code, desc, line_no, "coordinate"))
 
-    return ParseResult("CSV / TXT", points, skipped, len(lines))
+    # a guess the caller replaced with its own columns is no longer a guess
+    kept = all(mapping.get(r) == info["mapping"].get(r) for r in ("easting", "northing"))
+    return ParseResult("CSV / TXT", points, skipped, len(lines),
+                       warnings=[w for w in info["warnings"] if kept or not w.startswith("No column names")])
+
+
+def not_degrees(points):
+    """True when a point cannot be a longitude and latitude: the figures are metres or feet."""
+    return any(abs(p.easting) > 180 or abs(p.northing) > 90 for p in points)
 
 
 # ---- unified entry point -----------------------------------------------------------------

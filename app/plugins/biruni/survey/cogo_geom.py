@@ -1,7 +1,48 @@
-"""Traverses as QGIS geometries with true arcs."""
-from qgis.core import QgsCircularString, QgsCompoundCurve, QgsCurvePolygon, QgsGeometry, QgsLineString, QgsPoint
+"""Traverses as QGIS geometries with true arcs, laid out with ground distances."""
+import dataclasses
+import math
 
-from .cogo import arc_midpoint
+from qgis.core import (QgsCircularString, QgsCompoundCurve, QgsCurvePolygon, QgsGeometry, QgsLineString, QgsPoint,
+                       QgsPointXY)
+
+from .. import metres
+from .cogo import Traverse, arc_midpoint
+
+
+def grid_turn(frame, point):
+    """Degrees to add to a bearing of the source grid to get the same direction in the work system."""
+    if not frame.changed:
+        return 0.0
+    unit = metres.unit_metres(frame.source)
+    step = 0.001 if unit is None else 100.0 / unit
+    a = frame.point_to_work(point)
+    b = frame.point_to_work(QgsPointXY(point.x(), point.y() + step))
+    return math.degrees(math.atan2(b.x() - a.x(), b.y() - a.y()))
+
+
+class Layout:
+    """A traverse typed in metres, started at a point of ``crs``. ``trav`` lives in the work system, where a metre
+    is a metre of ground; the bearings stay those of the grid of ``crs``. A true-metre ``crs`` is used as it is."""
+
+    def __init__(self, crs, start, courses, context=None):
+        point = QgsPointXY(*start)
+        self.frame = metres.WorkFrame(crs, point, context)
+        self.turn = grid_turn(self.frame, point)
+        begin = self.frame.point_to_work(point)
+        if self.turn:
+            courses = [dataclasses.replace(c, bearing=(c.bearing + self.turn) % 360) for c in courses]
+        self.trav = Traverse((begin.x(), begin.y()), courses)
+
+    def geometry(self, polygon, adjusted=True):
+        return self.frame.back(traverse_geometry(self.trav, polygon, adjusted))
+
+    def point(self, p):
+        return self.frame.point_back(QgsPointXY(*p))
+
+    def delta(self, dx, dy):
+        """A difference of the work system along the axes of the source grid (metres)."""
+        t = math.radians(self.turn)
+        return dx * math.cos(t) - dy * math.sin(t), dx * math.sin(t) + dy * math.cos(t)
 
 
 def traverse_curve(trav, adjusted=True):
