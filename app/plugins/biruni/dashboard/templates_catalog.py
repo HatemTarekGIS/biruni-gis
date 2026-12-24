@@ -5,6 +5,8 @@ gives each its real numbers for the proposal card; ``build`` makes the definitio
 picks. Whatever fields are missing, ``build`` still gives a valid dashboard: a card whose field is missing is replaced by a
 simpler one (SPEC: the fallback column of the design). Conditions are written by ``select_ui.conditions``, never typed.
 """
+import re
+
 from ..i18n import tr
 from ..select_ui.conditions import condition_expression
 from ..select_ui.spec import Condition
@@ -54,13 +56,23 @@ def where(profile, field, op, values):
 
 def _unit_of(profile, field):
     f = pf.by_name(profile, field) or {}
-    text = f"{f.get('name', '')} {f.get('alias', '')}".lower()
-    if any(w in text for w in ("m2", "m²", "sqm", "sq_m", "متر")):
-        return "m²"
-    if any(w in text for w in ("hect", "_ha", " ha", "هكتار")):
-        return "ha"
-    if "km" in text or "كم" in text:
-        return "km"
+    # whole words only: "متر" is a metre and not a square one, and "الكمية" (quantity) holds no kilometre
+    words = [w for w in re.split(r"[^\w²]+|_", f"{f.get('name', '')} {f.get('alias', '')}".lower()) if w]
+    if words:
+        pairs = {f"{a} {b}" for a, b in zip(words, words[1:])}
+        if ({"sq m", "متر مربع", "م مربع"} & pairs) or any(
+                w in ("م2", "م²") or (w.endswith(("m2", "m²", "sqm")) and not w.endswith(("km2", "km²", "mm2", "cm2")))
+                for w in words):
+            return "m²"
+        if any(w.endswith(("km2", "km²")) or w in ("كم2", "كم²") for w in words) or "كيلومتر مربع" in pairs:
+            return "km²"
+        for unit, latin, arabic in (("ha", ("ha", "hectare", "hectares"), ("هكتار", "بالهكتار")),
+                                    ("mm", ("mm",), ("مليمتر", "ملليمتر", "ملم", "بالمليمتر")),
+                                    ("cm", ("cm",), ("سنتيمتر", "سم", "بالسنتيمتر")),
+                                    ("km", ("km",), ("كيلومتر", "كم", "بالكيلومتر")),
+                                    ("m", ("m", "meter", "metre", "meters", "metres"), ("متر", "بالمتر", "م", "أمتار"))):
+            if any(w in latin or w in arabic or (unit == "km" and w.endswith("km")) for w in words):
+                return unit
     return ""
 
 
@@ -466,12 +478,13 @@ def build_monitoring(C):
         D.row(D.filter(P, station), fill=False)
     ks = []
     if rd:
-        ks.append(kpi(D, tr("Latest average"), P, _m("avg", rd), icon="chart", decimals=2, w=3))
+        ks.append(kpi(D, tr("Average"), P, _m("avg", rd), icon="chart", decimals=2, w=3))
         ks.append(kpi(D, tr("Highest reading"), P, _m("max", rd), icon="alert", decimals=2, w=3))
         if limit is not None:
-            ks.append(kpi(D, tr("Over the limit"), P, _m("count", None, where(P, rd, "gt", [limit])), icon="alert",
+            # the mark comes from the data (its 90th percentile), so it is never called a limit
+            ks.append(kpi(D, tr("In the top 10%"), P, _m("count", None, where(P, rd, "gt", [limit])), icon="alert",
                           color=BAD, w=3))
-            g = D.widget("gauge", tr("Average against the limit"), P, w=3, h=3, measure=_m("avg", rd),
+            g = D.widget("gauge", tr("Average against the top 10% mark"), P, w=3, h=3, measure=_m("avg", rd),
                          style={"min": 0, "max": limit, "decimals": 2, "color": GOOD, "invert": True,
                                 "thresholds": [{"at": round(limit * 0.8, 4), "color": WARN}, {"at": limit, "color": BAD}]})
             ks.append(g)
@@ -672,8 +685,6 @@ def preview(key, C):
         nums = [("total", n, "count")]
         if f:
             nums = [("average", f.get("mean", 0.0), "number"), ("highest", f.get("max", 0.0), "number")]
-            if f.get("p90") is not None:
-                nums.append(("over", int(0.1 * n), "count"))
         date = pf.role(P, "date")
         df = pf.by_name(P, date) if date else None
         mini = ({"kind": "line", "items": [[m, c] for m, c in (df.get("months") or [])[-24:]]} if df else

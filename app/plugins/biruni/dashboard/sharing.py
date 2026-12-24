@@ -108,6 +108,9 @@ class Sharing:
             return []
 
     def stop(self):
+        from . import showkit
+
+        showkit.flush()                  # the history and visits waiting for their next timed write
         self.stop_anywhere()
         if self.gateway is not None:
             # tell every open page it ended, then close
