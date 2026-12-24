@@ -176,6 +176,15 @@ check("Temporary file, not kept for later" in t and "Features" not in t, "the ca
 item = result.announce(r, None)
 check(item is not None and "Done" in item.text() and "dem" in item.text(), f"the bar says it ({item.text()!r})")
 
+from qgis.PyQt.QtWidgets import QTextBrowser  # noqa: E402
+
+named = QgsRasterLayer(tif, 'a & b < c <img src="x.png">')
+QgsProject.instance().addMapLayer(named)
+r = lib.run("gdal:translate", {"INPUT": named})
+item = result.announce(r, None)
+shown = " ".join(b.toPlainText() for b in item.findChildren(QTextBrowser))
+check('a & b < c <img src="x.png">' in shown, f"a layer's name is shown as it is, never read as markup ({shown!r})")
+
 # ---- words -----------------------------------------------------------------------------------------------------
 from qgis.core import QgsCoordinateReferenceSystem as Crs  # noqa: E402
 

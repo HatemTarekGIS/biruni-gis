@@ -1,5 +1,6 @@
 """Names of temporary results: the tool and the layer, not "Buffered". Also the small questions about a run's
 parameters that the result page and the recent runs ask: what was the main input, what is it called."""
+import html
 import os
 
 from qgis.core import (Qgis, QgsMapLayer, QgsProcessingContext, QgsProcessingFeatureSourceDefinition,
@@ -10,6 +11,12 @@ from ..toolbox_catalog import LABELS
 
 # parameter types whose value is a layer the tool reads
 LAYER_TYPES = ("source", "vector", "layer", "raster", "multilayer", "pointcloud", "mesh", "maplayer")
+
+
+def bar_text(text):
+    """Text for the engine's message bar, which reads its text as HTML: a layer called "a < b" would be cut there and
+    a name holding markup would be drawn as markup."""
+    return f"<span>{html.escape(str(text))}</span>"
 
 
 def tool_name(alg):

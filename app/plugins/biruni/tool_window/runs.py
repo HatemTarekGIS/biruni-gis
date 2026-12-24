@@ -232,7 +232,7 @@ def _say(widget, text):
         iface = getattr(utils, "iface", None)
         bar = iface.messageBar() if iface is not None else None
     if bar is not None:
-        bar.pushMessage("", text, Qgis.MessageLevel.Warning, 12)
+        bar.pushMessage("", names.bar_text(text), Qgis.MessageLevel.Warning, 12)
 
 
 def _log(text):

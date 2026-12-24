@@ -20,6 +20,7 @@ from ..ui_kit.jobs import JobRunner
 from ..ui_kit.sources import snapshot
 from . import runs
 from . import undo as undo_mod
+from .names import bar_text
 from .result import crs_name, isolate, latin, number, PLANAR
 
 TOTAL_FEATURES = 200000      # the length or area of a result is summed over at most this many features ...
@@ -623,7 +624,7 @@ class _BarLine(QObject):
             token = self.record.ticket.undo
             self.undo_button.setVisible(undo_mod.can(token))
             self.save_button.setVisible(any(c["state"] in ("unsaved", "partly") for c in undo_mod.report(token)))
-            self.item.setText(summary_of(self.record, undo_mod.report(token)))
+            self.item.setText(bar_text(summary_of(self.record, undo_mod.report(token))))
         except Exception as e:  # noqa: BLE001
             _warn(e)
 
@@ -634,7 +635,7 @@ class _BarLine(QObject):
         problem = undo_mod.save(self.record.ticket.undo)
         self.refresh()
         if problem:
-            self.item.setText(tr("The edits could not be saved:") + " " + problem)
+            self.item.setText(bar_text(tr("The edits could not be saved:") + " " + problem))
 
     def details(self, _checked=False):
         from qgis.PyQt.QtWidgets import QDialog
@@ -660,7 +661,7 @@ def announce(record, plugin):
     if iface is None:
         return None
     bar = iface.messageBar()
-    item = bar.createMessage("", summary(record))
+    item = bar.createMessage("", bar_text(summary(record)))
     _BarLine(record, item)
     good = record.ok and not record.cancelled and not record.missing
     level = Qgis.MessageLevel.Success if good else Qgis.MessageLevel.Warning
