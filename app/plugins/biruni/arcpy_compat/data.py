@@ -848,19 +848,13 @@ def sql_where(where, lyr, ref):
     """arcpy SQL -> OGR SQL: [field] delimiters, the OID name for drivers that only know FID."""
     if not where:
         return None
-    w = str(where)
-    w = re.sub(r"\[([^\]]+)\]", r'"\1"', w)
-    drv = None
-    try:
-        drv = lyr.GetDataset().GetDriver().ShortName if hasattr(lyr, "GetDataset") else None
-    except Exception:
-        drv = None
-    if not lyr.GetFIDColumn():
-        oid = oid_name(lyr, ref)
-        if oid.upper() != "FID":
-            w = re.sub(r'(?<![\w"])"?' + re.escape(oid) + r'"?(?![\w"])', "FID", w, flags=re.I)
-    del drv
-    return w
+    oid = "" if lyr.GetFIDColumn() else oid_name(lyr, ref)
+    parts = re.split(r"('(?:[^']|'')*')", str(where))
+    for i in range(0, len(parts), 2):  # the odd ones are words in quotes: a value, never rewritten
+        parts[i] = re.sub(r"\[([^\]]+)\]", r'"\1"', parts[i])
+        if oid and oid.upper() != "FID":
+            parts[i] = re.sub(r'(?<![\w"])"?' + re.escape(oid) + r'"?(?![\w"])', "FID", parts[i], flags=re.I)
+    return "".join(parts)
 
 
 class Source:
@@ -1792,6 +1786,6 @@ def materialize(value):
         if src.ref.kind in ("gdb", "gpkg"):
             return src.ref.container, src.ref.name
     tmp = temp_path(".gpkg")
-    path = copy_source(value, Ref("gpkg", tmp, "data"))
-    del path
+    copy_source(value, Ref("gpkg", tmp, "data"))
+    _base.CREATED[:] = [p for p in _base.CREATED if not p.startswith(tmp)]  # a working copy, not an output
     return tmp, "data"

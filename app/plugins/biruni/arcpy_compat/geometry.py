@@ -1180,31 +1180,35 @@ class Geometry:
         return len_m / f if f else len_m
 
     # linear referencing (planar) --------------------------------------------------------
-    def _line_pts(self):
-        return [(p[0], p[1]) for p in _points_of(self._parts()[0])] if self._parts() else []
+    def _line_parts(self):
+        return [[(p[0], p[1]) for p in _points_of(part)] for part in self._parts()]
+
+    def _segments(self):
+        """Every side of every part; the gap between two parts is not a side."""
+        return [(a, b) for part in self._line_parts() for a, b in zip(part, part[1:])]
 
     def positionAlongLine(self, value, use_percentage=False):  # noqa: N802
-        pts = self._line_pts()
-        total = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
+        parts, sides = self._line_parts(), self._segments()
+        total = sum(math.dist(a, b) for a, b in sides)
         d = float(value) * total if use_percentage else float(value)
         d = max(0.0, min(total, d))
         run = 0.0
-        for a, b in zip(pts, pts[1:]):
+        for a, b in sides:
             seg = math.dist(a, b)
             if run + seg >= d and seg > 0:
                 t = (d - run) / seg
                 return PointGeometry(Point(a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])), self._sr)
             run += seg
-        return PointGeometry(Point(*pts[-1]), self._sr) if pts else None
+        return PointGeometry(Point(*parts[-1][-1]), self._sr) if parts and parts[-1] else None
 
     def queryPointAndDistance(self, in_point, as_percentage=False):  # noqa: N802
         p = to_ogr(in_point)
         px, py = p.GetX(), p.GetY()
-        pts = self._line_pts()
+        sides = self._segments()
         best = None
         run = 0.0
-        total = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
-        for a, b in zip(pts, pts[1:]):
+        total = sum(math.dist(a, b) for a, b in sides)
+        for a, b in sides:
             seg = math.dist(a, b)
             t = 0.0 if seg == 0 else max(0.0, min(1.0, ((px - a[0]) * (b[0] - a[0]) + (py - a[1]) * (b[1] - a[1]))
                                                    / seg ** 2))
@@ -1224,17 +1228,26 @@ class Geometry:
         return r[1] if r else 0.0
 
     def segmentAlongLine(self, start_measure, end_measure, use_percentage=False):  # noqa: N802
-        pts = self._line_pts()
-        total = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
+        total = sum(math.dist(a, b) for a, b in self._segments())
         s = float(start_measure) * (total if use_percentage else 1)
         e = float(end_measure) * (total if use_percentage else 1)
-        out = [self.positionAlongLine(s).firstPoint]
-        run = 0.0
-        for a, b in zip(pts, pts[1:]):
-            run += math.dist(a, b)
-            if s < run < e:
-                out.append(Point(*b))
-        out.append(self.positionAlongLine(e).firstPoint)
+        s, e = max(0.0, min(total, s)), max(0.0, min(total, e))
+        pieces, run = [], 0.0
+        for part in self._line_parts():
+            out = []
+            for a, b in zip(part, part[1:]):
+                seg = math.dist(a, b)
+                lo, hi = max(s, run), min(e, run + seg)
+                if hi > lo:
+                    at = [Point(a[0] + (b[0] - a[0]) * (m - run) / seg, a[1] + (b[1] - a[1]) * (m - run) / seg)
+                          for m in (lo, hi)]
+                    out.extend(at if not out else at[1:])
+                run += seg
+            if out:
+                pieces.append(out)
+        if len(pieces) > 1:
+            return Polyline(Array([Array(piece) for piece in pieces]), self._sr)
+        out = pieces[0] if pieces else [self.positionAlongLine(s).firstPoint, self.positionAlongLine(e).firstPoint]
         return Polyline(Array(out), self._sr)
 
     def _ellipsoid(self, method):

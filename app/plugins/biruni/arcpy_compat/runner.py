@@ -1,6 +1,7 @@
 """Run an arcpy script in this process with the shim installed as `arcpy`."""
 import builtins
 import contextlib
+import importlib
 import io
 import os
 import sys
@@ -79,6 +80,15 @@ def _end_sessions(ok, emit):
     del editlog.EDITORS[:]
 
 
+def _forget_helpers(folder, before):
+    """Modules the run loaded from the script's own folder are dropped: the next run reads the files again."""
+    root = os.path.normcase(os.path.abspath(folder)) + os.sep
+    for name in set(sys.modules) - before:
+        file = getattr(sys.modules.get(name), "__file__", None)
+        if file and os.path.normcase(os.path.abspath(file)).startswith(root):
+            del sys.modules[name]
+
+
 def run_script(path, args=None, on_message=None, on_progress=None, workspace=None, cancel_check=None):
     """Execute an arcpy script. Returns {"ok", "error", "outputs", "created", "messages", "python2"}."""
     from . import data as D
@@ -133,6 +143,9 @@ def run_script(path, args=None, on_message=None, on_progress=None, workspace=Non
     if py2:
         ns.update(PY2_BUILTINS)
     out_w, err_w = _LineWriter(0, emit), _LineWriter(1, emit)
+    loaded, no_bytecode = set(sys.modules), sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    importlib.invalidate_caches()
     try:
         # the script's own folder is importable while it runs, even when it is the project's folder
         with import_guard.allowed(os.path.dirname(path)), contextlib.redirect_stdout(out_w), \
@@ -158,6 +171,8 @@ def run_script(path, args=None, on_message=None, on_progress=None, workspace=Non
                 out_w.flush()
                 err_w.flush()
     finally:
+        sys.dont_write_bytecode = no_bytecode
+        _forget_helpers(os.path.dirname(path), loaded)
         _end_sessions(result["ok"], emit if result["error"] != "Cancelled" else lambda *m: messages.append(m))
         for c in list(D._LIVE):
             try:

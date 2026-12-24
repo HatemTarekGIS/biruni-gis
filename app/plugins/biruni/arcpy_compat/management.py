@@ -1255,6 +1255,17 @@ def _driver_for(path):
             ".asc": "AAIGrid", ".vrt": "VRT", ".bil": "EHdr", ".flt": "EHdr"}.get(ext, "GTiff")
 
 
+def _template_bounds(kw, template, source):
+    """The template's extent, with its own coordinate system when the raster to clip uses another."""
+    d = D.Describe(template)
+    e, sr = d.extent, getattr(d, "spatialReference", None)
+    kw["outputBounds"] = (e.XMin, e.YMin, e.XMax, e.YMax)
+    ds = gdal.Open(source) if isinstance(source, str) else source
+    own = ds.GetSpatialRef() if ds is not None else None
+    if own is not None and sr is not None and not sr._empty and not own.IsSame(sr._srs):
+        kw["outputBoundsSRS"] = sr._srs.ExportToWkt()
+
+
 @tool("management.Clip")
 def Clip(in_raster, rectangle=None, out_raster=None, in_template_dataset=None, nodata_value=None,  # noqa: N802
          clipping_geometry="NONE", maintain_clipping_extent="NO_MAINTAIN_EXTENT"):
@@ -1267,8 +1278,7 @@ def Clip(in_raster, rectangle=None, out_raster=None, in_template_dataset=None, n
     if in_template_dataset not in (None, "", "#"):
         tref = D.parse(in_template_dataset) if D.as_layer(in_template_dataset) is None else None
         if tref is not None and tref.kind == "raster":
-            e = D.Describe(in_template_dataset).extent
-            kw["outputBounds"] = (e.XMin, e.YMin, e.XMax, e.YMax)
+            _template_bounds(kw, in_template_dataset, src)
         elif use_geom:
             path, lname = D.materialize(in_template_dataset)
             kw.update(cutlineDSName=path, cropToCutline=True)
@@ -1277,8 +1287,7 @@ def Clip(in_raster, rectangle=None, out_raster=None, in_template_dataset=None, n
             if "dstNodata" not in kw:
                 kw["dstNodata"] = _default_nodata(src)
         else:
-            e = D.Describe(in_template_dataset).extent
-            kw["outputBounds"] = (e.XMin, e.YMin, e.XMax, e.YMax)
+            _template_bounds(kw, in_template_dataset, src)
     if "outputBounds" not in kw and "cutlineDSName" not in kw:
         b = _bounds(rectangle)
         if b is None:

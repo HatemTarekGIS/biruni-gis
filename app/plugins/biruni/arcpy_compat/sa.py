@@ -7,6 +7,7 @@ import re
 import numpy as np
 from osgeo import gdal, osr
 
+from . import _base
 from . import data as D
 from . import geometry as G
 from . import ignored
@@ -78,6 +79,10 @@ class Raster:
     def _read(self):
         if self._arr is None:
             ds = gdal.Open(self._path)
+            if ds.RasterCount > 1 and ("sa.Raster", "bands") not in _base.WARNED:
+                _base.WARNED.add(("sa.Raster", "bands"))
+                tool_warning(tr("{name}: raster math uses band 1 only; the other bands are left out.").format(
+                    name=os.path.basename(self._path)))
             b = ds.GetRasterBand(1)
             a = b.ReadAsArray()
             mask = np.zeros(a.shape, bool)
@@ -671,11 +676,12 @@ def RasterToNumPyArray(in_raster, lower_left_corner=None, ncols=None, nrows=None
         py = lower_left_corner.Y if hasattr(lower_left_corner, "Y") else lower_left_corner[1]
         x0 = max(0, int(round((px - gt[0]) / gt[1])))
         bottom = int(round((py - gt[3]) / gt[5]))
-        rows = int(nrows or bottom)
-        y0 = max(0, bottom - rows)
+        bottom = max(0, min(ds.RasterYSize, bottom))
+        y0 = max(0, bottom - int(nrows or bottom))
     w = int(ncols or ds.RasterXSize - x0)
-    h = int(nrows or ds.RasterYSize - y0)
-    w, h = min(w, ds.RasterXSize - x0), min(h, ds.RasterYSize - y0)
+    lowest = ds.RasterYSize if lower_left_corner is None else bottom  # never below the corner given
+    h = int(nrows or lowest - y0)
+    w, h = min(w, ds.RasterXSize - x0), min(h, lowest - y0)
     arrays = []
     for i in range(1, ds.RasterCount + 1):
         b = ds.GetRasterBand(i)
