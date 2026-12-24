@@ -308,7 +308,8 @@ def _restore_v2_rest(body, folder, settings):
         if isinstance(h, str) and isinstance(sk, str) and sk:
             stored.pop(h, None)
             stored[h] = protect(sk)       # newest last: kept when ID_KEEP trims
-    bridge.trim_identities(stored, st)
+    while len(stored) > bridge.ID_KEEP:
+        stored.pop(next(iter(stored)))
     st.setValue(bridge.ID_STORE, json.dumps(stored))
     if isinstance(body.get("rl"), dict):
         recipients.merge(folder, body["rl"])

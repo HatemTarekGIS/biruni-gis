@@ -418,7 +418,7 @@ class LiveShare:
         try:
             self.maps = MapService(self.canvas, self.server, self.attributes)
             self.maps.start()
-            self.key = bridge.passing_key()      # this link dies with the share: its identity is not stored
+            self.key = bridge.new_key()
             self.host = bridge.BridgeHost(self.server.url() + "host#" + bridge.host_frag(self.key))
         except Exception:
             self.stop()
