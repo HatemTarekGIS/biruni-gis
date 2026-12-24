@@ -122,7 +122,7 @@ def parse(blob):
         raise BfpError("damaged header")
     try:
         h = json.loads(blob[6:6 + hlen].decode("utf-8"))
-    except (UnicodeDecodeError, ValueError) as e:
+    except (UnicodeDecodeError, ValueError, RecursionError) as e:
         raise BfpError("damaged header") from e
     if not isinstance(h, dict) or h.get("v") != 1 or any(f not in h for f in FIELDS):
         raise BfpError("unknown header")
@@ -223,6 +223,7 @@ def take_picture(blob, dev, name, store, route, handover):
 
 # ---- the intake: Drive for desktop's folder -> PhotoStore ------------------------------------------------------------
 SEEN_NAME = "drive_seen.json"    # in the photo folder: files already taken in (or refused), so they are read once
+MIN_ROOM = 200 << 20              # with less than this free on the photo folder's drive, files wait where they are
 INTERVAL = 15                    # seconds; Drive for desktop's streaming mode sends no change notices to rely on
 
 
@@ -346,13 +347,41 @@ def forget_refused(folder):
         pass
 
 
+class Later:
+    """Files that could not be taken in now: tried again at once twice, then less and less often, never given up."""
+
+    MOST = 300     # seconds between two tries
+
+    def __init__(self, interval):
+        self.interval = max(1.0, float(interval or 1))
+        self.files = {}      # file -> [its stamp, tries, not before (monotonic)]
+
+    def early(self, key, stamp):
+        x = self.files.get(key)
+        return bool(x and x[0] == stamp and time.monotonic() < x[2])
+
+    def wait(self, key, stamp):
+        x = self.files.get(key)
+        n = x[1] + 1 if x and x[0] == stamp else 1
+        self.files[key] = [stamp, n, 0.0
+                           if n < 3 else time.monotonic() + min(self.MOST, self.interval * 2 ** min(n, 12))]
+
+    def drop(self, key):
+        self.files.pop(key, None)
+
+
+class NotReadable(OSError):
+    """The file in the Drive folder cannot be read now (still downloading): tried again, nothing is wrong here."""
+
+
 class DriveIntake:
     """Every INTERVAL seconds, opens the new .bfp files in the office's Drive folders and saves each photo with the
     same PhotoStore the phone server uses (route "drive"). Events go to ``events`` like the server's own:
     ("photo", record), ("rejected", {"device_id", "reason"}), and ("drive", {"seen", "new", "refused", "at"}).
 
     A file is read again only when its size or time changes - a file Drive for desktop has not finished bringing
-    down is refused as damaged now and taken in when it is whole. A full disk is not remembered: tried again."""
+    down is refused as damaged now and taken in when it is whole. A full disk is not remembered: tried again, and told
+    as ("full", {...}). Whatever else a file does, it is refused by name and the files after it are read."""
 
     def __init__(self, roots, store, handover, k, events, interval=INTERVAL, surveyors=None):
         # surveyors: a callable giving the surveyor codes {"qr_mode", "surveyors"}; the office reads its own list from
@@ -366,6 +395,7 @@ class DriveIntake:
         self.kid, self.room = key_id(handover.public), room_tag(k)
         self.path = os.path.join(store.folder, SEEN_NAME)
         self.seen = self._load()
+        self._later = Later(interval)
         self._stop = threading.Event()
         self._lock = threading.Lock()     # self.seen and its file: the scan thread and the dock (retry_refused)
         self.thread = None
@@ -408,7 +438,7 @@ class DriveIntake:
                 except OSError:
                     continue
                 for e in files:
-                    if self._stop.is_set():
+                    if self._stop.is_set() or out.get("waiting"):
                         break
                     out["seen"] += 1
                     try:
@@ -417,8 +447,12 @@ class DriveIntake:
                         continue
                     key = d.name + "/" + e.name
                     stamp = [st.st_size, st.st_mtime_ns]
-                    if (self.seen.get(key) or [])[:2] == stamp:
+                    if (self.seen.get(key) or [])[:2] == stamp or self._later.early(key, stamp):
                         continue
+                    if not self.store.has_room(MIN_ROOM):     # the file waits in Drive; the panel says why
+                        self.events.put(("full", {"at": time.time()}))
+                        out["waiting"] = True
+                        break
                     ok = 1
                     try:
                         rec, new = self._take(e.path, d.name[2:], e.name, st.st_size, kas)
@@ -426,15 +460,21 @@ class DriveIntake:
                         self.events.put(("rejected", {"device_id": b.device_id, "reason": b.reason}))
                         out["refused"].append((key, b.reason))
                         ok = 0
-                    except (BfpError, ValueError, TypeError, KeyError) as x:
+                    except NotReadable:
+                        continue          # Drive is still bringing it down, or the folder is gone: next pass
+                    except (OSError,
+                            MemoryError) as x:  # the photo folder did not take it: tried again, and the panel says so
+                        self._later.wait(key, stamp)
+                        self.events.put(("full", {"error": str(x), "at": time.time()}))
+                        continue
+                    except Exception as x:  # noqa: BLE001 - whatever one file does, the files after it are read
                         out["refused"].append((key, str(x) or type(x).__name__))
                         ok = 0
-                    except OSError:
-                        continue          # disk full, the folder gone, the file still downloading: next pass
                     else:
                         if new:
                             out["new"] += 1
                             self.events.put(("photo", rec))
+                    self._later.drop(key)
                     with self._lock:
                         self.seen[key] = stamp + [ok]
                     changed = True
@@ -447,8 +487,11 @@ class DriveIntake:
     def _take(self, path, dev, name, size, kas):
         if size > 6 + MAX_HEADER + SIG + MAX_BODY:
             raise BfpError("too large")
-        with open(path, "rb") as f:
-            blob = f.read()
+        try:
+            with open(path, "rb") as f:
+                blob = f.read(6 + MAX_HEADER + SIG + MAX_BODY + 1)
+        except OSError as x:
+            raise NotReadable(str(x)) from x
         return take_blob(blob, dev, name, kas, self.kid, self.room, self.handover, self.store, route="drive")
 
     def retry_refused(self):
@@ -494,6 +537,8 @@ class PosIntake:
         self.take = take
         self.interval = interval
         self.seen = {}
+        self.refused = {}     # file -> why it is not read again
+        self._later = Later(interval)     # not stored yet, or opened by nobody here
         self._stop = threading.Event()
         self.thread = None
 
@@ -528,7 +573,7 @@ class PosIntake:
                         continue
                     key = d.name + "/" + e.name
                     stamp = [st.st_size, st.st_mtime_ns]
-                    if self.seen.get(key) == stamp:
+                    if self.seen.get(key) == stamp or self._later.early(key, stamp):
                         continue
                     try:
                         with open(e.path, "rb") as f:
@@ -536,14 +581,24 @@ class PosIntake:
                     except OSError:
                         continue
                     if len(raw) > BGP_MAX_BYTES or not raw.startswith(BGP_MAGIC):
+                        self._later.wait(key, stamp)     # perhaps not whole yet
                         continue
                     try:
-                        sealed = raw[len(BGP_MAGIC):].decode("ascii").strip()
-                    except UnicodeDecodeError:
-                        continue
-                    if self.take(sealed, "drive"):
+                        took = self.take(raw[len(BGP_MAGIC):].decode("ascii").strip(), "drive")
+                    except OSError:
+                        took = None
+                    except Exception as x:  # noqa: BLE001 - whatever one file does, the files after it are read
                         self.seen[key] = stamp
+                        self._later.drop(key)
+                        if len(self.refused) < 1000:
+                            self.refused[key] = str(x) or type(x).__name__
+                        continue
+                    if took:
+                        self.seen[key] = stamp
+                        self._later.drop(key)
                         opened += 1
+                    else:
+                        self._later.wait(key, stamp)
         return opened
 
     def start(self):

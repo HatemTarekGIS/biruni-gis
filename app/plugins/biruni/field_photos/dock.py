@@ -4,16 +4,19 @@ import datetime as dt
 import html as html_mod
 import json
 import os
+import queue
 import shutil
 import subprocess
 import threading
 import time
+from collections import deque
 from urllib.parse import quote
 
 from qgis.core import (Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform,
-                       QgsEditorWidgetSetup, QgsFeature, QgsField, QgsFields, QgsGeometry, QgsPointXY,
+                       QgsEditorWidgetSetup, QgsExpression, QgsFeature, QgsFeatureRequest, QgsField, QgsFields,
+                       QgsGeometry, QgsPointXY,
                        QgsProject, QgsProperty, QgsRectangle, QgsSettings, QgsSimpleMarkerSymbolLayer, QgsSymbolLayer,
-                       QgsVectorFileWriter, QgsVectorLayer)
+                       QgsVariantUtils, QgsVectorFileWriter, QgsVectorLayer)
 from qgis.PyQt.QtCore import QEvent, QMetaType, QObject, Qt, QTimer, QUrl
 from qgis.PyQt.QtGui import QColor, QDesktopServices, QPixmap
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QDockWidget,
@@ -23,10 +26,11 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, 
                                  QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..i18n import is_rtl, lang, tr
+from ..stored_layer import unfiltered
 from . import folders
 from .archive_xlsx import step_k
 from .folders import default_folder  # noqa: F401 - asked for here by older callers
-from .server import read_surveyor_keys
+from .server import PHOTO_ROOM, is_member, known_answers, nameless, read_surveyor_keys
 
 KEY = "biruni/field-photos/"
 P_SCOPE = "Biruni"
@@ -37,6 +41,11 @@ DRIVE_ROOTS = KEY + "drive-roots"
 DRIVE_MADE = KEY + "drive-made"   # the office tags whose Drive folder Biruni already made once (never made again)
 KEY_BACKUP = KEY + "key-backup"
 PLAIN_TOLD = KEY + "plain-told"   # the office knows it can choose normal pictures (asked once, or chose)
+# what a phone sends that goes into the shift's track file, and how TrackStore calls it
+TRACK_KINDS = {"pos": "add_pos", "gap": "add_gap", "shev": "add_event", "beat": "add_beat", "walk": "add_walk",
+               "still": "add_still"}
+READ_S = 0.08       # how long the window may stand still for what the phones sent; the rest follows a moment later
+RETRY_S = 15.0      # what the disk refused is tried again after this
 LAYER = "field_photos"
 GPKG = "field_photos.gpkg"
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
@@ -85,6 +94,24 @@ def _fields(spec=FIELDS):
     return f
 
 
+def _gpkg_tables(path):
+    """The layers written in a GeoPackage, whether they open now or not; None when it is only the start of one (the
+    computer stopped while it was made). OSError when it cannot be read."""
+    import sqlite3
+    from contextlib import closing
+
+    from ..safe_files import sqlite_uri
+
+    try:
+        with closing(sqlite3.connect(sqlite_uri(path), uri=True, timeout=5)) as con:
+            tables = {str(r[0]).lower() for r in con.execute("select name from sqlite_master where type = 'table'")}
+            if "gpkg_contents" not in tables:
+                return None
+            return tables & {str(r[0]).lower() for r in con.execute("select table_name from gpkg_contents")}
+    except sqlite3.Error as e:
+        raise OSError(f"cannot open {path}: {e}") from e
+
+
 def _gpkg_layer(path, layer, spec, title, wkb=None):
     """A point (or wkb) layer of the field photos GeoPackage (made when missing; columns added later are added here)."""
     uri = f"{path}|layername={layer}"
@@ -99,14 +126,22 @@ def _gpkg_layer(path, layer, spec, title, wkb=None):
         opts = QgsVectorFileWriter.SaveVectorOptions()
         opts.driverName = "GPKG"
         opts.layerName = layer
-        if os.path.exists(path):
+        tables = _gpkg_tables(path) if os.path.exists(path) else None
+        if tables is None and os.path.exists(path):     # the start of a file, with nothing in it: kept aside
+            os.replace(path, f"{os.path.splitext(path)[0]}-unfinished-{time.strftime('%Y%m%d-%H%M%S')}.gpkg")
+        elif tables and layer.lower() in tables:        # it is there but does not open now: never written over
+            raise OSError(f"cannot open {path}")
+        new = path if tables is not None else os.path.splitext(path)[0] + ".new.gpkg"
+        if tables is not None:
             opts.actionOnExistingFile = QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteLayer
-        w = QgsVectorFileWriter.create(path, _fields(spec), wkb or Qgis.WkbType.Point, WGS84,
+        w = QgsVectorFileWriter.create(new, _fields(spec), wkb or Qgis.WkbType.Point, WGS84,
                                        QgsProject.instance().transformContext(), opts)
         err = w.hasError()
         del w
         if err != QgsVectorFileWriter.WriterError.NoError:
             raise OSError(f"cannot create {path}")
+        if new != path:         # a whole file or none: a stop half way left one that nothing could be added to
+            os.replace(new, path)
         lyr = QgsVectorLayer(uri, title, "ogr")
         if not lyr.isValid():
             raise OSError(f"cannot open {path}")
@@ -207,9 +242,9 @@ def style_layer(lyr):
                           '<img src="file:///[% replace("photo", \'\\\\\', \'/\') %]" width="320">')
 
 
-def add_records(lyr, records):
+def add_records(lyr, records, answers=False):
     """Add the records whose photo_id is not in the layer yet (and update the file path when an original replaces a
-    preview); returns the features added."""
+    preview); returns the features added. answers: these records got answers just now, fill the cells still empty."""
     if not records:
         return []
     sub = lyr.subsetString()
@@ -257,6 +292,12 @@ def add_records(lyr, records):
                         chg[ab_idx] = avg_best
                     if ad_idx >= 0 and avg_dur is not None and old_f["avg_dur_s"] != avg_dur:
                         chg[ad_idx] = avg_dur
+                    if answers or r.get("f_raw"):       # answers that came, or whose questions came, after the photo
+                        cells = [(lyr.fields().indexOf(n), v) for n, v in (r.get("fields") or {}).items()]
+                        empty = {i: v for i, v in cells if i >= 0
+                                 and (QgsVariantUtils.isNull(old_f[i]) or old_f[i] == "")}
+                        if answers or len(empty) == len(cells):     # some are there: what the office cleared stays so
+                            chg.update(empty)
                     if chg:
                         updates[old_f.id()] = chg
                 continue
@@ -476,49 +517,92 @@ def _share_labels(live):
 _TRACK_LAST = {}   # phone -> (lon, lat) of its last point on the track
 
 
-def _moved(pos, least=10.0):
-    """The phone really moved since its last track point: further than its own accuracy (and 10 m). A phone
+def _moved(pos, last, least=10.0):
+    """The phone really moved since its last track point `last`: further than its own accuracy (and 10 m). A phone
     standing indoors wanders ±10-50 m and sends again every 15-30 s: its track became a cloud of dots."""
     import math
 
-    last = _TRACK_LAST.get(pos["id"])
-    if last is not None:
-        k = math.cos(math.radians(pos["lat"]))
-        d = math.hypot((pos["lon"] - last[0]) * k, pos["lat"] - last[1]) * 111_320
-        if d < max(least, pos.get("acc") or 0):
-            return False
-    _TRACK_LAST[pos["id"]] = (pos["lon"], pos["lat"])
-    return True
+    if last is None:
+        return True
+    k = math.cos(math.radians(pos["lat"]))
+    d = math.hypot((pos["lon"] - last[0]) * k, pos["lat"] - last[1]) * 111_320
+    return d >= max(least, pos.get("acc") or 0)
 
 
 def update_team(live, track, pos, state="on"):
     """Move this phone's point (or add it) and keep the position on its track."""
-    geom = QgsGeometry.fromPointXY(QgsPointXY(pos["lon"], pos["lat"]))
-    values = {"device": pos["id"], "name": pos.get("name") or None, "seen": pos["seen"],
-              "accuracy_m": pos.get("acc"), "heading": pos.get("heading"), "state": state}
-    pr = live.dataProvider()
-    fid = next((f.id() for f in live.getFeatures() if f["device"] == pos["id"]), None)
-    if fid is None:
-        f = QgsFeature(live.fields())
-        f.setGeometry(geom)
-        for k, v in values.items():
+    update_team_many(live, track, [pos], state)
+
+
+def update_team_many(live, track, positions, state="on", known=()):
+    """update_team for a whole batch, in the order they came: each phone's point moves once, to its newest position, and
+    the track gets one write. known: {(device, seen)} already on the track, for positions that come a second time.
+    OSError when the track did not take them (then none counts as written)."""
+    latest = {}
+    for pos in positions:
+        cur = latest.get(pos["id"])
+        if cur is None or not (pos.get("late") and (pos.get("t") or 0) < (cur.get("t") or 0)):
+            latest[pos["id"]] = pos
+
+    def values_of(pos):
+        return {"device": pos["id"], "name": pos.get("name") or None, "seen": pos["seen"],
+                "accuracy_m": pos.get("acc"), "heading": pos.get("heading"), "state": state}
+
+    def feature(layer, pos):
+        f = QgsFeature(layer.fields())
+        f.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(pos["lon"], pos["lat"])))
+        for k, v in values_of(pos).items():
             if f.fields().indexOf(k) >= 0:
                 f[k] = v
-        pr.addFeatures([f])
-    else:
-        pr.changeGeometryValues({fid: geom})
-        pr.changeAttributeValues({fid: {live.fields().indexOf(k): v for k, v in values.items() if live.fields().indexOf(k) >= 0}})
+        return f
+
+    pr = live.dataProvider()
+    here = {f["device"]: (f.id(), f["seen"]) for f in live.getFeatures()}
+    geoms, attrs, fresh = {}, {}, []
+    for dev, pos in latest.items():
+        fid, seen = here.get(dev, (None, None))
+        if fid is None:
+            fresh.append(feature(live, pos))
+        elif not (pos.get("late") and seen
+                  and str(seen) > pos["seen"]):     # an old position never moves the point back
+            geoms[fid] = QgsGeometry.fromPointXY(QgsPointXY(pos["lon"], pos["lat"]))
+            attrs[fid] = {live.fields().indexOf(k): v for k, v in values_of(pos).items()
+                          if live.fields().indexOf(k) >= 0}
+    if fresh:
+        pr.addFeatures(fresh)
+    if geoms:
+        pr.changeGeometryValues(geoms)
+        pr.changeAttributeValues(attrs)
     _share_labels(live)
     live.triggerRepaint()
-    if state == "off" or not _moved(pos):
+    if state == "off":
         return
-    t = QgsFeature(track.fields())
-    t.setGeometry(geom)
-    for k, v in values.items():
-        if t.fields().indexOf(k) >= 0:
-            t[k] = v
-    track.dataProvider().addFeatures([t])
-    track.triggerRepaint()
+    last, steps = {}, []
+    for pos in positions:
+        dev = pos["id"]
+        if pos.get("rp") and (dev, pos["seen"]) in known:
+            last[dev] = (pos["lon"], pos["lat"])
+        elif _moved(pos, last.get(dev) or _TRACK_LAST.get(dev)):
+            last[dev] = (pos["lon"], pos["lat"])
+            steps.append(feature(track, pos))
+    if steps:
+        ok, _added = track.dataProvider().addFeatures(steps)
+        if not ok:
+            raise OSError(track.dataProvider().lastError() or tr("The track layer did not take the positions."))
+        track.triggerRepaint()
+    _TRACK_LAST.update(last)
+
+
+def track_known(track, positions):
+    """{(device, seen)} the track already has, among what these positions could repeat. Read past the user's filter."""
+    if not positions:
+        return set()
+    first = min(p["seen"] for p in positions)
+    with unfiltered(track) as all_:
+        rq = QgsFeatureRequest().setFlags(Qgis.FeatureRequestFlag.NoGeometry)
+        rq.setSubsetOfAttributes(["device", "seen"], all_.fields())
+        rq.setFilterExpression('"seen" >= ' + QgsExpression.quotedValue(first))
+        return {(f["device"], f["seen"]) for f in all_.getFeatures(rq)}
 
 
 # ---- the team list ------------------------------------------------------------------------------------
@@ -1030,6 +1114,15 @@ class FieldPhotosDock(QDockWidget):
         self._jobs_dlg = None
         self._progress_dlg = None
         self._status_problem = False
+        self._backlog = deque()      # (kind, item): positions and shift records taken from the server, not written yet
+        self._retry = []             # ... that the disk or the layer refused, tried again after RETRY_S
+        self._retry_at = 0.0
+        self._write_error = ""       # why, for the panel
+        self._disk_at = 0.0
+        self._team_shown = 0.0
+        self._poll_since = 0.0
+        self._told_bare = False
+        self._joined = []           # names of phones that joined, told together when the rush is over
         self._poll = QTimer(self)
         self._poll.setInterval(400)
         self._poll.timeout.connect(self._read_events)
@@ -1406,6 +1499,12 @@ class FieldPhotosDock(QDockWidget):
         self.state.setObjectName("GpsHint")
         self.state.setWordWrap(True)
         cv.addWidget(self.state)
+        self.disk_note = QLabel()       # the disk took nothing: stays until there is room again
+        self.disk_note.setObjectName("GpsHint")
+        self.disk_note.setWordWrap(True)
+        self.disk_note.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.disk_note.hide()
+        cv.addWidget(self.disk_note)
 
         qr_card = QFrame()
         qr_card.setObjectName("GpsCard")
@@ -2032,8 +2131,11 @@ class FieldPhotosDock(QDockWidget):
 
         extra = (tr("Photos still waiting in Google Drive under the old code will not be received.")
                  if self.drive_enabled() else "")
+        shared = self._office_folder_now()      # under the old code: replacing the code does not end its sharing
         dlg = new_work.ReplaceCodeDialog(self.plugin, self._get_presence().rows(), extra, self)
         dlg.exec()
+        if dlg.choice in ("new", "same") and shared:
+            self._remind_unshare(folder=shared)
         if dlg.choice == "new":
             new_work.start(self, new_code=True)
         elif dlg.choice == "same":
@@ -2115,6 +2217,8 @@ class FieldPhotosDock(QDockWidget):
         try:
             self.layer = open_layer(folder)
             records = read_log(folder)
+            for r in records:       # answers that came while this form was not known here
+                known_answers(form, r)
             self._photo_records = {r["id"]: r for r in records}
             form_columns(self.layer, form, records)
             add_records(self.layer, records)  # photos saved while the map was not updated
@@ -2131,6 +2235,7 @@ class FieldPhotosDock(QDockWidget):
                                       ["127.0.0.1"] if bridged else local_addresses(),
                                       bind="127.0.0.1" if bridged else "0.0.0.0", form=form,
                                       mirror_folder=self._mirror_folder(), eod_hour=self.eod_hour())
+            self.server.keep_journal()       # positions are on the disk before a phone is told they are here
             from . import bridge as _bridge
 
             self.server.set_plain_auth(_bridge.load_key(QgsSettings()), local=not bridged)
@@ -2149,6 +2254,7 @@ class FieldPhotosDock(QDockWidget):
         self.own.setEnabled(False)
         self.new_code.setEnabled(False)
         self._allow_new_work(False)
+        self._poll_since = time.time()
         self._poll.start()
         self._start_drive()
         if bridged:
@@ -2489,7 +2595,13 @@ class FieldPhotosDock(QDockWidget):
                 self.server.stop()
             except OSError:
                 pass
+            self._drain()
             self.server = None
+        self._backlog.clear()       # what was not written is in the journal and comes back at the next start
+        self._retry = []
+        self._write_error = ""
+        self._joined = []
+        self.disk_note.hide()
         self._clear_qr()
         self.start_btn.setText(tr("Start receiving photos"))
         self.team = {}
@@ -2675,46 +2787,174 @@ class FieldPhotosDock(QDockWidget):
                 self._status(tr("No relay can be reached. Check this computer's internet connection."))
         if self.server is None:
             return
-        photos = []
-        job_events = []
-        while not self.server.events.empty():
-            kind, value = self.server.events.get_nowait()
+        more = self._take_events(READ_S)
+        self._check_disk()
+        if more:        # the rest after the window has answered the mouse
+            QTimer.singleShot(30, self._read_events)
+
+    def _take_events(self, budget):
+        """What came from the phones, for about `budget` seconds: True when some still waits. Thousands of positions can
+        come at once after an outage; the window must not stand still for them."""
+        began = time.monotonic()
+        photos, jobs, heard = [], False, False
+        q = self.server.events
+        if self._retry and began >= self._retry_at:
+            self._backlog.extendleft(reversed(self._retry))
+            self._retry = []
+        while len(photos) < 40:
+            try:
+                kind, value = q.get_nowait()
+            except queue.Empty:
+                break
             if kind == "phone":
                 self._status(tr("A phone opened the page."))
             elif kind == "photo":
                 photos.append(value)
+            elif kind == "answers":
+                self._on_answers(value)
             elif kind == "job":
-                job_events.append(value)
+                jobs = True
             elif kind == "bridge":
                 self._on_bridge(value)
-            elif kind == "pos":
-                self._get_presence().note_pos(value)
-                self._on_pos(value)
-                if value.get("sh"):
-                    self._shift_store("add_pos", value)
-                    self._fleet_feed(kind, value)
-            elif kind in ("gap", "shev", "beat"):
-                self._shift_store({"gap": "add_gap", "shev": "add_event", "beat": "add_beat"}[kind], value)
-                self._fleet_feed(kind, value)
-                self._note_walk(kind, value)
-            elif kind in ("walk", "still"):
-                # a walker's steps between two fixes, or a standing beat: kept like the rest of the shift, redrawn
-                # with it; never handed to the Vehicles panel (it is about vehicles)
-                self._shift_store({"walk": "add_walk", "still": "add_still"}[kind], value)
-                self._note_walk(kind, value)
+            elif kind in TRACK_KINDS:
+                self._backlog.append((kind, value))
             elif kind == "hs":
-                self._on_hs(value)
+                self._note_hs(value)
+                heard = True
             elif kind == "drive":
                 self._on_drive(value)
             elif kind == "mailbox":
                 self._on_mailbox(value)
+            elif kind == "full":
+                self.server.took_nothing(value.get("error") or "")      # Drive and the mailbox say it only here
+                self._disk_at = 0.0
             elif kind == "rejected":
                 self._say(tr("Refused a photo from blocked device {d} ({r}).").format(
                     d=value.get("device_id", ""), r=value.get("reason", "")), "warn")
+            if time.monotonic() - began > budget:
+                break
         if photos:
             self._on_photos(photos)
-        if photos or job_events:
+        if photos or jobs:
             self._refresh_jobs_views()
+        if self._backlog:
+            heard |= self._write_tracks(max(began + budget, time.monotonic() + budget / 3))
+        more = bool(self._backlog) or not q.empty()
+        if heard and (not more or time.monotonic() - self._team_shown > 1.0):
+            self._team_shown = time.monotonic()
+            self._show_team()
+        if self._joined and not more:
+            self._tell_joined()
+        if heard and not self._team_tick.isActive():
+            self._team_tick.start()
+        return more
+
+    def _write_tracks(self, until):
+        """Write what waits in the backlog until the time is up, then tell the journal what is written. An item the
+        disk refused is tried again later and stays in the journal; True when a position was shown."""
+        points, done, files = [], [], set()
+        with self._track_store().batch():
+            failed = self._write_shift_files(until, points, done, files)
+        if points:
+            error = self._on_positions(points)
+            held = [p for p in points if not p.get("sh")]        # a shift's own positions are in its track file already
+            if error:
+                failed = failed or error
+                self._retry.extend(("pos", dict(p, rp=True)) for p in held)
+            else:
+                done.extend(p["jn"] for p in held if p.get("jn"))
+                gpkg = os.path.join(self.server.store.folder, GPKG)
+                files.update((gpkg, gpkg + "-wal"))
+        if failed:
+            self._retry_at = time.monotonic() + RETRY_S
+        if failed != self._write_error and (failed or not self._retry):
+            self._write_error = failed
+            self._disk_at = 0.0
+        journal = getattr(self.server, "journal", None)
+        if done and journal is not None:
+            journal.done(done, files)
+        return bool(points)
+
+    def _write_shift_files(self, until, points, done, files):
+        """The part of _write_tracks that goes into the shift files; positions for the map are put into `points`."""
+        while self._backlog and len(points) < 1000:
+            kind, item = self._backlog.popleft()
+            if kind == "pos" and not item.get("rp"):
+                self._get_presence().note_pos(item)
+            what = TRACK_KINDS[kind]
+            if kind != "pos" or item.get("sh"):
+                failed = self._shift_store(what, item, files)
+                if failed:
+                    self._retry.append((kind, dict(item, rp=True)))
+                    self._retry.extend(self._backlog)       # the disk refused one: the rest waits as well
+                    self._backlog.clear()
+                    return failed
+                if kind not in ("walk", "still"):
+                    # a walker's steps are never handed to the Vehicles panel (it is about vehicles)
+                    self._fleet_feed(kind, item)
+                if kind != "pos":
+                    self._note_walk(kind, item)
+                if item.get("jn"):
+                    done.append(item["jn"])
+            if kind == "pos":
+                points.append(item)
+            if time.monotonic() > until:
+                break
+        return ""
+
+    def _drain(self, seconds=2.0):
+        """At the end: write what came and close the journal. What does not fit in is there at the next start."""
+        until = time.monotonic() + seconds
+        try:
+            while self._take_events(READ_S) and time.monotonic() < until:
+                pass
+        except Exception as e:  # noqa: BLE001 - the program is closing: the journal keeps what was not written
+            self.plugin.activity.log("field_photos", "stop", "failed", str(e), 0)
+        journal = getattr(self.server, "journal", None)
+        if journal is not None:
+            journal.close()
+
+    def _check_disk(self):
+        """This computer takes nothing in, or cannot write what it took: said in the panel until it is over."""
+        now = time.monotonic()
+        if now - self._disk_at < 10 or self.server is None:
+            return
+        self._disk_at = now
+        text = ""
+        if self.server.is_full():
+            import tempfile
+
+            folder = self.server.store.folder
+            for place, least in ((folder, PHOTO_ROOM), (tempfile.gettempdir(), 1 << 30)):
+                try:
+                    free = shutil.disk_usage(place).free
+                except OSError:
+                    continue
+                if free < least:
+                    text = tr("The disk {d} of this computer is almost full ({n} GB free), so photos may not be taken "
+                              "in. Nothing is lost: they stay on the phones and are sent again when there is room. "
+                              "Free some space on this disk.").format(
+                                  d=_lri(os.path.splitdrive(os.path.abspath(place))[0] or place),
+                                                            n=f"{free / 1024 ** 3:.1f}")
+                    break
+            else:
+                text = tr("Nothing can be written in the photo folder, so photos and positions are not taken in. "
+                          "Nothing is lost: they stay on the phones and are sent again. "
+                          "Check this folder: {f} ({e})").format(
+                              f=_lri(folder), e=self.server.full_error or "?")
+        elif self._write_error:
+            text = tr("Positions arrived but could not be written yet ({e}). They are kept on this computer and tried "
+                      "again.").format(e=self._write_error)
+        was = self.disk_note.text() if not self.disk_note.isHidden() else ""
+        if text:
+            from ..theme import TOKENS
+
+            color = self.plugin.theme.tokens().get("danger", TOKENS["light"]["danger"])
+            self.disk_note.setStyleSheet(f"QLabel {{ color: {color}; font-weight: 600; }}")
+        self.disk_note.setText(text)
+        self.disk_note.setVisible(bool(text))
+        if text and not was:
+            self._say(text, "warn", 15)
 
     def _on_bridge(self, ev):
         from . import relay_pool
@@ -2772,33 +3012,58 @@ class FieldPhotosDock(QDockWidget):
         return lyr
 
     def _on_pos(self, pos):
+        self._get_presence().note_pos(pos)
+        self._on_positions([pos])
+        self._tell_joined()
+        self._show_team()
+        if not self._team_tick.isActive():
+            self._team_tick.start()
+
+    def _on_positions(self, positions):
+        """Put these positions on the map and in the team list; the reason when the layers refused them, else ''."""
         from qgis.PyQt import sip
 
-        self._get_presence().note_pos(pos)
         try:
             if (self.team_live is None or sip.isdeleted(self.team_live)
                     or QgsProject.instance().mapLayer(self.team_live.id()) is None
                     or sip.isdeleted(self.team_track) or QgsProject.instance().mapLayer(self.team_track.id()) is None):
                 self.team_live, self.team_track = team_layers(self.server.store.folder)
-            update_team(self.team_live, self.team_track, pos)
+            again = [p for p in positions if p.get("rp")]
+            update_team_many(self.team_live, self.team_track, positions, known=track_known(self.team_track, again))
         except (OSError, RuntimeError) as e:
             self.team_info.setText(tr("It could not be done: {e}").format(e=e))
-            return
-        if pos["id"] not in self.team:
-            self._notify(tr("{who} joined the field team.").format(who=pos.get("name") or tr("a phone")),
-                         self.team_live)
-        if not pos.get("route"):   # over the bridge this computer measured it; otherwise the way is the mode's
-            pos["route"] = {"local": "lan", "own": "tunnel"}.get(self.mode.currentData(), "")
-        self.team[pos["id"]] = {"pos": pos, "at": time.time()}
-        self._show_team()
-        if not self._team_tick.isActive():
-            self._team_tick.start()
+            return str(e) or type(e).__name__
+        for pos in positions:
+            old = self.team.get(pos["id"])
+            t = (pos.get("t") or 0) / 1000
+            if pos.get("rp"):       # from before this start: where the phone was, not that it is connected now
+                if old is None:
+                    self.team[pos["id"]] = {"pos": pos, "at": t}
+                elif t >= (old["pos"].get("t") or 0) / 1000:
+                    old["pos"] = pos
+                continue
+            if not pos.get("route"):   # over the bridge this computer measured it; otherwise the way is the mode's
+                pos["route"] = {"local": "lan", "own": "tunnel"}.get(self.mode.currentData(), "")
+            if old is None or old["at"] < self._poll_since:
+                self._joined.append(pos.get("name") or tr("a phone"))
+            elif pos.get("late") and t * 1000 < (old["pos"].get("t") or 0):
+                old["at"] = time.time()     # heard now, but this is where it was earlier
+                continue
+            self.team[pos["id"]] = {"pos": pos, "at": time.time()}
+        return ""
+
+    def _tell_joined(self):
+        joined, self._joined = self._joined, []
+        if len(joined) > 3:
+            self._notify(tr("{n} phones joined the field team.").format(n=len(joined)), self.team_live)
+        else:
+            for who in joined:
+                self._notify(tr("{who} joined the field team.").format(who=who), self.team_live)
 
     # a phone sends a position or coordinate-free `hs` beat every 60 s while its page is open
     LOST_AFTER = 150
 
-    def _shift_store(self, what, item):
-        """Keep a shift record (position, gap or start/end) in the day's track file of this folder."""
+    def _track_store(self):
         from .shift_tracks import TrackStore, keep_days
 
         folder = self.server.store.folder
@@ -2806,17 +3071,29 @@ class FieldPhotosDock(QDockWidget):
         if st is None or st.folder != folder:
             st = self._tracks = TrackStore(folder)
             st.purge(keep_days(folder))     # days past the office's retention setting go first
-        try:
-            if not getattr(st, what)(item):
-                return
-        except (OSError, KeyError, TypeError, ValueError):
-            return
+        return st
+
+    def _shift_store(self, what, item, files=None):
+        """Keep a shift record (position, gap or start/end) in the day's track file of this folder. The reason when the
+        disk did not take it, else ''; files: gets the file it is in."""
         from .shift_tracks import _day
 
+        st = self._track_store()
+        try:
+            new = getattr(st, what)(item)
+            day = _day(item["t"]) if item.get("t") else ""
+            if files is not None and day:
+                files.add(st.path(item["id"], day))
+        except OSError as e:
+            return str(e) or type(e).__name__
+        except (KeyError, TypeError, ValueError, OverflowError):
+            return ""           # not a record this version can keep: trying again would change nothing
+        if not new or not day:
+            return ""
         if what == "add_walk" and item.get("e") == 1:
             self._reconcile_steps(item.get("id"), item.get("sh"))     # a segment was closed: its photos may move
         dirty = self.__dict__.setdefault("_shift_dirty", {})
-        dirty[(item["id"], _day(item["t"]))] = item.get("name") or ""
+        dirty[(item["id"], day)] = item.get("name") or ""
         if not hasattr(self, "_shift_timer"):
             self._shift_timer = QTimer(self)
             self._shift_timer.setSingleShot(True)
@@ -2824,6 +3101,7 @@ class FieldPhotosDock(QDockWidget):
             self._shift_timer.timeout.connect(self._redraw_shifts)
         if not self._shift_timer.isActive():
             self._shift_timer.start()
+        return ""
 
     def _reconcile_steps(self, device_id=None, sh=None, ids=None):
         """Photos the phone placed by steps are moved to where the closed segment says (either order: the closing
@@ -2896,8 +3174,10 @@ class FieldPhotosDock(QDockWidget):
 
         from .shift_layer import photo_anchors, redraw, shift_layer
 
-        dirty, self._shift_dirty = getattr(self, "_shift_dirty", {}), {}
-        if not dirty or self.server is None:
+        dirty = getattr(self, "_shift_dirty", {})
+        if self.server is None:
+            dirty.clear()
+        if not dirty:
             return
         folder = self.server.store.folder
         try:
@@ -2907,10 +3187,15 @@ class FieldPhotosDock(QDockWidget):
                 lyr = self._shift_lyr = shift_layer(os.path.join(folder, GPKG), _gpkg_layer)
                 self._shift_lyr_folder = folder
             photos = self._live_layer()
-            for (dev, day), name in dirty.items():
+            began = time.monotonic()
+            while dirty and time.monotonic() - began < READ_S:
+                (dev, day), name = dirty.popitem()
                 redraw(lyr, self._tracks, dev, day, name, photo_anchors(photos, dev, day))
         except (OSError, RuntimeError) as e:
+            dirty.clear()
             self.team_info.setText(tr("It could not be done: {e}").format(e=e))
+        if dirty:       # a whole team came back at once: the others after the window has answered the mouse
+            QTimer.singleShot(50, self._redraw_shifts)
 
     def _get_presence(self):
         from .presence import Presence
@@ -2921,6 +3206,12 @@ class FieldPhotosDock(QDockWidget):
         return self._presence
 
     def _on_hs(self, hs):
+        self._note_hs(hs)
+        self._show_team()
+        if not self._team_tick.isActive():
+            self._team_tick.start()
+
+    def _note_hs(self, hs):
         self._get_presence().note_hs(hs)
         dev = hs.get("d") or hs.get("id") or ""
         if dev and dev in self.team:
@@ -2929,9 +3220,6 @@ class FieldPhotosDock(QDockWidget):
                 self.team[dev]["pos"]["name"] = hs.get("name") or hs.get("n")
             if hs.get("tm"):
                 self.team[dev]["pos"]["tm"] = hs["tm"]
-        self._show_team()
-        if not self._team_tick.isActive():
-            self._team_tick.start()
 
     def _active_folder(self):
         if self.server is not None and hasattr(self.server, "store"):
@@ -3056,6 +3344,8 @@ class FieldPhotosDock(QDockWidget):
                 if g["name"] in (tr("(no name)"), tr("Unknown")) or dev:
                     g["name"] = s_name
             g["total_count"] += 1
+            if r.get("plain"):
+                g["bare_count"] = g.get("bare_count", 0) + 1
             if r.get("preview"):
                 g["waiting_originals"] += 1
             if r.get("acc") is not None:
@@ -3129,6 +3419,7 @@ class FieldPhotosDock(QDockWidget):
         else:
             self.team_info.setText(tr("Field team: {n} phones, {k} connected now").format(n=len(rows), k=on))
         self.team_list.setVisible(bool(rows))
+        encrypts = any(r.get("bare_count") for r in rows) and self._office_encrypts()
         keep = {it.data(0, Qt.ItemDataRole.UserRole) for it in self.team_list.selectedItems()}
         scroll = self.team_list.verticalScrollBar().value()
         self.team_list.blockSignals(True)
@@ -3175,6 +3466,8 @@ class FieldPhotosDock(QDockWidget):
             it.setData(0, Qt.ItemDataRole.UserRole, r["key"])
             it.setData(0, Qt.ItemDataRole.UserRole + 1, r)
             it.setToolTip(3, _link_tip(p))
+            if encrypts and r.get("bare_count"):
+                it.setToolTip(0, tr("Photos that arrived without encryption: {n}").format(n=r["bare_count"]))
             if not r["connected"]:
                 from ..theme import TOKENS
 
@@ -3244,8 +3537,10 @@ class FieldPhotosDock(QDockWidget):
             if dev_id:
                 parts.append(f'"device_id" = {q(dev_id)}')
             for n in sorted(names | ({s_name} if s_name else set())):
-                if n:
+                if n and not nameless(n):
                     parts.append(f'"surveyor" = {q(n)}')
+                elif n and not dev_id:      # "Unknown" is nobody's name: only the photos without a device
+                    parts.append(f'("surveyor" = {q(n)} AND ("device_id" IS NULL OR "device_id" = \'\'))')
             if parts:
                 clauses.append("(" + " OR ".join(parts) + ")")
         if self._active_today_filter:
@@ -3293,20 +3588,10 @@ class FieldPhotosDock(QDockWidget):
         if lyr is None:
             return None
         dev_id, s_name, names = self._resolve_target(surveyor_or_dev)
-        sub = lyr.subsetString()
-        if sub:
-            lyr.setSubsetString("")
-        try:
-            pts = []
-            for f in lyr.getFeatures():
-                if ((dev_id and f["device_id"] == dev_id)
-                        or (s_name and f["surveyor"] == s_name)
-                        or (f["surveyor"] in names)):
-                    if not f.geometry().isEmpty():
-                        pts.append(f.geometry().asPoint())
-        finally:
-            if sub:
-                lyr.setSubsetString(sub)
+        with unfiltered(lyr) as all_:
+            pts = [f.geometry().asPoint() for f in all_.getFeatures()
+                   if is_member(f["device_id"], (f["surveyor"],), {dev_id} - {""}, names | {s_name})
+                   and not f.geometry().isEmpty()]
         if not pts:
             return None
         xs = [p.x() for p in pts]
@@ -3332,20 +3617,10 @@ class FieldPhotosDock(QDockWidget):
         if lyr is None:
             lyr = open_layer(self._active_folder(), add=False)
         dev_id, s_name, names = self._resolve_target(surveyor_or_dev)
-        sub = lyr.subsetString()
-        if sub:
-            lyr.setSubsetString("")
-        try:
-            feats = [
-                f for f in lyr.getFeatures()
-                if (dev_id and f["device_id"] == dev_id)
-                or (s_name and f["surveyor"] == s_name)
-                or (f["surveyor"] in names)
-            ]
-            fields = lyr.fields()
-        finally:
-            if sub:
-                lyr.setSubsetString(sub)
+        with unfiltered(lyr) as all_:
+            feats = [f for f in all_.getFeatures()
+                     if is_member(f["device_id"], (f["surveyor"],), {dev_id} - {""}, names | {s_name})]
+            fields = QgsFields(all_.fields())
         os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
         stem = os.path.splitext(os.path.basename(out_path))[0]
         photos_dir = os.path.join(os.path.dirname(os.path.abspath(out_path)), f"{stem}_photos")
@@ -3400,7 +3675,7 @@ class FieldPhotosDock(QDockWidget):
                 w.writerow([pt.x(), pt.y()] + [guard_csv_cell(v)
                                                for v in (feat[n] if feat[n] is not None else "" for n in names)])
 
-    def unify_surveyor_name(self, new_name, device_id=None, old_names=()):
+    def unify_surveyor_name(self, new_name, device_id=None, old_names=(), devices=()):
         """Unify surveyor name across the GeoPackage layer, photos.jsonl, and the live team table."""
         from .server import PhotoStore
 
@@ -3408,41 +3683,31 @@ class FieldPhotosDock(QDockWidget):
         if not new_name:
             return 0
         old_set = {str(x).strip()[:40] for x in (old_names or ()) if str(x).strip()}
+        devices = {d for d in (device_id, *devices) if d}
         if self.server is not None and hasattr(self.server.store, "unify_name"):
-            self.server.store.unify_name(new_name, device_id=device_id, old_names=old_set)
+            self.server.store.unify_name(new_name, old_names=old_set, devices=devices)
         else:
-            PhotoStore(self._active_folder(), self.form()).unify_name(new_name, device_id=device_id, old_names=old_set)
+            PhotoStore(self._active_folder(), self.form()).unify_name(new_name, old_names=old_set, devices=devices)
         for r in self._photo_records.values():
-            if (device_id and r.get("device_id") == device_id) or (
-                old_set and (r.get("surveyor") in old_set or r.get("by") in old_set)
-            ):
+            if is_member(r.get("device_id"), (r.get("surveyor"), r.get("by")), devices, old_set):
                 r["surveyor"] = new_name
                 r["by"] = new_name
-        if device_id and device_id in self.team:
-            self.team[device_id]["pos"]["name"] = new_name
-        for x in self.team.values():
-            if x["pos"].get("name") in old_set:
+        for dev, x in self.team.items():
+            if is_member(dev, (x["pos"].get("name"),), devices, old_set):
                 x["pos"]["name"] = new_name
         lyr = self._live_layer()
         changed = 0
         if lyr is not None:
             s_idx = lyr.fields().indexOf("surveyor")
             if s_idx >= 0:
-                sub = lyr.subsetString()
-                if sub:
-                    lyr.setSubsetString("")
-                try:
-                    updates = {}
-                    for f in lyr.getFeatures():
-                        if (device_id and f["device_id"] == device_id) or (old_set and f["surveyor"] in old_set):
-                            updates[f.id()] = {s_idx: new_name}
+                with unfiltered(lyr) as all_:
+                    updates = {f.id(): {s_idx: new_name} for f in all_.getFeatures()
+                               if is_member(f["device_id"], (f["surveyor"],), devices, old_set)}
                     if updates:
-                        lyr.dataProvider().changeAttributeValues(updates)
-                        lyr.triggerRepaint()
+                        all_.dataProvider().changeAttributeValues(updates)
                         changed = len(updates)
-                finally:
-                    if sub:
-                        lyr.setSubsetString(sub)
+                if changed:
+                    lyr.triggerRepaint()
         if self._active_surveyor_filter in old_set:
             self._active_surveyor_filter = new_name
             self._apply_layer_filter()
@@ -3461,6 +3726,7 @@ class FieldPhotosDock(QDockWidget):
         else:
             PhotoStore(self._active_folder(), self.form()).block_device(device_id, reason=reason, name=name)
         self._show_team(include_disk=bool(self._photo_records))
+        self._remind_unshare(name)
 
     def unblock_device(self, device_id):
         from .server import PhotoStore
@@ -3521,7 +3787,7 @@ class FieldPhotosDock(QDockWidget):
             self._say(tr("Select a field member in the list first."), "warn")
             return
         names = set()
-        dev_id = sel[0].get("device_id") or None
+        devices = {r["device_id"] for r in sel if r.get("device_id")}
         for r in sel:
             names.update(r.get("names") or ())
             if r.get("name"):
@@ -3529,7 +3795,7 @@ class FieldPhotosDock(QDockWidget):
         new_name, ok = QInputDialog.getText(self, tr("Merge name spellings…"), tr("Unified field member name:"),
                                             text=sel[0]["name"])
         if ok and new_name.strip():
-            n = self.unify_surveyor_name(new_name.strip(), device_id=dev_id, old_names=names)
+            n = self.unify_surveyor_name(new_name.strip(), old_names=names, devices=devices)
             self._say(tr("Unified name to {who} ({n} photos).").format(who=new_name.strip(), n=n), "ok")
 
     def _block_selected_device(self):
@@ -3749,7 +4015,41 @@ class FieldPhotosDock(QDockWidget):
         if res:
             self._say(tr("To end access completely, also make a new code for everyone (Replace QR code) once you stop."),
                       "warn", 12)
+            self._remind_unshare(res.get("name") if isinstance(res, dict) else s_name)
         return res
+
+    def _office_folder_now(self):
+        """The office's Drive folder under the code of now, "" when Drive is off or it is not on this computer."""
+        from . import bridge, drive
+
+        if not self.drive_enabled():
+            return ""
+        try:
+            return next(iter(drive.office_folders(self._drive_roots(), bridge.load_key(QgsSettings()))), "")
+        except OSError:
+            return ""
+
+    def _remind_unshare(self, who="", folder=None):
+        """Someone was removed here, but their Google account still opens the office's Drive folder: only the person who
+        shares the folder can end that, so say it and open the folder. folder: another one than that of now."""
+        if folder is None:
+            if not self.drive_enabled():
+                return
+            folder = self._office_folder_now()
+        from ..version import APP_NAME
+
+        who = "" if nameless(who) else str(who)
+        text = (tr("{who} may still open the office's folder in Google Drive, and see or delete the photos in it. "
+                   "Remove {who} from the sharing of this folder in Google Drive.").format(who=who) if who else
+                tr("Whoever the office's folder in Google Drive is shared with can still see or delete the photos in "
+                   "it. Remove those who left from the sharing of this folder in Google Drive."))
+        bar = self.iface.messageBar()
+        item = bar.createMessage(APP_NAME, text)
+        if folder:
+            btn = QPushButton(tr("Open folder"))
+            btn.clicked.connect(lambda: self._show_in_explorer(folder))
+            item.layout().addWidget(btn)
+        bar.pushWidget(item, Qgis.MessageLevel.Warning, 0)      # stays until it is closed
 
     def _surveyor_qr_dialog(self):
         sel = self._selected_surveyors()
@@ -3860,6 +4160,23 @@ class FieldPhotosDock(QDockWidget):
                 self._tray.show()
                 self._tray.showMessage(APP_NAME, text, QSystemTrayIcon.MessageIcon.Information, 6000)
 
+    def _office_encrypts(self):
+        from . import recipients
+
+        return not recipients.is_plain(self._cert_folder())
+
+    def _on_answers(self, rec):
+        """A photo that is on the map already got answers it did not have."""
+        self._photo_records[rec["id"]] = rec
+        lyr = self._live_layer()
+        if lyr is None:
+            return
+        try:
+            form_columns(lyr, self.server.store.form, [rec])
+            add_records(lyr, [rec], answers=True)
+        except OSError as e:
+            self._say(tr("It could not be done: {e}").format(e=e), "warn")
+
     def _on_photos(self, records):
         lyr = self._live_layer()
         if lyr is None:  # removed from the map: bring it back
@@ -3920,6 +4237,16 @@ class FieldPhotosDock(QDockWidget):
                                            Qt.TransformationMode.SmoothTransformation))
         acc = (" · " + _lri(f"± {r['acc']:.0f} m")) if r.get("acc") is not None else ""
         prev_tag = (" · " + tr("preview")) if r.get("preview") else ""
+        bare = [x for x in records if x.get("plain")]
+        if bare and self._office_encrypts():
+            if r.get("plain"):
+                prev_tag += " · " + tr("not encrypted")
+            if not self._told_bare:
+                self._told_bare = True      # once a session
+                self._say(tr("A photo from {who} arrived without encryption, although this office encrypts its photos. "
+                             "It was kept. The choice may not have reached the phone yet: ask them to open the page "
+                             "while this computer is receiving.").format(
+                                 who=bare[-1].get("by") or tr("a phone")), "warn", 20)
         self.last_info.setText(" · ".join(x for x in (r.get("kind"), r.get("taken", "").replace("T", " ")[:19]) if x)
                                + acc + prev_tag + (f"\n{r['note']}" if r.get("note") else "") + self._answers(r))
         canvas = self.iface.mapCanvas()
@@ -4092,8 +4419,11 @@ class FieldPhotosDock(QDockWidget):
         path = self._office_path
         if not path or not os.path.isdir(path):
             path = self._office_folder_state(create=False)
-        if not path:
-            return
+        if path:
+            self._show_in_explorer(path)
+
+    @staticmethod
+    def _show_in_explorer(path):
         if os.name == "nt":
             subprocess.Popen(["explorer", "/select,", os.path.normpath(path)])
         else:

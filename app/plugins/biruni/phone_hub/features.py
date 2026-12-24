@@ -105,8 +105,8 @@ class FieldPhotos(Feature):
         dock = self._dock(plugin)
         if dock.server is not None or dock._downloading is not None:
             return
-        if dock.mode.currentData() not in ("local", "bridge"):  # the hub is for a phone on the same Wi-Fi
-            dock.mode.setCurrentIndex(dock.mode.findData("local"))
+        if dock.mode.currentData() not in ("local", "bridge", "own"):   # the office's own choice stays as it is
+            dock.mode.setCurrentIndex(dock.mode.findData("bridge"))
         dock.start()
 
     def stop(self, plugin):

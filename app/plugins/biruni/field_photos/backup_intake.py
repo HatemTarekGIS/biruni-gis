@@ -52,6 +52,8 @@ class _Events:
             self.rejected += 1
         elif kind == "drive" and isinstance(data, dict) and data.get("error"):
             self.last_error = str(data["error"])[:200]
+        elif kind == "full" and isinstance(data, dict):      # the photo folder's drive has no room, or refused a file
+            self.last_error = str(data.get("error") or "the disk of the photo folder is full")[:200]
 
 
 class BackupIntake:
@@ -117,14 +119,23 @@ class BackupIntake:
 
     def refused(self):
         """Files refused and not read again (damaged, another office, a revoked surveyor...)."""
-        return sum(1 for d in self.drives for v in list(d.seen.values()) if (v or [0, 0, 0])[2:] == [0])
+        return (sum(1 for d in self.drives for v in list(d.seen.values()) if (v or [0, 0, 0])[2:] == [0])
+                + sum(len(p.refused) for p in self.pos))
 
     def scan_once(self):
         """One pass of every intake; returns {"new", "positions", "refused"} and writes intake.json."""
         new = 0
-        for d in self.drives:
-            new += d.scan().get("new", 0)
-        pos = sum(p.scan() for p in self.pos)
+        pos = 0
+        for d in self.drives:        # each on its own: a fault of one never stops the others
+            try:
+                new += d.scan().get("new", 0)
+            except Exception as x:  # noqa: BLE001
+                self.events.put(("drive", {"error": str(x) or type(x).__name__}))
+        for p in self.pos:
+            try:
+                pos += p.scan()
+            except Exception as x:  # noqa: BLE001
+                self.events.put(("drive", {"error": str(x) or type(x).__name__}))
         out = {"new": new, "positions": pos, "refused": self.refused()}
         self._write_state(out)
         return out

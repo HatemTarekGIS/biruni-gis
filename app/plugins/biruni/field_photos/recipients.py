@@ -379,8 +379,8 @@ def import_files(paths, store, handover_key, pack=None):
         if blob[:4] == b"BFX1":
             try:
                 r = bundle.import_bundle(blob, store, handover_key)
-            except ValueError as e:
-                out["refused"].append((p, str(e)))
+            except Exception as e:  # noqa: BLE001 - one bad file does not stop the others
+                out["refused"].append((p, str(e) or type(e).__name__))
                 continue
             out["imported"] += r["imported"]
             out["skipped"] += r["skipped"]
@@ -394,7 +394,7 @@ def import_files(paths, store, handover_key, pack=None):
                 _rec, new = store.save(meta, data, ssha=hashlib.sha256(blob).hexdigest())
             except BlockedDeviceError as b:
                 out["refused"].append((p, b.reason))
-            except (ValueError, TypeError, KeyError) as e:
+            except Exception as e:  # noqa: BLE001 - one bad file does not stop the others
                 out["refused"].append((p, str(e) or type(e).__name__))
             else:
                 out["imported" if new else "skipped"] += 1
@@ -418,7 +418,7 @@ def import_files(paths, store, handover_key, pack=None):
             except BlockedDeviceError as b:
                 last = b.reason
                 continue
-            except (ValueError, TypeError, KeyError) as e:
+            except Exception as e:  # noqa: BLE001 - one bad file does not stop the others
                 last = str(e) or type(e).__name__
                 continue
             out["imported" if new else "skipped"] += 1

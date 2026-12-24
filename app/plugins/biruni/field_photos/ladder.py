@@ -1,6 +1,7 @@
 """Bridge fallback ladder (PC side): sealed position envelope, dedupe/ack, and background quick tunnel."""
 import base64
 import binascii
+import bisect
 import hashlib
 import json
 import math
@@ -29,7 +30,11 @@ B64U_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 TUN_RE = re.compile(r"[a-z0-9-]{3,80}|")   # use fullmatch
 ROUTES = frozenset(("lan", "direct", "relay", "peer", "mqtt", "org", "own", "tunnel", "drive"))
 MAX_INFLATE = 1 << 20
-MAX_GOT = 50_000
+MAX_RUNS = 5_000         # separate runs of numbers remembered of one phone
+MAX_STATES = 20_000      # phones (and their epochs) remembered
+MAX_SEQ = 2 ** 53 - 1    # the largest whole number a phone's JavaScript can count to
+MAX_JUMP = 5_000_000     # a phone that skips more numbers than it can make in months is not that phone
+HAND_ON_MS = 10 * 60_000     # a phone not heard for this long may go on under another member's code
 MAX_ENV_AGE_MS = 10 * 24 * 3600 * 1000   # 10 days: a long weekend or holiday with the office shut
 MAX_ENV_AHEAD_MS = 15 * 60 * 1000
 MAX_CLOCK_DRIFT_MS = 30 * 24 * 3600 * 1000
@@ -67,7 +72,7 @@ class Ladder:
         self._lock = threading.Lock()
         self._states = {}
         self._newest_t = {}
-        self.last_info = None
+        self._said = threading.local()     # envelopes come on many threads: each reads what its own said
         self.mirror_check = None
         # lpos v2: the positions inside are sealed for the office computer(s) (handover.HandoverKey.open), so a
         # teammate holding the team link cannot read them; None: v2 envelopes are not opened here
@@ -76,6 +81,15 @@ class Ladder:
         # watching() -> truthy while the office looks at the vehicle map live; tunnel_name() -> the current tunnel label
         self.watching = None
         self.tunnel_name = None
+
+    @property
+    def last_info(self):
+        """What the envelope this thread took last said: {"d", "backlog", "dups", "sealed", "hs"?}, or None."""
+        return getattr(self._said, "info", None)
+
+    @last_info.setter
+    def last_info(self, info):
+        self._said.info = info
 
     def open(self, s):
         """Decrypt and optionally inflate a sealed bridge message; None on any failure."""
@@ -112,7 +126,7 @@ class Ladder:
             return None
         try:
             obj = json.loads(data.decode("utf-8"))
-        except (ValueError, UnicodeDecodeError):
+        except (ValueError, UnicodeDecodeError, RecursionError):
             return None
         return obj if isinstance(obj, dict) else None
 
@@ -155,8 +169,11 @@ class Ladder:
         r, s = decode_dss_signature(der_sig)
         return self._pub, b64u(r.to_bytes(32, "big") + s.to_bytes(32, "big"))
 
-    def take(self, s, via, clean, resolve, mirror_ok=None):
-        """Process a sealed `lpos` envelope; returns (accepted_positions, ack_sealed_or_None)."""
+    def take(self, s, via, clean, resolve, mirror_ok=None, persist=None):
+        """Process a sealed `lpos` envelope; returns (accepted_positions, ack_sealed_or_None).
+
+        persist(d, e, accepted, cred): writes them to the disk and returns; the acknowledgement is signed only after it.
+        False or OSError: nothing is acknowledged and nothing counts as received, so the phone sends them again."""
         env = self.open(s)
         if isinstance(env, dict) and env.get("t") == "lpos" and env.get("v") == 2:
             env = self._inner(env)   # None (no ack) when this computer's key cannot open it: kept on the phone
@@ -184,69 +201,102 @@ class Ladder:
         corr_ms = self._correction(env, env_ts, now_ms)
         bl = max(0, bl) if type(bl) is int else 0
         lo = env.get("lo", 1)
-        lo = lo if type(lo) is int and lo >= 1 else 1
+        lo = lo if type(lo) is int and 1 <= lo <= MAX_SEQ else 1
         pairs = []
         for item in env["b"]:
-            if isinstance(item, (list, tuple)) and len(item) == 2 and type(item[0]) is int and item[0] >= 1:
+            if isinstance(item, (list, tuple)) and len(item) == 2 and type(item[0]) is int and 1 <= item[0] <= MAX_SEQ:
                 if isinstance(item[1], dict):
                     pairs.append((item[0], item[1]))
         pairs.sort(key=lambda x: x[0])
 
-        with self._lock:
-            st = self._states.setdefault((d, e), {"upto": 0, "got": set()})
-            st["upto"] = max(st["upto"], lo - 1)
-            self._advance_upto(st)
-            dups = 0
-            accepted = []
-            for seq, pos in pairs:
-                if seq <= st["upto"] or seq in st["got"]:
-                    dups += 1
-                    continue
-                self._mark_seen(st, seq)
-                pos_in = pos
-                raw_pt = pos.get("t")
-                ck = 0
-                if corr_ms and isinstance(raw_pt, (int, float)) and not isinstance(raw_pt, bool) and math.isfinite(raw_pt):
-                    if abs(env_ts - raw_pt) <= MAX_ENV_AGE_MS:
-                        ck = int(round(corr_ms))
-                        pos_in = dict(pos, t=int(round(raw_pt + corr_ms)))
-                cleaned = clean(pos_in)
-                if cleaned is None:
-                    continue
-                res = resolve(cleaned)
-                if res is None:
-                    continue
-                if ck:
+        # who sent it: `d`, `e` and `lo` are written outside the seal by anyone who has the team key. They count only
+        # when an item (or the status) inside names a member this office accepts
+        read, senders = [], []
+        for seq, pos in pairs:
+            pos_in, raw_pt, ck = pos, _real(pos.get("t")), 0
+            if corr_ms and raw_pt is not None and abs(env_ts - raw_pt) <= MAX_ENV_AGE_MS:
+                ck = int(round(corr_ms))
+                pos_in = dict(pos, t=int(round(raw_pt + corr_ms)))
+            cleaned = clean(pos_in)
+            res = resolve(cleaned
+                          if cleaned is not None else {"id": str(pos.get("id") or "")[:64], "sk": pos.get("sk")})
+            if res is not None:
+                senders.append((str(res.get("id") or ""), bool(pos.get("sk"))))
+                if cleaned is None:     # from a member, but nothing this version can keep: not asked for again
+                    res = None
+                elif ck:
                     res["ck"] = ck     # what was added to the phone's own time, kept on the stored line
-                res["seq"] = seq
-                res["via"] = via
-                if not res.get("route") and via in ROUTES:
-                    res["route"] = via
-                accepted.append(res)
+            read.append((seq, res))
+        info = {"d": d, "backlog": bl, "dups": 0, "sealed": bool(env.get("sealed"))}
+        raw_hs = env.get("hs")
+        if isinstance(raw_hs, dict):
+            from .server import clean_hs
+
+            hs_in = dict(raw_hs)
+            hs_in.setdefault("d", d)
+            hs_c = clean_hs(hs_in)
+            if hs_c is not None:
+                info["hs"] = hs_c
+                who = resolve(hs_c) if not senders else None
+                if who is not None:
+                    senders.append((str(who.get("id") or ""), bool(hs_c.get("sk"))))
+
+        with self._lock:
+            st = self._state(d, e)
+            if not self._its_phone(d, st, senders, lo, now_ms):
+                self.last_info = None
+                return [], None         # kept on the phone and sent again
+            if st["who"] and all(who != st["who"] for who, _cred in senders):
+                st["r"] = []            # another member from here on: what the first one sent says nothing about these
+            accepted, gone = [], []
+            for seq, res in read:
+                if seq < lo:
+                    continue            # the phone says it has nothing below `lo` any more
+                if _in(st["r"], seq):
+                    info["dups"] += 1
+                elif seq in st["fly"]:
+                    continue            # the same envelope by another way, being stored right now: not said yet
+                elif res is None:
+                    gone.append(seq)
+                else:
+                    res["seq"] = seq
+                    res["via"] = via
+                    if not res.get("route") and via in ROUTES:
+                        res["route"] = via
+                    accepted.append(res)
+            fly = {res["seq"] for res in accepted}
+            st["fly"] |= fly
             newest = self._newest_t.get(d)
             for res in accepted:
                 pt = res.get("t") or 0
                 if pt > 0 and (newest is None or pt > newest):
                     newest = pt
-            if newest is not None:
-                self._newest_t[d] = newest
             for res in accepted:
                 pt = res.get("t") or 0
                 if pt > 0 and newest is not None and pt < newest:
                     res["late"] = True
-            upto = st["upto"]
-            info = {"d": d, "backlog": bl, "dups": dups, "sealed": bool(env.get("sealed"))}
-            raw_hs = env.get("hs")
-            if isinstance(raw_hs, dict):
-                from .server import clean_hs
+        stored = True
+        if accepted and persist is not None:
+            try:
+                stored = persist(d, e, accepted, senders[-1][1]) is not False
+            except OSError:
+                stored = False
+        with self._lock:
+            st["fly"] -= fly
+            if not stored:              # nothing is said: the phone keeps them and sends them again
+                self.last_info = info
+                return [], None
+            for seq in gone + sorted(fly):
+                _add(st["r"], seq)
+            del st["r"][:-MAX_RUNS]
+            st["who"], st["cred"], st["at"] = senders[-1][0], senders[-1][1], now_ms
+            if newest is not None:
+                self._newest_t[d] = max(newest, self._newest_t.get(d) or 0)
+            upto = _run_end(st["r"], lo)
+        self.last_info = info
 
-                hs_in = dict(raw_hs)
-                hs_in.setdefault("d", d)
-                hs_c = clean_hs(hs_in)
-                if hs_c is not None:
-                    info["hs"] = hs_c
-            self.last_info = info
-
+        if callable(mirror_ok):
+            mirror_ok = bool(mirror_ok())
         if mirror_ok is None and callable(self.mirror_check):
             try:
                 mirror_ok = bool(self.mirror_check(d, e, upto, accepted))
@@ -273,8 +323,8 @@ class Ladder:
         Without `sk` (older phones): the gap between this clock and `ts` cannot be told from a stale skew or a late
         delivery, so a positive drift is never added; only a `ts` ahead of this clock (inside what _valid_env lets
         through) is taken back, as before."""
-        sk = env.get("sk")
-        if isinstance(sk, (int, float)) and not isinstance(sk, bool) and math.isfinite(sk) and abs(sk) <= MAX_CLOCK_DRIFT_MS:
+        sk = _real(env.get("sk"))
+        if sk is not None and abs(sk) <= MAX_CLOCK_DRIFT_MS:
             if abs(now_ms - env_ts) <= FRESH_ENV_MS and abs(sk) > 0:
                 return float(sk)
             return 0.0
@@ -336,9 +386,7 @@ class Ladder:
         if not isinstance(b, list) or len(b) > max_batch:
             return False
         ts = env.get("ts")
-        if not isinstance(ts, (int, float)) or isinstance(ts, bool) or not math.isfinite(ts):
-            return False
-        return True
+        return _real(ts) is not None
 
     @classmethod
     def _valid_env(cls, env, max_batch=60, now_ms=None):
@@ -358,23 +406,97 @@ class Ladder:
             now_ms = time.time() * 1000
         return not ((now_ms - MAX_ENV_AGE_MS) <= ts <= (now_ms + MAX_ENV_AHEAD_MS))
 
-    @staticmethod
-    def _advance_upto(st):
-        got = st["got"]
-        while st["upto"] + 1 in got:
-            got.remove(st["upto"] + 1)
-            st["upto"] += 1
+    def _state(self, d, e):
+        """What came from one phone in one epoch: r = the numbers really received, as runs; fly = being stored now;
+        who / cred / at = the member it belongs to, whether a personal code proved it, and when it was heard."""
+        st = self._states.pop((d, e), None)
+        if st is None:
+            st = {"r": [], "fly": set(), "who": "", "cred": False, "at": 0}
+            if len(self._states) >= MAX_STATES:
+                self._states.pop(next(iter(self._states)))      # the one not heard for longest
+        self._states[(d, e)] = st
+        return st
 
-    @classmethod
-    def _mark_seen(cls, st, seq):
-        if seq == st["upto"] + 1:
-            st["upto"] += 1
-            cls._advance_upto(st)
-            return
-        got = st["got"]
-        if len(got) >= MAX_GOT:
-            got.remove(min(got))
-        got.add(seq)
+    @staticmethod
+    def _its_phone(d, st, senders, lo, now_ms):
+        """This envelope comes from the phone its outside names. The first member heard keeps the phone. Another one
+        takes it over when something of the first is in the same envelope (the phone was handed on), when a personal
+        code speaks where none did, when it is the phone `d` itself (the shared code), or when the first was not heard
+        for a while."""
+        if not senders:
+            return False
+        last = st["r"][-1][1] if st["r"] else 0
+        if last and lo - 1 > last + MAX_JUMP:
+            return False
+        if not st["who"] or any(who == st["who"] for who, _cred in senders):
+            return True
+        if not st["cred"] and any(cred or who == d for who, cred in senders):
+            return True
+        return now_ms - st["at"] >= HAND_ON_MS
+
+    def snapshot(self):
+        """What must survive a restart so that nothing is taken twice and no phone changes hands (JSON-able)."""
+        with self._lock:
+            return {"v": 1, "s": [[d, e, st["who"], int(st["cred"]), st["at"], [list(x) for x in st["r"][-64:]]]
+                                  for (d, e), st in self._states.items() if st["who"]]}
+
+    def restore(self, snap, records=()):
+        """snapshot() of the last run, and the records journaled since: [{"d", "e", "p": position}]."""
+        with self._lock:
+            for row in (snap.get("s") if isinstance(snap, dict) else None) or ():
+                try:
+                    d, e, who, cred, at, runs = row
+                    st = self._state(str(d), str(e))
+                    st.update(who=str(who), cred=bool(cred), at=int(at),
+                              r=sorted([int(a), int(b)] for a, b in runs if 1 <= int(a) <= int(b)))
+                except (TypeError, ValueError):
+                    continue
+            for rec in records:
+                p = rec.get("p")
+                if isinstance(p, dict) and type(p.get("seq")) is int and rec.get("d") and rec.get("e"):
+                    st = self._state(rec["d"], rec["e"])
+                    _add(st["r"], p["seq"])
+                    if p.get("id"):
+                        st.update(who=str(p["id"]), cred=bool(rec.get("c")), at=int(rec.get("at") or st["at"]))
+
+
+def _real(v):
+    """A finite number that came as one, or None (a huge integer has no float and is nobody's time)."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    try:
+        v = float(v)
+    except OverflowError:
+        return None
+    return v if math.isfinite(v) else None
+
+
+def _in(runs, q):
+    i = bisect.bisect_right(runs, [q, math.inf]) - 1
+    return i >= 0 and runs[i][1] >= q
+
+
+def _add(runs, q):
+    """Put the number q into the sorted runs [[first, last], ...], joining its neighbours."""
+    i = bisect.bisect_right(runs, [q, math.inf])
+    if i and runs[i - 1][1] >= q:
+        return
+    left, right = i and runs[i - 1][1] == q - 1, i < len(runs) and runs[i][0] == q + 1
+    if left and right:
+        runs[i - 1][1] = runs[i][1]
+        del runs[i]
+    elif left:
+        runs[i - 1][1] = q
+    elif right:
+        runs[i][0] = q
+    else:
+        runs.insert(i, [q, q])
+
+
+def _run_end(runs, lo):
+    """The last number received without a hole, counted from `lo` (lo - 1 when `lo` itself is not here)."""
+    i = bisect.bisect_right(runs, [lo, math.inf]) - 1
+    return runs[i][1] if i >= 0 and runs[i][1] >= lo else lo - 1
 
 
 class TunnelLink:

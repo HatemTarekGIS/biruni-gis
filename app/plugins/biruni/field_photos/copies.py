@@ -16,6 +16,8 @@ import os
 import threading
 import time
 
+from ..journal import append_line
+
 LEDGER_NAME = "copies.jsonl"
 PLACES = ("office", "mirror", "drive_mb", "r2", "backup", "archive", "gdrive")
 NON_MAILBOX_PLACES = ("office", "mirror", "backup", "archive", "gdrive")
@@ -139,10 +141,7 @@ class CopyLedger:
             pass
 
     def _append(self, rec):
-        with open(self.path, "a", encoding="utf-8") as f:
-            f.write(json.dumps(rec, ensure_ascii=False, separators=(",", ":")) + "\n")
-            f.flush()
-            os.fsync(f.fileno())
+        append_line(self.path, rec)
 
     def mark(self, item_id, place=None, sha="", ssha="", places=()):
         """Record one or more verified places (and sha/ssha) for `item_id` and return the updated record."""
