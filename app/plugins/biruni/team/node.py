@@ -102,6 +102,7 @@ class Node(QObject):
         self._join_gen = 0        # changes with every new connection: what an old one brought late is dropped
         self._online = None       # False: the last search reached no relay, so this computer is the one cut off
         self._home_nets = None    # the networks this computer was on when it last followed a host
+        self._home_online = None  # False: no relay answered even then, so the office has no internet at all
         self.state = "idle"
         self.epoch = store.get("epoch", 1)
         self.since = store.get("since", 0)
@@ -1109,6 +1110,8 @@ class Node(QObject):
         self._stop = threading.Event()
         self._sent_ok = set()
         self._home_nets = _nets() or None
+        self._home_online = None
+        threading.Thread(target=self._ask_home_online, args=(self._stop,), daemon=True).start()
         self._threads = [threading.Thread(target=self._puller, daemon=True),
                          threading.Thread(target=self._pusher, daemon=True)]
         for t in self._threads:
@@ -1490,6 +1493,20 @@ class Node(QObject):
 
         threading.Thread(target=find, daemon=True).start()
 
+    def _ask_home_online(self, stop):
+        """Does this place reach a relay while the host is reached? In an office without internet it does not, and
+        then no relay answering later says nothing about who was cut off."""
+        from .finder import relay_reachable
+
+        reached = relay_reachable()
+        if not stop.is_set():
+            self._q.put(("home_online", (stop, reached)))
+
+    def _on_home_online(self, val):
+        stop, reached = val
+        if stop is self._stop:
+            self._home_online = reached is not False
+
     def _on_online(self, reached):
         self._online = reached is not False
 
@@ -1538,8 +1555,11 @@ class Node(QObject):
         if not self.takes_over():
             return
         # cut off (no relay answers), or on another network than the one the host was followed from: the room did
-        # not lose its host, this computer lost the room. The take-over time starts again when it is back.
-        if self._online is False or (self._home_nets and not self._home_nets & _nets()):
+        # not lose its host, this computer lost the room. The take-over time starts again when it is back. An office
+        # that never had internet is judged by its network alone.
+        nets = _nets()
+        cut = self._online is False and (self._home_online is not False or not nets)
+        if cut or (self._home_nets and not self._home_nets & nets):
             self._lost_since = time.time()
             return
         lost = time.time() - (self._lost_since or time.time())

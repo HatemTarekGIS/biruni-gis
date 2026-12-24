@@ -288,6 +288,22 @@ def cut_network():
     check(pump(40, lambda: owner(hl, 5) == "edited while cut off"),
           f"and its edit reaches the office when the network is back ({owner(hl, 5)}, {m.role}, {m.state})")
     lan[:] = []
+    # an office without internet: no relay answered while the host was there either
+    took = []
+    m.start_host = took.append
+    pump(3, lambda: m._home_online is not None)
+    for home, reached, expect, what in ((True, False, 0, "an office with internet: no relay means this one is cut off"),
+                                        (False, False, 1, "an office that never had internet still gets a new host")):
+        took.clear()
+        m._home_online, m._online, m._lost_since, m._rejoining = home, reached, time.time() - 600, False
+        m._on_found([])
+        check(len(took) == expect, f"{what} ({len(took)})")
+    real_nets, node_mod._nets = node_mod._nets, set
+    took.clear()
+    m._lost_since = time.time() - 600
+    m._on_found([])
+    check(not took, "and no computer without any network takes the room")
+    node_mod._nets = real_nets
     node_mod.LOST_S = real_lost
     node_mod.ELECTION_S, node_mod.ELECTION_STEP = 12, 8
     if real_reach:
