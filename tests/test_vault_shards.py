@@ -290,6 +290,7 @@ except core.VaultError as e:
 check(ok is True, f"... and restores when it is given ({ok})")
 names = [s["label"] for s in core.snapshots_in(found, "old-secret")]
 check(sorted(names) == ["locked", "open"], f"both 0.6.2 snapshots are listed ({names})")
+shutil.copytree(os.path.join(TMP, "old-writes", "own", "out"), os.path.join(TMP, "old-usb"))
 # the new version on the old vault: it does not build on data under the other password
 nv = core.Vault(os.path.join(TMP, "old-writes"), SEED)
 n3 = nv.snapshot([d], "after update", 2, 3)
@@ -297,6 +298,24 @@ deps = nv.packs_of(n3["snap"])[1:]
 check(o1["pack"] not in deps, "after the update a snapshot without a password does not lean on a locked pack")
 nv.close()
 ov.close()
+
+# the window asks for the earlier password and then restores
+from qgis.PyQt.QtWidgets import QInputDialog  # noqa: E402
+
+from biruni.team_vault import ui  # noqa: E402
+
+usb = os.path.join(TMP, "old-usb")
+asked = []
+QInputDialog.getText = staticmethod(lambda *a, **k: (asked.append(a[2]) or "old-secret", True))
+win = ui.open_dialog(None, show=False)
+win._restore(os.path.join(TMP, "from-window"), None, [], [usb])
+end = time.time() + 30
+while time.time() < end and not (asked and win.job.done and not win.timer.isActive()):
+    app.processEvents()
+    time.sleep(0.05)
+check(len(asked) == 1 and tree(os.path.join(TMP, "from-window")) == want and "Restored" in win.status.text(),
+      "the window asks for the earlier password and restores (%s)" % win.status.text()[:120])
+win.close()
 
 # ---- L15-06: two files of one kept name ------------------------------------------------------------------------
 x, y = os.path.join(work, "x"), os.path.join(work, "y")

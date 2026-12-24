@@ -365,7 +365,7 @@ class Vault:
         listed = len(canonical({"snap": snap, "where": where})) + len(new) * 120
         room = k * shard_cap(n) - HEADROOM - listed
         if new and room < min(store.MAX_CHUNK, sum(new.values())):
-            raise VaultError("too many files for one snapshot: keep fewer at once, or need more pieces to restore")
+            raise VaultError("too many files for one snapshot: keep fewer files in each")
         groups, used = [[]], 0
         for cid, ln in new.items():
             if groups[-1] and used + ln > room:

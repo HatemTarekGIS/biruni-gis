@@ -349,14 +349,15 @@ class VaultDialog(QDialog):
         self.bar.hide()
         for btn in (self.b_new, self.b_restore, self.b_repair, self.b_export):
             btn.setEnabled(True)
-        if isinstance(j.error, core.OtherPassword) and self._other is not None:
-            self.status.setText(tr(str(j.error)))
-            self._other()
-        elif j.error is not None:
-            self.status.setText(tr("Failed: {}").format(tr(str(j.error))))
+        again = self._other if isinstance(j.error, core.OtherPassword) else None
+        if j.error is not None:
+            text = tr("Failed: {}").format(tr(str(j.error)))
         else:
-            self.status.setText(self._done(j.result))
+            text = self._done(j.result)
         self.refresh()
+        self.status.setText(text)          # after refresh: it writes its own line there
+        if again is not None:
+            again()
 
     # ---- actions ------------------------------------------------------------------------------------------------
     def new_snapshot(self):
