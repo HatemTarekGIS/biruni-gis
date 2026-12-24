@@ -64,45 +64,77 @@ class BiruniAlgorithm(QgsProcessingAlgorithm):
         return super().prepareAlgorithm(parameters, context, feedback)
 
 
+def _static(value):
+    from qgis.core import QgsProperty
+
+    return value.staticValue() if isinstance(value, QgsProperty) else value
+
+
 def _output_address(value):
     """The address a destination parameter was given ("" for a temporary one)."""
-    from qgis.core import QgsProcessingOutputLayerDefinition, QgsProperty
+    from qgis.core import QgsProcessingOutputLayerDefinition
 
     if isinstance(value, QgsProcessingOutputLayerDefinition):
         value = value.sink
-    if isinstance(value, QgsProperty):
-        value = value.staticValue()
+    value = _static(value)
     return value if isinstance(value, str) else ""
 
 
-def _input_addresses(alg, definition, parameters, context):
-    """The files an input parameter names: layers, lists of layers, plain files."""
+def _input_addresses(definition, parameters, context):
+    """The files an input parameter names: layers, "selected only" layers, lists of layers, plain files."""
+    from qgis.core import QgsMapLayer, QgsProcessingFeatureSourceDefinition, QgsProcessingParameters, QgsProcessingUtils
+
     kind, name = definition.type(), definition.name()
-    if parameters.get(name) in (None, ""):
+    value = parameters.get(name)
+    if value is None or value == "":
         return []
     if kind == "file":
-        return [alg.parameterAsFile(parameters, name, context)]
+        return [QgsProcessingParameters.parameterAsFile(definition, parameters, context)]
     if kind == "multilayer":
-        return [lyr.source() for lyr in alg.parameterAsLayerList(parameters, name, context) or ()]
-    if kind in ("source", "vector", "raster", "layer", "mesh", "pointcloud", "maplayer"):
-        lyr = alg.parameterAsLayer(parameters, name, context)
-        return [lyr.source()] if lyr is not None else []
-    return []
+        layers = QgsProcessingParameters.parameterAsLayerList(definition, parameters, context) or ()
+        return [lyr.source() for lyr in layers if lyr is not None]
+    if kind not in ("source", "vector", "raster", "layer", "mesh", "pointcloud", "maplayer"):
+        return []
+    if isinstance(value, QgsProcessingFeatureSourceDefinition):
+        value = value.source
+    value = _static(value)
+    if isinstance(value, str):
+        lyr = QgsProcessingUtils.mapLayerFromString(value, context, False)     # a layer of the map, never a file read
+        value = lyr if lyr is not None else value
+    if isinstance(value, QgsMapLayer):
+        return [value.source()]
+    return [value] if isinstance(value, str) else []
+
+
+def _outputs(alg, parameters, context):
+    """The addresses this run replaces. Two engine tools can add to a file instead: a table they add beside the
+    input in the same GeoPackage is no harm."""
+    from qgis.core import QgsProcessingParameters
+
+    out = [_output_address(parameters.get(d.name())) for d in alg.parameterDefinitions()
+           if d.isDestination() and d.type() != "folderDestination"]
+    if alg.id() == "native:package":
+        d = alg.parameterDefinition("OVERWRITE")
+        return out if d is None or QgsProcessingParameters.parameterAsBool(d, parameters, context) else []
+    if alg.id() == "native:savefeatures" and parameters.get("ACTION_ON_EXISTING_FILE") not in (None, 0):
+        table = str(_static(parameters.get("LAYER_NAME")) or "")
+        return [f"{o}|layername={table}" if o and table else o for o in out]
+    return out
 
 
 def same_file_message(alg, parameters, context):
-    """The reason this run would erase its own input, or ""."""
+    """The reason this run would erase its own input, or "". Works for the tools of the engine too (tool_guard)."""
     from .. import safe_write
 
-    outputs, inputs = [], []
+    outputs = [o for o in _outputs(alg, parameters, context) if o]
+    if not outputs:
+        return ""
+    inputs = []
     for d in alg.parameterDefinitions():
-        if d.isDestination():
-            if d.type() != "folderDestination":
-                outputs.append(_output_address(parameters.get(d.name())))
-        else:
-            inputs += _input_addresses(alg, d, parameters, context)
+        if not d.isDestination():
+            inputs += _input_addresses(d, parameters, context)
     try:
-        safe_write.refuse_same([o for o in outputs if o], [i for i in inputs if i])
+        safe_write.refuse_same(outputs, [i for i in inputs if i])
     except safe_write.SameData as e:
         return str(e)
     return ""

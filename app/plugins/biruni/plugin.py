@@ -131,6 +131,7 @@ class BiruniPlugin(QObject):
         self.shell.apply()
         self.start.sync()
         self.toolbox.load()
+        self._optional("tool guard", lambda: __import__("biruni.tool_guard", fromlist=["x"]).install())
         if self.toolbox.isFloating():  # a toolbox left floating comes back beside the map
             from .commands import dock_beside_map
 
