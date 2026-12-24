@@ -36,10 +36,27 @@ the `$Msi` block at the top of the fetch script.
 
 ### Newer engine packages (security fixes)
 
-`scripts/engine-packages.txt` names single OSGeo4W packages that replace the ones of the QGIS MSI (since 0.5.3:
-Qt 6.11.3, OpenSSL 3.5.10, Pillow 13). Before every full installer look at https://www.qt.io/blog/tag/security-advisory
-and at the server's `setup.ini` for newer ones. After a change run `python scripts\dev\check_links.py dist\stage\engine`
-and the whole test suite on the new engine: QGIS parts built for one exact Qt show up there (`patch_engine.py`, point 6).
+`scripts/engine-packages.txt` names single OSGeo4W packages that replace the ones of the QGIS MSI (Qt 6.11.3, OpenSSL,
+Pillow and the libraries that read other people's files: GDAL, PROJ, GEOS, SQLite, expat, curl, Python and others).
+Before every full installer look at https://www.qt.io/blog/tag/security-advisory, at the server's `setup.ini` for
+newer ones, and at the releases of the tools in `engine-tools.txt`.
+
+* Check each new archive against the size and hash in `setup.ini`, then write its sha256 in the list. The server keeps
+  only the current and the previous version: keep the archives in `_downloads\osgeo4w`. CI downloads them from the
+  server, so a tag built long after the list was written can fail there on a package the server has dropped.
+* Packages built against each other move together (the GDAL packages with `arrow-cpp`, the PROJ packages, `curl` with
+  its certificates, the Qt packages).
+* Try the engine without making an installer: `scripts\build.ps1 -StageOnly -OutDir <folder>` (add
+  `-Downloads D:\Biruni-GIS\_downloads` from a worktree).
+* Then run `python scripts\dev\check_links.py <folder>\stage\engine` and the whole test suite on the new engine. A
+  library that asks for a function its neighbour does not have shows in the first, QGIS parts built for one exact Qt
+  in the second (`patch_engine.py`, point 6).
+
+### The released file and its provenance
+
+The attestation is made by the CI run and is of that run's file. So the release asset should be the `Setup.exe` and
+`.sha256` downloaded from the workflow run of the version's tag, not a copy built on a PC: then
+`gh attestation verify Biruni-GIS-<version>-Setup.exe --repo HatemTarekGIS/biruni-gis` answers for it.
 
 For a local certificate instead, set `BIRUNI_SIGN_CMD` before building, e.g.
 
