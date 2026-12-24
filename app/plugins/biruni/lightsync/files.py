@@ -116,6 +116,7 @@ def unpack(data, passphrase=None):
         raise FileError("damaged")
     name = os.path.basename(str(head.get("name") or "file").replace("\\", "/")) or "file"
     from pathlib import PureWindowsPath
-    if (data[:4] == b"BLF1" and head.get("kdf")) or ":" in name or PureWindowsPath(name).is_reserved() or name in (".", ".."):
+    if ((data[:4] == b"BLF1" and head.get("kdf")) or ":" in name or PureWindowsPath(name).is_reserved()
+            or name in (".", "..")):
         name = "file"
     return name, content

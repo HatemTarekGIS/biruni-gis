@@ -100,7 +100,7 @@ def memory(uri, rows):
     return lyr
 
 
-# ---- Add Data ---------------------------------------------------------------------------------------------------------
+# ---- Add Data --------------------------------------------------------------------------------------------------------
 def add_while_reading():
     from qgis.PyQt.QtWidgets import QMainWindow
 
@@ -150,7 +150,7 @@ def add_while_reading():
     dlg.close()
 
 
-# ---- tracks and GNSS --------------------------------------------------------------------------------------------------
+# ---- tracks and GNSS -------------------------------------------------------------------------------------------------
 def track_with_a_blank_time():
     path = write("t.csv", "lat,lon,time\n24.0000,45.0000,2026-12-24T10:00:00Z\n24.0010,45.0000,\n"
                           "24.0020,45.0000,2026-12-24T10:02:00Z\n24.0030,45.0000,2026-12-24T10:03:00Z\n")
@@ -173,7 +173,8 @@ def gnss_antenna_and_units():
         check(got is not None and math.isclose(got, want), f"accuracy {cell!r} in {column!r} is {want} m: {got}")
     lyr = memory("Point?crs=EPSG:4326&field=hrms:double&field=height:double&field=antenna_height:double",
                  [("POINT(45 24)", [0.01, 600.0, 2.0])])
-    res, log = run("gnssquality", {"INPUT": lyr, "OUTPUT": "memory:", "GEOID_MODE": _none_mode(), "ANTENNA": 2.0, "MAX_H": 0.05})
+    res, log = run("gnssquality", {"INPUT": lyr, "OUTPUT": "memory:", "GEOID_MODE": _none_mode(),
+                              "ANTENNA": 2.0, "MAX_H": 0.05})
     said = " ".join(log).lower()
     check("antenna" in said and "not" in said, f"an antenna height that is not applied is said so: {log}")
 
@@ -184,7 +185,7 @@ def _none_mode():
     return g.GEOID_NONE
 
 
-# ---- Field to finish ----------------------------------------------------------------------------------------------------
+# ---- Field to finish -------------------------------------------------------------------------------------------------
 def field_to_finish_dxf_and_heights():
     from osgeo import ogr
 
@@ -209,11 +210,12 @@ def field_to_finish_dxf_and_heights():
                                      "LINES": os.path.join(work, "ln." + ext), "POLYGONS": "memory:"})
         a = QgsVectorLayer(out, "p", "ogr")
         b = QgsVectorLayer(os.path.join(work, "ln." + ext), "l", "ogr")
-        check(a.featureCount() == 3 and b.featureCount() == 1 and all(not f.geometry().isNull() for f in a.getFeatures()),
+        check(a.featureCount() == 3 and b.featureCount() == 1
+              and all(not f.geometry().isNull() for f in a.getFeatures()),
               f"the result is written to {ext}: {a.featureCount()} points, {b.featureCount()} line")
 
 
-# ---- join, dates, EUDR, export ------------------------------------------------------------------------------------------
+# ---- join, dates, EUDR, export ---------------------------------------------------------------------------------------
 def join_on_a_missing_field():
     a = memory("None?field=name:string", [(None, ["x"])])
     b = memory("None?field=title:string&field=last:string", [(None, ["x", "y"])])
@@ -241,7 +243,8 @@ def eudr_point_without_area():
                  [("POINT(-5.5 6.5)", ["A", "CI", "cocoa", ""]), ("POINT(-5.6 6.6)", ["", "CI", "cocoa", "2"])])
     out = os.path.join(work, "eudr.geojson")
     res, log = run("eudrcheck", {"INPUT": lyr, "GEOJSON": out, "PRODUCER": "producer", "COUNTRY_FIELD": "country",
-                                  "COMMODITY_FIELD": "commodity", "AREA_FIELD": "area_ha", "PROBLEMS": "memory:", "OUTPUT": "memory:"})
+                                  "COMMODITY_FIELD": "commodity", "AREA_FIELD": "area_ha",
+                                  "PROBLEMS": "memory:", "OUTPUT": "memory:"})
     with open(out, encoding="utf-8") as f:
         props = [x["properties"] for x in json.load(f)["features"]]
     check("Area" not in props[0] and props[1]["Area"] == 2.0, f"no area is written where none was given: {props}")

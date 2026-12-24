@@ -214,7 +214,8 @@ def clip_by_a_raster_in_another_system():
     arcpy.management.Clip(big, "#", out, small)
     ds = gdal.Open(out)
     gt, w = ds.GetGeoTransform(), ds.RasterXSize
-    check(400000 < gt[0] < 600000 and 10 <= w <= 40, f"the template's area is taken in the raster's system: {gt[0]}, {w}")
+    check(400000 < gt[0] < 600000 and 10 <= w <= 40,
+          f"the template's area is taken in the raster's system: {gt[0]}, {w}")
 
 
 def _srs(code):

@@ -270,7 +270,7 @@ def runbook_direction():
             runbook.is_rtl = old
 
 
-# ---- ModelBuilder import and reports ----------------------------------------------------------------------------------
+# ---- ModelBuilder import and reports ---------------------------------------------------------------------------------
 def models_keep_hand_fixes():
     from qgis.core import QgsProcessingModelAlgorithm, QgsProcessingModelParameter, QgsProcessingParameterString
 
@@ -355,7 +355,7 @@ def model_that_cannot_be_saved():
         mb.read_toolbox, mb.convert_model, mb.save_model = old
 
 
-# ---- health rows ------------------------------------------------------------------------------------------------------
+# ---- health rows -----------------------------------------------------------------------------------------------------
 def health_group_in_words():
     from biruni.health import checks
 
@@ -382,7 +382,7 @@ def health_same_second_burst():
     check(got["reset"] == (50, 1), "a counter that really went back is still found")
 
 
-# ---- the phone on the GPS port ----------------------------------------------------------------------------------------
+# ---- the phone on the GPS port ---------------------------------------------------------------------------------------
 def gps_phone_reconnects():
     import time
 
