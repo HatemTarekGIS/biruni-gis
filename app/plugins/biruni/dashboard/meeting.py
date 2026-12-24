@@ -1,7 +1,8 @@
 """«وضع الاجتماع»: one presenter drives the dashboards of everyone in the room.
 
 The PC starts a meeting on a dashboard and shows a 6-digit PIN. A viewer who types the PIN becomes the presenter
-(one at a time; five wrong tries close that page's chance). The presenter's page sends its view (the hero map's
+(one at a time; five wrong tries close that page's chance, and wrong tries are also counted per card and for the
+whole meeting, so a reloaded page or a new one does not start again). The presenter's page sends its view (the hero map's
 centre and scale, the selection, the open popup, the scroll) and its laser pointer (a point on the map); the PC
 passes them on to every other viewer of the same dashboard. Viewers can step out of following. Nobody else can
 drive: a view or laser message from a page that is not the presenter is refused.
@@ -9,7 +10,11 @@ drive: a view or laser message from a page that is not the presenter is refused.
 import secrets
 import time
 
-MAX_TRIES = 5
+from . import accounts
+
+MAX_TRIES = 5                  # per page
+CARD_TRIES, CARD_WINDOW = 10, 600      # per card (a user keeps one across sign-ins, all visitors share one)
+ALL_TRIES, ALL_WINDOW = 20, 300        # for the meeting: about 240 guesses an hour of a million PINs
 
 
 class Meeting:
@@ -19,15 +24,23 @@ class Meeting:
         self.presenter = None          # session id
         self.presenter_name = ""
         self.tries = {}
+        self.card_fails = {}           # accounts.card_key -> [times]
+        self.all_fails = []
         self.started = time.time()
         self.view = None
 
     def claim(self, session, pin):
         n = self.tries.get(session.id, 0)
-        if n >= MAX_TRIES:
+        now = time.time()
+        key = accounts.card_key(session.card)
+        mine = [t for t in self.card_fails.get(key, ()) if now - t < CARD_WINDOW]
+        self.all_fails = [t for t in self.all_fails if now - t < ALL_WINDOW]
+        if n >= MAX_TRIES or len(mine) >= CARD_TRIES or len(self.all_fails) >= ALL_TRIES:
             return "too many tries"
-        if not secrets.compare_digest(str(pin or "").strip(), self.pin):
+        if not secrets.compare_digest(str(pin or "").strip().encode("utf-8"), self.pin.encode("ascii")):
             self.tries[session.id] = n + 1
+            self.card_fails[key] = mine + [now]
+            self.all_fails.append(now)
             return "wrong pin"
         self.presenter = session.id
         self.presenter_name = str((session.card or {}).get("name") or "")[:80]
