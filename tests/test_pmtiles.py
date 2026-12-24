@@ -280,7 +280,7 @@ check(ff.get("url") == "lib/fonts/NotoSansArabic-Regular.ttf" and "U+0600-06FF" 
       "the font is declared for the Arabic blocks")
 bm = D.get("basemap") or {}
 check(bm.get("file") == "data/basemap.pmtiles" and all(l.get("source", "basemap") == "basemap" for l in bm["layers"])
-      and "OpenStreetMap" in bm.get("attribution", "") and D.get("online") is False,
+      and "OpenStreetMap" in bm.get("attribution", "") and D.get("online") is None,
       "the basemap is in the site, with the OpenStreetMap attribution, and nothing is fetched online")
 ds = ogr.Open(os.path.join(site, D["layers"][0]["file"]))
 lyr0 = ds.GetLayer(0)
@@ -297,7 +297,8 @@ plain = os.path.join(root, "site2")
 r2 = pp.publish_site([parcels], plain, "Tiles", mode="tiles")
 p2 = open(os.path.join(plain, "index.html"), encoding="utf-8").read()
 D2 = json.loads(re.search(r"const D = (\{.*?\});\n", p2, re.S).group(1))
-check(D2["basemap"] is None and D2["online"] is True and not os.path.exists(os.path.join(plain, "data", "basemap.pmtiles")),
+check(D2["basemap"] is None and "tile.openstreetmap.org" in D2["online"]["url"]
+      and "OpenStreetMap" in D2["online"]["attribution"] and not os.path.exists(os.path.join(plain, "data", "basemap.pmtiles")),
       "without a pack: the online OpenStreetMap tiles as before, no basemap file")
 # ---- the buttons (an archive on the preview server stands in for the planet build) ------------------------
 from qgis.PyQt.QtWidgets import QWidget  # noqa: E402
