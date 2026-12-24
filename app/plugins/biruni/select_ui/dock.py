@@ -1,4 +1,6 @@
 """The Select window: one dock, two tabs (location, data), one count, one button."""
+import json
+
 from qgis.core import Qgis, QgsCoordinateTransform, QgsExpression, QgsGeometry, QgsProject, QgsVectorLayer
 from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget
 
@@ -17,10 +19,18 @@ from . import after, conditions, engine
 from .data_tab import DataTab
 from .location_tab import LocationTab
 from .rows import fit_chip, short
-from .spec import Spec
+from .spec import Group, Spec
 
 BEHAVIOR = {"new": Qgis.SelectBehavior.SetSelection, "add": Qgis.SelectBehavior.AddToSelection,
             "remove": Qgis.SelectBehavior.RemoveFromSelection, "common": Qgis.SelectBehavior.IntersectSelection}
+
+
+def _fields_of(group):
+    """The fields the conditions of a saved tree name."""
+    out = set()
+    for item in group.items:
+        out |= _fields_of(item) if isinstance(item, Group) else ({item.field} if item.field else set())
+    return out
 
 
 class SelectDock(KitDock):
@@ -34,6 +44,7 @@ class SelectDock(KitDock):
         self._ids = None                    # ids of the last finished count
         self._fresh = False                 # that count is for what the tabs say now
         self._counted_ref = None            # the selected reference ids it used ("only the selected")
+        self._blocked = None                # (why, signature) of a saved selection not restored whole
         self._watched = {}                  # ids of the layers whose edits make it old
         self._last = (0, 0)
         self._busy_view = False
@@ -613,8 +624,10 @@ class SelectDock(KitDock):
 
     # ==== selecting ==============================================================================================
     def _select_state(self):
-        reason = ""
-        if not self._data_expression() and not self._location_active():
+        reason = self._blocked_reason()
+        if reason:
+            pass
+        elif not self._data_expression() and not self._location_active():
             reason = tr("Nothing is chosen yet. Add a condition or choose how the layers relate.")
         elif self._jobs.busy():
             reason = tr("Counting…")
@@ -628,7 +641,7 @@ class SelectDock(KitDock):
         self.why.setVisible(bool(reason))
 
     def _apply(self, _checked=False):
-        if not self._fresh or self._ids is None or len(self._ids) == 0:
+        if not self._fresh or self._ids is None or len(self._ids) == 0 or self._blocked_reason():
             return
         if self._ref_selection_changed():
             return self._outdated(0)
@@ -668,7 +681,7 @@ class SelectDock(KitDock):
         try:
             made = after.save_selected(self.plugin, self.spec.target, name)
         except Exception as e:  # noqa: BLE001 - the reason goes to the person
-            return self._say("danger", tr("The count could not be completed: {e}").format(e=str(e)))
+            return self._say("danger", tr("The layer could not be saved: {e}").format(e=str(e)))
         if made:
             self._say("success", tr("Layer saved: {name}").format(name=made))
 
@@ -689,7 +702,9 @@ class SelectDock(KitDock):
             return
         snap = Spec.from_dict(sp.to_dict())
         snap.data = self.data_tab.group()
-        selection_sets.save_set(lyr, name, expression=expr or None, spec=snap.to_dict())
+        data = snap.to_dict()
+        data["reference_name"] = self._name_of(sp.reference)    # the layer added again has a new id
+        selection_sets.save_set(lyr, name, expression=expr or None, spec=data)
         lyr = None
         self._refresh_saved()
         self._say("success", tr("Selection saved: {s}").format(s=name))
@@ -712,8 +727,15 @@ class SelectDock(KitDock):
             return self._say("danger", tr("The layer is no longer in the map"))
         if sp.target != self.spec.target:
             self._set_target(sp.target)
-        if sp.reference and self._has_layer(sp.reference):
-            self.spec.reference = sp.reference
+        missing, reference = [], sp.reference
+        if reference and not self._has_layer(reference):
+            name = str(d.get("reference_name") or "")
+            same = [k for k, n, g in self._layers if g and n == name and k != sp.target]
+            reference = same[0] if name and len(same) == 1 else ""
+            if not reference and sp.location:
+                missing.append(name or tr("the reference layer"))
+        if reference:
+            self.spec.reference = reference
         self.spec.location = sp.location and self._has_geometry(sp.target)
         self.spec.relation, self.spec.distance = sp.relation, sp.distance
         self.spec.only_selected, self.spec.in_view = sp.only_selected, sp.in_view
@@ -730,6 +752,32 @@ class SelectDock(KitDock):
             self.data_tab.set_locked(True)
         self._push()
         self._changed()
+        self._check_restored(sp, missing)
+
+    def _check_restored(self, sp, missing):
+        """Part of what was saved cannot be applied: selecting waits until the person changes the conditions."""
+        lyr = safe.layer(sp.target)
+        known = set(lyr.fields().names()) if lyr is not None else set()
+        lyr = None
+        used = QgsExpression(sp.expression).referencedColumns() if sp.expression else _fields_of(sp.data)
+        missing = missing + sorted(f for f in used if f and f not in known and not f.startswith("#"))
+        self._blocked = None
+        if missing:
+            why = tr("This saved selection names what is no longer there: {what}. Change the conditions before "
+                     "selecting.").format(what=", ".join(missing))
+            self._blocked = why, self._signature()
+            self._say("danger", why)
+        self._select_state()
+
+    def _signature(self):
+        sp = self.spec
+        return json.dumps([sp.target, self.data_tab.group().to_dict(), sp.location, sp.relation, sp.reference],
+                          default=str)
+
+    def _blocked_reason(self):
+        if self._blocked and self._blocked[1] == self._signature():
+            return self._blocked[0]
+        return ""
 
     def _has_layer(self, lid):
         return any(k == lid for k, _n, _g in self._layers)
