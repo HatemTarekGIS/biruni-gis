@@ -15,7 +15,7 @@ from qgis.core import (Qgis, QgsCircularString, QgsCompoundCurve, QgsCoordinateR
                        QgsProcessingParameterFileDestination)
 from qgis.PyQt.QtCore import QMetaType
 
-from .. import safe_files
+from .. import read_values as rv, safe_files
 from ..i18n import tr
 from ..survey.cogo import normalize_digits
 from .base import BiruniAlgorithm
@@ -44,12 +44,31 @@ def _num(s):
     try:
         return float(normalize_digits(str(s)).replace(",", "."))
     except (TypeError, ValueError):
+        return rv.parse_number(s)          # «500 000», «1,234.5»
+
+
+def _header_order(header):
+    """'NE' or 'EN' when the names of the second and third columns say which is which, else None."""
+    if not header or len(header) < 3:
         return None
+    second, third = (rv.axis_of(h)[0] for h in header[1:3])
+    east, north = ("x", "lon"), ("y", "lat")
+    if second in east or third in north:
+        return "EN"
+    if second in north or third in east:
+        return "NE"
+    second, third = header[1].lower(), header[2].lower()
+    if second.startswith(("e", "x")) or third.startswith(("n", "y")):
+        return "EN"
+    if second.startswith(("n", "y")) or third.startswith(("e", "x")):
+        return "NE"
+    return None
 
 
-def read_delimited(text, order=None):
+def read_delimited(text, order=None, report=None):
     """Point, then three numbers, then the description. order is 'NE', 'EN' or None
-    (decide from a header or from the values)."""
+    (decide from a header or from the values). ``report`` (a dict) gets "unread" (numbers of the lines that were
+    not read) and "sure" (False: nothing says which column is the easting)."""
     sample = text[:4096]
     try:
         dialect = csv.Sniffer().sniff(sample, delimiters=",;\t| ")
@@ -58,7 +77,9 @@ def read_delimited(text, order=None):
         delim = ","
     rows = []
     header = None
-    for raw in csv.reader(io.StringIO(text), delimiter=delim):
+    unread = []
+    reader = csv.reader(io.StringIO(text), delimiter=delim)
+    for raw in reader:
         cells = [c.strip() for c in raw if c is not None]
         if delim == " ":
             cells = [c for c in cells if c]
@@ -71,22 +92,23 @@ def read_delimited(text, order=None):
             rows.append((cells[0], nums, " ".join(c for c in cells[4:] if c)))
             continue
         if len(cells) < 4 or any(v is None for v in nums):
-            if header is None and not rows:
-                header = [c.lower() for c in cells]
+            if not rows and rv.looks_like_header(cells):    # a title, then the header: the last one counts
+                header = cells if len(cells) >= 3 else header
+            else:
+                unread.append(reader.line_num)
             continue
         rows.append((cells[0], nums, " ".join(c for c in cells[4:] if c)))
+    sure = True
     if order is None:
-        order = "NE"
-        if header and len(header) >= 3:
-            h1, h2 = header[1], header[2]
-            if h1.startswith(("e", "x")) or h2.startswith(("n", "y")):
-                order = "EN"
-        elif rows:
-            a = sum(abs(r[1][0]) for r in rows) / len(rows)
-            b = sum(abs(r[1][1]) for r in rows) / len(rows)
-            # UTM-like grids: northings are millions, eastings hundreds of thousands
-            if b > 1_000_000 > a:
-                order = "EN"
+        a = sum(abs(r[1][0]) for r in rows) / max(1, len(rows))
+        b = sum(abs(r[1][1]) for r in rows) / max(1, len(rows))
+        # UTM-like grids: northings are millions, eastings hundreds of thousands
+        by_values = "EN" if b > 1_000_000 > a else "NE" if a > 1_000_000 > b else None
+        by_header = _header_order(header)
+        order = by_header or by_values or "NE"
+        sure = bool(by_header or by_values) and not (by_header and by_values and by_header != by_values)
+    if report is not None:
+        report.update(unread=unread, sure=sure)
     points = []
     for k, (name, (v1, v2, z), desc) in enumerate(rows):
         n, e = (v1, v2) if order == "NE" else (v2, v1)
@@ -193,16 +215,10 @@ def read_rw5(text):
     return points
 
 
-def read_points(path, fmt=0):
+def read_points(path, fmt=0, report=None):
     with open(path, "rb") as f:
         data = f.read()
-    text = None
-    for enc in ("utf-8-sig", "cp1256", "latin-1"):
-        try:
-            text = data.decode(enc)
-            break
-        except UnicodeDecodeError:
-            continue
+    text = rv.decode_text(data).text or ""
     ext = os.path.splitext(path)[1].lower()
     if fmt == 0:
         head = text.lstrip()[:200]
@@ -218,7 +234,7 @@ def read_points(path, fmt=0):
         return read_gsi(text), "GSI"
     if fmt == 5:
         return read_rw5(text), "RW5"
-    pts, order = read_delimited(text, {1: "NE", 2: "EN"}.get(fmt))
+    pts, order = read_delimited(text, {1: "NE", 2: "EN"}.get(fmt), report)
     return pts, "PNEZD" if order == "NE" else "PENZD"
 
 
@@ -240,8 +256,8 @@ def read_code_library(path):
         rows = [["" if c is None else str(c) for c in r] for r in ws.iter_rows(values_only=True)]
         wb.close()
     else:
-        with open(path, encoding="utf-8-sig", errors="replace") as f:
-            text = f.read()
+        with open(path, "rb") as f:
+            text = rv.decode_text(f.read()).text or ""
         try:
             delim = csv.Sniffer().sniff(text[:2048], delimiters=",;\t|").delimiter
         except csv.Error:
@@ -418,13 +434,24 @@ class FieldToFinish(BiruniAlgorithm):
         path = self.parameterAsFile(parameters, self.INPUT, context)
         if not path or not os.path.exists(path):
             raise QgsProcessingException(tr("Choose the survey point file."))
+        read = {}
         try:
-            points, kind = read_points(path, self.parameterAsEnum(parameters, self.FORMAT, context))
+            points, kind = read_points(path, self.parameterAsEnum(parameters, self.FORMAT, context), read)
         except (ET.ParseError, safe_files.UnsafeFile) as e:
             raise QgsProcessingException(tr("The XML file could not be read: {e}").format(e=e))
         if not points:
             raise QgsProcessingException(tr("No survey points were found in this file."))
         feedback.pushInfo(tr("{n} points read ({f}).").format(n=len(points), f=kind))
+        if "sure" in read:          # delimited text: say which column is which
+            east, north = (2, 3) if kind == "PENZD" else (3, 2)
+            feedback.pushInfo(tr("Column {e} was read as easting and column {n} as northing.").format(e=east, n=north))
+            if not read["sure"]:
+                feedback.pushWarning(tr("The file does not say clearly which column is the easting. Check the points "
+                                        "on the map; if they are wrong, choose the order in Format and run again."))
+            if read["unread"]:
+                listed = ", ".join(map(str, read["unread"][:20])) + ("…" if len(read["unread"]) > 20 else "")
+                feedback.pushWarning(tr("{n} lines could not be read and were left out: {rows}").format(
+                    n=len(read["unread"]), rows=listed))
         lib_path = self.parameterAsFile(parameters, self.CODES, context)
         library = read_code_library(lib_path) if lib_path else {}
         crs = self.parameterAsCrs(parameters, self.CRS, context)

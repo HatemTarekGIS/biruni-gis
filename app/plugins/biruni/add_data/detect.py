@@ -18,8 +18,12 @@ An item:
 """
 import contextlib
 import csv
+import hashlib
+import io
 import os
 import re
+
+from .. import read_values as rv
 
 PROJECT_EXT = {".qgz", ".qgs"}
 TEXT_TABLE_EXT = {".csv", ".tsv", ".txt", ".tab_csv", ".psv"}
@@ -480,17 +484,10 @@ def _read_text(path):
             raw = f.read(SNIFF_BYTES)
     except OSError:
         return None, ""
-    if b"\0" in raw[:4096]:
+    decoded = rv.decode_text(raw, truncated=len(raw) == SNIFF_BYTES)    # the cut may be inside a letter
+    if decoded.text is None:
         return None, ""  # binary
-    for enc in ("utf-8-sig", "cp1256", "latin-1"):
-        try:
-            text = raw.decode(enc)
-        except UnicodeDecodeError:
-            continue
-        if len(raw) == SNIFF_BYTES and "\n" in text:  # drop the cut last line
-            text = text[: text.rfind("\n")]
-        return text, ("UTF-8" if enc == "utf-8-sig" else "windows-1256" if enc == "cp1256" else "ISO-8859-1")
-    return None, ""
+    return decoded.text, rv.encoding_label(decoded.encoding)
 
 
 def sniff_table(path):
@@ -559,7 +556,59 @@ def sniff_table(path):
                     first = _WKT_VALUE.match(vals[0])
                     found["wkt_type"] = (first.group(3) or "").upper() if first else ""
                     break
+    # the engine's reader knows neither Arabic digits in coordinates nor UTF-16: a converted copy is added
+    found["convert"] = enc == "UTF-16" or any(
+        _not_latin(v) for name in (found["x"], found["y"]) if name for v in column(header.index(name)))
     return found
+
+
+def _not_latin(cell):
+    return "٫" in cell or rv.clean(cell) != cell.strip()
+
+
+def converted_table(path, info):
+    """(bytes of a UTF-8 copy with the coordinates in Latin digits, numbers of the lines whose coordinates cannot be
+    read, data rows). Every other column is copied as written."""
+    with open(path, "rb") as f:
+        text = rv.decode_text(f.read()).text or ""
+    reader = csv.reader(io.StringIO(text, newline=""), delimiter=info["delimiter"])
+    out = io.StringIO()
+    writer = csv.writer(out, delimiter=info["delimiter"])
+    header, columns, unread, rows = None, [], [], 0
+    for row in reader:
+        if not any(c.strip() for c in row):
+            continue
+        if header is None:
+            header = [h.strip() for h in row]
+            columns = [header.index(n) for n in (info["x"], info["y"]) if n]
+        else:
+            rows += 1
+            for i in columns:
+                cell = row[i] if i < len(row) else ""
+                n = rv.parse_number(cell) if _not_latin(cell) else _number(cell)
+                if n is None:
+                    if reader.line_num not in unread:
+                        unread.append(reader.line_num)
+                elif _not_latin(cell):
+                    row[i] = repr(n)
+        writer.writerow(row)
+    return out.getvalue().encode("utf-8"), unread, rows
+
+
+def converted_uri(item):
+    """Write the converted copy of an item's table into the user's profile and return its provider address. The name
+    holds a digest of the content, so a copy a layer already uses is never written over."""
+    from qgis.core import QgsApplication
+
+    from ..safe_write import write_small
+
+    data = converted_table(item["path"], item["convert"])[0]
+    folder = os.path.join(QgsApplication.qgisSettingsDirPath(), "biruni", "converted_tables")
+    os.makedirs(folder, exist_ok=True)
+    copy = os.path.join(folder, f"{stem_of(item['path'])}_{hashlib.sha256(data).hexdigest()[:10]}.csv")
+    if not os.path.exists(copy):
+        write_small(copy, data)
+    return delimited_uri(copy, {**item["convert"], "encoding": "UTF-8"}, item.get("crs", ""))
 
 
 def delimited_uri(path, info, crs=""):
@@ -614,6 +663,13 @@ def detect_text_table(source, path, project_crs=""):
         it.update(kind="table")
     it["uri"] = delimited_uri(path, info, crs)
     it["columns"] = len(info["header"])
+    if info["convert"]:
+        try:
+            _data, unread, rows = converted_table(path, info)
+        except (OSError, csv.Error):
+            it.update(readable=False, checked=False, kind="unknown")
+            return [it]
+        it.update(convert=info, unread=unread, count=rows - len(unread))
     return [it]
 
 
