@@ -81,7 +81,10 @@ check(QgsApplication.nullRepresentation() == changed["look.null_word"], "memory 
 # the project rows, and a restore point of another project leaves this one alone
 project_rows = [r for r in rows() if r.scope == model.PROJECT]
 office_file.reset(project_rows)
-check(all(store.same(r.store.read().value, r.store.default()) for r in project_rows), "project rows reset")
+left = [r.id for r in project_rows if not store.same(r.store.read().value, r.store.default())]
+# these two have no default on purpose: nobody can say what the system of an open project "should" be
+check(set(left) <= {"project.crs", "project.topological"}, f"project rows reset: {left}")
+check(all(registry.row(i).store.default() is None for i in left), "only rows without a default are left")
 office_file.undo_last()
 check(values() == changed, "and undone")
 office_file.reset(project_rows)
