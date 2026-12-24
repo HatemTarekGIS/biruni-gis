@@ -5,6 +5,7 @@ import os
 
 from qgis.core import (Qgis, QgsMapLayer, QgsProcessingContext, QgsProcessingFeatureSourceDefinition,
                        QgsProcessingParameterDefinition, QgsProcessingUtils, QgsProject, QgsProperty)
+from qgis.PyQt.QtWidgets import QApplication
 
 from ..i18n import tr
 from ..toolbox_catalog import LABELS
@@ -16,7 +17,8 @@ LAYER_TYPES = ("source", "vector", "layer", "raster", "multilayer", "pointcloud"
 def bar_text(text):
     """Text for the engine's message bar, which reads its text as HTML: a layer called "a < b" would be cut there and
     a name holding markup would be drawn as markup."""
-    return f"<span>{html.escape(str(text))}</span>"
+    mark = "\u200f" if QApplication.isRightToLeft() else ""      # a line that begins with a Latin name reads from the right
+    return f"<span>{mark}{html.escape(str(text))}</span>"
 
 
 def tool_name(alg):
