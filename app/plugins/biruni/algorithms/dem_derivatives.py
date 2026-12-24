@@ -210,6 +210,8 @@ def _dem_process(dem_path, out_path, mode, feedback, lo, hi, **options):
             out.GetRasterBand(1).WriteArray(band.ReadAsArray(0, y0 - top, w, y1 - y0), 0, y0)
             res = part = None
             if progress is not None and not progress(y1 / h, None, None):
+                out = None
+                gdal.Unlink(out_path)          # half a raster would pass for a whole one
                 return None
         out = ds = None
     return notes
