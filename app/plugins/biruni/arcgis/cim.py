@@ -698,8 +698,11 @@ class Converter:
         for lc, s in built:
             rule = QgsRuleBasedLabeling.Rule(s)
             rule.setDescription(lc.get("name") or "")
-            if lc.get("whereClause"):
-                rule.setFilterExpression(lc["whereClause"])
+            where = _BRACKET_FIELD.sub(r'"\1"', lc.get("whereClause") or "")
+            if where:
+                rule.setFilterExpression(where)
+                if QgsExpression(where).hasParserError():
+                    self.warn(tr("a label class filter could not be translated: check which features are labelled"))
             root.appendChild(rule)
         return QgsRuleBasedLabeling(root)
 

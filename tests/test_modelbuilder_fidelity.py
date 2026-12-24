@@ -212,5 +212,28 @@ conv = convert("sql", [FEATURES, OUT], [step(
     out_feature_class=el("9", "out"))])
 check(any("check the converted expression" in n for n in notes(conv)), "SQL that does not parse is flagged")
 
+# ---- the readiness scan judges a toolbox by what its import will do ----------
+from biruni.migrate import scanner  # noqa: E402
+
+select("CONTAINS", "", "INVERT")  # every tool is a known one, but this step cannot be converted
+item = scanner.analyse_toolbox(os.path.join(tmp, "sel.atbx"))
+check(item.status == "needs" and item.counts["converted_steps"] == 0, f"not 100%: {item.status} {item.note}")
+select("WITHIN_A_DISTANCE", "100 Meters", "")
+item = scanner.analyse_toolbox(os.path.join(tmp, "sel.atbx"))
+check(item.status == "changes" and item.counts["converted_steps"] == 1,
+      f"converted with notes is 'works with changes', not 100%: {item.status}")
+
+# ---- a label class filter written for ArcGIS ---------------------------------
+from biruni.arcgis.cim import Converter  # noqa: E402
+
+classes = [{"expression": "$feature.name", "expressionEngine": "Arcade", "whereClause": "[a] > 1"}]
+conv_ = Converter()
+labels = conv_.labeling(classes, parcels.geometryType())  # kept: the rules live inside it
+rule = labels.rootRule().children()[0]
+check(rule.filterExpression() == '"a" > 1' and not conv_.warnings, f"[field] filter translated: {rule.filterExpression()}")
+classes[0]["whereClause"] = "d > date '2020-01-01'"
+conv_.labeling(classes, parcels.geometryType())
+check(any("filter" in w for w in conv_.warnings), "a filter that cannot be read is named")
+
 print("FAILED: %d" % len(failures) if failures else "ALL PASS")
 sys.exit(1 if failures else 0)
