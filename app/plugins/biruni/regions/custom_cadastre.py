@@ -199,24 +199,10 @@ def _arcgis_connection(svc):
 
 
 def _esri_geom_to_qgs(g):
-    """Convert an Esri JSON geometry (rings/paths/x,y) to a QgsGeometry."""
-    if not isinstance(g, dict):
-        return QgsGeometry()
-    if "rings" in g and g["rings"]:
-        rings = []
-        for ring in g["rings"]:
-            pts = ",".join(f"{p[0]} {p[1]}" for p in ring)
-            rings.append(f"({pts})")
-        return QgsGeometry.fromWkt(f"POLYGON({','.join(rings)})")
-    if "x" in g and "y" in g:
-        return QgsGeometry.fromPointXY(QgsPointXY(float(g["x"]), float(g["y"])))
-    if "paths" in g and g["paths"]:
-        paths = []
-        for path in g["paths"]:
-            pts = ",".join(f"{p[0]} {p[1]}" for p in path)
-            paths.append(f"({pts})")
-        return QgsGeometry.fromWkt(f"MULTILINESTRING({','.join(paths)})")
-    return QgsGeometry()
+    """Convert an Esri JSON geometry to a QgsGeometry: parts, holes and curves as the server means them."""
+    from ..arcgis_services.offline import esri_to_qgs
+
+    return esri_to_qgs(g)
 
 
 def parse_arcgis_response(body):

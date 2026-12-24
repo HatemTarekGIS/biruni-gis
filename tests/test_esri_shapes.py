@@ -50,6 +50,15 @@ except ValueError as ex:
 many = [ring(i * 3, 0, 2) for i in range(4000)]
 check(offline.esri_to_qgs({"rings": many}).area() == 16000, "4,000 parts")
 
+try:    # the cadastre lookup that answers with these shapes (regions/custom_cadastre.py)
+    from biruni.regions.custom_cadastre import parse_arcgis_response
+
+    (g, _a), = parse_arcgis_response({"features": [{"attributes": {}, "geometry": {"rings": [ring(0, 0, 10),
+                                                                                             ring(20, 0, 10)]}}]})
+    check(g.isGeosValid() and g.area() == 200, f"a signed-in service's multipart parcel is valid: area {g.area()}")
+except Exception as ex:  # noqa: BLE001
+    check(False, f"cadastre lookup: {ex!r}")
+
 print()
 print("FAILED: %d" % len(failures) if failures else "ALL PASSED")
 sys.exit(1 if failures else 0)
