@@ -175,8 +175,7 @@ class BiruniPlugin(QObject):
     def _light_mode_at_start(self):
         from . import performance
 
-        if performance.is_on():
-            performance.apply_runtime(self, True)
+        performance.at_start(self)
 
     def _add_docks(self):
         """Panels added in 0.2; each is optional so one failing import never

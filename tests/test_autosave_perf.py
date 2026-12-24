@@ -3,6 +3,7 @@ r"""Tests for the four-colour map, the map sheet scale bars, autosave and light 
 Run:  engine\bin\python-qgis.bat tests\test_autosave_perf.py
 """
 import datetime as dt
+import json
 import os
 import sys
 import tempfile
@@ -306,18 +307,60 @@ saver.uninstall()
 
 # ---- light mode --------------------------------------------------------------------
 s = QgsSettings()
-s.setValue("qgis/map_update_interval", 333)
-s.remove("qgis/enable_anti_aliasing")
+s.setValue("qgis/map-update-interval", 333)
+s.remove("qgis/enable-anti-aliasing")
 keys = list(performance.light_settings())
 before = {k: (s.contains(k), s.value(k)) for k in keys}
 performance.apply(None, True)
-check(performance.is_on() and s.value("qgis/enable_anti_aliasing", type=bool) is False and
-      s.value("qgis/map_update_interval", type=int) == 500, "light mode applied")
+check(performance.is_on() and s.value("qgis/enable-anti-aliasing", type=bool) is False and
+      s.value("qgis/map-update-interval", type=int) == 500, "light mode applied")
 performance.apply(None, True)  # twice: the user's own values are still the ones kept
 performance.apply(None, False)
 after = {k: (s.contains(k), s.value(k)) for k in keys}
 check(after == before and not performance.is_on(), "light mode off restores every setting exactly")
-check(not s.contains("qgis/enable_anti_aliasing"), "a setting that did not exist is removed again")
+check(not s.contains("qgis/enable-anti-aliasing"), "a setting that did not exist is removed again")
+
+# every name is one the engine reads: a name it does not know was moved at the next start and never put back
+from qgis.core import QgsSettingsTree  # noqa: E402
+
+
+def declared(key):
+    node = QgsSettingsTree.treeRoot()
+    *path, name = key.split("/")
+    for part in path:
+        node = node.childNode(part) if node is not None else None
+    return node is not None and node.childSetting(name) is not None
+
+
+plain = {"qgis/parallel_rendering", "qgis/max_threads", "map-tips/enabled"}      # the last: declared by the full program
+check(all(declared(k) for k in keys if k not in plain), f"names the engine reads {[k for k in keys if not declared(k)]}")
+
+# turned on by 0.8.0, moved to the new names by the engine at a restart, turned off now
+OLD = {old: [False, None, v] for old, v in (("qgis/enable_anti_aliasing", False), ("qgis/map_update_interval", 500),
+                                            ("qgis/monitorDirectoriesInBrowser", False), ("qgis/scanZipInBrowser2", "no"),
+                                            ("qgis/enableMapTips", False), ("qgis/simplifyMaxScale", 1.0))}
+MOVED = {"qgis/enable-anti-aliasing": "false", "qgis/map-update-interval": "500",
+         "qgis/monitor-directories-in-browser": "false", "qgis/scan-zip-in-browser": "no"}
+for k, v in MOVED.items():
+    s.setValue(k, v)
+s.setValue("qgis/simplifyMaxScale", "1")
+s.setValue(performance.SAVED_KEY, json.dumps(OLD))
+s.setValue(performance.ON_KEY, True)
+performance.apply(None, False)
+check(not [k for k in (*MOVED, "qgis/simplifyMaxScale") if s.contains(k)], "what 0.8.0 had set is taken out after a restart")
+
+# left light for good by 0.8.0: repaired once, and only when nothing was chosen by the user
+for own, repaired in (({}, True), ({"qgis/map-update-interval": 400}, False)):
+    s.remove(performance.REPAIRED_KEY)
+    for k, v in {**MOVED, **own}.items():
+        s.setValue(k, v)
+    check(performance.repair_left_light() is repaired and
+          [k for k in MOVED if s.contains(k)] == ([] if repaired else list(MOVED)), f"left light: repaired {repaired}")
+s.remove("qgis/map-update-interval")
+s.setValue("qgis/map-update-interval", 500)
+check(performance.repair_left_light() is False and s.contains("qgis/enable-anti-aliasing"), "only once per computer")
+for k in MOVED:
+    s.remove(k)
 
 shp = os.path.join(TMP, "roads.shp")
 roads = QgsVectorLayer("LineString?crs=EPSG:32637&field=n:integer", "roads", "memory")
