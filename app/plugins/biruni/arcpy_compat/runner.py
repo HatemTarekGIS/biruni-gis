@@ -66,6 +66,7 @@ class ScriptCancelled(BaseException):
 def run_script(path, args=None, on_message=None, on_progress=None, workspace=None, cancel_check=None):
     """Execute an arcpy script. Returns {"ok", "error", "outputs", "created", "messages", "python2"}."""
     from . import data as D
+    from . import mp
     from . import install, is_installed, uninstall
 
     path = os.path.abspath(path)
@@ -103,6 +104,7 @@ def run_script(path, args=None, on_message=None, on_progress=None, workspace=Non
     if workspace:
         _base.env.workspace = workspace
     D.LAYERS.clear()
+    mp.forget_empty_selections()
     del _base.CREATED[:]
     _base.set_script_parameters(args)
     _base.add_handler(emit)

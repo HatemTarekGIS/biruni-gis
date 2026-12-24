@@ -27,11 +27,14 @@ def raster_path(value):
             if os.path.exists(p + ext):
                 return p + ext
         fail(732, f"Input raster: Dataset {value} does not exist or is not supported")
+    D.register_input(p)
     return p
 
 
 class Raster:
     """arcpy.Raster: a raster dataset that also supports map algebra (+ - * / > < & | ~ ...)."""
+
+    _from = frozenset()  # the files this raster's values come from: save() never writes over one
 
     def __init__(self, inRaster, is_multidimensional=False):  # noqa: N803
         if isinstance(inRaster, Raster):
@@ -40,6 +43,7 @@ class Raster:
         if isinstance(inRaster, (list, tuple)):
             unsupported("sa.Raster of a raster list")
         self._path = raster_path(inRaster)
+        self._from = frozenset([self._path])
         ds = gdal.Open(self._path)
         if ds is None:
             fail(732, f"Input raster: Dataset {inRaster} does not exist or is not supported")
@@ -54,8 +58,9 @@ class Raster:
         self._temp = False
 
     @classmethod
-    def _from_array(cls, arr, gt, wkt):
+    def _from_array(cls, arr, gt, wkt, *parents):
         r = cls.__new__(cls)
+        r._from = frozenset().union(*(p._from for p in parents if isinstance(p, Raster)))
         r._path = None
         r._gt = tuple(gt)
         r._wkt = wkt
@@ -122,6 +127,7 @@ class Raster:
             ws = env.workspace or env.scratchFolder
             name = os.path.join(ws if not str(ws).lower().endswith(".gdb") else env.scratchFolder,
                                 "raster_out.tif")
+        D.refuse_input(D.parse(name, "raster"), self._from)
         ref = D.check_output(name, "raster")
         if ref.kind != "raster":
             unsupported("sa.Raster.save to a geodatabase", "Save rasters as .tif files in a folder.")
@@ -260,6 +266,8 @@ class Raster:
         return np.ma.masked_equal(a, _F_NODATA)
 
     def _op(self, other, fn, cast_bool=False, reverse=False):
+        if not isinstance(other, (Raster, int, float, np.integer, np.floating, bool)):
+            other = Raster(other)
         a = self._read()
         b = self._aligned(other)
         with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
@@ -267,7 +275,7 @@ class Raster:
         res = np.ma.masked_invalid(res) if res.dtype.kind == "f" else res
         if cast_bool:
             res = res.astype(np.int32)
-        return Raster._from_array(res, self._gt, self._wkt)
+        return Raster._from_array(res, self._gt, self._wkt, self, other)
 
     def __add__(self, o):
         return self._op(o, np.ma.add)
@@ -306,13 +314,13 @@ class Raster:
         return self._op(o, lambda x, y: np.ma.power(np.ma.asarray(x, dtype=float), y), reverse=True)
 
     def __neg__(self):
-        return Raster._from_array(-self._read(), self._gt, self._wkt)
+        return Raster._from_array(-self._read(), self._gt, self._wkt, self)
 
     def __pos__(self):
         return self
 
     def __abs__(self):
-        return Raster._from_array(np.ma.abs(self._read()), self._gt, self._wkt)
+        return Raster._from_array(np.ma.abs(self._read()), self._gt, self._wkt, self)
 
     def __gt__(self, o):
         return self._op(o, np.ma.greater, True)
@@ -346,7 +354,7 @@ class Raster:
         return self._op(o, lambda x, y: np.ma.logical_xor(x != 0, np.ma.asarray(y) != 0), True)
 
     def __invert__(self):
-        return Raster._from_array((self._read() == 0).astype(np.int32), self._gt, self._wkt)
+        return Raster._from_array((self._read() == 0).astype(np.int32), self._gt, self._wkt, self)
 
     __hash__ = object.__hash__
 
@@ -359,7 +367,7 @@ def _unary(value, fn):
     r = _r(value)
     with np.errstate(divide="ignore", invalid="ignore"):
         res = fn(np.ma.asarray(r._read(), dtype=float))
-    return Raster._from_array(np.ma.masked_invalid(res), r._gt, r._wkt)
+    return Raster._from_array(np.ma.masked_invalid(res), r._gt, r._wkt, r)
 
 
 def Abs(in_raster_or_constant):  # noqa: N802
@@ -445,7 +453,7 @@ def Divide(a, b):  # noqa: N802
 def IsNull(in_raster):  # noqa: N802
     r = _r(in_raster)
     a = r._read()
-    return Raster._from_array(np.ma.array(np.ma.getmaskarray(a).astype(np.int32)), r._gt, r._wkt)
+    return Raster._from_array(np.ma.array(np.ma.getmaskarray(a).astype(np.int32)), r._gt, r._wkt, r)
 
 
 def _where(raster, where_clause):
@@ -478,6 +486,8 @@ def Con(in_conditional_raster_or_constant, in_true_raster_or_constant, in_false_
         where_clause=None):
     cond_r = _r(in_conditional_raster_or_constant)
     cond = _where(cond_r, where_clause)
+    parents = [cond_r] + [_r(v) for v in (in_true_raster_or_constant, in_false_raster_or_constant)
+                          if v is not None and not isinstance(v, (int, float))]
     t = _value(in_true_raster_or_constant, cond_r)
     f = _value(in_false_raster_or_constant, cond_r)
     shape = cond_r._shape
@@ -491,7 +501,7 @@ def Con(in_conditional_raster_or_constant, in_true_raster_or_constant, in_false_
     if all(isinstance(x, (int, np.integer)) or (isinstance(x, np.ndarray) and x.dtype.kind in "iu")
            for x in (t, f) if x is not None):
         out = out.astype(np.int32)
-    return Raster._from_array(out, cond_r._gt, cond_r._wkt)
+    return Raster._from_array(out, cond_r._gt, cond_r._wkt, *parents)
 
 
 def SetNull(in_conditional_raster, in_false_raster_or_constant, where_clause=None):  # noqa: N802
@@ -500,7 +510,9 @@ def SetNull(in_conditional_raster, in_false_raster_or_constant, where_clause=Non
     f = _value(in_false_raster_or_constant, cond_r)
     fv = np.ma.asarray(np.broadcast_to(f, cond_r._shape)).copy() if np.isscalar(f) else f.copy()
     out = np.ma.array(fv, mask=cond | np.ma.getmaskarray(fv))
-    return Raster._from_array(out, cond_r._gt, cond_r._wkt)
+    other = in_false_raster_or_constant
+    parents = [cond_r] if isinstance(other, (int, float)) else [cond_r, _r(other)]
+    return Raster._from_array(out, cond_r._gt, cond_r._wkt, *parents)
 
 
 class RemapValue:
@@ -543,7 +555,7 @@ def Reclassify(in_raster, reclass_field, remap, missing_values="DATA"):  # noqa:
     if str(missing_values).upper() == "DATA":
         keep = ~done & ~np.ma.getmaskarray(a)
         out[keep] = np.ma.filled(a, 0)[keep].astype(np.int32)
-    return Raster._from_array(out, r._gt, r._wkt)
+    return Raster._from_array(out, r._gt, r._wkt, r)
 
 
 def _dem(in_raster, mode, **kw):
@@ -559,7 +571,9 @@ def _dem(in_raster, mode, **kw):
     a = b.ReadAsArray().astype(np.float32)
     nd = b.GetNoDataValue()
     mask = (a == nd) if nd is not None else np.zeros(a.shape, bool)
-    return Raster._from_array(np.ma.array(a, mask=mask), ds.GetGeoTransform(), ds.GetProjection()), src
+    result = Raster._from_array(np.ma.array(a, mask=mask), ds.GetGeoTransform(), ds.GetProjection())
+    result._from = in_raster._from if isinstance(in_raster, Raster) else frozenset([path])
+    return result, src
 
 
 def Slope(in_raster, output_measurement="DEGREE", z_factor=1, method="PLANAR", z_unit="METER",  # noqa: N802
@@ -584,7 +598,7 @@ def Aspect(in_raster, method="PLANAR", z_unit="METER", project_geodesic_azimuths
     flat = np.ma.getmaskarray(a) & ~np.ma.getmaskarray(src_a)
     out = np.ma.array(np.ma.filled(a, -1.0), mask=np.ma.getmaskarray(src_a))
     out[flat] = -1.0
-    return Raster._from_array(out, r._gt, r._wkt)
+    return Raster._from_array(out, r._gt, r._wkt, r)
 
 
 def Hillshade(in_raster, azimuth=315, altitude=45, model_shadows="NO_SHADOWS", z_factor=1):  # noqa: N802
@@ -617,14 +631,14 @@ def ExtractByMask(in_raster, in_mask_data, extraction_area="INSIDE", analysis_ex
         inside = ~inside
     a = r._read()
     out = np.ma.array(a.data.copy(), mask=np.ma.getmaskarray(a) | ~inside)
-    return Raster._from_array(out, r._gt, r._wkt)
+    return Raster._from_array(out, r._gt, r._wkt, r)
 
 
 def ExtractByAttributes(in_raster, where_clause):  # noqa: N802
     r = _r(in_raster)
     cond = np.ma.filled(_where(r, where_clause), False).astype(bool)
     a = r._read()
-    return Raster._from_array(np.ma.array(a.data.copy(), mask=np.ma.getmaskarray(a) | ~cond), r._gt, r._wkt)
+    return Raster._from_array(np.ma.array(a.data.copy(), mask=np.ma.getmaskarray(a) | ~cond), r._gt, r._wkt, r)
 
 
 def CellStatistics(in_rasters_or_constants, statistics_type="MEAN", ignore_nodata="DATA",  # noqa: N802
@@ -643,7 +657,8 @@ def CellStatistics(in_rasters_or_constants, statistics_type="MEAN", ignore_nodat
         unsupported(f"sa.CellStatistics {statistics_type}")
     if str(ignore_nodata).upper() == "NODATA":
         stack = np.ma.array(stack, mask=np.broadcast_to(np.ma.getmaskarray(stack).any(axis=0), stack.shape))
-    return Raster._from_array(fn(stack, axis=0), ref._gt, ref._wkt)
+    parents = [_r(x) for x in items if not isinstance(x, (int, float))]
+    return Raster._from_array(fn(stack, axis=0), ref._gt, ref._wkt, *parents)
 
 
 def RasterToNumPyArray(in_raster, lower_left_corner=None, ncols=None, nrows=None,  # noqa: N802

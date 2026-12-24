@@ -604,8 +604,10 @@ names_mp = [lyr.name for lyr in m.listLayers()]
 added.definitionQuery = "ZONE = 'B'"
 check("parcels" in names_mp and "dem" in names_mp and added.isFeatureLayer and
       arcpy.management.GetCount(added)[0] == "4", "arcpy.mp CURRENT project: layers, definition query used by tools")
-added.setSelectionSet([3, 4])
+added.setSelectionSet([2, 3])
 check(arcpy.management.GetCount(m.listLayers("parcels")[0])[0] == "2", "map layer selection honoured by tools")
+added.setSelectionSet([3, 4])  # 4 is outside the definition query
+check(arcpy.management.GetCount(added)[0] == "1", "a selection never reaches past the definition query")
 try:
     arcpy.mp.ArcGISProject(os.path.join(DATA, "x.aprx"))
     aprx_err = ""

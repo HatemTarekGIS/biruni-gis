@@ -4,7 +4,12 @@ The engine is only imported when these objects are used, so the rest of the shim
 import fnmatch
 import os
 
-from ._base import missing_callable, unsupported
+from ..i18n import tr
+from ._base import fail, missing_callable, unsupported
+
+# Map layers whose last selection matched nothing. The map itself cannot tell that from "no selection", and a tool
+# must not: an empty selection is never "all rows". Any later selection change of the layer drops the mark.
+_EMPTY = {}  # layer id -> the slot watching it
 
 
 def _qgis():
@@ -14,6 +19,64 @@ def _qgis():
 
 def _match(name, wildcard):
     return not wildcard or fnmatch.fnmatch(name.lower(), str(wildcard).lower())
+
+
+def _forget(qlayer):
+    slot = _EMPTY.pop(qlayer.id(), None)
+    if slot is not None:
+        try:
+            qlayer.selectionChanged.disconnect(slot)
+        except (TypeError, RuntimeError):
+            pass
+
+
+def forget_empty_selections():
+    """A new script starts from what the map shows."""
+    project = _qgis().QgsProject.instance()
+    for layer_id in list(_EMPTY):
+        layer = project.mapLayer(layer_id)
+        if layer is not None:
+            _forget(layer)
+    _EMPTY.clear()
+
+
+def get_selection(qlayer):
+    """None = no selection, else the set of selected ids (empty when the last selection matched nothing)."""
+    ids = qlayer.selectedFeatureIds()
+    if ids:
+        return set(ids)
+    return set() if qlayer.id() in _EMPTY else None
+
+
+def set_selection(qlayer, ids):
+    _forget(qlayer)
+    if ids:
+        qlayer.selectByIds([int(i) for i in ids])
+        return
+    qlayer.removeSelection()
+    if ids is not None:
+        layer_id = qlayer.id()
+
+        def changed(*_args):
+            _EMPTY.pop(layer_id, None)
+        _EMPTY[layer_id] = changed
+        qlayer.selectionChanged.connect(changed)
+
+
+def reload_data(qlayer):
+    """Read the file again. The reload itself drops the selection, which would turn "these rows" into "all rows"."""
+    selection = get_selection(qlayer)
+    qlayer.dataProvider().reloadData()
+    set_selection(qlayer, selection)
+
+
+def set_definition_query(qlayer, value):
+    """A query the layer refuses is an error: carrying on would work on rows the script meant to leave out."""
+    selection = get_selection(qlayer)
+    accepted = qlayer.setSubsetString(value or "")
+    set_selection(qlayer, selection)  # a new query is no reason to forget which rows were chosen
+    if not accepted:
+        fail(358, tr("The definition query of {name} is not valid. Nothing was changed.").format(name=qlayer.name()))
 
 
 class Layer:
@@ -88,7 +151,7 @@ class Layer:
     @definitionQuery.setter
     def definitionQuery(self, value):  # noqa: N802
         if self.isFeatureLayer:
-            self._l.setSubsetString(value or "")
+            set_definition_query(self._l, value)
 
     @property
     def transparency(self):
@@ -126,24 +189,13 @@ class Layer:
         return _walk_layers(self._node, wildcard)
 
     def getSelectionSet(self):  # noqa: N802
-        if not self.isFeatureLayer:
-            return None
-        ids = self._l.selectedFeatureIds()
-        return set(ids) if ids else None
+        return get_selection(self._l) if self.isFeatureLayer else None
 
     def setSelectionSet(self, oidList=None, method="NEW"):  # noqa: N802,N803
         if not self.isFeatureLayer:
             return
-        m = str(method or "NEW").upper()
-        ids = list(oidList or [])
-        if m == "NEW":
-            self._l.selectByIds(ids)
-        elif m == "UNION":
-            self._l.selectByIds(ids, self._l.AddToSelection)
-        elif m == "REMOVE":
-            self._l.selectByIds(ids, self._l.RemoveFromSelection)
-        elif m == "INTERSECT":
-            self._l.selectByIds(ids, self._l.IntersectSelection)
+        from .data import combined_ids
+        set_selection(self._l, combined_ids(get_selection(self._l), oidList, method))
 
     def _tree_node(self):
         if self._node is not None:
@@ -153,23 +205,42 @@ class Layer:
         return _qgis().QgsProject.instance().layerTreeRoot().findLayer(self._l.id())
 
     def _as_feature_layer(self):
-        """For tools: the data behind this map layer with its filter and selection."""
+        """For tools: the data behind this map layer, seen through its filter and selection."""
         from . import data as D
-        ref = D.parse(self.dataSource)
-        lyr = D.FeatureLayer(self.name, ref, self.definitionQuery or None, not self.isFeatureLayer)
-        sel = self.getSelectionSet()
-        if sel is not None:
-            fids = set()
-            for fid in sel:
-                fids.add(int(fid))
-            lyr.selection = fids
-        return lyr
+        if not self.isFeatureLayer:
+            return D.FeatureLayer(self.name, D.parse(self), None, True)
+        return D.MapFeatureLayer(self._l, _file_ref(self._l))
 
     def __str__(self):
         return self.name
 
     def __repr__(self):
         return f"<Layer '{self.name}'>"
+
+
+def _file_ref(qlayer):
+    """The dataset a map layer reads, down to the table: never "the first table of the file"."""
+    from . import data as D
+    parts = {}
+    if qlayer.providerType() == "ogr":
+        parts = _qgis().QgsProviderRegistry.instance().decodeUri("ogr", qlayer.source()) or {}
+    path = parts.get("path")
+    if not path:
+        fail(732, tr("{name} is not read from a file, so scripts cannot work on it. Nothing was changed.").format(
+            name=qlayer.name()))
+    name, number = parts.get("layerName"), parts.get("layerId")
+    ext = os.path.splitext(path)[1].lower()
+    database = ext in D.GDB_EXT + D.GPKG_EXT + D.EXCEL_EXT
+    if not name and (database or (number is not None and int(number) > 0)):
+        ds = D._open_raw(path, False)
+        layer = ds.GetLayer(max(0, int(number or 0))) if ds is not None else None
+        name = layer.GetName() if layer is not None else None
+    if database and name:
+        return D.parse(os.path.join(path, name))
+    ref = D.parse(path)
+    if name and ref.kind == "file":
+        ref.name = name
+    return ref
 
 
 def _walk_layers(group, wildcard=None):
@@ -246,7 +317,7 @@ class Map:
     def clearSelection(self):  # noqa: N802
         for lyr in self.listLayers():
             if lyr.isFeatureLayer:
-                lyr._l.removeSelection()
+                set_selection(lyr._l, None)
 
     def __repr__(self):
         return f"<Map '{self.name}'>"

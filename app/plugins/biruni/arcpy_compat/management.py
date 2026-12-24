@@ -6,6 +6,7 @@ import shutil
 
 from osgeo import gdal, ogr, osr
 
+from ..i18n import tr
 from . import _ops as O
 from . import data as D
 from . import geometry as G
@@ -42,8 +43,6 @@ def _out_path(out):
 @tool("management.GetCount")
 def GetCount(in_rows):  # noqa: N802
     src = D.Source(in_rows)
-    if src.layer is not None and src.layer.selection is not None:
-        return str(len(src.layer.selection))
     if src.layer is None:
         ds, lyr = D.open_layer(src.ref)
         return str(lyr.GetFeatureCount())
@@ -57,8 +56,12 @@ def _make_layer(in_features, out_layer, where_clause, is_table):
         where = f"({src.layer.where}) AND ({where})" if where else src.layer.where
     name = str(out_layer)
     lyr = D.FeatureLayer(name, src.ref, where, is_table)
-    if src.layer is not None and src.layer.selection is not None:
-        lyr.selection = set(src.layer.selection)
+    if src.layer is not None:
+        # the new layer is made of the rows the input layer shows: its selection, when there is one, included
+        only, sel = src.layer.restriction(), src.layer.selection
+        if sel is not None:
+            only = set(sel) if only is None else only & sel
+        lyr.only = only
     if where:
         ds, ol = D.open_layer(src.ref)
         if ol.SetAttributeFilter(D.sql_where(where, ol, src.ref)) != 0:
@@ -81,9 +84,6 @@ def _ensure_layer(value):
     lyr = D.as_layer(value)
     if lyr is not None:
         return lyr
-    from . import mp
-    if isinstance(value, mp.Layer):
-        return value._as_feature_layer()
     src = D.Source(value)
     name = src.ref.base_name
     lyr = D.FeatureLayer(name, src.ref)
@@ -92,13 +92,8 @@ def _ensure_layer(value):
 
 
 def _scan_fids(lyr, where=None):
-    ds, ol = D.open_layer(lyr.ref)
-    clauses = [c for c in (lyr.where, where) if c]
-    if clauses:
-        sql = " AND ".join(f"({D.sql_where(c, ol, lyr.ref)})" for c in clauses)
-        if ol.SetAttributeFilter(sql) != 0:
-            fail(358, f"The SQL expression is invalid: {sql}")
-    return {f.GetFID() for f in ol}
+    """The rows of the layer matching ``where``, selected or not."""
+    return {f.GetFID() for f in D.Source(lyr).features(where, selected=False)}
 
 
 def _combine(lyr, hits, selection_type):
@@ -180,11 +175,8 @@ def SelectLayerByLocation(in_layer, overlap_type="INTERSECT", select_features=No
         d = d or 0.0
         test = _relation_test(overlap_type, d)
         idx = O.Index([(i, g) for i, (_fid, g, _v) in enumerate(sel["rows"])])
-        ds, ol = D.open_layer(lyr.ref)
-        if lyr.where:
-            ol.SetAttributeFilter(D.sql_where(lyr.where, ol, lyr.ref))
         everything = set()
-        for f in ol:
+        for f in src.features(selected=False):
             fid = f.GetFID()
             everything.add(fid)
             g = f.GetGeometryRef()
@@ -303,13 +295,25 @@ def CreateFolder(out_folder_path, out_name):  # noqa: N802
 
 @tool("management.Delete")
 def Delete(in_data, data_type=None):  # noqa: N802
+    from . import mp
+    layers, refs = [], []
     for item in _inputs(in_data):
-        if isinstance(item, D.FeatureLayer) or (isinstance(item, str) and item in D.LAYERS):
-            D.LAYERS.pop(str(item), None)
+        item = D._unwrap(item)
+        script_layer = item in D.LAYERS if isinstance(item, str) else \
+            isinstance(item, D.FeatureLayer) and not isinstance(item, D.MapFeatureLayer)
+        if script_layer:
+            layers.append(str(item))
             continue
+        if isinstance(item, (mp.Layer, D.MapFeatureLayer)) or D.toc_layer(item) is not None:
+            fail(732, tr("Delete does not remove {name}: it is a layer of the map. To delete its data give the "
+                         "data's path. Nothing was changed.").format(name=getattr(item, "name", item)))
         ref = D.parse(item)
         if not D.exists_ref(ref):
             fail(732, f"Input Data Element: Dataset {item} does not exist or is not supported")
+        refs.append(ref)
+    for name in layers:
+        D.LAYERS.pop(name, None)
+    for ref in refs:
         D.delete_ref(ref)
     return "true"
 
@@ -361,14 +365,17 @@ def Copy(in_data, out_data, data_type=None, associated_data=None):  # noqa: N802
 def _delete_selected(in_rows):
     src = D.Source(in_rows)
     fids = src.fids()
-    ds, lyr = D.open_layer(src.ref, update=True)
+    ds, lyr = src.write()
     tx = src.ref.kind == "gpkg" and ds.StartTransaction() == 0
     for fid in fids:
         lyr.DeleteFeature(fid)
     if tx:
         ds.CommitTransaction()
     lyr.SyncToDisk()
-    if src.layer is not None:
+    ds = None
+    src.written(fids)
+    # the selected rows are gone with their selection; an empty selection stays, or a second call would delete all
+    if src.layer is not None and fids:
         src.layer.selection = None
     return src.ref.path if src.layer is None else src.layer
 
@@ -386,10 +393,17 @@ def DeleteRows(in_rows):  # noqa: N802
 @tool("management.TruncateTable")
 def TruncateTable(in_table):  # noqa: N802
     src = D.Source(in_table)
-    ds, lyr = D.open_layer(src.ref, update=True)
-    for fid in [f.GetFID() for f in lyr]:
+    layer = src.layer
+    if layer is not None and (layer.selection is not None or layer.definitionQuery or layer.restriction() is not None):
+        fail(1150, tr("Truncate Table removes every row, but {name} has a selection or a definition query. "
+                      "Use Delete Rows for those rows only. Nothing was changed.").format(name=layer.name))
+    ds, lyr = src.write()
+    fids = [f.GetFID() for f in lyr]
+    for fid in fids:
         lyr.DeleteFeature(fid)
     lyr.SyncToDisk()
+    ds = None
+    src.written(fids)
     return src.ref.path
 
 
@@ -399,16 +413,17 @@ def TruncateTable(in_table):  # noqa: N802
 def AddField(in_table, field_name, field_type, field_precision=None, field_scale=None, field_length=None,  # noqa: N802
              field_alias=None, field_is_nullable="NULLABLE", field_is_required="NON_REQUIRED", field_domain=None):
     src = D.Source(in_table)
-    ds, lyr = D.open_layer(src.ref, update=True)
+    ds, lyr = src.write()
     if D.field_index(lyr.GetLayerDefn(), field_name) >= 0:
         tool_warning(f"WARNING 000012: {field_name} already exists")
         return in_table if isinstance(in_table, str) else src.ref.path
     fd = D.make_defn(field_name, field_type, field_length, field_precision, field_scale, field_alias, src.ref)
     if str(field_is_nullable).upper() == "NON_NULLABLE":
         fd.SetNullable(False)
-    if lyr.CreateField(fd) != 0:
-        fail(210, f"Cannot add field {field_name} to {src.ref.path}")
+    _create_field(src, lyr, fd, field_name)
     lyr.SyncToDisk()
+    ds = None
+    src.written()
     return in_table if isinstance(in_table, str) else src.ref.path
 
 
@@ -423,22 +438,30 @@ def AddFields(in_table, field_description, template=None):  # noqa: N802
 @tool("management.DeleteField")
 def DeleteField(in_table, drop_field, method="DELETE_FIELDS"):  # noqa: N802
     src = D.Source(in_table)
-    ds, lyr = D.open_layer(src.ref, update=True)
-    defn = lyr.GetLayerDefn()
+    how = str(method or "DELETE_FIELDS").upper()
+    if how not in ("DELETE_FIELDS", "KEEP_FIELDS"):
+        fail(800, f"The value is not a member of DELETE_FIELDS | KEEP_FIELDS: {method}")
     names = [n.lower() for n in _names(drop_field)]
-    current = [defn.GetFieldDefn(i).GetName() for i in range(defn.GetFieldCount())]
-    if str(method or "").upper() == "KEEP_FIELDS":
+    if not names:
+        fail(735, "Drop Field: Value is required")
+    info = src.info()
+    current = [fd.GetName() for fd in info["fields"]]
+    # the object id, the shape and the measured columns may be named; they are never dropped here
+    system = {info["oid"].lower(), info["shape"].lower(), "fid", "oid", "objectid", "shape", "shape_area",
+              "shape_length"}
+    D.require_fields([n for n in names if n not in system], current)
+    ds, lyr = src.write()
+    if how == "KEEP_FIELDS":
         drop = [n for n in current if n.lower() not in names]
     else:
         drop = [n for n in current if n.lower() in names]
-        unknown = set(names) - {n.lower() for n in current} - {"shape_area", "shape_length"}
-        for u in unknown:
-            tool_warning(f"WARNING 000594: Field {u} does not exist")
     for n in drop:
         i = D.field_index(lyr.GetLayerDefn(), n)
         if i >= 0 and lyr.DeleteField(i) != 0:
             fail(210, f"Cannot delete field {n}")
     lyr.SyncToDisk()
+    ds = None
+    src.written()
     return in_table if isinstance(in_table, str) else src.ref.path
 
 
@@ -446,7 +469,7 @@ def DeleteField(in_table, drop_field, method="DELETE_FIELDS"):  # noqa: N802
 def AlterField(in_table, field, new_field_name=None, new_field_alias=None, field_type=None,  # noqa: N802
                field_length=None, field_is_nullable=None, clear_field_alias=None):
     src = D.Source(in_table)
-    ds, lyr = D.open_layer(src.ref, update=True)
+    ds, lyr = src.write()
     defn = lyr.GetLayerDefn()
     i = D.field_index(defn, field)
     if i < 0:
@@ -471,13 +494,15 @@ def AlterField(in_table, field, new_field_name=None, new_field_alias=None, field
     if flags and lyr.AlterFieldDefn(i, nd, flags) != 0:
         fail(210, f"Cannot alter field {field}")
     lyr.SyncToDisk()
+    ds = None
+    src.written()
     return src.ref.path
 
 
 def _calc_rows(src, fn, field_index_or_names, ensure=None):
     """Run fn(feature, geometry_getter) -> {index: value} on every selected row."""
     fids = src.fids()
-    ds, lyr = D.open_layer(src.ref, update=True)
+    ds, lyr = src.write()
     srs = lyr.GetSpatialRef()
     sr = G.SpatialReference._from_osr(srs) if srs is not None else None
     tx = src.ref.kind == "gpkg" and ds.StartTransaction() == 0
@@ -503,17 +528,32 @@ def _calc_rows(src, fn, field_index_or_names, ensure=None):
         if tx:
             ds.RollbackTransaction()
     lyr.SyncToDisk()
+    ds = None
+    src.written()
+
+
+# (dataset, name a script asked for) -> the name the format really gave the field (a shapefile cuts it)
+_CUT_NAMES = {}
+
+
+def _create_field(src, lyr, fd, asked):
+    before = lyr.GetLayerDefn().GetFieldCount()
+    if lyr.CreateField(fd) != 0 or lyr.GetLayerDefn().GetFieldCount() == before:
+        fail(210, f"Cannot add field {asked} to {src.ref.path}")
+    _CUT_NAMES[(src.ref.path.lower(), str(asked).lower())] = lyr.GetLayerDefn().GetFieldDefn(before).GetName()
+    return before
 
 
 def _ensure_field(src, name, field_type):
-    ds, lyr = D.open_layer(src.ref, update=True)
+    ds, lyr = src.write()
     i = D.field_index(lyr.GetLayerDefn(), name)
     if i < 0:
-        lyr.CreateField(D.make_defn(name, field_type, ref=src.ref))
+        # never "the field whose name starts the same way": that may be another field, and its values would be lost
+        given = _CUT_NAMES.get((src.ref.path.lower(), str(name).lower()))
+        i = D.field_index(lyr.GetLayerDefn(), given) if given else -1
+    if i < 0:
+        i = _create_field(src, lyr, D.make_defn(name, field_type, ref=src.ref), name)
         lyr.SyncToDisk()
-        i = D.field_index(lyr.GetLayerDefn(), name)
-        if i < 0:  # shapefile truncated the name
-            i = D.field_index(lyr.GetLayerDefn(), str(name)[:10])
     return i
 
 
@@ -521,6 +561,8 @@ def _ensure_field(src, name, field_type):
 def CalculateField(in_table, field, expression, expression_type="PYTHON3", code_block="",  # noqa: N802
                    field_type="TEXT", enforce_domains="NO_ENFORCE_DOMAINS"):
     src = D.Source(in_table)
+    if not str(field or "").strip():
+        fail(735, "Field Name: Value is required")
     idx = _ensure_field(src, field, field_type or "TEXT")
     info = src.info()
     names = [fd.GetName() for fd in info["fields"]]
@@ -682,19 +724,15 @@ def JoinField(in_data, in_field, join_table, join_field, fields=None, fm_option=
     if ji is None:
         fail(728, f"Field {join_field} does not exist within table")
     wanted = _names(fields) or [n for n in jnames]
-    take = []
-    for w in wanted:
-        k = next((i for i, n in enumerate(jnames) if n.lower() == w.lower()), None)
-        if k is None:
-            tool_warning(f"WARNING 000594: Field {w} does not exist in the join table")
-            continue
-        take.append(k)
+    D.require_fields(wanted, jnames)
+    D.require_fields([in_field], [fd.GetName() for fd in target.info()["fields"]])
+    take = [next(i for i, n in enumerate(jnames) if n.lower() == w.lower()) for w in wanted]
     lookup = {}
     for _fid, _g, vals in j["rows"]:
         key = vals[ji]
         if key not in lookup:
             lookup[key] = vals
-    ds, lyr = D.open_layer(target.ref, update=True)
+    ds, lyr = target.write()
     existing = {lyr.GetLayerDefn().GetFieldDefn(i).GetName().lower()
                 for i in range(lyr.GetLayerDefn().GetFieldCount())}
     targets = []
@@ -712,9 +750,7 @@ def JoinField(in_data, in_field, join_table, join_field, fields=None, fm_option=
     lyr.SyncToDisk()
     ds = None
     info = target.info()
-    ti = next((i for i, fd in enumerate(info["fields"]) if fd.GetName().lower() == str(in_field).lower()), None)
-    if ti is None:
-        fail(728, f"Field {in_field} does not exist within table")
+    ti = next(i for i, fd in enumerate(info["fields"]) if fd.GetName().lower() == str(in_field).lower())
 
     def fn(f, geom):
         vals = lookup.get(D.get_value(f, ti))
@@ -778,7 +814,7 @@ def Append(inputs, target, schema_type="TEST", field_mapping=None, subtype=None,
             missing = [n for n in tnames if n not in {fd.GetName().lower() for fd in t["fields"]}]
             if missing:
                 tool_warning(f"WARNING: fields {', '.join(missing)} are missing in the input; they are left empty")
-    ds, lyr = D.open_layer(tsrc.ref, update=True)
+    ds, lyr = tsrc.write()
     defn = lyr.GetLayerDefn()
     tx = tsrc.ref.kind == "gpkg" and ds.StartTransaction() == 0
     for t in tables:
@@ -797,6 +833,8 @@ def Append(inputs, target, schema_type="TEST", field_mapping=None, subtype=None,
     if tx:
         ds.CommitTransaction()
     lyr.SyncToDisk()
+    ds = None
+    tsrc.written()
     return tsrc.ref.path
 
 
@@ -912,14 +950,16 @@ def MultipartToSinglepart(in_features, out_feature_class):  # noqa: N802
 def RepairGeometry(in_features, delete_null="DELETE_NULL", validation_method="ESRI"):  # noqa: N802
     src = D.Source(in_features)
     fids = src.fids()
-    ds, lyr = D.open_layer(src.ref, update=True)
+    ds, lyr = src.write()
     drop = str(delete_null).upper() in ("DELETE_NULL", "TRUE")
+    dropped = []
     for fid in fids:
         f = lyr.GetFeature(fid)
         g = f.GetGeometryRef()
         if g is None or g.IsEmpty():
             if drop:
                 lyr.DeleteFeature(fid)
+                dropped.append(fid)
             continue
         if not g.IsValid():
             fixed = g.MakeValid()
@@ -928,6 +968,8 @@ def RepairGeometry(in_features, delete_null="DELETE_NULL", validation_method="ES
             f.SetGeometry(D.geom_for_layer(fixed, lyr) if fixed is not None else None)
             lyr.SetFeature(f)
     lyr.SyncToDisk()
+    ds = None
+    src.written(dropped)
     return src.ref.path
 
 
@@ -1112,12 +1154,20 @@ def DeleteIdentical(in_dataset, fields, xy_tolerance=None, z_tolerance=None):  #
     src = D.Source(in_dataset)
     info = src.info()
     names = [fd.GetName().lower() for fd in info["fields"]]
+    shapes = {"shape", "shape@", info["shape"].lower()} if info["shape"] else set()
+    oids = {info["oid"].lower(), "oid@"}
+    wanted = _names(fields)
+    if not wanted:
+        fail(735, "Field(s): Value is required")
+    D.require_fields([n for n in wanted if n.lower() not in shapes | oids], names)
     plan = []
-    for n in _names(fields):
-        if n.lower() in ("shape", info["shape"].lower()):
-            plan.append(None)
-        elif n.lower() in names:
-            plan.append(names.index(n.lower()))
+    for n in (w.lower() for w in wanted):
+        if n in names:
+            plan.append(names.index(n))
+        else:
+            plan.append(None if n in shapes else "oid")
+    if xy_tolerance not in (None, "", "#") or z_tolerance not in (None, "", "#"):
+        tool_warning(tr("Tolerances are not used: only exactly identical rows are deleted."))
     seen, dup = set(), []
     for f in src.features():
         key = []
@@ -1125,6 +1175,8 @@ def DeleteIdentical(in_dataset, fields, xy_tolerance=None, z_tolerance=None):  #
             if p is None:
                 g = f.GetGeometryRef()
                 key.append(g.ExportToWkb() if g is not None else None)
+            elif p == "oid":
+                key.append(f.GetFID())
             else:
                 key.append(D.get_value(f, p))
         key = tuple(key)
@@ -1132,10 +1184,12 @@ def DeleteIdentical(in_dataset, fields, xy_tolerance=None, z_tolerance=None):  #
             dup.append(f.GetFID())
         else:
             seen.add(key)
-    ds, lyr = D.open_layer(src.ref, update=True)
+    ds, lyr = src.write()
     for fid in dup:
         lyr.DeleteFeature(fid)
     lyr.SyncToDisk()
+    ds = None
+    src.written(dup)
     return src.ref.path
 
 

@@ -19,6 +19,7 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
                        QgsVectorLayer)
 from qgis.PyQt.QtCore import QDate, QMetaType
 
+from .. import safe_write
 from ..i18n import tr
 from ..survey.report_pdf import ReportPage, write_pdf
 from .base import BiruniAlgorithm
@@ -45,6 +46,18 @@ def target_crs(chosen, source_crs, lon, lat):
     if source_crs.isValid() and not source_crs.isGeographic():
         return source_crs
     return QgsCoordinateReferenceSystem(f"EPSG:{(32600 if lat >= 0 else 32700) + zone}")
+
+
+def refuse_own_files(layer, out_dir, names):
+    """The tool names its files after the parcels: none of them may be the file the parcels are read from."""
+    source = safe_write.layer_path(layer) if layer is not None else ""
+    if not source:
+        return
+    planned = [os.path.join(out_dir, b, b + end) for b in names for end in (".shp", "_points.shp", ".dxf", ".kml")]
+    try:
+        safe_write.refuse_same(planned, [source])
+    except safe_write.SameData as e:
+        raise QgsProcessingException(str(e)) from e
 
 
 def safe_name(s, fallback):
@@ -393,6 +406,9 @@ class ParcelBundle(BiruniAlgorithm):
                 return ""
             v = f[name]
             return "" if v is None or str(v) == "NULL" else _clean_number(v)
+
+        refuse_own_files(layer, out_dir, (safe_name(value(f, fnum) or str(f.id()), f"parcel_{f.id()}")
+                                          for f in source.getFeatures()))
 
         log, done, skipped, used = [], [], [], set()
         total = source.featureCount() or 1
