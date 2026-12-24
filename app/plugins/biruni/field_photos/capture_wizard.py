@@ -5,6 +5,8 @@
 reach the main map). Before the job is created the phone payload is built with the new job in it, and the button
 stays disabled with a plain reason when it would not fit the limit."""
 import copy
+import math
+import re
 import time
 
 from qgis.core import Qgis, QgsGeometry
@@ -34,13 +36,14 @@ def _icon(name, color, fallback="info-circle"):
 
 def _number(text):
     """A float from typed text (Arabic digits accepted); None when empty or not a number."""
-    s = str(text or "").strip().translate(_ARABIC_DIGITS).replace(",", ".")
-    if not s:
-        return None
+    s = str(text or "").strip().translate(_ARABIC_DIGITS)
+    if not s or re.fullmatch(r"[+-]?[1-9]\d{0,2}(,\d{3})+(\.\d*)?", s):
+        return None          # "1,500" may mean 1500 or 1.5: asked again, never guessed
     try:
-        return float(s)
+        v = float(s.replace(",", "."))
     except ValueError:
         return None
+    return v if math.isfinite(v) else None
 
 
 # ---- the job-header questions ---------------------------------------------------------------------------------------
@@ -127,20 +130,24 @@ class QuestionsForm(QWidget):
                 return int(n) if t == "integer" and n == int(n) else n
 
             return w, get_num, lambda v: w.setText(str(v)), w.textChanged
-        if t == "yesno":
-            w = QCheckBox(tr("Yes"))
-            return w, w.isChecked, lambda v: w.setChecked(bool(v)), w.toggled
+        if t == "yesno":          # three states: a box left alone is not the answer "no"
+            w = QComboBox()
+            for text, value in (("", None), (tr("Yes"), True), (tr("No"), False)):
+                w.addItem(text, value)
+            return (w, lambda: "" if w.currentData() is None else w.currentData(),
+                    lambda v: w.setCurrentIndex(1 if v and str(v).lower() not in ("false", "no", "0") else 2),
+                    w.currentIndexChanged)
         if t == "date":
-            w = QDateEdit(QDate.currentDate())
-            w.setDisplayFormat("yyyy-MM-dd")
-            w.setCalendarPopup(True)
-            return (w, lambda: w.date().toString("yyyy-MM-dd"),
-                    lambda v: w.setDate(QDate.fromString(str(v), "yyyy-MM-dd")), w.dateChanged)
+            e = QDateEdit(QDate.currentDate())
+            e.setDisplayFormat("yyyy-MM-dd")
+            e.setCalendarPopup(True)
+            return self._asked(e, e.dateChanged, lambda: e.date().toString("yyyy-MM-dd"),
+                               lambda v: e.setDate(QDate.fromString(str(v), "yyyy-MM-dd")))
         if t == "time":
-            w = QTimeEdit(QTime.currentTime())
-            w.setDisplayFormat("HH:mm")
-            return (w, lambda: w.time().toString("HH:mm"),
-                    lambda v: w.setTime(QTime.fromString(str(v), "HH:mm")), w.timeChanged)
+            e = QTimeEdit(QTime.currentTime())
+            e.setDisplayFormat("HH:mm")
+            return self._asked(e, e.timeChanged, lambda: e.time().toString("HH:mm"),
+                               lambda v: e.setTime(QTime.fromString(str(v), "HH:mm")))
         if t == "longtext":
             w = QPlainTextEdit()
             w.setFixedHeight(72)
@@ -153,6 +160,29 @@ class QuestionsForm(QWidget):
             return w, lambda: "", None, None
         w = QLineEdit()
         return w, lambda: w.text().strip(), w.setText, w.textChanged
+
+    def _asked(self, editor, edited, read, write):
+        """A date or time counts only once it is ticked or changed: the value shown at the start is nobody's answer."""
+        w = QWidget()
+        row = QHBoxLayout(w)
+        row.setContentsMargins(0, 0, 0, 0)
+        box = QCheckBox(tr("Record"))
+        row.addWidget(box)
+        row.addWidget(editor, 1)
+
+        def changed(*_a):
+            if box.isChecked():
+                self._on_change()
+            else:
+                box.setChecked(True)
+
+        edited.connect(changed)
+
+        def put(v):
+            write(v)
+            box.setChecked(True)
+
+        return w, lambda: read() if box.isChecked() else "", put, box.toggled
 
     def _raw(self):
         return {name: r["get"]() for name, r in self._rows.items() if r["t"] != "info"}
@@ -186,15 +216,35 @@ class QuestionsForm(QWidget):
                 out[name] = v
         return out
 
-    def invalid(self):
-        """Labels of number questions whose text is not a number."""
+    def _number_problem(self, r):
+        """"" , or why the typed number cannot be kept: it would be dropped or changed when the job is made."""
+        txt = r["w"].text().strip()
+        if not txt:
+            return ""
+        n, q = _number(txt), r["q"]
+        if n is None:
+            return tr("\"{q}\" must be a number, without thousands separators.").format(q=q["label"])
+        if r["t"] == "integer" and n != int(n):
+            return tr("\"{q}\" must be a whole number.").format(q=q["label"])
+        lo, hi = q.get("min"), q.get("max")
+        if (lo is not None and n < lo) or (hi is not None and n > hi):
+            return tr("\"{q}\" is out of range ({r}).").format(
+                q=q["label"], r=lri(f"{'' if lo is None else lo} .. {'' if hi is None else hi}"))
+        return ""
+
+    def problems(self):
+        """(label, message) of the shown number questions that cannot be kept as typed."""
         out = []
         for r in self._rows.values():
             if r["t"] in ("number", "integer") and r.get("shown", True):
-                txt = r["w"].text().strip()
-                if txt and _number(txt) is None:
-                    out.append(r["q"]["label"])
+                why = self._number_problem(r)
+                if why:
+                    out.append((r["q"]["label"], why))
         return out
+
+    def invalid(self):
+        """Labels of number questions whose text cannot be kept."""
+        return [label for label, _why in self.problems()]
 
     def missing_required(self):
         """Labels of the visible required questions that have no answer yet."""
@@ -900,9 +950,9 @@ class NewJobWizard(QDialog):
         if self.form is None:
             return tr("Choose a template to continue.")
         if i >= 1:
-            bad = self.form.invalid()
+            bad = self.form.problems()
             if bad:
-                return tr("\"{q}\" must be a number.").format(q=bad[0])
+                return bad[0][1]
             miss = self.form.missing_required()
             if miss:
                 return tr("Please fill in \"{q}\".").format(q=miss[0])

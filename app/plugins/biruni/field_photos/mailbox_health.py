@@ -151,7 +151,9 @@ def _check_mailbox(ctx):
     ratio_q = puts / float(FREE_MONTH_PUTS)
     lvl_q = "bad" if ratio_q >= 0.90 else "warn" if ratio_q >= 0.70 else "ok"
     quota_txt = tr(
-        "{n} of 1,000,000 free monthly R2 writes used (Workers free tier also allows 100,000 requests/day). "
+        "Files uploaded to the cloud mailbox this month: {n}, of 1,000,000 free monthly R2 writes. Receipts and "
+        "checks by this computer also count and are not included. "
+        "(Workers free tier also allows 100,000 requests/day.) "
         "The $5 Workers plan is optional and billed to the organisation, not to Biruni."
     ).format(n=puts)
     rows.append(_row("mailbox_quota", "Mailbox quota", lvl_q, quota_txt, None))

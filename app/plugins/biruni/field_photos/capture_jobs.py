@@ -3,6 +3,7 @@ import copy
 import json
 import os
 import re
+import shutil
 import threading
 import time
 
@@ -208,6 +209,12 @@ class JobStore:
             self._write_job(job)
             self.jobs[job["id"]] = job
         return copy.deepcopy(job)
+
+    def discard_new(self, job_id):
+        """Take back a job made a moment ago that could not be sent to the phones: it leaves nothing behind."""
+        with self.lock:
+            if self.jobs.pop(job_id, None) is not None:
+                shutil.rmtree(self._safe_job_dir(job_id)[1], ignore_errors=True)
 
     def get(self, job_id):
         with self.lock:
@@ -802,7 +809,7 @@ class JobsDialog(QDialog):
         `extras` are the optional job keys: due, area, team, note, tpl."""
         job = self.store.create(schema, data=data, title=title, loc=loc, to=to, **extras)
         if not self.publish(limit=limit):
-            self.store.close_job(job["id"], build_archive=False)
+            self.store.discard_new(job["id"])
             self.refresh()
             return None
         self.refresh()
@@ -868,7 +875,7 @@ class JobsDialog(QDialog):
             return None
         job = self.store.duplicate(jid)
         if not self.publish():
-            self.store.close_job(job["id"], build_archive=False)
+            self.store.discard_new(job["id"])
             self.refresh()
             if self.last_error:
                 QMessageBox.warning(self, self.windowTitle(), self.last_error)

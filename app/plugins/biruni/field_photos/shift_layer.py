@@ -139,6 +139,26 @@ def ensure_bound_label(lyr):
     return True
 
 
+def local_days(day):
+    """The local calendar days a UTC day of the track files falls in (two, away from Greenwich)."""
+    start = dt.datetime.fromisoformat(day).replace(tzinfo=dt.timezone.utc)
+    ends = (start, start + dt.timedelta(days=1, microseconds=-1))
+    return sorted({t.astimezone().strftime("%Y-%m-%d") for t in ends})
+
+
+def _local_day(t_ms):
+    return dt.datetime.fromtimestamp(t_ms / 1000).astimezone().strftime("%Y-%m-%d")
+
+
+def local_records(store, device, day):
+    """This phone's records of a local calendar day, read from the UTC day files it spans."""
+    start = dt.datetime.fromisoformat(day).astimezone()
+    ends = (start, start + dt.timedelta(days=1, seconds=-1))
+    files = sorted({t.astimezone(dt.timezone.utc).strftime("%Y-%m-%d") for t in ends})
+    return [r for d in files for r in store.read(device, d)
+            if isinstance(r.get("t"), (int, float)) and _local_day(r["t"]) == day]
+
+
 def photo_anchors(photo_layer, device, day):
     """Photos of this phone on this day, as anchors for its gaps (build_segments keeps only fresh, accurate ones)."""
     out = []
@@ -155,7 +175,7 @@ def photo_anchors(photo_layer, device, day):
             continue
         if taken.tzinfo is None:
             continue    # a local time without its zone cannot be placed on the track
-        if taken.astimezone(dt.timezone.utc).strftime("%Y-%m-%d") != day:
+        if taken.astimezone().strftime("%Y-%m-%d") not in local_days(day):
             continue
         if "pos_source" in f.fields().names() and f["pos_source"] == "steps":
             continue    # a photo placed by steps is an estimate, never a measured point to stand a gap on
@@ -172,8 +192,13 @@ def photo_anchors(photo_layer, device, day):
 
 
 def redraw(lyr, store, device, day, name="", anchors=()):
-    """Replace this device's day on the layer with segments built from the store. Returns the segment count."""
-    segs = build_segments(store.read(device, day), anchors)
+    """Draw again what the UTC day file `day` holds: the layer's days are local ones, so that a shift is not cut at UTC
+    midnight (02:00 or 03:00 here). Returns the segment count."""
+    return sum(_redraw_day(lyr, store, device, d, name, anchors) for d in local_days(day))
+
+
+def _redraw_day(lyr, store, device, day, name, anchors):
+    segs = build_segments(local_records(store, device, day), anchors)
     pr = lyr.dataProvider()
     expr = (f"\"device\" = {QgsExpression.quotedValue(device)} AND \"day\" = {QgsExpression.quotedValue(day)}")
     old = [f.id() for f in lyr.getFeatures(QgsFeatureRequest(QgsExpression(expr)).setNoAttributes()

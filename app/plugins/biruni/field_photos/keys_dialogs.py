@@ -11,6 +11,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QDi
                                  QTableWidgetItem, QVBoxLayout)
 
 from ..i18n import tr
+from ..safe_write import write_small
 
 PACK_FILE = "office-pack.bin"     # a backup PC's copy of the office pack (protected for this Windows user)
 
@@ -33,6 +34,12 @@ def _office(dock):
     if dock.server is not None:
         return dock.server.handover
     return HandoverKey(dock._cert_folder())
+
+
+def _not_saved(e):
+    return tr("A file could not be read or written ({e}). Check that the disk is connected, has free space and lets "
+              "you "
+              "write there, then try again.").format(e=e)
 
 
 def _changed(dock):
@@ -227,8 +234,11 @@ def backup_pc_dialog(dock):
         if not path:
             return
         blob = recipients.office_pack(bpub, keys, read_surveyor_keys(dock._active_folder()), office_pub=hk.public)
-        with open(path, "wb") as f:
-            f.write(blob)
+        try:
+            write_small(path, blob)
+        except OSError as e:
+            state.setText(_not_saved(e))
+            return
         state.setText(tr("Saved. Take the file to the backup computer and open it there."))
 
     def copy():
@@ -239,8 +249,11 @@ def backup_pc_dialog(dock):
         path, _ = QFileDialog.getSaveFileName(dlg, tr("Save to file…"), os.path.join(
             _docs(), "biruni-backup-pc-" + hk.kid + ".biruni-pub"), tr("Biruni public key (*.biruni-pub)"))
         if path:
-            with open(path, "w", encoding="utf-8") as f:
-                f.write(hk.public + "\n")
+            try:
+                write_small(path, hk.public + "\n")
+            except OSError as e:
+                state.setText(_not_saved(e))
+                return
             state.setText(tr("Saved."))
 
     def open_pack():
@@ -262,9 +275,12 @@ def backup_pc_dialog(dock):
                 "computer (Who can open the photos) and keep it only if they are the same.").format(
                 id=meta.get("office") or "?")) != QMessageBox.StandardButton.Yes:
             return
-        os.makedirs(folder, exist_ok=True)
-        with open(os.path.join(folder, PACK_FILE), "w", encoding="ascii") as f:
-            f.write(protect(base64.b64encode(blob).decode("ascii")))
+        try:
+            os.makedirs(folder, exist_ok=True)
+            write_small(os.path.join(folder, PACK_FILE), protect(base64.b64encode(blob).decode("ascii")))
+        except OSError as e:
+            state.setText(_not_saved(e))
+            return
         state.setText(tr("The office pack is kept on this computer ({n} codes).").format(n=len(meta["keys"])))
 
     def open_files():
@@ -280,11 +296,17 @@ def backup_pc_dialog(dock):
         if not paths:
             return
         store = dock.server.store if dock.server is not None else None
-        if store is None:
-            from .server import PhotoStore
+        try:
+            if store is None:
+                from .server import PhotoStore
 
-            store = PhotoStore(dock._active_folder(), ())
-        res = recipients.import_files(paths, store, hk, pack)
+                store = PhotoStore(dock._active_folder(), dock.form())
+            res = recipients.import_files(paths, store, hk, pack)
+        except OSError as e:
+            state.setText(_not_saved(e))
+            return
+        if res["records"]:
+            dock._on_photos(res["records"])      # on the map now, not only after a restart
         state.setText(tr("Opened: {n}. Already here: {s}. Refused: {r}.").format(
             n=res["imported"], s=res["skipped"], r=len(res["refused"])))
         state.setToolTip("\n".join(f"{os.path.basename(p)}: {why}" for p, why in res["refused"][:10]))
@@ -375,6 +397,9 @@ def emergency_dialog(dock):
             res = emergency.open_files(shares, files, out)
         except ValueError as e:
             state.setText(tr("It could not be done: {e}").format(e=tr(str(e))))
+            return
+        except OSError as e:
+            state.setText(_not_saved(e))
             return
         state.setText(tr("Opened: {n}. Refused: {r}.").format(n=len(res["opened"]), r=len(res["refused"])))
 

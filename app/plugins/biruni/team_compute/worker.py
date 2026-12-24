@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 
+from ..i18n import tr
 from . import jobs
 
 LIMITS = ("light", "half", "full")
@@ -99,7 +100,9 @@ class MemberLink:
 
         n = self.node
         if n.client is None or not n.member:
-            raise wire.WireError("not connected")
+            raise wire.WireError(tr(
+                "Not connected to the computer that hosts the room. This needs a live link to it, "
+                "on the same network; a room kept in Google Drive has none."))
         try:
             return n.client.call(path, dict(obj, token=n.member["token"]), timeout=60)
         except wire.WireError as e:

@@ -7,6 +7,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogB
                                  QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ..i18n import tr
+from ..safe_write import write_small
 from . import brand
 from .phone_preview import PhonePreviewPanel
 from .server import MAX_FIELDS, clean_form
@@ -316,8 +317,11 @@ class FormDialog(QDialog):
             return
         path, _ = QFileDialog.getSaveFileName(self, tr("Export the form"), "form.json", "JSON (*.json)")
         if path:
-            with open(path, "w", encoding="utf-8") as f:
-                json.dump({"biruni_form": 1, "questions": form}, f, ensure_ascii=False, indent=1)
+            try:
+                write_small(path, json.dumps({"biruni_form": 1, "questions": form}, ensure_ascii=False, indent=1))
+            except OSError as e:
+                QMessageBox.warning(self, self.windowTitle(), tr(
+                    "The form could not be saved ({e}). Choose another folder and try again.").format(e=e))
 
     def _import(self):
         path, _ = QFileDialog.getOpenFileName(self, tr("Import a form"), "", "JSON (*.json)")

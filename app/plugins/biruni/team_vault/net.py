@@ -24,6 +24,7 @@ import shutil
 import threading
 import time
 
+from ..i18n import tr
 from . import core
 
 PIECE = 768 << 10           # bytes of one piece of a shard in a message (sealed messages stay under 4 MiB)
@@ -820,7 +821,9 @@ class MemberLink:
     def call(self, path, obj):
         n = self.node
         if n.client is None or not n.member:
-            raise LinkError("not connected")
+            raise LinkError(tr(
+                "Not connected to the computer that hosts the room. This needs a live link to it, "
+                "on the same network; a room kept in Google Drive has none."))
         return n.client.call(path, dict(obj, token=n.member["token"]), timeout=60)
 
 
