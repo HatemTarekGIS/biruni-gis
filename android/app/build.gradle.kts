@@ -22,8 +22,8 @@ android {
         applicationId = "com.biruni_gis.field"
         minSdk = 26
         targetSdk = 36
-        versionCode = 12
-        versionName = "0.6.0"
+        versionCode = 13
+        versionName = "0.6.1"
         buildConfigField("boolean", "WALK_TRIAL", walkTrial.toString())
         manifestPlaceholders["walkTrialEnabled"] = walkTrial.toString()
         manifestPlaceholders["walkShortcuts"] = if (walkTrial) "@xml/shortcuts" else "@xml/shortcuts_none"
