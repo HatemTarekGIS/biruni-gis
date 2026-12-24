@@ -25,6 +25,7 @@ from qgis.PyQt.QtXml import QDomDocument
 from . import stored_layer
 from .i18n import is_rtl, tr
 from .ui_kit.dialogs import run_dialog
+from .version import APP_NAME
 
 # ---- what is private ------------------------------------------------------------------------------------
 # The field-photo server's own files (field_photos/server.py, handover.py, archive_drive.py, drive.py, mailbox.py,
@@ -220,7 +221,7 @@ def _window():
 
 
 def _question(win, text):
-    box = QMessageBox(QMessageBox.Icon.Question, "Biruni", text, QMessageBox.StandardButton.NoButton, win)
+    box = QMessageBox(QMessageBox.Icon.Question, APP_NAME, text, QMessageBox.StandardButton.NoButton, win)
     box.setLayoutDirection(Qt.LayoutDirection.RightToLeft if is_rtl() else Qt.LayoutDirection.LeftToRight)
     return box
 
@@ -236,7 +237,7 @@ def ask_rows(names):
     some = box.addButton(tr("Only the filtered rows"), QMessageBox.ButtonRole.ActionRole)
     box.addButton(QMessageBox.StandardButton.Cancel)
     box.setDefaultButton(every)
-    box.exec()
+    run_dialog(box)
     return "all" if box.clickedButton() is every else "filtered" if box.clickedButton() is some else None
 
 
@@ -249,7 +250,7 @@ def ask_save_edits(name):
     save = box.addButton(tr("Save and copy"), QMessageBox.ButtonRole.AcceptRole)
     keep = box.addButton(tr("Skip this layer"), QMessageBox.ButtonRole.RejectRole)
     box.setDefaultButton(keep)
-    box.exec()
+    run_dialog(box)
     return box.clickedButton() is save
 
 

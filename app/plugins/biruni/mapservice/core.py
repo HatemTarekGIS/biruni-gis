@@ -404,7 +404,8 @@ def _check_folder(out_dir):
     """FolderNotOurs unless ``out_dir`` is empty or already holds a map service."""
     if os.path.exists(out_dir) and not os.path.isdir(out_dir):
         raise MapServiceError(tr("Choose a folder, not a file."))
-    if _is_ours(out_dir) != "foreign":
+    if _is_ours(out_dir) != "foreign" or all(           # nothing of anybody's: a stopped publish, Windows' own
+            n.startswith(".biruni_tmp_") or n.lower() == "desktop.ini" for n in os.listdir(out_dir)):
         return
     sub, k = os.path.join(out_dir, "map-service"), 2
     while _is_ours(sub) == "foreign":
