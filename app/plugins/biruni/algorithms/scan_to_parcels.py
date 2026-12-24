@@ -3,6 +3,7 @@ import os
 import re
 import shutil
 import tempfile
+import uuid
 
 import numpy as np
 from qgis.core import (Qgis, QgsCoordinateTransform, QgsDistanceArea, QgsFeature,
@@ -46,7 +47,12 @@ def parse_control_points(text):
                 continue
             rows.append((nums[2], nums[3], nums[0], nums[1]))
         else:
-            rows.append((nums[0], nums[1], nums[2], nums[3]))
+            rows.append(nums)
+    if not qgis_points:
+        first = [r[0] for r in rows]
+        numbered = (len(rows) > 1 and all(len(r) >= 5 for r in rows) and first[0].is_integer()
+                    and all(b - a == 1 for a, b in zip(first, first[1:])))
+        rows = [tuple(r[1:5] if numbered else r[:4]) for r in rows]  # "1 px py X Y": the 1 is the point's number
     if rows and all(r[1] <= 0 for r in rows) and any(r[1] < 0 for r in rows):
         rows = [(px, -py, x, y) for px, py, x, y in rows]  # the georeferencer counts rows upwards (negative)
     return rows
@@ -818,7 +824,7 @@ class ScanToParcels(BiruniAlgorithm):
         elif b1.GetMetadataItem("NBITS", "IMAGE_STRUCTURE") == "1":
             kw["scaleParams"] = [[0, 1, 0, 255]]
             kw["outputType"] = gdal.GDT_Byte
-        vrt = "/vsimem/biruni_scan_gcps.vrt"
+        vrt = f"/vsimem/biruni_scan_gcps_{uuid.uuid4().hex}.vrt"  # two runs at once keep their own
         src = gdal.OpenEx(path, gdal.OF_RASTER, open_options=open_opts)
         gdal.Translate(vrt, src, format="VRT", GCPs=gcps, outputSRS=crs.toWkt(), **kw)
         src = None

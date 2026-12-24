@@ -94,8 +94,11 @@ class _WhiteboxAlgorithm(BiruniAlgorithm):
     def processAlgorithm(self, parameters, context, feedback):  # noqa: N802
         """The work folder (the DEM copy, every step's raster: up to a gigabyte on a big DEM) is always removed:
         after a result, after an error and after Cancel."""
+        from osgeo import gdal
+
         try:
-            return self._run(parameters, context, feedback)
+            with gdal.ExceptionMgr(useExceptions=True):  # only while the tool runs: others expect GDAL as it was
+                return self._run(parameters, context, feedback)
         finally:
             self._cleanup()
 
@@ -119,7 +122,6 @@ class _WhiteboxAlgorithm(BiruniAlgorithm):
             raise QgsProcessingException(tr("Choose the elevation (DEM)."))
         # WhiteboxTools drops quotes from its arguments: a user called O'Neil needs another temporary folder
         wd = self.wd = tool_paths.work_dir("biruni_wbt_", bad="'\"")
-        gdal.UseExceptions()
         try:
             src = gdal.Open(dem.source())
         except RuntimeError:
