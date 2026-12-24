@@ -92,6 +92,10 @@ class ImportSurveyFieldbook(BiruniAlgorithm):
         if res.is_geographic and (not crs.isValid() or not crs.isGeographic()):
             crs = QgsCoordinateReferenceSystem("EPSG:4326")
             feedback.pushInfo(tr("File contains WGS84 geographic coordinates: output set to EPSG:4326."))
+        if crs.isValid() and crs.isGeographic() and fb.not_degrees(res.points):
+            raise QgsProcessingException(tr(
+                "These coordinates are not degrees, but {crs} is in degrees. Nothing was saved. Choose the "
+                "coordinate system (zone) the points were surveyed in.").format(crs=crs.authid()))
 
         for w in res.warnings:
             feedback.pushWarning(tr(w))
@@ -99,7 +103,7 @@ class ImportSurveyFieldbook(BiruniAlgorithm):
             feedback.pushWarning(tr("{n} line(s) were not understood and skipped:").format(n=res.skipped_count))
             for item in res.skipped[:10]:
                 snippet = item.raw.strip()[:80]
-                feedback.pushWarning(tr("Line {l}: {r} — {s}").format(l=item.line_no, r=item.reason, s=snippet))
+                feedback.pushWarning(tr("Line {l}: {r} — {s}").format(l=item.line_no, r=tr(item.reason), s=snippet))
             if res.skipped_count > 10:
                 feedback.pushWarning(tr("… and {n} more skipped line(s).").format(n=res.skipped_count - 10))
 
@@ -121,7 +125,11 @@ class ImportSurveyFieldbook(BiruniAlgorithm):
         ):
             fields.append(QgsField(name, typ))
 
-        has_z = any(p.elevation is not None for p in res.points)
+        flat = sum(1 for p in res.points if p.elevation is None)
+        has_z = flat == 0                       # 3D only when every point has a height: none is made up as 0
+        if 0 < flat < len(res.points):
+            feedback.pushWarning(tr("{n} points have no height: the layer will have no 3D geometry, so that no "
+                                    "height of 0 is made up. The heights are in the elevation field.").format(n=flat))
         wkb = Qgis.WkbType.PointZ if has_z else Qgis.WkbType.Point
         sink, sid = self.parameterAsSink(parameters, self.OUTPUT, context, fields, wkb, crs)
 
@@ -132,7 +140,7 @@ class ImportSurveyFieldbook(BiruniAlgorithm):
                     return {}
                 feedback.setProgress(100.0 * i / max(total, 1))
             feat = QgsFeature(fields)
-            geom = (QgsGeometry(QgsPoint(pt.easting, pt.northing, pt.elevation if pt.elevation is not None else 0.0))
+            geom = (QgsGeometry(QgsPoint(pt.easting, pt.northing, pt.elevation))
                     if has_z else QgsGeometry(QgsPoint(pt.easting, pt.northing)))
             feat.setGeometry(geom)
             feat.setAttributes([pt.point_id, pt.easting, pt.northing, pt.elevation, pt.code, pt.description,

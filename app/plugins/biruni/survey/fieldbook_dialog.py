@@ -3,7 +3,8 @@ Sokkia SDR33, and plain CSV/TXT with a live column picker) and inspecting skippe
 import os
 
 from qgis.core import (Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsFeature, QgsField, QgsFields,
-                       QgsGeometry, QgsPoint, QgsProject, QgsSettings, QgsTask, QgsVectorFileWriter, QgsVectorLayer)
+                       QgsGeometry, QgsPoint, QgsProject, QgsProviderRegistry, QgsSettings, QgsTask,
+                       QgsVectorFileWriter, QgsVectorLayer)
 from qgis.gui import QgsProjectionSelectionWidget
 from qgis.PyQt.QtCore import QMetaType, Qt
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
@@ -47,7 +48,8 @@ class _ExportFieldbookTask(QgsTask):
                 ("line_no", QMetaType.Type.Int),
             ):
                 fields.append(QgsField(name, typ))
-            has_z = any(p.elevation is not None for p in self.points)
+            # 3D only when every point has a height: none is ever made up as 0
+            has_z = all(p.elevation is not None for p in self.points)
             wkb = Qgis.WkbType.PointZ if has_z else Qgis.WkbType.Point
             crs = QgsCoordinateReferenceSystem()
             if self.crs_wkt:
@@ -56,34 +58,62 @@ class _ExportFieldbookTask(QgsTask):
             opts.driverName = "GPKG"
             opts.layerName = self.layer_name
             opts.fileEncoding = "UTF-8"
+            existed = os.path.exists(self.out_path)
             opts.actionOnExistingFile = (QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteLayer
-                                         if os.path.exists(self.out_path)
+                                         if existed
                                          else QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteFile)
             writer = QgsVectorFileWriter.create(self.out_path, fields, wkb, crs,
                                                 QgsProject.instance().transformContext(), opts)
             if writer is None or writer.hasError():
                 raise RuntimeError(writer.errorMessage() if writer else self.out_path)
             total = max(len(self.points), 1)
+            failed = 0
             for i, pt in enumerate(self.points):
                 if i % 500 == 0:
                     if self.isCanceled():
-                        del writer
-                        return False
+                        break
                     self.setProgress(100.0 * i / total)
                 f = QgsFeature(fields)
-                geom = (QgsGeometry(QgsPoint(pt.easting, pt.northing,
-                                             pt.elevation if pt.elevation is not None else 0.0))
+                geom = (QgsGeometry(QgsPoint(pt.easting, pt.northing, pt.elevation))
                         if has_z else QgsGeometry(QgsPoint(pt.easting, pt.northing)))
                 f.setGeometry(geom)
                 f.setAttributes([pt.point_id, pt.easting, pt.northing, pt.elevation, pt.code, pt.description,
                                  pt.source_type, pt.line_no])
-                writer.addFeature(f)
+                if not writer.addFeature(f):
+                    failed += 1
+            flushed = writer.flushBuffer()
+            broken = writer.hasError() != QgsVectorFileWriter.WriterError.NoError
+            message = writer.errorMessage()
             del writer
+            if self.isCanceled():
+                self._discard(existed)
+                return False
+            if failed or broken or not flushed:
+                self.error = tr("{n} points could not be written. Nothing was kept. Check the disk space and that "
+                                "the file is not open in another program, then import again.").format(
+                    n=failed or len(self.points))
+                if message:
+                    self.error += "\n" + message
+                self._discard(existed)
+                return False
             self.setProgress(100.0)
             return True
         except Exception as e:  # noqa: BLE001
             self.error = str(e)
             return False
+
+    def _discard(self, existed):
+        """Take the half-written table away again: a new file whole, else only the table this run added."""
+        try:
+            if existed:
+                connection = QgsProviderRegistry.instance().providerMetadata("ogr").createConnection(
+                    self.out_path, {})
+                connection.dropVectorTable("", self.layer_name)
+            else:
+                os.remove(self.out_path)
+        except Exception as e:  # noqa: BLE001
+            self.error = tr("The unfinished layer {name} could not be removed from {file}: do not use it.").format(
+                name=self.layer_name, file=self.out_path) + "\n" + str(e)
 
     def finished(self, ok):
         self.on_done(ok, self.error, self.isCanceled())
@@ -282,6 +312,19 @@ class FieldbookDialog(QDialog):
                 path += ".gpkg"
             self.out_edit.setText(path)
 
+    def _refusal(self):
+        """Why these points cannot be saved in the chosen coordinate system, or ""."""
+        crs = self.crs_widget.crs()
+        if not crs.isValid():
+            return ""
+        if crs.isGeographic() and fb.not_degrees(self._result.points):
+            return tr("These coordinates are not degrees, but {crs} is in degrees. Nothing was saved. Choose the "
+                      "coordinate system (zone) the points were surveyed in.").format(crs=crs.authid())
+        if self._result.is_geographic and not crs.isGeographic():
+            return tr("The file holds latitude and longitude, but {crs} is not in degrees. Nothing was saved. "
+                      "Choose WGS 84 (EPSG:4326).").format(crs=crs.authid())
+        return ""
+
     def load_file(self, path):
         if not path or not os.path.isfile(path):
             return
@@ -310,7 +353,8 @@ class FieldbookDialog(QDialog):
     def _on_csv_structure_change(self):
         if self._busy:
             return
-        self._reparse(reset_columns=True)
+        # ticking "first row is column names" is the user's answer; a new delimiter is looked at afresh
+        self._reparse(reset_columns=True, detect_header=self.sender() is not self.chk_header)
 
     def _reparse_csv_columns(self):
         if self._busy:
@@ -326,7 +370,7 @@ class FieldbookDialog(QDialog):
         self._busy = False
         self._reparse(reset_columns=False)
 
-    def _reparse(self, reset_columns=True):
+    def _reparse(self, reset_columns=True, detect_header=True):
         path = self.path_edit.text().strip()
         if not path or not os.path.isfile(path):
             return
@@ -345,7 +389,7 @@ class FieldbookDialog(QDialog):
                     delim = self.delim_combo.currentData() or None
                     if reset_columns:
                         info = fb.inspect_csv(text, delimiter=delim,
-                                              has_header=self.chk_header.isChecked() if not self._busy else None)
+                                              has_header=None if detect_header else self.chk_header.isChecked())
                         self._busy = True
                         self.chk_header.setChecked(info["has_header"])
                         self._busy = False
@@ -381,7 +425,7 @@ class FieldbookDialog(QDialog):
         self.skipped_table.setRowCount(len(sk))
         for r, item in enumerate(sk):
             self.skipped_table.setItem(r, 0, QTableWidgetItem(str(item.line_no)))
-            self.skipped_table.setItem(r, 1, QTableWidgetItem(item.reason))
+            self.skipped_table.setItem(r, 1, QTableWidgetItem(tr(item.reason)))
             self.skipped_table.setItem(r, 2, QTableWidgetItem(item.raw.strip()[:120]))
 
         self.tabs.setTabText(0, tr("Points ({n})").format(n=len(res.points)))
@@ -396,11 +440,20 @@ class FieldbookDialog(QDialog):
                 f=res.format_name, n=len(res.points), s=res.skipped_count)
             if res.crs_hint:
                 msg += "  " + tr("File CRS note: {c}").format(c=res.crs_hint)
-            self.summary_label.setText("\n".join([msg] + [tr(w) for w in res.warnings]))
+            notes = [tr(w) for w in res.warnings]
+            flat = sum(1 for p in res.points if p.elevation is None)
+            if 0 < flat < len(res.points):
+                notes.append(tr("{n} points have no height: the layer will have no 3D geometry, so that no height "
+                                "of 0 is made up. The heights are in the elevation field.").format(n=flat))
+            self.summary_label.setText("\n".join([msg] + notes))
             self.import_btn.setEnabled(True)
 
     def _start_import(self):
         if not self._result or not self._result.points:
+            return
+        refusal = self._refusal()
+        if refusal:
+            QMessageBox.warning(self, APP_NAME, refusal)
             return
         out_path = self.out_edit.text().strip()
         if not out_path:
@@ -429,7 +482,9 @@ class FieldbookDialog(QDialog):
         self._task = None
         self.progress.setVisible(False)
         self.import_btn.setEnabled(True)
-        if cancelled:
+        if cancelled and not ok:
+            if error:
+                QMessageBox.warning(self, APP_NAME, error)
             self.summary_label.setText(tr("Cancelled."))
             return
         if not ok or error:
