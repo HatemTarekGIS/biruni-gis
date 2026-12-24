@@ -247,7 +247,7 @@ def _release(site, public_hex, fetch, timeout):
     except urllib.error.HTTPError as e:
         if e.code == 404:
             raise _Unsigned("the site has no signed release list") from e
-        raise _Offline(str(e)) from e
+        raise _Answered(e.code) from e
     except Exception as e:  # noqa: BLE001 - no network, DNS, timeout
         raise _Offline(str(e)) from e
     if not _verified(data, sig, sigs, keys):
@@ -271,6 +271,14 @@ class _Offline(Exception):
 
 class _Changed(Exception):
     pass
+
+
+class _Answered(Exception):
+    """The site answered, with an error: that is not "no network", and whoever controls the site chooses it."""
+
+    def __init__(self, code):
+        super().__init__(f"HTTP {code}")
+        self.code = code
 
 
 def check_door(page_url, site=None, public_hex=None, timeout=TIMEOUT, fetch=None, fresh=False):
@@ -310,7 +318,7 @@ def check_door(page_url, site=None, public_hex=None, timeout=TIMEOUT, fetch=None
                 return fetch(site + fetch_rel, timeout)
             except urllib.error.HTTPError as e:
                 if e.code != 404:
-                    raise _Offline(str(e)) from e
+                    raise _Answered(e.code) from e
                 return None
             except Exception as e:  # noqa: BLE001
                 raise _Offline(str(e)) from e
@@ -341,7 +349,9 @@ def check_door(page_url, site=None, public_hex=None, timeout=TIMEOUT, fetch=None
         v.update(state="unsigned", why=str(e))
     except _Offline as e:
         v.update(state="offline", why=str(e))
-    if v["state"] != "offline":
+    except _Answered as e:
+        v.update(state="unsigned", why=str(e), answer=e.code)
+    if v["state"] != "offline" and "answer" not in v:  # an error answer may pass: ask the site again next time
         with _lock:
             _cache[key] = (now, dict(v))
     return v
@@ -364,7 +374,7 @@ LAST = {}   # page rel -> last verdict (the panels may show "not checked")
 
 def door_ok(parent, page_url, wait=8.0, check=None):
     """True when the link may be shown. Checks in a thread (the window keeps painting, at most ``wait`` s);
-    a changed or unsigned page asks the owner. Offline or not on the vendor site -> True."""
+    a changed, unsigned or unanswered (error) page asks the owner. No network or not on the vendor site -> True."""
     box = {}
     fn = check or check_door
 
@@ -403,6 +413,10 @@ def ask_owner(parent, v):
         text = tr("The phone page on Biruni's site ({page}) is not the one Biruni released. Someone may have changed "
                   "the site. The link and QR code are not shown, so that no phone opens a page that may steal its "
                   "data.").format(page=v.get("page") or "")
+    elif v.get("answer"):
+        text = tr("Biruni's site answered with an error ({why}), so the phone page could not be checked. Try again "
+                  "later. The link and QR code are not shown unless you choose to show them.").format(
+            why=v.get("why", ""))
     else:
         text = tr("The phone pages on Biruni's site are not signed by Biruni's key ({why}). The link and QR code "
                   "are not shown, so that no phone opens a page that may steal its data.").format(why=v.get("why", ""))
