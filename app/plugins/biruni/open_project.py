@@ -12,8 +12,9 @@ from .i18n import tr
 def temporary_with_features(prj=None):
     """Names of the temporary layers that hold features (they are in memory only, never in the project file)."""
     from .autosave import _memory_layers
+    from .stored_layer import stored_count     # a filter hides features, it does not empty the layer
 
-    return [lyr.name() for lyr in _memory_layers(prj or QgsProject.instance()) if lyr.featureCount()]
+    return [lyr.name() for lyr in _memory_layers(prj or QgsProject.instance()) if stored_count(lyr)]
 
 
 def leave_current(iface):

@@ -80,6 +80,37 @@ from qgis.core import QgsVectorLayer  # noqa: E402
 lyr = QgsVectorLayer(gpkg + "|layername=biruni_project", "info", "ogr")
 check(lyr.isValid(), "project database still valid")
 
+# the slots of a hooked layer must outlive Python's collector: with the layer inside its own slot the log went silent
+import gc  # noqa: E402
+
+from biruni.activity import ActivityLogger  # noqa: E402
+from qgis.core import QgsFeature, QgsProject  # noqa: E402
+
+
+class _Log:
+    _hooked, said = set(), []
+
+    def log(self, _category, action, target="", _lid="", count=1, details=""):
+        self.said.append((action, target, count))
+
+    def touch(self, *_a):
+        pass
+
+
+mem = QgsVectorLayer("Point?crs=EPSG:4326&field=a:int", "Wells", "memory")
+QgsProject.instance().addMapLayer(mem)
+lid = mem.id()
+ActivityLogger._hook(_Log(), mem)
+del mem
+for _i in range(3):
+    gc.collect()
+mem = QgsProject.instance().mapLayer(lid)
+mem.startEditing()
+mem.addFeature(QgsFeature(mem.fields()))
+mem.commitChanges()
+check(("features_added", "Wells", 1) in _Log.said, f"a saved edit is logged after a collection {_Log.said}")
+QgsProject.instance().removeAllMapLayers()
+
 app.exitQgis()
 print("\n" + ("ALL PASSED" if not failures else f"{len(failures)} FAILED"))
 sys.exit(1 if failures else 0)

@@ -191,8 +191,8 @@ def _size(folder):
 
 def _prune(root, protect):
     """Backups expire: the newest BACKUP_KEEP of each layer stay, and all together stay within BACKUP_MAX_BYTES
-    (extra copies go before the last copy of a layer). Never removed: ``protect`` and the newest copy made in this
-    session of each layer. Only folders Biruni named are touched."""
+    where that can be done with extra copies only. Never removed: ``protect``, the newest copy of each layer and the
+    newest copy made in this session of each layer. Only folders Biruni named are touched."""
     found = []
     for name in os.listdir(root):
         path = os.path.join(root, name)
@@ -218,7 +218,7 @@ def _prune(root, protect):
         shutil.rmtree(b["path"], ignore_errors=True)
         total -= b["size"]
         loose.remove(b)
-    for b in sorted(loose, key=lambda x: (x["n"] == 1, x["when"])):
+    for b in [x for x in loose if x["n"] > 1]:
         if total <= BACKUP_MAX_BYTES:
             break
         shutil.rmtree(b["path"], ignore_errors=True)

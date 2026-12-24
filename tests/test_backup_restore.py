@@ -230,6 +230,9 @@ tt.BACKUP_MAX_BYTES = 1
 tt.backup(a)
 check(len(made("a")) == 1 and len(made("c")) == 1,
       "over the size limit the last copy of each layer changed in this session stays")
+tt._made_now.clear()        # another day: nothing here was made in this session
+tt.backup(a)
+check(len(made("c")) == 1, "the only backup of another layer is never removed for space")
 check(os.path.isdir(foreign), "a folder that is not Biruni's is not touched")
 
 # ---- speed ----------------------------------------------------------------------------------------------------------

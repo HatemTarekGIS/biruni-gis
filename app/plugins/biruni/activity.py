@@ -283,20 +283,22 @@ class ActivityLogger(QObject):
         if not isinstance(lyr, QgsVectorLayer) or lyr.id() in self._hooked:
             return
         self._hooked.add(lyr.id())
-        lyr.committedFeaturesAdded.connect(
-            lambda lid, feats, l=lyr: self.log("edit", "features_added", l.name(), lid, len(feats)))
-        lyr.committedFeaturesRemoved.connect(
-            lambda lid, fids, l=lyr: self.log("edit", "features_deleted", l.name(), lid, len(fids)))
-        lyr.committedGeometriesChanges.connect(
-            lambda lid, geoms, l=lyr: self.log("edit", "geometries_changed", l.name(), lid, len(geoms)))
-        lyr.committedAttributeValuesChanges.connect(
-            lambda lid, vals, l=lyr: self.log("edit", "attributes_changed", l.name(), lid, len(vals)))
-        lyr.committedAttributesAdded.connect(
-            lambda lid, fields, l=lyr: self.log("edit", "fields_added", l.name(), lid, len(fields)))
-        lyr.committedAttributesDeleted.connect(
-            lambda lid, idx, l=lyr: self.log("edit", "fields_deleted", l.name(), lid, len(idx)))
-        lyr.afterRollBack.connect(lambda l=lyr: self.log("edit", "edits_discarded", l.name(), l.id(), 1))
-        lyr.editingStarted.connect(lambda l=lyr: self.log("edit", "editing_started", l.name(), l.id(), 1))
+        lid = lyr.id()
+
+        # the slots hold the layer's id, never the layer: a slot that holds its own sender is a cycle that Python's
+        # collector may clear, and then the log goes silent
+        def log(action, count):
+            layer = QgsProject.instance().mapLayer(lid)
+            self.log("edit", action, layer.name() if layer is not None else "", lid, count)
+
+        lyr.committedFeaturesAdded.connect(lambda _l, feats: log("features_added", len(feats)))
+        lyr.committedFeaturesRemoved.connect(lambda _l, fids: log("features_deleted", len(fids)))
+        lyr.committedGeometriesChanges.connect(lambda _l, geoms: log("geometries_changed", len(geoms)))
+        lyr.committedAttributeValuesChanges.connect(lambda _l, vals: log("attributes_changed", len(vals)))
+        lyr.committedAttributesAdded.connect(lambda _l, fields: log("fields_added", len(fields)))
+        lyr.committedAttributesDeleted.connect(lambda _l, idx: log("fields_deleted", len(idx)))
+        lyr.afterRollBack.connect(lambda: log("edits_discarded", 1))
+        lyr.editingStarted.connect(lambda: log("editing_started", 1))
         # uncommitted work still counts as active time
         lyr.featureAdded.connect(self.touch)
         lyr.geometryChanged.connect(self.touch)
