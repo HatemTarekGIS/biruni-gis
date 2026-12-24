@@ -5,12 +5,13 @@ import shutil
 import tempfile
 
 import numpy as np
-from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsGeometry,
-                       QgsProcessingException, QgsProcessingParameterBoolean, QgsProcessingParameterEnum,
+from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsCsException, QgsDistanceArea,
+                       QgsGeometry, QgsPointXY, QgsProcessingException, QgsProcessingParameterBoolean, QgsProcessingParameterEnum,
                        QgsProcessingParameterFeatureSource, QgsProcessingParameterNumber,
                        QgsProcessingParameterRasterDestination, QgsProcessingParameterRasterLayer,
                        QgsProcessingParameterVectorDestination, QgsProject, QgsRectangle)
 
+from .. import metres
 from ..i18n import tr
 from .base import BiruniAlgorithm
 
@@ -81,20 +82,137 @@ def raster_minmax(dem_path):
     return lo, hi, count
 
 
-def _geographic_scale(ds):
-    """Horizontal-to-vertical scale factor for GDAL DEMProcessing when a raster is in degrees (EPSG:4326)."""
+FOOT_UNITS = {"ft": 0.3048, "feet": 0.3048, "foot": 0.3048, "us-ft": 1200 / 3937, "ftus": 1200 / 3937,
+              "sft": 1200 / 3937, "us survey foot": 1200 / 3937}
+METRE_UNITS = ("m", "metre", "metres", "meter", "meters")
+SCALE_STEP = 0.002         # the ground size of a cell may change this much inside one strip
+STRIP_ROWS = 1024
+
+
+def declared_height_unit(ds):
+    """Metres per height unit that the raster itself states (band unit or vertical system), or None."""
     from osgeo import osr
 
+    unit = (ds.GetRasterBand(1).GetUnitType() or "").strip().lower()
+    if unit in METRE_UNITS:
+        return 1.0
+    if unit in FOOT_UNITS:
+        return FOOT_UNITS[unit]
     wkt = ds.GetProjection()
-    if not wkt:
-        return 1.0
-    srs = osr.SpatialReference()
-    srs.ImportFromWkt(wkt)
-    if not srs.IsGeographic():
-        return 1.0
-    gt = ds.GetGeoTransform()
-    cy = gt[3] + gt[5] * ds.RasterYSize * 0.5
-    return 111320.0 * max(math.cos(math.radians(cy)), 0.05)
+    if wkt:
+        srs = osr.SpatialReference()
+        srs.ImportFromWkt(wkt)
+        if srs.IsCompound():
+            value = srs.GetTargetLinearUnits("VERT_CS")
+            if value and value > 0:
+                return float(value)
+    return None
+
+
+def ground_units(crs, x, y, context=None):
+    """(metres of ground per map unit east-west, the same north-south) at (x, y) of ``crs``: what a slope divides
+    by. Degrees differ between the two axes, Web Mercator says metres and is not, feet are not metres. A true-metre
+    system and a raster without a system give (1, 1)."""
+    if crs is None or not crs.isValid() or metres.is_true_metre(crs, QgsPointXY(x, y), context):
+        return 1.0, 1.0
+    tctx = context.transformContext() if context is not None else QgsProject.instance().transformContext()
+    wgs = QgsCoordinateReferenceSystem("EPSG:4326")
+    to_wgs = QgsCoordinateTransform(crs, wgs, tctx)
+    da = QgsDistanceArea()
+    da.setSourceCrs(wgs, tctx)
+    da.setEllipsoid(crs.ellipsoidAcronym() or "EPSG:7030")
+    unit = metres.unit_metres(crs)
+    h = 100.0 / unit if unit else 0.001
+    try:
+        out = tuple(da.measureLine(to_wgs.transform(QgsPointXY(x - dx, y - dy)),
+                                   to_wgs.transform(QgsPointXY(x + dx, y + dy))) / (2 * h)
+                    for dx, dy in ((h, 0), (0, h)))
+    except QgsCsException:
+        out = (0, 0)
+    if not all(math.isfinite(v) and v > 0 for v in out):
+        raise QgsProcessingException(tr("The size of a cell on the ground could not be worked out: check the "
+                                        "coordinate system of the elevation raster."))
+    return out
+
+
+def _raster_crs(ds):
+    crs = QgsCoordinateReferenceSystem()
+    wkt = ds.GetProjection()
+    if wkt:
+        crs.createFromWkt(wkt)
+    return crs
+
+
+def _strips(ds, crs):
+    """[(first row, end row, xscale, yscale)] in height units per map unit. GDAL takes one scale for a whole
+    raster, so a DEM over several degrees of latitude is computed a strip at a time."""
+    gt, w, h = ds.GetGeoTransform(), ds.RasterXSize, ds.RasterYSize
+    height = declared_height_unit(ds) or 1.0
+
+    def at(row):
+        gx, gy = ground_units(crs, gt[0] + gt[1] * w / 2 + gt[2] * row, gt[3] + gt[4] * w / 2 + gt[5] * row)
+        return gx / height, gy / height
+
+    probes = [at(0.5 + (h - 1) * k / 8) for k in range(9)]
+    change = sum(abs(math.log(b[i] / a[i])) for a, b in zip(probes, probes[1:]) for i in (0, 1))
+    rows = min(STRIP_ROWS, max(1, math.ceil(h / max(1, math.ceil(change / SCALE_STEP)))))
+    return [(y, min(h, y + rows), *at((y + min(h, y + rows)) / 2)) for y in range(0, h, rows)]
+
+
+def _unit_notes(ds, crs):
+    """What had to be assumed about the raster's units."""
+    if not crs.isValid():
+        return [tr("The elevation raster has no coordinate system: its cells and heights were taken as metres. "
+                   "Set the coordinate system of the raster and run again if it is in degrees or feet.")]
+    unit = metres.unit_metres(crs)
+    if unit is not None and abs(unit - 1.0) > 1e-9 and declared_height_unit(ds) is None:
+        return [tr("The elevation raster does not say whether its heights are in metres or feet, and its map units "
+                   "are not metres: the heights were taken as metres.")]
+    return []
+
+
+def _dem_process(dem_path, out_path, mode, feedback, lo, hi, **options):
+    """gdal.DEMProcessing with the true ground size of the cells. Returns the notes on assumed units, or None when
+    cancelled."""
+    from osgeo import gdal
+
+    with gdal.ExceptionMgr(useExceptions=True):
+        ds = gdal.Open(dem_path)
+        if ds is None:
+            raise QgsProcessingException(tr("The elevation raster could not be read: {p}").format(p=dem_path))
+        crs = _raster_crs(ds)
+        notes = _unit_notes(ds, crs)
+        for note in notes:
+            if hasattr(feedback, "pushWarning"):
+                feedback.pushWarning(note)
+        strips = _strips(ds, crs)
+        w, h = ds.RasterXSize, ds.RasterYSize
+        out = None
+        progress = _gdal_progress(feedback, lo, hi)
+        for y0, y1, xscale, yscale in strips:
+            # one row more on each side, so that a seam is computed like any inner row
+            top, bottom = max(0, y0 - 1), min(h, y1 + 1)
+            top = max(0, min(top, bottom - 3))
+            part = gdal.Translate("", ds, format="VRT", srcWin=[0, top, w, bottom - top])
+            res = gdal.DEMProcessing("", part, mode, format="MEM", computeEdges=True, xscale=xscale,
+                                     yscale=yscale, **options)
+            if res is None:
+                raise QgsProcessingException(tr("Could not compute the slope raster.") if mode == "slope"
+                                             else tr("Could not compute the hillshade raster."))
+            band = res.GetRasterBand(1)
+            if out is None:
+                out = gdal.GetDriverByName("GTiff").Create(out_path, w, h, 1, band.DataType,
+                                                           options=["COMPRESS=DEFLATE", "TILED=YES"])
+                out.SetGeoTransform(ds.GetGeoTransform())
+                out.SetProjection(ds.GetProjection())
+                if band.GetNoDataValue() is not None:
+                    out.GetRasterBand(1).SetNoDataValue(band.GetNoDataValue())
+            out.GetRasterBand(1).WriteArray(band.ReadAsArray(0, y0 - top, w, y1 - y0), 0, y0)
+            res = part = None
+            if progress is not None and not progress(y1 / h, None, None):
+                return None
+        out = ds = None
+    return notes
 
 
 def boundary_extent_wgs84(source, transform_context=None, selected_only=False):
@@ -371,57 +489,23 @@ def make_slope(dem_path, out_path, units="degree", feedback=None):
     from osgeo import gdal
 
     units = "percent" if str(units).lower().startswith("p") else "degree"
+    notes = _dem_process(dem_path, out_path, "slope", feedback, 70.0, 95.0, slopeFormat=units)
+    if notes is None:
+        return None
     with gdal.ExceptionMgr(useExceptions=True):
-        ds = gdal.Open(dem_path)
-        if ds is None:
-            raise QgsProcessingException(tr("The elevation raster could not be read: {p}").format(p=dem_path))
-        scale = _geographic_scale(ds)
+        ds = gdal.Open(out_path)
+        lo, hi, count, total = _band_stats(ds.GetRasterBand(1))
         ds = None
-        opts = gdal.DEMProcessingOptions(
-            slopeFormat=units,
-            scale=scale,
-            computeEdges=True,
-            creationOptions=["COMPRESS=DEFLATE", "TILED=YES"],
-            callback=_gdal_progress(feedback, 70.0, 95.0),
-        )
-        res = gdal.DEMProcessing(out_path, dem_path, "slope", options=opts)
-        if feedback is not None and feedback.isCanceled():
-            res = None
-            return None
-        if res is None:
-            raise QgsProcessingException(tr("Could not compute the slope raster."))
-        lo, hi, count, total = _band_stats(res.GetRasterBand(1))
-        res = None
     if not count:
         raise QgsProcessingException(tr("The slope raster has no valid values."))
     _write_slope_style(out_path, units=units)
-    return {"path": out_path, "min": lo, "max": hi, "mean": total / count, "units": units}
+    return {"path": out_path, "min": lo, "max": hi, "mean": total / count, "units": units, "notes": notes}
 
 
 def make_hillshade(dem_path, out_path, feedback=None):
     """Compute a multidirectional hillshade GeoTIFF from a DEM."""
-    from osgeo import gdal
-
-    with gdal.ExceptionMgr(useExceptions=True):
-        ds = gdal.Open(dem_path)
-        if ds is None:
-            raise QgsProcessingException(tr("The elevation raster could not be read: {p}").format(p=dem_path))
-        scale = _geographic_scale(ds)
-        ds = None
-        opts = gdal.DEMProcessingOptions(
-            multiDirectional=True,
-            scale=scale,
-            computeEdges=True,
-            creationOptions=["COMPRESS=DEFLATE", "TILED=YES"],
-            callback=_gdal_progress(feedback, 95.0, 100.0),
-        )
-        res = gdal.DEMProcessing(out_path, dem_path, "hillshade", options=opts)
-        if feedback is not None and feedback.isCanceled():
-            res = None
-            return None
-        if res is None:
-            raise QgsProcessingException(tr("Could not compute the hillshade raster."))
-        res = None
+    if _dem_process(dem_path, out_path, "hillshade", feedback, 95.0, 100.0, multiDirectional=True) is None:
+        return None
     return out_path
 
 
