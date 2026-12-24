@@ -9,6 +9,8 @@ on the office network, a USB stick - and that a browser can check on its own.
 Only the owner (this Windows user's portal key) can change a portal: every change re-signs the index, and every item
 manifest carries its own signature so it can be copied, followed and checked alone.
 """
+import contextlib
+import copy
 import json
 import os
 import re
@@ -266,6 +268,15 @@ def _linked_files(folder, box, index=None):
     return out
 
 
+def _discard(path):
+    """Delete a file or folder of the portal's own that nothing names any more; a locked one stays behind."""
+    if os.path.isdir(path):
+        shutil.rmtree(path, ignore_errors=True)
+    else:
+        with contextlib.suppress(OSError):
+            os.remove(path)
+
+
 # ---- the owner's side ---------------------------------------------------------------------------------------------------
 class Portal:
     """A portal folder opened by its owner (``seed`` = the portal key; this user's by default)."""
@@ -276,6 +287,56 @@ class Portal:
         self.seed = seed
         self.pub = C.ed_public(seed).hex()
         self._box = box_priv_of(seed)
+        self._changing = False
+        self._made, self._drop = [], []      # files of the change under way: new ones, and ones to delete after it
+
+    # -- all or nothing ------------------------------------------------------------------------------------------------
+    @contextlib.contextmanager
+    def _change(self):
+        """One change: edit ``self.index`` and write new files under new names inside the block. The signed index is
+        saved once at the end, and only then are old files deleted. A failure leaves the portal as it was."""
+        if self._changing:
+            yield
+            return
+        before = copy.deepcopy(self.index)
+        self._changing, self._made, self._drop = True, [], []
+        try:
+            yield
+            self.save()
+        except BaseException as e:
+            saved = self._reload(before)
+            if isinstance(e, OSError):
+                raise PortalError(
+                    tr("The change was saved, but not every file of the portal could be written. Close programs that "
+                       "use the portal folder and check its disk, then make any change again. ({e})").format(e=e)
+                    if saved else
+                    tr("The portal could not be written. Nothing was changed. Close programs that use the portal folder "
+                       "and check its disk, then try again. ({e})").format(e=e)) from e
+            raise
+        else:
+            for path in self._drop:
+                _discard(path)
+        finally:
+            self._changing = False
+
+    def _reload(self, before):
+        """After a failure: the index on the disk is the truth, and new files it does not name are removed.
+        -> True when the change had reached the disk after all."""
+        try:
+            self.index = verify_doc(read_doc(self.folder))["index"] or before
+        except (OSError, ValueError):
+            self.index = before
+            return False                # cannot tell what is on the disk: delete nothing
+        named = set()
+        for m in self.items():
+            for rel in ((m.get("file") or {}).get("path"), m.get("thumb")):
+                if rel:
+                    named.add(os.path.normcase(os.path.join(self.folder, *rel.split("/"))))
+        for path in self._made:
+            p = os.path.normcase(path)
+            if not any(n == p or n.startswith(p + os.sep) for n in named):
+                _discard(path)
+        return self.index.get("seq") != before.get("seq")
 
     # -- life ----------------------------------------------------------------------------------------------------------
     @classmethod
@@ -314,12 +375,9 @@ class Portal:
         text = C.text_of(self.index)
         doc = {"v": 1, "index": text, "sig": C.sign_text(self.seed, text)}
         body = json.dumps(doc, ensure_ascii=False)
-        tmp = os.path.join(self.folder, INDEX + ".tmp")
-        with open(tmp, "w", encoding="utf-8", newline="\n") as f:
-            f.write(body)
-        os.replace(tmp, os.path.join(self.folder, INDEX))
-        with open(os.path.join(self.folder, SCRIPT), "w", encoding="utf-8", newline="\n") as f:
-            f.write("window.BIRUNI_PORTAL=" + body.replace("</", "<\\/") + ";\n")
+        safe_write.write_small(os.path.join(self.folder, INDEX), body)
+        safe_write.write_small(os.path.join(self.folder, SCRIPT),
+                               "window.BIRUNI_PORTAL=" + body.replace("</", "<\\/") + ";\n")
         page.write_viewer(self.folder)
         return doc
 
@@ -400,6 +458,12 @@ class Portal:
         m = self._manifest(kind, title or name, tags, groups, expires_days, scope, rotate, desc)
         d = os.path.join(self.folder, "items", m["id"])
         os.makedirs(d, exist_ok=True)
+        with self._change():
+            self._made.append(d)
+            self._write_item(m, d, data, name, thumb_png, mime)
+        return m
+
+    def _write_item(self, m, d, data, name, thumb_png, mime):
         keys = {}
         if m["groups"]:
             cek = C.new_key()
@@ -421,8 +485,6 @@ class Portal:
         e = self._sign_manifest(m)
         e["keys"] = keys
         self.index["items"].append(e)
-        self.save()
-        return m
 
     def add_link(self, url, title, kind="link", tags=(), groups=(), expires_days=None, scope="", rotate=False, desc=""):
         """A link: a dashboard card link, a map-service folder (relative path or URL), any web page. A link shared
@@ -439,16 +501,14 @@ class Portal:
         m = self._manifest(kind, title or url, tags, groups, expires_days, scope, rotate, desc, url=url)
         e = self._sign_manifest(m)
         e["keys"] = {}
-        self.index["items"].append(e)
-        self.save()
+        with self._change():
+            self.index["items"].append(e)
         return m
 
-    def remove_item(self, item_id, save=True):
-        e = self.entry(item_id)
-        self.index["items"].remove(e)
-        shutil.rmtree(os.path.join(self.folder, "items", item_id), ignore_errors=True)
-        if save:
-            self.save()
+    def remove_item(self, item_id):
+        with self._change():
+            self.index["items"].remove(self.entry(item_id))
+            self._drop.append(os.path.join(self.folder, "items", item_id))
 
     def read(self, item_id):
         """The owner opens any of their items."""
@@ -480,26 +540,33 @@ class Portal:
         return C.unseal(self.group_key(gid), C.unb64u(w["w"]), f"cek:{self._m(entry)['id']}:{gid}:{w['v']}")
 
     def add_group(self, name):
-        g = {"id": new_id("g"), "name": str(name or "")[:80], "ver": 1, "members": []}
-        gk = C.new_key()
-        self.index["groups"].append(g)
-        g["members"].append({"name": self.index["owner"]["name"], "box": self.index["owner"]["box"], "owner": True,
-                             "env": C.box_to(self.index["owner"]["box"], gk, self._aad(g))})
-        self.save()
+        with self._change():
+            g = {"id": new_id("g"), "name": str(name or "")[:80], "ver": 1, "members": []}
+            gk = C.new_key()
+            self.index["groups"].append(g)
+            g["members"].append({"name": self.index["owner"]["name"], "box": self.index["owner"]["box"], "owner": True,
+                                 "env": C.box_to(self.index["owner"]["box"], gk, self._aad(g))})
         return g["id"]
 
     def remove_group(self, gid):
-        """A group goes; its items that belong to no other group go with it (nobody could open them)."""
-        g = self.group(gid)
-        for e in list(self.index["items"]):
-            m = self._m(e)
-            if gid in m["groups"]:
-                if len(m["groups"]) == 1:
-                    self.remove_item(m["id"], save=False)
-                else:
-                    e["keys"].pop(gid, None)
-        self.index["groups"].remove(g)
-        self.save()
+        """A group goes; its items that belong to no other group go with it (nobody could open them). The others are
+        signed again without it."""
+        with self._change():
+            g = self.group(gid)
+            left = {x["id"] for x in self.index["groups"]} - {gid}
+            for e in list(self.index["items"]):
+                m = self._m(e)
+                if gid not in m["groups"]:
+                    continue
+                groups = [x for x in m["groups"] if x in left]     # older versions left deleted groups listed
+                if not groups:
+                    self.remove_item(m["id"])
+                    continue
+                m["groups"] = groups
+                ne = self._sign_manifest(m)
+                ne["keys"] = {k: v for k, v in e["keys"].items() if k in groups}
+                self.index["items"][self.index["items"].index(e)] = ne
+            self.index["groups"].remove(g)
 
     def add_member(self, gid, card=None, name=None, box=None):
         """Add a member by their card (BPM1...) or their name + X25519 public key (hex): one envelope."""
@@ -509,12 +576,12 @@ class Portal:
         box = str(box).lower()
         if len(bytes.fromhex(box)) != 32:
             raise PortalError("not a member key")
-        g = self.group(gid)
-        if any(x["box"] == box for x in g["members"]):
+        if any(x["box"] == box for x in self.group(gid)["members"]):
             return False
-        g["members"].append({"name": str(name or "")[:80], "box": box,
-                             "env": C.box_to(box, self.group_key(gid), self._aad(g))})
-        self.save()
+        with self._change():
+            g = self.group(gid)
+            g["members"].append({"name": str(name or "")[:80], "box": box,
+                                 "env": C.box_to(box, self.group_key(gid), self._aad(g))})
         return True
 
     def remove_member(self, gid, box, reencrypt=True):
@@ -525,17 +592,27 @@ class Portal:
         mem = next((x for x in g["members"] if x["box"] == str(box).lower()), None)
         if mem is None or mem.get("owner"):
             return False
-        g["members"].remove(mem)
-        self.rotate_group(gid, reencrypt=reencrypt)
+        with self._change():
+            self.group(gid)["members"].remove(mem)
+            self.rotate_group(gid, reencrypt=reencrypt)
         return True
 
-    def rotate_group(self, gid, reencrypt=True, save=True):
+    def rotate_group(self, gid, reencrypt=True):
+        with self._change():
+            self._rotate(gid, reencrypt)
+
+    def _rotate(self, gid, reencrypt):
         g = self.group(gid)
         ceks = {}
         for e in self.index["items"]:
             m = self._m(e)
             if gid in m["groups"] and gid in e["keys"]:
                 ceks[m["id"]] = self._unwrap(e, gid)
+        others = {}                     # read before the group's version moves on
+        for e in self.index["items"]:
+            m = self._m(e)
+            if m["id"] in ceks:
+                others[m["id"]] = [o for o in m["groups"] if o != gid and o in e["keys"]]
         gk = C.new_key()
         g["ver"] += 1
         for mem in g["members"]:
@@ -546,40 +623,40 @@ class Portal:
                 continue
             cek = ceks[m["id"]]
             if reencrypt and m["file"] and m["file"]["enc"]:
-                path = os.path.join(self.folder, m["file"]["path"])
-                with open(path, "rb") as f:
+                old = os.path.join(self.folder, *m["file"]["path"].split("/"))
+                with open(old, "rb") as f:
                     plain = C.unseal(cek, f.read(), f"item:{m['id']}")
-                old = {o: self._unwrap(e, o) for o in m["groups"] if o != gid and o in e["keys"]}
                 cek = C.new_key()
                 blob = C.seal(cek, plain, f"item:{m['id']}")
-                with open(path, "wb") as f:
-                    f.write(blob)
+                # a new name: the old file stays readable by the old index until the new index is on the disk
+                m["file"]["path"] = f"items/{m['id']}/data-{secrets.token_hex(4)}.bin"
+                new = os.path.join(self.folder, *m["file"]["path"].split("/"))
+                self._made.append(new)
+                safe_write.write_small(new, blob)
+                self._drop.append(old)
                 m["file"]["sha256"] = C.sha256_hex(blob)
-                keys = {o: self._wrap(cek, m["id"], o) for o in old}
                 ne = self._sign_manifest(m)
-                ne["keys"] = keys
+                ne["keys"] = {o: self._wrap(cek, m["id"], o) for o in others[m["id"]]}
                 self.index["items"][i] = e = ne
             e["keys"][gid] = self._wrap(cek, m["id"], gid)
-        if save:
-            self.save()
 
     # -- expiry --------------------------------------------------------------------------------------------------------------
     def sweep(self, now=None):
         """«تدوير تلقائي»: the expired items marked ``rotate`` are taken out of the portal (file and keys) and the keys
         of their groups are replaced. Expired items without the mark stay listed; the viewer refuses to open them.
         -> the ids removed."""
-        gone, touched = [], set()
-        for m in self.items():
-            if m.get("rotate") and is_expired(m, now):
+        due = [m for m in self.items() if m.get("rotate") and is_expired(m, now)]
+        if not due:
+            return []
+        with self._change():
+            touched = set()
+            for m in due:
                 touched.update(m["groups"])
-                self.remove_item(m["id"], save=False)
-                gone.append(m["id"])
-        for gid in sorted(touched):
-            if any(g["id"] == gid for g in self.index["groups"]):
-                self.rotate_group(gid, reencrypt=False, save=False)
-        if gone:
-            self.save()
-        return gone
+                self.remove_item(m["id"])
+            for gid in sorted(touched):
+                if any(g["id"] == gid for g in self.index["groups"]):
+                    self.rotate_group(gid, reencrypt=False)
+        return [m["id"] for m in due]
 
     # -- following other portals ---------------------------------------------------------------------------------------------
     def follow(self, url, pub, name=""):
@@ -587,13 +664,13 @@ class Portal:
         if len(bytes.fromhex(pub)) != 32:
             raise PortalError("not a portal key")
         url = str(url or "").strip()
-        self.index["follows"] = [f for f in self.index["follows"] if f["url"] != url]
-        self.index["follows"].append({"url": url, "pub": pub, "name": str(name or "")[:120]})
-        self.save()
+        with self._change():
+            self.index["follows"] = [f for f in self.index["follows"] if f["url"] != url]
+            self.index["follows"].append({"url": url, "pub": pub, "name": str(name or "")[:120]})
 
     def unfollow(self, url):
-        self.index["follows"] = [f for f in self.index["follows"] if f["url"] != url]
-        self.save()
+        with self._change():
+            self.index["follows"] = [f for f in self.index["follows"] if f["url"] != url]
 
     def address(self, base_url):
         """The link that opens this portal in the hosted viewer with its key pinned."""

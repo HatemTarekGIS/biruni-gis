@@ -242,7 +242,8 @@ try:
     w = next(e for e in idx["items"] if json.loads(e["m"])["id"] == m_a["id"])["keys"][gA]
     check(raises(lambda: C.unseal(old_gk, C.unb64u(w["w"]), f"cek:{m_a['id']}:{gA}:{w['v']}")),
           "her old group key does not open the new wrapped key")
-    check(old_blob != open(os.path.join(P1, m_a["file"]["path"]), "rb").read(), "... and the old file is gone")
+    check(not os.path.exists(os.path.join(P1, m_a["file"]["path"]))
+          and old_blob != open(os.path.join(P1, new_a["file"]["path"]), "rb").read(), "... and the old file is gone")
     check(core.open_item(P1, idx, m_a["id"], omar_priv) == secret, "the other members still open it")
     check(core.open_item(P1, idx, m_ab["id"], omar_priv) == b"shared by both groups"
           and p.read(m_ab["id"]) == b"shared by both groups", "an item of two groups is rewrapped for both")
