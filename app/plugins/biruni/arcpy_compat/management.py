@@ -726,11 +726,15 @@ def JoinField(in_data, in_field, join_table, join_field, fields=None, fm_option=
     wanted = _names(fields) or [n for n in jnames]
     D.require_fields(wanted, jnames)
     D.require_fields([in_field], [fd.GetName() for fd in target.info()["fields"]])
+    key_type = next(fd.GetType() for fd in target.info()["fields"] if fd.GetName().lower() == str(in_field).lower())
+    if (key_type == ogr.OFTString) != (j["fields"][ji].GetType() == ogr.OFTString):
+        tool_warning(tr("JoinField: one join field is text and the other is not, so no row can match. The added "
+                        "fields are empty."))
     take = [next(i for i, n in enumerate(jnames) if n.lower() == w.lower()) for w in wanted]
     lookup = {}
     for _fid, _g, vals in j["rows"]:
         key = vals[ji]
-        if key not in lookup:
+        if key is not None and key not in lookup:  # NULL joins nothing
             lookup[key] = vals
     ds, lyr = target.write()
     existing = {lyr.GetLayerDefn().GetFieldDefn(i).GetName().lower()
@@ -744,9 +748,10 @@ def JoinField(in_data, in_field, join_table, join_field, fields=None, fm_option=
             name = f"{fd.GetName()}_{n}"
             n += 1
         fd.SetName(name)
-        lyr.CreateField(fd)
-        existing.add(name.lower())
-        targets.append((D.field_index(lyr.GetLayerDefn(), name), k))
+        # by count, not by name: a shapefile cuts a long name, and a lookup by the long one would find nothing
+        i = _create_field(target, lyr, fd, name)
+        existing.add(lyr.GetLayerDefn().GetFieldDefn(i).GetName().lower())
+        targets.append((i, k))
     lyr.SyncToDisk()
     ds = None
     info = target.info()
@@ -754,7 +759,7 @@ def JoinField(in_data, in_field, join_table, join_field, fields=None, fm_option=
 
     def fn(f, geom):
         vals = lookup.get(D.get_value(f, ti))
-        return {i: (vals[k] if vals is not None else None) for i, k in targets if i >= 0}
+        return {i: (vals[k] if vals is not None else None) for i, k in targets}
     _calc_rows(target, fn, None)
     return target.ref.path
 

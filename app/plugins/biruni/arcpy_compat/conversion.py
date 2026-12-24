@@ -3,8 +3,9 @@ import os
 
 from osgeo import gdal, ogr
 
+from ..i18n import tr
 from . import data as D
-from ._base import fail, missing_callable, note_output, tool, unsupported
+from ._base import AddMessage, env, fail, missing_callable, note_output, tool, tool_warning, unsupported
 from .management import _inputs
 
 
@@ -146,33 +147,102 @@ def RasterToPolygon(in_raster, out_polygon_features, simplify="SIMPLIFY", raster
 @tool("conversion.PolygonToRaster")
 def PolygonToRaster(in_features, value_field, out_rasterdataset, cell_assignment="CELL_CENTER",  # noqa: N802
                     priority_field=None, cellsize=None, build_rat=None):
-    return _rasterize(in_features, value_field, out_rasterdataset, cellsize,
-                      str(cell_assignment).upper() == "MAXIMUM_COMBINED_AREA")
+    return _rasterize(in_features, value_field, out_rasterdataset, cellsize, priority_field, build_rat)
 
 
-PointToRaster = None
-FeatureToRaster = None
+def _cell_size(cellsize, width, height):
+    """The cell size asked for, else env.cellSize, else the shorter side of the extent / 250 (as in Pro)."""
+    for value in (cellsize, env.cellSize):
+        if value in (None, "", "#") or str(value).upper() in ("MAXOF", "MINOF"):
+            continue
+        try:
+            size = float(str(value).split()[0])
+        except (ValueError, IndexError):
+            from .sa import raster_path
+            size = abs(gdal.Open(raster_path(value)).GetGeoTransform()[1])
+        if size <= 0:
+            fail(800, f"The cell size must be greater than zero: {value}")
+        return size
+    return (min(width, height) or max(width, height)) / 250.0 or 1.0
 
 
-def _rasterize(in_features, value_field, out, cellsize, all_touched=False):
+def _rasterize(in_features, value_field, out, cellsize, priority_field=None, build_rat=None, points=False):
+    """Burns one number per feature: the field's value, the row's own number for OID/FID, or a code per text."""
     from .management import _out_raster
-    path, lname = D.materialize(in_features)
-    ds = gdal.OpenEx(path, gdal.OF_VECTOR)
-    lyr = ds.GetLayerByName(lname) if lname else ds.GetLayer(0)
-    x0, x1, y0, y1 = lyr.GetExtent()
-    try:
-        size = float(str(cellsize).split()[0])
-    except (TypeError, ValueError, IndexError):
-        size = max(x1 - x0, y1 - y0) / 250.0 or 1.0
+    data = D.read_all(in_features)
+    names = [fd.GetName() for fd in data["fields"]]
+    lower = {n.lower(): i for i, n in enumerate(names)}
+    wanted = "" if value_field in (None, "#") else str(value_field)
+    oid_names = {"", "oid", "fid", "objectid", str(data["oid"]).lower()}
+    column = lower.get(wanted.lower())
+    if column is None and wanted.lower() not in oid_names:
+        fail(728, tr("Field {field} does not exist. Nothing was changed.").format(field=wanted))
+    rows = [(fid, g, vals) for fid, g, vals in data["rows"] if g is not None and not g.IsEmpty()]
+    if not rows:
+        fail(999999, "The input has no features to convert")
+    if priority_field not in (None, "", "#"):
+        D.require_fields([priority_field], names)
+        p = lower[str(priority_field).lower()]
+        # the last one burnt wins, so the larger priority goes last
+        rows.sort(key=lambda r: (r[2][p] is not None, r[2][p] if r[2][p] is not None else 0))
+    values = [fid if column is None else vals[column] for fid, _g, vals in rows]
+    codes = {}
+    ftype = ogr.OFTInteger64 if column is None else data["fields"][column].GetType()
+    if ftype not in (ogr.OFTInteger, ogr.OFTInteger64, ogr.OFTReal):
+        codes = {t: n for n, t in enumerate(sorted({str(v) for v in values if v is not None}), 1)}
+        values = [None if v is None else codes[str(v)] for v in values]
+    given = [v for v in values if v is not None]
+    whole = all(float(v).is_integer() and abs(v) < 2 ** 31 - 1 for v in given)
+    if ftype == ogr.OFTInteger64 and not whole:
+        fail(999999, f"Field {wanted} holds numbers too large for an integer raster")
+    nodata = -2147483648 if whole else -3.4028234663852886e38
+
+    mem = (gdal.GetDriverByName("MEM") or gdal.GetDriverByName("Memory")).Create("", 0, 0, 0, gdal.GDT_Unknown)
+    lyr = mem.CreateLayer("burn", data["srs"], ogr.wkbUnknown)
+    lyr.CreateField(ogr.FieldDefn("burn", ogr.OFTReal))
+    for value, (_fid, g, _vals) in zip(values, rows):
+        if value is None:  # a NULL value leaves its cells empty
+            continue
+        f = ogr.Feature(lyr.GetLayerDefn())
+        f.SetField(0, float(value))
+        f.SetGeometry(g)
+        lyr.CreateFeature(f)
+    envelopes = [g.GetEnvelope() for _fid, g, _vals in rows]
+    x0, x1 = min(e[0] for e in envelopes), max(e[1] for e in envelopes)
+    y0, y1 = min(e[2] for e in envelopes), max(e[3] for e in envelopes)
+    size = _cell_size(cellsize, x1 - x0, y1 - y0)
     target = _out_raster(out)
-    attr = None if str(value_field).upper() in ("", "NONE", "OID", "FID", "OBJECTID") else str(value_field)
     opts = gdal.RasterizeOptions(format="GTiff", xRes=size, yRes=size, outputBounds=(x0, y0, x1, y1),
-                                 attribute=attr, burnValues=None if attr else [1], noData=-9999,
-                                 outputType=gdal.GDT_Float32, layers=[lyr.GetName()], allTouched=all_touched)
-    res = gdal.Rasterize(target, path, options=opts)
+                                 attribute="burn", noData=nodata, initValues=nodata,
+                                 outputType=gdal.GDT_Int32 if whole else gdal.GDT_Float32, layers=["burn"])
+    res = gdal.Rasterize(target, mem, options=opts)
+    if points:
+        cells = {}
+        for value, (_fid, g, _vals) in zip(values, rows):
+            key = (int((g.GetX() - x0) / size), int((y1 - g.GetY()) / size))
+            if value is not None and cells.setdefault(key, value) != value:
+                tool_warning(tr("PointToRaster: several points with different values fall in one cell. The cell "
+                                "holds one of them: cell_assignment is not applied."))
+                break
+    if codes and str(build_rat).upper() not in ("DO_NOT_BUILD", "FALSE"):
+        _text_table(res, wanted, codes)
     res = None
+    if codes:
+        shown = ", ".join(f"{n} = {t}" for t, n in list(codes.items())[:20])
+        AddMessage(f"{wanted}: {shown}" + (" ..." if len(codes) > 20 else ""))
     note_output(target)
     return target
+
+
+def _text_table(ds, field, codes):
+    """The raster attribute table: which text each cell value stands for."""
+    rat = gdal.RasterAttributeTable()
+    rat.CreateColumn("Value", gdal.GFT_Integer, gdal.GFU_MinMax)
+    rat.CreateColumn(field, gdal.GFT_String, gdal.GFU_Name)
+    for row, (text, code) in enumerate(codes.items()):
+        rat.SetValueAsInt(row, 0, code)
+        rat.SetValueAsString(row, 1, text)
+    ds.GetRasterBand(1).SetDefaultRAT(rat)
 
 
 @tool("conversion.FeatureToRaster")
@@ -183,7 +253,8 @@ def _feature_to_raster(in_features, field, out_raster, cell_size=None):
 @tool("conversion.PointToRaster")
 def _point_to_raster(in_features, value_field, out_rasterdataset, cell_assignment="MOST_FREQUENT",
                      priority_field=None, cellsize=None, build_rat=None):
-    return _rasterize(in_features, value_field, out_rasterdataset, cellsize)
+    return _rasterize(in_features, value_field, out_rasterdataset, cellsize, priority_field, build_rat,
+                      points=ogr.GT_Flatten(D.Source(in_features).info()["geom_type"]) == ogr.wkbPoint)
 
 
 FeatureToRaster = _feature_to_raster
