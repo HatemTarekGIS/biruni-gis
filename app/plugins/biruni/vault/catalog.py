@@ -46,6 +46,15 @@ class Entry:
             self.children.append(child)
         return child
 
+    @property
+    def shown_uri(self):
+        """The address as a person may see it: never the password of a saved connection."""
+        if not self.uri:
+            return ""
+        from qgis.core import QgsDataSourceUri
+
+        return QgsDataSourceUri.removePassword(self.uri, False)
+
     def droppable(self):
         return bool(self.layer_type and (self.uri or self.path))
 

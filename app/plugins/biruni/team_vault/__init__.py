@@ -35,7 +35,8 @@ def snapshot(paths, label="", k=DEFAULT_K, n=DEFAULT_N, password=None, progress=
 
 
 def restore(dest, snap_id=None, password=None, folders=None, timeout=90):
-    """Write a snapshot into ``dest``: from shard folders (USB sticks) when given, else from the team room (any k
+    """Write a snapshot into ``dest`` (into a new folder inside it rather than over files; "folder" says where): from
+    shard folders (USB sticks) when given, else from the team room (any k
     shards), else from this computer's own store. ``snap_id``: None = the newest. -> {"files", "bytes", "from"}"""
     if folders:
         found, _bad = core.scan_folders(folders)
@@ -68,11 +69,18 @@ def restore(dest, snap_id=None, password=None, folders=None, timeout=90):
 
 
 def _restore_found(found, dest, snap_id, password, source):
-    snaps = core.snapshots_in(found, password)
+    locked = []
+    snaps = core.snapshots_in(found, password, locked)
+    if not snap_id and snaps and locked:
+        newest, why = max(locked, key=lambda x: x[0])
+        if newest > (snaps[0]["ts"] or 0) + 1:      # never an older snapshot in silence because of the password
+            raise why
     if not snaps:
         raise VaultError("not enough shards of any snapshot are at hand")
     pick = next((s for s in snaps if s["id"] == snap_id), None) if snap_id else snaps[0]
     if pick is None:
+        if locked:
+            raise locked[0][1]
         raise VaultError("not enough shards of this snapshot are at hand")
     out = core.restore_from(found, pick["pack"], dest, password)
     out.update({"from": source, "snap": pick["id"], "label": pick["label"]})

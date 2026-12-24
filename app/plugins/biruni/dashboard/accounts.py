@@ -15,7 +15,9 @@ for a username from all sources in 15 minutes lock it everywhere for 5 minutes. 
 second and 20 times in all. Nothing about the tries is written to disk (a stranger must not cause writes).
 
 A good sign-in (or a visitor) gets a card (cards.py) signed by this PC like any other card, short-lived, that is
-not added to the project's list of issued cards (visitors would fill it). Signing out revokes that card.
+not added to the project's list of issued cards (visitors would fill it). Signing out revokes that card. The card
+also carries the "generation" of the record it was made from: when the account is removed, turned off or changed (or
+visitors are turned off), the card ends at once (ended), on pages that are open too.
 Stored in the project's own entries (like the papers), per dashboard: {dash: {"users": {...}, "visitor": {...}}}.
 """
 import hashlib
@@ -23,6 +25,7 @@ import hmac
 import json
 import secrets
 import time
+import weakref
 
 from qgis.core import QgsGeometry, QgsProject
 
@@ -51,6 +54,10 @@ _LEVEL = {}          # (dash, username, source) -> (locks so far, time of the la
 _ALL_FAILS = {}      # (dash, username) -> [times], every source
 _ALL_LOCKED = {}     # (dash, username) -> until, every source
 _SHORT = set()       # (dash, username): signed in with a password shorter than MIN_PASSWORD (in memory only)
+
+
+listeners = weakref.WeakSet()     # objects with check_cards(), told when a record here changes (the services)
+_parsed = ["", {}]                # the last entry read and what it held: it is read at every push of every viewer
 
 
 class AccountError(Exception):
@@ -96,6 +103,61 @@ def save(dash_id, value, project=None):
     allv = model._entries(project, ENTRY)
     allv[dash_id] = {"users": value.get("users") or {}, "visitor": value.get("visitor") or {"on": False}}
     model._put_entries(project, ENTRY, allv)
+    for x in list(listeners):
+        try:
+            x.check_cards()
+        except RuntimeError:      # a service Qt already deleted
+            listeners.discard(x)
+
+
+def _peek(dash_id, project):
+    """The stored record of a dashboard, to read only (parsed once for as long as it does not change)."""
+    raw, ok = _project(project).readEntry(model.SCOPE, ENTRY, "")
+    if not ok:
+        return {}
+    if raw != _parsed[0]:
+        _parsed[:] = [raw, model._entries(_project(project), ENTRY)]
+    return _parsed[1].get(dash_id) or {}
+
+
+_ACCESS = ("gen", "user", "salt", "hash", "widgets", "hide", "zone", "filters", "hours", "disabled", "on")
+
+
+def generation(rec):
+    """What a card was made from: it changes with every change of the record (also one by an older Biruni, which
+    keeps "gen" as it was)."""
+    return hashlib.sha256(crypto.canonical({k: rec.get(k) for k in _ACCESS})).hexdigest()[:16]
+
+
+def _stamped(rec, old):
+    """``rec`` with a new "gen" when it differs from ``old``: turning something off and on again must not bring the
+    cards made before back."""
+    same = old and all(rec.get(k) == old.get(k) for k in _ACCESS if k != "gen")
+    if not same:
+        rec["gen"] = secrets.token_hex(4)
+    return rec
+
+
+def ended(card, project=None):
+    """Why a visitor's or a user's card is no longer good ("" while it is): removed | disabled | off | changed.
+    Cards of other kinds (issued by hand) are not an account's and are not looked at here."""
+    acct = str((card or {}).get("acct") or "")
+    if not acct:
+        return ""
+    acc = _peek(card.get("dash"), project)
+    if acct == "visitor":
+        rec = acc.get("visitor") or {}
+        if not rec.get("on"):
+            return "off"
+    elif acct.startswith("user:"):
+        rec = (acc.get("users") or {}).get(acct[5:])
+        if not rec:
+            return "removed"
+        if rec.get("disabled"):
+            return "disabled"
+    else:
+        return "changed"
+    return "" if card.get("gen") == generation(rec) else "changed"
 
 
 def _template(widgets="*", hide=(), zone=None, filters=None, hours=USER_HOURS):
@@ -126,7 +188,7 @@ def set_user(dash_id, username, password=None, name="", widgets="*", hide=(), zo
         rec["salt"], rec["hash"] = hash_password(password)
     elif not old.get("hash"):
         raise ValueError("a new user needs a password")
-    acc["users"][u] = rec
+    acc["users"][u] = _stamped(rec, old)
     save(dash_id, acc, project)
     return rec
 
@@ -148,7 +210,10 @@ def set_visitor(dash_id, on=True, widgets=None, hide=None, zone=None, filters=No
         hide = visitor_hide(d, project)
     rec = _template(widgets, hide, zone, filters, hours)
     rec["on"] = bool(on)
-    acc["visitor"] = rec
+    old = acc["visitor"]
+    if old.get("gen"):
+        rec["gen"] = old["gen"]
+    acc["visitor"] = _stamped(rec, old)
     save(dash_id, acc, project)
     return rec
 
@@ -195,7 +260,7 @@ def _card(dash_id, name, t, exp, kind):
     payload = {"v": 1, "id": model.new_id("c"), "dash": dash_id, "name": str(name or "")[:80],
                "widgets": t.get("widgets", "*"), "hide": list(t.get("hide") or []), "zone": t.get("zone"),
                "filters": t.get("filters"), "input": False, "iat": round(now, 3), "exp": round(float(exp), 3),
-               "acct": kind}
+               "acct": kind, "gen": generation(t)}
     body = crypto.canonical(payload)
     sig = crypto.sign(cards.seed(), body)
     return f"{cards.PREFIX}.{cards.b64u(body)}.{cards.b64u(sig)}", payload

@@ -99,7 +99,7 @@ def facts_rows(entry):
     if entry.path:
         rows.append((tr("File"), entry.path))
     elif entry.uri:
-        rows.append((tr("Source"), entry.uri))
+        rows.append((tr("Source"), entry.shown_uri))
     return rows
 
 

@@ -11,9 +11,14 @@ it, k, n, sizes and the hash of every shard. A holder checks the signature and i
 a restore checks them before using a shard; nothing altered is ever used.
 
 Shard file (*.bvs):  b"BVS1" | u32 length | JSON {"hdr", "sig", "idx", "share"} | shard bytes
+
+A member takes no shard above 64 MiB, so a large snapshot is several packs, each with the whole manifest and each
+naming the others in ``deps``: an older version restores it as it restores a snapshot that reuses older data. A pack
+is reused only by a snapshot under the same password (or also without one).
 """
 import base64
 import hashlib
+import hmac
 import json
 import os
 import secrets
@@ -22,6 +27,7 @@ import struct
 import threading
 import time
 
+from ..safe_write import SQLITE
 from . import rs, shamir, store
 
 MAGIC = b"BVS1"
@@ -29,10 +35,25 @@ KIT = "BVK1"
 INFO = b"biruni team vault v1"
 DEFAULT_K, DEFAULT_N = 3, 5
 DROP_GRACE = 30 * 86400   # a withdrawn pack stays on the members this long before it is deleted
+MEMBER_SHARD_MAX = 64 << 20   # what every member, also an older one, accepts in one shard
+SHARD_MAX = 12 << 20          # the largest shard made ...
+SHARD_FLOOR = 2 << 20         # ... and the smallest limit, however many members there are
+HEADROOM = 256 << 10          # of a pack: what compression and the seal may add
+TAG = b"biruni vault password tag"
+
+
+def shard_cap(n):
+    """The largest shard of an n-shard pack: n members may answer at once, and an older version holds at most 64 MiB
+    of pieces that are under way."""
+    return max(SHARD_FLOOR, min(SHARD_MAX, (60 << 20) // max(n, 5)))
 
 
 class VaultError(Exception):
     pass
+
+
+class OtherPassword(VaultError):
+    """Part of the snapshot was saved under another vault password (a snapshot made before 0.6.3)."""
 
 
 def _crypto():
@@ -165,17 +186,22 @@ def sign_header(seed, hdr):
     return b64u(_crypto().sign(seed, canonical(hdr)))
 
 
-def _pack_key(secret, pack_id, hdr, password):
-    pw = b""
-    if hdr.get("kdf"):
-        if not password:
-            raise VaultError("this snapshot needs the vault password")
-        pw = _crypto().derive(password, hdr["kdf"])
-    return _crypto().hkdf(bytes(secret) + pw, pack_id.encode("ascii"), INFO)
+def _derived(password, kdf, cache):
+    key = (str(password), canonical(kdf))
+    if key not in cache:
+        cache[key] = _crypto().derive(password, kdf)
+    return cache[key]
 
 
-def open_pack(shards, password=None):
-    """{idx: (hdr, share, data)} of one pack (k or more) -> (hdr, manifest, payload bytes)."""
+def passwords(password):
+    """One password, several (the first is the snapshot's own) or None -> the list to try."""
+    many = password if isinstance(password, (list, tuple)) else [password]
+    return [p for p in many if p]
+
+
+def open_pack(shards, password=None, cache=None):
+    """{idx: (hdr, share, data)} of one pack (k or more) -> (hdr, manifest, payload bytes). ``password``: one, or a
+    list of which any may be this pack's."""
     if not shards:
         raise VaultError("no shard")
     hdr = next(iter(shards.values()))[0]
@@ -186,11 +212,20 @@ def open_pack(shards, password=None):
     pick = sorted(same)[:k]
     secret = shamir.combine([(i + 1, same[i][1]) for i in pick])
     ct = rs.decode({i: same[i][2] for i in pick}, k, n, int(hdr["size"]))
-    key = _pack_key(secret, hdr["pack"], hdr, password)
-    try:
-        plain = _crypto().unseal(key, ct, hdr["pack"].encode("ascii"), max_size=8 << 30)
-    except Exception:  # noqa: BLE001
-        raise VaultError("wrong vault password" if hdr.get("kdf") else "the shards do not open") from None
+    cache = {} if cache is None else cache
+    tries = passwords(password) if hdr.get("kdf") else [None]
+    if not tries:
+        raise VaultError("this snapshot needs the vault password")
+    for pw in tries:
+        derived = _derived(pw, hdr["kdf"], cache) if pw else b""
+        key = _crypto().hkdf(bytes(secret) + derived, hdr["pack"].encode("ascii"), INFO)
+        try:
+            plain = _crypto().unseal(key, ct, hdr["pack"].encode("ascii"), max_size=8 << 30)
+            break
+        except Exception:  # noqa: BLE001 - the next password
+            pass
+    else:
+        raise VaultError("wrong vault password" if hdr.get("kdf") else "the shards do not open")
     (ml,) = struct.unpack(">I", plain[:4])
     manifest = json.loads(plain[4:4 + ml].decode("utf-8"))
     if manifest.get("pack") != hdr["pack"]:
@@ -247,6 +282,7 @@ class Vault:
             CREATE TABLE IF NOT EXISTS sent(cid TEXT PRIMARY KEY, pack TEXT, off INTEGER, len INTEGER);
             CREATE TABLE IF NOT EXISTS place(pack TEXT, idx INTEGER, member TEXT, name TEXT, ts REAL,
                 PRIMARY KEY(pack, idx, member));
+            CREATE TABLE IF NOT EXISTS pw(pack TEXT PRIMARY KEY, kdf TEXT, tag TEXT);
         """)
         self.db.commit()
         self.quota = 2 << 30
@@ -266,76 +302,141 @@ class Vault:
         if not files:
             raise VaultError("nothing to keep: no file")
         with self._lock:
-            pack_id = secrets.token_hex(8)
-            snap_id = secrets.token_hex(8)
-            where, new_parts, new_index, fl = {}, [], {}, []
-            off = total = new = 0
-            done_bytes, all_bytes = 0, sum(os.path.getsize(f) for f, _ in files)
-            for full, rel in files:
-                h = hashlib.sha256()
-                ids = []
-                st = os.stat(full)
-                for cid, data in store.chunk_file(full):
-                    h.update(data)
-                    ids.append(cid)
-                    total += len(data)
-                    self.chunks.put(cid, data)
-                    if cid in where or cid in new_index:
-                        pass
+            return self._snapshot(files, label, int(k), int(n), password, progress)
+
+    def _password(self, password, cache):
+        """(kdf, derived key, the packs saved under this password). The kdf of the first pack of a password is used
+        again, so one derivation finds them all; without a password, the packs that have none."""
+        if not password:
+            rows = self.db.execute("SELECT id, hdr FROM pack").fetchall()
+            return None, b"", {i for i, h in rows if not json.loads(h).get("kdf")}
+        rows = self.db.execute("SELECT pw.pack, pw.kdf, pw.tag FROM pw JOIN pack ON pack.id = pw.pack "
+                               "ORDER BY pack.ts DESC").fetchall()
+        for text in list(dict.fromkeys(r[1] for r in rows))[:4]:
+            kdf = json.loads(text)
+            derived = _derived(password, kdf, cache)
+            tag = hmac.new(derived, TAG, hashlib.sha256).hexdigest()
+            same = {p for p, t, g in rows if t == text and g == tag}
+            if same:
+                return kdf, derived, same
+        kdf = _crypto().new_kdf()
+        return kdf, _derived(password, kdf, cache), set()
+
+    def _tag(self, pack, hdr, derived):
+        self.db.execute("INSERT OR REPLACE INTO pw VALUES(?,?,?)",
+                        (pack, json.dumps(hdr["kdf"], sort_keys=True), hmac.new(derived, TAG,
+                                                                                hashlib.sha256).hexdigest()))
+
+    def _fits(self, pack):
+        """A member can take the shards of this pack (an older version made packs of any size)."""
+        r = self.db.execute("SELECT ss FROM pack WHERE id=?", (pack,)).fetchone()
+        return bool(r) and r[0] + (64 << 10) <= MEMBER_SHARD_MAX
+
+    def _snapshot(self, files, label, k, n, password, progress):
+        kdf, derived, same = self._password(password, {})
+        usable = {p for p in same if self._fits(p)}
+        snap_id = secrets.token_hex(8)
+        where, new, fl = {}, {}, []          # new: {chunk id: length} of what no pack to build on holds
+        total = done_bytes = 0
+        all_bytes = sum(os.path.getsize(f) for f, _ in files)
+        for full, rel in files:
+            h = hashlib.sha256()
+            ids = []
+            st = os.stat(full)
+            for cid, data in store.chunk_file(full):
+                h.update(data)
+                ids.append(cid)
+                total += len(data)
+                self.chunks.put(cid, data)
+                if cid not in where and cid not in new:
+                    row = self.db.execute("SELECT pack, off, len FROM sent WHERE cid=?", (cid,)).fetchone()
+                    if row and row[0] in usable:
+                        where[cid] = list(row)
                     else:
-                        row = self.db.execute("SELECT pack, off, len FROM sent WHERE cid=?", (cid,)).fetchone()
-                        if row:
-                            where[cid] = list(row)
-                        else:
-                            new_index[cid] = [pack_id, off, len(data)]
-                            new_parts.append(data)
-                            off += len(data)
-                            new += len(data)
-                    done_bytes += len(data)
-                    if progress:
-                        progress(done_bytes, all_bytes)
-                fl.append({"p": rel, "size": st.st_size, "mtime": st.st_mtime, "sha256": h.hexdigest(), "c": ids})
-            where.update(new_index)
-            deps = sorted({v[0] for v in where.values()} - {pack_id})
-            manifest = {"v": 1, "pack": pack_id, "snap": {"id": snap_id, "label": str(label)[:200], "ts": time.time(),
-                                                          "files": fl},
-                        "where": where, "deps": deps}
-            mj = canonical(manifest)
-            plain = struct.pack(">I", len(mj)) + mj + b"".join(new_parts)
-            secret = os.urandom(32)
-            hdr = {"v": 1, "pack": pack_id, "owner": self.pub, "k": int(k), "n": int(n), "ts": round(time.time(), 3),
-                   "deps": deps}
-            if password:
-                hdr["kdf"] = _crypto().new_kdf()
-            key = _pack_key(secret, pack_id, hdr, password)
-            ct = _crypto().seal(key, plain, pack_id.encode("ascii"), compress=True)
-            datas = rs.encode(ct, k, n)
-            shares = shamir.split(secret, k, n)
-            hdr["size"], hdr["ss"] = len(ct), len(datas[0])
-            hdr["h"] = [shard_digest(shares[i][1], datas[i]) for i in range(n)]
-            sig = sign_header(self.seed, hdr)
+                        new[cid] = len(data)
+                done_bytes += len(data)
+                if progress:
+                    progress(done_bytes, all_bytes)
+            fl.append({"p": rel, "size": st.st_size, "mtime": st.st_mtime, "sha256": h.hexdigest(), "c": ids})
+
+        # the new chunks in packs small enough for every member: each pack carries the whole manifest
+        snap = {"id": snap_id, "label": str(label)[:200], "ts": time.time(), "files": fl}
+        old_deps = {v[0] for v in where.values()}
+        listed = len(canonical({"snap": snap, "where": where})) + len(new) * 120
+        room = k * shard_cap(n) - HEADROOM - listed
+        if new and room < min(store.MAX_CHUNK, sum(new.values())):
+            raise VaultError("too many files for one snapshot: keep fewer files in each")
+        groups, used = [[]], 0
+        for cid, ln in new.items():
+            if groups[-1] and used + ln > room:
+                groups.append([])
+                used = 0
+            groups[-1].append(cid)
+            used += ln
+        packs = [secrets.token_hex(8) for _ in groups]
+        for pack_id, group in zip(packs, groups):
+            off = 0
+            for cid in group:
+                where[cid] = [pack_id, off, new[cid]]
+                off += new[cid]
+
+        made = []
+        try:
+            for pack_id, group in zip(packs, groups):
+                deps = sorted((old_deps | set(packs)) - {pack_id})
+                manifest = {"v": 1, "pack": pack_id, "snap": snap, "where": where, "deps": deps, "parts": packs}
+                made.append(self._make_pack(manifest, group, k, n, kdf, derived))
             mdir = os.path.join(self.root, "own", "manifests")
             os.makedirs(mdir, exist_ok=True)
             with open(os.path.join(mdir, checked(snap_id) + ".json"), "w", encoding="utf-8") as f:
-                json.dump(manifest, f)
-            folder = os.path.join(self.root, "own", "out", pack_id)
-            os.makedirs(folder, exist_ok=True)
-            for i in range(n):
-                with open(os.path.join(folder, f"{i}.bvs"), "wb") as f:
-                    f.write(pack_shard(hdr, sig, i, shares[i][1], datas[i]))
-            self.db.execute("INSERT INTO pack VALUES(?,?,?,?,?,?,?,?)", (pack_id, json.dumps(hdr), sig, k, n,
-                                                                          hdr["ss"], json.dumps(deps), time.time()))
-            for cid, (p, o, ln) in new_index.items():
-                self.db.execute("INSERT OR IGNORE INTO sent VALUES(?,?,?,?)", (cid, p, o, ln))
+                json.dump(dict(manifest, pack=packs[0], deps=sorted((old_deps | set(packs)) - {packs[0]})), f)
+            for hdr, sig in made:
+                self.db.execute("INSERT INTO pack VALUES(?,?,?,?,?,?,?,?)",
+                                (hdr["pack"], json.dumps(hdr), sig, k, n, hdr["ss"], json.dumps(hdr["deps"]),
+                                 time.time()))
+                if kdf:
+                    self._tag(hdr["pack"], hdr, derived)
+            for cid in new:
+                self.db.execute("INSERT OR REPLACE INTO sent VALUES(?,?,?,?)", (cid, *where[cid]))
+            new_bytes = sum(new.values())
             self.db.execute("INSERT INTO snap VALUES(?,?,?,?,?,?,?,?)",
-                            (snap_id, str(label)[:200], manifest["snap"]["ts"], pack_id,
-                             json.dumps([[x["p"], x["size"]] for x in fl]), total, new, len(fl)))
+                            (snap_id, snap["label"], snap["ts"], packs[0],
+                             json.dumps([[x["p"], x["size"]] for x in fl]), total, new_bytes, len(fl)))
             self.db.commit()
-            st = self.chunks.stats()
-            return {"snap": snap_id, "pack": pack_id, "files": len(fl), "total": total, "new": new,
-                    "ct": len(ct), "shard": hdr["ss"], "k": k, "n": n,
-                    "dedup": (total / new) if new else float("inf"), "stored": st["stored"],
-                    "store_ratio": (st["bytes"] / st["stored"]) if st["stored"] else 1.0}
+        except BaseException:           # half a snapshot is none: no pieces of it may go to the team
+            self.db.rollback()
+            for pack_id in packs:
+                shutil_rm(os.path.join(self.root, "own", "out", pack_id))
+            raise
+        st = self.chunks.stats()
+        return {"snap": snap_id, "pack": packs[0], "packs": packs, "files": len(fl), "total": total,
+                "new": new_bytes, "ct": sum(h["size"] for h, _s in made), "shard": max(h["ss"] for h, _s in made),
+                "k": k, "n": n, "dedup": (total / new_bytes) if new_bytes else float("inf"), "stored": st["stored"],
+                "store_ratio": (st["bytes"] / st["stored"]) if st["stored"] else 1.0}
+
+    def _make_pack(self, manifest, group, k, n, kdf, derived):
+        """Seal the manifest and the chunks of ``group`` and write the n shard files to own/out. -> (hdr, sig)"""
+        pack_id = manifest["pack"]
+        mj = canonical(manifest)
+        plain = b"".join([struct.pack(">I", len(mj)), mj] + [self.chunks.get(c) for c in group])
+        secret = os.urandom(32)
+        hdr = {"v": 1, "pack": pack_id, "owner": self.pub, "k": k, "n": n, "ts": round(time.time(), 3),
+               "deps": manifest["deps"]}
+        if kdf:
+            hdr["kdf"] = kdf
+        key = _crypto().hkdf(secret + derived, pack_id.encode("ascii"), INFO)
+        ct = _crypto().seal(key, plain, pack_id.encode("ascii"), compress=True)
+        datas = rs.encode(ct, k, n)
+        shares = shamir.split(secret, k, n)
+        hdr["size"], hdr["ss"] = len(ct), len(datas[0])
+        hdr["h"] = [shard_digest(shares[i][1], datas[i]) for i in range(n)]
+        sig = sign_header(self.seed, hdr)
+        folder = os.path.join(self.root, "own", "out", pack_id)
+        os.makedirs(folder, exist_ok=True)
+        for i in range(n):
+            with open(os.path.join(folder, f"{i}.bvs"), "wb") as f:
+                f.write(pack_shard(hdr, sig, i, shares[i][1], datas[i]))
+        return hdr, sig
 
     def snapshots(self):
         rows = self.db.execute("SELECT id, label, ts, pack, total, new, nfiles FROM snap ORDER BY ts DESC").fetchall()
@@ -415,9 +516,14 @@ class Vault:
             still = set()
             for (sid,) in self.db.execute("SELECT id FROM snap").fetchall():
                 still.update(self.packs_of(sid))
+            # the packs of one large snapshot name each other: any of them carries its manifest, so they stay together
+            deps = {p: set(json.loads(d)) for p, d in self.db.execute("SELECT id, deps FROM pack")}
+            for p in list(still):
+                still.update(q for q in deps.get(p, ()) if p in deps.get(q, ()))
             gone = sorted(mine - still)
             for p in gone:
-                for t in ("pack WHERE id=?", "sent WHERE pack=?", "place WHERE pack=?", "sample WHERE pack=?"):
+                for t in ("pack WHERE id=?", "sent WHERE pack=?", "place WHERE pack=?", "sample WHERE pack=?",
+                          "pw WHERE pack=?"):
                     self.db.execute("DELETE FROM " + t, (p,))
                 shutil_rm(os.path.join(self.root, "own", "out", checked(p)))
             self.db.commit()
@@ -441,6 +547,7 @@ class Vault:
     def adopt(self, found, password=None):
         """Remember the packs and snapshots found in gathered shards (they open with the password). -> snapshots"""
         n = 0
+        cache = {}
         for pack, shards in found.items():
             e = next(iter(shards.values()))
             hdr, sig = e[0], e[3]
@@ -450,16 +557,25 @@ class Vault:
             if len(shards) < int(hdr["k"]):
                 continue
             try:
-                _h, man, _p = open_pack(shards, password)
+                _h, man, _p = open_pack(shards, password, cache)
             except VaultError:
                 continue
+            if hdr.get("kdf"):
+                for pw in passwords(password):       # which one opened it: later snapshots may build on it
+                    try:
+                        open_pack(shards, pw, cache)
+                    except VaultError:
+                        continue
+                    with self._lock:
+                        self._tag(pack, hdr, _derived(pw, hdr["kdf"], cache))
+                    break
             s = man["snap"]
             mdir = os.path.join(self.root, "own", "manifests")
             os.makedirs(mdir, exist_ok=True)
             with open(os.path.join(mdir, checked(s["id"]) + ".json"), "w", encoding="utf-8") as f:
                 json.dump(man, f)
             total = sum(f["size"] for f in s["files"])
-            new = sum(v[2] for v in man["where"].values() if v[0] == pack)
+            new = sum(v[2] for v in man["where"].values() if v[0] in set(man.get("parts") or [pack]))
             with self._lock:
                 cur = self.db.execute("INSERT OR IGNORE INTO snap VALUES(?,?,?,?,?,?,?,?)",
                                       (s["id"], s.get("label", ""), s.get("ts") or 0, pack,
@@ -647,19 +763,29 @@ def add_shard(found, blob, owner=None):
     return hdr["pack"], idx
 
 
-def snapshots_in(found, password=None):
+def snapshots_in(found, password=None, locked=None):
     """The snapshots that can be opened from gathered shards -> [{"id", "label", "ts", "pack", "files", "total"}]
-    (packs with fewer than k shards are listed by restore_from as missing)."""
-    out = []
+    (packs with fewer than k shards are listed by restore_from as missing). Packs under another password are left
+    out; VaultError when nothing opens at all."""
+    out, why, cache = {}, None, {}
     for pack, shards in found.items():
         hdr = next(iter(shards.values()))[0]
         if len(shards) < int(hdr["k"]):
             continue
-        _h, man, _payload = open_pack(shards, password)
+        try:
+            _h, man, _payload = open_pack(shards, password, cache)
+        except VaultError as e:
+            why = e
+            if locked is not None:
+                locked.append((hdr.get("ts") or 0, e))
+            continue
         s = man["snap"]
-        out.append({"id": s["id"], "label": s.get("label", ""), "ts": s.get("ts"), "pack": pack,
-                    "files": len(s["files"]), "total": sum(f["size"] for f in s["files"]), "owner": hdr["owner"]})
-    return sorted(out, key=lambda x: -(x["ts"] or 0))
+        out.setdefault(s["id"], {"id": s["id"], "label": s.get("label", ""), "ts": s.get("ts"), "pack": pack,
+                                 "files": len(s["files"]), "total": sum(f["size"] for f in s["files"]),
+                                 "owner": hdr["owner"]})
+    if not out and why:
+        raise why
+    return sorted(out.values(), key=lambda x: -(x["ts"] or 0))
 
 
 def restore_from(found, pack_id, dest, password=None):
@@ -667,12 +793,18 @@ def restore_from(found, pack_id, dest, password=None):
     hash and every file by its SHA-256. -> {"files", "bytes"}"""
     if pack_id not in found:
         raise VaultError("no shard of this snapshot is at hand")
-    hdr, man, payload = open_pack(found[pack_id], password)
+    cache = {}
+    hdr, man, payload = open_pack(found[pack_id], password, cache)
     opened = {pack_id: (man, payload)}
     for dep in man.get("deps", []):
         if dep not in found:
             raise VaultError("an older snapshot this one builds on is not at hand (" + dep + ")")
-        dh, dm, dp = open_pack(found[dep], password)
+        try:
+            dh, dm, dp = open_pack(found[dep], password, cache)
+        except VaultError as e:
+            if "password" not in str(e):
+                raise
+            raise OtherPassword("part of this snapshot was saved under another vault password") from None
         if dh["owner"] != hdr["owner"]:
             raise VaultError("a pack of another owner")
         opened[dep] = (dm, dp)
@@ -688,7 +820,23 @@ def restore_from(found, pack_id, dest, password=None):
     return write_files(man, chunk, dest)
 
 
+def free_folder(man, dest):
+    """``dest``, or a new folder inside it when anything the snapshot would write is there already: a restore never
+    writes over files, and no leftover journal is put beside a restored database."""
+    tops = {store.safe_rel(f["p"]).split(os.sep)[0] for f in man["snap"]["files"]}
+    if not any(os.path.lexists(os.path.join(dest, t + e)) for t in tops for e in ("",) + SQLITE):
+        return dest
+    base = os.path.join(dest, time.strftime("restored %Y-%m-%d %H%M"))
+    folder, i = base, 1
+    while os.path.lexists(folder):
+        i += 1
+        folder = f"{base} ({i})"
+    return folder
+
+
 def write_files(man, chunk, dest):
+    """-> {"files", "bytes", "folder": where they were written}"""
+    dest = free_folder(man, dest)
     nfiles = nbytes = 0
     for f in man["snap"]["files"]:
         out = os.path.join(dest, store.safe_rel(f["p"]))
@@ -710,7 +858,7 @@ def write_files(man, chunk, dest):
             pass
         nfiles += 1
         nbytes += f["size"]
-    return {"files": nfiles, "bytes": nbytes}
+    return {"files": nfiles, "bytes": nbytes, "folder": dest}
 
 
 # ---- health -------------------------------------------------------------------------------------------------------

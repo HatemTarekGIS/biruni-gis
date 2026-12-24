@@ -60,6 +60,29 @@ def view_args(msg):
     return {"bbox": [w, s, e, n], "pw": max(16, int(pw * k)), "ph": max(16, int(ph * k))}
 
 
+def fit_to_bbox(bbox, pw, ph):
+    """(bbox, pw, ph): a picture of the bbox's own shape in Web Mercator, at most pw × ph. The map settings widen
+    the extent to the picture's shape, so a shape chosen by the page would draw far outside the bbox. A bbox too thin
+    for any picture is cut to its middle."""
+    w, s, e, n = bbox
+
+    def my(lat):
+        return math.degrees(math.log(math.tan(math.pi / 4 + math.radians(max(-85.0, min(85.0, lat))) / 2)))
+
+    ratio = max(1e-12, e - w) / max(1e-12, my(n) - my(s))
+    widest = MAX_SIDE / 16.0
+    if ratio > widest:
+        mid, half = (w + e) / 2, (e - w) * widest / ratio / 2
+        w, e, ratio = mid - half, mid + half, widest
+    elif ratio < 1 / widest:
+        mid, half = (s + n) / 2, (n - s) * ratio * widest / 2
+        s, n, ratio = mid - half, mid + half, 1 / widest
+    wide = min(float(pw), ph * ratio)
+    tall = wide / ratio
+    grow = max(1.0, 16.0 / min(wide, tall))
+    return [w, s, e, n], int(round(wide * grow)), int(round(tall * grow))
+
+
 def clamp_to_zone(bbox, zone_wkt):
     """The bbox cut to the card's zone (with a margin); None when they do not meet."""
     if not zone_wkt:
@@ -90,10 +113,12 @@ class Basemaps(QObject):
             session._out({"t": "basemap", "widget": wid, "bbox": args["bbox"], "img": None})
             return
         a = dict(args)
-        if bbox != args["bbox"]:   # keep the pixel size in proportion to the part that is drawn
-            fx = (bbox[2] - bbox[0]) / (args["bbox"][2] - args["bbox"][0])
-            fy = (bbox[3] - bbox[1]) / (args["bbox"][3] - args["bbox"][1])
-            a["pw"], a["ph"] = max(16, int(a["pw"] * fx)), max(16, int(a["ph"] * fy))
+        if zone:     # the size follows the part that is drawn, never the page's shape
+            if bbox != args["bbox"]:
+                fx = (bbox[2] - bbox[0]) / (args["bbox"][2] - args["bbox"][0])
+                fy = (bbox[3] - bbox[1]) / (args["bbox"][3] - args["bbox"][1])
+                a["pw"], a["ph"] = max(16, int(a["pw"] * fx)), max(16, int(a["ph"] * fy))
+            bbox, a["pw"], a["ph"] = fit_to_bbox(bbox, max(a["pw"], a["ph"]), max(a["pw"], a["ph"]))
         a["bbox"] = bbox
         self.waiting[(session.id, wid)] = (session, wid, a)
         self._next()

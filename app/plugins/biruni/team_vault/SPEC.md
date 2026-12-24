@@ -27,6 +27,13 @@ This is not `vault/`, which is the data catalog («الخزانة»).
 
 The vault key is derived from the dashboard key: `HKDF(dashboard seed, "biruni-team-vault", "owner key")`. The recovery kit (`BVK1.<seed>.<check>`) carries only this derived key, never the dashboard key.
 
+A member takes no shard above 64 MiB, so the new chunks of a large snapshot go into several packs. Each pack carries
+the whole manifest and names the others in `deps` (`parts` lists them), so any version restores it. Removing a
+snapshot keeps the whole group when a later snapshot still reads one of its packs.
+
+A pack is reused (step 1) only under the same vault password, or also without one. Snapshots made before 0.6.3 may mix
+both: restore then asks for the earlier password too.
+
 ## Shard file `*.bvs`
 
 `b"BVS1" | u32 len | JSON {"hdr", "sig", "idx", "share"} | shard bytes`
@@ -66,7 +73,8 @@ Mail kinds:
   nobody looks can still delete; the space given to the team stays taken 30 days longer.
 - `keep`: a signed request that cancels a pending `drop`.
 
-Placement: each shard goes to the online, keeping member that holds the fewest shards of that pack, then the least loaded one. The owner's own computer is skipped. A shard with no acknowledgement after 180 s is placed again.
+Placement: each shard goes to the online, keeping member that holds the fewest shards of that pack, then the least loaded one. The owner's own computer is skipped. A shard with no acknowledgement after 180 s is placed again. The keeper looks every 30 s for shards that still wait, and
+Repair sends them too.
 
 Health: counted from the members' own reports. `can_lose` is how many of the worst-placed computers can go with the pack still readable. A snapshot's health is the worst of its packs (its own and its `deps`). States are `safe` (can lose ≥ 1), `at risk` (0), `lost` (< k), `waiting` (shards not yet placed).
 
@@ -90,4 +98,4 @@ Data lives in `<profile>/biruni/team_vault/{own,held}`.
 
 ## Tests
 
-`tests/test_team_vault.py`
+`tests/test_team_vault.py`, `tests/test_vault_shards.py`

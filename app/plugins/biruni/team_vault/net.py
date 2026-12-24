@@ -38,6 +38,10 @@ FAILS = 3
 HAVE_EVERY = 20             # seconds between two reports of what this computer keeps
 ASK_TTL = 15 * 60           # seconds a signed request stays valid
 RESEND_AFTER = 180          # seconds without an acknowledgement before a shard is placed again
+PLACE_EVERY = 30            # seconds between two looks for shards that wait for members
+QUEUE_CAP = 128 << 20       # bytes of shards read into memory to be sent at once
+REFUSED_WAIT = 900          # seconds before a member that refused a shard is asked again
+TOO_LARGE = "this snapshot is too large to share; take a new snapshot"
 
 
 class Board:
@@ -165,7 +169,11 @@ class Keeper:
         self.incoming = {}                       # (from, kind, pack, idx, req) -> size, pieces and arrival time
         self.gathered = {}                       # req id -> {pack: {idx: (hdr, share, data, sig)}}
         self.pending = {}                        # (pack, idx) -> (member, ts) placed, not acknowledged yet
-        self.refused = {}                        # (pack, idx) -> reason, from a holder that said no
+        self.refused = {}                        # (pack, idx) -> {member: time}, from holders that said no
+        self.place_every = PLACE_EVERY
+        self._last_place = time.time()
+        self._place_lock = threading.Lock()
+        self._arrived = 0.0                      # when a piece of a shard asked for last came
         self.seen_nonces = {}
         self.verified = {}   # (member, pack, idx) -> time of the last right answer to a random check
         self.failed = {}     # the same key -> wrong or missing answers in a row
@@ -215,6 +223,10 @@ class Keeper:
         now = time.time()
         if now - self._last_have >= self.have_every:
             self.report()
+        if now - self._last_place >= self.place_every and not self.out:
+            self._last_place = now
+            if self.vault.outbox():          # shards nobody could take before, or placed and never confirmed
+                self.place()
         r = self._call("vault_recv", {"max": BATCH})
         for it in r.get("items") or []:
             try:
@@ -334,11 +346,11 @@ class Keeper:
         idx, parts, size, part = (meta.get(k) for k in ("idx", "parts", "size", "part"))
         if (not core.valid_pack(pack) or not isinstance(req, str) or len(req) > 128
                 or any(type(x) is not int for x in (idx, parts, size, part))
-                or not 0 <= idx < core.rs.MAX_N or not 0 < size <= 64 << 20
+                or not 0 <= idx < core.rs.MAX_N or not 0 < size <= core.MEMBER_SHARD_MAX
                 or parts != (size + PIECE - 1) // PIECE or not 0 <= part < parts):
             return None
         if kind == "shard":
-            if not self.hold or size > self.vault.quota - self.vault.held_bytes():
+            if not self.hold:
                 return None
         elif kind != "give" or req not in self.gathered:
             return None
@@ -351,8 +363,11 @@ class Keeper:
             slot = self.incoming.get(key)
             if slot and (slot["size"] != size or part in slot["pieces"]):
                 return None
+            # what was asked for may come from many members at once; what others place here may not
+            room = 3 * core.MEMBER_SHARD_MAX if kind == "give" else core.MEMBER_SHARD_MAX
             if not slot and (len(self.incoming) >= 256 or
-                             sum(s["size"] for s in self.incoming.values()) + size > 64 << 20):
+                             sum(s["size"] for s in self.incoming.values()) + size > room or
+                             (kind == "shard" and size > self.vault.quota - self.vault.held_bytes())):
                 return None
             try:
                 data = base64.b64decode(raw, validate=True)
@@ -364,6 +379,8 @@ class Keeper:
                 slot = self.incoming[key] = {"size": size, "pieces": {}, "ts": time.monotonic()}
             slot["pieces"][part] = data
             slot["ts"] = time.monotonic()        # a slow line may take minutes for the whole, not between two pieces
+            if kind == "give":
+                self._arrived = time.time()
             if len(slot["pieces"]) < parts:
                 return None
             del self.incoming[key]
@@ -401,7 +418,7 @@ class Keeper:
             self.vault.placed(key[0], key[1], frm, fname)
         else:
             with self._lock:
-                self.refused[key] = (frm, str(meta.get("why", ""))[:200])
+                self.refused.setdefault(key, {})[frm] = time.time()
 
     def _check_signed(self, req):
         try:
@@ -547,6 +564,10 @@ class Keeper:
     def place(self, include_self=False):
         """Send the shards waiting in own/out to the members, each shard to the member that keeps the fewest of that
         pack. -> {"queued": n, "waiting": n, "why": text}"""
+        with self._place_lock:
+            return self._place(include_self)
+
+    def _place(self, include_self):
         self.refresh()
         out = self.vault.outbox()
         live = {m: v for m, v in self.live_members().items()
@@ -554,9 +575,14 @@ class Keeper:
         queued = waiting = 0
         why = ""
         now = time.time()
+        with self._lock:
+            under_way = {(t.meta.get("pack"), t.meta.get("idx")) for t in self.out if t.kind == "shard"}
+            held_back = sum(len(t.blob) for t in self.out)
         for pack, by_idx in out.items():
             info = self.vault.pack_info(pack)
-            ss = info["ss"] if info else 0
+            if not info:
+                continue                      # a snapshot still being written
+            ss = info["ss"]
             holders = self.holders_of(pack)
             count = {m: len(holders.get(m, [])) for m in live}
             for (p, i), (m, ts) in list(self.pending.items()):
@@ -565,11 +591,21 @@ class Keeper:
             load = {m: 0 for m in live}
             for idx, path in sorted(by_idx.items()):
                 pend = self.pending.get((pack, idx))
-                if pend and now - pend[1] < RESEND_AFTER:
+                if (pack, idx) in under_way or (pend and now - pend[1] < RESEND_AFTER):
                     continue
-                refused = self.refused.get((pack, idx), (None,))[0]
-                cands = [m for m in live if live[m].get("free", 0) >= ss + 4096 - load[m] and m != refused
-                         and idx not in holders.get(m, [])]
+                if any(idx in kept for kept in holders.values()):
+                    continue                  # a member has it: only its answer was lost
+                if os.path.getsize(path) > core.MEMBER_SHARD_MAX:
+                    waiting += 1
+                    why = TOO_LARGE
+                    continue
+                if held_back >= QUEUE_CAP:
+                    waiting += 1
+                    self._last_place = 0.0    # they go as soon as the queue is empty
+                    continue
+                refused = self.refused.get((pack, idx), {})
+                cands = [m for m in live if live[m].get("free", 0) >= ss + 4096 + load[m]
+                         and now - refused.get(m, 0) >= REFUSED_WAIT and idx not in holders.get(m, [])]
                 if not cands:
                     waiting += 1
                     why = "no team member has room for a shard" if live else "no team member keeps shards right now"
@@ -585,6 +621,7 @@ class Keeper:
                                             "binding": core.sign_header(self.vault.seed, binding)}, blob)
                 count[m] += 1
                 load[m] += len(blob)
+                held_back += len(blob)
                 queued += 1
         return {"queued": queued, "waiting": waiting, "why": why}
 
@@ -621,7 +658,7 @@ class Keeper:
                         except (OSError, core.VaultError):
                             pass
         end = time.time() + timeout
-        while time.time() < end:
+        while time.time() < max(end, self._arrived + timeout):     # as long as shards keep coming
             with self._lock:
                 ok = all(len(found.get(p, {})) >= (need or {}).get(p, self._k_of(p, found)) for p in packs)
             if ok:
@@ -681,7 +718,8 @@ class Keeper:
             if missing:
                 todo[pack] = missing
         if not todo and not unknown:
-            return {"repaired": 0, "short": []}
+            sent = self.place() if self.vault.outbox() else {}       # nothing lost, but some may never have left
+            return dict({"repaired": 0, "short": []}, **sent)
         found = self.gather(list(todo) + unknown, timeout=timeout, local=True)
         for pack in unknown:
             got = found.get(pack)
@@ -715,8 +753,8 @@ class Keeper:
             for m in list(self.holders_of(pack, live_only=False)):
                 if m not in self.live_members():
                     self.vault.forget(m, pack)
-        self.place()
-        return {"repaired": repaired, "short": short}
+        sent = self.place()
+        return dict({"repaired": repaired, "short": short}, **sent)
 
     def withdraw(self, snap_id):
         """Remove a snapshot: its packs that no other snapshot needs are withdrawn from the team. -> those packs"""

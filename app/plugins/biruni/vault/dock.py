@@ -140,7 +140,7 @@ def facts_line(e):
     layers = f.get("layers") or []
     k = e.kind
     if f.get("missing"):
-        return e.path or e.uri
+        return e.path or e.shown_uri
     if k in ("vector", "cad", "table", "layer", "database", "indoor") or e.data.get("db"):
         count = f.get("count")
         if count is None and len(layers) == 1:
@@ -290,7 +290,7 @@ class VaultDelegate(QStyledItemDelegate):
         if e.row in ("empty", "loading"):
             return ""
         parts = [e.title]
-        for extra in (e.subtitle, facts_line(e), " · ".join(text for text, _level in e.badges), e.path or e.uri):
+        for extra in (e.subtitle, facts_line(e), " · ".join(text for text, _level in e.badges), e.path or e.shown_uri):
             if extra and extra not in parts:
                 parts.append(extra)
         return "\n".join(parts)
@@ -1907,7 +1907,7 @@ class VaultDock(QDockWidget):
         return folder
 
     def copy_path(self, e):
-        QApplication.clipboard().setText(e.path or e.uri)
+        QApplication.clipboard().setText(e.path or e.shown_uri)
 
     def project_layer(self, e, add=True):
         lyrs = layers_of(e.path, QgsProject.instance(), e.table or None) if e.path else []

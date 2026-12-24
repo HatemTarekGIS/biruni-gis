@@ -349,9 +349,10 @@ t0 = time.time()
 rs50 = vs.snapshot([big50], "50 MB", 3, 5)
 ts = time.time() - t0
 fs = {}
-for i, path in sorted(vs.outbox()[rs50["pack"]].items())[2:]:
-    with open(path, "rb") as f:
-        core.add_shard(fs, f.read())
+for by_idx in vs.outbox().values():          # 50 MB is more than one pack: shards 2, 3, 4 of each
+    for i, path in sorted(by_idx.items())[2:]:
+        with open(path, "rb") as f:
+            core.add_shard(fs, f.read())
 t0 = time.time()
 core.restore_from(fs, rs50["pack"], os.path.join(TMP, "speed-out"))
 tr_ = time.time() - t0

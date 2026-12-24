@@ -323,11 +323,12 @@ class VaultDialog(QDialog):
         return self.rows[r]
 
     # ---- work in a thread ---------------------------------------------------------------------------------------
-    def _run(self, fn, done):
+    def _run(self, fn, done, other=None):
         if self.job is not None and not self.job.done:
             return
         self.job = _Job(fn)
         self._done = done
+        self._other = other          # asks for an earlier password and starts again
         self.bar.setRange(0, 0)
         self.bar.show()
         for b in (self.b_new, self.b_restore, self.b_repair, self.b_export):
@@ -348,11 +349,15 @@ class VaultDialog(QDialog):
         self.bar.hide()
         for btn in (self.b_new, self.b_restore, self.b_repair, self.b_export):
             btn.setEnabled(True)
+        again = self._other if isinstance(j.error, core.OtherPassword) else None
         if j.error is not None:
-            self.status.setText(tr("Failed: {}").format(j.error))
+            text = tr("Failed: {}").format(tr(str(j.error)))
         else:
-            self.status.setText(self._done(j.result))
+            text = self._done(j.result)
         self.refresh()
+        self.status.setText(text)          # after refresh: it writes its own line there
+        if again is not None:
+            again()
 
     # ---- actions ------------------------------------------------------------------------------------------------
     def new_snapshot(self):
@@ -386,12 +391,22 @@ class VaultDialog(QDialog):
                                       QLineEdit.EchoMode.Password)
         if not ok:
             return
+        self._restore(dest, s["id"] if s else None, [pw] if pw else [])
+
+    def _restore(self, dest, sid, pws, folders=None):
         from . import restore
 
-        sid = s["id"] if s else None
-        self._run(lambda job: restore(dest, sid, pw or None),
-                  lambda r: tr("Restored {} files ({}) from {}.").format(r["files"], human(r["bytes"]),
-                                                                        tr(r.get("from", ""))))
+        def done(r):
+            return (tr("Restored {} files ({}) from {}.").format(r["files"], human(r["bytes"]), tr(r.get("from", "")))
+                    + " " + tr("Folder: {}").format(os.path.normpath(r["folder"])))
+
+        def other():
+            more, ok = QInputDialog.getText(self, tr("Restore"), tr("Part of this snapshot was saved under an earlier "
+                                                                    "vault password. Enter that password:"),
+                                            QLineEdit.EchoMode.Password)
+            if ok and more:
+                self._restore(dest, sid, pws + [more], folders)
+        self._run(lambda job: restore(dest, sid, pws or None, folders=folders), done, other)
 
     def restore_folders(self):
         folders = []
@@ -409,20 +424,24 @@ class VaultDialog(QDialog):
                                       QLineEdit.EchoMode.Password)
         if not ok:
             return
-        from . import restore
-
-        self._run(lambda job: restore(dest, None, pw or None, folders=folders),
-                  lambda r: tr("Restored {} files ({}) from {}.").format(r["files"], human(r["bytes"]),
-                                                                        tr(r.get("from", ""))))
+        self._restore(dest, None, [pw] if pw else [], folders)
 
     def repair(self):
         from . import repair
 
         def done(r):
             if r["short"]:
-                return tr("Repaired {} shards; {} snapshots have fewer shards than needed in the room right now.").format(
+                text = tr("Repaired {} shards; {} snapshots have fewer shards than needed in the room right now.").format(
                     r["repaired"], len(r["short"]))
-            return tr("Repaired {} shards.").format(r["repaired"]) if r["repaired"] else tr("Nothing to repair.")
+            elif r["repaired"]:
+                text = tr("Repaired {} shards.").format(r["repaired"])
+            elif r.get("queued"):
+                text = tr("{} shards are being sent to the team.").format(r["queued"])
+            else:
+                text = "" if r.get("waiting") else tr("Nothing to repair.")
+            if r.get("waiting"):
+                text += " " + tr("{} shards wait: {}").format(r["waiting"], tr(r.get("why") or ""))
+            return text.strip()
         self._run(lambda job: repair(), done)
 
     def export(self):
