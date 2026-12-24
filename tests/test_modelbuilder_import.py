@@ -17,6 +17,7 @@ import shutil
 import struct
 import sys
 import tempfile
+import time
 import zipfile
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -456,7 +457,11 @@ check(sha(atbx) == digest and
 # ---- real toolboxes on this machine (read-only; models saved to a temporary folder) ------------------------------
 real = []
 for root in (os.path.expanduser(r"~\Documents\ArcGIS"), "D:\\"):
-    real += glob.glob(os.path.join(root, "**", "*.atbx"), recursive=True)[:20] if os.path.isdir(root) else []
+    until, n = time.monotonic() + 15, len(real)      # a whole disk can take many minutes: what is found in time
+    for folder, dirs, names in os.walk(root):
+        real += [os.path.join(folder, x) for x in names if x.lower().endswith(".atbx")]
+        if len(real) >= n + 20 or time.monotonic() > until:
+            break
 real = real[:25]
 if real:
     bad, n_models = [], 0
