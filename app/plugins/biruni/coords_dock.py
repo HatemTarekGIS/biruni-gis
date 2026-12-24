@@ -1,12 +1,12 @@
 """Coordinates panel: convert, go to, pick from the map, keep as points."""
 from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsPointXY, QgsProject, QgsSettings
-from qgis.gui import QgsMapToolEmitPoint, QgsProjectionSelectionWidget, QgsVertexMarker
+from qgis.gui import QgsMapToolEmitPoint, QgsVertexMarker
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QColor, QGuiApplication
 from qgis.PyQt.QtWidgets import (QDockWidget, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QToolButton,
                                  QVBoxLayout, QWidget)
 
-from . import coords, icons
+from . import coords, crs_ui, icons
 from .i18n import tr
 from .widgets import card, hint, panel_qss
 
@@ -51,7 +51,7 @@ class CoordinatesDock(QDockWidget):
         lay.addLayout(row)
         lay.addWidget(hint(tr("Type or paste a coordinate in any format: degrees, degrees-minutes-seconds, UTM, "
                               "MGRS or a map link. For plain X Y values in another system, choose it here:")))
-        self.crs = QgsProjectionSelectionWidget()
+        self.crs = crs_ui.field()
         saved = QgsSettings().value(KEY + "crs", "")
         start = QgsCoordinateReferenceSystem(saved) if saved else QgsProject.instance().crs()
         self.crs.setCrs(start if start.isValid() else coords.WGS84)

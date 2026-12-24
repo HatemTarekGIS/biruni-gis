@@ -4,12 +4,11 @@ import os
 
 from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransformContext, QgsField, QgsProject,
                        QgsVectorFileWriter, QgsVectorLayer)
-from qgis.gui import QgsProjectionSelectionWidget
 from qgis.PyQt.QtCore import QMetaType, Qt
 from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QHBoxLayout, QHeaderView, QLabel,
                                  QLineEdit, QPushButton, QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout)
 
-from . import create_layers, icons
+from . import create_layers, crs_ui, icons
 from .charter import model as charter_model
 from .i18n import tr
 from .project import safe_name
@@ -153,7 +152,7 @@ class NewLayerDialog(QDialog):
 
         row = QHBoxLayout()
         row.addWidget(self._label(tr("Coordinate system"), ""))
-        self.crs = QgsProjectionSelectionWidget()
+        self.crs = crs_ui.field()
         self.crs.setCrs(QgsProject.instance().crs())
         row.addWidget(self.crs, 1)
         lay.addLayout(row)
