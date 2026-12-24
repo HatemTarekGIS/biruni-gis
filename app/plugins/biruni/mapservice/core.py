@@ -25,8 +25,11 @@ import tempfile
 import urllib.parse
 import urllib.request
 
-from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsGeometry, QgsProject,
-                       QgsRasterLayer, QgsRectangle, QgsVectorLayer, QgsWkbTypes)
+import numpy as np
+from qgis.core import (Qgis, QgsContrastEnhancement, QgsCoordinateReferenceSystem, QgsCoordinateTransform,
+                       QgsGeometry, QgsMapRendererCustomPainterJob, QgsMapSettings, QgsProject, QgsRasterLayer,
+                       QgsRectangle, QgsVectorLayer, QgsWkbTypes)
+from qgis.PyQt.QtGui import QColor, QImage, QPainter
 
 from .. import i18n, safe_write, swap_in
 from ..i18n import tr
@@ -189,6 +192,65 @@ def _collect(layer, project, hide, max_labels=None):
 
 
 # ---- the raster -------------------------------------------------------------------------------------------------
+def _plain_picture(layer):
+    """An 8-bit colour picture shown as it is: its own values are the colours of the tiles."""
+    r, p = layer.renderer(), layer.dataProvider()
+    if r is None or r.type() != "multibandcolor" or r.opacity() < 1:
+        return False
+    if (r.redBand(), r.greenBand(), r.blueBand()) != (1, 2, 3) or any(
+            p.dataType(b) != Qgis.DataType.Byte for b in (1, 2, 3)):
+        return False
+    no_stretch = QgsContrastEnhancement.ContrastEnhancementAlgorithm.NoEnhancement
+    for e in (r.redContrastEnhancement(), r.greenContrastEnhancement(), r.blueContrastEnhancement()):
+        if e is not None and e.contrastEnhancementAlgorithm() != no_stretch:
+            return False
+    hue, light = layer.hueSaturationFilter(), layer.brightnessFilter()
+    return not (light.brightness() or light.contrast() or light.gamma() != 1.0 or hue.saturation()
+                or hue.colorizeOn() or hue.invertColors() or hue.grayscaleMode() != 0)
+
+
+def _drawn(layer, src, out, crs, block=2048):
+    """``layer`` as the map draws it (its style, its CRS), in Web Mercator at the raster's own detail."""
+    gdal = _gdal()
+    grid = gdal.Warp("", src, options=gdal.WarpOptions(dstSRS="EPSG:3857", format="VRT", **crs))
+    gt, w, h = grid.GetGeoTransform(), grid.RasterXSize, grid.RasterYSize
+    srs = grid.GetProjection()
+    grid = None
+    ds = gdal.GetDriverByName("GTiff").Create(out, w, h, 4, gdal.GDT_Byte,
+                                              ["TILED=YES", "COMPRESS=DEFLATE", "BIGTIFF=IF_SAFER", "ALPHA=YES"])
+    ds.SetGeoTransform(gt)
+    ds.SetProjection(srs)
+    ms = QgsMapSettings()
+    ms.setLayers([layer])
+    ms.setDestinationCrs(QgsCoordinateReferenceSystem("EPSG:3857"))
+    ms.setTransformContext(QgsProject.instance().transformContext())
+    ms.setBackgroundColor(QColor(0, 0, 0, 0))
+    ms.setFlag(Qgis.MapSettingsFlag.Antialiasing, False)
+    for y in range(0, h, block):
+        for x in range(0, w, block):
+            cw, ch = min(block, w - x), min(block, h - y)
+            img = QImage(cw, ch, QImage.Format.Format_ARGB32_Premultiplied)
+            img.fill(0)
+            ms.setOutputSize(img.size())
+            ms.setExtent(QgsRectangle(gt[0] + x * gt[1], gt[3] + (y + ch) * gt[5],
+                                      gt[0] + (x + cw) * gt[1], gt[3] + y * gt[5]))
+            painter = QPainter(img)
+            try:
+                job = QgsMapRendererCustomPainterJob(ms, painter)
+                job.start()
+                job.waitForFinished()
+            finally:
+                painter.end()
+            rgba = img.convertToFormat(QImage.Format.Format_RGBA8888)
+            bits = rgba.constBits()
+            bits.setsize(rgba.sizeInBytes())
+            a = np.frombuffer(bytes(bits), np.uint8).reshape(ch, rgba.bytesPerLine() // 4, 4)[:, :cw]
+            for band in range(4):
+                ds.GetRasterBand(band + 1).WriteArray(np.ascontiguousarray(a[:, :, band]), x, y)
+    ds.FlushCache()
+    return ds
+
+
 def _raster(layer, path, tmp, max_zoom=None):
     """One raster layer -> PNG tiles in a PMTiles archive. -> dict(min_zoom, max_zoom, bounds) or None."""
     from ..share import pmtiles as pm
@@ -196,10 +258,14 @@ def _raster(layer, path, tmp, max_zoom=None):
     gdal = _gdal()
     src = layer.source().split("|")[0]
     warped = os.path.join(tmp, "raster3857.tif")
+    crs = {"srcSRS": layer.crs().toWkt()} if layer.crs().isValid() else {}     # the CRS the layer has here
     with gdal.ExceptionMgr(useExceptions=True):
         try:
-            ds = gdal.Warp(warped, src, options=gdal.WarpOptions(dstSRS="EPSG:3857", dstAlpha=True,
-                                                                resampleAlg="bilinear", format="GTiff"))
+            if _plain_picture(layer):
+                ds = gdal.Warp(warped, src, options=gdal.WarpOptions(dstSRS="EPSG:3857", dstAlpha=True,
+                                                                    resampleAlg="bilinear", format="GTiff", **crs))
+            else:
+                ds = _drawn(layer, src, warped, crs)
             gt, w, h = ds.GetGeoTransform(), ds.RasterXSize, ds.RasterYSize
             ds = None
             res = abs(gt[1])
