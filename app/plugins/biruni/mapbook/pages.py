@@ -502,6 +502,8 @@ def _strip_part(line, paper, landscape, scale, overlap_m, grid, pad, reverse_vie
         if e >= total - 1e-6:
             break
         s = max(e - overlap_m, s + step)
+    if guard >= 2000 and (not pages or pages[-1].chain[1] < total - 1e-6):
+        raise ValueError("too many pages")  # never a book that silently stops half way along the route
     return pages
 
 

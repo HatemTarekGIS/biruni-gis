@@ -500,6 +500,8 @@ class MapBookPanel(QDockWidget):
 
     def _why(self, code):
         return {"choose the layer": tr("Choose the layer the pages come from."),
+                "too many pages": tr("At this scale the route needs more than 2000 pages, so no pages were made. "
+                                     "Choose a smaller scale or a shorter part of the route."),
                 "no data": tr("No visible data to make the pages from."),
                 "no lines": tr("The layer has no lines."),
                 "too many pieces": tr("The lines make too many separate pieces for a strip book. Use a layer that holds "
@@ -641,7 +643,8 @@ class MapBookPanel(QDockWidget):
 
     def export(self, path=None):
         self.read_widgets()
-        if not self.pages and not self.make_pages():
+        by_hand = any(p.manual or p.excluded for p in self.pages)
+        if (not self.pages or B.outdated(self.book) and not by_hand) and not self.make_pages():
             return None
         if not path and not self._big_book_ok():
             return None
@@ -669,7 +672,14 @@ class MapBookPanel(QDockWidget):
         QApplication.restoreOverrideCursor()
         B.save_book(self.book, self.project, self.pages)
         msg = tr("Map book saved: {n} map pages, {links} page links.").format(n=res["pages"], links=res["links"])
-        for note in (B.route_note(self.book), render.cut_note(res)):
+        old = ""
+        if B.outdated(self.book):
+            old = tr("The pages were made with other settings and were kept because you changed some by hand. Press "
+                     "Make pages to make them again.")
+        kept = ""
+        if res.get("kept_layouts"):
+            kept = tr("The layout you had changed was kept as «{name}».").format(name=res["kept_layouts"][0])
+        for note in (B.route_note(self.book), render.cut_note(res), old, kept):
             if note:
                 msg += " " + note
         self.status.setText(msg + "\n" + path)

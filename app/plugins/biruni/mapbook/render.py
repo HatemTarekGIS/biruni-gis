@@ -7,14 +7,16 @@ Built on the parts Biruni already has: the quick map sheet's texts, scale bar an
 legend, the coordinate grid, the name index tool, the living paper QR code and the seal.
 """
 import datetime as dt
+import hashlib
+import json
 import os
 import re
 
 from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsExpression, QgsExpressionContext,
                        QgsExpressionContextUtils, QgsFeature, QgsFeatureRequest, QgsFillSymbol, QgsGeometry,
-                       QgsLayoutExporter, QgsLayoutFrame, QgsLayoutItemAttributeTable, QgsLayoutItemLabel,
-                       QgsLayoutItemMap, QgsLayoutItemMapGrid, QgsLayoutItemMapOverview, QgsLayoutItemPage,
-                       QgsLayoutItemPicture, QgsLayoutItemShape, QgsLayoutMeasurement,
+                       QgsLayoutExporter, QgsLayoutFrame, QgsLayoutItem, QgsLayoutItemAttributeTable, QgsLayoutItemLabel,
+                       QgsLayoutItemLegend, QgsLayoutItemMap, QgsLayoutItemMapGrid, QgsLayoutItemMapOverview, QgsLayoutItemPage,
+                       QgsLayoutItemPicture, QgsLayoutItemScaleBar, QgsLayoutItemShape, QgsLayoutMeasurement,
                        QgsLayoutPoint, QgsLayoutSize, QgsLayoutTableColumn, QgsLineSymbol, QgsPalLayerSettings,
                        QgsPrintLayout, QgsProject, QgsRectangle, QgsTextBufferSettings,
                        QgsVectorLayer, QgsVectorLayerSimpleLabeling, Qgis)
@@ -426,6 +428,7 @@ class BookLayout:
             layout.setCustomProperty("biruni/mapbook/" + key, value)
         return layout
 
+    kept_layouts = ()    # earlier layouts changed by hand, kept under another name
     base_name = ""       # the name the windows of a big book share (the key layers carry it)
 
     def build_windows(self, name, progress=None):
@@ -1006,6 +1009,46 @@ class BookLayout:
 
 
 # ---- exporting --------------------------------------------------------------------------------------------------
+PRINT_KEY = "biruni/mapbook/print"
+
+
+def _print_of(layout):
+    """What a layout shows, to know later whether it was changed by hand in the layout designer."""
+    seen = []
+    for item in layout.items():
+        if not isinstance(item, QgsLayoutItem) or isinstance(item, (QgsLayoutItemPage, QgsLayoutFrame)):
+            continue
+        pos, size = item.positionWithUnits(), item.sizeWithUnits()
+        fixed = not isinstance(item, (QgsLayoutItemLegend, QgsLayoutItemScaleBar))  # these size themselves again
+        seen.append((item.uuid(), round(pos.x(), 1), round(pos.y(), 1), round(size.width(), 1) if fixed else 0,
+                     round(size.height(), 1) if fixed else 0, round(item.itemRotation(), 1), item.isVisible(),
+                     item.text() if isinstance(item, QgsLayoutItemLabel) else ""))
+    return hashlib.sha1(json.dumps(sorted(seen), ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def keep_edited(project, name):
+    """The book layouts of this name that were changed by hand are renamed (with their key layers) instead of being
+    made again over. Returns the new names."""
+    manager, kept = project.layoutManager(), []
+    for lay in list(manager.layouts()):
+        if lay.name() != name and lay.customProperty("biruni/mapbook/window_of") != name:
+            continue
+        was = lay.customProperty(PRINT_KEY)
+        if not was or was == _print_of(lay):
+            continue
+        base = tr("{name} - changed by hand").format(name=lay.name())
+        new = unique_layout_name(project, base, replace=False)
+        key_name = lay.customProperty("biruni/mapbook/window_of") or lay.name()
+        for lyr in list(project.mapLayers().values()):
+            if lyr.customProperty("biruni/mapbook/layout") == key_name:
+                lyr.setCustomProperty("biruni/mapbook/layout", new)
+        lay.setName(new)
+        for key in ("biruni/mapbook/book", "biruni/mapbook/window_of", PRINT_KEY):
+            lay.removeCustomProperty(key)
+        kept.append(new)
+    return kept
+
+
 def unique_layout_name(project, name, replace=True):
     manager = project.layoutManager()
     old = manager.layoutByName(name)
@@ -1034,6 +1077,7 @@ def build_layout(book, page_list, project=None, add_to_manager=True, progress=No
     bl = BookLayout(book, page_list, project)
     name = tr("Map book") + " - " + (book.get("title") or book.get("name") or "")
     if add_to_manager:
+        bl.kept_layouts = keep_edited(project, name)
         name = unique_layout_name(project, name)
         _clear_windows(project, name)
     if len(bl.pages) > WINDOW_FROM:
@@ -1041,10 +1085,12 @@ def build_layout(book, page_list, project=None, add_to_manager=True, progress=No
         if add_to_manager:
             for lay in layouts:
                 project.layoutManager().addLayout(lay)
+                lay.setCustomProperty(PRINT_KEY, _print_of(lay))
         return bl
     layout = bl.build(name)
     if add_to_manager:
         project.layoutManager().addLayout(layout)
+        layout.setCustomProperty(PRINT_KEY, _print_of(layout))
     return bl
 
 
@@ -1195,6 +1241,9 @@ def export_book(book, page_list, pdf_path, project=None, per_page="", per_page_f
         folder = per_page_folder or os.path.join(os.path.dirname(os.path.abspath(pdf_path)),
                                                  os.path.splitext(os.path.basename(pdf_path))[0])
         files = export_pages(bl, folder, per_page, int(book.get("dpi", 150) or 150))
+    if add_to_manager:  # the export itself may settle sizes: the print is of the layout as it is left
+        for lay in bl.layouts or [bl.layout]:
+            lay.setCustomProperty(PRINT_KEY, _print_of(lay))
     sealed = None
     if seal:
         from ..seal.core import seal_file
@@ -1203,7 +1252,7 @@ def export_book(book, page_list, pdf_path, project=None, per_page="", per_page_f
     if feedback:
         feedback(100, tr("Done"))
     return {"pdf": pdf_path, "layout": bl.layout, "builder": bl, "links": n_links, "bookmarks": n_marks,
-            "cut": dict(bl.cut),
+            "cut": dict(bl.cut), "kept_layouts": bl.kept_layouts,
             "pages": len(bl.pages), "pdf_pages": len(bl.plan), "files": files, "seal": sealed}
 
 
