@@ -354,7 +354,8 @@ class GroundFromPoints(BiruniAlgorithm):
 
     def flags(self):
         # Biruni is not a point cloud program: not offered anywhere, kept only for saved models that call it
-        return super().flags() | Qgis.ProcessingAlgorithmFlag.HideFromToolbox | Qgis.ProcessingAlgorithmFlag.HideFromModeler
+        return (super().flags() | Qgis.ProcessingAlgorithmFlag.NoThreading
+                | Qgis.ProcessingAlgorithmFlag.HideFromToolbox | Qgis.ProcessingAlgorithmFlag.HideFromModeler)
 
     INPUT, MODE, NOISE, RESOLUTION, CRS, INTERVAL = "INPUT", "MODE", "NOISE", "RESOLUTION", "CRS", "INTERVAL"
     DTM, DSM, NDSM, HILLSHADE, CONTOURS, CLASSIFIED = "DTM", "DSM", "NDSM", "HILLSHADE", "CONTOURS", "CLASSIFIED"
@@ -386,9 +387,6 @@ class GroundFromPoints(BiruniAlgorithm):
             createByDefault=True))
         self.addParameter(QgsProcessingParameterPointCloudDestination(
             self.CLASSIFIED, tr("Classified points"), optional=True, createByDefault=False))
-
-    def flags(self):
-        return super().flags() | Qgis.ProcessingAlgorithmFlag.NoThreading
 
     def processAlgorithm(self, parameters, context, feedback):  # noqa: N802
         # the classified cloud and the surface model of every run live in this folder (gigabytes on a drone
@@ -1194,18 +1192,25 @@ def write_volume_xlsx(path, rows, meta):
     import openpyxl
     from openpyxl.styles import Alignment, Font, PatternFill
 
+    from ..field_photos.archive_xlsx import set_safe_cell
     from ..i18n import is_rtl
 
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = tr("Volumes")[:31]
     ws.sheet_view.rightToLeft = is_rtl()
+
+    def add(values):  # names and the surface come from data: never a live formula
+        ws.append(values)
+        for cell, value in zip(ws[ws._current_row], values):
+            set_safe_cell(cell, value)
+
     ws.append([tr("Stockpile and cut / fill volume")])
     ws["A1"].font = Font(bold=True, size=14)
     for k, v in _report_notes(meta):
-        ws.append([k, v])
+        add([k, v])
     ws.append([])
-    head_row = ws.max_row + 1
+    head_row = ws._current_row + 1
     ws.append(_report_headers())
     for c in ws[head_row]:
         c.font = Font(bold=True, color="FFFFFF")
@@ -1213,7 +1218,7 @@ def write_volume_xlsx(path, rows, meta):
         c.alignment = Alignment(wrap_text=True, vertical="center")
     first = ws.max_row + 1
     for r in rows:
-        ws.append(_report_values(r))
+        add(_report_values(r))
     last = ws.max_row
     if rows:
         ws.append([tr("Total"), f"=SUM(B{first}:B{last})", "", f"=SUM(D{first}:D{last})",

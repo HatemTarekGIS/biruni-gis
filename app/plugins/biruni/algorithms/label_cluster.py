@@ -101,9 +101,21 @@ def choose_position(group_geoms, text, height, offset, obstacles, placed):
                 best, best_score = (p, box), score
         if best is not None:
             break
-    if best is None:  # nowhere free: straight above the group
+    if best is None:  # nowhere free of features (inside a parcel fabric): at least not on another label
+        for ring in RINGS + (3.5, 4.5, 6.0):
+            for ang in (90, 45, 135, 0, 180, 315, 225, 270):
+                r = reach + offset * ring
+                p = QgsPointXY(centre.x() + r * math.cos(math.radians(ang)),
+                               centre.y() + r * math.sin(math.radians(ang)))
+                box = label_box(p, text, height)
+                if not any(other.intersects(box) for other in placed):
+                    return p, box
         p = QgsPointXY(centre.x(), centre.y() + reach + offset)
-        best = (p, label_box(p, text, height))
+        box = label_box(p, text, height)
+        while any(other.intersects(box) for other in placed):
+            p = QgsPointXY(p.x(), p.y() + box.height() * 1.1)
+            box = label_box(p, text, height)
+        best = (p, box)
     return best
 
 
@@ -236,11 +248,11 @@ class LabelCluster(BiruniAlgorithm):
             if g.isNull() or g.isEmpty():
                 continue
             value = f.attributes()[fi] if fi >= 0 else None
+            geoms[f.id()] = g  # a feature without a label still must not be covered
+            index.addFeature(f.id(), g.boundingBox())
             if fi >= 0 and (value is None or str(value).strip() == ""):
                 continue
             items[f.id()] = (g, value)
-            geoms[f.id()] = g
-            index.addFeature(f.id(), g.boundingBox())
         groups = group_features(items, distance, fi >= 0)
         feedback.setProgress(40)
 

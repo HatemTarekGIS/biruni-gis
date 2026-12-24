@@ -126,7 +126,7 @@ def run(ctx):
         except Exception as e:  # noqa: BLE001 - a check that raises becomes na
             rows.append({
                 "id": cid,
-                "group": grp,
+                "group": tr(grp),
                 "title": tr(ttl),
                 "level": "na",
                 "text": tr("Could not check this item ({e}).").format(e=e),
@@ -600,7 +600,8 @@ def _analyze_device_seqs(items_by_id):
     if len(items) < 2:
         return {"gap_count": 0, "gap_min": None, "gap_max": None, "reset": None}
     if all(it[1] is not None for it in items):
-        items.sort(key=lambda it: (it[1], it[0]))
+        # the capture time is in whole seconds: a burst is put in order by its counter, not by arrival
+        items.sort(key=lambda it: (it[1], it[2]))
     else:
         items.sort(key=lambda it: it[0])
 

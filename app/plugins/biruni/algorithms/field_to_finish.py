@@ -310,6 +310,39 @@ def split_code(token, library):
 
 # ---- line building --------------------------------------------------------------------
 
+def line_heights(vertices):
+    """The height of every vertex of one line. A point without one takes the height of the line at its place (between
+    the neighbours that have one, or the nearest at an end): a 0 would pull the line down to sea level."""
+    pts = [p for p, _ in vertices]
+    run = [0.0]
+    for a, b in zip(pts, pts[1:]):
+        run.append(run[-1] + math.hypot(b.e - a.e, b.n - a.n))
+    known = [i for i, p in enumerate(pts) if p.z is not None]
+    if not known:
+        return [0.0] * len(pts)         # no height anywhere: the line is flat
+    out = []
+    for i, p in enumerate(pts):
+        if p.z is not None:
+            out.append(p.z)
+            continue
+        a = max((k for k in known if k < i), default=None)
+        b = min((k for k in known if k > i), default=None)
+        if a is None or b is None:
+            out.append(pts[b if a is None else a].z)
+        else:
+            share = (run[i] - run[a]) / (run[b] - run[a]) if run[b] > run[a] else 0.5
+            out.append(pts[a].z + (pts[b].z - pts[a].z) * share)
+    return out
+
+
+def point_code(desc):
+    """The code word of a description, also when a control word comes first ("B KERB")."""
+    tokens = desc.split()
+    if not tokens:
+        return ""
+    return tokens[1] if tokens[0].upper() in CONTROLS and len(tokens) > 1 else tokens[0]
+
+
 def arc_points(p1, p2, p3):
     """Circle through three points -> True when they are not collinear."""
     ax, ay = p1
@@ -368,7 +401,7 @@ def build_strings(points, library):
 def string_curve(vertices, closed):
     """A compound curve: straight segments, and circular arcs from a PC point
     through the next point to the PT point."""
-    pts = [QgsPoint(p.e, p.n, p.z if p.z is not None else 0.0) for p, _ in vertices]
+    pts = [QgsPoint(p.e, p.n, z) for (p, _), z in zip(vertices, line_heights(vertices))]
     flags = [f for _, f in vertices]
     if closed and (pts[0].x(), pts[0].y()) != (pts[-1].x(), pts[-1].y()):
         pts.append(pts[0].clone())
@@ -466,10 +499,7 @@ class FieldToFinish(BiruniAlgorithm):
             pf.append(QgsField(n, t))
         psink, pid = self.parameterAsSink(parameters, self.POINTS, context, pf, Qgis.WkbType.PointZ, crs)
         for p in points:
-            tokens = p.desc.split()
-            code = ""
-            if tokens:
-                code = tokens[1] if tokens[0].upper() in CONTROLS and len(tokens) > 1 else tokens[0]
+            code = point_code(p.desc)
             base, _sid = split_code(code, library) if code else ("", "")
             info = library.get(base, {})
             f = QgsFeature(pf)
@@ -516,6 +546,12 @@ class FieldToFinish(BiruniAlgorithm):
                 n_lines += 1
             dxf_items.append((s["layer"], g))
 
+        bare = [str(p.name) for p in points if p.z is None]
+        if bare:
+            listed = ", ".join(bare[:20]) + ("…" if len(bare) > 20 else "")
+            feedback.pushWarning(tr("Points without a height ({n}): {names}. Their height field is empty and the point "
+                                    "shape shows 0; a line through them takes its height from the neighbouring "
+                                    "points.").format(n=len(bare), names=listed))
         if unknown:
             listed = ", ".join(f"{c} ({n})" for c, n in sorted(unknown.items(), key=lambda kv: -kv[1]))
             feedback.pushWarning(tr("Codes missing from the library: {c}").format(c=listed))
@@ -555,8 +591,7 @@ def write_dxf(path, points, library, items, crs):
         lyr.CreateFeature(f)
 
     for p in points:
-        tokens = p.desc.split()
-        code = tokens[0] if tokens else ""
+        code = point_code(p.desc)
         base, _ = split_code(code, library) if code else ("", "")
         layer = library.get(base, {}).get("layer") or (base or "POINTS")
         wkb = bytes(QgsGeometry(QgsPoint(p.e, p.n, p.z or 0.0)).asWkb())

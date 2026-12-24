@@ -126,8 +126,12 @@ class ArabicJoin(BiruniAlgorithm):
         prefix = self.parameterAsString(parameters, self.PREFIX, context) or ""
 
         jfields = table.fields()
+        # a name that is not there gives -1, which would quietly read the last column
+        for fields, names in ((source.fields(), [field]), (jfields, [jfield] + list(wanted or []))):
+            for name in names:
+                if fields.lookupField(name) < 0:
+                    raise QgsProcessingException(tr("There is no field named {f}. Nothing was joined.").format(f=name))
         copy_idx = [jfields.lookupField(n) for n in wanted] if wanted else list(range(jfields.count()))
-        copy_idx = [i for i in copy_idx if i >= 0]
         out_fields = QgsFields(source.fields())
         used = {f.name().lower() for f in out_fields}
         for i in copy_idx:

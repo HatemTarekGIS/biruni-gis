@@ -11,6 +11,14 @@ from ..i18n import tr
 from .base import BiruniAlgorithm
 
 
+def _write_report(write, what, path):
+    try:
+        write(what, path)
+    except OSError as e:
+        raise QgsProcessingException(tr("The report could not be saved as {p}. If it is open in another program, "
+                                        "close it and try again.").format(p=path) + f"\n{e}") from e
+
+
 class MigrationReadinessScan(BiruniAlgorithm):
     ID = "migrationscan"
     NAME = "Migration readiness scan"
@@ -62,11 +70,11 @@ class MigrationReadinessScan(BiruniAlgorithm):
         for cat, key, files, _times in scanner.top_missing(result.items, 10):
             feedback.pushInfo(f"  {files} × {key} ({scanner.category_label(cat)})")
         html_path = self.parameterAsFileOutput(parameters, self.HTML, context)
-        report.write_html(result, html_path)
+        _write_report(report.write_html, result, html_path)
         out = {self.HTML: html_path, "SUMMARY": text, "ITEMS": len(result.items)}
         xlsx = self.parameterAsFileOutput(parameters, self.EXCEL, context)
         if xlsx:
-            report.write_excel(result, xlsx)
+            _write_report(report.write_excel, result, xlsx)
             out[self.EXCEL] = xlsx
         return out
 
@@ -121,10 +129,9 @@ class ImportModelBuilderModels(BiruniAlgorithm):
                 break
             conv = mb.convert_model(info, path, group=tr("Imported from ArcGIS") + " - " + box.title)
             if conv.algorithm is not None:
-                if folder:
-                    mb.save_model(conv, folder)
-                if to_models:
-                    mb.save_model(conv, mb.models_folder())
+                for where in ([folder] if folder else []) + ([mb.models_folder()] if to_models else []):
+                    if not mb.try_save(conv, where):
+                        feedback.reportError(conv.error)
             feedback.pushInfo(f"{conv.title}: " + tr("{done} of {total} steps were converted.").format(
                 done=conv.converted, total=len(conv.steps)) + (f" {conv.error}" if conv.error else ""))
             convs.append(conv)
@@ -132,7 +139,7 @@ class ImportModelBuilderModels(BiruniAlgorithm):
         if to_models:
             mb.refresh_models()
         report = self.parameterAsFileOutput(parameters, self.REPORT, context)
-        write_conversion_report(convs, report)
+        _write_report(write_conversion_report, convs, report)
         return {self.REPORT: report, self.FOLDER: folder or None,
                 "MODELS": sum(1 for c in convs if c.algorithm is not None),
                 "STEPS": sum(c.converted for c in convs),

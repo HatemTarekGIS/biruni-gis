@@ -291,8 +291,11 @@ class ReceiveDialog(QDialog):
         for raw in frames.read_codes(gray):
             if self.started is None and frames.unpack(raw) is not None:
                 self.started = time.time()
+            before = self.rx.tid
             if self.rx.feed(raw):
                 done = True
+            if before is not None and self.rx.tid != before:     # a new transfer: its own reading speed
+                self.started = time.time()
         now = time.time()
         if preview is not None and now - self._shown > 0.08:   # the picture at about 12 a second is enough
             self._shown = now
@@ -404,7 +407,14 @@ def send_file_ui(plugin):
     if run_dialog(d) != QDialog.DialogCode.Accepted or not d.path.text():
         return
     path = d.path.text()
+    import os
+
     try:
+        size = os.path.getsize(path)
+        if size > frames.MAX_PAYLOAD:       # said with its real size, before a passphrase is asked for
+            QMessageBox.warning(parent, tr("Light Sync"), tr("Light Sync carries up to {size}; this is {n}.").format(
+                size=_size(frames.MAX_PAYLOAD), n=_size(size)))
+            return
         with open(path, "rb") as f:
             content = f.read(frames.MAX_PAYLOAD + 1)
     except OSError as e:
@@ -416,9 +426,7 @@ def send_file_ui(plugin):
         if p.exec() != QDialog.DialogCode.Accepted:
             return
         pw = p.pw.text()
-    import os
-
-    if len(content) > frames.MAX_PAYLOAD:
+    if len(content) > frames.MAX_PAYLOAD:       # grew while it was read
         send_bytes(parent, content, "")
         return
     data = files.pack(os.path.basename(path), content, pw)

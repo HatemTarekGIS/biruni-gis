@@ -886,6 +886,15 @@ class CentreSpread(_StatsTool):
         keys = [k for k in keys if len(groups[k]) >= 3]
         if not keys:
             raise QgsProcessingException(tr("No group has 3 points or more."))
+        weightless = [k for k in keys if data.w[np.array(groups[k])].sum() <= 0]
+        if weightless:
+            keys = [k for k in keys if k not in weightless]
+            if not keys:
+                raise QgsProcessingException(tr("Every weight is zero: choose another weight field, or none."))
+            names = [str(k) for k in weightless[:10] if k is not None]
+            data.notes.append({"en": f"{len(weightless)} groups have only zero weights and were left out: "
+                                     + ", ".join(names),
+                               "ar": f"{len(weightless)} مجموعة أوزانها كلها صفر فاستُبعدت: " + "، ".join(names)})
         if len(keys) > 500:
             raise QgsProcessingException(tr("Too many groups ({n}): choose a field with fewer values.").format(n=len(keys)))
 
@@ -905,8 +914,6 @@ class CentreSpread(_StatsTool):
         for gi, key in enumerate(keys):
             idx = np.array(groups[key])
             xy, w = data.xy[idx], data.w[idx]
-            if w.sum() <= 0:
-                continue
             mc = dist_mod.mean_centre(xy, w)
             md = dist_mod.median_centre(xy, w)
             sd = dist_mod.standard_distance(xy, w)
@@ -936,10 +943,12 @@ class CentreSpread(_StatsTool):
         self._push(feedback, data.notes)
 
         f = lambda d: pts_mod.fmt_distance(d, lang)  # noqa: E731
-        first, last = keys[0], keys[-1]
+        # a row without a value is not a period: it keeps its centre but is not compared
+        periods = [k for k in keys if k is not None] or keys
+        first, last = periods[0], periods[-1]
         r0, r1 = res[first], res[last]
         move = None
-        if len(keys) >= 2:
+        if len(periods) >= 2:
             dx, dy = r1["mean"] - r0["mean"]
             dist = math.hypot(dx, dy)
             perms = self.parameterAsInt(parameters, "PERMUTATIONS", context)
@@ -993,7 +1002,7 @@ class CentreSpread(_StatsTool):
             sample = r["xy"] if len(r["xy"]) <= 4000 else r["xy"][:: len(r["xy"]) // 4000 + 1]
             ax.scatter(sample[:, 0], sample[:, 1], s=2, color=col, alpha=0.35, lw=0)
             e = dist_mod.ellipse_ring(r["mean"], r["a"], r["b"], r["az"], level)
-            ax.plot(e[:, 0], e[:, 1], color=col, lw=1.6, label=chart_text(str(key)) if case else None)
+            ax.plot(e[:, 0], e[:, 1], color=col, lw=1.6, label=chart_text(_group_name(key)) if case else None)
             ax.plot(*r["mean"], marker="o", color=col, mec="white", ms=8)
             ax.plot(*r["median"], marker="s", color=col, mec="#1d2329", ms=5)
         if move:
@@ -1010,7 +1019,7 @@ class CentreSpread(_StatsTool):
         rows = []
         for key in keys:
             r = res[key]
-            rows.append([str(key) if case else "-", r["n"], float(r["mean"][0]), float(r["mean"][1]),
+            rows.append([_group_name(key) if case else "-", r["n"], float(r["mean"][0]), float(r["mean"][1]),
                          float(np.hypot(*(r["median"] - r["mean"]))), r["sd"], 2 * r["a"], 2 * r["b"], r["az"]])
         cols = [_s(lang, "Group", "المجموعة"), _s(lang, "Points", "النقاط"), "X", "Y",
                 _s(lang, "Median to mean centre (m)", "بين المركز الوسيط والمتوسط (م)"),
@@ -1035,6 +1044,10 @@ class CentreSpread(_StatsTool):
                                        crs=data.work_crs.authid())]}]
         report = self._report(parameters, context, tr(self.NAME), answer, sections, data.notes, limits)
         return {"ANSWER": answer, "CENTRES": cid, "SHAPES": sid, "REPORT": report}
+
+
+def _group_name(v):
+    return "-" if v is None else str(v)
 
 
 def _sort_key(v):

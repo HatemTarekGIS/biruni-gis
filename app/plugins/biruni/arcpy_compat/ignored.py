@@ -66,6 +66,8 @@ RULES = {
     "management.MosaicToNewRaster": {"mosaic_colormap_mode": ("FIRST",), "number_of_bands": (1, "1")},
     "management.GetRasterProperties": _plain("band_index"),
     "sa.Reclassify": {"reclass_field": ("VALUE",)},
+    "ddd.Slope": {"method": ("PLANAR",), "z_unit": ("METER",)},
+    "ddd.Aspect": {"method": ("PLANAR",), "z_unit": ("METER",), "project_geodesic_azimuths": (False,)},
     "sa.Slope": {"method": ("PLANAR",), "z_unit": ("METER",)},
     "sa.Aspect": {"method": ("PLANAR",), "z_unit": ("METER",), "project_geodesic_azimuths": (False,)},
     "sa.Hillshade": {"model_shadows": ("NO_SHADOWS", False)},

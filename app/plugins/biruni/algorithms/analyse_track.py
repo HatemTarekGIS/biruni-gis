@@ -249,6 +249,31 @@ def parse_tcx_file(path):
     return rows, names, skipped
 
 
+def _fill_times(pts):
+    """A few blank time cells must not take the times of the whole track. pts: [(time, lat, lon, speed, height)].
+    -> (points in time order, {id of each estimated time}, points left out), or None when most have no time."""
+    timed = [i for i, p in enumerate(pts) if p[0] is not None]
+    if len(timed) == len(pts):
+        return sorted(pts, key=lambda p: p[0]), set(), 0
+    if len(timed) < 2 or 2 * len(timed) < len(pts):
+        return None
+    times = [pts[i][0] for i in timed]
+    if any(b < a for a, b in zip(times, times[1:])):       # not in file order: a blank one has no place
+        return sorted((pts[i] for i in timed), key=lambda p: p[0]), set(), len(pts) - len(timed)
+    out, estimated = [pts[timed[0]]], set()
+    for a, b in zip(timed, timed[1:]):
+        run = [0.0]
+        for p, q in zip(pts[a:b], pts[a + 1:b + 1]):
+            run.append(run[-1] + math.hypot(q[1] - p[1], (q[2] - p[2]) * math.cos(math.radians(p[1]))))
+        for k in range(a + 1, b):
+            share = run[k - a] / run[-1] if run[-1] else (k - a) / (b - a)
+            t = pts[a][0] + (pts[b][0] - pts[a][0]) * share
+            estimated.add(id(t))
+            out.append((t,) + tuple(pts[k][1:]))
+        out.append(pts[b])
+    return out, estimated, timed[0] + len(pts) - 1 - timed[-1]
+
+
 class AnalyseTrack(BiruniAlgorithm):
     ID = "analysetrack"
     NAME = "Import and analyse a GPS track"
@@ -378,6 +403,7 @@ class AnalyseTrack(BiruniAlgorithm):
         total_m = total_climb = total_descent = 0.0
         total_stops = total_pts = made = 0
         untimed = False
+        n_estimated = n_left_out = 0
         for group, pts in tracks:
             if feedback.isCanceled():
                 break
@@ -385,9 +411,12 @@ class AnalyseTrack(BiruniAlgorithm):
                 feedback.pushWarning(tr("A track with a single point was left out."))
                 continue
             made += 1
-            timed = all(p[0] is not None for p in pts)
+            filled = _fill_times(pts)
+            timed, estimated = filled is not None, set()
             if timed:
-                pts.sort(key=lambda p: p[0])
+                pts, estimated, left = filled
+                n_estimated += len(estimated)
+                n_left_out += left
             else:
                 untimed = True
                 base = dt.datetime(2000, 1, 1)
@@ -400,7 +429,8 @@ class AnalyseTrack(BiruniAlgorithm):
             for (t, la, lo, _spd, alt), v in zip(pts, st.speeds):
                 o = QgsFeature(pf)
                 o.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(lo, la)))
-                o.setAttributes([_qdt(t) if timed else None, la, lo, alt, v if timed else None, made])
+                known = timed and id(t) not in estimated    # an estimated time is not written as measured
+                o.setAttributes([_qdt(t) if known else None, la, lo, alt, v if known else None, made])
                 psink.addFeature(o, QgsFeatureSink.Flag.FastInsert)
             if len(tracks) == 1:
                 name = stem
@@ -430,6 +460,12 @@ class AnalyseTrack(BiruniAlgorithm):
                 total_descent += st.descent_m
         if untimed:
             feedback.pushWarning(tr("The points have no time: only the distance can be measured."))
+        if n_estimated:
+            feedback.pushWarning(tr("Points without a time between timed points: {n}. Their time was estimated from "
+                                    "the distance, and is left empty in the points layer.").format(n=n_estimated))
+        if n_left_out:
+            feedback.pushWarning(tr("Points without a time that could not be placed in time were left out: {n}.")
+                                 .format(n=n_left_out))
         if not made:
             raise QgsProcessingException(tr("The file contains no track with two points or more."))
         if made > 1:

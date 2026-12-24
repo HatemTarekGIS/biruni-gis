@@ -302,7 +302,9 @@ class AddDataDialog(QDialog):
         self.jobs = {}             # job id -> source
         self._n = 0
         self.auto_add = set()      # sources added straight to the map when read (double-click in the browser)
-        self.add_when_ready = None  # Add was pressed while things were still being read: keep_open to use
+        self.add_pending = False    # Add was pressed while things were still being read
+        self.add_keep_open = None   # ... and the keep_open it was pressed with
+        self.failed_items = []      # the items of the last add_items that did not open
         self.browser = None
         prj = QgsProject.instance()
         self.project_crs = prj.crs().authid() if prj.crs().isValid() else ""
@@ -794,9 +796,9 @@ class AddDataDialog(QDialog):
         self.update_counts()
         if self.browser is not None:
             self.browser.sync_ticks()
-        if not self.jobs and self.add_when_ready is not None:
-            keep, self.add_when_ready = self.add_when_ready, None
-            self.add_checked(keep_open=keep)
+        if not self.jobs and self.add_pending:
+            self.add_pending = False
+            self.add_checked(keep_open=self.add_keep_open)
 
     def busy(self):
         return bool(self.jobs)
@@ -915,6 +917,7 @@ class AddDataDialog(QDialog):
         self.cards = []
         self.keys = {self._key(s) for s in self.jobs.values()}
         self.truncated = False
+        self.add_pending = False
         self.update_counts()
         if self.browser is not None:
             self.browser.sync_ticks()
@@ -925,6 +928,7 @@ class AddDataDialog(QDialog):
         layers and the names that did not open."""
         items = sorted(items, key=lambda i: detect.DRAW_ORDER.get(i["kind"], 6))
         layers, failed = [], []
+        self.failed_items = []
         self.indexing = 0     # point clouds that appear when their index is built
         for it in items:
             if it.get("layer_type") == "pointcloud" and point_index.takes(it["uri"]):
@@ -934,6 +938,7 @@ class AddDataDialog(QDialog):
             lyr = make_layer(it)
             if lyr is None:
                 failed.append(it["name"])
+                self.failed_items.append(it)
             else:
                 layers.append(lyr)
         if layers:
@@ -945,8 +950,10 @@ class AddDataDialog(QDialog):
     def add_checked(self, keep_open=None):
         """Adds every ticked card - and the rows selected in the browser - to the map. When some of those are still
         being read, they are added as soon as they are ready. Returns the new layers."""
-        if self.browser is not None and self.browser.send_selection() and self.busy():
-            self.add_when_ready = keep_open
+        if self.browser is not None:
+            self.browser.send_selection()
+        if self.busy():
+            self.add_pending, self.add_keep_open = True, keep_open
             self.update_counts()
             return []
         cards = self.addable()
@@ -954,9 +961,8 @@ class AddDataDialog(QDialog):
         for c in cards:
             ok_items.append(c.item)
         layers, failed = self.add_items(ok_items)
-        failed_set = set(failed)
         for c in cards:
-            if c.item["name"] in failed_set:
+            if any(c.item is it for it in self.failed_items):     # by the item: two files may share a name
                 continue
             if c in self.cards:
                 self.cards.remove(c)

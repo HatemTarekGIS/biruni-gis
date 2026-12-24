@@ -166,12 +166,18 @@ class _Base:
                     return
                 dx, dy = float(x) - cur[0], float(y) - cur[1]
                 g = old.Clone()
+                if self._ct_out is not None:  # the shift was worked out in the cursor's system
+                    g.Transform(self._ct_out)
                 _translate(g, dx, dy)
+                if self._ct_in is not None:
+                    g.Transform(self._ct_in)
                 f.SetGeometry(g)
                 return
         elif token in ("SHAPE@X", "SHAPE@Y", "SHAPE@Z"):
             old = f.GetGeometryRef()
             g = old.Clone() if old is not None else ogr.Geometry(ogr.wkbPoint)
+            if old is not None and self._ct_out is not None:  # the value given is in the cursor's system
+                g.Transform(self._ct_out)
             if g.GetPointCount() == 0:
                 g.AddPoint_2D(0.0, 0.0)
             x, y = g.GetX(), g.GetY()
@@ -187,6 +193,8 @@ class _Base:
                 g.AddPoint(x, y, z)
             else:
                 g.AddPoint_2D(x, y)
+            if self._ct_in is not None:
+                g.Transform(self._ct_in)
             f.SetGeometry(D.geom_for_layer(g, lyr))
             return
         else:

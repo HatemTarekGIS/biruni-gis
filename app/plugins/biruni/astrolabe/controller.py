@@ -661,7 +661,7 @@ class Astrolabe(QObject):
                 return False
         finally:
             QApplication.restoreOverrideCursor()
-        self.last_result = result
+        self._remember(result)
         self.history.append((steps, text))
         del self.history[:-12]
         self.close()
@@ -683,6 +683,20 @@ class Astrolabe(QObject):
             return self.execute(self.history[-1][0])
         return False
 
+    def _remember(self, result):
+        """Keep the command's result, and where each edited layer's undo list stood after it."""
+        result["marks"] = []
+        for lyr in result["edited"]:
+            stack = lyr.undoStack()
+            mark = {"at": stack.index(), "gone": False}
+
+            def moved(index, mark=mark):
+                if index < mark["at"]:  # the command was taken back another way: it is not the newest any more
+                    mark["gone"] = True
+            stack.indexChanged.connect(moved)
+            result["marks"].append(mark)
+        self.last_result = result
+
     def undo_last(self):
         r, self.last_result = self.last_result, None
         if not r:
@@ -692,12 +706,20 @@ class Astrolabe(QObject):
                 QgsProject.instance().removeMapLayer(lyr.id())
             except RuntimeError:
                 pass
-        for lyr in r["edited"]:
+        left = []
+        for lyr, mark in zip(r["edited"], r["marks"]):
             try:
-                lyr.undoStack().undo()
+                stack = lyr.undoStack()
+                if mark["gone"] or stack.index() != mark["at"]:
+                    left.append(lyr.name())
+                    continue
+                stack.undo()
                 lyr.triggerRepaint()
             except RuntimeError:
                 pass
+        if left:
+            self._message(tr("Not undone in {l}: the layer was edited after this command. Use Undo in that "
+                             "layer.").format(l=", ".join(left)), Qgis.MessageLevel.Warning)
 
     # ---- small things --------------------------------------------------------------------------------------------
     def _history_menu(self):

@@ -232,7 +232,7 @@ class EudrCheck(BiruniAlgorithm):
                         declared = float(str(f[f_area]).replace(",", "."))
                     except ValueError:
                         declared = None
-                area_ha = declared or 0.0
+                area_ha = declared                  # a point without a declared area has none, not 0
                 if declared is not None and declared > POLYGON_HA:
                     problem(plot, "Plot over 4 ha given as a point",
                             tr("Declared {a} ha: plots over 4 ha need a polygon.").format(a=f"{declared:g}"), where)
@@ -299,7 +299,7 @@ class EudrCheck(BiruniAlgorithm):
                 pfeat.setAttributes([plot, tr(rule), sev, detail, bool(fixed)])
                 psink.addFeature(pfeat, QgsFeatureSink.Flag.FastInsert)
         errors = 0
-        features = []
+        features, in_error = [], []
         for p in plots:
             errs = [x for x in by_plot.get(p["plot"], []) if x[2] == "error"]
             errors += 1 if errs else 0
@@ -308,14 +308,17 @@ class EudrCheck(BiruniAlgorithm):
                 og = QgsGeometry(p["geom"])
                 og.convertToMultiType()
                 ofeat.setGeometry(og)
-                ofeat.setAttributes([p["plot"], p["producer"], p["country"], p["commodity"], round(p["area_ha"], 4),
+                area = None if p["area_ha"] is None else round(p["area_ha"], 4)
+                ofeat.setAttributes([p["plot"], p["producer"], p["country"], p["commodity"], area,
                                      not errs, "; ".join(tr(x[1]) for x in by_plot.get(p["plot"], []))])
                 osink.addFeature(ofeat, QgsFeatureSink.Flag.FastInsert)
-            features.append({"type": "Feature",
-                             "properties": {"ProducerName": p["producer"], "ProducerCountry": p["country"],
-                                            "ProductionPlace": p["plot"], "Area": round(p["area_ha"], 4),
-                                            "Commodity": p["commodity"]},
-                             "geometry": geojson_geometry(p["geom"])})
+            props = {"ProducerName": p["producer"], "ProducerCountry": p["country"], "ProductionPlace": p["plot"],
+                     "Commodity": p["commodity"]}
+            if p["area_ha"] is not None:
+                props["Area"] = round(p["area_ha"], 4)
+            if errs:
+                in_error.append(p["plot"])
+            features.append({"type": "Feature", "properties": props, "geometry": geojson_geometry(p["geom"])})
         results = {self.PROBLEMS: pid, "PLOTS": len(plots), "PLOTS_WITH_ERRORS": errors,
                    "PROBLEM_COUNT": len(problems)}
         if oid is not None:
@@ -331,6 +334,10 @@ class EudrCheck(BiruniAlgorithm):
                 feedback.reportError(tr("The GeoJSON is {s} MB: split it into files under {m} MB for upload.").format(
                     s=f"{mb:.1f}", m=MAX_FILE_MB))
             results[self.GEOJSON] = out
+            if in_error:
+                listed = ", ".join(in_error[:20]) + ("…" if len(in_error) > 20 else "")
+                feedback.reportError(tr("The GeoJSON also holds plots with errors ({n}): {names}. Correct them before "
+                                        "uploading it.").format(n=len(in_error), names=listed))
         feedback.pushInfo(tr("{n} plots checked: {e} with errors, {p} problems listed.").format(
             n=len(plots), e=errors, p=len(problems)))
         return results

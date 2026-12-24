@@ -31,6 +31,7 @@ PRESETS = {
     "strong": (1600, 12),   # a sharp 1080p camera close to a big screen: version ~30
 }
 MAX_PAYLOAD = 8 * 2**20     # 8 MB: about ten minutes at the normal speed; elimination grows with K squared
+SWITCH_AFTER = 10           # this many frames of one other transfer, none of ours between: the sender changed
 
 
 def _vendor():
@@ -103,6 +104,7 @@ class Receiver:
         self.error = ""
         self.frames = 0          # frames of this transfer read
         self.foreign = 0         # QR codes that were not frames of this transfer
+        self._other, self._other_seen = None, 0
 
     def feed(self, raw):
         """-> True when this frame finished the payload."""
@@ -112,13 +114,19 @@ class Receiver:
         if f is None:
             self.foreign += 1
             return False
+        key = (f.tid, f.digest, f.k, f.block, f.length)
+        if self.dec is not None and key != (self.tid, self.digest, self.dec.k, self.dec.block, self.dec.length):
+            self.foreign += 1
+            self._other_seen = self._other_seen + 1 if key == self._other else 1
+            self._other = key
+            if self._other_seen < SWITCH_AFTER:
+                return False
+            # only the other transfer is on the screen now (a changed speed): start again with it
+            self.dec, self.frames, self.foreign, self.error = None, 0, 0, ""
+        self._other, self._other_seen = None, 0
         if self.dec is None:
             self.tid, self.digest = f.tid, f.digest
             self.dec = fountain.Decoder(f.k, f.block, f.length)
-        elif (f.tid, f.digest, f.k, f.block, f.length) != (self.tid, self.digest, self.dec.k, self.dec.block,
-                                                           self.dec.length):
-            self.foreign += 1
-            return False
         self.frames += 1
         self.dec.add(f.index, f.piece)
         if self.dec.done:

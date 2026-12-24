@@ -146,6 +146,8 @@ class Client:
         """One HTTP request -> parsed JSON (dict); raises RestError."""
         params = dict(params or {})
         params.setdefault("f", "json")
+        parts = urllib.parse.urlsplit(url)  # service and folder names may be Arabic or have spaces
+        url = urllib.parse.urlunsplit(parts._replace(path=urllib.parse.quote(parts.path, safe="/%:@!$&'()*+,;=-._~")))
         data = urllib.parse.urlencode(params).encode("utf-8")
         hdrs = {"User-Agent": "Biruni GIS", "Accept": "application/json"}
         if self.conn.referer:
