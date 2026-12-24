@@ -12251,5 +12251,16 @@
  "This saved selection names what is no longer there: {what}. Change the conditions before selecting.": "Esta seleção salva cita o que não existe mais: {what}. Altere as condições antes de selecionar.",
  "the reference layer": "a camada de referência",
  "The layer could not be saved: {e}": "Não foi possível salvar a camada: {e}",
- "Left out: a value of this step cannot be written into a script.": "Etapa omitida: um de seus valores não pode ser escrito em um script."
+ "Left out: a value of this step cannot be written into a script.": "Etapa omitida: um de seus valores não pode ser escrito em um script.",
+ "A number above a step takes that step's colour. A number at or below every step keeps the card's colour. Separate the steps with ;": "Um número acima de um degrau assume a cor dele. Um número que não passa de nenhum degrau mantém a cor do cartão. Separe os degraus com ;",
+ "A number below a step takes that step's colour. A number at or above every step keeps the card's colour. Separate the steps with ;": "Um número abaixo de um degrau assume a cor dele. Um número que alcança todos os degraus mantém a cor do cartão. Separe os degraus com ;",
+ "Red when the value is above": "Vermelho quando o valor está acima de",
+ "Amber when the value is above": "Âmbar quando o valor está acima de",
+ "Your changes are not saved. Close without saving?": "Suas alterações não foram salvas. Fechar sem salvar?",
+ "Select parcels first. Nothing was done.": "Selecione primeiro os lotes. Nada foi feito.",
+ "{file} could not be written. Close it if it is open, or choose another folder.": "Não foi possível gravar {file}. Feche-o se estiver aberto ou escolha outra pasta.",
+ "The dashboard is too large for one file. Remove a widget or filter the data, then publish again. Nothing was published.": "O painel é grande demais para um único arquivo. Remova um item ou filtre os dados e publique de novo. Nada foi publicado.",
+ "To fit in one file, each layer of a map shows at most {n} of its features.": "Para caber em um arquivo, cada camada de um mapa mostra no máximo {n} das suas feições.",
+ "In the top 10%": "Entre os 10% mais altos",
+ "Average against the top 10% mark": "Média em relação à marca dos 10% mais altos"
 }

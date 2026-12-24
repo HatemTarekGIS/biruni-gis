@@ -12251,5 +12251,16 @@
  "This saved selection names what is no longer there: {what}. Change the conditions before selecting.": "Kayıtlı bu seçim artık olmayan öğeleri içeriyor: {what}. Seçmeden önce koşulları değiştirin.",
  "the reference layer": "başvuru katmanı",
  "The layer could not be saved: {e}": "Katman kaydedilemedi: {e}",
- "Left out: a value of this step cannot be written into a script.": "Atlandı: bu adımın bir değeri betiğe yazılamıyor."
+ "Left out: a value of this step cannot be written into a script.": "Atlandı: bu adımın bir değeri betiğe yazılamıyor.",
+ "A number above a step takes that step's colour. A number at or below every step keeps the card's colour. Separate the steps with ;": "Bir basamağın üzerindeki sayı o basamağın rengini alır. Hiçbir basamağı aşmayan sayı kartın renginde kalır. Basamakları ; ile ayırın",
+ "A number below a step takes that step's colour. A number at or above every step keeps the card's colour. Separate the steps with ;": "Bir basamağın altındaki sayı o basamağın rengini alır. Tüm basamaklara ulaşan sayı kartın renginde kalır. Basamakları ; ile ayırın",
+ "Red when the value is above": "Değer şunun üzerindeyse kırmızı",
+ "Amber when the value is above": "Değer şunun üzerindeyse sarı",
+ "Your changes are not saved. Close without saving?": "Değişiklikleriniz kaydedilmedi. Kaydetmeden kapatılsın mı?",
+ "Select parcels first. Nothing was done.": "Önce parselleri seçin. Hiçbir işlem yapılmadı.",
+ "{file} could not be written. Close it if it is open, or choose another folder.": "{file} yazılamadı. Açıksa kapatın veya başka bir klasör seçin.",
+ "The dashboard is too large for one file. Remove a widget or filter the data, then publish again. Nothing was published.": "Pano tek dosya için çok büyük. Bir bileşeni kaldırın veya veriyi filtreleyin, sonra yeniden yayımlayın. Hiçbir şey yayımlanmadı.",
+ "To fit in one file, each layer of a map shows at most {n} of its features.": "Tek dosyaya sığması için haritanın her katmanı en fazla {n} öğe gösterir.",
+ "In the top 10%": "En yüksek %10 içinde",
+ "Average against the top 10% mark": "Ortalamanın en yüksek %10 sınırına oranı"
 }

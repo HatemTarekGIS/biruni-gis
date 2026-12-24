@@ -12251,5 +12251,16 @@
  "This saved selection names what is no longer there: {what}. Change the conditions before selecting.": "این انتخاب ذخیره‌شده به چیزی اشاره می‌کند که دیگر وجود ندارد: {what}. پیش از انتخاب، شرط‌ها را تغییر دهید.",
  "the reference layer": "لایهٔ مرجع",
  "The layer could not be saved: {e}": "ذخیرهٔ لایه ممکن نشد: {e}",
- "Left out: a value of this step cannot be written into a script.": "این مرحله کنار گذاشته شد: یکی از مقادیر آن را نمی‌توان در اسکریپت نوشت."
+ "Left out: a value of this step cannot be written into a script.": "این مرحله کنار گذاشته شد: یکی از مقادیر آن را نمی‌توان در اسکریپت نوشت.",
+ "A number above a step takes that step's colour. A number at or below every step keeps the card's colour. Separate the steps with ;": "عدد بالاتر از هر پله رنگ آن پله را می‌گیرد. عددی که از هیچ پله‌ای بیشتر نباشد رنگ کارت را نگه می‌دارد. پله‌ها را با ; جدا کنید",
+ "A number below a step takes that step's colour. A number at or above every step keeps the card's colour. Separate the steps with ;": "عدد کمتر از هر پله رنگ آن پله را می‌گیرد. عددی که به همهٔ پله‌ها برسد رنگ کارت را نگه می‌دارد. پله‌ها را با ; جدا کنید",
+ "Red when the value is above": "قرمز وقتی مقدار بیشتر است از",
+ "Amber when the value is above": "کهربایی وقتی مقدار بیشتر است از",
+ "Your changes are not saved. Close without saving?": "تغییرات شما ذخیره نشده است. بدون ذخیره بسته شود؟",
+ "Select parcels first. Nothing was done.": "ابتدا قطعه‌ها را انتخاب کنید. کاری انجام نشد.",
+ "{file} could not be written. Close it if it is open, or choose another folder.": "نوشتن {file} ممکن نشد. اگر باز است آن را ببندید یا پوشهٔ دیگری انتخاب کنید.",
+ "The dashboard is too large for one file. Remove a widget or filter the data, then publish again. Nothing was published.": "داشبورد برای یک فایل بیش از حد بزرگ است. یک ابزارک را حذف کنید یا داده را پالایش کنید و دوباره منتشر کنید. چیزی منتشر نشد.",
+ "To fit in one file, each layer of a map shows at most {n} of its features.": "برای جا شدن در یک فایل، هر لایهٔ نقشه حداکثر {n} عارضه نشان می‌دهد.",
+ "In the top 10%": "در ۱۰٪ بالایی",
+ "Average against the top 10% mark": "میانگین در برابر مرز ۱۰٪ بالایی"
 }

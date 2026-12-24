@@ -12518,5 +12518,16 @@
  "This saved selection names what is no longer there: {what}. Change the conditions before selecting.": "هذا التحديد المحفوظ يذكر ما لم يعد موجودًا: {what}. لم يُحدد شيء. غيّر الشروط قبل التحديد.",
  "the reference layer": "الطبقة المرجعية",
  "The layer could not be saved: {e}": "تعذر حفظ الطبقة: {e}",
- "Left out: a value of this step cannot be written into a script.": "حُذفت هذه الخطوة: إحدى قيمها لا يمكن كتابتها في سكربت."
+ "Left out: a value of this step cannot be written into a script.": "حُذفت هذه الخطوة: إحدى قيمها لا يمكن كتابتها في سكربت.",
+ "A number above a step takes that step's colour. A number at or below every step keeps the card's colour. Separate the steps with ;": "الرقم الأكبر من إحدى العتبات يأخذ لونها، والرقم الذي لا يتجاوز أي عتبة يبقى بلون البطاقة. افصل بين العتبات بعلامة ;",
+ "A number below a step takes that step's colour. A number at or above every step keeps the card's colour. Separate the steps with ;": "الرقم الأقل من إحدى العتبات يأخذ لونها، والرقم الذي يبلغ جميع العتبات يبقى بلون البطاقة. افصل بين العتبات بعلامة ;",
+ "Red when the value is above": "أحمر عندما تزيد القيمة على",
+ "Amber when the value is above": "كهرماني عندما تزيد القيمة على",
+ "Your changes are not saved. Close without saving?": "تغييراتك غير محفوظة. هل تريد الإغلاق دون حفظ؟",
+ "Select parcels first. Nothing was done.": "حدد القطع أولاً. لم يُنفَّذ شيء.",
+ "{file} could not be written. Close it if it is open, or choose another folder.": "تعذرت كتابة {file}. أغلقه إن كان مفتوحاً أو اختر مجلداً آخر.",
+ "The dashboard is too large for one file. Remove a widget or filter the data, then publish again. Nothing was published.": "اللوحة أكبر من أن تُجمع في ملف واحد. احذف عنصراً أو صفِّ البيانات ثم انشر من جديد. لم يُنشر شيء.",
+ "To fit in one file, each layer of a map shows at most {n} of its features.": "ليتسع الملف، تعرض كل طبقة في الخريطة {n} من عناصرها على الأكثر.",
+ "In the top 10%": "ضمن أعلى 10%",
+ "Average against the top 10% mark": "المتوسط مقارنةً بحد أعلى 10%"
 }

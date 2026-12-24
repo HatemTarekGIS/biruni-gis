@@ -12251,5 +12251,16 @@
  "This saved selection names what is no longer there: {what}. Change the conditions before selecting.": "Esta selección guardada menciona lo que ya no existe: {what}. Cambie las condiciones antes de seleccionar.",
  "the reference layer": "la capa de referencia",
  "The layer could not be saved: {e}": "No se pudo guardar la capa: {e}",
- "Left out: a value of this step cannot be written into a script.": "Paso omitido: uno de sus valores no se puede escribir en un script."
+ "Left out: a value of this step cannot be written into a script.": "Paso omitido: uno de sus valores no se puede escribir en un script.",
+ "A number above a step takes that step's colour. A number at or below every step keeps the card's colour. Separate the steps with ;": "Un número mayor que un escalón toma su color. Un número que no supera ningún escalón conserva el color de la tarjeta. Separe los escalones con ;",
+ "A number below a step takes that step's colour. A number at or above every step keeps the card's colour. Separate the steps with ;": "Un número menor que un escalón toma su color. Un número que alcanza todos los escalones conserva el color de la tarjeta. Separe los escalones con ;",
+ "Red when the value is above": "Rojo cuando el valor está por encima de",
+ "Amber when the value is above": "Ámbar cuando el valor está por encima de",
+ "Your changes are not saved. Close without saving?": "Sus cambios no están guardados. ¿Cerrar sin guardar?",
+ "Select parcels first. Nothing was done.": "Seleccione primero parcelas. No se hizo nada.",
+ "{file} could not be written. Close it if it is open, or choose another folder.": "No se pudo escribir {file}. Ciérrelo si está abierto o elija otra carpeta.",
+ "The dashboard is too large for one file. Remove a widget or filter the data, then publish again. Nothing was published.": "El panel es demasiado grande para un solo archivo. Quite un elemento o filtre los datos y publique de nuevo. No se publicó nada.",
+ "To fit in one file, each layer of a map shows at most {n} of its features.": "Para caber en un archivo, cada capa de un mapa muestra como máximo {n} de sus elementos.",
+ "In the top 10%": "En el 10 % más alto",
+ "Average against the top 10% mark": "Promedio frente al umbral del 10 % más alto"
 }

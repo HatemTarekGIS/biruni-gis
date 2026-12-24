@@ -12251,5 +12251,16 @@
  "This saved selection names what is no longer there: {what}. Change the conditions before selecting.": "Cette sélection enregistrée cite des éléments disparus : {what}. Modifiez les conditions avant de sélectionner.",
  "the reference layer": "la couche de référence",
  "The layer could not be saved: {e}": "La couche n'a pas pu être enregistrée : {e}",
- "Left out: a value of this step cannot be written into a script.": "Étape omise : une de ses valeurs ne peut pas être écrite dans un script."
+ "Left out: a value of this step cannot be written into a script.": "Étape omise : une de ses valeurs ne peut pas être écrite dans un script.",
+ "A number above a step takes that step's colour. A number at or below every step keeps the card's colour. Separate the steps with ;": "Un nombre supérieur à un palier prend sa couleur. Un nombre qui ne dépasse aucun palier garde la couleur de la carte. Séparez les paliers par ;",
+ "A number below a step takes that step's colour. A number at or above every step keeps the card's colour. Separate the steps with ;": "Un nombre inférieur à un palier prend sa couleur. Un nombre qui atteint tous les paliers garde la couleur de la carte. Séparez les paliers par ;",
+ "Red when the value is above": "Rouge quand la valeur est au-dessus de",
+ "Amber when the value is above": "Orange quand la valeur est au-dessus de",
+ "Your changes are not saved. Close without saving?": "Vos modifications ne sont pas enregistrées. Fermer sans enregistrer ?",
+ "Select parcels first. Nothing was done.": "Sélectionnez d’abord des parcelles. Rien n’a été fait.",
+ "{file} could not be written. Close it if it is open, or choose another folder.": "Impossible d’écrire {file}. Fermez-le s’il est ouvert, ou choisissez un autre dossier.",
+ "The dashboard is too large for one file. Remove a widget or filter the data, then publish again. Nothing was published.": "Le tableau de bord est trop grand pour un seul fichier. Retirez un widget ou filtrez les données, puis publiez à nouveau. Rien n’a été publié.",
+ "To fit in one file, each layer of a map shows at most {n} of its features.": "Pour tenir dans un fichier, chaque couche d’une carte montre au plus {n} de ses entités.",
+ "In the top 10%": "Dans les 10 % les plus élevés",
+ "Average against the top 10% mark": "Moyenne face au seuil des 10 % les plus élevés"
 }
