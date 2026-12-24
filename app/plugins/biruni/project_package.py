@@ -17,10 +17,13 @@ import time
 import zipfile
 
 from qgis.core import QgsProviderRegistry, QgsRasterLayer, QgsVectorFileWriter, QgsVectorLayer, QgsProject
-from qgis.PyQt.QtCore import QMetaType
+from qgis.PyQt.QtCore import QMetaType, Qt
+from qgis.PyQt.QtGui import QGuiApplication
+from qgis.PyQt.QtWidgets import QApplication, QMainWindow, QMessageBox
 from qgis.PyQt.QtXml import QDomDocument
 
-from .i18n import tr
+from . import stored_layer
+from .i18n import is_rtl, tr
 from .ui_kit.dialogs import run_dialog
 
 # ---- what is private ------------------------------------------------------------------------------------
@@ -208,8 +211,58 @@ def _unique_table(gpkg, base):
     return cand
 
 
-def write_layer_to_gpkg(layer, gpkg):
-    """Write a vector layer into a GeoPackage as a new table; the layer itself is not changed. Returns the table."""
+# ---- questions ------------------------------------------------------------------------------------------
+def _window():
+    """The program's window, or None (scripts, tests): then nothing is asked."""
+    if QGuiApplication.platformName() == "offscreen":
+        return None
+    return next((w for w in QApplication.topLevelWidgets() if isinstance(w, QMainWindow) and w.isVisible()), None)
+
+
+def _question(win, text):
+    box = QMessageBox(QMessageBox.Icon.Question, "Biruni", text, QMessageBox.StandardButton.NoButton, win)
+    box.setLayoutDirection(Qt.LayoutDirection.RightToLeft if is_rtl() else Qt.LayoutDirection.LeftToRight)
+    return box
+
+
+def ask_rows(names):
+    """Copies of filtered layers: "all" rows (the default), only the "filtered" ones, or None to stop."""
+    win = _window()
+    if win is None:
+        return "all"
+    box = _question(win, tr("These layers have a filter: {names}. Copy all their rows, or only the rows the filter "
+                            "shows?").format(names=", ".join(names[:8])))
+    every = box.addButton(tr("All rows"), QMessageBox.ButtonRole.AcceptRole)
+    some = box.addButton(tr("Only the filtered rows"), QMessageBox.ButtonRole.ActionRole)
+    box.addButton(QMessageBox.StandardButton.Cancel)
+    box.setDefaultButton(every)
+    box.exec()
+    return "all" if box.clickedButton() is every else "filtered" if box.clickedButton() is some else None
+
+
+def ask_save_edits(name):
+    """May the unsaved edits of this layer be saved into its own file before it is copied? No window: no."""
+    win = _window()
+    if win is None:
+        return False
+    box = _question(win, tr("{name} has unsaved edits. Save them into its file, then copy it?").format(name=name))
+    save = box.addButton(tr("Save and copy"), QMessageBox.ButtonRole.AcceptRole)
+    keep = box.addButton(tr("Skip this layer"), QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(keep)
+    box.exec()
+    return box.clickedButton() is save
+
+
+# ---- copying vector layers -------------------------------------------------------------------------------
+def write_layer_to_gpkg(layer, gpkg, filtered_only=False):
+    """Write a vector layer into a GeoPackage as a new table; the layer itself is not changed. Every stored row is
+    written, whatever the layer's filter shows, unless ``filtered_only``. Returns the table."""
+    if not filtered_only and stored_layer.has_filter(layer):
+        with stored_layer.unfiltered(layer) as whole:
+            try:
+                return write_layer_to_gpkg(whole, gpkg, True)     # the twin has no filter
+            finally:
+                whole = None
     table = _unique_table(gpkg, layer.name())
     opts = QgsVectorFileWriter.SaveVectorOptions()
     opts.driverName = "GPKG"
@@ -224,10 +277,24 @@ def write_layer_to_gpkg(layer, gpkg):
     return table
 
 
-def copy_vector_into_gpkg(layer, gpkg):
-    """Write a vector layer into the project database and repoint the layer."""
-    table = write_layer_to_gpkg(layer, gpkg)
+def _check_filter(gpkg, table, layer):
+    """RuntimeError when the copy cannot take the layer's filter."""
+    probe = QgsVectorLayer(f"{gpkg}|layername={table}", "probe", "ogr")
+    if not probe.setSubsetString(layer.subsetString()):
+        raise RuntimeError(tr("The filter of {name} does not work on the copy. Clear the filter and try again.").format(
+            name=layer.name()))
+
+
+def copy_vector_into_gpkg(layer, gpkg, filtered_only=False):
+    """Write a vector layer into the project database and repoint the layer. Unless ``filtered_only``, the copy holds
+    every row and the layer keeps its filter."""
+    keep = "" if filtered_only else layer.subsetString()
+    table = write_layer_to_gpkg(layer, gpkg, filtered_only)
+    if keep:
+        _check_filter(gpkg, table, layer)
     layer.setDataSource(f"{gpkg}|layername={table}", layer.name(), "ogr")
+    if keep:
+        layer.setSubsetString(keep)
     return table
 
 
@@ -261,11 +328,21 @@ def store_memory_layers(layers, gpkg):
     return results
 
 
-def consolidate_layers(layers, folder, gpkg, data_dir):
-    """Copy the data of layers stored outside the project folder into it and repoint the layers: vectors go into
+def consolidate_layers(layers, folder, gpkg, data_dir, ask=None, ask_save=None):
+    """``ask(names)`` -> "all" | "filtered" | None for layers that have a filter; ``ask_save(name)`` -> True to save a
+    layer's unsaved edits into its own file first. Without them a window asks; with no window every row is copied and
+    a layer with unsaved edits is left alone.
+
+    Copy the data of layers stored outside the project folder into it and repoint the layers: vectors go into
     the project database, rasters into data/. One layer failing does not stop the others. Layers the program keeps
     writing to are left alone. Returns [LayerResult] (layers already inside the folder are not listed)."""
     results = []
+    filtered = [lyr.name() for lyr in layers
+                if isinstance(lyr, QgsVectorLayer) and not is_memory_vector(lyr) and stored_layer.has_filter(lyr)
+                and layer_file(lyr) and not inside(layer_file(lyr), folder) and not live_reason(lyr, layer_file(lyr))]
+    rows = (ask or ask_rows)(filtered) if filtered else "all"
+    if rows is None:
+        return results
     for lyr in layers:
         name = lyr.name()
         try:
@@ -287,11 +364,14 @@ def consolidate_layers(layers, folder, gpkg, data_dir):
             elif inside(path, folder):
                 continue
             elif isinstance(lyr, QgsVectorLayer):
+                if stored_layer.has_unsaved(lyr) and not (ask_save or ask_save_edits)(name):
+                    results.append(LayerResult(name, "failed", tr("it has unsaved edits: save or discard them first")))
+                    continue
                 why = commit_edits(lyr)
                 if why:
                     results.append(LayerResult(name, "failed", why))
                     continue
-                copy_vector_into_gpkg(lyr, gpkg)
+                copy_vector_into_gpkg(lyr, gpkg, rows == "filtered")
                 results.append(LayerResult(name, "copied"))
             elif isinstance(lyr, QgsRasterLayer) and lyr.providerType() == "gdal":
                 old = lyr.source()
@@ -655,17 +735,28 @@ def _is_stored(arc):
     return arc.lower().endswith(STORED_SUFFIXES)
 
 
-def build_package(folder, zip_path, project_file, layers, include_field=False, progress=None, sc=None):
+def build_package(folder, zip_path, project_file, layers, include_field=False, progress=None, sc=None, ask=None):
     """Make a ZIP of a project folder without touching the folder: the data that lies outside is gathered into a
     temporary copy, the copy's project file is repointed (relative paths), and the ZIP is made from the copy and the
     unchanged files. Private files are never included; the photos of a field-photos folder only with
-    ``include_field``. Writes ``zip_path`` only when complete (a partial file is deleted). Returns a dict with
+    ``include_field``. A filtered layer travels with all its rows and its filter, unless ``ask(names)`` (or the
+    window's question) says "filtered". Writes ``zip_path`` only when complete (a partial file is deleted). Returns a dict with
     files, bytes, copied (layer names), dropped, live, external."""
     progress = progress or Progress()
     folder = os.path.normpath(folder)
     sc = sc or scan(folder, zip_path)
     excluded = sc.excluded(include_field)
     plans = plan_layers(layers, folder, excluded)
+    filtered = [p for p in plans if p.action in ("copy-memory", "copy-vector") and stored_layer.has_filter(p.layer)]
+    rows = (ask or ask_rows)([p.name for p in filtered]) if filtered else "all"
+    if rows is None:
+        raise PackageCancelled()
+    if rows == "all":
+        for p in filtered:          # the copy without the filter would not see the edits still being made
+            try:
+                stored_layer.guard_rewrite(p.layer)
+            except stored_layer.UnsavedEdits as e:
+                raise PackageError(str(e)) from e
     root = sc.root
     work = tempfile.mkdtemp(prefix="biruni_pkg_")
     part = zip_path + ".part"
@@ -703,9 +794,14 @@ def build_package(folder, zip_path, project_file, layers, include_field=False, p
             if p.action == "drop":
                 drop.add(p.id)
             elif p.action in ("copy-memory", "copy-vector"):
-                table = write_layer_to_gpkg(p.layer, gpkg)
+                keep = p.layer.subsetString() if rows == "all" else ""
+                table = write_layer_to_gpkg(p.layer, gpkg, rows == "filtered")
                 over.setdefault(prj_gpkg_arc, gpkg)
-                rewrite[p.id] = (f"./{os.path.basename(gpkg)}|layername={table}", "ogr")
+                source = f"./{os.path.basename(gpkg)}|layername={table}"
+                if keep:
+                    _check_filter(gpkg, table, p.layer)
+                    source += f"|subset={keep}"
+                rewrite[p.id] = (source, "ogr")
                 copied.append(p.name)
             elif p.action == "copy-raster":
                 new, _reused = copy_with_sidecars(p.path, data_dir)
