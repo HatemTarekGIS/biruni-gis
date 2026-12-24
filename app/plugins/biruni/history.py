@@ -267,6 +267,11 @@ def restore_files(version_path, qgz, gpkg, keep_activity_from=None):
     shutil.copy2(src_qgz, qgz)
 
 
+def too_big_text():
+    return tr("The project's database is over 1.5 GB, so no copy is kept automatically when you save. Keep a copy by "
+              "hand from Project History.")
+
+
 class ProjectHistory(QObject):
     def __init__(self, plugin):
         super().__init__()
@@ -276,6 +281,7 @@ class ProjectHistory(QObject):
         self._restoring = False
         self._own_save = False
         self._warned_space = False   # the "drive nearly full" warning is shown once per session
+        self._warned_big = False     # the same for a database too big to copy at every save
 
     def install(self):
         QgsProject.instance().projectSaved.connect(self._on_saved)
@@ -312,6 +318,9 @@ class ProjectHistory(QObject):
             return
         db_size = os.path.getsize(gpkg) if gpkg and os.path.exists(gpkg) else 0
         if db_size > MAX_AUTO_BYTES:
+            if not self._warned_big and self.iface is not None:
+                self._warned_big = True
+                self.iface.messageBar().pushWarning(APP_NAME, too_big_text())
             return
         if not enough_space(folder, db_size):    # a version made now could fill the drive: hand-made ones still try
             if not self._warned_space and self.iface is not None:

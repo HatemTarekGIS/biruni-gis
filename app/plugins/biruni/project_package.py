@@ -48,6 +48,7 @@ STORED_SUFFIXES = (".tif", ".tiff", ".laz", ".jpg", ".jpeg", ".png", ".webp", ".
                    ".jp2", ".ecw", ".sid", ".mp4", ".mov", ".webm", ".m4a", ".opus", ".mp3", ".copc")
 # layers the program keeps writing to while it runs (field photos, GPS recording, the live team layer)
 LIVE_PROPERTIES = ("biruni/field-team", "biruni/gps-role")
+PANEL_LAYERS = ("biruni/field-team", "biruni/volatile")    # temporary layers a panel fills and rebuilds
 LIVE_FILES = frozenset({"field_photos.gpkg"})
 
 # the files that belong to a raster (next to it, named like it)
@@ -314,8 +315,9 @@ def store_memory_layers(layers, gpkg):
     for lyr in layers:
         if not is_memory_vector(lyr):
             continue
-        if lyr.customProperty("biruni/field-team"):     # the live team layer is rebuilt by the field-photos panel
-            results.append(LayerResult(lyr.name(), "live", "biruni/field-team"))
+        live = next((k for k in PANEL_LAYERS if lyr.customProperty(k)), None)
+        if live:                                        # a panel's live layer is rebuilt by its panel
+            results.append(LayerResult(lyr.name(), "live", live))
             continue
         try:
             why = commit_edits(lyr)
@@ -349,8 +351,9 @@ def consolidate_layers(layers, folder, gpkg, data_dir, ask=None, ask_save=None):
         try:
             path = layer_file(lyr)
             reason = live_reason(lyr, path)
-            if is_memory_vector(lyr) and lyr.customProperty("biruni/field-team"):
-                results.append(LayerResult(name, "live", "biruni/field-team"))   # rebuilt by the field-photos panel
+            live = next((k for k in PANEL_LAYERS if lyr.customProperty(k)), None) if is_memory_vector(lyr) else None
+            if live:
+                results.append(LayerResult(name, "live", live))     # rebuilt by its panel
             elif reason and not (path and inside(path, folder)):
                 results.append(LayerResult(name, "live", reason))
             elif is_memory_vector(lyr):
@@ -621,7 +624,7 @@ def plan_layers(layers, folder, excluded):
         if path and norm(path) in excluded:
             plans.append(LayerPlan(lyr, "drop", path, tr("its data is not part of the package")))
         elif is_memory_vector(lyr):
-            if lyr.customProperty("biruni/field-team"):     # where the team is right now: never packaged
+            if any(lyr.customProperty(k) for k in PANEL_LAYERS):  # where people and vehicles are now: never packaged
                 plans.append(LayerPlan(lyr, "drop", None, reason))
             else:
                 plans.append(LayerPlan(lyr, "copy-memory"))
@@ -773,7 +776,8 @@ def build_package(folder, zip_path, project_file, layers, include_field=False, p
 
         progress.update(0, 1, tr("Copying the databases…"))
         files = sc.files(include_field)
-        dbs = [e for e in files if e.arc.lower().endswith(".gpkg")]
+        # every database is copied whole: its -wal file, left out of the ZIP, can hold the newest rows
+        dbs = [e for e in files if e.arc.lower().endswith((".gpkg", ".sqlite", ".db", ".mbtiles"))]
         for k, e in enumerate(dbs):
             if progress.cancelled():
                 raise PackageCancelled()

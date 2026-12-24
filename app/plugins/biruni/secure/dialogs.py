@@ -1236,17 +1236,20 @@ class UsersDialog(SecureDialog):
             runtime.save_elsewhere(self.plugin, self.s)
             self.refresh()
 
-    def closeEvent(self, e):  # noqa: N802
+    def reject(self):
+        """Esc, the Close button and the window's cross all end here (QDialog's closeEvent calls reject and keeps
+        the window when it stays visible)."""
         if self.s.model_dirty and not self.s.closed:
             ans = QMessageBox.question(self, self.windowTitle(), tr("Save the changes to users and permissions?"),
                                        QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard
-                                       | QMessageBox.StandardButton.Cancel)
+                                       | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Save)
             if ans == QMessageBox.StandardButton.Cancel:
-                e.ignore()
                 return
             if ans == QMessageBox.StandardButton.Save:
                 self.save()
-        super().closeEvent(e)
+                if self.s.model_dirty:      # the save failed: the message was shown, the changes stay here
+                    return
+        super().reject()
 
 
 # =================================================================================================================

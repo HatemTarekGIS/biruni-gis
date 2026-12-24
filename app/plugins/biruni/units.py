@@ -15,7 +15,7 @@ FT = 0.3048                       # international foot
 US_FT = 1200 / 3937               # US survey foot
 SQFT = FT * FT
 GOLD_COAST_FT = 0.3047997101815088
-CAPE_FT = 0.3148581
+CAPE_FT = 0.3148584               # 1.033 English feet; regional_crs uses the same
 CHAIN = 66 * FT                   # Gunter's chain, 20.1168 m
 QASABA = 3.55                     # Egyptian qasaba (feddan = 333 1/3 square qasaba)
 FEDDAN = QASABA * QASABA * 1000 / 3
@@ -154,16 +154,18 @@ def area_text(m2, units=None, lang="en", decimals=2):
     The last unit carries the remainder with ``decimals`` decimals; zero leading parts are left out."""
     units = units or ["m2"]
     us = sorted((get(u) for u in units), key=lambda u: -u.size)
-    rest, parts = float(m2), []
+    # rounded in the smallest unit first, so a carry reaches the larger ones ("2 kanal", never "1 kanal 20 marla")
+    rest, parts = round(float(m2) / us[-1].size, decimals) * us[-1].size, []
+    slack = us[-1].size * 0.5 * 10 ** -decimals
     for i, u in enumerate(us):
         last = i == len(us) - 1
         if last:
-            v = round(rest / u.size, decimals)
+            v = max(0.0, round(rest / u.size, decimals))
             txt = f"{v:,.{decimals}f}".rstrip("0").rstrip(".") if decimals else f"{v:,.0f}"
             if v or not parts:
                 parts.append(f"{txt} {u.name(lang)}")
         else:
-            n = int((rest + 1e-9) // u.size)
+            n = int((rest + slack) // u.size)
             rest -= n * u.size
             if n or parts:
                 parts.append(f"{n:,} {u.name(lang)}")

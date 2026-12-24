@@ -16,9 +16,10 @@ import sqlite3
 from qgis.core import QgsCoordinateReferenceSystem, QgsProjUtils, QgsRectangle
 
 from .safe_files import sqlite_uri
+from .units import CAPE_FT
 
 # ---- the catalogue ----------------------------------------------------------------------------
-CAPE_FOOT = 0.3148584          # metres (Clarke's Cape foot - South African SG diagrams)
+CAPE_FOOT = CAPE_FT            # metres (Cape foot - South African SG diagrams)
 GOLD_COAST_FOOT = 0.3047997    # metres (Ghana National Grid - built into EPSG:2136)
 US_SURVEY_FOOT = 1200.0 / 3937.0
 

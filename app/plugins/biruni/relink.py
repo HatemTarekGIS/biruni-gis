@@ -32,6 +32,7 @@ _CONTAINER_EXTS = (".gdb", ".gpkg")
 
 # Skipped ArcGIS layers from this session (project-scoped, cleared on project clear or relink).
 _ARCGIS_SKIPPED = []
+_CLEARS_WITH_PROJECT = False
 
 
 @dataclass
@@ -127,6 +128,10 @@ def remember_arcgis_report(report):
             by_name = _collect_cim_by_name(_Document(source))
         except Exception:  # noqa: BLE001 - still remember the skipped names & paths
             by_name = {}
+    global _CLEARS_WITH_PROJECT
+    if not _CLEARS_WITH_PROJECT:        # one project's list must not be offered in the next
+        QgsProject.instance().cleared.connect(clear_arcgis_skipped)
+        _CLEARS_WITH_PROJECT = True
     added = []
     seen = {(it.arcgis_source, it.name, it.old_path) for it in _ARCGIS_SKIPPED}
     for name, why in report.skipped:
