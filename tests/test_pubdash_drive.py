@@ -353,7 +353,7 @@ for i in range(d.tree.topLevelItemCount()):
         c = d.tree.topLevelItem(i).child(k)
         if c.data(0, pub_dialog.ROLE) == "owner_name":
             c.setCheckState(0, Qt.CheckState.Checked)
-check(d.include() == ["owner_name"] and "Personal columns chosen: 1" in d.warn.text() and d.warn.isVisible(), "a personal column ticked back: the page warns")
+check(d.include() == [model.private_key("s1", "owner_name")] and "Personal columns chosen: 1" in d.warn.text() and d.warn.isVisible(), "a personal column ticked back: the page warns")
 d.password.setText("open sesame")
 d.days.set_current("7")
 d.title.setText("Survey with owners")
@@ -362,7 +362,7 @@ idx, parts = pub_pack.unpack_dashboard(G.files[fid]["data"], d.item["key"], d.it
 check("SECRET-OWNER-7" in __import__("gzip").decompress(parts["xf.json.gz"]).decode() and 6 * 86400 < idx["exp"] - time.time() <= 7 * 86400, "the column, the password and the expiry are in the file")
 check(model.get(prj, "d_pub")["private"] == {"s1": ["phone"]}, "the column is no longer on the dashboard's list of private columns")
 st = pub_store.load("d_pub")
-check(st["password"] == "open sesame" and st["include"] == ["owner_name"] and st["days"] == 7 and st["mode"] == "rows", "what was chosen is kept for the next time, the password protected")
+check(st["password"] == "open sesame" and st["include"] == [model.private_key("s1", "owner_name")] and st["days"] == 7 and st["mode"] == "rows", "what was chosen is kept for the next time, the password protected")
 # back to the plain file for the reader's tests
 d.password.setText("")
 d.days.set_current("0")

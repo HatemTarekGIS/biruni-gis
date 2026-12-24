@@ -13,6 +13,8 @@ from qgis.PyQt.QtWidgets import (QDialog, QFrame, QHBoxLayout, QInputDialog, QLa
 
 from ... import icons
 from ...i18n import tr
+from ...share import columns
+from .. import private_note
 from ...ui_kit import fmt, sources
 from ...ui_kit import tokens as tk
 from ...ui_kit.banner import Banner
@@ -74,7 +76,6 @@ class DesignerDialog(QDialog):
         self.chosen = []              # layer ids chosen in step 1
         self.zones = ""               # the zones layer ("" = automatic, "-" = none)
         self._info = {}               # lid -> {fields, personal, title}
-        self._over = {}               # lid -> personal names after the user's review
         self._reach = 0
         self._more = False
         self._pending = set()         # card ids whose numbers are being waited for
@@ -344,11 +345,19 @@ class DesignerDialog(QDialog):
 
         snap = sources.snapshot(layer)
         flagged = {d["name"] for d in fields_of(layer) if d["personal"]}
-        personal = self._over.get(lid, flagged)
-        inf = {"all": [f for f in snap.fields if f[1] != "other"], "flagged": flagged, "personal": set(personal), "title": layer.name()}
+        mine = columns.marks(layer)      # what the user decided, kept with the layer; a saved dashboard's own list too
+        flagged |= {n for n in self._listed(lid) if mine.get(n) is not False}
+        inf = {"all": [f for f in snap.fields if f[1] != "other"], "flagged": flagged, "personal": set(flagged),
+               "title": layer.name()}
         inf["fields"] = [f for f in inf["all"] if f[0] not in inf["personal"]]
         self._info[lid] = inf
         return inf
+
+    def _listed(self, lid):
+        """The personal columns the dashboard in hand already lists for this layer."""
+        d = self.state.d if self.state is not None else {}
+        return {n for sid, s in (d.get("sources") or {}).items() if s.get("layer") == lid
+                for n in (d.get("private") or {}).get(sid) or ()}
 
     def fields_of(self, lid):
         return self.info(lid)["fields"]
@@ -508,11 +517,20 @@ class DesignerDialog(QDialog):
 
         dlg = ReviewDialog(self.plugin, {lid: self.info(lid) for lid in self.chosen}, self)
         if dlg.exec():
-            self._over.update(dlg.result())
-            for lid in dlg.result():
-                self._info.pop(lid, None)
+            self.mark_personal(dlg.result())
             self._profile()
         dlg.deleteLater()
+
+    def mark_personal(self, ticked):
+        """Keep the user's decision with each layer. ticked: {layer id: the columns that are personal}."""
+        for lid, names in ticked.items():
+            layer = QgsProject.instance().mapLayer(lid)
+            if not isinstance(layer, QgsVectorLayer):
+                continue
+            was = self.info(lid)["flagged"]
+            columns.set_marks(layer, {f[0]: True if f[0] in names else False if f[0] in was else None
+                                      for f in self.info(lid)["all"]})
+            self._info.pop(lid, None)
 
     # ============================================================ starting ===================================================
     def open_definition(self, definition):
@@ -564,6 +582,7 @@ class DesignerDialog(QDialog):
 
     def _start_design(self, d):
         self.state = DesignState(d)
+        self._info = {}               # the dashboard's own list of personal columns counts from now on
         self._data = {}
         self._pending = set()
         self.published = False
@@ -583,6 +602,9 @@ class DesignerDialog(QDialog):
         self.inspector.show_widget("")
         self._reach = 1
         self._goto(1)
+        said = private_note.news(d)
+        if said:
+            QMessageBox.information(self, tr("Dashboard designer"), said)
         self._refresh_all()
         self._sync_buttons()
         self.canvas.setFocus()
@@ -892,7 +914,11 @@ class DesignerDialog(QDialog):
         d = self.state.d
         out = {}
         for sid, s in (d.get("sources") or {}).items():
-            pers = sorted(self.info(s.get("layer")).get("personal") or ()) if s.get("layer") else []
+            if QgsProject.instance().mapLayer(s.get("layer") or "") is None:
+                pers = sorted((d.get("private") or {}).get(sid) or ())     # the layer is away: its list is kept
+            else:
+                self._info.pop(s.get("layer"), None)
+                pers = sorted(self.info(s.get("layer")).get("personal") or ())
             if pers:
                 out[sid] = pers
         d["private"] = out

@@ -10,7 +10,9 @@ import secrets
 import sqlite3
 import time
 
-from qgis.core import QgsExpression, QgsProject
+from qgis.core import QgsExpression, QgsProject, QgsVectorLayer
+
+from ..share import columns
 
 TABLE = "biruni_dashboards"
 CARDS = "biruni_dashboard_cards"
@@ -164,7 +166,11 @@ def _cols(text):
     e = QgsExpression(text)
     if e.hasParserError():
         return set()
-    return {("*" if c.startswith("#!") else c) for c in e.referencedColumns() if c}
+    out = {("*" if c.startswith("#!") else c) for c in e.referencedColumns() if c}
+    # a function that reads a column without naming it
+    if columns._INDIRECT & set(e.referencedFunctions()) or "feature" in e.referencedVariables():
+        out.add("*")
+    return out
 
 
 def widget_fields(d, w):
@@ -197,31 +203,91 @@ def widget_fields(d, w):
     return f
 
 
-def allowed(d, card):
-    """The widget ids a card may see: its list (or all), less those whose numbers depend on a hidden field."""
+# ---- personal columns ------------------------------------------------------------------------------------------------
+def private_key(sid, name):
+    """One column of one source, as a list of chosen personal columns keeps it."""
+    return f"{sid}\x1f{name}"
+
+
+def private_of(d, project=None):
+    """{source id: columns that never leave}: those marked personal on the source's layer, and those the dashboard
+    lists (d["private"]) that the user has not marked as not personal since."""
+    project = project or QgsProject.instance()
+    out = {}
+    for sid, s in (d.get("sources") or {}).items():
+        lyr = project.mapLayer((s or {}).get("layer") or "")
+        mine = columns.marks(lyr) if isinstance(lyr, QgsVectorLayer) else {}
+        names = {n for n in (d.get("private") or {}).get(sid) or () if mine.get(n) is not False}
+        names |= {n for n, personal in mine.items() if personal}
+        if names:
+            out[sid] = names
+    return out
+
+
+def sources_of(d, w):
+    """The sources a widget reads."""
+    out = {w.get("source")}
+    o = w.get("options") or {}
+    if w.get("type") == "map" and isinstance(o.get("layers"), list):
+        out |= {L.get("source") for L in o["layers"] if isinstance(L, dict)}
+    if w.get("type") == "filter":
+        out |= {f.get("source") for f in d.get("filters") or [] if f.get("id") == o.get("filter")}
+    return out - {None}
+
+
+def hidden_for(card, sids, private):
+    """The columns this card does not show of these sources. A card may bring its own list (a published file, where
+    the user ticked what to send)."""
+    private = (card or {}).get("private", private)
     hide = set((card or {}).get("hide") or ())
+    for sid in sids:
+        hide |= set(private.get(sid) or ())
+    return hide
+
+
+def _zone_marked(w, project):
+    g = w.get("group") or {}
+    lyr = project.mapLayer(g.get("zones") or "") if g.get("zones") else None
+    return isinstance(lyr, QgsVectorLayer) and g.get("label") in columns.marked(lyr)
+
+
+def allowed(d, card, project=None):
+    """The widget ids a card may see: its list (or all), less those whose numbers depend on a hidden or personal
+    field. card None: this PC, where a personal field is not shown either."""
+    project = project or QgsProject.instance()
+    private = private_of(d, project)
     want = (card or {}).get("widgets", "*")
     out = []
     for w in d.get("widgets") or []:
         if want != "*" and w.get("id") not in (want or ()):
             continue
+        hide = hidden_for(card, sources_of(d, w), private)
         used = widget_fields(d, w)
-        if hide and (used & hide or "*" in used):
+        if hide and ({u.lower() for u in used} & {h.lower() for h in hide} or "*" in used):
+            continue
+        if _zone_marked(w, project):
             continue
         out.append(w["id"])
     return out
 
 
-def for_card(d, card):
+def dropped_for_privacy(d, project=None):
+    """[(id, title)] of the widgets no one sees because they are built on a personal column."""
+    ids = set(allowed(d, None, project))
+    return [(w["id"], w.get("title") or w["type"]) for w in d.get("widgets") or [] if w["id"] not in ids]
+
+
+def for_card(d, card, project=None):
     """The definition as a viewer gets it: only the card's widgets, no sources, expressions or layer ids."""
-    hide = set((card or {}).get("hide") or ())
-    ids = set(allowed(d, card))
+    private = private_of(d, project)
+    ids = set(allowed(d, card, project))
     forced = (card or {}).get("filters") or {}
     widgets = []
     for w in d.get("widgets") or []:
         if w["id"] not in ids:
             continue
         c = {k: copy.deepcopy(w[k]) for k in SHOWN if k in w}
+        hide = hidden_for(card, sources_of(d, w), private)
         style = c.get("style") or {}
         if style.get("by") in hide:
             style.pop("by", None)
@@ -235,7 +301,8 @@ def for_card(d, card):
             c["time"] = g["time"]
         widgets.append(c)
     filters = [{"id": f["id"], "label": f.get("label") or f["id"], "locked": f["id"] in forced}
-               for f in d.get("filters") or [] if f.get("field") not in hide]
+               for f in d.get("filters") or []
+               if f.get("field") not in hidden_for(card, [f.get("source")], private)]
     return {"v": 1, "id": d.get("id"), "title": d.get("title", ""), "theme": d.get("theme", THEMES[0]),
             "columns": int(d.get("columns") or 12), "dates": d.get("dates", "both"), "filters": filters,
             "widgets": widgets}

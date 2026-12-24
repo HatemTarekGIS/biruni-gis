@@ -284,14 +284,14 @@ class PublishPage(QWidget):
         return self.mode.current() == "totals"
 
     def include(self):
-        """The personal columns the user ticked, from the tree."""
+        """The personal columns the user ticked, from the tree: one key per source and column."""
         out = []
         for i in range(self.tree.topLevelItemCount()):
             top = self.tree.topLevelItem(i)
             for k in range(top.childCount()):
                 c = top.child(k)
                 if c.data(0, ROLE + 1) and c.checkState(0) == Qt.CheckState.Checked:
-                    out.append(c.data(0, ROLE))
+                    out.append(model.private_key(top.data(0, ROLE), c.data(0, ROLE)))
         return sorted(set(out))
 
     def _fill(self):
@@ -306,6 +306,7 @@ class PublishPage(QWidget):
         on, off = Qt.CheckState.Checked, Qt.CheckState.Unchecked
         for s in info["sources"]:
             top = QTreeWidgetItem([s["layer"], ""])
+            top.setData(0, ROLE, s["sid"])
             n_sent = sum(1 for c in s["columns"] if c["sent"])
             top.setText(1, tr("{n} columns sent").format(n=fmt.count(n_sent)))
             for c in s["columns"]:
@@ -313,9 +314,13 @@ class PublishPage(QWidget):
                 ch.setData(0, ROLE, c["name"])
                 ch.setData(0, ROLE + 1, bool(c["personal"]))
                 if c["personal"]:
+                    # a name kept by an older version stood for that column of every source
+                    ticked = not c["locked"] and (model.private_key(s["sid"], c["name"]) in keep or c["name"] in keep)
                     ch.setFlags(ch.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-                    ch.setCheckState(0, on if c["name"] in keep else off)
-                    ch.setText(1, tr("Personal: sent") if c["name"] in keep else tr("Personal: not sent"))
+                    ch.setCheckState(0, on if ticked else off)
+                    ch.setDisabled(c["locked"])
+                    ch.setText(1, tr("Marked personal: not sent") if c["locked"] else
+                               tr("Personal: sent") if ticked else tr("Personal: not sent"))
                 else:
                     ch.setText(1, tr("Sent") if c["sent"] else tr("Not used"))
                 if not c["sent"] and not c["personal"]:
@@ -414,7 +419,9 @@ class PublishPage(QWidget):
         was ticked is no longer on the dashboard's list of private columns."""
         self.item.update(rev=rev, mode="totals" if self.totals() else "rows", include=r["include"], days=int(self.days.current() or 0),
                          title=self.title.text().strip(), by=self.by.text().strip(), password=self.password.text(), pub=r["pub"])
-        pv = {sid: [c for c in cols if c not in r["include"]] for sid, cols in (self.d.get("private") or {}).items()}
+        sent = set(r["include"])
+        pv = {sid: [c for c in cols if c not in sent and model.private_key(sid, c) not in sent]
+              for sid, cols in (self.d.get("private") or {}).items()}
         if pv != (self.d.get("private") or {}):
             self.d["private"] = pv
             model.save(QgsProject.instance(), self.d)

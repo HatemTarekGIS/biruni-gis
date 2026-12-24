@@ -474,12 +474,16 @@ class Computer:
         return v
 
     # ---- what a card and the viewer's filters let through ------------------------------------------------------
+    def hidden(self, card, *sids):
+        """The columns not to be shown of these sources: the card's, and the personal ones."""
+        return model.hidden_for(card, sids, model.private_of(self.d, self.project))
+
     def effective_filters(self, card=None, filters=None):
-        hide = set((card or {}).get("hide") or ())
         out = {}
         defs = {f["id"]: f for f in self.d.get("filters") or [] if f.get("id")}
         for fid, vals in (filters or {}).items():
-            if fid in defs and vals is not None and defs[fid].get("field") not in hide:
+            if fid in defs and vals is not None and \
+                    defs[fid].get("field") not in self.hidden(card, defs[fid].get("source")):
                 out[fid] = [str(v) for v in (vals if isinstance(vals, list) else [vals])][:MAX_OPTIONS]
         for fid, vals in ((card or {}).get("filters") or {}).items():
             if fid in defs:
@@ -618,10 +622,9 @@ class Computer:
         """{"widgets": {id: data}, "digests": {source id: digest of its rows}, "errors": {id: text}}."""
         k = int(self.d.get("k_min") or 0)
         eff = self.effective_filters(card, filters)
-        ids = set(model.allowed(self.d, card)) if card is not None else {w["id"] for w in self.d.get("widgets") or []}
+        ids = set(model.allowed(self.d, card, self.project))
         if only is not None:
             ids &= set(only)
-        hide = set((card or {}).get("hide") or ())
         out, digests, errors = {}, {}, {}
         self._sel = {}
         from .accounts import card_key     # a visitor card is new on every request: its previous values are the template's
@@ -631,6 +634,7 @@ class Computer:
             if w.get("id") not in ids:
                 continue
             try:
+                hide = self.hidden(card, *model.sources_of(self.d, w))
                 out[w["id"]] = self.widget(w, card, eff, k, hide, scope)
                 sid = w.get("source")
                 sids = [sid]
@@ -881,7 +885,7 @@ class Computer:
         f = next((x for x in self.d.get("filters") or [] if x.get("id") == filter_id), None)
         if f is None:
             raise DataError("no such filter")
-        if f.get("field") in set((card or {}).get("hide") or ()):
+        if f.get("field") in self.hidden(card, f.get("source")):
             raise DataError("hidden")
         sid = f["source"]
         forced = ((card or {}).get("filters") or {}).get(filter_id)
@@ -964,14 +968,14 @@ class Computer:
     # ---- what is behind a number -----------------------------------------------------------------------------
     def explain(self, wid, key, card=None, filters=None):
         w = next((x for x in self.d.get("widgets") or [] if x.get("id") == wid), None)
-        if w is None or (card is not None and wid not in model.allowed(self.d, card)):
+        if w is None or wid not in model.allowed(self.d, card, self.project):
             raise DataError("no such widget")
         if w.get("type") == "map":
             from . import mapdata
 
             if mapdata.layers_of(self.d, w):
                 self._sel = {}
-                hide = set((card or {}).get("hide") or ())
+                hide = self.hidden(card, *model.sources_of(self.d, w))
                 return mapdata.explain(self, w, key, card, self.effective_filters(card, filters),
                                        int(self.d.get("k_min") or 0), hide)
         if not w.get("source"):
@@ -995,7 +999,7 @@ class Computer:
             out.update(count=0 if hidden else contributors, hidden=hidden, features=[], bbox=None, more=False)
             return out
         lyr = self.layer(sid)
-        hide = set((card or {}).get("hide") or ())
+        hide = self.hidden(card, sid)
         label = (w.get("options") or {}).get("label")
         col = r.cols.get(label) if label and label not in hide else None
         chosen = sorted(idx, key=lambda i: r.fids[i])

@@ -23,6 +23,7 @@ from qgis.core import QgsCoordinateTransform, QgsFeatureRequest, QgsProject
 from ..i18n import tr
 from ..pubmap import build as mapbuild
 from ..secure import crypto
+from ..share import columns
 from ..version import APP_NAME
 from . import data, mapdata, model, pub_pack
 
@@ -46,9 +47,16 @@ def _gz(obj):
 
 
 # ---- what may leave -----------------------------------------------------------------------------------------------
+def _included(include, sid, name):
+    """include: private_key(sid, name) of each column the user chose; a bare name (stored by an older version) stands
+    for that column of every source."""
+    return model.private_key(sid, name) in include or name in include
+
+
 def source_fields(d, project=None, include=()):
     """The columns of each source layer and whether they may leave. -> [dict(sid, layer, fields: [dict(name, title,
-    personal, allowed)])]. A column that is hidden in the layer's form is not allowed either."""
+    personal, locked, allowed)])]. A column that is hidden in the layer's form is not allowed either; one marked
+    personal (locked) never is."""
     project = project or QgsProject.instance()
     out = []
     for sid, s in (d.get("sources") or {}).items():
@@ -57,16 +65,27 @@ def source_fields(d, project=None, include=()):
             continue
         avail = {f["name"]: f for f in mapbuild.fields_of(lyr)}
         cols = []
+        listed = set((d.get("private") or {}).get(sid) or ())
+        mine = columns.marks(lyr)
         for fld in lyr.fields():
             f = avail.get(fld.name())
+            locked = mine.get(fld.name()) is True
+            personal = locked or bool(f and f["personal"]) or (fld.name() in listed and mine.get(fld.name()) is not False)
             cols.append({"name": fld.name(), "title": lyr.attributeDisplayName(lyr.fields().indexOf(fld.name())),
-                         "personal": bool(f and f["personal"]), "allowed": bool(f) and (not f["personal"] or fld.name() in include)})
+                         "personal": personal, "locked": locked,
+                         "allowed": bool(f) and not locked and (not personal or _included(include, sid, fld.name()))})
         out.append({"sid": sid, "layer": lyr.name(), "fields": cols})
     return out
 
 
 def hidden_fields(d, project=None, include=()):
     return sorted({c["name"] for s in source_fields(d, project, include) for c in s["fields"] if not c["allowed"]})
+
+
+def _card(d, project, include):
+    """What the file may not hold, source by source: the same name in another source is its own column."""
+    return {"widgets": "*", "private": {s["sid"]: {c["name"] for c in s["fields"] if not c["allowed"]}
+                                        for s in source_fields(d, project, include)}}
 
 
 def _zone_hide(d, project, include):
@@ -78,7 +97,9 @@ def _zone_hide(d, project, include):
         lyr = project.mapLayer(z) if z else None
         if lyr is not None and lbl:
             f = next((x for x in mapbuild.fields_of(lyr) if x["name"] == lbl), None)
-            if f is None or (f["personal"] and lbl not in include):
+            chosen = lbl in include or any(model.private_key(sid, lbl) in include
+                                           for sid, s in (d.get("sources") or {}).items() if s.get("layer") == z)
+            if f is None or f["locked"] or (f["personal"] and not chosen):
                 bad.add(w.get("id"))
     return bad
 
@@ -407,7 +428,7 @@ def _bins(comp, w, hide, k):
 def classify(d, card, project, include, totals_only):
     """Which widgets are published, and the others with the reason. -> (set of ids, [dict(id, title, type, why)]);
     why: personal (reads a personal column), feed (needs the live computer), totals (shows rows), unsupported."""
-    allowed = set(model.allowed(d, card)) - _zone_hide(d, project, include)
+    allowed = set(model.allowed(d, card, project)) - _zone_hide(d, project, include)
     left_out = []
     for w in d["widgets"]:
         why = ""
@@ -431,8 +452,7 @@ def preview(definition, project=None, totals_only=False, include=()):
     project = project or QgsProject.instance()
     d = copy.deepcopy(definition)
     include = set(include or ())
-    hide = set(hidden_fields(d, project, include))
-    allowed, left_out = classify(d, {"hide": sorted(hide), "widgets": "*"}, project, include, totals_only)
+    allowed, left_out = classify(d, _card(d, project, include), project, include, totals_only)
     used = {}
     for w in d.get("widgets") or []:
         if w["id"] not in allowed:
@@ -446,7 +466,8 @@ def preview(definition, project=None, totals_only=False, include=()):
     srcs = {}
     for sid in (d.get("sources") or {}):
         srcs[sid] = type("S", (), {"used": used.get(sid, set()), "n": 0})()
-    return describe(d, project, include, hide, srcs, left_out, totals_only, max(int(d.get("k_min") or 0), MIN_GROUP) if totals_only else int(d.get("k_min") or 0))
+    k_min = int(d.get("k_min") or 0)
+    return describe(d, project, include, srcs, left_out, totals_only, max(k_min, MIN_GROUP) if totals_only else k_min)
 
 
 # ---- the file ---------------------------------------------------------------------------------------------------------
@@ -470,12 +491,11 @@ def build(definition, key, seed, dash_id, rev, title="", by="", project=None, to
         raise BuildError(tr("The dashboard has no widgets."))
     include = set(include or ())
     say(5, tr("Checking the columns…"))
-    hide = set(hidden_fields(d, project, include))
-    card = {"hide": sorted(hide), "widgets": "*"}
+    card = _card(d, project, include)
     k_min = int(d.get("k_min") or 0)
     k = max(k_min, MIN_GROUP) if totals_only else k_min
     comp = data.Computer(d, project)
-    pub = model.for_card(d, card)
+    pub = model.for_card(d, card, project)
     allowed, left_out = classify(d, card, project, include, totals_only)
     wid = {w["id"]: w for w in d["widgets"]}
     warnings = []
@@ -501,7 +521,7 @@ def build(definition, key, seed, dash_id, rev, title="", by="", project=None, to
             if srcs[sid].n > MAX_ROWS:
                 raise BuildError(tr("{name} has {n} features: too many for a dashboard file (the limit is {m}). Filter the "
                                     "source first.").format(name=comp.layer(sid).name(), n=f"{srcs[sid].n:,}", m=f"{MAX_ROWS:,}"))
-        plan[w["id"]] = _plan(d, w, srcs[sid], hide, k_min)
+        plan[w["id"]] = _plan(d, w, srcs[sid], model.hidden_for(card, model.sources_of(d, w), {}), k_min)
         plan[w["id"]]["view"] = sid
     say(40, tr("Preparing the numbers…"))
     xf, dropped, ignores = {"v": 1, "mode": "totals" if totals_only else "rows", "k": k}, False, {}
@@ -533,7 +553,7 @@ def build(definition, key, seed, dash_id, rev, title="", by="", project=None, to
         if w["type"] == "text":
             init[mid] = {"text": str((w.get("options") or {}).get("text", ""))[:4000]}
         elif totals_only:
-            init[mid], drop = _bins(comp, w, hide, k)
+            init[mid], drop = _bins(comp, w, model.hidden_for(card, model.sources_of(d, w), {}), k)
             dropped = dropped or drop
             if not init[mid]["layers"]:
                 left.append(mid)
@@ -566,19 +586,20 @@ def build(definition, key, seed, dash_id, rev, title="", by="", project=None, to
         warnings.append(tr("The file is {n} MB: it will open slowly on phones with a weak connection.").format(
             n=round(len(blob) / 1e6, 1)))
     say(100, "")
-    listing = describe(d, project, include, hide, srcs, left_out, totals_only, k, pictures, ignores)
+    listing = describe(d, project, include, srcs, left_out, totals_only, k, pictures, ignores)
     return {"data": blob, "size": len(blob), "pub": crypto.public_key(seed).hex(), "mode": xf["mode"], "k": k,
             "warnings": warnings, "listing": listing}
 
 
-def describe(d, project, include, hide, srcs, left_out, totals_only, k, thumbs=0, ignores=None):
+def describe(d, project, include, srcs, left_out, totals_only, k, thumbs=0, ignores=None):
     """The plain list of what leaves, for the window: what is sent, what is not, and why."""
     cols = []
     for s in source_fields(d, project, include):
         src = srcs.get(s["sid"])
         used = src.used if src is not None else set()
-        cols.append({"layer": s["layer"], "columns": [
-            {"name": c["name"], "title": c["title"], "personal": c["personal"], "sent": c["name"] in used and c["allowed"],
+        cols.append({"layer": s["layer"], "sid": s["sid"], "columns": [
+            {"name": c["name"], "title": c["title"], "personal": c["personal"], "locked": c["locked"],
+             "sent": c["name"] in used and c["allowed"],
              "left": not c["allowed"]} for c in s["fields"]]})
     titles = {w["id"]: w.get("title") or w["type"] for w in d.get("widgets") or []}
     label = {f["id"]: f.get("label") or f["field"] for f in d.get("filters") or []}
