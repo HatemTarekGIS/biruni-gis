@@ -220,6 +220,7 @@ def save_ui(plugin, out=None, dxf=None):
         QApplication.processEvents()
     work_dir = None
     try:
+        safe_write.refuse_loaded(out)     # before minutes of writing
         if layers:
             work_dir = tempfile.mkdtemp(prefix="biruni_dwg_")
             QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
