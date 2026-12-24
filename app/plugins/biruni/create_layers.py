@@ -8,7 +8,7 @@
 import datetime as dt
 import os
 
-from qgis.core import (QgsCoordinateReferenceSystem, QgsFeature, QgsField, QgsFieldConstraints, QgsProject,
+from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsFeature, QgsField, QgsFieldConstraints, QgsProject,
                        QgsSettings, QgsVectorFileWriter, QgsVectorLayer, QgsWkbTypes)
 from qgis.gui import QgsProjectionSelectionWidget
 from qgis.PyQt.QtCore import QMetaType, Qt
@@ -91,6 +91,8 @@ def create_empty_copy(source_layer, name="", gpkg=None, project=None, add_to_pro
     pk_idx = set(source_layer.primaryKeyAttributes())
     fields_to_add = []
     for i, fld in enumerate(source_layer.fields()):
+        if source_layer.fields().fieldOrigin(i) == Qgis.FieldOrigin.Expression:
+            continue        # a virtual field stays virtual: added to the copy below, not stored
         # GeoPackage automatically creates an integer primary key 'fid'; skip source fid to avoid collisions.
         if target_gpkg and fld.name().lower() == "fid" and (i in pk_idx or fld.type() in (
                 QMetaType.Type.LongLong, QMetaType.Type.Int)):
@@ -101,6 +103,9 @@ def create_empty_copy(source_layer, name="", gpkg=None, project=None, add_to_pro
         mem.updateFields()
 
     out = _save_or_memory(mem, out_name, target_gpkg, project)
+    for i, fld in enumerate(source_layer.fields()):
+        if source_layer.fields().fieldOrigin(i) == Qgis.FieldOrigin.Expression:
+            out.addExpressionField(source_layer.expressionField(i), QgsField(fld))
 
     # Copy style (symbology, labels, form layout, diagrams) via QGIS named style XML
     style_doc = QDomDocument()

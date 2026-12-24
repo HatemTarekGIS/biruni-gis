@@ -373,7 +373,7 @@ def rename_project_files(qgz, new_name, check_locks=True, keep_backup=False):
     if folder_project and os.path.exists(new_root) and _norm(new_root) != _norm(old_root):
         raise RenameError(tr("A folder with this name already exists: {p}").format(p=new_root))
     companions = [f for f in os.listdir(old_root) if _belongs(f, old_stem)]
-    if not folder_project:
+    if not folder_project and new_name.lower() != old_stem.lower():   # capitals only: the same files
         for f in companions:
             if os.path.exists(os.path.join(old_root, new_name + f[len(old_stem):])):
                 raise RenameError(tr("A file with this name already exists: {p}").format(p=new_name + f[len(old_stem):]))
