@@ -30,6 +30,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from ..gps import walkfit as _wf
 from ..i18n import tr
+from ..journal import append_line
 from ..local_server import ExclusiveServer
 from . import (heading, page_avg, page_copy, page_day, page_export, page_gnss, page_heading, page_nav, page_quality,
                page_safe, page_scan, page_shift, photo_quality)
@@ -76,12 +77,15 @@ def sniff(data):
     return None
 
 
+T_MAX = 4_102_444_800_000        # ms: the year 2100. No phone's time is later, and Windows has no such date
+
+
 def _num(v, lo=None, hi=None):
     if v is None or isinstance(v, bool):
         return None
     try:
         v = float(v)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     if v != v or v in (math.inf, -math.inf) or (lo is not None and v < lo) or (hi is not None and v > hi):
         return None      # NaN and infinity are never a number a phone may send
@@ -99,7 +103,7 @@ def clean_meta(m, form=()):
     lat, lon = _num(m.get("lat"), -90, 90), _num(m.get("lon"), -180, 180)
     if lat is None or lon is None:
         raise ValueError("no position")
-    t = _num(m.get("t"), 0)
+    t = _num(m.get("t"), 0, T_MAX)
     t_raw, shifted = t, False
     if t and m.get("tu") == 1:
         dt_corr = _num(m.get("dt"))
@@ -127,6 +131,11 @@ def clean_meta(m, form=()):
            "level": _int(m.get("level"), -20, 300), "unit": _text(m.get("unit"), 40),
            # relay fallback sends a small preview first; the original replaces it when a direct link opens
            "preview": bool(m.get("preview"))}
+    if m.get("_plain") is True:
+        out["plain"] = 1        # it came as a normal picture, not encrypted (handover.open)
+    raw = raw_answers(form, m.get("f"))
+    if raw:
+        out["f_raw"] = raw
     cap = clean_cap(m.get("cap"))
     if cap is not None:
         out["cap"] = cap
@@ -276,7 +285,7 @@ def clean_pos(m):
     lat, lon = _num(m.get("lat"), -90, 90), _num(m.get("lon"), -180, 180)
     if lat is None or lon is None:
         return None
-    t = _num(m.get("t"), 0)
+    t = _num(m.get("t"), 0, T_MAX)
     if t and m.get("tu") == 1:
         dt_corr = _num(m.get("dt"))
         if dt_corr is not None:
@@ -315,7 +324,7 @@ def clean_pos(m):
 
 
 VEH_STATES = ("m", "s", "p")        # moving, stopped, parked
-GT_MAX = 4_102_444_800_000          # GNSS time of a fix, ms: year 2100 at most
+GT_MAX = T_MAX                      # GNSS time of a fix, ms
 BEATS_PER_DAY = 400                 # parked beats per device per day (the store enforces it)
 
 
@@ -341,7 +350,7 @@ def _marker_base(m):
     if not isinstance(m, dict) or not DEV_RE.match(str(m.get("id", ""))):
         return None
     sh = _shift_id(m.get("sh"))
-    t = _num(m.get("t"), 1)
+    t = _num(m.get("t"), 1, T_MAX)
     if not sh or not t:
         return None
     return {"id": m["id"], "name": _text(m.get("name"), 40), "sk": _text(m.get("sk"), 64), "sh": sh, "t": int(t),
@@ -497,14 +506,14 @@ def clean_hs(m):
             q.append(v if v is not None else 0)
     else:
         q = [0, 0, 0, 0]
-    old = _num(m.get("old"), 0)
+    old = _num(m.get("old"), 0, T_MAX)
     old = int(old) if old else None
     lp = _int(m.get("lp"), 0, 1_000_000)
     tm = str(m.get("tm") or "")
     tm = tm if tm in HS_MODES else ""
     cs = _int(m.get("cs"), 0, 1_000_000_000)
     ps = m.get("ps") if isinstance(m.get("ps"), bool) else None
-    t = _num(m.get("t"), 0)
+    t = _num(m.get("t"), 0, T_MAX)
     t = int(t) if t else int(time.time() * 1000)
     route = str(m.get("route") or "")
     route = route if route in ("lan", "direct", "relay", "peer", "mqtt", "org", "own", "tunnel", "drive", "r2") else ""
@@ -696,6 +705,56 @@ def clean_values(form, values):
     return out
 
 
+def raw_answers(form, values):
+    """Answers to questions that are not in `form`: this computer has no form (a backup PC, an import while nothing is
+    received) or the question was removed since. Kept as they came, within bounds, until a form has them."""
+    known, out = {f["name"] for f in form}, {}
+    for name, v in (values.items() if isinstance(values, dict) else ()):
+        if len(out) >= MAX_FIELDS:
+            break
+        if not isinstance(name, str) or name in known or name in RESERVED or not NAME_RE.match(name):
+            continue
+        if isinstance(v, str):
+            v = _text(v, 250)
+        elif isinstance(v, list):
+            v = [t for t in (_text(x, 60) for x in v[:MAX_CHOICES] if isinstance(x, str)) if t]
+        elif not isinstance(v, bool):
+            v = _num(v)
+            v = int(v) if v is not None and v == int(v) and abs(v) < 2 ** 53 else v
+        if v is not None and v != "" and v != []:
+            out[name] = v
+    return out
+
+
+def known_answers(form, rec):
+    """Give a record its answers when the form that has their questions is here; True when it got any."""
+    raw = rec.get("f_raw")
+    if not form or not isinstance(raw, dict):
+        return False
+    have = rec.get("fields") if isinstance(rec.get("fields"), dict) else {}
+    new = {k: v for k, v in clean_values(form, raw).items() if k not in have}
+    if new:
+        rec["fields"] = dict(have, **new)
+    return bool(new)
+
+
+# what a record says when its phone has no name, in every language Biruni wrote it
+NAMELESS = {"Unknown", "غير معروف", "Desconocido", "Desconhecido", "Inconnu", "Bilinmiyor", "نامعلوم", "(no name)",
+            "(بدون اسم)", "(sin nombre)", "(sem nome)", "(sans nom)", "(adsız)", "(بی\u200cنام)"}
+
+
+def nameless(name):
+    return not name or name in NAMELESS or name in (tr("Unknown"), tr("(no name)"))
+
+
+def is_member(device, rec_names, devices, names):
+    """A record (its device id and the names on it) belongs to the member who has these device ids and names. "Unknown"
+    is no name: it only stands for records without a device id, and only when the member has none either."""
+    if device and device in devices:
+        return True
+    return any(n and n in names and (not nameless(n) or (not devices and not device)) for n in rec_names)
+
+
 def read_blocked(folder):
     """Blocked device_ids of the folder: {device_id: {"reason": str, "at": str, "name": str}}."""
     try:
@@ -864,7 +923,10 @@ class PhotoStore:
         self.on_job = on_job
         self.lock = threading.Lock()
         os.makedirs(folder, exist_ok=True)
+        self.on_answers = None      # called with a record that got answers it did not have
         self.records = {r["id"]: r for r in read_log(folder)}
+        for r in self.records.values():
+            known_answers(self.form, r)
         self.consents = {r["id"]: r for r in read_consents(folder)}
         self.blocked = read_blocked(folder)
         self.surveyor_keys = read_surveyor_keys(folder)
@@ -1153,18 +1215,17 @@ class PhotoStore:
             self.blocked = read_blocked(self.folder)
             return bool(device_id and device_id in self.blocked)
 
-    def unify_name(self, new_name, device_id=None, old_names=()):
+    def unify_name(self, new_name, device_id=None, old_names=(), devices=()):
         """Unify surveyor name across matching records in memory, photos.jsonl, and surveyor_keys.json."""
         new_name = _text(new_name, 40)
         if not new_name:
             return 0
         old_set = {_text(x, 40) for x in (old_names or ()) if _text(x, 40)}
+        devices = {d for d in (device_id, *devices) if d}
         changed = 0
         with self.lock:
             for r in self.records.values():
-                if (device_id and r.get("device_id") == device_id) or (
-                    old_set and (r.get("surveyor") in old_set or r.get("by") in old_set)
-                ):
+                if is_member(r.get("device_id"), (r.get("surveyor"), r.get("by")), devices, old_set):
                     r["surveyor"] = new_name
                     r["by"] = new_name
                     changed += 1
@@ -1181,7 +1242,7 @@ class PhotoStore:
             survs = self.surveyor_keys.get("surveyors", {})
             sk_changed = False
             for s in survs.values():
-                if (device_id and s.get("id") == device_id) or (old_set and s.get("name") in old_set):
+                if s.get("id") in devices or (s.get("name") in old_set and not nameless(s.get("name"))):
                     s["name"] = new_name
                     sk_changed = True
             if sk_changed:
@@ -1280,9 +1341,7 @@ class PhotoStore:
             reason = tr("New device for this member: approve it in the team list")
             entry = {"at": now, "id": rec["id"], "device_id": rec.get("device_id") or key,
                      "surveyor": rec.get("surveyor") or "", "reason": reason}
-            with open(os.path.join(self.folder, REJECTED_NAME), "a", encoding="utf-8") as rf:
-                rf.write(json.dumps(entry, ensure_ascii=False) + "\n")
-                rf.flush()
+            append_line(os.path.join(self.folder, REJECTED_NAME), entry)
             raise BlockedDeviceError(rec.get("device_id") or key, reason)
 
     def _check_sender(self, rec, sk="", meta=None, data=None):
@@ -1308,9 +1367,7 @@ class PhotoStore:
                     "surveyor": rec.get("surveyor") or "",
                     "reason": reason,
                 }
-                with open(os.path.join(self.folder, REJECTED_NAME), "a", encoding="utf-8") as rf:
-                    rf.write(json.dumps(entry, ensure_ascii=False) + "\n")
-                    rf.flush()
+                append_line(os.path.join(self.folder, REJECTED_NAME), entry)
                 raise BlockedDeviceError(dev_id, reason)
             # Bind surveyor name and device_id to the PC's verified surveyor record (cannot be spoofed on the phone)
             rec["surveyor"] = matched_srv["name"]
@@ -1325,9 +1382,7 @@ class PhotoStore:
                     "surveyor": matched_srv["name"],
                     "reason": reason,
                 }
-                with open(os.path.join(self.folder, REJECTED_NAME), "a", encoding="utf-8") as rf:
-                    rf.write(json.dumps(entry, ensure_ascii=False) + "\n")
-                    rf.flush()
+                append_line(os.path.join(self.folder, REJECTED_NAME), entry)
                 raise BlockedDeviceError(matched_srv["id"], reason)
         elif mode == "per_surveyor":
             reason = tr("Each field member must use their own personal QR code")
@@ -1339,9 +1394,7 @@ class PhotoStore:
                 "surveyor": rec.get("surveyor") or "",
                 "reason": reason,
             }
-            with open(os.path.join(self.folder, REJECTED_NAME), "a", encoding="utf-8") as rf:
-                rf.write(json.dumps(entry, ensure_ascii=False) + "\n")
-                rf.flush()
+            append_line(os.path.join(self.folder, REJECTED_NAME), entry)
             raise BlockedDeviceError(dev_id, reason)
         dev_id = rec.get("device_id") or ""
         if dev_id and dev_id in self.blocked:
@@ -1354,9 +1407,7 @@ class PhotoStore:
                 "surveyor": rec.get("surveyor") or "",
                 "reason": reason,
             }
-            with open(os.path.join(self.folder, REJECTED_NAME), "a", encoding="utf-8") as rf:
-                rf.write(json.dumps(entry, ensure_ascii=False) + "\n")
-                rf.flush()
+            append_line(os.path.join(self.folder, REJECTED_NAME), entry)
             raise BlockedDeviceError(dev_id, reason)
         if meta is not None:
             self._check_device(rec, matched_srv["id"] if matched_srv else dev_id, meta, data, mode == "per_surveyor")
@@ -1371,7 +1422,7 @@ class PhotoStore:
         if raw_blob[:4] == b"BCS1":
             try:
                 raw_state = json.loads(raw_blob[4:].decode("utf-8"))
-            except (UnicodeDecodeError, ValueError):
+            except (UnicodeDecodeError, ValueError, RecursionError):
                 raw_state = None
         by = _text(meta.get("surveyor") or meta.get("by") or (raw_state.get("by") if isinstance(raw_state, dict) else ""), 40)
         raw_dev_meta = meta.get("device_id")
@@ -1437,7 +1488,7 @@ class PhotoStore:
             raise ValueError("bad consent record")
         try:
             body = json.loads(raw_blob[4:].decode("utf-8"))
-        except (UnicodeDecodeError, ValueError) as e:
+        except (UnicodeDecodeError, ValueError, RecursionError) as e:
             raise ValueError("bad consent record") from e
         if not isinstance(body, dict) or body.get("v") != 1:
             raise ValueError("bad consent record")
@@ -1454,7 +1505,7 @@ class PhotoStore:
         a_val = body.get("a")
         if not isinstance(a_val, bool) and a_val not in (0, 1):
             raise ValueError("bad consent action")
-        t_val = _num(body.get("t"), 0)
+        t_val = _num(body.get("t"), 0, T_MAX)
         if t_val is None:
             raise ValueError("bad consent time")
         raw_dev_meta = meta.get("device_id")
@@ -1508,15 +1559,32 @@ class PhotoStore:
                 "ssha": ssha,
             }
             cpath = os.path.join(self.folder, CONSENTS_NAME)
-            with open(cpath, "a", encoding="utf-8") as f:
-                f.write(json.dumps(entry, ensure_ascii=False) + "\n")
-                f.flush()
-                os.fsync(f.fileno())
+            append_line(cpath, entry)
             self.consents[rec["id"]] = entry
             self.ledger.mark(rec["id"], places=places, sha=sha, ssha=ssha)
             if self.ledger.mirror_folder and os.path.isfile(cpath):
                 self.ledger.write_mirror_file(rec["id"], cpath, ssha=ssha)
             return dict(entry), False
+
+    def _fill_answers(self, old, rec):
+        """The same photo again, with answers the kept record does not have (it was taken in where the form was not
+        known): they are added, nothing that is there changes. A disk that refuses costs the photo nothing."""
+        add = {}
+        for key in ("fields", "f_raw"):
+            have = old.get(key) if isinstance(old.get(key), dict) else {}
+            more = {k: v for k, v in (rec.get(key) or {}).items() if k not in have
+                    and k not in (old.get("fields") or {})}
+            if more:
+                add[key] = {**have, **more}
+        if not add:
+            return
+        try:
+            append_line(os.path.join(self.folder, LOG_NAME), {**old, **add})    # the last line of an id counts
+        except OSError:
+            return
+        old.update(add)
+        if self.on_answers is not None and "fields" in add:
+            self.on_answers(old)
 
     def save(self, meta, data, ssha=""):
         """(record, new) - the photo is on disk when this returns.
@@ -1548,6 +1616,8 @@ class PhotoStore:
                         if ssha and not old.get("ssha"):
                             old["ssha"] = ssha
                         places = _places(rec.get("route"), old.get("route"))
+                        if old.get("sha") == sha:
+                            self._fill_answers(old, rec)
                         self.ledger.mark(old["id"], places=places, sha=old.get("sha") or sha, ssha=ssha or old.get("ssha") or "")
                         if self.ledger.mirror_folder and old.get("photo") and os.path.isfile(old["photo"]):
                             cur = self.ledger.get(old["id"])
@@ -1564,6 +1634,9 @@ class PhotoStore:
                     rec["device_id"] = old["device_id"]
                 if not rec.get("cap") and old.get("cap"):
                     rec["cap"] = old["cap"]
+                for key in ("fields", "f_raw"):
+                    if old.get(key):
+                        rec[key] = {**old[key], **(rec.get(key) or {})}
                 # replacing an earlier preview with the full original in the same record
                 old_path = old.get("photo") or ""
                 base = os.path.splitext(old_path)[0] if old_path else ""
@@ -1585,10 +1658,7 @@ class PhotoStore:
                     except OSError:
                         pass
                 rec["photo"] = path
-                with open(os.path.join(self.folder, LOG_NAME), "a", encoding="utf-8") as f:
-                    f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-                    f.flush()
-                    os.fsync(f.fileno())
+                append_line(os.path.join(self.folder, LOG_NAME), rec)
                 rec["sha"] = sha
                 rec["ssha"] = ssha
                 self.records[rec["id"]] = rec
@@ -1607,16 +1677,21 @@ class PhotoStore:
                 n += 1
                 path = os.path.join(day, f"{name}_{n}.{ext}")
             part = path + ".part"
-            with open(part, "wb") as f:
-                f.write(data)
-                f.flush()
-                os.fsync(f.fileno())
-            os.replace(part, path)
             rec["photo"] = path
-            with open(os.path.join(self.folder, LOG_NAME), "a", encoding="utf-8") as f:
-                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-                f.flush()
-                os.fsync(f.fileno())
+            try:
+                with open(part, "wb") as f:
+                    f.write(data)
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(part, path)
+                append_line(os.path.join(self.folder, LOG_NAME), rec)
+            except OSError:     # a full disk: the phone keeps this photo and sends it again, no half of it stays here
+                for p in (part, path):
+                    try:
+                        os.remove(p)
+                    except OSError:
+                        pass
+                raise
             rec["sha"] = sha
             rec["ssha"] = ssha
             self.records[rec["id"]] = rec
@@ -1628,22 +1703,33 @@ class PhotoStore:
             return rec, True
 
 
+def _json_lines(path):
+    """The records of a .jsonl file. A line a power cut tore is skipped, but not the whole record an older version then
+    wrote behind it on the same line."""
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            try:
+                yield json.loads(line)
+            except (ValueError, RecursionError):
+                at = line.rfind('{"id":')
+                if at > 0:
+                    try:
+                        yield json.loads(line[at:])
+                    except (ValueError, RecursionError):
+                        pass
+
+
 def read_log(folder):
     """Every photo record of the folder (a damaged last line - power cut - is skipped)."""
     by_id = {}
     try:
-        with open(os.path.join(folder, LOG_NAME), encoding="utf-8") as f:
-            for line in f:
-                try:
-                    r = json.loads(line)
-                except ValueError:
-                    continue
-                if isinstance(r, dict) and r.get("id") and r.get("photo"):
-                    if not r.get("surveyor"):
-                        r["surveyor"] = r.get("by") or tr("Unknown")
-                    if "device_id" not in r:
-                        r["device_id"] = ""
-                    by_id[r["id"]] = r
+        for r in _json_lines(os.path.join(folder, LOG_NAME)):
+            if isinstance(r, dict) and r.get("id") and r.get("photo"):
+                if not r.get("surveyor"):
+                    r["surveyor"] = r.get("by") or tr("Unknown")
+                if "device_id" not in r:
+                    r["device_id"] = ""
+                by_id[r["id"]] = r
     except OSError:
         pass
     return list(by_id.values())
@@ -1653,17 +1739,15 @@ def read_consents(folder):
     """Every consent record in `consents.jsonl`."""
     by_id = {}
     try:
-        with open(os.path.join(folder, CONSENTS_NAME), encoding="utf-8") as f:
-            for line in f:
-                try:
-                    r = json.loads(line)
-                except ValueError:
-                    continue
-                if isinstance(r, dict) and isinstance(r.get("id"), str) and r["id"]:
-                    by_id[r["id"]] = r
+        for r in _json_lines(os.path.join(folder, CONSENTS_NAME)):
+            if isinstance(r, dict) and isinstance(r.get("id"), str) and r["id"]:
+                by_id[r["id"]] = r
     except OSError:
         pass
     return list(by_id.values())
+
+
+PHOTO_ROOM = 2 * 1024 ** 3     # free on the photo folder's drive, or no photo is taken (the phone keeps it)
 
 
 class PhotoServer:
@@ -1679,6 +1763,7 @@ class PhotoServer:
         self.events = queue.Queue()
         self.store = PhotoStore(folder, form, on_job=lambda jid: self.events.put(("job", jid)),
                                 mirror_folder=mirror_folder)
+        self.store.on_answers = lambda rec: self.events.put(("answers", rec))
         self.cert, self.key = ensure_certificate(cert_folder, list(addresses))
         from .handover import HandoverKey
 
@@ -1724,6 +1809,8 @@ class PhotoServer:
         self._x_fails = {}   # address -> [times of bodies that did not open, blocked until]
         self._x_block_until = 0.0
         self._stopping = False
+        self.full_error = ""        # what the photo folder answered when it last took nothing
+        self._full_at = self._full_said = -1e9     # when the photo folder last took nothing, and when that was said
         # limits on what a remote client can make this server do (photo posts, wrong addresses)
         self._rates = {}
         self._tok_fails = {}
@@ -1874,7 +1961,8 @@ class PhotoServer:
                 elif route == "ping":
                     self._send(200, json.dumps({"ok": True, "nl": 1, "hs": 1, "pe": 1, "sm": 1, "vt": 1, "wk": 1, "xm": 1,
                                                 "now": int(time.time() * 1000), "eod": server.eod_hour,
-                                                "pn": 1 if server._plain_now() else 0}).encode("utf-8"))
+                                                "pn": 1 if server._plain_now() else 0,
+                                                **({"full": 1} if server.is_full() else {})}).encode("utf-8"))
                 elif route == "manifest.webmanifest":
                     name = (server.brand_doc.get("n") if isinstance(server.brand_doc, dict) else "") or "Biruni GIS"
                     self._send(200, json.dumps({"name": name, "short_name": name, "display": "standalone"},
@@ -2122,12 +2210,17 @@ class PhotoServer:
                     try:
                         n = min(int(self.headers.get("Content-Length") or 0), 2048)
                         pos = clean_track(json.loads(_read(self.rfile, n) or b"{}"))
-                    except ValueError:
+                    except (ValueError, RecursionError):
                         pos = None
                     if pos is not None:
                         pos = server.store.resolve_pos(pos)
                     if pos is None:
                         self._send(400)
+                        return
+                    try:
+                        server._persist("", "", [pos])
+                    except OSError:
+                        self._send(507, b'{"ok":false,"error":"full"}')     # not kept here: the phone sends it again
                         return
                     server.events.put((track_event(pos), pos))
                     self._send(200, b'{"ok":true}')
@@ -2147,7 +2240,7 @@ class PhotoServer:
                         return
                     try:
                         hs = clean_hs(json.loads(raw_hs))
-                    except ValueError:
+                    except (ValueError, RecursionError):
                         hs = None
                     if hs is not None:
                         hs = server.store.resolve_pos(hs)
@@ -2175,9 +2268,10 @@ class PhotoServer:
                     self.close_connection = True
                     self._send(429)
                     return
-                if not server.store.has_room(2 * 1024 ** 3):
-                    self.close_connection = True
-                    self._send(507)   # under 2 GB left on the photo folder's drive: the phone keeps the photo and retries
+                if not server.store.has_room(PHOTO_ROOM):
+                    server.note_full()
+                    self.close_connection = True      # the phone keeps the photo and sends it again
+                    self._send(507, b'{"ok":false,"error":"full"}')
                     return
                 data = _read(self.rfile, n)
                 if data is None:
@@ -2185,7 +2279,7 @@ class PhotoServer:
                     return
                 try:
                     raw_m = json.loads(parse_qs(parts.query).get("m", [""])[0])
-                except ValueError:
+                except (ValueError, RecursionError):
                     self._send(400)
                     return
                 code, obj = server.take_photo(raw_m, data, peer)
@@ -2193,6 +2287,9 @@ class PhotoServer:
                     self.close_connection = True
                 self._send(code, json.dumps(obj).encode() if obj else b"")
 
+        self.journal = None        # positions written down before they are acknowledged (keep_journal)
+        self._journal_wanted = False
+        self._journal_lock = threading.Lock()
         self.httpd = ExclusiveServer((bind, port), Handler)
         self.httpd.daemon_threads = True
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -2200,6 +2297,74 @@ class PhotoServer:
         self.httpd.socket = ctx.wrap_socket(self.httpd.socket, server_side=True)
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
         self.thread.start()
+
+    # ---- the office's own disk ----------------------------------------------------------------------------------
+    def note_full(self, error=""):
+        """The photo folder took nothing: say it to the panel (not more than every 10 s) and, in `ping`, to the phones.
+        Nothing is lost: the phone was not told that its photo or position is here."""
+        self.took_nothing(error)
+        now = time.monotonic()
+        if now - self._full_said < 10:
+            return
+        self._full_said = now
+        self.events.put(("full", {"error": str(error)[:200], "at": time.time()}))
+
+    def took_nothing(self, error=""):
+        self._full_at, self.full_error = time.monotonic(), str(error)[:200]
+
+    def is_full(self):
+        """Photos are not taken now: under 2 GB free, or the folder refused a file in the last minute."""
+        return time.monotonic() - self._full_at < 60 or not self.store.has_room(PHOTO_ROOM)
+
+    # ---- positions: on the disk first, acknowledged after ---------------------------------------------------------
+    def keep_journal(self):
+        """From now on a position is acknowledged only when the journal beside the photos holds it. What the last run
+        took and did not finish writing comes back as events. Whoever reads the events says which are written
+        (`journal.done(numbers, files)`; a position carries its number in `jn`)."""
+        self._journal_wanted = True
+        try:
+            self._journal()
+        except OSError as e:
+            self.note_full(str(e))
+
+    def _journal(self):
+        from ..journal import Journal
+
+        with self._journal_lock:
+            if self.journal is None:
+                j = Journal(os.path.join(self.store.folder, "positions.journal"), head=self._journal_head)
+                if self.ladder is not None:
+                    self.ladder.restore(j.kept, j.held)
+                for n, rec in j.replay():
+                    pos = rec.get("p")
+                    if isinstance(pos, dict) and pos.get("id"):
+                        pos = dict(pos, jn=n, late=True, rp=True)
+                        self.events.put((track_event(pos), pos))
+                    else:
+                        j.done([n])
+                self.journal = j
+            return self.journal
+
+    def _journal_head(self):
+        return self.ladder.snapshot() if self.ladder is not None else None
+
+    def _persist(self, d, e, positions, cred=False):
+        """Write positions down (OSError: nothing was taken, and nobody may be told otherwise)."""
+        from ..journal import JournalFull
+
+        if not self._journal_wanted:
+            return True
+        now = int(time.time() * 1000)
+        try:
+            ns = self._journal().append([{"d": d, "e": e, "c": int(cred), "at": now, "p": p} for p in positions])
+        except JournalFull:
+            raise                       # the window is behind, the disk is well: the phone sends them again
+        except OSError as x:
+            self.note_full(str(x))
+            raise
+        for p, n in zip(positions, ns):
+            p["jn"] = n
+        return True
 
     def take_photo(self, raw_m, data, peer, *, original=None):
         try:
@@ -2227,10 +2392,11 @@ class PhotoServer:
             reason = tr("Invalid or replaced field member QR code")
             self.events.put(("rejected", {"device_id": "invalid_qr", "reason": reason}))
             return 403, {"ok": False, "error": "blocked", "reason": reason}
-        except (ValueError, TypeError, OverflowError, RecursionError):
-            return 400, {}
-        except OSError:
-            return 507, {}
+        except (OSError, MemoryError) as e:
+            self.note_full(str(e) or type(e).__name__)
+            return 507, {"ok": False, "error": "full"}
+        except Exception:  # noqa: BLE001 - an item that breaks a check is refused: with no answer the phone would send
+            return 400, {}                 # it for ever, and every photo behind it would wait
         if new:
             self.session_bytes += len(data)
             self.session_photos += 1
@@ -2263,6 +2429,8 @@ class PhotoServer:
         if result[0] == "need":
             return dict(reply, need=result[1])
         if result[0] == "err":
+            if result[1] == "full":
+                self.note_full()
             return dict(reply, e=result[1], ra=result[2])
         path, h = result[1], hdr["h"]
         if path:
@@ -2319,7 +2487,12 @@ class PhotoServer:
             self.httpd.service_actions = self.parts.sweep
         except OSError:   # no room or no right to the temporary folder: the other ways go on without this one
             pass
-        self.ladder = Ladder(key)
+        old, ladder = self.ladder, Ladder(key)
+        if old is not None:
+            ladder.restore(old.snapshot())
+        elif self.journal is not None:
+            ladder.restore(self.journal.kept, self.journal.held)
+        self.ladder = ladder
         self.ladder.inner_open = self.handover.open_sealed   # lpos v2: positions sealed for this computer
         self.ladder.watching = lambda: self.watching   # vehicle tracking: signed into every ack
         self.ladder.tunnel_name = lambda: self.tunnel_host
@@ -2408,14 +2581,22 @@ class PhotoServer:
         """Process a sealed ladder envelope; queue positions and ladder info, return sealed ack."""
         if self.ladder is None:
             return None
-        mirror_ok = False
-        mf = self.store.ledger.mirror_folder
-        if mf:
-            pos_id = "pos-" + hashlib.sha256(s.encode("utf-8")).hexdigest()[:24]
-            self.store.ledger.mark(pos_id, "office", ssha=hashlib.sha256(s.encode("utf-8")).hexdigest())
-            if self.store.ledger.write_mirror_bytes(pos_id, os.path.join("positions", f"{pos_id}.lpos"), s.encode("utf-8")):
-                mirror_ok = True
-        positions, ack = self.ladder.take(s, via, clean_track, self.store.resolve_pos, mirror_ok=mirror_ok)
+
+        def mirror():      # asked only for an envelope of a member whose positions are kept
+            if not self.store.ledger.mirror_folder:
+                return False
+            raw = s.encode("utf-8")
+            digest = hashlib.sha256(raw).hexdigest()
+            pos_id = "pos-" + digest[:24]
+            try:
+                self.store.ledger.mark(pos_id, "office", ssha=digest)
+                return bool(self.store.ledger.write_mirror_bytes(pos_id, os.path.join("positions", f"{pos_id}.lpos"),
+                                                                 raw))
+            except (OSError, ValueError):       # the second copy failed, the first one is here
+                return False
+
+        positions, ack = self.ladder.take(s, via, clean_track, self.store.resolve_pos, mirror_ok=mirror,
+                                          persist=self._persist)
         for pos in positions:
             self.events.put((track_event(pos), pos))
         if self.ladder.last_info is not None:

@@ -23,6 +23,7 @@ An identical (device, t, kind) is stored once. The phone's word is what is store
 part, it never removes anything. A parked stretch covered by beats is not a gap (build_segments).
 """
 import bisect
+import contextlib
 import datetime as dt
 import hashlib
 import json
@@ -113,10 +114,15 @@ class TrackStore:
         self.folder = folder
         self.root = os.path.join(folder, "tracks")
         self._lock = threading.Lock()
+        self._files = None  # inside batch(): the files written so far, open
         self._state = {}   # (dev, day) -> {"keys": {(kind, t, extra)}, "markers": n, "beats": n}, read once from the file
 
     def _path(self, dev, day):
         return os.path.join(self.root, day, dev + ".jsonl")
+
+    def path(self, dev, day):
+        """The file that holds this device's records of this day."""
+        return self._path(dev, day)
 
     @staticmethod
     def _ident(r):
@@ -182,13 +188,7 @@ class TrackStore:
                 return False
             p = self._path(dev, day)
             os.makedirs(os.path.dirname(p), exist_ok=True)
-            with open(p, "ab") as f:
-                if f.tell() > 0:    # a line torn by a power cut must not swallow this one
-                    with open(p, "rb") as r:
-                        r.seek(-1, os.SEEK_END)
-                        if r.read(1) != b"\n":
-                            f.write(b"\n")
-                f.write((line + "\n").encode("utf-8"))
+            self._write(p, (line + "\n").encode("utf-8"))
             st["keys"].add(ident)       # counted only once the line is on disk
             if sid is not None:
                 st["seqkeys"].add(sid)
@@ -197,6 +197,41 @@ class TrackStore:
             st["walks"] += 1 if walk else 0
             st["stills"] += 1 if still else 0
         return True
+
+    @contextlib.contextmanager
+    def batch(self):
+        """Many records in one go: each file is opened once (opening one costs far more than writing a line)."""
+        with self._lock:
+            self._files = {}
+        try:
+            yield
+        finally:
+            with self._lock:
+                files, self._files = self._files, None
+                for f in (files or {}).values():
+                    f.close()
+
+    def _write(self, p, data):
+        """Whole lines at the end of a file; nothing stays in a buffer, so an OSError is told for the right record."""
+        f = self._files.get(p) if self._files is not None else None
+        if f is None:
+            f = open(p, "a+b", buffering=0)     # noqa: SIM115 - batch() closes it, or the lines below
+            if f.seek(0, os.SEEK_END) > 0:      # a line torn by a power cut must not swallow this one
+                f.seek(-1, os.SEEK_END)
+                if f.read(1) != b"\n":
+                    data = b"\n" + data
+        keep = False
+        try:
+            if f.write(data) != len(data):
+                raise OSError("the line was not written whole")
+            keep = self._files is not None and len(self._files) < 200
+        finally:
+            if keep:
+                self._files[p] = f
+            else:
+                f.close()
+                if self._files is not None:
+                    self._files.pop(p, None)
 
     def add_pos(self, pos):
         """A position that belongs to a shift (pos["sh"] set); others are not kept here."""
