@@ -738,6 +738,8 @@ class CadToGis(BiruniAlgorithm):
         lost = {}              # table -> features the engine refused
 
         def complete(path):    # a write that failed on closing shows only in the file
+            if feedback.isCanceled():
+                raise OSError(tr("Cancelled."))
             for table, _display, count in tables:
                 if _stored(path, table) != count:
                     raise OSError(tr("{file} was not written completely.").format(file=os.path.basename(path)))
