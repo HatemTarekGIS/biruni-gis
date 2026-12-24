@@ -317,6 +317,7 @@ def map_template(d, main, zones, layers):
         g["measure"] = {"op": "ratio", "field": None, "where": f'"{status}" = {_quote(done)}',
                         "denominator": {"op": "count", "field": None, "where": ""}}
         g["style"]["unit"] = "%"
+        model.percent_gauge(g)
         _place(g, 8, 4, 4, 2)
     if group_f:
         f = new_widget(d, "filter", main, group_f)
@@ -373,6 +374,7 @@ def template(name, layers=None):
                                                          "where": f'"{status}" = {_quote(done)}',
                                                          "denominator": {"op": "count", "field": None, "where": ""}})
             g["style"]["unit"] = "%"
+            model.percent_gauge(g)
             add("bar", tr("By status"), group={"field": status, "top": 12})
         if zones is not None:
             p = add("progress", tr("Progress by zone"), group={"zones": zones.id(), "label": _text_field(zones)})
@@ -831,8 +833,7 @@ class WidgetPanel(QScrollArea):
         row.addWidget(self.target, 1)
         f.addRow(tr("Goal"), row)
         self.thresholds = QLineEdit()
-        self.thresholds.setPlaceholderText("900:#f9a825; 1100:#c62828")
-        self.thresholds.setToolTip(tr("From this value on, the number takes this colour. Separate the steps with ;"))
+        self.thresholds.setPlaceholderText("900:#c62828; 1100:#f9a825")
         self.thresholds.editingFinished.connect(self._save)
         f.addRow(tr("Colour steps"), self.thresholds)
         lay.addWidget(g)
@@ -927,6 +928,11 @@ class WidgetPanel(QScrollArea):
         self._group_rows(kind)
 
         s = w.get("style") or {}
+        self.thresholds.setToolTip(
+            tr("A number above a step takes that step's colour. A number at or below every step keeps the card's "
+               "colour. Separate the steps with ;") if s.get("invert") else
+            tr("A number below a step takes that step's colour. A number at or above every step keeps the card's "
+               "colour. Separate the steps with ;"))
         self.color.set_color(s.get("color"))
         self.icon.setText(s.get("icon") or "")
         self.unit.setText(s.get("unit") or "")
@@ -1157,9 +1163,12 @@ class WidgetPanel(QScrollArea):
             if lid:
                 w["source"] = source_for(d, lid, self.only.text())
             if t not in ("map", "table"):
-                m = {"op": self.op.currentData() or "count", "field": self.field.currentData(),
-                     "where": self.where.text()}
-                if m["op"] == "ratio":
+                m = dict(w.get("measure") or {})     # keeps what this form does not show (scale, of)
+                m.update(op=self.op.currentData() or "count", field=self.field.currentData(), where=self.where.text())
+                if m["op"] != "ratio":
+                    for k in ("denominator", "scale", "of"):
+                        m.pop(k, None)
+                else:
                     m["denominator"] = (w.get("measure") or {}).get("denominator") or {"op": "count", "field": None,
                                                                                           "where": ""}
                 w["measure"] = m
@@ -1188,6 +1197,7 @@ class WidgetPanel(QScrollArea):
                  target=self.target.value() if self.has_target.isChecked() else None,
                  thresholds=parse_thresholds(self.thresholds.text()))
         w["style"] = s
+        model.percent_gauge(w)
         prune_sources(d)
         self.changed.emit()
 
@@ -1443,6 +1453,7 @@ class BuilderDialog(QDialog):
         self.d = copy.deepcopy(definition) if definition else model.blank(tr("Dashboard"))
         self._undo, self._redo = [], []
         self._last = json.dumps(self.d, sort_keys=True)
+        self._saved_dump = self._last
         self.dirty = False
 
         root = QVBoxLayout(self)
@@ -1709,8 +1720,26 @@ class BuilderDialog(QDialog):
             return False
         self.d = model.save(QgsProject.instance(), self.d)
         self.dirty = False
+        self._saved_dump = json.dumps(self.d, sort_keys=True)
         self.saved.emit(self.d["id"])
         return True
+
+    def _unsaved(self):
+        if self.panel._soon.isActive():
+            self.panel._soon.stop()
+            self.panel._save()
+        if self.title.text().strip() != (self.d.get("title") or ""):
+            self._settings()
+        return json.dumps(self.d, sort_keys=True) != self._saved_dump
+
+    def reject(self):
+        """Esc, the X and Close: unsaved work is not thrown away without a question."""
+        if self.isVisible() and self._unsaved() and QMessageBox.question(
+                self, self.windowTitle(), tr("Your changes are not saved. Close without saving?"),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+            return
+        super().reject()
 
     def done(self, r):  # noqa: D401 - QDialog.done
         if self.preview is not None:

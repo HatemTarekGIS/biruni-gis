@@ -85,6 +85,7 @@ class DesignerDialog(QDialog):
         self.advanced = False
         self.published = False
         self.last_id = ""
+        self._saved_dump = None
 
         self.jp = JobRunner(self, 0)
         self.jd = JobRunner(self, DATA_MS)
@@ -968,6 +969,7 @@ class DesignerDialog(QDialog):
             return False
         d = model.save(QgsProject.instance(), self.state.d)
         self.state.d["id"] = d["id"]
+        self._saved_dump = self.state._dump()
         self.last_id = d["id"]
         self.saved.emit(d["id"])
         return True
@@ -1053,9 +1055,25 @@ class DesignerDialog(QDialog):
             return
         super().keyPressEvent(e)
 
+    def _unsaved(self):
+        if self.state is None:
+            return False
+        self._flush()
+        return self.state.can_undo() and self.state._dump() != self._saved_dump
+
+    def reject(self):
+        """Esc and the X: a design with unsaved work is not thrown away without a question."""
+        if self.isVisible() and self._unsaved() and QMessageBox.question(
+                self, self.windowTitle(), tr("Your changes are not saved. Close without saving?"),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+            return
+        super().reject()
+
     def closeEvent(self, e):
-        self.teardown()
-        super().closeEvent(e)
+        super().closeEvent(e)         # asks through reject(); torn down only when it really closes
+        if e.isAccepted():
+            self.teardown()
 
     def done(self, r):
         self.teardown()

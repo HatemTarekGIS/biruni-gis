@@ -107,6 +107,12 @@ class CoverageDialog(QDialog):
             return ids or []
         return None
 
+    def _none_selected(self, lyr):
+        if self.only.isChecked() and not lyr.selectedFeatureCount():
+            self.out.setText(tr("Select parcels first. Nothing was done."))
+            return True
+        return False
+
     def _drop_added(self):
         p = QgsProject.instance()
         for lid in self.added:
@@ -128,6 +134,8 @@ class CoverageDialog(QDialog):
         lyr = self.current()
         if lyr is None:
             self.out.setText(tr("Choose a polygon layer."))
+            return None
+        if self._none_selected(lyr):
             return None
         try:
             rep = core.examine(lyr, self.gap.value(), self.sliver.value(), self._only(lyr))
@@ -179,6 +187,8 @@ class CoverageDialog(QDialog):
         if lyr is None:
             self.out.setText(tr("Choose a polygon layer."))
             return None
+        if self._none_selected(lyr):
+            return None
         snap = self.snap.value() or None
         try:
             res = core.clean(lyr, self.gap.value(), snap, self._only(lyr), self.merge.currentData())
@@ -192,6 +202,8 @@ class CoverageDialog(QDialog):
         lyr = self.current()
         if lyr is None:
             self.out.setText(tr("Choose a polygon layer."))
+            return None
+        if self._none_selected(lyr):
             return None
         try:
             res = core.simplify(lyr, self.tol.value(), self.keep.isChecked(), self._only(lyr))
