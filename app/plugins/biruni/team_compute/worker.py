@@ -18,6 +18,7 @@ from . import jobs
 
 LIMITS = ("light", "half", "full")
 TILE_TIMEOUT = 300          # seconds one tile may run
+HEARTBEAT = 5.0             # seconds between two "still here" while every slot is busy
 POLL = 3.0                  # seconds between two questions to the board when there is nothing to do
 SETTINGS = "biruni/team_compute/"
 
@@ -39,8 +40,9 @@ def slots(limit):
     return {"light": 1, "half": max(1, n // 2), "full": max(1, n - 1)}.get(limit, 1)
 
 
-def run_local(task, params, data, timeout=TILE_TIMEOUT, limit="light"):
-    """Run one tile on this computer, in a separate process. -> result, or TileFailed."""
+def run_local(task, params, data, timeout=TILE_TIMEOUT, limit="light", started=None):
+    """Run one tile on this computer, in a separate process. -> result, or TileFailed. ``started(process)`` hands
+    the child to a caller that may want to stop it."""
     params = jobs.validate(task, params)
     jobs.check_tile(task, data)
     folder = tempfile.mkdtemp(prefix="biruni-tile-")
@@ -57,6 +59,8 @@ def run_local(task, params, data, timeout=TILE_TIMEOUT, limit="light"):
         runner = os.path.join(os.path.dirname(os.path.abspath(__file__)), "runner.py")
         p = subprocess.Popen([python_exe(), runner, folder], cwd=folder, env=env, creationflags=flags,
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if started is not None:
+            started(p)
         try:
             p.wait(timeout)
         except subprocess.TimeoutExpired:
@@ -162,6 +166,7 @@ class Worker:
         self._stop = threading.Event()
         self._thread = None
         self._kids = []
+        self._procs = []          # the tile processes now running
 
     @property
     def running(self):
@@ -170,21 +175,43 @@ class Worker:
     def start(self):
         if self.running:
             return
-        self._stop.clear()
-        self._thread = threading.Thread(target=self._loop, daemon=True, name="biruni-team-compute")
+        self._stop = threading.Event()     # a new one: a loop that was just told to stop stays stopped
+        self._thread = threading.Thread(target=self._loop, args=(self._stop,), daemon=True, name="biruni-team-compute")
         self._thread.start()
 
-    def stop(self, wait=5):
+    def stop(self, wait=0):
+        """Stop taking tiles and end the ones running. By default nothing is waited for: this is called from the
+        window's thread, and a thread may be in the middle of a message to a computer that no longer answers."""
         self._stop.set()
-        if self._thread is not None:
-            self._thread.join(wait)
-        for t in list(self._kids):
-            t.join(wait)
+        for p in list(self._procs):
+            try:
+                p.kill()          # our own child
+            except OSError:
+                pass
+        if wait:
+            if self._thread is not None:
+                self._thread.join(wait)
+            for t in list(self._kids):
+                t.join(wait)
         self._thread = None
 
-    def _loop(self):
-        while not self._stop.is_set():
+    def _started(self, p):
+        self._procs = [q for q in self._procs if q.poll() is None] + [p]
+        if self._stop.is_set():
+            p.kill()
+
+    def _loop(self, stop):
+        said = 0.0
+        while not stop.is_set():
             got = False
+            if self._busy and time.monotonic() - said >= HEARTBEAT:
+                said = time.monotonic()
+                link = self.link_fn()
+                if link is not None:
+                    try:
+                        link.call("work_alive", {"busy": self._busy})
+                    except Exception:  # noqa: BLE001 - an older host does not know it; nothing depends on it
+                        pass
             if self.idle and self._busy < slots(self.limit):
                 link = self.link_fn()
                 if link is not None:
@@ -200,12 +227,13 @@ class Worker:
                         th = threading.Thread(target=self._one, args=(link, t), daemon=True)
                         self._kids = [k for k in self._kids if k.is_alive()] + [th]
                         th.start()
-            self._stop.wait(0.2 if got else POLL)
+            stop.wait(0.2 if got else min(POLL, HEARTBEAT) if self._busy else POLL)
 
     def _one(self, link, t):
         try:
             try:
-                result = self.run(t["task"], t["params"], t["data"], limit=self.limit)
+                own = {"started": self._started} if self.run is run_local else {}
+                result = self.run(t["task"], t["params"], t["data"], limit=self.limit, **own)
                 digest = jobs.result_hash(result)
                 msg = {"job": t["job"], "oid": t["oid"], "result": result, "hash": digest,
                        "sig": jobs.sign_result(self.ident["seed"], t["job"], t["tid"], digest, self.ident["id"])}
