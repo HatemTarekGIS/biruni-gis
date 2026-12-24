@@ -12,3 +12,37 @@ qt6-qml | 6.11.3-1 | 2f9cdf9ba79be315177a2ce70d7232dd652c1c5f774bccb01c80ddb2319
 qt6-tools | 6.11.3-1 | ae2fe7f21137d98b8396bf841c32826e668b287a8bae9c7729a951d583d4c5f0 | qt6/qt6-tools
 openssl | 3.5.10-1 | fdb49065dfe8937bad105742ddc49b2b60a57f4b9fb3f95a9b6124908dadfda5 | openssl
 python3-pillow | 13.0.0-1 | 9a162a6a7d0e086695ebd2e3f6e52647d480e916e823ee44d76e91c6bb3ac4cd | python3/python3-pillow
+#
+# 2026-12-24 (review C-4): fixes that OSGeo4W has for libraries that read other people's files or talk to the network.
+# Every archive matched the size and md5 of the server's setup.ini before its sha256 was written here. The DLL names
+# are unchanged. GDAL's packages move together (gdal-ecw, gdal-mrsid and gdal-oracle only hold excluded files), and
+# libjxl goes with them: only gdal313.dll loads it, and 3.13.4 was built after libjxl 0.12.0.
+# arrow-cpp goes with them too: gdal313.dll 3.13.4 asks for functions that only Arrow 26 has (check_links.py), and
+# python3-pyarrow is of the same Arrow.
+# Not taken: brotli (no fix named), NumPy, GRASS, PyQt6 6.12 and QGIS 4.4 (they move with a new QGIS).
+expat | 2.11.0-1 | f18dc3a066d6bb6badc2792ff5dcb07c74eceaad7e075d1c2fd325e1bb8a61ea | expat
+sqlite3 | 3.54.1-1 | 4436b6f0a022795ae04d990f4f139f171dcf84463d2d096e7596876d060b9fac | sqlite3
+python3-core | 3.12.16-1 | edaccfe8bd502a7705408f49e29ae184bfa2ce9b3b58cab6619b3834b5b06cc7 | python3/python3-core
+python3-certifi | 2026.11.20-1 | d708631a6dd4c81cee9202e4e3cc34a872dcb90d2e1ed8f952d5b58322639f2b | python3/python3-certifi
+curl | 8.23.0-1 | bcf86fe9394cab92d1b85d19e1fa41971ac0d1f9eec90503255e82ab5594823c | curl
+curl-ca-bundle | 8.23.0-1 | 8371a2dfa3032af8758a2cd4e18bc1c2a7db7b67c654cdd27787808ed6817bf8 | curl/curl-ca-bundle
+arrow-cpp | 26.0.1-1 | 8952d180aff026a2f171562a41fd321bb06634e096811fb77fa625d63ee733dd | arrow-cpp
+python3-pyarrow | 26.0.1-1 | 3a079d8a477d39f6cd186773bda918a78efab135445bbbb81a9012170aef20f2 | python3/python3-pyarrow
+gdal313-runtime | 3.13.4-1 | 24919b9ea1d53571fa25c6964d547ebffd5f8472b23a765de96043ce80c63cdf | gdal/gdal313-runtime
+gdal | 3.13.4-1 | b26233f4f4aed07acef761a06e7b235c15bb9486480799dc7409b22e23967788 | gdal
+python3-gdal | 3.13.4-1 | 07a8766e853ada8591431da6134ab13c639963a6ac031beec8b224b121a29cb8 | gdal/python3-gdal
+gdal-hdf5 | 3.13.4-1 | 6cb72053f5fd297810b65f7e1f09506332300fa874b0a730d23da53cfe7c88ca | gdal/gdal-hdf5
+gdal-mss | 3.13.4-1 | d4431603d6fc802077cace51f9b6abe00d620984c845c5de9943064f4485e684 | gdal/gdal-mss
+gdal-sosi | 3.13.4-1 | 6c00d7b658d13d0b3cebebd3cf878d7d4d870e37860c3662b6ea0e125e262594 | gdal/gdal-sosi
+proj9-runtime | 9.9.1-1 | dbd62101793e67b62ed8c59348eb2d443a78d442b2a5eb832b79dea8cb23129d | proj/proj9-runtime
+proj | 9.9.1-1 | ab23babe370326afb844923a028777af77fa702b8c041505179516af61c81c2f | proj
+proj-runtime-data | 9.9.1-1 | b121fbe3cdbf1fff4020ebc58fe4cd1aa7c4a35272f87c0a9522fe0dd6a0b2cd | proj/proj-runtime-data
+geos | 3.15.1-1 | d635c5784faca4d6549a65b30c424c68cfaaa20bcc32d333832f60e8b84a0b2f | geos
+zlib | 1.4-1 | 44be0f17f9b7ccb524624c3b5e713f2745bdd510a1bbb628740ce33c6eb14b9a | zlib
+zstd | 1.6.0-1 | 00493fdaf46b51c8c684045af6b9714f99ae417c38a04004abab259b967e9cbd | zstd
+libjpeg-turbo | 3.2.1-1 | 6ffc9bfec416d43245ca9333218ba6fab35dd5baed22e3f6c3715ce795961c77 | libjpeg-turbo
+libjxl | 0.12.0-1 | c0b37e72728de30f972f180656610ee59d1c5f5aff43b04b2d1270089f77a6de | libjxl
+openjpeg | 2.5.4-5 | 71bd50cbd212ad561cd0ad85823309ffcc8d269b5e48a23b0fd7885801445a8f | openjpeg
+netcdf | 4.10.1-2 | 9461ab099f83dea125890de924eccf6d0f8fa0fdce7c285fa1ac6f882ca9ed35 | netcdf
+freetype | 2.13.3-5 | 7affdf506046b2121b58d3aa442f20ad5a2972af944282c126337205005b880f | freetype
+libpq | 18.7-1 | bb51038bc23b31751c2df92d9b8a6fd24f4001f617cbeb42e34896941794da85 | libpq
