@@ -9,9 +9,12 @@ Send:   the saved project is copied into a field folder - every vector layer
 Return: the field folder (or its GeoPackage, or a ZIP of it) is compared with
         the manifest: features added, modified and deleted in the field are
         listed per layer, together with conflicts - features that were also
-        changed or deleted in the office after the copy was made. Applying
-        the changes happens in an edit session, so it can be reviewed and
-        undone before saving.
+        changed or deleted in the office after the copy was made. An office
+        feature is found by its recorded fingerprint, not by its number
+        (a shapefile renumbers after a delete); what cannot be found with
+        certainty is listed for the user and left alone. Applying the changes
+        happens in an edit session, so it can be reviewed and undone before
+        saving.
 """
 import hashlib
 import json
@@ -27,10 +30,11 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
                        QgsFeatureRequest, QgsField, QgsFields, QgsGeometry, QgsProject, QgsProviderRegistry,
                        QgsRasterLayer, QgsRectangle, QgsReferencedRectangle, QgsVectorFileWriter, QgsVectorLayer,
                        QgsVectorLayerUtils)
-from qgis.PyQt.QtCore import QMetaType
+from qgis.PyQt.QtCore import QMetaType, QTimer
 
 from .. import safe_files
 from ..i18n import tr
+from ..stored_layer import unfiltered
 from .webmap import json_value
 
 MANIFEST = "biruni_field.json"
@@ -51,6 +55,20 @@ def feature_hash(feature, names):
     h.update(b"|")
     h.update(json.dumps(_values(feature, names), ensure_ascii=False, default=str).encode("utf-8"))
     return h.hexdigest()
+
+
+def _label(feature, names):
+    """A few values that tell the user which feature is meant."""
+    parts = [f"{n}={v}" for n, v in zip(names, _values(feature, names)) if v not in (None, "")]
+    return " · ".join(parts[:3])
+
+
+def _stable_ids(layer):
+    """True when a feature keeps its number when others are deleted (a database, not a shapefile or a text file)."""
+    provider = layer.providerType()
+    if provider == "ogr":
+        return layer.dataProvider().storageType() in ("GPKG", "SQLite", "OpenFileGDB", "FileGDB")
+    return provider in ("postgres", "spatialite", "mssql", "oracle", "hana", "memory")
 
 
 def _same(a, b):
@@ -176,7 +194,7 @@ def _write_table(src, gpkg, table, first, transform_context, request):
     writer = QgsVectorFileWriter.create(gpkg, fields, src.wkbType(), src.crs(), transform_context, opts)
     if writer is None or writer.hasError() != QgsVectorFileWriter.WriterError.NoError:
         raise RuntimeError(f"{src.name()}: {writer.errorMessage() if writer else 'writer'}")
-    src_hashes = {}
+    src_hashes, labels = {}, {}
     names = [f.name() for _i, f in kept]
     for f in src.getFeatures(request):
         out = QgsFeature(fields)
@@ -185,8 +203,9 @@ def _write_table(src, gpkg, table, first, transform_context, request):
         if not writer.addFeature(out):
             raise RuntimeError(f"{src.name()}: {writer.errorMessage()}")
         src_hashes[f.id()] = feature_hash(f, names)
+        labels[str(f.id())] = _label(f, names)
     del writer
-    return names, src_hashes
+    return names, src_hashes, labels
 
 
 def package_for_qfield(project, out_dir, extent=None, basemap_zoom=None, feedback=None, make_zip=False,
@@ -253,7 +272,7 @@ def _package(project, clone, folder, gpkg, qgz, extent, area, basemap_zoom, feed
                     request.setFilterRect(QgsCoordinateTransform(extent.crs(), src.crs(), project.transformContext())
                                           .transformBoundingBox(extent))
                 table = _table_name(lyr.name(), used)
-                names, src_hashes = _write_table(src, gpkg, table, first, project.transformContext(), request)
+                names, src_hashes, labels = _write_table(src, gpkg, table, first, project.transformContext(), request)
                 first = False
                 field_layer = QgsVectorLayer(f"{gpkg}|layername={table}", table, "ogr")
                 fids = {}
@@ -262,7 +281,7 @@ def _package(project, clone, folder, gpkg, qgz, extent, area, basemap_zoom, feed
                     fids[str(s)] = [feature_hash(f, names), src_hashes.get(s)]
                 del field_layer
                 manifest["layers"][lyr.id()] = {"name": lyr.name(), "table": table, "fields": names,
-                                                "features": fids}
+                                                "features": fids, "labels": labels}
                 lyr.setDataSource(f"{gpkg}|layername={table}", lyr.name(), "ogr")
                 idx = lyr.fields().indexOf(SRC_FIELD)
                 if idx >= 0:
@@ -437,10 +456,12 @@ class LayerDiff:
     modified: list = field(default_factory=list)    # {"src", "fid", "fields": [...], "geometry": bool}
     deleted: list = field(default_factory=list)     # original fids
     conflicts: list = field(default_factory=list)   # {"src", "fid", "kind": modified|deleted, "reason"}
+    unsure: list = field(default_factory=list)      # {"src", "fid", "kind", "label"}: never applied
+    was: dict = field(default_factory=dict)         # original fid -> its fingerprint when compared
     error: str = ""
 
     def count(self):
-        return len(self.added) + len(self.modified) + len(self.deleted) + len(self.conflicts)
+        return len(self.added) + len(self.modified) + len(self.deleted) + len(self.conflicts) + len(self.unsure)
 
 
 @dataclass
@@ -449,6 +470,16 @@ class Diff:
     gpkg: str
     manifest: dict
     layers: list
+    digest: str = ""        # of what the field copy holds: the project remembers that it was applied
+    temp: str = ""          # the folder a ZIP was unpacked into
+
+    def close(self):
+        if self.temp:
+            temp = self.temp
+            shutil.rmtree(temp, ignore_errors=True)
+            if os.path.exists(temp):   # the engine lets the GeoPackage go only once the event loop has run
+                QTimer.singleShot(2000, lambda: shutil.rmtree(temp, ignore_errors=True))
+            self.temp = ""
 
     def count(self):
         return sum(d.count() for d in self.layers)
@@ -458,11 +489,12 @@ class Diff:
 
 
 def _resolve(returned):
-    """(folder, manifest path) for a returned field folder, GeoPackage or ZIP."""
+    """(folder, manifest path, temporary folder) for a returned field folder, GeoPackage or ZIP."""
+    temp = ""
     if os.path.isdir(returned):
         folder = returned
     elif returned.lower().endswith(".zip"):
-        folder = os.path.join(tempfile.mkdtemp(prefix="biruni-field-"))
+        folder = temp = tempfile.mkdtemp(prefix="biruni-field-")
         try:
             safe_files.safe_extract(returned, folder)
         except (safe_files.UnsafeFile, OSError) as e:
@@ -476,18 +508,52 @@ def _resolve(returned):
         folder = os.path.dirname(returned)
     man = os.path.join(folder, MANIFEST)
     if not os.path.exists(man):
+        if temp:
+            shutil.rmtree(temp, ignore_errors=True)
         raise ValueError(tr("This is not a field copy made by Biruni GIS (no {m} found).").format(m=MANIFEST))
-    return folder, man
+    return folder, man, temp
 
 
 def compare_field_copy(project, returned):
-    folder, man = _resolve(returned)
+    folder, man, temp = _resolve(returned)
+    try:
+        return _compare(project, returned, folder, man, temp)
+    except BaseException:
+        if temp:
+            shutil.rmtree(temp, ignore_errors=True)
+        raise
+
+
+def _match(known, office, stable):
+    """{manifest key: office fid} for the features found with certainty. ``office``: {fid: fingerprint now}.
+    A number alone proves nothing: the fingerprint of the export has to be there."""
+    found = {}
+    for key, (_fh, src_hash) in known.items():
+        if office.get(int(key)) == src_hash:
+            found[key] = int(key)
+    index, taken = {}, set(found.values())
+    for fid, h in office.items():
+        if fid not in taken:
+            index.setdefault(h, []).append(fid)
+    exported = {src_hash for _fh, src_hash in known.values()}
+    for key, (_fh, src_hash) in known.items():
+        src = int(key)
+        # in a database a changed row keeps its number: an equal row elsewhere is then only a copy of it
+        if key in found or (stable and src in office and office[src] not in exported):
+            continue
+        if index.get(src_hash):
+            found[key] = index[src_hash].pop(0)
+    return found, index
+
+
+def _compare(project, returned, folder, man, temp):
     with open(man, encoding="utf-8") as f:
         manifest = json.load(f)
     gpkg = os.path.join(folder, manifest["gpkg"])
     if os.path.isfile(returned) and returned.lower().endswith(".gpkg"):
         gpkg = returned
     out = []
+    digest = hashlib.sha1(str(manifest.get("created")).encode("utf-8"))
     for lid, entry in manifest["layers"].items():
         d = LayerDiff(lid, entry["name"], entry["table"], entry["fields"])
         out.append(d)
@@ -503,52 +569,82 @@ def compare_field_copy(project, returned):
         if not fl.isValid():
             d.error = tr("The table {t} is missing from the field copy.").format(t=entry["table"])
             continue
-        known = entry["features"]
-        names = entry["fields"]
-        seen = set()
-        req = QgsFeatureRequest()
-        req.addOrderBy("$id")
-        for f in fl.getFeatures(req):
-            s = f.attribute(SRC_FIELD)
-            key = None if s is None else str(int(s))
-            if key is None or key not in known or key in seen:
-                d.added.append(f.id())
-                continue
-            seen.add(key)
-            field_hash, src_hash = known[key]
-            if feature_hash(f, names) == field_hash:
+        with unfiltered(target) as all_:
+            _compare_layer(d, entry, fl, all_, _stable_ids(target), digest)
+        del fl
+    diff = Diff(folder, gpkg, manifest, out, digest="z" + digest.hexdigest(), temp=temp)
+    applied = project.readEntry("Biruni", f"/field-applied/{diff.digest}", "")[0]
+    if applied:
+        manifest["applied"] = applied
+    return diff
+
+
+def _compare_layer(d, entry, fl, target, stable, digest):
+    known, names, labels = entry["features"], entry["fields"], entry.get("labels", {})
+    office = {f.id(): feature_hash(f, names) for f in target.getFeatures()}
+    found, spare = _match(known, office, stable)
+    # a renumbered table: its numbers prove nothing about the rows that were not found
+    by_number = stable and all(fid == int(key) for key, fid in found.items())
+    used = set(found.values())
+    seen = set()
+    req = QgsFeatureRequest()
+    req.addOrderBy("$id")
+    for f in fl.getFeatures(req):
+        s = f.attribute(SRC_FIELD)
+        key = None if s is None else str(int(s))
+        now = feature_hash(f, names)
+        digest.update(f"{d.table}:{key}:{now};".encode("utf-8"))
+        if key is None or key not in known or key in seen:
+            d.added.append(f.id())
+            continue
+        seen.add(key)
+        field_hash, _src_hash = known[key]
+        if now == field_hash:
+            continue
+        src = found.get(key)
+        conflict = src is None
+        if conflict:
+            if spare.get(now):
+                spare[now].pop(0)       # the office already has exactly what the field has
                 continue
             src = int(key)
-            cur = target.getFeature(src)
-            if not cur.isValid():
+            if not by_number or src in used:
+                d.unsure.append({"src": src, "fid": f.id(), "kind": "modified",
+                                 "label": labels.get(key) or _label(f, names) or f"#{src}"})
+                continue
+            if src not in office:
                 d.conflicts.append({"src": src, "fid": f.id(), "kind": "modified",
                                     "reason": tr("deleted in the office")})
                 continue
-            changed = [n for n in names if target.fields().indexOf(n) >= 0
-                       and not _same(json_value(f.attribute(n)), json_value(cur.attribute(n)))]
-            geom = not _same_geometry(f.geometry(), cur.geometry())
-            if not changed and not geom:
-                continue
-            item = {"src": src, "fid": f.id(), "fields": changed, "geometry": geom}
-            if feature_hash(cur, names) != src_hash:
-                item.update(kind="modified", reason=tr("also changed in the office"))
-                d.conflicts.append(item)
-            else:
-                d.modified.append(item)
-        for key, (_fh, src_hash) in known.items():
-            if key in seen:
-                continue
-            src = int(key)
-            cur = target.getFeature(src)
-            if not cur.isValid():
-                continue  # deleted on both sides
-            if feature_hash(cur, names) != src_hash:
-                d.conflicts.append({"src": src, "fid": None, "kind": "deleted",
-                                    "reason": tr("changed in the office")})
-            else:
-                d.deleted.append(src)
-        del fl
-    return Diff(folder, gpkg, manifest, out)
+        cur = target.getFeature(src)
+        changed = [n for n in names if target.fields().indexOf(n) >= 0
+                   and not _same(json_value(f.attribute(n)), json_value(cur.attribute(n)))]
+        geom = not _same_geometry(f.geometry(), cur.geometry())
+        if not changed and not geom:
+            continue
+        item = {"src": src, "fid": f.id(), "fields": changed, "geometry": geom}
+        d.was[src] = office[src]
+        if conflict:
+            item.update(kind="modified", reason=tr("also changed in the office"))
+            d.conflicts.append(item)
+        else:
+            d.modified.append(item)
+    for key in known:
+        if key in seen:
+            continue
+        digest.update(f"{d.table}:-{key};".encode("utf-8"))
+        src = found.get(key)
+        if src is not None:
+            d.was[src] = office[src]
+            d.deleted.append(src)
+            continue
+        src = int(key)
+        if by_number and src not in used:
+            if src in office:       # otherwise deleted on both sides
+                d.was[src] = office[src]
+                d.conflicts.append({"src": src, "fid": None, "kind": "deleted", "reason": tr("changed in the office")})
+            continue
+        d.unsure.append({"src": src, "fid": None, "kind": "deleted", "label": labels.get(key) or f"#{src}"})
 
 
 def _coerce(geom, layer):
@@ -566,15 +662,21 @@ def _coerce(geom, layer):
 def apply_field_changes(project, diff, feedback=None, include_conflicts=False, commit=False):
     """Apply a Diff to the project layers inside one edit command per layer.
     The layers stay in edit mode (review, then Save Edits - or Undo) unless
-    commit is True. Returns {"added", "modified", "deleted"} counts."""
+    commit is True. Returns {"added", "modified", "deleted"} counts, and
+    "skipped" for features that moved or changed since they were compared."""
     counts = {"added": 0, "modified": 0, "deleted": 0}
-    todo = [d for d in diff.layers if not d.error and d.count()]
+    skipped = 0
+    todo = [d for d in diff.layers if not d.error and (d.added or d.modified or d.deleted or d.conflicts)]
     for n, d in enumerate(todo):
         _progress(feedback, 100 * n / max(1, len(todo)), d.name)
         lyr = project.mapLayer(d.layer_id)
         fl = QgsVectorLayer(f"{diff.gpkg}|layername={d.table}", d.table, "ogr")
         if lyr is None or not fl.isValid():
             continue
+        names = d.fields
+        with unfiltered(lyr) as all_:   # what is at each number now, before anything is written
+            now = {f.id(): feature_hash(f, names)
+                   for f in all_.getFeatures(QgsFeatureRequest().setFilterFids(list(d.was)))} if d.was else {}
         if not lyr.isEditable() and not lyr.startEditing():
             raise RuntimeError(tr("{n} cannot be edited.").format(n=lyr.name()))
         added = list(d.added)
@@ -584,11 +686,15 @@ def apply_field_changes(project, diff, feedback=None, include_conflicts=False, c
             for c in d.conflicts:
                 if c["kind"] == "deleted":
                     deleted.append(c["src"])
-                elif lyr.getFeature(c["src"]).isValid():
+                elif c["src"] in d.was:
                     modified.append({"src": c["src"], "fid": c["fid"], "geometry": True,
                                      "fields": [x for x in d.fields if lyr.fields().indexOf(x) >= 0]})
                 else:
                     added.append(c["fid"])
+        stale = {src for src, h in d.was.items() if now.get(src) != h}
+        skipped += sum(1 for m in modified if m["src"] in stale) + sum(1 for src in deleted if src in stale)
+        modified = [m for m in modified if m["src"] not in stale]
+        deleted = [src for src in deleted if src not in stale]
         pk = set(lyr.dataProvider().pkAttributeIndexes()) if lyr.providerType() == "ogr" else set()
         lyr.beginEditCommand(tr("Changes from the field"))
         try:
@@ -623,6 +729,10 @@ def apply_field_changes(project, diff, feedback=None, include_conflicts=False, c
             raise RuntimeError("; ".join(lyr.commitErrors()))
         del fl
     diff.manifest["applied"] = datetime.now().isoformat(timespec="seconds")
+    if diff.digest:   # a ZIP is unpacked anew each time: the project is what remembers
+        project.writeEntry("Biruni", f"/field-applied/{diff.digest}", diff.manifest["applied"])
+    if skipped:
+        counts["skipped"] = skipped
     try:
         with open(os.path.join(diff.folder, MANIFEST), "w", encoding="utf-8") as f:
             json.dump(diff.manifest, f, ensure_ascii=False, indent=1)
