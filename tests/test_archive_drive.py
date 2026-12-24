@@ -253,6 +253,66 @@ try:
     box = ad.DriveArchiveBox(None, work)
     check(box.enable.isChecked() and box.fmt.currentData() == "folder" and box.level.currentData() == "high",
           "dock box reflects the saved options")
+
+    # ---- 9. a copy that failed is told, in every place, until one succeeds -------------------------------------------
+    from qgis.PyQt.QtWidgets import QApplication
+
+    from biruni.health import checks as hc
+
+    def health():
+        ctx = hc.Ctx(lambda k, d="": {ad.K_ENABLED: ad.get_config()["enabled"]}.get(k, d), work, store3.folder)
+        rows = ad._health_row(ctx)
+        return (rows["level"], rows["text"]) if rows else None
+
+    box.photos = store3.folder
+    res3 = arch.build_job_archive(store3.jobs, j3["id"], ledger=store3.ledger)
+    blocked = os.path.join(work, "gone_drive")
+    with open(blocked, "wb") as f:
+        f.write(b"a file stands where the Drive folder was")
+    good_target = ad.get_config()["target"]
+    ad.set_config(target=blocked)
+    ad.schedule_after_archive(store3.jobs, j3["id"], res3, store3.ledger)
+    ad.wait_all()
+    QApplication.processEvents()
+    fails = ad.failures(store3.folder)
+    check([jid for jid, _e in fails] == [j3["id"]] and fails[0][1]["text"], f"a failed copy is recorded with its reason {fails}")
+    check(ad.job_archived_to_drive(store3.folder, j3["id"]), "... and the older good copy is still known")
+    check("BLD-HOOK" in box.failed_lbl.text() and not box.failed_lbl.isHidden(), f"the panel names the job ({box.failed_lbl.text()})")
+    check(health() and health()[0] == "bad" and "BLD-HOOK" in health()[1], f"System Health says so ({health()})")
+    ad.set_config(target=good_target)
+    ad.schedule_after_archive(store3.jobs, j3["id"], res3, store3.ledger)
+    ad.wait_all()
+    QApplication.processEvents()
+    check(not ad.failures(store3.folder) and box.failed_lbl.isHidden() and health()[0] == "ok",
+          f"after a good copy nothing is left to say ({health()})")
+
+    # ---- 10. large jobs: one file in memory at a time, ZIP64 ---------------------------------------------------------
+    import tracemalloc
+
+    big = os.path.join(work, "bigjob")
+    os.makedirs(big)
+    for n in range(24):
+        with open(os.path.join(big, f"P-{n:02d}.jpg"), "wb") as f:
+            f.write(os.urandom(3_000_000))
+    for fmt in ("folder", "zip", "aes"):
+        tracemalloc.start()
+        r = ad.archive_job_to_drive(jstore, "JPBIG", {"job_dir": big, "job_no": "BIG", "photos": []}, fmt=fmt,
+                                    target=os.path.join(work, "bigdrive"), level="original", ledger=store.ledger, password=pwd)
+        peak = tracemalloc.get_traced_memory()[1] / 1e6
+        tracemalloc.stop()
+        check(r["ok"] and r["bytes_src"] == 72_000_000 and peak < 40, f"{fmt}: 72 MB of photos with {peak:.0f} MB of memory")
+    limits = ad._ZIP64_FROM, ad._ZIP64_ENTRIES
+    ad._ZIP64_FROM, ad._ZIP64_ENTRIES = 100000, 3        # the 4 GB rules, without 4 GB
+    try:
+        many = {f"B-{n}.bin": os.urandom(60000 + n) for n in range(6)}
+        zp = os.path.join(work, "z64.zip")
+        ad.write_aes_zip(zp, list(many.items()), pw)
+    finally:
+        ad._ZIP64_FROM, ad._ZIP64_ENTRIES = limits
+    check(ad.read_aes_zip(zp, pw) == many, "a ZIP64 archive is read back whole")
+    if os.path.isfile(z7):
+        r = subprocess.run([z7, "t", "-p" + pw, zp], capture_output=True, text=True)
+        check(r.returncode == 0 and "Everything is Ok" in r.stdout, f"7-Zip opens the ZIP64 archive ({r.stdout[-200:]})")
     ad.set_config(enabled=False)
 
     # old ledgers (without gdrive) still load

@@ -15,6 +15,11 @@ try:   # P6: the cloud mailbox's rows (they register themselves)
 except Exception:  # noqa: BLE001 - a broken mailbox module must not take the health screen down
     pass
 
+try:   # the copies of job archives on Google Drive
+    from ..field_photos import archive_drive as _drive_archive_rows  # noqa: F401
+except Exception:  # noqa: BLE001 - it must not take the health screen down
+    pass
+
 
 def open_dialog(plugin):
     from .dialog import open_health_dialog

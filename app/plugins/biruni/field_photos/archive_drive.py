@@ -18,6 +18,9 @@ Compression levels for the photos: ``original`` | ``high`` (JPEG q85, long side 
 ``compact`` (q70, long side 2560 px).  EXIF is kept (Pillow when importable, otherwise Qt QImage with the
 original EXIF segment spliced back).  A re-encode that would not shrink the file keeps the original bytes.
 
+Memory: one file at a time, whatever the size of the job (ZIP64 above 4 GB). A copy that failed is written into
+``drive_archive.json`` as ``error`` of its job and told to the office (panel, message, Health) until one succeeds.
+
 Marking: the CopyLedger place ``gdrive`` and ``drive_archive.json`` (job state) are written only after the
 written file was re-hashed; a failed or truncated write is never marked.
 """
@@ -212,16 +215,26 @@ def _dos_time(ts=None):
     return tm, d
 
 
+_ZIP32 = 0xFFFFFFFF
+_ZIP64_FROM = _ZIP32          # offsets and sizes from here on are written as ZIP64
+_ZIP64_ENTRIES = 0xFFFF
+
+
 def write_aes_zip(path, entries, password):
-    """Write `entries` ([(name, bytes)]) into `path` as a WinZip AES-256 AE-2 archive (entries stored, then encrypted)."""
+    """Write `entries` ((name, bytes or a function that returns them), one at a time) into `path` as a WinZip AES-256
+    AE-2 archive (entries stored, then encrypted). ZIP64 where the archive needs it; one entry stays under 4 GB."""
     if not password:
         raise DriveArchiveError("empty password")
     tm, dt_ = _dos_time()
     central = []
     with open(path, "wb") as f:
         for name, data in entries:
+            data = bytes(data() if callable(data) else data)
+            if len(data) >= _ZIP32 - 64:
+                raise DriveArchiveError(tr("{name} is larger than 4 GB, which an encrypted ZIP cannot hold.").format(
+                    name=name))
             nb = name.replace("\\", "/").encode("utf-8")
-            blob = _aes_encrypt(password, bytes(data))
+            blob = _aes_encrypt(password, data)
             extra = struct.pack("<HHH2sBH", _AES_EXTRA_ID, 7, 2, b"AE", 3, 0)   # AE-2, AES-256, stored
             offset = f.tell()
             f.write(struct.pack("<IHHHHHIIIHH", 0x04034B50, 51, 0x0801, 99, tm, dt_, 0, len(blob), len(data),
@@ -232,22 +245,28 @@ def write_aes_zip(path, entries, password):
             central.append((nb, extra, len(blob), len(data), offset))
         cd_start = f.tell()
         for nb, extra, csize, usize, offset in central:
+            if offset >= _ZIP64_FROM:
+                extra, offset = struct.pack("<HHQ", 1, 8, offset) + extra, _ZIP32
             f.write(struct.pack("<IHHHHHHIIIHHHHHII", 0x02014B50, 51, 51, 0x0801, 99, tm, dt_, 0, csize, usize,
                                 len(nb), len(extra), 0, 0, 0, 0, offset))
             f.write(nb)
             f.write(extra)
-        cd_size = f.tell() - cd_start
-        f.write(struct.pack("<IHHHHIIH", 0x06054B50, 0, 0, len(central), len(central), cd_size, cd_start, 0))
+        cd_end = f.tell()
+        n, cd_size = len(central), cd_end - cd_start
+        if n >= _ZIP64_ENTRIES or cd_start >= _ZIP64_FROM or cd_size >= _ZIP64_FROM:
+            f.write(struct.pack("<IQHHIIQQQQ", 0x06064B50, 44, 51, 51, 0, 0, n, n, cd_size, cd_start))
+            f.write(struct.pack("<IIQI", 0x07064B50, 0, cd_end, 1))
+            n, cd_size, cd_start = 0xFFFF, _ZIP32, _ZIP32
+        f.write(struct.pack("<IHHHHIIH", 0x06054B50, 0, 0, n, n, cd_size, cd_start, 0))
         f.flush()
         os.fsync(f.fileno())
 
 
-def read_aes_zip(path, password, only=None):
-    """Read back an AES ZIP written by `write_aes_zip` (or any AE-1/AE-2 stored/deflated one): ``{name: bytes}``.
-    `only(name)`: which entries (all of them by default)."""
+def iter_aes_zip(path, password, only=None):
+    """The entries of an AES ZIP written by `write_aes_zip` (or any AE-1/AE-2 stored/deflated one), one at a time:
+    ``(name, bytes)``. `only(name)`: which entries (all of them by default)."""
     import zipfile
 
-    out = {}
     with zipfile.ZipFile(path) as zf, open(path, "rb") as f:
         for info in zf.infolist():
             if only is not None and not only(info.filename):
@@ -263,7 +282,7 @@ def read_aes_zip(path, password, only=None):
             if len(blob) != info.compress_size:
                 raise DriveArchiveError("truncated entry")
             if info.compress_type != 99:
-                out[info.filename] = blob
+                yield info.filename, blob
                 continue
             method = 0
             i = 0
@@ -275,8 +294,12 @@ def read_aes_zip(path, password, only=None):
             plain = _aes_decrypt(password, blob)
             if method == 8:
                 plain = zlib.decompress(plain, -15)
-            out[info.filename] = plain
-    return out
+            yield info.filename, plain
+
+
+def read_aes_zip(path, password, only=None):
+    """`iter_aes_zip` as ``{name: bytes}``: for a few entries, or a small archive."""
+    return dict(iter_aes_zip(path, password, only))
 
 
 # ---- photo compression ---------------------------------------------------------------------------------------------
@@ -429,6 +452,30 @@ def _save_job_state(store_folder, job_id, rec):
         os.replace(tmp, path)
 
 
+def _note_failure(store_folder, job_id, text, target="", job=""):
+    """The job's last copy to Drive did not happen. What is known of an older good copy stays beside it."""
+    rec = dict(load_state(store_folder)["jobs"].get(job_id) or {})
+    rec["error"] = {"ts": int(time.time() * 1000), "text": str(text)[:300], "target": str(target), "job": str(job)[:80]}
+    _save_job_state(store_folder, job_id, rec)
+
+
+def failures(store_folder):
+    """[(job id, error record)] of the jobs whose last copy to Drive failed, the newest first."""
+    jobs = load_state(store_folder)["jobs"]
+    out = [(jid, r["error"]) for jid, r in jobs.items() if isinstance(r, dict) and isinstance(r.get("error"), dict)]
+    return sorted(out, key=lambda x: -(x[1].get("ts") or 0))
+
+
+def failure_text(jobs):
+    """One line for the office about `failures()`; "" when there are none."""
+    if not jobs:
+        return ""
+    names = ", ".join(str(e.get("job") or jid) for jid, e in jobs[:3]) + ("…" if len(jobs) > 3 else "")
+    return tr("Not copied to Google Drive: {jobs}. {why} The archive on this computer is complete. Check that Google "
+              "Drive is running and its folder has room, then build the archive of the job again.").format(
+        jobs=names, why=jobs[0][1].get("text") or "")
+
+
 def job_archived_to_drive(store_folder, job_id):
     """True when the job was archived to Drive (and verified) at least once."""
     return bool((load_state(store_folder)["jobs"].get(job_id) or {}).get("archived"))
@@ -516,6 +563,43 @@ def _choose_zip(target, code, ext, job_id, password, state):
     raise DriveArchiveError(tr("No free folder name for this job in {folder}.").format(folder=target))
 
 
+def _file_bytes(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def _write_zip(path, items, password):
+    if password:
+        return write_aes_zip(path, ((n, lambda src=src: _file_bytes(src)) for n, src, _sha, _p in items), password)
+    import zipfile
+
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as zf:
+        for n, src, _sha, _p in items:
+            zf.write(src, n)
+
+
+def _zip_holds(path, items, password):
+    """Every item is in the ZIP with exactly its bytes (read back one at a time)."""
+    import zipfile
+
+    want = {n: sha for n, _src, sha, _p in items}
+    try:
+        if password:
+            got = {n: hashlib.sha256(d).hexdigest() for n, d in iter_aes_zip(path, password)}
+        else:
+            got = {}
+            with zipfile.ZipFile(path) as zf:
+                for n in zf.namelist():
+                    h = hashlib.sha256()
+                    with zf.open(n) as f:
+                        for piece in iter(lambda: f.read(1 << 20), b""):
+                            h.update(piece)
+                    got[n] = h.hexdigest()
+    except Exception:  # noqa: BLE001 - damaged: whatever the reason, it is not a copy
+        return False
+    return got == want
+
+
 def _same_path(a, b):
     return bool(a and b) and os.path.normcase(os.path.abspath(str(a))) == os.path.normcase(os.path.abspath(b))
 
@@ -543,28 +627,41 @@ def archive_job_to_drive(store, job_id, build_result, target=None, fmt=None, lev
                      if p.get("archive_path")}
 
     # 1. the files to carry, with the bytes that will really be written
-    items = []   # (zip/rel name, bytes, photo dict or None, source size)
+    items = []   # (zip/rel name, file that holds the bytes, their SHA-256, photo dict or None)
     used = set()
-    for dirpath, _dirs, files in os.walk(job_dir):
-        for fn in sorted(files):
-            full = os.path.join(dirpath, fn)
-            rel = os.path.relpath(full, job_dir).replace("\\", "/")
-            with open(full, "rb") as f:
-                raw = f.read()
-            photo = photo_by_path.get(os.path.normcase(os.path.abspath(full)))
-            data = compress_jpeg(raw, level) if photo else raw
-            if fmt == "aes":
-                ext = os.path.splitext(fn)[1].lower()
-                name = fn if photo else (f"{code}{ext}" if ext in (".xlsx", ".pdf") else safe_win_name(fn))
-                name = _unique(name, used)
-            else:
-                name = rel
-            items.append((name, data, photo, len(raw)))
-    if not items:
-        raise DriveArchiveError("empty archive")
-    bytes_src = sum(i[3] for i in items)
+    bytes_src = 0
+    work = tempfile.mkdtemp(prefix="biruni_drive_")
+    try:
+        for dirpath, _dirs, files in os.walk(job_dir):
+            for fn in sorted(files):
+                full = os.path.join(dirpath, fn)
+                photo = photo_by_path.get(os.path.normcase(os.path.abspath(full)))
+                with open(full, "rb") as f:
+                    raw = f.read()
+                bytes_src += len(raw)
+                data, src = compress_jpeg(raw, level) if photo else raw, full
+                if data is not raw:
+                    src = os.path.join(work, f"{len(items)}.jpg")
+                    with open(src, "wb") as f:
+                        f.write(data)
+                if fmt == "aes":
+                    ext = os.path.splitext(fn)[1].lower()
+                    name = fn if photo else (f"{code}{ext}" if ext in (".xlsx", ".pdf") else safe_win_name(fn))
+                    name = _unique(name, used)
+                else:
+                    name = os.path.relpath(full, job_dir).replace("\\", "/")
+                items.append((name, src, hashlib.sha256(data).hexdigest(), photo))
+        if not items:
+            raise DriveArchiveError("empty archive")
+        return _copy_items(store_folder, job_id, items, work, bytes_src, target, fmt, level, ledger, password, code,
+                           job_dir)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _copy_items(store_folder, job_id, items, work, bytes_src, target, fmt, level, ledger, password, code, job_dir):
     fingerprint = hashlib.sha256(
-        json.dumps([fmt, level] + [[n, hashlib.sha256(d).hexdigest()] for n, d, _p, _s in items]).encode()
+        json.dumps([fmt, level] + [[n, sha] for n, _src, sha, _p in items]).encode()
     ).hexdigest()
     state = load_state(store_folder)["jobs"]
     prev = state.get(job_id) or {}
@@ -572,75 +669,49 @@ def archive_job_to_drive(store, job_id, build_result, target=None, fmt=None, lev
     res = {"job_id": job_id, "format": fmt, "level": level, "written": 0, "reused": 0, "failed": 0,
            "bytes_src": bytes_src, "bytes_out": 0, "ok": False, "archived": False, "quota": quota_status(target)}
     os.makedirs(target, exist_ok=True)
-    work = tempfile.mkdtemp(prefix="biruni_drive_")
     verified_photos = []
-    try:
-        if fmt == "folder":
-            claims = [(rec["target"], jid) for jid, rec in state.items() if isinstance(rec, dict) and rec.get("target")]
-            root = choose_job_folder(target, os.path.basename(os.path.normpath(job_dir)), job_id, claims)
-            res["target_path"] = root
-            for name, data, photo, _sz in items:
-                dst = os.path.join(root, *name.split("/"))
-                want = hashlib.sha256(data).hexdigest()
-                res["bytes_out"] += len(data)
-                if os.path.isfile(dst) and sha256_file(dst) == want:
-                    res["reused"] += 1
-                    ok = True
-                else:
-                    tmp_src = os.path.join(work, "f.bin")
-                    with open(tmp_src, "wb") as f:
-                        f.write(data)
-                    ok = _put_verified(tmp_src, dst, want)
-                    res["written" if ok else "failed"] += 1
-                if ok and photo:
-                    verified_photos.append(photo)
-        else:
-            if fmt == "aes":
-                password = password or load_password()
-                if not password:
-                    raise DriveArchiveError("no archive password (enable the encrypted ZIP option first)")
-            dst = _choose_zip(target, code, ".encrypted.zip" if fmt == "aes" else ".zip", job_id, password, state)
-            res["target_path"] = dst
-            if (prev.get("fingerprint") == fingerprint and prev.get("archived") and os.path.isfile(dst)
-                    and sha256_file(dst) == prev.get("sha")):
-                res["reused"] = len(items)
-                res["bytes_out"] = os.path.getsize(dst)
-                verified_photos = [i[2] for i in items if i[2]]
+    if fmt == "folder":
+        claims = [(rec["target"], jid) for jid, rec in state.items() if isinstance(rec, dict) and rec.get("target")]
+        root = choose_job_folder(target, os.path.basename(os.path.normpath(job_dir)), job_id, claims)
+        res["target_path"] = root
+        for name, src, want, photo in items:
+            dst = os.path.join(root, *name.split("/"))
+            res["bytes_out"] += os.path.getsize(src)
+            if os.path.isfile(dst) and sha256_file(dst) == want:
+                res["reused"] += 1
+                ok = True
             else:
-                local = os.path.join(work, "job.zip")
-                if fmt == "aes":
-                    write_aes_zip(local, [(n, d) for n, d, _p, _s in items], password)
-                else:
-                    import zipfile
-
-                    with zipfile.ZipFile(local, "w", zipfile.ZIP_DEFLATED) as zf:
-                        for n, d, _p, _s in items:
-                            zf.writestr(n, d)
-                want = sha256_file(local)
-                ok = _put_verified(local, dst, want)
-                if ok:   # deep check of what is now on the Drive folder
-                    try:
-                        if fmt == "aes":
-                            back = read_aes_zip(dst, password)
-                            ok = all(back.get(n) == d for n, d, _p, _s in items)
-                        else:
-                            import zipfile
-
-                            with zipfile.ZipFile(dst) as zf:
-                                ok = zf.testzip() is None
-                    except Exception:  # noqa: BLE001
-                        ok = False
-                    if not ok and os.path.exists(dst):
-                        os.remove(dst)
-                if ok:
-                    res["written"] = len(items)
-                    res["bytes_out"] = os.path.getsize(dst)
-                    verified_photos = [i[2] for i in items if i[2]]
-                else:
-                    res["failed"] = len(items)
-                res["sha"] = want
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
+                ok = _put_verified(src, dst, want)
+                res["written" if ok else "failed"] += 1
+            if ok and photo:
+                verified_photos.append(photo)
+    else:
+        if fmt == "aes":
+            password = password or load_password()
+            if not password:
+                raise DriveArchiveError("no archive password (enable the encrypted ZIP option first)")
+        dst = _choose_zip(target, code, ".encrypted.zip" if fmt == "aes" else ".zip", job_id, password, state)
+        res["target_path"] = dst
+        if (prev.get("fingerprint") == fingerprint and prev.get("archived") and os.path.isfile(dst)
+                and sha256_file(dst) == prev.get("sha")):
+            res["reused"] = len(items)
+            res["bytes_out"] = os.path.getsize(dst)
+            verified_photos = [i[3] for i in items if i[3]]
+        else:
+            local = os.path.join(work, "job.zip")
+            _write_zip(local, items, password if fmt == "aes" else "")
+            want = sha256_file(local)
+            ok = _put_verified(local, dst, want)
+            if ok and not _zip_holds(dst, items, password if fmt == "aes" else ""):   # what is now on the Drive folder
+                ok = False
+                os.remove(dst)
+            if ok:
+                res["written"] = len(items)
+                res["bytes_out"] = os.path.getsize(dst)
+                verified_photos = [i[3] for i in items if i[3]]
+            else:
+                res["failed"] = len(items)
+            res["sha"] = want
 
     # only a byte-identical copy protects the original: a recompressed photo is a lighter archive, not a second copy
     # (the 2-copy delete rule must never count it)
@@ -667,13 +738,29 @@ def schedule_after_archive(store, job_id, build_result, ledger=None):
     if not cfg["enabled"] or not cfg["target"] or not isinstance(build_result, dict) or not build_result.get("job_dir"):
         return None
 
+    told = _teller()        # made here, in the window's own thread
+
     def run():
+        why = ""
         try:
-            archive_job_to_drive(store, job_id, build_result, target=cfg["target"], fmt=cfg["format"],
-                                 level=cfg["level"], ledger=ledger)
+            res = archive_job_to_drive(store, job_id, build_result, target=cfg["target"], fmt=cfg["format"],
+                                       level=cfg["level"], ledger=ledger)
+            if not res["ok"]:
+                why = tr("{n} of {total} files could not be written.").format(
+                    n=res["failed"], total=res["failed"] + res["written"] + res["reused"])
+        except OSError as e:
+            why = f"{e.strerror or e}."
         except Exception as e:  # noqa: BLE001
-            QgsMessageLog.logMessage(f"field photos: the Drive archive of {job_id} was not written: {e!r}",
+            why = f"{e}." if str(e) else f"{type(e).__name__}."
+        if why:
+            why = why.replace("..", ".")
+            QgsMessageLog.logMessage(f"field photos: the Drive archive of {job_id} was not written: {why}",
                                      "Biruni GIS", Qgis.MessageLevel.Warning)
+            try:
+                _note_failure(store.folder, job_id, why, cfg["target"], build_result.get("job_no") or "")
+            except OSError:
+                pass        # the photo folder itself cannot be written: the message below is all there is
+        told.done.emit(str(store.folder), str(build_result.get("job_no") or job_id), why)
 
     t = threading.Thread(target=run, name="biruni-drive-archive", daemon=True)
     _THREADS[:] = [x for x in _THREADS if x.is_alive()]
@@ -689,11 +776,38 @@ def wait_all(timeout=60):
 
 
 # ---- dock controls -------------------------------------------------------------------------------------------------
-from qgis.PyQt.QtCore import QUrl, Qt  # noqa: E402
+from qgis.PyQt.QtCore import QObject, QUrl, Qt, pyqtSignal  # noqa: E402
 from qgis.PyQt.QtGui import QDesktopServices  # noqa: E402
 from qgis.PyQt.QtWidgets import (  # noqa: E402
     QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QVBoxLayout, QWidget,
 )
+
+
+class _Teller(QObject):
+    """Brings the end of a background copy to the window's thread: (photo folder, job, why it failed or "")."""
+
+    done = pyqtSignal(str, str, str)
+
+    def __init__(self):
+        super().__init__()
+        self.moveToThread(QgsApplication.instance().thread())
+        self.done.connect(self._say)
+
+    def _say(self, _folder, job, why):
+        from qgis.utils import iface
+
+        bar = iface.messageBar() if why and iface is not None else None
+        if bar is not None:
+            bar.pushMessage(tr("Google Drive"), failure_text([(job, {"text": why})]), Qgis.MessageLevel.Warning, 0)
+
+
+_TELLER = []
+
+
+def _teller():
+    if not _TELLER:
+        _TELLER.append(_Teller())
+    return _TELLER[0]
 
 
 class DriveArchiveBox(QWidget):
@@ -702,6 +816,7 @@ class DriveArchiveBox(QWidget):
     def __init__(self, parent=None, start_dir=""):
         super().__init__(parent)
         self.start_dir = start_dir
+        self.photos = start_dir       # whose jobs are looked at: the folder the last copy came from
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
         self.enable = QCheckBox(tr("Also copy each job archive to Google Drive"))
@@ -732,6 +847,10 @@ class DriveArchiveBox(QWidget):
         self.quota_lbl.setObjectName("GpsHint")
         self.upgrade_btn = QPushButton(tr("Upgrade storage"))
         self.upgrade_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(GOOGLE_STORAGE_URL)))
+        self.failed_lbl = QLabel()
+        self.failed_lbl.setWordWrap(True)
+        self.failed_lbl.setObjectName("GpsHint")
+        v.addWidget(self.failed_lbl)
         v.addWidget(self.quota_lbl)
         v.addWidget(self.upgrade_btn)
         self.reload()
@@ -739,6 +858,18 @@ class DriveArchiveBox(QWidget):
         self.fmt.currentIndexChanged.connect(self._changed)
         self.level.currentIndexChanged.connect(self._changed)
         self.pick_btn.clicked.connect(self._pick)
+        _teller().done.connect(self._copy_ended)
+
+    def _copy_ended(self, folder, _job, _why):
+        self.photos = folder or self.photos
+        self.refresh_failed()
+        self.refresh_quota()
+
+    def refresh_failed(self):
+        """What did not reach Google Drive stays on the panel until it does (or the option is switched off)."""
+        text = failure_text(failures(self.photos)) if self.photos and self.enable.isChecked() else ""
+        self.failed_lbl.setText(text)
+        self.failed_lbl.setVisible(bool(text))
 
     def reload(self):
         cfg = get_config()
@@ -751,6 +882,7 @@ class DriveArchiveBox(QWidget):
             w.blockSignals(False)
         self.target.setText(cfg["target"])
         self.refresh_quota()
+        self.refresh_failed()
 
     def refresh_quota(self):
         t = get_config()["target"]
@@ -762,6 +894,7 @@ class DriveArchiveBox(QWidget):
 
     def _changed(self, *_a):
         set_config(enabled=self.enable.isChecked(), fmt=self.fmt.currentData(), level=self.level.currentData())
+        self.refresh_failed()
         if self.enable.isChecked() and self.fmt.currentData() == "aes":
             self._password_once()
 
@@ -783,3 +916,28 @@ class DriveArchiveBox(QWidget):
         box.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         box.open()
         self._pw_box = box
+
+
+# ---- the row on the System Health screen ---------------------------------------------------------------------------
+def _health_row(ctx):
+    if str(ctx.setting(K_ENABLED, False)).lower() not in ("1", "true", "yes"):
+        return []
+    failed = failures(ctx.photos_folder) if ctx.photos_folder else []
+    done = sum(1 for r in load_state(ctx.photos_folder or "")["jobs"].values() if isinstance(r, dict) and r.get("archived"))
+    if not failed and not done:
+        return []
+    return {"id": "drive_archive", "group": tr("Backup"), "title": tr("Job archives on Google Drive"),
+            "level": "bad" if failed else "ok", "fix": "field_photos" if failed else None,
+            "text": failure_text(failed) or tr("Jobs copied to Google Drive and checked: {n}.").format(n=done)}
+
+
+_health_row.check_id = "drive_archive"
+
+
+def _register():
+    from ..health import checks
+
+    checks.register(_health_row, order=26)
+
+
+_register()
