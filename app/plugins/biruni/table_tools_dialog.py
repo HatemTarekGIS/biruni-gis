@@ -9,7 +9,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QButtonGroup, QComboBox, QDi
                                  QMessageBox, QPushButton, QRadioButton, QSpinBox, QTabWidget, QTreeWidget,
                                  QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from . import table_tools as tt
+from . import read_values as rv, table_tools as tt
 from .i18n import tr
 from .ui_kit.dialogs import run_dialog
 from .version import APP_NAME
@@ -258,12 +258,13 @@ class TableToolsDialog(QDialog):
         return w
 
     def _number(self, edit):
-        t = edit.text().strip().replace(",", ".")
+        t = edit.text().strip()
         if not t:
             return None
-        from .arabic_text import parse_number
-
-        return parse_number(t)
+        n = rv.parse_number(t)
+        if n is None:       # an unread bound must not be quietly left out
+            raise ValueError(tr("«{value}» is not a number.").format(value=t))
+        return n
 
     def _apply_highlight(self):
         field = self.hl_field.currentData()

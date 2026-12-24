@@ -16,7 +16,7 @@ import unicodedata
 
 from qgis.PyQt.QtCore import QDate, QDateTime
 
-from . import arabic_text as at
+from . import arabic_text as at, read_values as rv
 from .i18n import tr
 from .script_labels import FunctionSet, GROUP
 
@@ -237,8 +237,12 @@ def detect_calendar(text):
         return "buddhist"
     if any("ሀ" <= c <= "፿" for c in s):
         return "ethiopian"
+    if re.search(r"ميلادي|\d\s*[/\-.]\s*\d{1,2}\s*[/\-.]\s*\d{1,4}\s*م(?![^\W\d_])", s):
+        return "gregorian"
     if any("٠" <= c <= "٩" for c in s):
-        return "hijri"
+        # Arabic digits say Hijri only with a Hijri year: «١١/٠٣/٢٠٢٤» is today's calendar
+        years = [rv.calendar_of(int(y)) for y in re.findall(r"(?<!\d)\d{4}(?!\d)", rv.clean(s))]
+        return "gregorian" if "gregorian" in years and "hijri" not in years else "hijri"
     return None
 
 

@@ -334,7 +334,9 @@ def decode(raw, encoding):
 def rank_encodings(samples, candidates=None, prefer=()):
     """[(encoding, score, script)] best first, for raw byte strings. Samples without 8-bit bytes are ignored.
     An encoding that cannot decode a sample is dropped. `prefer` (e.g. for_country(cc) or the DBF language
-    driver) breaks near ties."""
+    driver) breaks near ties. UTF-8 is not dropped for a value cut inside its last letter."""
+    from . import read_values as rv
+
     samples = [s for s in samples if s and any(b >= 0x80 for b in s)]
     if not samples:
         return []
@@ -342,9 +344,17 @@ def rank_encodings(samples, candidates=None, prefer=()):
     candidates = [codec(c) or c for c in (candidates or ALL + [p for p in prefer if p in DOS])]
     ranked = []
     for order, enc in enumerate(candidates):
-        total, weight, texts, ok = 0.0, 0, [], True
+        total, weight, texts, ok, cut, whole = 0.0, 0, [], True, 0, 0
         for s in samples:
             t = _decode(s, enc)
+            if t is None and enc == "utf-8":        # a field of fixed width may end inside a letter
+                t = rv.decode_value(s, enc)
+                if t is not None:
+                    cut += 1
+                    if t.isascii():
+                        continue                    # nothing but the cut letter: says nothing either way
+            elif t is not None:
+                whole += 1
             if t is None:
                 ok = False
                 break
@@ -353,7 +363,7 @@ def rank_encodings(samples, candidates=None, prefer=()):
             weight += k
             if len(texts) < 50:
                 texts.append(t)
-        if not ok:
+        if not ok or not weight or (cut and not whole and len(samples) < 2):
             continue
         sc = total / max(weight, 1)
         if enc == "utf-8":
@@ -411,6 +421,8 @@ def repair_mojibake(text, candidates=None, prefer=()):
             if enc == src.rstrip("+"):
                 continue
             cand = _decode(raw, enc)
+            if cand is None:
+                continue
             s = score_text(cand) + (0.1 if enc == "utf-8" else 0.0)
             if cand != text and s >= 0.6 and s > best_s + 0.25:
                 best, best_s, how = cand, s, f"{src}→{enc}"

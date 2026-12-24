@@ -7,7 +7,7 @@ from qgis.core import (Qgis, QgsFeature, QgsFeatureSink, QgsField, QgsFields, Qg
 from qgis.PyQt.QtCore import QMetaType
 
 from .. import legacy_fonts as lf
-from .. import text_encoding as te
+from .. import read_values as rv, text_encoding as te
 from ..i18n import tr
 from .arabic_text_tools import shapefile_paths
 from .base import BiruniAlgorithm, keep_alive
@@ -146,6 +146,7 @@ class FixTextEncoding(BiruniAlgorithm):
 
         # ---- decode every value
         fixed = {}  # (fid, field index) -> (new, [rules])
+        unread = []  # (fid, field name): bytes that are not in the chosen code page
         for feat in feats:
             attrs = feat.attributes()
             for i in idx:
@@ -162,7 +163,9 @@ class FixTextEncoding(BiruniAlgorithm):
                         fixed[(feat.id(), i)] = (new, [tr(lf.LABELS[legacy[i]])])
                     continue
                 if raw is not None and enc and enc != provider_enc and any(b >= 0x80 for b in raw):
-                    dec = te.decode(raw, enc)
+                    dec = rv.decode_value(raw, te.codec(enc) or enc)    # a last letter cut in half is left out
+                    if dec is None:
+                        unread.append((feat.id(), fields.at(i).name()))
                     if dec is not None and dec != new and (forced or te.score_text(dec) > te.score_text(new)):
                         new = dec
                         rules.append(tr("code page {enc}").format(enc=enc))
@@ -217,6 +220,10 @@ class FixTextEncoding(BiruniAlgorithm):
             feedback.setProgress(100 * n / total)
         for line in report:
             feedback.pushInfo(line)
+        if unread:
+            listed = ", ".join(f"{fid} ({name})" for fid, name in unread[:20]) + ("…" if len(unread) > 20 else "")
+            feedback.pushWarning(tr("{n} values could not be read with this code page and were left as they were: "
+                                    "{rows}").format(n=len(unread), rows=listed))
         if counts:
             feedback.pushInfo(tr("Fixed: {what}.").format(what=", ".join(f"{k} ×{v}" for k, v in counts.items())))
         else:

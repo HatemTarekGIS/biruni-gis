@@ -1,4 +1,5 @@
 """Dialog for the smart table import: pick a file, see what Biruni found, add."""
+import html
 import os
 
 from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsPointXY, QgsProject, QgsSettings)
@@ -26,6 +27,7 @@ class SmartTableDialog(QDialog):
         self.plugin = plugin
         self.iface = plugin.iface if plugin is not None else None
         self.headers, self.data, self.det = [], [], st.Detection()
+        self.numbers = []       # the number in the file of each data row
         self.setObjectName("BiruniSmartTable")
         self.setWindowTitle(tr("Add Points from a Table"))
         self.resize(820, 620)
@@ -157,6 +159,7 @@ class SmartTableDialog(QDialog):
         self._busy = False
         self.name.setText(name or tr("Pasted points"))
         self.headers, self.data = st.split_header(rows)
+        self.numbers = st.row_numbers(rows)
         self.det = st.detect(self.headers, self.data)
         self._apply_detection()
         return True
@@ -184,7 +187,10 @@ class SmartTableDialog(QDialog):
         self._busy = False
         # the first sheet that has coordinates
         for k, s in enumerate(sheets):
-            h, d = st.split_header(st.read_rows(path, s, limit=300))
+            try:
+                h, d = st.split_header(st.read_rows(path, s, limit=300))
+            except Exception:  # noqa: BLE001 - _read_sheet says why
+                break
             if st.detect(h, d).mode:
                 self.sheet.setCurrentIndex(k)
                 break
@@ -202,6 +208,7 @@ class SmartTableDialog(QDialog):
             return
         QApplication.restoreOverrideCursor()
         self.headers, self.data = st.split_header(rows)
+        self.numbers = st.row_numbers(rows)
         self.det = st.detect(self.headers, self.data)
         if len(self.sheet) > 1 and self.sheet.currentText():
             self.name.setText(f"{os.path.splitext(os.path.basename(self.path.text()))[0]} - {self.sheet.currentText()}")
@@ -303,6 +310,17 @@ class SmartTableDialog(QDialog):
         located = st.locate(self.data, self.det)
         n_ok, n_all = len(located.rows), len(self.data)
         parts = [tr("<b>{ok} of {all} rows</b> have a location.").format(ok=n_ok, all=n_all)]
+        warning = f"<span style='color:{self._tokens()['warning']}'>"
+        if located.failed:
+            parts.append(tr("Rows without a location: {rows}").format(rows=self._row_list(located.failed)))
+        if two and not self.det.sure:
+            parts.append(warning + tr("Please check the columns: «{x}» is read as X (longitude or easting) and "
+                                      "«{y}» as Y (latitude or northing). ↔ swaps them.").format(
+                x=html.escape(self.xcol.currentText()), y=html.escape(self.ycol.currentText())) + "</span>")
+        damaged = [k for k, r in enumerate(self.data) if any(isinstance(c, str) and "\ufffd" in c for c in r)]
+        if damaged:
+            parts.append(warning + tr("Some letters are damaged in rows: {rows}").format(
+                rows=self._row_list(damaged)) + "</span>")
         if self.det.dms:
             parts.append(tr("Degrees-minutes-seconds were read."))
         if self.det.swapped:
@@ -315,6 +333,10 @@ class SmartTableDialog(QDialog):
             parts.append(where)
         self.summary.setText(" ".join(parts))
         self.ok.setEnabled(n_ok > 0 and self.crs.crs().isValid())
+
+    def _row_list(self, indexes):
+        numbers = [str(self.numbers[k] if k < len(self.numbers) else k + 1) for k in indexes[:12]]
+        return ", ".join(numbers) + ("…" if len(indexes) > 12 else "")
 
     def _target_gpkg(self, name):
         """The GeoPackage the points are saved in: the project database, or a file the user picks (None = none)."""
@@ -364,9 +386,11 @@ class SmartTableDialog(QDialog):
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             layer, located = st.build_layer(self.headers, self.data, self.det, self.crs.crs(), name)
-            if gpkg:
-                copy_vector_into_gpkg(layer, gpkg)
-            QgsProject.instance().addMapLayer(layer)
+            layers = [layer] + located.others
+            for one in layers:
+                if gpkg:
+                    copy_vector_into_gpkg(one, gpkg)
+                QgsProject.instance().addMapLayer(one)
         except Exception as e:
             QApplication.restoreOverrideCursor()
             QMessageBox.critical(self, APP_NAME, str(e))
@@ -379,15 +403,20 @@ class SmartTableDialog(QDialog):
             canvas = self.iface.mapCanvas()
             t = QgsCoordinateTransform(layer.crs(), canvas.mapSettings().destinationCrs(), QgsProject.instance())
             ext = t.transformBoundingBox(layer.extent())
+            for one in located.others:
+                ext.combineExtentWith(t.transformBoundingBox(one.extent()))
             ext.scale(1.2)
             if ext.width() == 0:
                 ext.grow(500 if not canvas.mapSettings().destinationCrs().isGeographic() else 0.005)
             canvas.setExtent(ext)
             canvas.refresh()
-        msg = tr("{n} points were added.").format(n=layer.featureCount())
+        total = sum(one.featureCount() for one in layers)
+        if self.det.mode == st.WKT:
+            msg = tr("{n} shapes were added in {k} layers.").format(n=total, k=len(layers))
+        else:
+            msg = tr("{n} points were added.").format(n=total)
         if located.failed:
-            rows = ", ".join(str(k + 2) for k in located.failed[:12]) + ("…" if len(located.failed) > 12 else "")
-            msg += " " + tr("Rows without a location: {rows}").format(rows=rows)
+            msg += " " + tr("Rows without a location: {rows}").format(rows=self._row_list(located.failed))
         if not gpkg:
             msg += " " + tr("The layer is temporary: it is lost when the project closes unless you save it "
                             "(right-click the layer, Export, Save Features As).")

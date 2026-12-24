@@ -255,6 +255,12 @@ def facts(item, project_crs_name=""):
         out.append(tr("points from the columns {x} and {y}").format(x=item["xy"][0], y=item["xy"][1]))
     elif item.get("wkt"):
         out.append(tr("shapes from the column {c}").format(c=item["wkt"]))
+    if item.get("convert"):
+        out.append(tr("added from a converted copy; the file is not changed"))
+        unread = item.get("unread") or []
+        if unread and item.get("xy"):
+            rows = ", ".join(map(str, unread[:12])) + ("…" if len(unread) > 12 else "")
+            out.append(tr("Rows without a location: {rows}").format(rows=rows))
     if item.get("crs_guessed"):
         out.append(tr("{crs} (guessed: the values are degrees)").format(crs=_crs_label(item["crs"])))
     elif item.get("crs_from_project"):
@@ -1045,6 +1051,8 @@ def make_layer(item, name=None):
     name = name or item["name"]
     lt, uri, prov = item["layer_type"], item["uri"], item["provider"]
     try:
+        if item.get("convert"):
+            uri = detect.converted_uri(item)
         if lt == "vector":
             lyr = QgsVectorLayer(uri, name, prov or "ogr")
         elif lt == "raster":

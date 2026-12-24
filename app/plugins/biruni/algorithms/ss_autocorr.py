@@ -5,7 +5,9 @@ Moran, the co-location quotient, emerging hot spots (space-time) and the scale c
 Every tool checks the data first (too few features, degrees used as distances, islands, missing or
 constant values, duplicate points), answers in one sentence (ANSWER), and can write an HTML report with
 the numbers, the charts and what the result does not mean. Permutations use a fixed seed (SEED)."""
+import datetime
 import math
+import re
 
 import numpy as np
 from qgis.core import (Qgis, QgsCategorizedSymbolRenderer, QgsCoordinateTransform, QgsFeature, QgsFeatureSink,
@@ -19,6 +21,7 @@ from qgis.core import (Qgis, QgsCategorizedSymbolRenderer, QgsCoordinateTransfor
 from qgis.PyQt.QtCore import QMetaType
 from qgis.PyQt.QtGui import QColor
 
+from .. import calendars, read_values as rv
 from ..i18n import tr
 from ..spatial_stats import autocorr as ac
 from ..spatial_stats import scale as sc
@@ -708,6 +711,8 @@ class HotSpots(_SpatialStatsBase):
         feedback.setProgress(25)
         why = None
         rows = []
+        if mode == "auto" and dist > 0:      # a typed distance is used, as the help says
+            mode = "band"
         if mode == "auto" or (mode == "band" and dist <= 0):
             dist, why, rows = _gi_auto_distance(xy, y)
             mode = "band"
@@ -1156,12 +1161,16 @@ class Colocation(_SpatialStatsBase):
 
 
 # =========================================================================================================
-def _times(values):
-    """Field values (QDateTime, QDate, datetime, text, numbers as years) -> numpy datetime64[s], NaT if not."""
+def _times(values, info=None):
+    """Field values (QDateTime, QDate, datetime, text, numbers as years) -> numpy datetime64[s], NaT if not.
+    Text dates are read with one day/month order for the whole column (day first unless the column proves
+    otherwise); ``info`` (a dict) gets "order" ("" when no value needed one)."""
     import pandas as pd
     from qgis.PyQt.QtCore import QDate, QDateTime
 
-    out = []
+    values = list(values)
+    order = rv.date_order(values)
+    out, used = [], False
     for v in values:
         if isinstance(v, QDateTime):
             out.append(np.datetime64(v.toSecsSinceEpoch() + v.offsetFromUtc(), "s") if v.isValid() else None)
@@ -1169,11 +1178,48 @@ def _times(values):
             out.append(np.datetime64(v.toString("yyyy-MM-dd")) if v.isValid() else None)
         elif v is None or str(v) in ("NULL", ""):
             out.append(None)
+        elif isinstance(v, str):
+            stamp, numeric = _text_time(v, order.order)
+            used = used or numeric
+            out.append(stamp)
         else:
             out.append(str(v))
+    if info is not None:
+        info["order"] = order.order if used else ""
     s = pd.to_datetime(pd.Series([o if not isinstance(o, np.datetime64) else pd.Timestamp(o) for o in out],
                                  dtype=object), errors="coerce", format="mixed")
     return s.values.astype("datetime64[s]")
+
+
+_NUMERIC_DATE = re.compile(r"(\d{1,4})\s*[/\-.]\s*\d{1,2}\s*[/\-.]\s*(\d{1,4})(?!\d)")
+_CLOCK = re.compile(r"(?<!\d)(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*([AaPp][Mm]|ص|م)?")
+
+
+def _text_time(text, order):
+    """(value for pandas or None, the day/month order was used) of one text date."""
+    s = rv.clean(text).replace("؍", "/")
+    d = rv.parse_date(s, order, two_digit_years=True)
+    numeric = _NUMERIC_DATE.match(s)
+    if d is None:           # other shapes ("2024", "20240311", "March 5, 2024") as before; a bad date stays bad
+        return (None if numeric else s or None), False
+    try:
+        day = calendars.to_gregorian("hijri", d.year, d.month, d.day)[0] if d.calendar == "hijri" else \
+            datetime.date(d.year, d.month, d.day)
+    except (ValueError, OverflowError):
+        return None, False
+    hour = minute = second = 0
+    m = _CLOCK.search(s)
+    if m:
+        hour, minute, second = int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)
+        half = (m.group(4) or "").lower()
+        if half in ("pm", "م") and hour < 12:
+            hour += 12
+        elif half in ("am", "ص") and hour == 12:
+            hour = 0
+        if hour > 23 or minute > 59 or second > 59:
+            return None, False
+    return (f"{day.isoformat()}T{hour:02d}:{minute:02d}:{second:02d}",
+            bool(numeric) and len(numeric.group(1)) < 3)
 
 
 class EmergingHotSpots(_SpatialStatsBase):
@@ -1216,11 +1262,20 @@ class EmergingHotSpots(_SpatialStatsBase):
         window = self.parameterAsInt(parameters, self.WINDOW, context)
         use_fdr = self.parameterAsBool(parameters, self.FDR, context)
         d = self._load(parameters, context, feedback, [], points_only=True)
-        times = _times([f[tfield] for f in d.feats])
+        read = {}
+        times = _times([f[tfield] for f in d.feats], read)
         ok = ~np.isnat(times)
+        if read["order"] == "dmy":
+            self._note(d, feedback, {"en": "Text dates were read as day/month/year.",
+                                     "ar": "قُرئت التواريخ النصية على أنها يوم/شهر/سنة."})
+        elif read["order"] == "mdy":
+            self._note(d, feedback, {"en": "Text dates were read as month/day/year.",
+                                     "ar": "قُرئت التواريخ النصية على أنها شهر/يوم/سنة."})
         if (~ok).sum():
-            self._note(d, feedback, {"en": "{n} events without a readable date were left out.",
-                                     "ar": "استُبعد {n} حدثًا بلا تاريخ مقروء."}, n=int((~ok).sum()))
+            bad = [str(d.feats[i].id()) for i in np.flatnonzero(~ok)]
+            self._note(d, feedback, {"en": "{n} events without a readable date were left out (feature IDs: {ids}).",
+                                     "ar": "استُبعد {n} حدثًا بلا تاريخ مقروء (معرّفات العناصر: {ids})."},
+                       n=len(bad), ids=", ".join(bad[:20]) + ("…" if len(bad) > 20 else ""))
         xy, times = d.xy[ok], times[ok]
         if len(xy) < MIN_HARD:
             raise QgsProcessingException(tr("Only {n} events have a date: at least {m} are needed.")

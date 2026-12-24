@@ -15,6 +15,7 @@ from qgis.core import (Qgis, QgsFeature, QgsFeatureRequest, QgsFeatureSink, QgsF
                        QgsProcessingParameterString, QgsProcessingParameterVectorLayer)
 from qgis.PyQt.QtCore import QDate, QMetaType
 
+from .. import read_values as rv
 from ..arabic_text import number_from_match
 from ..i18n import tr
 from .base import BiruniAlgorithm, keep_alive
@@ -148,7 +149,8 @@ def detect_kind(values, field_name=""):
     num_ok = [x for x in nums if x is not None]
     if len(num_ok) / n >= SHARE:
         texts = [str(v).translate(_DIGITS).strip().lstrip("+-") for v, x in zip(vals, nums) if x is not None]
-        if any(re.match(r"^0\d", t) for t in texts) or any(len(re.sub(r"\D", "", t)) > 15 for t in texts):
+        if any(re.match(r"^0\d", t) for t in texts) or any(len(re.sub(r"\D", "", t)) > 15 for t in texts) \
+                or any(rv.is_identifier(v) for v in vals):      # a +phone number would lose its +
             return "code", len(num_ok) / n, {}
         whole = all(float(x).is_integer() and abs(x) < 2 ** 53 for x in num_ok)
         if whole and _DATE_HINT.search(field_name or "") and all(20000 <= x <= 80000 for x in num_ok):
