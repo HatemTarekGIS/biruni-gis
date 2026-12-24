@@ -161,6 +161,31 @@ if listed.get("status") == "ok":
           "the window offers each folder and the photos first")
 other_volume(False)
 
+# ---- L03-14: rclone's configuration is really locked, with the real program -------------------------------------------
+rc_exe = os.environ.get("BIRUNI_RCLONE", "")
+if os.path.isfile(rc_exe):
+    from biruni.backup import offsite  # noqa: E402
+
+    e = Env()
+    put(os.path.join(e.work, "repo0", "config"), b"x")
+    rc = offsite.Rclone(rc_exe, cert_folder=e.cert)
+    offsite.ensure_password(e.cert)
+    conf = offsite.config_path(e.cert)
+    put(conf, b"[old]\ntype = local\n")           # saved in plain text by an earlier version
+    rc.copy_immutable(os.path.join(e.work, "repo0"), "old:" + os.path.join(e.work, "far"))
+    with open(conf, "rb") as f:
+        text = f.read()
+    check(b"RCLONE_ENCRYPT_V" in text and b"type = local" not in text, "a plain configuration is locked before a copy")
+    check("old:" in rc.run(["listremotes"])[1], "... and rclone still reads it")
+    check(os.path.isfile(os.path.join(e.work, "far", "config")), "... and the copy was made")
+    os.remove(conf)
+    rc.lock_config()                                  # before the setup window opens
+    rc.run(["config", "create", "loc", "local"])
+    with open(conf, "rb") as f:
+        check(b"RCLONE_ENCRYPT_V" in f.read(), "what the setup saves is locked from the start")
+else:
+    print("SKIP no BIRUNI_RCLONE")
+
 # ---- L03-28: square brackets in a folder name, with the real program --------------------------------------------------
 exe = os.environ.get("BIRUNI_RESTIC", "")
 if os.path.isfile(exe):

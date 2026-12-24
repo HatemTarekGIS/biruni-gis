@@ -164,18 +164,45 @@ class Rclone:
             raise OffsiteError(code, last)
         return code, out_s, err_s
 
+    def lock_config(self):
+        """Encrypt rclone's configuration (it holds the cloud account's tokens): the password alone encrypts nothing.
+        Done on a file that is not there yet too, so what the setup window saves is locked from the start."""
+        if not self.config_file:
+            return
+        try:
+            with open(self.config_file, "rb") as f:
+                if b"RCLONE_ENCRYPT_V" in f.read(200):      # already locked, perhaps with the office's own password
+                    return
+        except FileNotFoundError:
+            os.makedirs(os.path.dirname(self.config_file), exist_ok=True)
+        # the password reaches rclone through the environment: the command line names only the variable
+        self.extra_env["BIRUNI_RCLONE_PW"] = self._password_value()
+        try:
+            self.run(["--password-command", "cmd /c echo %BIRUNI_RCLONE_PW%", "config", "encryption", "set"])
+        finally:
+            del self.extra_env["BIRUNI_RCLONE_PW"]
+
     def copy_immutable(self, repo, remote):
         """Copy the restic repository ``repo`` to ``remote`` using ``rclone copy --immutable``."""
         repo = str(repo or "").strip()
         target = normalize_remote(remote)
         if not repo or not target:
             raise ValueError("both repository and remote are required")
+        try:
+            self.lock_config()
+            self.not_locked = ""
+        except OffsiteError as e:       # the copy matters more than the lock; the log says it
+            self.not_locked = self._scrub(e.message)[:200]
         return self.run(["copy", "--immutable", repo, target])
 
     def open_config_console(self):
         """Launch ``rclone config`` in its own console window so the office can configure its cloud remote."""
         if self.config_file:
             os.makedirs(os.path.dirname(self.config_file), exist_ok=True)
+        try:
+            self.lock_config()
+        except OffsiteError:
+            pass        # the next copy tries again and logs it
         flag = getattr(subprocess, "CREATE_NEW_CONSOLE", 0) if os.name == "nt" else 0
         return subprocess.Popen(self._argv(["config"]), env=self._env(), creationflags=flag)
 
@@ -217,5 +244,6 @@ def run_offsite(cert_folder, repo, remote, rclone=None, now=time.time):
     with engine.changing_state(cert_folder) as st:
         st["last_offsite"] = {"at": now_s, "ok": True, "last_ok_at": now_s, "code": 0, "error": "", "remote": target}
     engine.record_job(cert_folder, "offsite", "ok", now_s)
-    engine.append_log(cert_folder, "offsite", ok=True, code=0, remote=target)
+    engine.append_log(cert_folder, "offsite", ok=True, code=0, remote=target,
+                      config_not_locked=getattr(rc, "not_locked", ""))
     return {"status": "ok", "remote": target}
