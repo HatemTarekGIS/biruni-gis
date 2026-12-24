@@ -1,5 +1,5 @@
 {
-"expires": 1802025796,
+"expires": 1802031789,
 "files": {
 "__init__.py": [
 "daa72be6b7bc917c4355db40e16293ec753394afd11c6dc34c36f25bfb6e30cd",
@@ -330,8 +330,8 @@
 8478
 ],
 "arcgis/layouts.py": [
-"e0b330e9a264479edc41f2fb37f8cf40caeabae8f343de2a79cd1350d82bd938",
-49920
+"3cf6a604ca036e323d2e72c09800df5ad3bceee67b91b0be2fa2a5365da97dfa",
+50087
 ],
 "arcgis/mxd.py": [
 "dcbcc793c91780f5b03a721271cfffe5169e416cf7ea7fde3feaeedf7ce455bf",
@@ -342,8 +342,8 @@
 33831
 ],
 "arcgis/reader.py": [
-"499837c86d0bc250b38292f2b372570e569674b142dbb2b39350844077c38a1e",
-31575
+"6b80cc606b3af6fefdd720efc120d1f07b6bd51f1203d40148148207b9d58b23",
+31955
 ],
 "arcgis/ui.py": [
 "6e6703ff3ba77c06a2db9aee4ce5dffbc1280483d55a2e4fe8a46a9661e267bd",
@@ -874,8 +874,8 @@
 4526
 ],
 "dead_places.py": [
-"cb639e295143db463ae9d1646aaa8edde80ce302ff63ffefe989a742baf71ec6",
-15467
+"cf30548e7bbd9d53f21adf75ee67a920fd55f4e9cf13e53eef6a739663da9c03",
+20963
 ],
 "dem_derivatives_ui.py": [
 "02a1a7227fd0bc32caf34c662968497bced6a4c6d68dce5a43753350a450c11f",
@@ -1641,6 +1641,10 @@
 "42bae8bb37dbe0c34ea1819ac14872954a631486379cf84a0b865e4dc9b9173e",
 17778
 ],
+"gdal_tools.py": [
+"05a2b6ca6e6429d76868f9ff6c4152e4ddd3e7f637d8873a4b3ae04d3c49c4fc",
+1492
+],
 "geoai/__init__.py": [
 "cd47cb148c8de35ed28915605bce4fb83f759c3c7407baf6008197f6af2a3c0e",
 104
@@ -1802,32 +1806,32 @@
 7907
 ],
 "i18n/ar.json": [
-"a4864cf93e34e403e4c66cabbceb0b71ad1f896a64c402657c91ec2905dcf37b",
-1524298
+"91a62e5d6fed2a826501fee835ef7b7bd4f1917cab3378b1543b910b2415925c",
+1525044
 ],
 "i18n/es.json": [
-"f763814cdb2a11c491c1b9dcd1235ec938fce5fabdc97d9fe419e8f79f69d962",
-1277819
+"0627ac196d4fccebfe6fd01721a94bcc58ba800d8aeae8ff41af898e09666415",
+1278477
 ],
 "i18n/fa.json": [
-"8927dca2a0c3dabf8bc8a35a4d488fc3fa5a3ae541c16b3df43a197bad553c6e",
-1572382
+"a87c10d2a05d4d8d41121b1dd69c731825fc6fcd08e0ced4afaed36615f184cb",
+1573318
 ],
 "i18n/fr.json": [
-"722aa1eb60af502b429ecced58dd4cddf3f20b56f3883df6488fd00c2e050f0e",
-1322196
+"2929e2de5f9afc3959affdef7b3abf53d00724147448016f71505b0717199244",
+1322936
 ],
 "i18n/pt_BR.json": [
-"0f0af37a82ae5f1d84e05d4ca3272c3dfb5ffc68b8a915cd0f1e78cedcfdcd06",
-1270874
+"9d6c5b09c540b2863f09464a77ec678112e3b708842f1e815ffbac1f3bc56277",
+1271555
 ],
 "i18n/synonyms/ar.json": [
 "0789ddf571bcf204852b08e09fccc9aa9e44863cd070e2849c7a5509e54e633d",
 91752
 ],
 "i18n/tr.json": [
-"581a31012e7ade394fa40f7b4fd46745d3c63d6c0131db01c72440ba93770d4b",
-1264341
+"2cdc0c9e4dced93f0283d0172f6a0cc9d21599ed3b725c888c86c06db8a17150",
+1265045
 ],
 "icons.py": [
 "c9290dc8170d79b435b4bc1e9e3ff53789c5879bbdf5c6dbe958970cf6191dab",
@@ -2434,8 +2438,8 @@
 1481
 ],
 "plugin.py": [
-"9f2886c051ddaf932ad027b311529ff39590ff229c7ebe4170f85469cd1f7d9c",
-43170
+"52257cc7631624fa7f4ea1521b60971c1b15927e2c67bf5079041c5fa93e9037",
+43410
 ],
 "point_index.py": [
 "14e8b5ddf43dbe7257c5614606ffdd59d4c5e77475890ff787a570a0398aea1e",
@@ -2666,8 +2670,8 @@
 17184
 ],
 "regional_crs.py": [
-"8608eae48fdc393b31faa1e89bc1e5970ca27f59d574e14a14dce41e28fe1345",
-31092
+"d4a6a9d586b5d1f4290ff2c4634362c17eda185d6be9ba806dd8d9f8d4d8df3c",
+31146
 ],
 "regions/__init__.py": [
 "54cff8c88c79929249e6b54b00143cbbca519c31b87ce30345cdbae519f2f00e",
@@ -6765,6 +6769,58 @@
 "a05be847c389cc2f2faf3dd0c6ef26e9b891b61e294fe1dc85b270c2fa91d911",
 402
 ],
+"resources/gdal_tools/gdal2tiles.bat": [
+"0e14ccfdd8c9e8f85f09ad8f190ab62ad2b8bfc72ef79863fd4ef3167c0fdd80",
+90
+],
+"resources/gdal_tools/gdal2xyz.bat": [
+"d58f951fe650d4b8a1182a1c9ddebb485bfd718c66725166d5e9a83ae230827b",
+88
+],
+"resources/gdal_tools/gdal_calc.bat": [
+"6549266d8206f7b5ca55db6379118895004627e4a3445a3c964d4d2e0d081875",
+89
+],
+"resources/gdal_tools/gdal_edit.bat": [
+"2572854f2bbc3575d0a24ec4b9b072cf75f2d9d7c861351e6211fac72950456a",
+89
+],
+"resources/gdal_tools/gdal_fillnodata.bat": [
+"7b5e5818b561cc79d1f642cf8611431f170dfbf8273bca154346b7fb0f030b10",
+95
+],
+"resources/gdal_tools/gdal_merge.bat": [
+"876b8b3ef73e75142b8063b04b77ef0a8060378ad1819c9bf156f79abea657c4",
+90
+],
+"resources/gdal_tools/gdal_pansharpen.bat": [
+"ec0b2789a94921d30f3c6bd5e75ed7f5724d22d8a8646fc8861b39cbd116af20",
+95
+],
+"resources/gdal_tools/gdal_polygonize.bat": [
+"d9ea90baa4d2f6dee50f54a1ff792dbad1641ad0c865418bbf24d6fbe99f2dbc",
+95
+],
+"resources/gdal_tools/gdal_proximity.bat": [
+"f584acbd6b2322c59f54b0916e50e41c8e50675a8d5fce828da67f0570ae6198",
+94
+],
+"resources/gdal_tools/gdal_retile.bat": [
+"445d6212d53ee7a2231520757cc8acbacfbc582350b09a298884d9dd82dd6502",
+91
+],
+"resources/gdal_tools/gdal_sieve.bat": [
+"a973a103d90f39b89e7ddc10a64f4ee9ceb94db373fba86d317cde8a043bc57a",
+90
+],
+"resources/gdal_tools/pct2rgb.bat": [
+"0213bbef263994f99f00d3a467d4b65f1bbcd58ad6f029ff8c36f664854626f0",
+87
+],
+"resources/gdal_tools/rgb2pct.bat": [
+"4f71c47b728f843c6d96aa9a76c8e522a9a6412cc380ccf3572d0bca82f97f2e",
+87
+],
 "resources/icons/LICENSE": [
 "b740a1d46122672da62833e97f7e7c8a13fa85cbc7445b584b297cc00dde93db",
 1073
@@ -9569,6 +9625,10 @@
 "70e06fb75bb4921a6ae365b5ff85e8691ad1cea70c8bb52c35bcc1c73ed58c9b",
 3088
 ],
+"strange_hosts.py": [
+"f0ff62fc7a0e092ffb35fd179a45d4995af088922db4bb62d22e0e72e8e99ae1",
+4838
+],
 "style_ui/__init__.py": [
 "267352f7028de8af16c2fc1e402f53753e0700b7c24d6c246f51c477f5410601",
 5222
@@ -10050,8 +10110,8 @@
 172
 ],
 "update/boot.py": [
-"cb82b943a9fbf4eaa23f9f478d6d37d9746d4cdab36eb60609c9c4fd9d73e923",
-21983
+"d4efd9b72f83e9cacfd104f28b30f301d24ae6be3aa8835cb2f034a7c15a57d1",
+23994
 ],
 "update/client.py": [
 "38a739c8f425a5311cad5a6f214cd4c612ba734b79425adf52216713c77fbea5",
@@ -10102,7 +10162,7 @@
 12211
 ],
 "version.py": [
-"ffb0cc400ed64b9f0a25b073410d33d99c9db6ec58c1bcf7f9637fa3f412727f",
+"8133c7e2cc6f20d91cddb824b48983cf3f108c9afc25ba65c1fe96bbb57b7b3f",
 2023
 ],
 "watermark/__init__.py": [
@@ -10148,10 +10208,10 @@
 },
 "format": "biruni-update",
 "notes": {
-"ar": "لوحات المعلومات: مؤشر «نسبة الإنجاز» يعرض النسبة الصحيحة، وإغلاق المصمم يسألك قبل فقد عملك، ولا يُعلن حفظ ملف PDF إلا إذا حُفظ فعلًا، والرابط المجدَّد وكلمة المرور الجديدة يعملان عند من فتح اللوحة من قبل، والعرض على الهاتف أوضح. خزنة الفريق: تفتح نافذتها فورًا مع الشبكة البطيئة، وحفظ المشروع أثناء عرض تاريخ سابق لا يحفظ الطبقة القديمة. لوحة النمط: تحريك منزلق واحد لا يغيّر الحدود ولا المقاسات الأخرى، وتُعاد قراءة القيم بعد التعديل، وتبقى تسمياتك وأسماء الحقول كما كتبتها. المشاهد المحفوظة: لا تضيع الملاحظة عند الانتقال السريع إلى مشهد آخر، ولا يُستبدل ملف المشاهد إذا تعذرت قراءته. حوسبة الفريق: يعيد البرنامج المحاولة عند انقطاع الشبكة قبل أن يكمل وحده، وتخرج النتيجة بنظام إحداثيات الطبقة نفسه. النوافذ: لا تُقطع الأزرار والنصوص، والنوافذ الطويلة تتحرك داخل الشاشات الصغيرة، ومفتاح Enter لا يضغط زرًا غير مقصود، وصار مزيد من نوافذ الإعدادات بالعربية.",
-"en": "Dashboards: the \"Percent done\" gauge shows the right number, closing the designer asks before your work is lost, a PDF is reported as saved only when it was, renewed links and new passwords work for people who opened the dashboard before, and the page reads better on a phone. Team Vault: its window opens at once on a slow network, and saving the project while a past date is shown no longer saves the old layer. Style panel: moving one slider no longer changes the outline or the other sizes, values are read again after edits, and your labels and field names stay as you wrote them. Saved Views: a note is not lost when you move quickly to another view, and the file of views is never replaced when it cannot be read. Team Computing: a lost connection is tried again before this computer goes on alone, and results keep the layer's own coordinate system. Windows: buttons and texts are not cut, tall windows scroll on small screens, Enter does not press an unintended button, and more settings windows are in Arabic."
+"ar": "أدوات الراستر: الدمج وحاسبة GDAL والتحويل إلى مضلعات وتصفية الخلايا الصغيرة والقرب وملء الخلايا الفارغة تعمل الآن، وكانت تتوقف برسالة خطأ. المشاريع المستلمة: إذا أشار مشروع أو ملف ArcGIS إلى مجلد مشترك أو قاعدة بيانات على جهاز خارج شبكتك فلا يتصل به البرنامج قبل أن تسمح بذلك. التحديثات: لا يُستبعد تحديث سليم بسبب ملف مشغول للحظة، ولا بسبب فتح نافذة ثانية أثناء البدء. يتوفر أيضًا مثبّت كامل جديد في موقع البيروني، فيه محرك أحدث وإصلاحات أمنية لا تصل مع التحديث التلقائي. وتبقى مشاريعك وإعداداتك كما هي.",
+"en": "Raster tools: merge, the GDAL raster calculator, polygonize, sieve, proximity and fill nodata work now; they used to stop with an error. Received projects: when a project or an ArcGIS file names a shared folder or a database on a computer outside your network, Biruni does not contact it until you allow it. Updates: a good update is no longer turned down because a file was busy for a moment or a second window was opened during the start. There is also a new full installer on the Biruni website, with a newer engine and security fixes that do not come with the automatic update. Your projects and settings stay."
 },
-"published": "2026-12-24T18:43:29+00:00",
-"seq": 1798137796,
-"version": "0.6.7"
+"published": "2026-12-24T20:23:25+00:00",
+"seq": 1798143789,
+"version": "0.7.0"
 }
