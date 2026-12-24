@@ -21,13 +21,25 @@ class Layer:
     def __init__(self, name, kind, fields=None):
         self.name, self.kind = name, kind
         self.fields = dict(fields or {})
+        self._blank = set()  # fields that have only had empty values so far: their type is not known yet
         self.features = []  # (wkt or None, {field: value})
 
     def add(self, wkt, **attrs):
         for k, v in attrs.items():
+            kind = "float" if isinstance(v, float) else "int" if isinstance(v, int) and not isinstance(v, bool) else "str"
             if k not in self.fields:
-                self.fields[k] = "float" if isinstance(v, float) else "int" if isinstance(v, int) and \
-                    not isinstance(v, bool) else "str"
+                self.fields[k] = kind
+                if v is None:
+                    self._blank.add(k)
+            elif v is None:
+                pass
+            elif k in self._blank:       # the first real value says what the field is
+                self.fields[k] = kind
+                self._blank.discard(k)
+            elif self.fields[k] == "int" and kind == "float":
+                self.fields[k] = "float"
+            elif self.fields[k] != "str" and kind == "str":
+                self.fields[k] = "str"
         self.features.append((wkt, attrs))
 
     def __len__(self):
@@ -98,6 +110,9 @@ def write_gpkg(dataset, path, crs=None):
         for lyr in dataset.non_empty():
             table = safe_name(f"{lyr.name}_{lyr.kind}" if lyr.kind != "none" else lyr.name, used)
             kind = KINDS[lyr.kind]
+            multi = lyr.kind == "line" and any(w and w.lstrip()[:5].upper() == "MULTI" for w, _a in lyr.features)
+            if multi:
+                kind = ogr.wkbMultiLineString25D
             out = ds.CreateLayer(table, srs if kind != ogr.wkbNone else None, kind)
             names, fused = {}, {"fid", "geom"}
             for fname, ftype in lyr.fields.items():
@@ -114,6 +129,8 @@ def write_gpkg(dataset, path, crs=None):
                         continue
                     if lyr.kind == "polygon":
                         g = ogr.ForceToMultiPolygon(g)
+                    elif multi:
+                        g = ogr.ForceToMultiLineString(g)
                     f.SetGeometry(g)
                 for k, v in attrs.items():
                     if v is not None:

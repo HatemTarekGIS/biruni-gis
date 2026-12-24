@@ -22,9 +22,12 @@ def _xyz(c):
 
 
 def _arc_points(cx, cy, r, a0, a1, step=math.radians(5)):
-    if a1 <= a0:
-        a1 += 2 * math.pi
-    n = max(2, int((a1 - a0) / step) + 1)
+    sweep = a1 - a0
+    if not 0 < sweep <= 2 * math.pi:     # damaged records hold huge angles: never more than one turn
+        sweep = math.fmod(sweep, 2 * math.pi)
+        sweep += 2 * math.pi if sweep <= 0 else 0.0
+    a1 = a0 + sweep
+    n = max(2, int(sweep / step) + 1)
     return [(cx + r * math.cos(a0 + (a1 - a0) * i / n), cy + r * math.sin(a0 + (a1 - a0) * i / n), 0.0)
             for i in range(n + 1)]
 
@@ -70,11 +73,15 @@ def read(path):
         elif kind in ("Circle", "Arc") and pts and e.get("radius"):
             cx, cy, _z = pts[0]
             r = float(e["radius"])
+            a0, a1 = float(e.get("start_angle") or 0), float(e.get("end_angle") or 0)
+            if not all(math.isfinite(v) for v in (cx, cy, r, a0, a1)):
+                skipped += 1
+                continue
             if kind == "Circle":
                 ring = _arc_points(cx, cy, r, 0.0, 2 * math.pi)
                 ds.layer(layer, "line").add(line_wkt(ring), radius=r, **attrs)
             else:
-                arc = _arc_points(cx, cy, r, float(e.get("start_angle") or 0), float(e.get("end_angle") or 0))
+                arc = _arc_points(cx, cy, r, a0, a1)
                 ds.layer(layer, "line").add(line_wkt(arc), radius=r, **attrs)
         elif kind in _POINT_KINDS or (len(pts) == 1 and kind not in _POLY_KINDS):
             if not pts:
