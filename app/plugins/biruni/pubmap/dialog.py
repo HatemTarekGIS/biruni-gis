@@ -12,6 +12,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFileD
                                  QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..i18n import current_code, tr
+from ..ui_kit.dialogs import keep_one
 from ..version import APP_NAME
 from . import build, gdrive, maps, pack
 
@@ -534,6 +535,6 @@ def open_dialog(plugin):
     except Exception:  # noqa: BLE001 - no main window (tests)
         pass
     dlg = PublishMapDialog(plugin, win)
-    plugin._publish_map_dialog = dlg
+    keep_one(plugin, "_publish_map_dialog", dlg)
     dlg.show()
     return dlg

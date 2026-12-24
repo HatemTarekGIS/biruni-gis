@@ -10,7 +10,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBo
                                  QRadioButton, QVBoxLayout, QWidget)
 
 from ..i18n import tr
-from ..ui_kit.dialogs import run_dialog
+from ..ui_kit.dialogs import fit_screen, run_dialog
 from ..version import APP_NAME
 from .widgets import PathEdit, default_path, exports_dir, project_name
 
@@ -189,6 +189,7 @@ class SalesMapDialog(QDialog, _PlotsForm):
             self.layer.setLayer(layer)
         self._layer_changed()
         self._source_changed()
+        fit_screen(self)
 
     @staticmethod
     def _polygon_layers():

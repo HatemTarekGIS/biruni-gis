@@ -136,6 +136,10 @@ def write_timesheet(path, project, rows, client="", worker="", rate=0.0, currenc
     return path
 
 
+def days_text(n):
+    return tr("1 day") if n == 1 else tr("{n} days").format(n=n)
+
+
 class TimesheetDialog(QDialog):
     def __init__(self, plugin):
         super().__init__(plugin.iface.mainWindow())
@@ -208,8 +212,8 @@ class TimesheetDialog(QDialog):
     def _update(self):
         rows = self._rows()
         hours = sum(r[2] for r in rows) / 60
-        self.preview.setText("<b>" + tr("{d} days · {h} hours · {a} {c}").format(
-            d=len(rows), h=f"{hours:.2f}", a=f"{hours * self.rate.value():,.2f}", c=self.currency.currentText())
+        self.preview.setText("<b>" + days_text(len(rows)) + " · " + tr("{h} hours · {a} {c}").format(
+            h=f"{hours:.2f}", a=f"{hours * self.rate.value():,.2f}", c=self.currency.currentText())
             + "</b>")
         self.ok.setEnabled(bool(rows))
 

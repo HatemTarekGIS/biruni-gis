@@ -19,6 +19,7 @@ from qgis.PyQt.QtWidgets import (QDialog, QDoubleSpinBox, QFrame, QGridLayout, Q
                                  QScrollArea, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
 from .i18n import is_rtl, tr
+from .ui_kit.dialogs import keep_one
 from .version import APP_NAME
 
 _START_KEY = "biruni/from-pro/start-seconds"
@@ -411,7 +412,7 @@ def open_dialog(plugin, show=True):
     d = FromProDialog(plugin)
     if show:
         d.show()
-    plugin._from_pro_dialog = d  # keep it alive (modeless)
+    keep_one(plugin, "_from_pro_dialog", d)  # modeless: kept alive until the next one replaces it
     return d
 
 

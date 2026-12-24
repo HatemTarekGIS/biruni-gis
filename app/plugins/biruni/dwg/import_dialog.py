@@ -15,6 +15,7 @@ from ..free_names import free_path
 from ..i18n import tr
 from ..survey import dxf as dxfmod
 from ..theme import TOKENS
+from ..ui_kit.dialogs import only_primary
 from ..version import APP_NAME
 from ..widgets import card, hint, panel_qss, rtl_labels, title
 from . import core, ui
@@ -208,6 +209,7 @@ class CadImportDialog(QDialog):
         btns.addWidget(self.import_btn)
         btns.addWidget(self.cancel_btn)
         root.addLayout(btns)
+        only_primary(self)      # no button answers Enter typed in the layer filter: it opened a file window
 
         self.refresh_theme()
         if path:
@@ -515,6 +517,7 @@ class SaveDxfDialog(QDialog):
         btns.addWidget(save_btn)
         btns.addWidget(cancel_btn)
         root.addLayout(btns)
+        only_primary(self)      # no button answers Enter typed in a field: it opened a file window
 
         self.refresh_theme()
 

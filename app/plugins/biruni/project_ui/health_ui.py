@@ -12,6 +12,7 @@ from ..health import checks, owners, runbook
 from ..i18n import is_rtl, tr
 from ..ui_kit import fmt
 from ..ui_kit.banner import Banner
+from ..ui_kit.dialogs import keep_one
 from ..ui_kit.flow import FlowLayout
 from ..ui_kit.jobs import JobRunner
 from ..ui_kit.section import Section
@@ -424,7 +425,7 @@ def open_health_dialog(plugin):
     if dlg is None or not _alive(dlg):
         dlg = HealthDialog(plugin, main_window(plugin))
         if plugin is not None:
-            plugin._system_health_dialog = dlg
+            keep_one(plugin, "_system_health_dialog", dlg)
     else:
         dlg.refresh()
     dlg.show()

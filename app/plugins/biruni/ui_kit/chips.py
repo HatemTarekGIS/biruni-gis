@@ -28,6 +28,10 @@ class Chip(Themed, QAbstractButton):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMouseTracking(True)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.toggled.connect(self._weight_changed)
+
+    def _weight_changed(self, _on):
+        self.updateGeometry()         # a ticked chip is bold, so wider: without this its text is cut
 
     def removable(self):
         return self._removable

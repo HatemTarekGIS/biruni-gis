@@ -6,7 +6,7 @@ from qgis.core import (Qgis, QgsAbstractGeometry, QgsCoordinateTransform, QgsFea
                        QgsCsException, QgsGeometry, QgsPointXY, QgsProject, QgsVectorFileWriter, QgsVectorLayer,
                        QgsVectorLayerUtils, QgsWkbTypes)
 from qgis.gui import QgsMapToolEmitPoint, QgsRubberBand
-from qgis.PyQt.QtCore import QMetaType, Qt
+from qgis.PyQt.QtCore import QMetaType, Qt, QTimer
 from qgis.PyQt.QtGui import QColor, QKeySequence
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QDockWidget, QFrame, QGridLayout,
                                  QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPushButton, QScrollArea,
@@ -103,9 +103,23 @@ class CourseTable(QTableWidget):
         return out, bad
 
 
+BEARING_EXAMPLES = ("123.5", "123°30'15\"", "123 30 15", "N45°30'E")
+
+
+def bearing_hint():
+    """How to write a bearing. Each example is one left-to-right run, or a right-to-left sentence turns its parts
+    round (seconds read first)."""
+    text = tr("Bearings: 123.5, 123°30'15\", 123 30 15 or N45°30'E. Radius (optional) makes the course "
+              "an arc: negative or L = curving left. You can paste rows from Excel (Ctrl+V).")
+    for example in BEARING_EXAMPLES:
+        text = text.replace(example, "\u2066" + example + "\u2069")
+    return text
+
+
 class CogoDock(QDockWidget):
     def __init__(self, plugin):
-        super().__init__(tr("COGO - Bearings & Distances"), plugin.iface.mainWindow())
+        # a single & is taken for a shortcut mark in a dock's title
+        super().__init__(tr("COGO - Bearings & Distances").replace("&", "&&"), plugin.iface.mainWindow())
         self.plugin = plugin
         self.iface = plugin.iface
         self.setObjectName("BiruniCogo")
@@ -150,8 +164,7 @@ class CogoDock(QDockWidget):
         for _ in range(4):
             self.table.add_row()
         v.addWidget(self.table, 1)
-        hint = QLabel(tr("Bearings: 123.5, 123°30'15\", 123 30 15 or N45°30'E. Radius (optional) makes the course "
-                         "an arc: negative or L = curving left. You can paste rows from Excel (Ctrl+V)."))
+        hint = QLabel(bearing_hint())
         hint.setObjectName("CogoHint")
         hint.setWordWrap(True)
         v.addWidget(hint)
@@ -206,6 +219,7 @@ class CogoDock(QDockWidget):
         scroll.setWidget(body)
         self.setWidget(scroll)
         self.setMinimumWidth(300)
+        QTimer.singleShot(0, self._fit_width)
         self.table.itemChanged.connect(self.update_preview)
         for w in (self.x, self.y):
             w.textChanged.connect(self.update_preview)
@@ -214,11 +228,18 @@ class CogoDock(QDockWidget):
         self.visibilityChanged.connect(self._on_visibility)
         self._update_crs()
 
+    def _fit_width(self):
+        """Never narrower than what the panel holds: texts and buttons were cut off at 300."""
+        area = self.widget()
+        need = area.widget().minimumSizeHint().width() + area.verticalScrollBar().sizeHint().width()
+        self.setMinimumWidth(max(300, need))
+
     def refresh_theme(self):
         from ..widgets import rtl_labels
 
         rtl_labels(self)
         self.widget().setStyleSheet(panel_qss(self.plugin.theme.tokens()))
+        self._fit_width()
         if self.band is not None:
             self._style_band()
 

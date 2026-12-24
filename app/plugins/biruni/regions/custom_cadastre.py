@@ -24,6 +24,7 @@ from qgis.PyQt.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayo
 
 from .. import background, safe_files, theme, widgets
 from ..i18n import tr
+from ..ui_kit.dialogs import only_primary
 from ..version import APP_NAME
 
 SETTINGS_KEY = "biruni/cadastre/custom-services"
@@ -540,6 +541,7 @@ class CustomCadastreDialog(QDialog):
         bb.rejected.connect(self.reject)
         root.addWidget(bb)
 
+        only_primary(self, self.save_btn)       # Enter saves; it used to press "New" and empty the form
         self._current_id = ""
         self._reload_list()
         self._sync_kind()

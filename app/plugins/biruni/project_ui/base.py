@@ -9,6 +9,7 @@ from qgis.PyQt.QtWidgets import QApplication, QDialog, QFrame, QHBoxLayout, QLab
 
 from .. import i18n, icons, widgets
 from ..ui_kit import safe, tokens as tk
+from ..ui_kit.dialogs import fit_screen
 from ..ui_kit.dock import KitHeader
 from ..ui_kit.qss import kit_qss
 
@@ -177,6 +178,7 @@ class KitDialog(QDialog):
         self._name = name
         self._glyph = glyph
         self._released = False
+        self._scrolls = False           # taller than the screen: the body scrolls (fit_screen)
         self._conns = safe.Connections()
         self.setObjectName(name)
         self.setWindowTitle(title)
@@ -232,10 +234,13 @@ class KitDialog(QDialog):
 
     def fit(self):
         """Grow or shrink to what the window holds now; Qt does not do it for texts that wrap."""
+        if self._scrolls:       # already as tall as the screen allows
+            return
         lay = self.layout()
         lay.activate()
         self.resize(max(self.width(), self.minimumWidth()),
                     max(self.minimumSizeHint().height(), lay.totalHeightForWidth(max(self.width(), self.minimumWidth()))))
+        self._scrolls = fit_screen(self)
 
     # ---- theme -----------------------------------------------------------------------------------------------
     def tokens(self):
