@@ -736,6 +736,13 @@ results, ok = alg.run({"SCRIPT": script}, QgsProcessingContext(), fb4)
 check(not ok and not ras.is_trusted(ras.script_fingerprint(script)), "an unconfirmed script does not run")
 results, ok = alg.run({"SCRIPT": script, "TRUSTED": True}, QgsProcessingContext(), fb4)
 check(not ok and not ras.is_trusted(ras.script_fingerprint(script)), "a parameter cannot confirm a script")
+from qgis.PyQt.QtWidgets import QMessageBox  # noqa: E402
+
+seen = []
+real_exec, QMessageBox.exec = QMessageBox.exec, lambda box: seen.append((box.informativeText(), box.defaultButton().text()))
+check(ras.confirm_script(script, None) is False and script in seen[0][0] and seen[0][1] == "Do not run",
+      'the question shows the full path and "Do not run" is the default')
+QMessageBox.exec = real_exec
 ras._window, ras.confirm_script = (lambda: True), (lambda path, window: True)      # the user says yes
 results, ok = alg.run({"SCRIPT": script}, QgsProcessingContext(), fb4)
 check(ok and ras.is_trusted(ras.script_fingerprint(script)), "confirming runs it and remembers the file")
