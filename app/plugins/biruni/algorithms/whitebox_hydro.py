@@ -11,7 +11,6 @@ import gc
 import math
 import os
 import shutil
-import tempfile
 import time
 
 from qgis.core import (Qgis, QgsDistanceArea, QgsFeature, QgsFeatureSink, QgsField, QgsFields, QgsGeometry,
@@ -21,6 +20,7 @@ from qgis.core import (Qgis, QgsDistanceArea, QgsFeature, QgsFeatureSink, QgsFie
                        QgsWkbTypes)
 from qgis.PyQt.QtCore import QMetaType
 
+from .. import tool_paths
 from .. import whitebox as wbt
 from ..i18n import tr
 from .base import BiruniAlgorithm
@@ -82,7 +82,8 @@ class _WhiteboxAlgorithm(BiruniAlgorithm):
             raise QgsProcessingException(_why("missing"))
         if dem is None:
             raise QgsProcessingException(tr("Choose the elevation (DEM)."))
-        wd = self.wd = tempfile.mkdtemp(prefix="biruni_wbt_")
+        # WhiteboxTools drops quotes from its arguments: a user called O'Neil needs another temporary folder
+        wd = self.wd = tool_paths.work_dir("biruni_wbt_", bad="'\"")
         gdal.UseExceptions()
         try:
             src = gdal.Open(dem.source())
