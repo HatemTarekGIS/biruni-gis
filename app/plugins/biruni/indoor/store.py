@@ -14,6 +14,7 @@ import os
 import uuid
 import zipfile
 
+from .. import safe_write
 from ..i18n import tr
 from .graph import VERTICAL, components
 
@@ -88,17 +89,29 @@ def _polygon_parts(g):
 
 # ---- GeoPackage ------------------------------------------------------------------------------------------
 def write_gpkg(path, crs, levels, nodes, edges):
-    """levels: [(level_id, name, elevation, LevelResult)]."""
-    from osgeo import ogr, osr
+    """levels: [(level_id, name, elevation, LevelResult)]. The file that was there is replaced only by a complete
+    one and stays as "(previous)"; ValueError when the open map reads it."""
+    from osgeo import ogr
 
     ogr.UseExceptions()
-    if os.path.exists(path):
-        os.remove(path)
+    try:
+        with safe_write.safe_output(path, keep_previous=True) as out:
+            ds = ogr.GetDriverByName("GPKG").CreateDataSource(out.tmp)
+            try:
+                _fill_gpkg(ds, crs, levels, nodes, edges)
+            finally:
+                ds.Close()      # also after an error, so the half file can be removed
+    except safe_write.OutputInUse as e:
+        raise ValueError(str(e))
+    return path
+
+
+def _fill_gpkg(ds, crs, levels, nodes, edges):
+    from osgeo import ogr, osr
+
     srs = osr.SpatialReference()
     srs.SetFromUserInput(crs.authid() if crs.authid() else crs.toWkt())
     srs.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
-    drv = ogr.GetDriverByName("GPKG")
-    ds = drv.CreateDataSource(path)
 
     def layer(name, gtype, fields):
         lyr = ds.CreateLayer(name, srs, gtype, ["FID=fid", "SPATIAL_INDEX=YES"])
@@ -154,8 +167,6 @@ def write_gpkg(path, crs, levels, nodes, edges):
             {"from_node": e["from_node"], "to_node": e["to_node"], "level_id": e["level_id"],
              "length_m": round(e["length_m"], 3), "kind": e["kind"], "accessible": 1 if e["accessible"] else 0})
     ds.CommitTransaction()
-    ds = None
-    return path
 
 
 # ---- IMDF --------------------------------------------------------------------------------------------------
@@ -248,12 +259,14 @@ def write_imdf(path, crs, levels, venue_name, venue_category="businesscampus"):
                                                     "display_point": point(d.geometry), "level_id": lid}})
     manifest = {"version": "1.0.0", "created": datetime.datetime.now(datetime.timezone.utc).strftime(
         "%Y-%m-%dT%H:%M:%SZ"), "generated_by": "Biruni GIS", "language": "en", "extensions": None}
-    if os.path.exists(path):
-        os.remove(path)
-    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=1))
-        for k, v in feats.items():
-            z.writestr(f"{k}.geojson", json.dumps(fc(v), ensure_ascii=False))
+    try:
+        with safe_write.safe_output(path, keep_previous=True) as out:
+            with zipfile.ZipFile(out.tmp, "w", zipfile.ZIP_DEFLATED) as z:
+                z.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=1))
+                for k, v in feats.items():
+                    z.writestr(f"{k}.geojson", json.dumps(fc(v), ensure_ascii=False))
+    except safe_write.OutputInUse as e:
+        return str(e)
     return None
 
 
