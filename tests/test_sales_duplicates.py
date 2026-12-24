@@ -22,7 +22,7 @@ from biruni.share import sales_map as sm  # noqa: E402
 
 failures = []
 TMP = tempfile.mkdtemp(prefix="biruni_sales_dup_")
-NODE = shutil.which("node")
+NODE = shutil.which("node") or next((p for p in [r"C:\Program Files\nodejs\node.exe"] if os.path.exists(p)), None)
 
 
 def check(cond, msg):
