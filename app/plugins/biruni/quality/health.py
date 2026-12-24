@@ -15,6 +15,7 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
                        QgsProject, QgsProviderRegistry, QgsRasterLayer, QgsRectangle,
                        QgsSpatialIndex, QgsVectorLayer, QgsWkbTypes)
 
+from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QMetaType
 
 from ..algorithms.base import polygonal
@@ -44,6 +45,7 @@ TITLES = [
     ("Shapefile without an encoding (.cpg) file - Arabic and other non-Latin text may show wrong characters.",
      "no_cpg"),
     ("Only the first {n} features were checked.", "sampled"),
+    ("Overlaps were checked only in part because the layer is very large: some may be missing.", "overlap_capped"),
 ]
 MESSAGES = {kind: msg for msg, kind in TITLES}
 SEVERITY_ORDER = {"error": 0, "warning": 1, "info": 2}
@@ -228,6 +230,7 @@ def _scan_features(layer, project, feedback, start, span):
     areas = {}
     polys = {}
     thin = []
+    capped = []             # an overlap limit was reached
     extent = QgsRectangle()
     extent.setNull()
 
@@ -280,6 +283,8 @@ def _scan_features(layer, project, feedback, start, span):
                 thin.append(f.id())
             if len(polys) < MAX_OVERLAP_POLYGONS:
                 polys[f.id()] = g
+            else:
+                capped.append(True)
     seen.clear()
 
     def add(sev, kind, fids, fix=None, fix_label=""):
@@ -323,10 +328,13 @@ def _scan_features(layer, project, feedback, start, span):
             if feedback is not None:
                 feedback.setProgress(start + span * (0.85 + 0.15 * done))
 
-        pairs = topo.find_overlaps(polys, index, 0.0, feedback, MAX_OVERLAP_CHECKS, relative=1e-6, tick=tick)
+        pairs = topo.find_overlaps(polys, index, 0.0, feedback, MAX_OVERLAP_CHECKS, relative=1e-6, tick=tick,
+                                   capped=capped)
         fids = sorted({a for a, _b, _g in pairs} | {b for _a, b, _g in pairs})
         add("warning", "overlap", fids)
 
+    if capped:
+        issues.append(Issue("info", layer, "overlap_capped"))
     empty_fields = [fields.at(k).name() for k in range(fields.count()) if not filled[k]]
     if empty_fields and total:
         issues.append(Issue("info", layer, "empty_fields", len(empty_fields), fields=", ".join(empty_fields)))
@@ -343,15 +351,23 @@ def scan_project(project=None, feedback=None, layers=None):
         known = {lyr.id() for lyr in layers}
         layers += [lyr for lyr in project.mapLayers().values() if lyr.id() not in known]
     layers = [lyr for lyr in layers if isinstance(lyr, (QgsVectorLayer, QgsRasterLayer)) or not lyr.isValid()]
+    ids = [lyr.id() for lyr in layers]   # the window stays usable: a layer may be removed while this runs
     issues = []
     n = max(len(layers), 1)
     for i, layer in enumerate(layers):
         if feedback is not None and feedback.isCanceled():
             break
-        issues += scan_layer(layer, project, feedback, 100.0 * i / n, 100.0 / n)
+        if sip.isdeleted(layer):
+            continue
+        try:
+            issues += scan_layer(layer, project, feedback, 100.0 * i / n, 100.0 / n)
+        except RuntimeError:
+            if not sip.isdeleted(layer):
+                raise
     if feedback is not None:
         feedback.setProgress(100)
-    order = {lyr.id(): k for k, lyr in enumerate(layers)}
+    order = {lid: k for k, (lid, lyr) in enumerate(zip(ids, layers)) if not sip.isdeleted(lyr)}
+    issues = [it for it in issues if not it.layer_id or it.layer_id in order]
     issues.sort(key=lambda it: (order.get(it.layer_id, 0), SEVERITY_ORDER[it.severity]))
     return issues
 
