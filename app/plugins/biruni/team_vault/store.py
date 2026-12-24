@@ -78,26 +78,29 @@ def chunk_file(path):
 
 def walk(paths):
     """Files under the given files and folders -> [(absolute path, path as kept)]: a folder keeps its own name as
-    the first part (``survey/parcels.gpkg``), a file its name."""
-    out, seen = [], set()
+    the first part (``survey/parcels.gpkg``), a file its name. A second file or folder of the same name is kept as
+    "name (2)"; the same one given twice is kept once."""
+    out, given, names = [], set(), set()
     for p in paths:
         p = os.path.abspath(p)
-        if os.path.isfile(p):
-            items = [(p, os.path.basename(p))]
-        elif os.path.isdir(p):
-            root = os.path.dirname(p.rstrip("\\/"))
-            items = []
-            for d, dirs, files in os.walk(p):
-                dirs.sort()
-                for fn in sorted(files):
-                    full = os.path.join(d, fn)
-                    items.append((full, os.path.relpath(full, root).replace("\\", "/")))
-        else:
+        if os.path.normcase(p) in given or not os.path.exists(p):
             continue
-        for full, rel in items:
-            if rel not in seen:
-                seen.add(rel)
-                out.append((full, rel))
+        given.add(os.path.normcase(p))
+        name = os.path.basename(p.rstrip("\\/")) or p[:1]     # a whole drive: its letter
+        stem, ext = os.path.splitext(name) if os.path.isfile(p) else (name, "")
+        i = 1
+        while name.casefold() in names:            # Windows makes no difference between Data and data
+            i += 1
+            name = f"{stem} ({i}){ext}"
+        names.add(name.casefold())
+        if os.path.isfile(p):
+            out.append((p, name))
+            continue
+        for d, dirs, files in os.walk(p):
+            dirs.sort()
+            for fn in sorted(files):
+                full = os.path.join(d, fn)
+                out.append((full, name + "/" + os.path.relpath(full, p).replace("\\", "/")))
     return out
 
 
