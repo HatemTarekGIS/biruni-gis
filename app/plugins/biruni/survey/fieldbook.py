@@ -848,8 +848,6 @@ def guess_csv_columns(headers, sample_rows, has_header, warnings=None):
         _guessed(mapping, sample_rows, warnings)
         return mapping
     if ncols >= 3:
-        # Check whether column 0 is numeric or ID-like
-        first_vals = [r[0] for r in sample_rows[:10] if len(r) > 0]
         if ncols >= 5:
             mapping["point_id"] = mapping["point_id"] if mapping["point_id"] is not None else 0
             mapping["easting"] = mapping["easting"] if mapping["easting"] is not None else 1
