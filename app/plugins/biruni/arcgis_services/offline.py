@@ -251,7 +251,9 @@ def _curve(part):
                 w = ((1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3)
                 out.append([sum(a * p[i] for a, p in zip(w, ((x0, y0), c1, c2, end))) for i in (0, 1)])
         else:                                 # an elliptic arc: no service sends one unasked
-            raise ValueError("The service sent a kind of curve that cannot be read.")
+            from ..i18n import tr
+
+            raise ValueError(tr("The service sent a kind of curve that cannot be read."))
     return out
 
 
