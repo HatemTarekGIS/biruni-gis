@@ -1,7 +1,8 @@
 """The window that finds the same features in two layers (no shared id needed) and says which field of one is which
 field of the other, then copies the ticked values across."""
-from qgis.core import (Qgis, QgsCategorizedSymbolRenderer, QgsCoordinateTransform, QgsFeature, QgsGeometry,
-                       QgsLineSymbol, QgsPointXY, QgsProject, QgsRendererCategory, QgsVectorLayer)
+from qgis.core import (Qgis, QgsCategorizedSymbolRenderer, QgsCoordinateTransform, QgsFeature,
+                       QgsFeatureRequest, QgsGeometry, QgsLineSymbol, QgsPointXY, QgsProject, QgsRendererCategory,
+                       QgsVectorLayer)
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel, QPushButton,
                                  QTreeWidget, QTreeWidgetItem, QVBoxLayout)
@@ -30,6 +31,7 @@ class MatchDialog(QDialog):
         self.plugin = plugin
         self.result = None
         self.proposals = []
+        self._run_of = None
         self.setWindowTitle(tr("Match Two Layers"))
         self.setMinimumWidth(620)
         v = QVBoxLayout(self)
@@ -65,6 +67,8 @@ class MatchDialog(QDialog):
         v.addWidget(self.tree)
         self.new = QCheckBox(tr("Also add B's other ticked fields to A as new fields"))
         v.addWidget(self.new)
+        self.blanks = QCheckBox(tr("Also copy B's empty values (they erase A's values)"))
+        v.addWidget(self.blanks)
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         self.copy_btn = QPushButton(tr("Copy the Ticked Values from B into A"))
         self.copy_btn.setEnabled(False)
@@ -72,6 +76,18 @@ class MatchDialog(QDialog):
         bb.rejected.connect(self.reject)
         self.copy_btn.clicked.connect(lambda: self.copy())
         v.addWidget(bb)
+        self.a.currentIndexChanged.connect(self._choice_changed)
+        self.b.currentIndexChanged.connect(self._choice_changed)
+
+    def _choice_changed(self, *_):
+        if self.result is not None:
+            self._forget_run(tr("The layers changed. Find the same features again."))
+
+    def _forget_run(self, why):
+        self.result, self.proposals, self._run_of = None, [], None
+        self.tree.clear()
+        self.copy_btn.setEnabled(False)
+        self.summary.setText(why)
 
     def layers(self):
         p = QgsProject.instance()
@@ -89,6 +105,9 @@ class MatchDialog(QDialog):
                                  if str(e) == "kinds" else str(e))
             return None
         self.result = r
+        # what the copy is allowed to write into: these two layers, these features, these shapes
+        self._run_of = (a.id(), b.id(), self._shapes(a, [p[0] for p in r.pairs]),
+                        self._shapes(b, [p[1] for p in r.pairs]))
         c = r.counts()
         text = tr("{p} features found in both, {s} drawn as several in B, {m} drawn as one in B; {a} only in A, "
                   "{b} only in B (selected).").format(p=c["pairs"], s=c["splits"], m=c["merges"], a=c["only_a"],
@@ -104,6 +123,21 @@ class MatchDialog(QDialog):
         self._fill(a, b)
         self.copy_btn.setEnabled(bool(r.pairs))
         return r
+
+    @staticmethod
+    def _shapes(layer, fids):
+        request = QgsFeatureRequest().setFilterFids(fids).setNoAttributes()
+        return {f.id(): bytes(f.geometry().asWkb()) for f in layer.getFeatures(request)}
+
+    def _layers_of_run(self):
+        """(A, B) of the last run, or None when one is gone or a matched feature is not as it was."""
+        ida, idb, shapes_a, shapes_b = self._run_of
+        p = QgsProject.instance()
+        a, b = p.mapLayer(ida), p.mapLayer(idb)
+        if a is None or b is None or self._shapes(a, list(shapes_a)) != shapes_a \
+                or self._shapes(b, list(shapes_b)) != shapes_b:
+            return None
+        return a, b
 
     def _fill(self, a, b):
         self.tree.clear()
@@ -181,21 +215,30 @@ class MatchDialog(QDialog):
         return lyr
 
     def copy(self):
-        a, b = self.layers()
-        if self.result is None or a is None or b is None:
+        if self.result is None:
             return 0
+        run = self._layers_of_run()
+        if run is None:
+            self._forget_run(tr("A layer or a matched feature changed since the search. Nothing was changed. Find the "
+                                "same features again."))
+            return 0
+        a, b = run
         maps, new = self.ticked()
         if not self.new.isChecked():
             new = []
         if not maps and not new:
             self.summary.setText(tr("Tick the fields to copy first."))
             return 0
+        stats = {}
         try:
-            n = fields.copy_values(a, b, self.result.pairs, maps, new, label=tr("Values copied from «{l}»").format(l=b.name()))
+            n = fields.copy_values(a, b, self.result.pairs, maps, new, label=tr("Values copied from «{l}»").format(
+                l=b.name()), blanks=self.blanks.isChecked(), stats=stats)
         except ValueError:
             self.summary.setText(tr("The layer cannot be edited."))
             return 0
         text = tr("{n} values copied into «{l}», in its edits: undo or save them as any edit.").format(n=n, l=a.name())
+        if stats.get("skipped"):
+            text += " " + tr("{k} empty values of B were skipped.").format(k=stats["skipped"])
         self.summary.setText(text)
         self.plugin.iface.messageBar().pushMessage(APP_NAME, text, Qgis.MessageLevel.Success, 8)
         return n
