@@ -299,9 +299,7 @@ class MigrateDialog(QDialog):
             return None
         from .report import write_html
 
-        write_html(self.result, path)
-        QDesktopServices.openUrl(QUrl.fromLocalFile(path))
-        return path
+        return self._write_report(write_html, path)
 
     def export_excel(self):
         if self.result is None:
@@ -311,7 +309,15 @@ class MigrateDialog(QDialog):
             return None
         from .report import write_excel
 
-        write_excel(self.result, path)
+        return self._write_report(write_excel, path)
+
+    def _write_report(self, write, path):
+        try:
+            write(self.result, path)
+        except OSError as e:
+            QMessageBox.warning(self, APP_NAME, tr("The report could not be saved as {p}. If it is open in another "
+                                                   "program, close it and try again.").format(p=path) + f"\n{e}")
+            return None
         QDesktopServices.openUrl(QUrl.fromLocalFile(path))
         return path
 

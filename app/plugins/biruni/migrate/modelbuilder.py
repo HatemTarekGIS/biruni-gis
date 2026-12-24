@@ -15,6 +15,7 @@ output becomes a model input, so the rest of the model still runs). Nothing here
 import json
 import os
 import re
+import shutil
 import struct
 import zipfile
 from dataclasses import dataclass, field
@@ -24,6 +25,7 @@ from ..i18n import tr
 
 TOOLBOX_EXTENSIONS = (".atbx", ".tbx")
 MARKER = "biruni_arcgis_source"   # model variable naming the toolbox a model was imported from
+MARKER_MODEL = "biruni_arcgis_model"   # and the model's own name: two models may carry one title
 
 # toolbox label written in .tbx files -> arcpy toolbox alias
 TOOLBOX_ALIASES = {
@@ -1490,32 +1492,71 @@ def _safe_file_name(text):
 
 def save_model(conv, folder):
     """Write conv.algorithm as <folder>/<toolbox> - <model>.model3; an earlier import of the same model is
-    replaced, any other file with that name is kept (a number is added)."""
+    replaced, any other file with that name is kept (a number is added). An earlier file that differs from the new
+    one (fixed by hand, as the report asks) stays beside it as .bak, and the report says so."""
     os.makedirs(folder, exist_ok=True)
     stem = _safe_file_name(f"{os.path.splitext(os.path.basename(conv.toolbox))[0]} - {conv.title}")
     path, n = os.path.join(folder, stem + ".model3"), 2
     while os.path.exists(path):
         try:
             with open(path, encoding="utf-8", errors="replace") as f:
-                ours = MARKER in f.read() and os.path.abspath(conv.toolbox) in _model_source(path)
+                ours = MARKER in f.read() and _same_model(path, conv)
         except OSError:
             ours = False
         if ours:
             break
         path, n = os.path.join(folder, f"{stem} ({n}).model3"), n + 1
-    if not conv.algorithm.toFile(path):
-        raise OSError(tr("could not write {p}").format(p=path))
+    conv.algorithm.setVariables(dict(conv.algorithm.variables() or {}, **{MARKER_MODEL: conv.model}))
+    tmp = path + ".tmp"
+    try:
+        if not conv.algorithm.toFile(tmp):
+            raise OSError(tr("could not write {p}").format(p=path))
+        if os.path.exists(path) and _content(path) != _content(tmp):
+            kept, k = path + ".bak", 2
+            while os.path.exists(kept):
+                kept, k = f"{path}.{k}.bak", k + 1
+            shutil.copy2(path, kept)
+            conv.warnings.append(tr("The model that was there differs from this import (it may have been edited "
+                                    "by hand). It is kept as {p}.").format(p=kept))
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
     conv.file = path
     return path
 
 
-def _model_source(path):
+def try_save(conv, folder):
+    """save_model; a model that could not be written is reported in its place, not as a crash."""
+    try:
+        save_model(conv, folder)
+        return True
+    except OSError as e:
+        conv.error = tr("The model was not saved in {p}: {e}").format(p=folder, e=e)
+        return False
+
+
+def _load(path):
     from qgis.core import QgsProcessingModelAlgorithm
 
     m = QgsProcessingModelAlgorithm()
-    if not m.fromFile(path):
-        return ""
-    return os.path.abspath(str((m.variables() or {}).get(MARKER) or ""))
+    return m if m.fromFile(path) else None
+
+
+def _same_model(path, conv):
+    """The model file is an earlier import of this model of this toolbox."""
+    m = _load(path)
+    if m is None:
+        return False
+    v = m.variables() or {}
+    # an import of an older version names only the toolbox: the file name already says which model
+    return (os.path.abspath(str(v.get(MARKER) or "")) == os.path.abspath(conv.toolbox)
+            and str(v.get(MARKER_MODEL) or conv.model) == conv.model)
+
+
+def _content(path):
+    m = _load(path)
+    return None if m is None else m.toVariant()
 
 
 def refresh_models():
@@ -1534,7 +1575,7 @@ def convert_toolbox(path, folder=None, save=True):
     for info in box.models:
         conv = convert_model(info, path, group=tr("Imported from ArcGIS") + " - " + box.title)
         if save and conv.algorithm is not None:
-            save_model(conv, folder or models_folder())
+            try_save(conv, folder or models_folder())
         out.append(conv)
     if save and folder is None:
         refresh_models()
