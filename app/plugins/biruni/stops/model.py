@@ -24,6 +24,7 @@ from qgis.PyQt.QtCore import QBuffer, QByteArray, QDateTime, QIODevice, QObject,
 from qgis.PyQt.QtGui import QImage
 
 from ..i18n import tr
+from ..safe_write import write_small
 
 PROJECT, USER = "project", "user"
 SCOPES = (PROJECT, USER)
@@ -35,6 +36,15 @@ FORMAT = 1
 
 DEFAULTS = {"fly": True, "fly_ms": 700, "tour_pause": 4, "jump_keys": "alt", "keep_scale": False,
             "remember_layers": True, "scope": PROJECT, "place_names": True}
+
+
+def _parsed(text):
+    """The object in ``text``, None when it is not one."""
+    try:
+        data = json.loads(text)
+    except (ValueError, RecursionError):
+        return None
+    return data if isinstance(data, dict) else None
 
 
 def setting(name):
@@ -421,18 +431,22 @@ def apply_layers(snapshot, project=None):
     """Show the layers of a snapshot (by id, else by source, else by name) and hide the others. Does nothing when
     none of them is in this project (they were deleted, or it is another project). Returns how many were found."""
     project = project or QgsProject.instance()
-    nodes = project.layerTreeRoot().findLayers()
-    ids = {d.get("id") for d in snapshot}
-    sources = {os.path.normcase(d.get("source") or "") for d in snapshot} - {""}
-    names = {d.get("name") for d in snapshot} - {None, ""}
-    match = []
-    for node in nodes:
-        lyr = node.layer()
-        if lyr is None:
-            continue
-        hit = lyr.id() in ids or os.path.normcase(lyr.source()) in sources or lyr.name() in names
-        match.append((node, hit))
-    found = sum(1 for _n, hit in match if hit)
+    nodes = [n for n in project.layerTreeRoot().findLayers() if n.layer() is not None]
+    keys = (lambda lyr: lyr.id(), lambda lyr: os.path.normcase(lyr.source()), lambda lyr: lyr.name())
+    fields = (lambda d: d.get("id"), lambda d: os.path.normcase(d.get("source") or ""), lambda d: d.get("name"))
+    taken, waiting = set(), list(snapshot)
+    for key, field in zip(keys, fields):     # all ids first: one entry never takes another entry's own layer
+        unmatched = []
+        for d in waiting:
+            want = field(d)
+            hit = next((i for i, n in enumerate(nodes) if i not in taken and want and key(n.layer()) == want), None)
+            if hit is None:
+                unmatched.append(d)
+            else:
+                taken.add(hit)
+        waiting = unmatched
+    match = [(node, i in taken) for i, node in enumerate(nodes)]
+    found = len(taken)
     if not found:
         return 0
     for node, hit in match:
@@ -459,6 +473,7 @@ class StopsStore(QObject):
         self._cache = {PROJECT: None, USER: None}
         self._busy = 0
         self._jobs = []
+        self._said = set()            # problems with the user file that were already reported
         for scope in SCOPES:
             m = self.manager(scope)
             m.bookmarkAdded.connect(self._external)
@@ -498,26 +513,58 @@ class StopsStore(QObject):
     def extras(self, scope):
         data = self._cache[scope]
         if data is None:
-            text = ""
+            keep = True
             if scope == PROJECT:
                 text, _ok = self.project.readEntry(ENTRY_SCOPE, ENTRY_KEY, "")
-            elif os.path.exists(self.user_file):
-                try:
-                    with open(self.user_file, encoding="utf-8") as f:
-                        text = f.read()
-                except OSError:
-                    text = ""
-            try:
-                data = json.loads(text) if text else {}
-            except ValueError:
-                data = {}
-            if not isinstance(data, dict):
-                data = {}
+                data = _parsed(text) or {}
+            else:
+                data, keep = self._read_user_file()
             data.setdefault("format", FORMAT)
             data.setdefault("order", [])
             data.setdefault("stops", {})
-            self._cache[scope] = data
+            if keep:
+                self._cache[scope] = data
         return data
+
+    def _read_user_file(self):
+        """(data, True), or ({}, False) when the file is there but cannot be read or set aside: nothing may be
+        written over it then, and it is read again the next time."""
+        if not os.path.exists(self.user_file):
+            return {}, True
+        try:
+            with open(self.user_file, "rb") as f:
+                raw = f.read()
+        except OSError:
+            self._say("read", tr("The saved views of all projects could not be read (the file may be open in another "
+                                 "program). Nothing was changed. Try again in a moment."))
+            return {}, False
+        self._said.discard("read")
+        try:
+            data = _parsed(raw.decode("utf-8"))
+        except UnicodeDecodeError:
+            data = None
+        if data is not None or not raw:
+            return data or {}, True
+        aside = f"{self.user_file}.damaged-{_dt.datetime.now():%Y%m%d-%H%M%S}"
+        try:
+            os.replace(self.user_file, aside)
+        except OSError:
+            self._say("read", tr("The saved views of all projects could not be read (the file may be open in another "
+                                 "program). Nothing was changed. Try again in a moment."))
+            return {}, False
+        self._say("damaged", tr("The file of the saved views of all projects was damaged. It was kept as {name} and "
+                                "a new one was started.").format(name=os.path.basename(aside)))
+        return {}, True
+
+    def _say(self, kind, text):
+        """A problem with the user file, once until it is over."""
+        if kind in self._said:
+            return
+        self._said.add(kind)
+        try:
+            self.iface.messageBar().pushWarning(tr("Saved Views"), text)
+        except (AttributeError, RuntimeError):
+            pass
 
     def _write(self, scope):
         """Store the extras of a scope; extras whose bookmark is gone are dropped (with their map theme)."""
@@ -533,15 +580,14 @@ class StopsStore(QObject):
         text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
         if scope == PROJECT:
             self.project.writeEntry(ENTRY_SCOPE, ENTRY_KEY, text)
-        else:
+        elif self._cache[scope] is data:      # not when the file there could not be read
             try:
                 os.makedirs(os.path.dirname(self.user_file), exist_ok=True)
-                tmp = self.user_file + ".tmp"
-                with open(tmp, "w", encoding="utf-8") as f:
-                    f.write(text)
-                os.replace(tmp, self.user_file)
-            except OSError:
-                pass
+                write_small(self.user_file, text)
+                self._said.discard("write")
+            except OSError as e:
+                self._say("write", tr("The saved views of all projects could not be saved: {error}").format(
+                    error=e.strerror or str(e)))
 
     # ---- reading ------------------------------------------------------------------------------------------------
     def _stop(self, scope, b):

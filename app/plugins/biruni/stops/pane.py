@@ -93,8 +93,12 @@ class StopsPane(QDockWidget):
         self._note_timer.setSingleShot(True)
         self._note_timer.setInterval(700)
         self._note_timer.timeout.connect(self._save_note)
+        self._note_for = None         # the view the note in the box was typed for
         self._build()
         self.store.changed.connect(self._refresh_timer.start)
+        self.store.project.writeProject.connect(self._flush_note)
+        self.store.project.aboutToBeCleared.connect(self._flush_note)
+        self.store.project.cleared.connect(self._forget_undo)
         self.refresh()
 
     def _tokens(self):
@@ -271,7 +275,7 @@ class StopsPane(QDockWidget):
         self.note = QPlainTextEdit()
         self.note.setPlaceholderText(tr("Note - shown when you hover the saved view and as the caption of the tour"))
         self.note.setFixedHeight(58)
-        self.note.textChanged.connect(lambda: None if self._loading else self._note_timer.start())
+        self.note.textChanged.connect(self._note_typed)
         c.addWidget(self.note)
         self.layers = QCheckBox(tr("Also show the layers that were on"))
         self.layers.setToolTip(tr("Going to the saved view switches the layers (and their styles) back to how they were when it was saved - a map theme of the project."))
@@ -430,6 +434,9 @@ class StopsPane(QDockWidget):
 
     def _selection(self):
         ids = self.list.selected_ids()
+        moved = self._note_for is not None and ids != [self._note_for]
+        if moved:
+            self._flush_note()
         self.card.setVisible(len(ids) == 1)
         self.multi.setVisible(len(ids) > 1)
         if len(ids) > 1:
@@ -445,8 +452,9 @@ class StopsPane(QDockWidget):
             if not self.name.hasFocus():
                 self.name.setText(s.name)
             self._fill_groups(self.group, s.group)
-            if not self.note.hasFocus():
+            if moved or not self.note.hasFocus():
                 self.note.setPlainText(s.note)
+                self._note_for = None
             for b in self.swatches:
                 b.setChecked((b._colour or "").lower() == (s.color or "").lower())
             self.layers.setChecked(s.remembers_layers())
@@ -480,8 +488,22 @@ class StopsPane(QDockWidget):
             if s and s.group != g:
                 self.store.update(sid, group=g)
 
+    def _note_typed(self):
+        if not self._loading:
+            self._note_for = self.current_id()
+            self._note_timer.start()
+
+    def _flush_note(self, *_):
+        if self._note_timer.isActive():
+            self._note_timer.stop()
+            self._save_note()
+
+    def hideEvent(self, event):  # noqa: N802
+        self._flush_note()
+        super().hideEvent(event)
+
     def _save_note(self):
-        sid = self.current_id()
+        sid = self._note_for
         if sid:
             s = self.store.get(sid)
             text = self.note.toPlainText().strip()
@@ -577,6 +599,14 @@ class StopsPane(QDockWidget):
         self.undo_bar.show()
         self._undo_timer.start(12000)
 
+    def _forget_undo(self):
+        """A deleted view of the project that was closed must not come back into the next one."""
+        self._note_timer.stop()
+        self._note_for = None
+        self._undo = [s for s in self._undo or [] if s["scope"] == USER] or None
+        if not self._undo:
+            self.undo_bar.hide()
+
     def undo(self):
         if not self._undo:
             return
@@ -663,10 +693,15 @@ class StopsPane(QDockWidget):
             self.store.set_group(ids, name.strip())
 
     def shutdown(self):
-        try:
-            self.store.changed.disconnect(self._refresh_timer.start)
-        except (TypeError, RuntimeError):
-            pass
+        self._flush_note()
+        for signal, slot in ((self.store.changed, self._refresh_timer.start),
+                             (self.store.project.writeProject, self._flush_note),
+                             (self.store.project.aboutToBeCleared, self._flush_note),
+                             (self.store.project.cleared, self._forget_undo)):
+            try:
+                signal.disconnect(slot)
+            except (TypeError, RuntimeError):
+                pass
 
 
 _PANES = {}
