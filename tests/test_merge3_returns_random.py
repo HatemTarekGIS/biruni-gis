@@ -259,8 +259,10 @@ class World:
                         self.here[slot]["remark"] = v.get("remark")
                         self.agreed.setdefault(slot, {})["remark"] = v.get("remark")
             elif choice == OURS:
-                self.refused = {slot: v["remark"] for slot, v in self.there.items()
-                                if v.get("remark") and (slot in self.at_plan or slot not in self.sent)}
+                # (a feature that was not here to be shown keeps the refusal it had before)
+                self.refused = {**(self.refused or {}),
+                                **{slot: v["remark"] for slot, v in self.there.items()
+                                   if v.get("remark") and (slot in self.at_plan or slot not in self.sent)}}
                 for slot, v in self.there.items():
                     if v.get("remark") and slot in self.agreed and (slot in self.at_plan or slot not in self.sent):
                         self.agreed[slot]["remark"] = v["remark"]
