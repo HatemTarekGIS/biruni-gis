@@ -18,7 +18,7 @@ DIRECT = Qt.FindChildOption.FindDirectChildrenOnly
 def dual_view(table):
     view = table.findChild(QObject, "mMainView", DIRECT)
     if view and view.inherits("QgsDualView"):
-        return sip.cast(view, QgsDualView)
+        return safe.cast(view, QgsDualView)
 
 
 def host(table):

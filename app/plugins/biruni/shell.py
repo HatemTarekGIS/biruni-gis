@@ -13,6 +13,7 @@ from .ribbon import Ribbon, RibbonBar
 from .menus import table
 from .menus.host import host_for
 from .menus.specs import shell as shell_menus
+from .ui_kit import safe
 
 ENGINE_BARS_KEY = "biruni/classic-toolbars"      # the engine toolbars that were visible: unload shows them again
 # Biruni has one interface since 0.5.5; what the old switches left in the settings is forgotten
@@ -223,7 +224,7 @@ class Shell(QObject):
         for w in self.mw.findChildren(QWidget):
             if w.metaObject().className() != "QgsLocatorResultsView" or w.parentWidget() is None:
                 continue
-            fw = sip.cast(w.parentWidget(), QgsFloatingWidget)
+            fw = safe.cast(w.parentWidget(), QgsFloatingWidget)
             if below:
                 fw.setAnchorPoint(A.TopRight if is_rtl() else A.TopLeft)
                 fw.setAnchorWidgetPoint(A.BottomRight if is_rtl() else A.BottomLeft)

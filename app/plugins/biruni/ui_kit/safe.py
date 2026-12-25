@@ -3,7 +3,7 @@ import inspect
 
 from qgis.core import QgsProject
 from qgis.PyQt import sip
-from qgis.PyQt.QtCore import QObject, QTimer
+from qgis.PyQt.QtCore import QObject, Qt, QTimer
 
 
 def layer(lid):
@@ -16,14 +16,49 @@ def layer(lid):
         return None
 
 
+TETHER = "biruniTether"
+_ATTRIBUTE = "_biruni_tether"
+_casts = []         # [(tether, class, the cast)]: held until the engine deletes the object
+
+
+def cast(obj, cls, always=False):
+    """``sip.cast`` for an object that the engine made and may delete.
+
+    A cast is a second Python object for one engine object. When it is dropped, sip forgets the object: the first one
+    stays "alive" for ever, in every part of the program that holds it, and the next call on it ends the program
+    (0.8.0 did, after its strip was put in the engine's coordinate dialog). So a cast is held here until the object is
+    gone, and is given again when it is asked for again. The cast itself is never marked as deleted; it carries a
+    small child of the object, which is, and ``alive`` asks that child."""
+    if isinstance(obj, cls) and not always:         # ``always``: for the test
+        return obj
+    if not isinstance(obj, QObject):
+        return sip.cast(obj, cls)
+    _casts[:] = [entry for entry in _casts if not sip.isdeleted(entry[0])]
+    tether = obj.findChild(QObject, TETHER, Qt.FindChildOption.FindDirectChildrenOnly)
+    if tether is None:
+        tether = QObject(obj)
+        tether.setObjectName(TETHER)
+    out = next((c for t, k, c in _casts if t is tether and k is cls), None)
+    if out is None:
+        out = sip.cast(obj, cls)
+        _casts.append((tether, cls, out))
+    setattr(obj, _ATTRIBUTE, tether)
+    setattr(out, _ATTRIBUTE, tether)
+    return out
+
+
 def alive(obj):
-    """True when ``obj`` is not None and its C++ side still exists."""
+    """True when ``obj`` is not None and its C++ side still exists. Use it, not ``sip.isdeleted``, for what the engine
+    made (see ``cast``)."""
     if obj is None:
         return False
     try:
-        return not sip.isdeleted(obj)
+        if sip.isdeleted(obj):
+            return False
     except TypeError:
         return True
+    tether = getattr(obj, "__dict__", {}).get(_ATTRIBUTE)
+    return tether is None or not sip.isdeleted(tether)
 
 
 def _is_bound(slot):
