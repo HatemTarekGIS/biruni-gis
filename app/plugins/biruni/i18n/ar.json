@@ -7393,7 +7393,7 @@
  "Room errors": "أخطاء الغرفة",
  "the shape: common corner moved two ways ({n} node)": "الشكل: رُكن مشترك حُرِّك في اتجاهين ({n} رأس)",
  "the shape: {n} common corners moved two ways": "الشكل: {n} أركان مشتركة حُرِّكت في اتجاهين",
- "{n} photos waiting": "{n} صور منتظرة",
+ "{n} photos waiting": "الصور المنتظرة: {n}",
  "Private browsing is on: closing this page will erase waiting photos. Open the link in a normal browser tab.": "التصفح الخفي مفعّل: إغلاق هذه الصفحة سيمحو الصور المنتظرة. افتح الرابط في لسان تصفح عادي.",
  "{n} arrived as preview, original waiting for Wi-Fi": "{n} وصلت مصغّرة، الأصل بانتظار الواي فاي",
  "Direct link blocked by the mobile network - sending encrypted previews over the relays; full originals wait for Wi-Fi.": "الشبكة تمنع الاتصال المباشر - تُرسل نسخ مصغّرة مشفّرة عبر خوادم الترحيل، وتبقى الصور الأصلية بانتظار الواي فاي.",
