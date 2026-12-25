@@ -7,7 +7,7 @@ import logging
 import os
 
 from qgis.PyQt import sip
-from qgis.PyQt.QtCore import QEventLoop, Qt
+from qgis.PyQt.QtCore import QEventLoop, QObject, Qt, QTimer
 from qgis.PyQt.QtWidgets import QApplication, QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget
 
 from ...i18n import tr
@@ -160,6 +160,70 @@ def wait_closed(dialog):
     dialog.finished.connect(loop.quit)
     dialog.destroyed.connect(loop.quit)
     loop.exec()
+
+
+# ---- what goes wrong later ----------------------------------------------------------------------------------------------
+LATE = ("no_relay", "offline", "p2pfail", "door", "connect")
+
+
+class Late(QObject):
+    """Listens to the status line of an old panel after its way started: a relay that cannot be reached, or a viewer
+    who could not connect, is said there long after the runner returned. ``tell(reason)``; ``tell("")`` when it works
+    again or was stopped."""
+
+    def __init__(self, label, running, tell):
+        super().__init__(label)
+        self.label, self.running, self.tell = label, running, tell
+        self.viewer_failed = False           # one viewer's failure is not undone by the next viewer's arrival
+        self.soon = QTimer(self)             # one look after the panel has finished writing
+        self.soon.setSingleShot(True)
+        self.soon.setInterval(0)
+        self.soon.timeout.connect(self.look)
+        self.real = label.setText
+        self.had = label.__dict__.get("setText")
+        label.setText = self.heard
+        self.soon.start()
+
+    def heard(self, text):
+        self.real(text)
+        try:
+            if failures.reason_of(text) == "p2pfail":
+                self.viewer_failed = True
+            self.soon.start()
+        except Exception:  # noqa: BLE001 - the panel's own line is never broken
+            _log.exception("sharing: the panel's line could not be read")
+
+    def look(self):
+        try:
+            if not self.running():
+                self.viewer_failed = False
+                self.tell("")
+                return
+            reason = failures.reason_of(self.label.text())
+            if reason not in LATE:
+                reason = "p2pfail" if self.viewer_failed else ""
+            self.tell(reason)
+        except Exception:  # noqa: BLE001 - a slot called by Qt
+            _log.exception("sharing: a later failure was not told")
+
+    def stop(self):
+        if sip.isdeleted(self):
+            return
+        self.soon.stop()
+        if not sip.isdeleted(self.label):
+            if self.had is None:
+                self.label.__dict__.pop("setText", None)
+            else:
+                self.label.setText = self.had
+        self.deleteLater()
+
+
+def follow(label, running):
+    """-> Outcome.watch of a way whose failures show on ``label`` while ``running()``."""
+    def watch(tell):
+        return Late(label, running, tell).stop
+
+    return watch
 
 
 # ---- the blocks of the receipt ------------------------------------------------------------------------------------------

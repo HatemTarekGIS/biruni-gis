@@ -7,7 +7,8 @@ import re
 
 from ...i18n import tr
 
-PENDING = ("opened", "waiting", "join_later", "preparing", "drawing", "need_room", "in_room", "paused")
+PENDING = ("opened", "waiting", "join_later", "preparing", "drawing", "need_room", "in_room", "paused",
+           "drive_folder")      # drive_folder: the room is open, only its folder in Google Drive is missing
 
 # (the owner's whole English sentence, reason). A "{...}" in a sentence stands for any text.
 # Old and reworded sentences are both here (reword.TABLE).
@@ -21,6 +22,8 @@ SIGNALS = (
     ("The tunnel token is not right. Copy the command Cloudflare shows again and paste it.", "own_setup"),
     ("Write the tunnel's address, for example photos.mydomain.com.", "own_setup"),
     ("Sharing could not start: {e}", "connect"),
+    ("The bridge stopped ({e}). Press Stop, then «Start receiving photos».", "connect"),
+    ("The connection stopped ({e}). Press Stop, then «Start receiving photos».", "connect"),
     ("A viewer's network did not allow a direct link. They can try another network or Wi-Fi.", "p2pfail"),
     ("A viewer's network did not allow a direct link. Send a map link instead; it opens on every network.", "p2pfail"),
     ("The map is larger than {n} MB. Choose fewer layers or columns.", "too_large"),

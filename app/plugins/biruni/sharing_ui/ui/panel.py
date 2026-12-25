@@ -6,7 +6,7 @@ import logging
 
 from qgis.PyQt.QtCore import QEvent, Qt, QTimer
 from qgis.PyQt.QtGui import QFontMetrics, QKeySequence, QShortcut
-from qgis.PyQt.QtWidgets import QHBoxLayout, QWidget
+from qgis.PyQt.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from ...i18n import tr
 from ...ui_kit.dock import KitDock, open_beside
@@ -14,10 +14,12 @@ from ...ui_kit.safe import alive
 from ...ui_kit.qss import kit_qss
 from ...ui_kit import tokens as tk
 from ...widgets import rtl_labels
-from .. import registry, ribbon_mode, run_command, set_ribbon_mode, words
+from .. import choose, counted, registry, ribbon_mode, run_command, set_ribbon_mode, words
+from .. import facts as factsmod
+from ..ways import failures
 from ..model import DOORS
-from .door_page import ICONS, DoorPage, Label, LineRow, Page, focus_chain, is_rtl, link
-from .plan_card import PlanCard
+from .door_page import ICONS, DoorPage, Label, LineRow, Page, clear, focus_chain, is_rtl, link
+from .plan_card import PlanCard, banner
 from .receipt_card import ReceiptCard
 from .shared_now import LIVE, ItemList, Lister, SharedNow
 
@@ -125,6 +127,8 @@ class SharingDock(KitDock):
         self._history = []                 # [(name, argument)], the page shown is the last
         self.advanced = {}                 # door -> "Advanced" left open
         self._receipt = None
+        self.late = None                   # (plan, reason, sentence, next plan) of a way that failed after it worked
+        self._unwatch = None
         self._ready = False
         super().__init__(plugin, NAME, tr("Share"), "share", "", parent)
         self._ready = True
@@ -140,6 +144,12 @@ class SharingDock(KitDock):
         line.addWidget(self.back_button)
         line.addStretch(1)
         self.add(self.back_line)
+        self.late_box = QWidget()
+        self.late_col = QVBoxLayout(self.late_box)
+        self.late_col.setContentsMargins(0, 0, 0, 0)
+        self.late_col.setSpacing(6)
+        self.late_box.hide()
+        self.add(self.late_box)
         self.holder = QWidget()
         self.holder_line = QHBoxLayout(self.holder)
         self.holder_line.setContentsMargins(0, 0, 0, 0)
@@ -167,6 +177,7 @@ class SharingDock(KitDock):
         if not self._closed:
             self.poll.stop()
             self.lister.stop_timer()
+            self.forget_way()
             self._drop_page()
             docks = getattr(self.plugin, "docks", None)
             if isinstance(docks, list) and self in docks:
@@ -278,6 +289,81 @@ class SharingDock(KitDock):
         if self._history:
             self._show()
 
+    # -- what goes wrong after a way worked -------------------------------------------------------------------------
+    def follow(self, plan, watch):
+        """Outcome.watch of the way that just worked (None: it has nothing that can fail later)."""
+        self.forget_way()
+        if watch is None:
+            return
+        try:
+            self._unwatch = watch(lambda reason, plan=plan: self.way_failed(plan, reason))
+        except Exception:  # noqa: BLE001 - the receipt is shown either way
+            _log.exception("sharing: the way cannot be followed")
+
+    def forget_way(self):
+        unwatch, self._unwatch = self._unwatch, None
+        if unwatch is not None:
+            try:
+                unwatch()
+            except RuntimeError:
+                pass
+        if self.late is not None:
+            self.late = None
+            self._draw_late()
+
+    def way_failed(self, plan, reason):
+        """A way that had worked failed later: its sentence and the next way, on whatever page is shown. ``reason``
+        "": it works again."""
+        if self._closed or (self.late[1] if self.late else "") == (reason or ""):
+            return
+        if not reason:
+            self.late = None
+            self._draw_late()
+            return
+        nxt = None
+        try:
+            if reason not in failures.PENDING:
+                nxt = choose.after_failure(plan, plan.way, reason, factsmod.quick(self.plugin))
+        except Exception:  # noqa: BLE001
+            _log.exception("sharing: no next way")
+        sentence = failures.sentence(reason)
+        self.late = (plan, reason, sentence, nxt)
+        self._draw_late()
+        if self.visibleRegion().isEmpty():          # the panel is closed or behind another: say it above the map
+            self.plugin.iface.messageBar().pushWarning(tr("Share"), sentence)
+
+    def _draw_late(self):
+        if not alive(self.late_box):
+            return
+        clear(self.late_col)
+        if self.late is None:
+            self.late_box.hide()
+            return
+        _plan, _reason, sentence, nxt = self.late
+        self.late_col.addWidget(banner("danger", sentence))
+        if nxt is not None:
+            row = LineRow("next", tr("Try another way: {way}").format(way=registry.way(nxt.way).title))
+            row.picked.connect(self._take_late)
+            self.late_col.addWidget(row)
+        rtl_labels(self.late_box)
+        self.late_box.show()
+        self.order_focus()
+
+    def _take_late(self, _key):
+        late = self.late
+        if late is None or late[3] is None:
+            return
+        nxt = late[3]
+        self.forget_way()
+        self.navigate("home")
+        self.navigate("door", registry.purpose(nxt.purpose).door)
+        self.navigate("plan", nxt.purpose)
+        page = self.page
+        page.override = nxt
+        page._read()
+        page.render()
+        self.order_focus(top=True)
+
     def refresh_page(self):
         if isinstance(self.page, PlanCard):
             self.page.refresh()
@@ -293,6 +379,8 @@ class SharingDock(KitDock):
         chain = []
         if self.back_line.isVisibleTo(self.root):
             chain.append(self.back_button)
+        if self.late is not None:
+            chain += focus_chain(self.late_box)
         chain += focus_chain(self.page)
         if self.page.footer is not None:
             chain += focus_chain(self.page.footer)
@@ -321,6 +409,7 @@ class SharingDock(KitDock):
         self.lister.stop(key, action, parent=self)
 
     def _items_changed(self):
+        counted(self.lister.items)
         if self.page is not None and alive(self.page):
             self.page.items_changed()
             rtl_labels(self.page)

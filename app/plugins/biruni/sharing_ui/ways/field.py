@@ -2,7 +2,7 @@
 from ...i18n import tr
 from .. import words
 from ..model import ANYWHERE
-from . import CodeBlock, answers, confirm, done, heard, no, remember, run_command, run_way, window
+from . import CodeBlock, answers, confirm, done, follow, heard, no, remember, run_command, run_way, window
 from . import failures
 
 WAYS = ("fp_keep", "fp_bridge", "fp_local", "fleet_start", "gps_bridge", "qfield", "phone_beside",
@@ -37,11 +37,17 @@ def _receiving(dock, way):
     if dock.server is None:
         return no(way, _why_not_started(dock, mode))
     if dock._qr_url:
-        return done(way, _code_of(dock))
+        return _followed(done(way, _code_of(dock)), dock)
     reason = failures.reason_of(dock.state.text())
     if reason == "unknown":
         reason = {"local": "no_network", "own": "preparing"}.get(mode, "connect")
     return no(way, reason)
+
+
+def _followed(outcome, dock):
+    """The same outcome, told later what the panel says goes wrong."""
+    outcome.watch = follow(dock.state, lambda: dock.server is not None)
+    return outcome
 
 
 def _photos(plugin, parent, plan, who):
@@ -87,7 +93,7 @@ def _fleet(plugin, parent, plan, who):
     with answers(dock, "_ask", said):
         ok = dock.start_tracking()
     if ok:
-        return done(plan.way, _code_of(fp) if fp._qr_url else None)
+        return _followed(done(plan.way, _code_of(fp) if fp._qr_url else None), fp)
     if False in said:
         return no(plan.way, "cancelled")
     return no(plan.way, _why_not_started(fp, fp.mode.currentData()))

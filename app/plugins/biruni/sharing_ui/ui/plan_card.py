@@ -56,6 +56,8 @@ class PlanCard(Page):
         self.prefer = ""
         self.override = None            # the plan offered after a failure
         self.failure = ""               # the sentence shown after a way did not work
+        self.failure_kind = "danger"    # "info"/"warning": something is open or on its way, not a failure
+        self.extra = None               # what a way that is not finished gave to show (a room's code)
         self.next_plan = None
         self.who_text = ""
         self.others_open = False
@@ -121,6 +123,9 @@ class PlanCard(Page):
         self._seen = (self.plan, self.facts.personal_columns, self.facts.personal_layers)
         if self.who_edit is not None and alive(self.who_edit):
             self.who_text = self.who_edit.text()
+        if self.extra is not None and alive(self.extra):
+            self.body_col.removeWidget(self.extra)
+            self.extra.setParent(None)        # kept: clear() would delete it
         clear(self.body_col)
         clear(self.footer_col)
         self.who_edit = None
@@ -129,7 +134,10 @@ class PlanCard(Page):
         col = self.body_col
         col.addWidget(Label(purpose.title, "Heading"))
         if self.failure:
-            col.addWidget(banner("danger", self.failure))
+            col.addWidget(banner(self.failure_kind, self.failure))
+            if self.extra is not None and alive(self.extra):
+                col.addWidget(self.extra)
+                self.extra.show()
             if self.next_plan is not None:
                 other = registry.way(self.next_plan.way)
                 row = LineRow("next", tr("Try another way: {way}").format(way=other.title))
@@ -252,6 +260,7 @@ class PlanCard(Page):
 
     def _take(self, wid):
         self.prefer, self.override, self.failure, self.next_plan = wid, None, "", None
+        self.extra = None
         self.others_open = self.asking = False
         self._read()
         self.render()
@@ -259,6 +268,7 @@ class PlanCard(Page):
 
     def _take_next(self, _key):
         self.override, self.failure, self.next_plan = self.next_plan, "", None
+        self.extra = None
         self.others_open = self.asking = False
         self._read()
         self.render()
@@ -307,6 +317,8 @@ class PlanCard(Page):
         who = self.who_edit.text().strip() if self.who_edit is not None else ""
         self.who_text = who
         started = time.time()
+        self.dock.forget_way()
+        self.extra = None
         try:
             name = f"{__package__.rsplit('.', 1)[0]}.ways.{registry.door_of_way(plan.way)}"
             module = importlib.import_module(name)
@@ -323,12 +335,14 @@ class PlanCard(Page):
             return
         self.busy = self.asking = False
         if outcome.ok:
+            self.dock.follow(plan, outcome.watch)
             self.dock.show_receipt(plan, outcome, started)
         elif outcome.reason == "cancelled":
             self._read()
             self.render()
             self.dock.order_focus()
         else:
+            self.extra = outcome.widget
             self._did_not_work(plan, factsmod.quick(self.plugin), outcome.reason,
                                outcome.message or self._sentence(outcome.reason))
 
@@ -345,11 +359,16 @@ class PlanCard(Page):
     def _did_not_work(self, plan, facts, reason, sentence):
         self.busy = self.asking = False
         self.failure = sentence
+        self.next_plan = None
         try:
-            self.next_plan = choose.after_failure(plan, plan.way, reason, facts)
+            from ..ways import failures
+
+            pending = reason in failures.PENDING           # not a failure of the way: no other way is offered
+            self.failure_kind = ("warning" if reason == "drive_folder" else "info") if pending else "danger"
+            if not pending:
+                self.next_plan = choose.after_failure(plan, plan.way, reason, facts)
         except Exception:  # noqa: BLE001
             _log.exception("sharing: no next way")
-            self.next_plan = None
         self._read()
         self.render()
         self.dock.order_focus(top=True)

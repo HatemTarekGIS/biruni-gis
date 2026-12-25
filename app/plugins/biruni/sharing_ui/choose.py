@@ -64,6 +64,9 @@ def after_failure(plan_, failed_way, reason, facts):
     purpose = registry.purpose(plan_.purpose)
     if failed_way not in purpose.ways:
         return None
+    if failed_way in ("fp_keep", "fp_bridge") and reason in ("no_relay", "offline", "door"):
+        # the other way through the internet would fail the same way: only the same Wi-Fi is left
+        return _make(purpose, "fp_local", facts) if "fp_local" in purpose.ways else None
     for wid in purpose.ways[purpose.ways.index(failed_way) + 1:]:
         if _holds(registry.way(wid), facts):
             return _make(purpose, wid, facts, words.ask_unlocked_file() if wid == "web_file" else "")

@@ -6,8 +6,8 @@ from qgis.PyQt.QtWidgets import QDialog, QInputDialog, QVBoxLayout, QWidget
 
 from ...i18n import tr
 from .. import note, registry
-from . import (CodeBlock, Commands, PressButton, done, failures, heard, no, remember, run_command, run_way, wait_closed,
-               watched, window)
+from . import (CodeBlock, Commands, PressButton, done, failures, follow, heard, no, remember, run_command, run_way,
+               wait_closed, watched, window)
 
 WAYS = ("pub_drive", "pub_file", "web_file", "live_view", "dash_publish", "dash_live", "dash_make",
         "sales_page", "delivery_list",)
@@ -77,13 +77,19 @@ def _live_block(dock):
     return CodeBlock(dock.qr.pixmap(), ((tr("Copy link"), dock, "_copy"),))
 
 
+def _live_done(way, dock):
+    outcome = done(way, _live_block(dock))
+    outcome.watch = follow(dock.state, lambda: dock.share is not None)
+    return outcome
+
+
 def _live(plugin, parent, plan, who):
     from ...live_share import dock as live
     from ...live_share.gate import APPROVE
 
     dock = live.open_dock(plugin)
     if dock.share is not None:                  # running as the user set it: shown, nothing changed
-        return done(plan.way, _live_block(dock))
+        return _live_done(plan.way, dock)
     # the door always begins with "only the people I let in" for one day; the panel's saved choice stays as it was
     for box, value in ((dock.entry, APPROVE), (dock.time, live.DAY)):
         box.blockSignals(True)
@@ -93,7 +99,7 @@ def _live(plugin, parent, plan, who):
     if dock.share is None:
         reason = failures.reason_of(dock.state.text())
         return no(plan.way, "connect" if reason == "unknown" else reason)
-    return done(plan.way, _live_block(dock))
+    return _live_done(plan.way, dock)
 
 
 def _pick_dashboard(plugin, parent):

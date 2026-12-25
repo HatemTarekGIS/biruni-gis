@@ -87,6 +87,7 @@ class Outcome:
     reason: str = ""              # a key of ways/failures.py
     ledger_id: str = ""
     widget: object = None         # the QR / link block for the receipt
+    watch: object = None          # watch(tell) -> stop(): tell(reason) when it fails later, tell("") when it works again
 
 
 @dataclass(frozen=True)
