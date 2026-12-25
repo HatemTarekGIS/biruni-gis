@@ -263,7 +263,9 @@ def _build(source, scan, store, feedback):
                         extra[name] = v
                         with_value[name] += 1
                         was = asked_before.get(name)
-                        if was is None or not isinstance(key, str) or values.canon(was.get(key)) != values.canon(v):
+                        deleted_here = ours is None and base is not None     # no cell to offer it for
+                        if not deleted_here and (was is None or not isinstance(key, str)
+                                                 or values.canon(was.get(key)) != values.canon(v)):
                             changed_since[name] += 1
             ready = getattr(source, "ready", None)        # merge3.waiting: the questions are already known
             merged = ready[key] if ready is not None else core.merge_feature(base, ours, theirs, schema,

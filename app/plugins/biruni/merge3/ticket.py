@@ -351,28 +351,33 @@ def settle(ticket, run_id, ops, columns=()):
     ("cell", n, uid, main fid, column, value, is it a column of the main file), ("gone", n, uid, born)."""
     seen = []
     pending = {}
+    backs = {}          # per table: a column's name here now -> its name in the ticket (renamed since the copy)
     for op in ops:
         kind, n, uid = op[0], op[1], op[2]
         if kind == "gone":
             seen.append((n, uid, None, None, True, op[3], None, None))
             continue
         was = pending.get((n, uid)) or ticket.current(n, uid)
+        if n not in backs:
+            backs[n] = {now: orig for orig, _copy, now, how in ticket.columns(n) if how == "renamed"}
+        back = backs[n]
         if kind == "cell":
             if was is None:
                 continue
             main_fid, copy_fid, born, image, base = was
             if image is None:
                 continue
-            image = State(image.g, dict(image.a, **{op[4]: op[5]}))
+            name = back.get(op[4], op[4])
+            image = State(image.g, dict(image.a, **{name: op[5]}))
             if base is not None and op[6]:     # a refused column is nothing the main file holds
-                base = State(base.g, dict(base.a, **{op[4]: op[5]}))
+                base = State(base.g, dict(base.a, **{name: op[5]}))
         else:
             main_fid, copy_fid, born, image, base = op[3], op[4], op[5], op[6], op[7]
             names = op[8]
             if names is not None and was is not None and was[3] is not None and was[4] is not None:
                 taken_image, taken_base = image, base
                 image, base = was[3].copy(), was[4].copy()
-                for name in names:
+                for name in (back.get(x, x) for x in names):
                     if not name:
                         image.g, base.g = taken_image.g, taken_base.g
                         continue

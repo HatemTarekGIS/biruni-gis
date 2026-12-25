@@ -217,7 +217,8 @@ class World:
                 asked.add((s, "*"))
         offered = False
         if self.column_there and not self.column_here:
-            values = {s: v["remark"] for s, v in self.there.items() if v.get("remark")}
+            values = {s: v["remark"] for s, v in self.there.items()      # a feature deleted here has no cell
+                      if v.get("remark") and not (s in self.sent and s not in self.here)}
             offered = any(self.refused is None or self.refused.get(s) != v for s, v in values.items())
             if offered:
                 asked.add(("column", "remark"))
@@ -242,6 +243,10 @@ class World:
                 for slot, v in self.there.items():
                     if v.get("remark") and slot in self.agreed:
                         self.agreed[slot]["remark"] = v["remark"]
+            else:           # offered again and left: the latest word is "later", an earlier refusal is over
+                self.refused = None
+                for v in self.agreed.values():
+                    v.pop("remark", None)
             return
         value = self.waiting[key]
         if choice is None:
