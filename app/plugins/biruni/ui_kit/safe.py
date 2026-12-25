@@ -61,6 +61,16 @@ def alive(obj):
     return tether is None or not sip.isdeleted(tether)
 
 
+def given(symbol):
+    """``symbol`` was just given to a renderer that is already in use (``setSymbol``, ``updateCategorySymbol``, ...):
+    the renderer owns it, and the Python name may not be used any more.
+
+    Python keeps the name of every symbol a renderer was ever given for as long as the renderer lives, also of those
+    that the renderer has deleted since. A new symbol at the same address is then read as the old kind: after many
+    changes of a polygon layer the symbol of a point layer came as a fill, and its size could not be changed."""
+    sip.setdeleted(symbol)
+
+
 def _is_bound(slot):
     return inspect.ismethod(slot) or type(slot).__name__ == "pyqtBoundSignal"
 

@@ -19,6 +19,7 @@ from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QColor, QFont, QFontDatabase
 
 from ..i18n import tr
+from ..ui_kit.safe import given
 
 BACKUP_KEY = "biruni/theme-backup"
 THEME_KEY = "biruni/theme"
@@ -327,7 +328,9 @@ def _recolour_renderer(layer, spec, theme):
                 rest = iter([c for c in palette if c not in SEMANTIC_COLOURS.values()] or palette)
                 cols = [SEMANTIC_COLOURS[m] if m else next(rest, "#DDDDDD") for m in meant]
         for i, _cat in enumerate(cats):
-            r.updateCategorySymbol(i, _class_symbol(layer, spec, i, cols[i], theme))
+            sym = _class_symbol(layer, spec, i, cols[i], theme)
+            r.updateCategorySymbol(i, sym)
+            given(sym)
         layer.setRenderer(r)
         return "categorized"
     if isinstance(r, QgsGraduatedSymbolRenderer):
@@ -339,6 +342,7 @@ def _recolour_renderer(layer, spec, theme):
             if theme == "bw" and layer.geometryType() == Qgis.GeometryType.Polygon:
                 sym = _fill(cols[i], "#000000", spec["outline_w"])
             r.updateRangeSymbol(i, sym)
+            given(sym)
         layer.setRenderer(r)
         return "graduated"
     if isinstance(r, QgsRuleBasedRenderer):
@@ -346,7 +350,9 @@ def _recolour_renderer(layer, spec, theme):
         rules = [x for x in r.rootRule().descendants() if x.symbol() is not None]
         cols = safe_qualitative(len(rules)) if spec["qualitative"] else ["#000000"] * len(rules)
         for i, rule in enumerate(rules):
-            rule.setSymbol(_class_symbol(layer, spec, i, cols[i], theme))
+            sym = _class_symbol(layer, spec, i, cols[i], theme)
+            rule.setSymbol(sym)
+            given(sym)
         layer.setRenderer(r)
         return "rules"
     layer.setRenderer(QgsSingleSymbolRenderer(_single_symbol(layer, spec, theme)))

@@ -23,6 +23,7 @@ from qgis.PyQt.QtXml import QDomDocument
 
 from .. import metres, row_count
 from ..i18n import format_number, tr
+from ..ui_kit.safe import given
 from . import themes
 
 BACKUP_KEY = "biruni/thematic-backup"
@@ -600,6 +601,7 @@ def _value_alpha(layer, field, options):
         sym.symbolLayer(0).setDataDefinedProperty(
             prop_key, QgsProperty.fromExpression(f"set_color_part(@symbol_color, 'alpha', {alpha})"))
         r.updateRangeSymbol(i, sym)
+        given(sym)
     return msg + " " + tr("Features with a low {f} fade out.").format(f=second)
 
 

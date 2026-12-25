@@ -21,6 +21,7 @@ from qgis.PyQt.QtCore import QRectF
 from qgis.PyQt.QtGui import QColor, QFont
 
 from ..i18n import tr
+from ..ui_kit.safe import given
 from . import sources, themes
 
 PT_TO_MM = 25.4 / 72.0
@@ -764,12 +765,14 @@ def _fix_colours(layout, f):
                 sym = cat.symbol().clone()
                 sym.setColor(QColor(cols[i]))
                 r.updateCategorySymbol(i, sym)
+                given(sym)
         elif isinstance(r, QgsRuleBasedRenderer):
             rules = [x for x in r.rootRule().descendants() if x.symbol() is not None]
             for col, rule in zip(themes.safe_qualitative(len(rules)), rules):
                 sym = rule.symbol().clone()
                 sym.setColor(QColor(col))
                 rule.setSymbol(sym)
+                given(sym)
         lyr.setRenderer(r)
         lyr.triggerRepaint()
         return tr("«{l}» recoloured with a colour-blind safe palette.").format(l=lyr.name())

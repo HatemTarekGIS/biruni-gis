@@ -4,6 +4,7 @@
 - **Three doors on the ribbon:** Field and Phone, My Colleagues, Client or Public. Each asks what you want to do and shows, before anything leaves, how it goes, what the other side does and who can open it.
 - **What Is Shared Now.** One list of what of yours is shared or open, with a button to stop it. The status bar counts what is open.
 - **Nothing you had is gone.** The old buttons are in the arrow beside each door. Every old command, panel and code works as before.
+- **Repair:** after many colour changes of one layer, a change of size or colour in another layer was at times not applied.
 
 ### Good to know
 - **To bring the old buttons back to the ribbon:** Settings › The office and its data › Sharing buttons.
@@ -19,6 +20,7 @@
 - **ثلاثة أبواب في الشريط:** الميدان والهاتف، زملائي، عميل أو الجمهور. يسألك كل باب عمّا تريد أن تفعل، ويعرض قبل أن يخرج أي شيء كيف يتم ذلك، وما المطلوب من الطرف الآخر، ومن يستطيع فتحه.
 - **ما يُشارَك الآن.** قائمة واحدة بما تشاركه أو تفتحه، ولكلٍّ زر لإيقافه. ويعدّ شريط الحالة المفتوح منها.
 - **لم يُحذف شيء مما كان.** الأزرار القديمة في السهم بجانب كل باب، وكل الأوامر واللوحات والرموز القديمة تعمل كما كانت.
+- **إصلاح:** بعد تغيير لون طبقة مرات كثيرة، كان تغيير الحجم أو اللون في طبقة أخرى لا يُنفَّذ أحياناً.
 
 ### يحسن أن تعرف
 - **لإعادة الأزرار القديمة إلى الشريط:** الإعدادات ‹ المكتب وبياناته ‹ أزرار المشاركة.

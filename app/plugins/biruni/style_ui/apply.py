@@ -11,6 +11,7 @@ from qgis.core import (Qgis, QgsCategorizedSymbolRenderer, QgsFillSymbol, QgsGra
 from qgis.PyQt.QtGui import QColor
 
 from ..i18n import tr
+from ..ui_kit.safe import given
 from . import classes, sets
 
 MAX_SHOWN = 50
@@ -265,6 +266,7 @@ def _put(renderer, holder, i, symbol):
         renderer.updateCategorySymbol(i, symbol)
     else:
         renderer.updateRangeSymbol(i, symbol)
+    given(symbol)
 
 
 def restyle(layer, look, kind=None, parts=None):
@@ -370,6 +372,7 @@ def set_color(layer, look, color):
     look.color = color
     _fill_with(sym, color, look)
     r.setSymbol(sym)
+    given(sym)
     return True
 
 
@@ -403,6 +406,7 @@ def set_row_color(layer, i, color, look):
     sym = cats[i].symbol().clone()
     _fill_with(sym, color, look)
     r.updateCategorySymbol(i, sym)
+    given(sym)
 
 
 def move_row(layer, src, dst):

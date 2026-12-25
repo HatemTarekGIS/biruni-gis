@@ -91,6 +91,26 @@ for kind in ("point", "line"):
     apply.restyle(layer, got)
     check(sizes(layer) == before, f"{kind}: writing what was read changes nothing: {before} -> {sizes(layer)}")
 
+# ---- many colour changes of one layer leave nothing behind: a later symbol is never read as another kind --------
+import gc  # noqa: E402
+
+from qgis.core import QgsGraduatedSymbolRenderer, QgsMarkerSymbol, QgsRendererRange, QgsSymbol  # noqa: E402
+
+busy = add(testing.make_layer("polygon", 5))
+apply.single(busy, apply.Look())         # a renderer made in Python: its names live as long as the layer has it
+wrong = 0
+for turn in range(40):
+    for i in range(30):
+        apply.set_color(busy, apply.Look(), "#%06x" % (turn * 1000 + i))
+    fresh = QgsGraduatedSymbolRenderer("a", [
+        QgsRendererRange(k, k + 1, QgsMarkerSymbol.createSimple({}), str(k)) for k in range(30)])
+    copies = fresh.ranges()              # symbols that the engine makes: Python sees them here for the first time
+    wrong += sum(not isinstance(r.symbol(), QgsMarkerSymbol) for r in copies)
+check(wrong == 0, f"a point symbol is read as a point symbol after 1200 changes of a polygon layer ({wrong} wrong)")
+left = [o for o in gc.get_objects() if isinstance(o, QgsSymbol)]
+check(len(left) < 200, f"no old symbols are kept ({len(left)})")
+del left, fresh, copies
+
 # ---- L30-04: edited values are counted again --------------------------------------------------------------------
 jobs = add(QgsVectorLayer("Point?crs=EPSG:4326&field=status:string&field=v:double", "jobs", "memory"))
 feats = []
