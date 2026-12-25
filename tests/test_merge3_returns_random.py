@@ -284,7 +284,8 @@ class World:
                     if self.column_here:
                         self.here[s]["remark"] = value.get("remark")
                 self.agreed[s] = dict(value)
-                if not self.column_here:        # no cell to hold it: nothing is agreed about it
+                if not self.column_here and choice == THEIRS:   # put back without a cell: nothing is agreed about it
+                    # (kept deleted: the whole feature of the copy was turned down, this value with it)
                     self.agreed[s].pop("remark", None)
         else:
             if choice == THEIRS and s in self.here:
