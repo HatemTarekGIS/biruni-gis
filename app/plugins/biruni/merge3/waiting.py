@@ -269,6 +269,7 @@ class WaitingSource(planning.Source):
         self.fid_of = fid_of                # (data or cell) -> fid now, -1 gone, None not certain
         self.ready, self.meta, self._states, self.moot = {}, {}, {}, []
         self.gone_cells = set()             # (wait id, i) of a waiting column whose feature is not here any more
+        self.rename = {}                    # {a column's name when a question was kept: its name here now}
         self.new_columns = []
         self.sent = list(main.schema.fields)
 
@@ -294,13 +295,38 @@ class WaitingSource(planning.Source):
                  for _w, _r, d in self.items if d["kind"] == "column" for c in d["cells"]]
         now = self.main.get([f for f in wanted + [c[2] for c in cells] if f is not None and f >= 0])
         at = 0
-        for wid, _run, data in self.items:
+        for wid, _run, stored in self.items:
+            data = self._now(stored)          # ``stored`` keeps the names the ticket knows
             if data["kind"] == "column":
-                self._column(wid, data, [(c, f, now.get(f)) for d, c, f in cells if d is data])
+                self._column(wid, data, [(c, f, now.get(f)) for d, c, f in cells if d is stored])
                 continue
             fid = wanted[at]
             at += 1
             self._row(wid, data, fid, None if fid is None else now.get(fid))
+
+    def _now(self, data):
+        """``data`` under the names of today."""
+        back = self.rename
+        if not back:
+            return data
+        def state(s):
+            return None if s is None else State(s.g, {back.get(k, k): v for k, v in s.a.items()})
+        out = dict(data)
+        for key in ("base", "ours", "theirs", "state", "held"):
+            if key in out:
+                out[key] = state(out[key])
+        if "extra" in out:
+            out["extra"] = {back.get(k, k): v for k, v in out["extra"].items()}
+        if "questions" in out:
+            out["questions"] = [(q[0], q[1], back.get(q[2], q[2]), *q[3:]) for q in out["questions"]]
+        if "name" in out:
+            out["name"] = back.get(out["name"], out["name"])
+        return out
+
+    def _lost(self, state, ours=None):
+        """A column of a kept value that is not here any more, under this name or a known new one."""
+        return state is not None and any(k not in self.main.names and k not in {c.name for c in self.new_columns}
+                                         and not values.empty(v) for k, v in state.a.items())
 
     def _choices(self, name, value, offered):
         f = self.schema.field(name)
@@ -338,7 +364,11 @@ class WaitingSource(planning.Source):
             if ours is None:
                 if theirs is None or (whole and value is None and was is not None):
                     continue                  # gone here as the copy asked: nothing is left to answer
-                questions = [core.question(model.GONE_HERE, "", data["base"], None, theirs, qid=core.FEATURE_ID)]
+                if self._lost(theirs):        # it cannot be put back whole: kept until the copy is brought again
+                    questions = [core.question(model.UNREADABLE, "", None, None, theirs, (OURS,), note="column gone",
+                                               qid=core.FEATURE_ID)]
+                else:
+                    questions = [core.question(model.GONE_HERE, "", data["base"], None, theirs, qid=core.FEATURE_ID)]
                 break
             if whole:
                 if value is None:
@@ -420,9 +450,10 @@ def wid_run(items, wid):
     return next(r for w, r, _d in items if w == wid)
 
 
-def build(main, items, label, fid_of, spool_dir):
+def build(main, items, label, fid_of, spool_dir, rename=None):
     """-> (Plan, [wait ids that need no answer any more])."""
     source = WaitingSource(main, items, label, fid_of)
+    source.rename = rename or {}
     out = planning.build(source, spool_dir)
     return out, source.moot
 
@@ -441,10 +472,10 @@ def _decided(plan):
         item = {"wid": wid, "run": run_id, "data": data, "answered": [], "left": [], "writes": [], "choices": {},
                 "column": None, "moot": wid in source.moot, "cells": [],
                 "gone": {i for w, i in source.gone_cells if w == wid},
-                "here": data["kind"] == "column" and data["name"] in source.main.names}
+                "here": data["kind"] == "column" and source.rename.get(data["name"], data["name"]) in source.main.names}
         out[wid] = item
         if data["kind"] == "column":
-            name = data["name"]
+            name = source.rename.get(data["name"], data["name"])
             if name in column_choice:
                 item["column"] = column_choice[name]
                 if item["column"] is None:

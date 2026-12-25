@@ -49,6 +49,7 @@ class World:
         self.column_there = False
         self.refused = None                               # {slot: value} of the column refused
         self.waiting = {}                                 # {(slot, column): value that waits}
+        self.maybe, self.at_plan = set(), set(range(COUNT))
         self.column_waits = None                          # {slot: value} of the column that waits
         self.just_renamed = False                         # until a return has seen the new name
         self.next = COUNT
@@ -117,7 +118,7 @@ class World:
                 self.ident[new] = self.ident.get(slot, slot)
             elif act == "delete" and len(self.deleted_there) < 2 and slot in self.sent \
                     and self.there[slot] == self.agreed.get(slot) and (slot, "*") not in self.waiting \
-                    and self.ident.get(slot, slot) not in {self.ident[b] for b in self.born}:   # pasted+deleted: asked
+                    and slot not in self.ident and slot not in self.ident.values():     # pasted or copied from: asked
                 # only a row the colleague never changed: its deletion is then judged by what happened here
                 self.in_file(self.copy, slot, lambda lyr, f: lyr.DeleteFeature(f.GetFID()))
                 del self.there[slot]
@@ -186,6 +187,8 @@ class World:
     def expect_return(self):
         """What the oracle expects: (the set of questions, what happens by itself)."""
         asked = set()
+        self.maybe = set()      # deleted in the copy; here an empty cell stands against a value refused earlier
+        self.at_plan = set(self.here)
         for s in sorted(self.there):
             if s in self.born:
                 continue
@@ -214,7 +217,11 @@ class World:
                 continue
             if s not in self.here:
                 self.sent.discard(s)
-            elif all(self.here[s].get(k) == self.agreed[s].get(k) for k in self.followed()):
+            elif "remark" in self.followed() and self.here[s].get("remark") is None and self.agreed[s].get("remark") \
+                    and all(self.here[s].get(k) == self.agreed[s].get(k) for k in ("owner", "kind")):
+                self.maybe.add((s, "*"))     # asking and deleting are both right
+            elif all(self.here[s].get(k) == self.agreed[s].get(k) for k in self.followed()
+                     if k != "remark" or self.here[s].get(k) is not None):      # an empty new cell is no change
                 del self.here[s]
                 self.sent.discard(s)
             else:
@@ -231,7 +238,15 @@ class World:
     def followed(self):
         """A column that is not here (yet) has no say about a deleted or a kept feature."""
         # a column only this side has (the copy never had it) is nothing the copy can speak about
-        return ("owner", "kind", "remark") if self.column_here and self.column_there else ("owner", "kind")
+        # (GeoJSON keeps no column without a value: once the last one is gone the copy says nothing about it)
+        return ("owner", "kind", "remark") if self.column_here and self.column_there and self.copy_has("remark") \
+            else ("owner", "kind")
+
+    def copy_has(self, name):
+        ds = ogr.Open(self.copy)
+        found = ds.GetLayer(0).GetLayerDefn().GetFieldIndex(name) >= 0
+        ds = None
+        return found
 
     def settle(self, key, choice):
         """One question answered (``choice`` None: left)."""
@@ -244,9 +259,10 @@ class World:
                         self.here[slot]["remark"] = v.get("remark")
                         self.agreed.setdefault(slot, {})["remark"] = v.get("remark")
             elif choice == OURS:
-                self.refused = {slot: v["remark"] for slot, v in self.there.items() if v.get("remark")}
+                self.refused = {slot: v["remark"] for slot, v in self.there.items()
+                                if v.get("remark") and (slot in self.at_plan or slot not in self.sent)}
                 for slot, v in self.there.items():
-                    if v.get("remark") and slot in self.agreed and (slot in self.here or slot not in self.sent):
+                    if v.get("remark") and slot in self.agreed and (slot in self.at_plan or slot not in self.sent):
                         self.agreed[slot]["remark"] = v["remark"]
             else:           # offered again and left: the latest word is "later", an earlier refusal is over
                 self.refused = None
@@ -267,6 +283,8 @@ class World:
                     if self.column_here:
                         self.here[s]["remark"] = value.get("remark")
                 self.agreed[s] = dict(value)
+                if not self.column_here:        # no cell to hold it: nothing is agreed about it
+                    self.agreed[s].pop("remark", None)
         else:
             if choice == THEIRS and s in self.here:
                 self.here[s][k] = value
@@ -291,6 +309,10 @@ class World:
                 slot = (round(g2.GetX()) - 500000) // 10
                 name = "owner" if row.field == self.owner else row.field
                 got[(slot, name or "*")] = row
+        asked |= set(got) & self.maybe
+        for s, _k in self.maybe - set(got):
+            del self.here[s]
+            self.sent.discard(s)
         if not check_(self, set(got) == asked, f"{where}: asked {sorted(map(str, got))}, expected {sorted(map(str, asked))}; "
                       + str([(k, r.kind, r.base if k[1] != "*" else "", r.ours if k[1] != "*" else "",
                               getattr(r.theirs, 'a', r.theirs), getattr(r.base, 'a', r.base), self.agreed.get(k[0])) for k, r in got.items()

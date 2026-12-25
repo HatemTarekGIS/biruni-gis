@@ -582,9 +582,13 @@ class CopySource(plan.Source):
                         else:
                             state.a.pop(name, None)
             if self.found.get(uid) is None:  # deleted here: a column taken or refused had no cell for its value
-                for name in holds.columns | self.shift.refused:
-                    image.a.pop(name, None)
-                    agreed.a.pop(name, None)
+                was = self.image(uid)
+                for name in holds.columns | self.shift.refused:      # what was agreed before stays agreed
+                    for state, old in ((image, was), (agreed, base)):
+                        if old is not None and name in old.a:
+                            state.a[name] = old.a[name]
+                        else:
+                            state.a.pop(name, None)
             if uid in holds.turned_down:     # "not this one": asked again if it changes
                 copy_fid = self.entries[uid].copy_fid
             out.append((table_n, uid, self.found.get(uid), copy_fid, False, self.entries[uid].born, back(image),

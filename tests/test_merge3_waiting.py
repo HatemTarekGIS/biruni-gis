@@ -343,6 +343,25 @@ def a_renamed_column():
               and rows[1]["holder"] == "field edit", f"{ext}: and every later time ({kinds}, {rows[2]}, {rows[3]})")
 
 
+def renamed_while_a_question_waits():
+    for choice in (THEIRS, OURS):
+        p = file("rw_" + choice)
+        c = export(p)
+        edit_copy(c, put(1, "owner", "field"))
+        edit_copy(c, put(2, "owner", "field2"))
+        edit_copy(p, put(1, "owner", "office"))
+        edit_copy(p, remove(2))
+        bring(p, c)
+        edit_copy(p, rename("owner", "holder"))          # no return in between: the ticket does not know yet
+        later(p, {"FIELD": choice, "GONE_HERE": choice})
+        rows = main_rows(p)
+        check(rows[1]["holder"] == ("field" if choice == THEIRS else "office")
+              and (rows.get(2, {}).get("holder") == "field2") == (choice == THEIRS) and waiting(p) == 0,
+              f"{choice}: answered into the renamed column ({rows.get(1)}, {rows.get(2)}, {waiting(p)})")
+        kinds, _a = bring(p, c)
+        check(not kinds, f"{choice}: and not asked again ({kinds})")
+
+
 def a_renamed_column_that_cannot_be_told():
     p = file("r_no")
     c = export(p)
@@ -422,6 +441,6 @@ if __name__ == "__main__":
     for one in (a_value_that_waits, refused_is_remembered, other_columns_of_a_waiting_feature, a_new_feature_that_waits,
                 deletions_that_wait, a_column_that_waits, a_waiting_ticket_is_not_pruned, a_column_added_in_the_copy,
                 a_column_refused_first, the_same_column_on_both_sides, a_column_left_out_at_export, a_renamed_column,
-                a_renamed_column_that_cannot_be_told, pasted, pasted_and_the_original_deleted):
+                renamed_while_a_question_waits, a_renamed_column_that_cannot_be_told, pasted, pasted_and_the_original_deleted):
         section(one)
     done()

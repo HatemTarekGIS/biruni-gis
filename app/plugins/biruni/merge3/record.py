@@ -280,7 +280,8 @@ def waiting_plan(target, table, road, spool_dir):
         items.append((wid, run_id, data))
     try:
         where = _finder(main, road, table, diwan)
-        out, moot = waiting.build(main, items, "", where, spool_dir)
+        renamed = _renamed(target, road, table, ticket_id, main, diwan)
+        out, moot = waiting.build(main, items, "", where, spool_dir, renamed)
     finally:
         if diwan is not None:
             diwan.close()
@@ -289,6 +290,35 @@ def waiting_plan(target, table, road, spool_dir):
     if moot and out.open() == 0 and not out.patch().sets and not out.patch().adds:
         _finish_moot(target, road, table, out)
     return out
+
+
+def _renamed(target, road, table, ticket_id, main, diwan):
+    """{a name a kept question may use: the column's name now}: renames the ticket has learned and, for a Diwan
+    file, those it can tell from the values (merge3/columns.py), as a return would."""
+    from . import columns, ticket
+    from .roads import diwan_road
+
+    made = ticket.find(target, ticket_id) if ticket_id else None
+    if made is None:
+        return {}
+    try:
+        n, info = made.table(table)
+        if info is None:
+            return {}
+        history = made.columns(n)
+        final = {orig: now for orig, _copy, now, how in history if how == columns.RENAMED}
+        if road == "diwan":
+            shift = diwan_road.shift_of(made, n, info, {c: c for c in info["sent"]},
+                                        [model.Field(c, "str") for c in info["sent"]], main, diwan.ids(table), [],
+                                        lambda _name: False)
+            final.update({orig: now for now, orig in shift.renames.items()})
+        out = dict(final)
+        for orig, _copy, now, how in history:           # an earlier name of the same column
+            if how == columns.RENAMED and orig in final:
+                out[now] = final[orig]
+        return {old: now for old, now in out.items() if old not in main.names and now in main.names}
+    finally:
+        made.shut()
 
 
 def _finish_moot(target, road, table, plan):
