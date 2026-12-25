@@ -13491,5 +13491,18 @@
  "Excel (*.xlsx)": "Excel (*.xlsx)",
  "This copy is open in the window beside the map. Close that window first.": "Cette copie est ouverte dans la fenêtre à côté de la carte. Fermez d’abord cette fenêtre.",
  "a return taken back": "un retour annulé",
- "Left out, this format holds no files or pictures: {c}.": "Laissées de côté, ce format ne contient ni fichiers ni images : {c}."
+ "Left out, this format holds no files or pictures: {c}.": "Laissées de côté, ce format ne contient ni fichiers ni images : {c}.",
+ "The changes of this copy are still waiting in the layer. Save the edits or discard them, then bring it back again. Nothing was changed.": "Les modifications de cette copie attendent encore dans la couche. Enregistrez ou abandonnez les éditions, puis rapportez-la de nouveau. Rien n’a été modifié.",
+ "The record of an earlier return could not be written then; it is written now.": "Le journal d’un retour précédent n’avait pas pu être écrit ; il l’est maintenant.",
+ "The record of an earlier return could not be written yet. Close other programs that use the project folder, check the disk space and try again. Nothing was changed.": "Le journal d’un retour précédent n’a pas encore pu être écrit. Fermez les autres programmes qui utilisent le dossier du projet, vérifiez l’espace disque et réessayez. Rien n’a été modifié.",
+ "The file is in use by another program or cannot be written. Nothing was changed.": "Le fichier est utilisé par un autre programme ou ne peut pas être écrit. Rien n’a été modifié.",
+ "The changes are saved, but their record could not be written yet. It is completed the next time this copy is brought back.": "Les modifications sont enregistrées, mais leur journal n’a pas encore pu être écrit. Il sera complété au prochain retour de cette copie.",
+ "New features of this copy that were taken in before and are not added again: {n}.": "Nouvelles entités de cette copie déjà intégrées et non ajoutées de nouveau : {n}.",
+ "Not undone ({name}): the column {column} is not in the layer any more.": "Non annulé ({name}) : la colonne {column} n’est plus dans la couche.",
+ "Not undone ({name}): it was changed or deleted since, or other features look exactly like it, so it cannot be told apart.": "Non annulé ({name}) : il a été modifié ou supprimé depuis, ou d’autres entités sont exactement identiques ; impossible de le distinguer.",
+ "More features that cannot be undone: {n}.": "Autres entités impossibles à annuler : {n}.",
+ "The column {column} was added by that return: its values are emptied, the column stays.": "La colonne {column} a été ajoutée par ce retour : ses valeurs sont vidées, la colonne reste.",
+ "Partly undone: Undo takes what is left.": "Annulé en partie : Annuler reprend ce qui reste.",
+ "The changes are written, but their record could not be saved. It is completed the next time this copy is brought back.": "Les modifications sont écrites, mais leur journal n’a pas pu être enregistré. Il sera complété au prochain retour de cette copie.",
+ "The changes are written, but the history of the file could not be updated.": "Les modifications sont écrites, mais l’historique du fichier n’a pas pu être mis à jour."
 }

@@ -13491,5 +13491,18 @@
  "Excel (*.xlsx)": "Excel (*.xlsx)",
  "This copy is open in the window beside the map. Close that window first.": "Esta cópia está aberta na janela ao lado do mapa. Feche essa janela primeiro.",
  "a return taken back": "um retorno desfeito",
- "Left out, this format holds no files or pictures: {c}.": "Deixadas de fora, este formato não guarda arquivos nem imagens: {c}."
+ "Left out, this format holds no files or pictures: {c}.": "Deixadas de fora, este formato não guarda arquivos nem imagens: {c}.",
+ "The changes of this copy are still waiting in the layer. Save the edits or discard them, then bring it back again. Nothing was changed.": "As alterações desta cópia ainda aguardam na camada. Salve as edições ou descarte-as e traga a cópia de volta novamente. Nada foi alterado.",
+ "The record of an earlier return could not be written then; it is written now.": "O registro de um retorno anterior não pôde ser gravado na ocasião; agora foi gravado.",
+ "The record of an earlier return could not be written yet. Close other programs that use the project folder, check the disk space and try again. Nothing was changed.": "Ainda não foi possível gravar o registro de um retorno anterior. Feche outros programas que usam a pasta do projeto, verifique o espaço em disco e tente novamente. Nada foi alterado.",
+ "The file is in use by another program or cannot be written. Nothing was changed.": "O arquivo está em uso por outro programa ou não pode ser gravado. Nada foi alterado.",
+ "The changes are saved, but their record could not be written yet. It is completed the next time this copy is brought back.": "As alterações foram salvas, mas o registro ainda não pôde ser gravado. Ele será completado na próxima vez que esta cópia for trazida de volta.",
+ "New features of this copy that were taken in before and are not added again: {n}.": "Feições novas desta cópia que já foram incorporadas antes e não são adicionadas de novo: {n}.",
+ "Not undone ({name}): the column {column} is not in the layer any more.": "Não desfeito ({name}): a coluna {column} não está mais na camada.",
+ "Not undone ({name}): it was changed or deleted since, or other features look exactly like it, so it cannot be told apart.": "Não desfeito ({name}): foi alterado ou excluído depois, ou há outras feições exatamente iguais, portanto não é possível distingui-lo.",
+ "More features that cannot be undone: {n}.": "Outras feições que não podem ser desfeitas: {n}.",
+ "The column {column} was added by that return: its values are emptied, the column stays.": "A coluna {column} foi adicionada por aquele retorno: os valores são esvaziados e a coluna permanece.",
+ "Partly undone: Undo takes what is left.": "Desfeito em parte: Desfazer pega o que falta.",
+ "The changes are written, but their record could not be saved. It is completed the next time this copy is brought back.": "As alterações foram gravadas, mas o registro não pôde ser salvo. Ele será completado na próxima vez que esta cópia for trazida de volta.",
+ "The changes are written, but the history of the file could not be updated.": "As alterações foram gravadas, mas o histórico do arquivo não pôde ser atualizado."
 }
