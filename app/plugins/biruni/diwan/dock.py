@@ -21,6 +21,7 @@ from ..merge3 import doors, ticket
 from ..merge3.ui import mapview, words
 from ..merge3.ui.cards import QuestionList, said
 from ..merge3.ui.record import OutCopies
+from ..project_ui.base import iso
 from ..share.columns import marked, marks, set_marks
 from ..ui_kit import fmt
 from ..version import APP_NAME
@@ -254,18 +255,19 @@ class DiwanDock(QDockWidget):
             self.state.setText(tr("Choose a layer in the Layers panel."))
         elif path is None:
             self.state.setText(safe_shown(tr("The Diwan keeps GeoPackage layers. Save “{l}” to a GeoPackage first.").format(
-                l=lyr.name())))
+                l=iso(lyr.name()))))
         elif found is None:
-            self.state.setText(tr("“{f}” is an ordinary GeoPackage.").format(f=os.path.basename(path)))
+            self.state.setText(tr("“{f}” is an ordinary GeoPackage.").format(f=iso(os.path.basename(path))))
         else:
             with Diwan(path) as d:
                 n = len(d.ids(found[1]))
                 last = d.changes(found[1], limit=1)
-            text = tr("“{l}” is kept in a Diwan: {n} features with their history.").format(l=lyr.name(), n=n)
+            text = tr("“{l}” is kept in a Diwan: {n} features with their history.").format(
+                l=iso(lyr.name()), n=n)
             if last:
                 text += " " + tr("Last change: {t}, {how}.").format(t=local_time(last[0]["at"]),
                                                                     how=how_words(last[0]["how"]))
-            self.state.setText(text)
+            self.state.setText(safe_shown(text))
             live.watch(lyr)
         self.enable_btn.setVisible(path is not None and found is None)
         self._fill_branches(found)

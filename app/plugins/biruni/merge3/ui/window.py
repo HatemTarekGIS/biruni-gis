@@ -18,6 +18,7 @@ Jobs and their limits: comparing = ``build`` (the caller's; cancellable); counti
 A plan is used by one thread at a time: while a job holds it, nothing in the window touches it."""
 import logging
 import math
+import os
 import threading
 
 from qgis.core import QgsCoordinateReferenceSystem, QgsFeedback, QgsUnitTypes, Qgis
@@ -29,6 +30,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QFrame, QGridLayout, QHBoxLayout,
 from ... import widgets
 from ...i18n import tr
 from ...project_ui.base import KitDialog, button, main_window, path_text
+from ...safe_text import shown as safe_shown
 from ...ui_kit import safe, tokens as tk
 from ...ui_kit.banner import Banner
 from ...ui_kit.dialogs import screen_room
@@ -821,7 +823,8 @@ class MergeWindow(KitDialog):
         text = [tr("Done. Changes written: {n}.").format(n=words.count(written))]
         backup = getattr(value, "backup", None)
         if backup:
-            text.append(tr("The file as it was is kept here: {path}").format(path=path_text(backup)))
+            text.append(tr("The file as it was is kept beside it: {f}.").format(f=words.fmt.isolate(os.path.basename(backup))))
+            self.banner.setToolTip(safe_shown(path_text(backup)))
         if self.facts.get("kept"):
             text.append(self.facts["kept"])
         if asks:
