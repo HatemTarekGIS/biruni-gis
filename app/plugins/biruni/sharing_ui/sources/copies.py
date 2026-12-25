@@ -14,7 +14,7 @@ from ...i18n import tr
 from ...safe_files import sqlite_uri
 from ..model import Item, StopResult
 from .base import Source, loaded, unreadable
-from .files import lines_of
+from .files import ledger_of, lines_of
 
 _log = logging.getLogger("biruni.sharing")
 
@@ -34,6 +34,17 @@ def mains():
         if source.lower().endswith(".gpkg"):
             out.setdefault(os.path.normcase(os.path.abspath(source)), source)
     return list(out.values())
+
+
+def out_now():
+    """The numbers of the copies kept beside the open project and its GeoPackages."""
+    out = set()
+    for box in {os.path.join(os.path.dirname(os.path.abspath(m)), FOLDER) for m in mains()}:
+        try:
+            out.update(n[:-7] for n in os.listdir(box) if n.endswith(".ticket"))
+        except OSError:
+            pass
+    return out
 
 
 def read_ticket(path):
@@ -61,6 +72,11 @@ class CopiesSource(Source):
     name = "copies"
 
     def items(self, plugin, ledger):
+        whom = {}
+        try:            # "for whom", when it was written in the sharing window and not in the copy's own question
+            whom = {r["ticket"]: r["who"] for r in ledger_of(ledger).lines() if r.get("ticket") and r["who"]}
+        except Exception:  # noqa: BLE001 - the rows are shown without the names
+            _log.exception("sharing: the list of what was shared could not be read")
         boxes = {}
         for main in mains():
             boxes.setdefault(os.path.join(os.path.dirname(os.path.abspath(main)), FOLDER), {})[
@@ -92,7 +108,7 @@ class CopiesSource(Source):
                 state = "back" if meta.get("state") == "back" else "out"
                 out.append(Item(
                     key=f"copies:{name[:-7]}", source=self.name, kind="copy",
-                    title=str(meta.get("copy") or "") or tr("Copy to edit"), who=str(meta.get("to") or ""),
+                    title=str(meta.get("copy") or "") or tr("Copy to edit"), who=str(meta.get("to") or "") or whom.get(name[:-7], ""),
                     since=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(made)) if made else "",
                     project=QgsProject.instance().fileName(), who_can="file", reach=state, more=more,
                     detail=lines_of(tr("Features sent: {n}").format(n=count), renamed,

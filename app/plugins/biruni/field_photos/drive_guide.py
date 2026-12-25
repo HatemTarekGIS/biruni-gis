@@ -117,7 +117,8 @@ class DriveGuide(QFrame):
             "office": (tr("Create the office folder the photos arrive in."), tr("Create the office folder in Google Drive")),
             "shared": (tr("Share the office folder with each field member's Google account as Editor: right-click it, "
                           "then Google Drive, then Share."), tr("Show folder")),
-            "bridge": (tr("Phones can send through Google Drive only with the Biruni bridge."), tr("Use the Biruni bridge")),
+            "bridge": (tr("Phones can send through Google Drive only with «Phone anywhere (recommended)»."),
+                       tr("Use «Phone anywhere»")),
         }[step]
 
     def later_set(self):

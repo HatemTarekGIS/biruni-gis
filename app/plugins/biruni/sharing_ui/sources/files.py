@@ -82,7 +82,11 @@ class FilesSource(Source):
     def items(self, plugin, ledger):
         ledger = ledger_of(ledger)
         rows = ledger.lines()
-        out = [self._item(r) for r in reversed(rows) if not r["ref"]]     # a line with a ref belongs to its own store
+        from .copies import out_now
+
+        listed = out_now() if any(r.get("ticket") for r in rows) else ()      # those rows say more: "copies" has them
+        out = [self._item(r) for r in reversed(rows)                 # a line with a ref belongs to its own store
+               if not r["ref"] and r.get("ticket") not in listed]
         if ledger.warning:
             out.append(unreadable(self))
         return out

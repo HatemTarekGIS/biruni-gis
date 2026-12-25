@@ -236,6 +236,9 @@ class Ledger:
                         clean = ""                    # an id with a hole in it is no id
                 v = clean
             out[k] = v[:_TEXT_MAX]
+        ticket = str(line.get("ticket") or "")          # not in FIELDS: lines written before have none
+        if re.fullmatch("[0-9a-f]{32}", ticket):
+            out["ticket"] = ticket                      # the number of a copy's record in ".sent", no secret
         return out
 
     def add(self, line):
@@ -252,6 +255,8 @@ class Ledger:
                 rows.remove(old)
                 for k in ("title", "who", "ref"):
                     row[k] = row[k] or old[k]
+                if old.get("ticket"):
+                    row.setdefault("ticket", old["ticket"])
                 row["id"] = old["id"]
             row["id"] = row["id"] or uuid.uuid4().hex
             row["since"] = row["since"] or _now()

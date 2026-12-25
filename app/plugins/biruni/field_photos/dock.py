@@ -2547,7 +2547,7 @@ class FieldPhotosDock(QDockWidget):
         if (_door.LAST.get("p/index.html") or {}).get("state") == "offline":
             self._say(tr("The phone page could not be checked (no internet): the link is shown without the check."),
                       "warn", 10)
-        self._status(tr("Connecting to the relays…"))
+        self._status(tr("Connecting to the internet…"))
 
     BRIDGE_TRIES = 10      # in an hour
     BRIDGE_WAIT_MS = 3000
@@ -3075,7 +3075,7 @@ class FieldPhotosDock(QDockWidget):
             if self._relays_up and not was:
                 self._status(tr("Ready. Scan the code with the phone's camera - it works on mobile data too."))
             elif not self._relays_up:
-                self._status(tr("Connecting to the relays…"))
+                self._status(tr("Connecting to the internet…"))
         elif t == "phone":
             self._status(tr("A phone is connected through the bridge's secure address.")
                          if ev.get("relay") and self.server.tunnel_host else

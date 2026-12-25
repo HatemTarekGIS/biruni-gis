@@ -8,6 +8,7 @@ import base64
 import hashlib
 import json
 import os
+import shutil
 import socket
 import sqlite3
 import sys
@@ -229,6 +230,36 @@ c = rows["copies"]
 check(len(c) == 21 and sorted({i.reach for i in c}) == ["back", "out"] and all(i.stop == "none" for i in c)
       and all(i.more == () for i in c), f"copies, without R4's window: {len(c)}")
 check("7" in c[0].detail and c[0].who.startswith("Sami"), f"a copy row: {c[0]}")
+
+# a copy with a record of its own stands once in the list, with the name written in the sharing window
+import biruni.sharing_ui as sharing_ui  # noqa: E402
+
+kept = c[0].key.split(":", 1)[1]
+box = next(os.path.join(os.path.dirname(os.path.abspath(m)), copies.FOLDER) for m in copies.mains()
+           if os.path.isfile(os.path.join(os.path.dirname(os.path.abspath(m)), copies.FOLDER, kept + ".ticket")))
+number = uuid.uuid4().hex
+shutil.copy(os.path.join(box, kept + ".ticket"), os.path.join(box, number + ".ticket"))
+con = sqlite3.connect(os.path.join(box, number + ".ticket"))
+con.execute("UPDATE r4_ticket SET value='' WHERE key='to'")
+con.commit()
+con.close()
+was = settings.value(LEDGER)
+sent = os.path.join(HOME, "sent copy.gpkg")
+with open(sent + ".diwan.json", "w", encoding="utf-8") as fh:
+    json.dump({"ticket": number}, fh)
+before = len(files.FilesSource().items(plugin, None))
+sharing_ui.note("copy", "sent copy.gpkg", path=sent)
+sharing_ui.note("copy", "sent copy.gpkg", path=sent, who="Mona")
+line = Ledger().lines()[-1]
+check(line.get("ticket") == number and line["who"] == "Mona", f"the line knows the copy's record: {line}")
+check(len(files.FilesSource().items(plugin, None)) == before, "and the list of files leaves it to the copies")
+row = [i for i in copies.CopiesSource().items(plugin, None) if i.key == "copies:" + number]
+check(len(row) == 1 and row[0].who == "Mona", f"which show it once, and for whom: {row}")
+os.remove(os.path.join(box, number + ".ticket"))
+check(len(files.FilesSource().items(plugin, None)) == before + 1, "without its record the line is back")
+sharing_ui.note("copy", "plain.gpkg", path=os.path.join(HOME, "plain.gpkg"))
+check("ticket" not in Ledger().lines()[-1], "a copy without a record has a line of its own")
+settings.setValue(LEDGER, was)
 sys.modules["biruni.commands"] = types.SimpleNamespace(CATALOG={copies.COMMAND: object()})
 c = copies.CopiesSource().items(plugin, None)
 check(c and c[0].more and c[0].more[0][0] == "returns", "with R4's window there is a way to it")

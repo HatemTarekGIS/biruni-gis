@@ -117,6 +117,33 @@ def old_menu(plugin, door, menu):
 
 
 # ---- the list -------------------------------------------------------------------------------------------------------
+def ticket_of(kind, path):
+    """The number of the record kept in ".sent" for a copy that left (merge3), "" when it has none."""
+    import io                       # ``open`` is this module's own function
+    import json
+
+    try:
+        if kind == "copy":
+            with io.open(path + ".diwan.json", encoding="utf-8") as fh:
+                said = json.load(fh)
+        elif kind == "qfield":
+            name = "biruni_field.json"
+            if os.path.isdir(path):
+                with io.open(os.path.join(path, name), encoding="utf-8") as fh:
+                    said = json.load(fh)
+            else:
+                import zipfile
+
+                with zipfile.ZipFile(path) as z:
+                    inside = next(n for n in z.namelist() if n.rsplit("/", 1)[-1] == name)
+                    said = json.loads(z.read(inside).decode("utf-8"))
+        else:
+            return ""
+        return str(said.get("ticket") or "")
+    except Exception:  # noqa: BLE001 - without it the copy has a line of its own
+        return ""
+
+
 def note(kind, title, *, who="", path="", ref="", project="", who_can="file"):
     """Add a line to "What is shared now" -> its id, "" when it was not kept. Never raises."""
     try:
@@ -127,7 +154,7 @@ def note(kind, title, *, who="", path="", ref="", project="", who_can="file"):
 
             project = QgsProject.instance().fileName()
         return Ledger().add({"kind": kind, "title": title, "who": who, "path": path, "ref": ref, "project": project,
-                             "who_can": who_can})
+                             "who_can": who_can, "ticket": ticket_of(kind, path)})
     except ValueError as e:
         _log.warning("sharing: a line was not kept: %s", e)      # the message never holds the value
     except Exception:  # noqa: BLE001 - the list is only a record
