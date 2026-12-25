@@ -81,7 +81,7 @@ class RunCard(QFrame):
 class RecordWindow(KitDialog):
     def __init__(self, plugin, target, apply=None, backend=None, facts=None, parent=None):
         super().__init__(plugin, "BiruniMergeRecord", tr("What came back"), "history",
-                         words.name(facts["name"]) if facts and facts.get("name") else "", parent, width=520)
+                         words.name(facts["name"]).replace("<", "‹") if facts and facts.get("name") else "", parent, width=520)
         if backend is None:
             from .. import record as backend
         self.target, self._apply, self.backend = target, apply, backend

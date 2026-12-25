@@ -155,6 +155,21 @@ def test_gone():
     win.close()
 
 
+def test_information():
+    base = fx.parcels(3)
+    ours = {k: v.copy() for k, v in base.items()}
+    theirs = {k: v.copy() for k, v in base.items()}
+    theirs[1] = fx.with_values(theirs[1], floors="many")
+    p = fx.make(base, ours, theirs)
+    win, writer = open_(p)
+    card = win.questions.cards()[0]
+    check(card.row.kind == model.UNREADABLE and not card.buttons, "what cannot be taken has no button")
+    check(p.open() == 1 and win.open_line.text() == "" and not win.apply_button.isEnabled(),
+          "and is not counted as waiting for a decision")
+    check(win.headline.text() == "Nothing needs your decision.", win.headline.text())
+    win.close()
+
+
 def test_move_sentence():
     p = fx.shape_group("en")
     win, _w = open_(p)
@@ -475,7 +490,7 @@ def test_no_closures():
         check(False, str(e))
 
 
-for test in (test_summary, test_decisions, test_failures, test_gone, test_move_sentence, test_degrees, test_tie,
+for test in (test_summary, test_decisions, test_failures, test_gone, test_information, test_move_sentence, test_degrees, test_tie,
              test_new_column_and_two_sided, test_big, test_build_and_jobs, test_layers, test_map, test_record,
              test_room_list, test_words, test_wide_texts, test_rtl_and_theme, test_no_closures):
     print("--", test.__name__, flush=True)

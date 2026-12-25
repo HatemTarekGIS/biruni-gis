@@ -300,7 +300,8 @@ class MergeWindow(KitDialog):
             parts.append(tr("From {name}").format(name=words.name(f["to"])))
         if f.get("sent") is not None:
             parts.append(tr("Features sent: {n}").format(n=words.count(f["sent"])))
-        return " · ".join(parts)
+        # the header shows a cut line in a tooltip, which would read "<...>" in a name as rich text
+        return words.directed(" · ".join(parts).replace("<", "‹"))
 
     # ---- layout ------------------------------------------------------------------------------------------------
     def _build_body(self):
@@ -610,7 +611,7 @@ class MergeWindow(KitDialog):
         asks = self.open_questions()
         _name, _lid, plan = self.plans[self.current]
         here = max(0, self.summary[self.current][1] - self.summary[self.current][2])
-        any_question = any(g.kind != model.NOT_IN_COPY for g in self._groups)
+        any_question = sum(g.count for g in self._groups if g.kind != model.NOT_IN_COPY) > self.summary[self.current][2]
         if here:
             self.headline.setText(tr("Needs your decision: {n}").format(n=words.count(here)))
         elif any_question:
