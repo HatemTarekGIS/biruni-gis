@@ -140,6 +140,10 @@ def write(target, run, plan, applied, patch=None, written=None):
     saved data (None: all of the patch)."""
     patch = plan.patch() if patch is None else patch
     payload = plan.waiting if isinstance(plan, Kept) else waiting.capture(plan)
+    if payload is not None and "deciding" in payload and not any(
+            i["answered"] or i["cells"] or i["column"] or i["moot"] for i in payload["deciding"].values()):
+        applied.waiting = None
+        return ""                             # nothing was answered: there is nothing to record
     run_id = uuid.uuid4().hex
     keep = (lambda k: True) if written is None else written.__contains__
     items = []
@@ -249,6 +253,11 @@ def waiting_tables(target):
 def waiting_plan(target, table, road, spool_dir):
     """-> plan.Plan of the questions that wait for ``table``, against the file as it is now; answered and applied
     like any return. One question row per feature at a time (the oldest first)."""
+    from . import apply
+    from . import Refused
+
+    if road == "qfield" and any(p.layer.id() == table for p in apply._Pending.held):
+        raise Refused("Save or discard the edits of the layer first, then answer the questions that wait.")
     con = _connect(target)
     try:
         rows = con.execute("SELECT id, run_id, data, grp, ident, ticket FROM diwan_merge_wait WHERE state IS NULL "

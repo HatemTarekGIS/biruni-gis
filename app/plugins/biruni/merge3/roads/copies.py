@@ -513,7 +513,8 @@ class CopySource(plan.Source):
     def _copied(self, holds):
         """The columns of the copy whose values are remembered: what was sent and followed, and the new columns that
         were taken or refused. A column still waiting is not remembered, so it is offered again."""
-        return {f.name for f in self.sent} | {f.name for f in self.new_columns if f.name in holds.columns}
+        kept = holds.columns | (self.shift.refused - holds.open_columns)     # a refusal is not forgotten
+        return {f.name for f in self.sent} | {f.name for f in self.new_columns if f.name in kept}
 
     def _row_of(self, n, copied):
         copy_fid, row = self.row(n)
@@ -580,6 +581,10 @@ class CopySource(plan.Source):
                             state.a[name] = old.a[name]
                         else:
                             state.a.pop(name, None)
+            if self.found.get(uid) is None:  # deleted here: a column taken now had no place to put its value
+                for name in holds.taken_columns:
+                    image.a.pop(name, None)
+                    agreed.a.pop(name, None)
             if uid in holds.turned_down:     # "not this one": asked again if it changes
                 copy_fid = self.entries[uid].copy_fid
             out.append((table_n, uid, self.found.get(uid), copy_fid, False, self.entries[uid].born, back(image),

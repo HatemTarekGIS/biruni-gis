@@ -195,6 +195,10 @@ class DiwanDock(QDockWidget):
         returns.setToolTip(tr("The copies that were brought back: who, when, what is still open, and Undo."))
         returns.clicked.connect(self.open_returns)
         v.addWidget(returns)
+        self.waiting_button = QPushButton()
+        self.waiting_button.clicked.connect(self.open_returns)
+        self.waiting_button.hide()
+        v.addWidget(self.waiting_button)
         self.out_copies = OutCopies()
         self.out_copies.forget.connect(self.forget_copy)
         self.out_copies.hide()
@@ -272,6 +276,7 @@ class DiwanDock(QDockWidget):
         self.enable_btn.setVisible(path is not None and found is None)
         self._fill_branches(found)
         self._fill_out(found)
+        self._fill_waiting(found)
         self._fill_versions()
         self._fill_deleted(found)
 
@@ -659,6 +664,19 @@ class DiwanDock(QDockWidget):
         except Exception:  # noqa: BLE001 - a slot
             _log.exception("merge3: the record could not be opened")
             QMessageBox.warning(self, APP_NAME, tr("The record could not be read."))
+
+    def _fill_waiting(self, found):
+        """How many questions of returned copies still wait, where the panel is read."""
+        try:
+            from ..merge3 import record
+
+            n = record.waiting_count(found[0]) if found is not None else 0
+        except Exception:  # noqa: BLE001 - a damaged record never breaks the panel
+            _log.warning("merge3: the waiting questions could not be counted", exc_info=True)
+            n = 0
+        self.waiting_button.setVisible(bool(n))
+        if n:
+            self.waiting_button.setText(tr("Waiting for your answer: {n}").format(n=fmt.count(n)))
 
     def _fill_out(self, found):
         try:

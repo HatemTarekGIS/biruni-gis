@@ -126,13 +126,17 @@ class RecordWindow(KitDialog):
         try:
             runs = list(self.backend.runs(self.target))
             rows = list(self.backend.questions(self.target))
+            waiting = list(getattr(self.backend, "waiting_tables", lambda _t: [])(self.target))
         except Exception:  # noqa: BLE001
             _log.exception("merge3: the record could not be read")
             self.stack.show_error(tr("The record could not be read."), False)
             return
-        if not runs and not rows:
+        self.answer_buttons = []
+        if not runs and not rows and not waiting:
             self.stack.show_empty("history", tr("Nothing has come back yet."))
             return
+        if waiting and self._apply is not None:
+            self._waiting_card(waiting)
         if rows:
             self.col.addWidget(plain(tr("Open questions: {n}").format(n=words.count(len(rows))), "Headline"))
             self.list = QuestionList()
@@ -150,6 +154,58 @@ class RecordWindow(KitDialog):
         self.col.addStretch(1)
         widgets.rtl_labels(self)
         self.stack.show_content()
+
+    def _waiting_card(self, waiting):
+        """What still waits for an answer, and the button that opens it (one per layer of a Diwan file: each is
+        written on its own; a project's layers are answered together)."""
+        card = QFrame()
+        card.setObjectName("Card")
+        col = QVBoxLayout(card)
+        col.setContentsMargins(12, 10, 12, 10)
+        col.setSpacing(6)
+        total = sum(n for _t, _r, n in waiting)
+        col.addWidget(plain(tr("Waiting for your answer: {n}").format(n=words.count(total)), "QuestionTitle"))
+        col.addWidget(plain(tr("They are kept until you answer them, and checked against the file as it is now."),
+                            "QuestionNote"))
+        if waiting[0][1] == "qfield":
+            groups = [(tr("Answer them"), [(t, r) for t, r, _n in waiting])]
+        elif len(waiting) == 1:
+            groups = [(tr("Answer them"), [waiting[0][:2]])]
+        else:
+            groups = [(tr("Answer those of {layer} ({n})").format(layer=words.name(t), n=words.count(n)), [(t, r)])
+                      for t, r, n in waiting]
+        for text, tables in groups:
+            row = QHBoxLayout()
+            b = _Answer(text, tables)
+            b.picked.connect(self.answer_waiting)
+            row.addWidget(b)
+            row.addStretch(1)
+            col.addLayout(row)
+            self.answer_buttons.append(b)
+        self.col.addWidget(card)
+
+    def answer_waiting(self, tables):
+        """Open the merge window on the questions that wait."""
+        try:
+            from . import open_window
+
+            build = _Waiting(self.backend, self.target, tables, tempfile.mkdtemp(prefix="biruni_merge_"),
+                             self.facts.get("name", ""))
+            self.child = open_window(self.plugin, tr("Questions that waited"), build, self._apply,
+                                     {"background": self.facts.get("background", False)})
+            self.child.applied.connect(self._answered)
+            applied = self.facts.get("applied")
+            if callable(applied):
+                self.child.applied.connect(applied)
+        except Exception:  # noqa: BLE001
+            _log.exception("merge3: the waiting questions could not be opened")
+            self.stack.show_error(tr("The questions could not be opened."), False)
+
+    def _answered(self, _result):
+        try:
+            self.load()
+        except RuntimeError:        # this window is gone
+            pass
 
     def _decided(self, qids, choice, _like, _min_move):
         try:
@@ -184,6 +240,43 @@ class _Build:
     def __call__(self, _feedback):
         backend, target, run_id, spool_dir, name = self.args
         return [(name, None, backend.undo_plan(target, run_id, spool_dir))]
+
+
+class _Answer(QWidget):
+    picked = pyqtSignal(object)
+
+    def __init__(self, text, tables, parent=None):
+        super().__init__(parent)
+        self.tables = tables
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        self.button = button(text, "Primary", self._press)
+        lay.addWidget(self.button)
+
+    def _press(self, _checked=False):
+        self.picked.emit(self.tables)
+
+
+class _Waiting:
+    """``build(feedback)`` of the waiting questions, run by the window's job."""
+
+    def __init__(self, backend, target, tables, spool_dir, name):
+        self.args = (backend, target, tables, spool_dir, name)
+
+    def __call__(self, _feedback):
+        backend, target, tables, spool_dir, name = self.args
+        out = []
+        for table, road in tables:
+            out.append((name if road == "diwan" else _layer_name(table), None,
+                        backend.waiting_plan(target, table, road, spool_dir)))
+        return out
+
+
+def _layer_name(layer_id):
+    from qgis.core import QgsProject
+
+    layer = QgsProject.instance().mapLayer(layer_id)
+    return layer.name() if layer is not None else layer_id
 
 
 class OutCopies(QWidget):

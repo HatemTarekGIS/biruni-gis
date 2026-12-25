@@ -486,6 +486,7 @@ def apply_return(project, plans, feedback=None, patches=None, who=None):
         if getattr(plan, "folder", ""):
             taken = [after_.a.get(n) for _k, _f, _b, after_, cols in patch.sets for n in cols]
             taken += [v for _k, s in patch.adds for v in s.a.values()]
+            taken += waiting.values_waiting(plan)     # a photo of a waiting value is needed when it is answered
             copied, left = attach.bring(taken, plan.folder, plan.project_folder)
             totals["files"] += copied
             totals["left"] += left

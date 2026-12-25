@@ -348,7 +348,7 @@ def close(ticket, run_id, seen, columns=()):
 def settle(ticket, run_id, ops, columns=()):
     """A question that waited was decided: the ticket learns it, under the run that decided. ``ops``:
     ("row", n, uid, main fid, copy fid, born, image, base, names that were decided ("" the shape) or None: all),
-    ("cell", n, uid, main fid, column, value), ("gone", n, uid, born)."""
+    ("cell", n, uid, main fid, column, value, is it a column of the main file), ("gone", n, uid, born)."""
     seen = []
     pending = {}
     for op in ops:
@@ -364,7 +364,7 @@ def settle(ticket, run_id, ops, columns=()):
             if image is None:
                 continue
             image = State(image.g, dict(image.a, **{op[4]: op[5]}))
-            if base is not None:
+            if base is not None and op[6]:     # a refused column is nothing the main file holds
                 base = State(base.g, dict(base.a, **{op[4]: op[5]}))
         else:
             main_fid, copy_fid, born, image, base = op[3], op[4], op[5], op[6], op[7]

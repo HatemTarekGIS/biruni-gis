@@ -29,6 +29,8 @@ CREATE INDEX IF NOT EXISTS diwan_merge_wait_open ON diwan_merge_wait (state, grp
 class Holds:
     keys: dict = field(default_factory=dict)        # {key: ALL | {field names that wait, "" for the shape}}
     columns: set = field(default_factory=set)       # new columns that were taken or refused
+    open_columns: set = field(default_factory=set)  # offered now and left open
+    taken_columns: set = field(default_factory=set)
     renewed: set = field(default_factory=set)       # uids whose row is a feature of its own (a TWIN)
     turned_down: set = field(default_factory=set)   # uids whose TWIN row was not taken
 
@@ -82,8 +84,10 @@ def holds_of(plan):
         rows = asks.get(ord_, [])
         if data is None:
             for r in rows:
-                if r[2] == model.NEW_COLUMN and r[6] is not None:
-                    out.columns.add(r[3])
+                if r[2] == model.NEW_COLUMN:
+                    (out.columns if r[6] is not None else out.open_columns).add(r[3])
+                    if r[6] == THEIRS:
+                        out.taken_columns.add(r[3])
             continue
         waits = ALL if tie in open_ties else _waits(rows, spool.merged_in(data[0]).held)
         if waits:
@@ -93,6 +97,16 @@ def holds_of(plan):
                 out.renewed.add(key)
             elif r[2] == model.TWIN and r[6] == OURS:
                 out.turned_down.add(key)
+    return out
+
+
+def values_waiting(plan):
+    """The values of the copy that wait for an answer."""
+    holds = holds_of(plan)
+    out = []
+    for _ord, key, _tie, data in _items(plan):
+        if data is not None and key in holds.keys and data[3] is not None:
+            out += list(data[3].a.values()) + list(data[4].values())
     return out
 
 
@@ -136,6 +150,8 @@ def capture(plan):
     group = ticket_id or "file:" + os.path.basename(getattr(plan, "copy_path", "") or plan.label)
     out = {"group": group, "ticket": ticket_id, "n": getattr(plan, "table_n", None), "touched": [], "waiting": []}
     columns, extras = {}, {}
+    # a column that is now here too is asked about feature by feature: the question about adding it is over
+    out["touched"] += ["column:" + name for name in getattr(getattr(source, "shift", None), "added", ())]
     for ord_, key, tie, data in _items(plan):
         rows = asks.get(ord_, [])
         if data is None:
@@ -160,6 +176,7 @@ def capture(plan):
             "kind": "row", "key": key, "ident": ident, "label": info[0], "fid": info[1], "tie": tie,
             "base": base, "ours": ours, "theirs": theirs, "state": merged.state, "held": merged.held,
             "questions": questions, "extra": extra, "qids": [r[0] for r in keep],
+            "born": bool(getattr(source, "entries", {}).get(key) and source.entries[key].born),
             "row": _row(source, key)})
     for name, r in columns.items():
         if r[6] is not None:
@@ -420,7 +437,8 @@ def _decided(plan):
     out = {}
     for wid, run_id, data in source.items:
         item = {"wid": wid, "run": run_id, "data": data, "answered": [], "left": [], "writes": [], "choices": {},
-                "column": None, "moot": wid in source.moot, "cells": []}
+                "column": None, "moot": wid in source.moot, "cells": [],
+                "here": data["kind"] == "column" and data["name"] in source.main.names}
         out[wid] = item
         if data["kind"] == "column":
             name = data["name"]
@@ -498,7 +516,9 @@ def _settle_row(item, applied, ops, n):
         done, choices = True, {q[0]: THEIRS for q in data["questions"]}
     else:
         done, choices = not item["left"], item["choices"]
-    if row is None:
+    if row is None:                          # deleted in the copy: once answered it is gone from the copy
+        if done and isinstance(key, str) and data["theirs"] is None:
+            ops.append(("gone", n, key, data["born"]))
         return done
     copy_fid, born, image, base = row
     added = _added(applied, item)
@@ -534,6 +554,8 @@ def _settle_column(con, wid, item, applied, ops, cols, n):
     data = item["data"]
     name, choice = data["name"], item["column"]
     per_cell = dict(item["cells"])
+    if item["moot"] and not item["here"]:    # no feature is left to put a value in: nothing is agreed
+        return True
     if choice is None and not per_cell and not item["moot"]:
         return False
     for i, (_key, ident, fid, value) in enumerate(data["cells"]):
@@ -541,7 +563,7 @@ def _settle_column(con, wid, item, applied, ops, cols, n):
         if took is None and not item["moot"]:
             continue
         if not ident.startswith("new:"):
-            ops.append(("cell", n, ident, fid, name, value))
+            ops.append(("cell", n, ident, fid, name, value, took != OURS or item["here"]))
     cols.append((n, name, name, "", "refused") if choice == OURS else (n, name, name, name, "after"))
     return not item["left"]
 

@@ -665,8 +665,8 @@ class MergeWindow(KitDialog):
         else:
             self.apply_button.setText(tr("Apply"))
         self.apply_button.setEnabled(bool(changes or asks) and self._apply is not None)
-        self.open_line.setText(tr("Questions left open: {n}. The main file's values stay until you decide.").format(
-            n=words.count(asks)) if asks else "")
+        self.open_line.setText(tr("Questions left open: {n}. The main file's values stay until you decide, here or "
+                                  "later from “What came back”.").format(n=words.count(asks)) if asks else "")
         self.open_box.setVisible(bool(asks))
 
     # ---- answers -----------------------------------------------------------------------------------------------
