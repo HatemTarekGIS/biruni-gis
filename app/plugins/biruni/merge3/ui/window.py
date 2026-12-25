@@ -157,6 +157,14 @@ def _apply_work(args, feedback):
         held.end()
 
 
+def _apply_apart(args, feedback):
+    """The writer in a job, with a feedback of its own: cancelling asks the writer only, so the job's result still
+    arrives and the window says what really happened."""
+    held, apply, plans, own = args
+    own.progressChanged.connect(feedback.setProgress)
+    return _apply_work((held, apply, plans), own)
+
+
 class Tile(QPushButton):
     pressed_key = pyqtSignal(str)
 
@@ -736,9 +744,10 @@ class MergeWindow(KitDialog):
         if self.facts.get("background"):
             self._job = "apply"
             self._set_writing(True)
+            self._writing = QgsFeedback()
             self.stack.show_loading(tr("Writing the changes…"), True)
             self._held.start()
-            self.runner.submit(_apply_work, (self._held, self._apply, list(self.plans)))
+            self.runner.submit(_apply_apart, (self._held, self._apply, list(self.plans), self._writing))
             return
         self._job = "apply"
         self._set_writing(True)
@@ -762,7 +771,7 @@ class MergeWindow(KitDialog):
 
     def _write_ended(self, got):
         how, value = got
-        self._job = ""
+        self._job, self._writing = "", None
         self.stack.show_content()
         self._set_writing(False)
         if how == "refused":
@@ -798,7 +807,7 @@ class MergeWindow(KitDialog):
         self.applied.emit(value)
 
     def _write_failed(self, why):
-        self._job = ""
+        self._job, self._writing = "", None
         self.stack.show_content()
         self._set_writing(False)
         self._refresh_counts()
@@ -885,16 +894,10 @@ class MergeWindow(KitDialog):
         elif self._job == "build":
             self.runner.cancel()
             self.close()
-        elif self._job == "apply":
-            self.runner.cancel()       # the writer rolls back; the job's result is not waited for
-            self._job = ""
-            self.stack.show_content()
-            self._set_writing(False)
-            self._say("warning", tr("Cancelled. Nothing was changed."))
 
     # ---- closing -----------------------------------------------------------------------------------------------
     def reject(self):
-        if self._writing is not None:       # the writer is on this thread: it must finish or be cancelled first
+        if self._writing is not None:       # the writer must finish or be cancelled first
             return
         super().reject()
 
@@ -905,6 +908,8 @@ class MergeWindow(KitDialog):
         super().closeEvent(event)
 
     def stopped(self):
+        if self._writing is not None:       # the program is unloading the window
+            self._writing.cancel()
         if self.shapes is not None:
             self.shapes.teardown()
         self._held.close()

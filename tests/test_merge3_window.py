@@ -5,6 +5,7 @@ file, right to left and a live theme switch.
 Run:  engine\\bin\\python-qgis.bat tests\\test_merge3_window.py"""
 import os
 import sys
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -18,7 +19,7 @@ from qgis.core import QgsProject, QgsVectorLayer  # noqa: E402
 from qgis.PyQt.QtWidgets import QLabel, QPushButton  # noqa: E402
 
 from biruni import i18n  # noqa: E402
-from biruni.merge3 import Refused, model  # noqa: E402
+from biruni.merge3 import Cancelled, Refused, model  # noqa: E402
 from biruni.merge3 import ui  # noqa: E402
 from biruni.merge3.ui import cards, record, window, words  # noqa: E402
 from biruni.ui_kit import testing  # noqa: E402
@@ -296,6 +297,42 @@ def test_build_and_jobs():
     win.settle()
     testing.pump(50)
     check(writer.calls == 1 and win.done_writing, "a writer in a job")
+    win.close()
+
+    for heeds in (True, False):
+        started, release, seen = threading.Event(), threading.Event(), []
+
+        def slow(_plans, feedback):
+            started.set()
+            release.wait(10)
+            seen.append(feedback.isCanceled())
+            if heeds and feedback.isCanceled():
+                raise Cancelled()
+
+        win, _w = open_(fx.fields("en"), slow, {"background": True})
+        win.apply_button.click()
+        for _ in range(100):
+            testing.pump(20)
+            if started.is_set():
+                break
+        win.close()
+        check(win.isVisible(), "the window stays while the writer works")
+        win.stack.cancel.emit()
+        testing.pump(20)
+        check("Nothing was changed" not in texts(win), "nothing is claimed before the writer ends")
+        release.set()
+        win.settle()
+        testing.pump(50)
+        if heeds:
+            check(seen == [True] and not win.done_writing and "Nothing was changed" in win.banner.text(),
+                  "a cancelled writer in a job")
+        else:
+            check(seen == [True] and win.done_writing, "a writer that finished anyway is reported as done")
+        win.close()
+
+    win, _w = open_(fx.fields("en"), facts={"to": "<img src=x>" + "long name " * 20})
+    check("<" not in win._subtitle(),
+          "a name from outside is not markup")
     win.close()
 
 
