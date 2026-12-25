@@ -9,7 +9,6 @@ strip with a button to choose with Biruni.
 Windows are looked at when they get the focus, as no_engine_help does: a filter over all events would slow the whole
 program down."""
 from qgis.gui import QgsProjectionSelectionDialog, QgsProjectionSelectionWidget
-from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QCoreApplication, QObject, Qt
 from qgis.PyQt.QtGui import QAction
 from qgis.PyQt.QtWidgets import QApplication, QDockWidget, QFrame, QHBoxLayout, QPushButton, QToolButton, QWidget
@@ -21,6 +20,7 @@ from . import facts
 
 WIRED = "biruniCrs"
 STRIP = "BiruniCrsStrip"
+_strips = []
 DIALOG_CLASS = "QgsProjectionSelectionDialog"
 WIDGET_CLASS = "QgsProjectionSelectionWidget"
 BUTTON_TIP = "Select CRS"
@@ -40,7 +40,7 @@ def select_button(widget):
 def selection_widgets(root):
     """Every selection widget under ``root``. Found by the name of its class: one that the engine itself made comes to
     Python as a plain QWidget, so a search by type sees only those made in Python."""
-    return [sip.cast(w, QgsProjectionSelectionWidget) for w in root.findChildren(QWidget)
+    return [safe.cast(w, QgsProjectionSelectionWidget) for w in root.findChildren(QWidget)
             if w.metaObject().className() == WIDGET_CLASS]
 
 
@@ -73,7 +73,7 @@ class _Strip(QFrame):
 
         dialog = self.window()
         try:
-            dialog = sip.cast(dialog, QgsProjectionSelectionDialog)
+            dialog = safe.cast(dialog, QgsProjectionSelectionDialog)
             crs = own(dialog, dialog.crs(), "pick", filters=dialog.filters())
             if crs is None or not crs.isValid() or not safe.alive(dialog):
                 return
@@ -90,7 +90,11 @@ def add_way_back(dialog):
     layout = dialog.layout()
     if layout is None or not hasattr(layout, "insertWidget"):
         return False
-    layout.insertWidget(0, _Strip(dialog))
+    # Held here: Python keeps no hold on the dialog, and a strip that nobody holds loses its Python half while the
+    # button stays on the screen, doing nothing (0.8.0).
+    _strips[:] = [strip for strip in _strips if safe.alive(strip)]
+    _strips.append(_Strip(dialog))
+    layout.insertWidget(0, _strips[-1])
     return True
 
 
@@ -140,7 +144,7 @@ class Guard(QObject):
         if widget is None:
             return
         try:
-            widget = sip.cast(widget, QgsProjectionSelectionWidget)
+            widget = safe.cast(widget, QgsProjectionSelectionWidget)
             if engine_only() or not supported(widget.filters()):
                 widget.selectCrs()
                 return
@@ -176,7 +180,7 @@ class Guard(QObject):
     def strip(self, widget):
         if widget.property("biruniEngineList") or engine_only():
             return False
-        dialog = sip.cast(widget, QgsProjectionSelectionDialog)
+        dialog = safe.cast(widget, QgsProjectionSelectionDialog)
         if not supported(dialog.filters()):
             return False
         return add_way_back(dialog)
@@ -227,7 +231,7 @@ class Guard(QObject):
             if not safe.alive(button):
                 continue
             try:
-                widget = sip.cast(button.parentWidget(), QgsProjectionSelectionWidget)
+                widget = safe.cast(button.parentWidget(), QgsProjectionSelectionWidget)
                 button.clicked.disconnect(self.clicked)
                 button.clicked.connect(widget.selectCrs)
                 widget.setProperty(WIRED, None)

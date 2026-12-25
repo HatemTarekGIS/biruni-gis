@@ -25,6 +25,7 @@ from qgis.PyQt.QtWidgets import (QAbstractButton, QAbstractItemView, QComboBox, 
                                  QStackedWidget, QTabBar, QTableWidget, QTabWidget, QToolBar, QTreeWidget, QTreeWidgetItemIterator, QWidget)
 
 from . import engine_icons
+from .ui_kit import safe
 
 ENGINE_RES = ":/images/themes/default/"
 MAP_PATH = os.path.join(engine_icons.ENGINE_THEME_DIR, "icon_map.json")
@@ -203,7 +204,7 @@ def dress(window, theme=None, skip=(), hook=True):
 
 
 def _dress(window, skip=(), hook=True):
-    if window is None or sip.isdeleted(window) or type(window).__module__.startswith("biruni"):
+    if window is None or not safe.alive(window) or type(window).__module__.startswith("biruni"):
         return 0
     ctl = _state.get("ctl")
     try:
@@ -285,7 +286,7 @@ class Docks(QObject):
 
     def shown(self, visible):
         dock = self.sender()
-        if not visible or not isinstance(dock, QDockWidget) or sip.isdeleted(dock):
+        if not visible or not isinstance(dock, QDockWidget) or not safe.alive(dock):
             return
         now = time.monotonic()
         if now - self.last.get(id(dock), -9.0) > 2.0:            # a page of the dock may have been rebuilt since
@@ -329,7 +330,7 @@ class Docks(QObject):
         waiting, self.waiting = self.waiting, []
         done = []
         for w in waiting:
-            if not any(w is x for x in done) and not sip.isdeleted(w) and w.isVisible():
+            if not any(w is x for x in done) and safe.alive(w) and w.isVisible():
                 done.append(w)
                 dress(w)
 
@@ -337,7 +338,7 @@ class Docks(QObject):
         step = {}
         for wid, n in self.second.items():
             w = QWidget.find(wid)
-            if w is not None and not sip.isdeleted(w) and w.isVisible():
+            if w is not None and safe.alive(w) and w.isVisible():
                 dress(w)
             if n + 1 < len(self.DELAYS):
                 step[wid] = n + 1
