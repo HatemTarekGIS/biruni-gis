@@ -197,16 +197,12 @@ def big(n, lang="en", folder=None):
 
 
 def strings_file():
-    """The lane's strings.json (scratch), for the Arabic runs until they are merged into the language files."""
-    here = os.environ.get("MERGE3_STRINGS")
-    if here:
-        return here
-    path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "r4", "A", "strings.json"))
-    return path if os.path.exists(path) else ""
+    """An extra strings file for a run (``MERGE3_STRINGS``); normally "" (the language files hold everything)."""
+    return os.environ.get("MERGE3_STRINGS", "")
 
 
 def boot(lang="en"):
-    """``ui_kit.testing.boot`` with this lane's strings."""
+    """``ui_kit.testing.boot``, plus the extra strings file when one is named."""
     import json
 
     from biruni import i18n
