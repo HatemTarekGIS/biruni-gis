@@ -1,7 +1,7 @@
 """Transient controls for the strip. One persistent visibility menu."""
 import math
 
-from qgis.core import QgsProject, QgsSettings
+from qgis.core import QgsProject, QgsSettings, QgsSettingsTree
 from qgis.PyQt.QtCore import QPoint, Qt
 from qgis.PyQt.QtWidgets import (QDoubleSpinBox, QHBoxLayout, QLabel, QLineEdit, QMenu,
                                  QWidget, QWidgetAction)
@@ -11,6 +11,18 @@ from ..ui_kit import fmt
 
 HIDDEN = "biruni/statusbar/hidden"
 SCALES = (500, 1000, 2000, 5000, 10000, 20000, 25000, 50000, 100000, 500000, 1000000)
+
+
+def office_scales():
+    """The scales the office chose in Settings, else Biruni's list."""
+    try:
+        entry = QgsSettingsTree.node("map").childSetting("default_scales")
+        if entry.exists():
+            found = [int(round(float(str(s).split(":")[-1].replace(",", "")))) for s in entry.valueAsVariant()]
+            return tuple(s for s in found if s > 0) or SCALES
+    except Exception:  # noqa: BLE001 - a list that cannot be read is no list
+        pass
+    return SCALES
 
 
 def row(menu, title, field):
@@ -57,7 +69,7 @@ class Menus:
         menu.aboutToHide.connect(self.retire)
         if key == "scale":
             settings = QgsProject.instance().viewSettings()
-            scales = settings.mapScales() if settings.useProjectScales() else SCALES
+            scales = settings.mapScales() if settings.useProjectScales() else office_scales()
             field = QLineEdit(str(round(self.canvas.scale())))
             field.setMaxLength(24)
             field.returnPressed.connect(self.enter_scale)

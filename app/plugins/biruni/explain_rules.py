@@ -519,9 +519,9 @@ RULES = [
          tr("The internet goes through a proxy that needs a password"),
          tr("Your network (office, university) uses a proxy server, and Biruni has not been given its "
             "settings."),
-         tr("Settings → Options → Network: enter the proxy address, port, user and password from your IT "
-            "department."),
-         "options",
+         tr("Open Settings, page Internet and privacy, press Proxy settings and enter the address, port, user and password from "
+            "your IT department."),
+         "settings_net",
          ["Proxy authentication required", "Error 407 from proxy"]),
     rule("ssl",
          [r"SSL (handshake|error|routines)", r"certificate (verify failed|has expired|is not (yet )?valid|is not "

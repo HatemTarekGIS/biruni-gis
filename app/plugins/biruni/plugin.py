@@ -504,6 +504,11 @@ class BiruniPlugin(QObject):
 
             return mod.install(self)
 
+        def settings_window():  # Biruni's own Settings, for the program and the project
+            from . import settings_ui
+
+            return settings_ui.install(self)
+
         skip = set(filter(None, os.environ.get("BIRUNI_SKIP_EXTRAS", "").split(",")))  # for tracking down issues
         parts = (("height grid", height_grid), ("symbol paths", symbol_paths), ("received commands", received_commands), ("dead places", dead_places),
                  ("gdal tools", python_gdal_tools),
@@ -521,7 +526,8 @@ class BiruniPlugin(QObject):
                  ("service sign-in", service_sign_in), ("team rooms", team_rooms), ("diwan", diwan),
                  ("astrolabe", astrolabe), ("shapefile arcs", shapefile_arcs),
                  ("field photos drive", field_photos_drive), ("coordinate record", coordinate_record),
-                 ("coordinate doors", coordinate_doors), ("tool window", tool_window))
+                 ("coordinate doors", coordinate_doors), ("tool window", tool_window),
+                                ("settings window", settings_window))
         self._extra_unloads = [u for u in (self._optional(name, fn) for name, fn in parts
                                            if name.replace(" ", "_") not in skip) if u]
         for undo in (getattr(self, "_undo_texts", None), getattr(self, "_undo_guard", None)):
