@@ -170,7 +170,7 @@ for english, reason in failures.SIGNALS:
 owners = {s for f in ("field_photos/dock.py", "live_share/dock.py", "pubmap/dialog.py", "pubmap/build.py",
                       "dashboard/pub_dialog.py", "dashboard/pub_build.py", "share/webmap_dialog.py")
           for s in constants(f)}
-new_words = {new for _f, _old, new in reword.TABLE}
+new_words = {word for _f, old, new in reword.TABLE for word in (old, new)}       # the table is applied: both count
 lost = [s for s, _r in failures.SIGNALS if s not in owners and s not in new_words]
 check(not lost, f"each signal is a sentence of its owner {lost}")
 check(failures.reason_of({"type": "p2pfail"}) == "p2pfail" and failures.reason_of("p2pfail") == "p2pfail", "events")
@@ -188,10 +188,10 @@ check(failures.reason_of(tr("The map is larger than {n} MB. Choose fewer layers 
 # ---- the rewording table --------------------------------------------------------------------------------------------------
 check(0 < len(reword.TABLE) <= 25, f"at most 25 sentences ({len(reword.TABLE)})")
 for name, old_text, new_text in reword.TABLE:
-    seen = constants(name).count(old_text)
-    if seen != 1 or old_text == new_text or set(re.findall(r"{\w+}", old_text)) != set(re.findall(r"{\w+}", new_text)):
+    seen = constants(name).count(new_text)                       # applied by the integrator: the new one stands
+    if seen != 1 or constants(name).count(old_text) or old_text == new_text or set(re.findall(r"{\w+}", old_text)) != set(re.findall(r"{\w+}", new_text)):
         check(False, f"{name}: {old_text[:40]!r} stands {seen} times")
-check(True, "each old sentence stands once in its file, with the same blanks")
+check(True, "each new sentence stands once in its file, with the same blanks")
 
 # ---- every new sentence has its six languages --------------------------------------------------------------------------------
 import json  # noqa: E402
