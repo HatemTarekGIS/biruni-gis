@@ -24,6 +24,7 @@ from .commands import CATALOG, CommandRunner
 from .i18n import tr
 from .project import ProjectManager
 from .ribbon import CORE_TOOLBARS, PLUGIN_HOST_TOOLBARS
+from .safe_text import bar_text
 from .shell import Shell
 from .startpage import StartPage
 from .theme import ThemeManager
@@ -1007,7 +1008,8 @@ class BiruniPlugin(QObject):
         uri.setParam("zmax", str(zmax))
         layer = QgsRasterLayer(bytes(uri.encodedUri()).decode(), name, "wms")
         if not layer.isValid():
-            self.iface.messageBar().pushWarning(APP_NAME, tr("Could not load the basemap {n}.").format(n=name))
+            self.iface.messageBar().pushWarning(APP_NAME, bar_text(
+                tr("Could not load the basemap {n}.").format(n=name)))
             return None
         try:
             layer.serverProperties().setAttribution(attribution)

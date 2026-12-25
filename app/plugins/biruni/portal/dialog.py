@@ -20,6 +20,7 @@ from ..share.columns import marked
 from . import core
 from . import crypto as C
 from . import page
+from ..safe_text import shown as safe_shown
 
 LAST = "biruni/portal/last_folder"
 BASE = "biruni/portal/base_url"
@@ -178,9 +179,9 @@ class PortalDialog(QDialog):
         p = self.portal
         if p:
             idx = p.index
-            self.info.setText(tr("{0} — signed by {1}, key {2} · {3} items · {4} groups · version {5}").format(
+            self.info.setText(safe_shown(tr("{0} — signed by {1}, key {2} · {3} items · {4} groups · version {5}").format(
                 idx["name"], idx["owner"]["name"] or "…", C.key_print(p.pub), len(idx["items"]), len(idx["groups"]),
-                idx["seq"]))
+                idx["seq"])))
         self.items.clear()
         self.glist.clear()
         self.flist.clear()
@@ -404,8 +405,8 @@ class PortalDialog(QDialog):
         except ValueError:
             self._warn(tr("This is not a member card."))
             return
-        if QMessageBox.question(self, tr("Add a member"), tr(
-                "Add {0}? Check the key with them by phone: {1}").format(card["name"], C.key_print(card["box"]))) != \
+        if QMessageBox.question(self, tr("Add a member"), safe_shown(tr(
+                "Add {0}? Check the key with them by phone: {1}").format(card["name"], C.key_print(card["box"])))) != \
                 QMessageBox.StandardButton.Yes:
             return
         self._try(self.portal.add_member, gid, text.strip())

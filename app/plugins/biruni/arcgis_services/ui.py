@@ -15,6 +15,8 @@ from . import connections, layers, offline
 from .busy import Cancelled, run_in_thread
 from .rest import (AUTH_APIKEY, AUTH_NONE, AUTH_OAUTH, AUTH_TOKEN, Client, Connection, NeedsConfirmation, RestError,
                    edit_rights, split_service_url)
+from ..safe_text import bar_text
+from ..safe_text import shown as safe_shown
 
 ROLE_KIND, ROLE_URL, ROLE_LOADED, ROLE_ROOT = (Qt.ItemDataRole.UserRole, Qt.ItemDataRole.UserRole + 1,
                                               Qt.ItemDataRole.UserRole + 2, Qt.ItemDataRole.UserRole + 3)
@@ -186,7 +188,7 @@ class ConnectionDialog(QDialog):
                           lambda ctl: Client(c).oauth_login(webbrowser.open, cancelled=ctl.cancelled),
                           title=tr("Sign in with an ArcGIS account"))
             self._token = (c.token, c.token_expires, c.refresh_token)
-            self.status.setText(tr("Signed in as {user}.").format(user=c.username or "?"))
+            self.status.setText(safe_shown(tr("Signed in as {user}.").format(user=c.username or "?")))
         except Cancelled:
             self.status.setText(tr("Cancelled."))
         except RestError as e:
@@ -276,7 +278,7 @@ class ServicesBrowser(QDialog):
     def remove_connection(self):
         n = self.conns.currentData()
         if n and QMessageBox.question(self, self.windowTitle(),
-                                      tr("Remove the connection {name}?").format(name=n)) == \
+                                      safe_shown(tr("Remove the connection {name}?").format(name=n))) == \
                 QMessageBox.StandardButton.Yes:
             connections.delete(n)
             self.fill_connections()
@@ -411,7 +413,7 @@ class ServicesBrowser(QDialog):
         connections.remember_token(self.client.conn)
         if self.notify is not None and hasattr(lyr, "editingStarted"):
             layers.guard(lyr, self.notify)
-        self.info.setText(tr("{name} was added to the map.").format(name=lyr.name()))
+        self.info.setText(safe_shown(tr("{name} was added to the map.").format(name=lyr.name())))
         return lyr
 
     def take_offline(self, item=None, path=None):
@@ -644,7 +646,7 @@ def _notify(plugin):
         return None
 
     def say(text, level):
-        iface.messageBar().pushMessage(tr("ArcGIS service"), text,
+        iface.messageBar().pushMessage(tr("ArcGIS service"), bar_text(text),
                                        Qgis.MessageLevel.Info if level == 0 else Qgis.MessageLevel.Warning, 10)
     return say
 
@@ -680,7 +682,7 @@ def refresh_service_tokens(plugin=None, project=None, say=None, open_browser=web
     project = project or QgsProject.instance()
     parent = _parent(plugin)
     say = say or _notify(plugin) or (lambda text, level: QMessageBox.information(
-        parent, tr("Sign In to Services Again"), text))
+        parent, tr("Sign In to Services Again"), safe_shown(text)))
     targets = layers._service_layers(project)
     if not targets:
         say(tr("This project has no ArcGIS service layers to sign in."), 0)
@@ -689,8 +691,8 @@ def refresh_service_tokens(plugin=None, project=None, say=None, open_browser=web
     for conn in {id(c): c for _l, _u, c in targets}.values():
         if conn.auth == AUTH_OAUTH and not (conn.refresh_token or conn.token):
             if QMessageBox.question(parent, tr("Sign In to Services Again"),
-                                    tr("The connection {name} signs in with an ArcGIS account. Open the browser to "
-                                       "sign in now?").format(name=conn.name)) != QMessageBox.StandardButton.Yes:
+                                    safe_shown(tr("The connection {name} signs in with an ArcGIS account. Open the browser to "
+                                       "sign in now?").format(name=conn.name))) != QMessageBox.StandardButton.Yes:
                 need_browser.append(conn)
                 continue
             try:

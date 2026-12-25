@@ -9,6 +9,7 @@ from qgis.PyQt.QtWidgets import QApplication, QPushButton
 
 from ..i18n import tr
 from . import checks
+from ..safe_text import bar_text
 
 
 def make_ctx(now=None):
@@ -98,7 +99,7 @@ def _alert(plugin, rows, now, today=None):
         msg = tr("Office safety check: {text}").format(text=first_txt)
         if QApplication.isRightToLeft():
             msg += "\u200f"     # the bar is laid out left to right: without it the full stop jumps to the front
-        item = bar.createMessage(APP_NAME, msg)
+        item = bar.createMessage(APP_NAME, bar_text(msg))
         item.layout().addWidget(_OpenButton(plugin))
         bar.pushWidget(item, Qgis.MessageLevel.Warning, 0)
         return True

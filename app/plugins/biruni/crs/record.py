@@ -12,6 +12,7 @@ from qgis.PyQt.QtCore import QObject, QTimer
 from qgis.PyQt.QtWidgets import QPushButton
 
 from ..i18n import tr
+from ..safe_text import bar_text
 
 SCOPE = "Biruni"
 RULES, HISTORY, USED, DECIDED = "crs/rules", "crs/history", "crs/used", "crs/decided"
@@ -266,7 +267,7 @@ class _Watch(QObject):
                 self.plugin.iface.messageBar().popWidget(item)
         except Exception as e:  # noqa: BLE001 - called by Qt
             self.log("answer", e)
-            self.plugin.iface.messageBar().pushWarning(tr("Coordinates"), str(e))
+            self.plugin.iface.messageBar().pushWarning(tr("Coordinates"), bar_text(str(e)))
 
     # ---- another operation than the one recorded ---------------------------------------------
     def check_drift(self):

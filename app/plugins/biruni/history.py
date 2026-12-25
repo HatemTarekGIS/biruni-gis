@@ -29,6 +29,7 @@ from .i18n import tr
 from .project import project_folder, project_gpkg
 from .project_doctor import pending_edits
 from .version import APP_NAME
+from .safe_text import bar_text
 
 FOLDER = ".history"
 ENABLED_KEY = "biruni/history/enabled"
@@ -342,8 +343,8 @@ class ProjectHistory(QObject):
                 return
             self._last = None
             if isinstance(e, (OSError, sqlite3.Error)) and self.iface is not None:
-                self.iface.messageBar().pushWarning(APP_NAME, tr("Could not keep a version of the project: {e}")
-                                                    .format(e=e))
+                self.iface.messageBar().pushWarning(APP_NAME, bar_text(tr("Could not keep a version of the project: {e}")
+                                                    .format(e=e)))
 
         # the copy of the data can be big: it is made in the background (SQLite's backup reads a consistent
         # state even while the layers are saved again)

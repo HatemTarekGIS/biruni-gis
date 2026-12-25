@@ -17,6 +17,7 @@ from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox
 from ..i18n import tr
 from ..ui_kit.dialogs import run_dialog
 from . import files, frames
+from ..safe_text import bar_text
 
 PRESET_KEY = "biruni/lightsync/preset"
 
@@ -481,5 +482,5 @@ def receive_file_ui(plugin):
     _remember(dest)
     from ..version import APP_NAME
 
-    plugin.iface.messageBar().pushMessage(APP_NAME, tr("Received «{name}» ({size}) by light.").format(
-        name=os.path.basename(dest), size=_size(len(content))), Qgis.MessageLevel.Success, 12)
+    plugin.iface.messageBar().pushMessage(APP_NAME, bar_text(tr("Received «{name}» ({size}) by light.").format(
+        name=os.path.basename(dest), size=_size(len(content)))), Qgis.MessageLevel.Success, 12)

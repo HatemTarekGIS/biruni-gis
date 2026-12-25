@@ -14,6 +14,7 @@ from ..i18n import tr
 from ..version import APP_NAME
 from . import qfield
 from .widgets import PathEdit, exports_dir
+from ..safe_text import shown as safe_shown
 
 TILE_KB = 15  # average JPEG tile
 
@@ -143,8 +144,8 @@ class SendToFieldDialog(QDialog):
         edited = [lyr for lyr in prj.mapLayers().values()
                   if isinstance(lyr, QgsVectorLayer) and lyr.isEditable() and lyr.isModified()]
         if edited:
-            r = QMessageBox.question(self, APP_NAME, tr("Some layers have unsaved edits: {names}. Save them now?")
-                                     .format(names=", ".join(lyr.name() for lyr in edited)))
+            r = QMessageBox.question(self, APP_NAME, safe_shown(tr("Some layers have unsaved edits: {names}. Save them now?")
+                                     .format(names=", ".join(lyr.name() for lyr in edited))))
             if r != QMessageBox.StandardButton.Yes:
                 return False
             for lyr in edited:

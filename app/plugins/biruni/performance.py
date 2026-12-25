@@ -331,8 +331,10 @@ def toggle(plugin):
     bar = plugin.iface.messageBar()
     if on:
         report = optimise_layers()
-        bar.pushSuccess(APP_NAME, tr("Light mode is on: lighter drawing for this computer.") + "\n" +
-                        report_text(report))
+        from .safe_text import bar_text
+
+        bar.pushSuccess(APP_NAME, bar_text(tr("Light mode is on: lighter drawing for this computer.") + "\n" +
+                                           report_text(report)))
     else:
         bar.pushInfo(APP_NAME, tr("Light mode is off: your previous drawing settings are back."))
     return on

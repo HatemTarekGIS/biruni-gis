@@ -821,7 +821,9 @@ def _contour_style(p):
     try:
         info = cartography.style_contours(lyr, dem=dems[0] if dems else None)
     except ValueError as e:
-        p.iface.messageBar().pushWarning(APP_NAME, str(e))
+        from .safe_text import bar_text
+
+        p.iface.messageBar().pushWarning(APP_NAME, bar_text(e))
         return
     lyr.triggerRepaint()
     p.iface.messageBar().pushSuccess(APP_NAME, tr("Contours styled: interval {i}, labelled index contours every {s}.")
@@ -837,7 +839,9 @@ def _movable_labels(p):
         return
     ok, msg = cartography.enable_manual_labels(lyr)
     bar = p.iface.messageBar()
-    (bar.pushSuccess if ok else bar.pushWarning)(APP_NAME, msg)
+    from .safe_text import bar_text
+
+    (bar.pushSuccess if ok else bar.pushWarning)(APP_NAME, bar_text(msg))
 
 
 def _table_tools(p, tab):
@@ -863,7 +867,9 @@ def _arabic_fix(p):
         bar.pushInfo(APP_NAME, tr("The Arabic labels of this project already draw correctly."))
         return
     lines = [f"{name}: {', '.join(changes)}" for name, changes in report.items()]
-    bar.pushSuccess(APP_NAME, tr("Arabic labels fixed:") + "\n" + "\n".join(lines))
+    from .safe_text import bar_text
+
+    bar.pushSuccess(APP_NAME, bar_text(tr("Arabic labels fixed:") + "\n" + "\n".join(lines)))
 
 
 def _light_mode(p):

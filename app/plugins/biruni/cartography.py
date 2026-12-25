@@ -16,6 +16,7 @@ from qgis.core import (Qgis, QgsAuxiliaryLayer, QgsField, QgsLayoutExporter, Qgs
 from qgis.PyQt.QtCore import QMetaType, QSizeF
 from qgis.PyQt.QtGui import QColor, QFont
 
+from . import row_count
 from .i18n import tr
 
 PT_TO_MM = 25.4 / 72.0
@@ -295,7 +296,7 @@ def _key_field(layer):
     pk = layer.primaryKeyAttributes()
     if pk:
         return layer.fields().at(pk[0])
-    n = layer.featureCount()
+    n = row_count.count(layer)
     for fld in layer.fields():
         if fld.type() in (QMetaType.Type.Int, QMetaType.Type.LongLong, QMetaType.Type.QString):
             idx = layer.fields().indexOf(fld.name())

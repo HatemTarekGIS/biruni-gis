@@ -13502,5 +13502,6 @@
  "The proxy of your office network, time limits and what Biruni may ask the internet for.": "خادم البروكسي في شبكة المكتب، ومهلة الاتصال، وما يجوز لبرنامج Biruni طلبه من الإنترنت.",
  "The engine's own options window, with every setting that Biruni does not show.": "نافذة خيارات المحرك نفسه، وفيها كل إعداد لا يعرضه Biruni.",
  "The engine's own window for the open project, with every setting that Biruni does not show.": "نافذة المحرك نفسه للمشروع المفتوح، وفيها كل إعداد لا يعرضه Biruni.",
- "Open Settings, page Internet and privacy, press Proxy settings and enter the address, port, user and password from your IT department.": "افتح «الإعدادات»، صفحة «الإنترنت والخصوصية»، واضغط «إعدادات البروكسي»، ثم أدخل العنوان والمنفذ واسم المستخدم وكلمة المرور من قسم تقنية المعلومات."
+ "Open Settings, page Internet and privacy, press Proxy settings and enter the address, port, user and password from your IT department.": "افتح «الإعدادات»، صفحة «الإنترنت والخصوصية»، واضغط «إعدادات البروكسي»، ثم أدخل العنوان والمنفذ واسم المستخدم وكلمة المرور من قسم تقنية المعلومات.",
+ "Writing a large layer as a DWG may take a few minutes.": "قد تستغرق كتابة طبقة كبيرة بصيغة DWG بضع دقائق."
 }

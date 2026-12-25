@@ -11,6 +11,7 @@ from .i18n import tr
 from .theme import TOKENS
 from .ui_kit.dialogs import run_dialog
 from .version import APP_NAME
+from .safe_text import bar_text
 
 SEVERITY_COLOURS = {"error": TOKENS["light"]["danger"], "warning": TOKENS["light"]["warning"],
                     "info": TOKENS["light"]["info"]}
@@ -139,7 +140,7 @@ def earth_tour(p):
     others = [l for l in layers if l not in lines[:1]]
     path, stops = kml_tour.export_tour(others or layers, path, QgsProject.instance().title() or tr("Tour"),
                                        route=lines[0] if lines else None)
-    p.iface.messageBar().pushSuccess(APP_NAME, tr("Tour saved with {n} stops: {p}").format(n=stops, p=path))
+    p.iface.messageBar().pushSuccess(APP_NAME, bar_text(tr("Tour saved with {n} stops: {p}").format(n=stops, p=path)))
 
 
 def import_kml(p):
@@ -154,12 +155,12 @@ def import_kml(p):
     s.setValue("biruni/earth-tour/dir", os.path.dirname(path))
     layers = kml_tour.import_kml(path)
     if not layers:   # an empty or damaged file is not a success
-        p.iface.messageBar().pushWarning(APP_NAME, tr("No layer could be opened from {f}: the file has no features "
-                                                      "or it is damaged.").format(f=os.path.basename(path)))
+        p.iface.messageBar().pushWarning(APP_NAME, bar_text(tr("No layer could be opened from {f}: the file has no features "
+                                                      "or it is damaged.").format(f=os.path.basename(path))))
         return
     _zoom_to(p, layers)
-    p.iface.messageBar().pushSuccess(APP_NAME, tr("{n} layer(s) opened from {f}.").format(
-        n=len(layers), f=os.path.basename(path)))
+    p.iface.messageBar().pushSuccess(APP_NAME, bar_text(tr("{n} layer(s) opened from {f}.").format(
+        n=len(layers), f=os.path.basename(path))))
 
 
 def _zoom_to(p, layers):

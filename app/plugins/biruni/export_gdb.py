@@ -18,10 +18,11 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QDialogB
                                  QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
                                  QProgressBar, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
-from . import project as bp, safe_write, theme, widgets
+from . import project as bp, row_count, safe_write, theme, widgets
 from .algorithms.base import BiruniAlgorithm
 from .i18n import tr
 from .version import APP_NAME
+from .safe_text import bar_text
 
 _LAST_DIR = "biruni/export-gdb-dir"
 
@@ -235,7 +236,7 @@ def export_layers_to_gdb(layers, out_path, overwrite=True, only_selected=False, 
                     aliases[fld.name()] = al
                     aliases.setdefault(fld.name().lower(), al)
             kept = _apply_aliases_ogr(tmp_gdb, table, aliases)
-            feat_count = lyr.selectedFeatureCount() if only_selected else lyr.featureCount()
+            feat_count = lyr.selectedFeatureCount() if only_selected else row_count.count(lyr)
             report.exported.append({
                 "layer": lyr.name(),
                 "table": table,
@@ -361,7 +362,8 @@ class ExportGdbDialog(QDialog):
         self.list.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         for lyr in QgsProject.instance().mapLayers().values():
             if isinstance(lyr, QgsVectorLayer) and lyr.isValid():
-                it = QListWidgetItem(f"{lyr.name()} ({lyr.featureCount()})")
+                n = row_count.shown(lyr)
+                it = QListWidgetItem(lyr.name() if n is None else f"{lyr.name()} ({n})")
                 it.setData(Qt.ItemDataRole.UserRole, lyr.id())
                 it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                 it.setCheckState(Qt.CheckState.Checked)
@@ -521,7 +523,7 @@ class ExportGdbDialog(QDialog):
                 "Export failed.")
             self.status.setText(msg)
             if self.plugin and getattr(self.plugin, "iface", None):
-                self.plugin.iface.messageBar().pushWarning(APP_NAME, msg)
+                self.plugin.iface.messageBar().pushWarning(APP_NAME, bar_text(msg))
             return
         self.report_tree.clear()
         for e in ([] if rep.kept_old else rep.exported):
@@ -542,7 +544,7 @@ class ExportGdbDialog(QDialog):
         if self.plugin and getattr(self.plugin, "iface", None):
             bar = self.plugin.iface.messageBar()
             partial = rep.failed or rep.kept_old or not rep.exported
-            (bar.pushWarning if partial else bar.pushSuccess)(APP_NAME, summary)
+            (bar.pushWarning if partial else bar.pushSuccess)(APP_NAME, bar_text(summary))
 
 
 def open_export_gdb(plugin):

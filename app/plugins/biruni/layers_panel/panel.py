@@ -7,6 +7,7 @@ from qgis.PyQt.QtWidgets import QDockWidget, QLabel, QToolBar
 from ..i18n import tr
 from ..theme import TOKENS
 from .toolbar import OWN_PREFIX, ToolbarLook, icon_for, tip
+from ..safe_text import bar_text
 
 _DEFAULT_ICON = TOKENS["light"]["icon"]
 
@@ -243,7 +244,7 @@ class LayersPanel(QObject):
     def _say(self, text, level="info"):
         try:
             bar = self.iface.messageBar()
-            {"info": bar.pushInfo, "ok": bar.pushSuccess, "warn": bar.pushWarning}[level](tr("Layers"), text)
+            {"info": bar.pushInfo, "ok": bar.pushSuccess, "warn": bar.pushWarning}[level](tr("Layers"), bar_text(text))
         except Exception:  # noqa: BLE001
             pass
 

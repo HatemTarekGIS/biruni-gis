@@ -8,6 +8,7 @@ from qgis.PyQt.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QHBoxLayo
 from ..i18n import tr
 from ..version import APP_NAME
 from . import core, guard
+from ..safe_text import bar_text
 
 LEVELS = ("error", "warning")
 
@@ -171,7 +172,7 @@ class SpatialRulesDialog(QDialog):
         if not rules:
             text = tr("The layer has no rules now.")
         self.out.setText(text)
-        self.plugin.iface.messageBar().pushMessage(APP_NAME, text, Qgis.MessageLevel.Success, 8)
+        self.plugin.iface.messageBar().pushMessage(APP_NAME, bar_text(text), Qgis.MessageLevel.Success, 8)
         self.load()
         return where
 

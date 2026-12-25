@@ -10,6 +10,7 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
                        QgsProject, QgsVectorLayer)
 
 from .i18n import tr
+from .safe_text import bar_text
 
 SCOPE, KEY = "biruni", "spatial_filter"
 SQL_PROVIDERS = {"postgres", "spatialite", "mssql", "oracle", "hana", "db2"}
@@ -317,7 +318,7 @@ def _push_banner(iface, text, level):
     from qgis.PyQt.QtWidgets import QPushButton
 
     bar = iface.messageBar()
-    item = bar.createMessage(tr("Show only inside the area"), text)
+    item = bar.createMessage(tr("Show only inside the area"), bar_text(text))
     button = QPushButton(tr("Show everything"))
 
     def done():

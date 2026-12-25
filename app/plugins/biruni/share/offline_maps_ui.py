@@ -14,6 +14,8 @@ from ..i18n import tr
 from ..version import APP_NAME
 from . import offline_maps as om
 from . import pmtiles as pm
+from ..safe_text import bar_text
+from ..safe_text import shown as safe_shown
 
 DIR_KEY = "biruni/offline-maps/dir"
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
@@ -29,7 +31,7 @@ def _remember(path):
 
 
 def _bar(plugin, text, level=Qgis.MessageLevel.Success, seconds=10):
-    plugin.iface.messageBar().pushMessage(APP_NAME, text, level, seconds)
+    plugin.iface.messageBar().pushMessage(APP_NAME, bar_text(text), level, seconds)
 
 
 def _why(e):
@@ -145,7 +147,7 @@ class BasemapDialog(QDialog):
         except (pm.PMTilesError, om.OfflineMapError, OSError) as e:
             self.out.setText(_why(e))
             return None
-        self.out.setText(tr("«{n}» added under the other layers.").format(n=lyr.name()))
+        self.out.setText(safe_shown(tr("«{n}» added under the other layers.").format(n=lyr.name())))
         return lyr
 
     def find_latest(self):

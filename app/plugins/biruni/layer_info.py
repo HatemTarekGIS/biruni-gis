@@ -6,6 +6,7 @@ from html import escape
 
 from qgis.core import QgsProject, QgsProviderRegistry, QgsVectorLayer
 
+from . import row_count
 from .i18n import is_rtl, tr
 
 REMOTE = {"postgres", "oracle", "mssql", "hana", "db2", "wfs", "oapif", "arcgisfeatureserver", "arcgismapserver",
@@ -46,8 +47,7 @@ def layer_facts(layer):
     if isinstance(layer, QgsVectorLayer) and layer.isValid():
         provider = layer.dataProvider()
         if layer.providerType() not in REMOTE:  # counting a remote table or service can take minutes
-            n = layer.featureCount()
-            facts["count"] = n if n is not None and n >= 0 else None
+            facts["count"] = row_count.shown(layer)
         facts["encoding"] = provider.encoding() if layer.providerType() == "ogr" else ""
         from qgis.core import QgsWkbTypes
 

@@ -15,6 +15,7 @@ from qgis.PyQt.QtCore import QMetaType
 
 from ..field_photos.archive_xlsx import append_safe_row, set_safe_cell
 from ..i18n import is_rtl, tr
+from .. import row_count
 from ..version import APP_NAME, VERSION
 from .base import BiruniAlgorithm
 
@@ -644,7 +645,7 @@ class DeliveryCheck(BiruniAlgorithm):
                 continue
             feedback.pushInfo(tr("Checking {layer}…").format(layer=lyr.name()))
             bad, layer_issues = self._check_layer(lr, lyr, out_crs, context, feedback, problem)
-            per_layer.append([lr.layer, True, lyr.featureCount(), len(bad), layer_issues])
+            per_layer.append([lr.layer, True, row_count.count(lyr), len(bad), layer_issues])
             feedback.setProgress(100 * (n + 1) / total)
 
         for layer, fid, field, rule, value, message, point in problems:
@@ -684,7 +685,7 @@ class DeliveryCheck(BiruniAlgorithm):
                                                         "{want}.").format(got=lyr.crs().authid() or "?",
                                                                           want=want),
                           value=lyr.crs().authid())
-        count = lyr.featureCount()
+        count = row_count.count(lyr)          # the file's own count ignores a filter on a large table
         if lr.mincount and count < lr.mincount:
             layer_problem("Too few features", tr("{n} features, the spec asks for at least {m}.").format(
                 n=count, m=lr.mincount), value=str(count))

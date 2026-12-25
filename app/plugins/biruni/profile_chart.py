@@ -17,6 +17,7 @@ from .i18n import is_rtl, tr
 from .theme import TOKENS
 from .version import APP_NAME
 from .widgets import panel_qss, rtl_labels
+from .safe_text import bar_text
 
 SERIES_COLORS = ("#0E7C74", "#C2410C", "#1D5FA8", "#9A6E12", "#6D28D9", "#23763B")
 SERIES_COLORS_DARK = ("#2CC5B4", "#FF8A3D", "#7DB7F0", "#DDB25C", "#B794F4", "#6CCB7A")
@@ -556,7 +557,7 @@ class ProfileChartDialog(QDialog):
             QMessageBox.warning(self, APP_NAME, str(e))
             return
         if self.plugin is not None and hasattr(self.plugin, "iface"):
-            self.plugin.iface.messageBar().pushSuccess(APP_NAME, tr("Saved: {p}").format(p=path))
+            self.plugin.iface.messageBar().pushSuccess(APP_NAME, bar_text(tr("Saved: {p}").format(p=path)))
 
 
 def open_for_layer(plugin, layer=None):

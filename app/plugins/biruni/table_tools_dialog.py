@@ -13,6 +13,8 @@ from . import read_values as rv, table_tools as tt
 from .i18n import tr
 from .ui_kit.dialogs import run_dialog
 from .version import APP_NAME
+from .safe_text import bar_text
+from .safe_text import shown as safe_shown
 
 FIELDS_TAB, HIGHLIGHT_TAB, SORT_TAB = range(3)
 COL_NAME, COL_NEW, COL_ALIAS, COL_TYPE = range(4)
@@ -151,8 +153,8 @@ class TableToolsDialog(QDialog):
             tt.view_order(self.layer, order, hidden)
             self._bar().pushSuccess(APP_NAME, tr("The attribute table shows the fields in the new order."))
             return
-        if QMessageBox.question(self, APP_NAME, tr("Rewrite the fields of {l} in this order? A copy of the file "
-                                                   "is kept first.").format(l=self.layer.name())) \
+        if QMessageBox.question(self, APP_NAME, safe_shown(tr("Rewrite the fields of {l} in this order? A copy of the file "
+                                                   "is kept first.").format(l=self.layer.name()))) \
                 != QMessageBox.StandardButton.Yes:
             return
         try:
@@ -171,7 +173,7 @@ class TableToolsDialog(QDialog):
             msg += " " + tr("Rules of the data not carried over: {r}").format(r=", ".join(res.dropped))
         if res.renamed:
             msg += " " + tr("Labels, styles and expressions that use the old names need the new ones.")
-        self._bar().pushSuccess(APP_NAME, msg)
+        self._bar().pushSuccess(APP_NAME, bar_text(msg))
         self._load_fields()
 
     def _deleted_fields(self):
@@ -333,8 +335,8 @@ class TableToolsDialog(QDialog):
 
     def _sort(self):
         tt.sort_naturally(self.layer, self.sort_field.currentData(), self.sort_desc.currentData())
-        self._bar().pushSuccess(APP_NAME, tr("The attribute table of {l} is sorted naturally. Reopen it if it is "
-                                             "already open.").format(l=self.layer.name()))
+        self._bar().pushSuccess(APP_NAME, bar_text(tr("The attribute table of {l} is sorted naturally. Reopen it if it is "
+                                             "already open.").format(l=self.layer.name())))
 
     def _apply_autocomplete(self):
         on, off = [], []

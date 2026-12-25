@@ -21,7 +21,7 @@ from osgeo import gdal
 from qgis.core import (QgsAbstractGeometryTransformer, QgsApplication, QgsCoordinateTransformContext, QgsFeature,
                        QgsFeatureRequest, QgsFields, QgsGeometry, QgsVectorFileWriter, QgsWkbTypes)
 
-from .. import safe_write
+from .. import row_count, safe_write
 from ..fingerprint import core as fp
 
 SIDE = 0.25          # how far from the step a mark puts a coordinate, in steps
@@ -173,7 +173,7 @@ def _write(layer, path, key, step, fids):
             failed, why = failed + 1, why or w.errorMessage()
     flushed = w.flushBuffer()
     del w
-    expected = len(fids) if fids is not None else layer.featureCount()
+    expected = len(fids) if fids is not None else row_count.count(layer)
     ds = gdal.OpenEx(path, gdal.OF_VECTOR)
     stored = ds.GetLayer(0).GetFeatureCount() if ds is not None else -1
     ds = None

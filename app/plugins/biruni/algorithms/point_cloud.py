@@ -18,7 +18,7 @@ from qgis.core import (Qgis, QgsCoordinateTransform, QgsDistanceArea, QgsFeature
                        QgsUnitTypes, QgsWkbTypes)
 from qgis.PyQt.QtCore import QMetaType
 
-from .. import metres, tool_paths
+from .. import metres, row_count, tool_paths
 from ..i18n import tr
 from .base import BiruniAlgorithm
 
@@ -575,7 +575,7 @@ class ElevationProfile(BiruniAlgorithm):
         lines = self.parameterAsSource(parameters, self.LINES, context)
         if lines is None:
             raise QgsProcessingException(self.invalidSourceError(parameters, self.LINES))
-        if lines.featureCount() == 0:
+        if row_count.is_empty(lines):
             raise QgsProcessingException(tr("The lines layer has no features."))
         rcrs = dem.crs()
         # the raster's own grid where it is true to scale (feet converted); degrees and Web Mercator go to UTM
@@ -822,7 +822,7 @@ class StockpileVolume(BiruniAlgorithm):
         polys = self.parameterAsSource(parameters, self.POLYGONS, context)
         if polys is None and base != 3:
             raise QgsProcessingException(tr("Choose the areas (polygons) layer."))
-        if polys is not None and polys.featureCount() == 0:
+        if polys is not None and row_count.is_empty(polys):
             raise QgsProcessingException(tr("The polygons layer has no features."))
 
         tol = max(0.0, float(self.parameterAsDouble(parameters, self.TOLERANCE, context)))

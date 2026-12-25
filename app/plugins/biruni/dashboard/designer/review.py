@@ -6,6 +6,7 @@ from ...ui_kit import tokens as tk
 from ...ui_kit.chips import Chip
 from ...ui_kit.flow import FlowLayout
 from ...ui_kit.qss import kit_qss
+from ...safe_text import shown as safe_shown
 
 ROOT = "BiruniDesignerReview"
 
@@ -30,7 +31,7 @@ class ReviewDialog(QDialog):
         host = QWidget()
         lay = QVBoxLayout(host)
         for lid, inf in infos.items():
-            head = QLabel(inf.get("title") or lid)
+            head = QLabel(safe_shown(inf.get("title") or lid))
             head.setObjectName("Section")
             lay.addWidget(head)
             box = QWidget()

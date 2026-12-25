@@ -10,7 +10,7 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
                        QgsVectorLayer, QgsVectorLayerSimpleLabeling, QgsVectorLayerUtils, QgsWkbTypes)
 from qgis.PyQt.QtCore import QMetaType
 
-from .. import metres
+from .. import metres, row_count
 from .engine import LINE, POINT, POLYGON, Item, stepping_stone
 
 PREVIEW_CAP = 1500     # features of one target worked out for the preview (the command itself runs on all)
@@ -140,7 +140,7 @@ class LayerSource:
             lyr = self.layer(key)
             if lyr is not None:
                 request = QgsFeatureRequest()
-                big = self.cap and lyr.featureCount() > self.cap
+                big = self.cap and row_count.more_than(lyr, self.cap)
                 if key == "view" or big:
                     rect = self._view_rect(lyr)
                     if rect is not None:
@@ -159,8 +159,8 @@ class LayerSource:
             return 0
         if key == "view":
             return len(self.items(key))
-        n = lyr.featureCount()
-        return n if n >= 0 else len(self.items(key))
+        n = row_count.shown(lyr)
+        return n if n is not None else len(self.items(key))
 
     # ---- measures (square metres, metres) -----------------------------------------------------------------------
     def area(self, geom):

@@ -6,6 +6,7 @@ from qgis.core import Qgis, QgsGeometry, QgsPointXY, QgsRectangle
 from qgis.gui import QgsMapCanvasItem, QgsRubberBand
 from qgis.PyQt.QtCore import QPointF, QRectF, Qt
 from qgis.PyQt.QtGui import QBrush, QColor, QFont, QFontMetricsF, QPainterPath, QPen
+from ..safe_text import shown as safe_shown
 
 
 def color_of(member_id):
@@ -91,7 +92,7 @@ class Overlay:
                 band.setWidth(2)
                 self.zones[mid] = band
             band.setToGeometry(QgsGeometry.fromRect(QgsRectangle(rect)), None)
-            band.setToolTip(name)
+            band.setToolTip(safe_shown(name))
         for mid in [m for m in self.zones if m not in zseen]:
             self.canvas.scene().removeItem(self.zones.pop(mid))
 

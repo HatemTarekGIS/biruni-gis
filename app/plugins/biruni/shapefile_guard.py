@@ -28,6 +28,7 @@ from . import held_edits
 from .i18n import tr
 from .ui_kit import safe
 from .version import APP_NAME
+from .safe_text import bar_text
 
 PARTS = (".shp", ".shx", ".dbf")
 COPIES = 5                         # copies kept in the profile
@@ -314,7 +315,7 @@ class ShapefileGuard(QObject):
         if self.iface is None:
             return
         bar = self.iface.messageBar()
-        item = bar.createMessage(APP_NAME, text)
+        item = bar.createMessage(APP_NAME, bar_text(text))
         for label, slot in buttons:
             b = QPushButton(label)
             b.clicked.connect(slot)

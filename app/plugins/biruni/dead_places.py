@@ -33,6 +33,7 @@ from .i18n import tr
 from .safe_files import UnsafeFile, read_member
 from .ui_kit import safe
 from .version import APP_NAME
+from .safe_text import bar_text
 
 PREFIX = "offline:"
 SHUT = PREFIX + "db:"              # before a database's address, written so that no driver finds a server in it
@@ -450,7 +451,7 @@ class DeadPlaces(QObject):
         old = self._shown.get(kind)
         if old is not None and safe.alive(old):
             bar.popWidget(old)
-        item = self._shown[kind] = bar.createMessage(APP_NAME, text)
+        item = self._shown[kind] = bar.createMessage(APP_NAME, bar_text(text))
         for label, slot in buttons:
             b = QPushButton(label)
             b.clicked.connect(slot)

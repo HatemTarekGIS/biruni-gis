@@ -11,6 +11,8 @@ from qgis.PyQt.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButton
 from ..i18n import tr
 from ..version import APP_NAME
 from . import core
+from ..safe_text import bar_text
+from ..safe_text import shown as safe_shown
 
 DIR_KEY = "biruni/fingerprint/dir"
 PROOF = ".biruni-proof.json"
@@ -18,7 +20,7 @@ CHANGES = ".biruni-changes"
 
 
 def _bar(plugin, text, level=Qgis.MessageLevel.Success, seconds=14):
-    plugin.iface.messageBar().pushMessage(APP_NAME, text, level, seconds)
+    plugin.iface.messageBar().pushMessage(APP_NAME, bar_text(text), level, seconds)
 
 
 class Progress:
@@ -233,9 +235,9 @@ class CompareDialog(QDialog):
         a, b = self.layers()
         if self.diff is None or a is None or b is None:
             return
-        if QMessageBox.question(self, self.windowTitle(), tr(
+        if QMessageBox.question(self, self.windowTitle(), safe_shown(tr(
                 "Make {b} like {a} in the {c} squares that differ? The changes go into {b}'s edits: "
-                "undo them or save them as any edit.").format(a=a.name(), b=b.name(), c=len(self.diff.cells))) \
+                "undo them or save them as any edit.").format(a=a.name(), b=b.name(), c=len(self.diff.cells)))) \
                 != QMessageBox.StandardButton.Yes:
             return
         try:
@@ -245,10 +247,10 @@ class CompareDialog(QDialog):
             return
         ta, _tb = self.trees
         same = core.build(b, ta.fields, identity=ta.identity, cell=ta.cell, step=ta.step).root == ta.root
-        self.out.setText(tr("{x} added, {y} removed, {z} changed in {b}.").format(
+        self.out.setText(safe_shown(tr("{x} added, {y} removed, {z} changed in {b}.").format(
             x=r["added"], y=r["removed"], z=r["changed"], b=b.name()) + " " +
             (tr("The two copies are now the same.") if same else
-             tr("Some differences remain (a field the other copy does not have, or a shape it cannot hold).")))
+             tr("Some differences remain (a field the other copy does not have, or a shape it cannot hold)."))))
         self.bring_btn.setEnabled(False)
         self.diff = None
 

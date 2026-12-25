@@ -10,6 +10,7 @@ from qgis.PyQt.QtWidgets import (QComboBox, QDockWidget, QHBoxLayout, QLabel, QL
 from ..i18n import tr
 from ..widgets import card, hint, panel_qss, title
 from .dictionary import TERMS
+from ..safe_text import bar_text
 
 DONE_KEY = "biruni/learn/done"
 
@@ -273,7 +274,7 @@ class LearnDock(QDockWidget):
         try:
             action(self.plugin)
         except Exception as e:  # noqa: BLE001
-            self.plugin.iface.messageBar().pushWarning("Biruni GIS", str(e))
+            self.plugin.iface.messageBar().pushWarning("Biruni GIS", bar_text(str(e)))
         if check is None:
             self._mark(key)
         self._check()

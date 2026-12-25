@@ -17,6 +17,7 @@ from .i18n import tr
 from .theme import TOKENS
 from .version import APP_NAME
 from .widgets import card, hint, panel_qss, rtl_labels, title
+from .safe_text import bar_text
 
 
 class _DemTask(QgsTask):
@@ -419,7 +420,7 @@ class DemDerivativesDialog(QDialog):
         if notes:       # what had to be assumed about the units: the figures depend on it
             QMessageBox.information(self, APP_NAME, "\n\n".join(notes))
         if self.plugin is not None and hasattr(self.plugin, "iface"):
-            self.plugin.iface.messageBar().pushSuccess(APP_NAME, msg)
+            self.plugin.iface.messageBar().pushSuccess(APP_NAME, bar_text(msg))
         self.accept()
 
     def reject(self):

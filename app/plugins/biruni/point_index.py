@@ -20,6 +20,7 @@ from . import safe_write, tool_paths
 from .i18n import tr
 from .tool_paths import Cancelled
 from .version import APP_NAME
+from .safe_text import bar_text
 
 EXTENSIONS = (".las", ".laz")
 _JOBS = {}          # file -> the running job
@@ -140,7 +141,7 @@ def _start(iface, path, then):
         return
     job = _JOBS[key] = _Job(path)
     bar = iface.messageBar()
-    item = bar.createMessage(APP_NAME, job.description())
+    item = bar.createMessage(APP_NAME, bar_text(job.description()))
     meter = QProgressBar()
     meter.setRange(0, 100)
     stop = QPushButton(tr("Cancel"))
@@ -165,13 +166,13 @@ def _start(iface, path, then):
         name = os.path.basename(path)
         if ok:
             if not os.path.isfile(sibling(path)):
-                bar.pushMessage(APP_NAME, tr("{file}: its folder cannot be written, so the point cloud index is kept "
-                                             "on this computer.").format(file=name), Qgis.MessageLevel.Info, 10)
+                bar.pushMessage(APP_NAME, bar_text(tr("{file}: its folder cannot be written, so the point cloud index is kept "
+                                             "on this computer.").format(file=name)), Qgis.MessageLevel.Info, 10)
         elif job.error:
-            bar.pushMessage(APP_NAME, tr(
+            bar.pushMessage(APP_NAME, bar_text(tr(
                 "{file} cannot be drawn: its index could not be built. The point file was not changed. Check the free "
                 "disk space and that the file is complete, then add it again. Details: {why}").format(
-                    file=name, why=job.error), Qgis.MessageLevel.Critical, 0)
+                    file=name, why=job.error)), Qgis.MessageLevel.Critical, 0)
 
     job.then += [report, then]
     QgsApplication.taskManager().addTask(job)

@@ -15,6 +15,8 @@ from .. import icons, point_index
 from ..i18n import format_number, tr
 from . import detect
 from .kinds import icon_name, kind_name, tint
+from ..safe_text import bar_text
+from ..safe_text import shown as safe_shown
 
 LAST_DIR_KEY = "biruni/add_data/last_dir"
 KEEP_OPEN_KEY = "biruni/add_data/keep_open"
@@ -156,7 +158,7 @@ class Card(QFrame):
         text.setSpacing(1)
         top = QHBoxLayout()
         top.setSpacing(8)
-        self.title = QLabel(item["name"])
+        self.title = QLabel(safe_shown(item["name"]))
         self.title.setObjectName("AddDataCardTitle")
         self.title.setTextFormat(Qt.TextFormat.PlainText)
         self.title.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
@@ -164,7 +166,7 @@ class Card(QFrame):
         self.chip = QLabel(kind_name(item["kind"]))
         top.addWidget(self.chip, 0)
         text.addLayout(top)
-        self.sub = QLabel(" · ".join(facts(item, dlg.project_crs_name)))
+        self.sub = QLabel(safe_shown(" · ".join(facts(item, dlg.project_crs_name))))
         self.sub.setObjectName("AddDataCardSub")
         self.sub.setTextFormat(Qt.TextFormat.PlainText)
         self.sub.setWordWrap(True)
@@ -184,7 +186,7 @@ class Card(QFrame):
         self.remove.setToolTip(tr("Remove from the list"))
         self.remove.clicked.connect(lambda: dlg.remove_card(self))
         lay.addWidget(self.remove, 0, Qt.AlignmentFlag.AlignTop)
-        self.setToolTip(item["path"])
+        self.setToolTip(safe_shown(item["path"]))
         self.restyle()
 
     def restyle(self):
@@ -424,11 +426,11 @@ class AddDataDialog(QDialog):
         lay = QVBoxLayout(w)
         lay.setContentsMargins(20, 18, 20, 12)
         lay.setSpacing(10)
-        h = QLabel(title)
+        h = QLabel(safe_shown(title))
         h.setObjectName("AddDataTitle")
         lay.addWidget(h)
         if text:
-            s = QLabel(text)
+            s = QLabel(safe_shown(text))
             s.setProperty("dim", "true")
             s.setWordWrap(True)
             lay.addWidget(s)
@@ -990,9 +992,9 @@ class AddDataDialog(QDialog):
         bar = self.iface.messageBar()
         if n:
             text = tr("1 layer added") if n == 1 else tr("{n} layers added").format(n=format_number(n, 0))
-            bar.pushSuccess(APP_NAME, text)
+            bar.pushSuccess(APP_NAME, bar_text(text))
         if failed:
-            bar.pushWarning(APP_NAME, tr("Could not open: {names}").format(names=", ".join(failed[:5])))
+            bar.pushWarning(APP_NAME, bar_text(tr("Could not open: {names}").format(names=", ".join(failed[:5]))))
 
     def add_basemap(self, key, name=""):
         lyr = None
@@ -1002,7 +1004,7 @@ class AddDataDialog(QDialog):
         if lyr is not None:
             from ..version import APP_NAME
 
-            self.iface.messageBar().pushSuccess(APP_NAME, tr("{name} added").format(name=name or lyr.name()))
+            self.iface.messageBar().pushSuccess(APP_NAME, bar_text(tr("{name} added").format(name=name or lyr.name())))
             if not self.keep_open.isChecked():
                 self.accept()
         return lyr
