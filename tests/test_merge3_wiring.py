@@ -155,6 +155,10 @@ def panel_round():
     check(pump(30, lambda: undo.plans and undo.apply_button.isEnabled()), "the undo opens in the same window")
     undo.apply_button.click()
     check(pump(30, lambda: undo.done_writing), "the undo is applied")
+    rec.load()
+    pump(1)
+    check([c.button is not None for c in rec.cards] == [True, False] and
+          [x.is_undo for x in record.runs(main)] == [True, False], "the undo is listed as an undo")
     got = owners(main)
     check(got[1] == "o1" and got[2] == "from the office", f"undo takes back the copy's change only ({got})")
 

@@ -4,6 +4,7 @@ Everything that comes from the copy or from the file (a value, a feature's label
 goes through ``clean``: control and direction-override characters are shown as marks, long values are cut, and long
 runs get a break point so they never widen a window. The labels that show these texts are plain text."""
 import unicodedata
+from datetime import datetime
 
 from ...i18n import format_number, is_rtl, tr
 from ...ui_kit import fmt
@@ -70,6 +71,11 @@ def count(n):
 def when(text):
     """A date or date and time as it is said in the interface language; other text as it is."""
     text = str(text or "")
+    if len(text) > 16 and text.endswith("Z"):            # the Diwan's log is in UTC: said in this computer's time
+        try:
+            text = datetime.fromisoformat(text).astimezone().isoformat()
+        except (ValueError, OverflowError, OSError):
+            pass
     if len(text) >= 10 and text[4:5] == "-" and text[7:8] == "-":
         shown = fmt.date(text[:10])
         clock = text[11:16] if len(text) >= 16 and text[13:14] == ":" else ""

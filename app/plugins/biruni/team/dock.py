@@ -747,6 +747,7 @@ class TeamDock(QDockWidget):
         self.cards_scroll = QScrollArea()
         self.cards_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.cards_scroll.setWidgetResizable(True)
+        self.cards_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)   # the cards wrap
         self.cards_scroll.setWidget(self.cards)
         self.cards_scroll.viewport().setAutoFillBackground(False)
         self.cards.setAutoFillBackground(False)

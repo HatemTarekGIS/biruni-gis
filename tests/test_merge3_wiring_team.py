@@ -142,6 +142,11 @@ def joinable():
     QTest.mouseClick(card, Qt.MouseButton.LeftButton)
     check(pump(5, lambda: panel.legend.isVisibleTo(panel.cards_scroll.parentWidget())),
           "the shapes are drawn on the map, with their legend")
+    if os.environ.get("SHOTS"):        # a picture of the card, for a person to look at
+        panel.resize(380, 800)
+        panel.tabs.setCurrentWidget(panel.cards_scroll.parentWidget())
+        pump(1)
+        panel.grab().save(os.path.join(os.environ["SHOTS"], "team_card.png"))
     press(card, "join")
     check(pump(10, lambda: not a.store.open_conflicts()), "the record is closed")
     check({(0.0, 12.0), (10.0, 12.0), (0.0, -2.0), (10.0, -2.0)} <= ring(al), f"both edits are in ({ring(al)})")

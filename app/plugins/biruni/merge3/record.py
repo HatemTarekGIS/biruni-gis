@@ -48,6 +48,7 @@ class RunInfo:
     counts: dict
     open: int = 0
     undone: str = ""
+    is_undo: bool = False       # this run took another one back
 
     @property
     def run_id(self):
@@ -178,10 +179,12 @@ def runs(target):
     try:
         opened = dict(con.execute("SELECT run_id, COUNT(*) FROM diwan_merge_items WHERE kind='question' AND "
                                   "decided IS NULL GROUP BY run_id"))
-        return [RunInfo(i, at, by, source, road, tgt, json.loads(counts or "{}"), opened.get(i, 0), undone or "")
-                for i, at, by, source, road, tgt, counts, undone in con.execute(
-                    "SELECT id, at, by, source, road, target, counts, undone FROM diwan_merge_runs "
-                    "ORDER BY rowid DESC")]
+        rows = con.execute("SELECT id, at, by, source, road, target, counts, undone FROM diwan_merge_runs "
+                           "ORDER BY rowid DESC").fetchall()
+        undos = {r[7] for r in rows if r[7]}              # "undone" of a run names the run that took it back
+        return [RunInfo(i, at, by, source, road, tgt, json.loads(counts or "{}"), opened.get(i, 0), undone or "",
+                        i in undos)
+                for i, at, by, source, road, tgt, counts, undone in rows]
     finally:
         con.close()
 

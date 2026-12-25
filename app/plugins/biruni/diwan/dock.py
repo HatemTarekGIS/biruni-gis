@@ -47,6 +47,8 @@ def how_words(how):
         return tr("changed in another program")
     if how == "restore":
         return tr("an older version put back")
+    if how == "import:undo":
+        return tr("a return taken back")
     if how.startswith("import:"):
         return tr("brought back from {f}").format(f=how.split(":", 1)[1])
     return how
@@ -75,6 +77,20 @@ def local_time(at):
         return t.strftime("%Y-%m-%d %H:%M")
     except ValueError:
         return at
+
+
+class _Scroll(QScrollArea):
+    """Scrolls down only: the panel is never narrower than its content, as it was before it scrolled."""
+
+    def __init__(self):
+        super().__init__()
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+
+    def minimumSizeHint(self):  # noqa: N802
+        size = super().minimumSizeHint()
+        if self.widget() is not None:
+            size.setWidth(self.widget().minimumSizeHint().width() + self.verticalScrollBar().sizeHint().width())
+        return size
 
 
 class DiwanDock(QDockWidget):
@@ -186,7 +202,7 @@ class DiwanDock(QDockWidget):
         self.merge_window = self.record_window = None
         self._conflicts = {}
         self._shapes = None
-        scroll = QScrollArea()
+        scroll = _Scroll()
         scroll.setObjectName("DiwanScroll")
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)

@@ -31,6 +31,8 @@ def run_lines(run):
     when = words.when(getattr(run, "when", ""))
     who = getattr(run, "to", "") or ""
     title = tr("{date}, from {name}").format(date=when, name=words.name(who)) if who else when
+    if getattr(run, "is_undo", False):
+        title = tr("Undo") + " · " + title
     lines = []
     source = getattr(run, "source", "")
     if source:
