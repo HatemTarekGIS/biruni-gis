@@ -25,6 +25,11 @@ def _plain(text, name, wrap=True):
     return lab
 
 
+def _round(value):
+    "12, not 12.0, in the lines under a row."
+    return int(value) if isinstance(value, float) and value.is_integer() else value
+
+
 class RowWidget(QFrame):
     edited = pyqtSignal(str, object)
     reset_asked = pyqtSignal(str)
@@ -153,7 +158,7 @@ class RowWidget(QFrame):
         if row.effect in _EFFECTS:
             lines.append(_EFFECTS[row.effect])
         if self.show_default and row.store is not None:
-            lines.append(tr("Default: {value}").format(value=office_ui.value_text(row, row.store.default())))
+            lines.append(tr("Default: {value}").format(value=office_ui.value_text(row, _round(row.store.default()))))
         self.extra.setText("\n".join(lines))
         self.extra.setVisible(bool(lines))
         self.restart_button.setVisible(self.restart_wanted and bool(os.environ.get("BIRUNI_LAUNCHER")))
@@ -167,7 +172,7 @@ class RowWidget(QFrame):
             return
         read = twin.store.read()
         self.twin_button.setText(tr("Default for new projects: {value}").format(
-            value=office_ui.value_text(twin, read.value)))
+            value=office_ui.value_text(twin, _round(read.value))))
         self.twin_button.setVisible(True)
 
     # ---- asking the window -----------------------------------------------------------------------------------

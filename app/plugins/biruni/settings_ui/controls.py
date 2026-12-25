@@ -6,7 +6,7 @@ page instead of changing the value."""
 from qgis.core import QgsCoordinateReferenceSystem
 from qgis.PyQt.QtCore import Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QFontDatabase, QIcon, QPainter, QPixmap
-from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QColorDialog, QComboBox, QDoubleSpinBox, QFileDialog,
+from qgis.PyQt.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QCheckBox, QColorDialog, QComboBox, QDoubleSpinBox, QFileDialog,
                                  QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QSizePolicy, QSpinBox, QWidget)
 
 from ..i18n import tr
@@ -151,6 +151,8 @@ class NumberControl(Control):
         whole = row.kind == model.INT
         self.spin = _Spin() if whole else _Double()
         self.spin.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        # a framed box loses the style's arrows: a plain number box (the arrow keys still step it)
+        self.spin.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
         self.spin.setKeyboardTracking(False)        # a number is taken when it is complete
         if not whole:
             self.spin.setDecimals(6)
