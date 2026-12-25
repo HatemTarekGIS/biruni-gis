@@ -373,7 +373,7 @@ class GroupBox(QWidget):
         self.cards = []
         o = self._o
         for row in self._fetch(offset, o.page_rows):
-            card = QuestionCard(row, o.names, o.schema, self.group.count, self.like_all, o.read_only)
+            card = QuestionCard(row, o.names, o.schema, self.group.count if o.bulk else 0, self.like_all, o.read_only)
             card.chosen.connect(self._chosen)
             card.picked.connect(self._picked)
             card.all_like.connect(self._set_like_all)
@@ -536,10 +536,16 @@ def _metres(v):
 
 class Options:
     def __init__(self, names=None, schema=None, metres_per_unit=1.0, partial=False, read_only=False,
-                 page_rows=PAGE_ROWS):
+                 page_rows=PAGE_ROWS, bulk=True):
         self.names, self.schema = names or {}, schema
+        self.bulk = bulk                  # "Apply to all like this" is offered
         self.metres_per_unit = metres_per_unit or 1.0
         self.partial, self.read_only, self.page_rows = partial, read_only, page_rows
+
+
+def said(qid, title, lines=(), choices=()):
+    """A question whose words the host wrote: ``choices`` [(choice, label)]."""
+    return Row(qid, qid, title, "said", "", None, list(lines), None, "", "", "said", "", "", tuple(choices))
 
 
 class QuestionList(QWidget):
@@ -587,6 +593,13 @@ class QuestionList(QWidget):
                                 chosen.pop() if len(chosen) == 1 else MIXED))
         self._rows = by
         self.set_groups(groups, self._own_rows, Options(names, schema, read_only=read_only))
+
+    def set_said(self, groups):
+        """For a host that says its questions in its own words: [(key, heading, count, fetch)] with
+        ``fetch(offset, limit) -> [said(...)]``. Only the page shown is asked for. No "all like this"."""
+        by = {key: fetch for key, _heading, _count, fetch in groups}
+        self.set_groups([Group(key, "said", heading, count, "") for key, heading, count, _f in groups],
+                        lambda like, offset, limit: by[like](offset, limit), Options(bulk=False))
 
     def _own_rows(self, like, offset, limit):
         return self._rows.get(like, [])[offset:offset + limit]

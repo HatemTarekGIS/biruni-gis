@@ -49,6 +49,14 @@ class RunInfo:
     open: int = 0
     undone: str = ""
 
+    @property
+    def run_id(self):
+        return self.id
+
+    @property
+    def when(self):
+        return self.at
+
 
 def _db_path(target):
     if target.lower().endswith(".gpkg"):
@@ -72,6 +80,24 @@ def _connect(target):
     con = sqlite3.connect(_db_path(target), timeout=30)
     con.executescript(_SCHEMA)
     return con
+
+
+def _reading(target):
+    """A connection to the record of ``target``, or None when nothing was ever recorded: looking creates no folder,
+    no file and no table."""
+    path = os.path.join(ticket.box_for(target), "record.sqlite")
+    if target.lower().endswith(".gpkg") and os.path.isfile(target):
+        con = sqlite3.connect(target, timeout=5)
+        try:
+            if con.execute("SELECT 1 FROM sqlite_master WHERE name='diwan_merge_runs'").fetchone():
+                path = target
+        except sqlite3.Error:
+            pass
+        finally:
+            con.close()
+    if not os.path.isfile(path):
+        return None
+    return sqlite3.connect(path, timeout=30)
 
 
 def _file_hash(path):
@@ -146,7 +172,9 @@ def write(target, run, plan, applied, patch=None, written=None):
 
 def runs(target):
     """-> [RunInfo], newest first."""
-    con = _connect(target)
+    con = _reading(target)
+    if con is None:
+        return []
     try:
         opened = dict(con.execute("SELECT run_id, COUNT(*) FROM diwan_merge_items WHERE kind='question' AND "
                                   "decided IS NULL GROUP BY run_id"))
@@ -160,7 +188,9 @@ def runs(target):
 
 def questions(target, run_id=None):
     """-> [plan.Row] still open."""
-    con = _connect(target)
+    con = _reading(target)
+    if con is None:
+        return []
     try:
         sql = "SELECT data FROM diwan_merge_items WHERE kind='question' AND decided IS NULL"
         args = ()

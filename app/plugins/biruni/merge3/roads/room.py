@@ -15,6 +15,7 @@ from .. import core, enabled, model, shape
 
 _log = logging.getLogger("biruni.merge3")
 LOST = ":lost"     # the uid of a record: the uid of the change that replaced the value, plus this
+KEEP = 200         # records of replaced values kept in one room: answered ones go first, then the oldest
 
 
 def _raw(text):
@@ -70,6 +71,22 @@ def join_both(item, current):
     except (ValueError, IndexError):
         return None
     return got.wkb.hex() if got.ok else None
+
+
+def _trim(store):
+    """At most ``KEEP`` records of replaced values: the oldest answered ones go first. An unanswered one is removed
+    only when more than ``KEEP`` wait, and then it is counted ("lww_dropped") so that the panel says so."""
+    like = "%" + LOST
+    with store._lock:
+        extra = store.con.execute("SELECT COUNT(*) FROM conflicts WHERE uid LIKE ?", (like,)).fetchone()[0] - KEEP
+        if extra <= 0:
+            return
+        rows = store.con.execute("SELECT id, resolved FROM conflicts WHERE uid LIKE ? ORDER BY resolved DESC, id "
+                                 "LIMIT ?", (like, extra)).fetchall()
+        store.con.executemany("DELETE FROM conflicts WHERE id=?", [(i,) for i, _r in rows])
+        unanswered = sum(1 for _i, resolved in rows if not resolved)
+        if unanswered:
+            store.put("lww_dropped", store.get("lww_dropped", 0) + unanswered)
 
 
 # ---- newest save wins: what was lost -------------------------------------------------------------------------------
@@ -152,6 +169,7 @@ def note_lost(store, me_id, regs, live, op):
         store.add_conflict({"uid": uid, "layer": op["layer"], "fid": int(op["fid"]), "other": name, "items": items,
                             "mine": live, "theirs": None if op.get("kind") == "del" else op.get("state"),
                             "applied": True, "mode": "lww", "winner": op["author"]})
+        _trim(store)
         return name or "?"
     except Exception:  # noqa: BLE001
         _log.exception("merge3: the record of a replaced value failed")

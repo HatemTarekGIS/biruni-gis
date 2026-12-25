@@ -91,10 +91,17 @@ def run(road, new, old, *args):
     except (Refused, Cancelled):
         raise
     except Exception:  # noqa: BLE001 - anything else: the previous way still works
-        _errors[road] = _errors.get(road, 0) + 1
         _log.exception("merge3: planning failed on road %s", road)
-        _say_previous_way()
+        planning_failed(road)
         return old(*args)
+
+
+def planning_failed(road):
+    """For a comparison that ran in a job: count the error towards switching the road off for this session and tell
+    the user. The caller then runs the previous way. Window thread."""
+    _road(road)
+    _errors[road] = _errors.get(road, 0) + 1
+    _say_previous_way()
 
 
 def install(plugin):

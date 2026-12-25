@@ -36,9 +36,11 @@ def run_lines(run):
     if source:
         lines.append(words.name(source))
     counts = getattr(run, "counts", None) or {}
-    parts = [(tr("Changed: {n}"), counts.get("theirs", 0) + counts.get("joined", 0)),
-             (tr("Added: {n}"), counts.get("add", 0)), (tr("Deleted: {n}"), counts.get("missing", 0)),
-             (tr("Questions left open: {n}."), counts.get("later", 0))]
+    # merge3.record counts what was written ("change", "delete"); "open" is on the run itself
+    parts = [(tr("Changed: {n}"), counts.get("change", counts.get("theirs", 0) + counts.get("joined", 0))),
+             (tr("Added: {n}"), counts.get("add", 0)),
+             (tr("Deleted: {n}"), counts.get("delete", counts.get("missing", 0))),
+             (tr("Questions left open: {n}."), getattr(run, "open", 0) or counts.get("later", 0))]
     said = " · ".join(t.format(n=words.count(n)) for t, n in parts if n)
     if said:
         lines.append(said)
@@ -163,6 +165,9 @@ class RecordWindow(KitDialog):
                            self.facts.get("name", ""))
             self.child = open_window(self.plugin, tr("Undo"), build, self._apply,
                                      {"background": self.facts.get("background", False)})
+            applied = self.facts.get("applied")
+            if callable(applied):
+                self.child.applied.connect(applied)
         except Exception:  # noqa: BLE001
             _log.exception("merge3: the undo could not be opened")
             self.stack.show_error(tr("The run could not be undone."), False)
