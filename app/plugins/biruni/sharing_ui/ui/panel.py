@@ -230,6 +230,11 @@ class SharingDock(KitDock):
     def _back(self, _key, _action):
         self.go_back()
 
+    def come_forward(self):
+        """In front again: a way may have opened the old tool's panel over this one."""
+        self.show()
+        self.raise_()
+
     def show_receipt(self, plan, outcome, started):
         """After a way worked: the receipt takes the plan's place, Back leads to the door."""
         self._receipt = (plan, outcome, started)

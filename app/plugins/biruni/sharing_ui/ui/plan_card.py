@@ -337,6 +337,8 @@ class PlanCard(Page):
         if outcome.ok:
             self.dock.follow(plan, outcome.watch)
             self.dock.show_receipt(plan, outcome, started)
+            if plan.way != "room_show":           # that way is the old panel itself
+                self.dock.come_forward()
         elif outcome.reason == "cancelled":
             self._read()
             self.render()
@@ -345,6 +347,10 @@ class PlanCard(Page):
             self.extra = outcome.widget
             self._did_not_work(plan, factsmod.quick(self.plugin), outcome.reason,
                                outcome.message or self._sentence(outcome.reason))
+            from ..ways import failures
+
+            if outcome.widget is not None or outcome.reason not in failures.PENDING:
+                self.dock.come_forward()          # what is to be read is on this page
 
     @staticmethod
     def _sentence(reason):

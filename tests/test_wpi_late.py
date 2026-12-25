@@ -217,6 +217,35 @@ check(told[-1] == "connect", "Field Photos: a stopped connection is heard")
 stop()
 photos.server = photos.bridge = None
 
+# ---- the receipt is in front, also when the way opened the old panel over the window -----------------------------------
+from qgis.PyQt.QtCore import Qt  # noqa: E402
+from qgis.PyQt.QtWidgets import QDockWidget  # noqa: E402
+
+from biruni.sharing_ui.ui.receipt_card import ReceiptCard  # noqa: E402
+from biruni.sharing_ui.ways import done  # noqa: E402
+
+other = QDockWidget("the old panel", plugin.mw)
+plugin.mw.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, other)
+window.show()
+plugin.mw.tabifyDockWidget(window, other)
+
+
+def opens_over(*_a):
+    other.show()
+    other.raise_()
+    return done("live_view")
+
+
+with mock.patch("biruni.sharing_ui.facts.quick", return_value=FACTS), mock.patch.object(client, "run", opens_over):
+    window.navigate("home")
+    window.navigate("door", "client")
+    window.navigate("plan", "c_live")
+    spin()
+    window.page.run()
+    spin(0.5)
+    check(isinstance(window.page, ReceiptCard) and not window.visibleRegion().isEmpty(),
+          "the receipt is what the user sees")
+
 # ---- pending is not a failure -----------------------------------------------------------------------------------------
 for reason in ("join_later", "waiting", "drive_folder"):
     with mock.patch("biruni.sharing_ui.facts.quick", return_value=FACTS), \
