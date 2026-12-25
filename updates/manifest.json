@@ -1,13 +1,13 @@
 {
-"expires": 1802076332,
+"expires": 1802090464,
 "files": {
 "__init__.py": [
 "daa72be6b7bc917c4355db40e16293ec753394afd11c6dc34c36f25bfb6e30cd",
 1238
 ],
 "activity.py": [
-"2348b74cc02beed324bf096c95c365e09142654936b89ee5fdb3d8fe4554dc4c",
-14908
+"84bd0ad0a5d45217f8054724742d0e63693ae49d284db4317445b83c2908038f",
+15461
 ],
 "activity_report.py": [
 "c0392f04206c4c33a5331ef1ca02a5b9dac21c7fa5cd3e4bb65c44c0a1d1d24b",
@@ -606,16 +606,16 @@
 34861
 ],
 "command_needs.py": [
-"cc02860b304e5e784220af371cd323777ccfa9da7086324bb3f991f36fae277b",
-14329
+"089be91391a9b5d256321e9643ad6c2198b7994e31a4dc721d261359d6d50e2b",
+14420
 ],
 "command_tips.py": [
 "157ded5ccb675f192db75c158bd4565055753637097d53053eab747b9817c0b9",
 24709
 ],
 "commands.py": [
-"1a8dae6374be3daf8203225b2a18dbc308daf807767a2d8cccd72ad2bd9c8f7a",
-76422
+"f12782e09de82a94ba3081f1c681d58c858b44200bb4434eb64bc06bf255c94b",
+78350
 ],
 "conflate/__init__.py": [
 "07e2e240364679ea0e5f0b35acff602dc9f00adcc744654470dd27f966974576",
@@ -1250,16 +1250,16 @@
 15677
 ],
 "field_photos/dock.py": [
-"fe5b634d8d766afaaceec5b734cdfe78e7ab60ca1fc1f28312451fbf1c28d927",
-242276
+"eb1b26053389e812bcf9efa218c9b4f6412580ec3a7db1ed4c7d49a4db88a69e",
+242528
 ],
 "field_photos/drive.py": [
 "a4c01d6250bf4c03f3ca0242e5efacaadc2cf2d09ba007dad0249d70e420d315",
 28946
 ],
 "field_photos/drive_guide.py": [
-"ff03dada51ea52562884f898ce7c4a0fd6905ae6a029c538a5640169fb6a0051",
-7325
+"a604a4e6121a9424874b995802faa1e81366c38bdd32df41da245c1516250001",
+7364
 ],
 "field_photos/drive_page.py": [
 "db049b17b49e83c5f71f522ad3779dd4c466d56be2ac80d60e7f9c2e0e52d048",
@@ -1886,32 +1886,32 @@
 7907
 ],
 "i18n/ar.json": [
-"24ed8aecb1c938b64bc9bf75f6957182a3fbe8f4ee97f761122a3feb5fe377aa",
-1657226
+"c8be270b3e9adad6f63ed3a7c5f5a9048d5235a3bfb673a0775a217dc87a4ad2",
+1712312
 ],
 "i18n/es.json": [
-"22d653caff29d2054730ace4bccfc050c690b9582f1e877ec09de691b478be68",
-1392546
+"605ad06e1b0f6980da7667f72a5c72fc2084d90fe093e6881a7766409059e642",
+1439931
 ],
 "i18n/fa.json": [
-"87440a2839f30488f3d92683cbd4f0a0a7b33d86191c909c3d53e6dcdadcbb55",
-1712043
+"c36cb47e4305ee5ee57a75559a272a18ba4d6e8a91d34928f1ddde0b24cf96c0",
+1772279
 ],
 "i18n/fr.json": [
-"10f2078d4d489ab057f5d208bd32fd4fb60418210995d5a028afb879caec6818",
-1440813
+"90ce922c3c6e94e6f9a541810c0ad08129142304ed144f981d16977fe658e097",
+1490065
 ],
 "i18n/pt_BR.json": [
-"a48fc1f4ccefe885a504c32c1cc8ece1636190443d61aa8f79eb8a55ca9b3dff",
-1385071
+"3d2673536c89fc136f7b2cc70655639512550059da4176ec45a5b4f30244b3ba",
+1432150
 ],
 "i18n/synonyms/ar.json": [
-"7795ccfb2881cd55e20fe04c8893d3f1dd5496a6ed56c93ee8157e0980343d28",
-92168
+"dc61666e92de76a9b0f289cf2c2110113a8f8f0f4b365a6ad13d01dc3919c6af",
+92838
 ],
 "i18n/tr.json": [
-"8a41575569bc9057ba76c2353aa4822e6397a2044799aa1efd25df31f9ad0715",
-1376816
+"d54b6374833ac1751f2f6fbf3af183e818050d385324ec63723a9fea23cd587d",
+1423720
 ],
 "icons.py": [
 "0ea89726084b56b2cd6c2c334efdd0a366572d1d0836bf30307dcc3770d42f96",
@@ -2150,8 +2150,8 @@
 177
 ],
 "live_share/dock.py": [
-"2f8ff101e722b9f3344721c6cdd39fe0784d9b80105cf0009077662eb65821c0",
-22198
+"b1a2d5cbf835806c46058dd79d13024792adf270a552d06982dfdebc65ed2342",
+22265
 ],
 "live_share/gate.py": [
 "34eed246081151e427bbc66d1d89aa09a314562e23f2c1a2a3461317aae6e9d3",
@@ -2214,8 +2214,8 @@
 8660
 ],
 "map_studio/doctor.py": [
-"d4fe2679c0b7d4ced71566dd7b310820e1b05a666b6d6ccd05262ef026bec6fb",
-42290
+"32fdf69aff94b7227e8c3ef96d825943bf0cfa3ece83625ae24691691826b529",
+42376
 ],
 "map_studio/intents.py": [
 "07433cf6a8e5d576170e7a308e5bdc4092f244ccca6a7aae650186159d18718e",
@@ -2258,16 +2258,16 @@
 20478
 ],
 "map_studio/thematic.py": [
-"bb21aedf3bdc14d496b22f988789792edbe4d40392d0aac830df8ed65904f46a",
-41088
+"b8c28c900ef1b7a294c3400d85b6824ee7e89f7c19db829785c286e364515fa0",
+41139
 ],
 "map_studio/thematic_dialog.py": [
 "9fe206b43f8ef1be765913d4f36aaa86b9a1578f3b5fae2d4b4b1174aebdffff",
 11011
 ],
 "map_studio/themes.py": [
-"2682c814eb36c13baeff0e6f5d6ab544cb58a28e6e29084ec14b4b7f6fe2b5d6",
-24951
+"798d6157ee0e92a3e9b758768274b35d66e6969dbb05260df3b792d89ddef418",
+25096
 ],
 "map_studio/tools_ui.py": [
 "1d8de5b12b588e1cfb0395ee8956e22e09a509fdfc2da0b0d8cbbc60aadcb9bc",
@@ -2342,8 +2342,8 @@
 0
 ],
 "menus/built.py": [
-"76cc69af3f3f66a34cd4d1abc7d80ac95f18cada912b7312d09febad4008f2d1",
-10468
+"d61e901ae9d8fec6062b978b0936d5bd410273753ef784ca62ef743c29265c29",
+10817
 ],
 "menus/canvas.py": [
 "b53b638d6b5253806b0f9ac9a4f397ff2df0fb46d1b7309b2dee19e26c36ec3e",
@@ -2590,8 +2590,8 @@
 1532
 ],
 "panes.py": [
-"5265bf4143815a96b8a22be19ae2876dbb198669faf8aa806403f8f5efee6606",
-7727
+"cdbb1665563860c1f7a9845487e1e1106f1c32ac93ca073b7d7c5d32cf54f79e",
+8209
 ],
 "peer_review/__init__.py": [
 "a361aac731807161fd8d3e4d80108407079991bbc0860b635d78fdea56ad0946",
@@ -2646,8 +2646,8 @@
 1481
 ],
 "plugin.py": [
-"60f2034518adbbcf6554df474751449dbbc926aa96092b16ef80e001cca63ea9",
-44950
+"3b1932b97c81a0f4d65bcf4023b32473e8160d25d2d19283cfeaf52177c5db00",
+46233
 ],
 "point_index.py": [
 "acac16bd7fb637306169e974ecea19f2a843ec34d82ed5cc2ddd6007c67374af",
@@ -9658,8 +9658,8 @@
 4707
 ],
 "settings_ui/pages_office.py": [
-"51f7a395f4b41ea7e1f6d318b212036090f96daa78f4aaab6216757245777979",
-6163
+"ab36d65e0ad34ac9a0e800bc60d74368f3a968d5c3ba912701d47ac7f5cb2c5b",
+6946
 ],
 "settings_ui/pages_speed.py": [
 "2c38532fb21837e091429eb27a630dc01bc9f2406a62147246d7d866faa627c9",
@@ -9773,6 +9773,134 @@
 "95dbf6c9e92d254d3a21f1648bb83604976cfd9d8e9cd2e28eff721a4dd85937",
 7810
 ],
+"sharing_ui/__init__.py": [
+"ae656f1138e62594d242a6ad38c9777c2435043ad5e8c77ac5bfca124712cfb0",
+8576
+],
+"sharing_ui/choose.py": [
+"0508e79345e3032016025127f4610009678b6cf1ae83cb13ccd2774db559a5fe",
+3200
+],
+"sharing_ui/facts.py": [
+"42253884b05d04ff431191e9c3afec27ccb15ad4a4bc9e517e4e7bb028919b74",
+8508
+],
+"sharing_ui/ledger.py": [
+"ae4e27d1a34e14270eee712e8e0d8f609c3ab5b79d688e23293c31f14f708927",
+12606
+],
+"sharing_ui/menus.py": [
+"235b4a511b53c452675957e3a3acf572421aaa1716e4b08980a3ece9c1153ce2",
+4401
+],
+"sharing_ui/model.py": [
+"5602e5e0cc6d8809f85a0c5156a49eaefd32950bc5a4748214d4ffa5b324a788",
+4325
+],
+"sharing_ui/registry.py": [
+"0fe8397302ddc4b2581823b0a1fab3fc5c722911a915ccfd4438532b16d3850c",
+8510
+],
+"sharing_ui/reword.py": [
+"5f3f3f02a5d50f4c76bfadbc5cc4dc360a519db6581d588f38f2942bf8c3ef4c",
+2815
+],
+"sharing_ui/sources/__init__.py": [
+"4cf490e318b0e06cf809c96f407c2db29d90d2d7fb1597afe3e4c429020aa547",
+82
+],
+"sharing_ui/sources/base.py": [
+"0d525a63fed205511f1876f952fa16dd660535619f5967b5b306903a87d69cf0",
+2032
+],
+"sharing_ui/sources/copies.py": [
+"27979b41189e0beb56c66d5bbc03064cb92a104cac22579d8985721da4dbb3ed",
+6038
+],
+"sharing_ui/sources/dashboards.py": [
+"d115569b1fa692f526b107e4981210fd6eadfc9509a553bc2d752cb3b304ef4c",
+10755
+],
+"sharing_ui/sources/files.py": [
+"dfcdfcf39159293acaa8a52dfafbaf47a00d261571abaadc83913cb2c151e107",
+5029
+],
+"sharing_ui/sources/live.py": [
+"d6f6e6b8a8abfad4d6634d33399b2296937b0473ef5adbc563a0105542e87fdc",
+2955
+],
+"sharing_ui/sources/phones.py": [
+"856d9e0aa1f7298e0b473f5e302f915f9177d9542d57d9956425e66c3f488b05",
+24176
+],
+"sharing_ui/sources/pubmaps.py": [
+"0d1a61f4ad07edc878d1240864831bffd97a2f17881d563c624d9ef481abb76c",
+13742
+],
+"sharing_ui/sources/rooms.py": [
+"8782387ea8bcb9abcbbd1b40d5c09ffccbfdcd9d3a9d5ca53a227f03c3667317",
+7530
+],
+"sharing_ui/status.py": [
+"03ec92c0420cb2286f9c8bf360957430bf9cabb8352f3492a5eb19aff0b29a67",
+5485
+],
+"sharing_ui/ui/__init__.py": [
+"38dac41874de460142e1531543aedd31d81f10ecfc8319a7b23b695c5ca1f9c1",
+27
+],
+"sharing_ui/ui/door_page.py": [
+"d4295613607be310712309c096af082c6c51ae9ab2a9ce3b87b8eb532f36035e",
+16872
+],
+"sharing_ui/ui/panel.py": [
+"c6ca9e956d82729204078b5ec92568125841cb6a03d06eca104e736c050502b6",
+18122
+],
+"sharing_ui/ui/plan_card.py": [
+"6afc0dd936aabb3856946884be0dcae7505e47f94dfb25ab8374f1c979a47829",
+17021
+],
+"sharing_ui/ui/privacy.py": [
+"4524c8dfce1091f4e9f22e6970a8643b1f82a5ea8dd4a394bcb2c3e309de241e",
+1861
+],
+"sharing_ui/ui/receipt_card.py": [
+"272c41fe1cd0453e12d4798e36d5927751600fa03bbf4d1553da5dfffe877670",
+5754
+],
+"sharing_ui/ui/shared_now.py": [
+"0ec86e1809ae72f8870337d49e23110b1e538cad4f9ed149802bff486466ceb2",
+16778
+],
+"sharing_ui/ui/strip.py": [
+"62c100ceaf9b62399b0965073ba8e0079497f943e3ee8e9b18fb45b084a50aba",
+4420
+],
+"sharing_ui/ways/__init__.py": [
+"508ed489eee035bf71b764f81d58562976d590280da3ed2f7b030cd28b40ace1",
+11328
+],
+"sharing_ui/ways/client.py": [
+"22d1d01d849e240b60790bf41ed35b07f413e80e1b1abf56755efaf6cb7d8571",
+8419
+],
+"sharing_ui/ways/failures.py": [
+"a08a94922825155b922384ab87bdd1f268b443f99af52ff4b760057641ff05be",
+9107
+],
+"sharing_ui/ways/field.py": [
+"28fa78f42fcb6d63b939f93c26b33e87c4548c86a113c7ee8126ec2c6504c631",
+6349
+],
+"sharing_ui/ways/team.py": [
+"8722d0a7da6de5e180fe4ecce3844b6861ab016d17ff3038885b787164047ee3",
+6587
+],
+"sharing_ui/words.py": [
+"dda237ad3ef845909970c6d3e353a53455e01f79b13171695a12d792393cdcac",
+15551
+],
 "sheet_presets.py": [
 "6d549baf4843481acb26b84bec8adc4f85553aaa6cd66b952c231bfa60acd434",
 10211
@@ -9878,12 +10006,12 @@
 247
 ],
 "statusbar/bar.py": [
-"ee4c2c05e700dc465a0299f9b323e3426e786b304e4d6d5aec4ec7689a23b80a",
-13570
+"7d0a0c396d909f28e3f3194e9f919ce594804afbb93cb327928125950a40e3e4",
+13652
 ],
 "statusbar/feed.py": [
-"2d61758ea3eb7f888d4147f79d28fb09b8218e47a04f78fec9d0875fdf28ebde",
-497
+"5ca6b11e3c9208623ce182cc13cd9bcea4ad661ca5f348f8f80c4a95bac77636",
+541
 ],
 "statusbar/fitness.py": [
 "9ba9d723fe6907cc12050a80fff5c3c1f30bf68edb1ad1d0bee5ac6629cd7a99",
@@ -9902,8 +10030,8 @@
 6038
 ],
 "statusbar/segments.py": [
-"7268c060b316600de4b1b60e660fa59888bf9847fa8ccf1274b282fc17709919",
-6551
+"0f13f16de1eff0ee88a324d594c23f85cafed7be688e8c640c04f24d90e69314",
+6958
 ],
 "statusbar/selection.py": [
 "fdf1270bc315f22709d743b64309955c67bd0b19c1729e45f5136c2a5b005187",
@@ -9966,8 +10094,8 @@
 5222
 ],
 "style_ui/apply.py": [
-"e6a646b93a120238aed58ef53df6663466ec02efde1747f113e2df6e7aba1f41",
-18728
+"ab9baea48324f94c8eb708f04e16e655a01f33074edd3c084c041347b6255e32",
+18808
 ],
 "style_ui/cards.py": [
 "8d243c1565c83c859683d1132cc072b834c5e6f508c78d83a3e1b82a47934e96",
@@ -10154,8 +10282,8 @@
 2131
 ],
 "team/dock.py": [
-"c9f3dac3f5050b12e730b61005f591f5f844a5365a9505ea3582b5b5af81e958",
-108411
+"40ebd222009d04e58f4ca741086cb8fc510dd914131dcb6981bad45db554d15d",
+108443
 ],
 "team/drive_ui.py": [
 "8c18da32e8834f7560514ec9322fc3cd9f35a71c82c66e6b1e8b133d776ccb58",
@@ -10386,8 +10514,8 @@
 17902
 ],
 "toolbox_catalog.py": [
-"be7bd8442b0b825ea27785b33a04e95352bf4f8b79f5bdd6530c1958c7a2e141",
-26961
+"0145522e07eeed1559a9313035dd974ccd6f09cd57f06e9cec1509ad2ec30412",
+28001
 ],
 "tracking.py": [
 "f499dfc27f7cd81ba5989ce578f6419c80627c3bee8c76eab91082f161832c34",
@@ -10462,8 +10590,8 @@
 3037
 ],
 "ui_kit/safe.py": [
-"c4af61024c72ce251615626c9b4d086c78d4a6d581206b8ea2fdc375a0af7493",
-4663
+"a6ed797a3281c0e923ddf465158c972e2f5b86bfc18dce5964eb195414e51a22",
+5247
 ],
 "ui_kit/section.py": [
 "163f7cc2a63714c5725e07c53dec4993637d230f3bd033d007024d94b148669a",
@@ -10562,7 +10690,7 @@
 12211
 ],
 "version.py": [
-"a1bd762dc458ab709319dff6b9ab84755fa4a841c88bafd59bfbeac956af8ef6",
+"505d05cabf6563c56eb917a102ded7c97594bdbf3160625fc149f526ee272f47",
 2024
 ],
 "watermark/__init__.py": [
@@ -10602,16 +10730,16 @@
 8169
 ],
 "workbench.py": [
-"9d7d94db25774d3370f4cb30a70efc39ed171c836dce1df1fffa040f273fb462",
-12548
+"ad335d1bc78e9489e8746fad6e9eeb714b0e8c9484d3a99c06920075c9cb0e61",
+13049
 ]
 },
 "format": "biruni-update",
 "notes": {
-"ar": "العمل العائد يُقارَن الآن قيمةً قيمة: حين تعود نسخة الديوان أو نسخة الميدان في QField أو الفرع، يُقارَن بالملف الأساسي وبما أُرسل. ما تغيّر في طرف واحد يبقى، ولا تُسأل إلا عمّا تغيّر في الطرفين، في نافذة واحدة ترى فيها ما سيتغيّر ثم تطبّق ويمكنك التراجع. ويعرض «ما عاد من العمل» كل ما عاد. وفي غرف الفريق: إذا حلّ حفظ أحدث محل شيء كتبته بقي ما كتبته في تبويب التعارضات. والأعمدة المعلَّمة شخصية لم تعد تخرج مع نسخة QField. وتصدير نسخة كبيرة إلى GeoPackage يستغرق ثواني بدلًا من دقائق. وإصلاح: جدول فيه عمود ملفات أو صور صار يُصدَّر إلى Shapefile وMapInfo من دون ذلك العمود مع ذكر اسمه، وكان التصدير يفشل. وفي غرف الفريق بعد تغيّر المضيف: كان جهاز قد يبقى على خريطة أقدم في حالتين نادرتين، وصارت الأجهزة كلها تنتهي إلى الخريطة نفسها. وأُصلحت نصوص مقصوصة وأعمدة ضيقة وألوان في نوافذ كثيرة. والأسئلة تنتظر: طبّق الواضح الآن وأجب عن الباقي لاحقًا. النسخ التي أرسلتها من قبل تبقى صالحة.",
-"en": "Work that comes back is now compared value by value: when a Diwan copy, a QField field copy or a branch comes back, it is compared with the main file and with what was sent. A change made on one side only is kept, and you are asked only about values changed on both sides, in one window where you see what will change, apply it and can undo. \"What Came Back\" lists every return. In team rooms, when a newer save replaces something you wrote, it is kept in the conflicts tab. Columns marked personal no longer go into a QField copy. Exporting a large copy to GeoPackage takes seconds instead of minutes. Repair: a table with a column of files or pictures now goes out as Shapefile and MapInfo without that column, and names it; the export used to fail. In team rooms, after a change of host, a computer could in two rare cases be left with an older map; every computer now ends with the same map. Cut texts, narrow columns and colours were repaired in many windows. Questions can wait: apply what is clear now and answer the rest later. Copies that are already out keep working."
+"ar": "صارت المشاركة مرتَّبة بحسب من يستقبلها: ثلاثة أبواب في الشريط هي «الميدان والهاتف» و«زملائي» و«عميل أو الجمهور». يسألك كل باب عمّا تريد أن تفعل، ويعرض قبل أن يخرج أي شيء كيف يتم ذلك، وما المطلوب من الطرف الآخر، ومن يستطيع فتحه. و«ما يُشارَك الآن» قائمة واحدة بما تشاركه أو تفتحه، ولكلٍّ زر لإيقافه، ويعدّ شريط الحالة المفتوح منها. ولم يُحذف شيء: الأزرار القديمة في السهم بجانب كل باب، ويمكن إعادتها إلى الشريط من الإعدادات ‹ المكتب وبياناته ‹ أزرار المشاركة. وإصلاح: بعد تغيير لون طبقة مرات كثيرة، كان تغيير الحجم أو اللون في طبقة أخرى لا يُنفَّذ أحيانًا.",
+"en": "Sharing is now arranged by who receives it: three doors on the ribbon, Field and Phone, My Colleagues, Client or Public. Each asks what you want to do and shows, before anything leaves, how it goes, what the other side does and who can open it. \"What Is Shared Now\" is one list of what of yours is shared or open, with a button to stop it, and the status bar counts what is open. Nothing is gone: the old buttons are in the arrow beside each door, and Settings, The office and its data, Sharing buttons brings them back to the ribbon. Repair: after many colour changes of one layer, a change of size or colour in another layer was at times not applied."
 },
-"published": "2026-12-25T08:45:50+00:00",
-"seq": 1798188332,
-"version": "0.11.0"
+"published": "2026-12-25T12:41:14+00:00",
+"seq": 1798202464,
+"version": "0.12.0"
 }
