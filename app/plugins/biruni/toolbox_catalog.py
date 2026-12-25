@@ -107,6 +107,7 @@ CATEGORIES = [
         "biruni:ssols", "biruni:ssgwr",
     ]),
     ("share", "Share", "world-share", [
+        "cmd:share_field", "cmd:share_team", "cmd:share_client", "cmd:shared_now",
         "cmd:map_studio", "cmd:map_sheet", "cmd:map_book", "cmd:web_map", "cmd:publish_site", "cmd:live_share", "cmd:earth_tour", "cmd:review_send", "cmd:review_back", "cmd:sales_map", "cmd:sales_back", "cmd:export_kmz", "cmd:portfolio",
         "cmd:package", "biruni:exportphotos",
     ]),
@@ -175,6 +176,18 @@ COMMANDS = {
     "charter_dictionary": ("Data dictionary (Word / HTML)", "book",
                            "Documents every layer's fields, names, types, units, value lists, kinds, rules and health "
                            "in Arabic and English for a client or a supervisor.", "charter_dictionary"),
+    "share_field": ("Share with the field and phones", "device-mobile",
+                    "Receive photos, forms and positions from surveyors' phones, follow vehicles, use your phone as "
+                    "the GPS of this computer, or give a surveyor layers to edit.", "share_field"),
+    "share_team": ("Share with my colleagues", "users",
+                   "Work together on the same layers, give a copy to edit and return, or ask for a review of your "
+                   "work.", "share_team"),
+    "share_client": ("Share with a client or the public", "world",
+                     "Send a map that opens from a link, show it live, show numbers and charts, or deliver files to "
+                     "people who only look.", "share_client"),
+    "shared_now": ("What is shared now", "share",
+                   "One list of everything of yours that is shared or open, who can open it, and a button to stop it.",
+                   "shared_now"),
     "ss_advisor": ("Spatial statistics advisor", "zoom-question",
                    "Pick your question in plain words - are my points clustered? where are the hot spots? what explains this value? - and the advisor picks the tool, checks your data first and says what to watch out "
                    "for, then opens the tool with its settings filled in.", "ss_advisor"),

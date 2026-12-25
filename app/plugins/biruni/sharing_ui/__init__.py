@@ -150,16 +150,57 @@ def _listeners():
     return getattr(mod, "LISTENERS", None)
 
 
+# ---- the line on the old panels --------------------------------------------------------------------------------------
+# panel object name -> the door it belongs to
+STRIPS = {"BiruniFieldPhotos": "field", "BiruniPhoneHub": "field", "BiruniGps": "field", "BiruniFleet": "field",
+          "BiruniTeam": "team", "BiruniLiveShare": "client", "BiruniDashboards": "client"}
+
+
+def strip(plugin, dock):
+    """"Part of: <door> - What is shared now" at the top of an old panel (panes.py calls this when one is shown)."""
+    door = STRIPS.get(dock.objectName())
+    if not door or not enabled():
+        return False
+    from .ui import strip as line
+
+    return line.attach(plugin, dock, door)
+
+
+# ---- the part of the program ------------------------------------------------------------------------------------------
+_counter = [None]
+
+
+def counted(items):
+    """The panel has read the list: the status bar says the same at once."""
+    if _counter[0] is not None:
+        from . import status
+
+        status.publish(items)
+
+
 def install(plugin):
-    """Hear the activity log. -> the undo. Starts nothing and imports nothing else."""
+    """Hear the activity log and count what is shared for the status bar. -> the undo. Starts no connection; the count
+    begins a few seconds after the start."""
     _failures[0] = 0
     listeners = _listeners()
     if listeners is not None and on_activity not in listeners:
         listeners.append(on_activity)
+    if getattr(plugin, "mw", None) is not None:
+        from . import status
+
+        if _counter[0] is not None:
+            _counter[0].close()
+        _counter[0] = status.Counter(plugin)
 
     def undo():
         found = _listeners()
         if found is not None and on_activity in found:
             found.remove(on_activity)
+        panel = sys.modules.get(f"{__name__}.ui.panel")
+        if panel is not None:
+            panel.close_dock(plugin)
+        counter, _counter[0] = _counter[0], None
+        if counter is not None:
+            counter.close()
 
     return undo

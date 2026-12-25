@@ -213,9 +213,10 @@ class Strip(QWidget, Navigation, Menus, Selection):
                 config = project.snappingConfig()
                 config.setEnabled(not config.enabled())
                 project.setSnappingConfig(config)
-            elif key in ("team", "phones"):
+            elif key in ("team", "phones", "shared"):
                 from ..commands import CATALOG
-                self.plugin.runner.execute(CATALOG["team_room" if key == "team" else "field_photos"])
+                command = {"team": "team_room", "phones": "field_photos", "shared": "shared_now"}[key]
+                self.plugin.runner.execute(CATALOG[command])
             elif key == "log" and self.log_button():
                 self.log_button().click()
             elif key == "selection" and self.manual:
@@ -264,7 +265,7 @@ class Strip(QWidget, Navigation, Menus, Selection):
             widths["editor"] = min(300, budget - 36)
             self.editor.setFixedWidth(widths["editor"])
         self.overflow = []
-        for key in ("phones", "team", "snap", "selection", "crs", "edits", "offline", "rotation",
+        for key in ("shared", "phones", "team", "snap", "selection", "crs", "edits", "offline", "rotation",
                     "selection", "crs", "scale", "edits", "copy", "goto", "coords"):
             if sum(widths.values()) <= budget:
                 break

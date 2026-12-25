@@ -515,6 +515,11 @@ class BiruniPlugin(QObject):
 
             return settings_ui.install(self)
 
+        def sharing_doors():  # the three doors of sharing and the list of what is shared now
+            from . import sharing_ui
+
+            return sharing_ui.install(self)
+
         skip = set(filter(None, os.environ.get("BIRUNI_SKIP_EXTRAS", "").split(",")))  # for tracking down issues
         parts = (("height grid", height_grid), ("symbol paths", symbol_paths), ("received commands", received_commands), ("dead places", dead_places),
                  ("gdal tools", python_gdal_tools),
@@ -534,7 +539,7 @@ class BiruniPlugin(QObject):
                  ("field photos drive", field_photos_drive), ("coordinate record", coordinate_record),
                  ("coordinate doors", coordinate_doors), ("tool window", tool_window),
                                 ("settings window", settings_window),
-                 ("merge engine", merge_engine))
+                 ("merge engine", merge_engine), ("sharing doors", sharing_doors))
         self._extra_unloads = [u for u in (self._optional(name, fn) for name, fn in parts
                                            if name.replace(" ", "_") not in skip) if u]
         for undo in (getattr(self, "_undo_texts", None), getattr(self, "_undo_guard", None)):
@@ -703,7 +708,21 @@ class BiruniPlugin(QObject):
             self._optional("theme", dock.refresh_theme)
 
     # ---- ribbon layout -------------------------------------------------
+    def rebuild_sharing_ribbon(self):
+        """Build the ribbon again after the choice "doors / the old buttons" changed."""
+        r = self.shell.ribbon
+        self.build_ribbon(r)
+        r.keep_shown_tab()
+        r.refresh_theme()
+
     def build_ribbon(self, r):
+        # the sharing buttons: three doors (redesign R5), or the buttons of before, exactly
+        try:
+            from . import sharing_ui
+
+            doors = sharing_ui.enabled() and sharing_ui.ribbon_mode() == "doors"
+        except Exception:  # noqa: BLE001 - the old buttons always work
+            doors = False
         home = r.add_tab("home", "Home")
         g = r.group(home, "Project")
         g.large("new_project")
@@ -751,13 +770,17 @@ class BiruniPlugin(QObject):
         g.smalls("add_postgis", "add_wms", "add_wfs")
         g.smalls("add_xyz", "open_arcgis", "import_kml")
         g = r.group(data, "Field work")          # near the start: the groups at the end fold first
-        g.large("phone_hub")
-        g.large("phone_gps")
-        g.large("field_photos")
-        g.large("vehicles")
+        if doors:
+            g.large("share_field")
+        else:
+            g.large("phone_hub")
+            g.large("phone_gps")
+            g.large("field_photos")
+            g.large("vehicles")
         g.smalls("import_track", "export_track", "gnss_post")
         g.smalls("gnss_quality", "photos_to_points", "whatsapp_points")
-        g.smalls("qfield_send", "qfield_back")
+        if not doors:
+            g.smalls("qfield_send", "qfield_back")
         g = r.group(data, "From ArcGIS")
         for cid in ("from_pro", "migrate_scan", "import_models", "run_arcpy", "export_aprx", "arcgis_services"):
             if cid in CATALOG:  # parts still being added are left out
@@ -873,10 +896,15 @@ class BiruniPlugin(QObject):
         g = r.group(share, "Map Design")
         g.large("thematic")
         g.smalls("map_products", "label_tools", "style_tools")
-        g = r.group(share, "Interactive Map")
-        g.large("publish_map")
-        g.large("live_share")
-        g.large("web_map")
+        if doors:
+            g = r.group(share, "Share with")
+            for cid in ("share_field", "share_team", "share_client", "shared_now"):
+                g.large(cid)
+        else:
+            g = r.group(share, "Interactive Map")
+            g.large("publish_map")
+            g.large("live_share")
+            g.large("web_map")
         g = r.group(share, "Dashboard")
         g.large("dashboard")
         g = r.group(share, "Export Data")
@@ -886,13 +914,20 @@ class BiruniPlugin(QObject):
 
         team = r.add_tab("team", "Teamwork")
         g = r.group(team, "Team Room")
-        g.large("team_room")
-        g.smalls("team_pigeon", "team_vault")
+        if doors:
+            g.large("share_team")
+            g.smalls("shared_now")
+        else:
+            g.large("team_room")
+            g.smalls("team_pigeon", "team_vault")
         g = r.group(team, "Review & Match")
-        g.large("review_send")
-        g.smalls("sales_map", "conflate_match")
-        g = r.group(team, "Publish Services")
-        g.large("map_service")
+        if doors:
+            g.large("conflate_match")
+        else:
+            g.large("review_send")
+            g.smalls("sales_map", "conflate_match")
+            g = r.group(team, "Publish Services")
+            g.large("map_service")
         g = r.group(team, "Protect")
         g.large("lock_data")
         g.smalls("open_locked")

@@ -15,6 +15,7 @@ ITEMS = {
     "selection": ("Selection", "select"),
     "phones": ("Field Photos", "device-mobile"),
     "team": ("Team Room", "users"),
+    "shared": ("What is shared now", "share"),
     "offline": ("No internet connection", "alert-triangle"),
     "snap": ("Snapping", "magnet"),
     "rotation": ("Rotation", "rotate"),
@@ -108,8 +109,15 @@ class Segment(QAbstractButton):
                     n=fmt.count(f.get("count", 0)), k=fmt.count(f.get("photos_today", 0)))
             else:
                 text = tr("In the team room: {n}").format(n=fmt.count(f.get("members", 0)))
+        elif k == "shared":
+            n = feed.current.get(k, {}).get("count", 0)
+            self.available = n > 0
+            text = tr("Shared: {n}").format(n=fmt.count(n))
+            short = fmt.count(n)
+            tip = tr("What is shared now")
         elif k == "offline":
-            self.available = b.offline and bool(feed.current or b.online_layers)
+            # what is published stays online whether this computer is connected or not
+            self.available = b.offline and bool(set(feed.current) - {"shared"} or b.online_layers)
             text, tone = self.title, "warning"
         self.full, self.dim, self.short = text, dim, short
         self.glyph, self.tone = glyph, tone

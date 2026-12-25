@@ -1,4 +1,4 @@
-"""Small, process-local facts published by Field Photos and Team Room."""
+"""Small, process-local facts published by Field Photos, Team Room and "What is shared now"."""
 from qgis.PyQt.QtCore import QObject, pyqtSignal
 
 
@@ -11,7 +11,7 @@ current = {}
 
 
 def publish(key, facts):
-    fields = {"phones": ("count", "photos_today"), "team": ("members",)}[key]
+    fields = {"phones": ("count", "photos_today"), "team": ("members",), "shared": ("count",)}[key]
     current[key] = {k: max(0, int(facts.get(k, 0))) for k in fields}
     bus.changed.emit(key)
 

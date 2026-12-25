@@ -7,6 +7,8 @@ Panes the user drags elsewhere (left, floating, another split) are left where th
 opened again. The tab bars Qt puts under tabified panes get the pane's icon.
 """
 
+import logging
+
 from qgis.PyQt.QtCore import QEvent, QObject, Qt, QTimer
 from qgis.PyQt.QtWidgets import QDockWidget, QTabBar
 
@@ -25,6 +27,7 @@ ICONS = {
     "BiruniTeam": "users",
     "BiruniDashboards": "presentation-analytics",
     "BiruniDiwan": "history",
+    "BiruniSharing": "share",
     "BiruniVault": "vault/vault",
     "BiruniCoords": "current-location",
     "BiruniCogo": "compass",
@@ -132,6 +135,16 @@ class PaneTabs(QObject):
         if self.mw.dockWidgetArea(dock) == RIGHT:
             self.order.append(dock)
         self._soon.start()
+        self._line(dock)
+
+    def _line(self, dock):
+        """"Part of: ... - What is shared now" at the top of an old sharing panel (sharing_ui.ui.strip)."""
+        try:
+            from . import sharing_ui
+
+            sharing_ui.strip(self.plugin, dock)
+        except Exception:  # noqa: BLE001 - a panel is never broken by the line
+            logging.getLogger("biruni.sharing").exception("the line of a sharing panel failed")
 
     def _partner(self, dock):
         """The visible right-area pane to sit beside: the Toolbox, else the Browser, else the last shown."""

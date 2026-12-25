@@ -12,6 +12,7 @@ Active time counts the minutes in which the user did something (editing,
 navigating the map, running tools); idle minutes are not counted.
 """
 import datetime as dt
+import logging
 import os
 import socket
 import sqlite3
@@ -24,6 +25,9 @@ from qgis.PyQt.QtWidgets import QApplication
 from .version import APP_NAME, VERSION
 
 ENABLED_KEY = "biruni/activity/enabled"
+# Heard for every logged event, also while recording is off: fn(category, action, target, target_id, count, details).
+# A listener keeps its own record; nothing here is written for it.
+LISTENERS = []
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS biruni_activity (
@@ -188,6 +192,11 @@ class ActivityLogger(QObject):
         self._touched = True
 
     def log(self, category, action, target="", target_id="", count=1, details=""):
+        for listener in tuple(LISTENERS):
+            try:
+                listener(category, action, target or "", target_id or "", count, details or "")
+            except Exception:  # noqa: BLE001 - a listener never stops the log
+                logging.getLogger("biruni.activity").exception("a listener of the activity log failed")
         if not self.enabled():
             return
         if self.session is None:

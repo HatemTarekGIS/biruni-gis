@@ -35,6 +35,10 @@ CORE = frozenset({
 
 Workbench = namedtuple("Workbench", "title icon tip tabs groups buttons")
 
+# Groups of the old ribbon whose tools moved into another group (the doors of sharing). A workspace hides the new
+# group only when it hid every group that moved into it: hiding one of them never takes the doors away.
+GROUP_MOVED = {"team/Publish Services": "share/Share with", "share/Interactive Map": "share/Share with"}
+
 # hidden in every workspace but "Everything": niche helpers that are a search away, and the View tab's
 # settings that the ribbon's header (Theme, Language) or Options already give
 _LEAN_GROUPS = ("view/Appearance", "view/Performance")
@@ -204,7 +208,11 @@ class Hidden:
 
     def place(self, tab, group):
         """True when the whole group (or its tab) is hidden."""
-        return tab in self.tabs or f"{tab}/{group}" in self.groups
+        key = f"{tab}/{group}"
+        if tab in self.tabs or key in self.groups:
+            return True
+        old = [was for was, now in GROUP_MOVED.items() if now == key]
+        return bool(old) and all(was in self.groups for was in old)
 
     def button(self, tab, group, cid):
         """True when the button ``cid`` of the group ``tab/group`` is hidden. CORE commands never are."""

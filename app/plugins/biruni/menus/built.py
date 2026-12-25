@@ -217,6 +217,13 @@ class BuiltMenu(QMenu):
             return
         p = self.host.plugin
         try:
+            if self.key.startswith("share_"):        # the arrow of a door: what runs, the purposes, the old commands
+                from .. import sharing_ui
+
+                self.reset_hidden()
+                plate.style(self, plate.colours(p.theme))
+                sharing_ui.old_menu(p, self.key[len("share_"):], self)
+                return
             if self.failures >= 3:
                 self._fallback_fill()
                 return

@@ -49,6 +49,33 @@ class MenuBuilder:
         return fill_plain(plugin, menu, self.key)
 
 
+def _sharing(door, old):
+    """A door of the sharing window; the old command when the doors are off or cannot open."""
+    def run(p):
+        from . import sharing_ui
+
+        sharing_ui.run(lambda: sharing_ui.open(p, door), lambda: sharing_ui.run_command(p, old))
+    return run
+
+
+def _sharing_menu(door):
+    def fill(p, menu):
+        from . import sharing_ui
+
+        sharing_ui.old_menu(p, door, menu)
+    return fill
+
+
+def _shared_now(p):
+    from . import sharing_ui
+
+    if not sharing_ui.open_shared_now(p):     # no old command lists what is shared: say so, never do nothing
+        from .i18n import tr
+
+        p.iface.messageBar().pushWarning(tr("Share"), tr("The sharing window is not available now. Use the old tools "
+                                                         "to see and stop what you share."))
+
+
 CATALOG = {c.id: c for c in [
     # ---- project -------------------------------------------------------
     _c("new", "New", "file-plus", action="mActionNewProject"),
@@ -65,6 +92,20 @@ CATALOG = {c.id: c for c in [
     _c("phone_gps", "Phone\nGPS", "device-mobile-pin", dock="BiruniGps"),
     _c("field_photos", "Field\nPhotos", "camera", run=lambda p: _mod("field_photos.dock").open_dock(p)),
     _c("live_share", "See My\nMap", "antenna", run=lambda p: _mod("live_share.dock").open_dock(p)),
+    # ---- the three doors of sharing (redesign R5) and the one list
+    _c("share_field", "Field and\nPhone", "device-mobile", run=_sharing("field", "field_photos"),
+       menu=_sharing_menu("field"),
+       tip="Receive from surveyors' phones, follow vehicles, use your phone as GPS or give a surveyor layers. "
+           "The old buttons are in the arrow beside it."),
+    _c("share_team", "My\nColleagues", "users", run=_sharing("team", "team_room"), menu=_sharing_menu("team"),
+       tip="Work together with people who use Biruni, give a copy that comes back, or ask for a review. "
+           "The old buttons are in the arrow beside it."),
+    _c("share_client", "Client or\nPublic", "world", run=_sharing("client", "publish_map"),
+       menu=_sharing_menu("client"),
+       tip="Show a map or numbers to people who only look and need nothing but a browser. "
+           "The old buttons are in the arrow beside it."),
+    _c("shared_now", "Shared\nNow", "share", run=_shared_now,
+       tip="Everything of yours that is shared or open now, who can open it, and a button to stop it."),
     _c("vehicles", "Vehicles", "biruni/vehicles", run=lambda p: _mod("fleet.dock").open_dock(p),
        tip="Every tracked vehicle on the map and in a table: moving, stopped or silent, its speed, when it last "
            "confirmed its place and today's distance, with alerts, the trips of a day and an Excel report."),
