@@ -188,7 +188,7 @@ class World:
         """What the oracle expects: (the set of questions, what happens by itself)."""
         asked = set()
         self.maybe = set()      # deleted in the copy; here an empty cell stands against a value refused earlier
-        self.at_plan = set(self.here)
+        self.at_plan = set(self.here) | self.born
         for s in sorted(self.there):
             if s in self.born:
                 continue
