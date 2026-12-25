@@ -200,6 +200,20 @@ ATTACKS = [("original", lambda q: q), ("50% size", lambda q: scaled(q, 0.5)), ("
 
 # ---- the unmarked page and its PSNR --------------------------------------------------------------------------------
 plain = grab()
+
+
+def still():
+    """The page once it no longer moves: with the graphics card busy a chart may still be drawing itself, and that
+    difference is not the mark's."""
+    last, end = grab(), time.monotonic() + 15
+    while time.monotonic() < end:
+        now = grab()
+        if np.array_equal(arr(now), arr(last)):
+            break
+        last = now
+    return last
+
+
 CARDS = [(f"c_{i:02d}", f"Card {i}") for i in range(10)]
 n_cards = 3 if QUICK else 10
 results = {name: [] for name, _ in ATTACKS}
@@ -208,7 +222,7 @@ psnrs = []
 for i, (cid, name) in enumerate(CARDS[:n_cards]):
     msg = guard.message(cid, b"\x07" * 32)
     js(pg, "BiruniDash.guard.clear();1")
-    plain = grab()                      # the same moment without the mark (relative times move)
+    plain = still()                     # the same moment without the mark (relative times move)
     js(pg, "BiruniDash.feed(%s);1" % __import__("json").dumps(msg))
     shot = grab()
     end = time.monotonic() + 15         # a busy machine paints the mark later: a picture without it proves nothing
