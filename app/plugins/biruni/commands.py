@@ -126,6 +126,10 @@ CATALOG = {c.id: c for c in [
     _c("diwan", "Diwan\nHistory", "history", run=lambda p: _mod("diwan.dock").open_dock(p),
        tip="A GeoPackage that remembers: every feature's identity and history, the layer as it was at any moment, "
            "and the round trip through other formats"),
+    _c("returns_record", "What\nCame Back", "arrows-exchange",
+       run=lambda p: _mod("merge3.doors").open_returns(p),
+       tip="The copies that were brought back: who, when, what was changed, the questions still open, and Undo. "
+           "For the active Diwan layer's file, else for the project's field returns."),
     _c("phone_hub", "Phone", "device-mobile", run=lambda p: _mod("phone_hub.dock").open_dock(p),
        tip="One code for the phone: it opens the phone GPS, field photos and your live map on the phone, without "
            "scanning another code."),
