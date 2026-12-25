@@ -68,4 +68,4 @@
 
 - **Şeritte üç kapı:** Saha ve telefon, İş arkadaşlarım, Müşteri veya herkes. Herhangi bir şey çıkmadan önce nasıl yapıldığını, karşı tarafın ne yaptığını ve kimin açabileceğini gösterir.
 - **Şu anda paylaşılanlar.** Paylaştığınız veya açık tuttuğunuz şeylerin tek listesi, durdurma düğmesiyle.
-- **Hiçbir şey kaldırılmadı.** Eski düğmeler her kapının yanındaki oktadır. Şeride geri almak için: Ayarlar › Ofis ve verileri › Paylaşım düğmeleri.
+- **Hiçbir şey kaldırılmadı.** Eski düğmeler her kapının yanındaki oktadır. Şeride geri almak için: Ayarlar › Ofis ve bilgileri › Paylaşım düğmeleri.
