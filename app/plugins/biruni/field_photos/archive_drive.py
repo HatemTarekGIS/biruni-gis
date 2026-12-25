@@ -46,6 +46,7 @@ from ..i18n import tr
 from .archive import FILES_MARKER, choose_job_folder, names_for_job, safe_code_token, safe_win_name
 from .archive_index import JOB_MARKER, marker_job_id, workbook_job_id
 from .copies import CopyLedger, different_volume, sha256_file
+from ..safe_text import bar_text
 
 KEY = "biruni/field-photos/"
 K_ENABLED = KEY + "drive-archive"
@@ -850,7 +851,7 @@ class _Teller(QObject):
 
         bar = iface.messageBar() if why and iface is not None else None
         if bar is not None:
-            bar.pushMessage(tr("Google Drive"), failure_text([(job, {"text": why})]), Qgis.MessageLevel.Warning, 0)
+            bar.pushMessage(tr("Google Drive"), bar_text(failure_text([(job, {"text": why})])), Qgis.MessageLevel.Warning, 0)
 
 
 _TELLER = []

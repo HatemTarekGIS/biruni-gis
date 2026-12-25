@@ -12,6 +12,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFileD
 from ..i18n import lang, tr
 from ..ui_kit.dialogs import run_dialog
 from ..version import APP_NAME
+from ..safe_text import bar_text
 
 # kinds: "vector", "polygon", "line", "raster", "field:<layer key>", "fields:<layer key>" (comma list),
 # "optfield:<layer key>", "save:<filter>"
@@ -91,7 +92,7 @@ def _ask(p, title, specs):
 
 def _done(p, text, ok=True):
     bar = p.iface.messageBar()
-    (bar.pushSuccess if ok else bar.pushWarning)(APP_NAME, text)
+    (bar.pushSuccess if ok else bar.pushWarning)(APP_NAME, bar_text(text))
 
 
 def _run(p, fn):
@@ -117,7 +118,7 @@ def _restyle(p, layers, fn, text):
     for layer in layers:
         layer.triggerRepaint()
     bar = p.iface.messageBar()
-    item = bar.createMessage(APP_NAME, text)
+    item = bar.createMessage(APP_NAME, bar_text(text))
     button = QPushButton(tr("Undo"))
     button.clicked.connect(lambda _=False: themes.restore(snap))
     button.clicked.connect(item.dismiss)

@@ -20,6 +20,7 @@ from qgis.PyQt.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFileDial
 from . import background, project_doctor as doc, theme, widgets
 from .i18n import tr
 from .version import APP_NAME
+from .safe_text import bar_text
 
 _LAST_DIR = "biruni/relink-last-dir"
 _MAX_FILES = 200_000
@@ -795,9 +796,9 @@ class RelinkDialog(QDialog):
             for name, note in r["warnings"]:
                 msg += " " + tr("{name}: {note}").format(name=name, note=note)
             if r["failed"] or r["warnings"] or not r["relinked"]:
-                bar.pushWarning(APP_NAME, msg)
+                bar.pushWarning(APP_NAME, bar_text(msg))
             else:
-                bar.pushSuccess(APP_NAME, msg)
+                bar.pushSuccess(APP_NAME, bar_text(msg))
         self.accept()
 
     def result_summary(self):

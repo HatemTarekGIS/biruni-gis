@@ -18,6 +18,7 @@ from .i18n import tr
 from .theme import TOKENS
 from .version import APP_NAME
 from .widgets import card, hint, panel_qss, rtl_labels, title
+from .safe_text import bar_text
 
 TRANSFORM_OPTIONS = [
     ("auto", "Automatic (from the number of points)"),
@@ -316,8 +317,8 @@ class GeorefPdfPanel(QDialog):
             QgsProject.instance().addMapLayer(lyr)
         if self.plugin is not None and hasattr(self.plugin, "iface"):
             self.plugin.iface.messageBar().pushSuccess(
-                APP_NAME, tr("Georeferenced «{f}» ({k}, RMS {r:.3f}).").format(
-                    f=os.path.basename(dest), k=kind_label(fit["kind"]), r=fit["rms"]))
+                APP_NAME, bar_text(tr("Georeferenced «{f}» ({k}, RMS {r:.3f}).").format(
+                    f=os.path.basename(dest), k=kind_label(fit["kind"]), r=fit["rms"])))
 
     def _cancel_or_close(self):
         if self._task is not None:

@@ -11,6 +11,7 @@ from ..ui_kit.banner import Banner
 from ..version import APP_NAME
 from . import ask
 from .base import KitDialog, button, iso, label, path_text
+from ..safe_text import bar_text
 
 
 def _run(text):
@@ -135,7 +136,7 @@ class RenamePanel(QWidget):
             ask.notify(self, "warning", str(e), plugin=self.plugin)
             return
         self.refresh()
-        self.plugin.iface.messageBar().pushSuccess(APP_NAME, tr("The project is now {p}").format(p=path_text(new)))
+        self.plugin.iface.messageBar().pushSuccess(APP_NAME, bar_text(tr("The project is now {p}").format(p=path_text(new))))
         self.renamed.emit(new)
 
 

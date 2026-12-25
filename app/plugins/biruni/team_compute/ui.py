@@ -15,6 +15,7 @@ from .. import team
 from ..i18n import tr
 from ..ui_kit.dialogs import run_dialog
 from . import jobs, owner, worker
+from ..safe_text import bar_text
 
 LABELS = {
     "MIN_AREA": "Ignore overlaps and gaps smaller than (layer units²)",
@@ -391,7 +392,7 @@ class RunDialog(QDialog):
                 out.dataProvider().addFeatures([self._feat(out, st["geom"], [])])
             QgsProject.instance().addMapLayer(out)
             self.status.setText(tr("Done."))
-        self.plugin.iface.messageBar().pushMessage(tr("Team Computing"), self.status.text(), Qgis.MessageLevel.Success,
+        self.plugin.iface.messageBar().pushMessage(tr("Team Computing"), bar_text(self.status.text()), Qgis.MessageLevel.Success,
                                                    6)
 
     def _memory(self, what):

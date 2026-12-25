@@ -11,6 +11,7 @@ import pkgutil
 from qgis.core import QgsMessageLog, QgsProcessingProvider
 from qgis.PyQt.QtGui import QIcon
 
+from .. import safe_iteration  # noqa: F401 - before any tool reads a feature
 from .base import BiruniAlgorithm
 
 

@@ -24,6 +24,7 @@ from .capture_gallery import TemplateGallery
 from .capture_home import (WGS84, FitCanvas, canvas_crs, canvas_layers, canvas_point_to_wgs, canvas_rect_to_wgs, jobs_qss,
                            payload_size, size_text, wgs_to_canvas_point, wgs_to_canvas_rect)
 from .capture_ui import Chip, MeterBar, Stepper, lri, tokens
+from ..safe_text import shown as safe_shown
 
 _ARABIC_DIGITS = {ord(c): str(i) for i, c in enumerate("٠١٢٣٤٥٦٧٨٩")}
 _ARABIC_DIGITS.update({ord(c): str(i) for i, c in enumerate("۰۱۲۳۴۵۶۷۸۹")})
@@ -863,13 +864,13 @@ class NewJobWizard(QDialog):
             self.info_meter.setVisible(False)
             return
         s = e["summary"]
-        self.info_title.setText(e["title"])
+        self.info_title.setText(safe_shown(e["title"]))
         src = {"builtin": (tr("Built-in"), "neutral"), "modified": (tr("Office version"), "accent")}.get(
             e["source"], (tr("Custom v{n}").format(n=e["rev"]), "accent"))
         self.info_chip.setText(src[0])
         self.info_chip.setKind(src[1])
         self.info_chip.setVisible(True)
-        self.info_desc.setText(e["meta"].get("desc", ""))
+        self.info_desc.setText(safe_shown(e["meta"].get("desc", "")))
         lines = [tr("{n} items").format(n=s["nodes"]),
                  tr("{n} questions").format(n=s["questions"] + s["job_questions"]),
                  tr("At least {n} photos").format(n=s["photos_min"])]

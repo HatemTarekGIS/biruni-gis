@@ -4,6 +4,7 @@ from collections import Counter
 from qgis.core import Qgis, QgsRasterLayer, QgsVectorLayer
 from qgis.PyQt.QtWidgets import QLabel
 
+from ... import row_count
 from ...i18n import format_number, tr
 from ...layer_info import REMOTE
 from ...menus.plate import ElidedLabel, PlateFacts, header, heading, isolate, isolate_codes
@@ -43,7 +44,8 @@ def summary(layers, group, selected):
     fraction = 1
     caption = "" if provider == "gdal" else isolate(provider)
     if isinstance(layer, QgsVectorLayer):
-        total = layer.featureCount() if layer.isValid() and provider.lower() not in REMOTE else -1
+        total = row_count.shown(layer) if layer.isValid() and provider.lower() not in REMOTE else None
+        total = -1 if total is None else total
         parts.append(tr("{n} features").format(n=number(total)))
         caption = tr("{n} selected").format(n=number(selected))
         if selected and total > 0:

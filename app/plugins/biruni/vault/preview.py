@@ -11,6 +11,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QDialog, QHBoxLayout, QLabel, QPu
 
 from ..i18n import format_number, tr
 from .kinds import kind_name, tint
+from ..safe_text import shown as safe_shown
 
 
 def make_layer(entry, name=None):
@@ -166,10 +167,10 @@ class _Header(QWidget):
         h.addWidget(pic)
         v = QVBoxLayout()
         v.setSpacing(2)
-        title = QLabel(entry.title)
+        title = QLabel(safe_shown(entry.title))
         title.setObjectName("VaultTitle")
         title.setWordWrap(True)
-        sub = QLabel(entry.subtitle or kind_name(entry.kind))
+        sub = QLabel(safe_shown(entry.subtitle or kind_name(entry.kind)))
         sub.setObjectName("VaultSub")
         sub.setWordWrap(True)
         v.addWidget(title)

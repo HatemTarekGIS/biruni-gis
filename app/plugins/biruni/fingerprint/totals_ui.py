@@ -11,6 +11,7 @@ from ..i18n import tr
 from . import core, totals
 from .proof_ui import _area_of, _why
 from .ui import PROOF, _bar, _dir, _remember, _vectors, _zoom
+from ..safe_text import shown as safe_shown
 
 TOTALS = ".biruni-totals.json"
 
@@ -136,7 +137,7 @@ class TotalsDialog(QDialog):
             names = [e["name"] for e in self.cert["layers"]]
             index = names.index(data.name()) if data.name() in names else (0 if len(names) == 1 else -1)
             if index < 0:
-                self.out.setText(tr("The certificate has no layer named «{n}».").format(n=data.name()))
+                self.out.setText(safe_shown(tr("The certificate has no layer named «{n}».").format(n=data.name())))
                 return None
         try:
             pr = totals.prove_totals(data, area, tol, self.cert, index)

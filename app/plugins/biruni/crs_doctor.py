@@ -30,6 +30,7 @@ from qgis.PyQt.QtWidgets import QPushButton
 
 from .crs import operations, record
 from .i18n import tr
+from .safe_text import bar_text
 
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
 FAR_KM = 300            # a layer this far from every other layer is "somewhere else"
@@ -476,7 +477,7 @@ def _offer_undo(iface, project, token, text):
                 operations.undo(project, token)
             bar.popWidget(item)
         except Exception as error:  # noqa: BLE001 - called by Qt
-            bar.pushWarning(tr("Coordinates"), str(error))
+            bar.pushWarning(tr("Coordinates"), bar_text(str(error)))
 
     button.clicked.connect(back)
     item.layout().addWidget(button)

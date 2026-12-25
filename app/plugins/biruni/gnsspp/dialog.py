@@ -21,6 +21,7 @@ from ..project import project_gpkg
 from ..theme import TOKENS
 from ..widgets import card, hint, panel_qss, rtl_labels, title
 from . import rawlog, rtklib, solve
+from ..safe_text import shown as safe_shown
 
 ROOT_NAME = "BiruniGnssPost"
 LAYER_ROLE = "biruni/gnss-post-points"
@@ -827,11 +828,11 @@ class GnssPostDialog(QDialog):
             self.status_lbl.setText(str(e))
             return
         if stored:
-            self.status_lbl.setText(tr("Added to project GeoPackage layer '{name}'.").format(name=layer.name()))
+            self.status_lbl.setText(safe_shown(tr("Added to project GeoPackage layer '{name}'.").format(name=layer.name())))
         else:
             self.status_lbl.setText(
-                tr("Added to temporary layer '{name}' (save the project to store it in the project GeoPackage).").format(
-                    name=layer.name()))
+                safe_shown(tr("Added to temporary layer '{name}' (save the project to store it in the project GeoPackage).").format(
+                    name=layer.name())))
         QgsProject.instance().setDirty(True)
 
     def reject(self):

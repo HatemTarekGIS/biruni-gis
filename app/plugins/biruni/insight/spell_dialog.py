@@ -10,6 +10,8 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QDi
 
 from ..i18n import is_rtl, tr
 from . import spellcheck
+from ..safe_text import bar_text
+from ..safe_text import shown as safe_shown
 
 ROLE = Qt.ItemDataRole.UserRole
 
@@ -121,7 +123,7 @@ class SpellDialog(QDialog):
         self.feedback = QgsFeedback()
         self.feedback.progressChanged.connect(self._progress)
         self._busy(True)
-        self.summary.setText(tr("Checking {layer}…").format(layer=layer.name()))
+        self.summary.setText(safe_shown(tr("Checking {layer}…").format(layer=layer.name())))
         try:
             self.result = spellcheck.check_layer(layer, feedback=self.feedback)
         finally:
@@ -210,8 +212,8 @@ class SpellDialog(QDialog):
         if self.iface is not None and n:
             self.iface.messageBar().pushSuccess(
                 tr("Spatial spell check"),
-                tr("{n} values changed in {layer}. The layer is in edit mode: save the edits to keep them, or "
-                   "undo them.").format(n=n, layer=fs[0].layer_name))
+                bar_text(tr("{n} values changed in {layer}. The layer is in edit mode: save the edits to keep them, or "
+                   "undo them.").format(n=n, layer=fs[0].layer_name)))
         if len(written) < len(fs) and self.iface is not None:
             self.iface.messageBar().pushWarning(tr("Spatial spell check"), tr(
                 "{n} values could not be written: the layer is read-only or was removed. They stay in the list.")

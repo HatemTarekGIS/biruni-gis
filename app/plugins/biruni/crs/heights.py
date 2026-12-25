@@ -16,6 +16,7 @@ from qgis.PyQt.QtWidgets import QMessageBox, QPushButton
 
 from .. import proj_grids
 from ..i18n import tr
+from ..safe_text import bar_text
 
 ELLIPSOID, EGM96, EGM2008, RECEIVER, PHONE, NATIONAL, AS_GIVEN = (
     "ellipsoid", "egm96", "egm2008", "receiver", "phone", "national", "as given")
@@ -423,7 +424,7 @@ class _Watcher(QObject):
     def show_notice(self, layer):
         bar = self.plugin.iface.messageBar()
         self.dismiss()
-        widget = bar.createMessage(tr("Heights"), notice_text(layer, difference_at(layer, self.project)))
+        widget = bar.createMessage(tr("Heights"), bar_text(notice_text(layer, difference_at(layer, self.project))))
         details = QPushButton(tr("Details"), widget)
         details.setObjectName("BiruniHeightsDetails")
         details.clicked.connect(self.show_details)

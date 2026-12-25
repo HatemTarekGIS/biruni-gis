@@ -319,7 +319,7 @@ def select_work(args, feedback):
                     break
     elif n > BIG:
         prev = []
-    return {"ids": ids, "n": n, "total": run.snap.count, "partial": run.partial,
+    return {"ids": ids, "n": n, "total": run.snap.rows(feedback), "partial": run.partial,
             "geoms": run.wkb_for_map(prev[:PREVIEW_MAX], view) if want and prev else [], "ref_n": run.ref_n,
             "seconds": time.monotonic() - t0}
 

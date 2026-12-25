@@ -3,6 +3,7 @@ from qgis.core import QgsProject, QgsVectorLayer
 
 from ..i18n import tr
 from . import facts
+from ..safe_text import bar_text
 
 
 def _layers(plugin):
@@ -68,4 +69,4 @@ def transformation_truth(plugin):
             truth.open(plugin, layer=layers[0])
         except Exception as exc:  # noqa: BLE001 - said to the user, never a crash window
             facts.log("transformation truth", exc)
-            plugin.iface.messageBar().pushWarning(tr("Transformation truth"), str(exc))
+            plugin.iface.messageBar().pushWarning(tr("Transformation truth"), bar_text(str(exc)))

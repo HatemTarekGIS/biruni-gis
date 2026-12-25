@@ -16,6 +16,7 @@ from .. import icons, metres
 from ..i18n import tr
 from .cogo import RadiusTooSmall, course_from_text, normalize_digits
 from .cogo_geom import Layout
+from ..safe_text import bar_text
 
 TABLES = {"polygon": ("cogo_parcels", "COGO parcels"), "line": ("cogo_lines", "COGO lines")}
 
@@ -456,7 +457,7 @@ class CogoDock(QDockWidget):
         layer.triggerRepaint()
         if ok:
             QgsProject.instance().setDirty(True)
-            self.iface.messageBar().pushSuccess(tr("COGO"), tr("Added to {layer}.").format(layer=layer.name()))
+            self.iface.messageBar().pushSuccess(tr("COGO"), bar_text(tr("Added to {layer}.").format(layer=layer.name())))
             act = getattr(self.plugin, "activity", None)
             if act is not None:
                 try:

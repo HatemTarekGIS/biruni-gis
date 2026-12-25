@@ -29,6 +29,7 @@ from .project_package import (copy_vector_into_gpkg, inside as _inside, layer_fi
 from .rules import make_number_boxes_safe
 from .ui_kit.dialogs import run_dialog
 from .version import APP_NAME, VERSION
+from .safe_text import bar_text
 
 SUBFOLDERS = ("data", "outputs", "exports")
 LOCATION_KEY = "biruni/projects-location"
@@ -220,7 +221,7 @@ class ProjectManager(QObject):
                        plugin=self.plugin)
             return False
         self.plugin.start.hide_page()
-        self.iface.messageBar().pushSuccess(APP_NAME, tr("Project saved in {p}").format(p=root))
+        self.iface.messageBar().pushSuccess(APP_NAME, bar_text(tr("Project saved in {p}").format(p=root)))
         return True
 
     # ---- defaults while a project folder is open ------------------------
@@ -256,7 +257,7 @@ class ProjectManager(QObject):
             self._offered.add(lyr.id())
         bar = self.iface.messageBar()
         names = ", ".join(lyr.name() for lyr in outside[:3]) + ("…" if len(outside) > 3 else "")
-        item = bar.createMessage(APP_NAME, tr("{n} is stored outside the project folder.").format(n=names))
+        item = bar.createMessage(APP_NAME, bar_text(tr("{n} is stored outside the project folder.").format(n=names)))
         item.layout().addWidget(_OfferButton(self, [lyr.id() for lyr in outside], bar, item))
         bar.pushWidget(item, Qgis.MessageLevel.Info, 12)
 
@@ -284,12 +285,12 @@ class ProjectManager(QObject):
         for r in results:
             if r.status == "failed":
                 self.iface.messageBar().pushWarning(
-                    APP_NAME, tr("{name} could not be saved into the project database: {why}").format(
-                        name=r.name, why=r.detail))
+                    APP_NAME, bar_text(tr("{name} could not be saved into the project database: {why}").format(
+                        name=r.name, why=r.detail)))
         if not quiet:
             msg = (tr("{n} temporary layers were saved into the project database.").format(n=done) if done
                    else tr("There are no temporary layers."))
-            self.iface.messageBar().pushSuccess(APP_NAME, msg)
+            self.iface.messageBar().pushSuccess(APP_NAME, bar_text(msg))
         return done
 
     def consolidate(self, layer_ids=None):
@@ -321,9 +322,9 @@ class ProjectManager(QObject):
             msg += " " + tr("Kept where they are, because the program keeps writing to them: {names}").format(
                 names=", ".join(live))
         if failed:
-            bar.pushWarning(APP_NAME, tr("These layers could not be copied and were left as they were: {names}").format(
-                names="; ".join(f"{r.name} ({r.detail})" for r in failed)))
-        (bar.pushInfo if failed else bar.pushSuccess)(APP_NAME, msg)
+            bar.pushWarning(APP_NAME, bar_text(tr("These layers could not be copied and were left as they were: {names}").format(
+                names="; ".join(f"{r.name} ({r.detail})" for r in failed))))
+        (bar.pushInfo if failed else bar.pushSuccess)(APP_NAME, bar_text(msg))
         return done
 
     @staticmethod
@@ -383,7 +384,7 @@ class ProjectManager(QObject):
                 names=", ".join(res["dropped"]))
         if res["external"] or res["live"]:
             msg += " " + tr("Stay outside the package: {names}").format(names=", ".join(res["external"] + res["live"]))
-        self.iface.messageBar().pushSuccess(APP_NAME, msg)
+        self.iface.messageBar().pushSuccess(APP_NAME, bar_text(msg))
         return zip_path
 
     def activity_report(self):

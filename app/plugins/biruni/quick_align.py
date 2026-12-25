@@ -27,6 +27,7 @@ from .safe_write import OutputInUse, is_inside, refuse_same, safe_output
 from .theme import TOKENS
 from .version import APP_NAME
 from .widgets import panel_qss, rtl_labels
+from .safe_text import bar_text
 
 
 class Placement:
@@ -547,7 +548,7 @@ class AlignPanel(QDialog):
         except Exception as e:  # noqa: BLE001
             QMessageBox.warning(self, APP_NAME, str(e))
             return
-        self.aligner.iface.messageBar().pushSuccess(APP_NAME, tr("Saved: {p}").format(p=path))
+        self.aligner.iface.messageBar().pushSuccess(APP_NAME, bar_text(tr("Saved: {p}").format(p=path)))
 
     def _leave(self):
         if self.aligner.panel is self:

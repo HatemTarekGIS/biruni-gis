@@ -12,6 +12,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QDialog, QHBoxLayout, 
 from ..i18n import is_rtl, tr
 from . import learned
 from .spell_dialog import feature_labels
+from ..safe_text import bar_text
 
 ROLE = Qt.ItemDataRole.UserRole
 SHOWN = 500     # exceptions listed under a rule (all of them are selected / zoomed to)
@@ -228,8 +229,8 @@ class RulesDialog(QDialog):
         layer.selectByIds(fids)
         self.iface.setActiveLayer(layer)
         self.iface.messageBar().pushInfo(tr("Rules learned from your data"),
-                                         tr("{n} features selected in {layer}.").format(n=len(fids),
-                                                                                         layer=layer.name()))
+                                         bar_text(tr("{n} features selected in {layer}.").format(n=len(fids),
+                                                                                         layer=layer.name())))
 
 
 _kept = []

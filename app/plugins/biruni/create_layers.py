@@ -20,6 +20,7 @@ from . import crs_ui, project as bp, project_package as pkg, theme, widgets
 from .charter import apply as charter_apply, model as charter_model, travel as charter_travel
 from .i18n import tr
 from .version import APP_NAME, VERSION
+from .safe_text import bar_text
 
 _LAST_DIR = "biruni/create-last-dir"
 
@@ -397,7 +398,7 @@ class EmptyCopyDialog(QDialog):
             return
         if self.plugin and getattr(self.plugin, "iface", None):
             self.plugin.iface.messageBar().pushSuccess(
-                APP_NAME, tr("Empty copy “{n}” created.").format(n=self.created.name()))
+                APP_NAME, bar_text(tr("Empty copy “{n}” created.").format(n=self.created.name())))
         self.accept()
 
 
@@ -512,7 +513,7 @@ class NewTableDialog(QDialog):
             return
         if self.plugin and getattr(self.plugin, "iface", None):
             self.plugin.iface.messageBar().pushSuccess(
-                APP_NAME, tr("Table “{n}” created.").format(n=self.created.name()))
+                APP_NAME, bar_text(tr("Table “{n}” created.").format(n=self.created.name())))
         self.accept()
 
 
@@ -666,7 +667,7 @@ class FromCharterDialog(QDialog):
             return
         if self.plugin and getattr(self.plugin, "iface", None):
             self.plugin.iface.messageBar().pushSuccess(
-                APP_NAME, tr("Layer “{n}” created from Data Charter.").format(n=self.created.name()))
+                APP_NAME, bar_text(tr("Layer “{n}” created from Data Charter.").format(n=self.created.name())))
         self.accept()
 
 
@@ -762,7 +763,7 @@ class NewProjectGpkgDialog(QDialog):
             return
         if self.plugin and getattr(self.plugin, "iface", None):
             self.plugin.iface.messageBar().pushSuccess(
-                APP_NAME, tr("GeoPackage created: {p}").format(p=self.created_path))
+                APP_NAME, bar_text(tr("GeoPackage created: {p}").format(p=self.created_path)))
         self.accept()
 
 

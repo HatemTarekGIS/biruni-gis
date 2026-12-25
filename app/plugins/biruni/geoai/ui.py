@@ -18,10 +18,11 @@ from .. import metres
 from ..i18n import tr
 from ..version import APP_NAME
 from . import core, model
+from ..safe_text import bar_text
 
 
 def _bar(plugin, text, level=Qgis.MessageLevel.Info, seconds=8):
-    plugin.iface.messageBar().pushMessage(APP_NAME, text, level, seconds)
+    plugin.iface.messageBar().pushMessage(APP_NAME, bar_text(text), level, seconds)
 
 
 # ---- getting the model ---------------------------------------------------------------------------------------

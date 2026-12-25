@@ -6,6 +6,7 @@ import os
 
 from ..i18n import tr
 from .core import Receipt, clean_text, scrub_file, supported  # noqa: F401
+from ..safe_text import shown as safe_shown
 
 SETTING = "biruni/scrub/outgoing"          # clean files that leave the office (default on)
 RECEIPT_SETTING = "biruni/scrub/receipt"   # also write <name>.scrub.txt beside the file (default off)
@@ -101,8 +102,8 @@ def open_dialog(plugin):
     for layer in QgsProject.instance().mapLayers().values():
         p = safe_write.layer_path(layer)
         if p and safe_write.real(p) == mine and isinstance(layer, QgsVectorLayer) and stored_layer.has_unsaved(layer):
-            QMessageBox.warning(mw, tr("Remove Hidden Details Before Sending"), tr(
-                "{name} has unsaved edits. Save or discard them first. Nothing was changed.").format(name=layer.name()))
+            QMessageBox.warning(mw, tr("Remove Hidden Details Before Sending"), safe_shown(tr(
+                "{name} has unsaved edits. Save or discard them first. Nothing was changed.").format(name=layer.name())))
             return None
     stem, ext = os.path.splitext(path)
     out = stem + "_clean" + ext

@@ -13235,5 +13235,6 @@
  "The proxy of your office network, time limits and what Biruni may ask the internet for.": "Ofis ağınızın vekil sunucusu, süre sınırları ve Biruni’nin internetten neler isteyebileceği.",
  "The engine's own options window, with every setting that Biruni does not show.": "Motorun kendi seçenekler penceresi; Biruni’nin göstermediği tüm ayarlarla.",
  "The engine's own window for the open project, with every setting that Biruni does not show.": "Açık proje için motorun kendi penceresi; Biruni’nin göstermediği tüm ayarlarla.",
- "Open Settings, page Internet and privacy, press Proxy settings and enter the address, port, user and password from your IT department.": "Ayarlar’ı açın, İnternet ve gizlilik sayfasında Vekil sunucu ayarları’na basın ve BT biriminizden aldığınız adresi, bağlantı noktasını, kullanıcı adını ve parolayı girin."
+ "Open Settings, page Internet and privacy, press Proxy settings and enter the address, port, user and password from your IT department.": "Ayarlar’ı açın, İnternet ve gizlilik sayfasında Vekil sunucu ayarları’na basın ve BT biriminizden aldığınız adresi, bağlantı noktasını, kullanıcı adını ve parolayı girin.",
+ "Writing a large layer as a DWG may take a few minutes.": "Büyük bir katmanı DWG olarak yazmak birkaç dakika sürebilir."
 }

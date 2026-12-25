@@ -18,6 +18,7 @@ from ..ui_kit.dialogs import run_dialog
 from . import passwords
 from .widgets import (PasswordField, SecureDialog, StrengthMeter, card, glyph, header, icon, label, primary, style_dialog,
                       tokens)
+from ..safe_text import shown as safe_shown
 
 KEY = "biruni/secure/"
 
@@ -922,8 +923,8 @@ class UsersDialog(SecureDialog):
         u = next(x for x in self.s.users() if x["uid"] == uid)
         if u["role"] == "admin":
             return
-        if QMessageBox.question(self, self.windowTitle(), tr("Remove {name}? His changes not yet merged will be "
-                                                             "refused.").format(name=u["name"])) \
+        if QMessageBox.question(self, self.windowTitle(), safe_shown(tr("Remove {name}? His changes not yet merged will be "
+                                                             "refused.").format(name=u["name"]))) \
                 == QMessageBox.StandardButton.Yes:
             self.s.remove_user(uid)
             self.refresh()
@@ -982,7 +983,7 @@ class UsersDialog(SecureDialog):
                 self.grid.setCellWidget(r, c, cell)
                 hid = u["hidden"].get(x["id"], [])
                 item = QTableWidgetItem()
-                item.setToolTip(tr("Hidden fields: {names}").format(names=", ".join(hid)) if hid else "")
+                item.setToolTip(safe_shown(tr("Hidden fields: {names}").format(names=", ".join(hid)) if hid else ""))
                 self.grid.setItem(r, c, item)
         self.grid.resizeColumnsToContents()
         for c in range(self.grid.columnCount()):
@@ -1005,7 +1006,7 @@ class UsersDialog(SecureDialog):
             return
         u, x = users[r], layers[c]
         self._field_cell = (u["uid"], x["id"])
-        self.fields_title.setText(tr("Fields of {layer} hidden from {user}").format(layer=x["name"], user=u["name"]))
+        self.fields_title.setText(safe_shown(tr("Fields of {layer} hidden from {user}").format(layer=x["name"], user=u["name"])))
         hidden = set(u["hidden"].get(x["id"], []))
         for n in x["fields"]:
             it = QListWidgetItem(icon("eye-off", self.plugin) if n in hidden else icon("stops/eye", self.plugin), n)

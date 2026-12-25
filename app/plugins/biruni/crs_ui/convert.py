@@ -4,6 +4,7 @@ import tempfile
 
 from qgis.core import (QgsCoordinateTransform, QgsProject, QgsVectorFileWriter, QgsVectorLayer)
 
+from .. import row_count
 from ..free_names import free_path
 from ..i18n import tr
 
@@ -52,7 +53,7 @@ def write(layer, target, path, project=None):
             raise OSError(tr("The new file could not be written: {e}").format(e=message))
         check = QgsVectorLayer(f"{part}|layername={options.layerName}", "check", "ogr")
         count = check.featureCount() if check.isValid() else -1
-        expected = layer.featureCount()
+        expected = row_count.count(layer)     # the engine's guess would call a whole conversion incomplete
         del check
         if count < 0 or (expected >= 0 and count < expected):
             raise OSError(tr("Not every feature could be converted ({n} of {all}). No file was written.").format(

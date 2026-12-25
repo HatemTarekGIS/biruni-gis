@@ -17,6 +17,7 @@ from . import theme, widgets
 from .algorithms import data_rights
 from .i18n import tr
 from .version import APP_NAME
+from .safe_text import bar_text
 
 
 def _tokens(plugin=None):
@@ -320,7 +321,7 @@ class PublicServicesDialog(QDialog):
         self.added_layer = layer
         if self.plugin and getattr(self.plugin, "iface", None):
             self.plugin.iface.messageBar().pushSuccess(
-                APP_NAME, tr("Added “{n}” (licence and attribution saved in layer metadata).").format(n=layer.name()))
+                APP_NAME, bar_text(tr("Added “{n}” (licence and attribution saved in layer metadata).").format(n=layer.name())))
         self.accept()
 
 
