@@ -12708,5 +12708,6 @@
  "Last runs": "آخرین اجراها",
  "Run again with the same settings": "اجرای دوباره با همان تنظیمات",
  "Opens the tool filled in. It does not start it.": "ابزار با مقادیر پرشده باز می‌شود و اجرا نمی‌شود.",
- "The invalid shapes in “{layer}” will be left out of the next run.": "شکل‌های نامعتبر «{layer}» در اجرای بعدی کنار گذاشته می‌شوند."
+ "The invalid shapes in “{layer}” will be left out of the next run.": "شکل‌های نامعتبر «{layer}» در اجرای بعدی کنار گذاشته می‌شوند.",
+ "Writing a large layer as a DWG may take a few minutes.": "نوشتن یک لایهٔ بزرگ به صورت DWG ممکن است چند دقیقه طول بکشد."
 }

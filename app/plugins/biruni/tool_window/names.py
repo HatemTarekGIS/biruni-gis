@@ -1,24 +1,16 @@
 """Names of temporary results: the tool and the layer, not "Buffered". Also the small questions about a run's
 parameters that the result page and the recent runs ask: what was the main input, what is it called."""
-import html
 import os
 
 from qgis.core import (Qgis, QgsMapLayer, QgsProcessingContext, QgsProcessingFeatureSourceDefinition,
                        QgsProcessingParameterDefinition, QgsProcessingUtils, QgsProject, QgsProperty)
-from qgis.PyQt.QtWidgets import QApplication
 
 from ..i18n import tr
+from ..safe_text import bar_text  # noqa: F401 - the result page and the recent runs take it from here
 from ..toolbox_catalog import LABELS
 
 # parameter types whose value is a layer the tool reads
 LAYER_TYPES = ("source", "vector", "layer", "raster", "multilayer", "pointcloud", "mesh", "maplayer")
-
-
-def bar_text(text):
-    """Text for the engine's message bar, which reads its text as HTML: a layer called "a < b" would be cut there and
-    a name holding markup would be drawn as markup."""
-    mark = "\u200f" if QApplication.isRightToLeft() else ""      # a line that begins with a Latin name reads from the right
-    return f"<span>{mark}{html.escape(str(text))}</span>"
 
 
 def tool_name(alg):

@@ -12708,5 +12708,6 @@
  "Last runs": "Dernières exécutions",
  "Run again with the same settings": "Relancer avec les mêmes réglages",
  "Opens the tool filled in. It does not start it.": "Ouvre l'outil déjà rempli, sans le lancer.",
- "The invalid shapes in “{layer}” will be left out of the next run.": "Les formes non valides de « {layer} » seront exclues de la prochaine exécution."
+ "The invalid shapes in “{layer}” will be left out of the next run.": "Les formes non valides de « {layer} » seront exclues de la prochaine exécution.",
+ "Writing a large layer as a DWG may take a few minutes.": "L’écriture d’une grande couche au format DWG peut prendre quelques minutes."
 }
