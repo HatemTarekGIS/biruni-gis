@@ -12,8 +12,10 @@ import json
 import logging
 import os
 import shutil
+import time
+import uuid
 
-from .. import Refused, apply, attach, intake, model, record, ticket, values
+from .. import Refused, apply, attach, identity, intake, journal, model, record, ticket, values
 from ..model import State
 from . import copies, diwan_road
 
@@ -121,6 +123,7 @@ def plan_return(project, returned, spool_dir, feedback=None):
     out.folder, out.temp = folder, temp
     try:
         manifest = intake.read_json(man)
+        copy_id = "" if manifest.get("ticket") else "old:" + str(manifest.get("created"))[:100]
         made = ticket.find(project.fileName(), manifest.get("ticket"))
         gpkg = returned if os.path.isfile(returned) and returned.lower().endswith(".gpkg") else None
         if made is not None:
@@ -140,6 +143,16 @@ def plan_return(project, returned, spool_dir, feedback=None):
                 out.missing.append(item["layer_name"] or item["name"])
             else:
                 targets[item["name"]] = target
+        repaired = []
+        for item in layers:
+            target = targets.get(item["name"])
+            if target is None:
+                continue
+            _refuse_unsaved(target.id(), [made.id if made is not None else copy_id])
+            repaired += repair(project, target)
+        if repaired and made is not None:                  # what was just repaired is read
+            made.shut()
+            made = ticket.find(project.fileName(), made.id)
         links = _links(project, layers, targets, gpkg)
         for item in layers:
             target = targets.get(item["name"])
@@ -147,13 +160,84 @@ def plan_return(project, returned, spool_dir, feedback=None):
                 continue
             if target.readOnly():
                 raise Refused("The layer {layer} is read only. Nothing was changed.", layer=target.name())
-            plan = _plan_layer(target, item, made, gpkg, spool_dir, feedback, links.get(item["name"], []))
+            taken = record.taken(project.fileName(), copy_id)
+            plan = _plan_layer(target, item, made, gpkg, spool_dir, feedback, links.get(item["name"], []), taken)
+            plan.copy_id = copy_id
+            if target.id() in repaired:
+                plan.notes.append(("The record of an earlier return could not be written then; it is written now.", {}))
             plan.folder, plan.project_folder = folder, os.path.dirname(project.fileName())
             out.append((target.id(), plan))
         return out
     except BaseException:
         out.close()
         raise
+
+
+def _refuse_unsaved(layer_id, keys):
+    if apply.waiting_for(layer_id, keys):
+        raise Refused("The changes of this copy are still waiting in the layer. Save the edits or discard them, then "
+                      "bring it back again. Nothing was changed.")
+
+
+def repair(project, layer):
+    """Finish the record and the ticket of returns into ``layer`` whose notes could not be written after the save
+    (merge3.journal). -> the layer's id in a list when something was repaired, else []. Raises Refused while it
+    cannot: without them the same features would be added again."""
+    path, done = project.fileName(), []
+    for job in journal.waiting(path, "qfield", layer.id()):
+        try:
+            if job["stage"] == "planned":
+                if not _look_up(layer, job):
+                    if time.time() - job["at"] > journal.ABANDONED:
+                        journal.remove(path, job["run_id"])
+                    continue
+                journal.write(path, job)
+            journal.finish(path, job)
+            done = [layer.id()]
+        except Exception:  # noqa: BLE001
+            _log.exception("merge3: the notes of an earlier return could not be written")
+            raise Refused("The record of an earlier return could not be written yet. Close other programs that use "
+                          "the project folder, check the disk space and try again. Nothing was changed.") from None
+    return done
+
+
+def _look_up(layer, job):
+    """A save that was interrupted: what of it is in the layer. Fills ``job``; False when nothing is."""
+    main = apply.LayerTable(layer)
+    columns = [tuple(c) for c in job.get("columns", ())]
+    now = {}
+    for fid, state in main.rows():
+        now.setdefault(identity.like(state, columns), []).append((fid, state))
+    used = set()
+    job["born"], job["rows"], job["taken"] = [], [], []
+    for kind, key, text, before_count in job.get("expect", ()):
+        found = now.get(text, [])
+        if kind == "del":
+            if len(found) < before_count:
+                job["taken"].append(key)
+            continue
+        if len(found) <= (before_count if kind == "add" else 0):
+            continue
+        fid, state = next(((f, s) for f, s in reversed(found) if f not in used), found[-1])
+        used.add(fid)
+        job["taken"].append(key)
+        job["rows"].append((key, state))
+        if kind == "add":
+            job["born"].append((key, fid))
+    job["uids"] = [(key, _born_uid(job, layer, fid)) for key, fid in job["born"]]
+    job["stage"] = "saved"
+    return bool(job["taken"])
+
+
+def _born_uid(job, layer, fid):
+    """The ticket's name of an added feature: its row number where numbers stay, else one that can never be a row
+    number of the copy."""
+    from ...share import qfield
+
+    used = {row[1] for row in job["seen"] if isinstance(row[1], str)}
+    if qfield._stable_ids(layer) and str(fid) not in used and not job.get("known", {}).get(str(fid)):
+        return str(fid)
+    return str(10 ** 15 + uuid.uuid4().int % 10 ** 15)
 
 
 def _links(project, layers, targets, gpkg):
@@ -226,7 +310,7 @@ class OldSource(diwan_road.OldSource):
     """A package without a ticket: two fingerprints per feature (the copy and the office, at export)."""
 
     def __init__(self, known, **spec):
-        super().__init__(False, None, False, **spec)
+        super().__init__(False, None, False, **spec)          # (``taken`` goes on with the rest)
         self.known = known
 
     def _office_unchanged(self, key, ours):
@@ -274,7 +358,7 @@ def _old_hash(state, names, qfield):
     return h.hexdigest()
 
 
-def _plan_layer(target, item, made, gpkg, spool_dir, feedback, links):
+def _plan_layer(target, item, made, gpkg, spool_dir, feedback, links, taken=None):
     from ...share import qfield
     from .. import plan as planning
     from ..ticket import Entry
@@ -304,25 +388,42 @@ def _plan_layer(target, item, made, gpkg, spool_dir, feedback, links):
                        and not copies.column_refused(f.name, main.names + [g.name() for g in target.fields()])]
 
         # the office features
-        hashes, office_old = {}, {}
+        hashes, office_old, like_row = {}, {}, {}
+        # where row numbers prove nothing, a row is known by what it was stored with
+        idn = tuple(n for n in (info.get("idnames", main.names) if info else main.names) if n in main.names)
+        stored = {} if stable else {u: (tuple(n for n in idn if n in e.row.a), e) for u, e in entries.items()
+                                    if e.row is not None}
         for fid, state in main.rows():
             hashes[fid] = values.digest(state, main.names)
+            for names in {names for names, _e in stored.values()}:
+                like_row.setdefault((names, values.digest(state, names)), []).append(fid)
             if made is None:
                 office_old[fid] = _old_hash(state, sent_names, qfield)
         real = {u: e for u, e in entries.items() if not u.startswith("~")}
         born_here = {u for u, e in real.items() if e.born}
         if made is not None:
-            found, _spare = qfield._match({u: (None, e.main_hash) for u, e in real.items()}, hashes, stable)
+            # (a database keeps the numbers: a feature born here is then simply at its own)
+            found, _spare = qfield._match({u: (None, e.main_hash) for u, e in real.items()
+                                           if u not in stored and not (stable and u in born_here)}, hashes, stable)
         else:
             found, _spare = qfield._match({u: (None, item["features"][u][1]) for u in real}, office_old, stable)
-        by_number = stable and all(fid == int(u) for u, fid in found.items())
+        by_number = stable and all(fid == int(u) for u, fid in found.items() if u not in born_here)
         used = set(found.values())
         unsure = set()
+        for u, (names, e) in stored.items():
+            rows = like_row.get((names, values.digest(e.row, names)), [])
+            free = [fid for fid in rows if fid not in used]
+            if free:
+                found[u] = e.main_fid if e.main_fid in free else free[0]
+                used.add(found[u])
+        if not stable:
+            _sure_only(found, unsure, real, stored, hashes, like_row)
+            used = set(found.values())
         for u, e in real.items():
-            if u in found:
+            if u in found or u in unsure:
                 continue
             number = e.main_fid if u in born_here else int(u)
-            if stable and by_number and number not in used:
+            if stable and (by_number or u in born_here) and number not in used:
                 if number in hashes:
                     found[u] = number
             elif u in born_here and number in hashes and stable:
@@ -369,7 +470,7 @@ def _plan_layer(target, item, made, gpkg, spool_dir, feedback, links):
         for u, e in entries.items():
             fid = found.get(u)
             e.main_hash = hashes.get(fid) if fid is not None and office_old.get(fid) == item["features"][u][1] else b""
-        source = OldSource(item["features"], **spec)
+        source = OldSource(item["features"], taken=taken, **spec)
     try:
         out = planning.build(source, spool_dir, feedback)
     except BaseException:
@@ -389,6 +490,23 @@ def _plan_layer(target, item, made, gpkg, spool_dir, feedback, links):
 
     out.close = close_all
     return out
+
+
+def _sure_only(found, unsure, real, stored, hashes, like_row):
+    """A layer whose rows move: equal rows are told apart by nothing, so a feature is found only when as many rows
+    look like it as features of the copy do; otherwise every one of them goes to ``unsure``."""
+    rows_with, wanted = {}, {}
+    for fid, h in hashes.items():
+        rows_with[h] = rows_with.get(h, 0) + 1
+    for u, e in real.items():
+        key = (stored[u][0], values.digest(e.row, stored[u][0])) if u in stored else e.main_hash
+        wanted.setdefault(key, []).append(u)
+    for key, uids in wanted.items():
+        there = len(like_row.get(key, ())) if isinstance(key, tuple) else rows_with.get(key, 0)
+        if 0 < there != len(uids):
+            for u in uids:
+                found.pop(u, None)
+                unsure.add(u)
 
 
 class _Rows:
@@ -428,16 +546,20 @@ class _Rows:
 
 # ---- apply ----------------------------------------------------------------------------------------------------------
 def apply_return(project, plans, feedback=None, patches=None, who=None):
-    """-> {"added", "modified", "deleted", "files", "left"}. Window thread: it writes into the edit sessions, one
-    edit command per layer, and leaves the layers in edit mode (review, then Save or Undo). The record and the
-    ticket are written when a layer is saved. ``patches``: {layer id: Patch} already made off the window thread."""
+    """-> {"added", "modified", "deleted", "files", "left", "warnings"}. Window thread: it writes into the edit
+    sessions, one edit command per layer, and leaves the layers in edit mode (review, then Save or Undo). The record
+    and the ticket are written when a layer is saved. ``patches``: {layer id: Patch} already made off the window
+    thread."""
     from ...i18n import tr
 
     if who is None:
         from ...diwan.live import who as my_name
 
         who = my_name()
-    totals = {"added": 0, "modified": 0, "deleted": 0, "files": 0, "left": []}
+    totals = {"added": 0, "modified": 0, "deleted": 0, "files": 0, "left": [], "warnings": []}
+    for lid, plan in plans:                    # before anything is written: two windows may have compared
+        if project.mapLayer(lid) is not None:
+            _refuse_unsaved(lid, [_copy_key(plan)])
     for lid, plan in plans:
         layer = project.mapLayer(lid)
         if layer is None:
@@ -446,14 +568,19 @@ def apply_return(project, plans, feedback=None, patches=None, who=None):
         if getattr(plan, "undo_of", ""):
             run = record.Run(who, "undo", plan.ticket_id, "qfield", lid, title=tr("Undo of a return"),
                              undo_of=plan.undo_of)
+            patch.fids = plan.restore_fids
         else:
-            run = record.Run(who, plan.copy_path, plan.ticket_id, "qfield", lid, title=tr("Changes from the field"))
+            run = record.Run(who, plan.copy_path, plan.ticket_id or getattr(plan, "copy_id", ""), "qfield", lid,
+                             title=tr("Changes from the field"))
         after = _after_save(project, lid, plan, patch, run)
         run.saved = after
         applied = apply.apply_layer(layer, patch, run, feedback)
-        after.applied = applied
         if not (patch.sets or patch.adds or patch.dels):
-            after(set(), {})                       # nothing waits for a Save: record the decisions now
+            try:                                        # nothing waits for a Save: record the decisions now
+                after({"born": {}, "stored": {}, "taken": set(), "vanished": [], "mine": {}, "meta": {}})
+            except Exception as e:  # noqa: BLE001
+                _log.exception("merge3: the record of a return failed")
+                totals["warnings"].append(f"record: {e}")
         totals["added"] += applied.counts["add"]
         totals["modified"] += applied.counts["change"]
         totals["deleted"] += applied.counts["delete"]
@@ -466,47 +593,87 @@ def apply_return(project, plans, feedback=None, patches=None, who=None):
     return totals
 
 
+def qfield_stable(layer):
+    from ...share import qfield
+
+    return qfield._stable_ids(layer)
+
+
+def _copy_key(plan):
+    """What tells one return from another while it waits for a Save."""
+    if getattr(plan, "undo_of", ""):
+        return "undo:" + plan.undo_of
+    return plan.ticket_id or getattr(plan, "copy_id", "")
+
+
 class _after_save:
-    """What is written once the user saves: taken from the plan now, because the plan is closed long before."""
+    """What is written once the user saves: taken from the plan now, because the plan is closed long before. It is
+    kept as a merge3.journal job from before the save until the record and the ticket have it."""
 
     def __init__(self, project, lid, plan, patch, run):
-        self.project, self.lid, self.patch, self.run = project.fileName(), lid, patch, run
-        self.kept = record.Kept(plan)
-        self.applied = None
-        self.ticket_id, self.table_n = plan.ticket_id, getattr(plan, "table_n", None)
-        self.seen = []
-        if not run.undo_of and getattr(plan, "ticket", None) is not None:
+        self.project, self.lid = project.fileName(), lid
+        self.layer = project.mapLayer(lid)
+        self.key = _copy_key(plan)
+        self.undo = plan if run.undo_of else None
+        seen, known, marks, ids = [], {}, {}, []
+        ticketed = getattr(plan, "ticket", None)
+        if not run.undo_of and ticketed is not None:
             born = {k: (None, None) for k, _s in patch.adds}
-            self.seen = plan.source.seen(plan.table_n, born, {})
+            seen = plan.source.seen(plan.table_n, born, {})
+            known = {u: 1 for u in plan.source.entries}
+            if not qfield_stable(self.layer):
+                at = {row[2]: row[1] for row in seen if isinstance(row[1], str) and row[2] is not None}
+                now = plan.source.main.get(list(at))
+                ids = [(at[fid], state) for fid, state in now.items()]
+        elif not run.undo_of:                           # an older copy: which of its new rows were taken
+            marks = {k: plan.source.mark(k) for k, _s in patch.adds}
+        self.job = journal.new(run, record.Kept(plan), patch, plan.ticket_id, getattr(plan, "table_n", None), seen)
+        self.job["known"], self.job["ids"] = known, ids
+        self.marks = marks
+        if run.undo_of:                                 # the rows that are back with no write
+            self.undo = (plan.undo_items, plan.undo_now)
 
-    def __call__(self, written, born):
-        applied = self.applied or apply.Applied()
-        applied.born = born
-        applied.uids = {k: str(f) for k, f in born.items()}
-        run_id = record.write(self.project, self.run, self.kept, applied, self.patch, written)
-        applied.run_id = run_id
-        if not self.ticket_id:
-            return
-        made = ticket.find(self.project, self.ticket_id)
-        if made is None:
+    def planned(self, columns, expect):
+        self.job["columns"], self.job["expect"] = columns, expect
+        journal.write(self.project, self.job)
+
+    def discarded(self):
+        journal.remove(self.project, self.job["run_id"])
+
+    def __call__(self, got):
+        job = self.job
+        born = got["born"]
+        job["born"] = list(born.items())
+        uids = {k: _born_uid(job, self.layer, f) for k, f in born.items()}
+        job["uids"] = list(uids.items())
+        job["rows"] = list(got["stored"].items())
+        job["taken"] = list(got["taken"])
+        job["vanished"] = [(k,) for k in got["vanished"]]
+        job["kept_values"] = list(got["mine"].items())
+        meta = {k: dict(v) for k, v in got["meta"].items()}
+        for k, mark in self.marks.items():
+            if k in born and mark:
+                meta.setdefault(k, {})["cd"] = mark
+        # the record's items of added features are under their uids
+        meta = [(uids.get(k, k), v) for k, v in meta.items()]
+        nothing = not got["taken"] and (job["sets"] or job["adds"] or job["dels"])
+        if self.undo is not None:
+            items, now = self.undo
+            state = {k: got["stored"].get(k) for k in got["taken"]}
+            for k, (kind, before, after) in items.items():
+                if k not in state:
+                    state[k] = now.get(k)
+            back = [k for k, (kind, before, after) in items.items()
+                    if identity.is_back(kind, before, after, state[k])]
+            job["back"] = back
+            meta.append(("#back", {"keys": back}))
+            nothing = not back and not got["taken"]
+        job["meta"], job["stage"] = meta, "saved"
+        if nothing:                                     # every change was taken back before the save
+            journal.remove(self.project, job["run_id"])
             return
         try:
-            if self.run.undo_of:
-                if written:
-                    ticket.reopen(made, self.run.undo_of)
-                return
-            unwritten = {k for k, *_ in self.patch.sets + self.patch.dels if k not in written}
-            rows = []
-            for row in self.seen:
-                uid = row[1]
-                if isinstance(uid, tuple):                    # a row added by this run
-                    fid = born.get(uid[1])
-                    if fid is None:                           # not saved: it is offered again
-                        continue
-                    row = (row[0], str(fid), fid) + row[3:]
-                elif uid in unwritten:                        # undone before the save
-                    continue
-                rows.append(row)
-            ticket.close(made, run_id, rows)
-        finally:
-            made.shut()
+            journal.write(self.project, job)
+        except OSError:
+            _log.exception("merge3: the journal of a return could not be written")
+        journal.finish(self.project, job)

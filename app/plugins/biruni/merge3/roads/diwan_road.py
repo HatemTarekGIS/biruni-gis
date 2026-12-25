@@ -9,8 +9,9 @@ import json
 import logging
 import os
 import sqlite3
+import time
 
-from .. import Refused, apply, intake, model, record, ticket, values
+from .. import Refused, apply, intake, journal, model, record, ticket, values
 from ..model import State
 from . import copies, xlsx
 
@@ -309,9 +310,10 @@ class OldSource(copies.CopySource):
     """No record of what was sent: the copy's row is compared with the main row as the copy would hold it, so that
     what is equal is exactly the same. ``two_sided``: it is not known which side changed (3.9)."""
 
-    def __init__(self, two_sided, from_main, shapefile, **spec):
+    def __init__(self, two_sided, from_main, shapefile, taken=None, **spec):
         super().__init__(**spec)
         self.two_sided, self.from_main, self.shapefile = two_sided, from_main, shapefile
+        self.taken = dict(taken or {})          # {mark: n} of new rows of this copy that were already taken in
 
     def _ours(self, uid):
         fid = self.found.get(uid)
@@ -367,7 +369,27 @@ class OldSource(copies.CopySource):
             if uid not in self.claims and e.digest is None:
                 image = self.image(uid)
                 e.digest = None if image is None else values.digest(image, cols)
-        return super()._match(loose)
+        born, left = super()._match(loose), []
+        for item in born:
+            mark = self._mark(item[0])
+            if self.taken.get(mark):
+                self.taken[mark] -= 1
+                self.already += 1
+            else:
+                left.append(item)
+        if self.already:
+            self.notes.append(("New features of this copy that were taken in before and are not added again: {n}.",
+                               {"n": self.already}))
+        return left
+
+    already = 0
+
+    def _mark(self, n):
+        return values.digest(self.row(n)[1], self._columns).hex()
+
+    def mark(self, key):
+        """What tells this new row of the copy from others, for the record."""
+        return self._mark(self.born[key]) if key in self.born else ""
 
     def _base_old(self, key, ours):
         return None if self.two_sided or ours is None else ours.copy()
@@ -438,6 +460,7 @@ def plan_return(path, table, copy_path, spool_dir, feedback=None):
     from ...diwan.store import SIDE, UID_FIELD, Diwan
 
     intake.refuse_address(copy_path)
+    repaired = repair(path, table)
     side = intake.read_json(copy_path + SIDE) if os.path.isfile(copy_path + SIDE) else {}
     with Diwan(path) as d:
         file_id = d.meta("file_id")
@@ -473,7 +496,33 @@ def plan_return(path, table, copy_path, spool_dir, feedback=None):
         finally:
             if reader is not None:
                 reader.close()
+    if repaired:
+        out.notes.append(("The record of an earlier return could not be written then; it is written now.", {}))
     return out
+
+
+def repair(path, table):
+    """Finish the record and the ticket of returns into this table whose notes could not be written after the data
+    (merge3.journal). -> True when something was repaired. Raises Refused while it cannot: without them the same
+    features would be added again."""
+    done = False
+    for job in journal.waiting(path, "diwan", table):
+        try:
+            if not apply.committed(path, job["run_id"]):
+                if time.time() - job["at"] > journal.ABANDONED:
+                    journal.remove(path, job["run_id"])
+                continue
+            journal.finish(path, job)
+            done = True
+        except Exception:  # noqa: BLE001
+            _log.exception("merge3: the notes of an earlier return could not be written")
+            raise Refused("The record of an earlier return could not be written yet. Close other programs that use "
+                          "the project folder, check the disk space and try again. Nothing was changed.") from None
+    return done
+
+
+def file_id_of(d):
+    return d.meta("file_id")
 
 
 def _count(main):
@@ -596,6 +645,8 @@ def _plan(path, table, copy_path, spool_dir, feedback, d, main, reader, side, ma
         spec["who"] = _who_reader(path, table, seq=seq)
         source = copies.CopySource(**spec)
     else:
+        copy_id = f"old:{file_id_of(d)}:{table}:{side.get('exported_at') or os.path.basename(copy_path)}"
+        spec["taken"] = record.taken(path, copy_id)
         spec["who"] = _who_reader(path, table, since=side.get("exported_at"))
         source = OldSource(mode == "two-sided", from_main, driver == "ESRI Shapefile", **spec)
     try:
@@ -607,6 +658,7 @@ def _plan(path, table, copy_path, spool_dir, feedback, d, main, reader, side, ma
     out.road, out.target, out.table, out.undo_of = "diwan", path, table, ""
     out.ticket, out.table_n, out.ticket_id = made, n, made.id if made is not None else ""
     out.copy_path, out.driver = copy_path, driver
+    out.copy_id = "" if made is not None else copy_id
     close = out.close
 
     def close_all():
@@ -646,49 +698,91 @@ def _box_of(reader, table):
 # ---- apply ----------------------------------------------------------------------------------------------------------
 def apply_return(path, table, plan, who, feedback=None, patch=None):
     """-> apply.Applied. Writes what the answers amount to, records the run and keeps in the ticket what the copy
-    held. A plan made by record.undo_plan is written the same way. Meant for a background job."""
+    held. A plan made by record.undo_plan is written the same way. Meant for a background job. When the data is
+    written and a note about it is not, ``warnings`` says so and the journal completes it at the next return."""
     patch = plan.patch() if patch is None else patch
     undo_of = getattr(plan, "undo_of", "")
     source = getattr(plan, "copy_path", "") or plan.label
-    run = record.Run(who, source, getattr(plan, "ticket_id", "") or "", "diwan", table,
+    ticket_id = getattr(plan, "ticket_id", "") or getattr(plan, "copy_id", "")
+    run = record.Run(who, source, ticket_id, "diwan", table,
                      fmt="undo" if undo_of else (getattr(plan, "driver", "") or "copy"), undo_of=undo_of)
-    applied = apply.apply_ogr(path, table, patch, run, feedback)
+    if undo_of:
+        patch.fids = plan.restore_fids
+    job = _job(path, table, plan, patch, run)
+    writes = bool(patch.sets or patch.adds or patch.dels or patch.columns)
+
+    def before_commit(born, uids):
+        job["born"], job["uids"] = list(born.items()), list(uids.items())
+        _marked(job, plan, uids)
+        journal.write(path, job)
+
     try:
-        applied.run_id = record.write(path, run, plan, applied, patch)
-        _close_ticket(path, table, plan, applied, undo_of)
+        applied = apply.apply_ogr(path, table, patch, run, feedback, run_id=job["run_id"],
+                                  before_commit=before_commit)
+    except BaseException:
+        journal.remove(path, job["run_id"])
+        raise
+    try:
+        job["rows"] = list(applied.stored.items())
+        job["taken"] = [k for k, *_ in patch.sets + patch.dels] + list(applied.born)
+        if undo_of:
+            _back(job, plan, applied)
+        job["stage"] = "saved"
+        if writes:
+            journal.write(path, job)
+        else:
+            _marked(job, plan, {})
+        applied.run_id = journal.finish(path, job)
     except Exception as e:  # noqa: BLE001 - the data is written; what failed is the note about it
         _log.exception("merge3: the record of a return failed")
         applied.warnings.append(f"record: {e}")
+    finally:
+        # the window stays open: nothing of it holds the ticket, so "Forget" works
+        made = getattr(plan, "ticket", None)
+        if made is not None:
+            made.shut()
     return applied
 
 
-def _close_ticket(path, table, plan, applied, undo_of):
-    if undo_of:
-        made = ticket.find(path, plan.ticket_id)
-        if made is not None:
-            ticket.reopen(made, undo_of)
-            made.shut()
-        return
+def _job(path, table, plan, patch, run):
+    """The journal of one run, with what the ticket will be told. Read before anything is written."""
     made = getattr(plan, "ticket", None)
-    if made is None:
-        return
-    born = {k: (uid, applied.born.get(k)) for k, uid in applied.uids.items() if uid}
-    after = {}
-    main = apply.OgrTable(path, table)
-    try:
-        from ...diwan.store import Diwan
+    seen = []
+    if made is not None and not run.undo_of:
+        born = {k: (None, None) for k, _s in patch.adds}
+        after, main = {}, apply.OgrTable(path, table)
+        try:
+            from ...diwan.store import Diwan
 
-        with Diwan(path) as d:
-            mapping = d.ids(table)
-        by_uid = {u: f for f, u in mapping.items()}
-        wanted = plan.source.came_back_changed() + [u for u, _f in born.values()]
-        now = main.get([by_uid[u] for u in wanted if u in by_uid])
-        after = {u: now[by_uid[u]] for u in wanted if u in by_uid and by_uid[u] in now}
-    finally:
-        main.close()
-    ticket.close(made, applied.run_id, plan.source.seen(plan.table_n, born, after))
-    made.shut()             # the window stays open: nothing of it holds the ticket, so "Forget" works
-    ticket.prune(path)
+            with Diwan(path) as d:
+                by_uid = {u: f for f, u in d.ids(table).items()}
+            wanted = plan.source.came_back_changed()
+            now = main.get([by_uid[u] for u in wanted if u in by_uid])
+            after = {u: now[by_uid[u]] for u in wanted if u in by_uid and by_uid[u] in now}
+        finally:
+            main.close()
+        seen = plan.source.seen(plan.table_n, born, after)
+    return journal.new(run, record.Kept(plan), patch, made.id if made is not None else
+                       (plan.ticket_id if run.undo_of else ""), getattr(plan, "table_n", None), seen)
+
+
+def _marked(job, plan, uids):
+    """What the record keeps about the new rows of a copy without a ticket."""
+    mark = getattr(getattr(plan, "source", None), "mark", None)
+    if mark is None or getattr(plan, "undo_of", ""):
+        return
+    job["meta"] = [(uid, {"cd": mark(k)}) for k, uid in uids.items() if mark(k)]
+
+
+def _back(job, plan, applied):
+    """Which items of the undone run are as they were before it."""
+    written = {k for k, *_ in job["sets"] + job["dels"]} | set(applied.born)
+    state = {}
+    for k in plan.undo_items:
+        state[k] = applied.stored.get(k) if k in written else plan.undo_now.get(k)
+    back = record.undo_back(plan, state)
+    job["back"] = back
+    job["meta"] = [("#back", {"keys": back})]
 
 
 __all__ = ["export", "plan_return", "apply_return", "OldSource"]
