@@ -55,6 +55,7 @@ def _table(columns, name):
     tree.setTextElideMode(Qt.TextElideMode.ElideNone)
     tree.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
     tree.header().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+    tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)    # the names are never cut
     tree.header().setStretchLastSection(True)
     return tree
 

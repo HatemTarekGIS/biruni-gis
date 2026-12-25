@@ -62,6 +62,12 @@ def drive():
         QTest.qWait(500)
         R["step"] = dlg.stack.currentIndex()
         R["widgets"] = len(dlg.state.widgets())
+        from biruni.ui_kit import numbers
+        R["squeezed"] = []
+        for wd in dlg.state.widgets():          # a number box whose text has no room looks empty
+            dlg.canvas.select(wd["id"])
+            QTest.qWait(60)
+            R["squeezed"] += numbers.squeezed(dlg.inspector)
         if SHOTS:
             dlg.grab().save(os.path.join(SHOTS, "app_step2.png"))
         kpi = next(w for w in dlg.state.widgets() if w["type"] == "kpi")
@@ -134,6 +140,7 @@ assert result["opened"] and result["modal"], "the designer opens from the ribbon
 assert result["proposals"] and result["cards"] >= 3, f"proposals: {result['cards']}"
 assert result["privacy"], "the personal-fields banner is shown"
 assert result["data"] and result["step"] == 1 and result["widgets"] >= 5, "choosing a proposal opens the design with numbers"
+assert result["squeezed"] == [], f"number boxes that look empty: {result['squeezed']}"
 assert result["title_changed"], "a card was changed from the panel"
 assert result["saved"] and result["saved_valid"], "the dashboard is saved in the project and valid"
 assert result["saved_title"] == ["Changed in the app"], result["saved_title"]
