@@ -675,16 +675,19 @@ class Diwan:
         # a database writes each feature in a transaction of its own unless one is open: 100,000 took minutes
         one = driver in ("GPKG", "SQLite")
         if one:
-            dlyr.SyncToDisk()       # the table is made now, so that a rollback leaves a file that closes cleanly
-            dlyr.StartTransaction()
+            dst.StartTransaction()   # of the dataset: a layer of these two formats has no transaction of its own
         try:
             self._write_rows(slyr, dlyr, ddefn, driver, kept, uid_idx, ids, uids, feedback)
             if one:
-                dlyr.CommitTransaction()
+                dst.CommitTransaction()
         except BaseException:
             if one:
-                dlyr.RollbackTransaction()
-            dlyr = dst = None
+                dst.RollbackTransaction()
+            # the file is thrown away: closing it after a rollback complains of the table that is gone
+            from osgeo import gdal
+
+            with gdal.ExceptionMgr(useExceptions=False), gdal.quiet_errors():
+                dlyr = dst = None
             raise
         dlyr = dst = None   # noqa: F841 - written and closed
         return names, uids
