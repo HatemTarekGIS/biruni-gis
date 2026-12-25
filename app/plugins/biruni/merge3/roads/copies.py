@@ -581,9 +581,12 @@ class CopySource(plan.Source):
                             state.a[name] = old.a[name]
                         else:
                             state.a.pop(name, None)
-            if self.found.get(uid) is None:  # deleted here: there was no cell for a column taken or refused
+            if uid in holds.declined:        # the whole feature was turned down, its values in new columns with it
+                image = self._row_of(self.claims[uid], copied | {f.name for f in self.new_columns})[1]
+            elif self.found.get(uid) is None:  # deleted here: there was no cell for a column taken or refused
                 was = self.image(uid)
-                for name in holds.columns | self.shift.refused:      # what was agreed before stays agreed
+                # what was agreed before stays agreed
+                for name in holds.columns | self.shift.refused | {f.name for f in self.new_columns}:
                     if uid in born_ids and name in holds.taken_columns:
                         continue                      # restored together with the column: the cell is written
                     for state, old in ((image, was), (agreed, base)):

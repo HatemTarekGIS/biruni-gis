@@ -32,6 +32,7 @@ class Holds:
     open_columns: set = field(default_factory=set)  # offered now and left open
     taken_columns: set = field(default_factory=set)
     renewed: set = field(default_factory=set)       # uids whose row is a feature of its own (a TWIN)
+    declined: set = field(default_factory=set)      # deleted here and kept so: the copy's feature was turned down
     turned_down: set = field(default_factory=set)   # uids whose TWIN row was not taken
 
 
@@ -108,6 +109,8 @@ def holds_of(plan):
         if waits:
             out.keys[key] = waits
         for r in rows:
+            if r[2] == model.GONE_HERE and r[6] == OURS:
+                out.declined.add(key)
             if r[2] == model.TWIN and r[6] == NEW:
                 out.renewed.add(key)
             elif r[2] == model.TWIN and r[6] == OURS:

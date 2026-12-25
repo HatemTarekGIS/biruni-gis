@@ -523,6 +523,27 @@ def a_feature_put_back_without_the_refused_column_offers_its_value():
     check(kinds == {"NEW_COLUMN": 1}, f"its value was neither taken nor refused: the column is offered ({kinds})")
 
 
+def a_feature_kept_deleted_is_not_asked_about_again():
+    for when in ("before the column is decided", "with the column"):
+        p = file("kept_" + when[:4].strip())
+        c = export(p)
+        edit_copy(c, put(1, "remark", "from the field", create=True))
+        edit_copy(c, put(2, "remark", "another"))
+        edit_copy(c, put(1, "owner", "seen there"))
+        edit_copy(p, remove(1))
+        first = {"GONE_HERE": OURS}
+        if when == "with the column":
+            first["NEW_COLUMN"] = THEIRS
+        bring(p, c, first)
+        if when != "with the column":
+            bring(p, c, {"NEW_COLUMN": THEIRS})
+        kinds, _a = bring(p, c)
+        check("GONE_HERE" not in kinds and 1 not in main_rows(p), f"{when}: not asked again ({kinds})")
+        edit_copy(c, put(1, "remark", "changed since"))
+        kinds, _a = bring(p, c)
+        check(kinds.get("GONE_HERE") == 1, f"{when}: a later change to it is asked ({kinds})")
+
+
 if __name__ == "__main__":
     for one in (a_value_that_waits, refused_is_remembered, other_columns_of_a_waiting_feature, a_new_feature_that_waits,
                 deletions_that_wait, a_column_that_waits, a_waiting_ticket_is_not_pruned, a_column_added_in_the_copy,
@@ -531,6 +552,7 @@ if __name__ == "__main__":
                 a_feature_taken_back_with_a_new_column,
                 a_feature_put_back_later_keeps_its_new_cell, a_feature_taken_back_when_the_column_was_refused,
                 a_feature_put_back_later_is_the_same_feature,
-                a_feature_put_back_without_the_refused_column_offers_its_value):
+                a_feature_put_back_without_the_refused_column_offers_its_value,
+                a_feature_kept_deleted_is_not_asked_about_again):
         section(one)
     done()
