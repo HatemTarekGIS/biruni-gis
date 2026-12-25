@@ -101,6 +101,7 @@ class Patch:
     dels: list = field(default_factory=list)        # [(key, fid, before)]
     columns: list = field(default_factory=list)     # [model.Field] to make first
     later: list = field(default_factory=list)       # [qid] still open
+    uids: dict = field(default_factory=dict)        # {key: the lasting id of a feature that is put back}
 
 
 def _check(feedback):
@@ -453,6 +454,7 @@ class Plan:
     def patch(self):
         """What the answers so far amount to. Open questions change nothing."""
         out = Patch()
+        out.uids = dict(getattr(self.source, "returning", ()))
         chosen = {}
         for qid, ord_, choice in self._db.execute("SELECT qid, ord, choice FROM ask ORDER BY n"):
             chosen.setdefault(ord_, {})[qid.split("|", 1)[1]] = choice

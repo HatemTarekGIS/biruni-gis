@@ -265,7 +265,8 @@ def apply_ogr(path, table, patch, run, feedback=None, keep=3, run_id="", before_
                         _check(feedback, done, total)
                 born = dict(added)
                 # an undo puts a feature back under its own identity
-                uids = {k: k if isinstance(k, str) else str(uuid.uuid4()) for k, _f in added}
+                uids = {k: k if isinstance(k, str) else patch.uids.get(k) or str(uuid.uuid4())
+                        for k, _f in added}
                 _identify(ds, table, born, uids, run_id)
                 if before_commit is not None:
                     before_commit(born, uids)

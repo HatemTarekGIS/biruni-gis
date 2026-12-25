@@ -285,6 +285,7 @@ class WaitingSource(planning.Source):
         self.ready, self.meta, self._states, self.moot = {}, {}, {}, []
         self.gone_cells = set()             # (wait id, i) of a waiting column whose feature is not here any more
         self.rename = {}                    # {a column's name when a question was kept: its name here now}
+        self.returning = {}                 # {key: lasting id} of the deleted features that may be put back
         self.new_columns = []
         self.sent = list(main.schema.fields)
 
@@ -386,6 +387,8 @@ class WaitingSource(planning.Source):
                                                qid=core.FEATURE_ID)]
                 else:
                     questions = [core.question(model.GONE_HERE, "", data["base"], None, theirs, qid=core.FEATURE_ID)]
+                    if isinstance(data["key"], str):
+                        self.returning[key] = data["key"]
                 break
             if whole:
                 if value is None:
@@ -498,6 +501,10 @@ def _decided(plan):
     out = {}
     for wid, run_id, data in source.items:
         item = {"wid": wid, "run": run_id, "data": data, "answered": [], "left": [], "writes": [], "choices": {},
+                # the columns of the copy that are not here: a feature put back has no cell for them
+                "absent": sorted(n for n in data.get("extra") or ()
+                                 if source.rename.get(n, n) not in source.main.names
+                                 and column_choice.get(source.rename.get(n, n)) != THEIRS),
                 "column": None, "moot": wid in source.moot, "cells": [],
                 "gone": sorted(i for w, i in source.gone_cells if w == wid),
                 "here": data["kind"] == "column" and source.rename.get(data["name"], data["name"]) in source.main.names}
@@ -598,9 +605,8 @@ def _settle_row(item, applied, ops, n):
     if whole:
         if not done:
             return False
-        if added is not None:                # a deleted feature came back, or the pasted one is its own
-            ops.append(("gone", n, uid, born))
-            ops.append(("row", n, added[0], added[1], copy_fid, True, image, base, None))
+        if added is not None:                # a deleted feature came back: under the id it had
+            ops.append(("row", n, uid, added[1], copy_fid, born, image, base, None, item["absent"]))
         elif data["theirs"] is None:
             ops.append(("gone", n, uid, born))
         else:

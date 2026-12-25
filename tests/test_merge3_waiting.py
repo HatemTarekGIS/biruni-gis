@@ -84,6 +84,12 @@ def remove(n):
     return fn
 
 
+def ids(p):
+    from biruni.diwan.store import Diwan
+    with Diwan(p) as d:
+        return d.ids("t")
+
+
 def bring(p, c, answers=None, show=False):
     """-> (counts of questions by kind, applied). ``answers``: {kind: choice}."""
     plan = road.plan_return(p, "t", c, work)
@@ -486,12 +492,45 @@ def a_feature_taken_back_when_the_column_was_refused():
           f"put back without the column; the office adds it later: the cell is filled ({rows_.get(1)})")
 
 
+def a_feature_put_back_later_is_the_same_feature():
+    p = file("back_same")
+    old = ids(p)[2]                      # row 2 holds the feature n=1
+    c = export(p)
+    edit_copy(c, put(1, "owner", "seen there"))
+    edit_copy(p, remove(1))
+    bring(p, c)
+    later(p, {"GONE_HERE": THEIRS})
+    now = ids(p)
+    fid = next(f[0] for f in features(p) if f[1] == 1)
+    check(now.get(fid) == old and len(set(now.values())) == len(now), f"put back under the id it had ({now.get(fid)}, {old})")
+    edit_copy(c, put(1, "owner", "again there"))
+    kinds, _a = bring(p, c)
+    check(not kinds and main_rows(p)[1]["owner"] == "again there" and len(features(p)) == 5,
+          f"a later change in the copy arrives on it without a question ({kinds}, {main_rows(p).get(1)})")
+
+
+def a_feature_put_back_without_the_refused_column_offers_its_value():
+    p = file("back_offer")
+    c = export(p)
+    edit_copy(c, put(2, "remark", "another", create=True))
+    edit_copy(c, put(1, "owner", "seen there"))
+    edit_copy(p, remove(1))
+    bring(p, c, {"NEW_COLUMN": OURS})
+    edit_copy(c, put(1, "remark", "never shown"))
+    bring(p, c)
+    later(p, {"GONE_HERE": THEIRS})
+    kinds, _a = bring(p, c)
+    check(kinds == {"NEW_COLUMN": 1}, f"its value was neither taken nor refused: the column is offered ({kinds})")
+
+
 if __name__ == "__main__":
     for one in (a_value_that_waits, refused_is_remembered, other_columns_of_a_waiting_feature, a_new_feature_that_waits,
                 deletions_that_wait, a_column_that_waits, a_waiting_ticket_is_not_pruned, a_column_added_in_the_copy,
                 a_column_refused_first, the_same_column_on_both_sides, a_column_left_out_at_export, a_renamed_column,
                 renamed_while_a_question_waits, a_renamed_column_that_cannot_be_told, pasted, pasted_and_the_original_deleted,
                 a_feature_taken_back_with_a_new_column,
-                a_feature_put_back_later_keeps_its_new_cell, a_feature_taken_back_when_the_column_was_refused):
+                a_feature_put_back_later_keeps_its_new_cell, a_feature_taken_back_when_the_column_was_refused,
+                a_feature_put_back_later_is_the_same_feature,
+                a_feature_put_back_without_the_refused_column_offers_its_value):
         section(one)
     done()

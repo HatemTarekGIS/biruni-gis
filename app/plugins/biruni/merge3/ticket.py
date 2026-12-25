@@ -404,6 +404,14 @@ def settle(ticket, run_id, ops, columns=(), stored=None):
                             state.a[name] = new.a[name]
                         else:
                             state.a.pop(name, None)
+            if len(op) > 9 and image is not None:       # a value that did not go in stays as last agreed, or unseen
+                image = image.copy()
+                for name in (back.get(x, x) for x in op[9]):
+                    old = None if was is None or was[3] is None else was[3].a
+                    if old is not None and name in old:
+                        image.a[name] = old[name]
+                    else:
+                        image.a.pop(name, None)
         pending[(n, uid)] = (main_fid, copy_fid, born, image, base)
     seen += [(n, uid, mf, cf, False, born, image, base) for (n, uid), (mf, cf, born, image, base) in pending.items()]
     if seen or columns:
