@@ -183,6 +183,12 @@ def kind_of(defn):
 
 def checked(name, value, limits, bad):
     """``value``, or None after listing it in ``bad`` when it is over a limit."""
+    if isinstance(value, str) and not value.isascii():
+        try:
+            value.encode("utf-8")
+        except UnicodeError:
+            bad.append((name, "not readable"))
+            return None
     if isinstance(value, str) and len(value) > limits["text"] // 4 \
             and len(value.encode("utf-8", "replace")) > limits["text"]:
         bad.append((name, "too long"))
@@ -210,6 +216,32 @@ def checked_shape(data, limits, bad):
     return data
 
 
+DAMAGED = "The copy is damaged and cannot be read. Nothing was changed."
+
+
+def _reads(fn):
+    """Anything a damaged or hostile file makes the reader raise is a refusal: it must never look like an error of
+    ours, after which the previous way would open the same file."""
+    import functools
+
+    @functools.wraps(fn)
+    def run(*args):
+        try:
+            return fn(*args)
+        except Refused:
+            raise
+        except Exception as e:  # noqa: BLE001 - the cause stays chained for the log
+            raise Refused(DAMAGED) from e
+
+    return run
+
+
+def _text(value):
+    """``value`` when it is real text (GDAL gives broken bytes as lone surrogates)."""
+    value.encode("utf-8")
+    return value
+
+
 class Copy:
     """A returned copy, open read-only. ``bad``: {copy row number: [(column or "" for the shape, why)]}, filled
     while ``rows`` runs."""
@@ -235,17 +267,20 @@ class Copy:
             raise Refused("The copy holds too many columns. Nothing was changed.")
         return lyr
 
+    @_reads
     def fields(self, table):
         """-> [model.Field]"""
         if self.driver == "XLSX":
             return [Field(n) for n in self._header()]
         defn = self._layer(table).GetLayerDefn()
-        return [Field(defn.GetFieldDefn(i).GetName(), kind_of(defn.GetFieldDefn(i)))
+        return [Field(_text(defn.GetFieldDefn(i).GetName()), kind_of(defn.GetFieldDefn(i)))
                 for i in range(defn.GetFieldCount())]
 
+    @_reads
     def has_shapes(self, table):
         return self.driver != "XLSX" and self._layer(table).GetLayerDefn().GetGeomFieldCount() > 0
 
+    @_reads
     def crs(self, table):
         """-> WKT, "" for none."""
         if self.driver == "XLSX":
@@ -255,6 +290,14 @@ class Copy:
 
     def rows(self, table, id_column="diwan_uid"):
         """-> iterator of (copy_fid, uid or None, model.State), columns under the copy's names."""
+        try:
+            yield from self._rows(table, id_column)
+        except Refused:
+            raise
+        except Exception as e:  # noqa: BLE001 - see _reads
+            raise Refused(DAMAGED) from e
+
+    def _rows(self, table, id_column):
         if self.driver == "XLSX":
             yield from self._sheet_rows(table, id_column)
             return
@@ -385,6 +428,7 @@ def _open_book(path, limits):
         raise Refused("This Excel file cannot be read. Nothing was changed.") from None
 
 
+@_reads
 def open_copy(path, driver, tables, limits=LIMITS):
     """-> Copy; raises merge3.Refused. ``driver``: the ticket's (None: from the extension). ``tables``:
     [{"name": the table to read, "rows": rows sent}]."""
