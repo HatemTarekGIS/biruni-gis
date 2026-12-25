@@ -1,5 +1,5 @@
 {
-"expires": 1802039771,
+"expires": 1802046671,
 "files": {
 "__init__.py": [
 "daa72be6b7bc917c4355db40e16293ec753394afd11c6dc34c36f25bfb6e30cd",
@@ -566,8 +566,8 @@
 25266
 ],
 "centering.py": [
-"99287d5f74b760231fde9ff86c7792d7fd03d99ef9831d53652f1a335bbfbe82",
-3432
+"12970258de9162d81d211e056e1608712ed07e7c17df55471c76f09a2df160c0",
+3479
 ],
 "charter/__init__.py": [
 "ed71617d9bf106ed2a1dba40bc573eec107f7700704df6a761adc1f128b0e01b",
@@ -722,8 +722,8 @@
 6016
 ],
 "crs_ui/hook.py": [
-"2145d7f51a0c05d89dcec93eb58e950a918cf3b96d9857c2a88c2a185735395c",
-10410
+"0d6229d10337e60289d85f36ebb0abcd3d82a910f0dd0bafb04784eef6386c8e",
+10673
 ],
 "crs_ui/mapview.py": [
 "143ee67f8418f6543a3c7587607040920dcc97f2d597016ae765491f69a0cb51",
@@ -1114,8 +1114,8 @@
 3126
 ],
 "expr_mirror/link.py": [
-"44c66cf54f49bd987d5df07e19bd9e19f2c078c6d19c9f49913cc21e98dacae0",
-10479
+"59490f62a31f2eb372c55246c0bd3f8fe1b4f0d66f78aa0c00117f0302bc152c",
+10454
 ],
 "expr_mirror/marks.py": [
 "d29902a6c6643c2f59ab2209b1b480bf9d7709d08df64c4b0c5436800afa100a",
@@ -2414,8 +2414,8 @@
 4583
 ],
 "menus/table.py": [
-"fbb25a4e3ea33c1af4178ff6c3127153455a0b6ed35a2c516624763470d4b277",
-5158
+"4d3751f9dce21a289793db28cf12f37708f57cb30d9655c4a1aa113a9083fa64",
+5161
 ],
 "menus/testing.py": [
 "03bb14fbfe17ff80787eb6a7eebd2b8bedb5913e93703ffcc2bfad2c30546ea8",
@@ -9534,8 +9534,8 @@
 10211
 ],
 "shell.py": [
-"d0545f7098e35705899b24a6d79ad7b57fd46608e29cd569236bb9ad51ab2b70",
-12909
+"9b32671280b84c2806bad78ecea334f059726813ea072fb79e5a4ca859a95b29",
+12935
 ],
 "shparc/SPEC.md": [
 "535574f5f7e18ff337b3d54fd215c57d1a5b04f0dd740353b1aa91cdbc8249ef",
@@ -9874,8 +9874,8 @@
 252
 ],
 "tables_ui/look.py": [
-"6e56fe565c4e62b3eccdafe7589c2803cb3d0082240fb3fe04dde974d0d4fd35",
-13085
+"ab78e4dbcac5a294fa9c4ff9adf9b6dbbf3bab2f89b708dbe60445439744b41f",
+13086
 ],
 "tables_ui/nulls.py": [
 "218f739db056308f7282ac1d7eb060296196849a6443b58fee48181fd35e3b4e",
@@ -10150,8 +10150,8 @@
 3037
 ],
 "ui_kit/safe.py": [
-"4c1ed8d5e05569c82567ebe2124c91c91cd44a42ec8bc4c73b784094c4da94c4",
-2976
+"c4af61024c72ce251615626c9b4d086c78d4a6d581206b8ea2fdc375a0af7493",
+4663
 ],
 "ui_kit/section.py": [
 "163f7cc2a63714c5725e07c53dec4993637d230f3bd033d007024d94b148669a",
@@ -10250,7 +10250,7 @@
 12211
 ],
 "version.py": [
-"dbf0f56402d839e23013b9eadd5d57b4f224fa8ce82fd48e122215d233ba67b2",
+"be74856833280e3b7b40158fae9c434f37ccc29a4c05b01750078ad714140191",
 2023
 ],
 "watermark/__init__.py": [
@@ -10278,16 +10278,16 @@
 3954
 ],
 "window_icons.py": [
-"cbd9bee28cd1a085771f131120ae75bf56dd05211a688482b4eade916d408544",
-14916
+"da2bee6d2e8e4a9ff0cce5c61890a685b68407caf3eb76fea7ccda6e88200ebc",
+14929
 ],
 "window_look.py": [
 "c97e059ce0983809ed18c50912a0c8a9be64a0dc7978deade2a75df758684dc9",
 9671
 ],
 "window_skin.py": [
-"a496c8454b0d90c41209dcdb84fed0308dd6749872a8e756ca9c1984bcefe856",
-8231
+"f6015154f61ce0af627f7933445269a014575743ce2ea0f98a579db16f135d64",
+8169
 ],
 "workbench.py": [
 "9d7d94db25774d3370f4cb30a70efc39ed171c836dce1df1fffa040f273fb462",
@@ -10296,10 +10296,10 @@
 },
 "format": "biruni-update",
 "notes": {
-"ar": "أنظمة الإحداثيات: نافذة جديدة لاختيار النظام تبحث فيها بالاسم أو المكان أو الرمز، وترى على خريطة صغيرة المنطقة التي وُضع لها النظام وموقع بياناتك، وتنبهك إذا كانت بياناتك خارجها. حقيقة التحويل: لوحة جديدة تبيّن التحويل المستعمل بين الطبقة والخريطة ودقته المعلنة، وكم مترًا يبعد عنه كل تحويل آخر، وتختبرها على نقطة معلومة لديك. عين العبد: يتوفر مسار إلى WGS 84 عبر الإطار الوطني السعودي دقته المعلنة نحو 3 م بدلًا من 18 م، ويُطبَّق باختيارك فقط ويمكن التراجع عنه. مشاريعك السابقة: لا تتغير مواضع طبقاتها عند فتحها، وينبهك البرنامج إذا اختلف التحويل عما حُفظ به المشروع. الارتفاعات: تحويل بين ارتفاع الأقمار الصناعية ومستوى سطح البحر دون إنترنت بنموذج EGM96 ودقته نحو 1 م. تجد هذه الأدوات في مجموعة «الإحداثيات» في تبويب الرئيسية.",
-"en": "Coordinate systems: a new window to choose a system, searched by name, place or code, with a small map of the area it is made for and where your data is, and a warning when your data is outside it. Transformation truth: a new panel shows which operation converts a layer to the map, its stated accuracy, how many metres away every other operation would put it, and lets you test them against a point you know. Ain el Abd: a route to WGS 84 through the Saudi national frame, with a stated accuracy of about 3 m instead of 18 m, used only when you choose it and easy to undo. Your existing projects: their layers do not move when they are opened, and Biruni tells you when a project is converted by another operation than when it was saved. Heights: convert between satellite heights and sea level without the internet, with the EGM96 model (good to about 1 m). All of this is in the Coordinates group of the Home tab."
+"ar": "إصلاح عاجل: كان البرنامج قد يُغلق فجأة بعد إغلاق نافذة اختيار نظام الإحداثيات التي تظهر عند إضافة طبقة بلا نظام (مثل ملف Shapefile ينقصه ملف prj). وصار زر «اختر بمختار Biruni» في تلك النافذة يعمل كما ينبغي. ويتضمن هذا التحديث كل ما جاء في 0.8.0: النافذة الجديدة لاختيار نظام الإحداثيات، ولوحة حقيقة التحويل، وتحويل الارتفاعات دون إنترنت.",
+"en": "Urgent repair: Biruni could close suddenly after the window that asks for a coordinate system was closed, the one that appears when a layer without a system is added (such as a Shapefile without its prj file). The button \"Choose with Biruni\" in that window now works as it should. This update includes everything of 0.8.0: the new window to choose a coordinate system, the transformation truth panel, and heights converted without the internet."
 },
-"published": "2026-12-24T22:36:20+00:00",
-"seq": 1798151771,
-"version": "0.8.0"
+"published": "2026-12-25T00:32:24+00:00",
+"seq": 1798158671,
+"version": "0.8.1"
 }
