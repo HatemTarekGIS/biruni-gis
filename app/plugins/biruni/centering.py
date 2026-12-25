@@ -10,6 +10,8 @@ from qgis.PyQt.QtCore import QRect, QTimer
 from qgis.PyQt.QtGui import QGuiApplication
 from qgis.PyQt.QtWidgets import QApplication, QDialog, QDockWidget
 
+from .ui_kit import safe
+
 _DONE = "biruni_centred"
 _state = {"filter": None}
 
@@ -60,7 +62,7 @@ def _on_focus_window(win, main):
 
 def _place(w, main):
     try:
-        if not w.isVisible():
+        if not safe.alive(w) or not w.isVisible():
             return
         screens = [s.availableGeometry() for s in QApplication.screens()]
         if _ours(w) or _badly_placed(w.frameGeometry(), screens):

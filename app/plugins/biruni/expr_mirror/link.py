@@ -7,7 +7,6 @@ import traceback
 
 from qgis.core import Qgis, QgsExpression, QgsMessageLog, QgsSettings
 from qgis.gui import QgsExpressionBuilderWidget
-from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QObject, Qt, QTimer
 from qgis.PyQt.QtWidgets import QApplication, QHBoxLayout, QToolButton, QVBoxLayout, QWidget
 
@@ -30,7 +29,7 @@ def parts(sci):
     builder = container.parentWidget()
     while builder is not None and not is_builder(builder):
         builder = builder.parentWidget()
-    return (sip.cast(builder, QgsExpressionBuilderWidget), container, wrapper) if builder is not None else None
+    return (safe.cast(builder, QgsExpressionBuilderWidget), container, wrapper) if builder is not None else None
 
 
 def is_builder(w):

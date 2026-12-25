@@ -4,10 +4,10 @@ import io
 
 from qgis.core import QgsExpression, QgsProject, QgsVariantUtils
 from qgis.gui import QgsAttributeTableModel, QgsAttributeTableView
-from qgis.PyQt import sip
 from qgis.PyQt.QtWidgets import QApplication, QTableView
 
 from ..i18n import tr
+from ..ui_kit import safe
 from ..version import APP_NAME
 from . import plate
 from .built import glyph, populate
@@ -52,7 +52,7 @@ class TableMenu(EngineMenuHook):
 
     def attach(self, view):
         if view.inherits("QgsAttributeTableView") and not view.property("biruniCellMenu"):
-            sip.cast(view, QgsAttributeTableView).willShowContextMenu.connect(self.context)
+            safe.cast(view, QgsAttributeTableView).willShowContextMenu.connect(self.context)
             view.setProperty("biruniCellMenu", True)
 
     def teardown(self):
@@ -61,7 +61,7 @@ class TableMenu(EngineMenuHook):
         app.focusChanged.disconnect(self.focus_changed)
         for view in app.allWidgets():
             if view.property("biruniCellMenu"):
-                sip.cast(view, QgsAttributeTableView).willShowContextMenu.disconnect(self.context)
+                safe.cast(view, QgsAttributeTableView).willShowContextMenu.disconnect(self.context)
                 view.setProperty("biruniCellMenu", None)
         self.host.owners.pop("table", None)
         super().teardown()
@@ -70,7 +70,7 @@ class TableMenu(EngineMenuHook):
     def context(self, menu, index):
         if not index.isValid() or shift_pressed() or not index.model().inherits("QgsAttributeTableModel"):
             return
-        model = sip.cast(index.model(), QgsAttributeTableModel)
+        model = safe.cast(index.model(), QgsAttributeTableModel)
         layer = model.layer()
         field = model.fieldIdx(index.column())
         if layer is None or not 0 <= field < len(layer.fields()):

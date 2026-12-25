@@ -7,12 +7,12 @@ Nothing here keeps an engine object: every pass starts from the window it is giv
 properties on widgets."""
 import re
 
-from qgis.PyQt import sip
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QBrush, QColor, QPalette, QTextCharFormat, QTextCursor
 from qgis.PyQt.QtWidgets import QDialog, QGraphicsView, QTextBrowser, QWidget
 
 from .theme import TOKENS
+from .ui_kit import safe
 
 CANVASES = frozenset({"mAreaCanvas", "georefCanvas"})       # the preview of a coordinate system, the georeferencer's map
 PROCESSING = "QgsProcessingDialogBase"          # the object name of the form inside a processing tool's window
@@ -40,10 +40,6 @@ def _mine():
 
 
 MINE = _mine()
-
-
-def _alive(obj):
-    return obj is not None and not sip.isdeleted(obj)
 
 
 def recolour(html, t, inks):
@@ -131,7 +127,7 @@ def desk(view, t):
 
 def dress(window, t, watch=None):
     """One pass over `window` (an engine window); `watch` gets every text view that fills itself later on."""
-    if not _alive(window):
+    if not safe.alive(window):
         return
     from qgis.gui import QgsMapCanvas
 
@@ -173,7 +169,7 @@ def _processing(form, window, t, watch):
 
 def again(window, t):
     """A text view filled or changed after the window opened: ink what is new."""
-    if not _alive(window):
+    if not safe.alive(window):
         return
     for view in window.findChildren(QTextBrowser):
         if view.objectName() in INFO_VIEWS:
@@ -189,7 +185,7 @@ def restyle_biruni(app_windows):
     `app_windows`: the top-level widgets. -> the number that were refreshed."""
     done = 0
     for w in app_windows:
-        if not isinstance(w, QDialog) or not _alive(w) or not type(w).__module__.startswith("biruni"):
+        if not isinstance(w, QDialog) or not safe.alive(w) or not type(w).__module__.startswith("biruni"):
             continue
         fn = getattr(w, "refresh_theme", None)
         if callable(fn):
