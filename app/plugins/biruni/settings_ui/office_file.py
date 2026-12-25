@@ -317,6 +317,10 @@ def read(path):
             skipped.append((row.name, tr("Not available on this computer.")))
         else:
             value = _value(row, value, skipped)
+            if row_id == FAVOURITES_ROW and value is not None:
+                now = row.store.read().value or []
+                if sorted(now) == sorted(value):
+                    value = list(now)          # the same systems in another order is no change
             if value is not None:
                 items.append((row_id, value))
     made = data.get("made")

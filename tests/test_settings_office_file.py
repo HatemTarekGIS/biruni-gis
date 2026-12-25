@@ -260,16 +260,23 @@ def _run(d):
     shown["rows"] = d.table.topLevelItemCount()
     item = next(d.table.topLevelItem(i) for i in range(d.table.topLevelItemCount())
                 if d.table.topLevelItem(i).data(0, 0x100) == "files.autosave")
+    first = d.ticked()
     item.setCheckState(0, office_ui.Qt.CheckState.Unchecked)
-    shown["ticked"] = d.ticked()
+    shown["before"], shown["same"] = first, len(d.same)
+    shown["ticked"], shown["enabled"] = d.ticked(), d.apply_button.isEnabled()
     d._apply()
 
 
 office_ui.dialogs.run_dialog = _run
 check(office_ui.import_dialog(None, plug) is True, "the import window applies")
-check(shown["rows"] == len(shown["ticked"]) + 1, "a tick per row")
+check(shown["before"] == ["files.autosave"] and shown["same"] == shown["rows"] - 1,
+      f"only the row that would change has a tick: {shown['before']}")
+check(shown["ticked"] == [] and not shown["enabled"], "with it taken off there is nothing to apply")
 check(registry.row("files.autosave").store.read().value == 123, "the unticked row is left alone")
 check(ask.sent and ask.sent[-1][0] == "success", f"and says so: {ask.sent[-1:]}")
+whole = next(r for r in registry.rows() if r.kind == model.FLOAT)
+check("12" in office_ui.value_text(whole, 12.0) and "12.0" not in office_ui.value_text(whole, 12.0)
+      and "12.5" in office_ui.value_text(whole, 12.5), "a whole number is shown as 12, not 12.0")
 office_ui._ask_open = lambda parent: ""
 check(office_ui.import_dialog(None, plug) is False, "no file chosen: nothing")
 office_ui._ask_open = lambda parent: os.path.join(shared, "expected.json")

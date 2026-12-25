@@ -153,7 +153,7 @@ def page_main(base, fake, frag, pw_frag, exp_frag, out_json):
     go(exp_frag)
     res["exp_open"] = c.wait(lib.SHOWN)
     res["exp_kept"] = kept()
-    c.pump(4.5)
+    c.pump(16.5)
     go(exp_frag)
     c.wait(card)
     res["exp_head"] = c.js(head)
@@ -427,9 +427,9 @@ pw_blob = pub_build.build(D, KP, SEED, "d_pw", 1, project=prj, password="open se
 ex_parts = pub_pack.unpack_dashboard(pub_build.build(D, KE, SEED, "d_ex", 1, project=prj, title="Short lived")["data"], KE)[1]
 
 
-def mkexp():                                      # a file that stops opening 3 seconds from now
+def mkexp():                                      # a file that stops opening 15 seconds from now
     G.files["file-that-expires"] = {"data": pub_pack.pack_dashboard(ex_parts, {"v": 1, "title": "Short lived", "mode": "rows", "k": 0}, KE, SEED, "ef" * 16, 1,
-                                                                    exp=time.time() + 3), "rev": "r1"}
+                                                                    exp=time.time() + 15), "rev": "r1"}
     return {}
 
 

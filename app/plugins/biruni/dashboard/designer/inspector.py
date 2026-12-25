@@ -5,13 +5,13 @@ slot never needs a closure). A choice that changes which other choices exist (th
 rebuilds the panel after it.
 """
 from qgis.PyQt.QtCore import Qt, pyqtSignal
-from qgis.PyQt.QtWidgets import (QAbstractSpinBox, QDoubleSpinBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSpinBox,
+from qgis.PyQt.QtWidgets import (QDoubleSpinBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSpinBox,
                                  QVBoxLayout, QWidget)
 
 from ...i18n import tr
 from ...select_ui import conditions
 from ...select_ui.rows import GroupView
-from ...ui_kit import tokens as tk
+from ...ui_kit import numbers, tokens as tk
 from ...ui_kit.chips import Chip, Segmented
 from ...ui_kit.flow import FlowLayout
 from ...ui_kit.safe import alive
@@ -189,7 +189,7 @@ class Inspector(QWidget):
             sp.setRange(int(lo), int(hi))
             sp.setValue(int(value if value is not None else lo))
         sp.setProperty("off", off)
-        sp.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
+        numbers.plain(sp)
         sp.setAccessibleName(caption)
         sp.setKeyboardTracking(False)
         sp.valueChanged.connect(self._apply)

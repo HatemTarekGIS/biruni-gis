@@ -1,11 +1,12 @@
 """The window's style sheet, from the theme's colours (lane A). Nothing names left or right: Qt mirrors the layouts."""
 from ..project_ui.base import extra_qss
+from ..ui_kit.numbers import plain_qss
 from ..ui_kit.qss import kit_qss
 
 
 def sheet(t, root):
     r = f"#{root}"
-    return kit_qss(t, root) + extra_qss(t, root) + f"""
+    return kit_qss(t, root) + extra_qss(t, root) + plain_qss(r) + f"""
 {r} {{ background: {t['base']}; }}
 {r} QFrame#SHead {{ background: {t['panel']}; border: none; border-bottom: 1px solid {t['brass']}; }}
 {r} QLabel#SHeadTitle {{ font-size: 13pt; font-weight: 700; color: {t['text']}; }}

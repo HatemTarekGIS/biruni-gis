@@ -1,6 +1,8 @@
+import functools
 import time
 
 from qgis.core import QgsProcessingAlgorithm, QgsProcessingException
+from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QCoreApplication, QEventLoop, QThread
 
 from ..i18n import tr
@@ -21,6 +23,24 @@ def keep_alive():
         QCoreApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
 
 
+def _closing(run):
+    """``processAlgorithm`` that closes its output files when it ends, whatever still refers to them. A file is
+    otherwise closed when Python lets go of the sink, and an error caught somewhere below (matplotlib keeps some from
+    drawing a chart) holds the whole call, sink included: the result was then "not correctly generated"."""
+    @functools.wraps(run)
+    def processAlgorithm(self, *args, **kwargs):  # noqa: N802
+        outer = getattr(self, "_open_sinks", None)
+        self._open_sinks = []
+        try:
+            return run(self, *args, **kwargs)
+        finally:
+            sinks, self._open_sinks = self._open_sinks, outer
+            for sink in sinks:
+                if not sip.isdeleted(sink) and sip.ispyowned(sink):     # deleting it is what closes the file
+                    sip.delete(sink)
+    return processAlgorithm
+
+
 class BiruniAlgorithm(QgsProcessingAlgorithm):
     """Common plumbing: translated texts, one class per tool."""
 
@@ -29,6 +49,17 @@ class BiruniAlgorithm(QgsProcessingAlgorithm):
     GROUP = ""
     GROUP_ID = ""
     HELP = ""
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        if "processAlgorithm" in cls.__dict__:
+            cls.processAlgorithm = _closing(cls.__dict__["processAlgorithm"])
+
+    def parameterAsSink(self, *args, **kwargs):  # noqa: N802
+        sink, address = super().parameterAsSink(*args, **kwargs)
+        if sink is not None and getattr(self, "_open_sinks", None) is not None:
+            self._open_sinks.append(sink)
+        return sink, address
 
     def name(self):
         return self.ID

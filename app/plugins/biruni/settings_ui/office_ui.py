@@ -38,6 +38,8 @@ def value_text(row, value):
         return tr("The engine's choice") if row.kind == model.FONT else tr("(empty)")
     if row.kind in (model.TEXT, model.FONT):
         return _FSI + str(value) + _END
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)                                   # 12, not 12.0
     text = _latin(value)
     return text + " " + row.unit if row.unit else text
 
@@ -53,6 +55,7 @@ def _table(columns, name):
     tree.setTextElideMode(Qt.TextElideMode.ElideNone)
     tree.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
     tree.header().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+    tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)    # the names are never cut
     tree.header().setStretchLastSection(True)
     return tree
 
@@ -165,14 +168,18 @@ class ImportDialog(KitDialog):
         if offer.name or offer.made:
             self.body.addWidget(_plain(tr("From: {name}, made on {date}").format(
                 name=_FSI + (offer.name or tr("(no name)")) + _END, date=_latin(offer.made or "\u2014")), "Value"))
+        self.same = []                                       # ids whose value is already the file's
         self.table = _table([tr("Setting"), tr("Now on this computer"), tr("In the file")], "OfficeImportTable")
         for row, before, after in office_file.preview(offer):
             item = QTreeWidgetItem([row.name, value_text(row, before), value_text(row, after)])
             item.setData(0, Qt.ItemDataRole.UserRole, row.id)
-            item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
-            item.setCheckState(0, Qt.CheckState.Checked)
             if before is not None and store.same(before, after):
+                item.setFlags(Qt.ItemFlag.ItemIsEnabled)      # nothing to choose: no tick
                 item.setText(2, tr("The same"))
+                self.same.append(row.id)
+            else:
+                item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
+                item.setCheckState(0, Qt.CheckState.Checked)
             self.table.addTopLevelItem(item)
         self.table.setMinimumHeight(320)
         self.table.itemChanged.connect(self._ticked)
@@ -194,11 +201,11 @@ class ImportDialog(KitDialog):
         return [it.data(0, Qt.ItemDataRole.UserRole) for it in items if it.checkState(0) == Qt.CheckState.Checked]
 
     def _ticked(self, *_):
-        self.apply_button.setEnabled(bool(self.ticked()))
+        self.apply_button.setEnabled(bool(self.ticked()) or len(self.same) == self.table.topLevelItemCount() > 0)
 
     def _apply(self, _checked=False):
         try:
-            done = office_file.apply(self.offer, self.ticked())
+            done = office_file.apply(self.offer, self.ticked() + self.same)
         except Exception as exc:  # noqa: BLE001 - a slot Qt calls
             store.log("settings: import of the office file", exc)
             ask.notify(self, "danger", tr("The settings could not be applied."), plugin=self.plugin)

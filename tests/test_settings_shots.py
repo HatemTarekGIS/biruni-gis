@@ -20,6 +20,7 @@ from qgis.core import QgsCoordinateReferenceSystem, QgsSettingsTree, QgsVectorLa
 
 def body(p, iface, mw, settings_ui, registry):
     from biruni.settings_ui import office_file, office_ui
+    from biruni.ui_kit import numbers
     from biruni.ui_kit.testing import assert_rtl
     from biruni import i18n
     shots = os.environ["BIRUNI_SHOTS"]
@@ -62,6 +63,7 @@ def body(p, iface, mw, settings_ui, registry):
         w.show_page(page)
         QTest.qWait(150)
         content = w.scroll.widget()
+        problems += [[page, *z] for z in numbers.squeezed(w)]      # a number box whose text has no room looks empty
         if content.minimumSizeHint().width() > w.scroll.viewport().width():
             problems.append([page, content.minimumSizeHint().width(), w.scroll.viewport().width()])
         if i18n.is_rtl():
