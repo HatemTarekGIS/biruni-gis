@@ -595,6 +595,7 @@ class DiwanDock(QDockWidget):
 
         def applied(_result):
             self._reload(found[0])
+            self.refresh()          # what still waits, and the copies that are out
 
         try:
             self.merge_window = doors.diwan_return(self.plugin, found[0], found[1], path, layer_id, name, live.who(),
@@ -661,6 +662,15 @@ class DiwanDock(QDockWidget):
     def open_returns(self):
         try:
             self.record_window = doors.open_returns(self.plugin)
+            if self.record_window is not None:
+                then = self.record_window.facts.get("applied")
+
+                def applied(result):
+                    if callable(then):
+                        then(result)
+                    self.refresh()      # the count of waiting questions follows the answers
+
+                self.record_window.facts["applied"] = applied
         except Exception:  # noqa: BLE001 - a slot
             _log.exception("merge3: the record could not be opened")
             QMessageBox.warning(self, APP_NAME, tr("The record could not be read."))

@@ -97,7 +97,8 @@ def diwan_return(plugin, path, table, copy_path, layer_id, name, who, old, appli
         undo_run(plugin, path, result.run_id, writer, background=True, applied=applied)
 
     def questions(_result):
-        ui.record.open_record(plugin, path, writer, record, {"name": name, "background": True})
+        ui.record.open_record(plugin, path, writer, record,
+                              {"name": name, "background": True, "applied": applied})
 
     facts = {"background": True, "after_build": _ticket_facts, "ready": unsaved, "on_error": failed,
              "undo": undo, "questions": questions}
