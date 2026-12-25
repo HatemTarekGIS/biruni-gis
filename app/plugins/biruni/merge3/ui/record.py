@@ -68,9 +68,11 @@ class RunCard(QFrame):
             if line:
                 col.addWidget(plain(line, "QuestionNote"))
         self.button = None
+        if getattr(run, "partly", 0):
+            col.addWidget(plain(tr("Partly undone: Undo takes what is left."), "QuestionNote"))
         if getattr(run, "undone", False):
             col.addWidget(plain(tr("Undone"), "QuestionNote"))
-        elif can_undo:
+        elif can_undo and not getattr(run, "is_undo", False):     # done again by bringing the copy back
             row = QHBoxLayout()
             self.button = button(tr("Undo"), "Secondary", self._press)
             row.addWidget(self.button)

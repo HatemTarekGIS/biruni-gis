@@ -366,8 +366,9 @@ class _Finder:
         return fid
 
 
-WHY_COLUMN = "The column {column} is not in the layer any more."
-WHY_LOST = "It was changed or deleted since, or other features look exactly like it: it cannot be told apart."
+WHY_COLUMN = "Not undone ({name}): the column {column} is not in the layer any more."
+WHY_LOST = ("Not undone ({name}): it was changed or deleted since, or other features look exactly like it, so it "
+            "cannot be told apart.")
 
 
 def _gone_column(main, kind, before, after):
@@ -473,9 +474,9 @@ def undo_plan(target, run_id, spool_dir):
     for key, (kind, before, after) in back.items():
         out.undo_now[key] = None if kind == "add" else before
     out.restore_fids = restore
-    out.notes = [("Not undone ({name}): " + why, dict(vals, name=name)) for name, (why, vals) in blocked[:5]]
+    out.notes = [(why, dict(vals, name=name)) for name, (why, vals) in blocked[:5]]
     if len(blocked) > 5:
-        out.notes.append(("Features more that cannot be undone: {n}.", {"n": len(blocked) - 5}))
+        out.notes.append(("More features that cannot be undone: {n}.", {"n": len(blocked) - 5}))
     out.blocked = len(blocked)
     out.notes += [("The column {column} was added by that return: its values are emptied, the column stays.",
                    {"column": c}) for c in columns]
