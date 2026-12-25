@@ -11,6 +11,7 @@ Run:  engine\bin\python-qgis.bat tests\test_merge3_returns_random.py   [first se
 """
 import os
 import random
+import shutil
 import sys
 import time
 
@@ -52,6 +53,7 @@ class World:
         self.just_renamed = False                         # until a return has seen the new name
         self.next = COUNT
         self.born = set()                                 # pasted in the copy, not yet brought
+        self.ident = {}                                   # {pasted slot: the slot whose id it carries}
         self.deleted_there = set()
         self.log = []
         self.n = 0
@@ -112,8 +114,10 @@ class World:
                 self.in_file(self.copy, slot, go)
                 self.there[new] = dict(self.there[slot])
                 self.born.add(new)
+                self.ident[new] = self.ident.get(slot, slot)
             elif act == "delete" and len(self.deleted_there) < 2 and slot in self.sent \
-                    and self.there[slot] == self.agreed.get(slot) and (slot, "*") not in self.waiting:
+                    and self.there[slot] == self.agreed.get(slot) and (slot, "*") not in self.waiting \
+                    and slot not in {self.ident[b] for b in self.born}:   # pasted, then deleted: asked (see waiting)
                 # only a row the colleague never changed: its deletion is then judged by what happened here
                 self.in_file(self.copy, slot, lambda lyr, f: lyr.DeleteFeature(f.GetFID()))
                 del self.there[slot]
@@ -226,7 +230,8 @@ class World:
 
     def followed(self):
         """A column that is not here (yet) has no say about a deleted or a kept feature."""
-        return ("owner", "kind", "remark") if self.column_here else ("owner", "kind")
+        # a column only this side has (the copy never had it) is nothing the copy can speak about
+        return ("owner", "kind", "remark") if self.column_here and self.column_there else ("owner", "kind")
 
     def settle(self, key, choice):
         """One question answered (``choice`` None: left)."""
@@ -241,7 +246,7 @@ class World:
             elif choice == OURS:
                 self.refused = {slot: v["remark"] for slot, v in self.there.items() if v.get("remark")}
                 for slot, v in self.there.items():
-                    if v.get("remark") and slot in self.agreed:
+                    if v.get("remark") and slot in self.agreed and (slot in self.here or slot not in self.sent):
                         self.agreed[slot]["remark"] = v["remark"]
             else:           # offered again and left: the latest word is "later", an earlier refusal is over
                 self.refused = None
@@ -444,6 +449,7 @@ def one(seed):
 
 
 def clean(seed):
+    shutil.rmtree(os.path.join(work, ".sent"), ignore_errors=True)   # the tickets of the seeds before
     for name in os.listdir(work):
         if name.startswith((f"rand{seed}.", f"rand{seed}_", f"rand{seed}-")):
             try:

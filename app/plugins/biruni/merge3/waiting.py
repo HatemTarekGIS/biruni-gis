@@ -268,6 +268,7 @@ class WaitingSource(planning.Source):
         self.items = items                  # [(wait id, run id, data)]
         self.fid_of = fid_of                # (data or cell) -> fid now, -1 gone, None not certain
         self.ready, self.meta, self._states, self.moot = {}, {}, {}, []
+        self.gone_cells = set()             # (wait id, i) of a waiting column whose feature is not here any more
         self.new_columns = []
         self.sent = list(main.schema.fields)
 
@@ -388,6 +389,7 @@ class WaitingSource(planning.Source):
     def _column(self, wid, data, cells):
         name = data["name"]
         here = name in self.main.names
+        self.gone_cells.update((wid, i) for i, (_c, f, row) in enumerate(cells) if row is None and f is not None)
         if not here and name not in [c.name for c in self.new_columns]:
             self.new_columns.append(model.Field(name, data["type"]))
         used = 0
@@ -438,6 +440,7 @@ def _decided(plan):
     for wid, run_id, data in source.items:
         item = {"wid": wid, "run": run_id, "data": data, "answered": [], "left": [], "writes": [], "choices": {},
                 "column": None, "moot": wid in source.moot, "cells": [],
+                "gone": {i for w, i in source.gone_cells if w == wid},
                 "here": data["kind"] == "column" and data["name"] in source.main.names}
         out[wid] = item
         if data["kind"] == "column":
@@ -562,7 +565,7 @@ def _settle_column(con, wid, item, applied, ops, cols, n):
         took = per_cell.get(i, choice)
         if took is None and not item["moot"]:
             continue
-        if not ident.startswith("new:"):
+        if not ident.startswith("new:") and i not in item["gone"]:     # nothing was agreed for a gone feature
             ops.append(("cell", n, ident, fid, name, value, took != OURS or item["here"]))
     cols.append((n, name, name, "", "refused") if choice == OURS else (n, name, name, name, "after"))
     return not item["left"]

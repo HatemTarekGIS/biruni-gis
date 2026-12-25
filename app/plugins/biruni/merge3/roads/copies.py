@@ -581,8 +581,8 @@ class CopySource(plan.Source):
                             state.a[name] = old.a[name]
                         else:
                             state.a.pop(name, None)
-            if self.found.get(uid) is None:  # deleted here: a column taken now had no place to put its value
-                for name in holds.taken_columns:
+            if self.found.get(uid) is None:  # deleted here: a column taken or refused had no cell for its value
+                for name in holds.columns | self.shift.refused:
                     image.a.pop(name, None)
                     agreed.a.pop(name, None)
             if uid in holds.turned_down:     # "not this one": asked again if it changes
