@@ -222,11 +222,20 @@ pm = _Plugin()
 pm.iface = _Iface(ml)
 panel = ddock.DiwanDock(pm)
 check("Field team" in panel.branch_state.text(), f"the main file's panel lists its branches ({panel.branch_state.text()})")
-check(panel.conflict_list.count() == 1 and not panel.conflict_list.isHidden(),
-      f"the open conflict is listed ({panel.conflict_list.count()})")
-panel.conflict_list.setCurrentRow(0)
-panel.resolve(False)
-check(panel.conflict_list.count() == 0 and not branch.conflicts(main), "a conflict can be closed from the panel")
+from biruni import merge3  # noqa: E402
+
+cards = panel.branch_cards.cards()
+check(len(cards) == 1 and panel.conflict_list.isHidden() and "Field team" in cards[0].title.text(),
+      f"the open conflict is a card that names the branch ({[c.title.text() for c in cards]})")
+merge3.set_enabled("branch", False)
+panel.refresh()
+check(panel.conflict_list.count() == 1 and not panel.conflict_list.isHidden() and panel.branch_cards.isHidden(),
+      f"the previous way lists it as before ({panel.conflict_list.count()})")
+merge3.set_enabled("branch", True)
+panel.refresh()
+next(b for b in panel.branch_cards.cards()[0].buttons if b.choice == "ours").click()
+check(panel.conflict_list.count() == 0 and not branch.conflicts(main) and panel.branch_cards.isHidden(),
+      "a conflict can be closed from its card")
 pf = _Plugin()
 pf.iface = _Iface(fl)
 bpanel = ddock.DiwanDock(pf)

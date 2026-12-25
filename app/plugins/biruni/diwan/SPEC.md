@@ -106,6 +106,12 @@ touched. The sidecar's `state` (a fingerprint of the table at export) tells that
 said before writing. The writes are one transaction, after a copy of the file is kept beside it
 (`<name>.before-return-<time>.gpkg`), and are logged with `how = 'import:<format>'`.
 
+Two optional sidecar keys (Biruni 0.11): `ticket` (32 hex) names the office's own record of what was sent, kept in
+`.sent/<ticket>.ticket` beside the file, and `seq` is the log number at export; a reader that does not know them
+ignores them. A bring-back records itself in the file, in `diwan_merge_runs` (id, at, by, source, sha256, ticket,
+road, target, counts, undone) and `diwan_merge_items` (run_id, kind `set`|`add`|`del`|`question`, key, fid, qid,
+data, decided); both tables are optional and are only read by "What came back" and its undo.
+
 ## Branches and synchronising (0.2)
 
 A *branch* is a copy of a Diwan file (made with SQLite's backup, so it is consistent) that goes away - a field
