@@ -128,6 +128,20 @@ def _copy_gpkg(path, dest, tables):
         dst.execute("PRAGMA journal_mode=DELETE")     # one file, no -wal beside it
 
 
+def _note_lost(hub, regs, live, op):
+    """Newest save wins: a value of the host's user replaced by a change that had not seen it is kept in the
+    conflicts (merge3/roads/room.py). Nothing is sent and nothing about the change depends on it."""
+    try:
+        from ..merge3.roads import room
+
+        name = room.note_lost(hub.store, hub.me.get("id"), regs, live, op)
+        status = getattr(hub.parent(), "status", None)
+        if name and status is not None:
+            status.emit("conflict", name)
+    except Exception as e:  # noqa: BLE001 - a record never stops a change
+        hub._log_error(f"replaced value: {e}")
+
+
 class Hub(QObject):
     joinRequested = pyqtSignal(dict)       # a new member waits for approval
     deletesHeld = pyqtSignal(str)          # member id: its deletions wait for the host's answer
@@ -933,6 +947,7 @@ class Hub(QObject):
             return {"uid": uid, "status": "held"}
 
         op_apply = dict(op, state=checked) if (op.get("kind") != "del" and checked != ov) else op
+        _note_lost(self, regs, cur, op_apply)
         live2, regs2, dead2, changed = lww.apply(regs, cur, dead, op_apply)
         stamp = lww.stamp_of(op, hlc)
         g_won = ("*" in reg_set or "g" in reg_set) and stamp > lww.eff(regs, "g")

@@ -173,6 +173,29 @@ def _apply(d, table, plan, who, how):
 
 
 # ---- synchronising ---------------------------------------------------------------------------------------------
+def _engine():
+    """(merge of one feature, list of what is on one side only) through the merge engine's road "branch"; the
+    previous merge and no list when the road is off or cannot be loaded."""
+    from ..team import merge as team_merge
+
+    old = team_merge._merge_feature_before
+    try:
+        from ..merge3 import enabled, run
+        from ..merge3.roads import branch_road, room
+    except Exception:  # noqa: BLE001 - a broken or half-updated engine never stops a sync
+        return old, lambda m, b: []
+    if not enabled("branch"):
+        return old, lambda m, b: []
+
+    def merge_feature(base, mine, theirs):
+        return run("branch", room.merge_feature, old, base, mine, theirs)      # pure: nothing is written yet
+
+    def columns(m, b):
+        return run("branch", branch_road.one_sided, lambda *_: [], m, b)       # read only
+
+    return merge_feature, columns
+
+
 def sync(main_path, branch_path, who=""):
     """Both ways: the branch's changes go to the main file and the main file's to the branch.
     -> {"to_main", "to_branch", "joined", "conflicts": [..]}."""
@@ -191,8 +214,9 @@ def sync(main_path, branch_path, who=""):
         # edits saved by other programs since: logged first, so they count
         m.reconcile(who="", how="external")
         b.reconcile(who="", how="external")
-        report = {"to_main": 0, "to_branch": 0, "joined": 0, "conflicts": []}
-        from ..team.merge import merge_feature
+        report = {"to_main": 0, "to_branch": 0, "joined": 0, "conflicts": [], "columns": []}
+        merge_feature, columns = _engine()
+        report["columns"] = columns(m, b)     # what is on one side only never travels by itself: it is said
 
         for table in sorted(set(m.tables()) & set(b.tables())):
             in_m, in_b = _changed(m, table, ms), _changed(b, table, bs)
