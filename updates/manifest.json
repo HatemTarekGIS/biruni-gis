@@ -1,5 +1,5 @@
 {
-"expires": 1802050546,
+"expires": 1802054102,
 "files": {
 "__init__.py": [
 "daa72be6b7bc917c4355db40e16293ec753394afd11c6dc34c36f25bfb6e30cd",
@@ -606,16 +606,16 @@
 34861
 ],
 "command_needs.py": [
-"827986d3b755fe0d02ffb9be7f7a9b4feb739d2fdf52a1bf941b6624480d2b4d",
-14221
+"c3954cf2fa26aee32c97b06af1772c7567f05569aba42aa80663866a2601a87d",
+14303
 ],
 "command_tips.py": [
-"aa7e16f64771fc7bd9d64cf71843f27bee9303ea09c20992d9071278f5db8a4e",
-24309
+"157ded5ccb675f192db75c158bd4565055753637097d53053eab747b9817c0b9",
+24709
 ],
 "commands.py": [
-"6df88fa64e1e2b5156892c133f0bd47c607a89941b5535479d2f2de328590d63",
-75652
+"0bc4141712bd62ebc903b8ae23636dc7bfb4a9e59072b593a059849991f2f63b",
+76098
 ],
 "conflate/__init__.py": [
 "07e2e240364679ea0e5f0b35acff602dc9f00adcc744654470dd27f966974576",
@@ -786,12 +786,12 @@
 17588
 ],
 "dashboard/designer/dialog.py": [
-"a06e91b66a07ef1e9dcb45daf5a70a69b4f55c10a1f5a957806d812f6b9503f9",
-45039
+"9af80c36c3bb62e7c090a2e5c73e5b7620ccecb4d2143bc24fec1dca08a52d8c",
+45080
 ],
 "dashboard/designer/inspector.py": [
-"96accbb6a9074cc9d4b62334e7933643fd526fff6e0ec7263ff7806df9b8abf8",
-28096
+"85c7d539d780d0a1a48a54c079cbeca15a6332b1652913abc15eca93fffaeae5",
+28043
 ],
 "dashboard/designer/render.py": [
 "8e5077f9046dbdf3b0fa9db24258ec3ec78219f9502e481e4c107300589565dd",
@@ -1098,8 +1098,8 @@
 11026
 ],
 "explain_rules.py": [
-"213109be29060620bdc3f2432d6e7d5dde1e50a76d5a68b1f10b0f7f48b35a3e",
-44101
+"530924aa18d4d87265bf14d0aa3f6adb19a8c97bfddb1cb6ce72c5b8d6c613ae",
+44133
 ],
 "export_gdb.py": [
 "c6b38e286b059fcf8cc54fab35a82f351ce076c2a4a3477162605331ba4427fd",
@@ -1886,32 +1886,32 @@
 7907
 ],
 "i18n/ar.json": [
-"6004e5952675b33fe13bcc6c5ae09812d9e8169c99b566ac5d2e5084241bbb3b",
-1574630
+"3e454572adb618d97c0ef972eb818b3c792c98a0f619379df83aee1df172d40d",
+1624467
 ],
 "i18n/es.json": [
-"dbcfc7f102aeca30afeb3fe31637e5bf454f69fab7dc1b449710e0c5c871167d",
-1321355
+"7cfa5c5e0b05688c6e99e027dbe6f0422d620394af0c11a2f77d200a0a776577",
+1363781
 ],
 "i18n/fa.json": [
-"8c7c5f7a2ff24f567b4b42415def0581de0f444713e4030ffde0c90237a7377a",
-1625256
+"0bb0a387e816015e207f7f65d993119a229a9cf695ec8c3cd73aacbe91dd8d76",
+1676179
 ],
 "i18n/fr.json": [
-"a46be33cc3b152770a66344947ec0042f381906b1e99c3bfa9e6c294b9528a17",
-1367403
+"2aec3436ce2bdf1e2c60d4a45a2eee3640162b31f9706cfdecdd2ec38690f42a",
+1410523
 ],
 "i18n/pt_BR.json": [
-"c7f18f7191249cb6d5bbac5f55192495e1c50765b4f4925adaab6fc269fe9324",
-1314197
+"75392cff9ba55d90982b84bbb7d4a6de4d0a2e8ed2b59f64518bfd969090a499",
+1356237
 ],
 "i18n/synonyms/ar.json": [
-"0789ddf571bcf204852b08e09fccc9aa9e44863cd070e2849c7a5509e54e633d",
-91752
+"7795ccfb2881cd55e20fe04c8893d3f1dd5496a6ed56c93ee8157e0980343d28",
+92168
 ],
 "i18n/tr.json": [
-"e74c0269ff15b3dbf6be3f15587cd983197eb27e2a5b6510139f4462bd8a9098",
-1307199
+"97b17cc31b8aefd094200ea4b83a07768ba28dbee5844c4894b92e37ec106f60",
+1348042
 ],
 "icons.py": [
 "c9290dc8170d79b435b4bc1e9e3ff53789c5879bbdf5c6dbe958970cf6191dab",
@@ -2518,8 +2518,8 @@
 1481
 ],
 "plugin.py": [
-"cea227eaa4ce9ccc1633687ff038b9f63c4bd3f1e09457caa378ed441ace5c0c",
-44445
+"8273603151bef765f4c045f53c77d75b842ded68a25bf28da520f8fbc75dbdc7",
+44689
 ],
 "point_index.py": [
 "acac16bd7fb637306169e974ecea19f2a843ec34d82ed5cc2ddd6007c67374af",
@@ -9465,6 +9465,110 @@
 "283efbcab953d26010d37428ba41ec1274aececa18ade24d2d9ff5cdbd37a60a",
 17324
 ],
+"settings_ui/__init__.py": [
+"5cfeba7c25f86c93c2165b6986c74559b3f61f777b2e668e6bfa0822ccea5ad2",
+4398
+],
+"settings_ui/changed.py": [
+"d7a73cabcaa7d690e3909cca26c4011787ea01d949f4cd3b04c0c7a5bc660537",
+3417
+],
+"settings_ui/controls.py": [
+"38b2cd0d74de513833f263e5bfec5bf030fd9cff37ff763d1647ca972ffd4960",
+17436
+],
+"settings_ui/doors.py": [
+"86eb5b5f20c66ec2a12eab048e8f8c3aff7a463e5ce958ef3154bad011eaaced",
+6102
+],
+"settings_ui/engine_index.py": [
+"d650568d943165141e20f4c14051d98bf99c49054c8e23f7fa589612b0940080",
+4885
+],
+"settings_ui/model.py": [
+"d5caf59be0a19ddd523454857073bc810ab6d8cb1a0c1cb145815bd27f17fa92",
+4366
+],
+"settings_ui/notes.py": [
+"664bc6f6fc14733e6362e278830f2173b55a8fcae267b9150175fec44fdf3b69",
+3517
+],
+"settings_ui/office_file.py": [
+"b304e1ee0e2209a0ed06a38c3085d0472400cd3f9d44bd7cc0a5ef5e9e067697",
+20057
+],
+"settings_ui/office_ui.py": [
+"2f58db14ae945f03221370a59fbcad57d8ba3a7367f409edec5f3ee317356d87",
+11199
+],
+"settings_ui/page_common.py": [
+"52d3627c5a9288db4254b4d0ec4d308a141699e855a252fd8f5e93dc60af7a8a",
+2539
+],
+"settings_ui/pages_advanced.py": [
+"f8c227f5786925787ea3197902ae9c231f5cf55e86a30234fdd203d83f30fb11",
+4321
+],
+"settings_ui/pages_coords.py": [
+"0b484d6e08054d69aae01be5f4661ad3e0fc6716dd69f1e38bcc7de50eaf1dec",
+14614
+],
+"settings_ui/pages_editing.py": [
+"6d239f8c24df86c1b2f4b5e4a1e303f144cd42e59220722dec1800766b0faaa0",
+11845
+],
+"settings_ui/pages_files.py": [
+"04b7e7b013a119d717e0b71a8d65133f094dc394032fe5994a1836ea961d273c",
+3309
+],
+"settings_ui/pages_look.py": [
+"200df56cd5cde049f190c05381a2596072edead4b07f7aa5f2eda81cefd7cac3",
+6046
+],
+"settings_ui/pages_net.py": [
+"15fb0a873485e14284fefd5a73a7542b485f05bd51663593299a3b1abfff3207",
+4707
+],
+"settings_ui/pages_office.py": [
+"51f7a395f4b41ea7e1f6d318b212036090f96daa78f4aaab6216757245777979",
+6163
+],
+"settings_ui/pages_speed.py": [
+"2c38532fb21837e091429eb27a630dc01bc9f2406a62147246d7d866faa627c9",
+2925
+],
+"settings_ui/pages_tools.py": [
+"6cd66adcd0cf7ff491a3776b15dcdb560e65ab09dc3346cea6c0bddfb90cc807",
+4513
+],
+"settings_ui/project_rows.py": [
+"d8bf8f66d50bfb4bd8023a8f61534d48fe4109baf30f9efafb6ef48d32844bfd",
+4871
+],
+"settings_ui/registry.py": [
+"8b77b71e6e40ec342f679fd5cd910c082141ec83f6e8176fae4b268f72dcccab",
+6254
+],
+"settings_ui/rows.py": [
+"f26bcc521cfc2ef217d3b0d3d449c6ae6faaa05f6c38a03e124a954cdd7c635d",
+7911
+],
+"settings_ui/search.py": [
+"2e0d95b6dd69a89fdce9685338fe154f6e34d64a9a06a9a202bdfa2c888f6247",
+2455
+],
+"settings_ui/store.py": [
+"077bbaf14374f18a2d945aedb4f5ad366ceb7822b61e5a8327592fa1f0f0b338",
+26077
+],
+"settings_ui/style.py": [
+"75e7d43ab483beacd9c5c57e3c90beb84d5e67e394af45cb286a041ee9974708",
+3012
+],
+"settings_ui/window.py": [
+"3d41921b1d3d041ad99372dd655dea49bd9aee5a8e5f1db21c5cc19871a4c2cb",
+30319
+],
 "shapefile_guard.py": [
 "661b3964c523a4d899768b55d329b7c3607dcdb214a26d646e2aa3b53c57a00c",
 14447
@@ -9662,8 +9766,8 @@
 2458
 ],
 "statusbar/menus.py": [
-"7bf679ce28f338337da58e04d29b1fdc8175c99586abf5cdc39b874da38cf75f",
-5652
+"bb23a97a9b9dddfb80a789e672ae8bd10f27c571b88b9c9a0238692137bda54e",
+6166
 ],
 "statusbar/navigation.py": [
 "7b21a73dc720fb9b4f526b3f27eaa9af44e264422d1d9425e2929fdc81bdd30e",
@@ -10213,6 +10317,10 @@
 "48d77a0e32288448e630f249e21fe83b0f9f55652170dde8375ec8f4b40e54b4",
 6260
 ],
+"ui_kit/numbers.py": [
+"9f077d769060b4a71c4720285f0646f4bb1ee6cd1513c7490fd26176f3b94676",
+1110
+],
 "ui_kit/pictures.py": [
 "e0beb8e870c71de73fe7a01ae13e27c65944347998dfe9acf2ccdfc35937c716",
 11696
@@ -10326,8 +10434,8 @@
 12211
 ],
 "version.py": [
-"42110cf06f10fdf31fb87f2de82584d19a1c88ffef25fa8540285efcb7edeadf",
-2023
+"58f2f165861936e18559bf265cc272f1374415135b8ec6f093d16020179cf6b7",
+2024
 ],
 "watermark/__init__.py": [
 "236f9fdf8149de48eabf0bef3aa9f16efebd3f437c3d756d4ae2277fa8458248",
@@ -10372,10 +10480,10 @@
 },
 "format": "biruni-update",
 "notes": {
-"ar": "نافذة أدوات جديدة من Biruni: تفحص المدخلات قبل التشغيل وتنبّه إلى ما قد يوقف الأداة أو يفسد نتيجتها (طبقة بلا نظام إحداثيات، أو مسافة بالدرجات، أو أشكال غير صالحة، أو ملف مفتوح)، ومع كل تنبيه زر يصلحه. وبعد التشغيل صفحة للنتيجة: عدد العناصر، ومجموع المساحات أو الأطوال، والتكبير إلى الناتج، وإعادة التشغيل على طبقة أخرى، والتراجع. والطبقة الناتجة تحمل اسم الأداة والطبقة، وفي صندوق الأدوات قائمة بآخر ما شغّلته. وإصلاحات: عدد العناصر في الجداول الكبيرة المصفّاة صار صحيحًا، وتوقف الأداة عند شكل غير صالح لم يعد يجمّد البرنامج، وأسماء الطبقات تظهر كما كُتبت ولا تُحمَّل منها صور، ونتائج أدوات الإحصاء ذات الرسوم تُحمَّل دائمًا، وإطفاء الوضع الخفيف يعيد إعداداتك كما كانت.",
-"en": "A new tool window of Biruni's own: it checks the inputs before the run and warns about what may stop the tool or spoil its result (a layer without a coordinate system, a distance in degrees, invalid shapes, a file in use), each with a button that repairs it. After the run there is a result page: feature counts, total areas or lengths, zoom to the output, run again on another layer, undo. The output layer carries the name of the tool and the layer, and the toolbox lists your last runs. Repairs: feature counts of large filtered tables are right, a tool that stops at an invalid shape no longer freezes the program, layer names are shown as written and load no pictures, results of statistics tools with charts always load, and turning light mode off gives your settings back as they were."
+"ar": "شاشة إعدادات جديدة من Biruni: كل ما تحتاجه في نافذة واحدة بصفحات واضحة وبحث بالعربية والإنجليزية، ويظهر بجانب كل إعداد هل هو لهذا الجهاز أم لهذا المشروع، وما الذي غيّرته، مع زر يعيد كل قيمة إلى أصلها وتراجع عن آخر تغيير. وملف إعدادات للمكتب: يحفظ إعداداتك في ملف يفتحه زملاؤك، ويرون قبل التطبيق ما الذي سيتغير سطرًا سطرًا. ولا يحمل الملف كلمات مرور ولا مسارات مجلدات. وإعدادات الشبكة والوسيط ومقاييس الرسم صارت في مكانها، وروابط من الإعدادات إلى نوافذ المحرك المتقدمة لمن يحتاجها. وإصلاح: خانات الأرقام في مصمم اللوحات كانت تبدو فارغة، فصارت تعرض أرقامها.",
+"en": "A new Settings window of Biruni's own: everything you need in one window with clear pages and a search in Arabic and English. Beside each setting you see whether it belongs to this computer or to this project and what you have changed, with a button that puts a value back and an undo of the last change. An office settings file: save your settings in a file your colleagues open; before applying, they see line by line what would change. The file carries no passwords and no folder paths. Network, proxy and map scale settings have their own place, and the engine's advanced windows are one link away for those who need them. Repair: the number boxes of the dashboard designer looked empty and now show their numbers."
 },
-"published": "2026-12-25T01:36:06+00:00",
-"seq": 1798162546,
-"version": "0.9.0"
+"published": "2026-12-25T02:35:14+00:00",
+"seq": 1798166102,
+"version": "0.10.0"
 }
