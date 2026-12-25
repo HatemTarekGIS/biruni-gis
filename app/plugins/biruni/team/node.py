@@ -753,6 +753,7 @@ class Node(QObject):
                     regs_map[k] = self.store.regs(key, fid)
                     dead_map[k] = self.store.dead(key, fid)
                 hlc, _ = lww.delta(e)
+                peer._note_lost(self, regs_map[k], live_map[k], e)     # a value of mine this entry replaces
                 live2, regs2, dead2, _ch = lww.apply(regs_map[k], live_map[k], dead_map[k], e)
                 live_map[k], regs_map[k], dead_map[k] = live2, regs2, dead2
                 lww_dirty[k] = (key, fid, regs2, dead2)
