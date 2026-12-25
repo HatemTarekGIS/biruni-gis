@@ -76,9 +76,9 @@ def _conflict_lines(c):
     parts = []
     for item in c.get("items", []):
         if item.get("gone"):
-            parts.append(tr("the column {f} was deleted: yours «{a}»").format(f=item["field"], a=item["mine"]))
+            parts.append(tr("the column {f} was deleted: yours “{a}”").format(f=item["field"], a=item["mine"]))
         elif item["what"] == "field":
-            parts.append(tr("{f}: yours «{a}», {o}'s «{b}»").format(f=item["field"], a=item["mine"],
+            parts.append(tr("{f}: yours “{a}”, {o}'s “{b}”").format(f=item["field"], a=item["mine"],
                                                                   b=item["theirs"], o=other))
         elif item["what"] == "geometry":
             if item.get("nodes"):
