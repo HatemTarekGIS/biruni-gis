@@ -37,6 +37,13 @@ class Source:
         raise NotImplementedError
 
 
+def ask(parent, text):
+    """The one question before a stop that cannot be undone, where the owner's own tool would not ask it."""
+    from ..ways import confirm
+
+    return confirm(parent, text)
+
+
 def unreadable(source):
     return Item(key=f"{source.name}:unreadable", source=source.name, kind="unreadable", title=words.unreadable())
 

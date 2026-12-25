@@ -13,7 +13,7 @@ from qgis.core import QgsProject, QgsSettings
 
 from ...i18n import tr
 from ..model import Item, StopResult
-from .base import Source, loaded, unreadable
+from .base import Source, ask, loaded, unreadable
 from .files import current_project, lines_of, project_id, project_line
 
 _log = logging.getLogger("biruni.sharing")
@@ -193,6 +193,14 @@ class PubMapsSource(Source):
         if rec is None or not rec.get("file") or not readable(rec):
             return StopResult(False, "unknown", tr("It cannot be managed from here: only the Windows user who published "
                                                    "it can."))
+        if action == "remove":
+            question = tr("Remove this map for good? Its link stops working, the file is deleted from your Google Drive, "
+                          "and copies on readers' devices are erased when they next open it with internet.") \
+                if store == "map" else \
+                tr("Remove this dashboard for good? Its link stops working, the file is deleted from your Google Drive, "
+                   "and copies on readers' devices are erased when they next open it with internet.")
+            if not ask(parent, question):
+                return StopResult(False, self.check(plugin, item), "", cancelled=True)
         _busy[0] = True
         try:
             return self._ask_drive(plugin, parent, store, slot, rec, action)

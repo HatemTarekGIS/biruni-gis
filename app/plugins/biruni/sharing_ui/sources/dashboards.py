@@ -13,7 +13,7 @@ from qgis.core import QgsProject, QgsSettings
 from ...i18n import tr
 from ...safe_files import sqlite_uri
 from ..model import Item, StopResult
-from .base import Source, loaded, unreadable
+from .base import Source, ask, loaded, unreadable
 from .files import lines_of
 
 _log = logging.getLogger("biruni.sharing")
@@ -178,6 +178,8 @@ class DashboardsSource(Source):
         if item.kind == "dash_live":
             return self._stop_live(item)
         if item.kind == "dash_card":
+            if not ask(parent, tr("Revoke the card «{n}»? Its link stops working at once.").format(n=item.title)):
+                return StopResult(False, self.check(plugin, item), "", cancelled=True)
             return self._revoke(item)
         return StopResult(False, "unknown", "")
 

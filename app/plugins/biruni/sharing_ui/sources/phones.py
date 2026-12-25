@@ -12,7 +12,7 @@ from qgis.core import QgsProject, QgsSettings
 
 from ...i18n import tr
 from ..model import Item, StopResult
-from .base import Source, loaded, unreadable
+from .base import Source, ask, loaded, unreadable
 from .files import current_project, lines_of, project_id, project_line, short_id
 
 _log = logging.getLogger("biruni.sharing")
@@ -275,6 +275,9 @@ class PhonesSource(Source):
                    "phone_page": self._stop_hub}.get(item.kind)
         if handler is None:
             return StopResult(False, "unknown", "")
+        if item.kind == "surveyor_code" and not ask(parent, tr("Cancel the personal code of {name}? It cannot be used "
+                                                                "again.").format(name=item.title)):
+            return StopResult(False, self.check(plugin, item), "", cancelled=True)
         return handler(plugin, item)
 
     def _forget_wish(self):

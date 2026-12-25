@@ -88,6 +88,7 @@ class Lister(QObject):
         self.items = []
         self.loaded = False
         self.notices = {}              # key -> (kind, text, title) after a button was pressed
+        self.presses = 0               # the rows are made again after a press, so its button works again
         self._sources = None
         self._got = {}                 # source name -> its last items
         self._queue = []
@@ -163,7 +164,8 @@ class Lister(QObject):
         except Exception as e:  # noqa: BLE001 - a stop that raised is a stop that did not happen
             _log.exception("sharing: %s could not be stopped", item.source)
             result = StopResult(False, "unknown", type(e).__name__)
-        if result is not None:
+        self.presses += 1
+        if result is not None and not result.cancelled:
             kind, text = result_text(item, result)
             if action == "" or clean(result.message):
                 self.notices[key] = (kind, text, item.title)
@@ -310,7 +312,7 @@ class ItemList(QWidget):
 
     def refresh_rows(self):
         items, gone = self.items(), self._gone()
-        state = (items, gone, {i.key: self.lister.notices.get(i.key) for i in items})
+        state = (items, gone, {i.key: self.lister.notices.get(i.key) for i in items}, self.lister.presses)
         if state == self._shown:
             return
         self._shown = state

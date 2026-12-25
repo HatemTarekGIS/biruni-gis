@@ -64,7 +64,8 @@ def _stop(plugin, source, item):
         from .model import StopResult
 
         result = StopResult(False, "unknown", "")
-    _say(plugin, result)
+    if not result.cancelled:
+        _say(plugin, result)
 
 
 def running(plugin, door):

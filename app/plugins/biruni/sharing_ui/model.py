@@ -112,3 +112,4 @@ class StopResult:
     ok: bool
     reach: str
     message: str
+    cancelled: bool = False       # the user said no to the question: nothing was done, nothing is said
