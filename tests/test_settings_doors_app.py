@@ -60,15 +60,7 @@ def body(p, iface, mw, settings_ui, registry):
     R["by_shortcut"] = while_modal(key, about)
 
     def strip_of(w):
-        # On the hidden desktop an engine window now and then never gets the focus, which a window on a visible one
-        # does; the strip is put in when it does. Give it here what Windows gives there, and report the times.
-        focus = QApplication.focusWidget()
-        if w.metaObject().className() in ("QgsOptions", "QgsProjectProperties") and (
-                focus is None or focus.window() is not w):
-            R.setdefault("no_focus", []).append(w.metaObject().className())
-            w.activateWindow()
-            w.setFocus()
-            QTest.qWait(400)
+        # with or without the focus, which an engine window on the hidden desktop now and then never gets
         s = w.findChild(QWidget, "BiruniSettingsStrip")
         stack = w.findChild(QWidget, "mOptionsStackedWidget")
         out = {"class": w.metaObject().className(),

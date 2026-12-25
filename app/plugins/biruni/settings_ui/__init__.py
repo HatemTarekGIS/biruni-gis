@@ -20,7 +20,8 @@ def install(plugin):
         return lambda: None
     from . import doors
 
-    return doors.Doors(plugin).remove
+    _state["doors"] = doors.Doors(plugin)
+    return _remove_doors
 
 
 def _supported():
@@ -121,10 +122,26 @@ def _log(what, exc):
     store.log(what, exc)
 
 
+def _remove_doors():
+    there = _state.pop("doors", None)
+    if there is not None:
+        there.remove()
+
+
+def _strip_soon():
+    """From inside our own window the main window is blocked already and tells nothing: look once the engine's is open."""
+    from qgis.PyQt.QtCore import QTimer
+
+    there = _state.get("doors")
+    if there is not None:
+        QTimer.singleShot(0, there.look_all)
+
+
 def engine_options(parent=None, page=""):
     """The engine's Options window, at a page given by its object name."""
     from qgis.utils import iface
 
+    _strip_soon()
     iface.showOptionsDialog(parent or iface.mainWindow(), page)
 
 
@@ -132,6 +149,7 @@ def engine_project(page=""):
     """The engine's Project Properties window, at a page given by its object name."""
     from qgis.utils import iface
 
+    _strip_soon()
     iface.showProjectPropertiesDialog(page)
 
 
