@@ -456,11 +456,42 @@ def a_feature_taken_back_with_a_new_column():
     check(kinds == {"FIELD": 1}, f"now both did: asked ({kinds})")
 
 
+def a_feature_put_back_later_keeps_its_new_cell():
+    """The column is added here while the question about a deleted feature still waits."""
+    p = file("back_later")
+    c = export(p)
+    edit_copy(c, put(1, "remark", "from the field", create=True))
+    edit_copy(c, put(1, "owner", "seen there"))
+    edit_copy(p, remove(1))
+    bring(p, c)
+    edit_copy(p, put(2, "remark", "office", create=True))
+    later(p, {"GONE_HERE": THEIRS})
+    rows_ = main_rows(p)
+    check(rows_.get(1, {}).get("remark") == "from the field", f"put back with its cell ({rows_.get(1)})")
+
+
+def a_feature_taken_back_when_the_column_was_refused():
+    p = file("back_refused")
+    c = export(p)
+    edit_copy(c, put(1, "remark", "from the field", create=True))
+    edit_copy(p, remove(1))
+    edit_copy(c, put(2, "remark", "another"))
+    bring(p, c, {"NEW_COLUMN": OURS})
+    edit_copy(c, put(1, "owner", "seen there"))
+    bring(p, c, {"GONE_HERE": THEIRS})
+    edit_copy(p, put(3, "remark", "office", create=True))
+    bring(p, c)
+    rows_ = main_rows(p)
+    check(rows_.get(1, {}).get("remark") == "from the field",
+          f"put back without the column; the office adds it later: the cell is filled ({rows_.get(1)})")
+
+
 if __name__ == "__main__":
     for one in (a_value_that_waits, refused_is_remembered, other_columns_of_a_waiting_feature, a_new_feature_that_waits,
                 deletions_that_wait, a_column_that_waits, a_waiting_ticket_is_not_pruned, a_column_added_in_the_copy,
                 a_column_refused_first, the_same_column_on_both_sides, a_column_left_out_at_export, a_renamed_column,
                 renamed_while_a_question_waits, a_renamed_column_that_cannot_be_told, pasted, pasted_and_the_original_deleted,
-                a_feature_taken_back_with_a_new_column):
+                a_feature_taken_back_with_a_new_column,
+                a_feature_put_back_later_keeps_its_new_cell, a_feature_taken_back_when_the_column_was_refused):
         section(one)
     done()

@@ -581,10 +581,11 @@ class CopySource(plan.Source):
                             state.a[name] = old.a[name]
                         else:
                             state.a.pop(name, None)
-            if self.found.get(uid) is None and uid not in born_ids:  # deleted here and staying so: there was no
-                # cell for the value of a column taken or refused
+            if self.found.get(uid) is None:  # deleted here: there was no cell for a column taken or refused
                 was = self.image(uid)
                 for name in holds.columns | self.shift.refused:      # what was agreed before stays agreed
+                    if uid in born_ids and name in holds.taken_columns:
+                        continue                      # restored together with the column: the cell is written
                     for state, old in ((image, was), (agreed, base)):
                         if old is not None and name in old.a:
                             state.a[name] = old.a[name]

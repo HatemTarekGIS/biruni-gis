@@ -366,6 +366,8 @@ class WaitingSource(planning.Source):
                       [q.id for q in questions])
             return
         was, theirs = data["ours"], data["theirs"]
+        if ours is None and theirs is not None:
+            theirs = self._with_new_cells(theirs, data.get("extra") or {})
         if fid is None:                      # a file that numbers anew: the feature cannot be found for certain
             q = core.question(model.UNSURE, "", None, was, None, (OURS,), note="it cannot be found here with certainty",
                               qid=core.FEATURE_ID)
@@ -430,6 +432,16 @@ class WaitingSource(planning.Source):
         merged = Merged(ASK if questions else THEIRS, state, [], questions)
         self._put(key, merged, data["base"], ours, theirs or ours, label, fid if ours is not None else None, tie, wid,
                   suffixes)
+
+    def _with_new_cells(self, theirs, extra):
+        """A feature to be put back, with the values of the columns that have come to exist here since it was kept."""
+        out = theirs.copy()
+        for name, value in extra.items():
+            if name in self.main.names and name not in out.a:
+                ok, v = values.convert(value, self.schema.field(name))
+                if ok:
+                    out.a[name] = v
+        return out
 
     def _column(self, wid, data, cells):
         name = data["name"]
