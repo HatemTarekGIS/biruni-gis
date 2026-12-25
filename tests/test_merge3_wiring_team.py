@@ -136,6 +136,10 @@ def joinable():
     card = card_of(a, al)
     check([b.choice for b in card.buttons] == ["mine", "keep", "join"], f"Join both is offered ({texts(card)})")
     check("vertices" not in texts(card), "it does not say the same points were moved")
+    from qgis.PyQt.QtCore import Qt
+    from qgis.PyQt.QtTest import QTest
+
+    QTest.mouseClick(card, Qt.MouseButton.LeftButton)
     check(pump(5, lambda: panel.legend.isVisibleTo(panel.cards_scroll.parentWidget())),
           "the shapes are drawn on the map, with their legend")
     press(card, "join")
