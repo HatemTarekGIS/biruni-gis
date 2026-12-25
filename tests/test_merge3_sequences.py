@@ -405,6 +405,8 @@ class Run:
                 self.born[n] = "in"
             elif state == "gone":
                 need(n not in after, f"born {n} came back after the office deleted it")
+            elif state == "either" and n in self.copy:
+                self.born[n] = "in" if n in after else "either"
         for n, v in self.copy.items():
             was = self.sent.get(n)
             if was is not None and v != was and before.get(n) == self._rounded(was):
@@ -451,9 +453,13 @@ class Run:
                 need(then is not None, f"{n}: a changed feature was removed")
             all_back = all_back and (then == was or (then is not None and was is not None and
                                                      all(then[c] == was[c] for c in then if was[c] != did[c])))
-            # the return that brought it is taken back (also when the office had removed it since): it may come again
-            if n in self.born and was is None and then is None and self.born[n] in ("in", "gone"):
-                self.born[n] = "new"
+            if n in self.born and was is None and then is None:
+                if self.born[n] == "in" and now is not None:
+                    self.born[n] = "new"            # this undo removed it: it must come again
+                elif self.born[n] == "gone":
+                    # the office had removed it: where rows are known by number the undo settles it and it may come
+                    # again; elsewhere "removed" cannot be told from "changed", and it stays taken
+                    self.born[n] = "either"
         if {r.id: r for r in record.runs(self.main.target())}[run["id"]].undone:
             need(all_back, "marked undone and not all of it is back")
 
