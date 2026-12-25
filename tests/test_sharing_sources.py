@@ -247,16 +247,22 @@ was = settings.value(LEDGER)
 sent = os.path.join(HOME, "sent copy.gpkg")
 with open(sent + ".diwan.json", "w", encoding="utf-8") as fh:
     json.dump({"ticket": number}, fh)
-before = len(files.FilesSource().items(plugin, None))
+
+
+def in_files():
+    """How often the list of files shows this copy (the ledger keeps 300 lines, so a count of all says nothing)."""
+    return sum(i.title == "sent copy.gpkg" for i in files.FilesSource().items(plugin, None))
+
+
 sharing_ui.note("copy", "sent copy.gpkg", path=sent)
 sharing_ui.note("copy", "sent copy.gpkg", path=sent, who="Mona")
 line = Ledger().lines()[-1]
 check(line.get("ticket") == number and line["who"] == "Mona", f"the line knows the copy's record: {line}")
-check(len(files.FilesSource().items(plugin, None)) == before, "and the list of files leaves it to the copies")
+check(in_files() == 0, "and the list of files leaves it to the copies")
 row = [i for i in copies.CopiesSource().items(plugin, None) if i.key == "copies:" + number]
 check(len(row) == 1 and row[0].who == "Mona", f"which show it once, and for whom: {row}")
 os.remove(os.path.join(box, number + ".ticket"))
-check(len(files.FilesSource().items(plugin, None)) == before + 1, "without its record the line is back")
+check(in_files() == 1, f"without its record the line is back, once: {in_files()}")
 sharing_ui.note("copy", "plain.gpkg", path=os.path.join(HOME, "plain.gpkg"))
 check("ticket" not in Ledger().lines()[-1], "a copy without a record has a line of its own")
 settings.setValue(LEDGER, was)
