@@ -1,4 +1,5 @@
 """Dialogs: send the project to QField, and bring the field edits back."""
+import logging
 import os
 
 from qgis.core import QgsFeedback, QgsProject, QgsReferencedRectangle, QgsVectorLayer
@@ -10,7 +11,9 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QDi
                                  QProgressDialog, QPushButton, QRadioButton, QSpinBox, QTableWidget,
                                  QTableWidgetItem, QVBoxLayout)
 
+from .. import merge3
 from ..i18n import tr
+from ..project_ui.base import names_text
 from ..version import APP_NAME
 from . import qfield
 from .widgets import PathEdit, exports_dir
@@ -98,6 +101,12 @@ class SendToFieldDialog(QDialog):
         self.zip = QCheckBox(tr("Also make a ZIP file to send"))
         form.addRow("", self.zip)
         v.addLayout(form)
+        private = sorted({n for lyr in QgsProject.instance().mapLayers().values() if isinstance(lyr, QgsVectorLayer)
+                          for n in qfield.personal_columns(lyr)})
+        self.left_out = QLabel(safe_shown(tr("Left out, marked personal: {c}.").format(c=names_text(private))))
+        self.left_out.setWordWrap(True)
+        self.left_out.setVisible(bool(private))
+        v.addWidget(self.left_out)
         bb = QDialogButtonBox()
         self.ok = bb.addButton(tr("Create field copy"), QDialogButtonBox.ButtonRole.AcceptRole)
         bb.addButton(QDialogButtonBox.StandardButton.Cancel)
@@ -262,6 +271,37 @@ class BringBackDialog(QDialog):
         p = self.path.text().strip()
         if not p or not os.path.exists(p):
             return
+        try:
+            merge3.run("qfield", self._compare_engine, self._compare_here, p)
+        except merge3.Refused as e:
+            self._drop_diff()
+            self.table.setRowCount(0)
+            self.apply_btn.setEnabled(False)
+            from ..merge3 import ui
+
+            ui.show_refused(self.plugin, self.windowTitle(), e)
+        except Exception as e:  # noqa: BLE001 - a slot
+            logging.getLogger("biruni.merge3").exception("field copy")
+            QMessageBox.warning(self, APP_NAME, str(e))
+
+    def _compare_engine(self, p):
+        """The merge window in place of this dialog's table."""
+        from ..merge3 import doors
+
+        plugin = self.plugin
+
+        def applied(totals):
+            act = getattr(plugin, "activity", None)
+            if act is not None:
+                total = totals["added"] + totals["modified"] + totals["deleted"]
+                act.log("share", "field_returned", os.path.basename(p), "", total, p)
+            plugin.iface.mapCanvas().refreshAllLayers()
+
+        doors.qfield_return(plugin, QgsProject.instance(), p, applied)
+        self.accept()
+
+    def _compare_here(self, p):
+        """The previous way: the table and one tick."""
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         self._drop_diff()
         try:

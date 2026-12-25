@@ -48,11 +48,15 @@ def project(name, kind, wkts, fields="name:string(20)&field=n:integer", values=N
 
 
 def package(prj, folder, ticketed=True):
-    out = qfield.package_for_qfield(prj, os.path.join(folder, "out"))
-    if ticketed:
-        with open(os.path.join(out, qfield.MANIFEST), encoding="utf-8") as fh:
-            manifest = json.load(fh)
-        check(road.after_package(prj, out, manifest) != "", "a ticket is made with the package")
+    merge3.set_enabled("qfield", ticketed)       # off: a package as an older version made it
+    try:
+        out = qfield.package_for_qfield(prj, os.path.join(folder, "out"))
+    finally:
+        merge3.set_enabled("qfield", True)
+    with open(os.path.join(out, qfield.MANIFEST), encoding="utf-8") as fh:
+        manifest = json.load(fh)
+    check(bool(manifest.get("ticket")) == ticketed, "a ticket is made with the package" if ticketed else
+          "the previous way makes no ticket")
     return out
 
 
