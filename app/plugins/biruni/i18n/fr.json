@@ -13522,5 +13522,6 @@
  "{feature}: in the copy it is on another row (cut and pasted, or a pasted copy whose original was deleted). Is it still the same feature?": "{feature} : dans la copie, il est sur une autre ligne (coupé-collé, ou copie collée dont l'original a été supprimé). Est-ce toujours la même entité ?",
  "It is the same: take the change": "C'est la même : prendre la modification",
  "It is a new feature: add it": "C'est une nouvelle entité : l'ajouter",
- "The same feature, or a pasted copy?": "La même entité, ou une copie collée ?"
+ "The same feature, or a pasted copy?": "La même entité, ou une copie collée ?",
+ "Bring the feature back": "Rétablir l'entité"
 }

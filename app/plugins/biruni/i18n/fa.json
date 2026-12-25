@@ -13522,5 +13522,6 @@
  "{feature}: in the copy it is on another row (cut and pasted, or a pasted copy whose original was deleted). Is it still the same feature?": "{feature}: در نسخه در ردیف دیگری است (بریده و چسبانده شده، یا رونوشتی که اصل آن حذف شده). آیا همان عارضه است؟",
  "It is the same: take the change": "همان است: تغییر را بپذیر",
  "It is a new feature: add it": "عارضه‌ای تازه است: اضافه کن",
- "The same feature, or a pasted copy?": "همان عارضه یا رونوشت چسبانده‌شده؟"
+ "The same feature, or a pasted copy?": "همان عارضه یا رونوشت چسبانده‌شده؟",
+ "Bring the feature back": "بازگرداندن عارضه"
 }

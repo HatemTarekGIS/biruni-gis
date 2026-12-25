@@ -278,7 +278,7 @@ def question(row, names=None, schema=None):
     elif kind == model.GONE_HERE:
         title = tr("{feature} was deleted here and changed in the copy.").format(feature=feature)
         lines = changes(row.base, row.theirs, names, schema) if isinstance(row.base, model.State) else []
-        choices = _choices(row, tr("Bring it back"), tr("Leave it deleted"))
+        choices = _choices(row, tr("Bring the feature back"), tr("Leave it deleted"))
     elif kind in (model.FOUND_BY_LOOK, model.UNSURE) and state:
         if kind == model.FOUND_BY_LOOK:
             title = tr("{feature}: its id was not in the copy; it was found by its shape or its values.").format(

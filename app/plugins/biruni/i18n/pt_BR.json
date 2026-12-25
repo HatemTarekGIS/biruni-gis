@@ -13522,5 +13522,6 @@
  "{feature}: in the copy it is on another row (cut and pasted, or a pasted copy whose original was deleted). Is it still the same feature?": "{feature}: na cópia ela está em outra linha (recortada e colada, ou uma cópia colada cujo original foi excluído). Ainda é a mesma feição?",
  "It is the same: take the change": "É a mesma: aceitar a mudança",
  "It is a new feature: add it": "É uma feição nova: adicionar",
- "The same feature, or a pasted copy?": "A mesma feição ou uma cópia colada?"
+ "The same feature, or a pasted copy?": "A mesma feição ou uma cópia colada?",
+ "Bring the feature back": "Recuperar a feição"
 }

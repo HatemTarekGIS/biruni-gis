@@ -13522,5 +13522,6 @@
  "{feature}: in the copy it is on another row (cut and pasted, or a pasted copy whose original was deleted). Is it still the same feature?": "{feature}: en la copia está en otra fila (cortado y pegado, o una copia pegada cuyo original se eliminó). ¿Sigue siendo el mismo elemento?",
  "It is the same: take the change": "Es el mismo: tomar el cambio",
  "It is a new feature: add it": "Es un elemento nuevo: añadirlo",
- "The same feature, or a pasted copy?": "¿El mismo elemento o una copia pegada?"
+ "The same feature, or a pasted copy?": "¿El mismo elemento o una copia pegada?",
+ "Bring the feature back": "Recuperar la entidad"
 }
