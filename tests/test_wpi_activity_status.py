@@ -9,8 +9,10 @@ from unittest import mock
 from sharing_testlib import check, finish
 
 from qgis.core import QgsSettings
+from qgis.gui import QgsMessageBar
+from qgis.PyQt.QtWidgets import QMainWindow, QPushButton
 
-from biruni import activity
+from biruni import activity, sharing_ui
 from biruni.sharing_ui import status
 from biruni.sharing_ui.model import Item
 from biruni.statusbar import feed
@@ -54,4 +56,22 @@ with mock.patch.object(feed, "publish", side_effect=lambda k, v: published.appen
     check(published[-1:] == [("shared", {"count": 2})], "only what is open or online is counted: %s" % published[-1:])
     status.publish([item("paused", 3), item("file", 4)])
     check(published[-1][0] == "shared" and published[-1][1] is None, "nothing open: the segment is cleared")
+
+
+# ---- the one-time word about the three doors ------------------------------------------------------------------------------
+bar, rebuilt = QgsMessageBar(), []
+plugin = SimpleNamespace(mw=QMainWindow(), iface=SimpleNamespace(messageBar=lambda: bar),
+                         rebuild_sharing_ribbon=lambda: rebuilt.append(True))
+counter = status.Counter(plugin)
+counter.offer_old_buttons()
+check(not bar.items(), "a fresh profile is told nothing")
+QgsSettings().setValue(status.USED, '{"field_photos": 3}')
+counter.offer_old_buttons()
+check(len(bar.items()) == 1, "who used the ribbon before is told once")
+button = bar.items()[0].findChild(QPushButton)
+counter.offer_old_buttons()
+check(len(bar.items()) == 1, "and only once")
+button.click()
+check(sharing_ui.ribbon_mode() == "classic" and rebuilt == [True], "its button brings the old buttons back")
+counter.close()
 finish()
