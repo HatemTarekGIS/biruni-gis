@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 
 from sharing_testlib import HERE, WORK, Settings, check, finish
 
@@ -151,4 +152,37 @@ open(name, "w").close()
 os.utime(name, (1, 1))
 lg.Ledger().add(line(path="after-crash"))
 check(not os.path.exists(name), "a lock left by a crash is removed")
+# ---- a profile nothing was ever saved in: its folder does not exist yet, and both start at the same moment -------------
+FRESH = r'''
+import os, sys, time
+sys.path.insert(0, sys.argv[1])
+from qgis.core import QgsApplication
+app = QgsApplication([], False); app.initQgis()
+from qgis.PyQt.QtCore import QCoreApplication
+QCoreApplication.setOrganizationName("fresh"); QCoreApplication.setApplicationName("fresh")
+from biruni.sharing_ui import ledger
+held = []
+enter = ledger._Lock.__enter__
+def counting(self):
+    enter(self); held.append(self.held); return self
+ledger._Lock.__enter__ = counting
+while time.time() < float(sys.argv[4]):
+    pass
+for i in range(int(sys.argv[3])):
+    ledger.Ledger().add({"kind": "web_map", "title": "t", "path": "D:\\%s\\%d.html" % (sys.argv[2], i)})
+print(held.count(False), len(ledger.Ledger().lines()), flush=True)
+os._exit(0)
+'''
+fresh = os.path.join(WORK, "fresh.py")
+open(fresh, "w", encoding="utf-8").write(FRESH)
+env = dict(os.environ, QGIS_CUSTOM_CONFIG_PATH=os.path.join(WORK, "never-used"))
+start = str(time.time() + 10)
+PY = sys.executable if os.path.basename(sys.executable).lower().startswith("python") else "python"
+procs = [subprocess.Popen([PY, fresh, plugins, name, str(N), start], env=env, stdout=subprocess.PIPE, text=True)
+         for name in "AB"]
+outs = [p.communicate(timeout=200)[0].split() for p in procs]
+check(all(o and o[0] == "0" for o in outs), f"every write of a first run was locked: {outs}")
+last = subprocess.run([PY, fresh, plugins, "C", "0", "0"], env=env, stdout=subprocess.PIPE, text=True, timeout=200).stdout
+check(last.split()[1:] == [str(2 * N)], f"first run, two windows: {last.split()} kept")
+
 finish()

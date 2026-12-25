@@ -80,6 +80,11 @@ class _Lock:
         self.held = False
 
     def __enter__(self):
+        if self.path:       # a profile written for the first time has no folder yet
+            try:
+                os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
+            except OSError:
+                pass
         end = time.monotonic() + _LOCK_WAIT
         while self.path and time.monotonic() < end:
             try:
