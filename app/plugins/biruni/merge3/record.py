@@ -98,6 +98,14 @@ def _row_out(row):
             row.note, row.who, row.when, list(row.choices)]
 
 
+class Kept:
+    """What ``write`` needs of a plan, taken before the plan is closed (a layer is saved later)."""
+
+    def __init__(self, plan):
+        self.counts = dict(plan.counts)
+        self.asked = decisions(plan)
+
+
 def write(target, run, plan, applied, patch=None, written=None):
     """-> run_id. ``patch``: what was written (default: plan.patch()); ``written``: the keys that really are in the
     saved data (None: all of the patch)."""
@@ -116,7 +124,7 @@ def write(target, run, plan, applied, patch=None, written=None):
     for key, fid, before in patch.dels:
         if keep(key):
             items.append((run_id, "del", spool.dumps(key), fid, None, spool.dumps([before, None]), None))
-    for qid, key, choice, row in decisions(plan):
+    for qid, key, choice, row in (plan.asked if isinstance(plan, Kept) else decisions(plan)):
         items.append((run_id, "question", spool.dumps(key), None, qid, spool.dumps(_row_out(row)), choice))
     counts = {"add": sum(1 for i in items if i[1] == "add"), "change": sum(1 for i in items if i[1] == "set"),
               "delete": sum(1 for i in items if i[1] == "del")}

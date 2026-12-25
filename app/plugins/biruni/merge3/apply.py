@@ -350,8 +350,8 @@ class LayerTable:
                  QMetaType.Type.QByteArray: model.BLOB}
         fields, self.index = [], {}
         for i, f in enumerate(layer.fields()):
-            if i in pk or f.name().lower() in skip or layer.fields().fieldOrigin(i).name != "OriginProvider" \
-                    and layer.fields().fieldOrigin(i).name != "OriginEdit":
+            origin = layer.fields().fieldOrigin(i).name.replace("Origin", "")    # joins and formulas are not ours
+            if i in pk or f.name().lower() in skip or origin not in ("Provider", "Edit"):
                 continue
             kind = kinds.get(QMetaType.Type(f.type()), model.TEXT)
             allowed = None

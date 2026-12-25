@@ -448,10 +448,11 @@ class CopySource(plan.Source):
         for key, n in self.born.items():
             copy_fid, row = self.row(n)
             image = State(row.g, {k: v for k, v in row.a.items() if k in copied})
-            if key in born_ids:
+            if key in born_ids:                   # uid None: the caller fills it in once the row is saved
                 uid, fid = born_ids[key]
                 theirs = self._states_born(key)[2]
-                out.append((table_n, uid, fid, copy_fid, False, True, image, base_of(theirs, uid)))
+                out.append((table_n, ("pending", key) if uid is None else uid, fid, copy_fid, False, True, image,
+                            base_of(theirs, uid)))
             else:
                 out.append((table_n, f"~{uuid.uuid4().hex}", None, copy_fid, False, True, image, None))
         return out

@@ -369,6 +369,9 @@ class OldSource(copies.CopySource):
                 e.digest = None if image is None else values.digest(image, cols)
         return super()._match(loose)
 
+    def _base_old(self, key, ours):
+        return None if self.two_sided or ours is None else ours.copy()
+
     def states(self, keys):
         out = {}
         for key in keys:
@@ -389,7 +392,7 @@ class OldSource(copies.CopySource):
                         copy_fid, row = self.row(n)
                         image = self.image(key, row, ours)
                         theirs, problems, moved, _lost = self._lift(key, image, row, ours, copy_fid)
-            base = None if self.two_sided else (None if ours is None else ours.copy())
+            base = self._base_old(key, ours)
             if ours is None and theirs is not None:
                 base = State(None, {})                 # deleted here: asked about, never added back by itself
             who, when, hint = self._who(key) if self._who is not None else ("", "", "")
