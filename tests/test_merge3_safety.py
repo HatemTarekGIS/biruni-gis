@@ -148,6 +148,18 @@ def old_copies():
     check(_values(p, "n").count(2) == 1, f"and again after its undo ({_values(p, 'n')})")
 
 
+def undo_already_back():
+    """Nothing left to write: the window can still finish the undo, and the copy offers the feature again."""
+    prj, lyr, out = project("gone", "Point", PTS[:4])
+    field(out, "gone", add("POINT(500099 2700000)", name="born", n=50))
+    bring(prj, out)
+    office(lyr, delete(50))
+    plan = undo(prj, lyr)
+    check(plan.settles and state_of(prj).undone, "an add already removed is settled")
+    totals, _o = bring(prj, out)
+    check(totals["added"] == 1, "and after the undo it may come again")
+
+
 # -- finding 4: what was born in the copy is remembered whatever its values became ---------------------------------
 def _again(prj, lyr, out, n, label):
     totals, _o = bring(prj, out)
@@ -438,7 +450,7 @@ def failed_apply_keeps_backups():
 
 
 if __name__ == "__main__":
-    for part in (undo_renumbered, undo_after_more_work, undo_twins, old_copies, born_rounded, born_default_on_update, born_corrected,
+    for part in (undo_renumbered, undo_after_more_work, undo_twins, undo_already_back, old_copies, born_rounded, born_default_on_update, born_corrected,
                  born_discarded, twice_before_save, undo_kept, undo_exact, record_fails, failed_apply_keeps_backups):
         section(part)
     done()

@@ -493,6 +493,7 @@ def undo_plan(target, run_id, spool_dir):
     out.undo_now = {k: source.now.get(f) if f is not None else None for k, (f, _b, _a) in items.items()}
     for key, (kind, before, after) in back.items():
         out.undo_now[key] = None if kind == "add" else before
+    out.settles = bool(undo_back(out, {}))
     out.restore_fids = restore
     out.notes = [(why, dict(vals, name=name)) for name, (why, vals) in blocked[:5]]
     if len(blocked) > 5:
