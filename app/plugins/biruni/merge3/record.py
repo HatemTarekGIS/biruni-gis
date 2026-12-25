@@ -381,7 +381,21 @@ def _gone_column(main, kind, before, after):
     return next((n for n in cols if n not in main.names), "")
 
 
-def _locate(main, fid_of, stable, table, finder, kind, key, fid, before, after, meta):
+def _alike(main, rows):
+    """{digest of a state the run left: (how many of its items left it, how many of them are still to be undone,
+    True when they all were alike before it too)}. ``rows``: (kind, before, after, still to be undone)."""
+    out = {}
+    for kind, before, after, waiting in rows:
+        if after is None:
+            continue
+        d = identity.digest(after, main.names)
+        was = None if before is None else identity.digest(before, main.names)
+        total, left, befores = out.get(d, (0, 0, set()))
+        out[d] = (total + 1, left + waiting, befores | {(kind, was)})
+    return {d: (total, left, len(befores) == 1) for d, (total, left, befores) in out.items()}
+
+
+def _locate(main, fid_of, stable, table, finder, kind, key, fid, before, after, meta, alike):
     """-> (fid, "" | "back" | why it cannot be undone). fid -1: the row is not there."""
     column = _gone_column(main, kind, before, after)
     if column:
@@ -407,7 +421,9 @@ def _locate(main, fid_of, stable, table, finder, kind, key, fid, before, after, 
             return found[0], "back"
         return -1, ""
     found = finder.find(after)
-    if found and len(found) == meta.get("m", 1):
+    total, left, same = alike.get(identity.digest(after, main.names), (1, 1, True))
+    # every row that looks like this one was made by this run, and every one of them is still here
+    if same and len(found) == left and meta.get("m", 1) <= total:
         taken_fid = finder.take(found, fid)
         if taken_fid is not None:
             return taken_fid, ""
@@ -432,14 +448,17 @@ def undo_plan(target, run_id, spool_dir):
         if head is None:
             raise ValueError("no such run")
         road, table, ticket_id, source_name = head
-        rows = con.execute("SELECT kind, key, fid, data FROM diwan_merge_items WHERE run_id=? AND kind<>'question' "
-                           "AND decided IS NULL ORDER BY n", (run_id,)).fetchall()
+        every = con.execute("SELECT kind, key, fid, data, decided FROM diwan_merge_items WHERE run_id=? AND "
+                            "kind<>'question' ORDER BY n", (run_id,)).fetchall()
+        rows = [r[:4] for r in every if r[4] is None]
     finally:
         con.close()
     main, fid_of, diwan, stable = _main_of(target, road, table)
     items, kinds, restore, blocked, back, columns = {}, {}, {}, [], {}, []
     finder = _Finder(main)
     try:
+        alike = {} if stable else _alike(main, [(kind, spool.loads(data)[0], spool.loads(data)[1], decided is None)
+                                                for kind, _k, _f, data, decided in every])
         for kind, key, fid, data in rows:
             key = _key(spool.loads(key))
             stored = spool.loads(data)
@@ -451,7 +470,8 @@ def undo_plan(target, run_id, spool_dir):
                 if new:                                 # a column the run added: its values go, it stays
                     before = model.State(before.g, dict(before.a, **{n: None for n in new}))
                     columns += [n for n in new if n not in columns]
-            found, why = _locate(main, fid_of, stable, table, finder, kind, key, fid, before, after, meta)
+            found, why = _locate(main, fid_of, stable, table, finder, kind, key, fid, before, after, meta,
+                                alike)
             label = copies.label_of(before or after, main.names) or str(key)[:8]
             if why == "back":
                 back[key] = (kind, before, after)
@@ -460,7 +480,7 @@ def undo_plan(target, run_id, spool_dir):
             else:
                 items[key] = (found, before, after)
                 kinds[key] = kind
-                if kind == "del" and fid is not None and fid >= 0:
+                if kind == "del" and stable and fid is not None and fid >= 0:
                     restore[key] = fid
         source = UndoSource(main, items, source_name)
         out = planning.build(source, spool_dir)

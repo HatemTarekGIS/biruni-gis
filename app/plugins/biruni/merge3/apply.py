@@ -759,31 +759,26 @@ class _Pending:
         main = LayerTable(self.layer)
         columns = self._columns(main)
         born = {k: self.final[t] for k, t in self.temps.items() if t in self.final}
-        fids = [fid for _k, fid, *_ in self.patch.sets] + [fid for _k, fid, _b in self.patch.dels]
-        now = main.get(fids + list(born.values()))
         out = {"born": born, "stored": {}, "taken": set(born), "vanished": [], "mine": {}, "meta": {}}
+        changed = []                                # (key, row number it had) of the changes that are in the data
         for k, fid, before, after, cols in self.patch.sets:
-            state = None if fid in self.removed else now.get(fid)
-            if state is None:
-                if fid in self.removed:
-                    out["taken"].add(k)
-                    out["vanished"].append(k)
-                continue
-            moved = before.g != after.g
-            if (moved and state.g != before.g) or any(
-                    not values.same(state.a.get(n), before.a.get(n), model.TEXT, 0) for n in cols):
+            if fid in self.removed:
                 out["taken"].add(k)
-                out["stored"][k] = state
+                out["vanished"].append(k)
+                continue
+            was = self.buffer.get(k)                # as the user saved it
+            if was is None or (not any(not values.same(was.a.get(n), before.a.get(n), model.TEXT, 0) for n in cols)
+                               and (before.g == after.g or was.g == before.g)):
+                continue
+            out["taken"].add(k)
+            changed.append((k, fid))
         out["taken"] |= {k for k, fid, _b in self.patch.dels if fid in self.removed}
-        for k, fid in born.items():
-            if fid in now:
-                out["stored"][k] = now[fid]
+        out["stored"] = self._read_back(main, columns, changed + list(born.items()))
         written = {k: (after, cols, after.g != before.g) for k, _f, before, after, cols in self.patch.sets}
         written.update({k: (after, list(after.a), True) for k, after in self.patch.adds})
-        compared = [c for c in columns]
+        names = {n for n, _l, _p in columns}
         for k, state in self.buffer.items():
             after, cols, moved = written[k]
-            names = {n for n, _l, _p in compared}
             mine = [n for n in cols if n in names and n not in main.pk and n in state.a
                     and not values.same(state.a[n], after.a.get(n), model.TEXT, 1e-12)
                     and not (values.empty(after.a.get(n)) and k in born)]
@@ -794,6 +789,29 @@ class _Pending:
                 out["mine"][k] = mine
         if not _stable(self.layer):
             self._count_twins(main, out)
+        return out
+
+    def _read_back(self, main, columns, wanted):
+        """{key: the row as it was stored} of ``wanted`` = [(key, row number)]. Where numbers move (a GeoJSON file
+        answers by the new ones while the save is still being told about) a row is taken only when it holds what
+        was saved."""
+        if _stable(self.layer):
+            now = main.get([fid for _k, fid in wanted])
+            return {k: now[fid] for k, fid in wanted if fid in now}
+        rows = list(main.rows())
+        texts = {}
+        for fid, state in rows:
+            texts.setdefault(identity.like(state, columns), []).append((fid, state))
+        out, used = {}, set()
+        for key, fid in wanted:
+            state = self.buffer.get(key)
+            if state is None:
+                continue
+            free = [(f, s) for f, s in texts.get(identity.like(state, columns), ()) if f not in used]
+            if free:
+                f, s = next(((f, s) for f, s in free if f == fid), free[0])
+                used.add(f)
+                out[key] = s
         return out
 
     def _count_twins(self, main, out):

@@ -36,7 +36,7 @@ def project(name, kind, wkts, fields="name:string(20)&field=n:integer", values=N
         mem.dataProvider().addFeatures([f])
     path = os.path.join(folder, f"{name}.{ext}")
     opts = QgsVectorFileWriter.SaveVectorOptions()
-    opts.driverName = "GPKG" if ext == "gpkg" else "ESRI Shapefile"
+    opts.driverName = {"gpkg": "GPKG", "geojson": "GeoJSON"}.get(ext, "ESRI Shapefile")
     opts.layerName = name
     QgsVectorFileWriter.writeAsVectorFormatV3(mem, path, QgsProject.instance().transformContext(), opts)
     prj = QgsProject()

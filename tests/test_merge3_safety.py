@@ -5,12 +5,13 @@ not restore exactly, and a record that fails after the data was written.
 Run:  engine\bin\python-qgis.bat tests\test_merge3_safety.py
 """
 import glob
+import json
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from merge3_roads import check, diwan_file, done, edit_copy, section, work  # noqa: E402
-from test_merge3_qfield_road import PTS, add, bring, change, field, office, project  # noqa: E402
+from test_merge3_qfield_road import PTS, add, bring, change, field, office, package, project  # noqa: E402
 
 from osgeo import gdal, ogr  # noqa: E402
 from qgis.core import QgsDefaultValue, QgsProject  # noqa: E402
@@ -55,7 +56,7 @@ def state_of(prj, i=-1):
 
 # -- finding 1: undo on layers whose row numbers move ----------------------------------------------------------------
 def undo_renumbered():
-    for ext in ("shp", "gpkg"):
+    for ext in ("shp", "geojson", "gpkg"):
         prj, lyr, out = project(f"un{ext}", "Point", PTS[:6], fields="name:string(20)&field=n:integer&field=st:string(10)",
                                 values=[[f"P{i}", i, "todo"] for i in range(1, 7)], ext=ext)
         name = f"un{ext}"
@@ -88,6 +89,63 @@ def undo_after_more_work():
     undo(prj, lyr)
     check(table(lyr, "n", "name") == [(2, "P2"), (3, "P3"), (4, "P4")] and state_of(prj).undone,
           f"a partly done undo is finished later ({table(lyr, 'n', 'name')})")
+
+
+def undo_twins():
+    """Two features that nothing tells apart: the undo of one of them writes neither."""
+    prj, lyr, out = project("twin", "Point", [PTS[0], PTS[1], PTS[1]], ext="shp", values=[["a", 1], ["b", 2], ["b", 3]])
+    office(lyr, change(3, "n", 2), change(2, "name", "c"))
+    out = _resend(prj, "twin")
+    field(out, "twin", change_name("c", "b"))
+    bring(prj, out)
+    before = table(lyr, "n", "name")
+    office(lyr, change_name("a", "z"))
+    undo(prj, lyr)
+    got = table(lyr, "n", "name")
+    check(before == [(1, "a"), (2, "b"), (2, "b")] and got == [(1, "z"), (2, "b"), (2, "b")],
+          f"rows that look alike are not guessed between ({before} -> {got})")
+
+
+def change_name(was, to):
+    def fn(lyr):
+        f = next(x for x in lyr.getFeatures() if x["name"] == was)
+        lyr.changeAttributeValue(f.id(), lyr.fields().indexOf("name"), to)
+    return fn
+
+
+def _resend(prj, name):
+    return package(prj, os.path.join(work, name + "_again"))
+
+
+def old_copies():
+    """A copy made before tickets: what was taken in from it is not taken twice."""
+    for ext in ("gpkg", "shp"):
+        name = f"old{ext}"
+        prj, lyr, out = project(name, "Point", PTS[:4], ticketed=False, ext=ext)
+        field(out, name, add("POINT(500099 2700000)", name="born", n=50))
+        bring(prj, out)
+        _again(prj, lyr, out, 50, f"an older package ({ext})")
+    p = diwan_file("olddw", ogr.wkbPoint, [("POINT(500000 2700000)", {"n": 1})], (("n", ogr.OFTInteger),))
+    c = os.path.join(work, "olddw_copy.gpkg")
+    diwan_road.export(p, "t", c)
+    from biruni.diwan.store import SIDE
+
+    side = json.load(open(c + SIDE, encoding="utf-8"))
+    side.pop("ticket", None)
+    json.dump(side, open(c + SIDE, "w", encoding="utf-8"))
+
+    def born(lyr):
+        f = ogr.Feature(lyr.GetLayerDefn())
+        f.SetField("n", 2)
+        f.SetGeometry(ogr.CreateGeometryFromWkt("POINT(500099 2700000)"))
+        lyr.CreateFeature(f)
+    edit_copy(c, born)
+    a = _diwan(p, c)
+    _diwan(p, c)
+    check(_values(p, "n").count(2) == 1, f"an older Diwan copy brought twice ({_values(p, 'n')})")
+    _diwan_undo(p, a.run_id)
+    _diwan(p, c)
+    check(_values(p, "n").count(2) == 1, f"and again after its undo ({_values(p, 'n')})")
 
 
 # -- finding 4: what was born in the copy is remembered whatever its values became ---------------------------------
@@ -380,7 +438,7 @@ def failed_apply_keeps_backups():
 
 
 if __name__ == "__main__":
-    for part in (undo_renumbered, undo_after_more_work, born_rounded, born_default_on_update, born_corrected,
+    for part in (undo_renumbered, undo_after_more_work, undo_twins, old_copies, born_rounded, born_default_on_update, born_corrected,
                  born_discarded, twice_before_save, undo_kept, undo_exact, record_fails, failed_apply_keeps_backups):
         section(part)
     done()

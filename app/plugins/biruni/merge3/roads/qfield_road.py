@@ -160,7 +160,8 @@ def plan_return(project, returned, spool_dir, feedback=None):
                 continue
             if target.readOnly():
                 raise Refused("The layer {layer} is read only. Nothing was changed.", layer=target.name())
-            plan = _plan_layer(target, item, made, gpkg, spool_dir, feedback, links.get(item["name"], []), copy_id)
+            taken = record.taken(project.fileName(), copy_id)
+            plan = _plan_layer(target, item, made, gpkg, spool_dir, feedback, links.get(item["name"], []), taken)
             plan.copy_id = copy_id
             if target.id() in repaired:
                 plan.notes.append(("The record of an earlier return could not be written then; it is written now.", {}))
@@ -309,7 +310,7 @@ class OldSource(diwan_road.OldSource):
     """A package without a ticket: two fingerprints per feature (the copy and the office, at export)."""
 
     def __init__(self, known, **spec):
-        super().__init__(False, None, False, **spec)
+        super().__init__(False, None, False, **spec)          # (``taken`` goes on with the rest)
         self.known = known
 
     def _office_unchanged(self, key, ours):
@@ -357,7 +358,7 @@ def _old_hash(state, names, qfield):
     return h.hexdigest()
 
 
-def _plan_layer(target, item, made, gpkg, spool_dir, feedback, links, copy_id=""):
+def _plan_layer(target, item, made, gpkg, spool_dir, feedback, links, taken=None):
     from ...share import qfield
     from .. import plan as planning
     from ..ticket import Entry
@@ -469,7 +470,7 @@ def _plan_layer(target, item, made, gpkg, spool_dir, feedback, links, copy_id=""
         for u, e in entries.items():
             fid = found.get(u)
             e.main_hash = hashes.get(fid) if fid is not None and office_old.get(fid) == item["features"][u][1] else b""
-        source = OldSource(item["features"], **spec)
+        source = OldSource(item["features"], taken=taken, **spec)
     try:
         out = planning.build(source, spool_dir, feedback)
     except BaseException:
