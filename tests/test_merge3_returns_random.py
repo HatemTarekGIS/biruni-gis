@@ -117,7 +117,7 @@ class World:
                 self.ident[new] = self.ident.get(slot, slot)
             elif act == "delete" and len(self.deleted_there) < 2 and slot in self.sent \
                     and self.there[slot] == self.agreed.get(slot) and (slot, "*") not in self.waiting \
-                    and slot not in {self.ident[b] for b in self.born}:   # pasted, then deleted: asked (see waiting)
+                    and self.ident.get(slot, slot) not in {self.ident[b] for b in self.born}:   # pasted+deleted: asked
                 # only a row the colleague never changed: its deletion is then judged by what happened here
                 self.in_file(self.copy, slot, lambda lyr, f: lyr.DeleteFeature(f.GetFID()))
                 del self.there[slot]
