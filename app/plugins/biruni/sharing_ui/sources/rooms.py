@@ -60,7 +60,7 @@ class RoomsSource(Source):
         if folder:
             more.append(("open_sharing", tr("Open the folder's sharing")))
         who = tr("This computer holds the room.") if host else tr("You are a member of this room.")
-        shared = tr("The folder is shared in Google Drive; only you can unshare it there.") if folder else ""
+        shared = tr("The folder is still shared in Google Drive; only you can unshare it there.") if folder else ""
         return [Item(key="rooms:current", source=self.name, kind="room",
                      title=str(node.store.get("room_name", "") or tr("Team room")),
                      project=QgsProject.instance().fileName(), who_can="members", reach="open", stop="leave",
