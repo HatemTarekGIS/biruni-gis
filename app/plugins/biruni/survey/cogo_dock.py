@@ -30,7 +30,7 @@ def panel_qss(t):
 #BiruniCogo QPushButton#CogoPrimary {{ background: {t['accent']}; color: {t['accent_text']}; border: none;
     border-radius: 6px; padding: 7px 14px; font-weight: 600; }}
 #BiruniCogo QPushButton#CogoPrimary:hover {{ background: {t['accent_hover']}; }}
-#BiruniCogo QPushButton#CogoPrimary:disabled {{ background: {t['mid']}; }}
+#BiruniCogo QPushButton#CogoPrimary:disabled {{ background: {t['mid']}; color: {t['text_disabled']}; }}
 """
 
 

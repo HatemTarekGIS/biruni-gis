@@ -91,10 +91,12 @@ class DataTree(QTreeWidget):
         self.setIconSize(QSize(18, 18))
         self.setAllColumnsShowFocus(True)
         h = self.header()
-        h.setStretchLastSection(True)
-        h.setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
-        h.resizeSection(0, 240)
-        h.resizeSection(1, 110)
+        # the name takes what is left: with fixed widths the details were cut off and the list scrolled sideways
+        h.setStretchLastSection(False)
+        h.setMinimumSectionSize(48)
+        h.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        h.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        h.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
 
     def mimeTypes(self):  # noqa: N802
         return ["application/x-vnd.qgis.qgis.uri", "text/uri-list"]
@@ -253,7 +255,7 @@ class Browser(QWidget):
             f.setPointSizeF(max(7.0, f.pointSizeF() - 0.5))
             head.setFont(f)
             for label, path, ic in rows:
-                it = QListWidgetItem(icons.icon(ic, t["accent"] if ic != "history" else t["icon"]), label,
+                it = QListWidgetItem(icons.icon(ic, t["accent"] if ic != "history" else t["icon"], soft=True), label,
                                      self.places)
                 it.setData(ROLE, path)
                 it.setToolTip(path if path != RECENT_PLACE else label)
@@ -419,7 +421,7 @@ class Browser(QWidget):
         self.rows[rid] = {"type": kind_of_row, "path": path, "item": item, "loaded": False, "unreadable": False}
         row = QTreeWidgetItem([name, kind_text, details])
         row.setData(0, ROLE, rid)
-        row.setIcon(0, icons.icon(icon, colour))
+        row.setIcon(0, icons.icon(icon, colour, soft=True))
         row.setToolTip(0, path)
         flags = row.flags()
         if kind_of_row in ("file", "container", "layer"):
@@ -554,12 +556,12 @@ class Browser(QWidget):
             self.known[(it["provider"], it["uri"])] = it
             row.setText(1, kind_name(it["kind"]))
             row.setText(2, short_details(it))
-            row.setIcon(0, icons.icon(icon_name(it["kind"]), tint(it["kind"], dark)))
+            row.setIcon(0, icons.icon(icon_name(it["kind"]), tint(it["kind"], dark), soft=True))
             return
         # several layers in one file (a KML with folders, a DXF of points and lines …): a container
         d["type"] = "container"
         d["loaded"] = True
-        row.setIcon(0, icons.icon("database", tint("project", dark)))
+        row.setIcon(0, icons.icon("database", tint("project", dark), soft=True))
         row.setChildIndicatorPolicy(QTreeWidgetItem.ChildIndicatorPolicy.ShowIndicator)
         self._layer_rows(row, readable)
         row.setText(2, tr("{n} layers").format(n=format_number(len(readable), 0)))

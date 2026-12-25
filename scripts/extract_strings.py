@@ -1,7 +1,7 @@
 """List every user-visible English string of the Biruni plugin and report which
 ones are missing from a translation file.
 
-Collected: tr("…") calls, ribbon tab/group titles, command labels, algorithm
+Collected: tr("…") calls, ribbon tab/group titles, command labels and tips, algorithm
 NAME/GROUP/HELP attributes, option tables (ORDERS, FORMATS, *_UNITS) and the
 toolbox catalogue (CATEGORIES titles, COMMANDS label/help, LABELS).
 
@@ -84,6 +84,7 @@ for dirpath, dirs, files in os.walk(plugin):
                 strings.add(const(args[1]))
             elif fname == "_c" and len(args) >= 2 and const(args[1]):
                 strings.add(const(args[1]))
+                strings.update(const(k.value) for k in node.keywords if k.arg == "tip" and const(k.value))
             elif fname == "Intent" and len(args) >= 4:  # map_studio purposes: label and help text
                 strings.update(s for s in (const(args[1]), const(args[3])) if s)
 

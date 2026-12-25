@@ -107,7 +107,8 @@ class StudioDialog(QDialog):
         for k, iid in enumerate(intents.ORDER):
             intent = intents.get(iid)
             b = QToolButton()
-            b.setText(tr(intent.label))
+            # the size in parentheses on a line of its own: on one line the card elided the middle of the name
+            b.setText(tr(intent.label).replace(" (", "\n(", 1))
             b.setToolTip(tr(intent.help))
             try:
                 b.setIcon(icons.icon(intent.icon, _tokens(self.plugin)["accent"]))
@@ -116,7 +117,7 @@ class StudioDialog(QDialog):
             b.setIconSize(QSize(34, 34))
             b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
             b.setCheckable(True)
-            b.setMinimumSize(150, 86)
+            b.setMinimumSize(150, 100)
             b.clicked.connect(lambda _=False, i=iid: self.choose(i, advance=True))
             grid.addWidget(b, k // 4, k % 4)
             self.cards[iid] = b

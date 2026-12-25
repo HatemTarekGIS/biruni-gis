@@ -21,6 +21,7 @@ from ..ui_kit import tokens as tk
 from ..version import APP_NAME
 from . import model, travel
 from ..safe_text import shown as safe_shown
+from ..widgets import fit_rail
 
 ROLE = Qt.ItemDataRole.UserRole
 REF = ROLE + 1
@@ -1436,7 +1437,6 @@ class CharterWindow(QDialog):
         self.sections = QListWidget()
         self.sections.setObjectName("Sections")
         self.sections.setIconSize(QSize(20, 20))
-        self.sections.setFixedWidth(220)
         self.stack = QStackedWidget()
         self.pages = {}
         for cls in (FieldsPage, ListsPage, KindsPage, RulesPage, LinksPage, LearnPage, HealthPage, SharePage, LogPage):
@@ -1490,7 +1490,8 @@ class CharterWindow(QDialog):
         self.setStyleSheet(charter_qss(t))
         for i, (_key, _label, icon) in enumerate(section_names()):
             if icons.exists(icon):
-                self.sections.item(i).setIcon(icons.icon(icon, t["icon"]))
+                self.sections.item(i).setIcon(icons.icon(icon, t["icon"], soft=True))
+        fit_rail(self.sections, 220)
         if icons.exists("heart-rate-monitor"):
             self.badge.setIcon(icons.icon("heart-rate-monitor", t["icon"]))
         self._show_badge()
