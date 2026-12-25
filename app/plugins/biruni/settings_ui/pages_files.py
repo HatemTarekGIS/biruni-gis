@@ -1,9 +1,9 @@
 """The page «الملفات والحفظ», id "files" (lane C)."""
-from qgis.core import Qgis, QgsProject, QgsSettings
+from qgis.core import QgsSettings
 
 from .. import autosave
 from ..i18n import tr
-from . import model, page_common as common, store
+from . import model, page_common as common, project_rows, store
 
 PAGE = "files"
 HISTORY_KEY = "biruni/history/enabled"      # history.ENABLED_KEY
@@ -18,15 +18,6 @@ def _set_activity(on):
     from ..activity import ActivityLogger
 
     ActivityLogger.set_enabled(on)
-
-
-def _project_paths():
-    return "relative" if QgsProject.instance().filePathStorage() == Qgis.FilePathType.Relative else "full"
-
-
-def _set_project_paths(value):
-    kind = Qgis.FilePathType.Relative if value == "relative" else Qgis.FilePathType.Absolute
-    QgsProject.instance().setFilePathStorage(kind)
 
 
 def _backup(plug, parent):
@@ -48,11 +39,6 @@ _new_paths = model.Row(
     portable=True, effect=model.NEXT_PROJECT)
 
 
-def _new_paths_default():
-    value = _new_paths.store.read()
-    return value.value
-
-
 PAGES = (model.Page(PAGE, tr("Files and saving"), "device-floppy", rows=(
     model.Row("files.autosave", PAGE, _SAVE, model.PC, model.INT, tr("Automatic save every"),
               tr("A recovery copy beside the project. 0 turns it off."), words=tr("autosave; recovery; crash"),
@@ -69,7 +55,8 @@ PAGES = (model.Page(PAGE, tr("Files and saving"), "device-floppy", rows=(
     model.Row("files.project_paths", PAGE, _PATH_GROUP, model.PROJECT, model.CHOICE,
               tr("File paths in this project"), tr("Takes effect when the project is next saved."),
               words=tr("relative; absolute; path"), choices=_PATHS,
-              store=store.project(_project_paths, _set_project_paths, _new_paths_default),
+              store=project_rows.store(project_rows.file_paths, project_rows.set_file_paths,
+                                       project_rows.twin_value("files.new_paths")),
               twin="files.new_paths", effect=model.NEXT_USE, available=common.project_writable),
     common.door("files.backup", PAGE, tr("Backup"), tr("Second copy and backup"),
                 tr("Keep a second copy of the work on another disk or cloud folder."), _backup,

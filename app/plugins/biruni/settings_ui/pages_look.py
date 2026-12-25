@@ -1,11 +1,11 @@
 """The page «شكل الخريطة والطباعة», id "look" (lane C)."""
-from qgis.core import QgsApplication, QgsProject, QgsSettings
+from qgis.core import QgsApplication, QgsSettings
 from qgis.PyQt.QtCore import QLocale, QSettings
 from qgis.PyQt.QtGui import QColor
 
 from .. import i18n
 from ..i18n import tr
-from . import model, page_common as common, store
+from . import model, page_common as common, project_rows, store
 
 PAGE = "look"
 LABELS_KEY = "biruni/arabic-labels/auto"    # script_labels.AUTO_KEY
@@ -46,31 +46,17 @@ def _set_labels(on):
     script_labels.set_auto(on)
 
 
-def _default_selection():
-    s = QgsSettings()
-    part = lambda name, d: s.value(f"qgis/default_selection_color_{name}", d, type=int)  # noqa: E731
-    return common.colour_text(QColor(part("red", 255), part("green", 255), part("blue", 0), part("alpha", 255)))
-
-
-def _background():
-    return common.colour_text(QgsProject.instance().backgroundColor())
-
-
-def _set_background(value):
+def _set_background(project, value):
     colour = QColor(value)
-    QgsProject.instance().setBackgroundColor(colour)
+    project.setBackgroundColor(colour)
     for canvas in common.canvases():
         canvas.setCanvasColor(colour)
         canvas.refresh()
 
 
-def _selection():
-    return common.colour_text(QgsProject.instance().selectionColor())
-
-
-def _set_selection(value):
+def _set_selection(project, value):
     colour = QColor(value)
-    QgsProject.instance().setSelectionColor(colour)
+    project.setSelectionColor(colour)
     for canvas in common.canvases():
         canvas.setSelectionColor(colour)
         canvas.refresh()
@@ -114,10 +100,12 @@ PAGES = (model.Page(PAGE, tr("Map look and printing"), "palette", rows=(
               store=store.tree("layout", "open-after-exporting-pdf"), portable=True, effect=model.NEXT_USE),
     model.Row("look.background", PAGE, _PROJECT, model.PROJECT, model.COLOUR, tr("Map background colour"),
               tr("The colour behind the layers of this project."), words=tr("canvas; colour"),
-              store=store.project(_background, _set_background, "#ffffff"), available=common.project_writable),
+              store=project_rows.store(project_rows.background_colour, _set_background,
+                                       project_rows.new_background_colour), available=common.project_writable),
     model.Row("look.selection", PAGE, _PROJECT, model.PROJECT, model.COLOUR, tr("Selection colour"),
               tr("The colour of selected features in this project."), words=tr("highlight; colour"),
-              store=store.project(_selection, _set_selection, _default_selection),
+              store=project_rows.store(project_rows.selection_colour, _set_selection,
+                                       project_rows.new_selection_colour),
               available=common.project_writable),
     common.door("look.styles", PAGE, _DOORS, tr("Style manager"),
                 tr("The office's symbols, colour ramps and text styles."),

@@ -1,9 +1,7 @@
 """Small helpers of lane C's pages: the running plugin, doors, the pick of an engine page, pairs for choices."""
-import os
 
-from qgis.core import QgsProject
 from qgis.PyQt.QtCore import QTimer
-from qgis.PyQt.QtGui import QAction, QColor
+from qgis.PyQt.QtGui import QAction
 from qgis.PyQt.QtWidgets import QDialog
 
 from ..i18n import tr
@@ -90,17 +88,7 @@ def project_writable():
     """False for a project that was read from a file this user cannot write."""
     from . import project_rows
 
-    theirs = getattr(project_rows, "writable", None)
-    if theirs is not None:
-        return bool(theirs())
-    path = QgsProject.instance().fileName()
-    return not path or not os.path.isfile(path) or os.access(path, os.W_OK)
-
-
-def colour_text(colour):
-    colour = QColor(colour)
-    form = QColor.NameFormat.HexArgb if colour.alpha() < 255 else QColor.NameFormat.HexRgb
-    return colour.name(form).lower()
+    return not project_rows.lock_reason()
 
 
 def this_computer():
