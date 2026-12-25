@@ -654,7 +654,9 @@ class DiwanDock(QDockWidget):
             "difference is asked about."))
         if answer != QMessageBox.StandardButton.Yes:
             return
-        ticket.forget(found[0], ident)
+        if not ticket.forget(found[0], ident):
+            QMessageBox.information(self, APP_NAME, tr("This copy is open in the window beside the map. Close that "
+                                                       "window first."))
         self._fill_out(found)
 
     def return_question(self, plan):

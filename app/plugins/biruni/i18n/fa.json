@@ -13488,5 +13488,6 @@
  "The copies that were brought back: who, when, what was changed, the questions still open, and Undo. For the active Diwan layer's file, else for the project's field returns.": "نسخه‌های برگشته: چه کسی، چه زمانی، چه تغییر کرد، پرسش‌های باز و واگرد. برای پروندهٔ لایهٔ دیوانِ فعال، وگرنه برای کار میدانی پروژه.",
  "Who is this copy for? (optional)": "این نسخه برای چه کسی است؟ (اختیاری)",
  "Writing the copy…": "در حال نوشتن نسخه…",
- "Excel (*.xlsx)": "Excel (*.xlsx)"
+ "Excel (*.xlsx)": "Excel (*.xlsx)",
+ "This copy is open in the window beside the map. Close that window first.": "این نسخه در پنجرهٔ کنار نقشه باز است. ابتدا آن پنجره را ببندید."
 }

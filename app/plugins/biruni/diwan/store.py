@@ -675,6 +675,7 @@ class Diwan:
         # a database writes each feature in a transaction of its own unless one is open: 100,000 took minutes
         one = driver in ("GPKG", "SQLite")
         if one:
+            dlyr.SyncToDisk()       # the table is made now, so that a rollback leaves a file that closes cleanly
             dlyr.StartTransaction()
         try:
             self._write_rows(slyr, dlyr, ddefn, driver, kept, uid_idx, ids, uids, feedback)

@@ -13755,5 +13755,6 @@
  "The copies that were brought back: who, when, what was changed, the questions still open, and Undo. For the active Diwan layer's file, else for the project's field returns.": "النسخ التي أُعيدت: من ومتى وما تغيّر والأسئلة المفتوحة، والتراجع. لملف طبقة الديوان النشطة، وإلا فلأعمال الميدان في المشروع.",
  "Who is this copy for? (optional)": "لمن هذه النسخة؟ (اختياري)",
  "Writing the copy…": "جارٍ كتابة النسخة…",
- "Excel (*.xlsx)": "Excel (*.xlsx)"
+ "Excel (*.xlsx)": "Excel (*.xlsx)",
+ "This copy is open in the window beside the map. Close that window first.": "هذه النسخة مفتوحة في النافذة بجانب الخريطة. أغلق تلك النافذة أولاً."
 }

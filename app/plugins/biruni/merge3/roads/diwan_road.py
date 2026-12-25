@@ -687,6 +687,7 @@ def _close_ticket(path, table, plan, applied, undo_of):
     finally:
         main.close()
     ticket.close(made, applied.run_id, plan.source.seen(plan.table_n, born, after))
+    made.shut()             # the window stays open: nothing of it holds the ticket, so "Forget" works
     ticket.prune(path)
 
 

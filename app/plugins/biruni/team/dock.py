@@ -26,7 +26,7 @@ from ..merge3.ui.window import Legend
 from ..open_project import leave_current, temporary_with_features
 from ..statusbar import feed
 from ..ui_kit.dialogs import run_dialog
-from . import area, current, drive_ui, provenance, rules, rules_ui, session, wire
+from . import area, current, drive_ui, features, provenance, rules, rules_ui, session, wire
 from .overlay import Overlay, color_of
 from ..safe_text import bar_text
 from ..safe_text import shown as safe_shown

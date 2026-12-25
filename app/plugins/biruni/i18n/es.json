@@ -13488,5 +13488,6 @@
  "The copies that were brought back: who, when, what was changed, the questions still open, and Undo. For the active Diwan layer's file, else for the project's field returns.": "Las copias que volvieron: quién, cuándo, qué cambió, las preguntas abiertas y Deshacer. Del archivo de la capa Diwan activa o, si no, de los retornos de campo del proyecto.",
  "Who is this copy for? (optional)": "¿Para quién es esta copia? (opcional)",
  "Writing the copy…": "Escribiendo la copia…",
- "Excel (*.xlsx)": "Excel (*.xlsx)"
+ "Excel (*.xlsx)": "Excel (*.xlsx)",
+ "This copy is open in the window beside the map. Close that window first.": "Esta copia está abierta en la ventana junto al mapa. Cierre primero esa ventana."
 }

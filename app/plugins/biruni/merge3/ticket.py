@@ -284,10 +284,11 @@ def list_out(main_path):
 
 
 def forget(main_path, ticket_id):
-    """The user's "Forget this copy"."""
+    """The user's "Forget this copy". -> False when its file is still there (a window holds it open)."""
     path = _path(main_path, ticket_id)
     if path is not None:
         _remove(path)
+    return path is None or not os.path.exists(path)
 
 
 def close(ticket, run_id, seen):
