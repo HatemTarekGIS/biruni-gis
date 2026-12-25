@@ -13773,5 +13773,21 @@
  "The changes are written, but their record could not be saved. It is completed the next time this copy is brought back.": "كُتبت التغييرات، لكن تعذّر حفظ سجلها. سيُستكمل عند إعادة هذه النسخة في المرة القادمة.",
  "The changes are written, but the history of the file could not be updated.": "كُتبت التغييرات، لكن تعذّر تحديث تاريخ الملف.",
  "The map as it is on the screen, as a picture or a PDF. For a sheet with a title and a legend use Map Studio.": "الخريطة كما تظهر على الشاشة، صورةً أو ملف PDF. للوحة بعنوان ومفتاح خريطة استخدم استوديو الخرائط.",
- "Every tracked vehicle on the map and in a table: moving, stopped or silent, its speed, when it last confirmed its place and today's distance, with alerts, the trips of a day and an Excel report.": "كل مركبة متابَعة على الخريطة وفي جدول: متحركة أو متوقفة أو صامتة، وسرعتها، ومتى أكدت مكانها آخر مرة، ومسافة اليوم، مع التنبيهات ورحلات اليوم وتقرير Excel."
+ "Every tracked vehicle on the map and in a table: moving, stopped or silent, its speed, when it last confirmed its place and today's distance, with alerts, the trips of a day and an Excel report.": "كل مركبة متابَعة على الخريطة وفي جدول: متحركة أو متوقفة أو صامتة، وسرعتها، ومتى أكدت مكانها آخر مرة، ومسافة اليوم، مع التنبيهات ورحلات اليوم وتقرير Excel.",
+ "Waiting for your answer: {n}": "بانتظار إجابتك: {n}",
+ "It is not certain that the column {old} of the copy is now {new}. Its values are only asked about.": "ليس من المؤكد أن العمود {old} في النسخة هو العمود {new} الآن. يُسأل عن قيمه فقط.",
+ "The column {old} of the copy is now {new} here.": "العمود {old} في النسخة اسمه هنا الآن {new}.",
+ "The column {column} of the copy is not here any more (renamed or deleted).": "العمود {column} في النسخة لم يعد موجودًا هنا (أُعيدت تسميته أو حُذف).",
+ "Save or discard the edits of the layer first, then answer the questions that wait.": "احفظ تعديلات الطبقة أو تجاهلها أولًا، ثم أجب عن الأسئلة المنتظرة.",
+ "{why}": "{why}",
+ "They are kept until you answer them, and checked against the file as it is now.": "تبقى محفوظة إلى أن تجيب عنها، وتُراجَع على الملف بحالته الآن.",
+ "Questions that waited": "الأسئلة المنتظرة",
+ "Answer them": "الإجابة عنها",
+ "The questions could not be opened.": "تعذّر فتح الأسئلة.",
+ "Answer those of {layer} ({n})": "الإجابة عن أسئلة {layer} ({n})",
+ "Questions left open: {n}. The main file's values stay until you decide, here or later from “What came back”.": "أسئلة بقيت مفتوحة: {n}. تبقى قيم الملف الأساسي إلى أن تقرر، هنا أو لاحقًا من «ما عاد من العمل».",
+ "{feature}: in the copy it is on another row (cut and pasted, or a pasted copy whose original was deleted). Is it still the same feature?": "{feature}: هو في النسخة على صف آخر (قُصّ ولُصق، أو نسخة ملصقة حُذف أصلها). هل ما زال العنصر نفسه؟",
+ "It is the same: take the change": "هو نفسه: خذ التغيير",
+ "It is a new feature: add it": "هو عنصر جديد: أضِفه",
+ "The same feature, or a pasted copy?": "العنصر نفسه أم نسخة ملصقة؟"
 }

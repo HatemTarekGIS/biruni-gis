@@ -13506,5 +13506,21 @@
  "The changes are written, but their record could not be saved. It is completed the next time this copy is brought back.": "Los cambios están escritos, pero no se pudo guardar su registro. Se completará la próxima vez que se traiga esta copia.",
  "The changes are written, but the history of the file could not be updated.": "Los cambios están escritos, pero no se pudo actualizar el historial del archivo.",
  "The map as it is on the screen, as a picture or a PDF. For a sheet with a title and a legend use Map Studio.": "El mapa tal como se ve, como imagen o PDF. Para una lámina con título y leyenda use el Estudio de mapas.",
- "Every tracked vehicle on the map and in a table: moving, stopped or silent, its speed, when it last confirmed its place and today's distance, with alerts, the trips of a day and an Excel report.": "Cada vehículo seguido en el mapa y en una tabla: en movimiento, detenido o sin señal, su velocidad, cuándo confirmó su posición por última vez y la distancia de hoy, con alertas, los viajes de un día y un informe de Excel."
+ "Every tracked vehicle on the map and in a table: moving, stopped or silent, its speed, when it last confirmed its place and today's distance, with alerts, the trips of a day and an Excel report.": "Cada vehículo seguido en el mapa y en una tabla: en movimiento, detenido o sin señal, su velocidad, cuándo confirmó su posición por última vez y la distancia de hoy, con alertas, los viajes de un día y un informe de Excel.",
+ "Waiting for your answer: {n}": "Esperan su respuesta: {n}",
+ "It is not certain that the column {old} of the copy is now {new}. Its values are only asked about.": "No es seguro que la columna {old} de la copia sea ahora {new}. Sus valores solo se consultan.",
+ "The column {old} of the copy is now {new} here.": "La columna {old} de la copia es ahora {new} aquí.",
+ "The column {column} of the copy is not here any more (renamed or deleted).": "La columna {column} de la copia ya no está aquí (renombrada o eliminada).",
+ "Save or discard the edits of the layer first, then answer the questions that wait.": "Guarde o descarte primero las ediciones de la capa y después responda las preguntas pendientes.",
+ "{why}": "{why}",
+ "They are kept until you answer them, and checked against the file as it is now.": "Se conservan hasta que las responda y se comprueban con el archivo tal como está ahora.",
+ "Questions that waited": "Preguntas pendientes",
+ "Answer them": "Responderlas",
+ "The questions could not be opened.": "No se pudieron abrir las preguntas.",
+ "Answer those of {layer} ({n})": "Responder las de {layer} ({n})",
+ "Questions left open: {n}. The main file's values stay until you decide, here or later from “What came back”.": "Preguntas sin responder: {n}. Los valores del archivo principal se mantienen hasta que decida, aquí o más tarde desde «Lo que volvió».",
+ "{feature}: in the copy it is on another row (cut and pasted, or a pasted copy whose original was deleted). Is it still the same feature?": "{feature}: en la copia está en otra fila (cortado y pegado, o una copia pegada cuyo original se eliminó). ¿Sigue siendo el mismo elemento?",
+ "It is the same: take the change": "Es el mismo: tomar el cambio",
+ "It is a new feature: add it": "Es un elemento nuevo: añadirlo",
+ "The same feature, or a pasted copy?": "¿El mismo elemento o una copia pegada?"
 }

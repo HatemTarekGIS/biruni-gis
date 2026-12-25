@@ -161,7 +161,8 @@ def big():
         plan.close()
 
     job("second return", again)
-    check(state["second"] == (0, 0, 0, 0), f"nothing is left ({state['second']})")
+    check(state["second"] == (0, 0, 0, conflicts),
+          f"nothing is left but what was left for later, asked again ({state['second']})")
 
     def undo():
         plan = record.undo_plan(p, state["run"], work)

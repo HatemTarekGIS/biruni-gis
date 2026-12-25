@@ -13506,5 +13506,21 @@
  "The changes are written, but their record could not be saved. It is completed the next time this copy is brought back.": "Les modifications sont écrites, mais leur journal n’a pas pu être enregistré. Il sera complété au prochain retour de cette copie.",
  "The changes are written, but the history of the file could not be updated.": "Les modifications sont écrites, mais l’historique du fichier n’a pas pu être mis à jour.",
  "The map as it is on the screen, as a picture or a PDF. For a sheet with a title and a legend use Map Studio.": "La carte telle qu’à l’écran, en image ou PDF. Pour une planche avec titre et légende, utilisez le Studio cartographique.",
- "Every tracked vehicle on the map and in a table: moving, stopped or silent, its speed, when it last confirmed its place and today's distance, with alerts, the trips of a day and an Excel report.": "Chaque véhicule suivi, sur la carte et dans un tableau : en mouvement, arrêté ou silencieux, sa vitesse, la dernière confirmation de sa position et la distance du jour, avec des alertes, les trajets d’une journée et un rapport Excel."
+ "Every tracked vehicle on the map and in a table: moving, stopped or silent, its speed, when it last confirmed its place and today's distance, with alerts, the trips of a day and an Excel report.": "Chaque véhicule suivi, sur la carte et dans un tableau : en mouvement, arrêté ou silencieux, sa vitesse, la dernière confirmation de sa position et la distance du jour, avec des alertes, les trajets d’une journée et un rapport Excel.",
+ "Waiting for your answer: {n}": "En attente de votre réponse : {n}",
+ "It is not certain that the column {old} of the copy is now {new}. Its values are only asked about.": "Il n'est pas certain que la colonne {old} de la copie soit maintenant {new}. Ses valeurs sont seulement demandées.",
+ "The column {old} of the copy is now {new} here.": "La colonne {old} de la copie s'appelle maintenant {new} ici.",
+ "The column {column} of the copy is not here any more (renamed or deleted).": "La colonne {column} de la copie n'est plus ici (renommée ou supprimée).",
+ "Save or discard the edits of the layer first, then answer the questions that wait.": "Enregistrez ou annulez d'abord les modifications de la couche, puis répondez aux questions en attente.",
+ "{why}": "{why}",
+ "They are kept until you answer them, and checked against the file as it is now.": "Elles sont conservées jusqu'à votre réponse et vérifiées avec le fichier tel qu'il est maintenant.",
+ "Questions that waited": "Questions en attente",
+ "Answer them": "Y répondre",
+ "The questions could not be opened.": "Les questions n'ont pas pu être ouvertes.",
+ "Answer those of {layer} ({n})": "Répondre à celles de {layer} ({n})",
+ "Questions left open: {n}. The main file's values stay until you decide, here or later from “What came back”.": "Questions laissées ouvertes : {n}. Les valeurs du fichier principal restent jusqu'à votre décision, ici ou plus tard depuis « Ce qui est revenu ».",
+ "{feature}: in the copy it is on another row (cut and pasted, or a pasted copy whose original was deleted). Is it still the same feature?": "{feature} : dans la copie, il est sur une autre ligne (coupé-collé, ou copie collée dont l'original a été supprimé). Est-ce toujours la même entité ?",
+ "It is the same: take the change": "C'est la même : prendre la modification",
+ "It is a new feature: add it": "C'est une nouvelle entité : l'ajouter",
+ "The same feature, or a pasted copy?": "La même entité, ou une copie collée ?"
 }

@@ -111,7 +111,7 @@ def conflict():
     check(main_rows(p)[3]["owner"] == "here", "left open: the main file's value stays")
     check(len(record.questions(p)) == 1, "the open question is in the record")
     again = road.plan_return(p, "t", c, work)
-    check(again.open() == 0 and not again.patch().sets, "the second return does not ask it again")
+    check(again.open() == 1 and not again.patch().sets, "left open: the second return asks it again")
     again.close()
     p = file("conflict2")
     c = export(p, ".geojson")
@@ -194,7 +194,8 @@ def deletes():
     rows = main_rows(p)
     check(4 not in rows and 5 in rows, "the unchanged one is deleted, the changed one stays")
     again = road.plan_return(p, "t", c, work)
-    check(not again.patch().dels and again.open() == 0, "the second return asks nothing about them")
+    check(not again.patch().dels and again.open() == 1,
+          "the second return deletes nothing and asks again about the one still waiting")
     again.close()
     p = file("partial", 10)
     c = export(p, ".gpkg")

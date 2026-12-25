@@ -13506,5 +13506,21 @@
  "The changes are written, but their record could not be saved. It is completed the next time this copy is brought back.": "تغییرات نوشته شد، اما سابقهٔ آن ذخیره نشد. دفعهٔ بعد که این نسخه بازگردانده شود تکمیل می‌شود.",
  "The changes are written, but the history of the file could not be updated.": "تغییرات نوشته شد، اما تاریخچهٔ پرونده به‌روز نشد.",
  "The map as it is on the screen, as a picture or a PDF. For a sheet with a title and a legend use Map Studio.": "نقشه همان‌گونه که روی صفحه است، به‌صورت تصویر یا PDF. برای برگه‌ای با عنوان و راهنما از استودیوی نقشه استفاده کنید.",
- "Every tracked vehicle on the map and in a table: moving, stopped or silent, its speed, when it last confirmed its place and today's distance, with alerts, the trips of a day and an Excel report.": "همه خودروهای ردیابی‌شده روی نقشه و در یک جدول: در حرکت، متوقف یا بی‌خبر، سرعت، آخرین زمانی که مکان خود را تأیید کرد و مسافت امروز، همراه با هشدارها، سفرهای یک روز و گزارش Excel."
+ "Every tracked vehicle on the map and in a table: moving, stopped or silent, its speed, when it last confirmed its place and today's distance, with alerts, the trips of a day and an Excel report.": "همه خودروهای ردیابی‌شده روی نقشه و در یک جدول: در حرکت، متوقف یا بی‌خبر، سرعت، آخرین زمانی که مکان خود را تأیید کرد و مسافت امروز، همراه با هشدارها، سفرهای یک روز و گزارش Excel.",
+ "Waiting for your answer: {n}": "در انتظار پاسخ شما: {n}",
+ "It is not certain that the column {old} of the copy is now {new}. Its values are only asked about.": "مشخص نیست که ستون {old} نسخه اکنون {new} باشد. درباره مقادیر آن فقط پرسیده می‌شود.",
+ "The column {old} of the copy is now {new} here.": "ستون {old} نسخه اکنون اینجا {new} است.",
+ "The column {column} of the copy is not here any more (renamed or deleted).": "ستون {column} نسخه دیگر اینجا نیست (تغییر نام یافته یا حذف شده).",
+ "Save or discard the edits of the layer first, then answer the questions that wait.": "ابتدا ویرایش‌های لایه را ذخیره یا رها کنید، سپس به پرسش‌های منتظر پاسخ دهید.",
+ "{why}": "{why}",
+ "They are kept until you answer them, and checked against the file as it is now.": "تا وقتی پاسخ دهید نگه داشته می‌شوند و با وضعیت کنونی پرونده سنجیده می‌شوند.",
+ "Questions that waited": "پرسش‌های در انتظار",
+ "Answer them": "پاسخ دادن",
+ "The questions could not be opened.": "پرسش‌ها باز نشدند.",
+ "Answer those of {layer} ({n})": "پاسخ به پرسش‌های {layer} ({n})",
+ "Questions left open: {n}. The main file's values stay until you decide, here or later from “What came back”.": "پرسش‌های بازمانده: {n}. مقادیر پرونده اصلی تا تصمیم شما می‌ماند، همین‌جا یا بعدها از «آنچه بازگشت».",
+ "{feature}: in the copy it is on another row (cut and pasted, or a pasted copy whose original was deleted). Is it still the same feature?": "{feature}: در نسخه در ردیف دیگری است (بریده و چسبانده شده، یا رونوشتی که اصل آن حذف شده). آیا همان عارضه است؟",
+ "It is the same: take the change": "همان است: تغییر را بپذیر",
+ "It is a new feature: add it": "عارضه‌ای تازه است: اضافه کن",
+ "The same feature, or a pasted copy?": "همان عارضه یا رونوشت چسبانده‌شده؟"
 }

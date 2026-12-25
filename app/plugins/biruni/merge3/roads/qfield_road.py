@@ -15,7 +15,9 @@ import shutil
 import time
 import uuid
 
-from .. import Refused, apply, attach, identity, intake, journal, model, record, ticket, values
+from qgis.core import QgsProject
+
+from .. import Refused, apply, attach, identity, intake, journal, model, record, ticket, values, waiting
 from ..model import State
 from . import copies, diwan_road
 
@@ -367,8 +369,9 @@ def _plan_layer(target, item, made, gpkg, spool_dir, feedback, links, taken=None
     table, info = item["table"], item.get("info")
     notes = []
     stable = info.get("stable", True) if info else qfield._stable_ids(target)
+    hash_names = info["names"] if info else main.names
     if made is not None:
-        entries = made.entries(item["n"], main.names)
+        entries = made.entries(item["n"], hash_names)
         most = info["count"]
     else:
         entries = {u: Entry(u, int(u), None, None, None, False) for u in item["features"]}
@@ -377,15 +380,33 @@ def _plan_layer(target, item, made, gpkg, spool_dir, feedback, links, taken=None
     try:
         copy_fields = reader.fields(table)
         copy_names = {f.name for f in copy_fields}
-        sent_names = [n for n in (info["sent"] if info else item["fields"]) if n in main.names]
+        others = [g.name() for g in target.fields() if g.name() not in main.names]     # joined, formulas, the key
+
+        def usable(name):
+            return not copies.column_refused(name, others + ["fid", "geom", "geometry"])
+
+        shift = None
+        if info:
+            shift = diwan_road.shift_of(made, item["n"], info, info["cmap"], copy_fields, main,
+                                        {e.main_fid: u for u, e in entries.items() if e.main_fid is not None
+                                         and not u.startswith("~")}, {ID_COLUMN, "fid"}, usable)
+            notes += shift.notes
+            sent_names = [n for n in shift.sent + list(shift.added) if n in shift.cmap.values() or n in shift.sent]
+            cmap = shift.cmap
+            new_names = set(shift.new)
+        else:
+            sent_names = [n for n in item["fields"] if n in main.names]
+            cmap = {n: n for n in sent_names}
+            new_names = {f.name for f in copy_fields
+                         if f.name not in sent_names and f.name.lower() not in (ID_COLUMN, "fid")
+                         and f.name.lower() not in copies.NOT_SENT_BY_US
+                         and not copies.column_refused(f.name, main.names + others)}
         sent = [main.schema.field(n) for n in sent_names]
+        held_by = {now: c for c, now in cmap.items()}
         for n in sent_names:
-            if n not in copy_names:
+            if held_by.get(n, n) not in copy_names:
                 notes.append(("The copy lost the column {column}.", {"column": n}))
-        new_columns = [model.Field(f.name, f.kind) for f in copy_fields
-                       if f.name not in sent_names and f.name.lower() not in (ID_COLUMN, "fid")
-                       and f.name.lower() not in copies.NOT_SENT_BY_US
-                       and not copies.column_refused(f.name, main.names + [g.name() for g in target.fields()])]
+        new_columns = [model.Field(f.name, f.kind) for f in copy_fields if f.name in new_names]
 
         # the office features
         hashes, office_old, like_row = {}, {}, {}
@@ -394,7 +415,7 @@ def _plan_layer(target, item, made, gpkg, spool_dir, feedback, links, taken=None
         stored = {} if stable else {u: (tuple(n for n in idn if n in e.row.a), e) for u, e in entries.items()
                                     if e.row is not None}
         for fid, state in main.rows():
-            hashes[fid] = values.digest(state, main.names)
+            hashes[fid] = values.digest(state if shift is None else shift.orig(state), hash_names)
             for names in {names for names, _e in stored.values()}:
                 like_row.setdefault((names, values.digest(state, names)), []).append(fid)
             if made is None:
@@ -443,13 +464,15 @@ def _plan_layer(target, item, made, gpkg, spool_dir, feedback, links, taken=None
         if how == "datum":
             notes.append(("The copy came back in another datum. Values are merged; shapes are not. Use Match Two "
                           "Layers for the shapes.", {}))
-        wanted = set(sent_names) | {f.name for f in new_columns}
+        wanted = {f.name for f in new_columns}
         scratch = _Rows(spool_dir)
         for copy_fid, uid, state in reader.rows(table, ID_COLUMN):
             if uid is not None:
                 uid = uid if uid.isdigit() else None
             g = state.g if pre is None or state.g is None else diwan_road._move(state.g, pre)
-            scratch.add(copy_fid, uid, State(g, {k: v for k, v in state.a.items() if k in wanted}))
+            a = {cmap[k]: v for k, v in state.a.items() if k in cmap}
+            a.update({k: v for k, v in state.a.items() if k in wanted})
+            scratch.add(copy_fid, uid, State(g, a))
         bad = reader.bad
     finally:
         reader.close()
@@ -462,7 +485,10 @@ def _plan_layer(target, item, made, gpkg, spool_dir, feedback, links, taken=None
         shapes=shapes, other_datum=how == "datum", notes=notes, valid=diwan_road.valid_polygon, stable_copy=True,
         check=check, label=label, partial=ID_COLUMN not in copy_names)
     if made is not None:
-        spec.update(mode="ticket", image=lambda uid, n=item["n"]: made.image(n, uid))
+        spec.update(mode="ticket", image=lambda uid, n=item["n"]: made.image(n, uid), shift=shift,
+                    hash_names=hash_names, orig_sent=[shift.renames.get(n, n) for n in sent_names
+                                                      if n not in shift.added],
+                    refused=diwan_road.refused_values(made, item["n"], shift))
         source = QFieldSource(**spec)
         source.unsure_uids = frozenset(unsure)
     else:
@@ -587,6 +613,7 @@ def apply_return(project, plans, feedback=None, patches=None, who=None):
         if getattr(plan, "folder", ""):
             taken = [after_.a.get(n) for _k, _f, _b, after_, cols in patch.sets for n in cols]
             taken += [v for _k, s in patch.adds for v in s.a.values()]
+            taken += waiting.values_waiting(plan)     # a photo of a waiting value is needed when it is answered
             copied, left = attach.bring(taken, plan.folder, plan.project_folder)
             totals["files"] += copied
             totals["left"] += left
@@ -616,10 +643,14 @@ class _after_save:
         self.key = _copy_key(plan)
         self.undo = plan if run.undo_of else None
         seen, known, marks, ids = [], {}, {}, []
+        cols, hold, renames = [], [], {}
         ticketed = getattr(plan, "ticket", None)
         if not run.undo_of and ticketed is not None:
             born = {k: (None, None) for k, _s in patch.adds}
-            seen = plan.source.seen(plan.table_n, born, {})
+            holds = waiting.holds_of(plan)
+            seen = plan.source.seen(plan.table_n, born, {}, holds)
+            cols, hold = diwan_road.column_records(plan, patch), diwan_road.held_columns(holds)
+            renames = dict(plan.source.shift.renames)
             known = {u: 1 for u in plan.source.entries}
             if not qfield_stable(self.layer):
                 at = {row[2]: row[1] for row in seen if isinstance(row[1], str) and row[2] is not None}
@@ -627,7 +658,8 @@ class _after_save:
                 ids = [(at[fid], state) for fid, state in now.items()]
         elif not run.undo_of:                           # an older copy: which of its new rows were taken
             marks = {k: plan.source.mark(k) for k, _s in patch.adds}
-        self.job = journal.new(run, record.Kept(plan), patch, plan.ticket_id, getattr(plan, "table_n", None), seen)
+        self.job = journal.new(run, record.Kept(plan), patch, plan.ticket_id, getattr(plan, "table_n", None), seen,
+                               cols, hold, renames)
         self.job["known"], self.job["ids"] = known, ids
         self.marks = marks
         if run.undo_of:                                 # the rows that are back with no write
@@ -643,6 +675,10 @@ class _after_save:
     def __call__(self, got):
         job = self.job
         born = got["born"]
+        layer = QgsProject.instance().mapLayer(self.lid)
+        if layer is not None:                   # a column taken back before the save is offered again
+            have = {f.name() for f in layer.fields()}
+            job["cols"] = [c for c in job["cols"] if not c[3] or c[3] in have]
         job["born"] = list(born.items())
         uids = {k: _born_uid(job, self.layer, f) for k, f in born.items()}
         job["uids"] = list(uids.items())

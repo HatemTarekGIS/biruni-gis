@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 SAME, THEIRS, OURS, BOTH_SAME, JOINED, ASK = "same", "theirs", "ours", "both_same", "joined", "ask"
 # choices (OURS and THEIRS are the same words as the statuses)
 JOIN, LATER = "join", "later"
+NEW = "new"                      # a TWIN: the copy's row is a feature of its own
 # change kinds
 FIELD_CHANGE, SHAPE_CHANGE, ADD, DELETE = "field", "shape", "add", "delete"
 # question kinds
@@ -14,6 +15,7 @@ UNREADABLE, NOT_ALLOWED, ARCS = "UNREADABLE", "NOT_ALLOWED", "ARCS"
 HEIGHTS, PARTS, NO_SHAPE = "HEIGHTS", "PARTS", "NO_SHAPE"
 NEW_COLUMN, NOT_IN_COPY, FOUND_BY_LOOK = "NEW_COLUMN", "NOT_IN_COPY", "FOUND_BY_LOOK"
 UNSURE, OTHER_SYSTEM, CHILD_OF_NEW = "UNSURE", "OTHER_SYSTEM", "CHILD_OF_NEW"
+TWIN = "TWIN"                    # it may be the feature, or a copy of it that was pasted
 
 # column kinds
 INT, REAL, TEXT, BOOL, DATE, TIME, DATETIME, BLOB = "INT", "REAL", "TEXT", "BOOL", "DATE", "TIME", "DATETIME", "BLOB"

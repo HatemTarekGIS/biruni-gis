@@ -14,7 +14,9 @@ import os
 import time
 import uuid
 
-from . import record, spool, ticket
+from . import record, spool, ticket, values
+from . import waiting as later
+
 from .model import State
 
 SUFFIX = ".journal"
@@ -22,10 +24,12 @@ ABANDONED = 3600                # seconds: a planned journal whose data never ar
 _log = logging.getLogger("biruni.merge3")
 
 
-def new(run, kept, patch, ticket_id="", table_n=None, seen=()):
+def new(run, kept, patch, ticket_id="", table_n=None, seen=(), cols=(), hold=(), renames=None):
     """The job of one run, from what is known before writing. ``kept``: record.Kept (or a Plan)."""
     asked = kept.asked if isinstance(kept, record.Kept) else record.decisions(kept)
-    return {"run_id": uuid.uuid4().hex, "stage": "planned", "at": time.time(),
+    wait = kept.waiting if isinstance(kept, record.Kept) else later.capture(kept)
+    return {"wait": wait, "cols": list(cols), "hold": list(hold), "renames": dict(renames or {}),
+            "run_id": uuid.uuid4().hex, "stage": "planned", "at": time.time(),
             "run": {"by": run.by, "source": run.source, "ticket": run.ticket, "road": run.road, "target": run.target,
                     "undo_of": run.undo_of},
             "counts": dict(kept.counts),
@@ -86,6 +90,10 @@ def _seen_rows(job):
     stored = dict(job["rows"])                # {key: State as it is stored now}
     mine = dict(job["kept_values"])           # {key: [columns, "" = the shape] the user corrected before saving}
     rows, states = [], {}
+    hold = dict(job.get("hold", ()))          # {uid: columns ("" the shape) that wait for an answer}
+    orig = job.get("renames", {})             # {a column's name here: its name in the ticket}
+    written = {k: (b, a, c) for k, _f, b, a, c in job["sets"]}
+    added = dict(job["adds"])
     for row in job["seen"]:
         uid = row[1]
         if isinstance(uid, tuple):            # a row this run added
@@ -99,18 +107,36 @@ def _seen_rows(job):
         else:
             key = uid
         now = stored.get(key)
-        base = row[7]
+        image, base = row[6], row[7]
         if now is not None and base is not None:
-            # what both sides agree on is what was stored, except where the user put something else in its place
-            corrected = mine.get(key, ())
-            a = dict(base.a)
-            a.update({n: v for n, v in now.a.items() if n not in corrected})
-            row = tuple(row[:7]) + (State(base.g if "" in corrected else now.g, a),)
+            row = tuple(row[:7]) + (_agreed(image, base, now, written.get(key), added.get(key),
+                                            set(mine.get(key, ())) | set(hold.get(uid, ())), orig),)
             states[uid] = now
         rows.append(tuple(row))
     for uid, state in job.get("ids", ()):     # rows that were not written: how to know them, nothing else
         states.setdefault(uid, state)
     return rows, states
+
+
+def _agreed(image, base, now, change, born, keep, orig):
+    """What both sides agree on after a write: the copy's value as it was stored, and what the file holds for what
+    the copy does not have. Where the user kept something else, or an answer waits (``keep``), ``base`` stands."""
+    if change is not None:
+        before, after, columns = change
+        moved = after.g != before.g
+    else:                                     # an added row, or one that was not written
+        after, columns, moved = born, () if born is None else tuple(born.a), born is not None
+    a = dict(base.a)
+    for name, v in now.a.items():
+        old = orig.get(name, name)
+        if name in keep:
+            continue
+        if image is None or old not in image.a:
+            a[old] = v
+        elif name in columns and values.canon(after.a.get(name)) == values.canon(base.a.get(old)):
+            a[old] = v
+    g = now.g if moved and "" not in keep and after.g == base.g else base.g
+    return State(g, a)
 
 
 def finish(target, job):
@@ -121,6 +147,7 @@ def finish(target, job):
     run = record.Run(r["by"], r["source"], r["ticket"], r["road"], r["target"], undo_of=r["undo_of"])
     kept = record.Kept.__new__(record.Kept)
     kept.counts = job["counts"]
+    kept.waiting = job.get("wait")
     kept.asked = [(qid, key, choice, record.row_in(row)) for qid, key, choice, row in job["asked"]]
     applied = apply.Applied()
     applied.born, applied.uids = dict(job["born"]), dict(job["uids"])
@@ -130,7 +157,8 @@ def finish(target, job):
         adds=[(k, stored.get(k, a)) for k, a in job["adds"]], dels=job["dels"])
     written = set(job["taken"]) - {k for k, *_ in job.get("vanished", ())} | set(applied.born)
     record.write(target, run, kept, applied, patch, written, run_id=job["run_id"], meta=dict(job["meta"]))
-    if job["ticket"]:
+    deciding = "deciding" in (job.get("wait") or {})     # answers: the ticket learns them below
+    if job["ticket"] and not deciding:
         made = ticket.find(target, job["ticket"])
         if made is not None:
             try:
@@ -138,10 +166,16 @@ def finish(target, job):
                     _reopen(target, made, run.undo_of)
                 else:
                     rows, states = _seen_rows(job)
-                    ticket.close(made, job["run_id"], rows, states)
+                    ticket.close(made, job["run_id"], rows, states, [tuple(c) for c in job.get("cols", ())])
             finally:
                 made.shut()
-            ticket.prune(target)
+    # what waits for an answer, and what was decided about it: after the ticket has the rows
+    wait = job.get("wait") or {}
+    named = later.names(wait) if "deciding" in wait else {}
+    held = {named.get(k, applied.uids.get(k, k)): v for k, v in stored.items()}     # by the feature's name
+    later.finish(target, applied.waiting, {k: v for k, v in held.items() if isinstance(k, str)})
+    if job["ticket"]:
+        ticket.prune(target)
     remove(target, job["run_id"])
     return job["run_id"]
 
@@ -153,3 +187,4 @@ def _reopen(target, made, undo_of):
                        {key for kind, key in back if kind == "add"})
     if everything:
         ticket.reopen(made, undo_of)
+    ticket.set_waiting(made, record.waiting_of(target, made.id))      # undone answers wait again

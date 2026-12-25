@@ -36,6 +36,7 @@ class Applied:
     run_id: str = ""
     uids: dict = field(default_factory=dict)        # {key: uid} of the added rows of a Diwan file
     warnings: list = field(default_factory=list)
+    waiting: object = None                          # what the ticket has to learn (merge3.waiting.finish)
     stored: dict = field(default_factory=dict)      # {key: State} as the rows are stored after writing
 
 
@@ -264,7 +265,8 @@ def apply_ogr(path, table, patch, run, feedback=None, keep=3, run_id="", before_
                         _check(feedback, done, total)
                 born = dict(added)
                 # an undo puts a feature back under its own identity
-                uids = {k: k if isinstance(k, str) else str(uuid.uuid4()) for k, _f in added}
+                uids = {k: k if isinstance(k, str) else patch.uids.get(k) or str(uuid.uuid4())
+                        for k, _f in added}
                 _identify(ds, table, born, uids, run_id)
                 if before_commit is not None:
                     before_commit(born, uids)
@@ -463,7 +465,9 @@ class LayerTable:
         data = None if g is None or g.isNull() or g.isEmpty() else bytes(g.asWkb())
         if data is not None:
             data = shape_iso(data)
-        return State(data, {n: model_value(feat.attribute(i)) for n, i in self.index.items()})
+        # By name: while a save is still running, the rows of the file do not have a column that the save adds.
+        at = feat.fieldNameIndex
+        return State(data, {n: model_value(feat.attribute(j)) if (j := at(n)) >= 0 else None for n in self.index})
 
     def _read(self, request=None):
         from qgis.core import QgsFeatureRequest
