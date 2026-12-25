@@ -1,6 +1,8 @@
 """Chip (a small tag that can be clicked, ticked or removed) and Segmented (one choice out of a few, side by side)."""
+import math
+
 from qgis.PyQt.QtCore import QEvent, QPointF, QRect, QRectF, QSize, Qt, pyqtSignal
-from qgis.PyQt.QtGui import QColor, QFontMetrics, QPainter
+from qgis.PyQt.QtGui import QColor, QFontMetrics, QFontMetricsF, QPainter
 from qgis.PyQt.QtWidgets import QAbstractButton, QSizePolicy, QToolTip, QWidget
 
 from ..i18n import tr
@@ -40,11 +42,17 @@ class Chip(Themed, QAbstractButton):
         return widget_font(self, bold=self.isChecked())
 
     def sizeHint(self):
-        w = QFontMetrics(self._font()).horizontalAdvance(self.text()) + 20 + (18 if self._removable else 0)
+        # rounded up: the whole-number width is rounded down, and eliding to it cut the last letters off («خطوط المـ…»)
+        w = math.ceil(QFontMetricsF(self._font()).horizontalAdvance(self.text())) + 20 + (18 if self._removable else 0)
         return QSize(min(260, max(36, w)), CHIP_H)
 
     def minimumSizeHint(self):
         return self.sizeHint()
+
+    def is_cut(self):
+        """True when the chip is too narrow for its words (a very long name); the tooltip then gives them."""
+        room = self.width() - 10 - (26 if self._removable else 10)
+        return QFontMetricsF(self._font()).horizontalAdvance(self.text()) > room
 
     def _x_rect(self):
         return visual(self, QRect(self.width() - 24, 0, 22, self.height())) if self._removable else QRect()
@@ -98,6 +106,9 @@ class Chip(Themed, QAbstractButton):
     def event(self, e):
         if e.type() == QEvent.Type.ToolTip and self._removable and self._x_rect().contains(e.pos()):
             QToolTip.showText(e.globalPos(), tr("Remove"), self)
+            return True
+        if e.type() == QEvent.Type.ToolTip and not self.toolTip() and self.is_cut():
+            QToolTip.showText(e.globalPos(), self.text(), self)
             return True
         return super().event(e)
 

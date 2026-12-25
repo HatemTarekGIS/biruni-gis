@@ -2,9 +2,9 @@
 
 The two engine actions (Options, Project Properties) are replaced in every menu and toolbar by ours, with their
 shortcuts; the hidden engine actions can still be triggered. The engine's windows that are opened from inside the engine
-get a line at the top that leads to Biruni's Settings. Windows are looked at when they get the focus, as in
-``crs_ui.hook``."""
-from qgis.PyQt.QtCore import QObject, Qt, QTimer
+get a line at the top that leads to Biruni's Settings. They are looked at when they open (a modal window blocks the main
+window at that moment) and, as in ``crs_ui.hook``, when they get the focus."""
+from qgis.PyQt.QtCore import QEvent, QObject, QTimer
 from qgis.PyQt.QtWidgets import QApplication, QDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
 
 from .. import icons
@@ -67,6 +67,19 @@ def add_strip(dialog, plugin, project):
     return True
 
 
+class _Blocked(QObject):
+    """Tells when a modal window opens over the main window, whether or not that window gets the focus."""
+
+    def __init__(self, parent, then):
+        super().__init__(parent)
+        self.then = then
+
+    def eventFilter(self, _obj, event):  # noqa: N802
+        if event.type() == QEvent.Type.WindowBlocked:
+            QTimer.singleShot(0, self.then)
+        return False
+
+
 class Doors(QObject):
     def __init__(self, plugin):
         mw = plugin.iface.mainWindow()
@@ -83,6 +96,10 @@ class Doors(QObject):
                 self.stand_ins.append(stand)
             except Exception as exc:  # noqa: BLE001 - the engine's entry stays
                 store.log("settings: stand-in " + engine_name, exc)
+        self.blocked = _Blocked(self, self.look_all)
+        mw.winId()                                   # the native window is what Qt tells, not the widget
+        self.handle = mw.windowHandle()
+        self.handle.installEventFilter(self.blocked)
         QApplication.instance().focusWindowChanged.connect(self.on_window)
         QApplication.instance().focusChanged.connect(self.on_focus)     # a window that is not activated still
         tk.theme_listen(plugin, self.recolour)
@@ -128,12 +145,25 @@ class Doors(QObject):
         except Exception as exc:  # noqa: BLE001
             store.log("settings: engine window", exc)
 
+    def look_all(self):
+        """Every engine window that is open now."""
+        try:
+            for top in QApplication.topLevelWidgets():
+                if top.isVisible():
+                    self._look(top)
+        except Exception as exc:  # noqa: BLE001 - a slot must not raise into Qt
+            store.log("settings: engine window", exc)
+
     def _look(self, widget):
         project = WINDOWS.get(widget.metaObject().className())
         if project is not None:
             add_strip(widget, self.plugin, project)
 
     def remove(self):
+        try:
+            self.handle.removeEventFilter(self.blocked)
+        except (AttributeError, RuntimeError):
+            pass
         try:
             QApplication.instance().focusWindowChanged.disconnect(self.on_window)
             QApplication.instance().focusChanged.disconnect(self.on_focus)

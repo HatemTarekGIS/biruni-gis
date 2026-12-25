@@ -13881,5 +13881,21 @@
  "Doors": "Kapılar",
  "The old buttons": "Eski düğmeler",
  "share; ribbon; doors; old buttons; client; colleagues; phone": "paylaş; şerit; kapılar; eski düğmeler; müşteri; iş arkadaşları; telefon",
- "Cancel the personal code of {name}? It cannot be used again.": "{name} için kişisel kod iptal edilsin mi? Bir daha kullanılamaz."
+ "Cancel the personal code of {name}? It cannot be used again.": "{name} için kişisel kod iptal edilsin mi? Bir daha kullanılamaz.",
+ "Left out, this format holds no files or pictures: {c}.": "Dışarıda bırakıldı, bu biçim dosya veya resim tutmaz: {c}.",
+ "The changes of this copy are still waiting in the layer. Save the edits or discard them, then bring it back again. Nothing was changed.": "Bu kopyanın değişiklikleri hâlâ katmanda bekliyor. Düzenlemeleri kaydedin veya atın, sonra kopyayı yeniden getirin. Hiçbir şey değiştirilmedi.",
+ "The record of an earlier return could not be written then; it is written now.": "Önceki bir geri getirmenin kaydı o sırada yazılamamıştı; şimdi yazıldı.",
+ "The record of an earlier return could not be written yet. Close other programs that use the project folder, check the disk space and try again. Nothing was changed.": "Önceki bir geri getirmenin kaydı henüz yazılamadı. Proje klasörünü kullanan diğer programları kapatın, disk alanını denetleyin ve yeniden deneyin. Hiçbir şey değiştirilmedi.",
+ "The file is in use by another program or cannot be written. Nothing was changed.": "Dosya başka bir program tarafından kullanılıyor veya yazılamıyor. Hiçbir şey değiştirilmedi.",
+ "The changes are saved, but their record could not be written yet. It is completed the next time this copy is brought back.": "Değişiklikler kaydedildi, ancak kayıtları henüz yazılamadı. Bu kopya bir sonraki getirilişinde tamamlanacak.",
+ "New features of this copy that were taken in before and are not added again: {n}.": "Bu kopyanın daha önce alınan ve yeniden eklenmeyen yeni nesneleri: {n}.",
+ "Not undone ({name}): the column {column} is not in the layer any more.": "Geri alınmadı ({name}): {column} sütunu artık katmanda yok.",
+ "Not undone ({name}): it was changed or deleted since, or other features look exactly like it, so it cannot be told apart.": "Geri alınmadı ({name}): sonradan değiştirilmiş veya silinmiş ya da tıpatıp aynı başka nesneler var; ayırt edilemiyor.",
+ "More features that cannot be undone: {n}.": "Geri alınamayan diğer nesneler: {n}.",
+ "The column {column} was added by that return: its values are emptied, the column stays.": "{column} sütununu o geri getirme ekledi: değerleri boşaltılır, sütun kalır.",
+ "Partly undone: Undo takes what is left.": "Kısmen geri alındı: Geri Al kalanını geri alır.",
+ "The changes are written, but their record could not be saved. It is completed the next time this copy is brought back.": "Değişiklikler yazıldı, ancak kayıtları kaydedilemedi. Bu kopya bir sonraki getirilişinde tamamlanacak.",
+ "The changes are written, but the history of the file could not be updated.": "Değişiklikler yazıldı, ancak dosyanın geçmişi güncellenemedi.",
+ "The map as it is on the screen, as a picture or a PDF. For a sheet with a title and a legend use Map Studio.": "Ekrandaki harita, resim veya PDF olarak. Başlıklı ve lejantlı pafta için Harita Stüdyosu’nu kullanın.",
+ "Every tracked vehicle on the map and in a table: moving, stopped or silent, its speed, when it last confirmed its place and today's distance, with alerts, the trips of a day and an Excel report.": "İzlenen her araç haritada ve bir tabloda: hareket halinde, durmuş ya da sessiz; hızı, konumunu en son ne zaman doğruladığı ve bugünkü mesafe; uyarılar, bir günün seferleri ve Excel raporuyla birlikte."
 }

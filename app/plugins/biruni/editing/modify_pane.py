@@ -127,12 +127,12 @@ class ModifyFeaturesPane(QDockWidget):
         self._connect()
 
     # ---- building -------------------------------------------------------------------------------------
-    def _icon(self, name, colour=None):
+    def _icon(self, name, colour=None, soft=False):
         from ..theme import TOKENS
 
         t = _tokens(self.plugin)
         colour = colour or t.get("icon", TOKENS["light"]["icon"])
-        return icons.icon(name, colour) if icons.exists(name) else icons.icon("point", colour)
+        return icons.icon(name if icons.exists(name) else "point", colour, soft=soft)
 
     def _build(self):
         body = QWidget()
@@ -336,11 +336,12 @@ class ModifyFeaturesPane(QDockWidget):
 
         def row(parent, tool_):
             it = QTreeWidgetItem([tool_.name, ""])
-            it.setIcon(0, self._icon(tool_.icon))
+            it.setIcon(0, self._icon(tool_.icon, soft=True))
             it.setData(0, ROLE_TOOL, tool_.id)
             it.setToolTip(0, tool_.hint or tool_.name)
             fav = tool_.id in favs
-            it.setIcon(1, self._icon("edit/favourite") if fav else self._icon("star", t.get("control_border", t.get("text_dim"))))
+            it.setIcon(1, self._icon("edit/favourite", soft=True) if fav
+                       else self._icon("star", t.get("control_border", t.get("text_dim")), soft=True))
             it.setToolTip(1, tr("Remove from favourites") if fav else tr("Add to favourites"))
             it.setSizeHint(0, QSize(0, 30))
             parent.addChild(it)

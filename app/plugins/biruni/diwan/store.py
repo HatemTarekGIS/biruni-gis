@@ -76,6 +76,11 @@ def attrs_json(attrs):
                       ensure_ascii=False)
 
 
+def _quoted(name):
+    """A table or column name as SQL takes it: a double quote inside it is written twice."""
+    return '"' + str(name).replace('"', '""') + '"'
+
+
 def state_hash(geom, attrs):
     return hashlib.sha256(wkb_of(geom) + b"\x00" + attrs_json(attrs).encode("utf-8")).hexdigest()
 
@@ -285,6 +290,11 @@ class Plan:
 
 
 # ---- the file ---------------------------------------------------------------------------------------------
+DRIVERS = {".shp": "ESRI Shapefile", ".geojson": "GeoJSON", ".json": "GeoJSON", ".gpkg": "GPKG",
+           ".kml": "KML", ".csv": "CSV", ".gml": "GML", ".fgb": "FlatGeobuf",
+           ".gdb": "OpenFileGDB", ".tab": "MapInfo File", ".sqlite": "SQLite"}
+
+
 class Diwan:
     """A GeoPackage opened as a Diwan (``enable`` turns an ordinary GeoPackage into one)."""
 
@@ -332,7 +342,7 @@ class Diwan:
             "ORDER BY table_name", (HISTORY,))]
 
     def _columns(self, table):
-        info = self.con.execute(f'PRAGMA table_info("{table}")').fetchall()
+        info = self.con.execute(f"PRAGMA table_info({_quoted(table)})").fetchall()
         if not info:
             raise DiwanError(f"No table {table} in the file.")
         pk = next((r[1] for r in info if r[5] == 1), None)
@@ -344,14 +354,15 @@ class Diwan:
     def rows(self, table, fids=None):
         """(fid, geometry blob, {column: value}) of the table's rows (only ``fids`` when given)."""
         pk, geom, attrs = self._columns(table)
-        cols = ", ".join(f'"{c}"' for c in [pk] + ([geom] if geom else []) + attrs)
-        sql = f'SELECT {cols} FROM "{table}"'
+        cols = ", ".join(_quoted(c) for c in [pk] + ([geom] if geom else []) + attrs)
+        sql = f"SELECT {cols} FROM {_quoted(table)}"
         if fids is not None:
             fids = list(fids)
             out = []
             for i in range(0, len(fids), 500):
                 part = fids[i:i + 500]
-                out += self.con.execute(sql + f' WHERE "{pk}" IN ({",".join("?" * len(part))})', part).fetchall()
+                out += self.con.execute(sql + f' WHERE {_quoted(pk)} IN ({",".join("?" * len(part))})',
+                                        part).fetchall()
             found = out
         else:
             found = self.con.execute(sql)
@@ -606,6 +617,16 @@ class Diwan:
         return fid
 
     # -- converting --
+    @staticmethod
+    def no_room(layer, out_path):
+        """The columns of files and pictures (Binary) of a vector layer that the format of ``out_path`` refuses: these
+        two formats fail on them, the text formats write them as text."""
+        from qgis.PyQt.QtCore import QMetaType
+
+        if os.path.splitext(out_path)[1].lower() not in (".shp", ".tab"):
+            return []
+        return [f.name() for f in layer.fields() if f.type() == QMetaType.Type.QByteArray]
+
     def export(self, table, out_path, driver=None, leave_out=(), feedback=None):
         """Write ``table`` to any vector format GDAL writes (by ``driver`` or the file extension), each feature
         with its uid in a ``diwan_uid`` field, plus the sidecar out_path + '.diwan.json'. ``leave_out``: columns that
@@ -620,9 +641,7 @@ class Diwan:
             raise DiwanError(f"No layer {table}.")
         if driver is None:
             ext = os.path.splitext(out_path)[1].lower()
-            driver = {".shp": "ESRI Shapefile", ".geojson": "GeoJSON", ".json": "GeoJSON", ".gpkg": "GPKG",
-                      ".kml": "KML", ".csv": "CSV", ".gml": "GML", ".fgb": "FlatGeobuf",
-                      ".gdb": "OpenFileGDB", ".tab": "MapInfo File", ".sqlite": "SQLite"}.get(ext)
+            driver = DRIVERS.get(ext)
             if driver is None:
                 raise DiwanError(f"Unknown format for {out_path}.")
         from ..safe_write import refuse_same, safe_output

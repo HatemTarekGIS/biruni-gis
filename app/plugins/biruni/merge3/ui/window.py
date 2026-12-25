@@ -18,6 +18,7 @@ Jobs and their limits: comparing = ``build`` (the caller's; cancellable); counti
 A plan is used by one thread at a time: while a job holds it, nothing in the window touches it."""
 import logging
 import math
+import os
 import threading
 
 from qgis.core import QgsCoordinateReferenceSystem, QgsFeedback, QgsUnitTypes, Qgis
@@ -29,6 +30,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QFrame, QGridLayout, QHBoxLayout,
 from ... import widgets
 from ...i18n import tr
 from ...project_ui.base import KitDialog, button, main_window, path_text
+from ...safe_text import shown as safe_shown
 from ...ui_kit import safe, tokens as tk
 from ...ui_kit.banner import Banner
 from ...ui_kit.dialogs import screen_room
@@ -662,7 +664,9 @@ class MergeWindow(KitDialog):
             self.apply_button.setText(tr("Keep the questions for later"))
         else:
             self.apply_button.setText(tr("Apply"))
-        self.apply_button.setEnabled(bool(changes or asks) and self._apply is not None)
+        # an undo with nothing left to write is still finished here: its features are already back
+        settles = any(getattr(p, "settles", False) for _n, _l, p in self.plans)
+        self.apply_button.setEnabled(bool(changes or asks or settles) and self._apply is not None)
         self.open_line.setText(tr("Questions left open: {n}. The main file's values stay until you decide.").format(
             n=words.count(asks)) if asks else "")
         self.open_box.setVisible(bool(asks))
@@ -821,13 +825,16 @@ class MergeWindow(KitDialog):
         text = [tr("Done. Changes written: {n}.").format(n=words.count(written))]
         backup = getattr(value, "backup", None)
         if backup:
-            text.append(tr("The file as it was is kept here: {path}").format(path=path_text(backup)))
+            text.append(tr("The file as it was is kept beside it: {f}.").format(f=words.fmt.isolate(os.path.basename(backup))))
+            self.banner.setToolTip(safe_shown(path_text(backup)))
         if self.facts.get("kept"):
             text.append(self.facts["kept"])
         if asks:
             text.append(tr("Questions left open: {n}.").format(n=words.count(asks)))
-        self._say("success", " ".join(text))
-        self.undo_button.setVisible(callable(self.facts.get("undo")))
+        warnings = value.get("warnings") if isinstance(value, dict) else getattr(value, "warnings", None)
+        said = [_warning(w) for w in warnings or ()]
+        self._say("warning" if said else "success", " ".join(text + list(dict.fromkeys(said))))
+        self.undo_button.setVisible(callable(self.facts.get("undo")) and getattr(value, "run_id", True) != "")
         self.questions_button.setVisible(bool(asks) and callable(self.facts.get("questions")))
         self.after.setVisible(not self.undo_button.isHidden() or not self.questions_button.isHidden())
         for w in (self.tile_box, self.headline, self.questions, self.open_box, self.legend_box, self.mode_line,
@@ -950,6 +957,16 @@ class MergeWindow(KitDialog):
         if event.type() == QEvent.Type.PaletteChange and hasattr(self, "legend"):
             self.legend.update()
         super().changeEvent(event)
+
+
+def _warning(warning):
+    """The sentence for a writer's note that something after the write failed."""
+    if str(warning).startswith("record"):
+        return tr("The changes are written, but their record could not be saved. It is completed the next time this "
+                  "copy is brought back.")
+    if str(warning).startswith("history"):
+        return tr("The changes are written, but the history of the file could not be updated.")
+    return words.clean(str(warning), 300)
 
 
 def _refusal(error):

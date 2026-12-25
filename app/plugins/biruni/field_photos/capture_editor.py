@@ -1438,7 +1438,7 @@ class TemplateEditor(QDialog):
         t = tokens(self)
         it = QTreeWidgetItem(parent, [text, detail, "*" if req else ""])
         it.setData(0, Qt.ItemDataRole.UserRole, ref)
-        it.setIcon(0, ic(icon, t["icon"]))
+        it.setIcon(0, ic(icon, t["icon"], soft=True))
         it.setForeground(1, QColor(t["text_dim"]))
         it.setForeground(2, QColor(t["accent"]))
         if req:
@@ -1495,13 +1495,13 @@ class TemplateEditor(QDialog):
             it.setText(0, n["label"] or tr("(no name)"))
             it.setText(1, node_detail(n))
             it.setText(2, "*" if n.get("req", True) else "")
-            it.setIcon(0, ic(KIND_ICON[node_kind(n)], tokens(self)["icon"]))
+            it.setIcon(0, ic(KIND_ICON[node_kind(n)], tokens(self)["icon"], soft=True))
         elif ref[0] == "q":
             q = self.doc.question(ref[1], ref[2])
             it.setText(0, self._q_text(q))
             it.setText(1, question_detail(q, names))
             it.setText(2, "*" if q.get("req") else "")
-            it.setIcon(0, ic(TYPE_ICON.get(q["type"], "abc"), tokens(self)["icon"]))
+            it.setIcon(0, ic(TYPE_ICON.get(q["type"], "abc"), tokens(self)["icon"], soft=True))
 
     def row_texts(self, ref):
         it = self._items[ref]

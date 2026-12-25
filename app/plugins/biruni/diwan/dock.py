@@ -21,6 +21,7 @@ from ..merge3 import doors, ticket
 from ..merge3.ui import mapview, words
 from ..merge3.ui.cards import QuestionList, said
 from ..merge3.ui.record import OutCopies
+from ..project_ui.base import iso
 from ..share.columns import marked, marks, set_marks
 from ..ui_kit import fmt
 from ..version import APP_NAME
@@ -254,18 +255,19 @@ class DiwanDock(QDockWidget):
             self.state.setText(tr("Choose a layer in the Layers panel."))
         elif path is None:
             self.state.setText(safe_shown(tr("The Diwan keeps GeoPackage layers. Save “{l}” to a GeoPackage first.").format(
-                l=lyr.name())))
+                l=iso(lyr.name()))))
         elif found is None:
-            self.state.setText(tr("“{f}” is an ordinary GeoPackage.").format(f=os.path.basename(path)))
+            self.state.setText(tr("“{f}” is an ordinary GeoPackage.").format(f=iso(os.path.basename(path))))
         else:
             with Diwan(path) as d:
                 n = len(d.ids(found[1]))
                 last = d.changes(found[1], limit=1)
-            text = tr("“{l}” is kept in a Diwan: {n} features with their history.").format(l=lyr.name(), n=n)
+            text = tr("“{l}” is kept in a Diwan: {n} features with their history.").format(
+                l=iso(lyr.name()), n=n)
             if last:
                 text += " " + tr("Last change: {t}, {how}.").format(t=local_time(last[0]["at"]),
                                                                     how=how_words(last[0]["how"]))
-            self.state.setText(text)
+            self.state.setText(safe_shown(text))
             live.watch(lyr)
         self.enable_btn.setVisible(path is not None and found is None)
         self._fill_branches(found)
@@ -491,10 +493,12 @@ class DiwanDock(QDockWidget):
         if not os.path.splitext(path)[1]:
             path += ".shp"
         private = marked(lyr)
+        files = [c for c in Diwan.no_room(lyr, path) if c not in private]
+        leave = set(private) | set(files)
 
         def previous():
             with Diwan(found[0]) as d:
-                return d.export(found[1], path, leave_out=private)
+                return d.export(found[1], path, leave_out=leave)
 
         def told(n, error):
             if error is not None:
@@ -505,6 +509,9 @@ class DiwanDock(QDockWidget):
             if private:
                 text += " " + tr("Left out, marked personal: {c}.").format(
                     c=", ".join(fmt.isolate(c) for c in sorted(private)))
+            if files:
+                text += " " + tr("Left out, this format holds no files or pictures: {c}.").format(
+                    c=", ".join(iso(c) for c in sorted(files)))
             self.iface.messageBar().pushSuccess(APP_NAME, bar_text(text))
             self.refresh()
 
@@ -528,7 +535,7 @@ class DiwanDock(QDockWidget):
         def work():
             from ..merge3.roads import diwan_road
 
-            return diwan_road.export(found[0], found[1], path, leave_out=private, to=to.strip(), by=who,
+            return diwan_road.export(found[0], found[1], path, leave_out=leave, to=to.strip(), by=who,
                                      feedback=feedback)
 
         def done(n, error):

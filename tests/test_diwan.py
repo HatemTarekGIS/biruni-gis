@@ -305,5 +305,23 @@ t3 = time.time()
 print(f"20,000 features: turned on in {t1 - t0:.1f} s, 200 outside edits found in {t3 - t2:.1f} s")
 check(found["change"] == 200 and t1 - t0 < 20 and t3 - t2 < 10, "a big file is quick enough")
 
+# a column of pictures: the two formats that refuse it get the rest, and the panel names the column
+from qgis.core import QgsVectorLayer  # noqa: E402
+
+pics = os.path.join(tempfile.mkdtemp(prefix="diwan_pics_"), "pics.gpkg")
+make(pics, 3)
+ds = ogr.Open(pics, 1)
+ds.GetLayerByName("parcels").CreateField(ogr.FieldDefn("photo", ogr.OFTBinary))
+ds = None
+with Diwan(pics) as d:
+    d.enable()
+layer = QgsVectorLayer(pics + "|layername=parcels", "p", "ogr")
+for ext, want in ((".shp", ["photo"]), (".tab", ["photo"]), (".gpkg", []), (".geojson", [])):
+    out = os.path.splitext(pics)[0] + "_out" + ext
+    left = Diwan.no_room(layer, out)
+    with Diwan(pics) as d:
+        n = d.export("parcels", out, leave_out=left)
+    check(left == want and n == 3, f"a table with pictures goes out as {ext} (left out: {left})")
+
 print(f"\n{'FAILED: ' + str(len(failures)) if failures else 'ALL PASSED'}", flush=True)
 os._exit(1 if failures else 0)

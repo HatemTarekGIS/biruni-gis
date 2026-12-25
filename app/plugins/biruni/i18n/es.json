@@ -13881,5 +13881,21 @@
  "Doors": "Puertas",
  "The old buttons": "Los botones de antes",
  "share; ribbon; doors; old buttons; client; colleagues; phone": "compartir; cinta; puertas; botones antiguos; cliente; colegas; teléfono",
- "Cancel the personal code of {name}? It cannot be used again.": "¿Cancelar el código personal de {name}? No podrá volver a usarse."
+ "Cancel the personal code of {name}? It cannot be used again.": "¿Cancelar el código personal de {name}? No podrá volver a usarse.",
+ "Left out, this format holds no files or pictures: {c}.": "Omitidas, este formato no admite archivos ni imágenes: {c}.",
+ "The changes of this copy are still waiting in the layer. Save the edits or discard them, then bring it back again. Nothing was changed.": "Los cambios de esta copia aún esperan en la capa. Guarde las ediciones o descártelas y vuelva a traerla. No se ha cambiado nada.",
+ "The record of an earlier return could not be written then; it is written now.": "El registro de una devolución anterior no se pudo escribir entonces; ya está escrito.",
+ "The record of an earlier return could not be written yet. Close other programs that use the project folder, check the disk space and try again. Nothing was changed.": "Aún no se pudo escribir el registro de una devolución anterior. Cierre otros programas que usen la carpeta del proyecto, compruebe el espacio en disco e inténtelo de nuevo. No se ha cambiado nada.",
+ "The file is in use by another program or cannot be written. Nothing was changed.": "Otro programa está usando el archivo o no se puede escribir en él. No se ha cambiado nada.",
+ "The changes are saved, but their record could not be written yet. It is completed the next time this copy is brought back.": "Los cambios están guardados, pero su registro aún no se pudo escribir. Se completará la próxima vez que se traiga esta copia.",
+ "New features of this copy that were taken in before and are not added again: {n}.": "Entidades nuevas de esta copia que ya se incorporaron antes y no se añaden de nuevo: {n}.",
+ "Not undone ({name}): the column {column} is not in the layer any more.": "No deshecho ({name}): la columna {column} ya no está en la capa.",
+ "Not undone ({name}): it was changed or deleted since, or other features look exactly like it, so it cannot be told apart.": "No deshecho ({name}): se cambió o eliminó después, o hay otras entidades exactamente iguales, así que no se puede distinguir.",
+ "More features that cannot be undone: {n}.": "Más entidades que no se pueden deshacer: {n}.",
+ "The column {column} was added by that return: its values are emptied, the column stays.": "La columna {column} la añadió esa devolución: sus valores se vacían y la columna permanece.",
+ "Partly undone: Undo takes what is left.": "Deshecho en parte: Deshacer toma lo que queda.",
+ "The changes are written, but their record could not be saved. It is completed the next time this copy is brought back.": "Los cambios están escritos, pero no se pudo guardar su registro. Se completará la próxima vez que se traiga esta copia.",
+ "The changes are written, but the history of the file could not be updated.": "Los cambios están escritos, pero no se pudo actualizar el historial del archivo.",
+ "The map as it is on the screen, as a picture or a PDF. For a sheet with a title and a legend use Map Studio.": "El mapa tal como se ve, como imagen o PDF. Para una lámina con título y leyenda use el Estudio de mapas.",
+ "Every tracked vehicle on the map and in a table: moving, stopped or silent, its speed, when it last confirmed its place and today's distance, with alerts, the trips of a day and an Excel report.": "Cada vehículo seguido en el mapa y en una tabla: en movimiento, detenido o sin señal, su velocidad, cuándo confirmó su posición por última vez y la distancia de hoy, con alertas, los viajes de un día y un informe de Excel."
 }

@@ -166,7 +166,13 @@ class SectionLabel(QWidget):
             dot.setFixedSize(8, 8)
             dot.setStyleSheet(f"background:{colours['amber']};border-radius:4px;")
             row.addWidget(dot)
-            row.addWidget(label(isolate_codes(text), colours["text"], 13, 326))
+            # a warning is read whole: cut to one line it lost what it warns of, and a menu shows no tooltip
+            notice = label(isolate_codes(text), colours["text"], 13)
+            notice.setWordWrap(True)
+            notice.setFixedWidth(326)
+            notice.ensurePolished()
+            notice.setFixedHeight(notice.heightForWidth(326))
+            row.addWidget(notice)
             row.addStretch(1)
         else:
             row.addWidget(label(text, colours["brass"], 12, bold=True))

@@ -13881,5 +13881,21 @@
  "Doors": "درها",
  "The old buttons": "دکمه‌های قبلی",
  "share; ribbon; doors; old buttons; client; colleagues; phone": "اشتراک؛ نوار؛ درها؛ دکمه‌های قبلی؛ مشتری؛ همکاران؛ تلفن",
- "Cancel the personal code of {name}? It cannot be used again.": "کد شخصی {name} لغو شود؟ دیگر قابل استفاده نخواهد بود."
+ "Cancel the personal code of {name}? It cannot be used again.": "کد شخصی {name} لغو شود؟ دیگر قابل استفاده نخواهد بود.",
+ "Left out, this format holds no files or pictures: {c}.": "کنار گذاشته شد، این قالب فایل یا تصویر نگه نمی‌دارد: {c}.",
+ "The changes of this copy are still waiting in the layer. Save the edits or discard them, then bring it back again. Nothing was changed.": "تغییرات این نسخه هنوز در لایه در انتظارند. ویرایش‌ها را ذخیره یا دور بریزید و سپس دوباره آن را بازگردانید. چیزی تغییر نکرد.",
+ "The record of an earlier return could not be written then; it is written now.": "سابقهٔ یک بازگشت قبلی در آن زمان نوشته نشد؛ اکنون نوشته شد.",
+ "The record of an earlier return could not be written yet. Close other programs that use the project folder, check the disk space and try again. Nothing was changed.": "سابقهٔ یک بازگشت قبلی هنوز نوشته نشده است. برنامه‌های دیگری را که از پوشهٔ پروژه استفاده می‌کنند ببندید، فضای دیسک را بررسی کنید و دوباره تلاش کنید. چیزی تغییر نکرد.",
+ "The file is in use by another program or cannot be written. Nothing was changed.": "پرونده در حال استفادهٔ برنامهٔ دیگری است یا نمی‌توان در آن نوشت. چیزی تغییر نکرد.",
+ "The changes are saved, but their record could not be written yet. It is completed the next time this copy is brought back.": "تغییرات ذخیره شد، اما سابقهٔ آن هنوز نوشته نشد. دفعهٔ بعد که این نسخه بازگردانده شود تکمیل می‌شود.",
+ "New features of this copy that were taken in before and are not added again: {n}.": "عارضه‌های جدید این نسخه که قبلاً وارد شده‌اند و دوباره افزوده نمی‌شوند: {n}.",
+ "Not undone ({name}): the column {column} is not in the layer any more.": "واگردانی نشد ({name}): ستون {column} دیگر در لایه نیست.",
+ "Not undone ({name}): it was changed or deleted since, or other features look exactly like it, so it cannot be told apart.": "واگردانی نشد ({name}): پس از آن تغییر کرده یا حذف شده، یا عارضه‌های دیگری کاملاً مانند آن هستند و نمی‌توان آن را تشخیص داد.",
+ "More features that cannot be undone: {n}.": "عارضه‌های دیگری که واگردانی آن‌ها ممکن نیست: {n}.",
+ "The column {column} was added by that return: its values are emptied, the column stays.": "ستون {column} را آن بازگشت افزوده است: مقادیرش خالی می‌شود و ستون باقی می‌ماند.",
+ "Partly undone: Undo takes what is left.": "بخشی واگردانی شده است: «واگردانی» باقی‌مانده را برمی‌گرداند.",
+ "The changes are written, but their record could not be saved. It is completed the next time this copy is brought back.": "تغییرات نوشته شد، اما سابقهٔ آن ذخیره نشد. دفعهٔ بعد که این نسخه بازگردانده شود تکمیل می‌شود.",
+ "The changes are written, but the history of the file could not be updated.": "تغییرات نوشته شد، اما تاریخچهٔ پرونده به‌روز نشد.",
+ "The map as it is on the screen, as a picture or a PDF. For a sheet with a title and a legend use Map Studio.": "نقشه همان‌گونه که روی صفحه است، به‌صورت تصویر یا PDF. برای برگه‌ای با عنوان و راهنما از استودیوی نقشه استفاده کنید.",
+ "Every tracked vehicle on the map and in a table: moving, stopped or silent, its speed, when it last confirmed its place and today's distance, with alerts, the trips of a day and an Excel report.": "همه خودروهای ردیابی‌شده روی نقشه و در یک جدول: در حرکت، متوقف یا بی‌خبر، سرعت، آخرین زمانی که مکان خود را تأیید کرد و مسافت امروز، همراه با هشدارها، سفرهای یک روز و گزارش Excel."
 }

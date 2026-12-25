@@ -79,12 +79,21 @@ class Store:
         with self._lock:
             return self.con.execute("SELECT 1 FROM ops WHERE uid=?", (uid,)).fetchone() is not None
 
+    def place(self, uid):
+        """This computer's own number of a kept entry, or None."""
+        with self._lock:
+            row = self.con.execute("SELECT seq FROM ops WHERE uid=?", (uid,)).fetchone()
+        return row[0] if row else None
+
     def missing(self, uids):
         with self._lock:
             return [u for u in uids if self.con.execute("SELECT 1 FROM ops WHERE uid=?", (u,)).fetchone() is None]
 
-    def append(self, op):
-        """Keep one stream entry (op["seq"] set by the host). Returns False for one already kept."""
+    def append(self, op, again=False):
+        """Keep one stream entry (op["seq"] set by the host). Returns False for one already kept.
+        ``again``: it was kept with an earlier copy of the files; it takes its place in the stream anew."""
+        if again:
+            return self.append_many([op], {op["uid"]})[0]
         cols = OP_COLS[1:]  # seq: this computer's own order (on the host it is the stream's sequence number)
         row = [op.get(c) for c in cols]
         for i in (cols.index(c) for c in JSON_COLS):
@@ -101,10 +110,12 @@ class Store:
             self.con.execute("DELETE FROM outbox WHERE uid=?", (op["uid"],))
         return True
 
-    def append_many(self, ops):
-        """Keep many stream entries in one transaction (one write to the disk). [kept?] in order."""
+    def append_many(self, ops, again=()):
+        """Keep many stream entries in one transaction (one write to the disk). [kept?] in order.
+        ``again``: uids kept with an earlier copy of the files; they take their place in the stream anew."""
         cols = OP_COLS[1:]
         out = []
+        marks = ", ".join("?" * len(cols))
         with self._lock:
             self.con.execute("BEGIN IMMEDIATE")
             try:
@@ -112,9 +123,13 @@ class Store:
                     row = [op.get(c) for c in cols]
                     for i in (cols.index(c) for c in JSON_COLS):
                         row[i] = json.dumps(row[i]) if row[i] is not None else None
+                    place = None
+                    if op["uid"] in again:      # a number of its own: the freed one would look like an old entry
+                        place = self.con.execute("SELECT MAX(seq) + 1 FROM ops").fetchone()[0]
+                        self.con.execute("DELETE FROM ops WHERE uid=?", (op["uid"],))
                     try:
-                        cur = self.con.execute(
-                            f"INSERT INTO ops ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})", row)
+                        cur = self.con.execute(f"INSERT INTO ops (seq, {', '.join(cols)}) VALUES (?, {marks})",
+                                               [place] + row)
                     except sqlite3.IntegrityError:
                         out.append(False)
                         continue

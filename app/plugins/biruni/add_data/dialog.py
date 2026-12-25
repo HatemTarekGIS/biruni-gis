@@ -17,6 +17,7 @@ from . import detect
 from .kinds import icon_name, kind_name, tint
 from ..safe_text import bar_text
 from ..safe_text import shown as safe_shown
+from ..widgets import fit_rail
 
 LAST_DIR_KEY = "biruni/add_data/last_dir"
 KEEP_OPEN_KEY = "biruni/add_data/keep_open"
@@ -350,7 +351,7 @@ class AddDataDialog(QDialog):
         t = self.tokens()
         self.setStyleSheet(qss(t, self.dark()))
         for row, ic in enumerate(NAV_ICONS):
-            self.nav.item(row).setIcon(icons.icon(ic, t["icon"]))
+            self.nav.item(row).setIcon(icons.icon(ic, t["icon"], soft=True))
         self.drop_pic.setPixmap(icons.icon("file-import", t["accent"]).pixmap(32, 32))
         self.files_button.setIcon(icons.icon("files", t["icon"]))
         self.folder_button.setIcon(icons.icon("folder-open", t["icon"]))
@@ -381,13 +382,13 @@ class AddDataDialog(QDialog):
         self.nav = QListWidget()
         self.nav.setObjectName("AddDataNav")
         self.nav.setIconSize(QSize(20, 20))
-        self.nav.setFixedWidth(170)
         for label, ic in zip((tr("Files"), tr("Web maps"), tr("Databases & services")), NAV_ICONS):
-            QListWidgetItem(icons.icon(ic, t["icon"]), label, self.nav)
+            QListWidgetItem(icons.icon(ic, t["icon"], soft=True), label, self.nav)
         side.addWidget(self.nav, 1)
         sidew = QWidget()
         sidew.setLayout(side)
         body.addWidget(sidew)
+        fit_rail(self.nav, 170)         # inside the window by now, so its padding counts
         self.stack = QStackedWidget()
         body.addWidget(self.stack, 1)
         self.stack.addWidget(self._files_page())
@@ -649,6 +650,10 @@ class AddDataDialog(QDialog):
         self.drop.setProperty("hot", "true" if on else "false")
         self.drop.style().unpolish(self.drop)
         self.drop.style().polish(self.drop)
+
+    def showEvent(self, e):  # noqa: N802
+        super().showEvent(e)
+        fit_rail(self.nav, 170)         # measured again with the fonts the window is shown with
 
     def dragEnterEvent(self, e):  # noqa: N802
         from qgis.core import QgsMimeDataUtils

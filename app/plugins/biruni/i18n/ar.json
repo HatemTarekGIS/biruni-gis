@@ -14147,5 +14147,21 @@
  "Doors": "الأبواب",
  "The old buttons": "الأزرار القديمة",
  "share; ribbon; doors; old buttons; client; colleagues; phone": "مشاركة؛ الشريط؛ الأبواب؛ الأزرار القديمة؛ عميل؛ زملاء؛ هاتف",
- "Cancel the personal code of {name}? It cannot be used again.": "هل تلغي الرمز الشخصي لـ {name}؟ لن يمكن استخدامه مرة أخرى."
+ "Cancel the personal code of {name}? It cannot be used again.": "هل تلغي الرمز الشخصي لـ {name}؟ لن يمكن استخدامه مرة أخرى.",
+ "Left out, this format holds no files or pictures: {c}.": "استُبعدت لأن هذه الصيغة لا تحمل ملفات ولا صورًا: {c}.",
+ "The changes of this copy are still waiting in the layer. Save the edits or discard them, then bring it back again. Nothing was changed.": "ما زالت تغييرات هذه النسخة تنتظر في الطبقة. احفظ التعديلات أو تجاهلها، ثم أعدها مرة أخرى. لم يتغير شيء.",
+ "The record of an earlier return could not be written then; it is written now.": "تعذّرت كتابة سجل إعادة سابقة في حينها، وقد كُتب الآن.",
+ "The record of an earlier return could not be written yet. Close other programs that use the project folder, check the disk space and try again. Nothing was changed.": "لم تُكتب بعدُ سجلات إعادة سابقة. أغلق البرامج الأخرى التي تستخدم مجلد المشروع، وتحقق من مساحة القرص، ثم أعد المحاولة. لم يتغير شيء.",
+ "The file is in use by another program or cannot be written. Nothing was changed.": "الملف مستخدم من برنامج آخر أو لا يمكن الكتابة فيه. لم يتغير شيء.",
+ "The changes are saved, but their record could not be written yet. It is completed the next time this copy is brought back.": "حُفظت التغييرات، لكن تعذّرت كتابة سجلها بعد. سيُستكمل عند إعادة هذه النسخة في المرة القادمة.",
+ "New features of this copy that were taken in before and are not added again: {n}.": "عناصر جديدة في هذه النسخة أُدخلت من قبل ولن تُضاف مرة أخرى: {n}.",
+ "Not undone ({name}): the column {column} is not in the layer any more.": "لم يُتراجع ({name}): العمود {column} لم يعد في الطبقة.",
+ "Not undone ({name}): it was changed or deleted since, or other features look exactly like it, so it cannot be told apart.": "لم يُتراجع ({name}): تغيّر أو حُذف بعد ذلك، أو توجد عناصر مطابقة له تمامًا، فلا يمكن تمييزه.",
+ "More features that cannot be undone: {n}.": "عناصر أخرى لا يمكن التراجع عنها: {n}.",
+ "The column {column} was added by that return: its values are emptied, the column stays.": "العمود {column} أضافته تلك الإعادة: تُفرَّغ قيمه ويبقى العمود.",
+ "Partly undone: Undo takes what is left.": "تم التراجع جزئيًا: «تراجع» يأخذ ما تبقى.",
+ "The changes are written, but their record could not be saved. It is completed the next time this copy is brought back.": "كُتبت التغييرات، لكن تعذّر حفظ سجلها. سيُستكمل عند إعادة هذه النسخة في المرة القادمة.",
+ "The changes are written, but the history of the file could not be updated.": "كُتبت التغييرات، لكن تعذّر تحديث تاريخ الملف.",
+ "The map as it is on the screen, as a picture or a PDF. For a sheet with a title and a legend use Map Studio.": "الخريطة كما تظهر على الشاشة، صورةً أو ملف PDF. للوحة بعنوان ومفتاح خريطة استخدم استوديو الخرائط.",
+ "Every tracked vehicle on the map and in a table: moving, stopped or silent, its speed, when it last confirmed its place and today's distance, with alerts, the trips of a day and an Excel report.": "كل مركبة متابَعة على الخريطة وفي جدول: متحركة أو متوقفة أو صامتة، وسرعتها، ومتى أكدت مكانها آخر مرة، ومسافة اليوم، مع التنبيهات ورحلات اليوم وتقرير Excel."
 }
