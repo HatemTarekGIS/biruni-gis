@@ -13504,5 +13504,7 @@
  "The column {column} was added by that return: its values are emptied, the column stays.": "{column} sütununu o geri getirme ekledi: değerleri boşaltılır, sütun kalır.",
  "Partly undone: Undo takes what is left.": "Kısmen geri alındı: Geri Al kalanını geri alır.",
  "The changes are written, but their record could not be saved. It is completed the next time this copy is brought back.": "Değişiklikler yazıldı, ancak kayıtları kaydedilemedi. Bu kopya bir sonraki getirilişinde tamamlanacak.",
- "The changes are written, but the history of the file could not be updated.": "Değişiklikler yazıldı, ancak dosyanın geçmişi güncellenemedi."
+ "The changes are written, but the history of the file could not be updated.": "Değişiklikler yazıldı, ancak dosyanın geçmişi güncellenemedi.",
+ "The map as it is on the screen, as a picture or a PDF. For a sheet with a title and a legend use Map Studio.": "Ekrandaki harita, resim veya PDF olarak. Başlıklı ve lejantlı pafta için Harita Stüdyosu’nu kullanın.",
+ "Every tracked vehicle on the map and in a table: moving, stopped or silent, its speed, when it last confirmed its place and today's distance, with alerts, the trips of a day and an Excel report.": "İzlenen her araç haritada ve bir tabloda: hareket halinde, durmuş ya da sessiz; hızı, konumunu en son ne zaman doğruladığı ve bugünkü mesafe; uyarılar, bir günün seferleri ve Excel raporuyla birlikte."
 }

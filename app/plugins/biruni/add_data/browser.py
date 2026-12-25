@@ -9,11 +9,11 @@ Ticking an item puts it in the "Ready to add" list; dragging items onto that lis
 import os
 
 from qgis.core import QgsMimeDataUtils, QgsProject, QgsSettings
-from qgis.PyQt.QtCore import QDir, QMimeData, QSize, QStandardPaths, Qt, QUrl
+from qgis.PyQt.QtCore import QDir, QEvent, QMimeData, QSize, QStandardPaths, Qt, QTimer, QUrl
 from qgis.PyQt.QtGui import QFont
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QFileDialog, QHBoxLayout, QHeaderView, QLabel,
                                  QLineEdit, QListWidget, QListWidgetItem, QPushButton, QSizePolicy, QSplitter,
-                                 QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+                                 QToolButton, QToolTip, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from .. import icons
 from ..i18n import format_number, tr
@@ -91,12 +91,41 @@ class DataTree(QTreeWidget):
         self.setIconSize(QSize(18, 18))
         self.setAllColumnsShowFocus(True)
         h = self.header()
-        # the name takes what is left: with fixed widths the details were cut off and the list scrolled sideways
-        h.setStretchLastSection(False)
+        h.setStretchLastSection(False)       # stretched, it would never go under the default width
         h.setMinimumSectionSize(48)
-        h.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        h.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        h.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        h.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        self._fit = QTimer(self)
+        self._fit.setSingleShot(True)
+        self._fit.setInterval(0)
+        self._fit.timeout.connect(self.fit_columns)
+        for sig in (self.model().rowsInserted, self.model().dataChanged, self.model().modelReset):
+            sig.connect(self._fit_soon)
+
+    def _fit_soon(self, *_a):
+        self._fit.start()
+
+    def resizeEvent(self, e):  # noqa: N802
+        super().resizeEvent(e)
+        self._fit_soon()
+
+    def fit_columns(self):
+        """The name is shown whole first, then the kind; the details take what is left (their tooltip has them whole).
+        The list never scrolls sideways."""
+        room = self.viewport().width()
+        kind = min(max(self.sizeHintForColumn(1), self.header().sectionSizeHint(1)), room // 3)
+        name = min(max(self.sizeHintForColumn(0), 120), room - kind - 60)
+        if name > 48:
+            for column, width in enumerate((name, kind, room - name - kind)):
+                if self.columnWidth(column) != width:
+                    self.setColumnWidth(column, width)
+
+    def viewportEvent(self, e):  # noqa: N802
+        if e.type() == QEvent.Type.ToolTip:         # details that do not fit are read here
+            i = self.indexAt(e.pos())
+            if i.isValid() and i.column() == 2 and self.visualRect(i).width() < self.sizeHintForIndex(i).width():
+                QToolTip.showText(e.globalPos(), str(i.data() or ""), self.viewport())
+                return True
+        return super().viewportEvent(e)
 
     def mimeTypes(self):  # noqa: N802
         return ["application/x-vnd.qgis.qgis.uri", "text/uri-list"]

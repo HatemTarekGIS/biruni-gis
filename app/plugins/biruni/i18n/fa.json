@@ -13504,5 +13504,7 @@
  "The column {column} was added by that return: its values are emptied, the column stays.": "ستون {column} را آن بازگشت افزوده است: مقادیرش خالی می‌شود و ستون باقی می‌ماند.",
  "Partly undone: Undo takes what is left.": "بخشی واگردانی شده است: «واگردانی» باقی‌مانده را برمی‌گرداند.",
  "The changes are written, but their record could not be saved. It is completed the next time this copy is brought back.": "تغییرات نوشته شد، اما سابقهٔ آن ذخیره نشد. دفعهٔ بعد که این نسخه بازگردانده شود تکمیل می‌شود.",
- "The changes are written, but the history of the file could not be updated.": "تغییرات نوشته شد، اما تاریخچهٔ پرونده به‌روز نشد."
+ "The changes are written, but the history of the file could not be updated.": "تغییرات نوشته شد، اما تاریخچهٔ پرونده به‌روز نشد.",
+ "The map as it is on the screen, as a picture or a PDF. For a sheet with a title and a legend use Map Studio.": "نقشه همان‌گونه که روی صفحه است، به‌صورت تصویر یا PDF. برای برگه‌ای با عنوان و راهنما از استودیوی نقشه استفاده کنید.",
+ "Every tracked vehicle on the map and in a table: moving, stopped or silent, its speed, when it last confirmed its place and today's distance, with alerts, the trips of a day and an Excel report.": "همه خودروهای ردیابی‌شده روی نقشه و در یک جدول: در حرکت، متوقف یا بی‌خبر، سرعت، آخرین زمانی که مکان خود را تأیید کرد و مسافت امروز، همراه با هشدارها، سفرهای یک روز و گزارش Excel."
 }

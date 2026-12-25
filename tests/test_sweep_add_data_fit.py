@@ -37,7 +37,14 @@ tree = window.browser.tree
 check(tree.topLevelItemCount() >= 2, "the folder is listed")
 check(tree.horizontalScrollBar().maximum() == 0, "the file list does not scroll sideways")
 header = tree.header()
-for column in (1, 2):
-    check(header.sectionSize(column) >= tree.sizeHintForColumn(column), f"column {column} holds its words")
+check(header.sectionSize(1) >= tree.sizeHintForColumn(1), "the kind is shown whole")
+check(header.sectionSize(2) >= 48, f"the details keep a place ({header.sectionSize(2)})")
+long_name = tree.sizeHintForColumn(0)
+check(header.sectionSize(0) >= min(long_name, tree.viewport().width() - header.sectionSize(1) - 60),
+      f"the name comes first ({header.sectionSize(0)} of {long_name})")
+window.resize(1900, 650)
+testing.pump(300)
+check(header.sectionSize(0) >= tree.sizeHintForColumn(0), "in a wide window the longest name is whole")
+check(tree.horizontalScrollBar().maximum() == 0, "and still nothing scrolls sideways")
 window.close()
 done()

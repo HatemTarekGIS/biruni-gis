@@ -13771,5 +13771,7 @@
  "The column {column} was added by that return: its values are emptied, the column stays.": "العمود {column} أضافته تلك الإعادة: تُفرَّغ قيمه ويبقى العمود.",
  "Partly undone: Undo takes what is left.": "تم التراجع جزئيًا: «تراجع» يأخذ ما تبقى.",
  "The changes are written, but their record could not be saved. It is completed the next time this copy is brought back.": "كُتبت التغييرات، لكن تعذّر حفظ سجلها. سيُستكمل عند إعادة هذه النسخة في المرة القادمة.",
- "The changes are written, but the history of the file could not be updated.": "كُتبت التغييرات، لكن تعذّر تحديث تاريخ الملف."
+ "The changes are written, but the history of the file could not be updated.": "كُتبت التغييرات، لكن تعذّر تحديث تاريخ الملف.",
+ "The map as it is on the screen, as a picture or a PDF. For a sheet with a title and a legend use Map Studio.": "الخريطة كما تظهر على الشاشة، صورةً أو ملف PDF. للوحة بعنوان ومفتاح خريطة استخدم استوديو الخرائط.",
+ "Every tracked vehicle on the map and in a table: moving, stopped or silent, its speed, when it last confirmed its place and today's distance, with alerts, the trips of a day and an Excel report.": "كل مركبة متابَعة على الخريطة وفي جدول: متحركة أو متوقفة أو صامتة، وسرعتها، ومتى أكدت مكانها آخر مرة، ومسافة اليوم، مع التنبيهات ورحلات اليوم وتقرير Excel."
 }

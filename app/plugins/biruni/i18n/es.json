@@ -13504,5 +13504,7 @@
  "The column {column} was added by that return: its values are emptied, the column stays.": "La columna {column} la añadió esa devolución: sus valores se vacían y la columna permanece.",
  "Partly undone: Undo takes what is left.": "Deshecho en parte: Deshacer toma lo que queda.",
  "The changes are written, but their record could not be saved. It is completed the next time this copy is brought back.": "Los cambios están escritos, pero no se pudo guardar su registro. Se completará la próxima vez que se traiga esta copia.",
- "The changes are written, but the history of the file could not be updated.": "Los cambios están escritos, pero no se pudo actualizar el historial del archivo."
+ "The changes are written, but the history of the file could not be updated.": "Los cambios están escritos, pero no se pudo actualizar el historial del archivo.",
+ "The map as it is on the screen, as a picture or a PDF. For a sheet with a title and a legend use Map Studio.": "El mapa tal como se ve, como imagen o PDF. Para una lámina con título y leyenda use el Estudio de mapas.",
+ "Every tracked vehicle on the map and in a table: moving, stopped or silent, its speed, when it last confirmed its place and today's distance, with alerts, the trips of a day and an Excel report.": "Cada vehículo seguido en el mapa y en una tabla: en movimiento, detenido o sin señal, su velocidad, cuándo confirmó su posición por última vez y la distancia de hoy, con alertas, los viajes de un día y un informe de Excel."
 }
