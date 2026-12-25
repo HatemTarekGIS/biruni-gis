@@ -45,6 +45,7 @@ sl.setFillColor(QColor(0, 0, 0, 0))
 sl.setStrokeColor(QColor("#ff0000"))
 sl.setStrokeWidth(0.5)
 parcels.renderer().setSymbol(sym)
+del sym, sl       # the engine owns it now: a name kept here would give its old type to a later symbol at that address
 dock.set_layer(parcels.id())
 T.settle(dock)
 dock.s_edge.slider.setValue(20)
